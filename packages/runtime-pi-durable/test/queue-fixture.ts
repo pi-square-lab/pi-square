@@ -1,6 +1,10 @@
 import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model, Type } from "@tengen/ai";
 import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import {
+	PassthroughContextStrategy,
+	type RuntimeSnapshot,
+	type RuntimeToolDefinition,
+} from "@tengen/runtime-core/kernel";
 import { createDurableSessionBackend, type DurableControl, type DurableOperations } from "../src/index.js";
 
 export const sessionId = "queue-recovery";
@@ -43,6 +47,7 @@ export interface Scenario {
 	acquire?(text?: string): void;
 	summarize?(): void;
 	operations?: DurableOperations;
+	inputRequestPreparer?: RuntimeSnapshot["inputRequestPreparer"];
 }
 
 export async function openQueue(directory: string, scenario: Scenario = {}, sessionPath?: string) {
@@ -85,6 +90,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 								authorizeOperation: async (tool) => tool.name === "render",
 								snapshot: {
 									id: context.operationId,
+									inputRequestPreparer: scenario.inputRequestPreparer,
 									instructions: [],
 									tools: new Map([["render", { ...read, name: "render" }]]),
 									toolPolicy: { authorize: async () => true },

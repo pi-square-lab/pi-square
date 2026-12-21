@@ -15,7 +15,12 @@ import {
 import { RuntimeHost, RuntimeModel, type SessionEvent } from "@tengen/runtime-core";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createDurableSessionBackend, readDurableHistory } from "../src/index.js";
+import {
+	createDurableSessionBackend,
+	listDurableSessions,
+	readDurableHistory,
+	readDurableHistoryWindow,
+} from "../src/index.js";
 
 const sessionId = "isolated";
 const model: Model<Api> = {
@@ -482,6 +487,14 @@ it("超出 watch 窗口的消息完整分页；手动摘要、改名和重开不
 	expect(history.filter((e) => e.type === "message")).toHaveLength(70);
 	expect(history.at(-1)).toMatchObject({ type: "compaction" });
 	await run.host.close();
+	const [info] = await listDurableSessions(run.directory);
+	expect(info).toMatchObject({ name: "sample", firstMessage: "q0" });
+	const tail = await readDurableHistoryWindow(run.directory, sessionId, run.path, {
+		revision: info.revision,
+		offset: 62,
+	});
+	expect(tail.entries).toEqual(history.slice(62));
+	expect(await readDurableHistory(run.directory, sessionId, run.path)).toEqual(history);
 	const restored = await run.open(run.path);
 	expect(restored.session.readHistory()).toEqual(history);
 	expect(restored.session.readDocument().name).toBe("sample");

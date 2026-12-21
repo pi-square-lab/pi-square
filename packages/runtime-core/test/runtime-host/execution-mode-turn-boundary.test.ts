@@ -37,6 +37,24 @@ describe("RuntimeHost execution mode Turn boundary", () => {
 		expect(ensureDirectory).toHaveBeenCalledWith("/workspace");
 	});
 
+	it("释放后同 ID 重开，旧 scoped view 不得取消或关闭新会话", async () => {
+		const host = new RuntimeHost({
+			sessionBackend: backend(() => assembly("same", { isBusy: () => false, reconfigure: async () => {} })),
+		});
+		try {
+			const first = await host.createConversation({ sessionId: "same" });
+			await host.disposeSession("same");
+			const next = await host.createConversation({ sessionId: "same" });
+			await expect(Promise.resolve().then(() => first.abort())).rejects.toMatchObject({ code: "SESSION_NOT_FOUND" });
+			await expect(Promise.resolve().then(() => first.dispose())).rejects.toMatchObject({
+				code: "SESSION_NOT_FOUND",
+			});
+			expect(next.sessionId).toBe("same");
+		} finally {
+			await host.close();
+		}
+	});
+
 	it("delegates sandbox grant state to the injected platform store", () => {
 		const revoke = vi.fn(() => true);
 		const revokeAll = vi.fn(() => 1);

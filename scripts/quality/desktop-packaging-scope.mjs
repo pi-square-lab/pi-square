@@ -4,7 +4,7 @@ import { changedFiles } from "./lib.mjs";
 
 const PACKAGED_SMOKE_PATTERNS = [
 	/^apps\/desktop\/(src\/main|src\/preload|scripts\/(prepare-pack\.js|windows-sandbox-packaging\.|desktop-build-environment\.mjs|mac-signing-config\.mjs|run-open-source-build\.mjs)|scripts\/desktop-packaging-layout\.mjs|scripts\/packaged-native-dependencies\.|vite\..*config\.|package\.json|wdio\.conf\.ts|e2e\/)/,
-	/^apps\/desktop\/scripts\/(after-pack|build-git-ssh|packaged-resource-contract|verify-packaging-contract)(?:\.|$)/,
+	/^apps\/desktop\/scripts\/(after-pack|build-git-ssh|durable-package|packaged-resource-contract|verify-packaging-contract)(?:\.|$)/,
 	/^apps\/desktop\/native\/git-ssh\//,
 	/^packages\/(remote-control|remote-desktop)\//,
 	/^pnpm-(lock|workspace)\.yaml$/,

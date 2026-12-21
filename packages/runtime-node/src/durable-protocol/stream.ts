@@ -48,6 +48,11 @@ export class DurableStream {
 		private readonly send: (message: StreamMessage) => void,
 	) {}
 
+	/** 只等已收的当前窗口，不等待后续模型或工具工作。 */
+	settled() {
+		return this.active?.processing ?? Promise.resolve();
+	}
+
 	tokenFor(name: string) {
 		if (this.preparing?.name === name) return this.preparing.token;
 		if (this.active?.name === name) return this.active.token;

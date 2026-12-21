@@ -10,6 +10,17 @@
 - 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `tengen.owner.defaultModelKey` 恢复。已保存模型无法解析时拒绝静默替换；旧隔离库没有该字段时沿用受信宿主初始值，不从历史助手消息反推。
 - 在线从会话读历史。关闭后可调用 `readDurableHistory(directory, sessionId, sessionPath, forks?)`。分支需传入受信的 `forks.resolve`；解析后仍核验原登记、路径、所有者与父切点。读取取得相同排他、在隔离副本执行 SQLite 一致备份，再用逻辑只读 Harness 分页。存储或版本异常不得以可写方式在原目录探测。离线读取需要可用临时空间；不支持复制、改名、共享盘或手工删除锁文件后继续打开。
 
+## S6 受管目录与离线读取
+
+- `isDurableFamilyReserved(directory, sessionId)` 仅判断该 ID 对应的族位置是否已占用，所有格式新建前均应核对；仅 `ENOENT` 视为未占用，不代表已授权打开。新建独占受信根下不可路由的 `.creating-<key>` 目录，写全主库、锁文件及绑定物理身份的 `reserved.json` 后，确认最终位置未被占用，再以同根原子改名晋级。首次提交后在族内完整暂存、同步并原子发布原格式 `format.json`，再移除预留标记。晋级前强退的暂存目录不参与枚举，但仍占用 ID，不自动接管或删除。首次绑定失败或首次提交中断时，只有列表可跳过已核实、无发布标记的半成品；不删除、不接管、同 ID 不可重建。没有预留凭据的旧半成品不能与损坏目录区分，仍拒绝。
+- `listDurableSessions(directory, { activeFamilyPaths?, ownershipOnly?, signal?, maxBytes? })` 仅枚举受管根下格式已发布的族。返回 `SessionHistoryInfo` 加 `familyId`、`familyPath`、`conversationId` 和投影 `revision`。目录名是根 ID 摘要，原 `format.json` 与 `tengen.owner` v1 共同确认物理文件、Conversation 与分支；不新增索引文件或回写旧库。只接受根目录内一个路径分量、不与真实文件冲突的逻辑分支。不认识的 `.pi`、已发布目录损坏、别名、额外无主 Conversation、重复 ID、超前版本、无法核实的父边和争写均报错，不交给 Kernel。
+- `ownershipOnly: true` 只读可信归属和创建时间，不打开 Harness、不投影历史；`modifiedAt` 取创建时间，`firstMessage` 和 `revision` 分别是空串和 0 的占位值，不能用于预览或翻页。与重开一样按实际余量预检，显式 `maxBytes` 仍生效。
+- 已知活跃族按物理绝对路径通过 `activeFamilyPaths` 排除；调用端另向持有租约的 Worker 请求其在线快照并复核跨源冲突。离线扫描逐族串行持有原租约，不保证多族的原子快照。重开已有会话也先在隔离副本上复核归属，再获取宿主绑定、打开可写源库。原有绑定版本、Task 和 Operation 核验仍在执行前生效。
+- `readDurableHistoryWindow(directory, sessionId, path, { forks?, offset?, limit?, query?, revision?, signal?, maxBytes? })` 只检索消息可见文本和压缩摘要。按从旧到新的命中位置取页，默认 40、最多 128 条；下一页需保留原身份、查询和修订，使用 `nextOffset`。超出 256 KiB 的单行由 `deferred` 报告命中位置、`entryId` 和大小，按相同查询、`revision`、该 `offset`、`limit: 1` 和 `includeLargeEntry: true` 取回。`attachments` 按 Entry ID 返回附件引用，不访问引用指向的文件。投影按 Pi 页重建，保留同轮关联与并行工具次序，不复用 JSONL 偏移；每次查询仍扫描完整历史，单条大消息、关联元数据和完整导出不保证常量内存。只读列表或历史不使用生产插件、模型、调度和旧队列旁路。
+- 临时目录与受信根同域，每次按完整主库、WAL、SHM、journal 文件集总量的三倍加 1 MiB 预检磁盘，离线默认预算 512 MiB；写者重开按实际余量预检。核对复制前后及交付前的源身份、大小和修改时间，支持协作式取消；SQLite 同步检查不可抢占。复制前排他预留临时文件，登记归属标记自身与每个文件的物理身份。正常返回、异常和取消时按身份清理；进程强退后由下一次同族排他获取核对凭据后回收。若在登记完成前中断，此时尚未复制数据，无凭据的残留以及被替换的同名文件均保留现场，不自动删除。仅支持可信本机目录、合作写者和可写的控制锁，不抵抗恶意进程并发替换文件。
+- `verifyDurableFamilyBackup(directory, familyId, familyPath, { signal?, maxBytes? })` 把一致备份还原到另一份不可路由的全新库，比较 SQLite 完整性、两份全库字节摘要及全部可见分支目录。返回还原验证后的列表，随后回收两份副本；不是持久备份、原地回滚或外部收据、插件制品的迁移工具。
+- [S6](../../docs/agent/durable-runtime/07-session-migration.md) 的无损转换不开放。Pi 1.10.0 的 `EntryDraft` 不允许指定 `id`、`conversationId`、`byTaskId`，`Conversation.submit` 不提供完整历史树与任务归属导入合同。不得以复制正文、重提模型请求或改写内部表模拟迁移。旧会话继续走原归属，停用新建入口不改变已有 Durable 会话的格式；无兼容写者时保持只读，保留族目录、标记、库及全部相邻文件与外部收据。
+
 ## 失败与恢复
 
 关闭时即使取消报错也会尝试关闭存储，只有确认关闭才交锁。关闭报错后由宿主重试 `disposeSession` 完成清理，不要重发输入。装配失败且未交付会话时，若关闭重试仍失败，同进程再次取得该族租约前会先重试原清理。底层 SQLite 持续拒绝关闭时不能安全交接，必须保留现场，不能强制接管。

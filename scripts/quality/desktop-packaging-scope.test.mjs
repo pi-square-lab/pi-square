@@ -36,7 +36,11 @@ describe("Desktop packaging risk classification", () => {
 	});
 
 	it("rechecks packaged artifacts when resource gates change", () => {
-		const paths = ["apps/desktop/scripts/after-pack.mjs", "apps/desktop/scripts/packaged-resource-contract.mjs"];
+		const paths = [
+			"apps/desktop/scripts/after-pack.mjs",
+			"apps/desktop/scripts/durable-package.mjs",
+			"apps/desktop/scripts/packaged-resource-contract.mjs",
+		];
 		expect(classifyDesktopPackagingRisk(paths)).toEqual({ packagedSmokeRequired: true, reasons: paths });
 	});
 

@@ -34,9 +34,11 @@ export class RuntimeHostSession implements RuntimeActiveSession {
 	constructor(
 		private readonly host: RuntimeHost,
 		private readonly initialSessionId: string,
+		private readonly assertGeneration?: () => void,
 	) {}
 
 	get sessionId(): string {
+		this.assertGeneration?.();
 		return this.host.readCanonicalSessionId(this.initialSessionId);
 	}
 
@@ -64,28 +66,20 @@ export class RuntimeHostSession implements RuntimeActiveSession {
 		let wake: (() => void) | undefined;
 		let terminal = false;
 		let completed = false;
-		let failure: unknown;
-		let outcome: (RuntimeTurnPromptOutcome & { readonly sessionId: string }) | undefined;
 		const unsubscribe = this.subscribe((event) => {
 			events.push(event);
 			if (event.type === "session.lifecycle" && event.phase === "agent_end") terminal = true;
 			wake?.();
 			wake = undefined;
 		});
-		void this.prompt(request).then(
-			(result) => {
-				outcome = result;
-				completed = true;
-				wake?.();
-				wake = undefined;
-			},
-			(error: unknown) => {
-				failure = error;
-				completed = true;
-				wake?.();
-				wake = undefined;
-			},
-		);
+		// agent_end 后可能还有队列通知；不能把下一次事件唤醒误认作 prompt 回执。
+		const receipt = this.prompt(request);
+		function settled() {
+			completed = true;
+			wake?.();
+			wake = undefined;
+		}
+		void receipt.then(settled, settled);
 		try {
 			while (true) {
 				while (events.length > 0) {
@@ -97,15 +91,7 @@ export class RuntimeHostSession implements RuntimeActiveSession {
 					wake = resolve;
 				});
 			}
-			if (failure !== undefined) throw failure;
-			if (!outcome) {
-				await new Promise<void>((resolve) => {
-					wake = resolve;
-				});
-				if (failure !== undefined) throw failure;
-			}
-			if (!outcome) throw new Error("Prompt stream ended without an outcome");
-			return outcome;
+			return await receipt;
 		} finally {
 			unsubscribe();
 		}

@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createAssistantMessageEventStream } from "@tengen/ai";
 import type { RuntimeRecalledQueuedMessage, SessionEvent } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
+import { readDurableHistoryWindow, verifyDurableFamilyBackup } from "../src/index.js";
 import { acquireFamily } from "../src/storage/lease.js";
 import { openQueue, reply, type Scenario, sessionId } from "./queue-fixture.js";
 
@@ -181,7 +182,15 @@ it("首条撤回真实提交后强退，重开只完成原集合、保留已提�
 	);
 	if (child.error) throw child.error;
 	expect(child.status, child.stderr).toBe(77);
+	const wal = await readFile(`${path}-wal`);
+	expect(wal.byteLength).toBeGreaterThan(0);
 	const before = await submissions(directory, path);
+	const restored = await verifyDurableFamilyBackup(directory, sessionId, path);
+	expect(restored).toMatchObject([{ id: sessionId, firstMessage: "seed" }]);
+	const preview = await readDurableHistoryWindow(directory, sessionId, path);
+	expect(preview.total).toBe(2);
+	expect(await submissions(directory, path)).toEqual(before);
+	expect(await readFile(`${path}-wal`)).toEqual(wal);
 	expect(before).toMatchObject([
 		{ requestId: "user:seed", status: "done" },
 		{ requestId: "user:A", status: "unanswered", reason: "aborted" },

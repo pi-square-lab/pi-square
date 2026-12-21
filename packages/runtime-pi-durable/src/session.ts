@@ -1,10 +1,8 @@
 import { BACKGROUND_CONTEXT as ctx, withAbortSignal } from "@earendil-works/chord/context";
-import { createModels } from "@earendil-works/pi-ai";
 import {
 	type CommitObservation,
 	type Conversation,
 	ConversationBusy,
-	createRegistry,
 	Harness,
 	ROOT_CONVERSATION_ID,
 	type Storage,
@@ -25,35 +23,16 @@ import { installChildren } from "./children/index.js";
 import { Compaction, SummaryDeclined } from "./compaction.js";
 import { committedEffects } from "./effects.js";
 import { SessionEvents } from "./events.js";
-import { type DurableForkDirectory, verifyForks } from "./fork.js";
+import type { DurableForkDirectory } from "./fork.js";
 import { restoreInput } from "./input.js";
 import { BindingUnavailable, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
-import { type Projection, submissions, turn } from "./projection.js";
+import { type Projection, turn } from "./projection.js";
 import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
 import { preflight, restoreProjection, verifyRecovery } from "./recovery.js";
 import { sessionRegistry } from "./tool.js";
-
-export async function offlineDocument(path: string, sessionId: string, branchPath?: string) {
-	const storage = await openNodeSqliteStorage(path);
-	let harness: Harness | undefined;
-	try {
-		const { selected, at } = await verifyForks(storage, sessionId, branchPath);
-		const records = await submissions(storage, selected, at);
-		harness = await Harness.open(
-			storage,
-			{ models: createModels(), registry: createRegistry(), readOnly: true },
-			ctx,
-		);
-		const root = await harness.conversation(selected, ctx);
-		if (!root) throw new Error("Missing Durable conversation");
-		return (await restoreProjection(harness, root, records, sessionId)).document;
-	} finally {
-		await (harness ?? storage).close(ctx);
-	}
-}
 
 export class DurableSession implements RuntimeSessionTurnControl {
 	readonly modes = new InputModes();

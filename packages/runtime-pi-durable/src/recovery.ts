@@ -16,7 +16,7 @@ import { preflightChildren } from "./children/index.js";
 import { verifyForks } from "./fork.js";
 import type { DurableHostBinding } from "./ports.js";
 import { ProductTurn, turnBinding } from "./product.js";
-import { Projection, submissions, turn } from "./projection.js";
+import { Projection, type ProjectionPage, submissions, turn } from "./projection.js";
 import { verifyOperation } from "./verify-batch.js";
 
 // 可写 Harness.open 会恢复 running Task；先核实原始记录，而非从 LiveDoc 推断没有外部效果。
@@ -114,6 +114,7 @@ export async function restoreProjection(
 	sessionId: string,
 	binding?: DurableHostBinding,
 	window: () => number = () => 0,
+	onPage?: ProjectionPage,
 ) {
 	const identity = await harness.snapshot(owner, root.id, ctx);
 	const state = await harness.snapshot(controls, root.id, ctx);
@@ -131,7 +132,7 @@ export async function restoreProjection(
 	}
 	const { agentId, cwd, createdAt } = identity;
 	const projection = new Projection({ sessionId, agentId, cwd, createdAt }, window, root.id);
-	await projection.restore(root, records, state.joined);
+	await projection.restore(root, records, state.joined, onPage);
 	return projection;
 }
 

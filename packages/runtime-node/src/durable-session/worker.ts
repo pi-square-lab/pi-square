@@ -1,0 +1,208 @@
+import type { RuntimeHostSessionAssembly, RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
+import { dto, type Peer, prompt, type Scope, type SessionCommand, snapshot, viewLimit } from "./wire.js";
+
+export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, publish: Peer["publish"]) {
+	let assembly: RuntimeHostSessionAssembly | undefined;
+	let opening: Promise<void> | undefined;
+	let closing: Promise<void> | undefined;
+	let unsubscribe: (() => void) | undefined;
+	let retired = false;
+	let position = 0;
+	let deferredProgress: NodeJS.Timeout | undefined;
+	// 重订前排队输入可能已接棒。保留上一轮已发的收尾和当前生命周期边界，不复制执行历史。
+	let previous: { position: number; body: ReturnType<typeof dto> }[] = [];
+	let discardedThrough = 0;
+	const edges = new Map<string, { position: number; body: ReturnType<typeof dto> }>();
+	let revision = 0;
+	let page = "";
+	const waits = new Map<string, AbortController>();
+	function current() {
+		if (!assembly || closing || retired) throw new Error("Worker unavailable");
+		return assembly;
+	}
+	async function open(sessionPath?: string) {
+		const { family: sessionId, cwd, agentId } = scope;
+		assembly = await backend.createAssembly({
+			sessionId,
+			cwd,
+			sessionPath,
+			executionMode: "sandbox",
+			getSessionId: () => sessionId,
+		});
+		if (
+			assembly.lifecycle.sessionId !== sessionId ||
+			assembly.lifecycle.agentId !== agentId ||
+			assembly.workspaceView.readWorkingDirectory() !== cwd ||
+			(sessionPath && assembly.lifecycle.sessionPath !== sessionPath)
+		)
+			throw new Error("Worker binding mismatch");
+		unsubscribe = assembly.corePorts.eventStream.subscribe((event) => {
+			const kind = event.channel === "assistant" ? "progress" : "committed";
+			const body = dto(event);
+			position++;
+			if (event.type === "session.lifecycle") {
+				if (event.phase === "agent_start") {
+					discardedThrough = Math.max(discardedThrough, previous.at(-1)?.position ?? 0);
+					previous = [...edges.values()];
+					edges.clear();
+				}
+				edges.set(event.phase, { position, body });
+			} else if (event.type === "conversation.message.appended") {
+				// 缺口只保存提交引用，正文始终来自重新拉取的已提交文档。
+				const { message: _message, ...reference } = event;
+				edges.set(`entry:${event.entryId}`, { position, body: dto(reference) });
+				if (edges.size > 64) {
+					const first = edges.entries().next().value;
+					if (first) {
+						discardedThrough = Math.max(discardedThrough, first[1].position);
+						edges.delete(first[0]);
+					}
+				}
+			} else if (
+				event.type === "conversation.turn.completed" ||
+				event.type === "conversation.turn.cancelled" ||
+				event.type === "conversation.turn.failed"
+			)
+				edges.set("terminal", { position, body });
+			clearTimeout(deferredProgress);
+			const frame = { kind, eventId: event.eventId, position, body } as const;
+			if (!publish(frame) && kind === "progress") {
+				// 合并限流期间的进度。若模型在首个增量后挂起，不能把唯一可见增量永久丢弃。
+				deferredProgress = setTimeout(() => {
+					if (!retired && position === frame.position) publish(frame);
+				}, 1000);
+				deferredProgress.unref();
+			}
+		});
+	}
+	function release() {
+		retired = true;
+		clearTimeout(deferredProgress);
+		closing ??= (async () => {
+			for (const controller of waits.values()) controller.abort();
+			// 装配失败由 open 回传，失败时 Backend 自身负责回滚。
+			await opening?.catch(() => undefined);
+			await assembly?.lifecycle.dispose();
+			unsubscribe?.();
+			assembly = undefined;
+			page = "";
+			await backend.dispose?.();
+		})().catch((error) => {
+			closing = undefined;
+			throw error;
+		});
+		return closing;
+	}
+	async function run(cmd: SessionCommand, ctx: DurableContext) {
+		const session = current();
+		const turn = session.corePorts.turnControl;
+		const queue = session.queueController;
+		if (!queue?.commands) throw new Error("Missing Worker queue");
+		switch (cmd.kind) {
+			case "prompt": {
+				const input = prompt(cmd.input);
+				switch (cmd.mode) {
+					case "prompt":
+						return turn.prompt(input);
+					case "replay":
+						if (turn.replayPrompt) return turn.replayPrompt(input);
+						break;
+					case "queue":
+						if (turn.queuePromptIfRunning) return turn.queuePromptIfRunning(input);
+						break;
+					case "wait": {
+						const controller = new AbortController();
+						waits.set(ctx.requestId, controller);
+						try {
+							return await turn.promptWhenAvailable(input, AbortSignal.any([ctx.signal, controller.signal]));
+						} finally {
+							waits.delete(ctx.requestId);
+						}
+					}
+				}
+				throw new Error("Unsupported Worker command");
+			}
+			case "rename":
+				return session.historyController.setName(cmd.name);
+			case "fork":
+				return session.historyController.forkSession(cmd.id);
+			case "retry":
+				return turn.retry();
+			case "model":
+				return session.modelController.selectModel(cmd.key, cmd.strategy);
+			case "remove":
+				return queue.commands.removeQueued(cmd.id, cmd.revision);
+			case "recall":
+				return queue.commands.recallQueued(cmd.id, cmd.revision);
+			case "reorder":
+				return queue.commands.reorderQueuedFollowUps(cmd.ids, cmd.revision);
+			case "clear":
+				return queue.commands.clear(cmd.revision);
+			case "promote":
+				return queue.sendQueuedNow(cmd.id);
+			case "resume":
+				return queue.resumeQueue();
+			case "compact":
+				return queue.commands.enqueueContextCompaction({ customInstructions: cmd.instructions }, cmd.revision);
+		}
+	}
+	const handlers: DurableHandlers = {
+		async open(input) {
+			if (opening || retired || input.sessionId !== scope.family || input.revision !== scope.revision)
+				throw new Error("Worker binding rejected");
+			opening = open(input.sessionPath);
+			await opening;
+			return { sessionId: current().lifecycle.sessionId, position };
+		},
+		observe() {
+			return {
+				mode: "snapshot",
+				position,
+				snapshot: {
+					sessionId: current().lifecycle.sessionId,
+					discardedThrough,
+					edges: [...previous, ...edges.values()],
+				},
+			};
+		},
+		"session.view"(request) {
+			const session = current();
+			if (request.offset === 0) {
+				page = snapshot(session);
+				++revision;
+				if (page.length > viewLimit) {
+					page = "";
+					throw new Error("Worker view too large");
+				}
+			} else if (request.revision !== revision || request.offset >= page.length) throw new Error("Stale view");
+			return { revision, total: page.length, data: page.slice(request.offset, request.offset + 16384) };
+		},
+		async "session.command"(cmd, context) {
+			return { value: dto((await run(cmd, context)) ?? null) };
+		},
+		"session.cancelWait"({ id }) {
+			const wait = waits.get(id);
+			wait?.abort();
+			return { accepted: !!wait };
+		},
+		async control({ action, turnId }) {
+			const turn = current().corePorts.turnControl;
+			if (action === "continue") await turn.continue();
+			else if (action === "stop") {
+				const result = turn.requestStopAtCheckpoint?.(turnId);
+				return { accepted: result === "requested" || result === "already_requested" };
+			} else await turn.abort();
+			return { accepted: true };
+		},
+		async "session.release"() {
+			await release();
+			return { accepted: true };
+		},
+		async close() {
+			await release();
+			return { accepted: true };
+		},
+	};
+	return { handlers, release };
+}

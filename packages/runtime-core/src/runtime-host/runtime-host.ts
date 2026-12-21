@@ -625,8 +625,13 @@ export class RuntimeHost implements SessionFacade {
 	}
 
 	getSessionView(sessionId: string): RuntimeHostSession {
-		this.sessionDirectory.get(sessionId);
-		return new RuntimeHostSession(this, sessionId);
+		// 允许同一实例的身份重绑，但释放后不能借复用的 ID 操作新实例，也不延长旧资源寿命。
+		const directory = this.sessionDirectory;
+		const original = new WeakRef(directory.get(sessionId));
+		return new RuntimeHostSession(this, sessionId, () => {
+			if (directory.hasIdentity(sessionId) && directory.get(sessionId) !== original.deref())
+				throw runtimeError("SESSION_NOT_FOUND", `Session retired: ${sessionId}`, false);
+		});
 	}
 
 	getMessages(sessionId: string): Message[] {

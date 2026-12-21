@@ -1,11 +1,33 @@
 import { createHash } from "node:crypto";
-import { copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { constants, createWriteStream } from "node:fs";
+import {
+	lstat,
+	mkdir,
+	open,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	rmdir,
+	statfs,
+	unlink,
+	writeFile,
+} from "node:fs/promises";
+import { basename, dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
+import { pipeline } from "node:stream/promises";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 
 const FORMAT = "tengen.pi-durable/1";
 const SCHEMA = 3;
+const DEFAULT_LIMIT = 512 * 1024 * 1024;
+const SUFFIXES = ["", "-wal", "-shm", "-journal"];
+
+export interface CopyOptions {
+	signal?: AbortSignal;
+	/** 单次静止副本与备份的合计预算，不是 SQLite 或 V8 的内存上限。 */
+	maxBytes?: number;
+}
 
 // 装配回滚没有可供宿主重试的会话句柄。只保留关闭未确认的原租约，直到同族重试或进程退出。
 const pendingRollbacks = new Map<string, () => Promise<void>>();
@@ -22,80 +44,340 @@ async function ensureDirectory(directory: string, create: boolean): Promise<void
 	}
 }
 
-async function fileIdentity(path: string): Promise<string> {
+async function fileInfo(path: string) {
 	const info = await lstat(path, { bigint: true });
 	if (!info.isFile() || info.nlink !== 1n) throw new Error("Durable file alias rejected");
-	return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+	const identity = `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+	return { identity, size: info.size, stamp: `${identity}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` };
 }
 
-async function copyDatabase(source: string, target: string): Promise<void> {
-	for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+async function sourceFiles(path: string) {
+	const files = [];
+	for (const suffix of SUFFIXES) {
 		try {
-			await fileIdentity(source + suffix);
+			files.push({ suffix, ...(await fileInfo(path + suffix)) });
 		} catch (error) {
 			if (suffix && (error as NodeJS.ErrnoException).code === "ENOENT") continue;
 			throw error;
 		}
-		await copyFile(source + suffix, target + suffix);
+	}
+	return {
+		files,
+		stamp: files.map(({ suffix, stamp }) => `${suffix}:${stamp}`).join("|"),
+		bytes: files.reduce((total, file) => total + file.size, 0n),
+	};
+}
+
+// 排他预留所有可能留下的库与 WAL 文件；先固化物理身份，再允许复制会话内容。
+async function prepareScratch(scratch: string, expected: string, journal: boolean) {
+	const marker = join(scratch, "owner");
+	const files = ["source.sqlite", "backup.sqlite", "restore.sqlite"].flatMap((name) => [
+		name,
+		`${name}-wal`,
+		`${name}-shm`,
+	]);
+	if (journal) files.push("source.sqlite-journal");
+	const identities: Record<string, string> = {};
+	for (const name of files) {
+		const target = join(scratch, name);
+		await writeFile(target, "", { flag: "wx", mode: 0o600 });
+		identities[name] = (await fileInfo(target)).identity;
+	}
+	const handle = await open(marker, "wx", 0o600);
+	try {
+		const owner = (await fileInfo(marker)).identity;
+		await handle.writeFile(JSON.stringify({ family: expected, owner, identities }));
+		await handle.sync();
+	} finally {
+		await handle.close();
 	}
 }
 
+// 同族同一时刻只有一个排他持有者。强退后只清理本族签认的副本，未知内容保留现场。
+async function reclaimScratch(scratch: string, expected: string) {
+	try {
+		await ensureDirectory(scratch, false);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		return;
+	}
+	const names = await readdir(scratch);
+	const marker = join(scratch, "owner");
+	if (!names.includes("owner")) throw new Error("Unverified Durable scratch directory");
+	const info = await fileInfo(marker);
+	if (info.size > 4096n) throw new Error("Unverified Durable scratch directory");
+	const proof: unknown = JSON.parse(await readFile(marker, "utf8"));
+	if (
+		!proof ||
+		typeof proof !== "object" ||
+		!("family" in proof) ||
+		proof.family !== expected ||
+		!("owner" in proof) ||
+		proof.owner !== info.identity ||
+		!("identities" in proof) ||
+		!proof.identities ||
+		typeof proof.identities !== "object"
+	)
+		throw new Error("Unverified Durable scratch directory");
+	const identities = new Map(Object.entries(proof.identities));
+	for (const name of names) {
+		if (name === "owner") continue;
+		if (
+			!/^(source|backup|restore)\.sqlite(-wal|-shm|-journal)?$/.test(name) ||
+			identities.get(name) !== (await fileInfo(join(scratch, name))).identity
+		)
+			throw new Error("Unverified Durable scratch file");
+	}
+	// 清理被强退打断时，留下的数据库仍有归属证据。未知条目不得递归删除。
+	for (const name of names) if (name !== "owner") await unlink(join(scratch, name));
+	await unlink(marker);
+	await rmdir(scratch);
+}
+
 // 只在静止副本上读取版本。即使 readOnly，SQLite 也可能在相邻目录建立 WAL/SHM。
-async function isolated<T>(directory: string, path: string, read: (db: DatabaseSync, target: string) => Promise<T>) {
-	const scratch = await mkdtemp(join(directory, ".offline-"));
+async function isolated<T>(
+	scratch: string,
+	path: string,
+	expected: string,
+	options: CopyOptions | undefined,
+	read: (db: DatabaseSync, target: string) => Promise<T>,
+) {
+	const { signal, maxBytes = DEFAULT_LIMIT } = options ?? { maxBytes: Number.MAX_SAFE_INTEGER };
+	signal?.throwIfAborted();
+	const source = await sourceFiles(path);
+	// 预留一份源文件集、一次在线备份、一次还原及小型 SQLite 辅助文件。
+	const required = source.bytes * (options ? 3n : 1n) + 1024n * 1024n;
+	const space = await statfs(dirname(scratch), { bigint: true });
+	if (!Number.isSafeInteger(maxBytes) || required > BigInt(maxBytes) || required > space.bavail * space.bsize)
+		throw new Error("Insufficient Durable offline capacity");
+	async function unchanged() {
+		signal?.throwIfAborted();
+		if ((await sourceFiles(path)).stamp !== source.stamp) throw new Error("Durable source changed");
+	}
+	await mkdir(scratch, { mode: 0o700 });
+	await prepareScratch(
+		scratch,
+		expected,
+		source.files.some(({ suffix }) => suffix === "-journal"),
+	);
 	try {
 		const copy = join(scratch, "source.sqlite");
-		await copyDatabase(path, copy);
+		for (const { suffix, size } of source.files) {
+			signal?.throwIfAborted();
+			const input = await open(path + suffix, constants.O_RDONLY | constants.O_NOFOLLOW);
+			try {
+				await pipeline(
+					input.createReadStream({ autoClose: false, end: Number(size) }),
+					createWriteStream(copy + suffix, { flags: "r+" }),
+					{ signal },
+				);
+			} finally {
+				await input.close();
+			}
+			if ((await fileInfo(copy + suffix)).size !== size) throw new Error("Durable source changed");
+		}
+		await unchanged();
 		const db = new DatabaseSync(copy, { readOnly: true });
 		try {
 			// 1.10.0 的官方打开入口会自动迁移旧版，不能用于判定版本。
 			const schema = db.prepare("SELECT version FROM durable_schema WHERE singleton = 1").get();
 			if (schema?.version !== SCHEMA) throw new Error("Unsupported Durable SQLite schema");
-			return await read(db, join(scratch, "backup.sqlite"));
+			const pages = Number(db.prepare("PRAGMA page_count").get()?.page_count);
+			const size = Number(db.prepare("PRAGMA page_size").get()?.page_size);
+			if (!Number.isSafeInteger(pages * size) || BigInt(pages * size) > source.bytes)
+				throw new Error("Invalid Durable database size");
+			const value = await read(db, join(scratch, "backup.sqlite"));
+			await unchanged();
+			return value;
 		} finally {
 			db.close();
 		}
 	} finally {
-		await rm(scratch, { recursive: true, force: true });
+		await reclaimScratch(scratch, expected);
 	}
 }
 
-/** 只负责 Host 排他。调用方在根提交后发布，在 Harness 和存储都已关闭后交还租约。 */
-export async function acquireFamily(directory: string, sessionId: string, sessionPath?: string) {
-	if (!directory.trim() || !sessionId.trim() || CURRENT_SQLITE_SCHEMA_VERSION !== SCHEMA) {
-		throw new Error("Invalid Durable storage identity or version");
+export function pathIdentity(path: string) {
+	return process.platform === "win32" ? path.toLowerCase() : path;
+}
+
+// 分支路径只用于目录路由，不能让库内字符串指定另一份物理文件或覆盖已有旧格式。
+export async function checkBranchPath(root: string, path: string) {
+	const name = basename(path);
+	if (resolve(path) !== path || dirname(path) !== root || /^[.]|[<>:"|?*\\]|[. ]$|\.(pi|jsonl)$/i.test(name))
+		throw new Error("Invalid Durable fork path");
+	try {
+		await lstat(path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+		throw error;
 	}
-	const root = resolve(directory);
-	const key = createHash("sha256").update(JSON.stringify(sessionId)).digest("hex");
-	const family = join(root, `${key}.pi`);
-	const path = join(family, "session.sqlite");
+	throw new Error("Conflicting Durable fork path");
+}
+
+export function familyKey(sessionId: string) {
+	if (!sessionId.trim()) throw new Error("Invalid Durable storage identity or version");
+	return createHash("sha256").update(JSON.stringify(sessionId)).digest("hex");
+}
+
+export function familyPath(directory: string, key: string) {
+	if (!directory.trim() || !/^[a-f0-9]{64}$/.test(key) || CURRENT_SQLITE_SCHEMA_VERSION !== SCHEMA)
+		throw new Error("Invalid Durable storage identity or version");
+	return join(resolve(directory), `${key}.pi`, "session.sqlite");
+}
+
+function stagingDirectory(root: string, key: string) {
+	return join(root, `.creating-${key}`);
+}
+
+async function occupied(path: string) {
+	try {
+		await lstat(path);
+		return true;
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		throw error;
+	}
+}
+
+/** 晋级前后都视为已占用。先查暂存再查最终位置，不漏掉两次探测之间的原子改名。 */
+export async function isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean> {
+	const key = familyKey(sessionId);
+	const family = dirname(familyPath(directory, key));
+	return (await occupied(stagingDirectory(dirname(family), key))) || occupied(family);
+}
+
+async function requireVacant(path: string) {
+	if (await occupied(path)) throw Object.assign(new Error("Durable destination already exists"), { code: "EEXIST" });
+}
+
+async function manifest(path: string, key: string) {
+	const control = await fileInfo(join(dirname(path), "writer.lock"));
+	if (control.size !== 0n) throw new Error("Invalid Durable lock");
+	return JSON.stringify({
+		format: FORMAT,
+		schema: SCHEMA,
+		key,
+		database: (await fileInfo(path)).identity,
+		lock: control.identity,
+	});
+}
+
+function pendingMarker(markerId: string, expected: string) {
+	return JSON.stringify({ reserved: markerId, family: expected });
+}
+
+async function reserveFamily(family: string, key: string) {
+	// 固定的暂存路径是跨进程独占槽；不复用强退残留。晋级前完整写入，扫描永远看不到半份预留。
+	await requireVacant(family);
+	const staging = stagingDirectory(dirname(family), key);
+	await mkdir(staging, { mode: 0o700 });
+	const path = join(staging, "session.sqlite");
+	const reservation = join(staging, "reserved.json");
+	for (const file of [join(staging, "writer.lock"), path]) {
+		await writeFile(file, "", { flag: "wx", mode: 0o600, flush: true });
+	}
+	const expected = await manifest(path, key);
+	const handle = await open(reservation, "wx", 0o600);
+	let reserved: string;
+	try {
+		reserved = pendingMarker((await fileInfo(reservation)).identity, expected);
+		await handle.writeFile(reserved);
+		await handle.sync();
+	} finally {
+		await handle.close();
+	}
+	// 取得暂存槽前可能已有另一创建者完成晋级。POSIX rename 能覆盖空目录，必须再次核对。
+	await requireVacant(family);
+	await rename(staging, family);
+	return reserved;
+}
+
+/** 只有列表可跳过已签认且尚无发布标记的预留，直接寻址仍要求已发布。 */
+export async function isPendingFamily(path: string, key: string) {
+	const family = dirname(path);
+	await ensureDirectory(family, false);
+	const published = join(family, "format.json");
+	const marker = join(family, "reserved.json");
+	if (await occupied(published)) return false;
+	try {
+		const info = await fileInfo(marker);
+		const expected = pendingMarker(info.identity, await manifest(path, key));
+		if (info.size !== BigInt(Buffer.byteLength(expected)) || (await readFile(marker, "utf8")) !== expected)
+			throw new Error("Unverified Durable reservation");
+	} catch (error) {
+		// 扫描与发布交错，发布者可能已移除预留。只有正式标记确实出现才继续按已发布族强校验。
+		if ((error as NodeJS.ErrnoException).code === "ENOENT" && (await occupied(published))) return false;
+		throw error;
+	}
+	return !(await occupied(published));
+}
+
+/** 只负责 Host 排他。调用方在根提交后发布，在 Harness 和存储都已关闭后交还租约。 */
+export async function acquireFamily(
+	directory: string,
+	sessionId: string,
+	sessionPath?: string,
+	verifyOwner?: (copy: string, path: string) => Promise<void>,
+) {
+	const key = familyKey(sessionId);
+	if (sessionPath !== undefined && sessionPath !== familyPath(directory, key))
+		throw new Error("Unowned Durable session path");
+	if (!verifyOwner || sessionPath === undefined) return acquire(directory, key, sessionPath === undefined);
+	// 既有写者可能已提交超过预览配额的历史；重开仍必须通过实际磁盘余量预检。
+	const lease = await acquire(directory, key, false, { maxBytes: Number.MAX_SAFE_INTEGER });
+	try {
+		await lease.offline((copy) => verifyOwner(copy, lease.path));
+		return lease;
+	} catch (error) {
+		await lease.release();
+		throw error;
+	}
+}
+
+/** 枚举时尚不知道根会话 ID；读取方在交付前必须以库内 owner 反验目录摘要。 */
+export async function readFamily<T>(
+	directory: string,
+	key: string,
+	options: CopyOptions,
+	read: (copy: string) => Promise<T>,
+) {
+	options.signal?.throwIfAborted();
+	const lease = await acquire(directory, key, false, options);
+	try {
+		return await lease.offline(read);
+	} finally {
+		await lease.release();
+	}
+}
+
+async function acquire(directory: string, key: string, fresh: boolean, offline?: CopyOptions) {
+	const path = familyPath(directory, key);
+	const family = dirname(path);
+	const root = dirname(family);
 	const marker = join(family, "format.json");
 	const lock = join(family, "writer.lock");
-	const fresh = sessionPath === undefined;
-	if (!fresh && sessionPath !== path) throw new Error("Unowned Durable session path");
+	const scratch = join(root, `.offline-${key}`);
 	const rollback = pendingRollbacks.get(path);
 	if (rollback) await rollback();
 	await ensureDirectory(root, fresh);
-	if (fresh) {
-		// 目录本身是独占预留。创建或首次提交中断时保留现场，不接管未发布的半成品。
-		await mkdir(family, { mode: 0o700 });
-		await writeFile(lock, "", { flag: "wx", mode: 0o600 });
-		await writeFile(path, "", { flag: "wx", mode: 0o600 });
-	} else {
+	const reserved = fresh ? await reserveFamily(family, key) : undefined;
+	await ensureDirectory(family, false);
+	const expected = await manifest(path, key);
+	const reservation = join(family, "reserved.json");
+	const stamp = fresh ? undefined : (await fileInfo(marker)).stamp;
+	async function verify() {
 		await ensureDirectory(family, false);
-		await fileIdentity(marker);
+		const current = await fileInfo(marker);
+		if (
+			current.stamp !== stamp ||
+			current.size !== BigInt(Buffer.byteLength(expected)) ||
+			(await readFile(marker, "utf8")) !== expected ||
+			(await manifest(path, key)) !== expected
+		)
+			throw new Error("Unsupported or unowned Durable format");
 	}
-	const manifest = async () =>
-		JSON.stringify({
-			format: FORMAT,
-			schema: SCHEMA,
-			key,
-			database: await fileIdentity(path),
-			lock: await fileIdentity(lock),
-		});
-	const expected = await manifest();
-	if (!fresh && (await readFile(marker, "utf8")) !== expected)
-		throw new Error("Unsupported or unowned Durable format");
+	if (!fresh) await verify();
 
 	// 空控制文件不存会话数据，不删除、不靠超时抢占；进程强退时由操作系统释放 SQLite 锁。
 	const control = new DatabaseSync(lock, { timeout: 0 });
@@ -110,7 +392,14 @@ export async function acquireFamily(directory: string, sessionId: string, sessio
 		throw error;
 	}
 	try {
-		if (!fresh) await isolated(root, path, async () => undefined);
+		if (!fresh) {
+			await verify();
+			await reclaimScratch(scratch, expected);
+			if (!offline) {
+				await isolated(scratch, path, expected, undefined, async () => undefined);
+				await verify();
+			}
+		}
 	} catch (error) {
 		control.close();
 		throw error;
@@ -132,18 +421,33 @@ export async function acquireFamily(directory: string, sessionId: string, sessio
 		path,
 		publish: () =>
 			use(async () => {
-				if (!fresh || (await manifest()) !== expected || !(await lstat(path)).size) {
+				if (
+					!reserved ||
+					pendingMarker((await fileInfo(reservation)).identity, await manifest(path, key)) !== reserved ||
+					(await readFile(reservation, "utf8")) !== reserved ||
+					!(await lstat(path)).size
+				) {
 					throw new Error("Cannot publish Durable family");
 				}
-				await writeFile(marker, expected, { flag: "wx", mode: 0o600, flush: true });
+				// 仅持有原租约的创建者能发布；先完整写入并同步，再以单次改名切换可见性。
+				const staged = join(family, ".format.json.tmp");
+				await writeFile(staged, expected, { flag: "wx", mode: 0o600, flush: true });
+				await requireVacant(marker);
+				await rename(staged, marker);
+				await unlink(reservation);
 			}),
 		offline: <T>(read: (copyPath: string) => Promise<T>) =>
 			use(async () => {
-				if (fresh || (await manifest()) !== expected) throw new Error("Expected an existing Durable family");
-				return isolated(root, path, async (db, target) => {
-					await backup(db, target);
+				if (fresh) throw new Error("Expected an existing Durable family");
+				await verify();
+				const result = await isolated(scratch, path, expected, offline ?? {}, async (db, target) => {
+					await backup(db, target, { progress: () => offline?.signal?.throwIfAborted() });
+					offline?.signal?.throwIfAborted();
 					return read(target);
 				});
+				await verify();
+				offline?.signal?.throwIfAborted();
+				return result;
 			}),
 		retainRollback(dispose: () => Promise<void>) {
 			pendingRollbacks.set(path, dispose);

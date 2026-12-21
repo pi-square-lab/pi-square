@@ -131,6 +131,25 @@ pnpm run dist:win
 `TENGEN_VENDOR_PLATFORM` 仍是目标平台标签之一（见上方 IM gateway 优先级），继续供 CLI、IM gateway、原生依赖
 与语音能力的目标解析使用；它不再触发 Node.js / Python 归档下载。`TENGEN_SKIP_VENDOR` 已无作用。
 
+### Durable 安装目录离线烟测
+
+`prepare-pack.js` 调用 CLI 的独立编译器，把 `durable-worker.mjs`、`durable-host.mjs`、`durable-probe.mjs`
+暂存到 `Resources/coding-agent/dist/`。这些入口不经过 Main 的 SQLite 别名。暂存和 `afterPack` 都会拒绝
+缺失、空文件或目录占位的入口。仅分发隔离探针，不切换生产会话路由。
+
+在仓库根目录执行，下例三个命令按本机平台任选其一，替换为本次构建的实际安装路径：
+
+```bash
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/versions/<版本>/Tengen.exe"
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen.app/Contents/MacOS/Tengen"
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen"
+```
+
+唯一参数是制品中的 Electron 可执行文件，Windows 不使用外层启动器。脚本设置 `ELECTRON_RUN_AS_NODE=1`，
+只运行同版本资源目录内的无参探针。工作目录和用户目录指向自动创建的专属临时目录，结束后清理。
+受控模型和 Host 收据验证一次操作及四条已提交消息，Worker 正常关闭和异常退出后均须从 SQLite 重开并读回。
+退出码必须是 0 且标准输出须为 `{"status":"reopened","messages":4,"operation":"verified"}`，不以文件存在替代运行验证。
+
 ## extraResources 过滤
 
 `prepare-pack.js` 对 extraResources 做了发布包过滤：

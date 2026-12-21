@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import { fork, spawn } from "node:child_process";
+import { once } from "node:events";
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,6 +77,51 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 		expect(versionResult.code, versionResult.stderr).toBe(0);
 		expect(versionResult.stdout.trim()).toBe(version);
 	}, 60_000);
+
+	it("builds sibling private Durable entries without a CLI dispatch or workspace dependencies", async () => {
+		const dist = join(root, "isolated");
+		const names = ["durable-host", "durable-worker", "durable-probe"];
+		await mkdir(dist);
+		for (const name of names) {
+			const entry = join(dist, `${name}.mjs`);
+			const build = await runProcess(
+				process.execPath,
+				[compileScriptPath, "--entry", name, "--outfile", entry],
+				root,
+			);
+			expect(build.code, `${build.stdout}\n${build.stderr}`).toBe(0);
+			const denied = await runProcess(process.execPath, [entry, "../non-probe-directory"], root);
+			expect(denied.code).not.toBe(0);
+			expect(denied.stderr).toContain(
+				name === "durable-probe" ? "Offline probe takes no arguments" : "Expected private probe IPC",
+			);
+			if (name === "durable-probe") continue;
+			// 即使有私有 IPC 和正确角色，也不能把相对路径作为自检会话 ID。
+			const child = fork(entry, ["../non-probe-directory"], {
+				cwd: root,
+				execArgv: [],
+				env: {
+					SystemRoot: process.env.SystemRoot,
+					TENGEN_DURABLE_ROLE: name.slice("durable-".length),
+					TENGEN_DURABLE_EPOCH: "1",
+				},
+				silent: true,
+				timeout: 15_000,
+			});
+			let error = "";
+			child.stderr?.on("data", (data) => {
+				error += data;
+			});
+			const [code] = await once(child, "close");
+			expect(code).toBe(1);
+			expect(error).toContain("Invalid offline probe ID");
+		}
+		expect((await readdir(dist)).sort()).toEqual(names.map((name) => `${name}.mjs`).sort());
+		const result = await runProcess(process.execPath, [join(dist, "durable-probe.mjs")], root);
+		expect(result.code, result.stderr).toBe(0);
+		expect(JSON.parse(result.stdout)).toEqual({ status: "reopened", messages: 4, operation: "verified" });
+		expect((await readdir(root)).filter((name) => name.startsWith(".tengen-durable-probe-"))).toEqual([]);
+	}, 120_000);
 
 	it("rejects obsolete native executable targets", async () => {
 		const result = await runProcess(

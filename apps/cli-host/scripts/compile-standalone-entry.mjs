@@ -13,6 +13,10 @@ function template(name) {
 /** 入口在 cli-host 的临时子目录中生成；同一份代码用于 npm、Desktop 和进程合同测试。 */
 export function createStandaloneEntry(entry, { runtime = "node" } = {}) {
 	if (runtime !== "node") throw new Error(`Unsupported standalone runtime: ${runtime}`);
+	// 独立 Node 入口不走用户命令分发、Photon 引导或 Desktop Main 的 SQLite 替身。
+	if (["durable-probe", "durable-host", "durable-worker"].includes(entry)) {
+		return `import { run } from "../src/durable/${entry}.ts";\nawait run(import.meta.url);\n`;
+	}
 	if (!["cli", "agent", "rpc"].includes(entry)) throw new Error(`Unsupported standalone entry: ${entry}`);
 	const bootstrap = [
 		"#!/usr/bin/env node",

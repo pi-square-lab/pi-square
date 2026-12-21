@@ -29,6 +29,29 @@ const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
 const stream = { streamId: id };
 const limits = { minimum: 1, maximum: 32 };
+const revision = Type.Optional(position);
+const sessionCommand = Type.Union([
+	object({
+		kind: Type.Literal("prompt"),
+		mode: Type.Union([Type.Literal("prompt"), Type.Literal("replay"), Type.Literal("queue"), Type.Literal("wait")]),
+		input: json,
+	}),
+	object({ kind: Type.Literal("rename"), name: Type.String({ maxLength: 4096 }) }),
+	object({ kind: Type.Literal("fork"), id }),
+	object({
+		kind: Type.Literal("model"),
+		key: id,
+		strategy: Type.Union([Type.Literal("always"), Type.Literal("if-changed")]),
+	}),
+	object({ kind: Type.Literal("remove"), id, revision }),
+	object({ kind: Type.Literal("recall"), id, revision }),
+	object({ kind: Type.Literal("reorder"), ids: Type.Array(id, { uniqueItems: true }), revision }),
+	object({ kind: Type.Literal("clear"), revision }),
+	object({ kind: Type.Literal("promote"), id }),
+	object({ kind: Type.Literal("resume") }),
+	object({ kind: Type.Literal("compact"), instructions: Type.Optional(Type.String()), revision }),
+	object({ kind: Type.Literal("retry") }),
+]);
 
 function route<P extends TSchema, R extends TSchema>(
 	from: DurableRole,
@@ -40,12 +63,44 @@ function route<P extends TSchema, R extends TSchema>(
 }
 
 export const methods = {
+	"worker.attach": route("control", "host", object({ epoch: positive }), accepted),
+	"worker.retire": route("control", "host", object({ epoch: positive }), accepted),
+	"session.command": route("control", "worker", sessionCommand, object({ value: json })),
+	"session.view": route(
+		"control",
+		"worker",
+		object({ offset: position, revision }),
+		object({ revision: position, total: position, data: Type.String({ maxLength: 65536 }) }),
+	),
+	"session.release": route("control", "worker", empty, accepted),
+	"session.cancelWait": route("control", "worker", object({ id }), accepted),
+	"session.reconcile": route(
+		"control",
+		"worker",
+		object({
+			acknowledge: Type.Optional(
+				object({
+					operationId: id,
+					status: Type.Union([Type.Literal("succeeded"), Type.Literal("failed"), Type.Literal("cancelled")]),
+				}),
+			),
+		}),
+		object({ receipt: Type.Union([result, Type.Null()]) }),
+	),
+	"model.request": route("worker", "host", object({ key: id, context: json }), accepted),
+	"model.event": route("host", "worker", object({ id, event: json }), accepted),
+	"model.abort": route("worker", "host", object({ id }), accepted),
 	drain: route("control", "child", empty, accepted),
 	close: route("control", "child", empty, accepted),
 	open: route(
 		"control",
 		"worker",
-		object({ backend: Type.Literal("durable"), sessionId: id }),
+		object({
+			backend: Type.Literal("durable"),
+			sessionId: id,
+			sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+			revision: Type.Optional(id),
+		}),
 		object({ sessionId: id, position }),
 	),
 	submit: route(

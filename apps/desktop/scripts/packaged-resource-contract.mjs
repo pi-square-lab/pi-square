@@ -8,7 +8,7 @@
  * 1. prepare-pack 写 electron-builder 配置前，拒绝把这些目录登记为 extraResources；
  * 2. electron-builder afterPack 阶段检查真实产物布局，确认禁用目录与按需原生依赖都不存在。
  */
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
 	DEBUG_SYMBOL_FILE_PATTERN,
@@ -125,6 +125,18 @@ function findOnDemandOcrAssets(resourcesDir, header) {
 /** `tengen` CLI 是 Go 启动器 + Electron-as-Node 运行的 bundle；超过这个体积说明又嵌进了一份 JS 运行时。 */
 export const CLI_LAUNCHER_MAX_BYTES = 16 * 1024 * 1024;
 export const CLI_BUNDLE_RELATIVE_PATH = "coding-agent/dist/tengen-cli.mjs";
+export const DURABLE_ENTRIES = Object.freeze(["durable-worker", "durable-host", "durable-probe"]);
+
+export function durableEntryPath(resourcesDir, entry) {
+	return join(resourcesDir, "coding-agent", "dist", `${entry}.mjs`);
+}
+
+export function findMissingDurableEntries(resourcesDir) {
+	return DURABLE_ENTRIES.filter((entry) => {
+		const info = lstatSync(durableEntryPath(resourcesDir, entry), { throwIfNoEntry: false });
+		return !info?.isFile() || info.size === 0;
+	});
+}
 
 export function cliLauncherRelativePath(platformTag) {
 	return `cli-app/bin/${platformTag}/${platformTag.startsWith("win32-") ? "tengen.exe" : "tengen"}`;
@@ -198,6 +210,9 @@ export function findPackagedResourceViolations({ resourcesDir, platformTag }) {
 		if (asarHeaderHasPath(header, modulePath) || existsSync(unpackedDir)) {
 			violations.push(`default package must not contain ${modulePath}; it is installed on demand`);
 		}
+	}
+	for (const entry of findMissingDurableEntries(resourcesDir)) {
+		violations.push(`package is missing the Durable entry Resources/coding-agent/dist/${entry}.mjs`);
 	}
 	violations.push(...findDebugSymbols(resourcesDir, header));
 	violations.push(...findOnDemandOcrAssets(resourcesDir, header));

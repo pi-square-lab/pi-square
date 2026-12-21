@@ -1,24 +1,25 @@
-import type { HistoryEntry, RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
-import type { DurableForkDirectory } from "./fork.js";
+import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import { assemble, type DurableBackendOptions } from "./ports.js";
 import { queueCommands } from "./queue-commands.js";
 import { createControl } from "./queue-control.js";
-import { DurableSession, offlineDocument } from "./session.js";
+import { DurableSession } from "./session.js";
 import { acquireFamily } from "./storage/lease.js";
+import { verifySessionRoute } from "./storage/offline.js";
 
 export function createDurableSessionBackend(options: DurableBackendOptions): RuntimeHostSessionBackend {
 	return {
 		async createAssembly(request) {
 			if (!request.sessionId || request.executionMode !== "sandbox")
 				throw new Error("Expected isolated sandbox identity");
-			const branch = request.sessionPath
-				? options.forks?.resolve(request.sessionId, request.sessionPath)
-				: undefined;
+			const { sessionId, sessionPath } = request;
+			const branch = sessionPath ? options.forks?.resolve(sessionId, sessionPath) : undefined;
+			if (branch && (branch.familyId === sessionId || branch.familyPath === sessionPath))
+				throw new Error("Invalid Durable fork route");
 			const family = await acquireFamily(
 				options.directory,
-				branch?.familyId ?? request.sessionId,
-				branch?.familyPath ?? request.sessionPath,
+				branch?.familyId ?? sessionId,
+				branch?.familyPath ?? sessionPath,
+				sessionPath ? (copy, path) => verifySessionRoute(copy, path, sessionId, sessionPath) : undefined,
 			);
 			let binding: Awaited<ReturnType<typeof options.bind>> | undefined;
 			let session: DurableSession | undefined;
@@ -102,21 +103,4 @@ export function createDurableSessionBackend(options: DurableBackendOptions): Run
 			}
 		},
 	};
-}
-
-export async function readDurableHistory(
-	directory: string,
-	sessionId: string,
-	path: string,
-	forks?: Pick<DurableForkDirectory, "resolve">,
-): Promise<HistoryEntry[]> {
-	const branch = forks?.resolve(sessionId, path);
-	const lease = await acquireFamily(directory, branch?.familyId ?? sessionId, branch?.familyPath ?? path);
-	try {
-		return await lease.offline(async (copy) =>
-			projectConversationDocumentHistory(await offlineDocument(copy, sessionId, branch ? path : undefined)),
-		);
-	} finally {
-		await lease.release();
-	}
 }

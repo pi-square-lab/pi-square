@@ -76,8 +76,13 @@ type Outcome = { result: DurableJson } | { code: DurableErrorCode };
 // 两端都留出查询与控制槽；未结束的业务处理器即使已超时也不能被当作已释放。
 function capacity(method: DurableMethod, standard: number) {
 	switch (method) {
+		case "session.view":
+		case "observe":
 		case "operation.get":
 			return standard + 8;
+		case "worker.retire":
+		case "session.release":
+		case "model.abort":
 		case "operation.cancel":
 		case "control":
 		case "detach":
@@ -144,9 +149,14 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	let stopped: DurableProtocolError | undefined;
 	let startup: { resolve(): void; reject(reason: Error): void; timer: NodeJS.Timeout } | undefined;
 	let active = 0;
+	// 取消等待和活动轮中止不是同一个操作；整批撤销不能挤占中止与查询槽。
+	let cancelling = 0;
 	let drainPending = 0;
 	// 每个连接的订阅只允许单向发起；交换 UUID 防混淆，但不能判断两个请求谁更新。
 	let observeOrder = 0;
+	// 仅对有序、不可重放的增量与分段读取使用单调水位；不占用业务操作的回执表。
+	let sentData = 0;
+	let receivedData = 0;
 	const stream = new DurableStream(
 		{
 			onEvent: options.onEvent,
@@ -254,7 +264,16 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		if (state !== "ready" && state !== "draining") return "not_ready";
 		if (
 			(state === "draining" || drainPending > 0) &&
-			(["open", "submit", "operation.start", "approval.request", "interaction"].includes(method) ||
+			([
+				"open",
+				"submit",
+				"operation.start",
+				"approval.request",
+				"interaction",
+				"session.command",
+				"worker.attach",
+				"model.request",
+			].includes(method) ||
 				(method === "control" && (params as DurableParams<"control">).action === "continue"))
 		)
 			return "not_ready";
@@ -281,12 +300,19 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		config: DurableRequestOptions = {},
 	): Promise<DurableReply<M>> {
 		if (stopped) throw stopped;
-		const requestId = config.requestId ?? randomUUID();
+		const data = method === "model.event" || method === "session.view" || method === "session.cancelWait";
+		if (config.requestId?.startsWith("$data:") || (data && config.requestId !== undefined)) throw error("invalid");
+		const requestId = data ? `$data:${++sentData}` : (config.requestId ?? randomUUID());
 		const deadline = config.deadline ?? Date.now() + 30_000;
 		const executionId = config.executionId ?? ("taskId" in params ? params.taskId : requestId);
 		if (deadline <= Date.now()) throw error("expired");
 		if (deadline - Date.now() > 2_147_483_647) throw error("invalid");
-		if (pending.size >= capacity(method, 64)) throw error("busy");
+		if (pending.size >= 64) {
+			let cancels = 0;
+			for (const item of pending.values()) if (item.method === "session.cancelWait") cancels++;
+			if (method === "session.cancelWait" ? cancels >= 64 : pending.size - cancels >= capacity(method, 64))
+				throw error("busy");
+		}
 		if (pending.has(requestId)) throw error("conflict");
 		const subscription =
 			method === "detach" ? stream.tokenFor((params as DurableParams<"detach">).streamId) : undefined;
@@ -404,6 +430,29 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			if (frame.observeOrder <= observeOrder) return reply(frame, { code: "revoked" });
 			observeOrder = frame.observeOrder;
 		}
+		if (method === "model.event" || method === "session.view" || method === "session.cancelWait") {
+			const sequence = Number(requestId.slice(6));
+			if (!Number.isSafeInteger(sequence) || sequence <= receivedData || requestId !== `$data:${sequence}`)
+				return reply(frame, { code: "conflict" });
+			receivedData = sequence;
+			if (method === "session.cancelWait") {
+				if (cancelling >= 64) return reply(frame, { code: "busy" });
+				cancelling++;
+				void dispatch(frame, method).then((value) => {
+					cancelling--;
+					reply(frame, value);
+				});
+				return;
+			}
+			if (active >= capacity(method, 64)) return reply(frame, { code: "busy" });
+			active++;
+			void dispatch(frame, method).then((value) => {
+				active--;
+				reply(frame, value);
+			});
+			return;
+		}
+		if (requestId.startsWith("$data:")) return reply(frame, { code: "invalid" });
 		const hash = fingerprint([method, executionId, params, frame.subscription ?? null]);
 		const known = requests.get(requestId);
 		if (known) {
@@ -413,7 +462,11 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				if (deadline <= Date.now()) return reply(frame, { code: "expired" });
 				if (
 					"result" in outcome &&
-					(method.startsWith("operation.") || method === "output.read" || method === "interaction")
+					(method.startsWith("operation.") ||
+						method.startsWith("session.") ||
+						method.startsWith("model.") ||
+						method === "output.read" ||
+						method === "interaction")
 				) {
 					const context = { subject, family, epoch, requestId, executionId, deadline, signal: connection.signal };
 					try {
@@ -513,6 +566,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		request,
 		close: () => close(),
 		signal: connection.signal,
+		settled: () => stream.settled(),
 		publish(event: DurableEvent) {
 			if (state !== "ready" && state !== "draining") throw stopped ?? error("not_ready");
 			if (role === "control" || peer !== "control") throw error("forbidden");

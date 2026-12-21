@@ -80,6 +80,10 @@ not exported as alternative hosts:
 The root class wires these owners and forwards the existing `SessionFacade` contract. Product and platform compatibility
 fields are quarantined in the Session request factory instead of being spread across lifecycle code.
 
+### 会话视图寿命
+
+`createConversation()` 和 `getSessionView()` 返回的视图跟随同一存活实例的身份重绑，但不跟随同 ID 的新实例。释放、重开后应使用新视图，旧视图不得向新一代发送命令。单轮 `stream()` 看到 `agent_end` 后仍等待原提示的实际回执；队列通知不是提示完成证明。
+
 ### 队列修改的确认边界
 
 需要等待修改结果的宿主通过 `RuntimeHost` 调用 `removeQueuedMessageAsync`、`recallQueuedMessageAsync`、

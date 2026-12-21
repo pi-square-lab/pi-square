@@ -42,7 +42,20 @@ pnpm run verify:runtime-contract
 pnpm run verify:artifact:installed
 ```
 
-第二项会将真实 npm tarball 离线安装到仓库外的临时目录，再运行 RPC、恢复、取消和扩展合同。Desktop 使用同一编译器的单入口模式保留固定的资源布局。
+第二项会将真实 npm tarball 离线安装到仓库外的临时目录，再运行 RPC、恢复、取消、扩展及下述隔离进程合同。Desktop 使用同一编译器的单入口模式保留固定的资源布局。
+
+### 隔离进程制品自检
+
+`dist/durable-probe.mjs` 只验证同目录的 `durable-host.mjs`、`durable-worker.mjs` 和真实 `node:sqlite`，不是 CLI 命令或生产后端选择器。自检从独立可写的临时工作目录运行，不接受路径或其他参数。它在该目录下独占创建随机子目录，使用固定离线模型与无外部效果的受管操作，经 RuntimeHost 写入四条消息。正常关闭后换 Worker 重开，再强退持锁 Worker 并等待退出，第三代从原库核对历史，Host 从原收据库核对终态。成功后清理临时数据并输出 `{"status":"reopened","messages":4,"operation":"verified"}`。不得把它用于打开用户目录、恢复真实操作或验证真实 Provider。
+
+Desktop 或本机开发验证可以在仓库根目录用以下命令生成三个不共享分片的同名入口；npm 的 `--package` 模式则须保留本轮所有分片。此构建与 Desktop Main 的 `node:sqlite` 别名隔离。
+
+```bash
+for entry in durable-host durable-worker durable-probe; do
+  node apps/cli-host/scripts/compile-standalone.mjs --entry "$entry" --outfile "apps/cli-host/dist/durable/$entry.mjs" || exit 1
+done
+(cd apps/cli-host/dist/durable && node durable-probe.mjs)
+```
 
 ## 内部工作区 `@tengen/cli-host`
 

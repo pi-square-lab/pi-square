@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import {
 	type ConversationId,
@@ -13,6 +14,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import { controls, inspectInbox, owner } from "./admission.js";
 import type { DurableSession } from "./session.js";
+import { checkBranchPath, pathIdentity } from "./storage/lease.js";
 
 /** 公开路径由控制面的可信会话目录解释。它只是路由，不是第二个数据库。 */
 export interface DurableForkDirectory {
@@ -50,9 +52,10 @@ export async function forkSession(session: DurableSession, entryId: string) {
 			path === session.path ||
 			route?.familyId !== family.familyId ||
 			route.familyPath !== family.familyPath ||
-			source.forks?.some((r) => r.sessionId === sessionId || r.path === path)
+			source.forks?.some((r) => r.sessionId === sessionId || pathIdentity(r.path) === pathIdentity(path))
 		)
 			throw new Error("Invalid Durable fork route");
+		await checkBranchPath(dirname(dirname(session.path)), path);
 		const child = await tx.forkConversation(root.id, at, { ownership: { kind: "ownerless" } });
 		const target = await tx.doc(owner, child.id);
 		Object.assign(target, {
@@ -71,12 +74,20 @@ export async function forkSession(session: DurableSession, entryId: string) {
 	}, ctx);
 }
 
-/** 仅核验由根会话明确登记的 ownerless 分支。Task 所有的子会话另走父子预检。 */
-export async function verifyForks(storage: Storage, sessionId: string, path: string | undefined) {
-	const scope = { kind: "conversation" as const, conversationId: ROOT_CONVERSATION_ID };
+async function readOwner(storage: Storage, conversationId: ConversationId) {
+	const scope = { kind: "conversation" as const, conversationId };
 	const descriptor = await storage.findDocument({ scope, kind: owner.definition.kind }, "current", ctx);
-	const source = descriptor && (await storage.document(descriptor.id, "current", ctx))?.value;
+	const saved = descriptor && (await storage.document(descriptor.id, "current", ctx));
+	if (saved && saved.version !== owner.definition.version) throw new Error("Unsupported Durable owner version");
+	return saved?.value;
+}
+
+/** 仅核验由根会话明确登记的 ownerless 分支。Task 所有的子会话另走父子预检。 */
+export async function verifyForks(storage: Storage, sessionId?: string, path?: string) {
+	const source = await readOwner(storage, ROOT_CONVERSATION_ID);
 	const forks = new Set<ConversationId>();
+	const routes: { sessionId: string; path: string; id: ConversationId; at: EntryId; createdAt: number }[] = [];
+	let foundRoot = false;
 	let selected = ROOT_CONVERSATION_ID;
 	let at: EntryId | undefined;
 	const sessions = new Set([source?.sessionId]);
@@ -87,7 +98,13 @@ export async function verifyForks(storage: Storage, sessionId: string, path: str
 	do {
 		const page = await storage.scanConversations({}, 128, cursor, ctx);
 		for (const row of page.items) {
-			if (!row.parent || row.owner) continue;
+			if (row.id === ROOT_CONVERSATION_ID) {
+				if (row.parent || row.owner || foundRoot) throw new Error("Unverified Durable conversation root");
+				foundRoot = true;
+				continue;
+			}
+			if (row.owner) continue;
+			if (!row.parent) throw new Error("Unverified Durable conversation");
 			const link = expected.find((v) => v && typeof v === "object" && !Array.isArray(v) && v.id === row.id);
 			if (
 				!link ||
@@ -98,12 +115,7 @@ export async function verifyForks(storage: Storage, sessionId: string, path: str
 				!(await storage.entry(ROOT_CONVERSATION_ID, row.parent.at, ctx))
 			)
 				throw new Error("Unverified Durable fork");
-			const target = await storage.findDocument(
-				{ scope: { ...scope, conversationId: row.id }, kind: owner.definition.kind },
-				"current",
-				ctx,
-			);
-			const child = target && (await storage.document(target.id, "current", ctx))?.value;
+			const child = await readOwner(storage, row.id);
 			if (
 				!source ||
 				!child ||
@@ -112,7 +124,10 @@ export async function verifyForks(storage: Storage, sessionId: string, path: str
 				sessions.has(link.sessionId) ||
 				typeof link.path !== "string" ||
 				!link.path.trim() ||
-				paths.has(link.path) ||
+				paths.has(pathIdentity(link.path)) ||
+				typeof child.createdAt !== "number" ||
+				!Number.isSafeInteger(child.createdAt) ||
+				child.createdAt <= 0 ||
 				child.sessionId !== link.sessionId ||
 				child.agentId !== source.agentId ||
 				child.cwd !== source.cwd ||
@@ -120,8 +135,15 @@ export async function verifyForks(storage: Storage, sessionId: string, path: str
 			)
 				throw new Error("Unverified Durable fork owner");
 			sessions.add(link.sessionId);
-			paths.add(link.path);
+			paths.add(pathIdentity(link.path));
 			forks.add(row.id);
+			routes.push({
+				sessionId: link.sessionId,
+				path: link.path,
+				id: row.id,
+				at: row.parent.at,
+				createdAt: child.createdAt,
+			});
 			if (path && link.sessionId === sessionId && link.path === path) {
 				selected = row.id;
 				at = row.parent.at;
@@ -129,7 +151,8 @@ export async function verifyForks(storage: Storage, sessionId: string, path: str
 		}
 		cursor = page.next;
 	} while (cursor);
+	if (!foundRoot) throw new Error("Unverified Durable conversation root");
 	if (forks.size !== expected.length || (path && selected === ROOT_CONVERSATION_ID))
 		throw new Error("Missing Durable fork");
-	return { forks, selected, at };
+	return { forks, selected, at, source, routes };
 }

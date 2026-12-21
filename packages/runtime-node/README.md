@@ -14,7 +14,7 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 - `@tengen/runtime-node/coding`：具体 Coding Tool、Schema、模型描述、文件/命令/PDF/OCR 实现与 Node Host 原语
 - `@tengen/runtime-node/mcp`：文件配置与凭证、stdio/HTTP Client、MCP SDK/OAuth 和 Device Flow 实现
 - `@tengen/runtime-node/host`：资源、Knowledge、结果制品、通用文本文件等 Node Host 适配器及模型网络。`createModelNetwork` 为每个宿主快照创建独立的 undici 连接池；传入 `runWithProviderTransport`，退出时 `await network.dispose()`。切换配置先发布新实例，再退役旧实例，不能等待在途流结束才发布。
-- `@tengen/runtime-node/durable`：仅供 [M2 隔离装配](../../docs/agent/durable-runtime/05-operation-protocol.md)的内部私有通道与受管操作收据。独立入口依赖 `node:sqlite`，不由默认应用导入。
+- `@tengen/runtime-node/durable`：隔离装配的[私有通道和受管操作收据](../../docs/agent/durable-runtime/05-operation-protocol.md)及 [Host / Worker 监督](../../docs/agent/durable-runtime/06-process-topology.md)。独立入口依赖 `node:sqlite`，不自动启动服务。
 - `@tengen/runtime-node/image-generation`：OpenAI Images、OpenAI Responses 和 Google Gemini 生图协议。
   宿主使用 `isImageGenerationProtocol` 校验协议名，调用 `getImageProtocolAdapter(protocol).generate(context)`，
   注入 `fetchImpl`、`signal`、已解析的图片和请求凭据。结果为 Base64 图片与 MIME 类型或 `MediaFailure`；
@@ -27,6 +27,22 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 先用 `createDurableLoopback` 或 `createDurableIpc` 建立专用通道；`createDurablePeer` 的主体、会话族、角色与正整数代次来自可信装配。握手完成前不接收业务调用。换代要撤销旧连接，读取收据及取消时传递请求 `signal`。缓存的敏感回执没有 `authorizeReplay` 授权不得重发；用新请求 ID 查询原 Operation，不得重发物理操作。
 
 `createOperationHost` 只在宿主明确确认全新私有目录时使用 `provision: true`；重连、重启不得传入该值。保留父目录身份标记与原数据库。`execute` 只连接已受宿主管理的领域能力，`lookup` 只能查同一资源，`cancelExternal` 不能替换目标。授权回调按连接的主体、资源版本和最终参数复核，执行者仍须在实际副作用前检查撤权。超时、失联、缺库或身份不符都不是重试依据。收据正文限 16 KiB 短文本，大结果应使用受控引用，不传任意日志、凭证或二进制。`close()` 退休连接，不能证明外部操作已停止。
+
+### 私有进程监督
+
+`createDurableSupervisor` 仅接收可信绝对入口和非敏感启动参数，不继承父进程的 `execArgv`、标准输入输出或整套环境。`start()` 先启动 Host 再启动 Worker，`connect` 必须等待 S4 握手，使用该代的 `signal` 绑定连接。子进程通过 `TENGEN_DURABLE_ROLE` 和 `TENGEN_DURABLE_EPOCH` 识别角色和代次，不能从请求负载认领身份。进程隔离不是 OS 沙箱。
+
+断连即撤销连接，Host 失联同时退休 Worker。`restart("worker")` 保留原 Host，`restart("host")` 先回收 Worker 并重新启动两者。只接受显式重启，不自动重放任何会话命令；同角色并发请求合并，冲突转换拒绝。每个监督器默认最多三次重启，退避从 100 ms 起翻倍，封顶 30 秒。重启必须等到旧进程已退出；存储仍须按原租约验证排他，未决操作仍按原键对账。
+
+`close()` 停止准入，依次对 Worker 和 Host 调用 `drain`，回调须等待实际的 `drain` 和 `close` 确认。握手及排空默认各限 15 秒，断连后进程逾期不退则强制终止，不能将杀进程请求当作退出证明。子入口在握手前调用 `guardDurableParent` 注册 IPC 断连清理；父进程被强杀时操作系统可能直接终止子进程，不保证 JS 回调执行，更不能据此确认外部操作已取消。
+
+### 隔离三进程与混合目录
+
+`@tengen/runtime-node/durable` 的 `createDurableProcesses({ scope, host, worker, interactions })` 使用上述监督器。`scope` 固定 `family`、`subject`、`cwd`、`agentId`、`revision`；父进程 `await start()` 后把 `backend` 交给 RuntimeHost。一个监督组绑定一个受管根，一个 Worker 代次仅交付一个句柄。子入口分别调用 `serveDurableHost` 和 `serveDurableWorker`，只接受受信模块装配，不能由会话数据指定实现。`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。普通消息、工具和模型帧仍受 S4 的 128 KiB 限制，超限拒绝，不能假定支持任意附件或流。
+
+先关闭原会话、确认 Worker 退出，再用原路径与身份重开。失联时先核实 Host 收据；`reconcile(workerEpoch)` 只查询，显示可信结果后才可传入原 `operationId` 与终态确认，不能将 `unknown` 确认为成功。确认不改写原中断历史、不自动恢复冻结的 Inbox。私有入口不为未提供的能力选择备用执行者。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
+
+`createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。传入两个后端、`listDurableSessions`、`isDurableFamilyReserved`、按已验证行读取的 `readDurable` 和显式 `newSessions`。有在线写者时必须通过 `activeFamilies` 提供受信族视图与读端口，否则争写失败。`catalog`、`backend`、`access`、异步 `readHistory` 使用同一归属检查。不得把异步离线访问转换为同步可写探测；禁止对未知、歧义和未发布的会话重试其他格式。`.session-admission-<摘要>` 只保护新建，丢失回执时保留，不按过期时间接管。目录、预算和回退限制见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
 
 ### 受管会话命令
 

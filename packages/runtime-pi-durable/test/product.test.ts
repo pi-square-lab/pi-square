@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	type Api,
@@ -19,7 +19,10 @@ import {
 	createDurableSessionBackend,
 	type DurableControl,
 	type DurableHostBinding,
+	listDurableSessions,
 	readDurableHistory,
+	readDurableHistoryWindow,
+	verifyDurableFamilyBackup,
 } from "../src/index.js";
 
 const model: Model<Api> = {
@@ -378,6 +381,11 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	const rootPath = session.sessionPath!;
 	const entry = session.readDocument().entries[0];
 	await session.prompt({ text: "root only" });
+	const occupied = join(directory, "branch");
+	await writeFile(occupied, "owned", { flag: "wx" });
+	await expect(host.forkSession(sessionId, entry.id)).rejects.toThrow(/Conflicting Durable fork path/);
+	expect(await readFile(occupied, "utf8")).toBe("owned");
+	await rm(occupied);
 	const fork = await host.forkSession(sessionId, entry.id);
 	expect(fork.text).toBe("seed");
 	const open = (id: string, path: string) =>
@@ -390,16 +398,37 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	expect(JSON.stringify(calls.at(-1))).not.toContain("root only");
 	const history = branch.readHistory();
 	await host.disposeSession("branch");
-	const route = { resolve: () => ({ familyId: sessionId, familyPath: rootPath }) };
+	const directoryRows = await listDurableSessions(directory);
+	expect(directoryRows).toHaveLength(2);
+	const child = directoryRows.find((row) => row.id === "branch");
+	expect(child).toMatchObject({
+		path: fork.path,
+		familyId: sessionId,
+		familyPath: rootPath,
+		parentSessionPath: rootPath,
+	});
+	expect(await verifyDurableFamilyBackup(directory, sessionId, rootPath)).toEqual(directoryRows);
+	const route = { resolve: () => child };
+	const preview = await readDurableHistoryWindow(directory, "branch", fork.path, {
+		forks: route,
+		query: "branch only",
+	});
+	expect(preview.entries).toEqual([history[2]]);
 	await expect(readDurableHistory(directory, "branch", fork.path, route)).resolves.toEqual(history);
 	await expect(readDurableHistory(directory, "other", fork.path, route)).rejects.toThrow(/fork/);
 	await expect(readDurableHistory(directory, "branch", rootPath, route)).rejects.toThrow(/fork/);
+	await expect(readDurableHistory(directory, sessionId, rootPath, route)).rejects.toThrow(/fork/);
 	const original = await open(sessionId, rootPath);
 	expect(JSON.stringify(original.readHistory())).not.toContain("branch only");
 	await host.disposeSession(sessionId);
 	const reopened = await open("branch", fork.path);
 	expect(reopened.readHistory()).toEqual(history);
 	await reopened.prompt({ text: "branch only", messageId: "q" });
+	await host.disposeSession("branch");
+	await writeFile(fork.path, "other owner", { flag: "wx" });
+	await expect(listDurableSessions(directory)).rejects.toThrow(/Conflicting Durable fork path/);
+	await expect(readDurableHistory(directory, "branch", fork.path, route)).rejects.toThrow(/Conflicting/);
+	expect(await readFile(fork.path, "utf8")).toBe("other owner");
 	expect(calls).toHaveLength(3);
 });
 

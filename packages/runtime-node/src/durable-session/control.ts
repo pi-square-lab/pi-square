@@ -1,0 +1,301 @@
+import { randomUUID } from "node:crypto";
+import type {
+	RuntimeHostSessionAssembly,
+	RuntimeHostSessionBackend,
+	RuntimeSessionInputQueueMode,
+	SessionEvent,
+} from "@tengen/runtime-core";
+import {
+	projectConversationDocumentHistory,
+	selectConversationDocumentMessages,
+} from "@tengen/runtime-core/conversation";
+import type { DurableEvent } from "../durable-protocol/index.js";
+import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
+
+function unavailable(): never {
+	throw new Error("Unsupported remote session port");
+}
+
+/** 一代只交付一次 Session 句柄。断开后必须由 RuntimeHost 重新路由，旧句柄永不改绑。 */
+export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean = () => true) {
+	let delivered = 0;
+	let observing: Promise<void> | undefined;
+	const turnDeadline = () => Date.now() + 30 * 60_000;
+	const listeners = new Set<(event: SessionEvent) => void>();
+	let view: View;
+	let active = false;
+	let used = false;
+	let pending: Promise<void> | undefined;
+	let dirty = false;
+	let gap = false;
+	let path: string | undefined;
+	function current() {
+		peer.signal.throwIfAborted();
+		if (!isCurrent() || !active || gap || !view) throw new Error("Worker snapshot unavailable");
+		return view;
+	}
+	// 同一时刻只读取一个分段快照；并发提交要求再取最新视图，不能让迟到旧页覆盖新代。
+	function refresh(): Promise<void> {
+		dirty = true;
+		pending ??= (async () => {
+			while (dirty && active) {
+				dirty = false;
+				const next = await fetchView(peer, scope.family);
+				if (path && next.view.path !== path) throw new Error("Worker session path changed");
+				path = next.view.path;
+				view = next.view;
+			}
+		})().finally(() => {
+			pending = undefined;
+		});
+		return pending;
+	}
+	function deliver(position: number, body: unknown) {
+		if (!active || position <= delivered) return;
+		if (
+			!record(body) ||
+			body.schemaVersion !== 1 ||
+			body.sessionId !== scope.family ||
+			typeof body.eventId !== "string" ||
+			typeof body.type !== "string"
+		)
+			throw new Error("Invalid Worker event");
+		delivered = position;
+		for (const listener of listeners) {
+			try {
+				listener(body as unknown as SessionEvent);
+			} catch {
+				console.warn("Remote session observer failed");
+			}
+		}
+	}
+	async function observe() {
+		const result = await peer.request("observe", { streamId: scope.family, window: 32 });
+		if (
+			result.mode !== "snapshot" ||
+			!record(result.snapshot) ||
+			result.snapshot.sessionId !== scope.family ||
+			!Array.isArray(result.snapshot.edges)
+		)
+			throw new Error("Invalid session observation");
+		await refresh();
+		if (typeof result.snapshot.discardedThrough === "number" && delivered < result.snapshot.discardedThrough)
+			throw new Error("Session observation exceeded replay window");
+		gap = false;
+		for (const edge of result.snapshot.edges) {
+			if (
+				!record(edge) ||
+				typeof edge.position !== "number" ||
+				!Number.isSafeInteger(edge.position) ||
+				edge.position > result.position
+			)
+				throw new Error("Invalid session boundary");
+			if (edge.position <= delivered) continue;
+			const body = edge.body;
+			if (record(body) && body.type === "conversation.message.appended") {
+				const entry = view.document.entries.find((item) => item.id === body.entryId);
+				if (entry?.type !== "message" || entry.turnId !== body.turnId) throw new Error("Missing committed message");
+				deliver(edge.position, { ...body, message: entry.message });
+			} else deliver(edge.position, body);
+		}
+	}
+	async function onEvent({ body, eventId, kind, position }: DurableEvent) {
+		if (!active) return;
+		const previous = observing;
+		await previous;
+		if (!record(body) || body.eventId !== eventId) throw new Error("Invalid Worker event");
+		if (kind !== "progress") await refresh();
+		if (previous === observing && !gap) deliver(position, body);
+	}
+	function onGap() {
+		if (!active) return;
+		gap = true;
+		observing = (observing ?? Promise.resolve()).then(observe).catch(() => peer.close());
+	}
+	async function command<T = void>(cmd: SessionCommand, signal?: AbortSignal): Promise<T> {
+		current();
+		signal?.throwIfAborted();
+		const requestId = randomUUID();
+		const cancel = () => {
+			void peer.request("session.cancelWait", { id: requestId }).catch(() => peer.close());
+		};
+		signal?.addEventListener("abort", cancel, { once: true });
+		try {
+			const result = await peer.request("session.command", dto(cmd) as SessionCommand, {
+				requestId,
+				deadline: turnDeadline(),
+			});
+			// RuntimeHostSession.stream 在 prompt 返回时退订；此前必须先投递已有的提交与终态。
+			await peer.settled();
+			await observing;
+			await refresh();
+			return result.value as T;
+		} finally {
+			signal?.removeEventListener("abort", cancel);
+		}
+	}
+	async function control(action: "abort" | "continue") {
+		// 中止是会话级控制，观察缺口不应让用户失去取消入口；仍须核对进程代次。
+		if (!active || !isCurrent()) throw new Error("Retired Worker");
+		const turnId = (action === "abort" ? view : current()).turnId ?? scope.family;
+		if (
+			!(await peer.request("control", { turnId, action }, action === "continue" ? { deadline: turnDeadline() } : {}))
+				.accepted
+		)
+			throw new Error("Worker control rejected");
+		await refresh();
+	}
+	async function dispose() {
+		active = false;
+		listeners.clear();
+		if (!peer.signal.aborted && !(await peer.request("session.release", {})).accepted)
+			throw new Error("Worker release rejected");
+	}
+	function assembly(): RuntimeHostSessionAssembly {
+		const mode = (value: RuntimeSessionInputQueueMode) => {
+			if (value !== "one-at-a-time") unavailable();
+		};
+		const queue = () => current().queue;
+		const names = (behavior: "steer" | "followUp") =>
+			queue()
+				.entries.filter((e) => e.behavior === behavior && e.kind !== "context_compaction")
+				.map((e) => e.displayText);
+		const setName = async (name: string) => command<void>({ kind: "rename", name });
+		return {
+			lifecycle: { sessionId: scope.family, agentId: scope.agentId, sessionPath: current().path, dispose },
+			workspaceView: { readWorkingDirectory: () => scope.cwd },
+			configurationController: { setSteeringMode: mode, setFollowUpMode: mode },
+			executionController: {
+				isBusy: () => current().busy,
+				reconfigure(update) {
+					if (update.mode !== "sandbox" || update.sessionId !== scope.family) unavailable();
+				},
+			},
+			modelView: {
+				readCurrentModel: () => current().state.model,
+				readAvailableModels: () => {
+					const model = current().state.model;
+					return model ? [model] : [];
+				},
+				refreshAvailableModels: unavailable,
+				resolveApiKey: unavailable,
+			},
+			modelController: {
+				modelRestoration: "backend",
+				selectModel: (key, strategy) => command({ kind: "model", key, strategy }),
+				setThinkingLevel(level) {
+					if (level !== current().state.thinkingLevel) unavailable();
+				},
+				refreshAuth: unavailable,
+			},
+			historyReader: { readHistory: () => projectConversationDocumentHistory(current().document) },
+			conversationView: { readDocument: () => current().document },
+			historyController: {
+				setName,
+				forkSession: (id) => command({ kind: "fork", id }),
+				navigateForEdit: unavailable,
+				switchBranch: unavailable,
+				appendBranchSummary: unavailable,
+				deleteMessage: unavailable,
+				replaceLastUserMessage: unavailable,
+			},
+			metadataController: {
+				setName,
+				readName: () => current().document.name,
+				appendEntry: unavailable,
+				setLabel: unavailable,
+			},
+			corePorts: {
+				stateReader: {
+					readState: () => current().state,
+					readMessages: () => selectConversationDocumentMessages(current().document),
+				},
+				eventStream: {
+					subscribe(handler) {
+						listeners.add(handler);
+						return () => listeners.delete(handler);
+					},
+				},
+				turnControl: {
+					readActiveTurnId: () => current().turnId,
+					prompt: (input) => command({ kind: "prompt", mode: "prompt", input: dto(input) }),
+					async replayPrompt(input) {
+						return (
+							(await command<Awaited<
+								ReturnType<RuntimeHostSessionAssembly["corePorts"]["turnControl"]["prompt"]>
+							> | null>({ kind: "prompt", mode: "replay", input: dto(input) })) ?? undefined
+						);
+					},
+					promptWhenAvailable: (input, signal) =>
+						command({ kind: "prompt", mode: "wait", input: dto(input) }, signal),
+					queuePromptIfRunning: (input) => command({ kind: "prompt", mode: "queue", input: dto(input) }),
+					abort: () => control("abort"),
+					continue: () => control("continue"),
+					retry: () => command({ kind: "retry" }),
+				},
+			},
+			queueController: {
+				queuePersistence: "backend",
+				readQueueState: queue,
+				readQueueSnapshot: queue,
+				readPendingMessageCount: () => queue().entries.length,
+				readSteeringMode: () => "one-at-a-time",
+				readFollowUpMode: () => "one-at-a-time",
+				readSteeringMessages: () => names("steer"),
+				readFollowUpMessages: () => names("followUp"),
+				clear: unavailable,
+				restoreQueue: unavailable,
+				removeQueued: unavailable,
+				reorderQueuedFollowUps: unavailable,
+				enqueueContextCompaction: unavailable,
+				sendQueuedNow: (id) => command({ kind: "promote", id }),
+				resumeQueue: () => command({ kind: "resume" }),
+				commands: {
+					removeQueued: (id, revision) => command({ kind: "remove", id, revision }),
+					recallQueued: (id, revision) => command({ kind: "recall", id, revision }),
+					reorderQueuedFollowUps: (ids, revision) => command({ kind: "reorder", ids: [...ids], revision }),
+					clear: (revision) => command({ kind: "clear", revision }),
+					enqueueContextCompaction: (request, revision) =>
+						command({ kind: "compact", instructions: request?.customInstructions, revision }),
+				},
+			},
+		};
+	}
+	const backend: RuntimeHostSessionBackend = {
+		async createAssembly(request) {
+			if (
+				used ||
+				request.sessionId !== scope.family ||
+				request.executionMode !== "sandbox" ||
+				request.cwd !== scope.cwd ||
+				(request.agent && request.agent.id !== scope.agentId) ||
+				request.model ||
+				request.env ||
+				request.thinkingLevel
+			)
+				throw new Error("Unsupported session binding");
+			used = true;
+			path = request.sessionPath;
+			try {
+				await peer.request("open", {
+					backend: "durable",
+					revision: scope.revision,
+					sessionId: scope.family,
+					...(path !== undefined ? { sessionPath: path } : {}),
+				});
+				active = true;
+				observing = observe();
+				await observing;
+				return assembly();
+			} catch (error) {
+				try {
+					await dispose();
+				} catch (cleanup) {
+					throw new AggregateError([error, cleanup], "Worker rollback failed");
+				}
+				throw error;
+			}
+		},
+	};
+	return { backend, onEvent, onGap };
+}

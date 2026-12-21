@@ -150,6 +150,29 @@ it("拒绝重建、跨会话路径、别名、旧格式与未发布库", async (
 	await expect(acquireFamily(root, "not-published", incomplete.path)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+it("隔离读取期间源文件集变化时拒绝交付旧结果", async () => {
+	const family = await trial();
+	await family.close();
+	const lease = await family.open();
+	onTestFinished(() => lease.release());
+	await expect(
+		lease.offline(async () => {
+			await writeFile(`${family.path}-wal`, "unexpected sidecar");
+			return "stale";
+		}),
+	).rejects.toThrow(/source changed/);
+	expect(await readdir(family.root)).toHaveLength(1);
+});
+
+it("取得排他后若标记被替换，不交付副本", async () => {
+	const family = await trial();
+	await family.close();
+	const lease = await family.open();
+	onTestFinished(() => lease.release());
+	await writeFile(join(dirname(family.path), "format.json"), "{}");
+	await expect(lease.offline(async () => "stale")).rejects.toThrow(/unowned Durable format/);
+});
+
 it("拒绝旧 SQLite schema 而不在源目录迁移，格式版本不匹配也不尝试打开", async () => {
 	const family = await trial();
 	await family.close();

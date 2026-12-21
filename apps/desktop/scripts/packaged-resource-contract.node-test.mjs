@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import afterPack, { verifyPackagedResourcesForContext } from "./after-pack.mjs";
+import { runDurableProbe, stageDurableEntries } from "./durable-package.mjs";
 import {
 	CLI_BUNDLE_RELATIVE_PATH,
 	CLI_LAUNCHER_MAX_BYTES,
@@ -77,6 +79,9 @@ function packagedApp(
 		writeFileSync(join(unpacked, "sherpa-onnx.node"), "native");
 	}
 	for (const directory of extraDirs) mkdirSync(join(resourcesDir, directory), { recursive: true });
+	for (const name of ["durable-worker", "durable-host", "durable-probe"]) {
+		writeResource(resourcesDir, `coding-agent/dist/${name}.mjs`, `// ${name}`);
+	}
 	if (cli) {
 		for (const tag of CLI_PLATFORM_TAGS[platform]) {
 			writeResource(resourcesDir, cliLauncherRelativePath(tag), "launcher");
@@ -197,6 +202,104 @@ test("rejects the OCR engine's wasm runtime and ONNX models because they are ins
 		"package must not contain ocr-runner/ocr-models/ppocrv5_det.onnx; the OCR engine is installed on demand",
 		"package must not contain ocr-runner/ort/ort-wasm-simd-threaded.jsep.mjs; the OCR engine is installed on demand",
 	]);
+});
+
+test("afterPack rejects missing, empty or non-file Durable entries before Windows layout changes", (t) => {
+	const { appOutDir, resourcesDir } = packagedApp(t);
+	const dist = join(resourcesDir, "coding-agent", "dist");
+	rmSync(join(dist, "durable-worker.mjs"));
+	writeFileSync(join(dist, "durable-host.mjs"), "");
+	rmSync(join(dist, "durable-probe.mjs"));
+	mkdirSync(join(dist, "durable-probe.mjs"));
+	assert.deepEqual(findPackagedResourceViolations({ resourcesDir, platformTag: "win32-x64" }), [
+		"package is missing the Durable entry Resources/coding-agent/dist/durable-worker.mjs",
+		"package is missing the Durable entry Resources/coding-agent/dist/durable-host.mjs",
+		"package is missing the Durable entry Resources/coding-agent/dist/durable-probe.mjs",
+	]);
+	assert.throws(
+		() => verifyPackagedResourcesForContext({ appOutDir, electronPlatformName: "win32", arch: X64 }),
+		/after-pack.*violates[\s\S]*durable-worker\.mjs/,
+	);
+});
+
+test("stages all three standalone bundles and fails if the compiler skips an entry", (t) => {
+	const { root, resourcesDir } = packagedApp(t);
+	const compiler = join(root, "compiler.mjs");
+	const dist = join(resourcesDir, "coding-agent", "dist");
+	writeFileSync(compiler, `
+		import { writeFileSync } from "node:fs";
+		const [entryFlag, entry, outputFlag, output] = process.argv.slice(2);
+		if (entryFlag !== "--entry" || outputFlag !== "--outfile") process.exit(1);
+		writeFileSync(output, entry);
+	`);
+	stageDurableEntries(resourcesDir, compiler);
+	for (const name of ["durable-worker", "durable-host", "durable-probe"]) {
+		assert.equal(readFileSync(join(dist, `${name}.mjs`), "utf8"), name);
+	}
+	rmSync(join(dist, "durable-host.mjs"));
+	writeFileSync(compiler, "// compiler did not produce an output");
+	assert.throws(() => stageDurableEntries(resourcesDir, compiler), /Missing Durable bundles: durable-host/);
+});
+
+const success = { status: "reopened", messages: 4, operation: "verified" };
+const reportSuccess = `console.log(JSON.stringify(${JSON.stringify(success)}));`;
+
+function probeFixture(t, body) {
+	const { root, resourcesDir } = packagedApp(t);
+	const scratch = join(root, "scratch");
+	mkdirSync(scratch);
+	for (const key of ["TEMP", "TMP", "TMPDIR", "TENGEN_CONFIG_DIR"]) {
+		const previous = process.env[key];
+		process.env[key] = scratch;
+		t.after(() => {
+			if (previous === undefined) delete process.env[key];
+			else process.env[key] = previous;
+		});
+	}
+	writeResource(resourcesDir, "coding-agent/dist/durable-probe.mjs", `
+		import assert from "node:assert/strict";
+		import { dirname } from "node:path";
+		import { realpathSync } from "node:fs";
+		import { DatabaseSync } from "node:sqlite";
+		assert.equal(process.argv.length, 2);
+		assert.equal(process.env.ELECTRON_RUN_AS_NODE, "1");
+		assert.equal(process.env.TENGEN_CONFIG_DIR, undefined);
+		assert.equal(realpathSync(process.env.HOME), process.cwd());
+		assert.equal(dirname(process.cwd()), realpathSync(${JSON.stringify(scratch)}));
+		const db = new DatabaseSync("temporary.db");
+		db.exec("CREATE TABLE scratch (id INTEGER)");
+		db.close();
+		${body}
+	`);
+	return { scratch, resourcesDir };
+}
+
+test("runs a no-argument SQLite probe in a private writable directory then removes it", (t) => {
+	const { scratch, resourcesDir } = probeFixture(t, reportSuccess);
+	assert.deepEqual(runDurableProbe(process.execPath, resourcesDir), success);
+	assert.deepEqual(readdirSync(scratch), []);
+});
+
+for (const [name, body] of [
+	["nonzero exit", `${reportSuccess} process.exitCode = 1;`],
+	["missing reopen", 'console.log(JSON.stringify({status:"opened",messages:4,operation:"verified"}));'],
+	["wrong count", 'console.log(JSON.stringify({status:"reopened",messages:3,operation:"verified"}));'],
+	["unknown operation", 'console.log(JSON.stringify({status:"reopened",messages:4,operation:"unknown"}));'],
+	["unexpected field", 'console.log(JSON.stringify({status:"reopened",messages:4,operation:"verified",error:true}));'],
+	["no receipt", "// no result"],
+]) {
+	test(`rejects a bad Durable probe result and cleans up: ${name}`, (t) => {
+		const { scratch, resourcesDir } = probeFixture(t, body);
+		assert.throws(() => runDurableProbe(process.execPath, resourcesDir));
+		assert.deepEqual(readdirSync(scratch), []);
+	});
+}
+
+test("the installed probe command rejects extra user directory arguments", () => {
+	const check = join(import.meta.dirname, "durable-package.mjs");
+	const result = spawnSync(process.execPath, [check, process.execPath, "user-profile"], { encoding: "utf8" });
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /Expected only the packaged Electron executable/);
 });
 
 test("requires the small tengen CLI launcher and its bundle in every release package", (t) => {

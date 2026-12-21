@@ -337,6 +337,9 @@ importers:
       '@tengen/runtime-node':
         specifier: workspace:*
         version: link:../../packages/runtime-node
+      '@tengen/runtime-pi-durable':
+        specifier: workspace:*
+        version: link:../../packages/runtime-pi-durable
       '@tengen/runtime-storage':
         specifier: workspace:*
         version: link:../../packages/runtime-storage

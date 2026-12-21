@@ -27,7 +27,8 @@ const temporaryRoot = await mkdtemp(join(cliRoot, ".standalone-entry-"));
 const outputs = {};
 try {
 	const entry = {};
-	for (const name of npmDir ? ["cli", "agent", "rpc"] : [values.entry ?? "cli"]) {
+	const names = npmDir ? ["cli", "agent", "rpc", "durable-probe", "durable-host", "durable-worker"] : [values.entry ?? "cli"];
+	for (const name of names) {
 		const source = createStandaloneEntry(name);
 		entry[name] = join(temporaryRoot, `${name}.mjs`);
 		await writeFile(entry[name], source);
@@ -75,7 +76,7 @@ try {
 			},
 		],
 	});
-	await copyFile(photonWasm, join(outDir, "photon_rs_bg.wasm"));
+	if (npmDir || !values.entry?.startsWith("durable-")) await copyFile(photonWasm, join(outDir, "photon_rs_bg.wasm"));
 	if (values.metafile) await writeFile(values.metafile, JSON.stringify({ outputs }, null, 2));
 	if (npmDir) await writeNpmPackage(npmDir);
 } finally {

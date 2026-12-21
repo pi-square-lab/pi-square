@@ -768,6 +768,9 @@ describe("affected package selection", () => {
 	});
 
 	it.each([
+		["runtime-node", "test/support/durable-child.ts", "test/durable-supervisor.test.ts"],
+		["coding-agent", "test/durable-backend/process-entry.ts", "test/durable-backend/processes.test.ts"],
+		["coding-agent", "test/durable-backend/process-sample.ts", "test/durable-backend/processes.test.ts"],
 		["coding-agent", "test/durable-backend/operation-worker.ts", "test/durable-backend/operation.test.ts"],
 		["coding-agent", "test/durable-backend/operation-host.ts", "test/durable-backend/operation.test.ts"],
 		[
@@ -931,6 +934,21 @@ describe("affected package selection", () => {
 			},
 		]);
 	});
+
+	it.each(["durable-host", "durable-worker", "durable-probe", "scope"])(
+		"独立编译的 %s 同时选中开发和安装合同",
+		(name) => {
+			const plan = createImpactTestPlan([`apps/cli-host/src/durable/${name}.ts`]);
+			expect(plan.selectionErrors).toEqual([]);
+			expect(plan.targets).toMatchObject([
+				{
+					key: "cli-host",
+					directTests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
+					relatedSources: [],
+				},
+			]);
+		},
+	);
 
 	it("selects standalone CLI build contracts for the entry declaration", () => {
 		const plan = createImpactTestPlan(["apps/cli-host/scripts/compile-standalone-entry.d.mts"]);

@@ -114,6 +114,7 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"after-pack.mjs",
 		"build-resource-filters.mjs",
 		"build-resource-filters.node-test.mjs",
+		"durable-package.mjs",
 		"packaged-resource-contract.mjs",
 		"packaged-resource-contract.node-test.mjs",
 	].map((script) => [`apps/desktop/scripts/${script}`, [DESKTOP_PACKAGED_RESOURCES_TEST]]),
@@ -195,6 +196,21 @@ const SSH_PROMPT_DIALOG_TEST = "src/renderer/shared/components/SshPromptDialog.t
 const SSH_SETTINGS_TEST = "src/renderer/domains/settings/components/useSshHostsSettingsModel.test.tsx";
 const EXPLICIT_SOURCE_TESTS = new Map([
 	// Worker 通过 fork 加载；test/ 内的装配夹具会被归类为直接测试，本身没有可执行用例。
+	[
+		"packages/runtime-node/test/support/durable-child.ts",
+		{ workspaceKey: "runtime-node", tests: ["test/durable-supervisor.test.ts"] },
+	],
+	...["process-entry", "process-sample"].map((name) => [
+		`packages/coding-agent/test/durable-backend/${name}.ts`,
+		{ workspaceKey: "coding-agent", tests: ["test/durable-backend/processes.test.ts"] },
+	]),
+	...["durable-host", "durable-worker", "durable-probe", "scope"].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
+		{
+			workspaceKey: "cli-host",
+			tests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
+		},
+	]),
 	...["operation-host", "operation-worker"].map((name) => [
 		`packages/coding-agent/test/durable-backend/${name}.ts`,
 		{ workspaceKey: "coding-agent", tests: ["test/durable-backend/operation.test.ts"] },

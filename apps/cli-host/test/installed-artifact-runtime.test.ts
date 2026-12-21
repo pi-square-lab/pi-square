@@ -1,4 +1,4 @@
-import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
@@ -8,6 +8,7 @@ import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { isWindowsPowerShellShell, resolveNodeCommandToolName, resolveNodeShell } from "@tengen/runtime-node/coding";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -108,6 +109,27 @@ afterEach(async () => {
 });
 
 describe("installed npm CLI artifact", () => {
+	it("reopens committed SQLite history and verifies the original Host receipt after Worker exit", async () => {
+		const files = ["durable-probe.mjs", "durable-host.mjs", "durable-worker.mjs"];
+		const dist = dirname(artifact.binaryPath);
+		const metadata = MetafileSchema.parse(JSON.parse(await readFile(artifact.buildMetafilePath, "utf8")));
+		for (const file of files) {
+			expect(Object.keys(metadata.outputs)).toContain(file);
+			expect(isOutside(repositoryRoot, await realpath(join(dist, file)))).toBe(true);
+		}
+		const imports = Object.values(metadata.outputs).flatMap((output) => output.imports);
+		expect(imports).toContainEqual(expect.objectContaining({ external: true, path: "node:sqlite" }));
+		const { stdout } = await promisify(execFile)(process.execPath, [join(dist, "durable-probe.mjs")], {
+			cwd: artifact.installDir,
+			env: { SystemRoot: process.env.SystemRoot },
+			timeout: 60_000,
+		});
+		expect(JSON.parse(stdout)).toEqual({ status: "reopened", messages: 4, operation: "verified" });
+		expect((await readdir(artifact.installDir)).filter((name) => name.startsWith(".tengen-durable-probe-"))).toEqual(
+			[],
+		);
+	}, 90_000);
+
 	it("routes installed IM turns through the inherited application proxy", async () => {
 		providerServer = await startOpenAiResponsesTestServer(() => ({
 			kind: "events",

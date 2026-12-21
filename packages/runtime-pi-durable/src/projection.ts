@@ -54,6 +54,8 @@ export function turn(id: number) {
 	return `pi:turn:${id}`;
 }
 
+export type ProjectionPage = (page: ConversationDocument) => void;
+
 export class Projection {
 	document: ConversationDocument;
 	active?: number;
@@ -75,12 +77,19 @@ export class Projection {
 		this.document = createEmptyConversationDocument(identity);
 	}
 
-	async restore(root: Conversation, records: SubmissionRecord[], joined: Record<string, number>) {
+	async restore(
+		root: Conversation,
+		records: SubmissionRecord[],
+		joined: Record<string, number>,
+		onPage?: ProjectionPage,
+	) {
 		for (const record of records) this.link(record, joined[String(record.id)] ?? record.id);
 		let cursor: Cursor | undefined;
 		do {
 			const page = await root.entries({ order: "ascending" }, 64, cursor, ctx);
 			for (const entry of page.items) this.apply(entry);
+			// 每个 Conversation 仅投影自身的一条父链。跨页保留 Turn 和并行工具排序，不驻留已展示正文。
+			if (onPage && this.entries.length) onPage({ ...this.document, entries: this.entries.splice(0) });
 			cursor = page.next;
 		} while (cursor);
 		this.restoring = false;
@@ -250,7 +259,7 @@ export class Projection {
 			entries: this.restoring ? this.entries : [...this.entries],
 			activeLeafId: entry.id,
 			revision: this.document.revision + 1,
-			journalVersion: this.entries.length,
+			journalVersion: this.document.journalVersion + 1,
 		};
 	}
 }

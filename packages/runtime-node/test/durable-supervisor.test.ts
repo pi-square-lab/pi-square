@@ -1,0 +1,233 @@
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { expect, it, onTestFinished, vi } from "vitest";
+import {
+	createDurableIpc,
+	createDurablePeer,
+	createDurableSupervisor,
+	type DurableChild,
+	type DurableSupervisorOptions,
+} from "../src/durable.js";
+import { childEntry, scope } from "./support/durable-child.js";
+
+function temporary() {
+	const directory = mkdtempSync(join(import.meta.dirname, ".supervisor-"));
+	onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
+	return directory;
+}
+
+function setup(mode = "normal", directory = "", overrides: Partial<DurableSupervisorOptions> = {}) {
+	const peers = new Map<DurableChild, ReturnType<typeof createDurablePeer>>();
+	const order: string[] = [];
+	const supervisor = createDurableSupervisor({
+		host: { entry: childEntry },
+		worker: { entry: childEntry, args: () => [mode, directory] },
+		backoffMs: 1,
+		async connect(binding) {
+			const { role, child, epoch, signal } = binding;
+			order.push(`connect:${role}:${epoch}`);
+			const peer = createDurablePeer({
+				...scope,
+				role: "control",
+				peer: role,
+				epoch,
+				signal,
+				transport: createDurableIpc(child),
+			});
+			peers.set(binding, peer);
+			await peer.connect();
+		},
+		async drain(binding) {
+			const peer = peers.get(binding)!;
+			order.push(`drain:${binding.role}:${binding.epoch}`);
+			expect(await peer.request("drain", {})).toEqual({ accepted: true });
+			expect(await peer.request("close", {})).toEqual({ accepted: true });
+		},
+		...overrides,
+	});
+	onTestFinished(async () => {
+		await supervisor.close();
+	});
+	return { supervisor, order, peers };
+}
+
+function exited({ child }: DurableChild) {
+	return child.exitCode !== null || child.signalCode !== null;
+}
+
+async function crash(binding: DurableChild) {
+	const dead = once(binding.child, "exit");
+	expect(binding.child.kill("SIGKILL")).toBe(true);
+	await dead;
+	expect(binding.signal.aborted).toBe(true);
+}
+
+it("按角色握手，控制端只见就绪的 Worker；关闭时先交回 Worker 再释放 Host", async () => {
+	vi.stubEnv("TENGEN_TEST_PRIVATE", "not-for-children");
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
+	const { supervisor, order, peers } = setup();
+	const starting = supervisor.start();
+	expect(supervisor.current("worker")).toBeUndefined();
+	await starting;
+	const worker = supervisor.current("worker")!;
+	const host = supervisor.current("host")!;
+	expect(host.child.pid).not.toBe(worker.child.pid);
+	expect(await peers.get(worker)!.request("open", { sessionId: "s", backend: "durable" })).toEqual({
+		sessionId: "s",
+		position: 1,
+	});
+	const closed = supervisor.close();
+	expect(supervisor.current("worker")).toBeUndefined();
+	await Promise.all([closed, supervisor.close()]);
+	expect(order).toEqual(["connect:host:1", "connect:worker:1", "drain:worker:1", "drain:host:1"]);
+	expect([host, worker].every(exited)).toBe(true);
+	await expect(supervisor.restart("worker")).rejects.toThrow("closed");
+});
+
+it("Worker 强退后合并同代重启，拒绝并发换 Host；旧 RPC 失效且连续崩溃会熔断", async () => {
+	const { supervisor, peers } = setup("normal", "", { maxRestarts: 1 });
+	await supervisor.start();
+	const host = supervisor.current("host");
+	const first = supervisor.current("worker")!;
+	await crash(first);
+	const restarting = supervisor.restart("worker");
+	expect(supervisor.restart("worker")).toBe(restarting);
+	await expect(supervisor.restart("host")).rejects.toThrow("busy");
+	await restarting;
+	expect(supervisor.current("host")).toBe(host);
+	const second = supervisor.current("worker")!;
+	const open = (binding: DurableChild) => peers.get(binding)!.request("open", { sessionId: "s", backend: "durable" });
+	await expect(open(first)).rejects.toMatchObject({ retryable: false });
+	await expect(open(second)).resolves.toEqual({ sessionId: "s", position: 2 });
+	await crash(second);
+	await expect(supervisor.restart("worker")).rejects.toThrow("circuit open");
+	expect(supervisor.current("worker")).toBeUndefined();
+});
+
+it("要求换代后立即暂停 Worker 准入，退避中关闭不能再派生进程", async () => {
+	const { supervisor, order } = setup("normal", "", { backoffMs: 30_000 });
+	await supervisor.start();
+	const worker = supervisor.current("worker")!;
+	const dead = once(worker.child, "exit");
+	const restarting = supervisor.restart("worker");
+	const visible = supervisor.current("worker");
+	await dead;
+	const rejected = expect(restarting).rejects.toThrow(/abort/i);
+	await supervisor.close();
+	await rejected;
+	expect(visible?.epoch).toBeUndefined();
+	expect(order).toEqual(["connect:host:1", "connect:worker:1", "drain:worker:1", "drain:host:1"]);
+});
+
+it("Host 被杀立即退休同批 Worker，重新握手前不能单独恢复 Worker", async () => {
+	const { supervisor } = setup();
+	await supervisor.start();
+	const worker = supervisor.current("worker")!;
+	await crash(supervisor.current("host")!);
+	expect(worker.signal.aborted).toBe(true);
+	expect(supervisor.current("worker")).toBeUndefined();
+	await expect(supervisor.restart("worker")).rejects.toThrow("host unavailable");
+	await supervisor.restart("host");
+	expect(exited(worker)).toBe(true);
+	expect(supervisor.current("host")?.epoch).toBe(2);
+	expect(supervisor.current("worker")?.epoch).toBe(2);
+});
+
+it("两个实例不能同时持有同一 SQLite 写锁；启动失败回滚 Host，原写者强退后才可交接", async () => {
+	const directory = temporary();
+	const { supervisor } = setup("writer", directory);
+	await supervisor.start();
+	const competing = setup("writer", directory);
+	await expect(competing.supervisor.start()).rejects.toThrow();
+	expect([...competing.peers.keys()].every(exited)).toBe(true);
+	expect(competing.order).toEqual(["connect:host:1", "connect:worker:1", "drain:host:1"]);
+	await crash(supervisor.current("worker")!);
+	await supervisor.restart("worker");
+	expect(supervisor.current("worker")?.epoch).toBe(2);
+}, 15_000);
+
+it.each(["incompatible", "old-version", "silent"])("Worker 握手失败 %s，不发布会话并反序回收", async (mode) => {
+	const { supervisor, order, peers } = setup(mode, "", { timeoutMs: 1_500 });
+	await expect(supervisor.start()).rejects.toThrow(
+		mode === "silent" ? "handshake timed out" : /interrupted|disconnected|invalid/i,
+	);
+	expect(order).toEqual(["connect:host:1", "connect:worker:1", "drain:host:1"]);
+	expect([...peers.keys()].every(exited)).toBe(true);
+	expect(supervisor.current("host")).toBeUndefined();
+});
+
+it.each(["blocked", "stuck"])(
+	"Worker 排空或清理阻塞 %s，强制收尾不冒充成功，仍回收 Host",
+	async (mode) => {
+		const { supervisor, order, peers } = setup(mode, "", { timeoutMs: 1_500 });
+		await supervisor.start();
+		await expect(supervisor.restart("worker")).rejects.toThrow(
+			mode === "blocked" ? "drain timed out" : "unconfirmed",
+		);
+		await supervisor.close();
+		expect(order).toEqual(["connect:host:1", "connect:worker:1", "drain:worker:1", "drain:host:1"]);
+		expect([...peers.keys()].every(exited)).toBe(true);
+	},
+	10_000,
+);
+
+it("父 IPC 失联，持有活动句柄的两个子进程在退出前执行本地清理", async () => {
+	const directory = temporary();
+	const { supervisor } = setup("guarded", directory, {
+		host: { entry: childEntry, args: () => ["guarded", directory] },
+	});
+	await supervisor.start();
+	const children = [supervisor.current("host")!, supervisor.current("worker")!];
+	const dead = Promise.all(children.map(({ child }) => once(child, "exit")));
+	children[0].child.disconnect();
+	await dead;
+	for (const { child, role } of children) {
+		expect(child.exitCode).toBe(0);
+		expect(readFileSync(join(directory, role), "utf8")).toBe(String(child.pid));
+	}
+});
+
+it("父进程硬退出，两个持有活动句柄的子进程均退出并交还写锁", async () => {
+	const directory = temporary();
+	const parent = fork(childEntry, ["parent", directory], {
+		execArgv: [],
+		stdio: ["ignore", "ignore", "inherit", "ipc"],
+		env: { SystemRoot: process.env.SystemRoot },
+	});
+	const dead = once(parent, "exit");
+	onTestFinished(async () => {
+		if (parent.exitCode === null && parent.signalCode === null) parent.kill("SIGKILL");
+		await dead;
+	});
+	const pids: unknown = (await once(parent, "message"))[0];
+	if (!Array.isArray(pids) || pids.length !== 2 || !pids.every((pid) => Number.isSafeInteger(pid) && pid > 0)) {
+		throw new Error("Invalid test process identifiers");
+	}
+	const lock = new DatabaseSync(join(directory, "lease.sqlite"));
+	onTestFinished(() => lock.close());
+	expect(() => lock.exec("BEGIN IMMEDIATE")).toThrow(/locked/);
+	parent.kill("SIGKILL");
+	await dead;
+	for (const pid of pids) {
+		await expect
+			.poll(
+				() => {
+					try {
+						process.kill(pid, 0);
+						return "alive";
+					} catch (error) {
+						return (error as NodeJS.ErrnoException).code;
+					}
+				},
+				{ timeout: 5_000 },
+			)
+			.toBe("ESRCH");
+	}
+	// 硬退出可能由操作系统直接终止整组进程，不能把 JS 清理钩子当作交锁证据。
+	expect(() => lock.exec("BEGIN IMMEDIATE; ROLLBACK")).not.toThrow();
+}, 15_000);

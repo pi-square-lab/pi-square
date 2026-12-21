@@ -1,6 +1,18 @@
-export { createDurableSessionBackend, readDurableHistory } from "./backend.js";
+export { createDurableSessionBackend } from "./backend.js";
 export type { DurableChildPolicy } from "./children/index.js";
+export type { DurableForkDirectory } from "./fork.js";
 export type { DurableOperations } from "./operation.js";
 export type { DurableBackendOptions, DurableHostBinding } from "./ports.js";
 export type { DurableProduct, DurableProductLease } from "./product.js";
 export type { DurableControl, DurableQueueChange } from "./queue-control.js";
+export { verifyDurableFamilyBackup } from "./storage/backup.js";
+export { isDurableFamilyReserved } from "./storage/lease.js";
+export {
+	type DurableHistoryOptions,
+	type DurableHistoryWindow,
+	type DurableOfflineOptions,
+	type DurableSessionInfo,
+	listDurableSessions,
+	readDurableHistory,
+	readDurableHistoryWindow,
+} from "./storage/offline.js";

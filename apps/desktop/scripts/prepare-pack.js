@@ -11,6 +11,7 @@ import {
 	findMissingMainOutputs,
 	TENGEN_PLUGIN_FILE_ASSOCIATION,
 } from "./desktop-packaging-layout.mjs";
+import { stageDurableEntries } from "./durable-package.mjs";
 import { LINUX_PACKAGE_METADATA, LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
 import { loadBuildEnv } from "./load-build-env.mjs";
 import { resolveInstalledPackageRoot } from "./installed-package-root.mjs";
@@ -507,6 +508,7 @@ execFileSync(process.execPath, [cliCompiler, "--entry", "rpc", "--outfile", bund
 	cwd: projectRoot,
 	stdio: "inherit",
 });
+stageDurableEntries(buildStageDir, cliCompiler);
 // Sanity-check the load-bearing files are actually in the stage dir.
 const stagedThemeDir = join(stagedCodingAgentDir, "dist/modes/interactive/theme");
 if (!existsSync(join(stagedThemeDir, "dark.json"))) {

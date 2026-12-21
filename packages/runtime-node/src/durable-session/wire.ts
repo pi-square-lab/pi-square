@@ -1,0 +1,148 @@
+import type {
+	ConversationDocument,
+	RuntimeHostSessionAssembly,
+	RuntimeSessionQueueStateView,
+	RuntimeSessionState,
+	RuntimeTurnPrompt,
+} from "@tengen/runtime-core";
+import type { createDurablePeer, DurableJson, DurableParams } from "../durable-protocol/index.js";
+
+export type Peer = ReturnType<typeof createDurablePeer>;
+export type SessionCommand = DurableParams<"session.command">;
+export type Scope = { family: string; subject: string; revision: string; cwd: string; agentId: string };
+
+// 仅把内部 DTO 的可选字段归一化为缺省。不能将句柄、函数或非有限值静默序列化。
+export function dto(value: unknown): DurableJson {
+	if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+	if (typeof value === "number" && Number.isFinite(value)) return value;
+	if (Array.isArray(value)) return value.map(dto);
+	if (value && typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+		return Object.fromEntries(
+			Object.entries(value)
+				.filter(([, v]) => v !== undefined)
+				.map(([k, v]) => [k, dto(v)]),
+		);
+	}
+	throw new Error("Invalid session DTO");
+}
+
+export function record(value: unknown): value is Record<string, unknown> {
+	return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+export function prompt(input: DurableJson): RuntimeTurnPrompt {
+	if (
+		!record(input) ||
+		typeof input.text !== "string" ||
+		Object.keys(input).some(
+			(k) =>
+				![
+					"text",
+					"messageId",
+					"attachments",
+					"images",
+					"streamingBehavior",
+					"modelKey",
+					"reasoning",
+					"promptRef",
+					"metadata",
+					"context",
+				].includes(k),
+		) ||
+		(input.messageId !== undefined && (typeof input.messageId !== "string" || !input.messageId)) ||
+		(input.modelKey !== undefined && typeof input.modelKey !== "string") ||
+		(input.reasoning !== undefined && typeof input.reasoning !== "string") ||
+		(input.streamingBehavior !== undefined &&
+			input.streamingBehavior !== "steer" &&
+			input.streamingBehavior !== "followUp") ||
+		(input.images !== undefined &&
+			(!Array.isArray(input.images) ||
+				!input.images.every(
+					(i) => record(i) && i.type === "image" && typeof i.data === "string" && typeof i.mimeType === "string",
+				)))
+	)
+		throw new Error("Invalid session prompt");
+	// 附件和上下文语义由原 Backend 在提交前统一校验。
+	return input as unknown as RuntimeTurnPrompt;
+}
+
+export interface View {
+	path: string;
+	state: RuntimeSessionState;
+	document: ConversationDocument;
+	queue: RuntimeSessionQueueStateView;
+	busy: boolean;
+	turnId?: string;
+}
+
+export function snapshot(assembly: RuntimeHostSessionAssembly): string {
+	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
+	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
+		throw new Error("Invalid Worker ports");
+	const state = corePorts.stateReader.readState();
+	const model = state.model;
+	// 不向控制端回传可能带认证头或租户参数的实际 Provider 描述。
+	const view: View = {
+		path: lifecycle.sessionPath,
+		document: conversationView.readDocument(),
+		queue: queueController.readQueueState(),
+		busy: executionController.isBusy(),
+		turnId: corePorts.turnControl.readActiveTurnId?.(),
+		state: {
+			...state,
+			model: model && {
+				id: model.id,
+				provider: model.provider,
+				name: model.name,
+				api: model.api,
+				baseUrl: "",
+				input: model.input,
+				cost: model.cost,
+				contextWindow: model.contextWindow,
+				maxTokens: model.maxTokens,
+				reasoning: model.reasoning,
+			},
+		},
+	};
+	return JSON.stringify(dto(view));
+}
+
+export const viewLimit = 16 * 1024 * 1024;
+export async function fetchView(peer: Peer, family: string) {
+	let revision: number | undefined;
+	let data = "";
+	for (;;) {
+		const page = await peer.request("session.view", {
+			offset: data.length,
+			...(revision === undefined ? {} : { revision }),
+		});
+		if (
+			(revision !== undefined && revision !== page.revision) ||
+			!page.data ||
+			page.total > viewLimit ||
+			data.length + page.data.length > page.total
+		)
+			throw new Error("Invalid Worker page");
+		revision = page.revision;
+		data += page.data;
+		if (data.length === page.total) break;
+	}
+	const view: unknown = JSON.parse(data);
+	if (
+		!record(view) ||
+		typeof view.path !== "string" ||
+		!view.path ||
+		typeof view.busy !== "boolean" ||
+		!record(view.state) ||
+		!Number.isSafeInteger(view.state.messageCount) ||
+		!record(view.queue) ||
+		!Array.isArray(view.queue.entries) ||
+		typeof view.queue.paused !== "boolean" ||
+		!record(view.document) ||
+		!record(view.document.identity) ||
+		view.document.identity.sessionId !== family ||
+		!Array.isArray(view.document.entries)
+	)
+		throw new Error("Invalid Worker snapshot");
+	return { revision, view: view as unknown as View };
+}
