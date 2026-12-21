@@ -1,11 +1,19 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join, resolve } from "node:path";
-import type { RpcSessionInitialization } from "@tengen/coding-agent/rpc";
-import { afterEach, expect, it, vi } from "vitest";
+import { createInterface } from "node:readline";
+import { PassThrough } from "node:stream";
+import { promisify } from "node:util";
+import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
-import { type CliDurableOptions, startCliDurableRuntime } from "../src/durable/cli-runtime.js";
+import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
 import { createCliRuntimeSessionCatalog } from "../src/rpc/cli-session-format-compatibility.js";
+import { NodeRpcJsonlTransport } from "../src/rpc/node-rpc-jsonl-transport.js";
 import {
+	prepareImRuntimeHost,
 	preparePrintRuntimeHost,
 	prepareRpcRuntimeHost,
 	type RpcRuntimeHostReady,
@@ -31,7 +39,7 @@ afterEach(async () => {
 	}
 });
 
-async function fixture(approve?: CliDurableOptions["approve"]) {
+async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https://example.invalid") {
 	cwd = await mkdtemp(join(import.meta.dirname, ".process-"));
 	for (const key of ["HOME", "USERPROFILE", "TENGEN_HOME"]) vi.stubEnv(key, cwd);
 	vi.stubEnv("TENGEN_KNOWLEDGE_DISABLED", "1");
@@ -43,7 +51,7 @@ async function fixture(approve?: CliDurableOptions["approve"]) {
 		JSON.stringify({
 			providers: {
 				offline: {
-					baseUrl: "https://example.invalid",
+					baseUrl,
 					api: "openai-responses",
 					models: [
 						{
@@ -51,7 +59,7 @@ async function fixture(approve?: CliDurableOptions["approve"]) {
 							name: "Offline",
 							reasoning: false,
 							input: ["text"],
-							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+							cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
 							contextWindow: 32000,
 							maxTokens: 1024,
 						},
@@ -73,8 +81,10 @@ async function fixture(approve?: CliDurableOptions["approve"]) {
 	};
 	async function options(args: string[] = [], id = scope.family) {
 		const bootstrap = await createCliCodingAgentBootstrap({ args: ["--mode", "rpc", ...args], cwd, agentDir });
-		const model = bootstrap.modelRegistry.getAll()[0];
-		bootstrap.authStorage.setRuntimeApiKey(model.provider, "control-only-placeholder");
+		const model = bootstrap.modelRegistry.getAll().find((item) => item.provider === "offline" && item.id === "fixed");
+		if (!model) throw new Error("Missing offline RPC model");
+		if (baseUrl === "https://example.invalid")
+			bootstrap.authStorage.setRuntimeApiKey(model.provider, "control-only-placeholder");
 		bootstrap.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 		return { bootstrap, conversationDir, sessionCatalog, createSessionId: () => id };
 	}
@@ -94,6 +104,363 @@ async function fixture(approve?: CliDurableOptions["approve"]) {
 	}
 	return { binding, open, options, conversationDir };
 }
+
+it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径或请求凭据", async () => {
+	const { options, binding } = await fixture();
+	const model = (await options()).bootstrap.modelRegistry
+		.getAll()
+		.find((item) => item.provider === "offline" && item.id === "fixed")!;
+	const resolveCredential = async () => {
+		await writeFile(join(cwd, "issued"), "synthetic grant", { flag: "wx" });
+		return "synthetic-credential";
+	};
+	const trusted = {
+		executionMode: "sandbox" as const,
+		entries: cwd,
+		scope: binding.scope,
+		model,
+		leases: new Map([["family", new AbortController().signal]]),
+		resolveCredential,
+	};
+	const missing = join(cwd, "missing");
+	const target = join(cwd, "target");
+	const alias = join(cwd, "alias");
+	await mkdir(target);
+	await symlink(target, alias, process.platform === "win32" ? "junction" : "dir");
+	const before = await readdir(cwd);
+	await expect(
+		startCliTextRuntime({
+			...trusted,
+			scope: { ...binding.scope, cwd: missing },
+			directory: join(missing, "sessions"),
+		}),
+	).rejects.toThrow();
+	await expect(startCliTextRuntime({ ...trusted, directory: join(alias, "nested", "sessions") })).rejects.toThrow();
+	expect(await readdir(cwd)).toEqual(before);
+	expect(await readdir(target)).toEqual([]);
+}, 15000);
+
+async function loopback() {
+	const received: string[] = [];
+	let arrive!: () => void, disconnect!: () => void;
+	const waiting = new Promise<void>((done) => {
+		arrive = done;
+	});
+	const disconnected = new Promise<void>((done) => {
+		disconnect = done;
+	});
+	let requests = 0;
+	const server = createServer(async (req, res) => {
+		requests++;
+		let body = "";
+		for await (const chunk of req) body += chunk;
+		if (req.headers.authorization !== "Bearer local-model-credential" || req.url !== "/v1/responses") {
+			res.writeHead(403).end();
+			return;
+		}
+		received.push(body);
+		if (body.includes("wait-until-revoked") && !body.includes("after-im-abort")) {
+			res.once("close", disconnect);
+			arrive();
+			return;
+		}
+		const text = `reply-${received.length}`;
+		const item = {
+			type: "message",
+			id: `msg_${received.length}`,
+			status: "completed",
+			role: "assistant",
+			content: [{ type: "output_text", text, annotations: [] }],
+		};
+		const events = [
+			{ type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress", content: [] } },
+			{
+				type: "response.content_part.added",
+				item_id: item.id,
+				output_index: 0,
+				content_index: 0,
+				part: { type: "output_text", text: "", annotations: [] },
+			},
+			{ type: "response.output_text.delta", item_id: item.id, output_index: 0, content_index: 0, delta: text },
+			{ type: "response.output_item.done", item, output_index: 0 },
+			{
+				type: "response.completed",
+				response: {
+					id: `resp_${received.length}`,
+					object: "response",
+					status: "completed",
+					output: [],
+					usage: { input_tokens: 6, output_tokens: 4, total_tokens: 10 },
+				},
+			},
+		];
+		res.writeHead(200, { "content-type": "text/event-stream" });
+		for (const event of events) res.write(`data: ${JSON.stringify(event)}\n\n`);
+		res.end("data: [DONE]\n\n");
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	onTestFinished(async () => {
+		server.closeAllConnections();
+		await new Promise<void>((done) => server.close(() => done()));
+	});
+	const address = server.address();
+	if (!address || typeof address === "string") throw new Error("Missing loopback port");
+	return { baseUrl: `http://127.0.0.1:${address.port}/v1`, received, waiting, disconnected, count: () => requests };
+}
+
+it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组另一族，释放后按原路径续问", async () => {
+	const { baseUrl, received, waiting, disconnected, count } = await loopback();
+	const { binding, open, options } = await fixture(undefined, baseUrl);
+	const entries = join(cwd, "entries");
+	for (const name of ["text-host", "text-worker"])
+		await promisify(execFile)(process.execPath, [
+			resolve(import.meta.dirname, "../scripts/compile-standalone.mjs"),
+			"--entry",
+			name,
+			"--outfile",
+			join(entries, `${name}.mjs`),
+		]);
+	const first = new AbortController(),
+		second = new AbortController();
+	const leases = new Map([
+		["family", first.signal],
+		["shared-1", second.signal],
+	]);
+	const model = (await options()).bootstrap.modelRegistry
+		.getAll()
+		.find((item) => item.provider === "offline" && item.id === "fixed");
+	if (!model || model.baseUrl !== baseUrl) throw new Error("Expected local-only RPC model");
+	let grants = 0;
+	const trusted = {
+		executionMode: "sandbox" as const,
+		entries,
+		scope: binding.scope,
+		workerCount: 2,
+		directory: binding.directory,
+		model,
+		leases,
+		resolveCredential: async () => {
+			grants++;
+			return "local-model-credential";
+		},
+	};
+	await expect(
+		startCliTextRuntime({ ...trusted, model: { ...model, baseUrl: "http://example.invalid" } }),
+	).rejects.toThrow("Invalid text session binding");
+	expect(grants).toBe(0);
+	runtime = await startCliTextRuntime(trusted);
+	await expect(
+		prepareRpcRuntimeHost({
+			...(await options()),
+			createSessionId: undefined,
+			durable: { runtime, newSessions: "durable" },
+		}),
+	).rejects.toThrow("session ID");
+	leases.set("untrusted", new AbortController().signal);
+	await expect(open([], "untrusted")).rejects.toThrow();
+	expect(await readdir(binding.directory)).toEqual([]);
+	const a = await open([], "family");
+	const revokedPath = a.session.sessionPath!;
+	await a.capabilities.session!.setName("alpha-only-title");
+	await a.capabilities.turn!.prompt("alpha", { source: "rpc" });
+	expect(a.capabilities.session!.readLastAssistantText()).toBe("reply-1");
+	const b = await open([], "shared-1");
+	const path = b.session.sessionPath!;
+	await b.capabilities.turn!.prompt("beta", { source: "rpc" });
+	expect(received[1]).not.toContain("alpha");
+	const pending = a.capabilities.turn!.prompt("wait-until-revoked", { source: "rpc" });
+	await Promise.race([
+		waiting,
+		pending.then(() => {
+			throw new Error("Expected a pending stream");
+		}),
+	]);
+	first.abort();
+	await Promise.all([expect(pending).rejects.toThrow(), disconnected]);
+	await expect(a.capabilities.turn!.prompt("retired", { source: "rpc" })).rejects.toThrow();
+	await b.capabilities.turn!.prompt("follow-up", { source: "rpc" });
+	expect(received[3]).toContain("reply-2");
+	expect(received[3]).toContain("beta");
+	expect(received[3]).not.toContain("alpha");
+	expect(b.capabilities.session!.readLastAssistantText()).toBe("reply-4");
+	await a.capabilities.dispose();
+	await b.capabilities.dispose();
+	const directory = runtime.openDirectory(cwd, binding.directory, "kernel");
+	const hidden = (await directory.catalog.listSessions(cwd, binding.directory)).find(
+		(row) => row.path === revokedPath,
+	);
+	expect(hidden).toMatchObject({ id: "family", firstMessage: "" });
+	expect(hidden?.name).toBeUndefined();
+	await expect(directory.resolveDurable(revokedPath)).rejects.toThrow();
+	await expect(open(["--session", revokedPath], "unused", "kernel")).rejects.toThrow();
+	expect(grants).toBe(1);
+	await runtime.close();
+	runtime = await startCliTextRuntime(trusted);
+	const restored = await open(["--session", path], "unused", "kernel");
+	expect(restored.capabilities.state!.readMessages()).toHaveLength(4);
+	const input = { messageId: "resume-id", text: "after-restart" };
+	const receipt = await restored.session.prompt(input);
+	expect(receipt.turnId).toBeTruthy();
+	expect(await restored.session.prompt(input)).toMatchObject({ status: "completed", turnId: receipt.turnId });
+	expect(received).toHaveLength(5);
+	expect(received[4]).toContain("reply-4");
+	expect(received[4]).toContain("after-restart");
+	expect(restored.capabilities.state!.readMessages()).toHaveLength(6);
+	const answer = restored.session.readMessages().at(-1);
+	if (answer?.role !== "assistant") throw new Error("Expected assistant reply");
+	expect(answer.usage).toMatchObject({ input: 6, output: 4 });
+	expect(answer.usage.cost.total).toBeCloseTo(14 / 1_000_000, 9);
+	expect(JSON.stringify(restored.capabilities.state!.readMessages())).not.toMatch(
+		/alpha|local-model-credential|127\.0\.0\.1/,
+	);
+	expect(grants).toBe(2);
+	await restored.capabilities.dispose();
+	await runtime.close();
+	const otherBase = `${model.baseUrl}/other`;
+	runtime = await startCliTextRuntime({ ...trusted, model: { ...model, baseUrl: otherBase } });
+	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow("bound text model");
+	// 控制、Host 同步切换端点后仍应由存储检查拒绝旧历史，不能只测两者不一致。
+	const configFile = join(cwd, "agent", "models.json");
+	const original = await readFile(configFile, "utf8");
+	await writeFile(configFile, original.replace(model.baseUrl, otherBase));
+	const changed = await options();
+	expect(changed.bootstrap.modelRegistry.getAll().find((item) => item.provider === "offline")?.baseUrl).toBe(
+		otherBase,
+	);
+	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow(/Worker|failed/i);
+	await runtime.close();
+	await writeFile(configFile, original);
+	runtime = await startCliTextRuntime({ ...trusted, scope: { ...trusted.scope, subject: "another-subject" } });
+	const other = runtime.openDirectory(cwd, binding.directory, "durable");
+	const rows = await other.catalog.listSessions(cwd, binding.directory);
+	expect(rows.find((row) => row.path === path)?.firstMessage).toBe("");
+	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow(/Worker|failed/i);
+	expect(count()).toBe(5);
+	await runtime.close();
+	await expect(other.resolveDurable(path)).rejects.toThrow();
+}, 60000);
+
+it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件执行或降级", async () => {
+	const { baseUrl, received, waiting, disconnected } = await loopback();
+	const { binding, options } = await fixture(undefined, baseUrl);
+	const entries = join(cwd, "entries");
+	for (const name of ["text-host", "text-worker"])
+		await promisify(execFile)(process.execPath, [
+			resolve(import.meta.dirname, "../scripts/compile-standalone.mjs"),
+			"--entry",
+			name,
+			"--outfile",
+			join(entries, `${name}.mjs`),
+		]);
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed");
+	if (!model || model.baseUrl !== baseUrl) throw new Error("Expected local model");
+	const grant = new AbortController();
+	const trusted = {
+		executionMode: "sandbox" as const,
+		scope: binding.scope,
+		directory: binding.directory,
+		model,
+		entries,
+		leases: new Map([["family", grant.signal]]),
+		resolveCredential: async () => "local-model-credential",
+		useProxy: false,
+		imText: true as const,
+	};
+	const init = {
+		uiContext: {} as RpcSessionInitialization["uiContext"],
+		onShutdownRequested: vi.fn(),
+		onExtensionError: vi.fn(),
+	};
+	const open = async (path?: string, initialize = true) => {
+		const prepared = await prepareImRuntimeHost({
+			...(await options(["--enable-host-bridge", "--scenario", "im-claw", ...(path ? ["--session", path] : [])])),
+			durable: { runtime: runtime!, newSessions: "durable" },
+		});
+		if (prepared.kind !== "rpc") throw new Error("Expected IM RPC");
+		hosts.add(prepared);
+		if (!initialize) return prepared;
+		await expect(prepared.capabilities.initialize(init)).rejects.toThrow(/bridge/i);
+		await prepared.capabilities.initialize({
+			...init,
+			hostBridge: {
+				sendAttachment: async () => {
+					throw new Error("Unbound attachment");
+				},
+			},
+		});
+		return prepared;
+	};
+	runtime = await startCliTextRuntime(trusted);
+	const first = await open();
+	expect(first.capabilities.profile).toMatchObject({
+		id: "greenfield-im",
+		hostBridge: "required",
+		commands: ["prompt", "abort", "get_state"],
+	});
+	const state = await first.capabilities.state!.readState();
+	expect(state).toMatchObject({
+		sessionId: "family",
+		messageCount: 0,
+		isCompacting: false,
+		autoCompactionEnabled: false,
+	});
+	expect(state.sessionFile).toBeTruthy();
+	await first.capabilities.turn!.prompt("im-first", { source: "rpc" });
+	await first.capabilities.dispose();
+	await runtime.close();
+	runtime = await startCliTextRuntime(trusted);
+	const restored = await open(state.sessionFile, false);
+	const input = new PassThrough(),
+		output = new PassThrough();
+	const lines = createInterface({ input: output });
+	const frames: Record<string, unknown>[] = [];
+	lines.on("line", (line) => frames.push(JSON.parse(line)));
+	const send = (type: string, id: string, fields: Record<string, unknown> = {}) =>
+		input.write(`${JSON.stringify({ type, id, ...fields })}\n`);
+	const exited = new Promise<number>((exit, reject) => {
+		void runRpcModeWithCapabilities(restored.capabilities, {
+			transport: new NodeRpcJsonlTransport(input, output),
+			exit,
+			enableHostBridge: true,
+			createRequestId: () => "synthetic",
+		}).catch(reject);
+	});
+	try {
+		send("get_state", "state");
+		await expect
+			.poll(() => frames.find((f) => f.id === "state"))
+			.toMatchObject({
+				success: true,
+				data: { sessionId: "family", messageCount: 2, sessionFile: state.sessionFile },
+			});
+		send("get_messages", "unsupported");
+		await expect.poll(() => frames.find((f) => f.id === "unsupported")).toMatchObject({ success: false });
+		send("prompt", "held", { message: "wait-until-revoked" });
+		await waiting;
+		send("prompt", "image", {
+			message: "blocked-image",
+			images: [{ type: "image", mimeType: "image/png", data: "AA==" }],
+			streamingBehavior: "followUp",
+		});
+		await expect.poll(() => frames.some((f) => f.id === "image" && f.success === false)).toBe(true);
+		send("abort", "stop");
+		await disconnected;
+		await expect.poll(() => frames.find((f) => f.id === "stop")).toMatchObject({ success: true });
+		await expect.poll(() => frames.filter((f) => f.type === "agent_end")).toHaveLength(1);
+		send("prompt", "resume", { message: "after-im-abort" });
+		await expect.poll(() => frames.filter((f) => f.type === "agent_end")).toHaveLength(2);
+		expect(received).toHaveLength(3);
+		expect(received[2]).toContain("im-first");
+		expect(received[2]).not.toMatch(/blocked-image|send_attachment/);
+		grant.abort();
+		await expect(restored.capabilities.state!.readState()).rejects.toThrow();
+	} finally {
+		input.end();
+		lines.close();
+		expect(await exited).toBe(0);
+	}
+}, 60000);
 
 it("正常 RPC 默认仍是 Kernel，受信混合目录复用原 JSONL 和锁；不接受降权或工具覆盖", async () => {
 	const { binding, open, options, conversationDir } = await fixture();

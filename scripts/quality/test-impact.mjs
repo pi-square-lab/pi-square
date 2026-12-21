@@ -183,7 +183,12 @@ const QUALITY_TEST_SOURCE_WORKSPACES = new Map([[PLUGIN_MANIFESTS_TEST, ["plugin
 const MODEL_SELECTOR_VIEW_TEST = "src/renderer/domains/conversation/components/ModelSelectorView.test.tsx";
 const TEAM_MODEL_SELECTOR_TEST = "src/renderer/domains/conversation/connectors/team/TeamModelSelector.test.tsx";
 const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
-const managedModelTests = desktopTests("src/main/app-debug/provider/managed.test.ts");
+const managedModelTests = desktopTests(
+	"src/main/agent-runtime/durable-consumers.test.ts",
+	"src/main/agent-runtime/managed-project.test.ts",
+	"src/main/app-debug/provider/managed.test.ts",
+);
+const cliDurableTests = { workspaceKey: "cli-host", tests: ["test/durable-runtime-host.contract.test.ts"] };
 const standaloneBuildTests = {
 	workspaceKey: "cli-host",
 	tests: ["test/compile-standalone-entry.test.ts", "test/node-runtime-bundle.test.ts"],
@@ -204,6 +209,10 @@ const SSH_SETTINGS_TEST = "src/renderer/domains/settings/components/useSshHostsS
 const EXPLICIT_SOURCE_TESTS = new Map([
 	// Worker 通过 fork 加载；test/ 内的装配夹具会被归类为直接测试，本身没有可执行用例。
 	[
+		"packages/runtime-node/test/support/durable-lease-child.ts",
+		{ workspaceKey: "runtime-node", tests: ["test/durable-lease.test.ts", "test/durable-pool.test.ts"] },
+	],
+	[
 		"packages/runtime-node/test/support/durable-child.ts",
 		{ workspaceKey: "runtime-node", tests: ["test/durable-supervisor.test.ts"] },
 	],
@@ -211,7 +220,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/coding-agent/test/durable-backend/process-entry.ts",
 		[
 			{ workspaceKey: "coding-agent", tests: ["test/durable-backend/processes.test.ts"] },
-			{ workspaceKey: "cli-host", tests: ["test/durable-runtime-host.contract.test.ts"] },
+			cliDurableTests,
 			desktopTests("src/main/agent-runtime/durable-project.test.ts"),
 		],
 	],
@@ -226,10 +235,11 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			tests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
 		},
 	]),
-	// 受管子进程由 Desktop 按入口名独立编译，不经过 npm 安装包或同包静态导入。
-	...["managed-scope", "managed-host", "managed-worker"].map((name) => [
+	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
+	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
+	...["text-binding", "managed-scope", "managed-host", "managed-worker", "managed-read"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
-		[{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] }, managedModelTests],
+		[{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] }, cliDurableTests, managedModelTests],
 	]),
 	...["operation-host", "operation-worker"].map((name) => [
 		`packages/coding-agent/test/durable-backend/${name}.ts`,
@@ -431,7 +441,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	// 编译脚本同时影响 CLI 构建和 Desktop 受管进程；类型声明不参与运行时联测。
 	...["compile-standalone.mjs", "compile-standalone-entry.mjs"].map((file) => [
 		`apps/cli-host/scripts/${file}`,
-		[standaloneBuildTests, managedModelTests],
+		[standaloneBuildTests, cliDurableTests, managedModelTests],
 	]),
 	["apps/cli-host/scripts/compile-standalone-entry.d.mts", standaloneBuildTests],
 	// contracts.ts 只导出类型，Vitest 依赖图选不出关联测试；会话历史摘要由 Node 会话目录生产，

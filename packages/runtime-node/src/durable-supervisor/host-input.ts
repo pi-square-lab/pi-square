@@ -2,15 +2,22 @@ import { Socket } from "node:net";
 import type { Writable } from "node:stream";
 import { finished } from "node:stream/promises";
 import { isUint8Array } from "node:util/types";
-import type { DurableSupervisorOptions } from "./types.js";
+import type { DurableChildRole, DurableSupervisorOptions } from "./types.js";
 
 const maxInput = 64 * 1024;
-const failure = "Durable Host input failed";
+const failures = { host: "Durable Host input failed", worker: "Durable Worker input failed" };
 
-export function createHostInputWriter(provide: NonNullable<DurableSupervisorOptions["hostInput"]>) {
+export function createChildInputWriter() {
 	// 同一 Buffer 池中不重叠的分配是独立输入；同一片内存即使换视图也不能再用于下一代。
 	const issued = new WeakMap<ArrayBufferLike, { start: number; end: number }[]>();
-	return async (pipe: Writable | null, epoch: number, signal: AbortSignal) => {
+	return async (
+		role: DurableChildRole,
+		provide: NonNullable<DurableSupervisorOptions["hostInput"]>,
+		pipe: Writable | null,
+		epoch: number,
+		signal: AbortSignal,
+	) => {
+		const failure = failures[role];
 		if (!pipe) throw new Error(failure);
 		// 在取数前监听错误；写入回调之后仍可能单独触发 error（如 EPIPE）。
 		const flushed = finished(pipe, { readable: false });
@@ -46,13 +53,23 @@ export function createHostInputWriter(provide: NonNullable<DurableSupervisorOpti
 let claimed = false;
 
 /** 仅供独立 Host 在开始握手前调用一次。调用者在解析后负责清零返回值。 */
-export async function readDurableHostInput(): Promise<Uint8Array> {
+export function readDurableHostInput() {
+	return readInput("host");
+}
+
+/** 仅供独立 Worker 在开始握手前调用一次；与 Host 输入互斥。 */
+export function readDurableWorkerInput() {
+	return readInput("worker");
+}
+
+async function readInput(role: DurableChildRole): Promise<Uint8Array> {
+	const failure = failures[role];
 	const epoch = Number(process.env.TENGEN_DURABLE_EPOCH);
 	if (
 		claimed ||
 		!process.send ||
 		!process.connected ||
-		process.env.TENGEN_DURABLE_ROLE !== "host" ||
+		process.env.TENGEN_DURABLE_ROLE !== role ||
 		!Number.isSafeInteger(epoch) ||
 		epoch <= 0 ||
 		process.stdin.isTTY ||

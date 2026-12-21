@@ -16,6 +16,7 @@ import type {
 	DurableProcessScope,
 	MixedDirectoryOptions,
 } from "@tengen/runtime-node/durable";
+import { durableOwnershipRow } from "@tengen/runtime-node/durable";
 import { getAppLogger } from "../logger.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-approvals.js";
 
@@ -23,9 +24,17 @@ import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-
 export interface DesktopDurableProject
 	extends Pick<
 		MixedDirectoryOptions,
-		"cwd" | "directory" | "listDurable" | "readDurable" | "isDurableFamilyReserved" | "onUnavailable"
+		| "cwd"
+		| "directory"
+		| "listDurable"
+		| "readDurable"
+		| "isDurableFamilyReserved"
+		| "onUnavailable"
+		| "canAccessDurable"
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
+	/** 仅用于单任务专属进程组，严格匹配批次的选项与私有临时目录。 */
+	batch?: { family: string; matches(config: SessionConfig): boolean };
 	resolveScope(sessionId: string): DurableProcessScope | undefined;
 	/** 配置必须由产品绑定确认，不能将未知 Profile、工具或策略直接丢弃后执行。 */
 	acceptsAgent?(selection: NonNullable<SessionConfig["agent"]>, scope: DurableProcessScope): boolean;
@@ -86,7 +95,8 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		release: (id: string) => Promise<void>,
 	) {
 		if (config.sessionPath?.trim() || !sameProject(config.cwd)) return admit(await prepare(config));
-		const id = config.sessionId ?? randomUUID();
+		const id = config.sessionId ?? project.batch?.family ?? randomUUID();
+		if (project.batch && id !== project.batch.family) throw new Error("Invalid batch session ID");
 		if (pending.has(id)) throw new Error("Desktop session creation pending");
 		pending.set(id, undefined);
 		try {
@@ -147,6 +157,12 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		const path = config.sessionPath?.trim();
 		const row = path ? await lookup(path) : undefined;
 		const id = row?.id ?? config.sessionId;
+		if (
+			project.batch &&
+			(row || sameProject(config.cwd)) &&
+			(!project.batch.matches(config) || id !== project.batch.family || !scopeFor(id))
+		)
+			throw new Error("Invalid batch session binding");
 		const scope = row
 			? trusted(row)
 			: !path && sameProject(config.cwd) && id
@@ -171,7 +187,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			(config.sessionDir !== undefined && config.sessionDir !== directory) ||
 			config.sessionPath !== path ||
 			config.agentDir !== undefined ||
-			config.env !== undefined ||
+			(!project.batch && config.env !== undefined) ||
 			config.model !== undefined ||
 			config.thinkingLevel !== undefined ||
 			(config.agent &&
@@ -179,9 +195,12 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 					(Object.keys(config.agent).some((k) => k !== "id") && !project.acceptsAgent?.(config.agent, scope))))
 		)
 			throw new Error("Unsupported Desktop session binding");
+		if (project.canAccessDurable && !project.canAccessDurable(scope.family))
+			throw new Error("Desktop session revoked");
 		const mode = config.executionMode ?? (await (base.getDefaultExecutionMode?.() ?? "sandbox"));
 		if (mode !== "sandbox") throw new Error("Unsupported Durable execution mode");
-		return { ...config, sessionId: id, sessionDir: directory, executionMode: mode };
+		// 独占批次环境已按固定策略交给 Host 和 Worker，不将请求中的环境透传到通用执行口。
+		return { ...config, env: undefined, sessionId: id, sessionDir: directory, executionMode: mode };
 	}
 	const catalog: RuntimeSessionCatalog = {
 		ownsSession: async (path) => !!(await lookup(path)),
@@ -203,6 +222,10 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			throw new Error("Family deletion unavailable");
 		},
 	};
+	// 普通目录的查权与合并可能跨过撤权点；交付前按当前授权重新投影。
+	const combined = normal
+		? new CompositeRuntimeSessionCatalog([catalog, normal], base.pathServices?.normalize)
+		: catalog;
 	const options: RuntimeHostOptions = {
 		...base,
 		sessionBackend: undefined,
@@ -215,6 +238,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				listDurable: project.listDurable,
 				isDurableFamilyReserved: project.isDurableFamilyReserved,
 				onUnavailable: project.onUnavailable,
+				canAccessDurable: project.canAccessDurable,
 				kernel,
 				durable,
 				activeFamilies: controller.activeFamilies,
@@ -247,9 +271,20 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			(await lookup(request.sessionPath))
 				? request.sessionPath
 				: (base.resolveSessionPath?.(request) ?? request.sessionPath),
-		sessionCatalog: normal
-			? new CompositeRuntimeSessionCatalog([catalog, normal], base.pathServices?.normalize)
-			: catalog,
+		sessionCatalog: {
+			ownsSession: (path) => combined.ownsSession(path),
+			listProjects: () => combined.listProjects(),
+			async listSessions(cwd, root) {
+				const rows = await combined.listSessions(cwd, root);
+				return rows.map((row) =>
+					isDurableRow(row) && project.canAccessDurable && !project.canAccessDurable(row.id)
+						? durableOwnershipRow(row)
+						: row,
+				);
+			},
+			renameSession: (path, name) => combined.renameSession(path, name),
+			deleteSessionArtifacts: (path) => combined.deleteSessionArtifacts(path),
+		},
 		sessionAccessResolver: {
 			async resolve(path) {
 				// 目录不完整时，已验证路径仍能只读展示，但不得据此授权恢复或写入。

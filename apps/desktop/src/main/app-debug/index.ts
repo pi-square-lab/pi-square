@@ -39,18 +39,22 @@ export function createAppDebugRuntime(options: AppDebugRuntimeOptions): AppDebug
 		catalog.register(definition);
 	}
 	if (isManagedDebugProfile(app.isPackaged, process.env)) {
-		catalog.register(
-			createManagedDefinition({
-				cache: getApplicationCacheService().namespace("managed-model-probe"),
-				provider(id) {
-					const { providers } = readModelsConfigSync();
-					return Object.hasOwn(providers, id) ? providers[id] : undefined;
-				},
-				credential: (ref) => getDesktopModelCredentialStore().get(ref),
-				proxy: async () => (await readDesktopConfig()).proxy,
-				watch: onDesktopModelSettingsChanged,
-			}),
-		);
+		for (const multi of [false, true])
+			catalog.register(
+				createManagedDefinition(
+					{
+						cache: getApplicationCacheService().namespace("managed-model-probe"),
+						provider(id) {
+							const { providers } = readModelsConfigSync();
+							return Object.hasOwn(providers, id) ? providers[id] : undefined;
+						},
+						credential: (ref) => getDesktopModelCredentialStore().get(ref),
+						proxy: async () => (await readDesktopConfig()).proxy,
+						watch: onDesktopModelSettingsChanged,
+					},
+					multi,
+				),
+			);
 	}
 	const providerObservationRuntime = getDesktopProviderObservationRuntime();
 	for (const definition of createProviderDebugDefinitions({

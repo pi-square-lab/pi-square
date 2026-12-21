@@ -29,6 +29,23 @@ export interface DurableSessionInfo extends SessionHistoryInfo {
 	revision: number;
 }
 
+export interface DurableOfflineBinding {
+	readonly cwd: string;
+	readonly agentId: string;
+	/** 可信主体和端点的绑定修订，并非文档的数字 revision。 */
+	readonly revision: string;
+}
+export interface BoundDurableSessionInfo extends DurableSessionInfo {
+	bound: boolean;
+}
+
+function captureBinding(binding: DurableOfflineBinding) {
+	const { cwd, agentId, revision } = binding ?? {};
+	if (![cwd, agentId, revision].every((value) => typeof value === "string" && value.trim()))
+		throw new Error("Invalid Durable offline binding");
+	return { cwd, agentId, revision };
+}
+
 export interface DurableOfflineOptions extends CopyOptions {
 	/** 控制端应另向持有排他的 Worker 获取整个活动族的快照。 */
 	activeFamilyPaths?: readonly string[];
@@ -118,13 +135,8 @@ export async function ownershipRows(
 	}));
 }
 
-async function readOwnership(copy: string, physicalPath: string): Promise<DurableSessionInfo[]> {
-	const storage = await openNodeSqliteStorage(copy);
-	try {
-		return await ownershipRows(await verifyForks(storage), physicalPath);
-	} finally {
-		await storage.close(ctx);
-	}
+async function readOwnership(copy: string, physicalPath: string, binding?: DurableOfflineBinding) {
+	return inspectSnapshot(copy, physicalPath, { binding, ownershipOnly: true });
 }
 
 /** 先在静止副本确认路由，再允许宿主获取绑定和以可写模式打开原存储。 */
@@ -170,18 +182,38 @@ interface Selection {
 }
 
 /** 仅接受已完成 SQLite 一致备份的副本。绝不向 Harness 提供执行绑定。 */
-export async function inspectSnapshot(copy: string, physicalPath: string, signal?: AbortSignal, selection?: Selection) {
+export async function inspectSnapshot(
+	copy: string,
+	physicalPath: string,
+	{
+		signal,
+		selection,
+		binding,
+		ownershipOnly,
+	}: { signal?: AbortSignal; selection?: Selection; binding?: DurableOfflineBinding; ownershipOnly?: boolean } = {},
+) {
 	const storage = await openNodeSqliteStorage(copy);
 	let harness: Harness | undefined;
 	try {
+		const verified = await verifyForks(storage);
+		const root = verified.source;
+		// 归属检查与正文投影必须在同一份静止副本上。不得先生成预览再按主体裁剪。
+		const bound =
+			!binding ||
+			(root?.cwd === binding.cwd && root.agentId === binding.agentId && root.revision === binding.revision);
+		if (ownershipOnly || !bound) {
+			const rows = await ownershipRows(verified, physicalPath);
+			if (selection && !bound) throw new Error("Durable binding mismatch");
+			return binding ? rows.map((row) => ({ ...row, bound })) : rows;
+		}
 		harness = await Harness.open(
 			storage,
 			{ models: createModels(), registry: createRegistry(), readOnly: true },
 			ctx,
 		);
-		const source = await verifiedDirectory(await verifyForks(storage), physicalPath);
+		const source = await verifiedDirectory(verified, physicalPath);
 		const sessions: DurableSessionInfo[] = [];
-		const family = { familyId: source.sessionId, familyPath: physicalPath };
+		const family = { familyId: source.sessionId, familyPath: physicalPath, ...(binding && { bound }) };
 		for (const { sessionId, path, id, at } of source.sessions) {
 			signal?.throwIfAborted();
 			if (selection && (sessionId !== selection.id || path !== selection.path)) continue;
@@ -226,7 +258,13 @@ export function byLatest(a: DurableSessionInfo, b: DurableSessionInfo) {
 	return b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id);
 }
 
-async function listFamily(root: string, key: string, path: string, options: DurableOfflineOptions) {
+async function listFamily(
+	root: string,
+	key: string,
+	path: string,
+	options: DurableOfflineOptions,
+	binding?: DurableOfflineBinding,
+) {
 	const { signal, ownershipOnly, maxBytes, onUnavailable } = options;
 	let items: DurableSessionInfo[];
 	let degraded = false;
@@ -234,7 +272,7 @@ async function listFamily(root: string, key: string, path: string, options: Dura
 		if (await isPendingFamily(path, key)) return [];
 		if (!ownershipOnly) {
 			try {
-				return await readFamily(root, key, options, (copy) => inspectSnapshot(copy, path, signal));
+				return await readFamily(root, key, options, (copy) => inspectSnapshot(copy, path, { signal, binding }));
 			} catch (error) {
 				if (!onUnavailable || !(error instanceof OfflineCapacityError)) throw error;
 				// 预览额度不足时重新取得排他，按重开时的实际空间判断，仅核实身份，不投影正文。
@@ -245,7 +283,7 @@ async function listFamily(root: string, key: string, path: string, options: Dura
 			root,
 			key,
 			{ signal, maxBytes: degraded ? Number.MAX_SAFE_INTEGER : (maxBytes ?? Number.MAX_SAFE_INTEGER) },
-			(copy) => readOwnership(copy, path),
+			(copy) => readOwnership(copy, path, binding),
 		);
 	} catch (error) {
 		signal?.throwIfAborted();
@@ -259,9 +297,29 @@ async function listFamily(root: string, key: string, path: string, options: Dura
 	return items;
 }
 
-export async function listDurableSessions(
+export async function listBoundDurableSessions(
+	directory: string,
+	binding: DurableOfflineBinding,
+	options: DurableOfflineOptions = {},
+): Promise<BoundDurableSessionInfo[]> {
+	const rows = await listSessions(directory, options, captureBinding(binding));
+	return rows.map((row) => {
+		if (!("bound" in row) || typeof row.bound !== "boolean") throw new Error("Missing Durable binding status");
+		return { ...row, bound: row.bound };
+	});
+}
+
+export function listDurableSessions(
 	directory: string,
 	options: DurableOfflineOptions = {},
+): Promise<DurableSessionInfo[]> {
+	return listSessions(directory, options);
+}
+
+async function listSessions(
+	directory: string,
+	options: DurableOfflineOptions,
+	binding?: DurableOfflineBinding,
 ): Promise<DurableSessionInfo[]> {
 	options.signal?.throwIfAborted();
 	if (!directory.trim()) throw new Error("Invalid Durable directory");
@@ -288,7 +346,7 @@ export async function listDurableSessions(
 		const key = name.slice(0, -3);
 		const path = familyPath(root, key);
 		if (options.activeFamilyPaths?.includes(path)) continue;
-		const items = await listFamily(root, key, path, options);
+		const items = await listFamily(root, key, path, options, binding);
 		for (const item of items) {
 			const canonical = pathIdentity(item.path);
 			if (ids.has(item.id) || paths.has(canonical)) throw new Error("Conflicting Durable session ownership");
@@ -307,6 +365,7 @@ async function readPages(
 	path: string,
 	options: DurableHistoryOptions,
 	onPage: ProjectionPage,
+	binding?: DurableOfflineBinding,
 ) {
 	const branch = options.forks?.resolve(id, path);
 	if (branch && (branch.familyId === id || branch.familyPath === path)) throw new Error("Missing Durable fork");
@@ -314,22 +373,46 @@ async function readPages(
 	const physicalPath = familyPath(directory, key);
 	if (physicalPath !== (branch?.familyPath ?? path)) throw new Error("Unowned Durable session path");
 	const [selected] = await readFamily(directory, key, options, (copy) =>
-		inspectSnapshot(copy, physicalPath, options.signal, { id, path, onPage }),
+		inspectSnapshot(copy, physicalPath, { signal: options.signal, selection: { id, path, onPage }, binding }),
 	);
 	if (options.revision !== undefined && options.revision !== selected.revision)
 		throw new Error("Stale Durable history revision");
 	return selected.revision;
 }
 
-export async function readDurableHistory(
+export async function readBoundDurableHistory(
+	directory: string,
+	sessionId: string,
+	path: string,
+	binding: DurableOfflineBinding,
+): Promise<HistoryEntry[]> {
+	return fullHistory(directory, sessionId, path, undefined, captureBinding(binding));
+}
+
+export function readDurableHistory(
 	directory: string,
 	sessionId: string,
 	path: string,
 	forks?: ForkResolver,
 ): Promise<HistoryEntry[]> {
+	return fullHistory(directory, sessionId, path, forks);
+}
+
+async function fullHistory(
+	directory: string,
+	sessionId: string,
+	path: string,
+	forks?: ForkResolver,
+	binding?: DurableOfflineBinding,
+): Promise<HistoryEntry[]> {
 	const history: HistoryEntry[] = [];
-	await readPages(directory, sessionId, path, { forks }, (page) =>
-		history.push(...projectConversationDocumentHistory(page)),
+	await readPages(
+		directory,
+		sessionId,
+		path,
+		{ forks },
+		(page) => history.push(...projectConversationDocumentHistory(page)),
+		binding,
 	);
 	return history;
 }

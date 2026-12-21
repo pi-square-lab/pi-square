@@ -58,6 +58,7 @@ export interface CliRpcSessionAdapterOptions {
 		CodingAgentRuntimeExtensionCommandHost,
 		"readCommands" | "throwIfExtensionCommand" | "tryExecute"
 	>;
+	readonly textOnlyBridge?: boolean;
 	readonly createHostToolRegistration?: (
 		hostBridge: NonNullable<RpcSessionInitialization["hostBridge"]>,
 	) => CodingAgentRuntimeToolRegistration;
@@ -105,11 +106,13 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 	private unregisterHostTool: (() => void) | undefined;
 	private initialized = false;
 	private readonly activeTurnCommands: ActiveTurnCommand[] = [];
+	private readonly textOnlyBridge: boolean;
 	private readonly supplementalListeners = new Set<(event: unknown) => void>();
 	private readonly cleanup = new RetryableCleanup();
 
 	constructor(options: CliRpcSessionAdapterOptions) {
 		this.profile = options.profile;
+		this.textOnlyBridge = options.textOnlyBridge === true;
 		this.sessionHost = options.sessionHost;
 		this.runtime = options.runtime;
 		this.resourceLoader = options.resourceLoader;
@@ -264,7 +267,8 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 			throw new Error(`RPC profile ${this.profile.id} requires a host bridge`);
 		}
 		this.initialized = true;
-		if (!input.hostBridge) return;
+		// 受管 IM 仍要求桥握手，但当前 Worker 没有附件授权，不能在父进程注册本机文件工具。
+		if (!input.hostBridge || this.textOnlyBridge) return;
 		const registration = this.createHostToolRegistration(input.hostBridge);
 		this.runtime.tools.registerTool(registration);
 		this.unregisterHostTool = () => this.runtime.tools.unregisterTool(registration.tool.name);

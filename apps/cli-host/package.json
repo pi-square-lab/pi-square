@@ -5,6 +5,11 @@
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
+	"exports": {
+		".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+		"./durable/text-binding": { "types": "./dist/durable/text-binding.d.ts", "import": "./dist/durable/text-binding.js" },
+		"./package.json": "./package.json"
+	},
 	"bin": {
 		"tengen": "dist/cli.js",
 		"tengen-agent": "dist/agent-cli.js",

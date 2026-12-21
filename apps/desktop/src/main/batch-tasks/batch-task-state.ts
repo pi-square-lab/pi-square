@@ -1,7 +1,8 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc";
 import type { SessionExecutionMode } from "@tengen/runtime-core";
+import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
 import { discoverBatchProjects } from "./batch-task-storage";
 
@@ -27,6 +28,11 @@ export type ProjectTaskStates = Record<string, BatchTaskState>;
 
 const cachedStates = new Map<string, ProjectTaskStates>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const saves = new Map<string, Promise<void>>();
+
+export function isManagedBatchSessionPath(path: string | undefined): boolean {
+	return !!path && !path.toLowerCase().endsWith(".jsonl");
+}
 
 function statesPath(projectDir: string): string {
 	return join(projectDir, ".tengen", "task-states.json");
@@ -48,18 +54,30 @@ export async function loadProjectTaskStates(projectDir: string): Promise<Project
 	} catch {
 		// file doesn't exist yet
 	}
+	// 并发首次读取不能用较晚返回的旧快照覆盖已经修改的缓存。
+	const current = cachedStates.get(projectDir);
+	if (current) return current;
 	cachedStates.set(projectDir, states);
 	return states;
 }
 
 async function saveProjectTaskStates(projectDir: string, states: ProjectTaskStates): Promise<void> {
-	const dir = join(projectDir, ".tengen");
-	await mkdir(dir, { recursive: true });
+	// 立即提交也包含所有普通任务的待保存变更，取消尚未触发的重复写。
+	clearTimeout(saveTimers.get(projectDir));
+	saveTimers.delete(projectDir);
 	const encoded: ProjectTaskStates = {};
 	for (const [taskId, state] of Object.entries(states)) {
 		encoded[taskId] = state.sessionPath ? { ...state, sessionPath: toPortableTengenPath(state.sessionPath) } : state;
 	}
-	await writeFile(statesPath(projectDir), JSON.stringify(encoded, null, 2), "utf-8");
+	// 同项目每次替换严格串行；前一次失败仍由原调用者观察，不能卡住后续提交。
+	const write = () => atomicWriteJSONAsync(statesPath(projectDir), encoded);
+	const pending = (saves.get(projectDir) ?? Promise.resolve()).then(write, write);
+	saves.set(projectDir, pending);
+	try {
+		await pending;
+	} finally {
+		if (saves.get(projectDir) === pending) saves.delete(projectDir);
+	}
 }
 
 function scheduleFlush(projectDir: string): void {
@@ -68,7 +86,11 @@ function scheduleFlush(projectDir: string): void {
 		saveTimers.delete(projectDir);
 		const states = cachedStates.get(projectDir);
 		if (states) {
-			await saveProjectTaskStates(projectDir, states);
+			try {
+				await saveProjectTaskStates(projectDir, states);
+			} catch (error) {
+				log.error(`Failed to persist batch state for ${projectDir}`, error);
+			}
 		}
 	}, 50);
 	saveTimers.set(projectDir, timer);
@@ -82,6 +104,8 @@ export async function getTaskState(projectDir: string, taskId: string): Promise<
 export async function saveTaskState(projectDir: string, taskId: string, state: BatchTaskState): Promise<void> {
 	const states = await loadProjectTaskStates(projectDir);
 	states[taskId] = state;
+	// 受管族一旦创建就占用固定 ID。派发和暂停等回执不能早于可重开的身份落盘。
+	if (isManagedBatchSessionPath(state.sessionPath)) return saveProjectTaskStates(projectDir, states);
 	log.debug(`State scheduled to save: project=${projectDir}, task=${taskId}, status=${state.status}`);
 	scheduleFlush(projectDir);
 }

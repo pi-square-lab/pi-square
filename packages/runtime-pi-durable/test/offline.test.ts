@@ -10,7 +10,9 @@ import { expect, it, onTestFinished } from "vitest";
 import {
 	createDurableSessionBackend,
 	isDurableFamilyReserved,
+	listBoundDurableSessions,
 	listDurableSessions,
+	readBoundDurableHistory,
 	readDurableHistory,
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
@@ -96,6 +98,46 @@ it("混合目录读取、搜索、还原均只读；有写者时由控制端另�
 	await reopened.session.prompt({ text: "later", messageId: "more" });
 	await reopened.host.close();
 	await expect(readDurableHistoryWindow(directory, sessionId, path, { revision })).rejects.toThrow(/Stale/);
+});
+
+it("绑定目录在同一副本核对 owner，错误主体、工作区或端点版本不投影内容", async () => {
+	const { directory, path, session, host, calls } = await fixture();
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	await host.renameSessionById(sessionId, "hidden title");
+	await session.prompt({ text: "hidden question", messageId: "seed" });
+	const expected = session.readHistory();
+	const revision = session.readDocument().revision;
+	await expect(listBoundDurableSessions(directory, binding)).rejects.toThrow(/writer/);
+	await host.close();
+	const before = await files(path);
+	const normal = await listDurableSessions(directory);
+	const ownership = await listDurableSessions(directory, { ownershipOnly: true });
+	expect(normal[0]).toMatchObject({ name: "hidden title", firstMessage: "hidden question", revision });
+	expect(normal[0]).not.toHaveProperty("bound");
+	expect(await listBoundDurableSessions(directory, binding)).toEqual(normal.map((row) => ({ ...row, bound: true })));
+	expect(await readBoundDurableHistory(directory, sessionId, path, binding)).toEqual(expected);
+	expect(await listBoundDurableSessions(directory, binding, { ownershipOnly: true })).toMatchObject([
+		{ id: sessionId, bound: true, firstMessage: "", revision: 0 },
+	]);
+	for (const changed of [{ cwd: join(directory, "other") }, { agentId: "other" }, { revision: "other" }]) {
+		const other = { ...binding, ...changed };
+		for (const options of [{}, { ownershipOnly: true }, { maxBytes: 1, onUnavailable: () => {} }]) {
+			const restricted = await listBoundDurableSessions(directory, other, options);
+			expect(restricted).toMatchObject([{ id: sessionId, path, bound: false, firstMessage: "", revision: 0 }]);
+			expect(restricted).toEqual(ownership.map((row) => ({ ...row, bound: false })));
+			expect(restricted[0]).not.toHaveProperty("name");
+			expect(restricted[0]).not.toHaveProperty("lastMessagePreview");
+		}
+		await expect(readBoundDurableHistory(directory, sessionId, path, other)).rejects.toThrow(/binding/);
+	}
+	const mutable = { ...binding, revision: "wrong" };
+	const denied = readBoundDurableHistory(directory, sessionId, path, mutable);
+	mutable.revision = binding.revision;
+	await expect(denied).rejects.toThrow(/binding/);
+	await expect(listBoundDurableSessions(directory, { ...binding, revision: "" })).rejects.toThrow(/binding/);
+	await expect(readBoundDurableHistory(directory, "other", path, binding)).rejects.toThrow(/Unowned/);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
 });
 
 it("超大图片只按原修订取回，搜索不命中隐藏上下文或附件内容", async () => {

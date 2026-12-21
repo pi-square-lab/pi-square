@@ -1,10 +1,13 @@
-import { streamSimpleOpenAIResponses } from "@tengen/ai";
+import { type Context, streamSimpleOpenAIResponses } from "@tengen/ai";
 import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
+import { managedRead } from "./managed-read.js";
 import { managedScope } from "./managed-scope.js";
+import { assertTextContext, projectFile, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
+	singleDispatch: z.literal(true).optional(),
 	provider: z.string().min(1),
 	modelId: z.string().min(1),
 	baseUrl: z.string().refine((value) => {
@@ -23,6 +26,7 @@ const inputSchema = z.strictObject({
 		.trim()
 		.min(1)
 		.refine((value) => !/^\*+$/.test(value)),
+	projectRead: z.strictObject({ file: projectFile, provision: z.boolean() }).optional(),
 	headers: z.record(z.string(), z.string()).optional(),
 	useProxy: z.boolean().optional(),
 	proxy: z
@@ -56,47 +60,75 @@ async function hostBinding() {
 
 /** 单轮文本预检的预算归整个 Host，而非某次可重建的 Worker 绑定。 */
 export async function run() {
-	const { scope, model } = managedScope("host");
+	let issued = false;
+	return serve(managedScope("host"), (context) => {
+		const user = context.messages[0];
+		if (
+			issued ||
+			context.messages.length !== 1 ||
+			user?.role !== "user" ||
+			(typeof user.content === "string"
+				? user.content !== "Reply with OK only."
+				: user.content.length !== 1 ||
+					user.content[0]?.type !== "text" ||
+					user.content[0].text !== "Reply with OK only.")
+		)
+			throw new Error("Managed model request refused");
+		issued = true;
+	});
+}
+
+export async function runText() {
+	return serve(textScope("host"));
+}
+
+async function serve(
+	binding: ReturnType<typeof managedScope> | ReturnType<typeof textScope>,
+	checkBudget?: (context: Context) => void,
+) {
+	const { scope, model } = binding;
 	const input = await hostBinding();
+	let dispatched = false;
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
+	const target = "readTarget" in binding ? binding.readTarget : undefined;
+	if (!!target !== !!input.projectRead) throw new Error("Missing project read binding");
+	const read =
+		target && input.projectRead && "directory" in binding
+			? managedRead(binding.directory, scope, target, input.projectRead.file, input.projectRead.provision)
+			: undefined;
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);
 	const bound = { ...model, api: "openai-responses" as const, baseUrl: input.baseUrl, headers: input.headers };
-	let issued = false;
 	serveDurableHost(scope, {
-		attach(_epoch, control, worker) {
+		resolveScope: "resolveScope" in binding ? binding.resolveScope : undefined,
+		...read?.approvals,
+		attach(epoch, control, worker, session) {
+			const files = read?.attach(epoch, control, session);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
 				resolveCredential: async () => input.apiKey,
 				stream(_model, context, options) {
-					const user = context.messages[0];
-					if (
-						issued ||
-						context.systemPrompt ||
-						context.tools?.length ||
-						context.messages.length !== 1 ||
-						user?.role !== "user" ||
-						(typeof user.content === "string"
-							? user.content !== "Reply with OK only."
-							: user.content.length !== 1 ||
-								user.content[0]?.type !== "text" ||
-								user.content[0].text !== "Reply with OK only.")
-					)
-						throw new Error("Managed model request refused");
-					issued = true;
+					assertTextContext(
+						context,
+						target,
+						"instructionDigest" in binding ? binding.instructionDigest : undefined,
+					);
+					checkBudget?.(context);
+					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
+					dispatched = true;
 					return streamSimpleOpenAIResponses(bound, context, {
 						...options,
-						maxTokens: 64,
+						maxTokens: options?.maxTokens ?? model.maxTokens,
 						cacheRetention: "none",
 						maxRetries: 0,
 						fetch: (target, init) => transport(target, { ...init, redirect: "error" }),
 					});
 				},
 			});
-			return { handlers, close: () => undefined };
+			return { handlers: { ...handlers, ...files?.handlers }, close: () => files?.close() };
 		},
 		dispose: () => network.dispose(),
 	});

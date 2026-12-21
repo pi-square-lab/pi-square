@@ -69,6 +69,16 @@ done
 - 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、print、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
 - [进程合同](test/durable-runtime-host.contract.test.ts) 使用真实 fork、隔离目录和独立的固定模型夹具验证批准与拒绝、并行族和历史重开。它不是面向用户的生产 Provider、发布入口或安装制品验收。无需更改 npm 打包入口。
 
+### 受信多轮文本 RPC
+
+`startCliTextRuntime` 是上述受信装配的固定文本版本。使用 `compile-standalone.mjs` 的 `--entry text-host` 和 `--entry text-worker` 在受信目录分别编译同名 `.mjs` 文件；不新增 CLI 参数、npm 分发入口或默认路由。
+
+- 传入 `executionMode: "sandbox"`、规范绝对路径 `directory` 和 `entries`、项目 `scope`、`leases: ReadonlyMap<string, AbortSignal>`、`model`、`resolveCredential` 和适用的代理配置。每组绑定一个主体、工作区、Agent、模型与 1–32 个族，签发后不能通过修改原 Map 追加授权。`createSessionId` 必须为新建返回预授权 ID。RPC 的模型目录须选择相同模型、端点、预算与费率，不能用 `--model` 覆写。
+- 普通文本配置仅支持无自定义请求头、非推理的 OpenAI Responses SSE，有明确上下文窗口、最大输出和费率，HTTPS 或 IPv4 回环 HTTP。`workerCount` 可显式设置 1–8，默认 1。通过 `@tengen/cli-host/durable/text-binding` 共享受信绑定，不依赖 CLI 命令装配。仅隔离单次预算验证可附带同供应商非认证头；旧 Debug 仍为原单轮。
+- `imText: true` 只供受信 IM 嵌入者使用，绑定独立场景修订，要求 `--enable-host-bridge --scenario im-claw`。支持 `get_state`、`prompt` 和 `abort`，桥握手不注册本地附件能力，不接受受管文件、图片或未支持的排队输入，不能改走 Kernel。原 IM、普通 RPC 和 npm 用户入口不变。
+- 非 IM 的受信项目可显式传入 `projectRead`，只给出一个根文件名，不接受模型路径。仅第一次明确 `provision: true` 才能创建收据库，后续重开须为 `false`；每次由原审批通道裁决，缺失处理器即拒绝。只交付 16 KiB 内的单段文本结果。未显式提供时不披露文件工具。
+- 取消某族授权后，本组不再为它提供正文、续问或恢复。调用者须释放 RPC 会话后再关闭组；撤权本身不代表已交锁或外部请求未发生。离线目录只含身份和排序信息，Worker 核实持久化主体、修订与模型目标后才可读取历史。见[双会话合同](test/durable-runtime-host.contract.test.ts)。
+
 ## 内部工作区 `@tengen/cli-host`
 
 CLI and process composition roots around `@tengen/coding-agent`.

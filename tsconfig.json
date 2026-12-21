@@ -149,6 +149,7 @@
 			"@tengen/runtime-telemetry/langfuse": ["./packages/runtime-telemetry/src/langfuse.ts"],
 			"@tengen/runtime-telemetry/*": ["./packages/runtime-telemetry/src/*"],
 			"@tengen/cli-host": ["./apps/cli-host/src/index.ts"],
+			"@tengen/cli-host/durable/text-binding": ["./apps/cli-host/src/durable/text-binding.ts"],
 			"@tengen/cli-host/*": ["./apps/cli-host/src/*"],
 			"@tengen/toolkit": ["./packages/toolkit/src/index.ts"],
 			"@tengen/toolkit/atomic-write": ["./packages/toolkit/src/atomic-write.ts"],

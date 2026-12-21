@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { addAbortListener } from "node:events";
 import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import {
 	createDurablePeer,
@@ -18,8 +20,11 @@ import type { Peer, Scope } from "./wire.js";
 
 export { type HostConnection, serveDurableHost, serveDurableWorker } from "./children.js";
 
-type Endpoint = { epoch: number; pipe: ReturnType<typeof channel>; root: Peer };
+type Endpoint = { epoch: number; pipe: ReturnType<typeof channel>; root: Peer; exited: Promise<void> };
 interface Binding {
+	readonly index: number;
+	readonly storage: string;
+	readonly epoch: number;
 	host: Peer;
 	readonly scope: Scope;
 	worker: Peer;
@@ -30,21 +35,39 @@ interface Binding {
 export function createDurableProcesses(options: {
 	scope: Scope;
 	resolveScope?: ResolveScope;
+	workerCount?: number;
+	/** 固定的受信存储族 ID。存在分支时，根及其所有分支必须映射至同一存储族。 */
+	storageFamily?: (sessionId: string) => string;
+	/** 受信控制端为本次挂接提供的授权寿命。撤销不转交写锁，仍须由原宿主 dispose。 */
+	leaseSignal?: (scope: Readonly<Scope>) => AbortSignal;
 	host: DurableChildEntry;
 	worker: DurableChildEntry;
 	hostInput?: DurableSupervisorOptions["hostInput"];
+	workerInput?: DurableSupervisorOptions["workerInput"];
 	interactions?: DurableHandlers;
 }) {
 	const sessions = new Map<string, Binding>();
 	let nextLease = 0;
 	let host: Endpoint | undefined;
-	let worker: Endpoint | undefined;
-	let cleanup = Promise.resolve();
+	const workerCount = options.workerCount ?? 1;
+	const familyOf = options.storageFamily ?? ((id: string) => id);
+	function route(id: string) {
+		const storage = familyOf(id);
+		if (typeof storage !== "string" || !storage || storage.trim() !== storage)
+			throw new Error("Invalid storage family");
+		const index = workerCount === 1 ? 0 : createHash("sha256").update(storage).digest().readUInt32BE() % workerCount;
+		return { storage, index };
+	}
+	const workers = new Map<number, Endpoint>();
+	const cleanup = new Map<number, Promise<void>>();
+	const attached = (index: number) => [...sessions.values()].filter((binding) => binding.index === index);
 	const supervisor = createDurableSupervisor({
 		host: options.host,
 		worker: options.worker,
 		hostInput: options.hostInput,
-		async connect({ role, epoch, child, signal }) {
+		workerInput: options.workerInput,
+		workerCount,
+		async connect({ role, index, epoch, child, signal, exited }) {
 			const pipe = channel(child);
 			const root = createDurablePeer({
 				...identity(options.scope, epoch),
@@ -54,28 +77,35 @@ export function createDurableProcesses(options: {
 				transport: pipe.control,
 				required: ["worker.attach", "worker.retire"],
 			});
-			const endpoint = { pipe, epoch, root };
+			const endpoint = { pipe, epoch, root, exited };
 			if (role === "host") host = endpoint;
 			else {
-				await cleanup;
-				worker = endpoint;
+				// 异常退出先通过唯一 Host 退休此槽的旧绑定；不可证明时只封住本槽，不关闭共享 Host。
+				await cleanup.get(index);
+				signal.throwIfAborted();
+				await Promise.all(attached(index).map((binding) => binding.retire()));
+				signal.throwIfAborted();
+				workers.set(index, endpoint);
 				signal.addEventListener(
 					"abort",
 					() => {
-						const owner = host;
-						// 硬退出没有 session.release；必须撤掉旧 Host 绑定才允许下一代接管。
-						cleanup = Promise.allSettled([...sessions.values()].map((s) => s.retire())).then((results) => {
-							if (results.some((r) => r.status === "rejected")) owner?.root.close();
-						});
+						const old = attached(index);
+						// 失败绑定不删除，下次显式换代前必须重新取得交接确认。
+						cleanup.set(
+							index,
+							Promise.allSettled(old.map((binding) => binding.retire())).then(() => undefined),
+						);
 					},
 					{ once: true },
 				);
 			}
 			await root.connect();
 		},
-		async drain({ role }) {
-			const peer = (role === "host" ? host : worker)?.root;
-			if (role === "worker") await Promise.all([...sessions.values()].map((s) => s.retire()));
+		async drain({ role, index, epoch }) {
+			const endpoint = role === "host" ? host : workers.get(index);
+			if (endpoint?.epoch !== epoch) throw new Error("Unknown process generation");
+			const peer = endpoint.root;
+			if (role === "worker") await Promise.all(attached(index).map((binding) => binding.retire()));
 			if (!peer || !(await peer.request("drain", {})).accepted || !(await peer.request("close", {})).accepted)
 				throw new Error("Unconfirmed process drain");
 		},
@@ -83,11 +113,22 @@ export function createDurableProcesses(options: {
 	const backend: RuntimeHostSessionBackend = {
 		async createAssembly(request) {
 			const owner = host;
-			const executor = worker;
 			const family = request.sessionId;
-			if (!owner || !executor || !supervisor.current("worker") || !supervisor.current("host"))
+			if (!family) throw new Error("Session slot unavailable");
+			const { storage, index } = route(family);
+			const executor = workers.get(index);
+			if (
+				!owner ||
+				!executor ||
+				supervisor.current("worker", index)?.epoch !== executor.epoch ||
+				supervisor.current("host")?.epoch !== owner.epoch
+			)
 				throw new Error("Worker unavailable");
-			if (!family || sessions.has(family) || sessions.size >= maxFamilies)
+			if (
+				sessions.has(family) ||
+				sessions.size >= maxFamilies ||
+				[...sessions.values()].some((binding) => binding.storage === storage)
+			)
 				throw new Error("Session slot unavailable");
 			const scope = resolveFamily(options.scope, family, options.resolveScope);
 			if (
@@ -99,8 +140,12 @@ export function createDurableProcesses(options: {
 				request.thinkingLevel
 			)
 				throw new Error("Unsupported session binding");
+			const { leaseSignal } = options;
+			const signal = leaseSignal?.(Object.freeze(scope));
+			if (leaseSignal && (!(signal instanceof AbortSignal) || signal.aborted))
+				throw new Error("Session lease revoked");
 			const lease = ++nextLease;
-			const epoch = executor.epoch;
+			const { epoch, root: workerRoot, exited } = executor;
 			const target = owner.pipe.session(lease);
 			const source = executor.pipe.session(lease);
 			const interactions = createDurablePeer({
@@ -119,9 +164,9 @@ export function createDurableProcesses(options: {
 				onGap: () => ports.onGap(),
 				onEvent: (e) => ports.onEvent(e),
 			});
-			const ports = remotePorts(scope, session, current);
+			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1);
 			const relay = (to: DurableTransport) => (frame: unknown) => {
-				if (typeof frame !== "string") return session.close();
+				if (signal?.aborted || typeof frame !== "string") return session.close();
 				try {
 					to.send(frame);
 				} catch {
@@ -133,9 +178,10 @@ export function createDurableProcesses(options: {
 			let closing: Promise<void> | undefined;
 			function current() {
 				return (
+					!signal?.aborted &&
 					!closing &&
 					sessions.get(scope.family) === binding &&
-					supervisor.current("worker")?.epoch === epoch &&
+					supervisor.current("worker", index)?.epoch === epoch &&
 					supervisor.current("host")?.epoch === owner?.epoch &&
 					!interactions.signal.aborted &&
 					!session.signal.aborted
@@ -147,15 +193,17 @@ export function createDurableProcesses(options: {
 					if (!(await endpoint.root.request("worker.retire", { epoch, lease })).accepted)
 						throw new Error("Session release not confirmed");
 				}
-				down();
-				up();
-				session.close();
 				interactions.close();
+				// IPC 断开时 Worker 可能仍持有 SQLite 写锁。先让 Host 封住能力，再等待真实退出。
+				if (workerRoot.signal.aborted) await exited;
 				if (sessions.get(scope.family) === binding) {
 					sessions.delete(scope.family);
 				}
 			}
 			const binding: Binding = {
+				index,
+				storage,
+				epoch,
 				host: interactions,
 				scope,
 				worker: session,
@@ -173,7 +221,20 @@ export function createDurableProcesses(options: {
 				},
 			};
 			sessions.set(family, binding);
-			interactions.signal.addEventListener("abort", session.close, { once: true });
+			// 撤销只关该租约的业务口；Host 从 control.signal 立即取消静默模型请求。
+			// 监督口与租约独立，挂接回滚及显式释放仍能确认两端已交锁。
+			const subscription = signal && addAbortListener(signal, interactions.close);
+			interactions.signal.addEventListener(
+				"abort",
+				() => {
+					subscription?.[Symbol.dispose]();
+					down();
+					up();
+					session.close();
+				},
+				{ once: true },
+			);
+			if (signal || workerCount > 1) session.signal.addEventListener("abort", interactions.close, { once: true });
 			try {
 				// 两条监督口按相同顺序签发槽。每个业务口仍单独握手，版本/主体不匹配不得 open。
 				const replies = await Promise.all(
@@ -188,7 +249,12 @@ export function createDurableProcesses(options: {
 				async function dispose() {
 					if (closing) return closing;
 					// 交锁未确认时仍由原句柄重试，不能在 finally 补发一次清理并丢掉归属。
-					await assembly.lifecycle.dispose();
+					try {
+						await assembly.lifecycle.dispose();
+					} catch (error) {
+						// 撤权可能中断已发出的 session.release，此时只能以监督口的释放回执为准。
+						if (!signal?.aborted) throw error;
+					}
 					await binding.retire();
 				}
 				return {
@@ -241,7 +307,7 @@ export function createDurableProcesses(options: {
 		family = options.scope.family,
 	) {
 		const binding = sessions.get(family);
-		if (!binding?.current() || worker?.epoch !== workerEpoch) throw new Error("Retired Worker");
+		if (!binding?.current() || binding.epoch !== workerEpoch) throw new Error("Retired Worker");
 		const { receipt } = await binding.worker.request("session.reconcile", acknowledge ? { acknowledge } : {});
 		if (
 			!binding.current() ||
@@ -253,5 +319,25 @@ export function createDurableProcesses(options: {
 	function activeFamilies() {
 		return [...sessions.values()].flatMap((binding) => binding.activeFamily() ?? []);
 	}
-	return { ...supervisor, backend, resolveApproval, reconcile, activeFamilies };
+	function workerStatus() {
+		return Array.from({ length: workerCount }, (_, index) => {
+			const current = supervisor.current("worker", index);
+			return {
+				index,
+				epoch: workers.get(index)?.epoch ?? 0,
+				pid: current?.child.pid,
+				ready: !!current,
+				bindings: attached(index).length,
+			};
+		});
+	}
+	return {
+		...supervisor,
+		backend,
+		resolveApproval,
+		reconcile,
+		activeFamilies,
+		workerIndex: (sessionId: string) => route(sessionId).index,
+		workerStatus,
+	};
 }

@@ -1,0 +1,49 @@
+import { isMainThread, parentPort, workerData } from "node:worker_threads";
+import { durableOwnershipRow } from "@tengen/runtime-node/durable";
+import { isDurableFamilyReserved, listBoundDurableSessions, readBoundDurableHistory } from "@tengen/runtime-pi-durable";
+import { z } from "zod";
+
+const text = z.string().min(1);
+const query = z.strictObject({
+	directory: text,
+	binding: z.strictObject({ cwd: text, agentId: text, revision: text }),
+	families: z.array(text).max(32),
+	request: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal("reserved"), id: text }),
+		z.strictObject({ kind: z.literal("history"), id: text, path: text }),
+		z.strictObject({ kind: z.literal("list"), activeFamilyPaths: z.array(text), ownershipOnly: z.boolean() }),
+	]),
+});
+
+/** 只处理 Main 显式签发的一次查询。关闭副本并释放排他后才返回，绝不挂接可写 Backend。 */
+export async function run() {
+	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
+	const { directory, binding, families, request } = query.parse(workerData);
+	const signal = AbortSignal.timeout(30000);
+	switch (request.kind) {
+		case "reserved":
+			parentPort.postMessage(await isDurableFamilyReserved(directory, request.id));
+			return;
+		case "history": {
+			if (!families.includes(request.id)) throw new Error("Untrusted history");
+			const result = await readBoundDurableHistory(directory, request.id, request.path, binding);
+			signal.throwIfAborted();
+			parentPort.postMessage(result);
+			return;
+		}
+		case "list": {
+			const rows = await listBoundDurableSessions(directory, binding, {
+				signal,
+				activeFamilyPaths: request.activeFamilyPaths,
+				ownershipOnly: request.ownershipOnly,
+			});
+			parentPort.postMessage(
+				rows.map((row) =>
+					row.bound && row.id === row.familyId && families.includes(row.id)
+						? row
+						: { ...durableOwnershipRow(row), bound: false },
+				),
+			);
+		}
+	}
+}

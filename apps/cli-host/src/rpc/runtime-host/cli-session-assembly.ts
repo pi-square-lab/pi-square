@@ -118,7 +118,10 @@ export async function createCliSessionAssembly(
 ): Promise<CliSessionAssembly | CliWorkerAssembly> {
 	const { bootstrap } = options;
 	const { parsed } = bootstrap;
-	if (options.useWorker && (!options.mixed || options.backend !== "rpc" || options.intent !== "rpc")) {
+	if (
+		options.useWorker &&
+		(!options.mixed || options.backend !== (options.mixed.imText ? "im" : "rpc") || options.intent !== "rpc")
+	) {
 		throw new Error("Invalid CLI Worker assembly");
 	}
 	const mcpDebug = bootstrap.settingsManager.getMcpDebug();

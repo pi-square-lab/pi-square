@@ -118,11 +118,20 @@ pnpm run verify:ui:debug:debug run provider.preflight '{"modelKey":"provider/mod
 `provider.durable` 只在未打包的 Debug Profile 注册。它与 `provider.preflight` 是两次独立调用，都可能产生费用。仅在已获该模型调用授权后启动 `pnpm run verify:ui:start:debug`，请用户在隔离窗口的「设置 → 模型配置」确认服务商、HTTPS 端点、版本路径和 API Key。不要把地址或密钥写入命令、聊天或仓库。仅支持保险库凭据、启用且支持文本的 OpenAI Responses 模型和 SSE，不支持自定义认证头、URL 认证参数或重定向。
 
 ```bash
+pnpm run verify:ui:debug:debug describe provider.durableMulti
 pnpm run verify:ui:debug:debug describe provider.durable
 pnpm run verify:ui:debug:debug run provider.durable '{"modelKey":"provider/model-id"}'
 ```
 
-`describe` 不请求模型。`run` 只接受 `modelKey`；按需编译同版受管入口，使用专属临时目录、原 RuntimeHost 和 Pi。单轮固定文本、不带工具、最多输出 64 token；Host 只准一次派发，不因 Worker 换代恢复预算。新 Worker 用原路径打开后再次提交原消息 ID，检查消息历史不变及非空回合 ID 一致。结果只含 `status`、`modelKey`、`messages`、`sameTurn`、`deltas` 与 token 计数，不返回模型正文。此链路不依赖上文的请求观测文件。
+`describe` 不请求模型。`provider.durable` 只接受 `modelKey`；按需编译同版受管入口，使用专属临时目录、原 RuntimeHost 和 Pi。单轮固定文本、不带工具、最多输出 64 token；Host 只准一次派发，不因 Worker 换代恢复预算。新 Worker 重开后核实历史和原回执。未确认关停时保留隔离目录。
+
+`provider.durableMulti` 是独立双轮命令，仅接受 `DS/deepseek-flash`。按[本次计划授权](../agent/durable-runtime/README.md#本次验收范围)，本计划后续必要实测无需逐次再问费用；需要端点配置时先启动并核实 Debug，再通过提问提醒用户只在窗口内完成。该规则不是 CI 或任意用户数据外发许可。
+
+```bash
+pnpm run verify:ui:debug:debug run provider.durableMulti '{"modelKey":"DS/deepseek-flash"}'
+```
+
+仅两条固定合成提问，每次 64 输出 token 上限，整组重启后先重提原消息核实回执，再续问。只返回脱敏结果和用量；失败不自动重发。成功完成测试后停止专用实例。
 
 超时、调用者取消或模型设置变更均停止本次验证。`DEBUG_MANAGED_SHUTDOWN_UNCONFIRMED` 表示未确认退出，不清理可能还在写入的库。请求失败或回执不明不能据此判断没有计费，不自动重发。完成后使用 `pnpm run verify:ui:stop:debug`，保留 Debug Profile 的模型设置。
 

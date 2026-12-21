@@ -21,6 +21,38 @@ async function fixture(scenario: Scenario = {}) {
 	return { ...(await open()), directory, open };
 }
 
+it("受限产品在写入 Inbox 前拒绝不支持的消息，不暂停或占用后续消息 ID", async () => {
+	const held = createAssistantMessageEventStream();
+	let first = true;
+	const { session, calls, control, host, open } = await fixture({
+		response: () => {
+			if (!first) return reply();
+			first = false;
+			return held;
+		},
+		acceptsPrompt: (input) => !input.images?.length,
+	});
+	const active = session.prompt("first");
+	await expect.poll(() => calls.length).toBe(1);
+	const input = {
+		text: "next",
+		messageId: "same-id",
+		images: [{ type: "image" as const, mimeType: "image/png", data: "AA==" }],
+	};
+	await expect(session.prompt({ ...input, streamingBehavior: "followUp" })).rejects.toThrow(
+		"Unsupported Durable product input",
+	);
+	await expect(host.queuePromptIfRunning(sessionId, input)).rejects.toThrow("Unsupported Durable product input");
+	expect(control.read().ids).toEqual([]);
+	for await (const event of reply()) held.push(event);
+	expect((await active).status).toBe("completed");
+	const path = session.sessionPath!;
+	await host.close();
+	const next = await open(path);
+	expect((await next.session.prompt({ text: "next", messageId: "same-id" })).status).toBe("completed");
+	expect(next.session.readMessages()).toHaveLength(4);
+});
+
 it("同栈重排把 B 放到压缩之后，立即发送 B 必须拒绝，不能绑定 B 却消费 A", async () => {
 	const { host, session, control, bindings, calls } = await fixture();
 	await control.change(0, { kind: "pause" });

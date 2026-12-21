@@ -142,10 +142,10 @@ async function prepareRuntimeHost(
 	if (
 		durable &&
 		(durable.runtime.executionMode !== "sandbox" ||
-			backend !== "rpc" ||
 			intent !== "rpc" ||
-			parsed.enableHostBridge ||
-			(parsed.scenario && parsed.scenario !== "cli"))
+			(durable.runtime.imText
+				? backend !== "im" || !parsed.enableHostBridge || parsed.scenario !== "im-claw"
+				: backend !== "rpc" || parsed.enableHostBridge || (parsed.scenario && parsed.scenario !== "cli")))
 	) {
 		throw new Error("Durable CLI requires explicit sandbox and plain RPC mode");
 	}
@@ -161,7 +161,10 @@ async function prepareRuntimeHost(
 	});
 	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
 	const useWorker = sessionPath ? !!row : newSessions === "durable";
+	if (mixed?.imText && !useWorker) throw new Error("Managed IM requires a bound Worker session");
 	if (useWorker) assertWorkerInvocation(options);
+	if (useWorker && mixed?.matchesModel && !sessionPath && !options.createSessionId)
+		throw new Error("A preauthorized CLI session ID is required");
 	let sessionId =
 		row?.id ?? resolveSessionId(options.conversationDir, sessionPath, options.createSessionId ?? randomUUID);
 	if (!sessionId) {
@@ -188,6 +191,8 @@ async function prepareRuntimeHost(
 	if (initial.warning) console.warn(initial.warning);
 	if (initial.error) throw new Error(initial.error);
 	if (!initial.model) throw new Error("No models available for Agent Runtime");
+	if (useWorker && mixed?.matchesModel && !mixed.matchesModel(initial.model))
+		throw new Error("CLI model differs from the bound text model");
 	if (parsed.apiKey) bootstrap.authStorage.setRuntimeApiKey(initial.model.provider, parsed.apiKey);
 
 	const assembly = await createCliSessionAssembly({

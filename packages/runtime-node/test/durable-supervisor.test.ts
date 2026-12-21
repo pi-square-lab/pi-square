@@ -15,7 +15,7 @@ import {
 	type DurableSupervisorOptions,
 	readDurableHostInput,
 } from "../src/durable.js";
-import { createHostInputWriter } from "../src/durable-supervisor/host-input.js";
+import { createChildInputWriter } from "../src/durable-supervisor/host-input.js";
 import { bootstrapSample, childEntry, groupScope, scope } from "./support/durable-child.js";
 
 function temporary() {
@@ -168,6 +168,75 @@ it("仅 Host 通过独占 stdin 读取本代 64 KiB 原始输入，原握手和 
 	expect(issued.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
 }, 15000);
 
+it("Host 与多个 Worker 各自独占匿名输入，单槽换代不刷新其他输入", async () => {
+	const entry = { entry: childEntry, args: () => ["bootstrap-both"] };
+	const issued: Uint8Array[] = [];
+	const supply = (seed: number) => async (epoch: number, signal: AbortSignal) => {
+		signal.throwIfAborted();
+		const bytes = bootstrapSample(seed + epoch);
+		issued.push(bytes);
+		return bytes;
+	};
+	const group = createDurableProcesses({
+		scope: groupScope,
+		host: entry,
+		worker: entry,
+		workerCount: 2,
+		hostInput: supply(0),
+		workerInput: supply(128),
+	});
+	onTestFinished(() => group.terminate());
+	await group.start();
+	expect(issued).toHaveLength(3);
+	const first = group.current("worker", 0);
+	await group.restart("worker", 1);
+	expect(issued).toHaveLength(4);
+	expect(group.current("worker", 0)).toBe(first);
+	expect(issued.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
+	await group.close();
+}, 20000);
+
+it("仅 Worker 取数时不打开 Host 管道，换代重新签发", async () => {
+	const worker = { entry: childEntry, args: () => ["bootstrap-both"] };
+	const group = createDurableProcesses({
+		scope: groupScope,
+		host: { entry: childEntry, args: () => ["bootstrap-worker-only"] },
+		worker,
+		workerInput: async (epoch) => bootstrapSample(epoch + 128),
+	});
+	onTestFinished(() => group.terminate());
+	await group.start();
+	expect(group.current("host")?.child.stdin).toBeNull();
+	expect(group.current("worker")?.child.stdin?.writableFinished).toBe(true);
+	await group.restart("worker");
+	expect(group.current("worker")?.epoch).toBe(2);
+	await group.close();
+}, 15000);
+
+it("不同角色不得重复签发相同底层内存的重叠视图", async () => {
+	const bytes = bootstrapSample(1);
+	const { supervisor } = setup("normal", "", {
+		host: { entry: childEntry, args: () => ["consume-input"] },
+		hostInput: async () => bytes,
+		workerInput: async () => {
+			bytes.fill(7);
+			return bytes.subarray(1);
+		},
+	});
+	await expect(supervisor.start()).rejects.toThrow(/^Durable Worker input failed$/);
+	expect(bytes.subarray(1).every((byte) => byte === 0)).toBe(true);
+});
+
+it("Worker 签发失败只暴露固定错误，不把 Host 输入回退给 Worker", async () => {
+	const { supervisor, peers } = setup("normal", "", {
+		workerInput: async () => {
+			throw new Error("private prompt");
+		},
+	});
+	await expect(supervisor.start()).rejects.toThrow(/^Durable Worker input failed$/);
+	expect([...peers.keys()].every(exited)).toBe(true);
+});
+
 it.each([0, 65537])("父端拒绝长度 %i，启动回滚且不发布 Worker", async (length) => {
 	const { supervisor } = setup("normal", "", { hostInput: async () => new Uint8Array(length) });
 	await expect(supervisor.start()).rejects.toThrow("Host input");
@@ -230,8 +299,10 @@ it("EPIPE 与底层错误不携带输入，释放缓冲和写端", async () => {
 			done(Object.assign(new Error("private-test-value"), { code: "EPIPE" }));
 		},
 	});
-	const write = createHostInputWriter(async () => bytes);
-	await expect(write(pipe, 1, new AbortController().signal)).rejects.toThrow(/^Durable Host input failed$/);
+	const write = createChildInputWriter();
+	await expect(write("host", async () => bytes, pipe, 1, new AbortController().signal)).rejects.toThrow(
+		/^Durable Host input failed$/,
+	);
 	expect(bytes[0]).toBe(0);
 	expect(pipe.destroyed).toBe(true);
 });
@@ -334,6 +405,27 @@ it("Host 被杀立即退休同批 Worker，重新握手前不能单独恢复 Wor
 	expect(exited(worker)).toBe(true);
 	expect(supervisor.current("host")?.epoch).toBe(2);
 	expect(supervisor.current("worker")?.epoch).toBe(2);
+});
+
+it("后继 Worker 握手失败时整组回滚，握手期间只可见已就绪的 Host", async () => {
+	const hosts: (DurableChild | undefined)[] = [];
+	const { supervisor, order, peers } = setup("normal", "", {
+		workerCount: 2,
+		worker: {
+			entry: childEntry,
+			args(epoch) {
+				hosts.push(supervisor.current("host"));
+				expect(supervisor.current("worker")).toBeUndefined();
+				return [epoch === 2 ? "incompatible" : "normal"];
+			},
+		},
+	});
+	await expect(supervisor.start()).rejects.toThrow();
+	expect(order).toEqual(["connect:host:1", "connect:worker:1", "connect:worker:2", "drain:worker:1", "drain:host:1"]);
+	const [host] = peers.keys();
+	expect(hosts.every((item) => item === host)).toBe(true);
+	expect([...peers.keys()].every(exited)).toBe(true);
+	expect(supervisor.current("worker", 1)).toBeUndefined();
 });
 
 it("两个实例不能同时持有同一 SQLite 写锁；启动失败回滚 Host，原写者强退后才可交接", async () => {

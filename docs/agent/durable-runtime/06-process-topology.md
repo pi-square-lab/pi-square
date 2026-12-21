@@ -81,8 +81,18 @@
 
 [受管预检](../../dev/tengen-debug.md#独立-host-的受管模型验证)使用单独编译的 [Host](../../../apps/cli-host/src/durable/managed-host.ts) 与 [Worker](../../../apps/cli-host/src/durable/managed-worker.ts)。Desktop 从本地保险库取密，按代次通过 [Host 独占输入](../../../packages/runtime-node/src/durable-supervisor/host-input.ts)交付。Worker 用原 Pi Backend 和无工具的文本产品快照；真实流结束后重启 Worker，按原路径核对历史和重提结果。窗口、默认 Kernel 与发布制品不增加切换开关。[实测与限制](10-m3-evidence.md#独立-host-模型实测)。
 
+### 多轮文本与单租约撤权
+
+`7596ab6` 之后，[受信 CLI 普通 RPC](../../../apps/cli-host/src/durable/cli-runtime.ts)可装配独立编译的多轮文本 Host 和 Worker。两个会话共用同一对进程，一族撤权时停止该模型流并切断业务口；监督口仍持有释放责任，另一族可以继续。控制端和两个子进程核对冻结的族集合，Worker 不接收模型端点和凭证。新建预留、离线摘要与交锁分开验证。见[多轮 RPC 复验](10-m3-evidence.md#多轮-rpc-复验)。
+
+### 固定池和消费入口复验
+
+[受管桌面装配](../../../apps/desktop/src/main/agent-runtime/managed-project.ts)复用 CLI 的轻量绑定导出，不把 CLI 命令、Pi 或可写 SQLite 引入 Desktop 组合根。进程按存储族固定到一个槽，`workerCount` 为 1–8，默认 1。单 Worker 的旧共享重启预算保持不变；多槽独立退避和熔断，Host 退出时退休全池。槽异常不自动换槽重放，原写者退出或交锁必须有独立证据。`workerInput` 和 `hostInput` 分别交付受信快照和网络授权；原始请求不能传任意环境变量。
+
+[双轮和故障实测](10-m3-evidence.md#桌面双轮与进程池)包括 Desktop 双轮、受限文件读、Batch 专属文本、IM JSONL 的真实状态/中止和镜像观察。批次禁止后台工具和未经绑定的模型；专属 Host、Worker 从已核验的工作区派生 `.tmp`。控制端的压缩状态由 Worker 返回，只有读能力，不新增压缩命令。权限失效不能把指定族交还给 Kernel。
+
 ### 未满足的放行条件和回退
 
-1. 未接入多 Worker 扩缩、跨项目共享及完整生产工具绑定。原插件披露与 S4 挂起恢复、Desktop 页面合同、移动镜像和 IM 单项回归不能替代原插件跨端审批、远端后台任务与 Worker 换代的联合验收。
-2. 仍需真实受管进程上的定时、批量、原插件、日常会话多轮模型绑定及共享进程的按租约撤权。SSH、WSL、IM 和移动端审批以本地隔离服务或协议模拟验证端到端行为，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
+1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。
+2. 还需 Scheduler 完全访问策略下的受管执行、带 Skill 与文件产物的批量任务、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
 3. Windows 测试包已验证，安装升级和遗留进程识别仍缺证据。停用显式装配，退休交互，核对未决效果，确认原写者关闭和退出后，成组替换控制端与子入口。不得混用新旧私有封装或让 Kernel 接管已有 Pi 库。

@@ -42,7 +42,8 @@ vi.mock("../webhook/index.js", () => ({
 vi.mock("./artifact-validator", () => ({
 	verifyArtifacts: mocks.verifyArtifacts,
 }));
-vi.mock("./batch-task-state", () => ({
+vi.mock("./batch-task-state", async (original) => ({
+	...(await original<object>()),
 	getTaskState: mocks.getTaskState,
 	saveTaskState: mocks.saveTaskState,
 }));

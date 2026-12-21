@@ -8,9 +8,17 @@ import { createDurableProcesses } from "@tengen/runtime-node/durable";
 import type { ApplicationCacheNamespace } from "../../cache/application-cache-service.js";
 import { DebugError } from "../types.js";
 
-export async function compileManagedEntries(directory: string, desktopRoot: string, signal: AbortSignal) {
+export async function compileManagedEntries(
+	directory: string,
+	desktopRoot: string,
+	signal: AbortSignal,
+	entries: readonly ("text-host" | "text-worker" | "durable-directory" | "managed-worker" | "managed-host")[] = [
+		"managed-worker",
+		"managed-host",
+	],
+) {
 	const cli = resolve(desktopRoot, "../cli-host");
-	for (const name of ["managed-worker", "managed-host"]) {
+	for (const name of entries) {
 		signal.throwIfAborted();
 		await promisify(execFile)(
 			process.execPath,

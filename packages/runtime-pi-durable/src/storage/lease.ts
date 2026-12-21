@@ -16,6 +16,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 
 const FORMAT = "tengen.pi-durable/1";
@@ -90,15 +91,74 @@ async function prepareScratch(scratch: string, expected: string, journal: boolea
 	const handle = await open(marker, "wx", 0o600);
 	try {
 		const owner = (await fileInfo(marker)).identity;
-		await handle.writeFile(JSON.stringify({ family: expected, owner, identities }));
+		const proof = JSON.stringify({ family: expected, owner, identities });
+		await handle.writeFile(proof);
 		await handle.sync();
+		return { owner, proof, identities };
 	} finally {
 		await handle.close();
 	}
 }
 
+async function checkEmpty(path: string, identity: string) {
+	const file = await fileInfo(path);
+	if (file.identity !== identity || file.size !== 0n) throw new Error("Changed Durable scratch file");
+}
+
+// 仅用于可恢复的空临时槽。等待后必须仍持有原族的排他，且源目录与登记内容均未变。
+// 不能重试包含复制、SQLite 备份、业务回调或正式发布的外层操作。
+async function moveScratch(
+	from: string,
+	to: string,
+	ownership: { owner: string; proof: string; identities: Record<string, string> },
+	verifyLease: () => Promise<void>,
+	signal?: AbortSignal,
+) {
+	const original = await lstat(from, { bigint: true });
+	if (!original.isDirectory()) throw new Error("Invalid Durable scratch directory");
+	const marker = join(from, "owner");
+	for (let attempt = 0; ; attempt++) {
+		if (attempt) {
+			signal?.throwIfAborted();
+			await delay(10 * attempt);
+			signal?.throwIfAborted();
+			await verifyLease();
+			const current = await lstat(from, { bigint: true });
+			if (
+				!current.isDirectory() ||
+				original.dev !== current.dev ||
+				original.ino !== current.ino ||
+				original.birthtimeNs !== current.birthtimeNs ||
+				(await realpath(from)) !== from
+			)
+				throw new Error("Changed Durable scratch directory");
+			const info = await fileInfo(marker);
+			if (
+				info.identity !== ownership.owner ||
+				info.size !== BigInt(Buffer.byteLength(ownership.proof)) ||
+				(await readFile(marker, "utf8")) !== ownership.proof
+			)
+				throw new Error("Changed Durable scratch proof");
+			if ((await readdir(from)).length !== Object.keys(ownership.identities).length + 1)
+				throw new Error("Changed Durable scratch files");
+			for (const [name, identity] of Object.entries(ownership.identities)) {
+				await checkEmpty(join(from, name), identity);
+			}
+		}
+		await requireVacant(to);
+		signal?.throwIfAborted();
+		try {
+			return await rename(from, to);
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (process.platform !== "win32" || attempt >= 4 || !code || !["EPERM", "EBUSY", "EACCES"].includes(code))
+				throw error;
+		}
+	}
+}
+
 // 同族同一时刻只有一个排他持有者。强退后只清理本族签认的副本，未知内容保留现场。
-async function reclaimScratch(scratch: string, expected: string) {
+async function reclaimScratch(scratch: string, expected: string, verifyLease: () => Promise<void>) {
 	try {
 		await ensureDirectory(scratch, false);
 	} catch (error) {
@@ -110,7 +170,8 @@ async function reclaimScratch(scratch: string, expected: string) {
 	if (!names.includes("owner")) throw new Error("Unverified Durable scratch directory");
 	const info = await fileInfo(marker);
 	if (info.size > 4096n) throw new Error("Unverified Durable scratch directory");
-	const proof: unknown = JSON.parse(await readFile(marker, "utf8"));
+	const encoded = await readFile(marker, "utf8");
+	const proof: unknown = JSON.parse(encoded);
 	if (
 		!proof ||
 		typeof proof !== "object" ||
@@ -136,7 +197,7 @@ async function reclaimScratch(scratch: string, expected: string) {
 	for (const name of names) if (name !== "owner") await unlink(join(scratch, name));
 	// 先释放固定槽，再注销归属。此时只剩凭据，强退不会留下阻塞下次读取的空槽。
 	const retired = `${scratch}.retired-${randomUUID()}`;
-	await rename(scratch, retired);
+	await moveScratch(scratch, retired, { owner: info.identity, proof: encoded, identities: {} }, verifyLease);
 	await unlink(join(retired, "owner"));
 	await rmdir(retired);
 }
@@ -147,7 +208,8 @@ async function isolated<T>(
 	path: string,
 	expected: string,
 	options: CopyOptions | undefined,
-	read: (db: DatabaseSync, target: string) => Promise<T>,
+	verifyLease: () => Promise<void>,
+	read: (db: DatabaseSync, target: string, restoreTarget: () => Promise<string>) => Promise<T>,
 ) {
 	const { signal, maxBytes = DEFAULT_LIMIT } = options ?? { maxBytes: Number.MAX_SAFE_INTEGER };
 	signal?.throwIfAborted();
@@ -164,15 +226,37 @@ async function isolated<T>(
 	// 凭据登记完整前不占用固定恢复槽，也不复制任何源数据；半写暂存只含空占位文件和元数据。
 	const staging = `${scratch}.preparing-${randomUUID()}`;
 	await mkdir(staging, { mode: 0o700 });
-	await prepareScratch(
+	const ownership = await prepareScratch(
 		staging,
 		expected,
 		source.files.some(({ suffix }) => suffix === "-journal"),
 	);
-	await requireVacant(scratch);
-	await rename(staging, scratch);
+	await moveScratch(
+		staging,
+		scratch,
+		ownership,
+		async () => {
+			await verifyLease();
+			await unchanged();
+		},
+		signal,
+	);
+	let value: T;
 	try {
-		const copy = join(scratch, "source.sqlite");
+		// SQLite 会写入已存在的目标文件。清理时才发现替换已经太晚，写入前先查全套预留。
+		async function emptyTarget(name: "source.sqlite" | "backup.sqlite" | "restore.sqlite") {
+			await ensureDirectory(scratch, false);
+			for (const suffix of SUFFIXES) {
+				const file = name + suffix;
+				const target = join(scratch, file);
+				const identity = ownership.identities[file];
+				if (identity) await checkEmpty(target, identity);
+				else await requireVacant(target);
+			}
+			signal?.throwIfAborted();
+			return join(scratch, name);
+		}
+		const copy = await emptyTarget("source.sqlite");
 		for (const { suffix, size } of source.files) {
 			signal?.throwIfAborted();
 			const input = await open(path + suffix, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -197,15 +281,16 @@ async function isolated<T>(
 			const size = Number(db.prepare("PRAGMA page_size").get()?.page_size);
 			if (!Number.isSafeInteger(pages * size) || BigInt(pages * size) > source.bytes)
 				throw new Error("Invalid Durable database size");
-			const value = await read(db, join(scratch, "backup.sqlite"));
-			await unchanged();
-			return value;
+			value = await read(db, await emptyTarget("backup.sqlite"), () => emptyTarget("restore.sqlite"));
 		} finally {
 			db.close();
 		}
 	} finally {
-		await reclaimScratch(scratch, expected);
+		await reclaimScratch(scratch, expected, verifyLease);
 	}
+	// 退休也可能等待短暂占用。所有清理完成后再判断是否仍可交付原快照。
+	await unchanged();
+	return value;
 }
 
 export function pathIdentity(path: string) {
@@ -351,7 +436,7 @@ export async function readFamily<T>(
 	directory: string,
 	key: string,
 	options: CopyOptions,
-	read: (copy: string) => Promise<T>,
+	read: (copy: string, restoreTarget: () => Promise<string>) => Promise<T>,
 ) {
 	options.signal?.throwIfAborted();
 	const lease = await acquire(directory, key, false, options);
@@ -405,9 +490,9 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	try {
 		if (!fresh) {
 			await verify();
-			await reclaimScratch(scratch, expected);
+			await reclaimScratch(scratch, expected, verifyHeld);
 			if (!offline) {
-				await isolated(scratch, path, expected, undefined, async () => undefined);
+				await isolated(scratch, path, expected, undefined, verifyHeld, async () => undefined);
 				await verify();
 			}
 		}
@@ -416,6 +501,10 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 		throw error;
 	}
 
+	async function verifyHeld() {
+		await verify();
+		if (!control.isOpen || !control.isTransaction) throw new Error("Lost Durable scratch lease");
+	}
 	let releasing: Promise<void> | undefined;
 	let active: Promise<unknown> | undefined;
 	async function use<T>(operation: () => Promise<T>): Promise<T> {
@@ -447,15 +536,22 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 				await rename(staged, marker);
 				await unlink(reservation);
 			}),
-		offline: <T>(read: (copyPath: string) => Promise<T>) =>
+		offline: <T>(read: (copyPath: string, restoreTarget: () => Promise<string>) => Promise<T>) =>
 			use(async () => {
 				if (fresh) throw new Error("Expected an existing Durable family");
 				await verify();
-				const result = await isolated(scratch, path, expected, offline ?? {}, async (db, target) => {
-					await backup(db, target, { progress: () => offline?.signal?.throwIfAborted() });
-					offline?.signal?.throwIfAborted();
-					return read(target);
-				});
+				const result = await isolated(
+					scratch,
+					path,
+					expected,
+					offline ?? {},
+					verifyHeld,
+					async (db, target, restoreTarget) => {
+						await backup(db, target, { progress: () => offline?.signal?.throwIfAborted() });
+						offline?.signal?.throwIfAborted();
+						return read(target, restoreTarget);
+					},
+				);
 				await verify();
 				offline?.signal?.throwIfAborted();
 				return result;

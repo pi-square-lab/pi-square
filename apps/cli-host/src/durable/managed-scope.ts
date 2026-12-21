@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
-import type { Model } from "@tengen/ai";
+import { textModel } from "./text-binding.js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -27,17 +27,6 @@ export function managedScope(role: "worker" | "host") {
 	if (!owner.isFile() || owner.nlink !== 1 || owner.size > 32 || readFileSync(marker, "utf8") !== String(process.ppid))
 		throw new Error("Unknown managed owner");
 
-	const model = {
-		provider,
-		id: modelId,
-		name: modelId,
-		api: "openai-responses",
-		baseUrl: "",
-		reasoning: false,
-		input: ["text"],
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		contextWindow: 8192,
-		maxTokens: 64,
-	} satisfies Model<"openai-responses">;
+	const model = textModel(provider, modelId, 8192, 64);
 	return { scope: { cwd, family, revision, subject: "managed-text", agentId: "coding-agent" }, model };
 }

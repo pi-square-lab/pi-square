@@ -769,6 +769,12 @@ describe("affected package selection", () => {
 
 	it.each([
 		["runtime-node", "test/support/durable-child.ts", "test/durable-supervisor.test.ts"],
+		[
+			"runtime-node",
+			"test/support/durable-lease-child.ts",
+			"test/durable-lease.test.ts",
+			"test/durable-pool.test.ts",
+		],
 		["coding-agent", "test/durable-backend/process-sample.ts", "test/durable-backend/processes.test.ts"],
 		["coding-agent", "test/durable-backend/operation-worker.ts", "test/durable-backend/operation.test.ts"],
 		["coding-agent", "test/durable-backend/operation-host.ts", "test/durable-backend/operation.test.ts"],
@@ -960,29 +966,55 @@ describe("affected package selection", () => {
 	);
 
 	it.each([
+		"src/durable/text-binding.ts",
 		"src/durable/managed-scope.ts",
 		"src/durable/managed-host.ts",
 		"src/durable/managed-worker.ts",
+		"src/durable/managed-read.ts",
 		"scripts/compile-standalone-entry.mjs",
 		"scripts/compile-standalone.mjs",
-	])("单改 %s 同时选中 CLI 构建合同和 Desktop 受管模型联测", (file) => {
+	])("单改 %s 同时选中 CLI 构建、多轮受管合同和 Desktop 受管模型联测", (file) => {
 		const source = `apps/cli-host/${file}`;
-		const desktopTest = "src/main/app-debug/provider/managed.test.ts";
-		const cliTests = file.startsWith("scripts/")
-			? ["test/compile-standalone-entry.test.ts", "test/node-runtime-bundle.test.ts"]
-			: ["test/node-runtime-bundle.test.ts"];
+		const desktopTests = [
+			"src/main/agent-runtime/durable-consumers.test.ts",
+			"src/main/agent-runtime/managed-project.test.ts",
+			"src/main/app-debug/provider/managed.test.ts",
+		];
+		const cliContract = "test/durable-runtime-host.contract.test.ts";
+		const cliTests = [
+			...(file.startsWith("scripts/") ? ["test/compile-standalone-entry.test.ts"] : []),
+			cliContract,
+			"test/node-runtime-bundle.test.ts",
+		];
 		expect(createChangedTestPlan([source])).toMatchObject({
 			selectionErrors: [],
 			targets: [
 				{ key: "cli-host", directTests: cliTests, relatedSources: [] },
-				{ key: "desktop", directTests: [desktopTest], relatedSources: [] },
+				{ key: "desktop", directTests: desktopTests, relatedSources: [] },
 			],
 		});
-		expect(createImpactTestPlan([source], (path) => path !== `apps/desktop/${desktopTest}`).selectionErrors).toEqual([
-			`${source} has an invalid explicit test mapping`,
-		]);
+		for (const missing of [`apps/cli-host/${cliContract}`, ...desktopTests.map((name) => `apps/desktop/${name}`)]) {
+			expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+				`${source} has an invalid explicit test mapping`,
+			]);
+		}
 	});
 
+	it("独立只读目录入口触发 Desktop 双轮、自动化及历史回归", () => {
+		expect(createChangedTestPlan(["apps/cli-host/src/durable/durable-directory.ts"])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{
+					key: "desktop",
+					directTests: [
+						"src/main/agent-runtime/durable-consumers.test.ts",
+						"src/main/agent-runtime/managed-project.test.ts",
+						"src/main/app-debug/provider/managed.test.ts",
+					],
+				},
+			],
+		});
+	});
 	it("selects standalone CLI build contracts for the entry declaration", () => {
 		const plan = createImpactTestPlan(["apps/cli-host/scripts/compile-standalone-entry.d.mts"]);
 		expect(plan.selectionErrors).toEqual([]);

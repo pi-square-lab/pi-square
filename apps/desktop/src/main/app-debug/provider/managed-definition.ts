@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { type ProxyConfig, resolveEndpointBaseUrl } from "@tengen/ai";
 import { z } from "zod";
 import type { ApplicationCacheNamespace } from "../../cache/application-cache-service.js";
@@ -29,6 +30,14 @@ interface Dependencies {
 
 /** 本地保险库是唯一凭据来源。既不查询远程模型目录，也不回退到通用环境密钥。 */
 export function managedInput(
+	modelKey: string,
+	dependencies: Pick<Dependencies, "provider" | "credential">,
+	proxy: ProxyConfig | undefined,
+	env: NodeJS.ProcessEnv,
+) {
+	return Buffer.from(JSON.stringify(resolveManagedInput(modelKey, dependencies, proxy, env)));
+}
+function resolveManagedInput(
 	modelKey: string,
 	dependencies: Pick<Dependencies, "provider" | "credential">,
 	proxy: ProxyConfig | undefined,
@@ -66,46 +75,48 @@ export function managedInput(
 	const apiKey = config.credentialRef && dependencies.credential(config.credentialRef)?.trim();
 	if (!apiKey || /^\*+$/.test(apiKey))
 		throw new DebugError("DEBUG_PROVIDER_CREDENTIAL_MISSING", "Missing local provider credential.");
-	return Buffer.from(
-		JSON.stringify({
-			provider,
-			modelId,
-			baseUrl,
-			apiKey,
-			headers,
-			useProxy: config.useProxy,
-			// 供应商明确排除代理时不传代理口令，也不继承环境代理。
-			proxy: proxy?.enabled && config.useProxy !== false ? proxy : undefined,
-			env: proxy?.enabled
-				? {}
-				: {
-						http_proxy: env.http_proxy ?? env.HTTP_PROXY,
-						https_proxy: env.https_proxy ?? env.HTTPS_PROXY,
-						no_proxy: env.no_proxy ?? env.NO_PROXY,
-					},
-		}),
-	);
+	return {
+		provider,
+		modelId,
+		baseUrl,
+		apiKey,
+		headers,
+		useProxy: config.useProxy,
+		// 供应商明确排除代理时不传代理口令，也不继承环境代理。
+		proxy: proxy?.enabled && config.useProxy !== false ? proxy : undefined,
+		env: proxy?.enabled
+			? {}
+			: {
+					http_proxy: env.http_proxy ?? env.HTTP_PROXY,
+					https_proxy: env.https_proxy ?? env.HTTPS_PROXY,
+					no_proxy: env.no_proxy ?? env.NO_PROXY,
+				},
+	};
 }
 
-export function createManagedDefinition(dependencies: Dependencies): DebugDefinition {
+export function createManagedDefinition(dependencies: Dependencies, multi = false): DebugDefinition {
 	let active = false;
 	return {
-		id: "provider.durable",
+		id: multi ? "provider.durableMulti" : "provider.durable",
 		category: "provider",
-		title: "Verify one managed model turn",
-		summary:
-			"Send one synthetic text request from the isolated Host and reopen the same conversation after Worker restart.",
+		title: multi ? "Verify two isolated Desktop model turns" : "Verify one managed model turn",
+		summary: multi
+			? "Two synthetic requests to DS/deepseek-flash across a complete Desktop runtime restart."
+			: "Send one synthetic text request from the isolated Host and reopen the same conversation after Worker restart.",
 		inputSchema: {
 			description: "An enabled local Responses modelKey. Requires an explicit paid-call authorization.",
 		},
 		examples: [],
 		validateInput(input) {
 			const parsed = request.safeParse(input);
-			if (!parsed.success) throw new DebugError("DEBUG_INVALID_INPUT", "Expected only a provider/model key.");
+			if (!parsed.success || (multi && parsed.data.modelKey !== "DS/deepseek-flash"))
+				throw new DebugError("DEBUG_INVALID_INPUT", "Expected an authorized provider/model key.");
 			return parsed.data;
 		},
 		async run(input, context) {
 			const { modelKey } = request.parse(input);
+			if (multi && modelKey !== "DS/deepseek-flash")
+				throw new DebugError("DEBUG_INVALID_INPUT", "Expected the authorized verification model.");
 			if (active) throw new DebugError("DEBUG_MANAGED_BUSY", "A verification is already running.");
 			const revoked = new AbortController();
 			const signal = AbortSignal.any([
@@ -119,6 +130,30 @@ export function createManagedDefinition(dependencies: Dependencies): DebugDefini
 			try {
 				signal.throwIfAborted();
 				const proxy = await waitForSignal(dependencies.proxy(), signal);
+				if (multi) {
+					const { runManagedConversation } = await import("./managed-conversation.js");
+					const { baseUrl, useProxy, headers } = resolveManagedInput(modelKey, dependencies, proxy, process.env);
+					return await runManagedConversation({
+						cache: dependencies.cache,
+						signal,
+						desktopRoot: process.cwd(),
+						headers,
+						baseUrl,
+						useProxy,
+						proxy,
+						resolveCredential: async () => {
+							signal.throwIfAborted();
+							const current = resolveManagedInput(modelKey, dependencies, proxy, process.env);
+							if (
+								current.baseUrl !== baseUrl ||
+								current.useProxy !== useProxy ||
+								!isDeepStrictEqual(headers, current.headers)
+							)
+								throw new DebugError("DEBUG_MANAGED_ABORTED", "Verification binding changed.");
+							return current.apiKey;
+						},
+					});
+				}
 				let validation: DebugError | undefined;
 				try {
 					return await runManagedProbe({

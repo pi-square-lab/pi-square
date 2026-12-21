@@ -5,7 +5,12 @@ import {
 	type RuntimeSnapshot,
 	type RuntimeToolDefinition,
 } from "@tengen/runtime-core/kernel";
-import { createDurableSessionBackend, type DurableControl, type DurableOperations } from "../src/index.js";
+import {
+	createDurableSessionBackend,
+	type DurableControl,
+	type DurableOperations,
+	type DurableProduct,
+} from "../src/index.js";
 
 export const sessionId = "queue-recovery";
 const model: Model<Api> = {
@@ -43,6 +48,7 @@ export function reply(tool = false) {
 }
 
 export interface Scenario {
+	acceptsPrompt?: DurableProduct["acceptsPrompt"];
 	response?(index: number): ReturnType<typeof reply>;
 	acquire?(text?: string): void;
 	summarize?(): void;
@@ -80,6 +86,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 						return scenario.response?.(calls.length) ?? reply();
 					},
 					product: {
+						acceptsPrompt: scenario.acceptsPrompt,
 						async acquire(context) {
 							const text = context.request?.displayText;
 							if (text) bindings.push(text);

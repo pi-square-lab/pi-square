@@ -1,0 +1,221 @@
+import { once } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { RuntimeHost } from "@tengen/runtime-core";
+import { expect, it, onTestFinished } from "vitest";
+import { createDurableProcesses, type DurableChild } from "../src/durable.js";
+import { leaseEntry, scopeFor } from "./support/durable-lease-child.js";
+
+function fixture(workerCount = 2, withLease = true, mode = "pool") {
+	const cwd = mkdtempSync(join(import.meta.dirname, ".lease-"));
+	const signals = new Map<string, AbortController>();
+	const entry = { entry: leaseEntry, args: () => [cwd, mode] };
+	const group = createDurableProcesses({
+		scope: scopeFor(cwd, "first"),
+		host: entry,
+		worker: entry,
+		workerCount,
+		storageFamily: (id) => (id === "branch" ? "family" : id),
+		resolveScope: (family) => scopeFor(cwd, family),
+		leaseSignal: !withLease
+			? undefined
+			: ({ family }) => {
+					const grant = signals.get(family) ?? new AbortController();
+					signals.set(family, grant);
+					return grant.signal;
+				},
+	});
+	const runtime = new RuntimeHost({ sessionBackend: group.backend });
+	const config = (sessionId: string, sessionPath?: string) => ({
+		cwd,
+		sessionId,
+		sessionPath,
+		executionMode: "sandbox" as const,
+		getSessionId: () => sessionId,
+	});
+	const pid = (family: string, role: string) => Number(readFileSync(join(cwd, `${family}-${role}`), "utf8"));
+	onTestFinished(async () => {
+		await group.terminate();
+		rmSync(cwd, { force: true, recursive: true });
+	});
+	return { group, runtime, signals, cwd, pid, config };
+}
+const exited = ({ child }: DurableChild) => child.exitCode !== null || child.signalCode !== null;
+async function kill({ child }: DurableChild) {
+	const exit = once(child, "exit", { signal: AbortSignal.timeout(10000) });
+	expect(child.kill("SIGKILL")).toBe(true);
+	await exit;
+}
+
+it.each([0, 1.2, 9, Number.NaN])("拒绝不受支持的 Worker 数量 %i", (workerCount) => {
+	const spec = { entry: leaseEntry };
+	expect(() =>
+		createDurableProcesses({ host: spec, worker: spec, scope: scopeFor("fixture", "first"), workerCount }),
+	).toThrow("worker count");
+});
+
+it("共享一个 Host，跨槽独立路由：原库排他、强退重开、撤权和退出", async () => {
+	const { group, runtime, signals, cwd, pid, config } = fixture();
+	await group.start();
+	const owner = group.current("host")!;
+	const slot = group.workerIndex("family");
+	const sibling = group.workerIndex("shared-1");
+	expect(slot).not.toBe(sibling);
+	expect(group.workerIndex("branch")).toBe(slot);
+	const first = group.current("worker", slot)!;
+	const second = group.current("worker", sibling)!;
+	expect(new Set([owner.child.pid, first.child.pid, second.child.pid]).size).toBe(3);
+	const a = await runtime.createConversation(config("family"));
+	const b = await runtime.createConversation(config("shared-1"));
+	expect(pid("family", "host")).toBe(owner.child.pid);
+	expect(pid("shared-1", "host")).toBe(owner.child.pid);
+	expect(pid("family", "worker")).toBe(first.child.pid);
+	expect(pid("shared-1", "worker")).toBe(second.child.pid);
+	expect(group.workerStatus().map((w) => w.bindings)).toEqual([1, 1]);
+	await expect(group.backend.createAssembly(config("branch"))).rejects.toThrow("slot unavailable");
+	expect(existsSync(join(cwd, "branch-attach"))).toBe(false);
+	const path = a.sessionPath!;
+	let ready!: () => void;
+	const running = new Promise<void>((resolve) => {
+		ready = resolve;
+	});
+	a.subscribe((event) => {
+		if (event.type === "session.lifecycle" && event.phase === "agent_start") ready();
+	});
+	const prompt = a.prompt("hold");
+	const failure = Promise.allSettled([prompt]);
+	await Promise.race([running, prompt]);
+	await kill(first);
+	expect((await failure)[0].status).toBe("rejected");
+	expect(group.workerStatus()[slot].ready).toBe(false);
+	await expect(group.backend.createAssembly(config("family", path))).rejects.toThrow("Worker unavailable");
+	expect((await b.prompt("still live")).status).toBe("completed");
+	const restart = group.restart("worker", slot);
+	expect(group.restart("worker", slot)).toBe(restart);
+	expect(group.current("worker", sibling)).toBe(second);
+	await restart;
+	expect(group.current("host")).toBe(owner);
+	expect(group.current("worker", sibling)).toBe(second);
+	const replacement = group.current("worker", slot)!;
+	expect(replacement.epoch).toBeGreaterThan(first.epoch);
+	expect(replacement.epoch).not.toBe(second.epoch);
+	expect(() => a.readHistory()).toThrow();
+	await runtime.disposeSession("family");
+	const reopened = await runtime.createConversation(config("family", path));
+	expect(pid("family", "worker")).toBe(replacement.child.pid);
+	expect((await reopened.prompt("reopened")).status).toBe("completed");
+	await expect(group.reconcile(first.epoch, undefined, "family")).rejects.toThrow("Retired");
+	signals.get("family")!.abort();
+	await expect(reopened.prompt("retired")).rejects.toThrow();
+	expect((await b.prompt("unaffected")).status).toBe("completed");
+	await runtime.disposeSession("family");
+	const branch = await runtime.createConversation(config("branch"));
+	expect(pid("branch", "worker")).toBe(replacement.child.pid);
+	expect((await branch.prompt("branch")).status).toBe("completed");
+	await runtime.close();
+	await group.close();
+	expect([owner, first, second, replacement].every(exited)).toBe(true);
+	const db = new DatabaseSync(path);
+	try {
+		db.exec("BEGIN IMMEDIATE");
+		expect(db.prepare("SELECT COUNT(*) AS n FROM opens").get()?.n).toBe(3);
+	} finally {
+		db.close();
+	}
+}, 30000);
+
+it("无单独撤权信号时，换代中的槽仍可识别归属且不阻断另一槽的目录", async () => {
+	const { group, config } = fixture(2, false);
+	await group.start();
+	const a = await group.backend.createAssembly(config("family"));
+	const b = await group.backend.createAssembly(config("shared-1"));
+	const restart = group.restart("worker", group.workerIndex("family"));
+	try {
+		const active = group.activeFamilies();
+		expect(active.find((f) => f.rows[0].id === "family")?.rows[0].firstMessage).toBe("");
+		expect(active.find((f) => f.rows[0].id === "shared-1")?.read("shared-1")).toEqual([]);
+	} finally {
+		await restart;
+	}
+	await a.lifecycle.dispose();
+	await b.lifecycle.dispose();
+	const prior = [group.current("worker", 0)!, group.current("worker", 1)!];
+	const swaps = [group.restart("worker", 0), group.restart("worker", 1)];
+	await expect(group.restart("host")).rejects.toThrow("busy");
+	await Promise.all(swaps);
+	expect(prior.every(exited)).toBe(true);
+	expect(group.workerStatus().every((slot) => slot.ready && slot.bindings === 0)).toBe(true);
+	await group.close();
+}, 30000);
+
+it("IPC 失联不是死亡证明：旧写者持锁时仅保留归属，不重派也不阻塞其他槽", async () => {
+	const { group, runtime, cwd, config } = fixture(2, true, "hold-lock");
+	await group.start();
+	const family = await runtime.createConversation(config("family"));
+	const other = await runtime.createConversation(config("shared-1"));
+	const index = group.workerIndex("family");
+	const old = group.current("worker", index)!;
+	const path = family.sessionPath!;
+	old.child.disconnect();
+	await expect.poll(() => existsSync(join(cwd, "family-disconnect"))).toBe(true);
+	await expect.poll(() => existsSync(join(cwd, "family-host-closed"))).toBe(true);
+	expect((await other.prompt("alive")).status).toBe("completed");
+	const db = new DatabaseSync(path);
+	try {
+		expect(() => db.exec("BEGIN IMMEDIATE")).toThrow(/locked/);
+	} finally {
+		db.close();
+	}
+	expect(exited(old)).toBe(false);
+	expect(group.activeFamilies().find((f) => f.rows[0].id === "family")?.rows[0].firstMessage).toBe("");
+	const restarting = group.restart("worker", index);
+	try {
+		await expect(group.backend.createAssembly(config("branch"))).rejects.toThrow("Worker unavailable");
+		expect(group.current("worker", index)).toBeUndefined();
+	} finally {
+		await kill(old);
+		await restarting;
+	}
+	await runtime.disposeSession("family");
+	const reopened = await runtime.createConversation(config("family", path));
+	expect((await reopened.prompt("back")).status).toBe("completed");
+	await runtime.close();
+	await group.close();
+}, 30000);
+
+it("容量按共享 Host 计数，拒绝时不挂接也不转给其他 Worker", async () => {
+	const { group, cwd, config } = fixture();
+	await group.start();
+	const open = (i: number) => group.backend.createAssembly(config(`shared-${i}`));
+	const sessions = await Promise.all(Array.from({ length: 32 }, (_, i) => open(i)));
+	await expect(open(32)).rejects.toThrow("slot unavailable");
+	expect(existsSync(join(cwd, "shared-32-attach"))).toBe(false);
+	expect(group.workerStatus().reduce((n, item) => n + item.bindings, 0)).toBe(32);
+	await sessions[0].lifecycle.dispose();
+	await open(32);
+	const children = [group.current("host")!, group.current("worker", 0)!, group.current("worker", 1)!];
+	await group.close();
+	expect(children.every(exited)).toBe(true);
+}, 30000);
+
+it("熔断与重启只影响目标 Worker，Host 退出退休全池", async () => {
+	const { group } = fixture();
+	await group.start();
+	await expect(group.restart("worker", 2)).rejects.toThrow("Invalid durable slot");
+	expect(Reflect.apply(group.current, group, ["worker", "host"]) === undefined).toBe(true);
+	await expect(Reflect.apply(group.restart, group, ["unknown", 0])).rejects.toThrow("Invalid durable slot");
+	for (let i = 0; i < 3; i++) await group.restart("worker", 0);
+	await expect(group.restart("worker", 0)).rejects.toThrow("circuit open");
+	const before = group.current("worker", 1)!;
+	await group.restart("worker", 1);
+	expect(exited(before)).toBe(true);
+	const workers = [group.current("worker", 0)!, group.current("worker", 1)!];
+	await kill(group.current("host")!);
+	expect(group.workerStatus().every((item) => !item.ready)).toBe(true);
+	await expect(group.restart("worker", 1)).rejects.toThrow("host unavailable");
+	await group.restart("host");
+	expect(workers.every(exited)).toBe(true);
+	expect(group.workerStatus().every((item) => item.ready)).toBe(true);
+	await group.close();
+}, 30000);

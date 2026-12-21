@@ -55,6 +55,8 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 	committedTool?(turnId: string, toolCallId: string): void;
 }
 export interface DurableProduct {
+	/** 同步的产品输入限制；在持久准入前检查，包括忙时排队，不获取回合租约。 */
+	acceptsPrompt?(request: Readonly<RuntimeTurnPrompt>): boolean;
 	acquire(context: RuntimeSnapshotAcquireContext): Promise<DurableProductLease>;
 	/** 只能按原版重绑，不得降级调用 acquire 读取当前版本。 */
 	restore?(reference: BindingReference): Promise<DurableProductLease>;

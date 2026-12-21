@@ -1,8 +1,9 @@
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { AssistantMessage, Message, StopReason } from "@tengen/ai";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import type { RuntimeHost, SessionExecutionMode } from "@tengen/runtime-core";
+import type { RuntimeHost, RuntimeTurnPromptOutcome, SessionExecutionMode } from "@tengen/runtime-core";
+import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { monitorRuntimeSession, recordBatchRunStarted } from "../app-monitor/app-monitor-service.js";
 import { resolveExecutionMode } from "../execution-mode.js";
 import { readDesktopConfig } from "../ipc/fs.js";
@@ -10,7 +11,7 @@ import { getAppLogger } from "../logger.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { getWebhookManager } from "../webhook/index.js";
 import { verifyArtifacts } from "./artifact-validator";
-import { type BatchTaskState, getTaskState, saveTaskState } from "./batch-task-state";
+import { type BatchTaskState, getTaskState, isManagedBatchSessionPath, saveTaskState } from "./batch-task-state";
 import type { BatchProject, BatchTask } from "./batch-task-storage";
 import { DEFAULT_BATCH_TIMEOUT_MINUTES, getProject } from "./batch-task-storage";
 import {
@@ -354,6 +355,36 @@ function buildTaskSystemPrompt(task: BatchTask): string {
 	].join("\n");
 }
 
+/** 签发批次绑定与实际创建/重开必须使用同一份任务策略。 */
+export function batchSessionBinding(task: BatchTask) {
+	const systemPrompt = buildTaskSystemPrompt(task);
+	const tmp = join(task.cwd, TASK_TMP_SUBDIR);
+	return {
+		systemPrompt,
+		env: { TMPDIR: tmp, TEMP: tmp, TMP: tmp },
+		agent: createCodingAgentRuntimeSessionSelection({
+			scenario: "batch",
+			agentMode: "work",
+			systemPromptAddon: systemPrompt,
+			// 队列以本轮终态结算；后台任务可能在结算后再次唤醒会话。
+			enableBackgroundTasks: false,
+		}),
+	};
+}
+
+function isCurrent(executing: ExecutingTask): boolean {
+	return (
+		acceptingJobs && !executing.abortController.signal.aborted && executingTasks.get(executing.taskId) === executing
+	);
+}
+
+async function pauseTask(executing: ExecutingTask): Promise<void> {
+	const { projectId, taskId, sessionId, sessionPath, executionMode, startedAt } = executing;
+	const identity = { taskId, sessionId, sessionPath, executionMode };
+	await saveTaskState(projectId, taskId, { ...identity, status: "paused", startedAt, lastModified: Date.now() });
+	emitBatchTaskEvent({ type: "task.paused", projectId, ...identity });
+}
+
 function scheduleTimeout(taskId: string, runtime: RuntimeHost, timeoutMs: number): ReturnType<typeof setTimeout> {
 	return setTimeout(() => {
 		const executing = executingTasks.get(taskId);
@@ -366,15 +397,10 @@ function scheduleTimeout(taskId: string, runtime: RuntimeHost, timeoutMs: number
 	}, timeoutMs);
 }
 
-// runtime.prompt / runtime.continue 在所有 auto-retry 用尽后才 return（session 内 waitForRetry）。
-// 此时最后一条 assistant message 的 stopReason 才是任务真正的终态。
-// 直接监听 lifecycle agent_end 不可靠：retry 序列里每次 LLM 调用都会触发 agent_end。
-async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeHost): Promise<void> {
-	const executing = executingTasks.get(taskId);
-	if (!executing) {
-		// abortTask 已经清理掉 executing 记录；持久化状态由调用方（停止流）统一处理。
-		return;
-	}
+// 等待自动重试结束；受管会话取消、失败时可能没有新的 assistant 消息，不能拿上一轮结算。
+async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTurnPromptOutcome): Promise<void> {
+	if (!isCurrent(executing)) return;
+	const { projectId, taskId, runtime } = executing;
 	clearTimeout(executing.timeoutHandle);
 
 	let last: AssistantMessage | undefined;
@@ -384,8 +410,13 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 		log.warn(`finalizeTask: failed to read messages for ${taskId}: ${err}`);
 	}
 
-	const stopReason: StopReason | undefined = last?.stopReason;
-	const errMessage = last?.errorMessage;
+	const stopReason: StopReason | undefined =
+		outcomeReceipt?.status === "cancelled"
+			? "aborted"
+			: outcomeReceipt?.status === "failed"
+				? "error"
+				: last?.stopReason;
+	const errMessage = outcomeReceipt?.error?.message ?? last?.errorMessage;
 	const now = Date.now();
 	const base = {
 		taskId,
@@ -405,6 +436,7 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 		outcome = { kind: "timeout" };
 	} else if (stopReason === "stop") {
 		const verify = await verifyArtifacts(executing.cwd, executing.artifactPatterns);
+		if (!isCurrent(executing)) return;
 		if (verify.ok) {
 			state = { ...base, status: "completed", completedAt: now };
 			emitBatchTaskEvent({ type: "task.completed", projectId, taskId });
@@ -416,25 +448,10 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 			outcome = { kind: "artifact-missing", missing: verify.missingPatterns };
 		}
 	} else if (stopReason === "aborted") {
-		// 正常项目级停止/重置走 abortTask，会先清空 executingTasks，finalizeTask
-		// 顶部就直接 return，不会到这里。走到这里说明 abort 来自其它路径——典型场景
-		// 是用户在该子任务的对话页点了 InputBar 上的「停止」按钮（直接 session.abort，
-		// 不经 batch executor 的 abortTask）。此时把任务标记为「已暂停」并保留
-		// sessionId/sessionPath/产物等，等用户手动「继续」或在 session 内发新消息
-		// 走 resume 路径恢复运行。
-		state = {
-			...base,
-			status: "paused",
-			startedAt: executing.startedAt,
-		};
-		emitBatchTaskEvent({
-			type: "task.paused",
-			projectId,
-			taskId,
-			sessionId: executing.sessionId,
-			sessionPath: executing.sessionPath,
-			executionMode: executing.executionMode,
-		});
+		// 对话页直接停止同样保留原会话与产物，允许继续。
+		await pauseTask(executing);
+		if (isCurrent(executing)) executingTasks.delete(taskId);
+		return;
 	} else {
 		const message = errMessage ?? `Agent ended unexpectedly (stopReason=${stopReason ?? "unknown"})`;
 		state = { ...base, status: "failed", error: message, completedAt: now };
@@ -442,7 +459,9 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 		outcome = { kind: "failed", error: message };
 	}
 
+	if (!isCurrent(executing)) return;
 	await saveTaskState(projectId, taskId, state);
+	if (!isCurrent(executing)) return;
 	const capturedStartedAt = executing.startedAt;
 	const capturedModelKey = executing.modelKey;
 	executingTasks.delete(taskId);
@@ -455,7 +474,7 @@ async function finalizeTask(projectId: string, taskId: string, runtime: RuntimeH
 async function runTaskInner(
 	project: BatchProject,
 	task: BatchTask,
-	runtime: RuntimeHost,
+	runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "resolveManagedSession">>,
 	resume?: BatchTaskResume,
 ): Promise<void> {
 	const abortController = new AbortController();
@@ -464,60 +483,54 @@ async function runTaskInner(
 		`runTask${isResume ? " (resume)" : ""}: project=${project.id}(${project.name}), task=${task.id}(${task.name}), cwd=${task.cwd}`,
 	);
 
-	let sessionId: string | undefined;
-	let sessionPath: string | undefined;
-	let executionMode: SessionExecutionMode | undefined;
+	// 失败回执也必须保留原绑定，尤其是配置读取、沙盒检查先于会话重开失败时。
+	let sessionId = resume && task.sessionId;
+	let sessionPath = resume && task.sessionPath;
+	let executionMode = resume && task.executionMode;
 
 	try {
+		if (isResume) {
+			const persisted = await getTaskState(project.id, task.id);
+			sessionId = persisted?.sessionId ?? sessionId;
+			sessionPath = persisted?.sessionPath ?? sessionPath;
+			executionMode = persisted?.executionMode ?? executionMode;
+			if (!sessionId) throw new Error(`恢复失败：任务 ${task.id} 缺少 sessionId`);
+		}
 		const config = await readDesktopConfig();
 		const mode = resolveExecutionMode(project.executionMode, config.defaultExecutionMode);
-		executionMode = mode;
+		executionMode ??= mode;
 		await assertSandboxAvailableForMode(mode, async () => mode);
 
-		if (isResume) {
-			// Resume 路径：复用 paused 时保留的 sessionId 与产物目录，不 createSession。
-			// 优先用 disk 上的 task state（最新），fallback 到入参 task。
-			const persisted = await getTaskState(project.id, task.id);
-			const existingSessionId = persisted?.sessionId ?? task.sessionId;
-			const existingSessionPath = persisted?.sessionPath ?? task.sessionPath;
-			if (!existingSessionId) {
-				throw new Error(`恢复失败：任务 ${task.id} 缺少 sessionId`);
-			}
-			sessionId = existingSessionId;
-			sessionPath = existingSessionPath;
-		} else {
-			const sessionDir = join(project.id, ".tengen", "sessions");
-			const taskSystemPrompt = buildTaskSystemPrompt(task);
-			// 为本任务准备私有临时目录。三套环境变量同时设：
-			// TMPDIR 覆盖 macOS / Linux，TEMP + TMP 覆盖 Windows，
-			// 同时也覆盖 Python tempfile / bash mktemp 等系统调用的隐式路径。
-			const taskTmpDir = join(task.cwd, TASK_TMP_SUBDIR);
-			await mkdir(taskTmpDir, { recursive: true });
+		const sessionDir = join(project.id, ".tengen", "sessions");
+		// JSONL 仍复用原驻留会话；受管任务即使驻留也必须重验原授权和私有环境。
+		const managedPath = isResume && isManagedBatchSessionPath(sessionPath) ? sessionPath : undefined;
+		if (managedPath) {
+			const row = await runtime.resolveManagedSession?.(managedPath);
+			if (
+				!row ||
+				row.id !== sessionId ||
+				row.cwd !== task.cwd ||
+				dirname(dirname(row.familyPath)) !== sessionDir ||
+				!(await runtime.resolveSessionAccess(managedPath))?.resume
+			)
+				throw new Error("Invalid batch session binding");
+		}
+		if (!isResume || managedPath) {
+			const { agent, env } = batchSessionBinding(task);
+			await mkdir(env.TMPDIR, { recursive: true });
 			const result = await runtime.createSession({
+				...(managedPath && { sessionId, sessionPath: managedPath }),
 				cwd: task.cwd,
 				sessionDir,
-				agent: createCodingAgentRuntimeSessionSelection({
-					scenario: "batch",
-					// 显式固化为 work：批量任务是 work 产品线的会话形态，不传则执行时没有
-					// mode 提示词、事后打开会话时 UI 又按 work 回退渲染，执行与展示割裂。
-					agentMode: "work",
-					systemPromptAddon: taskSystemPrompt,
-					// 批量任务按 session 结束判定子任务完成并调度并发队列：后台任务会让
-					// agent 提前 agent_end 而进程仍在跑，完成通知又会凭空唤醒新 turn，
-					// 干扰队列对「任务完成」的判定，故禁用。
-					enableBackgroundTasks: false,
-				}),
+				agent,
 				executionMode: mode,
-				env: {
-					TMPDIR: taskTmpDir,
-					TEMP: taskTmpDir,
-					TMP: taskTmpDir,
-				},
+				env,
 			});
 			sessionId = result.sessionId;
 			sessionPath = runtime.getSessionPath(sessionId);
 			monitorRuntimeSession(runtime, sessionId, "batch");
 		}
+		if (!sessionId) throw new Error("Missing batch session");
 		if (!acceptingJobs) {
 			await runtime.abort(sessionId);
 			return;
@@ -526,7 +539,7 @@ async function runTaskInner(
 		const startedAt = Date.now();
 		const timeoutMs = resolveTaskTimeoutMs(project);
 		const timeoutHandle = scheduleTimeout(task.id, runtime, timeoutMs);
-		executingTasks.set(task.id, {
+		const executing: ExecutingTask = {
 			projectId: project.id,
 			taskId: task.id,
 			cwd: task.cwd,
@@ -541,11 +554,13 @@ async function runTaskInner(
 			startedAt,
 			modelKey: project.modelKey,
 			runtime,
-		});
+		};
+		executingTasks.set(task.id, executing);
 		log.info(`Session ${isResume ? "resumed" : "created"}: ${sessionId}, path=${sessionPath}`);
 
 		if (!isResume) {
 			await runtime.renameSessionById(sessionId, `${project.name}: ${task.name}`);
+			if (!isCurrent(executing)) return;
 		}
 
 		const runningState: BatchTaskState = {
@@ -558,6 +573,7 @@ async function runTaskInner(
 			lastModified: startedAt,
 		};
 		await saveTaskState(project.id, task.id, runningState);
+		if (!isCurrent(executing)) return;
 
 		emitBatchTaskEvent({
 			type: "task.started",
@@ -570,13 +586,14 @@ async function runTaskInner(
 		recordBatchRunStarted();
 		log.info(`task.started emitted: ${task.id}`);
 
-		if (!acceptingJobs) return;
+		if (!isCurrent(executing)) return;
 
 		// 模型选择透传给 prompt — 跟 chat 走完全一致的路径（useSessionManager 也是
 		// 把 modelKey 放进 PromptRequest）。原来这里走的是 updateSettings + getState
 		// 严格校验，对本地 provider 容易误报"模型不可用"：updateSettings 内部用
 		// getAvailable() 过滤，而本地 provider 的 hasAuth 在某些时序下不为 true，
 		// 模型会被静默忽略；prompt 路径已加 find() 回退，可以兜住这种情况。
+		let receipt: RuntimeTurnPromptOutcome | undefined;
 		if (resume?.kind === "after-failure") {
 			log.info(`Resuming session ${sessionId} after its failed reply`);
 			await runtime.retry(sessionId);
@@ -585,7 +602,7 @@ async function runTaskInner(
 			log.info(
 				`Sending prompt for session ${sessionId}, model=${project.modelKey ?? "(session default)"}, resume=${isResume}`,
 			);
-			await runtime.prompt(sessionId, {
+			receipt = await runtime.prompt(sessionId, {
 				text: promptText,
 				...(!isResume && project.skill
 					? {
@@ -600,8 +617,9 @@ async function runTaskInner(
 		}
 		log.info(`prompt returned, finalizing task ${task.id}`);
 
-		await finalizeTask(project.id, task.id, runtime);
+		await finalizeTask(executing, isManagedBatchSessionPath(sessionPath) ? receipt : undefined);
 	} catch (error) {
+		if (abortController.signal.aborted) return;
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		log.error(`runTask failed for task ${task.id}: ${errorMessage}`);
 		const executing = executingTasks.get(task.id);
@@ -617,7 +635,12 @@ async function runTaskInner(
 			completedAt: failedAt,
 			lastModified: failedAt,
 		};
-		await saveTaskState(project.id, task.id, state);
+		try {
+			await saveTaskState(project.id, task.id, state);
+		} catch (persistError) {
+			log.error(`Failed to persist terminal batch state for ${task.id}`, persistError);
+		}
+		if (abortController.signal.aborted) return;
 		const capturedStartedAt = executing?.startedAt;
 		const capturedModelKey = executing?.modelKey ?? project.modelKey;
 		executingTasks.delete(task.id);
@@ -635,8 +658,7 @@ async function runTaskInner(
 
 /**
  * 中断一个任务的执行：从队列里撤销（如尚未启动）或 abort runtime 会话（如运行中）。
- * 不写持久化状态——调用方（停止流）随后会通过 cleanTaskFilesAndState 统一清理
- * session、task-state 和工作目录产物。
+ * 受管会话的删除另需授权，停止后先记为可恢复的暂停；仅在删除成功时由调用方清理。
  */
 export async function abortTask(projectId: string, taskId: string, runtime: RuntimeHost): Promise<void> {
 	log.info(`abortTask: project=${projectId}, task=${taskId}`);
@@ -647,11 +669,12 @@ export async function abortTask(projectId: string, taskId: string, runtime: Runt
 		return;
 	}
 
-	// 先从 map 中删除，防止 finalizeTask 在 prompt return 后重入
+	// 必须在等待 Runtime 中止之前同步撤销本次执行，旧改名或派发返回后也不能复活。
+	executing.abortController.abort();
 	executingTasks.delete(taskId);
 	clearTimeout(executing.timeoutHandle);
 	await runtime.abort(executing.sessionId);
-	executing.abortController.abort();
+	if (isManagedBatchSessionPath(executing.sessionPath)) await pauseTask(executing);
 	log.debug(`Abort called for session ${executing.sessionId}`);
 }
 
@@ -668,15 +691,11 @@ export async function shutdownBatchTaskExecutor(): Promise<void> {
 
 		const activeTasks = [...executingTasks.values()];
 		for (const executing of activeTasks) {
+			executing.abortController.abort();
 			executingTasks.delete(executing.taskId);
 			clearTimeout(executing.timeoutHandle);
 		}
-		await Promise.allSettled(
-			activeTasks.map(async (executing) => {
-				await executing.runtime.abort(executing.sessionId);
-				executing.abortController.abort();
-			}),
-		);
+		await Promise.allSettled(activeTasks.map((executing) => executing.runtime.abort(executing.sessionId)));
 		await Promise.allSettled([...activeJobs]);
 		runningByProject.clear();
 		pendingByProject.clear();

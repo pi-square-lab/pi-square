@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { ApplicationCacheService } from "../../cache/application-cache-service.js";
 import { compileManagedEntries, runManagedProbe } from "./managed.js";
+import { runManagedConversation } from "./managed-conversation.js";
 import { createManagedDefinition, isManagedDebugProfile, managedInput } from "./managed-definition.js";
 
 const key = "local/text";
@@ -27,7 +28,14 @@ function reply(res: ServerResponse) {
 		role: "assistant",
 		content: [{ type: "output_text", text: "OK", annotations: [] }],
 	};
+	const reasoning = {
+		type: "reasoning",
+		id: "rs_local",
+		summary: [{ type: "summary_text", text: "synthetic-private-reasoning" }],
+	};
 	const events = [
+		{ type: "response.output_item.added", output_index: 1, item: { ...reasoning, summary: [] } },
+		{ type: "response.output_item.done", output_index: 1, item: reasoning },
 		{ type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress", content: [] } },
 		{
 			type: "response.content_part.added",
@@ -55,11 +63,16 @@ function reply(res: ServerResponse) {
 }
 
 async function fixture(handle: (response: ServerResponse) => void = reply) {
-	const hits: { url?: string; auth: boolean; body: string }[] = [];
+	const hits: { url?: string; auth: boolean; body: string; selected: boolean }[] = [];
 	const server = createServer(async (req, res) => {
 		let body = "";
 		for await (const chunk of req) body += chunk;
-		hits.push({ url: req.url, auth: req.headers.authorization === `Bearer ${fixtureKey}`, body });
+		hits.push({
+			url: req.url,
+			auth: req.headers.authorization === `Bearer ${fixtureKey}`,
+			body,
+			selected: req.headers["x-test-provider"] === "local",
+		});
 		handle(res);
 	});
 	server.listen(0, "127.0.0.1");
@@ -81,10 +94,29 @@ async function fixture(handle: (response: ServerResponse) => void = reply) {
 		hostInput: async () =>
 			Buffer.from(JSON.stringify({ provider: "local", modelId: "text", baseUrl, apiKey: fixtureKey, env: {} })),
 	};
-	return { options, hits, cache, controller };
+	return { options, hits, cache, controller, baseUrl };
 }
 
 describe("受管模型验收", () => {
+	it("两代桌面宿主复用原路径和回执，只向回环发送两次合成请求", async () => {
+		const { options, hits, cache, baseUrl } = await fixture();
+		const result = await runManagedConversation({
+			cache,
+			signal: options.signal,
+			desktopRoot: resolve(import.meta.dirname, "../../../.."),
+			baseUrl,
+			headers: { "X-Test-Provider": "local" },
+			resolveCredential: async () => fixtureKey,
+			useProxy: false,
+		});
+		expect(result).toMatchObject({ status: "reopened", sameTurn: true, messages: 4, input: 20, output: 4 });
+		expect(hits).toHaveLength(2);
+		expect(hits.every((hit) => hit.auth && hit.selected && hit.url === "/v1/responses")).toBe(true);
+		expect(hits[1].body).toContain("Reply with OK only.");
+		expect(hits[1].body).not.toContain("synthetic-private-reasoning");
+		expect(JSON.stringify(result)).not.toContain(fixtureKey);
+		expect(await readdir(cache.temporaryRootDir)).toEqual([]);
+	}, 60000);
 	it("通过 Host 请求一次，换代后重开并复用原回执，清理临时库", async () => {
 		const { options, hits, cache } = await fixture();
 		const result = await runManagedProbe(options);
@@ -139,7 +171,7 @@ describe("受管模型验收", () => {
 			models: [{ id: "text" }],
 		};
 		const env = { OPENAI_API_KEY: "unrelated" };
-		const resolveInput = (config: typeof provider & { disabled?: boolean }) =>
+		const resolveInput = (config: typeof provider & { disabled?: boolean; headers?: Record<string, string> }) =>
 			managedInput(
 				key,
 				{ provider: () => config, credential: (ref) => (ref === "local-ref" ? fixtureKey : undefined) },
@@ -151,6 +183,8 @@ describe("受管模型验收", () => {
 			baseUrl: "https://example.invalid/v1",
 			env: {},
 		});
+		for (const header of ["Host", "Authorization", "Cookie", "Proxy-Authorization"])
+			expect(() => resolveInput({ ...provider, headers: { [header]: "synthetic" } })).toThrow();
 		for (const invalid of [
 			{ ...provider, disabled: true },
 			{ ...provider, credentialRef: "" },
@@ -193,6 +227,24 @@ describe("受管模型验收", () => {
 			expect(listeners).toBe(0);
 		}
 	}, 2000);
+	it("双轮 Debug 拒绝其他模型、任意提示与认证覆写", async () => {
+		const definition = createManagedDefinition(
+			{
+				cache: new ApplicationCacheService(root).namespace("model-probe"),
+				credential: () => undefined,
+				provider: () => undefined,
+				proxy: async () => undefined,
+				watch: () => () => undefined,
+			},
+			true,
+		);
+		expect(() => definition.validateInput({ modelKey: key })).toThrow();
+		await expect(definition.run({ modelKey: key }, { source: "local-server" })).rejects.toMatchObject({
+			code: "DEBUG_INVALID_INPUT",
+		});
+		for (const name of ["headers", "prompt", "apiKey", "baseUrl"])
+			expect(() => definition.validateInput({ modelKey: "DS/deepseek-flash", [name]: "blocked" })).toThrow();
+	});
 	it("不接受请求里的 URL、凭据和提示词，只允许隔离 Debug 实例", () => {
 		const env = { TENGEN_CONFIG_DIR: ".tengen-ui-debug-abc12345", TENGEN_UI_VERIFICATION: "1" };
 		expect(isManagedDebugProfile(false, env)).toBe(true);

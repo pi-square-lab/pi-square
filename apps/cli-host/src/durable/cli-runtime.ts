@@ -1,4 +1,5 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, realpath } from "node:fs/promises";
+import { join } from "node:path";
 import type { RuntimeHostSessionBackend, SessionExecutionMode } from "@tengen/runtime-core";
 import {
 	createDurableProcesses,
@@ -6,13 +7,16 @@ import {
 	type DurableApproval,
 	type DurableContext,
 	type DurableProcessScope,
+	durableOwnershipRow,
 } from "@tengen/runtime-node/durable";
 import { isDurableFamilyReserved, listDurableSessions, readDurableHistory } from "@tengen/runtime-pi-durable";
+import { type CliTextOptions, textBinding } from "./text-binding.js";
 
 export interface CliDurableOptions {
 	readonly executionMode: SessionExecutionMode;
 	readonly directory: string;
 	readonly scope: DurableProcessScope;
+	readonly workerCount?: number;
 	readonly resolveScope?: (id: string) => DurableProcessScope | undefined;
 	readonly host: string | URL;
 	readonly worker: string | URL;
@@ -24,6 +28,38 @@ export type CliMixedDirectory = ReturnType<CliDurableRuntime["openDirectory"]>;
 
 /** 仅受信嵌入宿主调用；进程组跨 RPC 会话复用，须在释放全部会话后由调用者关闭。 */
 export async function startCliDurableRuntime(options: CliDurableOptions) {
+	return launch(options);
+}
+
+/** 固定的文本能力装配，不从 RPC 请求中选取可执行入口、端点或凭据。 */
+export async function startCliTextRuntime(
+	options: CliTextOptions & Pick<CliDurableOptions, "approve"> & { readonly imText?: true },
+) {
+	const { directory, entries, executionMode } = options;
+	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
+	if (options.imText && options.projectRead) throw new Error("Unsupported IM file capabilities");
+	const text = textBinding(
+		options.imText
+			? { ...options, scope: { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) } }
+			: options,
+	);
+	return launch(
+		{
+			executionMode,
+			directory,
+			scope: text.scope,
+			workerCount: options.workerCount,
+			approve: options.projectRead ? options.approve : undefined,
+			resolveScope: text.resolveScope,
+			host: join(entries, "text-host.mjs"),
+			worker: join(entries, "text-worker.mjs"),
+		},
+		text,
+		options.imText,
+	);
+}
+
+async function launch(options: CliDurableOptions, text?: ReturnType<typeof textBinding>, imText = false) {
 	const { directory, executionMode, resolveScope, approve } = options;
 	const scope = Object.freeze({ ...options.scope });
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
@@ -39,12 +75,15 @@ export async function startCliDurableRuntime(options: CliDurableOptions) {
 			binding.revision === item.revision
 		);
 	}
-	const args = () => [scope.cwd];
+	const args = text?.args ?? (() => [scope.cwd]);
 	const processes = createDurableProcesses({
 		scope,
 		resolveScope,
 		host: { entry: options.host, args },
 		worker: { entry: options.worker, args },
+		workerCount: options.workerCount,
+		hostInput: text?.hostInput,
+		leaseSignal: text?.leaseSignal,
 		interactions: {
 			"approval.request"(item, ctx) {
 				if (!approve || !authorized(ctx.family, item)) return { accepted: false };
@@ -85,15 +124,18 @@ export async function startCliDurableRuntime(options: CliDurableOptions) {
 		}
 	}
 	await mkdir(directory, { recursive: true, mode: 0o700 });
+	if (text && ((await realpath(directory)) !== directory || (await realpath(scope.cwd)) !== scope.cwd))
+		throw new Error("Invalid text session directory");
 	await processes.start();
 	return {
 		executionMode,
+		imText,
 		close() {
 			for (const pending of approvals.values()) pending.abort();
 			return processes.close();
 		},
 		openDirectory(cwd: string, sessionDir: string, newSessions: "kernel" | "durable") {
-			if (!processes.current("host") || !processes.current("worker"))
+			if (!processes.current("host") || !processes.workerStatus().some((slot) => slot.ready))
 				throw new Error("CLI process group unavailable");
 			if (cwd !== scope.cwd || sessionDir !== directory) throw new Error("CLI session root mismatch");
 			// 选路在模型解析之前，Kernel 则由正常的 CLI Composition 稍后创建。每个 Host 只绑定一次。
@@ -110,12 +152,23 @@ export async function startCliDurableRuntime(options: CliDurableOptions) {
 				},
 				durable: processes.backend,
 				activeFamilies: processes.activeFamilies,
-				listDurable: listDurableSessions,
+				canAccessDurable: text
+					? (id) =>
+							!!processes.current("host") &&
+							text.canAccessDurable(id) &&
+							!!processes.current("worker", processes.workerIndex(id))
+					: undefined,
+				// 受管文本的持久化主体在 Worker 打开后才核实；离线选路保留原修改时间，不提前返回旧摘要。
+				listDurable: text
+					? async (dir, options) => (await listDurableSessions(dir, options)).map(durableOwnershipRow)
+					: listDurableSessions,
 				isDurableFamilyReserved,
 				readDurable: (row) => readDurableHistory(directory, row.id, row.path),
 			});
 			return {
 				catalog: mixed.catalog,
+				matchesModel: text?.matches,
+				imText,
 				resolveDurable: mixed.resolveDurable,
 				bind(backend: RuntimeHostSessionBackend) {
 					if (kernel) throw new Error("CLI Kernel already bound");

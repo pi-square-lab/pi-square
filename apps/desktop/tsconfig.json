@@ -59,6 +59,7 @@
 			"@tengen/coding-agent/settings": ["../../packages/coding-agent/src/public-api/settings.ts"],
 			"@tengen/coding-agent/*": ["../../packages/coding-agent/src/*"],
 			"@tengen/cli-host": ["../cli-host/src/index.ts"],
+			"@tengen/cli-host/durable/text-binding": ["../cli-host/src/durable/text-binding.ts"],
 			"@tengen/cli-host/*": ["../cli-host/src/*"],
 			"@tengen/runtime-core": ["../../packages/runtime-core/src/index.ts"],
 			"@tengen/runtime-core/failures": ["../../packages/runtime-core/src/failures.ts"],

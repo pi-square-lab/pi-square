@@ -2,16 +2,10 @@ import { fork } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { createHostInputWriter } from "./host-input.js";
-import {
-	type DurableChild,
-	type DurableChildRole,
-	type DurableSupervisor,
-	type DurableSupervisorOptions,
-	startupOrder,
-} from "./types.js";
+import { createChildInputWriter } from "./host-input.js";
+import type { DurableChild, DurableChildRole, DurableSupervisor, DurableSupervisorOptions } from "./types.js";
 
-export { readDurableHostInput } from "./host-input.js";
+export { readDurableHostInput, readDurableWorkerInput } from "./host-input.js";
 export type * from "./types.js";
 
 function positiveTimeout(ms: number): number {
@@ -51,11 +45,11 @@ async function bounded(work: Promise<void>, ms: number, phase: string, signal?: 
 	}
 }
 
+type SlotKey = "host" | number;
 interface Slot {
 	binding: DurableChild;
 	ready: boolean;
 	retire(): void;
-	exited: Promise<void>;
 }
 
 /** 仅监督私有 fork；是否可接管原会话和外部操作仍由原租约、Backend 与 Host 收据判定。 */
@@ -64,33 +58,49 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 	const backoff = positiveTimeout(options.backoffMs ?? 100);
 	const maximum = options.maxRestarts ?? 3;
 	if (!Number.isSafeInteger(maximum) || maximum < 0) throw new Error("Invalid restart limit");
-	const writeHostInput = options.hostInput && createHostInputWriter(options.hostInput);
-	const slots = new Map<DurableChildRole, Slot>();
+	const writeInput = createChildInputWriter();
+	const inputs = { host: options.hostInput, worker: options.workerInput };
+	const count = options.workerCount ?? 1;
+	if (!Number.isSafeInteger(count) || count < 1 || count > 8) throw new Error("Invalid worker count");
+	const order: SlotKey[] = ["host", ...Array.from({ length: count }, (_, i) => i)];
+	const slots = new Map<SlotKey, Slot>();
 	const epochs = { host: 0, worker: 0 };
 	const shutdown = new AbortController();
 	let started = false;
-	let restarts = 0;
-	let pending: { kind: DurableChildRole | "start"; task: Promise<void>; retiring: (Slot | undefined)[] } | undefined;
+	const restarts = new Map<SlotKey, number>();
+	const pending = new Map<SlotKey | "start", Promise<void>>();
 	let closing: Promise<void> | undefined;
+	let retiringHost: Slot | undefined;
 
-	function current(role: DurableChildRole) {
-		const slot = slots.get(role);
-		if (!slot?.ready || shutdown.signal.aborted || slot.binding.signal.aborted) return;
-		// 换代请求返回前就封住旧句柄，不能等异步 drain 开始后才停止准入。
-		if (!pending?.retiring.includes(slot)) return slot.binding;
+	function ready(key: SlotKey) {
+		const slot = slots.get(key);
+		if (slot?.ready && !shutdown.signal.aborted && !slot.binding.signal.aborted) return slot.binding;
+	}
+	function validSlot(role: DurableChildRole, index: number) {
+		return role === "host"
+			? index === 0
+			: role === "worker" && Number.isSafeInteger(index) && index >= 0 && index < count;
+	}
+	function current(role: DurableChildRole, index = 0) {
+		if (!validSlot(role, index)) return;
+		// 换代请求返回前封住旧句柄。已就绪的新 Host 可供 Worker 握手；Worker 等全池就绪再发布。
+		if (role === "host") return slots.get("host") !== retiringHost ? ready("host") : undefined;
+		if (pending.has("host") || pending.has("start")) return;
+		if (!pending.has(index)) return ready(index);
 	}
 
-	async function launch(role: DurableChildRole) {
+	async function launch(key: SlotKey) {
 		shutdown.signal.throwIfAborted();
-		if (slots.has(role) || (role === "worker" && !current("host"))) throw new Error("Durable role unavailable");
+		const role = key === "host" ? "host" : "worker";
+		if (slots.has(key) || (role === "worker" && !ready("host"))) throw new Error("Durable role unavailable");
 		const spec = options[role];
 		const entry = typeof spec.entry === "string" ? spec.entry : fileURLToPath(spec.entry);
 		if (!isAbsolute(entry)) throw new Error("Expected absolute durable entry");
 		const epoch = ++epochs[role];
-		const writeInput = role === "host" ? writeHostInput : undefined;
+		const provide = inputs[role];
 		const child = fork(entry, [...(spec.args?.(epoch) ?? [])], {
 			execArgv: [],
-			stdio: [writeInput ? "pipe" : "ignore", "ignore", "ignore", "ipc"],
+			stdio: [provide ? "pipe" : "ignore", "ignore", "ignore", "ipc"],
 			env: {
 				SystemRoot: process.env.SystemRoot,
 				...(process.versions.electron && { ELECTRON_RUN_AS_NODE: "1" }),
@@ -99,15 +109,24 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			},
 		});
 		const lease = new AbortController();
-		const binding: DurableChild = { role, epoch, child, signal: lease.signal };
 		let confirmExit!: () => void;
 		const exited = new Promise<void>((resolve) => {
 			confirmExit = resolve;
 		});
+		const binding: DurableChild = {
+			role,
+			index: key === "host" ? 0 : key,
+			epoch,
+			child,
+			signal: lease.signal,
+			exited,
+		};
 		let force: NodeJS.Timeout | undefined;
 		function retire() {
 			if (lease.signal.aborted) return;
-			if (role === "host" && slots.get(role) === slot) slots.get("worker")?.retire();
+			if (key === "host" && slots.get(key) === slot) {
+				for (const [other, worker] of slots) if (other !== "host") worker.retire();
+			}
 			lease.abort();
 			child.stdin?.destroy();
 			if (child.connected) child.disconnect();
@@ -121,15 +140,15 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			clearTimeout(force);
 			confirmExit();
 		}
-		const slot = { binding, ready: false, retire, exited };
-		slots.set(role, slot);
+		const slot = { binding, ready: false, retire };
+		slots.set(key, slot);
 		child.once("exit", died);
 		child.once("disconnect", retire);
 		// spawn 失败没有 exit；已有 PID 时 error 只撤销连接，不证明进程已退出。
 		child.on("error", () => (child.pid === undefined ? died() : retire()));
 		const signal = AbortSignal.any([lease.signal, shutdown.signal]);
 		async function connect() {
-			if (writeInput) await writeInput(child.stdin, epoch, signal);
+			if (provide) await writeInput(role, provide, child.stdin, epoch, signal);
 			signal.throwIfAborted();
 			await options.connect(binding);
 		}
@@ -138,10 +157,11 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		slot.ready = true;
 	}
 
-	async function stopChild(role: DurableChildRole) {
-		const slot = slots.get(role);
+	async function stopChild(key: SlotKey) {
+		const slot = slots.get(key);
 		if (!slot) return;
 		const { binding } = slot;
+		const { role } = binding;
 		const draining = slot.ready && !binding.signal.aborted;
 		slot.ready = false;
 		try {
@@ -149,13 +169,13 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		} finally {
 			slot.retire();
 			// 只有 exit（或未产生 PID）允许清槽。kill、disconnect 和超时均不是死亡证明。
-			await bounded(slot.exited, Math.min(timeout * 2, 2_147_483_647), `${role} exit`);
-			slots.delete(role);
+			await bounded(binding.exited, Math.min(timeout * 2, 2_147_483_647), `${role} exit`);
+			slots.delete(key);
 		}
 		if (draining && binding.child.exitCode !== 0) throw new Error(`Durable ${role} shutdown unconfirmed`);
 	}
 
-	async function stop(roles: readonly DurableChildRole[]) {
+	async function stop(roles: readonly SlotKey[]) {
 		const failures: unknown[] = [];
 		for (const role of [...roles].reverse()) {
 			try {
@@ -168,11 +188,15 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		if (failures.length) throw new AggregateError(failures, "Durable shutdown failed");
 	}
 
-	async function run(kind: DurableChildRole | "start", roles: readonly DurableChildRole[]) {
+	async function run(kind: SlotKey | "start", roles: readonly SlotKey[]) {
 		if (kind !== "start") {
-			if (!started || (kind === "worker" && !current("host"))) throw new Error("Durable host unavailable");
-			if (restarts >= maximum) throw new Error("Durable restart circuit open");
-			const pause = Math.min(backoff * 2 ** restarts++, 30_000);
+			if (!started || (typeof kind === "number" && !current("host"))) throw new Error("Durable host unavailable");
+			// 旧单 Worker 合同共用重启预算，多槽则各自退避，避免一槽故障耗尽其他槽的接管额度。
+			const budget = count === 1 ? "host" : kind;
+			const attempts = restarts.get(budget) ?? 0;
+			if (attempts >= maximum) throw new Error("Durable restart circuit open");
+			restarts.set(budget, attempts + 1);
+			const pause = Math.min(backoff * 2 ** attempts, 30_000);
 			await stop(roles);
 			await delay(pause, undefined, { signal: shutdown.signal });
 		} else if (epochs.host !== 0) {
@@ -180,6 +204,7 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		}
 		try {
 			for (const role of roles) await launch(role);
+			if (!ready("host") || roles.some((key) => !ready(key))) throw new Error("Durable startup interrupted");
 			started = true;
 		} catch (failure) {
 			try {
@@ -191,17 +216,20 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		}
 	}
 
-	function transition(kind: DurableChildRole | "start"): Promise<void> {
+	function transition(kind: SlotKey | "start"): Promise<void> {
 		if (shutdown.signal.aborted) return Promise.reject(new Error("Durable supervisor closed"));
-		if (pending?.kind === kind) return pending.task;
-		if (pending) return Promise.reject(new Error("Durable supervisor busy"));
-		const roles = kind === "start" ? startupOrder : startupOrder.slice(startupOrder.indexOf(kind));
+		const same = pending.get(kind);
+		if (same) return same;
+		if (pending.size && (typeof kind !== "number" || pending.has("start") || pending.has("host")))
+			return Promise.reject(new Error("Durable supervisor busy"));
 		const task = Promise.resolve()
-			.then(() => run(kind, roles))
+			.then(() => run(kind, typeof kind === "number" ? [kind] : order))
 			.finally(() => {
-				pending = undefined;
+				pending.delete(kind);
+				if (kind === "host") retiringHost = undefined;
 			});
-		pending = { kind, task, retiring: roles.map((role) => slots.get(role)) };
+		if (kind === "host") retiringHost = slots.get("host");
+		pending.set(kind, task);
 		return task;
 	}
 
@@ -209,18 +237,20 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		if (closing) return closing;
 		shutdown.abort();
 		// 并发启动的异常通过原任务报告；关闭仍需尝试释放所有残留角色。
-		const finish = () => stop(startupOrder);
-		closing = (pending?.task ?? Promise.resolve()).then(finish, finish);
+		closing = Promise.allSettled(pending.values()).then(() => stop(order));
 		return closing;
 	}
 	return {
 		start: () => transition("start"),
 		current,
-		restart: transition,
+		restart(role, index = 0) {
+			if (!validSlot(role, index)) return Promise.reject(new Error("Invalid durable slot"));
+			return transition(role === "host" ? "host" : index);
+		},
 		close,
 		terminate() {
 			const done = close();
-			// 必须同步撤掉两个槽，再由 close 等待 exit。仅 kill Host 会与 Worker 排空竞争。
+			// 必须同步撤掉全组，再由 close 等待 exit。仅 kill Host 会与 Worker 排空竞争。
 			for (const slot of slots.values()) {
 				slot.retire();
 				const { child } = slot.binding;

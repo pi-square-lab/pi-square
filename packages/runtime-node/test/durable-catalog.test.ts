@@ -495,6 +495,105 @@ it.each(["resume", "resolve", "rename", "delete", "reserve"] as const)("同组�
 	if (action === "reserve") await expect(actions.reserve()).rejects.toThrow("old unavailable");
 });
 
+it("未通过持久化绑定核验的离线行只能识别归属，不能取得预览、正文或恢复权限", async () => {
+	const { options, row, request, cwd, calls } = await setup();
+	const directory = createMixedSessionDirectory({
+		...options,
+		canAccessDurable: () => true,
+		listDurable: async () => [{ ...row, bound: false, name: "private", lastMessagePreview: "private" }],
+	});
+	expect(await directory.access.resolve(row.path)).toEqual({
+		readHistory: false,
+		resume: false,
+		rename: false,
+		delete: false,
+	});
+	await expect(directory.readHistory(row.path)).rejects.toThrow("unavailable");
+	await expect(directory.resolveDurable(row.path)).rejects.toThrow("unavailable");
+	await expect(
+		directory.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: row.path }),
+	).rejects.toThrow("unavailable");
+	expect(calls).toEqual([]);
+	const identity = await directory.resolveDurable(row.path, { readOnly: true });
+	expect(identity).toMatchObject({ id: row.id, familyId: row.familyId, firstMessage: "" });
+	expect(identity).not.toHaveProperty("name");
+	expect(identity).not.toHaveProperty("lastMessagePreview");
+	expect((await directory.catalog.listSessions(cwd)).find((r) => r.path === row.path)).toEqual(identity);
+	expect(await directory.catalog.ownsSession(row.path)).toBe(true);
+});
+
+it("已交锁的族仍受宿主授权约束，离线归属不等于正文和恢复权限", async () => {
+	const { group, row, cwd, path, request, reopen, firstView } = await setupWorker();
+	firstView.release();
+	const session = await reopen();
+	let enabled = true;
+	let reads = 0;
+	const gate = latch();
+	const mixed = createMixedSessionDirectory({
+		...group,
+		canAccessDurable: (id) => id !== row.id || enabled,
+		async listDurable(dir, query) {
+			const rows = await group.listDurable(dir, query);
+			if (!query.activeFamilyPaths.length) await gate.wait();
+			return rows.map((item) => ({ ...item, name: "title", firstMessage: "first", lastMessagePreview: "last" }));
+		},
+		async readDurable() {
+			reads++;
+			return [];
+		},
+	});
+	enabled = false;
+	expect(await mixed.access.resolve(row.path)).toMatchObject({ readHistory: false, resume: false });
+	await session.lifecycle.dispose();
+	enabled = true;
+	const access = mixed.access.resolve(row.path);
+	await Promise.race([access, gate.entered]);
+	enabled = false;
+	gate.release();
+	expect(await access).toEqual({ readHistory: false, resume: false, rename: false, delete: false });
+	expect(await mixed.catalog.ownsSession(row.path)).toBe(true);
+	const identity = await mixed.resolveDurable(row.path, { readOnly: true });
+	expect(identity).toMatchObject({ id: row.id, path: row.path, familyId: row.id, firstMessage: "" });
+	expect(identity).not.toHaveProperty("name");
+	expect(identity).not.toHaveProperty("lastMessagePreview");
+	expect((await mixed.catalog.listSessions(cwd)).find((item) => item.path === row.path)).toEqual(identity);
+	await expect(mixed.resolveDurable(row.path)).rejects.toThrow();
+	await expect(mixed.readHistory(row.path)).rejects.toThrow();
+	await expect(mixed.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: row.path })).rejects.toThrow(
+		"unavailable",
+	);
+	expect(reads).toBe(0);
+	expect(await mixed.access.resolve(path)).toMatchObject({ resume: true, rename: true });
+	enabled = true;
+	expect(await mixed.readHistory(row.path)).toEqual([]);
+	expect(reads).toBe(1);
+});
+
+it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留", async () => {
+	const { options, row, request, calls } = await setup();
+	let allowed = true;
+	const gate = latch();
+	const mixed = createMixedSessionDirectory({
+		...options,
+		canAccessDurable: () => allowed,
+		async readDurable() {
+			await gate.wait();
+			return [];
+		},
+	});
+	const read = mixed.readHistory(row.path);
+	await Promise.race([gate.entered, read]);
+	allowed = false;
+	gate.release();
+	await expect(read).rejects.toThrow("unavailable");
+	const create = () => mixed.backend.createAssembly({ ...request, sessionId: "fresh", sessionPath: undefined });
+	await expect(create()).rejects.toThrow("unavailable");
+	expect(calls).toEqual([]);
+	allowed = true;
+	await expect(create()).rejects.toThrow("new unavailable");
+	expect(calls).toEqual(["durable"]);
+});
+
 it("只向持锁 Worker 读取活动族；删除同族分支不能影响原会话", async () => {
 	const { row, options, directory } = await setup();
 	const branch = { ...row, id: "fork", path: join(directory, "branch") };

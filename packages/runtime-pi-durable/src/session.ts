@@ -421,6 +421,9 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	private async send(request: RuntimeTurnPrompt, mode: "prompt" | "queue" | "wait" | "replay", signal?: AbortSignal) {
 		this.assertOpen();
 		const snapshot = structuredClone(request);
+		const product = this.binding.product;
+		if (mode !== "replay" && product?.acceptsPrompt && product.acceptsPrompt(snapshot) !== true)
+			throw new Error("Unsupported Durable product input");
 		const input = prepare(snapshot, this.binding.sessionId);
 		const result = await this.root.commit((tx) => {
 			this.assertOpen();

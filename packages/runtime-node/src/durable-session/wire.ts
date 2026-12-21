@@ -1,5 +1,6 @@
 import type {
 	ConversationDocument,
+	RuntimeContextCompactionState,
 	RuntimeHostSessionAssembly,
 	RuntimeSessionQueueStateView,
 	RuntimeSessionState,
@@ -71,6 +72,7 @@ export interface View {
 	rows?: readonly DurableCatalogRow[];
 	path: string;
 	state: RuntimeSessionState;
+	compaction?: RuntimeContextCompactionState;
 	document: ConversationDocument;
 	queue: RuntimeSessionQueueStateView;
 	busy: boolean;
@@ -94,6 +96,7 @@ export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: Conver
 		document: prefix ? { ...document, entries: entries.slice(prefix) } : document,
 		queue: queueController.readQueueState(),
 		busy: executionController.isBusy(),
+		compaction: assembly.contextController?.readState(),
 		turnId: corePorts.turnControl.readActiveTurnId?.(),
 		state: {
 			...state,
@@ -140,6 +143,10 @@ export async function fetchView(peer: Peer, family: string, previous?: { revisio
 		typeof view.path !== "string" ||
 		!view.path ||
 		typeof view.busy !== "boolean" ||
+		(view.compaction !== undefined &&
+			(!record(view.compaction) ||
+				typeof view.compaction.isCompacting !== "boolean" ||
+				typeof view.compaction.autoCompactionEnabled !== "boolean")) ||
 		!record(view.state) ||
 		!Number.isSafeInteger(view.state.messageCount) ||
 		!record(view.queue) ||

@@ -14,7 +14,11 @@ function template(name) {
 export function createStandaloneEntry(entry, { runtime = "node" } = {}) {
 	if (runtime !== "node") throw new Error(`Unsupported standalone runtime: ${runtime}`);
 	// 独立 Node 入口不走用户命令分发、Photon 引导或 Desktop Main 的 SQLite 替身。
-	if (["durable-probe", "durable-host", "durable-worker", "managed-host", "managed-worker"].includes(entry)) {
+	if (entry === "text-host" || entry === "text-worker") {
+		const role = entry === "text-host" ? "host" : "worker";
+		return `import { runText } from "../src/durable/managed-${role}.ts";\nawait runText();\n`;
+	}
+	if (["durable-probe", "durable-host", "durable-worker", "durable-directory", "managed-host", "managed-worker"].includes(entry)) {
 		return `import { run } from "../src/durable/${entry}.ts";\nawait run(import.meta.url);\n`;
 	}
 	if (!["cli", "agent", "rpc"].includes(entry)) throw new Error(`Unsupported standalone entry: ${entry}`);

@@ -14,8 +14,11 @@ import {
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "../conversation/file-conversation-session-services.js";
 import { readLegacySessionDocument } from "../conversation/legacy-session-document-reader.js";
+import { ownershipRow } from "./ownership.js";
 
 export interface DurableCatalogRow extends SessionHistoryInfo {
+	/** 离线存储显式判定绑定不匹配时只保留归属，不能由宿主授权覆盖。 */
+	bound?: boolean;
 	familyId: string;
 	familyPath: string;
 }
@@ -39,12 +42,27 @@ export interface MixedDirectoryOptions {
 	): Promise<readonly DurableCatalogRow[]>;
 	isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean>;
 	readDurable(row: DurableCatalogRow): Promise<readonly HistoryEntry[]>;
-	activeFamilies?(): readonly { rows: readonly DurableCatalogRow[]; read(id: string): readonly HistoryEntry[] }[];
+	/** 由受信宿主同步核对授权，活动和离线行共用，不能从目录归属推断访问权限。 */
+	canAccessDurable?(id: string): boolean;
+	activeFamilies?(): readonly {
+		rows: readonly DurableCatalogRow[];
+		/** 活动写者尚未交锁，但其控制租约可能已撤销；不得拿目录身份代替正文或恢复授权。 */
+		available?(): boolean;
+		read(id: string): readonly HistoryEntry[];
+	}[];
 }
 
 type Owner =
 	| { kind: "kernel" | "legacy"; row: SessionHistoryInfo }
-	| { kind: "durable"; row: DurableCatalogRow; online?: () => readonly HistoryEntry[] };
+	| { kind: "durable"; row: DurableCatalogRow; online?: () => readonly HistoryEntry[]; available(): boolean };
+
+function unavailable(route: Owner) {
+	return route.kind === "durable" && !route.available();
+}
+
+function catalogRow(route: Owner) {
+	return route.kind === "durable" && !route.available() ? ownershipRow(route.row) : { ...route.row };
+}
 const canonical = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
 
 // 同一进程组可有多个目录实例。只登记本次重开的物理族根，不缓存旧行或写权限。
@@ -55,7 +73,8 @@ const groups = new WeakMap<NonNullable<MixedDirectoryOptions["activeFamilies"]>,
 export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 	const { cwd, newSessions } = options;
 	const directory = resolve(options.directory);
-	const { activeFamilies } = options;
+	const { activeFamilies, canAccessDurable } = options;
+	const permitted = (id: string) => !canAccessDurable || canAccessDurable(id) === true;
 	const group = (activeFamilies && groups.get(activeFamilies)) ?? { reopening: new Set<string>(), version: 0 };
 	if (activeFamilies) groups.set(activeFamilies, group);
 	const { reopening } = group;
@@ -129,7 +148,12 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			activeFamilyPaths.push(root.path);
 			for (const row of family.rows) {
 				if (row.familyPath !== root.path || row.familyId !== root.id) throw new Error("Inconsistent Worker family");
-				add({ kind: "durable", row, online: () => family.read(row.id) });
+				add({
+					kind: "durable",
+					row,
+					online: () => family.read(row.id),
+					available: () => permitted(row.id) && (!family.available || family.available()),
+				});
 			}
 		}
 		// open 可能在持锁后才完成绑定；此时不能另取离线锁，也不能等首帧而阻塞绑定本身。
@@ -149,7 +173,8 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				},
 			}),
 		});
-		for (const row of offline) add({ kind: "durable", row });
+		for (const row of offline)
+			add({ kind: "durable", row, available: () => row.bound !== false && permitted(row.id) });
 		// 无法证明归属的族可能含有同 ID 分支；仍可按确切路径查看其余历史，但不能据此开放写入。
 		const incomplete =
 			pending.length > 0 ||
@@ -173,6 +198,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			if (!readOnly) requireComplete();
 			const found = lookup(path);
 			if (found?.row.path !== path) throw new Error("Unowned session path");
+			if (!readOnly && unavailable(found)) throw new Error("Worker binding unavailable");
 			return found;
 		}
 		function visibleRows() {
@@ -198,7 +224,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				throw new Error("Untrusted session directory");
 			return (await scan(false))
 				.visibleRows()
-				.map(({ row }) => ({ ...row }))
+				.map(catalogRow)
 				.sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id));
 		},
 		async renameSession(path, name) {
@@ -214,6 +240,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		async resolve(path) {
 			const snapshot = await inspect();
 			const route = snapshot.owner(path, true);
+			if (unavailable(route)) return { readHistory: false, resume: false, rename: false, delete: false };
 			if (!snapshot.complete()) return { readHistory: true, resume: false, rename: false, delete: false };
 			const { kind } = route;
 			return { readHistory: true, resume: kind !== "legacy", rename: kind === "kernel", delete: kind === "kernel" };
@@ -242,6 +269,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 					if (typeof newSessions === "function" && newSessions(id) !== destination)
 						throw new Error("Session route changed");
 					if (destination !== "kernel" && destination !== "durable") throw new Error("Unsupported session route");
+					if (destination === "durable" && !permitted(id)) throw new Error("Worker binding unavailable");
 					requireComplete();
 					uncertain = true;
 					const session = await options[destination].createAssembly(
@@ -279,7 +307,13 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 	};
 	async function readHistory(path: string) {
 		const route = (await scanPath(path, true)).owner(path, true);
-		if (route.kind === "durable") return route.online ? route.online() : options.readDurable(route.row);
+		if (route.kind === "durable") {
+			if (unavailable(route)) throw new Error("Worker binding unavailable");
+			if (route.online) return route.online();
+			const history = await options.readDurable(route.row);
+			if (unavailable(route)) throw new Error("Worker binding unavailable");
+			return history;
+		}
 		if (route.kind === "kernel") return reader.read(path).history;
 		const doc = await readLegacySessionDocument(path);
 		if (doc.identity.sessionId !== route.row.id) throw new Error("Changed legacy session");
@@ -290,7 +324,12 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		if (!readOnly) requireComplete();
 		const route = lookup(path);
 		if (route && route.row.path !== path) throw new Error("Aliased session path");
-		return route?.kind === "durable" ? { ...route.row } : undefined;
+		if (route?.kind !== "durable") return undefined;
+		if (unavailable(route)) {
+			if (!readOnly) throw new Error("Worker binding unavailable");
+			return ownershipRow(route.row);
+		}
+		return { ...route.row };
 	}
 	return {
 		catalog,

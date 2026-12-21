@@ -1,0 +1,255 @@
+import { createHash } from "node:crypto";
+import * as fs from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { type backup, DatabaseSync } from "node:sqlite";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { listDurableSessions, readDurableHistory, verifyDurableFamilyBackup } from "../src/index.js";
+import { acquireFamily, familyKey, readFamily } from "../src/storage/lease.js";
+import { openQueue, sessionId } from "./queue-fixture.js";
+
+// 只在文件系统改名和 SQLite 备份交界处注入故障；排他锁、快照、还原仍由原实现执行。
+const fault = vi.hoisted(() => ({
+	move: undefined as ((from: string, to: string) => Promise<void>) | undefined,
+	afterBackup: undefined as ((to: string) => Promise<void>) | undefined,
+}));
+vi.mock("node:sqlite", async (original) => {
+	const native = await original<{ backup: typeof backup }>();
+	const snapshot: typeof backup = async (db, path, options) => {
+		const pages = await native.backup(db, path, options);
+		if (typeof path === "string") await fault.afterBackup?.(path);
+		return pages;
+	};
+	return { ...native, backup: snapshot };
+});
+vi.mock("node:fs/promises", async (original) => {
+	const native = await original<typeof fs>();
+	const rename: typeof fs.rename = async (from, to) => {
+		if (typeof from === "string" && typeof to === "string") await fault.move?.(from, to);
+		return native.rename(from, to);
+	};
+	return { ...native, rename };
+});
+
+async function files(path: string) {
+	const dir = dirname(path);
+	return Promise.all((await fs.readdir(dir)).sort().map(async (name) => [name, await fs.readFile(join(dir, name))]));
+}
+
+async function fixture() {
+	const root = await fs.mkdtemp(join(import.meta.dirname, ".scratch-test-"));
+	onTestFinished(async () => {
+		fault.move = undefined;
+		fault.afterBackup = undefined;
+		await fs.rm(root, { recursive: true, force: true });
+	});
+	const { host, session, calls } = await openQueue(root);
+	onTestFinished(() => host.close());
+	const path = session.sessionPath!;
+	const input = { text: "seed", messageId: "seed" };
+	const receipt = await session.prompt(input);
+	const history = session.readHistory();
+	await host.close();
+	const before = await files(path);
+	const scratch = join(root, `.offline-${familyKey(sessionId)}`);
+	const verify = (signal?: AbortSignal) => verifyDurableFamilyBackup(root, sessionId, path, { signal });
+	return { root, path, input, receipt, history, calls, before, scratch, verify };
+}
+
+function blockMove(
+	scratch: string,
+	stage: "promote" | "retire",
+	code: string,
+	inject?: (from: string, to: string) => Promise<void>,
+) {
+	let stopped = false;
+	fault.move = async (from, to) => {
+		if (stopped || (stage === "promote" ? to !== scratch : from !== scratch)) return;
+		stopped = true;
+		await inject?.(from, to);
+		throw Object.assign(new Error(`rename ${code}`), { code });
+	};
+}
+
+it.each(["promote", "retire"] as const)("临时槽 %s 短暂占用只恢复同一次改名，不重放读取或调度", async (stage) => {
+	const { root, path, scratch, before, input, receipt, history, calls, verify } = await fixture();
+	const snapshots: string[] = [];
+	blockMove(scratch, stage, stage === "promote" ? "EPERM" : "EBUSY", async (from) => {
+		await expect(acquireFamily(root, sessionId, path)).rejects.toThrow(/writer/);
+		snapshots.push(await fs.readFile(join(from, "owner"), "utf8"));
+	});
+	if (process.platform !== "win32") {
+		await expect(verify()).rejects.toThrow(/rename/);
+	} else {
+		await expect(verify()).resolves.toMatchObject([{ id: sessionId, firstMessage: "seed" }]);
+		expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	}
+	expect(snapshots).toHaveLength(1);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
+	const reopened = await openQueue(root, {}, path);
+	onTestFinished(() => reopened.host.close());
+	expect(reopened.session.readHistory()).toEqual(history);
+	expect(await reopened.session.prompt(input)).toMatchObject({ status: "completed", turnId: receipt.turnId });
+	expect(reopened.calls).toEqual([]);
+});
+
+it("退休被短时占用时不重复执行离线回调，失败仍可交锁", async () => {
+	const { root, path, scratch, before } = await fixture();
+	const seen: string[] = [];
+	blockMove(scratch, "retire", "EACCES");
+	const value = readFamily(root, familyKey(sessionId), {}, async (copy) => {
+		seen.push(copy);
+		return "snapshot";
+	});
+	if (process.platform === "win32") await expect(value).resolves.toBe("snapshot");
+	else await expect(value).rejects.toMatchObject({ code: "EACCES" });
+	expect(seen).toEqual([join(scratch, "backup.sqlite")]);
+	expect(await files(path)).toEqual(before);
+	expect(await readDurableHistory(root, sessionId, path)).toHaveLength(2);
+});
+
+it.each(["promote", "retire"] as const)("临时槽 %s 改名等待期间目标出现，必须保留占用者且不交付", async (stage) => {
+	const { path, scratch, before, verify } = await fixture();
+	let blocker = "";
+	blockMove(scratch, stage, "EPERM", async (_from, to) => {
+		blocker = to;
+		await fs.mkdir(to);
+	});
+	await expect(verify()).rejects.toMatchObject({ code: process.platform === "win32" ? "EEXIST" : "EPERM" });
+	expect(await fs.readdir(blocker)).toEqual([]);
+	expect(await files(path)).toEqual(before);
+});
+
+it.each(["owner", "directory", "placeholder", "source", "lock", "unknown"])(
+	"晋级占用期间 %s 被替换时不能重用或自动清理",
+	async (change) => {
+		const { root, path, scratch, verify } = await fixture();
+		let staging = "";
+		blockMove(scratch, "promote", "EPERM", async (from) => {
+			staging = from;
+			if (change === "unknown") return fs.writeFile(join(from, "keep"), "not owned");
+			if (change === "lock") return fs.link(join(dirname(path), "writer.lock"), join(root, "duplicate-lock"));
+			if (change === "directory") {
+				const old = join(root, "prior");
+				await fs.rename(from, old);
+				await fs.mkdir(from);
+				for (const file of await fs.readdir(old)) await fs.rename(join(old, file), join(from, file));
+				return;
+			}
+			const target =
+				change === "owner" ? join(from, "owner") : change === "placeholder" ? join(from, "restore.sqlite") : path;
+			await fs.rename(target, join(root, "original"));
+			await fs.copyFile(join(root, "original"), target);
+		});
+		await expect(verify()).rejects.toThrow(
+			process.platform === "win32"
+				? /Changed Durable|alias rejected|unowned Durable|source changed/
+				: "rename EPERM",
+		);
+		if (change === "lock") expect((await fs.lstat(join(root, "duplicate-lock"))).nlink).toBe(2);
+		expect(await fs.readdir(staging)).toContain("owner");
+		await expect(fs.lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
+	},
+);
+
+it("取消晋级等待不会复制数据、覆盖目标或取消后续读取", async () => {
+	const { root, path, scratch, before, verify } = await fixture();
+	const cancellation = new AbortController();
+	blockMove(scratch, "promote", "EPERM", async () => cancellation.abort(new Error("cancel promotion")));
+	await expect(verify(cancellation.signal)).rejects.toThrow(
+		process.platform === "win32" ? "cancel promotion" : "rename EPERM",
+	);
+	expect(await files(path)).toEqual(before);
+	expect(await listDurableSessions(root)).toMatchObject([{ firstMessage: "seed" }]);
+});
+
+it("还原目标被另一族的硬链接替换时，拒绝在目标上执行 SQLite 备份", async () => {
+	const { root, path, before, verify, scratch } = await fixture();
+	const other = await acquireFamily(root, "unrelated");
+	onTestFinished(() => other.release());
+	const db = new DatabaseSync(other.path);
+	try {
+		db.exec("CREATE TABLE other (value TEXT); INSERT INTO other VALUES ('untouched')");
+	} finally {
+		db.close();
+	}
+	await other.publish();
+	await other.release();
+	const original = await files(other.path);
+	const digest = async () =>
+		createHash("sha256")
+			.update(await fs.readFile(other.path))
+			.digest("hex");
+	const beforeDigest = await digest();
+	fault.afterBackup = async (target) => {
+		if (basename(target) !== "backup.sqlite") return;
+		const restore = join(scratch, "restore.sqlite");
+		await fs.unlink(restore);
+		await fs.link(other.path, restore);
+	};
+	await expect(verify()).rejects.toThrow();
+	expect(await digest()).toBe(beforeDigest);
+	expect(await files(other.path)).toEqual(original);
+	expect(await files(path)).toEqual(before);
+	expect((await fs.lstat(join(scratch, "restore.sqlite"))).nlink).toBe(2);
+});
+
+it.each(["interrupt", "corrupt", "mismatch"])("还原 %s 不交付结果，临时副本回收后原会话可读取和续问", async (stage) => {
+	const { root, path, before, verify, calls, history } = await fixture();
+	fault.afterBackup = async (target) => {
+		if (basename(target) !== "restore.sqlite") return;
+		if (stage === "interrupt") throw new Error("restore interrupted");
+		if (stage === "corrupt") return fs.writeFile(target, "not a database");
+		// 只改不参与完整性检查的 application_id，避免可写打开引发 WAL/SHM 重建。
+		const bytes = await fs.readFile(target);
+		bytes.writeUInt32BE(47, 68);
+		await fs.writeFile(target, bytes);
+	};
+	await expect(verify()).rejects.toThrow(
+		stage === "interrupt" ? /restore interrupted/ : stage === "corrupt" ? /database|malformed/i : /backup mismatch/,
+	);
+	expect(await files(path)).toEqual(before);
+	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	fault.afterBackup = undefined;
+	await expect(verify()).resolves.toMatchObject([{ id: sessionId, firstMessage: "seed" }]);
+	expect(calls).toHaveLength(1);
+	const reopened = await openQueue(root, {}, path);
+	onTestFinished(() => reopened.host.close());
+	expect(reopened.session.readHistory()).toEqual(history);
+	expect(await reopened.session.prompt({ messageId: "new", text: "next" })).toMatchObject({ status: "completed" });
+	expect(reopened.calls).toHaveLength(1);
+});
+
+it("退休等待期间原族增添相邻文件，不得交付之前的快照", async () => {
+	const { scratch, verify, path } = await fixture();
+	const adjacent = `${path}-journal`;
+	blockMove(scratch, "retire", "EBUSY", async () => fs.writeFile(adjacent, "unexpected", { flag: "wx" }));
+	await expect(verify()).rejects.toThrow(process.platform === "win32" ? /source changed/ : "rename EBUSY");
+	expect(await fs.readFile(adjacent, "utf8")).toBe("unexpected");
+});
+
+it("非短时错误不重试，保留临时空占位但下一轮仍能使用原族", async () => {
+	const { scratch, verify, root, path, before } = await fixture();
+	blockMove(scratch, "promote", "EXDEV");
+	await expect(verify()).rejects.toMatchObject({ code: "EXDEV" });
+	const name = (await fs.readdir(root)).find((item) => item.includes(".preparing-"));
+	if (!name) throw new Error("Missing staging directory");
+	const staging = join(root, name);
+	for (const file of await fs.readdir(staging))
+		if (file !== "owner") expect((await fs.lstat(join(staging, file))).size).toBe(0);
+	await expect(verify()).resolves.toMatchObject([{ id: sessionId }]);
+	expect(await files(path)).toEqual(before);
+});
+
+it("持续占用时退休失败仍保留有效凭据，释放后下次读取可核验回收", async () => {
+	const { scratch, verify, before, path } = await fixture();
+	fault.move = async (from) => {
+		if (from === scratch) throw Object.assign(new Error("still busy"), { code: "EPERM" });
+	};
+	await expect(verify()).rejects.toThrow("still busy");
+	expect(await fs.readdir(scratch)).toEqual(["owner"]);
+	expect(await files(path)).toEqual(before);
+	fault.move = undefined;
+	await expect(verify()).resolves.toMatchObject([{ firstMessage: "seed" }]);
+	await expect(fs.lstat(scratch)).rejects.toMatchObject({ code: "ENOENT" });
+});

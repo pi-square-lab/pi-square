@@ -9,6 +9,7 @@ import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@tengen/runtime-core/conversation";
+import { ownershipRow } from "../durable-catalog/ownership.js";
 import type { DurableEvent } from "../durable-protocol/index.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
 
@@ -17,14 +18,16 @@ function unavailable(): never {
 }
 
 /** 一代只交付一次 Session 句柄。断开后必须由 RuntimeHost 重新路由，旧句柄永不改绑。 */
-export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean = () => true) {
+export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean = () => true, retainOwnership = false) {
 	let delivered = 0;
 	let observing: Promise<void> | undefined;
 	const turnDeadline = () => Date.now() + 30 * 60_000;
 	const listeners = new Set<(event: SessionEvent) => void>();
+	peer.signal.addEventListener("abort", () => listeners.clear(), { once: true });
 	let view: View;
 	let version: number | undefined;
 	let active = false;
+	let released = false;
 	let used = false;
 	let pending: Promise<void> | undefined;
 	let dirty = false;
@@ -57,7 +60,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		return pending;
 	}
 	function deliver(position: number, body: unknown) {
-		if (!active || position <= delivered) return;
+		if (!active || !isCurrent() || position <= delivered) return;
 		if (
 			!record(body) ||
 			body.schemaVersion !== 1 ||
@@ -135,6 +138,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			await peer.settled();
 			await observing;
 			await refresh();
+			peer.signal.throwIfAborted();
 			return result.value as T;
 		} finally {
 			signal?.removeEventListener("abort", cancel);
@@ -154,8 +158,9 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	async function dispose() {
 		active = false;
 		listeners.clear();
-		if (!peer.signal.aborted && !(await peer.request("session.release", {})).accepted)
-			throw new Error("Worker release rejected");
+		if (peer.signal.aborted) return;
+		if (!(await peer.request("session.release", {})).accepted) throw new Error("Worker release rejected");
+		released = true;
 	}
 	function assembly(): RuntimeHostSessionAssembly {
 		const mode = (value: RuntimeSessionInputQueueMode) => {
@@ -171,6 +176,15 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			lifecycle: { sessionId: scope.family, agentId: scope.agentId, sessionPath: current().path, dispose },
 			workspaceView: { readWorkingDirectory: () => scope.cwd },
 			configurationController: { setSteeringMode: mode, setFollowUpMode: mode },
+			contextController: current().compaction
+				? {
+						readState: () => current().compaction ?? unavailable(),
+						compact: unavailable,
+						summarize: unavailable,
+						abortCompaction: unavailable,
+						setAutoCompactionEnabled: unavailable,
+					}
+				: undefined,
 			executionController: {
 				isBusy: () => current().busy,
 				reconfigure(update) {
@@ -218,6 +232,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 				},
 				eventStream: {
 					subscribe(handler) {
+						if (!active || !isCurrent() || peer.signal.aborted) throw new Error("Retired Worker");
 						listeners.add(handler);
 						return () => listeners.delete(handler);
 					},
@@ -305,11 +320,14 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		},
 	};
 	function activeFamily() {
-		if (!active || !view) return undefined;
-		const projection = current();
+		// 业务口撤权不能证明物理写者已退出。在监督口确认交锁前，用最后核实的族根排除离线抢锁。
+		if (released || !view || (!retainOwnership && !active)) return undefined;
+		const available = () => active && !gap && !peer.signal.aborted && isCurrent();
+		const projection = retainOwnership && !available() ? view : current();
 		if (!projection.rows) throw new Error("Missing Worker directory");
 		return {
-			rows: structuredClone(projection.rows),
+			rows: available() ? structuredClone(projection.rows) : projection.rows.map(ownershipRow),
+			...(retainOwnership && { available }),
 			read(id: string) {
 				if (id !== scope.family) throw new Error("Inactive branch history unavailable");
 				return projectConversationDocumentHistory(current().document);

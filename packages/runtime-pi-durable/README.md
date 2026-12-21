@@ -16,11 +16,13 @@
 - `listDurableSessions(directory, { activeFamilyPaths?, ownershipOnly?, signal?, maxBytes?, onUnavailable? })` 仅枚举受管根下格式已发布的族。返回 `SessionHistoryInfo` 加 `familyId`、`familyPath`、`conversationId` 和投影 `revision`。目录名是根 ID 摘要，原 `format.json` 与 `tengen.owner` v1 共同确认物理文件、Conversation 与分支；不新增索引文件或回写旧库。只接受根目录内一个路径分量、不与真实文件冲突的逻辑分支。默认情况下，不认识的 `.pi`、已发布目录损坏、别名、额外无主 Conversation、重复 ID、超前版本、无法核实的父边、无合法所属 Task 的子会话和争写均报错，不交给 Kernel。
 - 仅逐族展示时可显式提供 `onUnavailable({ familyPath, reason })`。`busy`（已有写者）与 `invalid`（归属或内容不可信）只报告，不交付该族。`capacity` 表示超额；若非 `ownershipOnly`，`maxBytes` 在此模式下仅限预览，另按重开时的实际磁盘余量做独立归属核验。核验成功只交付 `revision: 0` 的只读归属摘要；空间仍不足则不交付该族。调用方必须将报告与返回行按 `familyPath` 一起核对，缺失行不是身份可用的证据，无法排除冲突时不能开写、新建、改名或删除。跨族或族内重复身份、路径冲突、取消、根目录错误及回调异常仍会拒绝整个调用。
 - `ownershipOnly: true` 只读可信归属和创建时间，不打开 Harness、不投影历史；`modifiedAt` 取创建时间，`firstMessage` 和 `revision` 分别是空串和 0 的占位值，不能用于预览或翻页。与重开一样按实际余量预检，显式 `maxBytes` 仍生效。
+- `listBoundDurableSessions(directory, binding, options?)` 在同一个静止副本中先匹配物理根 `tengen.owner` 的 `cwd`、`agentId`、`revision`，再判断能否投影内容。`binding: DurableOfflineBinding` 由受信宿主签发，其中 `revision` 是不透明的主体和端点等配置修订，不是列表行的数字文档修订。`BoundDurableSessionInfo` 仅新增 `bound: boolean`；不匹配即只返回 `bound: false` 的无正文归属行，不返回持久化的绑定修订。`bound: true` 也不能替代当前宿主授权。精确读取根路径用 `readBoundDurableHistory(directory, sessionId, path, binding)`，绑定不符直接拒绝，不按路径猜测分支路由。原有未绑定入口不检查这些宿主配置，受限界面不能用其兜底。
 - 已知活跃族按物理绝对路径通过 `activeFamilyPaths` 排除；调用端另向持有租约的 Worker 请求其在线快照并复核跨源冲突。离线扫描逐族串行持有原租约，不保证多族的原子快照。重开已有会话也先在隔离副本上复核归属，再获取宿主绑定、打开可写源库。原有绑定版本、Task 和 Operation 核验仍在执行前生效。
 - `createDurableSessionBackend(...).createAssembly(...)` 在通用装配之外提供同步 `familyRows(): readonly DurableSessionInfo[]`，仅持锁时可用。根和全部已核验分支共同返回，Task 所有的子会话不列出。当前会话由已提交投影提供修订、名称和预览，其他成员仅提供与 `ownershipOnly` 一致的归属行。打开时重建，Fork 提交成功后追加；不另连数据库、不记录第二份目录。返回数组与行均冻结；缺少可信归属、Fork 未决、会话失效或关闭后拒绝读取，不能猜测只剩当前会话。
 - `readDurableHistoryWindow(directory, sessionId, path, { forks?, offset?, limit?, query?, revision?, signal?, maxBytes? })` 只检索消息可见文本和压缩摘要。按从旧到新的命中位置取页，默认 40、最多 128 条；下一页需保留原身份、查询和修订，使用 `nextOffset`。超出 256 KiB 的单行由 `deferred` 报告命中位置、`entryId` 和大小，按相同查询、`revision`、该 `offset`、`limit: 1` 和 `includeLargeEntry: true` 取回。`attachments` 按 Entry ID 返回附件引用，不访问引用指向的文件。投影按 Pi 页重建，保留同轮关联与并行工具次序，不复用 JSONL 偏移；每次查询仍扫描完整历史，单条大消息、关联元数据和完整导出不保证常量内存。只读列表或历史不使用生产插件、模型、调度和旧队列旁路。
 - 临时目录与受信根同域，每次按完整主库、WAL、SHM、journal 文件集总量的三倍加 1 MiB 预检磁盘，离线默认预算 512 MiB；写者重开按实际余量预检。核对复制前后及交付前的源身份、大小和修改时间，支持协作式取消；SQLite 同步检查不可抢占。复制前在唯一暂存目录排他预留空文件、登记凭据和文件身份，再原子晋级到固定恢复目录。正常返回、异常和取消时按身份清理；进程强退后由下一次同族排他获取核对凭据后回收。删除全部数据后将目录原子移出恢复位置，再注销凭据。登记或注销中断仅可能在旁边留下空占位文件、空目录或凭据，不阻塞原族；不自动删除这些无凭据残留。固定恢复位置内若凭据缺失、出现未知文件或物理身份不符则保留并拒绝。仅支持可信本机目录、合作写者和可写的控制锁，不抵抗恶意进程并发替换文件。
-- `verifyDurableFamilyBackup(directory, familyId, familyPath, { signal?, maxBytes? })` 把一致备份还原到另一份不可路由的全新库，比较 SQLite 完整性、两份全库字节摘要及全部可见分支目录。返回还原验证后的列表，随后回收两份副本；不是持久备份、原地回滚或外部收据、插件制品的迁移工具。
+- 临时槽晋级或退休遇到 Windows `EPERM`、`EBUSY`、`EACCES` 时，仅对该次改名额外尝试至多四次（依次等待 10、20、30、40 ms）。每次须重新确认控制事务和族身份、原目录、凭据和空占位文件集、目标空缺；晋级还须确认取消状态和源文件集。退休后再次核验源文件集，才可交付结果。持续失败时晋级旁只留空预留及元数据，退休时固定槽保留凭据供下次排他读取核对。不重放备份、读取回调、模型请求或正式族发布。
+- `verifyDurableFamilyBackup(directory, familyId, familyPath, { signal?, maxBytes? })` 把一致备份还原到另一份不可路由的全新库，比较 SQLite 完整性、两份全库字节摘要及全部可见分支目录。源副本、备份和还原目标写入前均复核原空文件和相邻文件身份，损坏或目标被替换时拒绝。返回还原验证后的列表，随后回收两份副本；不是持久备份、原地回滚或外部收据、插件制品的迁移工具。见[真实 SQLite 与故障注入](test/scratch-recovery.test.ts)。
 - [S6](../../docs/agent/durable-runtime/07-session-migration.md) 的无损转换不开放。Pi 1.10.0 的 `EntryDraft` 不允许指定 `id`、`conversationId`、`byTaskId`，`Conversation.submit` 不提供完整历史树与任务归属导入合同。不得以复制正文、重提模型请求或改写内部表模拟迁移。旧会话继续走原归属，停用新建入口不改变已有 Durable 会话的格式；无兼容写者时保持只读，保留族目录、标记、库及全部相邻文件与外部收据。
 
 ## 失败与恢复
@@ -31,6 +33,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 ### 可选隔离装配
 
+- `product.acceptsPrompt` 可选，用于按固定产品能力在持久准入前同步拒绝不支持的请求，覆盖忙时排队、直接发送和等待发送。不得在此启动工具、请求模型或执行异步授权。已提交输入仍按原 ID 和摘要核实回执。
 - `product.acquire` 原子取得当前 Snapshot 和模型租约，`catalog` 只是声明上限；产品在请求帧内提供真正的执行者和权限。`committedTool` 只在原 Task 成功提交后应用已校验的效果。`takeContinuationKey` 给出产品决定的幂等键，后端仅存摘要。`restore` 须重建原版，不能用当前配置按名代替。宿主只应传入已校验、可持久化的消息附件和产品 metadata，不得放入凭证或授权票据。
 - 通过 `RuntimeHost` 的 `removeQueuedMessageAsync`、`recallQueuedMessageAsync`、`reorderQueuedMessagesAsync`、`queueSessionContextCompactionAsync`、`clearQueueAsync` 等待提交。可传读取的 `revision`；过期或失败不得改走同步入口。`attachControl` 向受信宿主提供 `read/change/forceStop/reconcile`。清空中断只核销原 ID 集合。摘要拒绝不产生压缩记录，排队压缩失败回执不阻止后续输入；核销或存储故障不能按摘要拒绝处理。
 - `forks` 由可信目录分配和解析逻辑路径；根的一层 Fork 使用同库原生父边和原租约，源和分支串行打开。分支不继承受管操作和子任务绑定。`children` 由原生后台 Task 持有子会话，按独立授权、模型和预算执行。宿主以 `onNotify` 收取已认领批次，可用 `onNotifyError` 处理投递失败；原成功结果可独立查询。重开不重发未核实的子模型或工具。

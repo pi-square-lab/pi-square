@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { RuntimeHost } from "@tengen/runtime-core";
 import { recordBatchProjectCreated } from "../app-monitor/app-monitor-service.js";
@@ -16,7 +16,13 @@ import {
 	isTaskRunning,
 	removeFromPending,
 } from "./batch-task-executor.js";
-import { clearAllTaskStates, deleteTaskState, recoverRunningTasks } from "./batch-task-state.js";
+import {
+	clearAllTaskStates,
+	deleteTaskState,
+	getTaskState,
+	isManagedBatchSessionPath,
+	recoverRunningTasks,
+} from "./batch-task-state.js";
 import {
 	type BatchProject,
 	type BatchSkillRef,
@@ -179,6 +185,30 @@ function assertUpdateProjectInput(value: unknown): asserts value is UpdateBatchP
 
 const log = getAppLogger("batch-service");
 
+/** 只有普通 JSONL 及其附属文件可随旧批量项目清理；未登记的族和创建预留不能靠递归删除绕过授权。 */
+async function assertProjectSessionsRemovable(project: BatchProject): Promise<void> {
+	const protectedSession = () =>
+		new BatchTaskServiceError("BATCH_PROJECT_SESSION_PROTECTED", "Batch session does not support delete.", {
+			projectId: project.id,
+		});
+	if (project.tasks.some((task) => isManagedBatchSessionPath(task.sessionPath))) throw protectedSession();
+	const directory = join(project.id, ".tengen", "sessions");
+	try {
+		if (!(await lstat(directory)).isDirectory()) throw protectedSession();
+		const files = await readdir(directory, { withFileTypes: true });
+		for (const file of files) {
+			if (
+				!file.isFile() ||
+				!/(?:\.jsonl(?:\.(?:owner\.)?lock)?|\.snapshot\.json|^agent-(?:modes|bindings)\.json)$/i.test(file.name)
+			)
+				throw protectedSession();
+		}
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+		throw error;
+	}
+}
+
 export class BatchTaskService {
 	constructor(private readonly getRuntime: () => RuntimeHost) {}
 
@@ -257,6 +287,7 @@ export class BatchTaskService {
 				taskIds: activeTaskIds,
 			});
 		}
+		await assertProjectSessionsRemovable(project);
 		await deleteProjectStorage(projectId);
 		return this.result(
 			projectId,
@@ -372,8 +403,10 @@ export class BatchTaskService {
 				await abortTaskExecutor(projectId, task.id, runtime);
 			}
 		}
-		for (const task of project.tasks) {
-			await this.deleteSessionIfPresent(task, runtime);
+		const stopped = await this.requireProject(projectId);
+		await assertProjectSessionsRemovable(stopped);
+		for (const task of stopped.tasks) {
+			await this.deleteSessionIfPresent(task.sessionPath, runtime);
 		}
 		await clearAllTaskStates(projectId);
 		await resetProjectFiles(projectId);
@@ -518,17 +551,20 @@ export class BatchTaskService {
 		if (isTaskRunning(task.id) || isTaskQueued(task.id)) {
 			await abortTaskExecutor(projectId, task.id, runtime);
 		}
-		await this.deleteSessionIfPresent(task, runtime);
+		// 首次改名尚未结束就停止时，入口快照仍是 pending；中止写回的身份才是清理依据。
+		const latest = await getTaskState(projectId, task.id);
+		await this.deleteSessionIfPresent(latest?.sessionPath ?? task.sessionPath, runtime);
 		await deleteTaskState(projectId, task.id);
 		await resetTaskFiles(projectId, task.id);
 	}
 
-	private async deleteSessionIfPresent(task: BatchTask, runtime: RuntimeHost): Promise<void> {
-		if (!task.sessionPath) return;
+	private async deleteSessionIfPresent(sessionPath: string | undefined, runtime: RuntimeHost): Promise<void> {
+		if (!sessionPath) return;
 		try {
-			await runtime.deleteSession(task.sessionPath);
-		} catch {
-			// Session may already be gone.
+			await runtime.deleteSession(sessionPath);
+		} catch (error) {
+			// 旧 JSONL 可能已被单独清理；受管会话拒绝删除时不能继续擦除任务绑定和产物。
+			if (isManagedBatchSessionPath(sessionPath)) throw error;
 		}
 	}
 

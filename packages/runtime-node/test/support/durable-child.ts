@@ -15,27 +15,35 @@ if (import.meta.main) {
 	const { register } = await import("tsx/esm/api");
 	const unregister = register();
 	const { createDurableIpc, createDurablePeer } = await import("../../src/durable-protocol/index.js");
-	const { createDurableSupervisor, guardDurableParent, readDurableHostInput } = await import(
+	const { createDurableSupervisor, guardDurableParent, readDurableHostInput, readDurableWorkerInput } = await import(
 		"../../src/durable-supervisor/index.js"
 	);
 	const [mode, directory] = process.argv.slice(2);
 	const role = process.env.TENGEN_DURABLE_ROLE;
-	const serving = mode === "bootstrap" ? await import("../../src/durable-session/children.js") : undefined;
+	const serving = ["bootstrap", "bootstrap-both", "bootstrap-worker-only"].includes(mode)
+		? await import("../../src/durable-session/children.js")
+		: undefined;
 	await unregister();
 	if (serving) {
 		const { serveDurableHost, serveDurableWorker } = serving;
-		if (role === "host") {
-			const bytes = await readDurableHostInput();
-			const expected = bootstrapSample(Number(process.env.TENGEN_DURABLE_EPOCH));
+		const host = role === "host";
+		if (mode === "bootstrap-both" || (host ? mode === "bootstrap" : mode === "bootstrap-worker-only")) {
+			const [consume, wrong] = host
+				? [readDurableHostInput, readDurableWorkerInput]
+				: [readDurableWorkerInput, readDurableHostInput];
+			const rejected = async (read: () => Promise<Uint8Array>) =>
+				read().then(
+					() => false,
+					() => true,
+				);
+			if (!(await rejected(wrong))) process.exit(73);
+			const bytes = await consume();
+			const expected = bootstrapSample(Number(process.env.TENGEN_DURABLE_EPOCH) + (host ? 0 : 128));
 			if (bytes.length !== expected.length || bytes.some((byte, i) => byte !== expected[i])) process.exit(71);
 			bytes.fill(0);
-			if (
-				await readDurableHostInput().then(
-					() => true,
-					() => false,
-				)
-			)
-				process.exit(72);
+			if (!(await rejected(consume))) process.exit(72);
+		}
+		if (host) {
 			serveDurableHost(groupScope, {
 				attach() {
 					throw new Error("Unexpected session");

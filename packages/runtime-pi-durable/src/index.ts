@@ -8,11 +8,15 @@ export type { DurableControl, DurableQueueChange } from "./queue-control.js";
 export { verifyDurableFamilyBackup } from "./storage/backup.js";
 export { isDurableFamilyReserved } from "./storage/lease.js";
 export {
+	type BoundDurableSessionInfo,
 	type DurableHistoryOptions,
 	type DurableHistoryWindow,
+	type DurableOfflineBinding,
 	type DurableOfflineOptions,
 	type DurableSessionInfo,
+	listBoundDurableSessions,
 	listDurableSessions,
+	readBoundDurableHistory,
 	readDurableHistory,
 	readDurableHistoryWindow,
 } from "./storage/offline.js";

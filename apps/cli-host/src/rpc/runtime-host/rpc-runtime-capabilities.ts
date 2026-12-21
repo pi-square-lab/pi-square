@@ -4,6 +4,7 @@ import { createHostBashExecutor } from "@tengen/coding-agent/host-services";
 import {
 	CodingAgentRpcBashCapability,
 	RPC_FULL_SESSION_PROFILE,
+	RPC_IM_SESSION_PROFILE,
 	type RpcSessionCapabilities,
 } from "@tengen/coding-agent/rpc";
 import { InitializationRollbackScope, RetryableCleanup } from "@tengen/runtime-core";
@@ -25,6 +26,11 @@ const controlledProfile = Object.freeze({
 		"get_session_stats",
 		"set_session_name",
 	] as const),
+});
+
+const imTextProfile = Object.freeze({
+	...RPC_IM_SESSION_PROFILE,
+	commands: Object.freeze(["prompt", "abort", "get_state"] as const),
 });
 
 function unavailable(): never {
@@ -62,7 +68,7 @@ export async function createRpcRuntimeCapabilities(
 					readShellCommandPrefix: () => bootstrap.settingsManager.getShellCommandPrefix(),
 				});
 		const adapter =
-			options.backend === "im"
+			options.backend === "im" && !controlled
 				? createImRpcSessionAdapter({
 						sessionHost: assembly.sessionHost,
 						runtime: assembly.runtime,
@@ -72,7 +78,13 @@ export async function createRpcRuntimeCapabilities(
 						disposeSessionResources: false,
 					})
 				: new CliRpcSessionAdapter({
-						profile: controlled ? controlledProfile : RPC_FULL_SESSION_PROFILE,
+						profile:
+							options.backend === "im"
+								? imTextProfile
+								: controlled
+									? controlledProfile
+									: RPC_FULL_SESSION_PROFILE,
+						textOnlyBridge: options.backend === "im" && controlled,
 						sessionHost: assembly.sessionHost,
 						runtime: assembly.runtime,
 						resourceLoader: bootstrap.resourceLoader,
@@ -123,7 +135,10 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 		this.profile = adapter.profile;
 		if (controlled) {
 			this.turn = { ...adapter.turn, steer: async () => unavailable(), followUp: async () => unavailable() };
-			this.state = { ...adapter.state, readState: async () => unavailable() };
+			this.state =
+				adapter.profile === imTextProfile
+					? adapter.state
+					: { ...adapter.state, readState: async () => unavailable() };
 			this.session = {
 				...adapter.session,
 				newSession: async () => unavailable(),
@@ -149,7 +164,8 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 	}
 
 	async initialize(input: Parameters<RpcSessionCapabilities["initialize"]>[0]): Promise<void> {
-		if (this.controlled && input.hostBridge) throw new Error("Controlled CLI does not support a host bridge");
+		if (this.controlled && input.hostBridge && this.profile !== imTextProfile)
+			throw new Error("Controlled CLI does not support a host bridge");
 		if (!this.assembly.worker)
 			await this.assembly.sessionHost.initializeExtensions({
 				uiContext: input.uiContext,
