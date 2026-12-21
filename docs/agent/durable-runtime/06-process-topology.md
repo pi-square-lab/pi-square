@@ -42,3 +42,30 @@
 [S0 实测](09-baseline-evidence.md) 中，Electron 45.7.0 的 Node 模式、未打包的独立 Main 与 `utilityProcess` 均可完成 SQLite 建库及离线读取，但 [Desktop 主构建](../../../apps/desktop/vite.main.config.ts) 为兼容 undici 显式替换了 `node:sqlite`。Worker 必须以独立构建入口保留真实内置模块，不能照搬 Main 别名，也不因 Node 模式通过就删除原替身。安装制品中必须在实际 Worker 完成建库、关闭、重开及读回。
 
 增加构建与安装烟测：子进程入口、SQLite、资源路径、签名/打包、启动握手、异常退出和升级后旧进程识别。出现泄漏或权限回退时停止新分配，回收本批进程；仅在完成写者交接后回退到同格式的已验证版本。
+
+## M3 隔离实施与实测（2026-12-21）
+
+**边界：只完成受管进程基础与隔离装配，生产多进程未放行。** 以 `6fa331c` 为 M2 对照，版本、性能、命令和门禁见[验收记录](10-m3-evidence.md)。没有变更原 Kernel 的默认选择、插件 SDK 或 UI。不能把 CLI 离线安装和 Desktop 暂存烟测等同于全部生产宿主验收。
+
+### 进程与数据流
+
+- [监督器](../../../packages/runtime-node/src/durable-supervisor/index.ts)只接受受信绝对入口，最小环境、空 `execArgv`、独占 fork IPC；先 Host 后 Worker，每组一个根族、一个 Worker。旧进程必须收到 `exit` 或确定根本没有创建 PID。断连、心跳超时、发出 kill 均不算交锁。默认三次显式重启，100 ms 指数退避、封顶 30 s；并发同角色合并，不重放命令。Host 失联同时退休 Worker，不能只把 Worker 重新接到本机工具。
+- [进程连接](../../../packages/runtime-node/src/durable-session/processes.ts)沿用 S4 握手、截止时间、方向和授权。先绑定 Host 的 Worker 代次再允许打开。父进程只中继配对的能力帧，不解析物理执行结果；Worker 经原 `createDurableSessionBackend` 装配，仍由 Pi 调度。会话身份、工作区、主体和绑定修订不来自模型。Host 持有模型凭证、S1 系统能力及 S4 操作收据；[模型代理](../../../packages/runtime-node/src/durable-session/model.ts)只传目录键、上下文及受限选项，禁止 Worker 指定端点、凭证和重试策略。
+- [控制端](../../../packages/runtime-node/src/durable-session/control.ts)与 [Worker](../../../packages/runtime-node/src/durable-session/worker.ts)透传提示、排队、重提、继续、取消、队列命令、改名、模型选择、分支和历史。同步读使用 Worker 提供的可重建视图，不取得同库写者。事件与命令共用提交水位；丢失提交需要重订，按原 Entry 和 Turn 在新视图中补交，不按增量猜消息。保留最近两轮有界边界和提交引用，不缓存可执行消息。过旧的观察缺口要求重新打开，不能把终态静默丢掉后报成功。
+- `session.view`、`model.event`、`session.cancelWait` 使用有序通道的独立数据序号；不淘汰或清空物理操作去重表。普通请求 64 槽，等待撤销单独计数，查询与控制有保留槽。等待取消与中止实际轮次不同；重订期间中止仍可发送。命令等待 30 分钟不代表外部效果的终止期限。`reconcile` 只交给原 Backend 控制口：未知不接受确认，可信终态也须原 ID 和状态一致；确认不覆盖已中断的历史、不解除 Inbox 冻结。
+
+### 已验证的故障窗口
+
+| 场景 | 结果与证据 |
+| --- | --- |
+| 争写、启动、排空、父进程消失 | [真实子进程监督](../../../packages/runtime-node/test/durable-supervisor.test.ts)：版本和代次不兼容、无响应、阻塞退出、强退、重启冲突及熔断。Windows 父 IPC 断开能走清理；硬杀父进程只证明两 PID 消失和 SQLite 写权可重取，不保证 JS 清理回调。 |
+| Worker 持久挂起后强退 | [三进程流程](../../../packages/coding-agent/test/durable-backend/processes.test.ts)：带附件，产品门 → 审批 → Host S1 沙箱读取 → 原 Task 挂起。替换源文件后杀 Worker，重开从原操作返回旧内容，只有一次审批、一次物理启动、一条工具结果；拒绝审批时零启动。 |
+| Host 被杀 | 新代可看中断历史，按原键查询为 `unknown`，拒绝继续和新输入。受控外部终态到达，错误 ID、错误状态仍拒绝；核实成功且明确确认后，下一输入仍排队，显式恢复才请求模型。 |
+| 重复、背压与换代 | [私有协议回归](../../../packages/runtime-node/test/durable-session.test.ts)及上述三进程流程：4100 帧、满载后 63 个等待撤销与活动轮中止、64 个等待与释放、31 秒续跑、静默模型撤权、128 个增量后完整正文和终态，旧 scoped view 不得关闭重开后的实例。 |
+| 构建与制品 | [CLI 独立编译](../../../apps/cli-host/scripts/compile-standalone.mjs)打包 Worker、Host、自检入口；[Desktop 暂存](../../../apps/desktop/scripts/durable-package.mjs)复用，Main 别名不变。npm 离线安装与 Electron 45.7.0 暂存目录各验证正常重开、强杀持锁 Worker 后重开、四条消息及 Host 收据。 |
+
+### 未满足的放行条件和回退
+
+1. 不能把单根隔离组当作宿主级共享进程池。生产 Desktop/CLI 组合根、IM、定时、批量和移动端尚未统一使用此分配与交互路径。现有 Renderer 重载、镜像与 IM 合同回归不证明三进程下的旧页审批失效。S4 原插件夹具也不证明所有插件已进入独立 Host。
+2. 普通文本与受管读的证据不能替代全部 SSH、MCP、命令进程组、远端后台任务、真实模型网络与硬撤权矩阵。无界面时未提供的端口明确拒绝。帧上限 128 KiB，控制视图按 16384 个 UTF-16 码元分段，总量最多 16 Mi 个码元；尚不是大历史稀疏投影。不能承诺任意图片、Provider 负载或全部旧同步端口等价。
+3. 无正式签名安装、升级遗留进程及跨平台制品证据。停止显式分配，拒绝旧页交互，按键核对未决效果，等 Worker 退出、核验租约，再收尾 Host。保留执行库、相邻文件和收据；禁止旧 Kernel 接管、双跑、自动补发或进入下一阶段。

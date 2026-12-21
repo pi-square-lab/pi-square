@@ -1,6 +1,6 @@
 # Tengen 持久化 Agent 与多进程宿主实施总计划
 
-**M0、M1、M2 已验证；M2 仅限 S3/S4 隔离验收，到此停止。生产仍用原 Kernel，未启动 S5–S7。** 2026-12-17 更新。原始源码 `cfe4d504`，计划 `6d392b1`，S1 记录 `bb2656d`，S2 起点 `e68d8be`、实现 `6e6081e`，M2 起点 `da429303`、实现 `f352203`、选测 `c1af2fd`。Pi Durable `1.10.0`。架构依据：[长期架构决策](../../adr/durable-agent-host-core.md)与[单队列准入扩展决策](../../adr/durable-inbox-admission.md)。
+**M0、M1、M2 已验证；M3 已实施隔离路径，生产验收阻断。生产仍用原 Kernel，未启动 S7。** 2026-12-21 更新。原始源码 `cfe4d504`，计划 `6d392b1`，S1 记录 `bb2656d`，S2 起点 `e68d8be`、实现 `6e6081e`，M2 起点 `da429303`、实现 `f352203`、选测 `c1af2fd`，M3 对照 `6fa331c`。Pi Durable `1.10.0`。架构依据：[长期架构决策](../../adr/durable-agent-host-core.md)与[单队列准入扩展决策](../../adr/durable-inbox-admission.md)。
 
 > Tengen Runtime 负责控制，**Tengen Durable Backend 是会话适配层**，Pi Durable Harness 负责执行，Host Core 管理真实系统能力与资源。产品策略和插件生态归 Tengen Agent Platform。
 
@@ -10,7 +10,7 @@
 
 **Tengen Durable Backend** 是 Tengen 对 [RuntimeHostSessionBackend](../../../packages/runtime-core/src/runtime-host/session-backend.ts) 合同的实现，也是 Tengen 会话语义与 Pi Durable 公共 API 之间的适配层。Backend 是它对宿主的角色，适配是它的职责。它不是 Pi 官方提供的另一套执行器，**不在它上方或下方再建职责重叠的通用 Tengen Adapter**。现有包名 `@tengen/runtime-pi-durable` 和工厂 `createDurableSessionBackend` 保持不变。
 
-### 当前接入（进程内，M2 仅另有私有 IPC 故障夹具）
+### 当前接入（生产仍为进程内，隔离路径另支持独立 Host 与 Worker）
 
 ```text
 RuntimeHost → RuntimeHostSessionBackend（合同，每个会话只选一个实现）
@@ -28,7 +28,9 @@ RuntimeHost → RuntimeHostSessionBackend（合同，每个会话只选一个实
 | Pi Durable Harness | 推进 Run、Generation、Tool Task，管理 Inbox、等待、检查点与事务提交 | 不决定产品权限，不绕过受管能力直接操作系统 |
 | Host Core | 权限与撤权、凭证、资源配额、物理 Operation、存储位置与写者交接 | 不决定下一轮推理，不把物理操作状态当作 Agent 执行历史 |
 
-### 目标部署（尚未启用）
+[M3 隔离组合](../../../packages/runtime-node/src/durable-session/processes.ts)让控制端持有 Session Ports 代理，Worker 独占原后端与 Harness，Host 提供模型、审批和受管操作。三进程样本、CLI 安装探针与 Desktop 暂存探针不自动装配到用户会话，不能代替完整生产部署。
+
+### 目标部署（尚未在生产启用）
 
 ```text
 Desktop Renderer / CLI / Mobile / IM
@@ -126,14 +128,20 @@ pnpm run test:changed --dry-run --base origin/dev
 pnpm run test:changed --base origin/dev
 ```
 
+## M3 验收与停止点
+
+- **S5**：[进程职责、故障矩阵与未满足项](06-process-topology.md)。验证显式隔离组合的 Worker / Host 强退、父死亡、争写、审批拒绝、迟到结果对账、满载取消及观察缺口。真实 CLI 离线安装和 Electron 暂存探针均能重开原库；没有正式 Desktop 安装、升级和完整跨端证据。
+- **S6**：[共存与回退裁决](07-session-migration.md)。原格式仍由其自身后端处理。临时整库还原不等于永久备份；Pi 公开入口不能保持任意旧树与原任务身份，不实施有损导入。没有更改任何用户目录或新建默认值。
+- **下一步只限 M3**：补齐生产宿主受控装配、跨端审批与真实能力矩阵、目标平台的安装/升级和性能证据，重新独立验收。未通过前不推进后续阶段。复验命令、失败证据与回退清单见 [M3 记录](10-m3-evidence.md)。
+
 ## 进度与决策管理
 
 | 里程碑 | 当前状态 | 谁提供什么证据 | 不通过时 |
 | --- | --- | --- | --- |
 | M0：S0 | 已验证 | `3a55e2d`，Pi 1.10.0 + `ebbd514a` 补丁：[73 项定向验证、独立复审、跨包回归与 Electron 隔离实验](09-baseline-evidence.md) | 仅证明可行性；排他、压缩中途崩溃、产品接线与正式制品仍待验证。保留原 Kernel 默认路由 |
 | M1：S1–S2 | 已验证 | [S1 进程内宿主](02-host-core.md#s1-整体验收)：`fb38521`、`b548cd1`、`c771bb6`，28 文件 360 通过、10 平台跳过。**[S2 隔离验收](03-durable-backend.md#s2-隔离验收记录)**：`6e6081e`，Windows、Node 24.24.0、pnpm 12.29.0，Pi 1.10.0 + `ebbd514a`。RuntimeHost → 模型 → 受管读取 → 模型 → 关闭重开；单队列、争写与交接、存储失败、断连重提。定向 7 文件 72 项通过；两路独立复审、分支回归、CLI 合同与安装包验证通过 | 停止隔离入口、关闭调度并保留原库；代码对照 `e68d8be`，不向 Kernel 转交 Pi 库。未验证真实 Provider、跨平台制品、全部插件和崩溃后未决外部效果的接管。未迁移真实数据，不切换默认路由 |
-| M2：S3–S4 | 已验证 | `f352203`、`c1af2fd`，[隔离验收与复验命令](#m2-隔离验证与停止点)：[产品兼容](04-product-compatibility.md)、[协议与恢复](05-operation-protocol.md)。单 Inbox 提交、后台子任务、原插件与跨进程重开通过 | 仅限隔离装配；不承诺任意外部效果可重放。失去证据时停止准入、保留原库与收据。到此停止，不进入 S5 |
-| M3：S5–S6 | 待实施 | 平台与存储提供进程、性能、迁移演练 | 不修改默认路由 |
+| M2：S3–S4 | 已验证 | `f352203`、`c1af2fd`，[隔离验收与复验命令](#m2-隔离验证与停止点)：[产品兼容](04-product-compatibility.md)、[协议与恢复](05-operation-protocol.md)。单 Inbox 提交、后台子任务、原插件与跨进程重开通过 | 仅限隔离装配；不承诺任意外部效果可重放。失去证据时停止准入、保留原库与收据 |
+| M3：S5–S6 | 阻断 | `6fa331c` 起，隔离实现 `376ae55`，[进程、性能、共存、还原与复审证据](10-m3-evidence.md)。隔离路径通过，正式 Desktop 安装与全宿主接入未验证 | 停止显式分配，按原格式保留历史、库、相邻文件、预留和收据；不改默认路由，不启动 S7 |
 | M4：S7 | 待实施 | 按平台列出实际版本、覆盖面与回退验证 | 暂停放量，按会话格式保留可读性 |
 
 里程碑状态只在本页更新：`待实施 → 进行中 → 已验证` 或 `阻断`。每次更新附提交、依赖版本、测试报告、已知缺口与回退点；长报告独立放置。上游 API、存储和插件风险先由 M0/M1 实测，再按工作包估时，不把早期内核估算当作多进程交付承诺。
