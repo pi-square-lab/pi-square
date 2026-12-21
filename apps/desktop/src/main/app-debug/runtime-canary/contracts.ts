@@ -16,6 +16,9 @@ export const RUNTIME_CANARY_BATCH_PROMPT = "Hold the Desktop process Batch runti
 export const RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH = "runtime-canary/source.md";
 export const RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH = "runtime-canary/pending.md";
 export const RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH = "runtime-canary/failure.md";
+export const RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE = "Runtime Canary Knowledge provider failure";
+export const RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH = "runtime-canary/no-page.md";
+export const RUNTIME_CANARY_KNOWLEDGE_NO_PAGE = "DESKTOP_PROCESS_CANARY_KNOWLEDGE_NO_PAGE";
 export const RUNTIME_CANARY_KNOWLEDGE_COMPLETE = "DESKTOP_PROCESS_CANARY_KNOWLEDGE_COMPLETE";
 
 export const runtimeCanaryProcessingRecordFormatSchema = z.literal("conversation-v2-jsonl");
@@ -32,13 +35,31 @@ export const runtimeCanaryKnowledgeNotificationSchema = z.discriminatedUnion("ty
 	z.object({ type: z.literal("statuses") }).strict(),
 ]);
 
+const processingStarted = z.object({ type: z.literal("processing"), value: z.literal(true) }).strict();
+const processingEnded = z.object({ type: z.literal("processing"), value: z.literal(false) }).strict();
+const statuses = z.object({ type: z.literal("statuses") }).strict();
+// 抛错的批次只执行 finally；正常单批在缓存重建和整轮结束时分别通知一次。
+const failedRound = [processingStarted, processingEnded] as const;
+const completedRound = [processingStarted, statuses, statuses, processingEnded] as const;
+export const providerFailureNotifications = z.tuple(failedRound);
+export const noPageNotifications = z.tuple(completedRound);
+
 export const runtimeCanaryKnowledgeContractSchema = z
 	.object({
 		scans: z
 			.object({
 				success: runtimeCanaryKnowledgeScanSchema,
 				aborted: runtimeCanaryKnowledgeScanSchema,
-				providerFailure: runtimeCanaryKnowledgeScanSchema,
+				providerFailure: z
+					.object({
+						exitCode: z.literal(4),
+						code: z.literal("PLUGIN_ACTION_FAILED"),
+						statusCode: z.literal(500),
+						failureCode: z.literal("AI_TRANSPORT_FAILED"),
+						penalizedFiles: z.literal(0),
+					})
+					.strict(),
+				noPage: runtimeCanaryKnowledgeScanSchema,
 			})
 			.strict(),
 		artifacts: z
@@ -58,23 +79,23 @@ export const runtimeCanaryKnowledgeContractSchema = z
 			.strict(),
 		failure: z
 			.object({
-				sourcePath: z.string().min(1),
-				attempts: z.number().int().positive(),
-				quarantined: z.boolean(),
+				sourcePath: z.literal(RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH),
+				attempts: z.literal(1),
+				quarantined: z.literal(false),
 			})
 			.strict(),
 		monitor: z
 			.object({
-				processingInputTokens: z.number().nonnegative(),
-				processingOutputTokens: z.number().nonnegative(),
-				processingRounds: z.number().int().nonnegative(),
-				filesProcessed: z.number().int().nonnegative(),
-				filesFailed: z.number().int().nonnegative(),
-				manualScanCount: z.number().int().nonnegative(),
+				processingInputTokens: z.number().positive(),
+				processingOutputTokens: z.number().positive(),
+				processingRounds: z.literal(4),
+				filesProcessed: z.literal(1),
+				filesFailed: z.literal(0),
+				manualScanCount: z.literal(4),
 			})
 			.strict(),
-		notifications: z.array(runtimeCanaryKnowledgeNotificationSchema),
-		processingRecordCount: z.number().int().positive(),
+		notifications: z.tuple([...failedRound, ...completedRound]),
+		processingRecordCount: z.literal(4),
 		lifecycle: z
 			.object({
 				desktopRestarted: z.boolean(),

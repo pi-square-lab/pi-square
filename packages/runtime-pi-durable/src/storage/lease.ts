@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants, createWriteStream } from "node:fs";
 import {
 	lstat,
@@ -22,6 +22,10 @@ const FORMAT = "tengen.pi-durable/1";
 const SCHEMA = 3;
 const DEFAULT_LIMIT = 512 * 1024 * 1024;
 const SUFFIXES = ["", "-wal", "-shm", "-journal"];
+
+export class OfflineCapacityError extends Error {}
+export class FamilyBusyError extends Error {}
+export class OwnershipConflictError extends Error {}
 
 export interface CopyOptions {
 	signal?: AbortSignal;
@@ -130,8 +134,11 @@ async function reclaimScratch(scratch: string, expected: string) {
 	}
 	// 清理被强退打断时，留下的数据库仍有归属证据。未知条目不得递归删除。
 	for (const name of names) if (name !== "owner") await unlink(join(scratch, name));
-	await unlink(marker);
-	await rmdir(scratch);
+	// 先释放固定槽，再注销归属。此时只剩凭据，强退不会留下阻塞下次读取的空槽。
+	const retired = `${scratch}.retired-${randomUUID()}`;
+	await rename(scratch, retired);
+	await unlink(join(retired, "owner"));
+	await rmdir(retired);
 }
 
 // 只在静止副本上读取版本。即使 readOnly，SQLite 也可能在相邻目录建立 WAL/SHM。
@@ -149,17 +156,21 @@ async function isolated<T>(
 	const required = source.bytes * (options ? 3n : 1n) + 1024n * 1024n;
 	const space = await statfs(dirname(scratch), { bigint: true });
 	if (!Number.isSafeInteger(maxBytes) || required > BigInt(maxBytes) || required > space.bavail * space.bsize)
-		throw new Error("Insufficient Durable offline capacity");
+		throw new OfflineCapacityError("Insufficient Durable offline capacity");
 	async function unchanged() {
 		signal?.throwIfAborted();
 		if ((await sourceFiles(path)).stamp !== source.stamp) throw new Error("Durable source changed");
 	}
-	await mkdir(scratch, { mode: 0o700 });
+	// 凭据登记完整前不占用固定恢复槽，也不复制任何源数据；半写暂存只含空占位文件和元数据。
+	const staging = `${scratch}.preparing-${randomUUID()}`;
+	await mkdir(staging, { mode: 0o700 });
 	await prepareScratch(
-		scratch,
+		staging,
 		expected,
 		source.files.some(({ suffix }) => suffix === "-journal"),
 	);
+	await requireVacant(scratch);
+	await rename(staging, scratch);
 	try {
 		const copy = join(scratch, "source.sqlite");
 		for (const { suffix, size } of source.files) {
@@ -212,7 +223,7 @@ export async function checkBranchPath(root: string, path: string) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
 		throw error;
 	}
-	throw new Error("Conflicting Durable fork path");
+	throw new OwnershipConflictError("Conflicting Durable fork path");
 }
 
 export function familyKey(sessionId: string) {
@@ -387,7 +398,7 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	} catch (error) {
 		control.close();
 		if (error instanceof Error && "errcode" in error && error.errcode === 5) {
-			throw new Error("Durable family already has a writer", { cause: error });
+			throw new FamilyBusyError("Durable family already has a writer", { cause: error });
 		}
 		throw error;
 	}

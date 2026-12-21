@@ -1,11 +1,78 @@
 import { createAssistantMessageEventStream } from "@tengen/ai";
 import { createEmptyConversationDocument, type SessionEvent } from "@tengen/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createDurableLoopback, createDurablePeer, hostModelHandlers } from "../src/durable.js";
+import {
+	createDurableApprovalGate,
+	createDurableLoopback,
+	createDurablePeer,
+	type DurableApproval,
+	hostModelHandlers,
+} from "../src/durable.js";
 import { remotePorts } from "../src/durable-session/control.js";
 import { dto } from "../src/durable-session/wire.js";
+import { workerPorts } from "../src/durable-session/worker.js";
 
 const scope = { subject: "control", family: "s", epoch: 1, revision: "r", cwd: "cwd", agentId: "a" };
+it.each(["cancel", "revoke", "allow"])("审批等待期间 %s：按原租约撤销、复核和一次性领取", async (action) => {
+	const [a, b] = createDurableLoopback();
+	let current = true;
+	const gate = createDurableApprovalGate(() => current);
+	let show!: (item: DurableApproval) => void;
+	const waiting = new Promise<DurableApproval>((resolve) => {
+		show = resolve;
+	});
+	const dismissed: string[] = [];
+	const ui = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"approval.request"(item) {
+				setImmediate(() => show(item));
+				return { accepted: true };
+			},
+			"approval.retire"(item) {
+				dismissed.push(item.approvalId);
+				return { accepted: true };
+			},
+		},
+	});
+	const host = createDurablePeer({
+		...scope,
+		role: "host",
+		peer: "control",
+		transport: b,
+		...gate,
+		handlers: gate.interactions,
+	});
+	onTestFinished(() => {
+		ui.close();
+		host.close();
+		vi.useRealTimers();
+	});
+	await ui.connect();
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+	const controller = new AbortController();
+	const decision = gate.request(
+		host,
+		scope,
+		{ target: "file", digest: "a".repeat(64), operationId: "original", taskId: "t", callId: "c" },
+		controller.signal,
+	);
+	const item = await waiting;
+	const confirm = () => ui.request("approval.resolve", { ...item, allowed: true });
+	if (action === "cancel") controller.abort();
+	if (action === "revoke") current = false;
+	if (action === "allow") await vi.advanceTimersByTimeAsync(31000);
+	if (action === "allow") expect(await confirm()).toEqual({ accepted: true });
+	else if (action === "revoke") await expect(confirm()).rejects.toMatchObject({ code: "forbidden" });
+	await vi.advanceTimersByTimeAsync(1);
+	expect(await Promise.race([decision, Promise.resolve("still waiting")])).toBe(action === "allow");
+	if (action === "cancel") expect(dismissed).toEqual([item.approvalId]);
+	await expect(confirm()).rejects.toMatchObject({ code: "forbidden" });
+});
+
 it("长模型流和分页请求不耗尽业务幂等键，下一 Turn 仍可接收终帧", async () => {
 	const [a, b] = createDurableLoopback();
 	const client = createDurablePeer({ ...scope, role: "host", peer: "worker", transport: a });
@@ -181,6 +248,8 @@ async function setup() {
 		worker.publish({ eventId, position, kind: "committed", body: dto(last) });
 	}
 	return {
+		assembly,
+		worker,
 		events,
 		emit,
 		turn: assembly.corePorts.turnControl,
@@ -193,6 +262,52 @@ async function setup() {
 		writes: () => writes,
 	};
 }
+it("Worker 背压超过一次退避后，挂起模型最后一个增量只投递一次", async () => {
+	const { assembly, worker } = await setup();
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+	const received: string[] = [];
+	let writable = false;
+	const ports = workerPorts(scope, { createAssembly: async () => assembly }, (frame) => {
+		if (!writable) return false;
+		received.push(frame.eventId);
+		return true;
+	});
+	const [a, b] = createDurableLoopback();
+	const client = createDurablePeer({ ...scope, role: "control", peer: "worker", transport: a });
+	const server = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: ports.handlers,
+	});
+	onTestFinished(() => {
+		client.close();
+		server.close();
+	});
+	await client.connect();
+	await client.request("open", { sessionId: scope.family, revision: scope.revision, backend: "durable" });
+	worker.publish({
+		kind: "progress",
+		position: 1,
+		eventId: "last",
+		body: {
+			type: "text_delta",
+			channel: "assistant",
+			schemaVersion: 1,
+			sessionId: scope.family,
+			eventId: "last",
+			delta: "visible",
+		},
+	});
+	await vi.advanceTimersByTimeAsync(1500);
+	expect(received).toEqual([]);
+	writable = true;
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(received).toEqual(["last"]);
+	await ports.release();
+});
+
 it("普通等待满载时仍可同步提交、恢复观察与取消；封存的旧句柄不能写入", async () => {
 	const { events, emit, turn, retire, history, writes } = await setup();
 	const waits = Array.from({ length: 64 }, () => turn.promptWhenAvailable({ text: "waiting" }));

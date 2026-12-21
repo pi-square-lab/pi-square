@@ -128,7 +128,10 @@ pnpm run verify:ui:debug runtime-canary
 - Batch 排队任务没有在退出期间启动；
 - 每代 Debug RPC endpoint 均已删除；
 - 本地确定性 Provider 已停止；
-- Scheduler 与 Batch Provider 请求没有因重启重复执行。
+- Scheduler 与 Batch Provider 请求没有因重启重复执行；
+- 知识库四轮依次验证正常产页、退出中止、本机 Provider 返回 500、正常完成但未产页。第三轮预期 CLI 退出 4，且处理记录中是同轮模型错误，不计入源文件失败；第四轮才记录一次文件失败且不隔离。主窗口只在隔离开发 Canary 下提供处理状态布尔值和索引变更通知的只读快照，不允许脚本直接调用受保护的知识库 API。
+
+Canary 的 RPC 端点位于本轮夹具的 `TENGEN_HOME`，显式覆盖普通 Fresh 的端点；启动、安装 CLI、重启和两次退出核验使用同一路径。MCP 工具若为延迟披露，夹具先通过 `tool_search` 精确加载，收到匹配结果后才请求执行。
 
 Canary 使用独立的 `TENGEN_HOME`、Coding Agent 目录、Electron user data、工作区和本地 Provider，
 不读取或修改用户的真实模型、认证及会话数据。该命令会主动结束两代验证实例；完成后不需要再执行

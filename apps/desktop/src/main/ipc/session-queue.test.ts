@@ -1,3 +1,4 @@
+import { EventEmitter } from "node:events";
 import type { IpcRenderer } from "electron";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createSessionApi } from "../../preload/apis/session.js";
@@ -75,13 +76,15 @@ function fixture() {
 		commit();
 		teardown();
 	});
-	const session = createSessionApi({
-		invoke: async (channel: string, ...args: unknown[]) => {
-			const handler = handlers.get(channel);
-			if (!handler) throw new Error(`Missing handler: ${channel}`);
-			return handler({}, ...args);
-		},
-	} as unknown as IpcRenderer).session;
+	const session = createSessionApi(
+		Object.assign(new EventEmitter(), {
+			invoke: async (channel: string, ...args: unknown[]) => {
+				const handler = handlers.get(channel);
+				if (!handler) throw new Error(`Missing handler: ${channel}`);
+				return handler({}, ...args);
+			},
+		}) as unknown as IpcRenderer,
+	).session;
 	const queued = async () => (await session.getQueueState("s1")).entries.map((item) => item.id);
 	return { session, queued, draft, commit };
 }

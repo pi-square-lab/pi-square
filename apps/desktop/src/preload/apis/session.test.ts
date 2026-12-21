@@ -1,12 +1,38 @@
+import { EventEmitter } from "node:events";
 import type { IpcRenderer } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { createSessionApi } from "./session.js";
 
 describe("createSessionApi trace propagation", () => {
+	it("审批先于界面挂载到达时只回放本页仍未结算的请求", () => {
+		const ipc = new EventEmitter();
+		const { session } = createSessionApi(ipc as unknown as IpcRenderer);
+		const send = (requestId: string) =>
+			ipc.emit("tengen:session:sandbox-grant-request", {}, { requestId, sessionId: "s" });
+		const resolve = (requestId: string, sessionId = "s") =>
+			ipc.emit("tengen:session:sandbox-grant-resolved", {}, { requestId, sessionId });
+		send("retired");
+		resolve("retired");
+		send("first");
+		resolve("first", "other");
+		const seen: string[] = [];
+		const off = session.onSandboxGrantRequest(({ requestId }) => seen.push(requestId));
+		expect(seen).toEqual(["first"]);
+		send("first");
+		send("second");
+		off();
+		resolve("first");
+		send("third");
+		expect(seen).toEqual(["first", "second"]);
+		const remounted: string[] = [];
+		const stop = session.onSandboxGrantRequest(({ requestId }) => remounted.push(requestId));
+		expect(remounted).toEqual(["second", "third"]);
+		stop();
+	});
 	it("仅查询指定项目下的会话访问能力，不请求历史列表", async () => {
 		const access = { readHistory: true, resume: false, rename: false, delete: false };
 		const invoke = vi.fn(async () => access);
-		const session = createSessionApi({ invoke } as unknown as IpcRenderer).session;
+		const session = createSessionApi(Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer).session;
 		await expect(session.resolveSessionAccess("ssh://h/srv/project", "C:/sessions/file.jsonl")).resolves.toEqual(
 			access,
 		);
@@ -17,7 +43,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("forwards the same correlation envelope for create and prompt", async () => {
 		const invoke = vi.fn(async () => undefined);
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 		const traceContext = { interactionId: "00000000-0000-4000-8000-000000000001" };
 
@@ -36,7 +62,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("exposes MCP Task snapshot, cancellation and cleanup channels", async () => {
 		const invoke = vi.fn(async () => undefined);
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await session.listMcpTasks("session-1");
@@ -49,7 +75,9 @@ describe("createSessionApi trace propagation", () => {
 	});
 
 	it("resumes after a failed reply through its own channel instead of the plain continue path", async () => {
-		const ipc = { invoke: async (...args: unknown[]) => args } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), {
+			invoke: async (...args: unknown[]) => args,
+		}) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await expect(session.resumeAfterFailure("session-1")).resolves.toEqual([
@@ -60,7 +88,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("exposes queued context compaction without using the interrupting prompt path", async () => {
 		const invoke = vi.fn(async () => ({ status: "queued", id: "compact-1", pendingCount: 1 }));
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await session.queueContextCompaction("session-1");
@@ -70,7 +98,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("安全停止与强制中断携带目标回合，并兼容无条件中断", async () => {
 		const invoke = vi.fn(async () => "requested");
-		const session = createSessionApi({ invoke } as unknown as IpcRenderer).session;
+		const session = createSessionApi(Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer).session;
 		await expect(session.requestStopAtCheckpoint("s1", "t1")).resolves.toBe("requested");
 		await session.abort("s1", "t1");
 		await session.abort("s1");
@@ -83,7 +111,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("exposes queue send-now, recall, and remove channels", async () => {
 		const invoke = vi.fn(async () => null);
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await session.sendQueuedMessageNow("session-1", "q-1");
@@ -99,7 +127,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("exposes goal lifecycle channels", async () => {
 		const invoke = vi.fn(async () => undefined);
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await session.getGoalState("session-1");
@@ -119,7 +147,7 @@ describe("createSessionApi trace propagation", () => {
 
 	it("exposes the MCP Apps surface proxy channels", async () => {
 		const invoke = vi.fn(async () => undefined);
-		const ipc = { invoke } as unknown as IpcRenderer;
+		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 
 		await session.getMcpAppSurface("surface-1");

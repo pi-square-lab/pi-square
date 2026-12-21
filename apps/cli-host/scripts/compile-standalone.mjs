@@ -76,7 +76,7 @@ try {
 			},
 		],
 	});
-	if (npmDir || !values.entry?.startsWith("durable-")) await copyFile(photonWasm, join(outDir, "photon_rs_bg.wasm"));
+	if (names.some((name) => ["cli", "agent", "rpc"].includes(name))) await copyFile(photonWasm, join(outDir, "photon_rs_bg.wasm"));
 	if (values.metafile) await writeFile(values.metafile, JSON.stringify({ outputs }, null, 2));
 	if (npmDir) await writeNpmPackage(npmDir);
 } finally {

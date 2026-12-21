@@ -2,6 +2,7 @@ import { fork } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { createHostInputWriter } from "./host-input.js";
 import {
 	type DurableChild,
 	type DurableChildRole,
@@ -10,6 +11,7 @@ import {
 	startupOrder,
 } from "./types.js";
 
+export { readDurableHostInput } from "./host-input.js";
 export type * from "./types.js";
 
 function positiveTimeout(ms: number): number {
@@ -62,6 +64,7 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 	const backoff = positiveTimeout(options.backoffMs ?? 100);
 	const maximum = options.maxRestarts ?? 3;
 	if (!Number.isSafeInteger(maximum) || maximum < 0) throw new Error("Invalid restart limit");
+	const writeHostInput = options.hostInput && createHostInputWriter(options.hostInput);
 	const slots = new Map<DurableChildRole, Slot>();
 	const epochs = { host: 0, worker: 0 };
 	const shutdown = new AbortController();
@@ -84,9 +87,10 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		const entry = typeof spec.entry === "string" ? spec.entry : fileURLToPath(spec.entry);
 		if (!isAbsolute(entry)) throw new Error("Expected absolute durable entry");
 		const epoch = ++epochs[role];
+		const writeInput = role === "host" ? writeHostInput : undefined;
 		const child = fork(entry, [...(spec.args?.(epoch) ?? [])], {
 			execArgv: [],
-			stdio: ["ignore", "ignore", "ignore", "ipc"],
+			stdio: [writeInput ? "pipe" : "ignore", "ignore", "ignore", "ipc"],
 			env: {
 				SystemRoot: process.env.SystemRoot,
 				...(process.versions.electron && { ELECTRON_RUN_AS_NODE: "1" }),
@@ -105,6 +109,7 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			if (lease.signal.aborted) return;
 			if (role === "host" && slots.get(role) === slot) slots.get("worker")?.retire();
 			lease.abort();
+			child.stdin?.destroy();
 			if (child.connected) child.disconnect();
 			// 失联时即使控制端尚未请求重启，也要收回不响应 IPC 的进程。
 			if (child.pid && child.exitCode === null && child.signalCode === null) {
@@ -123,7 +128,12 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		// spawn 失败没有 exit；已有 PID 时 error 只撤销连接，不证明进程已退出。
 		child.on("error", () => (child.pid === undefined ? died() : retire()));
 		const signal = AbortSignal.any([lease.signal, shutdown.signal]);
-		await bounded(options.connect(binding), timeout, `${role} handshake`, signal);
+		async function connect() {
+			if (writeInput) await writeInput(child.stdin, epoch, signal);
+			signal.throwIfAborted();
+			await options.connect(binding);
+		}
+		await bounded(connect(), timeout, `${role} handshake`, signal);
 		signal.throwIfAborted();
 		slot.ready = true;
 	}
@@ -195,17 +205,32 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 		return task;
 	}
 
+	function close() {
+		if (closing) return closing;
+		shutdown.abort();
+		// 并发启动的异常通过原任务报告；关闭仍需尝试释放所有残留角色。
+		const finish = () => stop(startupOrder);
+		closing = (pending?.task ?? Promise.resolve()).then(finish, finish);
+		return closing;
+	}
 	return {
 		start: () => transition("start"),
 		current,
 		restart: transition,
-		close() {
-			if (closing) return closing;
-			shutdown.abort();
-			// 并发启动的异常通过原任务报告；关闭仍需尝试释放所有残留角色。
-			const finish = () => stop(startupOrder);
-			closing = (pending?.task ?? Promise.resolve()).then(finish, finish);
-			return closing;
+		close,
+		terminate() {
+			const done = close();
+			// 必须同步撤掉两个槽，再由 close 等待 exit。仅 kill Host 会与 Worker 排空竞争。
+			for (const slot of slots.values()) {
+				slot.retire();
+				const { child } = slot.binding;
+				if (child.pid && !child.killed && child.exitCode === null && child.signalCode === null)
+					child.kill("SIGKILL");
+			}
+			// 已开始的 drain 仍须向 close 调用者报错；terminate 只证明所有槽已确认退出。
+			return done.catch((error) => {
+				if (slots.size !== 0) throw error;
+			});
 		},
 	};
 }

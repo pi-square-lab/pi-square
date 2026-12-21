@@ -1,3 +1,4 @@
+import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@tengen/coding-agent/function-extensions";
 import type { IpcRenderer } from "electron";
 import { decodeSessionEvent } from "../../shared/session-event-codec.js";
 import type { DesktopApi } from "../api.js";
@@ -105,7 +106,34 @@ const CHANNELS = {
 	VIEWER_EVENT: "tengen:session:viewer-event",
 } as const;
 
+// Preload 先于 React 挂载。只投影当前文档尚未结算的请求，最终裁决和超时仍由 Main 持有。
+function observeSandboxRequests(ipc: IpcRenderer): DesktopApi["session"]["onSandboxGrantRequest"] {
+	type Request = CodingAgentSandboxAuthorizationFunctionRequest;
+	const pending = new Map<string, Request>();
+	const listeners = new Set<(request: Request) => void>();
+	onIpcEvent<Request>(ipc, CHANNELS.SANDBOX_GRANT_REQUEST, (request) => {
+		if (pending.has(request.requestId)) return;
+		pending.set(request.requestId, request);
+		for (const listener of listeners) listener(request);
+	});
+	onIpcEvent<Pick<Request, "requestId" | "sessionId">>(
+		ipc,
+		CHANNELS.SANDBOX_GRANT_RESOLVED,
+		({ requestId, sessionId }) => {
+			if (pending.get(requestId)?.sessionId === sessionId) pending.delete(requestId);
+		},
+	);
+	return (handler) => {
+		for (const request of pending.values()) handler(request);
+		listeners.add(handler);
+		return () => {
+			listeners.delete(handler);
+		};
+	};
+}
+
 export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> {
+	const onSandboxGrantRequest = observeSandboxRequests(ipc);
 	return {
 		session: {
 			create: (config, kind, traceContext) => ipc.invoke(CHANNELS.CREATE, config, kind, traceContext),
@@ -183,7 +211,7 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			callMcpAppTool: (request) => ipc.invoke(CHANNELS.MCP_APP_CALL_TOOL, request),
 			readMcpAppResource: (request) => ipc.invoke(CHANNELS.MCP_APP_READ_RESOURCE, request),
 			releaseMcpAppSurface: (id) => ipc.invoke(CHANNELS.MCP_APP_RELEASE, id),
-			onSandboxGrantRequest: (handler) => onIpcEvent(ipc, CHANNELS.SANDBOX_GRANT_REQUEST, handler),
+			onSandboxGrantRequest,
 			onSandboxGrantResolved: (handler) => onIpcEvent(ipc, CHANNELS.SANDBOX_GRANT_RESOLVED, handler),
 			respondToSandboxGrant: (requestId, decision) =>
 				ipc.invoke(CHANNELS.SANDBOX_GRANT_RESPONSE, requestId, decision),

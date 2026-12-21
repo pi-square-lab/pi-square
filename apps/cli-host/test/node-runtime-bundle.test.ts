@@ -1,8 +1,9 @@
 import { fork, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -122,6 +123,72 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 		expect(JSON.parse(result.stdout)).toEqual({ status: "reopened", messages: 4, operation: "verified" });
 		expect((await readdir(root)).filter((name) => name.startsWith(".tengen-durable-probe-"))).toEqual([]);
 	}, 120_000);
+
+	it.each(["worker", "host"])(
+		"独立编译 managed-%s，但不允许 CLI 或错误的父进程直接使用",
+		async (role) => {
+			const dist = join(root, role);
+			await mkdir(dist);
+			const name = `managed-${role}`;
+			const entry = join(dist, `${name}.mjs`);
+			const build = await runProcess(
+				process.execPath,
+				[compileScriptPath, "--entry", name, "--outfile", entry],
+				root,
+			);
+			expect(build.code, `${build.stdout}\n${build.stderr}`).toBe(0);
+			expect(await readdir(dist)).toEqual([`${name}.mjs`]);
+			const cwd = await realpath(await mkdtemp(join(root, "durable-model-")));
+			const args = [cwd, randomUUID(), randomUUID(), "local", "text-only"];
+			await writeFile(join(cwd, "owner"), String(process.pid));
+			const direct = await runProcess(process.execPath, [entry, ...args], root);
+			expect(direct.code).not.toBe(0);
+			expect(direct.stdout).toBe("");
+			expect(direct.stderr).toContain("Expected private managed IPC");
+			async function denied(input: string[], reason: string, childRole = role) {
+				const child = fork(entry, input, {
+					cwd: root,
+					execArgv: [],
+					env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: childRole, TENGEN_DURABLE_EPOCH: "1" },
+					silent: true,
+					timeout: 15_000,
+				});
+				let error = "";
+				child.stderr?.on("data", (data) => {
+					error += data;
+				});
+				const [code] = await once(child, "close");
+				expect(code).toBe(1);
+				expect(error).toContain(reason);
+			}
+			if (role === "worker") {
+				await denied(args, "Expected private managed IPC", "host");
+				await denied([...args, "unexpected"], "Expected private managed IPC");
+				for (const [index, value] of [
+					[0, `${cwd}/../${basename(cwd)}`],
+					[0, basename(cwd)],
+					[0, root],
+					[1, "not-a-uuid"],
+					[2, "not-a-uuid"],
+					[3, "local/another"],
+					[4, "invalid name"],
+				] as const) {
+					const invalid = [...args];
+					invalid[index] = value;
+					await denied(invalid, "Invalid managed binding");
+				}
+			}
+			const marker = join(cwd, "owner");
+			const alias = join(dist, "owner-link");
+			await link(marker, alias);
+			await denied(args, "Unknown managed owner");
+			await rm(alias);
+			await writeFile(marker, "0");
+			await denied(args, "Unknown managed owner");
+			expect(await readdir(cwd)).toEqual(["owner"]);
+		},
+		60_000,
+	);
 
 	it("rejects obsolete native executable targets", async () => {
 		const result = await runProcess(

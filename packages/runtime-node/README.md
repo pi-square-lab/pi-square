@@ -32,17 +32,25 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 `createDurableSupervisor` 仅接收可信绝对入口和非敏感启动参数，不继承父进程的 `execArgv`、标准输入输出或整套环境。`start()` 先启动 Host 再启动 Worker，`connect` 必须等待 S4 握手，使用该代的 `signal` 绑定连接。子进程通过 `TENGEN_DURABLE_ROLE` 和 `TENGEN_DURABLE_EPOCH` 识别角色和代次，不能从请求负载认领身份。进程隔离不是 OS 沙箱。
 
+`createDurableProcesses` 和 `createDurableSupervisor` 可选 `hostInput(epoch, signal): Promise<Uint8Array>`。仅启用时，每代 Host 启动后由监督器向该进程的匿名 stdin 管道写入一次 1–65536 字节的原始数据并关闭写端；Worker 和默认启动仍忽略 stdin。回调须为每代交付独占的新缓冲，监督器写后或失败时清零；不要把内容放进参数、环境、日志或 IPC 帧。独立受信 Host 先 `await readDurableHostInput()`，按业务约束验证后清零接收缓冲，再 `serveDurableHost`。输入与握手共用期限，失联、取消、超限或输入失败按原启动回滚，不自动重发。仅重启 Worker 不会再次取数。
+
 断连即撤销连接，Host 失联同时退休 Worker。`restart("worker")` 保留原 Host，`restart("host")` 先回收 Worker 并重新启动两者。只接受显式重启，不自动重放任何会话命令；同角色并发请求合并，冲突转换拒绝。每个监督器默认最多三次重启，退避从 100 ms 起翻倍，封顶 30 秒。重启必须等到旧进程已退出；存储仍须按原租约验证排他，未决操作仍按原键对账。
 
 `close()` 停止准入，依次对 Worker 和 Host 调用 `drain`，回调须等待实际的 `drain` 和 `close` 确认。握手及排空默认各限 15 秒，断连后进程逾期不退则强制终止，不能将杀进程请求当作退出证明。子入口在握手前调用 `guardDurableParent` 注册 IPC 断连清理；父进程被强杀时操作系统可能直接终止子进程，不保证 JS 回调执行，更不能据此确认外部操作已取消。
 
+`terminate()` 是进程组级硬撤权：同步封存两端、强制终止子进程，不向已退休的端口发起排空；与 `close()` 共享退出等待。只用于明确需要整组撤销的场景，不是单会话取消。即使退出已确认，也须按原操作身份对账，不能推断外部效果未发生。
+
 ### 隔离三进程与混合目录
 
-`@tengen/runtime-node/durable` 的 `createDurableProcesses({ scope, host, worker, interactions })` 使用上述监督器。`scope` 固定 `family`、`subject`、`cwd`、`agentId`、`revision`；父进程 `await start()` 后把 `backend` 交给 RuntimeHost。一个监督组绑定一个受管根，一个 Worker 代次仅交付一个句柄。子入口分别调用 `serveDurableHost` 和 `serveDurableWorker`，只接受受信模块装配，不能由会话数据指定实现。`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。普通消息、工具和模型帧仍受 S4 的 128 KiB 限制，超限拒绝，不能假定支持任意附件或流。
+`createDurableProcesses({ scope, host, worker, hostInput?, resolveScope?, interactions? })` 复用上述监督器；父端 `await start()` 后把 `backend` 交给 RuntimeHost。同一进程组限定一个工作区和主体，一个 Host、一个预热 Worker，至多 32 个并行绑定。默认只接纳固定族。多族时三端分别以可信 `resolveScope(sessionId)` 解析 `family`、`subject`、`cwd`、`agentId`、`revision`，不能用请求中的身份或路径授予权限。`serveDurableHost` 的 `attach` 第四个参数与 `serveDurableWorker` 的 `createBackend` 第三个参数是核验后的当前绑定。装配者必须按绑定隔离模型、产品租约及资源；不能把第一个会话的可变状态复用给后续会话。
 
-先关闭原会话、确认 Worker 退出，再用原路径与身份重开。失联时先核实 Host 收据；`reconcile(workerEpoch)` 只查询，显示可信结果后才可传入原 `operationId` 与终态确认，不能将 `unknown` 确认为成功。确认不改写原中断历史、不自动恢复冻结的 Inbox。私有入口不为未提供的能力选择备用执行者。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
+单次绑定使用不可复用的序号，单个会话成功释放后可同代重开；进程换代仍必须确认旧进程退出。`createDurableApprovalGate` 将 Host 授权复核与原操作身份绑定；控制端应提供 `approval.request` 和 `approval.retire`，先返回接单回执，再异步调用 `resolveApproval(item, allowed, hostEpoch, family)`。撤销、超时、代次错误均不能启动操作。失联时 `reconcile(workerEpoch, undefined, family)` 只查原 Host 收据；人工核实后才可传原 ID 和可信终态确认。确认不改写原中断历史、不自动恢复冻结的 Inbox。控制端不得为缺失能力选择备用执行者。
 
-`createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。传入两个后端、`listDurableSessions`、`isDurableFamilyReserved`、按已验证行读取的 `readDurable` 和显式 `newSessions`。有在线写者时必须通过 `activeFamilies` 提供受信族视图与读端口，否则争写失败。`catalog`、`backend`、`access`、异步 `readHistory` 使用同一归属检查。不得把异步离线访问转换为同步可写探测；禁止对未知、歧义和未发布的会话重试其他格式。`.session-admission-<摘要>` 只保护新建，丢失回执时保留，不按过期时间接管。目录、预算和回退限制见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
+`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。普通帧上限仍为 128 KiB。同步历史视图首次全量、同版只传不可变前缀之后的增量；并非任意大附件或稀疏长历史协议。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
+
+`createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。`newSessions` 可为固定后端或同步受信选择函数；仅在新建时使用，跨异步检查发生变化即拒绝。传入进程组的 `activeFamilies`，避免对已持锁族开启另一连接。显式提供 `onUnavailable` 时，无法核实全部归属可按精确路径只读展示其他已验证行；`isOwnershipComplete()`、`access` 和默认写级 `resolveDurable` 仍拒绝把未知当作不存在。`resolveDurable(path, { readOnly: true })` 仅供展示，不授权写入。`.session-admission-<摘要>` 只保护新建，丢失回执时保留，不按过期时间接管。见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
+
+同一进程组的混合目录应直接传入同一个 `activeFamilies` 函数。重开已发布会话时，从派发到取得首个可信视图之间，目录跳过该族的离线探测，只列出其他已核实行，`isOwnershipComplete()` 返回 `false`，未知路径拒绝判定，写入暂停。若提供 `onUnavailable`，该族报告 `busy`。重开失败后恢复原存储检查，不能从断连推定锁已释放。重开开始或结束都会使同组在途查询的旧归属结果失效，即使重开在同一次查询中完成也不例外。旧结果不能用于授权、读取 Durable 历史或证明未知路径不存在；新建在异步预留检查后、派发前再次复核。
 
 ### 受管会话命令
 

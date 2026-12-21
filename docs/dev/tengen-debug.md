@@ -113,6 +113,19 @@ pnpm run verify:ui:debug:debug run provider.preflight '{"modelKey":"provider/mod
 
 同一会话至少运行一轮冷启动和两轮热缓存验证。热缓存轮必须同时满足：`response.usage.cacheUsageReporting !== "unavailable"`、`request.promptCache.prefixStatus === "extended"`、`changedSegments` 为空，且 `cacheRead / (input + cacheRead + cacheWrite) >= 0.9`。只检查 `cachePrefixHash` 是否相等是不正确的，因为正常追加历史也会产生新的完整前缀哈希。
 
+## 独立 Host 的受管模型验证
+
+`provider.durable` 只在未打包的 Debug Profile 注册。它与 `provider.preflight` 是两次独立调用，都可能产生费用。仅在已获该模型调用授权后启动 `pnpm run verify:ui:start:debug`，请用户在隔离窗口的「设置 → 模型配置」确认服务商、HTTPS 端点、版本路径和 API Key。不要把地址或密钥写入命令、聊天或仓库。仅支持保险库凭据、启用且支持文本的 OpenAI Responses 模型和 SSE，不支持自定义认证头、URL 认证参数或重定向。
+
+```bash
+pnpm run verify:ui:debug:debug describe provider.durable
+pnpm run verify:ui:debug:debug run provider.durable '{"modelKey":"provider/model-id"}'
+```
+
+`describe` 不请求模型。`run` 只接受 `modelKey`；按需编译同版受管入口，使用专属临时目录、原 RuntimeHost 和 Pi。单轮固定文本、不带工具、最多输出 64 token；Host 只准一次派发，不因 Worker 换代恢复预算。新 Worker 用原路径打开后再次提交原消息 ID，检查消息历史不变及非空回合 ID 一致。结果只含 `status`、`modelKey`、`messages`、`sameTurn`、`deltas` 与 token 计数，不返回模型正文。此链路不依赖上文的请求观测文件。
+
+超时、调用者取消或模型设置变更均停止本次验证。`DEBUG_MANAGED_SHUTDOWN_UNCONFIRMED` 表示未确认退出，不清理可能还在写入的库。请求失败或回执不明不能据此判断没有计费，不自动重发。完成后使用 `pnpm run verify:ui:stop:debug`，保留 Debug Profile 的模型设置。
+
 ## 标识和生命周期
 
 | 标识 | 生命周期 | 用途 |

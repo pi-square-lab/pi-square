@@ -6,11 +6,14 @@ import { DurableSession } from "./session.js";
 import { acquireFamily } from "./storage/lease.js";
 import { verifySessionRoute } from "./storage/offline.js";
 
-export function createDurableSessionBackend(options: DurableBackendOptions): RuntimeHostSessionBackend {
+export function createDurableSessionBackend(options: DurableBackendOptions) {
 	return {
 		async createAssembly(request) {
 			if (!request.sessionId || request.executionMode !== "sandbox")
 				throw new Error("Expected isolated sandbox identity");
+			// 目录来自宿主装配；调用方只能核对，不能覆盖它。必须在建立族预留之前拒绝错根。
+			if (request.sessionDir !== undefined && request.sessionDir !== options.directory)
+				throw new Error("Durable storage root mismatch");
 			const { sessionId, sessionPath } = request;
 			const branch = sessionPath ? options.forks?.resolve(sessionId, sessionPath) : undefined;
 			if (branch && (branch.familyId === sessionId || branch.familyPath === sessionPath))
@@ -76,12 +79,12 @@ export function createDurableSessionBackend(options: DurableBackendOptions): Run
 				}
 				session = new DurableSession(family.path, binding, options.forks, branch ? request.sessionPath : undefined);
 				const requestedModel = request.model && `${request.model.provider}/${request.model.id}`;
-				await session.open(request.sessionPath !== undefined, requestedModel);
+				const rows = await session.open(request.sessionPath !== undefined, requestedModel);
 				if (request.sessionPath === undefined) await family.publish();
 				const control = createControl(session);
 				session.queue.commands = queueCommands(session, control);
 				binding.attachControl?.(control);
-				return assemble(session, dispose);
+				return assemble(session, dispose, rows);
 			} catch (error) {
 				try {
 					await dispose();
@@ -102,5 +105,5 @@ export function createDurableSessionBackend(options: DurableBackendOptions): Run
 				throw error;
 			}
 		},
-	};
+	} satisfies RuntimeHostSessionBackend;
 }

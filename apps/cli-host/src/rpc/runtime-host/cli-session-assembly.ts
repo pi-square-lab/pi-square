@@ -31,6 +31,7 @@ import {
 import { buildDefaultHookConfigLayers } from "@tengen/ecosystem-adapter";
 import {
 	InitializationRollbackScope,
+	RetryableCleanup,
 	RuntimeActiveSessionHost,
 	RuntimeHost,
 	type RuntimeHostSession,
@@ -55,7 +56,9 @@ import {
 	createNodeKnowledgeRuntime,
 	NodeTextFileStorage,
 } from "@tengen/runtime-node/host";
+import type { CliMixedDirectory } from "../../durable/cli-runtime.js";
 import { createCliResultArtifactStorage } from "../cli-session-artifacts.js";
+import type { CliRpcSessionAdapterOptions } from "../rpc-session-adapter.js";
 import {
 	createCliCodingAgentSessionExecutionEnvironmentFactory,
 	createCliCodingAgentToolEnvironmentFactory,
@@ -70,6 +73,8 @@ export interface CliSessionAssemblyOptions {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly conversationDir: string;
 	readonly sessionCatalog: RuntimeSessionCatalog;
+	readonly mixed?: CliMixedDirectory;
+	readonly useWorker?: boolean;
 	readonly sessionId: string;
 	readonly sessionPath?: string;
 	readonly initialModel: CodingAgentRuntimeCompositionOptions["initialModel"];
@@ -93,6 +98,7 @@ function createCliMemoryRolloverRuntime(options: CodingAgentMemoryRuntimeFactory
 }
 
 export interface CliSessionAssembly {
+	readonly worker: false;
 	readonly runtime: CodingAgentRuntimeComposition;
 	readonly runtimeHost: RuntimeHost;
 	readonly sessionHost: CliCodingAgentProcessSessionHost;
@@ -100,9 +106,21 @@ export interface CliSessionAssembly {
 	dispose(): Promise<void>;
 }
 
-export async function createCliSessionAssembly(options: CliSessionAssemblyOptions): Promise<CliSessionAssembly> {
+export interface CliWorkerAssembly {
+	readonly worker: true;
+	readonly runtime: CodingAgentRuntimeComposition;
+	readonly sessionHost: CliRpcSessionAdapterOptions["sessionHost"];
+	dispose(): Promise<void>;
+}
+
+export async function createCliSessionAssembly(
+	options: CliSessionAssemblyOptions,
+): Promise<CliSessionAssembly | CliWorkerAssembly> {
 	const { bootstrap } = options;
 	const { parsed } = bootstrap;
+	if (options.useWorker && (!options.mixed || options.backend !== "rpc" || options.intent !== "rpc")) {
+		throw new Error("Invalid CLI Worker assembly");
+	}
 	const mcpDebug = bootstrap.settingsManager.getMcpDebug();
 	const createToolEnvironment = createCliCodingAgentToolEnvironmentFactory({
 		agentDir: bootstrap.agentDir,
@@ -140,6 +158,7 @@ export async function createCliSessionAssembly(options: CliSessionAssemblyOption
 		// 子代理工具由会话扩展注册，不能绕过 CLI 的工具禁用或显式名单。
 		const explicitTools: readonly string[] | undefined = parsed.tools;
 		const enableSubagents =
+			!options.useWorker &&
 			options.backend === "rpc" &&
 			options.intent === "rpc" &&
 			!parsed.noTools &&
@@ -222,20 +241,53 @@ export async function createCliSessionAssembly(options: CliSessionAssemblyOption
 			memoryFile: parsed.memoryFile,
 		};
 		const runtimeHost = new RuntimeHost({
-			sessionBackend: runtime.runtimeHostBackend,
+			sessionBackend: options.mixed?.bind(runtime.runtimeHostBackend) ?? runtime.runtimeHostBackend,
 			sessionCatalog: options.sessionCatalog,
 			observationPublisher: runtime.observations.publisher(),
 			// CLI 的历史默认是直接工具执行；Desktop 才从用户设置解析默认 execution mode。
-			getDefaultExecutionMode: () => "full-access",
+			getDefaultExecutionMode: () => (options.mixed ? "sandbox" : "full-access"),
 		});
 		dismissRuntimeHostRollback = rollback.defer({
 			id: "runtime-host",
 			rollback: () => runtimeHost.close(),
 		});
 		const initial = await runtimeHost.createSession(
-			toRuntimeHostSessionConfig(runtime, sessionOptions, scenario, options.sessionPath),
+			options.useWorker
+				? {
+						sessionId: options.sessionId,
+						cwd: bootstrap.cwd,
+						sessionPath: options.sessionPath,
+						executionMode: "sandbox",
+					}
+				: toRuntimeHostSessionConfig(runtime, sessionOptions, scenario, options.sessionPath),
 		);
 		const session = runtimeHost.getSessionView(initial.sessionId);
+		if (options.useWorker) {
+			// Worker 持有产品生命周期。控制端不能再创建本机 Hook、执行观察流或第二条重试路径。
+			const cleanup = new RetryableCleanup();
+			cleanup.add({ id: "runtime-host", phase: 0, cleanup: () => runtimeHost.close() });
+			cleanup.add({ id: "runtime", phase: 1, cleanup: () => acquiredRuntime.dispose() });
+			cleanup.add({ id: "mcp-source", phase: 2, cleanup: () => managedMcpSource.dispose() });
+			const dispose = () => cleanup.run("Failed to dispose CLI Worker session");
+			const unavailable = async (): Promise<never> => {
+				throw new Error("Reopen the CLI host to change Durable sessions");
+			};
+			rollback.commit();
+			return {
+				worker: true,
+				runtime,
+				dispose,
+				sessionHost: {
+					readSession: () => session,
+					startActiveSessionOperation: (operation) => operation(session),
+					subscribe: (listener) => session.subscribe(listener),
+					newSession: unavailable,
+					switchSession: unavailable,
+					fork: unavailable,
+					dispose,
+				},
+			};
+		}
 		runtime.sessionHooks.start(session.sessionId, "resume");
 		const createExtensionEventHost = (
 			targetSession: RuntimeHostSession,
@@ -359,6 +411,7 @@ export async function createCliSessionAssembly(options: CliSessionAssemblyOption
 		dismissExtensionRollback();
 		rollback.commit();
 		return {
+			worker: false,
 			runtime,
 			runtimeHost,
 			sessionHost,

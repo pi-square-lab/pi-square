@@ -1,17 +1,22 @@
-import { fork } from "node:child_process";
+import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDurableIpc,
 	createDurablePeer,
+	createDurableProcesses,
 	createDurableSupervisor,
 	type DurableChild,
 	type DurableSupervisorOptions,
+	readDurableHostInput,
 } from "../src/durable.js";
-import { childEntry, scope } from "./support/durable-child.js";
+import { createHostInputWriter } from "../src/durable-supervisor/host-input.js";
+import { bootstrapSample, childEntry, groupScope, scope } from "./support/durable-child.js";
 
 function temporary() {
 	const directory = mkdtempSync(join(import.meta.dirname, ".supervisor-"));
@@ -77,6 +82,8 @@ it("按角色握手，控制端只见就绪的 Worker；关闭时先交回 Worke
 	const worker = supervisor.current("worker")!;
 	const host = supervisor.current("host")!;
 	expect(host.child.pid).not.toBe(worker.child.pid);
+	expect(host.child.stdin).toBeNull();
+	expect(worker.child.stdin).toBeNull();
 	expect(await peers.get(worker)!.request("open", { sessionId: "s", backend: "durable" })).toEqual({
 		sessionId: "s",
 		position: 1,
@@ -87,6 +94,197 @@ it("按角色握手，控制端只见就绪的 Worker；关闭时先交回 Worke
 	expect(order).toEqual(["connect:host:1", "connect:worker:1", "drain:worker:1", "drain:host:1"]);
 	expect([host, worker].every(exited)).toBe(true);
 	await expect(supervisor.restart("worker")).rejects.toThrow("closed");
+});
+
+it("硬撤销同步退休两端，不再排空已断连 Worker，等待实际退出", async () => {
+	const { supervisor, order } = setup();
+	await supervisor.start();
+	const bindings = [supervisor.current("host")!, supervisor.current("worker")!];
+	const terminating = supervisor.terminate();
+	expect(bindings.every((child) => child.signal.aborted)).toBe(true);
+	await Promise.all([terminating, supervisor.close()]);
+	expect(bindings.every(exited)).toBe(true);
+	expect(order).toEqual(["connect:host:1", "connect:worker:1"]);
+	await expect(supervisor.restart("host")).rejects.toThrow("closed");
+});
+
+it("排空中升级为硬撤销：正常关闭失败，但强制退出可独立确认", async () => {
+	let draining!: () => void;
+	const ready = new Promise<void>((done) => {
+		draining = done;
+	});
+	const peers = new Map<DurableChild, ReturnType<typeof createDurablePeer>>();
+	const supervisor = createDurableSupervisor({
+		host: { entry: childEntry },
+		worker: { entry: childEntry, args: () => ["blocked"] },
+		async connect(binding) {
+			const peer = createDurablePeer({
+				...scope,
+				role: "control",
+				peer: binding.role,
+				epoch: binding.epoch,
+				signal: binding.signal,
+				transport: createDurableIpc(binding.child),
+			});
+			peers.set(binding, peer);
+			await peer.connect();
+		},
+		async drain(binding) {
+			const task = peers.get(binding)!.request("drain", {});
+			draining();
+			await task;
+		},
+	});
+	await supervisor.start();
+	const graceful = expect(supervisor.close()).rejects.toThrow();
+	await ready;
+	await Promise.all([graceful, supervisor.terminate()]);
+	expect([...peers.keys()].every(exited)).toBe(true);
+});
+
+it("仅 Host 通过独占 stdin 读取本代 64 KiB 原始输入，原握手和 Worker 单独重启仍正常", async () => {
+	const entry = { entry: childEntry, args: () => ["bootstrap"] };
+	const issued: Uint8Array[] = [];
+	const group = createDurableProcesses({
+		scope: groupScope,
+		host: entry,
+		worker: entry,
+		async hostInput(epoch, signal) {
+			signal.throwIfAborted();
+			const bytes = bootstrapSample(epoch);
+			issued.push(bytes);
+			return bytes;
+		},
+	});
+	onTestFinished(() => group.close());
+	await group.start();
+	expect(group.current("host")?.child.stdin?.writableFinished).toBe(true);
+	expect(group.current("worker")?.child.stdin).toBeNull();
+	await group.restart("worker");
+	expect(issued).toHaveLength(1);
+	await group.restart("host");
+	expect(group.current("host")?.epoch).toBe(2);
+	expect(issued).toHaveLength(2);
+	expect(issued.every((bytes) => bytes.every((byte) => byte === 0))).toBe(true);
+}, 15000);
+
+it.each([0, 65537])("父端拒绝长度 %i，启动回滚且不发布 Worker", async (length) => {
+	const { supervisor } = setup("normal", "", { hostInput: async () => new Uint8Array(length) });
+	await expect(supervisor.start()).rejects.toThrow("Host input");
+	expect(supervisor.current("host")).toBeUndefined();
+	expect(supervisor.current("worker")).toBeUndefined();
+});
+
+it("输入生成异常不携带原始诊断，重复缓冲不得用于下代", async () => {
+	const bytes = new Uint8Array([7, 8]);
+	const { supervisor } = setup("normal", "", {
+		host: { entry: childEntry, args: () => ["consume-input"] },
+		hostInput: async (epoch) => {
+			if (epoch === 3) throw Error("private-test-value");
+			return epoch === 1 ? bytes : bytes.subarray(1);
+		},
+	});
+	await supervisor.start();
+	bytes.fill(8);
+	await expect(supervisor.restart("host")).rejects.toThrow("Host input");
+	await expect(supervisor.restart("host")).rejects.toThrow(/^Durable Host input failed$/);
+	expect(supervisor.current("worker")).toBeUndefined();
+});
+
+it.each(["shutdown", "timeout"])(
+	"输入等待与握手共用期限：%s 撤销回调且迟到数据不再发送",
+	async (mode) => {
+		let ready!: (signal: AbortSignal) => void;
+		const entered = new Promise<AbortSignal>((resolve) => {
+			ready = resolve;
+		});
+		let deliver!: (input: Uint8Array) => void;
+		const pending = new Promise<Uint8Array>((resolve) => {
+			deliver = resolve;
+		});
+		const { supervisor } = setup("normal", "", {
+			timeoutMs: 1500,
+			hostInput: (_, signal) => {
+				ready(signal);
+				return pending;
+			},
+		});
+		const startup = supervisor.start();
+		const signal = await entered;
+		const failed = expect(startup).rejects.toThrow(mode === "timeout" ? "timed out" : "interrupted");
+		if (mode === "shutdown") await supervisor.close();
+		await failed;
+		expect(signal.aborted).toBe(true);
+		const bytes = new Uint8Array([42]);
+		deliver(bytes);
+		await expect.poll(() => bytes[0]).toBe(0);
+		expect(supervisor.current("host")).toBeUndefined();
+	},
+	10000,
+);
+
+it("EPIPE 与底层错误不携带输入，释放缓冲和写端", async () => {
+	const bytes = new Uint8Array([8]);
+	const pipe = new Writable({
+		write(_chunk, _encoding, done) {
+			done(Object.assign(new Error("private-test-value"), { code: "EPIPE" }));
+		},
+	});
+	const write = createHostInputWriter(async () => bytes);
+	await expect(write(pipe, 1, new AbortController().signal)).rejects.toThrow(/^Durable Host input failed$/);
+	expect(bytes[0]).toBe(0);
+	expect(pipe.destroyed).toBe(true);
+});
+
+it("Host 提前关闭读端时拒绝发布并回收进程", async () => {
+	const directory = temporary();
+	const marker = join(directory, "closed");
+	const { supervisor } = setup("normal", "", {
+		host: { entry: childEntry, args: () => ["closed-input", directory] },
+		timeoutMs: 2000,
+		hostInput: async () => {
+			await expect.poll(() => existsSync(marker), { timeout: 5000 }).toBe(true);
+			return bootstrapSample(1);
+		},
+	});
+	// Windows 上写端也可能一直等待未读字节被消费，必须随同一次握手超时回滚。
+	await expect(supervisor.start()).rejects.toThrow(/Host input|interrupted|disconnected|handshake timed out/i);
+	expect(supervisor.current("worker")).toBeUndefined();
+	const pid = Number(readFileSync(marker, "utf8"));
+	expect(() => process.kill(pid, 0)).toThrow();
+}, 10000);
+
+it.each([
+	["host", 0, 0],
+	["host", 1, 1],
+	["host", 65537, 0],
+	["worker", 1, 0],
+] as const)("读取端独立核验 %s 角色和 %i 字节", async (role, length, accepted) => {
+	const child = fork(childEntry, ["read-input"], {
+		execArgv: [],
+		stdio: ["pipe", "ignore", "ignore", "ipc"],
+		env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: role, TENGEN_DURABLE_EPOCH: "1" },
+	});
+	const dead = once(child, "exit");
+	onTestFinished(async () => {
+		if (child.exitCode === null && child.signalCode === null) child.kill();
+		await dead;
+	});
+	const response = once(child, "message");
+	child.stdin!.end(new Uint8Array(length));
+	expect((await response)[0]).toBe(accepted);
+});
+
+it("普通调用者及仅有角色环境、没有独立 Host 父 IPC 的进程拒绝读取", async () => {
+	await expect(readDurableHostInput()).rejects.toThrow("Host input");
+	const child = spawn(process.execPath, [fileURLToPath(childEntry), "read-input"], {
+		stdio: ["pipe", "ignore", "ignore"],
+		env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: "host", TENGEN_DURABLE_EPOCH: "1" },
+		timeout: 4000,
+	});
+	const dead = once(child, "exit");
+	child.stdin.end(new Uint8Array([7]));
+	expect((await dead)[0]).toBe(74);
 });
 
 it("Worker 强退后合并同代重启，拒绝并发换 Host；旧 RPC 失效且连续崩溃会熔断", async () => {

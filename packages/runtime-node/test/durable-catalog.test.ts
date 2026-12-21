@@ -1,8 +1,16 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createEmptyConversationDocument } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { FileConversationRepository } from "../src/conversation/index.js";
-import { createMixedSessionDirectory, type DurableCatalogRow } from "../src/durable.js";
+import {
+	createDurableLoopback,
+	createDurablePeer,
+	createMixedSessionDirectory,
+	type DurableCatalogRow,
+	type MixedDirectoryOptions,
+} from "../src/durable.js";
+import { remotePorts } from "../src/durable-session/control.js";
 import { nodeRuntimeQueueSidecarStore } from "../src/host/runtime-host-services.js";
 
 async function setup() {
@@ -71,6 +79,92 @@ async function setup() {
 	};
 	return { mixed, options, cwd, directory, row, rows, path, request, calls };
 }
+
+it("同一目录受信选择仅用于新建；按原身份重开不触发选择或正文预览", async () => {
+	const { options, row, path, request, calls } = await setup();
+	const chosen: string[] = [];
+	const mixed = createMixedSessionDirectory({
+		...options,
+		newSessions: (id) => {
+			chosen.push(id);
+			return id === "special" ? "durable" : "kernel";
+		},
+		listDurable: async (_, query) => {
+			expect(query.ownershipOnly).toBe(true);
+			return [row];
+		},
+	});
+	for (const sessionId of ["special", "other"])
+		await expect(mixed.backend.createAssembly({ ...request, sessionId, sessionPath: undefined })).rejects.toThrow(
+			"unavailable",
+		);
+	expect(await mixed.resolveDurable(row.path)).toEqual(row);
+	expect(await mixed.resolveDurable(path)).toBeUndefined();
+	await expect(mixed.backend.createAssembly({ ...request, sessionPath: row.path, sessionId: row.id })).rejects.toThrow(
+		"new unavailable",
+	);
+	expect(calls).toEqual(["durable", "kernel", "durable"]);
+	expect(new Set(chosen)).toEqual(new Set(["special", "other"]));
+});
+
+it.each(["busy", "invalid", "capacity"] as const)(
+	"未确定归属的 %s 族不阻断精确历史，禁止改写与跨格式接管",
+	async (reason) => {
+		const { options, row, path, request, calls } = await setup();
+		const problems: string[] = [];
+		const mixed = createMixedSessionDirectory({
+			...options,
+			onUnavailable: (p) => problems.push(p.reason),
+			listDurable: async (_, query) => {
+				query.onUnavailable?.({ familyPath: row.path, reason });
+				return [];
+			},
+		});
+		expect((await mixed.catalog.listSessions(request.cwd)).map((r) => r.id)).toEqual(["native"]);
+		expect(problems).toEqual([reason]);
+		expect(await mixed.readHistory(path)).toMatchObject([{ message: { content: "pending" } }]);
+		expect(await mixed.access.resolve(path)).toEqual({
+			readHistory: true,
+			resume: false,
+			rename: false,
+			delete: false,
+		});
+		await expect(mixed.catalog.renameSession(path, "other")).rejects.toThrow("Incomplete");
+		await expect(mixed.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Incomplete");
+		await expect(mixed.resolveDurable(row.path)).rejects.toThrow("Incomplete");
+		await expect(mixed.backend.createAssembly(request)).rejects.toThrow("Incomplete");
+		await expect(
+			mixed.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: undefined }),
+		).rejects.toThrow("Incomplete");
+		expect(calls).toEqual([]);
+	},
+);
+
+it("拒绝在 Kernel 规范化后与既有 Durable 行冲突的新建身份", async () => {
+	const { options, row, request, calls } = await setup();
+	const mixed = createMixedSessionDirectory({ ...options, newSessions: "kernel" });
+	await expect(
+		mixed.backend.createAssembly({ ...request, sessionId: ` ${row.id} `, sessionPath: undefined }),
+	).rejects.toThrow("Invalid session root or ID");
+	expect(calls).toEqual([]);
+});
+
+it("目录核验期间撤销新建绑定不能退回另一个后端", async () => {
+	const { options, request, calls } = await setup();
+	let enabled = true;
+	const mixed = createMixedSessionDirectory({
+		...options,
+		newSessions: () => (enabled ? "durable" : "kernel"),
+		async isDurableFamilyReserved() {
+			enabled = false;
+			return false;
+		},
+	});
+	await expect(
+		mixed.backend.createAssembly({ ...request, sessionId: "other", sessionPath: undefined }),
+	).rejects.toThrow("route changed");
+	expect(calls).toEqual([]);
+});
 
 it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", async () => {
 	const { options, request, calls } = await setup();
@@ -179,6 +273,226 @@ it("混合目录拒绝未知路径、同 ID、损坏、跨项目和不匹配身�
 	await expect(mixed.catalog.renameSession(path, "changed")).rejects.toThrow();
 	expect(await readFile(path, "utf8")).toBe("{broken");
 	expect(calls).toEqual([]);
+});
+
+function latch() {
+	let arrive!: () => void;
+	let release!: () => void;
+	const entered = new Promise<void>((resolve) => {
+		arrive = resolve;
+	});
+	const gate = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return {
+		entered,
+		release,
+		wait() {
+			arrive();
+			return gate;
+		},
+	};
+}
+
+async function setupWorker(mode = "root") {
+	const { row, request, options, path, cwd, calls } = await setup();
+	const branch = { ...row, id: "fork", path: join(cwd, "branch") };
+	const target = mode === "branch" ? branch : row;
+	const scope = { family: target.id, subject: "test", epoch: 1, revision: "r", cwd, agentId: "a" };
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "worker",
+		transport: a,
+		onEvent: (event) => ports.onEvent(event),
+		onGap: () => ports.onGap(),
+	});
+	const ports = remotePorts(scope, control);
+	let locked = false;
+	const firstView = latch();
+	function releaseLock() {
+		locked = false;
+	}
+	const worker = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: {
+			async open() {
+				locked = true;
+				await firstView.wait();
+				return { sessionId: target.id, position: 0 };
+			},
+			observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: target.id, edges: [] } }),
+			"session.view"() {
+				const data = JSON.stringify({
+					path: target.path,
+					rows: [{ ...row, name: "online" }, branch],
+					busy: false,
+					state: { messageCount: 0 },
+					queue: { paused: false, entries: [] },
+					document: createEmptyConversationDocument({ sessionId: target.id, createdAt: 1 }),
+				});
+				return { data, revision: 1, total: data.length };
+			},
+			"session.release"() {
+				releaseLock();
+				return { accepted: true };
+			},
+		},
+	});
+	onTestFinished(() => {
+		firstView.release();
+		worker.close();
+		control.close();
+	});
+	await control.connect();
+	const group: MixedDirectoryOptions = {
+		...options,
+		durable: ports.backend,
+		activeFamilies: () => {
+			const family = ports.activeFamily();
+			return family ? [family] : [];
+		},
+		async listDurable(_, { activeFamilyPaths }) {
+			if (activeFamilyPaths.includes(row.familyPath)) return [];
+			if (locked) throw new Error("Durable family already has a writer");
+			return [row, branch];
+		},
+	};
+	const mixed = createMixedSessionDirectory(group);
+	const reopen = () => mixed.backend.createAssembly({ ...request, sessionId: target.id, sessionPath: target.path });
+	return { group, mixed, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock };
+}
+
+it.each(["root", "branch", "disconnect"])("重开 %s 持锁至 Worker 首帧前，同组目录不争锁也不授权写入", async (mode) => {
+	const { group, mixed, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock } =
+		await setupWorker(mode);
+	const other = createMixedSessionDirectory({ ...group });
+	const opening = reopen();
+	await Promise.race([firstView.entered, opening]);
+	try {
+		expect((await other.catalog.listSessions(cwd)).map((r) => r.id)).toEqual(["native"]);
+		const busy: unknown[] = [];
+		const reporting = createMixedSessionDirectory({ ...group, onUnavailable: (issue) => busy.push(issue) });
+		expect(await reporting.isOwnershipComplete()).toBe(false);
+		expect(busy).toEqual([{ familyPath: row.familyPath, reason: "busy" }]);
+		expect(await mixed.access.resolve(path)).toMatchObject({
+			readHistory: true,
+			resume: false,
+			rename: false,
+			delete: false,
+		});
+		await expect(other.backend.createAssembly(request)).rejects.toThrow("Incomplete");
+		await expect(other.catalog.ownsSession(target.path)).rejects.toThrow("Incomplete");
+		await expect(mixed.resolveDurable(target.path, { readOnly: true })).rejects.toThrow("Incomplete");
+		const independent = createMixedSessionDirectory({ ...group, activeFamilies: () => [] });
+		await expect(independent.catalog.listSessions(cwd)).rejects.toThrow("already has a writer");
+		expect(calls).toEqual([]);
+	} finally {
+		if (mode === "disconnect") worker.close();
+		firstView.release();
+		await Promise.allSettled([opening]);
+	}
+	if (mode === "disconnect") {
+		await expect(opening).rejects.toThrow();
+		await expect(mixed.catalog.listSessions(cwd)).rejects.toThrow("already has a writer");
+		releaseLock();
+	} else {
+		const assembly = await opening;
+		expect(await other.resolveDurable(row.path)).toEqual({ ...row, name: "online" });
+		expect(await other.readHistory(target.path)).toEqual([]);
+		await assembly.lifecycle.dispose();
+	}
+	expect(await other.resolveDurable(row.path)).toEqual(row);
+});
+
+it.each([false, true])("旧的同轮查权不能跨越同组重开，首帧已到=%s", async (finished) => {
+	const { group, row, path, cwd, reopen, firstView } = await setupWorker();
+	const listing = latch();
+	const other = createMixedSessionDirectory({
+		...group,
+		async listDurable(dir, query) {
+			const rows = await group.listDurable(dir, query);
+			await listing.wait();
+			return rows;
+		},
+	});
+	const complete = other.isOwnershipComplete();
+	await Promise.race([listing.entered, complete]);
+	const opening = reopen();
+	await Promise.race([firstView.entered, opening]);
+	try {
+		const access = other.access.resolve(path);
+		const projects = other.catalog.listProjects();
+		const unknown = join(cwd, "unknown");
+		const checks = Promise.allSettled([
+			other.catalog.ownsSession(unknown),
+			other.resolveDurable(unknown, { readOnly: true }),
+			other.readHistory(row.path),
+		]);
+		if (finished) {
+			firstView.release();
+			await opening;
+		}
+		listing.release();
+		expect(await access).toEqual({ readHistory: true, resume: false, rename: false, delete: false });
+		expect(await complete).toBe(false);
+		expect(await projects).toEqual([{ cwd, sessionCount: 1 }]);
+		for (const result of await checks)
+			expect(result).toMatchObject({
+				status: "rejected",
+				reason: expect.objectContaining({ message: "Incomplete session ownership" }),
+			});
+	} finally {
+		listing.release();
+		firstView.release();
+		await (await opening).lifecycle.dispose();
+	}
+	expect(await other.isOwnershipComplete()).toBe(true);
+});
+
+it.each(["resume", "resolve", "rename", "delete", "reserve"] as const)("同组重开使写级检查失效：%s", async (action) => {
+	const { group, row, path, request, calls, reopen, firstView } = await setupWorker();
+	const gate = latch();
+	const before = await readFile(path);
+	const other = createMixedSessionDirectory({
+		...group,
+		newSessions: "kernel",
+		async listDurable(dir, query) {
+			const rows = await group.listDurable(dir, query);
+			if (action !== "reserve") await gate.wait();
+			return rows;
+		},
+		async isDurableFamilyReserved() {
+			await gate.wait();
+			return false;
+		},
+	});
+	const actions = {
+		resume: () => other.backend.createAssembly(request),
+		resolve: () => other.resolveDurable(row.path),
+		rename: () => other.catalog.renameSession(path, "stale"),
+		delete: () => other.catalog.deleteSessionArtifacts(path),
+		reserve: () => other.backend.createAssembly({ ...request, sessionId: "new", sessionPath: undefined }),
+	};
+	const writing = actions[action]();
+	await Promise.race([gate.entered, writing]);
+	const opening = reopen();
+	await Promise.race([firstView.entered, opening]);
+	try {
+		gate.release();
+		await expect(writing).rejects.toThrow("Incomplete session ownership");
+		expect(calls).toEqual([]);
+		expect(await readFile(path)).toEqual(before);
+	} finally {
+		gate.release();
+		firstView.release();
+		await (await opening).lifecycle.dispose();
+	}
+	if (action === "reserve") await expect(actions.reserve()).rejects.toThrow("old unavailable");
 });
 
 it("只向持锁 Worker 读取活动族；删除同族分支不能影响原会话", async () => {

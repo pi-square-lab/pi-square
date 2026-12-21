@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   createProfileEnvironment,
   resolveProfileLayout,
+  resolveVerificationEnv,
   seedDebugProfile,
 } from "./ui-verification-profile";
 
@@ -29,6 +30,21 @@ describe("UI verification profiles", () => {
     expect(firstFresh.tengenHome).not.toBe(nextFresh.tengenHome);
     expect(firstDebug.tengenHome).toBe(nextDebug.tengenHome);
     expect(firstFresh.userDataDir).not.toBe(firstDebug.userDataDir);
+  });
+
+  test("Runtime Canary publishes RPC under the fixture home without redirecting the regular profile", () => {
+    const layout = resolveProfileLayout({
+      profile: "fresh",
+      workspaceId: "12345678",
+      runtimeRoot: temporaryDirectory("canary"),
+    });
+    const tengenHome = join(layout.runtimeDir, "runtime-canary", "fixture", "home");
+    const runtimeCanary = { tengenHome, agentDir: join(tengenHome, "agent") };
+    const environment = resolveVerificationEnv(layout, { runtimeCanary });
+    expect(environment.TENGEN_HOME).toBe(tengenHome);
+    expect(environment.TENGEN_ACTION_RPC_ENDPOINT_FILE).toBe(join(tengenHome, "action-server.json"));
+    expect(environment.TENGEN_DESKTOP_USER_DATA_DIR).toBe(layout.userDataDir);
+    expect(resolveVerificationEnv(layout, null).TENGEN_ACTION_RPC_ENDPOINT_FILE).toBe(layout.endpointFile);
   });
 
   test("dev is attach-only and points to the regular development home", () => {

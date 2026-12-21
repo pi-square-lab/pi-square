@@ -57,6 +57,18 @@ done
 (cd apps/cli-host/dist/durable && node durable-probe.mjs)
 ```
 
+### Debug 受管文本验证（非发行入口）
+
+仅 Desktop 的隔离验证装配可通过上述编译器按需单独生成 `--entry managed-worker` 与 `--entry managed-host`。二者只接受父进程私有 IPC、带父 PID 标记的 `durable-model-` 临时目录、会话与修订 UUID、模型标识。Worker 仅运行无工具的单条文本请求，端点与凭据不传给 Worker；会话库限定在该目录的 `sessions` 下。它们不是用户命令，不加入 npm 或 Desktop 正式制品清单，也不能替代离线制品自检。
+
+### 受信嵌入式 RPC（非用户入口）
+
+[进程组构造](src/durable/cli-runtime.ts)与离线探针分开。仅受信调用方可用 `startCliDurableRuntime` 指定 `executionMode: "sandbox"`、工作区与会话目录、Host/Worker 入口、会话身份和可选审批函数。传给子进程的启动参数只有工作区路径。两个入口各自核验私有 IPC、工作区和会话授权，自行构造策略、工具和模型；凭证只在 Host 解析。不要传入探针入口，也不要从命令行、环境、项目文件或 RPC 帧解析这些选项。
+
+- 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，不能将 Durable 历史转交 Kernel。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
+- 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、print、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
+- [进程合同](test/durable-runtime-host.contract.test.ts) 使用真实 fork、隔离目录和独立的固定模型夹具验证批准与拒绝、并行族和历史重开。它不是面向用户的生产 Provider、发布入口或安装制品验收。无需更改 npm 打包入口。
+
 ## 内部工作区 `@tengen/cli-host`
 
 CLI and process composition roots around `@tengen/coding-agent`.

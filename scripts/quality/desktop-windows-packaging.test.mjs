@@ -8,7 +8,12 @@ function runNodePackagingTests() {
 	return new Promise((resolve, reject) => {
 		execFile(
 			process.execPath,
-			["--test", "scripts/build-inno-installer.node-test.mjs", "scripts/windows-executable-branding.node-test.mjs"],
+			[
+				"--test",
+				"scripts/build-inno-installer.node-test.mjs",
+				"scripts/verify-windows-packages.node-test.mjs",
+				"scripts/windows-executable-branding.node-test.mjs",
+			],
 			{
 				cwd: join(import.meta.dirname, "../../apps/desktop"),
 				encoding: "utf8",
@@ -30,7 +35,7 @@ function runNodePackagingTests() {
 }
 
 it(
-	"runs the Node contracts for Windows Inno + WebView2 installer packaging and branding",
+	"runs the Node contracts for Windows Inno + WebView2 installer packaging, package verification and branding",
 	async () => {
 		// On a cold Windows CI runner, the real-binary test compiles the Go WebView2
 		// installer shell (fetching Go modules / toolchain on first run), which exceeds

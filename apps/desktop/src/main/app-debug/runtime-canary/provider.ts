@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import { dirname, join } from "node:path";
@@ -8,7 +8,10 @@ import {
 	RUNTIME_CANARY_FIRST_PROMPT,
 	RUNTIME_CANARY_KNOWLEDGE_COMPLETE,
 	RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
+	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE,
+	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH,
 	RUNTIME_CANARY_KNOWLEDGE_PENDING_SOURCE_PATH,
+	RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE,
 	RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH,
 	RUNTIME_CANARY_MCP_PROMPT,
 	RUNTIME_CANARY_MCP_RESULT,
@@ -28,9 +31,53 @@ const providerRequestSchema = z
 	.object({
 		model: z.string(),
 		input: z.array(z.unknown()),
+		tools: z.array(z.object({ type: z.string(), name: z.string().optional() })).optional(),
 		stream: z.literal(true),
 	})
 	.loose();
+
+const echoTool = "mcp_runtime_canary_echo";
+const searchArguments = { query: `select:${echoTool}` };
+const echoArguments = { value: "restart" };
+const mcpPrompt = z.object({
+	role: z.literal("user"),
+	content: z.tuple([z.object({ type: z.literal("input_text"), text: z.literal(RUNTIME_CANARY_MCP_PROMPT) })]),
+});
+const toolExchange = z.tuple([
+	z.object({ type: z.literal("function_call"), name: z.string(), call_id: z.string().min(1), arguments: z.string() }),
+	z.object({ type: z.literal("function_call_output"), call_id: z.string(), output: z.string() }),
+]);
+
+function mcpResponseEvents({ input, tools }: z.infer<typeof providerRequestSchema>) {
+	const listed = (name: string) => tools?.some((tool) => tool.type === "function" && tool.name === name);
+	if (mcpPrompt.safeParse(input.at(-1)).success) {
+		if (listed(echoTool)) return toolCallResponseEvents(echoTool, echoArguments);
+		if (listed("tool_search")) return toolCallResponseEvents("tool_search", searchArguments);
+		return;
+	}
+
+	// 未披露工具的占位回执也会令下一步出现该工具，但不代表已搜索成功，更不能据此重发。
+	const exchange = toolExchange.safeParse(input.slice(-2));
+	if (!exchange.success) return;
+	const [call, result] = exchange.data;
+	if (call.call_id !== result.call_id) return;
+	if (
+		call.name === echoTool &&
+		call.arguments === JSON.stringify(echoArguments) &&
+		result.output === RUNTIME_CANARY_MCP_RESULT
+	) {
+		return textResponseEvents("DESKTOP_PROCESS_CANARY_MCP");
+	}
+	if (
+		mcpPrompt.safeParse(input.at(-3)).success &&
+		call.name === "tool_search" &&
+		call.arguments === JSON.stringify(searchArguments) &&
+		result.output.startsWith(`Loaded 1 tool(s), callable from your next step:\n- ${echoTool}: `) &&
+		listed(echoTool)
+	) {
+		return toolCallResponseEvents(echoTool, echoArguments);
+	}
+}
 
 export interface RuntimeCanaryProvider {
 	readonly fixture: RuntimeCanaryFixture;
@@ -83,26 +130,15 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 				writePendingResponse(response);
 			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH)) {
 				response.writeHead(500, { "content-type": "text/plain" });
-				response.end("Runtime Canary Knowledge provider failure");
+				response.end(RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE);
+			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH)) {
+				// 正常结束待办但不写页，才能单独验证文件级失败计数。
+				writeEvents(response, knowledgeCompletionEvents(serializedLatestInput, RUNTIME_CANARY_KNOWLEDGE_NO_PAGE));
 			} else if (
 				serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH) &&
-				serializedLatestInput.includes("Updated #1") &&
-				serializedLatestInput.includes("done")
+				(serializedLatestInput.includes("kb_write_page create ok") || serializedLatestInput.includes("Updated #1"))
 			) {
-				writeEvents(response, textResponseEvents(RUNTIME_CANARY_KNOWLEDGE_COMPLETE));
-			} else if (
-				serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH) &&
-				serializedLatestInput.includes("kb_write_page create ok")
-			) {
-				writeEvents(
-					response,
-					toolCallResponseEvents("todo", {
-						description: "Complete the Runtime Canary knowledge item",
-						action: "update",
-						id: 1,
-						status: "done",
-					}),
-				);
+				writeEvents(response, knowledgeCompletionEvents(serializedLatestInput, RUNTIME_CANARY_KNOWLEDGE_COMPLETE));
 			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH)) {
 				writeEvents(
 					response,
@@ -120,10 +156,6 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 				);
 			} else if (serializedLatestInput.includes(RUNTIME_CANARY_QUESTION_PROMPT)) {
 				writeEvents(response, questionResponseEvents());
-			} else if (serializedLatestInput.includes(RUNTIME_CANARY_MCP_RESULT)) {
-				writeEvents(response, textResponseEvents("DESKTOP_PROCESS_CANARY_MCP"));
-			} else if (serializedLatestInput.includes(RUNTIME_CANARY_MCP_PROMPT)) {
-				writeEvents(response, toolCallResponseEvents("mcp_runtime_canary_echo", { value: "restart" }));
 			} else if (serializedLatestInput.includes(RUNTIME_CANARY_RESTART_PROMPT)) {
 				writeEvents(response, textResponseEvents("DESKTOP_PROCESS_CANARY_RESTARTED"));
 			} else if (serializedLatestInput.includes(RUNTIME_CANARY_SECOND_PROMPT)) {
@@ -131,7 +163,7 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 			} else if (serializedLatestInput.includes(RUNTIME_CANARY_FIRST_PROMPT)) {
 				writeEvents(response, textResponseEvents("DESKTOP_PROCESS_CANARY_FIRST"));
 			} else {
-				writeEvents(response, textResponseEvents("Desktop Process Canary"));
+				writeEvents(response, mcpResponseEvents(body) ?? textResponseEvents("Desktop Process Canary"));
 			}
 		} catch (error) {
 			if (!response.headersSent) response.writeHead(500, { "content-type": "text/plain" });
@@ -257,6 +289,8 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 					providers: {
 						[RUNTIME_CANARY_MODEL_PROVIDER]: {
 							baseUrl: fixture.providerBaseUrl,
+							// 本地夹具只提供根路径 /responses，不接受默认追加的 /v1。
+							autoVersionPath: false,
 							api: "openai-responses",
 							apiKey: "runtime-canary-key",
 							models: [
@@ -309,6 +343,16 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 			),
 		),
 	]);
+}
+
+function knowledgeCompletionEvents(lastInput: string, marker: string) {
+	if (lastInput.includes("Updated #1") && lastInput.includes("done")) return textResponseEvents(marker);
+	return toolCallResponseEvents("todo", {
+		description: "Complete the Runtime Canary knowledge item",
+		action: "update",
+		id: 1,
+		status: "done",
+	});
 }
 
 function textResponseEvents(text: string): readonly unknown[] {
@@ -385,10 +429,11 @@ function questionResponseEvents(): readonly unknown[] {
 
 function toolCallResponseEvents(name: string, argumentsValue: Readonly<Record<string, unknown>>): readonly unknown[] {
 	const argumentsJson = JSON.stringify(argumentsValue);
+	const id = randomUUID();
 	const item = {
 		type: "function_call",
-		id: "fc_runtime_canary_mcp",
-		call_id: "call_runtime_canary_mcp",
+		id: `fc_${id}`,
+		call_id: `call_${id}`,
 		name,
 		arguments: argumentsJson,
 		status: "completed",
@@ -412,7 +457,7 @@ function toolCallResponseEvents(name: string, argumentsValue: Readonly<Record<st
 			arguments: argumentsJson,
 		},
 		{ type: "response.output_item.done", output_index: 0, item },
-		completedResponse("resp_runtime_canary_mcp"),
+		completedResponse(`resp_${id}`),
 	];
 }
 

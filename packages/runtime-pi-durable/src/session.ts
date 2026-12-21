@@ -23,7 +23,7 @@ import { installChildren } from "./children/index.js";
 import { Compaction, SummaryDeclined } from "./compaction.js";
 import { committedEffects } from "./effects.js";
 import { SessionEvents } from "./events.js";
-import type { DurableForkDirectory } from "./fork.js";
+import { type DurableForkDirectory, verifyForks } from "./fork.js";
 import { restoreInput } from "./input.js";
 import { BindingUnavailable, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
@@ -32,6 +32,7 @@ import { type Projection, turn } from "./projection.js";
 import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
 import { preflight, restoreProjection, verifyRecovery } from "./recovery.js";
+import { ownershipRows } from "./storage/offline.js";
 import { sessionRegistry } from "./tool.js";
 
 export class DurableSession implements RuntimeSessionTurnControl {
@@ -72,9 +73,9 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		const { binding, bridge } = this;
 		const storage = await openNodeSqliteStorage(this.path);
 		this.storage = storage;
-		const { records, recover, selected } = existing
+		const { records, recover, selected, verified } = existing
 			? await preflight(storage, binding, this.branchPath)
-			: { records: [], recover: undefined, selected: ROOT_CONVERSATION_ID };
+			: { records: [], recover: undefined, selected: ROOT_CONVERSATION_ID, verified: undefined };
 		if (recover?.product) this.bridge.product = recover.product;
 		const tools = sessionRegistry(this);
 		if (binding.children) installChildren(tools.registry, binding.children, () => this.harness, bridge.children);
@@ -141,6 +142,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				});
 		if (!opened) throw new Error("Missing Durable conversation");
 		this.root = opened;
+		const rows = await ownershipRows(verified ?? (await verifyForks(storage)), this.path);
 		this.projection = await restoreProjection(
 			this.harness,
 			this.root,
@@ -196,9 +198,9 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			this.harness.resume();
 			for (const { taskId, key, completed } of recover.parked)
 				subscribeOperation(this, taskId, key, this.subscriptions.signal, subscribed, completed);
-			if (recover.parked.some((item) => !item.completed)) return;
-			await this.wait(recover.id);
+			if (!recover.parked.some((item) => !item.completed)) await this.wait(recover.id);
 		}
+		return rows;
 	}
 
 	private currentModelKey(): string {

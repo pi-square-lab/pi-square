@@ -272,10 +272,23 @@ export function managedOperations(
 							},
 						};
 					} catch {
-						if (issued && turn && session.readActiveTurnId() === turn) session.quarantine(source.operationId);
+						// Host 已按原键确认取消时，Pi 的中止信号仍会令工具抛错。此时不销毁会话，
+						// 但仍保留原操作引用，只有原有核账路径能解除准入阻断。
+						const confirmedCancel =
+							context.abortSignal.aborted &&
+							issued &&
+							receipt?.status === "cancelled" &&
+							terminal(issued, receipt);
+						if (!confirmedCancel && issued && turn && session.readActiveTurnId() === turn)
+							session.quarantine(source.operationId);
 						return {
 							details: issued ? undefined : ({ notIssued: true, source: source.operationId } as JsonValue),
-							output: [{ type: "text" as const, text: issued ? "operation_unknown" : "operation_denied" }],
+							output: [
+								{
+									type: "text" as const,
+									text: confirmedCancel ? "cancelled" : issued ? "operation_unknown" : "operation_denied",
+								},
+							],
 							isError: true,
 						};
 					} finally {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type Context, createAssistantMessageEventStream } from "@tengen/ai";
 import type { SessionEvent } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
-import { readDurableHistory } from "../index.js";
+import { listDurableSessions, readDurableHistory } from "../index.js";
 import type { ChildNotice } from "./contracts.js";
 import { fixture, input, item, reply } from "./fixture.js";
 
@@ -60,6 +60,10 @@ it("RuntimeHost 父轮完结后子模型仍可交付，根历史不串线，重�
 	expect(JSON.stringify(history)).not.toContain("child reply");
 	await first.host.close();
 	expect(await readDurableHistory(directory, "parent", path)).toEqual(history);
+	const unavailable: unknown[] = [];
+	const rows = await listDurableSessions(directory, { maxBytes: 1, onUnavailable: (row) => unavailable.push(row) });
+	expect(rows).toMatchObject([{ id: "parent", familyPath: path, revision: 0 }]);
+	expect(unavailable).toEqual([{ familyPath: path, reason: "capacity" }]);
 	const next = await create().open(path);
 	expect(next.readHistory()).toEqual(history);
 	expect(await next.prompt(input)).toEqual(receipt);

@@ -21,7 +21,8 @@ import { verifyOperation } from "./verify-batch.js";
 
 // 可写 Harness.open 会恢复 running Task；先核实原始记录，而非从 LiveDoc 推断没有外部效果。
 export async function preflight(storage: Storage, binding: DurableHostBinding, branchPath?: string) {
-	const { forks, selected, at } = await verifyForks(storage, binding.sessionId, branchPath);
+	const verified = await verifyForks(storage, binding.sessionId, branchPath);
+	const { forks, selected, at } = verified;
 	if (branchPath && (binding.children || binding.operations))
 		throw new Error("Fork requires independent resource bindings");
 	const background = new Set<TaskId>();
@@ -44,7 +45,7 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	const records = await submissions(storage, selected, at);
 	const placed = records.filter((s) => s.status === "placed");
 	if (!live.length && placed.length) throw new Error("Unverified Durable submission");
-	if (!live.length) return { records, selected };
+	if (!live.length) return { records, selected, verified };
 	if (branchPath) throw new Error("Unverified Durable fork operation");
 	const stored = await storage.findDocument(
 		{ kind: "tengen.owner", scope: { kind: "conversation", conversationId: ROOT_CONVERSATION_ID } },
@@ -104,7 +105,7 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 			throw error;
 		}
 	}
-	return { records, selected, recover: { id, generation, product, parked } };
+	return { records, selected, verified, recover: { id, generation, product, parked } };
 }
 
 export async function restoreProjection(

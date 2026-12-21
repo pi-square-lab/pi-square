@@ -159,6 +159,22 @@ export function createProfileEnvironment(
   return profileEnvironment;
 }
 
+export function resolveVerificationEnv(
+  layout: UiVerificationProfileLayout,
+  state: { runtimeCanary?: { agentDir: string; tengenHome: string } } | null,
+): NodeJS.ProcessEnv {
+  const environment = createProfileEnvironment(layout);
+  if (!state?.runtimeCanary) return environment;
+  return {
+    ...environment,
+    TENGEN_CODING_AGENT_DIR: state.runtimeCanary.agentDir,
+    TENGEN_DESKTOP_RUNTIME_CANARY: "1",
+    TENGEN_HOME: state.runtimeCanary.tengenHome,
+    // 显式端点优先于 TENGEN_HOME，两代 Desktop 必须与 Runner 和退出检查使用同一文件。
+    TENGEN_ACTION_RPC_ENDPOINT_FILE: join(state.runtimeCanary.tengenHome, "action-server.json"),
+  };
+}
+
 export function seedDebugProfile(options: SeedDebugProfileOptions): SeedDebugProfileResult {
   const sourceHome = resolve(options.sourceHome);
   const targetHome = resolve(options.targetHome);

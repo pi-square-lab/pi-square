@@ -52,6 +52,13 @@ export async function sampleProcesses() {
 		await session.abort();
 		assert.equal((await pending).status, "cancelled");
 		const cancelMs = performance.now() - cancel;
+		const walBytes = await stat(`${path}-wal`).then(
+			(info) => info.size,
+			(error: NodeJS.ErrnoException) => {
+				if (error.code === "ENOENT") return 0;
+				throw error;
+			},
+		);
 		await session.dispose();
 		const growthBytes = (await stat(path)).size - initial;
 		const read = performance.now();
@@ -69,7 +76,7 @@ export async function sampleProcesses() {
 		await assert.rejects(async () => session.abort(), { code: "SESSION_NOT_FOUND" });
 		const calls = (await readFile(join(cwd, "calls"), "utf8")).trim().split("\n").length;
 		assert.equal(calls, 11);
-		return { readyMs, firstDeltaMs, cancelMs, historyMs, recoveryMs, growthBytes, calls };
+		return { readyMs, firstDeltaMs, cancelMs, historyMs, recoveryMs, growthBytes, walBytes, calls };
 	} finally {
 		try {
 			await runtime.close();
@@ -80,5 +87,49 @@ export async function sampleProcesses() {
 				await rm(cwd, { recursive: true, force: true });
 			}
 		}
+	}
+}
+
+/** 在同一组进程中度量已预热的会话装配；采集器只接收本次进程 ID，不计入单次耗时。 */
+export async function sampleWarmSessions(observe: (pids: number[], completed: number) => void) {
+	const cwd = await mkdtemp(join(import.meta.dirname, ".process-"));
+	const scope = scopeFor(cwd);
+	const entry = { entry: processEntry, args: () => [cwd] };
+	const group = createDurableProcesses({
+		scope,
+		host: entry,
+		worker: entry,
+		resolveScope: (family) => ({ ...scope, family }),
+	});
+	const runtime = new RuntimeHost({ sessionBackend: group.backend });
+	const timings: number[] = [];
+	try {
+		await group.start();
+		const children = [group.current("host")!.child, group.current("worker")!.child];
+		const pids = [process.pid, ...children.map((c) => c.pid!)];
+		try {
+			for (let i = 0; i < 100; i++) {
+				if (i % 20 === 0) observe(pids, i);
+				const start = performance.now();
+				const s = await runtime.createConversation({ sessionId: `shared-${i}`, cwd, executionMode: "sandbox" });
+				timings.push(performance.now() - start);
+				assert.equal((await s.prompt(`warm-${i}`)).status, "completed");
+				assert.equal(s.readHistory().length, 2);
+				await s.dispose();
+				assert.equal(group.activeFamilies().length, 0);
+			}
+			observe(pids, 100);
+			assert.equal((await readFile(join(cwd, "calls"), "utf8")).trim().split("\n").length, 100);
+			return timings.sort((a, b) => a - b);
+		} finally {
+			try {
+				await runtime.close();
+			} finally {
+				await group.close();
+			}
+			for (const child of children) assert.equal(child.exitCode, 0);
+		}
+	} finally {
+		await rm(cwd, { recursive: true, force: true });
 	}
 }

@@ -1,14 +1,11 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { RuntimeHost } from "@tengen/runtime-core";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
-import {
-	createDurableProcesses,
-	createMixedSessionDirectory,
-	type DurableApproval,
-} from "@tengen/runtime-node/durable";
+import { createDurableProcesses, createMixedSessionDirectory } from "@tengen/runtime-node/durable";
 import {
 	isDurableFamilyReserved,
 	listDurableSessions,
@@ -19,7 +16,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { processEntry, scopeFor } from "./process-entry.js";
 import { sampleProcesses } from "./process-sample.js";
 
-async function fixture(allow = true) {
+async function fixture(allow: boolean | "deferred" = true, port?: number) {
 	const cwd = await mkdtemp(join(import.meta.dirname, ".process-"));
 	const scope = scopeFor(cwd);
 	const entry = { entry: processEntry, args: () => [cwd] };
@@ -27,24 +24,34 @@ async function fixture(allow = true) {
 	const parked = new Promise<string>((resolve) => {
 		notify = resolve;
 	});
-	const waiting = new Map<string, { item: DurableApproval; epoch: number }>();
+	const approvalsDone: Promise<unknown>[] = [];
 	let approvals = 0;
+	let show!: (confirm: () => Promise<unknown>) => void;
+	const waiting = new Promise<() => Promise<unknown>>((resolve) => {
+		show = resolve;
+	});
+	let dismiss!: () => void;
+	const retired = new Promise<void>((resolve) => {
+		dismiss = resolve;
+	});
 	const group = createDurableProcesses({
 		scope,
+		resolveScope: (family) => (/^(family|close-failure|shared-\d+)$/.test(family) ? { ...scope, family } : undefined),
 		worker: entry,
-		host: entry,
+		host: port ? { entry: processEntry, args: () => [cwd, String(port)] } : entry,
 		interactions: {
+			"approval.retire"() {
+				dismiss();
+				return { accepted: true };
+			},
 			"approval.request"(item, context) {
-				waiting.set(item.approvalId, { item, epoch: context.epoch });
+				const confirm = () => group.resolveApproval(item, allow !== false, context.epoch, context.family);
+				if (allow === "deferred") setImmediate(() => show(confirm));
+				else approvalsDone.push(new Promise<void>((resolve) => setImmediate(resolve)).then(confirm));
 				approvals++;
 				return { accepted: true };
 			},
 			async interaction({ interactionId, question }) {
-				const approval = waiting.get(interactionId);
-				if (question === "ready" && approval) {
-					waiting.delete(interactionId);
-					await group.resolveApproval(approval.item, allow, approval.epoch);
-				}
 				if (question === "parked") notify(interactionId);
 				return { interactionId, answer: "ack" };
 			},
@@ -54,6 +61,7 @@ async function fixture(allow = true) {
 	onTestFinished(async () => {
 		try {
 			await host.close();
+			await Promise.all(approvalsDone);
 		} finally {
 			try {
 				await group.close();
@@ -77,8 +85,12 @@ async function fixture(allow = true) {
 		cwd,
 		group,
 		open,
+		openFamily: (sessionId: string, sessionPath?: string) =>
+			host.createConversation({ cwd, sessionId, sessionPath, executionMode: "sandbox" }),
 		recover,
 		parked,
+		waiting,
+		retired,
 		approvals: () => approvals,
 		read: (name: string) => readFile(join(cwd, name), "utf8"),
 		continue: () => host.continue(scope.family),
@@ -86,6 +98,181 @@ async function fixture(allow = true) {
 		resume: () => host.resumeQueue(scope.family),
 	};
 }
+
+it("Host 经模型网络请求本机 Responses 流，控制视图不含凭证或端点，重提不再联网", async () => {
+	let hits = 0;
+	const server = createServer((request, response) => {
+		request.resume();
+		if (request.url !== "/v1/responses" || request.headers.authorization !== "Bearer host-only-value") {
+			response.writeHead(403).end();
+			return;
+		}
+		hits++;
+		response.writeHead(200, { "Content-Type": "text/event-stream" });
+		const item = { type: "message", id: "message", role: "assistant" };
+		const part = { type: "output_text", text: "", annotations: [] };
+		const events = [
+			{ type: "response.output_item.added", output_index: 0, item: { ...item, status: "in_progress", content: [] } },
+			{ type: "response.content_part.added", output_index: 0, part },
+			{ type: "response.output_text.delta", output_index: 0, delta: "loopback-response" },
+			{
+				type: "response.output_item.done",
+				output_index: 0,
+				item: { ...item, status: "completed", content: [{ ...part, text: "loopback-response" }] },
+			},
+			{
+				type: "response.completed",
+				response: {
+					id: "response",
+					object: "response",
+					status: "completed",
+					output: [],
+					usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 },
+				},
+			},
+		];
+		for (const event of events) response.write(`data: ${JSON.stringify(event)}\n\n`);
+		response.end("data: [DONE]\n\n");
+	});
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	onTestFinished(() => {
+		server.close();
+		server.closeAllConnections();
+	});
+	const address = server.address();
+	if (!address || typeof address === "string") throw new Error("Missing TCP endpoint");
+	const f = await fixture(true, address.port);
+	const session = await f.open();
+	const input = { text: "network", messageId: "one" };
+	expect((await session.prompt(input)).status).toBe("completed");
+	await session.prompt(input);
+	const history = JSON.stringify(session.readHistory());
+	expect(history).toContain("loopback-response");
+	expect(history).not.toMatch(/host-only-value|127\.0\.0\.1/);
+	expect(hits).toBe(1);
+}, 30000);
+
+it("审批未决时中止，迟到批准失效，同一会话仍可用", async () => {
+	const f = await fixture("deferred");
+	const session = await f.open();
+	const prompt = session.prompt("publish_sample");
+	const confirm = await f.waiting;
+	const [result] = await Promise.all([prompt, session.abort()]);
+	expect(result.status).toBe("cancelled");
+	await f.retired;
+	await expect(confirm()).rejects.toMatchObject({ code: "forbidden" });
+	await expect(f.read("published")).rejects.toMatchObject({ code: "ENOENT" });
+	const epoch = f.group.current("worker")!.epoch;
+	const original = await f.group.reconcile(epoch);
+	expect(original?.status).toBe("cancelled");
+	await f.group.reconcile(epoch, { operationId: original!.operationId, status: "cancelled" });
+	expect((await session.prompt("next")).status).toBe("queued");
+	await f.resume();
+	await expect
+		.poll(() => session.readHistory().at(-1))
+		.toMatchObject({ message: { role: "assistant", stopReason: "stop" } });
+}, 30000);
+
+it("同一对进程打开二十族；并行交付、独立中止、同代重开和身份拒绝互不影响", async () => {
+	const f = await fixture();
+	const pids = () => [f.group.current("host")?.child.pid, f.group.current("worker")?.child.pid];
+	const before = pids();
+	const sessions = await Promise.all(Array.from({ length: 20 }, (_, i) => f.openFamily(`shared-${i}`)));
+	const [first, second] = sessions;
+	let partial!: () => void;
+	const started = new Promise<void>((r) => {
+		partial = r;
+	});
+	first.subscribe((event) => {
+		if (event.channel === "assistant" && event.type === "text_delta") partial();
+	});
+	const pending = first.prompt("sample-turn-cancel");
+	await started;
+	expect((await second.prompt("second-only")).status).toBe("completed");
+	await first.abort();
+	expect((await pending).status).toBe("cancelled");
+	expect(JSON.stringify(first.readHistory())).not.toContain("second-only");
+	const original = second.sessionPath!;
+	await second.dispose();
+	const reopened = await f.openFamily("shared-1", original);
+	expect(JSON.stringify(reopened.readHistory())).toContain("second-only");
+	expect(JSON.stringify(reopened.readHistory())).not.toContain("sample-turn-cancel");
+	await expect(async () => second.abort()).rejects.toThrow();
+	await expect(f.openFamily("untrusted")).rejects.toThrow();
+	await expect(f.openFamily("shared-666")).rejects.toThrow();
+	expect((await reopened.prompt("continue")).status).toBe("completed");
+	expect(pids()).toEqual(before);
+	await Promise.all([first, reopened, ...sessions.slice(2)].map((s) => s.dispose()));
+	expect((await listDurableSessions(join(f.cwd, "sessions"))).length).toBe(20);
+}, 60000);
+
+it("控制端配置的目录与 Worker 存储不符时禁止在另一根创建历史", async () => {
+	const f = await fixture();
+	const sessionDir = join(f.cwd, "other");
+	await mkdir(sessionDir);
+	await expect(
+		f.group.backend.createAssembly({
+			sessionId: "family",
+			cwd: f.cwd,
+			sessionDir,
+			executionMode: "sandbox",
+			getSessionId: () => "family",
+		}),
+	).rejects.toThrow();
+	expect(await isDurableFamilyReserved(join(f.cwd, "sessions"), "family")).toBe(false);
+}, 30000);
+
+it("关闭失败不能提前交锁，重试成功后可在同一进程再次打开", async () => {
+	const f = await fixture();
+	const original = await f.openFamily("close-failure");
+	const path = original.sessionPath!;
+	await original.prompt("before-close");
+	await expect(original.dispose()).rejects.toThrow();
+	await expect(readDurableHistory(join(f.cwd, "sessions"), "close-failure", path)).rejects.toThrow();
+	await expect(original.dispose()).rejects.toThrow();
+	await original.dispose();
+	const fresh = await f.openFamily("close-failure", path);
+	expect(JSON.stringify(fresh.readHistory())).toContain("before-close");
+	await expect(fresh.dispose()).rejects.toThrow();
+	await expect(fresh.dispose()).rejects.toThrow();
+	await fresh.dispose();
+}, 30000);
+
+it("换代后可以新建另一族，不能因首次装配而覆盖原族收据", async () => {
+	const f = await fixture();
+	const first = await f.openFamily("shared-1");
+	await first.prompt("publish_sample");
+	const path = first.sessionPath;
+	await first.dispose();
+	await f.group.restart("worker");
+	const next = await f.openFamily("shared-2");
+	expect((await next.prompt("next")).status).toBe("completed");
+	await next.dispose();
+	await f.group.restart("host");
+	const third = await f.openFamily("shared-3");
+	expect((await third.prompt("third")).status).toBe("completed");
+	expect(JSON.stringify((await f.openFamily("shared-1", path)).readHistory())).toContain("published");
+	expect((await f.read("effects")).trim().split("\n")).toHaveLength(1);
+}, 30000);
+
+it("共享 Host 按族授权真实写入、前后台命令和 stdio MCP；重开不重新派发", async () => {
+	const f = await fixture();
+	const sessions = await Promise.all([2, 3, 4, 5].map((id) => f.openFamily(`shared-${id}`)));
+	const commands = ["publish_sample", "foreground_sample", "background_sample", "probe_mcp"];
+	const results = await Promise.all(sessions.map((s, i) => s.prompt({ messageId: "same-input", text: commands[i] })));
+	expect(results.map((r) => r.status)).toEqual(commands.map(() => "completed"));
+	expect(JSON.stringify(sessions[3].readHistory())).toContain("mcp-completed");
+	expect(await f.read("published")).toBe("committed");
+	expect(JSON.stringify(sessions[1].readHistory())).toContain("foreground-completed");
+	expect(JSON.stringify(sessions[2].readHistory())).toContain("background-completed");
+	const path = sessions[0].sessionPath!;
+	await sessions[0].dispose();
+	const reopened = await f.openFamily("shared-2", path);
+	await reopened.prompt({ messageId: "same-input", text: commands[0] });
+	expect(f.approvals()).toBe(4);
+	expect((await f.read("effects")).trim().split("\n")).toHaveLength(4);
+}, 30000);
 
 it("十轮 1 KiB 回复后首个增量仍可见，第十一轮取消并换代后不重发", async () => {
 	const result = await sampleProcesses();
@@ -278,6 +465,7 @@ it("回退新建默认值不改变历史归属；混合目录离线读取、整�
 			cwd,
 			newSessions,
 			durable: group.backend,
+			activeFamilies: group.activeFamilies,
 			kernel: {
 				async createAssembly(request) {
 					selected.push(request.sessionId!);
@@ -295,6 +483,10 @@ it("回退新建默认值不改变历史归属；混合目录离线读取、整�
 		try {
 			const session = await first.createConversation(input);
 			await session.prompt({ messageId: "one", text: "first" });
+			const live = mixed("kernel");
+			expect(await live.readHistory(session.sessionPath!)).toEqual(session.readHistory());
+			expect(await live.resolveDurable(session.sessionPath!)).toMatchObject({ id: "family", familyId: "family" });
+			expect((await live.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family", "native"]);
 			return session.sessionPath!;
 		} finally {
 			await first.close();
@@ -303,6 +495,8 @@ it("回退新建默认值不改变历史归属；混合目录离线读取、整�
 	const previous = mixed("kernel");
 	expect((await previous.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family", "native"]);
 	expect(await previous.readHistory(path)).toHaveLength(2);
+	const checks = await Promise.all([native, path, native, path].map((file) => previous.access.resolve(file)));
+	expect(checks.map((c) => c?.resume)).toEqual([true, true, true, true]);
 	expect(await previous.readHistory(native)).toEqual([]);
 	await verifyDurableFamilyBackup(directory, "family", path);
 	expect(await read("calls")).toBe("user\n");

@@ -37,6 +37,7 @@ import { createTurnChangesApi } from "./apis/turn-changes.js";
 import { createUiZoomApi } from "./apis/ui-zoom.js";
 import { createWebhookApi } from "./apis/webhook.js";
 import { createHostAccessGate } from "./host-access.js";
+import { observeCanaryKnowledge } from "./runtime-canary-knowledge.js";
 import { createUserActivityReporter, USER_ACTIVITY_CHANNEL } from "./user-activity.js";
 
 const reportUserActivity = createUserActivityReporter(() => ipcRenderer.send(USER_ACTIVITY_CHANNEL)).report;
@@ -91,3 +92,4 @@ const api: DesktopApi = {
 };
 
 contextBridge.exposeInMainWorld("tengen", api);
+observeCanaryKnowledge(rawApi.knowledge);

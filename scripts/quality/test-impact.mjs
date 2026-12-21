@@ -105,6 +105,8 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 	...[
 		"build-inno-installer.mjs",
 		"build-inno-installer.node-test.mjs",
+		"verify-windows-packages.mjs",
+		"verify-windows-packages.node-test.mjs",
 		"windows-executable-branding.mjs",
 		"windows-executable-branding.node-test.mjs",
 		"windows-installer-shell.mjs",
@@ -181,6 +183,11 @@ const QUALITY_TEST_SOURCE_WORKSPACES = new Map([[PLUGIN_MANIFESTS_TEST, ["plugin
 const MODEL_SELECTOR_VIEW_TEST = "src/renderer/domains/conversation/components/ModelSelectorView.test.tsx";
 const TEAM_MODEL_SELECTOR_TEST = "src/renderer/domains/conversation/connectors/team/TeamModelSelector.test.tsx";
 const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
+const managedModelTests = desktopTests("src/main/app-debug/provider/managed.test.ts");
+const standaloneBuildTests = {
+	workspaceKey: "cli-host",
+	tests: ["test/compile-standalone-entry.test.ts", "test/node-runtime-bundle.test.ts"],
+};
 const goalTests = {
 	workspaceKey: "coding-agent",
 	tests: [
@@ -200,16 +207,29 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/runtime-node/test/support/durable-child.ts",
 		{ workspaceKey: "runtime-node", tests: ["test/durable-supervisor.test.ts"] },
 	],
-	...["process-entry", "process-sample"].map((name) => [
-		`packages/coding-agent/test/durable-backend/${name}.ts`,
+	[
+		"packages/coding-agent/test/durable-backend/process-entry.ts",
+		[
+			{ workspaceKey: "coding-agent", tests: ["test/durable-backend/processes.test.ts"] },
+			{ workspaceKey: "cli-host", tests: ["test/durable-runtime-host.contract.test.ts"] },
+			desktopTests("src/main/agent-runtime/durable-project.test.ts"),
+		],
+	],
+	[
+		"packages/coding-agent/test/durable-backend/process-sample.ts",
 		{ workspaceKey: "coding-agent", tests: ["test/durable-backend/processes.test.ts"] },
-	]),
+	],
 	...["durable-host", "durable-worker", "durable-probe", "scope"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		{
 			workspaceKey: "cli-host",
 			tests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
 		},
+	]),
+	// 受管子进程由 Desktop 按入口名独立编译，不经过 npm 安装包或同包静态导入。
+	...["managed-scope", "managed-host", "managed-worker"].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
+		[{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] }, managedModelTests],
 	]),
 	...["operation-host", "operation-worker"].map((name) => [
 		`packages/coding-agent/test/durable-backend/${name}.ts`,
@@ -261,6 +281,16 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		`apps/desktop/src/main/${file}`,
 		{ workspaceKey: "runtime-node", tests: ["test/model-network.test.ts"] },
 	]),
+	// UI 验证入口通过子进程启动，Vitest 无法从宿主合同反查到这些脚本。
+	["apps/desktop/scripts/ui-verification.mjs", desktopTests("scripts/ui-verification-profile.test.ts")],
+	[
+		"apps/desktop/scripts/runtime-canary-runner.ts",
+		desktopTests(
+			"src/main/app-debug/runtime-canary/provider.test.ts",
+			"src/main/app-debug/runtime-canary/runner.test.ts",
+			"src/preload/runtime-canary-knowledge.test.ts",
+		),
+	],
 	["apps/desktop/vite.main.config.ts", desktopTests("scripts/main-esm-build.test.ts")],
 	...["build-presets.d.mts", "build-presets.mjs", "build-themes.mjs", "run-open-source-build.mjs"].map((file) => [
 		`apps/desktop/scripts/${file}`,
@@ -398,18 +428,12 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		desktopTests("src/renderer/domains/conversation/components/chat-view/ChatContentBand.layout.test.ts"),
 	]),
 	["apps/desktop/src/renderer/remote-desktop-host.ts", desktopTests("src/renderer/remote-desktop-host.test.ts")],
-	// 编译脚本由子进程执行，声明只参与类型检查；两者均由 CLI 构建合同测试验收。
-	...[
-		"apps/cli-host/scripts/compile-standalone.mjs",
-		"apps/cli-host/scripts/compile-standalone-entry.mjs",
-		"apps/cli-host/scripts/compile-standalone-entry.d.mts",
-	].map((source) => [
-		source,
-		{
-			workspaceKey: "cli-host",
-			tests: ["test/compile-standalone-entry.test.ts", "test/node-runtime-bundle.test.ts"],
-		},
+	// 编译脚本同时影响 CLI 构建和 Desktop 受管进程；类型声明不参与运行时联测。
+	...["compile-standalone.mjs", "compile-standalone-entry.mjs"].map((file) => [
+		`apps/cli-host/scripts/${file}`,
+		[standaloneBuildTests, managedModelTests],
 	]),
+	["apps/cli-host/scripts/compile-standalone-entry.d.mts", standaloneBuildTests],
 	// contracts.ts 只导出类型，Vitest 依赖图选不出关联测试；会话历史摘要由 Node 会话目录生产，
 	// 用其合同测试兜底，避免这类纯类型合同变更没有任何测试可跑。
 	[
@@ -987,14 +1011,16 @@ export function createImpactTestPlan(
 		}
 		const mapped = EXPLICIT_SOURCE_TESTS.get(file);
 		if (mapped) {
-			const testWorkspace = WORKSPACE_PACKAGES.find((candidate) => candidate.key === mapped.workspaceKey);
-			const missingTests = mapped.tests.filter((test) => !pathExists(`${testWorkspace?.dir ?? ""}/${test}`));
-			if (!testWorkspace?.scripts.test || missingTests.length > 0) {
-				selectionErrors.push(`${file} has an invalid explicit test mapping`);
-				return;
+			for (const entry of Array.isArray(mapped) ? mapped : [mapped]) {
+				const testWorkspace = WORKSPACE_PACKAGES.find((candidate) => candidate.key === entry.workspaceKey);
+				const missingTests = entry.tests.filter((test) => !pathExists(`${testWorkspace?.dir ?? ""}/${test}`));
+				if (!testWorkspace?.scripts.test || missingTests.length > 0) {
+					selectionErrors.push(`${file} has an invalid explicit test mapping`);
+					continue;
+				}
+				const target = targetForWorkspace(grouped, testWorkspace, selectionErrors);
+				target?.directTests.push(...entry.tests);
 			}
-			const target = targetForWorkspace(grouped, testWorkspace, selectionErrors);
-			target?.directTests.push(...mapped.tests);
 			return;
 		}
 		if (!pathExists(file)) {

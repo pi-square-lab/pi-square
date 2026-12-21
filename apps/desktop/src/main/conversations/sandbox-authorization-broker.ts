@@ -10,21 +10,32 @@ export type SandboxAuthorizationHandler = (
 
 /** Desktop renderer 生命周期与 Coding Agent sandbox authorization function 之间的可重绑路由。 */
 export class DesktopSandboxAuthorizationBroker {
-	private interactiveHandler: SandboxAuthorizationHandler | undefined;
+	private page?: { handler: SandboxAuthorizationHandler; lifetime: AbortController };
 
 	isAvailable(): boolean {
-		return this.interactiveHandler !== undefined;
+		return this.page !== undefined;
 	}
 
-	readonly handle: SandboxAuthorizationHandler = (request, signal) => {
-		if (signal?.aborted) return Promise.resolve("deny");
-		return this.interactiveHandler?.(request, signal) ?? Promise.resolve("deny");
+	/** 在向 Host 确认已接单时固定页面；实际显示前若已换页，不能转投新页面。 */
+	get pageSignal(): AbortSignal | undefined {
+		return this.page?.lifetime.signal;
+	}
+
+	readonly handle: SandboxAuthorizationHandler = async (request, signal) => {
+		const page = this.page;
+		if (!page || signal?.aborted) return "deny";
+		const decision = await page.handler(request, signal);
+		return this.page === page && !signal?.aborted ? decision : "deny";
 	};
 
 	setInteractiveHandler(handler: SandboxAuthorizationHandler): () => void {
-		this.interactiveHandler = handler;
+		const previous = this.page;
+		const page = { handler, lifetime: new AbortController() };
+		this.page = page;
+		previous?.lifetime.abort();
 		return () => {
-			if (this.interactiveHandler === handler) this.interactiveHandler = undefined;
+			if (this.page === page) this.page = undefined;
+			page.lifetime.abort();
 		};
 	}
 }

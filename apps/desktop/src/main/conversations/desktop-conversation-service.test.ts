@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentProfile, AgentTeamDocument } from "@tengen/agent-team";
-import { type RuntimeHost, runtimeError } from "@tengen/runtime-core";
+import { type RuntimeHost, runtimeError, type SessionConfig } from "@tengen/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { onConversationListChanged } from "./conversation-list-events.js";
 import type { ConversationOwnershipCatalogPort } from "./conversation-ownership-catalog.js";
@@ -78,6 +78,61 @@ afterEach(async () => {
 });
 
 describe("DesktopConversationService session access", () => {
+	it("受管恢复校验已注册项目、原族身份、Team 所有权与访问权限，不以数据库字节冒充 JSONL 头", async () => {
+		const cwd = await mkdtemp(join(import.meta.dirname, ".owned-desktop-"));
+		temporaryRoots.push(cwd);
+		const root = join(cwd, "sessions");
+		const path = join(root, "owner.pi", "session.sqlite");
+		await mkdir(join(root, "owner.pi"), { recursive: true });
+		await writeFile(path, "not a JSONL header");
+		vi.mocked(resolveDesktopRuntimeSessionRoots).mockReturnValue([{ cwd, sessionDir: root }]);
+		let resume = false;
+		const opened = new Map<string, string>();
+		const modes: SessionConfig["executionMode"][] = [];
+		const runtime = {
+			async createSession(config: SessionConfig) {
+				if (!config.sessionId || config.agent?.id !== "agent" || !config.sessionPath)
+					throw new Error("Invalid bound session");
+				modes.push(config.executionMode);
+				opened.set(config.sessionId, config.sessionPath);
+				return { sessionId: config.sessionId };
+			},
+			getSessionPath: (id: string) => opened.get(id),
+			resolveSessionAccess: async () => ({ readHistory: true, resume, rename: false, delete: false }),
+			resolveManagedSession: async (candidate: string) =>
+				candidate === path
+					? { id: "worker", agentId: "agent", cwd, path, familyId: "worker", familyPath: path }
+					: undefined,
+		} as unknown as RuntimeHost;
+		let owned = true;
+		const service = new DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => (owned ? [] : [...rows]),
+		});
+		await expect(service.openSession(path, "sandbox", "interactive")).rejects.toMatchObject({
+			code: "INVALID_SESSION_PATH",
+		});
+		owned = false;
+		await expect(service.openSession(path, "sandbox", "interactive")).rejects.toMatchObject({
+			code: "SESSION_READ_ONLY",
+		});
+		resume = true;
+		expect(await service.resolveSessionAccess(join(cwd, "other"), path)).toBeUndefined();
+		expect(opened.size).toBe(0);
+		expect(await service.openSession(path, "sandbox", "interactive")).toMatchObject({
+			sessionId: "worker",
+			sessionPath: path,
+			cwd,
+		});
+		expect(opened.get("worker")).toBe(path);
+		// Renderer 刷新和侧栏恢复都不指定模式，必须延续原写者的沙盒约束。
+		await service.createSession(
+			{ cwd, sessionPath: path, sessionId: "worker", agent: { id: "agent" } },
+			"conversation",
+			"interactive",
+		);
+		expect(modes).toEqual(["sandbox", "sandbox"]);
+	});
+
 	it("starts first-message auto-title when the turn is accepted without waiting for the assistant", async () => {
 		const promptResult = deferred<{ status: "completed" }>();
 		const autoTitleResult = deferred<string | null>();
@@ -91,6 +146,7 @@ describe("DesktopConversationService session access", () => {
 				return unsubscribe;
 			}),
 			prompt: vi.fn(() => promptResult.promise),
+			hasSessionExtension: () => true,
 			invokeSessionExtension: vi.fn(() => autoTitleResult.promise),
 			renameSessionById: vi.fn(async () => {}),
 		} as unknown as RuntimeHost;
@@ -129,6 +185,22 @@ describe("DesktopConversationService session access", () => {
 		}
 	});
 
+	it("首轮无自动标题扩展时不订阅标题事件，正常提交原始提问", async () => {
+		const runtime = {
+			getMessages: () => [],
+			getSessionPath: () => undefined,
+			hasSessionExtension: () => false,
+			subscribe() {
+				throw Error("unexpected title subscription");
+			},
+			prompt: async (_id: string, request: { text: string }) => ({ status: "completed", text: request.text }),
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime);
+		await expect(service.promptInteractiveSession("session-1", { text: "hello" })).resolves.toEqual({
+			status: "completed",
+			text: "hello",
+		});
+	});
 	it("does not auto-title a session that already has messages", async () => {
 		const runtime = {
 			getMessages: vi.fn(() => [{ role: "user" }]),
@@ -536,6 +608,7 @@ describe("DesktopConversationService agent binding", () => {
 
 		const session = await service.createSession({ cwd, agentProfileId: "agent-1" }, "other", "interactive");
 
+		expect(session.profile).toEqual({ scenario: "project", agentMode: "work" });
 		expect(session.agentProfileId).toBe("agent-1");
 		expect(await readSessionAgentBinding(sessionPath)).toBe("agent-1");
 	});

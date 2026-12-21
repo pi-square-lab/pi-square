@@ -13,8 +13,9 @@ import {
 	resolveConversationUserTurnTip,
 } from "@tengen/runtime-core/conversation";
 import { controls, inspectInbox, owner } from "./admission.js";
+import { isRound } from "./children/contracts.js";
 import type { DurableSession } from "./session.js";
-import { checkBranchPath, pathIdentity } from "./storage/lease.js";
+import { checkBranchPath, OwnershipConflictError, pathIdentity } from "./storage/lease.js";
 
 /** 公开路径由控制面的可信会话目录解释。它只是路由，不是第二个数据库。 */
 export interface DurableForkDirectory {
@@ -70,7 +71,7 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		branch.joined = { ...state.joined };
 		source.forks ??= [];
 		source.forks.push({ sessionId, path, at, id: child.id });
-		return { path, text };
+		return { path, text, branch: { id: sessionId, conversationId: child.id, createdAt: target.createdAt } };
 	}, ctx);
 }
 
@@ -90,10 +91,33 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 	let foundRoot = false;
 	let selected = ROOT_CONVERSATION_ID;
 	let at: EntryId | undefined;
+	const tasks = new Set<number>();
 	const sessions = new Set([source?.sessionId]);
 	const paths = new Set<string>();
 	const expected = source?.forks ?? [];
 	if (!Array.isArray(expected)) throw new Error("Invalid Durable fork directory");
+	// 先查全量登记而不是只找首个匹配；重复认领不能按坏族降级跳过。
+	const links = new Map<number, { sessionId: string; path: string; at: number }>();
+	for (const link of expected) {
+		if (
+			!link ||
+			typeof link !== "object" ||
+			Array.isArray(link) ||
+			typeof link.sessionId !== "string" ||
+			!link.sessionId.trim() ||
+			typeof link.path !== "string" ||
+			!link.path.trim() ||
+			typeof link.id !== "number" ||
+			typeof link.at !== "number"
+		)
+			throw new Error("Invalid Durable fork directory");
+		const canonical = pathIdentity(link.path);
+		if (links.has(link.id) || sessions.has(link.sessionId) || paths.has(canonical))
+			throw new OwnershipConflictError("Conflicting Durable fork owner");
+		sessions.add(link.sessionId);
+		paths.add(canonical);
+		links.set(link.id, { sessionId: link.sessionId, path: link.path, at: link.at });
+	}
 	let cursor: Cursor | undefined;
 	do {
 		const page = await storage.scanConversations({}, 128, cursor, ctx);
@@ -103,13 +127,25 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				foundRoot = true;
 				continue;
 			}
-			if (row.owner) continue;
+			if (row.owner) {
+				// 只核实静态归属。是否可恢复和授权由可写路径的 preflightChildren 另行裁决。
+				const task = await storage.task(row.owner.taskId, ctx);
+				if (
+					row.parent ||
+					row.owner.conversationId !== ROOT_CONVERSATION_ID ||
+					tasks.has(row.owner.taskId) ||
+					!task ||
+					!isRound(task) ||
+					task.input.origin !== undefined
+				)
+					throw new Error("Unverified Durable conversation owner");
+				tasks.add(row.owner.taskId);
+				continue;
+			}
 			if (!row.parent) throw new Error("Unverified Durable conversation");
-			const link = expected.find((v) => v && typeof v === "object" && !Array.isArray(v) && v.id === row.id);
+			const link = links.get(row.id);
 			if (
 				!link ||
-				typeof link !== "object" ||
-				Array.isArray(link) ||
 				row.parent.conversationId !== ROOT_CONVERSATION_ID ||
 				link.at !== row.parent.at ||
 				!(await storage.entry(ROOT_CONVERSATION_ID, row.parent.at, ctx))
@@ -119,12 +155,6 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 			if (
 				!source ||
 				!child ||
-				typeof link.sessionId !== "string" ||
-				!link.sessionId.trim() ||
-				sessions.has(link.sessionId) ||
-				typeof link.path !== "string" ||
-				!link.path.trim() ||
-				paths.has(pathIdentity(link.path)) ||
 				typeof child.createdAt !== "number" ||
 				!Number.isSafeInteger(child.createdAt) ||
 				child.createdAt <= 0 ||
@@ -134,8 +164,6 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				child.revision !== source.revision
 			)
 				throw new Error("Unverified Durable fork owner");
-			sessions.add(link.sessionId);
-			paths.add(pathIdentity(link.path));
 			forks.add(row.id);
 			routes.push({
 				sessionId: link.sessionId,

@@ -63,8 +63,8 @@ function route<P extends TSchema, R extends TSchema>(
 }
 
 export const methods = {
-	"worker.attach": route("control", "host", object({ epoch: positive }), accepted),
-	"worker.retire": route("control", "host", object({ epoch: positive }), accepted),
+	"worker.attach": route("control", "child", object({ epoch: positive, lease: positive, family: id }), accepted),
+	"worker.retire": route("control", "child", object({ epoch: positive, lease: positive }), accepted),
 	"session.command": route("control", "worker", sessionCommand, object({ value: json })),
 	"session.view": route(
 		"control",
@@ -99,6 +99,7 @@ export const methods = {
 			backend: Type.Literal("durable"),
 			sessionId: id,
 			sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+			sessionDir: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
 			revision: Type.Optional(id),
 		}),
 		object({ sessionId: id, position }),

@@ -16,6 +16,7 @@ import type { DurableOperations } from "./operation.js";
 import type { DurableProduct } from "./product.js";
 import type { DurableControl } from "./queue-control.js";
 import type { DurableSession } from "./session.js";
+import { type DurableSessionInfo, sessionPreview } from "./storage/offline.js";
 
 /** 由可信组合根提供。revision 覆盖授权上限、工具实现、模型端点及身份代次，不含凭证。 */
 export interface DurableHostBinding {
@@ -48,11 +49,37 @@ export class InputModes {
 	followUp: RuntimeSessionInputQueueMode = "one-at-a-time";
 }
 
-export function assemble(session: DurableSession, dispose: () => Promise<void>): RuntimeHostSessionAssembly {
+export interface DurableAssembly extends RuntimeHostSessionAssembly {
+	familyRows(): readonly DurableSessionInfo[];
+}
+
+export function assemble(
+	session: DurableSession,
+	dispose: () => Promise<void>,
+	rows: DurableSessionInfo[],
+): DurableAssembly {
 	const { binding, projection, modes, events } = session;
 	const { sessionId, agentId, model, cwd, read } = binding;
 	const messages = () => selectConversationDocumentMessages(projection.document);
+	const active = rows.find((row) => row.conversationId === session.root.id);
+	if (!active || active.id !== sessionId || active.path !== (session.branchPath ?? session.path))
+		throw new Error("Missing trusted Durable family directory");
+	let pendingForks = 0;
+	let current: DurableSessionInfo | undefined;
 	return {
+		familyRows() {
+			session.assertOpen();
+			// 提交和回执之间不能拿旧目录作跨族冲突裁决。非活动项只提供已核实的归属。
+			if (pendingForks) throw new Error("Durable family directory pending fork");
+			const { document } = projection;
+			if (!current || current.revision !== document.revision) {
+				const preview = sessionPreview();
+				preview.add(document);
+				current = Object.freeze({ ...active, ...preview.finish(document) });
+			}
+			const selected = current;
+			return Object.freeze(rows.map((row) => (row === active ? selected : Object.freeze(row))));
+		},
 		lifecycle: { sessionId, agentId, sessionPath: session.branchPath ?? session.path, dispose },
 		workspaceView: { readWorkingDirectory: () => cwd },
 		configurationController: {
@@ -86,7 +113,22 @@ export function assemble(session: DurableSession, dispose: () => Promise<void>):
 			appendBranchSummary: async () => unsupported("branch summary"),
 			deleteMessage: async () => unsupported("delete"),
 			replaceLastUserMessage: async () => unsupported("replace"),
-			forkSession: (entryId) => forkSession(session, entryId),
+			forkSession: async (entryId) => {
+				pendingForks++;
+				try {
+					const { path, text, branch } = await forkSession(session, entryId);
+					rows.push({
+						...active,
+						...branch,
+						path,
+						parentSessionPath: active.familyPath,
+						modifiedAt: branch.createdAt,
+					});
+					return { path, text };
+				} finally {
+					pendingForks--;
+				}
+			},
 		},
 		corePorts: {
 			turnControl: session,

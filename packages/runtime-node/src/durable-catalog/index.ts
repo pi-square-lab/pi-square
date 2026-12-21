@@ -19,16 +19,23 @@ export interface DurableCatalogRow extends SessionHistoryInfo {
 	familyId: string;
 	familyPath: string;
 }
+type FamilyProblem = { familyPath: string; reason: "capacity" | "invalid" | "busy" };
+type Destination = "kernel" | "durable";
 export interface MixedDirectoryOptions {
 	directory: string;
 	cwd: string;
-	newSessions: "kernel" | "durable";
+	newSessions: Destination | ((sessionId: string) => Destination);
+	onUnavailable?(problem: FamilyProblem): void;
 	kernel: RuntimeHostSessionBackend;
 	durable: RuntimeHostSessionBackend;
 	/** 由已绑定的存储端读取；活动族必须由持有租约的 Worker 提供，不能打开第二个连接。 */
 	listDurable(
 		directory: string,
-		options: { activeFamilyPaths: string[]; ownershipOnly: boolean },
+		options: {
+			activeFamilyPaths: string[];
+			ownershipOnly: boolean;
+			onUnavailable?: (problem: FamilyProblem) => void;
+		},
 	): Promise<readonly DurableCatalogRow[]>;
 	isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean>;
 	readDurable(row: DurableCatalogRow): Promise<readonly HistoryEntry[]>;
@@ -40,20 +47,39 @@ type Owner =
 	| { kind: "durable"; row: DurableCatalogRow; online?: () => readonly HistoryEntry[] };
 const canonical = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
 
+// 同一进程组可有多个目录实例。只登记本次重开的物理族根，不缓存旧行或写权限。
+type Group = { reopening: Set<string>; version: number };
+const groups = new WeakMap<NonNullable<MixedDirectoryOptions["activeFamilies"]>, Group>();
+
 /** 一个受管项目目录。索引由原格式重建；不把默认后端作为历史格式探测器。 */
 export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 	const { cwd, newSessions } = options;
 	const directory = resolve(options.directory);
+	const { activeFamilies } = options;
+	const group = (activeFamilies && groups.get(activeFamilies)) ?? { reopening: new Set<string>(), version: 0 };
+	if (activeFamilies) groups.set(activeFamilies, group);
+	const { reopening } = group;
 	const native = new FileConversationRuntimeSessionCatalog({ roots: [{ cwd, sessionDir: directory }] });
 	const reader = new FileConversationRuntimeSessionFileHistoryReader({ cacheEntries: 0 });
+	// 同轮列表查权共享同一份临时快照。写入准入必须在持有预留后重新核验，不能命中旧读。
+	let inspecting: ReturnType<typeof scan> | undefined;
+	function inspect() {
+		inspecting ??= scan().finally(() => {
+			inspecting = undefined;
+		});
+		return inspecting;
+	}
 	async function scan(ownershipOnly = true) {
+		// 重开可能在同一次异步查询内开始并结束；仅比较在途路径会误用旧的离线归属。
+		const version = group.version;
+		const stale = () => version !== group.version;
 		if ((await realpath(directory)) !== directory) throw new Error("Aliased session directory");
 		const rows = new Map<string, Owner>();
 		const ids = new Set<string>();
 		function add(owner: Owner) {
 			const { id, path } = owner.row;
 			const key = canonical(path);
-			if (!id || !id.trim() || resolve(path) !== path || owner.row.cwd !== cwd || ids.has(id) || rows.has(key))
+			if (!id || id.trim() !== id || resolve(path) !== path || owner.row.cwd !== cwd || ids.has(id) || rows.has(key))
 				throw new Error("Conflicting session ownership");
 			if (
 				owner.kind === "durable" &&
@@ -106,43 +132,90 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				add({ kind: "durable", row, online: () => family.read(row.id) });
 			}
 		}
-		for (const row of await options.listDurable(directory, { activeFamilyPaths, ownershipOnly }))
-			add({ kind: "durable", row });
-		return { rows, ids };
+		// open 可能在持锁后才完成绑定；此时不能另取离线锁，也不能等首帧而阻塞绑定本身。
+		const pending = [...reopening].filter(
+			(path) => dirname(dirname(path)) === directory && !activeFamilyPaths.includes(path),
+		);
+		activeFamilyPaths.push(...pending);
+		for (const familyPath of pending) options.onUnavailable?.({ familyPath, reason: "busy" });
+		const problems: FamilyProblem[] = [];
+		const offline = await options.listDurable(directory, {
+			activeFamilyPaths,
+			ownershipOnly,
+			...(options.onUnavailable && {
+				onUnavailable: (issue: FamilyProblem) => {
+					problems.push({ ...issue });
+					options.onUnavailable?.(issue);
+				},
+			}),
+		});
+		for (const row of offline) add({ kind: "durable", row });
+		// 无法证明归属的族可能含有同 ID 分支；仍可按确切路径查看其余历史，但不能据此开放写入。
+		const incomplete =
+			pending.length > 0 ||
+			problems.some(
+				(issue) =>
+					issue.reason !== "capacity" ||
+					!offline.some((row) => row.familyPath === issue.familyPath && row.path === issue.familyPath),
+			);
+		const complete = () => !incomplete && !stale();
+		function requireComplete() {
+			if (!complete()) throw new Error("Incomplete session ownership");
+		}
+		function lookup(path: string) {
+			const route = rows.get(canonical(path));
+			// 过期时仍可按精确路径读取原生行，但不能据旧视图探测 Durable 或证明路径不存在。
+			if (((pending.length || stale()) && route?.row.path !== path) || (stale() && route?.kind === "durable"))
+				throw new Error("Incomplete session ownership");
+			return route;
+		}
+		function owner(path: string, readOnly = false) {
+			if (!readOnly) requireComplete();
+			const found = lookup(path);
+			if (found?.row.path !== path) throw new Error("Unowned session path");
+			return found;
+		}
+		function visibleRows() {
+			const values = [...rows.values()];
+			return stale() ? values.filter((route) => route.kind !== "durable") : values;
+		}
+		return { ids, complete, requireComplete, visibleRows, lookup, owner };
 	}
-	async function owner(path: string) {
+	function scanPath(path: string, readOnly = false) {
 		if (!path || resolve(path) !== path) throw new Error("Invalid session path");
-		const found = (await scan()).rows.get(canonical(path));
-		if (found?.row.path !== path) throw new Error("Unowned session path");
-		return found;
+		return readOnly ? inspect() : scan();
 	}
 	const catalog: RuntimeSessionCatalog = {
 		async ownsSession(path) {
-			return (await scan()).rows.get(canonical(path))?.row.path === path;
+			return (await inspect()).lookup(path)?.row.path === path;
 		},
 		async listProjects() {
-			const count = (await scan()).ids.size;
+			const count = (await inspect()).visibleRows().length;
 			return count ? [{ cwd, sessionCount: count }] : [];
 		},
 		async listSessions(project, dir) {
 			if (project !== cwd || (dir !== undefined && dir !== directory))
 				throw new Error("Untrusted session directory");
-			return [...(await scan(false)).rows.values()]
+			return (await scan(false))
+				.visibleRows()
 				.map(({ row }) => ({ ...row }))
 				.sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id));
 		},
 		async renameSession(path, name) {
-			if ((await owner(path)).kind !== "kernel") throw new Error("Offline rename unavailable");
+			if ((await scanPath(path)).owner(path).kind !== "kernel") throw new Error("Offline rename unavailable");
 			await native.renameSession(path, name);
 		},
 		async deleteSessionArtifacts(path) {
-			if ((await owner(path)).kind !== "kernel") throw new Error("Family deletion unavailable");
+			if ((await scanPath(path)).owner(path).kind !== "kernel") throw new Error("Family deletion unavailable");
 			await native.deleteSessionArtifacts(path);
 		},
 	};
 	const access: RuntimeSessionAccessResolver = {
 		async resolve(path) {
-			const { kind } = await owner(path);
+			const snapshot = await inspect();
+			const route = snapshot.owner(path, true);
+			if (!snapshot.complete()) return { readHistory: true, resume: false, rename: false, delete: false };
+			const { kind } = route;
 			return { readHistory: true, resume: kind !== "legacy", rename: kind === "kernel", delete: kind === "kernel" };
 		},
 	};
@@ -151,8 +224,10 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			if (request.cwd !== cwd || (request.sessionDir !== undefined && request.sessionDir !== directory))
 				throw new Error("Session binding mismatch");
 			if (request.sessionPath === undefined) {
-				if (!request.sessionId?.trim() || (await realpath(directory)) !== directory)
-					throw new Error("Invalid session root or ID");
+				const id = request.sessionId;
+				if (!id?.trim() || id.trim() !== id) throw new Error("Invalid session root or ID");
+				const destination = typeof newSessions === "function" ? newSessions(id) : newSessions;
+				if ((await realpath(directory)) !== directory) throw new Error("Invalid session root or ID");
 				// 在 RPC 前按公开身份原子预留。父进程死亡不能证明 Worker 未开始发布，
 				// 因此只在确定没有派发、或已取得成功回执时解除预留。它不指示存储归属。
 				const key = createHash("sha256").update(JSON.stringify(request.sessionId)).digest("hex");
@@ -160,13 +235,18 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				await mkdir(path, { mode: 0o700 });
 				let uncertain = false;
 				try {
-					if (
-						(await scan()).ids.has(request.sessionId) ||
-						(await options.isDurableFamilyReserved(directory, request.sessionId))
-					)
+					const { ids, requireComplete } = await scan();
+					requireComplete();
+					if (ids.has(id) || (await options.isDurableFamilyReserved(directory, id)))
 						throw new Error("Session identity unavailable");
+					if (typeof newSessions === "function" && newSessions(id) !== destination)
+						throw new Error("Session route changed");
+					if (destination !== "kernel" && destination !== "durable") throw new Error("Unsupported session route");
+					requireComplete();
 					uncertain = true;
-					const session = await options[newSessions].createAssembly(request);
+					const session = await options[destination].createAssembly(
+						destination === "durable" ? { ...request, sessionDir: directory } : request,
+					);
 					uncertain = false;
 					return session;
 				} finally {
@@ -177,23 +257,47 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 						});
 				}
 			}
-			const route = await owner(request.sessionPath);
+			const route = (await scanPath(request.sessionPath)).owner(request.sessionPath);
 			if (
 				route.kind === "legacy" ||
 				route.row.id !== request.sessionId ||
 				(route.row.agentId && request.agent && route.row.agentId !== request.agent.id)
 			)
 				throw new Error("Session identity mismatch");
-			return options[route.kind].createAssembly(request);
+			if (route.kind !== "durable") return options.kernel.createAssembly(request);
+			const { familyPath } = route.row;
+			if (reopening.has(familyPath)) throw new Error("Session family reopening");
+			reopening.add(familyPath);
+			group.version++;
+			try {
+				return await options.durable.createAssembly({ ...request, sessionDir: directory });
+			} finally {
+				reopening.delete(familyPath);
+				group.version++;
+			}
 		},
 	};
 	async function readHistory(path: string) {
-		const route = await owner(path);
+		const route = (await scanPath(path, true)).owner(path, true);
 		if (route.kind === "durable") return route.online ? route.online() : options.readDurable(route.row);
 		if (route.kind === "kernel") return reader.read(path).history;
 		const doc = await readLegacySessionDocument(path);
 		if (doc.identity.sessionId !== route.row.id) throw new Error("Changed legacy session");
 		return projectConversationDocumentHistory(doc);
 	}
-	return { catalog, backend, access, readHistory };
+	async function resolveDurable(path: string, { readOnly = false }: { readOnly?: boolean } = {}) {
+		const { lookup, requireComplete } = await scanPath(path, readOnly);
+		if (!readOnly) requireComplete();
+		const route = lookup(path);
+		if (route && route.row.path !== path) throw new Error("Aliased session path");
+		return route?.kind === "durable" ? { ...route.row } : undefined;
+	}
+	return {
+		catalog,
+		backend,
+		access,
+		readHistory,
+		resolveDurable,
+		isOwnershipComplete: async () => (await inspect()).complete(),
+	};
 }

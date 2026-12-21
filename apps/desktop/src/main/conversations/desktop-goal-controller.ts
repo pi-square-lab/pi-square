@@ -8,13 +8,17 @@ import {
 } from "@tengen/coding-agent/session-extensions";
 import type { RuntimeHost } from "@tengen/runtime-core";
 
-type GoalRuntimeHost = Pick<RuntimeHost, "abort" | "continue" | "getState" | "invokeSessionExtension">;
+type GoalRuntimeHost = Pick<
+	RuntimeHost,
+	"abort" | "continue" | "getState" | "invokeSessionExtension" | "hasSessionExtension"
+>;
 
 /** Desktop 用户动作的唯一编排点；IPC 只校验并转发。 */
 export class DesktopGoalController {
 	constructor(private readonly runtime: GoalRuntimeHost) {}
 
-	read(sessionId: string): Promise<CodingAgentGoalSnapshot> {
+	async read(sessionId: string): Promise<CodingAgentGoalSnapshot> {
+		if (!this.runtime.hasSessionExtension(sessionId, CODING_AGENT_GOAL_STATE_READ)) return null;
 		return this.runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_STATE_READ, undefined);
 	}
 

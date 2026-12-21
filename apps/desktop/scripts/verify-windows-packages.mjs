@@ -77,8 +77,10 @@ export async function readExpectedWindowsVersion(releaseDir) {
 	return document.version;
 }
 
-async function extractZip(packagePath, destination) {
-	await execFileAsync("tar.exe", ["-xf", packagePath, "-C", destination]);
+export async function extractZip(packagePath, destination) {
+	// Git Bash 的 GNU tar 会把 Windows 盘符当成远端主机；固定使用系统自带的 bsdtar。
+	const tar = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+	await execFileAsync(tar, ["-xf", packagePath, "-C", destination]);
 }
 
 async function extractMsi(packagePath, destination) {

@@ -15,7 +15,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-function fixture() {
+function fixture(early = false) {
 	const responses: unknown[][] = [];
 	const ipc = Object.assign(new EventEmitter(), {
 		async invoke(...args: unknown[]) {
@@ -23,6 +23,13 @@ function fixture() {
 		},
 	});
 	vi.stubGlobal("tengen", createSessionApi(ipc as unknown as IpcRenderer));
+	const listeners = () => ipc.eventNames().map((name) => [name, ipc.listenerCount(name)]);
+	const baseline = listeners();
+	if (early) {
+		request("expired", "one");
+		resolve("expired", "one");
+		request("early", "two", true);
+	}
 	const store = createStore();
 	const { result, unmount } = renderHook(
 		() => {
@@ -52,7 +59,7 @@ function fixture() {
 			ipc.emit("tengen:session:sandbox-grant-resolved", {}, { requestId, sessionId });
 		});
 	}
-	return { request, resolve, result, responses, unmount, ipc };
+	return { request, resolve, result, responses, unmount, listeners, baseline };
 }
 
 it("当前审批取消后显示下一会话，已失效的排队项跳过，旧事件和迟到点击不推进队列", () => {
@@ -83,8 +90,18 @@ it("当前审批取消后显示下一会话，已失效的排队项跳过，旧�
 	]);
 });
 
-it("唯一审批失效时关闭提示，新审批仍可手动拒绝，卸载后取消两个订阅", () => {
-	const { request, resolve, result, responses, unmount, ipc } = fixture();
+it("挂载时展示本页先到且仍未决的审批，允许一次仅回应原请求", () => {
+	const { result, responses, resolve } = fixture(true);
+	expect(result.current).toMatchObject({ requestId: "early", runtimeId: "two" });
+	expect(result.current?.onAllowSession).toBeUndefined();
+	act(() => result.current?.onConfirm());
+	resolve("early", "two");
+	expect(responses).toEqual([["tengen:session:sandbox-grant-response", "early", "allow_once"]]);
+	expect(result.current).toBeNull();
+});
+
+it("唯一审批失效时关闭提示，卸载时释放界面订阅，保留当前文档观察器", () => {
+	const { request, resolve, result, responses, unmount, listeners, baseline } = fixture();
 	request("expired", "one");
 	resolve("expired", "one");
 	expect(result.current).toBeNull();
@@ -93,5 +110,7 @@ it("唯一审批失效时关闭提示，新审批仍可手动拒绝，卸载后�
 	expect(responses).toEqual([["tengen:session:sandbox-grant-response", "new", "deny"]]);
 	expect(result.current).toBeNull();
 	unmount();
-	expect(ipc.eventNames()).toEqual([]);
+	expect(listeners()).toEqual(baseline);
+	request("after-unmount", "one");
+	expect(responses).toHaveLength(1);
 });

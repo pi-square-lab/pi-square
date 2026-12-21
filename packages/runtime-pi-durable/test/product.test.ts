@@ -19,6 +19,7 @@ import {
 	createDurableSessionBackend,
 	type DurableControl,
 	type DurableHostBinding,
+	type DurableSessionInfo,
 	listDurableSessions,
 	readDurableHistory,
 	readDurableHistoryWindow,
@@ -68,7 +69,7 @@ async function create(
 		},
 	};
 	let family: { familyId: string; familyPath: string } | undefined;
-	const host = new RuntimeHost({
+	const config = {
 		sessionBackend: createDurableSessionBackend({
 			directory,
 			forks: {
@@ -133,13 +134,33 @@ async function create(
 				};
 			},
 		}),
+	};
+	let assembly!: Awaited<ReturnType<typeof config.sessionBackend.createAssembly>>;
+	const host = new RuntimeHost({
+		sessionBackend: {
+			async createAssembly(request) {
+				assembly = await config.sessionBackend.createAssembly(request);
+				return assembly;
+			},
+		},
 	});
 	onTestFinished(async () => {
 		await host.close();
 		await rm(directory, { recursive: true, force: true });
 	});
 	const session = await host.createConversation({ sessionId, cwd: directory, executionMode: "sandbox" });
-	return { session, host, control, calls, acquired, released, directory };
+	return {
+		session,
+		host,
+		control,
+		calls,
+		acquired,
+		released,
+		directory,
+		get assembly() {
+			return assembly;
+		},
+	};
 }
 
 it("宿主异步队列按修订取回附件、重排、移除和清空原 ID，重开不再消费", async () => {
@@ -375,6 +396,65 @@ it("并行工具逆序落盘后在检查点停止，Fork 必须保留整批工�
 	expect(run.calls).toHaveLength(1);
 });
 
+it("持锁 assembly 同步提供整族只读目录，Fork 后更新，关闭失效，根与分支重开可重建", async () => {
+	const run = await create((n) => answer(`reply ${n}`));
+	const { host, session, directory } = run;
+	const rootRows: () => readonly DurableSessionInfo[] = run.assembly.familyRows;
+	const root = session.sessionPath!;
+	const created = rootRows();
+	expect(created).toMatchObject([{ id: sessionId, path: root, familyId: sessionId, familyPath: root, revision: 0 }]);
+	expect(Object.isFrozen(created)).toBe(true);
+	expect(Object.isFrozen(created[0])).toBe(true);
+	await host.renameSessionById(sessionId, "root name");
+	await session.prompt({ text: "first" });
+	const entry = session.readDocument().entries[0];
+	const current = rootRows()[0];
+	expect(current).toMatchObject({
+		name: "root name",
+		firstMessage: "first",
+		lastMessagePreview: "reply 1",
+		revision: session.readDocument().revision,
+	});
+	expect(created[0].firstMessage).toBe("");
+	const forking = run.assembly.historyController.forkSession(entry.id);
+	expect(rootRows).toThrow(/pending fork/);
+	const { path } = await forking;
+	const rows = rootRows();
+	expect(rows).toMatchObject([
+		current,
+		{ id: "branch", path, familyId: sessionId, familyPath: root, parentSessionPath: root, revision: 0 },
+	]);
+	expect(rows[1].conversationId).not.toBe(current.conversationId);
+	await expect(host.forkSession(sessionId, entry.id)).rejects.toThrow(/Invalid Durable fork route/);
+	expect(rootRows()).toEqual(rows);
+	await host.disposeSession(sessionId);
+	expect(rootRows).toThrow(/closed/);
+	const open = (id: string, sessionPath: string) =>
+		host.createConversation({ sessionId: id, cwd: directory, executionMode: "sandbox", sessionPath });
+	const ownership = await listDurableSessions(directory, { ownershipOnly: true });
+	expect(ownership).toHaveLength(2);
+	expect(rows[1]).toStrictEqual(ownership.find((row) => row.id === "branch"));
+	const branch = await open("branch", path);
+	const branchRows = run.assembly.familyRows;
+	expect(branchRows()[0]).toStrictEqual(ownership.find((row) => row.id === sessionId));
+	expect(branchRows()[1]).toMatchObject({
+		id: "branch",
+		path,
+		firstMessage: "first",
+		revision: branch.readDocument().revision,
+	});
+	await branch.prompt({ text: "second" });
+	const updated = branchRows()[1];
+	expect(updated.lastMessagePreview).toBe("reply 2");
+	await host.disposeSession("branch");
+	expect(branchRows).toThrow(/closed/);
+	expect((await listDurableSessions(directory)).find((row) => row.id === "branch")).toEqual(updated);
+	await open(sessionId, root);
+	expect(run.assembly.familyRows()).toEqual(rows);
+	expect(rootRows).toThrow(/closed/);
+	expect(run.calls).toHaveLength(2);
+});
+
 it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子支续问互不串线", async () => {
 	const { host, session, directory, calls } = await create((n) => answer(`reply ${n}`));
 	await session.prompt({ text: "seed", messageId: "seed" });
@@ -400,6 +480,12 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	await host.disposeSession("branch");
 	const directoryRows = await listDurableSessions(directory);
 	expect(directoryRows).toHaveLength(2);
+	const reports: unknown[] = [];
+	const degrade = { maxBytes: 1, onUnavailable: (report: unknown) => reports.push(report) };
+	const identities = await listDurableSessions(directory, degrade);
+	expect(identities.map((row) => row.id).sort()).toEqual(["branch", sessionId]);
+	expect(identities.every((row) => row.familyPath === rootPath && row.revision === 0)).toBe(true);
+	expect(reports).toEqual([{ familyPath: rootPath, reason: "capacity" }]);
 	const child = directoryRows.find((row) => row.id === "branch");
 	expect(child).toMatchObject({
 		path: fork.path,
@@ -427,8 +513,14 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	await host.disposeSession("branch");
 	await writeFile(fork.path, "other owner", { flag: "wx" });
 	await expect(listDurableSessions(directory)).rejects.toThrow(/Conflicting Durable fork path/);
+	await expect(listDurableSessions(directory, degrade)).rejects.toThrow(/Conflicting Durable fork path/);
 	await expect(readDurableHistory(directory, "branch", fork.path, route)).rejects.toThrow(/Conflicting/);
 	expect(await readFile(fork.path, "utf8")).toBe("other owner");
+	await rm(fork.path);
+	// 第二个合法根与前一个族的分支同 ID；即使预览过大也不能选择任意一方。
+	await host.createConversation({ sessionId: "branch", cwd: directory, executionMode: "sandbox" });
+	await host.disposeSession("branch");
+	await expect(listDurableSessions(directory, degrade)).rejects.toThrow(/Conflicting Durable session ownership/);
 	expect(calls).toHaveLength(3);
 });
 

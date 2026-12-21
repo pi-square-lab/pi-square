@@ -5,6 +5,7 @@ import type {
 	RuntimeSessionState,
 	RuntimeTurnPrompt,
 } from "@tengen/runtime-core";
+import type { DurableCatalogRow } from "../durable-catalog/index.js";
 import type { createDurablePeer, DurableJson, DurableParams } from "../durable-protocol/index.js";
 
 export type Peer = ReturnType<typeof createDurablePeer>;
@@ -67,6 +68,7 @@ export function prompt(input: DurableJson): RuntimeTurnPrompt {
 }
 
 export interface View {
+	rows?: readonly DurableCatalogRow[];
 	path: string;
 	state: RuntimeSessionState;
 	document: ConversationDocument;
@@ -75,16 +77,21 @@ export interface View {
 	turnId?: string;
 }
 
-export function snapshot(assembly: RuntimeHostSessionAssembly): string {
+export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationDocument["entries"]) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
 	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
 		throw new Error("Invalid Worker ports");
 	const state = corePorts.stateReader.readState();
 	const model = state.model;
 	// 不向控制端回传可能带认证头或租户参数的实际 Provider 描述。
+	const document = conversationView.readDocument();
+	// Pi 投影中的提交条目不可变，只在上一版前缀仍是同一批对象时复用；换代必须重新取全量。
+	const entries = document.entries;
+	const prefix = previous?.length && previous.every((entry, index) => entry === entries[index]) ? previous.length : 0;
 	const view: View = {
 		path: lifecycle.sessionPath,
-		document: conversationView.readDocument(),
+		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
+		document: prefix ? { ...document, entries: entries.slice(prefix) } : document,
 		queue: queueController.readQueueState(),
 		busy: executionController.isBusy(),
 		turnId: corePorts.turnControl.readActiveTurnId?.(),
@@ -104,17 +111,17 @@ export function snapshot(assembly: RuntimeHostSessionAssembly): string {
 			},
 		},
 	};
-	return JSON.stringify(dto(view));
+	return { data: JSON.stringify(dto({ ...view, prefix })), entries };
 }
 
 export const viewLimit = 16 * 1024 * 1024;
-export async function fetchView(peer: Peer, family: string) {
+export async function fetchView(peer: Peer, family: string, previous?: { revision: number; view: View }) {
 	let revision: number | undefined;
 	let data = "";
 	for (;;) {
 		const page = await peer.request("session.view", {
 			offset: data.length,
-			...(revision === undefined ? {} : { revision }),
+			...(revision === undefined ? (previous ? { revision: previous.revision } : {}) : { revision }),
 		});
 		if (
 			(revision !== undefined && revision !== page.revision) ||
@@ -144,5 +151,27 @@ export async function fetchView(peer: Peer, family: string) {
 		!Array.isArray(view.document.entries)
 	)
 		throw new Error("Invalid Worker snapshot");
+	if (view.prefix) {
+		if (!previous || previous.view.document.entries.length !== view.prefix || previous.view.path !== view.path)
+			throw new Error("Invalid Worker document delta");
+		view.document.entries = [...previous.view.document.entries, ...view.document.entries];
+	}
+	if (
+		view.rows !== undefined &&
+		(!Array.isArray(view.rows) ||
+			!view.rows.some((row) => record(row) && row.id === family && row.path === view.path) ||
+			!view.rows.every(
+				(row) =>
+					record(row) &&
+					typeof row.id === "string" &&
+					typeof row.familyPath === "string" &&
+					typeof row.path === "string" &&
+					typeof row.familyId === "string" &&
+					typeof row.cwd === "string" &&
+					typeof row.modifiedAt === "number" &&
+					typeof row.firstMessage === "string",
+			))
+	)
+		throw new Error("Invalid Worker directory");
 	return { revision, view: view as unknown as View };
 }

@@ -1,0 +1,128 @@
+import { mkdir } from "node:fs/promises";
+import type { RuntimeHostSessionBackend, SessionExecutionMode } from "@tengen/runtime-core";
+import {
+	createDurableProcesses,
+	createMixedSessionDirectory,
+	type DurableApproval,
+	type DurableContext,
+	type DurableProcessScope,
+} from "@tengen/runtime-node/durable";
+import { isDurableFamilyReserved, listDurableSessions, readDurableHistory } from "@tengen/runtime-pi-durable";
+
+export interface CliDurableOptions {
+	readonly executionMode: SessionExecutionMode;
+	readonly directory: string;
+	readonly scope: DurableProcessScope;
+	readonly resolveScope?: (id: string) => DurableProcessScope | undefined;
+	readonly host: string | URL;
+	readonly worker: string | URL;
+	readonly approve?: (approval: Readonly<DurableApproval>, family: string, signal: AbortSignal) => Promise<boolean>;
+}
+
+export type CliDurableRuntime = Awaited<ReturnType<typeof startCliDurableRuntime>>;
+export type CliMixedDirectory = ReturnType<CliDurableRuntime["openDirectory"]>;
+
+/** 仅受信嵌入宿主调用；进程组跨 RPC 会话复用，须在释放全部会话后由调用者关闭。 */
+export async function startCliDurableRuntime(options: CliDurableOptions) {
+	const { directory, executionMode, resolveScope, approve } = options;
+	const scope = Object.freeze({ ...options.scope });
+	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
+	const approvals = new Map<string, AbortController>();
+	// subject 由传输层绑定，含本次租约，不能用相同 family 的上一代裁决。
+	const key = (ctx: DurableContext, id: string) => JSON.stringify([ctx.subject, ctx.family, ctx.epoch, id]);
+	function authorized(family: string, item: DurableApproval) {
+		const binding = resolveScope ? resolveScope(family) : scope;
+		return (
+			binding?.family === family &&
+			binding.cwd === scope.cwd &&
+			binding.subject === scope.subject &&
+			binding.revision === item.revision
+		);
+	}
+	const args = () => [scope.cwd];
+	const processes = createDurableProcesses({
+		scope,
+		resolveScope,
+		host: { entry: options.host, args },
+		worker: { entry: options.worker, args },
+		interactions: {
+			"approval.request"(item, ctx) {
+				if (!approve || !authorized(ctx.family, item)) return { accepted: false };
+				const id = key(ctx, item.approvalId);
+				const ttl = item.deadline - Date.now();
+				if (ttl <= 0 || ttl > 120_000 || approvals.has(id) || approvals.size >= 64) return { accepted: false };
+				const owner = new AbortController();
+				const signal = AbortSignal.any([owner.signal, ctx.signal, AbortSignal.timeout(ttl)]);
+				approvals.set(id, owner);
+				signal.addEventListener("abort", () => approvals.delete(id), { once: true });
+				// 原 Peer 收到 accepted 后才登记可裁决请求，不能在当前处理器内同步回调。
+				setImmediate(() => {
+					if (signal.aborted) return;
+					void decide(item, ctx, signal).finally(() => owner.abort());
+				});
+				return { accepted: true };
+			},
+			"approval.retire"(item, ctx) {
+				approvals.get(key(ctx, item.approvalId))?.abort();
+				return { accepted: true };
+			},
+		},
+	});
+	async function decide(item: DurableApproval, ctx: DurableContext, signal: AbortSignal) {
+		let allowed = false;
+		try {
+			allowed =
+				(await approve?.(Object.freeze({ ...item }), ctx.family, signal)) === true && authorized(ctx.family, item);
+		} catch {
+			if (!signal.aborted) console.warn("CLI approval failed; denying operation");
+		}
+		if (signal.aborted || item.deadline <= Date.now()) return;
+		try {
+			const reply = await processes.resolveApproval(item, allowed, ctx.epoch, ctx.family);
+			if (!reply.accepted) console.warn("CLI approval retired");
+		} catch {
+			if (!signal.aborted) console.warn("CLI approval delivery failed");
+		}
+	}
+	await mkdir(directory, { recursive: true, mode: 0o700 });
+	await processes.start();
+	return {
+		executionMode,
+		close() {
+			for (const pending of approvals.values()) pending.abort();
+			return processes.close();
+		},
+		openDirectory(cwd: string, sessionDir: string, newSessions: "kernel" | "durable") {
+			if (!processes.current("host") || !processes.current("worker"))
+				throw new Error("CLI process group unavailable");
+			if (cwd !== scope.cwd || sessionDir !== directory) throw new Error("CLI session root mismatch");
+			// 选路在模型解析之前，Kernel 则由正常的 CLI Composition 稍后创建。每个 Host 只绑定一次。
+			let kernel: RuntimeHostSessionBackend | undefined;
+			const mixed = createMixedSessionDirectory({
+				directory,
+				cwd,
+				newSessions,
+				kernel: {
+					createAssembly(request) {
+						if (!kernel) throw new Error("Missing CLI Kernel");
+						return kernel.createAssembly(request);
+					},
+				},
+				durable: processes.backend,
+				activeFamilies: processes.activeFamilies,
+				listDurable: listDurableSessions,
+				isDurableFamilyReserved,
+				readDurable: (row) => readDurableHistory(directory, row.id, row.path),
+			});
+			return {
+				catalog: mixed.catalog,
+				resolveDurable: mixed.resolveDurable,
+				bind(backend: RuntimeHostSessionBackend) {
+					if (kernel) throw new Error("CLI Kernel already bound");
+					kernel = backend;
+					return mixed.backend;
+				},
+			};
+		},
+	};
+}

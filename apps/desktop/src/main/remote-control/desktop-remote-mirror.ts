@@ -59,6 +59,7 @@ export interface RemoteMirrorRuntime {
 	getMessages(sessionId: string): Message[];
 	getFullHistory(sessionId: string): HistoryEntry[];
 	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] };
+	readDesktopHistory?(path: string): Promise<HistoryEntry[]>;
 	getRunningSessionPaths(): string[];
 	onRunningChanged(handler: (sessionPath: string, running: boolean, sessionId?: string) => void): () => void;
 	getSessionPath(sessionId: string): string | undefined;
@@ -250,7 +251,7 @@ export class DesktopRemoteMirror {
 			}
 			case "session.history": {
 				const handle = this.requireHandle(request.sessionId);
-				const page = pageTranscript(this.historyFor(handle), asRecord(request.payload));
+				const page = pageTranscript(await this.historyFor(handle), asRecord(request.payload));
 				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle) };
 			}
 			case "session.prompt": {
@@ -337,7 +338,7 @@ export class DesktopRemoteMirror {
 				if (typeof toolCallId !== "string" || !toolCallId) {
 					throw new RemoteOperationError("invalid_frame", "toolCallId is required");
 				}
-				return findToolResult(this.readHistory(handle), toolCallId);
+				return findToolResult(await this.readHistory(handle), toolCallId);
 			}
 			case "action.run":
 				if (!this.options.actions) throw new RemoteOperationError("not_found", "Action is not offered to phones");
@@ -991,19 +992,23 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private historyFor(handle: SessionHandle): RemoteTranscriptEntry[] {
-		return toTranscript(this.readHistory(handle));
+	private async historyFor(handle: SessionHandle): Promise<RemoteTranscriptEntry[]> {
+		return toTranscript(await this.readHistory(handle));
 	}
 
-	private readHistory(handle: SessionHandle): HistoryEntry[] {
-		try {
-			return handle.sessionId
-				? this.options.runtime.getFullHistory(handle.sessionId)
-				: this.options.runtime.readSessionHistoryFromFile(handle.path).history;
-		} catch (error) {
-			log.debug("remote history read failed", { error: describe(error) });
-			return this.options.runtime.readSessionHistoryFromFile(handle.path).history;
+	private async readHistory(handle: SessionHandle): Promise<HistoryEntry[]> {
+		const { runtime } = this.options;
+		if (handle.sessionId) {
+			try {
+				return runtime.getFullHistory(handle.sessionId);
+			} catch (error) {
+				log.debug("remote history read failed", { error: describe(error) });
+			}
 		}
+		// 异步目录可能读取离线副本；失败不可再将同一路径交给同步 JSONL 读取器。
+		return runtime.readDesktopHistory
+			? runtime.readDesktopHistory(handle.path)
+			: runtime.readSessionHistoryFromFile(handle.path).history;
 	}
 
 	private async emitMessage(key: string, payload: RemoteMessageEvent): Promise<void> {

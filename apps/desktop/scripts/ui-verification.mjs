@@ -21,6 +21,7 @@ import {
 	createWorkspaceId,
 	parseUiVerificationProfile,
 	resolveProfileLayout,
+	resolveVerificationEnv,
 	seedDebugProfile,
 } from "./ui-verification-profile.ts";
 import { readHttpJson } from "./ui-verification-http.ts";
@@ -49,17 +50,6 @@ function resolveLayout(profile, runId) {
 
 function resolveStateLayout(profile, state) {
 	return state?.layout ?? resolveLayout(profile);
-}
-
-function resolveVerificationEnv(layout, state) {
-	const environment = createProfileEnvironment(layout);
-	if (!state?.runtimeCanary) return environment;
-	return {
-		...environment,
-		TENGEN_CODING_AGENT_DIR: state.runtimeCanary.agentDir,
-		TENGEN_DESKTOP_RUNTIME_CANARY: "1",
-		TENGEN_HOME: state.runtimeCanary.tengenHome,
-	};
 }
 
 function resolveDebugCli(state) {

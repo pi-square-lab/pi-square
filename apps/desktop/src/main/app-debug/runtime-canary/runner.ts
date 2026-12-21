@@ -1,14 +1,120 @@
 import { z } from "zod";
+import { PLUGIN_CAPABILITY_CHANNELS } from "../../../shared/plugin-capability-ipc.js";
 import {
 	RUNTIME_CANARY_FIRST_PROMPT,
+	RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
+	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE,
+	RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH,
+	RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE,
 	RUNTIME_CANARY_MCP_PROMPT,
+	RUNTIME_CANARY_MODEL_ID,
+	RUNTIME_CANARY_MODEL_PROVIDER,
 	RUNTIME_CANARY_QUESTION,
 	RUNTIME_CANARY_QUESTION_PROMPT,
 	RUNTIME_CANARY_RESTART_PROMPT,
 	RUNTIME_CANARY_SECOND_PROMPT,
 	type RuntimeCanaryConsumers,
 	runtimeCanaryConsumersSchema,
+	runtimeCanaryKnowledgeContractSchema,
 } from "./contracts.js";
+
+const scanFailureSchema = z
+	.object({
+		ok: z.literal(false),
+		error: z
+			.object({
+				code: z.literal("PLUGIN_ACTION_FAILED"),
+				// 外层错误只认 IPC 方法与错误类型，HTTP 状态和注入原因以本轮持久记录为准。
+				message: z
+					.string()
+					.refine(
+						(value) =>
+							/^[^'\r\n]*'([^']+)': CapabilityError: [^\r\n]+$/.exec(value)?.[1] ===
+							PLUGIN_CAPABILITY_CHANNELS.KNOWLEDGE_PROCESSING_SCAN,
+					),
+			})
+			.strict(),
+	})
+	.strict();
+
+const knowledgeRecordLine = z.object({
+	event: z
+		.object({ type: z.string(), turnId: z.string().min(1) })
+		.loose()
+		.optional(),
+});
+const knowledgeAssistant = z.object({
+	role: z.literal("assistant"),
+	provider: z.literal(RUNTIME_CANARY_MODEL_PROVIDER),
+	model: z.literal(RUNTIME_CANARY_MODEL_ID),
+});
+
+// 只核验本轮新生成的处理记录；不能拿历史报错、用户提示或不同 turn 的终态作证。
+function knowledgeTurn(record: string, source: string) {
+	const events = record
+		.trim()
+		.split(/\r?\n/)
+		.flatMap((line) => knowledgeRecordLine.parse(JSON.parse(line)).event ?? []);
+	const [started, user] = events;
+	const assistant = events.at(-2);
+	const terminal = events.at(-1);
+	if (
+		started?.type !== "turn.started" ||
+		user?.type !== "message.appended" ||
+		assistant?.type !== "message.appended" ||
+		!terminal ||
+		events.some((event) => event.turnId !== started.turnId)
+	) {
+		throw new Error("Unexpected Runtime Canary Knowledge processing turn");
+	}
+	const prompt = z
+		.object({ role: z.literal("user"), content: z.array(z.object({ type: z.literal("text"), text: z.string() })) })
+		.parse(user.message);
+	if (!prompt.content.some((item) => item.text.includes(source)))
+		throw new Error("Wrong Runtime Canary Knowledge source");
+	return { assistant: assistant.message, terminal };
+}
+
+export function verifyKnowledgeProviderFailure(
+	result: { code: number; stdout: string; stderr: string },
+	record: string,
+	penalizedFiles: number,
+) {
+	if (result.code !== 4 || result.stderr !== "") throw new Error("Expected Runtime Canary Knowledge CLI failure");
+	const { error } = scanFailureSchema.parse(JSON.parse(result.stdout));
+	const { assistant, terminal } = knowledgeTurn(record, RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH);
+	const message = z.literal(`500 ${RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE}`);
+	const code = z.literal("AI_TRANSPORT_FAILED");
+	const { failure } = knowledgeAssistant
+		.extend({
+			stopReason: z.literal("error"),
+			errorMessage: message,
+			failure: z.object({ message, code, statusCode: z.literal(500) }),
+		})
+		.parse(assistant);
+	z.object({
+		type: z.literal("turn.failed"),
+		error: z.object({ code, message, details: z.object({ statusCode: z.literal(500) }) }),
+	}).parse(terminal);
+	return runtimeCanaryKnowledgeContractSchema.shape.scans.shape.providerFailure.parse({
+		exitCode: result.code,
+		code: error.code,
+		statusCode: failure.statusCode,
+		failureCode: failure.code,
+		penalizedFiles,
+	});
+}
+
+export function verifyKnowledgeNoPageTurn(record: string) {
+	const { assistant, terminal } = knowledgeTurn(record, RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH);
+	knowledgeAssistant
+		.extend({
+			stopReason: z.literal("stop"),
+			content: z.tuple([z.object({ type: z.literal("text"), text: z.literal(RUNTIME_CANARY_KNOWLEDGE_NO_PAGE) })]),
+		})
+		.parse(assistant);
+	z.literal("turn.completed").parse(terminal.type);
+}
 
 const completedOperationSchema = z
 	.object({

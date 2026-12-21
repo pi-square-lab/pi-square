@@ -769,7 +769,6 @@ describe("affected package selection", () => {
 
 	it.each([
 		["runtime-node", "test/support/durable-child.ts", "test/durable-supervisor.test.ts"],
-		["coding-agent", "test/durable-backend/process-entry.ts", "test/durable-backend/processes.test.ts"],
 		["coding-agent", "test/durable-backend/process-sample.ts", "test/durable-backend/processes.test.ts"],
 		["coding-agent", "test/durable-backend/operation-worker.ts", "test/durable-backend/operation.test.ts"],
 		["coding-agent", "test/durable-backend/operation-host.ts", "test/durable-backend/operation.test.ts"],
@@ -794,6 +793,16 @@ describe("affected package selection", () => {
 		expect(plan.selectionErrors).toEqual([]);
 		expect(plan.targets).toMatchObject([{ key, directTests: expect.arrayContaining(tests), relatedSources: [] }]);
 		expect(plan.targets[0].directTests).not.toContain(file);
+	});
+
+	it("三进程动态夹具必须同时选中两个应用的宿主和原会话回归", () => {
+		const plan = createImpactTestPlan(["packages/coding-agent/test/durable-backend/process-entry.ts"]);
+		expect(plan.selectionErrors).toEqual([]);
+		expect(plan.targets.map(({ key, directTests, relatedSources }) => [key, directTests, relatedSources])).toEqual([
+			["cli-host", ["test/durable-runtime-host.contract.test.ts"], []],
+			["coding-agent", ["test/durable-backend/processes.test.ts"], []],
+			["desktop", ["src/main/agent-runtime/durable-project.test.ts"], []],
+		]);
 	});
 
 	it("selects the isolated Electron test for either conversation resize fixture input", () => {
@@ -949,6 +958,30 @@ describe("affected package selection", () => {
 			]);
 		},
 	);
+
+	it.each([
+		"src/durable/managed-scope.ts",
+		"src/durable/managed-host.ts",
+		"src/durable/managed-worker.ts",
+		"scripts/compile-standalone-entry.mjs",
+		"scripts/compile-standalone.mjs",
+	])("单改 %s 同时选中 CLI 构建合同和 Desktop 受管模型联测", (file) => {
+		const source = `apps/cli-host/${file}`;
+		const desktopTest = "src/main/app-debug/provider/managed.test.ts";
+		const cliTests = file.startsWith("scripts/")
+			? ["test/compile-standalone-entry.test.ts", "test/node-runtime-bundle.test.ts"]
+			: ["test/node-runtime-bundle.test.ts"];
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{ key: "cli-host", directTests: cliTests, relatedSources: [] },
+				{ key: "desktop", directTests: [desktopTest], relatedSources: [] },
+			],
+		});
+		expect(createImpactTestPlan([source], (path) => path !== `apps/desktop/${desktopTest}`).selectionErrors).toEqual([
+			`${source} has an invalid explicit test mapping`,
+		]);
+	});
 
 	it("selects standalone CLI build contracts for the entry declaration", () => {
 		const plan = createImpactTestPlan(["apps/cli-host/scripts/compile-standalone-entry.d.mts"]);
@@ -1301,6 +1334,40 @@ describe("affected package selection", () => {
 			selectionErrors: [],
 			targets: [],
 		});
+	});
+
+	it.each(["verify-windows-packages.mjs", "verify-windows-packages.node-test.mjs"])(
+		"单改 %s 时通过 Windows Node 合同验证制品，不提交给 Desktop Vitest",
+		(script) => {
+			expect(createImpactTestPlan([`apps/desktop/scripts/${script}`])).toMatchObject({
+				qualityTests: ["scripts/quality/desktop-windows-packaging.test.mjs"],
+				runQuality: true,
+				selectionErrors: [],
+				targets: [],
+			});
+		},
+	);
+
+	it.each([
+		["ui-verification.mjs", ["scripts/ui-verification-profile.test.ts"]],
+		[
+			"runtime-canary-runner.ts",
+			[
+				"src/main/app-debug/runtime-canary/provider.test.ts",
+				"src/main/app-debug/runtime-canary/runner.test.ts",
+				"src/preload/runtime-canary-knowledge.test.ts",
+			],
+		],
+	])("单改 %s 时直接验证隔离环境和对应的 Canary 合同", (script, directTests) => {
+		const source = `apps/desktop/scripts/${script}`;
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [{ key: "desktop", directTests, relatedSources: [] }],
+		});
+		const missing = `apps/desktop/${directTests.at(-1)}`;
+		expect(createImpactTestPlan([source], (file) => file !== missing).selectionErrors).toEqual([
+			`${source} has an invalid explicit test mapping`,
+		]);
 	});
 
 	it("routes changed plugin manifests to repository manifest contract tests", () => {

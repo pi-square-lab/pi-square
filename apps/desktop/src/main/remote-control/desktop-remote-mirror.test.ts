@@ -635,6 +635,43 @@ describe("DesktopRemoteMirror", () => {
 		await expect(request("file.list", {}, "unknown")).rejects.toMatchObject({ code: "not_found" });
 	});
 
+	it("离线手机预览和工具正文都经异步目录访问，失败不回退同步文件", async () => {
+		const { mirror, request, runtime } = harness();
+		let unavailable = false;
+		Object.assign(runtime, {
+			async readDesktopHistory(path: string) {
+				expect(path).toBe(CONVERSATION_PATH);
+				if (unavailable) throw new Error("unavailable");
+				return [
+					{
+						type: "message",
+						message: {
+							role: "toolResult",
+							toolCallId: "op",
+							toolName: "read",
+							content: [{ type: "text", text: "verified" }],
+							isError: false,
+							timestamp: 5,
+						},
+					},
+				];
+			},
+			readSessionHistoryFromFile() {
+				throw new Error("untrusted fallback");
+			},
+		});
+		await mirror.start();
+		try {
+			await request("session.list");
+			const key = keyForPath(CONVERSATION_PATH);
+			expect(await request("tool.result", { toolCallId: "op" }, key)).toMatchObject({ result: "verified" });
+			unavailable = true;
+			await expect(request("session.history", {}, key)).rejects.toThrow("unavailable");
+		} finally {
+			mirror.stop();
+		}
+	});
+
 	it("answers tool.result with the whole result that history only previews", async () => {
 		const { mirror, request, runtime } = harness();
 		await mirror.start();

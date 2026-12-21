@@ -1,20 +1,23 @@
 import { readdir, realpath } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
-import { createRegistry, Harness, ROOT_CONVERSATION_ID, type Storage } from "@earendil-works/pi-durable";
+import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { HistoryEntry, PromptAttachmentRef, SessionHistoryInfo } from "@tengen/runtime-core";
-import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+import { type ConversationDocument, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
 import { type DurableForkDirectory, verifyForks } from "../fork.js";
 import { type ProjectionPage, submissions } from "../projection.js";
 import { restoreProjection } from "../recovery.js";
 import {
 	type CopyOptions,
 	checkBranchPath,
+	FamilyBusyError,
 	familyKey,
 	familyPath,
 	isPendingFamily,
+	OfflineCapacityError,
+	OwnershipConflictError,
 	pathIdentity,
 	readFamily,
 } from "./lease.js";
@@ -31,6 +34,8 @@ export interface DurableOfflineOptions extends CopyOptions {
 	activeFamilyPaths?: readonly string[];
 	/** 仅解析归属，不为路由投影消息；revision 占位值 0 不用于预览。 */
 	ownershipOnly?: boolean;
+	/** 仅供逐族降级的目录。没有可信摘要的族不能被视为不存在或可写。 */
+	onUnavailable?: (row: { familyPath: string; reason: "capacity" | "invalid" | "busy" }) => void;
 }
 
 type ForkResolver = Pick<DurableForkDirectory, "resolve">;
@@ -63,8 +68,8 @@ function visibleText(row: HistoryEntry) {
 		: content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
 }
 
-async function verifiedDirectory(storage: Storage, physicalPath: string) {
-	const { source, routes } = await verifyForks(storage);
+async function verifiedDirectory(verified: Awaited<ReturnType<typeof verifyForks>>, physicalPath: string) {
+	const { source, routes } = verified;
 	const root = dirname(dirname(physicalPath));
 	if (
 		!source ||
@@ -92,24 +97,31 @@ async function verifiedDirectory(storage: Storage, physicalPath: string) {
 	return { sessionId: source.sessionId, cwd: source.cwd, agentId: source.agentId, sessions: [primary, ...routes] };
 }
 
+export async function ownershipRows(
+	verified: Awaited<ReturnType<typeof verifyForks>>,
+	physicalPath: string,
+): Promise<DurableSessionInfo[]> {
+	const { sessions, sessionId: familyId, agentId, cwd } = await verifiedDirectory(verified, physicalPath);
+	return sessions.map(({ sessionId, path, id, createdAt, at }) => ({
+		id: sessionId,
+		path,
+		familyId,
+		familyPath: physicalPath,
+		conversationId: id,
+		createdAt,
+		modifiedAt: createdAt,
+		agentId,
+		cwd,
+		revision: 0,
+		firstMessage: "",
+		...(at !== undefined && { parentSessionPath: physicalPath }),
+	}));
+}
+
 async function readOwnership(copy: string, physicalPath: string): Promise<DurableSessionInfo[]> {
 	const storage = await openNodeSqliteStorage(copy);
 	try {
-		const { sessions, sessionId: familyId, agentId, cwd } = await verifiedDirectory(storage, physicalPath);
-		return sessions.map(({ sessionId, path, id, createdAt, at }) => ({
-			id: sessionId,
-			path,
-			familyId,
-			familyPath: physicalPath,
-			conversationId: id,
-			createdAt,
-			modifiedAt: createdAt,
-			agentId,
-			cwd,
-			revision: 0,
-			firstMessage: "",
-			...(at !== undefined && { parentSessionPath: physicalPath }),
-		}));
+		return await ownershipRows(await verifyForks(storage), physicalPath);
 	} finally {
 		await storage.close(ctx);
 	}
@@ -120,6 +132,35 @@ export async function verifySessionRoute(copy: string, physicalPath: string, ses
 	const sessions = await readOwnership(copy, physicalPath);
 	if (!sessions.some((row) => row.id === sessionId && row.path === path))
 		throw new Error("Missing Durable fork or session");
+}
+
+export function sessionPreview() {
+	let firstMessage: string | undefined;
+	let lastMessagePreview: string | undefined;
+	let latest = 0;
+	return {
+		add(page: ConversationDocument) {
+			for (const row of projectConversationDocumentHistory(page)) {
+				if (row.type !== "message" || row.message.role === "toolResult") continue;
+				const text = visibleText(row).trim().slice(0, 120);
+				if (row.message.role === "user") firstMessage ??= text;
+				if (text) lastMessagePreview = text;
+				latest = Math.max(latest, row.message.timestamp);
+			}
+		},
+		finish(document: ConversationDocument) {
+			const { createdAt } = document.identity;
+			if (!Number.isSafeInteger(createdAt) || createdAt <= 0 || !Number.isFinite(latest))
+				throw new Error("Invalid Durable session timestamp");
+			return {
+				revision: document.revision,
+				modifiedAt: Math.max(createdAt, latest),
+				name: document.name,
+				firstMessage: firstMessage ?? "",
+				lastMessagePreview,
+			};
+		},
+	};
 }
 
 interface Selection {
@@ -138,7 +179,7 @@ export async function inspectSnapshot(copy: string, physicalPath: string, signal
 			{ models: createModels(), registry: createRegistry(), readOnly: true },
 			ctx,
 		);
-		const source = await verifiedDirectory(storage, physicalPath);
+		const source = await verifiedDirectory(await verifyForks(storage), physicalPath);
 		const sessions: DurableSessionInfo[] = [];
 		const family = { familyId: source.sessionId, familyPath: physicalPath };
 		for (const { sessionId, path, id, at } of source.sessions) {
@@ -147,19 +188,11 @@ export async function inspectSnapshot(copy: string, physicalPath: string, signal
 			const conversation = await harness.conversation(id, ctx);
 			if (!conversation) throw new Error("Missing Durable conversation");
 			const records = await submissions(storage, id, at);
-			let firstMessage: string | undefined;
-			let lastMessagePreview: string | undefined;
-			let latest = 0;
+			const preview = sessionPreview();
 			const receive: ProjectionPage = (page) => {
 				signal?.throwIfAborted();
 				if (selection) return selection.onPage(page);
-				for (const row of projectConversationDocumentHistory(page)) {
-					if (row.type !== "message" || row.message.role === "toolResult") continue;
-					const text = visibleText(row).trim().slice(0, 120);
-					if (row.message.role === "user") firstMessage ??= text;
-					if (text) lastMessagePreview = text;
-					latest = Math.max(latest, row.message.timestamp);
-				}
+				preview.add(page);
 			};
 			const { document } = await restoreProjection(
 				harness,
@@ -170,22 +203,15 @@ export async function inspectSnapshot(copy: string, physicalPath: string, signal
 				undefined,
 				receive,
 			);
-			const { createdAt } = document.identity;
-			if (!Number.isSafeInteger(createdAt) || createdAt <= 0 || !Number.isFinite(latest))
-				throw new Error("Invalid Durable session timestamp");
 			sessions.push({
 				...family,
 				id: sessionId,
 				path,
 				conversationId: id,
-				revision: document.revision,
 				cwd: source.cwd,
 				agentId: source.agentId,
-				createdAt,
-				modifiedAt: Math.max(createdAt, latest),
-				name: document.name,
-				firstMessage: firstMessage ?? "",
-				lastMessagePreview,
+				createdAt: document.identity.createdAt,
+				...preview.finish(document),
 				...(at !== undefined && { parentSessionPath: physicalPath }),
 			});
 		}
@@ -200,12 +226,47 @@ export function byLatest(a: DurableSessionInfo, b: DurableSessionInfo) {
 	return b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id);
 }
 
+async function listFamily(root: string, key: string, path: string, options: DurableOfflineOptions) {
+	const { signal, ownershipOnly, maxBytes, onUnavailable } = options;
+	let items: DurableSessionInfo[];
+	let degraded = false;
+	try {
+		if (await isPendingFamily(path, key)) return [];
+		if (!ownershipOnly) {
+			try {
+				return await readFamily(root, key, options, (copy) => inspectSnapshot(copy, path, signal));
+			} catch (error) {
+				if (!onUnavailable || !(error instanceof OfflineCapacityError)) throw error;
+				// 预览额度不足时重新取得排他，按重开时的实际空间判断，仅核实身份，不投影正文。
+				degraded = true;
+			}
+		}
+		items = await readFamily(
+			root,
+			key,
+			{ signal, maxBytes: degraded ? Number.MAX_SAFE_INTEGER : (maxBytes ?? Number.MAX_SAFE_INTEGER) },
+			(copy) => readOwnership(copy, path),
+		);
+	} catch (error) {
+		signal?.throwIfAborted();
+		if (!onUnavailable || error instanceof OwnershipConflictError) throw error;
+		const reason =
+			error instanceof FamilyBusyError ? "busy" : error instanceof OfflineCapacityError ? "capacity" : "invalid";
+		onUnavailable({ familyPath: path, reason });
+		return [];
+	}
+	if (degraded) onUnavailable?.({ familyPath: path, reason: "capacity" });
+	return items;
+}
+
 export async function listDurableSessions(
 	directory: string,
 	options: DurableOfflineOptions = {},
 ): Promise<DurableSessionInfo[]> {
 	options.signal?.throwIfAborted();
 	if (!directory.trim()) throw new Error("Invalid Durable directory");
+	if (options.maxBytes !== undefined && (!Number.isSafeInteger(options.maxBytes) || options.maxBytes < 0))
+		throw new Error("Invalid Durable offline capacity");
 	const root = resolve(directory);
 	try {
 		if ((await realpath(root)) !== root) throw new Error("Durable directory alias rejected");
@@ -219,19 +280,15 @@ export async function listDurableSessions(
 	for (const name of await readdir(root)) {
 		options.signal?.throwIfAborted();
 		if (!/\.pi$/i.test(name)) continue;
-		if (!/^[a-f0-9]{64}\.pi$/.test(name)) throw new Error("Invalid Durable family directory");
+		if (!/^[a-f0-9]{64}\.pi$/.test(name)) {
+			if (!options.onUnavailable) throw new Error("Invalid Durable family directory");
+			options.onUnavailable({ familyPath: join(root, name, "session.sqlite"), reason: "invalid" });
+			continue;
+		}
 		const key = name.slice(0, -3);
 		const path = familyPath(root, key);
 		if (options.activeFamilyPaths?.includes(path)) continue;
-		if (await isPendingFamily(path, key)) continue;
-		const items = options.ownershipOnly
-			? await readFamily(
-					root,
-					key,
-					{ signal: options.signal, maxBytes: options.maxBytes ?? Number.MAX_SAFE_INTEGER },
-					(copy) => readOwnership(copy, path),
-				)
-			: await readFamily(root, key, options, (copy) => inspectSnapshot(copy, path, options.signal));
+		const items = await listFamily(root, key, path, options);
 		for (const item of items) {
 			const canonical = pathIdentity(item.path);
 			if (ids.has(item.id) || paths.has(canonical)) throw new Error("Conflicting Durable session ownership");

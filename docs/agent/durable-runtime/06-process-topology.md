@@ -41,15 +41,15 @@
 
 [S0 实测](09-baseline-evidence.md) 中，Electron 45.7.0 的 Node 模式、未打包的独立 Main 与 `utilityProcess` 均可完成 SQLite 建库及离线读取，但 [Desktop 主构建](../../../apps/desktop/vite.main.config.ts) 为兼容 undici 显式替换了 `node:sqlite`。Worker 必须以独立构建入口保留真实内置模块，不能照搬 Main 别名，也不因 Node 模式通过就删除原替身。安装制品中必须在实际 Worker 完成建库、关闭、重开及读回。
 
-增加构建与安装烟测：子进程入口、SQLite、资源路径、签名/打包、启动握手、异常退出和升级后旧进程识别。出现泄漏或权限回退时停止新分配，回收本批进程；仅在完成写者交接后回退到同格式的已验证版本。
+按[本次验收范围](README.md#本次验收范围)执行 Windows 构建与安装烟测：子进程入口、SQLite、资源路径、打包、启动握手、异常退出和升级后旧进程识别。出现泄漏或权限回退时停止新分配，回收本批进程；仅在完成写者交接后回退到同格式的已验证版本。
 
 ## M3 隔离实施与实测（2026-12-21）
 
-**边界：只完成受管进程基础与隔离装配，生产多进程未放行。** 以 `6fa331c` 为 M2 对照，版本、性能、命令和门禁见[验收记录](10-m3-evidence.md)。没有变更原 Kernel 的默认选择、插件 SDK 或 UI。不能把 CLI 离线安装和 Desktop 暂存烟测等同于全部生产宿主验收。
+**边界：显式嵌入已通过本机验证，生产多进程未放行。** 以 `6fa331c` 为 M2 对照，`376ae55` 是单族实现，`a4f4257` 是本轮收尾前的证据基线。版本、性能和门禁见[验收记录](10-m3-evidence.md)。原 Kernel 默认选择与插件 SDK 不变。CLI 离线安装和 Desktop 暂存烟测不等同于全部生产宿主验收。
 
 ### 进程与数据流
 
-- [监督器](../../../packages/runtime-node/src/durable-supervisor/index.ts)只接受受信绝对入口，最小环境、空 `execArgv`、独占 fork IPC；先 Host 后 Worker，每组一个根族、一个 Worker。旧进程必须收到 `exit` 或确定根本没有创建 PID。断连、心跳超时、发出 kill 均不算交锁。默认三次显式重启，100 ms 指数退避、封顶 30 s；并发同角色合并，不重放命令。Host 失联同时退休 Worker，不能只把 Worker 重新接到本机工具。
+- [监督器](../../../packages/runtime-node/src/durable-supervisor/index.ts)只接受受信绝对入口，最小环境、空 `execArgv`、独占 fork IPC；先 Host 后 Worker。一个受信工作区和主体共享一对进程，最多同时绑定 32 个会话，容量用尽直接拒绝。旧进程必须收到 `exit` 或确定没有创建 PID。断连、心跳超时、发出 kill 均不算交锁。默认三次显式重启，100 ms 指数退避、封顶 30 s；同角色请求合并，不重放命令。Host 失联同时退休 Worker。
 - [进程连接](../../../packages/runtime-node/src/durable-session/processes.ts)沿用 S4 握手、截止时间、方向和授权。先绑定 Host 的 Worker 代次再允许打开。父进程只中继配对的能力帧，不解析物理执行结果；Worker 经原 `createDurableSessionBackend` 装配，仍由 Pi 调度。会话身份、工作区、主体和绑定修订不来自模型。Host 持有模型凭证、S1 系统能力及 S4 操作收据；[模型代理](../../../packages/runtime-node/src/durable-session/model.ts)只传目录键、上下文及受限选项，禁止 Worker 指定端点、凭证和重试策略。
 - [控制端](../../../packages/runtime-node/src/durable-session/control.ts)与 [Worker](../../../packages/runtime-node/src/durable-session/worker.ts)透传提示、排队、重提、继续、取消、队列命令、改名、模型选择、分支和历史。同步读使用 Worker 提供的可重建视图，不取得同库写者。事件与命令共用提交水位；丢失提交需要重订，按原 Entry 和 Turn 在新视图中补交，不按增量猜消息。保留最近两轮有界边界和提交引用，不缓存可执行消息。过旧的观察缺口要求重新打开，不能把终态静默丢掉后报成功。
 - `session.view`、`model.event`、`session.cancelWait` 使用有序通道的独立数据序号；不淘汰或清空物理操作去重表。普通请求 64 槽，等待撤销单独计数，查询与控制有保留槽。等待取消与中止实际轮次不同；重订期间中止仍可发送。命令等待 30 分钟不代表外部效果的终止期限。`reconcile` 只交给原 Backend 控制口：未知不接受确认，可信终态也须原 ID 和状态一致；确认不覆盖已中断的历史、不解除 Inbox 冻结。
@@ -64,8 +64,25 @@
 | 重复、背压与换代 | [私有协议回归](../../../packages/runtime-node/test/durable-session.test.ts)及上述三进程流程：4100 帧、满载后 63 个等待撤销与活动轮中止、64 个等待与释放、31 秒续跑、静默模型撤权、128 个增量后完整正文和终态，旧 scoped view 不得关闭重开后的实例。 |
 | 构建与制品 | [CLI 独立编译](../../../apps/cli-host/scripts/compile-standalone.mjs)打包 Worker、Host、自检入口；[Desktop 暂存](../../../apps/desktop/scripts/durable-package.mjs)复用，Main 别名不变。npm 离线安装与 Electron 45.7.0 暂存目录各验证正常重开、强杀持锁 Worker 后重开、四条消息及 Host 收据。 |
 
+### `a4f4257` 后的受控接入
+
+- [会话多路复用](../../../packages/runtime-node/src/durable-session/channel.ts)：监督口与业务口隔离。控制端单调分配绑定序号，三端独立认领授权；业务口分开核账、观察和回收。不能通过接收数据帧创建槽。原进程重开同一 ID 使用新绑定，失败释放允许重试。控制端初次取完整视图，重复读取只复用已经核对的不可变前缀；没有引入消费队列。一个 Worker 失联时其所有族都必须重新认领。
+- [Desktop](../../../apps/desktop/src/main/agent-runtime/durable-project.ts) 在注册项目接受显式装配，冻结新建目标，复核工作区、主体、Agent、模式和修订。新建时撤权不能降级 Kernel。审批绑定当前主文档，换页后旧裁决无效；未接入时保持原路由。[CLI](../../../apps/cli-host/src/durable/cli-runtime.ts) 只接受受信嵌入者提供的普通 RPC、显式 sandbox 与可信入口，不接受新的用户开关。显式绑定不支持的扩展、模型和工具覆盖直接拒绝。
+- [Host 审批](../../../packages/runtime-node/src/durable-session/approval.ts) 先确认接单，再核实最终裁决。撤销原请求的迟到批准不产生写入。Pi 已中止且按原键收到 `cancelled` 时保留会话供核账，不清除操作引用，不自动恢复暂停的 Inbox。状态未知时照旧隔离。
+- [真实流程](../../../packages/coding-agent/test/durable-backend/processes.test.ts)验证 20 族并发、独立取消、错误根目录、换代和重试关闭；受控目标经过 S1 读写、前后台 Node 子进程、stdio MCP 和本机 HTTP Responses 流。演练使用固定目标，不允许用模型文本替换可执行程序。不能把测试入口视为生产产品绑定。
+
+### Windows 实机补验
+
+- 真实 Electron 的 [会话订阅与附着](../../../apps/desktop/src/main/conversations/session-hydration.ts)按已注册端点回放。没有本地产品扩展的受管族仍回放核心工具状态，并沿用创建时解析的场景与工作模式。已实现端点报错时释放订阅并向上报错；不以空结果伪造命令成功。
+- [授权页](../../../apps/desktop/src/main/conversations/sandbox-authorization-page.ts)只认成功装载的主文档。实机 `did-finish-load` 到达时 `isLoadingMainFrame()` 仍可能为真；`did-stop-loading` 可补齐该文档的绑定，不能单独使失败、崩溃或退休页面获得授权。实机换页使在途批准失效；原 ID、收据和沙盒约束不变。
+- 受信实验仅在隔离验证实例临时装配，不为日常应用或打包制品引入执行开关。受管 UI、默认 Kernel 的跨代 Canary、模型通道与 Windows 制品是四项不同的证据，见[分项记录](10-m3-evidence.md#windows-实机复验)。
+
+### 受管模型网络补验
+
+[受管预检](../../dev/tengen-debug.md#独立-host-的受管模型验证)使用单独编译的 [Host](../../../apps/cli-host/src/durable/managed-host.ts) 与 [Worker](../../../apps/cli-host/src/durable/managed-worker.ts)。Desktop 从本地保险库取密，按代次通过 [Host 独占输入](../../../packages/runtime-node/src/durable-supervisor/host-input.ts)交付。Worker 用原 Pi Backend 和无工具的文本产品快照；真实流结束后重启 Worker，按原路径核对历史和重提结果。窗口、默认 Kernel 与发布制品不增加切换开关。[实测与限制](10-m3-evidence.md#独立-host-模型实测)。
+
 ### 未满足的放行条件和回退
 
-1. 不能把单根隔离组当作宿主级共享进程池。生产 Desktop/CLI 组合根、IM、定时、批量和移动端尚未统一使用此分配与交互路径。现有 Renderer 重载、镜像与 IM 合同回归不证明三进程下的旧页审批失效。S4 原插件夹具也不证明所有插件已进入独立 Host。
-2. 普通文本与受管读的证据不能替代全部 SSH、MCP、命令进程组、远端后台任务、真实模型网络与硬撤权矩阵。无界面时未提供的端口明确拒绝。帧上限 128 KiB，控制视图按 16384 个 UTF-16 码元分段，总量最多 16 Mi 个码元；尚不是大历史稀疏投影。不能承诺任意图片、Provider 负载或全部旧同步端口等价。
-3. 无正式签名安装、升级遗留进程及跨平台制品证据。停止显式分配，拒绝旧页交互，按键核对未决效果，等 Worker 退出、核验租约，再收尾 Host。保留执行库、相邻文件和收据；禁止旧 Kernel 接管、双跑、自动补发或进入下一阶段。
+1. 未接入多 Worker 扩缩、跨项目共享及完整生产工具绑定。原插件披露与 S4 挂起恢复、Desktop 页面合同、移动镜像和 IM 单项回归不能替代原插件跨端审批、远端后台任务与 Worker 换代的联合验收。
+2. 仍需真实受管进程上的定时、批量、原插件、日常会话多轮模型绑定及共享进程的按租约撤权。SSH、WSL、IM 和移动端审批以本地隔离服务或协议模拟验证端到端行为，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
+3. Windows 测试包已验证，安装升级和遗留进程识别仍缺证据。停用显式装配，退休交互，核对未决效果，确认原写者关闭和退出后，成组替换控制端与子入口。不得混用新旧私有封装或让 Kernel 接管已有 Pi 库。

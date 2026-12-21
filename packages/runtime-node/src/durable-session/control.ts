@@ -23,6 +23,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	const turnDeadline = () => Date.now() + 30 * 60_000;
 	const listeners = new Set<(event: SessionEvent) => void>();
 	let view: View;
+	let version: number | undefined;
 	let active = false;
 	let used = false;
 	let pending: Promise<void> | undefined;
@@ -40,7 +41,12 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		pending ??= (async () => {
 			while (dirty && active) {
 				dirty = false;
-				const next = await fetchView(peer, scope.family);
+				const next = await fetchView(
+					peer,
+					scope.family,
+					version === undefined ? undefined : { revision: version, view },
+				);
+				version = next.revision;
 				if (path && next.view.path !== path) throw new Error("Worker session path changed");
 				path = next.view.path;
 				view = next.view;
@@ -282,6 +288,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 					revision: scope.revision,
 					sessionId: scope.family,
 					...(path !== undefined ? { sessionPath: path } : {}),
+					...(request.sessionDir !== undefined ? { sessionDir: request.sessionDir } : {}),
 				});
 				active = true;
 				observing = observe();
@@ -297,5 +304,17 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			}
 		},
 	};
-	return { backend, onEvent, onGap };
+	function activeFamily() {
+		if (!active || !view) return undefined;
+		const projection = current();
+		if (!projection.rows) throw new Error("Missing Worker directory");
+		return {
+			rows: structuredClone(projection.rows),
+			read(id: string) {
+				if (id !== scope.family) throw new Error("Inactive branch history unavailable");
+				return projectConversationDocumentHistory(current().document);
+			},
+		};
+	}
+	return { backend, onEvent, onGap, activeFamily };
 }

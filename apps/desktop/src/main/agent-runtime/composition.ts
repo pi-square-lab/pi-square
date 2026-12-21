@@ -83,6 +83,7 @@ import { getDesktopTurnSnapshotStore } from "../turn-changes/index.js";
 import { resolveCodemodeSandboxAssets } from "./codemode-assets.js";
 import { createCodingAgentObservationLogPort } from "./coding-agent-observation-log-port.js";
 import { createDesktopRuntimeHost } from "./desktop-runtime-host.js";
+import type { DesktopDurableProject } from "./durable-project.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
 import { getOrCreateSharedModelRuntime, readDesktopMcpDebug } from "./host-services.js";
 import { DesktopMcpResourceManager } from "./mcp-resource-manager.js";
@@ -96,7 +97,15 @@ import { createSessionInitializationLogPort } from "./session-initialization-log
 
 const log = getAppLogger("runtime");
 
-export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
+export function createDesktopRuntimeComposition(durable?: DesktopDurableProject): DesktopRuntimeComposition {
+	if (
+		durable &&
+		(!resolveDesktopRuntimeSessionRoots().some(
+			(root) => root.cwd === durable.cwd && root.sessionDir === durable.directory,
+		) ||
+			durable.directory === DEFAULT_IM_CONVERSATION_SESSION_DIR)
+	)
+		throw new Error("Unregistered Desktop Durable directory");
 	// 远程项目的工具环境要按 hostId 取 SSH 连接，而主机配置属于应用层，
 	// runtime-desktop 不能反向依赖它，所以在这里把实现注册进去。
 	setDesktopSshConnectionResolver(getSshConnection);
@@ -278,6 +287,7 @@ export function createDesktopRuntimeComposition(): DesktopRuntimeComposition {
 	};
 	const siblingProjects = getSiblingProjectsService();
 	const runtime = createDesktopRuntimeHost({
+		durable,
 		...platformServices,
 		decoratePromptRequest: (sessionId, request) => siblingProjects.decoratePrompt(sessionId, request),
 		getDefaultExecutionMode,

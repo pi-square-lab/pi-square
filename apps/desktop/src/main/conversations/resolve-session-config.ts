@@ -74,7 +74,10 @@ export async function resolveDesktopSessionConfig(
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
 	const injectedSessionDir = config?.sessionDir ?? resolveSessionDirForCwd(requestedCwd);
-	const cwdFromExistingHeader = config?.sessionPath ? await readSessionCwdFromHeader(config.sessionPath) : undefined;
+	// 受管路径由目录验明，不以 JSONL 方式在 Main 打开 Worker 的数据库。
+	const cwdFromExistingHeader = config?.sessionPath?.toLowerCase().endsWith(".jsonl")
+		? await readSessionCwdFromHeader(config.sessionPath)
+		: undefined;
 	const effectiveCwd = cwdFromExistingHeader ?? (await ensureConversationSubCwd(requestedCwd)) ?? requestedCwd;
 	await ensureSessionWorkingCwd(effectiveCwd);
 	if (effectiveCwd !== requestedCwd) {

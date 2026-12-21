@@ -138,16 +138,35 @@ async function prepareRuntimeHost(
 		};
 	}
 
+	const { durable } = options;
+	if (
+		durable &&
+		(durable.runtime.executionMode !== "sandbox" ||
+			backend !== "rpc" ||
+			intent !== "rpc" ||
+			parsed.enableHostBridge ||
+			(parsed.scenario && parsed.scenario !== "cli"))
+	) {
+		throw new Error("Durable CLI requires explicit sandbox and plain RPC mode");
+	}
+	const newSessions = durable?.newSessions ?? "kernel";
+	const mixed = durable?.runtime.openDirectory(bootstrap.cwd, options.conversationDir, newSessions);
+	const sessionCatalog = mixed?.catalog ?? options.sessionCatalog;
 	let sessionPath = await resolveImSessionPath({
 		explicitSessionPath: parsed.session,
 		continueSession: parsed.continue === true,
 		cwd: bootstrap.cwd,
 		sessionDir: options.conversationDir,
-		sessionCatalog: options.sessionCatalog,
+		sessionCatalog,
 	});
-	let sessionId = resolveSessionId(options.conversationDir, sessionPath, options.createSessionId ?? randomUUID);
+	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
+	const useWorker = sessionPath ? !!row : newSessions === "durable";
+	if (useWorker) assertWorkerInvocation(options);
+	let sessionId =
+		row?.id ?? resolveSessionId(options.conversationDir, sessionPath, options.createSessionId ?? randomUUID);
 	if (!sessionId) {
 		if (!sessionPath) throw new Error("Historical session import requires a source path");
+		if (mixed && !(await mixed.catalog.ownsSession(sessionPath))) throw new Error("Unowned historical session");
 		const migration = await migrateCodingAgentHistoricalSession(
 			sessionPath,
 			options.conversationDir,
@@ -174,7 +193,9 @@ async function prepareRuntimeHost(
 	const assembly = await createCliSessionAssembly({
 		bootstrap,
 		conversationDir: options.conversationDir,
-		sessionCatalog: options.sessionCatalog,
+		sessionCatalog,
+		mixed,
+		useWorker,
 		sessionId,
 		...(sessionPath ? { sessionPath } : {}),
 		initialModel: initial.model,
@@ -186,6 +207,10 @@ async function prepareRuntimeHost(
 		createPluginRuntime: options.createPluginRuntime,
 	});
 	if (intent === "print") {
+		if (assembly.worker) {
+			await assembly.dispose();
+			throw new Error("Durable print unavailable");
+		}
 		return createPrintRuntimeHostReady(bootstrap, assembly);
 	}
 	const capabilities = await createRpcRuntimeCapabilities({
@@ -193,6 +218,7 @@ async function prepareRuntimeHost(
 		assembly,
 		backend,
 		htmlExporter: options.htmlExporter,
+		controlled: !!mixed,
 	});
 	return {
 		kind: "rpc",
@@ -282,6 +308,36 @@ function assertRuntimeInvocation(
 	if (backend === "im" && parsed.scenario && parsed.scenario !== "im-claw") {
 		throw new Error(`IM Runtime requires scenario im-claw, received ${parsed.scenario}`);
 	}
+}
+
+// Worker 的策略、工具和模型由各自受信入口绑定；不忽略 CLI 限制，也不向子进程转发产品对象。
+function assertWorkerInvocation({ bootstrap, createPluginRuntime }: PrepareRuntimeHostOptions) {
+	const { parsed } = bootstrap;
+	if (
+		parsed.noTools ||
+		parsed.tools ||
+		parsed.allTools ||
+		parsed.model ||
+		parsed.models ||
+		parsed.provider ||
+		parsed.apiKey !== undefined ||
+		parsed.thinking ||
+		parsed.noSession ||
+		parsed.memoryMode ||
+		parsed.memoryFile ||
+		parsed.systemPrompt ||
+		parsed.appendSystemPrompt ||
+		parsed.extensions ||
+		parsed.skills ||
+		parsed.promptTemplates ||
+		parsed.noSkills ||
+		parsed.noPromptTemplates ||
+		parsed.offline ||
+		parsed.unknownFlags.size ||
+		bootstrap.extensionsResult.extensions.length ||
+		createPluginRuntime
+	)
+		throw new Error("Unsupported CLI override for a bound Durable Worker");
 }
 
 function resolveSessionId(

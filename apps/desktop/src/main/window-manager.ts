@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { app, BrowserWindow, nativeTheme, screen } from "electron";
 import { isSpeechInputBuildEnabled } from "../shared/feature-flags.js";
+import { canaryKnowledgeArguments } from "../shared/runtime-canary-knowledge.js";
 import { getWindowIconOverride } from "./app-icon/app-icon-service.js";
 import { setAppMonitorWindowVisible } from "./app-monitor/app-monitor-service.js";
 import { configureBuiltinBrowserHost, peekBuiltinBrowserHost } from "./builtin-browser/index.js";
@@ -103,6 +104,7 @@ export function createWindow(): BrowserWindow {
 			contextIsolation: true,
 			nodeIntegration: false,
 			preload: preloadPath,
+			additionalArguments: canaryKnowledgeArguments(app.isPackaged, process.env),
 			webviewTag: false,
 		},
 	});

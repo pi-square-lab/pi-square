@@ -9,6 +9,7 @@ import type { RpcSessionCapabilities } from "@tengen/coding-agent/rpc";
 import type { RuntimeHostSession, RuntimeSessionCatalog } from "@tengen/runtime-core";
 import type { FileConversationOwnershipManagerOptions } from "@tengen/runtime-node/conversation";
 import type { CreateCliCodingAgentBootstrapOptions } from "../../coding-agent-bootstrap.js";
+import type { CliDurableRuntime } from "../../durable/cli-runtime.js";
 import type { CliPrintSessionAdapter } from "../../print-session-adapter.js";
 
 export interface RpcRuntimeHostExtensionIncompatible {
@@ -55,6 +56,8 @@ export interface PrepareRuntimeHostOptions {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly conversationDir: string;
 	readonly sessionCatalog: RuntimeSessionCatalog;
+	/** 仅由嵌入宿主持有，不从 argv、设置或 RPC 帧构造。 */
+	readonly durable?: { readonly runtime: CliDurableRuntime; readonly newSessions?: "kernel" | "durable" };
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	readonly createSessionId?: () => string;
 	readonly ownership?: FileConversationOwnershipManagerOptions;

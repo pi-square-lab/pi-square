@@ -3,8 +3,10 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import AdmZip from "adm-zip";
 import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
 import {
+	extractZip,
 	readExpectedWindowsVersion,
 	verifyExtractedWindowsLayout,
 } from "./verify-windows-packages.mjs";
@@ -27,6 +29,32 @@ test("Windows supplemental package names are stable and versioned", () => {
 		"Tengen-1.2.3-win-x64.zip",
 	]);
 });
+
+test(
+	"Windows ZIP verification handles absolute drive paths with spaces without relying on PATH",
+	{ skip: process.platform !== "win32" },
+	async () => {
+		const root = await mkdtemp(join(tmpdir(), "tengen windows zip-"));
+		const originalPath = process.env.PATH;
+		try {
+			const source = join(root, "package");
+			const destination = join(root, "extracted files");
+			const archive = join(root, "Tengen build.zip");
+			await createLayout(source, "1.2.3");
+			await mkdir(destination);
+			const zip = new AdmZip();
+			zip.addLocalFolder(source);
+			zip.writeZip(archive);
+			process.env.PATH = root;
+			await extractZip(archive, destination);
+			assert.equal(await verifyExtractedWindowsLayout(destination, "1.2.3"), destination);
+		} finally {
+			if (originalPath === undefined) delete process.env.PATH;
+			else process.env.PATH = originalPath;
+			await rm(root, { recursive: true, force: true });
+		}
+	},
+);
 
 test("Windows package inspection accepts the versioned launcher layout at any extraction depth", async () => {
 	const root = await mkdtemp(join(tmpdir(), "tengen-windows-package-layout-"));

@@ -111,8 +111,13 @@ afterEach(async () => {
 describe("installed npm CLI artifact", () => {
 	it("reopens committed SQLite history and verifies the original Host receipt after Worker exit", async () => {
 		const files = ["durable-probe.mjs", "durable-host.mjs", "durable-worker.mjs"];
+		const debugEntries = ["managed-worker.mjs", "managed-host.mjs"];
 		const dist = dirname(artifact.binaryPath);
 		const metadata = MetafileSchema.parse(JSON.parse(await readFile(artifact.buildMetafilePath, "utf8")));
+		for (const name of debugEntries) {
+			expect(Object.keys(metadata.outputs)).not.toContain(name);
+			expect(existsSync(join(dist, name))).toBe(false);
+		}
 		for (const file of files) {
 			expect(Object.keys(metadata.outputs)).toContain(file);
 			expect(isOutside(repositoryRoot, await realpath(join(dist, file)))).toBe(true);

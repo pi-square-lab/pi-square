@@ -16,17 +16,19 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 	const edges = new Map<string, { position: number; body: ReturnType<typeof dto> }>();
 	let revision = 0;
 	let page = "";
+	let previousEntries: ReturnType<typeof snapshot>["entries"] | undefined;
 	const waits = new Map<string, AbortController>();
 	function current() {
 		if (!assembly || closing || retired) throw new Error("Worker unavailable");
 		return assembly;
 	}
-	async function open(sessionPath?: string) {
+	async function open(sessionPath?: string, sessionDir?: string) {
 		const { family: sessionId, cwd, agentId } = scope;
 		assembly = await backend.createAssembly({
 			sessionId,
 			cwd,
 			sessionPath,
+			sessionDir,
 			executionMode: "sandbox",
 			getSessionId: () => sessionId,
 		});
@@ -69,10 +71,15 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 			const frame = { kind, eventId: event.eventId, position, body } as const;
 			if (!publish(frame) && kind === "progress") {
 				// 合并限流期间的进度。若模型在首个增量后挂起，不能把唯一可见增量永久丢弃。
-				deferredProgress = setTimeout(() => {
-					if (!retired && position === frame.position) publish(frame);
-				}, 1000);
-				deferredProgress.unref();
+				const retry = () => {
+					if (retired || position !== frame.position) return;
+					if (!publish(frame)) schedule();
+				};
+				function schedule() {
+					deferredProgress = setTimeout(retry, 1000);
+					deferredProgress.unref();
+				}
+				schedule();
 			}
 		});
 	}
@@ -87,6 +94,7 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 			unsubscribe?.();
 			assembly = undefined;
 			page = "";
+			previousEntries = undefined;
 			await backend.dispose?.();
 		})().catch((error) => {
 			closing = undefined;
@@ -151,7 +159,7 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 		async open(input) {
 			if (opening || retired || input.sessionId !== scope.family || input.revision !== scope.revision)
 				throw new Error("Worker binding rejected");
-			opening = open(input.sessionPath);
+			opening = open(input.sessionPath, input.sessionDir);
 			await opening;
 			return { sessionId: current().lifecycle.sessionId, position };
 		},
@@ -169,7 +177,9 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 		"session.view"(request) {
 			const session = current();
 			if (request.offset === 0) {
-				page = snapshot(session);
+				const next = snapshot(session, request.revision === revision ? previousEntries : undefined);
+				previousEntries = next.entries;
+				page = next.data;
 				++revision;
 				if (page.length > viewLimit) {
 					page = "";

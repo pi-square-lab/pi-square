@@ -21,6 +21,8 @@ export interface DurableChildEntry {
 export interface DurableSupervisorOptions {
 	readonly host: DurableChildEntry;
 	readonly worker: DurableChildEntry;
+	/** 每代 Host 独占的新输入（1–65536 字节）。交付后由监督器清零，调用方不得复用。 */
+	readonly hostInput?: (epoch: number, signal: AbortSignal) => Promise<Uint8Array>;
 	/** 各角色依次握手，Worker 可在这里连接已就绪的 Host。 */
 	connect(process: DurableChild): Promise<void>;
 	/** 暂停业务准入后按 Worker → Host 调用，负责 S4 drain、close 和存储交接。 */
@@ -36,5 +38,7 @@ export interface DurableSupervisor {
 	current(role: DurableChildRole): DurableChild | undefined;
 	/** 显式恢复；同角色合并，Host 换代同时重新启动 Worker。 */
 	restart(role: DurableChildRole): Promise<void>;
+	/** 明确硬撤权：同步退休两端，跳过尚未开始的排空；退出确认不代表外部操作取消成功。 */
+	terminate(): Promise<void>;
 	close(): Promise<void>;
 }
