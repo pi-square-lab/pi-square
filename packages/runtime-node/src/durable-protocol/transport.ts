@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { Value } from "@sinclair/typebox/value";
-import { type DurableJson, envelope, type Frame, maxBytes, maxEventBytes, partSchema } from "./contract.js";
+import { type DurableJson, envelope, type Frame, maxBytes, partSchema } from "./contract.js";
 
 export interface DurableTransport {
 	send(data: string): void;
@@ -35,10 +35,10 @@ export function isJson(value: unknown, depth = 0): value is DurableJson {
 	});
 }
 
-export function encode(value: unknown, pagedEvent = false): string {
+export function encode(value: unknown, limit = maxBytes): string {
 	if (!isJson(value)) throw new Error("Invalid protocol data");
 	const wire = JSON.stringify(value);
-	if (Buffer.byteLength(wire) > (pagedEvent ? maxEventBytes : maxBytes)) throw new Error("Frame too large");
+	if (Buffer.byteLength(wire) > limit) throw new Error("Frame too large");
 	return wire;
 }
 

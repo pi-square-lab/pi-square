@@ -139,6 +139,8 @@ function serve(
 				directory,
 				bind: async () => ({
 					attachControl,
+					// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
+					maxQueueBytes: 3 * 1024 * 1024,
 					operations: tools.size
 						? {
 								subject: scope.subject,

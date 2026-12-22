@@ -213,9 +213,12 @@ export class DurableProtocolError extends Error {
 const header = { version: Type.Literal(1), epoch: positive, family: id };
 export const maxBytes = 128 * 1024;
 export const maxEventBytes = 4 * 1024 * 1024;
+// 给提交事件、队列回执及模型上下文留出额外空间。按完整 UTF-8 信封计。
+export const maxPromptBytes = 1024 * 1024;
 const handshake = {
 	...header,
 	eventPages: Type.Literal(1),
+	promptPages: Type.Literal(1),
 	leaseSequence: Type.Literal(1),
 	role,
 	scope: digest,

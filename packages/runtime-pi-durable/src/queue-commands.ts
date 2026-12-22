@@ -1,6 +1,6 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { RuntimeSessionQueueCommands } from "@tengen/runtime-core";
-import { inspectInbox } from "./admission.js";
+import { checkQueueBytes, inspectInbox } from "./admission.js";
 import { createControl, type DurableControl } from "./queue-control.js";
 import type { DurableSession } from "./session.js";
 
@@ -66,7 +66,7 @@ export function queueCommands(session: DurableSession, control: DurableControl):
 	return {
 		async removeQueued(id, revision = queue.revision) {
 			if (!view(revision).some((item) => item.id === id)) return false;
-			await control.change(revision, { kind: "recall", id });
+			await control.change(revision, { kind: "remove", id });
 			return true;
 		},
 		async recallQueued(id, revision = queue.revision) {
@@ -103,6 +103,7 @@ export function queueCommands(session: DurableSession, control: DurableControl):
 			const followUp = entries
 				.filter((i) => i.behavior === "followUp")
 				.map((i) => (i.kind === "context_compaction" ? "context.compact" : i.displayText));
+			checkQueueBytes(session.binding.maxQueueBytes, { steering, followUp });
 			await finishClear(session, revision);
 			queue.changed();
 			return { steering, followUp };

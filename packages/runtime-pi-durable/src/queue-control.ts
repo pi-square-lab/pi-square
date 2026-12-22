@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
-import { inspectInbox, orderItems } from "./admission.js";
+import { checkQueueBytes, inspectInbox, orderItems } from "./admission.js";
 import { restoreInput } from "./input.js";
 import type { Receipt } from "./operation.js";
 import type { DurableSession } from "./session.js";
@@ -9,6 +9,7 @@ import type { DurableSession } from "./session.js";
 export type DurableQueueChange =
 	| { kind: "pause" }
 	| { kind: "recall"; id: string }
+	| { kind: "remove"; id: string }
 	| { kind: "order"; ids: readonly string[] }
 	| { kind: "compact"; instructions?: string };
 
@@ -112,6 +113,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 						}
 						break;
 					}
+					case "remove":
 					case "recall": {
 						if (command.id === state.compact?.id && !state.barrier) {
 							delete state.compact;
@@ -122,12 +124,12 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 						const record = await tx.submission(user.id);
 						if (record?.status !== "queued" || !record.requestId?.startsWith("user:"))
 							throw new Error("Unverified queued input");
+						const input = restoreInput(user.content, record.requestId.slice(5), user.entry?.data);
+						if (command.kind === "recall")
+							checkQueueBytes(session.binding.maxQueueBytes, { ...input, id: command.id });
 						// abortSubmission 不接受 tx。先封住放置窗口，最终裁决仍只认 Pi 的原 ID。
 						state.withdrawing = user.id;
-						return {
-							id: user.id,
-							input: restoreInput(user.content, record.requestId.slice(5), user.entry?.data),
-						};
+						return { id: user.id, input: command.kind === "recall" ? input : undefined };
 					}
 				}
 			}, ctx);

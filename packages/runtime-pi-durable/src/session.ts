@@ -440,6 +440,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					signal?.throwIfAborted();
 				},
 				Boolean(this.binding.product),
+				this.binding.maxQueueBytes,
 			);
 		}, ctx);
 		if (result?.queued) {

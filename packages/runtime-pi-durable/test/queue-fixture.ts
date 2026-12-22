@@ -48,6 +48,7 @@ export function reply(tool = false) {
 }
 
 export interface Scenario {
+	maxQueueBytes?: number;
 	acceptsPrompt?: DurableProduct["acceptsPrompt"];
 	response?(index: number): ReturnType<typeof reply>;
 	acquire?(text?: string): void;
@@ -77,6 +78,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					revision: "r1",
 					model: runtime,
 					read,
+					maxQueueBytes: scenario.maxQueueBytes,
 					operations: scenario.operations,
 					attachControl(port) {
 						control = port;

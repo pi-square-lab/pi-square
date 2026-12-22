@@ -28,6 +28,8 @@ export interface DurableHostBinding {
 	readonly product?: DurableProduct;
 	readonly children?: DurableChildPolicy;
 	readonly operations?: DurableOperations;
+	/** 宿主能交付的待发内容与草稿回执预算，按序列化后的 UTF-8 字节计。 */
+	readonly maxQueueBytes?: number;
 	attachControl?(control: DurableControl): void;
 	readonly model: RuntimeModelRuntime;
 	readonly stream: StreamFunction;

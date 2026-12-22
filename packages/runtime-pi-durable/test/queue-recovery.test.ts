@@ -53,6 +53,52 @@ it("受限产品在写入 Inbox 前拒绝不支持的消息，不暂停或占用
 	expect(next.session.readMessages()).toHaveLength(4);
 });
 
+it("预算与 Inbox 事务一致：并发只接纳一项，已提交键可重提，拒绝项未占键", async () => {
+	const { session, control, host, calls, open } = await fixture({ maxQueueBytes: 1024 });
+	await control.change(0, { kind: "pause" });
+	const path = session.sessionPath!;
+	const inputs = ["a", "b"].map((messageId) => ({
+		messageId,
+		text: "汉".repeat(210),
+		streamingBehavior: "followUp" as const,
+	}));
+	const results = await Promise.allSettled(inputs.map((input) => session.prompt(input)));
+	expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+	const accepted = results.findIndex((r) => r.status === "fulfilled");
+	const rejected = inputs[1 - accepted];
+	const before = control.read();
+	expect(before.ids).toHaveLength(1);
+	expect(await session.prompt(inputs[accepted])).toMatchObject({ status: "queued", queueItemId: before.ids[0] });
+	await expect(session.prompt(rejected)).rejects.toThrow("queue capacity");
+	expect(control.read()).toEqual(before);
+	expect(calls).toEqual([]);
+	await host.close();
+	const next = await open(path);
+	expect(next.control.read().ids).toEqual(before.ids);
+	expect((await next.host.recallQueuedMessageAsync(sessionId, before.ids[0]))?.text).toBe(inputs[accepted].text);
+	expect((await next.session.prompt({ ...rejected, text: "edited" })).status).toBe("queued");
+	expect(await next.host.clearQueueAsync(sessionId)).toEqual({ steering: [], followUp: ["edited"] });
+	expect(next.calls).toEqual([]);
+});
+
+it("旧队列超出新宿主回执预算时，在移除前拒绝撤回和清空", async () => {
+	const scenario: Scenario = {};
+	const { session, control, host, open } = await fixture(scenario);
+	await control.change(0, { kind: "pause" });
+	await session.prompt({ text: "海".repeat(600), streamingBehavior: "followUp" });
+	const path = session.sessionPath!;
+	await host.close();
+	scenario.maxQueueBytes = 1024;
+	const next = await open(path);
+	const before = next.control.read();
+	await expect(next.host.recallQueuedMessageAsync(sessionId, before.ids[0])).rejects.toThrow("queue capacity");
+	await expect(next.host.clearQueueAsync(sessionId)).rejects.toThrow("queue capacity");
+	expect(next.control.read()).toEqual(before);
+	expect(next.host.getQueueState(sessionId).entries[0].displayText).toBe("海".repeat(600));
+	expect(await next.host.removeQueuedMessageAsync(sessionId, before.ids[0])).toBe(true);
+	expect(next.control.read().ids).toEqual([]);
+});
+
 it("同栈重排把 B 放到压缩之后，立即发送 B 必须拒绝，不能绑定 B 却消费 A", async () => {
 	const { host, session, control, bindings, calls } = await fixture();
 	await control.change(0, { kind: "pause" });

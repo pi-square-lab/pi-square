@@ -1,23 +1,52 @@
 import { createHash } from "node:crypto";
-import { type DurableRole, type Frame, maxBytes, modelContextPage } from "./contract.js";
+import {
+	type DurableRole,
+	type Frame,
+	maxBytes,
+	maxEventBytes,
+	maxPromptBytes,
+	modelContextPage,
+	type RequestFrame,
+} from "./contract.js";
 import { type DurableTransport, decodeEnvelope, decodeWire, encode } from "./transport.js";
 
-// 只有已握手的两条输出方向可以分片，不给任意命令、操作和回执放宽上限。
-function allowed(frame: Frame, from: DurableRole, to: DurableRole) {
-	return (
-		(from === "worker" && to === "control" && frame.type === "event") ||
-		(from === "host" && to === "worker" && frame.type === "request" && frame.method === "model.event")
-	);
+function commandKind(frame: RequestFrame) {
+	const { params } = frame;
+	return frame.method === "session.command" && params && typeof params === "object" && !Array.isArray(params)
+		? params.kind
+		: undefined;
+}
+
+export function queueReply(frame: RequestFrame) {
+	const kind = commandKind(frame);
+	return kind === "recall" || kind === "clear";
+}
+
+// 按原方法和方向限制完整信封；分片本身没有方法或执行权。
+export function frameLimit(frame: Frame, from: DurableRole, to: DurableRole, queue = false) {
+	if (from === "control" && to === "worker" && frame.type === "request" && commandKind(frame) === "prompt")
+		return maxPromptBytes;
+	if (from === "worker" && to === "control" && (frame.type === "event" || (queue && frame.type === "response")))
+		return maxEventBytes;
+	if (from === "host" && to === "worker" && frame.type === "request" && frame.method === "model.event")
+		return maxEventBytes;
+	return maxBytes;
 }
 
 function digest(bytes: Buffer) {
 	return createHash("sha256").update(bytes).digest("hex");
 }
 
-// 同一方向按顺序同步写完一个逻辑事件。窗口、ACK、截止和去重按原事件计，不为分片建立新订阅。
-export function sendFrame(transport: DurableTransport, frame: Frame, from: DurableRole, to: DurableRole) {
-	if (!allowed(frame, from, to)) return transport.send(encode(frame));
-	const wire = encode(frame, true);
+// 同一方向同步写完一个逻辑信封。请求身份、截止、窗口与 ACK 不按片计。
+export function sendFrame(
+	transport: DurableTransport,
+	frame: Frame,
+	from: DurableRole,
+	to: DurableRole,
+	queue = false,
+) {
+	const limit = frameLimit(frame, from, to, queue);
+	const wire = encode(frame, limit);
 	const total = Buffer.byteLength(wire);
 	if (total <= maxBytes) return transport.send(wire);
 	const bytes = Buffer.from(wire);
@@ -33,7 +62,7 @@ export function sendFrame(transport: DurableTransport, frame: Frame, from: Durab
 	}
 }
 
-/** 每条有序连接至多一个未完成事件，乱序、穿插和超时必须关闭连接，不能跳过提交。 */
+/** 每条有序连接至多一个未完成信封，乱序、穿插和超时必须关闭连接。 */
 export class EventPages {
 	private pending?: { bytes: Buffer; digest: string; offset: number; timer: NodeJS.Timeout };
 
@@ -41,6 +70,7 @@ export class EventPages {
 		private readonly from: DurableRole,
 		private readonly to: DurableRole,
 		private readonly expire: () => void,
+		private readonly acceptsQueueReply: (frame: Extract<Frame, { type: "response" }>) => boolean,
 	) {}
 
 	clear() {
@@ -60,7 +90,11 @@ export class EventPages {
 			!ready ||
 			frame.family !== family ||
 			frame.epoch !== epoch ||
-			!((this.from === "host" && this.to === "worker") || (this.from === "worker" && this.to === "control"))
+			!(
+				(this.from === "host" && this.to === "worker") ||
+				(this.from === "worker" && this.to === "control") ||
+				(this.from === "control" && this.to === "worker" && frame.total <= maxPromptBytes)
+			)
 		)
 			throw new Error("Unexpected event page");
 		const { offset, total } = frame;
@@ -86,7 +120,8 @@ export class EventPages {
 		try {
 			if (digest(current.bytes) !== current.digest) throw new Error("Corrupt event");
 			const result = decodeEnvelope(new TextDecoder("utf-8", { fatal: true }).decode(current.bytes));
-			if (!allowed(result, this.from, this.to)) throw new Error("Invalid paged event");
+			const queue = result.type === "response" && this.acceptsQueueReply(result);
+			if (total > frameLimit(result, this.from, this.to, queue)) throw new Error("Invalid paged envelope");
 			return result;
 		} finally {
 			this.clear();

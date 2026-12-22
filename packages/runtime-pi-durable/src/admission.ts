@@ -111,6 +111,12 @@ export function prepare(request: RuntimeTurnPrompt, sessionId: string) {
 	return { key, digest, messageId, content, extra };
 }
 
+export function checkQueueBytes(limit: number | undefined, value: unknown) {
+	if (limit === undefined) return;
+	if (!Number.isSafeInteger(limit) || limit < 1 || Buffer.byteLength(JSON.stringify(value)) > limit)
+		throw new Error("Durable queue capacity exceeded");
+}
+
 export async function admit(
 	tx: Tx,
 	root: Conversation,
@@ -119,6 +125,7 @@ export async function admit(
 	mode: "prompt" | "queue" | "wait" | "replay",
 	start: (id?: SubmissionId) => Promise<void>,
 	product: boolean,
+	maxQueueBytes?: number,
 ) {
 	const { digest, key, content } = input;
 	const prior = await tx.submissionByRequest(root.id, key);
@@ -141,6 +148,15 @@ export async function admit(
 	if (!live.run && state.operations?.length)
 		throw new Error(`operation_unconfirmed:${state.operations[0].operationId}`);
 	if (state.withdrawing || state.clearing) throw new Error("Withdrawal in progress");
+	if (queued && maxQueueBytes !== undefined) {
+		// 原键命中不重复扣费。仅以此事务内的 Inbox 为准，不能用上一次 queue.changed 快照准入。
+		// 每项另预留显示字段、十进制 ID、顺序和检查点标记，控制项不携带用户正文。
+		const pending = inbox.items.filter((item) => item.mode !== "write");
+		checkQueueBytes(maxQueueBytes - 128 * (pending.length + 1), [
+			...pending.map((item) => item.content),
+			{ ...request, messageId: input.messageId },
+		]);
+	}
 	if (!queued && !product) await start();
 	// 终态提交与显式 releaseInbox 之间的新输入不能抢先放置、沿用已释放的绑定。
 	const defer = queued && !live.run && !state.paused;

@@ -123,6 +123,7 @@ async function fixture(createArtifact = false, outputs?: readonly string[], sour
 	let prepare: ((id: string) => Promise<void>) | undefined;
 	const server = createServer(async (req, res) => {
 		let input = "";
+		req.setEncoding("utf8");
 		for await (const chunk of req) input += chunk;
 		if (req.url !== "/v1/responses" || req.headers.authorization !== "Bearer isolated")
 			return res.writeHead(403).end();
@@ -1716,6 +1717,89 @@ it.each([
 	},
 	15000,
 );
+
+it("单条长输入保持原轮次，冷重开不重复派发，排队撤回和清空不丢原文", async () => {
+	const { workspace: cwd, open, calls, pauseStream } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const first = open(cwd, directory);
+	const config = { cwd, executionMode: "sandbox" as const };
+	const initial = await first.createConversation({ ...config, sessionId: "family" });
+	const path = initial.sessionPath!;
+	expect(path).toBeTruthy();
+	const request = { text: `续问-${"汉".repeat(49000)}`, messageId: "large-input" };
+	const completed: string[] = [];
+	const off = initial.subscribe((event) => {
+		if (event.type === "conversation.turn.completed") completed.push(event.turnId);
+	});
+	const result = await initial.prompt(request);
+	off();
+	expect(completed).toEqual([result.turnId]);
+	expect(result.status).toBe("completed");
+	expect(calls).toHaveLength(1);
+	expect(calls[0].includes(request.text)).toBe(true);
+	await first.close();
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ ...config, sessionPath: path });
+	expect((await session.prompt(request)).turnId).toBe(result.turnId);
+	expect(session.readMessages()).toHaveLength(2);
+	expect(calls).toHaveLength(1);
+	pauseStream(true);
+	const active = session.prompt("hold");
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(2);
+		expect(calls[1].includes(request.text)).toBe(true);
+		const text = "🌊".repeat(38000);
+		const cancel = new AbortController();
+		const waiting = runtime.promptWhenAvailable("family", { text, messageId: "cancel-me" }, cancel.signal);
+		const finished = expect(waiting).rejects.toThrow();
+		const queued = await runtime.queuePromptIfRunning("family", { text, messageId: "recall-me" });
+		if (queued.status !== "queued" || !queued.id) throw new Error("Expected queued prompt ID");
+		cancel.abort();
+		await finished;
+		const recalled = await runtime.recallQueuedMessageAsync("family", queued.id);
+		expect(recalled?.text === text).toBe(true);
+		expect(recalled?.messageId).toBe("recall-me");
+		expect((await runtime.queuePromptIfRunning("family", { text, messageId: "clear-me" })).status).toBe("queued");
+		const cleared = await runtime.clearQueueAsync("family");
+		expect(cleared.followUp.length === 1 && cleared.followUp[0] === text).toBe(true);
+		expect(runtime.getQueueState("family").entries).toEqual([]);
+		expect(calls).toHaveLength(2);
+	} finally {
+		await runtime.abort("family");
+		await active;
+	}
+}, 30000);
+
+it("受管队列并发越过累计上限时不改原队列，仍能跨帧清空并复用被拒的键", async () => {
+	const { workspace: cwd, open, calls, pauseStream } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, executionMode: "sandbox", sessionId: "family" });
+	pauseStream(true);
+	const active = session.prompt("hold");
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+		const text = "海".repeat(300000);
+		const enqueue = (messageId: string) => runtime.queuePromptIfRunning("family", { text, messageId });
+		const results = await Promise.allSettled(["a", "b", "c", "d"].map(enqueue));
+		expect(results.filter((r) => r.status === "fulfilled" && r.value.status === "queued")).toHaveLength(3);
+		const index = results.findIndex((r) => r.status === "rejected");
+		expect(results[index]).toMatchObject({ reason: { code: "failed", source: "worker" } });
+		expect(runtime.getQueueState("family").entries).toHaveLength(3);
+		const cleared = await runtime.clearQueueAsync("family");
+		expect(cleared.followUp).toHaveLength(3);
+		expect(cleared.followUp.every((item) => item === text)).toBe(true);
+		const messageId = "abcd"[index];
+		expect((await runtime.queuePromptIfRunning("family", { text: "edited", messageId })).status).toBe("queued");
+		expect(await runtime.clearQueueAsync("family")).toEqual({ steering: [], followUp: ["edited"] });
+		expect(calls).toHaveLength(1);
+	} finally {
+		await runtime.abort("family");
+		await active;
+	}
+}, 30000);
 
 it("受管会话运行时解析原工作区，空闲与撤权都不代表写者已交锁", async () => {
 	const { workspace: cwd, open, calls, pauseStream, lease } = await fixture();

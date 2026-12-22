@@ -75,6 +75,7 @@ done
 
 - 传入 `executionMode: "sandbox"`、规范绝对路径 `directory` 和 `entries`、项目 `scope`、`leases: ReadonlyMap<string, AbortSignal>`、`model`、`resolveCredential` 和适用的代理配置。每组绑定一个主体、工作区、Agent、模型与 1–32 个族，签发后不能通过修改原 Map 追加授权。`createSessionId` 必须为新建返回预授权 ID。RPC 的模型目录须选择相同模型、端点、预算与费率，不能用 `--model` 覆写。
 - 普通文本配置仅支持无自定义请求头、非推理的 OpenAI Responses SSE，有明确上下文窗口、最大输出和费率，HTTPS 或 IPv4 回环 HTTP。`workerCount` 可显式设置 1–8，默认 1。通过 `@tengen/cli-host/durable/text-binding` 共享受信绑定，不依赖 CLI 命令装配。仅隔离单次预算验证可附带同供应商非认证头；旧 Debug 仍为原单轮。
+- 私有控制端与文本 Worker 的单条提示词请求按完整 UTF-8 信封限 1 MiB；待发队列按 3 MiB 预算准入，含投影预留，超限不拆轮次。撤回和清空回执按原请求分片；失联不能据此重投。必须配套升级 Host、Worker 和控制端。模型窗口、RPC 入口和产品类型限制独立生效，见[进程协议](../../docs/agent/durable-runtime/05-operation-protocol.md)。
 - `imText: true` 只供受信 IM 嵌入者使用，绑定独立场景修订，要求 `--enable-host-bridge --scenario im-claw`。支持 `get_state`、`prompt` 和 `abort`，桥握手不注册本地附件能力，不接受受管文件、图片或未支持的排队输入，不能改走 Kernel。原 IM、普通 RPC 和 npm 用户入口不变。
 - 普通受信项目可独立装配 `projectRead: { file, provision }` 和 `projectCreate: { file, provision }`。两者共用原收据库，同时装配须使用不同文件名与相同 `provision`。只在首次开通时设 `true`，之后重开设 `false`，缺库不得补建。每次新调用独立审批，无处理器即拒绝。输入和输出都由宿主预选，模型不能给出路径。
 - `read_project_file` 在审批前锁定目标修订，按原许可交付最多 16 KiB 单段文本。`create_project_file` 只接受 `{ content }`，上限 16 KiB UTF-8；只允许新建工作区顶层简单名称的 `.txt` 或 `.md`，不覆盖、不追随链接。目标绑定工作区物理身份；批准只适用于原调用与原内容摘要，成功返回 `created`。未确认的发布结果保留为未知，不因文件存在推断成功。IM 和单次验证均不接受新建能力。

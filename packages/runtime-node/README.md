@@ -50,7 +50,9 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 私有握手要求两端支持 `leaseSequence: 1`；旧入口须成组替换。`worker.attach` 和 `worker.retire` 默认使用单调传输序号，不累计占用业务请求键；显式传入普通 `requestId` 时继续按键去重。失败后重试释放使用原租约、新的传输序号。单次绑定使用不可复用的序号，单个会话成功释放后可同代重开；进程换代仍必须确认旧进程退出。`createDurableApprovalGate` 将 Host 授权复核与原操作身份绑定；控制端应提供 `approval.request` 和 `approval.retire`，先返回接单回执，再异步调用 `resolveApproval(item, allowed, hostEpoch, family)`。撤销、超时、代次错误均不能启动操作。失联时 `reconcile(workerEpoch, undefined, family)` 只查原 Host 收据；人工核实后才可传原 ID 和可信终态确认。确认不改写原中断历史、不自动恢复冻结的 Inbox。控制端不得为缺失能力选择备用执行者。
 
-`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。仅 `model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。升级或回退必须成组替换入口；不兼容握手直接拒绝。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
+`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。`model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
+
+握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各限 16 MiB。撤回和清空成功回执按原交换身份最多 4 MiB；宿主应在入队和移除前保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
 
 同步历史视图首次全量、同版只传不可变前缀之后的增量；并非任意大附件或稀疏长历史协议。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 
