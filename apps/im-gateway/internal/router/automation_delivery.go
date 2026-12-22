@@ -34,9 +34,18 @@ func (r *Router) DeliverAutomationResult(ctx context.Context, chatID, text strin
 	if chatID == "" {
 		return ErrNoDeliveryChat
 	}
-	activeTransport := r.getTransport()
-	for _, part := range splitAtMessageLimit(text, activeTransport.Capabilities().MaxMessageLength) {
-		if _, err := activeTransport.SendMessage(ctx, chatID, transport.OutboundMessage{Text: part}); err != nil {
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(r.ctx, cancel)
+	defer stop()
+	defer cancel()
+	for _, part := range splitAtMessageLimit(text, r.tr.Capabilities().MaxMessageLength) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := r.ctx.Err(); err != nil {
+			return err
+		}
+		if _, err := r.tr.SendMessage(ctx, chatID, transport.OutboundMessage{Text: part}); err != nil {
 			return err
 		}
 	}

@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,9 +30,7 @@ import (
 // then loops until stdin closes.
 func buildFakeAgent(t *testing.T) string {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("fake agent build flow is POSIX-only for now")
-	}
+	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
 
 	src := `package main
 
@@ -175,6 +172,9 @@ func main() {
 		t.Fatal(err)
 	}
 	binPath := filepath.Join(dir, "fake-agent")
+	if runtime.GOOS == "windows" {
+		binPath += ".exe"
+	}
 	mustGo(t, "build", "-o", binPath, srcPath)
 	return binPath
 }
@@ -204,11 +204,7 @@ func TestOpenSession_HandshakeSuccess(t *testing.T) {
 
 func TestOpenSession_StartupLockError(t *testing.T) {
 	bin := buildFakeAgent(t)
-	// Reuse the fake but add the --lock flag via Options.ExtraEnv? No: we
-	// need command-line args. Build a wrapper that always passes --lock.
-	wrapper := writeWrapperScript(t, bin, "--lock")
-
-	c := New(Options{Bin: wrapper, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
+	c := New(Options{Bin: bin, BinPrefixArgs: []string{"--lock"}, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
 	_, err := c.OpenSession(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl"))
 	if err == nil {
 		t.Fatal("expected ErrSessionLocked")
@@ -231,10 +227,8 @@ func TestOpenSession_StartupLockError(t *testing.T) {
 // or the lock error degrades into a generic process_exited failure.
 func TestOpenSession_StartupLockErrorAfterBufferedOutput(t *testing.T) {
 	bin := buildFakeAgent(t)
-	wrapper := writeWrapperScript(t, bin, "--lock", "--lock-padding=100")
-
 	for i := 0; i < 20; i++ {
-		c := New(Options{Bin: wrapper, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
+		c := New(Options{Bin: bin, BinPrefixArgs: []string{"--lock", "--lock-padding=100"}, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
 		_, err := c.OpenSession(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl"))
 		var lockErr *hostclient.ErrSessionLocked
 		if !errors.As(err, &lockErr) {
@@ -245,9 +239,7 @@ func TestOpenSession_StartupLockErrorAfterBufferedOutput(t *testing.T) {
 
 func TestOpenSession_HandshakeTimeout(t *testing.T) {
 	bin := buildFakeAgent(t)
-	wrapper := writeWrapperScript(t, bin, "--silent")
-
-	c := New(Options{Bin: wrapper, HandshakeTimeout: 200 * time.Millisecond, CloseTimeout: 1 * time.Second})
+	c := New(Options{Bin: bin, BinPrefixArgs: []string{"--silent"}, HandshakeTimeout: 200 * time.Millisecond, CloseTimeout: 1 * time.Second})
 	_, err := c.OpenSession(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl"))
 	if err == nil {
 		t.Fatal("expected handshake timeout error")
@@ -257,9 +249,7 @@ func TestOpenSession_HandshakeTimeout(t *testing.T) {
 
 func TestOpenSession_CrashOnStart(t *testing.T) {
 	bin := buildFakeAgent(t)
-	wrapper := writeWrapperScript(t, bin, "--crash")
-
-	c := New(Options{Bin: wrapper, HandshakeTimeout: 2 * time.Second, CloseTimeout: 1 * time.Second})
+	c := New(Options{Bin: bin, BinPrefixArgs: []string{"--crash"}, HandshakeTimeout: 2 * time.Second, CloseTimeout: 1 * time.Second})
 	_, err := c.OpenSession(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl"))
 	if err == nil {
 		t.Fatal("expected error from crashing fake")
@@ -269,9 +259,7 @@ func TestOpenSession_CrashOnStart(t *testing.T) {
 
 func TestSession_PromptAndEvents(t *testing.T) {
 	bin := buildFakeAgent(t)
-	wrapper := writeWrapperScript(t, bin, "--echo")
-
-	c := New(Options{Bin: wrapper, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
+	c := New(Options{Bin: bin, BinPrefixArgs: []string{"--echo"}, HandshakeTimeout: 5 * time.Second, CloseTimeout: 2 * time.Second})
 	sess, err := c.OpenSession(context.Background(), t.TempDir(), filepath.Join(t.TempDir(), "session.jsonl"))
 	if err != nil {
 		t.Fatalf("OpenSession: %v", err)
@@ -325,29 +313,6 @@ func TestSession_Close_GracefulExit(t *testing.T) {
 	if err := sess.Close(); err != nil {
 		t.Fatalf("Close (second): %v", err)
 	}
-}
-
-// writeWrapperScript writes a tiny shell script that exec's the real fake
-// binary with the given extra args, so we can vary fake-agent behavior
-// without rebuilding.
-func writeWrapperScript(t *testing.T, target string, extra ...string) string {
-	t.Helper()
-	script := "#!/bin/sh\nexec \"" + target + "\""
-	for _, a := range extra {
-		script += " " + shellQuote(a)
-	}
-	script += " \"$@\"\n"
-
-	dir := t.TempDir()
-	path := filepath.Join(dir, "wrapper.sh")
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 func assertTypedFailure(

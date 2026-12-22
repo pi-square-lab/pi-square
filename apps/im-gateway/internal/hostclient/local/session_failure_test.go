@@ -94,6 +94,35 @@ func TestHandshakePreservesCorrelatedWireFailure(t *testing.T) {
 	}
 }
 
+func TestReaderExitsWhenEventConsumerIsGone(t *testing.T) {
+	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
+	s := &session{events: make(chan hostclient.AgentEvent, 256), exited: make(chan struct{})}
+	for range cap(s.events) {
+		s.events <- hostclient.AgentEvent{Type: "buffered"}
+	}
+	done := make(chan struct{})
+	go func() {
+		s.readerLoop(io.NopCloser(bytes.NewBufferString(`{"type":"host_request"}` + "\n")))
+		close(done)
+	}()
+	s.markExited(nil)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		for range s.events {
+		}
+		t.Fatal("reader stuck on event after process exit")
+	}
+	for range 256 {
+		if ev := <-s.events; ev.Type != "buffered" {
+			t.Fatalf("lost buffered event: %v", ev)
+		}
+	}
+	if _, ok := <-s.events; ok {
+		t.Fatal("event appeared after retirement")
+	}
+}
+
 func waitForPendingResponse(t *testing.T, s *session, id string) {
 	t.Helper()
 	deadline := time.Now().Add(time.Second)

@@ -1,6 +1,7 @@
 package hostproto
 
 import (
+	"context"
 	"io"
 	"sync"
 )
@@ -23,12 +24,20 @@ func NewWriter(w io.Writer) *Writer {
 // outbound event types (ReadyEvent, LogEvent, StatusEvent, StatePatchEvent,
 // MetricEvent) with its Type field already set.
 func (w *Writer) WriteFrame(v any) error {
+	return w.WriteFrameContext(context.Background(), v)
+}
+
+// WriteFrameContext 在输出锁内核验原连接，等待写入期间退休的帧不能影响下一代。
+func (w *Writer) WriteFrameContext(ctx context.Context, v any) error {
 	data, err := EncodeFrame(v)
 	if err != nil {
 		return err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	_, err = w.w.Write(data)
 	return err
 }

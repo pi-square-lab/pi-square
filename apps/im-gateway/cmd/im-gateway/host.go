@@ -198,30 +198,25 @@ func runHostWithIO(opts hostOptions) int {
 		return 1
 	}
 
-	// Router needs a transport at construction time — even in
-	// awaiting_bind mode we hand it a no-op stand-in so the rest of the
-	// machinery (command parser, host client pool wiring) is alive and
-	// ready to be wired to the real transport once bind succeeds.
+	// 旧 SDK 可能在 Stop 后继续回调。每代路由固定到自己的传输，只共享会话目录和进程池。
 	if tr == nil {
 		tr = newPlaceholderTransport()
 	}
-	r := router.New(tr, command.NewRouter(), stateStore, pool, initFrame.ConversationCwd)
-	// Dated work log (ADR-0009): run each agent in <conversationCwd>/<date>/ so
-	// artifacts, inbound media, and JOURNAL.md group by day.
-	r.SetDatedCwd(true)
-	// The desktop host persists the automation delivery target per channel;
-	// the router only proposes chats (first private chat, or /notify).
-	r.SetDeliveryChatHandler(func(chatID, userID string, explicit bool) {
-		_ = out.WriteFrame(hostproto.DeliveryChatEvent{
-			Type:     hostproto.TypeDeliveryChat,
-			ChatID:   chatID,
-			UserID:   userID,
-			Explicit: explicit,
+	tCtx, tCancel := context.WithCancel(context.Background())
+	newRouter := func(t transport.Transport) *router.Router {
+		connection := tCtx
+		r := router.New(t, command.NewRouter(), stateStore, pool, initFrame.ConversationCwd)
+		r.SetDatedCwd(true)
+		r.SetDeliveryChatHandler(func(chatID, userID string, explicit bool) {
+			_ = out.WriteFrameContext(connection, hostproto.DeliveryChatEvent{
+				Type: hostproto.TypeDeliveryChat, ChatID: chatID, UserID: userID, Explicit: explicit,
+			})
 		})
-	})
+		return r
+	}
+	r := newRouter(tr)
 
 	// 4. Start transport (or skip if awaiting bind).
-	tCtx, tCancel := context.WithCancel(context.Background())
 	var transportDone chan error
 	startTransport := func(t transport.Transport) {
 		// Emit "connecting" synchronously before spawning the start
@@ -230,9 +225,9 @@ func runHostWithIO(opts hostOptions) int {
 		// stuck on "connecting" if the goroutine is scheduled after.
 		emitStatus(hostproto.TransportStatusConnecting, "")
 		transportDone = make(chan error, 1)
-		go func(t transport.Transport, ctx context.Context, done chan error) {
-			done <- t.Start(ctx, r)
-		}(t, tCtx, transportDone)
+		go func(t transport.Transport, ctx context.Context, done chan error, handler *router.Router) {
+			done <- t.Start(ctx, handler)
+		}(t, tCtx, transportDone, r)
 	}
 
 	if !awaitingBind {
@@ -289,6 +284,7 @@ func runHostWithIO(opts hostOptions) int {
 	rebuildTransport := func() {
 		// Cancel the old transport (or placeholder).
 		tCancel()
+		r.Shutdown()
 		if transportDone != nil {
 			select {
 			case <-transportDone:
@@ -307,7 +303,7 @@ func runHostWithIO(opts hostOptions) int {
 		newTr, buildErr := opts.buildTransport(hostState.spec)
 		if errors.Is(buildErr, errAwaitingBind) {
 			tr = newPlaceholderTransport()
-			r.SetTransport(tr)
+			r = newRouter(tr)
 			emitStatus(hostproto.TransportStatusAwaitingBind, "")
 			emitLog("info", "transport awaiting bind", map[string]any{"channel": hostState.coordKind})
 			return
@@ -316,11 +312,11 @@ func runHostWithIO(opts hostOptions) int {
 			emitLog("error", "rebuild transport", map[string]any{"err": buildErr.Error()})
 			emitStatus(hostproto.TransportStatusError, buildErr.Error())
 			tr = newPlaceholderTransport()
-			r.SetTransport(tr)
+			r = newRouter(tr)
 			return
 		}
 		tr = newTr
-		r.SetTransport(tr)
+		r = newRouter(tr)
 		startTransport(tr)
 		emitStatus(hostproto.TransportStatusOnline, "")
 		emitLog("info", "transport (re)started", map[string]any{"transport": tr.Name()})
@@ -379,12 +375,13 @@ loop:
 					emitLog("error", "wechat clear after session timeout failed", map[string]any{"err": clearErr.Error()})
 				}
 				tCancel()
+				r.Shutdown()
 				_ = tr.Stop()
 				newCtx, newCancel := context.WithCancel(context.Background())
 				tCtx = newCtx
 				tCancel = newCancel
 				tr = newPlaceholderTransport()
-				r.SetTransport(tr)
+				r = newRouter(tr)
 				emitStatus(hostproto.TransportStatusAwaitingBind, "")
 				continue
 			}
@@ -403,8 +400,8 @@ loop:
 	// 7. Graceful shutdown sequence.
 	emitLog("info", "shutting down", map[string]any{"reason": shutdownReason})
 	tCancel()
-	_ = tr.Stop()
 	r.Shutdown()
+	_ = tr.Stop()
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), shutdownGrace)
 	defer shutdownCancel()

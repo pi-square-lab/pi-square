@@ -477,6 +477,18 @@ pnpm run test:changed --base origin/dev
 - [同进程隔离联测](../../../packages/coding-agent/test/durable-backend/im-attachment.test.ts)通过 RPC 入口注入原附件工具、临时文件和真实 OperationHost，使用本地帧替身代替平台。首次确认、审批拒绝、收帧后断连分别为 `succeeded`、`failed`、`unknown`；关闭并重开 SQLite 收据后按原键查询及重提，累计附件请求分别为 1、0、1。未把反向 RPC ID 当操作身份。此处未连接真实网关子进程，不能证明受管文本 Worker 已有附件能力。
 - Coding Agent 定向影响测试直接 11 项、关联 22 项，CLI 合同 166 项、独立 npm 制品 15 项通过。Go 1.25.3 的 `bridge`、`router`、`hostclient/...` 测试及 `bridge` 的 `go vet` 通过。未使用真实 IM 账号。
 
+## IM 网关连接换代
+
+以 `cd876cea` 为对照。原[宿主换绑测试](../../../apps/im-gateway/cmd/im-gateway/host_reconnect_test.go)第 84、87 行收到 `cancelled` 且旧回调仍可入队；原[退出测试](../../../apps/im-gateway/internal/router/shutdown_test.go)第 53、67 行收到空追问并在路由第 128 行触发 `send on closed channel`。现在每代传输持独立路由，取消旧队列和活动桥后再接入，不使用首条入站消息的 SDK 回调上下文管理整个聊天。退出时不把旧排队消息投给新连接。
+
+- 通过 `init → /help → prompt → config_update → prompt → shutdown`，真实网关宿主、进程池、管道和两代 Go 协议替身：重复附件只发送一次，回执匹配原 ID。未收到 `agent_end` 即换代，同聊天使用原路径，新消息未沿用旧上下文，旧回调被拒绝。这里的 SQLite 路径由替身报告，不是实际数据库。
+- 复审对照：退出测试第 40 行自动化投递在退休后仍等待；[事件队列](../../../apps/im-gateway/internal/hostclient/local/session_failure_test.go)第 114 行前 256 条无人消费时，进程退出后读取协程仍无法结束；[状态反应](../../../apps/im-gateway/internal/bridge/attachment_test.go)第 83 行已取消仍启动三次平台调用；[目标提议](../../../apps/im-gateway/internal/hostproto/writer_test.go)第 23 行写锁前退休仍写出。现投递收到连接取消，读者可在退出后解除阻塞，正常运行仍保留背压，旧连接不新建终态反应或交付等待写锁的目标。已交给平台或管道的请求不承诺撤回，不保证不响应取消的第三方 SDK 及时退出。
+- Windows 上原 [7 项子进程测试](../../../apps/im-gateway/internal/hostclient/local/client_test.go)全部跳过，改用原生二进制和 `BinPrefixArgs` 后全部通过。另用仓库编译入口生成当前 CLI，原[真实 Agent 测试](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)第 108 行因本地替身只接受旧根路径而返回 404；按现有版本规则改为 `/v1/responses`。本地 SSE 下真实读文件与附件两种流程各三次 HTTP，关闭后按原 JSONL 重开并续问，交锁成功。附件由 Go 网关原桥交给本地替身，校验实际文件和接收者，第二轮仍保留平台回执，共交付一份。开启这两项后，`cmd/im-gateway`、`router`、`bridge`、`hostclient`、`hostclient/local`、`hostproto`、`command` 七包 `go test -race` 及 `go vet` 通过。这是默认 Kernel 的跨进程对照，未给受管文本 Worker 新增附件或记忆授权。
+
+## CLI 受管创建复查
+
+`0b068b82` 分支回归在 [CLI 合同](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)原第 343 行出现一次 `ENOENT`，轮次完成但预期文件不存在。隔离重跑未复现。Windows 同盘 2500 次关闭前后修订对照、2000 次受管独占写入均无异常，60000 次父子时钟采样差值为 0 或 1 ms。无法据此确定根因。`9f75f0a5` 先核对实际审批及该次 `call_3` 工具结果再检查文件，不放宽授权、时限或修订检查。增强断言后的分支复跑覆盖 494 路径、28 批，747 文件次和 5723 测试次通过，4 文件次和 65 测试次跳过，批次有交集；不覆盖此后网关换代改动。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

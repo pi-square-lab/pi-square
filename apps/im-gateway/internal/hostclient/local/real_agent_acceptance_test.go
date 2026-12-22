@@ -9,7 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"tengen-im-gateway/internal/bridge"
 	"tengen-im-gateway/internal/hostclient"
+	"tengen-im-gateway/internal/transport"
+	"tengen-im-gateway/internal/transport/mock"
 )
 
 const (
@@ -19,7 +22,8 @@ const (
 	realAgentFileContent   = "IM real Agent tool loop content"
 )
 
-func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
+func realAgentFixture(t *testing.T) (*Client, *realAgentProvider, string, string) {
+	t.Helper()
 	binaryPath := os.Getenv(realAgentBinaryEnv)
 	packageDir := os.Getenv(realAgentPackageDirEnv)
 	if binaryPath == "" || packageDir == "" {
@@ -27,6 +31,11 @@ func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
 	}
 
 	root := t.TempDir()
+	for _, name := range []string{"HOME", "USERPROFILE", "TENGEN_HOME"} {
+		t.Setenv(name, root)
+	}
+	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
+	t.Setenv("TENGEN_KNOWLEDGE_DISABLED", "1")
 	agentDir := filepath.Join(root, "agent")
 	workspace := filepath.Join(root, "workspace")
 	sessionDir := filepath.Join(root, "sessions")
@@ -41,7 +50,7 @@ func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
 	}
 
 	provider := newRealAgentProvider(workspaceFile)
-	defer provider.Close()
+	t.Cleanup(provider.Close)
 	writeRealAgentConfiguration(t, agentDir, provider.URL)
 
 	prefix := []string{"agent"}
@@ -71,6 +80,11 @@ func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
 		},
 	})
 
+	return client, provider, workspace, sessionDir
+}
+
+func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
+	client, provider, workspace, sessionDir := realAgentFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
@@ -146,6 +160,67 @@ func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
 		t.Fatalf("close resumed real Agent session: %v", err)
 	}
 	assertPathRemoved(t, ownershipLock)
+}
+
+type attachmentTransport struct {
+	*mock.Transport
+	path string
+	sent int
+}
+
+func (tr *attachmentTransport) SendAttachment(_ context.Context, chat string, att transport.OutboundAttachment) (string, error) {
+	tr.sent++
+	if chat != "fixture-chat" || att.Path != tr.path || att.Kind != transport.AttachmentFile {
+		return "", os.ErrInvalid
+	}
+	data, err := os.ReadFile(tr.path)
+	if err != nil || string(data) != realAgentFileContent {
+		return "", os.ErrInvalid
+	}
+	return "attachment-1", nil
+}
+
+func TestRealAgent_IMAttachmentAndResume(t *testing.T) {
+	client, provider, workspace, dir := realAgentFixture(t)
+	provider.mu.Lock()
+	provider.attachment = true
+	provider.mu.Unlock()
+	var out bytes.Buffer
+	tr := &attachmentTransport{Transport: mock.New(mock.Options{Out: &out}), path: provider.workspaceFile}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	path := ""
+	for _, prompt := range []string{"Send im-real-agent.txt", "Confirm the previous delivery"} {
+		sess, err := client.OpenSession(ctx, workspace, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sess.Close() })
+		if path != "" && sess.SessionPath() != path {
+			t.Fatal("session path changed")
+		}
+		path = sess.SessionPath()
+		assertPathWithin(t, dir, path)
+		b := bridge.New(tr, "fixture-chat")
+		b.SetHostResponder(sess.SendNoReply)
+		out.Reset()
+		if _, err := sess.Send(ctx, hostclient.Command{Type: hostclient.CommandTypePrompt, Data: map[string]any{"message": prompt}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Run(ctx, sess.Events()); err != nil {
+			t.Fatal(err)
+		}
+		if err := sess.Close(); err != nil {
+			t.Fatal(err)
+		}
+		assertPathRemoved(t, path+".owner.lock")
+		if tr.sent != 1 || !strings.Contains(out.String(), realAgentReply) {
+			t.Fatalf("attachment count=%d, reply=%q", tr.sent, out.String())
+		}
+	}
+	if got := provider.RequestCount(); got != 3 {
+		t.Fatalf("model requests=%d, want 3", got)
+	}
 }
 
 func waitForAgentEnd(t *testing.T, ctx context.Context, events <-chan hostclient.AgentEvent) []hostclient.AgentEvent {

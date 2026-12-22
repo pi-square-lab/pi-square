@@ -361,13 +361,10 @@ func (s *session) deliverResponse(id string, resp hostclient.Response) {
 }
 
 func (s *session) deliverEvent(ev hostclient.AgentEvent) {
+	// 正常运行保留背压。进程已退出且 stdout 排空超时后，消费者可能已经退休。
 	select {
 	case s.events <- ev:
-	default:
-		// Buffer full — block briefly so we don't drop events lightly.
-		// In practice the bridge consumes events as fast as the agent
-		// produces them; this is just a safety net.
-		s.events <- ev
+	case <-s.exited:
 	}
 }
 

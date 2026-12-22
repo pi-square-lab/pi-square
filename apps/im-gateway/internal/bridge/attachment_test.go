@@ -69,6 +69,22 @@ func TestAttachmentReceiptLoss(t *testing.T) {
 	}
 }
 
+func TestRetiredBridgeDoesNotStartNewOutput(t *testing.T) {
+	for _, deferred := range []bool{false, true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		tr := newReactingTransport(transport.Capabilities{SupportsReactions: true, DeferUntilTurnEnd: deferred})
+		b := New(tr, "chat")
+		b.SetInboundRef("trigger")
+		if err := b.Run(ctx, make(chan hostclient.AgentEvent)); !errors.Is(err, context.Canceled) {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got := tr.snapshot(); len(got) != 0 {
+			t.Fatalf("retired bridge started output: %v", got)
+		}
+	}
+}
+
 func TestAttachmentRetiredBeforeDispatch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

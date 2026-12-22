@@ -17,6 +17,7 @@ type realAgentProvider struct {
 	workspaceFile string
 	mu            sync.Mutex
 	requests      int
+	attachment    bool
 }
 
 func newRealAgentProvider(workspaceFile string) *realAgentProvider {
@@ -32,7 +33,7 @@ func (p *realAgentProvider) RequestCount() int {
 }
 
 func (p *realAgentProvider) serveHTTP(response http.ResponseWriter, request *http.Request) {
-	if request.Method != http.MethodPost || request.URL.Path != "/responses" {
+	if request.Method != http.MethodPost || request.URL.Path != "/v1/responses" {
 		http.NotFound(response, request)
 		return
 	}
@@ -43,11 +44,30 @@ func (p *realAgentProvider) serveHTTP(response http.ResponseWriter, request *htt
 	}
 	p.mu.Lock()
 	requestIndex := p.requests
+	attachment := p.attachment
 	p.requests++
 	p.mu.Unlock()
 
 	response.Header().Set("Content-Type", "text/event-stream")
 	response.Header().Set("Cache-Control", "no-cache")
+	if attachment {
+		if requestIndex == 0 {
+			if !providerExposesTool(body, "im_send_attachment") {
+				http.Error(response, "missing attachment capability", http.StatusBadRequest)
+				return
+			}
+			writeProviderEvents(response, toolCallEvents("im_send_attachment", map[string]any{
+				"path": p.workspaceFile, "description": "Send the test artifact", "kind": "file",
+			}))
+			return
+		}
+		if !strings.Contains(mustJSON(body["input"]), "messageId=attachment-1") {
+			http.Error(response, "missing attachment receipt", http.StatusBadRequest)
+			return
+		}
+		writeProviderEvents(response, textResponseEvents(realAgentReply))
+		return
+	}
 	if requestIndex == 0 {
 		if !providerExposesTool(body, "read") {
 			http.Error(response, "read tool is missing from the IM Provider request", http.StatusBadRequest)

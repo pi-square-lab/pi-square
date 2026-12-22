@@ -18,8 +18,7 @@ const (
 	StatusReactionFailed  = "❌"
 )
 
-// finalReactionTimeout bounds the terminal status-reaction call, which runs
-// after the turn's ctx may already be canceled (WithoutCancel).
+// 终态反应只在原连接存活时发送，最迟五秒结束。
 const finalReactionTimeout = 5 * time.Second
 
 // SetInboundRef records the platform message ID of the inbound message that
@@ -44,9 +43,7 @@ func (b *Bridge) setStatusReaction(ctx context.Context, emoji string) {
 	}
 }
 
-// finishStatusReaction applies the terminal done/failed reaction. Runs on a
-// detached context because the turn's ctx is often already canceled by the
-// time the result is known.
+// 进程异常退出仍标记失败；连接退休不再派发新的状态请求。
 func (b *Bridge) finishStatusReaction(ctx context.Context, turnErr error) {
 	if b.reactor == nil || b.inboundRef == "" {
 		return
@@ -55,9 +52,9 @@ func (b *Bridge) finishStatusReaction(ctx context.Context, turnErr error) {
 	if turnErr != nil {
 		final = StatusReactionFailed
 	}
-	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), finalReactionTimeout)
+	bounded, cancel := context.WithTimeout(ctx, finalReactionTimeout)
 	defer cancel()
-	b.setStatusReaction(detached, final)
+	b.setStatusReaction(bounded, final)
 }
 
 // outbound stamps the turn's reply anchor onto the first outbound message on

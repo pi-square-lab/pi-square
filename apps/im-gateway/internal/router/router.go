@@ -30,6 +30,8 @@ import (
 // Messages from different conversations run in parallel.
 type Router struct {
 	tr              transport.Transport
+	ctx             context.Context
+	cancel          context.CancelFunc
 	commands        *command.Router
 	state           state.Store
 	pool            *hostclient.ProcessPool
@@ -58,7 +60,10 @@ func New(
 	pool *hostclient.ProcessPool,
 	conversationCwd string,
 ) *Router {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Router{
+		ctx:             ctx,
+		cancel:          cancel,
 		tr:              tr,
 		commands:        commands,
 		state:           st,
@@ -71,35 +76,12 @@ func New(
 // Compile-time interface conformance.
 var _ transport.MessageHandler = (*Router)(nil)
 
-// SetTransport replaces the transport used for outbound sends. Used by
-// the host runtime when the wechat bind flow completes (or any other
-// in-process transport swap) so the router's reply path targets the new
-// transport rather than the placeholder it was constructed with.
-//
-// Reads of r.tr go through getTransport so they share the same mutex
-// (concurrent writes would otherwise race the per-conversation
-// goroutines that call SendMessage).
-func (r *Router) SetTransport(tr transport.Transport) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		return
-	}
-	r.tr = tr
-}
-
-// getTransport returns the current transport under lock. Per-conversation
-// goroutines use this for every outbound SendMessage call so a concurrent
-// SetTransport from the host runtime is race-free.
-func (r *Router) getTransport() transport.Transport {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.tr
-}
-
 // HandleInbound enqueues the message onto the per-conversation goroutine.
 // Returns immediately; processing is asynchronous.
 func (r *Router) HandleInbound(ctx context.Context, msg transport.InboundMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	r.mu.Lock()
 	if r.closed {
 		r.mu.Unlock()
@@ -117,7 +99,8 @@ func (r *Router) HandleInbound(ctx context.Context, msg transport.InboundMessage
 		q = make(chan transport.InboundMessage, 32)
 		r.queues[key] = q
 		r.wg.Add(1)
-		go r.processConversation(ctx, q)
+		// SDK 单条消息的回调可能先于本轮结束，不能用它管理后续会话。
+		go r.processConversation(r.ctx, q)
 	}
 	r.mu.Unlock()
 
@@ -125,28 +108,26 @@ func (r *Router) HandleInbound(ctx context.Context, msg transport.InboundMessage
 		onDeliveryChat(msg.ChatID, msg.UserID, false)
 	}
 
+	if err := r.ctx.Err(); err != nil {
+		return err
+	}
 	select {
 	case q <- msg:
-		return nil
+		return r.ctx.Err()
+	case <-r.ctx.Done():
+		return r.ctx.Err()
 	case <-ctx.Done():
 		return ctx.Err()
 	}
 }
 
-// Shutdown closes all per-conversation queues and waits for the workers
-// to drain. Safe to call multiple times.
+// Shutdown 取消本连接的在途工作并等待交锁。入队者可能仍在锁外，不能关闭其发送通道。
 func (r *Router) Shutdown() {
 	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return
-	}
 	r.closed = true
-	for _, q := range r.queues {
-		close(q)
-	}
 	r.queues = nil
 	r.mu.Unlock()
+	r.cancel()
 	r.wg.Wait()
 }
 
@@ -172,13 +153,16 @@ func (r *Router) processConversation(ctx context.Context, queue chan transport.I
 		if pending != nil {
 			seed, pending = *pending, nil
 		} else {
-			m, ok := <-queue
-			if !ok {
+			select {
+			case <-ctx.Done():
 				return
+			case seed = <-queue:
 			}
-			seed = m
 		}
 
+		if ctx.Err() != nil {
+			return
+		}
 		// IDLE: a slash-command is handled here and does not start a turn.
 		handled, err := r.tryCommand(ctx, seed)
 		if err != nil {
@@ -220,7 +204,10 @@ func (r *Router) tryCommand(ctx context.Context, msg transport.InboundMessage) (
 		return false, err
 	}
 	if res.Reply.Text != "" || len(res.Reply.Blocks) > 0 {
-		if _, err := r.getTransport().SendMessage(ctx, msg.ChatID, res.Reply); err != nil {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if _, err := r.tr.SendMessage(ctx, msg.ChatID, res.Reply); err != nil {
 			return false, err
 		}
 	}
@@ -251,6 +238,9 @@ func (r *Router) runTurn(
 		return nil, fmt.Errorf("acquire session: %w", err)
 	}
 	defer acq.Release()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 
 	// Persist the actual session path reported by the agent. This covers both
 	// a fresh session and a Legacy source that was migrated to a new Greenfield
@@ -270,6 +260,8 @@ func (r *Router) runTurn(
 drain:
 	for {
 		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		case m := <-queue:
 			prompt += "\n" + buildPromptMessage(m)
 		default:
@@ -277,6 +269,9 @@ drain:
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if _, err := acq.Session.Send(ctx, hostclient.Command{
 		Type: hostclient.CommandTypePrompt,
 		Data: map[string]any{"message": prompt},
@@ -314,7 +309,9 @@ drain:
 	// folds into the still-streaming agent — a steered message defers agent_end
 	// so the bridge keeps producing into the same turn (one reply).
 	done := make(chan error, 1)
-	go func() { done <- br.Run(ctx, session.Events()) }()
+	bridgeCtx, stopBridge := context.WithCancel(ctx)
+	defer stopBridge()
+	go func() { done <- br.Run(bridgeCtx, session.Events()) }()
 
 	for {
 		select {
@@ -322,6 +319,7 @@ drain:
 			discardRestartRequiredSession(acq, err)
 			return nil, err
 		case <-ctx.Done():
+			<-done
 			return nil, ctx.Err()
 		case m := <-queue:
 			// A message arrived during the live turn. If the turn just ended,
@@ -333,7 +331,13 @@ drain:
 				return &m, err
 			default:
 			}
+			if ctx.Err() != nil {
+				<-done
+				return nil, ctx.Err()
+			}
 			if err := r.steer(ctx, session, m); err != nil && discardRestartRequiredSession(acq, err) {
+				stopBridge()
+				<-done
 				return nil, err
 			}
 		}
@@ -415,7 +419,10 @@ func buildPromptMessage(msg transport.InboundMessage) string {
 }
 
 func (r *Router) replyError(ctx context.Context, chatID string, err error) {
-	_, _ = r.getTransport().SendMessage(ctx, chatID, transport.OutboundMessage{
+	if ctx.Err() != nil {
+		return
+	}
+	_, _ = r.tr.SendMessage(ctx, chatID, transport.OutboundMessage{
 		Text: fmt.Sprintf("error: %v", err),
 	})
 }

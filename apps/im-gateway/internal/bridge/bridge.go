@@ -193,6 +193,9 @@ func (b *Bridge) handleSessionPathChanged(raw json.RawMessage) {
 // reporting). Run is intended to be called from one goroutine; the caller
 // owns goroutine lifetime.
 func (b *Bridge) Run(ctx context.Context, events <-chan hostclient.AgentEvent) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	b.setStatusReaction(ctx, StatusReactionWorking)
 	var err error
 	if b.caps.DeferUntilTurnEnd {
@@ -200,7 +203,9 @@ func (b *Bridge) Run(ctx context.Context, events <-chan hostclient.AgentEvent) e
 	} else {
 		err = b.runStreaming(ctx, events)
 	}
-	b.finishStatusReaction(ctx, err)
+	if ctx.Err() == nil {
+		b.finishStatusReaction(ctx, err)
+	}
 	return err
 }
 
@@ -211,6 +216,9 @@ func (b *Bridge) runStreaming(ctx context.Context, events <-chan hostclient.Agen
 		case <-ctx.Done():
 			return ctx.Err()
 		case ev, ok := <-events:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if !ok {
 				// Channel closed: subprocess exited unexpectedly. Flush
 				// whatever we still have buffered so the user sees a final
@@ -244,9 +252,7 @@ func (b *Bridge) runDeferred(ctx context.Context, events <-chan hostclient.Agent
 	go b.typingHeartbeat(typingCtx)
 
 	var firstErr error
-	// finish stops the typing indicator and emits the single digest. Called on
-	// every exit path; stopping typing before the digest avoids the indicator
-	// lingering for a heartbeat interval after the reply already landed.
+	// 正常终态和进程异常才发送摘要；连接退休不再向旧平台发起请求。
 	finish := func(allowEmpty bool) {
 		stopTyping()
 		if err := b.sendDeferredDigest(ctx, allowEmpty); err != nil && firstErr == nil {
@@ -256,12 +262,14 @@ func (b *Bridge) runDeferred(ctx context.Context, events <-chan hostclient.Agent
 	for {
 		select {
 		case <-ctx.Done():
-			finish(true)
 			if firstErr == nil {
 				return ctx.Err()
 			}
 			return firstErr
 		case ev, ok := <-events:
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			if !ok {
 				finish(false)
 				return eventStreamClosedFailure(firstErr)
@@ -283,6 +291,9 @@ func (b *Bridge) runDeferred(ctx context.Context, events <-chan hostclient.Agent
 // lands. ShowTyping errors are ignored (best-effort progress hint); transports
 // without a typing indicator implement it as a no-op.
 func (b *Bridge) typingHeartbeat(ctx context.Context) {
+	if ctx.Err() != nil {
+		return
+	}
 	_ = b.tr.ShowTyping(ctx, b.chatID)
 	ticker := time.NewTicker(TypingHeartbeatInterval)
 	defer ticker.Stop()
@@ -331,7 +342,7 @@ func (b *Bridge) handleDeferred(ctx context.Context, ev hostclient.AgentEvent) e
 
 // sendDeferredDigest assembles the single digest message for this turn
 // and sends it. Idempotent: subsequent calls are no-ops, so the
-// channel-closed / ctx-canceled / agent_end paths can all call it
+// channel-closed / agent_end paths can both call it
 // without coordinating.
 func (b *Bridge) sendDeferredDigest(ctx context.Context, allowEmpty bool) error {
 	d := b.deferred
