@@ -38,6 +38,16 @@ function resolveInstallDirectory(): string | undefined {
 	return dirname(app.getPath("exe"));
 }
 
+function migrationInputs() {
+	const currentHome = getTengenHomePath();
+	const userData = app.isPackaged ? app.getPath("userData") : undefined;
+	return {
+		currentHome,
+		installDir: resolveInstallDirectory(),
+		legacyUserDataDir: userData !== join(currentHome, "electron-user-data") ? userData : undefined,
+	};
+}
+
 export function registerStorageIpc(): () => void {
 	ipcMain.handle(STORAGE_CHANNELS.SCAN, () => getDesktopStorageService().scan());
 	ipcMain.handle(STORAGE_CHANNELS.GET_LAST_SCAN, () => getDesktopStorageService().getLastScan());
@@ -59,10 +69,7 @@ export function registerStorageIpc(): () => void {
 	);
 	ipcMain.handle(STORAGE_CHANNELS.PREFLIGHT_MIGRATION, (_event, targetPath: unknown) => {
 		if (typeof targetPath !== "string") throw new Error("Invalid migration target path");
-		return preflightHomeMigration(targetPath, {
-			currentHome: getTengenHomePath(),
-			installDir: resolveInstallDirectory(),
-		});
+		return preflightHomeMigration(targetPath, migrationInputs());
 	});
 	ipcMain.handle(STORAGE_CHANNELS.START_MIGRATION, async (_event, payload: unknown) => {
 		if (typeof payload !== "object" || payload === null) throw new Error("Invalid migration request");
@@ -73,25 +80,19 @@ export function registerStorageIpc(): () => void {
 		) {
 			throw new Error("Invalid migration request");
 		}
-		const currentHome = getTengenHomePath();
-		const preflight = await preflightHomeMigration(request.targetPath, {
-			currentHome,
-			installDir: resolveInstallDirectory(),
-		});
-		if (!preflight.ok) {
-			throw new Error(`Migration preflight failed: ${preflight.reason ?? "invalid"}`);
+		const inputs = migrationInputs();
+		const preflight = await preflightHomeMigration(request.targetPath, inputs);
+		if (!preflight.ok || preflight.hasExistingTengenData !== (request.mode === "switch-existing")) {
+			throw new Error(`Migration preflight failed: ${preflight.reason ?? "target-changed"}`);
 		}
 		const pointer = readTengenBootstrapPointer();
 		const updateDirsFollowHome = pointer?.updateDirsFollowHome ?? true;
 		writePendingHomeMigration({
-			fromHome: currentHome,
+			fromHome: inputs.currentHome,
 			toHome: preflight.targetPath,
 			mode: request.mode,
 			updateDirsFollowHome,
-			legacyUserDataDir:
-				app.isPackaged && app.getPath("userData") !== join(currentHome, "electron-user-data")
-					? app.getPath("userData")
-					: undefined,
+			legacyUserDataDir: inputs.legacyUserDataDir,
 		});
 		(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
 		await runQuitCleanup();

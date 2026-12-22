@@ -1840,6 +1840,7 @@
         "overlaps-install-dir": "The data directory cannot overlap with the app installation folder.",
         "not-writable": "No write permission for the selected folder.",
         "insufficient-space": "Not enough free disk space (need ~{{required}}, available {{available}}).",
+        "managed-storage": "This folder contains managed session data or could not be checked for it. Keep the original folder in place. Do not copy or delete it manually.",
         "target-not-empty": "The selected folder is not empty and does not contain existing Tengen data."
       }
     }

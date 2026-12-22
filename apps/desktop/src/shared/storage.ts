@@ -150,6 +150,7 @@ export type HomeMigrationPreflightReason =
 	| "overlaps-install-dir"
 	| "not-writable"
 	| "insufficient-space"
+	| "managed-storage"
 	| "target-not-empty";
 
 export interface HomeMigrationPreflight {

@@ -436,6 +436,12 @@ pnpm run test:changed --base origin/dev
 
 [归档](../../../apps/desktop/src/main/ipc/project-export.test.ts)原第 85、108 行对独立库、离线副本、预留、收据标记和收据目录均允许导出和导入，10 项失败。改用共享标记后 30 项 ZIP 测试通过。仅在项目树内按目录项识别，非完整底层数据库鉴定；扫描后仍需复核，未提供跨进程锁、实际废纸篓或原生对话框验证。
 
+## 受管数据目录回退
+
+以 `b1ffc62f` 为对照，[冷迁移](../../../apps/desktop/src/main/storage/home-migration-service.test.ts)原第 60、62 行受管源预检与复制均通过，第 74、87 行目标已有文件或提交前才出现的存储也未阻止切换，第 91 行旧目录清理报告释放 10 字节。复核追加：原第 116、117 行替换暂存目录后错误晋级或清空替代目录，125 行漏查待合并用户数据，147、158 行目标消失仍切换、直接指向存储族的旧记录被删除。[设置页](../../../apps/desktop/src/renderer/domains/settings/components/StorageSettings.test.tsx)原第 235、241 行显示未翻译的原因；[IPC](../../../apps/desktop/src/main/ipc/storage.test.ts)原第 55、56、65 行未检查实际旧用户数据或目标类型变化，提前发起重启。
+
+[真实子进程](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)原第 1854 行普通复制后返回 `success`。现在拒绝复制，原指针和数据库字节不变，目标不发布工作区，原路径重开并重提相同 Turn，回环请求共 1 次。17 项存储服务、3 项 IPC、9 项设置页及该真实进程用例通过。使用临时目录与隔离引导配置，Electron 退出和重启为替身，未搬运真实目录。额外目录遍历的耗时未压测；检查不是跨进程锁，逐项晋级不是整目录原子事务，异常留下的目标或无法确认的暂存区需人工核实。未修改现有 Windows 测试包。
+
 ## 普通项目归档边界
 
 `831c60c0` 后以[项目 IPC 合同测试](../../../apps/desktop/src/main/ipc/project-export.test.ts)使用真实临时目录与 ZIP，替代原生对话框、配置和授权边界。原 13 项中 12 项失败，普通批次往返通过。原第 74 行主库已入包、写锁未入包；第 77 行仍返回 `saved: true`，第 88 行导入仍返回新项目。原实现只改写 JSONL 与批次路径，不能保全物理族。

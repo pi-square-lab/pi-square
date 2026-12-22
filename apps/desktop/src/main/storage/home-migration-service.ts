@@ -10,7 +10,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { cp, mkdir, readdir, rename, rm, stat, statfs, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, rename, rm, rmdir, stat, statfs, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path";
 import {
 	BOOTSTRAP_PROTECTED_FILES,
@@ -40,6 +40,7 @@ import {
 	normalizePathForCompare,
 	sameNormalizedPath,
 } from "../bootstrap/legacy-userdata-migration.js";
+import { hasProtectedSessionStorage, isManagedStorageMarker } from "../conversations/session-directory-protection.js";
 import { migratePortableDataInHome } from "./portable-data-migrator.js";
 
 const MIGRATION_STAGING_DIR = ".tengen-migration-staging";
@@ -181,6 +182,25 @@ async function queryAvailableDiskBytes(targetPath: string): Promise<number> {
 	}
 }
 
+// 普通复制无法保留数据库和操作收据的物理身份。无法完成检查时同样保留原目录。
+async function mustKeepHome(path: string): Promise<boolean> {
+	try {
+		return await hasProtectedSessionStorage(path, "home");
+	} catch {
+		return true;
+	}
+}
+
+async function protectedSource(home: string, legacy?: string): Promise<boolean> {
+	return (await mustKeepHome(home)) || (!!legacy && (await mustKeepHome(legacy)));
+}
+
+function pendingUserData(home: string, legacy: string | undefined): string | undefined {
+	return legacy && existsSync(legacy) && !existsSync(join(home, "electron-user-data", LEGACY_USERDATA_MIGRATED_MARKER))
+		? legacy
+		: undefined;
+}
+
 export interface PreflightMigrationDependencies {
 	readonly currentHome: string;
 	readonly installDir?: string;
@@ -287,14 +307,19 @@ export async function preflightHomeMigration(
 		}
 	}
 
-	let requiredBytes = measureDirectoryBytesSync(deps.currentHome, { skipMigrationCaches: true });
-	if (
-		deps.legacyUserDataDir &&
-		existsSync(deps.legacyUserDataDir) &&
-		!existsSync(join(deps.currentHome, "electron-user-data", LEGACY_USERDATA_MIGRATED_MARKER))
-	) {
-		requiredBytes += measureDirectoryBytesSync(deps.legacyUserDataDir, { skipProtectedBootstrapFiles: true });
+	const legacy = pendingUserData(deps.currentHome, deps.legacyUserDataDir);
+	if (!existingData && (await protectedSource(deps.currentHome, legacy))) {
+		return {
+			ok: false,
+			targetPath: resolvedTarget,
+			requiredBytes: 0,
+			availableBytes: 0,
+			hasExistingTengenData: false,
+			reason: "managed-storage",
+		};
 	}
+	let requiredBytes = measureDirectoryBytesSync(deps.currentHome, { skipMigrationCaches: true });
+	if (legacy) requiredBytes += measureDirectoryBytesSync(legacy, { skipProtectedBootstrapFiles: true });
 	const availableBytes = await queryAvailableDiskBytes(resolvedTarget);
 
 	if (!existingData) {
@@ -388,6 +413,7 @@ async function copyTreeSkippingCaches(
 		for (const entry of entries) {
 			const relPosix = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
 			if (shouldSkipMigrationRelPath(relPosix)) continue;
+			if (isManagedStorageMarker(entry.name)) throw new Error("managed-storage");
 			const srcPath = join(srcDir, entry.name);
 			const dstPath = join(dstDir, entry.name);
 
@@ -412,25 +438,31 @@ async function copyTreeSkippingCaches(
 	return { copiedBytes, copiedFiles };
 }
 
-async function promoteStagingToTarget(stagingDir: string, targetDir: string): Promise<void> {
-	await mkdir(targetDir, { recursive: true });
+function stagingIdentity(path: string): string | undefined {
+	const info = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+	if (!info?.isDirectory() || !info.ino) return undefined;
+	return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+}
+
+async function promoteStagingToTarget(stagingDir: string, targetDir: string, identity: string): Promise<void> {
+	const names = await readdir(targetDir);
+	if (names.length !== 1 || names[0] !== MIGRATION_STAGING_DIR) throw new Error("target-not-empty");
 	const entries = await readdir(stagingDir, { withFileTypes: true });
 	for (const entry of entries) {
 		const src = join(stagingDir, entry.name);
 		const dst = join(targetDir, entry.name);
-		if (existsSync(dst)) {
-			await rm(dst, { recursive: true, force: true });
-		}
+		if (stagingIdentity(stagingDir) !== identity || existsSync(dst)) throw new Error("target-not-empty");
 		await rename(src, dst);
 	}
-	await rm(stagingDir, { recursive: true, force: true });
+	if (stagingIdentity(stagingDir) !== identity) throw new Error("target-not-empty");
+	await rmdir(stagingDir);
 }
 
 /**
  * 执行冷迁移：
  * - 绝不自动删除 `plan.fromHome`；
  * - 切换指针成功后把旧目录登记到 `legacyCleanupItems`，由用户在「设置 → 存储」验收后按需清理；
- * - 切指针前任何失败都会自动清理 staging 与 pending 文件，保持原目录丝毫未动。
+ * - 失败时只回收能核实身份且没有受管存储的本次暂存区，不递归覆盖目标。
  */
 export async function executeColdHomeMigration(
 	plan: PendingHomeMigration,
@@ -439,6 +471,7 @@ export async function executeColdHomeMigration(
 	const nowIso = (options.now ?? (() => new Date().toISOString()))();
 	const bootstrapOptions = options.bootstrapOptions;
 	const stagingDir = join(plan.toHome, MIGRATION_STAGING_DIR);
+	let stagingId: string | undefined;
 
 	const previousPointer = readTengenBootstrapPointer(bootstrapOptions);
 	const previousUpdateCacheDir = resolveUpdateCacheDir(plan.fromHome, bootstrapOptions);
@@ -448,6 +481,7 @@ export async function executeColdHomeMigration(
 	try {
 		if (plan.mode === "switch-existing") {
 			options.onProgress?.({ stage: "committing", copiedBytes: 0, totalBytes: 0, copiedFiles: 0 });
+			if (!hasExistingTengenData(plan.toHome)) throw new Error("invalid-path");
 			commitPointerAndRegisterLegacy({
 				plan,
 				previousPointer,
@@ -475,9 +509,15 @@ export async function executeColdHomeMigration(
 
 		// copy-and-switch
 		options.onProgress?.({ stage: "preparing", copiedBytes: 0, totalBytes: 0, copiedFiles: 0 });
+		const legacy = pendingUserData(plan.fromHome, plan.legacyUserDataDir);
+		if (await protectedSource(plan.fromHome, legacy)) throw new Error("managed-storage");
 		const totalBytes = measureDirectoryBytesSync(plan.fromHome, { skipMigrationCaches: true });
-		await rm(stagingDir, { recursive: true, force: true });
-		await mkdir(stagingDir, { recursive: true });
+		// 预检与重启之间目标可能已被使用。只回收本次独占创建的暂存区。
+		await mkdir(plan.toHome, { recursive: true });
+		if ((await readdir(plan.toHome)).length) throw new Error("target-not-empty");
+		await mkdir(stagingDir);
+		stagingId = stagingIdentity(stagingDir);
+		if (!stagingId) throw new Error("target-not-empty");
 
 		const { copiedBytes, copiedFiles } = await copyTreeSkippingCaches(
 			plan.fromHome,
@@ -487,29 +527,25 @@ export async function executeColdHomeMigration(
 		);
 
 		// 若存在尚未迁入的旧系统 userData，同步迁入 staging/electron-user-data
-		let migratedLegacyUserDataDir: string | undefined;
-		if (
-			plan.legacyUserDataDir &&
-			existsSync(plan.legacyUserDataDir) &&
-			!existsSync(join(stagingDir, "electron-user-data", LEGACY_USERDATA_MIGRATED_MARKER))
-		) {
+		if (stagingIdentity(stagingDir) !== stagingId) throw new Error("target-not-empty");
+		if (legacy) {
 			const stagedUserData = join(stagingDir, "electron-user-data");
 			await mkdir(stagedUserData, { recursive: true });
-			for (const entry of readdirSync(plan.legacyUserDataDir, { withFileTypes: true })) {
+			for (const entry of readdirSync(legacy, { withFileTypes: true })) {
 				if (LEGACY_USERDATA_SKIP_ENTRIES.has(entry.name)) continue;
 				const dst = join(stagedUserData, entry.name);
 				if (existsSync(dst)) continue;
-				await cp(join(plan.legacyUserDataDir, entry.name), dst, { recursive: true, force: false });
+				await cp(join(legacy, entry.name), dst, { recursive: true, force: false });
 			}
 			writeFileSync(
 				join(stagedUserData, LEGACY_USERDATA_MIGRATED_MARKER),
-				`${JSON.stringify({ schemaVersion: 1, migratedAt: nowIso, source: plan.legacyUserDataDir })}\n`,
+				`${JSON.stringify({ schemaVersion: 1, migratedAt: nowIso, source: legacy })}\n`,
 				"utf8",
 			);
-			migratedLegacyUserDataDir = plan.legacyUserDataDir;
 		}
 
 		options.onProgress?.({ stage: "rewriting", copiedBytes, totalBytes, copiedFiles });
+		if (stagingIdentity(stagingDir) !== stagingId) throw new Error("target-not-empty");
 		const portableSummary = migratePortableDataInHome(stagingDir, plan.fromHome);
 
 		// 基本完整性校验：若源目录有 desktop-config.json，目标必须存在且可解析
@@ -518,14 +554,18 @@ export async function executeColdHomeMigration(
 		}
 
 		options.onProgress?.({ stage: "committing", copiedBytes, totalBytes, copiedFiles });
-		await promoteStagingToTarget(stagingDir, plan.toHome);
+		if (stagingIdentity(stagingDir) !== stagingId) throw new Error("target-not-empty");
+		if ((await protectedSource(plan.fromHome, legacy)) || (await mustKeepHome(stagingDir)))
+			throw new Error("managed-storage");
+		await promoteStagingToTarget(stagingDir, plan.toHome, stagingId);
+		stagingId = undefined;
 
 		commitPointerAndRegisterLegacy({
 			plan,
 			previousPointer,
 			previousUpdateCacheDir,
 			previousUpdateStoreRoot,
-			migratedLegacyUserDataDir,
+			migratedLegacyUserDataDir: legacy,
 			nowIso,
 			bootstrapOptions,
 		});
@@ -545,8 +585,18 @@ export async function executeColdHomeMigration(
 		clearPendingHomeMigration(bootstrapOptions);
 		return report;
 	} catch (error) {
-		// 切指针前失败：清理 staging 与 pending，原目录完全不受影响
-		await rm(stagingDir, { recursive: true, force: true }).catch(() => undefined);
+		// 冷启动阶段不初始化常规日志和用户配置；身份变化或无法检查时保留现场。
+		if (stagingId) {
+			try {
+				if (!(await mustKeepHome(stagingDir)) && stagingIdentity(stagingDir) === stagingId)
+					await rm(stagingDir, { recursive: true, force: true });
+			} catch (cleanupError) {
+				console.warn(
+					"Home migration staging cleanup failed",
+					cleanupError instanceof Error ? cleanupError.name : "unknown",
+				);
+			}
+		}
 		clearPendingHomeMigration(bootstrapOptions);
 		const report: HomeMigrationReport = {
 			status: "failed",
@@ -735,7 +785,7 @@ export interface CleanLegacyItemContext {
 
 /**
  * 安全清理一条登记在 `home-pointer.json` 内的残留旧目录。
- * 强制执行 5 重护栏：仅认白名单 id、禁止与活跃目录/安装目录重叠、禁止磁盘根目录、
+ * 仅认白名单 id、禁止与活跃目录/安装目录重叠、禁止磁盘根目录、保留物理受管存储，
  * `preserveBootstrapFiles` 模式下只删子项并跳过引导文件、遇到文件锁返回真实错误不吞错。
  */
 export async function cleanLegacyItemById(
@@ -781,6 +831,7 @@ export async function cleanLegacyItemById(
 	const beforeBytes = measureDirectoryBytesSync(targetPath, {
 		skipProtectedBootstrapFiles: record.preserveBootstrapFiles === true,
 	});
+	if (await mustKeepHome(targetPath)) return { ok: false, id, freedBytes: 0, error: "managed-storage" };
 
 	const errors: string[] = [];
 	if (record.preserveBootstrapFiles) {

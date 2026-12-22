@@ -390,6 +390,12 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		}
 	};
 
+	const locationError = (error: string | undefined) => {
+		if (error === "managed-storage" || error === "target-not-empty" || error === "invalid-path")
+			return t(`storage.location.preflightError.${error}`);
+		return error ?? "";
+	};
+
 	const executeCleanLegacyItem = async (id: string) => {
 		setError(null);
 		setBusyLegacyIds((current) => new Set(current).add(id));
@@ -398,7 +404,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 			if (result.ok) {
 				setCleanResult(t("storage.location.legacyCleaned", { freed: formatSize(result.freedBytes) }));
 			} else {
-				setError(t("storage.location.legacyCleanFailed", { error: result.error ?? "" }));
+				setError(t("storage.location.legacyCleanFailed", { error: locationError(result.error) }));
 			}
 			await refreshLocationOverview();
 		} catch {
@@ -469,7 +475,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 				summary:
 					report.status === "success"
 						? t("storage.location.reportSuccess", { target: report.toHome })
-						: t("storage.location.reportFailed", { error: report.error ?? "" }),
+						: t("storage.location.reportFailed", { error: locationError(report.error) }),
 				warnings,
 			};
 		}

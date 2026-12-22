@@ -1,7 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readTengenBootstrapPointer, writeTengenBootstrapPointer } from "@tengen/action-rpc";
+import {
+	readPendingHomeMigration,
+	readTengenBootstrapPointer,
+	writePendingHomeMigration,
+	writeTengenBootstrapPointer,
+} from "@tengen/action-rpc";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	cleanLegacyItemById,
@@ -31,7 +36,176 @@ function encodeShard(value: string): string {
 	return `--${value.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 }
 
+function homeFixture() {
+	const sandbox = createTempDir();
+	const fromHome = join(sandbox, "old");
+	const toHome = join(sandbox, "target");
+	const bootstrapOptions = { env: { TENGEN_BOOTSTRAP_CONFIG_DIR: join(sandbox, "bootstrap") } };
+	mkdirSync(fromHome);
+	writeFileSync(join(fromHome, "desktop-config.json"), "{}");
+	writeTengenBootstrapPointer({ tengenHome: fromHome }, bootstrapOptions);
+	const plan = { fromHome, toHome, mode: "copy-and-switch", updateDirsFollowHome: true } as const;
+	function seed(root: string, name: string) {
+		const folder = join(root, name);
+		mkdirSync(folder, { recursive: true });
+		const file = join(folder, "owner");
+		writeFileSync(file, "original");
+		return file;
+	}
+	return { fromHome, toHome, plan, bootstrapOptions, seed };
+}
+
 describe("home-migration-service", () => {
+	it.each([
+		`workspace/sub/.tengen/sessions/${"a".repeat(64)}.pi`,
+		`agent/sessions/shard/.session-admission-${"b".repeat(64)}`,
+		"custom/physical-operations",
+	])("预检通过后出现 %s 不再复制，冷启动保留原指针和数据", async (name) => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		const check = () => preflightHomeMigration(toHome, { currentHome: fromHome, env: {} });
+		expect((await check()).ok).toBe(true);
+		const pending = writePendingHomeMigration(plan, bootstrapOptions);
+		const file = seed(fromHome, name);
+		expect.soft(await check()).toMatchObject({ ok: false, reason: "managed-storage" });
+		const report = await executeColdHomeMigration(pending, { bootstrapOptions });
+		expect(report).toMatchObject({ status: "failed", error: "managed-storage", copiedFiles: 0 });
+		expect(readPendingHomeMigration(bootstrapOptions)).toBeNull();
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+		expect(readFileSync(file, "utf8")).toBe("original");
+		expect(existsSync(join(toHome, "desktop-config.json"))).toBe(false);
+	});
+
+	it.each(["workspace", ".tengen-migration-staging"])("冷迁移不得覆盖预检后目标已有的 %s", async (name) => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		seed(fromHome, "workspace");
+		const file = seed(toHome, `${name}/physical-operations`);
+		const report = await executeColdHomeMigration(writePendingHomeMigration(plan, bootstrapOptions), {
+			bootstrapOptions,
+		});
+		expect(report.status).toBe("failed");
+		expect(readFileSync(file, "utf8")).toBe("original");
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+	});
+
+	it.each(["source", "target"])("提交前 %s 新增存储，不发布副本也不覆盖新内容", async (where) => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		seed(fromHome, "workspace");
+		let marker: string | undefined;
+		const report = await executeColdHomeMigration(writePendingHomeMigration(plan, bootstrapOptions), {
+			bootstrapOptions,
+			onProgress(event) {
+				if (event.stage === "committing")
+					marker = seed(where === "source" ? fromHome : toHome, `workspace/.creating-${"c".repeat(64)}`);
+			},
+		});
+		expect(marker).toBeDefined();
+		expect(report.status).toBe("failed");
+		expect(readFileSync(marker!, "utf8")).toBe("original");
+		expect(existsSync(join(toHome, "desktop-config.json"))).toBe(false);
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+	});
+
+	it.each(["rewriting", "committing"])("%s 阶段暂存目录被替换，不发布或清空替代目录", async (stage) => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		const staging = join(toHome, ".tengen-migration-staging");
+		const report = await executeColdHomeMigration(writePendingHomeMigration(plan, bootstrapOptions), {
+			bootstrapOptions,
+			onProgress(event) {
+				if (event.stage !== stage) return;
+				renameSync(staging, join(fromHome, "original-staging"));
+				seed(staging, "keep");
+			},
+		});
+		expect.soft(report.status).toBe("failed");
+		expect(readFileSync(join(staging, "keep", "owner"), "utf8")).toBe("original");
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+	});
+
+	it("预检和冷迁移都保护待合并旧 userData 的独立存储", async () => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		const legacyUserDataDir = join(fromHome, "..", "legacy");
+		const file = seed(legacyUserDataDir, "custom/physical-operations");
+		expect
+			.soft(await preflightHomeMigration(toHome, { currentHome: fromHome, legacyUserDataDir, env: {} }))
+			.toMatchObject({ ok: false, reason: "managed-storage" });
+		const pending = writePendingHomeMigration({ ...plan, legacyUserDataDir }, bootstrapOptions);
+		expect(await executeColdHomeMigration(pending, { bootstrapOptions })).toMatchObject({
+			status: "failed",
+			error: "managed-storage",
+		});
+		expect(readFileSync(file, "utf8")).toBe("original");
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+	});
+
+	it("重启时已选数据目录消失，不得切换到空目录或登记原目录供清理", async () => {
+		const { fromHome, toHome, plan, bootstrapOptions } = homeFixture();
+		mkdirSync(toHome);
+		writeFileSync(join(toHome, "desktop-config.json"), "{}");
+		const pending = writePendingHomeMigration({ ...plan, mode: "switch-existing" }, bootstrapOptions);
+		rmSync(toHome, { recursive: true });
+		const report = await executeColdHomeMigration(pending, { bootstrapOptions });
+		expect(report.status).toBe("failed");
+		expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+		expect(existsSync(toHome)).toBe(false);
+	});
+
+	it("旧清理记录本身就是受管族时拒绝回收", async () => {
+		const { fromHome, toHome, bootstrapOptions, seed } = homeFixture();
+		const family = `${"f".repeat(64)}.pi`;
+		const file = seed(toHome, family);
+		writeTengenBootstrapPointer(
+			{
+				tengenHome: fromHome,
+				legacyCleanupItems: [
+					{
+						id: "family",
+						kind: "update-cache",
+						path: join(toHome, family),
+						migratedAt: "2026-12-11T10:00:00.000Z",
+					},
+				],
+			},
+			bootstrapOptions,
+		);
+		const result = await cleanLegacyItemById("family", {
+			activeHome: fromHome,
+			activeUserDataDir: join(fromHome, "electron-user-data"),
+			activeUpdateCacheDir: join(fromHome, "updates"),
+			bootstrapOptions,
+		});
+		expect(result).toMatchObject({ ok: false, freedBytes: 0, error: "managed-storage" });
+		expect(readFileSync(file, "utf8")).toBe("original");
+	});
+
+	it("切换已有目录不搬运会话，旧目录回收不能删除受管存储，允许忽略提示", async () => {
+		const { fromHome, toHome, plan, bootstrapOptions, seed } = homeFixture();
+		const file = seed(fromHome, "workspace/custom/physical-operations");
+		mkdirSync(toHome);
+		writeFileSync(join(toHome, "desktop-config.json"), "{}");
+		expect(await preflightHomeMigration(toHome, { currentHome: fromHome, env: {} })).toMatchObject({
+			ok: true,
+			hasExistingTengenData: true,
+		});
+		const pending = writePendingHomeMigration({ ...plan, mode: "switch-existing" }, bootstrapOptions);
+		expect(await executeColdHomeMigration(pending, { bootstrapOptions })).toMatchObject({
+			status: "success",
+			copiedFiles: 0,
+		});
+		const pointer = () => readTengenBootstrapPointer(bootstrapOptions);
+		expect(pointer()?.tengenHome).toBe(toHome);
+		const id = pointer()!.legacyCleanupItems!.find((item) => item.kind === "tengen-home")!.id;
+		const result = await cleanLegacyItemById(id, {
+			activeHome: toHome,
+			activeUserDataDir: join(toHome, "electron-user-data"),
+			activeUpdateCacheDir: join(toHome, "updates"),
+			bootstrapOptions,
+		});
+		expect(result).toMatchObject({ ok: false, freedBytes: 0, error: "managed-storage" });
+		expect(pointer()?.legacyCleanupItems).toContainEqual(expect.objectContaining({ id }));
+		dismissLegacyItemById(id, bootstrapOptions);
+		expect(pointer()?.legacyCleanupItems?.some((item) => item.id === id)).not.toBe(true);
+		expect(readFileSync(file, "utf8")).toBe("original");
+	});
 	it("validates preflight rules for env-override, same/nested/install overlap, non-empty, and existing data", async () => {
 		const sandbox = createTempDir();
 		const currentHome = join(sandbox, "current-home");

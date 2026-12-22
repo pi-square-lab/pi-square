@@ -103,6 +103,10 @@
 
 [项目 ZIP v1](../../../apps/desktop/src/main/projects/project-archive.ts)不承担受管会话迁移。它按原规则跳过锁文件，只改写项目内已知 JSONL 和批次状态的路径；不能还原写者身份、绑定、侧文件和操作收据。[归档检查](../../../apps/desktop/src/main/projects/project-archive-sessions.ts)在导出遍历和导入解包前拒绝受管存储、任务专属目录、预留、临时副本及无法核实的批次状态。原生及旧 JSONL、普通子会话和项目自有数据库不因此转换。拒绝时保留原项目，不能通过手工剔除受管目录再导入来恢复会话。见[验证记录](10-m3-evidence.md#普通项目归档边界)。
 
+### 整个数据目录的冷迁移
+
+[存储位置](../../../apps/desktop/src/main/storage/home-migration-service.ts)不承担物理会话迁移。普通复制在设置页预检、重启执行和提交前检查数据目录及待合并的旧用户数据；受管族、预留、副本、操作收据标记或无法核实的目录阻止复制。目标必须仍为空，不覆盖已有暂存或同名内容。仅切换已有目录不复制源数据，提交时须仍有目标数据。旧目录按登记 ID 清理前重新检查，发现标记则拒绝并保留登记，可忽略提示而不动文件。旧 JSONL 的路径改写和引导指针格式不变。见[受管数据目录回退](10-m3-evidence.md#受管数据目录回退)。
+
 ### 演练与回退
 
 [旧格式与冲突](../../../packages/runtime-node/test/durable-catalog.test.ts)覆盖空/暂停队列、附件和压缩屏障旁路、未完成轮次、旧版嵌套活动叶、拒绝跨项目和重复身份；[存储反例](../../../packages/runtime-pi-durable/test/offline.test.ts)覆盖强退清理、预留及发布半写、超前版本、错误身份、额外无主会话、超大行和取消；[混合宿主](../../../packages/coding-agent/test/durable-backend/processes.test.ts)在真实 Worker 写后回退新建选择，原 Durable 路径仍能重开续问，读取与还原不触发模型，旧原生文件字节未变。另有控制子进程在已派发而未建库时被杀的 ID 保留断言。旧后端在该混合用例只验证选择和故障不回退，不等于两套生产宿主切换通过。

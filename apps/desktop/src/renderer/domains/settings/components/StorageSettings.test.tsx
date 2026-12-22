@@ -114,7 +114,7 @@ beforeEach(() => {
 	store.set(activeSessionAtom, null);
 	store.set(sessionInputDraftMapAtom, {});
 	(window as unknown as { tengen: unknown }).tengen = {
-		storage,
+		storage: { ...storage },
 		session: { listSessions: async () => [{ path: "/s/x.jsonl", name: "行业调研", firstMessage: "" }] },
 		conversationTags: { forgetConversations: async () => undefined },
 		shell: { showItemInFolder: async () => undefined },
@@ -215,6 +215,38 @@ describe("存储空间设置页", () => {
 		expect(await screen.findByRole("button", { name: "storage.clean 3.00 GB" })).toHaveProperty("disabled", false);
 		await user.click(screen.getByRole("button", { name: "storage.assistSetupModel" }));
 		expect(store.get(settingsModalAtom)).toMatchObject({ open: true, tab: "models" });
+	});
+
+	it("受管目录预检不发起迁移，失败报告和旧目录拒删显示保留原因", async () => {
+		const user = userEvent.setup();
+		Object.assign(window.tengen.storage, {
+			getLocationOverview: async () => ({
+				tengenHome: "/current",
+				updateCacheDir: "/updates",
+				updateDirsFollowHome: true,
+				legacyCleanupItems: [{ id: "record", kind: "tengen-home", path: "/previous", bytes: GB }],
+				lastMigrationReport: {
+					status: "failed",
+					error: "managed-storage",
+					pythonVenvWarnings: [],
+					mcpConfigWarnings: [],
+				},
+			}),
+			preflightMigration: async () => ({ ok: false, reason: "managed-storage", requiredBytes: 0, availableBytes: 0 }),
+			cleanLegacyItem: async () => ({ ok: false, error: "managed-storage", freedBytes: 0 }),
+		});
+		Object.assign(window.tengen, { dialog: { selectFolder: async () => "/next" } });
+		render(<StorageSettings />);
+		await screen.findByText("/previous");
+		const reason = "storage.location.preflightError.managed-storage";
+		expect(screen.getByText(`storage.location.reportFailed ${reason}`)).toBeTruthy();
+		await user.click(screen.getAllByRole("button", { name: "storage.location.change" })[0]!);
+		expect(await screen.findByText((text) => text.startsWith(reason))).toBeTruthy();
+		expect(store.get(confirmDialogAtom)).toBeNull();
+		await user.click(screen.getByRole("button", { name: "storage.location.legacyClean" }));
+		await act(async () => store.get(confirmDialogAtom)?.onConfirm(false));
+		expect(await screen.findByText(`storage.location.legacyCleanFailed ${reason}`)).toBeTruthy();
+		expect(screen.getByText("/previous")).toBeTruthy();
 	});
 
 	it("存储位置：支持发起冷迁移确认，并在迁移后按需清理旧目录残留", async () => {

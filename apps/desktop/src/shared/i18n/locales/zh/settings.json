@@ -1840,6 +1840,7 @@
         "overlaps-install-dir": "数据目录不能与程序安装目录重叠。",
         "not-writable": "目标目录没有写入权限，请换一个位置。",
         "insufficient-space": "目标磁盘可用空间不足（需要约 {{required}}，当前可用 {{available}}）。",
+        "managed-storage": "目录中有受管会话数据，或无法确认是否包含这类数据。请保留原目录，不要手动复制或删除。",
         "target-not-empty": "目标文件夹非空且不是已有 Tengen 数据目录，请选择空文件夹。"
       }
     }

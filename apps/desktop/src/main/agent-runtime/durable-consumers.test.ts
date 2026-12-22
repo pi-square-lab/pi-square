@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:f
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
+import { readTengenBootstrapPointer, writePendingHomeMigration, writeTengenBootstrapPointer } from "@tengen/action-rpc";
 import { loadSkillsFromDir, type Skill } from "@tengen/coding-agent/resources";
 import {
 	FakeTransport,
@@ -48,6 +49,7 @@ import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
 import { toRemoteError } from "../remote-control/remote-error-mapping.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
+import { executeColdHomeMigration } from "../storage/home-migration-service.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
@@ -1828,6 +1830,38 @@ it("受管队列并发越过累计上限时不改原队列，仍能跨帧清空�
 		await runtime.abort("family");
 		await active;
 	}
+}, 30000);
+
+it("冷迁移不能将受管会话普通复制后切换指针，原路径仍可恢复和重提", async () => {
+	const { workspace, open, calls } = await fixture();
+	const fromHome = join(workspace, "source");
+	const toHome = join(workspace, "destination");
+	const cwd = join(fromHome, "workspace", "sample");
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const bootstrapOptions = { env: { TENGEN_BOOTSTRAP_CONFIG_DIR: join(workspace, "bootstrap") } };
+	writeTengenBootstrapPointer({ tengenHome: fromHome }, bootstrapOptions);
+	const pending = writePendingHomeMigration(
+		{ fromHome, toHome, mode: "copy-and-switch", updateDirsFollowHome: true },
+		bootstrapOptions,
+	);
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = session.sessionPath!;
+	const request = { text: "original", messageId: "before-migration" };
+	const original = await session.prompt(request);
+	expect(original.status).toBe("completed");
+	await runtime.close();
+	const before = await readFile(path);
+	const report = await executeColdHomeMigration(pending, { bootstrapOptions });
+	expect(report).toMatchObject({ status: "failed", error: "managed-storage" });
+	expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+	expect(existsSync(join(toHome, "workspace"))).toBe(false);
+	expect((await readFile(path)).equals(before)).toBe(true);
+	const next = open(cwd, directory);
+	const restored = await next.createConversation({ cwd, sessionPath: path, executionMode: "sandbox" });
+	expect((await restored.prompt(request)).turnId).toBe(original.turnId);
+	expect(calls).toHaveLength(1);
 }, 30000);
 
 it.each([".tengen/sessions", "separate-store"])(
