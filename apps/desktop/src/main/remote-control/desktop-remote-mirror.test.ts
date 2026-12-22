@@ -1061,6 +1061,63 @@ describe("DesktopRemoteMirror", () => {
 		}
 	});
 
+	it("原 JSONL 固定订阅不能把中止和失败改报成功，下一轮仍正常结束", async () => {
+		const { mirror, request, runtime, emitted } = harness();
+		await mirror.start();
+		await request("session.list");
+		await request("session.open", undefined, keyForPath(PROJECT_PATH));
+		for (const turnId of ["cancel", "failure", "success"]) {
+			runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_start", turnId });
+			if (turnId === "cancel") runtime.emit("rt-work", { type: "session.lifecycle", phase: "aborted", turnId });
+			if (turnId === "failure")
+				runtime.emit("rt-work", {
+					type: "error",
+					turnId,
+					error: { code: "INTERNAL_ERROR", message: "failed", retryable: false, origin: "runtime" },
+				});
+			runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_end", turnId });
+		}
+		expect(emitted.filter((e) => e.name === "session.message").map((e) => e.payload)).toMatchObject(
+			Array.from({ length: 3 }, () => ({ kind: "turn_end" })),
+		);
+		expect(emitted.filter((e) => e.name === "session.state").map((e) => e.payload)).toMatchObject(
+			["running", "aborted", "running", "error", "running", "completed"].map((status) => ({ status })),
+		);
+		mirror.stop();
+	});
+
+	it("旁观退订等待同步终帧，同拍新轮不丢失订阅", async () => {
+		const { mirror, request, runtime, emitted } = harness();
+		await mirror.start();
+		await request("session.list");
+		runtime.setRunning(PROJECT_PATH, "rt-work", true);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		for (const turnId of ["one", "two"]) {
+			runtime.setRunning(PROJECT_PATH, "rt-work", false);
+			runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_end", turnId });
+			if (turnId === "one") {
+				runtime.setRunning(PROJECT_PATH, "rt-work", true);
+				runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_start", turnId: "two" });
+				runtime.emit("rt-work", { type: "session.lifecycle", phase: "aborted", turnId: "one" });
+				runtime.emit("rt-work", {
+					type: "conversation.turn.failed",
+					turnId: "one",
+					error: { code: "INTERNAL_ERROR", message: "old", retryable: false, origin: "runtime" },
+				});
+			}
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		}
+		expect(emitted.filter((e) => e.name === "session.message").map((e) => e.payload)).toMatchObject([
+			{ kind: "turn_end" },
+			{ kind: "turn_end" },
+		]);
+		expect(emitted.filter((e) => e.name === "session.state").map((e) => e.payload)).toMatchObject(
+			["running", "completed", "running", "completed"].map((status) => ({ status })),
+		);
+		expect(mirror.diagnostics().liveSessionCount).toBe(0);
+		mirror.stop();
+	});
+
 	it("stops cleanly and no longer reacts to runtime events", async () => {
 		const { mirror, request, runtime, emitted } = harness();
 		await mirror.start();

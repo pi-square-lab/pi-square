@@ -80,7 +80,8 @@ export type RemoteUploadWriter = (
 export type RemoteMirrorConversations = Pick<
 	DesktopConversationService,
 	"listSessions" | "openSession" | "createSession" | "promptInteractiveSession"
->;
+> &
+	Partial<Pick<DesktopConversationService, "resolveSessionAccess">>;
 
 export type RemoteMirrorQuestions = Pick<
 	DesktopUserQuestionBroker,
@@ -149,6 +150,9 @@ interface TrackedSession {
 	observedText: string;
 	/** Prompt text this mirror sent itself, so `agent_start` does not echo it a second time. */
 	pendingUserText?: string;
+	turnId?: string;
+	failure?: RemoteSessionState["error"];
+	ended?: boolean;
 	lastUserTimestamp: number;
 	/** Keep tracking after the turn ends because a phone explicitly opened it. */
 	pinned: boolean;
@@ -257,6 +261,7 @@ export class DesktopRemoteMirror {
 			}
 			case "session.open": {
 				const handle = this.requireHandle(request.sessionId);
+				if (!handle.path.toLowerCase().endsWith(".jsonl")) return this.openManagedHistory(handle);
 				await this.ensureOpen(handle, true);
 				return { session: await this.summaryFor(handle), state: this.stateFor(handle) };
 			}
@@ -565,6 +570,43 @@ export class DesktopRemoteMirror {
 		return await this.summaryFor(handle);
 	}
 
+	// 两端都先 open 再拉历史。查看只查已授权目录，不执行交互式重开，也不固定旁观订阅。
+	private async openManagedHistory(handle: SessionHandle) {
+		const { conversations, runtime } = this.options;
+		const { catalogId, path, cwd, projectCwd } = handle;
+		if (!catalogId || !conversations.resolveSessionAccess)
+			throw new RemoteOperationError("not_found", "Desktop session was not found");
+		const entry = (await conversations.listSessions(projectCwd)).find(
+			(row) => row.id === catalogId && row.path === path && row.cwd === cwd,
+		);
+		if (
+			!entry?.access.readHistory ||
+			!(await conversations.resolveSessionAccess(cwd, path))?.readHistory ||
+			this.handles.get(handle.key) !== handle ||
+			handle.path !== path ||
+			handle.catalogId !== catalogId ||
+			handle.cwd !== cwd ||
+			handle.projectCwd !== projectCwd
+		)
+			throw new RemoteOperationError("not_found", "Desktop session was not found");
+		const running = new Set(runtime.getRunningSessionPaths());
+		if (running.has(path)) {
+			if (runtime.getSessionPath(catalogId) !== path)
+				throw new RemoteOperationError("not_found", "Session is not attached");
+			this.adopt(handle, { sessionId: catalogId }, false);
+		}
+		return {
+			session: this.summarize(
+				handle,
+				entry,
+				running,
+				this.pendingQuestionPaths(),
+				this.options.pins.list().get(path),
+			),
+			state: this.stateFor(handle),
+		};
+	}
+
 	private async ensureOpen(handle: SessionHandle, pinned: boolean): Promise<TrackedSession> {
 		const current = handle.sessionId ? this.tracked.get(handle.sessionId) : undefined;
 		// 运行中自动跟随不等于手机已通过完整交互配置检查。
@@ -748,7 +790,17 @@ export class DesktopRemoteMirror {
 		this.scheduleListRefresh();
 		if (!running) {
 			const tracked = sessionId ? this.tracked.get(sessionId) : undefined;
-			if (tracked && !tracked.pinned) this.untrack(tracked, true);
+			// Runtime 先同步移出 running 集合，再向订阅者投递 agent_end。
+			if (tracked && !tracked.pinned && tracked.handle.path === sessionPath) {
+				queueMicrotask(() => {
+					if (
+						this.tracked.get(tracked.sessionId) === tracked &&
+						!tracked.pinned &&
+						!this.options.runtime.getRunningSessionPaths().includes(sessionPath)
+					)
+						this.untrack(tracked, true);
+				});
+			}
 			return;
 		}
 		try {
@@ -864,14 +916,22 @@ export class DesktopRemoteMirror {
 					void this.emitState(key, { status: "running", contextPercent: event.contextPercent });
 				}
 				return;
-			case "error":
+			case "conversation.turn.failed":
+			case "error": {
+				if (event.turnId && tracked.turnId && event.turnId !== tracked.turnId) return;
 				this.flush(tracked);
-				void this.emitState(key, {
-					status: "error",
-					error: { code: String(event.error.code ?? "turn_failed"), message: safeErrorMessage(event.error) },
-				});
+				const error = { code: String(event.error.code ?? "turn_failed"), message: safeErrorMessage(event.error) };
+				// Kernel 重试可暂扣终态；非轮次错误仍立即报告。
+				if (event.turnId) tracked.failure = error;
+				else void this.emitState(key, { status: "error", error });
 				return;
+			}
 			case "session.lifecycle":
+				if (event.phase === "agent_start") {
+					tracked.turnId = event.turnId;
+					tracked.failure = undefined;
+					tracked.ended = false;
+				} else if (event.turnId && tracked.turnId && event.turnId !== tracked.turnId) return;
 				this.handleLifecycle(tracked, event.phase);
 				return;
 			case "session.path_changed":
@@ -901,18 +961,18 @@ export class DesktopRemoteMirror {
 			case "turn_end":
 				this.flush(tracked);
 				return;
+			case "aborted":
 			case "agent_end": {
+				if (tracked.ended) return;
+				tracked.ended = true;
 				this.flush(tracked);
 				void this.emitMessage(key, { kind: "turn_end", at: this.now() });
-				void this.emitState(key, { status: "completed" });
+				if (phase === "aborted") void this.emitState(key, { status: "aborted" });
+				else if (tracked.failure) void this.emitState(key, { status: "error", error: tracked.failure });
+				else void this.emitState(key, { status: "completed" });
 				this.scheduleListRefresh();
 				return;
 			}
-			case "aborted":
-				this.flush(tracked);
-				void this.emitMessage(key, { kind: "turn_end", at: this.now() });
-				void this.emitState(key, { status: "aborted" });
-				return;
 			default:
 				return;
 		}
@@ -1077,11 +1137,11 @@ export class DesktopRemoteMirror {
 		const { runtime } = this.options;
 		const limit = transcriptPageLimit(request.limit);
 		if (
-			!handle.sessionId &&
 			limit !== undefined &&
 			typeof request.before !== "string" &&
 			runtime.readDesktopHistoryTail &&
-			!runtime.getRunningSessionPaths().includes(handle.path)
+			(!handle.path.toLowerCase().endsWith(".jsonl") ||
+				(!handle.sessionId && !runtime.getRunningSessionPaths().includes(handle.path)))
 		) {
 			// A rejected read must propagate. Only a successful but insufficient suffix allows a full read.
 			const tail = await runtime.readDesktopHistoryTail(handle.path, limit + 1);
@@ -1092,6 +1152,10 @@ export class DesktopRemoteMirror {
 
 	private async readHistory(handle: SessionHandle): Promise<HistoryEntry[]> {
 		const { runtime } = this.options;
+		if (!handle.path.toLowerCase().endsWith(".jsonl")) {
+			if (!runtime.readDesktopHistory) throw new RemoteOperationError("not_found", "Desktop session was not found");
+			return runtime.readDesktopHistory(handle.path);
+		}
 		if (handle.sessionId) {
 			try {
 				return runtime.getFullHistory(handle.sessionId);

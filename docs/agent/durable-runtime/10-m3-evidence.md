@@ -331,10 +331,20 @@ pnpm run test:changed --base origin/dev
 
 `runtime-node` 构建、目录 30 项、上述 Desktop 预览、`check:quick`、`check`、`git diff --check` 和 `test:impact`（直接 1、关联 6 文件次）通过。
 
+## 移动查看与终态交付
+
+基线 `05f004d3` 的构建类型、CLI 运行时合同（31 文件）、安装产物探针（1 文件）和 `CI=true pnpm run test:changed --base origin/dev` 通过。分支选测 438 路径，28 批 718 文件次通过，4 文件次跳过；Pi 排重无剩余后原选择器复核 11 文件通过。以下修复晚于本次全分支验证。
+
+[苹果端](../../../apps/mobile/client-apple/TengenKit/Sources/TengenKit/App/AppModel.swift)和[安卓端](../../../apps/mobile/client-android/shared/src/commonMain/kotlin/org/tengen/android/domain/work/DesktopMirror.kt)都先打开再取历史。前述旁观测试直接请求历史，不能证明原客户端能进入详情。[受管联测](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)按 `list → open → history` 顺序在原第 1673、1706、1732、1768 行被交互策略拒绝。现查看重新核对原项目、目录身份和读取权限，不创建会话或授予发送、配置权。中止原轮与桌面审批取消仍有效。测试只模拟两端请求顺序，不代表移动应用实机或主动发起模型轮次。
+
+原第 1641 行正常与失败两轮的结束事件均为空；[镜像服务](../../../apps/desktop/src/main/remote-control/desktop-remote-mirror.test.ts)原第 1075 行固定订阅三轮收到四条结束消息，第 1095 行自动旁观两轮收到零条。Runtime 同步移出运行集合后才发出结束事件，镜像现等该次同步通知结束再释放旁观订阅。按原会话键核对 `turn_end` 和成功、失败、中止之一；同拍下一轮及旧轮迟到信号另有回归。3 文件 50 项定向通过，补齐错误来源后镜像 31 项及 Desktop 类型复验通过。
+
+本轮 `git diff --check`、`check:quick`、`check`、Desktop `test:impact`（直接 2、关联 44 文件次）通过；核对 10 份文档的 278 个本地引用与 120 个目标。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
 
-1. 原 Kernel 仍为默认。单 Host 固定池、受限工具、真实双轮及无附件 IM 文本不能替代生产产品装配。还需原插件、Skill、Hook 与完整工具跨进程组合，Scheduler 执行及完整 Batch、知识任务，移动镜像主动打开与审批、IM 附件、远程断连恢复联合验收。现有单项 SSH、WSL、MCP 和桌面审批合同不是上述联测。同步视图首次打开仍为全量，超大消息和长时间资源增长没有充分证据。
+1. 原 Kernel 仍为默认。单 Host 固定池、受限工具、真实双轮及无附件 IM 文本不能替代生产产品装配。还需原插件、Skill、Hook 与完整工具跨进程组合，Scheduler 执行及完整 Batch、知识任务，手机主动发起模型轮次与跨端审批、IM 附件、远程断连恢复联合验收。现有单项 SSH、WSL、MCP 和桌面审批合同不是上述联测。同步视图首次打开仍为全量，超大消息和长时间资源增长没有充分证据。
 2. 用户已授权**仅在可回收的隔离环境**按[安装烟测说明](../../../apps/desktop/scripts/README.md)执行 Windows 安装、升级、旧进程身份与回退。未检测到 Windows Sandbox 或 Inno Setup 6；本机存在 Hyper-V 组件，但 `Get-VM` 返回权限不足，不能确认有专用且允许销毁的测试机。未提权、未在日常系统安装。S6 只验证原格式共存、临时备份还原及隔离回退；不承诺可写导入、永久备份、任意外部操作恰好一次或网络盘并发安全。
 3. **回退**：停止显式分配、重启与新建，退休交互，按原键核实外部效果；确认 Worker 退出、写权释放，再收尾 Host。配套替换控制端、Host 与 Worker；`a4f4257` 仅为收尾前代码对照，不是降级工具。保留原库、相邻文件、预留、操作收据与外部制品。已有会话按格式继续，不能证明兼容时只读保护。不得盲删、自动重发、重置身份或进入 S7。

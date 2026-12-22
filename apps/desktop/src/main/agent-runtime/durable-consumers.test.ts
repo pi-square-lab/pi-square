@@ -1586,6 +1586,7 @@ it.each([
 );
 
 function mirrorFor(runtime: DesktopRuntimeHost, cwd: string) {
+	const terminal: { key: string | undefined; result: string }[] = [];
 	const events: unknown[] = [];
 	const unused = async (): Promise<never> => {
 		throw new Error("Unexpected external request");
@@ -1599,8 +1600,18 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string) {
 		conversationCwd: join(root, "conversation"),
 		conversationLabel: "Conversation",
 		isConversationCwd: () => false,
-		emit: async (_, payload) => {
+		emit: async (name, payload, key) => {
 			events.push(payload);
+			if (!payload || typeof payload !== "object") return;
+			if (name === "session.message" && "kind" in payload && payload.kind === "turn_end")
+				terminal.push({ key, result: "turn_end" });
+			if (
+				name === "session.state" &&
+				"status" in payload &&
+				typeof payload.status === "string" &&
+				["completed", "aborted", "error"].includes(payload.status)
+			)
+				terminal.push({ key, result: payload.status });
 		},
 		deviceStatus: () => ({ deviceName: "test", lanEndpoints: [], relayEnabled: false, runningSessionCount: 0 }),
 		saveUpload: unused,
@@ -1611,8 +1622,34 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string) {
 	onTestFinished(() => mirror.stop());
 	const request = (method: RemoteRequest["method"], sessionId?: string, payload?: RemoteRequest["payload"]) =>
 		mirror.handleRequest({ type: "request", requestId: "r", method, sessionId, payload });
-	return { mirror, request, events };
+	return { mirror, request, events, terminal };
 }
+
+it("手机打开受管历史后收到桌面正常和失败终态各一次，随后释放旁观订阅", async () => {
+	const { workspace: cwd, open, calls, failures } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const { mirror, request, terminal, events } = mirrorFor(runtime, cwd);
+	await mirror.start();
+	const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
+	const key = sessions[0].id;
+	await request("session.open", key);
+	expect(await request("session.history", key, { limit: 40 })).toMatchObject({
+		entries: [],
+		state: { status: "idle" },
+	});
+	failures.add(2);
+	expect((await session.prompt("success")).status).toBe("completed");
+	expect(mirror.diagnostics().liveSessionCount).toBe(0);
+	expect((await session.prompt("failure")).status).toBe("failed");
+	expect(mirror.diagnostics().liveSessionCount).toBe(0);
+	expect(calls).toHaveLength(2);
+	expect(events).toContainEqual(expect.objectContaining({ kind: "assistant_delta", text: "result-1" }));
+	expect(terminal).toEqual(["turn_end", "completed", "turn_end", "error"].map((result) => ({ key, result })));
+}, 30000);
 
 it("手机重连后中止桌面审批等待，迟到的允许不执行写入", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);
@@ -1639,12 +1676,19 @@ it("手机重连后中止桌面审批等待，迟到的允许不执行写入", a
 		await mirror.start();
 		const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
 		expect(mirror.diagnostics().liveSessionCount).toBe(1);
+		expect(await request("session.open", sessions[0].id)).toMatchObject({ state: { status: "running" } });
+		expect(await request("session.history", sessions[0].id, { limit: 40 })).toMatchObject({
+			state: { status: "running" },
+		});
 		await request("session.abort", sessions[0].id);
 		await expect(pending).resolves.toMatchObject({ status: "cancelled" });
 	} finally {
-		gate.emit("release");
-		if (runtime.getRunningSessionPaths().length) await runtime.abort("family");
-		await pending;
+		try {
+			if (runtime.getRunningSessionPaths().length) await runtime.abort("family");
+		} finally {
+			gate.emit("release");
+			await pending;
+		}
 	}
 	await runtime.close();
 	expect(calls).toHaveLength(1);
@@ -1666,7 +1710,19 @@ it("手机先连接再旁观桌面任务，不得复用旁观订阅打开交互�
 	const pending = session.prompt("desktop-in-flight");
 	try {
 		await expect.poll(() => mirror.diagnostics().liveSessionCount, { timeout: 8000 }).toBe(1);
-		await expect(request("session.open", sessions[0].id)).rejects.toThrow("Unsupported Desktop session binding");
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+		const key = sessions[0].id;
+		expect(await request("session.open", key)).toMatchObject({
+			session: { id: key, live: true },
+			state: { status: "running" },
+		});
+		expect(await request("session.history", key)).toMatchObject({ state: { status: "running" } });
+		await expect(request("session.configure", key, { thinkingLevel: "off" })).rejects.toThrow(
+			"Unsupported Desktop session binding",
+		);
+		await expect(request("session.prompt", key, { text: "blocked" })).rejects.toThrow(
+			"Unsupported Desktop session binding",
+		);
 	} finally {
 		await runtime.abort("family");
 		await pending;
@@ -1695,11 +1751,26 @@ it("手机在桌面推理中途接入和重连，旁观不授予交互权，中�
 		const second = mirrorFor(runtime, cwd);
 		await second.mirror.start();
 		expect(second.mirror.diagnostics().liveSessionCount).toBe(1);
-		expect(await second.request("session.history", key)).toMatchObject({ state: { status: "running" } });
-		await expect(second.request("session.open", key)).rejects.toThrow("Unsupported Desktop session binding");
-		await expect(second.request("session.prompt", key, { text: "should-not-send" })).rejects.toThrow();
+		expect(await second.request("session.list")).toMatchObject({ sessions: [{ id: key, status: "running" }] });
+		expect(await second.request("session.open", key)).toMatchObject({
+			session: { id: key, live: true },
+			state: { status: "running" },
+		});
+		expect(await second.request("session.history", key, { limit: 40 })).toMatchObject({
+			entries: [{ text: "desktop-in-flight" }],
+			state: { status: "running" },
+		});
+		await expect(second.request("session.prompt", key, { text: "should-not-send" })).rejects.toThrow(
+			"Unsupported Desktop session binding",
+		);
 		expect(await second.request("session.abort", key)).toEqual({ aborted: true });
 		await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+		expect(second.terminal).toEqual([
+			{ key, result: "turn_end" },
+			{ key, result: "aborted" },
+		]);
+		expect(first.terminal).toEqual([]);
+		expect(second.mirror.diagnostics().liveSessionCount).toBe(0);
 		expect(calls).toHaveLength(1);
 	} finally {
 		if (runtime.getRunningSessionPaths().length) await runtime.abort("family");
@@ -1721,6 +1792,12 @@ it("手机离线首屏只取授权尾页，原游标可回看，撤权不降级�
 	await mirror.start();
 	const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
 	const key = sessions[0].id;
+	expect(await request("session.open", key)).toMatchObject({
+		session: { id: key, live: false },
+		state: { status: "idle" },
+	});
+	expect(runtime.getSessionPath("family")).toBeUndefined();
+	expect(mirror.diagnostics().liveSessionCount).toBe(0);
 	const blockFull = () =>
 		vi.spyOn(runtime, "readDesktopHistory").mockRejectedValue(new Error("Unexpected full history"));
 	const blocked = blockFull();
@@ -1733,6 +1810,7 @@ it("手机离线首屏只取授权尾页，原游标可回看，撤权不降级�
 	});
 	const denied = blockFull();
 	lease.abort();
+	await expect(request("session.open", key)).rejects.toThrow();
 	await expect(request("session.history", key, { limit: 2 })).rejects.toThrow(/unverified|unavailable/i);
 	denied.mockRestore();
 }, 30000);
@@ -1753,9 +1831,15 @@ it("镜像读取隔离历史、跟踪桌面新轮次并中止，重开和 Schedu
 	const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
 	expect(sessions).toHaveLength(1);
 	const key = sessions[0].id;
+	expect(await request("session.open", key)).toMatchObject({
+		session: { id: key, live: false },
+		state: { status: "idle" },
+	});
 	expect(JSON.stringify(await request("session.history", key))).toContain("result-1");
-	// 文本租约没有交互 Agent 的技能和后台任务策略。不可为手机打开而删去这些要求。
-	await expect(request("session.open", key)).rejects.toThrow("Unsupported Desktop session binding");
+	// 查看不等于交互准入，不能为手机发送删除技能和后台任务策略。
+	await expect(request("session.prompt", key, { text: "blocked" })).rejects.toThrow(
+		"Unsupported Desktop session binding",
+	);
 	const conversations = new conversationServices.DesktopConversationService(runtime);
 	const getter = vi.spyOn(conversationServices, "getDesktopConversationService").mockReturnValue(conversations);
 	onTestFinished(() => getter.mockRestore());
