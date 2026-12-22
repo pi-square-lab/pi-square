@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -72,6 +73,9 @@ type Bridge struct {
 	caps       transport.Capabilities
 	responder  HostResponder
 	pathChange PathChangeHandler
+
+	// Run 串行消费一轮事件。只保留 ID 摘要，不缓存路径、附件或平台回执。
+	hostRequests map[[sha256.Size]byte]struct{}
 
 	// inboundRef is the platform message ID of the inbound message that
 	// triggered this turn (set by the router via SetInboundRef). Drives two
@@ -780,20 +784,20 @@ type hostRequest struct {
 // the installed HostResponder) carries a matching `host_response` command
 // the agent will read off its stdin and resolve the in-flight tool call.
 //
-// Failures (missing responder, missing method, transport error) are all
-// reported back to the agent as host_response{success:false}; we never
-// drop the request silently because that would leave the tool hanging
-// until its 30s timeout.
+// 同一轮的首次请求独占该 ID，失败或丢回执后也不能按重复帧重新发送。
 func (b *Bridge) handleHostRequest(ctx context.Context, raw json.RawMessage) {
 	var req hostRequest
-	if err := json.Unmarshal(raw, &req); err != nil || req.ID == "" {
-		// No id → no way to correlate. Best effort: drop.
+	if ctx.Err() != nil || b.responder == nil || json.Unmarshal(raw, &req) != nil || strings.TrimSpace(req.ID) == "" {
 		return
 	}
-	if b.responder == nil {
-		b.replyHostError(ctx, req.ID, "no_responder", "host bridge not configured for this session")
+	id := sha256.Sum256([]byte(req.ID))
+	if _, duplicate := b.hostRequests[id]; duplicate {
 		return
 	}
+	if b.hostRequests == nil {
+		b.hostRequests = make(map[[sha256.Size]byte]struct{})
+	}
+	b.hostRequests[id] = struct{}{}
 	switch req.Method {
 	case "send_attachment":
 		b.dispatchSendAttachment(ctx, req)
@@ -810,6 +814,9 @@ func (b *Bridge) dispatchSendAttachment(ctx context.Context, req hostRequest) {
 	}
 	if req.Params.Path == "" {
 		b.replyHostError(ctx, req.ID, "bad_path", "params.path is required")
+		return
+	}
+	if ctx.Err() != nil {
 		return
 	}
 	messageID, err := b.tr.SendAttachment(ctx, b.chatID, transport.OutboundAttachment{

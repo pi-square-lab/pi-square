@@ -62,7 +62,7 @@ agent → host 反向调用（如 IM 发附件）：
 - stdout：`host_request`（`method: "send_attachment"`）
 - stdin：`host_response`
 
-见 `RpcHostRequest` / `RpcHostResponse`。
+见 `RpcHostRequest` / `RpcHostResponse`。宿主须为每次反向调用生成新的非空 `id`，回执按原 `id` 匹配。在途 ID 冲突不发第二帧。同步写失败、30 秒超时或桥关闭后，该次等待结束；关闭后保留的工具引用也不能再发送。没有回执不能证明平台没有接收附件，桥不自动补发。`id` 不是跨连接的操作收据；受管 IM 文本装配仍不提供附件工具。
 
 ## 参考
 

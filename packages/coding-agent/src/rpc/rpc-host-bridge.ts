@@ -11,6 +11,7 @@ interface PendingHostRequest {
 
 export class RpcHostBridge {
 	private readonly pending = new Map<string, PendingHostRequest>();
+	private closedReason?: string;
 
 	constructor(
 		private readonly output: (request: RpcHostRequest) => void,
@@ -22,18 +23,23 @@ export class RpcHostBridge {
 		return {
 			sendAttachment: (params) =>
 				new Promise<{ messageId?: string }>((resolve, reject) => {
+					if (this.closedReason !== undefined) throw new Error(this.closedReason);
 					const id = this.createRequestId();
+					if (!id.trim() || this.pending.has(id)) throw new Error("Invalid RPC host request ID");
 					const timer = setTimeout(() => {
 						this.pending.delete(id);
 						reject(new Error(`im_send_attachment: host did not respond within ${this.timeoutMs}ms`));
 					}, this.timeoutMs);
-					this.pending.set(id, { resolve, reject, timer });
-					this.output({
-						type: "host_request",
-						id,
-						method: "send_attachment",
-						params,
-					});
+					const request = { resolve, reject, timer };
+					this.pending.set(id, request);
+					try {
+						this.output({ type: "host_request", id, method: "send_attachment", params });
+					} catch (error) {
+						// 输出可能同步交付回执；不撤掉重入时新登记的关联。
+						if (this.pending.get(id) === request) this.pending.delete(id);
+						clearTimeout(timer);
+						throw error;
+					}
 				}),
 		};
 	}
@@ -53,6 +59,7 @@ export class RpcHostBridge {
 	}
 
 	dispose(reason = "RPC host bridge closed"): void {
+		this.closedReason ??= reason;
 		for (const request of this.pending.values()) {
 			clearTimeout(request.timer);
 			request.reject(new Error(reason));

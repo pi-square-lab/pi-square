@@ -102,6 +102,71 @@ describe("RPC host bridge", () => {
 		expect(host.handle({ type: "host_response", id: failureRequest.id, success: true })).toBe(false);
 	});
 
+	test("关闭后原调用方和迟到初始化都不能继续派发附件", async () => {
+		vi.useFakeTimers();
+		const requests: RpcHostRequest[] = [];
+		const host = new RpcHostBridge((request) => requests.push(request), createRequestId, 25);
+		const original = host.createBridge();
+		host.dispose("transport retired");
+		host.dispose("later cleanup");
+		const results = Promise.allSettled(
+			[original, host.createBridge()].map((bridge) => bridge.sendAttachment({ path: "retired.txt", kind: "file" })),
+		);
+		await vi.advanceTimersByTimeAsync(25);
+		expect(requests).toEqual([]);
+		expect(await results).toMatchObject(
+			Array(2).fill({ status: "rejected", reason: { message: "transport retired" } }),
+		);
+	});
+
+	test("空白请求 ID 不能用于附件交付", async () => {
+		const requests: RpcHostRequest[] = [];
+		const host = new RpcHostBridge(
+			(request) => requests.push(request),
+			() => " ",
+		);
+		await expect(host.createBridge().sendAttachment({ path: "file.txt", kind: "file" })).rejects.toThrow(
+			"Invalid RPC host request ID",
+		);
+		expect(requests).toEqual([]);
+	});
+
+	test("写出失败后清理原请求，迟到成功不再被认领", async () => {
+		vi.useFakeTimers();
+		const host = new RpcHostBridge(
+			() => {
+				throw new Error("output closed");
+			},
+			() => "request",
+		);
+		await expect(host.createBridge().sendAttachment({ path: "file.txt", kind: "file" })).rejects.toThrow(
+			"output closed",
+		);
+		expect(vi.getTimerCount()).toBe(0);
+		expect(host.handle({ type: "host_response", id: "request", success: true })).toBe(false);
+	});
+
+	test("并发请求 ID 冲突不替换原关联，也不发出第二个附件", async () => {
+		vi.useFakeTimers();
+		const requests: RpcHostRequest[] = [];
+		const host = new RpcHostBridge(
+			(request) => requests.push(request),
+			() => "same",
+			25,
+		);
+		const bridge = host.createBridge();
+		const results = Promise.allSettled(
+			["first.txt", "second.txt"].map((path) => bridge.sendAttachment({ path, kind: "file" })),
+		);
+		host.handle({ type: "host_response", id: "same", success: true, data: { messageId: "first" } });
+		await vi.advanceTimersByTimeAsync(25);
+		expect(requests.map((r) => r.params.path)).toEqual(["first.txt"]);
+		expect(await results).toMatchObject([
+			{ status: "fulfilled", value: { messageId: "first" } },
+			{ status: "rejected" },
+		]);
+	});
+
 	test("rejects timed-out and disposed host requests", async () => {
 		vi.useFakeTimers();
 		const requests: RpcHostRequest[] = [];

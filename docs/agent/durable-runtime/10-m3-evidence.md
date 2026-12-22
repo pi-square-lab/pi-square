@@ -469,6 +469,14 @@ pnpm run test:changed --base origin/dev
 - 复审时，页面测试第 175、179 行分别复现延迟附着覆盖新分支、旧 JSONL 导入后点击丢失。现用原历史修订和打开代次处理。另由[实际切分支动作](../../../apps/desktop/src/renderer/domains/conversation/hooks/useUserMessageActions.runtime-readiness.test.tsx)验证较慢的读取和旧附着不能覆盖新选择。
 - jsdom 使用合成的 21 轮历史，控制字体就绪、预览和回填顺序。从两处标题栏点击，使用实际消息转换、导出组件及 HTML 构造，解析传给保存接口的文档。受管 40 条预览和旧格式导入完成后都按序包含全部 42 条消息，刷新不偷换正文，切走后不自动导出。六项页面回归通过。未调用原生保存对话框或真实文件写入，不能替代实机验收。见[导出边界](07-session-migration.md#完整历史导出)。
 
+## IM 附件桥与收据
+
+以 `0b068b82` 为对照。[反向 RPC 测试](../../../packages/coding-agent/test/rpc/rpc-bridges.test.ts)原第 116、124、136 行分别复现关闭后仍发出两帧、同步写失败遗留一个计时器和在途 ID 冲突仍发出第二帧。现关闭时保留首次原因，拒绝空白或并发重复 ID，写出抛错释放原关联。宿主仍须每次提供新 ID。
+
+- [网关测试](../../../apps/im-gateway/internal/bridge/attachment_test.go)原第 57 行给出两个合法请求、重复和改参帧时，实际发出五份附件；第 83 行取消后仍可派发。流式和延迟摘要两种模式现都按单轮 ID 首次领取，丢回执与拒绝后不再按重复帧投递，独立 ID 仍可发送相同文件。已交给平台的发送不能撤回，桥内记录也不跨轮。
+- [同进程隔离联测](../../../packages/coding-agent/test/durable-backend/im-attachment.test.ts)通过 RPC 入口注入原附件工具、临时文件和真实 OperationHost，使用本地帧替身代替平台。首次确认、审批拒绝、收帧后断连分别为 `succeeded`、`failed`、`unknown`；关闭并重开 SQLite 收据后按原键查询及重提，累计附件请求分别为 1、0、1。未把反向 RPC ID 当操作身份。此处未连接真实网关子进程，不能证明受管文本 Worker 已有附件能力。
+- Coding Agent 定向影响测试直接 11 项、关联 22 项，CLI 合同 166 项、独立 npm 制品 15 项通过。Go 1.25.3 的 `bridge`、`router`、`hostclient/...` 测试及 `bridge` 的 `go vet` 通过。未使用真实 IM 账号。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
