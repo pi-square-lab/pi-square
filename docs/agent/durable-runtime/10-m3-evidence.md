@@ -497,6 +497,20 @@ pnpm run test:changed --base origin/dev
 
 `0b068b82` 分支回归在 [CLI 合同](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)原第 343 行出现一次 `ENOENT`，轮次完成但预期文件不存在。隔离重跑未复现。Windows 同盘 2500 次关闭前后修订对照、2000 次受管独占写入均无异常，60000 次父子时钟采样差值为 0 或 1 ms。无法据此确定根因。`9f75f0a5` 先核对实际审批及该次 `call_3` 工具结果再检查文件，不放宽授权、时限或修订检查。增强断言后的分支复跑覆盖 494 路径、28 批，747 文件次和 5723 测试次通过，4 文件次和 65 测试次跳过，批次有交集；不覆盖此后网关换代改动。
 
+## Windows 新协议制品复验
+
+2026-12-22，源码 `e265763c57c9abd650bd2b8a8e541d4aeaa58041`，Windows x64，Node 24.24.0、pnpm 12.29.0、Electron 45.7.0。仍用 `TENGEN_BUILD_ENV=test`，固定 `win32-x64`，禁用自动签名，执行 `pnpm -C apps/desktop run dist:desktop --platform win --target zip,msi --publish never`。27 项工作区任务通过。新制品保存在本机 `apps/desktop/release/m3-e265763c/`，不入 Git。原 Desktop、网关和 release 输出还原，两代历史 ZIP 与 MSI 摘要未变。
+
+| 0.1.14 测试制品 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| ZIP | 220121922 | `4fbaacad5e49eab5c3b2b5a29ad46c6421bbc2fa3a938f22b7945055796ed67a` |
+| MSI | 184385270 | `a1e772f6318989bebe16d1123653a1a7b737b01db0eff279862a24193e236795` |
+
+- 中文空格目录 ZIP 及 `win-unpacked` 的版本布局、品牌、六个 Durable 入口、网关和 RPC 摘要对照通过。两处调用[离线探针](../../../apps/desktop/scripts/durable-package.mjs)均为 `reopened`、4 条消息、`operation: verified`。只读 MSI 数据库，以 `ReadStream` 模式 1 按单字节读取，四个 CAB 分别 4、1、753、1507 项；与 ZIP 按文件名、大小、SHA-256 多重集匹配 2265 项，额外 0 项。不验证安装路径、注册表和安装动作，未调用 `msiexec`。
+- 包内 Electron Node 模式、同提交控制端构建和包内 `text-host`、`text-worker`、`durable-directory`，本地回环 SSE。旧 `fad9173e` 包拒绝的单条 147007 字节输入现完整到达，168010 字节回复收到增量与完成。强退原 Worker，另一槽可继续；代次 1 → 3，Host 和另一槽不变。单槽重开与整组冷重开各按原键重提一次，均为原 Turn、无新增 HTTP，后续模型请求仍含完整输入和回复。共 5 次 HTTP（含另一槽和主动中止），请求体依次 147159、163、315373、315584、315789 字节。
+- 暂停回复期间撤回 152000 字节草稿；四个各 900000 字节并发入队，三项成功、一项由 Worker 拒绝，清空返回完整 270 万字节、队列归零。中止后在线和离线 7 条历史 ID 一致，两组绑定归零，含强退共 7 个子进程已退出。
+- 同提交 [SidecarManager](../../../apps/desktop/src/main/im-host/sidecar-manager.ts) 与包内网关三代联测：无账号时均为 `awaiting_bind`，空目标和未绑定分别为 `no_chat`、`send_failed`，并发替换只启动一代，强退后自动恢复，三代退出依次为 0、`SIGKILL`、0。另通过临时 Go 测试覆盖层将[原验收](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)启动命令改为包内 Electron 与 RPC 入口，启用网关的记忆参数。`-race` 下真实文件读取和附件回执重开两项通过；平台为本地替身，仍属原 Kernel，不是受管 IM 附件。未运行打包 GUI、真实账号或付费模型。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
