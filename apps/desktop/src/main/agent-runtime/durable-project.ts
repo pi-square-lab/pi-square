@@ -338,6 +338,14 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		options,
 		create,
 		lookup: (path: string) => lookup(path, true),
+		async listForSearch(projectCwd: string) {
+			if (project.batch || projectCwd !== cwd) return [];
+			const rows = await catalog.listSessions(cwd, directory);
+			return rows.filter(
+				(row) =>
+					isDurableRow(row) && row.bound !== false && trusted(row) && (project.canAccessDurable?.(row.id) ?? true),
+			);
+		},
 		scopeFor,
 		active: controller.activeFamilies,
 		activeId(path: string) {

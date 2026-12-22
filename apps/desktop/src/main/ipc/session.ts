@@ -1007,10 +1007,16 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		return conversationService.resolveSessionAccess(cwd, sessionPath);
 	});
 
+	const assertViewerOwner = (event: Electron.IpcMainInvokeEvent) => {
+		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
+			throw new Error("Invalid session viewer owner");
+	};
 	ipcMain.handle(SESSION_SEARCH_CHANNELS.start, (event, requestId: unknown, request: unknown) => {
+		assertViewerOwner(event);
 		desktopSessionSearch.start(event.sender, requestId, request);
 	});
 	ipcMain.handle(SESSION_SEARCH_CHANNELS.cancel, (event, requestId: unknown) => {
+		assertViewerOwner(event);
 		desktopSessionSearch.cancel(event.sender, requestId);
 	});
 
@@ -1607,6 +1613,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (!details.isMainFrame || details.isSameDocument) return;
 		subscriptions.clear();
 		viewer.reset();
+		desktopSessionSearch.reset(webContents);
 		preview.clear();
 		pluginToolRendererHost.markLoading();
 	};
@@ -1615,6 +1622,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const onRenderGone = (): void => {
 		preview.clear();
 		viewer.reset();
+		desktopSessionSearch.reset(webContents);
 		sessionLog.warn(`render-process-gone; clearing ${subscriptions.size} subscription(s)`);
 		pluginToolRendererHost.markUnavailable();
 		subscriptions.clear();
@@ -1688,10 +1696,6 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		files.closeWindow(handleId);
 	});
 
-	const assertViewerOwner = (event: Electron.IpcMainInvokeEvent) => {
-		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
-			throw new Error("Invalid session viewer owner");
-	};
 	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (event, path: unknown, mode?: unknown) => {
 		assertViewerOwner(event);
 		assertNonEmptyString(path, "path");
@@ -1720,6 +1724,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		pluginToolRendererHost.dispose();
 		preview.clear();
 		viewer.reset();
+		desktopSessionSearch.reset(webContents);
 		unsubscribeRunning();
 		unsubscribeTeamRunning();
 		for (const unsubscribe of notificationSubs.values()) {

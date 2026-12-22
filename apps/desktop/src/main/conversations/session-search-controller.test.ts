@@ -83,6 +83,7 @@ describe("SessionSearchController", () => {
 		expect(calls[1].signal.aborted).toBe(false);
 		controller.start(first, "same", { query: "b" });
 		expect(calls[0].signal.aborted).toBe(true);
+		expect(calls[0].id).not.toBe(calls[2].id);
 		calls[0].emit({ requestId: calls[0].id, done: true });
 		expect(send).not.toHaveBeenCalled();
 		calls[0].done();
@@ -94,6 +95,28 @@ describe("SessionSearchController", () => {
 		second.emit("destroyed");
 		expect(calls[1].signal.aborted).toBe(true);
 		for (const call of calls) call.done();
+	});
+	it("窗口重载取消原搜索，旧回调不能投递给新页面", async () => {
+		const owner = new Owner(1);
+		const received: string[] = [];
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const controller = new SessionSearchController({
+			send: (_, event) => received.push(event.requestId),
+			async run(requestId, _request, emit) {
+				await gate;
+				emit({ requestId, done: true });
+			},
+		});
+		controller.start(owner, "old", { query: "private" });
+		controller.reset(owner);
+		expect(owner.listenerCount("destroyed")).toBe(0);
+		controller.start(owner, "current", { query: "next" });
+		release();
+		await gate;
+		expect(received).toEqual(["current"]);
 	});
 	it("reports a sanitized failure and releases the owner listener", async () => {
 		const owner = new Owner(1);

@@ -125,6 +125,14 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.historySignal?.(sessionId);
 	}
 
+	async listManagedSearchSessions(cwd: string) {
+		return this.project?.listForSearch(cwd) ?? [];
+	}
+
+	async readManagedHistory(path: string) {
+		return this.project?.readHistory(path);
+	}
+
 	async readDesktopHistoryTail(path: string, limit: number) {
 		return this.project?.readHistory(path, limit);
 	}
@@ -138,7 +146,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	}
 
 	async readDesktopHistory(path: string) {
-		const managed = await this.project?.readHistory(path);
+		const managed = await this.readManagedHistory(path);
 		if (managed) return [...managed];
 		return this.readSessionHistoryFromFile(path).history;
 	}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { DesktopSessionSearchEvent, DesktopSessionSearchRequest } from "../../shared/session-search.js";
 
 export interface SessionSearchOwner {
@@ -44,9 +45,13 @@ export class SessionSearchController {
 		this.active.set(owner.id, { requestId, cancel });
 		owner.on("destroyed", cancel);
 		void this.dependencies
-			.run(`${owner.id}-${requestId}`, request, emit, controller.signal)
+			.run(randomUUID(), request, emit, controller.signal)
 			.catch(() => emit({ requestId, done: true, error: "search-failed" }))
 			.finally(cleanup);
+	}
+
+	reset(owner: SessionSearchOwner): void {
+		this.active.get(owner.id)?.cancel();
 	}
 
 	cancel(owner: SessionSearchOwner, rawId: unknown): void {

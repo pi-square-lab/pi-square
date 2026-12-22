@@ -56,6 +56,7 @@ export async function run() {
 			const rows = await listBoundDurableSessions(directory, binding, {
 				signal,
 				activeFamilyPaths: request.activeFamilyPaths,
+				previewRootIds: families,
 				ownershipOnly: request.ownershipOnly,
 			});
 			parentPort.postMessage(

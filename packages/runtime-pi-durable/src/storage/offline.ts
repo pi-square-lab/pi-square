@@ -118,7 +118,14 @@ export async function ownershipRows(
 	verified: Awaited<ReturnType<typeof verifyForks>>,
 	physicalPath: string,
 ): Promise<DurableSessionInfo[]> {
-	const { sessions, sessionId: familyId, agentId, cwd } = await verifiedDirectory(verified, physicalPath);
+	return directoryRows(await verifiedDirectory(verified, physicalPath), physicalPath);
+}
+
+function directoryRows(
+	source: Awaited<ReturnType<typeof verifiedDirectory>>,
+	physicalPath: string,
+): DurableSessionInfo[] {
+	const { sessions, sessionId: familyId, agentId, cwd } = source;
 	return sessions.map(({ sessionId, path, id, createdAt, at }) => ({
 		id: sessionId,
 		path,
@@ -190,7 +197,14 @@ export async function inspectSnapshot(
 		selection,
 		binding,
 		ownershipOnly,
-	}: { signal?: AbortSignal; selection?: Selection; binding?: DurableOfflineBinding; ownershipOnly?: boolean } = {},
+		previewRoots,
+	}: {
+		signal?: AbortSignal;
+		selection?: Selection;
+		binding?: DurableOfflineBinding;
+		ownershipOnly?: boolean;
+		previewRoots?: ReadonlySet<string>;
+	} = {},
 ) {
 	const storage = await openNodeSqliteStorage(copy);
 	let harness: Harness | undefined;
@@ -201,8 +215,10 @@ export async function inspectSnapshot(
 		const bound =
 			!binding ||
 			(root?.cwd === binding.cwd && root.agentId === binding.agentId && root.revision === binding.revision);
-		if (ownershipOnly || !bound) {
-			const rows = await ownershipRows(verified, physicalPath);
+		// 目录仍要核验被排除的物理族，不能把未授权当成不存在；但不得为其打开 Harness 投影消息。
+		const source = await verifiedDirectory(verified, physicalPath);
+		if (ownershipOnly || !bound || (previewRoots && !previewRoots.has(source.sessionId))) {
+			const rows = directoryRows(source, physicalPath);
 			if (selection && !bound) throw new Error("Durable binding mismatch");
 			return binding ? rows.map((row) => ({ ...row, bound })) : rows;
 		}
@@ -211,12 +227,13 @@ export async function inspectSnapshot(
 			{ models: createModels(), registry: createRegistry(), readOnly: true },
 			ctx,
 		);
-		const source = await verifiedDirectory(verified, physicalPath);
+		const branches = previewRoots ? directoryRows(source, physicalPath).slice(1) : [];
 		const sessions: DurableSessionInfo[] = [];
 		const family = { familyId: source.sessionId, familyPath: physicalPath, ...(binding && { bound }) };
 		for (const { sessionId, path, id, at } of source.sessions) {
 			signal?.throwIfAborted();
 			if (selection && (sessionId !== selection.id || path !== selection.path)) continue;
+			if (previewRoots && id !== ROOT_CONVERSATION_ID) continue;
 			const conversation = await harness.conversation(id, ctx);
 			if (!conversation) throw new Error("Missing Durable conversation");
 			const records = await submissions(storage, id, at);
@@ -248,7 +265,7 @@ export async function inspectSnapshot(
 			});
 		}
 		if (selection && sessions.length !== 1) throw new Error("Missing Durable fork or session");
-		return sessions;
+		return branches.length ? [...sessions, ...branches.map((row) => ({ ...row, bound }))] : sessions;
 	} finally {
 		await (harness ?? storage).close(ctx);
 	}
@@ -264,6 +281,7 @@ async function listFamily(
 	path: string,
 	options: DurableOfflineOptions,
 	binding?: DurableOfflineBinding,
+	previewRoots?: ReadonlySet<string>,
 ) {
 	const { signal, ownershipOnly, maxBytes, onUnavailable } = options;
 	let items: DurableSessionInfo[];
@@ -272,7 +290,9 @@ async function listFamily(
 		if (await isPendingFamily(path, key)) return [];
 		if (!ownershipOnly) {
 			try {
-				return await readFamily(root, key, options, (copy) => inspectSnapshot(copy, path, { signal, binding }));
+				return await readFamily(root, key, options, (copy) =>
+					inspectSnapshot(copy, path, { signal, binding, previewRoots }),
+				);
 			} catch (error) {
 				if (!onUnavailable || !(error instanceof OfflineCapacityError)) throw error;
 				// 预览额度不足时重新取得排他，按重开时的实际空间判断，仅核实身份，不投影正文。
@@ -300,9 +320,17 @@ async function listFamily(
 export async function listBoundDurableSessions(
 	directory: string,
 	binding: DurableOfflineBinding,
-	options: DurableOfflineOptions = {},
+	options: DurableOfflineOptions & { previewRootIds?: readonly string[] } = {},
 ): Promise<BoundDurableSessionInfo[]> {
-	const rows = await listSessions(directory, options, captureBinding(binding));
+	const ids = options.previewRootIds;
+	if (ids !== undefined && (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !id.trim())))
+		throw new Error("Invalid Durable preview selection");
+	const rows = await listSessions(
+		directory,
+		options,
+		captureBinding(binding),
+		ids === undefined ? undefined : new Set(ids),
+	);
 	return rows.map((row) => {
 		if (!("bound" in row) || typeof row.bound !== "boolean") throw new Error("Missing Durable binding status");
 		return { ...row, bound: row.bound };
@@ -320,6 +348,7 @@ async function listSessions(
 	directory: string,
 	options: DurableOfflineOptions,
 	binding?: DurableOfflineBinding,
+	previewRoots?: ReadonlySet<string>,
 ): Promise<DurableSessionInfo[]> {
 	options.signal?.throwIfAborted();
 	if (!directory.trim()) throw new Error("Invalid Durable directory");
@@ -346,7 +375,7 @@ async function listSessions(
 		const key = name.slice(0, -3);
 		const path = familyPath(root, key);
 		if (options.activeFamilyPaths?.includes(path)) continue;
-		const items = await listFamily(root, key, path, options, binding);
+		const items = await listFamily(root, key, path, options, binding, previewRoots);
 		for (const item of items) {
 			const canonical = pathIdentity(item.path);
 			if (ids.has(item.id) || paths.has(canonical)) throw new Error("Conflicting Durable session ownership");

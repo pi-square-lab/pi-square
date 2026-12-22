@@ -141,6 +141,23 @@ it("绑定目录在同一副本核对 owner，错误主体、工作区或端点�
 	expect(calls).toHaveLength(1);
 });
 
+it("未签发预览的同绑定族只能核验归属，传入清单事后变更不能放宽读取", async () => {
+	const { directory, session, host, path } = await fixture();
+	await session.prompt("not available");
+	await host.close();
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	const previewRootIds: string[] = [];
+	const restricted = listBoundDurableSessions(directory, binding, { previewRootIds });
+	previewRootIds.push(sessionId);
+	const rows = await restricted;
+	expect(rows).toMatchObject([{ id: sessionId, path, bound: true, revision: 0, firstMessage: "" }]);
+	expect(rows[0]).not.toHaveProperty("lastMessagePreview");
+	expect(await listBoundDurableSessions(directory, binding, { previewRootIds })).toMatchObject([
+		{ id: sessionId, firstMessage: "not available" },
+	]);
+	expect(await listBoundDurableSessions(directory, binding, { previewRootIds, ownershipOnly: true })).toEqual(rows);
+});
+
 it("绑定根历史先核验主体再搜索翻页，写入后旧修订不可继续", async () => {
 	const { directory, path, session, host, calls } = await fixture();
 	const binding = { cwd: directory, agentId: "queue", revision: "r1" };

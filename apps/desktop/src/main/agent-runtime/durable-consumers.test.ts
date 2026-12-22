@@ -21,6 +21,7 @@ import type { DurableChild, DurableSupervisor } from "@tengen/runtime-node/durab
 import { createNodeResourceAccess } from "@tengen/runtime-node/host";
 import * as atomic from "@tengen/toolkit/atomic-write";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
 import {
 	abortTask,
 	batchSessionBinding,
@@ -37,6 +38,7 @@ import * as conversationServices from "../conversations/desktop-conversation-ser
 import { clearDefaultSessions } from "../conversations/desktop-session-commands.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
+import { searchManagedSessions } from "../conversations/managed-session-search.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { runningSessionCwd } from "../conversations/session-paths.js";
@@ -62,8 +64,11 @@ const settings = vi.hoisted(() => ({
 	projects: [] as { path: string; name: string }[],
 	archivedProjects: [],
 }));
+const allowedRoots = vi.hoisted(() => new Set<string>());
 vi.mock("../ipc/fs.js", () => ({
-	allowProjectRoot() {},
+	allowProjectRoot(path: string) {
+		allowedRoots.add(path);
+	},
 	readDesktopConfig: async () => settings,
 	updateDesktopConfig: async (change: (previous: typeof settings) => typeof settings) =>
 		Object.assign(settings, change(settings)),
@@ -1827,6 +1832,68 @@ it("受管会话运行时解析原工作区，空闲与撤权都不代表写者�
 	expect(runtime.protectedSessionRoots()).toEqual([]);
 	expect(calls).toHaveLength(1);
 }, 30000);
+
+it("受管检索在线与离线都能命中尾页之前正文，不启动写者、不授权文件或交付 Team 历史", async () => {
+	const { workspace: cwd, open, calls, live, lease } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const owners = new ConversationOwnershipCatalog(join(cwd, "owners.json"));
+	const search = async (runtime: DesktopRuntimeHost, query: string) => {
+		const conversations = new conversationServices.DesktopConversationService(runtime, owners);
+		const results: DesktopSessionSearchResult[] = [];
+		await searchManagedSessions(
+			runtime,
+			conversations,
+			{ query },
+			[{ cwd, kind: "project", name: "sample" }],
+			new AbortController().signal,
+			(r) => results.push(r),
+		);
+		return results;
+	};
+	const first = open(cwd, directory);
+	const session = await first.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = session.sessionPath!;
+	for (let i = 0; i < 21; i++) expect((await session.prompt(`turn-${i}`)).status).toBe("completed");
+	const start = session.readHistory()[0];
+	if (start.type !== "message" || !start.entryId) throw new Error("Missing committed first message");
+	const expected = await search(first, "turn-0");
+	expect(expected).toMatchObject([
+		{
+			session: { path, access: { readHistory: true } },
+			match: { field: "userMessage", entryId: start.entryId, snippet: "turn-0" },
+		},
+	]);
+	expect(expected[0].session).not.toHaveProperty("familyPath");
+	expect(live()).toHaveLength(2);
+	await first.close();
+	const runtime = open(cwd, directory);
+	expect((await search(runtime, "turn-0"))[0].match).toEqual(expected[0].match);
+	expect((await search(runtime, "result-21"))[0].match.field).toBe("assistantMessage");
+	const conversations = new conversationServices.DesktopConversationService(runtime, owners);
+	expect(await conversations.resolveSearchAccess(cwd, path, "family", "other")).toBeUndefined();
+	expect(await conversations.resolveSearchAccess(cwd, path, "other", "coding-agent")).toBeUndefined();
+	settings.projects = [];
+	expect(await search(runtime, "turn-0")).toEqual([]);
+	settings.projects.push({ path: cwd, name: "sample" });
+	await owners.register([
+		{
+			sessionPath: path,
+			owner: { kind: "agent-team", teamId: "team", teamSessionId: "s", role: "member" },
+			title: "member",
+			createdAt: 1,
+			updatedAt: 1,
+		},
+	]);
+	expect(await search(runtime, "turn-0")).toEqual([]);
+	await owners.removeByTeamSession("team", "s");
+	lease.abort();
+	expect(await search(runtime, "turn-0")).toEqual([]);
+	expect(live()).toHaveLength(0);
+	expect(allowedRoots.has(cwd)).toBe(false);
+	expect(calls).toHaveLength(21);
+}, 60000);
 
 it("桌面查看器离线不启写者，原会话重新运行后更新，转交 Team 或硬撤权立即清空", async () => {
 	const { workspace: cwd, open, calls, live, lease } = await fixture();

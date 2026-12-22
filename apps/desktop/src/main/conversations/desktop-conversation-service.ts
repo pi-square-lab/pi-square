@@ -22,6 +22,7 @@ import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.j
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
 import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
+import { readConfigSync } from "../config/desktop-config-store.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
@@ -422,11 +423,31 @@ export class DesktopConversationService {
 		sessionPath: string,
 		expectedManagedId?: string,
 	): Promise<RuntimeSessionAccess | undefined> {
+		const access = await this.checkSessionAccess(cwd, sessionPath, expectedManagedId);
+		if (access?.resume || access?.readHistory) allowProjectRoot(normalizeProjectCwd(cwd, resolve));
+		return access;
+	}
+
+	/** 检索不登记文件访问根，必须仍是已注册且未归档的同一项目和 Agent。 */
+	async resolveSearchAccess(cwd: string, path: string, id: string, agentId: string) {
+		const registered = () => readConfigSync().projects.some((project) => project.path === cwd);
+		if (!registered()) return;
+		const access = await this.checkSessionAccess(cwd, path, id, agentId);
+		return registered() ? access : undefined;
+	}
+
+	private async checkSessionAccess(
+		cwd: string,
+		sessionPath: string,
+		expectedManagedId?: string,
+		expectedAgentId?: string,
+	): Promise<RuntimeSessionAccess | undefined> {
 		if ((!isSshProjectUri(cwd) && !isAbsolute(cwd)) || !isAbsolute(sessionPath)) return;
 		const project = normalizeProjectCwd(cwd, resolve);
 		const path = resolve(sessionPath);
 		const managed = !path.endsWith(".jsonl") ? await this.runtime.resolveManagedSession?.(sessionPath) : undefined;
 		if (expectedManagedId !== undefined && (managed?.id !== expectedManagedId || managed.path !== path)) return;
+		if (expectedAgentId !== undefined && managed?.agentId !== expectedAgentId) return;
 		if (!path.endsWith(".jsonl") && (!managed || managed.cwd !== project || !managed.agentId)) return;
 		const directory = managed ? dirname(dirname(managed.familyPath)) : dirname(path);
 		const roots = resolveDesktopRuntimeSessionRoots().filter(
@@ -453,9 +474,7 @@ export class DesktopConversationService {
 			throw error;
 		}
 		if (!(await this.isUserSession(path))) return;
-		const access = await this.runtime.resolveSessionAccess(path);
-		if (access?.resume || access?.readHistory) allowProjectRoot(project);
-		return access;
+		return this.runtime.resolveSessionAccess(path);
 	}
 
 	/** 子会话、IM 与旧 JSONL 不一定属于项目根，但同样不能暴露 Team 会话。 */

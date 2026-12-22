@@ -12,6 +12,17 @@ it("清空默认会话只委托受保护的目录命令，不得绕过单条删�
 	expect(handler).toContain("clearDefaultSessions(");
 });
 
+it("搜索仅由窗口主帧发起，重载、崩溃及卸载均取消检索", () => {
+	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+	for (const action of ["start", "cancel"]) {
+		const start = source.indexOf(`ipcMain.handle(SESSION_SEARCH_CHANNELS.${action}`);
+		expect(start).toBeGreaterThan(0);
+		expect(source.slice(start, source.indexOf("\n\t});", start))).toContain("assertViewerOwner(event)");
+	}
+	const resets = source.match(/desktopSessionSearch\.reset\(webContents\)/g);
+	expect(resets).toHaveLength(3);
+});
+
 // registerSessionIpc 依赖完整 Electron 宿主；此处只验证进程边界，实际读取和订阅生命周期由 Worker 测试覆盖。
 it("keeps synchronous file history reads out of both preview and live viewer IPC", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");

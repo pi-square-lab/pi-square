@@ -21,6 +21,7 @@ import {
 	type DurableHostBinding,
 	type DurableProduct,
 	type DurableSessionInfo,
+	listBoundDurableSessions,
 	listDurableSessions,
 	readBoundDurableHistoryWindow,
 	readDurableHistory,
@@ -502,6 +503,13 @@ it("持锁 assembly 同步提供整族只读目录，Fork 后更新，关闭失�
 	await host.disposeSession("branch");
 	expect(branchRows).toThrow(/closed/);
 	expect((await listDurableSessions(directory)).find((row) => row.id === "branch")).toEqual(updated);
+	const selected = await listBoundDurableSessions(
+		directory,
+		{ cwd: directory, agentId: "product", revision: "r1" },
+		{ previewRootIds: [sessionId, "branch"] },
+	);
+	expect(selected.find((row) => row.id === sessionId)).toMatchObject({ firstMessage: "first", bound: true });
+	expect(selected.find((row) => row.id === "branch")).toEqual({ ...rows[1], bound: true });
 	await open(sessionId, root);
 	expect(run.assembly.familyRows()).toEqual(rows);
 	expect(rootRows).toThrow(/closed/);
