@@ -16,8 +16,7 @@
 //	    5. Return the live session.
 //
 //	Send:
-//	    Marshal command, write a single JSON line to stdin, register a
-//	    pending entry keyed by ID, wait on its channel.
+//	    Register the pending ID, write one JSON line, then wait on its channel.
 //
 //	Events:
 //	    Returned to the bridge as a read-only channel. The reader goroutine
@@ -40,7 +39,6 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"tengen-im-gateway/internal/hostclient"
@@ -77,8 +75,12 @@ type session struct {
 	exitMu sync.Mutex
 	exitOK bool
 
-	closeOnce sync.Once
-	closeErr  error
+	writeOnce   sync.Once
+	writeGate   chan struct{}
+	brokenInput bool // 仅在持有 writeGate 时访问；半帧后连退出命令也不能追加。
+	closing     atomic.Bool
+	closeOnce   sync.Once
+	closeErr    error
 
 	closeTimeout time.Duration
 }
@@ -111,13 +113,16 @@ func (s *session) Events() <-chan hostclient.AgentEvent { return s.events }
 
 // Send implements hostclient.HostSession. Generates an ID if cmd.ID is empty.
 func (s *session) Send(ctx context.Context, cmd hostclient.Command) (hostclient.Response, error) {
+	if err := ctx.Err(); err != nil {
+		return hostclient.Response{}, contextFailure(err, cmd.Type)
+	}
 	if cmd.ID == "" {
 		cmd.ID = "im-" + strconv.FormatUint(s.nextID.Add(1), 10)
 	}
 
 	respCh := make(chan hostclient.Response, 1)
 	s.pendingMu.Lock()
-	if s.pending == nil {
+	if s.pending == nil || s.closing.Load() {
 		s.pendingMu.Unlock()
 		return hostclient.Response{}, newHostFailure(
 			hostclient.FailureCodeClientClosed,
@@ -126,6 +131,10 @@ func (s *session) Send(ctx context.Context, cmd hostclient.Command) (hostclient.
 			"hostclient/local: session is closed",
 			nil,
 		)
+	}
+	if _, exists := s.pending[cmd.ID]; exists {
+		s.pendingMu.Unlock()
+		return hostclient.Response{}, newHostFailure(hostclient.FailureCodeInvalidRequest, commandPhase(cmd.Type), hostclient.FailureUserAction, "hostclient/local: command ID already pending", nil)
 	}
 	s.pending[cmd.ID] = respCh
 	s.pendingMu.Unlock()
@@ -136,7 +145,7 @@ func (s *session) Send(ctx context.Context, cmd hostclient.Command) (hostclient.
 		s.pendingMu.Unlock()
 	}()
 
-	if err := s.writeCommand(cmd); err != nil {
+	if err := s.writeCommand(ctx, cmd, false); err != nil {
 		return hostclient.Response{}, err
 	}
 
@@ -159,7 +168,13 @@ func (s *session) Send(ctx context.Context, cmd hostclient.Command) (hostclient.
 	}
 }
 
-func (s *session) writeCommand(cmd hostclient.Command) error {
+func (s *session) writeCommand(ctx context.Context, cmd hostclient.Command, shutdown bool) error {
+	if err := ctx.Err(); err != nil {
+		return contextFailure(err, cmd.Type)
+	}
+	if !shutdown && s.closing.Load() {
+		return closedInput(cmd.Type)
+	}
 	payload := map[string]any{
 		"id":   cmd.ID,
 		"type": cmd.Type,
@@ -183,7 +198,53 @@ func (s *session) writeCommand(cmd hostclient.Command) error {
 	}
 	raw = append(raw, '\n')
 
-	if _, err := s.stdin.Write(raw); err != nil {
+	// 在管道外排队，避免调用方已取消却仍在另一次长写入之后派发。
+	s.writeOnce.Do(func() { s.writeGate = make(chan struct{}, 1) })
+	select {
+	case s.writeGate <- struct{}{}:
+		defer func() { <-s.writeGate }()
+	case <-ctx.Done():
+		return contextFailure(ctx.Err(), cmd.Type)
+	case <-s.exited:
+		return closedInput(cmd.Type)
+	}
+	if err := ctx.Err(); err != nil {
+		return contextFailure(err, cmd.Type)
+	}
+	if s.brokenInput || (!shutdown && s.closing.Load()) {
+		return closedInput(cmd.Type)
+	}
+	select {
+	case <-s.exited:
+		return closedInput(cmd.Type)
+	default:
+	}
+	// 普通文件管道不一定支持写截止时间。只在已经进入写入且取消后仍不返回时
+	// 退休进程；部分帧不能安全重试。回调退出前不允许下一条命令占用该管道。
+	finished := make(chan struct{})
+	stopped := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(stopped)
+		select {
+		case <-finished:
+		case <-time.After(s.closeTimeout):
+			s.closing.Store(true)
+			if s.cmd != nil && s.cmd.Process != nil {
+				_ = s.cmd.Process.Kill()
+			}
+		}
+	})
+	n, err := s.stdin.Write(raw)
+	close(finished)
+	if !stop() {
+		<-stopped
+	}
+	if n != len(raw) && err == nil {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		s.brokenInput = true
+		s.closing.Store(true)
 		return newHostFailure(
 			hostclient.FailureCodeProcessIOFailed,
 			commandPhase(cmd.Type),
@@ -199,37 +260,36 @@ func (s *session) writeCommand(cmd hostclient.Command) error {
 // stdin and returns immediately without registering a pending channel.
 // Used for fire-and-forget host→agent commands like `host_response`,
 // which the agent consumes but does not echo back as a `response`.
-func (s *session) SendNoReply(_ context.Context, cmd hostclient.Command) error {
-	return s.writeCommand(cmd)
+func (s *session) SendNoReply(ctx context.Context, cmd hostclient.Command) error {
+	return s.writeCommand(ctx, cmd, false)
+}
+
+func closedInput(command string) error {
+	return newHostFailure(hostclient.FailureCodeClientClosed, commandPhase(command), hostclient.FailureRestartSession, "hostclient/local: session input closed", nil)
 }
 
 // Close implements hostclient.HostSession.
 func (s *session) Close() error {
 	s.closeOnce.Do(func() {
-		forcedKill := false
-		// Best-effort abort first; ignore errors because the subprocess
-		// may already be exiting.
-		_ = s.writeCommand(hostclient.Command{
-			ID:   "im-close-abort",
-			Type: hostclient.CommandTypeAbort,
-		})
-
-		// Closing stdin signals the rpc loop to exit (its readline returns).
-		_ = s.stdin.Close()
-
-		// Wait for graceful exit, then SIGKILL fallback.
-		select {
-		case <-s.exited:
-		case <-time.After(s.closeTimeout):
-			forcedKill = true
-			if s.cmd.Process != nil {
-				_ = s.cmd.Process.Signal(syscall.SIGKILL)
+		s.closing.Store(true)
+		// 写满的管道可能连 abort 都无法接收。先启动截止计时，再尝试正常退出；
+		// 强制终止只作用于本会话的子进程，仍须等待 Wait 的实际退出证据。
+		fired := make(chan struct{})
+		timer := time.AfterFunc(s.closeTimeout, func() {
+			defer close(fired)
+			if s.cmd != nil && s.cmd.Process != nil {
+				_ = s.cmd.Process.Kill()
 			}
-			<-s.exited
+		})
+		_ = s.writeCommand(context.Background(), hostclient.Command{ID: "im-close-abort", Type: hostclient.CommandTypeAbort}, true)
+		_ = s.stdin.Close()
+		<-s.exited
+		forcedKill := !timer.Stop()
+		if forcedKill {
+			<-fired
 		}
 
-		// Drain the events channel so any goroutine reading from it sees
-		// the close.
+		// 进程退出后不再接收新请求。
 		s.pendingMu.Lock()
 		s.pending = nil
 		s.pendingMu.Unlock()
