@@ -323,28 +323,32 @@ it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不�
 	await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
 	await first.capabilities.dispose();
 	await runtime.close();
-	const approved: string[] = [];
+	const approved: { family: string; allowed: boolean }[] = [];
 	runtime = await startCliTextRuntime({
 		...trusted,
 		projectCreate: { file: "answer.md", provision: false },
 		approve: async (item, family) => {
-			approved.push(family);
-			return (
+			const allowed =
 				family === "family" &&
 				item.target.startsWith("file:create:") &&
-				item.digest === operationDigest({ content: "CLI output" })
-			);
+				item.digest === operationDigest({ content: "CLI output" });
+			approved.push({ family, allowed });
+			return allowed;
 		},
 	});
 	const second = await open(["--session", path], "unused");
 	const request = { text: "approved", messageId: "create-cli" };
 	const original = await second.session.prompt(request);
 	expect(original.status).toBe("completed");
+	expect(approved).toEqual([{ family: "family", allowed: true }]);
+	expect(JSON.parse(received[3]).input).toContainEqual(
+		expect.objectContaining({ type: "function_call_output", call_id: "call_3", output: "created" }),
+	);
 	expect(await readFile(file, "utf8")).toBe("CLI output");
 	await rm(file);
 	expect((await second.session.prompt(request)).turnId).toBe(original.turnId);
 	await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
-	expect(approved).toEqual(["family"]);
+	expect(approved).toHaveLength(1);
 	expect(received).toHaveLength(4);
 }, 60000);
 
