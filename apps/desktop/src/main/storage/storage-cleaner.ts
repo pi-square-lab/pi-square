@@ -217,6 +217,7 @@ async function isUnchanged(candidate: StorageCandidate, realHome: string): Promi
 	const parent = dirname(target);
 	try {
 		if (!(await isRealDirectory(target))) return false;
+		if (candidate.owner && (await hasProtectedSessionStorage(target, "artifacts"))) return false;
 		if (candidate.kind === "python-venv") return (await lstat(join(target, "pyvenv.cfg"))).isFile();
 		if (candidate.kind !== "dependencies" && candidate.kind !== "build-output") return true;
 		const siblings = new Set(await readdir(parent));

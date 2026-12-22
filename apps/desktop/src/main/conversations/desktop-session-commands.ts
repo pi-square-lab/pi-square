@@ -91,7 +91,7 @@ export function createDesktopSessionCommands(deps: DesktopSessionCommandsDepende
 			if (
 				cwd &&
 				isConversationWorkspaceDirEntry(dirname(cwd), basename(cwd)) &&
-				!(await hasProtectedSessionStorage(cwd))
+				!(await hasProtectedSessionStorage(cwd, "artifacts"))
 			) {
 				await removeDirectory(resolve(cwd)).catch((error: unknown) => {
 					log.error("failed to remove conversation sub cwd", cwd, error);

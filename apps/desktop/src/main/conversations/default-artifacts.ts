@@ -1,5 +1,6 @@
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { isManagedStorageMarker } from "./session-directory-protection.js";
 import { isSessionWorkspaceName } from "./session-paths.js";
 
 function within(root: string, path: string) {
@@ -32,10 +33,6 @@ async function clawSessionBusy(root: string) {
 	}
 }
 
-// 显式绑定的目录不一定叫 .tengen/sessions。按存储标记保留整个混合根，
-// 包括同目录的旧会话、相邻文件和未完成发布的预留；不凭单独的 .sqlite 扩展名判断。
-const managedMarker =
-	/^(?:[a-f0-9]{64}\.pi|\.(?:session-admission|creating|offline)-[a-f0-9]{64}.*|physical-operations(?:\.identity)?)$/i;
 const datedWorkspace = /^\d{4}-\d{2}-\d{2}$/;
 
 /** 保留每层会话元数据；目录只在清理后确认为空时移除，不递归删除检查后新出现的内容。 */
@@ -63,7 +60,7 @@ export async function clearDefaultArtifacts(
 		journal = false,
 	): Promise<"running" | "kept" | "removed"> {
 		const entries = await readdir(dir, { withFileTypes: true });
-		if (entries.some((entry) => managedMarker.test(entry.name))) return "kept";
+		if (entries.some((entry) => isManagedStorageMarker(entry.name))) return "kept";
 		for (const entry of entries) {
 			const name = entry.name.toLowerCase();
 			if (

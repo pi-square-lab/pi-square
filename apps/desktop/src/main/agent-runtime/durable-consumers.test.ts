@@ -1614,6 +1614,29 @@ it("受管项目暂停并关闭宿主后，删除项目不得绕过族保护", a
 	expect(await service.listProjects()).toMatchObject([{ id: project.id }]);
 }, 20000);
 
+it.each(["deleteProject", "resetProject", "deleteTask", "deleteAllTasks", "retryTask"] as const)(
+	"批次 %s 保留任务工作区内的嵌套会话和任务登记",
+	async (action) => {
+		const { service, project, task, open, calls } = await batchFixture();
+		open();
+		const store = join(task.cwd, "child", ".tengen", "sessions", "unknown.pi");
+		await mkdir(store, { recursive: true });
+		const marker = join(store, "writer.lock");
+		await writeFile(marker, "kept");
+		const result =
+			action === "deleteTask" || action === "retryTask"
+				? service[action](project.id, task.id)
+				: service[action](project.id);
+		await expect(result).rejects.toMatchObject({ code: "BATCH_PROJECT_SESSION_PROTECTED" });
+		expect(await readFile(marker, "utf8")).toBe("kept");
+		expect(await service.listProjects()).toMatchObject([
+			{ id: project.id, tasks: [{ id: task.id, status: "pending" }] },
+		]);
+		expect(calls).toHaveLength(0);
+	},
+	20000,
+);
+
 it("未登记的会话目录阻止项目删除和重置，空项目仍可正常删除", async () => {
 	const { service, project, directory, open } = await batchFixture();
 	open();

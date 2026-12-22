@@ -61,6 +61,17 @@ describe("desktop session commands", () => {
 		expect(calls.filter((call) => call.startsWith("rm "))).toEqual([]);
 	});
 
+	it("删除单个对话后保留工作区内另一个项目的会话", async () => {
+		const sub = join(DEFAULT_CONVERSATION_CWD, "abbaabba-1d2a-4e0b-9c1a-2f3e4d5c6b7a");
+		const nested = join(sub, "project", ".tengen", "sessions", "family.pi");
+		await mkdir(nested, { recursive: true });
+		await writeFile(join(nested, "session.sqlite"), "nested");
+		const { commands, calls, deleted } = setup(sub);
+		await commands.delete("/s/original.jsonl");
+		expect(deleted[0]("/s/original.jsonl")).toBe(true);
+		expect(calls.filter((call) => call.startsWith("rm "))).toEqual([]);
+	});
+
 	it("keeps a project's directory and lists the change under the project", async () => {
 		const { commands, calls, events } = setup("/code/tengen");
 		await commands.delete("/s/a.jsonl");

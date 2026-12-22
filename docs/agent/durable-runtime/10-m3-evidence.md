@@ -430,6 +430,12 @@ pnpm run test:changed --base origin/dev
 
 现在默认项目清理只逐项移除产物，保留会话存储、预留和收据。两种目录下真实 Host 与 Worker 在空闲但未交锁时均阻止清理，关闭后产物删除、原库字节不变，原路径重开重提得到相同 Turn 且 HTTP 仍为 1，续问后为 2。Claw 使用锁文件夹具，不接真实账号；仅在根和顶层检查独立锁，不承诺阻止检查后发生的跨进程竞争。未操作用户目录、系统废纸篓或实际窗口，`e265763c` 测试包不含这次清理修复。
 
+## 嵌套项目与独立存储
+
+`47ceb247` 后先在临时目录复现 12 项失败：[单条删除](../../../apps/desktop/src/main/conversations/desktop-session-commands.test.ts)原第 72 行仍请求回收 UUID 工作区；[批次](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)原第 1625 行删除、重置项目，删除单项、全部任务及重试均返回 `accepted`；[设置页](../../../apps/desktop/src/main/storage/storage-service.test.ts)原第 222、233 行回收项目返回 `null`，依赖、虚拟环境、构建目录扫描后新增预留仍可清理。首次修复遗漏顶层元数据内其他目录，原第 229 行另两例仍可移走。现保留任务登记和锁标记，拒绝时没有模型请求；原有普通 JSONL 项目、空批次及闲置依赖仍可回收。`check:quick`、`check` 通过，9 路径定向影响测试直接 129 项、关联 326 项通过，2 项跳过。
+
+[归档](../../../apps/desktop/src/main/ipc/project-export.test.ts)原第 85、108 行对独立库、离线副本、预留、收据标记和收据目录均允许导出和导入，10 项失败。改用共享标记后 30 项 ZIP 测试通过。仅在项目树内按目录项识别，非完整底层数据库鉴定；扫描后仍需复核，未提供跨进程锁、实际废纸篓或原生对话框验证。
+
 ## 普通项目归档边界
 
 `831c60c0` 后以[项目 IPC 合同测试](../../../apps/desktop/src/main/ipc/project-export.test.ts)使用真实临时目录与 ZIP，替代原生对话框、配置和授权边界。原 13 项中 12 项失败，普通批次往返通过。原第 74 行主库已入包、写锁未入包；第 77 行仍返回 `saved: true`，第 88 行导入仍返回新项目。原实现只改写 JSONL 与批次路径，不能保全物理族。

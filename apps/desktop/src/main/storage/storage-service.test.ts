@@ -215,6 +215,36 @@ describe("删除整个项目", () => {
 		},
 	);
 
+	it.each([
+		"nested/.tengen/sessions/task/session.sqlite",
+		`store/${"f".repeat(64)}.pi/session.sqlite`,
+		"nested/.TENGEN/sessions/.creating-id/marker",
+		`.tengen/batch/records/${"a".repeat(64)}.pi/session.sqlite`,
+		".tengen/other/physical-operations.identity",
+		".tengen/sessions/physical-operations.identity",
+	])("不把嵌套存储 %s 随整个项目移走", async (path) => {
+		const service = createService();
+		await service.scan();
+		await write(`workspace/app/${path}`);
+		expect(await service.trashOwner("workspace/app")).toBe("not-allowed");
+		expect(trashed).toEqual([]);
+		expect(existsSync(join(home, "workspace/app", path))).toBe(true);
+	});
+
+	it.each(["conversation/idle/node_modules", "workspace/py/.venv", "workspace/app/dist"])(
+		"不回收扫描后含嵌套会话预留的 %s",
+		async (target) => {
+			const service = createService();
+			const id = byPath((await service.scan()).candidates, target)!.id;
+			const pending = `${target}/nested/.tengen/sessions/.session-admission-key/owner`;
+			await write(pending);
+			const result = await service.clean([id], "agent");
+			expect(result.items[0]).toMatchObject({ ok: false, reason: "changed" });
+			expect(existsSync(join(home, pending))).toBe(true);
+			expect(byPath((await service.scan()).candidates, target)).toBeUndefined();
+		},
+	);
+
 	it("清理上一项时新启动的批次仍能阻止下一项被回收", async () => {
 		const roots: string[] = [];
 		const service = createService(roots, () => roots.push(join(home, "workspace/app")));
@@ -228,6 +258,8 @@ describe("删除整个项目", () => {
 		expect(existsSync(join(home, paths[1]))).toBe(true);
 	});
 	it("移到废纸篓并留下记录，之后的结果里不再出现", async () => {
+		await write("workspace/app/.tengen/sessions/native.conversation.jsonl");
+		await write("workspace/app/.tengen/sessions/agent-modes.json");
 		const service = createService();
 		await service.scan();
 		expect(await service.trashOwner("workspace/app")).toBeNull();

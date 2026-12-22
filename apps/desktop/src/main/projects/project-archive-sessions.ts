@@ -1,9 +1,11 @@
 import { posix } from "node:path";
 import { isManagedBatchSessionPath } from "../batch-tasks/batch-session-path.js";
+import { isManagedStorageMarker } from "../conversations/session-directory-protection.js";
 
 /** 项目 ZIP v1 只能改写 JSONL 路径，不能迁移受管存储、锁或单独的批次绑定。 */
 export function isPortableProjectEntry(path: string, directory: boolean, read: () => Buffer): boolean {
 	const parts = posix.normalize(path.replaceAll("\\", "/")).toLowerCase().split("/").filter(Boolean);
+	if (parts.some(isManagedStorageMarker)) return false;
 	for (let index = 0; index < parts.length; index++) {
 		if (parts[index] !== ".tengen") continue;
 		if (parts[index + 1] === "task-states.json" && index + 2 === parts.length && !directory)

@@ -58,6 +58,11 @@ async function file(name: string, content: string) {
 }
 const family = `${"a".repeat(64)}.pi`;
 const cases = [
+	[`custom/records/${family}/session.sqlite`, "separate"],
+	[`.tengen/other/.offline-${"b".repeat(64)}.retired-copy/source.sqlite`, "scratch"],
+	[`records/.session-admission-${"d".repeat(64)}/id`, "reserved"],
+	["project/store/physical-operations.identity", "identity"],
+	["project/store/physical-operations/receipts.sqlite", "receipts"],
 	[`.tengen/sessions/${family}/session.sqlite`, "db"],
 	[`.tengen/sessions/task/${family}/session.sqlite-wal`, "wal"],
 	[".tengen/sessions/.session-admission-key", "pending"],
@@ -74,7 +79,7 @@ const cases = [
 
 it.each(cases)("普通项目导出不会打包受管内容 %s 或替换原 ZIP", async (name, content) => {
 	await file(name, content);
-	if (name.endsWith("/session.sqlite")) await file(`.tengen/sessions/${family}/writer.lock`, "");
+	if (name.endsWith("/session.sqlite")) await file(`${dirname(name)}/writer.lock`, "");
 	await writeFile(host.zip, "previous");
 	const result = await save();
 	expect(result).toEqual({ error: { code: "unsupported-type", message: "projectArchive.exportUnavailable" } });

@@ -10,6 +10,7 @@ import {
 	type StorageOwnerTree,
 	type StorageScan,
 } from "../../shared/storage.js";
+import { isSessionStorageEntry } from "../conversations/session-directory-protection.js";
 import {
 	BUILD_MANIFESTS,
 	BUILD_OUTPUT_NAMES,
@@ -88,11 +89,12 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		return stat.blocks > 0 ? stat.blocks * 512 : stat.size;
 	}
 
-	function measure(path: string): number {
+	function measure(path: string, onSessionStorage?: () => void): number {
 		let bytes = 0;
 		const pending = [path];
 		for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
 			for (const entry of entriesOf(abs(current))) {
+				if (onSessionStorage && isSessionStorageEntry(entry.name)) onSessionStorage();
 				const child = `${current}/${entry.name}`;
 				if (entry.isDirectory()) pending.push(child);
 				else {
@@ -134,7 +136,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 				continue;
 			}
 			// 版本库与会话数据只计体积，里面永远不产生候选。
-			if (entry.name === ".git" || entry.name === ".tengen") {
+			if (entry.name === ".git" || isSessionStorageEntry(entry.name)) {
 				const size = measure(child);
 				bytes += size;
 				if (size > 0) nodes.push({ name: entry.name, bytes: size, directory: true });
@@ -154,10 +156,13 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 				}
 				continue;
 			}
-			const childBytes = measure(child);
+			let protectedStorage = false;
+			const childBytes = measure(child, () => {
+				protectedStorage = true;
+			});
 			bytes += childBytes;
 			if (childBytes > 0) nodes.push({ name: entry.name, bytes: childBytes, directory: true });
-			if (childBytes < MIN_REVIEW_BYTES) continue;
+			if (protectedStorage || childBytes < MIN_REVIEW_BYTES) continue;
 			addCandidate(owner.candidates, {
 				...found,
 				group: owner.group,
@@ -225,7 +230,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 				if (stat) bytes += fileBytes(stat);
 				continue;
 			}
-			if (entry.name === ".tengen") {
+			if (isSessionStorageEntry(entry.name)) {
 				bytes += measure(path);
 				continue;
 			}

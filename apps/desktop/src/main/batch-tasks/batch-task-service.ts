@@ -203,6 +203,10 @@ async function assertProjectSessionsRemovable(project: BatchProject): Promise<vo
 		throw protectedSessionError(project.id);
 }
 
+async function taskStorageProtected(projectId: string, task: BatchTask): Promise<boolean> {
+	return (await hasBatchTaskRoot(projectId, task.id)) || (await hasProtectedSessionStorage(task.cwd, "artifacts"));
+}
+
 export class BatchTaskService {
 	// 默认组合根仍返回共享 RuntimeHost；受管嵌入者按任务选择已签发的独占实例。
 	constructor(private readonly getRuntime: (task: Readonly<BatchTask>) => BatchRuntime) {}
@@ -332,7 +336,7 @@ export class BatchTaskService {
 
 	async deleteTask(projectId: string, taskId: string): Promise<BatchTaskCommandResult> {
 		const { task } = await this.requireTask(projectId, taskId);
-		const reserved = isManagedBatchSessionPath(task.sessionPath) || (await hasBatchTaskRoot(projectId, taskId));
+		const reserved = isManagedBatchSessionPath(task.sessionPath) || (await taskStorageProtected(projectId, task));
 		if (isTaskRunning(taskId)) {
 			throw new BatchTaskServiceError("BATCH_TASK_RUNNING", "运行中的任务不能删除，请先停止任务。", {
 				projectId,
@@ -351,7 +355,7 @@ export class BatchTaskService {
 		const targets = project.tasks.filter((task) => !isTaskRunning(task.id));
 		// 先检查整批，避免删除一半才遇到受保护的会话。
 		for (const task of targets) {
-			if (isManagedBatchSessionPath(task.sessionPath) || (await hasBatchTaskRoot(projectId, task.id)))
+			if (isManagedBatchSessionPath(task.sessionPath) || (await taskStorageProtected(projectId, task)))
 				throw protectedSessionError(projectId);
 		}
 		if (targets.some((task) => isTaskRunning(task.id))) throw protectedSessionError(projectId);
@@ -582,7 +586,7 @@ export class BatchTaskService {
 		}
 		// 首次改名尚未结束就停止时，入口快照仍是 pending；中止写回的身份才是清理依据。
 		const latest = await getTaskState(projectId, task.id);
-		if (await hasBatchTaskRoot(projectId, task.id)) throw protectedSessionError(projectId);
+		if (await taskStorageProtected(projectId, task)) throw protectedSessionError(projectId);
 		await this.deleteSessionIfPresent(latest?.sessionPath ?? task.sessionPath, runtime);
 		await deleteTaskState(projectId, task.id);
 		await resetTaskFiles(projectId, task.id);
