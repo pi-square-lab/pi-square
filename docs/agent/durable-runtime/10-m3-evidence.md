@@ -341,6 +341,15 @@ pnpm run test:changed --base origin/dev
 
 本轮 `git diff --check`、`check:quick`、`check`、Desktop `test:impact`（直接 2、关联 44 文件次）通过；核对 10 份文档的 278 个本地引用与 120 个目标。
 
+## 手机断连与桌面审批
+
+在 `0efb6a6a` 后，[受管联测](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)通过两端 `RemoteConnection`、`DesktopRemoteDeviceHub`、镜像和真实 Host / Worker 传递请求。使用内存传输、回环模型和隔离目录；离线宽限期置零，以确认最后一条链路断开、镜像释放后才从原事件水位恢复。
+
+- 手机离线时桌面批准一次，重连后按原会话键读取历史及 `tool.result`。移动已生成文件、关闭宿主后按原消息 ID 重提，仍返回原轮次，不补写；总计一次授权、两次模型调用。
+- 审批中重连并从手机中止，只收到一次 `turn_end` 与一次 `aborted`，事件序号连续，无手机答题事件。桌面迟到的允许不写文件，总计一次模型调用。
+
+两条定向路径、`check:quick`、`check` 与 Desktop `test:impact`（受管消费者完整测试文件）通过。只验证手机查看、中止与桌面审批的组合；没有向手机委托沙盒审批，未验证移动应用实机或主动发起交互轮次。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

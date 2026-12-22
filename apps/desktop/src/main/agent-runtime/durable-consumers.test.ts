@@ -6,7 +6,17 @@ import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { loadSkillsFromDir, type Skill } from "@tengen/coding-agent/resources";
-import type { RemoteRequest } from "@tengen/remote-control";
+import {
+	FakeTransport,
+	generateIdentityKeyPair,
+	RemoteConnection,
+	type RemoteEvent,
+	type RemoteRequest,
+	readMessageEvent,
+	readSessionState,
+	readSessionSummaries,
+	readTranscriptEntries,
+} from "@tengen/remote-control";
 import type { DurableChild, DurableSupervisor } from "@tengen/runtime-node/durable";
 import { createNodeResourceAccess } from "@tengen/runtime-node/host";
 import * as atomic from "@tengen/toolkit/atomic-write";
@@ -24,7 +34,9 @@ import type { BatchTask } from "../batch-tasks/batch-task-storage.js";
 import * as conversationServices from "../conversations/desktop-conversation-service.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
+import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-hub.js";
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
+import { toRemoteError } from "../remote-control/remote-error-mapping.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -1585,7 +1597,7 @@ it.each([
 	15000,
 );
 
-function mirrorFor(runtime: DesktopRuntimeHost, cwd: string) {
+function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemoteDeviceHub) {
 	const terminal: { key: string | undefined; result: string }[] = [];
 	const events: unknown[] = [];
 	const unused = async (): Promise<never> => {
@@ -1601,6 +1613,7 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string) {
 		conversationLabel: "Conversation",
 		isConversationCwd: () => false,
 		emit: async (name, payload, key) => {
+			if (hub) return hub.broadcast(name, payload, key);
 			events.push(payload);
 			if (!payload || typeof payload !== "object") return;
 			if (name === "session.message" && "kind" in payload && payload.kind === "turn_end")
@@ -1651,6 +1664,143 @@ it("手机打开受管历史后收到桌面正常和失败终态各一次，随�
 	expect(terminal).toEqual(["turn_end", "completed", "turn_end", "error"].map((result) => ({ key, result })));
 }, 30000);
 
+// 使用正式设备路由与会话协议，只将传输介质替换为进程内链路。
+function mobileLink(runtime: DesktopRuntimeHost, cwd: string) {
+	const mobileIdentity = generateIdentityKeyPair();
+	const desktopIdentity = generateIdentityKeyPair();
+	const capabilities = { chat: true, sessionRead: true };
+	const events: RemoteEvent[] = [];
+	let mirror: DesktopRemoteMirror | undefined;
+	let ready: Promise<void> | undefined;
+	const hub = new DesktopRemoteDeviceHub(
+		{
+			onDeviceOnline() {
+				mirror = mirrorFor(runtime, cwd, hub).mirror;
+				ready = mirror.start();
+			},
+			onDeviceOffline() {
+				mirror?.stop();
+				mirror = undefined;
+			},
+			handleRequest: async (_, request) => {
+				if (!mirror) throw new Error("No mobile mirror");
+				return mirror.handleRequest(request);
+			},
+			toRemoteError,
+		},
+		{ offlineGraceMs: 0 },
+	);
+	onTestFinished(() => hub.dropAll());
+	return async () => {
+		const client = new FakeTransport();
+		const server = new FakeTransport();
+		client.connectPeer(server);
+		const phone = new RemoteConnection(client, {
+			role: "mobile",
+			deviceId: "phone",
+			deviceName: "Phone",
+			capabilities,
+			identity: mobileIdentity,
+			expectedPeerIdentityKey: desktopIdentity.publicKey,
+			resumeFrom: events.at(-1)?.sequence,
+		});
+		const desktop = new RemoteConnection(server, {
+			role: "desktop",
+			handshake: "accept",
+			deviceId: "desktop",
+			deviceName: "Desktop",
+			capabilities,
+			identity: desktopIdentity,
+			expectedPeerIdentityKey: mobileIdentity.publicKey,
+			journal: hub.journalFor("phone"),
+		});
+		hub.attach("phone", { channel: "lan", connection: desktop });
+		phone.onEvent((event) => {
+			if (event.type === "remote-event") events.push(event.event);
+		});
+		onTestFinished(async () => {
+			await phone.close();
+			await desktop.close();
+		});
+		await desktop.connect();
+		await phone.connect();
+		await expect.poll(() => hub.isOnline("phone") && phone.getSnapshot().state === "online").toBe(true);
+		await ready;
+		const [row] = readSessionSummaries(await phone.request("session.list"));
+		const key = row.id;
+		const request = (method: RemoteRequest["method"], payload?: unknown) => phone.request(method, payload, key);
+		return {
+			key,
+			request,
+			events,
+			async disconnect() {
+				await phone.close();
+				await expect.poll(() => hub.isOnline("phone")).toBe(false);
+			},
+		};
+	};
+}
+
+it("手机断开期间桌面批准一次，重连取回工具结果，冷重提不补写", async () => {
+	const { workspace: cwd, open, calls } = await fixture(true);
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = session.sessionPath!;
+	const gate = new EventEmitter();
+	const approval = once(gate, "approval");
+	const targets: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (request) => {
+			targets.push(request.resolvedTarget!);
+			gate.emit("approval");
+			await once(gate, "allow");
+			return "allow_once";
+		}),
+	);
+	const connect = mobileLink(runtime, cwd);
+	const first = await connect();
+	await first.request("session.open");
+	const input = { messageId: "approved-on-desktop", text: "create" };
+	const pending = session.prompt(input);
+	try {
+		await approval;
+		await first.disconnect();
+	} finally {
+		gate.emit("allow");
+	}
+	const original = await pending;
+	expect(original.status).toBe("completed");
+	const output = join(cwd, "answer.txt");
+	expect(await readFile(output, "utf8")).toBe("generated");
+	const second = await connect();
+	expect(second.key).toBe(first.key);
+	expect(await second.request("session.open")).toMatchObject({ state: { status: "idle" } });
+	const history = readTranscriptEntries(await second.request("session.history"));
+	expect(history).toMatchObject([
+		{ kind: "user", text: "create" },
+		{ kind: "assistant", toolCalls: [{ toolName: "create_project_file", isError: false }] },
+		{ kind: "assistant", text: "result-2" },
+	]);
+	const tool = history[1];
+	if (tool.kind !== "assistant") throw new Error("Missing mobile tool result");
+	expect(await second.request("tool.result", { toolCallId: tool.toolCalls[0].toolCallId })).toMatchObject({
+		toolName: "create_project_file",
+		isError: false,
+	});
+	await second.disconnect();
+	await runtime.close();
+	await rename(output, join(cwd, "saved.txt"));
+	const next = open(cwd, directory);
+	const restored = await next.createConversation({ cwd, sessionPath: path, executionMode: "sandbox" });
+	expect((await restored.prompt(input)).turnId).toBe(original.turnId);
+	expect(existsSync(output)).toBe(false);
+	expect(calls).toHaveLength(2);
+	expect(targets).toEqual([output]);
+}, 30000);
+
 it("手机重连后中止桌面审批等待，迟到的允许不执行写入", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);
 	const directory = join(cwd, ".tengen", "sessions");
@@ -1669,19 +1819,44 @@ it("手机重连后中止桌面审批等待，迟到的允许不执行写入", a
 			return "allow_once";
 		}),
 	);
+	const connect = mobileLink(runtime, cwd);
+	const first = await connect();
+	await first.request("session.open");
 	const pending = session.prompt("request-write");
 	await reached;
 	try {
-		const { mirror, request } = mirrorFor(runtime, cwd);
-		await mirror.start();
-		const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
-		expect(mirror.diagnostics().liveSessionCount).toBe(1);
-		expect(await request("session.open", sessions[0].id)).toMatchObject({ state: { status: "running" } });
-		expect(await request("session.history", sessions[0].id, { limit: 40 })).toMatchObject({
-			state: { status: "running" },
-		});
-		await request("session.abort", sessions[0].id);
+		await expect
+			.poll(() =>
+				first.events.some((e) => e.name === "session.state" && readSessionState(e.payload).status === "running"),
+			)
+			.toBe(true);
+		await first.disconnect();
+		const second = await connect();
+		expect(second.key).toBe(first.key);
+		expect(await second.request("session.open")).toMatchObject({ state: { status: "running" } });
+		const page = await second.request("session.history", { limit: 40 });
+		expect(readTranscriptEntries(page)[0]).toMatchObject({ kind: "user", text: "request-write" });
+		expect(page).toMatchObject({ state: { status: "running" } });
+		await expect(second.request("session.abort")).resolves.toEqual({ aborted: true });
 		await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+		const { events, key } = second;
+		await expect
+			.poll(() =>
+				events.filter(
+					(e) =>
+						e.sessionId === key && e.name === "session.state" && readSessionState(e.payload).status === "aborted",
+				),
+			)
+			.toHaveLength(1);
+		expect(
+			events.filter(
+				(e) =>
+					e.sessionId === key && e.name === "session.message" && readMessageEvent(e.payload)?.kind === "turn_end",
+			),
+		).toHaveLength(1);
+		expect(events.map((e) => e.sequence)).toEqual(events.map((_, i) => i + 1));
+		expect(events.some((e) => e.name === "session.input")).toBe(false);
+		await second.disconnect();
 	} finally {
 		try {
 			if (runtime.getRunningSessionPaths().length) await runtime.abort("family");
