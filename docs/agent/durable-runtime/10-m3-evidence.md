@@ -350,10 +350,20 @@ pnpm run test:changed --base origin/dev
 
 两条定向路径、`check:quick`、`check` 与 Desktop `test:impact`（受管消费者完整测试文件）通过。只验证手机查看、中止与桌面审批的组合；没有向手机委托沙盒审批，未验证移动应用实机或主动发起交互轮次。
 
+## 远程任务归属与退出证据
+
+[跨进程联测](../../../packages/runtime-ssh/src/durable-remote-command.test.ts)由真实 Node 子进程以 Worker 角色发出 `operation.start/get/cancel`，测试进程运行 Host 端、SQLite 收据、已注册的后台命令工具和会话任务存储。命令与目录固定在 Host；只在本机模拟审批裁决、SSH Helper 的进程通道和普通 SSH / WSL 的执行器。未连接外部主机、未启用生产远程路由，也不等同于完整 Pi 会话和独立 Host 同时重启。
+
+- Helper 日志断开后从原偏移续读，强退请求进程，新代先查到 `running`。完成路径偏移为 `0,3,3,6`，输出为 `onetwo`。停止回执丢失时新通道只查同一任务，启动和停止各一次；硬撤权后新代不可取结果或重新启动。
+- 普通 SSH / WSL 已派发却没有退出回执时，原键查询、取消和重提均为 `unknown`，变更目标拒绝，每个场景只派发一次。不能从本机通道关闭推断远端进程停止。
+- 旧实现经注册工具在原第 227 行把已退出任务的 `succeeded` 记成了 `cancelled`。[监督器回归](../../../packages/runtime-ssh/src/ssh-command-supervision.test.ts)原第 82 行把退出码 0 和 7 都交付为 `undefined`，第 101 行在已有退出记录时仍发出 `proc.kill`；[后台任务回归](../../../packages/runtime-node/test/coding-suite/command/background-command-lifecycle.test.ts)原第 244 行把两种结果都记为 `killed`。只修退出码时联测原第 230 行仍缺最后两次读取。现在仅在发出停止命令前已核实退出时保留真实结果，按原偏移与解码状态收尾；日志超时、身份或退出码冲突时保留未核实记录。原本地调用不变。
+
+`runtime-node` 与 `runtime-ssh` 构建、`check:quick`、`check`、`git diff --check` 和 `test:impact` 通过（Node 1 + 36、SSH 2 + 4，共 43 文件次）。核对四份变更文档的 147 个本地引用与 75 个目标。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
 
-1. 原 Kernel 仍为默认。单 Host 固定池、受限工具、真实双轮及无附件 IM 文本不能替代生产产品装配。还需原插件、Skill、Hook 与完整工具跨进程组合，Scheduler 执行及完整 Batch、知识任务，手机主动发起模型轮次与跨端审批、IM 附件、远程断连恢复联合验收。现有单项 SSH、WSL、MCP 和桌面审批合同不是上述联测。同步视图首次打开仍为全量，超大消息和长时间资源增长没有充分证据。
+1. 原 Kernel 仍为默认。单 Host 固定池、受限工具、真实双轮及无附件 IM 文本不能替代生产产品装配。还需原插件、Skill、Hook 与完整工具跨进程组合，Scheduler 执行及完整 Batch、知识任务，手机主动发起模型轮次与跨端审批、IM 附件，以及完整受管远程会话的断连恢复。远程命令与收据联测不代表完整会话接管。同步视图首次打开仍为全量，超大消息和长时间资源增长没有充分证据。
 2. 用户已授权**仅在可回收的隔离环境**按[安装烟测说明](../../../apps/desktop/scripts/README.md)执行 Windows 安装、升级、旧进程身份与回退。未检测到 Windows Sandbox 或 Inno Setup 6；本机存在 Hyper-V 组件，但 `Get-VM` 返回权限不足，不能确认有专用且允许销毁的测试机。未提权、未在日常系统安装。S6 只验证原格式共存、临时备份还原及隔离回退；不承诺可写导入、永久备份、任意外部操作恰好一次或网络盘并发安全。
 3. **回退**：停止显式分配、重启与新建，退休交互，按原键核实外部效果；确认 Worker 退出、写权释放，再收尾 Host。配套替换控制端、Host 与 Worker；`a4f4257` 仅为收尾前代码对照，不是降级工具。保留原库、相邻文件、预留、操作收据与外部制品。已有会话按格式继续，不能证明兼容时只读保护。不得盲删、自动重发、重置身份或进入 S7。

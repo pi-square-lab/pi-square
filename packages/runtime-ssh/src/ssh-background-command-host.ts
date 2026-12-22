@@ -133,34 +133,50 @@ async function startRemoteTask(helper: SshHelperClient, options: SpawnBackground
 	}
 }
 
+interface RemoteOutput {
+	status: HelperTaskStatus;
+	offset: number;
+	readonly normalizer: ReturnType<typeof createTerminalOutputStreamNormalizer>;
+}
+
 function superviseThroughHelper(
 	connection: SshConnection,
 	initialHelper: SshHelperClient,
 	options: SpawnBackgroundCommandProcessOptions,
 ): BackgroundCommandProcess {
-	let task: HelperTaskStatus | undefined;
+	let output: RemoteOutput | undefined;
+	let finishingOutput = false;
 	let settled = false;
 	const reading = new AbortController();
 	const stopping = new AbortController();
 	let deadline = setTimeout(() => finish(unverifiable()), SPAWN_TIMEOUT_MS);
 	deadline.unref?.();
 
-	function finish(error?: Error, exitCode?: number) {
+	function finish(error?: Error, exitCode?: number, evidence?: "before-stop") {
 		if (settled) return;
 		settled = true;
 		clearTimeout(deadline);
 		reading.abort();
 		stopping.abort();
 		if (error) options.onError(error);
+		else if (evidence) options.onExit(exitCode, evidence);
 		else options.onExit(exitCode);
 	}
 
-	async function terminate(started: HelperTaskStatus) {
+	async function terminate(progress: RemoteOutput) {
 		// 超时后才拿到 id：仍按原身份尝试清理，但不能改写已经交付的失败。
 		const signal = settled ? AbortSignal.timeout(STOP_TIMEOUT_MS) : stopping.signal;
 		try {
-			await stopRemoteTask(connection, initialHelper, started, signal);
-			finish();
+			const prior = await stopRemoteTask(connection, initialHelper, progress.status, signal);
+			if (!prior) return finish();
+			if (settled || signal.aborted) return;
+			progress.status = prior.status;
+			// 旧读取已退休，只按最后实际交付的字节位置继续。未读完前不能删除日志。
+			const code =
+				progress.offset < prior.status.outputSize
+					? await readRemoteTask(connection, prior.helper, progress, options.onOutput, signal)
+					: completeOutput(prior.helper, progress, options.onOutput, signal);
+			finish(undefined, code, "before-stop");
 		} catch {
 			finish(unverifiable());
 		}
@@ -168,12 +184,12 @@ function superviseThroughHelper(
 
 	void startRemoteTask(initialHelper, options).then(
 		(started) => {
-			task = started;
-			if (reading.signal.aborted) return terminate(started);
+			output = { status: started, offset: 0, normalizer: createTerminalOutputStreamNormalizer("ansi") };
+			if (reading.signal.aborted) return terminate(output);
 			clearTimeout(deadline);
-			return readRemoteTask(connection, initialHelper, started, options.onOutput, reading.signal).then(
+			return readRemoteTask(connection, initialHelper, output, options.onOutput, reading.signal).then(
 				(code) => {
-					if (!reading.signal.aborted) finish(undefined, code);
+					if (!reading.signal.aborted) finish(undefined, code, finishingOutput ? "before-stop" : undefined);
 				},
 				() => {
 					if (!reading.signal.aborted) finish(unverifiable());
@@ -186,12 +202,17 @@ function superviseThroughHelper(
 
 	return {
 		stop() {
-			if (settled || reading.signal.aborted) return;
-			reading.abort();
+			if (settled || reading.signal.aborted || finishingOutput) return;
 			clearTimeout(deadline);
 			deadline = setTimeout(() => finish(unverifiable()), STOP_TIMEOUT_MS);
 			deadline.unref?.();
-			if (task) void terminate(task);
+			// 已核实退出后只剩日志收尾；沿用原读取和停止时限，不重新终止或从头读。
+			if (output?.status.state === "exited") {
+				finishingOutput = true;
+				return;
+			}
+			reading.abort();
+			if (output) void terminate(output);
 		},
 	};
 }
@@ -237,8 +258,11 @@ async function stopRemoteTask(
 			signal.throwIfAborted();
 			assertStatus(reply, task);
 			if (reply.state === "exited") {
+				if (reply.outputSize < task.outputSize || (task.state === "exited" && reply.exitCode !== task.exitCode))
+					throw unverifiable();
+				if (!killSent) return { helper, status: reply };
 				removeRemoteTask(helper, task.id);
-				return;
+				return undefined;
 			}
 			if (task.state === "exited") throw unverifiable();
 			disconnected = false;
@@ -251,20 +275,32 @@ async function stopRemoteTask(
 	throw unverifiable();
 }
 
-async function readRemoteTask(
-	connection: SshConnection,
-	initial: SshHelperClient,
-	task: HelperTaskStatus,
+function completeOutput(
+	helper: SshHelperClient,
+	progress: RemoteOutput,
 	onOutput: (text: string) => void,
 	signal: AbortSignal,
 ) {
-	const normalizer = createTerminalOutputStreamNormalizer("ansi");
+	const trailing = progress.normalizer.flush();
+	if (trailing) onOutput(trailing);
+	signal.throwIfAborted();
+	removeRemoteTask(helper, progress.status.id);
+	return progress.status.exitCode;
+}
+
+async function readRemoteTask(
+	connection: SshConnection,
+	initial: SshHelperClient,
+	progress: RemoteOutput,
+	onOutput: (text: string) => void,
+	signal: AbortSignal,
+) {
 	let helper = initial;
-	let offset = 0;
-	let previous = task;
+	const task = progress.status;
 	while (!signal.aborted) {
 		if (helper.isClosed) helper = await reconnect(connection, helper, signal);
 		signal.throwIfAborted();
+		const { offset, status: previous } = progress;
 		let read: unknown;
 		try {
 			read = await helper.call<unknown>("proc.read", { id: task.id, offset, waitMs: HELPER_READ_WAIT_MS }, signal);
@@ -304,19 +340,15 @@ async function readRemoteTask(
 			(!read.data.includes("\uFFFD") && Buffer.byteLength(read.data) !== read.nextOffset - offset)
 		)
 			throw unverifiable();
+		progress.offset = read.nextOffset;
+		progress.status = read.status;
 		if (read.data) {
-			const normalized = normalizer.push(read.data);
+			const normalized = progress.normalizer.push(read.data);
 			if (normalized) onOutput(normalized);
 		}
-		offset = read.nextOffset;
 		// helper 先读日志再取状态，两次操作之间仍可能出现最后一段输出。
-		previous = read.status;
-		if (read.status.state === "live" || read.data || offset < read.status.outputSize) continue;
-		const trailing = normalizer.flush();
-		if (trailing) onOutput(trailing);
-		signal.throwIfAborted();
-		removeRemoteTask(helper, task.id);
-		return read.status.exitCode;
+		if (read.status.state === "live" || read.data || progress.offset < read.status.outputSize) continue;
+		return completeOutput(helper, progress, onOutput, signal);
 	}
 	throw unverifiable();
 }

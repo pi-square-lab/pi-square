@@ -33,7 +33,8 @@ export interface SpawnBackgroundCommandProcessOptions {
 	readonly cwd: string;
 	readonly env: NodeJS.ProcessEnv;
 	readonly onOutput: (text: string) => void;
-	readonly onExit: (exitCode: number | undefined) => void;
+	/** 仅当宿主在发出停止命令前核实了原任务的退出码，才可标记 before-stop。 */
+	readonly onExit: (exitCode: number | undefined, evidence?: "before-stop") => void;
 	readonly onError: (error: Error) => void;
 	/** Called right before `onExit` when processes of the command outlived the shell. */
 	readonly onDetached?: (group: DetachedProcessGroup) => void;

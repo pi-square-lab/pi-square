@@ -227,6 +227,26 @@ describe("background command lifecycle", () => {
 		await expect(service.wait("missing", { maxMs: 1 })).rejects.toThrow('Background task "missing" not found.');
 	});
 
+	it.each([
+		[0, "completed"],
+		[7, "failed"],
+	] as const)("只有宿主确认停止前已退出，才保留原退出码 %i 的终态", async (code, status) => {
+		const processOperations = new DeferredStopProcessOperations();
+		const service = createBackgroundCommandService({ processOperations, outputStore: new MemoryOutputStore() });
+		const notifications: string[] = [];
+		service.subscribeNotifications((task) => notifications.push(task.status));
+		for (const command of ["early", "ordinary"]) {
+			const task = service.spawn({ command, cwd: "/", env: {} });
+			expect(service.stop(task.id, "caller")).toBe(true);
+			const early = command === "early";
+			processOperations.processes.get(command)!.onExit(code, early ? "before-stop" : undefined);
+			const { snapshot } = await service.wait(task.id, { maxMs: 0 });
+			expect(snapshot).toMatchObject({ status: early ? status : "killed", exitCode: code });
+			expect(snapshot.endedBy).toBe(early ? undefined : "caller");
+		}
+		expect(notifications).toEqual([status, "killed"]);
+	});
+
 	it("awaits running process exits during shutdown", async () => {
 		const processOperations = new DeferredStopProcessOperations();
 		const service = createBackgroundCommandService({ processOperations, outputStore: new MemoryOutputStore() });

@@ -463,8 +463,12 @@ export function createBackgroundCommandService(host: BackgroundCommandHost): Bac
 					onOutput: (text) => {
 						if (task) appendOutput(task, text);
 					},
-					onExit: (exitCode) => {
-						if (!task) return;
+					onExit: (exitCode, evidence) => {
+						if (!task || task.ended) return;
+						if (evidence === "before-stop" && exitCode !== undefined) {
+							task.stopping = false;
+							task.stopReason = undefined;
+						}
 						finish(task, exitCode === undefined ? "killed" : exitCode === 0 ? "completed" : "failed", exitCode);
 					},
 					onError: (error) => {

@@ -71,6 +71,63 @@ it.each([false, true])("等待原启动回执清理，超过期限不改写终�
 	expect(task.events).toEqual([late ? expect.stringMatching(/unverifiable/) : "exit:undefined"]);
 });
 
+it.each([0, 7])("停止前已取得原退出码 %i，不发送 kill 或改报被终止", async (exitCode) => {
+	const started = deferred<typeof exited>();
+	const task = start((method) => (method === "proc.spawn" ? started.promise : { ...exited, exitCode }));
+	await vi.advanceTimersByTimeAsync(0);
+	task.process.stop();
+	started.resolve({ ...exited, exitCode });
+	await vi.advanceTimersByTimeAsync(0);
+	expect(task.calls).not.toContain("proc.kill");
+	expect(task.events).toEqual([`exit:${exitCode}`]);
+});
+
+it("已读到退出记录而最后一段日志尚未交付，停止不再发出 kill", async () => {
+	const tail = deferred<{ status: typeof exited; data: string; nextOffset: number }>();
+	const status = { ...exited, outputSize: 3 };
+	let reads = 0;
+	const task = start((method) => {
+		if (method === "proc.spawn") return live;
+		if (method !== "proc.read") return status;
+		reads++;
+		if (reads === 1) return { status, data: "a", nextOffset: 1 };
+		if (reads === 2) return tail.promise;
+		return { status, data: "", nextOffset: 3 };
+	});
+	await vi.advanceTimersByTimeAsync(0);
+	task.process.stop();
+	tail.resolve({ status, data: "bc", nextOffset: 3 });
+	await vi.advanceTimersByTimeAsync(0);
+	expect(task.calls).not.toContain("proc.kill");
+	expect(task.events).toEqual(["a", "bc", "exit:0"]);
+});
+
+it("停止等待尾段超时后不接受迟到内容，也不删除未读日志", async () => {
+	const tail = deferred<unknown>();
+	const task = start((method) => (method === "proc.spawn" ? { ...exited, outputSize: 1 } : tail.promise));
+	await vi.advanceTimersByTimeAsync(0);
+	task.process.stop();
+	await vi.advanceTimersByTimeAsync(9000);
+	task.process.stop();
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(task.events).toEqual([expect.stringMatching(/unverifiable/)]);
+	tail.resolve({ status: { ...exited, outputSize: 1 }, data: "a", nextOffset: 1 });
+	await vi.advanceTimersByTimeAsync(0);
+	expect(task.calls).toEqual(["proc.spawn", "proc.read"]);
+	expect(task.events).toEqual([expect.stringMatching(/unverifiable/)]);
+});
+
+it("停止核实时发现两份退出码冲突，不能删除原任务或宣称取消成功", async () => {
+	const started = deferred<typeof exited>();
+	const task = start((method) => (method === "proc.spawn" ? started.promise : { ...exited, exitCode: 7 }));
+	await vi.advanceTimersByTimeAsync(0);
+	task.process.stop();
+	started.resolve(exited);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(task.calls).toEqual(["proc.spawn", "proc.status"]);
+	expect(task.events).toEqual([expect.stringMatching(/unverifiable/)]);
+});
+
 it("断连后只按原偏移读同一任务，不重发命令", async () => {
 	const offsets: number[] = [];
 	const task = start((method, params) => {
