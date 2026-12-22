@@ -6,7 +6,15 @@ type StreamMessage =
 	| { type: "ack"; streamId: string; sequence: number }
 	| { type: "gap"; streamId: string };
 
+// 分片后单个逻辑事件可能远大于单帧。双方都限制未确认正文，不让慢订阅占满整个进程。
+const windowBytes = 16 * 1024 * 1024;
+function eventBytes(event: DurableEvent) {
+	return Buffer.byteLength(JSON.stringify(event));
+}
+
 type Subscription = {
+	bytes: number;
+	pendingSizes: number[];
 	name: string;
 	// 每次订阅使用新的交换身份，即使用户选择了同名订阅，旧回执也无权推进。
 	token: string;
@@ -35,6 +43,7 @@ export class DurableStream {
 		controller: AbortController;
 		window: number;
 		early: StreamFrame[];
+		bytes: number;
 		gap: boolean;
 	};
 	private timer?: NodeJS.Timeout;
@@ -66,7 +75,15 @@ export class DurableStream {
 
 	prepare(token: string, { streamId, window }: DurableParams<"observe">) {
 		this.preparing?.controller.abort();
-		this.preparing = { name: streamId, token, controller: new AbortController(), window, early: [], gap: false };
+		this.preparing = {
+			name: streamId,
+			token,
+			controller: new AbortController(),
+			window,
+			early: [],
+			bytes: 0,
+			gap: false,
+		};
 		return this.preparing.controller.signal;
 	}
 
@@ -92,6 +109,8 @@ export class DurableStream {
 			window: params.window,
 			sequence: 0,
 			acked: 0,
+			bytes: 0,
+			pendingSizes: [],
 			position: result.position,
 			// 注册水位必须同步；暂存帧的业务回调留到下一轮，避免抢在调用方 await observe 取得快照前。
 			processing: early.length ? new Promise<void>((resolve) => setImmediate(resolve)) : Promise.resolve(),
@@ -140,11 +159,19 @@ export class DurableStream {
 			this.sent = 0;
 			this.second = second;
 		}
-		if (s.sequence - s.acked >= s.window || this.sent >= 64 || event.position < s.position) {
+		const bytes = eventBytes(event);
+		if (
+			s.sequence - s.acked >= s.window ||
+			this.sent >= 64 ||
+			event.position < s.position ||
+			s.bytes + bytes > windowBytes
+		) {
 			// 进度可跳过；丢失任何提交或终态都要求重新获取一致快照。
 			if (event.kind !== "progress") this.gap(s, true);
 			return false;
 		}
+		s.bytes += bytes;
+		s.pendingSizes.push(bytes);
 		this.sent++;
 		if (event.kind !== "progress") s.position = event.position;
 		this.send({ type: "event", streamId: s.token, sequence: ++s.sequence, event });
@@ -158,7 +185,8 @@ export class DurableStream {
 		const pending = this.preparing;
 		if (subscriber && pending?.token === frame.streamId) {
 			if (pending.gap) return;
-			if (frame.type !== "event" || pending.early.length >= pending.window) {
+			if (frame.type === "event") pending.bytes += eventBytes(frame.event);
+			if (frame.type !== "event" || pending.early.length >= pending.window || pending.bytes > windowBytes) {
 				pending.gap = true;
 				pending.early.length = 0;
 				if (frame.type !== "gap") this.send({ type: "gap", streamId: frame.streamId });
@@ -171,6 +199,7 @@ export class DurableStream {
 		if (frame.type === "ack") {
 			if (subscriber || frame.sequence > s.sequence) return this.gap(s, true);
 			if (frame.sequence <= s.acked) return;
+			for (const size of s.pendingSizes.splice(0, frame.sequence - s.acked)) s.bytes -= size;
 			s.acked = frame.sequence;
 			this.watch(s);
 			return;
@@ -181,7 +210,9 @@ export class DurableStream {
 			if (s.acked) this.send({ type: "ack", streamId: s.token, sequence: s.acked });
 			return;
 		}
-		if (frame.event.position < s.position) return this.gap(s, true);
+		const bytes = eventBytes(frame.event);
+		if (frame.event.position < s.position || s.bytes + bytes > windowBytes) return this.gap(s, true);
+		s.bytes += bytes;
 		if (frame.event.kind !== "progress") s.position = this.head = frame.event.position;
 		s.sequence = frame.sequence;
 		s.processing = s.processing
@@ -193,6 +224,7 @@ export class DurableStream {
 					signal: s.controller.signal,
 				});
 				if (this.active !== s) return;
+				s.bytes -= bytes;
 				s.acked = frame.sequence;
 				this.send({ type: "ack", streamId: s.token, sequence: s.acked });
 			})

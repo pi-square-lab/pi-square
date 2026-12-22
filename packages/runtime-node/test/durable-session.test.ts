@@ -73,6 +73,93 @@ it.each(["cancel", "revoke", "allow"])("审批等待期间 %s：按原租约撤�
 	await expect(confirm()).rejects.toMatchObject({ code: "forbidden" });
 });
 
+it("Worker 超帧进度与提交仍按原窗口确认，下一次提交可继续", async () => {
+	const [a, b] = createDurableLoopback();
+	const received: string[] = [];
+	const sizes: number[] = [];
+	const client = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "worker",
+		transport: a,
+		onGap: () => received.push("gap"),
+		onEvent(event) {
+			received.push(`${event.eventId}:${String(event.body).length}`);
+		},
+	});
+	const worker = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: {
+			...b,
+			send(data) {
+				sizes.push(Buffer.byteLength(data));
+				b.send(data);
+			},
+		},
+		handlers: { observe: () => ({ mode: "snapshot", position: 0, snapshot: {} }) },
+	});
+	onTestFinished(() => {
+		worker.close();
+		client.close();
+	});
+	await client.connect();
+	await client.request("observe", { streamId: "original", window: 2 });
+	const body = "海🌊".repeat(24000);
+	expect(worker.publish({ kind: "progress", position: 1, eventId: "delta", body })).toBe(true);
+	expect(worker.publish({ kind: "committed", position: 2, eventId: "commit", body })).toBe(true);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(received).toEqual(["delta:72000", "commit:72000"]);
+	expect(Math.max(...sizes)).toBeLessThanOrEqual(128 * 1024);
+	expect(worker.publish({ kind: "terminal", position: 2, eventId: "end", body: "ok" })).toBe(true);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(received.at(-1)).toBe("end:2");
+});
+
+it("慢观察者不能按 32 帧窗口积压大量分片，确认后恢复发送", async () => {
+	const [a, b] = createDurableLoopback();
+	let release!: () => void;
+	const waiting = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const received: string[] = [];
+	const client = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "worker",
+		transport: a,
+		onGap: () => received.push("gap"),
+		async onEvent(event) {
+			await waiting;
+			received.push(event.eventId);
+		},
+	});
+	const worker = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: { observe: () => ({ mode: "snapshot", position: 0, snapshot: {} }) },
+	});
+	onTestFinished(() => {
+		release();
+		worker.close();
+		client.close();
+	});
+	await client.connect();
+	await client.request("observe", { streamId: "limited", window: 32 });
+	const body = "x".repeat(3500000);
+	const send = (n: number) => worker.publish({ kind: "progress", position: n, eventId: String(n), body });
+	expect([send(1), send(2), send(3), send(4), send(5)]).toEqual([true, true, true, true, false]);
+	release();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(received).toEqual(["1", "2", "3", "4"]);
+	expect(send(5)).toBe(true);
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	expect(received).toEqual(["1", "2", "3", "4", "5"]);
+});
+
 it("长模型流和分页请求不耗尽业务幂等键，下一 Turn 仍可接收终帧", async () => {
 	const [a, b] = createDurableLoopback();
 	const client = createDurablePeer({ ...scope, role: "host", peer: "worker", transport: a });

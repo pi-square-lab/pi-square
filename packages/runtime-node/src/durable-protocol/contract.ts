@@ -9,6 +9,8 @@ const id = Type.String({ minLength: 1, maxLength: 256, pattern: "^[^\\x00-\\x1f]
 const digest = Type.String({ minLength: 64, maxLength: 64, pattern: "^[0-9a-f]+$" });
 const position = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 const positive = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+export const modelContextLimit = 4 * 1024 * 1024;
+export const modelContextPage = 48 * 1024;
 const role = Type.Union([Type.Literal("worker"), Type.Literal("control"), Type.Literal("host")]);
 // 整个帧在进入 Schema 前已经过深度、类型和字节检查。业务 JSON 再由对应领域校验。
 const json = Type.Unsafe<DurableJson>(Type.Unknown());
@@ -87,7 +89,24 @@ export const methods = {
 		}),
 		object({ receipt: Type.Union([result, Type.Null()]) }),
 	),
-	"model.request": route("worker", "host", object({ key: id, context: json }), accepted),
+	"model.request": route(
+		"worker",
+		"host",
+		Type.Union([
+			object({ key: id, context: json }),
+			object({
+				key: id,
+				pages: object({ bytes: Type.Integer({ minimum: 1, maximum: modelContextLimit }), digest }),
+			}),
+		]),
+		accepted,
+	),
+	"model.context": route(
+		"host",
+		"worker",
+		object({ id, offset: position }),
+		object({ data: Type.String({ minLength: 1, maxLength: (modelContextPage / 3) * 4 }) }),
+	),
 	"model.event": route("host", "worker", object({ id, event: json }), accepted),
 	"model.abort": route("worker", "host", object({ id }), accepted),
 	drain: route("control", "child", empty, accepted),
@@ -192,7 +211,23 @@ export class DurableProtocolError extends Error {
 }
 
 const header = { version: Type.Literal(1), epoch: positive, family: id };
-const handshake = { ...header, role, scope: digest, capabilities: Type.Array(id, { maxItems: 32, uniqueItems: true }) };
+export const maxBytes = 128 * 1024;
+export const maxEventBytes = 4 * 1024 * 1024;
+const handshake = {
+	...header,
+	eventPages: Type.Literal(1),
+	role,
+	scope: digest,
+	capabilities: Type.Array(id, { maxItems: 32, uniqueItems: true }),
+};
+export const partSchema = object({
+	...header,
+	type: Type.Literal("event.part"),
+	total: Type.Integer({ minimum: maxBytes + 1, maximum: maxEventBytes }),
+	offset: position,
+	digest,
+	data: Type.String({ minLength: 1, maxLength: (modelContextPage / 3) * 4 }),
+});
 const correlation = { ...header, requestId: id, exchange: id, executionId: id };
 export const eventSchema = object({
 	kind: Type.Union([Type.Literal("progress"), Type.Literal("committed"), Type.Literal("terminal")]),

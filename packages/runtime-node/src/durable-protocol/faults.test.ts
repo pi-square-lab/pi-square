@@ -28,14 +28,17 @@ function modify(
 	};
 }
 
-it.each(["role", "epoch", "family", "subject", "capability", "version"])(
+it.each(["role", "epoch", "family", "subject", "capability", "version", "eventPages"])(
 	"握手拒绝不匹配的 %s，不接受业务请求",
 	async (reason) => {
 		const [a, b] = createDurableLoopback();
 		const host = createDurablePeer({ ...hostOptions, transport: b });
 		const worker = createDurablePeer({
 			...workerOptions,
-			transport: modify(a, (frame) => JSON.stringify({ ...frame, ...(reason === "version" && { version: 7 }) })),
+			transport: modify(a, (frame) => {
+				if (reason === "eventPages") delete frame.eventPages;
+				return JSON.stringify({ ...frame, ...(reason === "version" && { version: 7 }) });
+			}),
 			role: reason === "role" ? "control" : "worker",
 			epoch: reason === "epoch" ? 1 : trusted.epoch,
 			family: reason === "family" ? "other" : trusted.family,
@@ -84,6 +87,69 @@ it.each(["unknown", "role", "expired", "extra", "tooLarge", "epoch", "family", "
 		await expect(worker.request("operation.start", params)).rejects.toMatchObject({ retryable: false });
 		expect(count).toBe(0);
 		host.close();
+	},
+);
+
+it.each(["digest", "duplicate", "offset", "epoch", "oversize", "truncate", "interleave", "revoke", "timeout"])(
+	"大模型事件异常 %s 关闭原连接，不交付部分内容或迟到终态",
+	async (fault) => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+		const [a, b] = createDurableLoopback();
+		const revoked = new AbortController();
+		const delivered: string[] = [];
+		const worker = createDurablePeer({
+			...workerOptions,
+			signal: revoked.signal,
+			transport: a,
+			handlers: {
+				"model.event"({ id }) {
+					delivered.push(id);
+					return { accepted: true };
+				},
+			},
+		});
+		let parts = 0;
+		const host = createDurablePeer({
+			...hostOptions,
+			transport: modify(b, (frame) => {
+				if (frame.type !== "event.part") return JSON.stringify(frame);
+				parts++;
+				if (fault === "digest") frame.digest = "0".repeat(64);
+				if (parts === 2) {
+					if (fault === "duplicate") b.send(JSON.stringify(frame));
+					if (fault === "offset") frame.offset = 0;
+					if (fault === "epoch") frame.epoch = 3;
+					if (fault === "oversize") frame.total = 4194305;
+					if (fault === "truncate") frame.data = String(frame.data).slice(4);
+					if (fault === "interleave")
+						return JSON.stringify({
+							version: 1,
+							epoch: trusted.epoch,
+							family: trusted.family,
+							type: "gap",
+							streamId: "x",
+						});
+					if (fault === "revoke") queueMicrotask(() => revoked.abort());
+				}
+				if (fault === "timeout" && parts > 1) return;
+				return JSON.stringify(frame);
+			}),
+		});
+		onTestFinished(() => {
+			host.close();
+			worker.close();
+			vi.useRealTimers();
+		});
+		await worker.connect();
+		const request = host.request("model.event", { id: "response", event: "海".repeat(56000) });
+		const outcome = expect(request).rejects.toMatchObject({ code: "disconnected" });
+		await vi.advanceTimersByTimeAsync(15001);
+		await outcome;
+		expect(parts).toBeGreaterThan(2);
+		expect(delivered).toEqual([]);
+		expect(worker.signal.reason).toMatchObject({
+			code: fault === "timeout" ? "expired" : fault === "revoke" ? "revoked" : "invalid",
+		});
 	},
 );
 

@@ -1,0 +1,250 @@
+import { createHash } from "node:crypto";
+import {
+	type Api,
+	type Context,
+	createAssistantMessage,
+	createAssistantMessageEventStream,
+	type Model,
+} from "@tengen/ai";
+import { expect, it, onTestFinished } from "vitest";
+import {
+	createDurableLoopback,
+	createDurablePeer,
+	type DurableHandlers,
+	hostModelHandlers,
+	workerModelStream,
+} from "../src/durable.js";
+
+const model: Model<Api> = {
+	provider: "fake",
+	id: "one",
+	name: "one",
+	api: "openai-responses",
+	baseUrl: "https://example.invalid",
+	reasoning: false,
+	input: ["text"],
+	contextWindow: 32000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+};
+const scope = { family: "one", subject: "subject", epoch: 1 };
+const key = "fake/one";
+const input: Context = { messages: [{ role: "user", content: "多轮🌊".repeat(22000), timestamp: 1 }] };
+function latch() {
+	let release!: () => void;
+	const wait = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { release, wait };
+}
+async function pair(handlers: DurableHandlers, override: DurableHandlers = {}) {
+	const [a, b] = createDurableLoopback();
+	const worker = createDurablePeer({ ...scope, role: "worker", peer: "host", transport: a, handlers });
+	const revoked = new AbortController();
+	const calls: Context[] = [];
+	let credentials = 0;
+	const host = createDurablePeer({
+		...scope,
+		role: "host",
+		peer: "worker",
+		transport: b,
+		handlers: {
+			...hostModelHandlers(() => host, {
+				model,
+				authorized: () => true,
+				revoked: revoked.signal,
+				async resolveCredential() {
+					credentials++;
+					return "synthetic";
+				},
+				stream(_, context) {
+					calls.push(context);
+					const output = createAssistantMessageEventStream();
+					const message = createAssistantMessage({ api: model.api, provider: model.provider, model: model.id });
+					output.push({ type: "done", reason: "stop", message });
+					return output;
+				},
+			}),
+			...override,
+		},
+	});
+	onTestFinished(() => {
+		worker.close();
+		host.close();
+	});
+	await worker.connect();
+	return { host, worker, calls, revoked, credentials: () => credentials };
+}
+
+it("分页按 UTF-8 字节还原跨页字符，成功后不能重读，普通请求仍可用", async () => {
+	const transport = workerModelStream();
+	let id = "";
+	const offsets: number[] = [];
+	const { host, worker, calls } = await pair({
+		...transport.handlers,
+		"model.context"(request, ctx) {
+			id = request.id;
+			offsets.push(request.offset);
+			return transport.handlers["model.context"]!(request, ctx);
+		},
+	});
+	const send = transport.bind(worker);
+	await send(model, input).result();
+	expect(calls[0].messages).toEqual(input.messages);
+	expect(offsets).toEqual([0, 49152, 98304, 147456, 196608]);
+	await expect(host.request("model.context", { id, offset: 0 })).rejects.toMatchObject({ code: "failed" });
+	await send(model, { messages: [] }).result();
+	expect(calls).toHaveLength(2);
+	expect(() => send(model, { messages: [], systemPrompt: "x".repeat(4 * 1024 * 1024) })).toThrow(
+		"Invalid model context",
+	);
+});
+
+it.each(["digest", "short", "utf8", "json", "depth", "options", "size"])(
+	"分页异常 %s 不得解析凭证或派发模型",
+	async (fault) => {
+		const bytes =
+			fault === "utf8"
+				? Buffer.from([255])
+				: Buffer.from(
+						fault === "json"
+							? "{"
+							: fault === "depth"
+								? `{"messages":[],"x":${"[".repeat(33)}0${"]".repeat(33)}}`
+								: JSON.stringify({ messages: [], maxTokens: fault === "options" ? 50000 : 100 }),
+					);
+		const pages = {
+			bytes: fault === "size" ? 4194305 : bytes.length,
+			digest: fault === "digest" ? "a".repeat(64) : createHash("sha256").update(bytes).digest("hex"),
+		};
+		const { worker, calls, credentials } = await pair({
+			"model.context": () => ({ data: (fault === "short" ? bytes.subarray(1) : bytes).toString("base64") }),
+		});
+		await expect(worker.request("model.request", { key, pages })).rejects.toMatchObject({
+			code: fault === "size" ? "invalid" : "failed",
+		});
+		expect(credentials()).toBe(0);
+		expect(calls).toEqual([]);
+	},
+);
+
+it.each(["abort", "revoke", "disconnect"])("分片等待时 %s 立即退休，迟到页不再授权", async (fault) => {
+	const gate = latch(),
+		entered = latch();
+	onTestFinished(gate.release);
+	const content = Buffer.from(JSON.stringify({ messages: [] }));
+	const pages = { bytes: content.length, digest: createHash("sha256").update(content).digest("hex") };
+	const { worker, calls, credentials, revoked } = await pair({
+		async "model.context"() {
+			entered.release();
+			await gate.wait;
+			return { data: content.toString("base64") };
+		},
+	});
+	const flight = worker.request("model.request", { key, pages }, { requestId: "original" });
+	const settled = flight.then(
+		() => "completed",
+		() => "retired",
+	);
+	await entered.wait;
+	if (fault === "abort") expect(await worker.request("model.abort", { id: "original" })).toEqual({ accepted: true });
+	else if (fault === "revoke") revoked.abort();
+	else worker.close();
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const status = await Promise.race([settled, Promise.resolve("waiting")]);
+	gate.release();
+	expect(status).toBe("retired");
+	expect(await settled).toBe("retired");
+	expect(credentials()).toBe(0);
+	expect(calls).toEqual([]);
+});
+
+it("共享 Worker 交付末页后立即归还上下文配额，不等待静默模型的终态", async () => {
+	const transport = workerModelStream();
+	const held = latch();
+	onTestFinished(held.release);
+	const body = { messages: [], systemPrompt: "x".repeat(3500000) };
+	const streams = [];
+	for (let i = 0; i < 5; i++) {
+		const read = latch();
+		const { host, worker } = await pair(transport.handlers, {
+			async "model.request"(request, ctx) {
+				if (!("pages" in request)) throw new Error("Expected paged context");
+				for (let offset = 0; offset < request.pages.bytes; offset += 49152)
+					await host.request("model.context", { id: ctx.requestId, offset });
+				read.release();
+				await held.wait;
+				return { accepted: false };
+			},
+		});
+		const output = transport.bind(worker)(model, body);
+		streams.push(output.result());
+		await read.wait;
+	}
+	held.release();
+	expect((await Promise.allSettled(streams)).map((r) => r.status)).toEqual(Array(5).fill("rejected"));
+}, 15000);
+
+it("同一个 Host 的并发接收限额跨连接生效，中止后可重新接纳", async () => {
+	const gate = latch(),
+		entered = latch();
+	onTestFinished(gate.release);
+	let count = 0;
+	const waiting: DurableHandlers = {
+		async "model.context"() {
+			if (++count === 4) entered.release();
+			await gate.wait;
+			return { data: "AA==" };
+		},
+	};
+	const first = await pair(waiting);
+	const second = await pair({
+		"model.context"() {
+			count++;
+			return { data: "AA==" };
+		},
+	});
+	const request = { key, pages: { bytes: 4 * 1024 * 1024, digest: "a".repeat(64) } };
+	const flights = Array.from({ length: 4 }, (_, i) =>
+		first.worker.request("model.request", request, { requestId: `r${i}` }),
+	);
+	const settled = Promise.allSettled(flights);
+	await entered.wait;
+	await expect(second.worker.request("model.request", request)).rejects.toMatchObject({ code: "failed" });
+	expect(count).toBe(4);
+	await first.worker.request("model.abort", { id: "r0" });
+	await expect(flights[0]).rejects.toMatchObject({ code: "failed" });
+	await expect(second.worker.request("model.request", request)).rejects.toMatchObject({ code: "failed" });
+	expect(count).toBe(5);
+	gate.release();
+	await settled;
+	expect([first.credentials(), second.credentials()]).toEqual([0, 0]);
+});
+
+it("共享 Worker 不向另一条同身份连接交付分片，跳页、重复页和撤销后均拒绝", async () => {
+	const transport = workerModelStream();
+	const entered = latch(),
+		gate = latch();
+	onTestFinished(gate.release);
+	let id = "";
+	const { worker, host } = await pair(transport.handlers, {
+		async "model.request"(_, ctx) {
+			id = ctx.requestId;
+			entered.release();
+			await gate.wait;
+			return { accepted: false };
+		},
+	});
+	const other = await pair(transport.handlers);
+	const abort = new AbortController();
+	const stream = transport.bind(worker)(model, input, { signal: abort.signal });
+	await entered.wait;
+	await expect(other.host.request("model.context", { id, offset: 0 })).rejects.toMatchObject({ code: "failed" });
+	await expect(host.request("model.context", { id, offset: 1 })).rejects.toMatchObject({ code: "failed" });
+	const first = await host.request("model.context", { id, offset: 0 });
+	expect(Buffer.from(first.data, "base64").length).toBe(49152);
+	await expect(host.request("model.context", { id, offset: 0 })).rejects.toMatchObject({ code: "failed" });
+	abort.abort();
+	await expect(stream.result()).rejects.toThrow();
+	await expect(host.request("model.context", { id, offset: 49152 })).rejects.toMatchObject({ code: "failed" });
+	gate.release();
+});

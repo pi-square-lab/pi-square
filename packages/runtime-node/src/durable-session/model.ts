@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	type Api,
 	type AssistantMessageEvent,
@@ -8,8 +8,61 @@ import {
 	type SimpleStreamOptions,
 	type StreamFunction,
 } from "@tengen/ai";
-import type { DurableHandlers } from "../durable-protocol/index.js";
+import { modelContextLimit, modelContextPage } from "../durable-protocol/contract.js";
+import type { DurableContext, DurableHandlers, DurableParams } from "../durable-protocol/index.js";
+import { waitForReply } from "../durable-protocol/peer.js";
+import { isJson } from "../durable-protocol/transport.js";
 import { dto, type Peer, record } from "./wire.js";
+
+type ModelRequest = DurableParams<"model.request">;
+function digest(bytes: Buffer) {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+
+// Host 按会话分别创建处理器，接收缓冲的限额必须覆盖同进程所有租约。
+const contextBudget = 4 * modelContextLimit;
+let receiving = 0;
+
+// Host 反向按需读取原请求的不可变字节，不能在分片上启动模型或领取凭证。
+async function readContext(
+	peer: Peer,
+	pages: Extract<ModelRequest, { pages: unknown }>["pages"],
+	ctx: DurableContext,
+	signal: AbortSignal,
+	authorized: () => boolean,
+) {
+	if (receiving + pages.bytes > contextBudget) throw new Error("Model context capacity exceeded");
+	const bytes = Buffer.alloc(pages.bytes);
+	receiving += bytes.length;
+	try {
+		for (let offset = 0; offset < bytes.length; offset += modelContextPage) {
+			signal.throwIfAborted();
+			if (!authorized() || peer.signal !== ctx.connection) throw new Error("Model revoked");
+			const reply = await waitForReply(
+				peer.request(
+					"model.context",
+					{ id: ctx.requestId, offset },
+					{ deadline: Math.min(ctx.deadline, Date.now() + 30_000) },
+				),
+				signal,
+			);
+			signal.throwIfAborted();
+			if (!reply) throw new Error("Missing model page");
+			const { data } = reply;
+			const page = Buffer.from(data, "base64");
+			if (page.length !== Math.min(modelContextPage, bytes.length - offset) || page.toString("base64") !== data)
+				throw new Error("Invalid model page");
+			page.copy(bytes, offset);
+		}
+		if (digest(bytes) !== pages.digest) throw new Error("Model context mismatch");
+		const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+		if (!isJson(value, 2)) throw new Error("Invalid model data");
+		return value;
+	} finally {
+		receiving -= bytes.length;
+		bytes.fill(0);
+	}
+}
 
 // Worker 只选取已绑定模型；不接受其指定 URL、认证头、网络选项或会话身份。
 export function hostModelHandlers(
@@ -30,46 +83,54 @@ export function hostModelHandlers(
 			flight?.abort();
 			return { accepted: !!flight };
 		},
-		async "model.request"({ key, context }, ctx) {
+		async "model.request"(request, ctx) {
 			const { model } = binding;
-			if (
-				key !== `${model.provider}/${model.id}` ||
-				!binding.authorized() ||
-				!record(context) ||
-				!Array.isArray(context.messages) ||
-				!context.messages.every((m) => record(m) && ["user", "assistant", "toolResult"].includes(String(m.role))) ||
-				(context.systemPrompt !== undefined && typeof context.systemPrompt !== "string") ||
-				(context.tools !== undefined &&
-					(!Array.isArray(context.tools) ||
-						!context.tools.every(
-							(t) =>
-								record(t) &&
-								typeof t.name === "string" &&
-								typeof t.description === "string" &&
-								record(t.parameters),
-						)))
-			)
-				throw new Error("Invalid model request");
-			const { maxTokens, reasoning, cacheRetention } = context;
-			if (
-				(maxTokens !== undefined &&
-					(typeof maxTokens !== "number" ||
-						!Number.isSafeInteger(maxTokens) ||
-						maxTokens < 1 ||
-						maxTokens > (model.maxTokens ?? model.contextWindow))) ||
-				(reasoning !== undefined && typeof reasoning !== "string") ||
-				(cacheRetention !== undefined &&
-					cacheRetention !== "none" &&
-					cacheRetention !== "short" &&
-					cacheRetention !== "long")
-			)
-				throw new Error("Invalid model options");
+			if (request.key !== `${model.provider}/${model.id}` || !binding.authorized())
+				throw new Error("Invalid model binding");
 			const id = ctx.requestId;
 			const abort = new AbortController();
 			const signal = AbortSignal.any([ctx.signal, abort.signal, ...(binding.revoked ? [binding.revoked] : [])]);
 			signal.throwIfAborted();
 			try {
 				active.set(id, abort);
+				const context =
+					"pages" in request
+						? await readContext(worker(), request.pages, ctx, signal, () => binding.authorized())
+						: request.context;
+				signal.throwIfAborted();
+				if (
+					!record(context) ||
+					!Array.isArray(context.messages) ||
+					!context.messages.every(
+						(m) => record(m) && ["user", "assistant", "toolResult"].includes(String(m.role)),
+					) ||
+					(context.systemPrompt !== undefined && typeof context.systemPrompt !== "string") ||
+					(context.tools !== undefined &&
+						(!Array.isArray(context.tools) ||
+							!context.tools.every(
+								(t) =>
+									record(t) &&
+									typeof t.name === "string" &&
+									typeof t.description === "string" &&
+									record(t.parameters),
+							)))
+				)
+					throw new Error("Invalid model request");
+				const { maxTokens, reasoning, cacheRetention } = context;
+				if (
+					(maxTokens !== undefined &&
+						(typeof maxTokens !== "number" ||
+							!Number.isSafeInteger(maxTokens) ||
+							maxTokens < 1 ||
+							maxTokens > (model.maxTokens ?? model.contextWindow))) ||
+					(reasoning !== undefined && typeof reasoning !== "string") ||
+					(cacheRetention !== undefined &&
+						cacheRetention !== "none" &&
+						cacheRetention !== "short" &&
+						cacheRetention !== "long")
+				)
+					throw new Error("Invalid model options");
+				if (!binding.authorized()) throw new Error("Model revoked");
 				const apiKey = await binding.resolveCredential(signal);
 				signal.throwIfAborted();
 				if (!apiKey || !binding.authorized()) throw new Error("Model unavailable");
@@ -133,11 +194,50 @@ export function hostModelHandlers(
 }
 
 export function workerModelStream() {
-	const flights = new Map<string, ReturnType<typeof createAssistantMessageEventStream>>();
+	const flights = new Map<
+		string,
+		{
+			stream: ReturnType<typeof createAssistantMessageEventStream>;
+			connection: AbortSignal;
+			bytes?: Buffer;
+			offset: number;
+		}
+	>();
+	let retained = 0;
+	function releaseContext(flight: { bytes?: Buffer }) {
+		if (!flight.bytes) return;
+		retained -= flight.bytes.length;
+		flight.bytes.fill(0);
+		flight.bytes = undefined;
+	}
 	const handlers: DurableHandlers = {
-		"model.event"({ id, event }) {
-			const stream = flights.get(id);
-			if (!stream || !record(event) || typeof event.type !== "string") return { accepted: false };
+		"model.context"({ id, offset }, ctx) {
+			const flight = flights.get(id);
+			if (
+				!flight?.bytes ||
+				flight.connection !== ctx.connection ||
+				flight.offset !== offset ||
+				offset >= flight.bytes.length
+			)
+				throw new Error("Unavailable model page");
+			const end = Math.min(offset + modelContextPage, flight.bytes.length);
+			const data = flight.bytes.toString("base64", offset, end);
+			flight.offset = end;
+			// 末页已是独立字符串，后续只保留流身份，不让静默模型占住共享额度。
+			if (end === flight.bytes.length) releaseContext(flight);
+			return { data };
+		},
+		"model.event"({ id, event }, ctx) {
+			const flight = flights.get(id);
+			if (
+				!flight ||
+				flight.connection !== ctx.connection ||
+				flight.bytes ||
+				!record(event) ||
+				typeof event.type !== "string"
+			)
+				return { accepted: false };
+			const { stream } = flight;
 			const message = event.type === "done" ? event.message : event.type === "error" ? event.error : event.partial;
 			if (
 				!record(message) ||
@@ -164,25 +264,35 @@ export function workerModelStream() {
 			});
 			const stream = createAssistantMessageEventStream();
 			const id = randomUUID();
-			flights.set(id, stream);
+			const key = `${model.provider}/${model.id}`;
+			const wire = JSON.stringify(input);
+			const size = Buffer.byteLength(wire);
+			if (size > modelContextLimit || !isJson(input, 2)) throw new Error("Invalid model context");
+			// 预留帧头和已验证的标识开销。共享 Worker 的大请求合计最多保留 16 MiB。
+			const paged = size > 120 * 1024;
+			if (paged && retained + size > contextBudget) throw new Error("Model context capacity exceeded");
+			const bytes = paged ? Buffer.from(wire) : undefined;
+			const request: ModelRequest = bytes
+				? { key, pages: { bytes: size, digest: digest(bytes) } }
+				: { key, context: input };
+			flights.set(id, { stream, connection: host.signal, bytes, offset: 0 });
+			retained += bytes?.length ?? 0;
 			function cancel() {
-				flights.delete(id);
-				stream.end();
+				finish();
 				void host.request("model.abort", { id }).catch(() => host.close());
 			}
 			signal?.addEventListener("abort", cancel, { once: true });
 			// 缺少终帧时结束迭代，原模型桥会结算为协议失败而非成功或重试。
 			function finish() {
 				signal?.removeEventListener("abort", cancel);
+				const flight = flights.get(id);
+				if (!flight) return;
 				flights.delete(id);
+				releaseContext(flight);
 				stream.end();
 			}
 			void host
-				.request(
-					"model.request",
-					{ key: `${model.provider}/${model.id}`, context: input },
-					{ requestId: id, deadline: Date.now() + 600_000 },
-				)
+				.request("model.request", request, { requestId: id, deadline: Date.now() + 600_000 })
 				.then(finish, finish);
 			return stream;
 		};

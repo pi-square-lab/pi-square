@@ -20,10 +20,13 @@ import {
 	summaries,
 	validReply,
 } from "./contract.js";
+import { EventPages, sendFrame } from "./event-pages.js";
 import { DurableStream, type StreamConsumer } from "./stream.js";
-import { type DurableTransport, decode, encode } from "./transport.js";
+import { type DurableTransport, decodeEnvelope, encode, isJson } from "./transport.js";
 
 export interface DurableContext {
+	/** 仅用于核对共享处理器的原连接，不由对端提供。 */
+	readonly connection?: AbortSignal;
 	readonly subject: string;
 	readonly family: string;
 	readonly epoch: number;
@@ -77,6 +80,7 @@ type Outcome = { result: DurableJson } | { code: DurableErrorCode };
 function capacity(method: DurableMethod, standard: number) {
 	switch (method) {
 		case "session.view":
+		case "model.context":
 		case "observe":
 		case "operation.get":
 			return standard + 8;
@@ -96,7 +100,7 @@ function capacity(method: DurableMethod, standard: number) {
 	}
 }
 
-async function waitForReply<T>(execution: T | Promise<T>, signal: AbortSignal): Promise<T | undefined> {
+export async function waitForReply<T>(execution: T | Promise<T>, signal: AbortSignal): Promise<T | undefined> {
 	let retire!: () => void;
 	const retired = new Promise<undefined>((resolve) => {
 		retire = () => resolve(undefined);
@@ -137,7 +141,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				permitted(method, peer, role) &&
 				(handlers[method] || method === "drain" || method === "close" || method === "detach"),
 		);
-	const handshake = { ...header, role, scope, capabilities };
+	const handshake = { ...header, eventPages: 1 as const, role, scope, capabilities };
+	const pages = new EventPages(peer, role, () => close("expired"));
 	const connection = new AbortController();
 	const pending = new Map<string, Pending>();
 	const approvals = new Map<string, DurableApproval | null>();
@@ -181,6 +186,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		stopped = error(code);
 		signal?.removeEventListener("abort", revoke);
 		unlisten();
+		pages.clear();
 		stream.stop();
 		clearTimeout(startup?.timer);
 		startup?.reject(stopped);
@@ -201,7 +207,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	function send(frame: Frame) {
 		if (stopped) return;
 		try {
-			transport.send(encode(frame));
+			sendFrame(transport, frame, role, peer);
 		} catch {
 			close("disconnected");
 		}
@@ -220,7 +226,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	function receive(data: unknown) {
 		if (stopped) return;
 		try {
-			const frame = decode(data);
+			const frame = pages.read(data, family, epoch, state === "ready" || state === "draining");
+			if (!frame) return;
 			if (frame.family !== family || frame.epoch !== epoch) return close("incompatible");
 			switch (frame.type) {
 				case "hello":
@@ -294,13 +301,22 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		}
 	}
 
+	function dataMethod(method: DurableMethod) {
+		return (
+			method === "model.event" ||
+			method === "model.context" ||
+			method === "session.view" ||
+			method === "session.cancelWait"
+		);
+	}
+
 	async function request<M extends DurableMethod>(
 		method: M,
 		params: DurableParams<M>,
 		config: DurableRequestOptions = {},
 	): Promise<DurableReply<M>> {
 		if (stopped) throw stopped;
-		const data = method === "model.event" || method === "session.view" || method === "session.cancelWait";
+		const data = dataMethod(method);
 		if (config.requestId?.startsWith("$data:") || (data && config.requestId !== undefined)) throw error("invalid");
 		const requestId = data ? `$data:${++sentData}` : (config.requestId ?? randomUUID());
 		const deadline = config.deadline ?? Date.now() + 30_000;
@@ -320,19 +336,22 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		let frame: Frame;
 		try {
 			// 固定等待期间的参数，防止调用方改动对象或后续响应与错误关联。
-			frame = decode(
-				encode({
-					...header,
-					type: "request",
-					requestId,
-					executionId,
-					exchange: randomUUID(),
-					...(subscription && { subscription }),
-					...(method === "observe" && { observeOrder: ++observeOrder }),
-					deadline,
-					method,
-					params,
-				}),
+			frame = decodeEnvelope(
+				encode(
+					{
+						...header,
+						type: "request",
+						requestId,
+						executionId,
+						exchange: randomUUID(),
+						...(subscription && { subscription }),
+						...(method === "observe" && { observeOrder: ++observeOrder }),
+						deadline,
+						method,
+						params,
+					},
+					method === "model.event",
+				),
 			);
 		} catch {
 			throw error("invalid");
@@ -430,7 +449,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			if (frame.observeOrder <= observeOrder) return reply(frame, { code: "revoked" });
 			observeOrder = frame.observeOrder;
 		}
-		if (method === "model.event" || method === "session.view" || method === "session.cancelWait") {
+		if (dataMethod(method)) {
 			const sequence = Number(requestId.slice(6));
 			if (!Number.isSafeInteger(sequence) || sequence <= receivedData || requestId !== `$data:${sequence}`)
 				return reply(frame, { code: "conflict" });
@@ -512,7 +531,16 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		const signal = AbortSignal.any(
 			observation ? [connection.signal, expiry.signal, observation] : [connection.signal, expiry.signal],
 		);
-		const context = { requestId, executionId, deadline, subject, family, epoch, signal };
+		const context = {
+			requestId,
+			executionId,
+			deadline,
+			subject,
+			family,
+			epoch,
+			signal,
+			connection: connection.signal,
+		};
 		const draining = method === "drain" || method === "close";
 		if (draining) drainPending++;
 		try {
@@ -570,7 +598,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		publish(event: DurableEvent) {
 			if (state !== "ready" && state !== "draining") throw stopped ?? error("not_ready");
 			if (role === "control" || peer !== "control") throw error("forbidden");
-			if (!Value.Check(eventSchema, event)) throw error("invalid");
+			if (!isJson(event, 1) || !Value.Check(eventSchema, event)) throw error("invalid");
 			return stream.publish(event);
 		},
 	};
