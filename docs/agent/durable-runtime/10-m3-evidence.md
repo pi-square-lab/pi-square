@@ -541,6 +541,15 @@ pnpm run test:changed --base origin/dev
 - 暂停回复期间撤回 152000 字节草稿；四个各 900000 字节并发入队，三项成功、一项由 Worker 拒绝，清空返回完整 270 万字节、队列归零。中止后在线和离线 7 条历史 ID 一致，两组绑定归零，含强退共 7 个子进程已退出。
 - 同提交 [SidecarManager](../../../apps/desktop/src/main/im-host/sidecar-manager.ts) 与包内网关三代联测：无账号时均为 `awaiting_bind`，空目标和未绑定分别为 `no_chat`、`send_failed`，并发替换只启动一代，强退后自动恢复，三代退出依次为 0、`SIGKILL`、0。另通过临时 Go 测试覆盖层将[原验收](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)启动命令改为包内 Electron 与 RPC 入口，启用网关的记忆参数。`-race` 下真实文件读取和附件回执重开两项通过；平台为本地替身，仍属原 Kernel，不是受管 IM 附件。未运行打包 GUI、真实账号或付费模型。
 
+## 原插件回执与主文档换代
+
+`4a4aebfa` 的四类 IPC 回调原样提取后，[页面回归](../../../apps/desktop/src/main/plugins/plugin-contribution-page.test.ts)首批 12 项有 11 项失败。原第 130 行其他帧抢答，146、148 行旧回执或就绪信号跨页生效，164、167、170 行发送失败残留监听或卸载未结清系统提示。初修第 126 行注册晚于主文档提交、早于资源加载完成时丢失首次就绪信号。
+
+[原通道](../../../apps/desktop/src/main/ipc/plugin-contribution-page.ts)按窗口、主帧、调用种类与请求 ID 转交给[页面绑定](../../../apps/desktop/src/main/plugins/plugin-contribution-page.ts)。跨文档导航、崩溃和销毁使在途调用失效；续写按取消返回空，其余拒绝。只有工具在执行时关闭后台节流。保留 Turn 租约、交付时复核、调用期权限上限和提示过滤。22 项页面回归与 7 项[原包测试](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)通过，`check:quick`、`check` 及六路径影响测试通过（直接 29、关联 295，另跳过 2）。
+
+- Windows Electron 45.7.0 隔离隐藏窗口、实际 IPC 和页面绑定，目录与 preload 为本地夹具。于 `did-navigate` 注册时 `isLoadingMainFrame()` 为真、`isWaitingForResponse()` 为假。首个工具及 hash 导航后调用成功；重载、强制 Renderer 崩溃时工具和系统提示拒绝、续写为空，新页报告就绪后可再次调用，销毁时未决工具拒绝。未使用日常配置或完整应用窗口。
+- 原 Remotion 入口、真实 Renderer 监听与主进程页面绑定，窗口传输、模型、媒体和审批交互受控。带附件、按需披露、批准、单次受理，Worker 持久等待后退出 77。页面存活时重开仅交付一条原结果；模拟换页后让旧 handler 实际返回成功，替身输出一次，两次冷重开均为原键 `operation_unknown`，累计仅两次模型请求、一次批准和一次作业。不能撤销已发生的物理效果。操作 Host 在测试父进程，非独立 Host 联测，未开放日常受管插件。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

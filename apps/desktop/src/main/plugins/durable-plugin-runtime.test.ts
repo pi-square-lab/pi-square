@@ -314,120 +314,149 @@ describe("content-creation", { concurrent: false }, () => {
 
 describe("remotion-renderer", { concurrent: false }, () => {
 	const activatePreset = usePreset("remotion-renderer");
-	it("附件与按需加载 → 审批 → 原渲染插件后台等待 → Worker 强退 → 原作业只交付一次", async () => {
-		let accepted!: () => void;
-		let complete!: () => void;
-		const submitted = new Promise<void>((resolve) => {
-			accepted = resolve;
-		});
-		const finish = new Promise<void>((resolve) => {
-			complete = resolve;
-		});
-		const jobs: string[] = [];
-		const outputs: string[] = [];
-		const cleanup = await activatePreset({
-			fs: { stat: async () => ({ size: 1 }), writeFile: async () => {}, delete: async () => {} },
-			ui: { registerActivityTab: vi.fn() },
-			i18n: { t: (key: string) => key },
-			media: {
-				registerProvider: vi.fn(),
-				listProviders: async () => [{ id: "remotion-renderer:local" }],
-				async submit() {
-					jobs.push("render-job");
-					return { id: "render-job" };
-				},
-			},
-			jobs: {
-				async wait(job: { id: string }) {
-					if (job.id !== "render-job") throw new Error("Unknown job");
-					accepted();
-					await finish;
-					return { status: "succeeded", artifacts: [{ kind: "video" }] };
-				},
-			},
-			artifacts: {
-				async persist(_artifact: unknown, target: { path: string }) {
-					outputs.push(target.path);
-					return { ...target, sizeBytes: 12, mimeType: "video/mp4" };
-				},
-				release: async () => {},
-			},
-			fileExplorer: { refresh: async () => {}, reveal: async () => {} },
-		} as unknown as PluginContext);
-		let pending: Promise<string> | undefined;
-		let lease: Awaited<ReturnType<typeof source.handlerLeaseProvider.bindForTurn>> | undefined;
-		try {
-			const config = source.readAgentPlugins();
-			lease = await source.handlerLeaseProvider.bindForTurn(config, {
-				sessionId: "operation-family",
-				turnId: "pi:turn:1",
-				signal: new AbortController().signal,
+	it.each([false, true])(
+		"附件与按需加载 → 审批 → 原渲染插件后台等待 → Worker 强退，页面重载：%s",
+		async (reload) => {
+			let accepted!: () => void;
+			let complete!: () => void;
+			const submitted = new Promise<void>((resolve) => {
+				accepted = resolve;
 			});
-			const tool = config?.toolContributions?.find((t) => t.name === "render_remotion_video");
-			if (!tool?.activationId) throw new Error("Missing render contribution");
-			const { run, effects, approvals, requests, queries } = await operationFixture({
-				tool,
-				async start(input, toolCallId, cwd) {
-					// 物理端由仍持有原 Renderer 租约的宿主执行。等待 Job 受理后才答复 Worker。
-					pending = source
-						.invokeTool({
-							pluginId: tool.pluginId,
-							toolId: tool.id,
-							toolName: tool.name,
-							activationId: tool.activationId,
-							handlerId: tool.handlerId,
-							input,
-							session: { id: "operation-family", cwd, scenario: "project" },
-							model: { id: "offline", provider: "fake", api: "openai-responses", input: ["text"] },
-							conversation: { messages: [], messageCount: 1 },
-							runtime: { activeToolNames: [tool.name], availableToolNames: [tool.name], runIndex: 1 },
-							trigger: { kind: "tool-call", toolCallId, timestamp: 1 },
-						})
-						.then(({ value, effects }) => {
-							if (effects.length) throw new Error("Unexpected plugin effects");
-							return JSON.stringify(value);
-						});
-					await Promise.race([
-						submitted,
-						pending.then(() => {
-							throw new Error("Job not accepted");
-						}),
-					]);
-				},
-				async result() {
-					if (!pending) throw new Error("No original job");
-					complete();
-					return pending;
-				},
+			const finish = new Promise<void>((resolve) => {
+				complete = resolve;
 			});
-			const first = await run("parked");
-			expect(first.code, first.stdout).toBe(77);
-			expect(jobs).toEqual(["render-job"]);
-			expect(outputs).toEqual([]);
-			expect(approvals).toEqual(effects);
-			const again = await run("resume-parked", true);
-			expect(again.code, `${again.stdout} ${again.stderr}`).toBe(0);
-			expect(queries).toEqual([effects[0], effects[0]]);
-			expect(again.stdout).toContain("Rendered Remotion composition");
-			expect(again.stdout).toContain("Final answer");
-			expect(again.stdout.match(/"toolCallId":"render-call"/g)).toHaveLength(1);
-			expect(await requests()).toBe("request\nrequest\nrequest\n");
-			expect(outputs).toEqual([expect.stringContaining("out/Intro.mp4")]);
-			expect(jobs).toHaveLength(1);
-			expect(effects).toHaveLength(1);
-		} finally {
-			complete();
+			const jobs: string[] = [];
+			const outputs: string[] = [];
+			const cleanup = await activatePreset({
+				fs: { stat: async () => ({ size: 1 }), writeFile: async () => {}, delete: async () => {} },
+				ui: { registerActivityTab: vi.fn() },
+				i18n: { t: (key: string) => key },
+				media: {
+					registerProvider: vi.fn(),
+					listProviders: async () => [{ id: "remotion-renderer:local" }],
+					async submit() {
+						jobs.push("render-job");
+						return { id: "render-job" };
+					},
+				},
+				jobs: {
+					async wait(job: { id: string }) {
+						if (job.id !== "render-job") throw new Error("Unknown job");
+						accepted();
+						await finish;
+						return { status: "succeeded", artifacts: [{ kind: "video" }] };
+					},
+				},
+				artifacts: {
+					async persist(_artifact: unknown, target: { path: string }) {
+						outputs.push(target.path);
+						return { ...target, sizeBytes: 12, mimeType: "video/mp4" };
+					},
+					release: async () => {},
+				},
+				fileExplorer: { refresh: async () => {}, reveal: async () => {} },
+			} as unknown as PluginContext);
+			let pending: Promise<string> | undefined;
+			let lease: Awaited<ReturnType<typeof source.handlerLeaseProvider.bindForTurn>> | undefined;
 			try {
-				await pending;
+				const config = source.readAgentPlugins();
+				lease = await source.handlerLeaseProvider.bindForTurn(config, {
+					sessionId: "operation-family",
+					turnId: "pi:turn:1",
+					signal: new AbortController().signal,
+				});
+				const tool = config?.toolContributions?.find((t) => t.name === "render_remotion_video");
+				if (!tool?.activationId) throw new Error("Missing render contribution");
+				const { run, effects, approvals, requests, queries } = await operationFixture({
+					tool,
+					async start(input, toolCallId, cwd) {
+						// 物理端由仍持有原 Renderer 租约的宿主执行。等待 Job 受理后才答复 Worker。
+						pending = source
+							.invokeTool({
+								pluginId: tool.pluginId,
+								toolId: tool.id,
+								toolName: tool.name,
+								activationId: tool.activationId,
+								handlerId: tool.handlerId,
+								input,
+								session: { id: "operation-family", cwd, scenario: "project" },
+								model: { id: "offline", provider: "fake", api: "openai-responses", input: ["text"] },
+								conversation: { messages: [], messageCount: 1 },
+								runtime: { activeToolNames: [tool.name], availableToolNames: [tool.name], runIndex: 1 },
+								trigger: { kind: "tool-call", toolCallId, timestamp: 1 },
+							})
+							.then(({ value, effects }) => {
+								if (effects.length) throw new Error("Unexpected plugin effects");
+								return JSON.stringify(value);
+							});
+						await Promise.race([
+							submitted,
+							pending.then(() => {
+								throw new Error("Job not accepted");
+							}),
+						]);
+					},
+					async result() {
+						if (!pending) throw new Error("No original job");
+						complete();
+						return pending;
+					},
+				});
+				const first = await run("parked");
+				expect(first.code, first.stdout).toBe(77);
+				expect(jobs).toEqual(["render-job"]);
+				expect(outputs).toEqual([]);
+				expect(approvals).toEqual(effects);
+				if (reload) {
+					if (!pending) throw new Error("Missing pending render");
+					const retired = expect(pending).rejects.toThrow(/renderer is loading/);
+					renderer.markLoading();
+					renderer.markReady();
+					await retired;
+					// 让旧 handler 真的返回成功。没有独立查询证据，不能把这份迟到回执交给新代。
+					const late = renderer.nextToolResponse();
+					complete();
+					await late;
+					for (let i = 0; i < 2; i++) {
+						const blocked = await run("resume-parked", true);
+						expect(blocked.code, blocked.stdout).toBe(2);
+						expect(blocked.stdout).toContain(`operation_unknown:${effects[0]}`);
+						expect(blocked.stdout).not.toMatch(/Final answer|Rendered Remotion composition/);
+					}
+					expect(await requests()).toBe("request\nrequest\n");
+					expect(jobs).toEqual(["render-job"]);
+					expect(outputs).toEqual([expect.stringContaining("out/Intro.mp4")]);
+					expect(effects).toHaveLength(1);
+					expect(approvals).toEqual(effects);
+					expect(new Set(queries)).toEqual(new Set(effects));
+					return;
+				}
+				const again = await run("resume-parked", true);
+				expect(again.code, `${again.stdout} ${again.stderr}`).toBe(0);
+				expect(queries).toEqual([effects[0], effects[0]]);
+				expect(again.stdout).toContain("Rendered Remotion composition");
+				expect(again.stdout).toContain("Final answer");
+				expect(again.stdout.match(/"toolCallId":"render-call"/g)).toHaveLength(1);
+				expect(await requests()).toBe("request\nrequest\nrequest\n");
+				expect(outputs).toEqual([expect.stringContaining("out/Intro.mp4")]);
+				expect(jobs).toHaveLength(1);
+				expect(effects).toHaveLength(1);
 			} finally {
+				complete();
 				try {
-					await lease?.release();
+					if (pending && reload) await Promise.allSettled([pending]);
+					else await pending;
 				} finally {
-					await cleanup();
+					try {
+						await lease?.release();
+					} finally {
+						await cleanup();
+					}
 				}
 			}
-		}
-	}, 20000);
+		},
+		20000,
+	);
 	it("Remotion 原包向原作业发送取消并查询真实终态，重提不二次启动", async () => {
 		let provider: PluginMediaProviderRegistration;
 		let hash: string | undefined;
