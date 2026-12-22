@@ -1,8 +1,21 @@
-import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONVERSATION_CWD } from "../config/desktop-config-store.js";
 import type { ConversationListChangedEvent } from "./conversation-list-events.js";
-import { createDesktopSessionCommands, deleteSessionsInDirectory } from "./desktop-session-commands.js";
+import { clearDefaultSessions, createDesktopSessionCommands } from "./desktop-session-commands.js";
+
+const home = await vi.hoisted(async () => {
+	const { mkdtemp } = await import("node:fs/promises");
+	const { join } = await import("node:path");
+	const home = await mkdtemp(join(import.meta.dirname, ".mixed-"));
+	vi.stubEnv("TENGEN_HOME", home);
+	return home;
+});
+afterAll(async () => {
+	vi.unstubAllEnvs();
+	await rm(home, { recursive: true, force: true });
+});
 
 function setup(cwd: string | undefined) {
 	const calls: string[] = [];
@@ -42,6 +55,12 @@ describe("desktop session commands", () => {
 		expect(events).toEqual([{ cwd: DEFAULT_CONVERSATION_CWD, sessionPath: "/s/a.jsonl" }]);
 	});
 
+	it.each([".tengen", "legacy-artifacts"])("会话头引用非工作区子目录 %s 时不递归删除", async (name) => {
+		const { commands, calls } = setup(join(DEFAULT_CONVERSATION_CWD, name));
+		await commands.delete("/s/old.jsonl");
+		expect(calls.filter((call) => call.startsWith("rm "))).toEqual([]);
+	});
+
 	it("keeps a project's directory and lists the change under the project", async () => {
 		const { commands, calls, events } = setup("/code/tengen");
 		await commands.delete("/s/a.jsonl");
@@ -49,37 +68,102 @@ describe("desktop session commands", () => {
 		expect(events).toEqual([{ cwd: "/code/tengen", sessionPath: "/s/a.jsonl" }]);
 	});
 
-	it("clears a session directory together with each workspace, surviving a refused session", async () => {
+	it("逐条清空混合目录，拒删、Team、受管族、预留和无归属文件保留原内容", async ({ onTestFinished }) => {
+		const dir = await mkdtemp(join(import.meta.dirname, ".mixed-"));
+		onTestFinished(() => rm(dir, { recursive: true, force: true }));
+		const kept = [
+			"team.jsonl",
+			"refused.jsonl",
+			"unknown.jsonl",
+			"other/a.jsonl",
+			"family.pi/session.sqlite",
+			"family.pi/writer.lock",
+			".creating-key/reserved.json",
+			".offline-key/snapshot",
+			".session-admission-key",
+		];
+		for (const name of [...kept, "a.jsonl", "b.conversation.jsonl"]) {
+			const path = join(dir, name);
+			await mkdir(dirname(path), { recursive: true });
+			await writeFile(path, name);
+		}
 		const first = join(DEFAULT_CONVERSATION_CWD, "11111111-1d2a-4e0b-9c1a-2f3e4d5c6b7a");
 		const second = join(DEFAULT_CONVERSATION_CWD, "22222222-1d2a-4e0b-9c1a-2f3e4d5c6b7a");
 		const calls: string[] = [];
 		const refused: string[] = [];
+		const deleted: string[] = [];
+		const paths = [
+			"a.jsonl",
+			"team.jsonl",
+			"refused.jsonl",
+			"family.pi/session.sqlite",
+			"other/a.jsonl",
+			"b.conversation.jsonl",
+		].map((name) => join(dir, name));
 		const commands = createDesktopSessionCommands({
 			runtime: {
-				deleteSession: vi.fn(async (path: string) => void calls.push(`delete ${path}`)),
+				async deleteSession(path) {
+					if (path === paths[2]) throw new Error("owner busy");
+					await rm(path);
+					calls.push(`delete ${path}`);
+				},
 				renameSession: vi.fn(async () => undefined),
 			},
-			onSessionsDeleted: vi.fn(),
+			onSessionsDeleted: (matches) => deleted.push(...paths.filter(matches)),
 			forgetAnnotations: vi.fn(async () => undefined),
 			assertOrdinary: async (path) => {
-				if (path === "/s/team.jsonl") throw new Error("Conversation is managed by Agent Team: t/s");
+				if (path === paths[1]) throw new Error("Conversation is managed by Agent Team: t/s");
 				return path;
 			},
-			readSessionCwd: async (path) => (path === "/s/team.jsonl" ? second : path === "/s/a.jsonl" ? first : second),
+			readSessionCwd: async (path) => (path === paths[0] ? first : second),
 			removeDirectory: vi.fn(async (dir: string) => void calls.push(`rm ${dir}`)),
 			forgetUserMarks: vi.fn(),
 			emitListChanged: vi.fn(),
 		});
 
-		await deleteSessionsInDirectory({
-			dir: "/sessions",
+		const result = await clearDefaultSessions({
+			dir,
 			commands,
-			onError: (sessionPath) => refused.push(sessionPath),
-			listFiles: async () => ["/s/a.jsonl", "/s/team.jsonl", "/s/b.jsonl"],
+			onError: (path) => refused.push(path),
+			runningPaths: () => [join(`${dir}-other`, "active.jsonl")],
+			list: async () => paths.map((path) => ({ path, access: { delete: path !== paths[3] } })),
 		});
+		expect(result).toBe("incomplete");
+		expect(refused).toEqual([paths[1], paths[2]]);
+		expect(calls).toEqual([`delete ${paths[0]}`, `rm ${first}`, `delete ${paths[5]}`, `rm ${second}`]);
+		expect(deleted).toEqual([paths[0], paths[5]]);
+		for (const name of kept) expect(await readFile(join(dir, name), "utf8")).toBe(name);
+	});
 
-		expect(refused).toEqual(["/s/team.jsonl"]);
-		expect(calls).toEqual([`delete /s/a.jsonl`, `rm ${first}`, `delete /s/b.jsonl`, `rm ${second}`]);
+	it("运行路径按目录边界阻止清空，逐条删除之间重新检查，退出后可重试", async ({ onTestFinished }) => {
+		const dir = await mkdtemp(join(import.meta.dirname, ".mixed-"));
+		onTestFinished(() => rm(dir, { recursive: true, force: true }));
+		for (const name of ["a.jsonl", "b.jsonl"]) await writeFile(join(dir, name), name);
+		const running = [join(dir, "family.pi", "session.sqlite")];
+		const clear = () =>
+			clearDefaultSessions({
+				dir,
+				runningPaths: () => running,
+				list: async () =>
+					(await readdir(dir)).sort().map((name) => ({ path: join(dir, name), access: { delete: true } })),
+				commands: {
+					async delete(path) {
+						await rm(path);
+						if (path === join(dir, "a.jsonl")) running.push(join(dir, "b.jsonl"));
+					},
+				},
+				onError: (_, error) => {
+					throw error;
+				},
+			});
+		expect(await clear()).toBe("running");
+		expect((await readdir(dir)).sort()).toEqual(["a.jsonl", "b.jsonl"]);
+		running.length = 0;
+		expect(await clear()).toBe("running");
+		expect(await readdir(dir)).toEqual(["b.jsonl"]);
+		running.length = 0;
+		expect(await clear()).toBeUndefined();
+		expect(await readdir(dir)).toEqual([]);
 	});
 
 	it("renames only ordinary sessions and tells the list", async () => {

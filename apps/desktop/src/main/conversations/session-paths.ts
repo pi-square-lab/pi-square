@@ -3,6 +3,7 @@ import { type FileHandle, mkdir, open } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fromPortableTengenPath } from "@tengen/action-rpc";
 import { isSshProjectUri } from "@tengen/ssh-transport";
+import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import {
 	DEFAULT_CONVERSATION_CWD,
 	DEFAULT_CONVERSATION_SESSION_DIR,
@@ -71,6 +72,7 @@ export async function ensureSessionWorkingCwd(cwd: string | undefined): Promise<
 }
 
 export async function readDesktopSessionHeader(sessionPath: string): Promise<DesktopSessionHeader | undefined> {
+	if (!sessionPath.toLowerCase().endsWith(".jsonl")) return undefined;
 	let handle: FileHandle | undefined;
 	try {
 		handle = await open(sessionPath, "r");
@@ -102,6 +104,14 @@ export async function readDesktopSessionHeader(sessionPath: string): Promise<Des
 	} finally {
 		await handle?.close();
 	}
+}
+
+export async function runningSessionCwd(
+	runtime: Pick<DesktopRuntimeHost, "getRunningSessionPaths"> & Partial<Pick<DesktopRuntimeHost, "activeManagedCwd">>,
+	path: string,
+): Promise<string | undefined> {
+	if (path.toLowerCase().endsWith(".jsonl")) return readSessionCwdFromHeader(path);
+	return runtime.getRunningSessionPaths().includes(path) ? runtime.activeManagedCwd?.(path) : undefined;
 }
 
 export async function readSessionCwdFromHeader(sessionPath: string): Promise<string | undefined> {

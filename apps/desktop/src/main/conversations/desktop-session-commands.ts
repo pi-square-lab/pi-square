@@ -1,5 +1,5 @@
-import { readdir, rm } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { lstat, readdir, rm } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { removeIndexedHistory } from "@tengen/runtime-node/conversation";
 import { getApplicationCacheService } from "../cache/application-cache-service.js";
 import { getAppLogger } from "../logger.js";
@@ -7,7 +7,8 @@ import { getDesktopTurnSnapshotStore } from "../turn-changes/index.js";
 import { emitConversationListChanged } from "./conversation-list-events.js";
 import { assertOrdinaryConversationPath } from "./conversation-ownership-guard.js";
 import { forgetConversations } from "./conversation-tags-store.js";
-import { isConversationSubCwd, readSessionCwdFromHeader, resolveSessionListCwd } from "./session-paths.js";
+import { hasProtectedSessionStorage } from "./session-directory-protection.js";
+import { isConversationWorkspaceDirEntry, readSessionCwdFromHeader, resolveSessionListCwd } from "./session-paths.js";
 import { forgetSessionPins } from "./session-pins-store.js";
 import { DesktopSessionSummaryCache } from "./session-summary-cache.js";
 
@@ -87,7 +88,11 @@ export function createDesktopSessionCommands(deps: DesktopSessionCommandsDepende
 				});
 			deps.onSessionsDeleted((path) => path === sessionPath);
 			forgetUserMarks([sessionPath]);
-			if (cwd && isConversationSubCwd(cwd)) {
+			if (
+				cwd &&
+				isConversationWorkspaceDirEntry(dirname(cwd), basename(cwd)) &&
+				!(await hasProtectedSessionStorage(cwd))
+			) {
 				await removeDirectory(resolve(cwd)).catch((error: unknown) => {
 					log.error("failed to remove conversation sub cwd", cwd, error);
 				});
@@ -102,34 +107,43 @@ export function createDesktopSessionCommands(deps: DesktopSessionCommandsDepende
 	};
 }
 
-/** 会话目录第一层的 session 文件；`.tengen/sessions` 下的子目录不属于单个会话。 */
-export async function listSessionFiles(dir: string): Promise<string[]> {
-	try {
-		const entries = await readdir(dir, { withFileTypes: true });
-		return entries
-			.filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
-			.map((entry) => join(dir, entry.name));
-	} catch {
-		return [];
-	}
-}
-
-/**
- * 清空一个会话目录：逐条走会话删除，工作目录、置顶、标签、批注、自动化绑定都跟着回收。
- * 单个失败不能阻断整体清理（比如 Agent Team 名下的会话会拒绝删除），由调用方记录。
- */
-export async function deleteSessionsInDirectory(options: {
+/** 只处理普通用户目录中可删除、且仍为顶层普通文件的会话。不清扫目录剩余内容。 */
+export async function clearDefaultSessions(options: {
 	dir: string;
 	commands: Pick<DesktopSessionCommands, "delete">;
+	runningPaths(): readonly string[];
+	list(): Promise<readonly { path: string; access: { delete: boolean } }[]>;
 	onError: (sessionPath: string, error: unknown) => void;
-	listFiles?: (dir: string) => Promise<string[]>;
-}): Promise<void> {
-	const listFiles = options.listFiles ?? listSessionFiles;
-	for (const sessionPath of await listFiles(options.dir)) {
+}): Promise<"running" | "incomplete" | undefined> {
+	const { dir } = options;
+	const busy = () =>
+		options.runningPaths().some((path) => {
+			const rel = relative(dir, path);
+			return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+		});
+	if (busy()) return "running";
+	const sessions = await options.list();
+	if (!sessions.length) return;
+	if (!(await lstat(dirname(dir))).isDirectory() || !(await lstat(dir)).isDirectory()) return "incomplete";
+	const files = new Set(
+		(await readdir(dir, { withFileTypes: true }))
+			.filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
+			.map((entry) => join(dir, entry.name)),
+	);
+	let incomplete = false;
+	for (const { path, access } of sessions) {
+		if (!access.delete || !files.delete(path)) {
+			incomplete = true;
+			continue;
+		}
+		if (busy()) return "running";
 		try {
-			await options.commands.delete(sessionPath);
+			// Runtime 在实际删除时重新核对能力并释放原句柄；不能提前按 cwd 关闭其它会话。
+			await options.commands.delete(path);
 		} catch (error) {
-			options.onError(sessionPath, error);
+			incomplete = true;
+			options.onError(path, error);
 		}
 	}
+	return incomplete ? "incomplete" : undefined;
 }

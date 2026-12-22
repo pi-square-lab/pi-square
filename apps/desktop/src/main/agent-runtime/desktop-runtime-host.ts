@@ -70,6 +70,17 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return super.setGlobalExecutionMode(mode);
 	}
 
+	/** 仅供运行状态定位；不能用断连、撤权或旁支的归属信息授予访问权。 */
+	activeManagedCwd(path: string) {
+		const id = this.project?.activeId(path);
+		return id && this.getSessionPath(id) === path ? this.readSessionWorkingDirectory(id) : undefined;
+	}
+
+	/** 不向界面暴露；业务租约失效不等于物理写者已经交锁。 */
+	protectedSessionRoots() {
+		return this.project?.protectedRoots() ?? [];
+	}
+
 	async resolveManagedSession(path: string) {
 		return this.project?.lookup(path);
 	}

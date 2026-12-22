@@ -341,10 +341,9 @@ export interface DesktopSessionApi {
 		}) => void,
 	): () => void;
 	/**
-	 * 清空默认「对话」或 Claw 项目的全部会话（保留产物），按 scope 分流（物理 cwd 分家，ADR-0005）：
-	 * - "conversation"：清桌面「对话」cwd 的 .tengen/sessions
-	 * - "claw"：清 IM cwd 的 .tengen/sessions
-	 * 主进程会先 dispose 本 scope 涉及的 session handle；若该 scope 仍有运行中的会话则抛错拒绝。
+	 * 逐条清空默认「对话」或 Claw 目录中可删除的普通 JSONL 会话。
+	 * 对话回收对应的独立工作区，Claw 保留产物。受管库、Team 及未知文件不随目录清扫。
+	 * 有会话运行时停止；可见会话仅部分清理成功时拒绝请求，已成功的删除不会撤回。
 	 */
 	clearDefaultConversation(scope: "conversation" | "claw"): Promise<void>;
 	/**

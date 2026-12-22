@@ -1,7 +1,9 @@
 import { getTengenHomePath } from "@tengen/action-rpc";
 import { app, session, shell } from "electron";
+import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
+import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
 import { DEFAULT_CONVERSATION_SESSION_DIR } from "../config/desktop-config-store.js";
-import { readSessionCwdFromHeader } from "../conversations/session-paths.js";
+import { runningSessionCwd } from "../conversations/session-paths.js";
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
 import { readProcessUsage } from "./process-usage.js";
@@ -16,7 +18,12 @@ export function getDesktopStorageService(): StorageService {
 		home: getTengenHomePath(),
 		appDataDir: app.getPath("sessionData"),
 		conversationSessionDir: DEFAULT_CONVERSATION_SESSION_DIR,
-		readSessionCwd: readSessionCwdFromHeader,
+		readSessionCwd: (path) => runningSessionCwd(getSharedRuntime(), path),
+		protectedSessionRoots: () => {
+			const runtime: ReturnType<typeof getSharedRuntime> &
+				Partial<Pick<DesktopRuntimeHost, "protectedSessionRoots">> = getSharedRuntime();
+			return [...(runtime.protectedSessionRoots?.() ?? []), ...occupiedBatchProjects()];
+		},
 		runningSessionPaths: () => getSharedRuntime().getRunningSessionPaths(),
 		readProcessUsage,
 		clearAppCache: async () => {

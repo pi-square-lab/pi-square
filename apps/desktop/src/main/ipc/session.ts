@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import type {
 	CodingAgentQuestionFunctionRequest,
@@ -45,7 +45,7 @@ import {
 	getDesktopConversationService,
 } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
-import { createDesktopSessionCommands, deleteSessionsInDirectory } from "../conversations/desktop-session-commands.js";
+import { clearDefaultSessions, createDesktopSessionCommands } from "../conversations/desktop-session-commands.js";
 import { desktopSessionSearch } from "../conversations/desktop-session-search.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
@@ -67,12 +67,13 @@ import {
 	readDesktopPlanState,
 	readDesktopSessionState,
 } from "../conversations/session-hydration.js";
-import { isConversationSubCwd, readSessionCwdFromHeader } from "../conversations/session-paths.js";
+import { readSessionCwdFromHeader, runningSessionCwd } from "../conversations/session-paths.js";
 import { listRuntimeSessionProjects, listSessionHistory } from "../conversations/session-query-service.js";
 import { slimSessionEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { sameHistoryVersion } from "../conversations/window-attachment.js";
 import { type DebugRequestData, writeDebugRequest } from "../debug-writer.js";
+import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { getDesktopMcpAppRegistry } from "../mcp/mcp-app-runtime.js";
 import { getDesktopMcpTaskCoordinator, getDesktopMcpTaskRegistry } from "../mcp/mcp-task-runtime.js";
@@ -122,41 +123,6 @@ async function clearDirectoryContents(dir: string): Promise<void> {
 		return;
 	}
 	await Promise.all(entries.map((entry) => rm(join(dir, entry.name), { recursive: true, force: true })));
-}
-
-/**
- * 递归删除 dir 下内容，但保留 preserve 集合中的文件以及通往它们的祖先目录。
- * 返回 true 表示本目录尚有保留内容（调用方据此判断是否还能整体删除）。
- */
-async function rmExceptPreserved(dir: string, preserve: Set<string>): Promise<boolean> {
-	let entries: Dirent[];
-	try {
-		entries = await readdir(dir, { withFileTypes: true });
-	} catch {
-		return false;
-	}
-	let kept = false;
-	await Promise.all(
-		entries.map(async (entry) => {
-			const full = join(dir, entry.name);
-			const abs = resolve(full);
-			if (preserve.has(abs)) {
-				kept = true;
-				return;
-			}
-			if (entry.isDirectory()) {
-				const childKept = await rmExceptPreserved(full, preserve);
-				if (childKept) {
-					kept = true;
-				} else {
-					await rm(full, { recursive: true, force: true });
-				}
-			} else {
-				await rm(full, { force: true });
-			}
-		}),
-	);
-	return kept;
 }
 
 const sessionLog = getAppLogger("session");
@@ -413,6 +379,9 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const handleSessionsDeleted = (isDeleted: (sessionPath: string) => boolean): void => {
 		notifyAutomationSessionsDeleted(isDeleted);
 		forgetDeletedSessionAttention(isDeleted);
+		for (const [id, session] of interactiveSessions) {
+			if (isDeleted(session.sessionPath)) forgetInteractiveSession(id);
+		}
 	};
 	const sessionCommands = createDesktopSessionCommands({
 		runtime,
@@ -1100,7 +1069,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertExecutionMode(mode);
 		const sessionPath = runtime.getSessionPath(sessionId);
-		const sessionCwd = sessionPath ? await readSessionCwdFromHeader(sessionPath) : undefined;
+		const sessionCwd =
+			sessionPath && !sessionPath.toLowerCase().endsWith(".jsonl")
+				? runtime.readSessionWorkingDirectory(sessionId)
+				: sessionPath
+					? await readSessionCwdFromHeader(sessionPath)
+					: undefined;
 		assertProjectSupportsExecutionMode(sessionCwd, mode as SessionExecutionMode);
 		await assertSandboxAvailableForMode(mode as SessionExecutionMode, resolveDefaultExecutionMode);
 		await runtime.setExecutionMode(sessionId, mode as SessionExecutionMode);
@@ -1295,75 +1269,30 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 * 为什么不让调用方拿 LIST_RUNNING 的路径自己反推：会话文件默认落在
 	 * `<agentDir>/sessions/--编码后的 cwd--/` 下，而那个编码把 `/`、`\`、`:` 全压成 `-`
 	 * 且不可逆，`my-project` 与 `my/project` 会撞进同一个分片；`<cwd>/.tengen/sessions`
-	 * 等别的布局也同时存在。唯一可靠的来源是会话头里的 cwd。
-	 * 运行中的会话通常只有个位数，逐个读头的代价可以忽略。
+	 * 等布局也同时存在。JSONL 读会话头，受管会话只取原写者核实的工作区。
 	 */
 	ipcMain.handle(CHANNELS.LIST_RUNNING_CWDS, async () => {
 		const paths = runtime.getRunningSessionPaths();
-		const cwds = await Promise.all(paths.map((path) => readSessionCwdFromHeader(path).catch(() => undefined)));
+		const cwds = await Promise.all(paths.map((path) => runningSessionCwd(runtime, path)));
 		return [...new Set(cwds.filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0))];
 	});
 
-	ipcMain.handle(CHANNELS.CLEAR_DEFAULT_CONVERSATION, async (_event, scope: unknown) => {
-		// 物理分家后（ADR-0005）每个 scope 对应一个独立 cwd，互不干扰：
-		// - "conversation"：清桌面「对话」cwd 下 .tengen/sessions 内的全部会话及其工作目录
-		// - "claw"：清 IM cwd 下 .tengen/sessions 内的全部会话
-		if (scope !== "conversation" && scope !== "claw") {
-			throw new Error("Invalid scope for clearDefaultConversation");
-		}
-		const targetCwd = resolve(scope === "claw" ? DEFAULT_IM_CONVERSATION_CWD : DEFAULT_CONVERSATION_CWD);
-		const targetSessionDir = resolve(
-			scope === "claw" ? DEFAULT_IM_CONVERSATION_SESSION_DIR : DEFAULT_CONVERSATION_SESSION_DIR,
-		);
-
-		const running = runtime.getRunningSessionPaths();
-		const sessionDirWithSep = `${targetSessionDir}/`;
-		const blocking = running.filter((p) => resolve(p).startsWith(sessionDirWithSep));
-		if (blocking.length > 0) {
-			throw new Error(
-				scope === "claw"
-					? "存在运行中的 Claw 会话，请先停止后再清空。"
-					: "默认项目存在运行中的会话，请先停止后再清空。",
-			);
-		}
-
-		const toDispose: string[] = [];
-		for (const [sessionId, { cwd }] of interactiveSessions.entries()) {
-			const absCwd = resolve(cwd);
-			// "conversation" 场景下 session cwd 可能是 DEFAULT_CONVERSATION_CWD
-			// 本身（老 session）或其 per-session 子目录（ADR-0007 之后的新 session）。
-			const matched = absCwd === targetCwd || (scope === "conversation" && isConversationSubCwd(cwd));
-			if (!matched) continue;
-			toDispose.push(sessionId);
-		}
-		await Promise.all(
-			toDispose.map(async (sessionId) => {
-				try {
-					await disposeInteractiveSession(sessionId);
-				} catch (err) {
-					sessionLog.error("clear-default-conversation dispose failed", sessionId, err);
-				}
-			}),
-		);
-
-		// 逐条走普通会话删除：工作目录、置顶、标签、批注、自动化绑定都跟着回收。只删 jsonl 会把
-		// 每个会话的 uuid 工作目录留成看不见的孤儿，越清越多。Agent Team 名下的会话不归它管，
-		// 由最后的会话目录清理兜底。
-		await deleteSessionsInDirectory({
-			dir: targetSessionDir,
+	ipcMain.handle(CHANNELS.CLEAR_DEFAULT_CONVERSATION, async (event, scope: unknown) => {
+		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
+			throw new Error("Invalid session owner");
+		if (scope !== "conversation" && scope !== "claw") throw new Error("Invalid scope for clearDefaultConversation");
+		const claw = scope === "claw";
+		const reason = await clearDefaultSessions({
+			dir: resolve(claw ? DEFAULT_IM_CONVERSATION_SESSION_DIR : DEFAULT_CONVERSATION_SESSION_DIR),
 			commands: sessionCommands,
-			onError: (sessionPath, error) =>
-				sessionLog.error("clear-default-conversation delete failed", sessionPath, error),
+			list: () => conversationService.listSessions(claw ? DEFAULT_IM_CONVERSATION_CWD : DEFAULT_CONVERSATION_CWD),
+			runningPaths: () => [
+				...runtime.getRunningSessionPaths(),
+				...agentTeamSessionService.getRunningCoordinationSessionPaths(),
+			],
+			onError: (path, error) => sessionLog.error("clear-default-conversation delete failed", path, error),
 		});
-
-		try {
-			await rmExceptPreserved(targetSessionDir, new Set());
-		} catch (err) {
-			sessionLog.error("clear-default-conversation failed to clear session dir", err);
-			throw err;
-		}
-		await mkdir(targetSessionDir, { recursive: true });
-		handleSessionsDeleted((path) => resolve(path).startsWith(sessionDirWithSep));
+		if (reason) throw new Error(mainT(`sessionClear.${reason}`));
 	});
 
 	ipcMain.handle(CHANNELS.CLEAR_DEFAULT_ARTIFACTS, async (_event, scope: unknown) => {

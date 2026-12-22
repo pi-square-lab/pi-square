@@ -37,13 +37,14 @@ async function writeSession(name: string, cwd: string, ageDays: number): Promise
 	return join(home, path);
 }
 
-function createService(): StorageService {
+function createService(protectedRoots: string[] = [], afterTrash?: () => void): StorageService {
 	return new StorageService({
 		home,
 		appDataDir: join(home, "electron-user-data"),
 		conversationSessionDir: join(home, "conversation/.tengen/sessions"),
 		readSessionCwd: (path) => readFile(path, "utf8").catch(() => undefined),
 		runningSessionPaths: () => running,
+		protectedSessionRoots: () => protectedRoots,
 		readProcessUsage: async () => processes,
 		clearAppCache: async () => {
 			appCacheClears += 1;
@@ -51,6 +52,7 @@ function createService(): StorageService {
 		trash: async (path) => {
 			trashed.push(path);
 			await rm(path, { recursive: true });
+			afterTrash?.();
 		},
 		onError: () => {},
 		runScan: async (input) => scanStorage(input),
@@ -164,7 +166,67 @@ describe("存储扫描", () => {
 	});
 });
 
+describe("受管目录占用", () => {
+	it("扫描后存在无法确认工作区的运行会话，不能删除项目或其产物，缓存仍按原策略", async () => {
+		const service = createService();
+		const target = "workspace/app/dist";
+		const id = byPath((await service.scan()).candidates, target)!.id;
+		running.push(join(home, "agent", "sessions", "family.pi", "session.sqlite"));
+		expect.soft((await service.clean([id], "agent")).items[0]).toMatchObject({ ok: false, reason: "usage-unknown" });
+		expect.soft(await service.trashOwner("workspace/app")).toBe("usage-unknown");
+		expect(trashed).toEqual([]);
+		expect(existsSync(join(home, target))).toBe(true);
+		const scan = await service.scan();
+		expect(byPath(scan.candidates, target)?.blocked).toBe("usage-unknown");
+		expect(byPath(scan.candidates, "runtimes/.npm-cache/_cacache")?.blocked).toBeUndefined();
+	});
+
+	it("原写者空闲或独占批次未交锁时保护项目与其子目录，释放后可重新清理", async () => {
+		const roots: string[] = [];
+		const service = createService(roots);
+		const target = "workspace/app/dist";
+		const id = byPath((await service.scan()).candidates, target)!.id;
+		roots.push(join(home, "workspace/app/task"));
+		expect
+			.soft((await service.clean([id], "agent")).items[0])
+			.toMatchObject({ ok: false, reason: "running-session" });
+		expect.soft(await service.trashOwner("workspace/app")).toBe("running-session");
+		expect(trashed).toEqual([]);
+		const next = await service.scan();
+		expect(byPath(next.candidates, target)?.blocked).toBe("running-session");
+		expect(byPath(next.candidates, "workspace/py/.venv")?.blocked).toBeUndefined();
+		roots.length = 0;
+		expect((await service.clean([id], "agent")).items[0]?.ok).toBe(true);
+		expect(trashed).toEqual([join(home, target)]);
+	});
+});
+
 describe("删除整个项目", () => {
+	it.each(["owner.pi/session.sqlite", ".session-admission-key", "task/.creating-key/reserved.json"])(
+		"写者已经退出但项目含受管目录或预留 %s，不能经设置页单独移走",
+		async (entry) => {
+			const service = createService();
+			await service.scan();
+			const path = `workspace/app/.tengen/sessions/${entry}`;
+			await write(path);
+			expect(await service.trashOwner("workspace/app")).toBe("not-allowed");
+			expect(trashed).toEqual([]);
+			expect(existsSync(join(home, path))).toBe(true);
+		},
+	);
+
+	it("清理上一项时新启动的批次仍能阻止下一项被回收", async () => {
+		const roots: string[] = [];
+		const service = createService(roots, () => roots.push(join(home, "workspace/app")));
+		const { candidates } = await service.scan();
+		const paths = ["workspace/py/.venv", "workspace/app/dist"];
+		const result = await service.clean(
+			paths.map((path) => byPath(candidates, path)!.id),
+			"agent",
+		);
+		expect(result.items).toMatchObject([{ ok: true }, { ok: false, reason: "running-session" }]);
+		expect(existsSync(join(home, paths[1]))).toBe(true);
+	});
 	it("移到废纸篓并留下记录，之后的结果里不再出现", async () => {
 		const service = createService();
 		await service.scan();

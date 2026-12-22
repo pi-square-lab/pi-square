@@ -126,6 +126,10 @@
 	"markdown": {
 		"previewTitle": "HTML 预览 · 30 秒后自动关闭"
 	},
+	"sessionClear": {
+		"running": "仍有会话正在运行，清空已停止。请先停止会话后重试。",
+		"incomplete": "部分会话受保护或未能删除。请刷新列表查看保留的会话。"
+	},
 	"runtime": {
 		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 Tengen 后再试。"
 	}

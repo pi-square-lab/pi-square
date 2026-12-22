@@ -412,6 +412,18 @@ pnpm run test:changed --base origin/dev
 - [独立入口联测](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)：21 轮后关停原组，离线普通查看返回完整 42 条，交互预览仅 40 条。没有启动 Host / Worker 或新增模型请求。显式重开并发送下一轮后收到完整更新；原目录登记 Team 后清空旧页并拒绝新查看、预览和订阅，移除归属重新订阅后撤销租约也立即清空。模型请求合计 22 次，均为本地回环。
 - [时序回归](../../../apps/desktop/src/main/conversations/desktop-session-viewer.test.ts)原第 76 行，旧版与原生 JSONL 在读取期间转交 Team 仍交付原正文；第 89 行，文件监听失败未通知旧页面。现撤销订阅，原生预览前缀与普通查看仍分离。[界面状态](../../../apps/desktop/src/renderer/shared/hooks/useViewerSnapshot.test.ts)覆盖绘制后订阅、撤权早于订阅回执或首读、迟到更新及重试。未将只读授权扩大为交互权限。
 
+查看器阶段 `aeef7f7d`：`check:quick` 和 `check` 通过；精确 18 文件 `test:impact` 直接 4 文件 94 项、关联 136 文件 1061 项通过，2 项跳过。完整分支另一次运行的 Desktop 直接 63 文件通过，关联批次中市场套餐测试第 75 行超时（10013 ms，限制 10000 ms）；该文件单跑 1 项通过（2202 ms）。未改市场实现和超时，不据单跑宣布全分支通过。
+
+## 清空会话和回收项目
+
+`aeef7f7d` 上隔离执行旧清空尾段，Windows 路径与硬编码 `/` 前缀不匹配；模拟库、锁、创建预留、准入预留、静止副本与拒删文件共 6 项，执行后剩余 0 项。旧存储入口对无法确认目录的运行会话仍允许清理产物及回收整个项目。仅用临时夹具，未操作用户目录或系统废纸篓。
+
+- [会话头](../../../apps/desktop/src/main/conversations/session-paths.test.ts)原第 43 行把非 JSONL 模拟文件识别成会话；[清空入口](../../../apps/desktop/src/main/ipc/session.test.ts)第 11 行命中递归兜底。[命令回归](../../../apps/desktop/src/main/conversations/desktop-session-commands.test.ts)原第 48 行把 `.tengen` 和旧产物目录交给递归回收。现混合目录逐项清理，拒删后继续，保留原文件与目录，仅成功路径通知。运行中途接入会中止后续删除，停止后可重试。
+- [存储回归](../../../apps/desktop/src/main/storage/storage-service.test.ts)原第 174–175、189–190 行得到 `ok: true` 和 `null`；第 210 行可回收含静止库、准入预留或任务暂存的项目，第 222 行未发现第二项刚启动的批次。现每项派发前重查占用，未核实工作区不允许清项目，但不扩大到无关下载缓存。只有整项目移动额外检查本地会话存储；写者交锁后普通产物可按原规则回收。
+- [真实进程联测](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)：受管轮次只解析原路径，空闲、撤权后监督绑定仍保护工作区，关闭后释放。独占批次在终态、关闭失败时仍占用项目，确认交锁后释放。另对 21 轮后的静止库尝试清空，返回未完全清理，主库字节不变，离线查看与后续原路径续问通过。
+
+`git diff --check`、`check:quick`、`check` 通过。精确 19 文件 `test:impact` 直接 5 文件 117 项、关联 57 文件 363 项通过，2 项跳过。仅验证当前宿主的运行状态及本地目录检查。不是跨进程清理锁，不覆盖进程采样之后的外部变动或系统回收调用已发出后的准入竞争。没有通过真实 Electron 窗口触发删除。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

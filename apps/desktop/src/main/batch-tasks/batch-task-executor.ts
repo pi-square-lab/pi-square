@@ -848,6 +848,11 @@ export function isTaskRunning(taskId: string): boolean {
 	return executingTasks.has(taskId) || !!active?.startup || !!active?.closeFailed;
 }
 
+// 项目 ID 就是任务目录的父路径。不能只看执行中的轮次，关闭未确认时槽仍归原任务。
+export function occupiedBatchProjects(): string[] {
+	return [...new Set([...activeJobs.values()].map((job) => job.projectId))];
+}
+
 export function getExecutingTaskIds(): string[] {
 	return Array.from(executingTasks.keys());
 }

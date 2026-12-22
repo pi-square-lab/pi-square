@@ -36,6 +36,13 @@ describe("readDesktopSessionHeader", () => {
 		await expect(readDesktopSessionHeader(nativePath)).resolves.toEqual({ type: "session", cwd });
 	});
 
+	it("非 JSONL 逻辑路径即使首行类似会话头也不得作为文件解析", async () => {
+		const directory = await temporaryDirectory("managed-session-header-");
+		const path = join(directory, "session.sqlite");
+		await writeFile(path, JSON.stringify({ type: "session", cwd: directory }));
+		await expect(readDesktopSessionHeader(path)).resolves.toBeUndefined();
+	});
+
 	it("rejects unsupported or relative cwd headers", async () => {
 		const directory = await temporaryDirectory("desktop-invalid-session-header-");
 		const unsupportedPath = join(directory, "unsupported.jsonl");

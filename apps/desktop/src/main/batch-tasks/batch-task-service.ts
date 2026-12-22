@@ -1,6 +1,7 @@
-import { lstat, readdir, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { recordBatchProjectCreated } from "../app-monitor/app-monitor-service.js";
+import { hasProtectedSessionStorage } from "../conversations/session-directory-protection.js";
 import type { ExecutionModeOverride } from "../execution-mode.js";
 import { readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
@@ -195,23 +196,11 @@ function protectedSessionError(projectId: string) {
 
 /** 只有普通 JSONL 及其附属文件可随旧批量项目清理；未登记的族和创建预留不能靠递归删除绕过授权。 */
 async function assertProjectSessionsRemovable(project: BatchProject): Promise<void> {
-	const protectedSession = () => protectedSessionError(project.id);
-	if (project.tasks.some((task) => isManagedBatchSessionPath(task.sessionPath))) throw protectedSession();
-	const directory = join(project.id, ".tengen", "sessions");
-	try {
-		if (!(await lstat(directory)).isDirectory()) throw protectedSession();
-		const files = await readdir(directory, { withFileTypes: true });
-		for (const file of files) {
-			if (
-				!file.isFile() ||
-				!/(?:\.jsonl(?:\.(?:owner\.)?lock)?|\.snapshot\.json|^agent-(?:modes|bindings)\.json)$/i.test(file.name)
-			)
-				throw protectedSession();
-		}
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
-		throw error;
-	}
+	if (
+		project.tasks.some((task) => isManagedBatchSessionPath(task.sessionPath)) ||
+		(await hasProtectedSessionStorage(project.id))
+	)
+		throw protectedSessionError(project.id);
 }
 
 export class BatchTaskService {

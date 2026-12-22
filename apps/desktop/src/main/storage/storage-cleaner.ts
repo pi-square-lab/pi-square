@@ -9,6 +9,7 @@ import {
 	type StorageCleanItemResult,
 	type StorageCleanResult,
 } from "../../shared/storage.js";
+import { hasProtectedSessionStorage } from "../conversations/session-directory-protection.js";
 import type { ProcessUsage } from "./process-usage.js";
 import { BUILD_MANIFESTS, DEPENDENCY_LOCKFILES, hasSensitiveName, STORAGE_STAGING_DIR } from "./storage-rules.js";
 
@@ -20,6 +21,7 @@ const INSTALL_COMMAND =
 /** 清理时刻的占用情况；扫描时的结论可能已经过时，每次清理前重新取。 */
 export interface StorageUsageSnapshot {
 	hasRunningSession: boolean;
+	unknownSessionRoot: boolean;
 	runningCwds: string[];
 	/** null 表示读不到进程信息。 */
 	processes: ProcessUsage | null;
@@ -30,6 +32,7 @@ export type StorageCleanOrigin = "settings" | "agent";
 export interface StorageCleanerDependencies {
 	home: string;
 	clearAppCache(): Promise<void>;
+	currentUsage(): StorageUsageSnapshot;
 	trash(path: string): Promise<void>;
 	now(): number;
 	/** 对话目录当前的最后写入时间，用来发现扫描之后又用过的对话。 */
@@ -38,6 +41,10 @@ export interface StorageCleanerDependencies {
 }
 
 function isWithin(path: string, root: string): boolean {
+	if (process.platform === "win32") {
+		path = path.replaceAll("/", sep).toLowerCase();
+		root = root.replaceAll("/", sep).toLowerCase();
+	}
 	return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 
@@ -52,7 +59,7 @@ export function findBlockReason(
 	if (owners.some((owner) => usage.runningCwds.some((cwd) => isWithin(cwd, owner) || isWithin(owner, cwd)))) {
 		return "running-session";
 	}
-	if (!usage.processes) return "usage-unknown";
+	if ((candidate.owner && usage.unknownSessionRoot) || !usage.processes) return "usage-unknown";
 	const { commands, cwds } = usage.processes;
 	if (candidate.kind === "npm-cache" || candidate.kind === "pip-cache") {
 		return commands.some((command) => INSTALL_COMMAND.test(command)) ? "install-running" : undefined;
@@ -75,7 +82,6 @@ export function findBlockReason(
 export async function cleanStorage(
 	ids: readonly string[],
 	candidates: readonly StorageCandidate[],
-	usage: StorageUsageSnapshot,
 	origin: StorageCleanOrigin,
 	deps: StorageCleanerDependencies,
 ): Promise<StorageCleanResult> {
@@ -92,27 +98,34 @@ export async function cleanStorage(
 			continue;
 		}
 		const base = { id, path: candidate.path, bytes: candidate.bytes, disposal: candidate.disposal };
-		const refusal = await refuse(candidate, realHome, homes, usage, origin, deps);
+		const refusal = await refuse(candidate, realHome, homes, deps.currentUsage(), origin, deps);
 		if (refusal) {
 			items.push({ ...base, ok: false, reason: refusal });
 			continue;
 		}
 		const target = join(realHome, candidate.path);
 		try {
+			const staged =
+				candidate.kind !== "app-cache" && candidate.disposal === "delete"
+					? join(realHome, STORAGE_STAGING_DIR, randomUUID())
+					: undefined;
+			if (staged) await mkdir(dirname(staged), { recursive: true });
+			// 前一项的回收或本项的目录检查期间，新的写者可能已经占槽。
+			const blocked = findBlockReason(candidate, homes, deps.currentUsage());
+			if (blocked) {
+				items.push({ ...base, ok: false, reason: blocked });
+				continue;
+			}
 			if (candidate.kind === "app-cache") {
 				// 这两个目录正被 Chromium 打开着，只能请它自己清。
 				if (!appCacheCleared) await deps.clearAppCache();
 				appCacheCleared = true;
-			} else if (candidate.disposal === "trash") {
-				await deps.trash(target);
-			} else {
-				const staged = join(realHome, STORAGE_STAGING_DIR, randomUUID());
-				await mkdir(dirname(staged), { recursive: true });
+			} else if (staged) {
 				await rename(target, staged);
 				await rm(staged, { recursive: true, force: true, maxRetries: 3 }).catch((error: unknown) =>
 					deps.onError(staged, error),
 				);
-			}
+			} else await deps.trash(target);
 			items.push({ ...base, ok: true });
 			await appendFile(
 				join(realHome, CLEANUP_LOG),
@@ -139,17 +152,19 @@ export async function cleanStorage(
 /** 把整个对话目录或项目移到废纸篓；只接受扫描列出的路径，删除前同样核对占用与符号链接。 */
 export async function trashStorageOwner(
 	owner: { path: string; bytes: number },
-	usage: StorageUsageSnapshot,
-	deps: Pick<StorageCleanerDependencies, "home" | "trash" | "now" | "onError">,
+	deps: Pick<StorageCleanerDependencies, "home" | "trash" | "now" | "onError" | "currentUsage">,
 ): Promise<StorageCleanFailure | null> {
 	const realHome = await realpath(deps.home);
 	const homes = [...new Set([deps.home, realHome])];
 	const subject = { kind: "build-output" as const, owner: owner.path, path: owner.path, evidence: [] };
-	const blocked = findBlockReason(subject, homes, usage);
+	const blocked = findBlockReason(subject, homes, deps.currentUsage());
 	if (blocked) return blocked;
 	const target = join(realHome, owner.path);
 	if (!(await isRealDirectory(target))) return "changed";
 	try {
+		if (await hasProtectedSessionStorage(target)) return "not-allowed";
+		const latest = findBlockReason(subject, homes, deps.currentUsage());
+		if (latest) return latest;
 		await deps.trash(target);
 	} catch (error) {
 		deps.onError(owner.path, error);

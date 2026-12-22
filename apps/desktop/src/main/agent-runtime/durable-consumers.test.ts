@@ -26,6 +26,7 @@ import {
 	batchSessionBinding,
 	getExecutingTaskIds,
 	isTaskRunning,
+	occupiedBatchProjects,
 	subscribeBatchTaskEvents,
 } from "../batch-tasks/batch-task-executor.js";
 import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
@@ -33,10 +34,12 @@ import type { BatchTaskState } from "../batch-tasks/batch-task-state.js";
 import type { BatchTask } from "../batch-tasks/batch-task-storage.js";
 import { ConversationOwnershipCatalog } from "../conversations/conversation-ownership-catalog.js";
 import * as conversationServices from "../conversations/desktop-conversation-service.js";
+import { clearDefaultSessions } from "../conversations/desktop-session-commands.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
+import { runningSessionCwd } from "../conversations/session-paths.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-hub.js";
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
@@ -1213,12 +1216,15 @@ it("独占批次正在交锁时停止项目，必须报告在途关闭失败并�
 	});
 	await service.startProject(project.id);
 	await closing;
+	expect.soft(occupiedBatchProjects()).toContain(project.id);
 	const stop = service.stopProject(project.id);
 	await withdrawn;
 	gate.emit("release");
 	try {
 		await expect(stop).rejects.toThrow("interrupted shutdown");
+		expect(occupiedBatchProjects()).toContain(project.id);
 		await service.stopProject(project.id);
+		expect(occupiedBatchProjects()).not.toContain(project.id);
 		expect(f.live()).toHaveLength(0);
 		expect(await statuses()).toEqual(["completed", "pending", "pending"]);
 		expect(f.calls).toHaveLength(1);
@@ -1711,6 +1717,33 @@ it.each([
 	15000,
 );
 
+it("受管会话运行时解析原工作区，空闲与撤权都不代表写者已交锁", async () => {
+	const { workspace: cwd, open, calls, pauseStream, lease } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = session.sessionPath!;
+	pauseStream(true);
+	const pending = session.prompt("hold");
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+		expect(await runningSessionCwd(runtime, path)).toBe(cwd);
+		expect(await runningSessionCwd(runtime, join(directory, "other.pi", "session.sqlite"))).toBeUndefined();
+	} finally {
+		await runtime.abort("family");
+		await pending;
+	}
+	expect(await runningSessionCwd(runtime, path)).toBeUndefined();
+	expect(runtime.protectedSessionRoots()).toEqual([cwd, directory]);
+	lease.abort();
+	expect(runtime.activeManagedCwd(path)).toBeUndefined();
+	expect(runtime.protectedSessionRoots()).toEqual([cwd, directory]);
+	await runtime.close();
+	expect(runtime.protectedSessionRoots()).toEqual([]);
+	expect(calls).toHaveLength(1);
+}, 30000);
+
 it("桌面查看器离线不启写者，原会话重新运行后更新，转交 Team 或硬撤权立即清空", async () => {
 	const { workspace: cwd, open, calls, live, lease } = await fixture();
 	const directory = join(cwd, ".tengen", "sessions");
@@ -1730,6 +1763,21 @@ it("桌面查看器离线不启写者，原会话重新运行后更新，转交 
 	const viewer = new DesktopSessionViewer(runtime, conversations, new SessionHistoryViewer(fail), fail);
 	onTestFinished(() => viewer.reset());
 	const updates: unknown[] = [];
+	const beforeClear = await readFile(path);
+	const rows = await conversations.listSessions(cwd);
+	expect(rows).toMatchObject([{ path, access: { delete: false } }]);
+	expect(
+		await clearDefaultSessions({
+			dir: directory,
+			commands: { delete: (target) => runtime.deleteSession(target) },
+			runningPaths: () => runtime.getRunningSessionPaths(),
+			list: () => conversations.listSessions(cwd),
+			onError: (_, error) => {
+				throw error;
+			},
+		}),
+	).toBe("incomplete");
+	expect((await readFile(path)).equals(beforeClear)).toBe(true);
 	const id = await viewer.subscribe(path, (key, snapshot) => updates.push({ key, snapshot }));
 	expect(await viewer.open(path)).toEqual({ history });
 	expect((await viewer.open(path, new HistoryPreview())).history).toEqual(history.slice(-40));

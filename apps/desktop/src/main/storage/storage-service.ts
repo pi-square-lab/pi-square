@@ -31,6 +31,7 @@ export interface StorageServiceDependencies {
 	conversationSessionDir: string;
 	readSessionCwd(sessionPath: string): Promise<string | undefined>;
 	runningSessionPaths(): string[];
+	protectedSessionRoots(): readonly string[];
 	readProcessUsage(): Promise<ProcessUsage | null>;
 	clearAppCache(): Promise<void>;
 	trash(path: string): Promise<void>;
@@ -66,7 +67,8 @@ export class StorageService {
 			const scan = this.getLastScan();
 			if (!scan) throw new StorageScanRequiredError();
 			const sessions = await this.readSessions();
-			const result = await cleanStorage(ids, scan.candidates, await this.readUsage(), origin, {
+			const result = await cleanStorage(ids, scan.candidates, origin, {
+				currentUsage: await this.readUsage(),
 				home: this.deps.home,
 				clearAppCache: this.deps.clearAppCache,
 				trash: this.deps.trash,
@@ -92,12 +94,16 @@ export class StorageService {
 			if (!owner) return "not-found";
 			// 消息渠道的对话由网关维护目录，不能绕过它删除。
 			if (path.startsWith("im-gateway/")) return "not-allowed";
-			const failure = await trashStorageOwner({ path, bytes: owner.bytes }, await this.readUsage(), {
-				home: this.deps.home,
-				trash: this.deps.trash,
-				onError: this.deps.onError,
-				now: () => this.now(),
-			});
+			const failure = await trashStorageOwner(
+				{ path, bytes: owner.bytes },
+				{
+					currentUsage: await this.readUsage(),
+					home: this.deps.home,
+					trash: this.deps.trash,
+					onError: this.deps.onError,
+					now: () => this.now(),
+				},
+			);
 			if (failure) return failure;
 			this.lastScan = {
 				...scan,
@@ -122,8 +128,9 @@ export class StorageService {
 			sessions: await this.readSessions(),
 			appDataDir: insideHome ? appDataDir.replaceAll("\\", "/") : undefined,
 		});
-		const usage = await this.readUsage();
+		const currentUsage = await this.readUsage();
 		const homes = [...new Set([this.deps.home, await realpath(this.deps.home)])];
+		const usage = currentUsage();
 		this.lastScan = {
 			...scan,
 			candidates: scan.candidates.map((candidate) => {
@@ -134,15 +141,22 @@ export class StorageService {
 		return this.lastScan;
 	}
 
-	private async readUsage(): Promise<StorageUsageSnapshot> {
+	private async readUsage(): Promise<() => StorageUsageSnapshot> {
 		const processes = await this.deps.readProcessUsage();
-		// 进程信息要几百毫秒，运行中的会话放在其后读取，离删除动作越近越好。
 		const running = this.deps.runningSessionPaths();
-		const cwds = await Promise.all(running.map((path) => this.deps.readSessionCwd(path)));
-		return {
-			hasRunningSession: running.length > 0,
-			runningCwds: cwds.filter((cwd): cwd is string => cwd !== undefined),
-			processes,
+		const cwds = new Map(
+			await Promise.all(running.map(async (path) => [path, await this.deps.readSessionCwd(path)] as const)),
+		);
+		// 同一次清理复用慢速进程采样和已读的工作区；新出现的路径一律按未核实处理。
+		return () => {
+			const paths = this.deps.runningSessionPaths();
+			const roots = paths.map((path) => cwds.get(path));
+			return {
+				hasRunningSession: paths.length > 0,
+				unknownSessionRoot: roots.some((cwd) => !cwd),
+				runningCwds: [...roots.filter((cwd): cwd is string => !!cwd), ...this.deps.protectedSessionRoots()],
+				processes,
+			};
 		};
 	}
 

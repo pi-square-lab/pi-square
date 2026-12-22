@@ -51,7 +51,7 @@ export interface DesktopDurableProject
 		handlers: DurableHandlers,
 	): Pick<
 		ReturnType<typeof createDurableProcesses>,
-		"start" | "backend" | "activeFamilies" | "resolveApproval" | "close"
+		"start" | "backend" | "activeFamilies" | "workerStatus" | "resolveApproval" | "close"
 	>;
 	describeApproval?: DesktopApprovalBinding["describe"];
 }
@@ -85,6 +85,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 	}
 	// 只保留一次新建调用的路由授权，绝不缓存可执行输入；跨进程 ID 排他仍由混合目录负责。
 	const pending = new Map<string, DurableProcessScope | undefined>();
+	let reopening = 0;
 	function destination(id: string) {
 		const original = pending.get(id);
 		const current = scopeFor(id);
@@ -102,7 +103,17 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		admit: (input: SessionConfig) => Promise<{ sessionId: string }>,
 		release: (id: string) => Promise<void>,
 	) {
-		if (config.sessionPath?.trim() || !sameProject(config.cwd)) return admit(await prepare(config));
+		const path = config.sessionPath?.trim();
+		if (path && inRoot(directory, path) && !path.toLowerCase().endsWith(".jsonl")) {
+			// 查权到原写者就绪之间还没有活动视图，也不能把目录判为空闲。
+			reopening++;
+			try {
+				return await admit(await prepare(config));
+			} finally {
+				reopening--;
+			}
+		}
+		if (path || !sameProject(config.cwd)) return admit(await prepare(config));
 		const id = config.sessionId ?? project.batch?.family ?? randomUUID();
 		if (project.batch && id !== project.batch.family) throw new Error("Invalid batch session ID");
 		if (pending.has(id)) throw new Error("Desktop session creation pending");
@@ -329,6 +340,20 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		lookup: (path: string) => lookup(path, true),
 		scopeFor,
 		active: controller.activeFamilies,
+		activeId(path: string) {
+			for (const family of controller.activeFamilies()) {
+				if (family.available?.() === false) continue;
+				const row = family.rows.find((item) => item.path === path);
+				if (row && trusted(row) && (project.canAccessDurable?.(row.id) ?? true)) return row.id;
+			}
+			return undefined;
+		},
+		protectedRoots() {
+			// 初始化回滚尚未确认时可能还没有首份会话视图，以监督器绑定为准。
+			return pending.size || reopening || controller.workerStatus().some((slot) => slot.bindings > 0)
+				? [cwd, directory]
+				: [];
+		},
 		historySignal: project.historySignal,
 		batchDirectory(id: string, workspace: string, parent: string) {
 			if (!project.batch) return parent;
