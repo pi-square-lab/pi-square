@@ -52,7 +52,7 @@
 - [监督器](../../../packages/runtime-node/src/durable-supervisor/index.ts)只接受受信绝对入口，最小环境、空 `execArgv`、独占 fork IPC；先 Host 后 Worker。一个受信工作区和主体共享一对进程，最多同时绑定 32 个会话，容量用尽直接拒绝。旧进程必须收到 `exit` 或确定没有创建 PID。断连、心跳超时、发出 kill 均不算交锁。默认三次显式重启，100 ms 指数退避、封顶 30 s；同角色请求合并，不重放命令。Host 失联同时退休 Worker。
 - [进程连接](../../../packages/runtime-node/src/durable-session/processes.ts)沿用 S4 握手、截止时间、方向和授权。先绑定 Host 的 Worker 代次再允许打开。父进程只中继配对的能力帧，不解析物理执行结果；Worker 经原 `createDurableSessionBackend` 装配，仍由 Pi 调度。会话身份、工作区、主体和绑定修订不来自模型。Host 持有模型凭证、S1 系统能力及 S4 操作收据；[模型代理](../../../packages/runtime-node/src/durable-session/model.ts)只传目录键、上下文及受限选项，禁止 Worker 指定端点、凭证和重试策略。
 - [控制端](../../../packages/runtime-node/src/durable-session/control.ts)与 [Worker](../../../packages/runtime-node/src/durable-session/worker.ts)透传提示、排队、重提、继续、取消、队列命令、改名、模型选择、分支和历史。同步读使用 Worker 提供的可重建视图，不取得同库写者。事件与命令共用提交水位；丢失提交需要重订，按原 Entry 和 Turn 在新视图中补交，不按增量猜消息。保留最近两轮有界边界和提交引用，不缓存可执行消息。过旧的观察缺口要求重新打开，不能把终态静默丢掉后报成功。
-- `session.view`、`model.event`、`session.cancelWait` 使用有序通道的独立数据序号；不淘汰或清空物理操作去重表。普通请求 64 槽，等待撤销单独计数，查询与控制有保留槽。等待取消与中止实际轮次不同；重订期间中止仍可发送。命令等待 30 分钟不代表外部效果的终止期限。`reconcile` 只交给原 Backend 控制口：未知不接受确认，可信终态也须原 ID 和状态一致；确认不覆盖已中断的历史、不解除 Inbox 冻结。
+- `session.view`、`model.event`、`model.context`、`session.cancelWait` 和[自动挂接、释放请求](10-m3-evidence.md#共享监督口高周转)使用有序通道的单调数据序号；不淘汰或清空物理操作去重表。普通请求 64 槽，等待撤销单独计数，查询与控制有保留槽。等待取消与中止实际轮次不同；重订期间中止仍可发送。命令等待 30 分钟不代表外部效果的终止期限。`reconcile` 只交给原 Backend 控制口：未知不接受确认，可信终态也须原 ID 和状态一致；确认不覆盖已中断的历史、不解除 Inbox 冻结。
 
 ### 已验证的故障窗口
 

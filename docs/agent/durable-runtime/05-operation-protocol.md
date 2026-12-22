@@ -54,7 +54,7 @@
 
 [同夹具](../../../packages/runtime-node/src/durable-protocol/protocol.test.ts)先回环后 Node IPC，各 3 项；连同[故障注入](../../../packages/runtime-node/src/durable-protocol/faults.test.ts)和[独立复审回归](../../../packages/runtime-node/src/durable-protocol/review.test.ts)共 3 文件 46 项。初版预备快照时取消原第 79 行返回了过期快照；复审原第 55、99、139、141 行分别验证了缓存绕过撤权、迟到 detach、旧键误拆新流和同位置终态丢失。二审原第 257、295、300 行验证了同名观察逆序、应答前窗口溢出以及快照与事件顺序。另测 64 个普通请求满载、72 个查询超时和 drain/close 被拒绝或悬挂。只读等待收尾不等于真实操作取消。二审四个原场景已独立静态复核。
 
-**M3 增补**：[分页与长回复证据](10-m3-evidence.md#模型上下文与长回复)。`hello` 和 `ready` 都要求 `eventPages: 1`。`model.request` 二选一携带内联上下文或 `{bytes,digest}` 描述；`model.context` 仅供 Host 在原连接按原请求 ID 与下一字节偏移读取，使用有序数据序号，不缓存分片。
+**M3 增补**：[分页与长回复证据](10-m3-evidence.md#模型上下文与长回复)。`hello` 和 `ready` 都要求 `eventPages: 1` 与 `leaseSequence: 1`。`worker.attach` / `worker.retire` 不指定 `requestId` 时使用有序传输序号，不能由调用方自选保留前缀。显式普通键沿用原回执缓存与冲突检查，见[共享监督口高周转](10-m3-evidence.md#共享监督口高周转)。`model.request` 二选一携带内联上下文或 `{bytes,digest}` 描述；`model.context` 仅供 Host 在原连接按原请求 ID 与下一字节偏移读取，使用有序数据序号，不缓存分片。
 
 `event.part` 是单方向有序传输，不是新能力调用。仅允许重组 Host → Worker 的 `model.event` 或 Worker → 控制端的 `event`，每次只暂存一个最大 4 MiB 的完整信封。单片 48 KiB 原始字节（末片可短），严格检查编码、总长、偏移、摘要、UTF-8、JSON 和原 Schema；未完成时穿插其他帧、错序、异常或超过 15 秒未收齐则关闭连接。事件完整后才按原窗口交付、确认；未确认事件 JSON 合计不超过 16 MiB。恢复仍依赖已提交视图和原操作身份，不重发模型请求。
 

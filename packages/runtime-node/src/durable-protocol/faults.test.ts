@@ -51,6 +51,125 @@ it.each(["role", "epoch", "family", "subject", "capability", "version", "eventPa
 	},
 );
 
+it.each(["hello", "ready"])("监督口拒绝缺失租约序号合同的 %s", async (direction) => {
+	const [a, b] = createDurableLoopback();
+	const legacy = (wire: DurableTransport) =>
+		modify(wire, (frame) => {
+			if (frame.type === direction) delete frame.leaseSequence;
+			return JSON.stringify(frame);
+		});
+	const control = createDurablePeer({ ...trusted, role: "control", peer: "host", transport: legacy(a) });
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: legacy(b) });
+	onTestFinished(() => control.close());
+	await expect(control.connect()).rejects.toMatchObject({ retryable: false });
+	expect(host.signal.aborted).toBe(true);
+});
+
+it("自动挂接和释放不耗尽业务键，显式重提和已淘汰的旧键仍不能重复执行", async () => {
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({ ...trusted, role: "control", peer: "worker", transport: a });
+	let submits = 0,
+		attaches = 0,
+		retires = 0;
+	createDurablePeer({
+		...trusted,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: {
+			submit: ({ messageId }) => {
+				submits++;
+				return { submissionId: messageId, accepted: true };
+			},
+			"worker.attach": () => {
+				attaches++;
+				return { accepted: true };
+			},
+			"worker.retire": () => {
+				retires++;
+				return { accepted: true };
+			},
+		},
+	});
+	onTestFinished(() => control.close());
+	await control.connect();
+	const submit = (i: number) => control.request("submit", { messageId: `m${i}`, input: null }, { requestId: `r${i}` });
+	for (let i = 0; i <= 256; i++) await submit(i);
+	const scope = { epoch: 1, family: "fixed" };
+	const explicit = { requestId: "explicit" };
+	await control.request("worker.attach", { ...scope, lease: 1 }, explicit);
+	for (let lease = 2; lease <= 2101; lease++) {
+		await control.request("worker.attach", { ...scope, lease });
+		await control.request("worker.retire", { epoch: 1, lease });
+	}
+	await expect(submit(0)).rejects.toMatchObject({ code: "conflict" });
+	expect(submits).toBe(257);
+	await expect(control.request("worker.attach", { ...scope, lease: 1 }, explicit)).resolves.toEqual({
+		accepted: true,
+	});
+	await expect(control.request("worker.attach", { ...scope, lease: 2 }, explicit)).rejects.toMatchObject({
+		code: "conflict",
+	});
+	const retire = () => control.request("worker.retire", { epoch: 1, lease: 1 }, { requestId: "release" });
+	expect(await retire()).toEqual({ accepted: true });
+	expect(await retire()).toEqual({ accepted: true });
+	expect([attaches, retires]).toEqual([2101, 2101]);
+	await expect(control.request("drain", {})).resolves.toEqual({ accepted: true });
+	await expect(control.request("close", {})).resolves.toEqual({ accepted: true });
+}, 20000);
+
+it("监督口只接受递增帧，重复和倒序不能重新开启或释放租约", async () => {
+	const [a, b] = createDurableLoopback();
+	const seen: string[] = [];
+	const frames: string[] = [];
+	const errors: unknown[] = [];
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: modify(a, (frame) => {
+			const wire = JSON.stringify(frame);
+			if (frame.type === "request") {
+				frames.push(wire);
+			}
+			return wire;
+		}),
+	});
+	onTestFinished(() => control.close());
+	createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "control",
+		transport: modify(b, (frame) => {
+			if (frame.type === "failure") errors.push(frame.error);
+			return JSON.stringify(frame);
+		}),
+		handlers: {
+			"worker.attach": ({ lease }) => {
+				seen.push(`open:${lease}`);
+				return { accepted: true };
+			},
+			"worker.retire": ({ lease }) => {
+				seen.push(`release:${lease}`);
+				return { accepted: true };
+			},
+		},
+	});
+	await control.connect();
+	const request = { family: "first", lease: 1, epoch: 1 };
+	await expect(control.request("worker.attach", request, { requestId: "$data:1" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	await control.request("worker.attach", request);
+	await control.request("worker.retire", { epoch: 1, lease: 1 });
+	a.send(frames[1]);
+	a.send(frames[0]);
+	await control.request("worker.attach", { ...request, lease: 2 });
+	await control.request("worker.retire", { epoch: 1, lease: 2 });
+	expect(errors).toMatchObject([{ code: "conflict" }, { code: "conflict" }]);
+	expect(seen).toEqual(["open:1", "release:1", "open:2", "release:2"]);
+});
+
 it.each(["unknown", "role", "expired", "extra", "tooLarge", "epoch", "family", "prototype"])(
 	"接收端拒绝 %s 帧，处理器零执行",
 	async (fault) => {

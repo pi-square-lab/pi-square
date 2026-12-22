@@ -141,7 +141,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				permitted(method, peer, role) &&
 				(handlers[method] || method === "drain" || method === "close" || method === "detach"),
 		);
-	const handshake = { ...header, eventPages: 1 as const, role, scope, capabilities };
+	const handshake = { ...header, eventPages: 1 as const, leaseSequence: 1 as const, role, scope, capabilities };
 	const pages = new EventPages(peer, role, () => close("expired"));
 	const connection = new AbortController();
 	const pending = new Map<string, Pending>();
@@ -159,7 +159,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	let drainPending = 0;
 	// 每个连接的订阅只允许单向发起；交换 UUID 防混淆，但不能判断两个请求谁更新。
 	let observeOrder = 0;
-	// 仅对有序、不可重放的增量与分段读取使用单调水位；不占用业务操作的回执表。
+	// 同一方向不可重放的帧只保留序号水位，不占用普通请求键或回执缓存。
 	let sentData = 0;
 	let receivedData = 0;
 	const stream = new DurableStream(
@@ -301,6 +301,10 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		}
 	}
 
+	function leaseMethod(method: DurableMethod) {
+		return method === "worker.attach" || method === "worker.retire";
+	}
+
 	function dataMethod(method: DurableMethod) {
 		return (
 			method === "model.event" ||
@@ -316,7 +320,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		config: DurableRequestOptions = {},
 	): Promise<DurableReply<M>> {
 		if (stopped) throw stopped;
-		const data = dataMethod(method);
+		// 同租约重试释放也需要新的传输序号。调用方显式提供的键保留原回执语义。
+		const data = dataMethod(method) || (leaseMethod(method) && config.requestId === undefined);
 		if (config.requestId?.startsWith("$data:") || (data && config.requestId !== undefined)) throw error("invalid");
 		const requestId = data ? `$data:${++sentData}` : (config.requestId ?? randomUUID());
 		const deadline = config.deadline ?? Date.now() + 30_000;
@@ -449,7 +454,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			if (frame.observeOrder <= observeOrder) return reply(frame, { code: "revoked" });
 			observeOrder = frame.observeOrder;
 		}
-		if (dataMethod(method)) {
+		if (dataMethod(method) || (leaseMethod(method) && requestId.startsWith("$data:"))) {
 			const sequence = Number(requestId.slice(6));
 			if (!Number.isSafeInteger(sequence) || sequence <= receivedData || requestId !== `$data:${sequence}`)
 				return reply(frame, { code: "conflict" });

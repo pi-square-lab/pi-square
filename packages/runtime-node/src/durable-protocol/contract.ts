@@ -216,6 +216,7 @@ export const maxEventBytes = 4 * 1024 * 1024;
 const handshake = {
 	...header,
 	eventPages: Type.Literal(1),
+	leaseSequence: Type.Literal(1),
 	role,
 	scope: digest,
 	capabilities: Type.Array(id, { maxItems: 32, uniqueItems: true }),

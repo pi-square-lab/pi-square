@@ -48,13 +48,20 @@ if (import.meta.main) {
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	};
 	if (process.env.TENGEN_DURABLE_ROLE === "host") {
+		let failRelease = process.argv[3] === "host-retry";
 		serveDurableHost(root, {
 			resolveScope,
 			attach(_epoch, control, worker, { family }) {
 				marker(family, "attach");
 				if (pool) writeFileSync(join(cwd, `${family}-host`), String(process.pid));
 				return {
-					close: () => marker(family, "host-closed"),
+					close() {
+						if (failRelease) {
+							failRelease = false;
+							throw new Error("Simulated host release failure");
+						}
+						marker(family, "host-closed");
+					},
 					handlers: hostModelHandlers(worker, {
 						model,
 						authorized: () => !control.signal.aborted,

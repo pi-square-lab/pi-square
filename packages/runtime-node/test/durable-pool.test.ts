@@ -199,6 +199,59 @@ it("容量按共享 Host 计数，拒绝时不挂接也不转给其他 Worker", 
 	expect(children.every(exited)).toBe(true);
 }, 30000);
 
+it("共享监督口高周转不挤占原写者交锁、批量回收和正常退出", async () => {
+	const { group, config, runtime } = fixture();
+	await group.start();
+	const children = [group.current("host")!, group.current("worker", 0)!, group.current("worker", 1)!];
+	const holder = await runtime.createConversation(config("family"));
+	const path = holder.sessionPath!;
+	const ids = Array.from({ length: 31 }, (_, i) => `shared-${i}`);
+	// 保留一个写者；67 批其余槽位越过 4096 个普通请求键上限。
+	for (let batch = 0; batch < 67; batch++) {
+		const slots = await Promise.all(ids.map((id) => group.backend.createAssembly(config(id))));
+		await Promise.all(slots.map((slot) => slot.lifecycle.dispose()));
+		expect(group.activeFamilies().map((item) => item.rows[0].id)).toEqual(["family"]);
+	}
+	expect((await holder.prompt("still live")).status).toBe("completed");
+	await holder.dispose();
+	// 超过原累计上限后让两端同时拒绝整批未授权族，回滚不应耗尽释放与退出余量。
+	const rejected = await Promise.allSettled(
+		Array.from({ length: 32 }, (_, i) => group.backend.createAssembly(config(`unbound-${i}`))),
+	);
+	expect(rejected.every((r) => r.status === "rejected" && r.reason.code === "failed")).toBe(true);
+	expect(group.workerStatus().map((w) => w.bindings)).toEqual([0, 0]);
+	const reopened = await runtime.createConversation(config("family", path));
+	await expect(holder.prompt("retired")).rejects.toThrow();
+	expect((await reopened.prompt("after release")).status).toBe("completed");
+	await runtime.close();
+	expect(group.workerStatus().map((w) => w.bindings)).toEqual([0, 0]);
+	await group.close();
+	expect(children.map((c) => c.child.exitCode)).toEqual([0, 0, 0]);
+	const db = new DatabaseSync(path);
+	try {
+		db.exec("BEGIN IMMEDIATE");
+		expect(db.prepare("SELECT COUNT(*) AS n FROM opens").get()?.n).toBe(2);
+	} finally {
+		db.close();
+	}
+}, 60000);
+
+it("Host 首次释放失败后按原租约重试，确认后新绑定可使用同一族", async () => {
+	const { group, config, runtime } = fixture(1, true, "host-retry");
+	await group.start();
+	const session = await runtime.createConversation(config("first"));
+	const path = session.sessionPath;
+	await expect(session.dispose()).rejects.toThrow();
+	expect(group.workerStatus()[0].bindings).toBe(1);
+	await expect(group.backend.createAssembly(config("first", path))).rejects.toThrow("slot unavailable");
+	await session.dispose();
+	expect(group.workerStatus()[0].bindings).toBe(0);
+	const fresh = await runtime.createConversation(config("first", path));
+	expect((await fresh.prompt("fresh")).status).toBe("completed");
+	await runtime.close();
+	await group.close();
+}, 15000);
+
 it("熔断与重启只影响目标 Worker，Host 退出退休全池", async () => {
 	const { group } = fixture();
 	await group.start();
