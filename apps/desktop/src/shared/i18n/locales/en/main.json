@@ -126,6 +126,21 @@
 	"markdown": {
 		"previewTitle": "HTML preview · closes after 30 seconds"
 	},
+	"projectArchive": {
+		"invalidPath": "Invalid project path.",
+		"missing": "Project directory not found: {{path}}",
+		"invalidEntry": "Cannot import this project path: {{path}}",
+		"invalidArchive": "Unsupported project archive.",
+		"invalidVersion": "Unsupported export version: {{version}}",
+		"invalidType": "Unsupported project type: {{type}}",
+		"unsupported": "Only standard and batch projects can be exported.",
+		"saveTitle": "Export Project",
+		"openTitle": "Import Project",
+		"format": "Tengen Project Archive",
+		"extractFailed": "Extraction failed: {{message}}",
+		"exportUnavailable": "This project contains managed or unverified session data that a standard project ZIP cannot preserve. The original project is unchanged.",
+		"importUnavailable": "This ZIP contains managed or unverified session data and cannot be imported as a standard project. Continue using the original project."
+	},
 	"sessionClear": {
 		"running": "Clearing stopped because sessions are running. Stop them before trying again.",
 		"incomplete": "Some sessions are protected or could not be deleted. Refresh the list to see which sessions remain."

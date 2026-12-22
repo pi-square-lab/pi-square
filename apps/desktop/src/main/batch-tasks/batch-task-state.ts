@@ -4,6 +4,7 @@ import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc
 import type { SessionExecutionMode } from "@tengen/runtime-core";
 import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
+import { isManagedBatchSessionPath } from "./batch-session-path.js";
 import { discoverBatchProjects } from "./batch-task-storage";
 
 const log = getAppLogger("batch-state");
@@ -32,9 +33,7 @@ const cachedStates = new Map<string, ProjectTaskStates>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const saves = new Map<string, Promise<void>>();
 
-export function isManagedBatchSessionPath(path: string | undefined): boolean {
-	return !!path && !path.toLowerCase().endsWith(".jsonl");
-}
+export { isManagedBatchSessionPath };
 
 // 原子写回执丢失时，专属目录仍可能包含活跃写者或未决操作。仅做保护，不据此推断可重开。
 export async function hasBatchTaskRoot(projectDir: string, taskId: string): Promise<boolean> {

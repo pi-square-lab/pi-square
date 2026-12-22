@@ -87,6 +87,10 @@
 - [存储清理](../../../apps/desktop/src/main/storage/storage-service.ts)区分工作区占用与物理写权。受管运行目录由原宿主给出；未核实运行目录时拒绝项目级清理。新建、重开、Worker 仍有绑定、批次尚未释放调度槽时保护相应范围，不依赖是否仍在输出。整项目移入废纸篓前还要复用[批次目录保护](../../../apps/desktop/src/main/conversations/session-directory-protection.ts)，不能因当前没有写者而移走本地受管会话目录。
 - [验证及限制](10-m3-evidence.md#清空会话和回收项目)：逐项复核不能替代跨进程互斥，也不提供对第三方修改或系统调用在途竞争的原子保证。
 
+### 普通项目归档边界
+
+[项目 ZIP v1](../../../apps/desktop/src/main/projects/project-archive.ts)不承担受管会话迁移。它按原规则跳过锁文件，只改写项目内已知 JSONL 和批次状态的路径；不能还原写者身份、绑定、侧文件和操作收据。[归档检查](../../../apps/desktop/src/main/projects/project-archive-sessions.ts)在导出遍历和导入解包前拒绝受管存储、任务专属目录、预留、临时副本及无法核实的批次状态。原生及旧 JSONL、普通子会话和项目自有数据库不因此转换。拒绝时保留原项目，不能通过手工剔除受管目录再导入来恢复会话。见[验证记录](10-m3-evidence.md#普通项目归档边界)。
+
 ### 演练与回退
 
 [旧格式与冲突](../../../packages/runtime-node/test/durable-catalog.test.ts)覆盖空/暂停队列、附件和压缩屏障旁路、未完成轮次、旧版嵌套活动叶、拒绝跨项目和重复身份；[存储反例](../../../packages/runtime-pi-durable/test/offline.test.ts)覆盖强退清理、预留及发布半写、超前版本、错误身份、额外无主会话、超大行和取消；[混合宿主](../../../packages/coding-agent/test/durable-backend/processes.test.ts)在真实 Worker 写后回退新建选择，原 Durable 路径仍能重开续问，读取与还原不触发模型，旧原生文件字节未变。另有控制子进程在已派发而未建库时被杀的 ID 保留断言。旧后端在该混合用例只验证选择和故障不回退，不等于两套生产宿主切换通过。

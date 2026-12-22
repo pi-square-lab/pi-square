@@ -1,7 +1,7 @@
 import type { SharedSpaceData, SpaceStoreSnapshot, SpaceSyncRequest } from "../../shared/spaces-ipc.js";
 // ─── Project import / export ───
 //
-// Mirrors `src/main/ipc/project-export.ts`. Both directions can return either
+// Mirrors `src/main/projects/project-archive.ts`. Both directions can return either
 // the success payload OR an `{ error: { code, message } }` envelope so the
 // renderer can branch on the failure mode without try/catch.
 
@@ -73,9 +73,9 @@ export interface ProjectListSnapshot {
 }
 
 export interface DesktopProjectApi {
-	/** Export a project to a zip via native save dialog. */
+	/** 普通 ZIP 不支持受管会话存储或无法核实的批次绑定；拒绝时不替换目标文件。 */
 	export(projectDir: string): Promise<ProjectExportSuccess | ProjectExportError>;
-	/** Import a project from a zip via native open dialog. `null` = user cancelled. */
+	/** 导入前核实会话内容；不支持的项目包不会解压或注册。用户取消返回 null。 */
 	import(): Promise<ProjectImportSuccess | ProjectExportError | null>;
 	/** `git clone` the repository into `<parentDir>/<repo name>`. Does not register the project. */
 	clone(input: ProjectCloneInput): Promise<ProjectCloneResult>;
