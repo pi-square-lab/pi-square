@@ -50,13 +50,17 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 单次绑定使用不可复用的序号，单个会话成功释放后可同代重开；进程换代仍必须确认旧进程退出。`createDurableApprovalGate` 将 Host 授权复核与原操作身份绑定；控制端应提供 `approval.request` 和 `approval.retire`，先返回接单回执，再异步调用 `resolveApproval(item, allowed, hostEpoch, family)`。撤销、超时、代次错误均不能启动操作。失联时 `reconcile(workerEpoch, undefined, family)` 只查原 Host 收据；人工核实后才可传原 ID 和可信终态确认。确认不改写原中断历史、不自动恢复冻结的 Inbox。控制端不得为缺失能力选择备用执行者。
 
-`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。普通帧上限仍为 128 KiB。同步历史视图首次全量、同版只传不可变前缀之后的增量；并非任意大附件或稀疏长历史协议。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
+`workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。仅 `model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。升级或回退必须成组替换入口；不兼容握手直接拒绝。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
+
+同步历史视图首次全量、同版只传不可变前缀之后的增量；并非任意大附件或稀疏长历史协议。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 
 `createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。`newSessions` 可为固定后端或同步受信选择函数；仅在新建时使用，跨异步检查发生变化即拒绝。传入进程组的 `activeFamilies`，避免对已持锁族开启另一连接。显式提供 `onUnavailable` 时，无法核实全部归属可按精确路径只读展示其他已验证行；`isOwnershipComplete()`、`access` 和默认写级 `resolveDurable` 仍拒绝把未知当作不存在。`resolveDurable(path, { readOnly: true })` 仅供展示，不授权写入。`.session-admission-<摘要>` 只保护新建，丢失回执时保留，不按过期时间接管。见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
 
 同一进程组的混合目录应直接传入同一个 `activeFamilies` 函数。重开已发布会话时，从派发到取得首个可信视图之间，目录跳过该族的离线探测，只列出其他已核实行，`isOwnershipComplete()` 返回 `false`，未知路径拒绝判定，写入暂停。若提供 `onUnavailable`，该族报告 `busy`。重开失败后恢复原存储检查，不能从断连推定锁已释放。重开开始或结束都会使同组在途查询的旧归属结果失效，即使重开在同一次查询中完成也不例外。旧结果不能用于授权、读取 Durable 历史或证明未知路径不存在；新建在异步预留检查后、派发前再次复核。
 
 受信宿主可在混合目录传入 `canAccessDurable?(id: string): boolean`，在活动租约之外持续限制已交锁的离线会话。仅明确返回 `true` 时允许受管新建、读取或恢复；原生和旧格式不受此选项影响。离线 `DurableCatalogRow.bound` 可由存储端标为 `false`，表示未通过持久化绑定核验，即使宿主授权也不能取得正文或恢复权限；缺省沿用原装配判断。撤权后仍由原族参与 ID 排他，交锁前排除其物理根的离线探测。无权时只保留归属字段（`firstMessage` 为空串），`access` 不授权正文和恢复；`resolveDurable(path, { readOnly: true })` 仍可识别归属，不能当作写许可。见[目录合同](test/durable-catalog.test.ts)。
+
+`readHistory(path, { tail: n })` 仅供受管会话预览，`n` 为 1–128 的整数。活动族通过原写者投影取尾部；离线端收到 `readDurable(row, n)`，可以在交付前限制正文。未传 `tail` 时保留完整历史语义。离线读取期间发生同组重开或租约失效，即使最终路径相同，也拒绝交付旧结果。
 
 ### 受管会话命令
 
@@ -67,6 +71,8 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 ### 受管文件写入
 
 `createNodeFileReadSession` 创建的宿主文件会话同时约束读写。工具在审批前绑定目标，`runWrite` 在同一主体下通过 `WRITE_FILE` 校验路径和内容，持有共享文件配额执行一次提交。已由独立 Capability 授权的 Provider 使用 `writeManagedLocalFile` 提交本机文件，远端用 `runProviderFileIO` 准入，不能在占用配额时再次排队申请同一配额。沙箱授权由会话宿主负责，这些端口不直接交给插件或模型。
+
+`writeManagedLocalFile({ ..., createOnly: true })` 只允许新建。捕获或复核发现目标叶子已占用（包括目录、链接和悬空链接），或独占发布时被抢先创建，均报 `file_revision_conflict`（`retryable: false`），不读取原文件内容、不覆盖。省略 `createOnly` 保留原覆盖行为。`authorize` 应按规范绝对路径复核授权，撤权时抛错或中止 `signal`。未确认的 I/O 异常原样抛出；不能由目标存在推断成功，也不能据此自动重发。
 
 新建使用独占发布；覆盖在同目录暂存，复核父目录、目标身份、原字节与暂存文件后再替换。`file_revision_conflict` 不自动重试，须重新读取；多硬链接或无法核实身份的目标拒绝写入。发布前校验不是与任意外部写者之间的原子比较交换。`tengen.runtime-node.file-write` 只记录匿名主体、能力 ID、判定、类别和耗时。
 

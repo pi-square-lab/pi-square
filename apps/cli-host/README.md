@@ -76,8 +76,17 @@ done
 - 传入 `executionMode: "sandbox"`、规范绝对路径 `directory` 和 `entries`、项目 `scope`、`leases: ReadonlyMap<string, AbortSignal>`、`model`、`resolveCredential` 和适用的代理配置。每组绑定一个主体、工作区、Agent、模型与 1–32 个族，签发后不能通过修改原 Map 追加授权。`createSessionId` 必须为新建返回预授权 ID。RPC 的模型目录须选择相同模型、端点、预算与费率，不能用 `--model` 覆写。
 - 普通文本配置仅支持无自定义请求头、非推理的 OpenAI Responses SSE，有明确上下文窗口、最大输出和费率，HTTPS 或 IPv4 回环 HTTP。`workerCount` 可显式设置 1–8，默认 1。通过 `@tengen/cli-host/durable/text-binding` 共享受信绑定，不依赖 CLI 命令装配。仅隔离单次预算验证可附带同供应商非认证头；旧 Debug 仍为原单轮。
 - `imText: true` 只供受信 IM 嵌入者使用，绑定独立场景修订，要求 `--enable-host-bridge --scenario im-claw`。支持 `get_state`、`prompt` 和 `abort`，桥握手不注册本地附件能力，不接受受管文件、图片或未支持的排队输入，不能改走 Kernel。原 IM、普通 RPC 和 npm 用户入口不变。
-- 非 IM 的受信项目可显式传入 `projectRead`，只给出一个根文件名，不接受模型路径。仅第一次明确 `provision: true` 才能创建收据库，后续重开须为 `false`；每次由原审批通道裁决，缺失处理器即拒绝。只交付 16 KiB 内的单段文本结果。未显式提供时不披露文件工具。
-- 取消某族授权后，本组不再为它提供正文、续问或恢复。调用者须释放 RPC 会话后再关闭组；撤权本身不代表已交锁或外部请求未发生。离线目录只含身份和排序信息，Worker 核实持久化主体、修订与模型目标后才可读取历史。见[双会话合同](test/durable-runtime-host.contract.test.ts)。
+- 普通受信项目可独立装配 `projectRead: { file, provision }` 和 `projectCreate: { file, provision }`。两者共用原收据库，同时装配须使用不同文件名与相同 `provision`。只在首次开通时设 `true`，之后重开设 `false`，缺库不得补建。每次新调用独立审批，无处理器即拒绝。输入和输出都由宿主预选，模型不能给出路径。
+- `read_project_file` 在审批前锁定目标修订，按原许可交付最多 16 KiB 单段文本。`create_project_file` 只接受 `{ content }`，上限 16 KiB UTF-8；只允许新建工作区顶层简单名称的 `.txt` 或 `.md`，不覆盖、不追随链接。目标绑定工作区物理身份；批准只适用于原调用与原内容摘要，成功返回 `created`。未确认的发布结果保留为未知，不因文件存在推断成功。IM 和单次验证均不接受新建能力。
+- 仅 Desktop 专属受管 Batch 可通过同一绑定入口传 `projectCreate: { files, provision }`，按顺序指定 1–8 个互不重名的输出。首项目标用 `create_project_file`，后续按序使用 `create_project_file_2` 等独立工具，逐项审批；模型只得到编号，不得到文件清单。顺序计入修订。普通 RPC 保持 `file` 单项格式，拒绝 `files`，不可与 `file` 混用。
+- 专属 Batch 源材料不使用普通 `projectRead`。受信装配可把原任务的源目录、单个文件名与首次开通标记交给 `textBinding` 的第四个参数；与输出共用收据库但单独审批。源目录必须独立于任务和会话目录。Worker 只按目标摘要调用 `read_project_file`，不能传路径。见[源材料实测](../../docs/agent/durable-runtime/10-m3-evidence.md#批次源材料)。
+- 取消某族授权后，本组不再为它提供正文、续问或恢复。调用者须释放 RPC 会话后再关闭组；撤权本身不代表已交锁或外部请求未发生。离线选路在同一静止副本核实工作区、Agent 和绑定修订，目录仅提供归属和排序信息；不匹配时不能恢复。见[受管 RPC 合同](test/durable-runtime-host.contract.test.ts)。
+
+### Desktop 专属 Batch 与目录线程
+
+`textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。
+
+`--entry durable-directory` 的私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。
 
 ## 内部工作区 `@tengen/cli-host`
 

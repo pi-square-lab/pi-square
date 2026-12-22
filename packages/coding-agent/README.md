@@ -149,7 +149,8 @@ Prompt、Tool、MCP 与 Extension；Conversation continuation 会同步重绑基
   由宿主注入。CLI 的 Node JSONL 适配位于 `@tengen/cli-host`，不属于协议核心
 - `@tengen/coding-agent/extensions`：扩展合同
 - `@tengen/coding-agent/host`：Node Tool Host 兼容入口，不得作为新产品能力依赖
-- `@tengen/coding-agent/resources`：Skill、提示词等资源入口
+- `@tengen/coding-agent/resources`：Skill、提示词等资源入口。`captureStaticSkillPrompt(skill)` 只接受产品已选定、已物化的单份 Skill，返回只读 `{ name, injection }`，不做发现或授权。空正文、声明错名、解析失败或带 Hook 的文档均拒绝，不回退普通文字。
+- `@tengen/coding-agent/model-context`：`CodingAgentPromptRequestAdapter` 将显式资源引用交给绑定的解析器；`skill_expansion` 只对模型可见，不改写用户消息。受管装配仍须校验所选资源及版本。
 - `@tengen/coding-agent/settings`：设置入口
 - `@tengen/coding-agent/historical-sessions`：历史会话读取
 
