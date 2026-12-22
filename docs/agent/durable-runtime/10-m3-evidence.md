@@ -503,6 +503,12 @@ pnpm run test:changed --base origin/dev
 - 复审对照：退出测试第 40 行自动化投递在退休后仍等待；[事件队列](../../../apps/im-gateway/internal/hostclient/local/session_failure_test.go)第 114 行前 256 条无人消费时，进程退出后读取协程仍无法结束；[状态反应](../../../apps/im-gateway/internal/bridge/attachment_test.go)第 83 行已取消仍启动三次平台调用；[目标提议](../../../apps/im-gateway/internal/hostproto/writer_test.go)第 23 行写锁前退休仍写出。现投递收到连接取消，读者可在退出后解除阻塞，正常运行仍保留背压，旧连接不新建终态反应或交付等待写锁的目标。已交给平台或管道的请求不承诺撤回，不保证不响应取消的第三方 SDK 及时退出。
 - Windows 上原 [7 项子进程测试](../../../apps/im-gateway/internal/hostclient/local/client_test.go)全部跳过，改用原生二进制和 `BinPrefixArgs` 后全部通过。另用仓库编译入口生成当前 CLI，原[真实 Agent 测试](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)第 108 行因本地替身只接受旧根路径而返回 404；按现有版本规则改为 `/v1/responses`。本地 SSE 下真实读文件与附件两种流程各三次 HTTP，关闭后按原 JSONL 重开并续问，交锁成功。附件由 Go 网关原桥交给本地替身，校验实际文件和接收者，第二轮仍保留平台回执，共交付一份。开启这两项后，`cmd/im-gateway`、`router`、`bridge`、`hostclient`、`hostclient/local`、`hostproto`、`command` 七包 `go test -race` 及 `go vet` 通过。这是默认 Kernel 的跨进程对照，未给受管文本 Worker 新增附件或记忆授权。
 
+## IM 进程池交接
+
+`dd23d026` 对照：[双聊天入口](../../../apps/im-gateway/internal/router/pool_capacity_test.go)原第 66 行第一路仍在握手，第二路已回复 `echo: second`；[池回归](../../../apps/im-gateway/internal/hostclient/pool_lifecycle_test.go)原第 50 行 `Size:2 MaxSize:1`，第 83 行旧句柄释放后新会话消失，106 行关闭期间又开进程，128、131、155 行取消后仍发布或发起握手，停机未等交锁。空路径未解析或冲突时原第 44、49 行继承错误身份；初次修复后第 196 行停机不能主动取消握手，虚拟时钟超时。
+
+现在按实际路径登记，已知路径合并握手，空路径不合并。进行中的握手、已发布会话和物理关闭共同占槽。忙时不写聊天绑定、不重发；释放后显式重试可用。异常作废与迟到释放只认原实例。停机取消握手，等待者超时不宣称已关闭。Go 1.25.3 竞态定向重复 20 次、七包 `go test -race` 和 `go vet` 通过。[真实 CLI](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)本地 SSE：两轮均持锁并拒绝额外冷启动，释放返回时锁已消失，重开原路径，模型请求累计 2、3 次。另两条原工具及附件重开验证通过。仍为默认 Kernel 的网关验证，不代表受管附件或真实平台已放行。此前 Desktop 冷迁移阶段的全分支影响回归选中 527 路径并通过，未用它代替 Go 验证。
+
 ## 桌面 IM 侧车换代
 
 以 `c4231b4b` 为对照。[桌面宿主与侧车测试](../../../apps/desktop/src/main/im-host/sidecar-automation-delivery.test.ts)使用真实 `ImHost`、`SidecarManager`、路由更新和 NDJSON 读写；以同 PID、不同对象的子进程及独立管道模拟换代，配置存储、模型探测、代理和外部进程均为替身。未使用真实 IM 账号。

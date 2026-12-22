@@ -83,6 +83,49 @@ func realAgentFixture(t *testing.T) (*Client, *realAgentProvider, string, string
 	return client, provider, workspace, sessionDir
 }
 
+func TestRealAgent_PoolLeaseHandoff(t *testing.T) {
+	client, provider, workspace, dir := realAgentFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool := hostclient.NewProcessPool(client, 0)
+	pool.SetCloseOnIdle(true)
+	defer func() {
+		if err := pool.Shutdown(ctx); err != nil {
+			t.Errorf("shutdown: %v", err)
+		}
+	}()
+	path := ""
+	for turn, prompt := range []string{"Read im-real-agent.txt and report its exact content.", "Confirm this IM session resumed successfully."} {
+		a, err := pool.Acquire(ctx, workspace, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if path != "" && a.Session.SessionPath() != path {
+			t.Fatal("reopened a different session")
+		}
+		path = a.Session.SessionPath()
+		assertPathWithin(t, dir, path)
+		if _, err := os.Stat(path + ".owner.lock"); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := pool.Acquire(ctx, workspace, ""); err == nil || b != nil {
+			t.Fatal("unexpected second process")
+		}
+		if _, err := a.Session.Send(ctx, hostclient.Command{Type: hostclient.CommandTypePrompt, Data: map[string]any{"message": prompt}}); err != nil {
+			t.Fatal(err)
+		}
+		events := waitForAgentEnd(t, ctx, a.Session.Events())
+		assertEventContains(t, events, realAgentReply)
+		a.Release()
+		if _, err := os.Stat(path + ".owner.lock"); !os.IsNotExist(err) {
+			t.Fatalf("lock not released on return: %v", err)
+		}
+		if pool.Stats().Size != 0 || provider.RequestCount() != turn+2 {
+			t.Fatalf("pool=%+v model calls=%d", pool.Stats(), provider.RequestCount())
+		}
+	}
+}
+
 func TestRealAgent_IMToolLoopAndResume(t *testing.T) {
 	client, provider, workspace, sessionDir := realAgentFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)

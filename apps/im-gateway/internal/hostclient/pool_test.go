@@ -280,9 +280,9 @@ func TestProcessPool_ConcurrentAcquireSamePath(t *testing.T) {
 	}
 	wg.Wait()
 
-	// Note: with the current race-resolution policy (the second-arrived
-	// open is closed and the first-arrived is reused), this may produce
-	// MORE than 1 open under contention but only 1 entry in the pool.
+	if got := c.opensFor("/foo.jsonl"); got != 1 {
+		t.Fatalf("expected one handshake for the same path, got %d", got)
+	}
 	if pool.Stats().Size != 1 {
 		t.Errorf("expected exactly 1 pool entry for the same path, got %d", pool.Stats().Size)
 	}

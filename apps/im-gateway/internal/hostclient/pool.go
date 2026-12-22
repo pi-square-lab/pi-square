@@ -4,264 +4,254 @@ import (
 	"container/list"
 	"context"
 	"errors"
-	"fmt"
 	"sync"
 )
 
-// ProcessPool keeps a small bounded set of HostSessions alive so consecutive
-// messages on the same conversation reuse the same coding-agent subprocess
-// instead of paying spawn / handshake cost every turn. Sessions are keyed
-// by absolute session-file path; this is the same key the lockfile uses,
-// so the pool also serves as the in-process enforcement of "one writer per
-// session file".
-//
-// Eviction policy: bounded LRU. When Acquire would push the pool past
-// MaxSize, the least-recently-used session that has no in-flight requests
-// is closed and removed. If no idle session can be evicted, Acquire returns
-// an error rather than block — the caller (router) decides how to react.
-//
-// Concurrency: Acquire / Release / Shutdown are safe to call from many
-// goroutines. The pool serializes its own bookkeeping under one mutex;
-// per-session Send / Events traffic is independent.
+// ProcessPool 以实际会话路径复用进程。容量包括握手、可用会话和正在交锁的进程；
+// 没有空闲进程可淘汰时直接返回忙，不在进程池里排队用户消息。
 type ProcessPool struct {
-	client  HostClient
-	maxSize int
-
-	// closeOnIdle, if true, immediately closes a session (and removes it
-	// from the pool) when its in-flight count drops to 0 in release().
-	// Set by IM host runtime: IM messages arrive sparsely and the
-	// coding-agent subprocess holds the session-file lock for as long as
-	// it is alive, which would otherwise block desktop-app from opening
-	// the same session from its sidebar.
+	client      HostClient
+	maxSize     int
 	closeOnIdle bool
 
 	mu      sync.Mutex
-	entries map[string]*list.Element // sessionPath → list element
-	lru     *list.List               // front = MRU, back = LRU
-	closed  bool
+	entries map[string]*list.Element
+	lru     *list.List
+	opening map[*openingSession]context.CancelFunc
+	// 只有已知路径能合并握手。两个空路径代表不同聊天，不能共用进程。
+	pending     map[string]*openingSession
+	closing     map[string]struct{}
+	closed      bool
+	drained     chan struct{}
+	shutdownErr error
+}
+
+type openingSession struct {
+	done   chan struct{}
+	actual string
+	err    error
 }
 
 type pooledSession struct {
-	cwd         string
+	cancel      context.CancelFunc
 	sessionPath string
 	session     HostSession
 	inFlight    int
 }
 
-// NewProcessPool constructs a pool. maxSize must be ≥ 1; values lower than
-// 1 are clamped to 1.
 func NewProcessPool(client HostClient, maxSize int) *ProcessPool {
-	if maxSize < 1 {
-		maxSize = 1
-	}
 	return &ProcessPool{
 		client:  client,
-		maxSize: maxSize,
+		maxSize: max(1, maxSize),
 		entries: make(map[string]*list.Element),
 		lru:     list.New(),
+		opening: make(map[*openingSession]context.CancelFunc),
+		pending: make(map[string]*openingSession),
+		closing: make(map[string]struct{}),
+		drained: make(chan struct{}),
 	}
 }
 
-// SetCloseOnIdle toggles whether the pool closes a session as soon as
-// its in-flight count drops to 0. Used by IM host runtime so the lockfile
-// is released between sparse IM messages, allowing desktop-app to open
-// the same session for inspection. Safe to call before any Acquire; do
-// not toggle at runtime.
+// SetCloseOnIdle 在首次使用前设置。嵌入模式每轮交锁，让桌面可以打开同一会话。
 func (p *ProcessPool) SetCloseOnIdle(enabled bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.closeOnIdle = enabled
 }
 
-// Acquired wraps a HostSession with the bookkeeping the pool needs to know
-// when the caller is done. Always Release after use, even on error paths.
+// Acquired 只持有本次借出的实例。旧句柄释放不能影响同一路径的新一代。
 type Acquired struct {
-	pool        *ProcessPool
-	sessionPath string
-	Session     HostSession
+	pool    *ProcessPool
+	owner   *pooledSession
+	once    sync.Once
+	Session HostSession
 }
 
-// Release marks the in-flight count down and bumps the entry's LRU position
-// to MRU.
 func (a *Acquired) Release() {
-	if a == nil || a.pool == nil {
-		return
+	if a != nil && a.pool != nil {
+		a.once.Do(func() { _ = a.pool.release(a.owner, false) })
 	}
-	a.pool.release(a.sessionPath)
-	a.pool = nil
 }
 
-// Discard removes the acquired session from the pool and closes it. Use this
-// when a typed failure says the process must be restarted. A deferred Release
-// after Discard is a no-op.
-func (a *Acquired) Discard() error {
-	if a == nil || a.pool == nil {
-		return nil
+// Discard 退休故障进程。其后的 defer Release 不再归还第二次。
+func (a *Acquired) Discard() (err error) {
+	if a != nil && a.pool != nil {
+		a.once.Do(func() { err = a.pool.release(a.owner, true) })
 	}
-	pool := a.pool
-	a.pool = nil
-	return pool.discard(a.sessionPath, a.Session)
+	return err
 }
 
-// Acquire returns a HostSession for the given (cwd, sessionPath). If a
-// session is already in the pool for the same sessionPath, it is reused
-// and bumped to MRU. Otherwise a new HostSession is opened (which may
-// trigger LRU eviction first to make room).
-//
-// On a successful Acquire the caller MUST eventually call Acquired.Release.
+func (p *ProcessPool) borrowLocked(elem *list.Element) *Acquired {
+	ps := elem.Value.(*pooledSession)
+	ps.inFlight++
+	p.lru.MoveToFront(elem)
+	return &Acquired{pool: p, owner: ps, Session: ps.session}
+}
+
+func (p *ProcessPool) occupiedLocked() int {
+	return len(p.entries) + len(p.opening) + len(p.closing)
+}
+
+var errPoolClosed = errors.New("hostclient: pool is shut down")
+
+// Acquire 成功后调用方必须 Release。耗时的握手和关闭均不占用全局锁。
 func (p *ProcessPool) Acquire(ctx context.Context, cwd, sessionPath string) (*Acquired, error) {
-	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return nil, errors.New("hostclient: pool is shut down")
-	}
-
-	// Hit: reuse and bump.
-	if elem, ok := p.entries[sessionPath]; ok {
-		ps := elem.Value.(*pooledSession)
-		ps.inFlight++
-		p.lru.MoveToFront(elem)
-		p.mu.Unlock()
-		return &Acquired{pool: p, sessionPath: sessionPath, Session: ps.session}, nil
-	}
-
-	// Miss: may need to evict before opening a new session. Note we do
-	// the eviction *before* the OpenSession call so the new session is
-	// counted under the cap from the start.
-	if len(p.entries) >= p.maxSize {
-		if err := p.evictOldestIdleLocked(); err != nil {
+	for {
+		p.mu.Lock()
+		if p.closed {
 			p.mu.Unlock()
-			return nil, fmt.Errorf("hostclient: pool full and no idle session to evict: %w", err)
+			return nil, errPoolClosed
+		}
+		if err := ctx.Err(); err != nil {
+			p.mu.Unlock()
+			return nil, err
+		}
+		if elem := p.entries[sessionPath]; elem != nil {
+			a := p.borrowLocked(elem)
+			p.mu.Unlock()
+			return a, nil
+		}
+		if pending := p.pending[sessionPath]; pending != nil {
+			p.mu.Unlock()
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-pending.done:
+				if pending.err != nil {
+					return nil, pending.err
+				}
+				sessionPath = pending.actual
+				continue
+			}
+		}
+		if _, ok := p.closing[sessionPath]; ok {
+			p.mu.Unlock()
+			return nil, errors.New("hostclient: session is closing")
+		}
+		if p.occupiedLocked() >= p.maxSize {
+			elem := p.lru.Back()
+			for elem != nil && elem.Value.(*pooledSession).inFlight != 0 {
+				elem = elem.Prev()
+			}
+			if elem == nil {
+				p.mu.Unlock()
+				return nil, errors.New("hostclient: pool full and no idle session to evict: all sessions in flight")
+			}
+			ps := p.retireLocked(elem)
+			p.mu.Unlock()
+			if err := p.closeRetired(ps); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		openCtx, cancel := context.WithCancel(ctx)
+		pending := &openingSession{done: make(chan struct{})}
+		p.opening[pending] = cancel
+		if sessionPath != "" {
+			p.pending[sessionPath] = pending
+		}
+		p.mu.Unlock()
+		return p.open(openCtx, cwd, sessionPath, pending)
+	}
+}
+
+func (p *ProcessPool) open(ctx context.Context, cwd, path string, pending *openingSession) (*Acquired, error) {
+	session, err := p.client.OpenSession(ctx, cwd, path)
+	actual := path
+	if err == nil {
+		// 首轮或旧格式导入可能改变路径，只能按握手报告的最终文件登记。
+		if resolved := session.SessionPath(); resolved != "" {
+			actual = resolved
 		}
 	}
-	p.mu.Unlock()
-
-	// Open without holding the mutex — OpenSession may take seconds
-	// (handshake) and we don't want other Acquire calls to block on it.
-	session, err := p.client.OpenSession(ctx, cwd, sessionPath)
+	p.mu.Lock()
+	if err == nil {
+		_, closing := p.closing[actual]
+		switch {
+		case p.closed:
+			err = errPoolClosed
+		case ctx.Err() != nil:
+			err = ctx.Err()
+		case actual == "" || closing || p.entries[actual] != nil || (actual != path && p.pending[actual] != nil):
+			err = errors.New("hostclient: missing or conflicting resolved session path")
+		}
+		if err != nil {
+			// 即使已取消，也要等迟到进程真正关闭后才释放握手占用。
+			p.mu.Unlock()
+			closeErr := session.Close()
+			p.mu.Lock()
+			if closeErr != nil {
+				err = errors.Join(err, closeErr)
+				p.recordCloseLocked(closeErr)
+			}
+		}
+	}
+	defer p.mu.Unlock()
+	cancel := p.opening[pending]
+	delete(p.opening, pending)
+	delete(p.pending, path)
+	pending.actual, pending.err = actual, err
+	close(pending.done)
 	if err != nil {
+		cancel()
+		p.checkDrainedLocked()
 		return nil, err
 	}
+	// 本地宿主用 CommandContext 启动，握手完成就取消会误杀仍在服务的子进程。
+	elem := p.lru.PushFront(&pooledSession{sessionPath: actual, session: session, cancel: cancel})
+	p.entries[actual] = elem
+	return p.borrowLocked(elem), nil
+}
 
-	// Index by the session file the agent ACTUALLY writes to, not by
-	// the caller's requested path. When the caller passes an empty
-	// string (first prompt after /use, before any agent has run in
-	// this project) the agent synthesizes a fresh .jsonl and reports
-	// it via the handshake's get_state response; HostSession.SessionPath()
-	// surfaces that resolved path.
-	//
-	// If we instead keyed under the caller's input, the next acquire —
-	// which the router makes with the now-known resolved path — would
-	// miss the cache, evict the still-live subprocess, and respawn a
-	// new one that races the previous process for the session-file
-	// lockfile. This is what broke multi-turn conversations on the
-	// WeChat bridge: first reply arrived, second reply went silent
-	// because the reopened subprocess either hit ErrSessionLocked or
-	// its outbound error reply was swallowed by the transport.
-	actualPath := session.SessionPath()
-	if actualPath == "" {
-		actualPath = sessionPath
+func (p *ProcessPool) release(ps *pooledSession, discard bool) error {
+	p.mu.Lock()
+	elem := p.entries[ps.sessionPath]
+	if elem == nil || elem.Value != ps {
+		p.mu.Unlock()
+		return nil
 	}
+	ps.inFlight--
+	if !discard && (!p.closeOnIdle || ps.inFlight != 0) {
+		p.lru.MoveToFront(elem)
+		p.mu.Unlock()
+		return nil
+	}
+	p.retireLocked(elem)
+	p.mu.Unlock()
+	return p.closeRetired(ps)
+}
 
+func (p *ProcessPool) retireLocked(elem *list.Element) *pooledSession {
+	ps := p.lru.Remove(elem).(*pooledSession)
+	delete(p.entries, ps.sessionPath)
+	p.closing[ps.sessionPath] = struct{}{}
+	return ps
+}
+
+func (p *ProcessPool) closeRetired(ps *pooledSession) error {
+	err := ps.session.Close()
+	ps.cancel()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-
-	// Race: another goroutine may have opened the same resolved path
-	// while we were waiting for handshake. If so, close ours and reuse
-	// theirs.
-	if elem, ok := p.entries[actualPath]; ok {
-		_ = session.Close()
-		ps := elem.Value.(*pooledSession)
-		ps.inFlight++
-		p.lru.MoveToFront(elem)
-		return &Acquired{pool: p, sessionPath: actualPath, Session: ps.session}, nil
-	}
-
-	// Race: pool may have been Shutdown while we were opening.
-	if p.closed {
-		_ = session.Close()
-		return nil, errors.New("hostclient: pool was shut down during open")
-	}
-
-	ps := &pooledSession{
-		cwd:         cwd,
-		sessionPath: actualPath,
-		session:     session,
-		inFlight:    1,
-	}
-	elem := p.lru.PushFront(ps)
-	p.entries[actualPath] = elem
-	return &Acquired{pool: p, sessionPath: actualPath, Session: session}, nil
+	delete(p.closing, ps.sessionPath)
+	p.recordCloseLocked(err)
+	p.checkDrainedLocked()
+	return err
 }
 
-func (p *ProcessPool) release(sessionPath string) {
-	p.mu.Lock()
-	elem, ok := p.entries[sessionPath]
-	if !ok {
-		p.mu.Unlock()
-		return
+func (p *ProcessPool) recordCloseLocked(err error) {
+	if p.closed && p.shutdownErr == nil {
+		p.shutdownErr = err
 	}
-	ps := elem.Value.(*pooledSession)
-	if ps.inFlight > 0 {
-		ps.inFlight--
-	}
-	p.lru.MoveToFront(elem)
-
-	// IM mode: drop the entry and close the subprocess as soon as nothing
-	// is in flight. The coding-agent subprocess holds the session-file
-	// lockfile for as long as it is alive; keeping it warm in the pool
-	// would block desktop-app from opening the same session.
-	if p.closeOnIdle && ps.inFlight == 0 {
-		delete(p.entries, sessionPath)
-		p.lru.Remove(elem)
-		session := ps.session
-		p.mu.Unlock()
-		_ = session.Close()
-		return
-	}
-	p.mu.Unlock()
 }
 
-func (p *ProcessPool) discard(sessionPath string, session HostSession) error {
-	p.mu.Lock()
-	elem, ok := p.entries[sessionPath]
-	if !ok {
-		p.mu.Unlock()
-		return nil
+func (p *ProcessPool) checkDrainedLocked() {
+	if p.closed && p.occupiedLocked() == 0 {
+		close(p.drained)
 	}
-	ps := elem.Value.(*pooledSession)
-	if ps.session != session {
-		p.mu.Unlock()
-		return nil
-	}
-	delete(p.entries, sessionPath)
-	p.lru.Remove(elem)
-	p.mu.Unlock()
-	return session.Close()
 }
 
-// evictOldestIdleLocked removes the least-recently-used session that has no
-// in-flight requests. Caller must hold p.mu.
-func (p *ProcessPool) evictOldestIdleLocked() error {
-	for elem := p.lru.Back(); elem != nil; elem = elem.Prev() {
-		ps := elem.Value.(*pooledSession)
-		if ps.inFlight == 0 {
-			delete(p.entries, ps.sessionPath)
-			p.lru.Remove(elem)
-			// Close outside the lock would be ideal but we're already in
-			// the locked critical section; the close is bounded by the
-			// session's CloseTimeout (default 5s). Acceptable for a
-			// background eviction; if it becomes a hot path we move to a
-			// background closer goroutine.
-			_ = ps.session.Close()
-			return nil
-		}
-	}
-	return errors.New("all sessions in flight")
-}
-
-// Stats reports the pool's current population. Useful for /whoami and
-// `im-gateway status`.
+// Stats 仅报告已发布的会话，不向调用者暴露未核实的握手路径。
 type Stats struct {
 	Size         int
 	MaxSize      int
@@ -269,47 +259,36 @@ type Stats struct {
 	SessionPaths []string
 }
 
-// Stats snapshots the pool. Cheap; takes the bookkeeping mutex briefly.
 func (p *ProcessPool) Stats() Stats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-
-	out := Stats{
-		Size:    len(p.entries),
-		MaxSize: p.maxSize,
-	}
-	out.SessionPaths = make([]string, 0, len(p.entries))
+	out := Stats{Size: len(p.entries), MaxSize: p.maxSize, SessionPaths: make([]string, 0, len(p.entries))}
 	for path, elem := range p.entries {
 		out.SessionPaths = append(out.SessionPaths, path)
-		ps := elem.Value.(*pooledSession)
-		out.InFlight += ps.inFlight
+		out.InFlight += elem.Value.(*pooledSession).inFlight
 	}
 	return out
 }
 
-// Shutdown closes every session in the pool. After Shutdown, Acquire
-// returns an error. Safe to call multiple times.
-func (p *ProcessPool) Shutdown(_ context.Context) error {
+// Shutdown 同步封存准入。等待超时不会取消清理，后续调用仍等待同一次物理交接。
+func (p *ProcessPool) Shutdown(ctx context.Context) error {
 	p.mu.Lock()
-	if p.closed {
-		p.mu.Unlock()
-		return nil
-	}
-	p.closed = true
-	sessions := make([]HostSession, 0, len(p.entries))
-	for _, elem := range p.entries {
-		ps := elem.Value.(*pooledSession)
-		sessions = append(sessions, ps.session)
-	}
-	p.entries = nil
-	p.lru = list.New()
-	p.mu.Unlock()
-
-	var firstErr error
-	for _, s := range sessions {
-		if err := s.Close(); err != nil && firstErr == nil {
-			firstErr = err
+	if !p.closed {
+		p.closed = true
+		for _, cancel := range p.opening {
+			cancel()
 		}
+		for _, elem := range p.entries {
+			ps := p.retireLocked(elem)
+			go p.closeRetired(ps)
+		}
+		p.checkDrainedLocked()
 	}
-	return firstErr
+	p.mu.Unlock()
+	select {
+	case <-p.drained:
+		return p.shutdownErr
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
