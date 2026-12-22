@@ -430,6 +430,21 @@ pnpm run test:changed --base origin/dev
 
 现在导出失败不覆盖原 ZIP，导入失败不建项目、不授权、不登记。补测只有任务空目录、嵌套受管族、状态损坏和路径类型不明；普通批次重写根路径，保留 JSONL 子会话及项目数据目录中的同名数据库。20 项归档测试及原批次状态原子写回归通过。`check:quick`、`check` 及精确 9 文件 `test:impact` 通过（直接 1 文件 20 项、关联 48 文件 375 项，2 项跳过）。未实际运行窗口对话框，不检查项目树之外的全局分片，也不是安全迁移、归档一致性快照或灾备演练。
 
+## Windows 测试制品复验（fad9173e）
+
+2026-12-22，Windows x64，源码 `fad9173e856742109f59e9b5282787cc78b965fe`，Node 24.24.0、pnpm 12.29.0。`TENGEN_BUILD_ENV=test`，固定 `win32-x64`，禁用自动签名。执行 `pnpm -C apps/desktop run dist:desktop --platform win --target zip,msi --publish never`，27 个工作区构建任务与 `afterPack` 资源检查通过。原 Desktop 与网关输出目录已恢复，旧 `m3-verification` 两份制品摘要未变。新测试制品在本机 `apps/desktop/release/m3-fad9173e/`，不入 Git。
+
+| 0.1.14 测试制品 | 字节 | SHA-256 |
+| --- | ---: | --- |
+| ZIP | 220114425 | `84dba4ce287efbd4c49d43b34ac301fc0a8ac1a9662735c1ed31efe21921efe7` |
+| MSI | 184360694 | `5bfed6471ff03087eeb5d69159a2706f34ca424d68d3c1e08628ccebd170743c` |
+
+- 原始解包与 ZIP 中文空格路径解包：版本布局、两层可执行文件品牌和六入口摘要一致。两处[原三入口探针](../../../apps/desktop/scripts/durable-package.mjs)均返回 `reopened`、4 条消息和 `operation: verified`。
+- 只读打开 MSI 数据库，按 `Media` 表提取 4 个 CAB，分别 4、1、753、1507 个文件。与 ZIP 按文件名、长度和 SHA-256 逐项计数比对，2265 项全部匹配、无额外项，包含六入口。没有运行管理安装、安装动作或验证系统路径映射。
+- 中文空格路径的包内 Electron 45.7.0（Node 24.23.0）加载本地同提交控制端构建与包内文本 Host、Worker、目录入口。隔离回环 SSE，两族两槽各 22 轮。强退一槽后该槽代次 1 → 3，另一槽及 Host 不变；按原库重开、两族原键重提返回原轮次，无新增请求。额外两轮后实际 46 次 HTTP，四个新旧子进程均退出。离线目录复核两族，末 40 条 ID 分别与在线历史逐项相等。不是生产默认装配或已安装应用的窗口联测。
+- 对照：单次 147007 字节正文超出控制端 128 KiB 物理帧，返回 `invalid`；HTTP 仍为 44 次，该族历史仍为 44 条。分两次独立发送后末轮模型请求为 152126 字节，两段正文均完整。模型上下文分片不等于单条输入已支持跨帧，不能把拆分用户意图当作修复。
+- 仍未发现 Windows Sandbox、VBoxManage、vmrun 或 qemu-system-x86_64，当前账户 `Get-VM` 查询返回 `VirtualizationException`。没有确认可回收的隔离系统，不提权、不在日常系统安装。以上结果不能替代安装、覆盖升级、旧进程识别、回退和卸载。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
