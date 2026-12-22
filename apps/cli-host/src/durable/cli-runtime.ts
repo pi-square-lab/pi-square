@@ -9,7 +9,13 @@ import {
 	type DurableProcessScope,
 	durableOwnershipRow,
 } from "@tengen/runtime-node/durable";
-import { isDurableFamilyReserved, listDurableSessions, readDurableHistory } from "@tengen/runtime-pi-durable";
+import {
+	isDurableFamilyReserved,
+	listBoundDurableSessions,
+	listDurableSessions,
+	readBoundDurableHistory,
+	readDurableHistory,
+} from "@tengen/runtime-pi-durable";
 import { type CliTextOptions, textBinding } from "./text-binding.js";
 
 export interface CliDurableOptions {
@@ -37,7 +43,8 @@ export async function startCliTextRuntime(
 ) {
 	const { directory, entries, executionMode } = options;
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
-	if (options.imText && options.projectRead) throw new Error("Unsupported IM file capabilities");
+	if (options.imText && (options.projectRead || options.projectCreate))
+		throw new Error("Unsupported IM file capabilities");
 	const text = textBinding(
 		options.imText
 			? { ...options, scope: { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) } }
@@ -49,7 +56,7 @@ export async function startCliTextRuntime(
 			directory,
 			scope: text.scope,
 			workerCount: options.workerCount,
-			approve: options.projectRead ? options.approve : undefined,
+			approve: options.projectRead || options.projectCreate ? options.approve : undefined,
 			resolveScope: text.resolveScope,
 			host: join(entries, "text-host.mjs"),
 			worker: join(entries, "text-worker.mjs"),
@@ -158,12 +165,19 @@ async function launch(options: CliDurableOptions, text?: ReturnType<typeof textB
 							text.canAccessDurable(id) &&
 							!!processes.current("worker", processes.workerIndex(id))
 					: undefined,
-				// 受管文本的持久化主体在 Worker 打开后才核实；离线选路保留原修改时间，不提前返回旧摘要。
+				// CLI 仍只交付归属与排序时间。脱敏不能抹掉存储在同一副本核实的异绑定标记。
 				listDurable: text
-					? async (dir, options) => (await listDurableSessions(dir, options)).map(durableOwnershipRow)
+					? async (dir, options) =>
+							(await listBoundDurableSessions(dir, scope, options)).map((row) => ({
+								...durableOwnershipRow(row),
+								bound: row.bound,
+							}))
 					: listDurableSessions,
 				isDurableFamilyReserved,
-				readDurable: (row) => readDurableHistory(directory, row.id, row.path),
+				readDurable: (row) =>
+					text
+						? readBoundDurableHistory(directory, row.id, row.path, scope)
+						: readDurableHistory(directory, row.id, row.path),
 			});
 			return {
 				catalog: mixed.catalog,

@@ -1,12 +1,12 @@
-import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { Type } from "@tengen/ai";
-import { RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
+import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
+import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
+import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { readDurableWorkerInput, serveDurableWorker, workerModelStream } from "@tengen/runtime-node/durable";
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
 import { managedScope } from "./managed-scope.js";
-import { assertTextContext, textScope } from "./text-binding.js";
+import { assertTextContext, outputTool, projectContent, readBatchMaterials, textScope } from "./text-binding.js";
 
 export function run() {
 	const binding = managedScope("worker");
@@ -18,31 +18,78 @@ export async function runText() {
 	if (!binding.instructionDigest) return serve(binding);
 	const bytes = await readDurableWorkerInput();
 	try {
-		if (createHash("sha256").update(bytes).digest("hex") !== binding.instructionDigest)
-			throw new Error("Batch instruction mismatch");
-		serve(binding, new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+		serve(binding, readBatchMaterials(binding, bytes));
 	} finally {
 		bytes.fill(0);
 	}
 }
 
+function projectTools(binding?: ReturnType<typeof textScope>) {
+	const tools = new Map<
+		string,
+		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
+	>();
+	async function unavailable(): Promise<never> {
+		throw new Error("Direct file access unavailable");
+	}
+	if (binding?.readTarget) {
+		const name = "read_project_file";
+		tools.set(name, {
+			target: binding.readTarget,
+			definition: {
+				name,
+				label: "Read project file",
+				description: binding.instructionDigest
+					? "Read the owner-selected reference file from the read-only batch source directory after approval."
+					: "Read the single text file selected by the project owner after approval.",
+				inputSchema: Type.Object({}, { additionalProperties: false }),
+				execute: unavailable,
+			},
+			accepts: (input) =>
+				!!input && typeof input === "object" && !Array.isArray(input) && !Object.keys(input).length,
+		});
+	}
+	for (const [index, target] of (binding?.createTargets ?? []).entries()) {
+		const name = outputTool(index);
+		tools.set(name, {
+			target,
+			definition: {
+				name,
+				label: "Create project file",
+				description: `Create the owner-selected text output${binding && binding.createTargets.length > 1 ? ` #${index + 1} of ${binding.createTargets.length} in requested order` : ""} after approval. Never overwrites an existing file. Supply only the UTF-8 content (up to 16 KiB).`,
+				inputSchema: Type.Object(
+					{ content: Type.String({ minLength: 1, maxLength: 16384 }) },
+					{ additionalProperties: false },
+				),
+				execute: unavailable,
+			},
+			accepts: (input) => projectContent.safeParse(input).success,
+		});
+	}
+	return tools;
+}
+
 function serve(
 	binding: (ReturnType<typeof managedScope> & { directory: string }) | ReturnType<typeof textScope>,
-	instructions?: string,
+	batch?: ReturnType<typeof readBatchMaterials>,
 ) {
 	const { model, directory } = binding;
 	const transport = workerModelStream();
-	const target = "readTarget" in binding ? binding.readTarget : undefined;
-	const tool = {
-		name: "read_project_file",
-		label: "Read project file",
-		description: "Read the single text file selected by the project owner after approval.",
-		inputSchema: Type.Object({}, { additionalProperties: false }),
-		async execute(): Promise<never> {
-			throw new Error("Direct file access unavailable");
-		},
-	};
-	const resolveScope = "resolveScope" in binding ? binding.resolveScope : undefined;
+	const text = "readTarget" in binding ? binding : undefined;
+	const resolveScope = text?.resolveScope;
+	const tools = projectTools(text);
+	const instructions = batch?.instructions;
+	const skill = batch?.skill;
+	const matchesSkill = (ref: PromptResourceRef | undefined) =>
+		!!skill && ref?.kind === "skill" && ref.name === skill.name && Object.keys(ref).length === 2;
+	const inputRequestPreparer = skill
+		? new CodingAgentPromptRequestAdapter({
+				resolvePromptResource(text, promptRef) {
+					if (!matchesSkill(promptRef)) throw new Error("Unbound Skill reference");
+					return { text, promptRef, skillInjection: skill.injection };
+				},
+			})
+		: undefined;
 	serveDurableWorker(binding.scope, {
 		resolveScope,
 		handlers: transport.handlers,
@@ -62,16 +109,19 @@ function serve(
 			async function lease(): Promise<DurableProductLease> {
 				return {
 					modelBinding: await runtime.bind(),
-					authorizeOperation: async (selected, _input, _signal, resource) =>
-						!!target && resource === target && selected.name === tool.name,
+					authorizeOperation: async (selected, input, _signal, resource) => {
+						const tool = tools.get(selected.name);
+						return !!tool && resource === tool.target && tool.accepts(input);
+					},
 					snapshot: {
 						id: scope.revision,
+						inputRequestPreparer,
 						instructions: instructions ? [{ id: "desktop.batch.work", priority: 0, content: instructions }] : [],
 						contextProviders: [],
 						observers: [],
 						contextStrategy: new PassthroughContextStrategy(),
-						tools: new Map(target ? [[tool.name, tool]] : []),
-						toolPolicy: { authorize: async ({ toolName }) => !!target && toolName === tool.name },
+						tools: new Map([...tools].map(([name, entry]) => [name, entry.definition])),
+						toolPolicy: { authorize: async ({ toolName }) => tools.has(toolName) },
 						tokenBudget: model.contextWindow,
 						reservedOutputTokens: model.maxTokens,
 					},
@@ -82,12 +132,15 @@ function serve(
 				directory,
 				bind: async () => ({
 					attachControl,
-					operations: target
+					operations: tools.size
 						? {
 								subject: scope.subject,
-								tools: [
-									{ name: tool.name, target, description: tool.description, parameters: tool.inputSchema },
-								],
+								tools: [...tools.values()].map(({ target, definition }) => ({
+									name: definition.name,
+									target,
+									description: definition.description,
+									parameters: definition.inputSchema,
+								})),
 								start: (key, input) =>
 									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
 								get: (key) => host.request("operation.get", key),
@@ -105,11 +158,23 @@ function serve(
 								(key) =>
 									key === "text" ||
 									key === "messageId" ||
+									(key === "promptRef" &&
+										matchesSkill(input.promptRef) &&
+										!input.text.startsWith("/skill:")) ||
 									(key === "modelKey" && !!instructions && input.modelKey === `${model.provider}/${model.id}`),
 							);
 						},
+						restorePromptContext: skill
+							? (request) => {
+									if (!request.promptRef) return [];
+									if (!matchesSkill(request.promptRef)) throw new Error("Unbound Skill reference");
+									return [
+										{ type: "skill_expansion", content: skill.injection, modelVisible: true, display: false },
+									];
+								}
+							: undefined,
 						async acquire({ request, reason }) {
-							if (reason !== "turn" || !request) throw new Error("Expected a plain text prompt");
+							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
 							return lease();
 						},
 						async restore(reference) {
@@ -128,11 +193,7 @@ function serve(
 									: message,
 							),
 						};
-						assertTextContext(
-							frame,
-							target,
-							"instructionDigest" in binding ? binding.instructionDigest : undefined,
-						);
+						assertTextContext(frame, text);
 						if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 						return stream(model, frame, {
 							signal: options?.signal,

@@ -1,6 +1,11 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
-import { isDurableFamilyReserved, listBoundDurableSessions, readBoundDurableHistory } from "@tengen/runtime-pi-durable";
+import {
+	isDurableFamilyReserved,
+	listBoundDurableSessions,
+	readBoundDurableHistory,
+	readBoundDurableHistoryWindow,
+} from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 
 const text = z.string().min(1);
@@ -10,7 +15,12 @@ const query = z.strictObject({
 	families: z.array(text).max(32),
 	request: z.discriminatedUnion("kind", [
 		z.strictObject({ kind: z.literal("reserved"), id: text }),
-		z.strictObject({ kind: z.literal("history"), id: text, path: text }),
+		z.strictObject({
+			kind: z.literal("history"),
+			id: text,
+			path: text,
+			tail: z.number().int().min(1).max(128).optional(),
+		}),
 		z.strictObject({ kind: z.literal("list"), activeFamilyPaths: z.array(text), ownershipOnly: z.boolean() }),
 	]),
 });
@@ -26,6 +36,17 @@ export async function run() {
 			return;
 		case "history": {
 			if (!families.includes(request.id)) throw new Error("Untrusted history");
+			if (request.tail !== undefined) {
+				const page = await readBoundDurableHistoryWindow(directory, request.id, request.path, binding, {
+					tail: true,
+					limit: request.tail,
+					signal,
+				});
+				signal.throwIfAborted();
+				// 不将缺块的预览当成连续历史交付；正式附着仍加载完整视图。
+				parentPort.postMessage(page.deferred.length ? [] : page.entries);
+				return;
+			}
 			const result = await readBoundDurableHistory(directory, request.id, request.path, binding);
 			signal.throwIfAborted();
 			parentPort.postMessage(result);

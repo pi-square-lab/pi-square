@@ -2,9 +2,9 @@ import { type Context, streamSimpleOpenAIResponses } from "@tengen/ai";
 import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
-import { managedRead } from "./managed-read.js";
+import { managedFiles } from "./managed-files.js";
 import { managedScope } from "./managed-scope.js";
-import { assertTextContext, projectFile, textScope } from "./text-binding.js";
+import { assertTextContext, projectFile, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
@@ -26,7 +26,10 @@ const inputSchema = z.strictObject({
 		.trim()
 		.min(1)
 		.refine((value) => !/^\*+$/.test(value)),
-	projectRead: z.strictObject({ file: projectFile, provision: z.boolean() }).optional(),
+	projectRead: z
+		.strictObject({ file: projectFile, sourceRoot: z.string().min(1).optional(), provision: z.boolean() })
+		.optional(),
+	projectCreate: z.strictObject({ files: projectOutputs, provision: z.boolean() }).optional(),
 	headers: z.record(z.string(), z.string()).optional(),
 	useProxy: z.boolean().optional(),
 	proxy: z
@@ -91,31 +94,29 @@ async function serve(
 	let dispatched = false;
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
-	const target = "readTarget" in binding ? binding.readTarget : undefined;
-	if (!!target !== !!input.projectRead) throw new Error("Missing project read binding");
-	const read =
-		target && input.projectRead && "directory" in binding
-			? managedRead(binding.directory, scope, target, input.projectRead.file, input.projectRead.provision)
-			: undefined;
+	const text = "readTarget" in binding ? binding : undefined;
+	if (
+		(!text && (input.projectRead || input.projectCreate)) ||
+		(input.projectRead && Boolean(input.projectRead.sourceRoot) !== Boolean(text?.instructionDigest)) ||
+		(input.projectCreate && (input.singleDispatch || input.headers))
+	)
+		throw new Error("Unexpected project file binding");
+	const project = text && managedFiles(text, input.projectRead, input.projectCreate);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);
 	const bound = { ...model, api: "openai-responses" as const, baseUrl: input.baseUrl, headers: input.headers };
 	serveDurableHost(scope, {
 		resolveScope: "resolveScope" in binding ? binding.resolveScope : undefined,
-		...read?.approvals,
+		...project?.approvals,
 		attach(epoch, control, worker, session) {
-			const files = read?.attach(epoch, control, session);
+			const files = project?.attach(epoch, control, session);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
 				resolveCredential: async () => input.apiKey,
 				stream(_model, context, options) {
-					assertTextContext(
-						context,
-						target,
-						"instructionDigest" in binding ? binding.instructionDigest : undefined,
-					);
+					assertTextContext(context, text);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;

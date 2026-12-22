@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
+import { operationDigest } from "@tengen/runtime-node/durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
@@ -128,6 +129,24 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	await mkdir(target);
 	await symlink(target, alias, process.platform === "win32" ? "junction" : "dir");
 	const before = await readdir(cwd);
+	const projectCreate = { file: "report.txt", provision: true };
+	const output = { ...trusted, directory: binding.directory, projectCreate };
+	await expect(startCliTextRuntime({ ...output, imText: true })).rejects.toThrow("Unsupported IM file capabilities");
+	for (const file of ["../report.txt", "CON.txt", "result.exe", "answer.txt:stream", ".gitignore"]) {
+		await expect(startCliTextRuntime({ ...output, projectCreate: { ...projectCreate, file } })).rejects.toThrow();
+	}
+	await expect(
+		startCliTextRuntime({ ...output, projectRead: { file: "REPORT.txt", provision: true } }),
+	).rejects.toThrow();
+	await expect(
+		startCliTextRuntime({ ...output, projectRead: { file: "input.txt", provision: false } }),
+	).rejects.toThrow();
+	await expect(startCliTextRuntime({ ...output, singleDispatch: true })).rejects.toThrow();
+	const files = ["answer.txt", "summary.md"];
+	await expect(startCliTextRuntime({ ...output, projectCreate: { files, provision: true } })).rejects.toThrow(
+		"Expected dedicated batch outputs",
+	);
+	await expect(startCliTextRuntime({ ...output, projectCreate: { ...projectCreate, files } })).rejects.toThrow();
 	await expect(
 		startCliTextRuntime({
 			...trusted,
@@ -140,7 +159,20 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	expect(await readdir(target)).toEqual([]);
 }, 15000);
 
-async function loopback() {
+async function compileTextEntries() {
+	const entries = join(cwd, "entries");
+	for (const name of ["text-host", "text-worker"])
+		await promisify(execFile)(process.execPath, [
+			resolve(import.meta.dirname, "../scripts/compile-standalone.mjs"),
+			"--entry",
+			name,
+			"--outfile",
+			join(entries, `${name}.mjs`),
+		]);
+	return entries;
+}
+
+async function loopback(createOutput = false) {
 	const received: string[] = [];
 	let arrive!: () => void, disconnect!: () => void;
 	const waiting = new Promise<void>((done) => {
@@ -162,6 +194,44 @@ async function loopback() {
 		if (body.includes("wait-until-revoked") && !body.includes("after-im-abort")) {
 			res.once("close", disconnect);
 			arrive();
+			return;
+		}
+		if (createOutput && [1, 3].includes(received.length)) {
+			const item = {
+				type: "function_call",
+				id: `fc_${requests}`,
+				call_id: `call_${requests}`,
+				name: "create_project_file",
+				arguments: JSON.stringify({ content: "CLI output" }),
+				status: "completed",
+			};
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			for (const event of [
+				{
+					type: "response.output_item.added",
+					output_index: 0,
+					item: { ...item, status: "in_progress", arguments: "" },
+				},
+				{
+					type: "response.function_call_arguments.delta",
+					item_id: item.id,
+					output_index: 0,
+					delta: item.arguments,
+				},
+				{ type: "response.output_item.done", item, output_index: 0 },
+				{
+					type: "response.completed",
+					response: {
+						id: `resp_${requests}`,
+						object: "response",
+						status: "completed",
+						output: [],
+						usage: { input_tokens: 6, output_tokens: 4, total_tokens: 10 },
+					},
+				},
+			])
+				res.write(`data: ${JSON.stringify(event)}\n\n`);
+			res.end("data: [DONE]\n\n");
 			return;
 		}
 		const text = `reply-${received.length}`;
@@ -209,18 +279,60 @@ async function loopback() {
 	return { baseUrl: `http://127.0.0.1:${address.port}/v1`, received, waiting, disconnected, count: () => requests };
 }
 
+it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不落新文件", async () => {
+	const { baseUrl, received } = await loopback(true);
+	const { binding, open, options } = await fixture(undefined, baseUrl);
+	const entries = await compileTextEntries();
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed");
+	if (!model || model.baseUrl !== baseUrl) throw new Error("Expected local model");
+	const file = join(cwd, "answer.md");
+	const trusted = {
+		executionMode: "sandbox" as const,
+		scope: binding.scope,
+		entries,
+		directory: binding.directory,
+		model,
+		leases: new Map([["family", new AbortController().signal]]),
+		resolveCredential: async () => "local-model-credential",
+		useProxy: false,
+	};
+	runtime = await startCliTextRuntime({ ...trusted, projectCreate: { file: "answer.md", provision: true } });
+	const first = await open([], "family");
+	const path = first.session.sessionPath!;
+	expect((await first.session.prompt("no approval")).status).toBe("completed");
+	expect(received[1]).toContain("failed");
+	await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+	await first.capabilities.dispose();
+	await runtime.close();
+	const approved: string[] = [];
+	runtime = await startCliTextRuntime({
+		...trusted,
+		projectCreate: { file: "answer.md", provision: false },
+		approve: async (item, family) => {
+			approved.push(family);
+			return (
+				family === "family" &&
+				item.target.startsWith("file:create:") &&
+				item.digest === operationDigest({ content: "CLI output" })
+			);
+		},
+	});
+	const second = await open(["--session", path], "unused");
+	const request = { text: "approved", messageId: "create-cli" };
+	const original = await second.session.prompt(request);
+	expect(original.status).toBe("completed");
+	expect(await readFile(file, "utf8")).toBe("CLI output");
+	await rm(file);
+	expect((await second.session.prompt(request)).turnId).toBe(original.turnId);
+	await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+	expect(approved).toEqual(["family"]);
+	expect(received).toHaveLength(4);
+}, 60000);
+
 it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组另一族，释放后按原路径续问", async () => {
 	const { baseUrl, received, waiting, disconnected, count } = await loopback();
 	const { binding, open, options } = await fixture(undefined, baseUrl);
-	const entries = join(cwd, "entries");
-	for (const name of ["text-host", "text-worker"])
-		await promisify(execFile)(process.execPath, [
-			resolve(import.meta.dirname, "../scripts/compile-standalone.mjs"),
-			"--entry",
-			name,
-			"--outfile",
-			join(entries, `${name}.mjs`),
-		]);
+	const entries = await compileTextEntries();
 	const first = new AbortController(),
 		second = new AbortController();
 	const leases = new Map([
@@ -319,7 +431,8 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	await runtime.close();
 	const otherBase = `${model.baseUrl}/other`;
 	runtime = await startCliTextRuntime({ ...trusted, model: { ...model, baseUrl: otherBase } });
-	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow("bound text model");
+	await expect(open([], "shared-1")).rejects.toThrow("bound text model");
+	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow("Worker binding unavailable");
 	// 控制、Host 同步切换端点后仍应由存储检查拒绝旧历史，不能只测两者不一致。
 	const configFile = join(cwd, "agent", "models.json");
 	const original = await readFile(configFile, "utf8");
@@ -335,6 +448,8 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	const other = runtime.openDirectory(cwd, binding.directory, "durable");
 	const rows = await other.catalog.listSessions(cwd, binding.directory);
 	expect(rows.find((row) => row.path === path)?.firstMessage).toBe("");
+	// 异主体不仅不能由 Worker 打开，离线选路自身也必须拒绝恢复。
+	await expect(other.resolveDurable(path)).rejects.toThrow("Worker binding unavailable");
 	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow(/Worker|failed/i);
 	expect(count()).toBe(5);
 	await runtime.close();
@@ -344,15 +459,7 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件执行或降级", async () => {
 	const { baseUrl, received, waiting, disconnected } = await loopback();
 	const { binding, options } = await fixture(undefined, baseUrl);
-	const entries = join(cwd, "entries");
-	for (const name of ["text-host", "text-worker"])
-		await promisify(execFile)(process.execPath, [
-			resolve(import.meta.dirname, "../scripts/compile-standalone.mjs"),
-			"--entry",
-			name,
-			"--outfile",
-			join(entries, `${name}.mjs`),
-		]);
+	const entries = await compileTextEntries();
 	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed");
 	if (!model || model.baseUrl !== baseUrl) throw new Error("Expected local model");
 	const grant = new AbortController();
