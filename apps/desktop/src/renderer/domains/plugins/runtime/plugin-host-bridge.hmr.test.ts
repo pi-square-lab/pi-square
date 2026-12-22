@@ -29,6 +29,78 @@ beforeEach(() => {
 });
 
 describe("plugin host bridge HMR lifecycle", () => {
+	it.each(["AgentTool", "AgentHook", "Continuation", "SystemPrompt"] as const)(
+		"%s 同步抛错时回传原请求错误，下一次调用不继承失败",
+		async (kind) => {
+			const listeners = new Map<string, (payload: unknown) => void>();
+			const receipts: unknown[] = [];
+			const plugins: Record<string, unknown> = {};
+			for (const name of [
+				"AgentToolRequest",
+				"AgentHookRequest",
+				"AgentHandlerReleased",
+				"AppActionRequest",
+				"AppActionCancel",
+				"ContinuationRequest",
+				"SystemPromptRequest",
+				"MediaProviderRequest",
+				"OcrProviderRequest",
+				"OcrProviderCancel",
+			]) {
+				plugins[`on${name}`] = (listener: (payload: unknown) => void) => listeners.set(name, listener);
+			}
+			plugins[`respond${kind}`] = async (id: string, result: unknown) => {
+				receipts.push({ id, result });
+			};
+			vi.stubGlobal("window", { tengen: { plugins } });
+			const bridge = await import("./plugin-host-bridge.js");
+			bridge.installPluginHostBridge();
+			let attempts = 0;
+			const registration = {
+				pluginId: "test",
+				handlerId: "handler",
+				activationId: "active",
+				api: {} as never,
+				handler() {
+					if (++attempts === 1) throw new Error("sync failure");
+					return null;
+				},
+			};
+			if (kind === "AgentTool") bridge.registerPluginAgentToolHandler({ ...registration, toolId: "test" });
+			else if (kind === "AgentHook")
+				bridge.registerPluginAgentHookHandler({
+					...registration,
+					handler: () => {
+						registration.handler();
+					},
+				});
+			else if (kind === "Continuation") bridge.registerPluginContinuationHandler(registration);
+			else
+				bridge.registerPluginSystemPromptHandler({
+					...registration,
+					handler: () => {
+						registration.handler();
+					},
+				});
+			const receive = listeners.get(`${kind}Request`)!;
+			for (const requestId of ["first", "next"])
+				receive({
+					requestId,
+					pluginId: "test",
+					handlerId: "handler",
+					activationId: "active",
+					session: { id: "s", cwd: "cwd", scenario: "project" },
+				});
+			await vi.waitFor(() => expect(receipts).toHaveLength(2));
+			expect(receipts[0]).toEqual({ id: "first", result: { error: "sync failure" } });
+			expect(receipts[1]).toMatchObject({
+				id: "next",
+				result: { value: kind === "SystemPrompt" ? [] : kind === "AgentHook" ? undefined : null },
+			});
+			expect(attempts).toBe(2);
+		},
+	);
+
 	it("reuses handlers and IPC listener guards when the bridge module is evaluated again", async () => {
 		const toolRequestListeners: Array<(request: unknown) => void> = [];
 		const ocrRequestListeners: Array<(request: unknown) => void> = [];

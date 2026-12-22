@@ -550,6 +550,8 @@ pnpm run test:changed --base origin/dev
 - Windows Electron 45.7.0 隔离隐藏窗口、实际 IPC 和页面绑定，目录与 preload 为本地夹具。于 `did-navigate` 注册时 `isLoadingMainFrame()` 为真、`isWaitingForResponse()` 为假。首个工具及 hash 导航后调用成功；重载、强制 Renderer 崩溃时工具和系统提示拒绝、续写为空，新页报告就绪后可再次调用，销毁时未决工具拒绝。未使用日常配置或完整应用窗口。
 - 原 Remotion 入口、真实 Renderer 监听与主进程页面绑定，窗口传输、模型、媒体和审批交互受控。带附件、按需披露、批准、单次受理，Worker 持久等待后退出 77。页面存活时重开仅交付一条原结果；模拟换页后让旧 handler 实际返回成功，替身输出一次，两次冷重开均为原键 `operation_unknown`，累计仅两次模型请求、一次批准和一次作业。不能撤销已发生的物理效果。操作 Host 在测试父进程，非独立 Host 联测，未开放日常受管插件。
 
+`d58a3729` 后补验 [Renderer 监听器](../../../apps/desktop/src/renderer/domains/plugins/runtime/plugin-host-bridge.hmr.test.ts)：原第 87 行派发后，工具、Hook、续写、系统提示在桥接原第 299、347、465、509 行同步抛错，未返回失败。现在保持即时调用，四类均以原 ID 回传一次错误，后续调用独立成功。与页面、原包联合 34 项通过。`check:quick`、`check`、影响测试直接 5 项及关联 426 项通过、2 跳过。不是对窗口失联后的回复送达或外部效果提供保证。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

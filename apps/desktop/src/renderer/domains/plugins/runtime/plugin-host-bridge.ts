@@ -283,6 +283,11 @@ function startTranslator(): void {
 	sync();
 }
 
+// 插件允许同步返回或抛错。保持当前调用时机，让同步异常也走原请求的失败回执。
+async function invokeAgentHandler<T>(invoke: () => T | Promise<T>): Promise<T> {
+	return invoke();
+}
+
 function startToolRequestListener(): void {
 	if (runtimeState.listenerStarted.toolRequest) return;
 	runtimeState.listenerStarted.toolRequest = true;
@@ -295,7 +300,7 @@ function startToolRequestListener(): void {
 			return;
 		}
 		const execution = createAgentActions();
-		void Promise.resolve(
+		void invokeAgentHandler(() =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
@@ -343,7 +348,7 @@ function startHookRequestListener(): void {
 			});
 			return;
 		}
-		void Promise.resolve(
+		void invokeAgentHandler(() =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
@@ -461,7 +466,7 @@ function startContinuationRequestListener(): void {
 			return;
 		}
 		const execution = createAgentActions();
-		void Promise.resolve(
+		void invokeAgentHandler(() =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
@@ -505,7 +510,7 @@ function startSystemPromptRequestListener(): void {
 			return;
 		}
 		const execution = createAgentActions();
-		void Promise.resolve(
+		void invokeAgentHandler(() =>
 			entry.handler({
 				invocationId: request.requestId,
 				plugin: {
