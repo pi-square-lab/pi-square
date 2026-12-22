@@ -705,13 +705,22 @@ export class DesktopRemoteMirror {
 		attachments: PromptAttachmentRef[] = [],
 	): Promise<void> {
 		const tracked = await this.ensureOpen(handle, true);
+		// 广播可能等待网络；未派发的输入不能跨越断连、重新附着或路径变化。
+		const current = () =>
+			this.tracked.get(tracked.sessionId) === tracked && this.isCurrentHandle(handle, tracked.sessionId);
+		const check = () => {
+			if (!current()) throw new RemoteOperationError("not_found", "Session is no longer tracked");
+		};
+		check();
 		if (this.options.runtime.getState(tracked.sessionId).isStreaming) {
 			throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
 		}
 		tracked.pendingUserText = prepared.text;
 		const at = this.now();
 		await this.emitMessage(handle.key, { kind: "user", text, at });
+		check();
 		await this.emitState(handle.key, { status: "running" });
+		check();
 		void this.options.conversations
 			.promptInteractiveSession(
 				tracked.sessionId,
@@ -720,6 +729,7 @@ export class DesktopRemoteMirror {
 			)
 			.catch(async (error: unknown) => {
 				log.warn("remote prompt failed", { error: describe(error) });
+				if (!current()) return;
 				await this.emitState(handle.key, {
 					status: "error",
 					error: { code: "turn_failed", message: safeErrorMessage(error) },
@@ -975,19 +985,33 @@ export class DesktopRemoteMirror {
 
 	// ---- questions ----
 
+	private isCurrentHandle(handle: SessionHandle, sessionId: string): boolean {
+		return (
+			this.handles.get(handle.key) === handle &&
+			handle.sessionId === sessionId &&
+			this.options.runtime.getSessionPath(sessionId) === handle.path
+		);
+	}
+
 	private async handleQuestionAsked(request: CodingAgentQuestionFunctionRequest): Promise<void> {
 		const handle = await this.handleForSessionId(request.sessionId);
-		if (!handle) return;
+		const pending = () =>
+			this.options.questions
+				.listPendingQuestions()
+				.some((item) => item.requestId === request.requestId && item.sessionId === request.sessionId);
+		if (!handle || !this.isCurrentHandle(handle, request.sessionId) || !pending()) return;
 		const question = toRemoteQuestion(request);
 		await this.options.emit("session.input", { kind: "question", request: question }, handle.key);
-		await this.emitState(handle.key, { status: "waiting_input", pendingQuestion: question });
+		if (this.isCurrentHandle(handle, request.sessionId) && pending())
+			await this.emitState(handle.key, { status: "waiting_input", pendingQuestion: question });
 	}
 
 	private async handleQuestionResolved(requestId: string, sessionId: string): Promise<void> {
 		const handle = await this.handleForSessionId(sessionId);
-		if (!handle) return;
+		if (!handle || !this.isCurrentHandle(handle, sessionId)) return;
 		await this.options.emit("session.input", { kind: "resolved", requestId }, handle.key);
-		const streaming = handle.sessionId ? this.options.runtime.getState(handle.sessionId).isStreaming : false;
+		if (!this.isCurrentHandle(handle, sessionId)) return;
+		const streaming = this.options.runtime.getState(sessionId).isStreaming;
 		await this.emitState(handle.key, { status: streaming ? "running" : "idle" });
 	}
 
@@ -996,7 +1020,9 @@ export class DesktopRemoteMirror {
 		if (tracked) return tracked.handle;
 		const path = this.options.runtime.getSessionPath(sessionId);
 		if (!path) return undefined;
+		const generation = this.generation;
 		const handle = await this.handleForPath(path);
+		if (generation !== this.generation || this.options.runtime.getSessionPath(sessionId) !== path) return;
 		if (handle) handle.sessionId = sessionId;
 		return handle;
 	}

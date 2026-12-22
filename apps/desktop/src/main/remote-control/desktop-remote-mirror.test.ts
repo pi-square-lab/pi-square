@@ -119,7 +119,15 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	}
 }
 
-function harness(beforeList?: (cwd: string) => Promise<void>, beforeCreate?: () => Promise<void>) {
+function harness({
+	beforeList,
+	beforeCreate,
+	onEmit,
+}: {
+	beforeList?: (cwd: string) => Promise<void>;
+	beforeCreate?: () => Promise<void>;
+	onEmit?: (name: RemoteEventName) => void;
+} = {}) {
 	const runtime = new FakeRuntime();
 	const broker = new DesktopUserQuestionBroker();
 	const emitted: Emitted[] = [];
@@ -215,6 +223,7 @@ function harness(beforeList?: (cwd: string) => Promise<void>, beforeCreate?: () 
 		isConversationCwd: (cwd) => cwd.startsWith(CONVERSATION_CWD),
 		emit: async (name, payload, sessionId) => {
 			emitted.push({ name, payload, sessionId });
+			onEmit?.(name);
 		},
 		deviceStatus: () => ({ deviceName: "MacBook", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0 }),
 		saveUpload: async (sessionKey, upload) => {
@@ -879,6 +888,66 @@ describe("DesktopRemoteMirror", () => {
 		mirror.stop();
 	});
 
+	it.each(["session.message", "session.state"] as const)(
+		"%s 广播期间断连，未派发的请求不能在下一代执行",
+		async (boundary) => {
+			let interrupted = false;
+			const { mirror, request, prompts, emitted } = harness({
+				onEmit(name) {
+					if (name !== boundary || interrupted) return;
+					interrupted = true;
+					mirror.stop();
+					void mirror.start();
+				},
+			});
+			await mirror.start();
+			await request("session.list");
+			const key = keyForPath(PROJECT_PATH);
+			const result = await request("session.prompt", { text: "withdrawn" }, key).catch((error) => error);
+			expect(prompts).toEqual([]);
+			expect(result).toMatchObject({ code: "not_found" });
+			expect(emitted.at(-1)?.name).toBe(boundary);
+			await request("session.list");
+			await request("session.prompt", { text: "fresh" }, key);
+			expect(prompts).toEqual([{ sessionId: "rt-work", text: "fresh" }]);
+			mirror.stop();
+		},
+	);
+
+	it("问题广播时断连，重连后不推送上一代等待提示，仍可按原问题回答", async () => {
+		let interrupted = false;
+		const { mirror, request, broker, emitted } = harness({
+			onEmit(name) {
+				if (name !== "session.input" || interrupted) return;
+				interrupted = true;
+				mirror.stop();
+				void mirror.start();
+			},
+		});
+		await mirror.start();
+		await request("session.list");
+		broker.setInteractiveHandler(() => new Promise(() => undefined));
+		const pending = broker.handle({
+			requestId: "q-live",
+			sessionId: "rt-work",
+			questions: [{ question: "确认?", header: "确认", options: [{ label: "是", description: "" }] }],
+		});
+		try {
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			expect(emitted.map((event) => event.name)).toEqual(["session.input"]);
+			await request("session.list");
+			await request(
+				"session.respond",
+				{ requestId: "q-live", cancelled: true, answers: [] },
+				keyForPath(PROJECT_PATH),
+			);
+			await expect(pending).resolves.toMatchObject({ cancelled: true });
+		} finally {
+			broker.answer("q-live", { cancelled: true, answers: [] });
+			mirror.stop();
+		}
+	});
+
 	it("会话创建回执在断连后到达，不在下一代恢复订阅", async () => {
 		let release!: () => void;
 		const barrier = new Promise<void>((resolve) => {
@@ -888,9 +957,11 @@ describe("DesktopRemoteMirror", () => {
 		const entered = new Promise<void>((resolve) => {
 			enter = resolve;
 		});
-		const { mirror, request, runtime } = harness(undefined, async () => {
-			enter();
-			await barrier;
+		const { mirror, request, runtime } = harness({
+			beforeCreate: async () => {
+				enter();
+				await barrier;
+			},
 		});
 		await mirror.start();
 		const creating = request("session.create");
@@ -924,11 +995,13 @@ describe("DesktopRemoteMirror", () => {
 		const entered = new Promise<void>((resolve) => {
 			enter = resolve;
 		});
-		const { runtime, mirror, request } = harness(async (cwd) => {
-			if (cwd === PROJECT_CWD) {
-				enter();
-				await barrier;
-			}
+		const { runtime, mirror, request } = harness({
+			beforeList: async (cwd) => {
+				if (cwd === PROJECT_CWD) {
+					enter();
+					await barrier;
+				}
+			},
 		});
 		runtime.running.add(PROJECT_PATH);
 		const first = mirror.start();
