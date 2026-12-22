@@ -74,6 +74,54 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.lookup(path);
 	}
 
+	/** 无文本继续会生成新 Turn，但不会新增用户消息。只在同一用户输入内认领已提交结果。 */
+	readManagedBatchOutputs(sessionId: string, turnId?: string): ReadonlySet<string> {
+		const outputs = this.project?.batchOutputs(sessionId);
+		if (!outputs?.size) return new Set();
+		const history = this.getFullHistory(sessionId);
+		const last = history.at(-1);
+		if (
+			!turnId ||
+			last?.type !== "message" ||
+			last.turnId !== turnId ||
+			last.message.role !== "assistant" ||
+			last.message.stopReason !== "stop"
+		)
+			return new Set();
+		const created = new Set<string>();
+		for (let index = history.length - 2; index >= 0; index--) {
+			const entry = history[index];
+			if (entry.type !== "message") break;
+			if (entry.message.role === "user") return created;
+			if (entry.message.role === "toolResult" && entry.message.isError === false) {
+				const file = outputs.get(entry.message.toolName);
+				if (file) created.add(file);
+			}
+		}
+		return new Set();
+	}
+
+	resolveBatchDirectory(id: string, workspace: string, parent: string) {
+		return this.project?.batchDirectory(id, workspace, parent) ?? parent;
+	}
+
+	assertManagedBatchSelection(sessionId: string, sourcePath: string, modelKey?: string, skillName?: string) {
+		if (!this.project) throw new Error("Invalid batch session binding");
+		this.project.assertBatchSelection(sessionId, sourcePath, modelKey, skillName);
+	}
+
+	async readDesktopHistoryTail(path: string, limit: number) {
+		return this.project?.readHistory(path, limit);
+	}
+
+	async readManagedPreview(path: string) {
+		const tail = await this.readDesktopHistoryTail(path, 40);
+		if (!tail) throw new Error("Unverified session preview");
+		// 截断首轮可能从孤立工具结果开始，只展示有用户起点的连续尾部。
+		const start = tail.findIndex((entry) => entry.type === "message" && entry.message.role === "user");
+		return start < 0 ? [] : tail.slice(start);
+	}
+
 	async readDesktopHistory(path: string) {
 		const managed = await this.project?.readHistory(path);
 		if (managed) return [...managed];

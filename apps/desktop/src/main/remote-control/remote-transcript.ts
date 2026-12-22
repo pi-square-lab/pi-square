@@ -122,6 +122,29 @@ export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscript
 }
 
 /**
+ * Only explicit page sizes can use a bounded history read; older clients keep their larger budget.
+ */
+export function transcriptPageLimit(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isFinite(value)
+		? Math.max(1, Math.min(MAX_PAGE_ENTRIES, Math.floor(value)))
+		: undefined;
+}
+
+/** The extra visible row proves hasMore even after alignment or clipping. Generated IDs and
+ * rows that fold into a preceding message need the original transcript prefix. */
+export function canPageTranscriptTail(history: readonly HistoryEntry[], limit: number): boolean {
+	return (
+		history.length === limit + 1 &&
+		history.every(
+			(entry) =>
+				entry.type === "message" &&
+				!!entry.entryId &&
+				(entry.message.role === "user" || entry.message.role === "assistant"),
+		)
+	);
+}
+
+/**
  * The newest entries before `before` (the whole transcript's end when absent), at most
  * `limit` and within a frame's budget. A page starts at a user message when that costs at
  * most half of it, so a turn split across two pages does not show up as two turns until
@@ -132,10 +155,7 @@ export function pageTranscript(
 	entries: readonly RemoteTranscriptEntry[],
 	request: { readonly limit?: unknown; readonly before?: unknown },
 ): TranscriptPage {
-	const paged = typeof request.limit === "number" && Number.isFinite(request.limit);
-	const limit = paged
-		? Math.max(1, Math.min(MAX_PAGE_ENTRIES, Math.floor(request.limit as number)))
-		: LEGACY_PAGE_ENTRIES;
+	const limit = transcriptPageLimit(request.limit) ?? LEGACY_PAGE_ENTRIES;
 	let end = entries.length;
 	if (typeof request.before === "string") {
 		end = entries.findIndex((entry) => entry.id === request.before);

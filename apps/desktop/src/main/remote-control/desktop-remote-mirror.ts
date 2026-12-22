@@ -38,6 +38,7 @@ import { type RemoteActionHost, runRemoteAction } from "./remote-actions.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";
 import type { RemoteFiles } from "./remote-files.js";
 import {
+	canPageTranscriptTail,
 	describe,
 	findToolResult,
 	keyForPath,
@@ -51,6 +52,7 @@ import {
 	textOf,
 	toRemoteQuestion,
 	toTranscript,
+	transcriptPageLimit,
 } from "./remote-transcript.js";
 
 export interface RemoteMirrorRuntime {
@@ -60,6 +62,7 @@ export interface RemoteMirrorRuntime {
 	getFullHistory(sessionId: string): HistoryEntry[];
 	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] };
 	readDesktopHistory?(path: string): Promise<HistoryEntry[]>;
+	readDesktopHistoryTail?(path: string, limit: number): Promise<readonly HistoryEntry[] | undefined>;
 	getRunningSessionPaths(): string[];
 	onRunningChanged(handler: (sessionPath: string, running: boolean, sessionId?: string) => void): () => void;
 	getSessionPath(sessionId: string): string | undefined;
@@ -131,6 +134,7 @@ interface SessionHandle {
 	cwd: string;
 	projectCwd: string;
 	projectName: string;
+	catalogId?: string;
 	sessionId?: string;
 }
 
@@ -182,6 +186,7 @@ export class DesktopRemoteMirror {
 	private readonly listRefreshMs: number;
 	private readonly now: () => number;
 	private started = false;
+	private generation = 0;
 
 	constructor(private readonly options: DesktopRemoteMirrorOptions) {
 		this.coalesceMs = options.coalesceMs ?? 80;
@@ -204,12 +209,14 @@ export class DesktopRemoteMirror {
 			this.options.pins.onChanged(() => this.scheduleListRefresh()),
 			this.options.onCatalogChanged?.(() => this.scheduleListRefresh()) ?? (() => undefined),
 		);
-		// Turns already in flight when the first phone arrives must be visible
-		// too: open them (the runtime dedupes by path) and subscribe.
+		// 中途连接只旁观已有写者，不借交互式重开创建第二个会话。
+		const generation = this.generation;
 		for (const path of this.options.runtime.getRunningSessionPaths()) {
 			try {
 				const handle = await this.handleForPath(path);
-				if (handle) await this.ensureOpen(handle, false);
+				if (this.generation !== generation) return;
+				if (!handle || !this.options.runtime.getRunningSessionPaths().includes(path)) continue;
+				await this.followRunning(handle);
 			} catch (error) {
 				log.debug("remote mirror could not attach to a running session", { error: describe(error) });
 			}
@@ -219,9 +226,13 @@ export class DesktopRemoteMirror {
 	stop(): void {
 		if (!this.started) return;
 		this.started = false;
+		this.generation++;
 		for (const unsubscribe of this.unsubscribes.splice(0)) unsubscribe();
 		for (const tracked of this.tracked.values()) this.untrack(tracked, false);
 		this.tracked.clear();
+		this.handles.clear();
+		this.handlesByPath.clear();
+		this.uploads.clear();
 		if (this.listTimer) clearTimeout(this.listTimer);
 		this.listTimer = undefined;
 		this.summariesCache = undefined;
@@ -251,7 +262,8 @@ export class DesktopRemoteMirror {
 			}
 			case "session.history": {
 				const handle = this.requireHandle(request.sessionId);
-				const page = pageTranscript(await this.historyFor(handle), asRecord(request.payload));
+				const payload = asRecord(request.payload);
+				const page = pageTranscript(await this.historyFor(handle, payload), payload);
 				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle) };
 			}
 			case "session.prompt": {
@@ -307,10 +319,17 @@ export class DesktopRemoteMirror {
 				return { deleted: true };
 			}
 			case "session.respond": {
-				this.requireHandle(request.sessionId);
+				const handle = this.requireHandle(request.sessionId);
 				const payload = asRecord(request.payload);
 				const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
 				if (!requestId) throw new RemoteOperationError("invalid_frame", "question requestId is required");
+				const pending = this.options.questions.listPendingQuestions().find((item) => item.requestId === requestId);
+				if (
+					!pending ||
+					(handle.sessionId && pending.sessionId !== handle.sessionId) ||
+					this.options.runtime.getSessionPath(pending.sessionId) !== handle.path
+				)
+					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				const result = readQuestionResult(payload);
 				if (!this.options.questions.answer(requestId, result)) {
 					throw new RemoteOperationError("not_found", "Question request is no longer pending");
@@ -319,7 +338,9 @@ export class DesktopRemoteMirror {
 			}
 			case "session.abort": {
 				const handle = this.requireHandle(request.sessionId);
-				if (handle.sessionId) await this.options.runtime.abort(handle.sessionId);
+				if (!handle.sessionId || this.options.runtime.getSessionPath(handle.sessionId) !== handle.path)
+					throw new RemoteOperationError("not_found", "Session is not attached");
+				await this.options.runtime.abort(handle.sessionId);
 				return { aborted: true };
 			}
 			case "session.resume":
@@ -389,6 +410,7 @@ export class DesktopRemoteMirror {
 	}
 
 	private async listSessions(): Promise<RemoteSessionSummary[]> {
+		const generation = this.generation;
 		const cached = this.summariesCache;
 		if (cached && this.now() - cached.at < 1_500) return cached.sessions;
 		const projects = await this.options.listProjects();
@@ -401,6 +423,7 @@ export class DesktopRemoteMirror {
 		const pins = this.options.pins.list();
 		const summaries: RemoteSessionSummary[] = [];
 		for (const root of roots) {
+			if (generation !== this.generation) return [];
 			let entries: DesktopSessionHistoryInfo[];
 			try {
 				entries = await this.options.conversations.listSessions(root.cwd);
@@ -408,12 +431,15 @@ export class DesktopRemoteMirror {
 				log.debug("remote mirror could not list a project", { error: describe(error) });
 				continue;
 			}
+			if (generation !== this.generation) return [];
 			for (const entry of entries) {
 				if (!entry.access.readHistory) continue;
 				const handle = this.registerHandle(entry.path, entry.cwd, root);
+				handle.catalogId = entry.id;
 				summaries.push(this.summarize(handle, entry, running, waiting, pins.get(entry.path)));
 			}
 		}
+		if (generation !== this.generation) return [];
 		summaries.sort((a, b) => b.updatedAt - a.updatedAt);
 		// Pinned sessions stay listed however old they are; the phone keeps them on top.
 		const sessions = summaries.filter((session, index) => index < MAX_LIST || session.pinnedAt !== undefined);
@@ -505,24 +531,34 @@ export class DesktopRemoteMirror {
 	private requireHandle(key: string | undefined): SessionHandle {
 		const handle = key ? this.handles.get(key) : undefined;
 		if (!handle) throw new RemoteOperationError("not_found", "Desktop session was not found");
+		if (handle.sessionId) {
+			const path = this.options.runtime.getSessionPath(handle.sessionId);
+			if (path !== undefined && path !== handle.path) {
+				this.forget(handle);
+				throw new RemoteOperationError("not_found", "Desktop session was not found");
+			}
+		}
 		return handle;
 	}
 
 	// ---- live sessions ----
 
 	private async createSession(projectCwd: string | undefined): Promise<RemoteSessionSummary> {
+		const generation = this.generation;
 		const cwd = projectCwd ?? this.options.conversationCwd;
 		const projects = await this.options.listProjects();
 		const root =
 			cwd === this.options.conversationCwd || this.options.isConversationCwd(cwd)
 				? { cwd: this.options.conversationCwd, name: this.options.conversationLabel }
 				: projects.find((project) => project.cwd === cwd);
-		if (!root) throw new RemoteOperationError("not_found", "Project is not open on the desktop");
+		if (!root || generation !== this.generation)
+			throw new RemoteOperationError("not_found", "Project is not open on the desktop");
 		const session = await this.options.conversations.createSession(
 			{ cwd },
 			root.cwd === this.options.conversationCwd ? "conversation" : "other",
 			"interactive",
 		);
+		if (generation !== this.generation) throw new RemoteOperationError("not_found", "Session is no longer tracked");
 		const handle = this.registerHandle(session.sessionPath, session.cwd, root);
 		this.adopt(handle, session, true);
 		this.scheduleListRefresh();
@@ -531,18 +567,25 @@ export class DesktopRemoteMirror {
 
 	private async ensureOpen(handle: SessionHandle, pinned: boolean): Promise<TrackedSession> {
 		const current = handle.sessionId ? this.tracked.get(handle.sessionId) : undefined;
-		if (current) {
-			if (pinned) current.pinned = true;
+		// 运行中自动跟随不等于手机已通过完整交互配置检查。
+		if (current && current.handle === handle && current.pinned) {
 			return current;
 		}
+		const generation = this.generation;
 		const session = await this.options.conversations.openSession(handle.path, undefined, "interactive");
+		if (generation !== this.generation || this.handles.get(handle.key) !== handle)
+			throw new RemoteOperationError("not_found", "Session is no longer tracked");
 		return this.adopt(handle, session, pinned);
 	}
 
-	private adopt(handle: SessionHandle, session: DesktopConversationSession, pinned: boolean): TrackedSession {
-		handle.sessionId = session.sessionId;
+	private adopt(
+		handle: SessionHandle,
+		session: Pick<DesktopConversationSession, "sessionId">,
+		pinned: boolean,
+	): TrackedSession {
 		const existing = this.tracked.get(session.sessionId);
 		if (existing) {
+			if (existing.handle !== handle) throw new RemoteOperationError("not_found", "Session changed during open");
 			if (pinned) existing.pinned = true;
 			return existing;
 		}
@@ -559,6 +602,7 @@ export class DesktopRemoteMirror {
 		tracked.unsubscribe = this.options.runtime.subscribe(session.sessionId, (event) =>
 			this.handleRuntimeEvent(tracked, event),
 		);
+		handle.sessionId = session.sessionId;
 		this.tracked.set(session.sessionId, tracked);
 		return tracked;
 	}
@@ -683,6 +727,12 @@ export class DesktopRemoteMirror {
 			});
 	}
 
+	private async followRunning(handle: SessionHandle) {
+		const id = handle.catalogId;
+		if (id && this.options.runtime.getSessionPath(id) === handle.path) this.adopt(handle, { sessionId: id }, false);
+		else if (handle.path.toLowerCase().endsWith(".jsonl")) await this.ensureOpen(handle, false);
+	}
+
 	private async handleRunningChanged(sessionPath: string, running: boolean, sessionId?: string): Promise<void> {
 		if (!this.started) return;
 		this.scheduleListRefresh();
@@ -692,15 +742,17 @@ export class DesktopRemoteMirror {
 			return;
 		}
 		try {
+			const generation = this.generation;
 			const handle = await this.handleForPath(sessionPath);
-			if (!handle) return;
+			if (
+				!handle ||
+				generation !== this.generation ||
+				!this.options.runtime.getRunningSessionPaths().includes(sessionPath)
+			)
+				return;
 			if (sessionId && !this.tracked.has(sessionId)) {
-				handle.sessionId = sessionId;
-				const tracked = this.adopt(
-					handle,
-					{ sessionId, sessionPath, cwd: handle.cwd, listCwd: handle.projectCwd, source: "interactive" },
-					false,
-				);
+				if (this.options.runtime.getSessionPath(sessionId) !== sessionPath) return;
+				const tracked = this.adopt(handle, { sessionId }, false);
 				// "Running" is reported once the turn has begun, so the user's message
 				// is already in history and `agent_start` may have fired before we
 				// subscribed. Announce the turn now instead of waiting for it.
@@ -708,7 +760,7 @@ export class DesktopRemoteMirror {
 				this.emitDesktopUserMessage(tracked);
 				void this.emitState(handle.key, { status: "running", ...this.modelFor(sessionId) });
 			} else if (!sessionId) {
-				await this.ensureOpen(handle, false);
+				await this.followRunning(handle);
 			}
 		} catch (error) {
 			log.debug("remote mirror could not follow a running session", { error: describe(error) });
@@ -908,11 +960,14 @@ export class DesktopRemoteMirror {
 
 	private scheduleListRefresh(): void {
 		if (!this.started || this.listTimer) return;
+		const generation = this.generation;
 		this.listTimer = setTimeout(() => {
 			this.listTimer = undefined;
 			this.summariesCache = undefined;
 			void this.listSessions()
-				.then((sessions) => this.options.emit("session.list", { sessions }))
+				.then((sessions) =>
+					generation === this.generation ? this.options.emit("session.list", { sessions }) : undefined,
+				)
 				.catch((error: unknown) => log.debug("remote list refresh failed", { error: describe(error) }));
 		}, this.listRefreshMs);
 		this.listTimer.unref?.();
@@ -992,7 +1047,20 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private async historyFor(handle: SessionHandle): Promise<RemoteTranscriptEntry[]> {
+	private async historyFor(handle: SessionHandle, request: Record<string, unknown>): Promise<RemoteTranscriptEntry[]> {
+		const { runtime } = this.options;
+		const limit = transcriptPageLimit(request.limit);
+		if (
+			!handle.sessionId &&
+			limit !== undefined &&
+			typeof request.before !== "string" &&
+			runtime.readDesktopHistoryTail &&
+			!runtime.getRunningSessionPaths().includes(handle.path)
+		) {
+			// A rejected read must propagate. Only a successful but insufficient suffix allows a full read.
+			const tail = await runtime.readDesktopHistoryTail(handle.path, limit + 1);
+			if (tail && canPageTranscriptTail(tail, limit)) return toTranscript(tail);
+		}
 		return toTranscript(await this.readHistory(handle));
 	}
 

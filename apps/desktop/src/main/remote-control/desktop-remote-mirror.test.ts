@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import { createAssistantMessage, type Message } from "@tengen/ai";
 import type { RemoteEventName, RemoteRequest } from "@tengen/remote-control";
 import type {
 	HistoryEntry,
@@ -119,7 +119,7 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	}
 }
 
-function harness() {
+function harness(beforeList?: (cwd: string) => Promise<void>, beforeCreate?: () => Promise<void>) {
 	const runtime = new FakeRuntime();
 	const broker = new DesktopUserQuestionBroker();
 	const emitted: Emitted[] = [];
@@ -183,9 +183,13 @@ function harness() {
 	const mirror = new DesktopRemoteMirror({
 		runtime,
 		conversations: {
-			listSessions: async (cwd) => entries(cwd),
+			listSessions: async (cwd) => {
+				await beforeList?.(cwd);
+				return entries(cwd);
+			},
 			openSession: open,
 			createSession: async (config) => {
+				await beforeCreate?.();
 				const path = `${config?.cwd ?? CONVERSATION_CWD}/.tengen/sessions/new.jsonl`;
 				runtime.paths.set("rt-new", path);
 				return open(path);
@@ -635,6 +639,168 @@ describe("DesktopRemoteMirror", () => {
 		await expect(request("file.list", {}, "unknown")).rejects.toMatchObject({ code: "not_found" });
 	});
 
+	it("reads only a bounded offline first page, aligns the turn and pages back with the original cursor", async () => {
+		const { mirror, request, runtime } = harness();
+		const answer = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
+		answer.content.push({ type: "text", text: "reply" });
+		const history = Array.from(
+			{ length: 125 },
+			(_, i): HistoryEntry => ({
+				type: "message",
+				entryId: `entry-${i}`,
+				message: i % 2 ? { role: "user", content: `question ${i}`, timestamp: i } : answer,
+			}),
+		);
+		let useTail = true;
+		const limits: number[] = [];
+		Object.assign(runtime, {
+			async readDesktopHistoryTail(path: string, limit: number) {
+				if (!useTail || path !== CONVERSATION_PATH) throw new Error("Unexpected tail read");
+				limits.push(limit);
+				return history.slice(-limit);
+			},
+			async readDesktopHistory() {
+				if (useTail) throw new Error("Unexpected full read");
+				return history;
+			},
+		});
+		await mirror.start();
+		try {
+			await request("session.list");
+			const key = keyForPath(CONVERSATION_PATH);
+			const newest = await request("session.history", { limit: 3.9 }, key);
+			expect(newest).toMatchObject({
+				entries: [
+					{ id: "entry-123", text: "question 123" },
+					{ id: "entry-124", text: "reply" },
+				],
+				hasMore: true,
+				state: { status: "idle" },
+			});
+			expect(await request("session.history", { limit: 0 }, key)).toMatchObject({
+				entries: [{ id: "entry-124" }],
+				hasMore: true,
+			});
+			const capped = (await request("session.history", { limit: 500 }, key)) as { entries: unknown[] };
+			expect(capped.entries).toHaveLength(120);
+			expect(limits).toEqual([4, 2, 121]);
+			useTail = false;
+			expect(await request("session.history", { limit: 2, before: "entry-123" }, key)).toMatchObject({
+				entries: [{ id: "entry-121" }, { id: "entry-122" }],
+				hasMore: true,
+			});
+			expect(await request("session.history", { limit: 2, before: "" }, key)).toMatchObject({
+				entries: [],
+				hasMore: false,
+			});
+			for (const limit of [undefined, "2", Number.NaN, Infinity]) {
+				const legacy = (await request("session.history", { limit }, key)) as { entries: unknown[] };
+				expect(legacy.entries).toHaveLength(history.length);
+			}
+			runtime.running.add(CONVERSATION_PATH);
+			expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+				entries: [{ id: "entry-124" }],
+				state: { status: "running" },
+			});
+			runtime.running.clear();
+			await request("session.open", undefined, key);
+			runtime.messages.set("rt-chat", [{ role: "user", content: "live", timestamp: 10 }]);
+			expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+				entries: [{ text: "live" }],
+				hasMore: false,
+			});
+			runtime.getFullHistory = () => {
+				throw new Error("Disposed handle");
+			};
+			expect(await request("session.history", { limit: 3.9 }, key)).toMatchObject({
+				entries: [{ id: "entry-123" }, { id: "entry-124" }],
+				hasMore: true,
+			});
+		} finally {
+			mirror.stop();
+		}
+	});
+
+	it("falls back to the checked history for incomplete tails, generated IDs, and tool and error folding", async () => {
+		const { runtime, request } = harness();
+		const call = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
+		call.content.push({ type: "toolCall", name: "read", id: "call", arguments: {} });
+		const history: HistoryEntry[] = [
+			{ type: "message", message: { role: "user", content: "question", timestamp: 1 } },
+			{ type: "message", entryId: "call-entry", message: call },
+			{
+				type: "message",
+				entryId: "result-entry",
+				message: {
+					role: "toolResult",
+					toolName: "read",
+					toolCallId: "call",
+					content: [{ type: "text", text: "verified" }],
+					isError: false,
+					timestamp: 2,
+				},
+			},
+			{ type: "error", entryId: "error", message: "failure", timestamp: "2026-09-22T10:00:00.000Z" },
+		];
+		let tail: readonly HistoryEntry[] | undefined;
+		Object.assign(runtime, {
+			async readDesktopHistoryTail() {
+				return tail;
+			},
+			async readDesktopHistory() {
+				return history;
+			},
+			readSessionHistoryFromFile() {
+				throw new Error("Unexpected file read");
+			},
+		});
+		await request("session.list");
+		const key = keyForPath(CONVERSATION_PATH);
+		for (tail of [undefined, [], history.slice(-2)]) {
+			expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+				entries: [{ id: "call-entry", error: "failure", toolCalls: [{ toolCallId: "call", result: "verified" }] }],
+				hasMore: true,
+			});
+		}
+		history.push(
+			{ type: "message", entryId: "u2", message: { role: "user", content: "next", timestamp: 2 } },
+			{ type: "message", message: { role: "user", content: "latest", timestamp: 3 } },
+		);
+		tail = history.slice(-2);
+		expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+			entries: [{ id: "u-2" }],
+			hasMore: true,
+		});
+		history.push({ type: "message", entryId: "stable", message: { role: "user", content: "last", timestamp: 4 } });
+		tail = history.slice(-1);
+		expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+			entries: [{ id: "stable" }],
+			hasMore: true,
+		});
+	});
+
+	it("does not retry a rejected tail read through the full directory or synchronous file reader", async () => {
+		const { runtime, request } = harness();
+		const reads: string[] = [];
+		Object.assign(runtime, {
+			async readDesktopHistoryTail() {
+				reads.push("tail");
+				throw new Error("Revoked");
+			},
+			async readDesktopHistory() {
+				reads.push("full");
+				return [];
+			},
+			readSessionHistoryFromFile() {
+				reads.push("file");
+				return { history: [] };
+			},
+		});
+		await request("session.list");
+		await expect(request("session.history", { limit: 2 }, keyForPath(CONVERSATION_PATH))).rejects.toThrow("Revoked");
+		expect(reads).toEqual(["tail"]);
+	});
+
 	it("离线手机预览和工具正文都经异步目录访问，失败不回退同步文件", async () => {
 		const { mirror, request, runtime } = harness();
 		let unavailable = false;
@@ -711,6 +877,115 @@ describe("DesktopRemoteMirror", () => {
 		expect(created.session.projectName).toBe("对话");
 		expect(created.session.id).toMatch(/^[0-9a-f]{24}$/);
 		mirror.stop();
+	});
+
+	it("会话创建回执在断连后到达，不在下一代恢复订阅", async () => {
+		let release!: () => void;
+		const barrier = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let enter!: () => void;
+		const entered = new Promise<void>((resolve) => {
+			enter = resolve;
+		});
+		const { mirror, request, runtime } = harness(undefined, async () => {
+			enter();
+			await barrier;
+		});
+		await mirror.start();
+		const creating = request("session.create");
+		await entered;
+		mirror.stop();
+		await mirror.start();
+		release();
+		await expect(creating).rejects.toMatchObject({ code: "not_found" });
+		expect(mirror.diagnostics().liveSessionCount).toBe(0);
+		expect(runtime.handlers.get("rt-new")?.size ?? 0).toBe(0);
+		mirror.stop();
+	});
+
+	it("目录只读且并未订阅活动轮次时，不返回已中止的假回执", async () => {
+		const { mirror, request, runtime } = harness();
+		await mirror.start();
+		await request("session.list");
+		await expect(request("session.abort", undefined, keyForPath(PROJECT_PATH))).rejects.toMatchObject({
+			code: "not_found",
+		});
+		expect(runtime.aborted).toEqual([]);
+		mirror.stop();
+	});
+
+	it("旧镜像的目录迟到不能在下一代重新登记会话或恢复订阅", async () => {
+		let release!: () => void;
+		const barrier = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let enter!: () => void;
+		const entered = new Promise<void>((resolve) => {
+			enter = resolve;
+		});
+		const { runtime, mirror, request } = harness(async (cwd) => {
+			if (cwd === PROJECT_CWD) {
+				enter();
+				await barrier;
+			}
+		});
+		runtime.running.add(PROJECT_PATH);
+		const first = mirror.start();
+		await entered;
+		mirror.stop();
+		runtime.running.clear();
+		await mirror.start();
+		release();
+		await first;
+		expect(mirror.diagnostics().liveSessionCount).toBe(0);
+		await expect(request("session.history", {}, keyForPath(PROJECT_PATH))).rejects.toMatchObject({
+			code: "not_found",
+		});
+		await request("session.list");
+		await expect(request("session.history", {}, keyForPath(PROJECT_PATH))).resolves.toMatchObject({ entries: [] });
+		mirror.stop();
+	});
+
+	it("会话路径变化后旧镜像句柄不再读取活动正文、发消息或中止新路径", async () => {
+		const { mirror, request, runtime, prompts } = harness();
+		await mirror.start();
+		await request("session.list");
+		const key = keyForPath(PROJECT_PATH);
+		await request("session.open", undefined, key);
+		runtime.paths.set("rt-work", CONVERSATION_PATH);
+		runtime.messages.set("rt-work", [{ role: "user", content: "different-path", timestamp: 5 }]);
+		for (const method of ["session.history", "session.prompt", "session.abort"] as const) {
+			await expect(request(method, { text: "late" }, key)).rejects.toMatchObject({ code: "not_found" });
+		}
+		expect(prompts).toEqual([]);
+		expect(runtime.aborted).toEqual([]);
+		mirror.stop();
+	});
+
+	it("只允许原会话回答其待处理问题，错误路径不消耗问题", async () => {
+		const { mirror, request, broker } = harness();
+		await mirror.start();
+		await request("session.list");
+		broker.setInteractiveHandler(() => new Promise(() => undefined));
+		const pending = broker.handle({
+			requestId: "q-bound",
+			sessionId: "rt-work",
+			questions: [{ question: "确认?", header: "确认", options: [{ label: "是", description: "" }] }],
+		});
+		const payload = { requestId: "q-bound", cancelled: true, answers: [] };
+		try {
+			await expect(request("session.respond", payload, keyForPath(CONVERSATION_PATH))).rejects.toMatchObject({
+				code: "not_found",
+			});
+			await expect(request("session.respond", payload, keyForPath(PROJECT_PATH))).resolves.toEqual({
+				responded: true,
+			});
+			await expect(pending).resolves.toMatchObject({ cancelled: true });
+		} finally {
+			broker.answer("q-bound", { cancelled: true, answers: [] });
+			mirror.stop();
+		}
 	});
 
 	it("stops cleanly and no longer reacts to runtime events", async () => {

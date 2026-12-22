@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc";
 import type { SessionExecutionMode } from "@tengen/runtime-core";
@@ -17,6 +17,8 @@ export interface BatchTaskState {
 	sessionPath?: string;
 	executionMode?: SessionExecutionMode;
 	error?: string;
+	/** 模型正常停机后验收失败，不存在可无文本继续的 Pi runFailure。 */
+	failureKind?: "artifact-missing";
 	startedAt?: number;
 	completedAt?: number;
 	lastModified: number;
@@ -32,6 +34,19 @@ const saves = new Map<string, Promise<void>>();
 
 export function isManagedBatchSessionPath(path: string | undefined): boolean {
 	return !!path && !path.toLowerCase().endsWith(".jsonl");
+}
+
+// 原子写回执丢失时，专属目录仍可能包含活跃写者或未决操作。仅做保护，不据此推断可重开。
+export async function hasBatchTaskRoot(projectDir: string, taskId: string): Promise<boolean> {
+	// 只探测受管族允许的单段 ID，不把历史任务标识当作路径解析。
+	if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(taskId)) return false;
+	try {
+		await lstat(join(projectDir, ".tengen", "sessions", taskId));
+		return true;
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+		throw error;
+	}
 }
 
 function statesPath(projectDir: string): string {

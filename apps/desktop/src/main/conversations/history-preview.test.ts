@@ -37,6 +37,29 @@ describe("HistoryPreview", () => {
 		expect(updates).toEqual([[done], []]);
 	});
 
+	it("受管尾页不复用为全量历史前缀，换页后丢弃迟到读取", async () => {
+		const preview = new HistoryPreview();
+		const viewer = { open: read };
+		const runtime = { readManagedPreview: vi.fn(async () => [last]) };
+		const native = await preview.openSession(runtime, viewer, "session.conversation.jsonl");
+		expect(native.previewId).toBeTruthy();
+		expect(native.history).toEqual([first, last]);
+		const managed = await preview.openSession(runtime, viewer, "session.sqlite");
+		expect(managed).toEqual({ history: [last] });
+		expect(await preview.reconcile(native.previewId, [first, last])).toEqual({ history: [first, last] });
+		let finish!: (value: HistoryEntry[]) => void;
+		runtime.readManagedPreview.mockReturnValueOnce(
+			new Promise((resolve) => {
+				finish = resolve;
+			}),
+		);
+		const old = preview.openSession(runtime, viewer, "session.sqlite");
+		preview.clear();
+		finish([last]);
+		await expect(old).rejects.toThrow(/expired/i);
+		await expect(preview.openSession({}, viewer, "unbound.sqlite")).rejects.toThrow("Unverified session preview");
+	});
+
 	it("sends no duplicate history through preload and consumes the preview once", async () => {
 		const preview = new HistoryPreview();
 		const ipc = {

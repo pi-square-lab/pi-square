@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { Worker } from "node:worker_threads";
 import { type CliTextOptions, textBinding as createManagedTextBinding } from "@tengen/cli-host/durable/text-binding";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
+import { captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import type { SessionConfig } from "@tengen/runtime-core";
 import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
@@ -12,7 +13,15 @@ import type { DesktopDurableProject } from "./durable-project.js";
 export function createManagedDesktopProject(
 	options: CliTextOptions & {
 		readApproval?: { title: string; message: string };
-		batch?: { systemPrompt: string; env: Record<string, string>; agent: NonNullable<SessionConfig["agent"]> };
+		createApproval?: { title: string; message: string };
+		batch?: {
+			systemPrompt: string;
+			sourcePath: string;
+			source?: { file: string; provision: boolean };
+			env: Record<string, string>;
+			agent: NonNullable<SessionConfig["agent"]>;
+			skill?: Skill;
+		};
 	},
 ): DesktopDurableProject {
 	if (options.executionMode !== "sandbox") throw new Error("Expected sandbox project");
@@ -40,18 +49,40 @@ export function createManagedDesktopProject(
 	const binding = createManagedTextBinding(
 		options,
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
+		batch?.skill && captureStaticSkillPrompt(batch.skill),
+		batch?.source && { ...batch.source, root: batch.sourcePath },
 	);
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
+	const selectedModel = `${options.model.provider}/${options.model.id}`;
 	const description = options.readApproval && { ...options.readApproval };
 	if (binding.readTarget && (!description?.title.trim() || !description.message.trim()))
 		throw new Error("Missing read approval description");
-	const readers = new Set<Promise<unknown>>();
+	const create = options.createApproval && { ...options.createApproval };
+	if (binding.outputs.length && (!create?.title.trim() || !create.message.trim()))
+		throw new Error("Missing create approval description");
+	let readers = 0;
+	let drained = Promise.resolve();
 	let closed = false;
 	const canAccessDurable = (id: string) => !closed && binding.canAccessDurable(id);
+	function finished() {
+		readers--;
+	}
+	async function read<T>(request: object, requiredFamily?: string): Promise<T> {
+		// 目录扫描也会逐族取零等待排他锁，因此不能仅按族串行。在途和待启动共用原四项上限。
+		if (closed || readers >= 4) throw new Error("Desktop directory unavailable");
+		readers++;
+		const result = drained.then(() => {
+			if (closed || (requiredFamily !== undefined && !canAccessDurable(requiredFamily)))
+				throw new Error("Desktop directory unavailable");
+			return launch<T>(request);
+		});
+		// 后继只等待清理完成；本次失败仍由原调用者接收，不影响下一次独立查询。
+		drained = result.then(finished, finished);
+		return result;
+	}
 	// Main 的 SQLite 是兼容替身。线程只持有一次查询的授权快照，消费结果时混合目录再次查权。
-	async function read<T>(request: object): Promise<T> {
-		if (closed || readers.size >= 4) throw new Error("Desktop directory unavailable");
+	function launch<T>(request: object): Promise<T> {
 		const worker = new Worker(join(entries, "durable-directory.mjs"), {
 			execArgv: [],
 			env: { SystemRoot: process.env.SystemRoot },
@@ -62,7 +93,7 @@ export function createManagedDesktopProject(
 				request,
 			},
 		});
-		const result = new Promise<T>((resolve, reject) => {
+		return new Promise<T>((resolve, reject) => {
 			let reply: T | undefined;
 			let failed = false;
 			worker.once("message", (value: T) => {
@@ -77,12 +108,6 @@ export function createManagedDesktopProject(
 				else resolve(reply);
 			});
 		});
-		readers.add(result);
-		try {
-			return await result;
-		} finally {
-			readers.delete(result);
-		}
 	}
 	return {
 		cwd,
@@ -92,6 +117,11 @@ export function createManagedDesktopProject(
 		batch: batch
 			? {
 					family: binding.scope.family,
+					outputs: new Map(binding.outputs.map(({ tool, file }) => [tool, file])),
+					acceptsSelection: (sourcePath, modelKey, skillName) =>
+						(!batch.source || sourcePath === batch.sourcePath) &&
+						(modelKey === undefined || modelKey === selectedModel) &&
+						skillName === batch.skill?.name,
 					matches: (config) =>
 						config.sessionDir === directory &&
 						isDeepStrictEqual(config.agent, batch.agent) &&
@@ -100,12 +130,22 @@ export function createManagedDesktopProject(
 			: undefined,
 		acceptsAgent: (selection) => !!batch && isDeepStrictEqual(selection, batch.agent),
 		describeApproval(item) {
+			if (item.revision !== revision) return undefined;
+			const output = binding.outputs.find(({ target }) => target === item.target);
+			if (create && output) {
+				return {
+					...create,
+					toolName: output.tool,
+					capability: "file.write",
+					target: output.file,
+					resolvedTarget: join(cwd, output.file),
+				};
+			}
 			if (
 				!description ||
 				!binding.readFile ||
 				item.target !== binding.readTarget ||
-				item.digest !== operationDigest({}) ||
-				item.revision !== revision
+				item.digest !== operationDigest({})
 			)
 				return undefined;
 			return {
@@ -113,13 +153,13 @@ export function createManagedDesktopProject(
 				toolName: "read_project_file",
 				capability: "file.read",
 				target: binding.readFile,
-				resolvedTarget: join(cwd, binding.readFile),
+				resolvedTarget: join(batch?.source ? batch.sourcePath : cwd, binding.readFile),
 			};
 		},
 		createDirectory: createMixedSessionDirectory,
 		listDurable: (_, { activeFamilyPaths, ownershipOnly }) =>
-			read({ kind: "list", activeFamilyPaths, ownershipOnly }),
-		readDurable: (row) => read({ kind: "history", id: row.id, path: row.path }),
+			read({ kind: "list", activeFamilyPaths: [...activeFamilyPaths], ownershipOnly }),
+		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const group = createDurableProcesses({
@@ -137,7 +177,7 @@ export function createManagedDesktopProject(
 				...group,
 				async close() {
 					closed = true;
-					await Promise.allSettled([...readers]);
+					await drained;
 					await group.close();
 				},
 			};

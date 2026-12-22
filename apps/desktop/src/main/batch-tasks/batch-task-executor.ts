@@ -11,7 +11,13 @@ import { getAppLogger } from "../logger.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { getWebhookManager } from "../webhook/index.js";
 import { verifyArtifacts } from "./artifact-validator";
-import { type BatchTaskState, getTaskState, isManagedBatchSessionPath, saveTaskState } from "./batch-task-state";
+import {
+	type BatchTaskState,
+	getTaskState,
+	hasBatchTaskRoot,
+	isManagedBatchSessionPath,
+	saveTaskState,
+} from "./batch-task-state";
 import type { BatchProject, BatchTask } from "./batch-task-storage";
 import { DEFAULT_BATCH_TIMEOUT_MINUTES, getProject } from "./batch-task-storage";
 import {
@@ -71,12 +77,21 @@ interface ExecutingTask {
 	timedOut: boolean;
 	startedAt: number;
 	modelKey: string | undefined;
-	runtime: RuntimeHost;
+	runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "readManagedBatchOutputs">>;
 }
 
 const executingTasks = new Map<string, ExecutingTask>();
 const eventHandlers = new Set<(event: BatchTaskEvent) => void>();
-const activeJobs = new Set<Promise<void>>();
+// 分配调度槽到取得 Session 之间没有可中止的 Session 句柄，仍须保护任务目录和新建回执。
+type ActiveJob = {
+	startup?: AbortController;
+	done: Promise<void>;
+	stopping?: Promise<void>;
+	owned?: DesktopRuntimeHost;
+	closeFailed?: boolean;
+	projectId: string;
+};
+const activeJobs = new Map<string, ActiveJob>();
 let acceptingJobs = true;
 let shutdownPromise: Promise<void> | undefined;
 
@@ -96,10 +111,13 @@ let shutdownPromise: Promise<void> | undefined;
  */
 export type BatchTaskResume = { readonly kind: "prompt"; readonly text: string } | { readonly kind: "after-failure" };
 
+/** 共享宿主只借用；独占工厂仅在获得调度槽后创建实例，关闭责任随实例移交。 */
+export type BatchRuntime = RuntimeHost | { createDedicated(): DesktopRuntimeHost };
+
 type PendingJob = {
 	project: BatchProject;
 	task: BatchTask;
-	runtime: RuntimeHost;
+	runtime: BatchRuntime;
 	/**
 	 * When present, this job resumes a paused or failed task: reuse the existing
 	 * sessionId on the task instead of creating a new session. Absent on regular runs.
@@ -150,7 +168,9 @@ function enqueueJob(job: PendingJob, options?: { priority?: boolean }): void {
 	const running = getRunningSet(projectId);
 	const queue = getPendingQueue(projectId);
 
-	if (running.has(job.task.id)) {
+	// 旧请求已退休但异步改名或通知仍占槽时，明确的新请求只能排队，不能误报已受理。
+	const retiring = running.has(job.task.id);
+	if (retiring && isTaskRunning(job.task.id)) {
 		log.warn(`enqueueJob: task ${job.task.id} already running, skip`);
 		return;
 	}
@@ -169,7 +189,7 @@ function enqueueJob(job: PendingJob, options?: { priority?: boolean }): void {
 	}
 
 	const concurrency = Math.max(1, job.project.concurrency);
-	if (running.size < concurrency) {
+	if (!retiring && running.size < concurrency) {
 		running.add(job.task.id);
 		launchJob(job);
 	} else {
@@ -192,22 +212,45 @@ function enqueueJob(job: PendingJob, options?: { priority?: boolean }): void {
 }
 
 function launchJob(job: PendingJob): void {
-	const activeJob = startJob(job);
-	activeJobs.add(activeJob);
-	void activeJob.then(
-		() => activeJobs.delete(activeJob),
-		() => activeJobs.delete(activeJob),
-	);
+	const startup = new AbortController();
+	const active: ActiveJob = {
+		startup,
+		projectId: job.project.id,
+		done: Promise.resolve().then(async () => {
+			const failures: unknown[] = [];
+			try {
+				await runTaskInner(job, active, startup);
+			} catch (error) {
+				failures.push(error);
+			}
+			await releaseSlot(job.task.id, active, failures);
+		}),
+	};
+	activeJobs.set(job.task.id, active);
+	void active.done.catch((error) => log.error(`Batch task ${job.task.id} teardown failed`, error));
 }
 
-async function startJob(job: PendingJob): Promise<void> {
-	try {
-		await runTaskInner(job.project, job.task, job.runtime, job.resume);
-	} finally {
-		const running = getRunningSet(job.project.id);
-		running.delete(job.task.id);
-		drainQueue(job.project.id);
+async function releaseSlot(taskId: string, active: ActiveJob, failures: unknown[] = []) {
+	active.startup = undefined;
+	// 命令返回可能早于中止回执；不能在中止仍使用业务口时先关闭 Worker。
+	if (active.stopping) {
+		await active.stopping.catch((error) => failures.push(error));
+		active.stopping = undefined;
 	}
+	try {
+		await active.owned?.close();
+	} catch (error) {
+		// 保留原句柄和槽位。任务终态不是进程退出或写锁交接的证明。
+		active.closeFailed = true;
+		failures.push(error);
+	}
+	if (!active.closeFailed) {
+		activeJobs.delete(taskId);
+		getRunningSet(active.projectId).delete(taskId);
+		drainQueue(active.projectId);
+	}
+	if (failures.length === 1) throw failures[0];
+	if (failures.length) throw new AggregateError(failures, "Batch task cleanup failed");
 }
 
 function drainQueue(projectId: string): void {
@@ -217,14 +260,14 @@ function drainQueue(projectId: string): void {
 	while (queue.length > 0) {
 		const next = queue[0];
 		const concurrency = Math.max(1, next.project.concurrency);
-		if (running.size >= concurrency) break;
+		if (running.size >= concurrency || running.has(next.task.id)) break;
 		queue.shift();
 		running.add(next.task.id);
 		launchJob(next);
 	}
 }
 
-export function enqueueRunTask(project: BatchProject, task: BatchTask, runtime: RuntimeHost): void {
+export function enqueueRunTask(project: BatchProject, task: BatchTask, runtime: BatchRuntime): void {
 	enqueueJob({ project, task, runtime });
 }
 
@@ -240,7 +283,7 @@ export function enqueueRunTask(project: BatchProject, task: BatchTask, runtime: 
 export function enqueueResumeTask(
 	project: BatchProject,
 	task: BatchTask,
-	runtime: RuntimeHost,
+	runtime: BatchRuntime,
 	resumeText: string = "继续",
 ): void {
 	enqueueJob({ project, task, runtime, resume: { kind: "prompt", text: resumeText } }, { priority: true });
@@ -251,7 +294,7 @@ export function enqueueResumeTask(
  * session picks up after its failed reply (Runtime retry), through the same
  * scheduler and head-of-queue priority as a text resume.
  */
-export function enqueueResumeAfterFailure(project: BatchProject, task: BatchTask, runtime: RuntimeHost): void {
+export function enqueueResumeAfterFailure(project: BatchProject, task: BatchTask, runtime: BatchRuntime): void {
 	enqueueJob({ project, task, runtime, resume: { kind: "after-failure" } }, { priority: true });
 }
 
@@ -361,6 +404,7 @@ export function batchSessionBinding(task: BatchTask) {
 	const tmp = join(task.cwd, TASK_TMP_SUBDIR);
 	return {
 		systemPrompt,
+		sourcePath: task.sourcePath,
 		env: { TMPDIR: tmp, TEMP: tmp, TMP: tmp },
 		agent: createCodingAgentRuntimeSessionSelection({
 			scenario: "batch",
@@ -378,7 +422,9 @@ function isCurrent(executing: ExecutingTask): boolean {
 	);
 }
 
-async function pauseTask(executing: ExecutingTask): Promise<void> {
+async function pauseTask(
+	executing: Pick<ExecutingTask, "projectId" | "taskId" | "sessionId" | "sessionPath" | "executionMode" | "startedAt">,
+): Promise<void> {
 	const { projectId, taskId, sessionId, sessionPath, executionMode, startedAt } = executing;
 	const identity = { taskId, sessionId, sessionPath, executionMode };
 	await saveTaskState(projectId, taskId, { ...identity, status: "paused", startedAt, lastModified: Date.now() });
@@ -395,6 +441,30 @@ function scheduleTimeout(taskId: string, runtime: RuntimeHost, timeoutMs: number
 			log.warn(`abort on timeout failed for ${taskId}: ${err}`);
 		});
 	}, timeoutMs);
+}
+
+// retry 的公共返回值为 void。仅专属受管任务使用本次订阅的唯一提交回执，不能按上次回答推断成功。
+async function retryManagedTask(runtime: RuntimeHost, sessionId: string): Promise<RuntimeTurnPromptOutcome> {
+	let started: string | undefined;
+	let receipt: RuntimeTurnPromptOutcome | undefined;
+	let ambiguous = false;
+	const unsubscribe = runtime.subscribe(sessionId, (event) => {
+		if (event.type === "conversation.turn.started") {
+			if (started && started !== event.turnId) ambiguous = true;
+			started = event.turnId;
+		} else if (event.type === "conversation.turn.completed" && event.turnId === started) {
+			receipt = { status: "completed", turnId: started };
+		} else if (event.type === "conversation.turn.cancelled" && event.turnId === started) {
+			receipt = { status: "cancelled", turnId: started };
+		}
+	});
+	try {
+		await runtime.retry(sessionId);
+		if (!receipt || ambiguous) throw new Error("Unconfirmed batch continuation");
+		return receipt;
+	} finally {
+		unsubscribe();
+	}
 }
 
 // 等待自动重试结束；受管会话取消、失败时可能没有新的 assistant 消息，不能拿上一轮结算。
@@ -427,24 +497,34 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 	};
 
 	let state: BatchTaskState;
+	let terminal: BatchTaskEvent;
 	let outcome: TaskOutcome | null = null;
 
 	if (executing.timedOut) {
 		const message = `任务超时（${Math.round(executing.timeoutMs / 60000)} 分钟未完成）`;
 		state = { ...base, status: "failed", error: message, completedAt: now };
-		emitBatchTaskEvent({ type: "task.failed", projectId, taskId, error: message });
+		terminal = { type: "task.failed", projectId, taskId, error: message };
 		outcome = { kind: "timeout" };
 	} else if (stopReason === "stop") {
-		const verify = await verifyArtifacts(executing.cwd, executing.artifactPatterns);
+		const output = isManagedBatchSessionPath(executing.sessionPath)
+			? (runtime.readManagedBatchOutputs?.(executing.sessionId, outcomeReceipt?.turnId) ?? new Set<string>())
+			: undefined;
+		const verify = await verifyArtifacts(executing.cwd, executing.artifactPatterns, output);
 		if (!isCurrent(executing)) return;
 		if (verify.ok) {
 			state = { ...base, status: "completed", completedAt: now };
-			emitBatchTaskEvent({ type: "task.completed", projectId, taskId });
+			terminal = { type: "task.completed", projectId, taskId };
 			outcome = { kind: "completed" };
 		} else {
 			const message = `产物缺失: ${verify.missingPatterns.join(", ")}`;
-			state = { ...base, status: "failed", error: message, completedAt: now };
-			emitBatchTaskEvent({ type: "task.failed", projectId, taskId, error: message });
+			state = {
+				...base,
+				status: "failed",
+				error: message,
+				completedAt: now,
+				...(output && { failureKind: "artifact-missing" as const }),
+			};
+			terminal = { type: "task.failed", projectId, taskId, error: message };
 			outcome = { kind: "artifact-missing", missing: verify.missingPatterns };
 		}
 	} else if (stopReason === "aborted") {
@@ -455,7 +535,7 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 	} else {
 		const message = errMessage ?? `Agent ended unexpectedly (stopReason=${stopReason ?? "unknown"})`;
 		state = { ...base, status: "failed", error: message, completedAt: now };
-		emitBatchTaskEvent({ type: "task.failed", projectId, taskId, error: message });
+		terminal = { type: "task.failed", projectId, taskId, error: message };
 		outcome = { kind: "failed", error: message };
 	}
 
@@ -465,19 +545,18 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 	const capturedStartedAt = executing.startedAt;
 	const capturedModelKey = executing.modelKey;
 	executingTasks.delete(taskId);
+	// 受管原子写失败由外层发布唯一失败回执，不能先给订阅者一个虚假的成功。
+	emitBatchTaskEvent(terminal);
 
 	if (outcome) {
 		await maybeNotifyTaskFinished(projectId, taskId, outcome, capturedStartedAt, now, capturedModelKey);
 	}
 }
 
-async function runTaskInner(
-	project: BatchProject,
-	task: BatchTask,
-	runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "resolveManagedSession">>,
-	resume?: BatchTaskResume,
-): Promise<void> {
-	const abortController = new AbortController();
+async function runTaskInner(job: PendingJob, active: ActiveJob, abortController: AbortController): Promise<void> {
+	const { project, task, resume } = job;
+	const cancelled = () => abortController.signal.aborted || !acceptingJobs;
+	if (cancelled()) return;
 	const isResume = resume !== undefined;
 	log.info(
 		`runTask${isResume ? " (resume)" : ""}: project=${project.id}(${project.name}), task=${task.id}(${task.name}), cwd=${task.cwd}`,
@@ -497,11 +576,26 @@ async function runTaskInner(
 			if (!sessionId) throw new Error(`恢复失败：任务 ${task.id} 缺少 sessionId`);
 		}
 		const config = await readDesktopConfig();
+		if (cancelled()) return;
 		const mode = resolveExecutionMode(project.executionMode, config.defaultExecutionMode);
 		executionMode ??= mode;
 		await assertSandboxAvailableForMode(mode, async () => mode);
+		if (cancelled()) return;
 
-		const sessionDir = join(project.id, ".tengen", "sessions");
+		let runtime: RuntimeHost &
+			Partial<
+				Pick<DesktopRuntimeHost, "resolveManagedSession" | "assertManagedBatchSelection" | "resolveBatchDirectory">
+			>;
+		if ("createDedicated" in job.runtime) {
+			active.owned = job.runtime.createDedicated();
+			runtime = active.owned;
+		} else runtime = job.runtime;
+		const parent = join(project.id, ".tengen", "sessions");
+		const sessionDir = runtime.resolveBatchDirectory?.(task.id, task.cwd, parent) ?? parent;
+		if (active.owned && (sessionDir === parent || (isResume && !isManagedBatchSessionPath(sessionPath))))
+			throw new Error("Invalid batch session binding");
+		if (sessionDir === parent && (await hasBatchTaskRoot(project.id, task.id)))
+			throw new Error("Invalid batch session binding");
 		// JSONL 仍复用原驻留会话；受管任务即使驻留也必须重验原授权和私有环境。
 		const managedPath = isResume && isManagedBatchSessionPath(sessionPath) ? sessionPath : undefined;
 		if (managedPath) {
@@ -515,9 +609,11 @@ async function runTaskInner(
 			)
 				throw new Error("Invalid batch session binding");
 		}
+		if (cancelled()) return;
 		if (!isResume || managedPath) {
 			const { agent, env } = batchSessionBinding(task);
 			await mkdir(env.TMPDIR, { recursive: true });
+			if (cancelled()) return;
 			const result = await runtime.createSession({
 				...(managedPath && { sessionId, sessionPath: managedPath }),
 				cwd: task.cwd,
@@ -528,14 +624,27 @@ async function runTaskInner(
 			});
 			sessionId = result.sessionId;
 			sessionPath = runtime.getSessionPath(sessionId);
+			if (cancelled()) {
+				// 创建已跨进程提交。先保留原身份，再允许停止方按原格式检查能否清理。
+				if (!isResume)
+					await pauseTask({
+						projectId: project.id,
+						taskId: task.id,
+						sessionId,
+						sessionPath,
+						executionMode: mode,
+						startedAt: Date.now(),
+					});
+				await runtime.abort(sessionId);
+				return;
+			}
 			monitorRuntimeSession(runtime, sessionId, "batch");
 		}
 		if (!sessionId) throw new Error("Missing batch session");
-		if (!acceptingJobs) {
-			await runtime.abort(sessionId);
-			return;
+		if (isManagedBatchSessionPath(sessionPath)) {
+			if (!runtime.assertManagedBatchSelection) throw new Error("Invalid batch session binding");
+			runtime.assertManagedBatchSelection(sessionId, task.sourcePath, project.modelKey, project.skill?.name);
 		}
-
 		const startedAt = Date.now();
 		const timeoutMs = resolveTaskTimeoutMs(project);
 		const timeoutHandle = scheduleTimeout(task.id, runtime, timeoutMs);
@@ -556,6 +665,7 @@ async function runTaskInner(
 			runtime,
 		};
 		executingTasks.set(task.id, executing);
+		active.startup = undefined;
 		log.info(`Session ${isResume ? "resumed" : "created"}: ${sessionId}, path=${sessionPath}`);
 
 		if (!isResume) {
@@ -596,13 +706,14 @@ async function runTaskInner(
 		let receipt: RuntimeTurnPromptOutcome | undefined;
 		if (resume?.kind === "after-failure") {
 			log.info(`Resuming session ${sessionId} after its failed reply`);
-			await runtime.retry(sessionId);
+			if (managedPath) receipt = await retryManagedTask(runtime, sessionId);
+			else await runtime.retry(sessionId);
 		} else {
 			const promptText = resume ? resume.text : project.prompt;
 			log.info(
 				`Sending prompt for session ${sessionId}, model=${project.modelKey ?? "(session default)"}, resume=${isResume}`,
 			);
-			receipt = await runtime.prompt(sessionId, {
+			const request = {
 				text: promptText,
 				...(!isResume && project.skill
 					? {
@@ -613,13 +724,21 @@ async function runTaskInner(
 						}
 					: {}),
 				...(project.modelKey ? { modelKey: project.modelKey } : {}),
-			});
+			};
+			// Desktop 在准入前异步补齐提示词；停止时 Worker 可能尚无活动 Turn 可中止。
+			receipt = isManagedBatchSessionPath(sessionPath)
+				? await runtime.promptWhenAvailable(sessionId, request, abortController.signal)
+				: await runtime.prompt(sessionId, request);
 		}
 		log.info(`prompt returned, finalizing task ${task.id}`);
 
 		await finalizeTask(executing, isManagedBatchSessionPath(sessionPath) ? receipt : undefined);
 	} catch (error) {
-		if (abortController.signal.aborted) return;
+		if (abortController.signal.aborted) {
+			// 尚未交接给执行阶段时，不能把开库或暂停回执失败伪装成可清理。
+			if (active.startup) throw error;
+			return;
+		}
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		log.error(`runTask failed for task ${task.id}: ${errorMessage}`);
 		const executing = executingTasks.get(task.id);
@@ -660,11 +779,25 @@ async function runTaskInner(
  * 中断一个任务的执行：从队列里撤销（如尚未启动）或 abort runtime 会话（如运行中）。
  * 受管会话的删除另需授权，停止后先记为可恢复的暂停；仅在删除成功时由调用方清理。
  */
-export async function abortTask(projectId: string, taskId: string, runtime: RuntimeHost): Promise<void> {
+export async function abortTask(projectId: string, taskId: string): Promise<void> {
 	log.info(`abortTask: project=${projectId}, task=${taskId}`);
 	if (removeFromPending(projectId, taskId)) return;
+	const active = activeJobs.get(taskId);
+	if (active && active.projectId !== projectId) throw new Error("Invalid batch task owner");
+	if (active?.closeFailed) {
+		active.closeFailed = false;
+		active.done = releaseSlot(taskId, active);
+		return active.done;
+	}
+	if (active?.stopping) return active.stopping;
+	if (active?.startup) {
+		active.startup.abort();
+		await active.done;
+		return;
+	}
 	const executing = executingTasks.get(taskId);
 	if (!executing) {
+		if (active?.owned) return active.done;
 		log.warn(`abortTask: task ${taskId} not found in executingTasks`);
 		return;
 	}
@@ -673,9 +806,12 @@ export async function abortTask(projectId: string, taskId: string, runtime: Runt
 	executing.abortController.abort();
 	executingTasks.delete(taskId);
 	clearTimeout(executing.timeoutHandle);
-	await runtime.abort(executing.sessionId);
-	if (isManagedBatchSessionPath(executing.sessionPath)) await pauseTask(executing);
-	log.debug(`Abort called for session ${executing.sessionId}`);
+	const stopping = executing.runtime.abort(executing.sessionId).then(async () => {
+		if (isManagedBatchSessionPath(executing.sessionPath)) await pauseTask(executing);
+		log.debug(`Abort called for session ${executing.sessionId}`);
+	});
+	if (active) active.stopping = stopping;
+	await stopping;
 }
 
 export async function shutdownBatchTaskExecutor(): Promise<void> {
@@ -689,22 +825,27 @@ export async function shutdownBatchTaskExecutor(): Promise<void> {
 		}
 		pendingByProject.clear();
 
-		const activeTasks = [...executingTasks.values()];
-		for (const executing of activeTasks) {
-			executing.abortController.abort();
-			executingTasks.delete(executing.taskId);
-			clearTimeout(executing.timeoutHandle);
-		}
-		await Promise.allSettled(activeTasks.map((executing) => executing.runtime.abort(executing.sessionId)));
-		await Promise.allSettled([...activeJobs]);
+		const jobs = [...activeJobs];
+		const stopped = await Promise.allSettled(jobs.map(([id, active]) => abortTask(active.projectId, id)));
+		const released = await Promise.allSettled(jobs.map(([, active]) => active.done));
+		const failures = [...stopped, ...released].flatMap((result) =>
+			result.status === "rejected" ? [result.reason] : [],
+		);
+		if (failures.length) throw new AggregateError(failures, "Batch shutdown unconfirmed");
 		runningByProject.clear();
 		pendingByProject.clear();
 	})();
 	return await shutdownPromise;
 }
 
+/** 终态已发布但独占实例尚未交锁时，停止方仍须等待原槽；普通续问可以先排队。 */
+export function hasBatchTaskSlot(projectId: string, taskId: string): boolean {
+	return activeJobs.get(taskId)?.projectId === projectId;
+}
+
 export function isTaskRunning(taskId: string): boolean {
-	return executingTasks.has(taskId);
+	const active = activeJobs.get(taskId);
+	return executingTasks.has(taskId) || !!active?.startup || !!active?.closeFailed;
 }
 
 export function getExecutingTaskIds(): string[] {

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { mkdir, readdir, realpath } from "node:fs/promises";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
 	CompositeRuntimeSessionCatalog,
 	type RuntimeHostOptions,
@@ -34,7 +35,12 @@ export interface DesktopDurableProject
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
 	/** 仅用于单任务专属进程组，严格匹配批次的选项与私有临时目录。 */
-	batch?: { family: string; matches(config: SessionConfig): boolean };
+	batch?: {
+		family: string;
+		outputs: ReadonlyMap<string, string>;
+		matches(config: SessionConfig): boolean;
+		acceptsSelection(sourcePath: string, modelKey?: string, skillName?: string): boolean;
+	};
 	resolveScope(sessionId: string): DurableProcessScope | undefined;
 	/** 配置必须由产品绑定确认，不能将未知 Profile、工具或策略直接丢弃后执行。 */
 	acceptsAgent?(selection: NonNullable<SessionConfig["agent"]>, scope: DurableProcessScope): boolean;
@@ -103,6 +109,16 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			const source = scopeFor(id);
 			pending.set(id, source && Object.freeze({ ...source }));
 			const input = await prepare({ ...config, sessionId: id });
+			// 完成模式和任务策略检查后再建立专属根。重开只走已有路径，不能凭失败回执重建目录。
+			if (project.batch && basename(directory) === id) {
+				const parent = dirname(directory);
+				if ((await realpath(parent)) !== parent) throw new Error("Invalid batch session binding");
+				await mkdir(directory, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "EEXIST") throw error;
+				});
+				if ((await realpath(directory)) !== directory || (await readdir(directory)).length !== 0)
+					throw new Error("Invalid batch session binding");
+			}
 			destination(id);
 			const result = await admit(input);
 			try {
@@ -147,6 +163,10 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		}
 		if (row.path !== path || row.cwd !== cwd || (await normal?.ownsSession(path)))
 			throw new Error("Conflicting Desktop session ownership");
+		if (project.canAccessDurable && !project.canAccessDurable(row.id)) {
+			if (!readOnly) throw new Error("Desktop session revoked");
+			return durableOwnershipRow(row);
+		}
 		return row;
 	}
 	function trusted(row: DurableCatalogRow) {
@@ -307,12 +327,29 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		lookup: (path: string) => lookup(path, true),
 		scopeFor,
 		active: controller.activeFamilies,
-		async readHistory(path: string) {
+		batchDirectory(id: string, workspace: string, parent: string) {
+			if (!project.batch) return parent;
+			if (
+				project.batch.family !== id ||
+				workspace !== cwd ||
+				!scopeFor(id) ||
+				(directory !== parent && (dirname(directory) !== parent || basename(directory) !== id))
+			)
+				throw new Error("Invalid batch session binding");
+			if (project.canAccessDurable && !project.canAccessDurable(id)) throw new Error("Desktop session revoked");
+			return directory;
+		},
+		batchOutputs: (id: string) => (project.batch?.family === id ? project.batch.outputs : undefined),
+		assertBatchSelection(id: string, sourcePath: string, modelKey?: string, skillName?: string) {
+			if (project.batch?.family !== id || !project.batch.acceptsSelection(sourcePath, modelKey, skillName))
+				throw new Error("Unsupported Durable product input");
+		},
+		async readHistory(path: string, tail?: number) {
 			if (!inRoot(directory, path)) return undefined;
 			if (path.toLowerCase().endsWith(".jsonl")) return undefined;
 			const access = await mixed.access.resolve(path);
 			if (!access?.readHistory || (await normal?.ownsSession(path))) throw new Error("Unverified session history");
-			return mixed.readHistory(path);
+			return mixed.readHistory(path, { tail });
 		},
 	};
 }

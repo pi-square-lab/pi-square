@@ -1,17 +1,18 @@
 import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { RuntimeHost } from "@tengen/runtime-core";
 import { recordBatchProjectCreated } from "../app-monitor/app-monitor-service.js";
 import type { ExecutionModeOverride } from "../execution-mode.js";
 import { readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import {
 	abortTask as abortTaskExecutor,
+	type BatchRuntime,
 	emitBatchTaskEvent,
 	enqueueResumeAfterFailure,
 	enqueueResumeTask,
 	enqueueRunTask,
 	getQueuedTaskIds,
+	hasBatchTaskSlot,
 	isTaskQueued,
 	isTaskRunning,
 	removeFromPending,
@@ -20,6 +21,7 @@ import {
 	clearAllTaskStates,
 	deleteTaskState,
 	getTaskState,
+	hasBatchTaskRoot,
 	isManagedBatchSessionPath,
 	recoverRunningTasks,
 } from "./batch-task-state.js";
@@ -185,12 +187,15 @@ function assertUpdateProjectInput(value: unknown): asserts value is UpdateBatchP
 
 const log = getAppLogger("batch-service");
 
+function protectedSessionError(projectId: string) {
+	return new BatchTaskServiceError("BATCH_PROJECT_SESSION_PROTECTED", "Batch session does not support delete.", {
+		projectId,
+	});
+}
+
 /** 只有普通 JSONL 及其附属文件可随旧批量项目清理；未登记的族和创建预留不能靠递归删除绕过授权。 */
 async function assertProjectSessionsRemovable(project: BatchProject): Promise<void> {
-	const protectedSession = () =>
-		new BatchTaskServiceError("BATCH_PROJECT_SESSION_PROTECTED", "Batch session does not support delete.", {
-			projectId: project.id,
-		});
+	const protectedSession = () => protectedSessionError(project.id);
 	if (project.tasks.some((task) => isManagedBatchSessionPath(task.sessionPath))) throw protectedSession();
 	const directory = join(project.id, ".tengen", "sessions");
 	try {
@@ -210,7 +215,8 @@ async function assertProjectSessionsRemovable(project: BatchProject): Promise<vo
 }
 
 export class BatchTaskService {
-	constructor(private readonly getRuntime: () => RuntimeHost) {}
+	// 默认组合根仍返回共享 RuntimeHost；受管嵌入者按任务选择已签发的独占实例。
+	constructor(private readonly getRuntime: (task: Readonly<BatchTask>) => BatchRuntime) {}
 
 	async initialize(): Promise<void> {
 		try {
@@ -303,7 +309,7 @@ export class BatchTaskService {
 				taskIds: [taskId],
 			});
 		}
-		enqueueRunTask(project, task, this.getRuntime());
+		enqueueRunTask(project, task, this.getRuntime(task));
 		return this.result(projectId, [taskId]);
 	}
 
@@ -315,7 +321,7 @@ export class BatchTaskService {
 				taskIds: [taskId],
 			});
 		}
-		const runtime = this.getRuntime();
+		const runtime = this.getRuntime(task);
 		await this.cleanTaskFilesAndState(projectId, task, runtime);
 		enqueueRunTask(project, task, runtime);
 		return this.result(projectId, [taskId]);
@@ -329,19 +335,22 @@ export class BatchTaskService {
 				taskIds: [taskId],
 			});
 		}
-		await this.cleanTaskFilesAndState(projectId, task, this.getRuntime());
+		await this.stopActiveTasks(projectId, [task]);
+		await this.cleanTaskFilesAndState(projectId, task, this.getRuntime(task));
 		emitBatchTaskEvent({ type: "task.reset", projectId, taskId });
 		return this.result(projectId, [taskId]);
 	}
 
 	async deleteTask(projectId: string, taskId: string): Promise<BatchTaskCommandResult> {
-		await this.requireTask(projectId, taskId);
+		const { task } = await this.requireTask(projectId, taskId);
+		const reserved = isManagedBatchSessionPath(task.sessionPath) || (await hasBatchTaskRoot(projectId, taskId));
 		if (isTaskRunning(taskId)) {
 			throw new BatchTaskServiceError("BATCH_TASK_RUNNING", "运行中的任务不能删除，请先停止任务。", {
 				projectId,
 				taskIds: [taskId],
 			});
 		}
+		if (reserved) throw protectedSessionError(projectId);
 		removeFromPending(projectId, taskId);
 		await removeTaskFromProject(projectId, taskId);
 		await deleteTaskState(projectId, taskId);
@@ -351,8 +360,14 @@ export class BatchTaskService {
 	async deleteAllTasks(projectId: string): Promise<BatchTaskCommandResult> {
 		const project = await this.requireProject(projectId);
 		const targets = project.tasks.filter((task) => !isTaskRunning(task.id));
+		// 先检查整批，避免删除一半才遇到受保护的会话。
 		for (const task of targets) {
-			removeFromPending(projectId, task.id);
+			if (isManagedBatchSessionPath(task.sessionPath) || (await hasBatchTaskRoot(projectId, task.id)))
+				throw protectedSessionError(projectId);
+		}
+		if (targets.some((task) => isTaskRunning(task.id))) throw protectedSessionError(projectId);
+		for (const task of targets) removeFromPending(projectId, task.id);
+		for (const task of targets) {
 			await removeTaskFromProject(projectId, task.id);
 			await deleteTaskState(projectId, task.id);
 		}
@@ -366,25 +381,25 @@ export class BatchTaskService {
 		const project = await this.requireProject(projectId);
 		const pendingTasks = project.tasks.filter((task) => task.status === "pending" && !task.sessionId);
 		const pausedTasks = project.tasks.filter((task) => task.status === "paused");
-		const runtime = this.getRuntime();
-		for (const task of pendingTasks) {
-			enqueueRunTask(project, task, runtime);
-		}
-		for (const task of pausedTasks) {
-			enqueueResumeTask(project, task, runtime);
+		const jobs = [...pendingTasks, ...pausedTasks].map((task) => ({ task, runtime: this.getRuntime(task) }));
+		for (const { task, runtime } of jobs) {
+			if (task.status === "paused") enqueueResumeTask(project, task, runtime);
+			else enqueueRunTask(project, task, runtime);
 		}
 		return this.result(
 			projectId,
-			[...pendingTasks, ...pausedTasks].map((task) => task.id),
+			jobs.map(({ task }) => task.id),
 		);
 	}
 
 	async stopProject(projectId: string): Promise<BatchTaskCommandResult> {
 		const project = await this.requireProject(projectId);
 		const targets = project.tasks.filter((task) => task.status !== "completed");
-		const runtime = this.getRuntime();
+		// 已完成的任务也可能尚未交锁。重试它的关闭，但不清除其终态或产物。
+		await this.stopActiveTasks(projectId, project.tasks);
+		const jobs = targets.map((task) => ({ task, runtime: this.getRuntime(task) }));
 		await Promise.all(
-			targets.map(async (task) => {
+			jobs.map(async ({ task, runtime }) => {
 				await this.cleanTaskFilesAndState(projectId, task, runtime);
 				emitBatchTaskEvent({ type: "task.reset", projectId, taskId: task.id });
 			}),
@@ -397,22 +412,20 @@ export class BatchTaskService {
 
 	async resetProject(projectId: string): Promise<BatchTaskCommandResult> {
 		const project = await this.requireProject(projectId);
-		const runtime = this.getRuntime();
-		for (const task of project.tasks) {
-			if (isTaskRunning(task.id) || isTaskQueued(task.id)) {
-				await abortTaskExecutor(projectId, task.id, runtime);
-			}
-		}
+		await this.stopActiveTasks(projectId, project.tasks);
 		const stopped = await this.requireProject(projectId);
 		await assertProjectSessionsRemovable(stopped);
+		const owners = new Map(stopped.tasks.map((task) => [task.id, this.getRuntime(task)]));
 		for (const task of stopped.tasks) {
-			await this.deleteSessionIfPresent(task.sessionPath, runtime);
+			await this.deleteSessionIfPresent(task.sessionPath, owners.get(task.id)!);
 		}
 		await clearAllTaskStates(projectId);
 		await resetProjectFiles(projectId);
 
 		const refreshedProject = await this.requireProject(projectId);
 		for (const task of refreshedProject.tasks) {
+			const runtime = owners.get(task.id);
+			if (!runtime) throw new Error("Batch project changed during reset");
 			enqueueRunTask(refreshedProject, task, runtime);
 		}
 		return this.result(
@@ -425,11 +438,11 @@ export class BatchTaskService {
 		const project = await this.requireProject(projectId);
 		const idSet = new Set(taskIds);
 		const targets = project.tasks.filter((task) => idSet.has(task.id) && task.status === "failed");
-		const runtime = this.getRuntime();
+		const jobs = targets.map((task) => ({ task, runtime: this.getRuntime(task) }));
 		const queueActive = project.tasks.some((task) => isTaskRunning(task.id) || isTaskQueued(task.id));
 
 		await Promise.all(
-			targets.map(async (task) => {
+			jobs.map(async ({ task, runtime }) => {
 				await this.cleanTaskFilesAndState(projectId, task, runtime);
 				emitBatchTaskEvent({ type: "task.reset", projectId, taskId: task.id });
 			}),
@@ -437,8 +450,10 @@ export class BatchTaskService {
 
 		if (queueActive && targets.length > 0) {
 			const refreshed = await this.requireProject(projectId);
+			const owners = new Map(jobs.map(({ task, runtime }) => [task.id, runtime]));
 			for (const task of refreshed.tasks) {
-				if (idSet.has(task.id)) enqueueRunTask(refreshed, task, runtime);
+				const owner = owners.get(task.id);
+				if (owner) enqueueRunTask(refreshed, task, owner);
 			}
 		}
 		return this.result(
@@ -456,7 +471,7 @@ export class BatchTaskService {
 			});
 		}
 		const resumeText = text?.trim() ? text : undefined;
-		enqueueResumeTask(project, task, this.getRuntime(), resumeText ?? "继续");
+		enqueueResumeTask(project, task, this.getRuntime(task), resumeText ?? "继续");
 		return this.result(projectId, [taskId]);
 	}
 
@@ -472,13 +487,22 @@ export class BatchTaskService {
 				taskIds: [taskId],
 			});
 		}
+		if (
+			isManagedBatchSessionPath(task.sessionPath) &&
+			(await getTaskState(projectId, taskId))?.failureKind === "artifact-missing"
+		) {
+			throw new BatchTaskServiceError("BATCH_TASK_NOT_RESUMABLE", task.error ?? "BATCH_TASK_NOT_RESUMABLE", {
+				projectId,
+				taskIds: [taskId],
+			});
+		}
 		if ((task.status !== "failed" && task.status !== "paused") || !task.sessionId) {
 			throw new BatchTaskServiceError("BATCH_TASK_NOT_RESUMABLE", "只有保留了会话的失败或暂停任务可以恢复。", {
 				projectId,
 				taskIds: [taskId],
 			});
 		}
-		enqueueResumeAfterFailure(project, task, this.getRuntime());
+		enqueueResumeAfterFailure(project, task, this.getRuntime(task));
 		return this.result(projectId, [taskId]);
 	}
 
@@ -493,7 +517,9 @@ export class BatchTaskService {
 		if (!task.sessionPath) {
 			return this.result(projectId, []);
 		}
-		await this.getRuntime().deleteSession(task.sessionPath);
+		const runtime = this.getRuntime(task);
+		if ("createDedicated" in runtime) throw protectedSessionError(projectId);
+		await runtime.deleteSession(task.sessionPath);
 		return this.result(projectId, [taskId]);
 	}
 
@@ -511,7 +537,9 @@ export class BatchTaskService {
 				taskIds: [match.task.id],
 			});
 		}
-		await this.getRuntime().deleteSession(sessionPath);
+		const runtime = this.getRuntime(match.task);
+		if ("createDedicated" in runtime) throw protectedSessionError(match.project.id);
+		await runtime.deleteSession(sessionPath);
 	}
 
 	private async requireProject(projectId: string): Promise<BatchProject> {
@@ -547,19 +575,33 @@ export class BatchTaskService {
 		}
 	}
 
-	private async cleanTaskFilesAndState(projectId: string, task: BatchTask, runtime: RuntimeHost): Promise<void> {
+	private async stopActiveTasks(projectId: string, tasks: readonly BatchTask[]): Promise<void> {
+		// 先同步撤下排队项。撤权后查不到新路由也必须中止已启动的原实例，清理另行查权。
+		for (const task of tasks) removeFromPending(projectId, task.id);
+		const results = await Promise.allSettled(
+			tasks
+				.filter((task) => hasBatchTaskSlot(projectId, task.id))
+				.map((task) => abortTaskExecutor(projectId, task.id)),
+		);
+		const failure = results.find((result) => result.status === "rejected");
+		if (failure) throw failure.reason;
+	}
+
+	private async cleanTaskFilesAndState(projectId: string, task: BatchTask, runtime: BatchRuntime): Promise<void> {
 		if (isTaskRunning(task.id) || isTaskQueued(task.id)) {
-			await abortTaskExecutor(projectId, task.id, runtime);
+			await abortTaskExecutor(projectId, task.id);
 		}
 		// 首次改名尚未结束就停止时，入口快照仍是 pending；中止写回的身份才是清理依据。
 		const latest = await getTaskState(projectId, task.id);
+		if (await hasBatchTaskRoot(projectId, task.id)) throw protectedSessionError(projectId);
 		await this.deleteSessionIfPresent(latest?.sessionPath ?? task.sessionPath, runtime);
 		await deleteTaskState(projectId, task.id);
 		await resetTaskFiles(projectId, task.id);
 	}
 
-	private async deleteSessionIfPresent(sessionPath: string | undefined, runtime: RuntimeHost): Promise<void> {
+	private async deleteSessionIfPresent(sessionPath: string | undefined, runtime: BatchRuntime): Promise<void> {
 		if (!sessionPath) return;
+		if ("createDedicated" in runtime) throw new Error("Batch session does not support delete.");
 		try {
 			await runtime.deleteSession(sessionPath);
 		} catch (error) {
@@ -580,7 +622,9 @@ export class BatchTaskService {
 
 let desktopBatchTaskService: BatchTaskService | undefined;
 
-export function initializeDesktopBatchTaskService(getRuntime: () => RuntimeHost): BatchTaskService {
+export function initializeDesktopBatchTaskService(
+	getRuntime: (task: Readonly<BatchTask>) => BatchRuntime,
+): BatchTaskService {
 	if (desktopBatchTaskService) throw new Error("Desktop batch task service is already initialized");
 	desktopBatchTaskService = new BatchTaskService(getRuntime);
 	return desktopBatchTaskService;

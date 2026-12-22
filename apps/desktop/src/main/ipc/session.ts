@@ -1759,10 +1759,11 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	});
 
 	// ----- read-only viewer (no lock) -----------------------------------
-	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (_event, path: unknown, mode?: unknown) => {
+	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (event, path: unknown, mode?: unknown) => {
+		if (event.sender !== webContents) throw new Error("Invalid session viewer owner");
 		assertNonEmptyString(path, "path");
 		const source = resolve(path);
-		return mode === "preview" ? preview.open(() => viewer.open(source, "preview")) : viewer.open(source);
+		return mode === "preview" ? preview.openSession(runtime, viewer, source) : viewer.open(source);
 	});
 
 	ipcMain.handle(CHANNELS.VIEWER_SUBSCRIBE, async (_event, path: unknown) => {
