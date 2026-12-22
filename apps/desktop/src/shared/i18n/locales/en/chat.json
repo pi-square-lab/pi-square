@@ -1300,7 +1300,8 @@
 			"noPath": "No session path specified"
 		},
 		"error": {
-			"loadPrefix": "Failed to load: "
+			"loadPrefix": "Failed to load: ",
+			"unavailable": "This session is unavailable. Reopen it to check access."
 		},
 		"export": {
 			"defaultTitle": "Tengen Session"

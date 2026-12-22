@@ -31,8 +31,12 @@ import {
 import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import type { BatchTaskState } from "../batch-tasks/batch-task-state.js";
 import type { BatchTask } from "../batch-tasks/batch-task-storage.js";
+import { ConversationOwnershipCatalog } from "../conversations/conversation-ownership-catalog.js";
 import * as conversationServices from "../conversations/desktop-conversation-service.js";
+import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
+import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-hub.js";
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
@@ -1706,6 +1710,60 @@ it.each([
 	},
 	15000,
 );
+
+it("桌面查看器离线不启写者，原会话重新运行后更新，转交 Team 或硬撤权立即清空", async () => {
+	const { workspace: cwd, open, calls, live, lease } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const first = open(cwd, directory);
+	const session = await first.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = session.sessionPath!;
+	for (let i = 0; i < 21; i++) expect((await session.prompt(`turn-${i}`)).status).toBe("completed");
+	const history = session.readHistory();
+	await first.close();
+	const runtime = open(cwd, directory);
+	const owners = new ConversationOwnershipCatalog(join(cwd, "owners.json"));
+	const conversations = new conversationServices.DesktopConversationService(runtime, owners);
+	const errors: unknown[] = [];
+	const fail = (error: unknown) => errors.push(error);
+	const viewer = new DesktopSessionViewer(runtime, conversations, new SessionHistoryViewer(fail), fail);
+	onTestFinished(() => viewer.reset());
+	const updates: unknown[] = [];
+	const id = await viewer.subscribe(path, (key, snapshot) => updates.push({ key, snapshot }));
+	expect(await viewer.open(path)).toEqual({ history });
+	expect((await viewer.open(path, new HistoryPreview())).history).toEqual(history.slice(-40));
+	expect(live()).toHaveLength(0);
+	expect(runtime.getSessionPath("family")).toBeUndefined();
+	expect(calls).toHaveLength(21);
+	const resumed = await runtime.createConversation({ cwd, sessionPath: path, executionMode: "sandbox" });
+	expect((await resumed.prompt("next")).status).toBe("completed");
+	await expect
+		.poll(() => updates.at(-1), { timeout: 10000 })
+		.toEqual({ key: id, snapshot: { history: resumed.readHistory() } });
+	await owners.register([
+		{
+			sessionPath: path,
+			owner: { kind: "agent-team", teamId: "team", teamSessionId: "s", role: "member" },
+			title: "member",
+			createdAt: 1,
+			updatedAt: 1,
+		},
+	]);
+	const withdrawn = { history: [], unavailable: true };
+	expect(updates.at(-1)).toEqual({ key: id, snapshot: withdrawn });
+	await expect(viewer.open(path)).rejects.toThrow();
+	await expect(viewer.open(path, new HistoryPreview())).rejects.toThrow();
+	await expect(viewer.subscribe(path, fail)).rejects.toThrow();
+	await owners.removeByTeamSession("team", "s");
+	const next = await viewer.subscribe(path, (key, snapshot) => updates.push({ key, snapshot }));
+	const before = updates.length;
+	lease.abort();
+	expect(updates.slice(before)).toEqual([{ key: next, snapshot: withdrawn }]);
+	await expect(viewer.open(path)).rejects.toThrow();
+	expect(errors).toEqual([]);
+	expect(calls).toHaveLength(22);
+}, 60000);
 
 function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemoteDeviceHub) {
 	const projects = [{ cwd, name: "project" }];

@@ -352,9 +352,7 @@ export interface DesktopSessionApi {
 	 */
 	clearDefaultArtifacts(scope: "conversation" | "claw"): Promise<void>;
 	/**
-	 * Open a session for read-only viewing. Does NOT acquire the
-	 * session-file lock, so IM-owned sessions (sidecar may be actively
-	 * writing) can be viewed live without conflict.
+	 * JSONL 查看不取写锁；受管历史通过原写者或静止副本读取，不创建新会话。
 	 */
 	openViewer(path: string, mode?: "preview"): Promise<SessionViewerSnapshot & { previewId?: string }>;
 	openHistoryWindow(path: string, runtimeId?: string): Promise<HistoryWindowWire | undefined>;
@@ -362,9 +360,8 @@ export interface DesktopSessionApi {
 	readHistoryToolText(handleId: string, toolCallId: string): Promise<string>;
 	closeHistoryWindow(handleId: string): Promise<void>;
 	/**
-	 * Subscribe to live updates for a viewer-mode session. Handler fires
-	 * whenever the underlying .jsonl is written. Returns an unsubscribe
-	 * function — caller MUST call it on unmount to release the fs.watch.
+	 * 订阅 JSONL 文件更新或受管会话提交。unavailable 表示旧快照不可继续展示。
+	 * 卸载时必须退订，释放文件观察器或 Runtime 监听。
 	 */
 	subscribeViewer(path: string, handler: (snapshot: SessionViewerSnapshot) => void): Promise<() => void>;
 }

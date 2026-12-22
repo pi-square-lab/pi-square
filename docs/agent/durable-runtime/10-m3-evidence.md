@@ -405,6 +405,13 @@ pnpm run test:changed --base origin/dev
 - 启动至进程组就绪 671.14 ms。打开 P50 / P95 为 134.93 / 263.45 ms，从新输入到首个文本增量为 55.03 / 109.72 ms，至完成回执为 99.65 / 174.95 ms，原键重提为 7.47 / 41.34 ms。启动至末次采样 67205.96 ms，含采样不含退出及离线核对。
 - 首批及每 30 批采样，四进程合计句柄 879–883，工作集 561733632 → 1234583552 字节，会话目录逻辑大小 1477416 → 5622568 字节。最后十批打开 P95 为 345.78 ms，高于第 21–30 批的 169.83 ms。与部分门禁并行，非受控性能对比；开销随历史增长仍待分解。固定短回复和短时样本不能证明全天稳定或生产性能达标。
 
+## 桌面只读查看器
+
+在 `a0a34519` 后，另一族损坏时已核实的目标具有 `readHistory: true`、`resume: false`。原宿主能读出历史，但[只读回归](../../../apps/desktop/src/main/agent-runtime/durable-project.test.ts)原第 294、297 行分别触发 `Unexpected JSONL reader` 和 `Unexpected file watcher`。旧文件线程对独立空库也返回无可用历史读取器。修复后，原写者继续时收到完整更新，活动族仍只有一个。
+
+- [独立入口联测](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)：21 轮后关停原组，离线普通查看返回完整 42 条，交互预览仅 40 条。没有启动 Host / Worker 或新增模型请求。显式重开并发送下一轮后收到完整更新；原目录登记 Team 后清空旧页并拒绝新查看、预览和订阅，移除归属重新订阅后撤销租约也立即清空。模型请求合计 22 次，均为本地回环。
+- [时序回归](../../../apps/desktop/src/main/conversations/desktop-session-viewer.test.ts)原第 76 行，旧版与原生 JSONL 在读取期间转交 Team 仍交付原正文；第 89 行，文件监听失败未通知旧页面。现撤销订阅，原生预览前缀与普通查看仍分离。[界面状态](../../../apps/desktop/src/renderer/shared/hooks/useViewerSnapshot.test.ts)覆盖绘制后订阅、撤权早于订阅回执或首读、迟到更新及重试。未将只读授权扩大为交互权限。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

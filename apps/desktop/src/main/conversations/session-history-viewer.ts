@@ -11,6 +11,7 @@ import type {
 } from "../../shared/history-window.js";
 import { getApplicationCacheService } from "../cache/application-cache-service.js";
 import type { HistoryReadRequest, HistoryReadResponse, HistoryWindowQuery } from "../session-history-worker.js";
+import { viewerRefresh } from "./viewer-refresh.js";
 
 const HOST_DIR = dirname(fileURLToPath(import.meta.url));
 type ReadResult = Exclude<HistoryReadResponse, { error: string }>;
@@ -126,43 +127,31 @@ export class SessionHistoryViewer {
 		if (this.disposed) throw new Error("Session viewer closed");
 		const id = `viewer-${++this.sequence}`;
 		let revision: string | undefined;
-		let timer: NodeJS.Timeout | undefined;
-		let reading = false;
-		let dirty = false;
-		const refresh = async () => {
-			timer = undefined;
-			reading = true;
-			dirty = false;
-			try {
+		let nextRevision: string | undefined;
+		const refresh = viewerRefresh(
+			async () => {
 				const result = await this.read(path, revision);
 				if (!this.subscriptions.has(id)) return;
 				const snapshot = this.snapshot(result);
-				if (snapshot) {
-					send(id, snapshot);
-					revision = result.revision;
-				}
-			} catch (error) {
-				// 文件可能正被替换；保留已有视图，下次通知仍可重试。
-				if (this.subscriptions.has(id)) this.onWatchError(error);
-			} finally {
-				reading = false;
-				if (dirty && this.subscriptions.has(id)) schedule();
-			}
-		};
-		// 一次读取未返回前的所有写入合并为一次追读，不让慢快照覆盖较新的结果。
-		const schedule = () => {
-			if (!this.subscriptions.has(id)) return;
-			dirty = true;
-			if (!reading && !timer) timer = setTimeout(refresh, 80);
-		};
-		const watcher = this.watchFile(path, schedule);
+				if (snapshot) nextRevision = result.revision;
+				return snapshot;
+			},
+			(snapshot) => {
+				send(id, snapshot);
+				revision = nextRevision;
+			},
+			this.onWatchError,
+		);
+		const watcher = this.watchFile(path, refresh.schedule);
 		clearTimeout(this.idleTimer);
 		watcher.on("error", (error) => {
+			if (!this.subscriptions.has(id)) return;
 			this.unsubscribe(id);
 			this.onWatchError(error);
+			send(id, { history: [], unavailable: true });
 		});
 		this.subscriptions.set(id, () => {
-			clearTimeout(timer);
+			refresh.close();
 			watcher.close();
 		});
 		return id;

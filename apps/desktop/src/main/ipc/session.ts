@@ -47,6 +47,7 @@ import {
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { createDesktopSessionCommands, deleteSessionsInDirectory } from "../conversations/desktop-session-commands.js";
 import { desktopSessionSearch } from "../conversations/desktop-session-search.js";
+import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
 import {
 	collectRunningInteractiveSessionIds,
@@ -251,9 +252,7 @@ const CHANNELS = {
 	PENDING_QUESTION_LIST: "tengen:session:pending-question-list",
 	CLEAR_DEFAULT_CONVERSATION: "tengen:session:clear-default-conversation",
 	CLEAR_DEFAULT_ARTIFACTS: "tengen:session:clear-default-artifacts",
-	// Read-only viewer for sessions we don't want to (or can't) take the
-	// write lock on — currently IM sessions, see ADR-0004. The viewer
-	// reads the .jsonl directly and tails fs.watch for new entries.
+	// JSONL 文件窗口与按会话归属分流的只读查看器。
 	HISTORY_OPEN: "tengen:session:history-open",
 	HISTORY_PAGE: "tengen:session:history-page",
 	HISTORY_CLOSE: "tengen:session:history-close",
@@ -1642,14 +1641,16 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		return { listener, dispose: sender.dispose };
 	};
 
-	const viewer = new SessionHistoryViewer((error) => {
+	const onViewerError = (error: unknown) => {
 		sessionLog.warn("viewer update failed", error instanceof Error ? error.name : "unknown error");
-	});
+	};
+	const files = new SessionHistoryViewer(onViewerError);
+	const viewer = new DesktopSessionViewer(runtime, conversationService, files, onViewerError);
 	const subscriptions = createSessionSubscriptions({
 		runtime,
 		forwardSessionEvents,
 		preview,
-		viewer,
+		viewer: files,
 		send(subscriptionId, event) {
 			if (!webContents.isDestroyed()) webContents.send(CHANNELS.EVENT, subscriptionId, event);
 		},
@@ -1730,51 +1731,55 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 			)
 		)
 			return;
-		const opened = await viewer.openWindow(source);
+		const opened = await files.openWindow(source);
 		if (!opened || !runtimeId) return opened;
 		try {
 			if (sameHistoryVersion(opened.version, runtime.getHistoryWindowVersion(runtimeId))) return opened;
 		} catch (error) {
-			viewer.closeWindow(opened.handleId);
+			files.closeWindow(opened.handleId);
 			throw error;
 		}
-		viewer.closeWindow(opened.handleId);
+		files.closeWindow(opened.handleId);
 		return undefined;
 	});
 	ipcMain.handle(CHANNELS.HISTORY_PAGE, (event, handleId: unknown, page: unknown) => {
 		if (event.sender !== webContents || typeof page !== "number") throw new Error("Invalid history page request");
 		assertNonEmptyString(handleId, "handleId");
-		return viewer.readPage(handleId, page);
+		return files.readPage(handleId, page);
 	});
 	ipcMain.handle(CHANNELS.HISTORY_DETAIL, (event, handleId: unknown, toolCallId: unknown) => {
 		if (event.sender !== webContents) throw new Error("Invalid history detail owner");
 		assertNonEmptyString(handleId, "handleId");
 		assertNonEmptyString(toolCallId, "toolCallId");
-		return viewer.readToolText(handleId, toolCallId);
+		return files.readToolText(handleId, toolCallId);
 	});
 	ipcMain.handle(CHANNELS.HISTORY_CLOSE, (event, handleId: unknown) => {
 		if (event.sender !== webContents) throw new Error("Invalid history window owner");
 		assertNonEmptyString(handleId, "handleId");
-		viewer.closeWindow(handleId);
+		files.closeWindow(handleId);
 	});
 
-	// ----- read-only viewer (no lock) -----------------------------------
+	const assertViewerOwner = (event: Electron.IpcMainInvokeEvent) => {
+		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
+			throw new Error("Invalid session viewer owner");
+	};
 	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (event, path: unknown, mode?: unknown) => {
-		if (event.sender !== webContents) throw new Error("Invalid session viewer owner");
+		assertViewerOwner(event);
 		assertNonEmptyString(path, "path");
-		const source = resolve(path);
-		return mode === "preview" ? preview.openSession(runtime, viewer, source) : viewer.open(source);
+		return viewer.open(resolve(path), mode === "preview" ? preview : undefined);
 	});
 
-	ipcMain.handle(CHANNELS.VIEWER_SUBSCRIBE, async (_event, path: unknown) => {
+	ipcMain.handle(CHANNELS.VIEWER_SUBSCRIBE, async (event, path: unknown) => {
+		assertViewerOwner(event);
 		assertNonEmptyString(path, "path");
-		const subscriptionId = viewer.subscribe(resolve(path), (id, snapshot) => {
+		const subscriptionId = await viewer.subscribe(resolve(path), (id, snapshot) => {
 			if (!webContents.isDestroyed()) webContents.send(CHANNELS.VIEWER_EVENT, id, snapshot);
 		});
 		return { subscriptionId };
 	});
 
-	ipcMain.handle(CHANNELS.VIEWER_UNSUBSCRIBE, (_event, subscriptionId: unknown) => {
+	ipcMain.handle(CHANNELS.VIEWER_UNSUBSCRIBE, (event, subscriptionId: unknown) => {
+		assertViewerOwner(event);
 		if (typeof subscriptionId === "string") viewer.unsubscribe(subscriptionId);
 	});
 

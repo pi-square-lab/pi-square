@@ -31,6 +31,7 @@ interface ConversationOwnershipDocument {
 
 export interface ConversationOwnershipCatalogPort {
 	register(records: readonly ConversationOwnershipRecord[]): Promise<void>;
+	onClaim?(path: string, listener: () => void): () => void;
 	removeByTeamSession?(teamId: string, teamSessionId: string): Promise<void>;
 	listByTeam(teamId: string): Promise<readonly ConversationOwnershipRecord[]>;
 	getOwner(sessionPath: string): Promise<ConversationOwner | undefined>;
@@ -44,7 +45,20 @@ export interface ConversationOwnershipCatalogPort {
 export class ConversationOwnershipCatalog implements ConversationOwnershipCatalogPort {
 	private mutationTail: Promise<void> = Promise.resolve();
 
+	private readonly claims = new Map<string, Set<() => void>>();
+
 	constructor(private readonly path = CATALOG_PATH) {}
+
+	onClaim(path: string, listener: () => void) {
+		const key = conversationOwnershipPathKey(path);
+		const listeners = this.claims.get(key) ?? new Set();
+		listeners.add(listener);
+		this.claims.set(key, listeners);
+		return () => {
+			listeners.delete(listener);
+			if (!listeners.size && this.claims.get(key) === listeners) this.claims.delete(key);
+		};
+	}
 
 	register(records: readonly ConversationOwnershipRecord[]): Promise<void> {
 		if (records.length === 0) return Promise.resolve();
@@ -62,6 +76,17 @@ export class ConversationOwnershipCatalog implements ConversationOwnershipCatalo
 					schemaVersion: 1,
 					records: [...byPath.values()].map(encodeRecordForDisk),
 				} satisfies ConversationOwnershipDocument);
+				for (const [key, listeners] of this.claims) {
+					if (!byPath.has(key)) continue;
+					this.claims.delete(key);
+					for (const notify of [...listeners]) {
+						try {
+							notify();
+						} catch {
+							// 归属已提交；单个页面失效不能反向破坏登记或其他页的撤权。
+						}
+					}
+				}
 			});
 		this.mutationTail = operation;
 		return operation;

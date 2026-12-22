@@ -9,9 +9,11 @@ import { createDurableProcesses, createMixedSessionDirectory, operationDigest } 
 import type { WebContents } from "electron";
 import { expect, it, onTestFinished } from "vitest";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
+import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { bindSandboxAuthorizationPage } from "../conversations/sandbox-authorization-page.js";
+import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import {
 	createSessionSubscriptions,
 	readDesktopPlanState,
@@ -272,6 +274,52 @@ it("另一族损坏时按精确路径仍可访问已确认历史，但不能重�
 	await expect(runtime.createSession({ ...config, sessionId: "shared-1" })).rejects.toThrow(
 		"Incomplete session ownership",
 	);
+}, 30000);
+
+it("目录只读时查看器先订阅再打开受管历史，原写者继续时推送完整快照", async () => {
+	const { runtime, cwd, config, damage, processes } = await setup();
+	const session = await runtime.createConversation({ ...config, sessionId: "family" });
+	await session.prompt("first");
+	damage();
+	const path = session.sessionPath!;
+	expect(await runtime.resolveSessionAccess(path)).toMatchObject({ readHistory: true, resume: false });
+	const expected = session.readHistory();
+	expect(await runtime.readDesktopHistory(path)).toEqual(expected);
+	const errors: unknown[] = [];
+	const files = new SessionHistoryViewer(
+		(error) => errors.push(error),
+		() => {
+			throw new Error("Unexpected JSONL reader");
+		},
+		() => {
+			throw new Error("Unexpected file watcher");
+		},
+	);
+	const viewer = new DesktopSessionViewer(
+		runtime,
+		{
+			async resolveSessionAccess(project, candidate, id) {
+				if (project === cwd && candidate === path && id === session.sessionId)
+					return runtime.resolveSessionAccess(path);
+			},
+			onTeamClaim: () => undefined,
+			async isUserSession() {
+				throw new Error("Unexpected JSONL access");
+			},
+		},
+		files,
+		(error) => errors.push(error),
+	);
+	await expect.soft(viewer.open(path)).resolves.toEqual({ history: expected });
+	onTestFinished(() => viewer.reset());
+	const updates: unknown[] = [];
+	const subscription = await viewer.subscribe(path, (_, snapshot) => updates.push(snapshot));
+	expect(await viewer.open(path)).toEqual({ history: expected });
+	await session.prompt("next");
+	await expect.poll(() => updates.at(-1), { timeout: 5000 }).toEqual({ history: session.readHistory() });
+	viewer.unsubscribe(subscription);
+	expect(processes.activeFamilies()).toHaveLength(1);
+	expect(errors).toEqual([]);
 }, 30000);
 
 it("受管会话无需本地扩展也可订阅、附着、读取状态、发送并重载历史", async () => {

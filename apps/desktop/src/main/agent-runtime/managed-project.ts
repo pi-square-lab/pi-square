@@ -67,17 +67,17 @@ export function createManagedDesktopProject(
 		throw new Error("Missing create approval description");
 	let readers = 0;
 	let drained = Promise.resolve();
-	let closed = false;
-	const canAccessDurable = (id: string) => !closed && binding.canAccessDurable(id);
+	const closing = new AbortController();
+	const canAccessDurable = (id: string) => !closing.signal.aborted && binding.canAccessDurable(id);
 	function finished() {
 		readers--;
 	}
 	async function read<T>(request: object, requiredFamily?: string): Promise<T> {
 		// 目录扫描也会逐族取零等待排他锁，因此不能仅按族串行。在途和待启动共用原四项上限。
-		if (closed || readers >= 4) throw new Error("Desktop directory unavailable");
+		if (closing.signal.aborted || readers >= 4) throw new Error("Desktop directory unavailable");
 		readers++;
 		const result = drained.then(() => {
-			if (closed || (requiredFamily !== undefined && !canAccessDurable(requiredFamily)))
+			if (closing.signal.aborted || (requiredFamily !== undefined && !canAccessDurable(requiredFamily)))
 				throw new Error("Desktop directory unavailable");
 			return launch<T>(request);
 		});
@@ -107,7 +107,7 @@ export function createManagedDesktopProject(
 				failed = true;
 			});
 			worker.once("exit", (code) => {
-				if (closed || failed || code !== 0 || reply === undefined)
+				if (closing.signal.aborted || failed || code !== 0 || reply === undefined)
 					reject(new Error("Desktop directory read failed"));
 				else resolve(reply);
 			});
@@ -118,6 +118,11 @@ export function createManagedDesktopProject(
 		directory,
 		canAccessDurable,
 		resolveScope: binding.resolveScope,
+		historySignal(id) {
+			const scope = binding.resolveScope(id);
+			if (!scope) throw new Error("Unknown managed session");
+			return AbortSignal.any([closing.signal, binding.leaseSignal(scope)]);
+		},
 		batch: batch
 			? {
 					family: binding.scope.family,
@@ -175,7 +180,7 @@ export function createManagedDesktopProject(
 			return {
 				...group,
 				async close() {
-					closed = true;
+					closing.abort();
 					await drained;
 					await group.close();
 				},

@@ -110,6 +110,10 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		this.project.assertBatchSelection(sessionId, sourcePath, modelKey, skillName);
 	}
 
+	managedHistorySignal(sessionId: string) {
+		return this.project?.historySignal?.(sessionId);
+	}
+
 	async readDesktopHistoryTail(path: string, limit: number) {
 		return this.project?.readHistory(path, limit);
 	}

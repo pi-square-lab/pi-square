@@ -6,6 +6,8 @@ import type { HistoryEntry, HistoryWindowVersion, TurnFileChangesRecord } from "
 export interface SessionViewerSnapshot {
 	readonly history: HistoryEntry[];
 	readonly todoItems?: readonly TodoItem[];
+	/** 旧授权失效或无法核实，清空已有内容，不能按空会话处理。 */
+	readonly unavailable?: true;
 }
 
 export function conversationAssistantMessageId(turnId: string, segment: number): string {

@@ -42,6 +42,8 @@ export interface DesktopDurableProject
 		acceptsSelection(sourcePath: string, modelKey?: string, skillName?: string): boolean;
 	};
 	resolveScope(sessionId: string): DurableProcessScope | undefined;
+	/** 只通知已签发的读取租约失效，不以持有信号代替查权。 */
+	historySignal?(sessionId: string): AbortSignal;
 	/** 配置必须由产品绑定确认，不能将未知 Profile、工具或策略直接丢弃后执行。 */
 	acceptsAgent?(selection: NonNullable<SessionConfig["agent"]>, scope: DurableProcessScope): boolean;
 	/** 只创建新监督器；启动、失败回滚和关闭均由本组合根拥有。 */
@@ -327,6 +329,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		lookup: (path: string) => lookup(path, true),
 		scopeFor,
 		active: controller.activeFamilies,
+		historySignal: project.historySignal,
 		batchDirectory(id: string, workspace: string, parent: string) {
 			if (!project.batch) return parent;
 			if (

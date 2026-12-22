@@ -147,7 +147,7 @@ export class DesktopConversationService {
 	constructor(
 		private readonly runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "resolveManagedSession">>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
-			Partial<Pick<ConversationOwnershipCatalogPort, "getOwner">>,
+			Partial<Pick<ConversationOwnershipCatalogPort, "getOwner" | "onClaim">>,
 		private readonly ensureOwnershipReady?: () => Promise<void>,
 		/** Agent 目录读取口，仅为单测可注入而外露；缺省走主进程共享的 agentTeamStore。 */
 		private readonly readAgentTeamDocument: () => Promise<AgentTeamDocument> = () => agentTeamStore.read(),
@@ -452,11 +452,20 @@ export class DesktopConversationService {
 			if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) return;
 			throw error;
 		}
-		await this.ensureOwnershipReady?.();
-		if (this.ownershipCatalog && !(await this.ownershipCatalog.filterUserSessions([{ path }])).length) return;
+		if (!(await this.isUserSession(path))) return;
 		const access = await this.runtime.resolveSessionAccess(path);
 		if (access?.resume || access?.readHistory) allowProjectRoot(project);
 		return access;
+	}
+
+	/** 子会话、IM 与旧 JSONL 不一定属于项目根，但同样不能暴露 Team 会话。 */
+	async isUserSession(path: string) {
+		await this.ensureOwnershipReady?.();
+		return !this.ownershipCatalog || (await this.ownershipCatalog.filterUserSessions([{ path }])).length > 0;
+	}
+
+	onTeamClaim(path: string, listener: () => void) {
+		return this.ownershipCatalog?.onClaim?.(path, listener);
 	}
 
 	async listSessions(cwd: string): Promise<DesktopSessionHistoryInfo[]> {

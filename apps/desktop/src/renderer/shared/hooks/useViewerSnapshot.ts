@@ -1,3 +1,4 @@
+import { i18n } from "@shared/i18n";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
 import { useEffect, useState } from "react";
 import type { SessionViewerSnapshot } from "../../../shared/history-window";
@@ -24,14 +25,22 @@ export function useViewerSnapshot(file: string | undefined) {
 		let unsubscribe: (() => void) | undefined;
 		async function load(path: string, retry: number) {
 			let receivedUpdate = false;
+			let retired = false;
 			try {
 				// 先监听再读初始记录；消息与待办必须同时来自同一份快照。
 				const dispose = await window.tengen.session.subscribeViewer(path, (snapshot) => {
-					if (signal.aborted) return;
+					if (signal.aborted || retired) return;
 					receivedUpdate = true;
+					if (snapshot.unavailable) {
+						retired = true;
+						unsubscribe?.();
+						unsubscribe = undefined;
+						setResult({ file: path, attempt, error: i18n.t("chat:sessionViewer.error.unavailable") });
+						return;
+					}
 					setResult({ file: path, attempt, snapshot });
 				});
-				if (signal.aborted) return dispose();
+				if (signal.aborted || retired) return dispose();
 				unsubscribe = dispose;
 				const snapshot = await window.tengen.session.openViewer(path);
 				if (signal.aborted || receivedUpdate) return;
@@ -44,7 +53,12 @@ export function useViewerSnapshot(file: string | undefined) {
 					timer = window.setTimeout(() => void load(path, retry + 1), FILE_RETRIES[retry]);
 					return;
 				}
-				setResult({ file: path, attempt, error: error instanceof Error ? error.message : String(error) });
+				const message = path.toLowerCase().endsWith(".jsonl")
+					? error instanceof Error
+						? error.message
+						: String(error)
+					: i18n.t("chat:sessionViewer.error.unavailable");
+				setResult({ file: path, attempt, error: message });
 			}
 		}
 		void waitForCommittedPaint({ signal }).then(() => {
