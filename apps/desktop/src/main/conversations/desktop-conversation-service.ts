@@ -417,11 +417,16 @@ export class DesktopConversationService {
 	}
 
 	/** 工作空间已知目标路径；只探测同一目录下的用户会话，不为恢复一行重建整个项目的摘要。 */
-	async resolveSessionAccess(cwd: string, sessionPath: string): Promise<RuntimeSessionAccess | undefined> {
+	async resolveSessionAccess(
+		cwd: string,
+		sessionPath: string,
+		expectedManagedId?: string,
+	): Promise<RuntimeSessionAccess | undefined> {
 		if ((!isSshProjectUri(cwd) && !isAbsolute(cwd)) || !isAbsolute(sessionPath)) return;
 		const project = normalizeProjectCwd(cwd, resolve);
 		const path = resolve(sessionPath);
 		const managed = !path.endsWith(".jsonl") ? await this.runtime.resolveManagedSession?.(sessionPath) : undefined;
+		if (expectedManagedId !== undefined && (managed?.id !== expectedManagedId || managed.path !== path)) return;
 		if (!path.endsWith(".jsonl") && (!managed || managed.cwd !== project || !managed.agentId)) return;
 		const directory = managed ? dirname(dirname(managed.familyPath)) : dirname(path);
 		const roots = resolveDesktopRuntimeSessionRoots().filter(

@@ -117,6 +117,11 @@ describe("DesktopConversationService session access", () => {
 		});
 		resume = true;
 		expect(await service.resolveSessionAccess(join(cwd, "other"), path)).toBeUndefined();
+		expect(await service.resolveSessionAccess(cwd, path, "previous")).toBeUndefined();
+		expect(await service.resolveSessionAccess(cwd, path, "worker")).toMatchObject({
+			readHistory: true,
+			resume: true,
+		});
 		expect(opened.size).toBe(0);
 		expect(await service.openSession(path, "sandbox", "interactive")).toMatchObject({
 			sessionId: "worker",

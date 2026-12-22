@@ -1598,6 +1598,8 @@ it.each([
 );
 
 function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemoteDeviceHub) {
+	const projects = [{ cwd, name: "project" }];
+	const teamPaths = new Set<string>();
 	const terminal: { key: string | undefined; result: string }[] = [];
 	const events: unknown[] = [];
 	const unused = async (): Promise<never> => {
@@ -1605,9 +1607,11 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemote
 	};
 	const mirror = new DesktopRemoteMirror({
 		runtime,
-		conversations: new conversationServices.DesktopConversationService(runtime),
+		conversations: new conversationServices.DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => rows.filter((row) => !teamPaths.has(row.path)),
+		}),
 		questions: new DesktopUserQuestionBroker(),
-		listProjects: async () => [{ cwd, name: "project" }],
+		listProjects: async () => projects,
 		listSkills: async () => [],
 		conversationCwd: join(root, "conversation"),
 		conversationLabel: "Conversation",
@@ -1635,8 +1639,41 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemote
 	onTestFinished(() => mirror.stop());
 	const request = (method: RemoteRequest["method"], sessionId?: string, payload?: RemoteRequest["payload"]) =>
 		mirror.handleRequest({ type: "request", requestId: "r", method, sessionId, payload });
-	return { mirror, request, events, terminal };
+	return { mirror, request, events, terminal, projects, teamPaths };
 }
+
+it("受管项目退出手机目录或转交 Team 后，旧键不能继续打开和交付历史", async () => {
+	const { workspace: cwd, open, calls } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	expect((await session.prompt("original")).status).toBe("completed");
+	const { mirror, request, projects, teamPaths } = mirrorFor(runtime, cwd);
+	await mirror.start();
+	const [row] = readSessionSummaries(await request("session.list"));
+	await request("session.open", row.id);
+	const project = projects.pop()!;
+	await expect.soft(request("session.open", row.id)).rejects.toMatchObject({ code: "not_found" });
+	await expect.soft(request("session.history", row.id)).rejects.toMatchObject({ code: "not_found" });
+	projects.push(project);
+	const read = runtime.readDesktopHistory.bind(runtime);
+	const inFlight = vi.spyOn(runtime, "readDesktopHistory").mockImplementationOnce(async (path) => {
+		const result = await read(path);
+		teamPaths.add(path);
+		return result;
+	});
+	await expect.soft(request("session.history", row.id)).rejects.toMatchObject({ code: "not_found" });
+	inFlight.mockRestore();
+	expect(teamPaths.has(session.sessionPath!)).toBe(true);
+	await expect.soft(request("session.history", row.id, { limit: 1 })).rejects.toMatchObject({ code: "not_found" });
+	teamPaths.clear();
+	expect(await request("session.history", row.id)).toMatchObject({
+		entries: [{ text: "original" }, { text: "result-1" }],
+	});
+	expect(calls).toHaveLength(1);
+}, 30000);
 
 it("手机打开受管历史后收到桌面正常和失败终态各一次，随后释放旁观订阅", async () => {
 	const { workspace: cwd, open, calls, failures } = await fixture();
@@ -1945,6 +1982,7 @@ it("手机在桌面推理中途接入和重连，旁观不授予交互权，中�
 			{ key, result: "aborted" },
 		]);
 		expect(first.terminal).toEqual([]);
+		await expect(second.request("session.abort", key)).rejects.toMatchObject({ code: "not_found" });
 		expect(second.mirror.diagnostics().liveSessionCount).toBe(0);
 		expect(calls).toHaveLength(1);
 	} finally {

@@ -13,7 +13,6 @@ import type {
 	RemoteSessionSummary,
 	RemoteSkillOption,
 	RemoteToolEvent,
-	RemoteTranscriptEntry,
 	RemoteUploadKind,
 } from "@tengen/remote-control";
 import { REMOTE_MAX_UPLOAD_BYTES } from "@tengen/remote-control";
@@ -268,7 +267,7 @@ export class DesktopRemoteMirror {
 			case "session.history": {
 				const handle = this.requireHandle(request.sessionId);
 				const payload = asRecord(request.payload);
-				const page = pageTranscript(await this.historyFor(handle, payload), payload);
+				const page = pageTranscript(toTranscript(await this.historyFor(handle, payload)), payload);
 				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle) };
 			}
 			case "session.prompt": {
@@ -343,7 +342,7 @@ export class DesktopRemoteMirror {
 			}
 			case "session.abort": {
 				const handle = this.requireHandle(request.sessionId);
-				if (!handle.sessionId || this.options.runtime.getSessionPath(handle.sessionId) !== handle.path)
+				if (!handle.sessionId || !this.isCurrentHandle(handle, handle.sessionId) || !this.isRunning(handle))
 					throw new RemoteOperationError("not_found", "Session is not attached");
 				await this.options.runtime.abort(handle.sessionId);
 				return { aborted: true };
@@ -364,7 +363,7 @@ export class DesktopRemoteMirror {
 				if (typeof toolCallId !== "string" || !toolCallId) {
 					throw new RemoteOperationError("invalid_frame", "toolCallId is required");
 				}
-				return findToolResult(await this.readHistory(handle), toolCallId);
+				return findToolResult(await this.historyFor(handle), toolCallId);
 			}
 			case "action.run":
 				if (!this.options.actions) throw new RemoteOperationError("not_found", "Action is not offered to phones");
@@ -533,9 +532,10 @@ export class DesktopRemoteMirror {
 		this.summariesCache = undefined;
 	}
 
-	private requireHandle(key: string | undefined): SessionHandle {
+	private requireHandle(key: string | undefined, expected?: SessionHandle): SessionHandle {
 		const handle = key ? this.handles.get(key) : undefined;
-		if (!handle) throw new RemoteOperationError("not_found", "Desktop session was not found");
+		if (!handle || (expected && expected !== handle))
+			throw new RemoteOperationError("not_found", "Desktop session was not found");
 		if (handle.sessionId) {
 			const path = this.options.runtime.getSessionPath(handle.sessionId);
 			if (path !== undefined && path !== handle.path) {
@@ -570,25 +570,44 @@ export class DesktopRemoteMirror {
 		return await this.summaryFor(handle);
 	}
 
+	// 同一路径重连可得到相同的公开键，异步回执仍须属于原句柄与原目录项。
+	private checkHandle(handle: SessionHandle, original: SessionHandle): void {
+		this.requireHandle(original.key, handle);
+		if (
+			handle.path !== original.path ||
+			handle.catalogId !== original.catalogId ||
+			handle.cwd !== original.cwd ||
+			handle.projectCwd !== original.projectCwd
+		)
+			throw new RemoteOperationError("not_found", "Session is no longer tracked");
+	}
+
+	private async verifyHistoryAccess(handle: SessionHandle, original: SessionHandle): Promise<void> {
+		this.checkHandle(handle, original);
+		const { catalogId, path, cwd, projectCwd } = original;
+		if (path.toLowerCase().endsWith(".jsonl")) return;
+		// 归档项目仍可能在桌面历史根中；先查活动项目，再按原目录 ID 复核 Team 归属和租约。
+		if (
+			!catalogId ||
+			(projectCwd !== this.options.conversationCwd &&
+				!(await this.options.listProjects()).some((project) => project.cwd === projectCwd)) ||
+			!(await this.options.conversations.resolveSessionAccess?.(cwd, path, catalogId))?.readHistory
+		)
+			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+	}
+
 	// 两端都先 open 再拉历史。查看只查已授权目录，不执行交互式重开，也不固定旁观订阅。
 	private async openManagedHistory(handle: SessionHandle) {
 		const { conversations, runtime } = this.options;
-		const { catalogId, path, cwd, projectCwd } = handle;
-		if (!catalogId || !conversations.resolveSessionAccess)
-			throw new RemoteOperationError("not_found", "Desktop session was not found");
+		const original = { ...handle };
+		const { catalogId, path, cwd, projectCwd } = original;
 		const entry = (await conversations.listSessions(projectCwd)).find(
 			(row) => row.id === catalogId && row.path === path && row.cwd === cwd,
 		);
-		if (
-			!entry?.access.readHistory ||
-			!(await conversations.resolveSessionAccess(cwd, path))?.readHistory ||
-			this.handles.get(handle.key) !== handle ||
-			handle.path !== path ||
-			handle.catalogId !== catalogId ||
-			handle.cwd !== cwd ||
-			handle.projectCwd !== projectCwd
-		)
+		if (!catalogId || !entry?.access.readHistory)
 			throw new RemoteOperationError("not_found", "Desktop session was not found");
+		await this.verifyHistoryAccess(handle, original);
+		this.checkHandle(handle, original);
 		const running = new Set(runtime.getRunningSessionPaths());
 		if (running.has(path)) {
 			if (runtime.getSessionPath(catalogId) !== path)
@@ -668,7 +687,9 @@ export class DesktopRemoteMirror {
 		if (bytes.byteLength === 0 || bytes.byteLength > REMOTE_MAX_UPLOAD_BYTES) {
 			throw new RemoteOperationError("invalid_frame", "upload is empty or too large");
 		}
+		const original = { ...handle };
 		const path = await this.options.saveUpload(handle.key, { kind, name, mimeType, bytes });
+		this.checkHandle(handle, original);
 		this.dropStaleUploads();
 		const uploadId = randomUUID();
 		this.uploads.set(uploadId, { sessionKey: handle.key, ref: { kind, path }, at: this.now() });
@@ -1133,21 +1154,30 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private async historyFor(handle: SessionHandle, request: Record<string, unknown>): Promise<RemoteTranscriptEntry[]> {
+	private async historyFor(
+		handle: SessionHandle,
+		request?: Record<string, unknown>,
+	): Promise<readonly HistoryEntry[]> {
+		const original = { ...handle };
 		const { runtime } = this.options;
-		const limit = transcriptPageLimit(request.limit);
+		const limit = transcriptPageLimit(request?.limit);
+		let history: readonly HistoryEntry[] | undefined;
 		if (
 			limit !== undefined &&
-			typeof request.before !== "string" &&
+			typeof request?.before !== "string" &&
 			runtime.readDesktopHistoryTail &&
 			(!handle.path.toLowerCase().endsWith(".jsonl") ||
 				(!handle.sessionId && !runtime.getRunningSessionPaths().includes(handle.path)))
 		) {
 			// A rejected read must propagate. Only a successful but insufficient suffix allows a full read.
 			const tail = await runtime.readDesktopHistoryTail(handle.path, limit + 1);
-			if (tail && canPageTranscriptTail(tail, limit)) return toTranscript(tail);
+			this.checkHandle(handle, original);
+			if (tail && canPageTranscriptTail(tail, limit)) history = tail;
 		}
-		return toTranscript(await this.readHistory(handle));
+		history ??= await this.readHistory(handle);
+		await this.verifyHistoryAccess(handle, original);
+		this.checkHandle(handle, original);
+		return history;
 	}
 
 	private async readHistory(handle: SessionHandle): Promise<HistoryEntry[]> {

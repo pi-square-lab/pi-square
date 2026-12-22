@@ -122,10 +122,12 @@ class FakeRuntime implements RemoteMirrorRuntime {
 function harness({
 	beforeList,
 	beforeCreate,
+	beforeUpload,
 	onEmit,
 }: {
 	beforeList?: (cwd: string) => Promise<void>;
 	beforeCreate?: () => Promise<void>;
+	beforeUpload?: () => Promise<void>;
 	onEmit?: (name: RemoteEventName) => void;
 } = {}) {
 	const runtime = new FakeRuntime();
@@ -227,6 +229,7 @@ function harness({
 		},
 		deviceStatus: () => ({ deviceName: "MacBook", lanEndpoints: [], relayEnabled: true, runningSessionCount: 0 }),
 		saveUpload: async (sessionKey, upload) => {
+			await beforeUpload?.();
 			uploads.push({ sessionKey, kind: upload.kind, name: upload.name, bytes: upload.bytes.byteLength });
 			return `/uploads/${uploads.length}/${upload.name}`;
 		},
@@ -946,6 +949,82 @@ describe("DesktopRemoteMirror", () => {
 			broker.answer("q-live", { cancelled: true, answers: [] });
 			mirror.stop();
 		}
+	});
+
+	it.each(["tail", "history", "tool", "upload"])("同键重连后拒绝旧镜像迟到的 %s 回执", async (kind) => {
+		let release!: () => void;
+		let enter!: () => void;
+		const barrier = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const entered = new Promise<void>((resolve) => {
+			enter = resolve;
+		});
+		const delay = async () => {
+			enter();
+			await barrier;
+		};
+		const { mirror, request, runtime } = harness({ beforeUpload: delay });
+		let fullReads = 0;
+		Object.assign(runtime, {
+			async readDesktopHistoryTail() {
+				await delay();
+				return [];
+			},
+			async readDesktopHistory(): Promise<HistoryEntry[]> {
+				fullReads++;
+				await delay();
+				return [
+					{
+						type: "message",
+						message: {
+							role: "toolResult",
+							toolName: "read",
+							toolCallId: "op",
+							content: [{ type: "text", text: "previous" }],
+							isError: false,
+							timestamp: 1,
+						},
+					},
+				];
+			},
+		});
+		await mirror.start();
+		await request("session.list");
+		const key = keyForPath(PROJECT_PATH);
+		const pending =
+			kind === "upload"
+				? request("session.upload", { kind: "file", name: "notes.txt", data: "YQ==" }, key)
+				: kind === "tool"
+					? request("tool.result", { toolCallId: "op" }, key)
+					: request("session.history", kind === "tail" ? { limit: 1 } : {}, key);
+		await entered;
+		mirror.stop();
+		await mirror.start();
+		await request("session.list");
+		release();
+		await expect(pending).rejects.toMatchObject({ code: "not_found" });
+		if (kind === "tail") expect(fullReads).toBe(0);
+		expect(await request("tool.result", { toolCallId: "op" }, key)).toMatchObject({ result: "previous" });
+		mirror.stop();
+	});
+
+	it("旁观结束后原会话仍在桌面打开，不能对空闲会话报告中止成功", async () => {
+		const { mirror, runtime, request } = harness();
+		await mirror.start();
+		await request("session.list");
+		runtime.setRunning(PROJECT_PATH, "rt-work", true);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(mirror.diagnostics().liveSessionCount).toBe(1);
+		runtime.setRunning(PROJECT_PATH, "rt-work", false);
+		runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_end", turnId: "done" });
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(mirror.diagnostics().liveSessionCount).toBe(0);
+		await expect(request("session.abort", undefined, keyForPath(PROJECT_PATH))).rejects.toMatchObject({
+			code: "not_found",
+		});
+		expect(runtime.aborted).toEqual([]);
+		mirror.stop();
 	});
 
 	it("会话创建回执在断连后到达，不在下一代恢复订阅", async () => {
