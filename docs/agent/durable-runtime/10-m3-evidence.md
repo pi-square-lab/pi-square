@@ -485,6 +485,14 @@ pnpm run test:changed --base origin/dev
 - 复审对照：退出测试第 40 行自动化投递在退休后仍等待；[事件队列](../../../apps/im-gateway/internal/hostclient/local/session_failure_test.go)第 114 行前 256 条无人消费时，进程退出后读取协程仍无法结束；[状态反应](../../../apps/im-gateway/internal/bridge/attachment_test.go)第 83 行已取消仍启动三次平台调用；[目标提议](../../../apps/im-gateway/internal/hostproto/writer_test.go)第 23 行写锁前退休仍写出。现投递收到连接取消，读者可在退出后解除阻塞，正常运行仍保留背压，旧连接不新建终态反应或交付等待写锁的目标。已交给平台或管道的请求不承诺撤回，不保证不响应取消的第三方 SDK 及时退出。
 - Windows 上原 [7 项子进程测试](../../../apps/im-gateway/internal/hostclient/local/client_test.go)全部跳过，改用原生二进制和 `BinPrefixArgs` 后全部通过。另用仓库编译入口生成当前 CLI，原[真实 Agent 测试](../../../apps/im-gateway/internal/hostclient/local/real_agent_acceptance_test.go)第 108 行因本地替身只接受旧根路径而返回 404；按现有版本规则改为 `/v1/responses`。本地 SSE 下真实读文件与附件两种流程各三次 HTTP，关闭后按原 JSONL 重开并续问，交锁成功。附件由 Go 网关原桥交给本地替身，校验实际文件和接收者，第二轮仍保留平台回执，共交付一份。开启这两项后，`cmd/im-gateway`、`router`、`bridge`、`hostclient`、`hostclient/local`、`hostproto`、`command` 七包 `go test -race` 及 `go vet` 通过。这是默认 Kernel 的跨进程对照，未给受管文本 Worker 新增附件或记忆授权。
 
+## 桌面 IM 侧车换代
+
+以 `c4231b4b` 为对照。[桌面宿主与侧车测试](../../../apps/desktop/src/main/im-host/sidecar-automation-delivery.test.ts)使用真实 `ImHost`、`SidecarManager`、路由更新和 NDJSON 读写；以同 PID、不同对象的子进程及独立管道模拟换代，配置存储、模型探测、代理和外部进程均为替身。未使用真实 IM 账号。
+
+- 初次复现时第 168、186、187、203 行：停止中的旧目标、旧握手和路径被采纳，迟到失败回执或退出抢先结算新请求，旧错误使新网关离线；并发重配在退出前已出现第二个进程。第 226、237 行：退出与重启并发会复活网关，强制停止未获退出确认仍可重启。现按进程对象隔离事件，停止中只允许日志和原在途回执，未确认不补发。重配等待原进程退出，无法核实则不启动新进程。
+- 追加复现时第 307、335、376、386、403、420、431、504 行：重开丢失聊天映射，代理、模型检查或初始化晚于停用或退出返回后仍启动；退避可能复活旧渠道；凭据保存或装配失败造成渠道错配；解绑后自动重启仍使用旧应用 ID。现每次握手重读宿主已应用的路由与绑定。退出不以 PID 为前提，启动前取消旧退避。保存失败不发布新渠道，配置回写为尽力恢复，不承诺跨文件原子性。
+- IM 与退出 10 文件 104 项通过；`check:quick`、`check`、`test:impact` 直接 27、关联 294 测试次通过，2 次跳过，覆盖有交集。仅验证已收到且已应用的路由，不保证找回进程退出时仍在管道里的帧；不改变 IM 状态格式、受管文本能力或默认 Kernel。
+
 ## CLI 受管创建复查
 
 `0b068b82` 分支回归在 [CLI 合同](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)原第 343 行出现一次 `ENOENT`，轮次完成但预期文件不存在。隔离重跑未复现。Windows 同盘 2500 次关闭前后修订对照、2000 次受管独占写入均无异常，60000 次父子时钟采样差值为 0 或 1 ms。无法据此确定根因。`9f75f0a5` 先核对实际审批及该次 `call_3` 工具结果再检查文件，不放宽授权、时限或修订检查。增强断言后的分支复跑覆盖 494 路径、28 批，747 文件次和 5723 测试次通过，4 文件次和 65 测试次跳过，批次有交集；不覆盖此后网关换代改动。

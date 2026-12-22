@@ -260,6 +260,9 @@ export class ImHost {
 	private state: ImStateFile = { version: 3, sessions: [] };
 
 	private manager: SidecarManager;
+	private startupGeneration = 0;
+	private configRequest = 0;
+	private quitting = false;
 	private binaryPath?: string;
 
 	// Wechat bind subscribers. Multiple renderer windows may subscribe;
@@ -519,6 +522,7 @@ export class ImHost {
 	/** One-time bootstrap on app.whenReady. Loads disk state and (if
 	 * enabled and credentials present) starts the sidecar. */
 	async bootstrap(): Promise<void> {
+		if (this.quitting) return;
 		try {
 			this.config = loadImConfig();
 		} catch {
@@ -536,9 +540,7 @@ export class ImHost {
 		}
 		this.syncDeliveryChatStatus();
 
-		if (this.config.enabled && this.hasRequiredCredentials()) {
-			await this.startSidecar();
-		}
+		await this.applyRuntimeConfig();
 	}
 
 	// =========================================================================
@@ -811,6 +813,8 @@ export class ImHost {
 	 * awaiting_bind, ready for the next scan.
 	 */
 	async clearChannel(transport: ImTransportSelector): Promise<{ ok: boolean; error?: string }> {
+		if (this.quitting) return { ok: false };
+		this.configRequest++;
 		const descriptor = getImChannelDescriptor(transport);
 		const isActive = this.config.transport === transport;
 
@@ -854,18 +858,7 @@ export class ImHost {
 		this.persistState();
 		this.syncDeliveryChatStatus();
 
-		if (!isActive) {
-			return { ok: true };
-		}
-		if (this.config.enabled && this.hasRequiredCredentials()) {
-			if (this.manager.getCurrentChild()) {
-				await this.manager.applyConfig(this.buildSidecarConfig());
-			}
-		} else {
-			await this.manager.stop();
-			this.statusStore.patch({ transport: "offline", lastError: undefined });
-		}
-		return { ok: true };
+		return { ok: !isActive || (await this.applyRuntimeConfig()) };
 	}
 
 	/** Subscribe to signal link-flow events. Returns an unsubscribe fn. */
@@ -945,6 +938,8 @@ export class ImHost {
 	}
 
 	async setConfig(payload: SetConfigPayload): Promise<SetConfigResult> {
+		if (this.quitting) return { ok: false };
+		const request = ++this.configRequest;
 		// Build the next config, preserving fields the payload didn't
 		// touch. The transport selector defaults to whatever was in the
 		// previous config so callers can update enabled / feishu without
@@ -1022,6 +1017,7 @@ export class ImHost {
 				return { ok: false, error: "请先在「对话模型」里选择 IM 桥接使用的模型" };
 			}
 			const probe = await this.probeAgentModel(nextConfig.agentModel);
+			if (request !== this.configRequest) return { ok: false };
 			if (!probe.ok) {
 				return { ok: false, error: `模型连通性检查失败：${probe.error ?? "未知错误"}` };
 			}
@@ -1051,45 +1047,40 @@ export class ImHost {
 			nextCreds.discord = { botToken: payload.discord.botToken ?? "" };
 		}
 
-		this.config = nextConfig;
-		this.credentials = nextCreds;
-
 		try {
-			saveImConfig(this.config);
+			saveImConfig(nextConfig);
 		} catch (err) {
 			return { ok: false, error: `save config failed: ${(err as Error).message}` };
 		}
-		let mode: "plaintext" = "plaintext";
+		let mode: "plaintext";
 		try {
-			mode = saveCredentials(this.credentials).mode;
+			mode = saveCredentials(nextCreds).mode;
 		} catch (err) {
+			// 不让未保存的渠道接管旧进程。尽力恢复上次配置，两个文件并非原子事务。
+			try {
+				saveImConfig(this.config);
+			} catch (rollback) {
+				this.appendLog("error", `restore IM config failed: ${(rollback as Error).message}`);
+			}
 			return { ok: false, error: `save credentials failed: ${(err as Error).message}` };
 		}
-
+		this.config = nextConfig;
+		this.credentials = nextCreds;
+		const applying = this.applyRuntimeConfig();
 		this.syncDeliveryChatStatus();
-
-		// Apply runtime change.
-		if (this.config.enabled && this.hasRequiredCredentials()) {
-			if (this.manager.getCurrentChild()) {
-				await this.manager.applyConfig(this.buildSidecarConfig());
-			} else {
-				await this.startSidecar();
-			}
-		} else {
-			await this.manager.stop();
-			this.statusStore.patch({ transport: "offline", lastError: undefined });
-		}
-
-		return { ok: true, mode };
+		return { ok: (await applying) && request === this.configRequest, mode };
 	}
 
 	async restart(): Promise<void> {
 		if (this.config.enabled && this.hasRequiredCredentials()) {
-			await this.manager.restart();
+			await this.applyRuntimeConfig();
 		}
 	}
 
 	async shutdownForQuit(): Promise<void> {
+		this.quitting = true;
+		this.configRequest++;
+		this.startupGeneration++;
 		await this.manager.shutdownForQuit();
 	}
 
@@ -1328,8 +1319,9 @@ export class ImHost {
 	 * "cannot reach the platform" report can be told apart from a bad
 	 * credential at a glance.
 	 */
-	private async refreshProxyEnv(): Promise<void> {
+	private async refreshProxyEnv(generation: number): Promise<void> {
 		const resolved = await resolveSidecarProxyEnv(electronProxyResolver);
+		if (this.startupGeneration !== generation) return;
 		this.proxyEnv = resolved.env;
 		if (resolved.source === "system") {
 			this.appendLog("info", `sidecar proxy: following system proxy ${resolved.proxy}`);
@@ -1358,20 +1350,35 @@ export class ImHost {
 		return this.state.sessions.map((s) => ({ ...s }));
 	}
 
-	private async startSidecar(): Promise<void> {
+	private async applyRuntimeConfig(): Promise<boolean> {
+		if (this.quitting) return false;
+		const generation = ++this.startupGeneration;
+		const refreshProxy = !this.manager.getCurrentChild();
+		// 先封存旧进程和退避定时器。装配失败时也不能让旧进程继续接收新渠道的消息。
+		const stopped = this.manager.stop();
 		try {
-			await this.refreshProxyEnv();
-			const cfg = this.buildSidecarConfig();
+			if (!this.config.enabled || !this.hasRequiredCredentials()) {
+				await stopped;
+				if (generation !== this.startupGeneration) return false;
+				this.statusStore.patch({ transport: "offline", lastError: undefined });
+				return true;
+			}
+			await Promise.all([stopped, refreshProxy && this.refreshProxyEnv(generation)]);
+			if (generation !== this.startupGeneration) return false;
+			const started = this.manager.start(() => this.buildSidecarConfig());
 			this.statusStore.patch({ transport: "connecting", lastError: undefined });
-			await this.manager.start(cfg);
+			await started;
+			return generation === this.startupGeneration;
 		} catch (err) {
+			if (this.startupGeneration !== generation) return false;
 			const msg = (err as Error).message;
 			this.statusStore.patch({
 				transport: "error",
 				lastError: msg,
 				lastErrorAt: new Date().toISOString(),
 			});
-			this.appendLog("error", `start sidecar failed: ${msg}`);
+			this.appendLog("error", `apply sidecar config failed: ${msg}`);
+			return false;
 		}
 	}
 

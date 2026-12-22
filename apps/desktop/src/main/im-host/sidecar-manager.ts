@@ -237,7 +237,9 @@ type ManagerState =
 
 export class SidecarManager {
 	private state: ManagerState = { kind: "idle" };
-	private currentConfig?: SidecarConfig;
+	private readConfig?: () => SidecarConfig;
+	private generation = 0;
+	private stopping?: Promise<void>;
 	private restartAttempts = 0;
 	private readonly hooks: SidecarHooks;
 	private readonly readyTimeoutMs: number;
@@ -260,32 +262,14 @@ export class SidecarManager {
 	}
 
 	/**
-	 * Spawn the sidecar with the given configuration. If a sidecar is
-	 * already running it will be replaced. Idempotent on identical calls.
+	 * 每次启动都读取宿主已应用的最新绑定与路由，避免退避重启恢复旧账号。
+	 * 并发重配共享退出确认，只有最后一次选择可以启动。
 	 */
-	async start(config: SidecarConfig): Promise<void> {
-		this.currentConfig = config;
+	async start(readConfig: () => SidecarConfig): Promise<void> {
+		const generation = ++this.generation;
+		this.readConfig = readConfig;
 		await this.stopInternal();
-		this.restartAttempts = 0;
-		this.spawn();
-	}
-
-	/**
-	 * Reapply runtime configuration. Credential / transport / conversation
-	 * cwd changes always restart the sidecar — the gateway no longer has a
-	 * soft "runtime update" path (project list is gone, see ADR-0004).
-	 */
-	async applyConfig(next: SidecarConfig): Promise<void> {
-		this.currentConfig = next;
-		await this.stopInternal();
-		this.restartAttempts = 0;
-		this.spawn();
-	}
-
-	/** Manual restart triggered by the UI. Resets backoff. */
-	async restart(): Promise<void> {
-		if (!this.currentConfig) return;
-		await this.stopInternal();
+		if (generation !== this.generation) return;
 		this.restartAttempts = 0;
 		this.spawn();
 	}
@@ -314,17 +298,16 @@ export class SidecarManager {
 
 	/** Permanently stop the sidecar. */
 	async stop(): Promise<void> {
+		this.generation++;
+		this.readConfig = undefined;
 		await this.stopInternal();
-		this.currentConfig = undefined;
-		this.state = { kind: "idle" };
 	}
 
 	/**
-	 * Force-kill any running sidecar synchronously and wait briefly for
-	 * exit. Used from before-quit, where we cannot await timers.
+	 * Retire any pending restart and wait for the current sidecar to exit.
 	 */
 	async shutdownForQuit(): Promise<void> {
-		await this.stopInternal();
+		await this.stop();
 	}
 
 	/** Backoff timer expired or fatal latch was tripped. */
@@ -340,8 +323,10 @@ export class SidecarManager {
 	// =========================================================================
 
 	private spawn(): void {
-		if (!this.currentConfig) return;
-		const cfg = this.currentConfig;
+		if (!this.readConfig) return;
+		const generation = this.generation;
+		const cfg = this.readConfig();
+		if (generation !== this.generation) return;
 
 		let child: ChildProcess;
 		try {
@@ -356,22 +341,22 @@ export class SidecarManager {
 		}
 
 		if (!child.pid) {
+			// Node 可能在未取得 PID 后异步报告同一次启动失败。
+			child.once("error", (err) =>
+				this.hooks.onLog?.({
+					type: EVENT_LOG,
+					level: "error",
+					msg: `spawn error: ${err.message}`,
+					time: new Date().toISOString(),
+				}),
+			);
 			this.handleSpawnFailure("spawn returned no pid");
 			return;
 		}
 
-		this.hooks.onSpawned?.(child.pid);
-
 		const readyTimer = setTimeout(() => {
 			if (this.state.kind === "spawning" && this.state.child === child) {
-				// Timed out waiting for ready: kill child and treat as
-				// failure.
-				try {
-					child.kill();
-				} catch {
-					// ignore
-				}
-				this.handleSpawnFailure(`ready event not received within ${this.readyTimeoutMs}ms`);
+				this.retireFailedChild(child, `ready event not received within ${this.readyTimeoutMs}ms`);
 			}
 		}, this.readyTimeoutMs);
 
@@ -380,7 +365,10 @@ export class SidecarManager {
 		// Wire up stdout / stderr / exit before sending init.
 		this.attachReaders(child);
 		child.on("exit", (code, signal) => this.handleExit(child, code, signal));
-		child.on("error", (err) => this.handleSpawnFailure(`spawn error: ${err.message}`));
+		child.on("error", (err) => this.retireFailedChild(child, `spawn error: ${err.message}`));
+		child.stdin?.on("error", (err) => this.retireFailedChild(child, `stdin error: ${err.message}`));
+		this.hooks.onSpawned?.(child.pid);
+		if (this.getCurrentChild() !== child) return;
 
 		// Now send the init frame. Stdin is set up in attachReaders via
 		// child.stdin reference.
@@ -551,11 +539,12 @@ export class SidecarManager {
 		if (child.stdout) {
 			const rl: Interface = createInterface({ input: child.stdout });
 			rl.on("line", (line) => {
-				this.handleEventLine(line);
+				if (this.getActiveChild() === child) this.handleEventLine(line);
 			});
 		}
 		if (child.stderr) {
 			child.stderr.on("data", (chunk: Buffer) => {
+				if (this.getActiveChild() !== child) return;
 				const text = chunk.toString("utf-8").trim();
 				if (text.length === 0) return;
 				// Treat stderr as a fatal log line; sidecar reserves
@@ -584,6 +573,9 @@ export class SidecarManager {
 			return;
 		}
 		if (!event) return;
+		// 停止中的实例仍可确认自己已经发送的结果，不再改变当前渠道与会话归属。
+		if (this.state.kind === "stopping" && event.type !== EVENT_AUTOMATION_DELIVERY_RESULT && event.type !== EVENT_LOG)
+			return;
 
 		switch (event.type) {
 			case EVENT_READY:
@@ -684,6 +676,19 @@ export class SidecarManager {
 		for (const settle of [...this.pendingAutomationDeliveries.values()]) settle({ reason: "unconfirmed" });
 	}
 
+	private retireFailedChild(child: ChildProcess, reason: string): void {
+		if (this.getCurrentChild() !== child) return;
+		const generation = this.generation;
+		void this.stopInternal().then(
+			() => {
+				if (this.generation === generation) this.handleSpawnFailure(reason);
+			},
+			() => {
+				if (this.generation === generation) this.hooks.onFatal?.(`${reason}; sidecar exit unconfirmed`);
+			},
+		);
+	}
+
 	private handleSpawnFailure(reason: string): void {
 		if (this.state.kind === "spawning") {
 			clearTimeout(this.state.readyTimer);
@@ -700,7 +705,13 @@ export class SidecarManager {
 		const idx = Math.min(this.restartAttempts - 1, this.backoffMs.length - 1);
 		const delay = this.backoffMs[idx] ?? 60_000;
 		const timer = setTimeout(() => {
-			this.spawn();
+			if (this.state.kind !== "backoff" || this.state.timer !== timer) return;
+			try {
+				this.spawn();
+			} catch (error) {
+				if (this.state.kind === "backoff" && this.state.timer === timer)
+					this.handleSpawnFailure(error instanceof Error ? error.message : String(error));
+			}
 		}, delay);
 		this.state = { kind: "backoff", timer };
 		this.hooks.onLog?.({
@@ -712,45 +723,38 @@ export class SidecarManager {
 	}
 
 	private handleExit(child: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
+		if (child !== this.getActiveChild()) return;
 		this.abandonPendingAutomationDeliveries();
+		const expected = this.state.kind === "stopping";
+		if (this.state.kind === "spawning") clearTimeout(this.state.readyTimer);
+		this.state = { kind: "idle" };
+		const generation = this.generation;
 		this.hooks.onExit?.(code, signal);
-
-		if (this.state.kind === "stopping") {
-			// Expected exit during a graceful stop — leave state alone;
-			// stopInternal's resolver will set it.
-			return;
-		}
-
-		if (this.state.kind === "spawning" && this.state.child === child) {
-			clearTimeout(this.state.readyTimer);
-		}
-		// Treat any unsolicited exit as a failure → backoff path.
+		if (expected || generation !== this.generation) return;
 		this.handleSpawnFailure(`process exited code=${code} signal=${signal}`);
 	}
 
-	private async stopInternal(): Promise<void> {
-		if (this.state.kind === "idle" || this.state.kind === "fatal") {
-			return;
-		}
-		if (this.state.kind === "backoff") {
-			clearTimeout(this.state.timer);
+	private stopInternal(): Promise<void> {
+		if (this.stopping) return this.stopping;
+		if (this.state.kind === "backoff") clearTimeout(this.state.timer);
+		if (this.state.kind === "spawning") clearTimeout(this.state.readyTimer);
+		const child = this.getActiveChild();
+		if (!child) {
 			this.state = { kind: "idle" };
-			return;
+			return Promise.resolve();
 		}
-
-		const child = this.state.kind === "spawning" || this.state.kind === "running" ? this.state.child : undefined;
-
-		if (this.state.kind === "spawning") {
-			clearTimeout(this.state.readyTimer);
-		}
-
-		if (!child || child.exitCode != null) {
-			this.state = { kind: "idle" };
-			return;
-		}
-
 		this.state = { kind: "stopping", child };
+		// 先封住业务回调再异步写关闭帧，重入的切换与退出等待同一个物理进程。
+		this.stopping = Promise.resolve()
+			.then(() => this.stopChild(child))
+			.finally(() => {
+				this.stopping = undefined;
+			});
+		return this.stopping;
+	}
 
+	private async stopChild(child: ChildProcess): Promise<void> {
+		if (this.getActiveChild() !== child) return;
 		// 1. Polite shutdown frame via stdin.
 		try {
 			this.writeFrame({ type: FRAME_SHUTDOWN });
@@ -781,11 +785,14 @@ export class SidecarManager {
 				} catch {
 					// ignore
 				}
-				await waitForExit(child, 1_000);
+				if (!(await waitForExit(child, 1_000))) {
+					this.abandonPendingAutomationDeliveries();
+					throw new Error("IM sidecar exit unconfirmed");
+				}
 			}
 		}
 
-		this.state = { kind: "idle" };
+		if (this.getActiveChild() === child) this.handleExit(child, child.exitCode, child.signalCode);
 	}
 
 	private writeFrame(frame: Parameters<typeof encodeFrame>[0]): void {
@@ -807,7 +814,7 @@ export class SidecarManager {
 }
 
 function waitForExit(child: ChildProcess, timeoutMs: number): Promise<boolean> {
-	if (child.exitCode != null) return Promise.resolve(true);
+	if (child.exitCode != null || child.signalCode != null) return Promise.resolve(true);
 	return new Promise((resolve) => {
 		const onExit = () => {
 			clearTimeout(timer);

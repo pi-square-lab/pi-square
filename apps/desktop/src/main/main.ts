@@ -901,13 +901,11 @@ setQuitCleanup(async () => {
 		}
 	}
 
-	const host = getImHost();
-	if (host.getStatus().sidecarPid) {
-		try {
-			await host.shutdownForQuit();
-		} catch (err) {
-			mainLog.error("im-host shutdown failed", err);
-		}
+	// 代理准备和崩溃退避期间还没有 PID，仍要取消待启动的网关。
+	try {
+		await getImHost().shutdownForQuit();
+	} catch (err) {
+		mainLog.error("im-host shutdown failed", err);
 	}
 	// 退出前统一释放共享 RuntimeHost 持有的所有 session 文件锁，
 	// 避免 .lock 残留，下次启动还要靠 stale-detection 才能回收。
