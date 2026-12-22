@@ -18,8 +18,7 @@ export interface ChatViewHeaderModel {
 
 export interface ChatViewModel {
 	cwd: string | null;
-	exporting: boolean;
-	exportTitle: string;
+	exportRequest?: { title: string; messages: readonly ChatConversationItem[] };
 	header: ChatViewHeaderModel;
 	isStreaming: boolean;
 	pendingLabel?: string;

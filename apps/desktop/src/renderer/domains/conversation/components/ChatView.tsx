@@ -161,13 +161,13 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 
 	return (
 		<DefaultChatView
-			messages={model.messages}
+			messages={model.exportRequest?.messages ?? model.messages}
 			workspace={workspace}
 			workSurface={model.workSurface}
 			rootClassName={model.rootClassName}
 			exportState={
-				model.exporting
-					? { title: model.exportTitle, participants, onFinished: actions.finishExport }
+				model.exportRequest
+					? { title: model.exportRequest.title, participants, onFinished: actions.finishExport }
 					: undefined
 			}
 		>

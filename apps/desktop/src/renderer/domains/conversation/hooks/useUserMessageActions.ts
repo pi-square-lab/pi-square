@@ -19,7 +19,7 @@ import { atom, getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { isUserImageFile } from "../services/chat-service";
-import { dispatchConversationFeed } from "../services/conversation-feed-store";
+import { dispatchConversationFeed, nextConversationHistoryRevision } from "../services/conversation-feed-store";
 import { canEditUserMessage, isEditingUserMessage, messageEditMode } from "../services/message-edit";
 import { readDurableItems } from "../services/session-history-window";
 import { getSessionRuntimeWhenReady } from "../services/session-runtime-readiness";
@@ -149,10 +149,11 @@ async function abortAndWait(runtimeId: string): Promise<void> {
 }
 
 async function reloadChatHistory(runtimeId: string): Promise<void> {
+	const revision = nextConversationHistoryRevision();
 	const items = await readDurableItems(runtimeId);
 	const store = getDefaultStore();
 	if (store.get(activeSessionAtom)?.runtimeId === runtimeId) {
-		dispatchConversationFeed({ type: "feed.replaced", items }, store);
+		dispatchConversationFeed({ type: "feed.replaced", items, revision }, store);
 	}
 }
 

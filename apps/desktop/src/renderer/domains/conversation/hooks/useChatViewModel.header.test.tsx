@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
+import { createConversationUserMessage } from "@shared/conversation";
 import { act, renderHook } from "@testing-library/react";
+import { bumpOpenSessionToken } from "../services/chat-service";
+import { bindConversationFeed, dispatchConversationFeed, resetConversationFeed } from "../services/conversation-feed-store";
 import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -45,9 +48,12 @@ describe("useChatViewModel 引用稳定性", () => {
 	beforeEach(() => {
 		stubTengenWindow();
 		const store = getDefaultStore();
-		store.set(atoms.chatMessagesAtom, [
-			{ id: "m1", role: "user", blocks: [{ type: "text", text: "hi" }] },
-		] as never);
+		resetConversationFeed(store);
+		bindConversationFeed("rt-1", store);
+		dispatchConversationFeed({
+			type: "feed.attached", runtimeId: "rt-1", revision: 1,
+			items: [createConversationUserMessage({ id: "m1", text: "hi" })],
+		}, store);
 		store.set(atoms.activeSessionAtom, makeActiveSession() as never);
 		store.set(atoms.pendingSessionOpenAtom, null);
 		store.set(atoms.pendingSessionCreationAtom, null);
@@ -117,6 +123,63 @@ describe("useChatViewModel 引用稳定性", () => {
 		});
 		rerender();
 		expect(result.current.model.header.exportDisabled).toBe(false);
+	});
+
+	it("受管会话进入历史预览时取消旧导出，新点击等到完整消息回填后才开始", () => {
+		const store = getDefaultStore();
+		const { result } = renderHook(() => useChatViewModel());
+		act(() => result.current.actions.openExport());
+		expect(result.current.model.header.exporting).toBe(true);
+		const sessionPath = "/sessions/b.pi/session.sqlite";
+		const tail = createConversationUserMessage({ id: "tail", text: "preview" });
+		act(() => {
+			store.set(atoms.pendingSessionOpenAtom, { cwd: "/repo/b", sessionPath, interactionId: "open" });
+			store.set(atoms.activeSessionAtom, null);
+			resetConversationFeed(store);
+			dispatchConversationFeed({ type: "history.loaded", items: [tail], revision: 2 }, store);
+		});
+		expect(result.current.model.header).toMatchObject({ exporting: false, exportDisabled: false });
+		act(() => result.current.actions.openExport());
+		expect(result.current.model.header.exporting).toBe(true);
+		expect(result.current.model.exportRequest).toBeUndefined();
+		act(() => {
+			bindConversationFeed("second", store);
+			store.set(atoms.activeSessionAtom, { cwd: "/repo/b", sessionPath, runtimeId: "second" });
+			store.set(atoms.pendingSessionOpenAtom, null);
+		});
+		expect(result.current.model.exportRequest).toBeUndefined();
+		const items = [createConversationUserMessage({ id: "early", text: "first" }), tail];
+		act(() => dispatchConversationFeed({ type: "feed.attached", runtimeId: "second", items, revision: 1 }, store));
+		expect(result.current.model.exportRequest).toBeUndefined();
+		act(() => dispatchConversationFeed({ type: "feed.attached", runtimeId: "second", items, revision: 3 }, store));
+		expect(result.current.model.exportRequest?.messages.map((m) => m.id)).toEqual(["early", "tail"]);
+		act(() => store.set(atoms.chatMessagesAtom, [tail]));
+		expect(result.current.model.exportRequest?.messages.map((m) => m.id)).toEqual(["early", "tail"]);
+		act(() => store.set(atoms.activeSessionAtom, { cwd: "/repo/b", sessionPath, runtimeId: "third" }));
+		expect(result.current.model.header.exporting).toBe(false);
+		expect(result.current.model.exportRequest).toBeUndefined();
+	});
+
+	it("同路径同 Runtime 再次打开，即使 React 合并过渡也不能继承前次导出或旧按钮", () => {
+		const store = getDefaultStore();
+		const { result } = renderHook(() => useChatViewModel());
+		const previous = result.current.actions.openExport;
+		act(() => previous());
+		expect(result.current.model.exportRequest?.messages.map((m) => m.id)).toEqual(["m1"]);
+		act(() => {
+			bumpOpenSessionToken();
+			resetConversationFeed(store);
+			bindConversationFeed("rt-1", store);
+			dispatchConversationFeed({
+				type: "feed.attached", runtimeId: "rt-1", revision: 2,
+				items: [createConversationUserMessage({ id: "next", text: "next" })],
+			}, store);
+		});
+		expect(result.current.model.header.exporting).toBe(false);
+		act(() => previous());
+		expect(result.current.model.exportRequest).toBeUndefined();
+		act(() => result.current.actions.openExport());
+		expect(result.current.model.exportRequest?.messages.map((m) => m.id)).toEqual(["next"]);
 	});
 
 	it("打开已有会话时用目标路径稳定列表身份，并进入历史预览模式", () => {

@@ -64,7 +64,11 @@ import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useRef } from "react";
 import { buildBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { isUserImageFile, nextId, toChatErrorDetails } from "../services/chat-service";
-import { claimUnboundConversationFeed, dispatchConversationFeed } from "../services/conversation-feed-store";
+import {
+	claimUnboundConversationFeed,
+	dispatchConversationFeed,
+	nextConversationHistoryRevision,
+} from "../services/conversation-feed-store";
 import { readConversationModelSelection } from "../services/conversation-model-selection";
 import { planFailedResendRollback } from "../services/failed-resend-rollback";
 import { rewindForMessageEdit } from "../services/message-edit";
@@ -451,9 +455,10 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 				}
 				try {
 					await rewindForMessageEdit(window.tengen.session, session.runtimeId, pendingEdit);
+					const revision = nextConversationHistoryRevision();
 					const items = await readDurableItems(session.runtimeId);
 					if (store.get(conversationFeedAtom).runtimeId !== session.runtimeId) return;
-					dispatchConversationFeed({ type: "feed.replaced", items });
+					dispatchConversationFeed({ type: "feed.replaced", items, revision });
 					store.set(pendingMessageEditAtom, null);
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);

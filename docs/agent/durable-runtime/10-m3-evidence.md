@@ -462,6 +462,13 @@ pnpm run test:changed --base origin/dev
 - 混合检索、只读标题、纯文件与受管活动路径、筛选、部分失败、窗口重载和读中撤权均有回归。真实 JSONL 线程继续验证旧版与原生历史、不匹配工具和思考内容。未执行真实窗口操作、受管批次或超大历史吞吐验收；见[检索边界](07-session-migration.md#受管项目全文检索)。
 - 复审对照：[离线目录测试](../../../packages/runtime-pi-durable/test/offline.test.ts)修正前第 153 行，同绑定但不在预览清单的族仍生成首条正文和修订 2；目录线程交付前原本会裁剪，不等于界面收到了正文。现按本次签发的根清单在投影前排除，仍核验族和分支归属。搜索测试修正前第 196 行，较新标题已满额仍读取旧正文；现在查权前后都可按合并窗口提前停止。
 
+## 完整历史导出
+
+以 `90699d38` 为对照。[页面回归](../../../apps/desktop/src/renderer/domains/conversation/components/SessionViewerPage.export.test.tsx)原第 88 行期望 42 条，实际只收到刷新后的 2 条；第 100 行在两个同名受管会话间切换，未再次点击就将第二个会话的内容交给保存接口，即使原会话已撤权也会复现。[交互页回归](../../../apps/desktop/src/renderer/domains/conversation/hooks/useChatViewModel.header.test.tsx)原第 137 行进入预览后仍在导出，第一版修复后第 178 行同路径同 Runtime 重开仍沿用旧请求。
+
+- 复审时，页面测试第 175、179 行分别复现延迟附着覆盖新分支、旧 JSONL 导入后点击丢失。现用原历史修订和打开代次处理。另由[实际切分支动作](../../../apps/desktop/src/renderer/domains/conversation/hooks/useUserMessageActions.runtime-readiness.test.tsx)验证较慢的读取和旧附着不能覆盖新选择。
+- jsdom 使用合成的 21 轮历史，控制字体就绪、预览和回填顺序。从两处标题栏点击，使用实际消息转换、导出组件及 HTML 构造，解析传给保存接口的文档。受管 40 条预览和旧格式导入完成后都按序包含全部 42 条消息，刷新不偷换正文，切走后不自动导出。六项页面回归通过。未调用原生保存对话框或真实文件写入，不能替代实机验收。见[导出边界](07-session-migration.md#完整历史导出)。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

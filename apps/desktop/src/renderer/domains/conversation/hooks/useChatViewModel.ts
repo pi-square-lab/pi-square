@@ -1,12 +1,14 @@
 import { useSshHost } from "@shared/hooks/useSshHost";
 import {
-	activeSessionAtom,
 	activeSessionCwdAtom,
+	activeSessionPathAtom,
+	activeSessionRuntimeIdAtom,
 	activityPanelOpenAtom,
 	applyInputActionWorkingState,
 	captureInputActionWorkingState,
 	chatMessagesAtom,
 	closeInlineFilePreviewAtom,
+	conversationFeedAtom,
 	currentScenarioAtom,
 	defaultConversationCwdAtom,
 	emptySessionInputActionState,
@@ -30,16 +32,16 @@ import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
 import { RemoteSessionBadgeView } from "@tengen-agent/theme-ui/chat";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
-import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createElement, useCallback, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ChatViewModelResult } from "../components/chat-view/types";
+import { getOpenSessionToken } from "../services/chat-service";
+import { useSessionExport } from "./useSessionExport";
 
 /**
- * ChatView 只需要当前会话的 path / cwd。订阅 activeSession 整个对象会让流式期间
- * 的任意字段变动（token 计数、运行态）把 ChatView 整棵树连带 header slot 写入
- * 一起重跑，低配机上发送时的级联提交主要来自这里。
+ * Runtime 已可交互时，空闲历史可能仍在等待回填。只订阅附着身份，避免每个流式增量都更新标题栏。
  */
-const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => session?.sessionPath ?? null);
+const attachedRuntimeAtom = selectAtom(conversationFeedAtom, (feed) => (feed.attached ? feed.runtimeId : null));
 
 export function useChatViewModel(): ChatViewModelResult {
 	const { t } = useTranslation("chat");
@@ -110,9 +112,8 @@ export function useChatViewModel(): ChatViewModelResult {
 		prevSessionPathRef.current = nextPath;
 	}, [activeSessionPath, setPromptAttachment]);
 
-	const [exporting, setExporting] = useState(false);
-	const finishExport = useCallback(() => setExporting(false), []);
-	const openExport = useCallback(() => setExporting(true), []);
+	const runtimeId = useAtomValue(activeSessionRuntimeIdAtom);
+	const attachedRuntime = useAtomValue(attachedRuntimeAtom);
 
 	const togglePanel = useCallback(() => {
 		if (inlinePreviewActive) {
@@ -166,6 +167,23 @@ export function useChatViewModel(): ChatViewModelResult {
 		return () => setHeaderTitleBadge(null);
 	}, [remoteHost, remoteLocation, setHeaderTitleBadge, t]);
 
+	const path = pendingSessionOpen?.sessionPath ?? activeSessionPath;
+	const hasTarget = path !== null && !pendingSessionCreation && Boolean(pendingSessionOpen || runtimeId);
+	const { exporting, exportRequest, openExport, finishExport } = useSessionExport(
+		hasTarget
+			? {
+					path,
+					generation: getOpenSessionToken(),
+					opening: pendingSessionOpen ?? undefined,
+					runtimeId: runtimeId ?? undefined,
+					title: sessionTitle ?? t("chatView.defaultSessionTitle"),
+					messages,
+					ready: !pendingSessionOpen && runtimeId === attachedRuntime,
+					busy: isStreaming,
+				}
+			: undefined,
+	);
+
 	// actions / header 保持引用稳定：ChatView 用它们 memo 出 header slot 元素并写进
 	// 全局 pageHeader atom；若每次渲染都换引用，发送/流式期间每条消息都会级联一次
 	// RootLayout header 提交。
@@ -178,7 +196,7 @@ export function useChatViewModel(): ChatViewModelResult {
 		[finishExport, openExport, togglePanel],
 	);
 
-	const hasMessages = messages.length > 0;
+	const hasMessages = hasTarget && messages.length > 0;
 	const header = useMemo(
 		() => ({
 			exportDisabled: !hasMessages || isStreaming || exporting,
@@ -190,17 +208,15 @@ export function useChatViewModel(): ChatViewModelResult {
 		[exporting, hasMessages, isStreaming, panelOpen, t],
 	);
 	const workSurface = useMemo(() => {
-		const sessionPath = pendingSessionOpen?.sessionPath ?? activeSessionPath;
 		const cwd = pendingSessionOpen?.cwd ?? activeSessionCwd;
-		return sessionPath ? { key: sessionPath, cwd, scenario } : null;
-	}, [activeSessionCwd, activeSessionPath, pendingSessionOpen, scenario]);
+		return path ? { key: path, cwd, scenario } : null;
+	}, [activeSessionCwd, path, pendingSessionOpen, scenario]);
 
 	return {
 		actions,
 		model: {
 			cwd: activeSessionCwd,
-			exporting,
-			exportTitle: sessionTitle ?? t("chatView.defaultSessionTitle"),
+			exportRequest,
 			header,
 			isStreaming,
 			messages,
@@ -208,7 +224,7 @@ export function useChatViewModel(): ChatViewModelResult {
 			rootClassName: surface?.rootClassName,
 			// pending path is the visual identity. It avoids old -> null -> target
 			// Virtuoso resets while Runtime-bound activeSession is intentionally absent.
-			sessionId: pendingSessionOpen?.sessionPath ?? activeSessionPath,
+			sessionId: path,
 			workSurface,
 		},
 	};

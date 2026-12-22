@@ -10,9 +10,10 @@ import {
 import type { TodoItem } from "@shared/store/todo-atoms";
 import { useParams } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../services/chat-service";
+import { useSessionExport } from "./useSessionExport";
 
 /**
  * 判断 filePath 是否位于 dir 目录之下，分隔符无关（Windows 上 session path 用反斜杠、
@@ -29,8 +30,7 @@ export interface SessionViewerPageModel {
 	error: string | null;
 	messages: ChatConversationItem[];
 	todoItems?: readonly TodoItem[];
-	exporting: boolean;
-	exportTitle: string;
+	exportRequest?: { title: string; messages: readonly ChatConversationItem[] };
 	isKnowledge: boolean;
 	isIm: boolean;
 	imCwd: string;
@@ -51,7 +51,6 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 
 	const { snapshot, error } = useViewerSnapshot(path);
 	const messages = useMemo(() => (snapshot ? fullHistoryToChat(snapshot.history) : []), [snapshot]);
-	const [exporting, setExporting] = useState(false);
 	const imCwd = useAtomValue(defaultImConversationCwdAtom);
 	const kbCwd = useAtomValue(knowledgeProcessingCwdAtom);
 	const [panelOpen, setPanelOpen] = useAtom(activityPanelOpenAtom);
@@ -63,8 +62,9 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		const fileName = path.split(/[\\/]/).at(-1) ?? t("sessionViewer.export.defaultTitle");
 		return fileName.replace(/\.jsonl$/i, "");
 	}, [path, t]);
-	const handleStartExport = useCallback(() => setExporting(true), []);
-	const handleExportFinished = useCallback(() => setExporting(false), []);
+	const { exportRequest, openExport, finishExport } = useSessionExport(
+		snapshot ? { path, title: exportTitle, messages, ready: true } : undefined,
+	);
 	const isKnowledge = useMemo(() => isPathUnderDir(path, kbCwd), [path, kbCwd]);
 
 	const handleTogglePanel = useCallback(() => {
@@ -81,8 +81,7 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		error,
 		messages,
 		todoItems: snapshot?.todoItems,
-		exporting,
-		exportTitle,
+		exportRequest,
 		isKnowledge,
 		isIm,
 		imCwd: imCwd || "",
@@ -90,8 +89,8 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		panelOpen,
 		emptyPathLabel: t("sessionViewer.emptyState.noPath"),
 		errorPrefix: t("sessionViewer.error.loadPrefix"),
-		onStartExport: handleStartExport,
+		onStartExport: openExport,
 		onTogglePanel: handleTogglePanel,
-		onExportFinished: handleExportFinished,
+		onExportFinished: finishExport,
 	};
 }

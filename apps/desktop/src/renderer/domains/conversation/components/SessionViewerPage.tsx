@@ -22,6 +22,7 @@ export function SessionViewerPage(): JSX.Element {
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
 	const surface = useThemeSurface("chat.sessionViewerPage");
 	const model = useSessionViewerPageModel();
+	const exporting = Boolean(model.exportRequest);
 	const isSubagent = origin === "subagent" || /(?:^|[\\/])\.subagents[\\/]/u.test(model.path);
 	const setHeaderRight = useSetAtom(pageHeaderRightSlotAtom);
 	const workspace = useMemo(() => {
@@ -52,12 +53,12 @@ export function SessionViewerPage(): JSX.Element {
 					size="icon-xs"
 					variant="ghost"
 					title={t("sessionViewer.exportButton.title")}
-					disabled={model.messages.length === 0 || model.exporting}
+					disabled={model.messages.length === 0 || exporting}
 					onClick={model.onStartExport}
 				>
 					<span
 						className={
-							model.exporting
+							exporting
 								? "icon-[mdi--loading] animate-spin text-[14px]"
 								: "icon-[mdi--language-html5] text-[14px]"
 						}
@@ -80,7 +81,7 @@ export function SessionViewerPage(): JSX.Element {
 		),
 		[
 			isSubagent,
-			model.exporting,
+			exporting,
 			model.isIm,
 			model.messages.length,
 			model.onStartExport,
@@ -104,10 +105,10 @@ export function SessionViewerPage(): JSX.Element {
 			errorPrefix={model.errorPrefix}
 			hasPath={Boolean(model.path)}
 			exportHost={
-				model.exporting ? (
+				model.exportRequest ? (
 					<ChatExportHost
-						messages={model.messages}
-						title={model.exportTitle}
+						messages={model.exportRequest.messages}
+						title={model.exportRequest.title}
 						onFinished={model.onExportFinished}
 					/>
 				) : null

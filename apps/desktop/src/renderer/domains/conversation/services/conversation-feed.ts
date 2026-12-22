@@ -40,7 +40,7 @@ interface RuntimeScoped {
 export type ConversationFeedAction =
 	| { readonly type: "history.page"; readonly replacements: ReadonlyMap<ChatConversationItem, ChatConversationItem> }
 	/** Replace every item, e.g. after a destructive history edit. All items become durable. */
-	| { readonly type: "feed.replaced"; readonly items: readonly ChatConversationItem[] }
+	| { readonly type: "feed.replaced"; readonly items: readonly ChatConversationItem[]; readonly revision: number }
 	/** Bind an unbound feed to its Runtime and restore that Runtime's unconfirmed sends. */
 	| { readonly type: "feed.bound"; readonly runtimeId: string; readonly outbox?: ConversationFeedOutbox }
 	/** A durable history snapshot. Merged by id; never removes items that are not yet durable. */
@@ -113,7 +113,15 @@ export function reduceConversationFeed(
 			return changed ? { ...state, items } : state;
 		}
 		case "feed.replaced":
-			return { ...state, items: action.items, durableIds: new Set(action.items.map((item) => item.id)) };
+			// 分支切换、删除或回退后的完整读取可能先于旧附着的空闲回填完成。
+			if (action.revision < state.historyRevision) return state;
+			return {
+				...state,
+				items: action.items,
+				durableIds: new Set(action.items.map((item) => item.id)),
+				historyRevision: action.revision,
+				attached: true,
+			};
 		case "feed.bound":
 			return bindFeed(state, action.runtimeId, action.outbox);
 		case "history.loaded":
@@ -709,6 +717,7 @@ function attachFeed(
 	);
 	return {
 		...merged,
+		attached: true,
 		sequence: 0,
 		awaitingRetry: null,
 		queuedUsers: awaitingAppend.length > 0 ? [...merged.queuedUsers, ...awaitingAppend] : merged.queuedUsers,
@@ -813,12 +822,12 @@ function bindFeed(
 	runtimeId: string,
 	outbox: ConversationFeedOutbox | undefined,
 ): ConversationFeedState {
-	if (!outbox) return state.runtimeId === runtimeId ? state : { ...state, runtimeId };
+	if (state.runtimeId !== runtimeId) state = { ...state, runtimeId, attached: false };
+	if (!outbox) return state;
 	const present = new Set(state.items.map((item) => item.id));
 	const queuedIds = new Set(state.queuedUsers.map((user) => user.id));
 	return {
 		...state,
-		runtimeId,
 		items: [...state.items, ...outbox.visible.filter((user) => !present.has(user.id))],
 		queuedUsers: [...state.queuedUsers, ...outbox.queued.filter((user) => !queuedIds.has(user.id))],
 	};

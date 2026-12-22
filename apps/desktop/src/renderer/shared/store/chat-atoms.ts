@@ -203,6 +203,8 @@ export interface ConversationFeedState {
 	readonly durableIds: ReadonlySet<string>;
 	/** Token of the applied history snapshot; responses to older requests are ignored. */
 	readonly historyRevision: number;
+	/** 正式附着的历史已提交，不能用 Runtime 已就绪或预览条数推断。 */
+	readonly attached: boolean;
 	/** Last applied Runtime event sequence of the current subscription. */
 	readonly sequence: number;
 	/** Sends queued behind a running Turn: editor-only metadata waiting for the Kernel append. */
@@ -224,6 +226,7 @@ export function createConversationFeedState(runtimeId: string | null = null): Co
 		items: [],
 		durableIds: new Set(),
 		historyRevision: 0,
+		attached: false,
 		sequence: 0,
 		queuedUsers: [],
 		activeTurnId: null,

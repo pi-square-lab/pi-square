@@ -9,6 +9,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("./useSkillTokenMeta", () => ({ useSkillTokenMeta: () => vi.fn() }));
 
 const atoms = await import("@shared/store/atoms");
+const { bindConversationFeed, dispatchConversationFeed, nextConversationHistoryRevision, resetConversationFeed } =
+	await import("../services/conversation-feed-store");
 const { stagePendingSessionSend } = await import("../services/staged-new-session-send");
 const { useUserMessageEditAction, useUserMessageHistoryActions } = await import("./useUserMessageActions");
 
@@ -91,6 +93,47 @@ describe("user-message actions Runtime readiness", () => {
 
 		await waitFor(() => expect(forkSession).toHaveBeenCalledWith("runtime-target", "entry-1"));
 		expect(openSession).toHaveBeenCalledWith("C:/repo", "C:/sessions/fork.jsonl");
+	});
+
+	it("切换分支后拒绝迟到的旧附着和较早的历史读取", async () => {
+		const store = getDefaultStore();
+		const runtimeId = "runtime-branch";
+		resetConversationFeed(store);
+		bindConversationFeed(runtimeId, store);
+		store.set(atoms.activeSessionAtom, { cwd: "/work", sessionPath: "/work/a.jsonl", runtimeId });
+		const message = createConversationUserMessage({
+			id: "current", entryId: "current", text: "current", branch: { siblings: ["a", "current", "b"], index: 1 },
+		});
+		const revision = nextConversationHistoryRevision();
+		let selected = "current";
+		let resume!: () => void;
+		const gate = new Promise<void>((resolve) => { resume = resolve; });
+		const reads: string[] = [];
+		vi.stubGlobal("tengen", { session: {
+			async switchBranch(_runtimeId: string, id: string) { selected = id; },
+			async getFullHistory() {
+				const entryId = selected;
+				reads.push(entryId);
+				if (entryId === "a") await gate;
+				return [{ type: "message", entryId, message: { role: "user", content: entryId, timestamp: 1 } }];
+			},
+		} });
+		try {
+			const { result } = renderHook(() => useUserMessageHistoryActions({ message, isStreaming: false, forkEnabled: true }));
+			act(() => result.current.onPrevious());
+			await waitFor(() => expect(reads).toEqual(["a"]));
+			act(() => result.current.onNext());
+			await waitFor(() => expect(store.get(atoms.chatMessagesAtom).map((item) => item.id)).toEqual(["b"]));
+			await act(async () => {
+				dispatchConversationFeed({ type: "feed.attached", runtimeId, items: [message], revision }, store);
+				resume();
+			});
+			expect(store.get(atoms.chatMessagesAtom).map((item) => item.id)).toEqual(["b"]);
+		} finally {
+			resume();
+			vi.unstubAllGlobals();
+			resetConversationFeed(store);
+		}
 	});
 
 	it("重编辑含行首文件标签与同行多行正文的历史消息时，保持标签与正文分离", async () => {
