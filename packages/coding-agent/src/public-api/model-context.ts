@@ -1,5 +1,6 @@
 /** Stable Coding Agent context helpers; host-specific file access is injected by callers. */
 
+export { CodingAgentPromptRequestAdapter } from "../adapters/runtime-core/prompt-request-adapter.js";
 export type {
 	ModelInputImage,
 	ModelInputImageFailure,

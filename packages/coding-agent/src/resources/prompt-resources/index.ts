@@ -4,6 +4,7 @@ export type {
 	PromptResourceExpansionDependencies,
 } from "./contracts.js";
 export {
+	captureStaticSkillPrompt,
 	expandPromptResourceCommand,
 	expandPromptResourceReference,
 } from "./prompt-resource-expander.js";

@@ -41,7 +41,7 @@ export interface MixedDirectoryOptions {
 		},
 	): Promise<readonly DurableCatalogRow[]>;
 	isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean>;
-	readDurable(row: DurableCatalogRow): Promise<readonly HistoryEntry[]>;
+	readDurable(row: DurableCatalogRow, tail?: number): Promise<readonly HistoryEntry[]>;
 	/** 由受信宿主同步核对授权，活动和离线行共用，不能从目录归属推断访问权限。 */
 	canAccessDurable?(id: string): boolean;
 	activeFamilies?(): readonly {
@@ -305,15 +305,19 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			}
 		},
 	};
-	async function readHistory(path: string) {
-		const route = (await scanPath(path, true)).owner(path, true);
+	async function readHistory(path: string, { tail }: { tail?: number } = {}) {
+		if (tail !== undefined && (!Number.isSafeInteger(tail) || tail < 1 || tail > 128))
+			throw new Error("Invalid Durable history limit");
+		const snapshot = await scanPath(path, true);
+		const route = snapshot.owner(path, true);
 		if (route.kind === "durable") {
 			if (unavailable(route)) throw new Error("Worker binding unavailable");
-			if (route.online) return route.online();
-			const history = await options.readDurable(route.row);
-			if (unavailable(route)) throw new Error("Worker binding unavailable");
-			return history;
+			const history = route.online ? route.online() : await options.readDurable(route.row, tail);
+			// 离线读取期间可能经历整次重开；不能仅凭同名路径和有效租约交付旧快照。
+			if (snapshot.owner(path, true) !== route || unavailable(route)) throw new Error("Worker binding unavailable");
+			return tail ? history.slice(-tail) : history;
 		}
+		if (tail !== undefined) throw new Error("Not a Durable preview");
 		if (route.kind === "kernel") return reader.read(path).history;
 		const doc = await readLegacySessionDocument(path);
 		if (doc.identity.sessionId !== route.row.id) throw new Error("Changed legacy session");

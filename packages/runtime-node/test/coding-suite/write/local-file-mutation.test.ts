@@ -8,12 +8,13 @@ import {
 	createNodeFileReadSession,
 	createNodeFileToolRegistrations,
 	createWriteTool,
+	writeManagedLocalFile,
 } from "../../../src/coding/index.js";
 import { createLocalMutationHost } from "../../../src/coding/shared/local-file-mutation.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const real = await importOriginal<typeof fs>();
-	return { ...real, rm: vi.fn(real.rm) };
+	return { ...real, rm: vi.fn(real.rm), open: vi.fn(real.open), link: vi.fn(real.link) };
 });
 
 const request = { sessionId: "test", turnId: "turn", toolCallId: "op", signal: new AbortController().signal };
@@ -27,6 +28,123 @@ async function setup() {
 	const host = createLocalMutationHost(cwd, session);
 	return { cwd, file, session, host };
 }
+
+it("受管新建按规范路径授权，只创建一次；未指定 createOnly 时仍可覆盖", async () => {
+	const { cwd, file } = await setup();
+	const write = {
+		path: file,
+		signal: request.signal,
+		async authorize(canonical: string) {
+			if (canonical !== file) throw new Error("Unexpected target");
+		},
+	};
+	await writeManagedLocalFile({ ...write, content: "first", createOnly: true });
+	expect(await fs.readFile(file, "utf8")).toBe("first");
+	await expect(writeManagedLocalFile({ ...write, content: "second", createOnly: true })).rejects.toMatchObject(
+		conflict,
+	);
+	expect(await fs.readFile(file, "utf8")).toBe("first");
+	await writeManagedLocalFile({ ...write, content: "updated" });
+	expect(await fs.readFile(file, "utf8")).toBe("updated");
+	expect(await fs.readdir(cwd)).toEqual(["notes.txt"]);
+});
+
+it.each(["file", "symlink", "dangling", "hardlink", "directory"])(
+	"受管新建拒绝已占用的叶子 %s，不打开文件或跟随链接授权",
+	async (kind) => {
+		const { file, cwd } = await setup();
+		const original = join(cwd, "other.txt");
+		await fs.writeFile(original, "untouched");
+		if (kind === "directory") await fs.mkdir(file);
+		else if (kind === "hardlink") await fs.link(original, file);
+		else if (kind === "file") await fs.writeFile(file, "existing");
+		else await fs.symlink(kind === "dangling" ? join(cwd, "missing") : original, file, "file");
+		vi.mocked(fs.open).mockRejectedValue(Object.assign(new Error("Unexpected open"), { code: "EACCES" }));
+		onTestFinished(() => {
+			vi.mocked(fs.open).mockReset();
+		});
+		await expect(
+			writeManagedLocalFile({
+				path: file,
+				content: "new",
+				createOnly: true,
+				signal: request.signal,
+				async authorize() {
+					throw new Error("Unexpected authorization");
+				},
+			}),
+		).rejects.toMatchObject(conflict);
+		expect(await fs.readFile(original, "utf8")).toBe("untouched");
+		if (kind === "file") expect(await fs.readFile(file, "utf8")).toBe("existing");
+	},
+);
+
+it.each(["create", "replace-parent"])("受管新建审批期间目标变化 %s 不发布", async (change) => {
+	const { cwd } = await setup();
+	const parent = join(cwd, "output");
+	const path = join(parent, "notes.txt");
+	await fs.mkdir(parent);
+	const authorize = vi
+		.fn(async () => {})
+		.mockImplementationOnce(async () => {
+			if (change === "create") await fs.writeFile(path, "other");
+			else {
+				await fs.rename(parent, `${parent}.original`);
+				await fs.mkdir(parent);
+			}
+		});
+	await expect(
+		writeManagedLocalFile({ path, content: "mine", createOnly: true, signal: request.signal, authorize }),
+	).rejects.toMatchObject(conflict);
+	if (change === "create") expect(await fs.readFile(path, "utf8")).toBe("other");
+	else expect(await fs.readdir(parent)).toEqual([]);
+});
+
+it("受管新建审批拒绝或暂存后撤权均不发布", async () => {
+	const { file, cwd } = await setup();
+	const controller = new AbortController();
+	const write = { path: file, content: "mine", createOnly: true as const, signal: controller.signal };
+	const denied = new Error("Permission revoked");
+	await expect(
+		writeManagedLocalFile({
+			...write,
+			authorize: async () => {
+				throw denied;
+			},
+		}),
+	).rejects.toBe(denied);
+	await expect(
+		writeManagedLocalFile({
+			...write,
+			async authorize() {
+				if ((await fs.readdir(cwd)).some((name) => name.endsWith(".tmp"))) controller.abort(denied);
+			},
+		}),
+	).rejects.toBe(denied);
+	expect(await fs.readdir(cwd)).toEqual([]);
+});
+
+it.each(["occupied", "unconfirmed"])("受管新建独占发布遇到 %s 不覆盖或伪造成功", async (fault) => {
+	const { file, cwd } = await setup();
+	const real = await vi.importActual<typeof fs>("node:fs/promises");
+	const ioError = Object.assign(new Error("Lost acknowledgement"), { code: "EIO" });
+	vi.mocked(fs.link).mockImplementationOnce(async (source, target) => {
+		if (fault === "occupied") await fs.writeFile(target, "other", { flag: "wx" });
+		await real.link(source, target);
+		throw ioError;
+	});
+	const result = writeManagedLocalFile({
+		path: file,
+		content: "mine",
+		createOnly: true,
+		signal: request.signal,
+		authorize: async () => {},
+	});
+	if (fault === "occupied") await expect(result).rejects.toMatchObject(conflict);
+	else await expect(result).rejects.toBe(ioError);
+	expect(await fs.readFile(file, "utf8")).toBe(fault === "occupied" ? "other" : "mine");
+	expect(await fs.readdir(cwd)).toEqual(["notes.txt"]);
+});
 
 it.each(["write", "edit"])("%s 校验真实文件的路径策略，拒绝后不通知变更", async (name) => {
 	const { cwd, file } = await setup();

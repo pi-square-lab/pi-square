@@ -417,14 +417,43 @@ async function fullHistory(
 	return history;
 }
 
-export async function readDurableHistoryWindow(
+export async function readBoundDurableHistoryWindow(
+	directory: string,
+	sessionId: string,
+	path: string,
+	binding: DurableOfflineBinding,
+	options: Omit<DurableHistoryOptions, "forks"> & { tail?: true } = {},
+): Promise<DurableHistoryWindow> {
+	const owner = captureBinding(binding);
+	// 绑定只授权物理根。即使调用方传入带额外字段的选项，也不能借用分支解析器。
+	if ("forks" in options) throw new Error("Bound Durable history does not support forks");
+	return historyWindow(directory, sessionId, path, { ...options, forks: undefined }, owner);
+}
+
+export function readDurableHistoryWindow(
 	directory: string,
 	sessionId: string,
 	path: string,
 	options: DurableHistoryOptions = {},
 ): Promise<DurableHistoryWindow> {
-	const { offset = 0, limit = 40, includeLargeEntry, query = "" } = options;
+	return historyWindow(directory, sessionId, path, options);
+}
+
+async function historyWindow(
+	directory: string,
+	sessionId: string,
+	path: string,
+	options: DurableHistoryOptions & { tail?: true },
+	binding?: DurableOfflineBinding,
+): Promise<DurableHistoryWindow> {
+	const { tail, offset = 0, limit = 40, includeLargeEntry, query = "" } = options;
 	if (
+		(tail !== undefined &&
+			(!binding ||
+				tail !== true ||
+				options.offset !== undefined ||
+				options.query !== undefined ||
+				includeLargeEntry !== undefined)) ||
 		!Number.isSafeInteger(offset) ||
 		offset < 0 ||
 		!Number.isSafeInteger(limit) ||
@@ -436,33 +465,46 @@ export async function readDurableHistoryWindow(
 	)
 		throw new Error("Invalid Durable history window");
 	const needle = query.trim().toLowerCase();
-	const entries: HistoryEntry[] = [];
-	const attachments: DurableHistoryWindow["attachments"] = {};
-	const deferred: DurableHistoryWindow["deferred"] = [];
+	// 大行占用一个位置但只保留占位信息；覆盖旧槽位时同时释放对应的正文和附件。
+	const slots: (
+		| { row: HistoryEntry; entryId: string; refs?: readonly PromptAttachmentRef[] }
+		| DurableHistoryWindow["deferred"][number]
+	)[] = [];
 	let total = 0;
-	const revision = await readPages(directory, sessionId, path, options, (page) => {
+	const onPage: ProjectionPage = (page) => {
 		for (const row of projectConversationDocumentHistory(page)) {
 			if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
 			const index = total++;
-			if (index < offset || index >= offset + limit) continue;
+			if (!tail && (index < offset || index >= offset + limit)) continue;
 			if (!("entryId" in row) || !row.entryId) throw new Error("Missing Durable history identity");
 			const source = page.entries.find((entry) => entry.id === row.entryId);
 			const refs = source?.type === "message" && source.kind === "user" ? source.attachments : undefined;
 			const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
-			if (!includeLargeEntry && bytes > 256 * 1024) {
-				deferred.push({ offset: index, entryId: row.entryId, bytes });
-				continue;
-			}
-			entries.push(row);
-			if (refs) attachments[row.entryId] = refs;
+			slots[index % limit] =
+				!includeLargeEntry && bytes > 256 * 1024
+					? { offset: index, entryId: row.entryId, bytes }
+					: { row, entryId: row.entryId, refs };
 		}
-	});
+	};
+	const revision = await readPages(directory, sessionId, path, options, onPage, binding);
+	const entries: HistoryEntry[] = [];
+	const attachments: DurableHistoryWindow["attachments"] = {};
+	const deferred: DurableHistoryWindow["deferred"] = [];
+	const start = tail ? Math.max(0, total - limit) : offset;
+	for (let index = start; index < Math.min(total, start + limit); index++) {
+		const item = slots[index % limit];
+		if ("offset" in item) deferred.push(item);
+		else {
+			entries.push(item.row);
+			if (item.refs) attachments[item.entryId] = item.refs;
+		}
+	}
 	return {
 		entries,
 		attachments,
 		deferred,
 		revision,
 		total,
-		...(offset + limit < total && { nextOffset: offset + limit }),
+		...(!tail && offset + limit < total && { nextOffset: offset + limit }),
 	};
 }

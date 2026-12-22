@@ -104,6 +104,14 @@ export class Projection {
 		}
 	}
 
+	originalInput(entry: EntryRecord) {
+		const owner = this.users.get(entry.id);
+		const message = entry.model?.[0];
+		if (entry.conversationId !== this.selected || !owner || entry.kind !== "tengen.user" || message?.role !== "user")
+			throw new Error("Unverified Durable continuation input");
+		return { request: restoreInput(message.content, owner.messageId, entry.data), message: structuredClone(message) };
+	}
+
 	advance({ changes }: CommitPublication, events: SessionEvents): SubmissionRecord | undefined {
 		const submissions = changes.flatMap((c) =>
 			c.type === "submission" && c.value.conversationId === this.selected && c.value.type !== "write"

@@ -28,6 +28,7 @@ import { restoreInput } from "./input.js";
 import { BindingUnavailable, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
+import { turnBinding } from "./product.js";
 import { type Projection, turn } from "./projection.js";
 import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
@@ -540,11 +541,38 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				!live.runFailure
 			)
 				throw new Error("Durable continuation blocked");
-			const restore = this.binding.product
-				? await committedEffects(tx, this.root.id, turn(live.runFailure.inputs[0]))
-				: undefined;
+			const product = this.binding.product;
+			const previous = turn(live.runFailure.inputs[0]);
+			const effects = product && (await committedEffects(tx, this.root.id, previous));
+			// 再次失败后 inputs[0] 已是 continue 提交。只有 first 指向最初的用户 Entry。
+			const first = live.runFailure.first;
+			const entry = product?.restorePromptContext && first !== undefined ? await tx.entry(first) : undefined;
+			if (product?.restorePromptContext && !entry) throw new Error("Missing Durable continuation input");
+			const original = entry && this.projection.originalInput(entry);
+			const saved = original && { ...(await tx.doc(turnBinding, this.root.id)) };
 			const id = await this.root.admit(tx, { type: "continue" });
-			await this.bridge.begin(tx, this.root.id, undefined, undefined, "turn", turn(id), restore);
+			await this.bridge.begin(
+				tx,
+				this.root.id,
+				undefined,
+				undefined,
+				"turn",
+				turn(id),
+				async (bound, revision, turnId) => {
+					if (original && saved && product?.restorePromptContext) {
+						const ref = bound.reference(revision, turnId);
+						if (
+							saved.turnId !== previous ||
+							saved.policy !== ref.policy ||
+							saved.snapshot !== ref.snapshot ||
+							saved.model !== ref.model
+						)
+							throw new Error("Original product context binding unavailable");
+						bound.restoreContext(original.message, product.restorePromptContext(original.request));
+					}
+					await effects?.(bound, revision, turnId);
+				},
+			);
 			this.assertOpen();
 			await tx.appendEntry(this.root.id, { kind: "tengen.continue", data: id });
 			return id;

@@ -569,6 +569,45 @@ it("已交锁的族仍受宿主授权约束，离线归属不等于正文和恢�
 	expect(reads).toBe(1);
 });
 
+it("离线尾页在同组重开后迟到，不交付原快照", async () => {
+	const { group, row, reopen, firstView } = await setupWorker();
+	const gate = latch();
+	const other = createMixedSessionDirectory({
+		...group,
+		async readDurable() {
+			await gate.wait();
+			return [];
+		},
+	});
+	const read = other.readHistory(row.path, { tail: 40 });
+	await Promise.race([gate.entered, read]);
+	firstView.release();
+	const assembly = await reopen();
+	try {
+		gate.release();
+		await expect(read).rejects.toThrow("Incomplete session ownership");
+		expect(await other.readHistory(row.path, { tail: 40 })).toEqual([]);
+	} finally {
+		await assembly.lifecycle.dispose();
+	}
+});
+
+it("受管预览只向离线端索取指定尾页并拒绝越界", async () => {
+	const { options, row } = await setup();
+	const requests: (number | undefined)[] = [];
+	const mixed = createMixedSessionDirectory({
+		...options,
+		async readDurable(_row, tail) {
+			requests.push(tail);
+			return [];
+		},
+	});
+	await expect(mixed.readHistory(row.path, { tail: 40 })).resolves.toEqual([]);
+	expect(requests).toEqual([40]);
+	for (const tail of [0, -1, 129, 1.1]) await expect(mixed.readHistory(row.path, { tail })).rejects.toThrow();
+	expect(requests).toEqual([40]);
+});
+
 it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留", async () => {
 	const { options, row, request, calls } = await setup();
 	let allowed = true;

@@ -1,6 +1,34 @@
 import type { PromptResourceRef } from "@tengen/runtime-core";
+import type { Skill } from "../skills/contracts.js";
 import { createSkillHookContribution, readSkillInvocationDocument } from "../skills/skill-document.js";
 import type { PromptResourceExpansion, PromptResourceExpansionDependencies } from "./contracts.js";
+
+function skillBlock(skill: Skill, body: string) {
+	return `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
+}
+
+/** 仅供已按产品策略选定的静态资源。无 Hook 宿主不能忽略贡献后继续。 */
+export function captureStaticSkillPrompt(skill: Skill) {
+	let document: ReturnType<typeof readSkillInvocationDocument>;
+	try {
+		document = readSkillInvocationDocument(skill);
+	} catch {
+		// YAML 诊断可能带入私有文档片段，不将解析器原文交给宿主。
+		throw new Error("Invalid static Skill document");
+	}
+	const body = document.body.trim();
+	if (
+		!body ||
+		document.hooks !== undefined ||
+		(document.declaredName !== undefined && document.declaredName !== skill.name) ||
+		!skill.name.trim() ||
+		skill.name !== skill.name.trim() ||
+		!skill.filePath ||
+		!skill.baseDir
+	)
+		throw new Error("Unsupported static Skill document");
+	return Object.freeze({ name: skill.name, injection: skillBlock(skill, body) });
+}
 
 function expandPromptResource(
 	text: string,
@@ -19,7 +47,6 @@ function expandPromptResource(
 		const document = readSkillInvocationDocument(skill);
 		const body = document.body.trim();
 		const hookContribution = createSkillHookContribution(skill, document);
-		const skillBlock = `<skill name="${skill.name}" location="${skill.filePath}">\nReferences are relative to ${skill.baseDir}.\n\n${body}\n</skill>`;
 		console.info("[skills] expand", {
 			kind: "skill",
 			name: skill.name,
@@ -29,7 +56,7 @@ function expandPromptResource(
 		});
 		return {
 			text,
-			skillInjection: skillBlock,
+			skillInjection: skillBlock(skill, body),
 			skill: { name: skill.name, provenance: skill.provenance, body },
 			promptResourceHookContribution: hookContribution,
 			// Keep the established public field populated for external resolvers/consumers.

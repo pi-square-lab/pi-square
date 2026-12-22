@@ -19,8 +19,10 @@ import {
 	createDurableSessionBackend,
 	type DurableControl,
 	type DurableHostBinding,
+	type DurableProduct,
 	type DurableSessionInfo,
 	listDurableSessions,
+	readBoundDurableHistoryWindow,
 	readDurableHistory,
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
@@ -53,6 +55,7 @@ async function create(
 	extra: Partial<DurableHostBinding> = {},
 	key?: string,
 	initialModel = model,
+	restorePromptContext?: DurableProduct["restorePromptContext"],
 ) {
 	const directory = await mkdtemp(join(import.meta.dirname, ".product-"));
 	const calls: Context[] = [];
@@ -103,6 +106,7 @@ async function create(
 						control = port;
 					},
 					product: {
+						restorePromptContext,
 						async acquire(context) {
 							const id = context.operationId;
 							acquired.push(id);
@@ -217,6 +221,55 @@ it("模型配置失败同样释放原产品租约", async () => {
 	expect(run.acquired).toHaveLength(1);
 	expect(run.released).toEqual(run.acquired);
 	expect(run.calls).toHaveLength(0);
+});
+
+it("显式继续按原输入恢复静态上下文，不再次触发输入与运行准备，换版时不发请求", async () => {
+	const prepared: string[] = [];
+	let version = "v1";
+	const { host, session, calls } = await create(
+		(n) => (n === 1 ? createAssistantMessageEventStream() : answer("done")),
+		() => ({
+			id: version,
+			inputRequestPreparer: {
+				async prepare(request) {
+					prepared.push(request.displayText);
+					return {
+						action: "continue",
+						input: { message: { role: "user", content: request.displayText, timestamp: 1 } },
+					};
+				},
+			},
+			agentRunPreparer: {
+				async prepare() {
+					prepared.push("run");
+					return undefined;
+				},
+			},
+		}),
+		{},
+		undefined,
+		model,
+		(request) => [{ type: "static", content: `${request.messageId}:${request.promptRef?.name}`, modelVisible: true }],
+	);
+	const initial = session.prompt({
+		messageId: "original",
+		text: "question",
+		promptRef: { kind: "skill", name: "pinned" },
+	});
+	await expect.poll(() => calls.length).toBe(1);
+	await host.abort(sessionId);
+	await initial;
+	version = "v2";
+	await expect(host.retry(sessionId)).rejects.toThrow();
+	expect(calls).toHaveLength(1);
+	version = "v1";
+	await host.retry(sessionId);
+	expect(calls[1].messages).toMatchObject([
+		{ role: "user", content: "original:pinned" },
+		{ role: "user", content: [{ text: "question" }] },
+	]);
+	expect(prepared).toEqual(["question", "run"]);
+	expect(session.readMessages().filter((m) => m.role === "user")).toHaveLength(1);
 });
 
 it("暂停时独立继续失败轮，不提前交付后续消息", async () => {
@@ -500,6 +553,16 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 		query: "branch only",
 	});
 	expect(preview.entries).toEqual([history[2]]);
+	const binding = { cwd: directory, agentId: "product", revision: "r1" };
+	const branchOptions = { forks: route, query: "branch only" };
+	await expect(readBoundDurableHistoryWindow(directory, "branch", fork.path, binding, branchOptions)).rejects.toThrow(
+		/fork/i,
+	);
+	await expect(readBoundDurableHistoryWindow(directory, "branch", fork.path, binding)).rejects.toThrow(/Unowned/);
+	const rootWindow = await readBoundDurableHistoryWindow(directory, sessionId, rootPath, binding, {
+		query: "branch only",
+	});
+	expect(rootWindow.total).toBe(0);
 	await expect(readDurableHistory(directory, "branch", fork.path, route)).resolves.toEqual(history);
 	await expect(readDurableHistory(directory, "other", fork.path, route)).rejects.toThrow(/fork/);
 	await expect(readDurableHistory(directory, "branch", rootPath, route)).rejects.toThrow(/fork/);

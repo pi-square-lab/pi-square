@@ -13,6 +13,7 @@ import {
 	listBoundDurableSessions,
 	listDurableSessions,
 	readBoundDurableHistory,
+	readBoundDurableHistoryWindow,
 	readDurableHistory,
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
@@ -140,6 +141,147 @@ it("绑定目录在同一副本核对 owner，错误主体、工作区或端点�
 	expect(calls).toHaveLength(1);
 });
 
+it("绑定根历史先核验主体再搜索翻页，写入后旧修订不可继续", async () => {
+	const { directory, path, session, host, calls } = await fixture();
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	await session.prompt("note one");
+	await session.prompt("note two");
+	const online = session.readHistory();
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding)).rejects.toThrow(/writer/);
+	await host.close();
+	const before = await files(path);
+	const options = { query: "NoTe", limit: 1 };
+	const page = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, options);
+	expect(page).toMatchObject({ total: 2, nextOffset: 1, entries: [online[0]] });
+	const next = { ...options, offset: page.nextOffset, revision: page.revision };
+	const tail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, next);
+	expect(tail.entries).toEqual([online[2]]);
+	expect(tail.nextOffset).toBeUndefined();
+	for (const changed of [
+		{ cwd: join(directory, "other") },
+		{ agentId: "other" },
+		{ revision: "other" },
+		{ revision: "" },
+	]) {
+		await expect(
+			readBoundDurableHistoryWindow(directory, sessionId, path, { ...binding, ...changed }, next),
+		).rejects.toThrow(/binding/);
+	}
+	await expect(readBoundDurableHistoryWindow(directory, "other", path, binding)).rejects.toThrow(/Unowned/);
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding, { maxBytes: 1 })).rejects.toThrow(
+		/capacity/,
+	);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(2);
+	const reopened = await openQueue(directory, {}, path);
+	onTestFinished(() => reopened.host.close());
+	await reopened.session.prompt("note three");
+	await reopened.host.close();
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding, next)).rejects.toThrow(/Stale/);
+});
+
+it("绑定尾页跨投影页只留最近四十个位置，滚动淘汰旧附件并保留修订", async () => {
+	const { directory, path, session, host, calls } = await fixture({
+		inputRequestPreparer: {
+			async prepare(request) {
+				return {
+					action: "continue",
+					input: { message: { role: "user", content: request.displayText, timestamp: 1 } },
+				};
+			},
+		},
+	});
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	for (let index = 0; index < 35; index++) {
+		await session.prompt({ text: `question-${index}`, attachments: [{ kind: "file", path: `/isolated/${index}` }] });
+	}
+	const history = session.readHistory();
+	const revision = session.readDocument().revision;
+	await host.close();
+	const tail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true });
+	expect(tail.total).toBe(70);
+	expect(tail.revision).toBe(revision);
+	expect(tail.entries).toEqual(history.slice(-40));
+	expect(tail).not.toHaveProperty("nextOffset");
+	expect(Object.values(tail.attachments)).toEqual(
+		Array.from({ length: 20 }, (_, i) => [{ kind: "file", path: `/isolated/${i + 15}` }]),
+	);
+	const short = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, {
+		tail: true,
+		limit: 3,
+		revision,
+	});
+	expect(short.entries).toEqual(history.slice(-3));
+	expect(Object.values(short.attachments)).toEqual([[{ kind: "file", path: "/isolated/34" }]]);
+	expect(calls).toHaveLength(35);
+}, 30000);
+
+it("绑定尾页的大行占一个位置，移出窗口即丢弃，按绝对位置取回原附件", async () => {
+	const { directory, path, session, host } = await fixture();
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	await session.prompt("older");
+	const image = { kind: "image" as const, path: "/isolated/large" };
+	await session.prompt({
+		text: "large",
+		images: [{ type: "image", mimeType: "image/png", data: "QUJD".repeat(70000) }],
+		attachments: [image],
+	});
+	const history = session.readHistory();
+	await host.close();
+	const tail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 2 });
+	expect(tail.total).toBe(4);
+	expect(tail.deferred).toMatchObject([{ offset: 2 }]);
+	expect(tail.entries).toEqual([history[3]]);
+	expect(tail.attachments).toEqual({});
+	expect(JSON.stringify(tail)).not.toContain("QUJD");
+	const { entryId, offset } = tail.deferred[0];
+	const detail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, {
+		offset,
+		revision: tail.revision,
+		limit: 1,
+		includeLargeEntry: true,
+	});
+	expect(detail.entries).toEqual([history[2]]);
+	expect(detail.attachments[entryId]).toEqual([image]);
+	const last = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 1 });
+	expect(last.entries).toEqual([history[3]]);
+	expect(last.deferred).toEqual([]);
+	expect(last).not.toHaveProperty("nextOffset");
+});
+
+it("绑定尾页仅支持根会话尾读，拒绝未绑定入口、查询、偏移和大行详情", async () => {
+	const { directory, path, host } = await fixture();
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	await host.close();
+	const tail = { tail: true, limit: 1 } as const;
+	await expect(readDurableHistoryWindow(directory, sessionId, path, tail)).rejects.toThrow(/Invalid/);
+	for (const extra of [
+		{ offset: 0 },
+		{ query: "" },
+		{ includeLargeEntry: false },
+		{ includeLargeEntry: true, revision: 0 },
+		{ limit: 0 },
+		{ limit: 129 },
+	]) {
+		await expect(
+			readBoundDurableHistoryWindow(directory, sessionId, path, binding, { ...tail, ...extra }),
+		).rejects.toThrow(/Invalid/);
+	}
+	await expect(
+		readBoundDurableHistoryWindow(directory, sessionId, path, { ...binding, revision: "wrong" }, tail),
+	).rejects.toThrow(/binding/);
+	await expect(
+		readBoundDurableHistoryWindow(directory, sessionId, path, binding, { ...tail, revision: 1 }),
+	).rejects.toThrow(/Stale/);
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding, tail)).resolves.toEqual({
+		entries: [],
+		attachments: {},
+		deferred: [],
+		revision: 0,
+		total: 0,
+	});
+});
+
 it("超大图片只按原修订取回，搜索不命中隐藏上下文或附件内容", async () => {
 	const { directory, path, session, host, calls } = await fixture();
 	const attachment = { kind: "image" as const, path: "/isolated/private-image" };
@@ -171,6 +313,16 @@ it("超大图片只按原修订取回，搜索不命中隐藏上下文或附件�
 	});
 	expect(detail.entries).toEqual([online[0]]);
 	expect(detail.attachments[preview.deferred[0].entryId]).toEqual([attachment]);
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	const bound = await readBoundDurableHistoryWindow(directory, sessionId, path, binding);
+	expect(bound).toEqual(preview);
+	const options = { offset: bound.deferred[0].offset, limit: 1, includeLargeEntry: true };
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding, options)).rejects.toThrow(/Invalid/);
+	const fetch = { ...options, revision: bound.revision };
+	await expect(readBoundDurableHistoryWindow(directory, sessionId, path, binding, fetch)).resolves.toEqual(detail);
+	await expect(
+		readBoundDurableHistoryWindow(directory, sessionId, path, { ...binding, revision: "other" }, fetch),
+	).rejects.toThrow(/binding/);
 	expect(calls).toHaveLength(0);
 });
 

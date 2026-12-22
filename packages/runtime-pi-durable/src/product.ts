@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type ConversationId, defineDoc, type TaskId, type Tx } from "@earendil-works/pi-durable";
 import type { Context, Message, UserMessage } from "@tengen/ai";
@@ -14,6 +15,7 @@ import {
 	type RuntimeToolResult,
 	type RuntimeTurnModelBinding,
 	resolveModelCallFrame,
+	type SessionContextRecord,
 	type SessionInput,
 } from "@tengen/runtime-core/kernel";
 
@@ -57,6 +59,8 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 export interface DurableProduct {
 	/** 同步的产品输入限制；在持久准入前检查，包括忙时排队，不获取回合租约。 */
 	acceptsPrompt?(request: Readonly<RuntimeTurnPrompt>): boolean;
+	/** 仅显式继续：按原代次纯投影已绑定的静态上下文，禁止重新执行输入 Hook 或产生副作用。 */
+	restorePromptContext?(request: Readonly<RuntimeTurnPrompt>): readonly SessionContextRecord[];
 	acquire(context: RuntimeSnapshotAcquireContext): Promise<DurableProductLease>;
 	/** 只能按原版重绑，不得降级调用 acquire 读取当前版本。 */
 	restore?(reference: BindingReference): Promise<DurableProductLease>;
@@ -85,6 +89,7 @@ function contextMessages(input: SessionInput) {
 export class ProductTurn {
 	readonly deferred = new Map<TaskId, DeferredResult>();
 	private readonly prepared = new Map<string, SessionInput>();
+	private restored?: SessionInput;
 	private started = false;
 	private preparation?: AgentRunPreparationResult;
 	private frame?: ModelCallFrame;
@@ -137,6 +142,9 @@ export class ProductTurn {
 		this.deferred.clear();
 		await this.lease.release();
 	}
+	restoreContext(message: UserMessage, context: readonly SessionContextRecord[]) {
+		if (context.length) this.restored = { message, context };
+	}
 	async prepare(
 		turnId: string,
 		messages: Message[],
@@ -149,6 +157,17 @@ export class ProductTurn {
 		this.check();
 		const { snapshot, modelBinding } = this.lease;
 		const common = { sessionId: this.sessionId, turnId, modelBinding, signal };
+		// 继续不新增输入。原 Entry 已被压缩或在模型视图中无法唯一定位时，不能猜测插入点。
+		const restored = this.restored;
+		const anchor =
+			restored &&
+			messages.filter(
+				(m) =>
+					m.role === "user" &&
+					m.timestamp === restored.message.timestamp &&
+					isDeepStrictEqual(m.content, restored.message.content),
+			);
+		if (anchor && anchor.length !== 1) throw new Error("Original product input unavailable");
 		for (const request of requests) {
 			if (!request) continue;
 			const key = request.messageId;
@@ -191,6 +210,11 @@ export class ProductTurn {
 				value.message,
 				...contextMessages({ ...value, context: [] }),
 			);
+		}
+		if (restored && anchor) {
+			const index = messages.indexOf(anchor[0]);
+			if (index < 0) throw new Error("Original product input replaced");
+			messages.splice(index, 0, ...contextMessages(restored));
 		}
 		const providers = await Promise.all(
 			snapshot.contextProviders.map((provider) =>

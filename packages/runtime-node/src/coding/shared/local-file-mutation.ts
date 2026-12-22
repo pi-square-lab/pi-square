@@ -33,20 +33,22 @@ async function entry(path: string) {
 }
 
 // 不存在的文件也必须授权到具体叶子，而非最近存在的父目录。悬空链接不能当作不存在。
-async function capture(path: string) {
+async function capture(path: string, createOnly?: true) {
 	let ancestor = path;
 	while (!(await entry(ancestor))) {
 		const parent = dirname(ancestor);
 		if (parent === ancestor) conflict();
 		ancestor = parent;
 	}
+	// 仅新建时，lstat 发现任何叶子即冲突；不能跟随链接、读取原文或降级成替换。
+	if (createOnly && ancestor === path) conflict();
 	const canonical = await realpath(ancestor);
 	const target = resolve(canonical, relative(ancestor, path));
 	const identity = ancestor === path ? await entry(target) : undefined;
 	if (ancestor === path && (!identity?.isFile() || !identity.ino || identity.nlink !== 1n)) conflict();
 	const verifyParent = bindWorkspace(identity ? dirname(target) : ancestor);
 	if (!verifyParent) conflict();
-	return { path, target, identity, verifyParent };
+	return { path, target, identity, verifyParent, createOnly };
 }
 
 type Target = Awaited<ReturnType<typeof capture>>;
@@ -55,7 +57,7 @@ async function verify(snapshot: Target) {
 	let current: Target;
 	try {
 		await snapshot.verifyParent();
-		current = await capture(snapshot.path);
+		current = await capture(snapshot.path, snapshot.createOnly);
 	} catch (error) {
 		if (
 			error instanceof RuntimeToolExecutionError ||
@@ -184,12 +186,13 @@ export async function writeManagedLocalFile(options: {
 	path: string;
 	content: string;
 	encoding?: "utf8" | "base64";
+	createOnly?: true;
 	signal: AbortSignal;
 	authorize: (canonicalPath: string) => Promise<void>;
 }) {
-	const { path, content, encoding, signal, authorize } = options;
+	const { path, content, encoding, createOnly, signal, authorize } = options;
 	if (!isAbsolute(path)) conflict();
-	const snapshot = await runProviderFileIO(signal, () => capture(resolve(path)));
+	const snapshot = await runProviderFileIO(signal, () => capture(resolve(path), createOnly));
 	const check = async () => {
 		signal.throwIfAborted();
 		await authorize(snapshot.target);

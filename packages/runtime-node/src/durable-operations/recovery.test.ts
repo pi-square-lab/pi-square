@@ -64,7 +64,7 @@ function isolated() {
 		}
 	}
 	// 用真实子进程强退，不运行 close/finally，模拟磁盘只留下各阶段已提交的内容。
-	function crash(stage: string) {
+	function crash(stage: string, operation: { id: typeof id; input: Record<string, string> } = { id, input }) {
 		const script = `
 			import { appendFileSync, writeFileSync } from 'node:fs';
 			import { createOperationHost } from './index.ts';
@@ -75,6 +75,14 @@ function isolated() {
 				authorize: () => true,
 				async execute(identity) {
 					if (stage === 'admitted') process.exit(77);
+					if (stage === 'file-created') {
+						const { writeManagedLocalFile } = await import('../coding/shared/local-file-mutation.ts');
+						await writeManagedLocalFile({
+							path:proof, content:input.content, createOnly:true, signal:new AbortController().signal,
+							authorize:async path=>{if(path!==proof)throw new Error('Unexpected target');},
+						});
+						process.exit(77);
+					}
 					appendFileSync(file, 'issued\\n', {flush:true});
 					if (stage === 'effect') process.exit(77);
 					writeFileSync(proof, JSON.stringify(identity), {flush:true, flag:'wx'});
@@ -103,7 +111,7 @@ function isolated() {
 				file,
 				proof,
 				stage,
-				JSON.stringify({ id, input, provision }),
+				JSON.stringify({ ...operation, provision }),
 			],
 			{ cwd: import.meta.dirname, env: { SystemRoot: process.env.SystemRoot }, encoding: "utf8", timeout: 10_000 },
 		);
@@ -150,6 +158,20 @@ it.each(["intent", "admitted", "effect", "proof", "committed"])(
 		expect(effects()).toBe(stage === "admitted" ? "" : "issued\n");
 	},
 );
+
+it("仅新建发布后未回执即强退，重连不凭文件存在认领成功，移走目标也不补写", async () => {
+	const { open, crash, proof, effects } = isolated();
+	const draft = { content: "generated" };
+	const key = { ...id, target: `file:create:${operationDigest(proof)}`, digest: operationDigest(draft) };
+	crash("file-created", { id: key, input: draft });
+	expect(readFileSync(proof, "utf8")).toBe(draft.content);
+	const host = open();
+	expect(await host.get(key)).toEqual(unknown);
+	unlinkSync(proof);
+	expect(await host.start(key, draft)).toEqual(unknown);
+	expect(existsSync(proof)).toBe(false);
+	expect(effects()).toBe("");
+});
 
 it("两进程同时持有连接，另一进程在原操作结算前不重发也不伪造 running", async () => {
 	const { open, crash, effects } = isolated();

@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CodingAgentPromptRequestAdapter } from "../../src/adapters/runtime-core/prompt-request-adapter.js";
+import { CodingAgentPromptRequestAdapter } from "../../src/public-api/model-context.js";
+import { captureStaticSkillPrompt } from "../../src/public-api/resources.js";
 import { createCodingAgentPromptResourceResolver } from "../../src/resources/prompt-resource-resolver.js";
 import { expandPromptResourceReference } from "../../src/resources/prompt-resources/prompt-resource-expander.js";
 import type { Skill } from "../../src/resources/skills/index.js";
@@ -73,6 +74,49 @@ describe("Coding Agent prompt resource resolver", () => {
 			},
 		]);
 		expect(refreshSkillsIfChanged).toHaveBeenCalledTimes(3);
+	});
+
+	it("静态 Skill 与普通显式调用投影一致，不丢弃声明的 Hook 或静默换名", async () => {
+		const skill = {
+			name: "review",
+			baseDir: root,
+			filePath: join(root, "SKILL.md"),
+			description: "Review",
+			source: "test",
+			disableModelInvocation: true,
+			content: skillDocument("review", "pinned content"),
+		};
+		const promptRef = { kind: "skill", name: skill.name };
+		const original = expandPromptResourceReference("review it", promptRef, {
+			resourceLoader: { getSkills: () => ({ skills: [skill], diagnostics: [] }) },
+		});
+		const captured = captureStaticSkillPrompt(skill);
+		expect(captured).toEqual({ name: skill.name, injection: original.skillInjection });
+		expect(() =>
+			captureStaticSkillPrompt({ ...skill, content: skillDocument("review", "body", "private: [hidden-value\n") }),
+		).toThrow(/^Invalid static Skill document$/);
+		const request = new CodingAgentPromptRequestAdapter({
+			resolvePromptResource: (text, reference) => ({
+				text,
+				promptRef: reference,
+				skillInjection: captured.injection,
+			}),
+		});
+		const { input } = await preparePrompt(
+			request,
+			{ text: "review it", promptRef },
+			{ sessionId: "s", queueing: false },
+		);
+		expect(input.context).toMatchObject([
+			{ type: "skill_expansion", display: false, modelVisible: true, content: original.skillInjection },
+		]);
+		expect(input.message.content).toEqual([{ type: "text", text: "review it" }]);
+		for (const content of [
+			skillDocument("review", "body", "hooks: {}\n"),
+			skillDocument("review", " "),
+			skillDocument("another", "body"),
+		])
+			expect(() => captureStaticSkillPrompt({ ...skill, content })).toThrow();
 	});
 
 	it("exposes Skill frontmatter hooks as a prompt-resource contribution", () => {

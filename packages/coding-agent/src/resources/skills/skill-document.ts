@@ -4,6 +4,7 @@ import type { Skill, SkillFrontmatter } from "./index.js";
 
 export interface SkillInvocationDocument {
 	readonly body: string;
+	readonly declaredName?: string;
 	readonly hooks?: unknown;
 	readonly revision: string;
 }
@@ -13,6 +14,7 @@ export function readSkillInvocationDocument(skill: Skill): SkillInvocationDocume
 	const { frontmatter, body } = parseFrontmatter<SkillFrontmatter>(content);
 	return {
 		body,
+		declaredName: frontmatter.name,
 		hooks: frontmatter.hooks,
 		revision: createSkillContentRevision(content),
 	};

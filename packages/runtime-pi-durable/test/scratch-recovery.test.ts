@@ -3,7 +3,12 @@ import * as fs from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type backup, DatabaseSync } from "node:sqlite";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { listDurableSessions, readDurableHistory, verifyDurableFamilyBackup } from "../src/index.js";
+import {
+	listDurableSessions,
+	readBoundDurableHistoryWindow,
+	readDurableHistory,
+	verifyDurableFamilyBackup,
+} from "../src/index.js";
 import { acquireFamily, familyKey, readFamily } from "../src/storage/lease.js";
 import { openQueue, sessionId } from "./queue-fixture.js";
 
@@ -54,6 +59,51 @@ async function fixture() {
 	const verify = (signal?: AbortSignal) => verifyDurableFamilyBackup(root, sessionId, path, { signal });
 	return { root, path, input, receipt, history, calls, before, scratch, verify };
 }
+
+it("绑定窗口每次只取得一份备份，取消不交付或遗留临时槽", async () => {
+	const { root, path, history, before, calls } = await fixture();
+	const binding = { cwd: root, agentId: "queue", revision: "r1" };
+	let copies = 0;
+	fault.afterBackup = async () => {
+		copies++;
+	};
+	const page = await readBoundDurableHistoryWindow(root, sessionId, path, binding);
+	expect(page.entries).toEqual(history);
+	expect(copies).toBe(1);
+	const mutable = { ...binding, revision: "wrong" };
+	const denied = readBoundDurableHistoryWindow(root, sessionId, path, mutable);
+	mutable.revision = binding.revision;
+	await expect(denied).rejects.toThrow(/binding/);
+	const controller = new AbortController();
+	fault.afterBackup = async () => controller.abort(new Error("window cancelled"));
+	await expect(
+		readBoundDurableHistoryWindow(root, sessionId, path, binding, { signal: controller.signal }),
+	).rejects.toThrow("window cancelled");
+	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
+	fault.afterBackup = undefined;
+	expect(await readBoundDurableHistoryWindow(root, sessionId, path, binding)).toEqual(page);
+});
+
+it("绑定尾页只取得一次静止备份，备份后取消时不交付结果", async () => {
+	const { root, path, history, before } = await fixture();
+	const binding = { cwd: root, agentId: "queue", revision: "r1" };
+	let copies = 0;
+	fault.afterBackup = async () => {
+		copies++;
+	};
+	const tail = await readBoundDurableHistoryWindow(root, sessionId, path, binding, { tail: true, limit: 1 });
+	expect(tail.entries).toEqual(history.slice(-1));
+	expect(copies).toBe(1);
+	const controller = new AbortController();
+	fault.afterBackup = async () => controller.abort(new Error("tail cancelled"));
+	await expect(
+		readBoundDurableHistoryWindow(root, sessionId, path, binding, { tail: true, signal: controller.signal }),
+	).rejects.toThrow("tail cancelled");
+	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	expect(await files(path)).toEqual(before);
+});
 
 function blockMove(
 	scratch: string,
