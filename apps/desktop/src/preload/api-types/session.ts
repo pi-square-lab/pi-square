@@ -347,7 +347,8 @@ export interface DesktopSessionApi {
 	 */
 	clearDefaultConversation(scope: "conversation" | "claw"): Promise<void>;
 	/**
-	 * 清空默认「对话」或 Claw 项目 cwd 下的产物文件（保留 .tengen 目录，会话不受影响）。
+	 * 清空默认「对话」或 Claw 的产物，保留各级 .tengen、会话工作目录、Claw 记忆与日志。
+	 * 发现工作区占用或目录无法核实时拒绝；已删除的产物不会回滚。
 	 */
 	clearDefaultArtifacts(scope: "conversation" | "claw"): Promise<void>;
 	/**

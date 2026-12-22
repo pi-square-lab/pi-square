@@ -34,6 +34,7 @@ import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import type { BatchTaskState } from "../batch-tasks/batch-task-state.js";
 import type { BatchTask } from "../batch-tasks/batch-task-storage.js";
 import { ConversationOwnershipCatalog } from "../conversations/conversation-ownership-catalog.js";
+import { clearDefaultArtifacts } from "../conversations/default-artifacts.js";
 import * as conversationServices from "../conversations/desktop-conversation-service.js";
 import { clearDefaultSessions } from "../conversations/desktop-session-commands.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
@@ -1805,6 +1806,39 @@ it("受管队列并发越过累计上限时不改原队列，仍能跨帧清空�
 		await active;
 	}
 }, 30000);
+
+it.each([".tengen/sessions", "separate-store"])(
+	"清空默认产物保留嵌套受管库 %s，交锁后原路径仍可续问",
+	async (store) => {
+		const { workspace, open, calls } = await fixture();
+		const cwd = join(workspace, "11111111-1d2a-4e0b-9c1a-2f3e4d5c6b7a");
+		const directory = join(cwd, store);
+		await mkdir(directory, { recursive: true });
+		const runtime = open(cwd, directory);
+		const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+		const path = session.sessionPath!;
+		const request = { text: "keep history", messageId: "before-clear" };
+		const original = await session.prompt(request);
+		expect(original.status).toBe("completed");
+		const artifact = join(cwd, "output.txt");
+		await writeFile(artifact, "temporary");
+		const clear = () => clearDefaultArtifacts(workspace, "conversation", () => runtime.protectedSessionRoots());
+		expect(await clear()).toBe("running");
+		expect(await readFile(artifact, "utf8")).toBe("temporary");
+		await runtime.close();
+		const before = await readFile(path);
+		expect(await clear()).toBeUndefined();
+		expect(existsSync(artifact)).toBe(false);
+		expect((await readFile(path)).equals(before)).toBe(true);
+		const next = open(cwd, directory);
+		const restored = await next.createConversation({ cwd, sessionPath: path, executionMode: "sandbox" });
+		expect((await restored.prompt(request)).turnId).toBe(original.turnId);
+		expect(calls).toHaveLength(1);
+		expect((await restored.prompt("next")).status).toBe("completed");
+		expect(calls).toHaveLength(2);
+	},
+	30000,
+);
 
 it("受管会话运行时解析原工作区，空闲与撤权都不代表写者已交锁", async () => {
 	const { workspace: cwd, open, calls, pauseStream, lease } = await fixture();

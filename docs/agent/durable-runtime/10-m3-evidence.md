@@ -424,6 +424,12 @@ pnpm run test:changed --base origin/dev
 
 `git diff --check`、`check:quick`、`check` 通过。精确 19 文件 `test:impact` 直接 5 文件 117 项、关联 57 文件 363 项通过，2 项跳过。仅验证当前宿主的运行状态及本地目录检查。不是跨进程清理锁，不覆盖进程采样之后的外部变动或系统回收调用已发出后的准入竞争。没有通过真实 Electron 窗口触发删除。
 
+## 清空默认产物
+
+以 `003a9bf5` 的旧清理逻辑在项目内临时目录复现。原入口只跳过根 `.tengen`，递归删除了嵌套 UUID 工作区中的真实数据库。[进程回归](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)初次第 1827 行 `ENOENT`，仅跳过各级 `.tengen` 后，独立绑定目录仍在第 1830 行丢库。[目录回归](../../../apps/desktop/src/main/conversations/default-artifacts.test.ts)原第 27、41、48、58、72 行分别丢失嵌套会话、Claw 记忆、忽略占用和锁、跟随链接根；独立预留原第 71 行被删除。[IPC](../../../apps/desktop/src/main/ipc/session.test.ts)第 20 行未校验主帧。
+
+现在默认项目清理只逐项移除产物，保留会话存储、预留和收据。两种目录下真实 Host 与 Worker 在空闲但未交锁时均阻止清理，关闭后产物删除、原库字节不变，原路径重开重提得到相同 Turn 且 HTTP 仍为 1，续问后为 2。Claw 使用锁文件夹具，不接真实账号；仅在根和顶层检查独立锁，不承诺阻止检查后发生的跨进程竞争。未操作用户目录、系统废纸篓或实际窗口，`e265763c` 测试包不含这次清理修复。
+
 ## 普通项目归档边界
 
 `831c60c0` 后以[项目 IPC 合同测试](../../../apps/desktop/src/main/ipc/project-export.test.ts)使用真实临时目录与 ZIP，替代原生对话框、配置和授权边界。原 13 项中 12 项失败，普通批次往返通过。原第 74 行主库已入包、写锁未入包；第 77 行仍返回 `saved: true`，第 88 行导入仍返回新项目。原实现只改写 JSONL 与批次路径，不能保全物理族。

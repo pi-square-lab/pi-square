@@ -243,7 +243,7 @@
 			"saveFailed": "无法保存显示设置，请重试"
 		},
 		"clearArtifactsTitle": "清空产物",
-		"clearArtifactsMessage": "将删除 {{label}} 项目 cwd 下的全部产物文件（保留会话记录），此操作不可恢复。",
+		"clearArtifactsMessage": "将永久删除 {{label}} 工作区中的产物文件，保留会话记录、Claw 记忆和工作日志。此操作不可撤销。",
 		"clearArtifactsConfirm": "清空",
 		"clearArtifactsFailed": "清空产物失败",
 		"conversationLabel": "「对话」",

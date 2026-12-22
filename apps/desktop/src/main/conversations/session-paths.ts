@@ -119,7 +119,9 @@ export async function readSessionCwdFromHeader(sessionPath: string): Promise<str
 }
 
 /** 会话工作区目录名由 {@link ensureConversationSubCwd} 以 randomUUID() 生成。 */
-const WORKSPACE_DIR_NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function isSessionWorkspaceName(name: string): boolean {
+	return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(name);
+}
 
 /**
  * 「对话」根目录下 uuid 命名的会话工作区子目录是内部状态，不应出现在文件面板、
@@ -129,5 +131,5 @@ const WORKSPACE_DIR_NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
  */
 export function isConversationWorkspaceDirEntry(parentDir: string, entryName: string): boolean {
 	if (resolve(parentDir) !== resolve(DEFAULT_CONVERSATION_CWD)) return false;
-	return WORKSPACE_DIR_NAME_RE.test(entryName);
+	return isSessionWorkspaceName(entryName);
 }

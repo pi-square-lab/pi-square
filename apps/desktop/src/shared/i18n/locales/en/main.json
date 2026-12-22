@@ -142,6 +142,8 @@
 		"importUnavailable": "This ZIP contains managed or unverified session data and cannot be imported as a standard project. Continue using the original project."
 	},
 	"sessionClear": {
+		"artifactsBusy": "A session or task is using this workspace. Clearing stopped. Try again when the workspace is free.",
+		"artifactsFailed": "Some artifacts could not be cleared. Refresh the file list and check that you can access the directory.",
 		"running": "Clearing stopped because sessions are running. Stop them before trying again.",
 		"incomplete": "Some sessions are protected or could not be deleted. Refresh the list to see which sessions remain."
 	},

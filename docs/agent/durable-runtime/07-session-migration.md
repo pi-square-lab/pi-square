@@ -95,6 +95,7 @@
 
 - [清空默认会话](../../../apps/desktop/src/main/conversations/desktop-session-commands.ts)只在普通用户目录与首层 JSONL 普通文件的交集里逐条删除。目录权限和实际删除都必须允许。运行中的同目录会话阻止清空；单条拒删不阻止其余项，但不再报告全部成功。Team 会话、受管库、预留、未登记文件和子目录不以递归删除兜底。只按成功路径撤销自动化绑定；对话工作区只回收根下独立 UUID 目录，并检查其中是否存在受保护的会话存储。
 - [存储清理](../../../apps/desktop/src/main/storage/storage-service.ts)区分工作区占用与物理写权。受管运行目录由原宿主给出；未核实运行目录时拒绝项目级清理。新建、重开、Worker 仍有绑定、批次尚未释放调度槽时保护相应范围，不依赖是否仍在输出。整项目移入废纸篓前还要复用[批次目录保护](../../../apps/desktop/src/main/conversations/session-directory-protection.ts)，不能因当前没有写者而移走本地受管会话目录。
+- [清空默认产物](../../../apps/desktop/src/main/conversations/default-artifacts.ts)不是删除会话。保留各级 `.tengen`、具有受管族或预留及收据标记的独立混合目录、UUID 工作区壳、Claw 日期目录及其工作日志和根记忆。拒绝链接根，不跟随子链接；目录只在确认空时移除。运行路径、受管写者与批次工作区重叠时停止，Claw 额外核查独立 JSONL 锁。中途停止不会撤回之前完成的产物删除。见[原路径重开验证](10-m3-evidence.md#清空默认产物)。
 - [验证及限制](10-m3-evidence.md#清空会话和回收项目)：逐项复核不能替代跨进程互斥，也不提供对第三方修改或系统调用在途竞争的原子保证。
 
 ### 普通项目归档边界

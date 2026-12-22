@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { Dirent } from "node:fs";
-import { readdir, rm } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import type {
 	CodingAgentQuestionFunctionRequest,
 	CodingAgentQuestionResult,
@@ -35,11 +33,14 @@ import type { DesktopMcpElicitationResponse, DesktopMcpElicitationValue } from "
 import { PLUGIN_CONTRIBUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { SESSION_SEARCH_CHANNELS } from "../../shared/session-search.js";
 import { DEFAULT_AGENT_MODE, isAgentMode, MODE_PROMPTS } from "../agent-modes/index.js";
+import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { SessionStopController } from "../agent-runtime/stop-session-work.js";
 import { agentTeamSessionService } from "../agent-teams/team-session-service.js";
 import { stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
+import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
 import { createToolCallDeltaCoalescer } from "../conversations/coalesce-tool-call-deltas.js";
 import { onConversationListChanged } from "../conversations/conversation-list-events.js";
+import { clearDefaultArtifacts } from "../conversations/default-artifacts.js";
 import {
 	type DesktopConversationSession,
 	getDesktopConversationService,
@@ -108,22 +109,6 @@ import { parseSessionTraceContext } from "./session-trace-context.js";
 import { readSettings, updateSettings } from "./settings.js";
 
 export { ensureConversationSubCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
-
-/** ADR-0007 per-session dir name under conversation roots (UUID). */
-function isSessionArtifactDirName(name: string): boolean {
-	return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(name);
-}
-
-/** Wipe files/dirs inside dir but keep dir itself (for session cwd recovery). */
-async function clearDirectoryContents(dir: string): Promise<void> {
-	let entries: Dirent[];
-	try {
-		entries = await readdir(dir, { withFileTypes: true });
-	} catch {
-		return;
-	}
-	await Promise.all(entries.map((entry) => rm(join(dir, entry.name), { recursive: true, force: true })));
-}
 
 const sessionLog = getAppLogger("session");
 const pluginLog = getAppLogger("plugin");
@@ -1301,33 +1286,24 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (reason) throw new Error(mainT(`sessionClear.${reason}`));
 	});
 
-	ipcMain.handle(CHANNELS.CLEAR_DEFAULT_ARTIFACTS, async (_event, scope: unknown) => {
-		// 清空「对话」或 Claw cwd 下的产物文件（保留 .tengen 目录，会话不受影响）。
-		// ADR-0007：UUID 子目录 *就是* session 的运行 cwd，不能整目录删除——否则 header
-		// 仍指向该路径，重开/编辑后 bash、文件树全部 ENOENT。只清空目录内容并保留壳。
-		if (scope !== "conversation" && scope !== "claw") {
-			throw new Error("Invalid scope for clearDefaultArtifacts");
-		}
-		const targetCwd = resolve(scope === "claw" ? DEFAULT_IM_CONVERSATION_CWD : DEFAULT_CONVERSATION_CWD);
-
-		let entries: Dirent[];
+	ipcMain.handle(CHANNELS.CLEAR_DEFAULT_ARTIFACTS, async (event, scope: unknown) => {
+		assertViewerOwner(event);
+		if (scope !== "conversation" && scope !== "claw") throw new Error("Invalid scope for clearDefaultArtifacts");
+		const target = resolve(scope === "claw" ? DEFAULT_IM_CONVERSATION_CWD : DEFAULT_CONVERSATION_CWD);
+		const host: typeof runtime & Partial<Pick<DesktopRuntimeHost, "protectedSessionRoots">> = runtime;
 		try {
-			entries = await readdir(targetCwd, { withFileTypes: true });
-		} catch {
-			return;
+			const reason = await clearDefaultArtifacts(target, scope, () => [
+				...host.getRunningSessionPaths(),
+				...agentTeamSessionService.getRunningCoordinationSessionPaths(),
+				...(host.protectedSessionRoots?.() ?? []),
+				...occupiedBatchProjects(),
+			]);
+			if (!reason) return;
+		} catch (error) {
+			sessionLog.error("clear-default-artifacts failed", error);
+			throw new Error(mainT("sessionClear.artifactsFailed"));
 		}
-		await Promise.all(
-			entries
-				.filter((entry) => entry.name !== ".tengen")
-				.map(async (entry) => {
-					const full = join(targetCwd, entry.name);
-					if (entry.isDirectory() && isSessionArtifactDirName(entry.name)) {
-						await clearDirectoryContents(full);
-						return;
-					}
-					await rm(full, { recursive: true, force: true });
-				}),
-		);
+		throw new Error(mainT("sessionClear.artifactsBusy"));
 	});
 
 	const broadcastRunningChanged = (payload: {

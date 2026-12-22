@@ -12,6 +12,16 @@ it("清空默认会话只委托受保护的目录命令，不得绕过单条删�
 	expect(handler).toContain("clearDefaultSessions(");
 });
 
+it("清空产物由主帧委托领域层，不能直接递归删除会话工作区", () => {
+	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+	const start = source.indexOf("ipcMain.handle(CHANNELS.CLEAR_DEFAULT_ARTIFACTS");
+	expect(start).toBeGreaterThan(0);
+	const handler = source.slice(start, source.indexOf("\n\t});", start));
+	expect(handler).toContain("assertViewerOwner(event)");
+	expect(handler).toContain("clearDefaultArtifacts(");
+	expect(handler).not.toMatch(/\brm\(|recursive:\s*true/);
+});
+
 it("搜索仅由窗口主帧发起，重载、崩溃及卸载均取消检索", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
 	for (const action of ["start", "cancel"]) {
