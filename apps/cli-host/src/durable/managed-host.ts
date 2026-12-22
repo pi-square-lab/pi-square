@@ -4,7 +4,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { managedFiles } from "./managed-files.js";
 import { managedScope } from "./managed-scope.js";
-import { assertTextContext, projectFile, projectOutputs, textScope } from "./text-binding.js";
+import { assertTextContext, projectInputs, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
@@ -27,7 +27,7 @@ const inputSchema = z.strictObject({
 		.min(1)
 		.refine((value) => !/^\*+$/.test(value)),
 	projectRead: z
-		.strictObject({ file: projectFile, sourceRoot: z.string().min(1).optional(), provision: z.boolean() })
+		.strictObject({ files: projectInputs, sourceRoot: z.string().min(1).optional(), provision: z.boolean() })
 		.optional(),
 	projectCreate: z.strictObject({ files: projectOutputs, provision: z.boolean() }).optional(),
 	headers: z.record(z.string(), z.string()).optional(),
@@ -94,7 +94,7 @@ async function serve(
 	let dispatched = false;
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
-	const text = "readTarget" in binding ? binding : undefined;
+	const text = "readTargets" in binding ? binding : undefined;
 	if (
 		(!text && (input.projectRead || input.projectCreate)) ||
 		(input.projectRead && Boolean(input.projectRead.sourceRoot) !== Boolean(text?.instructionDigest)) ||

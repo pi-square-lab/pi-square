@@ -18,19 +18,29 @@ export const projectFile = z
 export const projectOutput = projectFile.refine(
 	(file) => /^[\p{L}\p{Nd}_-][\p{L}\p{Nd}_ -]*\.(?:txt|md)$/iu.test(file) && !file.includes(" ."),
 );
-const maxOutputs = 8;
+const maxFiles = 8;
 const canonicalFile = (name: string) => name.normalize().toLowerCase();
-export const projectOutputs = z
-	.array(projectOutput)
-	.min(1)
-	.max(maxOutputs)
-	.refine((files) => new Set(files.map(canonicalFile)).size === files.length);
+const distinct = (files: string[]) => new Set(files.map(canonicalFile)).size === files.length;
+export const projectOutputs = z.array(projectOutput).min(1).max(maxFiles).refine(distinct);
+export const projectInputs = z.array(projectFile).min(1).max(maxFiles).refine(distinct);
+const projectReading = z.strictObject({ file: projectFile, provision: z.boolean() });
+const batchReading = z.union([
+	projectReading.extend({ root: path }),
+	z.strictObject({ root: path, files: projectInputs, provision: z.boolean() }),
+]);
+export type BatchSource = { readonly provision: boolean } & (
+	| { readonly file: string }
+	| { readonly files: readonly string[] }
+);
 const projectCreation = z.union([
 	z.strictObject({ file: projectOutput, provision: z.boolean() }),
 	z.strictObject({ files: projectOutputs, provision: z.boolean() }),
 ]);
 
 // 序号绑定目标，不向模型暴露文件名；首个工具继续使用原单文件名称和合同。
+export function inputTool(index: number) {
+	return index === 0 ? "read_project_file" : `read_project_file_${index + 1}`;
+}
 export function outputTool(index: number) {
 	return index === 0 ? "create_project_file" : `create_project_file_${index + 1}`;
 }
@@ -100,11 +110,8 @@ const descriptor = z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
 			.optional(),
-		createTargets: z.array(z.string().regex(/^file:create:[a-f0-9]{64}$/)).max(maxOutputs),
-		readTarget: z
-			.string()
-			.regex(/^file:read:[a-f0-9]{64}$/)
-			.optional(),
+		createTargets: z.array(z.string().regex(/^file:create:[a-f0-9]{64}$/)).max(maxFiles),
+		readTargets: z.array(z.string().regex(/^file:read:[a-f0-9]{64}$/)).max(maxFiles),
 		contextWindow: z.number().int().positive(),
 		maxTokens: z.number().int().positive(),
 	})
@@ -114,7 +121,8 @@ const descriptor = z
 			d.provider.length + d.modelId.length < 256 &&
 			new Set(d.families).size === d.families.length &&
 			new Set(d.createTargets).size === d.createTargets.length &&
-			(d.createTargets.length <= 1 || !!d.instructionDigest),
+			new Set(d.readTargets).size === d.readTargets.length &&
+			((d.createTargets.length <= 1 && d.readTargets.length <= 1) || !!d.instructionDigest),
 	);
 
 export interface CliTextOptions {
@@ -144,7 +152,7 @@ export function textBinding(
 	options: CliTextOptions,
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
-	source?: { readonly root: string; readonly file: string; readonly provision: boolean },
+	source?: BatchSource & { readonly root: string },
 ) {
 	const { scope, model, resolveCredential, useProxy } = options;
 	const leases = new Map(options.leases);
@@ -160,16 +168,9 @@ export function textBinding(
 	)
 		throw new Error("Invalid text session binding");
 	const singleDispatch = options.singleDispatch;
-	if (
-		source &&
-		(!batchInstructions ||
-			options.projectRead ||
-			singleDispatch ||
-			typeof source.provision !== "boolean" ||
-			typeof source.root !== "string")
-	)
+	if (source && (!batchInstructions || options.projectRead || singleDispatch))
 		throw new Error("Invalid batch source binding");
-	const read = source ?? options.projectRead;
+	const read = source ? batchReading.parse(source) : options.projectRead && projectReading.parse(options.projectRead);
 	const headers = options.verificationHeaders && { ...options.verificationHeaders };
 	if (
 		headers &&
@@ -198,12 +199,18 @@ export function textBinding(
 	if (workerPayload && Buffer.byteLength(workerPayload) > 65536) throw new Error("Batch materials too large");
 	const batchDigest = skill && workerPayload ? digest(workerPayload) : undefined;
 	const instructionDigest = batchInstructions ? digest(batchInstructions) : undefined;
-	const readFile = read && projectFile.parse(read.file);
-	const sourceRoot = source?.root;
+	const readFiles = read ? ("files" in read ? read.files : [read.file]) : [];
+	const sourceRoot = read && "root" in read ? read.root : undefined;
+	const inputs = readFiles.map((file, index) => ({
+		file,
+		target: projectReadTarget(scope.cwd, options.directory, file, sourceRoot),
+		tool: inputTool(index),
+	}));
+	const readTargets = inputs.map(({ target }) => target);
 	const creation = options.projectCreate && projectCreation.parse(options.projectCreate);
 	if (creation && "files" in creation && !batchInstructions) throw new Error("Expected dedicated batch outputs");
 	const files = creation ? ("files" in creation ? creation.files : [creation.file]) : [];
-	if (!source && readFile && files.some((file) => canonicalFile(file) === canonicalFile(readFile)))
+	if (!source && readFiles.length && files.some((file) => canonicalFile(file) === canonicalFile(readFiles[0])))
 		throw new Error("Project input and output must differ");
 	const outputs = files.map((file, index) => ({
 		file,
@@ -212,7 +219,6 @@ export function textBinding(
 	}));
 	const createTargets = outputs.map(({ target }) => target);
 	const provision = (read ?? creation)?.provision === true;
-	const readTarget = readFile ? projectReadTarget(scope.cwd, options.directory, readFile, sourceRoot) : undefined;
 	// 持久化版本绑定主体和目标，重开不能把旧上下文发给同名的另一个服务。
 	const revision = hash([
 		"text-v1",
@@ -224,7 +230,7 @@ export function textBinding(
 		baseUrl,
 		contextWindow,
 		maxTokens,
-		...(readTarget ? [readTarget] : []),
+		...readTargets,
 		...createTargets,
 		...(instructionDigest ? ["batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
@@ -240,7 +246,7 @@ export function textBinding(
 		batchDigest,
 		instructionDigest,
 		createTargets,
-		readTarget,
+		readTargets,
 		provider,
 		modelId,
 		contextWindow,
@@ -265,8 +271,10 @@ export function textBinding(
 	return {
 		scope: root,
 		outputs,
-		readTarget,
-		readFile,
+		inputs,
+		// 旧单文件调用方仍可取原目标；多项不能被静默折成首项。
+		readTarget: inputs.length === 1 ? inputs[0].target : undefined,
+		readFile: inputs.length === 1 ? inputs[0].file : undefined,
 		resolveScope,
 		args: () => args,
 		workerInput: workerPayload
@@ -300,7 +308,7 @@ export function textBinding(
 					apiKey,
 					headers,
 					singleDispatch,
-					projectRead: readFile ? { file: readFile, sourceRoot, provision: provision && epoch === 1 } : undefined,
+					projectRead: read ? { files: readFiles, sourceRoot, provision: provision && epoch === 1 } : undefined,
 					projectCreate: files.length ? { files, provision: provision && epoch === 1 } : undefined,
 					useProxy,
 					proxy: useProxy === false ? undefined : proxy,
@@ -363,7 +371,7 @@ function project(d: z.infer<typeof descriptor>) {
 		scope,
 		directory,
 		model,
-		readTarget: d.readTarget,
+		readTargets: d.readTargets,
 		createTargets: d.createTargets,
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,
@@ -411,7 +419,7 @@ function digest(value: string) {
 }
 export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>) {
 	const permitted = (name: string) =>
-		(name === "read_project_file" && !!binding?.readTarget) ||
+		binding?.readTargets.some((_, index) => name === inputTool(index)) === true ||
 		binding?.createTargets.some((_, index) => name === outputTool(index)) === true;
 	const last = context.messages.at(-1)?.role;
 	const names = context.tools?.map((tool) => tool.name) ?? [];

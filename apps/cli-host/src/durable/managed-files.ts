@@ -13,17 +13,18 @@ import {
 import { managedRead } from "./managed-read.js";
 import { projectContent, projectCreateTarget, projectReadTarget, type textScope } from "./text-binding.js";
 
-type FileBinding = { file: string; provision: boolean; sourceRoot?: string };
+type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
 export function managedFiles(
 	binding: ReturnType<typeof textScope>,
 	read: FileBinding | undefined,
 	create: { files: readonly string[]; provision: boolean } | undefined,
 ) {
-	const { directory, scope, readTarget, createTargets } = binding;
+	const { directory, scope, readTargets, createTargets } = binding;
 	const outputs = new Map(createTargets.map((target, index) => [target, create?.files[index]]));
-	const currentRead = () => read && projectReadTarget(scope.cwd, directory, read.file, read.sourceRoot);
+	const currentRead = (file: string) => projectReadTarget(scope.cwd, directory, file, read?.sourceRoot);
 	if (
-		currentRead() !== readTarget ||
+		(read?.files.length ?? 0) !== readTargets.length ||
+		read?.files.some((file, index) => currentRead(file) !== readTargets[index]) ||
 		(create?.files.length ?? 0) !== createTargets.length ||
 		create?.files.some((file, index) => projectCreateTarget(scope.cwd, file) !== createTargets[index]) ||
 		(read && create && read.provision !== create.provision)
@@ -32,7 +33,7 @@ export function managedFiles(
 	if (!read && !create) return;
 	const digest = operationDigest({});
 	const authorized = (key: OperationIdentity) =>
-		(key.target === readTarget && key.digest === digest) || outputs.has(key.target);
+		(readTargets.includes(key.target) && key.digest === digest) || outputs.has(key.target);
 	const approvals = createDurableApprovalGate(
 		(identity, item) => item.revision === identity.revision && authorized(item),
 	);
@@ -55,7 +56,15 @@ export function managedFiles(
 			const sourceFiles = read?.sourceRoot
 				? createNodeFileReadSession({ cwd: read.sourceRoot, sessionId: session.family })
 				: undefined;
-			const reader = read && managedRead(sourceFiles ?? files, session, read.file, read.sourceRoot);
+			const readers = new Map(
+				read?.files.map(
+					(file, index) =>
+						[
+							readTargets[index],
+							{ file, reader: managedRead(sourceFiles ?? files, session, file, read.sourceRoot) },
+						] as const,
+				),
+			);
 			const operations = createOperationHost({
 				...session,
 				directory,
@@ -64,8 +73,10 @@ export function managedFiles(
 				signal: control.signal,
 				authorize: authorized,
 				async approve(key, input, signal) {
-					if (key.target === readTarget) {
-						if (currentRead() !== key.target || !(await reader?.prepare(key, signal))) return false;
+					const source = readers.get(key.target);
+					if (source) {
+						if (currentRead(source.file) !== key.target || !(await source.reader.prepare(key, signal)))
+							return false;
 					} else {
 						const file = outputs.get(key.target);
 						if (
@@ -78,7 +89,8 @@ export function managedFiles(
 					return approvals.request(control, session, key, signal);
 				},
 				async execute(key, input, signal) {
-					if (reader && key.target === readTarget) return reader.execute(key, signal);
+					const source = readers.get(key.target);
+					if (source) return source.reader.execute(key, signal);
 					const file = outputs.get(key.target);
 					if (!file) return { status: "failed" };
 					const { content } = projectContent.parse(input);

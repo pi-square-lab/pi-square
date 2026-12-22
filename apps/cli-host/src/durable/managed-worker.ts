@@ -6,7 +6,14 @@ import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@tengen/
 import { readDurableWorkerInput, serveDurableWorker, workerModelStream } from "@tengen/runtime-node/durable";
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
 import { managedScope } from "./managed-scope.js";
-import { assertTextContext, outputTool, projectContent, readBatchMaterials, textScope } from "./text-binding.js";
+import {
+	assertTextContext,
+	inputTool,
+	outputTool,
+	projectContent,
+	readBatchMaterials,
+	textScope,
+} from "./text-binding.js";
 
 export function run() {
 	const binding = managedScope("worker");
@@ -32,15 +39,15 @@ function projectTools(binding?: ReturnType<typeof textScope>) {
 	async function unavailable(): Promise<never> {
 		throw new Error("Direct file access unavailable");
 	}
-	if (binding?.readTarget) {
-		const name = "read_project_file";
+	for (const [index, target] of (binding?.readTargets ?? []).entries()) {
+		const name = inputTool(index);
 		tools.set(name, {
-			target: binding.readTarget,
+			target,
 			definition: {
 				name,
 				label: "Read project file",
-				description: binding.instructionDigest
-					? "Read the owner-selected reference file from the read-only batch source directory after approval."
+				description: binding?.instructionDigest
+					? `Read the owner-selected reference file${binding.readTargets.length > 1 ? ` #${index + 1} in requested order` : ""} from the read-only batch source directory after approval.`
 					: "Read the single text file selected by the project owner after approval.",
 				inputSchema: Type.Object({}, { additionalProperties: false }),
 				execute: unavailable,
@@ -75,7 +82,7 @@ function serve(
 ) {
 	const { model, directory } = binding;
 	const transport = workerModelStream();
-	const text = "readTarget" in binding ? binding : undefined;
+	const text = "readTargets" in binding ? binding : undefined;
 	const resolveScope = text?.resolveScope;
 	const tools = projectTools(text);
 	const instructions = batch?.instructions;

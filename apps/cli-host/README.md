@@ -79,7 +79,7 @@ done
 - 普通受信项目可独立装配 `projectRead: { file, provision }` 和 `projectCreate: { file, provision }`。两者共用原收据库，同时装配须使用不同文件名与相同 `provision`。只在首次开通时设 `true`，之后重开设 `false`，缺库不得补建。每次新调用独立审批，无处理器即拒绝。输入和输出都由宿主预选，模型不能给出路径。
 - `read_project_file` 在审批前锁定目标修订，按原许可交付最多 16 KiB 单段文本。`create_project_file` 只接受 `{ content }`，上限 16 KiB UTF-8；只允许新建工作区顶层简单名称的 `.txt` 或 `.md`，不覆盖、不追随链接。目标绑定工作区物理身份；批准只适用于原调用与原内容摘要，成功返回 `created`。未确认的发布结果保留为未知，不因文件存在推断成功。IM 和单次验证均不接受新建能力。
 - 仅 Desktop 专属受管 Batch 可通过同一绑定入口传 `projectCreate: { files, provision }`，按顺序指定 1–8 个互不重名的输出。首项目标用 `create_project_file`，后续按序使用 `create_project_file_2` 等独立工具，逐项审批；模型只得到编号，不得到文件清单。顺序计入修订。普通 RPC 保持 `file` 单项格式，拒绝 `files`，不可与 `file` 混用。
-- 专属 Batch 源材料不使用普通 `projectRead`。受信装配可把原任务的源目录、单个文件名与首次开通标记交给 `textBinding` 的第四个参数；与输出共用收据库但单独审批。源目录必须独立于任务和会话目录。Worker 只按目标摘要调用 `read_project_file`，不能传路径。见[源材料实测](../../docs/agent/durable-runtime/10-m3-evidence.md#批次源材料)。
+- 专属 Batch 的 `textBinding` 第四个参数为 `{ root, file, provision }` 或 `{ root, files, provision }`，与输出共用收据库但单独审批。`files` 按顺序预选同一源目录下 1–8 个互不重名的顶层文件，不能与 `file` 混传。首项 `read_project_file`，其余使用 `read_project_file_2` 等，均只接受空参数。单项清单与原单文件修订相同；换序、更换目录对象或增删目标不能恢复原绑定。源目录必须独立于任务和会话目录。普通 `projectRead` 仍只接受单项。见[源材料实测](../../docs/agent/durable-runtime/10-m3-evidence.md#批次多份源材料)。
 - 取消某族授权后，本组不再为它提供正文、续问或恢复。调用者须释放 RPC 会话后再关闭组；撤权本身不代表已交锁或外部请求未发生。离线选路在同一静止副本核实工作区、Agent 和绑定修订，目录仅提供归属和排序信息；不匹配时不能恢复。见[受管 RPC 合同](test/durable-runtime-host.contract.test.ts)。
 
 ### Desktop 专属 Batch 与目录线程

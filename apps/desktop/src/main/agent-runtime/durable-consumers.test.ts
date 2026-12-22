@@ -104,7 +104,7 @@ afterAll(async () => {
 });
 
 // 只替换外部模型。传输、执行、目录、会话和任务状态均走生产实现。
-async function fixture(createArtifact = false, outputs?: readonly string[], sourceFile?: string) {
+async function fixture(createArtifact = false, outputs?: readonly string[], sourceFile?: string | readonly string[]) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
 	settings.projects = [];
@@ -141,7 +141,7 @@ async function fixture(createArtifact = false, outputs?: readonly string[], sour
 						id: `fc_${n}_${output_index}`,
 						call_id: `call_${n}_${output_index}`,
 						arguments: JSON.stringify(
-							name === "read_project_file"
+							/^read_project_file(?:_\d+)?$/.test(name)
 								? {}
 								: { content: name === "create_project_file" ? "generated" : "second" },
 						),
@@ -214,7 +214,14 @@ async function fixture(createArtifact = false, outputs?: readonly string[], sour
 		const files = await readdir(workspace, { recursive: true });
 		expect(files.filter((file) => file.endsWith(".jsonl"))).toEqual([]);
 	});
-	function open(cwd: string, directory: string, task?: BatchTask, skill?: Skill, selected = outputs) {
+	function open(
+		cwd: string,
+		directory: string,
+		task?: BatchTask,
+		skill?: Skill,
+		selected = outputs,
+		source = sourceFile,
+	) {
 		const family = task?.id ?? "family";
 		const provision = !opened.has(family);
 		const durable = createManagedDesktopProject({
@@ -240,9 +247,9 @@ async function fixture(createArtifact = false, outputs?: readonly string[], sour
 			batch: task && {
 				...batchSessionBinding(task),
 				skill,
-				source: sourceFile ? { file: sourceFile, provision } : undefined,
+				source: typeof source === "string" ? { file: source, provision } : source && { files: source, provision },
 			},
-			readApproval: sourceFile ? { title: "读取源材料", message: "允许读取指定的源材料？" } : undefined,
+			readApproval: source ? { title: "读取源材料", message: "允许读取指定的源材料？" } : undefined,
 			projectCreate: selected
 				? { files: selected, provision }
 				: createArtifact
@@ -306,7 +313,7 @@ async function batchFixture({
 }: {
 	createArtifact?: boolean;
 	outputs?: readonly string[];
-	sourceFile?: string;
+	sourceFile?: string | readonly string[];
 } = {}) {
 	const f = await fixture(createArtifact, outputs, sourceFile);
 	const source = join(f.workspace, "input");
@@ -324,8 +331,8 @@ async function batchFixture({
 	});
 	const task = project.tasks[0];
 	const directory = join(project.id, ".tengen", "sessions");
-	const open = (skill?: Skill, selected?: readonly string[]) => {
-		runtime = f.open(task.cwd, directory, task, skill, selected);
+	const open = (skill?: Skill, selected?: readonly string[], source?: readonly string[]) => {
+		runtime = f.open(task.cwd, directory, task, skill, selected, source);
 		return runtime;
 	};
 	const events: string[] = [];
@@ -671,7 +678,7 @@ it("源材料已提交后冷恢复不重读，写入同名产物只落在任务�
 	const sessionPath = (await state())!.sessionPath!;
 	await first.close();
 	await writeFile(source, "new-reference");
-	const second = open();
+	const second = open(undefined, undefined, ["answer.txt"]);
 	await service.resumeTaskAfterFailure(project.id, task.id);
 	await expect.poll(() => events.length, { timeout: 10000 }).toBe(4);
 	expect(await state()).toMatchObject({ status: "completed", sessionPath });
@@ -687,6 +694,109 @@ it("源材料已提交后冷恢复不重读，写入同名产物只落在任务�
 	const changed = open();
 	expect(await changed.resolveSessionAccess(sessionPath)).toMatchObject({ readHistory: false, resume: false });
 }, 30000);
+
+it("多源同帧逆序请求按原目标逐项审批，不交付拒绝项或工作区同名文件", async () => {
+	const files = ["one.csv", "材料二.md"];
+	const { service, project, task, open, state, calls, extraCalls } = await batchFixture({ sourceFile: files });
+	const paths = files.map((file) => join(task.sourcePath, file));
+	await writeFile(paths[0], "denied-source");
+	await writeFile(paths[1], "selected-source");
+	await writeFile(join(task.cwd, files[1]), "workspace-copy");
+	extraCalls.set(1, ["read_project_file_2", "read_project_file"]);
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (r) => {
+			approvals.push(`${r.toolName}:${r.resolvedTarget}`);
+			return r.toolName === "read_project_file_2" ? "allow_once" : "deny";
+		}),
+	);
+	open();
+	files.reverse();
+	await service.runTask(project.id, task.id);
+	await expect.poll(state, { timeout: 10000 }).toMatchObject({ status: "completed" });
+	expect(approvals).toEqual([`read_project_file_2:${paths[1]}`, `read_project_file:${paths[0]}`]);
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("selected-source");
+	expect(calls.join("")).not.toMatch(/denied-source|workspace-copy|one\.csv|材料二\.md/);
+}, 20000);
+
+it("多源冷继续拒绝换序，恢复原清单时只批准尚未读取的文件", async () => {
+	const files = ["first.md", "second.md"];
+	const { service, project, task, open, state, calls, extraCalls, failures, events } = await batchFixture({
+		sourceFile: files,
+	});
+	const paths = files.map((file) => join(task.sourcePath, file));
+	await writeFile(paths[0], "original-first");
+	await writeFile(paths[1], "original-second");
+	extraCalls.set(1, "read_project_file").set(3, "read_project_file_2");
+	failures.add(2);
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (r) => {
+			approvals.push(r.resolvedTarget!);
+			return "allow_once";
+		}),
+	);
+	const first = open();
+	await service.runTask(project.id, task.id);
+	await expect.poll(state, { timeout: 10000 }).toMatchObject({ status: "failed" });
+	const path = (await state())!.sessionPath!;
+	await first.close();
+	expect(approvals).toEqual([paths[0]]);
+	await writeFile(paths[0], "changed-first");
+	const reordered = open(undefined, undefined, [...files].reverse());
+	expect(await reordered.resolveSessionAccess(path)).toMatchObject({ readHistory: false, resume: false });
+	await expect(reordered.readDesktopHistory(path)).rejects.toThrow();
+	await reordered.close();
+	open();
+	await service.resumeTaskAfterFailure(project.id, task.id);
+	await expect.poll(() => events.length, { timeout: 10000 }).toBe(4);
+	expect(await state()).toMatchObject({ status: "completed", sessionPath: path });
+	expect(calls).toHaveLength(4);
+	expect(calls[3]).toContain("original-first");
+	expect(calls[3]).toContain("original-second");
+	expect(calls[3]).not.toContain("changed-first");
+	expect(approvals).toEqual(paths);
+}, 30000);
+
+it("多源清单末项按原传入顺序审批，替换文件不交付新内容", async () => {
+	const files = Array.from({ length: 8 }, (_, i) => `reference-${i}.csv`);
+	const { open, task, service, project, calls, extraCalls, state } = await batchFixture({ sourceFile: files });
+	const last = join(task.sourcePath, files[7]);
+	await writeFile(last, "before-replacement");
+	await writeFile(join(task.sourcePath, "unlisted.txt"), "outside-selection");
+	extraCalls.set(1, "read_project_file_8");
+	const approved: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (r) => {
+			approved.push(r.resolvedTarget!);
+			await rename(last, `${last}.saved`);
+			await writeFile(last, "after-replacement");
+			return "allow_once";
+		}),
+	);
+	open();
+	await service.runTask(project.id, task.id);
+	await expect.poll(state, { timeout: 10000 }).toMatchObject({ status: "completed" });
+	expect(approved).toEqual([last]);
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("failed");
+	expect(calls.join("")).not.toMatch(/reference-7\.csv|after-replacement|outside-selection|read_project_file_9/);
+}, 20000);
+
+it("多源清单仅允许一至八个互异的顶层源文件", async () => {
+	const { open, calls } = await batchFixture();
+	for (const files of [
+		[],
+		["first.txt", "FIRST.TXT"],
+		["one.csv", "../other.txt"],
+		["NUL.txt"],
+		Array.from({ length: 9 }, (_, i) => `file${i}.md`),
+	]) {
+		expect(() => open(undefined, undefined, files)).toThrow();
+	}
+	expect(calls).toEqual([]);
+});
 
 it("宿主签发后任务源目录与原始策略不符，模型不得接收任何输入", async () => {
 	const { task, open, service, project, state, workspace, calls } = await batchFixture({ sourceFile: "ref.txt" });

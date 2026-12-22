@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { Worker } from "node:worker_threads";
-import { type CliTextOptions, textBinding as createManagedTextBinding } from "@tengen/cli-host/durable/text-binding";
+import {
+	type BatchSource,
+	type CliTextOptions,
+	textBinding as createManagedTextBinding,
+} from "@tengen/cli-host/durable/text-binding";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
 import { captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import type { SessionConfig } from "@tengen/runtime-core";
@@ -17,7 +21,7 @@ export function createManagedDesktopProject(
 		batch?: {
 			systemPrompt: string;
 			sourcePath: string;
-			source?: { file: string; provision: boolean };
+			source?: BatchSource;
 			env: Record<string, string>;
 			agent: NonNullable<SessionConfig["agent"]>;
 			skill?: Skill;
@@ -56,7 +60,7 @@ export function createManagedDesktopProject(
 	const ids = [...options.leases.keys()];
 	const selectedModel = `${options.model.provider}/${options.model.id}`;
 	const description = options.readApproval && { ...options.readApproval };
-	if (binding.readTarget && (!description?.title.trim() || !description.message.trim()))
+	if (binding.inputs.length && (!description?.title.trim() || !description.message.trim()))
 		throw new Error("Missing read approval description");
 	const create = options.createApproval && { ...options.createApproval };
 	if (binding.outputs.length && (!create?.title.trim() || !create.message.trim()))
@@ -141,19 +145,14 @@ export function createManagedDesktopProject(
 					resolvedTarget: join(cwd, output.file),
 				};
 			}
-			if (
-				!description ||
-				!binding.readFile ||
-				item.target !== binding.readTarget ||
-				item.digest !== operationDigest({})
-			)
-				return undefined;
+			const input = binding.inputs.find(({ target }) => target === item.target);
+			if (!description || !input || item.digest !== operationDigest({})) return undefined;
 			return {
 				...description,
-				toolName: "read_project_file",
+				toolName: input.tool,
 				capability: "file.read",
-				target: binding.readFile,
-				resolvedTarget: join(batch?.source ? batch.sourcePath : cwd, binding.readFile),
+				target: input.file,
+				resolvedTarget: join(batch?.source ? batch.sourcePath : cwd, input.file),
 			};
 		},
 		createDirectory: createMixedSessionDirectory,

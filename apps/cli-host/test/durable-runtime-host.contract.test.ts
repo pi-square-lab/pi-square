@@ -11,6 +11,7 @@ import { operationDigest } from "@tengen/runtime-node/durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
+import { textBinding } from "../src/durable/text-binding.js";
 import { createCliRuntimeSessionCatalog } from "../src/rpc/cli-session-format-compatibility.js";
 import { NodeRpcJsonlTransport } from "../src/rpc/node-rpc-jsonl-transport.js";
 import {
@@ -131,6 +132,24 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	const before = await readdir(cwd);
 	const projectCreate = { file: "report.txt", provision: true };
 	const output = { ...trusted, directory: binding.directory, projectCreate };
+	const ambiguous = { file: "one.txt", files: ["two.txt"], provision: true };
+	expect(() => textBinding({ ...output, projectRead: ambiguous })).toThrow();
+	const batch = { ...output, scope: { ...output.scope, cwd: join(cwd, "agent") } };
+	const source = { root: target, file: "one.txt", provision: true };
+	const legacy = textBinding(batch, "batch", undefined, source);
+	const single = textBinding(batch, "batch", undefined, { root: target, files: [source.file], provision: true });
+	expect(single.readTarget).toBe(legacy.readTarget);
+	expect(single.readFile).toBe(source.file);
+	expect(single.args().join("")).not.toContain(source.file);
+	expect(() =>
+		textBinding(batch, "batch", undefined, { root: target, files: [source.file], provision: false }),
+	).toThrow("Invalid project output binding");
+	expect(() => textBinding(batch, undefined, undefined, source)).toThrow("Invalid batch source binding");
+	expect(() =>
+		Reflect.apply(textBinding, undefined, [{ ...output, projectRead: { files: [source.file], provision: true } }]),
+	).toThrow();
+	expect(single.scope.revision).toBe(legacy.scope.revision);
+	expect(() => textBinding(batch, "batch", undefined, { ...ambiguous, root: target })).toThrow();
 	await expect(startCliTextRuntime({ ...output, imText: true })).rejects.toThrow("Unsupported IM file capabilities");
 	for (const file of ["../report.txt", "CON.txt", "result.exe", "answer.txt:stream", ".gitignore"]) {
 		await expect(startCliTextRuntime({ ...output, projectCreate: { ...projectCreate, file } })).rejects.toThrow();
