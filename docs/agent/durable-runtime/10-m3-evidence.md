@@ -323,6 +323,14 @@ pnpm run test:changed --base origin/dev
 
 `3c4a868` 后阶段提交：`f6e0be80` 分片传输、`5259d0db` 恢复与窗口、`dd825123` CLI、`3bc1cf1b` Desktop、`6b103b17` 镜像广播竞态。最后一次修复后 `check:quick`、`check` 和 Windows CI 并发的 Desktop `test:impact`（直接 1、关联 45 文件次）通过。上述测试集合有重叠，较早的全分支和安装包结果不代表这五次提交已重新打包。
 
+## 在线尾部投影
+
+`3713344c` 后，[目录回环](../../../packages/runtime-node/test/durable-catalog.test.ts)原第 654 行：5000 条单链取末尾 1、40 或 128 条仍读取第一条消息正文。现每个同步视图首次按 ID 和父边检查完整结构，只在单链且尾段一条对应一个可见位置时局部转换。三种页长与全量结果截尾一致，探针未触及第一条正文；完整读取仍访问该正文。刷新视图后换分支、非末尾活动叶、隐藏续接、压缩、标签和多行拒绝均按原投影计数。
+
+[真实 Desktop 预览](../../../apps/desktop/src/main/agent-runtime/managed-project.test.ts)22 轮共 44 条，在线 40 条与关闭后授权尾页相等，换主体或撤权拒绝。本轮仅优化已同步视图，首次结构检查和临时 ID 集合仍随总行数增长；不是按需同步首帧、任意大历史或常量内存保证。
+
+`runtime-node` 构建、目录 30 项、上述 Desktop 预览、`check:quick`、`check`、`git diff --check` 和 `test:impact`（直接 1、关联 6 文件次）通过。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

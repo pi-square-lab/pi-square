@@ -14,6 +14,7 @@ import {
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "../conversation/file-conversation-session-services.js";
 import { readLegacySessionDocument } from "../conversation/legacy-session-document-reader.js";
+import { checkHistoryTail } from "./history-tail.js";
 import { ownershipRow } from "./ownership.js";
 
 export interface DurableCatalogRow extends SessionHistoryInfo {
@@ -48,13 +49,18 @@ export interface MixedDirectoryOptions {
 		rows: readonly DurableCatalogRow[];
 		/** 活动写者尚未交锁，但其控制租约可能已撤销；不得拿目录身份代替正文或恢复授权。 */
 		available?(): boolean;
-		read(id: string): readonly HistoryEntry[];
+		read(id: string, tail?: number): readonly HistoryEntry[];
 	}[];
 }
 
 type Owner =
 	| { kind: "kernel" | "legacy"; row: SessionHistoryInfo }
-	| { kind: "durable"; row: DurableCatalogRow; online?: () => readonly HistoryEntry[]; available(): boolean };
+	| {
+			kind: "durable";
+			row: DurableCatalogRow;
+			online?: (tail?: number) => readonly HistoryEntry[];
+			available(): boolean;
+	  };
 
 function unavailable(route: Owner) {
 	return route.kind === "durable" && !route.available();
@@ -151,7 +157,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				add({
 					kind: "durable",
 					row,
-					online: () => family.read(row.id),
+					online: (tail) => family.read(row.id, tail),
 					available: () => permitted(row.id) && (!family.available || family.available()),
 				});
 			}
@@ -306,13 +312,12 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		},
 	};
 	async function readHistory(path: string, { tail }: { tail?: number } = {}) {
-		if (tail !== undefined && (!Number.isSafeInteger(tail) || tail < 1 || tail > 128))
-			throw new Error("Invalid Durable history limit");
+		if (tail !== undefined) checkHistoryTail(tail);
 		const snapshot = await scanPath(path, true);
 		const route = snapshot.owner(path, true);
 		if (route.kind === "durable") {
 			if (unavailable(route)) throw new Error("Worker binding unavailable");
-			const history = route.online ? route.online() : await options.readDurable(route.row, tail);
+			const history = route.online ? route.online(tail) : await options.readDurable(route.row, tail);
 			// 离线读取期间可能经历整次重开；不能仅凭同名路径和有效租约交付旧快照。
 			if (snapshot.owner(path, true) !== route || unavailable(route)) throw new Error("Worker binding unavailable");
 			return tail ? history.slice(-tail) : history;

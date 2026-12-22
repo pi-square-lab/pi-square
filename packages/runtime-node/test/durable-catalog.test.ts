@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createEmptyConversationDocument } from "@tengen/runtime-core";
+import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { FileConversationRepository } from "../src/conversation/index.js";
 import {
@@ -294,7 +294,7 @@ function latch() {
 	};
 }
 
-async function setupWorker(mode = "root") {
+async function setupWorker(mode = "root", history?: Pick<ConversationDocument, "entries" | "activeLeafId">) {
 	const { row, request, options, path, cwd, calls } = await setup();
 	const branch = { ...row, id: "fork", path: join(cwd, "branch") };
 	const target = mode === "branch" ? branch : row;
@@ -326,16 +326,17 @@ async function setupWorker(mode = "root") {
 				return { sessionId: target.id, position: 0 };
 			},
 			observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: target.id, edges: [] } }),
-			"session.view"() {
+			"session.command": () => ({ value: null }),
+			"session.view"({ offset }) {
 				const data = JSON.stringify({
 					path: target.path,
 					rows: [{ ...row, name: "online" }, branch],
 					busy: false,
 					state: { messageCount: 0 },
 					queue: { paused: false, entries: [] },
-					document: createEmptyConversationDocument({ sessionId: target.id, createdAt: 1 }),
+					document: { ...createEmptyConversationDocument({ sessionId: target.id, createdAt: 1 }), ...history },
 				});
-				return { data, revision: 1, total: data.length };
+				return { data: data.slice(offset, offset + 16384), revision: 1, total: data.length };
 			},
 			"session.release"() {
 				releaseLock();
@@ -631,6 +632,125 @@ it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留"
 	allowed = true;
 	await expect(create()).rejects.toThrow("new unavailable");
 	expect(calls).toEqual(["durable"]);
+});
+
+function onlineMessage(n: number, parentId: string | null = n === 0 ? null : `entry-${n - 1}`) {
+	return {
+		type: "message" as const,
+		id: `entry-${n}`,
+		parentId,
+		timestamp: new Date(n).toISOString(),
+		message: { role: "user", content: `row-${n}`, timestamp: n },
+	};
+}
+
+it("在线预览五千条单链只投影末页，完整读取与原写者一致", async () => {
+	const entries = Array.from({ length: 5000 }, (_, i) => onlineMessage(i));
+	const { mixed, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: entries.at(-1)!.id });
+	firstView.release();
+	const session = await reopen();
+	try {
+		const full = await mixed.readHistory(row.path);
+		expect(full).toHaveLength(5000);
+		const first = session.conversationView!.readDocument().entries[0];
+		if (first.type !== "message") throw new Error("Missing first message");
+		const message = first.message;
+		let accessed = false;
+		Object.defineProperty(first, "message", {
+			get() {
+				accessed = true;
+				return message;
+			},
+		});
+		for (const tail of [1, 40, 128]) expect(await mixed.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
+		expect(accessed).toBe(false);
+		expect(await mixed.readHistory(row.path)).toHaveLength(5000);
+		expect(accessed).toBe(true);
+	} finally {
+		await session.lifecycle.dispose();
+	}
+}, 20000);
+
+it("在线尾页按可见行计数，视图刷新不能复用旧单链判定", async () => {
+	const entries: ConversationDocument["entries"][number][] = [
+		onlineMessage(0),
+		onlineMessage(1),
+		{ ...onlineMessage(2), origin: { kind: "continuation", source: "task" } },
+		{
+			type: "compaction",
+			id: "summary",
+			parentId: "entry-2",
+			summary: "summary",
+			firstKeptEntryId: "entry-0",
+			tokensBefore: 5,
+			timestamp: new Date(4).toISOString(),
+		},
+	];
+	const history = { entries, activeLeafId: "summary" };
+	const { mixed, row, reopen, firstView, group } = await setupWorker("root", history);
+	firstView.release();
+	const session = await reopen();
+	try {
+		const writer = group.activeFamilies!()[0];
+		for (const tail of [0, -1, 129, 1.5])
+			expect(() => writer.read(row.id, tail)).toThrow("Invalid Durable history limit");
+		expect(await mixed.readHistory(row.path, { tail: 1 })).toMatchObject([{ type: "compaction" }]);
+		expect(await mixed.readHistory(row.path, { tail: 2 })).toMatchObject([
+			{ entryId: "entry-1" },
+			{ type: "compaction" },
+		]);
+		entries.push(onlineMessage(5, "entry-0"));
+		history.activeLeafId = "entry-5";
+		await session.historyController.setName("refresh");
+		expect(writer.read(row.id, 1)).toMatchObject([
+			{ entryId: "entry-5", branch: { siblings: ["entry-1", "entry-5"] } },
+		]);
+		history.activeLeafId = "entry-1";
+		await session.historyController.setName("back");
+		expect(writer.read(row.id, 1)).toMatchObject([
+			{ entryId: "entry-1", branch: { siblings: ["entry-1", "entry-5"] } },
+		]);
+	} finally {
+		await session.lifecycle.dispose();
+	}
+});
+
+it("在线尾读遇到分支、隐藏条目和多行错误仍按完整投影计数", async () => {
+	const entries = [
+		onlineMessage(0),
+		onlineMessage(1),
+		onlineMessage(2, "entry-0"),
+		{
+			type: "custom" as const,
+			id: "reject",
+			parentId: "entry-2",
+			timestamp: new Date(3).toISOString(),
+			customType: "prompt_rejected",
+			data: { text: "rejected", error: "failed" },
+		},
+		{
+			type: "label" as const,
+			id: "label",
+			parentId: "reject",
+			timestamp: new Date(4).toISOString(),
+			targetId: "entry-2",
+		},
+	];
+	const { mixed, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: "label" });
+	firstView.release();
+	const session = await reopen();
+	try {
+		const full = await mixed.readHistory(row.path);
+		expect(full).toMatchObject([
+			{ entryId: "entry-0" },
+			{ entryId: "entry-2", branch: { siblings: ["entry-1", "entry-2"] } },
+			{ message: { content: "rejected" } },
+			{ type: "error", message: "failed" },
+		]);
+		for (const tail of [1, 2, 3, 40]) expect(await mixed.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
+	} finally {
+		await session.lifecycle.dispose();
+	}
 });
 
 it("只向持锁 Worker 读取活动族；删除同族分支不能影响原会话", async () => {

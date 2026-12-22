@@ -9,6 +9,7 @@ import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@tengen/runtime-core/conversation";
+import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
 import type { DurableEvent } from "../durable-protocol/index.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
@@ -328,9 +329,12 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		return {
 			rows: available() ? structuredClone(projection.rows) : projection.rows.map(ownershipRow),
 			...(retainOwnership && { available }),
-			read(id: string) {
+			read(id: string, tail?: number) {
 				if (id !== scope.family) throw new Error("Inactive branch history unavailable");
-				return projectConversationDocumentHistory(current().document);
+				const document = current().document;
+				return tail === undefined
+					? projectConversationDocumentHistory(document)
+					: projectHistoryTail(document, tail);
 			},
 		};
 	}
