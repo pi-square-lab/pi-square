@@ -87,6 +87,12 @@ done
 
 `text-host` 与 `text-worker` 支持[受信单轮授权](../../docs/adr/durable-turn-authorization.md)，不新增 CLI、用户 RPC 或配置开关。固定文本模型的自动化输入必须匹配原记录、任务、模型与正文，Worker 在原 Inbox 事务中用实际 Turn ID 经 Host 领取。未装配控制端、连接换代、过期或仅带 `unattended` 标记均不能授权。每次模型调用前查权，自动化新建文件只接受宿主事先指定的目标，首次核准后固定原操作身份与参数摘要，发布前复核。普通交互仍经原审批，未决自动化租约不在重开时复活。此入口不等于已支持任意文件、命令或完整产品配置。
 
+### Managed file tool disclosure
+
+Only the trusted text runtime can set `progressiveTools: true`. It requires at least one preselected file capability, excludes Batch and single-dispatch profiles, and changes the session revision. Desktop additionally requires an interactive lease for every family and excludes automation. The default listing and existing session revisions do not change.
+
+The model gets a fixed index and `tool_search`. Search makes matching schemas available from the next model request of this turn. A structured Skill can preload exact tool names from its body, never from the user's text, path or frontmatter. Guessed names cannot start file operations. The Host still checks the original file, arguments, receipt and approval. New turns start afresh; old requests retain their receipts, not permission to replay a search or resume an interrupted turn. See the [decision](../../docs/adr/durable-turn-authorization.md#按轮披露受管工具).
+
 ### Desktop 交互 Skill
 
 仅显式装配的本机交互会话可在普通文本请求中提供 `promptRef: { kind: "skill", name }`。Worker 在实际准入时经 Host 领取一份匹配的材料，按[原产品输入语义](../../docs/adr/durable-turn-authorization.md#交互-skill-的单轮材料)展开。工具返回后保持相同材料和原审批策略，下一轮重新选择。行内 `@skill:` 仍为普通文本。没有授权、名称不唯一、材料超限、需要排队或不能确认原版本时拒绝，不改用其他 Skill，不自动继续未决轮次。

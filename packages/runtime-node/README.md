@@ -28,7 +28,9 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 可协商的 `turn.claim`、`turn.release` 只从 Worker 到 Host，`turn.verify` 只从 Host 到控制端。三种答复都不能重放，排空后只准释放。`createDurableProcesses().hostConnection(family)` 只在当前挂接有效时返回进程内连接信号，供控制端按对象身份核对同一槽；不序列化，不能代替授权。没有相关能力的旧组件无法领取，需成组升级。
 
-`turn.resource`（Worker → Host）和 `turn.resolve`（Host → 控制端）传递本轮资源名称、消息 ID、Turn ID、挂接修订和可选的 `promptDigest`，不接受路径或正文作为参数。返回的 `{ injection, submit? }` 按 JSON 编码限 64 KiB UTF-8。带提交 Hook 时需要摘要及受信版本，缺少协商不能接管。
+`turn.resource`（Worker → Host）和 `turn.resolve`（Host → 控制端）传递本轮资源名称、消息 ID、Turn ID、挂接修订和可选的 `promptDigest`，不接受路径或正文作为参数。返回的 `{ injection, submit?, activate? }` 按 JSON 编码限 64 KiB UTF-8。带提交 Hook 时需要摘要及受信版本，缺少协商不能接管。
+
+`activate` is optional for the original profile and required for a Skill in the turn-scoped disclosure profile, even when empty. It carries at most 16 distinct identifiers, never schemas, commands, paths or grants. The Worker rejects suggestions outside the bound deferred catalog. Update all three peers together.
 
 `turn.hook` 和 `turn.cancelHook` 仅从 Worker 到 Host。两者都使用消息 ID、Turn ID 和版本摘要；只有提交帧可带提示文本，最多 65536 码元并受总帧上限约束。只返回至多一条附加上下文，不提供执行命令或授权选项。上述四种方法均使用单调序号的数据帧，不接受自定请求键，不进入传输回执缓存。传输防重不能替代物理操作收据。
 

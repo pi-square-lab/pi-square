@@ -5,10 +5,32 @@ import {
 	type CodingAgentToolDisclosureRuntimeOptions,
 } from "../../../src/features/tool-disclosure/index.js";
 import { buildSystemPrompt } from "../../../src/model-context/index.js";
+import { createTurnToolDisclosure, selectSkillTools } from "../../../src/public-api/model-context.js";
 
 const SCOPE = { mode: "scope", scope: "cli" } as const;
 
 describe("progressive tool disclosure", () => {
+	it("a turn cannot add tools missing from its original or current frame", async () => {
+		const eligible = toolMap([tool("write_report"), tool("read_notes")]);
+		const names = selectSkillTools({ name: "review" }, "read_notes, write_report_extra", [...eligible.keys()]);
+		expect(names).toEqual(["read_notes"]);
+		expect(() => createTurnToolDisclosure(eligible, ["other"])).toThrow();
+		expect(() => createTurnToolDisclosure(toolMap([tool("tool_search")]))).toThrow();
+		const { composer, search } = createTurnToolDisclosure(eligible, names);
+		const context = { sessionId: "s", turnId: "turn", signal: new AbortController().signal, messages: [] };
+		const compose = (tools: ReadonlyMap<string, RuntimeToolDefinition>) =>
+			composer.compose({ ...context, frame: { instructions: [], tools } });
+		const before = await compose(eligible);
+		expect(search.description).toContain("rest of the turn");
+		await search.execute({ ...context, toolCallId: "search", input: { query: "select:write_report" } });
+		expect(listedInSendOrder(before.tools)).toEqual(["tool_search", "read_notes"]);
+		expect(listedInSendOrder((await compose(eligible)).tools)).toEqual(["tool_search", "read_notes", "write_report"]);
+		await expect(compose(toolMap([tool("read_notes")]))).rejects.toThrow();
+		await expect(compose(toolMap([tool("read_notes"), tool("other")]))).rejects.toThrow();
+		const changed = new Map(eligible);
+		changed.set("write_report", { ...eligible.get("write_report")!, inputSchema: { type: "string" } });
+		await expect(compose(changed)).rejects.toThrow("Changed tool binding");
+	});
 	it("sends always-loaded and Session tools in full and lists everything else for tool_search", () => {
 		const eligible = toolMap([
 			tool("team_send_message"),

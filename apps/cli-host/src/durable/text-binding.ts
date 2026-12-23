@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
-import type { Api, Context, Model, ProxyConfig } from "@tengen/ai";
+import { type Api, type Context, type Model, type ProxyConfig, Type } from "@tengen/ai";
+import { createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
+import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { DurableProcessScope } from "@tengen/runtime-node/durable";
 import { z } from "zod";
 
@@ -140,6 +142,7 @@ const descriptor = z
 		agentId: id,
 		revision: id,
 		families: z.array(id).min(1).max(32),
+		progressiveTools: z.literal(true).optional(),
 		provider: id,
 		modelId: id,
 		cost: rates,
@@ -159,6 +162,7 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.progressiveTools || (!d.instructionDigest && d.readTargets.length + d.createTargets.length > 0)) &&
 			d.provider.length + d.modelId.length < 256 &&
 			new Set(d.families).size === d.families.length &&
 			new Set(d.createTargets).size === d.createTargets.length &&
@@ -182,6 +186,8 @@ export interface CliTextOptions {
 		| { readonly file: string; readonly provision: boolean }
 		| { readonly files: readonly string[]; readonly provision: boolean };
 	readonly workerCount?: number;
+	/** 仅按轮加载预选的文件工具；不从历史恢复披露或审批。 */
+	readonly progressiveTools?: true;
 	/** 限制整个 Host 代次至多接受一次模型调用，挂接新族不重置。 */
 	readonly singleDispatch?: true;
 	readonly verificationHeaders?: Readonly<Record<string, string>>;
@@ -210,6 +216,9 @@ export function textBinding(
 	)
 		throw new Error("Invalid text session binding");
 	const singleDispatch = options.singleDispatch;
+	const progressiveTools = options.progressiveTools;
+	if (progressiveTools && (batchInstructions || singleDispatch || (!options.projectRead && !options.projectCreate)))
+		throw new Error("Expected an interactive project tool catalog");
 	if (source && (!batchInstructions || options.projectRead || singleDispatch))
 		throw new Error("Invalid batch source binding");
 	const read = source ? batchReading.parse(source) : options.projectRead && projectReading.parse(options.projectRead);
@@ -280,6 +289,7 @@ export function textBinding(
 		...createTargets,
 		...(instructionDigest ? ["batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
+		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 	]);
 	const binding = descriptor.parse({
 		cwd: scope.cwd,
@@ -288,6 +298,7 @@ export function textBinding(
 		agentId: scope.agentId,
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
+		progressiveTools,
 		cost: model.cost,
 		batchDigest,
 		instructionDigest,
@@ -419,6 +430,7 @@ function project(d: z.infer<typeof descriptor>) {
 		directory,
 		model,
 		readTargets: d.readTargets,
+		...(d.progressiveTools && { progressiveTools: true as const }),
 		createTargets: d.createTargets,
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,
@@ -441,7 +453,11 @@ export function textScope(role: "host" | "worker") {
 			// 只有独占此任务的子进程才可设置进程级临时目录；不接收任意环境键值。
 			process.env.TMPDIR = process.env.TEMP = process.env.TMP = tmp;
 		}
-		return project(d);
+		const binding = project(d);
+		if (!d.progressiveTools) return binding;
+		const tools = projectTools(binding);
+		const disclosure = createTurnToolDisclosure(new Map([...tools].map(([name, entry]) => [name, entry.definition])));
+		return { ...binding, deferred: { instructions: disclosure.instructions, search: disclosure.search.name } };
 	} catch {
 		throw new Error("Invalid text process descriptor");
 	}
@@ -464,14 +480,63 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 function digest(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
+export function projectTools(binding?: ReturnType<typeof project>) {
+	const tools = new Map<
+		string,
+		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
+	>();
+	async function unavailable(): Promise<never> {
+		throw new Error("Direct file access unavailable");
+	}
+	for (const [index, target] of (binding?.readTargets ?? []).entries()) {
+		const name = inputTool(index);
+		tools.set(name, {
+			target,
+			definition: {
+				name,
+				label: "Read project file",
+				description: binding?.instructionDigest
+					? `Read the owner-selected reference file${binding.readTargets.length > 1 ? ` #${index + 1} in requested order` : ""} from the read-only batch source directory after approval.`
+					: "Read the single text file selected by the project owner after approval.",
+				inputSchema: Type.Object({}, { additionalProperties: false }),
+				execute: unavailable,
+			},
+			accepts: (input) =>
+				!!input && typeof input === "object" && !Array.isArray(input) && !Object.keys(input).length,
+		});
+	}
+	for (const [index, target] of (binding?.createTargets ?? []).entries()) {
+		const name = outputTool(index);
+		tools.set(name, {
+			target,
+			definition: {
+				name,
+				label: "Create project file",
+				description: `Create the owner-selected text output${binding && binding.createTargets.length > 1 ? ` #${index + 1} of ${binding.createTargets.length} in requested order` : ""} after approval. Never overwrites an existing file. Supply only the UTF-8 content (up to 16 KiB).`,
+				inputSchema: Type.Object(
+					{ content: Type.String({ minLength: 1, maxLength: 16384 }) },
+					{ additionalProperties: false },
+				),
+				execute: unavailable,
+			},
+			accepts: (input) => projectContent.safeParse(input).success,
+		});
+	}
+	return tools;
+}
+
 export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>) {
+	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
+		(!!deferred && name === deferred.search) ||
 		binding?.readTargets.some((_, index) => name === inputTool(index)) === true ||
 		binding?.createTargets.some((_, index) => name === outputTool(index)) === true;
 	const last = context.messages.at(-1)?.role;
 	const names = context.tools?.map((tool) => tool.name) ?? [];
 	if (
-		(context.systemPrompt ? digest(context.systemPrompt) : undefined) !== binding?.instructionDigest ||
+		(deferred
+			? context.systemPrompt !== deferred.instructions || !names.includes(deferred.search)
+			: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== binding?.instructionDigest) ||
 		(last !== "user" && last !== "toolResult") ||
 		new Set(names).size !== names.length ||
 		names.some((name) => !permitted(name)) ||

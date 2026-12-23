@@ -131,6 +131,7 @@ async function fixture(
 	interactiveTextFamilies?: ReadonlySet<string>,
 	interactiveSkills?: (family: string) => readonly Skill[],
 	submitHook?: { skill: Skill; program: string },
+	progressiveTools?: true,
 ) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
@@ -139,6 +140,7 @@ async function fixture(
 	let hold = false;
 	const failures = new Set<number>();
 	const extraCalls = new Map<number, string | string[]>();
+	const queries = new Map<number, string>();
 	let selectTool: ((input: string) => string | undefined) | undefined;
 	let prepare: ((id: string) => Promise<void>) | undefined;
 	const server = createServer(async (req, res) => {
@@ -169,9 +171,11 @@ async function fixture(
 						id: `fc_${n}_${output_index}`,
 						call_id: `call_${n}_${output_index}`,
 						arguments: JSON.stringify(
-							/^read_project_file(?:_\d+)?$/.test(name)
-								? {}
-								: { content: name === "create_project_file" ? "generated" : "second" },
+							name === "tool_search"
+								? { query: queries.get(n) ?? "select:create_project_file" }
+								: /^read_project_file(?:_\d+)?$/.test(name)
+									? {}
+									: { content: name === "create_project_file" ? "generated" : "second" },
 						),
 						status: "completed",
 					}
@@ -256,6 +260,7 @@ async function fixture(
 			automation,
 			interactiveTextFamilies,
 			interactiveSkills,
+			progressiveTools,
 			submitHook: submitHook && { ...submitHook, family, provision },
 			entries,
 			directory,
@@ -281,6 +286,7 @@ async function fixture(
 				skill,
 				source: typeof source === "string" ? { file: source, provision } : source && { files: source, provision },
 			},
+			projectRead: !task && progressiveTools && typeof source === "string" ? { file: source, provision } : undefined,
 			readApproval: source ? { title: "读取源材料", message: "允许读取指定的源材料？" } : undefined,
 			projectCreate: selected
 				? { files: selected, provision }
@@ -326,6 +332,7 @@ async function fixture(
 		lease,
 		failures,
 		extraCalls,
+		queries,
 		preparePrompt(fn: (id: string) => Promise<void>) {
 			prepare = fn;
 		},
@@ -398,10 +405,17 @@ async function loadSkill(workspace: string, body: string, extra = "") {
 	return skills[0];
 }
 
-async function skillFixture(createFile = false) {
+async function skillFixture(createFile = false, progressiveTools?: true) {
 	let enabled: readonly Skill[] = [];
-	const f = await fixture(createFile, undefined, undefined, undefined, new Set(["family"]), (id) =>
-		id === "family" ? enabled : [],
+	const f = await fixture(
+		createFile,
+		undefined,
+		undefined,
+		undefined,
+		new Set(["family"]),
+		(id) => (id === "family" ? enabled : []),
+		undefined,
+		progressiveTools,
 	);
 	const cwd = f.workspace;
 	const directory = join(cwd, ".tengen", "sessions");
@@ -428,6 +442,137 @@ async function skillFixture(createFile = false) {
 		send: (input = request) => service.promptInteractiveSession("family", input, cwd),
 	};
 }
+
+function offered(frame: string) {
+	const parsed: { tools: { name: string }[] } = JSON.parse(frame);
+	return parsed.tools.map((tool) => tool.name);
+}
+
+it("managed search loads only the next frame, preserves approval, and resets on follow-up and reopen", async () => {
+	const { runtime, session, cwd, directory, calls, extraCalls, open } = await skillFixture(true, true);
+	const output = join(cwd, "answer.txt");
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			approvals.push(item.resolvedTarget!);
+			return "allow_once";
+		}),
+	);
+	extraCalls.set(1, "tool_search").set(2, "create_project_file");
+	const input = { text: "make a report", messageId: "progressive" };
+	const done = await session.prompt(input);
+	expect(done.status).toBe("completed");
+	expect(offered(calls[0])).toEqual(["tool_search"]);
+	expect(calls[0]).toContain("# Deferred tools");
+	expect(calls[0]).not.toContain("answer.txt");
+	expect(offered(calls[1])).toEqual(["tool_search", "create_project_file"]);
+	expect(offered(calls[2])).toEqual(offered(calls[1]));
+	expect(approvals).toEqual([output]);
+	expect(await readFile(output, "utf8")).toBe("generated");
+	expect((await session.prompt("ordinary")).status).toBe("completed");
+	expect(offered(calls[3])).toEqual(["tool_search"]);
+	const sessionPath = session.sessionPath!;
+	await runtime.close();
+	await rename(output, join(cwd, "saved.txt"));
+	const cold = await open(cwd, directory).createConversation({ cwd, sessionPath, executionMode: "sandbox" });
+	expect((await cold.prompt(input)).turnId).toBe(done.turnId);
+	expect((await cold.prompt("new turn")).status).toBe("completed");
+	expect(offered(calls[4])).toEqual(["tool_search"]);
+	expect(calls).toHaveLength(5);
+	expect(existsSync(output)).toBe(false);
+}, 30000);
+
+it("a guessed or same-frame name cannot write; later discovery still cannot grant approval", async () => {
+	const { session, calls, cwd, queries, extraCalls } = await skillFixture(true, true);
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			approvals.push(item.resolvedTarget!);
+			return "deny";
+		}),
+	);
+	extraCalls
+		.set(1, "create_project_file")
+		.set(2, "tool_search")
+		.set(3, ["tool_search", "create_project_file"])
+		.set(4, "create_project_file");
+	queries.set(2, "select:unknown_file");
+	expect((await session.prompt("write")).status).toBe("completed");
+	expect(calls[1]).toContain("tool_not_loaded");
+	expect(calls[2]).toContain("Not in the deferred list");
+	expect(offered(calls[2])).toEqual(["tool_search"]);
+	expect(offered(calls[3])).toEqual(["tool_search", "create_project_file"]);
+	expect(calls[4]).toContain("failed");
+	expect(approvals).toEqual([join(cwd, "answer.txt")]);
+	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
+}, 25000);
+
+it("only whole tool names in the bound Skill body activate managed files, not the user text or a later version", async () => {
+	const { select, send, request, calls, cwd, session } = await skillFixture(true, true);
+	select(await loadSkill(cwd, "Use `create_project_file` to write the report."));
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => {
+			select(await loadSkill(cwd, "create_project_file_extra and other names"));
+			return "allow_once";
+		}),
+	);
+	expect((await send()).status).toBe("completed");
+	expect(offered(calls[0])).toEqual(["tool_search", "create_project_file"]);
+	expect(offered(calls[1])).toEqual(offered(calls[0]));
+	expect((await send({ ...request, messageId: "replacement", text: "create_project_file" })).status).toBe("completed");
+	expect(offered(calls[2])).toEqual(["tool_search"]);
+	expect(JSON.stringify(session.readDocument())).not.toContain("create_project_file_extra");
+}, 25000);
+
+it("managed keyword search exposes only the requested file capability and rechecks consent", async () => {
+	const f = await fixture(true, undefined, "notes.txt", undefined, new Set(["family"]), undefined, undefined, true);
+	const cwd = f.workspace;
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	await writeFile(join(cwd, "notes.txt"), "sample-notes-only");
+	const runtime = f.open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			approvals.push(item.resolvedTarget!);
+			if (approvals.length === 2) f.lease.abort();
+			return "allow_once";
+		}),
+	);
+	f.queries.set(1, "read_project");
+	f.extraCalls.set(1, "tool_search").set(2, "read_project_file").set(4, "tool_search").set(5, "create_project_file");
+	expect((await session.prompt("read notes")).status).toBe("completed");
+	expect(offered(f.calls[1])).toEqual(["tool_search", "read_project_file"]);
+	expect(f.calls[2]).toContain("sample-notes-only");
+	await expect(session.prompt("save report")).rejects.toThrow();
+	await runtime.close();
+	expect(offered(f.calls[3])).toEqual(["tool_search"]);
+	expect(offered(f.calls[4])).toEqual(["tool_search", "create_project_file"]);
+	expect(f.calls).toHaveLength(5);
+	expect(approvals).toEqual([join(cwd, "notes.txt"), join(cwd, "answer.txt")]);
+	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
+}, 25000);
+
+it("a failed request after managed search cannot restore visibility from history", async () => {
+	const { cwd, directory, calls, runtime, open, session, extraCalls, failures } = await skillFixture(true, true);
+	extraCalls.set(1, "tool_search");
+	failures.add(2);
+	const request = { text: "draft", messageId: "failed-search" };
+	const failed = await session.prompt(request);
+	expect(failed.status).toBe("failed");
+	expect(offered(calls[1])).toEqual(["tool_search", "create_project_file"]);
+	const sessionPath = session.sessionPath!;
+	await runtime.close();
+	const next = open(cwd, directory);
+	const cold = await next.createConversation({ cwd, executionMode: "sandbox", sessionPath });
+	await expect(next.continue("family")).rejects.toThrow();
+	expect(await cold.prompt(request)).toMatchObject({ status: "failed", turnId: failed.turnId });
+	expect((await cold.prompt("new input")).status).toBe("completed");
+	expect(calls).toHaveLength(3);
+	expect(offered(calls[2])).toEqual(["tool_search"]);
+	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
+}, 25000);
 
 async function submitFixture(createFile = false) {
 	const program = `let data = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", s => data += s);

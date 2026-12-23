@@ -1,12 +1,8 @@
 import { join } from "node:path";
 import { Type } from "@tengen/ai";
-import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
+import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
-import {
-	PassthroughContextStrategy,
-	type RuntimeInputRequestPreparer,
-	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
 import {
 	type DurablePeer,
 	operationDigest,
@@ -19,10 +15,8 @@ import { managedScope } from "./managed-scope.js";
 import {
 	assertTextContext,
 	automationIdentity,
-	inputTool,
 	interactiveSkillInput,
-	outputTool,
-	projectContent,
+	projectTools,
 	readBatchMaterials,
 	skillSnapshotId,
 	textScope,
@@ -44,52 +38,7 @@ export async function runText() {
 	}
 }
 
-function projectTools(binding?: ReturnType<typeof textScope>) {
-	const tools = new Map<
-		string,
-		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
-	>();
-	async function unavailable(): Promise<never> {
-		throw new Error("Direct file access unavailable");
-	}
-	for (const [index, target] of (binding?.readTargets ?? []).entries()) {
-		const name = inputTool(index);
-		tools.set(name, {
-			target,
-			definition: {
-				name,
-				label: "Read project file",
-				description: binding?.instructionDigest
-					? `Read the owner-selected reference file${binding.readTargets.length > 1 ? ` #${index + 1} in requested order` : ""} from the read-only batch source directory after approval.`
-					: "Read the single text file selected by the project owner after approval.",
-				inputSchema: Type.Object({}, { additionalProperties: false }),
-				execute: unavailable,
-			},
-			accepts: (input) =>
-				!!input && typeof input === "object" && !Array.isArray(input) && !Object.keys(input).length,
-		});
-	}
-	for (const [index, target] of (binding?.createTargets ?? []).entries()) {
-		const name = outputTool(index);
-		tools.set(name, {
-			target,
-			definition: {
-				name,
-				label: "Create project file",
-				description: `Create the owner-selected text output${binding && binding.createTargets.length > 1 ? ` #${index + 1} of ${binding.createTargets.length} in requested order` : ""} after approval. Never overwrites an existing file. Supply only the UTF-8 content (up to 16 KiB).`,
-				inputSchema: Type.Object(
-					{ content: Type.String({ minLength: 1, maxLength: 16384 }) },
-					{ additionalProperties: false },
-				),
-				execute: unavailable,
-			},
-			accepts: (input) => projectContent.safeParse(input).success,
-		});
-	}
-	return tools;
-}
-
-type SkillMaterial = { name: string; injection: string; submit?: string };
+type SkillMaterial = { name: string; injection: string; submit?: string; activate?: string[] };
 
 function matchesSkill(ref: PromptResourceRef | undefined, skill?: SkillMaterial) {
 	return !!skill && ref?.kind === "skill" && ref.name === skill.name && Object.keys(ref).length === 2;
@@ -159,6 +108,8 @@ function serve(
 	const text = "readTargets" in binding ? binding : undefined;
 	const resolveScope = text?.resolveScope;
 	const tools = projectTools(text);
+	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
+	const progressive = !!text?.progressiveTools;
 	const instructions = batch?.instructions;
 	const skill = batch?.skill;
 	const inputRequestPreparer = skill && skillPreparer(skill);
@@ -185,6 +136,9 @@ function serve(
 			): Promise<DurableProductLease> {
 				const modelBinding = await runtime.bind();
 				const material = turn && "skill" in turn ? turn.skill : undefined;
+				if (material && progressive !== (material.activate !== undefined))
+					throw new Error("Skill tool policy mismatch");
+				const disclosure = progressive ? createTurnToolDisclosure(definitions, material?.activate) : undefined;
 				const claim =
 					turn && "automation" in turn
 						? {
@@ -197,7 +151,8 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!turn,
+					isolateInput: !!turn || !!disclosure,
+					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
 						return !!tool && resource === tool.target && tool.accepts(input);
@@ -210,12 +165,19 @@ function serve(
 								? skillSnapshotId(material.name, material.injection, material.submit)
 								: scope.revision,
 						inputRequestPreparer: material ? interactivePreparer(material, host) : inputRequestPreparer,
-						instructions: instructions ? [{ id: "desktop.batch.work", priority: 0, content: instructions }] : [],
+						instructions: disclosure
+							? [{ id: "core.tool-index", priority: 250, content: disclosure.instructions }]
+							: instructions
+								? [{ id: "desktop.batch.work", priority: 0, content: instructions }]
+								: [],
+						modelCallFrameComposer: disclosure?.composer,
 						contextProviders: [],
 						observers: [],
 						contextStrategy: new PassthroughContextStrategy(),
-						tools: new Map([...tools].map(([name, entry]) => [name, entry.definition])),
-						toolPolicy: { authorize: async ({ toolName }) => tools.has(toolName) },
+						tools: definitions,
+						toolPolicy: {
+							authorize: async ({ toolName }) => tools.has(toolName) || toolName === disclosure?.search.name,
+						},
 						tokenBudget: model.contextWindow,
 						reservedOutputTokens: model.maxTokens,
 					},
@@ -257,7 +219,10 @@ function serve(
 								return interactiveSkillInput.safeParse(input).success ? "direct" : false;
 							if (input.metadata !== undefined)
 								return (
-									!!text && !batch && automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
+									!!text &&
+									!batch &&
+									!progressive &&
+									automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
 								);
 							return Object.keys(input).every(
 								(key) =>
@@ -288,20 +253,25 @@ function serve(
 								} = interactiveSkillInput.parse(payload);
 								if (!messageId || messageId !== request?.messageId)
 									throw new Error("Missing Skill input identity");
-								const { injection, submit } = await host.request("turn.resource", {
+								const { injection, submit, activate } = await host.request("turn.resource", {
 									promptDigest: operationDigest(request.displayText),
 									name,
 									messageId,
 									turnId: operationId,
 									revision: scope.revision,
 								});
-								return lease({ skill: { name, injection, submit } });
+								return lease({ skill: { name, injection, submit, activate } });
 							}
 							const automation = automationIdentity(payload);
 							return lease(automation ? { automation, turnId: operationId } : undefined);
 						},
 						async restore(reference) {
-							if (reference.snapshot !== scope.revision || reference.model !== `${model.provider}/${model.id}`)
+							// An interrupted turn cannot recover a disclosure ledger from model text.
+							if (
+								progressive ||
+								reference.snapshot !== scope.revision ||
+								reference.model !== `${model.provider}/${model.id}`
+							)
 								throw new Error("Unknown managed binding");
 							return lease();
 						},

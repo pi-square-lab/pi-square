@@ -144,6 +144,7 @@ describe("Coding Agent prompt resource resolver", () => {
 		);
 
 		expect(captureSkillPrompt(skill)).toEqual({
+			body: "review instructions",
 			name: skill.name,
 			injection: expansion.skillInjection,
 			contribution: expansion.promptResourceHookContribution,

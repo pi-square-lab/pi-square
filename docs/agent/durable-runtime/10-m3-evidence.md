@@ -646,6 +646,16 @@ pnpm run test:changed --base origin/dev
 - `pnpm run check:quick`、`pnpm run check`、`check:types:build-surfaces` 与 Node、Coding Agent、CLI 定向编译通过。CLI 仅在包级测试首次加载时因根入口别名无法解析子路径，改用同一公开根导出后 `verify:runtime-contract` 32 文件、`verify:artifact:installed` 1 文件通过。`test:changed --base 8930e278` 对 24 项差异执行质量 1、CLI 3、Coding Agent 1 + 37、Desktop 3 + 43、Node 1 + 11，共 100 文件次通过。
 - 本地 `origin/dev`（`a9c8ac8d`）对照，`pnpm run test:changed --dry-run --base origin/dev` 及实跑退出 0。565 项差异、28 批，763 文件次和 5936 测试次通过，4 文件次和 65 测试次跳过，含重叠。Pi 直接测试通过后排除重复项首次无关联文件，原选择器去掉排除重新核对，11 文件通过。不是发布或 M3 放行。
 
+## Turn-scoped disclosure
+
+2026-12-23, baseline `4654e8b1`, Windows x64, Node 24.24.0. The first [process tests](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts) failed at lines 452 and 482 (`failed` instead of `completed`) and 500 (only `create_project_file`, no `tool_search`). A separate [composer test](../../../packages/coding-agent/test/features/tool-disclosure/tool-disclosure-partition.test.ts) caught a narrowed frame regaining a removed tool at line 27. The composer now rejects changed membership, implementation, description or schema.
+
+- Five isolated Desktop flows passed with real Host, Worker, Pi storage, approval broker and file operations against a loopback model. Exact search exposed a schema on the next request, created a file once after approval and did not recreate it on cold resubmission. A guess, unknown selection and search plus write in the same response did not reach approval. A later explicit denial left no file.
+- Whole-name Skill activation stayed stable through approval. Changing the document to a partial match removed the tool next turn even when the user named it. With both capabilities configured, keyword search loaded only read; the next turn loaded only create. Revocation during approval prevented publication and another model request.
+- A failed model request after successful search stayed failed after reopening and retrying the original key. Explicit continuation was rejected; the next user input started with search alone. This is not automatic recovery of an interrupted search or the general plugin/MCP profile. No migration, Windows installation or production routing change.
+
+- `check:quick`, `check`, `check:types:build-surfaces`, targeted builds, CLI runtime (32 files) and installed artifact (1 file) passed. `test:changed --base 4654e8b1` passed across 20 paths: CLI 3, Coding Agent 2 + 42, Desktop 3 + 43, Runtime Node 1 + 11 (105 file runs including overlap). `origin/dev` selection passed for 567 paths; the earlier full branch run predates this change.
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

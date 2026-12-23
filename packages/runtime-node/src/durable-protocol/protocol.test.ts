@@ -58,12 +58,13 @@ it("提交 Hook 仅 Worker 可请求和取消，不承载程序或缓存键，�
 it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超限和排空后领取", async () => {
 	const [a, b] = createDurableLoopback();
 	let injection = "first";
+	let activate: string[] | undefined;
 	const control = createDurablePeer({
 		...trusted,
 		role: "control",
 		peer: "host",
 		transport: a,
-		handlers: { "turn.resolve": () => ({ injection }) },
+		handlers: { "turn.resolve": () => (activate ? { injection, activate } : { injection }) },
 	});
 	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
 	onTestFinished(() => control.close());
@@ -74,6 +75,13 @@ it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超�
 	const bad = { ...ref, path: "other" };
 	await expect(host.request("turn.resolve", bad)).rejects.toMatchObject({ code: "invalid" });
 	await expect(control.request("turn.resolve", ref)).rejects.toMatchObject({ code: "forbidden" });
+	activate = ["create_project_file"];
+	expect(await host.request("turn.resolve", ref)).toEqual({ injection, activate });
+	activate = ["duplicate", "duplicate"];
+	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "invalid" });
+	activate = Array.from({ length: 17 }, (_, i) => `tool_${i}`);
+	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "invalid" });
+	activate = undefined;
 	injection = "文".repeat(24000);
 	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "invalid" });
 	await control.request("drain", {});

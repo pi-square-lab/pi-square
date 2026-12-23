@@ -153,6 +153,7 @@ pnpm run test:changed --base origin/dev
 - **Windows**：`e265763c` [新协议测试制品](10-m3-evidence.md#windows-新协议制品复验)已验证长输入、强退后原键重提、冷重开、队列与包内网关。另完成 [tengen2 本机共存验收](10-m3-evidence.md#tengen2-本机共存验收)，覆盖独立 MSI 安装、升级、旧进程交锁、回退和卸载，未测试正式 Inno 自动更新。
 - **场景化单轮策略**：[授权决策](../../adr/durable-turn-authorization.md)及[真实进程复验](10-m3-evidence.md#单轮授权与手机主动发起)。显式受信装配支持 Scheduler 在沙盒基线会话独立执行固定模型、预选文件；手机对另行授权的文本会话可主动发送、经桌面审批后重连续问。历史刷新不重复复制未变前缀，退休清除正文。未切换生产入口。
 - **交互 Skill**：[单轮材料](10-m3-evidence.md#交互-skill-单轮材料)在显式授权的桌面会话中按结构化引用加载。另行预授权的[提交 Hook](10-m3-evidence.md#交互提交-hook)在首帧前由 Host 执行一次，阻断或失败不请求模型。未接入日常会话、通用 Hook、完整工具披露或后台任务。
+- **[Turn-scoped disclosure](10-m3-evidence.md#turn-scoped-disclosure)**: search and structured Skill hints load preselected file schemas only. Approval remains separate. This does not cover the full plugin or MCP catalog.
 - **下一步只限 M3**：受信文本和文件能力不能替代完整产品 Profile。继续补齐原插件与工具、Scheduler 授权配置与完整批次、知识任务、跨端审批、IM 附件、远程操作恢复、在线首次稀疏历史与长稳。
 
 ## 进度与决策管理

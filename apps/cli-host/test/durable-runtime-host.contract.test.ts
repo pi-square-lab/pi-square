@@ -132,6 +132,18 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	const before = await readdir(cwd);
 	const projectCreate = { file: "report.txt", provision: true };
 	const output = { ...trusted, directory: binding.directory, projectCreate };
+	const progressive = textBinding({ ...output, progressiveTools: true });
+	expect(progressive.scope.revision).not.toBe(textBinding(output).scope.revision);
+	expect(progressive.args().join("")).not.toContain(projectCreate.file);
+	expect(() => textBinding({ ...output, progressiveTools: true }, "batch")).toThrow(
+		"interactive project tool catalog",
+	);
+	expect(() => textBinding({ ...output, progressiveTools: true, singleDispatch: true })).toThrow(
+		"interactive project tool catalog",
+	);
+	expect(() => textBinding({ ...trusted, directory: binding.directory, progressiveTools: true })).toThrow(
+		"interactive project tool catalog",
+	);
 	const ambiguous = { file: "one.txt", files: ["two.txt"], provision: true };
 	expect(() => textBinding({ ...output, projectRead: ambiguous })).toThrow();
 	const batch = { ...output, scope: { ...output.scope, cwd: join(cwd, "agent") } };

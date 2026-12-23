@@ -8,6 +8,7 @@ import {
 	submitArgs,
 } from "@tengen/cli-host/durable/text-binding";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
+import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
@@ -60,7 +61,9 @@ export function createManagedDesktopProject(
 	const { directory, entries } = options;
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
-	const { interactiveSkills } = options;
+	const { interactiveSkills, progressiveTools } = options;
+	if (progressiveTools && (options.automation || !interactive.size || interactive.size !== options.leases.size))
+		throw new Error("Expected dedicated interactive tool scope");
 	if (interactiveSkills && !interactive.size) throw new Error("Missing interactive Skill binding");
 	if (interactive.size && (batch || options.singleDispatch || [...interactive].some((id) => !options.leases.has(id))))
 		throw new Error("Invalid interactive text binding");
@@ -247,15 +250,25 @@ export function createManagedDesktopProject(
 					const matches = interactiveSkills(family).filter((skill) => skill.name === ref.name);
 					if (matches.length !== 1) throw new Error("Missing or ambiguous Skill");
 					const selected = matches[0];
-					const { injection, contribution } = captureSkillPrompt(selected);
+					const { injection, contribution, body } = captureSkillPrompt(selected);
+					const material = progressiveTools
+						? {
+								injection,
+								activate: selectSkillTools(
+									selected,
+									body,
+									[...binding.inputs, ...binding.outputs].map((item) => item.tool),
+								),
+							}
+						: { injection };
 					if (!current()) throw new Error("Skill binding retired");
 					if (submit && submit.family === family && submit.name === ref.name) {
 						if (!contribution || !ref.promptDigest || skillDigest(selected) !== submit.digest)
 							throw new Error("Skill Hook version unavailable");
-						return { injection, submit: submit.digest };
+						return { ...material, submit: submit.digest };
 					}
 					if (contribution) throw new Error("Missing Hook authorization");
-					return { injection };
+					return material;
 				};
 			const group = createDurableProcesses({
 				scope: binding.scope,

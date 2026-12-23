@@ -139,6 +139,8 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 [受管提交 Hook](10-m3-evidence.md#交互提交-hook)：默认仍拒绝带 Hook 的材料。受信宿主独立预选一个同步输入程序时，控制端核对整份 Skill 和准确声明，Host 通过私有启动管道取得程序，Worker 只绑定版本。原输入提交后、首次模型帧之前，Host 依据原工作区、挂接及提示摘要启动一次物理操作。审批文件仍走原请求。操作库只保存状态；未决不重发，取消或撤销不能视为外部效果不存在。
 
+[Turn-scoped disclosure](10-m3-evidence.md#turn-scoped-disclosure) is opt-in for preselected files. Host and Worker derive and check the same index. The Worker checks current frame membership; the Host independently checks the file operation. Neither search nor Skill selection replaces approval. Historical tool results do not grant access in a new turn.
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。

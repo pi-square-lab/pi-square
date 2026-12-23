@@ -32,14 +32,19 @@ export interface ToolSearchDetails {
 	readonly totalDeferred: number;
 }
 
-export const TOOL_SEARCH_DESCRIPTION = `Load tools from the "Deferred tools" list in the system prompt so they become callable starting with your next step in this turn; they stay loaded for the rest of the session.
+function searchDescription(lifetime: "session" | "turn") {
+	return `Load tools from the "Deferred tools" list in the system prompt so they become callable starting with your next step in this turn; they stay loaded for the rest of the ${lifetime}.
 
 - Prefer "select:name_a,name_b" with names from the list; keywords load the best matches.
 - Load everything a task needs in one call. If nothing matches, retry once with broader words from the list, then stop; never guess tool names.`;
+}
+
+export const TOOL_SEARCH_DESCRIPTION = searchDescription("session");
 
 /** The loader for deferred tools; it searches only the index it was built with. */
 export function createToolSearchTool(options: {
 	readonly index: readonly ToolIndexEntry[];
+	readonly lifetime?: "turn";
 	readonly activate: (toolNames: readonly string[], query: string) => readonly string[];
 	/** Deferred tools the Session knows, including ones a plugin gate keeps out of this index. */
 	readonly isKnownTool: (name: string) => boolean;
@@ -47,7 +52,7 @@ export function createToolSearchTool(options: {
 	return {
 		name: TOOL_SEARCH_TOOL_NAME,
 		label: "Tool Search",
-		description: TOOL_SEARCH_DESCRIPTION,
+		description: options.lifetime ? searchDescription(options.lifetime) : TOOL_SEARCH_DESCRIPTION,
 		inputSchema: toolSearchSchema,
 		modelOrder: CODING_AGENT_MODEL_TOOL_ORDER.toolSearch,
 		async execute(request) {

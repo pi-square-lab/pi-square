@@ -35,6 +35,7 @@ export function captureSkillPrompt(skill: Skill) {
 		throw new Error("Unsupported static Skill document");
 	return Object.freeze({
 		name: skill.name,
+		body,
 		injection: skillBlock(skill, body),
 		contribution: createSkillHookContribution(skill, document),
 	});

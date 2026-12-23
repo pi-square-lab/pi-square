@@ -43,7 +43,11 @@ const resource = object({
 	revision: id,
 	name: id,
 });
-const material = object({ injection: Type.String({ minLength: 1, maxLength: 65536 }), submit: Type.Optional(digest) });
+const material = object({
+	injection: Type.String({ minLength: 1, maxLength: 65536 }),
+	submit: Type.Optional(digest),
+	activate: Type.Optional(Type.Array(id, { maxItems: 16, uniqueItems: true })),
+});
 const submit = { turnId: id, messageId: id, submit: digest };
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
