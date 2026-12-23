@@ -24,9 +24,8 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	let observing: Promise<void> | undefined;
 	const turnDeadline = () => Date.now() + 30 * 60_000;
 	const listeners = new Set<(event: SessionEvent) => void>();
-	peer.signal.addEventListener("abort", () => listeners.clear(), { once: true });
-	let view: View;
-	let version: number | undefined;
+	let latest: { revision: number; view: View } | undefined;
+	let retired: Pick<View, "rows"> | undefined;
 	let active = false;
 	let released = false;
 	let used = false;
@@ -34,10 +33,17 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	let dirty = false;
 	let gap = false;
 	let path: string | undefined;
+	function retireView() {
+		listeners.clear();
+		// 旧会话句柄可能长期存活。断连或释放开始即丢弃正文，交锁确认前只保留脱敏归属。
+		if (!released && latest) retired = { rows: retainOwnership ? latest.view.rows?.map(ownershipRow) : undefined };
+		latest = undefined;
+	}
+	peer.signal.addEventListener("abort", retireView, { once: true });
 	function current() {
 		peer.signal.throwIfAborted();
-		if (!isCurrent() || !active || gap || !view) throw new Error("Worker snapshot unavailable");
-		return view;
+		if (!isCurrent() || !active || gap || !latest) throw new Error("Worker snapshot unavailable");
+		return latest.view;
 	}
 	// 同一时刻只读取一个分段快照；并发提交要求再取最新视图，不能让迟到旧页覆盖新代。
 	function refresh(): Promise<void> {
@@ -45,15 +51,11 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		pending ??= (async () => {
 			while (dirty && active) {
 				dirty = false;
-				const next = await fetchView(
-					peer,
-					scope.family,
-					version === undefined ? undefined : { revision: version, view },
-				);
-				version = next.revision;
+				const next = await fetchView(peer, scope.family, latest);
 				if (path && next.view.path !== path) throw new Error("Worker session path changed");
 				path = next.view.path;
-				view = next.view;
+				latest = next;
+				if (!active || peer.signal.aborted) return retireView();
 			}
 		})().finally(() => {
 			pending = undefined;
@@ -89,6 +91,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		)
 			throw new Error("Invalid session observation");
 		await refresh();
+		if (!active || peer.signal.aborted) return;
 		if (typeof result.snapshot.discardedThrough === "number" && delivered < result.snapshot.discardedThrough)
 			throw new Error("Session observation exceeded replay window");
 		gap = false;
@@ -103,7 +106,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			if (edge.position <= delivered) continue;
 			const body = edge.body;
 			if (record(body) && body.type === "conversation.message.appended") {
-				const entry = view.document.entries.find((item) => item.id === body.entryId);
+				const entry = latest?.view.document.entries.find((item) => item.id === body.entryId);
 				if (entry?.type !== "message" || entry.turnId !== body.turnId) throw new Error("Missing committed message");
 				deliver(edge.position, { ...body, message: entry.message });
 			} else deliver(edge.position, body);
@@ -147,8 +150,8 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	}
 	async function control(action: "abort" | "continue") {
 		// 中止是会话级控制，观察缺口不应让用户失去取消入口；仍须核对进程代次。
-		if (!active || !isCurrent()) throw new Error("Retired Worker");
-		const turnId = (action === "abort" ? view : current()).turnId ?? scope.family;
+		if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
+		const turnId = (action === "abort" ? latest.view : current()).turnId ?? scope.family;
 		if (
 			!(await peer.request("control", { turnId, action }, action === "continue" ? { deadline: turnDeadline() } : {}))
 				.accepted
@@ -158,10 +161,11 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	}
 	async function dispose() {
 		active = false;
-		listeners.clear();
+		retireView();
 		if (peer.signal.aborted) return;
 		if (!(await peer.request("session.release", {})).accepted) throw new Error("Worker release rejected");
 		released = true;
+		retired = undefined;
 	}
 	function assembly(): RuntimeHostSessionAssembly {
 		const mode = (value: RuntimeSessionInputQueueMode) => {
@@ -322,10 +326,10 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	};
 	function activeFamily() {
 		// 业务口撤权不能证明物理写者已退出。在监督口确认交锁前，用最后核实的族根排除离线抢锁。
-		if (released || !view || (!retainOwnership && !active)) return undefined;
+		if (released || (!latest && !retired) || (!retainOwnership && !active)) return undefined;
 		const available = () => active && !gap && !peer.signal.aborted && isCurrent();
-		const projection = retainOwnership && !available() ? view : current();
-		if (!projection.rows) throw new Error("Missing Worker directory");
+		const projection = retainOwnership && !available() ? (latest?.view ?? retired) : current();
+		if (!projection?.rows) throw new Error("Missing Worker directory");
 		return {
 			rows: available() ? structuredClone(projection.rows) : projection.rows.map(ownershipRow),
 			...(retainOwnership && { available }),

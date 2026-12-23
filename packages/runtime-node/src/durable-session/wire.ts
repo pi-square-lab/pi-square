@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type {
 	ConversationDocument,
 	RuntimeContextCompactionState,
@@ -89,7 +90,10 @@ export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: Conver
 	const document = conversationView.readDocument();
 	// Pi 投影中的提交条目不可变，只在上一版前缀仍是同一批对象时复用；换代必须重新取全量。
 	const entries = document.entries;
-	const prefix = previous?.length && previous.every((entry, index) => entry === entries[index]) ? previous.length : 0;
+	const prefix =
+		previous?.length && (previous === entries || previous.every((entry, index) => entry === entries[index]))
+			? previous.length
+			: 0;
 	const view: View = {
 		path: lifecycle.sessionPath,
 		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
@@ -161,7 +165,14 @@ export async function fetchView(peer: Peer, family: string, previous?: { revisio
 	if (view.prefix) {
 		if (!previous || previous.view.document.entries.length !== view.prefix || previous.view.path !== view.path)
 			throw new Error("Invalid Worker document delta");
-		view.document.entries = [...previous.view.document.entries, ...view.document.entries];
+		const prior = previous.view.document;
+		if (view.document.entries.length) view.document.entries = [...prior.entries, ...view.document.entries];
+		else {
+			// 队列、推理状态等刷新不复制不可变前缀。元数据也相同时保留尾读的单链判定；
+			// 先共享 entries 再比较，避免深比较历史正文。改名、换叶等仍使用新文档。
+			view.document.entries = prior.entries;
+			if (isDeepStrictEqual(view.document, prior)) view.document = prior;
+		}
 	}
 	if (
 		view.rows !== undefined &&
