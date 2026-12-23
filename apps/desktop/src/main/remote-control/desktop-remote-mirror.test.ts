@@ -8,13 +8,13 @@ import type {
 	SessionStateSnapshot,
 	SettingsPatch,
 } from "@tengen/runtime-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
 import type { DesktopConversationSession } from "../conversations/desktop-conversation-service.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteMirror, type RemoteMirrorRuntime } from "./desktop-remote-mirror.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";
-import { keyForPath } from "./remote-transcript.js";
+import { keyForPath, pageTranscript, type TranscriptPage, toTranscript } from "./remote-transcript.js";
 
 interface Emitted {
 	readonly name: RemoteEventName;
@@ -26,6 +26,7 @@ const CONVERSATION_CWD = "/home/me/.tengen/conversation";
 const PROJECT_CWD = "/home/me/project";
 const CONVERSATION_PATH = `${CONVERSATION_CWD}/.tengen/sessions/chat.jsonl`;
 const PROJECT_PATH = `${PROJECT_CWD}/.tengen/sessions/work.jsonl`;
+const MANAGED_PATH = `${PROJECT_CWD}/.tengen/sessions/work/conversation.sqlite`;
 
 class FakeRuntime implements RemoteMirrorRuntime {
 	readonly handlers = new Map<string, Set<(event: SessionEvent) => void>>();
@@ -120,11 +121,13 @@ class FakeRuntime implements RemoteMirrorRuntime {
 }
 
 function harness({
+	managed,
 	beforeList,
 	beforeCreate,
 	beforeUpload,
 	onEmit,
 }: {
+	managed?: { readHistory: boolean };
 	beforeList?: (cwd: string) => Promise<void>;
 	beforeCreate?: () => Promise<void>;
 	beforeUpload?: () => Promise<void>;
@@ -173,7 +176,7 @@ function harness({
 				? [
 						{
 							id: "work",
-							path: PROJECT_PATH,
+							path: managed ? MANAGED_PATH : PROJECT_PATH,
 							cwd: PROJECT_CWD,
 							firstMessage: "修复登录页 bug",
 							modifiedAt: 100,
@@ -197,6 +200,10 @@ function harness({
 				await beforeList?.(cwd);
 				return entries(cwd);
 			},
+			resolveSessionAccess: async (cwd, path, id) =>
+				managed && cwd === PROJECT_CWD && path === MANAGED_PATH && id === "work"
+					? { readHistory: managed.readHistory, resume: false, rename: false, delete: false }
+					: undefined,
 			openSession: open,
 			createSession: async (config) => {
 				await beforeCreate?.();
@@ -290,6 +297,46 @@ function harness({
 		skillScopes,
 		fileCalls,
 	};
+}
+
+async function managedHistory(live = false, length = 140) {
+	const managed = { readHistory: true };
+	const { runtime, mirror, request } = harness({ managed });
+	onTestFinished(() => mirror.stop());
+	const answer = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
+	answer.content.push({ type: "text", text: "reply" });
+	const history = Array.from(
+		{ length },
+		(_, i): HistoryEntry => ({
+			type: "message",
+			entryId: `pi:entry:${i + 1}`,
+			message: i % 2 ? answer : { role: "user", content: `question ${i}`, timestamp: i },
+		}),
+	);
+	const reads: (number | "full")[] = [];
+	const reader = Object.assign(runtime, {
+		async readDesktopHistoryTail(path: string, limit: number): Promise<HistoryEntry[]> {
+			expect(path).toBe(MANAGED_PATH);
+			reads.push(limit);
+			return history.slice(-limit);
+		},
+		async readDesktopHistory(path: string) {
+			expect(path).toBe(MANAGED_PATH);
+			reads.push("full");
+			return history;
+		},
+	});
+	if (live) {
+		runtime.paths.set("work", MANAGED_PATH);
+		runtime.streaming.add("work");
+		runtime.running.add(MANAGED_PATH);
+	}
+	await mirror.start();
+	await request("session.list");
+	const key = keyForPath(MANAGED_PATH);
+	await request("session.open", undefined, key);
+	const page = (payload: unknown) => request("session.history", payload, key) as Promise<TranscriptPage>;
+	return { history, reads, reader, managed, mirror, request, page };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 15));
@@ -731,6 +778,105 @@ describe("DesktopRemoteMirror", () => {
 		} finally {
 			mirror.stop();
 		}
+	});
+
+	it.each([false, true])("手机每次回看 40 条，受管最近三页不全读，末页保留原游标语义（运行中：%s）", async (live) => {
+		const { history, reads, page } = await managedHistory(live);
+		const transcript = toTranscript(history);
+		let before: string | undefined;
+		for (const count of [40, 40, 40, 20]) {
+			const payload = { limit: 40, before };
+			const result = await page(payload);
+			expect(result).toMatchObject({
+				...pageTranscript(transcript, payload),
+				state: { status: live ? "running" : "idle" },
+			});
+			expect(result.entries).toHaveLength(count);
+			expect(result.hasMore).toBe(count === 40);
+			before = result.entries[0]?.id;
+		}
+		expect(reads).toEqual([41, 128, 128, 128, "full"]);
+	});
+
+	it("在线大历史回看仍按字节预算和轮次对齐，未提供有效页长的旧请求保留全读", async () => {
+		const { history, reads, page } = await managedHistory(true, 5000);
+		const answer = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
+		answer.content.push({ type: "text", text: "文".repeat(150_000) });
+		history[4959] = { type: "message", entryId: "large", message: answer };
+		const before = "pi:entry:4961";
+		const transcript = toTranscript(history);
+		for (const payload of [
+			{ before, limit: 40 },
+			{ before: "large", limit: 4.9 },
+			{ before, limit: "40" },
+		]) {
+			expect(await page(payload)).toMatchObject(pageTranscript(transcript, payload));
+		}
+		expect(reads).toEqual([128, 128, "full"]);
+	});
+
+	it("游标之前刚好一页、超出窗口、过期或有工具和错误折叠时按授权全量转录", async () => {
+		const { history, reads, page } = await managedHistory();
+		for (const before of ["pi:entry:53", "pi:entry:11", "gone"]) {
+			const payload = { before, limit: 40 };
+			expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
+		}
+		const call = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
+		call.content.push({ type: "toolCall", id: "read", name: "read", arguments: {} });
+		history[99] = { type: "message", entryId: "call", message: call };
+		history[100] = {
+			type: "message",
+			entryId: "result",
+			message: {
+				role: "toolResult",
+				toolCallId: "read",
+				toolName: "read",
+				content: [{ type: "text", text: "ok" }],
+				isError: false,
+				timestamp: 3,
+			},
+		};
+		history[101] = { type: "error", message: "failed", timestamp: "2026-12-23T00:00:00Z" };
+		expect(await page({ before: "pi:entry:103", limit: 1 })).toMatchObject({
+			entries: [{ id: "call", error: "failed", toolCalls: [{ result: "ok" }] }],
+			hasMore: true,
+		});
+		expect(reads).toEqual([128, "full", 128, "full", 128, "full", 128, "full"]);
+	});
+
+	it("游标与前缀生成的编号冲突、重复命中或窗口内缺少稳定 ID 时保留完整转录", async () => {
+		const { history, reads, page } = await managedHistory();
+		const user = { role: "user" as const, content: "question", timestamp: 1 };
+		history[0] = { type: "message", message: user };
+		history[100] = { type: "message", entryId: "u-1", message: user };
+		expect(await page({ before: "u-1", limit: 40 })).toMatchObject({ entries: [], hasMore: false });
+		history[100] = { type: "message", entryId: "pi:entry:103", message: user };
+		const payload = { before: "pi:entry:103", limit: 40 };
+		expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
+		history[100] = { type: "message", message: user };
+		expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
+		expect(reads).toEqual([128, "full", 128, "full", 128, "full"]);
+	});
+
+	it.each(["拒绝", "撤权", "重连"])("手机向前翻页时%s，不重试全读或交付迟到回执", async (mode) => {
+		const { reader, reads, page, managed, mirror, request } = await managedHistory();
+		const tail = reader.readDesktopHistoryTail;
+		reader.readDesktopHistoryTail = async (path, limit) => {
+			const rows = await tail(path, limit);
+			if (mode === "拒绝") throw new Error("Revoked");
+			if (mode === "重连") {
+				mirror.stop();
+				await mirror.start();
+				await request("session.list");
+				return [];
+			}
+			managed.readHistory = false;
+			return rows;
+		};
+		const pending = page({ before: "pi:entry:101", limit: 40 });
+		if (mode === "拒绝") await expect(pending).rejects.toThrow("Revoked");
+		else await expect(pending).rejects.toMatchObject({ code: "not_found" });
+		expect(reads).toEqual([128]);
 	});
 
 	it("falls back to the checked history for incomplete tails, generated IDs, and tool and error folding", async () => {

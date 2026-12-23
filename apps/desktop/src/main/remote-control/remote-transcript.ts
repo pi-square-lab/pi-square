@@ -132,16 +132,24 @@ export function transcriptPageLimit(value: unknown): number | undefined {
 
 /** The extra visible row proves hasMore even after alignment or clipping. Generated IDs and
  * rows that fold into a preceding message need the original transcript prefix. */
-export function canPageTranscriptTail(history: readonly HistoryEntry[], limit: number): boolean {
-	return (
-		history.length === limit + 1 &&
-		history.every(
-			(entry) =>
-				entry.type === "message" &&
-				!!entry.entryId &&
-				(entry.message.role === "user" || entry.message.role === "assistant"),
+export function canPageTranscriptTail(history: readonly HistoryEntry[], limit: number, before?: string): boolean {
+	if (before === undefined && history.length !== limit + 1) return false;
+	// 受管 Entry 在原分支中唯一。不能把可能由窗口外的转录前缀生成的编号当成稳定游标。
+	if (before !== undefined && /^[uame]-\d+$/.test(before)) return false;
+	let cursor = -1;
+	for (const [index, entry] of history.entries()) {
+		if (
+			entry.type !== "message" ||
+			!entry.entryId ||
+			(entry.message.role !== "user" && entry.message.role !== "assistant")
 		)
-	);
+			return false;
+		if (entry.entryId === before) {
+			if (cursor !== -1) return false;
+			cursor = index;
+		}
+	}
+	return before === undefined || cursor > limit;
 }
 
 /**

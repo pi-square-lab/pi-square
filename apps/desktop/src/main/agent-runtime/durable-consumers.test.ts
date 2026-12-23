@@ -2449,6 +2449,54 @@ it("手机在桌面推理中途接入和重连，旁观不授予交互权，中�
 	}
 }, 30000);
 
+it("手机从活动会话和离线目录连续回看三页，前三页不请求全读且保留相同游标", async () => {
+	const { workspace: cwd, open, calls } = await fixture();
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const owner = open(cwd, directory);
+	const session = await owner.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const expected: string[] = [];
+	for (let n = 1; n <= 70; n++) {
+		expect((await session.prompt(`question-${n}`)).status).toBe("completed");
+		expected.push(`question-${n}`, `result-${n}`);
+	}
+	async function readPages(runtime: ReturnType<typeof open>) {
+		const { mirror, request } = mirrorFor(runtime, cwd);
+		await mirror.start();
+		const { sessions } = (await request("session.list")) as { sessions: { id: string }[] };
+		const key = sessions[0].id;
+		await request("session.open", key);
+		const blocked = vi.spyOn(runtime, "readDesktopHistory").mockRejectedValue(new Error("Unexpected full history"));
+		let before: string | undefined;
+		const ids: string[] = [];
+		try {
+			for (const end of [140, 100, 60, 20]) {
+				if (end === 20) blocked.mockRestore();
+				const page = (await request("session.history", key, { limit: 40, before })) as {
+					entries: { id: string; text: string }[];
+					hasMore: boolean;
+				};
+				expect(page.entries.map((e) => e.text)).toEqual(expected.slice(Math.max(end - 40, 0), end));
+				expect(page.hasMore).toBe(end !== 20);
+				ids.unshift(...page.entries.map((e) => e.id));
+				before = page.entries[0].id;
+			}
+			return ids;
+		} finally {
+			blocked.mockRestore();
+			mirror.stop();
+		}
+	}
+	const active = await readPages(owner);
+	expect(new Set(active).size).toBe(140);
+	await owner.close();
+	const offline = open(cwd, directory);
+	expect(await readPages(offline)).toEqual(active);
+	expect(offline.getSessionPath("family")).toBeUndefined();
+	expect(calls).toHaveLength(70);
+}, 30000);
+
 it("手机离线首屏只取授权尾页，原游标可回看，撤权不降级到全量读取", async () => {
 	const { workspace: cwd, open, lease } = await fixture();
 	const directory = join(cwd, ".tengen", "sessions");

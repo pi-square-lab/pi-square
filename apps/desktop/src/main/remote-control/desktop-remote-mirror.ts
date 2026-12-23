@@ -165,6 +165,8 @@ interface PendingUpload {
 
 const log = getAppLogger("remote-mirror");
 const MAX_LIST = 80;
+// 受管目录允许的最大尾窗，覆盖手机默认 40 条一页的最近三页。
+const MANAGED_HISTORY_TAIL = 128;
 /** An upload the phone never referenced in a prompt is forgotten after this long. */
 const UPLOAD_TTL_MS = 30 * 60 * 1000;
 const MAX_PENDING_UPLOADS = 32;
@@ -1161,18 +1163,21 @@ export class DesktopRemoteMirror {
 		const original = { ...handle };
 		const { runtime } = this.options;
 		const limit = transcriptPageLimit(request?.limit);
+		const before = typeof request?.before === "string" ? request.before : undefined;
+		const managed = !handle.path.toLowerCase().endsWith(".jsonl");
 		let history: readonly HistoryEntry[] | undefined;
 		if (
 			limit !== undefined &&
-			typeof request?.before !== "string" &&
 			runtime.readDesktopHistoryTail &&
-			(!handle.path.toLowerCase().endsWith(".jsonl") ||
-				(!handle.sessionId && !runtime.getRunningSessionPaths().includes(handle.path)))
+			(managed
+				? before === undefined || runtime.readDesktopHistory
+				: before === undefined && !handle.sessionId && !runtime.getRunningSessionPaths().includes(handle.path))
 		) {
 			// A rejected read must propagate. Only a successful but insufficient suffix allows a full read.
-			const tail = await runtime.readDesktopHistoryTail(handle.path, limit + 1);
+			const size = before === undefined ? limit + 1 : MANAGED_HISTORY_TAIL;
+			const tail = await runtime.readDesktopHistoryTail(handle.path, size);
 			this.checkHandle(handle, original);
-			if (tail && canPageTranscriptTail(tail, limit)) history = tail;
+			if (tail && canPageTranscriptTail(tail, limit, before)) history = tail;
 		}
 		history ??= await this.readHistory(handle);
 		await this.verifyHistoryAccess(handle, original);
