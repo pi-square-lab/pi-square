@@ -2,8 +2,18 @@ import { join } from "node:path";
 import { Type } from "@tengen/ai";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { readDurableWorkerInput, serveDurableWorker, workerModelStream } from "@tengen/runtime-node/durable";
+import {
+	PassthroughContextStrategy,
+	type RuntimeInputRequestPreparer,
+	type RuntimeToolDefinition,
+} from "@tengen/runtime-core/kernel";
+import {
+	type DurablePeer,
+	operationDigest,
+	readDurableWorkerInput,
+	serveDurableWorker,
+	workerModelStream,
+} from "@tengen/runtime-node/durable";
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
 import { managedScope } from "./managed-scope.js";
 import {
@@ -79,7 +89,7 @@ function projectTools(binding?: ReturnType<typeof textScope>) {
 	return tools;
 }
 
-type SkillMaterial = { name: string; injection: string };
+type SkillMaterial = { name: string; injection: string; submit?: string };
 
 function matchesSkill(ref: PromptResourceRef | undefined, skill?: SkillMaterial) {
 	return !!skill && ref?.kind === "skill" && ref.name === skill.name && Object.keys(ref).length === 2;
@@ -92,6 +102,52 @@ function skillPreparer(skill: SkillMaterial) {
 			return { text, promptRef, skillInjection: skill.injection };
 		},
 	});
+}
+
+function interactivePreparer(material: SkillMaterial, host: DurablePeer): RuntimeInputRequestPreparer {
+	const adapter = skillPreparer(material);
+	const { submit } = material;
+	if (!submit) return adapter;
+	return {
+		async prepare(request, context) {
+			const { signal, turnId } = context;
+			const { text, messageId } = interactiveSkillInput.parse(request.payload);
+			if (!messageId || request.messageId !== messageId || context.queueing) throw new Error("Invalid Hook input");
+			const identity = { turnId, messageId, submit };
+			const cancel = () => {
+				void host.request("turn.cancelHook", identity).catch(() => host.close());
+			};
+			signal.throwIfAborted();
+			signal.addEventListener("abort", cancel, { once: true });
+			try {
+				const { contexts } = await host.request(
+					"turn.hook",
+					{ ...identity, prompt: text },
+					{ deadline: Date.now() + 35000 },
+				);
+				signal.throwIfAborted();
+				const prepared = await adapter.prepare(request, context);
+				if (prepared.action !== "continue") throw new Error("Unconfirmed Hook input");
+				return {
+					action: "continue",
+					input: {
+						...prepared.input,
+						context: [
+							...contexts.map((content) => ({
+								type: "ecosystem_hook_context",
+								content,
+								modelVisible: true,
+								display: false,
+							})),
+							...(prepared.input.context ?? []),
+						],
+					},
+				};
+			} finally {
+				signal.removeEventListener("abort", cancel);
+			}
+		},
+	};
 }
 
 function serve(
@@ -151,9 +207,9 @@ function serve(
 						id: claim
 							? `unattended:${claim.digest}`
 							: material
-								? skillSnapshotId(material.name, material.injection)
+								? skillSnapshotId(material.name, material.injection, material.submit)
 								: scope.revision,
-						inputRequestPreparer: material ? skillPreparer(material) : inputRequestPreparer,
+						inputRequestPreparer: material ? interactivePreparer(material, host) : inputRequestPreparer,
 						instructions: instructions ? [{ id: "desktop.batch.work", priority: 0, content: instructions }] : [],
 						contextProviders: [],
 						observers: [],
@@ -232,13 +288,14 @@ function serve(
 								} = interactiveSkillInput.parse(payload);
 								if (!messageId || messageId !== request?.messageId)
 									throw new Error("Missing Skill input identity");
-								const { injection } = await host.request("turn.resource", {
+								const { injection, submit } = await host.request("turn.resource", {
+									promptDigest: operationDigest(request.displayText),
 									name,
 									messageId,
 									turnId: operationId,
 									revision: scope.revision,
 								});
-								return lease({ skill: { name, injection } });
+								return lease({ skill: { name, injection, submit } });
 							}
 							const automation = automationIdentity(payload);
 							return lease(automation ? { automation, turnId: operationId } : undefined);

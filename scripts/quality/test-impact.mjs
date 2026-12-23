@@ -248,9 +248,17 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"managed-read",
 		"managed-files",
 		"managed-turn",
+		"managed-submit-hook",
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
-		[{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] }, cliDurableTests, managedModelTests],
+		[
+			{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] },
+			cliDurableTests,
+			...(["managed-submit-hook", "managed-turn", "text-binding"].includes(name)
+				? [{ workspaceKey: "cli-host", tests: ["test/managed-submit-hook.contract.test.ts"] }]
+				: []),
+			managedModelTests,
+		],
 	]),
 	[
 		"packages/coding-agent/test/durable-backend/page-process.ts",

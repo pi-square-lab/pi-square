@@ -55,7 +55,7 @@ export const projectContent = z.strictObject({
 });
 
 // 审批和重开都要绑定到原目录对象，而不只校验同名路径。
-function boundFileDigest(cwd: string, file: string) {
+export function boundFileDigest(cwd: string, file: string) {
 	const root = lstatSync(cwd, { bigint: true });
 	if (!root.isDirectory() || !root.ino || realpathSync.native(cwd) !== cwd) throw new Error("Invalid project root");
 	return hash([cwd, file, String(root.dev), String(root.ino), String(root.birthtimeNs)]);
@@ -113,8 +113,23 @@ export const interactiveSkillInput = z.strictObject({
 	messageId: z.string().min(1).max(256).optional(),
 	promptRef: z.strictObject({ kind: z.literal("skill"), name: skillPrompt.shape.name }),
 });
-export function skillSnapshotId(name: string, injection: string) {
-	return `skill:${hash(["interactive-skill-v1", name, injection])}`;
+export function skillSnapshotId(name: string, injection: string, submit?: string) {
+	return `skill:${hash(["interactive-skill-v1", name, injection, ...(submit ? [submit] : [])])}`;
+}
+export const submitGrant = z.strictObject({
+	family: id,
+	name: skillPrompt.shape.name,
+	baseDir: path,
+	program: z
+		.string()
+		.min(1)
+		.max(8192)
+		.refine((s) => !s.includes("\0")),
+	digest: z.string().regex(/^[a-f0-9]{64}$/),
+	provision: z.boolean(),
+});
+export function submitArgs(program: string) {
+	return ["--permission", "-e", program];
 }
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
 const descriptor = z
@@ -179,6 +194,7 @@ export function textBinding(
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
 	source?: BatchSource & { readonly root: string },
+	submit?: z.infer<typeof submitGrant>,
 ) {
 	const { scope, model, resolveCredential, useProxy } = options;
 	const leases = new Map(options.leases);
@@ -244,7 +260,11 @@ export function textBinding(
 		tool: outputTool(index),
 	}));
 	const createTargets = outputs.map(({ target }) => target);
-	const provision = (read ?? creation)?.provision === true;
+	const grant = submit && submitGrant.parse(submit);
+	const provision = (read ?? creation ?? grant)?.provision === true;
+	if (grant && (grant.provision !== provision || batchInstructions || singleDispatch || !leases.has(grant.family)))
+		throw new Error("Invalid submit Hook policy");
+	const rootIdentity = grant && boundFileDigest(scope.cwd, "submit");
 	// 持久化版本绑定主体和目标，重开不能把旧上下文发给同名的另一个服务。
 	const revision = hash([
 		"text-v1",
@@ -334,6 +354,7 @@ export function textBinding(
 					apiKey,
 					headers,
 					singleDispatch,
+					submit: grant && { ...grant, rootIdentity, provision: provision && epoch === 1 },
 					projectRead: read ? { files: readFiles, sourceRoot, provision: provision && epoch === 1 } : undefined,
 					projectCreate: files.length ? { files, provision: provision && epoch === 1 } : undefined,
 					useProxy,

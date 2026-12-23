@@ -635,6 +635,17 @@ pnpm run test:changed --base origin/dev
 - [CLI 文件合同](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)第 343 行曾出现一次审批数组为空。独立重跑共 6 次、组合重跑和最终门禁未再次复现，原因未确定，不据此调整审批时限或宣称已修复。
 - 最终 `pnpm run check:quick`、`pnpm run check`、`pnpm run check:types:build-surfaces`、Runtime Node、Pi 和 CLI 定向构建通过。`verify:runtime-contract` 31 文件、`verify:artifact:installed` 1 文件通过。`test:changed --base 47ae70e3` 对 21 项差异运行 CLI 2、Desktop 4 + 43、Runtime Node 1 + 11、Pi 1 + 8，共 70 文件次通过。未重装 Windows 测试包，未执行全分支放行。
 
+## 交互提交 Hook
+
+2026-12-23，起点 `8930e278`，Windows x64、Node 24.24.0。本机隔离项目与回环模型，不使用正式数据。初测两个带授权的 [Desktop 用例](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)均在旧静态入口被拒（`Handler failed; outcome unconfirmed`）。现仅对[独立预授权](../../adr/durable-turn-authorization.md#显式授权的交互提交-hook)的同步 `UserPromptSubmit` 开放。
+
+- 原发现器读取合成 Skill，原会话服务发起，独立 Host 使用真实 Node 子进程和 Claude 事件编码与解释。Hook 上下文位于 Skill 正文之前。桌面批准真实文件新建，后续模型帧仍只包含一份本轮上下文，普通续问不继承。更换正文、删除 Hook 或提供不同命令均拒绝。冷重提保持原 Turn ID，模型累计 3 次，文档不含程序和隐藏材料。
+- 退出码 2、停止指令、异常退出、无效 JSON、输出超限各自阻止模型，重提同键仍为失败。只读核对物理库得到五条失败和下一次成功的状态，均无原始输出。等待真实物理占位后中止或撤权，原轮不请求模型；不能确认效果时保留未决，正常中止后独立新键可继续。
+- [换代合同](../../../apps/cli-host/test/managed-submit-hook.contract.test.ts)以新 Peer 重新领取同一请求，Host 使用原物理库拒绝重复派发和私有输出重放，新键可单独执行。验证的是跨挂接旧输入，不是将备份写回原 Pi 库。未测 Host 硬崩溃后外部子进程回收、任意脚本、通用 Hook、工具前后拦截或生产授权配置。没有重装 Windows 制品。
+
+- `pnpm run check:quick`、`pnpm run check`、`check:types:build-surfaces` 与 Node、Coding Agent、CLI 定向编译通过。CLI 仅在包级测试首次加载时因根入口别名无法解析子路径，改用同一公开根导出后 `verify:runtime-contract` 32 文件、`verify:artifact:installed` 1 文件通过。`test:changed --base 8930e278` 对 24 项差异执行质量 1、CLI 3、Coding Agent 1 + 37、Desktop 3 + 43、Node 1 + 11，共 100 文件次通过。
+- 本地 `origin/dev`（`a9c8ac8d`）对照，`pnpm run test:changed --dry-run --base origin/dev` 及实跑退出 0。565 项差异、28 批，763 文件次和 5936 测试次通过，4 文件次和 65 测试次跳过，含重叠。Pi 直接测试通过后排除重复项首次无关联文件，原选择器去掉排除重新核对，11 文件通过。不是发布或 M3 放行。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodingAgentPromptRequestAdapter } from "../../src/public-api/model-context.js";
-import { captureStaticSkillPrompt } from "../../src/public-api/resources.js";
+import { captureSkillPrompt, captureStaticSkillPrompt } from "../../src/public-api/resources.js";
 import { createCodingAgentPromptResourceResolver } from "../../src/resources/prompt-resource-resolver.js";
 import { expandPromptResourceReference } from "../../src/resources/prompt-resources/prompt-resource-expander.js";
 import type { Skill } from "../../src/resources/skills/index.js";
@@ -143,6 +143,12 @@ describe("Coding Agent prompt resource resolver", () => {
 			},
 		);
 
+		expect(captureSkillPrompt(skill)).toEqual({
+			name: skill.name,
+			injection: expansion.skillInjection,
+			contribution: expansion.promptResourceHookContribution,
+		});
+		expect(() => captureStaticSkillPrompt(skill)).toThrow("Unsupported static Skill document");
 		expect(expansion.promptResourceHookContribution).toMatchObject({
 			id: `skill:${skillPath}`,
 			sourcePath: skillPath,

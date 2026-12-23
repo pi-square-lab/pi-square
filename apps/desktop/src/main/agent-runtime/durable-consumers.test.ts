@@ -130,6 +130,7 @@ async function fixture(
 	automation?: AutomationAuthority,
 	interactiveTextFamilies?: ReadonlySet<string>,
 	interactiveSkills?: (family: string) => readonly Skill[],
+	submitHook?: { skill: Skill; program: string },
 ) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
@@ -255,6 +256,7 @@ async function fixture(
 			automation,
 			interactiveTextFamilies,
 			interactiveSkills,
+			submitHook: submitHook && { ...submitHook, family, provision },
 			entries,
 			directory,
 			executionMode: "sandbox",
@@ -426,6 +428,150 @@ async function skillFixture(createFile = false) {
 		send: (input = request) => service.promptInteractiveSession("family", input, cwd),
 	};
 }
+
+async function submitFixture(createFile = false) {
+	const program = `let data = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", s => data += s);
+	process.stdin.on("end", () => {
+		const r = JSON.parse(data);
+		if (r.hook_event_name !== "UserPromptSubmit" || r.session_id !== "family" || r.permission_mode !== "default") process.exit(3);
+		if (r.prompt === "blocked") { console.error("private-block"); process.exit(2); }
+		if (r.prompt === "malformed") return console.log("{bad-json");
+		if (r.prompt === "oversize") return console.log("x".repeat(17000));
+		if (r.prompt === "stop") return console.log(JSON.stringify({continue:false,stopReason:"private-stop"}));
+		if (r.prompt === "error") process.exit(1);
+		if (r.prompt === "hold") return setInterval(() => {}, 1000);
+		console.log("approval-context-" + r.prompt.length);
+	});`;
+	const header = `hooks: ${JSON.stringify({ UserPromptSubmit: [{ hooks: [{ type: "command", command: process.execPath, args: ["--permission", "-e", program] }] }] })}\n`;
+	const skill = await loadSkill(await mkdtemp(join(root, "submit-")), "submit-body", header);
+	let current = skill;
+	const f = await fixture(createFile, undefined, undefined, undefined, new Set(["family"]), () => [current], {
+		skill,
+		program,
+	});
+	const cwd = f.workspace;
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const runtime = f.open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const service = new conversationServices.DesktopConversationService(runtime);
+	const input = (text: string) => ({
+		text,
+		messageId: `submit-${text}`,
+		promptRef: { kind: "skill", name: "review" },
+	});
+	return {
+		...f,
+		cwd,
+		directory,
+		runtime,
+		session,
+		input,
+		send: (text: string) => service.promptInteractiveSession("family", input(text), cwd),
+		change(content: string) {
+			current = { ...skill, content };
+		},
+		skill,
+	};
+}
+
+it("受管提交 Hook 先于 Skill 注入，工具后续帧保持上下文，冷重提不执行", async () => {
+	const { send, cwd, directory, session, input, calls, open, runtime, change, skill } = await submitFixture(true);
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => {
+			change(skill.content.replace("submit-body", "replacement"));
+			return "allow_once";
+		}),
+	);
+	const first = await send("review");
+	expect(first.status).toBe("completed");
+	expect(await readFile(join(cwd, "answer.txt"), "utf8")).toBe("generated");
+	expect(calls).toHaveLength(2);
+	for (const frame of calls) {
+		expect(frame.match(/approval-context-6/g)).toHaveLength(1);
+		expect(frame.indexOf("approval-context-6")).toBeLessThan(frame.indexOf("submit-body"));
+		expect(frame).not.toContain("process.stdin");
+	}
+	await expect(send("changed")).rejects.toThrow();
+	change("---\nname: review\ndescription: Review\n---\nsubmit-body");
+	await expect(send("removed")).rejects.toThrow();
+	expect((await session.prompt("ordinary")).status).toBe("completed");
+	expect(calls[2]).not.toContain("approval-context");
+	const sessionPath = session.sessionPath!;
+	await runtime.close();
+	const cold = await open(cwd, directory).createConversation({ cwd, executionMode: "sandbox", sessionPath });
+	expect((await cold.prompt(input("review"))).turnId).toBe(first.turnId);
+	expect(JSON.stringify(cold.readDocument())).not.toMatch(/approval-context|submit-body|process.stdin/);
+	expect(calls).toHaveLength(3);
+}, 30000);
+
+it("受管提交 Hook 拒绝、停止和执行失败均不请求模型，旧消息重提不改结论", async () => {
+	const { send, calls, session, directory } = await submitFixture();
+	for (const text of ["blocked", "stop", "error", "malformed", "oversize"]) {
+		const result = await send(text);
+		expect(result.status).toBe("failed");
+		expect(await send(text)).toMatchObject({ status: "failed", turnId: result.turnId });
+	}
+	expect(calls).toHaveLength(0);
+	expect(JSON.stringify(session.readDocument())).not.toMatch(/private-stop|private-block|bad-json/);
+	expect((await send("next")).status).toBe("completed");
+	expect(calls[0]).toContain("approval-context-4");
+	expect(await hookReceipts(directory)).toEqual([...Array(5).fill({ status: "failed" }), { status: "succeeded" }]);
+}, 25000);
+
+async function hookReceipts(directory: string) {
+	const { stdout } = await promisify(execFile)(process.execPath, [
+		"-e",
+		`
+		const db = new (require("node:sqlite").DatabaseSync)(process.argv[1], {readOnly:true, timeout:1000});
+		try { console.log(JSON.stringify(db.prepare("SELECT terminal FROM operations ORDER BY rowid").all().map(r=>JSON.parse(r.terminal)))) } finally { db.close() }
+	`,
+		join(directory, "physical-operations", "receipts.sqlite"),
+	]);
+	return JSON.parse(stdout) as unknown;
+}
+
+it.each(["abort", "revoke"])(
+	"受管提交 Hook 已有物理占位时 %s 不交付正文、不发模型",
+	async (action) => {
+		const { send, runtime, directory, calls, lease } = await submitFixture();
+		const pending = send("hold");
+		const outcome = pending.then(
+			(value) => value.status,
+			() => "retired",
+		);
+		await expect.poll(() => hookReceipts(directory), { timeout: 5000 }).toEqual([null]);
+		if (action === "abort") {
+			await runtime.abort("family");
+			expect(await outcome).toBe("cancelled");
+			expect((await send("again")).status).toBe("completed");
+			expect(calls).toHaveLength(1);
+			expect(calls[0]).toContain("approval-context-5");
+		} else {
+			lease.abort();
+			expect(await outcome).toBe("retired");
+			expect(calls).toHaveLength(0);
+		}
+		await runtime.close();
+		expect(await hookReceipts(directory)).toEqual(action === "abort" ? [null, { status: "succeeded" }] : [null]);
+	},
+	15000,
+);
+
+it("受管提交 Hook 不能凭文档授权自身，也不能丢掉额外声明后执行", async () => {
+	const skill = await loadSkill(
+		await mkdtemp(join(root, "invalid-")),
+		"private",
+		"hooks: {UserPromptSubmit: [{hooks: [{type: command, command: arbitrary}]}]}\n",
+	);
+	const f = await fixture(false, undefined, undefined, undefined, new Set(["family"]), () => [skill], {
+		skill,
+		program: "console.log(1)",
+	});
+	expect(() => f.open(f.workspace, join(f.workspace, "sessions"))).toThrow("Unapproved Skill Hook declaration");
+	expect(f.children).toEqual([]);
+	expect(f.calls).toEqual([]);
+});
 
 it("受管交互 Skill 在工具审批中换版只影响下一轮，重开不展开已提交请求", async () => {
 	const { select, send, cwd, calls, runtime, session, request, directory, open } = await skillFixture(true);

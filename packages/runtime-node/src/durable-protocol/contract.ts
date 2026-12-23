@@ -37,12 +37,14 @@ const approval = { ...operation, approvalId: id, revision: id, deadline: positiv
 // 不传递授权凭据。租约由控制端绑定原通道、输入摘要和实际 Run，Host 必须逐次查验。
 const turn = { messageId: id, turnId: id, digest, revision: id };
 const resource = object({
+	promptDigest: Type.Optional(digest),
 	messageId: id,
 	turnId: Type.String({ pattern: "^pi:turn:[1-9][0-9]*$", maxLength: 256 }),
 	revision: id,
 	name: id,
 });
-const material = object({ injection: Type.String({ minLength: 1, maxLength: 65536 }) });
+const material = object({ injection: Type.String({ minLength: 1, maxLength: 65536 }), submit: Type.Optional(digest) });
+const submit = { turnId: id, messageId: id, submit: digest };
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
 const stream = { streamId: id };
@@ -105,6 +107,13 @@ export const methods = {
 		}),
 		object({ receipt: Type.Union([result, Type.Null()]) }),
 	),
+	"turn.hook": route(
+		"worker",
+		"host",
+		object({ ...submit, prompt: Type.String({ maxLength: 65536 }) }),
+		object({ contexts: Type.Array(Type.String({ maxLength: 16384 }), { maxItems: 1 }) }),
+	),
+	"turn.cancelHook": route("worker", "host", object(submit), accepted),
 	"turn.resource": route("worker", "host", resource, material),
 	"turn.resolve": route("host", "control", resource, material),
 	"turn.claim": route("worker", "host", object(turn), accepted),

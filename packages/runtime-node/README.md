@@ -28,7 +28,9 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 可协商的 `turn.claim`、`turn.release` 只从 Worker 到 Host，`turn.verify` 只从 Host 到控制端。三种答复都不能重放，排空后只准释放。`createDurableProcesses().hostConnection(family)` 只在当前挂接有效时返回进程内连接信号，供控制端按对象身份核对同一槽；不序列化，不能代替授权。没有相关能力的旧组件无法领取，需成组升级。
 
-`turn.resource`（Worker → Host）和 `turn.resolve`（Host → 控制端）仅传递本轮的资源名称、消息 ID、Turn ID 与挂接修订；不接受路径或正文作为参数。返回的 `{ injection }` 按 JSON 编码限 64 KiB UTF-8。两段均使用单调序号的数据帧，不接受自定请求键，不进入传输回执缓存；排空后拒绝领取。
+`turn.resource`（Worker → Host）和 `turn.resolve`（Host → 控制端）传递本轮资源名称、消息 ID、Turn ID、挂接修订和可选的 `promptDigest`，不接受路径或正文作为参数。返回的 `{ injection, submit? }` 按 JSON 编码限 64 KiB UTF-8。带提交 Hook 时需要摘要及受信版本，缺少协商不能接管。
+
+`turn.hook` 和 `turn.cancelHook` 仅从 Worker 到 Host。两者都使用消息 ID、Turn ID 和版本摘要；只有提交帧可带提示文本，最多 65536 码元并受总帧上限约束。只返回至多一条附加上下文，不提供执行命令或授权选项。上述四种方法均使用单调序号的数据帧，不接受自定请求键，不进入传输回执缓存。传输防重不能替代物理操作收据。
 
 `createOperationHost` 只在宿主明确确认全新私有目录时使用 `provision: true`；重连、重启不得传入该值。保留父目录身份标记与原数据库。`execute` 只连接已受宿主管理的领域能力，`lookup` 只能查同一资源，`cancelExternal` 不能替换目标。授权回调按连接的主体、资源版本和最终参数复核，执行者仍须在实际副作用前检查撤权。超时、失联、缺库或身份不符都不是重试依据。收据正文限 16 KiB 短文本，大结果应使用受控引用，不传任意日志、凭证或二进制。`close()` 退休连接，不能证明外部操作已停止。
 

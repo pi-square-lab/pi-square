@@ -94,6 +94,7 @@ function capacity(method: DurableMethod, standard: number) {
 		case "operation.inspect":
 			return standard + 8;
 		case "worker.retire":
+		case "turn.cancelHook":
 		case "turn.release":
 		case "session.release":
 		case "model.abort":
@@ -321,6 +322,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"worker.attach",
 				"turn.claim",
 				"turn.verify",
+				"turn.hook",
 				"turn.resolve",
 				"turn.resource",
 				"model.request",
@@ -351,6 +353,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 
 	function dataMethod(method: DurableMethod) {
 		return (
+			method === "turn.hook" ||
+			method === "turn.cancelHook" ||
 			method === "turn.resolve" ||
 			method === "turn.resource" ||
 			method === "model.event" ||

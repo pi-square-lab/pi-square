@@ -89,7 +89,11 @@ done
 
 ### Desktop 交互 Skill
 
-仅显式装配的本机交互会话可在普通文本请求中提供 `promptRef: { kind: "skill", name }`。Worker 在实际准入时经 Host 领取一份匹配的无 Hook 材料，按[原产品输入语义](../../docs/adr/durable-turn-authorization.md#交互-skill-的单轮材料)展开。工具返回后保持相同材料和原审批策略，下一轮重新选择。行内 `@skill:` 仍为普通文本。没有授权、名称不唯一、材料超限、需要排队或不能确认原版本时拒绝，不改用其他 Skill，不自动继续未决轮次。
+仅显式装配的本机交互会话可在普通文本请求中提供 `promptRef: { kind: "skill", name }`。Worker 在实际准入时经 Host 领取一份匹配的材料，按[原产品输入语义](../../docs/adr/durable-turn-authorization.md#交互-skill-的单轮材料)展开。工具返回后保持相同材料和原审批策略，下一轮重新选择。行内 `@skill:` 仍为普通文本。没有授权、名称不唯一、材料超限、需要排队或不能确认原版本时拒绝，不改用其他 Skill，不自动继续未决轮次。
+
+默认拒绝带 Hook 的文档。Desktop 受信装配可为一个族单独指定 `submitHook`，其完整 Skill、当前运行时可执行文件和参数必须与独立预选的程序精确匹配。仅支持一个同步 `UserPromptSubmit`，直接使用当前 Node 的 `--permission -e` 参数，不能通过普通 CLI、RPC 输入或 Skill 自行授权。程序文本会作为子进程参数，必须是宿主审查的无秘密代码；不得把项目脚本、用户提示或凭据拼入程序。提示通过标准输入传递。权限开关不构成运行不可信程序的隔离保证。
+
+Host 按原物理库首次开通标记存储操作状态，不保存输出。只在本次实际派发时按 Claude 事件合同交付上下文，30 秒超时，标准输出和错误输出合计上限 16 KiB。失败、阻断、停止、丢失收据或重放均不派发模型。已有未决操作需人工核实；不自动补跑。见[私有提交决策](../../docs/adr/durable-turn-authorization.md#显式授权的交互提交-hook)。
 
 ### Desktop 专属 Batch 与目录线程
 

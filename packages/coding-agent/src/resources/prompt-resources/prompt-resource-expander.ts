@@ -9,6 +9,13 @@ function skillBlock(skill: Skill, body: string) {
 
 /** 仅供已按产品策略选定的静态资源。无 Hook 宿主不能忽略贡献后继续。 */
 export function captureStaticSkillPrompt(skill: Skill) {
+	const { name, injection, contribution } = captureSkillPrompt(skill);
+	if (contribution) throw new Error("Unsupported static Skill document");
+	return Object.freeze({ name, injection });
+}
+
+/** 只物化已发现的同版文档；贡献仍需由受信宿主单独校验和授权。 */
+export function captureSkillPrompt(skill: Skill) {
 	let document: ReturnType<typeof readSkillInvocationDocument>;
 	try {
 		document = readSkillInvocationDocument(skill);
@@ -19,7 +26,6 @@ export function captureStaticSkillPrompt(skill: Skill) {
 	const body = document.body.trim();
 	if (
 		!body ||
-		document.hooks !== undefined ||
 		(document.declaredName !== undefined && document.declaredName !== skill.name) ||
 		!skill.name.trim() ||
 		skill.name !== skill.name.trim() ||
@@ -27,7 +33,11 @@ export function captureStaticSkillPrompt(skill: Skill) {
 		!skill.baseDir
 	)
 		throw new Error("Unsupported static Skill document");
-	return Object.freeze({ name: skill.name, injection: skillBlock(skill, body) });
+	return Object.freeze({
+		name: skill.name,
+		injection: skillBlock(skill, body),
+		contribution: createSkillHookContribution(skill, document),
+	});
 }
 
 function expandPromptResource(

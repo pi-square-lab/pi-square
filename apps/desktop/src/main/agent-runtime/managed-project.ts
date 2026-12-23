@@ -5,9 +5,10 @@ import {
 	type BatchSource,
 	type CliTextOptions,
 	textBinding as createManagedTextBinding,
+	submitArgs,
 } from "@tengen/cli-host/durable/text-binding";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import { captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
+import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
 	createDurableProcesses,
@@ -19,6 +20,20 @@ import { getModePrompt } from "../agent-modes/index.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 
+type SubmitHook = { family: string; skill: Skill; program: string; provision: boolean };
+
+function skillDigest({ name, filePath, baseDir, content }: Skill) {
+	return operationDigest([name, filePath, baseDir, content]);
+}
+
+function bindSubmitHook({ family, skill, program, provision }: SubmitHook) {
+	const { contribution } = captureSkillPrompt(skill);
+	const command = { type: "command", command: process.execPath, args: submitArgs(program) };
+	if (!contribution || !isDeepStrictEqual(contribution.configuration, { UserPromptSubmit: [{ hooks: [command] }] }))
+		throw new Error("Unapproved Skill Hook declaration");
+	return { family, name: skill.name, baseDir: skill.baseDir, program, provision, digest: skillDigest(skill) };
+}
+
 /** 仅显式装配的受管项目；不会从窗口、会话内容或设置文件选择可执行入口。 */
 export function createManagedDesktopProject(
 	options: CliTextOptions & {
@@ -27,6 +42,8 @@ export function createManagedDesktopProject(
 		interactiveTextFamilies?: ReadonlySet<string>;
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (family: string) => readonly Skill[];
+		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
+		submitHook?: SubmitHook;
 		readApproval?: { title: string; message: string };
 		createApproval?: { title: string; message: string };
 		batch?: {
@@ -66,11 +83,14 @@ export function createManagedDesktopProject(
 		)
 			throw new Error("Invalid managed batch policy");
 	}
+	const submit = options.submitHook && bindSubmitHook(options.submitHook);
+	if (submit && (!interactiveSkills || !interactive.has(submit.family))) throw new Error("Missing Hook authorization");
 	const binding = createManagedTextBinding(
 		options,
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
 		batch?.source && { ...batch.source, root: batch.sourcePath },
+		submit,
 	);
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
@@ -226,8 +246,15 @@ export function createManagedDesktopProject(
 					if (ref.revision !== revision || !current()) throw new Error("Invalid Skill scope");
 					const matches = interactiveSkills(family).filter((skill) => skill.name === ref.name);
 					if (matches.length !== 1) throw new Error("Missing or ambiguous Skill");
-					const { injection } = captureStaticSkillPrompt(matches[0]);
+					const selected = matches[0];
+					const { injection, contribution } = captureSkillPrompt(selected);
 					if (!current()) throw new Error("Skill binding retired");
+					if (submit && submit.family === family && submit.name === ref.name) {
+						if (!contribution || !ref.promptDigest || skillDigest(selected) !== submit.digest)
+							throw new Error("Skill Hook version unavailable");
+						return { injection, submit: submit.digest };
+					}
+					if (contribution) throw new Error("Missing Hook authorization");
 					return { injection };
 				};
 			const group = createDurableProcesses({

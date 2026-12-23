@@ -33,6 +33,7 @@ export type {
 } from "./contracts/resource-source.js";
 export { createResourcePackageRuntime, type ResourcePackageRuntimeOptions } from "./packages/package-source-runtime.js";
 export {
+	captureSkillPrompt,
 	captureStaticSkillPrompt,
 	expandPromptResourceCommand,
 	expandPromptResourceReference,

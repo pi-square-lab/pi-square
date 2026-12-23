@@ -985,6 +985,7 @@ describe("affected package selection", () => {
 		"src/durable/managed-read.ts",
 		"src/durable/managed-files.ts",
 		"src/durable/managed-turn.ts",
+		"src/durable/managed-submit-hook.ts",
 		"scripts/compile-standalone-entry.mjs",
 		"scripts/compile-standalone.mjs",
 	])("单改 %s 同时选中 CLI 构建、多轮受管合同和 Desktop 受管模型联测", (file) => {
@@ -998,6 +999,13 @@ describe("affected package selection", () => {
 		const cliTests = [
 			...(file.startsWith("scripts/") ? ["test/compile-standalone-entry.test.ts"] : []),
 			cliContract,
+			...([
+				"src/durable/managed-submit-hook.ts",
+				"src/durable/managed-turn.ts",
+				"src/durable/text-binding.ts",
+			].includes(file)
+				? ["test/managed-submit-hook.contract.test.ts"]
+				: []),
 			"test/node-runtime-bundle.test.ts",
 		];
 		expect(createChangedTestPlan([source])).toMatchObject({

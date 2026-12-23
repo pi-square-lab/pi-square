@@ -28,6 +28,33 @@ function transport(kind: "loopback" | "ipc", mode: string): DurableTransport {
 	return createDurableIpc(child);
 }
 
+it("提交 Hook 仅 Worker 可请求和取消，不承载程序或缓存键，不授予排空权限", async () => {
+	const [a, b] = createDurableLoopback();
+	const host = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: a,
+		handlers: {
+			"turn.hook": () => ({ contexts: ["hidden"] }),
+			"turn.cancelHook": () => ({ accepted: true }),
+		},
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: b });
+	onTestFinished(() => host.close());
+	await worker.connect();
+	const ref = { turnId: "pi:turn:1", messageId: "record", submit: identity.digest };
+	const item = { ...ref, prompt: "hello" };
+	expect(await worker.request("turn.hook", item)).toEqual({ contexts: ["hidden"] });
+	const forged = { ...item, program: "other" };
+	await expect(worker.request("turn.hook", forged)).rejects.toMatchObject({ code: "invalid" });
+	await expect(worker.request("turn.hook", item, { requestId: "key" })).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("turn.hook", item)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("drain", {})).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("turn.cancelHook", ref)).rejects.toMatchObject({ code: "forbidden" });
+	expect(await worker.request("turn.cancelHook", ref)).toEqual({ accepted: true });
+});
+
 it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超限和排空后领取", async () => {
 	const [a, b] = createDurableLoopback();
 	let injection = "first";

@@ -4,11 +4,13 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { managedFiles } from "./managed-files.js";
 import { managedScope } from "./managed-scope.js";
+import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
 import { assertTextContext, projectInputs, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
+	submit: submitBinding.optional(),
 	provider: z.string().min(1),
 	modelId: z.string().min(1),
 	baseUrl: z.string().refine((value) => {
@@ -102,7 +104,10 @@ async function serve(
 		(input.projectCreate && (input.singleDispatch || input.headers))
 	)
 		throw new Error("Unexpected project file binding");
+	if (input.submit && (!text || text.instructionDigest || input.singleDispatch))
+		throw new Error("Unexpected Hook binding");
 	const project = text && managedFiles(text, input.projectRead, input.projectCreate);
+	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);
 	const bound = { ...model, api: "openai-responses" as const, baseUrl: input.baseUrl, headers: input.headers };
@@ -110,7 +115,8 @@ async function serve(
 		resolveScope: "resolveScope" in binding ? binding.resolveScope : undefined,
 		...project?.approvals,
 		attach(epoch, control, worker, session) {
-			const turn = text && !text.instructionDigest ? managedTurn(control, session.revision) : undefined;
+			const hook = hooks?.attach(epoch, control, session);
+			const turn = text && !text.instructionDigest ? managedTurn(control, session.revision, hook) : undefined;
 			const files = project?.attach(epoch, control, session, turn);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
@@ -135,7 +141,16 @@ async function serve(
 					});
 				},
 			});
-			return { handlers: { ...handlers, ...turn?.handlers, ...files?.handlers }, close: () => files?.close() };
+			return {
+				handlers: { ...handlers, ...turn?.handlers, ...files?.handlers },
+				async close() {
+					try {
+						await hook?.close();
+					} finally {
+						await files?.close();
+					}
+				},
+			};
 		},
 		dispose: () => network.dispose(),
 	});
