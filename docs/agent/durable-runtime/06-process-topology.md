@@ -75,7 +75,7 @@
 
 - 真实 Electron 的 [会话订阅与附着](../../../apps/desktop/src/main/conversations/session-hydration.ts)按已注册端点回放。没有本地产品扩展的受管族仍回放核心工具状态，并沿用创建时解析的场景与工作模式。已实现端点报错时释放订阅并向上报错；不以空结果伪造命令成功。
 - [授权页](../../../apps/desktop/src/main/conversations/sandbox-authorization-page.ts)只认成功装载的主文档。实机 `did-finish-load` 到达时 `isLoadingMainFrame()` 仍可能为真；`did-stop-loading` 可补齐该文档的绑定，不能单独使失败、崩溃或退休页面获得授权。实机换页使在途批准失效；原 ID、收据和沙盒约束不变。
-- 受信实验仅在隔离验证实例临时装配，不为日常应用或打包制品引入执行开关。受管 UI、默认 Kernel 的跨代 Canary、模型通道与 Windows 制品是四项不同的证据，见[分项记录](10-m3-evidence.md#windows-实机复验)。
+- 该次受信实验仅在隔离验证实例临时装配，不为正式版引入执行开关。受管 UI、默认 Kernel 的跨代 Canary、模型通道与 Windows 制品是四项不同的证据，见[分项记录](10-m3-evidence.md#windows-实机复验)。
 
 ### 受管模型网络补验
 
@@ -146,6 +146,10 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 [手机草稿重试](10-m3-evidence.md#手机草稿重试)只在原交互白名单、原会话和有效配对链路下进入单一 Inbox。带 `submissionId` 的新消息等提交事件确认；原收据命中时提示手机刷新历史，不再广播新用户消息。手工重试与新的同文发送分开。旧 v2 客户端不传该字段时行为不变，身份不授予文件审批权。
 
 [手机单轮文件审批](10-m3-evidence.md#手机单轮文件审批)仅限受信宿主另外指定的配对 ID、设备身份、交互族、文件工具和撤销信号。以已提交用户消息、当前 Turn、Host 挂接和原物理链路绑定。手机在应用内核对目标并确认单次操作，与原桌面页面共用一份待决请求。补帧只提示重同步，重连不重发旧授权。桌面页面退休终止整个请求，手机失联不剥夺桌面决定权。
+
+### 共存版的共享装配
+
+`--tengen2-managed-project` 只让独立测试身份在窗口启动画面之后、会话 IPC 注册之前发起[本机确认](../../../apps/desktop/src/main/agent-runtime/coexist-project.ts)。确认后的项目进入唯一共享组合根，子进程按需启动。已有 JSONL 不更换后端，原窗口按路径重开受管会话，无需发送族 ID。工作模式指令沿用私有 Worker 管道，独立于 Batch 的单族临时目录。见[测试流程](../../../apps/desktop/scripts/README.md#用原项目窗口试用受管会话)及[证据](10-m3-evidence.md#共存版项目窗口)。
 
 ### 未满足的放行条件和回退
 

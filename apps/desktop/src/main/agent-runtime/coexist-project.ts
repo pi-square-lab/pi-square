@@ -1,0 +1,159 @@
+import { mkdir, realpath } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { resolveEndpointBaseUrl } from "@tengen/ai";
+import { boundFileDigest } from "@tengen/cli-host/durable/text-binding";
+import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
+import { operationDigest } from "@tengen/runtime-node/durable";
+import { app, type BrowserWindow, dialog } from "electron";
+import { isWindowsCoexistBuild } from "../bootstrap/windows-coexist.js";
+import { readConfigSync } from "../config/desktop-config-store.js";
+import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
+import { mainT } from "../i18n/index.js";
+import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
+import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
+import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { getOrCreateSharedModelRuntime } from "./host-services.js";
+import { createManagedDesktopProject } from "./managed-project.js";
+
+function selection(cwd: string) {
+	const { projects, proxy } = readConfigSync();
+	if (
+		!isAbsolute(cwd) ||
+		cwd.startsWith("\\\\") ||
+		isConversationCwd(cwd) ||
+		resolveSessionDirForCwd(cwd) ||
+		!projects.some((p) => p.path === cwd)
+	)
+		throw new Error("Unregistered local project");
+	const { defaultModel, providers } = readModelsConfigSync();
+	const [name, id, ...rest] = defaultModel?.split("/") ?? [];
+	if (!name || !id || rest.length || !Object.hasOwn(providers, name)) throw new Error("Missing desktop model");
+	const provider = providers[name];
+	const definitions = provider.models?.filter((m) => m.id === id);
+	if (
+		!provider.credentialRef ||
+		provider.disabled ||
+		!provider.baseUrl ||
+		provider.apiKey ||
+		provider.authHeader ||
+		provider.transportPreference === "prefer-websocket" ||
+		Object.keys(provider.headers ?? {}).length ||
+		definitions?.length !== 1 ||
+		(definitions[0].api ?? provider.api) !== "openai-responses" ||
+		(definitions[0].modelId && definitions[0].modelId !== id) ||
+		definitions[0].reasoning
+	)
+		throw new Error("Unsupported desktop provider");
+	const baseUrl = resolveEndpointBaseUrl("openai-responses", provider.baseUrl, provider.autoVersionPath);
+	const endpoint = new URL(baseUrl);
+	if (
+		endpoint.username ||
+		endpoint.password ||
+		endpoint.hash ||
+		endpoint.search ||
+		!(endpoint.protocol === "https:" || (endpoint.protocol === "http:" && endpoint.hostname === "127.0.0.1"))
+	)
+		throw new Error("Unsupported desktop endpoint");
+	return {
+		name,
+		id,
+		baseUrl,
+		definition: definitions[0],
+		credentialRef: provider.credentialRef,
+		proxy,
+		useProxy: provider.useProxy,
+		root: boundFileDigest(cwd, "desktop-text"),
+	};
+}
+
+/** 只接受本次启动时由用户亲自选择的本机项目。参数不承载路径、端点、密钥或权限。 */
+export async function chooseCoexistProject(window: BrowserWindow) {
+	if (!isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath))
+		throw new Error("Expected isolated test identity");
+	const picker = await dialog.showOpenDialog(window, {
+		title: mainT("runtime.selectManagedProject"),
+		properties: ["openDirectory"],
+	});
+	if (picker.canceled || picker.filePaths.length !== 1) return;
+	const cwd = picker.filePaths[0];
+	const selected = selection(cwd);
+	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
+	const vault = getDesktopModelCredentialStore();
+	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
+	const confirmation = await dialog.showMessageBox(window, {
+		type: "question",
+		message: mainT("runtime.confirmManagedProject"),
+		detail: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
+		defaultId: 1,
+		cancelId: 1,
+	});
+	if (confirmation.response !== 0 || window.isDestroyed()) return;
+	const registry = getOrCreateSharedModelRuntime();
+	const model = registry.find(name, id);
+	if (
+		!model ||
+		registry.isRemote(model) ||
+		model.baseUrl !== baseUrl ||
+		model.api !== "openai-responses" ||
+		model.reasoning
+	)
+		throw new Error("Invalid managed model");
+	const directory = codingAgentSessionShardPath(cwd);
+	const entries = join(process.resourcesPath, "coding-agent", "dist");
+	const lease = new AbortController();
+	// 主进程按受信根和模型确定有界身份集合。冷启动重新确认，绝不从数据库或窗口取得租约。
+	const subject = operationDigest([
+		"tengen2-project-v1",
+		root,
+		credentialRef,
+		model.provider,
+		model.id,
+		model.baseUrl,
+	]);
+	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
+	const verify = () => {
+		lease.signal.throwIfAborted();
+		try {
+			if (!isDeepStrictEqual(selected, selection(cwd))) throw new Error("Desktop binding changed");
+		} catch (cause) {
+			lease.abort();
+			throw new Error(mainT("runtime.managedModelRejected"), { cause });
+		}
+	};
+	const project = createManagedDesktopProject({
+		entries,
+		directory,
+		executionMode: "sandbox",
+		model,
+		proxy,
+		useProxy,
+		desktopText: { verify },
+		scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
+		interactiveTextFamilies: new Set(families),
+		leases: new Map(families.map((id) => [id, lease.signal])),
+		async resolveCredential(signal) {
+			signal.throwIfAborted();
+			verify();
+			return vault.get(credentialRef);
+		},
+	});
+	await mkdir(directory, { recursive: true, mode: 0o700 });
+	if ((await realpath(directory)) !== directory) throw new Error("Invalid desktop project storage");
+	verify();
+	return {
+		...project,
+		connect(handlers: Parameters<typeof project.connect>[0]) {
+			const group = project.connect(handlers);
+			const unsubscribe = onDesktopModelSettingsChanged(() => lease.abort());
+			return {
+				...group,
+				async close() {
+					unsubscribe();
+					await group.close();
+				},
+			};
+		},
+	};
+}

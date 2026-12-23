@@ -171,7 +171,11 @@ function serve(
 							: instructions
 								? [
 										{
-											id: knowledge ? "desktop.knowledge.text" : "desktop.batch.work",
+											id: knowledge
+												? "desktop.knowledge.text"
+												: text?.desktopText
+													? "desktop.project.work"
+													: "desktop.batch.work",
 											priority: 0,
 											content: instructions,
 										},
@@ -229,6 +233,10 @@ function serve(
 									Object.keys(input).every((key) => ["text", "messageId", "modelKey"].includes(key))
 									? "direct"
 									: false;
+							if (text?.desktopText)
+								return Object.keys(input).every(
+									(key) => key === "text" || key === "messageId" || key === "streamingBehavior",
+								);
 							if (input.promptRef && text && !batch)
 								return interactiveSkillInput.safeParse(input).success ? "direct" : false;
 							if (input.metadata !== undefined)
@@ -259,7 +267,8 @@ function serve(
 								}
 							: undefined,
 						async acquire({ request, reason, operationId }) {
-							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
+							if (reason !== "turn" || (!request && (!batch || text?.desktopText)))
+								throw new Error("Expected a plain text prompt");
 							const payload = request?.payload;
 							if (knowledge) {
 								if (!request || request.messageId !== scope.family) throw new Error("Missing knowledge batch");

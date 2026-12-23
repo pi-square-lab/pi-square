@@ -994,6 +994,7 @@ describe("affected package selection", () => {
 	])("单改 %s 同时选中 CLI 构建、多轮受管合同和 Desktop 受管模型联测", (file) => {
 		const source = `apps/cli-host/${file}`;
 		const desktopTests = [
+			"src/main/agent-runtime/coexist-project.test.ts",
 			"src/main/agent-runtime/durable-consumers.test.ts",
 			"src/main/agent-runtime/managed-project.test.ts",
 			"src/main/app-debug/provider/managed.test.ts",
@@ -1033,6 +1034,7 @@ describe("affected package selection", () => {
 				{
 					key: "desktop",
 					directTests: [
+						"src/main/agent-runtime/coexist-project.test.ts",
 						"src/main/agent-runtime/durable-consumers.test.ts",
 						"src/main/agent-runtime/managed-project.test.ts",
 						"src/main/app-debug/provider/managed.test.ts",

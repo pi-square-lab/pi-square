@@ -1,10 +1,17 @@
 import type { RuntimeHost } from "@tengen/runtime-core";
 import { DesktopRuntimeController, type DesktopRuntimeHealth } from "@tengen/runtime-desktop";
 import { createDesktopRuntimeComposition } from "./agent-runtime/composition.js";
+import type { DesktopDurableProject } from "./agent-runtime/durable-project.js";
 
 // 进程级共享 RuntimeHost：session IPC、定时任务与批量任务必须复用同一实例，
 // 避免同一进程重复申请 Session 文件锁。
-const desktopRuntime = new DesktopRuntimeController(createDesktopRuntimeComposition);
+let selectedProject: DesktopDurableProject | undefined;
+const desktopRuntime = new DesktopRuntimeController(() => createDesktopRuntimeComposition(selectedProject));
+
+export function bindSharedRuntimeProject(project: DesktopDurableProject) {
+	if (selectedProject || desktopRuntime.peek()) throw new Error("Desktop runtime already configured");
+	selectedProject = project;
+}
 
 export function peekSharedRuntime(): RuntimeHost | null {
 	return desktopRuntime.peek();

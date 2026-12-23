@@ -32,7 +32,7 @@ import { ensureDevCliShim, ensureDevTengenCliShim, ensureTengenCommandShim } fro
 import { getDiagnosticsLogPath, installMainDiagnostics, registerLocalNetworkAccess } from "./diagnostics.js";
 import { registerFileProtocolHandler } from "./file-protocol.js";
 import { fixPath } from "./fix-path.js";
-import { initAppLanguage } from "./i18n/index.js";
+import { initAppLanguage, mainT } from "./i18n/index.js";
 import { getImHost } from "./im-host/index.js";
 import { registerAppIconIpc } from "./ipc/app-icon.js";
 import { syncAppshotGesture } from "./ipc/appshot.js";
@@ -76,7 +76,12 @@ import {
 } from "./remote-control/desktop-remote-desktop-host.js";
 import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 import { startRendererAfterSessionPreparation } from "./renderer-startup.js";
-import { beginSharedRuntimeShutdown, disposeSharedRuntime, getSharedRuntime } from "./runtime.js";
+import {
+	beginSharedRuntimeShutdown,
+	bindSharedRuntimeProject,
+	disposeSharedRuntime,
+	getSharedRuntime,
+} from "./runtime.js";
 import { getRuntimeManager } from "./runtimes/manager.js";
 import { initializeSandboxCapability } from "./sandbox/capability.js";
 import { createDesktopSchedulerDependencies } from "./scheduler/desktop-scheduler-wiring.js";
@@ -677,6 +682,21 @@ if (!gotSingleLock) {
 		};
 
 		if (mainWindow.isDestroyed()) return;
+		if (coexist && process.argv.includes("--tengen2-managed-project")) {
+			await rendererBootPaintPromise;
+			if (mainWindow.isDestroyed()) return;
+			try {
+				const { chooseCoexistProject } = await import("./agent-runtime/coexist-project.js");
+				const project = await chooseCoexistProject(mainWindow);
+				if (!project) return app.quit();
+				bindSharedRuntimeProject(project);
+				getSharedRuntime();
+			} catch (error) {
+				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
+				dialog.showErrorBox(mainT("runtime.selectManagedProject"), mainT("runtime.managedProjectUnavailable"));
+				return app.quit();
+			}
+		}
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);
 		const batchTaskService = initializeDesktopBatchTaskService(getSharedRuntime);
 		// 批量项目元数据参与恢复会话的 scenario 判定，需要尽早加载；初始化 Promise

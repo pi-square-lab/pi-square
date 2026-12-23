@@ -23,6 +23,7 @@ import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
 import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
+import { mainT } from "../i18n/index.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
 import { getSharedRuntime } from "../runtime.js";
@@ -147,7 +148,12 @@ export class DesktopConversationService {
 
 	constructor(
 		private readonly runtime: RuntimeHost &
-			Partial<Pick<DesktopRuntimeHost, "resolveManagedSession" | "allowsManagedTextInteraction">>,
+			Partial<
+				Pick<
+					DesktopRuntimeHost,
+					"resolveManagedSession" | "allowsManagedTextInteraction" | "selectManagedDesktopSession"
+				>
+			>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
 			Partial<Pick<ConversationOwnershipCatalogPort, "getOwner" | "onClaim">>,
 		private readonly ensureOwnershipReady?: () => Promise<void>,
@@ -197,6 +203,7 @@ export class DesktopConversationService {
 		traceContext?: DesktopConversationCreateTraceContext,
 	): Promise<DesktopConversationSession> {
 		const trace = new DesktopSessionCreationTrace(log, traceContext?.interactionId);
+		let releaseSelection: (() => void) | undefined;
 		try {
 			if (config?.sessionPath && isAbsolute(config.sessionPath)) {
 				const absolutePath = resolve(config.sessionPath);
@@ -233,16 +240,38 @@ export class DesktopConversationService {
 			// 绑定的 Agent：新建取渲染层传入的身份，恢复取会话目录旁挂的记录。
 			// 能力白名单在这里由主进程查表折算，渲染层始终只经手身份。
 			const agentProfile = await trace.measure("resolve-agent-profile", () => this.resolveBoundAgentProfile(config));
+			const select =
+				source === "interactive" && kind === "conversation" && config?.cwd
+					? this.runtime.selectManagedDesktopSession?.(config.cwd, config.sessionPath)
+					: undefined;
+			if (select && config) {
+				const { cwd } = config;
+				if (
+					config.scenario !== "project" ||
+					agentProfile ||
+					config.sessionId !== undefined ||
+					config.enableBackgroundTasks === true ||
+					config.executionMode === "full-access" ||
+					!readConfigSync().projects.some((p) => p.path === cwd)
+				)
+					throw new Error(mainT("runtime.managedProjectRejected"));
+				const selected = await select().catch((cause: unknown) => {
+					throw new Error(mainT("runtime.managedProjectRejected"), { cause });
+				});
+				releaseSelection = selected.release;
+				config = { ...config, sessionId: selected.id };
+			}
 			const textInteraction =
-				source === "interactive" &&
-				kind === "other" &&
-				!agentProfile &&
-				config?.sessionId &&
-				config.sessionPath &&
-				!config.sessionPath.toLowerCase().endsWith(".jsonl") &&
-				config.enableBackgroundTasks !== true &&
-				this.runtime.allowsManagedTextInteraction?.(config.sessionId) &&
-				(await this.runtime.resolveManagedSession?.(config.sessionPath))?.id === config.sessionId;
+				!!select ||
+				(source === "interactive" &&
+					kind === "other" &&
+					!agentProfile &&
+					config?.sessionId &&
+					config.sessionPath &&
+					!config.sessionPath.toLowerCase().endsWith(".jsonl") &&
+					config.enableBackgroundTasks !== true &&
+					this.runtime.allowsManagedTextInteraction?.(config.sessionId) &&
+					(await this.runtime.resolveManagedSession?.(config.sessionPath))?.id === config.sessionId);
 			const resolvedConfig = await trace.measure("resolve-config", () =>
 				resolveDesktopSessionConfig(
 					agentProfile
@@ -257,6 +286,7 @@ export class DesktopConversationService {
 					textInteraction ? "managed-text" : undefined,
 				),
 			);
+			if (select && resolvedConfig.agentMode !== "work") throw new Error(mainT("runtime.managedProjectRejected"));
 			const result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
 			const sessionPath = this.runtime.getSessionPath(result.sessionId);
 			if (!sessionPath) {
@@ -302,6 +332,8 @@ export class DesktopConversationService {
 				throw new DesktopConversationError("SESSION_BUSY", "Session is already processing another turn.");
 			}
 			throw error;
+		} finally {
+			releaseSelection?.();
 		}
 	}
 

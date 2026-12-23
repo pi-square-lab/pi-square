@@ -157,6 +157,7 @@ const descriptor = z
 		agentId: id,
 		revision: id,
 		families: z.array(id).min(1).max(32),
+		desktopText: z.literal(true).optional(),
 		knowledgeDigest: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -186,6 +187,8 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.desktopText ||
+				(!!d.instructionDigest && !d.batchDigest && !d.readTargets.length && !d.createTargets.length)) &&
 			(!d.knowledgeDigest ||
 				(!d.instructionDigest && !d.readTargets.length && !d.createTargets.length && !d.fileHookDigest)) &&
 			!!d.fileHookDigest === !!d.fileHookTool &&
@@ -224,14 +227,29 @@ export interface CliTextOptions {
 }
 
 export function textBinding(
-	options: CliTextOptions & { readonly toolHooks?: FileHookGrant },
+	options: CliTextOptions & { readonly toolHooks?: FileHookGrant; readonly desktopInstructions?: string },
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
 	source?: BatchSource & { readonly root: string },
 	submit?: z.infer<typeof submitGrant>,
 	knowledge?: { plan: KnowledgePlan; guide: string },
 ) {
-	const { scope, model, resolveCredential, useProxy } = options;
+	const { scope, model, resolveCredential, useProxy, desktopInstructions } = options;
+	if (
+		desktopInstructions !== undefined &&
+		(!desktopInstructions.trim() ||
+			options.projectRead ||
+			options.projectCreate ||
+			options.singleDispatch ||
+			options.progressiveTools ||
+			options.toolHooks ||
+			batchInstructions !== undefined ||
+			skill ||
+			source ||
+			submit ||
+			knowledge)
+	)
+		throw new Error("Invalid desktop text binding");
 	const leases = new Map(options.leases);
 	const canAccessDurable = (id: string) => leases.get(id)?.aborted === false;
 	const { provider, id: modelId, baseUrl, api, contextWindow, maxTokens } = model;
@@ -306,11 +324,12 @@ export function textBinding(
 	// 保持旧纯指令的字节格式与持久修订。带 Skill 时额外绑定完整私有信封，不在 argv 暴露正文。
 	const workerPayload =
 		skill === undefined
-			? batchInstructions
+			? (desktopInstructions ?? batchInstructions)
 			: JSON.stringify(batchEnvelope.parse({ instructions: batchInstructions, skill }));
 	if (workerPayload && Buffer.byteLength(workerPayload) > 65536) throw new Error("Batch materials too large");
 	const batchDigest = skill && workerPayload ? digest(workerPayload) : undefined;
-	const instructionDigest = batchInstructions ? digest(batchInstructions) : undefined;
+	const instructions = desktopInstructions ?? batchInstructions;
+	const instructionDigest = instructions ? digest(instructions) : undefined;
 	const readFiles = read ? ("files" in read ? read.files : [read.file]) : [];
 	const sourceRoot = read && "root" in read ? read.root : undefined;
 	const inputs = readFiles.map((file, index) => ({
@@ -348,7 +367,7 @@ export function textBinding(
 		maxTokens,
 		...readTargets,
 		...createTargets,
-		...(instructionDigest ? ["batch-work-v1", instructionDigest] : []),
+		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
@@ -361,6 +380,7 @@ export function textBinding(
 		agentId: scope.agentId,
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
+		desktopText: desktopInstructions ? true : undefined,
 		knowledgeDigest,
 		progressiveTools,
 		fileHookDigest,
@@ -500,6 +520,7 @@ function project(d: z.infer<typeof descriptor>) {
 		model,
 		readTargets: d.readTargets,
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
+		...(d.desktopText && { desktopText: true as const }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
 		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
 		createTargets: d.createTargets,
@@ -517,7 +538,7 @@ export function textScope(role: "host" | "worker") {
 		assertDirectory(d.cwd);
 		assertDirectory(d.directory);
 		if (d.batchDigest && !d.instructionDigest) throw new Error("Missing batch instructions");
-		if (d.instructionDigest) {
+		if (d.instructionDigest && !d.desktopText) {
 			if (d.families.length !== 1) throw new Error("Invalid dedicated batch process");
 			const tmp = resolve(d.cwd, ".tmp");
 			assertDirectory(tmp);

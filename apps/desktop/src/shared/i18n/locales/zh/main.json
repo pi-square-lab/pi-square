@@ -153,6 +153,14 @@
 		"incomplete": "部分会话受保护或未能删除。请刷新列表查看保留的会话。"
 	},
 	"runtime": {
+		"selectManagedProject": "选择已添加到 tengen2 的本机项目",
+		"confirmManagedProject": "本次启动为这个项目使用受管文本会话？",
+		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n新建会话请使用工作模式和沙盒。发送消息时，所选模型会收到会话文本和历史，可能产生费用。本次不启用文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
+		"useManagedProject": "启用受管会话",
+		"cancelManagedProject": "退出测试版",
+		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，设好使用本地保存密钥的非推理 Responses 默认模型，再退出并重试。",
+		"managedProjectRejected": "无法打开受管会话。请确认项目仍有效，使用沙盒和工作模式，且未超过 32 个会话的上限。",
+		"managedModelRejected": "该受管会话仅支持启动时确认的模型，且须关闭推理。若已修改配置，请重启测试版。",
 		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 Tengen 后再试。"
 	}
 }

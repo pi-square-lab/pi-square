@@ -187,6 +187,7 @@ const MODEL_SELECTOR_VIEW_TEST = "src/renderer/domains/conversation/components/M
 const TEAM_MODEL_SELECTOR_TEST = "src/renderer/domains/conversation/connectors/team/TeamModelSelector.test.tsx";
 const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
 const managedModelTests = desktopTests(
+	"src/main/agent-runtime/coexist-project.test.ts",
 	"src/main/agent-runtime/durable-consumers.test.ts",
 	"src/main/agent-runtime/managed-project.test.ts",
 	"src/main/app-debug/provider/managed.test.ts",

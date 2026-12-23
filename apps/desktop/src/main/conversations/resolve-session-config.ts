@@ -93,7 +93,7 @@ export async function resolveDesktopSessionConfig(
 	const includeAgentSkills =
 		config?.includeAgentSkills ?? (profile !== "managed-text" && desktopConfig.experimental?.agentSkills !== false);
 	const appendSystemPrompt =
-		isConversation && desktopConfig.experimental?.tengenCli === true
+		isConversation && profile !== "managed-text" && desktopConfig.experimental?.tengenCli === true
 			? config?.appendSystemPrompt
 				? `${config.appendSystemPrompt}\n\n${TENGEN_CLI_GUIDANCE}`
 				: TENGEN_CLI_GUIDANCE

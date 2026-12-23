@@ -7,6 +7,7 @@ import {
 	type SessionConfig,
 	type SessionExecutionMode,
 } from "@tengen/runtime-core";
+import { mainT } from "../i18n/index.js";
 import { resolveLinuxBubblewrapBinary } from "../sandbox/binary-resolver.js";
 import { getAvailableMacosSandboxExecPath } from "../sandbox/capability.js";
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
@@ -130,6 +131,10 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		});
 	}
 
+	selectManagedDesktopSession(cwd: string, path?: string) {
+		return this.project?.desktopSession(cwd, path);
+	}
+
 	allowsManagedTextInteraction(sessionId: string) {
 		return this.project?.allowsTextInteraction(sessionId) === true;
 	}
@@ -189,6 +194,20 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	}
 
 	private async decorate(sessionId: string, request: PromptRequest): Promise<PromptRequest> {
+		const fixed = this.project?.desktopModel(sessionId);
+		if (fixed) {
+			const { modelKey, reasoning, ...input } = request;
+			if (
+				!this.allowsManagedTextInteraction(sessionId) ||
+				(modelKey !== undefined && modelKey !== fixed.modelKey) ||
+				(reasoning !== undefined && reasoning !== "off")
+			)
+				throw new Error(mainT("runtime.managedModelRejected"));
+			// 窗口每条消息都附带当前模型。核对后不把同一固定值误报为排队时切换模型。
+			// 该授权不包含兄弟项目。不得在用户确认的文本之外追加其他工作区信息。
+			fixed.verify();
+			return input;
+		}
 		try {
 			return await this.decoratePromptRequest(sessionId, request);
 		} catch {

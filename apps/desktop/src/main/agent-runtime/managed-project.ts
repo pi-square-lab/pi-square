@@ -48,6 +48,8 @@ export function createManagedDesktopProject(
 		knowledge?: { plan: KnowledgePlan; verify: NonNullable<DurableHandlers["turn.verify"]> };
 		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
 		interactiveTextFamilies?: ReadonlySet<string>;
+		/** 由测试版主进程选定，允许原项目窗口从已授权的族中新建。 */
+		desktopText?: { verify(): void };
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (family: string) => readonly Skill[];
 		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
@@ -77,7 +79,16 @@ export function createManagedDesktopProject(
 	const { directory, entries } = options;
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
-	const { interactiveSkills, progressiveTools, knowledge } = options;
+	const { interactiveSkills, progressiveTools, knowledge, desktopText } = options;
+	if (
+		desktopText &&
+		(!interactive.size ||
+			interactive.size !== options.leases.size ||
+			interactiveSkills ||
+			options.automation ||
+			options.mobileApproval)
+	)
+		throw new Error("Expected dedicated desktop project");
 	if (
 		knowledge &&
 		(options.automation || batch || interactive.size || (options.workerCount && options.workerCount !== 1))
@@ -113,7 +124,7 @@ export function createManagedDesktopProject(
 	const submit = options.submitHook && bindSubmitHook(options.submitHook);
 	if (submit && (!interactiveSkills || !interactive.has(submit.family))) throw new Error("Missing Hook authorization");
 	const binding = createManagedTextBinding(
-		options,
+		{ ...options, desktopInstructions: desktopText ? getModePrompt("work") : undefined },
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
 		batch?.source && { ...batch.source, root: batch.sourcePath },
@@ -224,6 +235,7 @@ export function createManagedDesktopProject(
 			: undefined,
 		automation,
 		allowsTextInteraction: (id) => interactive.has(id) && canAccessDurable(id),
+		desktopText: desktopText ? { families: ids, modelKey: selectedModel, verify: desktopText.verify } : undefined,
 		mobileApproval:
 			mobile &&
 			((family, scope) =>

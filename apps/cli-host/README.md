@@ -87,6 +87,10 @@ done
 
 `text-host` 与 `text-worker` 支持[受信单轮授权](../../docs/adr/durable-turn-authorization.md)，不新增 CLI、用户 RPC 或配置开关。固定文本模型的自动化输入必须匹配原记录、任务、模型与正文，Worker 在原 Inbox 事务中用实际 Turn ID 经 Host 领取。未装配控制端、连接换代、过期或仅带 `unattended` 标记均不能授权。每次模型调用前查权，自动化新建文件只接受宿主事先指定的目标，首次核准后固定原操作身份与参数摘要，发布前复核。普通交互仍经原审批，未决自动化租约不在重开时复活。此入口不等于已支持任意文件、命令或完整产品配置。
 
+### Desktop 共存版项目窗口
+
+仅受信 Desktop 组合根可以绑定固定工作模式指令和一组预签会话。`desktopText` 描述符与 Batch 使用不同修订，不要求批次临时目录；指令通过私有 Worker 通道传送。窗口核验固定模型后，Worker 只接受文本、消息 ID 和原排队方式，不接受工具、额外上下文或模型覆盖。普通 CLI、IM 和 RPC 没有新增开关。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。
+
 ### Desktop 受管知识文本加工
 
 [知识计划](src/durable/knowledge-plan.ts)仅供 Desktop 主进程按轮绑定。每批一个独立会话，计划和指令摘要进入修订，完整来源清单只发往 Host 的私有启动管道。只允许 `todo`、`kb_read_source`、`kb_list_available_tags`、`kb_write_page`；[独立 Host](src/durable/managed-knowledge.ts)执行，Worker 不读原文或写页。限本机 `.md` / `.txt`，每批至多 20 项，每轮至多 32 批，受原 64 KiB 启动信封、128 KiB 操作帧和 16 KiB 工具回执限制。没有新的命令行参数或用户 RPC，不能与普通文件、自动化或 Hook 组合。详见[授权与回退](../../docs/adr/durable-turn-authorization.md#本机知识文本加工)。
