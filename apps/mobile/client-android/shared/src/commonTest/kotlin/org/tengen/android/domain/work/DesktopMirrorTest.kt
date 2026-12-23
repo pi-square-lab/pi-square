@@ -410,6 +410,8 @@ class DesktopMirrorTest {
 
             uploadGate.complete(Unit)
             assertNull(sending.await(), "a refused prompt was not sent")
+            val prompt = desktop.requests.single { it.method == RemoteRequestMethod.SessionPrompt }
+            assertEquals(setOf("text", "attachments"), (prompt.payload as JsonObject).keys)
             assertTrue(mirror.state.value.transcript("s1").items.none { it is TranscriptItem.User && it.text == "看看这张" }, "the refused prompt is taken back")
             assertEquals(RemoteSessionStatus.Idle, mirror.state.value.transcript("s1").sessionState.status)
             assertEquals(RemoteSessionStatus.Completed, mirror.state.value.session("s1")?.status)

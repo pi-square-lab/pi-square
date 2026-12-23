@@ -9,13 +9,14 @@ import type {
 	RemoteModelOption,
 	RemoteProjectSummary,
 	RemoteRequest,
+	RemoteResponsePayloads,
 	RemoteSessionState,
 	RemoteSessionSummary,
 	RemoteSkillOption,
 	RemoteToolEvent,
 	RemoteUploadKind,
 } from "@tengen/remote-control";
-import { REMOTE_MAX_UPLOAD_BYTES } from "@tengen/remote-control";
+import { REMOTE_MAX_UPLOAD_BYTES, readPromptSubmissionId, sha256Hex } from "@tengen/remote-control";
 import type {
 	HistoryEntry,
 	PromptAttachmentRef,
@@ -245,7 +246,7 @@ export class DesktopRemoteMirror {
 		this.summariesCache = undefined;
 	}
 
-	async handleRequest(request: RemoteRequest, currentLink?: () => boolean): Promise<unknown> {
+	async handleRequest(request: RemoteRequest, currentLink?: () => boolean, pairingScope?: string): Promise<unknown> {
 		switch (request.method) {
 			case "project.list":
 				return { projects: await this.listProjects() };
@@ -280,8 +281,16 @@ export class DesktopRemoteMirror {
 				const text = typeof payload.text === "string" ? payload.text : "";
 				if (!text.trim()) throw new RemoteOperationError("invalid_frame", "prompt text is required");
 				const prepared = prepareRemotePrompt(text);
-				await this.prompt(handle, text, prepared, payload.attachments, currentLink);
-				return { accepted: true };
+				if (payload.submissionId !== undefined && !handle.path.toLowerCase().endsWith(".jsonl")) {
+					const id = readPromptSubmissionId(payload.submissionId);
+					if (!id || payload.attachments !== undefined)
+						throw new RemoteOperationError("invalid_frame", "Invalid text submission");
+					if (!pairingScope || !currentLink || !handle.catalogId)
+						throw new RemoteOperationError("unauthorized", "Missing pairing scope");
+					const messageId = `mobile:${sha256Hex(JSON.stringify([pairingScope, handle.catalogId, id]))}`;
+					return this.prompt(handle, text, { ...prepared, messageId }, undefined, currentLink);
+				}
+				return this.prompt(handle, text, prepared, payload.attachments, currentLink);
 			}
 			case "session.upload": {
 				const handle = this.requireHandle(request.sessionId);
@@ -792,7 +801,7 @@ export class DesktopRemoteMirror {
 		prepared: PromptRequest,
 		uploads: unknown,
 		currentLink?: () => boolean,
-	): Promise<void> {
+	): Promise<RemoteResponsePayloads["session.prompt"]> {
 		const original = { ...handle };
 		const managed = !original.path.toLowerCase().endsWith(".jsonl");
 		const requireLink = () => {
@@ -830,32 +839,66 @@ export class DesktopRemoteMirror {
 			// 广播可能等待网络。只有发起本轮的目录项仍有交互权才可继续，最后一次复核后同步派发。
 			if (managed) await this.verifyAccess(handle, original, "prompt");
 			check(true);
-			await this.emitMessage(handle.key, { kind: "user", text, at: this.now() });
-			if (managed) await this.verifyAccess(handle, original, "prompt");
-			check();
-			await this.emitState(handle.key, { status: "running" });
-			if (managed) await this.verifyAccess(handle, original, "prompt");
-			check();
+			const keyed = managed && !!prepared.messageId;
+			if (!keyed) {
+				await this.emitMessage(handle.key, { kind: "user", text, at: this.now() });
+				if (managed) await this.verifyAccess(handle, original, "prompt");
+				check();
+				await this.emitState(handle.key, { status: "running" });
+				if (managed) await this.verifyAccess(handle, original, "prompt");
+				check();
+			}
 			const tracked = existing ?? this.adopt(handle, opened, true);
-			tracked.pendingUserText = prepared.text;
-			void this.options.conversations
-				.promptInteractiveSession(
-					sessionId,
-					attachments.length > 0 ? { ...prepared, attachments } : prepared,
-					handle.cwd,
-				)
-				.finally(() => this.sending.delete(handle))
-				.catch(async (error: unknown) => {
-					log.warn("remote prompt failed", { error: describe(error) });
-					if (this.tracked.get(sessionId) !== tracked || !this.isCurrentHandle(handle, sessionId)) return;
-					await this.emitState(handle.key, {
-						status: "error",
-						error: { code: "turn_failed", message: safeErrorMessage(error) },
-					});
-				});
+			if (!keyed) tracked.pendingUserText = prepared.text;
+			return await this.submitPrompt(tracked, attachments.length ? { ...prepared, attachments } : prepared);
 		} catch (error) {
 			this.sending.delete(handle);
 			throw error;
+		}
+	}
+
+	// 新消息只经原运行事件回显。重提命中原收据时没有新事件，手机改为刷新历史。
+	private async submitPrompt(
+		tracked: TrackedSession,
+		prompt: PromptRequest,
+	): Promise<RemoteResponsePayloads["session.prompt"]> {
+		const { sessionId, handle } = tracked;
+		let unsubscribe: (() => void) | undefined;
+		const admission =
+			prompt.messageId &&
+			new Promise<void>((resolve) => {
+				unsubscribe = this.options.runtime.subscribe(sessionId, (event) => {
+					if (
+						event.type === "conversation.message.appended" &&
+						event.message.role === "user" &&
+						event.messageId === prompt.messageId
+					)
+						resolve();
+				});
+			});
+		try {
+			const completed = this.options.conversations
+				.promptInteractiveSession(sessionId, prompt, handle.cwd)
+				.finally(() => this.sending.delete(handle));
+			if (admission) {
+				const result = await Promise.race([admission, completed]);
+				if (result) {
+					if (!result.turnId && result.status !== "queued")
+						throw new RemoteOperationError("internal_error", "Unconfirmed submission");
+					return { accepted: true, replayed: true };
+				}
+			}
+			void completed.catch(async (error: unknown) => {
+				log.warn("remote prompt failed", { error: describe(error) });
+				if (this.tracked.get(sessionId) !== tracked || !this.isCurrentHandle(handle, sessionId)) return;
+				await this.emitState(handle.key, {
+					status: "error",
+					error: { code: "turn_failed", message: safeErrorMessage(error) },
+				});
+			});
+			return { accepted: true };
+		} finally {
+			unsubscribe?.();
 		}
 	}
 

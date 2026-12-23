@@ -156,6 +156,7 @@ pnpm run test:changed --base origin/dev
 - **交互 Skill**：[单轮材料](10-m3-evidence.md#交互-skill-单轮材料)在显式授权的桌面会话中按结构化引用加载。另行预授权的[提交 Hook](10-m3-evidence.md#交互提交-hook)在首帧前由 Host 执行一次，阻断或失败不请求模型。未接入日常会话、通用 Hook、完整工具披露或后台任务。
 - **[Turn-scoped disclosure](10-m3-evidence.md#turn-scoped-disclosure)**: search and structured Skill hints load preselected file schemas only. Approval remains separate. This does not cover the full plugin or MCP catalog.
 - **[受管文件工具 Hook](10-m3-evidence.md#受管文件工具-hook)**：原拦截器已接入受信文件能力；改参后仍需审批，后置阻断不回滚文件，停止不再发起模型请求。
+- **[手机草稿重试](10-m3-evidence.md#手机草稿重试)**：已有受管文本会话原键重提只认领一次，桌面真实进程与模拟链路已通过。两端原生测试待相应工具链复验。
 - **下一步只限 M3**：继续补齐实际插件和 MCP 执行、Scheduler 授权配置与完整批次、知识任务、跨端审批、IM 附件、远程会话恢复和在线大历史。
 
 ## 进度与决策管理

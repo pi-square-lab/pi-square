@@ -846,6 +846,7 @@ export class DesktopRemoteAccessManager {
 				attached() &&
 				this.deviceForPairing(pairingId)?.mobileIdentityKey === identity &&
 				link.connection.getSnapshot().peerIdentityKey === identity,
+			sha256Hex(JSON.stringify([pairingId, identity])),
 		);
 	}
 

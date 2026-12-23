@@ -44,6 +44,7 @@ export {
 	readMessageEvent,
 	readModelOptions,
 	readProjectSummaries,
+	readPromptSubmissionId,
 	readQuestionRequest,
 	readScreenCursor,
 	readScreenStatus,

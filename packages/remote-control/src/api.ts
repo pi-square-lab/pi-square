@@ -308,7 +308,12 @@ export interface RemoteRequestPayloads {
 	 */
 	readonly "session.history": { readonly limit?: number; readonly before?: string } | undefined;
 	/** `attachments` are `uploadId`s returned by `session.upload` for the same session. */
-	readonly "session.prompt": { readonly text: string; readonly attachments?: readonly string[] };
+	readonly "session.prompt": {
+		readonly text: string;
+		readonly attachments?: readonly string[];
+		/** UUID of a text-only draft; retained across retries, independent of requestId. */
+		readonly submissionId?: string;
+	};
 	readonly "session.upload": {
 		readonly kind: RemoteUploadKind;
 		readonly name: string;
@@ -369,7 +374,7 @@ export interface RemoteResponsePayloads {
 		readonly hasMore?: boolean;
 		readonly state: RemoteSessionState;
 	};
-	readonly "session.prompt": { readonly accepted: true };
+	readonly "session.prompt": { readonly accepted: true; readonly replayed?: true };
 	readonly "session.upload": { readonly uploadId: string };
 	readonly "model.list": { readonly models: readonly RemoteModelOption[] };
 	readonly "skill.list": { readonly skills: readonly RemoteSkillOption[] };
@@ -430,6 +435,12 @@ const sessionStatuses = new Set<RemoteSessionStatus>([
 	"error",
 	"aborted",
 ]);
+
+export function readPromptSubmissionId(value: unknown): string | undefined {
+	return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+		? value.toLowerCase()
+		: undefined;
+}
 
 export function readSessionStatus(value: unknown): RemoteSessionStatus {
 	return typeof value === "string" && sessionStatuses.has(value as RemoteSessionStatus)

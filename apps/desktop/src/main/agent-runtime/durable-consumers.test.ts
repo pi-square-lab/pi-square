@@ -2871,8 +2871,7 @@ it("手机打开受管历史后收到桌面正常和失败终态各一次，随�
 }, 30000);
 
 // 使用正式设备路由与会话协议，只将传输介质替换为进程内链路。
-function mobileLink(runtime: DesktopRuntimeHost, cwd: string) {
-	const mobileIdentity = generateIdentityKeyPair();
+function mobileLink(runtime: DesktopRuntimeHost, cwd: string, mobileIdentity = generateIdentityKeyPair()) {
 	const desktopIdentity = generateIdentityKeyPair();
 	const capabilities = { chat: true, sessionRead: true };
 	const events: RemoteEvent[] = [];
@@ -2888,9 +2887,13 @@ function mobileLink(runtime: DesktopRuntimeHost, cwd: string) {
 				mirror?.stop();
 				mirror = undefined;
 			},
-			handleRequest: async (_, request) => {
+			handleRequest: async (device, request, link) => {
 				if (!mirror) throw new Error("No mobile mirror");
-				return mirror.handleRequest(request);
+				return mirror.handleRequest(
+					request,
+					hub.captureLink(device, link),
+					JSON.stringify([device, link.connection.getSnapshot().peerIdentityKey]),
+				);
 			},
 			toRemoteError,
 		},
@@ -2987,6 +2990,83 @@ it("手机按显式交互授权发起受管文本，桌面批准文件后手机�
 	expect(calls).toHaveLength(3);
 	await second.disconnect();
 }, 45000);
+
+it("手机重连和冷重开按原草稿取回提交，不重复广播、推理、审批或写入", async () => {
+	const {
+		workspace: cwd,
+		open,
+		calls,
+		lease,
+	} = await fixture(true, undefined, undefined, undefined, new Set(["family"]));
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	const original = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const path = original.sessionPath!;
+	const approvals: string[] = [];
+	let allow!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		allow = resolve;
+	});
+	onTestFinished(allow);
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			approvals.push(item.resolvedTarget!);
+			await gate;
+			return "allow_once";
+		}),
+	);
+	const identity = generateIdentityKeyPair();
+	const connect = mobileLink(runtime, cwd, identity);
+	const phone = await connect();
+	const draft = { submissionId: "172c049f-5293-432f-83b5-99a308b94e47", text: "mobile create" };
+	await phone.request("session.open");
+	try {
+		expect(await phone.request("session.prompt", draft)).toEqual({ accepted: true });
+		await expect.poll(() => approvals.length).toBe(1);
+		await expect(phone.request("session.prompt", draft)).rejects.toThrow();
+		expect(calls).toHaveLength(1);
+	} finally {
+		allow();
+	}
+	const users = () =>
+		phone.events.filter((e) => e.name === "session.message" && readMessageEvent(e.payload)?.kind === "user");
+	await expect
+		.poll(() =>
+			phone.events.some((e) => e.name === "session.message" && readMessageEvent(e.payload)?.kind === "turn_end"),
+		)
+		.toBe(true);
+	expect(users()).toHaveLength(1);
+	await phone.disconnect();
+	const next = await connect();
+	await next.request("session.open");
+	const replay = { accepted: true, replayed: true };
+	expect(await next.request("session.prompt", draft)).toEqual(replay);
+	expect(users()).toHaveLength(1);
+	await next.disconnect();
+	await runtime.close();
+	const output = join(cwd, "answer.txt");
+	await rename(output, join(cwd, "saved.txt"));
+	const cold = open(cwd, directory);
+	const third = await mobileLink(cold, cwd, identity)();
+	await third.request("session.open");
+	expect(await third.request("session.prompt", draft)).toEqual(replay);
+	expect(cold.getSessionPath("family")).toBe(path);
+	await expect(third.request("session.prompt", { ...draft, text: "changed" })).rejects.toThrow();
+	expect(third.events.filter((e) => e.name === "session.message")).toHaveLength(0);
+	expect(calls).toHaveLength(2);
+	expect(approvals).toEqual([output]);
+	expect(existsSync(output)).toBe(false);
+	expect(
+		await third.request("session.prompt", { ...draft, submissionId: "d3369c0f-255b-473a-b476-432e53f39f29" }),
+	).toEqual({ accepted: true });
+	await expect.poll(() => cold.getMessages("family").length).toBe(6);
+	expect(calls).toHaveLength(3);
+	lease.abort();
+	await expect(third.request("session.prompt", draft)).rejects.toThrow();
+	await third.disconnect();
+}, 30000);
 
 it("手机断开期间桌面批准一次，重连取回工具结果，冷重提不补写", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);

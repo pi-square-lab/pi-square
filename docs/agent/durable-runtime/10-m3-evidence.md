@@ -672,6 +672,14 @@ The [executor test](../../../packages/ecosystem-adapter/test/managed-node-hook.t
 - [Claude 解释器测试](../../../packages/ecosystem-adapter/test/claude-hooks.test.ts)原第 426 行在 `continue:false` 时返回 `Completed`。修正后再测，[Pi 产品测试](../../../packages/runtime-pi-durable/test/product.test.ts)原第 314 行及 Desktop 第 653、698 行仍得到 `completed` 而非 `cancelled`。现只有显式声明 `stopTurnOnCancel` 的操作会封住未开始的同批工具并在原检查点结束本轮。两次调用同批只产生一次占位，用户下一轮正常执行。
 - 6 个产品、解释器、CLI 和选测合同文件共 223 项通过；Desktop 定向 29 项通过，97 项因过滤未运行。`check:quick`、`check:types:build-surfaces`、根与 Desktop 类型检查及相关包定向编译通过。没有进行全分支、安装或长稳复验。
 
+## 手机草稿重试
+
+2026-12-23，起点 `a02a7717`。Windows x64、Node 24.24.0，使用原设备协议内存链路、Desktop 会话服务、独立 Host / Worker、Pi SQLite、本地模型和实际文件。见[准入决策](../../adr/durable-inbox-admission.md#mobile-text-retries-2026-12-23)。
+
+- [镜像](../../../apps/desktop/src/main/remote-control/desktop-remote-mirror.test.ts)原第 1199 行接受了缺少配对作用域的草稿；[真实会话](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)原第 3014 行重连只返回普通接单。现以配对、会话及草稿 UUID 绑定原 Inbox，不从内容或传输 ID 推导业务身份。等待审批时重复请求报忙；断开重连及关闭桌面运行时后重开，原提交均返回 `replayed: true`。移走文件后未补写，用户消息只广播一次，共一次审批、两次模型请求。同键改文拒绝；新键同文新增一次推理；撤权后旧键不可用。
+- 协议 API、连接、Hub、配对管理和镜像 5 文件 147 项，Desktop 定向 4 项通过。远控包构建、Desktop 类型检查、`check:quick` 和本阶段 `test:changed --dry-run` 通过。原生端实现与流程测试已补；本机没有 Swift（命令退出 127），也未配置 Android SDK、未缓存 Gradle 9.1.0，未验证原生编译及运行。
+- 仅适用于已有受管会话的纯文本与原客户端内存中恢复的草稿。无自动重投、无跨手机应用重启的持久草稿承诺；新建会话、附件、旧客户端及 JSONL 沿用旧合同。文件审批仍在桌面。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)推进。完整产品 Profile、长时间稳定性与最终联合验收暂缓，以下历史限制不自动成为当前工程阻塞项。

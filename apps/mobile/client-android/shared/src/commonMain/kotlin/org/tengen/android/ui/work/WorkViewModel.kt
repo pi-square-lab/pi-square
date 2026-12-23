@@ -2,6 +2,7 @@ package org.tengen.android.ui.work
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -154,19 +155,26 @@ class WorkViewModel(private val mirror: DesktopMirror) : ViewModel(), WorkAction
     /** Chats whose prompt is still on its way; another tap on send waits for it. */
     private val sending = mutableSetOf<String>()
 
+    // Only a draft restored after a failed send owns a retry ID. Editing or clearing it retires the ID.
+    private val retryIds = mutableMapOf<String, Uuid>()
+
     /**
      * `sessionId` is the chat's own id, the one its draft is kept under; a chat opened
      * on a local id is sent to the desktop session it became.
      */
     override fun send(sessionId: String, draft: PromptDraft) {
         if (!draft.canSend || !sending.add(sessionId)) return
+        val retry = retryIds.remove(sessionId)?.takeIf { _drafts.value[sessionId] == draft }
+        val submissionId = if (draft.attachments.isEmpty()) retry ?: Uuid.random() else null
         setDraft(sessionId, PromptDraft())
         viewModelScope.launch {
             try {
                 val target = mirror.state.value.resolve(sessionId)
+                val sent = mirror.sendPrompt(target, draft.promptText, attachments = draft.attachments, submissionId = submissionId)
                 // Put back what was typed so a failed send is not lost, unless something new was typed meanwhile.
-                if (mirror.sendPrompt(target, draft.promptText, attachments = draft.attachments) == null && _drafts.value[sessionId] == null) {
+                if (sent == null && _drafts.value[sessionId] == null) {
                     setDraft(sessionId, draft)
+                    if (submissionId != null) retryIds[sessionId] = submissionId
                 }
             } finally {
                 sending.remove(sessionId)
@@ -207,6 +215,7 @@ class WorkViewModel(private val mirror: DesktopMirror) : ViewModel(), WorkAction
     }
 
     override fun setDraft(sessionId: String, draft: PromptDraft) {
+        if (_drafts.value[sessionId] != draft) retryIds.remove(sessionId)
         _drafts.update { if (draft.text.isEmpty() && draft.attachments.isEmpty() && draft.skills.isEmpty()) it - sessionId else it + (sessionId to draft) }
     }
 

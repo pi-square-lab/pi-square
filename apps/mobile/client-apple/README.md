@@ -20,6 +20,8 @@ Tengen 手机端的 iOS 原生客户端（Swift 6 + SwiftUI，iOS 26 起，Liqui
 
 加密用 CryptoKit：X25519、HKDF-SHA256、ChaCha20-Poly1305；XChaCha20 的 24 字节 nonce 用标准 HChaCha20 子密钥构造（`RemoteCrypto.hchacha20`），由 draft-irtf-cfrg-xchacha 测试向量、TypeScript 生成的交叉向量和与桌面端的真实联调三重校验。
 
+For an existing chat, a text-only `session.prompt` includes a UUID `submissionId` distinct from the transport `requestId`. A manual retry of the restored draft reuses that UUID until the draft changes. New sends get new UUIDs even for identical text. The ID is not persisted, and the client never retries automatically. On `{accepted: true, replayed: true}` the client reloads the desktop history instead of waiting for a second reply. New-session and attachment sends keep their original payloads.
+
 ## 开发
 
 需要 Xcode 26+（iOS 26 SDK）与 [XcodeGen](https://github.com/yonaskolb/XcodeGen)。修改 `project.yml` 或增删文件后重新生成工程：

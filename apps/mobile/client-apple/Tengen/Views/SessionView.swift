@@ -192,8 +192,8 @@ struct SessionView: View {
 						pinPending = true
 						Task {
 							// Keep what was typed so a failed send is not lost.
-							if await model.sendPrompt(id, sent.promptText, attachments: sent.attachments) == nil {
-								draft = sent
+							await model.sendDraft(sent, to: id) { failed in
+								if draft.isEmpty || !failed.attachments.isEmpty { draft = failed }
 								pinPending = false
 							}
 						}

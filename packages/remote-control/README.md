@@ -26,6 +26,8 @@ opening the first sealed session frame. A plaintext handshake alone does not pro
 the claimed identity. Hosts can then call `adoptEventJournal` to join an authorized device's journal;
 unclaimed invitation connections must use isolated journals. This does not change the v2 wire format.
 
+For an existing managed text session, `session.prompt` may include a UUID `submissionId` for one draft. A retry after a lost response uses the same UUID and a new transport `requestId`. Desktop scopes it to the paired device and session. A prior admission returns `{ accepted: true, replayed: true }`: refresh history, do not wait for a second stream. An in-flight send may still return `busy`. This is not permission to submit, a success guarantee, or an automatic resend. Unkeyed clients, attachments and JSONL chats keep the older contract.
+
 ## Does not own
 
 - Android or Electron UI

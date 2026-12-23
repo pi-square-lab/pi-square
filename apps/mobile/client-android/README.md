@@ -2,6 +2,8 @@
 
 桌面侧的状态由 `domain/work/DesktopMirror`（对应 iPhone 端 `TengenKit` 的 `AppModel`）统一持有：配对记录（`domain/remote/pairing`）、唯一的桌面连接与断线重连（`domain/remote/link/DesktopLink`，对应 `ChannelManager`）、会话列表与聊天记录的离线缓存（`data/remote/SessionCache`，SQLite 存 JSON）。协议载荷解析、会话记录归并、按轮合并、筛选排序等纯逻辑按 `TengenKit` 逐文件移植，单元测试在 `commonTest` 中对应 iPhone 端用例；主机测试用 `commonTest` 里的 `FakeDesktop` 走真实的 v2 握手与加密。
 
+In existing chats, text-only `session.prompt` requests include a UUID `submissionId`. Manually resending an unchanged draft restored after a failed send reuses its ID; editing the draft or starting a new send creates another ID. There is no automatic retry. A Desktop response with `accepted: true` and `replayed: true` refreshes the chat from Desktop history. New-session prompts and attachment uploads keep their existing payloads.
+
 This is a Kotlin Multiplatform project targeting Android.
 
 * [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.

@@ -70,6 +70,7 @@ function harness(
 	const notifications: string[] = [];
 	const mirrors: Array<{ started: boolean; stopped: boolean }> = [];
 	const promptLinks: Array<() => boolean> = [];
+	const scopes: Array<string | undefined> = [];
 	const desktopHosts: Array<{
 		options: { relayBaseUrl: string; pairingId: string; desktopSecret: string; screenOnDemand: boolean };
 		stopped: boolean;
@@ -109,7 +110,8 @@ function harness(
 				stop: () => {
 					entry.stopped = true;
 				},
-				handleRequest: async (_request: unknown, link?: () => boolean) => {
+				handleRequest: async (_request: unknown, link?: () => boolean, scope?: string) => {
+					if (link) scopes.push(scope);
 					if (link) promptLinks.push(link);
 					return {};
 				},
@@ -197,6 +199,7 @@ function harness(
 		notifications,
 		mirrors,
 		promptLinks,
+		scopes,
 		desktopHosts,
 		permissions,
 		mailbox,
@@ -547,7 +550,7 @@ describe("DesktopRemoteAccessManager", () => {
 		vi.useFakeTimers();
 		const pairingId = "a".repeat(24);
 		const phoneIdentity = generateIdentityKeyPair();
-		const { manager, relayLinks, store, mirrors, promptLinks } = harness(
+		const { manager, relayLinks, store, mirrors, promptLinks, scopes } = harness(
 			{
 				cloudEnabled: true,
 				devices: [
@@ -610,6 +613,8 @@ describe("DesktopRemoteAccessManager", () => {
 			await expect(phone.request("session.list")).resolves.toEqual({});
 			await phone.request("session.prompt", { text: "new" }, "session");
 			expect(promptLinks.map((current) => current())).toEqual([false, true]);
+			expect(scopes[0]).toMatch(/^[a-f0-9]{64}$/);
+			expect(scopes[1]).toBe(scopes[0]);
 		} finally {
 			unsubscribe();
 			await manager.shutdown();

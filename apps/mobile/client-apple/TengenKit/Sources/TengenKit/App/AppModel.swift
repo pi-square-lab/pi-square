@@ -732,12 +732,26 @@ public final class AppModel {
 		}
 	}
 
+	/// The composer clears its copy before sending. Only restore the identity if this attempt fails.
+	public func sendDraft(_ draft: PromptDraft, to sessionId: String, onFailure: (PromptDraft) -> Void) async {
+		let id = draft.retrySubmissionId ?? UUID()
+		if await sendPrompt(sessionId, draft.promptText, attachments: draft.attachments, submissionId: id) == nil {
+			var failed = draft
+			if draft.attachments.isEmpty { failed.retrySubmissionId = id }
+			onFailure(failed)
+		}
+	}
+
 	/// Sends a prompt; with no session a new one is created first, in `projectCwd`
 	/// or, without one, in the desktop's conversations. Attachments are uploaded one
 	/// per request first. `modelKey` and `thinkingLevel` configure a newly created session before the prompt.
 	/// Returns the session that received it, or nil when nothing was sent.
 	@discardableResult
-	public func sendPrompt(_ sessionId: String?, _ text: String, projectCwd: String? = nil, modelKey: String? = nil, thinkingLevel: String? = nil, attachments: [PromptAttachment] = []) async -> String? {
+	public func sendPrompt(
+		_ sessionId: String?, _ text: String,
+		projectCwd: String? = nil, modelKey: String? = nil, thinkingLevel: String? = nil,
+		attachments: [PromptAttachment] = [], submissionId: UUID? = nil
+	) async -> String? {
 		let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !trimmed.isEmpty else { return nil }
 		do {
@@ -750,7 +764,8 @@ public final class AppModel {
 				target = created
 			}
 			guard let target else { return sessionId }
-			try await deliver(target, trimmed, attachments: attachments, echo: true)
+			let id = sessionId != nil && attachments.isEmpty ? (submissionId ?? UUID()) : nil
+			try await deliver(target, trimmed, attachments: attachments, echo: true, submissionId: id)
 			return target
 		} catch {
 			reportError(error)
@@ -821,7 +836,7 @@ public final class AppModel {
 	}
 
 	/// Uploads the attachments, then sends the prompt; `echo` shows it in the chat first.
-	private func deliver(_ target: String, _ text: String, attachments: [PromptAttachment], echo: Bool) async throws {
+	private func deliver(_ target: String, _ text: String, attachments: [PromptAttachment], echo: Bool, submissionId: UUID? = nil) async throws {
 		let manager = try requireManager()
 		var uploadIds: [JSONValue] = []
 		for attachment in attachments {
@@ -831,6 +846,8 @@ public final class AppModel {
 			}
 			uploadIds.append(.string(uploadId))
 		}
+		let before = transcript(target).sessionState
+		let summary = session(target)
 		let now = WallClock.nowMs()
 		if echo {
 			dispatch(target, .localUser(text: text, at: now, attachments: attachments.map { TranscriptAttachment(kind: $0.kind, name: $0.name) }))
@@ -845,7 +862,35 @@ public final class AppModel {
 		}
 		var payload: [String: JSONValue] = ["text": .string(text)]
 		if !uploadIds.isEmpty { payload["attachments"] = .array(uploadIds) }
-		_ = try await manager.request(.sessionPrompt, payload: .object(payload), sessionId: target)
+		if let submissionId { payload["submissionId"] = .string(submissionId.uuidString) }
+		let localId = transcript(target).items.last?.id
+		// A failed request must not leave the composer busy. Never retract the desktop's own echo.
+		func withdrawEcho() {
+			guard submissionId != nil, let localId, var current = transcripts[target],
+			      current.items.last?.id == localId, current.sessionState.status == .running else { return }
+			current.items.removeLast()
+			current.sessionState = before
+			transcripts[target] = current
+			scheduleTranscriptSave(target, current)
+			if let summary {
+				patchSession(target) { current in
+					if current.updatedAt == now && current.status == .running { current = summary }
+				}
+			}
+		}
+		let response: JSONValue?
+		do {
+			response = try await manager.request(.sessionPrompt, payload: .object(payload), sessionId: target)
+		} catch {
+			withdrawEcho()
+			throw error
+		}
+		if submissionId != nil, response?["accepted"]?.boolValue == true, response?["replayed"]?.boolValue == true {
+			// There is no new turn to stream. Even a just-created chat now has a recorded submission.
+			freshSessions.remove(target)
+			await openSession(target)
+			withdrawEcho() // Only if the history request itself failed and the local bubble remains.
+		}
 	}
 
 	@discardableResult

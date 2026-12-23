@@ -147,6 +147,7 @@ function harness({
 	const broker = new DesktopUserQuestionBroker();
 	const emitted: Emitted[] = [];
 	const prompts: Array<{
+		messageId?: string;
 		sessionId: string;
 		text: string;
 		attachments?: PromptAttachmentRef[];
@@ -235,11 +236,12 @@ function harness({
 				prompts.push({
 					sessionId,
 					text: prompt.text,
+					...(prompt.messageId ? { messageId: prompt.messageId } : {}),
 					...(prompt.attachments ? { attachments: prompt.attachments } : {}),
 					...(prompt.promptRef ? { promptRef: prompt.promptRef } : {}),
 				});
 				await managed?.onPrompt?.();
-				return { status: "completed" } as never;
+				return { status: "completed", turnId: "recorded" };
 			},
 		},
 		questions: broker,
@@ -1188,6 +1190,63 @@ describe("DesktopRemoteMirror", () => {
 		expect(h.emitted.map(({ name }) => name)).toEqual(["session.message"]);
 		expect(await h.send("new")).toEqual({ accepted: true });
 		expect(h.prompts).toEqual([{ sessionId: "work", text: "new" }]);
+	});
+
+	it("手机草稿键来自配对身份和业务 UUID，不能用传输 ID 或消息字段代替", async () => {
+		const h = await managedPrompt();
+		const submissionId = "172c049f-5293-432f-83b5-99a308b94e47";
+		const send = (device?: string, id: unknown = submissionId, requestId = "request") =>
+			h.mirror.handleRequest(
+				{
+					type: "request",
+					requestId,
+					sessionId: h.key,
+					method: "session.prompt",
+					payload: { submissionId: id, text: "same", messageId: "forged", pairingId: "fake" },
+				},
+				() => true,
+				device,
+			);
+		await expect(send()).rejects.toMatchObject({ code: "unauthorized" });
+		for (const invalid of [null, "", 123, "pi:turn:1", `${submissionId}x`])
+			await expect(send("phone", invalid)).rejects.toMatchObject({ code: "invalid_frame" });
+		expect(h.prompts).toEqual([]);
+		await send("phone");
+		await send("phone", submissionId.toUpperCase(), "new");
+		await send("second");
+		const ids = h.prompts.map((p) => p.messageId);
+		expect(ids[0]).toMatch(/^mobile:[0-9a-f]{64}$/);
+		expect(ids[1]).toBe(ids[0]);
+		expect(ids[2]).not.toBe(ids[0]);
+	});
+
+	it("带草稿键的重试也要重验原链路与交互权，拒绝时不广播", async () => {
+		const h = await managedPrompt();
+		let online = true;
+		const send = (attachments?: string[]) =>
+			h.mirror.handleRequest(
+				{
+					type: "request",
+					requestId: "r",
+					sessionId: h.key,
+					method: "session.prompt",
+					payload: { text: "draft", submissionId: "172c049f-5293-432f-83b5-99a308b94e47", attachments },
+				},
+				() => online,
+				"phone",
+			);
+		await expect(send(["upload"])).rejects.toMatchObject({ code: "invalid_frame" });
+		h.managed.onOpen = async () => {
+			online = false;
+		};
+		await expect(send()).rejects.toMatchObject({ code: "unauthorized" });
+		online = true;
+		h.managed.onOpen = async () => {
+			h.managed.resume = false;
+		};
+		await expect(send()).rejects.toMatchObject({ code: "not_found" });
+		expect(h.prompts).toEqual([]);
+		expect(h.emitted).toEqual([]);
 	});
 
 	it("两个手机请求同时发送到同一空闲受管会话，只接受一个；原请求完成后才允许续问", async () => {

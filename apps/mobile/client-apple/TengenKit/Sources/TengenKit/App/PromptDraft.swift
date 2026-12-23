@@ -43,10 +43,18 @@ public struct PromptDraft: Equatable, Sendable {
 	public static let maxAttachmentBytes = RemoteAPI.maxUploadBytes
 	public static let maxAttachments = 6
 
-	public var text = ""
-	public private(set) var attachments: [PromptAttachment] = []
+	// Only the copy restored after a failed send owns a retry identity. Editing it starts a new submission.
+	var retrySubmissionId: UUID?
+	public var text = "" {
+		didSet { if retrySubmissionId != nil && !text.utf8.elementsEqual(oldValue.utf8) { retrySubmissionId = nil } }
+	}
+	public private(set) var attachments: [PromptAttachment] = [] {
+		didSet { if retrySubmissionId != nil && attachments != oldValue { retrySubmissionId = nil } }
+	}
 	/// In the order they were picked; at most one scene, as on the desktop.
-	public private(set) var skills: [SkillReference] = []
+	public private(set) var skills: [SkillReference] = [] {
+		didSet { if retrySubmissionId != nil && skills != oldValue { retrySubmissionId = nil } }
+	}
 
 	public init(text: String = "", attachments: [PromptAttachment] = [], skills: [SkillReference] = []) {
 		self.text = text

@@ -3,6 +3,7 @@ package org.tengen.android.domain.work
 import com.russhwolf.settings.Settings
 import com.russhwolf.settings.set
 import kotlin.random.Random
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -875,7 +876,8 @@ class DesktopMirror(
     /**
      * Sends a prompt; with no session a new one is created first, in `projectCwd`
      * or, without one, in the desktop's conversations. Attachments are uploaded one
-     * per request first. Returns the session that received it, or null when nothing was sent.
+     * per request first. For an existing text-only chat, pass the same [submissionId]
+     * when retrying a restored draft. Returns the receiving session, or null on failure.
      */
     suspend fun sendPrompt(
         sessionId: String?,
@@ -884,6 +886,7 @@ class DesktopMirror(
         modelKey: String? = null,
         thinkingLevel: String? = null,
         attachments: List<PromptAttachment> = emptyList(),
+        submissionId: Uuid? = null,
     ): String? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
@@ -894,7 +897,8 @@ class DesktopMirror(
                     // A failed switch is reported; the prompt still goes out on the default model.
                     configure(created, modelKey, thinkingLevel)
                 }
-            deliver(target, trimmed, attachments, echo = true)
+            val id = if (sessionId != null && attachments.isEmpty()) submissionId ?: Uuid.random() else null
+            deliver(target, trimmed, attachments, echo = true, submissionId = id)
             target
         } catch (error: Throwable) {
             reportError(error)
@@ -969,7 +973,13 @@ class DesktopMirror(
      * link does not look like a send that did nothing; when the prompt does not go out,
      * both are taken back.
      */
-    private suspend fun deliver(target: String, text: String, attachments: List<PromptAttachment>, echo: Boolean) {
+    private suspend fun deliver(
+        target: String,
+        text: String,
+        attachments: List<PromptAttachment>,
+        echo: Boolean,
+        submissionId: Uuid? = null,
+    ) {
         val current = requireLink()
         val now = platform.now()
         val before = _state.value.transcript(target).sessionState
@@ -978,7 +988,15 @@ class DesktopMirror(
         dispatch(target, TranscriptAction.State(RemoteSessionState(RemoteSessionStatus.Running)))
         val title = currentTitle(target, fallback = text)
         patchSession(target) { it.copy(status = RemoteSessionStatus.Running, preview = text, updatedAt = now, title = title) }
-        try {
+        fun withdrawOptimisticPrompt() {
+            if (echo) {
+                dispatch(target, TranscriptAction.WithdrawLocalUser(text, now, before))
+            } else {
+                dispatch(target, TranscriptAction.State(before))
+            }
+            if (summary != null) patchSession(target) { summary }
+        }
+        val response = try {
             val uploadIds =
                 attachments.map { attachment ->
                     val uploaded = current.request(RemoteRequestMethod.SessionUpload, attachment.toJson(), target)
@@ -988,16 +1006,18 @@ class DesktopMirror(
                 buildJsonObject {
                     put("text", text)
                     if (uploadIds.isNotEmpty()) put("attachments", JsonArray(uploadIds.map(::JsonPrimitive)))
+                    if (submissionId != null) put("submissionId", submissionId.toString())
                 }
-            current.request(RemoteRequestMethod.SessionPrompt, payload, target)
+            current.request(RemoteRequestMethod.SessionPrompt, payload, target) as? JsonObject
         } catch (error: Throwable) {
-            if (echo) {
-                dispatch(target, TranscriptAction.WithdrawLocalUser(text, now, before))
-            } else {
-                dispatch(target, TranscriptAction.State(before))
-            }
-            if (summary != null) patchSession(target) { summary }
+            withdrawOptimisticPrompt()
             throw error
+        }
+        if (submissionId != null && response != null && response["accepted"] == JsonPrimitive(true) && response["replayed"] == JsonPrimitive(true)) {
+            // No new turn events will replace this echo. Undo it even if the history fetch fails.
+            withdrawOptimisticPrompt()
+            freshSessions.remove(target)
+            openSession(target)
         }
     }
 

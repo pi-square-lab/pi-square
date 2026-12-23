@@ -7,6 +7,7 @@ import {
 	readFileInfo,
 	readMessageEvent,
 	readModelOptions,
+	readPromptSubmissionId,
 	readQuestionRequest,
 	readScreenCursor,
 	readScreenStatus,
@@ -17,6 +18,13 @@ import {
 } from "../src/index.js";
 
 describe("remote api payload readers", () => {
+	it("normalizes draft UUIDs without accepting arbitrary runtime message keys", () => {
+		const id = "172c049f-5293-432f-83b5-99a308b94e47";
+		expect(readPromptSubmissionId(id.toUpperCase())).toBe(id);
+		for (const value of [undefined, null, 42, [id], "", ` ${id}`, `${id}\n`, "pi:turn:4", "request-1"]) {
+			expect(readPromptSubmissionId(value)).toBeUndefined();
+		}
+	});
 	it("keeps well-formed session summaries and drops malformed ones", () => {
 		expect(
 			readSessionSummaries({

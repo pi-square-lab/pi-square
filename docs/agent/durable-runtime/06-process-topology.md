@@ -143,6 +143,8 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 [Managed Hook owner loss](10-m3-evidence.md#managed-hook-owner-loss): the approved Node process watches a separate pipe, not stdin. Loss of its Host retires the request and leaves uncertain effects unresolved. A child PID disappearing does not prove external rollback.
 
+[手机草稿重试](10-m3-evidence.md#手机草稿重试)只在原交互白名单、原会话和有效配对链路下进入单一 Inbox。带 `submissionId` 的新消息等提交事件确认；原收据命中时提示手机刷新历史，不再广播新用户消息。手工重试与新的同文发送分开。旧 v2 客户端不传该字段时行为不变，身份不授予文件审批权。
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。

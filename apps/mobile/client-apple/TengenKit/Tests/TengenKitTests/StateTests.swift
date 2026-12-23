@@ -394,6 +394,102 @@ import Testing
 		#expect(!model.link.isUsable)
 	}
 
+	@Test func retriesTheRestoredDraftOnceAndRefreshesReplayedHistory() async throws {
+		let desktop = scriptedDesktop()
+		let original = desktop.onRequest
+		var prompts: [RemoteRequest] = []
+		var historyReads = 0
+		desktop.onRequest = { connection, request in
+			switch request.method {
+			case .sessionPrompt:
+				prompts.append(request)
+				if prompts.count == 1 {
+					try? connection.respond(requestId: request.requestId, success: false, error: RemoteError(code: .requestTimeout, message: "confirmation lost", retryable: true))
+				} else if prompts.count == 2 {
+					try? connection.respond(requestId: request.requestId, success: true, payload: ["accepted": true, "replayed": true])
+				} else {
+					try? connection.respond(requestId: request.requestId, success: true, payload: ["accepted": true])
+				}
+			case .sessionHistory:
+				historyReads += 1
+				try? connection.respond(requestId: request.requestId, success: true, payload: [
+					"entries": [["kind": "user", "id": "u1", "text": "same", "at": 1], ["kind": "assistant", "id": "a1", "text": "done", "at": 2]],
+					"state": ["status": "completed"],
+				])
+			default:
+				original?(connection, request)
+			}
+		}
+		let model = AppModel(platform: .memory(createTransport: desktop.createTransport))
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.sessions.map(\.id) == ["s1"] })
+
+		var restored: PromptDraft?
+		await model.sendDraft(PromptDraft(text: "same"), to: "s1") { restored = $0 }
+		let retry = try #require(restored)
+		#expect(prompts.count == 1)
+		let first = try #require(prompts.first)
+		let id = try #require(first.payload?["submissionId"]?.stringValue)
+		#expect(id.utf8.count == 36 && UUID(uuidString: id) != nil)
+		#expect(model.transcript("s1").items.isEmpty)
+		#expect(!model.transcript("s1").sessionState.status.isActive)
+		#expect(model.session("s1")?.status == .completed)
+
+		await model.sendDraft(retry, to: "s1") { _ in Issue.record("The replay was accepted") }
+		let replay = try #require(prompts.last)
+		#expect(replay.requestId != first.requestId)
+		#expect(replay.payload == first.payload)
+		#expect(model.transcript("s1").items.map(\.id) == ["u1", "a1"])
+		#expect(model.transcript("s1").sessionState.status == .completed)
+		#expect(model.session("s1")?.status == .completed)
+
+		await model.sendDraft(PromptDraft(text: "same"), to: "s1") { _ in Issue.record("The new send was accepted") }
+		let nextId = try #require(prompts.last?.payload?["submissionId"]?.stringValue)
+		#expect(nextId != id)
+		#expect(prompts.count == 3)
+		#expect(historyReads == 1)
+		model.unpair()
+	}
+
+	@Test func changingARestoredDraftStartsANewSubmission() async throws {
+		let desktop = scriptedDesktop()
+		let original = desktop.onRequest
+		var payloads: [JSONValue] = []
+		desktop.onRequest = { connection, request in
+			guard request.method == .sessionPrompt else {
+				original?(connection, request)
+				return
+			}
+			if let payload = request.payload { payloads.append(payload) }
+			try? connection.respond(requestId: request.requestId, success: false, error: RemoteError(code: .busy, message: "busy", retryable: true))
+		}
+		let model = AppModel(platform: .memory(createTransport: desktop.createTransport))
+		model.start()
+		let invite = PairingURI.build(RemotePairingInvite(pairingId: "pair-1234567890abcdef", mobileSecret: "secret-1234567890abcdef", desktopIdentityKey: desktop.identityKey, desktopName: "MacBook Pro", lanEndpoints: ["192.168.1.20:43117"]))
+		#expect(await model.pairWithCode(invite))
+		#expect(await eventually { model.online })
+
+		var draft = PromptDraft(text: "first")
+		await model.sendDraft(draft, to: "s1") { draft = $0 }
+		draft.text = "edited"
+		await model.sendDraft(draft, to: "s1") { draft = $0 }
+		draft.add(SkillReference(kind: .skill, name: "pdf"))
+		await model.sendDraft(draft, to: "s1") { draft = $0 }
+		draft.clear()
+		draft.text = "first"
+		await model.sendDraft(draft, to: "s1") { draft = $0 }
+		#expect(payloads.compactMap { $0["text"]?.stringValue } == ["first", "edited", "@skill:pdf edited", "first"])
+		#expect(Set(payloads.compactMap { $0["submissionId"]?.stringValue }).count == 4)
+
+		try draft.add(PromptAttachment(kind: .file, name: "notes.txt", mimeType: "text/plain", data: Data([1])))
+		await model.sendDraft(draft, to: "s1") { draft = $0 }
+		#expect(payloads.last?["attachments"] == .array([.string("up-1")]))
+		#expect(payloads.last?["submissionId"] == nil)
+		model.unpair()
+	}
+
 	@Test func startsANewSessionInTheChosenProjectAndRemembersTheProjects() async throws {
 		let desktop = scriptedDesktop()
 		let platform = AppPlatform.memory(createTransport: desktop.createTransport)
@@ -438,6 +534,7 @@ import Testing
 		#expect(sent.first?.payload?["name"]?.stringValue == "photo-1.jpg")
 		#expect(sent.first?.payload?["data"]?.stringValue == Data([1, 2, 3]).base64EncodedString())
 		#expect(sent.last?.payload?["attachments"] == .array([.string("up-1"), .string("up-2")]))
+		#expect(sent.last?.payload?["submissionId"] == nil)
 
 		// The desktop echoes the prompt without attachments; the bubble keeps what this phone sent.
 		#expect(await eventually {
@@ -509,6 +606,7 @@ import Testing
 		#expect(await model.sendPrompt(nil, "你好", modelKey: "zai/glm-5", thinkingLevel: "max") == "s2")
 		let order = log.entries.map(\.method).filter { [.sessionCreate, .sessionConfigure, .sessionPrompt].contains($0) }
 		#expect(order == [.sessionCreate, .sessionConfigure, .sessionPrompt], "model and level go out in one configure")
+		#expect(log.entries.last { $0.method == .sessionPrompt }?.payload?["submissionId"] == nil)
 		#expect(log.entries.first { $0.method == .sessionConfigure }?.sessionId == "s2")
 		#expect(model.transcript("s2").sessionState.modelKey == "zai/glm-5")
 		#expect(model.transcript("s2").sessionState.thinkingLevel == "max")

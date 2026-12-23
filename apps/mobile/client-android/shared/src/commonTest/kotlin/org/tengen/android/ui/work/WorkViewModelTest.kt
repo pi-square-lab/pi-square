@@ -19,6 +19,8 @@ import org.tengen.android.domain.remote.pairing.SettingsSecretStore
 import org.tengen.android.data.remote.MemorySessionCache
 import org.tengen.android.domain.remote.RemoteSessionState
 import org.tengen.android.domain.remote.RemoteSessionStatus
+import org.tengen.android.domain.remote.TranscriptItem
+import org.tengen.android.domain.remote.protocol.RemoteErrorCode
 import org.tengen.android.domain.remote.protocol.RemoteRequestMethod
 import org.tengen.android.domain.work.DesktopMirror
 import org.tengen.android.domain.work.FakeDesktop
@@ -30,6 +32,8 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -148,6 +152,119 @@ class WorkViewModelTest {
         }
 
     @Test
+    fun retryOfRestoredDraftUsesOriginalSubmissionAndReopensRecordedHistory() =
+        runTest(dispatcher) {
+            val (desktop, vm) = paired()
+            val original = desktop.handler
+            var prompts = 0
+            desktop.handler = { request ->
+                when (request.method) {
+                    RemoteRequestMethod.SessionPrompt -> {
+                        // The desktop recorded the first prompt but its reply was lost.
+                        prompts++
+                        if (prompts > 1) {
+                            respond(request.requestId, buildJsonObject {
+                                put("accepted", true)
+                                if (prompts == 2) put("replayed", true)
+                            })
+                        }
+                    }
+                    RemoteRequestMethod.SessionHistory ->
+                        respond(request.requestId, buildJsonObject {
+                            putJsonArray("entries") {
+                                add(buildJsonObject { put("id", "u1"); put("kind", "user"); put("text", "hello") })
+                                add(buildJsonObject { put("id", "a1"); put("kind", "assistant"); put("text", "done") })
+                            }
+                            putJsonObject("state") { put("status", "completed") }
+                        })
+                    else -> original(request)
+                }
+            }
+            val draft = PromptDraft("hello")
+            vm.setDraft("s1", draft)
+            vm.send("s1", draft)
+            assertTrue(eventually(35_000) { vm.drafts.value["s1"] == draft })
+            assertEquals(1, prompts, "no automatic retry on timeout")
+            val firstId = submissionIds(desktop).single()
+            vm.clearError()
+            vm.send("s1", vm.drafts.value.getValue("s1"))
+            assertTrue(eventually { vm.state.value.transcript("s1").sessionState.status == RemoteSessionStatus.Completed })
+            assertEquals(listOf(firstId, firstId), submissionIds(desktop))
+            val attempts = desktop.requests.filter { it.method == RemoteRequestMethod.SessionPrompt }
+            assertNotEquals(attempts.first().requestId, attempts.last().requestId)
+            val refresh = desktop.requests.dropWhile { it != attempts.last() }.drop(1)
+            assertEquals(
+                listOf(RemoteRequestMethod.SessionOpen, RemoteRequestMethod.SessionHistory),
+                refresh.filter { it.sessionId == "s1" }.map { it.method },
+            )
+            val transcript = vm.state.value.transcript("s1")
+            assertEquals(listOf("u1", "a1"), transcript.items.map { it.id })
+            assertEquals("done", (transcript.items.last() as TranscriptItem.Assistant).turn.text)
+            assertEquals(RemoteSessionStatus.Completed, vm.state.value.session("s1")?.status)
+            assertNull(vm.drafts.value["s1"])
+
+            vm.setDraft("s1", PromptDraft("hello"))
+            vm.send("s1", vm.drafts.value.getValue("s1"))
+            assertTrue(eventually { prompts == 3 })
+            assertNotEquals(firstId, submissionIds(desktop).last())
+            assertEquals(RemoteSessionStatus.Running, vm.state.value.transcript("s1").sessionState.status)
+        }
+
+    @Test
+    fun editingARestoredDraftRetiresItsSubmissionEvenWhenTheWordsAreChangedBack() =
+        runTest(dispatcher) {
+            val (desktop, vm) = paired()
+            val original = desktop.handler
+            desktop.handler = { request ->
+                if (request.method == RemoteRequestMethod.SessionPrompt) {
+                    fail(request.requestId, RemoteErrorCode.Busy, "busy")
+                } else {
+                    original(request)
+                }
+            }
+            val draft = PromptDraft("hello")
+            vm.send("s1", draft)
+            assertTrue(eventually { vm.drafts.value["s1"] == draft })
+            vm.setDraft("s1", draft.copy(text = "edited"))
+            vm.setDraft("s1", draft)
+            vm.send("s1", vm.drafts.value.getValue("s1"))
+            assertTrue(eventually { vm.drafts.value["s1"] == draft })
+            val edited = draft.copy(text = "other")
+            vm.send("s1", edited)
+            assertTrue(eventually { vm.drafts.value["s1"] == edited })
+            assertEquals(3, submissionIds(desktop).distinct().size)
+        }
+
+    @Test
+    fun acceptedReplayDoesNotLeaveAnOptimisticTurnWhenHistoryIsUnavailable() =
+        runTest(dispatcher) {
+            val (desktop, vm) = paired()
+            val original = desktop.handler
+            desktop.handler = { request ->
+                when (request.method) {
+                    RemoteRequestMethod.SessionPrompt ->
+                        respond(request.requestId, buildJsonObject { put("accepted", true); put("replayed", true) })
+                    RemoteRequestMethod.SessionHistory -> fail(request.requestId, RemoteErrorCode.Busy, "busy")
+                    else -> original(request)
+                }
+            }
+            vm.send("s1", PromptDraft("hello"))
+            assertTrue(eventually { vm.state.value.lastError != null })
+            assertNull(vm.drafts.value["s1"], "the prompt was accepted even though history could not be loaded")
+            assertTrue(vm.state.value.transcript("s1").items.isEmpty())
+            assertEquals(RemoteSessionStatus.Idle, vm.state.value.transcript("s1").sessionState.status)
+            assertEquals(RemoteSessionStatus.Idle, vm.state.value.session("s1")?.status)
+        }
+
+    private fun submissionIds(desktop: FakeDesktop): List<String> =
+        desktop.requests.filter { it.method == RemoteRequestMethod.SessionPrompt }.map { request ->
+            val id = assertNotNull((request.payload as JsonObject)["submissionId"]?.jsonPrimitive?.content)
+            assertTrue(Regex("[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}").matches(id))
+            assertNotEquals(request.requestId, id)
+            id
+        }
+
+    @Test
     fun tappingSendAgainWhileThePromptIsOnItsWaySendsItOnce() =
         runTest(dispatcher) {
             val (desktop, vm) = paired()
@@ -176,7 +293,10 @@ class WorkViewModelTest {
             vm.send(localId, PromptDraft("接着说"))
             assertNull(vm.drafts.value[localId], "the draft kept under the chat's own id is the one cleared")
             assertTrue(eventually { desktop.requests.count { it.method == RemoteRequestMethod.SessionPrompt } == 2 })
-            assertEquals(vm.state.value.resolve(localId), desktop.requests.last { it.method == RemoteRequestMethod.SessionPrompt }.sessionId)
+            val prompts = desktop.requests.filter { it.method == RemoteRequestMethod.SessionPrompt }
+            assertEquals(vm.state.value.resolve(localId), prompts.last().sessionId)
+            assertNull((prompts.first().payload as JsonObject)["submissionId"])
+            assertNotNull((prompts.last().payload as JsonObject)["submissionId"])
         }
 
     @Test

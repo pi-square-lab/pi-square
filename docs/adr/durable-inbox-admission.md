@@ -27,6 +27,12 @@
 
 清空使用同库的待撤回 ID 集合，防止逐项 `abortSubmission` 期间误消费。恢复仅继续原集合并核对每项终态，不另存输入。排序和指定优先在放置事务中复核压缩切点。摘要拒绝与核销失败分开：前者报告失败后继续，后者不允许越过屏障。队列修订不是历史消息位置，也不是外部操作键。见[故障测试](../../packages/runtime-pi-durable/test/queue-recovery.test.ts)。
 
+## Mobile text retries (2026-12-23)
+
+For an existing managed chat, an optional `session.prompt.submissionId` identifies one text draft across transport attempts. A new intentional send uses a fresh UUID. Desktop derives the runtime message key from the authenticated pairing, session and normalized UUID, never from the request ID or prompt body. The Pi Inbox remains the sole authority for matching the request digest. Recheck the link and interaction rights even on retries; busy sessions still reject competing submissions. Do not resubmit automatically or retain a second ledger on Desktop.
+
+A keyed request is acknowledged on its committed user event, not a speculative echo. A prior receipt returns `replayed: true` so clients refresh history instead of waiting for a second turn. This acknowledges prior admission, not model success. Older clients, JSONL sessions and uploads keep their existing behavior; they do not acquire a replay guarantee. No database migration or new frame type is needed.
+
 ## 备选与代价
 
 等待上游可降低补丁维护成本，但在获得等价接口前无法按原合同推进。让控制面接管消费、隐藏队列操作、提前发送再取消，分别引入双重所有权、能力回退或额外计费风险。选择在 Pi 已有提交点扩展，以保留原子性，代价是精确版本耦合和每次升级的复验成本。
