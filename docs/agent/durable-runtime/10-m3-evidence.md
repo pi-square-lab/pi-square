@@ -620,6 +620,21 @@ pnpm run test:changed --base origin/dev
 - `d838a608` 手机链路复验：镜像回归原第 1081、1096、1120、1135、1147 行等在只读、改绑、撤权与并发提交时未阻止派发；补测原第 1180 行旧物理链路断开仍返回 `accepted`。现在每次交互打开与镜像派发前核对权限，不能用设备在线宽限、另一路连接或同对象新握手续用原请求。管理器、Hub 和镜像 108 项通过。最终 `check` 与 `test:changed --base 356d50ae` 通过，Desktop 3 + 43 文件，关联套件 308 项通过、2 项跳过，不与上轮累加。测试不承诺跨连接重复业务消息防重：移动端重新请求会生成新请求 ID，仍缺端到端稳定业务键。
 - 运行制品夹具改在仓库临时根编译，不把生成的独立入口当作 Desktop 源码扫描。新增 Host 模块通过 CLI 动态入口的显式映射，同时选择构建、真实消费及多轮合同测试，不忽略未找到测试的错误。
 
+## 交互 Skill 单轮材料
+
+2026-12-23，起点 `47ae70e3`。使用[受管消费者](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)中的真实项目发现器、会话服务、原审批 Broker、独立编译的 Host / Worker、SQLite 与本机回环 SSE；不连接外部服务或用户数据。初测两条交互流程均在 Worker 被拒，原私有协议测试第 41 行不识别材料帧，原队列测试第 60 行不能区分直发与全拒绝。
+
+- 首轮显式 `promptRef` 选择项目 Skill。桌面批准创建文件时替换同名文档，两次模型调用均只含一次第一版正文；下次显式引用只含第二版，普通续问不注入。移走产物、禁用资源并冷重开，原消息键仍取原 Turn，8 条消息，模型累计 4 次，不补写文件，历史文档中无隐藏正文。
+- 空缺、重名、带 Hook、超限、透传路径或正文、双重命令、未签发或已撤权均不启动新模型。普通 `@skill:` 仍是软引用。忙时不入队，空闲后可按原键重新提交。首次推理失败后重开，拒绝无文本继续；同键仍返回原失败，明确新键才会领取同名新版。
+- 仅支持宿主按族提供的已启用资源集，非生产自动发现；没有赋予额外文件、命令、插件或 Hook 能力。交互材料不能替代专属 Batch 的静态恢复合同。见[决策](../../adr/durable-turn-authorization.md#交互-skill-的单轮材料)。
+
+### 交互材料回归与 Windows 记录发布
+
+- 6 条交互 Skill 联测及原 Batch、自动化独立审批对照通过。已进入桌面审批后撤销原族，即使回调返回同意，也不发布文件，模型仅收到第一次请求。补跑产品输入准备、Hook、会话租约和存储故障 7 文件 89 项通过，不代表跨进程 Hook 已接通。
+- `34167d7e`：完整回归中取消等待的自动化记录停在 `running`，原 `task-storage.ts:40` 替换执行记录报 `EPERM`。注入一次拒绝在[存储测试](../../../apps/desktop/src/main/scheduler/task-storage.test.ts)初版第 40 行复现；`ENOSPC` 时第 44 行发现残留临时文件。改用已有异步原子写入，只重试替换，不重发任务。Windows 另用 PowerShell 7 的 `FileShare.Read` 占用隔离记录，实际收到一次 `EPERM` 后释放，最终为 `aborted` 且只剩一条记录。未确定首轮是哪个进程占用。
+- [CLI 文件合同](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)第 343 行曾出现一次审批数组为空。独立重跑共 6 次、组合重跑和最终门禁未再次复现，原因未确定，不据此调整审批时限或宣称已修复。
+- 最终 `pnpm run check:quick`、`pnpm run check`、`pnpm run check:types:build-surfaces`、Runtime Node、Pi 和 CLI 定向构建通过。`verify:runtime-contract` 31 文件、`verify:artifact:installed` 1 文件通过。`test:changed --base 47ae70e3` 对 21 项差异运行 CLI 2、Desktop 4 + 43、Runtime Node 1 + 11、Pi 1 + 8，共 70 文件次通过。未重装 Windows 测试包，未执行全分支放行。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

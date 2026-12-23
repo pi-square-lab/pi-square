@@ -10,9 +10,11 @@ import {
 	assertTextContext,
 	automationIdentity,
 	inputTool,
+	interactiveSkillInput,
 	outputTool,
 	projectContent,
 	readBatchMaterials,
+	skillSnapshotId,
 	textScope,
 } from "./text-binding.js";
 
@@ -77,6 +79,21 @@ function projectTools(binding?: ReturnType<typeof textScope>) {
 	return tools;
 }
 
+type SkillMaterial = { name: string; injection: string };
+
+function matchesSkill(ref: PromptResourceRef | undefined, skill?: SkillMaterial) {
+	return !!skill && ref?.kind === "skill" && ref.name === skill.name && Object.keys(ref).length === 2;
+}
+
+function skillPreparer(skill: SkillMaterial) {
+	return new CodingAgentPromptRequestAdapter({
+		resolvePromptResource(text, promptRef) {
+			if (!matchesSkill(promptRef, skill)) throw new Error("Unbound Skill reference");
+			return { text, promptRef, skillInjection: skill.injection };
+		},
+	});
+}
+
 function serve(
 	binding: (ReturnType<typeof managedScope> & { directory: string }) | ReturnType<typeof textScope>,
 	batch?: ReturnType<typeof readBatchMaterials>,
@@ -88,16 +105,7 @@ function serve(
 	const tools = projectTools(text);
 	const instructions = batch?.instructions;
 	const skill = batch?.skill;
-	const matchesSkill = (ref: PromptResourceRef | undefined) =>
-		!!skill && ref?.kind === "skill" && ref.name === skill.name && Object.keys(ref).length === 2;
-	const inputRequestPreparer = skill
-		? new CodingAgentPromptRequestAdapter({
-				resolvePromptResource(text, promptRef) {
-					if (!matchesSkill(promptRef)) throw new Error("Unbound Skill reference");
-					return { text, promptRef, skillInjection: skill.injection };
-				},
-			})
-		: undefined;
+	const inputRequestPreparer = skill && skillPreparer(skill);
 	serveDurableWorker(binding.scope, {
 		resolveScope,
 		handlers: transport.handlers,
@@ -115,24 +123,37 @@ function serve(
 				},
 			});
 			async function lease(
-				input?: ReturnType<typeof automationIdentity>,
-				turnId?: string,
+				turn?:
+					| { turnId: string; automation: NonNullable<ReturnType<typeof automationIdentity>> }
+					| { skill: SkillMaterial },
 			): Promise<DurableProductLease> {
 				const modelBinding = await runtime.bind();
-				const claim = input &&
-					turnId && { turnId, messageId: input.messageId, digest: input.digest, revision: scope.revision };
+				const material = turn && "skill" in turn ? turn.skill : undefined;
+				const claim =
+					turn && "automation" in turn
+						? {
+								turnId: turn.turnId,
+								messageId: turn.automation.messageId,
+								digest: turn.automation.digest,
+								revision: scope.revision,
+							}
+						: undefined;
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!claim,
+					isolateInput: !!turn,
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
 						return !!tool && resource === tool.target && tool.accepts(input);
 					},
 					snapshot: {
 						// 不可恢复的租约不能依靠重开时的普通产品快照再次获得权限。
-						id: claim ? `unattended:${claim.digest}` : scope.revision,
-						inputRequestPreparer,
+						id: claim
+							? `unattended:${claim.digest}`
+							: material
+								? skillSnapshotId(material.name, material.injection)
+								: scope.revision,
+						inputRequestPreparer: material ? skillPreparer(material) : inputRequestPreparer,
 						instructions: instructions ? [{ id: "desktop.batch.work", priority: 0, content: instructions }] : [],
 						contextProviders: [],
 						observers: [],
@@ -176,6 +197,8 @@ function serve(
 					model: runtime,
 					product: {
 						acceptsPrompt(input) {
+							if (input.promptRef && text && !batch)
+								return interactiveSkillInput.safeParse(input).success ? "direct" : false;
 							if (input.metadata !== undefined)
 								return (
 									!!text && !batch && automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
@@ -185,7 +208,7 @@ function serve(
 									key === "text" ||
 									key === "messageId" ||
 									(key === "promptRef" &&
-										matchesSkill(input.promptRef) &&
+										matchesSkill(input.promptRef, skill) &&
 										!input.text.startsWith("/skill:")) ||
 									(key === "modelKey" && !!instructions && input.modelKey === `${model.provider}/${model.id}`),
 							);
@@ -193,7 +216,7 @@ function serve(
 						restorePromptContext: skill
 							? (request) => {
 									if (!request.promptRef) return [];
-									if (!matchesSkill(request.promptRef)) throw new Error("Unbound Skill reference");
+									if (!matchesSkill(request.promptRef, skill)) throw new Error("Unbound Skill reference");
 									return [
 										{ type: "skill_expansion", content: skill.injection, modelVisible: true, display: false },
 									];
@@ -201,7 +224,24 @@ function serve(
 							: undefined,
 						async acquire({ request, reason, operationId }) {
 							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
-							return lease(automationIdentity(request?.payload), operationId);
+							const payload = request?.payload;
+							if (text && !batch && payload && typeof payload === "object" && "promptRef" in payload) {
+								const {
+									promptRef: { name },
+									messageId,
+								} = interactiveSkillInput.parse(payload);
+								if (!messageId || messageId !== request?.messageId)
+									throw new Error("Missing Skill input identity");
+								const { injection } = await host.request("turn.resource", {
+									name,
+									messageId,
+									turnId: operationId,
+									revision: scope.revision,
+								});
+								return lease({ skill: { name, injection } });
+							}
+							const automation = automationIdentity(payload);
+							return lease(automation ? { automation, turnId: operationId } : undefined);
 						},
 						async restore(reference) {
 							if (reference.snapshot !== scope.revision || reference.model !== `${model.provider}/${model.id}`)

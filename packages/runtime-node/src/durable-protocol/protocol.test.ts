@@ -28,6 +28,31 @@ function transport(kind: "loopback" | "ipc", mode: string): DurableTransport {
 	return createDurableIpc(child);
 }
 
+it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超限和排空后领取", async () => {
+	const [a, b] = createDurableLoopback();
+	let injection = "first";
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: { "turn.resolve": () => ({ injection }) },
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => control.close());
+	await host.connect();
+	const ref = { revision: "v1", name: "review", turnId: "pi:turn:1", messageId: "first" };
+	expect(await host.request("turn.resolve", ref)).toEqual({ injection: "first" });
+	await expect(host.request("turn.resolve", ref, { requestId: "old" })).rejects.toMatchObject({ code: "invalid" });
+	const bad = { ...ref, path: "other" };
+	await expect(host.request("turn.resolve", bad)).rejects.toMatchObject({ code: "invalid" });
+	await expect(control.request("turn.resolve", ref)).rejects.toMatchObject({ code: "forbidden" });
+	injection = "文".repeat(24000);
+	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "invalid" });
+	await control.request("drain", {});
+	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "not_ready" });
+});
+
 it("单轮授权只允许 Host 复核，不能重放成功、添加权限或排空后领取", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

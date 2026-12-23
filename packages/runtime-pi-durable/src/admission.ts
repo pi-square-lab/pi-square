@@ -124,7 +124,7 @@ export async function admit(
 	input: ReturnType<typeof prepare>,
 	mode: "prompt" | "queue" | "wait" | "replay",
 	start: (id?: SubmissionId) => Promise<void>,
-	product: boolean,
+	product: boolean | "direct",
 	maxQueueBytes?: number,
 ) {
 	const { digest, key, content } = input;
@@ -144,6 +144,8 @@ export async function admit(
 		unsupported("product context and file references");
 	if (state.barrier && !state.compact) unsupported("admission during compaction");
 	const queued = Boolean(live.run || state.paused || state.compact || inbox.items.length);
+	// 先核对已有收据。没有绑定版本的产品输入不能滞留 Inbox 或并入别的 Run。
+	if (queued && product === "direct") throw new Error("Unsupported queued product input");
 	if (queued && (request.modelKey || request.reasoning)) unsupported("queued model override");
 	if (!live.run && state.operations?.length)
 		throw new Error(`operation_unconfirmed:${state.operations[0].operationId}`);

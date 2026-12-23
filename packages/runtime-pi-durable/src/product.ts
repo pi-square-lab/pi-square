@@ -59,8 +59,8 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 	committedTool?(turnId: string, toolCallId: string): void;
 }
 export interface DurableProduct {
-	/** 同步的产品输入限制；在持久准入前检查，包括忙时排队，不获取回合租约。 */
-	acceptsPrompt?(request: Readonly<RuntimeTurnPrompt>): boolean;
+	/** 持久准入前的同步检查，不获取租约。"direct" 仅允许在当前事务直接绑定，不进入队列。 */
+	acceptsPrompt?(request: Readonly<RuntimeTurnPrompt>): boolean | "direct";
 	/** 仅显式继续：按原代次纯投影已绑定的静态上下文，禁止重新执行输入 Hook 或产生副作用。 */
 	restorePromptContext?(request: Readonly<RuntimeTurnPrompt>): readonly SessionContextRecord[];
 	acquire(context: RuntimeSnapshotAcquireContext): Promise<DurableProductLease>;

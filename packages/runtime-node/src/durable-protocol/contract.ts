@@ -36,6 +36,13 @@ const presented = Type.Union([
 const approval = { ...operation, approvalId: id, revision: id, deadline: positive };
 // 不传递授权凭据。租约由控制端绑定原通道、输入摘要和实际 Run，Host 必须逐次查验。
 const turn = { messageId: id, turnId: id, digest, revision: id };
+const resource = object({
+	messageId: id,
+	turnId: Type.String({ pattern: "^pi:turn:[1-9][0-9]*$", maxLength: 256 }),
+	revision: id,
+	name: id,
+});
+const material = object({ injection: Type.String({ minLength: 1, maxLength: 65536 }) });
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
 const stream = { streamId: id };
@@ -98,6 +105,8 @@ export const methods = {
 		}),
 		object({ receipt: Type.Union([result, Type.Null()]) }),
 	),
+	"turn.resource": route("worker", "host", resource, material),
+	"turn.resolve": route("host", "control", resource, material),
 	"turn.claim": route("worker", "host", object(turn), accepted),
 	"turn.release": route("worker", "host", object(turn), accepted),
 	"turn.verify": route(
@@ -305,6 +314,8 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	for (const field of ["operationId", "interactionId", "sessionId", "reference"]) {
 		if (Object.hasOwn(reply, field) && fields[field] !== params[field]) return false;
 	}
+	if (method === "turn.resource" || method === "turn.resolve")
+		return Buffer.byteLength(JSON.stringify(reply)) <= 64 * 1024;
 	if (method === "operation.present" || method === "operation.inspect")
 		return typeof fields.output !== "string" || Buffer.byteLength(fields.output) <= 16 * 1024;
 	if (method === "output.read") {

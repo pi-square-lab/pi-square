@@ -87,6 +87,10 @@ done
 
 `text-host` 与 `text-worker` 支持[受信单轮授权](../../docs/adr/durable-turn-authorization.md)，不新增 CLI、用户 RPC 或配置开关。固定文本模型的自动化输入必须匹配原记录、任务、模型与正文，Worker 在原 Inbox 事务中用实际 Turn ID 经 Host 领取。未装配控制端、连接换代、过期或仅带 `unattended` 标记均不能授权。每次模型调用前查权，自动化新建文件只接受宿主事先指定的目标，首次核准后固定原操作身份与参数摘要，发布前复核。普通交互仍经原审批，未决自动化租约不在重开时复活。此入口不等于已支持任意文件、命令或完整产品配置。
 
+### Desktop 交互 Skill
+
+仅显式装配的本机交互会话可在普通文本请求中提供 `promptRef: { kind: "skill", name }`。Worker 在实际准入时经 Host 领取一份匹配的无 Hook 材料，按[原产品输入语义](../../docs/adr/durable-turn-authorization.md#交互-skill-的单轮材料)展开。工具返回后保持相同材料和原审批策略，下一轮重新选择。行内 `@skill:` 仍为普通文本。没有授权、名称不唯一、材料超限、需要排队或不能确认原版本时拒绝，不改用其他 Skill，不自动继续未决轮次。
+
 ### Desktop 专属 Batch 与目录线程
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。

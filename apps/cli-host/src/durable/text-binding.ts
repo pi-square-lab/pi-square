@@ -108,6 +108,14 @@ const skillPrompt = z.strictObject({
 		.refine((name) => name.trim() === name && !/["<>\r\n]/.test(name)),
 	injection: z.string().min(1),
 });
+export const interactiveSkillInput = z.strictObject({
+	text: z.string().refine((text) => !text.startsWith("/skill:")),
+	messageId: z.string().min(1).max(256).optional(),
+	promptRef: z.strictObject({ kind: z.literal("skill"), name: skillPrompt.shape.name }),
+});
+export function skillSnapshotId(name: string, injection: string) {
+	return `skill:${hash(["interactive-skill-v1", name, injection])}`;
+}
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
 const descriptor = z
 	.strictObject({

@@ -129,6 +129,7 @@ async function fixture(
 	sourceFile?: string | readonly string[],
 	automation?: AutomationAuthority,
 	interactiveTextFamilies?: ReadonlySet<string>,
+	interactiveSkills?: (family: string) => readonly Skill[],
 ) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
@@ -253,6 +254,7 @@ async function fixture(
 		const durable = createManagedDesktopProject({
 			automation,
 			interactiveTextFamilies,
+			interactiveSkills,
 			entries,
 			directory,
 			executionMode: "sandbox",
@@ -393,6 +395,180 @@ async function loadSkill(workspace: string, body: string, extra = "") {
 	expect(skills).toHaveLength(1);
 	return skills[0];
 }
+
+async function skillFixture(createFile = false) {
+	let enabled: readonly Skill[] = [];
+	const f = await fixture(createFile, undefined, undefined, undefined, new Set(["family"]), (id) =>
+		id === "family" ? enabled : [],
+	);
+	const cwd = f.workspace;
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = f.open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const service = new conversationServices.DesktopConversationService(runtime);
+	const request = {
+		text: "review my project",
+		messageId: "first-skill",
+		promptRef: { kind: "skill", name: "review" },
+	};
+	return {
+		...f,
+		cwd,
+		directory,
+		runtime,
+		session,
+		request,
+		select(...skills: Skill[]) {
+			enabled = skills;
+		},
+		send: (input = request) => service.promptInteractiveSession("family", input, cwd),
+	};
+}
+
+it("受管交互 Skill 在工具审批中换版只影响下一轮，重开不展开已提交请求", async () => {
+	const { select, send, cwd, calls, runtime, session, request, directory, open } = await skillFixture(true);
+	select(await loadSkill(cwd, "hidden-version-one"));
+	const approved: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (action) => {
+			approved.push(action.resolvedTarget!);
+			select(await loadSkill(cwd, "hidden-version-two"));
+			return "allow_once";
+		}),
+	);
+	const first = await send();
+	expect(first.status).toBe("completed");
+	expect(approved).toEqual([join(cwd, "answer.txt")]);
+	expect(await readFile(approved[0], "utf8")).toBe("generated");
+	expect(calls).toHaveLength(2);
+	for (const frame of calls) {
+		expect(frame.match(/hidden-version-one/g)).toHaveLength(1);
+		expect(frame).not.toContain("hidden-version-two");
+		expect(frame.indexOf("hidden-version-one")).toBeLessThan(frame.indexOf(request.text));
+	}
+	expect((await send({ ...request, messageId: "second" })).status).toBe("completed");
+	expect(calls[2]).toContain("hidden-version-two");
+	expect(calls[2]).not.toContain("hidden-version-one");
+	expect((await session.prompt("ordinary")).status).toBe("completed");
+	expect(calls[3]).not.toContain("hidden-version");
+	const path = session.sessionPath!;
+	await runtime.close();
+	select();
+	await rename(approved[0], join(cwd, "saved.txt"));
+	const next = open(cwd, directory);
+	const cold = await next.createConversation({ cwd, executionMode: "sandbox", sessionPath: path });
+	expect((await cold.prompt(request)).turnId).toEqual(first.turnId);
+	expect(JSON.stringify(cold.readDocument())).not.toContain("hidden-version");
+	expect(cold.readMessages()).toHaveLength(8);
+	await expect(cold.prompt({ ...request, messageId: "disabled" })).rejects.toThrow();
+	expect(calls).toHaveLength(4);
+	expect(existsSync(approved[0])).toBe(false);
+}, 30000);
+
+it("受管交互 Skill 拒绝空缺、重名、Hook 和超限正文，拒绝不占用原输入身份", async () => {
+	const { select, send, cwd, calls, session, lease } = await skillFixture();
+	const skill = await loadSkill(cwd, "available-body");
+	for (const candidates of [
+		[],
+		[skill, skill],
+		[await loadSkill(cwd, "with-hook", "hooks: {}\n")],
+		[await loadSkill(cwd, "字".repeat(25000))],
+	]) {
+		select(...candidates);
+		await expect(send()).rejects.toThrow();
+		expect(session.readMessages()).toHaveLength(0);
+	}
+	select(skill);
+	expect((await send()).status).toBe("completed");
+	expect(calls[0]).toContain("available-body");
+	lease.abort();
+	await expect(session.prompt({ text: "revoked", promptRef: { kind: "skill", name: "review" } })).rejects.toThrow();
+	expect(calls).toHaveLength(1);
+}, 20000);
+
+it("受管交互 Skill 不把行内引用当作声明，忙时不收未绑定材料，空闲后可复用原键", async () => {
+	const { select, request, cwd, calls, session, runtime, pauseStream } = await skillFixture();
+	select(await loadSkill(cwd, "original-body"));
+	pauseStream(true);
+	const active = session.prompt("@skill:review plain text");
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+		expect(calls[0]).toContain("@skill:review plain text");
+		expect(calls[0]).not.toContain("original-body");
+		await expect(runtime.queuePromptIfRunning("family", request)).rejects.toMatchObject({ source: "worker" });
+		expect(runtime.getQueueState("family").entries).toEqual([]);
+	} finally {
+		await runtime.abort("family");
+		await active;
+		pauseStream(false);
+	}
+	await runtime.resumeQueue("family");
+	select(await loadSkill(cwd, "new-body"));
+	const badRef = { ...request.promptRef, path: "elsewhere", injection: "from-request" };
+	await expect(session.prompt({ ...request, promptRef: badRef })).rejects.toThrow();
+	await expect(session.prompt({ ...request, text: "/skill:review" })).rejects.toThrow();
+	expect((await session.prompt(request)).status).toBe("completed");
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("new-body");
+	expect(calls[1]).not.toContain("original-body");
+}, 25000);
+
+it("受管交互 Skill 首次模型失败后，冷重开不借同名新版自动续跑，显式新输入才用新版", async () => {
+	const { select, send, cwd, directory, runtime, session, open, request, failures, calls } = await skillFixture();
+	select(await loadSkill(cwd, "failed-version"));
+	failures.add(1);
+	const failed = await send();
+	expect(failed.status).toBe("failed");
+	expect(calls[0]).toContain("failed-version");
+	const sessionPath = session.sessionPath!;
+	await runtime.close();
+	select(await loadSkill(cwd, "replacement-version"));
+	const next = open(cwd, directory);
+	const cold = await next.createConversation({ cwd, executionMode: "sandbox", sessionPath });
+	await expect(next.continue("family")).rejects.toThrow();
+	expect(await cold.prompt(request)).toMatchObject({ status: "failed", turnId: failed.turnId });
+	expect(calls).toHaveLength(1);
+	expect((await cold.prompt({ ...request, messageId: "new" })).status).toBe("completed");
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("replacement-version");
+	expect(calls[1]).not.toContain("failed-version");
+}, 20000);
+
+it("受管交互 Skill 在桌面审批时撤销原族，迟到的同意不能写文件或继续推理", async () => {
+	const { select, send, cwd, calls, lease, runtime } = await skillFixture(true);
+	select(await loadSkill(cwd, "revoked-at-approval"));
+	const output = join(cwd, "answer.txt");
+	const targets: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (request) => {
+			targets.push(request.resolvedTarget!);
+			lease.abort();
+			return "allow_once";
+		}),
+	);
+	await expect(send()).rejects.toThrow();
+	await runtime.close();
+	expect(targets).toEqual([output]);
+	expect(calls).toHaveLength(1);
+	expect(calls[0]).toContain("revoked-at-approval");
+	expect(existsSync(output)).toBe(false);
+}, 20000);
+
+it("受管交互 Skill 未装配不能调用，普通文本仍可发送", async () => {
+	const { workspace: cwd, open, calls } = await fixture(false, undefined, undefined, undefined, new Set(["family"]));
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const runtime = open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	await expect(
+		session.prompt({ text: "unavailable", promptRef: { kind: "skill", name: "review" } }),
+	).rejects.toThrow();
+	expect((await session.prompt("unchanged")).status).toBe("completed");
+	expect(calls).toHaveLength(1);
+	expect(calls[0]).not.toContain("unavailable");
+}, 20000);
 
 it("受管 Batch 经原 Skill 展开后创建产物，工具后续帧保持原版，历史不写入正文", async () => {
 	const { workspace, service, project, task, open, state, calls } = await batchFixture({ createArtifact: true });

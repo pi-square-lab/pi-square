@@ -6,6 +6,12 @@ export function managedTurn(control: DurablePeer, revision: string) {
 	let active: DurableParams<"turn.claim"> | undefined;
 	let ready = false;
 	const handlers: DurableHandlers = {
+		async "turn.resource"(ref, context) {
+			if (active || ref.revision !== revision) throw new Error("Unexpected turn resource");
+			const material = await control.request("turn.resolve", ref, { deadline: context.deadline });
+			if (active || control.signal.aborted) throw new Error("Turn resource retired");
+			return material;
+		},
 		async "turn.claim"(claim) {
 			if (active || claim.revision !== revision || !/^pi:turn:[1-9]\d*$/.test(claim.turnId))
 				return { accepted: false };

@@ -53,6 +53,22 @@ it("受限产品在写入 Inbox 前拒绝不支持的消息，不暂停或占用
 	expect(next.session.readMessages()).toHaveLength(4);
 });
 
+it("仅直发的输入在暂停时不入队，恢复后同键可提交，重提不重新排队", async () => {
+	const { session, control, calls, host } = await fixture({
+		acceptsPrompt: (input) => (input.text === "bound" ? "direct" : true),
+	});
+	const input = { text: "bound", messageId: "one" };
+	await control.change(0, { kind: "pause" });
+	await expect(session.prompt(input)).rejects.toThrow("Unsupported queued product input");
+	expect(control.read().ids).toEqual([]);
+	await host.resumeQueue(sessionId);
+	const first = await session.prompt(input);
+	expect(first.status).toBe("completed");
+	await control.change(control.read().revision, { kind: "pause" });
+	expect(await session.prompt(input)).toEqual(first);
+	expect(calls).toHaveLength(1);
+});
+
 it("预算与 Inbox 事务一致：并发只接纳一项，已提交键可重提，拒绝项未占键", async () => {
 	const { session, control, host, calls, open } = await fixture({ maxQueueBytes: 1024 });
 	await control.change(0, { kind: "pause" });

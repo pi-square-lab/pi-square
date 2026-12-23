@@ -9,7 +9,12 @@ import {
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
 import { captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import type { SessionConfig } from "@tengen/runtime-core";
-import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
+import {
+	createDurableProcesses,
+	createMixedSessionDirectory,
+	type DurableHandlers,
+	operationDigest,
+} from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
@@ -20,6 +25,8 @@ export function createManagedDesktopProject(
 		automation?: AutomationAuthority;
 		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
 		interactiveTextFamilies?: ReadonlySet<string>;
+		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
+		interactiveSkills?: (family: string) => readonly Skill[];
 		readApproval?: { title: string; message: string };
 		createApproval?: { title: string; message: string };
 		batch?: {
@@ -36,6 +43,8 @@ export function createManagedDesktopProject(
 	const { directory, entries } = options;
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
+	const { interactiveSkills } = options;
+	if (interactiveSkills && !interactive.size) throw new Error("Missing interactive Skill binding");
 	if (interactive.size && (batch || options.singleDispatch || [...interactive].some((id) => !options.leases.has(id))))
 		throw new Error("Invalid interactive text binding");
 	if (batch) {
@@ -161,7 +170,7 @@ export function createManagedDesktopProject(
 			const config = Object.fromEntries(
 				Object.entries(selection.sessionConfiguration).filter(([, value]) => value !== undefined),
 			);
-			// 只接受宿主显式选择的固定文本配置。完整交互、Team、插件工具和动态 Skill 不得降级执行。
+			// 结构化 Skill 材料按轮另行签发，不在此启用全局资源发现、Team 或额外工具。
 			return (
 				Object.keys(selection).every((key) => key === "id" || key === "sessionConfiguration") &&
 				(automation ? ["project", "automation"] : interactive.has(scope.family) ? ["project"] : []).some(
@@ -204,6 +213,23 @@ export function createManagedDesktopProject(
 		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
+			const handlers: DurableHandlers = { ...interactions };
+			if (automation) handlers["turn.verify"] = automation.verify;
+			if (interactiveSkills)
+				handlers["turn.resolve"] = (ref, context) => {
+					const { family, connection } = context;
+					const current = () =>
+						interactive.has(family) &&
+						canAccessDurable(family) &&
+						group.hostConnection(family) === connection &&
+						!context.signal.aborted;
+					if (ref.revision !== revision || !current()) throw new Error("Invalid Skill scope");
+					const matches = interactiveSkills(family).filter((skill) => skill.name === ref.name);
+					if (matches.length !== 1) throw new Error("Missing or ambiguous Skill");
+					const { injection } = captureStaticSkillPrompt(matches[0]);
+					if (!current()) throw new Error("Skill binding retired");
+					return { injection };
+				};
 			const group = createDurableProcesses({
 				scope: binding.scope,
 				resolveScope: binding.resolveScope,
@@ -213,7 +239,7 @@ export function createManagedDesktopProject(
 				workerCount: options.workerCount,
 				workerInput: binding.workerInput,
 				hostInput: binding.hostInput,
-				interactions: automation ? { ...interactions, "turn.verify": automation.verify } : interactions,
+				interactions: handlers,
 			});
 			return {
 				...group,

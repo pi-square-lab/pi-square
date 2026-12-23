@@ -321,6 +321,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"worker.attach",
 				"turn.claim",
 				"turn.verify",
+				"turn.resolve",
+				"turn.resource",
 				"model.request",
 			].includes(method) ||
 				(method === "control" && (params as DurableParams<"control">).action === "continue"))
@@ -349,6 +351,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 
 	function dataMethod(method: DurableMethod) {
 		return (
+			method === "turn.resolve" ||
+			method === "turn.resource" ||
 			method === "model.event" ||
 			method === "model.context" ||
 			method === "session.view" ||
