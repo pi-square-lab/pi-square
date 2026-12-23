@@ -837,7 +837,13 @@ export class DesktopRemoteAccessManager {
 			throw new RemoteOperationError("unauthorized", "pairing is no longer available");
 		if (request.method === "screen.subscribe") return this.subscribeScreen(pairingId, request.payload);
 		const mirror = this.requireMirror();
-		if (request.method !== "session.prompt") return mirror.handleRequest(request);
+		if (
+			request.method !== "session.prompt" &&
+			request.method !== "session.respond" &&
+			request.method !== "session.history" &&
+			request.method !== "session.open"
+		)
+			return mirror.handleRequest(request);
 		const attached = this.hub.captureLink(pairingId, link);
 		const identity = device.mobileIdentityKey;
 		return mirror.handleRequest(
@@ -847,6 +853,7 @@ export class DesktopRemoteAccessManager {
 				this.deviceForPairing(pairingId)?.mobileIdentityKey === identity &&
 				link.connection.getSnapshot().peerIdentityKey === identity,
 			sha256Hex(JSON.stringify([pairingId, identity])),
+			this.hub.approvalLink(pairingId, link),
 		);
 	}
 

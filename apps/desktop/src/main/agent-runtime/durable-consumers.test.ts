@@ -14,9 +14,12 @@ import {
 	type RemoteEvent,
 	type RemoteRequest,
 	readMessageEvent,
+	readQuestionRequest,
 	readSessionState,
 	readSessionSummaries,
 	readTranscriptEntries,
+	sha256Hex,
+	toBase64Url,
 } from "@tengen/remote-control";
 import type { DurableChild, DurableSupervisor } from "@tengen/runtime-node/durable";
 import { createNodeResourceAccess } from "@tengen/runtime-node/host";
@@ -133,6 +136,7 @@ async function fixture(
 	submitHook?: { skill: Skill; program: string },
 	progressiveTools?: true,
 	toolHooks?: Parameters<typeof createManagedDesktopProject>[0]["toolHooks"],
+	mobileApproval?: Parameters<typeof createManagedDesktopProject>[0]["mobileApproval"],
 ) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
@@ -263,6 +267,7 @@ async function fixture(
 			interactiveSkills,
 			progressiveTools,
 			toolHooks,
+			mobileApproval,
 			submitHook: submitHook && { ...submitHook, family, provision },
 			entries,
 			directory,
@@ -2892,7 +2897,8 @@ function mobileLink(runtime: DesktopRuntimeHost, cwd: string, mobileIdentity = g
 				return mirror.handleRequest(
 					request,
 					hub.captureLink(device, link),
-					JSON.stringify([device, link.connection.getSnapshot().peerIdentityKey]),
+					sha256Hex(JSON.stringify([device, link.connection.getSnapshot().peerIdentityKey])),
+					hub.approvalLink(device, link),
 				);
 			},
 			toRemoteError,
@@ -2990,6 +2996,168 @@ it("手机按显式交互授权发起受管文本，桌面批准文件后手机�
 	expect(calls).toHaveLength(3);
 	await second.disconnect();
 }, 45000);
+
+it.each(["allow", "deny", "desktop", "disconnect", "revoke"] as const)(
+	"手机单轮文件审批 %s 只接受原设备的一次有效决定",
+	async (mode) => {
+		const identity = generateIdentityKeyPair();
+		const authority = new AbortController();
+		const {
+			workspace: cwd,
+			open,
+			calls,
+		} = await fixture(
+			true,
+			undefined,
+			undefined,
+			undefined,
+			new Set(["family"]),
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			{
+				family: "family",
+				pairingId: "phone",
+				mobileIdentityKey: toBase64Url(identity.publicKey),
+				tool: "create_project_file",
+				signal: authority.signal,
+			},
+		);
+		const directory = join(cwd, ".tengen", "sessions");
+		await mkdir(directory, { recursive: true });
+		settings.projects.push({ path: cwd, name: "sample" });
+		const runtime = open(cwd, directory);
+		await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+		let desktop!: (allow: boolean) => void;
+		let retired = false;
+		onTestFinished(
+			getDesktopSandboxAuthorizationBroker().setInteractiveHandler(
+				async (_, signal) =>
+					new Promise((resolve) => {
+						desktop = (allow) => resolve(allow ? "allow_once" : "deny");
+						signal?.addEventListener(
+							"abort",
+							() => {
+								retired = true;
+								resolve("deny");
+							},
+							{ once: true },
+						);
+					}),
+			),
+		);
+		const connect = mobileLink(runtime, cwd, identity);
+		const phone = await connect();
+		await phone.request("session.open");
+		await phone.request("session.prompt", {
+			text: "mobile create",
+			submissionId: "14c3c0b1-b10c-4963-b883-d2756478197a",
+		});
+		const find = () => phone.events.find((e) => e.name === "session.input" && e.sessionId === phone.key)?.payload;
+		try {
+			await expect.poll(find).toMatchObject({ kind: "question" });
+			const q = readQuestionRequest((find() as { request: unknown }).request)!;
+			expect(q.questions).toHaveLength(2);
+			expect(JSON.stringify(q)).toContain("answer.txt");
+			expect(JSON.stringify(q)).not.toContain("generated");
+			if (mode === "allow")
+				expect(await phone.request("session.history")).toMatchObject({
+					state: { status: "waiting_input", pendingQuestion: { requestId: q.requestId } },
+				});
+			const answers = q.questions.map((item) => ({ question: item.question, answers: [item.options[0].label] }));
+			const decision = { requestId: q.requestId, cancelled: false, answers };
+			await expect(phone.request("session.respond", { ...decision, answers: answers.slice(1) })).rejects.toThrow();
+			const target = join(cwd, "answer.txt");
+			expect(existsSync(target)).toBe(false);
+			if (mode === "disconnect") {
+				await phone.disconnect();
+				const second = await connect();
+				await second.request("session.open");
+				await expect(second.request("session.respond", decision)).rejects.toThrow();
+				desktop(false);
+			} else if (mode === "desktop" || mode === "revoke") {
+				if (mode === "revoke") {
+					authority.abort();
+					await expect(phone.request("session.respond", decision)).rejects.toThrow();
+					expect(retired).toBe(false);
+				}
+				desktop(false);
+				await expect
+					.poll(() =>
+						phone.events.some(
+							(e) => e.name === "session.input" && (e.payload as { kind: string }).kind === "resolved",
+						),
+					)
+					.toBe(true);
+				await expect(phone.request("session.respond", decision)).rejects.toThrow();
+			} else {
+				if (mode === "deny") answers[1].answers = [q.questions[1].options[1].label];
+				expect(await phone.request("session.respond", decision)).toEqual({ responded: true });
+				expect(retired).toBe(true);
+				desktop(mode === "deny");
+				await expect(phone.request("session.respond", decision)).rejects.toThrow();
+			}
+			await expect.poll(() => runtime.getMessages("family").length).toBe(4);
+			expect(calls).toHaveLength(2);
+			expect(existsSync(target)).toBe(mode === "allow");
+			if (mode === "allow") expect(await readFile(target, "utf8")).toBe("generated");
+		} finally {
+			desktop?.(false);
+			await expect.poll(() => runtime.getState("family").isStreaming).toBe(false);
+		}
+	},
+	30000,
+);
+
+it("普通配对手机没有受托设备身份时不能审批，仍由桌面完成原操作", async () => {
+	const { workspace: cwd, open } = await fixture(
+		true,
+		undefined,
+		undefined,
+		undefined,
+		new Set(["family"]),
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		{
+			family: "family",
+			pairingId: "phone",
+			mobileIdentityKey: toBase64Url(generateIdentityKeyPair().publicKey),
+			tool: "create_project_file",
+			signal: new AbortController().signal,
+		},
+	);
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	let allow!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		allow = resolve;
+	});
+	let asked = false;
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => {
+			asked = true;
+			await gate;
+			return "allow_once";
+		}),
+	);
+	const phone = await mobileLink(runtime, cwd)();
+	try {
+		await phone.request("session.prompt", { text: "create", submissionId: "4bfdf670-a465-4e89-9099-7088a5466097" });
+		await expect.poll(() => asked).toBe(true);
+		expect(await phone.request("session.history")).not.toHaveProperty("state.pendingQuestion");
+		expect(phone.events.some((e) => e.name === "session.input")).toBe(false);
+	} finally {
+		allow();
+	}
+	await expect.poll(() => runtime.getMessages("family").length).toBe(4);
+	expect(await readFile(join(cwd, "answer.txt"), "utf8")).toBe("generated");
+}, 20000);
 
 it("手机重连和冷重开按原草稿取回提交，不重复广播、推理、审批或写入", async () => {
 	const {

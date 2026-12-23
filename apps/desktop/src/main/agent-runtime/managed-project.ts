@@ -11,6 +11,7 @@ import {
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
+import { sha256Hex } from "@tengen/remote-control";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
 	createDurableProcesses,
@@ -48,6 +49,13 @@ export function createManagedDesktopProject(
 		submitHook?: SubmitHook;
 		/** 仅来自已审查的宿主配置，不能取自项目文档或模型。 */
 		toolHooks?: FileHookGrant;
+		mobileApproval?: {
+			family: string;
+			pairingId: string;
+			mobileIdentityKey: string;
+			tool: FileHookGrant["tool"];
+			signal: AbortSignal;
+		};
 		readApproval?: { title: string; message: string };
 		createApproval?: { title: string; message: string };
 		batch?: {
@@ -104,6 +112,18 @@ export function createManagedDesktopProject(
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
 	const selectedModel = `${options.model.provider}/${options.model.id}`;
+	const mobile = options.mobileApproval && { ...options.mobileApproval };
+	if (
+		mobile &&
+		(options.automation ||
+			!interactive.has(mobile.family) ||
+			!mobile.pairingId.trim() ||
+			!mobile.mobileIdentityKey.trim() ||
+			!(mobile.signal instanceof AbortSignal) ||
+			![...binding.inputs, ...binding.outputs].some((item) => item.tool === mobile.tool))
+	)
+		throw new Error("Invalid mobile approval grant");
+	const pairing = mobile && sha256Hex(JSON.stringify([mobile.pairingId, mobile.mobileIdentityKey]));
 	if (options.automation && (batch || options.singleDispatch || options.projectRead))
 		throw new Error("Unsupported managed automation policy");
 	const description = options.readApproval && { ...options.readApproval };
@@ -193,6 +213,12 @@ export function createManagedDesktopProject(
 			: undefined,
 		automation,
 		allowsTextInteraction: (id) => interactive.has(id) && canAccessDurable(id),
+		mobileApproval:
+			mobile &&
+			((family, scope) =>
+				family === mobile.family && scope === pairing && !mobile.signal.aborted && canAccessDurable(family)
+					? { tool: mobile.tool, signal: mobile.signal }
+					: undefined),
 		acceptsAgent(selection, scope) {
 			if (batch) return isDeepStrictEqual(selection, batch.agent);
 			if (!selection.sessionConfiguration || !canAccessDurable(scope.family)) return false;

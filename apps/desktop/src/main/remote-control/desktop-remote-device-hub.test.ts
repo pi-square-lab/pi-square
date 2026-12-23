@@ -244,6 +244,35 @@ describe("DesktopRemoteDeviceHub", () => {
 		);
 	});
 
+	it("审批只定向交给原链路，补帧只提示重新同步，不能在新握手重放审批内容", async () => {
+		const delivered: unknown[] = [];
+		const hub = new DesktopRemoteDeviceHub({
+			handleRequest: async () => ({}),
+			toRemoteError: () => ({ code: "internal_error", message: "unavailable", retryable: false }),
+		});
+		const connection = {
+			onEvent: () => () => undefined,
+			getSnapshot: () => ({ state: "online" }),
+			async deliverEvent(event: unknown) {
+				delivered.push(event);
+			},
+		} as unknown as RemoteConnection;
+		const link = { channel: "lan" as const, connection };
+		hub.attach("device", link);
+		const first = hub.approvalLink("device", link)!;
+		expect(hub.approvalLink("other", link)).toBeUndefined();
+		const payload = { kind: "question" as const, request: { requestId: "file-approval:one", questions: [] } };
+		await first.send("session", payload);
+		expect(delivered).toMatchObject([{ sequence: 1, sessionId: "session", name: "session.input", payload }]);
+		expect(hub.journalFor("device").replay(0)).toMatchObject([{ sequence: 1, name: "session.resync" }]);
+		expect(JSON.stringify(hub.journalFor("device").replay(0))).not.toContain("file-approval:one");
+		hub.detach("device", link);
+		hub.attach("device", link);
+		await expect(first.send("session", payload)).rejects.toThrow("retired");
+		expect(delivered).toHaveLength(1);
+		hub.detach("device", link);
+	});
+
 	it("uses the next online channel when delivery on P2P fails", async () => {
 		const hub = new DesktopRemoteDeviceHub({
 			handleRequest: async () => ({}),

@@ -72,7 +72,12 @@
 		"remoteScreenPermissionBoth": "{{device}} opened the remote desktop, but Tengen does not have Screen Recording or Accessibility permission yet. Click to grant them, then restart Tengen."
 	},
 	"remote": {
-		"conversationProject": "Conversations"
+		"conversationProject": "Conversations",
+		"fileTarget": "Check the file",
+		"confirmTarget": "This is the right file",
+		"fileApproval": "File access",
+		"allowOnce": "Allow once",
+		"deny": "Deny"
 	},
 	"pet": {
 		"openDevTools": "Open Pet DevTools"

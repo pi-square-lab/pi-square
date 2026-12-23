@@ -157,7 +157,8 @@ pnpm run test:changed --base origin/dev
 - **[Turn-scoped disclosure](10-m3-evidence.md#turn-scoped-disclosure)**: search and structured Skill hints load preselected file schemas only. Approval remains separate. This does not cover the full plugin or MCP catalog.
 - **[受管文件工具 Hook](10-m3-evidence.md#受管文件工具-hook)**：原拦截器已接入受信文件能力；改参后仍需审批，后置阻断不回滚文件，停止不再发起模型请求。
 - **[手机草稿重试](10-m3-evidence.md#手机草稿重试)**：已有受管文本会话原键重提只认领一次，桌面真实进程与模拟链路已通过。两端原生测试待相应工具链复验。
-- **下一步只限 M3**：继续补齐实际插件和 MCP 执行、Scheduler 授权配置与完整批次、知识任务、跨端审批、IM 附件、远程会话恢复和在线大历史。
+- **[手机单轮文件审批](10-m3-evidence.md#手机单轮文件审批)**：受信项目可将本轮预选文件的裁决同时交给桌面与指定手机；先到的有效决定生效。普通配对、其他设备和重连后的旧答复不获授权。
+- **下一步只限 M3**：继续补齐实际插件和 MCP 执行、Scheduler 授权配置与完整批次、知识任务、IM 附件、远程会话恢复和在线大历史。
 
 ## 进度与决策管理
 

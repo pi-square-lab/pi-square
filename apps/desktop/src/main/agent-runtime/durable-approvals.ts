@@ -8,6 +8,12 @@ import type {
 } from "@tengen/runtime-node/durable";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 
+export type MobileApprovalOffer = (
+	request: CodingAgentSandboxAuthorizationFunctionRequest,
+	signal: AbortSignal,
+	decide: (allowed: boolean) => boolean,
+) => void;
+
 export interface DesktopApprovalBinding {
 	/** 原能力租约提前结束时撤下审批，并向仍存活的 Host 回送拒绝。 */
 	readonly signal?: AbortSignal;
@@ -45,6 +51,7 @@ function key(item: DurableApproval, context: DurableContext) {
 export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 	const broker = getDesktopSandboxAuthorizationBroker();
 	const pending = new Map<string, AbortController>();
+	const delegates = new Map<string, { connection: AbortSignal; offer: MobileApprovalOffer }>();
 	let closed = false;
 	const handlers: DurableHandlers = {
 		"approval.request"(item, context) {
@@ -65,6 +72,9 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 			pending.set(id, controller);
 			const lifetime = AbortSignal.any([context.signal, controller.signal]);
 			const signal = AbortSignal.any(binding.signal ? [lifetime, page, binding.signal] : [lifetime, page]);
+			const delegate = delegates.get(family);
+			const display = new AbortController();
+			const visible = AbortSignal.any([signal, display.signal]);
 			let responding = false;
 			const timer = setTimeout(() => controller.abort(), delay);
 			timer.unref();
@@ -74,10 +84,11 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 				if (pending.get(id) === controller) pending.delete(id);
 			}
 			function respond(allowed: boolean) {
-				if (responding) return;
+				if (responding) return false;
 				responding = true;
 				remove();
-				if (closed || lifetime.aborted || Date.now() >= original.deadline) return;
+				display.abort();
+				if (closed || lifetime.aborted || Date.now() >= original.deadline) return false;
 				if (allowed) {
 					try {
 						const current = binding.resolveScope(family);
@@ -99,6 +110,7 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 					},
 					() => binding.onUnavailable(),
 				);
+				return true;
 			}
 			function retired() {
 				respond(false);
@@ -107,10 +119,22 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 			setImmediate(() => {
 				if (signal.aborted || Date.now() >= original.deadline) return respond(false);
 				signal.addEventListener("abort", retired, { once: true });
-				void broker.handle(request, signal).then(
+				void broker.handle(request, visible).then(
 					(decision) => respond(decision === "allow_once"),
 					() => respond(false),
 				);
+				if (
+					delegate &&
+					delegate.connection === context.connection &&
+					delegates.get(family) === delegate &&
+					!visible.aborted
+				) {
+					delegate.offer(
+						request,
+						visible,
+						(allowed) => delegates.get(family) === delegate && !visible.aborted && respond(allowed),
+					);
+				}
 			});
 			return { accepted: true };
 		},
@@ -122,7 +146,16 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 	};
 	return {
 		handlers,
+		delegate(family: string, connection: AbortSignal, offer: MobileApprovalOffer) {
+			if (closed || connection.aborted || delegates.has(family)) return;
+			const slot = { connection, offer };
+			delegates.set(family, slot);
+			return () => {
+				if (delegates.get(family) === slot) delegates.delete(family);
+			};
+		},
 		dispose() {
+			delegates.clear();
 			closed = true;
 			for (const item of pending.values()) item.abort();
 			pending.clear();

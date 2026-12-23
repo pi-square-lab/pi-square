@@ -3,6 +3,7 @@ import type {
 	RemoteError,
 	RemoteEvent,
 	RemoteEventName,
+	RemoteEventPayloads,
 	RemoteRequest,
 } from "@tengen/remote-control";
 import { RemoteEventJournal } from "@tengen/remote-control";
@@ -81,6 +82,21 @@ export class DesktopRemoteDeviceHub {
 				current.reconnectCount === reconnectCount &&
 				this.devices.get(deviceId)?.onlineEpochs.get(link) === epoch
 			);
+		};
+	}
+
+	approvalLink(deviceId: string, link: RemoteDeviceLink) {
+		const epoch = this.devices.get(deviceId)?.onlineEpochs.get(link);
+		if (!epoch) return;
+		const current = this.captureLink(deviceId, link);
+		return {
+			epoch,
+			send: async (sessionId: string, payload: RemoteEventPayloads["session.input"]) => {
+				if (!current()) throw new Error("Mobile approval link retired");
+				// 定向提示不进入可跨链路重放的日志，但补帧仍要保持连续序号。
+				const marker = this.recordEvent(deviceId, "session.resync");
+				await link.connection.deliverEvent({ ...marker, name: "session.input", sessionId, payload });
+			},
 		};
 	}
 

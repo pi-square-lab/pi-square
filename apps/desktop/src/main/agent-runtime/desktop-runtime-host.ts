@@ -10,6 +10,7 @@ import {
 import { resolveLinuxBubblewrapBinary } from "../sandbox/binary-resolver.js";
 import { getAvailableMacosSandboxExecPath } from "../sandbox/capability.js";
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
+import type { MobileApprovalOffer } from "./durable-approvals.js";
 import { bindDesktopDurableProject, type DesktopDurableProject } from "./durable-project.js";
 
 /** 在 prompt 进入 RuntimeHost 前补充产品侧上下文；实现不得抛错，失败时原样返回。 */
@@ -119,6 +120,14 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	assertManagedBatchSelection(sessionId: string, sourcePath: string, modelKey?: string, skillName?: string) {
 		if (!this.project) throw new Error("Invalid batch session binding");
 		this.project.assertBatchSelection(sessionId, sourcePath, modelKey, skillName);
+	}
+
+	delegateMobileApproval(sessionId: string, turnId: string, pairing: string, offer: MobileApprovalOffer) {
+		const current = () => this.getActiveTurnId(sessionId) === turnId;
+		if (!current()) return;
+		return this.project?.delegateApproval(sessionId, pairing, (request, signal, decide) => {
+			if (current()) offer(request, signal, (allowed) => current() && decide(allowed));
+		});
 	}
 
 	allowsManagedTextInteraction(sessionId: string) {

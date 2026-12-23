@@ -27,6 +27,7 @@ import type {
 } from "@tengen/runtime-core";
 import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepare.js";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
+import type { MobileApprovalOffer } from "../agent-runtime/durable-approvals.js";
 import type {
 	DesktopConversationService,
 	DesktopConversationSession,
@@ -36,6 +37,7 @@ import type { DesktopUserQuestionBroker } from "../conversations/user-question-b
 import { getAppLogger } from "../logger.js";
 import { type RemoteActionHost, runRemoteAction } from "./remote-actions.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";
+import { type ApprovalLink, type ApprovalOrigin, RemoteFileApprovals } from "./remote-file-approval.js";
 import type { RemoteFiles } from "./remote-files.js";
 import {
 	canPageTranscriptTail,
@@ -56,6 +58,12 @@ import {
 } from "./remote-transcript.js";
 
 export interface RemoteMirrorRuntime {
+	delegateMobileApproval?(
+		sessionId: string,
+		turnId: string,
+		pairing: string,
+		offer: MobileApprovalOffer,
+	): (() => void) | undefined;
 	getState(sessionId: string): SessionStateSnapshot;
 	subscribe(sessionId: string, handler: (event: SessionEvent) => void): () => void;
 	getMessages(sessionId: string): Message[];
@@ -186,6 +194,7 @@ export class DesktopRemoteMirror {
 	private readonly tracked = new Map<string, TrackedSession>();
 	// 交互准入、广播及 Runtime 标记运行前仍可能收到第二个请求。锁定原句柄，不阻塞重连后的新句柄。
 	private readonly sending = new WeakSet<SessionHandle>();
+	private readonly fileApprovals = new RemoteFileApprovals();
 	private readonly uploads = new Map<string, PendingUpload>();
 	private readonly unsubscribes: Array<() => void> = [];
 	private listTimer: ReturnType<typeof setTimeout> | undefined;
@@ -237,6 +246,7 @@ export class DesktopRemoteMirror {
 		this.generation++;
 		for (const unsubscribe of this.unsubscribes.splice(0)) unsubscribe();
 		for (const tracked of this.tracked.values()) this.untrack(tracked, false);
+		this.fileApprovals.clear();
 		this.tracked.clear();
 		this.handles.clear();
 		this.handlesByPath.clear();
@@ -246,7 +256,14 @@ export class DesktopRemoteMirror {
 		this.summariesCache = undefined;
 	}
 
-	async handleRequest(request: RemoteRequest, currentLink?: () => boolean, pairingScope?: string): Promise<unknown> {
+	async handleRequest(
+		request: RemoteRequest,
+		currentLink?: () => boolean,
+		pairingScope?: string,
+		link?: ApprovalLink,
+	): Promise<unknown> {
+		const origin =
+			currentLink && pairingScope && link ? { current: currentLink, pairing: pairingScope, link } : undefined;
 		switch (request.method) {
 			case "project.list":
 				return { projects: await this.listProjects() };
@@ -265,7 +282,7 @@ export class DesktopRemoteMirror {
 			}
 			case "session.open": {
 				const handle = this.requireHandle(request.sessionId);
-				if (!handle.path.toLowerCase().endsWith(".jsonl")) return this.openManagedHistory(handle);
+				if (!handle.path.toLowerCase().endsWith(".jsonl")) return this.openManagedHistory(handle, origin);
 				await this.ensureOpen(handle, true);
 				return { session: await this.summaryFor(handle), state: this.stateFor(handle) };
 			}
@@ -273,7 +290,7 @@ export class DesktopRemoteMirror {
 				const handle = this.requireHandle(request.sessionId);
 				const payload = asRecord(request.payload);
 				const page = pageTranscript(toTranscript(await this.historyFor(handle, payload)), payload);
-				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle) };
+				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle, origin) };
 			}
 			case "session.prompt": {
 				const handle = this.requireHandle(request.sessionId);
@@ -288,7 +305,7 @@ export class DesktopRemoteMirror {
 					if (!pairingScope || !currentLink || !handle.catalogId)
 						throw new RemoteOperationError("unauthorized", "Missing pairing scope");
 					const messageId = `mobile:${sha256Hex(JSON.stringify([pairingScope, handle.catalogId, id]))}`;
-					return this.prompt(handle, text, { ...prepared, messageId }, undefined, currentLink);
+					return this.prompt(handle, text, { ...prepared, messageId }, undefined, currentLink, origin);
 				}
 				return this.prompt(handle, text, prepared, payload.attachments, currentLink);
 			}
@@ -339,6 +356,7 @@ export class DesktopRemoteMirror {
 				const payload = asRecord(request.payload);
 				const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
 				if (!requestId) throw new RemoteOperationError("invalid_frame", "question requestId is required");
+				if (requestId.startsWith("file-approval:")) return this.fileApprovals.respond(handle.key, origin, payload);
 				const pending = this.options.questions.listPendingQuestions().find((item) => item.requestId === requestId);
 				if (
 					!pending ||
@@ -614,7 +632,7 @@ export class DesktopRemoteMirror {
 	}
 
 	// 两端都先 open 再拉历史。查看只查已授权目录，不执行交互式重开，也不固定旁观订阅。
-	private async openManagedHistory(handle: SessionHandle) {
+	private async openManagedHistory(handle: SessionHandle, origin?: ApprovalOrigin) {
 		const { conversations, runtime } = this.options;
 		const original = { ...handle };
 		const { catalogId, path, cwd, projectCwd } = original;
@@ -639,7 +657,7 @@ export class DesktopRemoteMirror {
 				this.pendingQuestionPaths(),
 				this.options.pins.list().get(path),
 			),
-			state: this.stateFor(handle),
+			state: this.stateFor(handle, origin),
 		};
 	}
 
@@ -801,6 +819,7 @@ export class DesktopRemoteMirror {
 		prepared: PromptRequest,
 		uploads: unknown,
 		currentLink?: () => boolean,
+		origin?: ApprovalOrigin,
 	): Promise<RemoteResponsePayloads["session.prompt"]> {
 		const original = { ...handle };
 		const managed = !original.path.toLowerCase().endsWith(".jsonl");
@@ -850,20 +869,30 @@ export class DesktopRemoteMirror {
 			}
 			const tracked = existing ?? this.adopt(handle, opened, true);
 			if (!keyed) tracked.pendingUserText = prepared.text;
-			return await this.submitPrompt(tracked, attachments.length ? { ...prepared, attachments } : prepared);
+			return await this.submitPrompt(tracked, attachments.length ? { ...prepared, attachments } : prepared, origin);
 		} catch (error) {
 			this.sending.delete(handle);
 			throw error;
 		}
 	}
 
+	private async verifyApproval(handle: SessionHandle, original: SessionHandle) {
+		await this.verifyAccess(handle, original, "prompt");
+		this.checkHandle(handle, original);
+		if (!original.catalogId || !this.isCurrentHandle(handle, original.catalogId) || !this.isRunning(handle))
+			throw new RemoteOperationError("not_found", "Session is no longer active");
+	}
+
 	// 新消息只经原运行事件回显。重提命中原收据时没有新事件，手机改为刷新历史。
 	private async submitPrompt(
 		tracked: TrackedSession,
 		prompt: PromptRequest,
+		origin?: ApprovalOrigin,
 	): Promise<RemoteResponsePayloads["session.prompt"]> {
 		const { sessionId, handle } = tracked;
 		let unsubscribe: (() => void) | undefined;
+		let release: (() => void) | undefined;
+		const original = { ...handle };
 		const admission =
 			prompt.messageId &&
 			new Promise<void>((resolve) => {
@@ -872,14 +901,26 @@ export class DesktopRemoteMirror {
 						event.type === "conversation.message.appended" &&
 						event.message.role === "user" &&
 						event.messageId === prompt.messageId
-					)
+					) {
 						resolve();
+						if (origin?.current() && !release && this.isCurrentHandle(handle, sessionId)) {
+							release = this.options.runtime.delegateMobileApproval?.(
+								sessionId,
+								event.turnId,
+								origin.pairing,
+								this.fileApprovals.offer(handle.key, origin, () => this.verifyApproval(handle, original)),
+							);
+						}
+					}
 				});
 			});
 		try {
 			const completed = this.options.conversations
 				.promptInteractiveSession(sessionId, prompt, handle.cwd)
-				.finally(() => this.sending.delete(handle));
+				.finally(() => {
+					release?.();
+					this.sending.delete(handle);
+				});
 			if (admission) {
 				const result = await Promise.race([admission, completed]);
 				if (result) {
@@ -1221,7 +1262,9 @@ export class DesktopRemoteMirror {
 
 	// ---- state & history ----
 
-	private stateFor(handle: SessionHandle): RemoteSessionState {
+	private stateFor(handle: SessionHandle, origin?: ApprovalOrigin): RemoteSessionState {
+		const question = this.fileApprovals.visible(handle.key, origin);
+		if (question) return { status: "waiting_input", pendingQuestion: question, ...this.modelFor(handle.sessionId) };
 		const pending = this.options.questions
 			.listPendingQuestions()
 			.find((request) => request.sessionId === handle.sessionId);

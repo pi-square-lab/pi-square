@@ -133,7 +133,7 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 [单轮决策](../../adr/durable-turn-authorization.md)保留原 Kernel 默认选择。受信主进程可向 `createManagedDesktopProject` 注入 `automation`，按任务、运行记录、触发方式与固定模型返回已授权的族、完全访问策略、硬撤权信号和可选预选新建文件。只有 Scheduler 持有本次进程内提交信号，重放公开记录和相同正文也不成立。Worker 在 Pi 事务内领取，Host 回查同一挂接，普通队列项另取产品租约。仅文本与预选新建动作，不包含完全访问下任意命令。
 
-`interactiveTextFamilies` 是独立的交互白名单，签发后不能通过修改原集合增权；受原会话族租约约束。仅支持已有本机项目 `work` 文本会话，未获授权的 `interactive` 打开仍按原产品配置检查；不能凭旁观订阅、定时任务或历史路径获得权限。手机发送时经原会话服务重开，文件仍需桌面逐项审批。没有手机审批委托，也不开放完整后台任务和自定义 Agent。见[本轮实测](10-m3-evidence.md#单轮授权与手机主动发起)。
+`interactiveTextFamilies` 是独立的交互白名单，签发后不能通过修改原集合增权；受原会话族租约约束。仅支持已有本机项目 `work` 文本会话，未获授权的 `interactive` 打开仍按原产品配置检查；不能凭旁观订阅、定时任务或历史路径获得权限。手机发送时经原会话服务重开，默认文件仍需桌面逐项审批。不开启完整后台任务和自定义 Agent。见[本轮实测](10-m3-evidence.md#单轮授权与手机主动发起)。
 
 受信装配可另行提供 `interactiveSkills(family)`，返回当前已启用且已物化的 Skill 集。仅明确的结构化引用可在单轮准入时按原槽领取其中一项，不按用户提供的路径读盘。Worker 按版本摘要固定本轮材料，普通输入另行绑定。该能力不包含行内软引用自动展开、工具动态授权、历史未决轮重新绑定或生产资源装配。见[交互 Skill 复验](10-m3-evidence.md#交互-skill-单轮材料)。
 
@@ -144,6 +144,8 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 [Managed Hook owner loss](10-m3-evidence.md#managed-hook-owner-loss): the approved Node process watches a separate pipe, not stdin. Loss of its Host retires the request and leaves uncertain effects unresolved. A child PID disappearing does not prove external rollback.
 
 [手机草稿重试](10-m3-evidence.md#手机草稿重试)只在原交互白名单、原会话和有效配对链路下进入单一 Inbox。带 `submissionId` 的新消息等提交事件确认；原收据命中时提示手机刷新历史，不再广播新用户消息。手工重试与新的同文发送分开。旧 v2 客户端不传该字段时行为不变，身份不授予文件审批权。
+
+[手机单轮文件审批](10-m3-evidence.md#手机单轮文件审批)仅限受信宿主另外指定的配对 ID、设备身份、交互族、文件工具和撤销信号。以已提交用户消息、当前 Turn、Host 挂接和原物理链路绑定。手机在应用内核对目标并确认单次操作，与原桌面页面共用一份待决请求。补帧只提示重同步，重连不重发旧授权。桌面页面退休终止整个请求，手机失联不剥夺桌面决定权。
 
 ### 未满足的放行条件和回退
 

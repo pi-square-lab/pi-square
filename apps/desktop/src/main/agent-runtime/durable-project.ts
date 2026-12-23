@@ -19,7 +19,7 @@ import type {
 } from "@tengen/runtime-node/durable";
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
 import { getAppLogger } from "../logger.js";
-import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-approvals.js";
+import { type DesktopApprovalBinding, desktopDurableApprovals, type MobileApprovalOffer } from "./durable-approvals.js";
 import type { bindAutomation } from "./durable-automation.js";
 
 /** 仅受信宿主可注入，Main 不引入 Pi、SQLite 或生产凭证。 */
@@ -37,6 +37,7 @@ export interface DesktopDurableProject
 	createDirectory: typeof createMixedSessionDirectory;
 	automation?: ReturnType<typeof bindAutomation>;
 	allowsTextInteraction?(family: string): boolean;
+	mobileApproval?(family: string, pairing: string): { tool: string; signal: AbortSignal } | undefined;
 	/** 仅用于单任务专属进程组，严格匹配批次的选项与私有临时目录。 */
 	batch?: {
 		family: string;
@@ -376,6 +377,24 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		},
 		historySignal: project.historySignal,
 		allowsTextInteraction: (id: string) => !!scopeFor(id) && project.allowsTextInteraction?.(id) === true,
+		delegateApproval(family: string, pairing: string, offer: MobileApprovalOffer) {
+			const grant = project.mobileApproval?.(family, pairing);
+			if (!grant || !scopeFor(family) || !project.allowsTextInteraction?.(family)) return;
+			const connection = controller.hostConnection(family);
+			if (!connection) return;
+			return approvals.delegate(family, connection, (request, signal, decide) => {
+				if (request.toolName !== grant.tool || grant.signal.aborted) return;
+				offer(
+					request,
+					AbortSignal.any([signal, grant.signal, connection]),
+					(allowed) =>
+						!grant.signal.aborted &&
+						controller.hostConnection(family) === connection &&
+						project.allowsTextInteraction?.(family) === true &&
+						decide(allowed),
+				);
+			});
+		},
 		automationFor(projectCwd: string) {
 			const policy = project.automation;
 			if (!sameProject(projectCwd) || !policy) return undefined;

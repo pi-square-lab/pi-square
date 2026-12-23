@@ -72,7 +72,12 @@
 		"remoteScreenPermissionBoth": "{{device}} 打开了远程桌面，但 Tengen 还没有「屏幕录制」和「辅助功能」权限。点击前往授权，授权后重启 Tengen。"
 	},
 	"remote": {
-		"conversationProject": "对话"
+		"conversationProject": "对话",
+		"fileTarget": "核对文件",
+		"confirmTarget": "文件正确",
+		"fileApproval": "本次操作",
+		"allowOnce": "仅允许这一次",
+		"deny": "拒绝"
 	},
 	"pet": {
 		"openDevTools": "打开桌宠开发者工具"
