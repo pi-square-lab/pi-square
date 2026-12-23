@@ -247,9 +247,16 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			],
 		],
 	),
-	...["operation-host", "operation-worker"].map((name) => [
+	[
+		"packages/coding-agent/test/durable-backend/page-process.ts",
+		desktopTests("src/main/plugins/durable-plugin-runtime.test.ts"),
+	],
+	...["operation-host", "operation-worker", "operation-product"].map((name) => [
 		`packages/coding-agent/test/durable-backend/${name}.ts`,
-		{ workspaceKey: "coding-agent", tests: ["test/durable-backend/operation.test.ts"] },
+		[
+			{ workspaceKey: "coding-agent", tests: ["test/durable-backend/operation.test.ts"] },
+			desktopTests("src/main/plugins/durable-plugin-runtime.test.ts"),
+		],
 	]),
 	...["isolated-host", "product-turn"].map((name) => [
 		`packages/coding-agent/test/durable-backend/${name}.ts`,

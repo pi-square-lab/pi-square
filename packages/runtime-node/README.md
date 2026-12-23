@@ -28,6 +28,10 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 `createOperationHost` 只在宿主明确确认全新私有目录时使用 `provision: true`；重连、重启不得传入该值。保留父目录身份标记与原数据库。`execute` 只连接已受宿主管理的领域能力，`lookup` 只能查同一资源，`cancelExternal` 不能替换目标。授权回调按连接的主体、资源版本和最终参数复核，执行者仍须在实际副作用前检查撤权。超时、失联、缺库或身份不符都不是重试依据。收据正文限 16 KiB 短文本，大结果应使用受控引用，不传任意日志、凭证或二进制。`close()` 退休连接，不能证明外部操作已停止。
 
+对必须由原页面执行的单项作业，Host 可显式使用 [`createDurablePageOperationHost(control, options)`](src/durable-session/page-operation.ts)。它复用同一收据库，必须提供 `approve` 和 `authorize`；控制端在 `interactions` 注册 `operation.present` 和 `operation.inspect`，未注册时不可用。两个请求都只传原操作身份，不接受工具参数或插件选择。启动、重提、查询、取消在交付成功正文前均须由原页面复核相同结果；无法确认时不得重新派发。此适配器不提供外部作业终止能力。
+
+Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signal)` 退避查询原键，收到通知后仍须再取收据。中断等待不是取消作业；超时、连接退休或请求额度用尽不能推断外部终态。仅适用于显式受信的有限作业，不自动注册到产品 Profile。
+
 ### 私有进程监督
 
 `createDurableSupervisor` 仅接收可信绝对入口和非敏感启动参数，不继承父进程的 `execArgv`、标准输入输出或整套环境。`start()` 先启动 Host 再启动 Worker，`connect` 必须等待 S4 握手，使用该代的 `signal` 绑定连接。子进程通过 `TENGEN_DURABLE_ROLE` 和 `TENGEN_DURABLE_EPOCH` 识别角色和代次，不能从请求负载认领身份。进程隔离不是 OS 沙箱。

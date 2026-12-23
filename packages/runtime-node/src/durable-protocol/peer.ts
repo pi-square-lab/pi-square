@@ -91,6 +91,7 @@ function capacity(method: DurableMethod, standard: number) {
 		case "model.context":
 		case "observe":
 		case "operation.get":
+		case "operation.inspect":
 			return standard + 8;
 		case "worker.retire":
 		case "session.release":
@@ -312,6 +313,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"open",
 				"submit",
 				"operation.start",
+				"operation.present",
 				"approval.request",
 				"interaction",
 				"session.command",
@@ -630,7 +632,12 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			// method 和 params 已配对通过同一张路由表的 Schema 校验。
 			const execution = handler ? handler(structuredClone(params) as DurableParams<M>, context) : { accepted: true };
 			// 这些方法只等待查询或协商结果。物理 start / cancel 即使超时也不能提前归还执行槽。
-			const interruptible = draining || observation || method === "operation.get" || method === "output.read";
+			const interruptible =
+				draining ||
+				observation ||
+				method === "operation.get" ||
+				method === "operation.inspect" ||
+				method === "output.read";
 			const result = interruptible ? await waitForReply(execution, signal) : await execution;
 			if (observation?.aborted) return { code: "revoked" };
 			if (signal.aborted || deadline <= Date.now()) return { code: "expired" };

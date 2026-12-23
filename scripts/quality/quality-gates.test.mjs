@@ -776,8 +776,6 @@ describe("affected package selection", () => {
 			"test/durable-pool.test.ts",
 		],
 		["coding-agent", "test/durable-backend/process-sample.ts", "test/durable-backend/processes.test.ts"],
-		["coding-agent", "test/durable-backend/operation-worker.ts", "test/durable-backend/operation.test.ts"],
-		["coding-agent", "test/durable-backend/operation-host.ts", "test/durable-backend/operation.test.ts"],
 		[
 			"coding-agent",
 			"test/durable-backend/isolated-host.ts",
@@ -800,6 +798,20 @@ describe("affected package selection", () => {
 		expect(plan.targets).toMatchObject([{ key, directTests: expect.arrayContaining(tests), relatedSources: [] }]);
 		expect(plan.targets[0].directTests).not.toContain(file);
 	});
+
+	it.each(["operation-worker", "operation-host", "operation-product", "page-process"])(
+		"修改 %s 时执行真实插件宿主测试，不把子进程入口当作测试",
+		(name) => {
+			const plan = createImpactTestPlan([`packages/coding-agent/test/durable-backend/${name}.ts`]);
+			expect(plan.selectionErrors).toEqual([]);
+			expect(plan.targets.map(({ key, directTests, relatedSources }) => [key, directTests, relatedSources])).toEqual(
+				[
+					...(name === "page-process" ? [] : [["coding-agent", ["test/durable-backend/operation.test.ts"], []]]),
+					["desktop", ["src/main/plugins/durable-plugin-runtime.test.ts"], []],
+				],
+			);
+		},
+	);
 
 	it("三进程动态夹具必须同时选中两个应用的宿主和原会话回归", () => {
 		const plan = createImpactTestPlan(["packages/coding-agent/test/durable-backend/process-entry.ts"]);

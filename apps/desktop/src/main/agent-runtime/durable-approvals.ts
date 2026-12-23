@@ -9,6 +9,8 @@ import type {
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 
 export interface DesktopApprovalBinding {
+	/** 原能力租约提前结束时撤下审批，并向仍存活的 Host 回送拒绝。 */
+	readonly signal?: AbortSignal;
 	resolveScope(family: string): DurableProcessScope | undefined;
 	/** 由受信宿主按原操作、摘要、目标、主体和修订解析，不从模型参数推断能力。 */
 	describe(
@@ -62,7 +64,7 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 			const controller = new AbortController();
 			pending.set(id, controller);
 			const lifetime = AbortSignal.any([context.signal, controller.signal]);
-			const signal = AbortSignal.any([lifetime, page]);
+			const signal = AbortSignal.any(binding.signal ? [lifetime, page, binding.signal] : [lifetime, page]);
 			let responding = false;
 			const timer = setTimeout(() => controller.abort(), delay);
 			timer.unref();

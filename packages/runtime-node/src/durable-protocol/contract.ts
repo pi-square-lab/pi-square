@@ -26,6 +26,13 @@ const result = object({
 	status: Type.String({ pattern: "^(accepted|busy|waiting|running|succeeded|failed|cancelled|unknown|not_found)$" }),
 	output: Type.Optional(Type.String()),
 });
+const presented = Type.Union([
+	object({
+		operationId: id,
+		status: Type.Union([Type.Literal("running"), Type.Literal("unknown"), Type.Literal("failed")]),
+	}),
+	object({ operationId: id, status: Type.Literal("succeeded"), output: Type.String({ maxLength: 16384 }) }),
+]);
 const approval = { ...operation, approvalId: id, revision: id, deadline: positive };
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
@@ -151,6 +158,9 @@ export const methods = {
 	"operation.start": route("worker", "host", object({ ...operation, input: json }), result),
 	"operation.get": route("worker", "host", object(operation), result),
 	"operation.cancel": route("worker", "host", object(operation), result),
+	// 只回调预先绑定的页面作业，不从请求选择插件、参数或宿主能力。
+	"operation.present": route("host", "control", object(operation), presented),
+	"operation.inspect": route("host", "control", object(operation), presented),
 	"output.read": route(
 		"worker",
 		"host",
@@ -281,6 +291,8 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	for (const field of ["operationId", "interactionId", "sessionId", "reference"]) {
 		if (Object.hasOwn(reply, field) && fields[field] !== params[field]) return false;
 	}
+	if (method === "operation.present" || method === "operation.inspect")
+		return typeof fields.output !== "string" || Buffer.byteLength(fields.output) <= 16 * 1024;
 	if (method === "output.read") {
 		const { cursor, limit } = params as DurableParams<"output.read">;
 		const { next, data, eof } = reply as DurableReply<"output.read">;

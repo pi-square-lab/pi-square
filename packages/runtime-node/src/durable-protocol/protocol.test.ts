@@ -28,6 +28,56 @@ function transport(kind: "loopback" | "ipc", mode: string): DurableTransport {
 	return createDurableIpc(child);
 }
 
+it("仅显式装配的 Host 可按原操作身份请求页面，不能透传参数、重放回执或排空后启动", async () => {
+	const [a, b] = createDurableLoopback();
+	const issued: string[] = [];
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"operation.present": (key) => {
+				issued.push(key.operationId);
+				return { operationId: key.operationId, status: "running" };
+			},
+			"operation.inspect": (key) => ({
+				operationId: key.target === "wrong" ? "not-original" : key.operationId,
+				status: "succeeded",
+				output: key.target === "big" ? "文".repeat(5500) : key.target === "limit" ? "x".repeat(16384) : "verified",
+			}),
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => control.close());
+	await host.connect();
+	await expect(control.request("operation.present", identity)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("operation.present", start)).rejects.toMatchObject({ code: "invalid" });
+	for (const method of ["operation.present", "operation.inspect"] as const) {
+		const request = () => host.request(method, identity, { requestId: method });
+		expect(await request()).toMatchObject({
+			operationId: "op",
+			status: method === "operation.present" ? "running" : "succeeded",
+		});
+		await expect(request()).rejects.toMatchObject({ code: "forbidden" });
+	}
+	for (const target of ["wrong", "big"])
+		await expect(host.request("operation.inspect", { ...identity, target })).rejects.toMatchObject({
+			code: "invalid",
+		});
+	expect(await host.request("operation.inspect", { ...identity, target: "limit" })).toMatchObject({
+		output: "x".repeat(16384),
+	});
+	await control.request("drain", {});
+	await expect(host.request("operation.present", identity)).rejects.toMatchObject({ code: "not_ready" });
+	expect(await host.request("operation.inspect", identity)).toEqual({
+		operationId: "op",
+		status: "succeeded",
+		output: "verified",
+	});
+	expect(issued).toEqual(["op"]);
+});
+
 for (const kind of ["loopback", "ipc"] as const) {
 	describe(kind, () => {
 		it("待就绪后按可信身份受理，按原请求回执去重，取消不覆盖终态，输出按作用域和游标读取", async () => {
@@ -40,6 +90,7 @@ for (const kind of ["loopback", "ipc"] as const) {
 			});
 			await expect(worker.request("operation.start", start)).rejects.toMatchObject({ code: "not_ready" });
 			await worker.connect();
+			await expect(worker.request("operation.present", identity)).rejects.toMatchObject({ code: "forbidden" });
 			const original = await worker.request("operation.start", start, { requestId: "r" });
 			expect(original).toEqual({ operationId: "op", status: "accepted", output: "family:principal:2:task" });
 			expect(await worker.request("operation.start", start, { requestId: "r" })).toEqual(original);
@@ -151,6 +202,7 @@ for (const kind of ["loopback", "ipc"] as const) {
 				},
 			});
 			await host.connect();
+			await expect(host.request("operation.present", identity)).rejects.toMatchObject({ code: "unavailable" });
 			const item = { ...identity, approvalId: "first", deadline: Date.now() + 30_000, revision: "v1" };
 			const respond = (question: string) => host.request("interaction", { interactionId: "interaction", question });
 			await host.request("approval.request", item);

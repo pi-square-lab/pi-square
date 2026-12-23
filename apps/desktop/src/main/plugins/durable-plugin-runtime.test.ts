@@ -16,6 +16,7 @@ import { call, productSession } from "../../../../../packages/coding-agent/test/
 import type { InstalledPlugin, PluginManifest, PluginPermission } from "../../preload/api-types/plugins.js";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
 import { pluginAgentContributionService } from "./plugin-catalog.js";
+import { verifyPageProcess } from "./test-support/durable-page-process.js";
 import { activate, connectRenderer, lifecycle, renderer, source } from "./test-support/durable-plugin-bridge.js";
 import { preparePreset } from "./test-support/durable-preset.js";
 
@@ -314,9 +315,23 @@ describe("content-creation", { concurrent: false }, () => {
 
 describe("remotion-renderer", { concurrent: false }, () => {
 	const activatePreset = usePreset("remotion-renderer");
-	it.each([false, true])(
-		"附件与按需加载 → 审批 → 原渲染插件后台等待 → Worker 强退，页面重载：%s",
-		async (reload) => {
+	it.each([
+		"original",
+		"original-reload",
+		"live",
+		"recover",
+		"resubscribe",
+		"deny",
+		"retire",
+		"reload",
+		"host-loss",
+		"failed",
+		"cancelled",
+		"revoke",
+	] as const)(
+		"附件与按需加载 → 审批 → 原渲染插件后台等待与进程恢复：%s",
+		async (mode) => {
+			const reload = mode === "original-reload";
 			let accepted!: () => void;
 			let complete!: () => void;
 			const submitted = new Promise<void>((resolve) => {
@@ -344,6 +359,7 @@ describe("remotion-renderer", { concurrent: false }, () => {
 						if (job.id !== "render-job") throw new Error("Unknown job");
 						accepted();
 						await finish;
+						if (mode === "failed" || mode === "cancelled") return { status: mode, artifacts: [] };
 						return { status: "succeeded", artifacts: [{ kind: "video" }] };
 					},
 				},
@@ -367,6 +383,15 @@ describe("remotion-renderer", { concurrent: false }, () => {
 				});
 				const tool = config?.toolContributions?.find((t) => t.name === "render_remotion_video");
 				if (!tool?.activationId) throw new Error("Missing render contribution");
+				if (mode !== "original" && mode !== "original-reload") {
+					await verifyPageProcess(tool, mode, submitted, complete);
+					const denied = mode === "deny" || mode === "retire";
+					expect(jobs).toEqual(denied ? [] : ["render-job"]);
+					expect(outputs).toEqual(
+						denied || mode === "failed" || mode === "cancelled" ? [] : [expect.stringContaining("out/Intro.mp4")],
+					);
+					return;
+				}
 				const { run, effects, approvals, requests, queries } = await operationFixture({
 					tool,
 					async start(input, toolCallId, cwd) {
