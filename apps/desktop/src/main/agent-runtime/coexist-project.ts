@@ -10,6 +10,8 @@ import { isWindowsCoexistBuild } from "../bootstrap/windows-coexist.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
 import { mainT } from "../i18n/index.js";
+import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
+import { createKnowledgeRecords } from "../knowledge/managed-records.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
@@ -129,6 +131,11 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			throw new Error(mainT("runtime.managedModelRejected"), { cause });
 		}
 	};
+	const resolveCredential = async (signal: AbortSignal) => {
+		signal.throwIfAborted();
+		verify();
+		return vault.get(credentialRef);
+	};
 	const project = createManagedDesktopProject({
 		entries,
 		directory,
@@ -155,17 +162,60 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 		interactiveTextFamilies: new Set(families),
 		leases: new Map(families.map((id) => [id, lease.signal])),
-		async resolveCredential(signal) {
-			signal.throwIfAborted();
-			verify();
-			return vault.get(credentialRef);
-		},
+		resolveCredential,
 	});
 	await mkdir(directory, { recursive: true, mode: 0o700 });
 	if ((await realpath(directory)) !== directory) throw new Error("Invalid desktop project storage");
 	verify();
+	let knowledgeRecords: ReturnType<typeof createKnowledgeRecords> | undefined;
+	if (process.argv.includes("--tengen2-managed-knowledge")) {
+		const knowledgeRoot = getKnowledgeRoot();
+		const modelKey = `${model.provider}/${model.id}`;
+		const check = () => {
+			verify();
+			const kb = readConfigSync().knowledgeBase;
+			if (
+				!kb?.enabled ||
+				kb.processingModelKey !== modelKey ||
+				(kb.processingModelReasoningLevel && kb.processingModelReasoningLevel !== "off")
+			)
+				throw new Error(mainT("runtime.knowledgeUnavailable"));
+		};
+		check();
+		const consent = await dialog.showMessageBox(window, {
+			type: "question",
+			message: mainT("runtime.knowledgeConfirm"),
+			detail: mainT("runtime.knowledgeScope", { root: knowledgeRoot, model: modelKey, endpoint: baseUrl }),
+			buttons: [mainT("runtime.knowledgeEnable"), mainT("runtime.cancelManagedProject")],
+			defaultId: 1,
+			cancelId: 1,
+		});
+		if (consent.response !== 0 || window.isDestroyed()) return;
+		check();
+		const knowledgeSubject = operationDigest([
+			"tengen2-knowledge-v1",
+			knowledgeRoot,
+			credentialRef,
+			modelKey,
+			baseUrl,
+		]);
+		const binding = { root: knowledgeRoot, subject: knowledgeSubject, entries, model };
+		knowledgeRecords = createKnowledgeRecords({ ...binding, signal: lease.signal, verify: check });
+		const { bindManagedKnowledgeService } = await import("../knowledge/knowledge-service.js");
+		bindManagedKnowledgeService({
+			...binding,
+			proxy,
+			useProxy,
+			resolveCredential,
+			authorize(plan, key) {
+				check();
+				return plan.root === knowledgeRoot && key === modelKey ? lease.signal : undefined;
+			},
+		});
+	}
 	return {
 		...project,
+		knowledgeRecords,
 		connect(handlers: Parameters<typeof project.connect>[0]) {
 			const group = project.connect(handlers);
 			const unsubscribe = onDesktopModelSettingsChanged(() => lease.abort());
@@ -173,6 +223,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				...group,
 				async close() {
 					unsubscribe();
+					lease.abort();
+					await knowledgeRecords?.drain();
 					await group.close();
 				},
 			};

@@ -1,6 +1,5 @@
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { Worker } from "node:worker_threads";
 import {
 	type BatchSource,
 	type CliTextOptions,
@@ -31,6 +30,7 @@ import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
+import { managedDirectoryReader } from "./managed-directory-reader.js";
 import { withMcpRecovery } from "./managed-mcp-recovery.js";
 
 type SubmitHook = { family: string; skill: Skill; program: string; provision: boolean };
@@ -162,8 +162,6 @@ export function createManagedDesktopProject(
 	const create = options.createApproval && { ...options.createApproval };
 	if (binding.outputs.length && (!create?.title.trim() || !create.message.trim()))
 		throw new Error("Missing create approval description");
-	let readers = 0;
-	let drained = Promise.resolve();
 	const closing = new AbortController();
 	const canAccessDurable = (id: string) => !closing.signal.aborted && binding.canAccessDurable(id);
 	const automation =
@@ -173,48 +171,12 @@ export function createManagedDesktopProject(
 			outputs: binding.outputs,
 			canAccessDurable,
 		});
-	function finished() {
-		readers--;
-	}
-	async function read<T>(request: object, requiredFamily?: string): Promise<T> {
-		// 目录扫描也会逐族取零等待排他锁，因此不能仅按族串行。在途和待启动共用原四项上限。
-		if (closing.signal.aborted || readers >= 4) throw new Error("Desktop directory unavailable");
-		readers++;
-		const result = drained.then(() => {
-			if (closing.signal.aborted || (requiredFamily !== undefined && !canAccessDurable(requiredFamily)))
+	const reader = managedDirectoryReader(entries, closing.signal);
+	function read<T>(request: object, requiredFamily?: string) {
+		return reader.read<T>(request, () => {
+			if (requiredFamily !== undefined && !canAccessDurable(requiredFamily))
 				throw new Error("Desktop directory unavailable");
-			return launch<T>(request);
-		});
-		// 后继只等待清理完成；本次失败仍由原调用者接收，不影响下一次独立查询。
-		drained = result.then(finished, finished);
-		return result;
-	}
-	// Main 的 SQLite 是兼容替身。线程只持有一次查询的授权快照，消费结果时混合目录再次查权。
-	function launch<T>(request: object): Promise<T> {
-		const worker = new Worker(join(entries, "durable-directory.mjs"), {
-			execArgv: [],
-			env: { SystemRoot: process.env.SystemRoot },
-			workerData: {
-				directory,
-				binding: { cwd, agentId, revision },
-				families: ids.filter(canAccessDurable),
-				request,
-			},
-		});
-		return new Promise<T>((resolve, reject) => {
-			let reply: T | undefined;
-			let failed = false;
-			worker.once("message", (value: T) => {
-				reply = value;
-			});
-			worker.once("error", () => {
-				failed = true;
-			});
-			worker.once("exit", (code) => {
-				if (closing.signal.aborted || failed || code !== 0 || reply === undefined)
-					reject(new Error("Desktop directory read failed"));
-				else resolve(reply);
-			});
+			return { directory, binding: { cwd, agentId, revision }, families: ids.filter(canAccessDurable) };
 		});
 	}
 	return {
@@ -396,7 +358,7 @@ export function createManagedDesktopProject(
 				},
 				async close() {
 					closing.abort();
-					await drained;
+					await reader.drain();
 					await group.close();
 				},
 			};

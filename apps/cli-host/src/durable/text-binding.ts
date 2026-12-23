@@ -10,7 +10,7 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
-export { type KnowledgePlan, knowledgeNames, knowledgeTarget } from "./knowledge-plan.js";
+export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
 
 const id = z
@@ -237,6 +237,16 @@ export interface CliTextOptions {
 	readonly useProxy?: boolean;
 }
 
+function revisionFor(subject: string, revision: string, model: Model<Api>, extensions: readonly string[]) {
+	const { api, provider, id, baseUrl, contextWindow, maxTokens } = model;
+	return hash(["text-v1", subject, revision, api, provider, id, baseUrl, contextWindow, maxTokens, ...extensions]);
+}
+
+/** 仅重算离线读取所需的修订；不创建任何执行租约或凭据解析器。 */
+export function knowledgeHistoryRevision(subject: string, roundId: string, model: Model<Api>, materials: string) {
+	return revisionFor(subject, roundId, model, [materials]);
+}
+
 export function textBinding(
 	options: CliTextOptions & {
 		readonly toolHooks?: FileHookGrant;
@@ -270,7 +280,7 @@ export function textBinding(
 	const declaration = mcp && declareMcp(mcp);
 	const leases = new Map(options.leases);
 	const canAccessDurable = (id: string) => leases.get(id)?.aborted === false;
-	const { provider, id: modelId, baseUrl, api, contextWindow, maxTokens } = model;
+	const { provider, id: modelId, baseUrl, contextWindow, maxTokens } = model;
 	if (
 		!leases.has(scope.family) ||
 		![...leases.keys()].some(canAccessDurable) ||
@@ -375,16 +385,7 @@ export function textBinding(
 		throw new Error("Invalid submit Hook policy");
 	const rootIdentity = grant && boundFileDigest(scope.cwd, "submit");
 	// 持久化版本绑定主体和目标，重开不能把旧上下文发给同名的另一个服务。
-	const revision = hash([
-		"text-v1",
-		scope.subject,
-		scope.revision,
-		api,
-		provider,
-		modelId,
-		baseUrl,
-		contextWindow,
-		maxTokens,
+	const revision = revisionFor(scope.subject, scope.revision, model, [
 		...readTargets,
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),

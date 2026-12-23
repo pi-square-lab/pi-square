@@ -3,12 +3,16 @@ import { join } from "node:path";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
+import * as knowledge from "@tengen/runtime-knowledge";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
+import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
+import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopSessionState } from "../conversations/session-hydration.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
 import { chooseCoexistProject } from "./coexist-project.js";
@@ -33,13 +37,23 @@ const state = await vi.hoisted(async () => {
 			defaultExecutionMode: "sandbox",
 			defaultAgentMode: "work",
 			experimental: { tengenCli: true },
+			knowledgeBase: { enabled: true, processingModelKey: "local/offline", pollIntervalMinutes: 0 },
 		},
 	};
 });
-vi.mock("../ipc/fs.js", () => ({ allowProjectRoot() {}, readDesktopConfig: async () => state.settings }));
+vi.mock("../ipc/fs.js", async () => {
+	const { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } = await import("../config/desktop-config-store.js");
+	return {
+		KB_PROCESSING_CWD,
+		KB_PROCESSING_SESSION_DIR,
+		allowProjectRoot() {},
+		readDesktopConfig: async () => state.settings,
+	};
+});
 vi.mock("../config/desktop-config-store.js", async (original) => ({
 	...(await original<object>()),
 	readConfigSync: () => state.settings,
+	readDesktopConfig: async () => state.settings,
 }));
 const external = vi.hoisted(() => ({
 	cwd: "",
@@ -87,7 +101,14 @@ vi.mock("../builtin-browser/index.js", () => ({
 	createBuiltinBrowserAgentToolSource: () => ({}),
 }));
 vi.mock("@tengen/runtime-telemetry/langfuse", () => ({ createLangfuseRuntimeTracerFromEnv: () => undefined }));
-vi.mock("../app-monitor/app-monitor-service.js", () => ({ monitorRuntimeSession() {} }));
+vi.mock("../app-monitor/app-monitor-service.js", () => ({
+	monitorRuntimeSession() {},
+	recordKnowledgeBaseManualScan() {},
+	recordKnowledgeBaseProcessingRound() {},
+	recordKnowledgeBaseProcessingResult() {},
+	recordKnowledgeBaseSnapshot() {},
+	recordKnowledgeBaseProcessingUsage() {},
+}));
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
 vi.mock("../sandbox/capability.js", () => ({
 	assertSandboxAvailableForMode: async () => {},
@@ -416,9 +437,10 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	const resourcesPath = join(state.home, "resources");
 	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
 	const window = { isDestroyed: () => false } as BrowserWindow;
-	const host = Object.create(process);
+	const host: NodeJS.Process = Object.create(process);
 	Object.defineProperties(host, {
 		platform: { value: "win32" },
+		argv: { value: [...process.argv, "--tengen2-managed-knowledge"] },
 		execPath: { value: "C:\\test\\tengen2.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
@@ -456,9 +478,58 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			readHistory: true,
 			resume: true,
 		});
+		const { getKnowledgeService } = await import("../knowledge/knowledge-service.js");
+		const root = join(state.home, "knowledges");
+		const raw = join(knowledge.rawsDir(root), "manual", "intro.md");
+		await mkdir(join(knowledge.rawsDir(root), "manual"), { recursive: true });
+		await writeFile(raw, "knowledge sample");
+		tools.set(3, { name: "kb_read_source", input: { path: raw } });
+		await getKnowledgeService().scanNow();
+		const previous = new FileConversationRepository({ rootDir: KB_PROCESSING_SESSION_DIR });
+		await previous.create({ sessionId: "previous", cwd: KB_PROCESSING_CWD, createdAt: 1 });
+		await previous.close();
+		const historyRows = await service.listSessions(KB_PROCESSING_CWD);
+		expect(historyRows.some((item) => item.id === "previous")).toBe(true);
+		const record = historyRows.find((item) => item.path.endsWith("session.sqlite"))!;
+		expect(record).toMatchObject({
+			cwd: KB_PROCESSING_CWD,
+			access: { readHistory: true, resume: false, rename: false, delete: false },
+		});
+		expect(record.path.startsWith(KB_PROCESSING_SESSION_DIR)).toBe(true);
+		const updates: unknown[] = [];
+		const viewer = new DesktopSessionViewer(
+			runtime,
+			service,
+			new SessionHistoryViewer((error) => {
+				throw error;
+			}),
+			(error) => {
+				throw error;
+			},
+		);
+		onTestFinished(() => viewer.reset());
+		await viewer.subscribe(record.path, (_, item) => updates.push(item));
+		const snapshot = await viewer.open(record.path);
+		expect(JSON.stringify(snapshot.history)).toContain("knowledge sample");
+		await expect(service.openSession(record.path, undefined, "interactive")).rejects.toMatchObject({
+			code: "SESSION_READ_ONLY",
+		});
+		expect(await service.resolveSessionAccess(config.cwd, record.path)).toBeUndefined();
+		expect(await service.resolveSessionAccess(KB_PROCESSING_CWD, record.path, "other")).toBeUndefined();
+		const claimed = new DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => rows.filter((row) => row.path !== record.path),
+		});
+		expect(await claimed.resolveSessionAccess(KB_PROCESSING_CWD, record.path)).toBeUndefined();
+		expect((await claimed.listSessions(KB_PROCESSING_CWD)).map((item) => item.id)).toEqual(["previous"]);
+		await expect(runtime.createSession({ cwd: KB_PROCESSING_CWD, sessionPath: record.path })).rejects.toThrow(
+			"knowledgeReadOnly",
+		);
+		expect(runtime.getRunningSessionPaths()).not.toContain(record.path);
 		for (const changed of external.changed) changed();
+		expect(updates).toContainEqual({ history: [], unavailable: true });
+		await expect(viewer.open(record.path)).rejects.toThrow();
 		await expect(service.promptInteractiveSession(session.sessionId, input("retired"))).rejects.toThrow();
-		expect(calls).toHaveLength(2);
+		expect(calls).toHaveLength(4);
 	} finally {
 		shared.beginSharedRuntimeShutdown();
 		await shared.disposeSharedRuntime();

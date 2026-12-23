@@ -682,7 +682,11 @@ if (!gotSingleLock) {
 		};
 
 		if (mainWindow.isDestroyed()) return;
-		if (coexist && process.argv.includes("--tengen2-managed-project")) {
+		let managedKnowledge = false;
+		if (
+			coexist &&
+			(process.argv.includes("--tengen2-managed-project") || process.argv.includes("--tengen2-managed-knowledge"))
+		) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
 			try {
@@ -690,6 +694,7 @@ if (!gotSingleLock) {
 				const project = await chooseCoexistProject(mainWindow);
 				if (!project) return app.quit();
 				bindSharedRuntimeProject(project);
+				managedKnowledge = !!project.knowledgeRecords;
 				getSharedRuntime();
 			} catch (error) {
 				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
@@ -742,6 +747,16 @@ if (!gotSingleLock) {
 		appLifecycle.markReady();
 		// 共存验收使用原窗口和 IPC，但不发布 CLI/RPC、恢复远控、注册全局手势或启动更新。
 		if (coexist) {
+			if (managedKnowledge && !process.argv.includes("--tengen2-smoke")) {
+				void rendererContentPaintPromise
+					.then(async () => {
+						if (!mainWindow.isDestroyed())
+							await (await import("./knowledge/knowledge-service.js")).getKnowledgeService().reload();
+					})
+					.catch((error: unknown) =>
+						mainLog.error("Managed knowledge startup failed", error instanceof Error ? error.name : "unknown"),
+					);
+			}
 			if (process.argv.includes("--tengen2-smoke")) {
 				try {
 					const boot = await rendererBootPaintPromise;

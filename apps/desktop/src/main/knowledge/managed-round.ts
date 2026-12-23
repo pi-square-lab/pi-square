@@ -13,6 +13,7 @@ import { operationDigest } from "@tengen/runtime-node/durable";
 import { createAsyncExecutionGate } from "@tengen/runtime-tools";
 import { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
+import { publishKnowledgeRecord } from "./managed-records.js";
 
 /** 仅主进程签发；知识设置、模型正文和历史均不能配置能力。 */
 export interface KnowledgeAuthority
@@ -118,6 +119,7 @@ export async function runManagedKnowledgeRound(
 	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 	if ((await realpath(sessionDir)) !== sessionDir) throw new Error("Invalid knowledge storage root");
 	await mkdir(directory, { mode: 0o700 });
+	await publishKnowledgeRecord(directory, plan);
 	const runtime = new DesktopRuntimeHost({
 		durable,
 		sessionBackend: {

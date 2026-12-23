@@ -53,6 +53,7 @@ import {
 } from "./session-paths.js";
 
 const log = getAppLogger("conversation-service");
+const historyOnly = { ...UNAVAILABLE_RUNTIME_SESSION_ACCESS, readHistory: true };
 
 export type DesktopConversationErrorCode =
 	| "INVALID_SESSION_PATH"
@@ -151,7 +152,10 @@ export class DesktopConversationService {
 			Partial<
 				Pick<
 					DesktopRuntimeHost,
-					"resolveManagedSession" | "allowsManagedTextInteraction" | "selectManagedDesktopSession"
+					| "resolveManagedSession"
+					| "allowsManagedTextInteraction"
+					| "selectManagedDesktopSession"
+					| "knowledgeRecords"
 				>
 			>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
@@ -347,6 +351,8 @@ export class DesktopConversationService {
 		executionMode: "sandbox" | "full-access" | undefined,
 		source: DesktopConversationSource,
 	): Promise<DesktopConversationSession> {
+		if (this.knowledgeRecords?.owns(sessionPath))
+			throw new DesktopConversationError("SESSION_READ_ONLY", mainT("runtime.knowledgeReadOnly"));
 		const managed =
 			isAbsolute(sessionPath) && extname(sessionPath).toLowerCase() !== ".jsonl"
 				? await this.runtime.resolveManagedSession?.(sessionPath)
@@ -481,6 +487,10 @@ export class DesktopConversationService {
 		return registered() ? access : undefined;
 	}
 
+	get knowledgeRecords() {
+		return this.runtime.knowledgeRecords;
+	}
+
 	private async checkSessionAccess(
 		cwd: string,
 		sessionPath: string,
@@ -490,6 +500,19 @@ export class DesktopConversationService {
 		if ((!isSshProjectUri(cwd) && !isAbsolute(cwd)) || !isAbsolute(sessionPath)) return;
 		const project = normalizeProjectCwd(cwd, resolve);
 		const path = resolve(sessionPath);
+		const records = this.knowledgeRecords;
+		if (records?.owns(path)) {
+			if (
+				path !== sessionPath ||
+				project !== records.cwd ||
+				expectedAgentId !== undefined ||
+				resolveSessionDirForCwd(project) !== records.root ||
+				!(await this.isUserSession(path))
+			)
+				return;
+			const row = await records.lookup(path);
+			return row && (expectedManagedId === undefined || expectedManagedId === row.id) ? historyOnly : undefined;
+		}
 		const managed = !path.endsWith(".jsonl") ? await this.runtime.resolveManagedSession?.(sessionPath) : undefined;
 		if (expectedManagedId !== undefined && (managed?.id !== expectedManagedId || managed.path !== path)) return;
 		if (expectedAgentId !== undefined && managed?.agentId !== expectedAgentId) return;
@@ -542,16 +565,27 @@ export class DesktopConversationService {
 		const absoluteCwd = normalizeProjectCwd(cwd, resolve);
 		allowProjectRoot(absoluteCwd);
 		await this.ensureOwnershipReady?.();
-		const catalogSessions = await this.runtime.listSessions(absoluteCwd, resolveSessionDirForCwd(absoluteCwd));
-		const sessions = this.ownershipCatalog
-			? await this.ownershipCatalog.filterUserSessions(catalogSessions)
+		const directory = resolveSessionDirForCwd(absoluteCwd);
+		const catalogSessions = await this.runtime.listSessions(absoluteCwd, directory);
+		const records = this.knowledgeRecords;
+		const managed =
+			records && absoluteCwd === records.cwd && directory === records.root && !records.signal.aborted
+				? await records.list()
+				: [];
+		const rows = managed.length
+			? [...catalogSessions, ...managed].sort((a, b) => b.modifiedAt - a.modifiedAt)
 			: catalogSessions;
-		return Promise.all(
+		const sessions = this.ownershipCatalog ? await this.ownershipCatalog.filterUserSessions(rows) : rows;
+		const result = await Promise.all(
 			sessions.map(async (session) => ({
 				...session,
-				access: (await this.runtime.resolveSessionAccess(session.path)) ?? UNAVAILABLE_RUNTIME_SESSION_ACCESS,
+				access: records?.owns(session.path)
+					? historyOnly
+					: ((await this.runtime.resolveSessionAccess(session.path)) ?? UNAVAILABLE_RUNTIME_SESSION_ACCESS),
 			})),
 		);
+		if (managed.length) records?.check();
+		return result;
 	}
 
 	async promptInteractiveSession(

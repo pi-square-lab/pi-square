@@ -18,6 +18,7 @@ import type {
 	MixedDirectoryOptions,
 } from "@tengen/runtime-node/durable";
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
+import type { KnowledgeRecords } from "../knowledge/managed-records.js";
 import { getAppLogger } from "../logger.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals, type MobileApprovalOffer } from "./durable-approvals.js";
 import type { bindAutomation } from "./durable-automation.js";
@@ -35,6 +36,7 @@ export interface DesktopDurableProject
 		| "canAccessDurable"
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
+	readonly knowledgeRecords?: KnowledgeRecords;
 	automation?: ReturnType<typeof bindAutomation>;
 	allowsTextInteraction?(family: string): boolean;
 	readonly desktopText?: { readonly families: readonly string[]; readonly modelKey: string; verify(): void };

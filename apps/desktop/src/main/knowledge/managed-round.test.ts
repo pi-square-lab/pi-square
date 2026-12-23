@@ -1,11 +1,12 @@
 import { ChildProcess } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { entries, provider, type ToolCall } from "../agent-runtime/managed-model.fixture.js";
 import { KnowledgeService } from "./knowledge-service.js";
+import { createKnowledgeRecords } from "./managed-records.js";
 import { abortKnowledgeRound, isKnowledgeProcessing } from "./poller.js";
 
 const state = await vi.hoisted(async () => {
@@ -236,7 +237,7 @@ it.each(["host", "worker"] as const)(
 );
 
 it("两批并行共享一套物理收据和写页器，互相不能读取对方材料", async () => {
-	const { service, tools, calls, path } = await setup();
+	const { service, tools, calls, path, model, grant } = await setup();
 	for (let i = 0; i < 20; i++)
 		await writeFile(join(knowledge.rawsDir(state.root), "manual", `a-${i}.md`), `part-${i}`);
 	tools.set(1, { name: "kb_read_source", input: { path } });
@@ -248,6 +249,39 @@ it("两批并行共享一套物理收据和写页器，互相不能读取对方�
 	expect(files.filter((name) => name.endsWith("receipts.sqlite"))).toHaveLength(1);
 	expect(files.filter((name) => name.endsWith(".pi"))).toHaveLength(2);
 	expect(Object.keys((await knowledge.readFailures(state.root)).entries)).toHaveLength(21);
+	const reader = (subject: string) =>
+		createKnowledgeRecords({
+			root: state.root,
+			entries,
+			model,
+			subject,
+			signal: grant.signal,
+			verify: () => grant.signal.throwIfAborted(),
+		});
+	const cold = reader("isolated");
+	const rows = await cold.list();
+	expect(rows).toHaveLength(2);
+	expect(await reader("other").list()).toEqual([]);
+	const [a, b] = rows;
+	await expect(cold.read(a.path, b.id, false)).rejects.toThrow();
+	const history = await cold.read(a.path, a.id, false);
+	expect(history.length).toBeGreaterThan(1);
+	expect(await reader("isolated").read(a.path, a.id, true)).toEqual(history);
+	const [round] = await readdir(state.sessionDir);
+	const directory = join(state.sessionDir, round);
+	const index = join(directory, "knowledge-history-v1.json");
+	const saved = await readFile(index, "utf8");
+	expect(saved).not.toMatch(/original text|agent|guide.md|isolated|127\.0\.0\.1/);
+	const alias = join(state.sessionDir, "37e2c9ed-0db1-4caf-aee9-dc3b68e14442");
+	await symlink(directory, alias, process.platform === "win32" ? "junction" : "dir");
+	await expect(cold.lookup(a.path.replace(directory, alias))).rejects.toThrow("Invalid knowledge directory");
+	await writeFile(index, JSON.stringify({ ...JSON.parse(saved), materials: "0".repeat(64) }));
+	expect(await cold.list()).toEqual([]);
+	await expect(cold.read(a.path, a.id, false)).rejects.toThrow();
+	await writeFile(index, saved);
+	grant.abort();
+	await expect(cold.read(a.path, a.id, false)).rejects.toThrow();
+	expect(calls).toHaveLength(3);
 }, 20000);
 
 it("轮询使用服务显式装配，写页后撤权再触发不回退 Kernel", async () => {

@@ -168,6 +168,11 @@ export class KnowledgeService {
 
 let instance: KnowledgeService | undefined;
 
+export function bindManagedKnowledgeService(authority: KnowledgeAuthority) {
+	if (instance) throw new Error("Knowledge service already configured");
+	instance = new KnowledgeService(authority);
+}
+
 export function getKnowledgeService(): KnowledgeService {
 	if (!instance) instance = new KnowledgeService();
 	return instance;

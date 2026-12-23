@@ -151,6 +151,10 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 `--tengen2-managed-project` 只让独立测试身份在窗口启动画面之后、会话 IPC 注册之前发起[本机确认](../../../apps/desktop/src/main/agent-runtime/coexist-project.ts)。确认后的项目进入唯一共享组合根，子进程按需启动。已有 JSONL 不更换后端，原窗口按路径重开受管会话，无需发送族 ID。工作模式指令沿用私有 Worker 管道，独立于 Batch 的单族临时目录。见[测试流程](../../../apps/desktop/scripts/README.md#用原项目窗口试用受管会话)及[证据](10-m3-evidence.md#共存版项目窗口)。
 
+### 共存版知识库
+
+单独确认 `--tengen2-managed-knowledge` 后，原共享知识服务向每轮独立 Host / Worker 注入固定加工配置；首屏后按当前设置恢复原轮询。主窗口会话与加工批次不共用可写会话或文件能力。加工记录只由[目录线程](../../../apps/desktop/src/main/agent-runtime/managed-directory-reader.ts)按轮次复核，在[原查看器](../../../apps/desktop/src/main/conversations/desktop-session-viewer.ts)展示，不启动加工进程。见[回看证据](10-m3-evidence.md#知识加工记录回看)。
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。
