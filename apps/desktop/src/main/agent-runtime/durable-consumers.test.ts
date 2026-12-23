@@ -51,13 +51,17 @@ import { toRemoteError } from "../remote-control/remote-error-mapping.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { executeColdHomeMigration } from "../storage/home-migration-service.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
+import type { AutomationAuthority } from "./durable-automation.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
 // Scheduler 模块在加载时锁定持久化目录，必须先于产品依赖隔离。
 const root = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises");
 	const path = await import("node:path");
-	const root = await fs.mkdtemp(path.join(import.meta.dirname, ".consumers-"));
+	// 子入口是编译后的独立产物，放在仓库临时根，避免与扫描源文件的包边界守卫互相干扰。
+	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp");
+	await fs.mkdir(scratch, { recursive: true });
+	const root = await fs.mkdtemp(path.join(scratch, "consumers-"));
 	vi.stubEnv("TENGEN_HOME", path.join(root, "home"));
 	return root;
 });
@@ -119,7 +123,13 @@ afterAll(async () => {
 });
 
 // 只替换外部模型。传输、执行、目录、会话和任务状态均走生产实现。
-async function fixture(createArtifact = false, outputs?: readonly string[], sourceFile?: string | readonly string[]) {
+async function fixture(
+	createArtifact = false,
+	outputs?: readonly string[],
+	sourceFile?: string | readonly string[],
+	automation?: AutomationAuthority,
+	interactiveTextFamilies?: ReadonlySet<string>,
+) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
 	settings.projects = [];
@@ -241,6 +251,8 @@ async function fixture(createArtifact = false, outputs?: readonly string[], sour
 		const family = task?.id ?? "family";
 		const provision = !opened.has(family);
 		const durable = createManagedDesktopProject({
+			automation,
+			interactiveTextFamilies,
 			entries,
 			directory,
 			executionMode: "sandbox",
@@ -2236,6 +2248,47 @@ function mobileLink(runtime: DesktopRuntimeHost, cwd: string) {
 	};
 }
 
+it("手机按显式交互授权发起受管文本，桌面批准文件后手机读回并续问，撤权后不再发送", async () => {
+	const families = new Set(["family"]);
+	const { workspace: cwd, open, calls, lease } = await fixture(true, undefined, undefined, undefined, families);
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "sample" });
+	const runtime = open(cwd, directory);
+	families.clear();
+	await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (request) => {
+			approvals.push(request.resolvedTarget!);
+			return "allow_once";
+		}),
+	);
+	const connect = mobileLink(runtime, cwd);
+	const phone = await connect();
+	await phone.request("session.open");
+	expect(await phone.request("session.prompt", { text: "mobile create" })).toEqual({ accepted: true });
+	await expect.poll(() => runtime.getMessages("family").length, { timeout: 10000 }).toBe(4);
+	await expect.poll(() => runtime.getState("family").isStreaming).toBe(false);
+	expect(approvals).toEqual([join(cwd, "answer.txt")]);
+	expect(await readFile(join(cwd, "answer.txt"), "utf8")).toBe("generated");
+	await phone.disconnect();
+	const second = await connect();
+	await second.request("session.open");
+	expect(readTranscriptEntries(await second.request("session.history"))).toMatchObject([
+		{ kind: "user", text: "mobile create" },
+		{ kind: "assistant", toolCalls: [{ isError: false }] },
+		{ kind: "assistant", text: "result-2" },
+	]);
+	expect(await second.request("session.prompt", { text: "mobile follow-up" })).toEqual({ accepted: true });
+	await expect.poll(() => runtime.getMessages("family").length, { timeout: 10000 }).toBe(6);
+	expect(calls[2]).toContain("result-2");
+	lease.abort();
+	await expect(second.request("session.prompt", { text: "retired" })).rejects.toThrow();
+	expect(calls).toHaveLength(3);
+	await second.disconnect();
+}, 45000);
+
 it("手机断开期间桌面批准一次，重连取回工具结果，冷重提不补写", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);
 	const directory = join(cwd, ".tengen", "sessions");
@@ -2532,6 +2585,239 @@ it("手机离线首屏只取授权尾页，原游标可回看，撤权不降级�
 	await expect(request("session.open", key)).rejects.toThrow();
 	await expect(request("session.history", key, { limit: 2 })).rejects.toThrow(/unverified|unavailable/i);
 	denied.mockRestore();
+}, 30000);
+
+async function automationFixture(createFile = false, authorizeCreate = createFile) {
+	const permission = new AbortController();
+	const authorized = new Set<string>();
+	const f = await fixture(createFile, undefined, undefined, ({ task }) =>
+		authorized.has(task.id)
+			? {
+					family: "family",
+					executionMode: "full-access",
+					signal: permission.signal,
+					createFile: authorizeCreate ? "answer.txt" : undefined,
+				}
+			: undefined,
+	);
+	const cwd = f.workspace;
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	settings.projects.push({ path: cwd, name: "automation" });
+	const runtime = f.open(cwd, directory);
+	const conversations = new conversationServices.DesktopConversationService(runtime);
+	const getter = vi.spyOn(conversationServices, "getDesktopConversationService").mockReturnValue(conversations);
+	onTestFinished(() => getter.mockRestore());
+	const scheduler = new SchedulerService({
+		getRuntime: () => runtime,
+		syncTask() {},
+		unscheduleTask() {},
+		isKnownProject: async (project) => settings.projects.some((item) => item.path === project),
+		sameProjectPath: (a, b) => a === b,
+		conversationCwd: cwd,
+	});
+	async function create(path?: string | null) {
+		const task = await scheduler.createTask({
+			name: "automation",
+			prompt: "authorized report",
+			model: { key: "local/offline" },
+			enabled: true,
+			schedule: { kind: "daily", hour: 9, minute: 0 },
+			runTarget:
+				path === undefined
+					? { mode: "new-session", projectCwd: cwd }
+					: { mode: "same-session", projectCwd: cwd, sessionPath: path },
+		});
+		authorized.add(task.id);
+		return task.id;
+	}
+	return { ...f, cwd, directory, runtime, scheduler, create, permission, authorized };
+}
+
+it("受管自动化公开运行记录不能让同内容的普通提交抢先领取执行权", async () => {
+	const { scheduler, create, runtime, preparePrompt, calls } = await automationFixture();
+	const id = await create();
+	let submitted: PromiseSettledResult<unknown>[] | undefined;
+	let finished = false;
+	preparePrompt(async () => {
+		if (finished) return;
+		finished = true;
+		const [record] = await scheduler.getHistory(id);
+		const duplicate = {
+			text: record.prompt,
+			modelKey: "local/offline",
+			messageId: record.id,
+			metadata: { unattended: true, automationTaskId: id },
+		};
+		submitted = await Promise.allSettled([
+			runtime.prompt("family", duplicate),
+			runtime.promptWhenAvailable("family", duplicate, new AbortController().signal),
+		]);
+	});
+	await scheduler.runNow(id);
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.completedAt, { timeout: 10000 }).toBeTruthy();
+	expect(submitted).toMatchObject([
+		{ status: "rejected", reason: { message: "Untrusted automation submission" } },
+		{ status: "rejected", reason: { message: "Untrusted automation submission" } },
+	]);
+	expect((await scheduler.getHistory(id))[0]?.status).toBe("success");
+	expect(calls).toHaveLength(1);
+}, 20000);
+
+it("受管自动化首次运行中止后重用已落盘的原会话，不新建第二个写者", async () => {
+	const { scheduler, create, runtime, calls, pauseStream } = await automationFixture();
+	const id = await create(null);
+	pauseStream(true);
+	await scheduler.runNow(id);
+	await expect.poll(() => calls.length, { timeout: 10000 }).toBe(1);
+	await scheduler.abort(id);
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.status, { timeout: 8000 }).toBe("aborted");
+	const path = runtime.getSessionPath("family");
+	expect(path).toBeTruthy();
+	expect((await scheduler.getTask(id)).runTarget).toMatchObject({ sessionPath: path });
+	pauseStream(false);
+	await scheduler.runNow(id);
+	await expect
+		.poll(() => scheduler.getHistory(id), { timeout: 10000 })
+		.toMatchObject([
+			{ status: "success", responsePreview: "result-2", sessionPath: path },
+			{ status: "aborted", sessionPath: path },
+		]);
+	expect(calls).toHaveLength(2);
+}, 30000);
+
+it("受管自动化等待提交期间改绑任务不签发旧请求，也不回写旧路径", async () => {
+	const { scheduler, create, calls, preparePrompt, cwd } = await automationFixture();
+	const id = await create(null);
+	const next = join(cwd, "other");
+	await mkdir(next);
+	settings.projects.push({ path: next, name: "another" });
+	const target = { mode: "same-session" as const, projectCwd: next, sessionPath: null };
+	preparePrompt(async () => {
+		await scheduler.updateTask(id, { runTarget: target });
+	});
+	await scheduler.runNow(id);
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.status, { timeout: 10000 }).toBe("failed");
+	expect((await scheduler.getTask(id)).runTarget).toEqual(target);
+	expect(calls).toHaveLength(0);
+}, 20000);
+
+it("受管自动化准备期间释放旧会话并重开同路径，新进程槽不继承授权", async () => {
+	const { scheduler, create, calls, preparePrompt, runtime, cwd } = await automationFixture();
+	const id = await create(null);
+	let replaced = false;
+	preparePrompt(async () => {
+		const sessionPath = runtime.getSessionPath("family")!;
+		await runtime.disposeSession("family");
+		await runtime.createConversation({ cwd, sessionPath, executionMode: "sandbox" });
+		replaced = true;
+	});
+	await scheduler.runNow(id);
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.completedAt, { timeout: 10000 }).toBeTruthy();
+	expect(replaced).toBe(true);
+	expect((await scheduler.getHistory(id))[0].status).toBe("failed");
+	expect(calls).toHaveLength(0);
+}, 20000);
+
+it("受管自动化未获文件预授权不得落盘或请求页面代批", async () => {
+	const { scheduler, create, cwd, calls } = await automationFixture(true, false);
+	const id = await create();
+	await scheduler.runNow(id);
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.completedAt, { timeout: 10000 }).toBeTruthy();
+	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("failed");
+	expect((await scheduler.getHistory(id))[0]).toMatchObject({ status: "failed", responsePreview: "" });
+}, 20000);
+
+it("受管自动化在独立会话静默推理时硬撤权，中止原请求并保持沙盒", async () => {
+	const { scheduler, create, runtime, permission, calls, pauseStream } = await automationFixture();
+	const id = await create();
+	pauseStream(true);
+	await scheduler.runNow(id);
+	await expect.poll(() => calls.length, { timeout: 10000 }).toBe(1);
+	expect(runtime.getState("family").executionMode).toBe("sandbox");
+	permission.abort();
+	await expect.poll(async () => (await scheduler.getHistory(id))[0]?.status, { timeout: 8000 }).toBe("failed");
+	await expect.poll(() => runtime.getState("family").isStreaming).toBe(false);
+	pauseStream(false);
+	expect((await runtime.prompt("family", { text: "interactive" })).status).toBe("completed");
+	expect(calls).toHaveLength(2);
+}, 25000);
+
+it("取消等待用户对话的受管自动化，不取消用户轮次也不补发", async () => {
+	const { scheduler, create, runtime, cwd, calls, pauseStream } = await automationFixture();
+	const conversation = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	await conversation.prompt("seed");
+	const id = await create(conversation.sessionPath);
+	pauseStream(true);
+	const active = conversation.prompt("still mine");
+	try {
+		await expect.poll(() => calls.length).toBe(2);
+		await scheduler.runNow(id);
+		await expect.poll(async () => (await scheduler.getHistory(id))[0]?.status, { timeout: 10000 }).toBe("running");
+		await scheduler.abort(id);
+		await expect.poll(async () => (await scheduler.getHistory(id))[0]?.status, { timeout: 8000 }).toBe("aborted");
+		expect(runtime.getState("family").isStreaming).toBe(true);
+	} finally {
+		await runtime.abort("family");
+	}
+	expect((await active).status).toBe("cancelled");
+	expect(calls).toHaveLength(2);
+}, 25000);
+
+it("受管自动化首次绑定、新建产物与原会话续跑只授予单轮，手动输入不能复用授权", async () => {
+	const { runtime, scheduler, create, cwd, calls, authorized, open, directory } = await automationFixture(true);
+	const id = await create(null);
+	await scheduler.runNow(id);
+	const history = () => scheduler.getHistory(id);
+	await expect.poll(async () => (await history())[0]?.completedAt, { timeout: 10000 }).toBeTruthy();
+	const [first] = await history();
+	expect(first, first.error).toMatchObject({ status: "success", responsePreview: "result-2" });
+	expect((await scheduler.getTask(id)).runTarget).toMatchObject({ sessionPath: first.sessionPath });
+	expect(await readFile(join(cwd, "answer.txt"), "utf8")).toBe("generated");
+	expect(runtime.getState("family").executionMode).toBe("sandbox");
+	await expect(
+		runtime.prompt("family", {
+			text: "fake",
+			modelKey: "local/offline",
+			messageId: "forged",
+			metadata: { unattended: true, automationTaskId: id },
+		}),
+	).rejects.toThrow();
+	expect(calls).toHaveLength(2);
+	await scheduler.runNow(id);
+	await expect
+		.poll(history, { timeout: 10000 })
+		.toMatchObject([{ status: "success", responsePreview: "result-3" }, { id: first.id }]);
+	authorized.delete(id);
+	await scheduler.runNow(id);
+	await expect.poll(async () => (await history())[0]?.status).toBe("failed");
+	expect(calls).toHaveLength(3);
+	expect((await runtime.prompt("family", { text: "ordinary" })).status).toBe("completed");
+	expect(calls).toHaveLength(4);
+	const ids = runtime
+		.getSessionView("family")
+		.readDocument()
+		.entries.map((entry) => entry.id);
+	expect(ids.length).toBeGreaterThanOrEqual(8);
+	expect(ids.every((id) => typeof id === "string" && id.length > 0)).toBe(true);
+	await runtime.close();
+	const output = join(cwd, "answer.txt");
+	await rename(output, join(cwd, "saved.txt"));
+	const next = open(cwd, directory);
+	const cold = await next.createConversation({ cwd, executionMode: "sandbox", sessionPath: first.sessionPath });
+	expect(cold.readDocument().entries.map((entry) => entry.id)).toEqual(ids);
+	await expect(
+		next.promptWhenAvailable("family", {
+			text: first.prompt,
+			modelKey: "local/offline",
+			messageId: first.id,
+			metadata: { unattended: true, automationTaskId: id },
+		}),
+	).rejects.toThrow("Untrusted automation submission");
+	expect(existsSync(output)).toBe(false);
+	expect(calls).toHaveLength(4);
 }, 30000);
 
 it("镜像读取隔离历史、跟踪桌面新轮次并中止，重开和 Scheduler 拒绝均不重复派发", async () => {

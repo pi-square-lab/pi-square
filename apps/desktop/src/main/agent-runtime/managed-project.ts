@@ -11,11 +11,15 @@ import { captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resou
 import type { SessionConfig } from "@tengen/runtime-core";
 import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
+import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 
 /** 仅显式装配的受管项目；不会从窗口、会话内容或设置文件选择可执行入口。 */
 export function createManagedDesktopProject(
 	options: CliTextOptions & {
+		automation?: AutomationAuthority;
+		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
+		interactiveTextFamilies?: ReadonlySet<string>;
 		readApproval?: { title: string; message: string };
 		createApproval?: { title: string; message: string };
 		batch?: {
@@ -31,6 +35,9 @@ export function createManagedDesktopProject(
 	if (options.executionMode !== "sandbox") throw new Error("Expected sandbox project");
 	const { directory, entries } = options;
 	const batch = options.batch && structuredClone(options.batch);
+	const interactive = new Set(options.interactiveTextFamilies);
+	if (interactive.size && (batch || options.singleDispatch || [...interactive].some((id) => !options.leases.has(id))))
+		throw new Error("Invalid interactive text binding");
 	if (batch) {
 		const tmp = join(options.scope.cwd, ".tmp");
 		const expected = createCodingAgentRuntimeSessionSelection({
@@ -59,6 +66,8 @@ export function createManagedDesktopProject(
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
 	const selectedModel = `${options.model.provider}/${options.model.id}`;
+	if (options.automation && (batch || options.singleDispatch || options.projectRead))
+		throw new Error("Unsupported managed automation policy");
 	const description = options.readApproval && { ...options.readApproval };
 	if (binding.inputs.length && (!description?.title.trim() || !description.message.trim()))
 		throw new Error("Missing read approval description");
@@ -69,6 +78,13 @@ export function createManagedDesktopProject(
 	let drained = Promise.resolve();
 	const closing = new AbortController();
 	const canAccessDurable = (id: string) => !closing.signal.aborted && binding.canAccessDurable(id);
+	const automation =
+		options.automation &&
+		bindAutomation(options.automation, selectedModel, {
+			resolveScope: binding.resolveScope,
+			outputs: binding.outputs,
+			canAccessDurable,
+		});
 	function finished() {
 		readers--;
 	}
@@ -137,7 +153,29 @@ export function createManagedDesktopProject(
 						isDeepStrictEqual(config.env, batch.env),
 				}
 			: undefined,
-		acceptsAgent: (selection) => !!batch && isDeepStrictEqual(selection, batch.agent),
+		automation,
+		allowsTextInteraction: (id) => interactive.has(id) && canAccessDurable(id),
+		acceptsAgent(selection, scope) {
+			if (batch) return isDeepStrictEqual(selection, batch.agent);
+			if (!selection.sessionConfiguration || !canAccessDurable(scope.family)) return false;
+			const config = Object.fromEntries(
+				Object.entries(selection.sessionConfiguration).filter(([, value]) => value !== undefined),
+			);
+			// 只接受宿主显式选择的固定文本配置。完整交互、Team、插件工具和动态 Skill 不得降级执行。
+			return (
+				Object.keys(selection).every((key) => key === "id" || key === "sessionConfiguration") &&
+				(automation ? ["project", "automation"] : interactive.has(scope.family) ? ["project"] : []).some(
+					(scenario) =>
+						isDeepStrictEqual(config, {
+							sessionId: scope.family,
+							scenario,
+							agentMode: "work",
+							enableBackgroundTasks: false,
+							includeAgentSkills: false,
+						}),
+				)
+			);
+		},
 		describeApproval(item) {
 			if (item.revision !== revision) return undefined;
 			const output = binding.outputs.find(({ target }) => target === item.target);
@@ -175,7 +213,7 @@ export function createManagedDesktopProject(
 				workerCount: options.workerCount,
 				workerInput: binding.workerInput,
 				hostInput: binding.hostInput,
-				interactions,
+				interactions: automation ? { ...interactions, "turn.verify": automation.verify } : interactions,
 			});
 			return {
 				...group,

@@ -121,6 +121,15 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		this.project.assertBatchSelection(sessionId, sourcePath, modelKey, skillName);
 	}
 
+	allowsManagedTextInteraction(sessionId: string) {
+		return this.project?.allowsTextInteraction(sessionId) === true;
+	}
+
+	/** 仅供主进程 Scheduler；不经 IPC 暴露给消息发送者。 */
+	managedAutomationFor(cwd: string) {
+		return this.project?.automationFor(cwd);
+	}
+
 	managedHistorySignal(sessionId: string) {
 		return this.project?.historySignal?.(sessionId);
 	}

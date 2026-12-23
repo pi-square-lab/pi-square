@@ -146,7 +146,8 @@ export class DesktopConversationService {
 	private readonly autoTitleScheduledSessions = new Set<string>();
 
 	constructor(
-		private readonly runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "resolveManagedSession">>,
+		private readonly runtime: RuntimeHost &
+			Partial<Pick<DesktopRuntimeHost, "resolveManagedSession" | "allowsManagedTextInteraction">>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
 			Partial<Pick<ConversationOwnershipCatalogPort, "getOwner" | "onClaim">>,
 		private readonly ensureOwnershipReady?: () => Promise<void>,
@@ -232,6 +233,16 @@ export class DesktopConversationService {
 			// 绑定的 Agent：新建取渲染层传入的身份，恢复取会话目录旁挂的记录。
 			// 能力白名单在这里由主进程查表折算，渲染层始终只经手身份。
 			const agentProfile = await trace.measure("resolve-agent-profile", () => this.resolveBoundAgentProfile(config));
+			const textInteraction =
+				source === "interactive" &&
+				kind === "other" &&
+				!agentProfile &&
+				config?.sessionId &&
+				config.sessionPath &&
+				!config.sessionPath.toLowerCase().endsWith(".jsonl") &&
+				config.enableBackgroundTasks !== true &&
+				this.runtime.allowsManagedTextInteraction?.(config.sessionId) &&
+				(await this.runtime.resolveManagedSession?.(config.sessionPath))?.id === config.sessionId;
 			const resolvedConfig = await trace.measure("resolve-config", () =>
 				resolveDesktopSessionConfig(
 					agentProfile
@@ -243,6 +254,7 @@ export class DesktopConversationService {
 						: config,
 					kind,
 					source,
+					textInteraction ? "managed-text" : undefined,
 				),
 			);
 			const result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
@@ -360,6 +372,7 @@ export class DesktopConversationService {
 			{
 				cwd: header.cwd,
 				...(managed?.agentId && { sessionId: managed.id, agent: { id: managed.agentId } }),
+				...(managed && source === "automation" && { includeAgentSkills: false }),
 				sessionPath: absolutePath,
 				executionMode,
 			},

@@ -70,6 +70,8 @@ export async function resolveDesktopSessionConfig(
 	config: DesktopCodingAgentSessionConfig | undefined,
 	kind: DesktopSessionKind,
 	source: DesktopConversationSource,
+	// 只由服务按已核验的受管路径选取，不能由窗口或普通 SessionConfig 指定。
+	profile?: "managed-text",
 ): Promise<ResolvedDesktopSessionConfig> {
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
@@ -87,8 +89,9 @@ export async function resolveDesktopSessionConfig(
 	const isConversation = kind === "conversation";
 	const scenario: ConversationScenario = config?.scenario ?? (isConversation ? "conversation" : "project");
 	const desktopConfig = await readDesktopConfig();
-	const enableBackgroundTasks = source === "interactive" && scenario !== "batch";
-	const includeAgentSkills = config?.includeAgentSkills ?? desktopConfig.experimental?.agentSkills !== false;
+	const enableBackgroundTasks = source === "interactive" && scenario !== "batch" && profile !== "managed-text";
+	const includeAgentSkills =
+		config?.includeAgentSkills ?? (profile !== "managed-text" && desktopConfig.experimental?.agentSkills !== false);
 	const appendSystemPrompt =
 		isConversation && desktopConfig.experimental?.tengenCli === true
 			? config?.appendSystemPrompt

@@ -49,7 +49,7 @@ vi.mock("./task-storage.js", () => ({
 	},
 }));
 
-import { executeTask, isTaskRunning, shutdownSchedulerTaskExecutor } from "./task-executor.js";
+import { abortTask, executeTask, isTaskRunning, shutdownSchedulerTaskExecutor } from "./task-executor.js";
 
 interface FakeRuntimeOptions {
 	readonly outcome?: RuntimeTurnPromptOutcome;
@@ -275,6 +275,31 @@ describe("automation task executor", () => {
 		expect(mocks.openSession).toHaveBeenCalledWith("C:/sessions/bound.jsonl", "sandbox", "automation");
 		expect(runtime.renameSessionById).not.toHaveBeenCalled();
 		expect(calls).toEqual(["prompt:full-access:default"]);
+		expect(state()).toEqual({ executionMode: "sandbox", permissionMode: "plan" });
+	});
+
+	it("取消等待中的自动化时不打断用户的在途轮次", async () => {
+		const { runtime, state, calls } = fakeRuntime({ executionMode: "sandbox", permissionMode: "plan" });
+		let subscribed!: () => void;
+		const waiting = new Promise<void>((resolve) => {
+			subscribed = resolve;
+		});
+		let streaming = true;
+		runtime.getState.mockImplementation(() => ({ isStreaming: streaming, executionMode: "sandbox" }));
+		runtime.subscribe.mockImplementation(() => {
+			subscribed();
+			return () => {};
+		});
+		runtime.abort.mockImplementation(async () => {
+			streaming = false;
+		});
+		const execution = executeTask(task(), runtime, { trigger: "manual" });
+		await waiting;
+		await abortTask("task-1");
+		await execution;
+		expect(mocks.records.at(-1)?.status).toBe("aborted");
+		expect(streaming).toBe(true);
+		expect(calls).toEqual([]);
 		expect(state()).toEqual({ executionMode: "sandbox", permissionMode: "plan" });
 	});
 

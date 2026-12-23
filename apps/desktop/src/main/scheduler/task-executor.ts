@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import { CODING_AGENT_UNATTENDED_TURN_METADATA_KEY } from "@tengen/coding-agent/function-extensions";
 import {
 	CODING_AGENT_PERMISSION_MODE_SET,
@@ -8,6 +9,8 @@ import type { PromptRequest, RuntimeHost, SessionExecutionMode } from "@tengen/r
 import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepare.js";
 import type { AutomationSuspendReason, ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 import { formatScheduleSessionName } from "../../shared/scheduled-session.js";
+import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
+import type { ManagedAutomation } from "../agent-runtime/durable-automation.js";
 import { recordAutomationRunStarted } from "../app-monitor/app-monitor-service.js";
 import {
 	type DesktopConversationSession,
@@ -22,7 +25,7 @@ import { getDesktopModelSettingsService } from "../models/model-settings-host.js
 import { recordSessionAttention } from "../notifications/index.js";
 import { sameProjectPath } from "../projects/project-path.js";
 import { notifyAutomationFinished } from "./automation-notifier.js";
-import { generateId, updateTask, updateTaskLastRun, writeRecord } from "./task-storage.js";
+import { generateId, loadTasks, updateTask, updateTaskLastRun, writeRecord } from "./task-storage.js";
 
 const log = getAppLogger("scheduler");
 
@@ -31,6 +34,7 @@ const BUSY_POLL_MS = 2_000;
 
 interface ExecutingTask {
 	sessionId?: string;
+	ownsKernelPrompt?: boolean;
 	runtime: RuntimeHost;
 	readonly controller: AbortController;
 }
@@ -107,7 +111,41 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 			throw new Error(mainT(`automation:suspended.${invalidTarget}`));
 		}
 
-		const session = await acquireSession(task);
+		const host: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "managedAutomationFor" | "resolveManagedSession">> =
+			runtime;
+		const target = task.runTarget;
+		let expectedTask = task;
+		const boundPath = target.mode === "same-session" ? target.sessionPath : undefined;
+		const policy = boundPath?.toLowerCase().endsWith(".jsonl")
+			? undefined
+			: host.managedAutomationFor?.(target.projectCwd);
+		const managed = policy?.prepare(
+			{ task, recordId: record.id, trigger: options.trigger },
+			executing.controller.signal,
+			async () => {
+				const current = (await loadTasks()).find((item) => item.id === task.id);
+				return (
+					isDeepStrictEqual(current, expectedTask) &&
+					!!record.sessionPath &&
+					!(await findInvalidTarget(expectedTask)) &&
+					(await getDesktopConversationService().isUserSession(record.sessionPath))
+				);
+			},
+		);
+		if (managed && boundPath && (await host.resolveManagedSession?.(boundPath))?.id !== managed.family)
+			throw new Error("Invalid automation session target");
+		if (managed && !boundPath && runtime.getSessionPath(managed.family))
+			throw new Error("Automation requires a new session");
+		managed?.signal.throwIfAborted();
+		const session = await acquireSession(task, managed);
+		if (
+			managed &&
+			(session.sessionId !== managed.family ||
+				session.cwd !== target.projectCwd ||
+				(boundPath && session.sessionPath !== boundPath) ||
+				runtime.getSessionPath(session.sessionId) !== session.sessionPath)
+		)
+			throw new Error("Unexpected managed automation session");
 		executing.sessionId = session.sessionId;
 		record = { ...record, sessionId: session.sessionId, sessionPath: session.sessionPath, cwd: session.cwd };
 		recordAutomationRunStarted();
@@ -121,6 +159,12 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 		if (sessionName) await runtime.renameSessionById(session.sessionId, sessionName);
 
 		await writeRecord(record);
+		// 受管库在开会话后就已落盘。先按原任务版本认领，取消后才能在同一族续跑。
+		if (managed && target.mode === "same-session" && target.sessionPath === null) {
+			const bound = await bindCreatedSession(task, session.sessionPath, options);
+			if (!bound) throw new Error("Automation target changed before submission");
+			expectedTask = bound;
+		}
 		emitTaskEvent({
 			type: "task.started",
 			taskId: task.id,
@@ -134,12 +178,15 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 			mode: task.runTarget.mode,
 		});
 
-		// 绑定会话里用户可能正在聊天：排在当前这一轮之后，不打断也不跳过。
-		await waitForSessionIdle(runtime, session.sessionId, executing.controller.signal);
-		const outcome = await withUnattendedSessionModes(runtime, session.sessionId, async () =>
-			runtime.prompt(session.sessionId, await buildPromptRequest(task)),
-		);
-		reply = readLastAssistantText(runtime, session.sessionId);
+		// 受管任务始终由原 Inbox 原子等待与领取，不先探测空闲再改会话模式。
+		const outcome = managed
+			? await managed.submit(await buildPromptRequest(task), (request, signal) =>
+					runtime.promptWhenAvailable(session.sessionId, request, signal),
+				)
+			: await runKernelTask(task, executing, session.sessionId);
+		if (!managed) reply = readLastAssistantText(runtime, session.sessionId);
+		else if (outcome.status === "completed")
+			reply = readManagedReply(runtime, session.sessionId, record.id, outcome.turnId);
 		const completedAt = Date.now();
 		record = {
 			...record,
@@ -150,7 +197,7 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 			responsePreview: reply.slice(0, 500),
 		};
 
-		if (task.runTarget.mode === "same-session" && task.runTarget.sessionPath === null) {
+		if (!managed && task.runTarget.mode === "same-session" && task.runTarget.sessionPath === null) {
 			await bindCreatedSession(task, session.sessionPath, options);
 		}
 	} catch (error) {
@@ -214,26 +261,45 @@ async function suspendTask(
 	if (updated) options.onTaskChanged?.(updated);
 }
 
-async function bindCreatedSession(
-	task: ScheduledTask,
-	sessionPath: string,
-	options: ExecuteTaskOptions,
-): Promise<void> {
-	// 会话文件在首轮回复后才落盘；没落盘就保持未绑定，下次再新建，避免绑定到不存在的文件。
+async function bindCreatedSession(task: ScheduledTask, sessionPath: string, options: ExecuteTaskOptions) {
 	if (!existsSync(sessionPath)) return;
-	const updated = await updateTask(task.id, (current) =>
-		current.runTarget.mode === "same-session" && current.runTarget.sessionPath === null
-			? { ...current, runTarget: { ...current.runTarget, sessionPath } }
-			: current,
-	);
-	if (updated) options.onTaskChanged?.(updated);
+	let bound: ScheduledTask | undefined;
+	await updateTask(task.id, (current) => {
+		if (
+			current.runTarget.mode !== "same-session" ||
+			current.runTarget.sessionPath !== null ||
+			!isDeepStrictEqual(current, task)
+		)
+			return current;
+		bound = { ...current, runTarget: { ...current.runTarget, sessionPath } };
+		return bound;
+	});
+	if (bound) options.onTaskChanged?.(bound);
+	return bound;
 }
 
-async function acquireSession(task: ScheduledTask): Promise<DesktopConversationSession> {
+async function runKernelTask(task: ScheduledTask, executing: ExecutingTask, id: string) {
+	const { runtime, controller } = executing;
+	await waitForSessionIdle(runtime, id, controller.signal);
+	const request = await buildPromptRequest(task);
+	controller.signal.throwIfAborted();
+	return withUnattendedSessionModes(runtime, id, async () => {
+		controller.signal.throwIfAborted();
+		executing.ownsKernelPrompt = true;
+		try {
+			return await runtime.prompt(id, request);
+		} finally {
+			executing.ownsKernelPrompt = false;
+		}
+	});
+}
+
+async function acquireSession(task: ScheduledTask, managed?: ManagedAutomation): Promise<DesktopConversationSession> {
 	const conversations = getDesktopConversationService();
 	const { runTarget } = task;
 	const kind = isConversationCwd(runTarget.projectCwd) ? "conversation" : "other";
 	if (runTarget.mode === "same-session" && runTarget.sessionPath) {
+		if (managed) return conversations.openSession(runTarget.sessionPath, "sandbox", "automation");
 		// 以会话平时的执行模式打开，自动化这一轮再临时切到完全访问，结束后还原。
 		const config = await readDesktopConfig();
 		const preferred: SessionExecutionMode = config.defaultExecutionMode === "sandbox" ? "sandbox" : "full-access";
@@ -247,7 +313,8 @@ async function acquireSession(task: ScheduledTask): Promise<DesktopConversationS
 	return await conversations.createSession(
 		{
 			cwd: runTarget.projectCwd,
-			executionMode: "full-access",
+			...(managed ? { sessionId: managed.family, includeAgentSkills: false } : {}),
+			executionMode: managed ? "sandbox" : "full-access",
 			agentMode: "work",
 			// 每次新建的会话只为这一轮存在，用 automation 场景：不提供提问与计划模式。
 			// 「开启一个新会话」之后用户也会在里面手动聊天，保留普通场景，靠单轮否决兜底。
@@ -330,6 +397,25 @@ async function withUnattendedSessionModes<T>(
 	}
 }
 
+// 后续用户轮次可能已接棒，绝不能从会话尾部猜测通知正文，或用正常模型结束掩盖失败的文件操作。
+function readManagedReply(runtime: RuntimeHost, sessionId: string, messageId: string, turnId?: string): string {
+	if (!turnId) throw new Error("Missing automation turn");
+	let owned = false;
+	let reply: string | undefined;
+	for (const entry of runtime.getFullHistory(sessionId)) {
+		if (entry.type !== "message" || entry.turnId !== turnId) continue;
+		const message = entry.message;
+		if (message.role === "user") {
+			if (owned || entry.messageId !== messageId) throw new Error("Unexpected automation input");
+			owned = true;
+		} else if (message.role === "toolResult" && message.isError) throw new Error("Automation operation failed");
+		else if (message.role === "assistant" && message.stopReason === "stop")
+			reply = message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
+	}
+	if (!owned || reply === undefined) throw new Error("Unconfirmed automation reply");
+	return reply;
+}
+
 function readLastAssistantText(runtime: RuntimeHost, sessionId: string): string {
 	try {
 		const messages = runtime.getMessages(sessionId);
@@ -354,7 +440,7 @@ export async function abortTask(taskId: string): Promise<boolean> {
 	const executing = executingTasks.get(taskId);
 	if (!executing) return false;
 	executing.controller.abort();
-	if (executing.sessionId) await executing.runtime.abort(executing.sessionId).catch(() => {});
+	if (executing.ownsKernelPrompt && executing.sessionId) await executing.runtime.abort(executing.sessionId);
 	return true;
 }
 

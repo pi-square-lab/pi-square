@@ -20,6 +20,7 @@ import type {
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
 import { getAppLogger } from "../logger.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-approvals.js";
+import type { bindAutomation } from "./durable-automation.js";
 
 /** 仅受信宿主可注入，Main 不引入 Pi、SQLite 或生产凭证。 */
 export interface DesktopDurableProject
@@ -34,6 +35,8 @@ export interface DesktopDurableProject
 		| "canAccessDurable"
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
+	automation?: ReturnType<typeof bindAutomation>;
+	allowsTextInteraction?(family: string): boolean;
 	/** 仅用于单任务专属进程组，严格匹配批次的选项与私有临时目录。 */
 	batch?: {
 		family: string;
@@ -51,7 +54,7 @@ export interface DesktopDurableProject
 		handlers: DurableHandlers,
 	): Pick<
 		ReturnType<typeof createDurableProcesses>,
-		"start" | "backend" | "activeFamilies" | "workerStatus" | "resolveApproval" | "close"
+		"start" | "backend" | "activeFamilies" | "workerStatus" | "resolveApproval" | "hostConnection" | "close"
 	>;
 	describeApproval?: DesktopApprovalBinding["describe"];
 }
@@ -163,7 +166,16 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			await starting;
 			if (!request.sessionPath && destination(request.sessionId!) !== "durable")
 				throw new Error("Invalid Desktop session binding");
-			return controller.backend.createAssembly(request);
+			const assembly = await controller.backend.createAssembly(request);
+			if (!project.automation) return assembly;
+			const { corePorts, lifecycle } = assembly;
+			return {
+				...assembly,
+				corePorts: {
+					...corePorts,
+					turnControl: project.automation.guard(lifecycle.sessionId, corePorts.turnControl),
+				},
+			};
 		},
 	};
 	let mixed: ReturnType<typeof createMixedSessionDirectory>;
@@ -363,6 +375,12 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				: [];
 		},
 		historySignal: project.historySignal,
+		allowsTextInteraction: (id: string) => !!scopeFor(id) && project.allowsTextInteraction?.(id) === true,
+		automationFor(projectCwd: string) {
+			const policy = project.automation;
+			if (!sameProject(projectCwd) || !policy) return undefined;
+			return { prepare: policy.prepare.bind(null, controller.hostConnection) };
+		},
 		batchDirectory(id: string, workspace: string, parent: string) {
 			if (!project.batch) return parent;
 			if (
