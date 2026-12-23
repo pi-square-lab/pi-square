@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
+import { atomicWriteFileAsync } from "@tengen/toolkit/atomic-write";
 import type { AutomationSessionLink, ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 import { type LegacyMigrationContext, type LegacyScheduledTask, migrateLegacyTask } from "./automation-migration.js";
 
@@ -214,8 +215,8 @@ export async function loadRecords(taskId: string): Promise<TaskExecutionRecord[]
 
 /** 新建或覆盖一条记录（按 record.id 定位文件）。 */
 export async function writeRecord(record: TaskExecutionRecord): Promise<void> {
-	await mkdir(getTaskRecordsDir(record.taskId), { recursive: true });
-	await writeAtomic(getRecordFilePath(record), `${JSON.stringify(encodeRecordPaths(record))}\n`);
+	// 终态替换可能遇到 Windows 短暂占用。只重试原子改名，不重新执行已结束的任务。
+	await atomicWriteFileAsync(getRecordFilePath(record), `${JSON.stringify(encodeRecordPaths(record))}\n`);
 }
 
 export async function deleteTaskRecords(taskId: string): Promise<void> {
