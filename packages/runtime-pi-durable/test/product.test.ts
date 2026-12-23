@@ -301,6 +301,41 @@ const render: RuntimeToolDefinition = {
 		throw new Error("Unexpected unmanaged call");
 	},
 };
+it.each([true, false])("受管操作取消是否同时停止当前轮次取决于产品指示：%s", async (stopTurn) => {
+	const run = await create(
+		(n) => (n === 1 ? answer("stop", "render") : answer("done")),
+		() => ({ tools: new Map([[render.name, render]]) }),
+		{
+			operations: {
+				subject: "user",
+				tools: [
+					{
+						name: render.name,
+						description: render.description,
+						target: "v1",
+						parameters: render.inputSchema,
+						stopTurnOnCancel: stopTurn,
+					},
+				],
+				async start({ operationId }) {
+					return { operationId, status: "cancelled" };
+				},
+				async get() {
+					throw new Error("Unexpected recovery");
+				},
+				async cancel() {
+					throw new Error("Already stopped");
+				},
+			},
+		},
+	);
+	expect((await run.session.prompt({ text: "run" })).status).toBe(stopTurn ? "cancelled" : "completed");
+	expect(run.calls).toHaveLength(stopTurn ? 1 : 2);
+	expect(run.session.readMessages()).toContainEqual(
+		expect.objectContaining({ role: "toolResult", toolName: "render", isError: true }),
+	);
+});
+
 it("未加载的同名占位工具不授权受管物理操作", async () => {
 	let starts = 0;
 	const run = await create(

@@ -151,7 +151,7 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!turn || !!disclosure,
+					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
@@ -201,6 +201,7 @@ function serve(
 									target,
 									description: definition.description,
 									parameters: definition.inputSchema,
+									stopTurnOnCancel: text?.fileHookTool === definition.name,
 								})),
 								start: (key, input) =>
 									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
@@ -222,6 +223,7 @@ function serve(
 									!!text &&
 									!batch &&
 									!progressive &&
+									!text.fileHookDigest &&
 									automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
 								);
 							return Object.keys(input).every(

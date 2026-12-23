@@ -132,6 +132,7 @@ async function fixture(
 	interactiveSkills?: (family: string) => readonly Skill[],
 	submitHook?: { skill: Skill; program: string },
 	progressiveTools?: true,
+	toolHooks?: Parameters<typeof createManagedDesktopProject>[0]["toolHooks"],
 ) {
 	const workspace = await mkdtemp(join(root, "project-"));
 	settings.workspacePath = workspace;
@@ -261,6 +262,7 @@ async function fixture(
 			interactiveTextFamilies,
 			interactiveSkills,
 			progressiveTools,
+			toolHooks,
 			submitHook: submitHook && { ...submitHook, family, provision },
 			entries,
 			directory,
@@ -573,6 +575,188 @@ it("a failed request after managed search cannot restore visibility from history
 	expect(offered(calls[2])).toEqual(["tool_search"]);
 	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
 }, 25000);
+
+async function fileHookFixture(before: string, after: string, allow: boolean | "revoke" = true) {
+	const program = (
+		body: string,
+	) => `let input = "";process.stdin.setEncoding("utf8");process.stdin.on("data",c=>input+=c);
+	process.stdin.on("end",()=>{const r=JSON.parse(input);if(r.session_id!=="family"||r.tool_name!=="create_project_file"||!r.tool_use_id)process.exit(3);${body}});`;
+	const f = await fixture(true, undefined, undefined, undefined, new Set(["family"]), undefined, undefined, true, {
+		tool: "create_project_file",
+		PreToolUse: program(before),
+		PostToolUse: program(after),
+		PostToolUseFailure: program(
+			'if(r.hook_event_name!=="PostToolUseFailure"||r.tool_input.content!=="reviewed"||!r.error)process.exit(3); console.error("failure-feedback");process.exit(2);',
+		),
+	});
+	const cwd = f.workspace;
+	const output = join(cwd, "answer.txt");
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	const runtime = f.open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			approvals.push(item.resolvedTarget!);
+			if (allow === "revoke") f.lease.abort();
+			return allow ? "allow_once" : "deny";
+		}),
+	);
+	f.extraCalls.set(1, "tool_search").set(2, "create_project_file");
+	const request = { text: "create", messageId: "file-hook" };
+	return { ...f, cwd, directory, output, runtime, session, approvals, request };
+}
+
+const rewrite = `if(r.hook_event_name!=="PreToolUse"||r.tool_input.content!=="generated")process.exit(3);
+console.log(JSON.stringify({hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"allow",updatedInput:{content:"reviewed"}}}));`;
+
+it("受管工具 Hook 在审批前改参，成功反馈按最终内容生成，重开不重放", async () => {
+	const f = await fileHookFixture(
+		rewrite,
+		'if(r.hook_event_name!=="PostToolUse"||r.tool_input.content!=="reviewed"||r.tool_response.content[0].text!=="created")process.exit(3); console.error("review-feedback");process.exit(2);',
+	);
+	const first = await f.session.prompt(f.request);
+	expect(first.status).toBe("completed");
+	expect(await readFile(f.output, "utf8")).toBe("reviewed");
+	expect(f.approvals).toEqual([f.output]);
+	expect(f.calls[2]).toContain("review-feedback");
+	expect(f.calls[2]).not.toContain("process.stdin");
+	const path = f.session.sessionPath!;
+	await f.runtime.close();
+	await rename(f.output, join(f.cwd, "saved.txt"));
+	const cold = await f
+		.open(f.cwd, f.directory)
+		.createConversation({ cwd: f.cwd, sessionPath: path, executionMode: "sandbox" });
+	expect((await cold.prompt(f.request)).turnId).toBe(first.turnId);
+	expect(f.calls).toHaveLength(3);
+	expect(existsSync(f.output)).toBe(false);
+	expect(f.approvals).toEqual([f.output]);
+}, 25000);
+
+it.each(["deny", "invalid", "error", "stop"])(
+	"受管工具 Hook 前置 %s 不得进入审批或写入",
+	async (kind) => {
+		const before =
+			kind === "stop"
+				? "console.log(JSON.stringify({continue:false}));"
+				: kind === "deny"
+					? 'console.error("private-denial");process.exit(2);'
+					: kind === "invalid"
+						? rewrite.replace('content:"reviewed"', 'content:"reviewed",path:"other.txt"')
+						: "process.exit(1);";
+		const f = await fileHookFixture(before, "");
+		if (kind === "stop") f.extraCalls.set(2, ["create_project_file", "create_project_file"]);
+		const result = await f.session.prompt(f.request);
+		expect(f.approvals).toEqual([]);
+		expect(existsSync(f.output)).toBe(false);
+		if (kind === "stop") {
+			expect(result.status).toBe("cancelled");
+			expect(f.calls).toHaveLength(2);
+			expect(await hookReceipts(f.directory)).toEqual([{ status: "cancelled" }]);
+			expect((await f.session.prompt("next")).status).toBe("completed");
+		} else {
+			expect(f.calls[2]).toContain("failed");
+			expect(f.calls[2]).not.toContain("private-denial");
+		}
+	},
+	15000,
+);
+
+it("受管工具 Hook 的 allow 不替代桌面审批，失败只交付失败反馈", async () => {
+	const f = await fileHookFixture(rewrite, 'console.error("wrong-success");process.exit(2);', false);
+	await f.session.prompt(f.request);
+	expect(f.approvals).toEqual([f.output]);
+	expect(existsSync(f.output)).toBe(false);
+	expect(f.calls[2]).toContain("failure-feedback");
+	expect(f.calls[2]).not.toContain("wrong-success");
+	expect(f.session.readMessages()).toContainEqual(
+		expect.objectContaining({ role: "toolResult", toolName: "create_project_file", isError: true }),
+	);
+}, 15000);
+
+it("受管工具 Hook 在真实文件冲突后仅运行失败分支，不重写现有文件", async () => {
+	const f = await fileHookFixture(rewrite, 'console.error("wrong-success");process.exit(2);');
+	await writeFile(f.output, "existing");
+	await f.session.prompt(f.request);
+	expect(f.calls[2]).toContain("failure-feedback");
+	expect(f.calls[2]).not.toContain("wrong-success");
+	expect(await readFile(f.output, "utf8")).toBe("existing");
+}, 15000);
+
+it("受管工具 Hook 后置阻断不能改写已成功的文件事实", async () => {
+	const f = await fileHookFixture(rewrite, 'console.log(JSON.stringify({decision:"block",reason:"private-block"}));');
+	await f.session.prompt(f.request);
+	expect(await readFile(f.output, "utf8")).toBe("reviewed");
+	expect(f.calls[2]).not.toContain("private-block");
+	expect(f.session.readMessages()).toContainEqual(
+		expect.objectContaining({ role: "toolResult", toolName: "create_project_file", isError: true }),
+	);
+	expect(await hookReceipts(f.directory)).toContainEqual({ status: "succeeded", output: "created" });
+}, 15000);
+
+it("受管工具 Hook 后置停止保留文件，结束本轮且不触发后续推理", async () => {
+	const f = await fileHookFixture(rewrite, 'console.log(JSON.stringify({continue:false,stopReason:"private-stop"}));');
+	expect((await f.session.prompt(f.request)).status).toBe("cancelled");
+	expect(f.calls).toHaveLength(2);
+	expect(await readFile(f.output, "utf8")).toBe("reviewed");
+	expect(await hookReceipts(f.directory)).toContainEqual({ status: "succeeded", output: "created" });
+	expect(JSON.stringify(f.session.readDocument())).not.toContain("private-stop");
+}, 15000);
+
+it("受管工具 Hook 改参后审批中撤权，不接受迟到同意", async () => {
+	const f = await fileHookFixture(rewrite, "", "revoke");
+	await expect(f.session.prompt(f.request)).rejects.toThrow();
+	await f.runtime.close();
+	expect(f.approvals).toEqual([f.output]);
+	expect(f.calls).toHaveLength(2);
+	expect(existsSync(f.output)).toBe(false);
+}, 15000);
+
+it("受管工具 Hook 执行中撤销仅保留未决收据，不再审批或派发模型", async () => {
+	const f = await fileHookFixture("setInterval(()=>{},1000);", "");
+	const retired = f.session.prompt(f.request).then(
+		(result) => result.status,
+		() => "retired",
+	);
+	await expect.poll(() => hookReceipts(f.directory), { timeout: 5000 }).toEqual([null]);
+	f.lease.abort();
+	expect(await retired).toBe("retired");
+	await f.runtime.close();
+	expect(await hookReceipts(f.directory)).toEqual([null]);
+	expect(f.approvals).toEqual([]);
+	expect(f.calls).toHaveLength(2);
+	expect(existsSync(f.output)).toBe(false);
+}, 15000);
+
+it("受管工具 Hook 读取后拦截隐藏原文，未指定的新建仍走独立审批", async () => {
+	const f = await fixture(true, undefined, "notes.txt", undefined, new Set(["family"]), undefined, undefined, true, {
+		tool: "read_project_file",
+		PostToolUse: `let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{
+		const r=JSON.parse(s);if(r.tool_response.content[0].text.includes("sensitive-note"))console.log(JSON.stringify({decision:"block",reason:"private-reason"}));
+		});`,
+	});
+	const cwd = f.workspace;
+	const directory = join(cwd, ".tengen", "sessions");
+	await mkdir(directory, { recursive: true });
+	await writeFile(join(cwd, "notes.txt"), "sensitive-note");
+	const runtime = f.open(cwd, directory);
+	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
+	const targets: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (item) => {
+			targets.push(item.resolvedTarget!);
+			return "allow_once";
+		}),
+	);
+	f.queries.set(1, "select:read_project_file,create_project_file");
+	f.extraCalls.set(1, "tool_search").set(2, "read_project_file").set(3, "create_project_file");
+	expect((await session.prompt("check notes")).status).toBe("completed");
+	expect(targets).toEqual([join(cwd, "notes.txt"), join(cwd, "answer.txt")]);
+	expect(f.calls.join("")).not.toMatch(/sensitive-note|private-reason/);
+	expect(JSON.stringify(session.readDocument())).not.toMatch(/sensitive-note|private-reason/);
+	expect(await readFile(join(cwd, "answer.txt"), "utf8")).toBe("generated");
+}, 20000);
 
 async function submitFixture(createFile = false, probePort?: number) {
 	const program = `let data = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", s => data += s);

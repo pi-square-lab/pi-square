@@ -130,6 +130,18 @@ export const submitGrant = z.strictObject({
 	digest: z.string().regex(/^[a-f0-9]{64}$/),
 	provision: z.boolean(),
 });
+export const fileHookGrant = z
+	.strictObject({
+		tool: z.enum(["create_project_file", "read_project_file"]),
+		PreToolUse: submitGrant.shape.program.optional(),
+		PostToolUse: submitGrant.shape.program.optional(),
+		PostToolUseFailure: submitGrant.shape.program.optional(),
+	})
+	.refine((hooks) => !!(hooks.PreToolUse || hooks.PostToolUse || hooks.PostToolUseFailure));
+export type FileHookGrant = z.infer<typeof fileHookGrant>;
+export function fileHookVersion(cwd: string, hooks: FileHookGrant) {
+	return hash([hooks, boundFileDigest(cwd, "file-hooks")]);
+}
 export function submitArgs(program: string) {
 	return ["--permission", "-e", program];
 }
@@ -143,6 +155,11 @@ const descriptor = z
 		revision: id,
 		families: z.array(id).min(1).max(32),
 		progressiveTools: z.literal(true).optional(),
+		fileHookTool: fileHookGrant.shape.tool.optional(),
+		fileHookDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		provider: id,
 		modelId: id,
 		cost: rates,
@@ -162,6 +179,8 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			!!d.fileHookDigest === !!d.fileHookTool &&
+			(!d.fileHookDigest || (!d.instructionDigest && d.families.length === 1)) &&
 			(!d.progressiveTools || (!d.instructionDigest && d.readTargets.length + d.createTargets.length > 0)) &&
 			d.provider.length + d.modelId.length < 256 &&
 			new Set(d.families).size === d.families.length &&
@@ -196,7 +215,7 @@ export interface CliTextOptions {
 }
 
 export function textBinding(
-	options: CliTextOptions,
+	options: CliTextOptions & { readonly toolHooks?: FileHookGrant },
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
 	source?: BatchSource & { readonly root: string },
@@ -217,6 +236,16 @@ export function textBinding(
 		throw new Error("Invalid text session binding");
 	const singleDispatch = options.singleDispatch;
 	const progressiveTools = options.progressiveTools;
+	const toolHooks = options.toolHooks === undefined ? undefined : fileHookGrant.parse(options.toolHooks);
+	if (
+		toolHooks &&
+		(leases.size !== 1 ||
+			singleDispatch ||
+			batchInstructions ||
+			!(toolHooks.tool === inputTool(0) ? options.projectRead : options.projectCreate))
+	)
+		throw new Error("Invalid file Hook scope");
+	const fileHookDigest = toolHooks && fileHookVersion(scope.cwd, toolHooks);
 	if (progressiveTools && (batchInstructions || singleDispatch || (!options.projectRead && !options.projectCreate)))
 		throw new Error("Expected an interactive project tool catalog");
 	if (source && (!batchInstructions || options.projectRead || singleDispatch))
@@ -290,6 +319,7 @@ export function textBinding(
 		...(instructionDigest ? ["batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
+		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
 	]);
 	const binding = descriptor.parse({
 		cwd: scope.cwd,
@@ -299,6 +329,8 @@ export function textBinding(
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		progressiveTools,
+		fileHookDigest,
+		fileHookTool: toolHooks?.tool,
 		cost: model.cost,
 		batchDigest,
 		instructionDigest,
@@ -366,6 +398,7 @@ export function textBinding(
 					headers,
 					singleDispatch,
 					submit: grant && { ...grant, rootIdentity, provision: provision && epoch === 1 },
+					toolHooks,
 					projectRead: read ? { files: readFiles, sourceRoot, provision: provision && epoch === 1 } : undefined,
 					projectCreate: files.length ? { files, provision: provision && epoch === 1 } : undefined,
 					useProxy,
@@ -431,6 +464,7 @@ function project(d: z.infer<typeof descriptor>) {
 		model,
 		readTargets: d.readTargets,
 		...(d.progressiveTools && { progressiveTools: true as const }),
+		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
 		createTargets: d.createTargets,
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,

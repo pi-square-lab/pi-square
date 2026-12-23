@@ -97,6 +97,7 @@ export class ProductTurn {
 	private frame?: ModelCallFrame;
 	private view?: Context;
 	private disposed = false;
+	private toolsStopped = false;
 	constructor(
 		readonly lease: DurableProductLease,
 		readonly sessionId: string,
@@ -123,6 +124,9 @@ export class ProductTurn {
 					snapshot.reservedOutputTokens,
 					this.catalog().map((t) => [t.name, t.inputSchema]),
 					...(this.lease.effectSources ? [this.lease.effectSources] : []),
+					...(this.operations?.tools.flatMap(({ name, target, stopTurnOnCancel }) =>
+						stopTurnOnCancel ? [["stop-on-cancel", name, target]] : [],
+					) ?? []),
 					// 受管声明不能在重开时被移除，或被同名新代次替换后绕过原结果门。
 					...(this.operations?.tools.flatMap(({ name, plugin, target }) =>
 						plugin ? [[name, target, plugin.pluginId, plugin.toolId, plugin.activationId]] : [],
@@ -280,8 +284,12 @@ export class ProductTurn {
 		if (!this.view || !this.frame) throw new Error("Missing product request");
 		return { ...this.view, tools: [...this.frame.tools.values()] };
 	}
+	stopTools() {
+		this.toolsStopped = true;
+	}
 	tool(name: string) {
 		this.check();
+		if (this.toolsStopped) return undefined;
 		return this.frame?.tools.get(name) ?? this.frame?.unlistedTools?.get(name);
 	}
 	async continuation(turnId: string, answer: Message, signal: AbortSignal) {

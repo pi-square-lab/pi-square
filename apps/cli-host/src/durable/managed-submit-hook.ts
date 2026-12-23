@@ -1,4 +1,4 @@
-import { claudeCodeHookProfile, NodeHookCommandExecutor } from "@tengen/ecosystem-adapter";
+import { claudeCodeHookProfile, type HookRequest, NodeHookCommandExecutor } from "@tengen/ecosystem-adapter";
 import {
 	createOperationHost,
 	type DurableHandlers,
@@ -33,24 +33,31 @@ async function dispatch(
 		permissionMode: "default" as const,
 		prompt: input.prompt,
 	};
+	const outcome = await runManagedHook(grant.program, event, signal, grant.baseDir);
+	if (outcome.status !== "Completed" || outcome.shouldStop || outcome.shouldBlock) return undefined;
+	return outcome.additionalContexts;
+}
+
+export async function runManagedHook(program: string, event: HookRequest, signal: AbortSignal, baseDir?: string) {
 	const executor = new NodeHookCommandExecutor({ maxOutputBytes: 16384, bindNodeLifetime: true });
 	signal.throwIfAborted();
 	// 不从 Skill 或 Worker 取可执行内容；只执行启动时固定的程序，不经过 Shell。
 	const result = await executor.execute(
 		{
 			command: process.execPath,
-			args: submitArgs(grant.program),
-			cwd: session.cwd,
+			args: submitArgs(program),
+			cwd: event.cwd,
 			stdin: claudeCodeHookProfile.encodeInput(event),
 			timeoutMs: 30000,
-			env: { CLAUDE_PROJECT_DIR: session.cwd, CLAUDE_SKILL_DIR: grant.baseDir, CLAUDE_PLUGIN_ROOT: grant.baseDir },
+			env: {
+				CLAUDE_PROJECT_DIR: event.cwd,
+				...(baseDir && { CLAUDE_SKILL_DIR: baseDir, CLAUDE_PLUGIN_ROOT: baseDir }),
+			},
 		},
 		signal,
 	);
 	signal.throwIfAborted();
-	const outcome = claudeCodeHookProfile.interpretResult(event, result);
-	if (outcome.status !== "Completed" || outcome.shouldStop || outcome.shouldBlock) return undefined;
-	return outcome.additionalContexts;
+	return claudeCodeHookProfile.interpretResult(event, result);
 }
 
 export function managedSubmitHook(binding: ReturnType<typeof textScope>, grant: Grant, shared: boolean) {

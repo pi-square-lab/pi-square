@@ -29,6 +29,8 @@ export interface DurableOperations {
 		parameters: Record<string, unknown>;
 		target: string;
 		supportsParallelToolCalls?: boolean;
+		/** 仅明确将取消解释为整轮停止的工具启用。 */
+		stopTurnOnCancel?: boolean;
 		/** 仅接纳由可信宿主声明、按原贡献版本查询的文本作业。 */
 		plugin?: { pluginId: string; toolId: string; activationId: string };
 	}[];
@@ -119,7 +121,7 @@ export function managedOperations(
 		throw new Error("Invalid operation binding");
 	return defineExtension({
 		name: "tengen.operation",
-		tools: host.tools.map(({ target, supportsParallelToolCalls, plugin, ...tool }) =>
+		tools: host.tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, plugin, ...tool }) =>
 			defineTool({
 				...tool,
 				replay: "safe",
@@ -236,6 +238,16 @@ export function managedOperations(
 						if (host.wait && !api.wake && ["accepted", "waiting", "running"].includes(result.status))
 							return { kind: "sleep", signals: [ready.key(key.operationId)] };
 						if (!terminal(key, result)) throw new Error("Operation unresolved");
+						if (
+							stopTurnOnCancel &&
+							result.status === "cancelled" &&
+							turn &&
+							product &&
+							session.readActiveTurnId() === turn
+						) {
+							product.stopTools();
+							session.requestStopAtCheckpoint(turn);
+						}
 						const raw = {
 							content: [{ type: "text" as const, text: result.output ?? result.status }],
 							isError: result.status !== "succeeded",

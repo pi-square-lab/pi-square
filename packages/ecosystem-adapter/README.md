@@ -33,6 +33,8 @@ Claude Code profile 固定为 `claude-code-hooks/2.1.211`。它复用通用 disp
 
 调用方也可以通过 `HookConfigLayer.sources` 显式提供 Tengen 已安装插件范围内的 Hook 文件，并为每个 source 注入环境变量。解析器不会自行扫描插件目录；插件 manifest 发现、路径边界校验与信任决策仍属于应用插件加载器职责。
 
+Claude `PreToolUse` 的 `continue: false` 优先于同一响应中的 `permissionDecision` 和 `updatedInput`，不得继续执行或应用改参。
+
 ## Managed Node Hook lifetime
 
 `new NodeHookCommandExecutor({ bindNodeLifetime: true })` accepts only direct `process.execPath` commands with `['--permission', '-e', program]`. The owner must independently approve the program. The executor adds a fixed Node preload and reserves descriptor 3 for a lifetime pipe. EOF or a pipe error requests immediate failure in a responsive child. Normal completion does not wait for the pipe. This does not prevent a blocked event loop, prove external rollback, or make arbitrary code safe. Ordinary Claude and Codex executors do not opt in.

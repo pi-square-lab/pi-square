@@ -33,6 +33,12 @@ For an explicitly configured interactive project, the Host and Worker derive the
 
 The mode is part of the session revision. Existing projects keep the original full listing and revision; mismatched reopens fail rather than changing policy. Completed messages replay by their original receipts, not by interpreting historical search text. Do not restore an interrupted progressive turn without its exact activation state. This is not a migration or a change to Batch, automation, IM or the default Kernel.
 
+## 工具调用与文件效果
+
+仅允许受信交互装配为单一会话族、一个预选文件工具另行固定同步的 `PreToolUse`、`PostToolUse` 和 `PostToolUseFailure` 程序。沿用产品工具拦截器与 Claude 事件语义；不从请求或 Skill 推导程序。程序版本和工作区身份进入绑定修订。没有声明时完全沿用旧路径，不能拿缺失或变更的声明接管已绑定的轮次。
+
+不能在原批准后改参，也不能让 Worker 直接启动改参后的子操作。Host 在原物理库按外层调用键先占位，原输入经校验后进入拦截器；用独立命名空间派生内部文件键，按最终参数摘要进入既有审批与执行。外层只结算工具可交付结果，内层保留文件事实。审批拒绝或已确认的执行失败进入失败反馈，后置拒绝不能撤销文件。无法证明文件结果时外层保持未决，不重放 Hook 或文件；取消须传播至在途审批和子进程。不变更 Pi 存储或既有操作协议。
+
 ## 后果与回退
 
 首个接入限显式装配的本机项目、已签发会话族和固定文本模型，按目标与最终参数核验宿主预选的新建文件。未绑定 Profile、动态 Skill、Hook、交互工具和远程环境不能据此视为通过。需要完整装配时逐项扩展所需能力与验收证据，不把自动化授权授予旁观、Batch 或手机。

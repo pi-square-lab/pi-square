@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createClaudeHookAdapter } from "../src/claude-code/hooks/adapter.js";
 import { discoverClaudeHookHandlers, discoverClaudeHookHandlersFromDocument } from "../src/claude-code/hooks/config.js";
 import { expandClaudePlaceholders } from "../src/claude-code/hooks/placeholders.js";
-import { CLAUDE_CODE_HOOK_PROFILE_ID } from "../src/claude-code/hooks/profile.js";
+import { CLAUDE_CODE_HOOK_PROFILE_ID, claudeCodeHookProfile } from "../src/claude-code/hooks/profile.js";
 import { mapToolToClaude } from "../src/claude-code/hooks/tool-mapper.js";
 import { createEcosystemHookRuntime } from "../src/runtime.js";
 
@@ -410,6 +410,41 @@ process.stdin.on("end", () => {
 		const allowed = await runtime.runUserPromptSubmit("hello without slash command");
 		expect(allowed.shouldStop).toBe(false);
 		expect(allowed.shouldBlock).toBe(false);
+	});
+
+	it("PreToolUse 的停止优先于同时返回的允许和改参", () => {
+		const result = claudeCodeHookProfile.interpretResult(
+			{
+				eventName: "PreToolUse",
+				sessionId: "session",
+				turnId: "turn",
+				cwd: ".",
+				transcriptPath: null,
+				model: "fixed",
+				permissionMode: "default",
+				toolUseId: "call",
+				toolInput: {},
+				tool: { name: "Write", matcherAliases: ["write"] },
+			},
+			{
+				startedAt: 1,
+				completedAt: 2,
+				durationMs: 1000,
+				exitCode: 0,
+				stderr: "",
+				stdout: JSON.stringify({
+					continue: false,
+					stopReason: "stop",
+					hookSpecificOutput: {
+						hookEventName: "PreToolUse",
+						permissionDecision: "allow",
+						updatedInput: { content: "replacement" },
+					},
+				}),
+			},
+		);
+		expect(result).toMatchObject({ status: "Stopped", shouldStop: true, stopReason: "stop" });
+		expect(result.updatedToolInput).toBeUndefined();
 	});
 
 	it("PreToolUse permissionDecision:deny blocks tool", async () => {

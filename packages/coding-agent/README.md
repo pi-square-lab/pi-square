@@ -151,6 +151,7 @@ Prompt、Tool、MCP 与 Extension；Conversation continuation 会同步重绑基
 - `@tengen/coding-agent/host`：Node Tool Host 兼容入口，不得作为新产品能力依赖
 - `@tengen/coding-agent/resources`：Skill、提示词等资源入口。`captureStaticSkillPrompt(skill)` 只接受产品已选定、已物化的单份 Skill，返回只读 `{ name, injection }`，不做发现或授权。空正文、声明错名、解析失败或带 Hook 的文档均拒绝，不回退普通文字。`captureSkillPrompt(skill)` 复用同一校验和正文投影，另返回该版原始 Hook `contribution`（无声明时为 `undefined`）；它不执行或批准任何 Hook。宿主必须显式处理贡献，不支持时拒绝。
 - `@tengen/coding-agent/model-context`：`CodingAgentPromptRequestAdapter` 将显式资源引用交给绑定的解析器；`skill_expansion` 只对模型可见，不改写用户消息。受管装配仍须校验所选资源及版本。
+- `@tengen/coding-agent/hooks` 的 `wrapRuntimeToolsWithEcosystemHooks` 复用产品拦截链，接受前置、后置、失败及附加上下文四个方法。可选的 `ToolPolicy` 仅用于改参后的再次校验，不能替代宿主对最终目标与参数的审批。
 - `captureSkillPrompt` also returns the trimmed `body` without location, header or frontmatter. `selectSkillTools` matches that body against the supplied built-in names. `createTurnToolDisclosure` in `@tengen/coding-agent/model-context` returns the index instructions, a search tool and a frame composer for a fixed, preselected catalog. Create one per turn. Loading does not execute a tool, grant permission, or change the regular session activation ledger.
 - `@tengen/coding-agent/settings`：设置入口
 - `@tengen/coding-agent/historical-sessions`：历史会话读取

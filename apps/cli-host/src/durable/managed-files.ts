@@ -7,20 +7,30 @@ import {
 	type DurablePeer,
 	type DurableProcessScope,
 	type HostConnection,
+	type OperationHostOptions,
 	type OperationIdentity,
 	operationDigest,
 } from "@tengen/runtime-node/durable";
+import { managedFileHooks } from "./managed-file-hooks.js";
 import { managedRead } from "./managed-read.js";
 import type { managedTurn } from "./managed-turn.js";
-import { projectContent, projectCreateTarget, projectReadTarget, type textScope } from "./text-binding.js";
+import {
+	type FileHookGrant,
+	projectContent,
+	projectCreateTarget,
+	projectReadTarget,
+	type textScope,
+} from "./text-binding.js";
 
 type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
 export function managedFiles(
 	binding: ReturnType<typeof textScope>,
 	read: FileBinding | undefined,
 	create: { files: readonly string[]; provision: boolean } | undefined,
+	toolHooks?: FileHookGrant,
 ) {
 	const { directory, scope, readTargets, createTargets } = binding;
+	const hooks = managedFileHooks(binding, toolHooks);
 	const outputs = new Map(createTargets.map((target, index) => [target, create?.files[index]]));
 	const currentRead = (file: string) => projectReadTarget(scope.cwd, directory, file, read?.sourceRoot);
 	if (
@@ -72,7 +82,7 @@ export function managedFiles(
 						] as const,
 				),
 			);
-			const operations = createOperationHost({
+			const physical: OperationHostOptions = {
 				...session,
 				directory,
 				epoch,
@@ -138,14 +148,44 @@ export function managedFiles(
 						throw error;
 					}
 				},
+			};
+			// 外层只负责工具结果。内部文件键由 Host 派生，Worker 无权直接查询或派发。
+			const operations = createOperationHost({
+				...physical,
+				authorize: (key) => key.target !== hooks?.target && authorized(key),
 			});
+			let intercepted: typeof operations | undefined;
+			try {
+				if (hooks)
+					intercepted = createOperationHost({
+						...session,
+						directory,
+						epoch,
+						currentEpoch: physical.currentEpoch,
+						signal: control.signal,
+						authorize: (key) =>
+							key.target === hooks.target &&
+							/^\d+$/.test(key.taskId) &&
+							/^[a-f0-9]{64}$/.test(key.operationId) &&
+							authorized(key),
+						execute: (key, input, signal) => hooks.execute(session, epoch, key, input, signal, physical),
+					});
+			} catch (error) {
+				operations.close();
+				sourceFiles?.dispose();
+				files.dispose();
+				throw error;
+			}
+			const endpoint = (key: OperationIdentity) =>
+				intercepted && key.target === hooks?.target ? intercepted : operations;
 			return {
 				handlers: {
-					"operation.start": ({ input, ...key }) => operations.start(key, input),
-					"operation.get": (key, ctx) => operations.get(key, ctx.signal),
-					"operation.cancel": (key) => operations.cancel(key),
+					"operation.start": ({ input, ...key }) => endpoint(key).start(key, input),
+					"operation.get": (key, ctx) => endpoint(key).get(key, ctx.signal),
+					"operation.cancel": (key) => endpoint(key).cancel(key),
 				},
 				close() {
+					intercepted?.close();
 					operations.close();
 					sourceFiles?.dispose();
 					files.dispose();

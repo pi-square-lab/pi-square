@@ -9,16 +9,40 @@ import {
 } from "@tengen/ecosystem-adapter/hooks";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
-import {
-	type EcosystemHookAwareRuntimeTool,
-	wrapRuntimeToolsWithEcosystemHooks,
-} from "../../../src/adapters/ecosystem/tool-interceptor-adapter.js";
+import type { EcosystemHookAwareRuntimeTool } from "../../../src/adapters/ecosystem/tool-interceptor-adapter.js";
 import {
 	type EcosystemHookAwareTool,
 	wrapToolsWithEcosystemHooks,
 } from "../../../src/extensions/runtime/ecosystem-hook-tool-wrapper.js";
+import { wrapRuntimeToolsWithEcosystemHooks } from "../../../src/public-api/hooks.js";
 
 describe("Greenfield ecosystem tool hook compatibility", () => {
+	it("在公开 Runtime 拦截入口按最终参数重验，未获授权不调用真实工具", async () => {
+		const { runtime } = createHookHarness(successOutcome);
+		let published = "original";
+		const tool = runtimeTool(async ({ input }) => {
+			published = String(input.value);
+			return { content: [] };
+		});
+		const checked: unknown[] = [];
+		const wrapped = wrapRuntimeToolsWithEcosystemHooks(new Map([[tool.name, tool]]), runtime, {
+			async authorize({ input }) {
+				checked.push(input);
+				return false;
+			},
+		}).get(tool.name)!;
+		await expect(
+			wrapped.execute({
+				sessionId: "s",
+				turnId: "turn",
+				toolCallId: "call",
+				input: { value: "original" },
+				signal: new AbortController().signal,
+			}),
+		).rejects.toThrow("authorization denied");
+		expect(checked).toEqual([{ value: "rewritten" }]);
+		expect(published).toBe("original");
+	});
 	it.each(["dispatch", "list_types", "list", "stop", "append", "result"])(
 		"classifies subagent_master.%s consistently before and after execution",
 		async (action) => {

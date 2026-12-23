@@ -249,6 +249,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"managed-files",
 		"managed-turn",
 		"managed-submit-hook",
+		"managed-file-hooks",
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[

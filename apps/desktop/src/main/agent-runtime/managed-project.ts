@@ -5,6 +5,7 @@ import {
 	type BatchSource,
 	type CliTextOptions,
 	textBinding as createManagedTextBinding,
+	type FileHookGrant,
 	submitArgs,
 } from "@tengen/cli-host/durable/text-binding";
 import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
@@ -45,6 +46,8 @@ export function createManagedDesktopProject(
 		interactiveSkills?: (family: string) => readonly Skill[];
 		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
 		submitHook?: SubmitHook;
+		/** 仅来自已审查的宿主配置，不能取自项目文档或模型。 */
+		toolHooks?: FileHookGrant;
 		readApproval?: { title: string; message: string };
 		createApproval?: { title: string; message: string };
 		batch?: {
@@ -62,7 +65,10 @@ export function createManagedDesktopProject(
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
 	const { interactiveSkills, progressiveTools } = options;
-	if (progressiveTools && (options.automation || !interactive.size || interactive.size !== options.leases.size))
+	if (
+		(progressiveTools || options.toolHooks) &&
+		(options.automation || !interactive.size || interactive.size !== options.leases.size)
+	)
 		throw new Error("Expected dedicated interactive tool scope");
 	if (interactiveSkills && !interactive.size) throw new Error("Missing interactive Skill binding");
 	if (interactive.size && (batch || options.singleDispatch || [...interactive].some((id) => !options.leases.has(id))))

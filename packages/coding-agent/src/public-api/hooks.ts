@@ -17,6 +17,7 @@ export {
 	type HookOutputEntry,
 	type HookRunSummary,
 } from "@tengen/ecosystem-adapter";
+export { wrapRuntimeToolsWithEcosystemHooks } from "../adapters/ecosystem/tool-interceptor-adapter.js";
 export {
 	type EcosystemHookAwareTool,
 	wrapToolsWithEcosystemHooks,

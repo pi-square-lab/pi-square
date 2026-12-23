@@ -127,6 +127,7 @@ function interpretPreToolUse(result: HookCommandResult): HookHandlerOutcome {
 	const parsed = parseClaudeOutput("PreToolUse", stdout);
 	if (!parsed.ok) return failed(parsed.message);
 	const output = parsed.value;
+	if (!output.universal.continueProcessing) return fromUniversal(output);
 	const unsupported = unsupportedPreToolUse(output);
 	if (unsupported) return failed(unsupported, warningEntriesFor(output));
 	const outcome = { ...emptyHandlerOutcome(), entries: warningEntriesFor(output) };

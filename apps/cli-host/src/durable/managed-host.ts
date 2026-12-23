@@ -6,11 +6,12 @@ import { managedFiles } from "./managed-files.js";
 import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
-import { assertTextContext, projectInputs, projectOutputs, textScope } from "./text-binding.js";
+import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
 	submit: submitBinding.optional(),
+	toolHooks: fileHookGrant.optional(),
 	provider: z.string().min(1),
 	modelId: z.string().min(1),
 	baseUrl: z.string().refine((value) => {
@@ -106,7 +107,9 @@ async function serve(
 		throw new Error("Unexpected project file binding");
 	if (input.submit && (!text || text.instructionDigest || input.singleDispatch))
 		throw new Error("Unexpected Hook binding");
-	const project = text && managedFiles(text, input.projectRead, input.projectCreate);
+	if (input.toolHooks && (!text || text.instructionDigest || input.singleDispatch))
+		throw new Error("Invalid tool Hook profile");
+	const project = text && managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks);
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);

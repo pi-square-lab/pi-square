@@ -664,9 +664,17 @@ The [executor test](../../../packages/ecosystem-adapter/test/managed-node-hook.t
 
 工作区 `check:quick`、`check`、`check:types:build-surfaces`、适配器与 CLI 编译、`verify:runtime-contract`（32 文件）、`verify:artifact:installed`（1 文件）通过。包含单轮工具披露和本次子进程退出检查的 `test:changed --dry-run --base origin/dev` 与实跑均退出 0。570 项差异、29 批，764 文件次、5945 测试次通过，4 文件次、65 测试次跳过，批次间有重复。Pi 关联集排重后为空，原选测器复核 11 文件通过。未重新安装 Windows 测试包。
 
+## 受管文件工具 Hook
+
+2026-12-23，起点 `90502494`，Windows x64，Node 24.24.0。只用隔离工作区、真实 Host 与 Worker、SQLite、Node Hook 子进程、桌面审批代理及本机回环模型。沿用[原产品拦截器](../../../packages/coding-agent/src/adapters/ecosystem/tool-interceptor-adapter.ts)，[受信程序](../../../apps/cli-host/src/durable/managed-file-hooks.ts)通过 Host 启动管道交付。只接受明确授权给一个族的一个预选读取或新建工具，不支持通用脚本、动态条件或额外上下文注入。
+
+- 初次 [Desktop 流程](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts) 6 项失败：第 609 行仍写入 `generated` 而非 `reviewed`；第 627 行拦截后仍出现审批；第 638 行缺少失败反馈。修复后改参先校验再审批，`allow` 不能代批。拒批、真实文件冲突、非法改参、异常、撤权、读取结果阻断和冷重提均覆盖。内部文件与外层工具结果分别留收据，后置拒绝不改写已经创建的文件。
+- [Claude 解释器测试](../../../packages/ecosystem-adapter/test/claude-hooks.test.ts)原第 426 行在 `continue:false` 时返回 `Completed`。修正后再测，[Pi 产品测试](../../../packages/runtime-pi-durable/test/product.test.ts)原第 314 行及 Desktop 第 653、698 行仍得到 `completed` 而非 `cancelled`。现只有显式声明 `stopTurnOnCancel` 的操作会封住未开始的同批工具并在原检查点结束本轮。两次调用同批只产生一次占位，用户下一轮正常执行。
+- 6 个产品、解释器、CLI 和选测合同文件共 223 项通过；Desktop 定向 29 项通过，97 项因过滤未运行。`check:quick`、`check:types:build-surfaces`、根与 Desktop 类型检查及相关包定向编译通过。没有进行全分支、安装或长稳复验。
+
 ## 未满足项与回退
 
-按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
+按[总计划验收范围](README.md#本次验收范围)推进。完整产品 Profile、长时间稳定性与最终联合验收暂缓，以下历史限制不自动成为当前工程阻塞项。
 
 1. 原 Kernel 仍为默认。固定文本 Profile、预选新建与显式授权不能替代生产产品装配。还需原插件、Skill、Hook 与完整工具跨进程组合，自动化授权配置、完整 Batch 与知识任务，手机端审批委托、IM 附件和完整受管远程会话的断连恢复。远程命令与收据联测不代表完整会话接管。首次同步视图仍为全量，超大消息和长时间资源增长没有充分证据。
 2. Windows 本机独立 MSI 已覆盖安装、升级、受控旧进程交锁、回退和卸载，未验证正式 Inno 自动更新、真实旧发布包升级和系统重启。S6 只验证原格式共存、临时备份还原及隔离回退；不承诺可写导入、永久备份、任意外部操作恰好一次或网络盘并发安全。

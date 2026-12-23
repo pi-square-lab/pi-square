@@ -132,6 +132,18 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	const before = await readdir(cwd);
 	const projectCreate = { file: "report.txt", provision: true };
 	const output = { ...trusted, directory: binding.directory, projectCreate };
+	const toolHooks = { tool: "create_project_file", PreToolUse: "console.log('private-program')" } as const;
+	const hooked = textBinding({ ...output, toolHooks });
+	expect(hooked.args().join("")).not.toContain("private-program");
+	expect(hooked.scope.revision).not.toBe(textBinding(output).scope.revision);
+	expect(hooked.scope.revision).not.toBe(
+		textBinding({ ...output, toolHooks: { ...toolHooks, PreToolUse: "process.exit(1)" } }).scope.revision,
+	);
+	expect(() => textBinding({ ...output, toolHooks: { tool: toolHooks.tool } })).toThrow();
+	expect(() => textBinding({ ...output, toolHooks: { ...toolHooks, tool: "read_project_file" } })).toThrow(
+		"Invalid file Hook scope",
+	);
+	expect(() => textBinding({ ...output, toolHooks }, "batch")).toThrow("Invalid file Hook scope");
 	const progressive = textBinding({ ...output, progressiveTools: true });
 	expect(progressive.scope.revision).not.toBe(textBinding(output).scope.revision);
 	expect(progressive.args().join("")).not.toContain(projectCreate.file);

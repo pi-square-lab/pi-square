@@ -1,5 +1,5 @@
 import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@tengen/ecosystem-adapter/hooks";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition, ToolPolicy } from "@tengen/runtime-core/kernel";
 import type { EcosystemHookAwareRuntimeTool } from "../../extensions/runtime/ecosystem-hook-tool-wrapper.js";
 import { DynamicContributionCatalog } from "../../interception/contribution-catalog.js";
 import {
@@ -10,10 +10,16 @@ import { wrapRuntimeToolsWithInterceptionPipeline } from "../../interception/too
 
 export type { EcosystemHookAwareRuntimeTool };
 
+type ToolHookPort = Pick<
+	EcosystemHookRuntime,
+	"runPreToolUse" | "runPostToolUse" | "runPostToolUseFailure" | "recordAdditionalContexts"
+>;
+
 /** Maps ecosystem Hook outcomes onto the shared Coding Agent interception pipeline. */
 export function wrapRuntimeToolsWithEcosystemHooks(
 	tools: ReadonlyMap<string, RuntimeToolDefinition>,
-	hooks: EcosystemHookRuntime,
+	hooks: ToolHookPort,
+	recheck?: ToolPolicy,
 ): ReadonlyMap<string, RuntimeToolDefinition> {
 	const catalog = new DynamicContributionCatalog<CodingAgentToolInterceptor>();
 	catalog.register({
@@ -23,10 +29,10 @@ export function wrapRuntimeToolsWithEcosystemHooks(
 		order: CODING_AGENT_TOOL_INTERCEPTION_ORDER.ecosystem,
 		value: createEcosystemToolInterceptor(hooks),
 	});
-	return wrapRuntimeToolsWithInterceptionPipeline(tools, catalog);
+	return wrapRuntimeToolsWithInterceptionPipeline(tools, catalog, undefined, recheck);
 }
 
-export function createEcosystemToolInterceptor(hooks: EcosystemHookRuntime): CodingAgentToolInterceptor {
+export function createEcosystemToolInterceptor(hooks: ToolHookPort): CodingAgentToolInterceptor {
 	return {
 		before: async ({ tool, request, input }) => {
 			const descriptor = toolDescriptor(tool);
