@@ -118,10 +118,14 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 			expect(error).toContain("Invalid offline probe ID");
 		}
 		expect((await readdir(dist)).sort()).toEqual(names.map((name) => `${name}.mjs`).sort());
-		const result = await runProcess(process.execPath, [join(dist, "durable-probe.mjs")], root);
+		// Windows 上 100 字符的 TEMP 再叠加桌面外层隔离目录，仍要留出 SQLite 相邻文件的空间。
+		const base = await realpath(root);
+		const work = join(base, "p".repeat(Math.max(1, 110 - base.length - 1)));
+		await mkdir(work);
+		const result = await runProcess(process.execPath, [join(dist, "durable-probe.mjs")], work);
 		expect(result.code, result.stderr).toBe(0);
 		expect(JSON.parse(result.stdout)).toEqual({ status: "reopened", messages: 4, operation: "verified" });
-		expect((await readdir(root)).filter((name) => name.startsWith(".tengen-durable-probe-"))).toEqual([]);
+		expect(await readdir(work)).toEqual([]);
 	}, 120_000);
 
 	it.each(["worker", "host"])(

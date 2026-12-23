@@ -26,7 +26,8 @@ export function probeScope(id: string) {
 		subject: "artifact-probe",
 		agentId: "offline-probe",
 		revision: target,
-		cwd: join(realpathSync.native(process.cwd()), `.tengen-durable-probe-${id}`),
+		// Windows 上还需容纳 64 位族键和 SQLite 相邻文件。只缩短前缀，保留完整随机 ID。
+		cwd: join(realpathSync.native(process.cwd()), `.p-${id}`),
 	};
 }
 

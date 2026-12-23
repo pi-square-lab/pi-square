@@ -24,7 +24,8 @@ export function stageDurableEntries(resourcesDir, cliCompiler) {
 
 export function runDurableProbe(executable, resourcesDir) {
 	requireBundles(resourcesDir);
-	const cwd = mkdtempSync(join(tmpdir(), "tengen-desktop-durable-"));
+	// 探针另建私有会话和收据树，为 Windows SQLite 文件及其相邻文件保留路径预算。
+	const cwd = mkdtempSync(join(tmpdir(), "dp-"));
 	try {
 		// 只继承 Windows 系统根；不向探针传递用户配置、NODE_OPTIONS 或网络凭证。
 		const stdout = execFileSync(executable, [durableEntryPath(resourcesDir, "durable-probe")], {

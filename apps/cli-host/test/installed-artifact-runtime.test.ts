@@ -124,15 +124,14 @@ describe("installed npm CLI artifact", () => {
 		}
 		const imports = Object.values(metadata.outputs).flatMap((output) => output.imports);
 		expect(imports).toContainEqual(expect.objectContaining({ external: true, path: "node:sqlite" }));
+		const before = (await readdir(artifact.installDir)).sort();
 		const { stdout } = await promisify(execFile)(process.execPath, [join(dist, "durable-probe.mjs")], {
 			cwd: artifact.installDir,
 			env: { SystemRoot: process.env.SystemRoot },
 			timeout: 60_000,
 		});
 		expect(JSON.parse(stdout)).toEqual({ status: "reopened", messages: 4, operation: "verified" });
-		expect((await readdir(artifact.installDir)).filter((name) => name.startsWith(".tengen-durable-probe-"))).toEqual(
-			[],
-		);
+		expect((await readdir(artifact.installDir)).sort()).toEqual(before);
 	}, 90_000);
 
 	it("routes installed IM turns through the inherited application proxy", async () => {

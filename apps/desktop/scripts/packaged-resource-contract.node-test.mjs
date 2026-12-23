@@ -274,6 +274,15 @@ function probeFixture(t, body) {
 	return { scratch, resourcesDir };
 }
 
+test("the private probe leaves room for the nested Windows SQLite files", (t) => {
+	const { scratch, resourcesDir } = probeFixture(t, `
+		assert.ok(process.cwd().length - dirname(process.cwd()).length <= 10);
+		${reportSuccess}
+	`);
+	assert.deepEqual(runDurableProbe(process.execPath, resourcesDir), success);
+	assert.deepEqual(readdirSync(scratch), []);
+});
+
 test("runs a no-argument SQLite probe in a private writable directory then removes it", (t) => {
 	const { scratch, resourcesDir } = probeFixture(t, reportSuccess);
 	assert.deepEqual(runDurableProbe(process.execPath, resourcesDir), success);
