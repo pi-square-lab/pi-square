@@ -69,6 +69,7 @@ function harness(
 	const relayLinks: Array<{ options: DesktopRemoteRelayLinkOptions; started: boolean; stopped: boolean }> = [];
 	const notifications: string[] = [];
 	const mirrors: Array<{ started: boolean; stopped: boolean }> = [];
+	const promptLinks: Array<() => boolean> = [];
 	const desktopHosts: Array<{
 		options: { relayBaseUrl: string; pairingId: string; desktopSecret: string; screenOnDemand: boolean };
 		stopped: boolean;
@@ -108,7 +109,10 @@ function harness(
 				stop: () => {
 					entry.stopped = true;
 				},
-				handleRequest: async () => ({}),
+				handleRequest: async (_request: unknown, link?: () => boolean) => {
+					if (link) promptLinks.push(link);
+					return {};
+				},
 			} as unknown as DesktopRemoteMirror;
 		},
 		remoteDesktop: {
@@ -192,6 +196,7 @@ function harness(
 		relayLinks,
 		notifications,
 		mirrors,
+		promptLinks,
 		desktopHosts,
 		permissions,
 		mailbox,
@@ -542,7 +547,7 @@ describe("DesktopRemoteAccessManager", () => {
 		vi.useFakeTimers();
 		const pairingId = "a".repeat(24);
 		const phoneIdentity = generateIdentityKeyPair();
-		const { manager, relayLinks, store, mirrors } = harness(
+		const { manager, relayLinks, store, mirrors, promptLinks } = harness(
 			{
 				cloudEnabled: true,
 				devices: [
@@ -586,9 +591,14 @@ describe("DesktopRemoteAccessManager", () => {
 			expect(states.at(-1)?.devices[0]).toMatchObject({ online: true, channels: ["relay"] });
 			expect(mirrors.at(-1)).toEqual({ started: true, stopped: false });
 			await expect(phone.request("session.list")).resolves.toEqual({});
+			await phone.request("session.prompt", { text: "old" }, "session");
+			expect(promptLinks.map((current) => current())).toEqual([true]);
 
 			await phone.close();
-			await vi.advanceTimersByTimeAsync(5_001);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(promptLinks[0]()).toBe(false);
+			expect(mirrors.at(-1)?.stopped).toBe(false);
+			await vi.advanceTimersByTimeAsync(5_000);
 			expect(states.at(-1)?.devices[0]).toMatchObject({ online: false, channels: [] });
 			expect(mirrors.at(-1)?.stopped).toBe(true);
 			expect(relayLinks[0]?.stopped).toBe(false);
@@ -598,6 +608,8 @@ describe("DesktopRemoteAccessManager", () => {
 			expect(states.at(-1)?.devices[0]).toMatchObject({ online: true, channels: ["relay"] });
 			expect(mirrors.at(-1)).toEqual({ started: true, stopped: false });
 			await expect(phone.request("session.list")).resolves.toEqual({});
+			await phone.request("session.prompt", { text: "new" }, "session");
+			expect(promptLinks.map((current) => current())).toEqual([false, true]);
 		} finally {
 			unsubscribe();
 			await manager.shutdown();

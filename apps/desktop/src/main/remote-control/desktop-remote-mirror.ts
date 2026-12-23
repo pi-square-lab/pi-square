@@ -183,6 +183,8 @@ export class DesktopRemoteMirror {
 	private readonly handles = new Map<string, SessionHandle>();
 	private readonly handlesByPath = new Map<string, SessionHandle>();
 	private readonly tracked = new Map<string, TrackedSession>();
+	// 交互准入、广播及 Runtime 标记运行前仍可能收到第二个请求。锁定原句柄，不阻塞重连后的新句柄。
+	private readonly sending = new WeakSet<SessionHandle>();
 	private readonly uploads = new Map<string, PendingUpload>();
 	private readonly unsubscribes: Array<() => void> = [];
 	private listTimer: ReturnType<typeof setTimeout> | undefined;
@@ -243,7 +245,7 @@ export class DesktopRemoteMirror {
 		this.summariesCache = undefined;
 	}
 
-	async handleRequest(request: RemoteRequest): Promise<unknown> {
+	async handleRequest(request: RemoteRequest, currentLink?: () => boolean): Promise<unknown> {
 		switch (request.method) {
 			case "project.list":
 				return { projects: await this.listProjects() };
@@ -278,8 +280,7 @@ export class DesktopRemoteMirror {
 				const text = typeof payload.text === "string" ? payload.text : "";
 				if (!text.trim()) throw new RemoteOperationError("invalid_frame", "prompt text is required");
 				const prepared = prepareRemotePrompt(text);
-				const attachments = this.takeUploads(handle, payload.attachments);
-				await this.prompt(handle, text, prepared, attachments);
+				await this.prompt(handle, text, prepared, payload.attachments, currentLink);
 				return { accepted: true };
 			}
 			case "session.upload": {
@@ -584,17 +585,22 @@ export class DesktopRemoteMirror {
 			throw new RemoteOperationError("not_found", "Session is no longer tracked");
 	}
 
-	private async verifyHistoryAccess(handle: SessionHandle, original: SessionHandle): Promise<void> {
+	private async verifyAccess(
+		handle: SessionHandle,
+		original: SessionHandle,
+		purpose: "history" | "prompt",
+	): Promise<void> {
 		this.checkHandle(handle, original);
 		const { catalogId, path, cwd, projectCwd } = original;
 		if (path.toLowerCase().endsWith(".jsonl")) return;
-		// 归档项目仍可能在桌面历史根中；先查活动项目，再按原目录 ID 复核 Team 归属和租约。
-		if (
-			!catalogId ||
-			(projectCwd !== this.options.conversationCwd &&
-				!(await this.options.listProjects()).some((project) => project.cwd === projectCwd)) ||
-			!(await this.options.conversations.resolveSessionAccess?.(cwd, path, catalogId))?.readHistory
-		)
+		// 归档项目仍可能在桌面历史根中；不能以历史根代替活动项目，交互查权期间项目也可能归档。
+		const active = async () => (await this.options.listProjects()).some((project) => project.cwd === projectCwd);
+		const project = projectCwd !== this.options.conversationCwd;
+		if (!catalogId || (project && !(await active())))
+			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		this.checkHandle(handle, original);
+		const access = await this.options.conversations.resolveSessionAccess?.(cwd, path, catalogId);
+		if (!access?.readHistory || (purpose === "prompt" && (!access.resume || (project && !(await active())))))
 			throw new RemoteOperationError("not_found", "Desktop session unavailable");
 	}
 
@@ -608,7 +614,7 @@ export class DesktopRemoteMirror {
 		);
 		if (!catalogId || !entry?.access.readHistory)
 			throw new RemoteOperationError("not_found", "Desktop session was not found");
-		await this.verifyHistoryAccess(handle, original);
+		await this.verifyAccess(handle, original, "history");
 		this.checkHandle(handle, original);
 		const running = new Set(runtime.getRunningSessionPaths());
 		if (running.has(path)) {
@@ -760,46 +766,97 @@ export class DesktopRemoteMirror {
 		await this.options.runtime.updateSettings(sessionId, patch);
 	}
 
-	/**
-	 * `text` is what the phone typed and is echoed as is; the runtime gets `prepared`.
-	 */
+	private async openManagedPrompt(
+		handle: SessionHandle,
+		original: SessionHandle,
+	): Promise<DesktopConversationSession> {
+		// 每轮都经原交互式配置，不能把历史读取权或上轮固定订阅视作本轮执行权。
+		await this.verifyAccess(handle, original, "prompt");
+		this.checkHandle(handle, original);
+		const session = await this.options.conversations.openSession(original.path, undefined, "interactive");
+		if (
+			session.sessionId !== original.catalogId ||
+			session.sessionPath !== original.path ||
+			session.cwd !== original.cwd ||
+			session.listCwd !== original.projectCwd ||
+			session.source !== "interactive"
+		)
+			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		return session;
+	}
+
+	/** `text` is what the phone typed and is echoed as is; the runtime gets `prepared`. */
 	private async prompt(
 		handle: SessionHandle,
 		text: string,
 		prepared: PromptRequest,
-		attachments: PromptAttachmentRef[] = [],
+		uploads: unknown,
+		currentLink?: () => boolean,
 	): Promise<void> {
-		const tracked = await this.ensureOpen(handle, true);
-		// 广播可能等待网络；未派发的输入不能跨越断连、重新附着或路径变化。
-		const current = () =>
-			this.tracked.get(tracked.sessionId) === tracked && this.isCurrentHandle(handle, tracked.sessionId);
-		const check = () => {
-			if (!current()) throw new RemoteOperationError("not_found", "Session is no longer tracked");
+		const original = { ...handle };
+		const managed = !original.path.toLowerCase().endsWith(".jsonl");
+		const requireLink = () => {
+			if (managed && currentLink && !currentLink())
+				throw new RemoteOperationError("unauthorized", "Remote link retired");
 		};
-		check();
-		if (this.options.runtime.getState(tracked.sessionId).isStreaming) {
+		requireLink();
+		if (this.sending.has(handle))
 			throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
-		}
-		tracked.pendingUserText = prepared.text;
-		const at = this.now();
-		await this.emitMessage(handle.key, { kind: "user", text, at });
-		check();
-		await this.emitState(handle.key, { status: "running" });
-		check();
-		void this.options.conversations
-			.promptInteractiveSession(
-				tracked.sessionId,
-				attachments.length > 0 ? { ...prepared, attachments } : prepared,
-				handle.cwd,
-			)
-			.catch(async (error: unknown) => {
-				log.warn("remote prompt failed", { error: describe(error) });
-				if (!current()) return;
-				await this.emitState(handle.key, {
-					status: "error",
-					error: { code: "turn_failed", message: safeErrorMessage(error) },
+		const attachments = this.takeUploads(handle, uploads);
+		if (managed) this.sending.add(handle);
+		try {
+			const existing = managed ? undefined : await this.ensureOpen(handle, true);
+			const opened = existing ?? (await this.openManagedPrompt(handle, original));
+			const { sessionId } = opened;
+			const check = (initial = false) => {
+				requireLink();
+				if (managed) {
+					this.checkHandle(handle, original);
+					if (
+						(handle.sessionId !== undefined && handle.sessionId !== sessionId) ||
+						this.options.runtime.getSessionPath(sessionId) !== original.path
+					)
+						throw new RemoteOperationError("not_found", "Session is no longer tracked");
+				} else if (this.tracked.get(sessionId) !== existing || !this.isCurrentHandle(handle, sessionId)) {
+					throw new RemoteOperationError("not_found", "Session is no longer tracked");
+				}
+				if (
+					(initial || managed) &&
+					(this.options.runtime.getState(sessionId).isStreaming ||
+						(managed && this.options.runtime.getRunningSessionPaths().includes(original.path)))
+				)
+					throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
+			};
+			// 广播可能等待网络。只有发起本轮的目录项仍有交互权才可继续，最后一次复核后同步派发。
+			if (managed) await this.verifyAccess(handle, original, "prompt");
+			check(true);
+			await this.emitMessage(handle.key, { kind: "user", text, at: this.now() });
+			if (managed) await this.verifyAccess(handle, original, "prompt");
+			check();
+			await this.emitState(handle.key, { status: "running" });
+			if (managed) await this.verifyAccess(handle, original, "prompt");
+			check();
+			const tracked = existing ?? this.adopt(handle, opened, true);
+			tracked.pendingUserText = prepared.text;
+			void this.options.conversations
+				.promptInteractiveSession(
+					sessionId,
+					attachments.length > 0 ? { ...prepared, attachments } : prepared,
+					handle.cwd,
+				)
+				.finally(() => this.sending.delete(handle))
+				.catch(async (error: unknown) => {
+					log.warn("remote prompt failed", { error: describe(error) });
+					if (this.tracked.get(sessionId) !== tracked || !this.isCurrentHandle(handle, sessionId)) return;
+					await this.emitState(handle.key, {
+						status: "error",
+						error: { code: "turn_failed", message: safeErrorMessage(error) },
+					});
 				});
-			});
+		} catch (error) {
+			this.sending.delete(handle);
+			throw error;
+		}
 	}
 
 	private async followRunning(handle: SessionHandle) {
@@ -1180,7 +1237,7 @@ export class DesktopRemoteMirror {
 			if (tail && canPageTranscriptTail(tail, limit, before)) history = tail;
 		}
 		history ??= await this.readHistory(handle);
-		await this.verifyHistoryAccess(handle, original);
+		await this.verifyAccess(handle, original, "history");
 		this.checkHandle(handle, original);
 		return history;
 	}

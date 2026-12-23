@@ -120,6 +120,16 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	}
 }
 
+interface ManagedFixture {
+	readHistory: boolean;
+	resume?: boolean;
+	id?: string;
+	activeProject?: boolean;
+	onOpen?: (session: DesktopConversationSession) => Promise<void>;
+	onAccess?: () => Promise<void>;
+	onPrompt?: () => Promise<void>;
+}
+
 function harness({
 	managed,
 	beforeList,
@@ -127,7 +137,7 @@ function harness({
 	beforeUpload,
 	onEmit,
 }: {
-	managed?: { readHistory: boolean };
+	managed?: ManagedFixture;
 	beforeList?: (cwd: string) => Promise<void>;
 	beforeCreate?: () => Promise<void>;
 	beforeUpload?: () => Promise<void>;
@@ -146,6 +156,7 @@ function harness({
 	const sessionIds = new Map<string, string>([
 		[CONVERSATION_PATH, "rt-chat"],
 		[PROJECT_PATH, "rt-work"],
+		...(managed ? [[MANAGED_PATH, "work"] as const] : []),
 	]);
 	for (const [path, id] of sessionIds) runtime.paths.set(id, path);
 	const names = new Map<string, string>();
@@ -175,7 +186,7 @@ function harness({
 			: cwd === PROJECT_CWD
 				? [
 						{
-							id: "work",
+							id: managed?.id ?? "work",
 							path: managed ? MANAGED_PATH : PROJECT_PATH,
 							cwd: PROJECT_CWD,
 							firstMessage: "修复登录页 bug",
@@ -200,11 +211,20 @@ function harness({
 				await beforeList?.(cwd);
 				return entries(cwd);
 			},
-			resolveSessionAccess: async (cwd, path, id) =>
-				managed && cwd === PROJECT_CWD && path === MANAGED_PATH && id === "work"
-					? { readHistory: managed.readHistory, resume: false, rename: false, delete: false }
-					: undefined,
-			openSession: open,
+			resolveSessionAccess: async (cwd, path, id) => {
+				await managed?.onAccess?.();
+				return managed && cwd === PROJECT_CWD && path === MANAGED_PATH && id === (managed.id ?? "work")
+					? { readHistory: managed.readHistory, resume: managed.resume === true, rename: false, delete: false }
+					: undefined;
+			},
+			openSession: async (path, mode, source) => {
+				const session = await open(path);
+				if (managed && path === MANAGED_PATH) {
+					expect([mode, source]).toEqual([undefined, "interactive"]);
+					await managed.onOpen?.(session);
+				}
+				return session;
+			},
 			createSession: async (config) => {
 				await beforeCreate?.();
 				const path = `${config?.cwd ?? CONVERSATION_CWD}/.tengen/sessions/new.jsonl`;
@@ -218,11 +238,12 @@ function harness({
 					...(prompt.attachments ? { attachments: prompt.attachments } : {}),
 					...(prompt.promptRef ? { promptRef: prompt.promptRef } : {}),
 				});
+				await managed?.onPrompt?.();
 				return { status: "completed" } as never;
 			},
 		},
 		questions: broker,
-		listProjects: async () => [{ cwd: PROJECT_CWD, name: "project" }],
+		listProjects: async () => (managed?.activeProject === false ? [] : [{ cwd: PROJECT_CWD, name: "project" }]),
 		listSkills: async (cwd) => {
 			skillScopes.push(cwd);
 			return [{ name: "pdf", description: "PDF", type: "skill", source: "builtin" }];
@@ -297,6 +318,17 @@ function harness({
 		skillScopes,
 		fileCalls,
 	};
+}
+
+async function managedPrompt(onEmit?: (name: RemoteEventName) => void) {
+	const managed: ManagedFixture = { readHistory: true, resume: true };
+	const h = harness({ managed, onEmit });
+	onTestFinished(() => h.mirror.stop());
+	await h.mirror.start();
+	await h.request("session.list");
+	const key = keyForPath(MANAGED_PATH);
+	await h.request("session.open", undefined, key);
+	return { ...h, managed, key, send: (text: string) => h.request("session.prompt", { text }, key) };
 }
 
 async function managedHistory(live = false, length = 140) {
@@ -1035,6 +1067,150 @@ describe("DesktopRemoteMirror", () => {
 		expect(created.session.projectName).toBe("对话");
 		expect(created.session.id).toMatch(/^[0-9a-f]{24}$/);
 		mirror.stop();
+	});
+
+	it("受管历史可读但不可恢复时，不尝试交互式打开；已有旁观订阅不因此获得发送权", async () => {
+		const h = await managedPrompt();
+		h.runtime.setRunning(MANAGED_PATH, "work", true);
+		await h.request("session.open", undefined, h.key);
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(1);
+		h.managed.resume = false;
+		h.managed.onOpen = async () => {
+			throw new Error("Unexpected interactive open");
+		};
+		await expect(h.send("read-only")).rejects.toMatchObject({ code: "not_found" });
+		h.runtime.setRunning(MANAGED_PATH, "work", false);
+		h.runtime.emit("work", { type: "session.lifecycle", phase: "agent_end", turnId: "desktop" });
+		await Promise.resolve();
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+		expect(h.prompts).toEqual([]);
+	});
+
+	it("受管会话首发和续问都通过原交互配置，拒绝时不得借用上次固定订阅", async () => {
+		const h = await managedPrompt();
+		expect(await h.send("first")).toEqual({ accepted: true });
+		h.runtime.messages.set("work", [{ role: "user", content: "first", timestamp: 1 }]);
+		h.runtime.emit("work", { type: "session.lifecycle", phase: "agent_start", turnId: "first" });
+		h.runtime.emit("work", { type: "session.lifecycle", phase: "agent_end", turnId: "first" });
+		h.managed.onOpen = async () => {
+			throw new Error("Unsupported Desktop session binding");
+		};
+		await expect(h.send("denied")).rejects.toThrow("Unsupported Desktop session binding");
+		h.managed.onOpen = undefined;
+		expect(await h.send("follow up")).toEqual({ accepted: true });
+		expect(h.prompts).toEqual([
+			{ sessionId: "work", text: "first" },
+			{ sessionId: "work", text: "follow up" },
+		]);
+		expect(h.emitted.filter(({ name }) => name === "session.message").map(({ payload }) => payload)).toMatchObject([
+			{ kind: "user", text: "first" },
+			{ kind: "turn_end" },
+			{ kind: "user", text: "follow up" },
+		]);
+	});
+
+	it.each(["换会话", "撤权", "项目移除", "换目录项", "断连重建"])(
+		"受管交互打开期间%s，拒绝派发和订阅",
+		async (change) => {
+			const h = await managedPrompt();
+			h.managed.onOpen = async (session) => {
+				if (change === "换会话") {
+					session.sessionId = "other";
+					h.runtime.paths.set("other", MANAGED_PATH);
+				} else if (change === "撤权") h.managed.resume = false;
+				else if (change === "项目移除") h.managed.activeProject = false;
+				else if (change === "换目录项") h.managed.id = "replacement";
+				else {
+					h.mirror.stop();
+					await h.mirror.start();
+					await h.request("session.list");
+				}
+			};
+			await expect(h.send("withdrawn")).rejects.toMatchObject({ code: "not_found" });
+			expect(h.prompts).toEqual([]);
+			expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+			expect(h.emitted).toEqual([]);
+		},
+	);
+
+	it.each(["撤销读取", "撤销恢复", "项目移除", "换目录项", "桌面抢先开始"])(
+		"受管发送在广播期间%s，最后派发前重新核验",
+		async (change) => {
+			const h = await managedPrompt((name) => {
+				if (name !== "session.state") return;
+				if (change === "撤销读取") h.managed.readHistory = false;
+				else if (change === "撤销恢复") h.managed.resume = false;
+				else if (change === "项目移除") h.managed.activeProject = false;
+				else if (change === "换目录项") h.managed.id = "replacement";
+				else h.runtime.streaming.add("work");
+			});
+			await expect(h.send("withdrawn")).rejects.toMatchObject({
+				code: change === "桌面抢先开始" ? "busy" : "not_found",
+			});
+			expect(h.prompts).toEqual([]);
+		},
+	);
+
+	it("最后一次精确查权期间归档项目，不能再使用查询前的活动项目列表", async () => {
+		const h = await managedPrompt((name) => {
+			if (name === "session.state")
+				h.managed.onAccess = async () => {
+					h.managed.activeProject = false;
+				};
+		});
+		await expect(h.send("withdrawn")).rejects.toMatchObject({ code: "not_found" });
+		expect(h.prompts).toEqual([]);
+	});
+
+	it("用户消息广播期间撤销交互权，不宣告新轮次运行中", async () => {
+		const h = await managedPrompt((name) => {
+			if (name === "session.message") h.managed.resume = false;
+		});
+		await expect(h.send("withdrawn")).rejects.toMatchObject({ code: "not_found" });
+		expect(h.emitted.map(({ name }) => name)).toEqual(["session.message"]);
+		expect(h.prompts).toEqual([]);
+	});
+
+	it("同一镜像仍在线时，原设备链路在广播中断开不能继续提交", async () => {
+		let attached = true;
+		const h = await managedPrompt((name) => {
+			if (name === "session.message") attached = false;
+		});
+		const frame = {
+			type: "request" as const,
+			method: "session.prompt" as const,
+			sessionId: h.key,
+			requestId: "old",
+			payload: { text: "old" },
+		};
+		await expect(h.mirror.handleRequest(frame, () => attached)).rejects.toMatchObject({ code: "unauthorized" });
+		expect(h.prompts).toEqual([]);
+		expect(h.emitted.map(({ name }) => name)).toEqual(["session.message"]);
+		expect(await h.send("new")).toEqual({ accepted: true });
+		expect(h.prompts).toEqual([{ sessionId: "work", text: "new" }]);
+	});
+
+	it("两个手机请求同时发送到同一空闲受管会话，只接受一个；原请求完成后才允许续问", async () => {
+		const h = await managedPrompt();
+		let finish!: () => void;
+		h.managed.onPrompt = () =>
+			new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+		try {
+			const first = h.send("same");
+			const competing = h.send("same").catch((error) => error);
+			expect(await first).toEqual({ accepted: true });
+			expect(await competing).toMatchObject({ code: "busy" });
+			await expect(h.send("again")).rejects.toMatchObject({ code: "busy" });
+			expect(h.prompts).toEqual([{ sessionId: "work", text: "same" }]);
+		} finally {
+			finish?.();
+		}
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		h.managed.onPrompt = undefined;
+		expect(await h.send("next")).toEqual({ accepted: true });
+		expect(h.prompts.map(({ text }) => text)).toEqual(["same", "next"]);
 	});
 
 	it.each(["session.message", "session.state"] as const)(

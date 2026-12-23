@@ -52,12 +52,18 @@ describe("DesktopRemoteDeviceHub", () => {
 			await lan.desktop.connect();
 			await lan.phone.connect();
 			await vi.waitFor(() => expect(lan.desktop.getSnapshot().state).toBe("online"));
+			const current = hub.captureLink("device-1", lan.attached);
+			expect(current()).toBe(true);
+			expect(hub.captureLink("device-2", lan.attached)()).toBe(false);
 			const event = await hub.emitToLink("device-1", lan.attached, "device.status", { screen: true });
 			await vi.waitFor(() => expect(seen).toEqual([event.sequence]));
 			expect(hub.journalFor("device-1").lastSequence).toBe(event.sequence);
 			await expect(hub.emitToLink("device-2", lan.attached, "device.status")).rejects.toThrow("no longer attached");
 			hub.detach("device-1", lan.attached);
 			await expect(hub.emitToLink("device-1", lan.attached, "device.status")).rejects.toThrow("no longer attached");
+			hub.attach("device-1", lan.attached);
+			expect(current()).toBe(false);
+			expect(hub.captureLink("device-1", lan.attached)()).toBe(true);
 			expect(hub.journalFor("device-1").lastSequence).toBe(event.sequence);
 		} finally {
 			await hub.dropAll();
@@ -95,7 +101,8 @@ describe("DesktopRemoteDeviceHub", () => {
 				identity: generateIdentityKeyPair(),
 				journal: hub.journalFor("device-1"),
 			});
-			hub.attach("device-1", { channel: "relay", connection: desktop });
+			const relayLink = { channel: "relay" as const, connection: desktop };
+			hub.attach("device-1", relayLink);
 			const other = otherChannel ? link(hub, "device-1", otherChannel) : undefined;
 			try {
 				await desktop.connect();
@@ -109,12 +116,16 @@ describe("DesktopRemoteDeviceHub", () => {
 					await vi.advanceTimersByTimeAsync(0);
 				}
 
+				const old = hub.captureLink("device-1", relayLink);
+				expect(old()).toBe(true);
 				// A brief relay interruption must not report the device offline.
 				await phone.close();
 				await vi.advanceTimersByTimeAsync(4_999);
 				await phone.connect();
 				await vi.advanceTimersByTimeAsync(1);
 				expect(presence).toEqual([true]);
+				expect(old()).toBe(false);
+				expect(hub.captureLink("device-1", relayLink)()).toBe(true);
 
 				await phone.close();
 				await vi.advanceTimersByTimeAsync(4_999);

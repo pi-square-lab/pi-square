@@ -40,6 +40,7 @@ export interface RemoteDeviceHubOptions {
 interface DeviceEntry {
 	readonly journal: RemoteEventJournal;
 	readonly links: Set<RemoteDeviceLink>;
+	readonly onlineEpochs: Map<RemoteDeviceLink, symbol>;
 	readonly unsubscribes: Map<RemoteDeviceLink, () => void>;
 	online: boolean;
 	offlineTimer?: ReturnType<typeof setTimeout>;
@@ -67,6 +68,22 @@ export class DesktopRemoteDeviceHub {
 		return this.entry(deviceId).journal;
 	}
 
+	/** 设备在线宽限只用于镜像与广播；新握手、其他链路均不能续用旧请求。 */
+	captureLink(deviceId: string, link: RemoteDeviceLink): () => boolean {
+		const epoch = this.devices.get(deviceId)?.onlineEpochs.get(link);
+		const { reconnectCount, state } = link.connection.getSnapshot();
+		return () => {
+			const current = link.connection.getSnapshot();
+			return (
+				epoch !== undefined &&
+				state === "online" &&
+				current.state === "online" &&
+				current.reconnectCount === reconnectCount &&
+				this.devices.get(deviceId)?.onlineEpochs.get(link) === epoch
+			);
+		};
+	}
+
 	attach(deviceId: string, link: RemoteDeviceLink): () => void {
 		const entry = this.entry(deviceId);
 		entry.links.add(link);
@@ -76,6 +93,7 @@ export class DesktopRemoteDeviceHub {
 				return;
 			}
 			if (event.type === "state") {
+				if (event.state !== "online") entry.onlineEpochs.delete(link);
 				if (event.state === "online") this.markLinkOnline(deviceId, entry, link);
 				else if (event.state === "closed" || event.state === "failed") this.detach(deviceId, link);
 				else if (event.state === "connecting" || event.state === "reconnecting") this.reevaluate(deviceId, entry);
@@ -90,6 +108,7 @@ export class DesktopRemoteDeviceHub {
 	detach(deviceId: string, link: RemoteDeviceLink): void {
 		const entry = this.devices.get(deviceId);
 		if (!entry || !entry.links.has(link)) return;
+		entry.onlineEpochs.delete(link);
 		entry.links.delete(link);
 		entry.unsubscribes.get(link)?.();
 		entry.unsubscribes.delete(link);
@@ -101,6 +120,7 @@ export class DesktopRemoteDeviceHub {
 	async drop(deviceId: string): Promise<void> {
 		const entry = this.devices.get(deviceId);
 		if (!entry) return;
+		entry.onlineEpochs.clear();
 		if (entry.offlineTimer) clearTimeout(entry.offlineTimer);
 		for (const link of [...entry.links]) {
 			entry.unsubscribes.get(link)?.();
@@ -199,6 +219,7 @@ export class DesktopRemoteDeviceHub {
 	}
 
 	private markLinkOnline(deviceId: string, entry: DeviceEntry, link: RemoteDeviceLink): void {
+		entry.onlineEpochs.set(link, Symbol());
 		if (entry.offlineTimer) {
 			clearTimeout(entry.offlineTimer);
 			entry.offlineTimer = undefined;
@@ -234,6 +255,7 @@ export class DesktopRemoteDeviceHub {
 					now: this.options.now,
 				}),
 				links: new Set(),
+				onlineEpochs: new Map(),
 				unsubscribes: new Map(),
 				online: false,
 			};

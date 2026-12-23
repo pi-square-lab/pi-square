@@ -767,10 +767,12 @@ export class DesktopRemoteAccessManager {
 			pending.delete(link.connection);
 			if (!pending.size) this.pendingLinks.delete(pairingId);
 		};
-		const requests: RemoteRequest[] = [];
+		const requests: { request: RemoteRequest; generation: number }[] = [];
 		let admitting = false;
 		let detach: (() => void) | undefined;
 		const stop = link.connection.onEvent((event) => {
+			// Relay 离房可只切换为 connecting，重连计数并不一定变化。
+			if (event.type === "state" && event.state !== "online") requests.length = 0;
 			if (
 				event.type === "state" &&
 				(event.state === "closed" || event.state === "failed" || event.state === "reconnecting")
@@ -781,7 +783,7 @@ export class DesktopRemoteAccessManager {
 			}
 			if (event.type === "remote-request") {
 				if (requests.length >= 32) void link.connection.close();
-				else requests.push(event.request);
+				else requests.push({ request: event.request, generation: link.connection.getSnapshot().reconnectCount });
 			}
 			if (event.type !== "peer-authenticated" || admitting) return;
 			const snapshot = link.connection.getSnapshot();
@@ -801,7 +803,10 @@ export class DesktopRemoteAccessManager {
 					removePending();
 					link.connection.adoptEventJournal(this.hub.journalFor(pairingId));
 					detach = this.hub.attach(pairingId, link);
-					for (const request of requests) {
+					const attached = this.hub.captureLink(pairingId, link);
+					for (const { request, generation } of requests) {
+						if (!attached()) break;
+						if (generation !== link.connection.getSnapshot().reconnectCount) continue;
 						try {
 							const payload = await this.handleRequest(pairingId, request, link);
 							await link.connection.respond(request.requestId, { success: true, payload });
@@ -830,9 +835,18 @@ export class DesktopRemoteAccessManager {
 		const device = this.deviceForPairing(pairingId);
 		if (!device?.mobileIdentityKey || device.mobileIdentityKey !== link.connection.getSnapshot().peerIdentityKey)
 			throw new RemoteOperationError("unauthorized", "pairing is no longer available");
-		return request.method === "screen.subscribe"
-			? this.subscribeScreen(pairingId, request.payload)
-			: this.requireMirror().handleRequest(request);
+		if (request.method === "screen.subscribe") return this.subscribeScreen(pairingId, request.payload);
+		const mirror = this.requireMirror();
+		if (request.method !== "session.prompt") return mirror.handleRequest(request);
+		const attached = this.hub.captureLink(pairingId, link);
+		const identity = device.mobileIdentityKey;
+		return mirror.handleRequest(
+			request,
+			() =>
+				attached() &&
+				this.deviceForPairing(pairingId)?.mobileIdentityKey === identity &&
+				link.connection.getSnapshot().peerIdentityKey === identity,
+		);
 	}
 
 	private claim(pairingId: string, identityKey: string, name: string | undefined): Promise<void> {
