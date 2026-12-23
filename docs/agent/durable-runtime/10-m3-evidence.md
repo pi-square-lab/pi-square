@@ -552,6 +552,29 @@ pnpm run test:changed --base origin/dev
 
 `d58a3729` 后补验 [Renderer 监听器](../../../apps/desktop/src/renderer/domains/plugins/runtime/plugin-host-bridge.hmr.test.ts)：原第 87 行派发后，工具、Hook、续写、系统提示在桥接原第 299、347、465、509 行同步抛错，未返回失败。现在保持即时调用，四类均以原 ID 回传一次错误，后续调用独立成功。与页面、原包联合 34 项通过。`check:quick`、`check`、影响测试直接 5 项及关联 426 项通过、2 跳过。不是对窗口失联后的回复送达或外部效果提供保证。
 
+## 独立 Host 和原插件
+
+2026-12-23，Windows x64、Node 24.24.0、pnpm 12.29.0，以 `7edb8465` 为本轮对照。复用已安装的 Pi Durable 1.10.0 和原产品披露、工具策略及持久化路径，不改变默认路由。
+
+- [原包流程](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)从原 Remotion 激活、附件、`tool_search` 进入。控制端持有原页面及 Handler，独立 [Host 与 Worker](../../../packages/coding-agent/test/durable-backend/page-process.ts)各有不同 PID。初测原第 318 行正常完成超过 20 秒，持久订阅只等中止；现在退避查询原键。分别验证原代完成、Worker 强退后先完成再重开、先重订再完成。后者先恢复原工具结果，再按中断合同显式继续，不自动开启下一轮。成功路径只有一次审批、一次派发、一次作业、一个产物和一条渲染结果，同消息重提不新增模型调用。
+- [桌面时序](../../../apps/desktop/src/main/agent-runtime/durable-page-operation.test.ts)原第 71、83 行确认回复前已经派发、撤权后提示仍在。现在独占许可、等待原 Host 确认，拒绝或换页不能派发。[进程装配](../../../apps/desktop/src/main/plugins/test-support/durable-page-process.ts)原第 181 行业务失败、取消误作成功后模型轮失败；原第 197 行已落盘成功后硬撤权仍可重开。现在原包 `ok:false` 只作为工具失败，不推断 Pi 取消，零产物。换页或硬撤权后两次重开均不交付成功正文。Host 强退后按原合同可读中断记录，原键为 `unknown`，不得确认成功或发起下一轮。
+- [交付合同](../../../packages/runtime-node/src/durable-session/page-operation.test.ts)原第 69、100 行，关闭后仍交付正文、静默查询尚未结束。现在启动重提、查询和取消均复核原页，关闭或撤销只退休等待。协议限制为原键和最多 16 KiB 的成功正文，未装配、角色错误或排空后启动均被拒绝。[选测合同](../../../scripts/quality/quality-gates.test.mjs)原第 807 行四例失败，现覆盖真实动态父套件。
+- 窗口传输、审批交互、模型和媒体服务为受控替身；此处不是 Electron 窗口、真实付费渲染、任意动态插件或产品默认入口验收。已受理效果可能在换页后完成，不声称物理取消。超长等待仍受连接请求额度约束。
+
+## 移动连续回看
+
+[镜像回归](../../../apps/desktop/src/main/remote-control/desktop-remote-mirror.test.ts)原第 795 行活动和离线均为 `[41, full, full, full]`，仅首屏用尾窗。现每页 40 条，最近三页普通消息分别读 41、128、128 条；向前再翻超出尾窗时按原授权全读。另有 5000 条合成历史、字节裁剪、异常游标、工具和错误折叠、断连及撤权回归。深页和复杂历史可能多一次尾窗探测。
+
+[真实桌面组合](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)用回环模型完成 70 轮，活动写者和关闭后的独立目录各按 `list → open → history → before` 读取 40、40、40、20 条。前三页禁止全读，全部 140 个 ID 唯一且两次读取一致，离线未打开写者，模型请求仍为 70 次。只证明镜像层避免请求完整历史；离线副本仍可扫描全库，不证明首次稀疏挂接、手机发起或跨端审批。
+
+## 12 月 23 日阶段复验
+
+移动连续回看 `41e89794`，独立 Host 原插件 `7eb2d1e1`。独立静态复核确认在途重开、撤权后读取已存终态、业务失败误判三项反例均有对应修复和回归，不计为第二次实跑。Node 构建首次报 `TS2550`，测试同步点已改为仓库目标支持的 Promise 构造方式，未升级标准库。原包流程定向 12 项、审批时序 3 项、传输和 Host 9 项通过，真实目录及活动会话 2 项通过。另跑 CLI `verify:runtime-contract` 31 文件和 `verify:artifact:installed` 1 文件 15 项通过；后者为 CLI 离线安装，不是 Windows 桌面安装。
+
+阶段门禁：定向 `check:quick`、`check`、`check:types:build-surfaces` 和 `git diff --check 7edb8465` 通过。`pnpm run test:changed --base 7edb8465` 在 20 项代码与测试差异上退出 0，6 批分别为质量 1、Coding Agent 1、Desktop 4 + 45、Runtime Node 2 + 9，共 62 文件次。补入 4 份文档后预检 24 项差异，选测范围未变。不是相对 `origin/dev` 的全分支验收。
+
+本机复核：未发现 `WindowsSandbox.exe`，`Get-VM` 返回权限不足；`iscc.exe` 不在 PATH，默认 Inno Setup 6 位置亦未找到。无法确认可回收测试机，未提权，未在日常主机执行安装、升级、卸载或回退。此前 Windows 包不含本轮改动。本轮未使用真实账号、付费模型或用户数据。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。
