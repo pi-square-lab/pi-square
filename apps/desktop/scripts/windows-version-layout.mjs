@@ -60,7 +60,7 @@ export function validateLayoutVersion(version) {
 	return version;
 }
 
-export async function createWindowsVersionLayout(appOutDir, version, launcherPath) {
+export async function createWindowsVersionLayout(appOutDir, version, launcherPath, coexist = false) {
 	validateLayoutVersion(version);
 	const entries = await readdir(appOutDir);
 	const versionsDir = join(appOutDir, "versions");
@@ -71,21 +71,21 @@ export async function createWindowsVersionLayout(appOutDir, version, launcherPat
 		if (entry === "versions" || entry === "TengenLauncher.exe") continue;
 		await renameWithRetry(join(appOutDir, entry), join(versionDir, entry));
 	}
-	await renameWithRetry(launcherPath, join(appOutDir, "Tengen.exe"));
+	await renameWithRetry(launcherPath, join(appOutDir, coexist ? "tengen2.exe" : "Tengen.exe"));
 	// NSIS adds elevate.exe after afterPack, so its destination directory must
 	// remain present even though the Electron resources live under versions/.
 	await mkdir(join(appOutDir, "resources"), { recursive: true });
 	await writeFile(join(appOutDir, "current.json"), `${JSON.stringify({ version })}\n`, "utf8");
 }
 
-export function buildWindowsLauncher({ arch, outputPath, sourceDir }) {
+export function buildWindowsLauncher({ arch, outputPath, sourceDir, coexist = false }) {
 	const goArch = GO_ARCH_BY_ELECTRON_ARCH[arch];
 	if (!goArch) throw new Error(`[windows-version-layout] unsupported architecture: ${arch}`);
 	execFileSync(process.platform === "win32" ? "go.exe" : "go", [
 		"build",
 		"-trimpath",
 		"-ldflags",
-		"-H=windowsgui -s -w",
+		coexist ? "-H=windowsgui -s -w -X main.executableName=tengen2.exe" : "-H=windowsgui -s -w",
 		"-o",
 		outputPath,
 		"main.go",
@@ -106,22 +106,27 @@ export function buildWindowsLauncher({ arch, outputPath, sourceDir }) {
 // branded here or it ships as "Electron" with the Electron icon. Run this after the
 // move: the edit cache is keyed by path, so sharing the root path would let the
 // launcher be replaced by the cached Electron executable.
-export async function brandVersionedExecutable(context, version) {
+export async function brandVersionedExecutable(context, version, coexist = false) {
 	const { packager } = context;
 	await packager.signAndEditResources(
-		join(context.appOutDir, "versions", version, "Tengen.exe"),
+		join(context.appOutDir, "versions", version, coexist ? "tengen2.exe" : "Tengen.exe"),
 		context.arch,
 		context.outDir,
-		"Tengen",
+		coexist ? "tengen2" : "Tengen",
 		packager.platformSpecificBuildOptions.requestedExecutionLevel,
 	);
 }
 
 export async function applyWindowsVersionLayout(context, launcherPath) {
 	const version = validateLayoutVersion(context.packager.appInfo.version);
-	await createWindowsVersionLayout(context.appOutDir, version, launcherPath);
+	const coexist = context.packager.appInfo.id === "com.tengen2.desktop";
+	if (coexist && (context.packager.appInfo.productFilename !== "tengen2" || context.packager.config.publish !== null))
+		throw new Error("Invalid Windows coexist configuration");
+	// 标准资源已由 afterPack 校验。共存版不能分发会回读正式配置并启动 Tengen.exe 的 CLI。
+	if (coexist) await rm(join(context.appOutDir, "resources", "cli-app", "bin", "win32-x64", "tengen.exe"));
+	await createWindowsVersionLayout(context.appOutDir, version, launcherPath, coexist);
 	await writeAppUpdateConfig(context.appOutDir, version, firstPublishConfig(context.packager.config?.publish));
-	await brandVersionedExecutable(context, version);
+	await brandVersionedExecutable(context, version, coexist);
 	return version;
 }
 
@@ -131,7 +136,8 @@ export default async function windowsVersionLayout(context) {
 	if (!arch) throw new Error(`[windows-version-layout] unsupported builder architecture: ${context.arch}`);
 	const launcherPath = join(context.appOutDir, "TengenLauncher.exe");
 	const sourceDir = join(import.meta.dirname, "..", "native", "windows-launcher");
-	buildWindowsLauncher({ arch, outputPath: launcherPath, sourceDir });
+	const coexist = context.packager.appInfo.id === "com.tengen2.desktop";
+	buildWindowsLauncher({ arch, outputPath: launcherPath, sourceDir, coexist });
 	const version = await applyWindowsVersionLayout(context, launcherPath);
 	console.log(`[windows-version-layout] staged version ${version} (${arch})`);
 }

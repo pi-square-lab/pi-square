@@ -10,8 +10,10 @@ import (
 	"strings"
 )
 
+// 只有独立的 Windows 共存测试构建在链接时指定 tengen2.exe。
+var executableName = "Tengen.exe"
+
 const (
-	executableName    = "Tengen.exe"
 	bootstrapDirName  = "Tengen"
 	bootstrapFileName = "home-pointer.json"
 )
@@ -174,16 +176,15 @@ func startDetached(target string, args []string) error {
 	return command.Process.Release()
 }
 
-func main() {
-	launcherPath, err := os.Executable()
-	if err != nil {
-		return
+func launchTarget(installRoot string) string {
+	if executableName == "tengen2.exe" {
+		// 正式版的 pending 指针读取本身就可能触发回退，测试版不能探测这些目录。
+		return resolveLaunchTarget(installRoot, filepath.Join(installRoot, "tengen2-updates"))
 	}
 	localAppData, err := os.UserCacheDir()
 	if err != nil {
-		return
+		return ""
 	}
-	installRoot := filepath.Dir(launcherPath)
 	localRoot := filepath.Join(localAppData, "Tengen")
 	var configuredStoreRoot string
 	if strings.TrimSpace(os.Getenv("TENGEN_CONFIG_DIR")) == "" || strings.TrimSpace(os.Getenv("TENGEN_HOME")) != "" {
@@ -193,7 +194,15 @@ func main() {
 			configuredStoreRoot = resolveStoreRootFromBootstrapDir(filepath.Join(userConfigDir, bootstrapDirName))
 		}
 	}
-	target := resolveLaunchTarget(installRoot, localRoot, configuredStoreRoot)
+	return resolveLaunchTarget(installRoot, localRoot, configuredStoreRoot)
+}
+
+func main() {
+	launcherPath, err := os.Executable()
+	if err != nil {
+		return
+	}
+	target := launchTarget(filepath.Dir(launcherPath))
 	if target == "" {
 		return
 	}

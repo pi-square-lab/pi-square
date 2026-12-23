@@ -37,6 +37,7 @@ function resetState(root: string): void {
 
 vi.mock("electron", () => ({
 	app: {
+		name: "tengen",
 		get isPackaged() {
 			return state.isPackaged;
 		},

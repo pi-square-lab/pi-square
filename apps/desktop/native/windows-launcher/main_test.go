@@ -18,6 +18,33 @@ func writeExecutable(t *testing.T, root string, version string) string {
 	return target
 }
 
+func TestCoexistLauncherIgnoresProductionPointers(t *testing.T) {
+	install := t.TempDir()
+	local := t.TempDir()
+	production := filepath.Join(local, "Tengen")
+	writeExecutable(t, production, "1.0.0")
+	pointer := filepath.Join(production, "current.json")
+	writePointer(pointer, versionPointer{Version: "2.0.0", PreviousVersion: "1.0.0", Pending: true})
+	before, err := os.ReadFile(pointer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOCALAPPDATA", local)
+	t.Setenv("TENGEN_BOOTSTRAP_CONFIG_DIR", production)
+	previous := executableName
+	executableName = "tengen2.exe"
+	t.Cleanup(func() { executableName = previous })
+	want := writeExecutable(t, install, "0.1.14")
+	writePointer(filepath.Join(install, "current.json"), versionPointer{Version: "0.1.14"})
+	if got := launchTarget(install); got != want {
+		t.Fatalf("expected bundled target %s, got %s", want, got)
+	}
+	after, err := os.ReadFile(pointer)
+	if err != nil || string(before) != string(after) {
+		t.Fatal("production pointer changed")
+	}
+}
+
 func TestResolveLaunchTargetUsesActiveLocalVersion(t *testing.T) {
 	installRoot := t.TempDir()
 	localRoot := t.TempDir()

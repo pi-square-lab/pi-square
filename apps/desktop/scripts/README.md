@@ -150,6 +150,29 @@ node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen"
 受控模型和 Host 收据验证一次操作及四条已提交消息，Worker 正常关闭和异常退出后均须从 SQLite 重开并读回。
 退出码必须是 0 且标准输出须为 `{"status":"reopened","messages":4,"operation":"verified"}`，不以文件存在替代运行验证。
 
+### Windows x64：本机并行验收版 tengen2
+
+本入口只生成 **未签名的本机 QA MSI**，不发布、不自动安装，不改正式版的名称、证书、版本和升级族。`tengen2` 是独立产品身份，不是 Authenticode 签名。不要向用户分发，不得把正式安装器、旧 MSI 或重命名的 ZIP 当成共存制品。
+
+在干净的 Windows 构建环境中从仓库根运行以下 PowerShell 命令。`prepare:desktop-pack` 会重建 Desktop 与网关的 `dist`，如有需要保留的输出先另行保护。构建与打包必须使用同一个空白临时根，不要继承运行中产品的 Home、CLI、远控或账号配置。示例中的版本仅用于测试。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Get-ChildItem Env: | Where-Object Name -Match '^(TENGEN_|CSC_|WIN_CSC_)' | Remove-Item
+$env:TEMP = $env:TMP = $env:TMPDIR = (New-Item -Type Directory -Path (Join-Path $PWD ('.tmp/qa-' + [guid]::NewGuid().ToString('N')) ) -Force).FullName
+$env:TENGEN_BUILD_ENV = 'test'
+$env:TENGEN_VENDOR_PLATFORM = $env:TENGEN_CLI_TARGET_PLATFORMS = 'win32-x64'
+pnpm -C apps/desktop run prepare:desktop-pack
+if ($LASTEXITCODE) { throw 'prepare failed' }
+node apps/desktop/scripts/windows-coexist.mjs 0.1.14
+```
+
+打包脚本只写 `dist/tengen2/<版本>/`，拒绝覆盖已有目录。WiX 对长路径有限制，使用短检出路径。两代共用 `com.tengen2.desktop` 及专用 MSI UpgradeCode，产品码应不同。安装前只读查验 MSI 的产品、升级族、当前用户安装属性和系统集成表，确认无现存测试版、目录链接及冲突，保存正式版只读基线。仅在明确获准的设备、空白测试目录和普通用户权限下操作，不允许关闭其他程序、提权、自动重启或接管已有配置。卸载只针对本轮核验过的测试产品码。
+
+- 稳定启动器与版本程序均为 `tengen2.exe`，只检查安装根下的 `tengen2-updates` 和随包指针。测试版不注册正式协议或插件包关联，不创建或修复快捷方式，不分发正式 CLI 启动器，不启动自动更新、远控恢复或本地 RPC。测试包仍保留 Host、Worker、目录和离线探针。与正式发布包不是同一验收对象。
+- GUI 使用 Windows `appData` 下的 `tengen2` 专用目录，使用全新临时用户树时预建 `AppData/Roaming`、`AppData/Local`。可用 `--tengen2-smoke` 触发一次正常窗口启动，等待 `profile/smoke-<pid>-<时间>.json` 新回执并退出；需验证实际版本、PID 以及 `boot` 和 `content` 均为 `painted`。无回执、超时或进程残留不算成功。
+- 离线自检将上文命令的 Windows 内层文件名替换为 `tengen2.exe`。工作目录应为独立短路径；100 个字符的临时根有回归覆盖，不保证任意深目录。原测试版隔离数据需单独核验归属后回收，不能通过删除正式目录来恢复。
+
 ## extraResources 过滤
 
 `prepare-pack.js` 对 extraResources 做了发布包过滤：

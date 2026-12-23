@@ -13,6 +13,7 @@ function runNodePackagingTests() {
 				"scripts/build-inno-installer.node-test.mjs",
 				"scripts/verify-windows-packages.node-test.mjs",
 				"scripts/windows-executable-branding.node-test.mjs",
+				"scripts/windows-version-layout.node-test.mjs",
 			],
 			{
 				cwd: join(import.meta.dirname, "../../apps/desktop"),

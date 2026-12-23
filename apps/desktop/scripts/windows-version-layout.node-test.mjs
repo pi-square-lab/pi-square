@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
+import { coexistConfig, testUpgradeCode } from "./windows-coexist.mjs";
 import { applyWindowsVersionLayout, createWindowsVersionLayout, validateLayoutVersion } from "./windows-version-layout.mjs";
 
 test("createWindowsVersionLayout keeps launcher, pointer, and NSIS compatibility directory at root", async () => {
@@ -101,6 +102,50 @@ test("a build without an update source ships no updater config", async () => {
 			() => stat(join(directory, "versions", "1.2.3", "resources", "app-update.yml")),
 			{ code: "ENOENT" },
 		);
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test("tengen2 uses independent MSI identity and both executables without inheriting system integration", async () => {
+	const original = {
+		appId: "com.tengen.desktop", asar: true, publish: [{ provider: "github" }],
+		protocols: [{ schemes: ["tengen"] }], fileAssociations: [{ ext: "tengenpkg" }],
+		win: { target: "nsis" }, msi: { runAfterFinish: true, perMachine: true },
+	};
+	const config = coexistConfig(original, "0.1.14");
+	assert.equal(config.appId, "com.tengen2.desktop");
+	assert.equal(config.extraMetadata.name, "tengen2");
+	assert.equal(config.productName, "tengen2");
+	assert.equal(config.executableName, "tengen2");
+	assert.equal(config.publish, null);
+	assert.deepEqual(config.protocols, []);
+	assert.deepEqual(config.fileAssociations, []);
+	assert.deepEqual(config.win.target, ["msi"]);
+	assert.deepEqual(config.msi, { upgradeCode: "3E25AF48-77B4-4AE7-BD21-66C24ED053C4", perMachine: false, createDesktopShortcut: false, createStartMenuShortcut: false, runAfterFinish: false });
+	assert.equal(coexistConfig(original, "0.1.13").msi.upgradeCode, testUpgradeCode);
+	assert.equal(original.appId, "com.tengen.desktop");
+	assert.throws(() => coexistConfig(original, "../versions"));
+	const directory = await mkdtemp(join(tmpdir(), "tengen2-layout-"));
+	try {
+		const launcher = join(directory, "TengenLauncher.exe");
+		await writeFile(launcher, "launcher");
+		await writeFile(join(directory, "tengen2.exe"), "electron");
+		const cli = join("resources", "cli-app", "bin", "win32-x64", "tengen.exe");
+		await mkdir(join(directory, cli, ".."), { recursive: true });
+		await writeFile(join(directory, cli), "production CLI");
+		const context = createPackContext(directory, null);
+		Object.assign(context.packager.appInfo, { id: config.appId, productFilename: config.productName });
+		context.packager.signAndEditResources = async (file, _arch, _out, name) => {
+			assert.equal(name, "tengen2");
+			assert.equal(await readFile(file, "utf8"), "electron");
+		};
+		await assert.rejects(applyWindowsVersionLayout({ ...context, packager: { ...context.packager, config: original } }, launcher), /Invalid Windows coexist/);
+		await applyWindowsVersionLayout(context, launcher);
+		assert.equal(await readFile(join(directory, "tengen2.exe"), "utf8"), "launcher");
+		await assert.rejects(stat(join(directory, "Tengen.exe")), { code: "ENOENT" });
+		await assert.rejects(stat(join(directory, "versions", "1.2.3", cli)), { code: "ENOENT" });
+		await assert.rejects(stat(join(directory, "versions", "1.2.3", "resources", "app-update.yml")), { code: "ENOENT" });
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

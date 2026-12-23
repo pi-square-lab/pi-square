@@ -9,6 +9,7 @@ import {
 	shouldRedirectPackagedUserData,
 } from "./bootstrap/legacy-userdata-migration.js";
 import { registerDesktopPrivilegedSchemes } from "./bootstrap/privileged-schemes.js";
+import { configureWindowsCoexist, isWindowsCoexistBuild } from "./bootstrap/windows-coexist.js";
 import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 
 function applyEarlyPreReadySwitches(options: {
@@ -67,12 +68,14 @@ function applyEarlyPreReadySwitches(options: {
  *    全部基于最终目录生效。
  */
 function bootstrapDesktopMain(): Promise<void> {
+	const coexist = isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
+	if (coexist) configureWindowsCoexist(app, process.env, process.argv);
 	const cliUserDataDir = resolveCliUserDataDirName(process.argv, process.pid);
 	const isCliMode = cliUserDataDir !== null;
 	const tengenHome = getTengenHomePath();
 	process.env[TENGEN_HOME_ENV] = tengenHome;
 
-	if (!isCliMode) {
+	if (!isCliMode && !coexist) {
 		const pendingMigration = readPendingHomeMigration();
 		if (pendingMigration) {
 			app.setPath("userData", join(tmpdir(), `tengen-cold-migration-${process.pid}`));

@@ -19,6 +19,7 @@ import { initializeAppMonitor, shutdownAppMonitor } from "./app-monitor/app-moni
 import { shutdownBatchTaskExecutor } from "./batch-tasks/batch-task-executor.js";
 import { initializeDesktopBatchTaskService } from "./batch-tasks/batch-task-service.js";
 import { registerDesktopPrivilegedSchemes } from "./bootstrap/privileged-schemes.js";
+import { isWindowsCoexistBuild } from "./bootstrap/windows-coexist.js";
 import { shutdownBrowserAutomationService } from "./browser-automation/index.js";
 import { disposeBuiltinBrowserHost, peekBuiltinBrowserHost } from "./builtin-browser/index.js";
 import { parseActionCliCommand, runActionCliCommand } from "./cli/action-command.js";
@@ -233,7 +234,8 @@ if (isCliMode) {
 // app 名字必须在任何 safeStorage 调用之前固定，且开发态与打包版取同一个值：
 // safeStorage 按 app 名字定位主密钥，名字分叉会让两侧各持一把密钥，
 // 共享 ~/.tengen 时表现为凭据"丢失"并互相覆盖（见 shared/app-identity.ts）。
-app.name = APP_RUNTIME_NAME;
+const coexist = isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
+if (!coexist) app.name = APP_RUNTIME_NAME;
 
 let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
@@ -293,7 +295,7 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 // Register the tengen:// protocol for pairing invites and other deep links
 // Windows dev mode: must pass electron.exe path and app entry as args,
 // otherwise the URL gets interpreted as a module path.
-if (!isCliMode) {
+if (!isCliMode && !coexist) {
 	if (!app.isPackaged && process.platform === "win32") {
 		app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [devMainEntryPath]);
 	} else {
@@ -301,7 +303,7 @@ if (!isCliMode) {
 	}
 }
 
-const windowsTaskbarIdentity = isCliMode ? undefined : initWindowsTaskbarIdentity();
+const windowsTaskbarIdentity = isCliMode || coexist ? undefined : initWindowsTaskbarIdentity();
 
 /**
  * 深链入口（`tengen://pair/...` 等）：不解析具体路由，只负责把应用窗口叫回前台。
@@ -326,7 +328,7 @@ app.on("open-url", (event, url) => {
 
 // Windows/Linux: second instance passes URL via argv
 const gotSingleLock = isCliMode ? true : app.requestSingleInstanceLock();
-const pluginPackageOpenService = isCliMode ? undefined : createDesktopPluginPackageOpenService();
+const pluginPackageOpenService = isCliMode || coexist ? undefined : createDesktopPluginPackageOpenService();
 pluginPackageOpenService?.enqueueFromArgv(process.argv);
 
 // macOS Finder sends associated files through open-file. The service queues
@@ -718,6 +720,23 @@ if (!gotSingleLock) {
 		// 后台 poller 等真实内容绘制后再启动。
 		registerKnowledgeIpc();
 		appLifecycle.markReady();
+		// 共存验收使用原窗口和 IPC，但不发布 CLI/RPC、恢复远控、注册全局手势或启动更新。
+		if (coexist) {
+			if (process.argv.includes("--tengen2-smoke")) {
+				try {
+					const boot = await rendererBootPaintPromise;
+					const content = await rendererContentPaintPromise;
+					await writeFile(
+						join(app.getPath("userData"), `smoke-${process.pid}-${Date.now()}.json`),
+						JSON.stringify({ pid: process.pid, name: app.name, version: app.getVersion(), boot, content }),
+						{ flag: "wx" },
+					);
+				} finally {
+					app.quit();
+				}
+			}
+			return;
+		}
 		pluginPackageOpenService?.markReady();
 		void remoteAccessManager.restore().catch((error: unknown) => {
 			mainLog.error("remote access restore failed", error);

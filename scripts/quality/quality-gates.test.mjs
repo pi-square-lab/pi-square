@@ -1381,17 +1381,20 @@ describe("affected package selection", () => {
 		});
 	});
 
-	it.each(["verify-windows-packages.mjs", "verify-windows-packages.node-test.mjs"])(
-		"单改 %s 时通过 Windows Node 合同验证制品，不提交给 Desktop Vitest",
-		(script) => {
-			expect(createImpactTestPlan([`apps/desktop/scripts/${script}`])).toMatchObject({
-				qualityTests: ["scripts/quality/desktop-windows-packaging.test.mjs"],
-				runQuality: true,
-				selectionErrors: [],
-				targets: [],
-			});
-		},
-	);
+	it.each([
+		"verify-windows-packages.mjs",
+		"verify-windows-packages.node-test.mjs",
+		"windows-version-layout.mjs",
+		"windows-version-layout.node-test.mjs",
+		"windows-coexist.mjs",
+	])("单改 %s 时通过 Windows Node 合同验证制品，不提交给 Desktop Vitest", (script) => {
+		expect(createImpactTestPlan([`apps/desktop/scripts/${script}`])).toMatchObject({
+			qualityTests: ["scripts/quality/desktop-windows-packaging.test.mjs"],
+			runQuality: true,
+			selectionErrors: [],
+			targets: [],
+		});
+	});
 
 	it.each([
 		["ui-verification.mjs", ["scripts/ui-verification-profile.test.ts"]],
