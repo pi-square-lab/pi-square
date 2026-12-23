@@ -574,7 +574,7 @@ it("a failed request after managed search cannot restore visibility from history
 	expect(existsSync(join(cwd, "answer.txt"))).toBe(false);
 }, 25000);
 
-async function submitFixture(createFile = false) {
+async function submitFixture(createFile = false, probePort?: number) {
 	const program = `let data = ""; process.stdin.setEncoding("utf8"); process.stdin.on("data", s => data += s);
 	process.stdin.on("end", () => {
 		const r = JSON.parse(data);
@@ -585,6 +585,12 @@ async function submitFixture(createFile = false) {
 		if (r.prompt === "stop") return console.log(JSON.stringify({continue:false,stopReason:"private-stop"}));
 		if (r.prompt === "error") process.exit(1);
 		if (r.prompt === "hold") return setInterval(() => {}, 1000);
+		if (r.prompt === "probe") {
+			const req = require("node:http").get({host:"127.0.0.1", port:${probePort ?? 0}, path:"/"+process.ppid+"/"+process.pid}, () => process.exit(3));
+			req.on("error", () => process.exit(3));
+			setTimeout(() => process.exit(4), 12000);
+			return;
+		}
 		console.log("approval-context-" + r.prompt.length);
 	});`;
 	const header = `hooks: ${JSON.stringify({ UserPromptSubmit: [{ hooks: [{ type: "command", command: process.execPath, args: ["--permission", "-e", program] }] }] })}\n`;
@@ -675,6 +681,48 @@ async function hookReceipts(directory: string) {
 	]);
 	return JSON.parse(stdout) as unknown;
 }
+
+it("managed submit Hook exits on hard Host loss without publishing a result or replaying", async () => {
+	let identity: string | undefined;
+	const probe = createServer((req) => {
+		identity = req.url;
+	});
+	probe.listen(0, "127.0.0.1");
+	await once(probe, "listening");
+	try {
+		const address = probe.address();
+		if (!address || typeof address === "string") throw new Error("Missing probe port");
+		const { send, children, calls, directory, runtime } = await submitFixture(false, address.port);
+		const host = children.find((item) => item.role === "host")!;
+		const outcome = send("probe").then(
+			(result) => result.status,
+			() => "retired",
+		);
+		await expect.poll(() => identity, { timeout: 5000 }).toMatch(new RegExp(`^/${host.child.pid}/[1-9]\\d*$`));
+		const pid = Number(identity!.split("/")[2]);
+		const state = () => {
+			try {
+				process.kill(pid, 0);
+				return "alive";
+			} catch (error) {
+				return (error as NodeJS.ErrnoException).code;
+			}
+		};
+		expect(state()).toBe("alive");
+		expect(await hookReceipts(directory)).toEqual([null]);
+		expect(host.child.kill("SIGKILL")).toBe(true);
+		await host.exited;
+		await expect.poll(state, { timeout: 5000 }).toBe("ESRCH");
+		expect(await outcome).toBe("retired");
+		await runtime.close();
+		expect(calls).toHaveLength(0);
+		expect(await hookReceipts(directory)).toEqual([null]);
+	} finally {
+		// Release the synthetic child even when testing an older Host that cannot reap it.
+		probe.closeAllConnections();
+		await new Promise<void>((resolve) => probe.close(() => resolve()));
+	}
+}, 20000);
 
 it.each(["abort", "revoke"])(
 	"受管提交 Hook 已有物理占位时 %s 不交付正文、不发模型",

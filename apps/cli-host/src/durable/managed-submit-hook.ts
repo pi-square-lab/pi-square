@@ -33,7 +33,7 @@ async function dispatch(
 		permissionMode: "default" as const,
 		prompt: input.prompt,
 	};
-	const executor = new NodeHookCommandExecutor({ maxOutputBytes: 16384 });
+	const executor = new NodeHookCommandExecutor({ maxOutputBytes: 16384, bindNodeLifetime: true });
 	signal.throwIfAborted();
 	// 不从 Skill 或 Worker 取可执行内容；只执行启动时固定的程序，不经过 Shell。
 	const result = await executor.execute(

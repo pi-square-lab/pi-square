@@ -95,6 +95,8 @@ The model gets a fixed index and `tool_search`. Search makes matching schemas av
 
 ### Desktop 交互 Skill
 
+The independently approved Node submit Hook also watches a private lifetime pipe. The executor installs the fixed watcher outside the approved program; it neither consumes the prompt nor changes the Skill declaration. A responsive Hook exits if the Host disappears. An unresolved operation is not marked successful or retried.
+
 仅显式装配的本机交互会话可在普通文本请求中提供 `promptRef: { kind: "skill", name }`。Worker 在实际准入时经 Host 领取一份匹配的材料，按[原产品输入语义](../../docs/adr/durable-turn-authorization.md#交互-skill-的单轮材料)展开。工具返回后保持相同材料和原审批策略，下一轮重新选择。行内 `@skill:` 仍为普通文本。没有授权、名称不唯一、材料超限、需要排队或不能确认原版本时拒绝，不改用其他 Skill，不自动继续未决轮次。
 
 默认拒绝带 Hook 的文档。Desktop 受信装配可为一个族单独指定 `submitHook`，其完整 Skill、当前运行时可执行文件和参数必须与独立预选的程序精确匹配。仅支持一个同步 `UserPromptSubmit`，直接使用当前 Node 的 `--permission -e` 参数，不能通过普通 CLI、RPC 输入或 Skill 自行授权。程序文本会作为子进程参数，必须是宿主审查的无秘密代码；不得把项目脚本、用户提示或凭据拼入程序。提示通过标准输入传递。权限开关不构成运行不可信程序的隔离保证。

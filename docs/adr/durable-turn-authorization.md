@@ -25,6 +25,8 @@ Scheduler 既可以新建，也可以在已有会话的用户轮次之后执行�
 
 原事务仅取得材料与版本。提交后由 Worker 首次准备输入时向 Host 申请派发；Host 核对本次挂接、请求摘要与授权版本，使用原物理收据库按族和消息 ID 占位，执行后只落状态，不持久化 Hook 输出。授权程序从宿主私有启动管道取得，不由 Worker、模型或请求提供。按原 Claude 事件合同编码和解释，阻断、停止、异常、超限和未决结果均不得发起模型。上下文仅投给本轮模型，取消沿原私有通道传递。已有收据不能重新执行，丢失上下文不从新版恢复。停用时撤销原租约，保留原库和收据，成组替换三端；不迁移历史。
 
+The managed Node command receives a separate owner pipe. Closing stdin only completes input; it does not mean the Host died. A fixed preload exits on owner EOF or error without keeping the child alive. This avoids polling a reusable PID and adds no control RPC. The declared program and permission flags remain fixed. This is cooperative cleanup for responsive trusted programs, not termination of blocked native code, a sandbox, or evidence of rollback. An unfinished receipt remains unresolved.
+
 ## 按轮披露受管工具
 
 For an explicitly configured interactive project, the Host and Worker derive the same deferred index from the preselected file capabilities. The product retains its existing whole-token Skill selection and search scoring. Unlike the ordinary session ledger, managed disclosure is local to one isolated turn: a search changes the next model frame, never the frame that requested it. An undisclosed operation is blocked, not executed by a substitute. A listed tool still requires the original Host approval, target, parameters and receipt.

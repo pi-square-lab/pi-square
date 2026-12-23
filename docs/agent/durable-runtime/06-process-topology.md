@@ -141,6 +141,8 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 [Turn-scoped disclosure](10-m3-evidence.md#turn-scoped-disclosure) is opt-in for preselected files. Host and Worker derive and check the same index. The Worker checks current frame membership; the Host independently checks the file operation. Neither search nor Skill selection replaces approval. Historical tool results do not grant access in a new turn.
 
+[Managed Hook owner loss](10-m3-evidence.md#managed-hook-owner-loss): the approved Node process watches a separate pipe, not stdin. Loss of its Host retires the request and leaves uncertain effects unresolved. A child PID disappearing does not prove external rollback.
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。

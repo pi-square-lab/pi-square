@@ -656,6 +656,14 @@ pnpm run test:changed --base origin/dev
 
 - `check:quick`, `check`, `check:types:build-surfaces`, targeted builds, CLI runtime (32 files) and installed artifact (1 file) passed. `test:changed --base 4654e8b1` passed across 20 paths: CLI 3, Coding Agent 2 + 42, Desktop 3 + 43, Runtime Node 1 + 11 (105 file runs including overlap). `origin/dev` selection passed for 567 paths; the earlier full branch run predates this change.
 
+## Managed Hook owner loss
+
+2026-12-23, baseline `65f84675`, Windows x64. The [Desktop process test](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts) observed the live child and parent IDs via loopback, confirmed an unresolved physical receipt, and killed only its own synthetic Host. The child PID disappeared, the request retired, no model request was sent, and the receipt remained unresolved. This already passed on this Windows setup before adding a watcher. A bounded detached control child, unlike the ordinary Windows child, was still alive at parent exit.
+
+The [executor test](../../../packages/ecosystem-adapter/test/managed-node-hook.test.ts) isolated the contract from OS cleanup: before the change it failed with `Missing owner pipe` at line 38 and accepted a non-permission invocation at line 53. With the guard, dropping only the owner pipe after stdin EOF causes exit 1. Normal completion, old unguarded behavior, abort, revocation, blocked output, and original receipt checks passed. This is not a multi-platform test or evidence of termination for a blocked event loop.
+
+工作区 `check:quick`、`check`、`check:types:build-surfaces`、适配器与 CLI 编译、`verify:runtime-contract`（32 文件）、`verify:artifact:installed`（1 文件）通过。包含单轮工具披露和本次子进程退出检查的 `test:changed --dry-run --base origin/dev` 与实跑均退出 0。570 项差异、29 批，764 文件次、5945 测试次通过，4 文件次、65 测试次跳过，批次间有重复。Pi 关联集排重后为空，原选测器复核 11 文件通过。未重新安装 Windows 测试包。
+
 ## 未满足项与回退
 
 按[总计划验收范围](README.md#本次验收范围)判定阻断，历史记录中的未测项不自动成为放行条件。

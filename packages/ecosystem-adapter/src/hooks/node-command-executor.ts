@@ -5,20 +5,36 @@ export interface NodeHookCommandExecutorOptions {
 	shellProgram?: string;
 	shellArgs?: readonly string[];
 	maxOutputBytes?: number;
+	/** Only for host-approved, direct Node --permission -e programs. */
+	bindNodeLifetime?: true;
 }
 
 const DEFAULT_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+
+// A dedicated pipe survives stdin EOF. Its loss also reaches detached children when the owner dies.
+// Preload separately so the signed-off program retains its own directives and argument list.
+const ownerGuard = `data:text/javascript,${encodeURIComponent(`
+	import { Socket } from "node:net";
+	const owner = new Socket({ fd: 3, readable: true, writable: false });
+	const lost = () => process.exit(1);
+	owner.once("end", lost);
+	owner.once("error", lost);
+	owner.resume();
+	owner.unref();
+`)}`;
 
 export class NodeHookCommandExecutor implements HookCommandExecutor {
 	private readonly shellProgram: string;
 	private readonly shellArgs: readonly string[];
 	private readonly maxOutputBytes: number;
+	private readonly bindNodeLifetime: boolean;
 
 	constructor(options: NodeHookCommandExecutorOptions = {}) {
 		const defaults = defaultShell();
 		this.shellProgram = options.shellProgram ?? defaults.program;
 		this.shellArgs = options.shellArgs ?? defaults.args;
 		this.maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
+		this.bindNodeLifetime = options.bindNodeLifetime === true;
 	}
 
 	execute(request: Parameters<HookCommandExecutor["execute"]>[0], signal?: AbortSignal): Promise<HookCommandResult> {
@@ -30,13 +46,26 @@ export class NodeHookCommandExecutor implements HookCommandExecutor {
 				const usesDirectArguments = directArguments !== undefined;
 				const program = usesDirectArguments ? request.command : this.shellProgram;
 				const args = directArguments ? [...directArguments] : [...this.shellArgs, request.command];
+				if (this.bindNodeLifetime) {
+					if (
+						!usesDirectArguments ||
+						program !== process.execPath ||
+						args.length !== 3 ||
+						args[0] !== "--permission" ||
+						args[1] !== "-e"
+					) {
+						resolve(failedResult(startedAtMs, "spawn_failed", "Expected a managed Node Hook"));
+						return;
+					}
+					args.splice(1, 0, "--import", ownerGuard);
+				}
 				child = spawn(program, args, {
 					cwd: request.cwd,
 					detached: process.platform !== "win32",
 					env: request.env ? { ...process.env, ...request.env } : process.env,
 					windowsVerbatimArguments: !usesDirectArguments && isWindowsCommandShell(this.shellProgram),
 					windowsHide: true,
-					stdio: ["pipe", "pipe", "pipe"],
+					stdio: this.bindNodeLifetime ? ["pipe", "pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe"],
 				});
 			} catch (error) {
 				resolve(failedResult(startedAtMs, "spawn_failed", error instanceof Error ? error.message : String(error)));
