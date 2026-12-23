@@ -107,6 +107,51 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 	return { binding, open, options, conversationDir };
 }
 
+it("共存版 MCP 端点仅进 Host，工具修订隔离且换代不重复开通", async () => {
+	const { binding, options } = await fixture();
+	const signal = new AbortController().signal;
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const desktopMcp = {
+		server: "docs",
+		url: "http://127.0.0.1:31000/mcp",
+		tool: {
+			name: "query",
+			description: "private-tool-description",
+			inputSchema: { type: "object" as const, properties: {} },
+		},
+		provision: true,
+	};
+	const settings = {
+		executionMode: "sandbox" as const,
+		entries: cwd,
+		directory: binding.directory,
+		scope: binding.scope,
+		model,
+		leases: new Map([[binding.scope.family, signal]]),
+		resolveCredential: async () => "isolated",
+		desktopInstructions: "work",
+		desktopMcp,
+	};
+	const selected = textBinding(settings);
+	expect(selected.args().join("")).not.toMatch(/127\.0\.0\.1|private-tool-description/);
+	const materials = (await selected.workerInput!(1, signal)).toString();
+	expect(materials).toContain("private-tool-description");
+	expect(materials).not.toContain(desktopMcp.url);
+	const first = JSON.parse((await selected.hostInput(1, signal)).toString());
+	expect(first.mcp).toMatchObject({ url: desktopMcp.url, provision: true });
+	expect(JSON.parse((await selected.hostInput(2, signal)).toString()).mcp.provision).toBe(false);
+	expect(textBinding({ ...settings, desktopMcp: { ...desktopMcp, provision: false } }).scope.revision).toBe(
+		selected.scope.revision,
+	);
+	expect(
+		textBinding({ ...settings, desktopMcp: { ...desktopMcp, url: "http://127.0.0.1:31001/mcp" } }).scope.revision,
+	).not.toBe(selected.scope.revision);
+	expect(() => textBinding({ ...settings, desktopInstructions: undefined })).toThrow();
+	expect(() => textBinding({ ...settings, projectRead: { file: "file.txt", provision: true } })).toThrow();
+	for (const url of ["https://example.invalid/mcp", `${desktopMcp.url}?key=bad`, "http://user@127.0.0.1:31000/mcp"])
+		expect(() => textBinding({ ...settings, desktopMcp: { ...desktopMcp, url } })).toThrow();
+});
+
 it("知识批次的来源只进 Host 私有通道，禁止换代重签或叠加文件工具", async () => {
 	const { options, binding } = await fixture();
 	const root = join(cwd, "processing_records");

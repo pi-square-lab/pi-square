@@ -6,14 +6,17 @@ import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedFiles } from "./managed-files.js";
 import { managedKnowledge } from "./managed-knowledge.js";
+import { managedMcp } from "./managed-mcp.js";
 import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
+import { mcpGrant } from "./mcp-binding.js";
 import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
 	knowledge: knowledgePlan.optional(),
+	mcp: mcpGrant.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
 	provider: z.string().min(1),
@@ -125,7 +128,23 @@ async function serve(
 	)
 		throw new Error("Invalid knowledge capabilities");
 	const knowledge = text && input.knowledge && (await managedKnowledge(text, input.knowledge));
-	const project = text && managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks);
+	if (
+		!!text?.mcpTarget !== !!input.mcp ||
+		(input.mcp &&
+			(input.singleDispatch ||
+				input.headers ||
+				input.projectCreate ||
+				input.projectRead ||
+				input.knowledge ||
+				input.submit ||
+				input.toolHooks))
+	)
+		throw new Error("Invalid MCP scope");
+	const project =
+		text &&
+		(input.mcp
+			? await managedMcp(text, input.mcp)
+			: managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks));
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);

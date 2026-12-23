@@ -13,7 +13,7 @@
 | 控制进程 ↔ 子进程 | `hello`、`ready`、`drain`、`close` | 协议版本、角色、能力、实例代次；不兼容拒绝启动，未 ready 不分配会话 |
 | Runtime → Worker | `open`、`submit`、`control`、`observe`、`detach` | 后端归属、已接收与已完成分离、按位置续订或重取快照 |
 | Worker → Host | `operation.start/get/cancel`、`output.read` | 已受理、忙碌、等待、运行、终态、状态不明；不可把超时当成未执行 |
-| Host → 控制进程 | `approval.request/resolve/retire`、`interaction` | 请求、主体、参数摘要、截止时间与生效代次一致；重复回复不产生第二次执行 |
+| Host → 控制进程 | `approval.request/resolve/retire`、`interaction` | 请求、主体、参数摘要、截止时间与生效代次一致；可选 `preview` 不超过 4096 码元，随原件核验，仅供展示，不作为执行输入；重复回复不产生第二次执行 |
 | Worker / Host → 订阅者 | `progress`、`committed`、`terminal` | 流内序号、事件身份、落盘位置或可恢复引用；慢订阅者不能拖死执行 |
 
 - 请求包含协议版本、请求 ID、方法、截止时间、会话与执行关联、类型化参数。响应在成功或结构化错误中二选一；错误含稳定码、来源、是否可重试和安全摘要。拒绝未知方法、非法字段、超大消息和错误角色。日志走独立通道。

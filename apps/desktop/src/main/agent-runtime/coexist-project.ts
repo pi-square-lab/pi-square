@@ -13,6 +13,7 @@ import { mainT } from "../i18n/index.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
@@ -86,10 +87,14 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		message: mainT("runtime.confirmManagedProject"),
 		detail: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
 		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
+		checkboxLabel: mainT("runtime.selectManagedMcp"),
+		checkboxChecked: false,
 		defaultId: 1,
 		cancelId: 1,
 	});
 	if (confirmation.response !== 0 || window.isDestroyed()) return;
+	const mcp = confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
+	if (confirmation.checkboxChecked && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
 	if (
@@ -111,11 +116,13 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.provider,
 		model.id,
 		model.baseUrl,
+		...(mcp ? ["mcp-v1", mcp.server, mcp.url, mcp.tool] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
 	const verify = () => {
 		lease.signal.throwIfAborted();
 		try {
+			if (mcp) verifyCoexistMcp(cwd, mcp);
 			if (!isDeepStrictEqual(selected, selection(cwd))) throw new Error("Desktop binding changed");
 		} catch (cause) {
 			lease.abort();
@@ -129,7 +136,22 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model,
 		proxy,
 		useProxy,
-		desktopText: { verify },
+		desktopText: {
+			verify,
+			mcp,
+			async confirmCancellation(operationId) {
+				if (!mcp || window.isDestroyed()) return false;
+				const { response } = await dialog.showMessageBox(window, {
+					type: "question",
+					message: mainT("runtime.mcpCancelled"),
+					detail: mainT("runtime.mcpReceipt", { operationId, tool: `${mcp.server}: ${mcp.tool.name}` }),
+					buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
+					defaultId: 1,
+					cancelId: 1,
+				});
+				return !window.isDestroyed() && response === 0;
+			},
+		},
 		scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 		interactiveTextFamilies: new Set(families),
 		leases: new Map(families.map((id) => [id, lease.signal])),

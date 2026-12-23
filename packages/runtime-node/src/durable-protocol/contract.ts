@@ -33,7 +33,14 @@ const presented = Type.Union([
 	}),
 	object({ operationId: id, status: Type.Literal("succeeded"), output: Type.String({ maxLength: 16384 }) }),
 ]);
-const approval = { ...operation, approvalId: id, revision: id, deadline: positive };
+// 预览只供裁决。Peer 对完整原件核验，不能替代独立的参数摘要或作为执行输入。
+const approval = {
+	...operation,
+	approvalId: id,
+	revision: id,
+	deadline: positive,
+	preview: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+};
 // 不传递授权凭据。租约由控制端绑定原通道、输入摘要和实际 Run，Host 必须逐次查验。
 const turn = { messageId: id, turnId: id, digest, revision: id };
 const resource = object({

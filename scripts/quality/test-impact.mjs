@@ -254,6 +254,8 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"managed-file-hooks",
 		"knowledge-plan",
 		"managed-knowledge",
+		"managed-mcp",
+		"mcp-binding",
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[

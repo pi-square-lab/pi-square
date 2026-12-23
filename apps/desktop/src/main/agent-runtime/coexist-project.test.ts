@@ -1,16 +1,20 @@
-import { cp, mkdir, readdir, rm } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
+import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
+import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { readDesktopSessionState } from "../conversations/session-hydration.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
 import { chooseCoexistProject } from "./coexist-project.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
-import { entries, provider } from "./managed-model.fixture.js";
+import { localMcp } from "./managed-mcp.fixture.js";
+import { entries, provider, type ToolCall } from "./managed-model.fixture.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
 const state = await vi.hoisted(async () => {
@@ -40,6 +44,7 @@ vi.mock("../config/desktop-config-store.js", async (original) => ({
 const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
+	mcp: false,
 	appName: "tengen2",
 	changed: new Set<() => void>(),
 	secrets: 0,
@@ -59,7 +64,7 @@ vi.mock("electron", () => ({
 	BrowserWindow: { getAllWindows: () => [] },
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
-		showMessageBox: async () => ({ response: external.confirm }),
+		showMessageBox: async () => ({ response: external.confirm, checkboxChecked: external.mcp }),
 	},
 }));
 vi.mock("../models/model-credential-store.js", () => ({
@@ -88,7 +93,9 @@ vi.mock("../sandbox/capability.js", () => ({
 	assertSandboxAvailableForMode: async () => {},
 	getAvailableMacosSandboxExecPath: () => undefined,
 }));
-vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
+vi.mock("../i18n/index.js", () => ({
+	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
+}));
 vi.mock("../plugins/plugin-catalog.js", () => ({ pluginAgentContributionService: {} }));
 afterAll(async () => {
 	vi.unstubAllEnvs();
@@ -101,10 +108,13 @@ async function fixture(name: string) {
 	await mkdir(cwd);
 	await mkdir(directory, { recursive: true });
 	state.settings.projects.push({ path: cwd });
-	const server = await provider(new Map(), new Map());
+	const tools = new Map<number, ToolCall>();
+	const server = await provider(tools, new Map());
 	const lease = new AbortController();
 	const kernel: string[] = [];
-	function open() {
+	const receipts: string[] = [];
+	const recovery = { confirm: false };
+	function open(mcp?: McpGrant) {
 		const durable = createManagedDesktopProject({
 			entries,
 			directory,
@@ -115,7 +125,14 @@ async function fixture(name: string) {
 				["next", lease.signal],
 			]),
 			interactiveTextFamilies: new Set(["first", "next"]),
-			desktopText: { verify: () => lease.signal.throwIfAborted() },
+			desktopText: {
+				verify: () => lease.signal.throwIfAborted(),
+				mcp,
+				async confirmCancellation(id) {
+					receipts.push(id);
+					return recovery.confirm;
+				},
+			},
 			executionMode: "sandbox",
 			useProxy: false,
 			resolveCredential: async () => "isolated",
@@ -137,7 +154,7 @@ async function fixture(name: string) {
 		return { runtime, service: new DesktopConversationService(runtime) };
 	}
 	const config = { cwd, scenario: "project" as const, executionMode: "sandbox" as const };
-	return { ...server, config, kernel, directory, open, lease };
+	return { ...server, config, kernel, directory, open, lease, tools, receipts, recovery };
 }
 const input = (text: string) =>
 	parsePromptRequest({ messageId: `user-${text}`, text, modelKey: "local/offline", streamingBehavior: "followUp" });
@@ -253,8 +270,132 @@ it("窗口用相同固定模型排队，停止首轮后保留可继续的原队�
 	expect(calls).toHaveLength(2);
 }, 20000);
 
+async function mcpFixture(name: string) {
+	const f = await fixture(name);
+	const remote = await localMcp();
+	const catalog = await discoverMcp({ server: "docs", url: remote.url });
+	expect(catalog.map((tool) => tool.name)).toEqual(["lookup", "unselected"]);
+	const [tool] = catalog;
+	const open = async (provision: boolean, sessionPath?: string) => {
+		const { runtime, service } = f.open({ server: "docs", url: remote.url, tool, provision });
+		const { sessionId } = await service.createSession({ ...f.config, sessionPath }, "conversation", "interactive");
+		return { runtime, sessionId, send: (text: string) => service.promptInteractiveSession(sessionId, input(text)) };
+	};
+	const approvals: string[] = [];
+	const decision = { allow: true };
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (req) => {
+			approvals.push(req.message);
+			return decision.allow ? "allow_once" : "deny";
+		}),
+	);
+	f.tools.set(1, { name: "mcp_docs_lookup", input: { query: "样本" } });
+	return { ...f, open, remote, approvals, decision };
+}
+
+it("受管 MCP 只展示所选工具，核对参数后真实调用；重开不重发，拒绝不能沿用批准", async () => {
+	const { open, remote, approvals, calls, tools, decision } = await mcpFixture("MCP调用");
+	const first = await open(true);
+	const done = await first.send("lookup");
+	expect(calls[0]).toContain("mcp_docs_lookup");
+	expect(calls[0]).not.toContain("unselected");
+	expect(calls[0]).not.toContain(remote.url);
+	expect(approvals[0]).toContain("样本");
+	expect(remote.requests).toEqual([{ name: "lookup", input: { query: "样本" } }]);
+	expect(calls[1]).toContain("verified:样本");
+	const path = first.runtime.getSessionPath(first.sessionId)!;
+	await first.runtime.close();
+	const next = await open(false, path);
+	expect((await next.send("lookup")).turnId).toBe(done.turnId);
+	decision.allow = false;
+	tools.set(3, { name: "mcp_docs_lookup", input: { query: "拒绝" } });
+	await next.send("deny");
+	expect(approvals).toHaveLength(2);
+	expect(approvals[1]).toContain("拒绝");
+	expect(remote.requests).toHaveLength(1);
+	expect(calls[3]).toContain("failed");
+}, 30000);
+
+it("受管 MCP 审批后重核定义，变化时不调用；同名隐藏工具也不能替换", async () => {
+	const { open, remote, calls, approvals } = await mcpFixture("MCP换版");
+	const session = await open(true);
+	remote.state.description = "Different server tool";
+	await session.send("change");
+	expect(approvals).toHaveLength(1);
+	expect(remote.discovery).toHaveLength(2);
+	expect(remote.requests).toEqual([]);
+	expect(calls[1]).toContain("failed");
+	remote.state.duplicate = true;
+	await expect(discoverMcp({ server: "docs", url: remote.url })).rejects.toThrow("Ambiguous MCP tool");
+}, 20000);
+
+it.each(["续问", "继续队列"])(
+	"受管 MCP 等待审批时取消，迟到的允许不派发，确认后可%s",
+	async (action) => {
+		const { open, remote, calls, receipts, recovery } = await mcpFixture(`MCP待审${action}`);
+		const session = await open(true);
+		let notify!: () => void;
+		const shown = new Promise<void>((resolve) => {
+			notify = resolve;
+		});
+		onTestFinished(
+			getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (_req, signal) => {
+				notify();
+				if (!signal?.aborted)
+					await new Promise<void>((done) => signal?.addEventListener("abort", () => done(), { once: true }));
+				return "allow_once";
+			}),
+		);
+		const pending = session.send("stop");
+		await shown;
+		await expect(session.runtime.abort(session.sessionId)).resolves.toBeUndefined();
+		expect((await pending).status).toBe("cancelled");
+		await expect(session.runtime.resumeQueue(session.sessionId)).rejects.toThrow("mcpBlocked");
+		expect(receipts[0]).toMatch(/^[a-f0-9]{64}$/);
+		recovery.confirm = true;
+		if (action === "继续队列") await expect(session.runtime.resumeQueue(session.sessionId)).resolves.toBeUndefined();
+		expect((await session.send("next")).status).toBe("completed");
+		expect(receipts).toEqual([receipts[0], receipts[0]]);
+		expect(remote.requests).toEqual([]);
+		expect(calls).toHaveLength(2);
+	},
+	20000,
+);
+
+it("受管 MCP 取消已发请求中止网络，未知结果不补发", async () => {
+	const { open, remote, receipts } = await mcpFixture("MCP取消");
+	remote.state.hold = true;
+	const first = await open(true);
+	const path = first.runtime.getSessionPath(first.sessionId)!;
+	const pending = Promise.allSettled([first.send("hold")]);
+	await expect.poll(() => remote.requests.length, { timeout: 8000 }).toBe(1);
+	const stopped = await Promise.allSettled([first.runtime.abort(first.sessionId)]);
+	expect(await pending).toMatchObject([{ status: "rejected", reason: { code: "failed", source: "worker" } }]);
+	expect(stopped).toMatchObject([{ status: "rejected", reason: { code: "failed", source: "worker" } }]);
+	await expect.poll(() => remote.state.closed).toBe(true);
+	await first.runtime.close();
+	await expect(open(false, path)).rejects.toThrow();
+	expect(receipts).toEqual([]);
+	expect(remote.requests).toHaveLength(1);
+}, 20000);
+
 it("共存版原生选择经共享运行时真实创建窗口会话，配置变更撤权并在退出时注销", async () => {
-	const { config, model, calls, directory } = await fixture("共享装配");
+	const { config, model, calls, directory, tools } = await fixture("共享装配");
+	const remote = await localMcp();
+	const file = join(config.cwd, CONFIG_DIR_NAME, "mcp.json");
+	await mkdir(join(config.cwd, CONFIG_DIR_NAME), { recursive: true });
+	await writeFile(
+		file,
+		JSON.stringify({ mcpServers: { docs: { type: "http", url: remote.url, autoApprove: ["lookup"] } } }),
+	);
+	tools.set(1, { name: "mcp_docs_lookup", input: { query: "共享" } });
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (req) => {
+			approvals.push(req.message);
+			return "allow_once";
+		}),
+	);
 	external.cwd = config.cwd;
 	const native = new FileConversationRepository({ rootDir: directory });
 	await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
@@ -290,6 +431,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			expect(await chooseCoexistProject(window)).toBeUndefined();
 			expect(external.secrets).toBe(0);
 			external.confirm = 0;
+			external.mcp = true;
 			return await chooseCoexistProject(window);
 		} finally {
 			vi.unstubAllGlobals();
@@ -304,6 +446,10 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		const service = new DesktopConversationService(runtime);
 		const session = await service.createSession(config, "conversation", "interactive");
 		expect((await service.promptInteractiveSession(session.sessionId, input("hello"))).status).toBe("completed");
+		expect(approvals).toHaveLength(1);
+		expect(approvals[0]).toContain("共享");
+		expect(calls[1]).toContain("verified:共享");
+		expect(remote.requests).toEqual([{ name: "lookup", input: { query: "共享" } }]);
 		const rows = await service.listSessions(config.cwd);
 		expect(rows.map((row) => row.path)).toEqual(expect.arrayContaining([nativePath, session.sessionPath]));
 		expect(await service.resolveSessionAccess(config.cwd, nativePath)).toMatchObject({
@@ -312,7 +458,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		});
 		for (const changed of external.changed) changed();
 		await expect(service.promptInteractiveSession(session.sessionId, input("retired"))).rejects.toThrow();
-		expect(calls).toHaveLength(1);
+		expect(calls).toHaveLength(2);
 	} finally {
 		shared.beginSharedRuntimeShutdown();
 		await shared.disposeSharedRuntime();

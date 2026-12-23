@@ -27,9 +27,15 @@ export function createDurableApprovalGate(authorize: (scope: Scope, item: Durabl
 			return { accepted: true };
 		},
 	};
-	async function request(control: Peer, scope: Scope, key: OperationIdentity, revoked: AbortSignal) {
+	async function request(control: Peer, scope: Scope, key: OperationIdentity, revoked: AbortSignal, preview?: string) {
 		const deadline = Date.now() + 120000;
-		const item = { ...key, revision: scope.revision, approvalId: randomUUID(), deadline };
+		const item = {
+			...key,
+			revision: scope.revision,
+			approvalId: randomUUID(),
+			deadline,
+			...(preview === undefined ? {} : { preview }),
+		};
 		const signal = AbortSignal.any([control.signal, revoked, AbortSignal.timeout(120000)]);
 		if (signal.aborted || pending.size >= 64 || !authorize(scope, item)) return false;
 		let finish!: (allowed: boolean) => void;

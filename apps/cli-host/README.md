@@ -89,7 +89,9 @@ done
 
 ### Desktop 共存版项目窗口
 
-仅受信 Desktop 组合根可以绑定固定工作模式指令和一组预签会话。`desktopText` 描述符与 Batch 使用不同修订，不要求批次临时目录；指令通过私有 Worker 通道传送。窗口核验固定模型后，Worker 只接受文本、消息 ID 和原排队方式，不接受工具、额外上下文或模型覆盖。普通 CLI、IM 和 RPC 没有新增开关。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。
+仅受信 Desktop 组合根可以绑定固定工作模式指令和一组预签会话。`desktopText` 描述符与 Batch 使用不同修订，不要求批次临时目录；指令通过私有 Worker 通道传送。窗口核验固定模型后，Worker 只接受文本、消息 ID 和原排队方式，不接受请求自带的工具、额外上下文或模型覆盖。普通 CLI、IM 和 RPC 没有新增开关。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。
+
+可另行绑定一个经本机确认的 MCP 工具。`desktopMcp` 的服务 URL 仅进入 Host 私有输入，Worker 私有材料只含工具声明和目标摘要。Host 从原物理收据入口发起逐次审批，批准后用原 SDK 重查声明再执行。仅限无凭据的本机 Streamable HTTP、简单标量参数和短文本结果，不支持远程、stdio、任务转交或自动批准。
 
 ### Desktop 受管知识文本加工
 

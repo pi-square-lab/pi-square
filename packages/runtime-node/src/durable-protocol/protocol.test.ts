@@ -88,6 +88,39 @@ it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超�
 	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "not_ready" });
 });
 
+it("一次性审批绑定 Host 核实的参数预览，不能换参、删减或重复批准", async () => {
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: { "approval.request": () => ({ accepted: true }) },
+	});
+	const host = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "control",
+		transport: b,
+		validateApproval: () => true,
+		handlers: { "approval.resolve": () => ({ accepted: true }) },
+	});
+	onTestFinished(() => control.close());
+	await host.connect();
+	const original = { ...identity, approvalId: "one", deadline: Date.now() + 30000, revision: "v1" };
+	const item = { ...original, preview: '{"query":"示例"}' };
+	expect(await host.request("approval.request", item)).toEqual({ accepted: true });
+	const approve = (request: typeof original) => control.request("approval.resolve", { ...request, allowed: true });
+	await expect(approve(original)).rejects.toMatchObject({ code: "forbidden" });
+	const changed = { ...item, preview: "{}" };
+	await expect(approve(changed)).rejects.toMatchObject({ code: "forbidden" });
+	expect(await approve(item)).toEqual({ accepted: true });
+	await expect(approve(item)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(
+		host.request("approval.request", { ...original, approvalId: "large", preview: "x".repeat(4097) }),
+	).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("单轮授权只允许 Host 复核，不能重放成功、添加权限或排空后领取", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

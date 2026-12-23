@@ -5,8 +5,12 @@ import {
 	type BatchSource,
 	type CliTextOptions,
 	textBinding as createManagedTextBinding,
+	declareMcp,
 	type FileHookGrant,
 	type KnowledgePlan,
+	type McpGrant,
+	mcpInput,
+	mcpName,
 	submitArgs,
 } from "@tengen/cli-host/durable/text-binding";
 import {
@@ -24,8 +28,10 @@ import {
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
+import { mainT } from "../i18n/index.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
+import { withMcpRecovery } from "./managed-mcp-recovery.js";
 
 type SubmitHook = { family: string; skill: Skill; program: string; provision: boolean };
 
@@ -49,7 +55,7 @@ export function createManagedDesktopProject(
 		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
 		interactiveTextFamilies?: ReadonlySet<string>;
 		/** 由测试版主进程选定，允许原项目窗口从已授权的族中新建。 */
-		desktopText?: { verify(): void };
+		desktopText?: { verify(): void; mcp?: McpGrant; confirmCancellation?(operationId: string): Promise<boolean> };
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (family: string) => readonly Skill[];
 		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
@@ -123,8 +129,10 @@ export function createManagedDesktopProject(
 	}
 	const submit = options.submitHook && bindSubmitHook(options.submitHook);
 	if (submit && (!interactiveSkills || !interactive.has(submit.family))) throw new Error("Missing Hook authorization");
+	const mcp = desktopText?.mcp && structuredClone(desktopText.mcp);
+	const declaration = mcp && declareMcp(mcp);
 	const binding = createManagedTextBinding(
-		{ ...options, desktopInstructions: desktopText ? getModePrompt("work") : undefined },
+		{ ...options, desktopInstructions: desktopText ? getModePrompt("work") : undefined, desktopMcp: mcp },
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
 		batch?.source && { ...batch.source, root: batch.sourcePath },
@@ -265,6 +273,31 @@ export function createManagedDesktopProject(
 		},
 		describeApproval(item) {
 			if (item.revision !== revision) return undefined;
+			if (mcp && declaration && desktopText) {
+				if (item.target !== declaration.target || !item.preview) return;
+				try {
+					desktopText.verify();
+					const args: unknown = JSON.parse(item.preview);
+					if (!mcpInput(declaration, args) || operationDigest(args) !== item.digest) return;
+					const toolName = mcpName(declaration);
+					return {
+						toolName,
+						capability: "network",
+						target: toolName,
+						resolvedTarget: mcp.url,
+						title: mainT("runtime.mcpApproval"),
+						message: mainT("runtime.mcpArguments", {
+							tool: toolName,
+							endpoint: mcp.url,
+							args: JSON.stringify(args),
+						}),
+					};
+				} catch {
+					// 配置失效或参数无法解析时拒绝请求，不向页面转发原始错误或未核实正文。
+					return undefined;
+				}
+			}
+			if (item.preview !== undefined) return undefined;
 			const output = binding.outputs.find(({ target }) => target === item.target);
 			if (create && output) {
 				return {
@@ -346,6 +379,21 @@ export function createManagedDesktopProject(
 			});
 			return {
 				...group,
+				backend:
+					mcp && desktopText?.confirmCancellation
+						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
+						: group.backend,
+				async resolveApproval(item, allowed, epoch, family) {
+					if (mcp && desktopText && allowed) {
+						try {
+							desktopText.verify();
+						} catch {
+							// 审批期间配置可能被禁用，向原 Host 明确回送拒绝。
+							allowed = false;
+						}
+					}
+					return group.resolveApproval(item, allowed, epoch, family);
+				},
 				async close() {
 					closing.abort();
 					await drained;

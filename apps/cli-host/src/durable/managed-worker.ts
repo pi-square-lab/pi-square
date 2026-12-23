@@ -14,6 +14,7 @@ import {
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
+import { mcpDefinition } from "./mcp-binding.js";
 import {
 	assertTextContext,
 	automationIdentity,
@@ -111,6 +112,10 @@ function serve(
 	const resolveScope = text?.resolveScope;
 	const knowledge = !!text?.knowledgeDigest;
 	const tools = knowledge ? knowledgeTools(binding.scope.revision) : projectTools(text);
+	if (batch?.mcp) {
+		const entry = mcpDefinition(batch.mcp);
+		tools.set(entry.definition.name, entry);
+	}
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
 	const progressive = !!text?.progressiveTools;
 	const instructions = knowledge ? CODING_AGENT_KNOWLEDGE_TEXT_GUIDE : batch?.instructions;
@@ -152,7 +157,7 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest,
+					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest || !!text?.mcpTarget,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);

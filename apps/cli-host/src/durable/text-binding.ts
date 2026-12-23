@@ -8,7 +8,10 @@ import type { DurableProcessScope } from "@tengen/runtime-node/durable";
 import { z } from "zod";
 import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
 
+import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
+
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget } from "./knowledge-plan.js";
+export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
 
 const id = z
 	.string()
@@ -158,6 +161,12 @@ const descriptor = z
 		revision: id,
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
+		mcpTarget: mcpDeclaration.shape.target.optional(),
+		mcpName: id.optional(),
+		mcpDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		knowledgeDigest: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -187,6 +196,8 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			((!d.mcpTarget && !d.mcpDigest && !d.mcpName) ||
+				(!!d.desktopText && !!d.mcpTarget && !!d.mcpName && !!d.mcpDigest)) &&
 			(!d.desktopText ||
 				(!!d.instructionDigest && !d.batchDigest && !d.readTargets.length && !d.createTargets.length)) &&
 			(!d.knowledgeDigest ||
@@ -227,7 +238,11 @@ export interface CliTextOptions {
 }
 
 export function textBinding(
-	options: CliTextOptions & { readonly toolHooks?: FileHookGrant; readonly desktopInstructions?: string },
+	options: CliTextOptions & {
+		readonly toolHooks?: FileHookGrant;
+		readonly desktopInstructions?: string;
+		readonly desktopMcp?: McpGrant;
+	},
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
 	source?: BatchSource & { readonly root: string },
@@ -250,6 +265,9 @@ export function textBinding(
 			knowledge)
 	)
 		throw new Error("Invalid desktop text binding");
+	const mcp = options.desktopMcp && mcpGrant.parse(options.desktopMcp);
+	if (mcp && !desktopInstructions) throw new Error("Expected a desktop MCP binding");
+	const declaration = mcp && declareMcp(mcp);
 	const leases = new Map(options.leases);
 	const canAccessDurable = (id: string) => leases.get(id)?.aborted === false;
 	const { provider, id: modelId, baseUrl, api, contextWindow, maxTokens } = model;
@@ -322,14 +340,16 @@ export function textBinding(
 	)
 		throw new Error("Invalid batch text binding");
 	// 保持旧纯指令的字节格式与持久修订。带 Skill 时额外绑定完整私有信封，不在 argv 暴露正文。
-	const workerPayload =
-		skill === undefined
+	const workerPayload = declaration
+		? JSON.stringify({ instructions: desktopInstructions, mcp: declaration })
+		: skill === undefined
 			? (desktopInstructions ?? batchInstructions)
 			: JSON.stringify(batchEnvelope.parse({ instructions: batchInstructions, skill }));
 	if (workerPayload && Buffer.byteLength(workerPayload) > 65536) throw new Error("Batch materials too large");
 	const batchDigest = skill && workerPayload ? digest(workerPayload) : undefined;
 	const instructions = desktopInstructions ?? batchInstructions;
 	const instructionDigest = instructions ? digest(instructions) : undefined;
+	const mcpDigest = declaration && workerPayload ? digest(workerPayload) : undefined;
 	const readFiles = read ? ("files" in read ? read.files : [read.file]) : [];
 	const sourceRoot = read && "root" in read ? read.root : undefined;
 	const inputs = readFiles.map((file, index) => ({
@@ -369,6 +389,7 @@ export function textBinding(
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
+		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
 		...(knowledgeDigest ? [knowledgeDigest] : []),
@@ -381,6 +402,9 @@ export function textBinding(
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
+		mcpTarget: declaration?.target,
+		mcpName: declaration && mcpName(declaration),
+		mcpDigest,
 		knowledgeDigest,
 		progressiveTools,
 		fileHookDigest,
@@ -451,6 +475,7 @@ export function textBinding(
 					baseUrl,
 					apiKey,
 					knowledge: plan,
+					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
 					submit: grant && { ...grant, rootIdentity, provision: provision && epoch === 1 },
@@ -521,6 +546,7 @@ function project(d: z.infer<typeof descriptor>) {
 		readTargets: d.readTargets,
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
+		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
 		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
 		createTargets: d.createTargets,
@@ -558,12 +584,25 @@ export function textScope(role: "host" | "worker") {
 export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes: Uint8Array) {
 	try {
 		const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+		if (binding.mcpDigest) {
+			if (digest(value) !== binding.mcpDigest) throw new Error("Invalid MCP materials");
+			const { instructions, mcp } = z
+				.strictObject({ instructions: z.string(), mcp: mcpDeclaration })
+				.parse(JSON.parse(value));
+			if (
+				digest(instructions) !== binding.instructionDigest ||
+				mcp.target !== binding.mcpTarget ||
+				mcpName(mcp) !== binding.mcpName
+			)
+				throw new Error("Invalid MCP tool");
+			return { instructions, mcp, skill: undefined };
+		}
 		if (digest(value) !== (binding.batchDigest ?? binding.instructionDigest)) throw new Error("Invalid materials");
 		const batch = binding.batchDigest
 			? batchEnvelope.parse(JSON.parse(value))
 			: { instructions: value, skill: undefined };
 		if (digest(batch.instructions) !== binding.instructionDigest) throw new Error("Invalid instructions");
-		return batch;
+		return { ...batch, mcp: undefined };
 	} catch {
 		// 解析错误可能包含私有指令，不能随握手失败向外传播。
 		throw new Error("Batch material mismatch");
@@ -620,6 +659,7 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>, knowledgeGuide?: string) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
+		(!!binding?.mcpName && name === binding.mcpName) ||
 		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||
 		(!!deferred && name === deferred.search) ||
 		binding?.readTargets.some((_, index) => name === inputTool(index)) === true ||

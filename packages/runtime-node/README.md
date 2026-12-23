@@ -40,6 +40,8 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 `turn.hook` 和 `turn.cancelHook` 仅从 Worker 到 Host。两者都使用消息 ID、Turn ID 和版本摘要；只有提交帧可带提示文本，最多 65536 码元并受总帧上限约束。只返回至多一条附加上下文，不提供执行命令或授权选项。上述四种方法均使用单调序号的数据帧，不接受自定请求键，不进入传输回执缓存。传输防重不能替代物理操作收据。
 
+`createDurableApprovalGate().request` 可选传入最多 4096 码元的 `preview`。只传允许显示给当前用户的最终参数，不能包含授权材料。控制端负责对照摘要、原资源和策略展示；`approval.resolve` 必须原样回传，删改预览会被拒绝。旧审批省略该字段。
+
 `createOperationHost` 只在宿主明确确认全新私有目录时使用 `provision: true`；重连、重启不得传入该值。保留父目录身份标记与原数据库。`execute` 只连接已受宿主管理的领域能力，`lookup` 只能查同一资源，`cancelExternal` 不能替换目标。授权回调按连接的主体、资源版本和最终参数复核，执行者仍须在实际副作用前检查撤权。超时、失联、缺库或身份不符都不是重试依据。收据正文限 16 KiB 短文本，大结果应使用受控引用，不传任意日志、凭证或二进制。`close()` 退休连接，不能证明外部操作已停止。
 
 对必须由原页面执行的单项作业，Host 可显式使用 [`createDurablePageOperationHost(control, options)`](src/durable-session/page-operation.ts)。它复用同一收据库，必须提供 `approve` 和 `authorize`；控制端在 `interactions` 注册 `operation.present` 和 `operation.inspect`，未注册时不可用。两个请求都只传原操作身份，不接受工具参数或插件选择。启动、重提、查询、取消在交付成功正文前均须由原页面复核相同结果；无法确认时不得重新派发。此适配器不提供外部作业终止能力。
