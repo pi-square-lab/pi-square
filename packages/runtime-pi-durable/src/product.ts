@@ -28,6 +28,8 @@ export type ToolDeclaration = Pick<
 /** catalog 只声明本代可能物化的工具上限；真正的执行者只能来自本次已绑定的请求帧。 */
 export type DeferredResult = { finish(result: RuntimeToolResult, signal: AbortSignal): Promise<RuntimeToolResult> };
 export interface DurableProductLease extends RuntimeSnapshotLease {
+	/** 当前 Run 不得合并其他来源的输入，指定优先也必须等下一轮重新绑定。 */
+	readonly isolateInput?: boolean;
 	readonly modelBinding: RuntimeTurnModelBinding;
 	readonly catalog?: readonly ToolDeclaration[];
 	readonly revoked?: AbortSignal;

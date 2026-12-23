@@ -240,16 +240,18 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	]),
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
 	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
-	...["text-binding", "managed-scope", "managed-host", "managed-worker", "managed-read", "managed-files"].map(
-		(name) => [
-			`apps/cli-host/src/durable/${name}.ts`,
-			[
-				{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] },
-				cliDurableTests,
-				managedModelTests,
-			],
-		],
-	),
+	...[
+		"text-binding",
+		"managed-scope",
+		"managed-host",
+		"managed-worker",
+		"managed-read",
+		"managed-files",
+		"managed-turn",
+	].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
+		[{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] }, cliDurableTests, managedModelTests],
+	]),
 	[
 		"packages/coding-agent/test/durable-backend/page-process.ts",
 		desktopTests("src/main/plugins/durable-plugin-runtime.test.ts"),

@@ -28,6 +28,35 @@ function transport(kind: "loopback" | "ipc", mode: string): DurableTransport {
 	return createDurableIpc(child);
 }
 
+it("单轮授权只允许 Host 复核，不能重放成功、添加权限或排空后领取", async () => {
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: { "turn.verify": ({ phase }) => ({ accepted: phase === "claim" }) },
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => control.close());
+	await host.connect();
+	const claim = {
+		phase: "claim" as const,
+		revision: "v1",
+		messageId: "record",
+		turnId: "turn",
+		digest: identity.digest,
+	};
+	const issue = () => host.request("turn.verify", claim, { requestId: "first" });
+	expect(await issue()).toEqual({ accepted: true });
+	await expect(issue()).rejects.toMatchObject({ code: "conflict" });
+	const extra = { ...claim, executionMode: "full-access" };
+	await expect(host.request("turn.verify", extra)).rejects.toMatchObject({ code: "invalid" });
+	await expect(control.request("turn.verify", claim)).rejects.toMatchObject({ code: "forbidden" });
+	await control.request("drain", {});
+	await expect(host.request("turn.verify", claim)).rejects.toMatchObject({ code: "not_ready" });
+});
+
 it("仅显式装配的 Host 可按原操作身份请求页面，不能透传参数、重放回执或排空后启动", async () => {
 	const [a, b] = createDurableLoopback();
 	const issued: string[] = [];

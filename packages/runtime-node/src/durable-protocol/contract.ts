@@ -34,6 +34,8 @@ const presented = Type.Union([
 	object({ operationId: id, status: Type.Literal("succeeded"), output: Type.String({ maxLength: 16384 }) }),
 ]);
 const approval = { ...operation, approvalId: id, revision: id, deadline: positive };
+// 不传递授权凭据。租约由控制端绑定原通道、输入摘要和实际 Run，Host 必须逐次查验。
+const turn = { messageId: id, turnId: id, digest, revision: id };
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
 const stream = { streamId: id };
@@ -95,6 +97,18 @@ export const methods = {
 			),
 		}),
 		object({ receipt: Type.Union([result, Type.Null()]) }),
+	),
+	"turn.claim": route("worker", "host", object(turn), accepted),
+	"turn.release": route("worker", "host", object(turn), accepted),
+	"turn.verify": route(
+		"host",
+		"control",
+		Type.Union([
+			object({ ...turn, phase: Type.Literal("claim") }),
+			object({ ...turn, phase: Type.Literal("model") }),
+			object({ ...turn, phase: Type.Literal("operation"), operation: object(operation) }),
+		]),
+		accepted,
 	),
 	"model.request": route(
 		"worker",

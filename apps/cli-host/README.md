@@ -83,6 +83,10 @@ done
 - 专属 Batch 的 `textBinding` 第四个参数为 `{ root, file, provision }` 或 `{ root, files, provision }`，与输出共用收据库但单独审批。`files` 按顺序预选同一源目录下 1–8 个互不重名的顶层文件，不能与 `file` 混传。首项 `read_project_file`，其余使用 `read_project_file_2` 等，均只接受空参数。单项清单与原单文件修订相同；换序、更换目录对象或增删目标不能恢复原绑定。源目录必须独立于任务和会话目录。普通 `projectRead` 仍只接受单项。见[源材料实测](../../docs/agent/durable-runtime/10-m3-evidence.md#批次多份源材料)。
 - 取消某族授权后，本组不再为它提供正文、续问或恢复。调用者须释放 RPC 会话后再关闭组；撤权本身不代表已交锁或外部请求未发生。离线选路在同一静止副本核实工作区、Agent 和绑定修订，目录仅提供归属和排序信息；不匹配时不能恢复。见[受管 RPC 合同](test/durable-runtime-host.contract.test.ts)。
 
+### Desktop 单轮受管自动化
+
+`text-host` 与 `text-worker` 支持[受信单轮授权](../../docs/adr/durable-turn-authorization.md)，不新增 CLI、用户 RPC 或配置开关。固定文本模型的自动化输入必须匹配原记录、任务、模型与正文，Worker 在原 Inbox 事务中用实际 Turn ID 经 Host 领取。未装配控制端、连接换代、过期或仅带 `unattended` 标记均不能授权。每次模型调用前查权，自动化新建文件只接受宿主事先指定的目标，首次核准后固定原操作身份与参数摘要，发布前复核。普通交互仍经原审批，未决自动化租约不在重开时复活。此入口不等于已支持任意文件、命令或完整产品配置。
+
 ### Desktop 专属 Batch 与目录线程
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。

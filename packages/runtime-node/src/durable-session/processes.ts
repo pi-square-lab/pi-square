@@ -337,6 +337,11 @@ export function createDurableProcesses(options: {
 		resolveApproval,
 		reconcile,
 		activeFamilies,
+		// 仅限受信控制端按对象引用核对挂接代次；不得通过会话 ID 在换代后自动续签。
+		hostConnection(family: string) {
+			const slot = sessions.get(family);
+			return slot?.current() ? slot.host.signal : undefined;
+		},
 		workerIndex: (sessionId: string) => route(sessionId).index,
 		workerStatus,
 	};

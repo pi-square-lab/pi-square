@@ -93,6 +93,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					this.modes,
 					() => (this.idlePriority ? { priorities: [this.idlePriority] } : this.queue.intent),
 					selected,
+					() => bridge.product?.lease.isolateInput === true,
 				),
 				settings: () => {
 					const lease = bridge.product?.lease;

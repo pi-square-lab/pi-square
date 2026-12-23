@@ -94,6 +94,7 @@ function capacity(method: DurableMethod, standard: number) {
 		case "operation.inspect":
 			return standard + 8;
 		case "worker.retire":
+		case "turn.release":
 		case "session.release":
 		case "model.abort":
 		case "operation.cancel":
@@ -318,6 +319,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"interaction",
 				"session.command",
 				"worker.attach",
+				"turn.claim",
+				"turn.verify",
 				"model.request",
 			].includes(method) ||
 				(method === "control" && (params as DurableParams<"control">).action === "continue"))
@@ -533,7 +536,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		const hash = fingerprint([method, executionId, params, frame.subscription ?? null]);
 		const known = requests.get(requestId);
 		if (known) {
-			if (known.hash !== hash || method === "observe") return reply(frame, { code: "conflict" });
+			if (known.hash !== hash || method === "observe" || method.startsWith("turn."))
+				return reply(frame, { code: "conflict" });
 			// 超时不会结束原处理器。禁止在同一执行上反复挂接捕获大参数或草稿的回调。
 			if (known.pendingLarge) return reply(frame, { code: "busy" });
 			void known.outcome.then((outcome) => {

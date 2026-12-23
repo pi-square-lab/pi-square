@@ -26,6 +26,8 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 先用 `createDurableLoopback` 或 `createDurableIpc` 建立专用通道；`createDurablePeer` 的主体、会话族、角色与正整数代次来自可信装配。握手完成前不接收业务调用。换代要撤销旧连接，读取收据及取消时传递请求 `signal`。缓存的敏感回执没有 `authorizeReplay` 授权不得重发；用新请求 ID 查询原 Operation，不得重发物理操作。
 
+可协商的 `turn.claim`、`turn.release` 只从 Worker 到 Host，`turn.verify` 只从 Host 到控制端。三种答复都不能重放，排空后只准释放。`createDurableProcesses().hostConnection(family)` 只在当前挂接有效时返回进程内连接信号，供控制端按对象身份核对同一槽；不序列化，不能代替授权。没有相关能力的旧组件无法领取，需成组升级。
+
 `createOperationHost` 只在宿主明确确认全新私有目录时使用 `provision: true`；重连、重启不得传入该值。保留父目录身份标记与原数据库。`execute` 只连接已受宿主管理的领域能力，`lookup` 只能查同一资源，`cancelExternal` 不能替换目标。授权回调按连接的主体、资源版本和最终参数复核，执行者仍须在实际副作用前检查撤权。超时、失联、缺库或身份不符都不是重试依据。收据正文限 16 KiB 短文本，大结果应使用受控引用，不传任意日志、凭证或二进制。`close()` 退休连接，不能证明外部操作已停止。
 
 对必须由原页面执行的单项作业，Host 可显式使用 [`createDurablePageOperationHost(control, options)`](src/durable-session/page-operation.ts)。它复用同一收据库，必须提供 `approve` 和 `authorize`；控制端在 `interactions` 注册 `operation.present` 和 `operation.inspect`，未注册时不可用。两个请求都只传原操作身份，不接受工具参数或插件选择。启动、重提、查询、取消在交付成功正文前均须由原页面复核相同结果；无法确认时不得重新派发。此适配器不提供外部作业终止能力。

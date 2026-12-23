@@ -234,6 +234,7 @@ export function policy(
 	modes: InputModes,
 	intent: () => Intent | undefined,
 	activeConversation: ConversationId = ROOT_CONVERSATION_ID,
+	isolateInput?: () => boolean,
 ): NonNullable<HarnessOptions["inboxPolicy"]> {
 	return async ({ phase, conversationId, runId, items }, docs) => {
 		if (conversationId !== activeConversation) return undefined;
@@ -258,6 +259,7 @@ export function policy(
 			(phase !== "idle" && phase !== "request")
 		)
 			return [];
+		if (runId && isolateInput?.()) return [];
 		const candidates = orderItems(items, state.order).filter(
 			(item) => !state.compact || state.compact.before.includes(item.id),
 		);

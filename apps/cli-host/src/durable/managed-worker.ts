@@ -8,6 +8,7 @@ import { createDurableSessionBackend, type DurableProductLease } from "@tengen/r
 import { managedScope } from "./managed-scope.js";
 import {
 	assertTextContext,
+	automationIdentity,
 	inputTool,
 	outputTool,
 	projectContent,
@@ -113,15 +114,24 @@ function serve(
 					find: (provider, id) => (provider === model.provider && id === model.id ? model : undefined),
 				},
 			});
-			async function lease(): Promise<DurableProductLease> {
+			async function lease(
+				input?: ReturnType<typeof automationIdentity>,
+				turnId?: string,
+			): Promise<DurableProductLease> {
+				const modelBinding = await runtime.bind();
+				const claim = input &&
+					turnId && { turnId, messageId: input.messageId, digest: input.digest, revision: scope.revision };
+				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
-					modelBinding: await runtime.bind(),
+					modelBinding,
+					isolateInput: !!claim,
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
 						return !!tool && resource === tool.target && tool.accepts(input);
 					},
 					snapshot: {
-						id: scope.revision,
+						// 不可恢复的租约不能依靠重开时的普通产品快照再次获得权限。
+						id: claim ? `unattended:${claim.digest}` : scope.revision,
 						inputRequestPreparer,
 						instructions: instructions ? [{ id: "desktop.batch.work", priority: 0, content: instructions }] : [],
 						contextProviders: [],
@@ -132,7 +142,10 @@ function serve(
 						tokenBudget: model.contextWindow,
 						reservedOutputTokens: model.maxTokens,
 					},
-					async release() {},
+					async release() {
+						if (claim && !(await host.request("turn.release", claim)).accepted)
+							throw new Error("Turn release unconfirmed");
+					},
 				};
 			}
 			return createDurableSessionBackend({
@@ -163,6 +176,10 @@ function serve(
 					model: runtime,
 					product: {
 						acceptsPrompt(input) {
+							if (input.metadata !== undefined)
+								return (
+									!!text && !batch && automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
+								);
 							return Object.keys(input).every(
 								(key) =>
 									key === "text" ||
@@ -182,9 +199,9 @@ function serve(
 									];
 								}
 							: undefined,
-						async acquire({ request, reason }) {
+						async acquire({ request, reason, operationId }) {
 							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
-							return lease();
+							return lease(automationIdentity(request?.payload), operationId);
 						},
 						async restore(reference) {
 							if (reference.snapshot !== scope.revision || reference.model !== `${model.provider}/${model.id}`)

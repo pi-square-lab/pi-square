@@ -80,6 +80,24 @@ export function projectReadTarget(cwd: string, directory: string, file: string, 
 function hash(data: unknown) {
 	return createHash("sha256").update(JSON.stringify(data)).digest("hex");
 }
+// 仅为请求标识，不是授权；Host 还须由受信控制端在当前连接上核验实际 Turn。
+const automationInput = z.strictObject({
+	messageId: id,
+	modelKey: z.string().min(1),
+	text: z.string().min(1),
+	metadata: z.strictObject({ unattended: z.literal(true), automationTaskId: id }),
+});
+export function automationIdentity(input: unknown) {
+	const result = automationInput.safeParse(input);
+	if (!result.success) return undefined;
+	const { text, messageId, modelKey, metadata } = result.data;
+	return {
+		messageId,
+		modelKey,
+		digest: hash(["automation-v1", messageId, metadata.automationTaskId, modelKey, text]),
+	};
+}
+
 const price = z.number().nonnegative();
 const rates = z.strictObject({ input: price, output: price, cacheRead: price, cacheWrite: price });
 const skillPrompt = z.strictObject({

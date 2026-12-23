@@ -49,6 +49,7 @@ export function reply(tool = false) {
 
 export interface Scenario {
 	maxQueueBytes?: number;
+	isolateInput?(text?: string): boolean;
 	acceptsPrompt?: DurableProduct["acceptsPrompt"];
 	response?(index: number): ReturnType<typeof reply>;
 	acquire?(text?: string): void;
@@ -94,6 +95,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 							if (text) bindings.push(text);
 							scenario.acquire?.(text);
 							return {
+								isolateInput: scenario.isolateInput?.(text),
 								modelBinding: await runtime.bind(context),
 								compaction: { automatic: true, keepRecentTokens: 1 },
 								authorizeOperation: async (tool) => tool.name === "render",

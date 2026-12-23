@@ -4,6 +4,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { managedFiles } from "./managed-files.js";
 import { managedScope } from "./managed-scope.js";
+import { managedTurn } from "./managed-turn.js";
 import { assertTextContext, projectInputs, projectOutputs, textScope } from "./text-binding.js";
 
 const inputSchema = z.strictObject({
@@ -109,12 +110,17 @@ async function serve(
 		resolveScope: "resolveScope" in binding ? binding.resolveScope : undefined,
 		...project?.approvals,
 		attach(epoch, control, worker, session) {
-			const files = project?.attach(epoch, control, session);
+			const turn = text && !text.instructionDigest ? managedTurn(control, session.revision) : undefined;
+			const files = project?.attach(epoch, control, session, turn);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
-				resolveCredential: async () => input.apiKey,
+				async resolveCredential(signal) {
+					await turn?.verifyModel();
+					signal.throwIfAborted();
+					return input.apiKey;
+				},
 				stream(_model, context, options) {
 					assertTextContext(context, text);
 					checkBudget?.(context);
@@ -129,7 +135,7 @@ async function serve(
 					});
 				},
 			});
-			return { handlers: { ...handlers, ...files?.handlers }, close: () => files?.close() };
+			return { handlers: { ...handlers, ...turn?.handlers, ...files?.handlers }, close: () => files?.close() };
 		},
 		dispose: () => network.dispose(),
 	});

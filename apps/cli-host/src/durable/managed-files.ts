@@ -11,6 +11,7 @@ import {
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import { managedRead } from "./managed-read.js";
+import type { managedTurn } from "./managed-turn.js";
 import { projectContent, projectCreateTarget, projectReadTarget, type textScope } from "./text-binding.js";
 
 type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
@@ -51,7 +52,13 @@ export function managedFiles(
 	}).close();
 	return {
 		approvals,
-		attach(epoch: number, control: DurablePeer, session: DurableProcessScope): HostConnection {
+		attach(
+			epoch: number,
+			control: DurablePeer,
+			session: DurableProcessScope,
+			turn?: ReturnType<typeof managedTurn>,
+		): HostConnection {
+			const grants = new WeakMap<OperationIdentity, (key: OperationIdentity) => Promise<boolean>>();
 			const files = createNodeFileReadSession({ cwd: session.cwd, sessionId: session.family });
 			const sourceFiles = read?.sourceRoot
 				? createNodeFileReadSession({ cwd: read.sourceRoot, sessionId: session.family })
@@ -73,6 +80,8 @@ export function managedFiles(
 				signal: control.signal,
 				authorize: authorized,
 				async approve(key, input, signal) {
+					const grant = turn?.capture();
+					if (grant && !outputs.has(key.target)) return false;
 					const source = readers.get(key.target);
 					if (source) {
 						if (currentRead(source.file) !== key.target || !(await source.reader.prepare(key, signal)))
@@ -86,7 +95,10 @@ export function managedFiles(
 						)
 							return false;
 					}
-					return approvals.request(control, session, key, signal);
+					if (!grant) return approvals.request(control, session, key, signal);
+					if (!(await grant(key))) return false;
+					grants.set(key, grant);
+					return true;
 				},
 				async execute(key, input, signal) {
 					const source = readers.get(key.target);
@@ -104,6 +116,8 @@ export function managedFiles(
 							createOnly: true,
 							async authorize(actual) {
 								try {
+									const grant = grants.get(key);
+									if (grant && !(await grant(key))) throw new Error("Automation grant retired");
 									files.assertSubject(session.family);
 									if (actual === path && projectCreateTarget(session.cwd, file) === key.target) return;
 								} catch (cause) {

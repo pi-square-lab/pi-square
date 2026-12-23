@@ -170,6 +170,47 @@ it("前轮终态同步取回 A，之后 B 获取模型绑定失败也必须交�
 	expect(calls).toHaveLength(1);
 });
 
+it("单轮隔离期间指定优先的用户消息保留在原 Inbox，工具返回后另取租约", async () => {
+	let started = false;
+	let finish!: () => void;
+	const gate = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const { host, session, bindings, calls } = await fixture({
+		isolateInput: (text) => text === "scheduled",
+		response: (index) => reply(index === 1),
+		operations: {
+			subject: "owner",
+			tools: [{ name: "render", description: "Render", parameters: { type: "object" }, target: "fixture:v1" }],
+			async start({ operationId }) {
+				started = true;
+				await gate;
+				return { operationId, status: "succeeded" };
+			},
+			async cancel() {
+				throw new Error("Unexpected cancellation");
+			},
+			async get() {
+				throw new Error("Unexpected lookup");
+			},
+		},
+	});
+	const first = session.prompt("scheduled");
+	try {
+		await expect.poll(() => started).toBe(true);
+		const item = await host.queuePromptIfRunning(sessionId, { text: "interactive", messageId: "user" });
+		if (item.status !== "queued" || !item.id) throw new Error("Expected queued input");
+		await host.sendQueuedMessageNow(sessionId, item.id);
+	} finally {
+		finish();
+	}
+	expect((await first).status).toBe("completed");
+	await expect.poll(() => calls.length).toBe(3);
+	expect(calls[1]).not.toContain("interactive");
+	expect(calls[2]).toContain("interactive");
+	expect(bindings).toEqual(["scheduled", "interactive"]);
+});
+
 it("受管操作执行中清空后续消息，成功提交后新消息不应被永久暂停", async () => {
 	let finish!: () => void;
 	const gate = new Promise<void>((resolve) => {
