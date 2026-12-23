@@ -1,7 +1,10 @@
 import type { ThinkingLevel } from "@tengen/agent-core";
 import type { WritePageRequest, WritePageResult } from "@tengen/runtime-knowledge";
 
-export { CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE } from "../features/knowledge/processing-guide.js";
+export {
+	CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE,
+	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
+} from "../features/knowledge/processing-guide.js";
 
 export interface KnowledgeProcessingUsage {
 	readonly inputTokens: number;

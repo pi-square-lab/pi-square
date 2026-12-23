@@ -6,9 +6,13 @@ import {
 	type CliTextOptions,
 	textBinding as createManagedTextBinding,
 	type FileHookGrant,
+	type KnowledgePlan,
 	submitArgs,
 } from "@tengen/cli-host/durable/text-binding";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
+import {
+	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
+	createCodingAgentRuntimeSessionSelection,
+} from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import { sha256Hex } from "@tengen/remote-control";
@@ -41,6 +45,7 @@ function bindSubmitHook({ family, skill, program, provision }: SubmitHook) {
 export function createManagedDesktopProject(
 	options: CliTextOptions & {
 		automation?: AutomationAuthority;
+		knowledge?: { plan: KnowledgePlan; verify: NonNullable<DurableHandlers["turn.verify"]> };
 		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
 		interactiveTextFamilies?: ReadonlySet<string>;
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
@@ -72,7 +77,12 @@ export function createManagedDesktopProject(
 	const { directory, entries } = options;
 	const batch = options.batch && structuredClone(options.batch);
 	const interactive = new Set(options.interactiveTextFamilies);
-	const { interactiveSkills, progressiveTools } = options;
+	const { interactiveSkills, progressiveTools, knowledge } = options;
+	if (
+		knowledge &&
+		(options.automation || batch || interactive.size || (options.workerCount && options.workerCount !== 1))
+	)
+		throw new Error("Expected isolated knowledge round");
 	if (
 		(progressiveTools || options.toolHooks) &&
 		(options.automation || !interactive.size || interactive.size !== options.leases.size)
@@ -108,6 +118,7 @@ export function createManagedDesktopProject(
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
 		batch?.source && { ...batch.source, root: batch.sourcePath },
 		submit,
+		knowledge && { plan: knowledge.plan, guide: CODING_AGENT_KNOWLEDGE_TEXT_GUIDE },
 	);
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
@@ -270,6 +281,14 @@ export function createManagedDesktopProject(
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions };
 			if (automation) handlers["turn.verify"] = automation.verify;
+			if (knowledge)
+				handlers["turn.verify"] = (ref, context) =>
+					context.connection &&
+					group.hostConnection(context.family) === context.connection &&
+					canAccessDurable(context.family) &&
+					ref.revision === revision
+						? knowledge.verify(ref, context)
+						: { accepted: false };
 			if (interactiveSkills)
 				handlers["turn.resolve"] = (ref, context) => {
 					const { family, connection } = context;

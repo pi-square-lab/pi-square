@@ -141,6 +141,8 @@ Prompt、Tool、MCP 与 Extension；Conversation continuation 会同步重绑基
   `createCodingAgentExecutionRuntimeDefinition()` 与低层 `createCodingAgentRuntimeDefinition()` Adapter；平台实现由宿主
   注入。Definition Adapter 在产品层把 Prompt Profile 消解为普通 Instruction，Tool、MCP、模型和 Session Extension 由
   完整 Session assembler 提供，Runtime Registry 不接收 Profile 字段
+- `@tengen/coding-agent/composition` 还导出 `createKnowledgeProcessingTools(todoItems, runtime)`。每批单独创建，返回 `todo`（`scene` 锁定）、`kb_write_page` 和 `kb_list_available_tags`。Worker 传 `undefined` 只取声明并调用 `validateInput`，三者都不可执行；Host 传入 `CodingAgentKnowledgeRuntime` 后，`execute` 也按原 TypeBox Schema 拒绝类型不符和额外字段。模型参数校验不替代 Host 对来源、写权限和操作收据的核验。
+  受管文本批次的 Host 和 Worker 共用 `CODING_AGENT_KNOWLEDGE_TEXT_GUIDE`，读取由 Host 另外提供 `kb_read_source`，只接受提示中指定的绝对路径。未产页不得报告成功。普通加工仍用 `CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE`。
 - `@tengen/coding-agent/model-context`：工作区事实等产品上下文规则；文件访问由宿主注入
 - `@tengen/coding-agent/bootstrap`：平台无关的启动编排；Settings、Auth、Model 与 Resource 实现由宿主注入
 - `@tengen/coding-agent/runtime`：Runtime 产品入口

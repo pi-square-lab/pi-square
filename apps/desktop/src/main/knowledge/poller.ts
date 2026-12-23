@@ -26,6 +26,7 @@ import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR, readDesktopConfig } from 
 import { getAppLogger } from "../logger.js";
 import { getKnowledgeRoot } from "./knowledge-layout.js";
 import { KnowledgeRoundController } from "./knowledge-round-controller.js";
+import type { KnowledgeAuthority } from "./managed-round.js";
 import { createDesktopKnowledgeProcessingSessionFactory } from "./processing-session-factory.js";
 import { beginRound, endRound, unlockRaws } from "./raws-lock.js";
 
@@ -115,9 +116,10 @@ export async function runKnowledgeRound(
 	modelKey?: string,
 	agentConcurrency = 3,
 	reasoningLevel?: string,
+	managed?: KnowledgeAuthority,
 ): Promise<{ skipped: boolean; reason?: "no-model" }> {
 	if (shuttingDown) return { skipped: true };
-	return roundController.run(modelKey, agentConcurrency, reasoningLevel);
+	return roundController.run(modelKey, agentConcurrency, reasoningLevel, managed);
 }
 
 /**
@@ -137,9 +139,10 @@ export async function retryFailedKnowledge(
 	modelKey?: string,
 	agentConcurrency = 3,
 	reasoningLevel?: string,
+	managed?: KnowledgeAuthority,
 ): Promise<{ skipped: boolean; reason?: "no-model" }> {
 	if (shuttingDown) return { skipped: true };
-	return roundController.retryFailed(modelKey, agentConcurrency, reasoningLevel);
+	return roundController.retryFailed(modelKey, agentConcurrency, reasoningLevel, managed);
 }
 
 function unschedule(): void {
@@ -150,7 +153,7 @@ function unschedule(): void {
 }
 
 /** 据当前配置（重新）调度轮询器。配置变化或启动时调用。 */
-export async function reloadKnowledgePoller(): Promise<void> {
+export async function reloadKnowledgePoller(managed?: KnowledgeAuthority): Promise<void> {
 	if (shuttingDown) return;
 	unschedule();
 	// 自愈：清除上次进程崩溃可能残留的 raws 只读锁。
@@ -198,7 +201,7 @@ export async function reloadKnowledgePoller(): Promise<void> {
 	const task = new AsyncTask(
 		JOB_ID,
 		async () => {
-			await runKnowledgeRound(modelKey, agentConcurrency, reasoningLevel);
+			await runKnowledgeRound(modelKey, agentConcurrency, reasoningLevel, managed);
 		},
 		(err: Error) => log.error(`knowledge round failed: ${err.message}`),
 	);

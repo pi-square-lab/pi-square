@@ -1,8 +1,11 @@
 import { type Context, streamSimpleOpenAIResponses } from "@tengen/ai";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
+import { knowledgePlan } from "./knowledge-plan.js";
 import { managedFiles } from "./managed-files.js";
+import { managedKnowledge } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
@@ -10,6 +13,7 @@ import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textSc
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
+	knowledge: knowledgePlan.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
 	provider: z.string().min(1),
@@ -109,6 +113,18 @@ async function serve(
 		throw new Error("Unexpected Hook binding");
 	if (input.toolHooks && (!text || text.instructionDigest || input.singleDispatch))
 		throw new Error("Invalid tool Hook profile");
+	if (
+		!!text?.knowledgeDigest !== !!input.knowledge ||
+		(input.knowledge &&
+			(input.submit ||
+				input.toolHooks ||
+				input.projectRead ||
+				input.projectCreate ||
+				input.singleDispatch ||
+				input.headers))
+	)
+		throw new Error("Invalid knowledge capabilities");
+	const knowledge = text && input.knowledge && (await managedKnowledge(text, input.knowledge));
 	const project = text && managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks);
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
@@ -120,18 +136,21 @@ async function serve(
 		attach(epoch, control, worker, session) {
 			const hook = hooks?.attach(epoch, control, session);
 			const turn = text && !text.instructionDigest ? managedTurn(control, session.revision, hook) : undefined;
-			const files = project?.attach(epoch, control, session, turn);
+			const files = knowledge
+				? knowledge(epoch, control, session, turn!)
+				: project?.attach(epoch, control, session, turn);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
 				async resolveCredential(signal) {
+					if (knowledge && !turn?.capture()) throw new Error("Knowledge round not active");
 					await turn?.verifyModel();
 					signal.throwIfAborted();
 					return input.apiKey;
 				},
 				stream(_model, context, options) {
-					assertTextContext(context, text);
+					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;
@@ -145,7 +164,7 @@ async function serve(
 				},
 			});
 			return {
-				handlers: { ...handlers, ...turn?.handlers, ...files?.handlers },
+				handlers: { ...handlers, ...(!knowledge && turn?.handlers), ...files?.handlers },
 				async close() {
 					try {
 						await hook?.close();

@@ -24,6 +24,7 @@ export {
 	createNodeHtmlExportFileAdapters,
 	type NodeHtmlExportFileAdaptersOptions,
 } from "./html-export-files.js";
+export { createNodeKnowledgeRound, type NodeKnowledgeSource, NodeKnowledgeWriteRejected } from "./knowledge-round.js";
 export {
 	createNodeKnowledgeRuntime,
 	type NodeKnowledgePage,

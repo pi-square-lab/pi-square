@@ -8,6 +8,7 @@ import type {
 import { CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE } from "@tengen/coding-agent/composition";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { createAsyncExecutionGate } from "@tengen/runtime-tools";
+import type { KnowledgeAuthority } from "./managed-round.js";
 
 const KB_MAX_FILES_PER_BATCH = 20;
 const KB_MAX_BYTES_PER_BATCH = 8 * 1024 * 1024;
@@ -59,7 +60,7 @@ export interface KnowledgeRoundResult {
 }
 
 interface RoundToken {
-	aborted: boolean;
+	stop: AbortController;
 	sessions: Set<KnowledgeProcessingSession>;
 }
 
@@ -95,7 +96,13 @@ export class KnowledgeRoundController {
 	async abort(): Promise<void> {
 		const round = this.currentRound;
 		if (!round) return;
-		round.aborted = true;
+		await this.stopSessions(round);
+		await this.roundDone;
+	}
+
+	private async stopSessions(round: RoundToken) {
+		if (round.stop.signal.aborted) return;
+		round.stop.abort();
 		this.options.logger.info("aborting in-flight knowledge round");
 		for (const session of round.sessions) {
 			try {
@@ -104,10 +111,14 @@ export class KnowledgeRoundController {
 				this.options.logger.warn(`abort kb session failed: ${errorMessage(error)}`);
 			}
 		}
-		await this.roundDone?.catch(() => {});
 	}
 
-	async run(modelKey?: string, agentConcurrency = 3, reasoningLevel?: string): Promise<KnowledgeRoundResult> {
+	async run(
+		modelKey?: string,
+		agentConcurrency = 3,
+		reasoningLevel?: string,
+		managed?: KnowledgeAuthority,
+	): Promise<KnowledgeRoundResult> {
 		if (!modelKey || modelKey.indexOf("/") <= 0) {
 			this.options.logger.info("no processing model configured, skipping round");
 			return { skipped: true, reason: "no-model" };
@@ -117,7 +128,7 @@ export class KnowledgeRoundController {
 			return { skipped: true };
 		}
 		this.running = true;
-		const round: RoundToken = { aborted: false, sessions: new Set() };
+		const round: RoundToken = { stop: new AbortController(), sessions: new Set() };
 		this.currentRound = round;
 		let markRoundDone!: () => void;
 		this.roundDone = new Promise<void>((resolve) => {
@@ -141,13 +152,21 @@ export class KnowledgeRoundController {
 			);
 
 			if (knowledge.diffNeedsProcessing(prepared.diff)) {
-				await this.runProcessingBatches(prepared.diff, root, modelKey, agentConcurrency, reasoningLevel, round);
+				await this.runProcessingBatches(
+					prepared.diff,
+					root,
+					modelKey,
+					agentConcurrency,
+					reasoningLevel,
+					round,
+					managed,
+				);
 			} else {
 				this.options.logger.info("engineering-only round (moved/deleted/orphan reap), skipping LLM");
 			}
 
 			await knowledge.finalizeRound(root, prepared.toReap);
-			if (!round.aborted) {
+			if (!round.stop.signal.aborted) {
 				const attempted = knowledge.attemptedFiles(prepared.diff);
 				await knowledge.reconcileRoundFailures(root, attempted, now);
 				this.scheduleProcessingOutcome(root, attempted);
@@ -179,12 +198,17 @@ export class KnowledgeRoundController {
 		}
 	}
 
-	async retryFailed(modelKey?: string, agentConcurrency = 3, reasoningLevel?: string): Promise<KnowledgeRoundResult> {
+	async retryFailed(
+		modelKey?: string,
+		agentConcurrency = 3,
+		reasoningLevel?: string,
+		managed?: KnowledgeAuthority,
+	): Promise<KnowledgeRoundResult> {
 		await this.runMaintenance(async (root) => {
 			const failures = await knowledge.readFailures(root);
 			await knowledge.writeFailures(root, knowledge.clearFailures(failures));
 		});
-		return this.run(modelKey, agentConcurrency, reasoningLevel);
+		return this.run(modelKey, agentConcurrency, reasoningLevel, managed);
 	}
 
 	async recordCurrentSnapshot(): Promise<void> {
@@ -237,38 +261,72 @@ export class KnowledgeRoundController {
 		agentConcurrency: number,
 		reasoningLevel: string | undefined,
 		round: RoundToken,
+		managed?: KnowledgeAuthority,
 	): Promise<void> {
-		const tmpDirectory = await this.options.temporaryDirectory.create();
 		await this.options.rawsLock.begin(root);
 		try {
-			const writeSession = await knowledge.createKnowledgePageWriter(root);
 			const batches = await knowledge.planProcessingBatches(diff, root, {
 				maxFilesPerBatch: KB_MAX_FILES_PER_BATCH,
 				maxBytesPerBatch: KB_MAX_BYTES_PER_BATCH,
 			});
 			this.options.logger.info(`processing in ${batches.length} batch(es), agent concurrency=${agentConcurrency}`);
-			const limit = createAsyncExecutionGate(agentConcurrency);
-			await Promise.all(
-				batches.map((batch) =>
-					limit.run(async () => {
-						if (round.aborted) return;
-						await this.runProcessingBatch(
-							batch,
-							root,
-							tmpDirectory,
-							writeSession,
-							modelKey,
-							reasoningLevel,
-							round,
-						);
-						if (round.aborted) return;
-						await this.refreshCachesAndNotify(root);
-					}),
-				),
-			);
+			const signal = round.stop.signal;
+			const runBatches = async (run: (index: number) => Promise<void>) => {
+				const limit = createAsyncExecutionGate(agentConcurrency);
+				let failure: { error: unknown } | undefined;
+				// Promise.all 首错即退会提前解锁原文，且空出的槽会启动下一批。先停，再等所有写者退出。
+				await Promise.all(
+					batches.map((_, index) =>
+						limit.run(async () => {
+							if (signal.aborted) return;
+							try {
+								await run(index);
+								if (!signal.aborted) await this.refreshCachesAndNotify(root);
+							} catch (error) {
+								failure ??= { error };
+								await this.stopSessions(round);
+							}
+						}),
+					),
+				);
+				if (failure) throw failure.error;
+			};
+			if (managed) {
+				const { runManagedKnowledgeRound } = await import("./managed-round.js");
+				try {
+					await runManagedKnowledgeRound(managed, {
+						root,
+						cwd: this.options.sessionCwd,
+						sessionDir: this.options.sessionDir,
+						modelKey,
+						reasoningLevel,
+						batches,
+						signal,
+						runBatches,
+						usage: this.options.effects.recordProcessingUsage,
+					});
+				} catch (error) {
+					// 已落页不会再次出现在 diff 中。失败时只重建派生索引，不能当作正常完成或重发写页。
+					await this.refreshCachesAndNotify(root);
+					throw error;
+				}
+				return;
+			}
+			const tmpDirectory = await this.options.temporaryDirectory.create();
+			try {
+				const writer = await knowledge.createKnowledgePageWriter(root);
+				await runBatches((index) =>
+					this.runProcessingBatch(batches[index], root, tmpDirectory, writer, modelKey, reasoningLevel, round),
+				);
+			} finally {
+				await this.options.temporaryDirectory
+					.remove(tmpDirectory)
+					.catch((error: unknown) =>
+						this.options.logger.warn(`remove knowledge temporary directory failed: ${errorMessage(error)}`),
+					);
+			}
 		} finally {
 			await this.options.rawsLock.end(root);
-			await this.options.temporaryDirectory.remove(tmpDirectory).catch(() => {});
 		}
 	}
 
@@ -281,7 +339,7 @@ export class KnowledgeRoundController {
 		reasoningLevel: string | undefined,
 		round: RoundToken,
 	): Promise<void> {
-		if (round.aborted) return;
+		if (round.stop.signal.aborted) return;
 		const rawsBase = knowledge.rawsDir(root);
 		const todoItems = [
 			...batch.added.map((added) => `新建 wiki 页：${join(rawsBase, added.raw.source_path)}`),
@@ -300,7 +358,7 @@ export class KnowledgeRoundController {
 		round.sessions.add(session);
 		const unsubscribeUsage = session.subscribeUsage(this.options.effects.recordProcessingUsage);
 		try {
-			if (round.aborted) return;
+			if (round.stop.signal.aborted) return;
 			await session.run(knowledge.buildProcessingPrompt(batch, root, tmpDirectory));
 		} finally {
 			unsubscribeUsage();

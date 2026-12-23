@@ -190,6 +190,7 @@ const managedModelTests = desktopTests(
 	"src/main/agent-runtime/durable-consumers.test.ts",
 	"src/main/agent-runtime/managed-project.test.ts",
 	"src/main/app-debug/provider/managed.test.ts",
+	"src/main/knowledge/managed-round.test.ts",
 );
 const cliDurableTests = { workspaceKey: "cli-host", tests: ["test/durable-runtime-host.contract.test.ts"] };
 const standaloneBuildTests = {
@@ -250,6 +251,8 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"managed-turn",
 		"managed-submit-hook",
 		"managed-file-hooks",
+		"knowledge-plan",
+		"managed-knowledge",
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[

@@ -107,6 +107,43 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 	return { binding, open, options, conversationDir };
 }
 
+it("知识批次的来源只进 Host 私有通道，禁止换代重签或叠加文件工具", async () => {
+	const { options, binding } = await fixture();
+	const root = join(cwd, "processing_records");
+	await mkdir(root);
+	const family = "1fce0928-4f39-4924-8476-28830b169d16";
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const settings = {
+		executionMode: "sandbox" as const,
+		entries: cwd,
+		directory: binding.directory,
+		scope: { ...binding.scope, cwd: root, family },
+		model,
+		leases: new Map([[family, new AbortController().signal]]),
+		resolveCredential: async () => "isolated",
+	};
+	const source = { source: "docs", source_path: "docs/secret.md", source_hash: "a".repeat(64) };
+	const batch = { family, promptDigest: operationDigest("first"), sources: [source] };
+	const plan = { root: cwd, batches: [batch] };
+	const bind = (guide = "text", options = settings) =>
+		textBinding(options, undefined, undefined, undefined, undefined, { plan, guide });
+	const first = bind();
+	expect(first.args().join("")).not.toContain(source.source_path);
+	expect(first.workerInput).toBeUndefined();
+	expect(bind("second").scope.revision).not.toBe(first.scope.revision);
+	source.source_path = "docs/changed.md";
+	expect(bind().scope.revision).not.toBe(first.scope.revision);
+	const signal = new AbortController().signal;
+	expect(JSON.parse((await first.hostInput(1, signal)).toString()).knowledge.batches[0].sources[0].source_path).toBe(
+		"docs/secret.md",
+	);
+	await expect(first.hostInput(2, signal)).rejects.toThrow("reissued");
+	const extended = { ...settings, projectRead: { file: "notes.md", provision: true } };
+	expect(() => bind("first", extended)).toThrow("knowledge scope");
+	source.source_path = "docs/../secret.md";
+	expect(() => bind()).toThrow();
+});
+
 it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径或请求凭据", async () => {
 	const { options, binding } = await fixture();
 	const model = (await options()).bootstrap.modelRegistry

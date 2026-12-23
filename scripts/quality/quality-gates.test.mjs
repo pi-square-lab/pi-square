@@ -987,6 +987,8 @@ describe("affected package selection", () => {
 		"src/durable/managed-turn.ts",
 		"src/durable/managed-submit-hook.ts",
 		"src/durable/managed-file-hooks.ts",
+		"src/durable/knowledge-plan.ts",
+		"src/durable/managed-knowledge.ts",
 		"scripts/compile-standalone-entry.mjs",
 		"scripts/compile-standalone.mjs",
 	])("单改 %s 同时选中 CLI 构建、多轮受管合同和 Desktop 受管模型联测", (file) => {
@@ -995,6 +997,7 @@ describe("affected package selection", () => {
 			"src/main/agent-runtime/durable-consumers.test.ts",
 			"src/main/agent-runtime/managed-project.test.ts",
 			"src/main/app-debug/provider/managed.test.ts",
+			"src/main/knowledge/managed-round.test.ts",
 		];
 		const cliContract = "test/durable-runtime-host.contract.test.ts";
 		const cliTests = [
@@ -1033,6 +1036,7 @@ describe("affected package selection", () => {
 						"src/main/agent-runtime/durable-consumers.test.ts",
 						"src/main/agent-runtime/managed-project.test.ts",
 						"src/main/app-debug/provider/managed.test.ts",
+						"src/main/knowledge/managed-round.test.ts",
 					],
 				},
 			],

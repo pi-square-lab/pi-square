@@ -1,0 +1,278 @@
+import { ChildProcess } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import * as knowledge from "@tengen/runtime-knowledge";
+import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { entries, provider, type ToolCall } from "../agent-runtime/managed-model.fixture.js";
+import { KnowledgeService } from "./knowledge-service.js";
+import { abortKnowledgeRound, isKnowledgeProcessing } from "./poller.js";
+
+const state = await vi.hoisted(async () => {
+	const fs = await import("node:fs/promises");
+	const path = await import("node:path");
+	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp");
+	await fs.mkdir(scratch, { recursive: true });
+	const home = await fs.mkdtemp(path.join(scratch, "knowledge-"));
+	vi.stubEnv("TENGEN_HOME", home);
+	const root = path.join(home, "knowledges");
+	const cwd = path.join(root, "processing_records");
+	return {
+		home,
+		root,
+		cwd,
+		sessionDir: path.join(cwd, ".tengen", "sessions"),
+		modelKey: "local/offline",
+		usage: [] as { inputTokens: number }[],
+		tick: undefined as (() => Promise<void>) | undefined,
+	};
+});
+vi.mock("toad-scheduler", () => ({
+	AsyncTask: class {
+		constructor(_name: string, run: () => Promise<void>) {
+			state.tick = run;
+		}
+	},
+	SimpleIntervalJob: class {},
+	ToadScheduler: class {
+		addSimpleIntervalJob() {}
+		removeById() {
+			state.tick = undefined;
+		}
+		stop() {}
+	},
+}));
+vi.mock("electron", () => ({ BrowserWindow: { getAllWindows: () => [] } }));
+vi.mock("../config/desktop-config-store.js", () => ({
+	readDesktopConfig: async () => ({ knowledgeBase: { enabled: true, processingModelKey: state.modelKey } }),
+}));
+vi.mock("../ipc/fs.js", () => ({
+	KB_PROCESSING_CWD: state.cwd,
+	KB_PROCESSING_SESSION_DIR: state.sessionDir,
+	readDesktopConfig: async () => ({
+		knowledgeBase: { enabled: true, processingModelKey: state.modelKey, pollIntervalMinutes: 5 },
+	}),
+}));
+vi.mock("../agent-runtime/host-services.js", () => ({
+	getOrCreateSharedModelRuntime() {
+		throw new Error("Unexpected Kernel");
+	},
+}));
+vi.mock("../logger.js", () => ({ getAppLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
+vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
+vi.mock("../app-monitor/app-monitor-service.js", () => ({
+	recordKnowledgeBaseManualScan() {},
+	recordKnowledgeBaseRetryFailed() {},
+	recordKnowledgeBaseProcessingRound() {},
+	recordKnowledgeBaseProcessingResult() {},
+	recordKnowledgeBaseSnapshot() {},
+	recordKnowledgeBaseProcessingUsage(usage: { inputTokens: number }) {
+		state.usage.push(usage);
+	},
+}));
+afterAll(async () => {
+	vi.unstubAllEnvs();
+	await rm(state.home, { recursive: true, force: true, maxRetries: 3 });
+});
+beforeEach(async () => {
+	await rm(state.root, { recursive: true, force: true, maxRetries: 3 });
+	state.usage.length = 0;
+	state.modelKey = "local/offline";
+	state.tick = undefined;
+});
+async function setup() {
+	const tools = new Map<number, ToolCall>();
+	const fixture = await provider(tools, new Map());
+	const grant = new AbortController();
+	const service = new KnowledgeService({
+		root: state.root,
+		subject: "isolated",
+		entries,
+		model: fixture.model,
+		resolveCredential: async () => "isolated",
+		useProxy: false,
+		authorize: () => grant.signal,
+	});
+	const path = join(knowledge.rawsDir(state.root), "manual", "guide.md");
+	await mkdir(join(knowledge.rawsDir(state.root), "manual"), { recursive: true });
+	await writeFile(path, "original text");
+	const page = (body: string, id?: string) => ({
+		source: "manual",
+		source_path: "manual/guide.md",
+		source_hash: knowledge.hashContent(body),
+		path: "主题/说明.md",
+		title: "使用说明",
+		summary: "操作手册",
+		tags: ["手册"],
+		body,
+		id,
+	});
+	return { ...fixture, service, tools, path, page, grant };
+}
+
+it("手动整理通过受管进程读原文和写页，变更后沿用原 ID，未变化不再派发", async () => {
+	const { tools, service, calls, path, page } = await setup();
+	tools.set(1, { name: "todo", input: { action: "list" } });
+	tools.set(2, { name: "kb_list_available_tags", input: {} });
+	tools.set(3, { name: "todo", input: { action: "update", id: 1, status: "in_progress" } });
+	tools.set(4, { name: "kb_read_source", input: { path } });
+	tools.set(5, { name: "kb_write_page", input: page("original text") });
+	tools.set(6, { name: "todo", input: { action: "update", id: 1, status: "done" } });
+	expect(await service.scanNow()).toEqual({ skipped: false });
+	expect(calls).toHaveLength(7);
+	expect(calls[1]).toContain("新建 wiki 页");
+	expect(calls[4]).toContain("original text");
+	expect(calls[5]).toContain("kb_write_page create ok");
+	expect(state.usage.map((item) => item.inputTokens)).toEqual(Array(7).fill(8));
+	const [first] = (await knowledge.scanWikiPages(state.root)).pages;
+	expect(first.body).toBe("original text");
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+	expect(await readFile(knowledge.indexMapPath(state.root), "utf8")).toContain(first.frontmatter.id);
+	await writeFile(path, "updated text");
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "stale" } });
+	tools.set(8, { name: "kb_read_source", input: { path } });
+	tools.set(9, { name: "kb_write_page", input: page("updated text", first.frontmatter.id) });
+	await service.scanNow();
+	expect((await knowledge.scanWikiPages(state.root)).pages).toMatchObject([
+		{ body: "updated text", frontmatter: { id: first.frontmatter.id, created_at: first.frontmatter.created_at } },
+	]);
+	expect(await service.scanNow()).toEqual({ skipped: true });
+	expect(calls).toHaveLength(10);
+	const files = await readdir(state.sessionDir, { recursive: true });
+	expect(files.filter((name) => name.endsWith("receipts.sqlite"))).toHaveLength(2);
+	expect(files.some((name) => name.endsWith(".jsonl"))).toBe(false);
+	await expect(service.clearRecords()).rejects.toThrow("sessionClear.incomplete");
+	await expect(service.clearWiki()).rejects.toThrow("sessionClear.incomplete");
+	expect((await knowledge.readManifest(state.root)).pages).toHaveLength(1);
+}, 30000);
+
+it("不能从回复推断成功，未读写页及伪造来源均无效果，重试恢复原文件", async () => {
+	const { tools, service, path, page, calls } = await setup();
+	tools.set(1, { name: "kb_write_page", input: page("original text") });
+	tools.set(2, { name: "kb_read_source", input: { path } });
+	tools.set(3, { name: "kb_write_page", input: { ...page("original text"), source_path: "manual/another.md" } });
+	await service.scanNow();
+	expect((await knowledge.scanWikiPages(state.root)).pages).toEqual([]);
+	expect((await knowledge.readFailures(state.root)).entries["manual/guide.md"].attempts).toBe(1);
+	expect(calls[3]).toContain("failed");
+	tools.set(5, { name: "kb_read_source", input: { path } });
+	tools.set(6, { name: "kb_write_page", input: page("original text") });
+	await service.retryFailed();
+	expect((await knowledge.readFailures(state.root)).entries).toEqual({});
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+}, 30000);
+
+it.each(["cancel", "revoke", "provider"] as const)(
+	"知识轮次 %s 结束在途工作且不惩罚原文",
+	async (mode) => {
+		const { service, grant, held, failures, calls, disconnected } = await setup();
+		if (mode === "provider") failures.add(1);
+		else held.add(1);
+		const pending = service.scanNow();
+		if (mode === "provider") await expect(pending).rejects.toThrow();
+		else {
+			const outcome = pending.then(
+				() => "ok",
+				() => "failed",
+			);
+			await expect.poll(() => calls.length, { timeout: 10000 }).toBe(1);
+			if (mode === "cancel") await abortKnowledgeRound();
+			else grant.abort();
+			expect(await outcome).toBe(mode === "cancel" ? "ok" : "failed");
+			await expect.poll(() => disconnected.has(1)).toBe(true);
+			const [directory] = await readdir(state.sessionDir);
+			const receipts = join(state.sessionDir, directory, "physical-operations", "receipts.sqlite");
+			await rename(receipts, `${receipts}.released`);
+			await rename(`${receipts}.released`, receipts);
+		}
+		expect(calls).toHaveLength(1);
+		expect(isKnowledgeProcessing()).toBe(false);
+		expect((await knowledge.readFailures(state.root)).entries).toEqual({});
+		expect((await knowledge.scanWikiPages(state.root)).pages).toEqual([]);
+	},
+	20000,
+);
+
+it.each(["host", "worker"] as const)(
+	"写页后 %s 强退保留原页面、刷新索引，重扫不重发",
+	async (role) => {
+		const { service, tools, calls, path, page, held } = await setup();
+		tools.set(1, { name: "kb_read_source", input: { path } });
+		tools.set(2, { name: "kb_write_page", input: page("original text") });
+		held.add(3);
+		const spawned = channel("tracing:child_process.spawn:end");
+		const children: ChildProcess[] = [];
+		const observe = (event: unknown) => {
+			if (!event || typeof event !== "object" || !("process" in event) || !(event.process instanceof ChildProcess))
+				return;
+			const child = event.process;
+			if (child.spawnargs.includes(join(entries, `text-${role}.mjs`))) children.push(child);
+		};
+		spawned.subscribe(observe);
+		const outcome = service.scanNow().then(
+			() => "ok",
+			() => "interrupted",
+		);
+		try {
+			await expect.poll(() => calls.length, { timeout: 10000 }).toBe(3);
+			expect(children).toHaveLength(1);
+			expect(children[0].kill("SIGKILL")).toBe(true);
+			expect(await outcome).toBe("interrupted");
+		} finally {
+			spawned.unsubscribe(observe);
+			await abortKnowledgeRound();
+		}
+		const [original] = (await knowledge.scanWikiPages(state.root)).pages;
+		expect(original.body).toBe("original text");
+		expect((await knowledge.readFailures(state.root)).entries).toEqual({});
+		expect(await service.scanNow()).toEqual({ skipped: true });
+		expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+		expect((await knowledge.readManifest(state.root)).pages.map((page) => page.id)).toEqual([
+			original.frontmatter.id,
+		]);
+		expect(calls).toHaveLength(3);
+	},
+	25000,
+);
+
+it("两批并行共享一套物理收据和写页器，互相不能读取对方材料", async () => {
+	const { service, tools, calls, path } = await setup();
+	for (let i = 0; i < 20; i++)
+		await writeFile(join(knowledge.rawsDir(state.root), "manual", `a-${i}.md`), `part-${i}`);
+	tools.set(1, { name: "kb_read_source", input: { path } });
+	await service.scanNow();
+	expect(calls).toHaveLength(3);
+	expect(calls.join("\n")).not.toContain("original text");
+	expect(calls.some((call) => call.includes("failed"))).toBe(true);
+	const files = await readdir(state.sessionDir, { recursive: true });
+	expect(files.filter((name) => name.endsWith("receipts.sqlite"))).toHaveLength(1);
+	expect(files.filter((name) => name.endsWith(".pi"))).toHaveLength(2);
+	expect(Object.keys((await knowledge.readFailures(state.root)).entries)).toHaveLength(21);
+}, 20000);
+
+it("轮询使用服务显式装配，写页后撤权再触发不回退 Kernel", async () => {
+	const { service, calls, tools, grant, path, page } = await setup();
+	tools.set(1, { name: "kb_read_source", input: { path } });
+	tools.set(2, { name: "kb_write_page", input: page("original text") });
+	vi.stubEnv("TENGEN_KNOWLEDGE_DISABLED", "");
+	vi.stubEnv("TENGEN_KB_OCR_CONCURRENCY", "1");
+	await service.reload();
+	await state.tick!();
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+	grant.abort();
+	await writeFile(path, "changed");
+	await expect(state.tick!()).rejects.toThrow("not authorized");
+	expect(calls).toHaveLength(3);
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "stale" } });
+}, 20000);
+
+it("拒绝不匹配模型和已撤回授权，未派发模型也不回退旧加工", async () => {
+	const { service, calls, grant } = await setup();
+	state.modelKey = "local/other";
+	await expect(service.scanNow()).rejects.toThrow("selection");
+	state.modelKey = "local/offline";
+	grant.abort();
+	await expect(service.scanNow()).rejects.toThrow("not authorized");
+	expect(calls).toEqual([]);
+	expect((await knowledge.readFailures(state.root)).entries).toEqual({});
+});

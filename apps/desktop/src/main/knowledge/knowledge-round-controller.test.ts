@@ -104,6 +104,20 @@ describe("KnowledgeRoundController", () => {
 		expect(fixture.controller.isProcessing()).toBe(false);
 	});
 
+	it("一批失败后不再启动排队批次，等待其余活动写者退出才释放原文锁", async () => {
+		const root = await temporaryDirectory("knowledge-round-drain-");
+		const pages = await createRawFixtures(root, 41);
+		const sessions = createSessionFactoryFixture(root, pages, { blockedBatchCount: 1, failBatchIndex: 1 });
+		const fixture = await createControllerFixture(root, sessions);
+		await expect(fixture.controller.run(MODEL_KEY, 2)).rejects.toThrow("provider failed for batch 1");
+		expect(sessions.createdRequests).toHaveLength(2);
+		expect(sessions.aborted).toBe(1);
+		expect(sessions.disposed).toBe(2);
+		expect(sessions.activeUsageSubscriptions).toBe(0);
+		expect(fixture.rawsLockEvents).toEqual([`begin:${root}`, `end:${root}`]);
+		expect((await knowledge.scanWikiPages(root)).pages).toEqual([]);
+	});
+
 	it("aborts the active session, skips queued batches, and completes cleanup without failure accounting", async () => {
 		const root = await temporaryDirectory("knowledge-round-abort-");
 		const pages = await createRawFixtures(root, 41);

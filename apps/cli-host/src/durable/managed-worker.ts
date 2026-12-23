@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { Type } from "@tengen/ai";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
 import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
@@ -11,6 +12,7 @@ import {
 	workerModelStream,
 } from "@tengen/runtime-node/durable";
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
+import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import {
 	assertTextContext,
@@ -107,10 +109,11 @@ function serve(
 	const transport = workerModelStream();
 	const text = "readTargets" in binding ? binding : undefined;
 	const resolveScope = text?.resolveScope;
-	const tools = projectTools(text);
+	const knowledge = !!text?.knowledgeDigest;
+	const tools = knowledge ? knowledgeTools(binding.scope.revision) : projectTools(text);
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
 	const progressive = !!text?.progressiveTools;
-	const instructions = batch?.instructions;
+	const instructions = knowledge ? CODING_AGENT_KNOWLEDGE_TEXT_GUIDE : batch?.instructions;
 	const skill = batch?.skill;
 	const inputRequestPreparer = skill && skillPreparer(skill);
 	serveDurableWorker(binding.scope, {
@@ -130,9 +133,7 @@ function serve(
 				},
 			});
 			async function lease(
-				turn?:
-					| { turnId: string; automation: NonNullable<ReturnType<typeof automationIdentity>> }
-					| { skill: SkillMaterial },
+				turn?: { turnId: string; unattended: { messageId: string; digest: string } } | { skill: SkillMaterial },
 			): Promise<DurableProductLease> {
 				const modelBinding = await runtime.bind();
 				const material = turn && "skill" in turn ? turn.skill : undefined;
@@ -140,11 +141,11 @@ function serve(
 					throw new Error("Skill tool policy mismatch");
 				const disclosure = progressive ? createTurnToolDisclosure(definitions, material?.activate) : undefined;
 				const claim =
-					turn && "automation" in turn
+					turn && "unattended" in turn
 						? {
 								turnId: turn.turnId,
-								messageId: turn.automation.messageId,
-								digest: turn.automation.digest,
+								messageId: turn.unattended.messageId,
+								digest: turn.unattended.digest,
 								revision: scope.revision,
 							}
 						: undefined;
@@ -168,7 +169,13 @@ function serve(
 						instructions: disclosure
 							? [{ id: "core.tool-index", priority: 250, content: disclosure.instructions }]
 							: instructions
-								? [{ id: "desktop.batch.work", priority: 0, content: instructions }]
+								? [
+										{
+											id: knowledge ? "desktop.knowledge.text" : "desktop.batch.work",
+											priority: 0,
+											content: instructions,
+										},
+									]
 								: [],
 						modelCallFrameComposer: disclosure?.composer,
 						contextProviders: [],
@@ -216,6 +223,12 @@ function serve(
 					model: runtime,
 					product: {
 						acceptsPrompt(input) {
+							if (knowledge)
+								return input.messageId === scope.family &&
+									input.modelKey === `${model.provider}/${model.id}` &&
+									Object.keys(input).every((key) => ["text", "messageId", "modelKey"].includes(key))
+									? "direct"
+									: false;
 							if (input.promptRef && text && !batch)
 								return interactiveSkillInput.safeParse(input).success ? "direct" : false;
 							if (input.metadata !== undefined)
@@ -248,6 +261,13 @@ function serve(
 						async acquire({ request, reason, operationId }) {
 							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
 							const payload = request?.payload;
+							if (knowledge) {
+								if (!request || request.messageId !== scope.family) throw new Error("Missing knowledge batch");
+								return lease({
+									turnId: operationId,
+									unattended: { messageId: scope.family, digest: operationDigest(request.displayText) },
+								});
+							}
 							if (text && !batch && payload && typeof payload === "object" && "promptRef" in payload) {
 								const {
 									promptRef: { name },
@@ -265,11 +285,12 @@ function serve(
 								return lease({ skill: { name, injection, submit, activate } });
 							}
 							const automation = automationIdentity(payload);
-							return lease(automation ? { automation, turnId: operationId } : undefined);
+							return lease(automation ? { unattended: automation, turnId: operationId } : undefined);
 						},
 						async restore(reference) {
 							// An interrupted turn cannot recover a disclosure ledger from model text.
 							if (
+								knowledge ||
 								progressive ||
 								reference.snapshot !== scope.revision ||
 								reference.model !== `${model.provider}/${model.id}`
@@ -288,7 +309,7 @@ function serve(
 									: message,
 							),
 						};
-						assertTextContext(frame, text);
+						assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
 						if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 						return stream(model, frame, {
 							signal: options?.signal,

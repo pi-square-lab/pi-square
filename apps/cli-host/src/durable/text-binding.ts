@@ -6,6 +6,9 @@ import { createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { DurableProcessScope } from "@tengen/runtime-node/durable";
 import { z } from "zod";
+import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
+
+export { type KnowledgePlan, knowledgeNames, knowledgeTarget } from "./knowledge-plan.js";
 
 const id = z
 	.string()
@@ -154,6 +157,10 @@ const descriptor = z
 		agentId: id,
 		revision: id,
 		families: z.array(id).min(1).max(32),
+		knowledgeDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		progressiveTools: z.literal(true).optional(),
 		fileHookTool: fileHookGrant.shape.tool.optional(),
 		fileHookDigest: z
@@ -179,6 +186,8 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.knowledgeDigest ||
+				(!d.instructionDigest && !d.readTargets.length && !d.createTargets.length && !d.fileHookDigest)) &&
 			!!d.fileHookDigest === !!d.fileHookTool &&
 			(!d.fileHookDigest || (!d.instructionDigest && d.families.length === 1)) &&
 			(!d.progressiveTools || (!d.instructionDigest && d.readTargets.length + d.createTargets.length > 0)) &&
@@ -220,6 +229,7 @@ export function textBinding(
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
 	source?: BatchSource & { readonly root: string },
 	submit?: z.infer<typeof submitGrant>,
+	knowledge?: { plan: KnowledgePlan; guide: string },
 ) {
 	const { scope, model, resolveCredential, useProxy } = options;
 	const leases = new Map(options.leases);
@@ -234,6 +244,28 @@ export function textBinding(
 		!isTextModel(model)
 	)
 		throw new Error("Invalid text session binding");
+	const parsed = knowledge && knowledgePlan.safeParse(knowledge.plan);
+	if (parsed && !parsed.success) throw new Error("Invalid knowledge plan");
+	const plan = parsed?.data;
+	if (
+		plan &&
+		(options.projectRead ||
+			options.projectCreate ||
+			options.singleDispatch ||
+			options.progressiveTools ||
+			options.toolHooks ||
+			batchInstructions !== undefined ||
+			skill ||
+			source ||
+			submit ||
+			options.verificationHeaders ||
+			plan.batches.length !== leases.size ||
+			plan.batches.some((b) => !leases.has(b.family)) ||
+			plan.batches[0].family !== scope.family ||
+			resolve(plan.root, "processing_records") !== scope.cwd)
+	)
+		throw new Error("Invalid knowledge scope");
+	const knowledgeDigest = plan && knowledge && knowledgeVersion(plan, knowledge.guide);
 	const singleDispatch = options.singleDispatch;
 	const progressiveTools = options.progressiveTools;
 	const toolHooks = options.toolHooks === undefined ? undefined : fileHookGrant.parse(options.toolHooks);
@@ -320,6 +352,7 @@ export function textBinding(
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
+		...(knowledgeDigest ? [knowledgeDigest] : []),
 	]);
 	const binding = descriptor.parse({
 		cwd: scope.cwd,
@@ -328,6 +361,7 @@ export function textBinding(
 		agentId: scope.agentId,
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
+		knowledgeDigest,
 		progressiveTools,
 		fileHookDigest,
 		fileHookTool: toolHooks?.tool,
@@ -385,6 +419,7 @@ export function textBinding(
 			Object.entries(binding.cost).every(([key, price]) => actual.cost[key as keyof typeof actual.cost] === price),
 		async hostInput(epoch: number, signal: AbortSignal) {
 			signal.throwIfAborted();
+			if (plan && epoch !== 1) throw new Error("Knowledge round cannot be reissued");
 			const apiKey = await resolveCredential(signal);
 			signal.throwIfAborted();
 			if (!apiKey?.trim() || ![...leases.keys()].some(canAccessDurable))
@@ -395,6 +430,7 @@ export function textBinding(
 					modelId,
 					baseUrl,
 					apiKey,
+					knowledge: plan,
 					headers,
 					singleDispatch,
 					submit: grant && { ...grant, rootIdentity, provision: provision && epoch === 1 },
@@ -463,6 +499,7 @@ function project(d: z.infer<typeof descriptor>) {
 		directory,
 		model,
 		readTargets: d.readTargets,
+		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
 		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
 		createTargets: d.createTargets,
@@ -559,18 +596,21 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	return tools;
 }
 
-export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>) {
+export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>, knowledgeGuide?: string) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
+		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||
 		(!!deferred && name === deferred.search) ||
 		binding?.readTargets.some((_, index) => name === inputTool(index)) === true ||
 		binding?.createTargets.some((_, index) => name === outputTool(index)) === true;
 	const last = context.messages.at(-1)?.role;
 	const names = context.tools?.map((tool) => tool.name) ?? [];
 	if (
-		(deferred
-			? context.systemPrompt !== deferred.instructions || !names.includes(deferred.search)
-			: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== binding?.instructionDigest) ||
+		(binding?.knowledgeDigest
+			? !knowledgeGuide || context.systemPrompt !== knowledgeGuide
+			: deferred
+				? context.systemPrompt !== deferred.instructions || !names.includes(deferred.search)
+				: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== binding?.instructionDigest) ||
 		(last !== "user" && last !== "toolResult") ||
 		new Set(names).size !== names.length ||
 		names.some((name) => !permitted(name)) ||

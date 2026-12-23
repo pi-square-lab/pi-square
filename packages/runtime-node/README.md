@@ -22,6 +22,12 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 网络路由按实际请求目标判定：本机和已识别私网直连，启用应用代理时按供应商排除，未启用时使用启动环境的 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`。无效代理不得回落直连。详见[模型网络 ADR](../../docs/adr/model-network-runtime.md)。
 
+### 本机知识加工轮
+
+`@tengen/runtime-node/host` 的 `await createNodeKnowledgeRound(root)` 只供显式授权的本机文本加工使用。传入已有 `raws/` 与 `wiki/` 的规范绝对根，每轮所有批次共用一份实例；不改变默认 `createNodeKnowledgeRuntime`。宿主从原 diff 提供 `NodeKnowledgeSource`（`source`、`source_path`、`source_hash`，更新时另有 `id` 和 `oldHash`），不能把工具参数当作授权。`read` 只接受绑定的 `.txt` / `.md` 绝对路径，按沙箱整文件上限核对原字节，再按 `offset` / `limit` 返回原工具读窗。
+
+`write` 串行复核来源、旧页和撤权，更新保留原路径。新页允许语义子目录；仅遇到已登记的合法同名页才在同目录尝试 `-2`、`-3` 等空闲路径。`error instanceof NodeKnowledgeWriteRejected` 表示本次在派发前被拒绝；其他异常不能证明写入未发生，须核实实际页面，不自动重发。派发前检查不是对外部并发写者的原子比较交换，调用者仍须保证该轮独占写页。索引继续由原加工流程重建。
+
 ### 隔离 Operation 的使用边界
 
 先用 `createDurableLoopback` 或 `createDurableIpc` 建立专用通道；`createDurablePeer` 的主体、会话族、角色与正整数代次来自可信装配。握手完成前不接收业务调用。换代要撤销旧连接，读取收据及取消时传递请求 `signal`。缓存的敏感回执没有 `authorizeReplay` 授权不得重发；用新请求 ID 查询原 Operation，不得重发物理操作。

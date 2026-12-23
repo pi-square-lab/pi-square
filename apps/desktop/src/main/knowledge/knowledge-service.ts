@@ -12,6 +12,7 @@ import {
 	updateDesktopConfig,
 } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
+import type { KnowledgeAuthority } from "./managed-round.js";
 import {
 	isKnowledgeProcessing,
 	reloadKnowledgePoller,
@@ -44,22 +45,34 @@ export interface KnowledgeProcessingUpdate {
 }
 
 export class KnowledgeService {
+	constructor(private readonly managed?: KnowledgeAuthority) {}
+
 	async scanNow(): Promise<{ skipped: boolean; reason?: "no-model" }> {
 		log.info("manual scan triggered");
 		recordKnowledgeBaseManualScan();
 		const kb = (await readDesktopConfig()).knowledgeBase;
-		return runKnowledgeRound(kb?.processingModelKey, kb?.agentConcurrency ?? 3, kb?.processingModelReasoningLevel);
+		return runKnowledgeRound(
+			kb?.processingModelKey,
+			kb?.agentConcurrency ?? 3,
+			kb?.processingModelReasoningLevel,
+			this.managed,
+		);
 	}
 
 	async retryFailed(): Promise<{ skipped: boolean; reason?: "no-model" }> {
 		log.info("retry failed knowledge triggered");
 		recordKnowledgeBaseRetryFailed();
 		const kb = (await readDesktopConfig()).knowledgeBase;
-		return retryFailedKnowledge(kb?.processingModelKey, kb?.agentConcurrency ?? 3, kb?.processingModelReasoningLevel);
+		return retryFailedKnowledge(
+			kb?.processingModelKey,
+			kb?.agentConcurrency ?? 3,
+			kb?.processingModelReasoningLevel,
+			this.managed,
+		);
 	}
 
 	async reload(): Promise<void> {
-		await reloadKnowledgePoller();
+		await reloadKnowledgePoller(this.managed);
 		scheduleKnowledgeBaseCurrentSnapshot();
 	}
 

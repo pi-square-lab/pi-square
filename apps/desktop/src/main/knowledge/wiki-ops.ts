@@ -8,6 +8,8 @@
 
 import { mkdir, rm } from "node:fs/promises";
 import * as knowledge from "@tengen/runtime-knowledge";
+import { hasProtectedSessionStorage } from "../conversations/session-directory-protection.js";
+import { mainT } from "../i18n/index.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../ipc/fs.js";
 import { runKnowledgeMaintenance } from "./poller.js";
 
@@ -17,6 +19,8 @@ import { runKnowledgeMaintenance } from "./poller.js";
  */
 export function clearAllWiki(): Promise<void> {
 	return runKnowledgeMaintenance(async (root) => {
+		if (await hasProtectedSessionStorage(KB_PROCESSING_CWD, "home"))
+			throw new Error(mainT("sessionClear.incomplete"));
 		await rm(knowledge.wikiDir(root), { recursive: true, force: true });
 		// 加工记录（每轮加工的 agent session jsonl）随 wiki 一并清空，下次加工重新生成。
 		await rm(KB_PROCESSING_CWD, { recursive: true, force: true });
@@ -31,6 +35,8 @@ export function clearAllWiki(): Promise<void> {
  */
 export function clearProcessingRecords(): Promise<void> {
 	return runKnowledgeMaintenance(async () => {
+		if (await hasProtectedSessionStorage(KB_PROCESSING_SESSION_DIR, "home"))
+			throw new Error(mainT("sessionClear.incomplete"));
 		await rm(KB_PROCESSING_SESSION_DIR, { recursive: true, force: true });
 		await mkdir(KB_PROCESSING_SESSION_DIR, { recursive: true }); // 重建空 sessions 目录，下轮加工照常落盘
 	});
