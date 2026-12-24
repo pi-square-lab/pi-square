@@ -226,7 +226,22 @@ export class DesktopConversationService {
 			// 「本机沙箱不可用」挡住，或者带着一套不存在的沙箱工具集进入会话。
 			// 刷新或从历史打开时未指定模式，不能拿当前新建偏好覆盖受管会话的原沙盒约束。
 			// 先识别受管路径再做沙盒可用性检查；显式模式仍由原宿主校验，不做降级。
-			let executionMode = resolveProjectExecutionMode(config?.cwd, config?.executionMode);
+			const select =
+				source === "interactive" && kind === "conversation" && config?.cwd
+					? this.runtime.selectManagedDesktopSession?.(config.cwd, config.sessionPath)
+					: undefined;
+			// 仅本机受管 Worker 固定为 sandbox；远端没有本机沙箱，只有逐次批准的只读调用。
+			const remoteManaged =
+				config?.cwd &&
+				isSshProjectUri(config.cwd) &&
+				(select ||
+					(config.sessionPath &&
+						!config.sessionPath.toLowerCase().endsWith(".jsonl") &&
+						isAbsolute(config.sessionPath) &&
+						(await this.runtime.resolveManagedSession?.(config.sessionPath))?.cwd === config.cwd));
+			let executionMode = remoteManaged
+				? ("sandbox" as const)
+				: resolveProjectExecutionMode(config?.cwd, config?.executionMode);
 			if (
 				executionMode === undefined &&
 				config?.sessionPath &&
@@ -245,10 +260,6 @@ export class DesktopConversationService {
 			// 绑定的 Agent：新建取渲染层传入的身份，恢复取会话目录旁挂的记录。
 			// 能力白名单在这里由主进程查表折算，渲染层始终只经手身份。
 			const agentProfile = await trace.measure("resolve-agent-profile", () => this.resolveBoundAgentProfile(config));
-			const select =
-				source === "interactive" && kind === "conversation" && config?.cwd
-					? this.runtime.selectManagedDesktopSession?.(config.cwd, config.sessionPath)
-					: undefined;
 			if (select && config) {
 				const { cwd } = config;
 				if (

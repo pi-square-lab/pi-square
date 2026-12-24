@@ -610,6 +610,10 @@
 		}
 	},
 	"executionModeSelector": {
+		"remoteRead": {
+			"label": "List only",
+			"title": "Each top-level listing requires approval. The local sandbox does not apply to the remote host."
+		},
 		"fullAccess": {
 			"label": "Full access",
 			"title": "Allow full access to the current system"

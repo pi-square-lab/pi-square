@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { activeSessionAtom, sessionExecutionModeAtom } from "@shared/store/atoms";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useExecutionModeSelectorModel } from "./useExecutionModeSelectorModel";
+import { useDefaultExecutionModeSelectorModel, useExecutionModeSelectorModel } from "./useExecutionModeSelectorModel";
+
+vi.mock("@tanstack/react-router", () => ({ useSearch: () => ({}) }));
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
@@ -34,6 +38,28 @@ describe("执行模式选择器", () => {
 
 		act(() => result.current.onSelect("sandbox"));
 		expect(onSelectMode).not.toHaveBeenCalled();
+	});
+
+	it("受管远程会话只显示逐次审批的目录查询，不切换权限；旧远程记录仍为完全访问", async () => {
+		const store = getDefaultStore();
+		const previous = store.get(activeSessionAtom);
+		const mode = store.get(sessionExecutionModeAtom);
+		const session = { cwd: "ssh://host/srv/App", runtimeId: "record", sessionPath: "C:\\test\\record.pi\\session.sqlite" };
+		store.set(activeSessionAtom, session);
+		store.set(sessionExecutionModeAtom, "sandbox");
+		const { result, unmount } = renderHook(() => useDefaultExecutionModeSelectorModel());
+		try {
+			expect(result.current.selectedOption.label).toBe("executionModeSelector.remoteRead.label");
+			expect(result.current.disabled).toBe(true);
+			act(() => result.current.onSelect("full-access"));
+			expect(store.get(sessionExecutionModeAtom)).toBe("sandbox");
+			act(() => store.set(activeSessionAtom, { ...session, sessionPath: "old.jsonl" }));
+			await waitFor(() => expect(result.current.selectedOption.mode).toBe("full-access"));
+		} finally {
+			unmount();
+			store.set(activeSessionAtom, previous);
+			store.set(sessionExecutionModeAtom, mode);
+		}
 	});
 
 	it("本地项目照常可以在两种模式间切换", async () => {

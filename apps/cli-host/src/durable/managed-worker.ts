@@ -164,7 +164,8 @@ function serve(
 						!!text?.fileHookDigest ||
 						!!text?.mcpTarget ||
 						!!text?.imTarget ||
-						!!text?.contentTarget,
+						!!text?.contentTarget ||
+						!!text?.remoteTarget,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
@@ -230,9 +231,10 @@ function serve(
 									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
 								get: (key) => host.request("operation.get", key),
 								cancel: (key) => host.request("operation.cancel", key),
-								wait: text?.contentTarget
-									? (key, signal) => waitForDurablePageOperation(host, key, signal)
-									: undefined,
+								wait:
+									text?.contentTarget || text?.remoteTarget
+										? (key, signal) => waitForDurablePageOperation(host, key, signal)
+										: undefined,
 							}
 						: undefined,
 					sessionId: scope.family,

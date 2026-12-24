@@ -28,6 +28,21 @@ export const projectOutput = projectFile.refine(
 	(file) => /^[\p{L}\p{Nd}_-][\p{L}\p{Nd}_ -]*\.(?:txt|md)$/iu.test(file) && !file.includes(" ."),
 );
 const maxFiles = 8;
+export const remoteTool = "list_remote_project";
+// 子进程只识别受限的远程项目主键，不解析连接配置或访问本机同名路径。
+const remoteRoot = z
+	.string()
+	.max(2048)
+	.refine((value) => {
+		if (!value.startsWith("ssh://") || value.includes("\\") || /\p{Cc}/u.test(value)) return false;
+		const [host, ...parts] = value.slice(6).split("/");
+		return (
+			/^[A-Za-z0-9._-]+$/.test(host) && parts.length > 0 && parts.every((p) => p !== "" && p !== "." && p !== "..")
+		);
+	});
+export function remoteTarget(cwd: string) {
+	return `page:remote:${hash([remoteTool, remoteRoot.parse(cwd)])}`;
+}
 export const contentSummary = { operation: "inspect", input: { view: "summary" } } as const;
 export const contentTool = "content_creation_execute";
 export function contentTarget(version: string) {
@@ -160,7 +175,11 @@ export function submitArgs(program: string) {
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
 const descriptor = z
 	.strictObject({
-		cwd: path,
+		cwd: z.union([path, remoteRoot]),
+		remoteTarget: z
+			.string()
+			.regex(/^page:remote:[a-f0-9]{64}$/)
+			.optional(),
 		directory: path,
 		subject: id,
 		agentId: id,
@@ -210,6 +229,13 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(d.remoteTarget
+				? !!d.desktopText &&
+					remoteRoot.safeParse(d.cwd).success &&
+					d.remoteTarget === remoteTarget(d.cwd) &&
+					!d.contentTarget &&
+					!d.mcpTarget
+				: !d.cwd.startsWith("ssh://")) &&
 			(!d.contentTarget || (!!d.desktopText && !d.mcpTarget)) &&
 			(!d.imTarget ||
 				(d.families.length === 1 &&
@@ -275,6 +301,7 @@ export function textBinding(
 		readonly desktopInstructions?: string;
 		readonly desktopMcp?: McpGrant;
 		readonly desktopContent?: { version: string; provision: boolean };
+		readonly desktopRemote?: { provision: boolean };
 		readonly imDelivery?: { target: string; provision: boolean };
 	},
 	batchInstructions?: string,
@@ -303,6 +330,11 @@ export function textBinding(
 		options.desktopContent &&
 		z.strictObject({ version: z.string().min(1).max(128), provision: z.boolean() }).parse(options.desktopContent);
 	const target = content && contentTarget(content.version);
+	const remote = options.desktopRemote;
+	if (remote && (!desktopInstructions || content || options.desktopMcp || options.imDelivery))
+		throw new Error("Invalid remote capabilities");
+	if (!remote && scope.cwd.startsWith("ssh://")) throw new Error("Missing managed remote binding");
+	const listing = remote && remoteTarget(scope.cwd);
 	const im = options.imDelivery;
 	if (
 		im &&
@@ -430,6 +462,7 @@ export function textBinding(
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(im ? [im.target] : []),
 		...(target ? [target] : []),
+		...(listing ? [listing] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
 		...(knowledgeDigest ? [knowledgeDigest] : []),
@@ -444,6 +477,7 @@ export function textBinding(
 		desktopText: desktopInstructions ? true : undefined,
 		imTarget: im?.target,
 		contentTarget: target,
+		remoteTarget: listing,
 		mcpTarget: declaration?.target,
 		mcpName: declaration && mcpName(declaration),
 		mcpDigest,
@@ -462,7 +496,7 @@ export function textBinding(
 		maxTokens,
 	});
 	// 工作区必须已存在。仅会话目录允许首次创建；其最近已存在的祖先不能是别名。
-	assertDirectory(binding.cwd);
+	if (!binding.remoteTarget) assertDirectory(binding.cwd);
 	let parent = binding.directory;
 	while (!lstatSync(parent, { throwIfNoEntry: false })) {
 		const next = dirname(parent);
@@ -518,7 +552,7 @@ export function textBinding(
 					apiKey,
 					knowledge: plan,
 					imProvision: im?.provision && epoch === 1,
-					contentProvision: content?.provision && epoch === 1,
+					pageProvision: (content ?? remote)?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
@@ -590,6 +624,7 @@ function project(d: z.infer<typeof descriptor>) {
 		readTargets: d.readTargets,
 		...(d.imTarget && { imTarget: d.imTarget }),
 		...(d.contentTarget && { contentTarget: d.contentTarget, families: d.families }),
+		...(d.remoteTarget && { remoteTarget: d.remoteTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
@@ -607,7 +642,7 @@ export function textScope(role: "host" | "worker") {
 		throw new Error("Expected private text IPC");
 	try {
 		const d = descriptor.parse(JSON.parse(process.argv[2]));
-		assertDirectory(d.cwd);
+		if (!d.remoteTarget) assertDirectory(d.cwd);
 		assertDirectory(d.directory);
 		if (d.batchDigest && !d.instructionDigest) throw new Error("Missing batch instructions");
 		if (d.instructionDigest && !d.desktopText) {
@@ -664,6 +699,20 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	>();
 	async function unavailable(): Promise<never> {
 		throw new Error("Direct file access unavailable");
+	}
+	if (binding?.remoteTarget) {
+		tools.set(remoteTool, {
+			target: binding.remoteTarget,
+			definition: {
+				name: remoteTool,
+				label: "List remote project",
+				description:
+					"List up to 64 non-hidden top-level files and folders in the selected remote project after approval. No path arguments. If unavailable, do not retry without another user request.",
+				inputSchema: Type.Object({}, { additionalProperties: false }),
+				execute: unavailable,
+			},
+			accepts: (input) => isDeepStrictEqual(input, {}),
+		});
 	}
 	if (binding?.contentTarget) {
 		tools.set(contentTool, {
@@ -743,6 +792,7 @@ export function assertTextContext(context: Context, binding?: ReturnType<typeof 
 	const permitted = (name: string) =>
 		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.contentTarget && name === contentTool) ||
+		(!!binding?.remoteTarget && name === remoteTool) ||
 		(!!binding?.mcpName && name === binding.mcpName) ||
 		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||
 		(!!deferred && name === deferred.search) ||

@@ -10,14 +10,15 @@ import {
 import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
 import { contentSummary, type textScope } from "./text-binding.js";
 
-export async function managedContent(binding: ReturnType<typeof textScope>, provision: boolean) {
-	const { contentTarget, directory, families } = binding;
-	if (!contentTarget || !families || !binding.desktopText) throw new Error("Invalid content scope");
+export async function managedPageOperation(binding: ReturnType<typeof textScope>, provision: boolean) {
+	const { contentTarget, remoteTarget, directory, families } = binding;
+	const target = contentTarget ?? remoteTarget;
+	if (!target || !families || !binding.desktopText) throw new Error("Invalid page scope");
 	if (provision)
 		for (const id of families)
 			if (await isDurableFamilyReserved(directory, id)) throw new Error("Cannot replace plugin receipts");
-	const digest = operationDigest(contentSummary);
-	const authorize = (key: OperationIdentity) => key.target === contentTarget && key.digest === digest;
+	const digest = operationDigest(contentTarget ? contentSummary : {});
+	const authorize = (key: OperationIdentity) => key.target === target && key.digest === digest;
 	const approvals = createDurableApprovalGate((scope, item) => scope.revision === item.revision && authorize(item));
 	return {
 		approvals,

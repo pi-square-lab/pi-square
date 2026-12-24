@@ -5,6 +5,7 @@ import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@tengen/ssh-transport";
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
@@ -22,9 +23,11 @@ import { writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { executeTask } from "../scheduler/task-executor.js";
+import { broadcastSshHostsChanged } from "../ssh/ssh-events.js";
 import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistProject } from "./coexist-project.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
+import { refreshSharedModelRuntime } from "./host-services.js";
 import { localMcp } from "./managed-mcp.fixture.js";
 import { entries, provider, type ToolCall } from "./managed-model.fixture.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -43,6 +46,7 @@ const state = await vi.hoisted(async () => {
 			workspacePath: home,
 			projects: [] as { path: string }[],
 			archivedProjects: [],
+			sshHosts: [] as SshHost[],
 			defaultExecutionMode: "sandbox",
 			defaultAgentMode: "work",
 			experimental: { tengenCli: true },
@@ -116,6 +120,11 @@ vi.mock("electron", () => ({
 			return { response: external.confirm, checkboxChecked: automation ? external.repeat : external.mcp };
 		},
 	},
+}));
+const connections = vi.hoisted(() => new Map<string, SshConnection>());
+vi.mock("../ssh/ssh-runtime.js", () => ({
+	getSshConnection: (id: string) => connections.get(id),
+	getSshHost: (id: string) => state.settings.sshHosts.find((h) => h.id === id),
 }));
 vi.mock("../models/model-credential-store.js", () => ({
 	getDesktopModelCredentialStore: () => ({
@@ -909,3 +918,159 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	}
 	expect(external.changed.size).toBe(0);
 }, 30000);
+
+it.each(["ssh", "wsl"] as const)(
+	"受管远程 %s：断线不重发，重开原路径重新批准，换主机后撤权",
+	async (kind) => {
+		const { tools, model, calls } = await fixture(`remote-${kind}`);
+		const host: SshHost = {
+			id: `test-${kind}`,
+			kind,
+			label: "test",
+			target: kind === "wsl" ? "Linux-Test" : "test.invalid",
+			source: "manual",
+		};
+		const cwd = `ssh://${host.id}/srv/App`;
+		state.settings.projects.push({ path: cwd });
+		state.settings.sshHosts = [host];
+		const sent: string[][] = [];
+		let online = false;
+		const runner: SshProcessRunner = {
+			async run({ argv }) {
+				const probe = argv.at(-1)?.includes("uname");
+				if (!probe) sent.push([...argv]);
+				return {
+					aborted: false,
+					exitCode: probe || online ? 0 : 255,
+					stderr: "",
+					stdout: Buffer.from(
+						probe
+							? "Linux\nx86_64\n"
+							: "regular file\t8\t1\t./notes.txt\ndirectory\t1\t1\t./src\nregular file\t1\t1\t./.private\n",
+					),
+				};
+			},
+		};
+		const connect = () =>
+			connections.set(
+				host.id,
+				kind === "wsl"
+					? new WslConnection({ ...host, distro: host.target }, { runner })
+					: new SshConnection(host, { runner }),
+			);
+		connect();
+		await writeModelsConfig({
+			defaultModel: "local/offline",
+			providers: {
+				local: {
+					api: model.api,
+					baseUrl: model.baseUrl,
+					credentialRef: "fixture",
+					useProxy: false,
+					models: [{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens }],
+				},
+			},
+		});
+		refreshSharedModelRuntime();
+		const resourcesPath = join(state.home, `resources-${kind}`);
+		await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
+		const isolated: NodeJS.Process = Object.create(process);
+		Object.defineProperties(isolated, {
+			platform: { value: "win32" },
+			argv: { value: ["--tengen2-managed-remote"] },
+			execPath: { value: "C:\\test\\tengen2.exe" },
+			resourcesPath: { value: resourcesPath },
+		});
+		const approvals: string[] = [];
+		let allow = true;
+		onTestFinished(
+			getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (req) => {
+				approvals.push(req.resolvedTarget);
+				if (approvals.length === 4) {
+					connect();
+					return "allow_once";
+				}
+				return allow ? "allow_once" : "deny";
+			}),
+		);
+		onTestFinished(() => {
+			state.settings.projects = state.settings.projects.filter((p) => p.path !== cwd);
+			state.settings.sshHosts = [];
+			connections.clear();
+		});
+		const config = { cwd, scenario: "project" as const };
+		async function open(provision: boolean, path?: string) {
+			external.confirm = 0;
+			external.mcp = provision;
+			external.cwd = state.home;
+			vi.stubGlobal("process", isolated);
+			const durable = await chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() =>
+				vi.unstubAllGlobals(),
+			);
+			expect(durable?.cwd).toBe(cwd);
+			const { createDesktopRuntimeComposition } = await import("./composition.js");
+			const { runtime } = createDesktopRuntimeComposition(durable);
+			onTestFinished(() => runtime.close());
+			const service = new DesktopConversationService(runtime);
+			if (path)
+				expect(await service.listSessions(cwd)).toContainEqual(
+					expect.objectContaining({ cwd, path, access: expect.objectContaining({ resume: true }) }),
+				);
+			const session = await service.createSession(
+				{ ...config, sessionPath: path, executionMode: "full-access" },
+				"conversation",
+				"interactive",
+			);
+			expect(session.cwd).toBe(cwd);
+			expect(runtime.getState(session.sessionId).executionMode).toBe("sandbox");
+			return {
+				...session,
+				service,
+				runtime,
+				send: (text: string) => service.promptInteractiveSession(session.sessionId, input(text)),
+			};
+		}
+		const tool = { name: "list_remote_project", input: {} };
+		tools.set(1, tool);
+		const first = await open(true);
+		const previous = await first.send("offline");
+		expect(JSON.parse(calls[1]).input.at(-1).output).toBe("failed");
+		expect(sent).toHaveLength(1);
+		expect(sent[0].at(-1)).toContain("/srv/App");
+		expect(sent[0]).toContain(host.target);
+		expect(first.sessionPath.startsWith(codingAgentSessionShardPath(cwd))).toBe(true);
+		expect(first.runtime.readSessionWorkingDirectory(first.sessionId)).toBe(cwd);
+		expect(await first.service.resolveSessionAccess(cwd.toLowerCase(), first.sessionPath)).toBeUndefined();
+		await first.runtime.close();
+		online = true;
+		connect();
+		const next = await open(false, first.sessionPath);
+		expect(next.sessionId).toBe(first.sessionId);
+		expect((await next.send("offline")).turnId).toBe(previous.turnId);
+		expect(calls).toHaveLength(2);
+		expect(sent).toHaveLength(1);
+		tools.set(3, tool);
+		await next.send("online");
+		expect(calls[3]).toContain("notes.txt");
+		expect(calls[3]).not.toContain(".private");
+		expect(sent).toHaveLength(2);
+		allow = false;
+		tools.set(5, tool);
+		await next.send("deny");
+		expect(approvals).toEqual([cwd, cwd, cwd]);
+		expect(sent).toHaveLength(2);
+		if (kind === "wsl") {
+			tools.set(7, tool);
+			await expect(next.send("changed")).rejects.toThrow();
+			expect(approvals).toHaveLength(4);
+			expect(sent).toHaveLength(2);
+		} else {
+			state.settings.sshHosts = [{ ...host, target: "replacement" }];
+			broadcastSshHostsChanged();
+		}
+		expect(() => next.runtime.getMessages(next.sessionId)).toThrow();
+		await expect(next.send("retired")).rejects.toThrow();
+		expect(calls).toHaveLength(kind === "wsl" ? 7 : 6);
+	},
+	40000,
+);

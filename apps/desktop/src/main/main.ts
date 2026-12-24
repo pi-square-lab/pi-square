@@ -691,6 +691,7 @@ if (!gotSingleLock) {
 			coexist &&
 			(process.argv.includes("--tengen2-managed-project") ||
 				process.argv.includes("--tengen2-managed-knowledge") ||
+				process.argv.includes("--tengen2-managed-remote") ||
 				process.argv.includes("--tengen2-managed-automation") ||
 				process.argv.includes("--tengen2-managed-content") ||
 				process.argv.includes("--tengen2-managed-batch"))
@@ -715,7 +716,9 @@ if (!gotSingleLock) {
 							? "runtime.batchUnavailable"
 							: process.argv.includes("--tengen2-managed-content")
 								? "runtime.contentUnavailable"
-								: "runtime.managedProjectUnavailable",
+								: process.argv.includes("--tengen2-managed-remote")
+									? "runtime.remoteUnavailable"
+									: "runtime.managedProjectUnavailable",
 					),
 				);
 				return app.quit();

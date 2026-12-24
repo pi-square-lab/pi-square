@@ -9,7 +9,14 @@ function broadcast(channel: string, payload?: unknown): void {
 	}
 }
 
+const hostListeners = new Set<() => void>();
+export function onSshHostsChanged(listener: () => void) {
+	hostListeners.add(listener);
+	return () => hostListeners.delete(listener);
+}
+
 export function broadcastSshHostsChanged(): void {
+	for (const listener of hostListeners) listener();
 	broadcast(SSH_CHANNELS.HOSTS_CHANGED);
 }
 

@@ -4,7 +4,7 @@ import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@teng
 import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
-import { managedContent } from "./managed-content.js";
+import { managedPageOperation } from "./managed-content.js";
 import { managedFiles } from "./managed-files.js";
 import { managedIm } from "./managed-im.js";
 import { managedKnowledge } from "./managed-knowledge.js";
@@ -19,7 +19,7 @@ const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
 	knowledge: knowledgePlan.optional(),
 	imProvision: z.boolean().optional(),
-	contentProvision: z.boolean().optional(),
+	pageProvision: z.boolean().optional(),
 	mcp: mcpGrant.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
@@ -156,13 +156,22 @@ async function serve(
 	)
 		throw new Error("Invalid IM capabilities");
 	if (
-		!!text?.contentTarget !== (input.contentProvision !== undefined) ||
-		(text?.contentTarget && (input.singleDispatch || input.headers || input.projectRead || input.projectCreate))
+		!!(text?.contentTarget || text?.remoteTarget) !== (input.pageProvision !== undefined) ||
+		(input.pageProvision !== undefined &&
+			(input.singleDispatch ||
+				input.headers ||
+				input.projectRead ||
+				input.projectCreate ||
+				input.mcp ||
+				input.knowledge ||
+				input.submit ||
+				input.toolHooks ||
+				input.imProvision !== undefined))
 	)
-		throw new Error("Invalid content binding");
+		throw new Error("Invalid page operation binding");
 	async function bindOperations() {
 		if (!text) return;
-		if (input.contentProvision !== undefined) return managedContent(text, input.contentProvision);
+		if (input.pageProvision !== undefined) return managedPageOperation(text, input.pageProvision);
 		if (input.imProvision !== undefined) return managedIm(text, input.imProvision);
 		if (input.mcp) return managedMcp(text, input.mcp);
 		return managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks);

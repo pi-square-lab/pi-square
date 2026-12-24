@@ -9,6 +9,59 @@ import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-a
 import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-approvals.js";
 
 type Receipt = DurableReply<"operation.inspect">;
+export type PageAuthority = Pick<DesktopApprovalBinding, "resolveApproval" | "resolveScope"> & {
+	signal: AbortSignal;
+	verify(): void;
+};
+
+/** 每族仅支持串行页面作业。后继调用不能继承原页面的授权。 */
+export function managedPageHandlers(
+	binding: PageAuthority,
+	target: string,
+	digest: string,
+	capture: (scope: DurableProcessScope) => ReturnType<typeof bindDurablePageOperation> | undefined,
+): DurableHandlers {
+	const pages = new Map<string, ReturnType<typeof bindDurablePageOperation>>();
+	binding.signal.addEventListener(
+		"abort",
+		() => {
+			for (const page of pages.values()) page.dispose();
+			pages.clear();
+		},
+		{ once: true },
+	);
+	return {
+		"approval.request"(item, ctx) {
+			const scope = binding.resolveScope(ctx.family);
+			if (
+				!scope ||
+				scope.revision !== item.revision ||
+				item.target !== target ||
+				item.digest !== digest ||
+				item.preview !== undefined ||
+				binding.signal.aborted
+			)
+				return { accepted: false };
+			const page = capture(scope);
+			if (!page) return { accepted: false };
+			pages.get(ctx.family)?.dispose();
+			pages.set(ctx.family, page);
+			return page.handlers["approval.request"]!(item, ctx);
+		},
+		"approval.retire": (item, ctx) =>
+			pages.get(ctx.family)?.handlers["approval.retire"]?.(item, ctx) ?? { accepted: false },
+		"operation.present": (key, ctx) =>
+			pages.get(ctx.family)?.handlers["operation.present"]?.(key, ctx) ?? {
+				operationId: key.operationId,
+				status: "unknown",
+			},
+		"operation.inspect": (key, ctx) =>
+			pages.get(ctx.family)?.handlers["operation.inspect"]?.(key, ctx) ?? {
+				operationId: key.operationId,
+				status: "unknown",
+			},
+	};
+}
 
 function same(a: OperationIdentity, b: OperationIdentity) {
 	return (

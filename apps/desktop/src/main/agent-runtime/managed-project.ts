@@ -30,6 +30,7 @@ import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
+import type { PageAuthority } from "./durable-page-operation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
 import { withMcpRecovery } from "./managed-mcp-recovery.js";
@@ -60,6 +61,7 @@ export function createManagedDesktopProject(
 			verify(): void;
 			mcp?: McpGrant;
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
+			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
 			confirmCancellation?(operationId: string): Promise<boolean>;
 		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
@@ -97,8 +99,7 @@ export function createManagedDesktopProject(
 		(!interactive.size ||
 			interactive.size !== options.leases.size ||
 			interactiveSkills ||
-			(options.automation && (desktopText.mcp || desktopText.content)) ||
-			(desktopText.mcp && desktopText.content) ||
+			[options.automation, desktopText.mcp, desktopText.content, desktopText.remote].filter(Boolean).length > 1 ||
 			options.mobileApproval)
 	)
 		throw new Error("Expected dedicated desktop project");
@@ -138,13 +139,15 @@ export function createManagedDesktopProject(
 	if (submit && (!interactiveSkills || !interactive.has(submit.family))) throw new Error("Missing Hook authorization");
 	const mcp = desktopText?.mcp && structuredClone(desktopText.mcp);
 	const declaration = mcp && declareMcp(mcp);
-	const content = desktopText?.content;
+	const content = desktopText?.content,
+		remote = desktopText?.remote;
 	const binding = createManagedTextBinding(
 		{
 			...options,
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
 			desktopMcp: mcp,
 			desktopContent: content && { version: content.version, provision: content.provision },
+			desktopRemote: remote && { provision: remote.provision },
 		},
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
@@ -300,19 +303,24 @@ export function createManagedDesktopProject(
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions };
-			if (content && desktopText)
+			if ((content || remote) && desktopText) {
+				const authority: PageAuthority = {
+					verify: desktopText.verify,
+					signal: remote ? AbortSignal.any([closing.signal, binding.leaseSignal(binding.scope)]) : closing.signal,
+					resolveScope: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
+					resolveApproval: (item, allowed, epoch, family) => group.resolveApproval(item, allowed, epoch, family),
+				};
 				Object.assign(
 					handlers,
-					content.connect({
-						version: content.version,
-						verify: desktopText.verify,
-						signal: closing.signal,
-						model: { id: options.model.id, provider: options.model.provider },
-						resolveScope: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
-						resolveApproval: (item, allowed, epoch, family) =>
-							group.resolveApproval(item, allowed, epoch, family),
-					}),
+					content
+						? content.connect({
+								...authority,
+								version: content.version,
+								model: { id: options.model.id, provider: options.model.provider },
+							})
+						: remote!.connect(authority),
 				);
+			}
 			if (automation) handlers["turn.verify"] = automation.verify;
 			if (knowledge)
 				handlers["turn.verify"] = (ref, context) =>
@@ -368,7 +376,7 @@ export function createManagedDesktopProject(
 			return {
 				...group,
 				backend:
-					(mcp || content) && desktopText?.confirmCancellation
+					(mcp || content || remote) && desktopText?.confirmCancellation
 						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
 						: group.backend,
 				async resolveApproval(item, allowed, epoch, family) {

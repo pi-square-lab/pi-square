@@ -167,8 +167,12 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 `--tengen2-managed-content` 由共存版为项目注入[原插件页面桥](../../../apps/desktop/src/main/agent-runtime/coexist-content.ts)。[独立 Host](../../../apps/cli-host/src/durable/managed-content.ts)核对固定摘要目标和参数，Worker 通过原持久化任务等候页面完成。授权、待执行处理器和查询都绑定原激活代次。详见[原包证据](10-m3-evidence.md#共存版内容画布查询)。
 
+### 共存版远程项目
+
+`--tengen2-managed-remote` 由[桌面连接桥](../../../apps/desktop/src/main/agent-runtime/coexist-remote.ts)持有原 SSH 或 WSL 连接。项目标识留在目录与会话身份中；会话和收据仍落在本机。独立 Host 与 Worker 复用原页面作业和序列化审批，不启用远端命令环境。参见[使用步骤](../../../apps/desktop/scripts/README.md#从项目窗口查询-ssh-或-wsl-目录)和[断连恢复](10-m3-evidence.md#共存版远程项目)。
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。
-2. 还需 Scheduler 完整工具、动态 Skill 与 Hook、非文本批次和带模型的长时间资源验证、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，[单段上限 16 Mi 个码元，单次同步上限 64 Mi 个码元](05-operation-protocol.md#m3-同步视图分段)，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
+2. 完整产品 Profile、非文本批次、跨场景长稳及最终联合验收暂缓。当前移动、IM 和远程证据限各自已授权的入口与本机协议模拟，不等于所有功能已切换。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，[单段上限 16 Mi 个码元，单次同步上限 64 Mi 个码元](05-operation-protocol.md#m3-同步视图分段)，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
 3. [tengen2 本机共存验收](10-m3-evidence.md#tengen2-本机共存验收)已验证 MSI 升级期间按路径、PID、启动时间识别旧进程，拒绝第二个写者，退出后重新挂接。旧进程来自测试版独立版本仓，未占用 MSI 要替换的文件，不代表正式 Inno 升级或所有旧版本兼容。停用显式装配，退休交互，核对未决效果，确认原写者关闭和退出后，成组替换控制端与子入口。不得混用新旧私有封装或让 Kernel 接管已有 Pi 库。

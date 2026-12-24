@@ -610,6 +610,10 @@
 		}
 	},
 	"executionModeSelector": {
+		"remoteRead": {
+			"label": "目录只读",
+			"title": "每次批准后才能查询顶层清单。远端没有本机沙盒。"
+		},
 		"fullAccess": {
 			"label": "完全访问",
 			"title": "允许完全访问当前系统"

@@ -18,6 +18,7 @@ import type {
 	MixedDirectoryOptions,
 } from "@tengen/runtime-node/durable";
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
+import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
 import type { KnowledgeRecords } from "../knowledge/managed-records.js";
 import { getAppLogger } from "../logger.js";
 import type { CoexistBatch } from "./coexist-batch.js";
@@ -78,13 +79,16 @@ function isDurableRow(row: SessionHistoryInfo): row is DurableCatalogRow {
 export function bindDesktopDurableProject(project: DesktopDurableProject, base: RuntimeHostOptions) {
 	const { cwd, directory } = project;
 	if (
-		resolve(cwd) !== cwd ||
+		normalizeProjectCwd(cwd, resolve) !== cwd ||
+		(isSshProjectUri(cwd) && !project.desktopText) ||
 		resolve(directory) !== directory ||
 		(base.sessionBackend && base.createSessionBackend) ||
 		(!base.sessionBackend && !base.createSessionBackend)
 	)
 		throw new Error("Invalid Desktop project binding");
-	const sameProject = (path: string | undefined) => !!path && relative(cwd, path) === "";
+	const remote = isSshProjectUri(cwd);
+	const sameProject = (path: string | undefined) =>
+		!!path && (remote || isSshProjectUri(path) ? cwd === path : relative(cwd, path) === "");
 	const normal = base.sessionCatalog;
 	function scopeFor(id: string) {
 		const scope = project.resolveScope(id);
@@ -246,6 +250,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		if ((row && !scope) || (scope && path && !row)) throw new Error("Untrusted Desktop session");
 		if (!scope) {
 			if (!path && sameProject(config.cwd)) {
+				if (remote) throw new Error("Managed remote session required");
 				if (config.cwd !== cwd || (config.sessionDir !== undefined && config.sessionDir !== directory))
 					throw new Error("Invalid Desktop session directory");
 				return { ...config, sessionId: config.sessionId ?? randomUUID(), sessionDir: directory };
@@ -404,7 +409,9 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				selecting.size ||
 				reopening ||
 				controller.workerStatus().some((slot) => slot.bindings > 0)
-				? [cwd, directory]
+				? remote
+					? [directory]
+					: [cwd, directory]
 				: [];
 		},
 		historySignal: project.historySignal,

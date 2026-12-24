@@ -2,7 +2,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveEndpointBaseUrl } from "@tengen/ai";
-import { boundFileDigest } from "@tengen/cli-host/durable/text-binding";
+import { boundFileDigest, remoteTool } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { operationDigest } from "@tengen/runtime-node/durable";
 import { app, type BrowserWindow, dialog } from "electron";
@@ -15,23 +15,23 @@ import { createKnowledgeRecords } from "../knowledge/managed-records.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { onSshHostsChanged } from "../ssh/ssh-events.js";
 import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistBatch } from "./coexist-batch.js";
 import { contentInstallation, contentOperations } from "./coexist-content.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
+import { chooseRemoteProject } from "./coexist-remote.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
-function selection(cwd: string) {
+function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteProject>>) {
 	const { projects, proxy } = readConfigSync();
-	if (
-		!isAbsolute(cwd) ||
-		cwd.startsWith("\\\\") ||
-		isConversationCwd(cwd) ||
-		resolveSessionDirForCwd(cwd) ||
-		!projects.some((p) => p.path === cwd)
-	)
-		throw new Error("Unregistered local project");
+	if (!projects.some((p) => p.path === cwd)) throw new Error("Unregistered project");
+	if (remote) {
+		if (remote.cwd !== cwd) throw new Error("Remote root changed");
+		remote.verify();
+	} else if (!isAbsolute(cwd) || cwd.startsWith("\\\\") || isConversationCwd(cwd) || resolveSessionDirForCwd(cwd))
+		throw new Error("Invalid local project");
 	const { defaultModel, providers } = readModelsConfigSync();
 	const [name, id, ...rest] = defaultModel?.split("/") ?? [];
 	if (!name || !id || rest.length || !Object.hasOwn(providers, name)) throw new Error("Missing desktop model");
@@ -69,21 +69,28 @@ function selection(cwd: string) {
 		credentialRef: provider.credentialRef,
 		proxy,
 		useProxy: provider.useProxy,
-		root: boundFileDigest(cwd, "desktop-text"),
+		root: remote?.root ?? boundFileDigest(cwd, "desktop-text"),
 	};
 }
 
-/** 只接受本次启动时由用户亲自选择的本机项目。参数不承载路径、端点、密钥或权限。 */
+/** 只接受本次启动时用户明确选择的已登记项目，参数不承载路径、端点或权限。 */
 export async function chooseCoexistProject(window: BrowserWindow) {
 	if (!isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath))
 		throw new Error("Expected isolated test identity");
-	const picker = await dialog.showOpenDialog(window, {
-		title: mainT("runtime.selectManagedProject"),
-		properties: ["openDirectory"],
-	});
-	if (picker.canceled || picker.filePaths.length !== 1) return;
-	const cwd = picker.filePaths[0];
-	const selected = selection(cwd);
+	const remoteMode = process.argv.includes("--tengen2-managed-remote");
+	if (remoteMode && process.argv.some((v) => v.startsWith("--tengen2-managed-") && v !== "--tengen2-managed-remote"))
+		throw new Error("Separate remote scope required");
+	const remote = remoteMode ? await chooseRemoteProject(window) : undefined;
+	if (remoteMode && !remote) return;
+	const picker = remote
+		? undefined
+		: await dialog.showOpenDialog(window, {
+				title: mainT("runtime.selectManagedProject"),
+				properties: ["openDirectory"],
+			});
+	if (picker && (picker.canceled || picker.filePaths.length !== 1)) return;
+	const cwd = remote?.cwd ?? picker!.filePaths[0];
+	const selected = selection(cwd, remote);
 	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
 	const vault = getDesktopModelCredentialStore();
 	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
@@ -97,17 +104,19 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
-		detail: installed
-			? mainT("runtime.contentScope", {
-					cwd,
-					model: `${name}/${id}`,
-					endpoint: baseUrl,
-					version: installed.version,
-					root: installed.root,
-				})
-			: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+		detail: remote
+			? mainT("runtime.remoteScope", { cwd, host: remote.endpoint, model: `${name}/${id}`, endpoint: baseUrl })
+			: installed
+				? mainT("runtime.contentScope", {
+						cwd,
+						model: `${name}/${id}`,
+						endpoint: baseUrl,
+						version: installed.version,
+						root: installed.root,
+					})
+				: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
 		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-		...(installed
+		...(installed || remote
 			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
 			: !scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
@@ -120,8 +129,9 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		provision: !!confirmation.checkboxChecked,
 		connect: contentOperations,
 	};
-	const mcp = !content && confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
-	if (!content && confirmation.checkboxChecked && !mcp) return;
+	const wantsMcp = !remote && !content && confirmation.checkboxChecked;
+	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
+	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
 	if (
@@ -153,7 +163,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			if (mcp) verifyCoexistMcp(cwd, mcp);
 			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
 				throw new Error("Plugin installation changed");
-			if (!isDeepStrictEqual(selected, selection(cwd))) throw new Error("Desktop binding changed");
+			if (!isDeepStrictEqual(selected, selection(cwd, remote))) throw new Error("Desktop binding changed");
 		} catch (cause) {
 			lease.abort();
 			throw new Error(mainT("runtime.managedModelRejected"), { cause });
@@ -192,14 +202,17 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			verify,
 			mcp,
 			content,
+			remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
 			async confirmCancellation(operationId) {
-				if ((!content && !mcp) || window.isDestroyed()) return false;
+				if ((!content && !mcp && !remote) || window.isDestroyed()) return false;
 				const { response } = await dialog.showMessageBox(window, {
 					type: "question",
-					message: mainT(content ? "runtime.contentCancelled" : "runtime.mcpCancelled"),
+					message: mainT(
+						remote ? "runtime.remoteCancelled" : content ? "runtime.contentCancelled" : "runtime.mcpCancelled",
+					),
 					detail: mainT("runtime.mcpReceipt", {
 						operationId,
-						tool: mcp ? `${mcp.server}: ${mcp.tool.name}` : "content_creation_execute",
+						tool: mcp ? `${mcp.server}: ${mcp.tool.name}` : remote ? remoteTool : "content_creation_execute",
 					}),
 					buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
 					defaultId: 1,
@@ -270,10 +283,20 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		connect(handlers: Parameters<typeof project.connect>[0]) {
 			const group = project.connect(handlers);
 			const unsubscribe = onDesktopModelSettingsChanged(() => lease.abort());
+			const unsubscribeHost =
+				remote &&
+				onSshHostsChanged(() => {
+					try {
+						remote.verify();
+					} catch {
+						lease.abort();
+					}
+				});
 			return {
 				...group,
 				async close() {
 					unsubscribe();
+					unsubscribeHost?.();
 					lease.abort();
 					await Promise.all([knowledgeRecords?.drain(), batchRecords?.drain()]);
 					await group.close();

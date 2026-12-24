@@ -56,7 +56,31 @@ export function useDefaultExecutionModeSelectorModel(): ExecutionModeSelectorVie
 	);
 	const search = useSearch({ strict: false }) as { cwd?: string };
 	const cwd = activeSession?.cwd ?? (search.cwd ? decodeURIComponent(search.cwd) : null);
-	return useExecutionModeSelectorModel({ cwd, mode, isStreaming, onSelectMode });
+	const selector = useExecutionModeSelectorModel({ cwd, mode, isStreaming, onSelectMode });
+	// 仅投影已挂接的受管记录；展示不授予远端能力，执行仍由 Main 逐次查权。
+	const { t } = useTranslation("chat");
+	if (
+		!activeSession ||
+		!isSshProjectUri(activeSession.cwd) ||
+		!activeSession.sessionPath.replaceAll("\\", "/").endsWith(".pi/session.sqlite")
+	)
+		return selector;
+	return {
+		...selector,
+		open: false,
+		disabled: true,
+		showLabel: true,
+		options: [],
+		selectedOption: {
+			mode: "remote-read",
+			label: t("executionModeSelector.remoteRead.label"),
+			title: t("executionModeSelector.remoteRead.title"),
+			icon: "icon-[solar--folder-linear]",
+			selected: true,
+			disabled: true,
+		},
+		onSelect: () => undefined,
+	};
 }
 
 export function useExecutionModeSelectorModel(binding: ExecutionModeSelectorBinding): ExecutionModeSelectorViewProps {
