@@ -9,9 +9,10 @@ import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@tengen/runtime-core/conversation";
+import { sessionBusyError } from "@tengen/runtime-core/kernel";
 import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
-import type { DurableEvent } from "../durable-protocol/index.js";
+import type { DurableEvent, DurableParams, DurableReply } from "../durable-protocol/index.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
 
 function unavailable(): never {
@@ -125,13 +126,50 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		gap = true;
 		observing = (observing ?? Promise.resolve()).then(observe).catch(() => peer.close());
 	}
+	function cancelWait(requestId: string) {
+		void peer.request("session.cancelWait", { id: requestId }).catch(() => peer.close());
+	}
+	let generation: AbortController | undefined;
+	async function generate<M extends "session.compact" | "session.summarize">(
+		method: M,
+		input: unknown,
+		external?: AbortSignal,
+	) {
+		current();
+		external?.throwIfAborted();
+		if (generation) throw sessionBusyError();
+		const requestId = randomUUID();
+		const controller = new AbortController();
+		const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal;
+		generation = controller;
+		const cancel = () => cancelWait(requestId);
+		try {
+			const params = dto(input) as DurableParams<M>;
+			signal.throwIfAborted();
+			signal.addEventListener("abort", cancel, { once: true });
+			let result: DurableReply<M>;
+			try {
+				result = await peer.request(method, params, { requestId, deadline: turnDeadline() });
+			} finally {
+				signal.removeEventListener("abort", cancel);
+				// 中止或策略拒绝也可能更新忙碌态；不能把传输取消当成后端已结束。
+				await peer.settled();
+				await observing;
+				await refresh();
+				current();
+			}
+			// 手动压缩可能已提交，迟到取消不能抹去真实回执；临时摘要则不再交付。
+			if (method === "session.summarize") signal.throwIfAborted();
+			return result;
+		} finally {
+			generation = undefined;
+		}
+	}
 	async function command<T = void>(cmd: SessionCommand, signal?: AbortSignal): Promise<T> {
 		current();
 		signal?.throwIfAborted();
 		const requestId = randomUUID();
-		const cancel = () => {
-			void peer.request("session.cancelWait", { id: requestId }).catch(() => peer.close());
-		};
+		const cancel = () => cancelWait(requestId);
 		signal?.addEventListener("abort", cancel, { once: true });
 		try {
 			const result = await peer.request("session.command", dto(cmd) as SessionCommand, {
@@ -183,15 +221,21 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			configurationController: { setSteeringMode: mode, setFollowUpMode: mode },
 			contextController: current().compaction
 				? {
-						readState: () => current().compaction ?? unavailable(),
-						compact: unavailable,
-						summarize: unavailable,
-						abortCompaction: unavailable,
+						readState() {
+							const state = current().compaction ?? unavailable();
+							return generation ? { ...state, isCompacting: true } : state;
+						},
+						compact: (request) => generate("session.compact", request ?? {}),
+						summarize: ({ signal, ...request }) => generate("session.summarize", request, signal),
+						abortCompaction() {
+							if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
+							generation?.abort();
+						},
 						setAutoCompactionEnabled: unavailable,
 					}
 				: undefined,
 			executionController: {
-				isBusy: () => current().busy,
+				isBusy: () => current().busy || !!generation,
 				reconfigure(update) {
 					if (update.mode !== "sandbox" || update.sessionId !== scope.family) unavailable();
 				},

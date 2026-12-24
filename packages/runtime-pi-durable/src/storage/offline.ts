@@ -501,18 +501,20 @@ async function historyWindow(
 	)[] = [];
 	let total = 0;
 	const onPage: ProjectionPage = (page) => {
-		for (const row of projectConversationDocumentHistory(page)) {
-			if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
-			const index = total++;
-			if (!tail && (index < offset || index >= offset + limit)) continue;
-			if (!("entryId" in row) || !row.entryId) throw new Error("Missing Durable history identity");
-			const source = page.entries.find((entry) => entry.id === row.entryId);
-			const refs = source?.type === "message" && source.kind === "user" ? source.attachments : undefined;
-			const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
-			slots[index % limit] =
-				!includeLargeEntry && bytes > 256 * 1024
-					? { offset: index, entryId: row.entryId, bytes }
-					: { row, entryId: row.entryId, refs };
+		// Durable 每页都是单条父链。按源条目保留身份：计时等元数据的公开历史行没有 entryId。
+		for (const source of page.entries) {
+			const rows = projectConversationDocumentHistory({ ...page, entries: [source], activeLeafId: source.id });
+			for (const row of rows) {
+				if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
+				const index = total++;
+				if (!tail && (index < offset || index >= offset + limit)) continue;
+				const refs = source.type === "message" && source.kind === "user" ? source.attachments : undefined;
+				const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
+				slots[index % limit] =
+					!includeLargeEntry && bytes > 256 * 1024
+						? { offset: index, entryId: source.id, bytes }
+						: { row, entryId: source.id, refs };
+			}
 		}
 	};
 	const revision = await readPages(directory, sessionId, path, options, onPage, binding);

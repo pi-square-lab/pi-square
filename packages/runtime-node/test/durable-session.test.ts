@@ -1,5 +1,10 @@
 import { createAssistantMessageEventStream } from "@tengen/ai";
-import { createEmptyConversationDocument, type SessionEvent } from "@tengen/runtime-core";
+import {
+	type ConversationDocument,
+	createEmptyConversationDocument,
+	type RuntimeSessionContextController,
+	type SessionEvent,
+} from "@tengen/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDurableApprovalGate,
@@ -349,6 +354,207 @@ async function setup() {
 		writes: () => writes,
 	};
 }
+async function contextFixture(controller: RuntimeSessionContextController) {
+	const { assembly } = await setup();
+	const [a, b] = createDurableLoopback();
+	const client = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "worker",
+		transport: a,
+		onGap: () => ports.onGap(),
+		onEvent: (event) => ports.onEvent(event),
+	});
+	const ports = remotePorts(scope, client);
+	let document = createEmptyConversationDocument({ sessionId: scope.family, createdAt: 1 });
+	const worker = workerPorts(
+		scope,
+		{
+			createAssembly: async () => ({
+				...assembly,
+				contextController: controller,
+				conversationView: { readDocument: () => document },
+				executionController: { ...assembly.executionController, isBusy: () => controller.readState().isCompacting },
+			}),
+		},
+		(event) => server.publish(event),
+	);
+	const server = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: worker.handlers,
+	});
+	onTestFinished(async () => {
+		client.close();
+		server.close();
+		await worker.release();
+	});
+	await client.connect();
+	const session = await ports.backend.createAssembly({
+		sessionId: scope.family,
+		cwd: scope.cwd,
+		executionMode: "sandbox",
+		getSessionId: () => scope.family,
+	});
+	return {
+		client,
+		session,
+		context: session.contextController!,
+		commit(entry: ConversationDocument["entries"][number]) {
+			document = { ...document, activeLeafId: entry.id, entries: [...document.entries, entry] };
+		},
+	};
+}
+
+const idle = { isCompacting: false, autoCompactionEnabled: true };
+const summary = { summary: "摘要", tokensBefore: 123, details: { source: "策略" } };
+const compacted = { ...summary, firstKeptEntryId: "entry" };
+const unavailable = () => {
+	throw new Error("unavailable");
+};
+const contextDefaults: RuntimeSessionContextController = {
+	readState: () => idle,
+	compact: unavailable,
+	summarize: unavailable,
+	abortCompaction: unavailable,
+	setAutoCompactionEnabled: unavailable,
+};
+
+it("手动压缩直接提交并刷新历史，超单帧摘要只转发指定材料，不改历史", async () => {
+	const input = {
+		previousSummary: "上次",
+		customInstructions: "保留边界",
+		records: [{ type: "note", modelVisible: true, content: "文".repeat(50000), metadata: { id: "note" } }],
+	};
+	const { session, context, commit } = await contextFixture({
+		...contextDefaults,
+		async compact(request) {
+			expect(request?.customInstructions).toBe("仅保留结论");
+			const entry = { ...compacted, id: "s1", parentId: null, timestamp: "2026-01-01", type: "compaction" as const };
+			commit(entry);
+			return entry;
+		},
+		async summarize({ signal, ...request }) {
+			expect(request).toEqual(input);
+			signal!.throwIfAborted();
+			return summary;
+		},
+	});
+	expect(context.readState()).toEqual(idle);
+	await expect(context.compact({ customInstructions: "仅保留结论" })).resolves.toEqual(compacted);
+	const document = session.conversationView!.readDocument();
+	expect(document.entries).toMatchObject([{ type: "compaction", summary: summary.summary }]);
+	await expect(context.summarize(input)).resolves.toEqual(summary);
+	expect(session.conversationView!.readDocument()).toEqual(document);
+	expect(context.readState()).toEqual(idle);
+});
+
+it.each(["compact", "summarize"])("%s 只取消在途请求，等待后端收尾再开放下一次压缩", async (method) => {
+	let started!: () => void;
+	const ready = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const manual = new AbortController();
+	const request = new AbortController();
+	let busy = false;
+	async function wait(signal: AbortSignal) {
+		busy = true;
+		started();
+		await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+		busy = false;
+		throw new Error("cancelled");
+	}
+	const { session, context } = await contextFixture({
+		...contextDefaults,
+		readState: () => ({ ...idle, isCompacting: busy }),
+		abortCompaction: () => manual.abort(),
+		async compact() {
+			await wait(manual.signal);
+			return compacted;
+		},
+		async summarize({ signal }) {
+			if (method === "summarize" && !request.signal.aborted) await wait(signal!);
+			return summary;
+		},
+	});
+	const pending =
+		method === "compact" ? context.compact() : context.summarize({ records: [], signal: request.signal });
+	await ready;
+	expect(context.readState().isCompacting).toBe(true);
+	expect(session.executionController.isBusy()).toBe(true);
+	await expect(context.summarize({ records: [] })).rejects.toMatchObject({ code: "session_busy" });
+	const failure = expect(pending).rejects.toMatchObject({ code: "failed" });
+	if (method === "compact") context.abortCompaction();
+	else request.abort();
+	await failure;
+	expect(busy).toBe(false);
+	expect(context.readState()).toEqual(idle);
+	expect(session.executionController.isBusy()).toBe(false);
+	await expect(context.summarize({ records: [] })).resolves.toEqual(summary);
+	expect(manual.signal.aborted).toBe(method === "compact");
+});
+
+it("摘要不支持、参数超限、预取消和失联均不能伪造成功或进入替代执行路径", async () => {
+	const { context, client } = await contextFixture(contextDefaults);
+	const reason = new Error("已取消");
+	await expect(context.summarize({ records: [], signal: AbortSignal.abort(reason) })).rejects.toBe(reason);
+	await expect(context.summarize({ records: [], previousSummary: "x".repeat(1024 * 1024) })).rejects.toMatchObject({
+		code: "invalid",
+		source: "control",
+	});
+	await expect(context.summarize({ records: [] })).rejects.toMatchObject({ code: "failed", source: "worker" });
+	expect(context.readState()).toEqual(idle);
+	client.close();
+	await expect(context.summarize({ records: [] })).rejects.toMatchObject({ code: "disconnected" });
+	expect(() => context.readState()).toThrow();
+});
+
+it("不允许摘要选择模型、伪造空回执或排空后重新发起；旧取消键不能影响新请求", async () => {
+	const { client } = await contextFixture({
+		...contextDefaults,
+		compact: async () => compacted,
+		summarize: async () => ({ summary: " ", tokensBefore: 0 }),
+	});
+	const invalid = { records: [], modelKey: "other" };
+	await expect(client.request("session.summarize", invalid)).rejects.toMatchObject({
+		code: "invalid",
+		source: "control",
+	});
+	await expect(client.request("session.summarize", { records: [] })).rejects.toMatchObject({
+		code: "invalid",
+		source: "worker",
+	});
+	const key = { requestId: "first" };
+	await expect(client.request("session.compact", {}, key)).resolves.toEqual(compacted);
+	await expect(client.request("session.compact", {}, key)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(client.request("session.cancelWait", { id: key.requestId })).resolves.toEqual({ accepted: false });
+	await client.request("drain", {});
+	await expect(client.request("session.compact", {})).rejects.toMatchObject({ code: "not_ready" });
+	await expect(client.request("session.summarize", { records: [] })).rejects.toMatchObject({ code: "not_ready" });
+});
+
+it("缺少摘要或取消能力的 Worker 无法完成受管会话握手", async () => {
+	const [a, b] = createDurableLoopback();
+	const client = createDurablePeer({
+		...scope,
+		role: "control",
+		peer: "worker",
+		transport: a,
+		required: ["session.compact", "session.summarize", "session.cancelWait"],
+	});
+	createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: { "session.compact": async () => compacted },
+	});
+	onTestFinished(() => client.close());
+	await expect(client.connect()).rejects.toMatchObject({ code: "incompatible" });
+});
+
 it("Worker 背压超过一次退避后，挂起模型最后一个增量只投递一次", async () => {
 	const { assembly, worker } = await setup();
 	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });

@@ -24,7 +24,12 @@ export function queueReply(frame: RequestFrame) {
 
 // 按原方法和方向限制完整信封；分片本身没有方法或执行权。
 export function frameLimit(frame: Frame, from: DurableRole, to: DurableRole, queue = false) {
-	if (from === "control" && to === "worker" && frame.type === "request" && commandKind(frame) === "prompt")
+	if (
+		from === "control" &&
+		to === "worker" &&
+		frame.type === "request" &&
+		(commandKind(frame) === "prompt" || frame.method === "session.summarize")
+	)
 		return maxPromptBytes;
 	if (from === "worker" && to === "control" && (frame.type === "event" || (queue && frame.type === "response")))
 		return maxEventBytes;

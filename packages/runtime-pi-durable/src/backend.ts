@@ -71,7 +71,7 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 				if (
 					binding.sessionId !== request.sessionId ||
 					!binding.revision ||
-					binding.read.name !== "read" ||
+					(binding.read ? binding.read.name !== "read" : !binding.product) ||
 					(request.agent && request.agent.id !== binding.agentId) ||
 					(request.cwd && request.cwd !== binding.cwd)
 				) {
@@ -84,6 +84,7 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 				const control = createControl(session);
 				session.queue.commands = queueCommands(session, control);
 				binding.attachControl?.(control);
+				binding.attachSession?.(session);
 				return assemble(session, dispose, rows);
 			} catch (error) {
 				try {

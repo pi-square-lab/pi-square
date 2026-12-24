@@ -38,10 +38,13 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		// 并行结果按原调用顺序投影，投影末项不一定是物理提交水位。
 		const index = document.entries.findIndex((entry) => entry.id === tip);
 		if (index < 0) throw new Error("Invalid fork entry");
-		const at = document.entries
-			.slice(0, index + 1)
-			.reduce((high, entry) => Math.max(high, Number(entry.id.slice("pi:entry:".length))), 0) as EntryId;
-		if (!Number.isSafeInteger(at) || at <= 0) throw new Error("Invalid fork entry");
+		let at: EntryId | undefined;
+		for (const entry of document.entries.slice(0, index + 1)) {
+			const number = session.projection.entryNumber(entry.id);
+			if (number === undefined) throw new Error("Invalid fork entry");
+			if (at === undefined || number > at) at = number;
+		}
+		if (at === undefined) throw new Error("Invalid fork entry");
 		const source = await tx.doc(owner, root.id);
 		const family = { familyId: binding.sessionId, familyPath: session.path };
 		const { sessionId, path } = forks.allocate(family);

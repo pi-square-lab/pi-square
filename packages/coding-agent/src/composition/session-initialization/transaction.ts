@@ -13,6 +13,7 @@ import { AGENT_SESSION_CONFIGURATION } from "../../agent-configuration/session-c
 import { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
 import { CodingAgentPluginConfigurationRuntime } from "../../plugins/runtime/plugin-configuration-runtime.js";
+import { PluginToolEffectCommits } from "../../plugins/runtime/tool-effect-commits.js";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 import type { CodingAgentConversationContextOverlay } from "../../sessions/projection/conversation-context-overlay.js";
@@ -32,6 +33,7 @@ import {
 	createCodingAgentTurnCapabilitySessionAssembly,
 } from "../turn/capability-session-assembly.js";
 import type { CodingAgentImageSettingsSnapshotRouter } from "../turn/image-settings-snapshot-router.js";
+import type { ProductTurnBindings } from "../turn/product-backend.js";
 import { createCodingAgentSessionContextAssembly } from "./context-assembly.js";
 import { createCodingAgentSessionInitializationTimeline } from "./initialization-timeline.js";
 import { createCodingAgentSessionPeripheralAssembly } from "./peripheral-assembly.js";
@@ -43,6 +45,7 @@ export interface CodingAgentSessionInitializationRegistry {
 
 export interface CodingAgentSessionInitializationTransactionOptions<TOwnershipBinding> {
 	readonly profile: CodingAgentSessionInitializationProfile;
+	readonly productTurns?: ProductTurnBindings;
 	readonly cwd: string;
 	readonly scenario: ConversationScenario;
 	readonly activation: CodingAgentToolActivation;
@@ -298,6 +301,7 @@ async function initializeSession<TOwnershipBinding>(
 			rollback: () => resourceLifecycleAssembly.disposeHookSession(),
 		});
 		const createPromptRuntimeSources = profile.createPromptRuntimeSources;
+		const effects = options.productTurns && new PluginToolEffectCommits();
 		const turnCapabilityAssembly = await timeline.measure("turn-capabilities", () =>
 			createCodingAgentTurnCapabilitySessionAssembly({
 				childToolCeiling:
@@ -365,6 +369,7 @@ async function initializeSession<TOwnershipBinding>(
 				specializedToolFeature,
 				specializedToolRegistrations,
 				continuationSources: sessionExtensions.continuationSources,
+				toolEffectCommits: effects,
 				todoRuntime,
 				planModeRuntime,
 				todoToolRegistration: todoEnabled ? todoRegistration : undefined,
@@ -405,10 +410,18 @@ async function initializeSession<TOwnershipBinding>(
 				modelBindingProvider: {
 					bind: (context) => {
 						const configuration = agentConfiguration.readAdmitted();
-						if (!context || (configuration.modelKey === null && configuration.thinkingLevel === null))
-							return modelRuntime.bind(context);
+						if (!context) return modelRuntime.bind();
+						const configured = configuration.modelKey !== null || configuration.thinkingLevel !== null;
+						const requested = context.request?.model;
+						// 产品后端单独管理会话默认选择。仅模型绑定预览，配置准入仍按原 Turn 提交。
+						const binding =
+							options.productTurns &&
+							(configured || requested?.key !== undefined || requested?.reasoning !== undefined)
+								? { ...context, reason: "preview" as const }
+								: context;
+						if (!configured) return modelRuntime.bind(binding);
 						return modelRuntime.bind({
-							...context,
+							...binding,
 							request: {
 								payload: context.request?.payload,
 								displayText: context.request?.displayText ?? "",
@@ -424,21 +437,38 @@ async function initializeSession<TOwnershipBinding>(
 				},
 			},
 			beforeSnapshotAcquire: (context) =>
-				agentConfiguration.admit(context, async (configuration) => {
-					const selection = JSON.stringify(configuration.plugins);
-					if (selection !== appliedPluginSelection) pluginConfigurationRuntime.refreshSelection();
-					await pluginConfigurationRuntime.synchronize("turn-apply");
-					await options.mcpCoordinator.refreshSession(activeSessionId, context?.reason === "turn");
-					await turnCapabilityAssembly.refreshConfigurationResources(context?.signal);
-					validateAgentResourceSelection(configuration, agentConfiguration.readCatalog());
-					appliedPluginSelection = selection;
-				}),
+				agentConfiguration.admit(
+					context,
+					async (configuration) => {
+						const selection = JSON.stringify(configuration.plugins);
+						if (selection !== appliedPluginSelection) pluginConfigurationRuntime.refreshSelection();
+						await pluginConfigurationRuntime.synchronize("turn-apply");
+						await options.mcpCoordinator.refreshSession(activeSessionId, context?.reason === "turn");
+						await turnCapabilityAssembly.refreshConfigurationResources(context?.signal);
+						validateAgentResourceSelection(configuration, agentConfiguration.readCatalog());
+						appliedPluginSelection = selection;
+					},
+					options.productTurns ? "reject" : "wait",
+				),
 			async activate(binding) {
 				try {
 					await timeline.measure("initial-system-prompt", () =>
 						turnCapabilityAssembly.previewInitialSystemPrompt(binding.acquirePreviewSnapshot),
 					);
 					const resources = preparedResources.activate(binding);
+					if (effects) {
+						options.productTurns?.set(resources.snapshotProvider, {
+							capabilities: resources.snapshotProvider,
+							effects,
+							hooks: hookRuntime,
+							get available() {
+								return turnCapabilityAssembly.readAvailableTools();
+							},
+							get plugins() {
+								return configurationState.readAgentPlugins();
+							},
+						});
+					}
 					readCurrentActiveToolNames = () => resources.stateSource.read().activeToolNames;
 					rollback.commit();
 					activated = true;

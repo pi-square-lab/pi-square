@@ -5,6 +5,7 @@ import {
 	CompactionEntry,
 	type Conversation,
 	type Cursor,
+	type EntryId,
 	type EntryRecord,
 	ROOT_CONVERSATION_ID,
 	type Storage,
@@ -21,6 +22,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import type { SessionEvents } from "./events.js";
 import { restoreInput } from "./input.js";
+import { metadataKind, readMetadata } from "./metadata.js";
 import { assistantMessage } from "./model.js";
 
 export async function submissions(storage: Storage, selected = ROOT_CONVERSATION_ID, at?: number) {
@@ -68,6 +70,12 @@ export class Projection {
 	private expected: string[] = [];
 	private readonly results = new Map<string, EntryRecord>();
 	private readonly entries: ConversationDocumentEntry[] = [];
+	// 仅保留投影 ID 到 Pi 物理序号的映射，标签可以跨离线分页引用早先的条目。
+	private readonly numbers = new Map<string, EntryId>();
+
+	entryNumber(id: string) {
+		return this.numbers.get(id);
+	}
 
 	constructor(
 		identity: ConversationDocumentIdentity,
@@ -139,7 +147,13 @@ export class Projection {
 		if (result.error) events.emit({ type: "conversation.turn.failed", turnId, error: result.error });
 		else if (result.status === "cancelled") events.emit({ type: "conversation.turn.cancelled", turnId });
 		else {
-			const last = this.document.entries.at(-1);
+			let last: ConversationDocumentEntry | undefined;
+			for (let i = this.entries.length - 1; i >= 0; i--) {
+				const entry = this.entries[i];
+				if (entry.type === "custom" || entry.type === "label") continue;
+				last = entry;
+				break;
+			}
 			const stopReason =
 				last?.type === "message" &&
 				last.message &&
@@ -171,6 +185,16 @@ export class Projection {
 	}
 
 	private apply(entry: EntryRecord, events?: SessionEvents) {
+		if (entry.kind === metadataKind) {
+			if (entry.model || entry.head !== undefined || entry.edits || entry.byTaskId !== undefined)
+				throw new Error("Unexpected Durable metadata effects");
+			this.append(entry.id, {
+				id: `pi:entry:${entry.id}`,
+				parentId: this.document.activeLeafId,
+				...readMetadata(entry.data, this),
+			});
+			return;
+		}
 		if (entry.kind === "tengen.continue" && typeof entry.data === "number") {
 			this.lastTurn = turn(entry.data);
 			return;
@@ -187,7 +211,7 @@ export class Projection {
 				typeof raw.content === "string"
 					? raw.content
 					: raw.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("");
-			this.append({
+			this.append(entry.id, {
 				...this.base(entry, raw.timestamp),
 				type: "compaction",
 				summary: text,
@@ -224,7 +248,7 @@ export class Projection {
 		const input = user && value.role === "user" ? restoreInput(value.content, messageId, entry.data) : undefined;
 		if (value.role === "user" && !this.restoring) this.inputs.push(input);
 		if (input?.attachments && value.role === "user")
-			this.append({
+			this.append(entry.id, {
 				...base,
 				type: "message",
 				kind: "user",
@@ -233,7 +257,7 @@ export class Projection {
 				message: value,
 				attachments: input.attachments,
 			});
-		else this.append({ ...base, type: "message", messageId, turnId, message: value });
+		else this.append(entry.id, { ...base, type: "message", messageId, turnId, message: value });
 		events?.emit({ type: "conversation.message.appended", entryId: base.id, messageId, turnId, message: value });
 		if (value.role === "assistant") {
 			if (value.failure) this.failures.set(turnId, value.failure.code);
@@ -260,14 +284,15 @@ export class Projection {
 			timestamp: new Date(timestamp).toISOString(),
 		};
 	}
-	private append(entry: ConversationDocumentEntry) {
+	private append(number: EntryId, entry: ConversationDocumentEntry) {
+		this.numbers.set(entry.id, number);
 		this.entries.push(entry);
 		this.document = {
 			...this.document,
 			entries: this.restoring ? this.entries : [...this.entries],
 			activeLeafId: entry.id,
 			revision: this.document.revision + 1,
-			journalVersion: this.document.journalVersion + 1,
+			journalVersion: this.document.journalVersion + (entry.type === "custom" || entry.type === "label" ? 0 : 1),
 		};
 	}
 }

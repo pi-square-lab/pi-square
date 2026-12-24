@@ -74,7 +74,11 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。`model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
 
-握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各限 16 MiB。撤回和清空成功回执按原交换身份最多 4 MiB；宿主应在入队和移除前保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
+握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回和清空成功回执按原交换身份最多 4 MiB；宿主应在入队和移除前保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
+
+受管业务连接在 `open` 前还要求 Worker 声明 `session.compact`、`session.summarize` 和 `session.cancelWait`。`session.compact` 调用原会话的手动压缩，不复用 `session.command` 的入队 `compact`；`session.summarize` 只摘要调用方提供的 `records` 与可选 `previousSummary`，不追加历史。两者可传最多 65536 码元的 `customInstructions`，手动请求和两种回执仍受 128 KiB 单帧限制。策略与模型由后端授权，缺少能力或策略失败不回退。
+
+代理在操作在途时报告忙碌，结束后同步 Worker 视图。`abortCompaction()` 和摘要 `signal` 仅按原请求 ID 通知取消，不中止其他 Turn 或队列屏障；仍须等待原请求终态，不从取消通知推断是否提交。自动压缩开关只读，不提供远程同步写入。见[代理与 Worker 回环测试](test/durable-session.test.ts)。
 
 同步历史视图首次仍取全量，同代只传不可变前缀之后的增量。`session.view` 单页最多 16384 个 UTF-16 码元；大历史按条目分段，目标 512 Ki 码元，单段最多 16 Mi 码元，本次同步合计最多 64 Mi 码元、共用 30 秒请求预算。控制端核实同一修订与连续位置，收齐后才替换整份视图。小视图保持原信封，大视图须配套更新 Worker 和控制端；不支持把旧控制端和新 Worker 混用。不是稀疏首屏，也不扩大模型上下文、文件、事件或提示词预算。见[跨进程长历史测试](test/durable-lease.test.ts)和[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 

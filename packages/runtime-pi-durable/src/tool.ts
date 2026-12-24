@@ -39,6 +39,7 @@ export function sessionRegistry(session: DurableSession) {
 					const turnId = session.readActiveTurnId();
 					if (api.conversationId !== session.root.id || !turnId || !bridge.product) return;
 					if (!context.abortSignal) throw new Error("Missing Turn cancellation");
+					if (session.participants) await session.participants.flush();
 					const view = request({ messages: [...messages] });
 					await bridge.product.prepare(
 						turnId,
@@ -46,6 +47,7 @@ export function sessionRegistry(session: DurableSession) {
 						[...session.projection.inputs],
 						context.abortSignal,
 						session.projection.document.identity.createdAt,
+						session.binding.contexts,
 					);
 				},
 				async onYield(answer, api, context) {
@@ -237,7 +239,7 @@ export function sessionRegistry(session: DurableSession) {
 		});
 		registry.install(catalog);
 	}
-	install([read]);
+	if (read) install([read]);
 	if (session.binding.operations)
 		registry.install(
 			managedOperations(session, session.binding.operations, (taskId, toolName, toolCallId, args) => {

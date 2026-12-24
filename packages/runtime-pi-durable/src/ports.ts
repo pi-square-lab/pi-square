@@ -2,6 +2,7 @@ import type { StreamFunction } from "@tengen/ai";
 import type {
 	RuntimeHostSessionAssembly,
 	RuntimeModelRuntime,
+	RuntimeResources,
 	RuntimeSessionCreateRequest,
 	RuntimeSessionInputQueueMode,
 } from "@tengen/runtime-core";
@@ -9,9 +10,10 @@ import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@tengen/runtime-core/conversation";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition, SessionContextRecord } from "@tengen/runtime-core/kernel";
 import type { DurableChildPolicy } from "./children/index.js";
 import { type DurableForkDirectory, forkSession } from "./fork.js";
+import { appendEntry, setLabel } from "./metadata.js";
 import type { DurableOperations } from "./operation.js";
 import type { DurableProduct } from "./product.js";
 import type { DurableControl } from "./queue-control.js";
@@ -24,8 +26,15 @@ export interface DurableHostBinding {
 	readonly agentId: string;
 	readonly cwd: string;
 	readonly revision: string;
-	readonly read: RuntimeToolDefinition;
+	/** S2 只读装配必须提供；完整产品由当轮快照声明工具，不创建占位执行器。 */
+	readonly read?: RuntimeToolDefinition;
 	readonly product?: DurableProduct;
+	readonly resources?: Pick<
+		RuntimeResources,
+		"stateSource" | "extensionHost" | "toolController" | "documentParticipants"
+	>;
+	readonly contexts?: SessionContextRecord[];
+	attachSession?(session: DurableSession): void;
 	readonly children?: DurableChildPolicy;
 	readonly operations?: DurableOperations;
 	/** 宿主能交付的待发内容与草稿回执预算，按序列化后的 UTF-8 字节计。 */
@@ -84,6 +93,8 @@ export function assemble(
 		},
 		lifecycle: { sessionId, agentId, sessionPath: session.branchPath ?? session.path, dispose },
 		workspaceView: { readWorkingDirectory: () => cwd },
+		extensionHost: binding.resources?.extensionHost,
+		toolController: binding.resources?.toolController,
 		configurationController: {
 			setSteeringMode(mode) {
 				modes.steering = mode;
@@ -144,15 +155,16 @@ export function assemble(
 					messageCount: messages().length,
 					contextWindow: model.readCurrentModel()?.contextWindow ?? 0,
 					contextPercent: null,
-					activeToolNames: session.bridge.product?.activeNames() ?? [read.name],
+					activeToolNames: session.bridge.product?.activeNames() ?? (read ? [read.name] : []),
+					...binding.resources?.stateSource.read(),
 				}),
 			},
 		},
 		metadataController: {
 			readName: () => projection.document.name,
 			setName: (name) => session.rename(name),
-			appendEntry: async () => unsupported("metadata entry"),
-			setLabel: async () => unsupported("label"),
+			appendEntry: (customType, data) => appendEntry(session, customType, data),
+			setLabel: (entryId, label) => setLabel(session, entryId, label),
 		},
 		queueController: session.queue,
 		contextController: session.compaction,

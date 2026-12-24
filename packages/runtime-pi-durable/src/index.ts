@@ -4,6 +4,7 @@ export type { DurableForkDirectory } from "./fork.js";
 export type { DurableOperations } from "./operation.js";
 export type { DurableBackendOptions, DurableHostBinding } from "./ports.js";
 export type { DurableProduct, DurableProductLease } from "./product.js";
+export { createDurableProductRuntime } from "./product-runtime.js";
 export type { DurableControl, DurableQueueChange } from "./queue-control.js";
 export { verifyDurableFamilyBackup } from "./storage/backup.js";
 export { isDurableFamilyReserved } from "./storage/lease.js";

@@ -2,6 +2,12 @@
 
 这是 [S2](../../docs/agent/durable-runtime/03-durable-backend.md) 建立、[S3](../../docs/agent/durable-runtime/04-product-compatibility.md) 和 [S4](../../docs/agent/durable-runtime/05-operation-protocol.md) 扩展的私有 Node 会话后端，只用于显式装配的隔离会话。它不是默认后端、通用文件打开器或迁移工具。包不依赖 Coding Agent、应用或 Electron；没有产品路由、入口开关或环境变量自动启用它。
 
+## 产品会话装配
+
+[M4-A](../../docs/agent/durable-runtime/11-m4.md) 的 `createDurableProductRuntime({ directory, revision, stream })` 成对交付 `createConversationPersistence` 和 `createBackend`。前者作为产品选项，后者作为 `createCodingAgentRuntimeComposition` 的第二个参数。只使用当前已验证写者的文档视图，不允许旧仓储写入。产品定义、配置、模型和扩展由原 Agent 会话租约激活；每轮从唯一快照源取得工具，`bindProduct` 只供受信组合根收窄授权和恢复原操作。不要在 Worker 注入 Node 直连工具或真实凭据。普通产品可以不再提供 S2 的 `read`，未提供产品绑定的只读装配仍必须提供它。
+
+产品自定义条目、计时及标签为 `tengen.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。旧构建可能忽略新的元数据，停止授权不代表允许用旧构建续写。暂不支持任意编辑树、自动转换历史、后台上下文唤醒或未经授权的子执行器。
+
 ## 宿主合同
 
 - 以 `createDurableSessionBackend({ directory, bind })` 构造 `RuntimeHost` 的 `sessionBackend`。参考[隔离组合根](../coding-agent/test/durable-backend/isolated-host.ts)。不装配旧 Repository 或 Host 自动重试。即使宿主为其他会话配置 `queueSidecarStore`，本后端也只使用 Pi Inbox，宿主不为该会话读写或删除队列旁路。每次传稳定的 `sessionId`、沙箱模式与工作目录。仅首次省略 `sessionPath`；重开必须传回原路径和同一身份。宿主应为会话分配不与其他活动会话重复的 ID，隔离目录须为本机、可信且只有宿主管理。

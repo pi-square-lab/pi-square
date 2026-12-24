@@ -80,6 +80,17 @@ not exported as alternative hosts:
 The root class wires these owners and forwards the existing `SessionFacade` contract. Product and platform compatibility
 fields are quarantined in the Session request factory instead of being spread across lifecycle code.
 
+### 独立获取 Agent 资源
+
+包根导出的 `RuntimeAgentSessionResources` 接受 `runtime` 和可选的 `identity`、`sessionConfiguration`、
+`fallbackResources`、`observationPublisher`。可先用 `prepareInstance()` 固定共享实例版本，再将返回的
+`selection` 作为 `request.agent`。`acquire(request, context)` 使用调用方的 `RuntimeResourceContext` 激活
+Agent 资源，不创建 Kernel 后端、TurnPipeline 或执行会话，也不负责创建或恢复历史。
+
+每次获取成功后，调用方应在 `finally` 中等待返回值的 `dispose()`，失败可重试。Plan 激活的资源归 Agent
+Session，宿主补齐的资源先于 Session 和实例租约释放。最后调用管理器的 `dispose()` 停止接收新请求、
+等待已准入的创建或回滚并关闭实例池；它不替代各租约的释放，也不关闭外部注入的 `runtime`。
+
 ### 会话视图寿命
 
 `createConversation()` 和 `getSessionView()` 返回的视图跟随同一存活实例的身份重绑，但不跟随同 ID 的新实例。释放、重开后应使用新视图，旧视图不得向新一代发送命令。单轮 `stream()` 看到 `agent_end` 后仍等待原提示的实际回执；队列通知不是提示完成证明。

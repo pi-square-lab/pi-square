@@ -12,6 +12,11 @@ import {
 	createEmptyConversationDocument,
 	selectConversationDocumentMessages,
 } from "../../src/conversation/index.js";
+import {
+	RuntimeAgentSessionResources,
+	type RuntimeResourceContext,
+	type RuntimeSessionCreateRequest,
+} from "../../src/index.js";
 import type {
 	ConversationMetadata,
 	ConversationRepository,
@@ -30,6 +35,153 @@ import {
 	type RuntimePromptAdapter,
 	type RuntimeResources,
 } from "../../src/runtime-host/index.js";
+
+const classifierRequest: RuntimeSessionCreateRequest = {
+	agent: { id: "classifier" },
+	executionMode: "sandbox",
+	getSessionId: () => undefined,
+};
+
+function resourceContext(): RuntimeResourceContext {
+	return {
+		operation: "create",
+		contextAppender: { append: () => {} },
+		deliverAsyncContext: async () => {},
+		abortCurrentRun: () => {},
+		reportObservation: async () => {},
+	};
+}
+
+describe("RuntimeAgentSessionResources", () => {
+	it("pins a prepared instance and leases its Plan without creating a Kernel conversation", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		const released: string[] = [];
+		const snapshotReasons: Array<string | undefined> = [];
+		const sessionConfigurations: unknown[] = [];
+		runtime.registry.upsert({
+			source: { id: "code", revision: "1" },
+			definition: definition({
+				instanceConfigurations: [],
+				sessionConfigurations,
+				snapshotReasons,
+				planDispose: async () => {
+					released.push("plan");
+				},
+				directResourceDispose: async () => {
+					released.push("direct");
+				},
+			}),
+		});
+		const context = resourceContext();
+		const owner = new RuntimeAgentSessionResources({
+			runtime,
+			identity: { resolve: () => ({ sessionId: "resource-session" }) },
+			sessionConfiguration: { resolve: ({ resourceContext }) => resourceContext },
+		});
+		try {
+			const prepared = await owner.prepareInstance({ id: "reviewer", instanceKey: "shared" });
+			expect(prepared.selection?.definitionRevisionId).toBe(prepared.identity.revisionId);
+			const lease = await owner.acquire({ ...classifierRequest, agent: prepared.selection }, context);
+			expect(sessionConfigurations[0]).toBe(context);
+			expect(lease.sessionId).toBe("resource-session");
+			expect(lease.identity.agentId).toBe("reviewer");
+			expect(lease.snapshotProvider).toBe(runtime.getSession(lease.sessionId));
+			expect(runtime.getSession(lease.sessionId)?.instanceId).toBe(prepared.identity.instanceId);
+			await expect(lease.repository.load(lease.sessionId)).rejects.toThrow("Conversation not found");
+			const snapshot = await lease.snapshotProvider.acquire({
+				sessionId: lease.sessionId,
+				operationId: "test-turn",
+				reason: "turn",
+				signal: new AbortController().signal,
+			});
+			await snapshot.release();
+			expect(snapshotReasons).toEqual(["preview", "turn"]);
+			await Promise.all([lease.dispose(), lease.dispose()]);
+			expect(runtime.getSession(lease.sessionId)).toBeUndefined();
+			expect(runtime.snapshot().instances).toMatchObject([{ id: prepared.identity.instanceId, sessionIds: [] }]);
+			await owner.dispose();
+			expect(runtime.snapshot().instances).toEqual([]);
+			expect(released).toEqual(["plan"]);
+		} finally {
+			await owner.dispose();
+			await runtime.close();
+		}
+	});
+
+	it("retries failed fallback disposal without repeating successful Session cleanup", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		const released: string[] = [];
+		const sessionDispose = async () => {
+			released.push("session");
+		};
+		const fallbackDispose = async () => {
+			released.push("fallback");
+			if (released.length === 1) throw new Error("release failed");
+		};
+		runtime.registry.upsert({ source: { id: "code", revision: "1" }, definition: classifier(sessionDispose) });
+		const owner = new RuntimeAgentSessionResources({
+			runtime,
+			fallbackResources: {
+				create: async ({ sessionId, agentSession }) => createResources(sessionId, agentSession, fallbackDispose),
+			},
+		});
+		try {
+			const lease = await owner.acquire(classifierRequest, resourceContext());
+			await expect(lease.dispose()).rejects.toThrow("release failed");
+			expect(runtime.snapshot().instances).toEqual([]);
+			await lease.dispose();
+			await lease.dispose();
+			expect(released).toEqual(["fallback", "session", "fallback"]);
+		} finally {
+			await owner.dispose();
+			await runtime.close();
+		}
+	});
+
+	it("closes admission immediately but waits for a cancelled acquisition to roll back", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		const started = deferred();
+		const proceed = deferred();
+		const cancelled = new DOMException("cancelled", "AbortError");
+		const events: string[] = [];
+		runtime.registry.upsert({
+			source: { id: "code", revision: "1" },
+			definition: classifier(async () => {
+				events.push("session");
+			}),
+		});
+		const owner = new RuntimeAgentSessionResources({
+			runtime,
+			fallbackResources: {
+				create: async () => {
+					started.resolve();
+					await proceed.promise;
+					events.push("cancelled");
+					throw cancelled;
+				},
+			},
+		});
+		try {
+			const acquisition = owner.acquire(classifierRequest, resourceContext());
+			await started.promise;
+			const closed = owner.dispose().then(() => events.push("closed"));
+			await expect(owner.acquire(classifierRequest, resourceContext())).rejects.toThrow("Backend is closed");
+			await expect(owner.prepareInstance({ id: "classifier", instanceKey: "x" })).rejects.toThrow(
+				"Backend is closed",
+			);
+			expect(runtime.snapshot().instances).toMatchObject([{ sessionIds: [expect.any(String)] }]);
+			proceed.resolve();
+			await expect(acquisition).rejects.toBe(cancelled);
+			await closed;
+			expect(events).toEqual(["cancelled", "session", "closed"]);
+			expect(runtime.snapshot().instances).toEqual([]);
+		} finally {
+			proceed.resolve();
+			await owner.dispose();
+			await runtime.close();
+		}
+	});
+});
 
 describe("RuntimeAgentSessionAssemblyBackend", () => {
 	it.each([false, true])(
@@ -96,6 +248,50 @@ describe("RuntimeAgentSessionAssemblyBackend", () => {
 		},
 	);
 
+	it("waits for assembly decoration and rollback without remapping a decorator failure", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		const started = deferred();
+		const proceed = deferred();
+		const failure = new Error("decoration failed");
+		const events: string[] = [];
+		runtime.registry.upsert({
+			source: { id: "code", revision: "1" },
+			definition: classifier(async () => {
+				events.push("session");
+			}),
+		});
+		const backend = new RuntimeAgentSessionAssemblyBackend({
+			runtime,
+			fallbackResources: {
+				create: async ({ sessionId, agentSession }) =>
+					createResources(sessionId, agentSession, async () => {
+						events.push("fallback");
+					}),
+			},
+			mapCreationError: () => new Error("mapped"),
+			decorateAssembly: async () => {
+				started.resolve();
+				await proceed.promise;
+				events.push("decorator");
+				throw failure;
+			},
+		});
+		try {
+			const assembly = backend.createAssembly(classifierRequest);
+			await started.promise;
+			const closed = backend.dispose().then(() => events.push("closed"));
+			await expect(backend.createRuntimeSession(classifierRequest)).rejects.toThrow("Backend is closed");
+			proceed.resolve();
+			await expect(assembly).rejects.toBe(failure);
+			await closed;
+			expect(events).toEqual(["decorator", "fallback", "session", "closed"]);
+		} finally {
+			proceed.resolve();
+			await backend.dispose();
+			await runtime.close();
+		}
+	});
+
 	it("creates a selected peer Agent through the one RuntimeHost lifecycle", async () => {
 		const instanceConfigurations: unknown[] = [];
 		const sessionConfigurations: unknown[] = [];
@@ -148,22 +344,7 @@ describe("RuntimeAgentSessionAssemblyBackend", () => {
 			createSessionBackend: ({ agents, observationPublisher }) => {
 				agents.registry.upsert({
 					source: { id: "code", revision: "1" },
-					definition: {
-						id: "classifier",
-						createInstance: () => ({
-							prepareSession: () => ({
-								capabilities: {
-									instructions: [{ id: "classify", content: "Classify the request.", priority: 0 }],
-									features: [],
-									contextStrategy: new PassthroughContextStrategy(),
-									toolPolicy: { authorize: async () => true },
-									tokenBudget: 8_000,
-									reservedOutputTokens: 1_000,
-								},
-								dispose: sessionDefinitionDispose,
-							}),
-						}),
-					},
+					definition: classifier(sessionDefinitionDispose),
 				});
 				return new RuntimeAgentSessionAssemblyBackend({
 					runtime: agents,
@@ -185,7 +366,61 @@ describe("RuntimeAgentSessionAssemblyBackend", () => {
 		expect(fallbackDispose).toHaveBeenCalledOnce();
 		expect(sessionDefinitionDispose).toHaveBeenCalledOnce();
 	});
+
+	it("rolls back mismatched fallback resources before closing the Agent Session and mapping the error", async () => {
+		const runtime = new RuntimeAgentRuntime();
+		const released: string[] = [];
+		runtime.registry.upsert({
+			source: { id: "code", revision: "1" },
+			definition: classifier(async () => {
+				released.push("session");
+			}),
+		});
+		const backend = new RuntimeAgentSessionAssemblyBackend({
+			runtime,
+			fallbackResources: {
+				create: async ({ agentSession }) =>
+					createResources("other-session", agentSession, async () => {
+						released.push("fallback");
+					}),
+			},
+			mapCreationError: (cause) => {
+				released.push("mapped");
+				return new Error("Creation failed", { cause });
+			},
+		});
+		try {
+			await expect(backend.createAssembly(classifierRequest)).rejects.toMatchObject({
+				message: "Creation failed",
+				cause: { message: expect.stringContaining("does not match") },
+			});
+			expect(released).toEqual(["fallback", "session", "mapped"]);
+			expect(runtime.snapshot().instances).toEqual([]);
+		} finally {
+			await backend.dispose();
+			await runtime.close();
+		}
+	});
 });
+
+function classifier(dispose: () => Promise<void>): RuntimeAgentDefinition {
+	return {
+		id: "classifier",
+		createInstance: () => ({
+			prepareSession: () => ({
+				capabilities: {
+					instructions: [{ id: "classify", content: "Classify the request.", priority: 0 }],
+					features: [],
+					contextStrategy: new PassthroughContextStrategy(),
+					toolPolicy: { authorize: async () => true },
+					tokenBudget: 8_000,
+					reservedOutputTokens: 1_000,
+				},
+				dispose,
+			}),
+		}),
+	};
+}
 
 function deferred() {
 	let resolve!: () => void;

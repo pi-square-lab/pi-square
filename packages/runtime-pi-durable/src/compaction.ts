@@ -1,6 +1,6 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { CompactionTask, hook, type TaskId } from "@earendil-works/pi-durable";
-import type { RuntimeSessionContextController } from "@tengen/runtime-core";
+import type { RuntimeContextSummaryRequest, RuntimeSessionContextController } from "@tengen/runtime-core";
 import type { ContextCompactionRecord, ManualContextCompactionInput } from "@tengen/runtime-core/kernel";
 import { controls, inspectInbox } from "./admission.js";
 import { unsupported } from "./ports.js";
@@ -49,7 +49,13 @@ export class Compaction implements RuntimeSessionContextController {
 									{
 										type: m.role,
 										modelVisible: true,
-										content: JSON.stringify({ role: m.role, content: m.content }),
+										content: JSON.stringify({
+											role: m.role,
+											content:
+												m.role === "assistant"
+													? m.content.filter((block) => block.type !== "thinking")
+													: m.content,
+										}),
 									},
 								],
 					);
@@ -77,8 +83,50 @@ export class Compaction implements RuntimeSessionContextController {
 		if (enabled && !this.session.binding.product) unsupported("auto compaction");
 		this.auto = enabled;
 	}
-	async summarize(): Promise<never> {
-		return unsupported("external summary");
+	async summarize(request: RuntimeContextSummaryRequest) {
+		this.session.assertOpen();
+		if (this.session.busy) throw new Error("Durable session busy");
+		const { signal, ...input } = request;
+		if (!input.records.length || input.records.some((record) => record.modelVisible !== true))
+			throw new Error("Expected model-visible summary input");
+		const controller = new AbortController();
+		const cancellation = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+		const running = this.summarizeTransient(structuredClone(input), cancellation);
+		this.controller = controller;
+		this.running = running;
+		try {
+			return await running;
+		} finally {
+			this.running = undefined;
+			this.controller = undefined;
+		}
+	}
+	// 调用方提供临时材料，不应占用 Pi 的压缩屏障、更新模型选择或写入会话。
+	private async summarizeTransient(input: Omit<RuntimeContextSummaryRequest, "signal">, signal: AbortSignal) {
+		const { product, sessionId } = this.session.binding;
+		if (!product) return unsupported("external summary");
+		await this.session.bridge.released();
+		signal.throwIfAborted();
+		const lease = await product.acquire({
+			sessionId,
+			operationId: crypto.randomUUID(),
+			reason: "context_summary",
+			signal,
+		});
+		try {
+			const active = lease.revoked ? AbortSignal.any([signal, lease.revoked]) : signal;
+			active.throwIfAborted();
+			const strategy = lease.snapshot.contextSummaryStrategy;
+			if (!strategy) return unsupported("external summary");
+			const result = await strategy.summarizeContext(
+				{ ...input, sessionId, modelBinding: lease.modelBinding },
+				active,
+			);
+			active.throwIfAborted();
+			return result;
+		} finally {
+			await lease.release();
+		}
 	}
 	abortCompaction() {
 		void this.cancel().catch(() => console.warn("Durable compaction cancellation failed"));
@@ -141,14 +189,18 @@ export class Compaction implements RuntimeSessionContextController {
 				state.barrier.task = id;
 			}, ctx);
 			const task = await harness.waitForTask(id, ctx);
-			await root.commit((tx) => reconcileBarrier(tx, root), ctx);
-			const last = session.projection.document.entries.at(-1);
+			const write = await root.commit((tx) => reconcileBarrier(tx, root), ctx);
+			// 元数据可以在任务结算与屏障核销之间追加，末条并不一定是本次摘要。
 			if (
+				!write ||
 				task.state.outcome.status !== "completed" ||
-				!task.state.outcome.result.submissionId ||
-				last?.type !== "compaction"
+				task.state.outcome.result.submissionId !== write.submissionId
 			)
 				throw new SummaryDeclined("No committed Durable summary");
+			const summary = session.projection.document.entries.find(
+				(entry) => entry.type === "compaction" && session.projection.entryNumber(entry.id) === write.entryId,
+			);
+			if (summary?.type !== "compaction") throw new Error("Missing Durable compaction projection");
 			if (this.manual)
 				await bridge.product?.lease.snapshot.manualCompactionStrategy?.onManualCompactionCommitted?.(
 					this.manual.record,
@@ -156,7 +208,7 @@ export class Compaction implements RuntimeSessionContextController {
 					signal,
 					session.projection.document,
 				);
-			return last;
+			return summary;
 		} finally {
 			this.manual = undefined;
 			if (bound) bridge.end();

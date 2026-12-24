@@ -27,6 +27,7 @@ import { type DurableForkDirectory, verifyForks } from "./fork.js";
 import { restoreInput } from "./input.js";
 import { BindingUnavailable, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
+import { ProductParticipants } from "./participants.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
 import { turnBinding } from "./product.js";
 import { type Projection, turn } from "./projection.js";
@@ -42,6 +43,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	readonly queue: Queue;
 	readonly bridge: ModelBridge;
 	readonly compaction: Compaction;
+	readonly participants?: ProductParticipants;
 	projection!: Projection;
 	root!: Conversation;
 	harness!: Harness;
@@ -68,6 +70,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		);
 		this.bridge = new ModelBridge(binding, this.events, () => this.readActiveTurnId());
 		this.compaction = new Compaction(this);
+		if (binding.resources?.documentParticipants?.length)
+			this.participants = new ProductParticipants(binding.resources.documentParticipants);
 	}
 
 	async open(existing: boolean, requestedModel?: string) {
@@ -181,6 +185,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					subscribed.clear();
 					tools.clear();
 					this.bridge.end();
+					if (binding.contexts) binding.contexts.length = 0;
 					this.queue.settled(terminal);
 					// 不从提交观察者重入 Session。只有上一批事实已提交后才可准入下一轮。
 					this.scheduleRelease();
@@ -190,6 +195,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				if (!this.closing) this.fail("storage_failed");
 			},
 		});
+		if (this.participants) await this.participants.initialize(this);
 		if (recover) {
 			// 只让原 Tool Task 查询并交付已证实的结果，整批结束时停止；不借重开续发模型。
 			this.projection.active = recover.id;
@@ -238,6 +244,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		if (this.failure) return;
 		this.subscriptions.abort();
 		this.failure = new Error(`Durable session failed: ${code}`);
+		// fail 发出的是故障通知，不是 Pi 提交的终态；此时写者已隔离。
+		this.participants?.detach();
 		const error = runtimeError("INTERNAL_ERROR", this.failure.message, false);
 		const turnId = this.readActiveTurnId();
 		if (turnId) {
@@ -252,6 +260,10 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	assertOpen() {
 		if (this.failure) throw this.failure;
 		if (this.closing) throw new Error("Durable session closed");
+	}
+	assertParticipantWritable() {
+		if (this.failure) throw this.failure;
+		if (!this.observer) throw new Error("Durable participant writer retired");
 	}
 	get busy() {
 		return this.projection.active !== undefined || this.compaction.busy;
@@ -282,10 +294,15 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				await this.root.abort(ctx, { background: true });
 			}
 		} finally {
-			this.observer?.detach();
-			this.events.close();
-			this.bridge.end(true);
-			await Promise.all([this.bridge.released(), this.bridge.children?.close()]);
+			try {
+				if (this.participants) await this.participants.close();
+			} finally {
+				this.observer?.detach();
+				this.observer = undefined;
+				this.events.close();
+				this.bridge.end(true);
+				await Promise.all([this.bridge.released(), this.bridge.children?.close()]);
+			}
 		}
 	}
 
@@ -316,6 +333,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	}
 
 	async release(explicit: boolean, priority?: SubmissionId): Promise<void> {
+		if (this.participants) await this.participants.flush();
 		let unavailable = false;
 		let compact: { id: string; instructions?: string } | undefined;
 		this.assertOpen();
@@ -423,6 +441,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	private async send(request: RuntimeTurnPrompt, mode: "prompt" | "queue" | "wait" | "replay", signal?: AbortSignal) {
 		this.assertOpen();
 		const snapshot = structuredClone(request);
+		if (this.participants) await this.participants.flush();
 		const product = this.binding.product;
 		const placement = mode !== "replay" && product?.acceptsPrompt ? product.acceptsPrompt(snapshot) : true;
 		if (placement !== true && placement !== "direct") throw new Error("Unsupported Durable product input");
@@ -458,6 +477,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			throw this.failure ?? error;
 		});
 		if (this.failure) throw this.failure;
+		if (this.participants) await this.participants.flush();
 		return this.projection.outcome(record);
 	}
 
@@ -528,6 +548,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		await this.root.abort(ctx);
 	}
 	async continue() {
+		if (this.participants) await this.participants.flush();
 		this.assertOpen();
 		const id = await this.root.commit(async (tx) => {
 			const { state, live, inbox } = await inspectInbox(tx, this.root.id);

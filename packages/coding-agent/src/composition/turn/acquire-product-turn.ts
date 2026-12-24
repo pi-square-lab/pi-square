@@ -30,26 +30,28 @@ export async function acquireProductTurn(
 		}[];
 	},
 ) {
-	const declarations = new Map<string, Declaration>(sources.available);
-	for (const plugin of sources.plugins?.toolContributions ?? []) {
-		if (isCodingAgentSessionExecutionToolName(plugin.name)) continue;
-		declarations.set(plugin.name, {
-			name: plugin.name,
-			description: plugin.description,
-			inputSchema: plugin.parameters,
-		});
-	}
-	declarations.set(TOOL_SEARCH_TOOL_NAME, {
-		name: TOOL_SEARCH_TOOL_NAME,
-		description: TOOL_SEARCH_DESCRIPTION,
-		inputSchema: toolSearchSchema,
-	});
 	const lease = await sources.capabilities.acquire(context);
 	try {
+		// acquire 会同步新的插件选择与 MCP；不能在其之前冻结上一轮目录。
+		const { plugins, available } = sources;
+		const declarations = new Map<string, Declaration>(available);
+		for (const plugin of plugins?.toolContributions ?? []) {
+			if (isCodingAgentSessionExecutionToolName(plugin.name)) continue;
+			declarations.set(plugin.name, {
+				name: plugin.name,
+				description: plugin.description,
+				inputSchema: plugin.parameters,
+			});
+		}
+		declarations.set(TOOL_SEARCH_TOOL_NAME, {
+			name: TOOL_SEARCH_TOOL_NAME,
+			description: TOOL_SEARCH_DESCRIPTION,
+			inputSchema: toolSearchSchema,
+		});
 		if (!lease.modelBinding) throw new Error("Missing product model binding");
 		context.signal.throwIfAborted();
 		for (const [name, tool] of lease.snapshot.tools) if (!declarations.has(name)) declarations.set(name, tool);
-		const binding = sources.effects.bind(context.operationId, sources.plugins);
+		const binding = sources.effects.bind(context.operationId, plugins);
 		return {
 			snapshot: lease.snapshot,
 			modelBinding: lease.modelBinding,
@@ -70,8 +72,8 @@ export async function acquireProductTurn(
 			committedTool: binding.committedTool,
 			stagedTool: binding.stagedTool,
 			effectSources: [
-				...(sources.plugins?.toolContributions ?? []),
-				...(sources.plugins?.systemPromptProviderContributions ?? []),
+				...(plugins?.toolContributions ?? []),
+				...(plugins?.systemPromptProviderContributions ?? []),
 			].map((c) => [c.pluginId, c.id, c.activationId, c.handlerId]),
 			restoreTools: (
 				receipts: readonly { toolName: string; callId: string; payload: unknown; details: unknown }[],
@@ -79,8 +81,7 @@ export async function acquireProductTurn(
 			) =>
 				binding.restoreTools(
 					receipts,
-					(name, id) =>
-						sources.plugins?.toolContributions?.some((t) => t.name === name && t.pluginId === id) === true,
+					(name, id) => plugins?.toolContributions?.some((t) => t.name === name && t.pluginId === id) === true,
 					consumed,
 				),
 			takeContinuationKey: binding.takeContinuationKey,

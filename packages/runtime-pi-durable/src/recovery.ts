@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import type { TaskId } from "@earendil-works/pi-durable";
+import type { EntryId, SubmissionId, TaskId } from "@earendil-works/pi-durable";
 import {
 	CompactionEntry,
 	CompactionTask,
@@ -195,6 +195,7 @@ export async function reconcileBarrier(tx: Tx, root: Conversation) {
 	)
 		throw new Error("Unverified compaction task");
 	const result = task.state.outcome;
+	let committed: { submissionId: SubmissionId; entryId: EntryId } | undefined;
 	if (result.status === "completed") {
 		const write = await tx.submissionByRequest(root.id, `compaction:${task.id}`);
 		const data = result.result;
@@ -208,6 +209,7 @@ export async function reconcileBarrier(tx: Tx, root: Conversation) {
 				!(await tx.entry(CompactionEntry, write.entry))
 			)
 				throw new Error("Unverified compaction write");
+			committed = { submissionId: write.id, entryId: write.entry };
 		}
 	}
 	delete state.barrier;
@@ -215,4 +217,5 @@ export async function reconcileBarrier(tx: Tx, root: Conversation) {
 		delete state.compact;
 		state.revision = (state.revision ?? 0) + 1;
 	}
+	return committed;
 }

@@ -37,7 +37,7 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 	private effectiveRevision: number | null = null;
 	private failure: AgentConfigurationStatus["failure"] = null;
 	private context: RuntimeDocumentParticipantContext | undefined;
-	private writeTail: Promise<void> = Promise.resolve();
+	private writeTail?: Promise<void>;
 	private closed = false;
 	private activeTurn = false;
 	private pendingDocument: AgentConfigurationDocument | undefined;
@@ -94,7 +94,7 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 		const expectedRevision = input.expectedRevision;
 		if (typeof expectedRevision !== "number" || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
 			throw new AgentConfigurationError("AGENT_CONFIGURATION_INVALID");
-		const operation = this.writeTail.then(async () => {
+		const operation = (this.writeTail ?? Promise.resolve()).then(async () => {
 			this.assertOpen();
 			if (!this.context) throw new AgentConfigurationError("AGENT_CONFIGURATION_NOT_READY");
 			if (expectedRevision !== this.desired.revision)
@@ -112,19 +112,24 @@ export class AgentSessionConfiguration implements RuntimeDocumentParticipant {
 			this.record("save", "completed", next.revision);
 			return this.read();
 		});
-		this.writeTail = operation.then(
-			() => undefined,
-			() => undefined,
-		);
+		// 同一时刻可能有多笔更新排队；只有最后一笔结算后才允许事务内准入。
+		const finish = () => {
+			if (this.writeTail === tail) this.writeTail = undefined;
+		};
+		const tail = operation.then(finish, finish);
+		this.writeTail = tail;
 		return operation;
 	}
 
 	async admit(
 		context: RuntimeSnapshotAcquireContext | undefined,
 		apply: (configuration: AgentConfiguration) => Promise<void>,
+		pendingWrite: "wait" | "reject" = "wait",
 	): Promise<AgentConfigurationAdmission> {
 		this.assertOpen();
-		await this.writeTail;
+		// 事务内不能等待可能需要同一写者的持久化，也不能绕过尚未生效的资源限制。
+		if (pendingWrite === "wait") await this.writeTail;
+		else if (this.writeTail) throw new AgentConfigurationError("AGENT_CONFIGURATION_NOT_READY");
 		const desired = this.desired;
 		const configuration = this.activeTurn && context?.reason !== "turn" ? this.admitted : this.resolved;
 		const previous = this.admitted;

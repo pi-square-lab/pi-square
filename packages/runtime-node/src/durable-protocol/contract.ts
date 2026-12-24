@@ -61,6 +61,24 @@ const empty = object({});
 const stream = { streamId: id };
 const limits = { minimum: 1, maximum: 32 };
 const revision = Type.Optional(position);
+const customInstructions = Type.Optional(Type.String({ maxLength: 65536 }));
+const contextRecord = object({
+	type: id,
+	content: Type.Union([
+		Type.String(),
+		Type.Array(
+			Type.Union([
+				object({ type: Type.Literal("text"), text: Type.String(), textSignature: Type.Optional(Type.String()) }),
+				object({ type: Type.Literal("image"), data: Type.String(), mimeType: id }),
+			]),
+		),
+	]),
+	modelVisible: Type.Boolean(),
+	display: Type.Optional(Type.Boolean()),
+	metadata: Type.Optional(json),
+	timestamp: Type.Optional(position),
+});
+const summary = { summary: Type.String({ pattern: "\\S" }), tokensBefore: position, details: Type.Optional(json) };
 const sessionCommand = Type.Union([
 	object({
 		kind: Type.Literal("prompt"),
@@ -97,6 +115,19 @@ export const methods = {
 	"worker.attach": route("control", "child", object({ epoch: positive, lease: positive, family: id }), accepted),
 	"worker.retire": route("control", "child", object({ epoch: positive, lease: positive }), accepted),
 	"session.command": route("control", "worker", sessionCommand, object({ value: json })),
+	// 手动压缩不得与入队的 compact 混用；两个方法仅传递上下文，不允许指定模型或授权。
+	"session.compact": route(
+		"control",
+		"worker",
+		object({ customInstructions }),
+		object({ ...summary, firstKeptEntryId: id }),
+	),
+	"session.summarize": route(
+		"control",
+		"worker",
+		object({ records: Type.Array(contextRecord), previousSummary: Type.Optional(Type.String()), customInstructions }),
+		object(summary),
+	),
 	"session.view": route(
 		"control",
 		"worker",

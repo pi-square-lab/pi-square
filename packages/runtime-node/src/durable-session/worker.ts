@@ -1,6 +1,15 @@
-import type { RuntimeHostSessionAssembly, RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type {
+	RuntimeContextSummaryResult,
+	RuntimeHostSessionAssembly,
+	RuntimeHostSessionBackend,
+	RuntimeSessionContextController,
+} from "@tengen/runtime-core";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
 import { dto, type Peer, prompt, type Scope, type SessionCommand, viewPages } from "./wire.js";
+
+function summaryResult({ summary, tokensBefore, details }: RuntimeContextSummaryResult) {
+	return { summary, tokensBefore, ...(details !== undefined && { details: dto(details) }) };
+}
 
 export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, publish: Peer["publish"]) {
 	let assembly: RuntimeHostSessionAssembly | undefined;
@@ -152,6 +161,20 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 				return queue.commands.enqueueContextCompaction({ customInstructions: cmd.instructions }, cmd.revision);
 		}
 	}
+	async function generate<T>(
+		ctx: DurableContext,
+		execute: (port: RuntimeSessionContextController, signal: AbortSignal) => Promise<T>,
+	) {
+		const port = current().contextController;
+		if (!port || port.readState().isCompacting) throw new Error("Worker context unavailable");
+		const controller = new AbortController();
+		waits.set(ctx.requestId, controller);
+		try {
+			return await execute(port, AbortSignal.any([ctx.signal, controller.signal]));
+		} finally {
+			waits.delete(ctx.requestId);
+		}
+	}
 	const handlers: DurableHandlers = {
 		async open(input) {
 			if (opening || retired || input.sessionId !== scope.family || input.revision !== scope.revision)
@@ -176,6 +199,33 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 		},
 		async "session.command"(cmd, context) {
 			return { value: dto((await run(cmd, context)) ?? null) };
+		},
+		"session.compact"(request, ctx) {
+			return generate(ctx, async (port, signal) => {
+				// compact 没有 signal 参数。仅在本请求拥有控制器时转发中止，迟到取消不得命中下一轮。
+				const abort = () => {
+					try {
+						port.abortCompaction();
+					} catch {
+						// 中止通知失败不能推断原事务终态，仍按原回执结算。
+						console.warn("Worker compaction cancellation failed");
+					}
+				};
+				signal.addEventListener("abort", abort, { once: true });
+				try {
+					const result = await port.compact(request);
+					return { ...summaryResult(result), firstKeptEntryId: result.firstKeptEntryId };
+				} finally {
+					signal.removeEventListener("abort", abort);
+				}
+			});
+		},
+		"session.summarize"(request, ctx) {
+			return generate(ctx, async (port, signal) => {
+				const result = await port.summarize({ ...request, signal });
+				signal.throwIfAborted();
+				return summaryResult(result);
+			});
 		},
 		"session.cancelWait"({ id }) {
 			const wait = waits.get(id);

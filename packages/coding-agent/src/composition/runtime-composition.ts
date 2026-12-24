@@ -1,5 +1,6 @@
 import {
 	RuntimeAgentSessionAssemblyBackend,
+	type RuntimeAgentSessionResourcesOptions,
 	RuntimeOwnershipBinding,
 	type RuntimeSessionCreateRequest,
 } from "@tengen/runtime-core";
@@ -71,6 +72,11 @@ import { createCodingAgentRuntimeSessionControls } from "./session-lifecycle/ses
 import { readCodingAgentSessionOptions, selectCodingAgentSession } from "./session-selection.js";
 import { createCodingAgentRuntimeToolSurface } from "./tool-surface/runtime-tool-surface.js";
 import { CodingAgentImageSettingsSnapshotRouter } from "./turn/image-settings-snapshot-router.js";
+import {
+	type CodingAgentProductBackendFactory,
+	createProductBackend,
+	type ProductTurnBindings,
+} from "./turn/product-backend.js";
 
 /**
  * Coding Agent Runtime 的共享组合入口。
@@ -79,13 +85,21 @@ import { CodingAgentImageSettingsSnapshotRouter } from "./turn/image-settings-sn
  */
 export async function createCodingAgentRuntimeComposition(
 	options: CodingAgentRuntimeCompositionOptions,
+	productBackend?: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentRuntimeComposition> {
-	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW);
+	if (
+		productBackend &&
+		(options.conversationOwnershipManager || options.runtimeHostRetrySettings || options.enableSubagents)
+	) {
+		throw new Error("The selected product backend owns storage, retries and child execution");
+	}
+	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW, productBackend);
 }
 
 async function createCodingAgentRuntimeCompositionInternal(
 	options: CodingAgentRuntimeCompositionOptions,
 	inheritedMcpView: McpRuntimeToolView,
+	productBackend?: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentRuntimeComposition> {
 	const observationRuntime = createCodingAgentObservationRuntime({
 		publisher: options.observationPublisher,
@@ -102,6 +116,7 @@ async function createCodingAgentRuntimeCompositionInternal(
 			inheritedMcpView,
 			observationRuntime,
 			agentRuntimeScope,
+			productBackend,
 		);
 	} catch (error) {
 		const cleanupResults = await Promise.allSettled([agentRuntimeScope?.close(), observationRuntime.hub.close()]);
@@ -118,6 +133,7 @@ async function assembleCodingAgentRuntimeComposition(
 	inheritedMcpView: McpRuntimeToolView,
 	observationRuntime: CodingAgentObservationRuntime,
 	agentRuntimeScope: CodingAgentCompositionAgentRuntimeScope,
+	productBackend?: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentRuntimeComposition> {
 	const observationPublisher = observationRuntime.publisher;
 	const cwd = options.cwd ?? ".";
@@ -196,7 +212,9 @@ async function assembleCodingAgentRuntimeComposition(
 			await childPersistence.dispose();
 		}
 	};
+	const productTurns: ProductTurnBindings | undefined = productBackend && new WeakMap();
 	const sessionInitialization = createCodingAgentSessionInitializationTransaction({
+		productTurns,
 		profile: sessionInitializationProfile,
 		cwd,
 		scenario,
@@ -228,7 +246,7 @@ async function assembleCodingAgentRuntimeComposition(
 	const agentSelection = agentRuntimeScope.createSelection((agentSessionContext, request) =>
 		sessionInitialization.prepare(request.options, request.resourceContext, agentSessionContext),
 	);
-	const runtimeAgentBackend = new RuntimeAgentSessionAssemblyBackend({
+	const resourceOptions: RuntimeAgentSessionResourcesOptions = {
 		runtime: agentRuntimeScope.runtime,
 		observationPublisher,
 		identity: {
@@ -240,23 +258,29 @@ async function assembleCodingAgentRuntimeComposition(
 				resourceContext,
 			}),
 		},
-		engine: {
-			streamFn: options.streamFn,
-			tracer: options.tracer,
-			tracing: options.tracing,
-		},
-		decorateAssembly: options.runtimeHostRetrySettings
-			? ({ request, session, assembly }) =>
-					withCodingAgentRuntimeHostRetry(
-						session,
-						assembly,
-						options.runtimeHostRetrySettings!,
-						observationPublisher,
-						readCodingAgentSessionOptions(request).automaticRetry !== false,
-					)
-			: undefined,
-		mapCreationError: mapCodingAgentRuntimeSessionCreationError,
-	});
+	};
+	const runtimeAgentBackend =
+		productBackend && productTurns
+			? createProductBackend(productBackend, resourceOptions, productTurns)
+			: new RuntimeAgentSessionAssemblyBackend({
+					...resourceOptions,
+					engine: {
+						streamFn: options.streamFn,
+						tracer: options.tracer,
+						tracing: options.tracing,
+					},
+					decorateAssembly: options.runtimeHostRetrySettings
+						? ({ request, session, assembly }) =>
+								withCodingAgentRuntimeHostRetry(
+									session,
+									assembly,
+									options.runtimeHostRetrySettings!,
+									observationPublisher,
+									readCodingAgentSessionOptions(request).automaticRetry !== false,
+								)
+						: undefined,
+					mapCreationError: mapCodingAgentRuntimeSessionCreationError,
+				});
 	const runtimeHostBackend = {
 		createAssembly: (request: RuntimeSessionCreateRequest) => {
 			selectCodingAgentSession(request, agentRuntimeScope.agentId, scenario);

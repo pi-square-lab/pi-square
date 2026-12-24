@@ -160,7 +160,16 @@ export function createDurableProcesses(options: {
 				role: "control",
 				peer: "worker",
 				transport: source.control,
-				required: ["open", "observe", "session.command", "session.view", "control"],
+				required: [
+					"open",
+					"observe",
+					"session.command",
+					"session.view",
+					"control",
+					"session.compact",
+					"session.summarize",
+					"session.cancelWait",
+				],
 				onGap: () => ports.onGap(),
 				onEvent: (e) => ports.onEvent(e),
 			});

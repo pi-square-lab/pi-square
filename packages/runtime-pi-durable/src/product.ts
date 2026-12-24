@@ -157,6 +157,7 @@ export class ProductTurn {
 		requests: readonly (RuntimeTurnPrompt | undefined)[],
 		signal: AbortSignal,
 		createdAt: number,
+		additional?: readonly SessionContextRecord[],
 	) {
 		this.view = undefined;
 		this.frame = undefined;
@@ -261,6 +262,8 @@ export class ProductTurn {
 					...contextMessages({ message: input.message, context: this.preparation.context }),
 				);
 		}
+		if (additional?.length && input)
+			messages.push(...contextMessages({ message: input.message, context: additional }));
 		const transformed =
 			(await snapshot.modelCallContextTransformer?.transform({ ...common, messages }, signal)) ?? messages;
 		const finalized =

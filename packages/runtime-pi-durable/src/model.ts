@@ -188,7 +188,10 @@ export class ModelBridge {
 					payload: prompt,
 					displayText: prompt.text,
 					messageId: prompt.messageId,
-					model: { key: prompt.modelKey, reasoning: prompt.reasoning },
+					model: {
+						...(prompt.modelKey !== undefined && { key: prompt.modelKey }),
+						...(prompt.reasoning !== undefined && { reasoning: prompt.reasoning }),
+					},
 				},
 			};
 			if (host.product) {

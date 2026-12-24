@@ -84,6 +84,10 @@ const promptBudget = 16 * maxPromptBytes;
 let sendingPrompts = 0;
 let executingPrompts = 0;
 
+function pagedInput(method: DurableMethod) {
+	return method === "session.command" || method === "session.summarize";
+}
+
 // 两端都留出查询与控制槽；未结束的业务处理器即使已超时也不能被当作已释放。
 function capacity(method: DurableMethod, standard: number) {
 	switch (method) {
@@ -320,6 +324,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"approval.request",
 				"interaction",
 				"session.command",
+				"session.compact",
+				"session.summarize",
 				"worker.attach",
 				"turn.claim",
 				"turn.verify",
@@ -406,14 +412,14 @@ export function createDurablePeer(options: DurablePeerOptions) {
 					method,
 					params,
 				},
-				method === "model.event" ? maxEventBytes : method === "session.command" ? maxPromptBytes : maxBytes,
+				method === "model.event" ? maxEventBytes : pagedInput(method) ? maxPromptBytes : maxBytes,
 			);
 			const copy = decodeEnvelope(wire);
 			if (copy.type !== "request") throw error("invalid");
 			frame = copy;
 			const size = Buffer.byteLength(wire);
 			if (size > frameLimit(frame, role, peer)) throw error("invalid");
-			if (size > maxBytes && method === "session.command") bytes = size;
+			if (size > maxBytes && pagedInput(method)) bytes = size;
 		} catch {
 			throw error("invalid");
 		}
@@ -576,7 +582,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		if (requestIds.has(requestId)) return reply(frame, { code: "conflict" });
 		if (active >= capacity(method, 64) || requestIds.size >= capacity(method, 4096))
 			return reply(frame, { code: "busy" });
-		const size = method === "session.command" ? Buffer.byteLength(JSON.stringify(frame)) : 0;
+		const size = pagedInput(method) ? Buffer.byteLength(JSON.stringify(frame)) : 0;
 		const bytes = size > maxBytes ? size : 0;
 		if (executingPrompts + bytes > promptBudget) return reply(frame, { code: "busy" });
 		executingPrompts += bytes;
