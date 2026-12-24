@@ -34,6 +34,14 @@ it("搜索仅由窗口主帧发起，重载、崩溃及卸载均取消检索", (
 });
 
 // registerSessionIpc 依赖完整 Electron 宿主；此处只验证进程边界，实际读取和订阅生命周期由 Worker 测试覆盖。
+it("计划模式 IPC 将切换请求交给异步扩展并返回处理结果", () => {
+	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+	const start = source.indexOf("ipcMain.handle(CHANNELS.PLAN_MODE_SET_PERMISSION_MODE");
+	expect(start).toBeGreaterThan(0);
+	const handler = source.slice(start, source.indexOf("\n\t});", start));
+	expect(handler).toContain("return runtime.invokeSessionExtension(sessionId, CODING_AGENT_PERMISSION_MODE_SET");
+});
+
 it("keeps synchronous file history reads out of both preview and live viewer IPC", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
 	const start = source.indexOf("ipcMain.handle(CHANNELS.VIEWER_OPEN");

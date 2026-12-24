@@ -14,6 +14,7 @@ export {
 	bindCodingAgentProjectControls,
 	CODING_AGENT_CHILD_PROJECT_CONTROLS,
 	CODING_AGENT_PROJECT_CONTROLS,
+	projectControlContract,
 } from "../composition/session-lifecycle/managed-project-controls.js";
 export {
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
@@ -60,6 +61,7 @@ export {
 	type CodingAgentPlanStatus,
 	isCodingAgentPermissionMode,
 } from "../features/plan-mode/contracts.js";
+export { renderPlanModeInstructions } from "../features/plan-mode/plan-mode-instructions.js";
 export {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_PLAN_MODE_OBSERVATION,

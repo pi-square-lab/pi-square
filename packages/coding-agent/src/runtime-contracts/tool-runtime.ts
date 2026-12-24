@@ -13,6 +13,8 @@ export interface CodingAgentRuntimeToolRegistration<TInput extends object = Read
 	readonly availabilityPolicy?: "knowledge-runtime";
 	/** 结果投影行为是独立策略，不由展示分类隐式推导。 */
 	readonly resultProjection?: "preserve";
+	/** 仅为受信宿主静态登记的项目文件读取显示声明，不授予直接执行权。 */
+	readonly planModeVisibility?: "project-read";
 }
 
 export type CodingAgentToolActivation =

@@ -1029,7 +1029,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.PLAN_MODE_SET_PERMISSION_MODE, (_event, sessionId: unknown, permissionMode: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		if (!isCodingAgentPermissionMode(permissionMode)) throw new Error("Invalid permission mode");
-		return runtime.invokeSessionExtensionSync(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode });
+		return runtime.invokeSessionExtension(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode });
 	});
 	ipcMain.handle(CHANNELS.GOAL_GET_STATE, (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");

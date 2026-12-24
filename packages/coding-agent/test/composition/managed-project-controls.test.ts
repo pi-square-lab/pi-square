@@ -4,11 +4,15 @@ import { expect, it, onTestFinished } from "vitest";
 import { registerProjectControlOwner } from "../../src/composition/session-lifecycle/managed-project-controls.js";
 import { createCodingAgentBackgroundWorkSessionExtension } from "../../src/execution/background/background-work-session-extension.js";
 import { createCodingAgentGoalSessionExtension } from "../../src/features/goal/goal-session-extension.js";
+import { createCodingAgentPlanModeSessionExtension } from "../../src/features/plan-mode/plan-mode-session-extension.js";
 import { createCodingAgentTodoSessionExtension } from "../../src/features/todo/todo-session-extension.js";
 import {
 	bindCodingAgentProjectControls,
 	CODING_AGENT_CHILD_PROJECT_CONTROLS,
+	CODING_AGENT_GOAL_CREATE,
 	CODING_AGENT_GOAL_STATE_READ,
+	CODING_AGENT_PERMISSION_MODE_SET,
+	CODING_AGENT_PLAN_MODE_STATE_READ,
 	CODING_AGENT_PROJECT_CONTROLS,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
@@ -22,6 +26,7 @@ async function project() {
 	const extensions = await SessionExtensionComposition.create({
 		definitions: [
 			createCodingAgentGoalSessionExtension({ scenario: "project" }),
+			createCodingAgentPlanModeSessionExtension({ scenario: "project", isTodoToolAvailable: () => true }),
 			createCodingAgentTodoSessionExtension({ activation: { mode: "explicit", toolNames: ["todo"] } }),
 			createCodingAgentBackgroundWorkSessionExtension(),
 		],
@@ -105,6 +110,10 @@ it("仅新版本注册原产品子任务令牌，不开放级联中止，旧版�
 		},
 	}).endpoints;
 	expect(CODING_AGENT_PROJECT_CONTROLS.version).toBe("project-controls-v2");
+	for (const endpoint of [legacy, current]) {
+		expect(endpoint.hasEndpoint(CODING_AGENT_PERMISSION_MODE_SET)).toBe(false);
+		await expect(endpoint.invoke(CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" })).rejects.toThrow();
+	}
 	expect(CODING_AGENT_CHILD_PROJECT_CONTROLS.version).not.toBe(CODING_AGENT_PROJECT_CONTROLS.version);
 	expect(legacy.hasEndpoint(CODING_AGENT_SUBAGENTS_READ)).toBe(false);
 	await expect(legacy.invoke(CODING_AGENT_SUBAGENTS_READ, undefined)).rejects.toThrow();
@@ -114,6 +123,18 @@ it("仅新版本注册原产品子任务令牌，不开放级联中止，旧版�
 	await expect(current.invoke(CODING_AGENT_WORK_STOP_ALL, undefined)).rejects.toThrow();
 	await expect(current.invoke(CODING_AGENT_TODO_READ, undefined)).resolves.toEqual([]);
 	await expect(current.invoke(CODING_AGENT_GOAL_STATE_READ, undefined)).resolves.toBeNull();
+});
+
+it("计划开关不启动目标，活跃目标也不可被静默切换为只读", async () => {
+	const { endpoints } = bindCodingAgentProjectControls(await project(), undefined, true);
+	const set = (permissionMode: "default" | "plan") =>
+		endpoints.invoke(CODING_AGENT_PERMISSION_MODE_SET, { permissionMode });
+	await set("plan");
+	await expect(endpoints.invoke(CODING_AGENT_GOAL_CREATE, { objective: "build" })).rejects.toThrow("plan mode");
+	expect(await endpoints.invoke(CODING_AGENT_PLAN_MODE_STATE_READ, undefined)).toEqual({ permissionMode: "plan" });
+	await set("default");
+	await endpoints.invoke(CODING_AGENT_GOAL_CREATE, { objective: "build" });
+	await expect(set("plan")).rejects.toThrow("active goal");
 });
 
 it("拒绝伪造令牌、无效参数和已取消的停止请求；真实停止失败不报告成功", async () => {

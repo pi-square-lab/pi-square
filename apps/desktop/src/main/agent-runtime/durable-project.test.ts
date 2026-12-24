@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model } from "@tengen/ai";
 import type { CodingAgentSandboxAuthorizationDecision } from "@tengen/coding-agent/function-extensions";
+import { CODING_AGENT_PERMISSION_MODE_SET } from "@tengen/coding-agent/session-extensions";
 import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
 import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
@@ -322,6 +323,17 @@ it("目录只读时查看器先订阅再打开受管历史，原写者继续时�
 	expect(errors).toEqual([]);
 }, 30000);
 
+it("本地会话通过异步扩展入口开启和关闭计划模式", async () => {
+	const { runtime, cwd, config } = await setup();
+	const { sessionId } = await runtime.createConversation({ ...config, agentDir: join(cwd, "agent") });
+	for (const permissionMode of ["plan", "default"] as const) {
+		await expect(
+			runtime.invokeSessionExtension(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode }),
+		).resolves.toEqual({ permissionMode });
+		await expect(readDesktopPlanState(runtime, sessionId)).resolves.toEqual({ permissionMode });
+	}
+});
+
 it("受管会话无需本地扩展也可订阅、附着、读取状态、发送并重载历史", async () => {
 	const { runtime, config } = await setup();
 	const id = "family";
@@ -346,7 +358,10 @@ it("受管会话无需本地扩展也可订阅、附着、读取状态、发送�
 		agentMode: "coding",
 		executionMode: "sandbox",
 	});
-	expect(readDesktopPlanState(runtime, id)).toEqual({ permissionMode: "default" });
+	await expect(readDesktopPlanState(runtime, id)).resolves.toEqual({ permissionMode: "default" });
+	await expect(
+		runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" }),
+	).rejects.toThrow("Session extension host is unavailable");
 	const goals = new DesktopGoalController(runtime);
 	await expect(goals.read(id)).resolves.toBeNull();
 	await expect(goals.start(id, "test")).rejects.toThrow("Session extension host is unavailable");

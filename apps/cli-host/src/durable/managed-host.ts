@@ -6,7 +6,12 @@ import {
 	streamSimpleOpenAIResponses,
 } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
-import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
+import {
+	type DurableHandlers,
+	hostModelHandlers,
+	readDurableHostInput,
+	serveDurableHost,
+} from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
 import { listBoundDurableSessions } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
@@ -269,6 +274,27 @@ async function serve(
 				permitsManualChildren(materials) && projectMode(text, session.family)?.historyTree
 					? managedChildren(control, session.revision, dispatch)
 					: undefined;
+			const plan: DurableHandlers = {};
+			if (text?.productDigest && projectMode(text, session.family)?.planMode) {
+				let pending: string | undefined;
+				plan["plan.submit"] = async (ref, ctx) => {
+					if (pending || ref.revision !== session.revision || !ref.plan.trim())
+						throw new Error("Invalid plan review");
+					pending = ref.reviewId;
+					try {
+						const result = await control.request("plan.review", ref, { deadline: ctx.deadline });
+						return pending === ref.reviewId && !ctx.signal.aborted && !control.signal.aborted
+							? result
+							: { decision: "cancelled" };
+					} finally {
+						pending = undefined;
+					}
+				};
+				plan["plan.cancel"] = ({ reviewId }) => {
+					if (pending !== reviewId) return { accepted: false };
+					return control.request("plan.dismiss", { reviewId });
+				};
+			}
 			const handlers = hostModelHandlers(worker, {
 				childStream: children?.childStream,
 				model: bound,
@@ -298,6 +324,7 @@ async function serve(
 				handlers: {
 					...handlers,
 					...children?.handlers,
+					...plan,
 					...(!knowledge && turn?.handlers),
 					...resources,
 					...files?.handlers,

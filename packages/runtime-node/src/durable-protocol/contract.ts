@@ -68,6 +68,14 @@ const childRequest = object({
 	maxTokens: Type.Integer({ minimum: 1, maximum: 2048 }),
 });
 const childCancel = object({ taskId: id });
+const plan = Type.String({ minLength: 1, maxLength: 200000, pattern: "\\S" });
+const planRequest = object({ ...toolTurn, modelKey: id, reviewId: id, plan });
+const planDecision = Type.Union([
+	object({ decision: Type.Literal("approve"), plan: Type.Optional(plan) }),
+	object({ decision: Type.Literal("revise"), feedback: Type.String({ maxLength: 20000 }), plan: Type.Optional(plan) }),
+	object({ decision: Type.Literal("cancelled") }),
+]);
+const planCancel = object({ reviewId: id });
 const jsonObject = Type.Record(Type.String(), json);
 const toolCatalog = object({
 	tools: Type.Array(
@@ -237,6 +245,10 @@ export const methods = {
 	"child.confirm": route("host", "control", childRequest, accepted),
 	"child.cancel": route("worker", "host", childCancel, accepted),
 	"child.dismiss": route("host", "control", childCancel, accepted),
+	"plan.submit": route("worker", "host", planRequest, planDecision),
+	"plan.review": route("host", "control", planRequest, planDecision),
+	"plan.cancel": route("worker", "host", planCancel, accepted),
+	"plan.dismiss": route("host", "control", planCancel, accepted),
 	"turn.claim": route("worker", "host", object(turn), accepted),
 	"turn.release": route("worker", "host", object(turn), accepted),
 	"turn.verify": route(

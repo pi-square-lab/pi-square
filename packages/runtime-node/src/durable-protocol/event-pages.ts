@@ -6,6 +6,7 @@ import {
 	maxEventBytes,
 	maxPromptBytes,
 	modelContextPage,
+	permitted,
 	type RequestFrame,
 } from "./contract.js";
 import { type DurableTransport, decodeEnvelope, decodeWire, encode } from "./transport.js";
@@ -17,7 +18,12 @@ function commandKind(frame: RequestFrame) {
 		: undefined;
 }
 
-export function queueReply(frame: RequestFrame) {
+export function planRequest(method: string) {
+	return method === "plan.submit" || method === "plan.review";
+}
+
+export function pagedReply(frame: RequestFrame) {
+	if (planRequest(frame.method) || frame.method === "session.extension") return true;
 	const kind = commandKind(frame);
 	if (kind === "history") {
 		// 编辑回填的原文与此前入队的长消息同源；其他历史操作仍只允许单帧回执。
@@ -28,7 +34,9 @@ export function queueReply(frame: RequestFrame) {
 }
 
 // 按原方法和方向限制完整信封；分片本身没有方法或执行权。
-export function frameLimit(frame: Frame, from: DurableRole, to: DurableRole, queue = false) {
+export function frameLimit(frame: Frame, from: DurableRole, to: DurableRole, matchedReply = false) {
+	if (frame.type === "response" && matchedReply) return maxEventBytes;
+	if (frame.type === "request" && planRequest(frame.method) && permitted(frame.method, from, to)) return maxEventBytes;
 	if (
 		from === "control" &&
 		to === "worker" &&
@@ -36,8 +44,7 @@ export function frameLimit(frame: Frame, from: DurableRole, to: DurableRole, que
 		(commandKind(frame) === "prompt" || frame.method === "session.summarize")
 	)
 		return maxPromptBytes;
-	if (from === "worker" && to === "control" && (frame.type === "event" || (queue && frame.type === "response")))
-		return maxEventBytes;
+	if (from === "worker" && to === "control" && frame.type === "event") return maxEventBytes;
 	if (from === "host" && to === "worker" && frame.type === "request" && frame.method === "model.event")
 		return maxEventBytes;
 	return maxBytes;
@@ -53,9 +60,9 @@ export function sendFrame(
 	frame: Frame,
 	from: DurableRole,
 	to: DurableRole,
-	queue = false,
+	matchedReply = false,
 ) {
-	const limit = frameLimit(frame, from, to, queue);
+	const limit = frameLimit(frame, from, to, matchedReply);
 	const wire = encode(frame, limit);
 	const total = Buffer.byteLength(wire);
 	if (total <= maxBytes) return transport.send(wire);
@@ -80,7 +87,7 @@ export class EventPages {
 		private readonly from: DurableRole,
 		private readonly to: DurableRole,
 		private readonly expire: () => void,
-		private readonly acceptsQueueReply: (frame: Extract<Frame, { type: "response" }>) => boolean,
+		private readonly acceptsPagedReply: (frame: Extract<Frame, { type: "response" }>) => boolean,
 	) {}
 
 	clear() {
@@ -96,15 +103,12 @@ export class EventPages {
 			if (this.pending) throw new Error("Interrupted event");
 			return frame;
 		}
+		// 计划经 Host 双向传输；控制端到 Worker 仍只拆提示词。完整方法和交换身份在重组后核实。
 		if (
 			!ready ||
 			frame.family !== family ||
 			frame.epoch !== epoch ||
-			!(
-				(this.from === "host" && this.to === "worker") ||
-				(this.from === "worker" && this.to === "control") ||
-				(this.from === "control" && this.to === "worker" && frame.total <= maxPromptBytes)
-			)
+			(this.from === "control" && this.to === "worker" && frame.total > maxPromptBytes)
 		)
 			throw new Error("Unexpected event page");
 		const { offset, total } = frame;
@@ -130,8 +134,8 @@ export class EventPages {
 		try {
 			if (digest(current.bytes) !== current.digest) throw new Error("Corrupt event");
 			const result = decodeEnvelope(new TextDecoder("utf-8", { fatal: true }).decode(current.bytes));
-			const queue = result.type === "response" && this.acceptsQueueReply(result);
-			if (total > frameLimit(result, this.from, this.to, queue)) throw new Error("Invalid paged envelope");
+			const matchedReply = result.type === "response" && this.acceptsPagedReply(result);
+			if (total > frameLimit(result, this.from, this.to, matchedReply)) throw new Error("Invalid paged envelope");
 			return result;
 		} finally {
 			this.clear();

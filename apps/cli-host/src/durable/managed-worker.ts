@@ -2,10 +2,7 @@ import { join } from "node:path";
 import type { StreamFunction } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
-import {
-	CODING_AGENT_CHILD_PROJECT_CONTROLS,
-	CODING_AGENT_PROJECT_CONTROLS,
-} from "@tengen/coding-agent/session-extensions";
+import { projectControlContract } from "@tengen/coding-agent/session-extensions";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
 import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
 import {
@@ -161,12 +158,12 @@ export function createManagedWorker(
 	const manual = permitsManualChildren(batch);
 	return {
 		resolveScope,
-		sessionExtensions: ({ family }) =>
-			text?.productDigest && projectMode(text, family)?.historyTree
-				? manual
-					? CODING_AGENT_CHILD_PROJECT_CONTROLS
-					: CODING_AGENT_PROJECT_CONTROLS
-				: undefined,
+		sessionExtensions: ({ family }) => {
+			const project = projectMode(text, family);
+			return text?.productDigest && project?.historyTree
+				? projectControlContract(manual, project.planMode)
+				: undefined;
+		},
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
@@ -249,6 +246,7 @@ export function createManagedWorker(
 					model,
 					agentMode: project?.mode ?? "work",
 					historyTree: project?.historyTree,
+					planMode: !!text.productDigest && !!project?.planMode,
 					childStream: manual && project?.historyTree ? (ticket) => transport.bind(host, ticket) : undefined,
 					productContext:
 						project?.historyTree && batch && "productContext" in batch ? batch.productContext : undefined,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -19,10 +20,7 @@ import {
 } from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
-import {
-	CODING_AGENT_CHILD_PROJECT_CONTROLS,
-	CODING_AGENT_PROJECT_CONTROLS,
-} from "@tengen/coding-agent/session-extensions";
+import { projectControlContract } from "@tengen/coding-agent/session-extensions";
 import { sha256Hex } from "@tengen/remote-control";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
@@ -32,6 +30,7 @@ import {
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
+import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { mainT } from "../i18n/index.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
@@ -401,6 +400,57 @@ export function createManagedDesktopProject(
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers };
+			if (desktopText?.productContext) {
+				const pending = new WeakMap<AbortSignal, { id: string; cancel: AbortController }>();
+				handlers["plan.dismiss"] = ({ reviewId }, { connection }) => {
+					const review = connection && pending.get(connection);
+					if (review?.id !== reviewId) return { accepted: false };
+					review.cancel.abort();
+					return { accepted: true };
+				};
+				handlers["plan.review"] = async (ref, ctx) => {
+					const { family, connection } = ctx;
+					const scope = binding.resolveScope(family);
+					if (
+						!connection ||
+						!scope ||
+						pending.has(connection) ||
+						ref.revision !== revision ||
+						!binding.hasPlanMode(family) ||
+						!ref.plan.trim()
+					)
+						return { decision: "cancelled" };
+					const cancel = new AbortController();
+					const signal = AbortSignal.any([
+						connection,
+						ctx.signal,
+						cancel.signal,
+						closing.signal,
+						binding.leaseSignal(scope),
+					]);
+					const current = async () =>
+						!signal.aborted &&
+						canAccessDurable(family) &&
+						(await group.matchesTurn(family, connection, ref.turnId, ref.modelKey)) &&
+						!signal.aborted;
+					pending.set(connection, { id: ref.reviewId, cancel });
+					try {
+						desktopText.verify();
+						if (!(await current())) return { decision: "cancelled" };
+						// 面板 ID 只在 Main 生成，不能让另一个会话覆盖待批请求。
+						const result = await getDesktopPlanReviewBroker().handle(
+							{ requestId: randomUUID(), sessionId: family, plan: ref.plan },
+							signal,
+						);
+						if (result.decision === "cancelled" || !(await current())) return { decision: "cancelled" };
+						desktopText.verify();
+						return result;
+					} finally {
+						cancel.abort();
+						pending.delete(connection);
+					}
+				};
+			}
 			if (manual && desktopText?.confirmOperation) {
 				const confirm = desktopText.confirmOperation;
 				const approvals = new WeakMap<AbortSignal, { id: string; cancel: AbortController }>();
@@ -528,9 +578,7 @@ export function createManagedDesktopProject(
 				leaseSignal: binding.leaseSignal,
 				sessionExtensions: ({ family }) =>
 					binding.hasProductContext(family) && canAccessDurable(family)
-						? manual
-							? CODING_AGENT_CHILD_PROJECT_CONTROLS
-							: CODING_AGENT_PROJECT_CONTROLS
+						? projectControlContract(!!manual, binding.hasPlanMode(family))
 						: undefined,
 				host: { entry: join(entries, "text-host.mjs"), args: binding.args },
 				worker: { entry: join(entries, "text-worker.mjs"), args: binding.args },

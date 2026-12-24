@@ -8,7 +8,7 @@ import {
 	compileSystemPromptDraft,
 	createTurnToolDisclosure,
 } from "@tengen/coding-agent/model-context";
-import { isGoalInstruction } from "@tengen/coding-agent/session-extensions";
+import { isGoalInstruction, renderPlanModeInstructions } from "@tengen/coding-agent/session-extensions";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { DurableProcessScope } from "@tengen/runtime-node/durable";
 import { z } from "zod";
@@ -689,12 +689,18 @@ export function textBinding(
 		codingDigest: binding.codingDigest,
 		hasProductContext: (family: string) =>
 			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.historyTree,
+		hasPlanMode: (family: string) =>
+			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.planMode,
 		modeFor: (id: string) => projectFamily(root, id, binding.codingDigest)?.mode ?? ("work" as const),
 		issueFamily: projectLease
 			? (mode: "work" | "coding" = "work") => {
 					projectLease.throwIfAborted();
 					if (mode === "coding" && !binding.codingDigest) throw new Error("Missing coding authorization");
-					return issueProjectFamily(root, mode === "coding" ? binding.codingDigest : undefined);
+					return issueProjectFamily(
+						root,
+						mode === "coding" ? binding.codingDigest : undefined,
+						!!binding.productDigest,
+					);
 				}
 			: undefined,
 		outputs,
@@ -1032,11 +1038,12 @@ export function projectContextFiles(cwd: string, context?: z.infer<typeof produc
 	return context?.instructions === undefined ? [] : [{ path: join(cwd, "AGENTS.md"), content: context.instructions }];
 }
 
-// 重新编译获批的静态部分，而非信任对端提供的任意系统正文。目标块只接受产品模板。
+// 重新编译获批的静态部分，目标和计划块只接受对应的产品模板。
 function productPrompt(
 	context: Context,
 	cwd: string,
 	mode: "work" | "coding",
+	planMode: boolean,
 	materials?: ReturnType<typeof readBatchMaterials>,
 ) {
 	if (!materials || !("productContext" in materials) || !materials.productContext || !context.systemPrompt)
@@ -1052,7 +1059,8 @@ function productPrompt(
 	});
 	const { content, promptCacheBlocks } = compileSystemPromptDraft(draft);
 	const actual = context.systemPrompt;
-	if (actual === content) return true;
+	const canSubmitPlan = selected.some((t) => t.name === "exit_plan_mode");
+	if (actual === content) return !canSubmitPlan;
 	const footer = promptCacheBlocks.find((b) => b.id === "core.footer");
 	if (
 		!footer ||
@@ -1061,7 +1069,11 @@ function productPrompt(
 		!actual.endsWith(content.slice(footer.start - 2))
 	)
 		return false;
-	return isGoalInstruction(actual.slice(footer.start, actual.length - footer.length - 2));
+	const feature = actual.slice(footer.start, actual.length - footer.length - 2);
+	return (
+		(planMode && canSubmitPlan && feature === renderPlanModeInstructions({ canSubmitPlan })) ||
+		(!canSubmitPlan && isGoalInstruction(feature))
+	);
 }
 
 export function assertTextContext(
@@ -1080,6 +1092,7 @@ export function assertTextContext(
 		(full &&
 			(name === "get_goal" ||
 				name === "update_goal" ||
+				(project?.planMode && name === "exit_plan_mode") ||
 				name === "todo" ||
 				(name === "subagent_master" && permitsManualChildren(materials)))) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
@@ -1102,7 +1115,10 @@ export function assertTextContext(
 		const modeOnly = (context.systemPrompt ? digest(context.systemPrompt) : undefined) === expected;
 		if (!full) return modeOnly;
 		// 产品摘要任务不携带工具和额外上下文，沿用原先的模式指令摘要。
-		return (!names.length && modeOnly) || productPrompt(context, binding.scope.cwd, project.mode, materials);
+		return (
+			(!names.length && modeOnly) ||
+			productPrompt(context, binding.scope.cwd, project.mode, project.planMode, materials)
+		);
 	}
 	if (
 		!authorizedPrompt() ||

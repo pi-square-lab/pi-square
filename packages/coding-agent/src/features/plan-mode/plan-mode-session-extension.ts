@@ -1,4 +1,5 @@
 import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
+import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import {
 	defineSessionExtensionService,
 	optionalSessionExtensionFunction,
@@ -26,6 +27,8 @@ import { createExitPlanModeTool } from "./tool/index.js";
 export interface CodingAgentPlanModeExtensionRuntime {
 	readPermissionMode(): CodingAgentPlanModeState["permissionMode"];
 	bindForTurn(): PlanModeTurnBinding;
+	flushCurrent(): Promise<void>;
+	readonly reviewTool?: RuntimeToolDefinition;
 }
 
 export const CODING_AGENT_PLAN_MODE_RUNTIME = defineSessionExtensionService<CodingAgentPlanModeExtensionRuntime>(
@@ -69,6 +72,8 @@ export function createCodingAgentPlanModeSessionExtension(
 			});
 			const service: CodingAgentPlanModeExtensionRuntime = {
 				readPermissionMode: () => runtime.readPermissionMode(),
+				flushCurrent: () => runtime.flushCurrent(),
+				reviewTool: exitTool,
 				bindForTurn: () => runtime.bindForTurn(),
 			};
 			return {

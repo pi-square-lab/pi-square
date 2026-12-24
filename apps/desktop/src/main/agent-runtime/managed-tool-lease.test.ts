@@ -89,6 +89,7 @@ function project() {
 						{ ...tool, name: "requires_history", context: { conversation: "messages" } },
 						{ ...tool, name: "requires_card", rendersCard: true },
 						{ ...tool, name: "update_goal" },
+						{ ...tool, name: "exit_plan_mode" },
 						{ ...tool, name: "needs", requires: ["knowledge"] },
 					],
 					toolPolicyContributions: [{ pluginId: "books", deny: ["denied"] }],

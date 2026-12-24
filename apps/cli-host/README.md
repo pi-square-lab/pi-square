@@ -92,7 +92,7 @@ done
 
 ### Desktop 共存版项目窗口
 
-本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
+本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份；另行启用项目上下文的新会话分别使用支持计划权限的 `p3-`、`p3c-`，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
 受信组合根可以在另行确认后为新项目族提供 `productContext`。它不来自命令行、模型或普通 RPC。Host 与 Worker 使用同一份私有材料核对产品指令，只在该范围内协商目标控制和内部启动，不从已有文本权限推导。缺少材料、版本不符或不匹配的旧库均拒绝。
 

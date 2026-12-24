@@ -39,6 +39,7 @@ export class CodingAgentPlanModeRuntime {
 	private persistenceTail: Promise<void> = Promise.resolve();
 	private latestPersistence: Promise<void> = Promise.resolve();
 	private activeTurn = false;
+	private writing = 0;
 
 	constructor(private readonly options: CodingAgentPlanModeRuntimeOptions) {}
 
@@ -92,7 +93,7 @@ export class CodingAgentPlanModeRuntime {
 
 	onDocumentChanged(document: ConversationDocument): void {
 		// Turn 内的改动要等 toolResult 或 Turn 结束才落盘；此时回灌旧快照会撤销刚发生的审批。
-		if (this.pendingSnapshots.length > 0) return;
+		if (this.pendingSnapshots.length > 0 || this.writing) return;
 		this.restore(latestPlanModeSnapshot(document) ?? DEFAULT_STATE);
 	}
 
@@ -111,6 +112,11 @@ export class CodingAgentPlanModeRuntime {
 			this.schedulePendingSnapshots();
 			await this.latestPersistence;
 		}
+	}
+
+	async flushCurrent() {
+		this.schedulePendingSnapshots();
+		await this.latestPersistence;
 	}
 
 	async dispose(): Promise<void> {
@@ -147,14 +153,19 @@ export class CodingAgentPlanModeRuntime {
 		// 同一批里只有最后一个快照有意义：恢复时只读最新一条。
 		const snapshot = this.pendingSnapshots.splice(0).at(-1);
 		if (!snapshot) return;
-		const operation = this.persistenceTail.then(() =>
-			context.appendCustomEntry({
-				entryId: this.options.createEntryId(),
-				customType: PLAN_MODE_SNAPSHOT_TYPE,
-				data: snapshot,
-				timestamp: new Date(this.options.now()).toISOString(),
-			}),
-		);
+		this.writing++;
+		const operation = this.persistenceTail
+			.then(() =>
+				context.appendCustomEntry({
+					entryId: this.options.createEntryId(),
+					customType: PLAN_MODE_SNAPSHOT_TYPE,
+					data: snapshot,
+					timestamp: new Date(this.options.now()).toISOString(),
+				}),
+			)
+			.finally(() => {
+				this.writing--;
+			});
 		this.latestPersistence = operation;
 		this.persistenceTail = operation.catch(() => undefined);
 	}

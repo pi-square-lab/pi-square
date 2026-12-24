@@ -161,6 +161,116 @@ it("子任务经 Host 逐项确认；拒绝不发票据，排空后仍可撤回�
 	expect(await worker.request("child.cancel", { taskId: task.taskId })).toEqual({ accepted: true });
 });
 
+it("计划只由 Worker 经 Host 提交；严格校验决定、无缓存，排空后仅允许撤回", async () => {
+	const [a, b] = createDurableLoopback();
+	const [c, d] = createDurableLoopback();
+	const review = { reviewId: "one" };
+	const plan = { ...review, turnId: "pi:turn:1", revision: "v1", modelKey: "offline/local", plan: "第一版" };
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"plan.review": ({ plan }) => {
+				if (plan === "越界") return { decision: "revise", feedback: "x".repeat(20001) };
+				if (plan === "超长") return { decision: "approve", plan: "x".repeat(200001) };
+				if (plan === "混用") return { decision: "cancelled", plan };
+				if (plan === "第一版") return { decision: "revise", feedback: "明确边界" };
+				if (plan === "定稿") return { decision: "approve" };
+				return { decision: "cancelled" };
+			},
+			"plan.dismiss": ({ reviewId }) => ({ accepted: reviewId === review.reviewId }),
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	const service = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: c,
+		handlers: {
+			"plan.submit": (request) => host.request("plan.review", request),
+			"plan.cancel": (request) => host.request("plan.dismiss", request),
+		},
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: d });
+	onTestFinished(() => {
+		control.close();
+		service.close();
+	});
+	await Promise.all([host.connect(), worker.connect()]);
+	await expect(worker.request("plan.review", plan)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("plan.submit", plan)).rejects.toMatchObject({ code: "forbidden" });
+	const key = { requestId: "cached" };
+	await expect(worker.request("plan.submit", plan, key)).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("plan.review", plan, key)).rejects.toMatchObject({ code: "invalid" });
+	await expect(worker.request("plan.cancel", review, key)).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("plan.dismiss", review, key)).rejects.toMatchObject({ code: "invalid" });
+	for (const extra of [
+		{ plan: "" },
+		{ plan: " \n" },
+		{ plan: "x".repeat(200001) },
+		{ turnId: "invalid" },
+		{ decision: "approve" },
+	]) {
+		await expect(worker.request("plan.submit", { ...plan, ...extra })).rejects.toMatchObject({ code: "invalid" });
+	}
+	for (const text of ["越界", "超长", "混用"]) {
+		await expect(host.request("plan.review", { ...plan, plan: text })).rejects.toMatchObject({ code: "invalid" });
+	}
+	expect(await worker.request("plan.submit", plan)).toEqual({ decision: "revise", feedback: "明确边界" });
+	expect(await worker.request("plan.submit", { ...plan, plan: "定稿" })).toEqual({ decision: "approve" });
+	expect(await worker.request("plan.submit", { ...plan, plan: "关闭" })).toEqual({ decision: "cancelled" });
+	await control.request("drain", {});
+	await expect(host.request("plan.review", plan)).rejects.toMatchObject({ code: "not_ready" });
+	await expect(worker.request("plan.cancel", plan)).rejects.toMatchObject({ code: "invalid" });
+	expect(await worker.request("plan.cancel", review)).toEqual({ accepted: true });
+	expect(await worker.request("plan.cancel", { reviewId: "other" })).toEqual({ accepted: false });
+});
+
+it("计划等待审批时关闭原连接，撤销处理器且不交付迟到的批准", async () => {
+	const [a, b] = createDurableLoopback();
+	let show!: (signal: AbortSignal) => void;
+	let approve!: () => void;
+	const shown = new Promise<AbortSignal>((resolve) => {
+		show = resolve;
+	});
+	const approved = new Promise<{ decision: "approve" }>((resolve) => {
+		approve = () => resolve({ decision: "approve" });
+	});
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"plan.review": (_, context) => {
+				show(context.signal);
+				return approved;
+			},
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => {
+		control.close();
+		approve();
+	});
+	await host.connect();
+	const review = host.request("plan.review", {
+		turnId: "pi:turn:1",
+		revision: "v1",
+		modelKey: "offline/local",
+		reviewId: "one",
+		plan: "检查",
+	});
+	const signal = await shown;
+	host.close();
+	approve();
+	await expect(review).rejects.toMatchObject({ code: "disconnected" });
+	expect(signal.aborted).toBe(true);
+});
+
 it("一次性审批绑定 Host 核实的参数预览，不能换参、删减或重复批准", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

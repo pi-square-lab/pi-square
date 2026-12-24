@@ -146,6 +146,8 @@ export function sessionRegistry(session: DurableSession) {
 			name: toolName,
 			description: definition.description,
 			parameters: definition.inputSchema,
+			// 用户编辑稿和反馈是下一步的执行依据，不能按普通工具的 50 KiB / 2000 行裁剪。
+			...(definition.preserveInteraction === true && { outputLimits: { maxBytes: 1024 * 1024, maxLines: 230000 } }),
 			replay: "unsafe",
 			executionMode: definition.supportsParallelToolCalls ? "parallel" : "sequential",
 			async execute(args, api, context) {

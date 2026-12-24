@@ -23,7 +23,7 @@ import {
 	summaries,
 	validReply,
 } from "./contract.js";
-import { EventPages, frameLimit, queueReply, sendFrame } from "./event-pages.js";
+import { EventPages, frameLimit, pagedReply, planRequest, sendFrame } from "./event-pages.js";
 import { DurableStream, type StreamConsumer } from "./stream.js";
 import { type DurableTransport, decodeEnvelope, encode, isJson } from "./transport.js";
 
@@ -85,7 +85,7 @@ let sendingPrompts = 0;
 let executingPrompts = 0;
 
 function pagedInput(method: DurableMethod) {
-	return method === "session.command" || method === "session.summarize";
+	return method === "session.command" || method === "session.summarize" || planRequest(method);
 }
 
 // 两端都留出查询与控制槽；未结束的业务处理器即使已超时也不能被当作已释放。
@@ -105,6 +105,8 @@ function capacity(method: DurableMethod, standard: number) {
 		case "tools.cancel":
 		case "child.cancel":
 		case "child.dismiss":
+		case "plan.cancel":
+		case "plan.dismiss":
 		case "session.release":
 		case "model.abort":
 		case "operation.cancel":
@@ -172,16 +174,16 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	};
 	const connection = new AbortController();
 	const pending = new Map<string, Pending>();
-	// 传输截止可能落在两片之间；只记过期交换身份，不保留草稿，也不交付迟到结果。
-	const expiredQueue = new Map<string, Pick<RequestFrame, "requestId" | "executionId">>();
+	// 传输截止可能落在两片之间；只记过期交换身份，不保留正文，也不交付迟到结果。
+	const expiredReplies = new Map<string, Pick<RequestFrame, "requestId" | "executionId">>();
 	const pages = new EventPages(
 		peer,
 		role,
 		() => close("expired"),
 		(response) => {
-			const expired = expiredQueue.get(response.exchange);
+			const expired = expiredReplies.get(response.exchange);
 			if (expired?.requestId === response.requestId && expired.executionId === response.executionId) {
-				expiredQueue.delete(response.exchange);
+				expiredReplies.delete(response.exchange);
 				return true;
 			}
 			const request = pending.get(response.requestId)?.frame;
@@ -189,7 +191,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				!!request &&
 				request.exchange === response.exchange &&
 				request.executionId === response.executionId &&
-				queueReply(request)
+				pagedReply(request)
 			);
 		},
 	);
@@ -244,7 +246,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			item.reject(stopped);
 		}
 		pending.clear();
-		expiredQueue.clear();
+		expiredReplies.clear();
 		requests.clear();
 		requestIds.clear();
 		approvalIds.clear();
@@ -253,10 +255,10 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		transport.close();
 	}
 
-	function send(frame: Frame, queue = false) {
+	function send(frame: Frame, matchedReply = false) {
 		if (stopped) return;
 		try {
-			sendFrame(transport, frame, role, peer, queue);
+			sendFrame(transport, frame, role, peer, matchedReply);
 		} catch {
 			close("disconnected");
 		}
@@ -339,6 +341,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"tools.invoke",
 				"child.authorize",
 				"child.confirm",
+				"plan.submit",
+				"plan.review",
 				"turn.claim",
 				"turn.verify",
 				"turn.hook",
@@ -375,6 +379,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			// 目录、执行参数和结果只在本次交换中交付；跨请求去重仍以原操作收据为准。
 			method.startsWith("tools.") ||
 			method.startsWith("child.") ||
+			method.startsWith("plan.") ||
 			method === "turn.hook" ||
 			method === "turn.cancelHook" ||
 			method === "turn.resolve" ||
@@ -427,7 +432,11 @@ export function createDurablePeer(options: DurablePeerOptions) {
 					method,
 					params,
 				},
-				method === "model.event" ? maxEventBytes : pagedInput(method) ? maxPromptBytes : maxBytes,
+				method === "model.event" || planRequest(method)
+					? maxEventBytes
+					: pagedInput(method)
+						? maxPromptBytes
+						: maxBytes,
 			);
 			const copy = decodeEnvelope(wire);
 			if (copy.type !== "request") throw error("invalid");
@@ -450,12 +459,12 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		const result = new Promise<DurableJson>((resolve, reject) => {
 			const timer = setTimeout(() => {
 				pending.delete(requestId);
-				if (queueReply(frame)) {
-					if (expiredQueue.size >= 256) {
-						const oldest = expiredQueue.keys().next().value;
-						if (oldest) expiredQueue.delete(oldest);
+				if (pagedReply(frame)) {
+					if (expiredReplies.size >= 256) {
+						const oldest = expiredReplies.keys().next().value;
+						if (oldest) expiredReplies.delete(oldest);
 					}
-					expiredQueue.set(frame.exchange, { requestId, executionId });
+					expiredReplies.set(frame.exchange, { requestId, executionId });
 				}
 				reject(error("expired"));
 			}, deadline - Date.now());
@@ -522,7 +531,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		if ("code" in outcome) {
 			const { code, source, retryable, message } = error(outcome.code);
 			send({ ...correlation, type: "failure", error: { code, source, retryable, summary: message } });
-		} else send({ ...correlation, type: "response", result: outcome.result }, queueReply(frame));
+		} else send({ ...correlation, type: "response", result: outcome.result }, pagedReply(frame));
 	}
 
 	function incoming(frame: RequestFrame) {
@@ -540,6 +549,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			if (frame.observeOrder <= observeOrder) return reply(frame, { code: "revoked" });
 			observeOrder = frame.observeOrder;
 		}
+		const size = pagedInput(method) ? Buffer.byteLength(JSON.stringify(frame)) : 0;
+		const bytes = size > maxBytes ? size : 0;
 		if (dataMethod(method) || (leaseMethod(method) && requestId.startsWith("$data:"))) {
 			const sequence = Number(requestId.slice(6));
 			if (!Number.isSafeInteger(sequence) || sequence <= receivedData || requestId !== `$data:${sequence}`)
@@ -554,9 +565,12 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				});
 				return;
 			}
-			if (active >= capacity(method, 64)) return reply(frame, { code: "busy" });
+			if (active >= capacity(method, 64) || executingPrompts + bytes > promptBudget)
+				return reply(frame, { code: "busy" });
+			executingPrompts += bytes;
 			active++;
 			void dispatch(frame, method).then((value) => {
+				executingPrompts -= bytes;
 				active--;
 				reply(frame, value);
 			});
@@ -597,8 +611,6 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		if (requestIds.has(requestId)) return reply(frame, { code: "conflict" });
 		if (active >= capacity(method, 64) || requestIds.size >= capacity(method, 4096))
 			return reply(frame, { code: "busy" });
-		const size = pagedInput(method) ? Buffer.byteLength(JSON.stringify(frame)) : 0;
-		const bytes = size > maxBytes ? size : 0;
 		if (executingPrompts + bytes > promptBudget) return reply(frame, { code: "busy" });
 		executingPrompts += bytes;
 		requestIds.add(requestId);
@@ -612,11 +624,11 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			executingPrompts -= bytes;
 			active--;
 		});
-		const entry = { hash, outcome, pendingLarge: bytes > 0 || queueReply(frame) };
+		const entry = { hash, outcome, pendingLarge: bytes > 0 || pagedReply(frame) };
 		requests.set(requestId, entry);
 		void outcome.then((value) => {
 			entry.pendingLarge = false;
-			// 大草稿不进入长期回执缓存；保留原键墓碑，丢失回执不能再次撤回。
+			// 超帧结果不进入长期回执缓存；保留原键墓碑，丢失回执不能再次执行。
 			if ("result" in value && value.large) requests.delete(requestId);
 			reply(frame, value);
 		});
@@ -684,12 +696,12 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				);
 				if (code) return { code };
 			}
-			const queue = queueReply(frame);
-			const encoded = encode(result, queue ? maxEventBytes : maxBytes);
+			const pageable = pagedReply(frame);
+			const encoded = encode(result, pageable ? maxEventBytes : maxBytes);
 			const copy: DurableJson = JSON.parse(encoded);
 			// 正文可能刚好落在单帧内，完整回执却已需要拆片。按实际关联字段预检再缓存。
 			const large =
-				queue &&
+				pageable &&
 				Buffer.byteLength(
 					encode(
 						{

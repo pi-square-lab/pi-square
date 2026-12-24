@@ -5,6 +5,7 @@ import {
 	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionSelection,
 } from "@tengen/coding-agent/composition";
+import { CODING_AGENT_PLAN_REVIEW_FUNCTION } from "@tengen/coding-agent/function-extensions";
 import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
 import { bindCodingAgentProjectControls } from "@tengen/coding-agent/session-extensions";
@@ -15,6 +16,7 @@ import {
 	type RuntimeToolDefinition,
 	type ToolPolicy,
 } from "@tengen/runtime-core/kernel";
+import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
 import { createBackgroundCommandService } from "@tengen/runtime-node/coding";
 import {
 	type DurableParams,
@@ -35,6 +37,7 @@ import { reviewerInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
 import {
 	automationIdentity,
+	inputTool,
 	interactiveSkillInput,
 	projectContextFiles,
 	type projectTools,
@@ -54,6 +57,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	instructions: string;
 	agentMode: "coding" | "work";
 	historyTree?: true;
+	planMode: boolean;
 	productContext?: { instructions?: string };
 	dispatch: StreamFunction;
 	childStream?(ticket: string): StreamFunction;
@@ -97,7 +101,7 @@ async function bindDynamicTools(
 			!owner.trim() ||
 			definitions.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
-			["subagent_master", "get_goal", "create_goal", "update_goal", "todo"].includes(name)
+			["subagent_master", "get_goal", "create_goal", "update_goal", "todo", "exit_plan_mode"].includes(name)
 		)
 			throw new Error("Invalid project tool declaration");
 		const target = `desktop:${version}`;
@@ -181,6 +185,7 @@ export function projectWorker(
 		reservedOutputTokens: selected.maxTokens,
 	});
 	const modelKey = `${model.provider}/${model.id}`;
+	const reviews = options.planMode ? new SessionExtensionFunctionRegistry() : undefined;
 	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
 	let rows: readonly ManualChildRow[] = [];
 	let stop: (ids: readonly string[]) => Promise<void> = unavailable;
@@ -233,9 +238,22 @@ export function projectWorker(
 				controls = bindCodingAgentProjectControls(
 					extensionHost,
 					manualChildren ? { read: () => rows, stop: (ids) => stop(ids) } : undefined,
+					options.planMode,
 				);
 			}
 			const controlTools = new Map(controls?.tools.map((tool) => [tool.name, tool]));
+			const reviewTool = controls?.reviewTool;
+			const reviewDeclaration = reviewTool
+				? [
+						{
+							name: reviewTool.name,
+							description: reviewTool.description,
+							inputSchema: reviewTool.inputSchema,
+							preserveInteraction: true as const,
+						},
+					]
+				: [];
+			const planRevision = `plan:${revision}`;
 			return {
 				acceptsPrompt(input) {
 					if (selectable && (!input.modelKey || !catalog.has(input.modelKey))) return false;
@@ -257,7 +275,9 @@ export function projectWorker(
 				async restore(reference) {
 					// 恢复只为已核实的旧操作交付结果，不重新领取授权或执行产品 Hook。
 					const selected = catalog.get(reference.model);
-					if (dynamic || !tools.size || reference.snapshot !== revision || !selected) return unavailable();
+					const planning = reference.snapshot === planRevision && !!reviewTool;
+					if (dynamic || !tools.size || (!planning && reference.snapshot !== revision) || !selected)
+						return unavailable();
 					return {
 						modelBinding: await modelRuntime.bind({
 							sessionId,
@@ -267,9 +287,9 @@ export function projectWorker(
 							request: { payload: {}, displayText: "", model: { key: reference.model } },
 						}),
 						isolateInput: true,
-						catalog: [...definitions.values(), ...controlTools.values()],
+						catalog: [...definitions.values(), ...controlTools.values(), ...(planning ? reviewDeclaration : [])],
 						snapshot: {
-							id: revision,
+							id: reference.snapshot,
 							...budget(selected),
 							tools: definitions,
 							instructions: modeInstructions,
@@ -297,6 +317,7 @@ export function projectWorker(
 						revision,
 					};
 					if (dynamic && claim) throw new Error("Unexpected dynamic automation");
+					const plan = controls?.bindPlan();
 					const lease = await acquireTurn(context);
 					const resources = new InitializationRollbackScope();
 					resources.defer({ id: "product", rollback: () => lease.release() });
@@ -304,33 +325,78 @@ export function projectWorker(
 						const actual = lease.modelBinding.model;
 						const selected = catalog.get(`${actual.provider}/${actual.id}`);
 						if (!selected) return unavailable();
-						const bound = dynamic
-							? await bindDynamicTools(
-									host,
-									resources,
-									{ turnId, modelKey: `${selected.provider}/${selected.id}`, revision },
-									context.signal,
-									options.registerTools,
+						const planning = plan?.isPlanActive();
+						const review = planning && reviews && reviewTool;
+						if (review && reviews) {
+							const unregister = reviews.register(CODING_AGENT_PLAN_REVIEW_FUNCTION, async (request, signal) => {
+								if (
+									!plan?.isPlanActive() ||
+									request.sessionId !== sessionId ||
+									signal.aborted ||
+									request.plan.length > 200000
 								)
-							: undefined;
+									throw new Error("Invalid project plan");
+								const reviewId = request.requestId;
+								const cancel = () => {
+									void host.request("plan.cancel", { reviewId }).catch(() => host.close());
+								};
+								signal.addEventListener("abort", cancel, { once: true });
+								try {
+									const result = await host.request(
+										"plan.submit",
+										{
+											reviewId,
+											revision,
+											turnId,
+											modelKey: `${selected.provider}/${selected.id}`,
+											plan: request.plan,
+										},
+										{ deadline: Date.now() + 30 * 60_000 },
+									);
+									return !signal.aborted && !host.signal.aborted && plan.isPlanActive()
+										? result
+										: { decision: "cancelled" };
+								} finally {
+									signal.removeEventListener("abort", cancel);
+								}
+							});
+							resources.defer({ id: "plan-review", rollback: unregister });
+						}
+						const bound =
+							dynamic && !planning
+								? await bindDynamicTools(
+										host,
+										resources,
+										{ turnId, modelKey: `${selected.provider}/${selected.id}`, revision },
+										context.signal,
+										options.registerTools,
+									)
+								: undefined;
 						const turnTools = bound ? new Map([...definitions, ...bound.definitions]) : definitions;
 						const composer = lease.snapshot.modelCallFrameComposer;
 						if (!composer) throw new Error("Missing product frame composer");
-						const toolPolicy: ToolPolicy = bound
-							? {
-									async authorize(call, signal) {
-										return (
-											!signal.aborted &&
-											call.sessionId === sessionId &&
-											call.turnId === turnId &&
-											(turnTools.has(call.toolName) || controlTools.has(call.toolName)) &&
-											lease.snapshot.toolPolicy.authorize(call, signal)
-										);
-									},
-								}
-							: lease.snapshot.toolPolicy;
+						const toolPolicy: ToolPolicy =
+							bound || planning
+								? {
+										async authorize(call, signal) {
+											return (
+												!signal.aborted &&
+												call.sessionId === sessionId &&
+												call.turnId === turnId &&
+												(!plan?.isPlanActive() ||
+													call.toolName === "todo" ||
+													call.toolName === "exit_plan_mode" ||
+													(!!files && call.toolName === inputTool(0))) &&
+												(turnTools.has(call.toolName) ||
+													controlTools.has(call.toolName) ||
+													(!!review && call.toolName === review.name && plan?.isPlanActive() === true)) &&
+												lease.snapshot.toolPolicy.authorize(call, signal)
+											);
+										},
+									}
+								: lease.snapshot.toolPolicy;
 						let preparer = lease.snapshot.inputRequestPreparer;
-						let id = revision;
+						let id = review ? planRevision : revision;
 						const payload = request?.payload;
 						if (request && payload && typeof payload === "object" && "promptRef" in payload) {
 							const {
@@ -359,11 +425,12 @@ export function projectWorker(
 						if (claim && (tools.size || !(await host.request("turn.claim", claim)).accepted))
 							throw new Error("Turn not authorized");
 						return {
-							isolateInput: !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
+							isolateInput: !!planning || !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
 							modelBinding: lease.modelBinding,
-							catalog: [...turnTools.values(), ...controlTools.values()],
+							catalog: [...turnTools.values(), ...controlTools.values(), ...(review ? reviewDeclaration : [])],
 							operationTools: bound?.operationTools,
 							async authorizeOperation(selected, input, signal, target) {
+								if (plan?.isPlanActive() && (!files || selected.name !== inputTool(0))) return false;
 								if (bound)
 									return (
 										!signal.aborted &&
@@ -385,6 +452,11 @@ export function projectWorker(
 								...controls?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {
+										if (plan?.isPlanActive() && context.frame.tools.has(manualChildTool.name)) {
+											const tools = new Map(context.frame.tools);
+											tools.delete(manualChildTool.name);
+											context = { ...context, frame: { ...context.frame, tools } };
+										}
 										const frame = await composer.compose(context);
 										// 两种范围都核对模式正文；只有另行批准的项目可以外发完整帧。
 										const mode = frame.promptCacheSystemPromptBlocks?.find(
@@ -402,7 +474,11 @@ export function projectWorker(
 										for (const name of frame.tools.keys()) {
 											const original = turnTools.get(name);
 											if (original) visible.set(name, original);
-											else if (controlTools.has(name)) visible.set(name, frame.tools.get(name)!);
+											else if (
+												controlTools.has(name) ||
+												(review && name === review.name && plan?.isPlanActive())
+											)
+												visible.set(name, frame.tools.get(name)!);
 										}
 										return { instructions: controls ? frame.instructions : modeInstructions, tools: visible };
 									},
@@ -444,6 +520,7 @@ export function projectWorker(
 					scenario: "project",
 					conversationDir: directory,
 					createConversationPersistence: product.createConversationPersistence,
+					sessionExtensionFunctions: reviews,
 					initialModel: model,
 					initialThinkingLevel: "off",
 					modelRegistry: {
@@ -493,12 +570,14 @@ export function projectWorker(
 						tool,
 						scopeUse: ["project"],
 						category: "external",
+						...(files && tool.name === inputTool(0) && { planModeVisibility: "project-read" as const }),
 					})),
 				}),
 			});
 			return controls ? { ...assembly, extensionHost: controls.endpoints } : assembly;
 		},
 		async dispose() {
+			reviews?.close();
 			await (await composition)?.dispose();
 		},
 	};

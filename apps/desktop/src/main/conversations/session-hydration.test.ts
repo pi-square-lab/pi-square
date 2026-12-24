@@ -30,6 +30,7 @@ function fixture(endpoint?: string, failure?: Error) {
 		async invokeSessionExtension(_: string, token: { id: string }) {
 			if (token.id !== endpoint) throw Error("Session extension host is unavailable");
 			if (failure) throw failure;
+			if (token.id === CODING_AGENT_PLAN_MODE_STATE_READ.id) return { permissionMode: "plan" };
 			return [{ id: "test" }];
 		},
 	} as unknown as RuntimeHost;
@@ -86,21 +87,26 @@ it.each([CODING_AGENT_BACKGROUND_TASKS_READ.id, CODING_AGENT_SUBAGENTS_READ.id])
 	},
 );
 
-it("已注册的状态读取失败时不回落到创建时配置或空计划", () => {
+it("远端只提供异步端点时，读回已开启的计划模式", async () => {
+	const { runtime } = fixture(CODING_AGENT_PLAN_MODE_STATE_READ.id);
+	await expect(readDesktopPlanState(runtime, "session")).resolves.toEqual({ permissionMode: "plan" });
+});
+
+it("已注册的状态读取失败时不回落到创建时配置或空计划", async () => {
 	const failure = Error("read failed");
 	const profile = fixture(CODING_AGENT_SESSION_PROFILE_STATE_READ.id, failure);
 	const plan = fixture(CODING_AGENT_PLAN_MODE_STATE_READ.id, failure);
 	expect(() =>
 		readDesktopSessionState(profile.runtime, "session", { scenario: "project", agentMode: "coding" }),
 	).toThrow(failure);
-	expect(() => readDesktopPlanState(plan.runtime, "session")).toThrow(failure);
+	await expect(readDesktopPlanState(plan.runtime, "session")).rejects.toBe(failure);
 });
 
-it("无扩展使用创建时绑定的工作模式和场景，计划展示未启用", () => {
+it("无扩展使用创建时绑定的工作模式和场景，计划展示未启用", async () => {
 	const { runtime } = fixture();
 	expect(readDesktopSessionState(runtime, "session", { scenario: "batch", agentMode: "work" })).toMatchObject({
 		scenario: "batch",
 		agentMode: "work",
 	});
-	expect(readDesktopPlanState(runtime, "session")).toEqual({ permissionMode: "default" });
+	await expect(readDesktopPlanState(runtime, "session")).resolves.toEqual({ permissionMode: "default" });
 });

@@ -4,10 +4,12 @@ import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-bindin
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import {
+	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_CLEAR,
 	CODING_AGENT_TODO_READ,
+	readCodingAgentPlanModeObservation,
 	readCodingAgentSubagentsObservation,
 	readCodingAgentTodoObservation,
 } from "@tengen/coding-agent/session-extensions";
@@ -25,10 +27,11 @@ import * as conversations from "../conversations/desktop-conversation-service.js
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
+import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
-import { readDesktopSessionState } from "../conversations/session-hydration.js";
+import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
@@ -1594,6 +1597,146 @@ it("后台审阅撤销待批请求后不接受迟到的批准，子模型请求�
 	expect(reviews.requests).toHaveLength(1);
 }, 30000);
 
+async function planWindow(label: string) {
+	const fixture = await projectWindow("edit", label);
+	external.productContext = 0;
+	const broker = getDesktopPlanReviewBroker();
+	const submitted: string[] = [];
+	const detach = broker.setPresenter({
+		present(request) {
+			submitted.push(request.plan);
+		},
+		resolved() {},
+	});
+	onTestFinished(() => {
+		external.productContext = 1;
+		broker.cancelAll();
+		detach();
+	});
+	const first = await fixture.open();
+	const id = first.sessionId;
+	await first.runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" });
+	async function pending(plan: string) {
+		await expect.poll(() => broker.listPending().map((r) => r.plan), { timeout: 5000 }).toEqual([plan]);
+		const [item] = broker.listPending();
+		expect(item.sessionId).toBe(id);
+		return item.requestId;
+	}
+	return { ...fixture, first, id, broker, submitted, pending };
+}
+
+it("计划审批退回后仍只读，按用户编辑稿同轮执行且写文件另外审批", async () => {
+	const { first, id, open, calls, tools, approvals, output, broker, submitted, pending } =
+		await planWindow("plan-approve");
+	const name = "exit_plan_mode";
+	tools.set(1, { name, input: { plan: "draft" } });
+	tools.set(2, { name, input: { plan: "revised" } });
+	tools.set(3, { name: "create_project_file", input: { path: "notes/result.txt", content: "approved result" } });
+	const request = input("plan then implement");
+	const run = first.send(request);
+	broker.respond(await pending("draft"), { decision: "revise", feedback: "keep API" });
+	const next = await pending("revised");
+	expect(calls[1]).toContain("keep API");
+	expect(calls[1]).not.toContain("create_project_file");
+	expect(approvals).toEqual([]);
+	expect(await readDesktopPlanState(first.runtime, id)).toMatchObject({
+		permissionMode: "plan",
+		plan: { status: "pending-review" },
+	});
+	await expect(
+		first.runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "default" }),
+	).rejects.toThrow();
+	broker.respond(next, { decision: "approve", plan: "edited by user" });
+	await expect(run).resolves.toMatchObject({ status: "completed" });
+	expect(calls[2]).toContain("edited by user");
+	expect(calls[2]).not.toContain("Plan mode is active");
+	expect(approvals).toHaveLength(1);
+	expect(await readFile(output, "utf8")).toBe("approved result");
+	await first.runtime.close();
+	const reopened = await open(first.sessionPath);
+	expect(await readDesktopPlanState(reopened.runtime, id)).toMatchObject({
+		permissionMode: "default",
+		plan: { status: "approved", content: "edited by user" },
+	});
+	await reopened.send(request);
+	expect(submitted).toEqual(["draft", "revised"]);
+	expect(calls).toHaveLength(4);
+}, 30000);
+
+it("计划审批超帧编辑稿完整到达模型，退回修改后仍然只读", async () => {
+	const { first, id, tools, broker, pending, calls } = await planWindow("plan-pages");
+	const plan = "核对原计划\n".repeat(9000);
+	tools.set(1, { name: "exit_plan_mode", input: { plan } });
+	const run = first.send(input("long plan"));
+	const key = await pending(plan.trim());
+	const edited = `${plan.trim()}\n保留接口`;
+	broker.respond(key, { decision: "revise", plan: edited, feedback: "retry" });
+	await expect(run).resolves.toMatchObject({ status: "completed" });
+	const state = await readDesktopPlanState(first.runtime, id);
+	expect(state.permissionMode).toBe("plan");
+	expect(state.plan?.content === edited).toBe(true);
+	expect(state.plan?.status).toBe("changes-requested");
+	expect(calls[1].includes(JSON.stringify(edited).slice(1, -1))).toBe(true);
+}, 30000);
+
+it("计划审批期间中止回收原面板，迟到的批准不解除只读", async () => {
+	const { first, id, tools, broker, pending, calls, approvals } = await planWindow("plan-abort");
+	tools.set(1, { name: "exit_plan_mode", input: { plan: "pending" } });
+	const run = first.send(input("cancel review"));
+	const key = await pending("pending");
+	await first.runtime.abort(id);
+	await expect(run).resolves.toMatchObject({ status: "cancelled" });
+	await expect.poll(() => broker.listPending()).toEqual([]);
+	broker.respond(key, { decision: "approve" });
+	expect(await readDesktopPlanState(first.runtime, id)).toMatchObject({ permissionMode: "plan" });
+	await first.send(input("continue planning"));
+	expect(calls[1]).toContain("Plan mode is active");
+	expect(approvals).toEqual([]);
+}, 30000);
+
+it("计划模式只读，冷重开保留限制，用户关闭后恢复逐次写入审批", async () => {
+	const { open, calls, approvals, tools, output } = await projectWindow("files", "plan-mode");
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	const first = await open();
+	const id = first.sessionId;
+	const modes: string[] = [];
+	first.runtime.subscribe(id, (event) => {
+		const plan = readCodingAgentPlanModeObservation(event);
+		if (plan) modes.push(plan.permissionMode);
+	});
+	expect(await readDesktopPlanState(first.runtime, id)).toEqual({ permissionMode: "default" });
+	expect(
+		await first.runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" }),
+	).toEqual({ permissionMode: "plan" });
+	expect(modes).toContain("plan");
+	await expect(new DesktopGoalController(first.runtime).start(id, "do not start")).rejects.toThrow();
+	tools.set(1, { name: "read_project_file", input: { path: "notes/input.txt" } });
+	const create = { name: "create_project_file", input: { path: "notes/result.txt", content: "only after approval" } };
+	tools.set(2, create);
+	await first.send(input("read, then propose"));
+	expect(calls[0]).toContain("Plan mode is active");
+	expect(calls[0]).toContain("read_project_file");
+	expect(calls[0]).not.toContain("create_project_file");
+	expect(calls[1]).toContain("source-material");
+	expect(first.runtime.getMessages(id).at(-2)).toMatchObject({ role: "toolResult", isError: true });
+	expect(approvals).toHaveLength(1);
+	await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+	await first.runtime.close();
+	const second = await open(first.sessionPath);
+	expect(await readDesktopPlanState(second.runtime, id)).toEqual({ permissionMode: "plan" });
+	await second.send(input("refine"));
+	expect(calls[3]).toContain("Plan mode is active");
+	await second.runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "default" });
+	tools.set(5, create);
+	await second.send(input("now implement"));
+	expect(calls[4]).not.toContain("Plan mode is active");
+	expect(approvals).toHaveLength(2);
+	expect(await readFile(output, "utf8")).toBe("only after approval");
+}, 35000);
+
 it("项目任务清单经原工具更新和观察，跨进程重开后可清除", async () => {
 	const { open, tools, calls } = await projectWindow("text", "project-todo");
 	external.productContext = 0;
@@ -1693,6 +1836,14 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	);
 	await restored.send(input("again"));
 	expect(calls.slice(3).some((call) => call.includes("private-card-only"))).toBe(false);
+	await restored.runtime.invokeSessionExtension(restored.sessionId, CODING_AGENT_PERMISSION_MODE_SET, {
+		permissionMode: "plan",
+	});
+	tools.set(calls.length + 1, { name, input: {} });
+	const before = calls.length;
+	await restored.send(input("plan only"));
+	expect(JSON.parse(calls[before]).tools.map((t: { name: string }) => t.name)).not.toContain(name);
+	expect(approvals).toHaveLength(2);
 	expect(received).toHaveLength(1);
 }, 45000);
 

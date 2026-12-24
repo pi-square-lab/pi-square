@@ -36,9 +36,9 @@ export function readDesktopSessionState(
 	};
 }
 
-export function readDesktopPlanState(runtime: RuntimeHost, sessionId: string): CodingAgentPlanModeState {
+export async function readDesktopPlanState(runtime: RuntimeHost, sessionId: string): Promise<CodingAgentPlanModeState> {
 	if (!runtime.hasSessionExtension(sessionId, CODING_AGENT_PLAN_MODE_STATE_READ)) return { permissionMode: "default" };
-	return runtime.invokeSessionExtensionSync(sessionId, CODING_AGENT_PLAN_MODE_STATE_READ, undefined);
+	return runtime.invokeSessionExtension(sessionId, CODING_AGENT_PLAN_MODE_STATE_READ, undefined);
 }
 
 type Forwarder = { listener: (event: SessionEvent) => void; dispose(): void };

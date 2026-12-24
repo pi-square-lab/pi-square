@@ -412,13 +412,17 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 			.readAvailableModels()
 			.map((model) => ({ key: `${model.provider}/${model.id}`, name: model.name })),
 	}));
+	// 仅受管产品注册的物理只读操作；不能把同名插件加入全局 Plan 白名单。
+	const projectRead = options.specializedToolRegistrations.some(
+		({ tool, planModeVisibility }) => planModeVisibility === "project-read" && tool.name === "read_project_file",
+	);
 	const bindToolSelection = () => {
 		const admitted = createAgentToolSelection(options.agentConfiguration.readAdmitted(), options.mcpCatalog());
 		const ceiling = options.childToolCeiling;
-		return composePlanModeToolSelection(
-			options.planModeRuntime.bindForTurn().isPlanActive,
-			(name) => admitted(name) && (!ceiling || ceiling.includes(name)),
-		);
+		const plan = options.planModeRuntime.bindForTurn();
+		const base = (name: string) => admitted(name) && (!ceiling || ceiling.includes(name));
+		const allows = composePlanModeToolSelection(plan.isPlanActive, base);
+		return (name: string) => (projectRead && name === "read_project_file" ? base(name) : allows(name));
 	};
 	const modelCallFrameComposer = new CodingAgentModelCallFrameComposer({
 		promptCacheKey: options.session.promptCacheKey,

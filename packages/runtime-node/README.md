@@ -98,6 +98,12 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `createDurableProcesses` 和 `serveDurableWorker` 可同时按 `sessionExtensions(scope)` 注入 `DurableSessionExtensions`。版本、端点及观察令牌顺序、空状态和内部启动能力必须一致；校验语义变化须改版本。远端只提供签发令牌的异步调用和校验后的观察。没有注册表则不开放。`startInternalInput(family, connection)` 只接受挂接时的原 `hostConnection(family)`，由 Worker 决定当前来源与准入，不接受用户正文。参见[进程合同](test/durable-lease.test.ts)和[视图合同](src/durable-session/view.test.ts)。
 
+### 计划审批
+
+`plan.submit`（Worker → Host）和 `plan.review`（Host → 控制端）只传 `turnId`、`revision`、`modelKey`、`reviewId` 和非空白 `plan`（最多 200000 码元）。回复为 `approve`、`revise` 或 `cancelled`；前两者可含编辑后的计划，`revise` 必须附 `feedback`（最多 20000 码元）。排空后只允许 `plan.cancel` 和 `plan.dismiss` 沿相同方向传 `reviewId`。四种方法均不缓存回执、不接受自定请求键。
+
+计划提交与审批请求、对应成功回执及 `session.extension` 成功回执允许按完整 UTF-8 信封分片至 4 MiB，物理帧仍限 128 KiB。请求方向、原请求键、交换及执行身份必须匹配，扩展回复还须核实原槽号；扩展入参和撤销仍限单帧。超帧请求与提示词共用 16 MiB 在途预算。参见[协议测试](src/durable-protocol/protocol.test.ts)及[分页合同](src/durable-protocol/prompt-pages.test.ts)。
+
 ### 受管子任务
 
 Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` 向控制端确认同一轮次、修订、任务 ID、模型、摘要（1–120 码元）、正文（1–4096 码元）和输出上限（1–2048 token）。控制端只返回 `accepted`；Host 向 Worker 返回 `{ ticket }` 或 `{}`。`child.cancel` 和 `child.dismiss` 沿相同方向只传 `taskId`，排空后仍可撤回。四个方法都使用无缓存数据帧，不接受自定请求键。

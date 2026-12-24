@@ -24,7 +24,7 @@ import type { DurableOperations } from "./operation.js";
 export type ToolDeclaration = Pick<
 	RuntimeToolDefinition,
 	"name" | "description" | "inputSchema" | "supportsParallelToolCalls"
->;
+> & { readonly preserveInteraction?: true };
 /** catalog 只声明本代可能物化的工具上限；真正的执行者只能来自本次已绑定的请求帧。 */
 export type DeferredResult = { finish(result: RuntimeToolResult, signal: AbortSignal): Promise<RuntimeToolResult> };
 export interface DurableProductLease extends RuntimeSnapshotLease {
@@ -158,7 +158,7 @@ export class ProductTurn {
 					snapshot.id,
 					snapshot.tokenBudget,
 					snapshot.reservedOutputTokens,
-					this.catalog().map((t) => [t.name, t.inputSchema]),
+					this.catalog().map((t) => [t.name, t.inputSchema, ...(t.preserveInteraction ? ["interaction-v1"] : [])]),
 					...(this.lease.effectSources ? [this.lease.effectSources] : []),
 					...(this.operationTools.length ? [["desktop-operations-v1", this.operationTools]] : []),
 					...(this.operations?.tools.flatMap(({ name, target, stopTurnOnCancel }) =>
@@ -173,7 +173,7 @@ export class ProductTurn {
 			.digest("hex");
 		return { snapshot: snapshot.id, model: `${model.provider}/${model.id}`, policy, turnId };
 	}
-	catalog() {
+	catalog(): readonly ToolDeclaration[] {
 		return this.lease.catalog ?? [...this.lease.snapshot.tools.values()];
 	}
 	check() {

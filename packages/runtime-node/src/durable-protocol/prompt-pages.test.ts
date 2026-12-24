@@ -85,6 +85,93 @@ it("长输入和队列回执只算一次请求，保留去重冲突与其它方�
 	expect(Math.max(...sizes)).toBeLessThanOrEqual(128 * 1024);
 });
 
+it("长计划经两跳往返，修改意见和定稿保真，不给其它 Host 方法扩帧", async () => {
+	const sizes: number[] = [];
+	function pipe(channel: DurableTransport): DurableTransport {
+		return {
+			...channel,
+			send(wire) {
+				sizes.push(Buffer.byteLength(wire));
+				channel.send(wire);
+			},
+		};
+	}
+	const [a, b] = createDurableLoopback();
+	const [c, d] = createDurableLoopback();
+	const request = {
+		turnId: "pi:turn:1",
+		revision: "v1",
+		modelKey: "offline/local",
+		reviewId: "r",
+		plan: "文🌊图".repeat(50000),
+	};
+	const revised = { decision: "revise", plan: "\u0001".repeat(200000), feedback: "议".repeat(20000) } as const;
+	const approved = { decision: "approve", plan: "批".repeat(200000) } as const;
+	const reviews: string[] = [];
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: pipe(a),
+		handlers: {
+			"plan.review": ({ plan }) => {
+				reviews.push(plan);
+				return plan === request.plan ? revised : approved;
+			},
+			interaction: ({ interactionId }) => ({ interactionId, answer: approved.plan }),
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: pipe(b) });
+	const service = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: pipe(c),
+		handlers: { "plan.submit": (params) => host.request("plan.review", params) },
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: pipe(d) });
+	onTestFinished(() => {
+		control.close();
+		service.close();
+	});
+	await Promise.all([host.connect(), worker.connect()]);
+	expect(await worker.request("plan.submit", request)).toEqual(revised);
+	expect(await worker.request("plan.submit", { ...request, plan: revised.plan })).toEqual(approved);
+	expect(reviews).toEqual([request.plan, revised.plan]);
+	await expect(host.request("interaction", { interactionId: "other", question: request.plan })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	await expect(host.request("interaction", { interactionId: "other", question: "short" })).rejects.toMatchObject({
+		code: "failed",
+	});
+	expect(Math.max(...sizes)).toBeLessThanOrEqual(128 * 1024);
+});
+
+it("长计划状态只能随原扩展回执返回，扩展入参保持单帧，超帧结果不重放", async () => {
+	const [a, b] = createDurableLoopback();
+	const output = {
+		permissionMode: "default",
+		plan: { content: "文".repeat(200000), status: "approved", updatedAt: "2026-12-25" },
+	};
+	const control = createDurablePeer({ ...trusted, role: "control", peer: "worker", transport: a });
+	const worker = createDurablePeer({
+		...trusted,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		authorizeReplay: () => true,
+		handlers: { "session.extension": ({ slot }) => ({ slot, output }) },
+	});
+	onTestFinished(() => worker.close());
+	await control.connect();
+	await expect(control.request("session.extension", { slot: 2, input: output })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	const read = () => control.request("session.extension", { slot: 2 }, { requestId: "plan-state" });
+	expect(await read()).toEqual({ slot: 2, output });
+	await expect(read()).rejects.toMatchObject({ code: "conflict" });
+});
+
 it("单条按完整 UTF-8 信封计费，恰好 1 MiB 保序通过，多一字节零发送", async () => {
 	let total = 0;
 	const { control, sizes, seen } = pair((frame, from) => {
