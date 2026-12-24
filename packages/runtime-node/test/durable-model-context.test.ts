@@ -40,6 +40,7 @@ async function pair(
 	handlers: DurableHandlers,
 	override: DurableHandlers = {},
 	additionalModels?: readonly Model<Api>[],
+	childStream?: Parameters<typeof hostModelHandlers>[1]["childStream"],
 ) {
 	const [a, b] = createDurableLoopback();
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "host", transport: a, handlers });
@@ -55,6 +56,7 @@ async function pair(
 			...hostModelHandlers(() => host, {
 				model,
 				additionalModels,
+				childStream,
 				authorized: () => true,
 				revoked: revoked.signal,
 				async resolveCredential() {
@@ -83,6 +85,52 @@ async function pair(
 	await worker.connect();
 	return { host, worker, calls, revoked, credentials: () => credentials };
 }
+
+it("单帧子请求只走持票通道，处理器拒绝不回退；无票时仍使用父模型", async () => {
+	const transport = workerModelStream();
+	const issued: unknown[] = [];
+	const { worker, calls } = await pair(transport.handlers, {}, [], (ticket, selected, context, options) => {
+		if (ticket !== "issued") throw new Error("Child ticket refused");
+		issued.push({ ticket, selected, context, options });
+		const output = createAssistantMessageEventStream();
+		const message = createAssistantMessage({ api: selected.api, provider: selected.provider, model: selected.id });
+		message.content.push({ type: "text", text: "child reply" });
+		output.push({ type: "done", reason: "stop", message });
+		return output;
+	});
+	const frame: Context = { messages: [{ role: "user", content: "approved", timestamp: 1 }] };
+	const send = transport.bind(worker, "issued");
+	await expect(send(model, frame, { maxTokens: 100 }).result()).resolves.toMatchObject({
+		content: [{ type: "text", text: "child reply" }],
+	});
+	expect(issued).toMatchObject([
+		{
+			ticket: "issued",
+			selected: model,
+			context: frame,
+			options: { maxTokens: 100, maxRetries: 0, sessionId: scope.family },
+		},
+	]);
+	await expect(transport.bind(worker, "denied")(model, frame).result()).rejects.toThrow();
+	expect(calls).toEqual([]);
+	await transport.bind(worker)(model, frame).result();
+	expect(calls).toEqual([frame]);
+});
+
+it("缺少子处理器或票据非法时不领取凭据，带票请求不能分页", async () => {
+	const transport = workerModelStream();
+	const { worker, calls, credentials } = await pair(transport.handlers);
+	const send = transport.bind(worker, "issued");
+	await expect(send(model, { messages: [] }).result()).rejects.toThrow();
+	expect(() => send(model, input)).toThrow("Invalid model context");
+	const paged = { key, ticket: "issued", pages: { bytes: 100, digest: "a".repeat(64) } };
+	await expect(worker.request("model.request", paged)).rejects.toMatchObject({ code: "invalid" });
+	await expect(worker.request("model.request", { key, context: { messages: [] }, ticket: "" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	expect(credentials()).toBe(0);
+	expect(calls).toEqual([]);
+});
 
 it("受管模型在同一端点切换并按所选模型限额派发；未知键和超额请求不领取凭据", async () => {
 	const transport = workerModelStream();

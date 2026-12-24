@@ -53,6 +53,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 	const failures = new Set<number>();
 	const held = new Set<number>();
 	const disconnected = new Set<number>();
+	const reviews = { hold: false, requests: [] as number[], invalid: false };
 	const server = createServer(async (req, res) => {
 		let input = "";
 		// HTTP 分块可能落在同一 Unicode 字符中间，不能逐块单独解码。
@@ -65,14 +66,16 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 			return res
 				.writeHead(400, { "content-type": "application/json" })
 				.end(JSON.stringify({ error: { message: "invalid request" } }));
-		if (held.has(n)) {
+		const review = input.includes("Review only the supplied task.");
+		if (review) reviews.requests.push(n);
+		if (held.has(n) || (review && reviews.hold)) {
 			res.once("close", () => disconnected.add(n));
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			res.flushHeaders();
 			return;
 		}
-		const text = replies.get(n) ?? `result-${n}`;
-		const tool = tools.get(n);
+		const text = review ? "private-review-output" : (replies.get(n) ?? `result-${n}`);
+		const tool = review && reviews.invalid ? { name: "unexpected_tool", input: {} } : tools.get(n);
 		const send = (events: readonly unknown[]) => {
 			res.writeHead(200, { "content-type": "text/event-stream" });
 			for (const event of events) res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -165,6 +168,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 		failures,
 		held,
 		disconnected,
+		reviews,
 		model: {
 			provider: "local",
 			id: "offline",

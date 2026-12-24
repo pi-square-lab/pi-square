@@ -31,6 +31,7 @@ interface Binding {
 	worker: Peer;
 	current(): boolean;
 	activeFamily: ReturnType<typeof remotePorts>["activeFamily"];
+	matchesTurn: ReturnType<typeof remotePorts>["matchesTurn"];
 	startInternalInput(): Promise<void>;
 	retire(): Promise<void>;
 }
@@ -223,6 +224,7 @@ export function createDurableProcesses(options: {
 				scope,
 				worker: session,
 				activeFamily: ports.activeFamily,
+				matchesTurn: ports.matchesTurn,
 				startInternalInput: ports.startInternalInput,
 				current,
 				retire: () => {
@@ -358,6 +360,15 @@ export function createDurableProcesses(options: {
 			const slot = sessions.get(family);
 			if (!slot?.current() || slot.host.signal !== connection) throw new Error("Retired internal input binding");
 			await slot.startInternalInput();
+		},
+		async matchesTurn(family: string, connection: AbortSignal, turnId: string, modelKey: string) {
+			const slot = sessions.get(family);
+			return (
+				!!slot?.current() &&
+				slot.host.signal === connection &&
+				(await slot.matchesTurn(turnId, modelKey)) &&
+				slot.current()
+			);
 		},
 		hostConnection(family: string) {
 			const slot = sessions.get(family);

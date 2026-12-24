@@ -181,6 +181,8 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 产品组合根通过 `bindCodingAgentProjectControls` 复用原 Todo、Goal 服务、工具和快照参与者。任务清单通过原工具与读取、清除端点共用单一状态；显式清除等待提交。独立宿主仅把已授权端点与观察声明交给私有连接，不从端点字符串反射调用。激活或恢复在快照提交后才能取得本次内部启动身份。内部输入已有模型正文，不叠加旧无输入 Continue 的触发器；每次自然停止复核进展与预算。未启用此范围的原会话不改变同步调用语义。见[内部输入决策](../../docs/adr/durable-agent-host-core.md)。
 
+`@tengen/coding-agent/session-extensions` 的 `CODING_AGENT_PROJECT_CONTROLS` 保留 v2。只有另行授权的项目，连接两端才改用 `CODING_AGENT_CHILD_PROJECT_CONTROLS`（v3），并由执行者向 `bindCodingAgentProjectControls(host, children)` 提供当前分支视图 `read()` 和单项中止 `stop(ids)`。读取与 `childObservation()` 复用原子代理令牌，重开时明确回放空列表；仅投影 reviewer 状态和任务摘要，不传结果正文或会话文件。有原生助手回执时，`usage` 投影实际用量和费用；尚无回执时为空计数，不是结算证明。父轮停止不会经该控制面级联中止子任务，关闭会话由执行者负责。
+
 ## 独立宿主的命令准备
 
 `@tengen/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。

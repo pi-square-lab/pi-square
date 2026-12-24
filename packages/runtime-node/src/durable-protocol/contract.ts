@@ -59,6 +59,15 @@ const material = object({
 const toolTurn = { turnId, revision: id };
 const bindTools = object({ ...toolTurn, modelKey: id });
 const releaseTools = object(toolTurn);
+const childRequest = object({
+	...toolTurn,
+	taskId: id,
+	modelKey: id,
+	summary: Type.String({ minLength: 1, maxLength: 120 }),
+	prompt: Type.String({ minLength: 1, maxLength: 4096 }),
+	maxTokens: Type.Integer({ minimum: 1, maximum: 2048 }),
+});
+const childCancel = object({ taskId: id });
 const jsonObject = Type.Record(Type.String(), json);
 const toolCatalog = object({
 	tools: Type.Array(
@@ -224,6 +233,10 @@ export const methods = {
 	"tools.retire": route("host", "control", releaseTools, accepted),
 	"tools.invoke": route("host", "control", invokeTool, invoked),
 	"tools.cancel": route("host", "control", object({ ...operation, turnId }), accepted),
+	"child.authorize": route("worker", "host", childRequest, object({ ticket: Type.Optional(id) })),
+	"child.confirm": route("host", "control", childRequest, accepted),
+	"child.cancel": route("worker", "host", childCancel, accepted),
+	"child.dismiss": route("host", "control", childCancel, accepted),
 	"turn.claim": route("worker", "host", object(turn), accepted),
 	"turn.release": route("worker", "host", object(turn), accepted),
 	"turn.verify": route(
@@ -240,7 +253,7 @@ export const methods = {
 		"worker",
 		"host",
 		Type.Union([
-			object({ key: id, context: json }),
+			object({ key: id, context: json, ticket: Type.Optional(id) }),
 			object({
 				key: id,
 				pages: object({ bytes: Type.Integer({ minimum: 1, maximum: modelContextLimit }), digest }),

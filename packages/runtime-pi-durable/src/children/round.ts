@@ -142,6 +142,15 @@ export function childRound(policy: DurableChildPolicy, routes?: ChildRoutes) {
 					)
 						return fail("CHILD_GENERATION_INCOMPLETE");
 					if (!check(policy, task.input)) return fail("CHILD_REVOKED");
+					const reply = answer.model?.[0];
+					if (
+						policy.manual &&
+						(reply?.role !== "assistant" ||
+							reply.stopReason !== "stop" ||
+							!reply.content.some((c) => c.type === "text" && c.text.trim()) ||
+							reply.content.some((c) => c.type !== "text"))
+					)
+						return fail("CHILD_INVALID_ANSWER");
 					return { status: "terminal", outcome: { status: "completed", result: record.id } };
 				}, context);
 			},

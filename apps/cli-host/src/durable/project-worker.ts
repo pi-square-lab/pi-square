@@ -22,8 +22,16 @@ import {
 	type DurableProcessScope,
 	operationDigest,
 } from "@tengen/runtime-node/durable";
-import { createDurableProductRuntime, type DurableHostBinding, type DurableProduct } from "@tengen/runtime-pi-durable";
+import {
+	createDurableProductRuntime,
+	type DurableHostBinding,
+	type DurableProduct,
+	type ManualChildRow,
+	type ManualChildren,
+	manualChildTool,
+} from "@tengen/runtime-pi-durable";
 import { z } from "zod";
+import { reviewerInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
 import {
 	automationIdentity,
@@ -48,6 +56,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	historyTree?: true;
 	productContext?: { instructions?: string };
 	dispatch: StreamFunction;
+	childStream?(ticket: string): StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
 	dynamic?: true;
@@ -157,6 +166,8 @@ export function projectWorker(
 	if (dynamic && (tools.size || options.workspace || !options.operations || options.operations.tools.length))
 		throw new Error("Invalid dynamic project scope");
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
+	const { childStream } = options;
+	if (childStream) definitions.set(manualChildTool.name, manualChildTool);
 	const files = options.workspace ? attachmentPolicy(cwd) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
 	const catalog = new Map(models.map((candidate) => [`${candidate.provider}/${candidate.id}`, candidate]));
@@ -171,7 +182,39 @@ export function projectWorker(
 	});
 	const modelKey = `${model.provider}/${model.id}`;
 	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
+	let rows: readonly ManualChildRow[] = [];
+	let stop: (ids: readonly string[]) => Promise<void> = unavailable;
+	const manualChildren: ManualChildren | undefined = childStream
+		? {
+				instructions: reviewerInstructions,
+				revoked: host.signal,
+				async approve(request, signal) {
+					const cancel = () => {
+						void host.request("child.cancel", { taskId: request.taskId }).catch(() => host.close());
+					};
+					signal.throwIfAborted();
+					signal.addEventListener("abort", cancel, { once: true });
+					try {
+						const { ticket } = await host.request(
+							"child.authorize",
+							{ ...request, revision },
+							{ deadline: Date.now() + 120000 },
+						);
+						return ticket && !signal.aborted ? childStream(ticket) : undefined;
+					} finally {
+						signal.removeEventListener("abort", cancel);
+					}
+				},
+				changed(items, interrupt) {
+					rows = items;
+					stop = interrupt;
+					if (!controls) throw new Error("Missing child controls");
+					return controls.childObservation();
+				},
+			}
+		: undefined;
 	const product = createDurableProductRuntime({
+		manualChildren,
 		internalInput: options.productContext ? { resolve: async () => controls?.start() } : undefined,
 		directory,
 		revision,
@@ -187,7 +230,10 @@ export function projectWorker(
 		bindProduct({ acquireTurn, modelRuntime, extensionHost }): DurableProduct {
 			if (options.productContext) {
 				if (!extensionHost) throw new Error("Missing product extensions");
-				controls = bindCodingAgentProjectControls(extensionHost);
+				controls = bindCodingAgentProjectControls(
+					extensionHost,
+					manualChildren ? { read: () => rows, stop: (ids) => stop(ids) } : undefined,
+				);
 			}
 			const controlTools = new Map(controls?.tools.map((tool) => [tool.name, tool]));
 			return {
@@ -267,7 +313,7 @@ export function projectWorker(
 									options.registerTools,
 								)
 							: undefined;
-						const turnTools = bound?.definitions ?? definitions;
+						const turnTools = bound ? new Map([...definitions, ...bound.definitions]) : definitions;
 						const composer = lease.snapshot.modelCallFrameComposer;
 						if (!composer) throw new Error("Missing product frame composer");
 						const toolPolicy: ToolPolicy = bound
@@ -277,7 +323,7 @@ export function projectWorker(
 											!signal.aborted &&
 											call.sessionId === sessionId &&
 											call.turnId === turnId &&
-											(bound.targets.has(call.toolName) || controlTools.has(call.toolName)) &&
+											(turnTools.has(call.toolName) || controlTools.has(call.toolName)) &&
 											lease.snapshot.toolPolicy.authorize(call, signal)
 										);
 									},

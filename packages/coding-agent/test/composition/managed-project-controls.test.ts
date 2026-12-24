@@ -1,0 +1,136 @@
+import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@tengen/runtime-core";
+import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import { expect, it, onTestFinished } from "vitest";
+import { registerProjectControlOwner } from "../../src/composition/session-lifecycle/managed-project-controls.js";
+import { createCodingAgentBackgroundWorkSessionExtension } from "../../src/execution/background/background-work-session-extension.js";
+import { createCodingAgentGoalSessionExtension } from "../../src/features/goal/goal-session-extension.js";
+import { createCodingAgentTodoSessionExtension } from "../../src/features/todo/todo-session-extension.js";
+import {
+	bindCodingAgentProjectControls,
+	CODING_AGENT_CHILD_PROJECT_CONTROLS,
+	CODING_AGENT_GOAL_STATE_READ,
+	CODING_AGENT_PROJECT_CONTROLS,
+	CODING_AGENT_SUBAGENT_INTERRUPT,
+	CODING_AGENT_SUBAGENTS_OBSERVATION,
+	CODING_AGENT_SUBAGENTS_READ,
+	CODING_AGENT_TODO_READ,
+	CODING_AGENT_WORK_STOP_ALL,
+	readCodingAgentSubagentsObservation,
+} from "../../src/public-api/session-extensions.js";
+
+async function project() {
+	const extensions = await SessionExtensionComposition.create({
+		definitions: [
+			createCodingAgentGoalSessionExtension({ scenario: "project" }),
+			createCodingAgentTodoSessionExtension({ activation: { mode: "explicit", toolNames: ["todo"] } }),
+			createCodingAgentBackgroundWorkSessionExtension(),
+		],
+	});
+	onTestFinished(() => extensions.dispose());
+	const host = createRuntimeSessionExtensionHost({
+		endpoints: extensions,
+		readInitialObservations: () => extensions.readInitialObservations(),
+	});
+	registerProjectControlOwner(host, extensions.services, () => "parent");
+	return host;
+}
+
+const child = {
+	id: "pi:child:2",
+	status: "running" as const,
+	summary: "Check the design",
+	startedAt: 10,
+	toolCallId: "delegate",
+	model: "local/test",
+	prompt: "private prompt",
+	finalText: "private answer",
+};
+
+it("授权项目回放空列表，运行和停止只投影当前子任务状态，不携带正文", async () => {
+	const host = await project();
+	let visible = false;
+	let interrupted = false;
+	const controls = bindCodingAgentProjectControls(host, {
+		read: () => (!visible ? [] : interrupted ? [{ ...child, status: "interrupted", endedAt: 30 }] : [child]),
+		async stop(ids) {
+			expect(ids).toEqual([child.id]);
+			interrupted = true;
+		},
+	});
+	const { endpoints } = controls;
+	const replay = () =>
+		endpoints.readInitialObservations().flatMap((event) => {
+			const agents = readCodingAgentSubagentsObservation(mapRuntimeSessionObservationEvent("parent", event));
+			return agents ? [agents] : [];
+		});
+	expect(replay()).toEqual([[]]);
+	visible = true;
+	const list = await endpoints.invoke(CODING_AGENT_SUBAGENTS_READ, undefined);
+	expect(list).toMatchObject([
+		{
+			id: child.id,
+			agentType: "reviewer",
+			parentSessionId: "parent",
+			task: child.summary,
+			originToolCallId: child.toolCallId,
+			modelKey: child.model,
+			startedAt: 10,
+			status: "running",
+		},
+	]);
+	expect(JSON.stringify(list)).not.toContain("private");
+	const observation = mapRuntimeSessionObservationEvent("parent", controls.childObservation());
+	expect(readCodingAgentSubagentsObservation(observation)).toEqual(list);
+	const slot = CODING_AGENT_CHILD_PROJECT_CONTROLS.observations.find(
+		({ token }) => token === CODING_AGENT_SUBAGENTS_OBSERVATION,
+	);
+	expect(slot?.payload(list)).toBe(true);
+	expect(slot?.payload([{ ...list[0], finalText: "private answer" }])).toBe(false);
+	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, { target: "missing" })).resolves.toBeUndefined();
+	expect(interrupted).toBe(false);
+	const stopped = await endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, { target: child.id });
+	expect(stopped).toMatchObject({ id: child.id, status: "interrupted", endedAt: 30 });
+	expect(replay()).toEqual([[stopped]]);
+	visible = false;
+	expect(replay()).toEqual([[]]);
+});
+
+it("仅新版本注册原产品子任务令牌，不开放级联中止，旧版本和原端点保持不变", async () => {
+	const host = await project();
+	const legacy = bindCodingAgentProjectControls(host).endpoints;
+	const current = bindCodingAgentProjectControls(host, {
+		read: () => [],
+		async stop() {
+			throw new Error("Unexpected stop");
+		},
+	}).endpoints;
+	expect(CODING_AGENT_PROJECT_CONTROLS.version).toBe("project-controls-v2");
+	expect(CODING_AGENT_CHILD_PROJECT_CONTROLS.version).not.toBe(CODING_AGENT_PROJECT_CONTROLS.version);
+	expect(legacy.hasEndpoint(CODING_AGENT_SUBAGENTS_READ)).toBe(false);
+	await expect(legacy.invoke(CODING_AGENT_SUBAGENTS_READ, undefined)).rejects.toThrow();
+	expect(current.hasEndpoint(CODING_AGENT_SUBAGENTS_READ)).toBe(true);
+	expect(current.hasEndpoint(CODING_AGENT_SUBAGENT_INTERRUPT)).toBe(true);
+	expect(current.hasEndpoint(CODING_AGENT_WORK_STOP_ALL)).toBe(false);
+	await expect(current.invoke(CODING_AGENT_WORK_STOP_ALL, undefined)).rejects.toThrow();
+	await expect(current.invoke(CODING_AGENT_TODO_READ, undefined)).resolves.toEqual([]);
+	await expect(current.invoke(CODING_AGENT_GOAL_STATE_READ, undefined)).resolves.toBeNull();
+});
+
+it("拒绝伪造令牌、无效参数和已取消的停止请求；真实停止失败不报告成功", async () => {
+	let attempts = 0;
+	const { endpoints } = bindCodingAgentProjectControls(await project(), {
+		read: () => [child],
+		async stop() {
+			attempts++;
+			throw new Error("Stop failed");
+		},
+	});
+	const input = { target: child.id };
+	await expect(endpoints.invoke({ ...CODING_AGENT_SUBAGENT_INTERRUPT }, input)).rejects.toThrow();
+	const extra = { ...input, other: true };
+	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, extra)).rejects.toThrow();
+	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, input, AbortSignal.abort())).rejects.toThrow();
+	expect(attempts).toBe(0);
+	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, input)).rejects.toThrow("Stop failed");
+	expect(attempts).toBe(1);
+});

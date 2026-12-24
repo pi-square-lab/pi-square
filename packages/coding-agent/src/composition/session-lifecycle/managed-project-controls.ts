@@ -2,6 +2,7 @@ import { type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { RuntimeSessionExtensionHost } from "@tengen/runtime-core";
 import {
+	type SessionExtensionEndpointToken,
 	type SessionExtensionServiceResolver,
 	sessionExtensionObservation,
 } from "@tengen/runtime-core/session-extensions";
@@ -15,6 +16,13 @@ import {
 	CODING_AGENT_TODO_READ,
 	CodingAgentTodoItemSchema,
 } from "../../features/todo/todo-session-extension-contract.js";
+
+import {
+	bindManagedChildren,
+	type ManagedProjectChildren,
+	managedChildEndpoints,
+	managedChildObservation,
+} from "../subagent/managed-children.js";
 
 const check = (schema: TSchema) => (value: unknown) => Value.Check(schema, value);
 const items = check(Type.Array(CodingAgentTodoItemSchema));
@@ -32,35 +40,58 @@ export const CODING_AGENT_PROJECT_CONTROLS = {
 	observations: [managedGoalObservation, { token: CODING_AGENT_TODO_OBSERVATION, payload: items }],
 } as const;
 
-const owners = new WeakMap<RuntimeSessionExtensionHost, SessionExtensionServiceResolver>();
+export const CODING_AGENT_CHILD_PROJECT_CONTROLS = {
+	...CODING_AGENT_PROJECT_CONTROLS,
+	version: "project-controls-v3",
+	endpoints: [...CODING_AGENT_PROJECT_CONTROLS.endpoints, ...managedChildEndpoints],
+	observations: [...CODING_AGENT_PROJECT_CONTROLS.observations, managedChildObservation],
+} as const;
+
+const owners = new WeakMap<
+	RuntimeSessionExtensionHost,
+	{ services: SessionExtensionServiceResolver; readSessionId: () => string }
+>();
 export function registerProjectControlOwner(
 	host: RuntimeSessionExtensionHost,
 	services: SessionExtensionServiceResolver,
+	readSessionId: () => string,
 ) {
-	owners.set(host, services);
+	owners.set(host, { services, readSessionId });
 }
 
-export function bindCodingAgentProjectControls(host: RuntimeSessionExtensionHost) {
-	const services = owners.get(host);
-	if (!services) throw new Error("Missing project control owner");
+export function bindCodingAgentProjectControls(host: RuntimeSessionExtensionHost, children?: ManagedProjectChildren) {
+	const owner = owners.get(host);
+	if (!owner) throw new Error("Missing project control owner");
+	const { services, readSessionId } = owner;
+	const child = children && bindManagedChildren(children, readSessionId);
+	const controls = child ? CODING_AGENT_CHILD_PROJECT_CONTROLS : CODING_AGENT_PROJECT_CONTROLS;
 	const runtime = services.require(CODING_AGENT_GOAL_RUNTIME);
 	const todo = services.require(CODING_AGENT_TODO_RUNTIME);
 	if (!todo.toolEnabled) throw new Error("Missing project todo tool");
 	const endpoints: RuntimeSessionExtensionHost = {
-		hasEndpoint: (token) =>
-			CODING_AGENT_PROJECT_CONTROLS.endpoints.some((entry) => entry.token === token) && host.hasEndpoint(token),
+		hasEndpoint: (token) => controls.endpoints.some((entry) => entry.token === token) && host.hasEndpoint(token),
 		readInitialObservations() {
-			const events = host.readInitialObservations();
-			if (todo.runtime.readItems().length) return events;
-			return [
-				...events,
-				{ source: "tool" as const, ...sessionExtensionObservation(CODING_AGENT_TODO_OBSERVATION, []) },
-			];
+			const events = [...host.readInitialObservations()];
+			if (!todo.runtime.readItems().length)
+				events.push({ source: "tool", ...sessionExtensionObservation(CODING_AGENT_TODO_OBSERVATION, []) });
+			if (child) events.push(child.observation());
+			return events;
 		},
 		invokeSync() {
 			throw new Error("Synchronous project control is unavailable");
 		},
-		async invoke(token, input, signal) {
+		async invoke<Input, Output>(
+			token: SessionExtensionEndpointToken<Input, Output>,
+			input: Input,
+			signal?: AbortSignal,
+		) {
+			const childRule = child && managedChildEndpoints.find((entry) => entry.token === token);
+			if (child && childRule) {
+				if (!host.hasEndpoint(token) || !childRule.input(input)) throw new Error("Invalid child control request");
+				const result = await child.invoke(childRule.token, input, signal);
+				if (!childRule.output(result)) throw new Error("Invalid child control result");
+				return result as Output;
+			}
 			const rule = CODING_AGENT_PROJECT_CONTROLS.endpoints.find((entry) => entry.token === token);
 			if (!rule || !rule.input(input)) throw new Error("Invalid project control request");
 			const value = await host.invoke(token, input, signal);
@@ -71,5 +102,13 @@ export function bindCodingAgentProjectControls(host: RuntimeSessionExtensionHost
 		},
 	};
 	const goal = bindManagedGoal(runtime);
-	return { ...goal, endpoints, tools: [...goal.tools, todo.toolRegistration.tool] };
+	return {
+		...goal,
+		endpoints,
+		tools: [...goal.tools, todo.toolRegistration.tool],
+		childObservation() {
+			if (!child) throw new Error("Project child observation is unavailable");
+			return child.observation();
+		},
+	};
 }

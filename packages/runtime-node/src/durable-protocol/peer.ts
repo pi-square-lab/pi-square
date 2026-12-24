@@ -103,6 +103,8 @@ function capacity(method: DurableMethod, standard: number) {
 		case "tools.release":
 		case "tools.retire":
 		case "tools.cancel":
+		case "child.cancel":
+		case "child.dismiss":
 		case "session.release":
 		case "model.abort":
 		case "operation.cancel":
@@ -335,6 +337,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"tools.bind",
 				"tools.acquire",
 				"tools.invoke",
+				"child.authorize",
+				"child.confirm",
 				"turn.claim",
 				"turn.verify",
 				"turn.hook",
@@ -370,6 +374,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 		return (
 			// 目录、执行参数和结果只在本次交换中交付；跨请求去重仍以原操作收据为准。
 			method.startsWith("tools.") ||
+			method.startsWith("child.") ||
 			method === "turn.hook" ||
 			method === "turn.cancelHook" ||
 			method === "turn.resolve" ||

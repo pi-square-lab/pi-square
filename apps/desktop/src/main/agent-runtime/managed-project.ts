@@ -19,7 +19,10 @@ import {
 } from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
-import { CODING_AGENT_PROJECT_CONTROLS } from "@tengen/coding-agent/session-extensions";
+import {
+	CODING_AGENT_CHILD_PROJECT_CONTROLS,
+	CODING_AGENT_PROJECT_CONTROLS,
+} from "@tengen/coding-agent/session-extensions";
 import { sha256Hex } from "@tengen/remote-control";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
@@ -63,7 +66,7 @@ export function createManagedDesktopProject(
 		desktopText?: {
 			verify(): void;
 			projectFamilies?: true;
-			productContext?: { instructions?: string };
+			productContext?: { instructions?: string; manualChildren?: true };
 			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
 			workspace?: {
@@ -222,7 +225,8 @@ export function createManagedDesktopProject(
 			canAccessDurable,
 		});
 	let connection: ((family: string) => AbortSignal | undefined) | undefined;
-	if ((desktopText?.dynamic || desktopText?.workspace?.command) && !desktopText.confirmOperation)
+	const manual = desktopText?.productContext?.manualChildren;
+	if ((manual || desktopText?.dynamic || desktopText?.workspace?.command) && !desktopText?.confirmOperation)
 		throw new Error("Missing operation approver");
 	const dynamic =
 		desktopText?.dynamic &&
@@ -397,6 +401,63 @@ export function createManagedDesktopProject(
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers };
+			if (manual && desktopText?.confirmOperation) {
+				const confirm = desktopText.confirmOperation;
+				const approvals = new WeakMap<AbortSignal, { id: string; cancel: AbortController }>();
+				handlers["child.dismiss"] = ({ taskId }, { connection }) => {
+					const item = connection && approvals.get(connection);
+					if (item?.id !== taskId) return { accepted: false };
+					item.cancel.abort();
+					return { accepted: true };
+				};
+				handlers["child.confirm"] = async (ref, context) => {
+					const { family, connection } = context;
+					const scope = binding.resolveScope(family);
+					const model = [options.model, ...(desktopText.additionalModels ?? [])].find(
+						(m) => `${m.provider}/${m.id}` === ref.modelKey,
+					);
+					if (
+						!connection ||
+						!scope ||
+						ref.revision !== revision ||
+						!binding.hasProductContext(family) ||
+						approvals.has(connection) ||
+						!model?.maxTokens ||
+						Math.min(2048, model.maxTokens) !== ref.maxTokens
+					)
+						return { accepted: false };
+					const cancel = new AbortController();
+					const signal = AbortSignal.any([
+						connection,
+						context.signal,
+						cancel.signal,
+						closing.signal,
+						binding.leaseSignal(scope),
+					]);
+					const current = async () =>
+						!signal.aborted &&
+						canAccessDurable(family) &&
+						(await group.matchesTurn(family, connection, ref.turnId, ref.modelKey)) &&
+						!signal.aborted;
+					approvals.set(connection, { id: ref.taskId, cancel });
+					try {
+						desktopText.verify();
+						if (!(await current())) return { accepted: false };
+						const detail = mainT("runtime.projectChildApproval", {
+							model: ref.modelKey,
+							endpoint: model.baseUrl,
+							maxTokens: ref.maxTokens,
+							summary: JSON.stringify(ref.summary),
+							prompt: JSON.stringify(ref.prompt),
+						});
+						const accepted = await confirm(detail, signal);
+						desktopText.verify();
+						return { accepted: accepted && (await current()) };
+					} finally {
+						approvals.delete(connection);
+					}
+				};
+			}
 			if ((content || remote) && desktopText) {
 				const authority: PageAuthority = {
 					verify: desktopText.verify,
@@ -467,7 +528,9 @@ export function createManagedDesktopProject(
 				leaseSignal: binding.leaseSignal,
 				sessionExtensions: ({ family }) =>
 					binding.hasProductContext(family) && canAccessDurable(family)
-						? CODING_AGENT_PROJECT_CONTROLS
+						? manual
+							? CODING_AGENT_CHILD_PROJECT_CONTROLS
+							: CODING_AGENT_PROJECT_CONTROLS
 						: undefined,
 				host: { entry: join(entries, "text-host.mjs"), args: binding.args },
 				worker: { entry: join(entries, "text-worker.mjs"), args: binding.args },

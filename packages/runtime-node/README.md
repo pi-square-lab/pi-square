@@ -98,6 +98,12 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `createDurableProcesses` 和 `serveDurableWorker` 可同时按 `sessionExtensions(scope)` 注入 `DurableSessionExtensions`。版本、端点及观察令牌顺序、空状态和内部启动能力必须一致；校验语义变化须改版本。远端只提供签发令牌的异步调用和校验后的观察。没有注册表则不开放。`startInternalInput(family, connection)` 只接受挂接时的原 `hostConnection(family)`，由 Worker 决定当前来源与准入，不接受用户正文。参见[进程合同](test/durable-lease.test.ts)和[视图合同](src/durable-session/view.test.ts)。
 
+### 受管子任务
+
+Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` 向控制端确认同一轮次、修订、任务 ID、模型、摘要（1–120 码元）、正文（1–4096 码元）和输出上限（1–2048 token）。控制端只返回 `accepted`；Host 向 Worker 返回 `{ ticket }` 或 `{}`。`child.cancel` 和 `child.dismiss` 沿相同方向只传 `taskId`，排空后仍可撤回。四个方法都使用无缓存数据帧，不接受自定请求键。
+
+`workerModelStream().bind(host, ticket)` 只发送单帧上下文，不分页。携票的 `model.request` 仅交给 `hostModelHandlers` 的 `childStream(ticket, model, context, options)`；缺少处理器或调用失败均不回退到父模型。票据签发、校验和消费由受信 Host 负责，不从模型正文或 `sessionId` 推导授权。
+
 ### 按轮工具及隔离命令
 
 `tools.bind/release` 在 Worker 与 Host 间传递轮次声明和释放请求，`tools.acquire/retire/invoke/cancel` 在 Host 与控制端间传递目录、实际操作和停止意图。均不缓存业务回执，不接收自定义传输键。控制端须按原连接与活动租约复核，物理去重仍由 OperationHost 负责。共享 HTTP MCP 连接按单次调用传入 SDK `AbortSignal`，取消通知不是物理完成证明。

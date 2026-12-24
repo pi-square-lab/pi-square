@@ -4,8 +4,11 @@ import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-bindin
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import {
+	CODING_AGENT_SUBAGENT_INTERRUPT,
+	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_CLEAR,
 	CODING_AGENT_TODO_READ,
+	readCodingAgentSubagentsObservation,
 	readCodingAgentTodoObservation,
 } from "@tengen/coding-agent/session-extensions";
 import * as knowledge from "@tengen/runtime-knowledge";
@@ -99,6 +102,7 @@ const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
+	children: undefined as { approve: boolean; prompts: string[] } | undefined,
 	mcp: false,
 	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
 	connected: undefined as { source: "plugin" | "mcp"; provision: boolean; approvals: string[] } | undefined,
@@ -131,7 +135,13 @@ vi.mock("electron", () => ({
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
 		showMessageBox: async (_window: unknown, options: { message: string; detail: string; signal?: AbortSignal }) => {
-			if (options.message === "runtime.projectContextConfirm") return { response: external.productContext };
+			if (options.message === "runtime.projectContextConfirm")
+				return { response: external.productContext, checkboxChecked: !!external.children };
+			if (external.children && options.message === "runtime.projectOperation") {
+				external.children.prompts.push(options.detail);
+				await external.beforeOperation?.(options.signal);
+				return { response: external.children.approve ? 0 : 1 };
+			}
 			if (external.connected) {
 				if (options.message === "runtime.confirmManagedProject") return { response: 3 };
 				if (options.message === "runtime.connectedProjectTools")
@@ -1137,7 +1147,11 @@ async function projectWindow(
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
-	const { config, model, calls, tools, held } = await fixture(`project-${label}`, undefined, api);
+	const { config, model, calls, tools, held, reviews, disconnected } = await fixture(
+		`project-${label}`,
+		undefined,
+		api,
+	);
 	const { cwd } = config;
 	await mkdir(join(cwd, "notes"));
 	const source = join(cwd, "notes", "input.txt");
@@ -1222,7 +1236,7 @@ async function projectWindow(
 			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
 		};
 	}
-	return { open, choose, source, output, tools, calls, approvals, held, cwd };
+	return { open, choose, source, output, tools, calls, approvals, held, cwd, reviews, disconnected };
 }
 
 it.each(["text", "files", "plugin"] as const)(
@@ -1430,6 +1444,155 @@ it.each(["openai-completions", "openai-completions-deepseek"] as const)(
 	},
 	30000,
 );
+
+async function reviewWindow(label: string) {
+	const fixture = await projectWindow("text", label);
+	external.productContext = 0;
+	const children = { approve: true, prompts: [] as string[] };
+	external.children = children;
+	onTestFinished(() => {
+		external.children = undefined;
+		external.productContext = 1;
+	});
+	const task = { type: "reviewer", summary: "review summary", prompt: "only approved words" };
+	const tool = (args: Record<string, unknown>) =>
+		fixture.tools.set(fixture.calls.length + 1, { name: "subagent_master", input: args });
+	const dispatch = () => tool({ action: "dispatch", tasks: [task] });
+	return { ...fixture, children, tool, dispatch, task };
+}
+
+it("后台审阅独立批准、冷重开只读状态，显式查询结果并按活动支线隔离", async () => {
+	const { open, calls, children, tool, task, dispatch, reviews, cwd } = await reviewWindow("manual-child");
+	const first = await open();
+	const id = first.sessionId;
+	const updates: unknown[] = [];
+	first.runtime.subscribe(id, (event) => {
+		const rows = readCodingAgentSubagentsObservation(event);
+		if (rows) updates.push(rows);
+	});
+	dispatch();
+	const request = input("parent-only-input");
+	await first.send(request);
+	expect(calls[0]).toContain("subagent_master");
+	expect(children.prompts).toHaveLength(1);
+	expect(children.prompts[0]).toContain(task.prompt);
+	expect(children.prompts[0]).toContain("local/offline");
+	expect(children.prompts[0]).toContain("256");
+	const read = () => first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined);
+	await expect
+		.poll(read, { timeout: 5000 })
+		.toMatchObject([{ status: "completed", title: task.summary, resultCount: 1, usage: { input: 8, output: 3 } }]);
+	const [row] = await read();
+	expect(reviews.requests).toHaveLength(1);
+	const child = calls[reviews.requests[0] - 1];
+	expect(child).toContain(task.prompt);
+	expect(child).not.toContain(cwd);
+	expect(child).not.toMatch(/parent-only-input|subagent_master|todo|review summary/);
+	expect(JSON.stringify(updates)).toContain("completed");
+	expect(JSON.stringify(updates)).not.toMatch(/private-review-output|only approved words/);
+	expect(calls).toHaveLength(3);
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	await next.send(request);
+	expect(calls).toHaveLength(3);
+	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([row]);
+	tool({ action: "list" });
+	await next.send(input("show status"));
+	expect(calls.join(" ")).not.toContain("private-review-output");
+	tool({ action: "result", id: row.id });
+	await next.send(input("fetch result"));
+	expect(calls.at(-1)).toContain("private-review-output");
+	const entry = next.runtime.getFullHistory(id)[0];
+	if (entry.type !== "message" || !entry.entryId) throw new Error("Missing review origin");
+	await next.runtime.navigateForEdit(id, entry.entryId);
+	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([]);
+	tool({ action: "result", id: row.id });
+	await next.send(input("other branch"));
+	expect(calls.at(-1)).toContain("NOT_FOUND");
+	expect(calls.at(-1)).not.toContain("private-review-output");
+	expect(reviews.requests).toHaveLength(1);
+}, 35000);
+
+it("后台审阅拒绝追加和批量，父轮停止不取消，单项中止和关闭不补发", async () => {
+	const { open, calls, children, tool, task, dispatch, reviews, disconnected, held } =
+		await reviewWindow("manual-stop");
+	const first = await open();
+	const id = first.sessionId;
+	const read = () => first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined);
+	tool({ action: "dispatch", tasks: [task, task] });
+	await first.send(input("batch"));
+	tool({ action: "append", id: "pi:child:1", prompt: "again" });
+	await first.send(input("append"));
+	expect(children.prompts).toEqual([]);
+	children.approve = false;
+	dispatch();
+	await first.send(input("denied"));
+	expect(children.prompts).toHaveLength(1);
+	expect(reviews.requests).toEqual([]);
+	children.approve = true;
+	reviews.hold = true;
+	dispatch();
+	await first.send(input("hold"));
+	const recent = first.runtime.getMessages(id).at(-2);
+	expect(recent).toMatchObject({ role: "toolResult", isError: false });
+	expect(children.prompts).toHaveLength(2);
+	await expect.poll(() => reviews.requests.length).toBe(1);
+	const [row] = await read();
+	expect(row.status).toBe("running");
+	const parentRequest = calls.length + 1;
+	held.add(parentRequest);
+	const pending = first.send(input("stop parent only"));
+	await expect.poll(() => calls.length).toBe(parentRequest);
+	await first.runtime.abort(id);
+	await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+	expect(disconnected.has(reviews.requests[0])).toBe(false);
+	dispatch();
+	await first.send(input("full"));
+	expect(calls.at(-1)).toContain("QUEUE_FULL");
+	expect((await read())[0].status).toBe("running");
+	expect(
+		await first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENT_INTERRUPT, { target: row.id }),
+	).toMatchObject({ status: "interrupted" });
+	await expect.poll(() => disconnected.has(reviews.requests[0])).toBe(true);
+	dispatch();
+	await first.send(input("close"));
+	await expect.poll(() => reviews.requests.length).toBe(2);
+	await first.runtime.close();
+	await expect.poll(() => disconnected.has(reviews.requests[1])).toBe(true);
+	const next = await open(first.sessionPath);
+	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toMatchObject([
+		{ status: "interrupted" },
+		{ status: "interrupted" },
+	]);
+	expect(reviews.requests).toHaveLength(2);
+}, 35000);
+
+it("后台审阅撤销待批请求后不接受迟到的批准，子模型请求工具不追加请求", async () => {
+	const { open, dispatch, reviews, children } = await reviewWindow("manual-revoke");
+	const first = await open();
+	const id = first.sessionId;
+	let cancelled = false;
+	external.beforeOperation = async (signal) => {
+		if (!signal?.aborted)
+			await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }));
+		cancelled = true;
+	};
+	dispatch();
+	const pending = first.send(input("cancel approval"));
+	await expect.poll(() => children.prompts.length, { timeout: 5000 }).toBe(1);
+	await first.runtime.abort(id);
+	await expect(pending).resolves.toMatchObject({ status: "cancelled" });
+	await expect.poll(() => cancelled).toBe(true);
+	expect(reviews.requests).toEqual([]);
+	external.beforeOperation = undefined;
+	reviews.invalid = true;
+	dispatch();
+	await first.send(input("invalid tool response"));
+	await expect
+		.poll(() => first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined))
+		.toMatchObject([{ status: "failed", resultCount: 0 }]);
+	expect(reviews.requests).toHaveLength(1);
+}, 30000);
 
 it("项目任务清单经原工具更新和观察，跨进程重开后可清除", async () => {
 	const { open, tools, calls } = await projectWindow("text", "project-todo");

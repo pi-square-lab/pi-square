@@ -1,0 +1,234 @@
+import {
+	type CommitChange,
+	type ConversationId,
+	type EntryRecord,
+	ROOT_CONVERSATION_ID,
+	type TaskId,
+	type Tx,
+} from "@earendil-works/pi-durable";
+import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
+import type { StreamFunction } from "@tengen/ai";
+import type { RuntimeSessionObservationEvent } from "@tengen/runtime-core";
+import { selectConversationDocumentMessages } from "@tengen/runtime-core/conversation";
+import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { DurableSession } from "../session.js";
+import { type DurableChildPolicy, isRound, key, master, proof, type Request, type Round } from "./contracts.js";
+import { stopChildren } from "./index.js";
+
+const id = str({ pattern: "^pi:child:[1-9][0-9]*$" });
+const parameters = obj({
+	action: oneOf(["dispatch", "list", "result", "stop"]),
+	description: opt(str()),
+	tasks: opt(
+		arr(
+			obj({
+				type: oneOf(["reviewer"]),
+				summary: str({ maxLength: 120, pattern: "\\S" }),
+				prompt: str({ maxLength: 4096, pattern: "\\S" }),
+			}),
+			{ minItems: 1, maxItems: 1 },
+		),
+	),
+	id: opt(id),
+	ids: opt(arr(id, { minItems: 1, maxItems: 1 })),
+});
+const allowed = compile(parameters);
+export const manualChildTool: RuntimeToolDefinition = {
+	name: master,
+	label: master,
+	inputSchema: parameters,
+	description:
+		"Dispatch one independent reviewer with tasks: [{type: 'reviewer', summary, prompt}]. Each dispatch needs user approval. One request, same model, no tools or inherited history. No automatic follow-up. Use list for status, result with id only when explicitly requested, or stop with ids.",
+	async execute() {
+		throw new Error("Only the owning Pi task may dispatch a child");
+	},
+};
+export type ManualChildRequest = {
+	taskId: string;
+	turnId: string;
+	modelKey: string;
+	summary: string;
+	prompt: string;
+	maxTokens: number;
+};
+export type ManualChildRow = {
+	id: string;
+	summary: string;
+	model: string;
+	status: "running" | "completed" | "interrupted" | "failed";
+	startedAt: number;
+	endedAt?: number;
+	toolCallId: string;
+	usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; costTotal: number };
+};
+export interface ManualChildren {
+	approve(request: ManualChildRequest, signal: AbortSignal): Promise<StreamFunction | undefined>;
+	changed(
+		rows: readonly ManualChildRow[],
+		stop: (ids: readonly string[]) => Promise<void>,
+	): RuntimeSessionObservationEvent;
+	revoked: AbortSignal;
+	instructions: string;
+}
+
+// 许可仅存在于本次挂接，键为父 ToolTask 而非模型自选的 callId。重开没有可重用的流。
+export class ManualChildBinding {
+	private readonly grants = new Map<TaskId, StreamFunction>();
+	private readonly records = new Map<TaskId, Round>();
+	private visible = new Set<string>();
+	private last = "";
+	private readonly owned = new Map<TaskId, ConversationId>();
+	private readonly usage = new Map<ConversationId, NonNullable<ManualChildRow["usage"]>>();
+	private account(entry: EntryRecord) {
+		const reply = entry.model?.[0];
+		if (reply?.role !== "assistant" || entry.conversationId === ROOT_CONVERSATION_ID) return;
+		const { input, output, cacheRead, cacheWrite, cost } = reply.usage;
+		this.usage.set(entry.conversationId, { input, output, cacheRead, cacheWrite, costTotal: cost.total });
+	}
+	async restoreUsage(tx: Tx, records: readonly Round[]) {
+		// 受限审阅只有一次请求；只读取原生末帧，不恢复任何执行权。
+		for (const record of records) {
+			const { items } = await tx.scanEntries({ conversationId: record.child, order: "descending" }, 1);
+			if (items[0]) this.account(items[0]);
+		}
+	}
+	private session!: DurableSession;
+	constructor(private readonly options: ManualChildren) {}
+	attach(session: DurableSession) {
+		this.session = session;
+	}
+	advance(changes: readonly CommitChange[]) {
+		for (const change of changes)
+			if (change.type === "conversation" && change.value.owner?.conversationId === ROOT_CONVERSATION_ID)
+				this.owned.set(change.value.owner.taskId, change.value.id);
+		const records: Round[] = [];
+		let changed = false;
+		for (const change of changes) {
+			if (
+				change.type === "entry" &&
+				change.value.conversationId === ROOT_CONVERSATION_ID &&
+				(change.value.kind === "tengen.history" || change.value.model?.[0]?.role === "toolResult")
+			)
+				changed = true;
+			if (change.type === "entry") this.account(change.value);
+			if (change.type !== "task" || !isRound(change.value)) continue;
+			const child = this.owned.get(change.value.id);
+			if (!child) throw new Error("Missing manual child ownership");
+			records.push({ ...change.value, child });
+		}
+		if (records.length || (changed && this.records.size)) this.update(records);
+	}
+	accepts(request: Request) {
+		return allowed.check(request);
+	}
+	async approve(parent: TaskId, request: Request, signal: AbortSignal) {
+		const session = this.session;
+		const turnId = session.readActiveTurnId();
+		const product = session.bridge.product;
+		const task = request.tasks?.[0];
+		const binding = product?.lease.modelBinding;
+		if (
+			!turnId ||
+			!task ||
+			!product ||
+			!binding ||
+			!binding.model.maxTokens ||
+			binding.model.reasoning ||
+			binding.reasoning ||
+			this.grants.has(parent)
+		)
+			return false;
+		const modelKey = `${binding.model.provider}/${binding.model.id}`;
+		const lifetime = AbortSignal.any([
+			signal,
+			this.options.revoked,
+			...(product.lease.revoked ? [product.lease.revoked] : []),
+		]);
+		lifetime.throwIfAborted();
+		const stream = await this.options.approve(
+			{
+				taskId: String(parent),
+				turnId,
+				modelKey,
+				summary: task.summary,
+				prompt: task.prompt,
+				maxTokens: Math.min(2048, binding.model.maxTokens),
+			},
+			lifetime,
+		);
+		if (!stream || lifetime.aborted || session.readActiveTurnId() !== turnId || session.bridge.product !== product)
+			return false;
+		this.grants.set(parent, stream);
+		return true;
+	}
+	take(parent: TaskId) {
+		const grant = this.grants.get(parent);
+		this.grants.delete(parent);
+		return grant;
+	}
+	canRead(record: Round) {
+		return this.visible.has(proof(record.input, record.child, record.id));
+	}
+	update(records: readonly Round[]) {
+		for (const record of records) {
+			this.owned.set(record.id, record.child);
+			this.records.set(record.id, record);
+			if (record.state.status === "terminal") this.grants.delete(record.input.parent);
+		}
+		const calls = new Map<string, { id: string; timestamp: number }>();
+		for (const message of selectConversationDocumentMessages(this.session.projection.document)) {
+			if (message.role !== "toolResult" || message.toolName !== master || message.isError) continue;
+			const details = message.details;
+			if (!details || typeof details !== "object" || !("children" in details) || !Array.isArray(details.children))
+				continue;
+			for (const value of details.children)
+				if (typeof value === "string") calls.set(value, { id: message.toolCallId, timestamp: message.timestamp });
+		}
+		this.visible = new Set(calls.keys());
+		const rows: ManualChildRow[] = [];
+		for (const r of this.records.values()) {
+			const call = calls.get(proof(r.input, r.child, r.id));
+			if (!call || !r.input.model) continue;
+			const state = r.state;
+			rows.push({
+				id: key(r.child),
+				toolCallId: call.id,
+				usage: this.usage.get(r.child),
+				summary: r.input.summary,
+				model: r.input.model,
+				startedAt: r.startedAt ?? call.timestamp,
+				...(r.endedAt !== undefined && { endedAt: r.endedAt }),
+				status:
+					state.status !== "terminal"
+						? "running"
+						: state.outcome.status === "completed"
+							? "completed"
+							: state.outcome.status === "aborted"
+								? "interrupted"
+								: "failed",
+			});
+		}
+		const fingerprint = JSON.stringify(rows);
+		if (fingerprint === this.last) return;
+		this.last = fingerprint;
+		const event = this.options.changed(rows, async (ids) => {
+			const session = this.session;
+			session.assertOpen();
+			await stopChildren(session.harness, ids, this);
+		});
+		if (event.type === "session.extension") this.session.events.emit({ channel: "runtime", ...event });
+	}
+}
+
+export function manualPolicy(options: ManualChildren): DurableChildPolicy {
+	return {
+		revision: "manual-review-v1",
+		maxConcurrent: 1,
+		maxQueued: 0,
+		parentTools: [],
+		roles: [{ type: "reviewer", instructions: options.instructions, tools: [] }],
+		revoked: options.revoked,
+		manual: new ManualChildBinding(options),
+		authorize: (grant) => !grant.scope && !grant.tools.length && !grant.todos && grant.thinking_level === "off",
+	};
+}

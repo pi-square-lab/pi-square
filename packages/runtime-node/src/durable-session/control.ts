@@ -497,5 +497,16 @@ export function remotePorts(
 			},
 		};
 	}
-	return { backend, onEvent, onGap, activeFamily, startInternalInput };
+	async function matchesTurn(turnId: string, modelKey: string) {
+		// Host 审批和 Worker 观察走不同通道。等待缺口补齐，不能拿上一轮的缓存批准。
+		await observing;
+		await refresh();
+		await observing;
+		const view = current();
+		if (view.turnId !== turnId) return false;
+		const messages = selectConversationDocumentMessages(view.document);
+		const last = [...messages].reverse().find((message) => message.role === "assistant");
+		return !!last && `${last.provider}/${last.model}` === modelKey;
+	}
+	return { backend, onEvent, onGap, activeFamily, startInternalInput, matchesTurn };
 }

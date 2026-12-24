@@ -74,6 +74,13 @@ export function hostModelHandlers(
 		additionalModels?: readonly Model<Api>[];
 		resolveCredential(signal: AbortSignal): Promise<string | undefined>;
 		stream: StreamFunction;
+		/** 仅处理携票的单帧请求；票据核验和消费由可信 Host 负责。 */
+		childStream?: (
+			ticket: string,
+			model: Model<Api>,
+			context: Context,
+			options: SimpleStreamOptions,
+		) => ReturnType<StreamFunction>;
 		authorized(): boolean;
 		/** Host 的硬撤权信号；静默 Provider 不能只等下一帧再检查。 */
 		revoked?: AbortSignal;
@@ -107,6 +114,10 @@ export function hostModelHandlers(
 		async "model.request"(request, ctx) {
 			const model = models.get(request.key);
 			if (!model || !binding.authorized()) throw new Error("Invalid model binding");
+			const ticket = "ticket" in request ? request.ticket : undefined;
+			const dispatch =
+				ticket === undefined ? binding.stream.bind(binding) : binding.childStream?.bind(binding, ticket);
+			if (!dispatch) throw new Error("Child model unavailable");
 			const id = ctx.requestId;
 			const abort = new AbortController();
 			const signal = AbortSignal.any([ctx.signal, abort.signal, ...(binding.revoked ? [binding.revoked] : [])]);
@@ -168,7 +179,7 @@ export function hostModelHandlers(
 					systemPrompt: context.systemPrompt,
 					tools: context.tools,
 				} as unknown as Context;
-				const source = binding.stream(model, input, options);
+				const source = dispatch(model, input, options);
 				const cancel = () => source.end();
 				signal.addEventListener("abort", cancel, { once: true });
 				if (signal.aborted) cancel();
@@ -270,7 +281,7 @@ export function workerModelStream() {
 			return { accepted: true };
 		},
 	};
-	function bind(host: Peer): StreamFunction {
+	function bind(host: Peer, ticket?: string): StreamFunction {
 		return (model, context, options?: SimpleStreamOptions) => {
 			const { signal, maxTokens, reasoning, cacheRetention } = options ?? {};
 			signal?.throwIfAborted();
@@ -290,11 +301,12 @@ export function workerModelStream() {
 			if (size > modelContextLimit || !isJson(input, 2)) throw new Error("Invalid model context");
 			// 预留帧头和已验证的标识开销。共享 Worker 的大请求合计最多保留 16 MiB。
 			const paged = size > 120 * 1024;
+			if (paged && ticket !== undefined) throw new Error("Invalid model context");
 			if (paged && retained + size > contextBudget) throw new Error("Model context capacity exceeded");
 			const bytes = paged ? Buffer.from(wire) : undefined;
 			const request: ModelRequest = bytes
 				? { key, pages: { bytes: size, digest: digest(bytes) } }
-				: { key, context: input };
+				: { key, context: input, ...(ticket !== undefined && { ticket }) };
 			flights.set(id, { stream, connection: host.signal, bytes, offset: 0 });
 			retained += bytes?.length ?? 0;
 			function cancel() {

@@ -12,6 +12,7 @@ export {
 } from "../agent-configuration/session-configuration-contract.js";
 export {
 	bindCodingAgentProjectControls,
+	CODING_AGENT_CHILD_PROJECT_CONTROLS,
 	CODING_AGENT_PROJECT_CONTROLS,
 } from "../composition/session-lifecycle/managed-project-controls.js";
 export {

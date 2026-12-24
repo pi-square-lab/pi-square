@@ -95,7 +95,7 @@ export function createCodingAgentSessionRuntimeResources(
 		endpoints: options.sessionExtensions,
 		readInitialObservations: () => options.sessionExtensions.readInitialObservations(),
 	});
-	registerProjectControlOwner(extensionHost, options.sessionExtensions.services);
+	registerProjectControlOwner(extensionHost, options.sessionExtensions.services, options.session.readSessionId);
 	return {
 		sessionId: options.session.initialSessionId,
 		repository: options.conversation.repository,

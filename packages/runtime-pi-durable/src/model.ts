@@ -18,6 +18,7 @@ import {
 	type Context,
 	createAssistantMessage,
 	type SimpleStreamOptions,
+	type StreamFunction,
 	type ToolCall,
 	Type,
 } from "@tengen/ai";
@@ -157,8 +158,8 @@ export class ModelBridge {
 		private readonly turn: () => string | undefined,
 	) {
 		if (host.children)
-			this.children = new ChildRoutes(host, (binding, transcript, signal, sessionId, maxTokens, cache) =>
-				this.forward(binding, transcript, signal, false, maxTokens, cache, sessionId),
+			this.children = new ChildRoutes(host, (binding, transcript, signal, sessionId, maxTokens, cache, approved) =>
+				this.forward(binding, transcript, signal, false, maxTokens, cache, sessionId, approved),
 			);
 	}
 
@@ -309,6 +310,7 @@ export class ModelBridge {
 		maxTokens?: number,
 		cacheRetention?: SimpleStreamOptions["cacheRetention"],
 		childSessionId?: string,
+		approved?: StreamFunction,
 	) {
 		const stream = createAssistantMessageEventStream();
 		const turnId = rootRequest ? this.turn() : undefined;
@@ -373,7 +375,7 @@ export class ModelBridge {
 			}
 			if (turnId) this.events.emit({ type: "model.request.started", turnId, modelCallIndex });
 			signal.throwIfAborted();
-			const source = this.host.stream(model, context, options);
+			const source = (approved ?? this.host.stream)(model, context, options);
 			// 即使传输忽略取消，也不能让等待下一个增量的 Harness 永久挂起。
 			const cancel = () => source.end();
 			signal.addEventListener("abort", cancel, { once: true });
@@ -386,6 +388,13 @@ export class ModelBridge {
 					}
 					if (signal.aborted) return fail("aborted");
 					if (event.type === "done") {
+						if (
+							approved &&
+							(event.reason !== "stop" ||
+								event.message.stopReason !== "stop" ||
+								event.message.content.some((c) => c.type !== "text"))
+						)
+							throw new Error("Invalid single-request child response");
 						const message = response(event.message);
 						const ids = message.content.flatMap((block) => (block.type === "toolCall" ? [block.id] : []));
 						if (

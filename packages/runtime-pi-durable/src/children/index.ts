@@ -126,10 +126,12 @@ export function installChildren(
 					parameters: childParameters,
 					callers: ["model"],
 					replay: "safe",
-					executionMode: "parallel",
+					executionMode: policy.manual ? "sequential" : "parallel",
 					description: `Private child tasks. Max concurrent: ${policy.maxConcurrent}; max queued: ${policy.maxQueued}; batch: 8. Dispatch asynchronously; completion is reported automatically. Use list_types for roles, append for a follow-up and result for successful replies.`,
 					async execute(args, api, context) {
 						const { action, id, ids } = args;
+						const { manual } = policy;
+						if (manual && (!manual.accepts(args) || policy.revoked?.aborted)) return json("CHILD_DENIED", true);
 						const allowed: string[] = fields[action];
 						if (
 							api.conversationId !== ROOT_CONVERSATION_ID ||
@@ -148,10 +150,23 @@ export function installChildren(
 									capabilities: { todo: !!todo },
 								})),
 							);
-						if (action === "stop" && ids && harness) return json(await stopChildren(harness(), ids));
+						if (action === "stop" && ids && harness) return json(await stopChildren(harness(), ids, manual));
 						const { taskId } = api;
+						if (manual && action === "dispatch") {
+							// 审批不能占有 SQLite 写事务。提交时仍由 dispatch 复核容量和权限。
+							if (
+								await api.commit(
+									async (tx) => (await rounds(tx)).some((r) => r.state.status !== "terminal"),
+									context,
+								)
+							)
+								return json("QUEUE_FULL", true);
+							if (!context.abortSignal || !(await manual.approve(taskId, args, context.abortSignal)))
+								return json("CHILD_DENIED", true);
+						}
 						return api.commit(async (tx) => {
-							const records = await rounds(tx);
+							const all = await rounds(tx);
+							const records = manual && action !== "dispatch" ? all.filter((r) => manual.canRead(r)) : all;
 							if (action === "capacity") return json(limits(policy, records));
 							const selected = records.filter((r) => key(r.child) === id);
 							if (action === "result")
@@ -184,9 +199,12 @@ export function installChildren(
 	return roots;
 }
 
-export async function stopChildren(harness: Harness, ids: readonly string[]) {
+export async function stopChildren(harness: Harness, ids: readonly string[], manual?: DurableChildPolicy["manual"]) {
 	const root = await harness.root(ctx);
-	const targets = await root.commit(async (tx) => (await rounds(tx)).filter((r) => ids.includes(key(r.child))), ctx);
+	const targets = await root.commit(
+		async (tx) => (await rounds(tx)).filter((r) => ids.includes(key(r.child)) && (!manual || manual.canRead(r))),
+		ctx,
+	);
 	// 先标记排队轮，避免取消活动轮释放名额时启动下一轮。
 	for (const target of targets.reverse())
 		if (target.state.status !== "terminal") await harness.abortTask(target.id, ctx);

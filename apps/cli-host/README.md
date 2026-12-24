@@ -98,6 +98,8 @@ done
 
 按需本机项目另支持非推理 `openai-completions`、`openai-completions-deepseek`。候选必须与默认模型同协议、同 Provider 和端点，复用同一凭据。Host 使用原 AI 适配器，按每个模型的已核验兼容字段构造请求，拒绝网关改址和额外路由；旧 Responses 身份算法不变。普通 CLI、IM、自动化和 Batch 不因此获得新授权。
 
+本机项目另选 `productContext.manualChildren` 时，Host 仅对完成原窗口逐项确认的 reviewer 签发 30 秒有效的一次许可。凭据、地址和真实网络仍归原 Host；子请求须携票且仅含获批正文和固定角色指令，无父历史、工具、推理或重试。票据仅属于当前连接，核验不符时不回退到普通模型通道。
+
 远端是另行选定的受管场景。只有显式绑定 `desktopRemote` 的桌面工作模式可将规范 `ssh://` 项目主键作为 `cwd`；`directory` 仍为真实本机目录。Host 和 Worker 不持有 SSH 口令或远端执行器。固定的 `list_remote_project({})` 经原页面操作和逐次审批访问桌面连接，不能叠加文件、MCP、插件或无人值守能力。私有启动输入 `pageProvision` 供内容摘要和远程清单共用，升级须成组替换，不改变旧会话修订。见[远端决策](../../docs/adr/durable-turn-authorization.md#共存版远程项目)。
 
 仅受信 Desktop 组合根可以绑定工作模式指令和本次项目租约。`desktopText` 与 Batch 使用不同修订，指令通过 Worker 私有通道传送。普通本机项目用 `projectFamilies` 按需分配 ID，历史不占用活动槽；静态清单继续用于旧身份和专项授权。`additionalModels` 仅供明确确认的同服务文本模型，共用原鉴权和传输策略，持久修订绑定目录与预算。原单模型声明保持兼容。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。

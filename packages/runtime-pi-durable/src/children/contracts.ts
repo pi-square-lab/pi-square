@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { arr, compile, int, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-schema";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { ManualChildBinding } from "./manual.js";
 
 export const taskName = "tengen.child";
 export const master = "subagent_master";
@@ -57,6 +58,7 @@ export type ChildNotice = {
 	batchId?: string;
 };
 export interface DurableChildPolicy {
+	readonly manual?: ManualChildBinding;
 	/** 覆盖职责、模型选择与子工具实现的不可变产品版本；不能由模型传入。 */
 	readonly revision: string;
 	readonly maxConcurrent: number;

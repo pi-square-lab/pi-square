@@ -226,6 +226,7 @@ export function submitArgs(program: string) {
 }
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
 const productContextSchema = z.strictObject({
+	manualChildren: z.literal(true).optional(),
 	instructions: z
 		.string()
 		.refine((v) => !v.includes("\0") && Buffer.byteLength(v) <= 32768)
@@ -607,6 +608,7 @@ export function textBinding(
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(productContext ? ["project-context-v1"] : []),
+		...(productContext?.manualChildren ? ["manual-review-v1"] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(workspaceDigest ? ["desktop-workspace-v1", workspaceDigest] : []),
@@ -918,6 +920,9 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 		throw new Error("Batch material mismatch");
 	}
 }
+export function permitsManualChildren(materials?: ReturnType<typeof readBatchMaterials>) {
+	return !!materials && "productContext" in materials && materials.productContext?.manualChildren === true;
+}
 function digest(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
@@ -1072,7 +1077,11 @@ export function assertTextContext(
 	const full = !!binding?.productDigest && !!project?.historyTree;
 	const expected = project?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
 	const permitted = (name: string) =>
-		(full && (name === "get_goal" || name === "update_goal" || name === "todo")) ||
+		(full &&
+			(name === "get_goal" ||
+				name === "update_goal" ||
+				name === "todo" ||
+				(name === "subagent_master" && permitsManualChildren(materials)))) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||

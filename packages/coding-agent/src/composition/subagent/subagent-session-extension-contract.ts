@@ -10,7 +10,7 @@ export const CODING_AGENT_SUBAGENTS_OBSERVATION = defineSessionExtensionObservat
 	readonly CodingAgentSubagentSnapshot[]
 >(CODING_AGENT_SUBAGENT_EXTENSION_ID, "changed");
 
-const CodingAgentSubagentSnapshotSchema = Type.Object(
+export const CodingAgentSubagentSnapshotSchema = Type.Object(
 	{
 		id: Type.String(),
 		taskName: Type.String(),

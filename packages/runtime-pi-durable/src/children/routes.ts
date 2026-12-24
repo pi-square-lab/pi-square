@@ -18,7 +18,7 @@ import {
 	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-durable";
-import type { SimpleStreamOptions } from "@tengen/ai";
+import type { SimpleStreamOptions, StreamFunction } from "@tengen/ai";
 import type { RuntimeTurnModelBinding } from "@tengen/runtime-core/kernel";
 import type { DurableHostBinding } from "../ports.js";
 import {
@@ -46,6 +46,7 @@ type Forward = (
 	sessionId: string,
 	maxTokens?: number,
 	cacheRetention?: SimpleStreamOptions["cacheRetention"],
+	approved?: StreamFunction,
 ) => AssistantMessageEventStream;
 const delivery = defineDoc<{ claimed: Record<string, number> }>({
 	kind: "tengen.child.delivery",
@@ -135,6 +136,9 @@ export class ChildRoutes {
 	}
 	async bind(task: TaskId, child: ConversationId, input: Link, signal: AbortSignal) {
 		const sessionId = key(child);
+		const approved = this.policy.manual?.take(input.parent);
+		if (this.policy.manual && !approved) throw new Error("Missing manual child approval");
+		let issued = false;
 		const { model: choice, thinking_level: level } = input;
 		const cancel = new AbortController();
 		const revoked = this.policy.revoked;
@@ -199,12 +203,22 @@ export class ChildRoutes {
 		) => {
 			if (!expected || options?.sessionId !== expected || !check(this.policy, input))
 				throw new Error("Child model denied");
+			if (approved && issued) throw new Error("Child request budget exhausted");
+			issued = true;
 			const lifetime = AbortSignal.any([
 				cancel.signal,
 				...(options.signal ? [options.signal] : []),
 				...(revoked ? [revoked] : []),
 			]);
-			return this.forward(bound, transcript, lifetime, sessionId, options.maxTokens, options.cacheRetention);
+			return this.forward(
+				bound,
+				transcript,
+				lifetime,
+				sessionId,
+				approved ? Math.min(2048, maxTokens) : options.maxTokens,
+				options.cacheRetention,
+				approved,
+			);
 		};
 		return async (tx: Tx) => {
 			expected = (await tx.doc(ProviderDoc, child)).sessionId;
@@ -258,7 +272,12 @@ export class ChildRoutes {
 	}
 	async resume(harness: Harness) {
 		this.harness = harness;
-		const records = await harness.commit(rounds, ctx);
+		const records = await harness.commit(async (tx) => {
+			const records = await rounds(tx);
+			await this.policy.manual?.restoreUsage(tx, records);
+			return records;
+		}, ctx);
+		this.policy.manual?.update(records);
 		await this.publish();
 		if (records.some((record) => record.state.status !== "terminal")) harness.resume();
 	}

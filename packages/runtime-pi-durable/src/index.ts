@@ -1,5 +1,11 @@
 export { createDurableSessionBackend } from "./backend.js";
 export type { DurableChildPolicy } from "./children/index.js";
+export {
+	type ManualChildRequest,
+	type ManualChildRow,
+	type ManualChildren,
+	manualChildTool,
+} from "./children/manual.js";
 export type { DurableForkDirectory } from "./fork.js";
 export type { DurableOperations } from "./operation.js";
 export type { DurableAssembly, DurableBackendOptions, DurableHostBinding } from "./ports.js";

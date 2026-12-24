@@ -88,6 +88,79 @@ it("单轮材料只走无缓存数据帧，禁止自定键、额外路径、超�
 	await expect(host.request("turn.resolve", ref)).rejects.toMatchObject({ code: "not_ready" });
 });
 
+it("子任务经 Host 逐项确认；拒绝不发票据，排空后仍可撤回原申请", async () => {
+	const [a, b] = createDurableLoopback();
+	const [c, d] = createDurableLoopback();
+	const task = {
+		turnId: "pi:turn:1",
+		revision: "v1",
+		taskId: "child:1",
+		modelKey: "offline/local",
+		summary: "摘".repeat(120),
+		prompt: "文".repeat(4096),
+		maxTokens: 2048,
+	};
+	const confirmed: (typeof task)[] = [];
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"child.confirm": (request) => {
+				confirmed.push(request);
+				return { accepted: request.taskId === task.taskId };
+			},
+			"child.dismiss": ({ taskId }) => ({ accepted: taskId === task.taskId }),
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	const service = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: c,
+		handlers: {
+			async "child.authorize"(request) {
+				return (await host.request("child.confirm", request)).accepted ? { ticket: "issued" } : {};
+			},
+			"child.cancel": (request) => host.request("child.dismiss", request),
+		},
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: d });
+	onTestFinished(() => {
+		control.close();
+		service.close();
+	});
+	await Promise.all([host.connect(), worker.connect()]);
+	await expect(worker.request("child.confirm", task)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("child.authorize", task)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("child.authorize", task, { requestId: "reuse" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	for (const extra of [
+		{ summary: "" },
+		{ summary: "x".repeat(121) },
+		{ prompt: "" },
+		{ prompt: "x".repeat(4097) },
+		{ maxTokens: 0 },
+		{ maxTokens: 1.5 },
+		{ maxTokens: 2049 },
+		{ ticket: "unissued" },
+	]) {
+		await expect(worker.request("child.authorize", { ...task, ...extra })).rejects.toMatchObject({ code: "invalid" });
+	}
+	const refused = { ...task, taskId: "child:2", maxTokens: 1 };
+	expect(await worker.request("child.authorize", task)).toEqual({ ticket: "issued" });
+	expect(await worker.request("child.authorize", refused)).toEqual({});
+	expect(confirmed).toEqual([task, refused]);
+	await control.request("drain", {});
+	await expect(host.request("child.confirm", task)).rejects.toMatchObject({ code: "not_ready" });
+	await expect(worker.request("child.dismiss", { taskId: task.taskId })).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("child.cancel", task)).rejects.toMatchObject({ code: "invalid" });
+	expect(await worker.request("child.cancel", { taskId: task.taskId })).toEqual({ accepted: true });
+});
+
 it("一次性审批绑定 Host 核实的参数预览，不能换参、删减或重复批准", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

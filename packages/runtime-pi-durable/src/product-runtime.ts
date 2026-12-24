@@ -9,6 +9,7 @@ import {
 import type { ConversationDocument } from "@tengen/runtime-core/conversation";
 import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
 import { createDurableSessionBackend } from "./backend.js";
+import { type ManualChildren, manualPolicy } from "./children/manual.js";
 import type { DurableHostBinding } from "./ports.js";
 import type { DurableProduct } from "./product.js";
 import type { DurableSession } from "./session.js";
@@ -33,6 +34,7 @@ export function createDurableProductRuntime(
 		directory: string;
 		revision: string;
 		stream: StreamFunction;
+		manualChildren?: ManualChildren;
 		bindProduct?(resources: Awaited<ReturnType<AcquireProduct>>): DurableProduct;
 	},
 ) {
@@ -81,6 +83,7 @@ export function createDurableProductRuntime(
 					const { sessionId, agent } = request;
 					if (!sessionId || !agent || !revision) throw new Error("Missing Durable product identity");
 					let current: DurableSession | undefined;
+					const children = options.manualChildren && manualPolicy(options.manualChildren);
 					const contexts: SessionContextRecord[] = [];
 					const resources = await acquire(request, {
 						operation: request.sessionPath ? "resume" : "create",
@@ -116,6 +119,7 @@ export function createDurableProductRuntime(
 						revision,
 						stream,
 						model: resources.modelRuntime,
+						children,
 						product,
 						historyTree: options.historyTree,
 						internalInput: options.internalInput,

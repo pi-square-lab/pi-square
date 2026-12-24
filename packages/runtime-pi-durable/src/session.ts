@@ -172,6 +172,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			}
 		}
 		await this.queue.refresh(this.harness, this.root);
+		binding.children?.manual?.attach(this);
 		const subscribed = new Set<TaskId>();
 		this.observer = this.harness.observeCommits({
 			advance: (publication) => {
@@ -182,6 +183,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				}
 				this.queue.advance(publication);
 				const terminal = this.projection.advance(publication, this.events);
+				binding.children?.manual?.advance(publication.changes);
 				if (terminal) {
 					this.subscriptions.abort();
 					this.subscriptions = new AbortController();

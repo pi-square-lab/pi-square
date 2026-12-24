@@ -6,6 +6,8 @@
 
 [M4-A](../../docs/agent/durable-runtime/11-m4.md) 的 `createDurableProductRuntime({ directory, revision, stream })` 成对交付 `createConversationPersistence` 和 `createBackend`。前者作为产品选项，后者作为 `createCodingAgentRuntimeComposition` 的第二个参数。只使用当前已验证写者的文档视图，不允许旧仓储写入。产品定义、配置、模型和扩展由原 Agent 会话租约激活；每轮从唯一快照源取得工具，`bindProduct` 只供受信组合根收窄授权和恢复原操作。不要在 Worker 注入 Node 直连工具或真实凭据。普通产品可以不再提供 S2 的 `read`，未提供产品绑定的只读装配仍必须提供它。
 
+`manualChildren` 仅供按项确认的独立审阅。产品帧须同时选择 `manualChildTool`，执行者仍是 Pi 原生 ToolTask。`approve` 在事务外取得一次性子模型流，不持久化；`changed` 按当前支线上已提交的派发证明投影状态和用量。单个 reviewer、同模型、无工具、无排队、最多一次请求，恢复不会重建许可。该模式不调用 `onNotify` 交付正文。
+
 产品自定义条目、计时及标签为 `tengen.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。旧构建可能忽略新的元数据，停止授权不代表允许用旧构建续写。暂不支持任意编辑树、自动转换历史、后台上下文唤醒或未经授权的子执行器。
 
 ## 宿主合同
