@@ -44,11 +44,13 @@ export class DesktopRuntimeHost extends RuntimeHost {
 
 	private readonly project?: ReturnType<typeof bindDesktopDurableProject>;
 	readonly knowledgeRecords?: DesktopDurableProject["knowledgeRecords"];
+	readonly managedAutomationOnly: boolean;
 	constructor({ decoratePromptRequest, durable, ...options }: DesktopRuntimeHostOptions) {
 		const project = durable && bindDesktopDurableProject(durable, options);
 		super(project?.options ?? options);
 		this.project = project;
 		this.knowledgeRecords = durable?.knowledgeRecords;
+		this.managedAutomationOnly = !!durable?.desktopText;
 		this.decoratePromptRequest = decoratePromptRequest;
 	}
 
@@ -210,6 +212,11 @@ export class DesktopRuntimeHost extends RuntimeHost {
 			// 窗口每条消息都附带当前模型。核对后不把同一固定值误报为排队时切换模型。
 			// 该授权不包含兄弟项目。不得在用户确认的文本之外追加其他工作区信息。
 			fixed.verify();
+			if (input.metadata?.unattended === true) {
+				const cwd = this.readSessionWorkingDirectory(sessionId);
+				if (!cwd || !this.project?.automationFor(cwd)) throw new Error(mainT("runtime.automationDenied"));
+				return { ...input, modelKey };
+			}
 			return input;
 		}
 		try {

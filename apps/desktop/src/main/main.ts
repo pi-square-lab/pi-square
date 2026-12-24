@@ -5,6 +5,7 @@ import { getTengenHomePath, TENGEN_HOME_ENV } from "@tengen/action-rpc";
 import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
+import type { CoexistAutomation } from "./agent-runtime/coexist-automation.js";
 import { ActionApprovalBroker } from "./app-actions/approval-broker.js";
 import { createAppActionSystem } from "./app-actions/index.js";
 import { createActionRpcRuntime } from "./app-actions/rpc.js";
@@ -683,9 +684,12 @@ if (!gotSingleLock) {
 
 		if (mainWindow.isDestroyed()) return;
 		let managedKnowledge = false;
+		let managedScheduler: CoexistAutomation | undefined;
 		if (
 			coexist &&
-			(process.argv.includes("--tengen2-managed-project") || process.argv.includes("--tengen2-managed-knowledge"))
+			(process.argv.includes("--tengen2-managed-project") ||
+				process.argv.includes("--tengen2-managed-knowledge") ||
+				process.argv.includes("--tengen2-managed-automation"))
 		) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
@@ -695,6 +699,7 @@ if (!gotSingleLock) {
 				if (!project) return app.quit();
 				bindSharedRuntimeProject(project);
 				managedKnowledge = !!project.knowledgeRecords;
+				managedScheduler = project.scheduler;
 				getSharedRuntime();
 			} catch (error) {
 				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
@@ -708,6 +713,17 @@ if (!gotSingleLock) {
 		// 本身不作为 appLifecycle ready 的门闩。
 		const batchTaskReadyPromise = batchTaskService.initialize();
 		const schedulerService = initializeDesktopSchedulerService(createDesktopSchedulerDependencies(getSharedRuntime));
+		if (managedScheduler && !process.argv.includes("--tengen2-smoke")) {
+			try {
+				await initScheduler(managedScheduler.scheduled);
+				if (mainWindow.isDestroyed()) return;
+				teardownSchedulerIpc = registerSchedulerIpc(mainWindow.webContents, schedulerService);
+			} catch (error) {
+				mainLog.error("Managed scheduler startup failed", error instanceof Error ? error.name : "unknown");
+				dialog.showErrorBox(mainT("runtime.selectManagedProject"), mainT("runtime.automationUnavailable"));
+				return app.quit();
+			}
+		}
 		const actionSystem = createAppActionSystem(actionApprovalBroker);
 		const pluginActionService = new PluginActionService(mainWindow.webContents, actionSystem.catalog);
 		// 手机接入：这里只构造，不开端口、不连中继。restore() 读到已配对设备才会

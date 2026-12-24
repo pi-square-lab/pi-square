@@ -26,6 +26,7 @@ let shutdownPromise: Promise<void> | undefined;
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 let suspendedAt: number | undefined;
 let powerListenersAttached = false;
+let allowed: (task: ScheduledTask) => boolean = () => true;
 
 function getRuntime(): RuntimeHost {
 	return getSharedRuntime();
@@ -35,13 +36,14 @@ function writeHeartbeat(): void {
 	void writeSchedulerState({ aliveAt: Date.now() }).catch((error) => log.warn("heartbeat write failed", error));
 }
 
-export async function initScheduler(): Promise<void> {
+export async function initScheduler(accept?: (task: ScheduledTask) => boolean): Promise<void> {
 	if (!acceptingSchedules) throw new Error("Scheduler is shutting down");
+	if (accept) allowed = accept;
 	const now = Date.now();
 	const previous = await readSchedulerState();
 	const tasks = await loadTasks();
 	if (previous) await recordMissedRuns(tasks, previous.aliveAt, now, "app-not-running");
-	const enabled = (await loadTasks()).filter((task) => task.enabled);
+	const enabled = (await loadTasks()).filter((task) => task.enabled && allowed(task));
 	for (const task of enabled) scheduleTaskInCron(task);
 	writeHeartbeat();
 	heartbeatTimer ??= setInterval(writeHeartbeat, HEARTBEAT_MS);
@@ -84,7 +86,7 @@ export async function recordMissedRuns(
 ): Promise<void> {
 	let changed = false;
 	for (const task of tasks) {
-		if (!task.enabled) continue;
+		if (!task.enabled || !allowed(task)) continue;
 		// 任务在窗口内才被创建/修改/运行过的，窗口起点顺延到那一刻，免得把「还不存在」记成错过。
 		const windowStart = Math.max(from, task.updatedAt, task.lastRunAt ?? 0);
 		const summary = summarizeFireTimes(task.schedule, windowStart, to);
@@ -114,7 +116,7 @@ export async function recordMissedRuns(
 async function runScheduled(taskId: string): Promise<void> {
 	// 以触发时刻的最新配置执行：编辑后的内容从下一次触发开始生效。
 	const task = (await loadTasks()).find((candidate) => candidate.id === taskId);
-	if (!task?.enabled) return;
+	if (!acceptingSchedules || !task?.enabled || !allowed(task)) return;
 	log.info(`Executing task: ${task.name} (${task.id})`);
 	writeHeartbeat();
 	try {
@@ -127,6 +129,7 @@ async function runScheduled(taskId: string): Promise<void> {
 export function scheduleTaskInCron(task: ScheduledTask): void {
 	if (!acceptingSchedules) throw new Error("Scheduler is shutting down");
 	unscheduleTaskInCron(task.id);
+	if (!allowed(task)) return;
 	if (!isValidSchedule(task.schedule)) {
 		throw new Error(`Invalid schedule for task: ${task.id}`);
 	}

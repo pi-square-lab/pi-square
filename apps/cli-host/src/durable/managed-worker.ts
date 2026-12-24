@@ -238,6 +238,10 @@ function serve(
 									Object.keys(input).every((key) => ["text", "messageId", "modelKey"].includes(key))
 									? "direct"
 									: false;
+							if (text?.desktopText && input.metadata !== undefined)
+								return !tools.size && automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
+									? "direct"
+									: false;
 							if (text?.desktopText)
 								return Object.keys(input).every(
 									(key) => key === "text" || key === "messageId" || key === "streamingBehavior",

@@ -104,6 +104,15 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 	executingTasks.set(task.id, executing);
 	let record: TaskExecutionRecord = baseRecord(task, startedAt);
 	let reply = "";
+	const host: RuntimeHost &
+		Partial<
+			Pick<
+				DesktopRuntimeHost,
+				"managedAutomationFor" | "resolveManagedSession" | "selectManagedDesktopSession" | "managedAutomationOnly"
+			>
+		> = runtime;
+	let managed: ManagedAutomation | undefined;
+	let expectedTask = task;
 	try {
 		const invalidTarget = await findInvalidTarget(task);
 		if (invalidTarget) {
@@ -111,15 +120,13 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 			throw new Error(mainT(`automation:suspended.${invalidTarget}`));
 		}
 
-		const host: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "managedAutomationFor" | "resolveManagedSession">> =
-			runtime;
 		const target = task.runTarget;
-		let expectedTask = task;
 		const boundPath = target.mode === "same-session" ? target.sessionPath : undefined;
 		const policy = boundPath?.toLowerCase().endsWith(".jsonl")
 			? undefined
 			: host.managedAutomationFor?.(target.projectCwd);
-		const managed = policy?.prepare(
+		if (host.managedAutomationOnly && !policy) throw new Error(mainT("runtime.automationUnsupported"));
+		managed = await policy?.prepare(
 			{ task, recordId: record.id, trigger: options.trigger },
 			executing.controller.signal,
 			async () => {
@@ -131,6 +138,7 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 					(await getDesktopConversationService().isUserSession(record.sessionPath))
 				);
 			},
+			host.selectManagedDesktopSession?.(target.projectCwd, boundPath ?? undefined),
 		);
 		if (managed && boundPath && (await host.resolveManagedSession?.(boundPath))?.id !== managed.family)
 			throw new Error("Invalid automation session target");
@@ -185,8 +193,9 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 				)
 			: await runKernelTask(task, executing, session.sessionId);
 		if (!managed) reply = readLastAssistantText(runtime, session.sessionId);
-		else if (outcome.status === "completed")
+		else if (outcome.status === "completed") {
 			reply = readManagedReply(runtime, session.sessionId, record.id, outcome.turnId);
+		}
 		const completedAt = Date.now();
 		record = {
 			...record,
@@ -211,15 +220,20 @@ async function executeTaskInner(task: ScheduledTask, runtime: RuntimeHost, optio
 		};
 		log.warn(`automation run failed: ${task.name} (${task.id})`, error);
 	} finally {
+		managed?.release?.();
 		executingTasks.delete(task.id);
 	}
 
-	const notifyError = await notifyAutomationFinished(task, record, reply);
+	const notifyError = host.managedAutomationOnly ? undefined : await notifyAutomationFinished(task, record, reply);
 	if (notifyError) record = { ...record, notifyError };
 	await writeRecord(record);
 	// 自动化正常跑完不打扰；失败且留下了会话时计入 Dock 角标，打开该会话即消。
 	if (record.status === "failed" && record.sessionPath) recordSessionAttention(record.sessionPath, "unread-result");
 	await updateTaskLastRun(task.id, record.status === "success" ? "success" : "failed");
+	if (record.status === "success" && managed?.onSuccess) {
+		managed.onSuccess(expectedTask);
+		options.onTaskChanged?.(expectedTask);
+	}
 	if (task.schedule.kind === "once" && options.trigger === "schedule") {
 		const updated = await updateTask(task.id, (current) => ({ ...current, enabled: false, updatedAt: Date.now() }));
 		if (updated) options.onTaskChanged?.(updated);

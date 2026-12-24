@@ -209,6 +209,13 @@ export function isAutomationSchedule(value: unknown): value is AutomationSchedul
 	switch (schedule.kind) {
 		case "once":
 			return hasOnly("at") && typeof schedule.at === "number" && Number.isFinite(schedule.at);
+		case "interval":
+			return (
+				hasOnly("everyMinutes", "startAt") &&
+				isInteger(schedule.everyMinutes, 1, AUTOMATION_INTERVAL_MAX_MINUTES) &&
+				typeof schedule.startAt === "number" &&
+				Number.isFinite(new Date(schedule.startAt).getTime())
+			);
 		case "hourly":
 			return hasOnly("minute") && isInteger(schedule.minute, 0, 59);
 		case "daily":

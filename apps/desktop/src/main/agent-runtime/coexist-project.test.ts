@@ -5,9 +5,11 @@ import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
+import * as conversations from "../conversations/desktop-conversation-service.js";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
@@ -15,6 +17,10 @@ import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-a
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopSessionState } from "../conversations/session-hydration.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
+import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
+import { SchedulerService } from "../scheduler/scheduler-service.js";
+import { executeTask } from "../scheduler/task-executor.js";
+import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistProject } from "./coexist-project.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { localMcp } from "./managed-mcp.fixture.js";
@@ -55,10 +61,29 @@ vi.mock("../config/desktop-config-store.js", async (original) => ({
 	readConfigSync: () => state.settings,
 	readDesktopConfig: async () => state.settings,
 }));
+const timers = vi.hoisted(() => new Set<Cron>());
+// 只记录原 Cron 实例；由测试显式触发其真实回调，不等待下一次墙钟时刻。
+vi.mock("croner", async (load) => {
+	const original = await load<{ Cron: typeof Cron }>();
+	return {
+		Cron: class extends original.Cron {
+			constructor(...args: ConstructorParameters<typeof Cron>) {
+				super(...args);
+				if (typeof args[2] === "function") timers.add(this);
+			}
+			override stop() {
+				timers.delete(this);
+				super.stop();
+			}
+		},
+	};
+});
 const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	mcp: false,
+	repeat: false,
+	prompts: [] as string[],
 	appName: "tengen2",
 	changed: new Set<() => void>(),
 	secrets: 0,
@@ -76,9 +101,14 @@ vi.mock("electron", () => ({
 		getVersion: () => "1.0.0",
 	},
 	BrowserWindow: { getAllWindows: () => [] },
+	powerMonitor: { on() {} },
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
-		showMessageBox: async () => ({ response: external.confirm, checkboxChecked: external.mcp }),
+		showMessageBox: async (_window: unknown, options: { message: string; detail: string }) => {
+			const automation = options.message === "runtime.automationConfirm";
+			if (automation) external.prompts.push(options.detail);
+			return { response: external.confirm, checkboxChecked: automation ? external.repeat : external.mcp };
+		},
 	},
 }));
 vi.mock("../models/model-credential-store.js", () => ({
@@ -103,6 +133,8 @@ vi.mock("../builtin-browser/index.js", () => ({
 vi.mock("@tengen/runtime-telemetry/langfuse", () => ({ createLangfuseRuntimeTracerFromEnv: () => undefined }));
 vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession() {},
+	recordAutomationRunStarted() {},
+	recordAutomationTaskCreated() {},
 	recordKnowledgeBaseManualScan() {},
 	recordKnowledgeBaseProcessingRound() {},
 	recordKnowledgeBaseProcessingResult() {},
@@ -118,6 +150,17 @@ vi.mock("../i18n/index.js", () => ({
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
 vi.mock("../plugins/plugin-catalog.js", () => ({ pluginAgentContributionService: {} }));
+vi.mock("../notifications/index.js", () => ({ recordSessionAttention() {} }));
+vi.mock("../webhook/index.js", () => ({
+	getWebhookManager() {
+		throw new Error("Unexpected webhook");
+	},
+}));
+vi.mock("../im-host/index.js", () => ({
+	getImHost() {
+		throw new Error("Unexpected IM");
+	},
+}));
 afterAll(async () => {
 	vi.unstubAllEnvs();
 	await rm(state.home, { recursive: true, force: true, maxRetries: 3 });
@@ -135,8 +178,19 @@ async function fixture(name: string) {
 	const kernel: string[] = [];
 	const receipts: string[] = [];
 	const recovery = { confirm: false };
-	function open(mcp?: McpGrant) {
+	function open(mcp?: McpGrant, scheduling = false) {
+		const scheduler = scheduling
+			? coexistAutomation(
+					{ isDestroyed: () => false } as BrowserWindow,
+					cwd,
+					"local/offline",
+					server.model.baseUrl,
+					lease.signal,
+					() => lease.signal.throwIfAborted(),
+				)
+			: undefined;
 		const durable = createManagedDesktopProject({
+			automation: scheduler?.authorize,
 			entries,
 			directory,
 			model: server.model,
@@ -172,7 +226,7 @@ async function fixture(name: string) {
 			},
 		});
 		onTestFinished(() => runtime.close());
-		return { runtime, service: new DesktopConversationService(runtime) };
+		return { runtime, service: new DesktopConversationService(runtime), scheduler };
 	}
 	const config = { cwd, scenario: "project" as const, executionMode: "sandbox" as const };
 	return { ...server, config, kernel, directory, open, lease, tools, receipts, recovery };
@@ -290,6 +344,123 @@ it("窗口用相同固定模型排队，停止首轮后保留可继续的原队�
 		.toMatchObject({ role: "assistant", content: [{ text: "result-2" }] });
 	expect(calls).toHaveLength(2);
 }, 20000);
+
+it("共存版自动化首次确认、同会话续跑和取消不改变窗口权限，编辑后不再触发", async () => {
+	const f = await fixture("定时报告");
+	const { runtime, service, scheduler: policy } = f.open(undefined, true);
+	const shared = await import("../runtime.js");
+	const sharedGetter = vi.spyOn(shared, "getSharedRuntime").mockReturnValue(runtime);
+	onTestFinished(async () => {
+		await shutdownScheduler();
+		sharedGetter.mockRestore();
+		external.confirm = 1;
+		external.repeat = false;
+		external.prompts.length = 0;
+	});
+	await initScheduler(policy!.scheduled);
+	const getter = vi.spyOn(conversations, "getDesktopConversationService").mockReturnValue(service);
+	onTestFinished(() => getter.mockRestore());
+	const scheduler = new SchedulerService({
+		getRuntime: () => runtime,
+		syncTask: syncTaskSchedule,
+		unscheduleTask: unscheduleTaskInCron,
+		isKnownProject: async () => true,
+		sameProjectPath: (a, b) => a === b,
+		conversationCwd: f.config.cwd,
+	});
+	const task = await scheduler.createTask({
+		name: "日报",
+		prompt: "authorized report",
+		enabled: true,
+		model: { key: "local/offline" },
+		schedule: { kind: "interval", everyMinutes: 60, startAt: Date.now() + 3600000 },
+		runTarget: { mode: "same-session", projectCwd: f.config.cwd, sessionPath: null },
+	});
+	const { id } = task;
+	const latest = async () => (await scheduler.getHistory(id))[0];
+	expect(timers.size).toBe(0);
+	external.confirm = 1;
+	await executeTask(task, runtime, { trigger: "manual" });
+	expect(await latest()).toMatchObject({ status: "failed", error: "runtime.automationDenied" });
+	expect(f.calls).toEqual([]);
+	expect(await service.listSessions(f.config.cwd)).toEqual([]);
+	expect(timers.size).toBe(0);
+	external.confirm = 0;
+	external.repeat = true;
+	await scheduler.runNow(id);
+	await expect.poll(() => timers.size, { timeout: 10000 }).toBe(1);
+	expect(external.prompts).toHaveLength(2);
+	expect(external.prompts[1]).toContain(task.prompt);
+	expect((await latest()).error).toBeUndefined();
+	expect(await latest()).toMatchObject({
+		status: "success",
+		responsePreview: "result-1",
+		sessionPath: expect.stringMatching(/session\.sqlite$/),
+	});
+	const { sessionId, sessionPath } = await latest();
+	expect(f.calls[0]).toContain("Work Mode");
+	expect(f.calls[0]).not.toContain("another-project");
+	expect(runtime.getState(sessionId!).executionMode).toBe("sandbox");
+	await runtime.disposeSession(sessionId!);
+	const tick = () => [...timers][0].trigger();
+	await tick();
+	await expect.poll(async () => (await latest()).responsePreview, { timeout: 10000 }).toBe("result-2");
+	expect(await latest()).toMatchObject({ status: "success", sessionPath, responsePreview: "result-2" });
+	expect(f.calls[1]).toContain("result-1");
+	f.held.add(3);
+	await tick();
+	await expect.poll(() => f.calls.length, { timeout: 8000 }).toBe(3);
+	await scheduler.abort(id);
+	await expect.poll(async () => (await latest()).status, { timeout: 8000 }).toBe("aborted");
+	expect(await latest()).toMatchObject({ status: "aborted", sessionPath });
+	await expect(
+		runtime.prompt(sessionId!, {
+			text: task.prompt,
+			modelKey: "local/offline",
+			messageId: "stolen",
+			metadata: { unattended: true, automationTaskId: id },
+		}),
+	).rejects.toThrow();
+	expect((await service.promptInteractiveSession(sessionId!, input("follow"))).status).toBe("completed");
+	expect(external.prompts).toHaveLength(2);
+	const cold = coexistAutomation(
+		{ isDestroyed: () => false } as BrowserWindow,
+		f.config.cwd,
+		"local/offline",
+		f.model.baseUrl,
+		new AbortController().signal,
+		() => {},
+	);
+	expect(cold.scheduled(await scheduler.getTask(id))).toBe(false);
+	await scheduler.updateTask(id, { prompt: "unapproved" });
+	expect(timers.size).toBe(0);
+	await executeTask(await scheduler.getTask(id), runtime, { trigger: "schedule" });
+	expect(await latest()).toMatchObject({ status: "failed", error: "runtime.automationDenied" });
+	external.repeat = false;
+	const single = await scheduler.updateTask(id, {
+		runTarget: { mode: "new-session", projectCwd: f.config.cwd },
+		prompt: "one-shot",
+		model: { key: "local/offline", reasoning: "off" },
+	});
+	await executeTask(single, runtime, { trigger: "manual", onTaskChanged: syncTaskSchedule });
+	expect(await latest()).toMatchObject({ status: "success", responsePreview: "result-5" });
+	expect((await latest()).sessionPath).not.toBe(sessionPath);
+	expect(f.calls[4]).not.toContain("authorized report");
+	expect(timers.size).toBe(0);
+	const other = join(state.home, "other-schedule");
+	state.settings.projects.push({ path: other });
+	for (const patch of [
+		{ notifyClaw: true },
+		{ notifyClaw: false, runTarget: { mode: "new-session" as const, projectCwd: other } },
+	]) {
+		await executeTask(await scheduler.updateTask(id, patch), runtime, { trigger: "manual" });
+		expect(await latest()).toMatchObject({ status: "failed", error: "runtime.automationUnsupported" });
+		expect((await latest()).notifyError).toBeUndefined();
+	}
+	expect(external.prompts).toHaveLength(3);
+	expect(f.calls).toHaveLength(5);
+	expect(f.kernel).toEqual([]);
+}, 30000);
 
 async function mcpFixture(name: string) {
 	const f = await fixture(name);
@@ -440,7 +611,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	const host: NodeJS.Process = Object.create(process);
 	Object.defineProperties(host, {
 		platform: { value: "win32" },
-		argv: { value: [...process.argv, "--tengen2-managed-knowledge"] },
+		argv: { value: [...process.argv, "--tengen2-managed-knowledge"], configurable: true },
 		execPath: { value: "C:\\test\\tengen2.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
@@ -453,6 +624,13 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			expect(await chooseCoexistProject(window)).toBeUndefined();
 			expect(external.secrets).toBe(0);
 			external.confirm = 0;
+			const saved = host.argv;
+			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-automation"], configurable: true });
+			const scheduled = await chooseCoexistProject(window);
+			expect(scheduled?.scheduler).toBeDefined();
+			expect(scheduled?.automation).toBeDefined();
+			await scheduled!.connect({}).close();
+			Object.defineProperty(host, "argv", { value: saved, configurable: true });
 			external.mcp = true;
 			return await chooseCoexistProject(window);
 		} finally {

@@ -91,7 +91,7 @@ export function createManagedDesktopProject(
 		(!interactive.size ||
 			interactive.size !== options.leases.size ||
 			interactiveSkills ||
-			options.automation ||
+			(options.automation && desktopText.mcp) ||
 			options.mobileApproval)
 	)
 		throw new Error("Expected dedicated desktop project");

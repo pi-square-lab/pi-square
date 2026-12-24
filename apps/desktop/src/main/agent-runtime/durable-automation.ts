@@ -16,14 +16,20 @@ interface Run {
 }
 
 /** 仅由受信装配提供。原任务、普通消息或历史记录都不代表完全访问授权。 */
-export type AutomationAuthority = (run: Run & { modelKey: string }) =>
-	| {
-			readonly family: string;
-			readonly executionMode: "full-access";
-			readonly signal: AbortSignal;
-			readonly createFile?: string;
-	  }
-	| undefined;
+interface Grant {
+	readonly family: string;
+	readonly executionMode: "full-access";
+	readonly signal: AbortSignal;
+	readonly createFile?: string;
+	readonly release?: () => void;
+	readonly onSuccess?: (bound: ScheduledTask) => void;
+}
+type Select = () => Promise<{ id: string; release?: () => void }>;
+export type AutomationAuthority = (
+	run: Run & { modelKey: string },
+	select: Select | undefined,
+	cancelled: AbortSignal,
+) => Grant | undefined | Promise<Grant | undefined>;
 
 type Verify = NonNullable<DurableHandlers["turn.verify"]>;
 
@@ -78,13 +84,14 @@ export function bindAutomation(
 					}),
 			};
 		},
-		prepare(
+		async prepare(
 			hostConnection: (id: string) => AbortSignal | undefined,
 			run: Run,
 			signal: AbortSignal,
 			current: () => Promise<boolean>,
+			select?: Select,
 		) {
-			const grant = authorize({ ...structuredClone(run), modelKey });
+			const grant = await authorize({ ...structuredClone(run), modelKey }, select, signal);
 			if (!grant || grant.executionMode !== "full-access" || !(grant.signal instanceof AbortSignal))
 				throw new Error("Managed automation authorization unavailable");
 			const { family, createFile } = grant;
@@ -95,22 +102,33 @@ export function bindAutomation(
 				scope.cwd !== run.task.runTarget.projectCwd ||
 				!binding.canAccessDurable(family) ||
 				(createFile !== undefined && !target)
-			)
+			) {
+				grant.release?.();
 				throw new Error("Invalid automation binding");
+			}
 			const lifetime = AbortSignal.any([signal, grant.signal]);
+			if (lifetime.aborted) grant.release?.();
 			lifetime.throwIfAborted();
 			const messageId = run.recordId;
 			let issued = false;
 			return {
 				family,
 				signal: lifetime,
+				release: grant.release,
+				onSuccess: grant.onSuccess,
 				async submit(
 					request: PromptRequest,
 					send: (input: PromptRequest, signal: AbortSignal) => Promise<RuntimeTurnPromptOutcome>,
 				) {
 					const slot = hostConnection(family);
 					if (!slot || slot.aborted) throw new Error("Missing automation connection");
-					const input = { ...request, modelKey: request.modelKey ?? modelKey, messageId };
+					const { reasoning, ...base } = request;
+					const input = {
+						...base,
+						...(reasoning !== undefined && reasoning !== "off" ? { reasoning } : {}),
+						modelKey: request.modelKey ?? modelKey,
+						messageId,
+					};
 					const identity = automationIdentity(input);
 					if (
 						issued ||
@@ -182,4 +200,4 @@ export function bindAutomation(
 	};
 }
 
-export type ManagedAutomation = ReturnType<ReturnType<typeof bindAutomation>["prepare"]>;
+export type ManagedAutomation = Awaited<ReturnType<ReturnType<typeof bindAutomation>["prepare"]>>;

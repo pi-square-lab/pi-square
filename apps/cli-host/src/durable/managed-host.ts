@@ -154,7 +154,11 @@ async function serve(
 		...project?.approvals,
 		attach(epoch, control, worker, session) {
 			const hook = hooks?.attach(epoch, control, session);
-			const turn = text && !text.instructionDigest ? managedTurn(control, session.revision, hook) : undefined;
+			// 窗口与 Batch 都带工作模式指令，但仅无工具的项目窗口允许 Scheduler 领取单轮。
+			const turn =
+				text && (!text.instructionDigest || (text.desktopText && !project))
+					? managedTurn(control, session.revision, hook)
+					: undefined;
 			const files = knowledge
 				? knowledge(epoch, control, session, turn!)
 				: project?.attach(epoch, control, session, turn);

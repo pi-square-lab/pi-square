@@ -151,6 +151,10 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 `--tengen2-managed-project` 只让独立测试身份在窗口启动画面之后、会话 IPC 注册之前发起[本机确认](../../../apps/desktop/src/main/agent-runtime/coexist-project.ts)。确认后的项目进入唯一共享组合根，子进程按需启动。已有 JSONL 不更换后端，原窗口按路径重开受管会话，无需发送族 ID。工作模式指令沿用私有 Worker 管道，独立于 Batch 的单族临时目录。见[测试流程](../../../apps/desktop/scripts/README.md#用原项目窗口试用受管会话)及[证据](10-m3-evidence.md#共存版项目窗口)。
 
+### 共存版自动化
+
+`--tengen2-managed-automation` 在同一项目组合根挂接[按任务确认](../../../apps/desktop/src/main/agent-runtime/coexist-automation.ts)，不启用 MCP。原 Scheduler 复用项目会话分配器，手动与定时提交都走原 Inbox 和受管 Host。普通交互不会从自动化历史继承授权。见[使用步骤](../../../apps/desktop/scripts/README.md#从自动化页面运行受管任务)和[实测范围](10-m3-evidence.md#共存版自动化)。
+
 ### 共存版知识库
 
 单独确认 `--tengen2-managed-knowledge` 后，原共享知识服务向每轮独立 Host / Worker 注入固定加工配置；首屏后按当前设置恢复原轮询。主窗口会话与加工批次不共用可写会话或文件能力。加工记录只由[目录线程](../../../apps/desktop/src/main/agent-runtime/managed-directory-reader.ts)按轮次复核，在[原查看器](../../../apps/desktop/src/main/conversations/desktop-session-viewer.ts)展示，不启动加工进程。见[回看证据](10-m3-evidence.md#知识加工记录回看)。
@@ -158,5 +162,5 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。
-2. 还需 Scheduler 完整工具与授权配置、动态 Skill 与 Hook、完整批次产品装配和带模型的长时间资源验证、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
+2. 还需 Scheduler 完整工具、动态 Skill 与 Hook、完整批次产品装配和带模型的长时间资源验证、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
 3. [tengen2 本机共存验收](10-m3-evidence.md#tengen2-本机共存验收)已验证 MSI 升级期间按路径、PID、启动时间识别旧进程，拒绝第二个写者，退出后重新挂接。旧进程来自测试版独立版本仓，未占用 MSI 要替换的文件，不代表正式 Inno 升级或所有旧版本兼容。停用显式装配，退休交互，核对未决效果，确认原写者关闭和退出后，成组替换控制端与子入口。不得混用新旧私有封装或让 Kernel 接管已有 Pi 库。

@@ -15,6 +15,7 @@ import { createKnowledgeRecords } from "../knowledge/managed-records.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -84,17 +85,18 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
 	const vault = getDesktopModelCredentialStore();
 	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
+	const scheduling = process.argv.includes("--tengen2-managed-automation");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
 		detail: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
 		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-		checkboxLabel: mainT("runtime.selectManagedMcp"),
-		checkboxChecked: false,
+		...(!scheduling && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
 		cancelId: 1,
 	});
 	if (confirmation.response !== 0 || window.isDestroyed()) return;
+	if (scheduling && confirmation.checkboxChecked) throw new Error("Unsupported automation tools");
 	const mcp = confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (confirmation.checkboxChecked && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
@@ -136,7 +138,11 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		verify();
 		return vault.get(credentialRef);
 	};
+	const scheduler = scheduling
+		? coexistAutomation(window, cwd, `${name}/${id}`, baseUrl, lease.signal, verify)
+		: undefined;
 	const project = createManagedDesktopProject({
+		automation: scheduler?.authorize,
 		entries,
 		directory,
 		executionMode: "sandbox",
@@ -215,6 +221,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	}
 	return {
 		...project,
+		scheduler,
 		knowledgeRecords,
 		connect(handlers: Parameters<typeof project.connect>[0]) {
 			const group = project.connect(handlers);

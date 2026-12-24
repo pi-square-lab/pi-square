@@ -54,6 +54,34 @@ describe("SchedulerService", () => {
 		});
 	});
 
+	it("用表单的间隔计划新建和修改任务，不保存越界或不完整配置", async () => {
+		const scheduler = service();
+		const schedule = { kind: "interval" as const, everyMinutes: 45, startAt: 1700000000000 };
+		const task = await scheduler.createTask({
+			name: "汇总",
+			prompt: "摘要",
+			enabled: true,
+			runTarget: { mode: "new-session" },
+			schedule,
+		});
+		expect((await scheduler.getTask(task.id)).schedule).toEqual(schedule);
+		const weekly = { ...schedule, everyMinutes: 10080 };
+		await scheduler.updateTask(task.id, { schedule: weekly });
+		for (const invalid of [
+			{ everyMinutes: 0 },
+			{ everyMinutes: 1.5 },
+			{ everyMinutes: 10081 },
+			{ startAt: NaN },
+			{ startAt: Number.MAX_VALUE },
+			{ extra: true },
+		]) {
+			await expect(scheduler.updateTask(task.id, { schedule: { ...schedule, ...invalid } })).rejects.toMatchObject({
+				code: "SCHEDULER_SCHEDULE_INVALID",
+			});
+		}
+		expect((await scheduler.getTask(task.id)).schedule).toEqual(weekly);
+	});
+
 	it("clears a suspension once the target changes and keeps explicit projects as given", async () => {
 		stored.tasks = [
 			{
