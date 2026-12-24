@@ -55,6 +55,7 @@ export function bindSandboxCommand(host: NodeSandboxHost, cwd: string, commandPr
 			let used = false;
 			return {
 				command,
+				cwd,
 				async run<T>(execute: () => Promise<T>, revalidate: () => boolean) {
 					if (used) throw denied();
 					used = true;

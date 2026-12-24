@@ -40,7 +40,7 @@ export interface McpHttpSdkSession {
 	getServerVersion(): { name: string; version: string } | undefined;
 	getServerCapabilities(): McpCapabilities | undefined;
 	listTools(cursor?: string): Promise<unknown>;
-	callTool(name: string, args?: McpJsonObject): Promise<unknown>;
+	callTool(name: string, args?: McpJsonObject, signal?: AbortSignal): Promise<unknown>;
 	listResources(cursor?: string): Promise<unknown>;
 	readResource(uri: string): Promise<unknown>;
 	listPrompts(cursor?: string): Promise<unknown>;
@@ -105,8 +105,9 @@ class DefaultMcpHttpSdkSession implements McpHttpSdkSession {
 		return this.client.listTools(cursor ? { cursor } : undefined);
 	}
 
-	async callTool(name: string, args?: McpJsonObject): Promise<unknown> {
-		return this.client.callTool({ name, arguments: args });
+	async callTool(name: string, args?: McpJsonObject, signal?: AbortSignal): Promise<unknown> {
+		// SDK 按原 JSON-RPC ID 通知取消；不能关闭同一 Transport 上的其他会话请求。
+		return this.client.callTool({ name, arguments: args }, undefined, { signal });
 	}
 
 	async listResources(cursor?: string): Promise<unknown> {

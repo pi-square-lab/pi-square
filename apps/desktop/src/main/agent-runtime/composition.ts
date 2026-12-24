@@ -302,6 +302,14 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 		createSessionBackend: ({ agents, observationPublisher }) => {
 			publishCodingAgentExecutionRuntimeDefinition(agents);
 			const { mcpResources, runtimeBackendPool } = createRuntimeBackendPool(agents, observationPublisher);
+			durable?.attachToolSources?.({
+				acquireMcp: () => mcpResources.acquire({ cwd: durable.cwd, agentDir: getAgentDir() }),
+				plugins: () => ({
+					source: getDesktopCodingAgentPluginRuntimeSource(),
+					readHandlerInvocationRejection: (...args) =>
+						pluginAgentContributionService.readHandlerInvocationRejection(...args),
+				}),
+			});
 			void mcpResources.prewarmApplication(getAgentDir()).catch((error: unknown) => {
 				log.warn("[agent-runtime] application MCP prewarm failed", error);
 			});

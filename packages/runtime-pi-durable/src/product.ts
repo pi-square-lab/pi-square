@@ -32,6 +32,8 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 	readonly isolateInput?: boolean;
 	readonly modelBinding: RuntimeTurnModelBinding;
 	readonly catalog?: readonly ToolDeclaration[];
+	/** 仅本轮有效的 Host 路由；同一声明必须存在于本轮产品目录中。 */
+	readonly operationTools?: DurableOperations["tools"];
 	readonly revoked?: AbortSignal;
 	/** 自动压缩只接纳提供摘要策略及明确保留预算的产品代次。 */
 	readonly compaction?: { readonly automatic: boolean; readonly keepRecentTokens: number };
@@ -70,7 +72,7 @@ export interface DurableProduct {
 
 type BindingReference = { snapshot: string; model: string; policy: string; turnId: string };
 export type EffectProof = { task: TaskId; generation: TaskId; callId: string; toolName: string; payload: JsonValue };
-export const turnBinding = defineDoc<BindingReference & { effects?: EffectProof[] }>({
+export const turnBinding = defineDoc<BindingReference & { effects?: EffectProof[]; dynamicOperations?: true }>({
 	kind: "tengen.binding",
 	version: 1,
 	scope: "conversation",
@@ -98,16 +100,50 @@ export class ProductTurn {
 	private view?: Context;
 	private disposed = false;
 	private toolsStopped = false;
+	private dynamic?: DurableOperations["tools"];
 	constructor(
 		readonly lease: DurableProductLease,
 		readonly sessionId: string,
 		private readonly operations?: DurableOperations,
 	) {}
 
+	// 在租约已被接管后、首次异步持久化前捕获声明。失败仍由原释放路径结算。
+	get operationTools(): DurableOperations["tools"] {
+		if (this.dynamic) return this.dynamic;
+		const declaredTools = this.lease.operationTools;
+		if (declaredTools !== undefined && !Array.isArray(declaredTools))
+			throw new Error("Invalid dynamic operation catalog");
+		const tools: DurableOperations["tools"] = declaredTools ? structuredClone(declaredTools) : [];
+		if (tools.length) {
+			if (!this.operations || !this.lease.authorizeOperation) throw new Error("Missing dynamic operation host");
+			const names = new Set(this.operations.tools.map((t) => t.name));
+			const targets = new Set(this.operations.tools.map((t) => t.target));
+			const catalog = this.catalog();
+			for (const tool of tools) {
+				const declared = catalog.filter((t) => t.name === tool.name);
+				if (
+					!tool.name.trim() ||
+					names.has(tool.name) ||
+					targets.has(tool.target) ||
+					!/^desktop:[a-f0-9]{64}$/.test(tool.target) ||
+					declared.length !== 1 ||
+					!isDeepStrictEqual(structuredClone(declared[0].inputSchema), tool.parameters)
+				)
+					throw new Error("Invalid dynamic operation binding");
+				names.add(tool.name);
+				targets.add(tool.target);
+			}
+		}
+		this.dynamic = tools;
+		return tools;
+	}
 	async persist(tx: Tx, id: ConversationId, revision: string, turnId: string) {
+		const reference = this.reference(revision, turnId);
 		const state = await tx.doc(turnBinding, id);
 		delete state.effects;
-		Object.assign(state, this.reference(revision, turnId));
+		if (this.operationTools.length) state.dynamicOperations = true;
+		else delete state.dynamicOperations;
+		Object.assign(state, reference);
 	}
 	reference(revision: string, turnId: string): BindingReference {
 		const {
@@ -124,6 +160,7 @@ export class ProductTurn {
 					snapshot.reservedOutputTokens,
 					this.catalog().map((t) => [t.name, t.inputSchema]),
 					...(this.lease.effectSources ? [this.lease.effectSources] : []),
+					...(this.operationTools.length ? [["desktop-operations-v1", this.operationTools]] : []),
 					...(this.operations?.tools.flatMap(({ name, target, stopTurnOnCancel }) =>
 						stopTurnOnCancel ? [["stop-on-cancel", name, target]] : [],
 					) ?? []),

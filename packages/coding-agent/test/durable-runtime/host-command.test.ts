@@ -1,11 +1,135 @@
-import { join } from "node:path";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { Type } from "@sinclair/typebox";
 import { createNodeCommandSession, createNodeSandboxCodingToolEnvironment } from "@tengen/runtime-node/coding";
 import { clearSessionGrants, listSessionGrants } from "@tengen/runtime-node/sandbox";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createCodingAgentSandboxTools } from "../../src/execution/sandbox/tool-registrations.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
+import {
+	type CodingAgentSandboxCommandOptions,
+	createCodingAgentNodeSessionExecutionEnvironment,
+	prepareCodingAgentSandboxCommand,
+} from "../../src/host/tool-environment/node/index.js";
 import { assistant, createBaselineSession } from "./baseline-session.js";
+
+async function foreground() {
+	const root = resolve(import.meta.dirname, "../../../../.tmp/tengen2/command");
+	await mkdir(root, { recursive: true });
+	const cwd = await realpath(await mkdtemp(join(root, "workspace-")));
+	onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+	const sessionId = "managed-foreground";
+	const session = createNodeCommandSession({ cwd, sessionId, enableBackgroundTasks: false });
+	onTestFinished(() => session.dispose());
+	const started: string[] = [];
+	const approval = new AbortController();
+	const hooks = { beforeSpawn: () => {}, started: () => {}, allowed: true, approved: true };
+	const toolSet = createNodeSandboxCodingToolEnvironment({
+		cwd,
+		platform: "linux",
+		commandSession: session,
+		resolveShell: () => ({ executable: "/bin/bash", args: ["-c"], commandPrefix: "set -e" }),
+		environment: () => ({}),
+		commandOperations: {
+			async exec(command, directory, options) {
+				hooks.beforeSpawn();
+				options.beforeSpawn?.();
+				started.push(command);
+				hooks.started();
+				options.signal?.throwIfAborted();
+				expect(directory).toBe(cwd);
+				expect(options.timeout).toBe(10);
+				expect(options.env).toEqual({});
+				options.onData(Buffer.from("isolated"));
+				return { exitCode: 0 };
+			},
+		},
+		editPathPolicy: { getRejectionReason: () => undefined },
+		writePathPolicy: { getRejectionReason: () => undefined },
+	});
+	if (!toolSet) throw new Error("Missing sandbox");
+	const prompts: Parameters<CodingAgentSandboxCommandOptions["approve"]>[0][] = [];
+	const options = {
+		cwd,
+		sessionId,
+		turnId: "turn",
+		toolCallId: "call",
+		command: "echo local",
+		timeout: 10,
+		toolSet,
+		signal: approval.signal,
+		async approve(request) {
+			prompts.push(request);
+			return hooks.approved;
+		},
+		revalidate: () => hooks.allowed,
+	} satisfies CodingAgentSandboxCommandOptions;
+	return { options, approval, hooks, started, prompts };
+}
+
+it("独立前台命令逐次确认实际命令与目录，许可只用一次，启动后不受审批时钟影响", async () => {
+	const { options, approval, hooks, started, prompts } = await foreground();
+	hooks.approved = false;
+	expect(await prepareCodingAgentSandboxCommand(options)).toBeUndefined();
+	hooks.approved = true;
+	const permit = await prepareCodingAgentSandboxCommand({ ...options, toolCallId: "second" });
+	if (!permit) throw new Error("Expected command permit");
+	expect(prompts).toEqual(
+		Array(2).fill({
+			command: "set -e\necho local",
+			cwd: options.cwd,
+			platform: "linux",
+			timeout: 10,
+		}),
+	);
+	expect(started).toEqual([]);
+	hooks.started = () => approval.abort();
+	const signal = new AbortController().signal;
+	await expect(permit.execute(signal)).resolves.toMatchObject({ content: [{ type: "text", text: "isolated" }] });
+	await expect(permit.execute(signal)).rejects.toThrow();
+	expect(started).toEqual(["set -e\necho local"]);
+});
+
+it("独立前台命令不接受外部写根、其他目录、后台执行或缺失平台许可", async () => {
+	const { options, prompts, started } = await foreground();
+	const { toolSet, cwd } = options;
+	for (const input of [
+		{ ...options, command: `echo no > "${join(cwd, "..", "outside").replaceAll("\\", "/")}"` },
+		{ ...options, cwd: join(cwd, "..") },
+		{ ...options, run_in_background: true },
+		{ ...options, timeout: 46 },
+		{ ...options, toolSet: { ...toolSet, hostServices: { ...toolSet.hostServices, prepareCommand: undefined } } },
+	])
+		expect(await prepareCodingAgentSandboxCommand(input)).toBeUndefined();
+	expect(prompts).toEqual([]);
+	expect(started).toEqual([]);
+});
+
+it("独立前台命令取消审批时，迟到的允许不会签发许可", async () => {
+	const { options, approval, started } = await foreground();
+	const request = prepareCodingAgentSandboxCommand(options);
+	approval.abort();
+	await expect(request).rejects.toBe(approval.signal.reason);
+	expect(started).toEqual([]);
+});
+
+it.each(["revoked", "expired", "cancelled", "approval"])("独立前台命令实际启动前复核：%s", async (change) => {
+	const { options, approval, hooks, started } = await foreground();
+	const active = new AbortController();
+	const clock = vi.spyOn(Date, "now");
+	onTestFinished(() => {
+		clock.mockRestore();
+	});
+	const permit = await prepareCodingAgentSandboxCommand(options);
+	if (!permit) throw new Error("Expected command permit");
+	hooks.beforeSpawn = () => {
+		if (change === "revoked") hooks.allowed = false;
+		if (change === "expired") clock.mockReturnValue(Date.now() + 121_000);
+		if (change === "cancelled") active.abort();
+		if (change === "approval") approval.abort();
+	};
+	await expect(permit.execute(active.signal)).rejects.toThrow();
+	expect(started).toEqual([]);
+});
 
 it("没有远端执行器的 Node 兼容环境不得为 SSH 项目装配本机工具", () => {
 	expect(() =>

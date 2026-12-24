@@ -12,7 +12,7 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
 import { issueProjectFamily, matchesProjectFamily } from "./project-family.js";
-import { boundFileDigest, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
+import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
 
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
@@ -208,6 +208,8 @@ const descriptor = z
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
 		workspaceEdit: z.literal(true).optional(),
+		workspaceCommand: z.literal(true).optional(),
+		dynamic: z.enum(["plugin", "mcp"]).optional(),
 		workspaceDigest: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -268,6 +270,14 @@ const descriptor = z
 					!d.mcpTarget
 				: !d.cwd.startsWith("ssh://")) &&
 			(!d.contentTarget || (!!d.desktopText && !d.mcpTarget)) &&
+			(!d.dynamic ||
+				(!!d.desktopText &&
+					!d.workspaceDigest &&
+					!d.projectFamilies &&
+					!d.remoteTarget &&
+					!d.contentTarget &&
+					!d.mcpTarget)) &&
+			(!d.workspaceCommand || !!d.workspaceDigest) &&
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.projectFamilies ||
@@ -337,7 +347,13 @@ export function textBinding(
 		readonly additionalModels?: readonly Model<Api>[];
 		readonly projectFamilies?: true;
 		readonly desktopMcp?: McpGrant;
-		readonly desktopWorkspace?: { provision: boolean; edit?: true };
+		readonly desktopWorkspace?: {
+			provision: boolean;
+			edit?: true;
+			command?: { windowsSandboxHostPath: string; shellPath: string };
+			commandTempRoot?: string;
+		};
+		readonly desktopDynamic?: { source: "plugin" | "mcp"; provision: boolean };
 		readonly desktopContent?: { version: string; provision: boolean };
 		readonly desktopRemote?: { provision: boolean };
 		readonly imDelivery?: { target: string; provision: boolean };
@@ -388,7 +404,20 @@ export function textBinding(
 	const workspace =
 		options.desktopWorkspace === undefined
 			? undefined
-			: z.strictObject({ provision: z.boolean(), edit: z.literal(true).optional() }).parse(options.desktopWorkspace);
+			: z
+					.strictObject({
+						provision: z.boolean(),
+						edit: z.literal(true).optional(),
+						command: z.strictObject({ windowsSandboxHostPath: path, shellPath: path }).optional(),
+						commandTempRoot: path.optional(),
+					})
+					.parse(options.desktopWorkspace);
+	if (!!workspace?.command !== !!workspace?.commandTempRoot) throw new Error("Missing command isolation");
+	const dynamic =
+		options.desktopDynamic &&
+		z.strictObject({ source: z.enum(["plugin", "mcp"]), provision: z.boolean() }).parse(options.desktopDynamic);
+	if (dynamic && (options.executionMode !== "sandbox" || options.verificationHeaders || im))
+		throw new Error("Invalid desktop tools");
 	if (workspace && (!desktopInstructions || mcp || remote || content || im || options.executionMode !== "sandbox"))
 		throw new Error("Invalid workspace capabilities");
 	const workspaceDigest = workspace && workspaceIdentity(scope.cwd);
@@ -515,6 +544,8 @@ export function textBinding(
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(workspaceDigest ? ["desktop-workspace-v1", workspaceDigest] : []),
 		...(workspace?.edit ? ["desktop-workspace-edit-v1"] : []),
+		...(workspace?.command ? ["desktop-workspace-command-v1", hash(workspace.command)] : []),
+		...(dynamic ? ["desktop-tools-v1", dynamic.source] : []),
 		...(additionalModels ? ["desktop-models-v1", hash(additionalModels)] : []),
 		...(im ? [im.target] : []),
 		...(target ? [target] : []),
@@ -535,6 +566,8 @@ export function textBinding(
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
+		workspaceCommand: workspace?.command ? true : undefined,
+		dynamic: dynamic?.source,
 		imTarget: im?.target,
 		contentTarget: target,
 		remoteTarget: listing,
@@ -627,6 +660,9 @@ export function textBinding(
 					imProvision: im?.provision && epoch === 1,
 					pageProvision: (content ?? remote)?.provision && epoch === 1,
 					workspaceProvision: workspace?.provision && epoch === 1,
+					command: workspace?.command,
+					commandTempRoot: workspace?.commandTempRoot,
+					dynamicProvision: dynamic?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
@@ -709,6 +745,8 @@ function project(d: z.infer<typeof descriptor>) {
 		...(d.desktopText && { desktopText: true as const }),
 		...(d.workspaceDigest && { workspaceDigest: d.workspaceDigest, families: d.families }),
 		...(d.workspaceEdit && { workspaceEdit: true as const }),
+		...(d.workspaceCommand && { workspaceCommand: true as const }),
+		...(d.dynamic && { dynamic: d.dynamic, families: d.families }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
 		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
@@ -778,7 +816,8 @@ function digest(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
 export function projectTools(binding?: ReturnType<typeof project>) {
-	if (binding?.workspaceDigest) return workspaceTools(binding.workspaceDigest, binding.workspaceEdit);
+	if (binding?.workspaceDigest)
+		return workspaceTools(binding.workspaceDigest, binding.workspaceEdit, binding.workspaceCommand);
 	const tools = new Map<
 		string,
 		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
@@ -873,9 +912,16 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	return tools;
 }
 
-export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>, knowledgeGuide?: string) {
+export function assertTextContext(
+	context: Context,
+	binding?: ReturnType<typeof textScope>,
+	knowledgeGuide?: string,
+	dynamicNames?: readonly string[],
+) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
+		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
+		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.contentTarget && name === contentTool) ||
 		(!!binding?.workspaceDigest &&
@@ -898,14 +944,19 @@ export function assertTextContext(context: Context, binding?: ReturnType<typeof 
 		new Set(names).size !== names.length ||
 		names.some((name) => !permitted(name)) ||
 		context.messages.some((message) => {
-			if (message.role === "toolResult" && !permitted(message.toolName)) return true;
+			// 历史可能有早先一代工具；只有本轮目录允许生成新的物理调用。
+			if (message.role === "toolResult" && !binding?.dynamic && !permitted(message.toolName)) return true;
 			if (typeof message.content === "string") return message.role !== "user";
 			return (
 				!message.content.length ||
 				message.content.some((part) =>
 					part.type === "text"
 						? typeof part.text !== "string"
-						: !(message.role === "assistant" && part.type === "toolCall" && permitted(part.name)),
+						: !(
+								message.role === "assistant" &&
+								part.type === "toolCall" &&
+								(binding?.dynamic || permitted(part.name))
+							),
 				)
 			);
 		})

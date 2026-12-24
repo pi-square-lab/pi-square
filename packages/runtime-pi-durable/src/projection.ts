@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Message as PiMessage } from "@earendil-works/pi-ai";
 import {
@@ -21,6 +22,7 @@ import {
 	createEmptyConversationDocument,
 } from "@tengen/runtime-core/conversation";
 import type { SessionEvents } from "./events.js";
+import { historyKind, planHistory } from "./history-tree.js";
 import { restoreInput } from "./input.js";
 import { metadataKind, readMetadata } from "./metadata.js";
 import { assistantMessage } from "./model.js";
@@ -69,7 +71,15 @@ export class Projection {
 	private readonly failures = new Map<string, string>();
 	private expected: string[] = [];
 	private readonly results = new Map<string, EntryRecord>();
-	private readonly entries: ConversationDocumentEntry[] = [];
+	private entries: ConversationDocumentEntry[] = [];
+	private readonly originals = new Map<EntryId, EntryRecord["model"]>();
+	planHistory(data: EntryRecord["data"]) {
+		return planHistory(this.document, data, (id) => {
+			const number = this.entryNumber(id);
+			if (number === undefined) throw new Error("Missing history source");
+			return { id: number, model: this.originals.get(number) };
+		});
+	}
 	// 仅保留投影 ID 到 Pi 物理序号的映射，标签可以跨离线分页引用早先的条目。
 	private readonly numbers = new Map<string, EntryId>();
 
@@ -81,6 +91,7 @@ export class Projection {
 		identity: ConversationDocumentIdentity,
 		private readonly window: () => number,
 		private readonly selected = ROOT_CONVERSATION_ID,
+		private readonly historyTree = false,
 	) {
 		this.document = createEmptyConversationDocument(identity);
 	}
@@ -96,12 +107,14 @@ export class Projection {
 		do {
 			const page = await root.entries({ order: "ascending" }, 64, cursor, ctx);
 			for (const entry of page.items) this.apply(entry);
-			// 每个 Conversation 仅投影自身的一条父链。跨页保留 Turn 和并行工具排序，不驻留已展示正文。
-			if (onPage && this.entries.length) onPage({ ...this.document, entries: this.entries.splice(0) });
+			// 树操作可能回指旧页；在最终叶子核实前不得把旧支线当作当前历史发布。
+			if (onPage && !this.historyTree && this.entries.length)
+				onPage({ ...this.document, entries: this.entries.splice(0) });
 			cursor = page.next;
 		} while (cursor);
 		this.restoring = false;
 		this.document = { ...this.document, entries: [...this.entries] };
+		if (this.historyTree) onPage?.(this.document);
 	}
 
 	private link(record: SubmissionRecord, leader: number) {
@@ -185,6 +198,30 @@ export class Projection {
 	}
 
 	private apply(entry: EntryRecord, events?: SessionEvents) {
+		if (entry.kind === historyKind) {
+			if (!this.historyTree || entry.byTaskId !== undefined) throw new Error("Unexpected Durable history operation");
+			const { command, result, head, model, edits } = this.planHistory(entry.data);
+			if (
+				!result.changed ||
+				entry.head !== (head === "self" ? entry.id : head) ||
+				!isDeepStrictEqual(entry.edits, edits) ||
+				!isDeepStrictEqual(entry.model, model)
+			)
+				throw new Error("Inconsistent Durable history operation");
+			this.document = result.document;
+			this.entries = [...result.document.entries];
+			if (command.type === "branch_summary.append") this.numbers.set(command.entryId, entry.id);
+			if (command.type === "message.delete" || command.type === "user_turn.replace") {
+				const retained = new Set(this.entries.map((row) => row.id));
+				for (const [id, number] of this.numbers)
+					if (!retained.has(id)) {
+						this.numbers.delete(id);
+						this.originals.delete(number);
+					}
+			}
+			return;
+		}
+		if (this.historyTree && entry.model) this.originals.set(entry.id, entry.model);
 		if (entry.kind === metadataKind) {
 			if (entry.model || entry.head !== undefined || entry.edits || entry.byTaskId !== undefined)
 				throw new Error("Unexpected Durable metadata effects");

@@ -1,0 +1,157 @@
+import { randomUUID } from "node:crypto";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
+import type { ContextEdit, EntryId, EntryRecord } from "@earendil-works/pi-durable";
+import {
+	applyConversationDocumentCommand,
+	type ConversationDocument,
+	type ConversationDocumentCommand,
+	conversationDocumentEntry,
+	extractConversationEntryText,
+	selectConversationDocumentEntries,
+} from "@tengen/runtime-core/conversation";
+import { sessionBusyError } from "@tengen/runtime-core/kernel";
+import { inspectInbox } from "./admission.js";
+import type { DurableSession } from "./session.js";
+
+export const historyKind = "tengen.history";
+type Operation = Extract<
+	ConversationDocumentCommand,
+	{ type: "active_leaf.set" | "branch.select" | "message.delete" | "user_turn.replace" | "branch_summary.append" }
+>;
+
+// 不接收任意文档命令，尤其不能用历史记录伪造消息、模型输入或工具结果。
+function decode(value: JsonValue | undefined, revision: number): Operation {
+	if (
+		!value ||
+		typeof value !== "object" ||
+		Array.isArray(value) ||
+		value.version !== 1 ||
+		value.revision !== revision
+	)
+		throw new Error("Invalid Durable history revision");
+	const { type, entryId } = value;
+	if (type === "active_leaf.set" && entryId === null) return { type, entryId };
+	if (typeof entryId !== "string" || !entryId) throw new Error("Invalid history identity");
+	if (
+		type === "active_leaf.set" ||
+		type === "branch.select" ||
+		type === "message.delete" ||
+		type === "user_turn.replace"
+	)
+		return { type, entryId };
+	if (type === "branch_summary.append") {
+		const { parentId, summary, details, fromHook, timestamp } = value;
+		if (
+			entryId.startsWith("branch-summary-") &&
+			(parentId === null || (typeof parentId === "string" && parentId.length > 0)) &&
+			typeof summary === "string" &&
+			(fromHook === undefined || typeof fromHook === "boolean") &&
+			typeof timestamp === "string" &&
+			Number.isFinite(Date.parse(timestamp))
+		)
+			return { type, entryId, parentId, summary, details, fromHook, timestamp };
+	}
+	throw new Error("Invalid Durable history operation");
+}
+
+// 原消息仍属于原 Submission。只对离开或重返活动支线的消息追加 Pi 原生上下文编辑。
+export function planHistory(
+	document: ConversationDocument,
+	data: JsonValue | undefined,
+	source: (id: string) => Pick<EntryRecord, "id" | "model">,
+) {
+	const command = decode(data, document.revision);
+	const result = applyConversationDocumentCommand(document, command);
+	const prior = selectConversationDocumentEntries(document);
+	const next = selectConversationDocumentEntries(result.document);
+	const before = new Set(prior.filter((e) => e.type === "message").map((e) => e.id));
+	const after = new Set(next.filter((e) => e.type === "message").map((e) => e.id));
+	const edits: ContextEdit[] = [];
+	for (const id of before) if (!after.has(id)) edits.push({ action: "omit", target: source(id).id });
+	for (const id of after)
+		if (!before.has(id)) {
+			const row = source(id);
+			if (!row.model) throw new Error("Missing original Durable message");
+			edits.push({ action: "replace", target: row.id, messages: row.model });
+		}
+	// 最新 head 决定有效压缩边界。切回未压缩的支线时不能沿用另一支的摘要。
+	const compact = [...next].reverse().find((e) => e.type === "compaction");
+	const start = compact?.firstKeptEntryId ?? next.find((e) => e.type === "message")?.id;
+	const head: EntryId | "self" = start ? source(start).id : "self";
+	const model = compact && source(compact.id).model;
+	return { result, command, head, model, edits };
+}
+
+async function mutate(session: DurableSession, operation: Operation) {
+	session.assertOpen();
+	if (!session.binding.historyTree) throw new Error("Unsupported isolated Durable operation: history");
+	const { projection, root } = session;
+	const revision = projection.document.revision;
+	const data = copyJson({ version: 1, revision, ...operation }, { omitUndefinedProperties: true });
+	await session.participants?.flush();
+	const result = await root.commit(async (tx) => {
+		await tx.scanEntries({ conversationId: root.id, order: "descending" }, 1);
+		const { live, state, inbox } = await inspectInbox(tx, root.id);
+		session.assertOpen();
+		if (
+			session.busy ||
+			live.run ||
+			state.operations?.length ||
+			state.operation ||
+			state.barrier ||
+			state.compact ||
+			state.clearing ||
+			state.withdrawing ||
+			inbox.items.length
+		)
+			throw sessionBusyError();
+		const { result, head, model, edits } = projection.planHistory(data);
+		if (result.changed) {
+			state.historyChanged = true;
+			if (live.runFailure) state.editedFailure = live.runFailure.taskId;
+			await tx.appendEntry(root.id, { kind: historyKind, data, head, model, edits });
+		}
+		return result;
+	}, ctx);
+	if (result.changed) await session.participants?.notify(projection.document);
+	return { leafId: result.leafId };
+}
+
+export function historyCommands(session: DurableSession) {
+	return {
+		async navigateForEdit(entryId: string) {
+			const entry = conversationDocumentEntry(session.projection.document, entryId);
+			const editable =
+				entry.type === "custom_message" ||
+				(entry.type === "message" &&
+					entry.message &&
+					typeof entry.message === "object" &&
+					"role" in entry.message &&
+					entry.message.role === "user");
+			const text = extractConversationEntryText(entry);
+			await mutate(session, { type: "active_leaf.set", entryId: editable ? entry.parentId : entry.id });
+			return { text, cancelled: false };
+		},
+		async switchBranch(entryId: string) {
+			const { leafId } = await mutate(session, { type: "branch.select", entryId });
+			if (!leafId) throw new Error("Missing branch leaf");
+			return { leafId };
+		},
+		async appendBranchSummary(parentId: string | null, summary: string, details?: unknown, fromHook?: boolean) {
+			const entryId = `branch-summary-${randomUUID()}`;
+			await mutate(session, {
+				type: "branch_summary.append",
+				entryId,
+				parentId,
+				summary,
+				details,
+				fromHook,
+				timestamp: new Date().toISOString(),
+			});
+			return { entryId };
+		},
+		deleteMessage: (entryId: string) => mutate(session, { type: "message.delete", entryId }),
+		replaceLastUserMessage: (entryId: string) => mutate(session, { type: "user_turn.replace", entryId }),
+	};
+}

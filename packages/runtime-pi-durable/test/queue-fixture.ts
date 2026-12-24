@@ -48,6 +48,9 @@ export function reply(tool = false, selected = model) {
 }
 
 export interface Scenario {
+	historyTree?: true;
+	frames?: string[];
+	summaries?: string[];
 	maxQueueBytes?: number;
 	isolateInput?(text?: string): boolean;
 	acceptsPrompt?: DurableProduct["acceptsPrompt"];
@@ -83,6 +86,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					cwd: directory,
 					agentId: "queue",
 					revision: "r1",
+					historyTree: scenario.historyTree,
 					model: runtime,
 					read,
 					maxQueueBytes: scenario.maxQueueBytes,
@@ -91,6 +95,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 						control = port;
 					},
 					stream(selected, context) {
+						scenario.frames?.push(JSON.stringify(context.messages));
 						models.push(`${selected.provider}/${selected.id}`);
 						calls.push(JSON.stringify(context.messages.at(-1)?.content));
 						return scenario.response?.(calls.length) ?? reply(false, selected);
@@ -117,7 +122,8 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 									contextProviders: [],
 									contextStrategy: new PassthroughContextStrategy(),
 									contextSummaryStrategy: {
-										async summarizeContext() {
+										async summarizeContext({ records }) {
+											scenario.summaries?.push(JSON.stringify(records));
 											scenario.summarize?.();
 											return { summary: "summary", tokensBefore: 10 };
 										},

@@ -1,0 +1,270 @@
+import type { CliTextOptions } from "@tengen/cli-host/durable/text-binding";
+import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
+import {
+	type DurableApproval,
+	type DurableContext,
+	type DurableHandlers,
+	type DurableJson,
+	type DurableProcessScope,
+	type DurableReply,
+	operationDigest,
+} from "@tengen/runtime-node/durable";
+import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { mainT } from "../i18n/index.js";
+import {
+	acquireManagedToolLease,
+	type ManagedToolLease,
+	type ManagedToolLeaseOptions,
+	type ManagedToolOutcome,
+} from "./managed-tool-lease.js";
+
+export type ConfirmOperation = (detail: string, signal: AbortSignal) => Promise<boolean>;
+export interface ProjectToolSources {
+	acquireMcp(): Promise<ManagedMcpRuntimeToolSource>;
+	plugins(): Omit<NonNullable<ManagedToolLeaseOptions["plugins"]>, "context">;
+}
+
+// 短文本通道不能确认已经派发但仍需接收卡片、效果或异步结果的操作。
+function outcome(operationId: string, result: ManagedToolOutcome): DurableReply<"tools.invoke"> {
+	if (result.status !== "succeeded") return { operationId, status: result.status };
+	let output: string | undefined;
+	if (result.source === "plugin") {
+		if (!result.result.effects.length) {
+			const value = result.result.value;
+			if (value !== undefined) operationDigest(value);
+			output = typeof value === "string" ? value : JSON.stringify(value ?? null);
+		}
+	} else if (result.result.content.length && result.result.content.every((block) => block.type === "text")) {
+		output = result.result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+	}
+	return output !== undefined && Buffer.byteLength(output) <= 16384
+		? { operationId, status: "succeeded", output }
+		: { operationId, status: "unknown" };
+}
+
+type Active = {
+	turnId: string;
+	connection: AbortSignal;
+	signal: AbortSignal;
+	lease: ManagedToolLease;
+	approved: Map<string, DurableApproval>;
+	running: Map<string, { approval: DurableApproval; controller: AbortController }>;
+	detach(): void;
+};
+export function managedToolBridge(options: {
+	source: "plugin" | "mcp";
+	model: CliTextOptions["model"];
+	confirm: ConfirmOperation;
+	verify(): void;
+	resolve(family: string): DurableProcessScope | undefined;
+	connection(family: string): AbortSignal | undefined;
+	signal: AbortSignal;
+}) {
+	const { model, source } = options;
+	const turns = new Map<string, Active>();
+	let resources: ProjectToolSources | undefined;
+	let mcp: Promise<ManagedMcpRuntimeToolSource> | undefined;
+	const closing = new Set<Promise<void>>();
+	function current(context: DurableContext) {
+		const active = turns.get(context.family);
+		return active &&
+			!active.signal.aborted &&
+			active.connection === context.connection &&
+			context.connection === options.connection(context.family) &&
+			options.resolve(context.family)
+			? active
+			: undefined;
+	}
+	async function retire(family: string, active: Active) {
+		if (turns.get(family) !== active) return;
+		turns.delete(family);
+		active.detach();
+		const release = active.lease.release();
+		closing.add(release);
+		try {
+			await release;
+		} finally {
+			closing.delete(release);
+		}
+	}
+	const handlers: DurableHandlers = {
+		async "tools.acquire"(request, context) {
+			const { family, connection } = context;
+			const scope = options.resolve(family);
+			const page = getDesktopSandboxAuthorizationBroker().pageSignal;
+			options.verify();
+			if (
+				!page ||
+				!connection ||
+				connection !== options.connection(family) ||
+				!scope ||
+				request.revision !== scope.revision ||
+				turns.has(family) ||
+				request.modelKey !== `${model.provider}/${model.id}`
+			)
+				throw new Error("Invalid tool lease");
+			const signal = AbortSignal.any([connection, page, options.signal]);
+			if (!resources) throw new Error("Missing project tool owner");
+			if (source === "mcp") mcp ??= resources.acquireMcp();
+			const approved = new Map<string, DurableApproval>();
+			const names: string[] = [];
+			const lease = await acquireManagedToolLease({
+				sessionId: family,
+				turnId: request.turnId,
+				cwd: scope.cwd,
+				signal,
+				mcp: mcp && (await mcp).source,
+				plugins:
+					source === "plugin"
+						? {
+								...resources.plugins(),
+								context: () => ({
+									model: {
+										id: model.id,
+										provider: model.provider,
+										api: model.api,
+										input: model.input,
+										contextWindow: model.contextWindow,
+										maxTokens: model.maxTokens,
+									},
+									conversation: { messageCount: 0, messages: [] },
+									runtime: { activeToolNames: names, availableToolNames: names, runIndex: 1 },
+								}),
+							}
+						: undefined,
+				authorize: {
+					allow(tool) {
+						options.verify();
+						return (
+							tool.source === source &&
+							!!options.resolve(family) &&
+							!signal.aborted &&
+							connection === options.connection(family)
+						);
+					},
+					async approve(call, tool) {
+						const item = approved.get(call.toolCallId);
+						approved.delete(call.toolCallId);
+						return (
+							!!item &&
+							item.target === `desktop:${tool.version}` &&
+							item.digest === operationDigest(call.input) &&
+							item.deadline > Date.now() &&
+							!signal.aborted
+						);
+					},
+				},
+			});
+			if (signal.aborted || context.signal.aborted || turns.has(family)) {
+				await lease.release();
+				throw new Error("Tool lease retired");
+			}
+			const release = () => {
+				void retire(family, active).catch(() => console.warn("Managed tool release failed"));
+			};
+			const active: Active = {
+				turnId: request.turnId,
+				connection,
+				signal,
+				lease,
+				approved,
+				running: new Map(),
+				detach: () => signal.removeEventListener("abort", release),
+			};
+			turns.set(family, active);
+			signal.addEventListener("abort", release, { once: true });
+			names.push(...lease.tools.map((t) => t.name));
+			return { tools: lease.tools.map((t) => ({ ...t, parameters: t.parameters as Record<string, DurableJson> })) };
+		},
+		async "tools.retire"({ turnId, revision }, context) {
+			const active = current(context);
+			if (!active || turnId !== active.turnId || options.resolve(context.family)?.revision !== revision)
+				return { accepted: false };
+			await retire(context.family, active);
+			return { accepted: true };
+		},
+		"tools.cancel"(request, context) {
+			const active = current(context);
+			const pending = active?.running.get(request.operationId);
+			if (
+				!pending ||
+				request.turnId !== active?.turnId ||
+				pending.approval.target !== request.target ||
+				pending.approval.digest !== request.digest ||
+				pending.approval.taskId !== request.taskId ||
+				pending.approval.callId !== request.callId
+			)
+				return { accepted: false };
+			pending.controller.abort();
+			return { accepted: true };
+		},
+		async "tools.invoke"(request, context) {
+			const active = current(context);
+			const { operationId, turnId, callId, name, input, version } = request;
+			const approval = active?.approved.get(callId);
+			if (
+				!active ||
+				!approval ||
+				active.running.has(operationId) ||
+				turnId !== active.turnId ||
+				approval.operationId !== operationId ||
+				approval.taskId !== request.taskId ||
+				approval.target !== request.target ||
+				request.target !== `desktop:${version}` ||
+				approval.digest !== request.digest ||
+				operationDigest(input) !== request.digest
+			)
+				return { operationId, status: "denied" };
+			options.verify();
+			const controller = new AbortController();
+			active.running.set(operationId, { approval, controller });
+			try {
+				return outcome(
+					operationId,
+					await active.lease.invoke({
+						sessionId: context.family,
+						turnId,
+						toolCallId: callId,
+						name,
+						version,
+						input,
+						signal: AbortSignal.any([context.signal, controller.signal]),
+					}),
+				);
+			} finally {
+				active.running.delete(operationId);
+			}
+		},
+	};
+	return {
+		handlers,
+		attach(sources: ProjectToolSources) {
+			if (resources) throw new Error("Duplicate tool owner");
+			resources = sources;
+		},
+		describe(item: DurableApproval, context: DurableContext) {
+			const active = current(context);
+			const tool = active?.lease.tools.find((t) => item.target === `desktop:${t.version}`);
+			if (!active || !tool || !item.preview || operationDigest(JSON.parse(item.preview)) !== item.digest) return;
+			const detail = mainT("runtime.projectToolArguments", {
+				source: tool.source,
+				owner: tool.owner,
+				tool: tool.name,
+				args: item.preview,
+			});
+			return {
+				async confirm(signal: AbortSignal) {
+					if (!(await options.confirm(detail, signal)) || signal.aborted || current(context) !== active)
+						return false;
+					options.verify();
+					active.approved.set(item.callId, item);
+					return true;
+				},
+			};
+		},
+		async close() {
+			await Promise.all([...closing, ...Array.from(turns, ([family, active]) => retire(family, active))]);
+			await (await mcp)?.dispose();
+		},
+	};
+}

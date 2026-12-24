@@ -177,6 +177,10 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 重写目标与不可变约束见
 [docs/agent/coding-agent/05-greenfield-rewrite/08-implementation-log/REWRITE-CHARTER.md](../../docs/agent/coding-agent/05-greenfield-rewrite/08-implementation-log/REWRITE-CHARTER.md)。
 
+## 独立宿主的命令准备
+
+`@tengen/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。
+
 ## 开发验证
 
 从仓库根目录运行：

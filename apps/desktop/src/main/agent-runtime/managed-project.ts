@@ -35,6 +35,7 @@ import type { PageAuthority } from "./durable-page-operation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
 import { withMcpRecovery } from "./managed-mcp-recovery.js";
+import { type ConfirmOperation, managedToolBridge } from "./managed-tool-bridge.js";
 
 type SubmitHook = { family: string; skill: Skill; program: string; provision: boolean };
 
@@ -63,7 +64,14 @@ export function createManagedDesktopProject(
 			projectFamilies?: true;
 			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
-			workspace?: { provision: boolean; edit?: true };
+			workspace?: {
+				provision: boolean;
+				edit?: true;
+				command?: { windowsSandboxHostPath: string; shellPath: string };
+				commandTempRoot?: string;
+			};
+			dynamic?: { source: "plugin" | "mcp"; provision: boolean };
+			confirmOperation?: ConfirmOperation;
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
 			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
 			confirmCancellation?(operationId: string): Promise<boolean>;
@@ -114,6 +122,7 @@ export function createManagedDesktopProject(
 					desktopText.remote)) ||
 			options.submitHook ||
 			[
+				desktopText.dynamic,
 				interactiveSkills || desktopText.workspace,
 				options.automation,
 				desktopText.mcp,
@@ -169,6 +178,7 @@ export function createManagedDesktopProject(
 			additionalModels: desktopText?.additionalModels,
 			desktopMcp: mcp,
 			desktopWorkspace: desktopText?.workspace,
+			desktopDynamic: desktopText?.dynamic,
 			desktopContent: content && { version: content.version, provision: content.provision },
 			desktopRemote: remote && { provision: remote.provision },
 		},
@@ -211,6 +221,20 @@ export function createManagedDesktopProject(
 			outputs: binding.outputs,
 			canAccessDurable,
 		});
+	let connection: ((family: string) => AbortSignal | undefined) | undefined;
+	if ((desktopText?.dynamic || desktopText?.workspace?.command) && !desktopText.confirmOperation)
+		throw new Error("Missing operation approver");
+	const dynamic =
+		desktopText?.dynamic &&
+		managedToolBridge({
+			source: desktopText.dynamic.source,
+			model: options.model,
+			verify: desktopText.verify,
+			confirm: desktopText.confirmOperation!,
+			signal: closing.signal,
+			resolve: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
+			connection: (family) => connection?.(family),
+		});
 	const reader = managedDirectoryReader(entries, closing.signal);
 	function read<T>(request: object, requiredFamily?: string) {
 		return reader.read<T>(request, () => {
@@ -250,6 +274,7 @@ export function createManagedDesktopProject(
 				}
 			: undefined,
 		automation,
+		attachToolSources: dynamic?.attach,
 		allowsTextInteraction: (id) => isInteractive(id) && canAccessDurable(id),
 		desktopText: desktopText
 			? {
@@ -287,12 +312,18 @@ export function createManagedDesktopProject(
 				)
 			);
 		},
-		describeApproval(item) {
+		describeApproval(item, context) {
 			if (item.revision !== revision) return undefined;
+			if (dynamic) return dynamic.describe(item, context);
 			if (desktopText?.workspace) {
 				desktopText.verify();
 				const file = workspaceApproval(cwd, item);
 				if (!file || (file.edit && !desktopText.workspace.edit)) return;
+				if (file.command) {
+					if (!desktopText.workspace.command || !desktopText.confirmOperation) return;
+					const detail = mainT("runtime.workspaceCommandApproval", { cwd, ...file.command });
+					return { confirm: (signal: AbortSignal) => desktopText.confirmOperation!(detail, signal) };
+				}
 				const resolvedTarget = join(cwd, file.path);
 				return {
 					toolName: file.toolName,
@@ -362,7 +393,7 @@ export function createManagedDesktopProject(
 		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
-			const handlers: DurableHandlers = { ...interactions };
+			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers };
 			if ((content || remote) && desktopText) {
 				const authority: PageAuthority = {
 					verify: desktopText.verify,
@@ -438,14 +469,15 @@ export function createManagedDesktopProject(
 				hostInput: binding.hostInput,
 				interactions: handlers,
 			});
+			connection = (family) => group.hostConnection(family);
 			return {
 				...group,
 				backend:
-					(mcp || content || remote || desktopText?.workspace) && desktopText?.confirmCancellation
+					(mcp || content || remote || dynamic || desktopText?.workspace) && desktopText?.confirmCancellation
 						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
 						: group.backend,
 				async resolveApproval(item, allowed, epoch, family) {
-					if ((mcp || desktopText?.workspace) && desktopText && allowed) {
+					if ((mcp || desktopText?.workspace || dynamic) && desktopText && allowed) {
 						try {
 							desktopText.verify();
 						} catch {
@@ -458,7 +490,11 @@ export function createManagedDesktopProject(
 				async close() {
 					closing.abort();
 					await reader.drain();
-					await group.close();
+					try {
+						await group.close();
+					} finally {
+						await dynamic?.close();
+					}
 				},
 			};
 		},

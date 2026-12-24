@@ -4,8 +4,9 @@ import type {
 	RuntimeHostSessionBackend,
 	RuntimeSessionContextController,
 } from "@tengen/runtime-core";
+import { KERNEL_ERROR_CODES, KernelError } from "@tengen/runtime-core/kernel";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
-import { dto, type Peer, prompt, type Scope, type SessionCommand, viewPages } from "./wire.js";
+import { dto, type Peer, prompt, type Scope, type SessionCommand, supportsHistoryTree, viewPages } from "./wire.js";
 
 function summaryResult({ summary, tokensBefore, details }: RuntimeContextSummaryResult) {
 	return { summary, tokensBefore, ...(details !== undefined && { details: dto(details) }) };
@@ -108,8 +109,34 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 		});
 		return closing;
 	}
+	let mutating = false;
 	async function run(cmd: SessionCommand, ctx: DurableContext) {
 		const session = current();
+		if (cmd.kind === "history") {
+			if (!supportsHistoryTree(session) || !session.conversationView) throw new Error("Worker history unavailable");
+			// 控制端视图可能滞后；最终提交仍由会话后端在同一事务内裁决。
+			if (
+				mutating ||
+				session.executionController.isBusy() ||
+				session.queueController?.readQueueState().entries.length ||
+				session.contextController?.readState().isCompacting ||
+				session.conversationView.readDocument().revision !== cmd.revision
+			)
+				return { busy: true };
+			const { input } = cmd;
+			const history = session.historyController;
+			mutating = true;
+			try {
+				if (input.action === "appendBranchSummary")
+					return await history.appendBranchSummary(input.parentId, input.summary, input.details, input.fromHook);
+				return await history[input.action](input.id);
+			} catch (error) {
+				if (error instanceof KernelError && error.code === KERNEL_ERROR_CODES.SESSION_BUSY) return { busy: true };
+				throw error;
+			} finally {
+				mutating = false;
+			}
+		}
 		const turn = session.corePorts.turnControl;
 		const queue = session.queueController;
 		if (!queue?.commands) throw new Error("Missing Worker queue");

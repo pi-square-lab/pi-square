@@ -796,6 +796,7 @@ describe("affected package selection", () => {
 			"test/queue-fixture.ts",
 			"test/queue-recovery.test.ts",
 			"test/context-summary.test.ts",
+			"test/history-tree.test.ts",
 			"test/directory.test.ts",
 			"test/metadata.test.ts",
 			"test/offline.test.ts",
@@ -1030,6 +1031,9 @@ describe("affected package selection", () => {
 				? ["test/managed-worker-summary.test.ts"]
 				: []),
 			"test/node-runtime-bundle.test.ts",
+			...(["src/durable/managed-files.ts", "src/durable/text-binding.ts"].includes(file)
+				? ["test/workspace-command.test.ts"]
+				: []),
 		];
 		expect(createChangedTestPlan([source])).toMatchObject({
 			selectionErrors: [],
@@ -1052,7 +1056,9 @@ describe("affected package selection", () => {
 		"packages/runtime-pi-durable/src/product-runtime.ts",
 	])("单改 %s 选中真实产品窗口和 Worker 摘要合同", (source) => {
 		const product = source.startsWith("packages/");
-		const cli = "test/managed-worker-summary.test.ts";
+		const cli = ["test/managed-worker-summary.test.ts"];
+		if (!product) cli.push("test/node-runtime-bundle.test.ts");
+		if (source.endsWith("/workspace-tools.ts")) cli.push("test/workspace-command.test.ts");
 		const desktop = "src/main/agent-runtime/coexist-project.test.ts";
 		const composition = "test/durable-backend/product-composition.test.ts";
 		expect(createChangedTestPlan([source])).toMatchObject({
@@ -1060,7 +1066,7 @@ describe("affected package selection", () => {
 			targets: [
 				{
 					key: "cli-host",
-					directTests: product ? [cli] : [cli, "test/node-runtime-bundle.test.ts"],
+					directTests: cli,
 					relatedSources: [],
 				},
 				...(product ? [{ key: "coding-agent", directTests: [composition], relatedSources: [] }] : []),
@@ -1068,7 +1074,7 @@ describe("affected package selection", () => {
 			],
 		});
 		for (const missing of [
-			`apps/cli-host/${cli}`,
+			...cli.map((test) => `apps/cli-host/${test}`),
 			`apps/desktop/${desktop}`,
 			...(product ? [`packages/coding-agent/${composition}`] : []),
 		]) {
@@ -1078,22 +1084,50 @@ describe("affected package selection", () => {
 		}
 	});
 
-	it.each(["project-family", "workspace-edits"])("单改 %s 验证 CLI 独立制品和共存项目窗口", (name) => {
-		const source = `apps/cli-host/src/durable/${name}.ts`;
-		const cli = "test/node-runtime-bundle.test.ts";
-		const desktop = "src/main/agent-runtime/coexist-project.test.ts";
+	it.each(["project-family", "workspace-edits", "managed-dynamic", "workspace-command"])(
+		"单改 %s 验证 CLI 独立制品和共存项目窗口",
+		(name) => {
+			const source = `apps/cli-host/src/durable/${name}.ts`;
+			const cli = ["test/node-runtime-bundle.test.ts"];
+			if (name === "workspace-command") cli.push("test/workspace-command.test.ts");
+			const desktop = "src/main/agent-runtime/coexist-project.test.ts";
+			expect(createChangedTestPlan([source])).toMatchObject({
+				selectionErrors: [],
+				targets: [
+					{ key: "cli-host", directTests: cli, relatedSources: [] },
+					{ key: "desktop", directTests: [desktop], relatedSources: [] },
+				],
+			});
+			for (const missing of [...cli.map((test) => `apps/cli-host/${test}`), `apps/desktop/${desktop}`]) {
+				expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+					`${source} has an invalid explicit test mapping`,
+				]);
+			}
+		},
+	);
+
+	it("沙箱命令环境的纯类型变更运行真实宿主命令合同", () => {
+		const source = "packages/coding-agent/src/composition/contracts/session-execution-environment.ts";
+		const test = "test/durable-runtime/host-command.test.ts";
 		expect(createChangedTestPlan([source])).toMatchObject({
 			selectionErrors: [],
-			targets: [
-				{ key: "cli-host", directTests: [cli], relatedSources: [] },
-				{ key: "desktop", directTests: [desktop], relatedSources: [] },
-			],
+			targets: [{ key: "coding-agent", directTests: [test], relatedSources: [] }],
 		});
-		for (const missing of [`apps/cli-host/${cli}`, `apps/desktop/${desktop}`]) {
-			expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
-				`${source} has an invalid explicit test mapping`,
-			]);
-		}
+		const missing = `packages/coding-agent/${test}`;
+		expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+			`${source} has an invalid explicit test mapping`,
+		]);
+	});
+
+	it.each([
+		["coding-agent", "src/execution/sandbox/foreground-command.ts"],
+		["runtime-pi-durable", "src/history-tree.ts"],
+		["runtime-pi-durable", "src/operation.ts"],
+	])("保留 %s 的 %s 同包静态依赖选测", (key, file) => {
+		expect(createChangedTestPlan([`packages/${key}/${file}`])).toMatchObject({
+			selectionErrors: [],
+			targets: [{ key, directTests: [], relatedSources: [file] }],
+		});
 	});
 
 	it("受管 RPC 仅对纯类型合同指定测试，保留实现文件的依赖选测", () => {

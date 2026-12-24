@@ -24,6 +24,9 @@ import { type NodeWorkspacePathAccess, resolveNodeWorkspacePathAccess } from "./
 export interface NodeSandboxHostOptions {
 	readonly platform?: NodeJS.Platform;
 	readonly windowsSandboxHostPath?: string;
+	/** 仅供独立 Windows 命令 Host。临时根由控制端独占创建，不能回落到系统默认目录。 */
+	readonly isolatedWindowsCommand?: true;
+	readonly isolatedWindowsTempRoot?: string;
 	readonly linuxBubblewrapPath?: string;
 	readonly macosSandboxExecPath?: string;
 	readonly resolveShell?: () => NodeSandboxShell;
@@ -39,6 +42,8 @@ export interface NodeSandboxHostOptions {
 
 export interface NodeSandboxHost {
 	readonly platform: NodeSandboxPlatform;
+	/** 仅内建 Windows 隔离策略实际装配后可用，旧宿主或注入实现不得声明。 */
+	readonly isolatedWindowsCommand?: true;
 	readonly commandOperations: ForegroundCommandOperations;
 	resolveWorkspacePathAccess(requestedPath: string, workspaceCwd: string): Promise<NodeWorkspacePathAccess>;
 	assertPathNotDenied(targetPath: string, toolName: string): void;
@@ -56,11 +61,25 @@ export interface NodeSandboxHost {
 
 export function createNodeSandboxHost(options: NodeSandboxHostOptions = {}): NodeSandboxHost | undefined {
 	const platform = resolveSupportedPlatform(options.platform ?? process.platform);
+	const isolated = options.isolatedWindowsCommand === true;
+	if (isolated || options.isolatedWindowsTempRoot !== undefined) {
+		if (
+			!isolated ||
+			platform !== "win32" ||
+			process.platform !== "win32" ||
+			!options.isolatedWindowsTempRoot ||
+			options.commandOperations ||
+			!options.windowsSandboxHostPath ||
+			!options.resolveShell
+		)
+			throw new Error("Invalid isolated Windows command host");
+	}
 	if (!platform) return undefined;
 	const readRoots = bindSessionReadOnlyRoots(() => options.sessionReadOnlyRoots);
 	const commandOperations = options.commandOperations ?? createPlatformCommandOperations(platform, options, readRoots);
 	return {
 		platform,
+		...(isolated && { isolatedWindowsCommand: true as const }),
 		commandOperations,
 		resolveWorkspacePathAccess: resolveNodeWorkspacePathAccess,
 		assertPathNotDenied: assertSandboxPathNotDenied,
@@ -88,7 +107,11 @@ function createPlatformCommandOperations(
 	// Windows 的沙盒宿主同样接受注入的 shell：用户选了 Git Bash 时，沙盒不该悄悄换回
 	// PowerShell（那会让「沙盒里能跑」和「沙盒外能跑」用两种命令语言）。
 	if (platform === "win32") {
-		return createWindowsSandboxCommandOperations(options.windowsSandboxHostPath, resolveShell);
+		return createWindowsSandboxCommandOperations(
+			options.windowsSandboxHostPath,
+			resolveShell,
+			options.isolatedWindowsTempRoot,
+		);
 	}
 	if (!resolveShell) throw new Error(`${platform} sandbox requires an injected shell resolver`);
 	if (platform === "linux") {

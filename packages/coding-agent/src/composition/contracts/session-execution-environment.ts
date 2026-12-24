@@ -51,6 +51,7 @@ export interface CodingAgentSandboxHostServices {
 	assertSearchRootNotDenied(rootPath: string, toolName: string): void;
 	prepareCommand?(command: string): {
 		readonly command: string;
+		readonly cwd?: string;
 		run<T>(execute: () => Promise<T>, revalidate: () => boolean): Promise<T>;
 	};
 	collectShellWritePermissionRequests(command: string, cwd: string): SandboxPermissionRequest[];

@@ -236,7 +236,7 @@ Command interrupted without an exit code`,
 					const errorDetails = ansiOutput
 						? { ...details, ansiOutput: `${ansiOutput}\n\nCommand exited with code ${exitCode}` }
 						: details;
-					reject(new CommandExecutionError(errorMessage, errorDetails));
+					reject(new CommandExecutionError(errorMessage, errorDetails, exitCode));
 					return;
 				}
 				resolve({ content: [{ type: "text", text: outputText }], details });

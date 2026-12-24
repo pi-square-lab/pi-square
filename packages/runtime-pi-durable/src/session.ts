@@ -142,6 +142,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 							revision,
 							createdAt: Date.now(),
 							defaultModelKey: this.currentModelKey(),
+							...(binding.historyTree && { historyTree: 1 }),
 						});
 						await tx.doc(controls, id);
 					},
@@ -559,7 +560,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				state.compact ||
 				live.run ||
 				((!state.paused || !this.binding.product) && inbox.items.length) ||
-				!live.runFailure
+				!live.runFailure ||
+				state.editedFailure === live.runFailure.taskId
 			)
 				throw new Error("Durable continuation blocked");
 			const product = this.binding.product;

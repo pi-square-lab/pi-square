@@ -12,7 +12,12 @@ import {
 import { sessionBusyError } from "@tengen/runtime-core/kernel";
 import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
-import type { DurableEvent, DurableParams, DurableReply } from "../durable-protocol/index.js";
+import {
+	type DurableEvent,
+	type DurableParams,
+	DurableProtocolError,
+	type DurableReply,
+} from "../durable-protocol/index.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
 
 function unavailable(): never {
@@ -130,6 +135,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		void peer.request("session.cancelWait", { id: requestId }).catch(() => peer.close());
 	}
 	let generation: AbortController | undefined;
+	let mutating = false;
 	async function generate<M extends "session.compact" | "session.summarize">(
 		method: M,
 		input: unknown,
@@ -137,7 +143,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 	) {
 		current();
 		external?.throwIfAborted();
-		if (generation) throw sessionBusyError();
+		if (generation || mutating) throw sessionBusyError();
 		const requestId = randomUUID();
 		const controller = new AbortController();
 		const signal = external ? AbortSignal.any([external, controller.signal]) : controller.signal;
@@ -184,6 +190,30 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			return result.value as T;
 		} finally {
 			signal?.removeEventListener("abort", cancel);
+		}
+	}
+	async function mutate<T>(input: Extract<SessionCommand, { kind: "history" }>["input"]): Promise<T> {
+		const view = current();
+		if (!view.historyTree) return unavailable();
+		if (mutating || generation || view.busy || view.queue.entries.length || view.compaction?.isCompacting)
+			throw sessionBusyError();
+		mutating = true;
+		try {
+			const result = await command<T>({ kind: "history", revision: view.document.revision, input });
+			if (record(result) && result.busy === true) throw sessionBusyError();
+			return result;
+		} catch (error) {
+			// 提交后的参与者通知也可能失败。只核实当前视图，不重发原命令或把失败当成成功。
+			if (error instanceof DurableProtocolError && error.source === "worker" && !peer.signal.aborted) {
+				try {
+					await refresh();
+				} catch (cause) {
+					throw new AggregateError([error, cause], "History command and refresh failed");
+				}
+			}
+			throw error;
+		} finally {
+			mutating = false;
 		}
 	}
 	async function control(action: "abort" | "continue") {
@@ -235,7 +265,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 					}
 				: undefined,
 			executionController: {
-				isBusy: () => current().busy || !!generation,
+				isBusy: () => current().busy || !!generation || mutating,
 				reconfigure(update) {
 					if (update.mode !== "sandbox" || update.sessionId !== scope.family) unavailable();
 				},
@@ -266,11 +296,18 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			historyController: {
 				setName,
 				forkSession: (id) => command({ kind: "fork", id }),
-				navigateForEdit: unavailable,
-				switchBranch: unavailable,
-				appendBranchSummary: unavailable,
-				deleteMessage: unavailable,
-				replaceLastUserMessage: unavailable,
+				navigateForEdit: (id) => mutate({ action: "navigateForEdit", id }),
+				switchBranch: (id) => mutate({ action: "switchBranch", id }),
+				appendBranchSummary: async (parentId, summary, details, fromHook) =>
+					mutate({
+						action: "appendBranchSummary",
+						parentId,
+						summary,
+						fromHook,
+						details: details === undefined ? undefined : dto(details),
+					}),
+				deleteMessage: (id) => mutate({ action: "deleteMessage", id }),
+				replaceLastUserMessage: (id) => mutate({ action: "replaceLastUserMessage", id }),
 			},
 			metadataController: {
 				setName,

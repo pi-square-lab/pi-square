@@ -25,12 +25,18 @@ import {
 	type textScope,
 } from "./text-binding.js";
 
+import { bindWorkspaceCommand, type WorkspaceCommand } from "./workspace-command.js";
 import { type PreparedEdit, workspaceEdits } from "./workspace-edits.js";
 import { boundFileDigest, workspaceApproval, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
 
 type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
 
-export async function managedWorkspace(binding: ReturnType<typeof textScope>, provision: boolean) {
+export async function managedWorkspace(
+	binding: ReturnType<typeof textScope>,
+	provision: boolean,
+	command?: WorkspaceCommand,
+	commandTempRoot?: string,
+) {
 	const { scope, directory, workspaceDigest, families } = binding;
 	if (
 		!binding.desktopText ||
@@ -45,7 +51,7 @@ export async function managedWorkspace(binding: ReturnType<typeof textScope>, pr
 		for (const id of families)
 			if (await isDurableFamilyReserved(directory, id)) throw new Error("Cannot reprovision workspace receipts");
 	}
-	return managedFiles(binding, undefined, undefined, undefined, provision);
+	return managedFiles(binding, undefined, undefined, undefined, { provision, command, commandTempRoot });
 }
 
 // 在弹窗前固定最近的真实父目录；不沿链接读取或按替换后的同名目录发放新许可。
@@ -67,14 +73,27 @@ export function managedFiles(
 	read: FileBinding | undefined,
 	create: { files: readonly string[]; provision: boolean } | undefined,
 	toolHooks?: FileHookGrant,
-	workspaceProvision?: boolean,
+	workspaceOptions?: { provision: boolean; command?: WorkspaceCommand; commandTempRoot?: string },
 ) {
 	const { directory, scope, readTargets, createTargets } = binding;
 	const workspace = binding.workspaceDigest;
-	if (!!workspace !== (workspaceProvision !== undefined) || (workspace && (read || create || toolHooks)))
+	const { command, commandTempRoot } = workspaceOptions ?? {};
+	if (
+		!!workspace !== !!workspaceOptions ||
+		(workspace && (read || create || toolHooks)) ||
+		!!binding.workspaceCommand !== (command !== undefined) ||
+		!!binding.workspaceCommand !== (commandTempRoot !== undefined)
+	)
 		throw new Error("Invalid workspace provision");
+	const bindCommand =
+		command && commandTempRoot !== undefined
+			? bindWorkspaceCommand(scope.cwd, directory, command, commandTempRoot)
+			: undefined;
 	const workspaceTargets =
-		workspace && new Set([...workspaceTools(workspace, binding.workspaceEdit).values()].map((t) => t.target));
+		workspace &&
+		new Set(
+			[...workspaceTools(workspace, binding.workspaceEdit, binding.workspaceCommand).values()].map((t) => t.target),
+		);
 	const hooks = managedFileHooks(binding, toolHooks);
 	const outputs = new Map(createTargets.map((target, index) => [target, create?.files[index]]));
 	const currentRead = (file: string) => projectReadTarget(scope.cwd, directory, file, read?.sourceRoot);
@@ -102,7 +121,7 @@ export function managedFiles(
 	createOperationHost({
 		...scope,
 		directory,
-		provision: workspaceProvision ?? (read ?? create)?.provision,
+		provision: workspaceOptions?.provision ?? (read ?? create)?.provision,
 		epoch: 1,
 		currentEpoch: () => 1,
 		authorize: () => false,
@@ -121,6 +140,7 @@ export function managedFiles(
 			const grants = new WeakMap<OperationIdentity, (key: OperationIdentity) => Promise<boolean>>();
 			const files = createNodeFileReadSession({ cwd: session.cwd, sessionId: session.family });
 			const edits = binding.workspaceEdit && workspaceEdits(files, session);
+			let commands: ReturnType<NonNullable<typeof bindCommand>> | undefined;
 			const sourceFiles = read?.sourceRoot
 				? createNodeFileReadSession({ cwd: read.sourceRoot, sessionId: session.family })
 				: undefined;
@@ -151,8 +171,19 @@ export function managedFiles(
 					if (workspace) {
 						const preview = JSON.stringify(input);
 						const parsed = workspaceApproval(session.cwd, { ...key, preview });
-						const target = parsed && workspaceTarget(session.cwd, directory, parsed);
-						if (turn || !target) return false;
+						if (turn || !parsed) return false;
+						if (parsed.command) {
+							if (!commands) return false;
+							return commands.approve(
+								key,
+								parsed.command,
+								signal,
+								() => !control.signal.aborted && authorized(key),
+								() => approvals.request(control, session, key, signal, preview),
+							);
+						}
+						const target = workspaceTarget(session.cwd, directory, parsed);
+						if (!target) return false;
 						const commitEdit = target.edit && (await edits?.prepare(target.path, target.edit, signal));
 						if (target.edit && !commitEdit) return false;
 						const reader =
@@ -187,7 +218,7 @@ export function managedFiles(
 				},
 				async execute(key, input, signal) {
 					const target = approved.get(key);
-					if (workspace && !target) return { status: "failed" };
+					if (workspace && !target) return commands?.execute(key, signal) ?? { status: "failed" };
 					if (target?.edit)
 						return target.commitEdit?.(signal, () => target.verify() && authorized(key)) ?? { status: "failed" };
 					const reader = target?.reader ?? readers.get(key.target)?.reader;
@@ -241,6 +272,7 @@ export function managedFiles(
 			});
 			let intercepted: typeof operations | undefined;
 			try {
+				commands = bindCommand?.(session);
 				if (hooks)
 					intercepted = createOperationHost({
 						...session,
@@ -257,6 +289,7 @@ export function managedFiles(
 					});
 			} catch (error) {
 				operations.close();
+				commands?.close();
 				sourceFiles?.dispose();
 				files.dispose();
 				throw error;
@@ -272,6 +305,7 @@ export function managedFiles(
 				close() {
 					intercepted?.close();
 					operations.close();
+					commands?.close();
 					edits?.close();
 					sourceFiles?.dispose();
 					files.dispose();

@@ -22,7 +22,10 @@ export interface DesktopApprovalBinding {
 	describe(
 		item: Readonly<DurableApproval>,
 		context: DurableContext,
-	): Omit<CodingAgentSandboxAuthorizationFunctionRequest, "requestId" | "sessionId" | "sensitive"> | undefined;
+	):
+		| Omit<CodingAgentSandboxAuthorizationFunctionRequest, "requestId" | "sessionId" | "sensitive">
+		| { confirm(signal: AbortSignal): Promise<boolean> }
+		| undefined;
 	resolveApproval(
 		item: DurableApproval,
 		allowed: boolean,
@@ -67,7 +70,6 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 			const original = Object.freeze({ ...item });
 			const description = binding.describe(original, context);
 			if (!description) return { accepted: false };
-			const request = { ...description, requestId: randomUUID(), sessionId: context.family, sensitive: true };
 			const controller = new AbortController();
 			pending.set(id, controller);
 			const lifetime = AbortSignal.any([context.signal, controller.signal]);
@@ -119,6 +121,11 @@ export function desktopDurableApprovals(binding: DesktopApprovalBinding) {
 			setImmediate(() => {
 				if (signal.aborted || Date.now() >= original.deadline) return respond(false);
 				signal.addEventListener("abort", retired, { once: true });
+				if ("confirm" in description) {
+					void description.confirm(visible).then(respond, () => respond(false));
+					return;
+				}
+				const request = { ...description, requestId: randomUUID(), sessionId: context.family, sensitive: true };
 				void broker.handle(request, visible).then(
 					(decision) => respond(decision === "allow_once"),
 					() => respond(false),

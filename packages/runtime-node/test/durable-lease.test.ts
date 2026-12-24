@@ -1,13 +1,16 @@
 import { getEventListeners } from "node:events";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { RuntimeHost } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableProcesses, createMixedSessionDirectory, type DurableProcessScope } from "../src/durable.js";
 import { leaseEntry, scopeFor } from "./support/durable-lease-child.js";
 
-async function fixture(mode?: "large-view") {
-	const cwd = mkdtempSync(join(import.meta.dirname, ".lease-"));
+async function fixture(mode?: "large-view" | "history") {
+	const scratch =
+		mode === "history" ? join(import.meta.dirname, "../../../.tmp/tengen2/history-proxy") : import.meta.dirname;
+	if (mode === "history") mkdirSync(scratch, { recursive: true });
+	const cwd = mkdtempSync(join(scratch, ".lease-"));
 	const entry = { entry: leaseEntry, args: () => (mode ? [cwd, mode] : [cwd]) };
 	const signals = new Map<string, AbortController>();
 	function renew(family = "first") {
@@ -55,6 +58,49 @@ async function fixture(mode?: "large-view") {
 		seen: (action: string) => existsSync(join(cwd, `first-${action}`)),
 	};
 }
+
+it("历史树仅对声明支持的会话开放，跨段编辑、切支与删除保留父边和当前叶", async () => {
+	const { first, group, runtime, config } = await fixture("history");
+	const session = await runtime.createConversation(config("first"));
+	const legacy = await runtime.createConversation(config("second"));
+	await expect(legacy.switchBranch("other")).rejects.toThrow("Unsupported remote session port");
+	expect(session.readDocument().activeLeafId).toBe("original");
+	expect(session.readDocument().entries.at(-1)).toMatchObject({ id: "other", parentId: "root" });
+	const original = session.readDocument();
+	await expect(session.navigateForEdit("original")).resolves.toEqual({ text: "长".repeat(50000), cancelled: false });
+	expect(session.readDocument().activeLeafId).toBe("root");
+	expect(session.readDocument().entries).toBe(original.entries);
+	const { entryId } = await session.appendBranchSummary("root", "分支摘要", { source: "fixture" }, false);
+	expect(session.readDocument().activeLeafId).toBe(entryId);
+	expect(session.readDocument().entries.at(-1)).toMatchObject({
+		id: entryId,
+		parentId: "root",
+		summary: "分支摘要",
+		details: { source: "fixture" },
+		fromHook: false,
+	});
+	await expect(session.switchBranch("other")).resolves.toEqual({ leafId: "other" });
+	expect(session.readMessages().at(-1)).toMatchObject({ content: "other" });
+	expect(group.activeFamilies()[0].read("first", 1)).toMatchObject([{ message: { content: "other" } }]);
+	await expect(session.replaceLastUserMessage("original")).rejects.toMatchObject({ code: "failed", source: "worker" });
+	expect(session.readDocument().activeLeafId).toBe("other");
+	await expect(session.deleteMessage("root")).resolves.toEqual({ leafId: "other" });
+	expect(session.readDocument().entries.map((e) => [e.id, e.parentId])).toEqual([
+		["original", null],
+		["other", null],
+		[entryId, null],
+	]);
+	await expect(session.replaceLastUserMessage("other")).resolves.toEqual({ leafId: null });
+	expect(session.readDocument().activeLeafId).toBeNull();
+	expect(session.readHistory()).toEqual([]);
+	await session.appendBranchSummary(null, "新根");
+	expect(session.readDocument().entries.at(-1)).toMatchObject({ parentId: null, summary: "新根" });
+	expect(legacy.readDocument().activeLeafId).toBe("original");
+	first.abort();
+	await expect(session.deleteMessage("original")).rejects.toThrow();
+	await runtime.close();
+	await group.close();
+}, 20000);
 
 it("真实子进程重开超过原视图上限的历史，可读取尾页、续问并撤销", async () => {
 	const { first, group, runtime, config } = await fixture("large-view");

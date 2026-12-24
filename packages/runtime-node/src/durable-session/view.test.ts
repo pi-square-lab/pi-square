@@ -48,7 +48,11 @@ async function connect(handlers: DurableHandlers) {
 }
 
 // 使用最小回环会话提供其余端口，实际历史经 workerPorts 生成快照并按协议分片到控制端。
-async function fixture(rejectFirstRelease = false, initial = Array.from({ length: 5000 }, (_, i) => message(i))) {
+async function fixture(
+	rejectFirstRelease = false,
+	initial = Array.from({ length: 5000 }, (_, i) => message(i)),
+	historyTree = false,
+) {
 	const source = await connect({
 		open: () => ({ sessionId: "s", position: 0 }),
 		observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: "s", edges: [] } }),
@@ -74,15 +78,30 @@ async function fixture(rejectFirstRelease = false, initial = Array.from({ length
 	});
 	let document: ConversationDocument = { ...empty, entries, activeLeafId: entries.at(-1)!.id };
 	let busy = false;
+	let queued = false;
+	let notifyFailed = false;
 	const backend = {
 		async createAssembly() {
 			return {
 				...source.session,
+				...(historyTree && { historyTree: true as const }),
 				familyRows: () => [row],
 				conversationView: { readDocument: () => document },
 				executionController: { ...source.session.executionController, isBusy: () => busy },
+				queueController: {
+					...source.session.queueController!,
+					readQueueState: () => ({
+						paused: queued,
+						entries: queued ? [{ id: "queued", behavior: "followUp" as const, displayText: "next" }] : [],
+					}),
+				},
 				historyController: {
 					...source.session.historyController,
+					async switchBranch(leafId: string) {
+						document = { ...document, activeLeafId: leafId, revision: document.revision + 1 };
+						if (notifyFailed) throw new Error("Post-commit notification unavailable");
+						return { leafId };
+					},
 					async setName(name: string) {
 						document = { ...document, name, revision: document.revision + 1 };
 					},
@@ -107,6 +126,12 @@ async function fixture(rejectFirstRelease = false, initial = Array.from({ length
 	return {
 		...linked,
 		reads: () => reads,
+		setQueued(value: boolean) {
+			queued = value;
+		},
+		failNotification() {
+			notifyFailed = true;
+		},
 		refresh: async () => {
 			busy = !busy;
 			await linked.session.corePorts.turnControl.abort();
@@ -117,6 +142,81 @@ async function fixture(rejectFirstRelease = false, initial = Array.from({ length
 		entries,
 	};
 }
+
+it("未声明历史树时 Worker 拒绝绕过代理的请求，命令不能附带会话身份或冒用其他返回类型", async () => {
+	const { control } = await fixture(false, [message(0)]);
+	const cmd = { kind: "history", revision: 0, input: { action: "switchBranch", id: "entry-0" } } as const;
+	await expect(control.request("session.command", cmd)).rejects.toMatchObject({ code: "failed", source: "worker" });
+	const foreign = { ...cmd, input: { ...cmd.input, sessionId: "other" } };
+	await expect(control.request("session.command", foreign)).rejects.toMatchObject({
+		code: "invalid",
+		source: "control",
+	});
+	await expect(
+		control.request("session.command", { ...cmd, input: { action: "deleteMessage", id: "" } }),
+	).rejects.toMatchObject({ code: "invalid", source: "control" });
+	await expect(
+		control.request("session.command", {
+			...cmd,
+			input: { action: "appendBranchSummary", parentId: null, summary: "文".repeat(50000) },
+		}),
+	).rejects.toMatchObject({ code: "invalid", source: "control" });
+	const [a, b] = createDurableLoopback();
+	const client = createDurablePeer({ ...scope, role: "control", peer: "worker", transport: a });
+	const worker = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: b,
+		handlers: { "session.command": () => ({ value: { leafId: null } }) },
+	});
+	onTestFinished(() => {
+		client.close();
+		worker.close();
+	});
+	await client.connect();
+	await expect(client.request("session.command", cmd)).rejects.toMatchObject({ code: "invalid", source: "worker" });
+});
+
+it("待发消息阻止历史操作，后端提交后通知失败仍刷新视图但不伪造成功", async () => {
+	const { session, setQueued, failNotification } = await fixture(false, [message(0), message(1)], true);
+	const select = () => session.historyController.switchBranch("entry-0");
+	setQueued(true);
+	await expect(select()).rejects.toMatchObject({ code: "session_busy" });
+	expect(session.conversationView!.readDocument().activeLeafId).toBe("entry-1");
+	expect(session.queueController!.readQueueState().entries).toHaveLength(1);
+	setQueued(false);
+	await session.corePorts.turnControl.abort();
+	failNotification();
+	await expect(select()).rejects.toMatchObject({ code: "failed", source: "worker" });
+	expect(session.conversationView!.readDocument()).toMatchObject({ activeLeafId: "entry-0", revision: 1 });
+});
+
+it("历史树命令按可见文档修订执行；过期、并发和忙碌时不提交，刷新后可重新选择", async () => {
+	const { session, entries, update, refresh, control } = await fixture(false, [message(0), message(1)], true);
+	const read = () => session.conversationView!.readDocument();
+	const select = () => session.historyController.switchBranch("entry-0");
+	update([...entries, message(2)]);
+	await expect(select()).rejects.toMatchObject({ code: "session_busy" });
+	expect(read().activeLeafId).toBe("entry-2");
+	await refresh();
+	await expect(select()).rejects.toMatchObject({ code: "session_busy" });
+	await expect(
+		control.request("session.command", {
+			kind: "history",
+			revision: read().revision,
+			input: { action: "switchBranch", id: "entry-0" },
+		}),
+	).resolves.toEqual({ value: { busy: true } });
+	await refresh();
+	expect(read().activeLeafId).toBe("entry-2");
+	const switched = select();
+	expect(session.executionController.isBusy()).toBe(true);
+	await expect(select()).rejects.toMatchObject({ code: "session_busy" });
+	await expect(switched).resolves.toEqual({ leafId: "entry-0" });
+	expect(session.executionController.isBusy()).toBe(false);
+	expect(read().activeLeafId).toBe("entry-0");
+});
 
 it("大历史冷开分段保留超帧正文和顺序，追加时只替换尾部", async () => {
 	const text = "A🌊".repeat(128 * 1024);

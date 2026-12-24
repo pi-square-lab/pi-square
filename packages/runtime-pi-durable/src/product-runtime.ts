@@ -26,7 +26,7 @@ type AcquireProduct = (
 
 /** 一个组合根持有一个产品视图；不以 JSONL、内存 Repository 或离线连接作为备用写者。 */
 export function createDurableProductRuntime(
-	options: Pick<DurableHostBinding, "maxQueueBytes" | "attachControl" | "operations"> & {
+	options: Pick<DurableHostBinding, "maxQueueBytes" | "attachControl" | "operations" | "historyTree"> & {
 		directory: string;
 		revision: string;
 		stream: StreamFunction;
@@ -114,6 +114,7 @@ export function createDurableProductRuntime(
 						stream,
 						model: resources.modelRuntime,
 						product,
+						historyTree: options.historyTree,
 						operations: options.operations,
 						maxQueueBytes: options.maxQueueBytes,
 						attachControl: options.attachControl,

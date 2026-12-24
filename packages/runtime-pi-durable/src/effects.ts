@@ -7,11 +7,12 @@ import { type EffectProof, type ProductTurn, turnBinding } from "./product.js";
 /** 候选效果不是提交依据。取消或失败时即使候选已写入，也不能复活旧处理器。 */
 export async function committedEffects(tx: Tx, id: ConversationId, original: string) {
 	const saved = await tx.doc(turnBinding, id);
-	if (!saved.effects?.length) return;
+	// 模型在物理操作之后失败时，不能凭同名新工具继续旧轮，即使未产生插件效果。
+	if (!saved.effects?.length && !saved.dynamicOperations) return;
 	if (saved.turnId !== original) throw new Error("Stale product effects");
 	const receipts: { entry: EntryId; proof: EffectProof; details: unknown }[] = [];
 	const seen = new Set<number>();
-	for (const proof of saved.effects) {
+	for (const proof of saved.effects ?? []) {
 		const task = await tx.task(proof.task);
 		if (
 			!task ||
@@ -48,14 +49,16 @@ export async function committedEffects(tx: Tx, id: ConversationId, original: str
 		if (!value.isError)
 			receipts.push({ entry: entry.id, proof: JSON.parse(JSON.stringify(proof)), details: value.details });
 	}
-	if (!receipts.length) return;
+	if (!receipts.length && !saved.dynamicOperations) return;
 	const proofs = receipts.sort((a, b) => a.entry - b.entry).map((r) => r.proof);
 	const { policy, model, snapshot } = saved;
 	return async (product: ProductTurn, revision: string, turnId: string) => {
 		const ref = product.reference(revision, turnId);
-		if (ref.policy !== policy || ref.model !== model || ref.snapshot !== snapshot || !product.lease.restoreTools)
+		if (ref.policy !== policy || ref.model !== model || ref.snapshot !== snapshot)
 			throw new Error("Original product effect binding unavailable");
 		product.check();
+		if (!receipts.length) return;
+		if (!product.lease.restoreTools) throw new Error("Original product effect binding unavailable");
 		const consumed = new Set(Object.keys((await tx.doc(controls, id)).continuations ?? {}));
 		product.lease.restoreTools(
 			receipts.map(({ proof, details }) => structuredClone({ ...proof, details })),

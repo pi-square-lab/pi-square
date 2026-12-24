@@ -70,7 +70,12 @@ export function prompt(input: DurableJson): RuntimeTurnPrompt {
 	return input as unknown as RuntimeTurnPrompt;
 }
 
+export function supportsHistoryTree(assembly: RuntimeHostSessionAssembly) {
+	return "historyTree" in assembly && assembly.historyTree === true;
+}
+
 export interface View {
+	historyTree?: true;
 	rows?: readonly DurableCatalogRow[];
 	path: string;
 	state: RuntimeSessionState;
@@ -132,6 +137,7 @@ function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationD
 			? previous.length
 			: 0;
 	const view: View = {
+		historyTree: supportsHistoryTree(assembly) ? true : undefined,
 		path: lifecycle.sessionPath,
 		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
 		document: { ...document, entries: [] },
@@ -322,6 +328,9 @@ export async function fetchView(peer: Peer, family: string, previous?: { revisio
 		!record(view.document) ||
 		!record(view.document.identity) ||
 		view.document.identity.sessionId !== family ||
+		(view.historyTree !== undefined &&
+			(view.historyTree !== true || !Number.isSafeInteger(view.document.revision))) ||
+		(previous && previous.view.historyTree !== view.historyTree) ||
 		!Array.isArray(view.document.entries)
 	)
 		throw new Error("Invalid Worker snapshot");

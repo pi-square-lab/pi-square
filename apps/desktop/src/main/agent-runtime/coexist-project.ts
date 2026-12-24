@@ -1,4 +1,4 @@
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveEndpointBaseUrl } from "@tengen/ai";
@@ -15,6 +15,7 @@ import { createKnowledgeRecords } from "../knowledge/managed-records.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { assertSandboxAvailableForMode, getSandboxCapability } from "../sandbox/capability.js";
 import { onSshHostsChanged } from "../ssh/ssh-events.js";
 import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistBatch } from "./coexist-batch.js";
@@ -135,7 +136,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		buttons: [
 			mainT("runtime.useManagedProject"),
 			mainT("runtime.cancelManagedProject"),
-			...(localProject ? [mainT("runtime.workspaceTools")] : []),
+			...(localProject ? [mainT("runtime.workspaceTools"), mainT("runtime.connectedProjectTools")] : []),
 		],
 		...(installed || remote
 			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
@@ -144,7 +145,29 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		cancelId: 1,
 	});
 	const useFiles = localProject && confirmation.response === 2;
-	if ((!useFiles && confirmation.response !== 0) || window.isDestroyed()) return;
+	const useConnected = localProject && confirmation.response === 3;
+	if ((!useFiles && !useConnected && confirmation.response !== 0) || window.isDestroyed()) return;
+	const connected = useConnected
+		? await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.connectedProjectTools"),
+				detail: mainT("runtime.connectedToolsScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+				buttons: [
+					mainT("runtime.connectedPlugins"),
+					mainT("runtime.cancelManagedProject"),
+					mainT("runtime.connectedMcp"),
+				],
+				checkboxLabel: mainT("runtime.mcpProvision"),
+				checkboxChecked: false,
+				defaultId: 1,
+				cancelId: 1,
+			})
+		: undefined;
+	if (connected && (window.isDestroyed() || (connected.response !== 0 && connected.response !== 2))) return;
+	const dynamic = connected && {
+		source: connected.response === 0 ? ("plugin" as const) : ("mcp" as const),
+		provision: !!connected.checkboxChecked,
+	};
 	const files = useFiles
 		? await dialog.showMessageBox(window, {
 				type: "question",
@@ -156,20 +179,51 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					mainT("runtime.workspaceReadCreate"),
 					mainT("runtime.cancelManagedProject"),
 					mainT("runtime.workspaceEditable"),
+					mainT("runtime.workspaceCommands"),
 				],
 				defaultId: 1,
 				cancelId: 1,
 			})
 		: undefined;
-	if (files && ((files.response !== 0 && files.response !== 2) || window.isDestroyed())) return;
-	const edit = files?.response === 2 ? true : undefined;
+	if (files && (![0, 2, 3].includes(files.response) || window.isDestroyed())) return;
+	const commands = files?.response === 3;
+	const edit = commands || files?.response === 2 ? true : undefined;
+	let command: { windowsSandboxHostPath: string; shellPath: string } | undefined;
+	if (commands) {
+		const answer = await dialog.showMessageBox(window, {
+			type: "warning",
+			message: mainT("runtime.workspaceCommands"),
+			detail: mainT("runtime.workspaceCommandScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+			buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
+			defaultId: 1,
+			cancelId: 1,
+		});
+		if (answer.response !== 0 || window.isDestroyed()) return;
+		// 项目选择早于后台预热，不能把尚未探测当作平台不可用。
+		await assertSandboxAvailableForMode("sandbox", async () => "sandbox");
+		if (window.isDestroyed()) return;
+		const platform = getSandboxCapability();
+		if (
+			platform.status !== "available" ||
+			platform.backend !== "windows-host" ||
+			!platform.binaryPath ||
+			!process.env.SystemRoot
+		)
+			throw new Error(mainT("runtime.commandUnavailable"));
+		command = {
+			windowsSandboxHostPath: await realpath(platform.binaryPath),
+			shellPath: await realpath(
+				join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+			),
+		};
+	}
 	if ((scheduling || batching) && confirmation.checkboxChecked) throw new Error("Unsupported managed tools");
 	const content = installed && {
 		version: installed.version,
 		provision: !!confirmation.checkboxChecked,
 		connect: contentOperations,
 	};
-	const wantsMcp = !useFiles && !remote && !content && confirmation.checkboxChecked;
+	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
@@ -183,7 +237,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	)
 		throw new Error("Invalid managed model");
 	const choices =
-		localProject && !mcp
+		localProject && !mcp && !dynamic
 			? selected.alternatives
 					.flatMap(({ id }) => {
 						const candidate = registry.find(name, id);
@@ -226,6 +280,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		...(installed ? ["content-v1", installed] : []),
 		...(files ? ["workspace-v1"] : []),
 		...(edit ? ["workspace-edit-v1"] : []),
+		...(command ? ["workspace-command-v1", command] : []),
+		...(dynamic ? ["project-tools-v1", dynamic.source] : []),
 		...(additionalModels ? ["project-models-v1", models] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
@@ -262,64 +318,93 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const scheduler = scheduling
 		? coexistAutomation(window, cwd, `${name}/${id}`, baseUrl, lease.signal, verify)
 		: undefined;
-	const project = createManagedDesktopProject({
-		automation: scheduler?.authorize,
-		entries,
-		directory,
-		executionMode: "sandbox",
-		model,
-		proxy,
-		useProxy,
-		desktopText: {
-			verify,
-			projectFamilies: localProject && !mcp && !files ? true : undefined,
-			additionalModels,
-			mcp,
-			workspace: files && { provision: !!files.checkboxChecked, edit },
-			content,
-			remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
-			async confirmCancellation(operationId) {
-				if ((!content && !mcp && !remote && !files) || window.isDestroyed()) return false;
-				const { response } = await dialog.showMessageBox(window, {
-					type: "question",
-					message: mainT(
-						files
-							? "runtime.workspaceCancelled"
-							: remote
-								? "runtime.remoteCancelled"
-								: content
-									? "runtime.contentCancelled"
-									: "runtime.mcpCancelled",
-					),
-					detail: mainT("runtime.mcpReceipt", {
-						operationId,
-						tool: files
-							? mainT("runtime.workspaceTools")
-							: mcp
-								? `${mcp.server}: ${mcp.tool.name}`
-								: remote
-									? remoteTool
-									: "content_creation_execute",
-					}),
-					buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
-					defaultId: 1,
-					cancelId: 1,
-				});
-				return !window.isDestroyed() && response === 0;
+	let commandTempRoot: string | undefined;
+	const createProject = () =>
+		createManagedDesktopProject({
+			automation: scheduler?.authorize,
+			entries,
+			directory,
+			executionMode: "sandbox",
+			model,
+			proxy,
+			useProxy,
+			desktopText: {
+				verify,
+				projectFamilies: localProject && !mcp && !files && !dynamic ? true : undefined,
+				dynamic,
+				async confirmOperation(detail, signal) {
+					if (window.isDestroyed() || signal.aborted) return false;
+					verify();
+					const decision = await dialog.showMessageBox(window, {
+						type: "warning",
+						message: mainT("runtime.projectOperation"),
+						detail,
+						buttons: [mainT("runtime.projectAllowOnce"), mainT("runtime.projectDeny")],
+						defaultId: 1,
+						cancelId: 1,
+						signal,
+					});
+					return !window.isDestroyed() && !signal.aborted && decision.response === 0;
+				},
+				additionalModels,
+				mcp,
+				workspace: files && { provision: !!files.checkboxChecked, edit, command, commandTempRoot },
+				content,
+				remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
+				async confirmCancellation(operationId) {
+					if ((!content && !mcp && !remote && !files && !dynamic) || window.isDestroyed()) return false;
+					const { response } = await dialog.showMessageBox(window, {
+						type: "question",
+						message: mainT(
+							dynamic
+								? "runtime.projectToolCancelled"
+								: files
+									? "runtime.workspaceCancelled"
+									: remote
+										? "runtime.remoteCancelled"
+										: content
+											? "runtime.contentCancelled"
+											: "runtime.mcpCancelled",
+						),
+						detail: mainT("runtime.mcpReceipt", {
+							operationId,
+							tool: dynamic
+								? mainT("runtime.connectedProjectTools")
+								: files
+									? mainT("runtime.workspaceTools")
+									: mcp
+										? `${mcp.server}: ${mcp.tool.name}`
+										: remote
+											? remoteTool
+											: "content_creation_execute",
+						}),
+						buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
+						defaultId: 1,
+						cancelId: 1,
+					});
+					return !window.isDestroyed() && response === 0;
+				},
 			},
-		},
-		scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
-		interactiveTextFamilies: new Set(families),
-		interactiveSkills:
-			localProject && !mcp
-				? coexistSkills(window, cwd, additionalModels ? models : `${name}/${id}`, baseUrl, verify)
-				: undefined,
-		leases: new Map(families.map((id) => [id, lease.signal])),
-		resolveCredential,
-	});
+			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
+			interactiveTextFamilies: new Set(families),
+			interactiveSkills:
+				localProject && !mcp && !dynamic
+					? coexistSkills(window, cwd, additionalModels ? models : `${name}/${id}`, baseUrl, verify)
+					: undefined,
+			leases: new Map(families.map((id) => [id, lease.signal])),
+			resolveCredential,
+		});
 	await mkdir(directory, { recursive: true, mode: 0o700 });
 	if ((await realpath(directory)) !== directory) throw new Error("Invalid desktop project storage");
 	verify();
+	let project: ReturnType<typeof createProject>;
+	try {
+		if (command) commandTempRoot = await mkdtemp(join(await realpath(app.getPath("userData")), "tengen2-command-"));
+		project = createProject();
+	} catch (error) {
+		if (commandTempRoot) await rm(commandTempRoot, { recursive: true, force: true });
+		throw error;
+	}
 	let knowledgeRecords: ReturnType<typeof createKnowledgeRecords> | undefined;
 	if (process.argv.includes("--tengen2-managed-knowledge")) {
 		const knowledgeRoot = getKnowledgeRoot();
@@ -391,6 +476,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					lease.abort();
 					await Promise.all([knowledgeRecords?.drain(), batchRecords?.drain()]);
 					await group.close();
+					if (commandTempRoot) await rm(commandTempRoot, { recursive: true, force: true, maxRetries: 3 });
 				},
 			};
 		},

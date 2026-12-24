@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { isJsonValue } from "@earendil-works/chord/json";
 import {
 	createRegistry,
 	defineExtension,
 	defineTool,
 	type EntryRecord,
-	type Extension,
 	GenerationTask,
 	hook,
 	InboxDoc,
@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { controls } from "./admission.js";
 import { assistantMessage, request } from "./model.js";
-import { managedOperations } from "./operation.js";
+import { type DurableOperations, managedOperations } from "./operation.js";
 import { type ToolDeclaration, turnBinding } from "./product.js";
 import type { DurableSession } from "./session.js";
 
@@ -23,7 +23,7 @@ export function sessionRegistry(session: DurableSession) {
 		events,
 		bridge,
 		queue,
-		binding: { read, sessionId },
+		binding: { read, sessionId, operations },
 	} = session;
 	const registry = createRegistry();
 	const pending = new Map<
@@ -80,7 +80,8 @@ export function sessionRegistry(session: DurableSession) {
 				async beforeTool(call, api, context) {
 					const product = bridge.product;
 					if (api.conversationId !== session.root.id) return;
-					const operation = session.binding.operations?.tools.find((op) => op.name === call.name);
+					const dynamic = product?.operationTools.find((op) => op.name === call.name);
+					const operation = dynamic ?? operations?.tools.find((op) => op.name === call.name);
 					if (!product) return operation ? { block: "operation_denied" } : undefined;
 					try {
 						const turnId = session.readActiveTurnId();
@@ -91,6 +92,9 @@ export function sessionRegistry(session: DurableSession) {
 							if (!product.activeNames().includes(call.name)) return { block: "tool_not_loaded" };
 							if (
 								!signal ||
+								(dynamic &&
+									(tool.name !== dynamic.name ||
+										!isDeepStrictEqual(structuredClone(tool.inputSchema), dynamic.parameters))) ||
 								(operation.plugin && !product.lease.invokeOperation) ||
 								(operation.supportsParallelToolCalls && !tool.supportsParallelToolCalls) ||
 								!(await product.lease.authorizeOperation?.(
@@ -226,29 +230,26 @@ export function sessionRegistry(session: DurableSession) {
 			},
 		});
 	}
-	let catalog: Extension | undefined;
-	function install(tools: readonly ToolDeclaration[]) {
-		if (catalog) registry.uninstall(catalog);
-		catalog = defineExtension({
-			name: "tengen.catalog",
-			tools: tools
-				.filter(
-					(t) => t.name !== "subagent_master" && !session.binding.operations?.tools.some((o) => o.name === t.name),
-				)
-				.map(registration),
-		});
-		registry.install(catalog);
+	const started: Parameters<typeof managedOperations>[2] = (taskId, toolName, toolCallId, args) => {
+		const startedAt = Date.now();
+		pending.set(taskId, { startedAt, phases: [], toolCallId });
+		events.emit({ type: "tool.start", toolCallId, toolName, startedAt, args: structuredClone(args) });
+	};
+	function install(tools: readonly ToolDeclaration[], dynamic: DurableOperations["tools"] = []) {
+		const reserved = new Set([
+			"subagent_master",
+			...(operations?.tools ?? []).map((t) => t.name),
+			...dynamic.map((t) => t.name),
+		]);
+		const ordinary = tools.filter((tool) => !reserved.has(tool.name)).map(registration);
+		const managed =
+			operations && dynamic.length ? managedOperations(session, operations, started, dynamic).tools : undefined;
+		// Pi 同名 install 验证后同步替换，避免先卸载、分两次发布形成空窗或遗留旧路由。
+		registry.install(defineExtension({ name: "tengen.catalog", tools: [...ordinary, ...(managed ?? [])] }));
 	}
 	if (read) install([read]);
-	if (session.binding.operations)
-		registry.install(
-			managedOperations(session, session.binding.operations, (taskId, toolName, toolCallId, args) => {
-				const startedAt = Date.now();
-				pending.set(taskId, { startedAt, phases: [], toolCallId });
-				events.emit({ type: "tool.start", toolCallId, toolName, startedAt, args: structuredClone(args) });
-			}),
-		);
-	bridge.onCatalog = (product) => install(product.catalog());
+	if (operations) registry.install(managedOperations(session, operations, started));
+	bridge.onCatalog = (product) => install(product.catalog(), product.operationTools);
 	// 只有真实 Task 的结果 Entry 落盘后才对外结算。
 	function committed(entry: EntryRecord) {
 		const message = entry.model?.[0];

@@ -29,6 +29,7 @@ export const owner = defineDoc<{
 	createdAt: number;
 	/** 仅记录会话选择。旧隔离库缺失此字段时使用受信宿主初始值。 */
 	defaultModelKey?: string;
+	historyTree?: 1;
 	forks?: { sessionId: string; path: string; id: ConversationId; at: number }[];
 }>({
 	kind: "tengen.owner",
@@ -53,6 +54,8 @@ export const controls = defineDoc<{
 	/** 早期隔离库只允许一个未决键，读取后归入同一集合。 */
 	operation?: OperationKey;
 	resumedFailure?: number;
+	editedFailure?: number;
+	historyChanged?: true;
 	continuations?: Record<string, number>;
 	compact?: { id: string; before: number[]; instructions?: string };
 	barrier?: { task?: TaskId; previous: number };

@@ -5,6 +5,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedPageOperation } from "./managed-content.js";
+import { managedDynamic } from "./managed-dynamic.js";
 import { managedFiles, managedWorkspace } from "./managed-files.js";
 import { managedIm } from "./managed-im.js";
 import { managedKnowledge } from "./managed-knowledge.js";
@@ -14,6 +15,7 @@ import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
 import { mcpGrant } from "./mcp-binding.js";
 import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textScope } from "./text-binding.js";
+import { workspaceCommandSchema } from "./workspace-command.js";
 
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
@@ -21,6 +23,9 @@ const inputSchema = z.strictObject({
 	imProvision: z.boolean().optional(),
 	pageProvision: z.boolean().optional(),
 	workspaceProvision: z.boolean().optional(),
+	command: workspaceCommandSchema.optional(),
+	commandTempRoot: z.string().min(1).optional(),
+	dynamicProvision: z.boolean().optional(),
 	mcp: mcpGrant.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
@@ -133,6 +138,9 @@ async function serve(
 	)
 		throw new Error("Invalid knowledge capabilities");
 	if (
+		!!text?.workspaceCommand !== !!input.command ||
+		!!input.command !== !!input.commandTempRoot ||
+		!!text?.dynamic !== (input.dynamicProvision !== undefined) ||
 		!!text?.workspaceDigest !== (input.workspaceProvision !== undefined) ||
 		(input.workspaceProvision !== undefined &&
 			(input.singleDispatch ||
@@ -187,7 +195,9 @@ async function serve(
 		throw new Error("Invalid page operation binding");
 	async function bindOperations() {
 		if (!text) return;
-		if (input.workspaceProvision !== undefined) return managedWorkspace(text, input.workspaceProvision);
+		if (input.workspaceProvision !== undefined)
+			return managedWorkspace(text, input.workspaceProvision, input.command, input.commandTempRoot);
+		if (input.dynamicProvision !== undefined) return managedDynamic(text, input.dynamicProvision);
 		if (input.pageProvision !== undefined) return managedPageOperation(text, input.pageProvision);
 		if (input.imProvision !== undefined) return managedIm(text, input.imProvision);
 		if (input.mcp) return managedMcp(text, input.mcp);
@@ -231,7 +241,8 @@ async function serve(
 					return input.apiKey;
 				},
 				stream(selected, context, options) {
-					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
+					const names = files && "names" in files && typeof files.names === "function" ? files.names() : undefined;
+					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;

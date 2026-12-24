@@ -93,11 +93,14 @@ const external = vi.hoisted(() => ({
 	confirm: 1,
 	mcp: false,
 	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
+	connected: undefined as { source: "plugin" | "mcp"; provision: boolean; approvals: string[] } | undefined,
 	content: false,
 	repeat: false,
 	prompts: [] as string[],
 	skillPrompts: [] as string[],
 	beforeSkillConfirmation: undefined as (() => Promise<void>) | undefined,
+	beforeOperation: undefined as ((signal?: AbortSignal) => Promise<void>) | undefined,
+	command: undefined as { consent: boolean; events: string[] } | undefined,
 	pluginPaths: [] as string[],
 	appName: "tengen2",
 	changed: new Set<() => void>(),
@@ -119,8 +122,26 @@ vi.mock("electron", () => ({
 	powerMonitor: { on() {} },
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
-		showMessageBox: async (_window: unknown, options: { message: string; detail: string }) => {
+		showMessageBox: async (_window: unknown, options: { message: string; detail: string; signal?: AbortSignal }) => {
+			if (external.connected) {
+				if (options.message === "runtime.confirmManagedProject") return { response: 3 };
+				if (options.message === "runtime.connectedProjectTools")
+					return {
+						response: external.connected.source === "plugin" ? 0 : 2,
+						checkboxChecked: external.connected.provision,
+					};
+				if (options.message === "runtime.projectOperation") {
+					external.connected.approvals.push(options.detail);
+					await external.beforeOperation?.(options.signal);
+					return { response: external.connected.approvals.length === 1 ? 0 : 1 };
+				}
+			}
+			if (external.command && options.message === "runtime.workspaceCommands") {
+				external.command.events.push("confirm");
+				return { response: external.command.consent ? 0 : 1 };
+			}
 			if (external.workspace !== undefined) {
+				if (external.command && options.message === "runtime.workspaceTools") return { response: 3 };
 				if (options.message === "runtime.confirmManagedProject") return { response: 2, checkboxChecked: false };
 				if (options.message === "runtime.workspaceTools")
 					return { response: external.workspace.edit ? 2 : 0, checkboxChecked: external.workspace.provision };
@@ -175,7 +196,10 @@ vi.mock("../app-monitor/app-monitor-service.js", () => ({
 }));
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
 vi.mock("../sandbox/capability.js", () => ({
-	assertSandboxAvailableForMode: async () => {},
+	assertSandboxAvailableForMode: async () => {
+		external.command?.events.push("probe");
+	},
+	getSandboxCapability: () => ({ status: external.command?.events.includes("probe") ? "unavailable" : "unknown" }),
 	getAvailableMacosSandboxExecPath: () => undefined,
 }));
 vi.mock("../i18n/index.js", () => ({
@@ -183,7 +207,11 @@ vi.mock("../i18n/index.js", () => ({
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
 vi.mock("../plugins/plugin-catalog.js", () => ({
+	capturePluginEffectPermissions: () => ({ release() {} }),
 	pluginAgentContributionService: {
+		readAvailablePluginIds: () => (external.connected?.source === "plugin" ? ["sample"] : []),
+		bindAgentHandlersForTurn: () => ({ release() {} }),
+		readHandlerInvocationRejection: () => undefined,
 		buildRuntimeConfig: () => ({ skillPathContributions: [{ pluginId: "fixture", paths: external.pluginPaths }] }),
 	},
 	listPlugins: () =>
@@ -923,7 +951,6 @@ it("共存版停止批次保留原路径，另一项不启动，重新确认后�
 
 it("共存版原生选择经共享运行时真实创建窗口会话，配置变更撤权并在退出时注销", async () => {
 	const { config, model, calls, directory, tools } = await fixture("共享装配");
-	const credentialReads = external.secrets;
 	const remote = await localMcp();
 	const file = join(config.cwd, CONFIG_DIR_NAME, "mcp.json");
 	await mkdir(join(config.cwd, CONFIG_DIR_NAME), { recursive: true });
@@ -980,6 +1007,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	vi.stubGlobal("process", host);
 	const project = await (async () => {
 		try {
+			const credentialReads = external.secrets;
 			external.appName = "Tengen";
 			await expect(chooseCoexistProject(window)).rejects.toThrow(/identity/);
 			external.appName = "tengen2";
@@ -1092,8 +1120,10 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	expect(external.changed.size).toBe(0);
 }, 30000);
 
-async function fileWindow(edit = false) {
-	const { config, model, calls, tools, held } = await fixture(edit ? "精确编辑" : "文件项目");
+async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp", label: string = mode) {
+	const connected = mode === "plugin" || mode === "mcp";
+	const edit = mode === "edit";
+	const { config, model, calls, tools, held } = await fixture(`project-${label}`);
 	const { cwd } = config;
 	await mkdir(join(cwd, "notes"));
 	const source = join(cwd, "notes", "input.txt");
@@ -1115,7 +1145,7 @@ async function fileWindow(edit = false) {
 		},
 	});
 	refreshSharedModelRuntime();
-	const resourcesPath = join(state.home, edit ? "resources-edits" : "resources-workspace");
+	const resourcesPath = join(state.home, `resources-${mode}`);
 	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
 	const isolated: NodeJS.Process = Object.create(process);
 	Object.defineProperties(isolated, {
@@ -1134,14 +1164,22 @@ async function fileWindow(edit = false) {
 	);
 	onTestFinished(() => {
 		external.workspace = undefined;
+		external.connected = undefined;
+		external.beforeOperation = undefined;
+		external.command = undefined;
+		external.confirm = 1;
 	});
-	async function open(sessionPath?: string) {
+	async function choose(sessionPath?: string) {
 		external.cwd = cwd;
-		external.workspace = { provision: !sessionPath, edit };
+		external.confirm = 0;
+		external.mcp = false;
+		external.connected = connected ? { source: mode, provision: !sessionPath, approvals } : undefined;
+		external.workspace = mode === "text" || connected ? undefined : { provision: !sessionPath, edit };
 		vi.stubGlobal("process", isolated);
-		const project = await chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() =>
-			vi.unstubAllGlobals(),
-		);
+		return chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() => vi.unstubAllGlobals());
+	}
+	async function open(sessionPath?: string) {
+		const project = await choose(sessionPath);
 		const { createDesktopRuntimeComposition } = await import("./composition.js");
 		const { runtime } = createDesktopRuntimeComposition(project);
 		onTestFinished(() => runtime.close());
@@ -1153,11 +1191,164 @@ async function fileWindow(edit = false) {
 			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
 		};
 	}
-	return { open, source, output, tools, calls, approvals, held };
+	return { open, choose, source, output, tools, calls, approvals, held, cwd };
 }
 
+it("首次选择命令前先独立确认，拒绝不探测，平台不可用不启动项目", async () => {
+	const { choose, calls } = await projectWindow("files", "command");
+	const events: string[] = [];
+	external.command = { consent: false, events };
+	await expect(choose()).resolves.toBeUndefined();
+	expect(events).toEqual(["confirm"]);
+	external.command.consent = true;
+	await expect(choose()).rejects.toThrow("commandUnavailable");
+	expect(events).toEqual(["confirm", "confirm", "probe"]);
+	expect(calls).toEqual([]);
+});
+
+async function connectProjectMcp(cwd: string) {
+	const remote = await localMcp();
+	await mkdir(join(cwd, CONFIG_DIR_NAME), { recursive: true });
+	await writeFile(
+		join(cwd, CONFIG_DIR_NAME, "mcp.json"),
+		JSON.stringify({ mcpServers: { docs: { type: "http", url: remote.url, autoApprove: ["lookup"] } } }),
+	);
+	return remote;
+}
+
+it.each(["审批中", "已派发"])(
+	"逐轮 MCP %s停止，不把迟到批准或网络取消当作执行成功",
+	async (stage) => {
+		const { open, tools, calls, cwd } = await projectWindow("mcp", stage);
+		const remote = await connectProjectMcp(cwd);
+		const pendingApproval = stage === "审批中";
+		remote.state.hold = true;
+		let shown = false;
+		if (pendingApproval)
+			external.beforeOperation = async (signal) => {
+				shown = true;
+				if (!signal?.aborted)
+					await new Promise<void>((done) => signal?.addEventListener("abort", () => done(), { once: true }));
+			};
+		tools.set(1, { name: "mcp_docs_lookup", input: { query: "sample" } });
+		const session = await open();
+		const pending = Promise.allSettled([session.send(input("stop"))]);
+		await expect.poll(() => (pendingApproval ? shown : remote.requests.length === 1), { timeout: 8000 }).toBe(true);
+		const stop = Promise.allSettled([session.runtime.abort(session.sessionId)]);
+		if (!pendingApproval) {
+			try {
+				await expect.poll(() => remote.state.cancelled, { timeout: 4000 }).toBe(true);
+				await expect.poll(() => remote.state.closed).toBe(true);
+			} finally {
+				if (!remote.state.cancelled) remote.disconnect();
+			}
+		}
+		if (pendingApproval) {
+			expect(await stop).toMatchObject([{ status: "fulfilled" }]);
+			expect(await pending).toMatchObject([{ status: "fulfilled", value: { status: "cancelled" } }]);
+			external.confirm = 1;
+			await expect(session.runtime.resumeQueue(session.sessionId)).rejects.toThrow("mcpBlocked");
+			external.confirm = 0;
+			await session.send(input("next"));
+			expect(calls).toHaveLength(2);
+			expect(remote.requests).toHaveLength(0);
+		} else {
+			expect(await stop).toMatchObject([{ status: "rejected" }]);
+			expect(await pending).toMatchObject([{ status: "rejected" }]);
+			await session.runtime.close();
+			await expect(open(session.sessionPath)).rejects.toThrow();
+			expect(remote.requests).toHaveLength(1);
+		}
+	},
+	30000,
+);
+
+for (const mode of ["plugin", "mcp"] as const) {
+	it(`项目窗口逐轮领取 ${mode} 工具，重开不重发，下一次拒绝不沿用批准`, async () => {
+		const { open, tools, calls, approvals, cwd } = await projectWindow(mode);
+		const name = mode === "plugin" ? "sample_lookup" : "mcp_docs_lookup";
+		const requests: unknown[] = [];
+		const remote = mode === "mcp" ? await connectProjectMcp(cwd) : undefined;
+		const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
+		const source = getDesktopCodingAgentPluginRuntimeSource();
+		const original = source.readAgentPlugins();
+		if (!remote) {
+			source.publish({
+				toolContributions: [
+					{
+						name,
+						description: "Search",
+						id: "lookup",
+						pluginId: "sample",
+						handlerId: "private-handler",
+						activationId: "generation-one",
+						scope_use: ["project"],
+						parameters: {
+							type: "object",
+							properties: { query: { type: "string" } },
+							required: ["query"],
+							additionalProperties: false,
+						},
+					},
+				],
+			});
+			source.setToolInvoker(async (request) => {
+				requests.push(request.input);
+				return { value: "verified:样本", effects: [] };
+			});
+			onTestFinished(() => {
+				source.setToolInvoker(undefined);
+				source.publish(original);
+			});
+		}
+		tools.set(1, { name, input: { query: "样本" } });
+		const first = await open();
+		const question = input("lookup");
+		await first.send(question);
+		expect(calls[0]).toContain(name);
+		expect(calls[0]).not.toMatch(/private-handler|generation-one/);
+		expect(approvals[0]).toContain("样本");
+		expect(calls[1]).toContain("verified:样本");
+		await first.runtime.close();
+		const next = await open(first.sessionPath);
+		await next.send(question);
+		expect(calls).toHaveLength(2);
+		tools.set(3, { name, input: { query: "拒绝" } });
+		await next.send(input("another lookup"));
+		expect(approvals[1]).toContain("拒绝");
+		expect(remote?.requests ?? requests).toHaveLength(1);
+		if (!remote) source.publish({ toolContributions: [] });
+		await next.send(input("continue"));
+		expect(calls).toHaveLength(5);
+		if (!remote) expect(JSON.parse(calls[4]).tools ?? []).toEqual([]);
+		expect(approvals).toHaveLength(2);
+	}, 45000);
+}
+
+it("普通项目编辑历史提问并按原路径重开，切换版本后模型只见活动分支", async () => {
+	const { open, calls } = await projectWindow("text");
+	const first = await open();
+	const id = first.sessionId;
+	await first.send(input("old-branch"));
+	await first.send(input("old-follow-up"));
+	const question = first.runtime.getFullHistory(id)[0];
+	if (question.type !== "message" || !question.entryId) throw new Error("Missing original entry");
+	await expect(first.runtime.navigateForEdit(id, question.entryId)).resolves.toMatchObject({ text: "old-branch" });
+	await first.send(input("new-branch"));
+	expect(calls[2]).not.toContain("old-follow-up");
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	expect(next.sessionId).toBe(id);
+	expect(JSON.stringify(next.runtime.getFullHistory(id))).not.toContain("old-follow-up");
+	await next.runtime.switchBranch(id, question.entryId);
+	await next.send(input("resume-original"));
+	expect(calls).toHaveLength(4);
+	expect(calls[3]).toContain("old-follow-up");
+	expect(calls[3]).not.toContain("new-branch");
+}, 30000);
+
 it("工作区按提交模型排队，重开后先读再精确编辑，审批时外部修改不被覆盖", async () => {
-	const { open, source, tools, calls, approvals, held } = await fileWindow(true);
+	const { open, source, tools, calls, approvals, held } = await projectWindow("edit");
 	const first = await open();
 	held.add(1);
 	const running = first.send(input("hold"));
@@ -1196,7 +1387,7 @@ it("工作区按提交模型排队，重开后先读再精确编辑，审批时�
 }, 30000);
 
 it("原项目窗口选择工作区工具，附件只提供引用，逐次批准读写后冷重开不重复执行", async () => {
-	const { open, source, output, tools, calls, approvals } = await fileWindow();
+	const { open, source, output, tools, calls, approvals } = await projectWindow("files");
 	const first = await open();
 	const prompt = parsePromptRequest({ ...input("read and create"), attachments: [{ kind: "file", path: source }] });
 	await expect(

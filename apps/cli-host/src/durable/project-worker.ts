@@ -5,14 +5,26 @@ import {
 	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionSelection,
 } from "@tengen/coding-agent/composition";
+import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
-import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
+import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import {
+	PassthroughContextStrategy,
+	type RuntimeInputRequestPreparer,
+	type RuntimeToolDefinition,
+	type ToolPolicy,
+} from "@tengen/runtime-core/kernel";
 import { createBackgroundCommandService } from "@tengen/runtime-node/coding";
-import { type DurablePeer, type DurableProcessScope, operationDigest } from "@tengen/runtime-node/durable";
+import {
+	type DurableParams,
+	type DurablePeer,
+	type DurableProcessScope,
+	operationDigest,
+} from "@tengen/runtime-node/durable";
 import { createDurableProductRuntime, type DurableHostBinding, type DurableProduct } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { managedSummary } from "./managed-summary.js";
+import { supportsHistoryTree } from "./project-family.js";
 import {
 	automationIdentity,
 	interactiveSkillInput,
@@ -34,7 +46,62 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	dispatch: StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
+	dynamic?: true;
+	registerTools?(names: readonly string[]): void;
 };
+
+async function bindDynamicTools(
+	host: DurablePeer,
+	resources: InitializationRollbackScope,
+	request: DurableParams<"tools.bind">,
+	signal: AbortSignal,
+	registerTools: ProjectBinding["registerTools"],
+) {
+	signal.throwIfAborted();
+	const { turnId, revision } = request;
+	// 领取结果未确认时也要按原轮次收回。不确认释放就不能复用此连接。
+	resources.defer({
+		id: "desktop-tools",
+		async rollback() {
+			try {
+				if (!(await host.request("tools.release", { turnId, revision })).accepted)
+					throw new Error("Project tool release unconfirmed");
+			} catch (error) {
+				host.close();
+				throw error;
+			}
+		},
+	});
+	const { tools } = await host.request("tools.bind", request);
+	signal.throwIfAborted();
+	// 协议已校验来源和 JSON 结构。这里只创建本轮声明；实际执行必须有对应版本的物理操作路由。
+	const definitions = new Map<string, RuntimeToolDefinition>();
+	const targets = new Map<string, string>();
+	const operationTools = tools.map(({ name, owner, version, description, parameters }) => {
+		if (
+			!name.trim() ||
+			name.trim() !== name ||
+			!owner.trim() ||
+			definitions.has(name) ||
+			isCodingAgentSessionExecutionToolName(name) ||
+			name === "subagent_master"
+		)
+			throw new Error("Invalid project tool declaration");
+		const target = `desktop:${version}`;
+		definitions.set(name, { name, label: name, description, inputSchema: parameters, execute: unavailable });
+		targets.set(name, target);
+		return { name, description, parameters, target };
+	});
+	resources.defer({
+		id: "tool-names",
+		rollback() {
+			targets.clear();
+			registerTools?.([]);
+		},
+	});
+	registerTools?.([...definitions.keys()]);
+	return { definitions, targets, operationTools };
+}
 
 // 附件只是引用。保留原提交与历史中的绝对路径，给模型的视图仅包含校验过的相对路径。
 function attachmentPolicy(cwd: string) {
@@ -82,7 +149,9 @@ export function projectWorker(
 	options: ProjectBinding,
 ): RuntimeHostSessionBackend {
 	const { cwd, family: sessionId, revision, agentId } = scope;
-	const { directory, model, instructions, dispatch, tools } = options;
+	const { directory, model, instructions, dispatch, tools, dynamic } = options;
+	if (dynamic && (tools.size || options.workspace || !options.operations || options.operations.tools.length))
+		throw new Error("Invalid dynamic project scope");
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
 	const files = options.workspace ? attachmentPolicy(cwd) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
@@ -90,7 +159,7 @@ export function projectWorker(
 	const selectable = models.length > 1;
 	const skill = files?.skill ?? interactiveSkillInput;
 	const skillInput = selectable ? skill.extend({ modelKey: z.string().refine((key) => catalog.has(key)) }) : skill;
-	const interactive = !tools.size || !!files;
+	const interactive = !dynamic && (!tools.size || !!files);
 	const work = [{ id: "desktop.project.work", content: instructions, priority: 0 }];
 	const budget = (selected: typeof model) => ({
 		tokenBudget: selected.contextWindow,
@@ -103,6 +172,7 @@ export function projectWorker(
 		attachControl: options.attachControl,
 		maxQueueBytes: options.maxQueueBytes,
 		operations: options.operations,
+		historyTree: supportsHistoryTree(scope) ? true : undefined,
 		stream(actual, context, request) {
 			const selected = catalog.get(`${actual.provider}/${actual.id}`);
 			if (!selected) return unavailable();
@@ -115,7 +185,7 @@ export function projectWorker(
 					if (input.promptRef) return interactive && skillInput.safeParse(input).success ? "direct" : false;
 					if (input.attachments && !files?.references.safeParse(input.attachments).success) return false;
 					if (input.metadata !== undefined)
-						return !selectable && !tools.size && automationIdentity(input)?.modelKey === modelKey
+						return !dynamic && !selectable && !tools.size && automationIdentity(input)?.modelKey === modelKey
 							? "direct"
 							: false;
 					return Object.keys(input).every(
@@ -130,7 +200,7 @@ export function projectWorker(
 				async restore(reference) {
 					// 恢复只为已核实的旧操作交付结果，不重新领取授权或执行产品 Hook。
 					const selected = catalog.get(reference.model);
-					if (!tools.size || reference.snapshot !== revision || !selected) return unavailable();
+					if (dynamic || !tools.size || reference.snapshot !== revision || !selected) return unavailable();
 					return {
 						modelBinding: await modelRuntime.bind({
 							sessionId,
@@ -168,11 +238,37 @@ export function projectWorker(
 						digest: automation.digest,
 						revision,
 					};
+					if (dynamic && claim) throw new Error("Unexpected dynamic automation");
 					const lease = await acquireTurn(context);
+					const resources = new InitializationRollbackScope();
+					resources.defer({ id: "product", rollback: () => lease.release() });
 					try {
 						const actual = lease.modelBinding.model;
 						const selected = catalog.get(`${actual.provider}/${actual.id}`);
 						if (!selected) return unavailable();
+						const bound = dynamic
+							? await bindDynamicTools(
+									host,
+									resources,
+									{ turnId, modelKey: `${selected.provider}/${selected.id}`, revision },
+									context.signal,
+									options.registerTools,
+								)
+							: undefined;
+						const turnTools = bound?.definitions ?? definitions;
+						const toolPolicy: ToolPolicy = bound
+							? {
+									async authorize(call, signal) {
+										return (
+											!signal.aborted &&
+											call.sessionId === sessionId &&
+											call.turnId === turnId &&
+											bound.targets.has(call.toolName) &&
+											lease.snapshot.toolPolicy.authorize(call, signal)
+										);
+									},
+								}
+							: lease.snapshot.toolPolicy;
 						let preparer = lease.snapshot.inputRequestPreparer;
 						let id = revision;
 						const payload = request?.payload;
@@ -203,22 +299,33 @@ export function projectWorker(
 						if (claim && (tools.size || !(await host.request("turn.claim", claim)).accepted))
 							throw new Error("Turn not authorized");
 						return {
-							isolateInput: selectable || !!tools.size || !!claim || id !== revision,
+							isolateInput: !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
 							modelBinding: lease.modelBinding,
-							catalog: [...definitions.values()],
+							catalog: [...turnTools.values()],
+							operationTools: bound?.operationTools,
 							async authorizeOperation(selected, input, signal, target) {
+								if (bound)
+									return (
+										!signal.aborted &&
+										bound.targets.get(selected.name) === target &&
+										!!input &&
+										typeof input === "object" &&
+										!Array.isArray(input)
+									);
 								const tool = tools.get(selected.name);
 								return !signal.aborted && tool?.target === target && tool.accepts(input);
 							},
 							snapshot: {
 								...lease.snapshot,
+								tools: bound?.definitions ?? lease.snapshot.tools,
+								toolPolicy,
 								...budget(selected),
 								id: claim ? `unattended:${claim.digest}` : id,
 								inputRequestPreparer: files ? files.prepare(preparer) : preparer,
 								// M3 的窗口授权只包含工作指令和已确认目录，不外发默认页脚或自动贡献的工具。
 								modelCallFrameComposer: {
 									async compose() {
-										return { instructions: work, tools: definitions };
+										return { instructions: work, tools: turnTools };
 									},
 								},
 								manualCompactionStrategy: undefined,
@@ -231,13 +338,12 @@ export function projectWorker(
 									if (claim && !(await host.request("turn.release", claim)).accepted)
 										throw new Error("Turn release unconfirmed");
 								} finally {
-									await lease.release();
+									await resources.dispose("Project turn release failed");
 								}
 							},
 						};
 					} catch (error) {
-						await lease.release();
-						throw error;
+						return resources.rollback(error, "Project turn acquisition and rollback failed");
 					}
 				},
 			};

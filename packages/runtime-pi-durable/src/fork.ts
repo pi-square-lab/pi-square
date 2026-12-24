@@ -32,6 +32,8 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		const { live, state, inbox } = await inspectInbox(tx, root.id);
 		if (live.run || session.busy || state.operations?.length || state.barrier || state.compact || inbox.items.length)
 			throw new Error("Durable fork requires idle session");
+		// 旧的物理前缀可能先于删除或切支提交，不能用它重建已改写的产品逻辑树。
+		if (state.historyChanged) throw new Error("Fork requires an unmodified Durable history");
 		const document = session.projection.document;
 		const text = extractConversationEntryText(conversationDocumentEntry(document, entryId));
 		const tip = resolveConversationUserTurnTip(document, entryId);
@@ -69,6 +71,7 @@ export async function forkSession(session: DurableSession, entryId: string) {
 			revision: binding.revision,
 			createdAt: Date.now(),
 			defaultModelKey: source.defaultModelKey,
+			...(source.historyTree && { historyTree: source.historyTree }),
 		});
 		const branch = await tx.doc(controls, child.id);
 		branch.joined = { ...state.joined };

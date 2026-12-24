@@ -19,6 +19,11 @@ function commandKind(frame: RequestFrame) {
 
 export function queueReply(frame: RequestFrame) {
 	const kind = commandKind(frame);
+	if (kind === "history") {
+		// 编辑回填的原文与此前入队的长消息同源；其他历史操作仍只允许单帧回执。
+		const { input } = frame.params as { input: unknown };
+		return !!input && typeof input === "object" && "action" in input && input.action === "navigateForEdit";
+	}
 	return kind === "recall" || kind === "clear";
 }
 

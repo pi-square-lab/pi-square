@@ -86,6 +86,8 @@ export async function verifyOperation(storage: Storage, binding: DurableHostBind
 		const host = binding.operations;
 		const tool = host?.tools.find((t) => t.name === call.name);
 		const issued = keys.find((key) => key.taskId === String(task.id));
+		// 预检发生在恢复产品租约前。动态路由仅属于原挂接，不能借同名固定工具恢复。
+		if (issued && issued.target !== tool?.target) blocked(issued);
 		if (task.state.status === "terminal") {
 			const outcome = task.state.outcome;
 			if (

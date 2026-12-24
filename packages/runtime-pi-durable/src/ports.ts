@@ -13,6 +13,7 @@ import {
 import type { RuntimeToolDefinition, SessionContextRecord } from "@tengen/runtime-core/kernel";
 import type { DurableChildPolicy } from "./children/index.js";
 import { type DurableForkDirectory, forkSession } from "./fork.js";
+import { historyCommands } from "./history-tree.js";
 import { appendEntry, setLabel } from "./metadata.js";
 import type { DurableOperations } from "./operation.js";
 import type { DurableProduct } from "./product.js";
@@ -29,6 +30,7 @@ export interface DurableHostBinding {
 	/** S2 只读装配必须提供；完整产品由当轮快照声明工具，不创建占位执行器。 */
 	readonly read?: RuntimeToolDefinition;
 	readonly product?: DurableProduct;
+	readonly historyTree?: true;
 	readonly resources?: Pick<
 		RuntimeResources,
 		"stateSource" | "extensionHost" | "toolController" | "documentParticipants"
@@ -61,6 +63,7 @@ export class InputModes {
 }
 
 export interface DurableAssembly extends RuntimeHostSessionAssembly {
+	readonly historyTree?: true;
 	familyRows(): readonly DurableSessionInfo[];
 }
 
@@ -78,6 +81,7 @@ export function assemble(
 	let pendingForks = 0;
 	let current: DurableSessionInfo | undefined;
 	return {
+		...(binding.historyTree && { historyTree: true as const }),
 		familyRows() {
 			session.assertOpen();
 			// 提交和回执之间不能拿旧目录作跨族冲突裁决。非活动项只提供已核实的归属。
@@ -120,12 +124,7 @@ export function assemble(
 		conversationView: { readDocument: () => projection.document },
 		historyController: {
 			setName: (name) => session.rename(name),
-			// 跨库分叉与可变树尚无等价的持久化合同；绝不能路由到 JSONL。
-			navigateForEdit: async () => unsupported("edit"),
-			switchBranch: async () => unsupported("switch branch"),
-			appendBranchSummary: async () => unsupported("branch summary"),
-			deleteMessage: async () => unsupported("delete"),
-			replaceLastUserMessage: async () => unsupported("replace"),
+			...historyCommands(session),
 			forkSession: async (entryId) => {
 				pendingForks++;
 				try {

@@ -57,6 +57,8 @@ export {
 };
 export type { HostBashExecutor } from "../host/command-execution/index.js";
 export { migrateLegacyModelTransport } from "../models/configuration/endpoint-transport.js";
+export { resolveActiveToolNames } from "../profiles/index.js";
+export { isCodingAgentSessionExecutionToolName } from "../tool-policy/platform-tool-declarations.js";
 export type {
 	CodingAgentAuthRuntime,
 	CodingAgentConfigurationValueResolver,

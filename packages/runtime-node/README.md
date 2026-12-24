@@ -76,11 +76,13 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。未指定时仍只接受主模型。Host 按请求的 `provider/id` 查受信目录，先核对所选模型输出上限再取同一凭据；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
 
-握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回和清空成功回执按原交换身份最多 4 MiB；宿主应在入队和移除前保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
+握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回、清空和编辑原文回填的成功回执按原交换身份分片，最多 4 MiB；宿主在写入前应保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
 
 受管业务连接在 `open` 前还要求 Worker 声明 `session.compact`、`session.summarize` 和 `session.cancelWait`。`session.compact` 调用原会话的手动压缩，不复用 `session.command` 的入队 `compact`；`session.summarize` 只摘要调用方提供的 `records` 与可选 `previousSummary`，不追加历史。两者可传最多 65536 码元的 `customInstructions`，手动请求和两种回执仍受 128 KiB 单帧限制。策略与模型由后端授权，缺少能力或策略失败不回退。
 
 代理在操作在途时报告忙碌，结束后同步 Worker 视图。`abortCompaction()` 和摘要 `signal` 仅按原请求 ID 通知取消，不中止其他 Turn 或队列屏障；仍须等待原请求终态，不从取消通知推断是否提交。自动压缩开关只读，不提供远程同步写入。见[代理与 Worker 回环测试](test/durable-session.test.ts)。
+
+仅新隔离会话的受信 Worker 装配显式声明顶层 `historyTree: true` 时，`session.view` 才会标识可写历史树。`session.command` 的 `history` 子命令只转发 `navigateForEdit`、`switchBranch`、`deleteMessage`、`replaceLastUserMessage` 和 `appendBranchSummary`，不允许指定会话、文件或执行器。分支摘要正文最多 65536 码元，整个请求仍限 128 KiB。代理与 Worker 分别检查当前能力和忙碌状态；Worker 在调用前复核可见文档修订，后端仍须对最终提交作互斥检查。有待发消息时拒绝更改，过期视图先刷新并返回 `session_busy`，不自动重试。提交后再读取活动叶和完整父边，Worker 通知失败时也核实当前视图并保留失败，不将独立 Fork 当成原地编辑。握手不变，旧视图、未声明的会话或已撤销的句柄不可发起这些更改。见[三进程合同](test/durable-lease.test.ts)与[协议及分页测试](src/durable-session/view.test.ts)。
 
 同步历史视图首次仍取全量，同代只传不可变前缀之后的增量。`session.view` 单页最多 16384 个 UTF-16 码元；大历史按条目分段，目标 512 Ki 码元，单段最多 16 Mi 码元，本次同步合计最多 64 Mi 码元、共用 30 秒请求预算。控制端核实同一修订与连续位置，收齐后才替换整份视图。小视图保持原信封，大视图须配套更新 Worker 和控制端；不支持把旧控制端和新 Worker 混用。不是稀疏首屏，也不扩大模型上下文、文件、事件或提示词预算。见[跨进程长历史测试](test/durable-lease.test.ts)和[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 
@@ -91,6 +93,12 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 受信宿主可在混合目录传入 `canAccessDurable?(id: string): boolean`，在活动租约之外持续限制已交锁的离线会话。仅明确返回 `true` 时允许受管新建、读取或恢复；原生和旧格式不受此选项影响。离线 `DurableCatalogRow.bound` 可由存储端标为 `false`，表示未通过持久化绑定核验，即使宿主授权也不能取得正文或恢复权限；缺省沿用原装配判断。撤权后仍由原族参与 ID 排他，交锁前排除其物理根的离线探测。无权时只保留归属字段（`firstMessage` 为空串），`access` 不授权正文和恢复；`resolveDurable(path, { readOnly: true })` 仍可识别归属，不能当作写许可。见[目录合同](test/durable-catalog.test.ts)。
 
 `readHistory(path, { tail: n })` 仅供受管会话预览，`n` 为 1–128 的整数。活动族通过原写者的 `read(id, n)` 投影取尾部。新视图首次尾读检查完整父链与唯一 ID，后续同一视图复用结构判定；单链且末段消息或压缩摘要逐条可见时只转换末段，分支、隐藏行或复杂标记仍按完整历史计数。首次附着没有改成稀疏同步；离线端收到 `readDurable(row, n)`，可以在交付前限制正文。未传 `tail` 时保留完整历史语义。离线读取期间发生同组重开或租约失效，即使最终路径相同，也拒绝交付旧结果。
+
+### 按轮工具及隔离命令
+
+`tools.bind/release` 在 Worker 与 Host 间传递轮次声明和释放请求，`tools.acquire/retire/invoke/cancel` 在 Host 与控制端间传递目录、实际操作和停止意图。均不缓存业务回执，不接收自定义传输键。控制端须按原连接与活动租约复核，物理去重仍由 OperationHost 负责。共享 HTTP MCP 连接按单次调用传入 SDK `AbortSignal`，取消通知不是物理完成证明。
+
+Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isolatedWindowsTempRoot`、明确的宿主程序与固定 PowerShell 解析器。仅内建隔离实现提供同名证明。每次创建单独临时根，禁网、禁止附加写根、后台和工具链探测，不继承用户配置；组状态用私有 `--codex-home`。`elevated` 可能触发管理员初始化，不得用普通模式或被动探测替代真实隔离验证。见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
 ### 受管会话命令
 

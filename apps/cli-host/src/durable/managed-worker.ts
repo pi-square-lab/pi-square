@@ -139,6 +139,7 @@ export function createManagedWorker(
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
+			let dynamicNames: readonly string[] = [];
 			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
 			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
 			const relativeTokens = (text: string) => text.replaceAll(`@${root}`, "@").replaceAll(`@"${root}`, '@"');
@@ -161,7 +162,7 @@ export function createManagedWorker(
 						return { ...message, content };
 					}),
 				};
-				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
+				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames);
 				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 				return stream(selected, frame, {
 					signal: options?.signal,
@@ -171,26 +172,27 @@ export function createManagedWorker(
 			};
 			// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
 			const maxQueueBytes = 3 * 1024 * 1024;
-			const operations: DurableOperations | undefined = tools.size
-				? {
-						subject: scope.subject,
-						tools: [...tools.values()].map(({ target, definition }) => ({
-							name: definition.name,
-							target,
-							description: definition.description,
-							parameters: definition.inputSchema,
-							stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
-						})),
-						start: (key, input) =>
-							host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
-						get: (key) => host.request("operation.get", key),
-						cancel: (key) => host.request("operation.cancel", key),
-						wait:
-							text?.contentTarget || text?.remoteTarget
-								? (key, signal) => waitForDurablePageOperation(host, key, signal)
-								: undefined,
-					}
-				: undefined;
+			const operations: DurableOperations | undefined =
+				tools.size || text?.dynamic
+					? {
+							subject: scope.subject,
+							tools: [...tools.values()].map(({ target, definition }) => ({
+								name: definition.name,
+								target,
+								description: definition.description,
+								parameters: definition.inputSchema,
+								stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
+							})),
+							start: (key, input) =>
+								host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
+							get: (key) => host.request("operation.get", key),
+							cancel: (key) => host.request("operation.cancel", key),
+							wait:
+								text?.contentTarget || text?.remoteTarget
+									? (key, signal) => waitForDurablePageOperation(host, key, signal)
+									: undefined,
+						}
+					: undefined;
 			if (text?.desktopText && instructions)
 				return projectWorker(scope, host, {
 					directory,
@@ -202,6 +204,10 @@ export function createManagedWorker(
 					tools,
 					workspace: !!text.workspaceDigest,
 					additionalModels: text.additionalModels,
+					dynamic: text.dynamic ? true : undefined,
+					registerTools: (names) => {
+						dynamicNames = names;
+					},
 					operations,
 				});
 			const runtime = new RuntimeModel({

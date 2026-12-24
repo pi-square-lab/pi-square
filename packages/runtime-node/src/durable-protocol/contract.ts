@@ -43,10 +43,11 @@ const approval = {
 };
 // 不传递授权凭据。租约由控制端绑定原通道、输入摘要和实际 Run，Host 必须逐次查验。
 const turn = { messageId: id, turnId: id, digest, revision: id };
+const turnId = Type.String({ pattern: "^pi:turn:[1-9][0-9]*$", maxLength: 256 });
 const resource = object({
 	promptDigest: Type.Optional(digest),
 	messageId: id,
-	turnId: Type.String({ pattern: "^pi:turn:[1-9][0-9]*$", maxLength: 256 }),
+	turnId,
 	revision: id,
 	name: id,
 });
@@ -55,6 +56,29 @@ const material = object({
 	submit: Type.Optional(digest),
 	activate: Type.Optional(Type.Array(id, { maxItems: 16, uniqueItems: true })),
 });
+const toolTurn = { turnId, revision: id };
+const bindTools = object({ ...toolTurn, modelKey: id });
+const releaseTools = object(toolTurn);
+const jsonObject = Type.Record(Type.String(), json);
+const toolCatalog = object({
+	tools: Type.Array(
+		object({
+			name: id,
+			description: Type.String(),
+			parameters: jsonObject,
+			source: Type.Union([Type.Literal("plugin"), Type.Literal("mcp")]),
+			owner: id,
+			version: digest,
+		}),
+	),
+});
+// 目录只描述本轮的候选项。调用另带原操作身份与最终参数，不能用审批预览代替。
+const invokeTool = object({ ...operation, turnId, name: id, version: digest, input: jsonObject });
+const invoked = Type.Union([
+	object({ operationId: id, status: Type.Union([Type.Literal("denied"), Type.Literal("unknown")]) }),
+	object({ operationId: id, status: Type.Literal("failed"), output: Type.Optional(Type.String()) }),
+	object({ operationId: id, status: Type.Literal("succeeded"), output: Type.String() }),
+]);
 const submit = { turnId: id, messageId: id, submit: digest };
 const accepted = object({ accepted: Type.Boolean() });
 const empty = object({});
@@ -79,7 +103,30 @@ const contextRecord = object({
 	timestamp: Type.Optional(position),
 });
 const summary = { summary: Type.String({ pattern: "\\S" }), tokensBefore: position, details: Type.Optional(json) };
+const leafId = Type.Union([id, Type.Null()]);
+const history = Type.Union([
+	object({ action: Type.Literal("navigateForEdit"), id }),
+	object({ action: Type.Literal("switchBranch"), id }),
+	object({ action: Type.Literal("deleteMessage"), id }),
+	object({ action: Type.Literal("replaceLastUserMessage"), id }),
+	object({
+		action: Type.Literal("appendBranchSummary"),
+		parentId: leafId,
+		summary: Type.String({ minLength: 1, maxLength: 65536 }),
+		details: Type.Optional(json),
+		fromHook: Type.Optional(Type.Boolean()),
+	}),
+]);
+const historyResult = {
+	navigateForEdit: object({ text: Type.String(), cancelled: Type.Boolean() }),
+	switchBranch: object({ leafId: id }),
+	deleteMessage: object({ leafId }),
+	replaceLastUserMessage: object({ leafId }),
+	appendBranchSummary: object({ entryId: id }),
+} satisfies Record<Static<typeof history>["action"], TSchema>;
+const historyBusy = object({ busy: Type.Literal(true) });
 const sessionCommand = Type.Union([
+	object({ kind: Type.Literal("history"), revision: position, input: history }),
 	object({
 		kind: Type.Literal("prompt"),
 		mode: Type.Union([Type.Literal("prompt"), Type.Literal("replay"), Type.Literal("queue"), Type.Literal("wait")]),
@@ -163,6 +210,12 @@ export const methods = {
 	"turn.cancelHook": route("worker", "host", object(submit), accepted),
 	"turn.resource": route("worker", "host", resource, material),
 	"turn.resolve": route("host", "control", resource, material),
+	"tools.bind": route("worker", "host", bindTools, toolCatalog),
+	"tools.acquire": route("host", "control", bindTools, toolCatalog),
+	"tools.release": route("worker", "host", releaseTools, accepted),
+	"tools.retire": route("host", "control", releaseTools, accepted),
+	"tools.invoke": route("host", "control", invokeTool, invoked),
+	"tools.cancel": route("host", "control", object({ ...operation, turnId }), accepted),
 	"turn.claim": route("worker", "host", object(turn), accepted),
 	"turn.release": route("worker", "host", object(turn), accepted),
 	"turn.verify": route(
@@ -380,9 +433,17 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	for (const field of ["operationId", "interactionId", "sessionId", "reference"]) {
 		if (Object.hasOwn(reply, field) && fields[field] !== params[field]) return false;
 	}
+	if (method === "session.command" && params.kind === "history") {
+		if (!Value.Check(history, params.input)) return false;
+		return Value.Check(historyBusy, fields.value) || Value.Check(historyResult[params.input.action], fields.value);
+	}
 	if (method === "turn.resource" || method === "turn.resolve")
 		return Buffer.byteLength(JSON.stringify(reply)) <= 64 * 1024;
-	if (method === "operation.present" || method === "operation.inspect")
+	if (method === "tools.bind" || method === "tools.acquire") {
+		const { tools } = reply as DurableReply<"tools.bind">;
+		return new Set(tools.map((tool) => tool.name)).size === tools.length;
+	}
+	if (method === "operation.present" || method === "operation.inspect" || method === "tools.invoke")
 		return typeof fields.output !== "string" || Buffer.byteLength(fields.output) <= 16 * 1024;
 	if (method === "output.read") {
 		const { cursor, limit } = params as DurableParams<"output.read">;

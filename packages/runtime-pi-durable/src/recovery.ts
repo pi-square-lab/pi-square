@@ -124,6 +124,8 @@ export async function restoreProjection(
 		!identity ||
 		!state ||
 		identity.sessionId !== sessionId ||
+		(identity.historyTree !== undefined && identity.historyTree !== 1) ||
+		(binding && !!binding.historyTree !== (identity.historyTree === 1)) ||
 		!identity.createdAt ||
 		(binding &&
 			(binding.agentId !== identity.agentId ||
@@ -133,7 +135,12 @@ export async function restoreProjection(
 		throw new Error("Durable binding mismatch");
 	}
 	const { agentId, cwd, createdAt } = identity;
-	const projection = new Projection({ sessionId, agentId, cwd, createdAt }, window, root.id);
+	const projection = new Projection(
+		{ sessionId, agentId, cwd, createdAt },
+		window,
+		root.id,
+		identity.historyTree === 1 && (!onPage || !!state.historyChanged),
+	);
 	await projection.restore(root, records, state.joined, onPage);
 	return projection;
 }

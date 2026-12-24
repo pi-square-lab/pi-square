@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve as resolvePath } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
 import { getNodeShellCommandPrefix, prependCommandPrefixes, resolveNodeShell } from "../../coding/host/node-shell.js";
-import { getSandboxShellGrant } from "../sandbox-permissions.js";
+import { getSandboxShellGrant, isPathInsideRoot } from "../sandbox-permissions.js";
 import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
 import { resolveGitGlobalConfig } from "./git-config.js";
 import {
@@ -20,7 +20,11 @@ import {
 	resolveHostToolchain,
 	SANDBOX_PACKAGE_MANAGER_ENV_KEYS,
 } from "./toolchain-env.js";
-import { buildWindowsSandboxPolicy } from "./windows-policy.js";
+import {
+	buildWindowsSandboxPolicy,
+	getWindowsSensitiveDenyRoots,
+	type WindowsSandboxPolicy,
+} from "./windows-policy.js";
 
 const WINDOWS_SANDBOX_HOST_FILENAME = "tengen-windows-sandbox-host.exe";
 const WINDOWS_SANDBOX_HOST_RELATIVE_DIRS = [
@@ -207,41 +211,159 @@ function resolveWindowsSandboxBackend(): WindowsSandboxBackend {
 	return raw === "auto" || raw === "elevated" || raw === "unelevated" ? raw : "auto";
 }
 
+// 隔离配置和常规配置只共享进程生命周期，不从常规路径获取工具链、用户配置、CLI shim 或备用启动器。
+function bindIsolatedCommand(host: string | undefined, shell: NodeSandboxShell | undefined, root: string) {
+	const system = process.env.SystemRoot;
+	if (
+		process.platform !== "win32" ||
+		!system ||
+		!isAbsolute(system) ||
+		!host ||
+		!shell ||
+		basename(host) !== WINDOWS_SANDBOX_HOST_FILENAME ||
+		!/^(pwsh|powershell)\.exe$/i.test(basename(shell.executable)) ||
+		shell.commandPrefix ||
+		!isAbsolute(root) ||
+		dirname(root) === root
+	)
+		throw new Error("Invalid isolated Windows command paths");
+	const paths = [host, shell.executable, root];
+	const identities = paths.map((path) => {
+		if (!isAbsolute(path) || realpathSync.native(path) !== path) throw new Error("Invalid Windows command boundary");
+		const stat = lstatSync(path, { bigint: true });
+		if (!stat.ino || !(path === root ? stat.isDirectory() : stat.isFile()))
+			throw new Error("Invalid Windows command target");
+		return stat;
+	});
+	const fixed = resolveNodeShell({ platform: "win32", customShellPath: shell.executable });
+	if (fixed.args.length !== shell.args.length || fixed.args.some((arg, i) => arg !== shell.args[i]))
+		throw new Error("Unexpected isolated shell arguments");
+	return {
+		host,
+		root,
+		system,
+		shell: { ...fixed, commandPrefix: "" },
+		verify(cwd: string) {
+			const grant = getSandboxShellGrant(cwd);
+			if (
+				!isAbsolute(cwd) ||
+				realpathSync.native(cwd) !== cwd ||
+				grant?.allowWriteRoots?.length ||
+				grant?.allowReadRoots?.length ||
+				isPathInsideRoot(cwd, root) ||
+				paths.some((path) => isPathInsideRoot(path, cwd))
+			)
+				throw new Error("Invalid isolated command scope");
+			for (const [index, path] of paths.entries()) {
+				const initial = identities[index];
+				const current = lstatSync(path, { bigint: true });
+				if (
+					realpathSync.native(path) !== path ||
+					initial.dev !== current.dev ||
+					initial.ino !== current.ino ||
+					initial.birthtimeNs !== current.birthtimeNs
+				)
+					throw new Error("Isolated Windows command scope retired");
+			}
+		},
+	};
+}
+
+function isolatedLaunch(cwd: string, tempRoot: string, binding: ReturnType<typeof bindIsolatedCommand>) {
+	const system32 = join(binding.system, "System32");
+	const deny = getWindowsSensitiveDenyRoots();
+	const policy: WindowsSandboxPolicy = {
+		allowReadRoots: [cwd, tempRoot, system32, dirname(binding.shell.executable)],
+		allowWriteRoots: [cwd, tempRoot],
+		denyReadRoots: deny,
+		denyWriteRoots: deny,
+		tempRoot,
+		allowNetwork: false,
+	};
+	// helper 自身也不能继承 Host 的代理和凭据；helper 状态与子命令可写的临时目录分开。
+	const home = join(tempRoot, "home");
+	const env = {
+		SystemRoot: binding.system,
+		PATH: system32,
+		TEMP: tempRoot,
+		TMP: tempRoot,
+		TMPDIR: tempRoot,
+		HOME: home,
+		USERPROFILE: home,
+		APPDATA: join(tempRoot, "appdata", "roaming"),
+		LOCALAPPDATA: join(tempRoot, "appdata", "local"),
+		TENGEN_WINDOWS_SANDBOX: "1",
+	};
+	const envArgs = ["--clear-env", ...Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`])];
+	return { policy, envArgs, env };
+}
+
+async function normalLaunch(
+	cwd: string,
+	tempRoot: string,
+	shellCommandPath: string,
+	env: NodeSandboxEnvironment | undefined,
+) {
+	const toolchain = resolveHostToolchain({ platform: "win32", env, cwd });
+	const [prepared, tengenShimDir] = await Promise.all([
+		prepareSandboxToolchainState({
+			platform: "win32",
+			tempRoot,
+			toolchain,
+			gitGlobalConfigSource: resolveGitGlobalConfig(),
+			snapshotMiseConfig: true,
+			snapshotGitConfig: true,
+		}),
+		createTengenCliShim(tempRoot, env),
+	]);
+	const policy = buildWindowsSandboxPolicy({
+		cwd,
+		shellCommandPath,
+		tempRoot,
+		grant: getSandboxShellGrant(cwd),
+		env,
+		toolchain,
+	});
+	const envArgs = buildWindowsSandboxEnvArgs(env, policy.tempRoot, tengenShimDir, {
+		cwd,
+		allowNetwork: policy.allowNetwork,
+		toolchain,
+		prepared,
+	});
+	return { policy, envArgs, env: undefined };
+}
+
 export function createWindowsSandboxCommandOperations(
 	sandboxHostPath?: string,
-	resolveShell: () => NodeSandboxShell = () => resolveNodeShell({ platform: "win32", sandbox: true }),
+	resolveShell?: () => NodeSandboxShell,
+	isolatedWindowsTempRoot?: string,
 ): ForegroundCommandOperations {
-	const resolvedSandboxHostPath = resolveWindowsSandboxHostPath(sandboxHostPath);
+	const isolated =
+		isolatedWindowsTempRoot !== undefined
+			? bindIsolatedCommand(sandboxHostPath, resolveShell?.(), isolatedWindowsTempRoot)
+			: undefined;
+	const resolvedSandboxHostPath = isolated?.host ?? resolveWindowsSandboxHostPath(sandboxHostPath);
 	return {
 		async exec(command, cwd, { onData, signal, timeout, env, beforeSpawn }) {
 			signal?.throwIfAborted();
-			const shellCommand = resolveShell();
-			const tempRoot = await mkdtemp(join(tmpdir(), "tengen-windows-sandbox-"));
+			if (isolated) {
+				if (!beforeSpawn || !timeout || !Number.isInteger(timeout) || timeout < 1 || timeout > 45)
+					throw new Error("Missing isolated command permit or timeout");
+				isolated.verify(cwd);
+			}
+			const shellCommand: NodeSandboxShell =
+				isolated?.shell ?? (resolveShell ? resolveShell() : resolveNodeShell({ platform: "win32", sandbox: true }));
+			const tempRoot = await mkdtemp(join(isolated?.root ?? tmpdir(), "tengen-windows-sandbox-"));
 			try {
-				const toolchain = resolveHostToolchain({ platform: "win32", env, cwd });
-				const [prepared, tengenShimDir] = await Promise.all([
-					prepareSandboxToolchainState({
-						platform: "win32",
-						tempRoot,
-						toolchain,
-						gitGlobalConfigSource: resolveGitGlobalConfig(),
-						snapshotMiseConfig: true,
-						snapshotGitConfig: true,
-					}),
-					createTengenCliShim(tempRoot, env),
-				]);
-
-				const policy = buildWindowsSandboxPolicy({
-					cwd,
-					shellCommandPath: shellCommand.executable,
-					tempRoot,
-					grant: getSandboxShellGrant(cwd),
-					env,
-					toolchain,
-				});
+				const launch = isolated
+					? isolatedLaunch(cwd, tempRoot, isolated)
+					: await normalLaunch(cwd, tempRoot, shellCommand.executable, env);
+				const { policy, envArgs } = launch;
 				const args = [
 					"--backend",
-					resolveWindowsSandboxBackend(),
+					...(isolated
+						? ["elevated", "--codex-home", join(isolated.root, "sandbox-state")]
+						: [resolveWindowsSandboxBackend()]),
 					"--policy",
 					"workspace-write",
 					"--policy-cwd",
@@ -252,12 +374,7 @@ export function createWindowsSandboxCommandOperations(
 					policy.tempRoot,
 					"--network",
 					policy.allowNetwork ? "default" : "none",
-					...buildWindowsSandboxEnvArgs(env, policy.tempRoot, tengenShimDir, {
-						cwd,
-						allowNetwork: policy.allowNetwork,
-						toolchain,
-						prepared,
-					}),
+					...envArgs,
 				];
 				for (const root of policy.allowReadRoots) args.push("--read-root", root);
 				for (const root of policy.allowWriteRoots) args.push("--write-root", root);
@@ -274,7 +391,12 @@ export function createWindowsSandboxCommandOperations(
 					signal?.throwIfAborted();
 					beforeSpawn?.();
 					signal?.throwIfAborted();
-					const child = spawn(resolvedSandboxHostPath, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+					isolated?.verify(cwd);
+					const child = spawn(resolvedSandboxHostPath, args, {
+						cwd,
+						stdio: ["ignore", "pipe", "pipe"],
+						...(launch.env && { env: launch.env }),
+					});
 					child.stdout?.on("data", onData);
 					child.stderr?.on("data", onData);
 

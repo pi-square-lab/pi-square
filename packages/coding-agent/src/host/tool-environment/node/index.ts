@@ -4,6 +4,11 @@
  * `@tengen/coding-agent/host` instead of deep file paths.
  */
 
+export {
+	type CodingAgentSandboxCommandOptions,
+	type PreparedCodingAgentSandboxCommand,
+	prepareCodingAgentSandboxCommand,
+} from "../../../execution/sandbox/foreground-command.js";
 export { getCodingAgentOcrExecutionGate } from "../../../tool-policy/ocr-execution-gate.js";
 export {
 	type CodingAgentEditPathPolicy as RuntimeEditPathPolicy,

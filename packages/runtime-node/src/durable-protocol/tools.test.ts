@@ -1,0 +1,187 @@
+import { Value } from "@sinclair/typebox/value";
+import { expect, it, onTestFinished } from "vitest";
+import {
+	createDurableLoopback,
+	createDurablePeer,
+	type DurableJson,
+	type DurableParams,
+	type DurableReply,
+	operationDigest,
+} from "../durable.js";
+import { methods, validReply } from "./contract.js";
+import { trusted } from "./fixture.js";
+
+const turn = { turnId: "pi:turn:7", revision: "r1" };
+const bind = { ...turn, modelKey: "offline/local" };
+const tool = {
+	name: "lookup",
+	description: "Lookup a book",
+	parameters: { type: "object", properties: { query: { type: "string" } } },
+	source: "plugin" as const,
+	owner: "books",
+	version: "a".repeat(64),
+};
+const input = { query: "示例" };
+const call: DurableParams<"tools.invoke"> = {
+	operationId: "op",
+	taskId: "task",
+	callId: "call",
+	target: "books:lookup",
+	digest: operationDigest(input),
+	turnId: turn.turnId,
+	name: tool.name,
+	version: tool.version,
+	input,
+};
+
+it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参数；排空后只允许释放", async () => {
+	const [a, b] = createDurableLoopback();
+	const [c, d] = createDurableLoopback();
+	const delivered: DurableParams<"tools.invoke">[] = [];
+	const retired: DurableParams<"tools.retire">[] = [];
+	const catalog: DurableReply<"tools.acquire"> = { tools: [tool, { ...tool, name: "remote", source: "mcp" }] };
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"tools.acquire": ({ modelKey }) => (modelKey === bind.modelKey ? catalog : { tools: [] }),
+			"tools.invoke": (request) => {
+				delivered.push(request);
+				return {
+					operationId: request.operationId,
+					status: "succeeded",
+					output: request.input.query === input.query ? "found" : "missing",
+				};
+			},
+			"tools.cancel": ({ operationId }) => ({ accepted: operationId === call.operationId }),
+			"tools.retire": (request) => {
+				retired.push(request);
+				return { accepted: true };
+			},
+		},
+	});
+	const host = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "control",
+		transport: b,
+		required: ["tools.acquire", "tools.retire", "tools.invoke"],
+	});
+	const service = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: c,
+		handlers: {
+			"tools.bind": (request) => host.request("tools.acquire", request),
+			"tools.release": (request) => host.request("tools.retire", request),
+		},
+	});
+	const worker = createDurablePeer({
+		...trusted,
+		role: "worker",
+		peer: "host",
+		transport: d,
+		required: ["tools.bind", "tools.release"],
+	});
+	onTestFinished(() => {
+		control.close();
+		service.close();
+	});
+	await Promise.all([host.connect(), worker.connect()]);
+	expect(await worker.request("tools.bind", bind)).toEqual(catalog);
+	await expect(worker.request("tools.acquire", bind)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("tools.invoke", call)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(control.request("tools.invoke", call)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("tools.bind", bind)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("tools.retire", turn)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("tools.release", turn)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("tools.bind", { ...bind, turnId: "pi:turn:0" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	const preview = { ...call, preview: JSON.stringify(input) };
+	await expect(host.request("tools.invoke", preview)).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("tools.invoke", call, { requestId: "cached" })).rejects.toMatchObject({ code: "invalid" });
+	await expect(
+		host.request("tools.invoke", { ...call, input: { query: "x".repeat(128 * 1024) } }),
+	).rejects.toMatchObject({ code: "invalid" });
+	expect(await host.request("tools.invoke", call)).toEqual({
+		operationId: "op",
+		status: "succeeded",
+		output: "found",
+	});
+	await control.request("drain", {});
+	const { operationId, taskId, callId, target, digest, turnId } = call;
+	const cancel = { operationId, taskId, callId, target, digest, turnId };
+	await expect(worker.request("tools.cancel", cancel)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("tools.cancel", call)).rejects.toMatchObject({ code: "invalid" });
+	expect(await host.request("tools.cancel", cancel)).toEqual({ accepted: true });
+	await expect(host.request("tools.acquire", bind)).rejects.toMatchObject({ code: "not_ready" });
+	await expect(host.request("tools.invoke", call)).rejects.toMatchObject({ code: "not_ready" });
+	expect(await worker.request("tools.release", turn)).toEqual({ accepted: true });
+	expect(delivered).toEqual([call]);
+	expect(retired).toEqual([turn]);
+});
+
+it("未协商工具能力时不可领取或派发", async () => {
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({ ...trusted, role: "control", peer: "host", transport: a });
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => control.close());
+	await host.connect();
+	await expect(host.request("tools.acquire", bind)).rejects.toMatchObject({ code: "unavailable" });
+	await expect(host.request("tools.invoke", call)).rejects.toMatchObject({ code: "unavailable" });
+});
+
+it("Worker 要求逐轮工具而旧 Host 未提供时握手失败", async () => {
+	const [a, b] = createDurableLoopback();
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "worker", transport: a });
+	const worker = createDurablePeer({
+		...trusted,
+		role: "worker",
+		peer: "host",
+		transport: b,
+		required: ["tools.bind", "tools.release"],
+	});
+	onTestFinished(() => host.close());
+	await expect(worker.connect()).rejects.toMatchObject({ code: "incompatible" });
+});
+
+it("工具声明与调用参数只接受 JSON 对象，拒绝重复名称、错版、额外字段和预览代参", () => {
+	const invalid: Record<string, DurableJson>[] = [
+		{ parameters: [] },
+		{ parameters: null },
+		{ source: "shell" },
+		{ version: "v1" },
+		{ handler: "other" },
+	];
+	for (const method of ["tools.bind", "tools.acquire"] as const) {
+		expect(validReply(method, bind, { tools: [] })).toBe(true);
+		expect(validReply(method, bind, { tools: [tool, { ...tool, owner: "other" }] })).toBe(false);
+		for (const extra of invalid) expect(validReply(method, bind, { tools: [{ ...tool, ...extra }] })).toBe(false);
+	}
+	const { input: actual, ...key } = call;
+	for (const payload of [
+		{ ...key, preview: JSON.stringify(actual) },
+		{ ...call, digest: "bad" },
+		{ ...call, version: "bad" },
+		{ ...call, input: [] },
+		{ ...call, input: null },
+		{ ...call, input: "{}" },
+	])
+		expect(Value.Check(methods["tools.invoke"].params, payload)).toBe(false);
+});
+
+it("回执按原操作 ID 关联，成功须有短文本，拒绝或未知不能冒充输出", () => {
+	const reply = (value: DurableJson) => validReply("tools.invoke", call, value);
+	for (const status of ["unknown", "denied", "failed"]) expect(reply({ operationId: "op", status })).toBe(true);
+	for (const status of ["unknown", "denied"]) expect(reply({ operationId: "op", status, output: "done" })).toBe(false);
+	expect(reply({ operationId: "other", status: "succeeded", output: "done" })).toBe(false);
+	expect(reply({ operationId: "op", status: "succeeded" })).toBe(false);
+	for (const status of ["succeeded", "failed"]) {
+		expect(reply({ operationId: "op", status, output: "x".repeat(16384) })).toBe(true);
+		expect(reply({ operationId: "op", status, output: "文".repeat(5500) })).toBe(false);
+	}
+});

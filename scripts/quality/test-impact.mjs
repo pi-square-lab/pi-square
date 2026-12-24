@@ -189,6 +189,7 @@ const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
 const coexistProjectTest = "src/main/agent-runtime/coexist-project.test.ts";
 const cliBundleTests = { workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] };
 const workerSummaryTests = { workspaceKey: "cli-host", tests: ["test/managed-worker-summary.test.ts"] };
+const workspaceCommandTests = { workspaceKey: "cli-host", tests: ["test/workspace-command.test.ts"] };
 const productCompositionTest = "test/durable-backend/product-composition.test.ts";
 const managedModelTests = desktopTests(
 	coexistProjectTest,
@@ -244,18 +245,32 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			tests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
 		},
 	]),
+	// prepareCommand 的目录和许可边界只在类型中声明，宿主合同通过公开命令入口验证。
+	[
+		"packages/coding-agent/src/composition/contracts/session-execution-environment.ts",
+		{ workspaceKey: "coding-agent", tests: ["test/durable-runtime/host-command.test.ts"] },
+	],
 	// RPC 就绪合同只有类型导入和重导出；由真实宿主验证本地与受管 Worker 的资源归属。
 	["apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts", cliDurableTests],
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
 	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
-	...["project-family", "workspace-edits"].map((name) => [
+	...["project-family", "workspace-edits", "managed-dynamic"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[cliBundleTests, desktopTests(coexistProjectTest)],
 	]),
+	[
+		"apps/cli-host/src/durable/workspace-command.ts",
+		[cliBundleTests, workspaceCommandTests, desktopTests(coexistProjectTest)],
+	],
 	// 普通项目的 Worker 在独立制品中加载；Pi 产品装配的直接调用方也都在其他包。
 	...["project-worker", "workspace-tools", "managed-summary"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
-		[cliBundleTests, workerSummaryTests, desktopTests(coexistProjectTest)],
+		[
+			cliBundleTests,
+			workerSummaryTests,
+			...(name === "workspace-tools" ? [workspaceCommandTests] : []),
+			desktopTests(coexistProjectTest),
+		],
 	]),
 	[
 		"packages/runtime-pi-durable/src/product-runtime.ts",
@@ -287,6 +302,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			cliBundleTests,
 			cliDurableTests,
 			...(["managed-worker", "text-binding"].includes(name) ? [workerSummaryTests] : []),
+			...(["managed-files", "text-binding"].includes(name) ? [workspaceCommandTests] : []),
 			...(name === "managed-content"
 				? [{ workspaceKey: "desktop", tests: ["src/main/plugins/durable-plugin-runtime.test.ts"] }]
 				: []),
@@ -331,6 +347,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			tests: [
 				"test/context-summary.test.ts",
 				"test/directory.test.ts",
+				"test/history-tree.test.ts",
 				"test/metadata.test.ts",
 				"test/offline.test.ts",
 				"test/queue-recovery.test.ts",

@@ -113,15 +113,16 @@ export function managedOperations(
 	session: DurableSession,
 	host: DurableOperations,
 	started: (task: TaskId, name: string, callId: string, args: JsonValue) => void,
+	tools = host.tools,
 ) {
 	if (
 		!host.subject.trim() ||
-		host.tools.some((tool) => !tool.target.trim() || ["read", "subagent_master"].includes(tool.name))
+		tools.some((tool) => !tool.target.trim() || ["read", "subagent_master"].includes(tool.name))
 	)
 		throw new Error("Invalid operation binding");
 	return defineExtension({
 		name: "tengen.operation",
-		tools: host.tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, plugin, ...tool }) =>
+		tools: tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, plugin, ...tool }) =>
 			defineTool({
 				...tool,
 				replay: "safe",

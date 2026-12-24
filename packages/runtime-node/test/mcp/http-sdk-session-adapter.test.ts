@@ -37,8 +37,8 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
 			return { tools: [] };
 		}
 
-		async callTool(params: unknown): Promise<unknown> {
-			sdk.calls.push(["callTool", params]);
+		async callTool(params: unknown, _schema: unknown, options?: { signal?: AbortSignal }): Promise<unknown> {
+			sdk.calls.push(["callTool", params, options?.signal]);
 			return { content: [] };
 		}
 
@@ -99,7 +99,8 @@ describe("MCP HTTP SDK session adapter", () => {
 		expect(session.getServerCapabilities()).toEqual({ tools: {} });
 
 		await session.listTools("tools-cursor");
-		await session.callTool("echo", { value: "hello" });
+		const { signal } = new AbortController();
+		await session.callTool("echo", { value: "hello" }, signal);
 		await session.listResources("resources-cursor");
 		await session.readResource("fixture://resource");
 		await session.listPrompts("prompts-cursor");
@@ -107,7 +108,7 @@ describe("MCP HTTP SDK session adapter", () => {
 		expect(sdk.calls).toEqual([
 			["connect", expect.anything(), { timeout: 4321 }],
 			["listTools", { cursor: "tools-cursor" }],
-			["callTool", { name: "echo", arguments: { value: "hello" } }],
+			["callTool", { name: "echo", arguments: { value: "hello" } }, signal],
 			["listResources", { cursor: "resources-cursor" }],
 			["readResource", { uri: "fixture://resource" }],
 			["listPrompts", { cursor: "prompts-cursor" }],

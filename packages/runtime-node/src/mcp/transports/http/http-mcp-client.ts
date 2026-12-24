@@ -167,7 +167,7 @@ export class HttpMcpClient implements McpClientHandle {
 	async callTool(name: string, args?: McpJsonObject, options?: McpRequestOptions): Promise<McpToolCallResult> {
 		try {
 			if (this.modernClient) return await this.modernClient.callTool(name, args, options);
-			return (await this.requireSession().callTool(name, args)) as McpToolCallResult;
+			return (await this.requireSession().callTool(name, args, options?.signal)) as McpToolCallResult;
 		} catch (error) {
 			this.log(`tool call failed tool=${name} error=${getErrorMessage(error)}`);
 			if (isMcpSdkUnauthorizedError(error)) {

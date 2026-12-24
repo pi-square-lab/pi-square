@@ -24,6 +24,7 @@ import { getAppLogger } from "../logger.js";
 import type { CoexistBatch } from "./coexist-batch.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals, type MobileApprovalOffer } from "./durable-approvals.js";
 import type { bindAutomation } from "./durable-automation.js";
+import type { ProjectToolSources } from "./managed-tool-bridge.js";
 
 /** 仅受信宿主可注入，Main 不引入 Pi、SQLite 或生产凭证。 */
 export interface DesktopDurableProject
@@ -39,6 +40,7 @@ export interface DesktopDurableProject
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
 	readonly knowledgeRecords?: KnowledgeRecords;
+	attachToolSources?(sources: ProjectToolSources): void;
 	readonly batchRecords?: Pick<CoexistBatch, "owns" | "lookup" | "read" | "signal">;
 	automation?: ReturnType<typeof bindAutomation>;
 	allowsTextInteraction?(family: string): boolean;

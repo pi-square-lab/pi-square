@@ -1,0 +1,143 @@
+import {
+	createDurableApprovalGate,
+	createOperationHost,
+	type DurablePeer,
+	type DurableProcessScope,
+	type DurableReply,
+	type HostConnection,
+	operationDigest,
+} from "@tengen/runtime-node/durable";
+import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
+import type { textScope } from "./text-binding.js";
+
+type Catalog = DurableReply<"tools.acquire">["tools"];
+
+export async function managedDynamic(binding: ReturnType<typeof textScope>, provision: boolean) {
+	const { dynamic, scope, directory, families, model } = binding;
+	if (!dynamic || !binding.desktopText || !families) throw new Error("Invalid dynamic project");
+	if (provision)
+		for (const id of families)
+			if (await isDurableFamilyReserved(directory, id)) throw new Error("Cannot reprovision tool receipts");
+	createOperationHost({
+		...scope,
+		directory,
+		provision,
+		epoch: 1,
+		currentEpoch: () => 1,
+		authorize: () => false,
+		async execute() {
+			throw new Error("Provisioning only");
+		},
+	}).close();
+	const approvals = createDurableApprovalGate(
+		(session, item) =>
+			session.revision === item.revision &&
+			/^desktop:[a-f0-9]{64}$/.test(item.target) &&
+			!!item.preview &&
+			operationDigest(JSON.parse(item.preview)) === item.digest,
+	);
+	return {
+		approvals,
+		attach(
+			epoch: number,
+			control: DurablePeer,
+			session: DurableProcessScope,
+		): HostConnection & { names(): string[] } {
+			let current: { turnId: string; tools: Catalog } | undefined;
+			const selected = (target: string) => current?.tools.find((t) => `desktop:${t.version}` === target);
+			const operations = createOperationHost({
+				...session,
+				directory,
+				epoch,
+				currentEpoch: () => (control.signal.aborted ? -1 : epoch),
+				signal: control.signal,
+				authorize: (key, action) =>
+					action === "start" ? !!selected(key.target) : /^desktop:[a-f0-9]{64}$/.test(key.target),
+				async approve(key, input, signal) {
+					const preview = JSON.stringify(input);
+					if (
+						!input ||
+						typeof input !== "object" ||
+						Array.isArray(input) ||
+						preview.length > 4096 ||
+						!selected(key.target)
+					)
+						return false;
+					return approvals.request(control, session, key, signal, preview);
+				},
+				async execute(key, input, signal) {
+					const tool = selected(key.target);
+					if (
+						!tool ||
+						!current ||
+						signal.aborted ||
+						!input ||
+						typeof input !== "object" ||
+						Array.isArray(input) ||
+						operationDigest(input) !== key.digest
+					)
+						return { status: "failed" };
+					// 只在操作占位、一次性参数审批及再次核验之后向原 Main 交付；失联不能推断未执行。
+					const turnId = current.turnId;
+					const cancel = () => {
+						void control.request("tools.cancel", { ...key, turnId }).catch(() => control.close());
+					};
+					signal.addEventListener("abort", cancel, { once: true });
+					try {
+						const result = await control.request(
+							"tools.invoke",
+							{
+								...key,
+								turnId,
+								name: tool.name,
+								version: tool.version,
+								input: Object.fromEntries(Object.entries(input)),
+							},
+							{ deadline: Date.now() + 120000 },
+						);
+						if (result.status === "succeeded") return result.output;
+						return { status: result.status === "unknown" ? "unknown" : "failed" };
+					} finally {
+						signal.removeEventListener("abort", cancel);
+					}
+				},
+			});
+			return {
+				names: () => current?.tools.map((t) => t.name) ?? [],
+				handlers: {
+					async "tools.bind"(request) {
+						if (
+							current ||
+							request.modelKey !== `${model.provider}/${model.id}` ||
+							request.revision !== session.revision
+						)
+							throw new Error("Invalid tool turn");
+						const active: { turnId: string; tools: Catalog } = { turnId: request.turnId, tools: [] };
+						current = active;
+						try {
+							const result = await control.request("tools.acquire", request);
+							if (current !== active || result.tools.some((t) => t.source !== dynamic))
+								throw new Error("Retired tool turn");
+							active.tools = result.tools;
+							return result;
+						} catch (error) {
+							// 未确认的领取不能复用同一通道；关停会触发 Main 释放旧租约。
+							control.close();
+							throw error;
+						}
+					},
+					async "tools.release"(request) {
+						if (current?.turnId !== request.turnId || request.revision !== session.revision)
+							return { accepted: false };
+						current = undefined;
+						return control.request("tools.retire", request);
+					},
+					"operation.start": ({ input, ...key }) => operations.start(key, input),
+					"operation.get": (key, ctx) => operations.get(key, ctx.signal),
+					"operation.cancel": (key) => operations.cancel(key),
+				},
+				close: () => operations.close(),
+			};
+		},
+	};
+}

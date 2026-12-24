@@ -5,7 +5,11 @@ import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { HistoryEntry, PromptAttachmentRef, SessionHistoryInfo } from "@tengen/runtime-core";
-import { type ConversationDocument, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+import {
+	type ConversationDocument,
+	projectConversationDocumentHistory,
+	selectConversationDocumentEntries,
+} from "@tengen/runtime-core/conversation";
 import { type DurableForkDirectory, verifyForks } from "../fork.js";
 import { type ProjectionPage, submissions } from "../projection.js";
 import { restoreProjection } from "../recovery.js";
@@ -501,9 +505,17 @@ async function historyWindow(
 	)[] = [];
 	let total = 0;
 	const onPage: ProjectionPage = (page) => {
-		// Durable 每页都是单条父链。按源条目保留身份：计时等元数据的公开历史行没有 entryId。
-		for (const source of page.entries) {
-			const rows = projectConversationDocumentHistory({ ...page, entries: [source], activeLeafId: source.id });
+		// 树中的兄弟选项需要整个文档，计时等没有 entryId 的自定义行则须保留原条目定位。
+		const messages = new Map(
+			projectConversationDocumentHistory(page).flatMap((row) =>
+				row.type === "message" ? [[row.entryId, row] as const] : [],
+			),
+		);
+		for (const source of selectConversationDocumentEntries(page)) {
+			const message = messages.get(source.id);
+			const rows = message
+				? [message]
+				: projectConversationDocumentHistory({ ...page, entries: [source], activeLeafId: source.id });
 			for (const row of rows) {
 				if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
 				const index = total++;

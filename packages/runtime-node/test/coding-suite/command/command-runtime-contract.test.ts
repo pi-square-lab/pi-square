@@ -371,6 +371,7 @@ describe("runtime command registration", () => {
 		}
 
 		expect(caught).toBeInstanceOf(CommandExecutionError);
+		expect(caught).toMatchObject({ exitCode: 1 });
 		expect((caught as Error).message).toBe("FAIL suite\n\nCommand exited with code 1");
 		expect((caught as CommandExecutionError).details).toMatchObject({
 			ansiOutput: "\u001b[31mFAIL suite\u001b[39m\n\nCommand exited with code 1",

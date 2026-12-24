@@ -50,7 +50,11 @@ export interface CommandToolExecutor {
 export class CommandExecutionError extends Error {
 	readonly details?: unknown;
 
-	constructor(message: string, details?: unknown) {
+	constructor(
+		message: string,
+		details?: unknown,
+		readonly exitCode?: number,
+	) {
 		super(message);
 		this.name = "CommandExecutionError";
 		this.details = details;

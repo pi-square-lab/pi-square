@@ -44,13 +44,18 @@ const createInput = readInput.extend({ content: text.min(1) });
 const editInput = readInput
 	.extend({ oldText: text.min(1), newText: text })
 	.refine(({ oldText, newText }) => oldText !== newText);
+const commandInput = z.strictObject({
+	command: text.min(1).refine((value) => !!value.trim()),
+	timeout: z.number().int().min(1).max(45),
+});
 const read = "read_project_file";
 const create = "create_project_file";
 export const editTool = "edit_project_file";
-const inputs = { [read]: readInput, [create]: createInput, [editTool]: editInput };
-const names = [read, create, editTool] as const;
+export const commandTool = "run_project_command";
+const inputs = { [read]: readInput, [create]: createInput, [editTool]: editInput, [commandTool]: commandInput };
+const names = [read, create, editTool, commandTool] as const;
 
-export function workspaceTools(identity: string, editable?: true) {
+export function workspaceTools(identity: string, editable?: true, command?: true) {
 	const tools = new Map<
 		string,
 		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
@@ -74,6 +79,18 @@ export function workspaceTools(identity: string, editable?: true) {
 				{ additionalProperties: false },
 			),
 		},
+		[commandTool]: {
+			label: "Run project command",
+			description:
+				"Run a foreground PowerShell command at the project root after individual approval. The Windows sandbox allows project writes, not network access. No background tasks. Timeout is in seconds (1–45); output is limited to 16 KiB. The complete JSON arguments must fit 4096 characters.",
+			inputSchema: Type.Object(
+				{
+					command: Type.String({ minLength: 1, maxLength: 4096 }),
+					timeout: Type.Integer({ minimum: 1, maximum: 45 }),
+				},
+				{ additionalProperties: false },
+			),
+		},
 		[editTool]: {
 			label: "Edit project file",
 			description:
@@ -89,7 +106,7 @@ export function workspaceTools(identity: string, editable?: true) {
 		},
 	};
 	for (const name of names) {
-		if (name === editTool && !editable) continue;
+		if ((name === editTool && !editable) || (name === commandTool && !command)) continue;
 		tools.set(name, {
 			target: `workspace:${name}:${identity}`,
 			definition: {
@@ -109,7 +126,15 @@ export function workspaceTools(identity: string, editable?: true) {
 export function workspaceApproval(
 	cwd: string,
 	item: { target: string; digest: string; preview?: string },
-): { toolName: string; path: string; content?: string; edit?: { oldText: string; newText: string } } | undefined {
+):
+	| {
+			toolName: string;
+			path: string;
+			content?: string;
+			edit?: { oldText: string; newText: string };
+			command?: z.infer<typeof commandInput>;
+	  }
+	| undefined {
 	if (!item.preview || item.preview.length > 4096) return;
 	try {
 		const input: unknown = JSON.parse(item.preview);
@@ -117,6 +142,7 @@ export function workspaceApproval(
 		const identity = workspaceIdentity(cwd);
 		for (const name of names) {
 			if (item.target !== `workspace:${name}:${identity}`) continue;
+			if (name === commandTool) return { toolName: name, path: ".", command: commandInput.parse(input) };
 			if (name === editTool) {
 				const { path, oldText, newText } = editInput.parse(input);
 				return { toolName: name, path, edit: { oldText, newText } };

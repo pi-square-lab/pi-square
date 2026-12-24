@@ -1,7 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { RuntimeHostSessionAssembly, SessionEvent } from "@tengen/runtime-core";
+import type { ConversationDocument, RuntimeHostSessionAssembly, SessionEvent } from "@tengen/runtime-core";
+import type { ConversationDocumentCommand } from "@tengen/runtime-core/conversation";
 
 export const leaseEntry = new URL(import.meta.url);
 export const scopeFor = (cwd: string, family: string) => ({
@@ -23,10 +24,19 @@ if (import.meta.main) {
 		"../../src/durable-session/index.js"
 	);
 	const { createAssistantMessage, createAssistantMessageEventStream } = await import("@tengen/ai");
-	const { createEmptyConversationDocument } = await import("@tengen/runtime-core");
+	const {
+		applyConversationDocumentCommand,
+		conversationDocumentEntry,
+		createEmptyConversationDocument,
+		extractConversationEntryText,
+	} = await import("@tengen/runtime-core/conversation");
 	await unregister();
 	const cwd = process.argv[2];
-	if (!cwd || dirname(cwd) !== dirname(import.meta.dirname) || !/^\.lease-[\w-]{6}$/.test(basename(cwd)))
+	const tree = process.argv[3] === "history";
+	const scratch = tree
+		? join(import.meta.dirname, "../../../../.tmp/tengen2/history-proxy")
+		: dirname(import.meta.dirname);
+	if (!cwd || dirname(cwd) !== scratch || !/^\.lease-[\w-]{6}$/.test(basename(cwd)))
 		throw new Error("Expected isolated lease fixture");
 	const root = scopeFor(cwd, "first");
 	const holdLock = process.argv[3] === "hold-lock";
@@ -107,7 +117,34 @@ if (import.meta.main) {
 								message: { role: "user", timestamp: index, content: `${index}:${"长🌊".repeat(87500)}` },
 							}))
 						: document.entries;
-				const history = { ...document, entries, activeLeafId: entries.at(-1)?.id ?? document.activeLeafId };
+				let history: ConversationDocument = {
+					...document,
+					entries,
+					activeLeafId: entries.at(-1)?.id ?? document.activeLeafId,
+				};
+				if (tree) {
+					// 先跨段，再分叉；活动叶不是数组末项。
+					history = {
+						...document,
+						activeLeafId: "original",
+						entries: ["root", "original", "other"].map((id, index) => ({
+							type: "message",
+							id,
+							parentId: index ? "root" : null,
+							timestamp: new Date(index).toISOString(),
+							message: {
+								role: "user",
+								timestamp: index,
+								content: ["a".repeat(524288), "长".repeat(50000), "other"][index],
+							},
+						})),
+					};
+				}
+				function commit(cmd: ConversationDocumentCommand) {
+					if (!tree) return unavailable();
+					history = applyConversationDocumentCommand(history, cmd).document;
+					return { leafId: history.activeLeafId };
+				}
 				let emit: ((event: SessionEvent) => void) | undefined;
 				const assembly = {
 					lifecycle: {
@@ -127,14 +164,35 @@ if (import.meta.main) {
 					configurationController: { setSteeringMode: unavailable, setFollowUpMode: unavailable },
 					executionController: { isBusy: () => false, reconfigure: unavailable },
 					historyController: {
-						navigateForEdit: unavailable,
-						switchBranch: unavailable,
-						appendBranchSummary: unavailable,
-						deleteMessage: unavailable,
-						replaceLastUserMessage: unavailable,
+						async navigateForEdit(entryId) {
+							const entry = conversationDocumentEntry(history, entryId);
+							commit({ type: "active_leaf.set", entryId: entry.parentId });
+							return { text: extractConversationEntryText(entry), cancelled: false };
+						},
+						async switchBranch(entryId) {
+							const { leafId } = commit({ type: "branch.select", entryId });
+							if (!leafId) return unavailable();
+							return { leafId };
+						},
+						async appendBranchSummary(parentId, summary, details, fromHook) {
+							const entryId = `summary-${history.revision}`;
+							commit({
+								type: "branch_summary.append",
+								entryId,
+								parentId,
+								summary,
+								details,
+								fromHook,
+								timestamp: new Date(3).toISOString(),
+							});
+							return { entryId };
+						},
+						deleteMessage: async (entryId) => commit({ type: "message.delete", entryId }),
+						replaceLastUserMessage: async (entryId) => commit({ type: "user_turn.replace", entryId }),
 						forkSession: unavailable,
 						setName: unavailable,
 					},
+					...(tree && family === "first" && { historyTree: true as const }),
 					historyReader: { readHistory: () => [] },
 					modelController: { selectModel: unavailable, setThinkingLevel: unavailable, refreshAuth: unavailable },
 					modelView: {
@@ -198,7 +256,7 @@ if (import.meta.main) {
 						stateReader: {
 							readMessages: () => [],
 							readState: () => ({
-								messageCount: entries.length,
+								messageCount: history.entries.length,
 								thinkingLevel: "off",
 								isStreaming: false,
 								contextPercent: null,
