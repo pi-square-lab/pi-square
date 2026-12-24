@@ -91,6 +91,28 @@ describe("CodingAgentTodoRuntime", () => {
 		expect(readConversationTodoItems({ ...sibling, activeLeafId: "legacy" })).toEqual(legacy);
 	});
 
+	it("显式清除等待用户操作落库，早先在途的工具快照不恢复旧列表", async () => {
+		let document = createEmptyConversationDocument({ sessionId: "one", createdAt: 1 });
+		const runtime = new CodingAgentTodoRuntime();
+		const updates: number[] = [];
+		runtime.initialize(document, {
+			async appendCustomEntry(entry) {
+				document = applyConversationDocumentCommand(document, { type: "custom.append", ...entry }).document;
+				runtime.onDocumentChanged(document);
+				updates.push(runtime.readItems().length);
+			},
+		});
+		await runtime.onSessionEvent({ type: "turn.started" } as never);
+		runtime.createMany(["first"]);
+		await runtime.flush();
+		expect(document.entries).toHaveLength(0);
+		expect(runtime.clear()).toBe(true);
+		await runtime.flush({ includeActive: true });
+		expect(updates).toEqual([0, 0]);
+		expect(readConversationTodoItems(document)).toEqual([]);
+		await runtime.dispose();
+	});
+
 	it("restores the latest snapshot from the selected branch", () => {
 		const runtime = new CodingAgentTodoRuntime();
 		const root = createEmptyConversationDocument({ sessionId: "session-1", createdAt: 1 });

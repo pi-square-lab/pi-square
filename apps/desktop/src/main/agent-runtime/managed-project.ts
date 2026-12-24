@@ -19,7 +19,7 @@ import {
 } from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
-import { CODING_AGENT_GOAL_BRIDGE } from "@tengen/coding-agent/session-extensions";
+import { CODING_AGENT_PROJECT_CONTROLS } from "@tengen/coding-agent/session-extensions";
 import { sha256Hex } from "@tengen/remote-control";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
@@ -466,7 +466,9 @@ export function createManagedDesktopProject(
 				resolveScope: binding.resolveScope,
 				leaseSignal: binding.leaseSignal,
 				sessionExtensions: ({ family }) =>
-					binding.hasProductContext(family) && canAccessDurable(family) ? CODING_AGENT_GOAL_BRIDGE : undefined,
+					binding.hasProductContext(family) && canAccessDurable(family)
+						? CODING_AGENT_PROJECT_CONTROLS
+						: undefined,
 				host: { entry: join(entries, "text-host.mjs"), args: binding.args },
 				worker: { entry: join(entries, "text-worker.mjs"), args: binding.args },
 				workerCount: options.workerCount,

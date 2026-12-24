@@ -7,7 +7,7 @@ import {
 } from "@tengen/coding-agent/composition";
 import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
-import { bindCodingAgentGoal } from "@tengen/coding-agent/session-extensions";
+import { bindCodingAgentProjectControls } from "@tengen/coding-agent/session-extensions";
 import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import {
 	PassthroughContextStrategy,
@@ -88,7 +88,7 @@ async function bindDynamicTools(
 			!owner.trim() ||
 			definitions.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
-			["subagent_master", "get_goal", "create_goal", "update_goal"].includes(name)
+			["subagent_master", "get_goal", "create_goal", "update_goal", "todo"].includes(name)
 		)
 			throw new Error("Invalid project tool declaration");
 		const target = `desktop:${version}`;
@@ -170,9 +170,9 @@ export function projectWorker(
 		reservedOutputTokens: selected.maxTokens,
 	});
 	const modelKey = `${model.provider}/${model.id}`;
-	let goal: ReturnType<typeof bindCodingAgentGoal> | undefined;
+	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
 	const product = createDurableProductRuntime({
-		internalInput: options.productContext ? { resolve: async () => goal?.start() } : undefined,
+		internalInput: options.productContext ? { resolve: async () => controls?.start() } : undefined,
 		directory,
 		revision,
 		attachControl: options.attachControl,
@@ -187,9 +187,9 @@ export function projectWorker(
 		bindProduct({ acquireTurn, modelRuntime, extensionHost }): DurableProduct {
 			if (options.productContext) {
 				if (!extensionHost) throw new Error("Missing product extensions");
-				goal = bindCodingAgentGoal(extensionHost);
+				controls = bindCodingAgentProjectControls(extensionHost);
 			}
-			const goalTools = new Map(goal?.tools.map((tool) => [tool.name, tool]));
+			const controlTools = new Map(controls?.tools.map((tool) => [tool.name, tool]));
 			return {
 				acceptsPrompt(input) {
 					if (selectable && (!input.modelKey || !catalog.has(input.modelKey))) return false;
@@ -221,7 +221,7 @@ export function projectWorker(
 							request: { payload: {}, displayText: "", model: { key: reference.model } },
 						}),
 						isolateInput: true,
-						catalog: [...definitions.values(), ...goalTools.values()],
+						catalog: [...definitions.values(), ...controlTools.values()],
 						snapshot: {
 							id: revision,
 							...budget(selected),
@@ -277,7 +277,7 @@ export function projectWorker(
 											!signal.aborted &&
 											call.sessionId === sessionId &&
 											call.turnId === turnId &&
-											(bound.targets.has(call.toolName) || goalTools.has(call.toolName)) &&
+											(bound.targets.has(call.toolName) || controlTools.has(call.toolName)) &&
 											lease.snapshot.toolPolicy.authorize(call, signal)
 										);
 									},
@@ -315,7 +315,7 @@ export function projectWorker(
 						return {
 							isolateInput: !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
 							modelBinding: lease.modelBinding,
-							catalog: [...turnTools.values(), ...goalTools.values()],
+							catalog: [...turnTools.values(), ...controlTools.values()],
 							operationTools: bound?.operationTools,
 							async authorizeOperation(selected, input, signal, target) {
 								if (bound)
@@ -331,12 +331,12 @@ export function projectWorker(
 							},
 							snapshot: {
 								...lease.snapshot,
-								tools: bound?.definitions ?? lease.snapshot.tools,
+								tools: bound ? new Map([...lease.snapshot.tools, ...bound.definitions]) : lease.snapshot.tools,
 								toolPolicy,
 								...budget(selected),
 								id: claim ? `unattended:${claim.digest}` : id,
 								inputRequestPreparer: files ? files.prepare(preparer) : preparer,
-								...goal?.bindTurn(lease.snapshot),
+								...controls?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {
 										const frame = await composer.compose(context);
@@ -356,9 +356,9 @@ export function projectWorker(
 										for (const name of frame.tools.keys()) {
 											const original = turnTools.get(name);
 											if (original) visible.set(name, original);
-											else if (goalTools.has(name)) visible.set(name, frame.tools.get(name)!);
+											else if (controlTools.has(name)) visible.set(name, frame.tools.get(name)!);
 										}
-										return { instructions: goal ? frame.instructions : modeInstructions, tools: visible };
+										return { instructions: controls ? frame.instructions : modeInstructions, tools: visible };
 									},
 								},
 								manualCompactionStrategy: undefined,
@@ -414,7 +414,10 @@ export function projectWorker(
 						contextFiles: projectContextFiles(cwd, options.productContext),
 					}),
 					hookConfigLayers: [],
-					activation: { mode: "explicit", toolNames: [...definitions.keys()] },
+					activation: {
+						mode: "explicit",
+						toolNames: [...definitions.keys(), ...(options.productContext ? ["todo"] : [])],
+					},
 					generateCompaction: unavailable,
 					createToolEnvironment: () => ({ registrations: [], dispose() {} }),
 					createSessionExecutionEnvironment: () => ({
@@ -447,7 +450,7 @@ export function projectWorker(
 					})),
 				}),
 			});
-			return goal ? { ...assembly, extensionHost: goal.endpoints } : assembly;
+			return controls ? { ...assembly, extensionHost: controls.endpoints } : assembly;
 		},
 		async dispose() {
 			await (await composition)?.dispose();

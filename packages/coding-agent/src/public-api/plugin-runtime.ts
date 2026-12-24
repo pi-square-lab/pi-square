@@ -35,3 +35,4 @@ export type {
 	SystemPromptOperation,
 } from "../model-context/prompt-document.js";
 export { toPluginConversation } from "../plugins/runtime/run-orchestrator.js";
+export { projectPluginToolResult } from "../plugins/runtime/tool-runtime.js";

@@ -19,7 +19,7 @@ import type { DurableSession } from "./session.js";
 
 type Key = { operationId: string; taskId: string; callId: string; target: string; digest: string };
 export type OperationKey = Key;
-export type Receipt = { operationId: string; status: string; output?: string };
+export type Receipt = { operationId: string; status: string; output?: string; display?: Record<string, JsonValue> };
 /** 不接受任意工具执行函数。该端口只能接到已持久登记并能按原身份查询的 Host。 */
 export interface DurableOperations {
 	readonly subject: string;
@@ -262,6 +262,15 @@ export function managedOperations(
 						product?.check();
 						signal.throwIfAborted();
 						const output = [...(projected?.content ?? raw.content)];
+						// 只有本轮已绑定的动态操作可携带带外展示信息，且不允许覆盖核账字段。
+						if (
+							result.display !== undefined &&
+							(raw.isError ||
+								!product?.operationTools.some((item) => item.target === target) ||
+								!object(result.display) ||
+								!isJsonValue(result.display))
+						)
+							throw new Error("Invalid operation display");
 						if (
 							plugin &&
 							(!projected ||
@@ -274,6 +283,7 @@ export function managedOperations(
 							output,
 							isError: raw.isError || projected?.isError === true,
 							details: {
+								...result.display,
 								operationId: key.operationId,
 								status: result.status,
 								digest: key.digest,

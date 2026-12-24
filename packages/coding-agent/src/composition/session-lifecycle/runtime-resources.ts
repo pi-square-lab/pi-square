@@ -11,7 +11,6 @@ import {
 	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
 	type CodingAgentAskUserQuestionExtensionRuntime,
 } from "../../features/ask-user-question/index.js";
-import { registerGoalOwner } from "../../features/goal/managed-goal.js";
 import type { CodingAgentSessionConfigurationState } from "../../host/session-configuration/configuration-state.js";
 import type { CodingAgentMemoryRolloverRuntime } from "../../memory/index.js";
 import type { CodingAgentPluginConfigurationRuntime } from "../../plugins/runtime/plugin-configuration-runtime.js";
@@ -28,6 +27,7 @@ import type { TurnFileChangesParticipant } from "../../sessions/turn-changes/tur
 import type { CodingAgentSubagentRuntime } from "../subagent/runtime.js";
 import type { CodingToolsRuntimeComposition } from "../tool-surface/runtime-tools-composition.js";
 import type { CodingAgentTurnCapabilitySessionAssembly } from "../turn/capability-session-assembly.js";
+import { registerProjectControlOwner } from "./managed-project-controls.js";
 
 export interface CodingAgentSessionConversationResources {
 	readonly repository: RuntimeResources["repository"];
@@ -95,7 +95,7 @@ export function createCodingAgentSessionRuntimeResources(
 		endpoints: options.sessionExtensions,
 		readInitialObservations: () => options.sessionExtensions.readInitialObservations(),
 	});
-	registerGoalOwner(extensionHost, options.sessionExtensions.services);
+	registerProjectControlOwner(extensionHost, options.sessionExtensions.services);
 	return {
 		sessionId: options.session.initialSessionId,
 		repository: options.conversation.repository,

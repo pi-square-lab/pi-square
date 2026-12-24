@@ -299,9 +299,9 @@ export class CodingAgentPluginToolRuntime {
 		} else {
 			runOrchestrator.commitToolEffects(request.turnId, current.pluginId, result.effects);
 		}
-		const { cards, rest } = liftPluginToolCards(result.value);
+		const { cards, rest, text } = projectPluginToolResult(result.value);
 		return {
-			content: [{ type: "text", text: formatPluginToolResult(rest) }],
+			content: [{ type: "text", text }],
 			details: {
 				pluginId: current.pluginId,
 				toolId: current.id,
@@ -379,6 +379,11 @@ export function stripMdIntroParameter(params: unknown): unknown {
 	if (!(MD_INTRO_PARAM in params)) return params;
 	const { [MD_INTRO_PARAM]: _dropped, ...rest } = params;
 	return rest;
+}
+
+export function projectPluginToolResult(result: unknown) {
+	const { cards, rest } = liftPluginToolCards(result);
+	return { cards, rest, text: formatPluginToolResult(rest) };
 }
 
 function liftPluginToolCards(result: unknown): { readonly cards?: unknown[]; readonly rest: unknown } {

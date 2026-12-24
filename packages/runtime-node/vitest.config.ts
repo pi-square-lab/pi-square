@@ -55,6 +55,9 @@ export default defineConfig({
 			"@tengen/runtime-core/sandbox": fileURLToPath(
 				new URL("../runtime-core/src/sandbox/index.ts", import.meta.url),
 			),
+			"@tengen/runtime-core/session-extensions": fileURLToPath(
+				new URL("../runtime-core/src/session-extensions/index.ts", import.meta.url),
+			),
 			"@tengen/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
 		},
 	},

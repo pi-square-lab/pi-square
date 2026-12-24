@@ -2,11 +2,12 @@ import { join } from "node:path";
 import type { StreamFunction } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
-import { CODING_AGENT_GOAL_BRIDGE } from "@tengen/coding-agent/session-extensions";
+import { CODING_AGENT_PROJECT_CONTROLS } from "@tengen/coding-agent/session-extensions";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
 import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
 import {
 	type DurablePeer,
+	type DurableReply,
 	operationDigest,
 	readDurableWorkerInput,
 	serveDurableWorker,
@@ -18,6 +19,7 @@ import {
 	type DurableOperations,
 	type DurableProductLease,
 } from "@tengen/runtime-pi-durable";
+import { z } from "zod";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { mcpDefinition } from "./mcp-binding.js";
@@ -110,6 +112,22 @@ function interactivePreparer(material: SkillMaterial, host: DurablePeer): Runtim
 	};
 }
 
+const pluginResult = z.strictObject({
+	version: z.literal(1),
+	text: z.string(),
+	cards: z
+		.array(
+			z.strictObject({
+				type: z.string().min(1),
+				key: z.string().optional(),
+				payload: z.json().optional(),
+				title: z.string().optional(),
+				icon: z.string().optional(),
+			}),
+		)
+		.optional(),
+});
+
 type ManagedBinding = (ReturnType<typeof managedScope> & { directory: string }) | ReturnType<typeof textScope>;
 
 function serve(binding: ManagedBinding, batch?: ReturnType<typeof readBatchMaterials>) {
@@ -139,7 +157,7 @@ export function createManagedWorker(
 	return {
 		resolveScope,
 		sessionExtensions: ({ family }) =>
-			text?.productDigest && projectMode(text, family)?.historyTree ? CODING_AGENT_GOAL_BRIDGE : undefined,
+			text?.productDigest && projectMode(text, family)?.historyTree ? CODING_AGENT_PROJECT_CONTROLS : undefined,
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
@@ -156,6 +174,10 @@ export function createManagedWorker(
 					messages: context.messages.map((message) => {
 						if (message.role === "assistant")
 							return { ...message, content: message.content.filter((part) => part.type !== "thinking") };
+						if (message.role === "toolResult" && text?.dynamic === "plugin") {
+							const { details: _display, ...visible } = message;
+							return visible;
+						}
 						if (message.role !== "user" || !text?.workspaceDigest) return message;
 						const content =
 							typeof message.content === "string"
@@ -176,6 +198,19 @@ export function createManagedWorker(
 			};
 			// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
 			const maxQueueBytes = 3 * 1024 * 1024;
+			const project = projectMode(text, scope.family);
+			const receipt = (result: DurableReply<"operation.start">) => {
+				if (
+					!text?.productDigest ||
+					!project?.historyTree ||
+					text.dynamic !== "plugin" ||
+					result.status !== "succeeded"
+				)
+					return result;
+				if (!result.output || Buffer.byteLength(result.output) > 16384) throw new Error("Invalid plugin result");
+				const { text: output, cards } = pluginResult.parse(JSON.parse(result.output));
+				return { ...result, output, ...(cards?.length && { display: { cards } }) };
+			};
 			const operations: DurableOperations | undefined =
 				tools.size || text?.dynamic
 					? {
@@ -188,8 +223,10 @@ export function createManagedWorker(
 								stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
 							})),
 							start: (key, input) =>
-								host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
-							get: (key) => host.request("operation.get", key),
+								host
+									.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 })
+									.then(receipt),
+							get: (key) => host.request("operation.get", key).then(receipt),
 							cancel: (key) => host.request("operation.cancel", key),
 							wait:
 								text?.contentTarget || text?.remoteTarget
@@ -197,7 +234,6 @@ export function createManagedWorker(
 									: undefined,
 						}
 					: undefined;
-			const project = projectMode(text, scope.family);
 			if (text?.desktopText && instructions)
 				return projectWorker(scope, host, {
 					directory,

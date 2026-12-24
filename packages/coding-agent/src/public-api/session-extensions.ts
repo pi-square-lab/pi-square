@@ -11,6 +11,10 @@ export {
 	type AgentConfigurationUpdate,
 } from "../agent-configuration/session-configuration-contract.js";
 export {
+	bindCodingAgentProjectControls,
+	CODING_AGENT_PROJECT_CONTROLS,
+} from "../composition/session-lifecycle/managed-project-controls.js";
+export {
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
 	readCodingAgentSubagentsObservation,
 } from "../composition/subagent/subagent-session-extension-contract.js";
@@ -48,7 +52,6 @@ export {
 	isCodingAgentGoalStatus,
 	readCodingAgentGoalObservation,
 } from "../features/goal/index.js";
-export { bindCodingAgentGoal, CODING_AGENT_GOAL_BRIDGE } from "../features/goal/managed-goal.js";
 export {
 	type CodingAgentPermissionMode,
 	type CodingAgentPlan,

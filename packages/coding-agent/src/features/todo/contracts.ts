@@ -30,7 +30,8 @@ export interface CodingAgentTodoRuntime extends RuntimeDocumentParticipant {
 	/** 订阅 Todo 变更，供宿主把状态实时广播给 UI。返回退订函数。 */
 	subscribe(listener: TodoUpdateListener): () => void;
 	initializeTodoItems(contents: readonly string[], lockSource?: TodoLockSource): void;
-	flush(): Promise<void>;
+	/** 仅显式用户控制可要求立即结算；普通工具须等待 toolResult。 */
+	flush(options?: { includeActive: true }): Promise<void>;
 	dispose(): Promise<void>;
 }
 

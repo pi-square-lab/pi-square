@@ -1,6 +1,6 @@
 import type { Message } from "@tengen/ai";
 import type { CliTextOptions } from "@tengen/cli-host/durable/text-binding";
-import { toPluginConversation } from "@tengen/coding-agent/plugin-runtime";
+import { projectPluginToolResult, toPluginConversation } from "@tengen/coding-agent/plugin-runtime";
 import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
 import {
 	type DurableApproval,
@@ -27,15 +27,17 @@ export interface ProjectToolSources {
 	plugins(): Omit<NonNullable<ManagedToolLeaseOptions["plugins"]>, "context">;
 }
 
-// 短文本通道不能确认已经派发但仍需接收卡片、效果或异步结果的操作。
-function outcome(operationId: string, result: ManagedToolOutcome): DurableReply<"tools.invoke"> {
+// 只有同版项目组合根理解带外卡片；旧文本路径不能把它当正文或省略后报成功。
+function outcome(operationId: string, result: ManagedToolOutcome, structured: boolean): DurableReply<"tools.invoke"> {
 	if (result.status !== "succeeded") return { operationId, status: result.status };
 	let output: string | undefined;
 	if (result.source === "plugin") {
 		if (!result.result.effects.length) {
 			const value = result.result.value;
 			if (value !== undefined) operationDigest(value);
-			output = typeof value === "string" ? value : JSON.stringify(value ?? null);
+			const { cards, text, rest } = projectPluginToolResult(value);
+			if (structured) output = JSON.stringify({ version: 1, text, cards });
+			else if (!cards?.length) output = typeof rest === "string" ? rest : JSON.stringify(rest ?? null);
 		}
 	} else if (result.result.content.length && result.result.content.every((block) => block.type === "text")) {
 		output = result.result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
@@ -252,6 +254,7 @@ export function managedToolBridge(options: {
 						input,
 						signal: AbortSignal.any([context.signal, controller.signal]),
 					}),
+					options.allowMessages(context.family),
 				);
 			} finally {
 				active.running.delete(operationId);

@@ -3,6 +3,11 @@ import { join } from "node:path";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
+import {
+	CODING_AGENT_TODO_CLEAR,
+	CODING_AGENT_TODO_READ,
+	readCodingAgentTodoObservation,
+} from "@tengen/coding-agent/session-extensions";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@tengen/ssh-transport";
@@ -1374,6 +1379,39 @@ it.each(["审批中", "已派发"])(
 	30000,
 );
 
+it("项目任务清单经原工具更新和观察，跨进程重开后可清除", async () => {
+	const { open, tools, calls } = await projectWindow("text", "project-todo");
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	const first = await open();
+	const id = first.sessionId;
+	const updates: unknown[] = [];
+	const unsubscribe = first.runtime.subscribe(id, (event) => {
+		const items = readCodingAgentTodoObservation(event);
+		if (items) updates.push(items);
+	});
+	tools.set(1, { name: "todo", input: { action: "create", items: ["collect", "verify"], description: "计划" } });
+	tools.set(2, { name: "todo", input: { action: "update", id: 1, status: "done", description: "完成首项" } });
+	await first.send(input("organize"));
+	expect(calls[2]).toContain("collect");
+	const list = [
+		{ id: 1, content: "collect", status: "done" },
+		{ id: 2, content: "verify", status: "pending" },
+	];
+	expect(updates).toContainEqual(list);
+	unsubscribe();
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_TODO_READ, undefined)).toEqual(list);
+	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_TODO_CLEAR, undefined)).toBe(true);
+	await next.runtime.close();
+	const final = await open(first.sessionPath);
+	expect(await final.runtime.invokeSessionExtension(id, CODING_AGENT_TODO_READ, undefined)).toEqual([]);
+	expect(calls).toHaveLength(3);
+}, 30000);
+
 it("插件声明需要会话文本时仅在独立授权和本次批准后获得活动支线", async () => {
 	const { open, tools, calls, approvals } = await projectWindow("plugin", "plugin-context");
 	const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
@@ -1398,7 +1436,10 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	});
 	source.setToolInvoker(async (request) => {
 		received.push(request.conversation);
-		return { value: "matched", effects: [] };
+		return {
+			value: { text: "matched", cards: [{ type: "sample:result", payload: { key: "private-card-only" } }] },
+			effects: [],
+		};
 	});
 	onTestFinished(() => {
 		external.productContext = 1;
@@ -1422,9 +1463,21 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	expect(JSON.stringify(received)).toContain("current");
 	expect(JSON.stringify(received)).not.toMatch(/discarded|not shared|private-handler/);
 	expect(calls[3]).toContain("matched");
+	expect(calls[3]).not.toContain("private-card-only");
+	const card = { type: "sample:result", payload: { key: "private-card-only" } };
+	expect(full.runtime.getMessages(full.sessionId)).toContainEqual(
+		expect.objectContaining({ role: "toolResult", details: expect.objectContaining({ cards: [card] }) }),
+	);
 	tools.set(5, { name, input: {} });
 	await full.send(input("rejected"));
 	expect(approvals).toHaveLength(2);
+	await full.runtime.close();
+	const restored = await open(full.sessionPath);
+	expect(restored.runtime.getMessages(restored.sessionId)).toContainEqual(
+		expect.objectContaining({ role: "toolResult", details: expect.objectContaining({ cards: [card] }) }),
+	);
+	await restored.send(input("again"));
+	expect(calls.slice(3).some((call) => call.includes("private-card-only"))).toBe(false);
 	expect(received).toHaveLength(1);
 }, 45000);
 

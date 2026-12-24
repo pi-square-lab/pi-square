@@ -33,6 +33,7 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	private latestPersistence: Promise<void> = Promise.resolve();
 	private readonly pendingSnapshots: TodoSnapshotEnvelope[] = [];
 	private activeTurn = false;
+	private writing = 0;
 	private restoring = false;
 	private disposed = false;
 
@@ -99,7 +100,7 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 	onDocumentChanged(document: ConversationDocument): void {
 		// Turn 内的改动要等 toolResult 或 Turn 结束才落盘；此时 Document 里还是旧快照，
 		// 直接回灌会把尚未持久化的本地状态改回去（例如续跑提醒反复复活已完成的 Todo）。
-		if (this.pendingSnapshots.length > 0) return;
+		if (this.pendingSnapshots.length > 0 || this.writing) return;
 		const snapshot = latestTodoSnapshot(document);
 		this.restore(snapshot ?? []);
 	}
@@ -121,8 +122,8 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 		}
 	}
 
-	async flush(): Promise<void> {
-		if (!this.activeTurn) this.schedulePendingSnapshots();
+	async flush(options?: { includeActive: true }): Promise<void> {
+		if (!this.activeTurn || options?.includeActive) this.schedulePendingSnapshots();
 		await this.latestPersistence;
 	}
 
@@ -147,14 +148,19 @@ export class CodingAgentTodoRuntime implements CodingAgentTodoRuntimePort {
 		const context = this.documentContext;
 		if (!context) return;
 		for (const snapshot of this.pendingSnapshots.splice(0)) {
-			const operation = this.persistenceTail.then(() =>
-				context.appendCustomEntry({
-					entryId: this.createEntryId(),
-					customType: TODO_SNAPSHOT_TYPE,
-					data: snapshot,
-					timestamp: new Date(this.now()).toISOString(),
-				}),
-			);
+			this.writing++;
+			const operation = this.persistenceTail
+				.then(() =>
+					context.appendCustomEntry({
+						entryId: this.createEntryId(),
+						customType: TODO_SNAPSHOT_TYPE,
+						data: snapshot,
+						timestamp: new Date(this.now()).toISOString(),
+					}),
+				)
+				.finally(() => {
+					this.writing--;
+				});
 			this.latestPersistence = operation;
 			this.persistenceTail = operation.catch(() => undefined);
 		}

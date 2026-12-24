@@ -1022,7 +1022,7 @@ export function assertTextContext(
 	const full = !!binding?.productDigest && !!project?.historyTree;
 	const expected = project?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
 	const permitted = (name: string) =>
-		(full && (name === "get_goal" || name === "update_goal")) ||
+		(full && (name === "get_goal" || name === "update_goal" || name === "todo")) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||

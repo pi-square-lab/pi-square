@@ -64,7 +64,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 - 仅新族将上述输入和 Pi `onYield` 续跑保留为无正文、无用户角色的透明树锚点；模型上下文仍按分支选取原始消息。用户同文或同名 metadata 不改变来源。原生续跑仍在同一 Run 内，Pi 会清零轮次计数；产品须在 `continuationPolicy.collect` 对每次可续跑回答核对预算、进展及当前授权，不得等 `turn.completed` 或把审计当成已提交事实。
 
 - `historyTree: true` 必须由受信组合根在新建时指定，重开保持一致。编辑定位、切支、逻辑删除、替换最后一个用户轮次和分支摘要在原库追加 `tengen.history` v1，不修改原提交身份。已改树的离线窗口先完整重放再按活动支线裁剪，不能使用旧物理前缀独立 Fork。详见[历史决策](../../docs/adr/durable-agent-host-core.md)。
-- `DurableProductLease.operationTools` 只补充本轮的受管物理工具；`operations` 必需，固定 `tools` 可为空。本轮声明、参数、目标和产品策略要配对，不能覆盖同名固定工具。动态版本进入本轮指纹，不修改旧静态指纹。未决操作或已过期的失败轮不能用同名新租约恢复。
+- `DurableProductLease.operationTools` 只补充本轮的受管物理工具；`operations` 必需，固定 `tools` 可为空。本轮声明、参数、目标和产品策略要配对，不能覆盖同名固定工具。动态版本进入本轮指纹，不修改旧静态指纹。成功的动态收据可由受信绑定附加经验证的 JSON `display`，写入原工具结果的 `details`，不覆盖物理身份或进入模型正文。未决操作或已过期的失败轮不能用同名新租约恢复。
 
 ## 验证
 
