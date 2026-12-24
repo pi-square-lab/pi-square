@@ -14,6 +14,7 @@ import {
 import { controls, inspectInbox, owner, receipt } from "./admission.js";
 import { preflightChildren } from "./children/index.js";
 import { verifyForks } from "./fork.js";
+import { isInputMetadata } from "./input.js";
 import type { DurableHostBinding } from "./ports.js";
 import { ProductTurn, turnBinding } from "./product.js";
 import { Projection, type ProjectionPage, submissions, turn } from "./projection.js";
@@ -169,10 +170,15 @@ export async function verifyRecovery(
 				throw new Error("Unknown queued operation");
 			const proof = await tx.doc(receipt, root.id, record.requestId, null);
 			if (proof.id !== item.id || !proof.digest) throw new Error("Missing Durable fingerprint");
+			const data = item.entry?.data === undefined ? {} : item.entry.data;
+			if (!isInputMetadata(data) || (data.modelKey !== undefined) !== !!state.modelInputs?.[String(item.id)])
+				throw new Error("Invalid queued model binding");
 		}
 		if (state.barrier) await reconcileBarrier(tx, root);
 		// 重开不自动执行待消费的用户效果。仅显式 resumeQueue 可以解除冻结。
 		if (pending.length || state.compact || state.withdrawing) state.paused = true;
+		if (state.withdrawing && state.modelInputs && !inbox.items.some((item) => item.id === state.withdrawing))
+			delete state.modelInputs[String(state.withdrawing)];
 		delete state.withdrawing;
 	}, ctx);
 }

@@ -11,8 +11,12 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
+import { issueProjectFamily, matchesProjectFamily } from "./project-family.js";
+import { boundFileDigest, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
+
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
+export { boundFileDigest, workspaceApproval, workspacePath } from "./workspace-tools.js";
 
 const id = z
 	.string()
@@ -83,12 +87,6 @@ export const projectContent = z.strictObject({
 		),
 });
 
-// 审批和重开都要绑定到原目录对象，而不只校验同名路径。
-export function boundFileDigest(cwd: string, file: string) {
-	const root = lstatSync(cwd, { bigint: true });
-	if (!root.isDirectory() || !root.ino || realpathSync.native(cwd) !== cwd) throw new Error("Invalid project root");
-	return hash([cwd, file, String(root.dev), String(root.ino), String(root.birthtimeNs)]);
-}
 export function projectCreateTarget(cwd: string, file: string) {
 	return `file:create:${boundFileDigest(cwd, file)}`;
 }
@@ -129,6 +127,28 @@ export function automationIdentity(input: unknown) {
 
 const price = z.number().nonnegative();
 const rates = z.strictObject({ input: price, output: price, cacheRead: price, cacheWrite: price });
+const modelOption = z
+	.strictObject({
+		id,
+		cost: rates,
+		contextWindow: z.number().int().positive(),
+		maxTokens: z.number().int().positive(),
+	})
+	.refine((m) => m.maxTokens < m.contextWindow);
+
+// 子进程不从可选模型继承地址、凭据或请求头，只接收与默认模型共用传输策略的声明。
+export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
+	if (
+		base.provider !== candidate.provider ||
+		base.baseUrl !== candidate.baseUrl ||
+		base.id === candidate.id ||
+		!isTextModel(candidate) ||
+		candidate.provider.length + candidate.id.length >= 256
+	)
+		return;
+	const { id, cost, contextWindow, maxTokens } = candidate;
+	return modelOption.safeParse({ id, cost, contextWindow, maxTokens }).data;
+}
 const skillPrompt = z.strictObject({
 	// 发现器对旧名称仅告警。这里验证可无损嵌入技能块的引用，大小由整个私有信封约束。
 	name: z
@@ -186,6 +206,12 @@ const descriptor = z
 		revision: id,
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
+		projectFamilies: z.literal(true).optional(),
+		workspaceEdit: z.literal(true).optional(),
+		workspaceDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		imTarget: z
 			.string()
 			.regex(/^im:attachment:[a-f0-9]{64}$/)
@@ -212,6 +238,7 @@ const descriptor = z
 			.optional(),
 		provider: id,
 		modelId: id,
+		additionalModels: z.array(modelOption).min(1).max(32).optional(),
 		cost: rates,
 		batchDigest: z
 			.string()
@@ -229,6 +256,10 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.additionalModels ||
+				((d.projectFamilies || d.workspaceDigest) &&
+					d.additionalModels.every((m) => d.provider.length + m.id.length < 256) &&
+					new Set([d.modelId, ...d.additionalModels.map((m) => m.id)]).size === d.additionalModels.length + 1)) &&
 			(d.remoteTarget
 				? !!d.desktopText &&
 					remoteRoot.safeParse(d.cwd).success &&
@@ -237,6 +268,10 @@ const descriptor = z
 					!d.mcpTarget
 				: !d.cwd.startsWith("ssh://")) &&
 			(!d.contentTarget || (!!d.desktopText && !d.mcpTarget)) &&
+			(!d.workspaceEdit || !!d.workspaceDigest) &&
+			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
+			(!d.projectFamilies ||
+				(!!d.desktopText && !d.workspaceDigest && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.imTarget ||
 				(d.families.length === 1 &&
 					!d.instructionDigest &&
@@ -299,7 +334,10 @@ export function textBinding(
 	options: CliTextOptions & {
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
+		readonly additionalModels?: readonly Model<Api>[];
+		readonly projectFamilies?: true;
 		readonly desktopMcp?: McpGrant;
+		readonly desktopWorkspace?: { provision: boolean; edit?: true };
 		readonly desktopContent?: { version: string; provision: boolean };
 		readonly desktopRemote?: { provision: boolean };
 		readonly imDelivery?: { target: string; provision: boolean };
@@ -347,12 +385,27 @@ export function textBinding(
 	const mcp = options.desktopMcp && mcpGrant.parse(options.desktopMcp);
 	if (mcp && !desktopInstructions) throw new Error("Expected a desktop MCP binding");
 	const declaration = mcp && declareMcp(mcp);
+	const workspace =
+		options.desktopWorkspace === undefined
+			? undefined
+			: z.strictObject({ provision: z.boolean(), edit: z.literal(true).optional() }).parse(options.desktopWorkspace);
+	if (workspace && (!desktopInstructions || mcp || remote || content || im || options.executionMode !== "sandbox"))
+		throw new Error("Invalid workspace capabilities");
+	const workspaceDigest = workspace && workspaceIdentity(scope.cwd);
+	const additionalModels = options.additionalModels?.map((candidate) => {
+		const entry = projectModelOption(model, candidate);
+		if (!entry) throw new Error("Invalid project model");
+		return entry;
+	});
 	const leases = new Map(options.leases);
-	const canAccessDurable = (id: string) => leases.get(id)?.aborted === false;
+	// 按需分配只适用于共用同一项目撤权信号的窗口；逐族租约绝不扩为项目许可。
+	const projectLease = options.projectFamilies ? leases.get(scope.family) : undefined;
+	if (options.projectFamilies && (!projectLease || [...leases.values()].some((signal) => signal !== projectLease)))
+		throw new Error("Expected one desktop project lease");
 	const { provider, id: modelId, baseUrl, contextWindow, maxTokens } = model;
 	if (
 		!leases.has(scope.family) ||
-		![...leases.keys()].some(canAccessDurable) ||
+		![...leases.values()].some((signal) => !signal.aborted) ||
 		!scope.subject.trim() ||
 		!scope.revision.trim() ||
 		!isAbsolute(options.entries) ||
@@ -460,6 +513,9 @@ export function textBinding(
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
+		...(workspaceDigest ? ["desktop-workspace-v1", workspaceDigest] : []),
+		...(workspace?.edit ? ["desktop-workspace-edit-v1"] : []),
+		...(additionalModels ? ["desktop-models-v1", hash(additionalModels)] : []),
 		...(im ? [im.target] : []),
 		...(target ? [target] : []),
 		...(listing ? [listing] : []),
@@ -475,6 +531,10 @@ export function textBinding(
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
+		projectFamilies: options.projectFamilies,
+		additionalModels,
+		workspaceDigest,
+		workspaceEdit: workspace?.edit,
 		imTarget: im?.target,
 		contentTarget: target,
 		remoteTarget: listing,
@@ -506,13 +566,26 @@ export function textBinding(
 	assertDirectory(parent);
 	const args = [JSON.stringify(binding)];
 	const { scope: root, resolveScope } = project(binding);
+	const signalFor = (family: string) =>
+		leases.get(family) ?? (projectLease && resolveScope(family) ? projectLease : undefined);
+	const canAccessDurable = (family: string) => signalFor(family)?.aborted === false;
 	function requireLease(family: string) {
-		const signal = leases.get(family);
+		const signal = signalFor(family);
 		if (!signal || signal.aborted) throw new Error("CLI session authorization unavailable");
 		return signal;
 	}
 	return {
 		scope: root,
+		modelKeys: binding.additionalModels && [
+			`${provider}/${modelId}`,
+			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
+		],
+		issueFamily: projectLease
+			? () => {
+					projectLease.throwIfAborted();
+					return issueProjectFamily(root);
+				}
+			: undefined,
 		outputs,
 		inputs,
 		// 旧单文件调用方仍可取原目标；多项不能被静默折成首项。
@@ -553,6 +626,7 @@ export function textBinding(
 					knowledge: plan,
 					imProvision: im?.provision && epoch === 1,
 					pageProvision: (content ?? remote)?.provision && epoch === 1,
+					workspaceProvision: workspace?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
@@ -621,19 +695,30 @@ function project(d: z.infer<typeof descriptor>) {
 		scope,
 		directory,
 		model,
+		...(d.additionalModels && {
+			additionalModels: d.additionalModels.map((m) => ({
+				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens),
+				cost: m.cost,
+			})),
+		}),
 		readTargets: d.readTargets,
 		...(d.imTarget && { imTarget: d.imTarget }),
 		...(d.contentTarget && { contentTarget: d.contentTarget, families: d.families }),
 		...(d.remoteTarget && { remoteTarget: d.remoteTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
+		...(d.workspaceDigest && { workspaceDigest: d.workspaceDigest, families: d.families }),
+		...(d.workspaceEdit && { workspaceEdit: true as const }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
 		...(d.fileHookDigest && { fileHookDigest: d.fileHookDigest, fileHookTool: d.fileHookTool }),
 		createTargets: d.createTargets,
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,
-		resolveScope: (family: string) => (families.includes(family) ? { ...scope, family } : undefined),
+		resolveScope: (family: string) =>
+			families.includes(family) || (d.projectFamilies && matchesProjectFamily(scope, family))
+				? { ...scope, family }
+				: undefined,
 	};
 }
 
@@ -693,6 +778,7 @@ function digest(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
 export function projectTools(binding?: ReturnType<typeof project>) {
+	if (binding?.workspaceDigest) return workspaceTools(binding.workspaceDigest, binding.workspaceEdit);
 	const tools = new Map<
 		string,
 		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
@@ -792,6 +878,8 @@ export function assertTextContext(context: Context, binding?: ReturnType<typeof 
 	const permitted = (name: string) =>
 		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.contentTarget && name === contentTool) ||
+		(!!binding?.workspaceDigest &&
+			(name === inputTool(0) || name === outputTool(0) || (binding.workspaceEdit === true && name === editTool))) ||
 		(!!binding?.remoteTarget && name === remoteTool) ||
 		(!!binding?.mcpName && name === binding.mcpName) ||
 		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||

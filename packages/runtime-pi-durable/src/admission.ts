@@ -17,7 +17,7 @@ import {
 	type UserInput,
 } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
-import { isInputMetadata } from "./input.js";
+import { isInputMetadata, isModelKey } from "./input.js";
 import type { OperationKey } from "./operation.js";
 import { type InputModes, unsupported } from "./ports.js";
 
@@ -44,6 +44,8 @@ export const controls = defineDoc<{
 	paused: boolean;
 	revision?: number;
 	order?: number[];
+	// Pi 放置策略只提供 ID 与模式。这里只标记必须独立绑定的 ID，模型键仍只随原输入保存。
+	modelInputs?: Record<string, true>;
 	withdrawing?: number;
 	clearing?: SubmissionId[];
 	/** 仅保留待认领的物理身份。Pi 的终态会删除 memo，不能把 aborted 当作物理取消。 */
@@ -107,8 +109,10 @@ export function prepare(request: RuntimeTurnPrompt, sessionId: string) {
 	const extra = Object.fromEntries(
 		Object.entries({ attachments, context, promptRef, metadata }).filter(([, v]) => v !== undefined),
 	);
-	if (!isJsonValue(extra) || !isInputMetadata(extra)) throw new Error("Invalid Durable input metadata");
-	return { key, digest, messageId, content, extra };
+	if (!isJsonValue(extra) || typeof extra !== "object" || Array.isArray(extra) || !isInputMetadata(extra))
+		throw new Error("Invalid Durable input metadata");
+	const data: Record<string, JsonValue> = extra;
+	return { key, digest, messageId, content, extra: data };
 }
 
 export function checkQueueBytes(limit: number | undefined, value: unknown) {
@@ -124,7 +128,7 @@ export async function admit(
 	input: ReturnType<typeof prepare>,
 	mode: "prompt" | "queue" | "wait" | "replay",
 	start: (id?: SubmissionId) => Promise<void>,
-	product: boolean | "direct",
+	product: boolean | "implicit" | "direct",
 	maxQueueBytes?: number,
 ) {
 	const { digest, key, content } = input;
@@ -146,7 +150,12 @@ export async function admit(
 	const queued = Boolean(live.run || state.paused || state.compact || inbox.items.length);
 	// 先核对已有收据。没有绑定版本的产品输入不能滞留 Inbox 或并入别的 Run。
 	if (queued && product === "direct") throw new Error("Unsupported queued product input");
-	if (queued && (request.modelKey || request.reasoning)) unsupported("queued model override");
+	const modelKey = queued ? request.modelKey : undefined;
+	if (
+		(queued && request.reasoning !== undefined) ||
+		(modelKey !== undefined && (product !== true || !isModelKey(modelKey)))
+	)
+		unsupported("queued model override");
 	if (!live.run && state.operations?.length)
 		throw new Error(`operation_unconfirmed:${state.operations[0].operationId}`);
 	if (state.withdrawing || state.clearing) throw new Error("Withdrawal in progress");
@@ -167,16 +176,23 @@ export async function admit(
 		type: "input",
 		content,
 		requestId: key,
-		...(product && { entry: { kind: "tengen.user", data: input.extra } }),
+		...(product && { entry: { kind: "tengen.user", data: modelKey ? { ...input.extra, modelKey } : input.extra } }),
 		onAbort: "keep",
 		whenBusy: mode === "wait" ? "reject" : (request.streamingBehavior ?? (mode === "queue" ? "followUp" : "reject")),
 	});
 	if (defer) state.paused = false;
 	if (!queued && product) await start(id);
-	if (inbox.items.some((item) => item.id === id)) state.revision = (state.revision ?? 0) + 1;
+	const pending = inbox.items.some((item) => item.id === id);
+	if (pending) {
+		state.revision = (state.revision ?? 0) + 1;
+		if (modelKey) {
+			state.modelInputs ??= {};
+			state.modelInputs[String(id)] = true;
+		}
+	}
 	record.digest = digest;
 	record.id = id;
-	return { id, queued: inbox.items.some((item) => item.id === id), existing: false };
+	return { id, queued: pending, existing: false };
 }
 
 export async function committedOperation(tx: Tx, key: OperationKey) {
@@ -273,13 +289,15 @@ export function policy(
 		const eligible = priorities.length
 			? priorities
 			: candidates.filter((item) => phase === "idle" || item.mode === "steer");
-		const selected = eligible.slice(
-			0,
-			(phase === "idle" ? modes.followUp : modes.steering) === "all" ? undefined : 1,
-		);
+		// 指定优先和 steer 也不能借用在途模型；all 只合并首个独立输入之前的普通消息。
+		const bound = eligible.findIndex((item) => state.modelInputs?.[String(item.id)]);
+		if (runId && bound === 0) return [];
+		const all = (phase === "idle" ? modes.followUp : modes.steering) === "all";
+		const selected = eligible.slice(0, !all || bound === 0 ? 1 : bound > 0 ? bound : undefined);
 		if (selected.length) {
 			state.revision = (state.revision ?? 0) + 1;
 			if (state.order) state.order = state.order.filter((id) => !selected.some((item) => item.id === id));
+			if (bound === 0 && state.modelInputs) delete state.modelInputs[String(selected[0].id)];
 		}
 		const leader = runId ?? selected[0]?.id;
 		for (const { id } of selected) if (id !== leader) state.joined[String(id)] = leader;

@@ -1,7 +1,8 @@
-import { createAssistantMessageEventStream } from "@tengen/ai";
+import { type Api, createAssistantMessageEventStream, type Model } from "@tengen/ai";
 import {
 	type ConversationDocument,
 	createEmptyConversationDocument,
+	RuntimeModel,
 	type RuntimeSessionContextController,
 	type SessionEvent,
 } from "@tengen/runtime-core";
@@ -243,7 +244,7 @@ it("静默模型在撤权时收到物理取消，迟到凭证不得启动请求"
 	expect(launches).toBe(1);
 });
 
-async function setup() {
+async function setup(legacyModel?: Model<Api>) {
 	const [a, b] = createDurableLoopback();
 	const client = createDurablePeer({
 		...scope,
@@ -264,7 +265,7 @@ async function setup() {
 	const view = {
 		path: "file",
 		busy: false,
-		state: { messageCount: 0 },
+		state: { messageCount: 0, model: legacyModel },
 		queue: { paused: false, entries: [] },
 		document: createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }),
 	};
@@ -354,7 +355,8 @@ async function setup() {
 		writes: () => writes,
 	};
 }
-async function contextFixture(controller: RuntimeSessionContextController) {
+async function contextFixture(controller: RuntimeSessionContextController, model?: RuntimeModel) {
+	const replies: string[] = [];
 	const { assembly } = await setup();
 	const [a, b] = createDurableLoopback();
 	const client = createDurablePeer({
@@ -372,6 +374,7 @@ async function contextFixture(controller: RuntimeSessionContextController) {
 		{
 			createAssembly: async () => ({
 				...assembly,
+				...(model && { modelController: model, modelView: model }),
 				contextController: controller,
 				conversationView: { readDocument: () => document },
 				executionController: { ...assembly.executionController, isBusy: () => controller.readState().isCompacting },
@@ -383,7 +386,13 @@ async function contextFixture(controller: RuntimeSessionContextController) {
 		...scope,
 		role: "worker",
 		peer: "control",
-		transport: b,
+		transport: {
+			...b,
+			send(data) {
+				if (model) replies.push(data);
+				b.send(data);
+			},
+		},
 		handlers: worker.handlers,
 	});
 	onTestFinished(async () => {
@@ -402,6 +411,7 @@ async function contextFixture(controller: RuntimeSessionContextController) {
 		client,
 		session,
 		context: session.contextController!,
+		replies,
 		commit(entry: ConversationDocument["entries"][number]) {
 			document = { ...document, activeLeafId: entry.id, entries: [...document.entries, entry] };
 		},
@@ -421,6 +431,61 @@ const contextDefaults: RuntimeSessionContextController = {
 	abortCompaction: unavailable,
 	setAutoCompactionEnabled: unavailable,
 };
+
+it("代理只读取脱敏候选目录，切模后状态同步，未入选模型不改变当前选择", async () => {
+	const primary: Model<Api> = {
+		id: "a",
+		name: "A",
+		provider: "fixture",
+		api: "openai-responses",
+		baseUrl: "https://internal.invalid",
+		gatewayUrl: "https://gateway.invalid",
+		headers: { "X-Test": "synthetic" },
+		reasoning: false,
+		input: ["text"],
+		contextWindow: 32000,
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+	};
+	const catalog = [
+		primary,
+		{
+			...primary,
+			id: "b",
+			name: "B",
+			maxTokens: 256,
+			env: { name: "hidden" },
+			cost: { ...primary.cost, privateField: "hidden" },
+		},
+	];
+	const runtime = new RuntimeModel({
+		initialModel: primary,
+		initialThinkingLevel: "off",
+		catalog: {
+			refresh: unavailable,
+			listAvailable: () => catalog,
+			find: (provider, id) => catalog.find((item) => item.id === id && item.provider === provider),
+		},
+		credentials: { resolve: async () => "synthetic", refreshAuth: unavailable },
+	});
+	const { session, replies } = await contextFixture(contextDefaults, runtime);
+	const { modelView, modelController, corePorts } = session;
+	const models = modelView.readAvailableModels();
+	expect(models).toMatchObject([
+		{ id: "a", baseUrl: "" },
+		{ id: "b", baseUrl: "", maxTokens: 256 },
+	]);
+	expect(JSON.stringify(models)).not.toMatch(/internal|gateway|headers|env|synthetic/);
+	expect(modelView.readCurrentModel()).toEqual(models[0]);
+	await modelController.selectModel("fixture/b", "if-changed");
+	expect(modelView.readCurrentModel()).toEqual(models[1]);
+	expect(corePorts.stateReader.readState().model).toEqual(models[1]);
+	await expect(modelController.selectModel("fixture/missing", "always")).rejects.toThrow();
+	expect(modelView.readCurrentModel()).toEqual(models[1]);
+	expect(modelView.readAvailableModels()).toEqual(models);
+	expect(replies.join("")).not.toMatch(/internal\.invalid|gateway\.invalid|headers|hidden|synthetic/);
+	const { assembly } = await setup(models[0]);
+	expect(assembly.modelView.readAvailableModels()).toEqual([models[0]]);
+});
 
 it("手动压缩直接提交并刷新历史，超单帧摘要只转发指定材料，不改历史", async () => {
 	const input = {

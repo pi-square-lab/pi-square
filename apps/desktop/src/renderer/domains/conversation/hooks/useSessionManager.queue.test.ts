@@ -175,6 +175,29 @@ async function mount(input: string, streaming: boolean): Promise<ReturnType<type
 	return store;
 }
 
+it("仅输入框实际选取的 Skill 标签经原窗口通道附带名称，正文和代发不升级为引用", { timeout: 30000 }, async () => {
+	const text = "检查 @skill:review";
+	const store = await mount(text, false);
+	const { inputSegmentsAtom, inputValueAtom } = await import("@shared/store/atoms");
+	store.set(inputSegmentsAtom, [
+		{ kind: "text", text: "检查 " },
+		{ kind: "skill", name: "review" },
+	]);
+	await act(async () => {
+		await manager?.sendMessage();
+	});
+	expect(mocks.prompt.mock.calls[0][1]).toMatchObject({ text, streamingBehavior: "followUp" });
+	expect(mocks.prompt.mock.calls[0][1]).not.toHaveProperty("promptRef");
+	expect(mocks.prompt.mock.calls[0][3]).toEqual(["review"]);
+	store.set(inputValueAtom, text);
+	store.set(inputSegmentsAtom, [{ kind: "text", text }]);
+	await act(async () => {
+		await manager?.sendMessage();
+		await manager?.sendMessage(text);
+	});
+	expect(mocks.prompt.mock.calls.slice(1).map((call) => call[3])).toEqual([undefined, undefined]);
+});
+
 it("新会话在订阅建立后立即发送，不等待空历史与状态水合", { timeout: 30_000 }, async () => {
 	const state = deferred<{
 		activeToolNames: never[];

@@ -2,7 +2,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveEndpointBaseUrl } from "@tengen/ai";
-import { boundFileDigest, remoteTool } from "@tengen/cli-host/durable/text-binding";
+import { boundFileDigest, projectModelOption, remoteTool } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { operationDigest } from "@tengen/runtime-node/durable";
 import { app, type BrowserWindow, dialog } from "electron";
@@ -21,6 +21,7 @@ import { chooseCoexistBatch } from "./coexist-batch.js";
 import { contentInstallation, contentOperations } from "./coexist-content.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { chooseRemoteProject } from "./coexist-remote.js";
+import { coexistSkills } from "./coexist-skills.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
@@ -66,6 +67,15 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		id,
 		baseUrl,
 		definition: definitions[0],
+		alternatives: (provider.models ?? []).filter(
+			(m) =>
+				m.id !== id &&
+				!m.reasoning &&
+				!m.imageGeneration &&
+				(!m.modelId || m.modelId === m.id) &&
+				(m.api ?? provider.api) === "openai-responses" &&
+				provider.models?.filter((other) => other.id === m.id).length === 1,
+		),
 		credentialRef: provider.credentialRef,
 		proxy,
 		useProxy: provider.useProxy,
@@ -101,6 +111,13 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		throw new Error("Separate managed scopes required");
 	const installed = contentMode ? contentInstallation() : undefined;
 	if (contentMode && !installed) throw new Error("Missing content plugin");
+	const localProject =
+		process.argv.includes("--tengen2-managed-project") &&
+		!remote &&
+		!contentMode &&
+		!scheduling &&
+		!batching &&
+		!process.argv.includes("--tengen2-managed-knowledge");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
@@ -115,21 +132,44 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 						root: installed.root,
 					})
 				: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
+		buttons: [
+			mainT("runtime.useManagedProject"),
+			mainT("runtime.cancelManagedProject"),
+			...(localProject ? [mainT("runtime.workspaceTools")] : []),
+		],
 		...(installed || remote
 			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
 			: !scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
 		cancelId: 1,
 	});
-	if (confirmation.response !== 0 || window.isDestroyed()) return;
+	const useFiles = localProject && confirmation.response === 2;
+	if ((!useFiles && confirmation.response !== 0) || window.isDestroyed()) return;
+	const files = useFiles
+		? await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.workspaceTools"),
+				detail: mainT("runtime.workspaceScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+				checkboxLabel: mainT("runtime.mcpProvision"),
+				checkboxChecked: false,
+				buttons: [
+					mainT("runtime.workspaceReadCreate"),
+					mainT("runtime.cancelManagedProject"),
+					mainT("runtime.workspaceEditable"),
+				],
+				defaultId: 1,
+				cancelId: 1,
+			})
+		: undefined;
+	if (files && ((files.response !== 0 && files.response !== 2) || window.isDestroyed())) return;
+	const edit = files?.response === 2 ? true : undefined;
 	if ((scheduling || batching) && confirmation.checkboxChecked) throw new Error("Unsupported managed tools");
 	const content = installed && {
 		version: installed.version,
 		provision: !!confirmation.checkboxChecked,
 		connect: contentOperations,
 	};
-	const wantsMcp = !remote && !content && confirmation.checkboxChecked;
+	const wantsMcp = !useFiles && !remote && !content && confirmation.checkboxChecked;
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
@@ -142,10 +182,39 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.reasoning
 	)
 		throw new Error("Invalid managed model");
+	const choices =
+		localProject && !mcp
+			? selected.alternatives
+					.flatMap(({ id }) => {
+						const candidate = registry.find(name, id);
+						return candidate && !registry.isRemote(candidate) && projectModelOption(model, candidate)
+							? [candidate]
+							: [];
+					})
+					.sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
+					.slice(0, 32)
+			: [];
+	const models = [model, ...choices].map((m) => `${m.provider}/${m.id}`).join("\n");
+	const grant = choices.length
+		? await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.projectModels"),
+				detail: mainT("runtime.projectModelsScope", { cwd, models, endpoint: baseUrl }),
+				buttons: [
+					mainT("runtime.projectModelsAllow"),
+					mainT("runtime.projectDefaultOnly"),
+					mainT("runtime.cancelManagedProject"),
+				],
+				defaultId: 1,
+				cancelId: 2,
+			})
+		: undefined;
+	if (window.isDestroyed() || (grant && grant.response !== 0 && grant.response !== 1)) return;
+	const additionalModels = grant?.response === 0 ? choices : undefined;
 	const directory = codingAgentSessionShardPath(cwd);
 	const entries = join(process.resourcesPath, "coding-agent", "dist");
 	const lease = new AbortController();
-	// 主进程按受信根和模型确定有界身份集合。冷启动重新确认，绝不从数据库或窗口取得租约。
+	// 原 32 个身份保留给旧会话和固定授权场景。新窗口身份也必须从本次确认的项目租约派生。
 	const subject = operationDigest([
 		"tengen2-project-v1",
 		root,
@@ -155,6 +224,9 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.baseUrl,
 		...(mcp ? ["mcp-v1", mcp.server, mcp.url, mcp.tool] : []),
 		...(installed ? ["content-v1", installed] : []),
+		...(files ? ["workspace-v1"] : []),
+		...(edit ? ["workspace-edit-v1"] : []),
+		...(additionalModels ? ["project-models-v1", models] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
 	const verify = () => {
@@ -200,19 +272,34 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		useProxy,
 		desktopText: {
 			verify,
+			projectFamilies: localProject && !mcp && !files ? true : undefined,
+			additionalModels,
 			mcp,
+			workspace: files && { provision: !!files.checkboxChecked, edit },
 			content,
 			remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
 			async confirmCancellation(operationId) {
-				if ((!content && !mcp && !remote) || window.isDestroyed()) return false;
+				if ((!content && !mcp && !remote && !files) || window.isDestroyed()) return false;
 				const { response } = await dialog.showMessageBox(window, {
 					type: "question",
 					message: mainT(
-						remote ? "runtime.remoteCancelled" : content ? "runtime.contentCancelled" : "runtime.mcpCancelled",
+						files
+							? "runtime.workspaceCancelled"
+							: remote
+								? "runtime.remoteCancelled"
+								: content
+									? "runtime.contentCancelled"
+									: "runtime.mcpCancelled",
 					),
 					detail: mainT("runtime.mcpReceipt", {
 						operationId,
-						tool: mcp ? `${mcp.server}: ${mcp.tool.name}` : remote ? remoteTool : "content_creation_execute",
+						tool: files
+							? mainT("runtime.workspaceTools")
+							: mcp
+								? `${mcp.server}: ${mcp.tool.name}`
+								: remote
+									? remoteTool
+									: "content_creation_execute",
 					}),
 					buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
 					defaultId: 1,
@@ -223,6 +310,10 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		},
 		scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 		interactiveTextFamilies: new Set(families),
+		interactiveSkills:
+			localProject && !mcp
+				? coexistSkills(window, cwd, additionalModels ? models : `${name}/${id}`, baseUrl, verify)
+				: undefined,
 		leases: new Map(families.map((id) => [id, lease.signal])),
 		resolveCredential,
 	});

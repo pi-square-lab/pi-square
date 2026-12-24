@@ -378,12 +378,10 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				if (!head || head.mode === "write") throw new Error("Missing queued input");
 				const record = await tx.submission(head.id);
 				if (!record?.requestId?.startsWith("user:")) throw new Error("Missing user identity");
-				await this.bind(
-					tx,
-					restoreInput(head.content, record.requestId.slice(5), head.entry?.data),
-					undefined,
-					head.id,
-				);
+				const request = restoreInput(head.content, record.requestId.slice(5), head.entry?.data);
+				if (request.modelKey !== undefined && this.binding.product?.acceptsPrompt?.(request) !== true)
+					throw new BindingUnavailable("Durable queued model unavailable");
+				await this.bind(tx, request, undefined, head.id);
 			} catch (error) {
 				if (
 					explicit ||
@@ -459,7 +457,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					await this.bind(tx, { ...snapshot, messageId: input.messageId }, signal, id);
 					signal?.throwIfAborted();
 				},
-				placement === "direct" ? placement : Boolean(product),
+				!product ? false : product.acceptsPrompt ? placement : "implicit",
 				this.binding.maxQueueBytes,
 			);
 		}, ctx);

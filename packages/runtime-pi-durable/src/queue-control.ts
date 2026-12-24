@@ -141,6 +141,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 					if (state.withdrawing !== recall.id) throw new Error("Lost Durable withdrawal");
 					delete state.withdrawing;
 					if (state.order) state.order = state.order.filter((id) => id !== recall.id);
+					if (state.modelInputs) delete state.modelInputs[String(recall.id)];
 				}, ctx);
 			}
 			queue.changed();

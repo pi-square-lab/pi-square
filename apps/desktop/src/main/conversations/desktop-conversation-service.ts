@@ -149,6 +149,7 @@ export class DesktopConversationService {
 
 	constructor(
 		private readonly runtime: RuntimeHost &
+			Pick<DesktopRuntimeHost, "prompt"> &
 			Partial<
 				Pick<
 					DesktopRuntimeHost,
@@ -614,6 +615,7 @@ export class DesktopConversationService {
 		sessionId: string,
 		prompt: PromptRequest,
 		cwd?: string,
+		inlineSkillNames?: readonly string[],
 	): Promise<RuntimeTurnPromptOutcome> {
 		return this.promptWithAutoTitle(
 			{
@@ -622,12 +624,14 @@ export class DesktopConversationService {
 				listCwd: cwd ? resolveSessionListCwd(cwd) : undefined,
 			},
 			prompt,
+			inlineSkillNames,
 		);
 	}
 
 	private async promptWithAutoTitle(
 		session: { sessionId: string; sessionPath?: string; listCwd?: string },
 		prompt: PromptRequest,
+		inlineSkillNames?: readonly string[],
 	): Promise<RuntimeTurnPromptOutcome> {
 		const shouldSchedule =
 			prompt.text.trim().length > 0 &&
@@ -662,7 +666,9 @@ export class DesktopConversationService {
 		}
 
 		try {
-			return await this.runtime.prompt(session.sessionId, prompt);
+			return await (inlineSkillNames
+				? this.runtime.prompt(session.sessionId, prompt, inlineSkillNames)
+				: this.runtime.prompt(session.sessionId, prompt));
 		} finally {
 			unsubscribe?.();
 			if (shouldSchedule && !autoTitleStarted) {

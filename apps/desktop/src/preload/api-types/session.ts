@@ -180,6 +180,8 @@ export interface DesktopSessionApi {
 		sessionId: string,
 		request: PromptRequest,
 		traceContext?: DesktopSessionTraceContext,
+		/** 仅输入框实际选择的行内 Skill 名称；不能作为材料或授权。 */
+		inlineSkillNames?: readonly string[],
 	): Promise<RuntimeTurnPromptOutcome>;
 	continue(sessionId: string): Promise<void>;
 	/**

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import type { Api, Model } from "@tengen/ai";
 import type {
 	ConversationDocument,
 	RuntimeContextCompactionState,
@@ -73,6 +74,7 @@ export interface View {
 	rows?: readonly DurableCatalogRow[];
 	path: string;
 	state: RuntimeSessionState;
+	models?: readonly Model<Api>[];
 	compaction?: RuntimeContextCompactionState;
 	document: ConversationDocument;
 	queue: RuntimeSessionQueueStateView;
@@ -80,13 +82,48 @@ export interface View {
 	turnId?: string;
 }
 
+// 端点、路由与凭据只属于宿主。发送与读取快照时共用白名单，嵌套字段也不透传扩展属性。
+function publicModel(model: unknown): Model<Api> {
+	if (!record(model)) throw new Error("Invalid Worker model");
+	const { id, provider, name, api, input, cost, contextWindow, maxTokens, reasoning } = model;
+	if (
+		typeof id !== "string" ||
+		typeof provider !== "string" ||
+		typeof name !== "string" ||
+		typeof api !== "string" ||
+		!Array.isArray(input) ||
+		!input.every((value) => value === "text" || value === "image") ||
+		!record(cost) ||
+		typeof cost.input !== "number" ||
+		typeof cost.output !== "number" ||
+		typeof cost.cacheRead !== "number" ||
+		typeof cost.cacheWrite !== "number" ||
+		typeof contextWindow !== "number" ||
+		(maxTokens !== undefined && typeof maxTokens !== "number") ||
+		typeof reasoning !== "boolean"
+	)
+		throw new Error("Invalid Worker model");
+	return {
+		id,
+		provider,
+		name,
+		api,
+		baseUrl: "",
+		input,
+		contextWindow,
+		maxTokens,
+		reasoning,
+		cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite },
+	};
+}
+
 function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationDocument["entries"]) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
 	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
 		throw new Error("Invalid Worker ports");
 	const state = corePorts.stateReader.readState();
-	const model = state.model;
-	// 不向控制端回传可能带认证头或租户参数的实际 Provider 描述。
+	const model = assembly.modelView.readCurrentModel() ?? state.model;
+	const models = assembly.modelView.readAvailableModels();
 	const document = conversationView.readDocument();
 	// Pi 投影中的提交条目不可变，只在上一版前缀仍是同一批对象时复用；换代必须重新取全量。
 	const entries = document.entries;
@@ -102,21 +139,11 @@ function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationD
 		busy: executionController.isBusy(),
 		compaction: assembly.contextController?.readState(),
 		turnId: corePorts.turnControl.readActiveTurnId?.(),
-		state: {
-			...state,
-			model: model && {
-				id: model.id,
-				provider: model.provider,
-				name: model.name,
-				api: model.api,
-				baseUrl: "",
-				input: model.input,
-				cost: model.cost,
-				contextWindow: model.contextWindow,
-				maxTokens: model.maxTokens,
-				reasoning: model.reasoning,
-			},
-		},
+		state: { ...state, model: model && publicModel(model) },
+		models:
+			models.length === 1 && models[0].provider === model?.provider && models[0].id === model.id
+				? undefined
+				: models.map(publicModel),
 	};
 	// 元数据只在首段出现。冻结的是原不可变条目引用，不跨段再次读取活动文档。
 	const count = entries.length - prefix;
@@ -298,6 +325,11 @@ export async function fetchView(peer: Peer, family: string, previous?: { revisio
 		!Array.isArray(view.document.entries)
 	)
 		throw new Error("Invalid Worker snapshot");
+	if (view.state.model !== undefined) view.state.model = publicModel(view.state.model);
+	if (view.models !== undefined) {
+		if (!Array.isArray(view.models)) throw new Error("Invalid Worker model catalog");
+		view.models = view.models.map(publicModel);
+	}
 	if (view.prefix) {
 		if (!previous || previous.view.document.entries.length !== view.prefix || previous.view.path !== view.path)
 			throw new Error("Invalid Worker document delta");

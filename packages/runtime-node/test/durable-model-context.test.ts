@@ -36,7 +36,11 @@ function latch() {
 	});
 	return { release, wait };
 }
-async function pair(handlers: DurableHandlers, override: DurableHandlers = {}) {
+async function pair(
+	handlers: DurableHandlers,
+	override: DurableHandlers = {},
+	additionalModels?: readonly Model<Api>[],
+) {
 	const [a, b] = createDurableLoopback();
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "host", transport: a, handlers });
 	const revoked = new AbortController();
@@ -50,16 +54,21 @@ async function pair(handlers: DurableHandlers, override: DurableHandlers = {}) {
 		handlers: {
 			...hostModelHandlers(() => host, {
 				model,
+				additionalModels,
 				authorized: () => true,
 				revoked: revoked.signal,
 				async resolveCredential() {
 					credentials++;
 					return "synthetic";
 				},
-				stream(_, context) {
+				stream(selected, context) {
 					calls.push(context);
 					const output = createAssistantMessageEventStream();
-					const message = createAssistantMessage({ api: model.api, provider: model.provider, model: model.id });
+					const message = createAssistantMessage({
+						api: selected.api,
+						provider: selected.provider,
+						model: selected.id,
+					});
 					output.push({ type: "done", reason: "stop", message });
 					return output;
 				},
@@ -74,6 +83,52 @@ async function pair(handlers: DurableHandlers, override: DurableHandlers = {}) {
 	await worker.connect();
 	return { host, worker, calls, revoked, credentials: () => credentials };
 }
+
+it("受管模型在同一端点切换并按所选模型限额派发；未知键和超额请求不领取凭据", async () => {
+	const transport = workerModelStream();
+	const second = { ...model, id: "two", maxTokens: 128 };
+	const { worker, calls, credentials } = await pair(transport.handlers, {}, [second]);
+	const send = transport.bind(worker);
+	const fixed = { ...second };
+	second.id = "replaced";
+	second.maxTokens = 512;
+	for (const key of ["fake/missing", "fake/replaced", "another/two", "fake/two"]) {
+		await expect(
+			worker.request("model.request", { key, context: { messages: [], maxTokens: 129 } }),
+		).rejects.toMatchObject({ code: "failed" });
+	}
+	expect(credentials()).toBe(0);
+	expect(calls).toEqual([]);
+	await expect(send(model, { messages: [] }, { maxTokens: 129 }).result()).resolves.toMatchObject({ model: "one" });
+	await expect(send(fixed, input, { maxTokens: 128 }).result()).resolves.toMatchObject({ model: "two" });
+	await expect(send(model, { messages: [] }).result()).resolves.toMatchObject({ model: "one" });
+	expect(calls[1].messages).toEqual(input.messages);
+	expect(credentials()).toBe(3);
+});
+
+it.each([
+	{ provider: "other" },
+	{ api: "other-api" },
+	{ baseUrl: "https://other.invalid" },
+	{ gatewayUrl: "https://other.invalid" },
+	{ headers: { "X-Test": "other" } },
+	{ id: "one" },
+	{ id: " two" },
+	{ id: "" },
+])("不接受不匹配或歧义的同凭据模型目录 %o", (fields) => {
+	const unexpected = (): never => {
+		throw new Error("Unexpected dispatch");
+	};
+	expect(() =>
+		hostModelHandlers(unexpected, {
+			model,
+			additionalModels: [{ ...model, id: "two", ...fields }],
+			authorized: () => true,
+			resolveCredential: unexpected,
+			stream: unexpected,
+		}),
+	).toThrow("Invalid model binding");
+});
 
 it("分页按 UTF-8 字节还原跨页字符，成功后不能重读，普通请求仍可用", async () => {
 	const transport = workerModelStream();

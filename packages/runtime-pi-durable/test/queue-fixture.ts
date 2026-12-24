@@ -36,9 +36,9 @@ const read: RuntimeToolDefinition = {
 	},
 };
 
-export function reply(tool = false) {
+export function reply(tool = false, selected = model) {
 	const output = createAssistantMessageEventStream();
-	const message = createAssistantMessage({ api: model.api, provider: model.provider, model: model.id });
+	const message = createAssistantMessage({ api: selected.api, provider: selected.provider, model: selected.id });
 	message.stopReason = tool ? "toolUse" : "stop";
 	message.content.push(
 		tool ? { type: "toolCall", name: "render", id: "call", arguments: {} } : { type: "text", text: "done" },
@@ -61,6 +61,7 @@ export interface Scenario {
 export async function openQueue(directory: string, scenario: Scenario = {}, sessionPath?: string) {
 	const calls: string[] = [];
 	const bindings: string[] = [];
+	const models: string[] = [];
 	let control!: DurableControl;
 	const host = new RuntimeHost({
 		sessionBackend: createDurableSessionBackend({
@@ -69,7 +70,12 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 				const runtime = new RuntimeModel({
 					initialModel: model,
 					initialThinkingLevel: "off",
-					catalog: { refresh() {}, listAvailable: () => [model], find: () => model },
+					catalog: {
+						refresh() {},
+						listAvailable: () => [model, { ...model, id: "other" }],
+						// 模拟目录错误地将未知键解析为默认模型，后端必须拒绝派发。
+						find: () => model,
+					},
 					credentials: { resolve: async () => "offline", refreshAuth: async () => undefined },
 				});
 				return {
@@ -84,9 +90,10 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					attachControl(port) {
 						control = port;
 					},
-					stream(_, context) {
+					stream(selected, context) {
+						models.push(`${selected.provider}/${selected.id}`);
 						calls.push(JSON.stringify(context.messages.at(-1)?.content));
-						return scenario.response?.(calls.length) ?? reply();
+						return scenario.response?.(calls.length) ?? reply(false, selected);
 					},
 					product: {
 						acceptsPrompt: scenario.acceptsPrompt,
@@ -96,7 +103,9 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 							scenario.acquire?.(text);
 							return {
 								isolateInput: scenario.isolateInput?.(text),
-								modelBinding: await runtime.bind(context),
+								modelBinding: await runtime.bind(
+									context.request?.model?.key ? { ...context, reason: "preview" } : context,
+								),
 								compaction: { automatic: true, keepRecentTokens: 1 },
 								authorizeOperation: async (tool) => tool.name === "render",
 								snapshot: {
@@ -133,7 +142,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 			cwd: directory,
 			executionMode: "sandbox",
 		});
-		return { host, session, calls, bindings, control };
+		return { host, session, calls, bindings, control, models };
 	} catch (error) {
 		await host.close();
 		throw error;

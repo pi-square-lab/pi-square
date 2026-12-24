@@ -213,6 +213,8 @@ async function launch(
 			});
 			return {
 				catalog: mixed.catalog,
+				// 受管入口保留混合目录的归属与预留校验，但不为取得路由而装配旧执行器。
+				workerBackend: mixed.backend,
 				matchesModel: text?.matches,
 				captureImBridge: delivery
 					? () => {

@@ -779,6 +779,7 @@ describe("affected package selection", () => {
 		[
 			"coding-agent",
 			"test/durable-backend/isolated-host.ts",
+			"test/durable-backend/product-composition.test.ts",
 			"test/durable-backend/runtime-host.test.ts",
 			"test/durable-backend/durable-sample.test.ts",
 			"test/durable-backend/effect-recovery.test.ts",
@@ -790,7 +791,16 @@ describe("affected package selection", () => {
 			"test/durable-backend/effect-recovery.test.ts",
 			"test/durable-backend/product-turn.test.ts",
 		],
-		["runtime-pi-durable", "test/queue-fixture.ts", "test/queue-recovery.test.ts"],
+		[
+			"runtime-pi-durable",
+			"test/queue-fixture.ts",
+			"test/queue-recovery.test.ts",
+			"test/context-summary.test.ts",
+			"test/directory.test.ts",
+			"test/metadata.test.ts",
+			"test/offline.test.ts",
+			"test/scratch-recovery.test.ts",
+		],
 		["runtime-pi-durable", "src/children/recovery-worker.ts", "src/children/backend.test.ts"],
 	])("单独修改 %s 的 %s 时运行宿主回归而不是夹具本身", (key, file, ...tests) => {
 		const plan = createImpactTestPlan([`packages/${key}/${file}`]);
@@ -989,6 +999,8 @@ describe("affected package selection", () => {
 		"src/durable/managed-file-hooks.ts",
 		"src/durable/knowledge-plan.ts",
 		"src/durable/managed-knowledge.ts",
+		"src/durable/managed-mcp.ts",
+		"src/durable/mcp-binding.ts",
 		"src/durable/managed-im.ts",
 		"src/durable/managed-content.ts",
 		"scripts/compile-standalone-entry.mjs",
@@ -1014,6 +1026,9 @@ describe("affected package selection", () => {
 			].includes(file)
 				? ["test/managed-submit-hook.contract.test.ts"]
 				: []),
+			...(["src/durable/managed-worker.ts", "src/durable/text-binding.ts"].includes(file)
+				? ["test/managed-worker-summary.test.ts"]
+				: []),
 			"test/node-runtime-bundle.test.ts",
 		];
 		expect(createChangedTestPlan([source])).toMatchObject({
@@ -1028,6 +1043,80 @@ describe("affected package selection", () => {
 				`${source} has an invalid explicit test mapping`,
 			]);
 		}
+	});
+
+	it.each([
+		"apps/cli-host/src/durable/project-worker.ts",
+		"apps/cli-host/src/durable/workspace-tools.ts",
+		"apps/cli-host/src/durable/managed-summary.ts",
+		"packages/runtime-pi-durable/src/product-runtime.ts",
+	])("单改 %s 选中真实产品窗口和 Worker 摘要合同", (source) => {
+		const product = source.startsWith("packages/");
+		const cli = "test/managed-worker-summary.test.ts";
+		const desktop = "src/main/agent-runtime/coexist-project.test.ts";
+		const composition = "test/durable-backend/product-composition.test.ts";
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{
+					key: "cli-host",
+					directTests: product ? [cli] : [cli, "test/node-runtime-bundle.test.ts"],
+					relatedSources: [],
+				},
+				...(product ? [{ key: "coding-agent", directTests: [composition], relatedSources: [] }] : []),
+				{ key: "desktop", directTests: [desktop], relatedSources: [] },
+			],
+		});
+		for (const missing of [
+			`apps/cli-host/${cli}`,
+			`apps/desktop/${desktop}`,
+			...(product ? [`packages/coding-agent/${composition}`] : []),
+		]) {
+			expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+				`${source} has an invalid explicit test mapping`,
+			]);
+		}
+	});
+
+	it.each(["project-family", "workspace-edits"])("单改 %s 验证 CLI 独立制品和共存项目窗口", (name) => {
+		const source = `apps/cli-host/src/durable/${name}.ts`;
+		const cli = "test/node-runtime-bundle.test.ts";
+		const desktop = "src/main/agent-runtime/coexist-project.test.ts";
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{ key: "cli-host", directTests: [cli], relatedSources: [] },
+				{ key: "desktop", directTests: [desktop], relatedSources: [] },
+			],
+		});
+		for (const missing of [`apps/cli-host/${cli}`, `apps/desktop/${desktop}`]) {
+			expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+				`${source} has an invalid explicit test mapping`,
+			]);
+		}
+	});
+
+	it("受管 RPC 仅对纯类型合同指定测试，保留实现文件的依赖选测", () => {
+		const source = "apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts";
+		const test = "test/durable-runtime-host.contract.test.ts";
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [{ key: "cli-host", directTests: [test], relatedSources: [] }],
+		});
+		expect(createImpactTestPlan([source], (path) => path !== `apps/cli-host/${test}`).selectionErrors).toEqual([
+			`${source} has an invalid explicit test mapping`,
+		]);
+		const relatedSources = [
+			"src/durable/cli-runtime.ts",
+			"src/rpc/rpc-session-adapter.ts",
+			"src/rpc/runtime-host/cli-session-assembly.ts",
+			"src/rpc/runtime-host/rpc-runtime-capabilities.ts",
+			"src/rpc/runtime-host/runtime-host.ts",
+		];
+		expect(createImpactTestPlan(relatedSources.map((file) => `apps/cli-host/${file}`))).toMatchObject({
+			selectionErrors: [],
+			targets: [{ key: "cli-host", directTests: [], relatedSources }],
+		});
 	});
 
 	it("独立只读目录入口触发 Desktop 双轮、自动化及历史回归", () => {

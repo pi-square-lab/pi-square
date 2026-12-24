@@ -90,9 +90,14 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 		bootstrap.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
 		return { bootstrap, conversationDir, sessionCatalog, createSessionId: () => id };
 	}
-	async function open(args: string[], id: string, newSessions: "kernel" | "durable" = "durable") {
+	async function open(
+		args: string[],
+		id: string,
+		newSessions: "kernel" | "durable" = "durable",
+		setup = options(args, id),
+	) {
 		const result = await prepareRpcRuntimeHost({
-			...(await options(args, id)),
+			...(await setup),
 			durable: runtime && { runtime, newSessions },
 		});
 		if (result.kind !== "rpc") throw new Error("Expected RPC session");
@@ -860,6 +865,7 @@ it("正常 RPC 默认仍是 Kernel，受信混合目录复用原 JSONL 和锁；
 	const { binding, open, options, conversationDir } = await fixture();
 	await expect(startCliDurableRuntime({ ...binding, executionMode: "full-access" })).rejects.toThrow("sandbox");
 	const fresh = await open([], "native");
+	expect(fresh.worker).toBe(false);
 	const path = fresh.session.sessionPath!;
 	expect(path).toMatch(/\.conversation\.jsonl$/);
 	await fresh.capabilities.dispose();
@@ -887,12 +893,19 @@ it("正常 RPC 默认仍是 Kernel，受信混合目录复用原 JSONL 和锁；
 
 it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批准仅写一次；按原路径和 continue 重开", async () => {
 	const approvals: string[] = [];
-	const { binding, open } = await fixture(async (item, family) => {
+	const { binding, open, options } = await fixture(async (item, family) => {
 		approvals.push(`${family}:${item.target}`);
 		return family === "shared-1" && item.target === "file:fixed:v1";
 	});
 	runtime = await startCliDurableRuntime(binding);
-	const first = await open([], "family");
+	const setup = options([], "family");
+	vi.spyOn((await setup).bootstrap.settingsManager, "getMcpDebug").mockImplementation(() => {
+		throw new Error("Unexpected Kernel MCP initialization");
+	});
+	const first = await open([], "family", "durable", setup);
+	expect(first.worker).toBe(true);
+	expect(first).not.toHaveProperty("runtime");
+	expect(first.observations.snapshot().closed).toBe(false);
 	const path = first.session.sessionPath!;
 	expect(first.capabilities.profile.commands).not.toContain("bash");
 	expect(first.capabilities.model).toBeUndefined();
@@ -911,6 +924,7 @@ it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批�
 	);
 	await expect(readFile(join(cwd, "effects"))).rejects.toMatchObject({ code: "ENOENT" });
 	await first.capabilities.dispose();
+	expect(first.observations.snapshot().closed).toBe(true);
 	const second = await open([], "shared-1");
 	await second.capabilities.turn!.prompt("publish_sample", { source: "rpc" });
 	expect(await readFile(join(cwd, "published"), "utf8")).toBe("committed");

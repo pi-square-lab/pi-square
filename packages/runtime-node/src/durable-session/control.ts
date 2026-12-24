@@ -243,7 +243,11 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			modelView: {
 				readCurrentModel: () => current().state.model,
 				readAvailableModels: () => {
-					const model = current().state.model;
+					const {
+						state: { model },
+						models,
+					} = current();
+					if (models) return [...models];
 					return model ? [model] : [];
 				},
 				refreshAvailableModels: unavailable,

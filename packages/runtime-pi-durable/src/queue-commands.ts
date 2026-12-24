@@ -51,6 +51,7 @@ export async function finishClear(session: DurableSession, revision?: number) {
 		delete state.clearing;
 		delete state.compact;
 		delete state.order;
+		delete state.modelInputs;
 		state.paused = !live.run && !!state.operations?.length;
 		state.revision = (state.revision ?? 0) + 1;
 	}, ctx);
@@ -73,8 +74,8 @@ export function queueCommands(session: DurableSession, control: DurableControl):
 			if (!view(revision).some((item) => item.id === id && item.kind !== "context_compaction")) return null;
 			const input = await control.change(revision, { kind: "recall", id });
 			if (!input) return null;
-			const { text, messageId, attachments, images, context, promptRef } = input;
-			return { id, text, messageId, attachments, images, context, promptRef };
+			const { text, messageId, attachments, images, context, promptRef, modelKey } = input;
+			return { id, text, messageId, attachments, images, context, promptRef, ...(modelKey && { modelKey }) };
 		},
 		async reorderQueuedFollowUps(ids, revision = queue.revision) {
 			const entries = view(revision);

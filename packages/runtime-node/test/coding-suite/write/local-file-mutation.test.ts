@@ -5,12 +5,12 @@ import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@tengen-agent/capability-sdk
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createEditTool,
+	createLocalMutationHost,
 	createNodeFileReadSession,
 	createNodeFileToolRegistrations,
 	createWriteTool,
 	writeManagedLocalFile,
 } from "../../../src/coding/index.js";
-import { createLocalMutationHost } from "../../../src/coding/shared/local-file-mutation.js";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const real = await importOriginal<typeof fs>();

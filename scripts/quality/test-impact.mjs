@@ -186,8 +186,12 @@ const QUALITY_TEST_SOURCE_WORKSPACES = new Map([[PLUGIN_MANIFESTS_TEST, ["plugin
 const MODEL_SELECTOR_VIEW_TEST = "src/renderer/domains/conversation/components/ModelSelectorView.test.tsx";
 const TEAM_MODEL_SELECTOR_TEST = "src/renderer/domains/conversation/connectors/team/TeamModelSelector.test.tsx";
 const desktopTests = (...tests) => ({ workspaceKey: "desktop", tests });
+const coexistProjectTest = "src/main/agent-runtime/coexist-project.test.ts";
+const cliBundleTests = { workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] };
+const workerSummaryTests = { workspaceKey: "cli-host", tests: ["test/managed-worker-summary.test.ts"] };
+const productCompositionTest = "test/durable-backend/product-composition.test.ts";
 const managedModelTests = desktopTests(
-	"src/main/agent-runtime/coexist-project.test.ts",
+	coexistProjectTest,
 	"src/main/agent-runtime/durable-consumers.test.ts",
 	"src/main/agent-runtime/managed-project.test.ts",
 	"src/main/app-debug/provider/managed.test.ts",
@@ -240,8 +244,27 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			tests: ["test/installed-artifact-runtime.test.ts", "test/node-runtime-bundle.test.ts"],
 		},
 	]),
+	// RPC 就绪合同只有类型导入和重导出；由真实宿主验证本地与受管 Worker 的资源归属。
+	["apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts", cliDurableTests],
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
 	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
+	...["project-family", "workspace-edits"].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
+		[cliBundleTests, desktopTests(coexistProjectTest)],
+	]),
+	// 普通项目的 Worker 在独立制品中加载；Pi 产品装配的直接调用方也都在其他包。
+	...["project-worker", "workspace-tools", "managed-summary"].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
+		[cliBundleTests, workerSummaryTests, desktopTests(coexistProjectTest)],
+	]),
+	[
+		"packages/runtime-pi-durable/src/product-runtime.ts",
+		[
+			workerSummaryTests,
+			{ workspaceKey: "coding-agent", tests: [productCompositionTest] },
+			desktopTests(coexistProjectTest),
+		],
+	],
 	...[
 		"text-binding",
 		"managed-scope",
@@ -261,8 +284,9 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[
-			{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] },
+			cliBundleTests,
 			cliDurableTests,
+			...(["managed-worker", "text-binding"].includes(name) ? [workerSummaryTests] : []),
 			...(name === "managed-content"
 				? [{ workspaceKey: "desktop", tests: ["src/main/plugins/durable-plugin-runtime.test.ts"] }]
 				: []),
@@ -291,14 +315,28 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 				"test/durable-backend/effect-recovery.test.ts",
 				"test/durable-backend/product-turn.test.ts",
 				...(name === "isolated-host"
-					? ["test/durable-backend/durable-sample.test.ts", "test/durable-backend/runtime-host.test.ts"]
+					? [
+							"test/durable-backend/durable-sample.test.ts",
+							"test/durable-backend/runtime-host.test.ts",
+							productCompositionTest,
+						]
 					: []),
 			],
 		},
 	]),
 	[
 		"packages/runtime-pi-durable/test/queue-fixture.ts",
-		{ workspaceKey: "runtime-pi-durable", tests: ["test/queue-recovery.test.ts"] },
+		{
+			workspaceKey: "runtime-pi-durable",
+			tests: [
+				"test/context-summary.test.ts",
+				"test/directory.test.ts",
+				"test/metadata.test.ts",
+				"test/offline.test.ts",
+				"test/queue-recovery.test.ts",
+				"test/scratch-recovery.test.ts",
+			],
+		},
 	],
 	[
 		"packages/runtime-pi-durable/src/children/recovery-worker.ts",

@@ -662,21 +662,35 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		desktopSessionSearch.cancel(event.sender, requestId);
 	});
 
-	ipcMain.handle(CHANNELS.PROMPT, async (_event, sessionId: unknown, request: unknown, rawTraceContext: unknown) => {
-		assertNonEmptyString(sessionId, "sessionId");
-		interactiveResidency.touch(sessionId);
-		const traceContext = parseSessionTraceContext(rawTraceContext);
-		const req = parsePromptRequest(request);
-		sessionLog.info(
-			`prompt session=${sessionId} textLength=${req.text.length} images=${req.images?.length ?? 0} streamingBehavior=${req.streamingBehavior ?? "default"}`,
-			traceContext ? { interactionId: traceContext.interactionId } : undefined,
-		);
-		pluginLog.debug("session prompt plugin snapshot", {
-			sessionId,
-			...summarizeAgentPluginRuntimeConfig(pluginAgentContributionService.buildRuntimeConfig()),
-		});
-		return conversationService.promptInteractiveSession(sessionId, req, interactiveSessions.get(sessionId)?.cwd);
-	});
+	ipcMain.handle(
+		CHANNELS.PROMPT,
+		async (event, sessionId: unknown, request: unknown, rawTraceContext: unknown, inlineSkillNames?: unknown) => {
+			assertNonEmptyString(sessionId, "sessionId");
+			interactiveResidency.touch(sessionId);
+			const traceContext = parseSessionTraceContext(rawTraceContext);
+			const req = parsePromptRequest(request);
+			sessionLog.info(
+				`prompt session=${sessionId} textLength=${req.text.length} images=${req.images?.length ?? 0} streamingBehavior=${req.streamingBehavior ?? "default"}`,
+				traceContext ? { interactionId: traceContext.interactionId } : undefined,
+			);
+			pluginLog.debug("session prompt plugin snapshot", {
+				sessionId,
+				...summarizeAgentPluginRuntimeConfig(pluginAgentContributionService.buildRuntimeConfig()),
+			});
+			const session = interactiveSessions.get(sessionId);
+			if (inlineSkillNames !== undefined) {
+				assertViewerOwner(event);
+				if (
+					!session ||
+					!Array.isArray(inlineSkillNames) ||
+					!inlineSkillNames.every((name) => typeof name === "string")
+				)
+					throw new Error("Invalid window Skill selection");
+				return conversationService.promptInteractiveSession(sessionId, req, session.cwd, inlineSkillNames);
+			}
+			return conversationService.promptInteractiveSession(sessionId, req, session?.cwd);
+		},
+	);
 
 	ipcMain.handle(CHANNELS.CONTINUE, async (_event, sessionId: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");

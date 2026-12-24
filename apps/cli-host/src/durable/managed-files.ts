@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { lstatSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
 import { createNodeFileReadSession, writeManagedLocalFile } from "@tengen/runtime-node/coding";
 import {
@@ -11,6 +12,8 @@ import {
 	type OperationIdentity,
 	operationDigest,
 } from "@tengen/runtime-node/durable";
+import { isDeniedSandboxPath, isPathInsideRoot } from "@tengen/runtime-node/sandbox";
+import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
 import { managedFileHooks } from "./managed-file-hooks.js";
 import { managedRead } from "./managed-read.js";
 import type { managedTurn } from "./managed-turn.js";
@@ -22,14 +25,56 @@ import {
 	type textScope,
 } from "./text-binding.js";
 
+import { type PreparedEdit, workspaceEdits } from "./workspace-edits.js";
+import { boundFileDigest, workspaceApproval, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
+
 type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
+
+export async function managedWorkspace(binding: ReturnType<typeof textScope>, provision: boolean) {
+	const { scope, directory, workspaceDigest, families } = binding;
+	if (
+		!binding.desktopText ||
+		!workspaceDigest ||
+		!families ||
+		workspaceIdentity(scope.cwd) !== workspaceDigest ||
+		isDeniedSandboxPath(scope.cwd) ||
+		isPathInsideRoot(scope.cwd, directory)
+	)
+		throw new Error("Invalid project workspace");
+	if (provision) {
+		for (const id of families)
+			if (await isDurableFamilyReserved(directory, id)) throw new Error("Cannot reprovision workspace receipts");
+	}
+	return managedFiles(binding, undefined, undefined, undefined, provision);
+}
+
+// 在弹窗前固定最近的真实父目录；不沿链接读取或按替换后的同名目录发放新许可。
+function workspaceTarget(cwd: string, directory: string, input: NonNullable<ReturnType<typeof workspaceApproval>>) {
+	const path = join(cwd, input.path);
+	if (!isPathInsideRoot(path, cwd) || isPathInsideRoot(path, directory) || isDeniedSandboxPath(path)) return;
+	let parent = dirname(path);
+	while (!lstatSync(parent, { throwIfNoEntry: false })) {
+		if (parent === cwd) return;
+		parent = dirname(parent);
+	}
+	const identity = boundFileDigest(parent, input.path);
+	const leaf = lstatSync(path, { throwIfNoEntry: false });
+	if (input.content !== undefined ? !!leaf : !leaf?.isFile() || leaf.nlink !== 1) return;
+	return { ...input, verify: () => boundFileDigest(parent, input.path) === identity };
+}
 export function managedFiles(
 	binding: ReturnType<typeof textScope>,
 	read: FileBinding | undefined,
 	create: { files: readonly string[]; provision: boolean } | undefined,
 	toolHooks?: FileHookGrant,
+	workspaceProvision?: boolean,
 ) {
 	const { directory, scope, readTargets, createTargets } = binding;
+	const workspace = binding.workspaceDigest;
+	if (!!workspace !== (workspaceProvision !== undefined) || (workspace && (read || create || toolHooks)))
+		throw new Error("Invalid workspace provision");
+	const workspaceTargets =
+		workspace && new Set([...workspaceTools(workspace, binding.workspaceEdit).values()].map((t) => t.target));
 	const hooks = managedFileHooks(binding, toolHooks);
 	const outputs = new Map(createTargets.map((target, index) => [target, create?.files[index]]));
 	const currentRead = (file: string) => projectReadTarget(scope.cwd, directory, file, read?.sourceRoot);
@@ -41,18 +86,23 @@ export function managedFiles(
 		(read && create && read.provision !== create.provision)
 	)
 		throw new Error("Invalid project file binding");
-	if (!read && !create) return;
+	if (!read && !create && !workspace) return;
 	const digest = operationDigest({});
 	const authorized = (key: OperationIdentity) =>
-		(readTargets.includes(key.target) && key.digest === digest) || outputs.has(key.target);
+		workspaceTargets
+			? workspaceTargets.has(key.target) && workspaceIdentity(scope.cwd) === workspace
+			: (readTargets.includes(key.target) && key.digest === digest) || outputs.has(key.target);
 	const approvals = createDurableApprovalGate(
-		(identity, item) => item.revision === identity.revision && authorized(item),
+		(identity, item) =>
+			item.revision === identity.revision &&
+			authorized(item) &&
+			(!workspace || !!workspaceApproval(scope.cwd, item)),
 	);
 	// 一组文件能力只开通一次。重开和换代不得根据收据库是否存在推断首次开通。
 	createOperationHost({
 		...scope,
 		directory,
-		provision: (read ?? create)?.provision,
+		provision: workspaceProvision ?? (read ?? create)?.provision,
 		epoch: 1,
 		currentEpoch: () => 1,
 		authorize: () => false,
@@ -70,6 +120,7 @@ export function managedFiles(
 		): HostConnection {
 			const grants = new WeakMap<OperationIdentity, (key: OperationIdentity) => Promise<boolean>>();
 			const files = createNodeFileReadSession({ cwd: session.cwd, sessionId: session.family });
+			const edits = binding.workspaceEdit && workspaceEdits(files, session);
 			const sourceFiles = read?.sourceRoot
 				? createNodeFileReadSession({ cwd: read.sourceRoot, sessionId: session.family })
 				: undefined;
@@ -82,6 +133,13 @@ export function managedFiles(
 						] as const,
 				),
 			);
+			const approved = new WeakMap<
+				OperationIdentity,
+				NonNullable<ReturnType<typeof workspaceTarget>> & {
+					reader?: ReturnType<typeof managedRead>;
+					commitEdit?: PreparedEdit;
+				}
+			>();
 			const physical: OperationHostOptions = {
 				...session,
 				directory,
@@ -90,6 +148,23 @@ export function managedFiles(
 				signal: control.signal,
 				authorize: authorized,
 				async approve(key, input, signal) {
+					if (workspace) {
+						const preview = JSON.stringify(input);
+						const parsed = workspaceApproval(session.cwd, { ...key, preview });
+						const target = parsed && workspaceTarget(session.cwd, directory, parsed);
+						if (turn || !target) return false;
+						const commitEdit = target.edit && (await edits?.prepare(target.path, target.edit, signal));
+						if (target.edit && !commitEdit) return false;
+						const reader =
+							target.content === undefined && !target.edit
+								? (edits?.reader(target.path) ?? managedRead(files, session, target.path))
+								: undefined;
+						if (reader && !(await reader.prepare(key, signal))) return false;
+						if (!(await approvals.request(control, session, key, signal, preview)) || !target.verify())
+							return false;
+						approved.set(key, { ...target, reader, commitEdit });
+						return true;
+					}
 					const grant = turn?.capture();
 					if (grant && !outputs.has(key.target)) return false;
 					const source = readers.get(key.target);
@@ -111,11 +186,15 @@ export function managedFiles(
 					return true;
 				},
 				async execute(key, input, signal) {
-					const source = readers.get(key.target);
-					if (source) return source.reader.execute(key, signal);
-					const file = outputs.get(key.target);
+					const target = approved.get(key);
+					if (workspace && !target) return { status: "failed" };
+					if (target?.edit)
+						return target.commitEdit?.(signal, () => target.verify() && authorized(key)) ?? { status: "failed" };
+					const reader = target?.reader ?? readers.get(key.target)?.reader;
+					if (reader) return reader.execute(key, signal);
+					const file = target?.path ?? outputs.get(key.target);
 					if (!file) return { status: "failed" };
-					const { content } = projectContent.parse(input);
+					const content = target?.content ?? projectContent.parse(input).content;
 					const path = join(session.cwd, file);
 					const retired = new Error("Project output binding retired");
 					try {
@@ -129,7 +208,13 @@ export function managedFiles(
 									const grant = grants.get(key);
 									if (grant && !(await grant(key))) throw new Error("Automation grant retired");
 									files.assertSubject(session.family);
-									if (actual === path && projectCreateTarget(session.cwd, file) === key.target) return;
+									if (
+										actual === path &&
+										(target
+											? target.verify() && authorized(key)
+											: projectCreateTarget(session.cwd, file) === key.target)
+									)
+										return;
 								} catch (cause) {
 									// 仅此授权回调能证明尚未执行发布；工作区移走也视作授权失效。
 									retired.cause = cause;
@@ -187,6 +272,7 @@ export function managedFiles(
 				close() {
 					intercepted?.close();
 					operations.close();
+					edits?.close();
 					sourceFiles?.dispose();
 					files.dispose();
 				},

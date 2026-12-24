@@ -42,7 +42,14 @@ export interface DesktopDurableProject
 	readonly batchRecords?: Pick<CoexistBatch, "owns" | "lookup" | "read" | "signal">;
 	automation?: ReturnType<typeof bindAutomation>;
 	allowsTextInteraction?(family: string): boolean;
-	readonly desktopText?: { readonly families: readonly string[]; readonly modelKey: string; verify(): void };
+	readonly desktopText?: {
+		readonly families: readonly string[];
+		issueFamily?(): string;
+		readonly modelKey: string;
+		readonly modelKeys?: readonly string[];
+		readonly skillReferences?: boolean;
+		verify(): void;
+	};
 	mobileApproval?(family: string, pairing: string): { tool: string; signal: AbortSignal } | undefined;
 	/** 仅用于单任务专属进程组，严格匹配批次的选项与私有临时目录。 */
 	batch?: {
@@ -110,12 +117,21 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 					throw new Error("Invalid desktop session");
 				return { id: row.id };
 			}
-			// 这里只挑候选，真正写入仍由 mixed 在跨进程预留下核验，包括未明的暂存族。
-			const occupied = new Set((await mixed.catalog.listSessions(cwd, directory)).map((row) => row.id));
-			const id = desktop.families.find(
-				(id) => !occupied.has(id) && !selecting.has(id) && !pending.has(id) && project.allowsTextInteraction?.(id),
-			);
-			if (!id) throw new Error("Desktop session allocation unavailable");
+			// 普通项目不再为了选 ID 而打开全部历史；两条路径仍由 mixed 在跨进程预留下核验冲突。
+			let id: string | undefined;
+			if (desktop.issueFamily) {
+				desktop.verify();
+				id = desktop.issueFamily();
+				if (!project.allowsTextInteraction?.(id) || selecting.has(id) || pending.has(id))
+					throw new Error("Invalid desktop project allocation");
+			} else {
+				const occupied = new Set((await mixed.catalog.listSessions(cwd, directory)).map((row) => row.id));
+				id = desktop.families.find(
+					(id) =>
+						!occupied.has(id) && !selecting.has(id) && !pending.has(id) && project.allowsTextInteraction?.(id),
+				);
+				if (!id) throw new Error("Desktop session allocation unavailable");
+			}
 			selecting.add(id);
 			return { id, release: () => selecting.delete(id) };
 		};
@@ -155,6 +171,8 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		pending.set(id, undefined);
 		try {
 			const source = scopeFor(id);
+			// 既有族按路径恢复；新族不得由窗口或调用方指定一个可重算的 ID 代替本次分配。
+			if (desktop?.issueFamily && source && !selecting.has(id)) throw new Error("Missing desktop allocation");
 			pending.set(id, source && Object.freeze({ ...source }));
 			const input = await prepare({ ...config, sessionId: id });
 			// 完成模式和任务策略检查后再建立专属根。重开只走已有路径，不能凭失败回执重建目录。
@@ -384,7 +402,8 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		create,
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
-		desktopModel: (id: string) => (desktop?.families.includes(id) ? desktop : undefined),
+		desktopModel: (id: string) =>
+			desktop?.families.includes(id) || (desktop?.issueFamily && scopeFor(id)) ? desktop : undefined,
 		async listForSearch(projectCwd: string) {
 			if (project.batch || projectCwd !== cwd) return [];
 			const rows = await catalog.listSessions(cwd, directory);

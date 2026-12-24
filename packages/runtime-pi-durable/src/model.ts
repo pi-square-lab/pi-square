@@ -208,6 +208,8 @@ export class ModelBridge {
 				this.product = product;
 				product.check();
 				binding = lease.modelBinding;
+				if (prompt?.modelKey !== undefined && prompt.modelKey !== `${binding.model.provider}/${binding.model.id}`)
+					throw new Error("Durable product model mismatch");
 				if (reason === "turn") await product.persist(tx, id, host.revision, operationId);
 				await restore?.(product, host.revision, operationId);
 				this.onCatalog?.(product);

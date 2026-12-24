@@ -23,6 +23,7 @@ import { writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { executeTask } from "../scheduler/task-executor.js";
+import { getDesktopSkillService } from "../skills/skill-service.js";
 import { broadcastSshHostsChanged } from "../ssh/ssh-events.js";
 import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistProject } from "./coexist-project.js";
@@ -35,7 +36,7 @@ import { createManagedDesktopProject } from "./managed-project.js";
 const state = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises"),
 		path = await import("node:path");
-	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp");
+	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp/tengen2/capacity");
 	await fs.mkdir(scratch, { recursive: true });
 	const home = await fs.mkdtemp(path.join(scratch, "coexist-chat-"));
 	vi.stubEnv("TENGEN_HOME", home);
@@ -49,7 +50,7 @@ const state = await vi.hoisted(async () => {
 			sshHosts: [] as SshHost[],
 			defaultExecutionMode: "sandbox",
 			defaultAgentMode: "work",
-			experimental: { tengenCli: true },
+			experimental: { tengenCli: true, agentSkills: false },
 			knowledgeBase: { enabled: true, processingModelKey: "local/offline", pollIntervalMinutes: 0 },
 		},
 	};
@@ -91,9 +92,13 @@ const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	mcp: false,
+	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
 	content: false,
 	repeat: false,
 	prompts: [] as string[],
+	skillPrompts: [] as string[],
+	beforeSkillConfirmation: undefined as (() => Promise<void>) | undefined,
+	pluginPaths: [] as string[],
 	appName: "tengen2",
 	changed: new Set<() => void>(),
 	secrets: 0,
@@ -115,8 +120,18 @@ vi.mock("electron", () => ({
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
 		showMessageBox: async (_window: unknown, options: { message: string; detail: string }) => {
+			if (external.workspace !== undefined) {
+				if (options.message === "runtime.confirmManagedProject") return { response: 2, checkboxChecked: false };
+				if (options.message === "runtime.workspaceTools")
+					return { response: external.workspace.edit ? 2 : 0, checkboxChecked: external.workspace.provision };
+				if (options.message === "runtime.projectModels") return { response: 0 };
+			}
 			const automation = options.message === "runtime.automationConfirm";
 			if (automation) external.prompts.push(options.detail);
+			if (options.message === "runtime.managedSkillConfirm") {
+				external.skillPrompts.push(options.detail);
+				await external.beforeSkillConfirmation?.();
+			}
 			return { response: external.confirm, checkboxChecked: automation ? external.repeat : external.mcp };
 		},
 	},
@@ -164,10 +179,13 @@ vi.mock("../sandbox/capability.js", () => ({
 	getAvailableMacosSandboxExecPath: () => undefined,
 }));
 vi.mock("../i18n/index.js", () => ({
+	getAppLanguage: () => "zh",
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
 vi.mock("../plugins/plugin-catalog.js", () => ({
-	pluginAgentContributionService: {},
+	pluginAgentContributionService: {
+		buildRuntimeConfig: () => ({ skillPathContributions: [{ pluginId: "fixture", paths: external.pluginPaths }] }),
+	},
 	listPlugins: () =>
 		external.content
 			? [
@@ -200,14 +218,14 @@ afterAll(async () => {
 	await rm(state.home, { recursive: true, force: true, maxRetries: 3 });
 });
 
-async function fixture(name: string) {
+async function fixture(name: string, replies = new Map<number, string>()) {
 	const cwd = join(state.home, name),
 		directory = codingAgentSessionShardPath(cwd);
 	await mkdir(cwd);
 	await mkdir(directory, { recursive: true });
 	state.settings.projects.push({ path: cwd });
 	const tools = new Map<number, ToolCall>();
-	const server = await provider(tools, new Map());
+	const server = await provider(tools, replies);
 	const lease = new AbortController();
 	const kernel: string[] = [];
 	const receipts: string[] = [];
@@ -305,6 +323,159 @@ it("桌面项目新建、发送、退出后从列表仅凭路径重开，原键�
 	expect((await readdir(directory)).filter((f) => f.endsWith(".pi"))).toHaveLength(2);
 	expect(kernel).toEqual([]);
 	expect(calls).toHaveLength(2);
+}, 30000);
+
+it("普通项目的历史不占用活动名额，冷重开原固定族和第 33 次新建的会话仍受原授权约束", async () => {
+	const { config, model, calls } = await fixture("capacity");
+	const { cwd } = config;
+	await writeModelsConfig({
+		defaultModel: "local/offline",
+		providers: {
+			local: {
+				api: model.api,
+				baseUrl: model.baseUrl,
+				credentialRef: "fixture",
+				useProxy: false,
+				models: [{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens }],
+			},
+		},
+	});
+	refreshSharedModelRuntime();
+	const resourcesPath = join(state.home, "resources-capacity");
+	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
+	external.cwd = cwd;
+	external.confirm = 0;
+	external.mcp = false;
+	onTestFinished(() => {
+		external.confirm = 1;
+	});
+	async function start(fixed = false) {
+		const isolated = Object.create(process);
+		Object.defineProperties(isolated, {
+			platform: { value: "win32" },
+			argv: { value: [fixed ? "--tengen2-managed-automation" : "--tengen2-managed-project"] },
+			execPath: { value: "C:\\test\\tengen2.exe" },
+			resourcesPath: { value: resourcesPath },
+		});
+		vi.stubGlobal("process", isolated);
+		const project = await chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() =>
+			vi.unstubAllGlobals(),
+		);
+		if (!project) throw new Error("Missing test project");
+		const runtime = new DesktopRuntimeHost({
+			durable: project,
+			decoratePromptRequest: async (_, request) => request,
+			sessionBackend: {
+				async createAssembly() {
+					throw new Error("Unexpected Kernel route");
+				},
+			},
+		});
+		onTestFinished(() => runtime.close());
+		const service = new DesktopConversationService(runtime);
+		const open = (sessionPath?: string) =>
+			service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+		const send = (id: string, text: string) => service.promptInteractiveSession(id, input(text), cwd);
+		return { runtime, project, open, send };
+	}
+	// 自动化沿用旧的固定清单。已有窗口会话必须能由新分配器按原 ID 继续。
+	const old = await start(true);
+	const first = await old.open();
+	await old.send(first.sessionId, "original");
+	await old.runtime.close();
+	const current = await start();
+	const sessions = [first];
+	for (let index = 1; index < 33; index++) {
+		const created = await current.open();
+		sessions.push(created);
+		if (index === 32) await current.send(created.sessionId, "latest");
+	}
+	expect(new Set(sessions.map((s) => s.sessionId)).size).toBe(33);
+	const last = sessions[32];
+	// 历史条数已经超过旧名额，但活动槽仍受原上限约束。退出一个后可再次新建。
+	await expect(current.open()).rejects.toThrow("Session slot unavailable");
+	await current.runtime.disposeSession(sessions[1].sessionId);
+	const resumed = await current.open();
+	expect(sessions.some((s) => s.sessionId === resumed.sessionId)).toBe(false);
+	await current.runtime.close();
+	const fixed = await start(true);
+	expect(fixed.project.resolveScope(last.sessionId)).toBeUndefined();
+	await expect(fixed.runtime.readManagedPreview(last.sessionPath)).rejects.toThrow();
+	await expect(fixed.open(last.sessionPath)).rejects.toThrow();
+	await fixed.runtime.close();
+	const next = await start();
+	const forged = `${last.sessionId.slice(0, -1)}${last.sessionId.endsWith("0") ? "1" : "0"}`;
+	expect(next.project.resolveScope(forged)).toBeUndefined();
+	expect(next.project.canAccessDurable?.(forged)).toBe(false);
+	const previews = await next.runtime.listManagedSearchSessions(cwd);
+	expect(previews.find((row) => row.id === last.sessionId)?.firstMessage).toContain("latest");
+	for (const [entry, text] of [
+		[first, "original"],
+		[last, "latest"],
+	] as const) {
+		expect(JSON.stringify(await next.runtime.readManagedPreview(entry.sessionPath))).toContain(text);
+		const restored = await next.open(entry.sessionPath);
+		expect(restored.sessionId).toBe(entry.sessionId);
+		expect((await next.send(entry.sessionId, `continue-${text}`)).status).toBe("completed");
+	}
+	expect(calls).toHaveLength(4);
+	const grant = next.runtime.managedHistorySignal(last.sessionId);
+	for (const changed of external.changed) changed();
+	expect(grant?.aborted).toBe(true);
+	expect(next.runtime.allowsManagedTextInteraction(last.sessionId)).toBe(false);
+	await expect(next.open()).rejects.toThrow();
+	await expect(next.send(last.sessionId, "retired")).rejects.toThrow();
+	expect(calls).toHaveLength(4);
+}, 120000);
+
+it("普通受管项目窗口仅持久化手动压缩结果，按路径冷重开后续问不携带临时摘要", async () => {
+	const note = "transient-window-material";
+	const transient = "Transient notes cover the isolated review only and are not part of the project conversation.";
+	const summary =
+		"The project uses a local service. Continue from the approved design and retain the deployment constraints.";
+	const { config, open, calls, kernel } = await fixture(
+		"项目压缩",
+		new Map([
+			[3, transient],
+			[4, summary],
+		]),
+	);
+	const first = open();
+	const { sessionId, sessionPath } = await first.service.createSession(config, "conversation", "interactive");
+	for (const text of ["project-design", "deployment-constraints"]) {
+		await expect(first.service.promptInteractiveSession(sessionId, input(text), config.cwd)).resolves.toMatchObject({
+			status: "completed",
+		});
+	}
+	const preview = await first.runtime.summarizeSessionContext(sessionId, {
+		records: [{ type: "note", content: note, modelVisible: true }],
+	});
+	expect(preview.summary).toBe(transient);
+	expect(calls[2]).toContain(note);
+	expect(calls[2]).not.toContain("project-design");
+	const afterPreview = first.runtime.getFullHistory(sessionId);
+	expect(afterPreview.some((entry) => entry.type === "compaction")).toBe(false);
+	const compacted = await first.runtime.compactSessionContext(sessionId, { customInstructions: "retain deadlines" });
+	expect(compacted.summary).toContain(summary);
+	expect(calls[3]).toContain("project-design");
+	expect(calls[3]).toContain("retain deadlines");
+	await first.runtime.close();
+
+	const second = open();
+	const restored = await second.service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+	expect(restored.sessionId).toBe(sessionId);
+	const history = second.runtime.getFullHistory(restored.sessionId);
+	expect(history).toContainEqual(expect.objectContaining({ type: "compaction", summary: compacted.summary }));
+	await expect(
+		second.service.promptInteractiveSession(restored.sessionId, input("next-step"), config.cwd),
+	).resolves.toMatchObject({ status: "completed" });
+	expect(calls[4]).toContain("next-step");
+	expect(calls[4]).toContain(summary);
+	for (const content of [JSON.stringify(afterPreview), JSON.stringify(history), calls[3], calls[4]]) {
+		expect(content).not.toContain(note);
+		expect(content).not.toContain(transient);
+	}
+	expect(kernel).toEqual([]);
 }, 30000);
 
 it("拒绝窗口换身份、全访问和未授权模型，失败不占用名额也不回退", async () => {
@@ -752,6 +923,7 @@ it("共存版停止批次保留原路径，另一项不启动，重新确认后�
 
 it("共存版原生选择经共享运行时真实创建窗口会话，配置变更撤权并在退出时注销", async () => {
 	const { config, model, calls, directory, tools } = await fixture("共享装配");
+	const credentialReads = external.secrets;
 	const remote = await localMcp();
 	const file = join(config.cwd, CONFIG_DIR_NAME, "mcp.json");
 	await mkdir(join(config.cwd, CONFIG_DIR_NAME), { recursive: true });
@@ -784,6 +956,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			},
 		},
 	});
+	refreshSharedModelRuntime();
 	const resourcesPath = join(state.home, "resources");
 	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
 	const batch = await new BatchTaskService(() => {
@@ -811,7 +984,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			await expect(chooseCoexistProject(window)).rejects.toThrow(/identity/);
 			external.appName = "tengen2";
 			expect(await chooseCoexistProject(window)).toBeUndefined();
-			expect(external.secrets).toBe(0);
+			expect(external.secrets).toBe(credentialReads);
 			external.confirm = 0;
 			const saved = host.argv;
 			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-automation"], configurable: true });
@@ -917,6 +1090,279 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		await shared.disposeSharedRuntime();
 	}
 	expect(external.changed.size).toBe(0);
+}, 30000);
+
+async function fileWindow(edit = false) {
+	const { config, model, calls, tools, held } = await fixture(edit ? "精确编辑" : "文件项目");
+	const { cwd } = config;
+	await mkdir(join(cwd, "notes"));
+	const source = join(cwd, "notes", "input.txt");
+	const output = join(cwd, "notes", "result.txt");
+	await writeFile(source, "source-material");
+	await writeModelsConfig({
+		defaultModel: "local/offline",
+		providers: {
+			local: {
+				api: model.api,
+				baseUrl: model.baseUrl,
+				credentialRef: "fixture",
+				useProxy: false,
+				models: [
+					{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens },
+					...(edit ? [{ id: "alternate", contextWindow: 16000, maxTokens: 128 }] : []),
+				],
+			},
+		},
+	});
+	refreshSharedModelRuntime();
+	const resourcesPath = join(state.home, edit ? "resources-edits" : "resources-workspace");
+	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
+	const isolated: NodeJS.Process = Object.create(process);
+	Object.defineProperties(isolated, {
+		platform: { value: "win32" },
+		argv: { value: ["--tengen2-managed-project"] },
+		execPath: { value: "C:\\test\\tengen2.exe" },
+		resourcesPath: { value: resourcesPath },
+	});
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (req) => {
+			approvals.push(req.message);
+			if (edit && approvals.length === 4) await writeFile(source, "outside-change");
+			return edit || approvals.length <= 2 ? "allow_once" : "deny";
+		}),
+	);
+	onTestFinished(() => {
+		external.workspace = undefined;
+	});
+	async function open(sessionPath?: string) {
+		external.cwd = cwd;
+		external.workspace = { provision: !sessionPath, edit };
+		vi.stubGlobal("process", isolated);
+		const project = await chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() =>
+			vi.unstubAllGlobals(),
+		);
+		const { createDesktopRuntimeComposition } = await import("./composition.js");
+		const { runtime } = createDesktopRuntimeComposition(project);
+		onTestFinished(() => runtime.close());
+		const service = new DesktopConversationService(runtime);
+		const session = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+		return {
+			...session,
+			runtime,
+			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
+		};
+	}
+	return { open, source, output, tools, calls, approvals, held };
+}
+
+it("工作区按提交模型排队，重开后先读再精确编辑，审批时外部修改不被覆盖", async () => {
+	const { open, source, tools, calls, approvals, held } = await fileWindow(true);
+	const first = await open();
+	held.add(1);
+	const running = first.send(input("hold"));
+	const read = { name: "read_project_file", input: { path: "notes/input.txt" } };
+	const edit = {
+		name: "edit_project_file",
+		input: { path: "notes/input.txt", oldText: "source-material", newText: "changed" },
+	};
+	const request = { ...input("change"), modelKey: "local/alternate" };
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+		expect((await first.send(request)).status).toBe("queued");
+	} finally {
+		await first.runtime.abort(first.sessionId);
+	}
+	expect((await running).status).toBe("cancelled");
+	await first.runtime.close();
+	tools.set(2, read);
+	tools.set(3, edit);
+	const reopened = await open(first.sessionPath);
+	await reopened.runtime.resumeQueue(reopened.sessionId);
+	await expect
+		.poll(() => reopened.runtime.getMessages(reopened.sessionId).at(-1), { timeout: 8000 })
+		.toMatchObject({ role: "assistant", content: [{ text: "result-4" }] });
+	expect(calls.map((s) => JSON.parse(s).model)).toEqual(["offline", "alternate", "alternate", "alternate"]);
+	expect(approvals[1]).toContain("source-material");
+	expect(approvals[1]).toContain("changed");
+	expect(await readFile(source, "utf8")).toBe("changed");
+	await reopened.send(request);
+	expect(calls).toHaveLength(4);
+	tools.set(5, read);
+	tools.set(6, { ...edit, input: { ...edit.input, oldText: "changed", newText: "stale" } });
+	await reopened.send(input("conflict"));
+	expect(approvals).toHaveLength(4);
+	expect(await readFile(source, "utf8")).toBe("outside-change");
+}, 30000);
+
+it("原项目窗口选择工作区工具，附件只提供引用，逐次批准读写后冷重开不重复执行", async () => {
+	const { open, source, output, tools, calls, approvals } = await fileWindow();
+	const first = await open();
+	const prompt = parsePromptRequest({ ...input("read and create"), attachments: [{ kind: "file", path: source }] });
+	await expect(
+		first.send({ ...prompt, attachments: [{ kind: "file", path: join(state.home, "outside.txt") }] }),
+	).rejects.toThrow();
+	expect(calls).toHaveLength(0);
+	tools.set(1, { name: "read_project_file", input: { path: "notes/input.txt" } });
+	tools.set(2, { name: "create_project_file", input: { path: "notes/result.txt", content: "workspace-output" } });
+	const receipt = await first.send(prompt).catch((cause) => {
+		throw new Error(`工作区请求失败：模型 ${calls.length} 次，审批 ${approvals.length} 次`, { cause });
+	});
+	expect(receipt.status).toBe("completed");
+	expect(calls[0]).toContain("notes/input.txt");
+	expect(calls[0]).not.toContain("source-material");
+	expect(calls[1]).toContain("source-material");
+	expect(approvals[0]).toContain("input.txt");
+	expect(approvals[1]).toContain("workspace-output");
+	expect(await readFile(output, "utf8")).toBe("workspace-output");
+	await first.runtime.close();
+	await rm(output);
+	const reopened = await open(first.sessionPath);
+	expect((await reopened.send(prompt)).turnId).toBe(receipt.turnId);
+	expect(calls).toHaveLength(3);
+	expect(approvals).toHaveLength(2);
+	await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+	tools.set(4, { name: "create_project_file", input: { path: "notes/result.txt", content: "denied" } });
+	await reopened.send(input("new action"));
+	expect(approvals).toHaveLength(3);
+	await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+}, 30000);
+
+it("共存版项目窗口从现有目录引用 Skill，每轮独立确认且不向历史、普通文本或其他入口泄露材料", async () => {
+	const { config, model, calls } = await fixture("本机技能");
+	const { cwd } = config;
+	const root = join(cwd, CONFIG_DIR_NAME, "skills", "review");
+	const file = join(root, "SKILL.md");
+	const write = (body: string, front = "") =>
+		writeFile(file, `---\nname: review\ndescription: Test\n${front}---\n${body}`);
+	await mkdir(root, { recursive: true });
+	await write("private-material-one");
+	await writeModelsConfig({
+		defaultModel: "local/offline",
+		providers: {
+			local: {
+				api: model.api,
+				baseUrl: model.baseUrl,
+				credentialRef: "fixture",
+				useProxy: false,
+				models: [
+					{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens },
+					{ id: "alternate", contextWindow: 16000, maxTokens: 128 },
+					{ id: "excluded", reasoning: true, contextWindow: 16000, maxTokens: 128 },
+				],
+			},
+		},
+	});
+	refreshSharedModelRuntime();
+	const resourcesPath = join(state.home, "resources-skills");
+	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
+	const isolated: NodeJS.Process = Object.create(process);
+	Object.defineProperties(isolated, {
+		platform: { value: "win32" },
+		argv: { value: ["--tengen2-managed-project"] },
+		execPath: { value: "C:\\test\\tengen2.exe" },
+		resourcesPath: { value: resourcesPath },
+	});
+	external.cwd = cwd;
+	external.mcp = false;
+	external.confirm = 0;
+	onTestFinished(() => {
+		external.pluginPaths = [];
+		external.beforeSkillConfirmation = undefined;
+		external.confirm = 1;
+		external.skillPrompts = [];
+	});
+	vi.stubGlobal("process", isolated);
+	const durable = await chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() =>
+		vi.unstubAllGlobals(),
+	);
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(durable);
+	onTestFinished(() => runtime.close());
+	const service = new DesktopConversationService(runtime);
+	const { sessionId } = await service.createSession(config, "conversation", "interactive");
+	// 使用合成的打包资源根，避免开发态目录扫描到仓库样例；子进程仍由真实 Node 启动。
+	vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: resourcesPath } }));
+	onTestFinished(() => {
+		vi.unstubAllGlobals();
+	});
+	const catalog = await getDesktopSkillService().list(cwd);
+	const selected = catalog.find((skill) => skill.name === "review")!;
+	expect(selected).toMatchObject({ name: "review", source: "project" });
+	const request = input(`检查 @skill:${selected.name}`);
+	const alternate = { ...request, modelKey: "local/alternate" };
+	await expect(
+		service.promptInteractiveSession(sessionId, { ...request, modelKey: "local/excluded" }, cwd),
+	).rejects.toThrow("managedModelRejected");
+	const send = (messageId: string) =>
+		service.promptInteractiveSession(sessionId, { ...alternate, messageId }, cwd, [selected.name]);
+	await expect(
+		service.promptInteractiveSession(
+			sessionId,
+			{ ...request, promptRef: { kind: "skill", name: selected.name } },
+			cwd,
+		),
+	).rejects.toThrow("managedSkillRejected");
+	await expect(service.promptInteractiveSession(sessionId, request, cwd, [selected.name, "other"])).rejects.toThrow(
+		"managedSkillRejected",
+	);
+	external.confirm = 1;
+	await expect(send("review-1")).rejects.toThrow();
+	expect(external.skillPrompts).toHaveLength(1);
+	expect(external.skillPrompts[0]).toContain(JSON.stringify(file));
+	expect(external.skillPrompts[0]).toContain(model.baseUrl);
+	expect(calls).toHaveLength(0);
+	external.confirm = 0;
+	const first = await send("review-1");
+	expect(first.status).toBe("completed");
+	expect(JSON.parse(calls[0])).toMatchObject({ model: "alternate", max_output_tokens: 128 });
+	expect(external.skillPrompts[1]).toContain("local/alternate");
+	expect(calls[0]).toContain("private-material-one");
+	expect(calls[0]).toContain("Work Mode");
+	expect(JSON.stringify(runtime.getMessages(sessionId))).not.toContain("private-material");
+	expect((await send("review-1")).turnId).toBe(first.turnId);
+	expect(external.skillPrompts).toHaveLength(2);
+	external.beforeSkillConfirmation = () => write("private-material-two");
+	await expect(send("review-2")).rejects.toThrow();
+	external.beforeSkillConfirmation = undefined;
+	expect((await send("review-2")).status).toBe("completed");
+	expect(calls[1]).toContain("private-material-two");
+	expect(calls[1]).not.toContain("private-material-one");
+	external.pluginPaths = [root];
+	await expect(send("plugin")).rejects.toThrow();
+	external.pluginPaths = [];
+	await write("private-material-hook", "hooks: {}\n");
+	await expect(send("hook")).rejects.toThrow();
+	await write("private-material-disabled");
+	const managed = join(state.home, "skills", "review");
+	await mkdir(managed, { recursive: true });
+	await writeFile(join(managed, "SKILL.md"), "---\nname: review\ndescription: Test\n---\nprivate-material-installed");
+	onTestFinished(() => rm(managed, { recursive: true, force: true }));
+	await expect(send("ambiguous")).rejects.toThrow();
+	const policy = join(state.home, "skill-policies.json");
+	await writeFile(policy, JSON.stringify({ global: { "project:review": false } }));
+	onTestFinished(() => rm(policy, { force: true }));
+	await expect(send("disabled")).rejects.toThrow();
+	expect(external.skillPrompts).toHaveLength(4);
+	expect((await service.promptInteractiveSession(sessionId, request, cwd)).status).toBe("completed");
+	expect(calls).toHaveLength(3);
+	expect(JSON.parse(calls[2]).model).toBe("offline");
+	expect(calls[2]).toContain(request.text);
+	expect(calls[2]).not.toContain("private-material");
+	const manifest = join(state.home, "skills-manifest.json");
+	await writeFile(
+		manifest,
+		JSON.stringify({ review: { name: "review", type: "skill", source: "custom", enabled: true } }),
+	);
+	onTestFinished(() => rm(manifest, { force: true }));
+	expect((await send("installed")).status).toBe("completed");
+	expect(calls[3]).toContain("private-material-installed");
+	expect(external.skillPrompts[4]).toContain(JSON.stringify(join(managed, "SKILL.md")));
+	external.beforeSkillConfirmation = async () => {
+		for (const changed of external.changed) changed();
+	};
+	await expect(send("revoked")).rejects.toThrow();
+	expect(calls).toHaveLength(4);
 }, 30000);
 
 it.each(["ssh", "wsl"] as const)(

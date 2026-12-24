@@ -224,7 +224,7 @@ async function prepareRuntimeHost(
 		backend,
 		htmlExporter: options.htmlExporter,
 		controlled: !!mixed,
-		bindImBridge: mixed?.captureImBridge?.(),
+		captureImBridge: mixed?.captureImBridge,
 	});
 	return {
 		kind: "rpc",
@@ -232,7 +232,9 @@ async function prepareRuntimeHost(
 		get session() {
 			return assembly.sessionHost.readSession();
 		},
-		runtime: assembly.runtime,
+		...(assembly.worker
+			? { worker: true as const, observations: assembly.observations }
+			: { worker: false as const, runtime: assembly.runtime, observations: assembly.runtime.observations }),
 		capabilities,
 	};
 }

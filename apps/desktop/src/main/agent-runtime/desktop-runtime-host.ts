@@ -184,8 +184,12 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.readSessionHistoryFromFile(path).history;
 	}
 
-	override async prompt(sessionId: string, request: PromptRequest): Promise<RuntimeTurnPromptOutcome> {
-		return super.prompt(sessionId, await this.decorate(sessionId, request));
+	override async prompt(
+		sessionId: string,
+		request: PromptRequest,
+		inlineSkillNames?: readonly string[],
+	): Promise<RuntimeTurnPromptOutcome> {
+		return super.prompt(sessionId, await this.decorate(sessionId, request, inlineSkillNames));
 	}
 
 	override async promptWhenAvailable(
@@ -203,19 +207,38 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return super.queuePromptIfRunning(sessionId, await this.decorate(sessionId, request));
 	}
 
-	private async decorate(sessionId: string, request: PromptRequest): Promise<PromptRequest> {
+	private async decorate(
+		sessionId: string,
+		request: PromptRequest,
+		inlineSkillNames?: readonly string[],
+	): Promise<PromptRequest> {
 		const fixed = this.project?.desktopModel(sessionId);
 		if (fixed) {
-			const { modelKey, reasoning, ...input } = request;
+			const { modelKey, reasoning, ...original } = request;
 			if (
 				!this.allowsManagedTextInteraction(sessionId) ||
-				(modelKey !== undefined && modelKey !== fixed.modelKey) ||
+				(modelKey !== undefined && modelKey !== fixed.modelKey && !fixed.modelKeys?.includes(modelKey)) ||
 				(reasoning !== undefined && reasoning !== "off")
 			)
 				throw new Error(mainT("runtime.managedModelRejected"));
-			// 窗口每条消息都附带当前模型。核对后不把同一固定值误报为排队时切换模型。
+			// 单模型保持旧输入摘要；多模型则把当前选择与消息一起提交，不能在出队时重新选择。
+			const input = fixed.modelKeys ? { ...original, modelKey: modelKey ?? fixed.modelKey } : original;
 			// 该授权不包含兄弟项目。不得在用户确认的文本之外追加其他工作区信息。
 			fixed.verify();
+			// 窗口以外的调用者不能凭 promptRef 领取本机材料。普通 Kernel 仍只看到原行内文本。
+			if (input.promptRef !== undefined) throw new Error(mainT("runtime.managedSkillRejected"));
+			if (inlineSkillNames) {
+				const { streamingBehavior, ...prompt } = input;
+				if (
+					!fixed.skillReferences ||
+					inlineSkillNames.length !== 1 ||
+					streamingBehavior === "steer" ||
+					!prompt.messageId
+				)
+					throw new Error(mainT("runtime.managedSkillRejected"));
+				// 窗口默认带 followUp；材料只能直接准入，忙时由原 Inbox 拒绝，不先排队再展开。
+				return { ...prompt, promptRef: { kind: "skill", name: inlineSkillNames[0] } };
+			}
 			if (input.metadata?.unattended === true) {
 				const cwd = this.readSessionWorkingDirectory(sessionId);
 				if (!cwd || !this.project?.automationFor(cwd)) throw new Error(mainT("runtime.automationDenied"));

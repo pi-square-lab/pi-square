@@ -26,7 +26,7 @@ import {
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
 import { model } from "./isolated-host.js";
 
-async function productSession(beforeAcquire?: () => void) {
+async function productSession(beforeAcquire?: () => void, beforeBind?: () => void) {
 	const cwd = await mkdtemp(join(tmpdir(), "tengen2-product-"));
 	onTestFinished(() => rm(cwd, { recursive: true, force: true }));
 	const directory = join(cwd, "sessions");
@@ -41,14 +41,18 @@ async function productSession(beforeAcquire?: () => void) {
 	const product = createDurableProductRuntime({
 		directory,
 		revision: "product-v1",
-		bindProduct: beforeAcquire
-			? ({ acquireTurn }) => ({
-					acquire(context) {
-						beforeAcquire();
-						return acquireTurn(context);
-					},
-				})
-			: undefined,
+		bindProduct:
+			beforeAcquire || beforeBind
+				? ({ acquireTurn }) => {
+						beforeBind?.();
+						return {
+							acquire(context) {
+								beforeAcquire?.();
+								return acquireTurn(context);
+							},
+						};
+					}
+				: undefined,
 		stream(actual, context, options: SimpleStreamOptions | undefined) {
 			reasoning.push(options?.reasoning);
 			frames.push(context);
@@ -126,6 +130,23 @@ async function productSession(beforeAcquire?: () => void) {
 		);
 	return { host, open, session: await open(), runtime, frames, selected, reasoning, actions, directory };
 }
+
+it("产品重开绑定失败后释放实例和写者，原路径能再次申请", async () => {
+	let reject = false;
+	const { session, open, runtime, frames, actions } = await productSession(undefined, () => {
+		if (reject) throw new Error("Product binding refused");
+	});
+	const path = session.sessionPath;
+	await session.dispose();
+	reject = true;
+	await expect(open(path)).rejects.toThrow("Product binding refused");
+	expect(runtime.snapshot().instances).toEqual([]);
+	expect(frames).toEqual([]);
+	reject = false;
+	const reopened = await open(path);
+	await expect(reopened.prompt("retry")).resolves.toMatchObject({ status: "completed" });
+	expect(actions).toEqual([{ item: "book" }]);
+});
 
 it("真实产品定义在 Pi 中按轮装配：工具、换模、重开和重提不创建旧执行历史", async () => {
 	const { open, session, runtime, frames, selected, actions, directory } = await productSession();

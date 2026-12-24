@@ -67,6 +67,7 @@ done
 
 - 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，不能将 Durable 历史转交 Kernel。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
 - 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、print、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
+- 已选 Worker 的控制端只装配带独立观察生命周期的 RuntimeHost，不创建本机 Kernel、会话仓库或 MCP；`RpcRuntimeHostReady.worker` 区分是否存在本机 `runtime`，统一通过 `observations` 访问观察。普通 JSONL 装配不变。
 - [进程合同](test/durable-runtime-host.contract.test.ts) 使用真实 fork、隔离目录和独立的固定模型夹具验证批准与拒绝、并行族和历史重开。它不是面向用户的生产 Provider、发布入口或安装制品验收。无需更改 npm 打包入口。
 
 ### 受信多轮文本 RPC
@@ -93,7 +94,11 @@ done
 
 远端是另行选定的受管场景。只有显式绑定 `desktopRemote` 的桌面工作模式可将规范 `ssh://` 项目主键作为 `cwd`；`directory` 仍为真实本机目录。Host 和 Worker 不持有 SSH 口令或远端执行器。固定的 `list_remote_project({})` 经原页面操作和逐次审批访问桌面连接，不能叠加文件、MCP、插件或无人值守能力。私有启动输入 `pageProvision` 供内容摘要和远程清单共用，升级须成组替换，不改变旧会话修订。见[远端决策](../../docs/adr/durable-turn-authorization.md#共存版远程项目)。
 
-仅受信 Desktop 组合根可以绑定固定工作模式指令和一组预签会话。`desktopText` 描述符与 Batch 使用不同修订，不要求批次临时目录；指令通过私有 Worker 通道传送。窗口核验固定模型后，Worker 只接受文本、消息 ID 和原排队方式，不接受请求自带的工具、额外上下文或模型覆盖。普通 CLI、IM 和 RPC 没有新增开关。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。
+仅受信 Desktop 组合根可以绑定工作模式指令和本次项目租约。`desktopText` 与 Batch 使用不同修订，指令通过 Worker 私有通道传送。普通本机项目用 `projectFamilies` 按需分配 ID，历史不占用活动槽；静态清单继续用于旧身份和专项授权。`additionalModels` 仅供明确确认的同服务文本模型，共用原鉴权和传输策略，持久修订绑定目录与预算。原单模型声明保持兼容。见[项目窗口决策](../../docs/adr/durable-turn-authorization.md#共存版项目窗口)。
+
+`desktopWorkspace` 允许项目相对文件读取和仅新建；`edit: true` 另行授权单次精确编辑。文件操作在 Host 内独立审批，读取回执、修改许可和原始字节均不从模型或历史推断。附件只提供相对引用。普通项目和工作区可按单轮 Skill 合同另行确认静态材料。这些授权不能从 CLI、IM 或用户 RPC 指定。
+
+普通项目和工作区可通过原会话端口手动压缩或生成临时摘要。手动压缩只处理 Pi 选定的历史范围，提交成功才更新会话；临时摘要只接收调用方提供的模型可见文本，不写入历史。两者复用工作模式、会话模型和 Host 授权，单次请求不带工具，不在模型错误或摘要不合格时自动重发。中止会传给 Host。不会向 MCP、远程、画布、Batch、IM 或直接 RPC 开放摘要能力。
 
 可另行绑定一个经本机确认的 MCP 工具。`desktopMcp` 的服务 URL 仅进入 Host 私有输入，Worker 私有材料只含工具声明和目标摘要。Host 从原物理收据入口发起逐次审批，批准后用原 SDK 重查声明再执行。仅限无凭据的本机 Streamable HTTP、简单标量参数和短文本结果，不支持远程、stdio、任务转交或自动批准。
 

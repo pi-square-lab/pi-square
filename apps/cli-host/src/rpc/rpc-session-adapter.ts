@@ -65,6 +65,15 @@ export interface CliRpcSessionAdapterOptions {
 	readonly disposeFailureMessage?: string;
 }
 
+// 受管会话没有本地产品实例，也不能通过适配器附带重试、命令或本机资源。
+type WorkerRpcSessionAdapterOptions = Pick<
+	CliRpcSessionAdapterOptions,
+	"profile" | "sessionHost" | "textOnlyBridge"
+> & {
+	readonly runtime?: never;
+	readonly disposeSessionResources: false;
+};
+
 export type CreateImRpcSessionAdapterOptions = Omit<CliRpcSessionAdapterOptions, "profile">;
 
 export function createImRpcSessionAdapter(options: CreateImRpcSessionAdapterOptions): CliRpcSessionAdapter {
@@ -90,12 +99,11 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 	readonly retry;
 	readonly bash: RpcSessionCapabilities["bash"];
 	readonly session: NonNullable<RpcSessionCapabilities["session"]>;
-	readonly commands: RpcCommandDiscoveryCapability;
+	readonly commands?: RpcCommandDiscoveryCapability;
 
 	private readonly sessionHost: CliRpcSessionAdapterOptions["sessionHost"];
-	private readonly runtime: CodingAgentRuntimeComposition;
-	private readonly resourceLoader: RpcResourceLoader;
-	private readonly htmlExporter: CodingAgentHtmlExportRuntime;
+	private readonly runtime?: CodingAgentRuntimeComposition;
+	private readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	private readonly retryController: CodingAgentTurnRetryController | undefined;
 	private readonly turnExecutor: CliRpcSessionAdapterOptions["turnExecutor"];
 	private readonly readAvailableModels: NonNullable<CliRpcSessionAdapterOptions["readAvailableModels"]>;
@@ -110,27 +118,27 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 	private readonly supplementalListeners = new Set<(event: unknown) => void>();
 	private readonly cleanup = new RetryableCleanup();
 
-	constructor(options: CliRpcSessionAdapterOptions) {
+	constructor(options: CliRpcSessionAdapterOptions | WorkerRpcSessionAdapterOptions) {
+		const local = options.runtime && options;
 		this.profile = options.profile;
 		this.textOnlyBridge = options.textOnlyBridge === true;
 		this.sessionHost = options.sessionHost;
 		this.runtime = options.runtime;
-		this.resourceLoader = options.resourceLoader;
-		this.htmlExporter = options.htmlExporter ?? createCliCodingAgentHtmlExportRuntime();
-		this.retryController = options.retryController;
-		this.turnExecutor = options.turnExecutor;
-		this.retry = options.retryController;
-		this.bash = options.bash;
-		this.readAvailableModels = options.readAvailableModels ?? (async () => this.readSession().readAvailableModels());
+		this.htmlExporter = local && (local.htmlExporter ?? createCliCodingAgentHtmlExportRuntime());
+		this.retryController = local?.retryController;
+		this.turnExecutor = local?.turnExecutor;
+		this.retry = local?.retryController;
+		this.bash = local?.bash;
+		this.readAvailableModels = local?.readAvailableModels ?? (async () => this.readSession().readAvailableModels());
 		this.sessionCapabilities = createCodingAgentSessionCapabilityHost({
 			readSession: () => this.readSession(),
 			readAvailableModels: this.readAvailableModels,
-			retryController: options.retryController,
+			retryController: local?.retryController,
 		});
-		this.extensionCommandHost = options.extensionCommandHost;
-		this.disposeFailureMessage = options.disposeFailureMessage ?? "Failed to dispose RPC resources";
+		this.extensionCommandHost = local?.extensionCommandHost;
+		this.disposeFailureMessage = local?.disposeFailureMessage ?? "Failed to dispose RPC resources";
 		this.createHostToolRegistration =
-			options.createHostToolRegistration ??
+			local?.createHostToolRegistration ??
 			((hostBridge) =>
 				createImSendAttachmentToolRegistration({
 					sender: hostBridge,
@@ -146,9 +154,9 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 				if (this.unregisterHostTool === unregister) this.unregisterHostTool = undefined;
 			},
 		});
-		if (options.disposeSessionResources !== false) {
+		if (local && local.disposeSessionResources !== false) {
 			this.cleanup.add({ id: "session-host", phase: 1, cleanup: () => this.sessionHost.dispose() });
-			this.cleanup.add({ id: "runtime", phase: 2, cleanup: () => this.runtime.dispose() });
+			this.cleanup.add({ id: "runtime", phase: 2, cleanup: () => local.runtime.dispose() });
 		}
 		this.turn = {
 			prompt: async (message, promptOptions) => {
@@ -227,12 +235,20 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 			compact: (customInstructions, signal) => this.sessionCapabilities.compact(customInstructions, signal),
 			setAutoCompactionEnabled: (enabled) => this.sessionCapabilities.setAutoCompactionEnabled(enabled),
 		} satisfies NonNullable<RpcSessionCapabilities["context"]>;
-		this.memory = {
-			flushMemory: (signal?: AbortSignal) =>
-				signal
-					? this.runtime.flushMemory(this.readSession().sessionId, signal)
-					: this.runtime.flushMemory(this.readSession().sessionId),
-		} satisfies NonNullable<RpcSessionCapabilities["memory"]>;
+		if (local) {
+			this.memory = {
+				flushMemory: (signal?: AbortSignal) =>
+					signal
+						? local.runtime.flushMemory(this.readSession().sessionId, signal)
+						: local.runtime.flushMemory(this.readSession().sessionId),
+			} satisfies NonNullable<RpcSessionCapabilities["memory"]>;
+			this.commands = {
+				readCommands: () => [
+					...(this.extensionCommandHost?.readCommands() ?? []),
+					...readResourceCommands(local.resourceLoader),
+				],
+			};
+		}
 		this.session = {
 			newSession: async (parentSession) =>
 				!(await this.sessionHost.newSession(parentSession ? { parentSession } : undefined)).cancelled,
@@ -244,6 +260,7 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 			readStats: () => this.sessionCapabilities.readSessionStats(),
 			exportHtml: (outputPath) => {
 				const session = this.readSession();
+				if (!this.htmlExporter) throw new Error("Unsupported controlled CLI command");
 				if (!session.sessionPath) throw new Error("Cannot export an in-memory Runtime session");
 				return exportCodingAgentRpcConversation(
 					this.htmlExporter,
@@ -253,12 +270,6 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 				);
 			},
 		} satisfies NonNullable<RpcSessionCapabilities["session"]>;
-		this.commands = {
-			readCommands: () => [
-				...(this.extensionCommandHost?.readCommands() ?? []),
-				...readResourceCommands(this.resourceLoader),
-			],
-		};
 	}
 
 	async initialize(input: RpcSessionInitialization): Promise<void> {
@@ -269,9 +280,11 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 		this.initialized = true;
 		// 受管 IM 仍要求握手；获批的固定附件经独立 Host 调度，不在父进程注册通用文件工具。
 		if (!input.hostBridge || this.textOnlyBridge) return;
+		if (!this.runtime) throw new Error("Controlled CLI does not support a host bridge");
+		const { tools } = this.runtime;
 		const registration = this.createHostToolRegistration(input.hostBridge);
-		this.runtime.tools.registerTool(registration);
-		this.unregisterHostTool = () => this.runtime.tools.unregisterTool(registration.tool.name);
+		tools.registerTool(registration);
+		this.unregisterHostTool = () => tools.unregisterTool(registration.tool.name);
 	}
 
 	subscribe(listener: (event: unknown) => void): () => void {

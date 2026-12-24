@@ -18,6 +18,7 @@ import {
 	deriveSkillNames,
 	pathTokenText,
 	prepareInputPrompt,
+	segmentsToText,
 	toTokenPath,
 } from "@shared/lib/input-tokens";
 import { perfSendComplete, perfSendMark } from "@shared/lib/perf-send";
@@ -328,6 +329,11 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 			perfSendMark("sender-enter", interactionId);
 			const rawText = stagedInput?.rawText ?? (hasOverride ? override : inputValue.trim());
 			const preparedInput = prepareInputPrompt(rawText, hasOverride ? undefined : inputSegments);
+			// 只有编辑器中的实际标签可供受管窗口申请材料；不把手写文本、旧前缀或插件代发升级为引用。
+			const inlineSkillNames =
+				!hasOverride && options?.source !== "plugin" && segmentsToText(inputSegments).trim() === rawText.trim()
+					? deriveSkillNames(inputSegments)
+					: [];
 			const images = !hasOverride && attachedImages.length > 0 ? attachedImages : undefined;
 			// 把附图落盘到会话图片缓存，改用 @路径 引用而非把 base64 塞进上下文：
 			// 视觉模型经 Read 工具即可看到图，不支持视觉的模型也能用工具对图做 OCR/改图等。
@@ -808,6 +814,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 						session.runtimeId,
 						promptReq,
 						!resending && interactionId ? { interactionId } : undefined,
+						...(inlineSkillNames.length ? [inlineSkillNames] : []),
 					);
 					if (!resending) perfSendComplete("prompt-dispatched", interactionId);
 					const outcome = await promptPromise;

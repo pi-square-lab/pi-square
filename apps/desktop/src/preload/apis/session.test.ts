@@ -58,6 +58,11 @@ describe("createSessionApi trace propagation", () => {
 			traceContext,
 		);
 		expect(invoke).toHaveBeenNthCalledWith(2, "tengen:session:prompt", "session-1", { text: "hello" }, traceContext);
+		const request = { text: "@skill:review" };
+		await session.prompt("session-1", request, traceContext, ["review"]);
+		expect(invoke).toHaveBeenNthCalledWith(3, "tengen:session:prompt", "session-1", request, traceContext, [
+			"review",
+		]);
 	});
 
 	it("exposes MCP Task snapshot, cancellation and cleanup channels", async () => {

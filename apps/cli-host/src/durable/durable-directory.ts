@@ -7,12 +7,17 @@ import {
 	readBoundDurableHistoryWindow,
 } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
+import { matchesProjectFamily } from "./project-family.js";
 
 const text = z.string().min(1);
 const query = z.strictObject({
 	directory: text,
 	binding: z.strictObject({ cwd: text, agentId: text, revision: text }),
 	families: z.array(text).max(32),
+	projectSubject: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	request: z.discriminatedUnion("kind", [
 		z.strictObject({ kind: z.literal("reserved"), id: text }),
 		z.strictObject({
@@ -28,14 +33,16 @@ const query = z.strictObject({
 /** 只处理 Main 显式签发的一次查询。关闭副本并释放排他后才返回，绝不挂接可写 Backend。 */
 export async function run() {
 	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
-	const { directory, binding, families, request } = query.parse(workerData);
+	const { directory, binding, families, projectSubject, request } = query.parse(workerData);
+	const project = projectSubject && { ...binding, subject: projectSubject };
+	const allowed = (id: string) => families.includes(id) || (!!project && matchesProjectFamily(project, id));
 	const signal = AbortSignal.timeout(30000);
 	switch (request.kind) {
 		case "reserved":
 			parentPort.postMessage(await isDurableFamilyReserved(directory, request.id));
 			return;
 		case "history": {
-			if (!families.includes(request.id)) throw new Error("Untrusted history");
+			if (!allowed(request.id)) throw new Error("Untrusted history");
 			if (request.tail !== undefined) {
 				const page = await readBoundDurableHistoryWindow(directory, request.id, request.path, binding, {
 					tail: true,
@@ -53,15 +60,23 @@ export async function run() {
 			return;
 		}
 		case "list": {
+			const options = { signal, activeFamilyPaths: request.activeFamilyPaths };
+			let previewRootIds = families;
+			if (project && !request.ownershipOnly) {
+				// 首次只核实归属，不投影正文。第二次仍在同一静止副本内复查绑定与已签发的根 ID。
+				const owners = await listBoundDurableSessions(directory, binding, { ...options, ownershipOnly: true });
+				previewRootIds = owners
+					.filter((row) => row.bound && row.id === row.familyId && allowed(row.id))
+					.map((row) => row.id);
+			}
 			const rows = await listBoundDurableSessions(directory, binding, {
-				signal,
-				activeFamilyPaths: request.activeFamilyPaths,
-				previewRootIds: families,
+				...options,
+				previewRootIds,
 				ownershipOnly: request.ownershipOnly,
 			});
 			parentPort.postMessage(
 				rows.map((row) =>
-					row.bound && row.id === row.familyId && families.includes(row.id)
+					row.bound && row.id === row.familyId && allowed(row.id)
 						? row
 						: { ...durableOwnershipRow(row), bound: false },
 				),

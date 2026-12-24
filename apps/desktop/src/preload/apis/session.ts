@@ -142,7 +142,10 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			resolveSessionAccess: (cwd, sessionPath) => ipc.invoke(CHANNELS.RESOLVE_ACCESS, cwd, sessionPath),
 			searchSessions: (request, onEvent) => subscribeSessionSearch(ipc, request, onEvent),
 			onSessionsChanged: (handler) => onIpcEvent(ipc, CHANNELS.SESSIONS_CHANGED, handler),
-			prompt: (sessionId, request, traceContext) => ipc.invoke(CHANNELS.PROMPT, sessionId, request, traceContext),
+			prompt: (sessionId, request, traceContext, inlineSkillNames) =>
+				inlineSkillNames === undefined
+					? ipc.invoke(CHANNELS.PROMPT, sessionId, request, traceContext)
+					: ipc.invoke(CHANNELS.PROMPT, sessionId, request, traceContext, inlineSkillNames),
 			continue: (sessionId) => ipc.invoke(CHANNELS.CONTINUE, sessionId),
 			resumeAfterFailure: (sessionId) => ipc.invoke(CHANNELS.RESUME_AFTER_FAILURE, sessionId),
 			requestStopAtCheckpoint: (sessionId, turnId) =>

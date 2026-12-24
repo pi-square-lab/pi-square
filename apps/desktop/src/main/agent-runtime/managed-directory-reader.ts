@@ -1,7 +1,12 @@
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
-type Source = { directory: string; binding: { cwd: string; agentId: string; revision: string }; families: string[] };
+type Source = {
+	directory: string;
+	binding: { cwd: string; agentId: string; revision: string };
+	families: string[];
+	projectSubject?: string;
+};
 export function managedDirectoryReader(entries: string, signal: AbortSignal) {
 	let readers = 0;
 	let drained = Promise.resolve();

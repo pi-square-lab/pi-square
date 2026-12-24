@@ -6,7 +6,7 @@ import type {
 import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
 import type { CodingAgentHistoricalSessionMigrationIncompatible } from "@tengen/coding-agent/historical-sessions";
 import type { RpcSessionCapabilities } from "@tengen/coding-agent/rpc";
-import type { RuntimeHostSession, RuntimeSessionCatalog } from "@tengen/runtime-core";
+import type { RuntimeHostSession, RuntimeObservationHubView, RuntimeSessionCatalog } from "@tengen/runtime-core";
 import type { FileConversationOwnershipManagerOptions } from "@tengen/runtime-node/conversation";
 import type { CreateCliCodingAgentBootstrapOptions } from "../../coding-agent-bootstrap.js";
 import type { CliDurableRuntime } from "../../durable/cli-runtime.js";
@@ -26,13 +26,16 @@ export interface RpcRuntimeHostSessionIncompatible {
 	readonly sessionCompatibility: CodingAgentHistoricalSessionMigrationIncompatible;
 }
 
-export interface RpcRuntimeHostReady {
+export type RpcRuntimeHostReady = {
 	readonly kind: "rpc";
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly session: RuntimeHostSession;
-	readonly runtime: CodingAgentRuntimeComposition;
+	readonly observations: RuntimeObservationHubView;
 	readonly capabilities: RpcSessionCapabilities;
-}
+} & (
+	| { readonly worker: false; readonly runtime: CodingAgentRuntimeComposition }
+	| { readonly worker: true; readonly runtime?: never }
+);
 
 export type RpcRuntimeHostPreparation =
 	| RpcRuntimeHostExtensionIncompatible

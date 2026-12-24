@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { Type } from "@tengen/ai";
+import type { StreamFunction } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
@@ -12,10 +12,15 @@ import {
 	waitForDurablePageOperation,
 	workerModelStream,
 } from "@tengen/runtime-node/durable";
-import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
+import {
+	createDurableSessionBackend,
+	type DurableOperations,
+	type DurableProductLease,
+} from "@tengen/runtime-pi-durable";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { mcpDefinition } from "./mcp-binding.js";
+import { projectWorker } from "./project-worker.js";
 import {
 	assertTextContext,
 	automationIdentity,
@@ -103,10 +108,16 @@ function interactivePreparer(material: SkillMaterial, host: DurablePeer): Runtim
 	};
 }
 
-function serve(
-	binding: (ReturnType<typeof managedScope> & { directory: string }) | ReturnType<typeof textScope>,
+type ManagedBinding = (ReturnType<typeof managedScope> & { directory: string }) | ReturnType<typeof textScope>;
+
+function serve(binding: ManagedBinding, batch?: ReturnType<typeof readBatchMaterials>) {
+	serveDurableWorker(binding.scope, createManagedWorker(binding, batch));
+}
+
+export function createManagedWorker(
+	binding: ManagedBinding,
 	batch?: ReturnType<typeof readBatchMaterials>,
-) {
+): Parameters<typeof serveDurableWorker>[1] {
 	const { model, directory } = binding;
 	const transport = workerModelStream();
 	const text = "readTargets" in binding ? binding : undefined;
@@ -122,11 +133,77 @@ function serve(
 	const instructions = knowledge ? CODING_AGENT_KNOWLEDGE_TEXT_GUIDE : batch?.instructions;
 	const skill = batch?.skill;
 	const inputRequestPreparer = skill && skillPreparer(skill);
-	serveDurableWorker(binding.scope, {
+	const interactive = text && !batch;
+	return {
 		resolveScope,
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
+			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
+			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
+			const relativeTokens = (text: string) => text.replaceAll(`@${root}`, "@").replaceAll(`@"${root}`, '@"');
+			const dispatch: StreamFunction = (actual, context, options) => {
+				const selected = actual.id === model.id ? model : text?.additionalModels?.find((m) => m.id === actual.id);
+				if (!selected || actual.provider !== selected.provider) throw new Error("Unbound managed model");
+				// 部分文本端点附带推理块。保留历史原件，但只将可见回答及已绑定工具帧送往下一轮。
+				const frame = {
+					...context,
+					messages: context.messages.map((message) => {
+						if (message.role === "assistant")
+							return { ...message, content: message.content.filter((part) => part.type !== "thinking") };
+						if (message.role !== "user" || !text?.workspaceDigest) return message;
+						const content =
+							typeof message.content === "string"
+								? relativeTokens(message.content)
+								: message.content.map((part) =>
+										part.type === "text" ? { ...part, text: relativeTokens(part.text) } : part,
+									);
+						return { ...message, content };
+					}),
+				};
+				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
+				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
+				return stream(selected, frame, {
+					signal: options?.signal,
+					maxTokens: selected.maxTokens,
+					cacheRetention: "none",
+				});
+			};
+			// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
+			const maxQueueBytes = 3 * 1024 * 1024;
+			const operations: DurableOperations | undefined = tools.size
+				? {
+						subject: scope.subject,
+						tools: [...tools.values()].map(({ target, definition }) => ({
+							name: definition.name,
+							target,
+							description: definition.description,
+							parameters: definition.inputSchema,
+							stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
+						})),
+						start: (key, input) =>
+							host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
+						get: (key) => host.request("operation.get", key),
+						cancel: (key) => host.request("operation.cancel", key),
+						wait:
+							text?.contentTarget || text?.remoteTarget
+								? (key, signal) => waitForDurablePageOperation(host, key, signal)
+								: undefined,
+					}
+				: undefined;
+			if (text?.desktopText && instructions)
+				return projectWorker(scope, host, {
+					directory,
+					model,
+					instructions,
+					dispatch,
+					attachControl,
+					maxQueueBytes,
+					tools,
+					workspace: !!text.workspaceDigest,
+					additionalModels: text.additionalModels,
+					operations,
+				});
 			const runtime = new RuntimeModel({
 				initialModel: model,
 				initialThinkingLevel: "off",
@@ -158,14 +235,7 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput:
-						!!turn ||
-						!!disclosure ||
-						!!text?.fileHookDigest ||
-						!!text?.mcpTarget ||
-						!!text?.imTarget ||
-						!!text?.contentTarget ||
-						!!text?.remoteTarget,
+					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest || !!text?.imTarget,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
@@ -184,11 +254,7 @@ function serve(
 							: instructions
 								? [
 										{
-											id: knowledge
-												? "desktop.knowledge.text"
-												: text?.desktopText
-													? "desktop.project.work"
-													: "desktop.batch.work",
+											id: knowledge ? "desktop.knowledge.text" : "desktop.batch.work",
 											priority: 0,
 											content: instructions,
 										},
@@ -215,28 +281,8 @@ function serve(
 				directory,
 				bind: async () => ({
 					attachControl,
-					// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
-					maxQueueBytes: 3 * 1024 * 1024,
-					operations: tools.size
-						? {
-								subject: scope.subject,
-								tools: [...tools.values()].map(({ target, definition }) => ({
-									name: definition.name,
-									target,
-									description: definition.description,
-									parameters: definition.inputSchema,
-									stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
-								})),
-								start: (key, input) =>
-									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
-								get: (key) => host.request("operation.get", key),
-								cancel: (key) => host.request("operation.cancel", key),
-								wait:
-									text?.contentTarget || text?.remoteTarget
-										? (key, signal) => waitForDurablePageOperation(host, key, signal)
-										: undefined,
-							}
-						: undefined,
+					maxQueueBytes,
+					operations,
 					sessionId: scope.family,
 					agentId: scope.agentId,
 					cwd: scope.cwd,
@@ -252,15 +298,7 @@ function serve(
 									Object.keys(input).every((key) => ["text", "messageId", "modelKey"].includes(key))
 									? "direct"
 									: false;
-							if (text?.desktopText && input.metadata !== undefined)
-								return !tools.size && automationIdentity(input)?.modelKey === `${model.provider}/${model.id}`
-									? "direct"
-									: false;
-							if (text?.desktopText)
-								return Object.keys(input).every(
-									(key) => key === "text" || key === "messageId" || key === "streamingBehavior",
-								);
-							if (input.promptRef && text && !batch)
+							if (input.promptRef && interactive)
 								return interactiveSkillInput.safeParse(input).success ? "direct" : false;
 							if (input.metadata !== undefined)
 								return (
@@ -290,8 +328,7 @@ function serve(
 								}
 							: undefined,
 						async acquire({ request, reason, operationId }) {
-							if (reason !== "turn" || (!request && (!batch || text?.desktopText)))
-								throw new Error("Expected a plain text prompt");
+							if (reason !== "turn" || (!request && !batch)) throw new Error("Expected a plain text prompt");
 							const payload = request?.payload;
 							if (knowledge) {
 								if (!request || request.messageId !== scope.family) throw new Error("Missing knowledge batch");
@@ -300,7 +337,7 @@ function serve(
 									unattended: { messageId: scope.family, digest: operationDigest(request.displayText) },
 								});
 							}
-							if (text && !batch && payload && typeof payload === "object" && "promptRef" in payload) {
+							if (interactive && payload && typeof payload === "object" && "promptRef" in payload) {
 								const {
 									promptRef: { name },
 									messageId,
@@ -331,37 +368,10 @@ function serve(
 							return lease();
 						},
 					},
-					stream(_model, context, options) {
-						// 部分文本端点附带推理块。保留历史原件，但只将可见回答及已绑定工具帧送往下一轮。
-						const frame = {
-							...context,
-							messages: context.messages.map((message) =>
-								message.role === "assistant"
-									? { ...message, content: message.content.filter((part) => part.type !== "thinking") }
-									: message,
-							),
-						};
-						assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
-						if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
-						return stream(model, frame, {
-							signal: options?.signal,
-							maxTokens: model.maxTokens,
-							cacheRetention: "none",
-						});
-					},
-					// Backend 要求 read 端口；受管文件只能走持久化 Operation，不提供直连路径。
-					read: {
-						name: "read",
-						label: "Read",
-						description: "Unavailable in managed text sessions",
-						inputSchema: Type.Object({}),
-						async execute() {
-							throw new Error("File access unavailable");
-						},
-					},
+					stream: dispatch,
 					async dispose() {},
 				}),
 			});
 		},
-	});
+	};
 }

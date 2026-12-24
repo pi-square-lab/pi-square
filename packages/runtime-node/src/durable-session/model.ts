@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
 	type Api,
 	type AssistantMessageEvent,
@@ -69,6 +70,8 @@ export function hostModelHandlers(
 	worker: () => Peer,
 	binding: {
 		model: Model<Api>;
+		/** 仅接受同一认证、端点和协议的宿主预授权候选。 */
+		additionalModels?: readonly Model<Api>[];
 		resolveCredential(signal: AbortSignal): Promise<string | undefined>;
 		stream: StreamFunction;
 		authorized(): boolean;
@@ -76,6 +79,24 @@ export function hostModelHandlers(
 		revoked?: AbortSignal;
 	},
 ): DurableHandlers {
+	// 绑定后不再从可变配置取模型；同一凭据也不能通过 gatewayUrl 或认证头切换目标。
+	const primary = binding.model;
+	const models = new Map<string, Model<Api>>();
+	for (const model of [primary, ...(binding.additionalModels ?? [])]) {
+		const key = `${model.provider}/${model.id}`;
+		if (
+			!model.id ||
+			model.id.trim() !== model.id ||
+			models.has(key) ||
+			model.provider !== primary.provider ||
+			model.api !== primary.api ||
+			model.baseUrl !== primary.baseUrl ||
+			model.gatewayUrl !== primary.gatewayUrl ||
+			!isDeepStrictEqual(model.headers, primary.headers)
+		)
+			throw new Error("Invalid model binding");
+		models.set(key, structuredClone(model));
+	}
 	const active = new Map<string, AbortController>();
 	return {
 		"model.abort"({ id }) {
@@ -84,9 +105,8 @@ export function hostModelHandlers(
 			return { accepted: !!flight };
 		},
 		async "model.request"(request, ctx) {
-			const { model } = binding;
-			if (request.key !== `${model.provider}/${model.id}` || !binding.authorized())
-				throw new Error("Invalid model binding");
+			const model = models.get(request.key);
+			if (!model || !binding.authorized()) throw new Error("Invalid model binding");
 			const id = ctx.requestId;
 			const abort = new AbortController();
 			const signal = AbortSignal.any([ctx.signal, abort.signal, ...(binding.revoked ? [binding.revoked] : [])]);

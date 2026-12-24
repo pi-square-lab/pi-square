@@ -42,7 +42,7 @@ export interface CreateRpcRuntimeCapabilitiesOptions {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly assembly: CliSessionAssembly | CliWorkerAssembly;
 	readonly controlled?: boolean;
-	readonly bindImBridge?: (bridge: ImHostBridge) => () => void;
+	readonly captureImBridge?: () => (bridge: ImHostBridge) => () => void;
 	readonly backend: "rpc" | "im";
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 }
@@ -57,6 +57,7 @@ export async function createRpcRuntimeCapabilities(
 		rollback: () => assembly.dispose(),
 	});
 	try {
+		const bindImBridge = options.captureImBridge?.();
 		const controlled = options.controlled || assembly.worker;
 		const bash = controlled
 			? undefined
@@ -69,14 +70,20 @@ export async function createRpcRuntimeCapabilities(
 					},
 					readShellCommandPrefix: () => bootstrap.settingsManager.getShellCommandPrefix(),
 				});
-		const adapter =
-			options.backend === "im" && !controlled
+		const adapter = assembly.worker
+			? new CliRpcSessionAdapter({
+					profile: options.backend === "im" ? imTextProfile : controlledProfile,
+					textOnlyBridge: options.backend === "im",
+					sessionHost: assembly.sessionHost,
+					disposeSessionResources: false,
+				})
+			: options.backend === "im" && !controlled
 				? createImRpcSessionAdapter({
 						sessionHost: assembly.sessionHost,
 						runtime: assembly.runtime,
 						resourceLoader: bootstrap.resourceLoader,
 						htmlExporter: options.htmlExporter,
-						extensionCommandHost: assembly.worker ? undefined : assembly.extensionSessionHost,
+						extensionCommandHost: assembly.extensionSessionHost,
 						disposeSessionResources: false,
 					})
 				: new CliRpcSessionAdapter({
@@ -91,21 +98,19 @@ export async function createRpcRuntimeCapabilities(
 						runtime: assembly.runtime,
 						resourceLoader: bootstrap.resourceLoader,
 						htmlExporter: options.htmlExporter,
-						retryController: assembly.worker ? undefined : assembly.sessionHost.retryController,
-						turnExecutor: assembly.worker ? undefined : assembly.sessionHost.turnExecutor,
+						retryController: assembly.sessionHost.retryController,
+						turnExecutor: assembly.sessionHost.turnExecutor,
 						disposeSessionResources: false,
 						bash,
-						readAvailableModels: assembly.worker
-							? undefined
-							: async () =>
-									(await bootstrap.modelRegistry.getAvailable()).map((model) => ({
-										...model,
-										remote: bootstrap.modelRegistry.isRemote(model),
-									})),
-						extensionCommandHost: assembly.worker ? undefined : assembly.extensionSessionHost,
+						readAvailableModels: async () =>
+							(await bootstrap.modelRegistry.getAvailable()).map((model) => ({
+								...model,
+								remote: bootstrap.modelRegistry.isRemote(model),
+							})),
+						extensionCommandHost: assembly.extensionSessionHost,
 					});
 		const dismissAdapterRollback = rollback.defer({ id: "rpc-adapter", rollback: () => adapter.dispose() });
-		const capabilities = new CliRpcRuntimeHostCapabilities(adapter, assembly, controlled, options.bindImBridge);
+		const capabilities = new CliRpcRuntimeHostCapabilities(adapter, assembly, controlled, bindImBridge);
 		dismissAdapterRollback();
 		dismissAssemblyRollback();
 		rollback.commit();
@@ -134,7 +139,7 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 		private readonly adapter: CliRpcSessionAdapter,
 		private readonly assembly: CliSessionAssembly | CliWorkerAssembly,
 		private readonly controlled: boolean,
-		private readonly bindImBridge?: CreateRpcRuntimeCapabilitiesOptions["bindImBridge"],
+		private readonly bindImBridge?: (bridge: ImHostBridge) => () => void,
 	) {
 		this.profile = adapter.profile;
 		if (controlled) {

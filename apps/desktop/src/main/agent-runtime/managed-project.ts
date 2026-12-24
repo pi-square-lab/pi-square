@@ -11,6 +11,7 @@ import {
 	mcpInput,
 	mcpName,
 	submitArgs,
+	workspaceApproval,
 } from "@tengen/cli-host/durable/text-binding";
 import {
 	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
@@ -59,13 +60,20 @@ export function createManagedDesktopProject(
 		/** 由测试版主进程选定，允许原项目窗口从已授权的族中新建。 */
 		desktopText?: {
 			verify(): void;
+			projectFamilies?: true;
+			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
+			workspace?: { provision: boolean; edit?: true };
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
 			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
 			confirmCancellation?(operationId: string): Promise<boolean>;
 		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
-		interactiveSkills?: (family: string) => readonly Skill[];
+		interactiveSkills?: (
+			family: string,
+			name: string,
+			signal: AbortSignal,
+		) => readonly Skill[] | Promise<readonly Skill[]>;
 		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
 		submitHook?: SubmitHook;
 		/** 仅来自已审查的宿主配置，不能取自项目文档或模型。 */
@@ -98,8 +106,20 @@ export function createManagedDesktopProject(
 		desktopText &&
 		(!interactive.size ||
 			interactive.size !== options.leases.size ||
-			interactiveSkills ||
-			[options.automation, desktopText.mcp, desktopText.content, desktopText.remote].filter(Boolean).length > 1 ||
+			(desktopText.projectFamilies &&
+				(options.automation ||
+					desktopText.workspace ||
+					desktopText.mcp ||
+					desktopText.content ||
+					desktopText.remote)) ||
+			options.submitHook ||
+			[
+				interactiveSkills || desktopText.workspace,
+				options.automation,
+				desktopText.mcp,
+				desktopText.content,
+				desktopText.remote,
+			].filter(Boolean).length > 1 ||
 			options.mobileApproval)
 	)
 		throw new Error("Expected dedicated desktop project");
@@ -145,7 +165,10 @@ export function createManagedDesktopProject(
 		{
 			...options,
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
+			projectFamilies: desktopText?.projectFamilies,
+			additionalModels: desktopText?.additionalModels,
 			desktopMcp: mcp,
+			desktopWorkspace: desktopText?.workspace,
 			desktopContent: content && { version: content.version, provision: content.provision },
 			desktopRemote: remote && { provision: remote.provision },
 		},
@@ -180,6 +203,7 @@ export function createManagedDesktopProject(
 		throw new Error("Missing create approval description");
 	const closing = new AbortController();
 	const canAccessDurable = (id: string) => !closing.signal.aborted && binding.canAccessDurable(id);
+	const isInteractive = (id: string) => interactive.has(id) || (!!binding.issueFamily && !!binding.resolveScope(id));
 	const automation =
 		options.automation &&
 		bindAutomation(options.automation, selectedModel, {
@@ -192,7 +216,13 @@ export function createManagedDesktopProject(
 		return reader.read<T>(request, () => {
 			if (requiredFamily !== undefined && !canAccessDurable(requiredFamily))
 				throw new Error("Desktop directory unavailable");
-			return { directory, binding: { cwd, agentId, revision }, families: ids.filter(canAccessDurable) };
+			return {
+				directory,
+				binding: { cwd, agentId, revision },
+				families: ids.filter(canAccessDurable),
+				projectSubject:
+					binding.issueFamily && canAccessDurable(binding.scope.family) ? binding.scope.subject : undefined,
+			};
 		});
 	}
 	return {
@@ -220,8 +250,17 @@ export function createManagedDesktopProject(
 				}
 			: undefined,
 		automation,
-		allowsTextInteraction: (id) => interactive.has(id) && canAccessDurable(id),
-		desktopText: desktopText ? { families: ids, modelKey: selectedModel, verify: desktopText.verify } : undefined,
+		allowsTextInteraction: (id) => isInteractive(id) && canAccessDurable(id),
+		desktopText: desktopText
+			? {
+					families: ids,
+					issueFamily: binding.issueFamily,
+					modelKey: selectedModel,
+					modelKeys: binding.modelKeys,
+					skillReferences: !!interactiveSkills,
+					verify: desktopText.verify,
+				}
+			: undefined,
 		mobileApproval:
 			mobile &&
 			((family, scope) =>
@@ -237,20 +276,41 @@ export function createManagedDesktopProject(
 			// 结构化 Skill 材料按轮另行签发，不在此启用全局资源发现、Team 或额外工具。
 			return (
 				Object.keys(selection).every((key) => key === "id" || key === "sessionConfiguration") &&
-				(automation ? ["project", "automation"] : interactive.has(scope.family) ? ["project"] : []).some(
-					(scenario) =>
-						isDeepStrictEqual(config, {
-							sessionId: scope.family,
-							scenario,
-							agentMode: "work",
-							enableBackgroundTasks: false,
-							includeAgentSkills: false,
-						}),
+				(automation ? ["project", "automation"] : isInteractive(scope.family) ? ["project"] : []).some((scenario) =>
+					isDeepStrictEqual(config, {
+						sessionId: scope.family,
+						scenario,
+						agentMode: "work",
+						enableBackgroundTasks: false,
+						includeAgentSkills: false,
+					}),
 				)
 			);
 		},
 		describeApproval(item) {
 			if (item.revision !== revision) return undefined;
+			if (desktopText?.workspace) {
+				desktopText.verify();
+				const file = workspaceApproval(cwd, item);
+				if (!file || (file.edit && !desktopText.workspace.edit)) return;
+				const resolvedTarget = join(cwd, file.path);
+				return {
+					toolName: file.toolName,
+					capability: file.edit || file.content !== undefined ? "file.write" : "file.read",
+					target: file.path,
+					resolvedTarget,
+					title: mainT("runtime.workspaceApproval"),
+					message: file.edit
+						? mainT("runtime.workspaceEdit", {
+								path: resolvedTarget,
+								oldText: JSON.stringify(file.edit.oldText),
+								newText: JSON.stringify(file.edit.newText),
+							})
+						: file.content === undefined
+							? mainT("runtime.workspaceRead", { path: resolvedTarget })
+							: mainT("runtime.workspaceCreate", { path: resolvedTarget, content: file.content }),
+				};
+			}
 			if (mcp && declaration && desktopText) {
 				if (item.target !== declaration.target || !item.preview) return;
 				try {
@@ -331,15 +391,20 @@ export function createManagedDesktopProject(
 						? knowledge.verify(ref, context)
 						: { accepted: false };
 			if (interactiveSkills)
-				handlers["turn.resolve"] = (ref, context) => {
+				handlers["turn.resolve"] = async (ref, context) => {
 					const { family, connection } = context;
 					const current = () =>
-						interactive.has(family) &&
+						isInteractive(family) &&
 						canAccessDurable(family) &&
 						group.hostConnection(family) === connection &&
 						!context.signal.aborted;
-					if (ref.revision !== revision || !current()) throw new Error("Invalid Skill scope");
-					const matches = interactiveSkills(family).filter((skill) => skill.name === ref.name);
+					const scope = binding.resolveScope(family);
+					if (!scope || !connection || ref.revision !== revision || !current())
+						throw new Error("Invalid Skill scope");
+					const signal = AbortSignal.any([closing.signal, context.signal, binding.leaseSignal(scope)]);
+					const matches = (await interactiveSkills(family, ref.name, signal)).filter(
+						(skill) => skill.name === ref.name,
+					);
 					if (matches.length !== 1) throw new Error("Missing or ambiguous Skill");
 					const selected = matches[0];
 					const { injection, contribution, body } = captureSkillPrompt(selected);
@@ -376,11 +441,11 @@ export function createManagedDesktopProject(
 			return {
 				...group,
 				backend:
-					(mcp || content || remote) && desktopText?.confirmCancellation
+					(mcp || content || remote || desktopText?.workspace) && desktopText?.confirmCancellation
 						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
 						: group.backend,
 				async resolveApproval(item, allowed, epoch, family) {
-					if (mcp && desktopText && allowed) {
+					if ((mcp || desktopText?.workspace) && desktopText && allowed) {
 						try {
 							desktopText.verify();
 						} catch {

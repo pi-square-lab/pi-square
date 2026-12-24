@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { createAssistantMessageEventStream } from "@tengen/ai";
@@ -11,7 +11,9 @@ import { acquireFamily } from "../src/storage/lease.js";
 import { openQueue, reply, type Scenario, sessionId } from "./queue-fixture.js";
 
 async function fixture(scenario: Scenario = {}) {
-	const directory = await mkdtemp(join(import.meta.dirname, ".queue-"));
+	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/queue");
+	await mkdir(root, { recursive: true });
+	const directory = await mkdtemp(join(root, "session-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	const open = async (path?: string) => {
 		const run = await openQueue(directory, scenario, path);
@@ -67,6 +69,91 @@ it("仅直发的输入在暂停时不入队，恢复后同键可提交，重提�
 	await control.change(control.read().revision, { kind: "pause" });
 	expect(await session.prompt(input)).toEqual(first);
 	expect(calls).toHaveLength(1);
+});
+
+it("队列模型经冷重开与召回保持原键，批量放置也不合并不同选择", async () => {
+	const { host, session, open, control } = await fixture({ acceptsPrompt: () => true });
+	await control.change(0, { kind: "pause" });
+	const input = { text: "other", messageId: "b", modelKey: "fixture/other", streamingBehavior: "followUp" as const };
+	await session.prompt({ text: "default", messageId: "a", streamingBehavior: "followUp" });
+	const queued = await session.prompt(input);
+	await session.prompt({ ...input, messageId: "c", text: "draft" });
+	await session.prompt({ ...input, messageId: "d", text: "main", modelKey: "fixture/queue" });
+	const ids = control.read().ids;
+	const path = session.sessionPath!;
+	await host.close();
+	const next = await open(path);
+	expect(next.host.getQueueState(sessionId).paused).toBe(true);
+	expect(next.control.read().ids).toEqual(ids);
+	expect(await next.session.prompt(input)).toMatchObject({ status: "queued", queueItemId: queued.queueItemId });
+	await expect(next.session.prompt({ ...input, modelKey: "fixture/queue" })).rejects.toThrow(/conflict/);
+	await expect(next.host.recallQueuedMessageAsync(sessionId, ids[2])).resolves.toMatchObject({
+		id: ids[2],
+		messageId: "c",
+		text: "draft",
+		modelKey: input.modelKey,
+	});
+	expect(next.calls).toEqual([]);
+	await next.host.updateSettings(sessionId, { followUpMode: "all" });
+	await next.host.resumeQueue(sessionId);
+	await expect.poll(() => next.session.readMessages().length).toBe(6);
+	expect(next.models).toEqual(["fixture/queue", "fixture/other", "fixture/queue"]);
+	expect(next.bindings).toEqual(["default", "other", "main"]);
+	await next.host.close();
+	const reopened = await open(path);
+	expect((await reopened.session.prompt(input)).status).toBe("completed");
+	expect(reopened.calls).toEqual([]);
+});
+
+it("暂停后立即发送后排指定模型的消息，随后仍以默认模型执行原队首", async () => {
+	const { host, session, control, models, bindings } = await fixture({ acceptsPrompt: () => true });
+	await control.change(0, { kind: "pause" });
+	await session.prompt({ text: "default", streamingBehavior: "followUp" });
+	await session.prompt({ text: "priority", modelKey: "fixture/other", streamingBehavior: "followUp" });
+	expect(await host.sendQueuedMessageNow(sessionId, control.read().ids[1])).toBe("started");
+	await expect.poll(() => session.readMessages().length).toBe(4);
+	expect(bindings).toEqual(["priority", "default"]);
+	expect(models).toEqual(["fixture/other", "fixture/queue"]);
+});
+
+it("未显式允许的模型及推理覆盖不入队，拒绝后同键仍可排队", async () => {
+	const { session, control } = await fixture();
+	await control.change(0, { kind: "pause" });
+	const input = { text: "next", messageId: "key", streamingBehavior: "followUp" as const };
+	await expect(session.prompt({ ...input, modelKey: "fixture/other" })).rejects.toThrow(/queued model override/);
+	expect(control.read().ids).toEqual([]);
+	expect((await session.prompt(input)).status).toBe("queued");
+	const allowed = await fixture({ acceptsPrompt: () => true });
+	await allowed.control.change(0, { kind: "pause" });
+	await expect(allowed.session.prompt({ ...input, modelKey: "fixture/other", reasoning: "high" })).rejects.toThrow(
+		/queued model override/,
+	);
+	expect(allowed.control.read().ids).toEqual([]);
+});
+
+it("模型被撤权或目录误回退时保留原提交，不派发给默认模型", async () => {
+	let granted = true;
+	const { session, control, host, calls } = await fixture({ acceptsPrompt: () => granted });
+	await control.change(0, { kind: "pause" });
+	const input = {
+		text: "missing",
+		messageId: "key",
+		modelKey: "fixture/missing",
+		streamingBehavior: "followUp" as const,
+	};
+	await session.prompt(input);
+	const before = control.read();
+	granted = false;
+	await expect(host.resumeQueue(sessionId)).rejects.toThrow(/queued model unavailable/);
+	expect(control.read()).toEqual(before);
+	granted = true;
+	await expect(host.sendQueuedMessageNow(sessionId, before.ids[0])).rejects.toThrow(/unavailable/);
+	expect(control.read()).toEqual(before);
+	expect(session.readMessages()).toEqual([]);
+	expect(calls).toEqual([]);
+	await expect(control.change(before.revision, { kind: "recall", id: before.ids[0] })).resolves.toMatchObject({
+		modelKey: input.modelKey,
+	});
 });
 
 it("预算与 Inbox 事务一致：并发只接纳一项，已提交键可重提，拒绝项未占键", async () => {
@@ -186,14 +273,15 @@ it("前轮终态同步取回 A，之后 B 获取模型绑定失败也必须交�
 	expect(calls).toHaveLength(1);
 });
 
-it("单轮隔离期间指定优先的用户消息保留在原 Inbox，工具返回后另取租约", async () => {
+it.each(["isolated", "model"])("指定优先的用户消息保留在原 Inbox，工具返回后另取租约：%s", async (mode) => {
 	let started = false;
 	let finish!: () => void;
 	const gate = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
-	const { host, session, bindings, calls } = await fixture({
-		isolateInput: (text) => text === "scheduled",
+	const { host, session, bindings, calls, models } = await fixture({
+		isolateInput: (text) => mode === "isolated" && text === "scheduled",
+		acceptsPrompt: mode === "model" ? () => true : undefined,
 		response: (index) => reply(index === 1),
 		operations: {
 			subject: "owner",
@@ -214,7 +302,11 @@ it("单轮隔离期间指定优先的用户消息保留在原 Inbox，工具返�
 	const first = session.prompt("scheduled");
 	try {
 		await expect.poll(() => started).toBe(true);
-		const item = await host.queuePromptIfRunning(sessionId, { text: "interactive", messageId: "user" });
+		const item = await host.queuePromptIfRunning(sessionId, {
+			text: "interactive",
+			messageId: "user",
+			...(mode === "model" && { modelKey: "fixture/other", streamingBehavior: "steer" as const }),
+		});
 		if (item.status !== "queued" || !item.id) throw new Error("Expected queued input");
 		await host.sendQueuedMessageNow(sessionId, item.id);
 	} finally {
@@ -225,6 +317,7 @@ it("单轮隔离期间指定优先的用户消息保留在原 Inbox，工具返�
 	expect(calls[1]).not.toContain("interactive");
 	expect(calls[2]).toContain("interactive");
 	expect(bindings).toEqual(["scheduled", "interactive"]);
+	expect(models).toEqual(["fixture/queue", "fixture/queue", mode === "model" ? "fixture/other" : "fixture/queue"]);
 });
 
 it("受管操作执行中清空后续消息，成功提交后新消息不应被永久暂停", async () => {

@@ -4,12 +4,18 @@ import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 function object(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
+export function isModelKey(value: unknown): value is string {
+	if (typeof value !== "string") return false;
+	const separator = value.indexOf("/");
+	return separator > 0 && !!value.slice(0, separator).trim() && !!value.slice(separator + 1).trim();
+}
 export function isInputMetadata(
 	data: unknown,
-): data is Pick<RuntimeTurnPrompt, "context" | "attachments" | "promptRef" | "metadata"> {
+): data is Pick<RuntimeTurnPrompt, "context" | "attachments" | "promptRef" | "metadata" | "modelKey"> {
 	if (
 		!object(data) ||
-		Object.keys(data).some((key) => !["attachments", "context", "promptRef", "metadata"].includes(key)) ||
+		Object.keys(data).some((key) => !["attachments", "context", "promptRef", "metadata", "modelKey"].includes(key)) ||
+		(data.modelKey !== undefined && !isModelKey(data.modelKey)) ||
 		(data.metadata !== undefined && !object(data.metadata))
 	)
 		return false;

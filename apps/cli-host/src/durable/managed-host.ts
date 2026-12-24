@@ -5,7 +5,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedPageOperation } from "./managed-content.js";
-import { managedFiles } from "./managed-files.js";
+import { managedFiles, managedWorkspace } from "./managed-files.js";
 import { managedIm } from "./managed-im.js";
 import { managedKnowledge } from "./managed-knowledge.js";
 import { managedMcp } from "./managed-mcp.js";
@@ -20,6 +20,7 @@ const inputSchema = z.strictObject({
 	knowledge: knowledgePlan.optional(),
 	imProvision: z.boolean().optional(),
 	pageProvision: z.boolean().optional(),
+	workspaceProvision: z.boolean().optional(),
 	mcp: mcpGrant.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
@@ -131,6 +132,21 @@ async function serve(
 				input.headers))
 	)
 		throw new Error("Invalid knowledge capabilities");
+	if (
+		!!text?.workspaceDigest !== (input.workspaceProvision !== undefined) ||
+		(input.workspaceProvision !== undefined &&
+			(input.singleDispatch ||
+				input.headers ||
+				input.projectRead ||
+				input.projectCreate ||
+				input.mcp ||
+				input.knowledge ||
+				input.submit ||
+				input.toolHooks ||
+				input.imProvision !== undefined ||
+				input.pageProvision !== undefined))
+	)
+		throw new Error("Invalid workspace scope");
 	const knowledge = text && input.knowledge && (await managedKnowledge(text, input.knowledge));
 	if (
 		!!text?.mcpTarget !== !!input.mcp ||
@@ -171,6 +187,7 @@ async function serve(
 		throw new Error("Invalid page operation binding");
 	async function bindOperations() {
 		if (!text) return;
+		if (input.workspaceProvision !== undefined) return managedWorkspace(text, input.workspaceProvision);
 		if (input.pageProvision !== undefined) return managedPageOperation(text, input.pageProvision);
 		if (input.imProvision !== undefined) return managedIm(text, input.imProvision);
 		if (input.mcp) return managedMcp(text, input.mcp);
@@ -191,11 +208,20 @@ async function serve(
 				text && !text.imTarget && (!text.instructionDigest || (text.desktopText && !project))
 					? managedTurn(control, session.revision, hook)
 					: undefined;
+			// 工作区项目可单独解析已确认的 Skill，不提供无人值守的领取或释放入口。
+			const resources = text?.workspaceDigest
+				? { "turn.resource": managedTurn(control, session.revision).handlers["turn.resource"] }
+				: undefined;
 			const files = knowledge
 				? knowledge(epoch, control, session, turn!)
 				: project?.attach(epoch, control, session, turn);
 			const handlers = hostModelHandlers(worker, {
 				model: bound,
+				additionalModels: text?.additionalModels?.map((candidate) => ({
+					...candidate,
+					baseUrl: input.baseUrl,
+					headers: input.headers,
+				})),
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
 				async resolveCredential(signal) {
@@ -204,14 +230,14 @@ async function serve(
 					signal.throwIfAborted();
 					return input.apiKey;
 				},
-				stream(_model, context, options) {
+				stream(selected, context, options) {
 					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;
-					return streamSimpleOpenAIResponses(bound, context, {
+					return streamSimpleOpenAIResponses({ ...selected, api: bound.api }, context, {
 						...options,
-						maxTokens: options?.maxTokens ?? model.maxTokens,
+						maxTokens: options?.maxTokens ?? selected.maxTokens,
 						cacheRetention: "none",
 						maxRetries: 0,
 						fetch: (target, init) => transport(target, { ...init, redirect: "error" }),
@@ -219,7 +245,7 @@ async function serve(
 				},
 			});
 			return {
-				handlers: { ...handlers, ...(!knowledge && turn?.handlers), ...files?.handlers },
+				handlers: { ...handlers, ...(!knowledge && turn?.handlers), ...resources, ...files?.handlers },
 				async close() {
 					try {
 						await hook?.close();

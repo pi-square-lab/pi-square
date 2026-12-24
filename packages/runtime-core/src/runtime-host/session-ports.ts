@@ -199,6 +199,7 @@ export interface RuntimeSessionQueueStateView {
 /** 原子撤回的排队消息内容，供宿主回填输入框重新编辑。 */
 export interface RuntimeRecalledQueuedMessage {
 	readonly id: string;
+	readonly modelKey?: PromptRequest["modelKey"];
 	readonly text: string;
 	readonly messageId?: PromptRequest["messageId"];
 	readonly promptRef?: PromptRequest["promptRef"];
