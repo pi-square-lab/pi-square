@@ -168,7 +168,7 @@
 		"projectDefaultOnly": "Default model only",
 		"useManagedProject": "Enable managed sessions",
 		"cancelManagedProject": "Quit test app",
-		"managedProjectUnavailable": "Managed project unavailable. First launch tengen2 normally, add a local project and set a non-reasoning Responses model with a locally stored key as the default. Then quit and try again.",
+		"managedProjectUnavailable": "Managed project unavailable. First launch tengen2 normally, add a local project and choose a non-reasoning Responses, OpenAI Completions or DeepSeek model with a locally stored key as the default (dedicated workflows require Responses). Then quit and try again.",
 		"managedProjectRejected": "Cannot open the managed session. Check project access, use the sandbox and the original session mode, and make sure an active slot is available.",
 		"selectManagedMcp": "Choose a local MCP tool for this project",
 		"workspaceTools": "Use project file tools",

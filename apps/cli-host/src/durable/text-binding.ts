@@ -132,10 +132,30 @@ export function automationIdentity(input: unknown) {
 
 const price = z.number().nonnegative();
 const rates = z.strictObject({ input: price, output: price, cacheRead: price, cacheWrite: price });
+const completionApi = z.enum(["openai-completions", "openai-completions-deepseek"]);
+type TextApi = "openai-responses" | z.infer<typeof completionApi>;
+export function isProjectTextApi(value: unknown): value is TextApi {
+	return value === "openai-responses" || completionApi.safeParse(value).success;
+}
+// 只传影响请求格式的选项。路由、凭据、Headers 和网关不属于模型目录。
+const compat = z.strictObject({
+	supportsStore: z.boolean().optional(),
+	supportsDeveloperRole: z.boolean().optional(),
+	supportsReasoningEffort: z.boolean().optional(),
+	supportsUsageInStreaming: z.boolean().optional(),
+	maxTokensField: z.enum(["max_tokens", "max_completion_tokens"]).optional(),
+	requiresToolResultName: z.boolean().optional(),
+	requiresAssistantAfterToolResult: z.boolean().optional(),
+	requiresThinkingAsText: z.boolean().optional(),
+	requiresMistralToolIds: z.boolean().optional(),
+	thinkingFormat: z.enum(["openai", "zai", "qwen", "nvidia", "deepseek"]).optional(),
+	supportsStrictMode: z.boolean().optional(),
+});
 const modelOption = z
 	.strictObject({
 		id,
 		cost: rates,
+		compat: compat.optional(),
 		contextWindow: z.number().int().positive(),
 		maxTokens: z.number().int().positive(),
 	})
@@ -145,6 +165,7 @@ const modelOption = z
 export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
 	if (
 		base.provider !== candidate.provider ||
+		base.api !== candidate.api ||
 		base.baseUrl !== candidate.baseUrl ||
 		base.id === candidate.id ||
 		!isTextModel(candidate) ||
@@ -152,7 +173,13 @@ export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
 	)
 		return;
 	const { id, cost, contextWindow, maxTokens } = candidate;
-	return modelOption.safeParse({ id, cost, contextWindow, maxTokens }).data;
+	return modelOption.safeParse({
+		id,
+		cost,
+		contextWindow,
+		maxTokens,
+		...(candidate.api !== "openai-responses" && { compat: candidate.compat }),
+	}).data;
 }
 const skillPrompt = z.strictObject({
 	// 发现器对旧名称仅告警。这里验证可无损嵌入技能块的引用，大小由整个私有信封约束。
@@ -264,6 +291,8 @@ const descriptor = z
 			.optional(),
 		provider: id,
 		modelId: id,
+		completionApi: completionApi.optional(),
+		compat: compat.optional(),
 		additionalModels: z.array(modelOption).min(1).max(32).optional(),
 		cost: rates,
 		batchDigest: z
@@ -282,6 +311,8 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.completionApi || !!d.projectFamilies) &&
+			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
 			(!d.additionalModels ||
 				((d.projectFamilies || d.workspaceDigest) &&
 					d.additionalModels.every((m) => d.provider.length + m.id.length < 256) &&
@@ -460,7 +491,8 @@ export function textBinding(
 		!scope.subject.trim() ||
 		!scope.revision.trim() ||
 		!isAbsolute(options.entries) ||
-		!isTextModel(model)
+		!isTextModel(model) ||
+		(model.api !== "openai-responses" && (!options.projectFamilies || options.verificationHeaders))
 	)
 		throw new Error("Invalid text session binding");
 	const parsed = knowledge && knowledgePlan.safeParse(knowledge.plan);
@@ -567,7 +599,10 @@ export function textBinding(
 		throw new Error("Invalid submit Hook policy");
 	const rootIdentity = grant && boundFileDigest(scope.cwd, "submit");
 	// 持久化版本绑定主体和目标，重开不能把旧上下文发给同名的另一个服务。
+	const protocol = model.api === "openai-responses" ? undefined : completionApi.parse(model.api);
+	const compatibility = protocol ? compat.parse(model.compat ?? {}) : undefined;
 	const revision = revisionFor(scope.subject, scope.revision, model, [
+		...(protocol ? ["completions-v1", hash(compatibility)] : []),
 		...readTargets,
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
@@ -613,6 +648,8 @@ export function textBinding(
 		fileHookDigest,
 		fileHookTool: toolHooks?.tool,
 		cost: model.cost,
+		completionApi: protocol,
+		compat: compatibility,
 		batchDigest,
 		instructionDigest,
 		createTargets,
@@ -676,6 +713,8 @@ export function textBinding(
 		leaseSignal: ({ family }: Readonly<DurableProcessScope>) => requireLease(family),
 		matches: (actual: Model<Api>) =>
 			isTextModel(actual) &&
+			actual.api === model.api &&
+			(!protocol || isDeepStrictEqual(actual.compat ?? {}, compatibility)) &&
 			actual.provider === provider &&
 			actual.id === modelId &&
 			actual.baseUrl === baseUrl &&
@@ -733,7 +772,7 @@ function assertDirectory(directory: string) {
 function isTextModel(model: Model<Api>) {
 	const url = URL.parse(model.baseUrl);
 	return (
-		model.api === "openai-responses" &&
+		isProjectTextApi(model.api) &&
 		model.input.includes("text") &&
 		!model.gatewayUrl &&
 		!model.reasoning &&
@@ -748,32 +787,43 @@ function isTextModel(model: Model<Api>) {
 	);
 }
 
-export function textModel(provider: string, modelId: string, contextWindow: number, maxTokens: number) {
+export function textModel(
+	provider: string,
+	modelId: string,
+	contextWindow: number,
+	maxTokens: number,
+	api: TextApi = "openai-responses",
+) {
 	return {
 		provider,
 		id: modelId,
 		name: modelId,
-		api: "openai-responses",
+		api,
 		input: ["text"],
 		baseUrl: "",
 		reasoning: false,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow,
 		maxTokens,
-	} satisfies Model<"openai-responses">;
+	} satisfies Model<TextApi>;
 }
 
 function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
-	const model = { ...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens), cost: d.cost };
+	const model = {
+		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi),
+		cost: d.cost,
+		...(d.compat && { compat: d.compat }),
+	};
 	return {
 		scope,
 		directory,
 		model,
 		...(d.additionalModels && {
 			additionalModels: d.additionalModels.map((m) => ({
-				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens),
+				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens, d.completionApi),
+				...(m.compat && { compat: m.compat }),
 				cost: m.cost,
 			})),
 		}),

@@ -168,7 +168,7 @@
 		"projectDefaultOnly": "仅默认模型",
 		"useManagedProject": "启用受管会话",
 		"cancelManagedProject": "退出测试版",
-		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，设好使用本地保存密钥的非推理 Responses 默认模型，再退出并重试。",
+		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，设好使用本地保存密钥的非推理 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持 Responses），再退出并重试。",
 		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒与原会话模式，并检查是否有可用的活动名额。",
 		"selectManagedMcp": "为这个项目选择一个本机 MCP 工具",
 		"workspaceTools": "使用项目文件工具",

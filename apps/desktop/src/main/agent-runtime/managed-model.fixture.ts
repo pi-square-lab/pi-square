@@ -7,7 +7,48 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, onTestFinished } from "vitest";
 
 export type ToolCall = { name: string; input: Record<string, unknown> };
+type CompletionsApi = "openai-completions" | "openai-completions-deepseek";
+
 export async function provider(tools: Map<number, ToolCall>, replies: Map<number, string>) {
+	return loopback(tools, replies, "openai-responses");
+}
+
+export async function completionsProvider<Api extends CompletionsApi>(
+	tools: Map<number, ToolCall>,
+	replies: Map<number, string>,
+	api: Api,
+) {
+	return loopback(tools, replies, api);
+}
+
+function completionChunks(n: number, model: string, text: string, tool?: ToolCall) {
+	const chunk = { id: `chatcmpl_${n}`, object: "chat.completion.chunk", created: 1, model };
+	const choice = (delta: Record<string, unknown>, finishReason: string | null = null) => ({
+		...chunk,
+		choices: [{ index: 0, delta, finish_reason: finishReason }],
+	});
+	const events = [choice({ role: "assistant" })];
+	if (tool) {
+		const call = { index: 0, id: `call_${n}`, type: "function", function: { name: tool.name, arguments: "" } };
+		events.push(choice({ tool_calls: [call] }));
+		events.push(choice({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(tool.input) } }] }));
+	} else {
+		events.push(choice({ content: text }));
+	}
+	return [
+		...events,
+		choice({}, tool ? "tool_calls" : "stop"),
+		{ ...chunk, choices: [], usage: { prompt_tokens: 8, completion_tokens: 3, total_tokens: 11 } },
+	];
+}
+
+async function loopback<Api extends "openai-responses" | CompletionsApi>(
+	tools: Map<number, ToolCall>,
+	replies: Map<number, string>,
+	api: Api,
+) {
+	// 每个回环实例只接受一种路由，避免掩盖协议选择错误。
+	const route = api === "openai-responses" ? "/v1/responses" : "/v1/chat/completions";
 	const calls: string[] = [];
 	const failures = new Set<number>();
 	const held = new Set<number>();
@@ -17,8 +58,7 @@ export async function provider(tools: Map<number, ToolCall>, replies: Map<number
 		// HTTP 分块可能落在同一 Unicode 字符中间，不能逐块单独解码。
 		req.setEncoding("utf8");
 		for await (const chunk of req) input += chunk;
-		if (req.url !== "/v1/responses" || req.headers.authorization !== "Bearer isolated")
-			return res.writeHead(403).end();
+		if (req.url !== route || req.headers.authorization !== "Bearer isolated") return res.writeHead(403).end();
 		calls.push(input);
 		const n = calls.length;
 		if (failures.has(n))
@@ -33,6 +73,22 @@ export async function provider(tools: Map<number, ToolCall>, replies: Map<number
 		}
 		const text = replies.get(n) ?? `result-${n}`;
 		const tool = tools.get(n);
+		const send = (events: readonly unknown[]) => {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			for (const event of events) res.write(`data: ${JSON.stringify(event)}\n\n`);
+			res.end("data: [DONE]\n\n");
+		};
+		if (api !== "openai-responses") {
+			let body: unknown;
+			try {
+				body = JSON.parse(input);
+			} catch {
+				return res.writeHead(400).end();
+			}
+			if (!body || typeof body !== "object" || !("model" in body) || typeof body.model !== "string")
+				return res.writeHead(400).end();
+			return send(completionChunks(n, body.model, text, tool));
+		}
 		const item = tool
 			? {
 					type: "function_call",
@@ -94,9 +150,7 @@ export async function provider(tools: Map<number, ToolCall>, replies: Map<number
 				},
 			},
 		];
-		res.writeHead(200, { "content-type": "text/event-stream" });
-		for (const event of events) res.write(`data: ${JSON.stringify(event)}\n\n`);
-		res.end("data: [DONE]\n\n");
+		send(events);
 	});
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
@@ -114,7 +168,7 @@ export async function provider(tools: Map<number, ToolCall>, replies: Map<number
 		model: {
 			provider: "local",
 			id: "offline",
-			api: "openai-responses" as const,
+			api,
 			baseUrl: `http://127.0.0.1:${address.port}/v1`,
 			input: ["text" as const],
 			name: "Local",

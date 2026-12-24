@@ -1,4 +1,4 @@
-import { type Context, streamSimpleOpenAIResponses } from "@tengen/ai";
+import { type Context, type SimpleStreamOptions, streamSimple, streamSimpleOpenAIResponses } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
@@ -224,7 +224,7 @@ async function serve(
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);
-	const bound = { ...model, api: "openai-responses" as const, baseUrl: input.baseUrl, headers: input.headers };
+	const bound = { ...model, baseUrl: input.baseUrl, headers: input.headers };
 	serveDurableHost(scope, {
 		resolveScope: "resolveScope" in binding ? binding.resolveScope : undefined,
 		...project?.approvals,
@@ -263,13 +263,18 @@ async function serve(
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;
-					return streamSimpleOpenAIResponses({ ...selected, api: bound.api }, context, {
+					if (options && "reasoning" in options && options.reasoning !== undefined)
+						throw new Error("Unexpected managed reasoning");
+					const authorized: SimpleStreamOptions = {
 						...options,
 						maxTokens: options?.maxTokens ?? selected.maxTokens,
 						cacheRetention: "none",
 						maxRetries: 0,
 						fetch: (target, init) => transport(target, { ...init, redirect: "error" }),
-					});
+					};
+					return bound.api === "openai-responses"
+						? streamSimpleOpenAIResponses({ ...selected, api: bound.api }, context, authorized)
+						: streamSimple(selected, context, authorized);
 				},
 			});
 			return {

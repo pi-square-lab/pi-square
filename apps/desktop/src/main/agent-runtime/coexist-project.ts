@@ -2,7 +2,12 @@ import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveEndpointBaseUrl } from "@tengen/ai";
-import { boundFileDigest, projectModelOption, remoteTool } from "@tengen/cli-host/durable/text-binding";
+import {
+	boundFileDigest,
+	isProjectTextApi,
+	projectModelOption,
+	remoteTool,
+} from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { operationDigest } from "@tengen/runtime-node/durable";
 import { app, type BrowserWindow, dialog } from "electron";
@@ -64,6 +69,7 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 	if (!name || !id || rest.length || !Object.hasOwn(providers, name)) throw new Error("Missing desktop model");
 	const provider = providers[name];
 	const definitions = provider.models?.filter((m) => m.id === id);
+	const api = definitions?.[0]?.api ?? provider.api;
 	if (
 		!provider.credentialRef ||
 		provider.disabled ||
@@ -73,12 +79,12 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		provider.transportPreference === "prefer-websocket" ||
 		Object.keys(provider.headers ?? {}).length ||
 		definitions?.length !== 1 ||
-		(definitions[0].api ?? provider.api) !== "openai-responses" ||
+		!isProjectTextApi(api) ||
 		(definitions[0].modelId && definitions[0].modelId !== id) ||
 		definitions[0].reasoning
 	)
 		throw new Error("Unsupported desktop provider");
-	const baseUrl = resolveEndpointBaseUrl("openai-responses", provider.baseUrl, provider.autoVersionPath);
+	const baseUrl = resolveEndpointBaseUrl(api, provider.baseUrl, provider.autoVersionPath);
 	const endpoint = new URL(baseUrl);
 	if (
 		endpoint.username ||
@@ -92,6 +98,9 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		name,
 		id,
 		baseUrl,
+		api,
+		compat: "compat" in provider ? provider.compat : undefined,
+		modelOverrides: provider.modelOverrides,
 		definition: definitions[0],
 		alternatives: (provider.models ?? []).filter(
 			(m) =>
@@ -99,7 +108,7 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 				!m.reasoning &&
 				!m.imageGeneration &&
 				(!m.modelId || m.modelId === m.id) &&
-				(m.api ?? provider.api) === "openai-responses" &&
+				(m.api ?? provider.api) === api &&
 				provider.models?.filter((other) => other.id === m.id).length === 1,
 		),
 		credentialRef: provider.credentialRef,
@@ -144,6 +153,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		!scheduling &&
 		!batching &&
 		!process.argv.includes("--tengen2-managed-knowledge");
+	if (!localProject && selected.api !== "openai-responses") throw new Error("Unsupported dedicated workflow protocol");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
@@ -249,17 +259,12 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		connect: contentOperations,
 	};
 	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
+	if (wantsMcp && selected.api !== "openai-responses") throw new Error("Unsupported preselected MCP protocol");
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
-	if (
-		!model ||
-		registry.isRemote(model) ||
-		model.baseUrl !== baseUrl ||
-		model.api !== "openai-responses" ||
-		model.reasoning
-	)
+	if (!model || registry.isRemote(model) || model.baseUrl !== baseUrl || model.api !== selected.api || model.reasoning)
 		throw new Error("Invalid managed model");
 	const choices =
 		localProject && !mcp && !dynamic
@@ -323,6 +328,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.provider,
 		model.id,
 		model.baseUrl,
+		...(model.api !== "openai-responses" ? [model.api] : []),
 		...(mcp ? ["mcp-v1", mcp.server, mcp.url, mcp.tool] : []),
 		...(installed ? ["content-v1", installed] : []),
 		...(files ? ["workspace-v1"] : []),

@@ -37,7 +37,7 @@ import { chooseCoexistProject } from "./coexist-project.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { refreshSharedModelRuntime } from "./host-services.js";
 import { localMcp } from "./managed-mcp.fixture.js";
-import { entries, provider, type ToolCall } from "./managed-model.fixture.js";
+import { completionsProvider, entries, provider, type ToolCall } from "./managed-model.fixture.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
 const state = await vi.hoisted(async () => {
@@ -255,14 +255,15 @@ afterAll(async () => {
 	await rm(state.home, { recursive: true, force: true, maxRetries: 3 });
 });
 
-async function fixture(name: string, replies = new Map<number, string>()) {
+type CompletionsApi = Parameters<typeof completionsProvider>[2];
+async function fixture(name: string, replies = new Map<number, string>(), api?: CompletionsApi) {
 	const cwd = join(state.home, name),
 		directory = codingAgentSessionShardPath(cwd);
 	await mkdir(cwd);
 	await mkdir(directory, { recursive: true });
 	state.settings.projects.push({ path: cwd });
 	const tools = new Map<number, ToolCall>();
-	const server = await provider(tools, replies);
+	const server = api ? await completionsProvider(tools, replies, api) : await provider(tools, replies);
 	const lease = new AbortController();
 	const kernel: string[] = [];
 	const receipts: string[] = [];
@@ -1129,10 +1130,14 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	expect(external.changed.size).toBe(0);
 }, 30000);
 
-async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp", label: string = mode) {
+async function projectWindow(
+	mode: "files" | "edit" | "text" | "plugin" | "mcp",
+	label: string = mode,
+	api?: CompletionsApi,
+) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
-	const { config, model, calls, tools, held } = await fixture(`project-${label}`);
+	const { config, model, calls, tools, held } = await fixture(`project-${label}`, undefined, api);
 	const { cwd } = config;
 	await mkdir(join(cwd, "notes"));
 	const source = join(cwd, "notes", "input.txt");
@@ -1148,7 +1153,18 @@ async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp",
 				useProxy: false,
 				models: [
 					{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens },
-					...(edit ? [{ id: "alternate", contextWindow: 16000, maxTokens: 128 }] : []),
+					...(edit
+						? [
+								{
+									id: "alternate",
+									contextWindow: 16000,
+									maxTokens: 128,
+									...(api
+										? { compat: { maxTokensField: "max_tokens" as const, requiresToolResultName: true } }
+										: {}),
+								},
+							]
+						: []),
 				],
 			},
 		},
@@ -1375,6 +1391,42 @@ it.each(["审批中", "已派发"])(
 			await expect(open(session.sessionPath)).rejects.toThrow();
 			expect(remote.requests).toHaveLength(1);
 		}
+	},
+	30000,
+);
+
+it.each(["openai-completions", "openai-completions-deepseek"] as const)(
+	"本机项目经 %s 多轮选模、确认读取并按路径恢复",
+	async (api) => {
+		const { open, calls, tools, approvals } = await projectWindow("edit", api, api);
+		const first = await open();
+		await first.send(input("initial"));
+		tools.set(2, { name: "read_project_file", input: { path: "notes/input.txt" } });
+		const request = { ...input("lookup"), modelKey: "local/alternate" };
+		await first.send(request);
+		expect(approvals).toHaveLength(1);
+		expect(JSON.parse(calls[1])).toMatchObject({ model: "alternate", max_tokens: 128 });
+		if (api === "openai-completions-deepseek") expect(JSON.parse(calls[1]).thinking).toEqual({ type: "disabled" });
+		expect(JSON.parse(calls[2]).messages).toContainEqual(
+			expect.objectContaining({
+				role: "tool",
+				name: "read_project_file",
+				tool_call_id: "call_2",
+				content: expect.stringContaining("source-material"),
+			}),
+		);
+		expect(first.runtime.getMessages(first.sessionId).at(-1)).toMatchObject({
+			model: "alternate",
+			usage: { input: 8, output: 3 },
+		});
+		await first.runtime.close();
+		const next = await open(first.sessionPath);
+		await next.send(request);
+		expect(calls).toHaveLength(3);
+		await next.send(input("back to default"));
+		expect(JSON.parse(calls[3]).model).toBe("offline");
+		expect(calls[3]).toContain("result-3");
+		expect(approvals).toHaveLength(1);
 	},
 	30000,
 );

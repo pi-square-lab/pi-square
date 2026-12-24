@@ -112,6 +112,42 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 	return { binding, open, options, conversationDir };
 }
 
+it("本机 Completions 目录只接纳同服务同协议非推理模型，兼容选项随修订锁定", async () => {
+	const { binding, options } = await fixture();
+	const original = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const model = { ...original, api: "openai-completions" as const, compat: { supportsStrictMode: false } };
+	const signal = new AbortController().signal;
+	const settings = {
+		executionMode: "sandbox" as const,
+		entries: cwd,
+		directory: binding.directory,
+		scope: binding.scope,
+		leases: new Map([[binding.scope.family, signal]]),
+		resolveCredential: async () => "isolated",
+		desktopInstructions: "work",
+		codingInstructions: "coding",
+		projectFamilies: true as const,
+		model,
+	};
+	const actual = textBinding(settings);
+	expect(actual.matches(model)).toBe(true);
+	expect(actual.matches(original)).toBe(false);
+	expect(actual.args().join("")).not.toContain(model.baseUrl);
+	const changed = { ...model, compat: { supportsStrictMode: true } };
+	expect(actual.matches(changed)).toBe(false);
+	expect(textBinding({ ...settings, model: changed }).scope.revision).not.toBe(actual.scope.revision);
+	expect(() => textBinding({ ...settings, projectFamilies: undefined, codingInstructions: undefined })).toThrow();
+	for (const other of [
+		{ api: "openai-responses" },
+		{ api: "openai-completions-deepseek" },
+		{ baseUrl: "https://other.invalid" },
+		{ reasoning: true },
+		{ compat: { openRouterRouting: { only: ["other"] } } },
+	]) {
+		expect(() => textBinding({ ...settings, additionalModels: [{ ...model, id: "other", ...other }] })).toThrow();
+	}
+});
+
 it("共存版 MCP 端点仅进 Host，工具修订隔离且换代不重复开通", async () => {
 	const { binding, options } = await fixture();
 	const signal = new AbortController().signal;
