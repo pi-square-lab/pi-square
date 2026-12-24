@@ -92,7 +92,7 @@ done
 
 ### Desktop 共存版项目窗口
 
-普通项目新分配的 `p2-` 身份使用版本化历史树；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
+本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
 远端是另行选定的受管场景。只有显式绑定 `desktopRemote` 的桌面工作模式可将规范 `ssh://` 项目主键作为 `cwd`；`directory` 仍为真实本机目录。Host 和 Worker 不持有 SSH 口令或远端执行器。固定的 `list_remote_project({})` 经原页面操作和逐次审批访问桌面连接，不能叠加文件、MCP、插件或无人值守能力。私有启动输入 `pageProvision` 供内容摘要和远程清单共用，升级须成组替换，不改变旧会话修订。见[远端决策](../../docs/adr/durable-turn-authorization.md#共存版远程项目)。
 

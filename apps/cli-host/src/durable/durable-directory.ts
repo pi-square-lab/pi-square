@@ -7,13 +7,17 @@ import {
 	readBoundDurableHistoryWindow,
 } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
-import { matchesProjectFamily } from "./project-family.js";
+import { projectFamily } from "./project-family.js";
 
 const text = z.string().min(1);
 const query = z.strictObject({
 	directory: text,
 	binding: z.strictObject({ cwd: text, agentId: text, revision: text }),
 	families: z.array(text).max(32),
+	codingDigest: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 	projectSubject: z
 		.string()
 		.regex(/^[a-f0-9]{64}$/)
@@ -33,9 +37,9 @@ const query = z.strictObject({
 /** 只处理 Main 显式签发的一次查询。关闭副本并释放排他后才返回，绝不挂接可写 Backend。 */
 export async function run() {
 	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
-	const { directory, binding, families, projectSubject, request } = query.parse(workerData);
+	const { directory, binding, families, projectSubject, codingDigest, request } = query.parse(workerData);
 	const project = projectSubject && { ...binding, subject: projectSubject };
-	const allowed = (id: string) => families.includes(id) || (!!project && matchesProjectFamily(project, id));
+	const allowed = (id: string) => families.includes(id) || (!!project && !!projectFamily(project, id, codingDigest));
 	const signal = AbortSignal.timeout(30000);
 	switch (request.kind) {
 		case "reserved":

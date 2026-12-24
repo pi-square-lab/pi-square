@@ -11,7 +11,7 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
-import { issueProjectFamily, matchesProjectFamily } from "./project-family.js";
+import { issueProjectFamily, projectFamily } from "./project-family.js";
 import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
 
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
@@ -207,6 +207,10 @@ const descriptor = z
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
+		codingDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		workspaceEdit: z.literal(true).optional(),
 		workspaceCommand: z.literal(true).optional(),
 		dynamic: z.enum(["plugin", "mcp"]).optional(),
@@ -271,17 +275,12 @@ const descriptor = z
 				: !d.cwd.startsWith("ssh://")) &&
 			(!d.contentTarget || (!!d.desktopText && !d.mcpTarget)) &&
 			(!d.dynamic ||
-				(!!d.desktopText &&
-					!d.workspaceDigest &&
-					!d.projectFamilies &&
-					!d.remoteTarget &&
-					!d.contentTarget &&
-					!d.mcpTarget)) &&
+				(!!d.desktopText && !d.workspaceDigest && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.workspaceCommand || !!d.workspaceDigest) &&
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
-			(!d.projectFamilies ||
-				(!!d.desktopText && !d.workspaceDigest && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
+			(!d.codingDigest || !!d.projectFamilies) &&
+			(!d.projectFamilies || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.imTarget ||
 				(d.families.length === 1 &&
 					!d.instructionDigest &&
@@ -344,6 +343,7 @@ export function textBinding(
 	options: CliTextOptions & {
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
+		readonly codingInstructions?: string;
 		readonly additionalModels?: readonly Model<Api>[];
 		readonly projectFamilies?: true;
 		readonly desktopMcp?: McpGrant;
@@ -501,11 +501,19 @@ export function textBinding(
 	)
 		throw new Error("Invalid batch text binding");
 	// 保持旧纯指令的字节格式与持久修订。带 Skill 时额外绑定完整私有信封，不在 argv 暴露正文。
-	const workerPayload = declaration
-		? JSON.stringify({ instructions: desktopInstructions, mcp: declaration })
-		: skill === undefined
-			? (desktopInstructions ?? batchInstructions)
-			: JSON.stringify(batchEnvelope.parse({ instructions: batchInstructions, skill }));
+	const { codingInstructions } = options;
+	if (
+		codingInstructions !== undefined &&
+		(!codingInstructions.trim() || !desktopInstructions || !options.projectFamilies)
+	)
+		throw new Error("Invalid project modes");
+	const workerPayload = codingInstructions
+		? JSON.stringify({ instructions: desktopInstructions, codingInstructions })
+		: declaration
+			? JSON.stringify({ instructions: desktopInstructions, mcp: declaration })
+			: skill === undefined
+				? (desktopInstructions ?? batchInstructions)
+				: JSON.stringify(batchEnvelope.parse({ instructions: batchInstructions, skill }));
 	if (workerPayload && Buffer.byteLength(workerPayload) > 65536) throw new Error("Batch materials too large");
 	const batchDigest = skill && workerPayload ? digest(workerPayload) : undefined;
 	const instructions = desktopInstructions ?? batchInstructions;
@@ -563,6 +571,7 @@ export function textBinding(
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
 		projectFamilies: options.projectFamilies,
+		codingDigest: codingInstructions && digest(codingInstructions),
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
@@ -613,10 +622,13 @@ export function textBinding(
 			`${provider}/${modelId}`,
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
 		],
+		codingDigest: binding.codingDigest,
+		modeFor: (id: string) => projectFamily(root, id, binding.codingDigest)?.mode ?? ("work" as const),
 		issueFamily: projectLease
-			? () => {
+			? (mode: "work" | "coding" = "work") => {
 					projectLease.throwIfAborted();
-					return issueProjectFamily(root);
+					if (mode === "coding" && !binding.codingDigest) throw new Error("Missing coding authorization");
+					return issueProjectFamily(root, mode === "coding" ? binding.codingDigest : undefined);
 				}
 			: undefined,
 		outputs,
@@ -743,6 +755,7 @@ function project(d: z.infer<typeof descriptor>) {
 		...(d.remoteTarget && { remoteTarget: d.remoteTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
+		...(d.projectFamilies && { projectFamilies: true as const, codingDigest: d.codingDigest }),
 		...(d.workspaceDigest && { workspaceDigest: d.workspaceDigest, families: d.families }),
 		...(d.workspaceEdit && { workspaceEdit: true as const }),
 		...(d.workspaceCommand && { workspaceCommand: true as const }),
@@ -754,7 +767,7 @@ function project(d: z.infer<typeof descriptor>) {
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,
 		resolveScope: (family: string) =>
-			families.includes(family) || (d.projectFamilies && matchesProjectFamily(scope, family))
+			families.includes(family) || (d.projectFamilies && projectFamily(scope, family, d.codingDigest))
 				? { ...scope, family }
 				: undefined,
 	};
@@ -788,6 +801,17 @@ export function textScope(role: "host" | "worker") {
 export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes: Uint8Array) {
 	try {
 		const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+		if (binding.codingDigest) {
+			const modes = z
+				.strictObject({ instructions: z.string().min(1), codingInstructions: z.string().min(1) })
+				.parse(JSON.parse(value));
+			if (
+				digest(modes.instructions) !== binding.instructionDigest ||
+				digest(modes.codingInstructions) !== binding.codingDigest
+			)
+				throw new Error("Invalid project instructions");
+			return { ...modes, skill: undefined, mcp: undefined };
+		}
 		if (binding.mcpDigest) {
 			if (digest(value) !== binding.mcpDigest) throw new Error("Invalid MCP materials");
 			const { instructions, mcp } = z
@@ -912,13 +936,21 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	return tools;
 }
 
+// 只在已验证的会话范围内选择指令。共享子进程不随窗口当前偏好切换另一会话的模式。
+export function projectMode(binding: ReturnType<typeof textScope> | undefined, family: string) {
+	return binding?.projectFamilies ? projectFamily(binding.scope, family, binding.codingDigest) : undefined;
+}
+
 export function assertTextContext(
 	context: Context,
 	binding?: ReturnType<typeof textScope>,
 	knowledgeGuide?: string,
 	dynamicNames?: readonly string[],
+	family?: string,
 ) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
+	const expected =
+		family && projectMode(binding, family)?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
 	const permitted = (name: string) =>
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
@@ -939,7 +971,7 @@ export function assertTextContext(
 			? !knowledgeGuide || context.systemPrompt !== knowledgeGuide
 			: deferred
 				? context.systemPrompt !== deferred.instructions || !names.includes(deferred.search)
-				: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== binding?.instructionDigest) ||
+				: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== expected) ||
 		(last !== "user" && last !== "toolResult") ||
 		new Set(names).size !== names.length ||
 		names.some((name) => !permitted(name)) ||

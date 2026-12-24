@@ -6,6 +6,7 @@ type Source = {
 	binding: { cwd: string; agentId: string; revision: string };
 	families: string[];
 	projectSubject?: string;
+	codingDigest?: string;
 };
 export function managedDirectoryReader(entries: string, signal: AbortSignal) {
 	let readers = 0;

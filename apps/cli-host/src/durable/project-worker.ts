@@ -24,7 +24,6 @@ import {
 import { createDurableProductRuntime, type DurableHostBinding, type DurableProduct } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { managedSummary } from "./managed-summary.js";
-import { supportsHistoryTree } from "./project-family.js";
 import {
 	automationIdentity,
 	interactiveSkillInput,
@@ -43,6 +42,8 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	model: ReturnType<typeof textModel>;
 	additionalModels?: readonly ReturnType<typeof textModel>[];
 	instructions: string;
+	agentMode: "coding" | "work";
+	historyTree?: true;
 	dispatch: StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
@@ -160,7 +161,7 @@ export function projectWorker(
 	const skill = files?.skill ?? interactiveSkillInput;
 	const skillInput = selectable ? skill.extend({ modelKey: z.string().refine((key) => catalog.has(key)) }) : skill;
 	const interactive = !dynamic && (!tools.size || !!files);
-	const work = [{ id: "desktop.project.work", content: instructions, priority: 0 }];
+	const modeInstructions = [{ id: `desktop.project.${options.agentMode}`, content: instructions, priority: 0 }];
 	const budget = (selected: typeof model) => ({
 		tokenBudget: selected.contextWindow,
 		reservedOutputTokens: selected.maxTokens,
@@ -172,7 +173,7 @@ export function projectWorker(
 		attachControl: options.attachControl,
 		maxQueueBytes: options.maxQueueBytes,
 		operations: options.operations,
-		historyTree: supportsHistoryTree(scope) ? true : undefined,
+		historyTree: options.historyTree,
 		stream(actual, context, request) {
 			const selected = catalog.get(`${actual.provider}/${actual.id}`);
 			if (!selected) return unavailable();
@@ -214,7 +215,7 @@ export function projectWorker(
 							id: revision,
 							...budget(selected),
 							tools: definitions,
-							instructions: work,
+							instructions: modeInstructions,
 							contextStrategy: new PassthroughContextStrategy(),
 							contextProviders: [],
 							observers: [],
@@ -256,6 +257,8 @@ export function projectWorker(
 								)
 							: undefined;
 						const turnTools = bound?.definitions ?? definitions;
+						const composer = lease.snapshot.modelCallFrameComposer;
+						if (!composer) throw new Error("Missing product frame composer");
 						const toolPolicy: ToolPolicy = bound
 							? {
 									async authorize(call, signal) {
@@ -322,10 +325,27 @@ export function projectWorker(
 								...budget(selected),
 								id: claim ? `unattended:${claim.digest}` : id,
 								inputRequestPreparer: files ? files.prepare(preparer) : preparer,
-								// M3 的窗口授权只包含工作指令和已确认目录，不外发默认页脚或自动贡献的工具。
 								modelCallFrameComposer: {
-									async compose() {
-										return { instructions: work, tools: turnTools };
+									async compose(context) {
+										const frame = await composer.compose(context);
+										// 产品还会编译页脚及项目路径；授权只覆盖已签发的模式块，不能把整段直接外发。
+										const mode = frame.promptCacheSystemPromptBlocks?.find(
+											(block) => block.id === "core.mode",
+										);
+										if (
+											!mode ||
+											frame.instructions.length !== 1 ||
+											frame.instructions[0].content.slice(mode.start, mode.start + mode.length) !==
+												instructions
+										)
+											throw new Error("Unverified project mode prompt");
+										// 保留原声明，不向物理端传递产品仅供模型使用的额外参数或本机执行函数。
+										const visible = new Map<string, RuntimeToolDefinition>();
+										for (const name of frame.tools.keys()) {
+											const original = turnTools.get(name);
+											if (original) visible.set(name, original);
+										}
+										return { instructions: modeInstructions, tools: visible };
 									},
 								},
 								manualCompactionStrategy: undefined,
@@ -375,8 +395,7 @@ export function projectWorker(
 						setServerToken: unavailable,
 						loadRemoteModels: unavailable,
 					},
-					resolveModePrompt: () => instructions,
-					resolveSystemPromptOptions: () => ({ scenario: "project" }),
+					resolveSystemPromptOptions: () => ({ scenario: "project", modePrompt: instructions }),
 					hookConfigLayers: [],
 					activation: { mode: "explicit", toolNames: [...definitions.keys()] },
 					generateCompaction: unavailable,
@@ -401,7 +420,7 @@ export function projectWorker(
 					sessionId,
 					cwd,
 					scenario: "project",
-					agentMode: "work",
+					agentMode: options.agentMode,
 					enableBackgroundTasks: false,
 					includeAgentSkills: false,
 					sessionRuntimeTools: [...definitions.values()].map((tool) => ({

@@ -2,6 +2,7 @@ import { type Context, streamSimpleOpenAIResponses } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
 import { createModelNetwork } from "@tengen/runtime-node/host";
+import { listBoundDurableSessions } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedPageOperation } from "./managed-content.js";
@@ -195,6 +196,11 @@ async function serve(
 		throw new Error("Invalid page operation binding");
 	async function bindOperations() {
 		if (!text) return;
+		if (text.projectFamilies && (input.workspaceProvision || input.dynamicProvision)) {
+			// 旧清单无法枚举按需分配的身份。即使收据和标记同时丢失，也不能把重开当成首次授权。
+			const owners = await listBoundDurableSessions(text.directory, text.scope, { ownershipOnly: true });
+			if (owners.some((row) => row.bound)) throw new Error("Cannot reprovision project receipts");
+		}
 		if (input.workspaceProvision !== undefined)
 			return managedWorkspace(text, input.workspaceProvision, input.command, input.commandTempRoot);
 		if (input.dynamicProvision !== undefined) return managedDynamic(text, input.dynamicProvision);
@@ -242,7 +248,7 @@ async function serve(
 				},
 				stream(selected, context, options) {
 					const names = files && "names" in files && typeof files.names === "function" ? files.names() : undefined;
-					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names);
+					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names, session.family);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;

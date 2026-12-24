@@ -25,6 +25,7 @@ import {
 	assertTextContext,
 	automationIdentity,
 	interactiveSkillInput,
+	projectMode,
 	projectTools,
 	readBatchMaterials,
 	skillSnapshotId,
@@ -162,7 +163,7 @@ export function createManagedWorker(
 						return { ...message, content };
 					}),
 				};
-				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames);
+				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames, scope.family);
 				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 				return stream(selected, frame, {
 					signal: options?.signal,
@@ -193,11 +194,17 @@ export function createManagedWorker(
 									: undefined,
 						}
 					: undefined;
+			const project = projectMode(text, scope.family);
 			if (text?.desktopText && instructions)
 				return projectWorker(scope, host, {
 					directory,
 					model,
-					instructions,
+					agentMode: project?.mode ?? "work",
+					historyTree: project?.historyTree,
+					instructions:
+						project?.mode === "coding" && batch && "codingInstructions" in batch
+							? batch.codingInstructions
+							: instructions,
 					dispatch,
 					attachControl,
 					maxQueueBytes,

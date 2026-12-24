@@ -18,6 +18,7 @@ import {
 import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@tengen/runtime-desktop";
 import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
 import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
+import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
@@ -210,6 +211,7 @@ export class DesktopConversationService {
 	): Promise<DesktopConversationSession> {
 		const trace = new DesktopSessionCreationTrace(log, traceContext?.interactionId);
 		let releaseSelection: (() => void) | undefined;
+		let selectedMode: string | undefined;
 		try {
 			if (config?.sessionPath && isAbsolute(config.sessionPath)) {
 				const absolutePath = resolve(config.sessionPath);
@@ -272,10 +274,12 @@ export class DesktopConversationService {
 					!readConfigSync().projects.some((p) => p.path === cwd)
 				)
 					throw new Error(mainT("runtime.managedProjectRejected"));
-				const selected = await select().catch((cause: unknown) => {
+				const mode = config.agentMode ?? readConfigSync().defaultAgentMode ?? DEFAULT_AGENT_MODE;
+				const selected = await select(mode).catch((cause: unknown) => {
 					throw new Error(mainT("runtime.managedProjectRejected"), { cause });
 				});
 				releaseSelection = selected.release;
+				selectedMode = selected.mode;
 				config = { ...config, sessionId: selected.id };
 			}
 			const textInteraction =
@@ -303,7 +307,8 @@ export class DesktopConversationService {
 					textInteraction ? "managed-text" : undefined,
 				),
 			);
-			if (select && resolvedConfig.agentMode !== "work") throw new Error(mainT("runtime.managedProjectRejected"));
+			if (select && resolvedConfig.agentMode !== selectedMode)
+				throw new Error(mainT("runtime.managedProjectRejected"));
 			const result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
 			const sessionPath = this.runtime.getSessionPath(result.sessionId);
 			if (!sessionPath) {

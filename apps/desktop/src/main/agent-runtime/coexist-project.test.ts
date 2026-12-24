@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
@@ -9,6 +9,7 @@ import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } fro
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
+import { getModePrompt } from "../agent-modes/index.js";
 import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
 import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
@@ -1178,21 +1179,75 @@ async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp",
 		vi.stubGlobal("process", isolated);
 		return chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() => vi.unstubAllGlobals());
 	}
-	async function open(sessionPath?: string) {
+	async function open(sessionPath?: string, agentMode?: string) {
 		const project = await choose(sessionPath);
 		const { createDesktopRuntimeComposition } = await import("./composition.js");
 		const { runtime } = createDesktopRuntimeComposition(project);
 		onTestFinished(() => runtime.close());
 		const service = new DesktopConversationService(runtime);
-		const session = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+		const session = await service.createSession({ ...config, sessionPath, agentMode }, "conversation", "interactive");
 		return {
 			...session,
 			runtime,
+			service,
+			config,
 			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
 		};
 	}
 	return { open, choose, source, output, tools, calls, approvals, held, cwd };
 }
+
+it.each(["text", "files", "plugin"] as const)(
+	"本机 %s 项目沿用编程默认值，工作模式并存，冷重开按原模式执行",
+	async (mode) => {
+		const { open, calls } = await projectWindow(mode, `coding-${mode}`);
+		const previous = state.settings.defaultAgentMode;
+		onTestFinished(() => {
+			state.settings.defaultAgentMode = previous;
+		});
+		state.settings.defaultAgentMode = "coding";
+		const first = await open();
+		expect(first.profile?.agentMode).toBe("coding");
+		await first.send(input("coding-first"));
+		const work = await first.service.createSession(
+			{ ...first.config, agentMode: "work" },
+			"conversation",
+			"interactive",
+		);
+		await first.service.promptInteractiveSession(work.sessionId, input("work-first"), first.config.cwd);
+		const modePrompt = (frame: string) =>
+			JSON.parse(frame)
+				.input.filter((item: { role?: string }) => item.role === "system")
+				.map((item: { content: string }) => item.content);
+		expect(modePrompt(calls[0])).toEqual([getModePrompt("coding")]);
+		expect(modePrompt(calls[1])).toEqual([getModePrompt("work")]);
+		expect(calls[1]).not.toContain("coding-first");
+		if (mode !== "files") expect(calls[0]).not.toContain("read_project_file");
+		expect(calls[0]).not.toContain("run_project_command");
+		await first.runtime.close();
+		state.settings.defaultAgentMode = "work";
+		const next = await open(first.sessionPath);
+		expect(next.profile?.agentMode).toBe("coding");
+		await next.send(input("again"));
+		expect(modePrompt(calls[2])).toEqual([getModePrompt("coding")]);
+		expect(calls[2]).toContain("coding-first");
+		expect(calls[2]).not.toContain("work-first");
+	},
+	30000,
+);
+
+it("按需工具族仍有会话时不能把缺失的操作收据当作首次开通", async () => {
+	const { open, cwd, calls } = await projectWindow("files", "receipts");
+	const first = await open(undefined, "coding");
+	await first.send(input("history"));
+	await first.runtime.close();
+	const root = codingAgentSessionShardPath(cwd);
+	for (const name of ["physical-operations", "physical-operations.identity"])
+		await rename(join(root, name), join(root, `saved-${name}`));
+	await expect(open()).rejects.toThrow();
+	expect(await readdir(root)).not.toContain("physical-operations");
+	expect(calls).toHaveLength(1);
+}, 30000);
 
 it("首次选择命令前先独立确认，拒绝不探测，平台不可用不启动项目", async () => {
 	const { choose, calls } = await projectWindow("files", "command");

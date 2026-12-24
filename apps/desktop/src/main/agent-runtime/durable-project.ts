@@ -46,7 +46,8 @@ export interface DesktopDurableProject
 	allowsTextInteraction?(family: string): boolean;
 	readonly desktopText?: {
 		readonly families: readonly string[];
-		issueFamily?(): string;
+		issueFamily?(mode: "work" | "coding"): string;
+		modeFor?(id: string): "work" | "coding";
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
 		readonly skillReferences?: boolean;
@@ -112,18 +113,19 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 	function desktopSession(projectCwd: string, path?: string) {
 		if (!desktop || !sameProject(projectCwd) || path?.toLowerCase().endsWith(".jsonl")) return;
 		if (projectCwd !== cwd) throw new Error("Invalid desktop project root");
-		return async () => {
+		return async (mode: string = "work") => {
 			if (path !== undefined) {
 				const row = await lookup(path);
 				if (!row || !trusted(row) || !project.allowsTextInteraction?.(row.id))
 					throw new Error("Invalid desktop session");
-				return { id: row.id };
+				return { id: row.id, mode: desktop.modeFor?.(row.id) ?? "work" };
 			}
 			// 普通项目不再为了选 ID 而打开全部历史；两条路径仍由 mixed 在跨进程预留下核验冲突。
 			let id: string | undefined;
 			if (desktop.issueFamily) {
 				desktop.verify();
-				id = desktop.issueFamily();
+				if (mode !== "work" && mode !== "coding") throw new Error("Unsupported project mode");
+				id = desktop.issueFamily(mode);
 				if (!project.allowsTextInteraction?.(id) || selecting.has(id) || pending.has(id))
 					throw new Error("Invalid desktop project allocation");
 			} else {
@@ -135,7 +137,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				if (!id) throw new Error("Desktop session allocation unavailable");
 			}
 			selecting.add(id);
-			return { id, release: () => selecting.delete(id) };
+			return { id, mode: desktop.modeFor?.(id) ?? "work", release: () => selecting.delete(id) };
 		};
 	}
 	let reopening = 0;

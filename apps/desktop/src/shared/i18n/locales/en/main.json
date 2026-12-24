@@ -155,7 +155,7 @@
 	"runtime": {
 		"selectManagedProject": "Choose a local project already added to tengen2",
 		"confirmManagedProject": "Use managed text sessions for this project until you quit?",
-		"managedProjectScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nUse Work mode and the sandbox for new sessions. Sending a message shares the conversation text and history with the selected model and may incur charges. File tools, plugins and background tasks are off by default. Existing JSONL sessions stay on the original runtime.",
+		"managedProjectScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nLocal sandboxed projects support Coding and Work modes. Preselected local MCP tools and dedicated workflows such as automation still use Work mode. Modes do not grant tool access. Sending a message shares mode instructions, conversation text and history with the selected model and may incur charges. File tools, plugins and background tasks are off by default. Existing JSONL sessions stay on the original runtime.",
 		"projectModels": "Allow switching between models on this service?",
 		"projectModelsScope": "Project: {{cwd}}\nService: {{endpoint}}\nAvailable models:\n{{models}}\n\nEach message and its history go to the model selected at submission. Costs may vary. Multi-model sessions are kept separate from single-model sessions. Choose the original scope to reopen them.",
 		"projectModelsAllow": "Allow the listed models",
@@ -163,7 +163,7 @@
 		"useManagedProject": "Enable managed sessions",
 		"cancelManagedProject": "Quit test app",
 		"managedProjectUnavailable": "Managed project unavailable. First launch tengen2 normally, add a local project and set a non-reasoning Responses model with a locally stored key as the default. Then quit and try again.",
-		"managedProjectRejected": "Cannot open the managed session. Check project access, choose the sandbox and Work mode, and make sure a session slot is available.",
+		"managedProjectRejected": "Cannot open the managed session. Check project access, use the sandbox and the original session mode, and make sure an active slot is available.",
 		"selectManagedMcp": "Choose a local MCP tool for this project",
 		"workspaceTools": "Use project file tools",
 		"workspaceScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nThe model receives project file references and contents you approve for reading. Choose read and create only, or allow edits to text files fully read since opening. Commands require separate consent. Each action requires approval. Choose the same permissions when reopening.",

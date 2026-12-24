@@ -115,11 +115,7 @@ export function createManagedDesktopProject(
 		(!interactive.size ||
 			interactive.size !== options.leases.size ||
 			(desktopText.projectFamilies &&
-				(options.automation ||
-					desktopText.workspace ||
-					desktopText.mcp ||
-					desktopText.content ||
-					desktopText.remote)) ||
+				(options.automation || desktopText.mcp || desktopText.content || desktopText.remote)) ||
 			options.submitHook ||
 			[
 				desktopText.dynamic,
@@ -174,6 +170,7 @@ export function createManagedDesktopProject(
 		{
 			...options,
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
+			codingInstructions: desktopText?.projectFamilies ? getModePrompt("coding") : undefined,
 			projectFamilies: desktopText?.projectFamilies,
 			additionalModels: desktopText?.additionalModels,
 			desktopMcp: mcp,
@@ -244,6 +241,7 @@ export function createManagedDesktopProject(
 				directory,
 				binding: { cwd, agentId, revision },
 				families: ids.filter(canAccessDurable),
+				codingDigest: binding.codingDigest,
 				projectSubject:
 					binding.issueFamily && canAccessDurable(binding.scope.family) ? binding.scope.subject : undefined,
 			};
@@ -280,6 +278,7 @@ export function createManagedDesktopProject(
 			? {
 					families: ids,
 					issueFamily: binding.issueFamily,
+					modeFor: binding.modeFor,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
 					skillReferences: !!interactiveSkills,
@@ -305,7 +304,7 @@ export function createManagedDesktopProject(
 					isDeepStrictEqual(config, {
 						sessionId: scope.family,
 						scenario,
-						agentMode: "work",
+						agentMode: binding.modeFor(scope.family),
 						enableBackgroundTasks: false,
 						includeAgentSkills: false,
 					}),

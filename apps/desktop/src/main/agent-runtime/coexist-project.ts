@@ -330,7 +330,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			useProxy,
 			desktopText: {
 				verify,
-				projectFamilies: localProject && !mcp && !files && !dynamic ? true : undefined,
+				projectFamilies: localProject && !mcp ? true : undefined,
 				dynamic,
 				async confirmOperation(detail, signal) {
 					if (window.isDestroyed() || signal.aborted) return false;

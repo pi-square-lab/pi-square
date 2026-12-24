@@ -155,7 +155,7 @@
 	"runtime": {
 		"selectManagedProject": "选择已添加到 tengen2 的本机项目",
 		"confirmManagedProject": "本次启动为这个项目使用受管文本会话？",
-		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n新建会话请使用工作模式和沙盒。发送消息时，所选模型会收到会话文本和历史，可能产生费用。默认不开启文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
+		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本机项目可在沙盒内选择编程或工作模式；单独预选的本机 MCP 工具和自动化等专项仍用工作模式。模式不授予工具权限。发送消息时，模型会收到对应模式指令、会话文本和历史，可能产生费用。默认不开启文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
 		"projectModels": "允许在同一服务的多个模型之间切换？",
 		"projectModelsScope": "项目：{{cwd}}\n服务：{{endpoint}}\n可选模型：\n{{models}}\n\n每条消息和历史会发给发送时选择的模型，费用可能不同。多模型会话与单模型会话分开保存，重开时请选择原范围。",
 		"projectModelsAllow": "允许所列模型",
@@ -163,7 +163,7 @@
 		"useManagedProject": "启用受管会话",
 		"cancelManagedProject": "退出测试版",
 		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，设好使用本地保存密钥的非推理 Responses 默认模型，再退出并重试。",
-		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒和工作模式，并检查是否仍有可用会话名额。",
+		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒与原会话模式，并检查是否有可用的活动名额。",
 		"selectManagedMcp": "为这个项目选择一个本机 MCP 工具",
 		"workspaceTools": "使用项目文件工具",
 		"workspaceScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n模型会收到项目内的附件引用和你批准读取的内容。可只开启读取和新建，或另允许编辑本次打开后完整读过的文本。命令需要额外确认。每次操作都需单独批准。重开时请选择原权限范围。",
