@@ -327,6 +327,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"approval.request",
 				"interaction",
 				"session.command",
+				"session.extension",
+				"session.startInternalInput",
 				"session.compact",
 				"session.summarize",
 				"worker.attach",

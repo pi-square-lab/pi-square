@@ -116,7 +116,7 @@ function response(value: AssistantMessage, failure?: AIErrorDetails): PiMessage 
 }
 
 // 外部凭证源不一定响应 AbortSignal。取消时必须退出 Pi 串行事务，迟到结果不再准入。
-async function interruptible<T>(work: Promise<T> | T, signal: AbortSignal): Promise<T> {
+export async function interruptible<T>(work: Promise<T> | T, signal: AbortSignal): Promise<T> {
 	let cancel!: () => void;
 	const stopped = new Promise<never>((_, reject) => {
 		cancel = () => reject(signal.reason);

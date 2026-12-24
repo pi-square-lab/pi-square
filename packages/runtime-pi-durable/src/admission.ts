@@ -17,9 +17,10 @@ import {
 	type UserInput,
 } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
+import { sessionBusyError } from "@tengen/runtime-core/kernel";
 import { isInputMetadata, isModelKey } from "./input.js";
 import type { OperationKey } from "./operation.js";
-import { type InputModes, unsupported } from "./ports.js";
+import { type DurableHostBinding, type InputModes, unsupported } from "./ports.js";
 
 export const owner = defineDoc<{
 	sessionId: string;
@@ -30,6 +31,7 @@ export const owner = defineDoc<{
 	/** 仅记录会话选择。旧隔离库缺失此字段时使用受信宿主初始值。 */
 	defaultModelKey?: string;
 	historyTree?: 1;
+	internalInput?: 1;
 	forks?: { sessionId: string; path: string; id: ConversationId; at: number }[];
 }>({
 	kind: "tengen.owner",
@@ -115,7 +117,30 @@ export function prepare(request: RuntimeTurnPrompt, sessionId: string) {
 	if (!isJsonValue(extra) || typeof extra !== "object" || Array.isArray(extra) || !isInputMetadata(extra))
 		throw new Error("Invalid Durable input metadata");
 	const data: Record<string, JsonValue> = extra;
-	return { key, digest, messageId, content, extra: data };
+	return { key, digest, messageId, content, extra: data, kind: "tengen.user" as const };
+}
+
+export const internalPrefix = "pi:internal:goal:";
+export const internalKind = "tengen.internal";
+
+export async function prepareInternal(port: NonNullable<DurableHostBinding["internalInput"]>, sessionId: string) {
+	const value = await port.resolve();
+	if (
+		value?.source !== "goal" ||
+		typeof value.id !== "string" ||
+		!value.id.trim() ||
+		typeof value.text !== "string" ||
+		!value.text.trim()
+	)
+		throw new Error("Missing or invalid Durable internal input");
+	const { source, id, text } = value;
+	const key = internalPrefix + id;
+	const extra = { version: 1, source, id };
+	const digest = createHash("sha256")
+		.update(canonical({ ...extra, sessionId, text }))
+		.digest("hex");
+	const content: UserInput = [{ type: "text", text }];
+	return { key, digest, messageId: key, content, extra, kind: internalKind, text } as const;
 }
 
 export function checkQueueBytes(limit: number | undefined, value: unknown) {
@@ -128,7 +153,7 @@ export async function admit(
 	tx: Tx,
 	root: Conversation,
 	request: RuntimeTurnPrompt,
-	input: ReturnType<typeof prepare>,
+	input: ReturnType<typeof prepare> | Awaited<ReturnType<typeof prepareInternal>>,
 	mode: "prompt" | "queue" | "wait" | "replay",
 	start: (id?: SubmissionId) => Promise<void>,
 	product: boolean | "implicit" | "direct",
@@ -151,6 +176,7 @@ export async function admit(
 		unsupported("product context and file references");
 	if (state.barrier && !state.compact) unsupported("admission during compaction");
 	const queued = Boolean(live.run || state.paused || state.compact || inbox.items.length);
+	if (input.kind === internalKind && queued) throw sessionBusyError();
 	// 先核对已有收据。没有绑定版本的产品输入不能滞留 Inbox 或并入别的 Run。
 	if (queued && product === "direct") throw new Error("Unsupported queued product input");
 	const modelKey = queued ? request.modelKey : undefined;
@@ -179,13 +205,14 @@ export async function admit(
 		type: "input",
 		content,
 		requestId: key,
-		...(product && { entry: { kind: "tengen.user", data: modelKey ? { ...input.extra, modelKey } : input.extra } }),
+		...(product && { entry: { kind: input.kind, data: modelKey ? { ...input.extra, modelKey } : input.extra } }),
 		onAbort: "keep",
 		whenBusy: mode === "wait" ? "reject" : (request.streamingBehavior ?? (mode === "queue" ? "followUp" : "reject")),
 	});
 	if (defer) state.paused = false;
-	if (!queued && product) await start(id);
 	const pending = inbox.items.some((item) => item.id === id);
+	if (input.kind === internalKind && pending) throw sessionBusyError();
+	if (!queued && product) await start(id);
 	if (pending) {
 		state.revision = (state.revision ?? 0) + 1;
 		if (modelKey) {
@@ -249,7 +276,13 @@ export function orderItems<T extends { id: number }>(items: readonly T[], order?
 	const ranks = new Map(order?.map((id, i) => [id, i]));
 	return [...items].sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
 }
-export type Intent = { run?: number; stop?: boolean; priorities?: SubmissionId[]; continuation?: string };
+export type Intent = {
+	run?: number;
+	stop?: boolean;
+	priorities?: SubmissionId[];
+	continuation?: string;
+	internalContinuation?: true;
+};
 
 export function policy(
 	modes: InputModes,
@@ -266,6 +299,13 @@ export function policy(
 			state.paused = state.paused || !!state.compact || items.length > 0 || phase === "settle";
 			return "stop";
 		}
+		// Pi 在 final 之前判定是否接纳续跑。此处只返回 [] 不能阻止已提出的续跑。
+		if (
+			phase === "final" &&
+			active?.internalContinuation &&
+			(state.paused || state.compact || state.barrier || state.withdrawing || state.clearing)
+		)
+			return "stop";
 		// Pi 仅在最终边界无用户项且没有停止时追加 onYield 输入。摘要键和该 Entry 同事务。
 		if (phase === "final" && runId && active?.continuation && !items.length) {
 			state.continuations ??= {};

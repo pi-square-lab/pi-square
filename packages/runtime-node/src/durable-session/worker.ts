@@ -6,13 +6,20 @@ import type {
 } from "@tengen/runtime-core";
 import { KERNEL_ERROR_CODES, KernelError } from "@tengen/runtime-core/kernel";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
+import { captureExtensions, checked, type DurableSessionExtensions, internalStarter } from "./extensions.js";
 import { dto, type Peer, prompt, type Scope, type SessionCommand, supportsHistoryTree, viewPages } from "./wire.js";
 
 function summaryResult({ summary, tokensBefore, details }: RuntimeContextSummaryResult) {
 	return { summary, tokensBefore, ...(details !== undefined && { details: dto(details) }) };
 }
 
-export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, publish: Peer["publish"]) {
+export function workerPorts(
+	scope: Scope,
+	backend: RuntimeHostSessionBackend,
+	publish: Peer["publish"],
+	declared?: DurableSessionExtensions,
+) {
+	const extensions = captureExtensions(declared);
 	let assembly: RuntimeHostSessionAssembly | undefined;
 	let opening: Promise<void> | undefined;
 	let closing: Promise<void> | undefined;
@@ -47,7 +54,15 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 			(sessionPath && assembly.lifecycle.sessionPath !== sessionPath)
 		)
 			throw new Error("Worker binding mismatch");
+		if (extensions) {
+			const host = assembly.extensionHost;
+			if (!host || !extensions.endpoints.every(({ token }) => host.hasEndpoint(token)))
+				throw new Error("Worker extension unavailable");
+			if (extensions.startInternalInput) internalStarter(assembly);
+			readView = viewPages(() => extensions.encode(host));
+		}
 		unsubscribe = assembly.corePorts.eventStream.subscribe((event) => {
+			if (event.type === "session.extension" && !extensions?.allowed(event)) return;
 			const kind = event.channel === "assistant" ? "progress" : "committed";
 			const body = dto(event);
 			position++;
@@ -204,11 +219,21 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 	}
 	const handlers: DurableHandlers = {
 		async open(input) {
-			if (opening || retired || input.sessionId !== scope.family || input.revision !== scope.revision)
+			if (
+				opening ||
+				retired ||
+				input.sessionId !== scope.family ||
+				input.revision !== scope.revision ||
+				input.extensions !== extensions?.digest
+			)
 				throw new Error("Worker binding rejected");
 			opening = open(input.sessionPath, input.sessionDir);
 			await opening;
-			return { sessionId: current().lifecycle.sessionId, position };
+			return {
+				sessionId: current().lifecycle.sessionId,
+				position,
+				...(extensions && { extensions: extensions.digest }),
+			};
 		},
 		observe() {
 			return {
@@ -227,6 +252,30 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 		async "session.command"(cmd, context) {
 			return { value: dto((await run(cmd, context)) ?? null) };
 		},
+		...(extensions && {
+			async "session.extension"({ slot, input }, ctx) {
+				const host = current().extensionHost;
+				const endpoint = extensions.endpoints[slot];
+				if (!endpoint || !host?.hasEndpoint(endpoint.token)) throw new Error("Unregistered Worker endpoint");
+				const controller = new AbortController();
+				waits.set(ctx.requestId, controller);
+				try {
+					const signal = AbortSignal.any([ctx.signal, controller.signal]);
+					const result = await host.invoke(endpoint.token, checked(input, endpoint.input), signal);
+					signal.throwIfAborted();
+					const output = checked(result, endpoint.output);
+					return { slot, ...(output !== undefined && { output }) };
+				} finally {
+					waits.delete(ctx.requestId);
+				}
+			},
+		}),
+		...(extensions?.startInternalInput && {
+			async "session.startInternalInput"() {
+				await internalStarter(current())();
+				return { accepted: true };
+			},
+		}),
 		"session.compact"(request, ctx) {
 			return generate(ctx, async (port, signal) => {
 				// compact 没有 signal 参数。仅在本请求拥有控制器时转发中止，迟到取消不得命中下一轮。

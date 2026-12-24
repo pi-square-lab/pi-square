@@ -3,11 +3,12 @@ import type {
 	ContextProvider,
 	ModelCallContributionProvider,
 } from "@tengen/runtime-core/kernel";
-import { GOAL_INSTRUCTION_ID, renderGoalInstructions } from "./goal-instructions.js";
+import { GOAL_INSTRUCTION_ID, GOAL_START_PROMPT, renderGoalInstructions } from "./goal-instructions.js";
 import type { CodingAgentGoalRuntime } from "./goal-runtime.js";
 import { createGoalTools } from "./tools.js";
 
 const GOAL_INSTRUCTION_PRIORITY = 950;
+export const GOAL_START_CONTEXT = "coding-agent.goal-start";
 
 export function createCodingAgentGoalFeature(
 	runtime: CodingAgentGoalRuntime,
@@ -15,7 +16,7 @@ export function createCodingAgentGoalFeature(
 ): AgentFeatureDefinition {
 	const tools = createGoalTools(runtime);
 	const startupContext: ContextProvider = {
-		id: "coding-agent.goal-start",
+		id: GOAL_START_CONTEXT,
 		async provide(input, signal) {
 			signal.throwIfAborted();
 			if (input.input || runtime.readState()?.status !== "active") return [];
@@ -23,7 +24,7 @@ export function createCodingAgentGoalFeature(
 			return [
 				{
 					role: "user",
-					content: "Begin working toward the active goal defined in the system instructions.",
+					content: GOAL_START_PROMPT,
 					timestamp: now(),
 				},
 			];

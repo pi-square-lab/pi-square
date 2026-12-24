@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { StreamFunction } from "@tengen/ai";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
 import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
+import { CODING_AGENT_GOAL_BRIDGE } from "@tengen/coding-agent/session-extensions";
 import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
 import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
 import {
@@ -137,6 +138,8 @@ export function createManagedWorker(
 	const interactive = text && !batch;
 	return {
 		resolveScope,
+		sessionExtensions: ({ family }) =>
+			text?.productDigest && projectMode(text, family)?.historyTree ? CODING_AGENT_GOAL_BRIDGE : undefined,
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
@@ -163,7 +166,7 @@ export function createManagedWorker(
 						return { ...message, content };
 					}),
 				};
-				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames, scope.family);
+				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames, scope.family, batch);
 				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 				return stream(selected, frame, {
 					signal: options?.signal,
@@ -201,6 +204,8 @@ export function createManagedWorker(
 					model,
 					agentMode: project?.mode ?? "work",
 					historyTree: project?.historyTree,
+					productContext:
+						project?.historyTree && batch && "productContext" in batch ? batch.productContext : undefined,
 					instructions:
 						project?.mode === "coding" && batch && "codingInstructions" in batch
 							? batch.codingInstructions

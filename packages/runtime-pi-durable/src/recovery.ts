@@ -24,6 +24,7 @@ import { verifyOperation } from "./verify-batch.js";
 export async function preflight(storage: Storage, binding: DurableHostBinding, branchPath?: string) {
 	const verified = await verifyForks(storage, binding.sessionId, branchPath);
 	const { forks, selected, at } = verified;
+	if (!!binding.internalInput !== (verified.source?.internalInput === 1)) throw new Error("Durable binding mismatch");
 	if (branchPath && (binding.children || binding.operations))
 		throw new Error("Fork requires independent resource bindings");
 	const background = new Set<TaskId>();
@@ -124,6 +125,8 @@ export async function restoreProjection(
 		!identity ||
 		!state ||
 		identity.sessionId !== sessionId ||
+		(identity.internalInput !== undefined && identity.internalInput !== 1) ||
+		(binding && !!binding.internalInput !== (identity.internalInput === 1)) ||
 		(identity.historyTree !== undefined && identity.historyTree !== 1) ||
 		(binding && !!binding.historyTree !== (identity.historyTree === 1)) ||
 		!identity.createdAt ||
@@ -140,6 +143,7 @@ export async function restoreProjection(
 		window,
 		root.id,
 		identity.historyTree === 1 && (!onPage || !!state.historyChanged),
+		identity.internalInput === 1,
 	);
 	await projection.restore(root, records, state.joined, onPage);
 	return projection;

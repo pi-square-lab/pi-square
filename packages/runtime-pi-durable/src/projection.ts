@@ -21,6 +21,7 @@ import {
 	type ConversationDocumentIdentity,
 	createEmptyConversationDocument,
 } from "@tengen/runtime-core/conversation";
+import { internalKind, internalPrefix } from "./admission.js";
 import type { SessionEvents } from "./events.js";
 import { historyKind, planHistory } from "./history-tree.js";
 import { restoreInput } from "./input.js";
@@ -66,7 +67,8 @@ export class Projection {
 	private lastTurn?: string;
 	readonly inputs: (RuntimeTurnPrompt | undefined)[] = [];
 	private restoring = true;
-	private readonly users = new Map<number, { messageId: string; run: number }>();
+	internalRun = false;
+	private readonly users = new Map<number, { messageId: string; run: number; internal: boolean }>();
 	private readonly leaders = new Map<number, number>();
 	private readonly failures = new Map<string, string>();
 	private expected: string[] = [];
@@ -92,6 +94,7 @@ export class Projection {
 		private readonly window: () => number,
 		private readonly selected = ROOT_CONVERSATION_ID,
 		private readonly historyTree = false,
+		private readonly internalInput = false,
 	) {
 		this.document = createEmptyConversationDocument(identity);
 	}
@@ -119,8 +122,12 @@ export class Projection {
 
 	private link(record: SubmissionRecord, leader: number) {
 		if (record.type === "input" && record.entry !== undefined) {
-			if (!record.requestId?.startsWith("user:")) throw new Error("Unknown Durable input owner");
-			this.users.set(record.entry, { messageId: record.requestId.slice(5), run: leader });
+			const key = record.requestId;
+			if (key?.startsWith("user:"))
+				this.users.set(record.entry, { messageId: key.slice(5), run: leader, internal: false });
+			else if (this.internalInput && key?.startsWith(internalPrefix) && record.id === leader)
+				this.users.set(record.entry, { messageId: key, run: leader, internal: true });
+			else throw new Error("Unknown Durable input owner");
 			this.leaders.set(record.id, leader);
 		}
 	}
@@ -157,6 +164,7 @@ export class Projection {
 		const turnId = turn(terminal.id);
 		const result = this.outcome(terminal);
 		this.active = undefined;
+		this.internalRun = false;
 		if (result.error) events.emit({ type: "conversation.turn.failed", turnId, error: result.error });
 		else if (result.status === "cancelled") events.emit({ type: "conversation.turn.cancelled", turnId });
 		else {
@@ -241,6 +249,26 @@ export class Projection {
 			return;
 		}
 		const raw = entry.model?.[0];
+		const owner = this.users.get(entry.id);
+		if (entry.kind === internalKind || owner?.internal) {
+			const data = entry.data;
+			if (
+				!owner?.internal ||
+				entry.kind !== internalKind ||
+				entry.byTaskId !== undefined ||
+				raw?.role !== "user" ||
+				entry.model?.length !== 1 ||
+				!data ||
+				typeof data !== "object" ||
+				Array.isArray(data) ||
+				data.version !== 1 ||
+				data.source !== "goal" ||
+				typeof data.id !== "string" ||
+				!data.id.trim() ||
+				owner.messageId !== internalPrefix + data.id
+			)
+				throw new Error("Unverified Durable internal input");
+		}
 		if (!raw || raw.role === "system") return;
 		if (CompactionEntry.is(entry)) {
 			if (raw.role !== "user" || !entry.head) throw new Error("Invalid Durable summary");
@@ -282,6 +310,21 @@ export class Projection {
 			throw new Error("Unlinked Durable entry");
 		const messageId = user?.messageId ?? `pi:message:${entry.id}`;
 		const base = this.base(entry, value.timestamp);
+		// 原始模型内容只留在 Pi；给树和压缩保留透明锚点，不能依赖文本前缀或用户 metadata。
+		if (this.internalInput && value.role === "user" && (user?.internal || !user)) {
+			if (!this.restoring) {
+				this.inputs.push(undefined);
+				this.internalRun = true;
+			}
+			this.append(entry.id, {
+				...base,
+				type: "message",
+				turnId,
+				message: {},
+				origin: { kind: "continuation", source: user ? "goal" : "pi" },
+			});
+			return;
+		}
 		const input = user && value.role === "user" ? restoreInput(value.content, messageId, entry.data) : undefined;
 		if (value.role === "user" && !this.restoring) this.inputs.push(input);
 		if (input?.attachments && value.role === "user")

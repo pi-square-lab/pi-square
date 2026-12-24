@@ -15,10 +15,18 @@ import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
 import { mcpGrant } from "./mcp-binding.js";
-import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textScope } from "./text-binding.js";
+import {
+	assertTextContext,
+	fileHookGrant,
+	projectInputs,
+	projectOutputs,
+	readBatchMaterials,
+	textScope,
+} from "./text-binding.js";
 import { workspaceCommandSchema } from "./workspace-command.js";
 
 const inputSchema = z.strictObject({
+	productMaterials: z.string().min(1).optional(),
 	singleDispatch: z.literal(true).optional(),
 	knowledge: knowledgePlan.optional(),
 	imProvision: z.boolean().optional(),
@@ -117,6 +125,9 @@ async function serve(
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
 	const text = "readTargets" in binding ? binding : undefined;
+	if (!!text?.productDigest !== !!input.productMaterials) throw new Error("Project permission mismatch");
+	const materials =
+		text && input.productMaterials ? readBatchMaterials(text, Buffer.from(input.productMaterials)) : undefined;
 	if (
 		(!text && (input.projectRead || input.projectCreate)) ||
 		(input.projectRead && Boolean(input.projectRead.sourceRoot) !== Boolean(text?.instructionDigest)) ||
@@ -248,7 +259,7 @@ async function serve(
 				},
 				stream(selected, context, options) {
 					const names = files && "names" in files && typeof files.names === "function" ? files.names() : undefined;
-					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names, session.family);
+					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names, session.family, materials);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;

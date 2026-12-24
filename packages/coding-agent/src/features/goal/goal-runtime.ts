@@ -8,6 +8,7 @@ import type {
 	CodingAgentGoalStatus,
 	CodingAgentGoalUpdateListener,
 } from "./contracts.js";
+import { GOAL_START_PROMPT } from "./goal-instructions.js";
 import { GOAL_SNAPSHOT_TYPE, parseGoalSnapshot } from "./goal-snapshot.js";
 
 export interface CodingAgentGoalRuntimeOptions {
@@ -32,6 +33,8 @@ export class CodingAgentGoalRuntime {
 	private activeTurnHasSuccessfulTool = false;
 	private consecutiveEmptyTurns = 0;
 	private consecutiveExecutionFailures = 0;
+	private activationEntry?: string;
+	private yielded = 0;
 
 	constructor(private readonly options: CodingAgentGoalRuntimeOptions) {}
 
@@ -128,6 +131,7 @@ export class CodingAgentGoalRuntime {
 	async onSessionEvent(event: StoredSessionEvent): Promise<void> {
 		if (event.type === "turn.started") {
 			this.activeTurn = true;
+			this.yielded = 0;
 			this.activeTurnGoalId = this.state?.status === "active" ? this.state.goalId : undefined;
 			this.activeTurnIsAutomatic = this.pendingAutomaticGoalId === this.activeTurnGoalId;
 			this.pendingAutomaticGoalId = undefined;
@@ -161,6 +165,45 @@ export class CodingAgentGoalRuntime {
 			this.schedulePendingSnapshot();
 			await this.latestPersistence;
 		}
+	}
+
+	/** 内部启动使用激活时已提交的快照标识，不能从消息文本或当前时间推断。 */
+	internalStart() {
+		if (
+			this.state?.status !== "active" ||
+			!this.activationEntry ||
+			this.pendingSnapshotWrites ||
+			this.pendingSnapshots.length
+		)
+			return;
+		return {
+			source: "goal" as const,
+			id: this.activationEntry,
+			text: GOAL_START_PROMPT,
+		};
+	}
+
+	// Pi 的自然续跑不会结束整个 Turn。每次交还控制权只审计已经提交的活动。
+	auditYield() {
+		const goal = this.state;
+		if (!goal || goal.status !== "active") return false;
+		if (this.yielded > 0) this.auditTurnOutcome("turn.completed");
+		if (this.state?.status !== "active") return false;
+		if (this.yielded >= 16) {
+			this.blockCurrentGoal(goal, "Automatic continuation budget reached; review the goal before resuming");
+			return false;
+		}
+		this.yielded++;
+		this.activeTurnGoalId = goal.goalId;
+		this.activeTurnIsAutomatic = true;
+		this.activeTurnHasActivity = false;
+		this.activeTurnHasSuccessfulTool = false;
+		return true;
+	}
+
+	async flushCurrent() {
+		this.schedulePendingSnapshot();
+		await this.latestPersistence;
 	}
 
 	async flush(): Promise<void> {
@@ -256,6 +299,8 @@ export class CodingAgentGoalRuntime {
 	}
 
 	private commit(next: CodingAgentGoalSnapshot): void {
+		if (next?.status !== "active" || this.state?.status !== "active" || next.goalId !== this.state.goalId)
+			this.activationEntry = undefined;
 		this.state = cloneGoal(next);
 		this.pendingSnapshots.push(cloneGoal(next));
 		if (!this.activeTurn) this.schedulePendingSnapshot();
@@ -280,15 +325,21 @@ export class CodingAgentGoalRuntime {
 		const snapshot = this.pendingSnapshots.splice(0).at(-1);
 		if (snapshot === undefined) return;
 		this.pendingSnapshotWrites += 1;
+		const entryId = this.options.createId();
+		const activation = snapshot?.status === "active" && !this.activationEntry;
 		const operation = this.persistenceTail
 			.then(() =>
 				context.appendCustomEntry({
-					entryId: this.options.createId(),
+					entryId,
 					customType: GOAL_SNAPSHOT_TYPE,
 					data: snapshot,
 					timestamp: new Date(this.options.now()).toISOString(),
 				}),
 			)
+			.then(() => {
+				if (activation && this.state?.goalId === snapshot.goalId && this.state.status === "active")
+					this.activationEntry = entryId;
+			})
 			.finally(() => {
 				this.pendingSnapshotWrites -= 1;
 			});

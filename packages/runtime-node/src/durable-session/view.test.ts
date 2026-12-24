@@ -1,7 +1,18 @@
-import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
+import {
+	type ConversationDocument,
+	createEmptyConversationDocument,
+	createRuntimeSessionExtensionHost,
+} from "@tengen/runtime-core";
+import {
+	defineSessionExtensionEndpoint,
+	defineSessionExtensionObservation,
+	SessionExtensionComposition,
+	sessionExtensionObservation,
+} from "@tengen/runtime-core/session-extensions";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableLoopback, createDurablePeer, type DurableHandlers } from "../durable-protocol/index.js";
 import { remotePorts } from "./control.js";
+import type { DurableSessionExtensions } from "./extensions.js";
 import { workerPorts } from "./worker.js";
 
 const scope = { family: "s", subject: "control", epoch: 1, revision: "r", cwd: "cwd", agentId: "a" };
@@ -27,7 +38,7 @@ function message(index: number, content = `正文 ${index}`) {
 	};
 }
 
-async function connect(handlers: DurableHandlers) {
+async function connect(handlers: DurableHandlers, declared?: DurableSessionExtensions) {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({
 		...scope,
@@ -37,7 +48,7 @@ async function connect(handlers: DurableHandlers) {
 		onEvent: (event) => ports.onEvent(event),
 		onGap: () => ports.onGap(),
 	});
-	const ports = remotePorts(scope, control, () => true, true);
+	const ports = remotePorts(scope, control, () => true, true, declared);
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "control", transport: b, handlers });
 	onTestFinished(() => {
 		control.close();
@@ -46,6 +57,152 @@ async function connect(handlers: DurableHandlers) {
 	await control.connect();
 	return { ports, control, session: await ports.backend.createAssembly(request) };
 }
+
+const endpoint = defineSessionExtensionEndpoint<string, string>("sample", "echo");
+const changed = defineSessionExtensionObservation<string | null>("sample", "changed");
+const other = defineSessionExtensionObservation<string>("sample", "other");
+const text = (value: unknown) => typeof value === "string";
+const contract: DurableSessionExtensions = {
+	version: "v1",
+	endpoints: [{ token: endpoint, input: text, output: text }],
+	observations: [
+		{ token: changed, payload: (value) => value === null || text(value), emptyPayload: null },
+		{ token: other, payload: text },
+	],
+};
+
+async function extensionsFixture(declared = contract) {
+	const source = await fixture(false, [message(0)]);
+	let state: string | undefined = "one";
+	let started!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const endpoints = await SessionExtensionComposition.create({
+		definitions: [
+			{
+				id: "sample",
+				create: () => ({
+					dispose: () => {},
+					contributions: [
+						{
+							kind: "endpoint",
+							token: endpoint,
+							async handle(input, signal) {
+								if (input === "hold") {
+									started();
+									await new Promise<void>((resolve) =>
+										signal.addEventListener("abort", () => resolve(), { once: true }),
+									);
+									state = "cancelled";
+								}
+								if (input === "invalid") return false;
+								return String(input);
+							},
+						},
+					],
+				}),
+			},
+		],
+	});
+	onTestFinished(() => endpoints.dispose());
+	const extensionHost = createRuntimeSessionExtensionHost({
+		endpoints,
+		readInitialObservations: () =>
+			state === undefined
+				? []
+				: [
+						sessionExtensionObservation(changed, state),
+						sessionExtensionObservation(other, state),
+						sessionExtensionObservation(defineSessionExtensionObservation<string>("hidden", "changed"), "hidden"),
+					],
+	});
+	const { handlers, release } = workerPorts(
+		scope,
+		{
+			async createAssembly() {
+				return { ...source.session, extensionHost };
+			},
+		},
+		() => true,
+		contract,
+	);
+	onTestFinished(release);
+	return {
+		...(await connect(handlers, declared)),
+		pending,
+		set(value?: string) {
+			state = value;
+		},
+	};
+}
+
+it("观察缺口补最新状态，变空只清除显式声明的来源，迟订阅不补伪造状态", async () => {
+	const { session, ports, set } = await extensionsFixture();
+	const host = session.extensionHost!;
+	expect(host.readInitialObservations()).toMatchObject([
+		{ event: "changed", payload: "one" },
+		{ event: "other", payload: "one" },
+	]);
+	const observed: unknown[] = [];
+	const restore = async (value?: string) => {
+		set(value);
+		const restored = new Promise<void>((resolve) => {
+			const stop = session.corePorts.eventStream.subscribe((event) => {
+				if (event.type === "session.extension") {
+					observed.push([event.event, event.payload]);
+					if (event.event === (value ? "other" : "changed")) {
+						stop();
+						resolve();
+					}
+				}
+			});
+		});
+		ports.onGap();
+		await restored;
+	};
+	await restore("two");
+	await restore();
+	expect(observed).toEqual([
+		["changed", "two"],
+		["other", "two"],
+		["changed", null],
+	]);
+	expect(host.readInitialObservations()).toEqual([]);
+});
+
+it("授权指纹不一致时不能打开；端点仅认原令牌，Worker 不接受错槽、错参或无来源启动", async () => {
+	await expect(extensionsFixture({ ...contract, version: "v2" })).rejects.toThrow();
+	const { control, session, ports } = await extensionsFixture();
+	const host = session.extensionHost!;
+	expect(host.hasEndpoint(defineSessionExtensionEndpoint<string, string>("sample", "echo"))).toBe(false);
+	await expect(control.request("session.extension", { slot: 4, input: "x" })).rejects.toMatchObject({
+		code: "failed",
+		source: "worker",
+	});
+	await expect(control.request("session.extension", { slot: 0, input: 1 })).rejects.toMatchObject({
+		code: "failed",
+		source: "worker",
+	});
+	await expect(host.invoke(endpoint, "invalid")).rejects.toMatchObject({ code: "failed", source: "worker" });
+	await expect(ports.startInternalInput()).rejects.toThrow();
+	await expect(control.request("session.startInternalInput", {})).rejects.toMatchObject({ code: "unavailable" });
+	await expect(control.request("session.startInternalInput", { text: "untrusted" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+});
+
+it("已发调用仅按原请求信号取消，失败仍刷新已提交观察，其他调用不受影响", async () => {
+	const { session, pending } = await extensionsFixture();
+	const host = session.extensionHost!;
+	const controller = new AbortController();
+	const held = host.invoke(endpoint, "hold", controller.signal);
+	await pending;
+	await expect(host.invoke(endpoint, "normal")).resolves.toBe("normal");
+	controller.abort();
+	await expect(held).rejects.toThrow();
+	expect(host.readInitialObservations()[0]).toMatchObject({ payload: "cancelled" });
+});
 
 // 使用最小回环会话提供其余端口，实际历史经 workerPorts 生成快照并按协议分片到控制端。
 async function fixture(

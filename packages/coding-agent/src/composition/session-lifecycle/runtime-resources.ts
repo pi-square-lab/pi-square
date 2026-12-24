@@ -11,6 +11,7 @@ import {
 	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
 	type CodingAgentAskUserQuestionExtensionRuntime,
 } from "../../features/ask-user-question/index.js";
+import { registerGoalOwner } from "../../features/goal/managed-goal.js";
 import type { CodingAgentSessionConfigurationState } from "../../host/session-configuration/configuration-state.js";
 import type { CodingAgentMemoryRolloverRuntime } from "../../memory/index.js";
 import type { CodingAgentPluginConfigurationRuntime } from "../../plugins/runtime/plugin-configuration-runtime.js";
@@ -94,6 +95,7 @@ export function createCodingAgentSessionRuntimeResources(
 		endpoints: options.sessionExtensions,
 		readInitialObservations: () => options.sessionExtensions.readInitialObservations(),
 	});
+	registerGoalOwner(extensionHost, options.sessionExtensions.services);
 	return {
 		sessionId: options.session.initialSessionId,
 		repository: options.conversation.repository,

@@ -16,6 +16,7 @@ import {
 import { channel } from "./channel.js";
 import { identity, maxFamilies, type ResolveScope, resolveFamily } from "./children.js";
 import { remotePorts } from "./control.js";
+import type { ResolveExtensions } from "./extensions.js";
 import type { Peer, Scope } from "./wire.js";
 
 export { type HostConnection, serveDurableHost, serveDurableWorker } from "./children.js";
@@ -30,12 +31,14 @@ interface Binding {
 	worker: Peer;
 	current(): boolean;
 	activeFamily: ReturnType<typeof remotePorts>["activeFamily"];
+	startInternalInput(): Promise<void>;
 	retire(): Promise<void>;
 }
 export function createDurableProcesses(options: {
 	scope: Scope;
 	resolveScope?: ResolveScope;
 	workerCount?: number;
+	sessionExtensions?: ResolveExtensions;
 	/** 固定的受信存储族 ID。存在分支时，根及其所有分支必须映射至同一存储族。 */
 	storageFamily?: (sessionId: string) => string;
 	/** 受信控制端为本次挂接提供的授权寿命。撤销不转交写锁，仍须由原宿主 dispose。 */
@@ -144,6 +147,7 @@ export function createDurableProcesses(options: {
 			const signal = leaseSignal?.(Object.freeze(scope));
 			if (leaseSignal && (!(signal instanceof AbortSignal) || signal.aborted))
 				throw new Error("Session lease revoked");
+			const extensions = options.sessionExtensions?.(Object.freeze(scope));
 			const lease = ++nextLease;
 			const { epoch, root: workerRoot, exited } = executor;
 			const target = owner.pipe.session(lease);
@@ -169,11 +173,13 @@ export function createDurableProcesses(options: {
 					"session.compact",
 					"session.summarize",
 					"session.cancelWait",
+					...(extensions ? ["session.extension" as const] : []),
+					...(extensions?.startInternalInput ? ["session.startInternalInput" as const] : []),
 				],
 				onGap: () => ports.onGap(),
 				onEvent: (e) => ports.onEvent(e),
 			});
-			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1);
+			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1, extensions);
 			const relay = (to: DurableTransport) => (frame: unknown) => {
 				if (signal?.aborted || typeof frame !== "string") return session.close();
 				try {
@@ -217,6 +223,7 @@ export function createDurableProcesses(options: {
 				scope,
 				worker: session,
 				activeFamily: ports.activeFamily,
+				startInternalInput: ports.startInternalInput,
 				current,
 				retire: () => {
 					// Host 失联会同步封存 Worker；待两端完成本拍的 abort 后再区分存活端与已失联端。
@@ -347,6 +354,11 @@ export function createDurableProcesses(options: {
 		reconcile,
 		activeFamilies,
 		// 仅限受信控制端按对象引用核对挂接代次；不得通过会话 ID 在换代后自动续签。
+		async startInternalInput(family: string, connection: AbortSignal) {
+			const slot = sessions.get(family);
+			if (!slot?.current() || slot.host.signal !== connection) throw new Error("Retired internal input binding");
+			await slot.startInternalInput();
+		},
 		hostConnection(family: string) {
 			const slot = sessions.get(family);
 			return slot?.current() ? slot.host.signal : undefined;

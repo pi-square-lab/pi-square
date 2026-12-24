@@ -5,11 +5,13 @@ import type {
 	RuntimeSessionInputQueueMode,
 	SessionEvent,
 } from "@tengen/runtime-core";
+import { mapRuntimeSessionObservationEvent, type RuntimeSessionExtensionHost } from "@tengen/runtime-core";
 import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
 } from "@tengen/runtime-core/conversation";
 import { sessionBusyError } from "@tengen/runtime-core/kernel";
+import type { SessionExtensionEndpointToken } from "@tengen/runtime-core/session-extensions";
 import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
 import {
@@ -18,6 +20,7 @@ import {
 	DurableProtocolError,
 	type DurableReply,
 } from "../durable-protocol/index.js";
+import { captureExtensions, checked, type DurableSessionExtensions } from "./extensions.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
 
 function unavailable(): never {
@@ -25,7 +28,14 @@ function unavailable(): never {
 }
 
 /** 一代只交付一次 Session 句柄。断开后必须由 RuntimeHost 重新路由，旧句柄永不改绑。 */
-export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean = () => true, retainOwnership = false) {
+export function remotePorts(
+	scope: Scope,
+	peer: Peer,
+	isCurrent: () => boolean = () => true,
+	retainOwnership = false,
+	declared?: DurableSessionExtensions,
+) {
+	const extensions = captureExtensions(declared);
 	let delivered = 0;
 	let observing: Promise<void> | undefined;
 	const turnDeadline = () => Date.now() + 30 * 60_000;
@@ -60,6 +70,8 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 				const next = await fetchView(peer, scope.family, latest);
 				if (path && next.view.path !== path) throw new Error("Worker session path changed");
 				path = next.view.path;
+				if (extensions) extensions.decode(next.view.extensionState);
+				else if (next.view.extensionState !== undefined) throw new Error("Unexpected Worker observations");
 				latest = next;
 				if (!active || peer.signal.aborted) return retireView();
 			}
@@ -78,10 +90,15 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			typeof body.type !== "string"
 		)
 			throw new Error("Invalid Worker event");
+		if (body.type === "session.extension" && (!extensions || !extensions.allowed(body)))
+			throw new Error("Invalid Worker extension observation");
 		delivered = position;
+		notify(body as unknown as SessionEvent);
+	}
+	function notify(event: SessionEvent) {
 		for (const listener of listeners) {
 			try {
-				listener(body as unknown as SessionEvent);
+				listener(event);
 			} catch {
 				console.warn("Remote session observer failed");
 			}
@@ -100,6 +117,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		if (!active || peer.signal.aborted) return;
 		if (typeof result.snapshot.discardedThrough === "number" && delivered < result.snapshot.discardedThrough)
 			throw new Error("Session observation exceeded replay window");
+		const recover = gap;
 		gap = false;
 		for (const edge of result.snapshot.edges) {
 			if (
@@ -116,6 +134,11 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 				if (entry?.type !== "message" || entry.turnId !== body.turnId) throw new Error("Missing committed message");
 				deliver(edge.position, { ...body, message: entry.message });
 			} else deliver(edge.position, body);
+		}
+		// 初订由 RuntimeHost 的同步初始观察交付；缺口只能从重新核验的状态恢复，不能重放旧动作。
+		if (recover && extensions && active && isCurrent()) {
+			for (const event of extensions.decode(current().extensionState, true))
+				notify(mapRuntimeSessionObservationEvent(scope.family, event));
 		}
 	}
 	async function onEvent({ body, eventId, kind, position }: DurableEvent) {
@@ -235,6 +258,51 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		released = true;
 		retired = undefined;
 	}
+	async function extensionCall<T>(execute: (requestId: string) => Promise<T>, signal?: AbortSignal) {
+		current();
+		signal?.throwIfAborted();
+		const requestId = randomUUID();
+		const cancel = () => cancelWait(requestId);
+		signal?.addEventListener("abort", cancel, { once: true });
+		try {
+			return await execute(requestId);
+		} finally {
+			signal?.removeEventListener("abort", cancel);
+			// 命令可能已提交但通知或回执失败。同步最新视图，不允许在这里补发。
+			await peer.settled();
+			await observing;
+			await refresh();
+			current();
+		}
+	}
+	async function startInternalInput() {
+		if (!extensions?.startInternalInput) return unavailable();
+		const reply = await extensionCall((requestId) => peer.request("session.startInternalInput", {}, { requestId }));
+		if (!reply.accepted) throw new Error("Worker rejected internal input");
+	}
+	const extensionHost: RuntimeSessionExtensionHost | undefined = extensions && {
+		hasEndpoint: (token) =>
+			active && isCurrent() && !peer.signal.aborted && extensions.endpoints.some((e) => e.token === token),
+		async invoke<Input, Output>(
+			token: SessionExtensionEndpointToken<Input, Output>,
+			input: Input,
+			signal?: AbortSignal,
+		): Promise<Output> {
+			const slot = extensions.endpoints.findIndex((e) => e.token === token);
+			const entry = extensions.endpoints[slot];
+			if (!entry) return unavailable();
+			const value = checked(input, entry.input);
+			const reply = await extensionCall(
+				(requestId) =>
+					peer.request("session.extension", { slot, ...(value !== undefined && { input: value }) }, { requestId }),
+				signal,
+			);
+			signal?.throwIfAborted();
+			return checked(reply.output, entry.output) as Output;
+		},
+		invokeSync: unavailable,
+		readInitialObservations: () => extensions.decode(current().extensionState),
+	};
 	function assembly(): RuntimeHostSessionAssembly {
 		const mode = (value: RuntimeSessionInputQueueMode) => {
 			if (value !== "one-at-a-time") unavailable();
@@ -248,6 +316,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 		return {
 			lifecycle: { sessionId: scope.family, agentId: scope.agentId, sessionPath: current().path, dispose },
 			workspaceView: { readWorkingDirectory: () => scope.cwd },
+			extensionHost,
 			configurationController: { setSteeringMode: mode, setFollowUpMode: mode },
 			contextController: current().compaction
 				? {
@@ -390,6 +459,7 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			try {
 				await peer.request("open", {
 					backend: "durable",
+					...(extensions && { extensions: extensions.digest }),
 					revision: scope.revision,
 					sessionId: scope.family,
 					...(path !== undefined ? { sessionPath: path } : {}),
@@ -427,5 +497,5 @@ export function remotePorts(scope: Scope, peer: Peer, isCurrent: () => boolean =
 			},
 		};
 	}
-	return { backend, onEvent, onGap, activeFamily };
+	return { backend, onEvent, onGap, activeFamily, startInternalInput };
 }

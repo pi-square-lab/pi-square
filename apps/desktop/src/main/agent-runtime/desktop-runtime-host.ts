@@ -141,6 +141,10 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		});
 	}
 
+	captureGoalStart(sessionId: string) {
+		return this.project?.captureGoalStart(sessionId);
+	}
+
 	selectManagedDesktopSession(cwd: string, path?: string) {
 		return this.project?.desktopSession(cwd, path);
 	}

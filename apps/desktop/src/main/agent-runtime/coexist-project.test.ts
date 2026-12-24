@@ -15,6 +15,7 @@ import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
 import * as conversations from "../conversations/desktop-conversation-service.js";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
+import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
@@ -92,6 +93,7 @@ vi.mock("croner", async (load) => {
 const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
+	productContext: 1,
 	mcp: false,
 	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
 	connected: undefined as { source: "plugin" | "mcp"; provision: boolean; approvals: string[] } | undefined,
@@ -124,6 +126,7 @@ vi.mock("electron", () => ({
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
 		showMessageBox: async (_window: unknown, options: { message: string; detail: string; signal?: AbortSignal }) => {
+			if (options.message === "runtime.projectContextConfirm") return { response: external.productContext };
 			if (external.connected) {
 				if (options.message === "runtime.confirmManagedProject") return { response: 3 };
 				if (options.message === "runtime.connectedProjectTools")
@@ -1170,11 +1173,14 @@ async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp",
 		external.command = undefined;
 		external.confirm = 1;
 	});
+	let connectedProvision = true;
 	async function choose(sessionPath?: string) {
 		external.cwd = cwd;
 		external.confirm = 0;
 		external.mcp = false;
-		external.connected = connected ? { source: mode, provision: !sessionPath, approvals } : undefined;
+		external.connected = connected
+			? { source: mode, provision: !sessionPath && connectedProvision, approvals }
+			: undefined;
 		external.workspace = mode === "text" || connected ? undefined : { provision: !sessionPath, edit };
 		vi.stubGlobal("process", isolated);
 		return chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() => vi.unstubAllGlobals());
@@ -1186,6 +1192,7 @@ async function projectWindow(mode: "files" | "edit" | "text" | "plugin" | "mcp",
 		onTestFinished(() => runtime.close());
 		const service = new DesktopConversationService(runtime);
 		const session = await service.createSession({ ...config, sessionPath, agentMode }, "conversation", "interactive");
+		connectedProvision = false;
 		return {
 			...session,
 			runtime,
@@ -1235,6 +1242,55 @@ it.each(["text", "files", "plugin"] as const)(
 	},
 	30000,
 );
+
+it("项目上下文须另行批准；目标从空会话启动、自动续跑、暂停、重开、恢复和完成", async () => {
+	const { open, choose, cwd, calls, held, tools } = await projectWindow("text", "goal");
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	await writeFile(join(cwd, "AGENTS.md"), "approved-project-instructions");
+	external.productContext = 2;
+	await expect(choose()).resolves.toBeUndefined();
+	external.productContext = 1;
+	const limited = await open();
+	await expect(new DesktopGoalController(limited.runtime).start(limited.sessionId, "no")).rejects.toThrow();
+	await limited.runtime.close();
+	external.productContext = 0;
+	await expect(open(limited.sessionPath)).rejects.toThrow();
+	const first = await open(undefined, "coding");
+	const id = first.sessionId;
+	const goals = new DesktopGoalController(first.runtime);
+	held.add(2);
+	const created = await goals.start(id, "inspect synthetic project");
+	await expect.poll(() => calls.length, { timeout: 10000 }).toBe(2);
+	const system = JSON.parse(calls[0]).input[0];
+	expect(system.role).toBe("system");
+	const startupCount = (frame: string) =>
+		JSON.parse(frame).input.filter((item: { role: string }) => item.role === "user").length;
+	expect(startupCount(calls[0])).toBe(1);
+	expect(startupCount(calls[1])).toBe(2);
+	for (const expected of [cwd, "approved-project-instructions", getModePrompt("coding"), "inspect synthetic project"])
+		expect(system.content).toContain(expected);
+	expect(calls[0]).not.toContain("run_project_command");
+	expect(calls[1]).toContain("[ephemeral:goal]");
+	await goals.pause(id, created.goalId);
+	await first.runtime.close();
+	const second = await open(first.sessionPath);
+	const restored = new DesktopGoalController(second.runtime);
+	expect(await restored.read(id)).toMatchObject({ goalId: created.goalId, status: "paused", continuationCount: 1 });
+	expect(calls).toHaveLength(2);
+	tools.set(3, { name: "update_goal", input: { goal_id: created.goalId, status: "complete" } });
+	await restored.resume(id, created.goalId);
+	await expect.poll(async () => (await restored.read(id))?.status, { timeout: 10000 }).toBe("complete");
+	await expect.poll(() => second.runtime.getState(id).isStreaming).toBe(false);
+	expect(calls).toHaveLength(4);
+	expect(second.runtime.getMessages(id).some((message) => message.role === "user")).toBe(false);
+	await restored.clear(id, created.goalId);
+	expect(await restored.read(id)).toBeNull();
+	await second.runtime.close();
+	external.productContext = 1;
+	await expect(open(first.sessionPath)).rejects.toThrow();
+}, 45000);
 
 it("按需工具族仍有会话时不能把缺失的操作收据当作首次开通", async () => {
 	const { open, cwd, calls } = await projectWindow("files", "receipts");
@@ -1317,6 +1373,60 @@ it.each(["审批中", "已派发"])(
 	},
 	30000,
 );
+
+it("插件声明需要会话文本时仅在独立授权和本次批准后获得活动支线", async () => {
+	const { open, tools, calls, approvals } = await projectWindow("plugin", "plugin-context");
+	const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
+	const source = getDesktopCodingAgentPluginRuntimeSource();
+	const previous = source.readAgentPlugins();
+	const name = "sample_lookup";
+	const received: unknown[] = [];
+	source.publish({
+		toolContributions: [
+			{
+				name,
+				description: "Search",
+				id: "lookup",
+				pluginId: "sample",
+				handlerId: "private-handler",
+				activationId: "generation-one",
+				scope_use: ["project"],
+				parameters: { type: "object", properties: {}, additionalProperties: false },
+				context: { conversation: "messages" },
+			},
+		],
+	});
+	source.setToolInvoker(async (request) => {
+		received.push(request.conversation);
+		return { value: "matched", effects: [] };
+	});
+	onTestFinished(() => {
+		external.productContext = 1;
+		source.setToolInvoker(undefined);
+		source.publish(previous);
+	});
+	const limited = await open();
+	await limited.send(input("not shared"));
+	expect(calls[0]).not.toContain(name);
+	await limited.runtime.close();
+	external.productContext = 0;
+	const full = await open();
+	await full.send(input("discarded"));
+	const old = full.runtime.getFullHistory(full.sessionId)[0];
+	if (old.type !== "message" || !old.entryId) throw new Error("Missing original entry");
+	await full.runtime.navigateForEdit(full.sessionId, old.entryId);
+	tools.set(3, { name, input: {} });
+	await full.send(input("current"));
+	expect(approvals[0]).toContain("projectToolMessages");
+	expect(received).toHaveLength(1);
+	expect(JSON.stringify(received)).toContain("current");
+	expect(JSON.stringify(received)).not.toMatch(/discarded|not shared|private-handler/);
+	expect(calls[3]).toContain("matched");
+	tools.set(5, { name, input: {} });
+	await full.send(input("rejected"));
+	expect(approvals).toHaveLength(2);
+	expect(received).toHaveLength(1);
+}, 45000);
 
 for (const mode of ["plugin", "mcp"] as const) {
 	it(`项目窗口逐轮领取 ${mode} 工具，重开不重发，下一次拒绝不沿用批准`, async () => {

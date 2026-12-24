@@ -4,12 +4,16 @@ import { join } from "node:path";
 import { RuntimeHost } from "@tengen/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableProcesses, createMixedSessionDirectory, type DurableProcessScope } from "../src/durable.js";
-import { leaseEntry, scopeFor } from "./support/durable-lease-child.js";
+import { hidden, leaseEntry, read, registration, scopeFor, set } from "./support/durable-lease-child.js";
 
-async function fixture(mode?: "large-view" | "history") {
+async function fixture(mode?: "large-view" | "history" | "extensions") {
 	const scratch =
-		mode === "history" ? join(import.meta.dirname, "../../../.tmp/tengen2/history-proxy") : import.meta.dirname;
-	if (mode === "history") mkdirSync(scratch, { recursive: true });
+		mode === "extensions"
+			? join(import.meta.dirname, "../../../.tmp/tengen2/extensions")
+			: mode === "history"
+				? join(import.meta.dirname, "../../../.tmp/tengen2/history-proxy")
+				: import.meta.dirname;
+	if (mode === "history" || mode === "extensions") mkdirSync(scratch, { recursive: true });
 	const cwd = mkdtempSync(join(scratch, ".lease-"));
 	const entry = { entry: leaseEntry, args: () => (mode ? [cwd, mode] : [cwd]) };
 	const signals = new Map<string, AbortController>();
@@ -26,6 +30,7 @@ async function fixture(mode?: "large-view" | "history") {
 		host: entry,
 		worker: entry,
 		resolveScope: (family) => scopeFor(cwd, family),
+		sessionExtensions: ({ family }) => (mode === "extensions" && family === "first" ? registration : undefined),
 		leaseSignal(scope: Readonly<DurableProcessScope>) {
 			requests.push(scope);
 			return signals.get(scope.family)!.signal;
@@ -58,6 +63,41 @@ async function fixture(mode?: "large-view" | "history") {
 		seen: (action: string) => existsSync(join(cwd, `first-${action}`)),
 	};
 }
+
+it("异步扩展与内部输入只对本代登记的会话开放，迟订阅获得最新观察", async () => {
+	const { group, runtime, config } = await fixture("extensions");
+	await runtime.createConversation(config("first"));
+	await runtime.createConversation(config("second"));
+	const connection = group.hostConnection("first")!;
+	expect(runtime.hasSessionExtension("first", read)).toBe(true);
+	expect(runtime.hasSessionExtension("first", hidden)).toBe(false);
+	expect(runtime.hasSessionExtension("second", read)).toBe(false);
+	await expect(runtime.invokeSessionExtension("first", hidden, undefined)).rejects.toThrow();
+	expect(() => runtime.invokeSessionExtensionSync("first", read, undefined)).toThrow();
+	await expect(group.startInternalInput("second", connection)).rejects.toThrow();
+	await expect(group.startInternalInput("second", group.hostConnection("second")!)).rejects.toThrow();
+	const events: unknown[] = [];
+	const subscribe = () =>
+		runtime.subscribe("first", (event) => {
+			if (event.type === "session.extension") events.push(event.payload);
+		});
+	const stop = subscribe();
+	await expect(runtime.invokeSessionExtension("first", set, "")).rejects.toThrow();
+	expect(await runtime.invokeSessionExtension("first", read, undefined)).toBe("initial");
+	expect(await runtime.invokeSessionExtension("first", set, "task")).toBe("task");
+	await group.startInternalInput("first", connection);
+	stop();
+	expect(events).toEqual(["initial", "task", "started:task"]);
+	subscribe()();
+	expect(events.at(-1)).toBe("started:task");
+	expect(events).toHaveLength(4);
+	await runtime.disposeSession("first");
+	await runtime.createConversation(config("first"));
+	await expect(group.startInternalInput("first", connection)).rejects.toThrow();
+	expect(await runtime.invokeSessionExtension("first", read, undefined)).toBe("initial");
+	await runtime.close();
+	await group.close();
+}, 20000);
 
 it("历史树仅对声明支持的会话开放，跨段编辑、切支与删除保留父边和当前叶", async () => {
 	const { first, group, runtime, config } = await fixture("history");

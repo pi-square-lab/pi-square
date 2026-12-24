@@ -8,6 +8,7 @@ import {
 import {
 	createDurableSessionBackend,
 	type DurableControl,
+	type DurableHostBinding,
 	type DurableOperations,
 	type DurableProduct,
 } from "../src/index.js";
@@ -49,6 +50,9 @@ export function reply(tool = false, selected = model) {
 
 export interface Scenario {
 	historyTree?: true;
+	internalInput?: DurableHostBinding["internalInput"];
+	continuationPolicy?: RuntimeSnapshot["continuationPolicy"];
+	revoked?: AbortSignal;
 	frames?: string[];
 	summaries?: string[];
 	maxQueueBytes?: number;
@@ -66,7 +70,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 	const bindings: string[] = [];
 	const models: string[] = [];
 	let control!: DurableControl;
-	const host = new RuntimeHost({
+	const config = {
 		sessionBackend: createDurableSessionBackend({
 			directory,
 			async bind() {
@@ -87,6 +91,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					agentId: "queue",
 					revision: "r1",
 					historyTree: scenario.historyTree,
+					internalInput: scenario.internalInput,
 					model: runtime,
 					read,
 					maxQueueBytes: scenario.maxQueueBytes,
@@ -107,6 +112,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 							if (text) bindings.push(text);
 							scenario.acquire?.(text);
 							return {
+								revoked: scenario.revoked,
 								isolateInput: scenario.isolateInput?.(text),
 								modelBinding: await runtime.bind(
 									context.request?.model?.key ? { ...context, reason: "preview" } : context,
@@ -115,6 +121,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 								authorizeOperation: async (tool) => tool.name === "render",
 								snapshot: {
 									id: context.operationId,
+									continuationPolicy: scenario.continuationPolicy,
 									inputRequestPreparer: scenario.inputRequestPreparer,
 									instructions: [],
 									tools: new Map([["render", { ...read, name: "render" }]]),
@@ -140,6 +147,15 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 				};
 			},
 		}),
+	};
+	let assembly!: Awaited<ReturnType<typeof config.sessionBackend.createAssembly>>;
+	const host = new RuntimeHost({
+		sessionBackend: {
+			async createAssembly(request) {
+				assembly = await config.sessionBackend.createAssembly(request);
+				return assembly;
+			},
+		},
 	});
 	try {
 		const session = await host.createConversation({
@@ -148,7 +164,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 			cwd: directory,
 			executionMode: "sandbox",
 		});
-		return { host, session, calls, bindings, control, models };
+		return { host, session, calls, bindings, control, models, assembly };
 	} catch (error) {
 		await host.close();
 		throw error;

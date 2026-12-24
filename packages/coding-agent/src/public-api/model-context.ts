@@ -9,6 +9,8 @@ export type {
 	ModelInputImageProcessor,
 	ModelInputImageResult,
 } from "../model-context/image-normalization.js";
+export { compileSystemPromptDraft } from "../model-context/prompt-document.js";
+export { buildSystemPromptDraft } from "../model-context/system-prompt-policy.js";
 export {
 	detectWorkspaceFacts,
 	probeWorkspaceSignals,

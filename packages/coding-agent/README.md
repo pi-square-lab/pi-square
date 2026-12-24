@@ -177,6 +177,10 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 重写目标与不可变约束见
 [docs/agent/coding-agent/05-greenfield-rewrite/08-implementation-log/REWRITE-CHARTER.md](../../docs/agent/coding-agent/05-greenfield-rewrite/08-implementation-log/REWRITE-CHARTER.md)。
 
+## 受管项目控制
+
+产品组合根保留原 Goal 服务、工具和 `goal_snapshot` 参与者。独立宿主仅把已授权端点与观察声明交给私有连接，不从端点字符串反射调用。激活或恢复在快照提交后才能取得本次内部启动身份。内部输入已有模型正文，不叠加旧无输入 Continue 的触发器；每次自然停止复核进展与预算。未启用此范围的原会话不改变同步调用语义。见[内部输入决策](../../docs/adr/durable-agent-host-core.md)。
+
 ## 独立宿主的命令准备
 
 `@tengen/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。

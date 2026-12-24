@@ -2,7 +2,22 @@ import type { CodingAgentGoalState } from "./contracts.js";
 
 export const GOAL_INSTRUCTION_ID = "coding-agent.goal";
 
-export function renderGoalInstructions(goal: CodingAgentGoalState): string {
+export const GOAL_START_PROMPT = "Begin working toward the active goal defined in the system instructions.";
+
+// 只有目标正文和计数可变。模型宿主不能用正文中的标记推断启动权或执行状态。
+export function isGoalInstruction(value: string) {
+	const match =
+		/<goal_objective>\n([\s\S]{1,8192})\n<\/goal_objective>\n\nProgress: (\d+) automatic continuations; (\d+) tokens used\./.exec(
+			value,
+		);
+	if (!match) return false;
+	const [, objective, count, tokens] = match;
+	return value === renderGoalInstructions({ objective, continuationCount: Number(count), tokensUsed: Number(tokens) });
+}
+
+export function renderGoalInstructions(
+	goal: Pick<CodingAgentGoalState, "objective" | "continuationCount" | "tokensUsed">,
+): string {
 	return [
 		"# Goal mode is active",
 		"Keep working autonomously toward the goal until it is genuinely complete, blocked, paused, or stopped by the system usage limit.",

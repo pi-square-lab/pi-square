@@ -176,6 +176,44 @@ describe("CodingAgentGoalRuntime persistence and accounting", () => {
 		return { runtime, readDocument: () => document, statesAfterWrite };
 	}
 
+	it("只接受已提交的启动，同次身份稳定，暂停清除，恢复后换新身份", async () => {
+		const { runtime } = createRuntime(createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }));
+		const goal = runtime.create("check");
+		expect(runtime.internalStart()).toBeUndefined();
+		await runtime.flushCurrent();
+		const first = runtime.internalStart();
+		expect(first?.source).toBe("goal");
+		await runtime.onSessionEvent({ type: "turn.started" } as never);
+		runtime.recordContinuation();
+		await runtime.flushCurrent();
+		expect(runtime.internalStart()).toEqual(first);
+		runtime.update(goal.goalId, "paused");
+		await runtime.flushCurrent();
+		expect(runtime.internalStart()).toBeUndefined();
+		runtime.update(goal.goalId, "active");
+		await runtime.flushCurrent();
+		expect(runtime.internalStart()?.id).toBeTruthy();
+		expect(runtime.internalStart()?.id).not.toEqual(first?.id);
+	});
+
+	it.each([false, true])("同一轮的自动续跑受空转及总预算控制：有进展 %s", async (progress) => {
+		const { runtime } = createRuntime(createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }));
+		runtime.create("bounded");
+		await runtime.onSessionEvent({ type: "turn.started" } as never);
+		for (let i = 0; i < (progress ? 16 : 3); i++) {
+			expect(runtime.auditYield()).toBe(true);
+			runtime.recordContinuation();
+			if (progress)
+				await runtime.onSessionEvent({
+					type: "message.appended",
+					message: { role: "toolResult", isError: false },
+				} as never);
+		}
+		expect(runtime.auditYield()).toBe(false);
+		await runtime.flushCurrent();
+		expect(runtime.readState()).toMatchObject({ status: "blocked", continuationCount: progress ? 16 : 3 });
+	});
+
 	it("persists goals and restores the current branch snapshot", async () => {
 		const first = createRuntime(createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }));
 		const goal = first.runtime.create("Persist me");

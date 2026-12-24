@@ -162,6 +162,14 @@ export const methods = {
 	"worker.attach": route("control", "child", object({ epoch: positive, lease: positive, family: id }), accepted),
 	"worker.retire": route("control", "child", object({ epoch: positive, lease: positive }), accepted),
 	"session.command": route("control", "worker", sessionCommand, object({ value: json })),
+	// 路由仅有双方预先核对过的本地槽号；不允许远端传入 token 或处理器名。
+	"session.extension": route(
+		"control",
+		"worker",
+		object({ slot: position, input: Type.Optional(json) }),
+		object({ slot: position, output: Type.Optional(json) }),
+	),
+	"session.startInternalInput": route("control", "worker", empty, accepted),
 	// 手动压缩不得与入队的 compact 混用；两个方法仅传递上下文，不允许指定模型或授权。
 	"session.compact": route(
 		"control",
@@ -259,8 +267,9 @@ export const methods = {
 			sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
 			sessionDir: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
 			revision: Type.Optional(id),
+			extensions: Type.Optional(digest),
 		}),
-		object({ sessionId: id, position }),
+		object({ sessionId: id, position, extensions: Type.Optional(digest) }),
 	),
 	submit: route(
 		"control",
@@ -433,6 +442,8 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	for (const field of ["operationId", "interactionId", "sessionId", "reference"]) {
 		if (Object.hasOwn(reply, field) && fields[field] !== params[field]) return false;
 	}
+	if (method === "open") return fields.extensions === params.extensions;
+	if (method === "session.extension") return fields.slot === params.slot;
 	if (method === "session.command" && params.kind === "history") {
 		if (!Value.Check(history, params.input)) return false;
 		return Value.Check(historyBusy, fields.value) || Value.Check(historyResult[params.input.action], fields.value);

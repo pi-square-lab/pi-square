@@ -30,6 +30,10 @@ export interface DurableHostBinding {
 	/** S2 只读装配必须提供；完整产品由当轮快照声明工具，不创建占位执行器。 */
 	readonly read?: RuntimeToolDefinition;
 	readonly product?: DurableProduct;
+	/** 仅新隔离族；在准入事务中只读查询当前来源，不得回写或重入会话。 */
+	readonly internalInput?: {
+		resolve(): Promise<{ source: "goal"; id: string; text: string } | undefined>;
+	};
 	readonly historyTree?: true;
 	readonly resources?: Pick<
 		RuntimeResources,
@@ -64,6 +68,7 @@ export class InputModes {
 
 export interface DurableAssembly extends RuntimeHostSessionAssembly {
 	readonly historyTree?: true;
+	startInternalInput?(): Promise<void>;
 	familyRows(): readonly DurableSessionInfo[];
 }
 
@@ -82,6 +87,7 @@ export function assemble(
 	let current: DurableSessionInfo | undefined;
 	return {
 		...(binding.historyTree && { historyTree: true as const }),
+		...(binding.internalInput && { startInternalInput: () => session.startInternalInput() }),
 		familyRows() {
 			session.assertOpen();
 			// 提交和回执之间不能拿旧目录作跨族冲突裁决。非活动项只提供已核实的归属。

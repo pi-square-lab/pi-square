@@ -33,6 +33,7 @@ export {
 	CODING_AGENT_WORK_STOP_ALL,
 	readCodingAgentBackgroundTasksObservation,
 } from "../execution/background/background-work-session-extension-contract.js";
+export { isGoalInstruction } from "../features/goal/goal-instructions.js";
 export {
 	CODING_AGENT_GOAL_CLEAR,
 	CODING_AGENT_GOAL_CREATE,
@@ -47,6 +48,7 @@ export {
 	isCodingAgentGoalStatus,
 	readCodingAgentGoalObservation,
 } from "../features/goal/index.js";
+export { bindCodingAgentGoal, CODING_AGENT_GOAL_BRIDGE } from "../features/goal/managed-goal.js";
 export {
 	type CodingAgentPermissionMode,
 	type CodingAgentPlan,

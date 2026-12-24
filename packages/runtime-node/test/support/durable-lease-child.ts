@@ -2,7 +2,34 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ConversationDocument, RuntimeHostSessionAssembly, SessionEvent } from "@tengen/runtime-core";
+import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@tengen/runtime-core";
 import type { ConversationDocumentCommand } from "@tengen/runtime-core/conversation";
+import {
+	defineSessionExtensionEndpoint,
+	defineSessionExtensionObservation,
+	SessionExtensionComposition,
+	sessionExtensionObservation,
+} from "@tengen/runtime-core/session-extensions";
+import type { DurableSessionExtensions } from "../../src/durable.js";
+
+export const read = defineSessionExtensionEndpoint<void, string | null>("sample", "read");
+export const set = defineSessionExtensionEndpoint<string, string>("sample", "set");
+export const hidden = defineSessionExtensionEndpoint<void, number>("sample", "hidden");
+export const changed = defineSessionExtensionObservation<string | null>("sample", "changed");
+const snapshot = (value: unknown) => typeof value === "string" || value === null;
+export const registration: DurableSessionExtensions = {
+	version: "sample-v1",
+	endpoints: [
+		{ token: read, input: (value) => value === undefined, output: snapshot },
+		{
+			token: set,
+			input: (value) => typeof value === "string" && value.length > 0,
+			output: (value) => typeof value === "string",
+		},
+	],
+	observations: [{ token: changed, payload: snapshot, emptyPayload: null }],
+	startInternalInput: true,
+};
 
 export const leaseEntry = new URL(import.meta.url);
 export const scopeFor = (cwd: string, family: string) => ({
@@ -33,9 +60,12 @@ if (import.meta.main) {
 	await unregister();
 	const cwd = process.argv[2];
 	const tree = process.argv[3] === "history";
-	const scratch = tree
-		? join(import.meta.dirname, "../../../../.tmp/tengen2/history-proxy")
-		: dirname(import.meta.dirname);
+	const extensions = process.argv[3] === "extensions";
+	const scratch = extensions
+		? join(import.meta.dirname, "../../../../.tmp/tengen2/extensions")
+		: tree
+			? join(import.meta.dirname, "../../../../.tmp/tengen2/history-proxy")
+			: dirname(import.meta.dirname);
 	if (!cwd || dirname(cwd) !== scratch || !/^\.lease-[\w-]{6}$/.test(basename(cwd)))
 		throw new Error("Expected isolated lease fixture");
 	const root = scopeFor(cwd, "first");
@@ -100,6 +130,7 @@ if (import.meta.main) {
 		serveDurableWorker(root, {
 			resolveScope,
 			handlers: transport.handlers,
+			sessionExtensions: ({ family }) => (extensions && family === "first" ? registration : undefined),
 			createBackend(host, _attach, { family, agentId }) {
 				const rootId = pool && family === "branch" ? "family" : family;
 				const familyPath = join(cwd, rootId, "session.sqlite");
@@ -146,6 +177,17 @@ if (import.meta.main) {
 					return { leafId: history.activeLeafId };
 				}
 				let emit: ((event: SessionEvent) => void) | undefined;
+				let state = "initial";
+				const update = (value: string) => {
+					state = value;
+					emit?.(
+						mapRuntimeSessionObservationEvent(family, {
+							...sessionExtensionObservation(changed, state),
+							source: "extension",
+						}),
+					);
+					return value;
+				};
 				const assembly = {
 					lifecycle: {
 						sessionId: family,
@@ -310,7 +352,41 @@ if (import.meta.main) {
 								);
 							}
 						}
-						return assembly;
+						if (!extensions) return assembly;
+						const endpoints = await SessionExtensionComposition.create({
+							definitions: [
+								{
+									id: "sample",
+									create: () => ({
+										dispose() {
+											emit = undefined;
+										},
+										contributions: [
+											{ kind: "endpoint", token: read, handle: () => state },
+											{ kind: "endpoint", token: set, handle: (value) => update(String(value)) },
+											{ kind: "endpoint", token: hidden, handle: () => 1 },
+										],
+									}),
+								},
+							],
+						});
+						return {
+							...assembly,
+							extensionHost: createRuntimeSessionExtensionHost({
+								endpoints,
+								readInitialObservations: () => [sessionExtensionObservation(changed, state)],
+							}),
+							async startInternalInput() {
+								update(`started:${state}`);
+							},
+							lifecycle: {
+								...assembly.lifecycle,
+								async dispose() {
+									await endpoints.dispose();
+									await assembly.lifecycle.dispose();
+								},
+							},
+						};
 					},
 				};
 			},

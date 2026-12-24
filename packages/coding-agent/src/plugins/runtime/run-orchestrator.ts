@@ -483,7 +483,7 @@ function toPluginModel(
 	};
 }
 
-function toPluginConversation(
+export function toPluginConversation(
 	messages: readonly Message[],
 	includeMessages: boolean,
 ): AgentPluginSystemPromptInvocation["conversation"] {

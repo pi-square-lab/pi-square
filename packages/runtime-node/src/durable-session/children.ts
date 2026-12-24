@@ -8,6 +8,7 @@ import {
 } from "../durable-protocol/index.js";
 import { guardDurableParent } from "../durable-supervisor/index.js";
 import { channel } from "./channel.js";
+import type { ResolveExtensions } from "./extensions.js";
 import type { Peer, Scope } from "./wire.js";
 import { workerPorts } from "./worker.js";
 
@@ -171,11 +172,13 @@ export function serveDurableWorker(
 	root: Scope,
 	options: {
 		resolveScope?: ResolveScope;
+		sessionExtensions?: ResolveExtensions;
 		createBackend(host: Peer, attachControl: (port: Accounting) => void, scope: Scope): RuntimeHostSessionBackend;
 		handlers?: DurableHandlers | ((scope: Scope) => DurableHandlers);
 	},
 ) {
 	serve("worker", root, options.resolveScope, (scope, epoch, _, lease, pipe) => {
+		const extensions = options.sessionExtensions?.(Object.freeze(scope));
 		const base = { ...identity(scope, epoch, lease), role: "worker" as const };
 		const handlers = typeof options.handlers === "function" ? options.handlers(scope) : options.handlers;
 		const host = createDurablePeer({ ...base, peer: "host", transport: pipe.capabilities, handlers });
@@ -202,6 +205,7 @@ export function serveDurableWorker(
 				},
 			},
 			(event) => control.signal.aborted || control.publish(event),
+			extensions,
 		);
 		control = createDurablePeer({
 			...base,

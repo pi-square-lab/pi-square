@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { type Api, type Context, type Model, type ProxyConfig, Type } from "@tengen/ai";
-import { createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
+import {
+	buildSystemPromptDraft,
+	compileSystemPromptDraft,
+	createTurnToolDisclosure,
+} from "@tengen/coding-agent/model-context";
+import { isGoalInstruction } from "@tengen/coding-agent/session-extensions";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { DurableProcessScope } from "@tengen/runtime-node/durable";
 import { z } from "zod";
@@ -193,6 +198,17 @@ export function submitArgs(program: string) {
 	return ["--permission", "-e", program];
 }
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
+const productContextSchema = z.strictObject({
+	instructions: z
+		.string()
+		.refine((v) => !v.includes("\0") && Buffer.byteLength(v) <= 32768)
+		.optional(),
+});
+const modeMaterials = z.strictObject({
+	instructions: z.string().min(1),
+	codingInstructions: z.string().min(1),
+	productContext: productContextSchema.optional(),
+});
 const descriptor = z
 	.strictObject({
 		cwd: z.union([path, remoteRoot]),
@@ -207,6 +223,10 @@ const descriptor = z
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
+		productDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
 		codingDigest: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -279,6 +299,7 @@ const descriptor = z
 			(!d.workspaceCommand || !!d.workspaceDigest) &&
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
+			(!d.productDigest || !!d.codingDigest) &&
 			(!d.codingDigest || !!d.projectFamilies) &&
 			(!d.projectFamilies || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.imTarget ||
@@ -344,6 +365,7 @@ export function textBinding(
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
 		readonly codingInstructions?: string;
+		readonly productContext?: z.infer<typeof productContextSchema>;
 		readonly additionalModels?: readonly Model<Api>[];
 		readonly projectFamilies?: true;
 		readonly desktopMcp?: McpGrant;
@@ -501,14 +523,15 @@ export function textBinding(
 	)
 		throw new Error("Invalid batch text binding");
 	// 保持旧纯指令的字节格式与持久修订。带 Skill 时额外绑定完整私有信封，不在 argv 暴露正文。
-	const { codingInstructions } = options;
+	const { codingInstructions, productContext } = options;
+	if (productContext !== undefined && !codingInstructions) throw new Error("Missing project mode binding");
 	if (
 		codingInstructions !== undefined &&
 		(!codingInstructions.trim() || !desktopInstructions || !options.projectFamilies)
 	)
 		throw new Error("Invalid project modes");
 	const workerPayload = codingInstructions
-		? JSON.stringify({ instructions: desktopInstructions, codingInstructions })
+		? JSON.stringify(modeMaterials.parse({ instructions: desktopInstructions, codingInstructions, productContext }))
 		: declaration
 			? JSON.stringify({ instructions: desktopInstructions, mcp: declaration })
 			: skill === undefined
@@ -548,6 +571,7 @@ export function textBinding(
 		...readTargets,
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
+		...(productContext ? ["project-context-v1"] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(workspaceDigest ? ["desktop-workspace-v1", workspaceDigest] : []),
@@ -572,6 +596,7 @@ export function textBinding(
 		desktopText: desktopInstructions ? true : undefined,
 		projectFamilies: options.projectFamilies,
 		codingDigest: codingInstructions && digest(codingInstructions),
+		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
@@ -623,6 +648,8 @@ export function textBinding(
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
 		],
 		codingDigest: binding.codingDigest,
+		hasProductContext: (family: string) =>
+			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.historyTree,
 		modeFor: (id: string) => projectFamily(root, id, binding.codingDigest)?.mode ?? ("work" as const),
 		issueFamily: projectLease
 			? (mode: "work" | "coding" = "work") => {
@@ -668,6 +695,7 @@ export function textBinding(
 					modelId,
 					baseUrl,
 					apiKey,
+					productMaterials: binding.productDigest ? workerPayload : undefined,
 					knowledge: plan,
 					imProvision: im?.provision && epoch === 1,
 					pageProvision: (content ?? remote)?.provision && epoch === 1,
@@ -755,7 +783,11 @@ function project(d: z.infer<typeof descriptor>) {
 		...(d.remoteTarget && { remoteTarget: d.remoteTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
-		...(d.projectFamilies && { projectFamilies: true as const, codingDigest: d.codingDigest }),
+		...(d.projectFamilies && {
+			projectFamilies: true as const,
+			codingDigest: d.codingDigest,
+			productDigest: d.productDigest,
+		}),
 		...(d.workspaceDigest && { workspaceDigest: d.workspaceDigest, families: d.families }),
 		...(d.workspaceEdit && { workspaceEdit: true as const }),
 		...(d.workspaceCommand && { workspaceCommand: true as const }),
@@ -802,9 +834,9 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 	try {
 		const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 		if (binding.codingDigest) {
-			const modes = z
-				.strictObject({ instructions: z.string().min(1), codingInstructions: z.string().min(1) })
-				.parse(JSON.parse(value));
+			const modes = modeMaterials.parse(JSON.parse(value));
+			if ((modes.productContext ? digest(value) : undefined) !== binding.productDigest)
+				throw new Error("Project material mismatch");
 			if (
 				digest(modes.instructions) !== binding.instructionDigest ||
 				digest(modes.codingInstructions) !== binding.codingDigest
@@ -941,17 +973,56 @@ export function projectMode(binding: ReturnType<typeof textScope> | undefined, f
 	return binding?.projectFamilies ? projectFamily(binding.scope, family, binding.codingDigest) : undefined;
 }
 
+export function projectContextFiles(cwd: string, context?: z.infer<typeof productContextSchema>) {
+	return context?.instructions === undefined ? [] : [{ path: join(cwd, "AGENTS.md"), content: context.instructions }];
+}
+
+// 重新编译获批的静态部分，而非信任对端提供的任意系统正文。目标块只接受产品模板。
+function productPrompt(
+	context: Context,
+	cwd: string,
+	mode: "work" | "coding",
+	materials?: ReturnType<typeof readBatchMaterials>,
+) {
+	if (!materials || !("productContext" in materials) || !materials.productContext || !context.systemPrompt)
+		return false;
+	const selected = context.tools ?? [];
+	const draft = buildSystemPromptDraft({
+		scenario: "project",
+		cwd,
+		modePrompt: mode === "coding" ? materials.codingInstructions : materials.instructions,
+		contextFiles: projectContextFiles(cwd, materials.productContext),
+		selectedTools: selected.map((t) => t.name),
+		toolDescriptions: Object.fromEntries(selected.map((t) => [t.name, t.description])),
+	});
+	const { content, promptCacheBlocks } = compileSystemPromptDraft(draft);
+	const actual = context.systemPrompt;
+	if (actual === content) return true;
+	const footer = promptCacheBlocks.find((b) => b.id === "core.footer");
+	if (
+		!footer ||
+		actual.length <= content.length + 2 ||
+		!actual.startsWith(content.slice(0, footer.start)) ||
+		!actual.endsWith(content.slice(footer.start - 2))
+	)
+		return false;
+	return isGoalInstruction(actual.slice(footer.start, actual.length - footer.length - 2));
+}
+
 export function assertTextContext(
 	context: Context,
 	binding?: ReturnType<typeof textScope>,
 	knowledgeGuide?: string,
 	dynamicNames?: readonly string[],
 	family?: string,
+	materials?: ReturnType<typeof readBatchMaterials>,
 ) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
-	const expected =
-		family && projectMode(binding, family)?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
+	const project = family ? projectMode(binding, family) : undefined;
+	const full = !!binding?.productDigest && !!project?.historyTree;
+	const expected = project?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
 	const permitted = (name: string) =>
+		(full && (name === "get_goal" || name === "update_goal")) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||
@@ -966,12 +1037,16 @@ export function assertTextContext(
 		binding?.createTargets.some((_, index) => name === outputTool(index)) === true;
 	const last = context.messages.at(-1)?.role;
 	const names = context.tools?.map((tool) => tool.name) ?? [];
+	function authorizedPrompt() {
+		if (binding?.knowledgeDigest) return !!knowledgeGuide && context.systemPrompt === knowledgeGuide;
+		if (deferred) return context.systemPrompt === deferred.instructions && names.includes(deferred.search);
+		const modeOnly = (context.systemPrompt ? digest(context.systemPrompt) : undefined) === expected;
+		if (!full) return modeOnly;
+		// 产品摘要任务不携带工具和额外上下文，沿用原先的模式指令摘要。
+		return (!names.length && modeOnly) || productPrompt(context, binding.scope.cwd, project.mode, materials);
+	}
 	if (
-		(binding?.knowledgeDigest
-			? !knowledgeGuide || context.systemPrompt !== knowledgeGuide
-			: deferred
-				? context.systemPrompt !== deferred.instructions || !names.includes(deferred.search)
-				: (context.systemPrompt ? digest(context.systemPrompt) : undefined) !== expected) ||
+		!authorizedPrompt() ||
 		(last !== "user" && last !== "toolResult") ||
 		new Set(names).size !== names.length ||
 		names.some((name) => !permitted(name)) ||

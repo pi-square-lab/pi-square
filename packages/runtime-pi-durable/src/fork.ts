@@ -72,6 +72,7 @@ export async function forkSession(session: DurableSession, entryId: string) {
 			createdAt: Date.now(),
 			defaultModelKey: source.defaultModelKey,
 			...(source.historyTree && { historyTree: source.historyTree }),
+			...(source.internalInput && { internalInput: source.internalInput }),
 		});
 		const branch = await tx.doc(controls, child.id);
 		branch.joined = { ...state.joined };
@@ -92,6 +93,8 @@ async function readOwner(storage: Storage, conversationId: ConversationId) {
 /** 仅核验由根会话明确登记的 ownerless 分支。Task 所有的子会话另走父子预检。 */
 export async function verifyForks(storage: Storage, sessionId?: string, path?: string) {
 	const source = await readOwner(storage, ROOT_CONVERSATION_ID);
+	if (source?.internalInput !== undefined && source.internalInput !== 1)
+		throw new Error("Unsupported Durable internal input version");
 	const forks = new Set<ConversationId>();
 	const routes: { sessionId: string; path: string; id: ConversationId; at: EntryId; createdAt: number }[] = [];
 	let foundRoot = false;
@@ -167,6 +170,7 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				child.sessionId !== link.sessionId ||
 				child.agentId !== source.agentId ||
 				child.cwd !== source.cwd ||
+				child.internalInput !== source.internalInput ||
 				child.revision !== source.revision
 			)
 				throw new Error("Unverified Durable fork owner");

@@ -18,14 +18,14 @@ import {
 	type RuntimeTurnPromptOutcome,
 	runtimeError,
 } from "@tengen/runtime-core";
-import { admit, controls, inspectInbox, orderItems, owner, policy, prepare } from "./admission.js";
+import { admit, controls, inspectInbox, orderItems, owner, policy, prepare, prepareInternal } from "./admission.js";
 import { installChildren } from "./children/index.js";
 import { Compaction, SummaryDeclined } from "./compaction.js";
 import { committedEffects } from "./effects.js";
 import { SessionEvents } from "./events.js";
 import { type DurableForkDirectory, verifyForks } from "./fork.js";
 import { restoreInput } from "./input.js";
-import { BindingUnavailable, ModelBridge } from "./model.js";
+import { BindingUnavailable, interruptible, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
 import { ProductParticipants } from "./participants.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
@@ -50,6 +50,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	private storage?: Storage;
 	private observer?: CommitObservation;
 	private subscriptions = new AbortController();
+	private internalAdmission?: AbortController;
 	private closing = false;
 	private retryStorageClose = false;
 	private failure?: Error;
@@ -97,7 +98,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					this.modes,
 					() => (this.idlePriority ? { priorities: [this.idlePriority] } : this.queue.intent),
 					selected,
-					() => bridge.product?.lease.isolateInput === true,
+					() => bridge.product?.lease.isolateInput === true || this.projection?.internalRun === true,
 				),
 				settings: () => {
 					const lease = bridge.product?.lease;
@@ -143,6 +144,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 							createdAt: Date.now(),
 							defaultModelKey: this.currentModelKey(),
 							...(binding.historyTree && { historyTree: 1 }),
+							...(binding.internalInput && { internalInput: 1 }),
 						});
 						await tx.doc(controls, id);
 					},
@@ -286,6 +288,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	async stop() {
 		if (this.closing) return;
 		this.closing = true;
+		this.internalAdmission?.abort();
 		this.subscriptions.abort();
 		this.bridge.cancelPreparation();
 		try {
@@ -437,6 +440,25 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		this.assertOpen();
 	}
 
+	// 只等待准入事务，不等待 Run 终态。普通 prompt、失败 continue 和队列召回都不提供此来源。
+	async startInternalInput() {
+		this.assertOpen();
+		const { internalInput, sessionId } = this.binding;
+		if (!internalInput) throw new Error("Missing Durable internal input binding");
+		this.internalAdmission ??= new AbortController();
+		const { signal } = this.internalAdmission;
+		if (this.participants) await this.participants.flush();
+		await this.root.commit(async (tx) => {
+			this.assertOpen();
+			signal.throwIfAborted();
+			const input = await interruptible(prepareInternal(internalInput, sessionId), signal);
+			signal.throwIfAborted();
+			this.assertOpen();
+			const request = { messageId: input.messageId, text: input.text };
+			await admit(tx, this.root, request, input, "prompt", (id) => this.bind(tx, request, signal, id), "direct");
+		}, ctx);
+	}
+
 	private async send(request: RuntimeTurnPrompt, mode: "prompt" | "queue" | "wait" | "replay", signal?: AbortSignal) {
 		this.assertOpen();
 		const snapshot = structuredClone(request);
@@ -542,6 +564,8 @@ export class DurableSession implements RuntimeSessionTurnControl {
 	}
 	async abort() {
 		this.assertOpen();
+		this.internalAdmission?.abort();
+		this.internalAdmission = undefined;
 		this.bridge.cancelPreparation();
 		if (this.compaction.busy) return this.compaction.stop();
 		await this.root.abort(ctx);

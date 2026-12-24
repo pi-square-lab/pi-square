@@ -62,6 +62,12 @@ export function planHistory(
 	source: (id: string) => Pick<EntryRecord, "id" | "model">,
 ) {
 	const command = decode(data, document.revision);
+	const target = command.type === "branch_summary.append" ? command.parentId : command.entryId;
+	if (target) {
+		const entry = conversationDocumentEntry(document, target);
+		if (entry.type === "message" && entry.origin?.kind === "continuation")
+			throw new Error("Hidden Durable history target");
+	}
 	const result = applyConversationDocumentCommand(document, command);
 	const prior = selectConversationDocumentEntries(document);
 	const next = selectConversationDocumentEntries(result.document);

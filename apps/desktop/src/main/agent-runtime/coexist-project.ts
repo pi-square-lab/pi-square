@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { resolveEndpointBaseUrl } from "@tengen/ai";
@@ -25,6 +25,31 @@ import { chooseRemoteProject } from "./coexist-remote.js";
 import { coexistSkills } from "./coexist-skills.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
+
+// 仅在独立确认后读取项目根的一份指令，不沿父目录或用户目录搜索。
+async function captureProjectContext(cwd: string) {
+	const path = join(cwd, "AGENTS.md");
+	const file = await lstat(path, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return;
+		throw error;
+	});
+	if (!file) return {};
+	if (!file.isFile() || file.nlink !== 1n || !file.ino || (await realpath(path)) !== path)
+		throw new Error(mainT("runtime.projectContextInvalid"));
+	const handle = await open(path, "r");
+	try {
+		const stat = await handle.stat({ bigint: true });
+		if (stat.dev !== file.dev || stat.ino !== file.ino || stat.nlink !== 1n || stat.size > 32768n)
+			throw new Error(mainT("runtime.projectContextInvalid"));
+		const bytes = Buffer.alloc(Number(stat.size) + 1);
+		const read = await handle.read(bytes, 0, bytes.length, 0);
+		if (read.bytesRead !== Number(stat.size) || (await handle.stat({ bigint: true })).mtimeNs !== stat.mtimeNs)
+			throw new Error(mainT("runtime.projectContextInvalid"));
+		return { instructions: new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, read.bytesRead)) };
+	} finally {
+		await handle.close();
+	}
+}
 
 function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteProject>>) {
 	const { projects, proxy } = readConfigSync();
@@ -265,6 +290,28 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		: undefined;
 	if (window.isDestroyed() || (grant && grant.response !== 0 && grant.response !== 1)) return;
 	const additionalModels = grant?.response === 0 ? choices : undefined;
+	const contextGrant =
+		localProject && !mcp
+			? await dialog.showMessageBox(window, {
+					type: "question",
+					message: mainT("runtime.projectContextConfirm"),
+					detail: mainT("runtime.projectContextScope", {
+						cwd,
+						models: additionalModels ? models : `${name}/${id}`,
+						endpoint: baseUrl,
+					}),
+					buttons: [
+						mainT("runtime.projectContextAllow"),
+						mainT("runtime.projectContextLimited"),
+						mainT("runtime.cancelManagedProject"),
+					],
+					defaultId: 1,
+					cancelId: 2,
+				})
+			: undefined;
+	if (window.isDestroyed() || (contextGrant && ![0, 1].includes(contextGrant.response))) return;
+	const productContext = contextGrant?.response === 0 ? await captureProjectContext(cwd) : undefined;
+	if (window.isDestroyed()) return;
 	const directory = codingAgentSessionShardPath(cwd);
 	const entries = join(process.resourcesPath, "coding-agent", "dist");
 	const lease = new AbortController();
@@ -283,6 +330,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		...(command ? ["workspace-command-v1", command] : []),
 		...(dynamic ? ["project-tools-v1", dynamic.source] : []),
 		...(additionalModels ? ["project-models-v1", models] : []),
+		...(productContext ? ["product-context-v1"] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
 	const verify = () => {
@@ -331,6 +379,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			desktopText: {
 				verify,
 				projectFamilies: localProject && !mcp ? true : undefined,
+				productContext,
 				dynamic,
 				async confirmOperation(detail, signal) {
 					if (window.isDestroyed() || signal.aborted) return false;

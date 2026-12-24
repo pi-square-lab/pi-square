@@ -1,4 +1,6 @@
+import type { Message } from "@tengen/ai";
 import type { CliTextOptions } from "@tengen/cli-host/durable/text-binding";
+import { toPluginConversation } from "@tengen/coding-agent/plugin-runtime";
 import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
 import {
 	type DurableApproval,
@@ -21,6 +23,7 @@ import {
 export type ConfirmOperation = (detail: string, signal: AbortSignal) => Promise<boolean>;
 export interface ProjectToolSources {
 	acquireMcp(): Promise<ManagedMcpRuntimeToolSource>;
+	messages(family: string, turnId: string): Message[];
 	plugins(): Omit<NonNullable<ManagedToolLeaseOptions["plugins"]>, "context">;
 }
 
@@ -55,6 +58,7 @@ export function managedToolBridge(options: {
 	source: "plugin" | "mcp";
 	model: CliTextOptions["model"];
 	confirm: ConfirmOperation;
+	allowMessages(family: string): boolean;
 	verify(): void;
 	resolve(family: string): DurableProcessScope | undefined;
 	connection(family: string): AbortSignal | undefined;
@@ -62,6 +66,7 @@ export function managedToolBridge(options: {
 }) {
 	const { model, source } = options;
 	const turns = new Map<string, Active>();
+	const runs = new WeakMap<AbortSignal, number>();
 	let resources: ProjectToolSources | undefined;
 	let mcp: Promise<ManagedMcpRuntimeToolSource> | undefined;
 	const closing = new Set<Promise<void>>();
@@ -108,6 +113,9 @@ export function managedToolBridge(options: {
 			if (source === "mcp") mcp ??= resources.acquireMcp();
 			const approved = new Map<string, DurableApproval>();
 			const names: string[] = [];
+			const owner = resources;
+			const allowMessages = options.allowMessages(family);
+			const runIndex = (runs.get(connection) ?? 0) + 1;
 			const lease = await acquireManagedToolLease({
 				sessionId: family,
 				turnId: request.turnId,
@@ -118,7 +126,8 @@ export function managedToolBridge(options: {
 					source === "plugin"
 						? {
 								...resources.plugins(),
-								context: () => ({
+								allowMessages,
+								context: (includeMessages) => ({
 									model: {
 										id: model.id,
 										provider: model.provider,
@@ -127,8 +136,20 @@ export function managedToolBridge(options: {
 										contextWindow: model.contextWindow,
 										maxTokens: model.maxTokens,
 									},
-									conversation: { messageCount: 0, messages: [] },
-									runtime: { activeToolNames: names, availableToolNames: names, runIndex: 1 },
+									// 只取活动分支的产品消息；不能把模型私有推理块、隐藏输入或审批材料交给插件。
+									conversation: toPluginConversation(
+										allowMessages
+											? owner
+													.messages(family, request.turnId)
+													.map((m) =>
+														m.role === "assistant"
+															? { ...m, content: m.content.filter((part) => part.type === "text") }
+															: m,
+													)
+											: [],
+										includeMessages,
+									),
+									runtime: { activeToolNames: [...names], availableToolNames: [...names], runIndex },
 								}),
 							}
 						: undefined,
@@ -171,6 +192,7 @@ export function managedToolBridge(options: {
 				running: new Map(),
 				detach: () => signal.removeEventListener("abort", release),
 			};
+			runs.set(connection, runIndex);
 			turns.set(family, active);
 			signal.addEventListener("abort", release, { once: true });
 			names.push(...lease.tools.map((t) => t.name));
@@ -246,12 +268,15 @@ export function managedToolBridge(options: {
 			const active = current(context);
 			const tool = active?.lease.tools.find((t) => item.target === `desktop:${t.version}`);
 			if (!active || !tool || !item.preview || operationDigest(JSON.parse(item.preview)) !== item.digest) return;
-			const detail = mainT("runtime.projectToolArguments", {
-				source: tool.source,
-				owner: tool.owner,
-				tool: tool.name,
-				args: item.preview,
-			});
+			const detail = mainT(
+				active.lease.sharesMessages(tool.name) ? "runtime.projectToolMessages" : "runtime.projectToolArguments",
+				{
+					source: tool.source,
+					owner: tool.owner,
+					tool: tool.name,
+					args: item.preview,
+				},
+			);
 			return {
 				async confirm(signal: AbortSignal) {
 					if (!(await options.confirm(detail, signal)) || signal.aborted || current(context) !== active)

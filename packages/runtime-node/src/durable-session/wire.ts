@@ -75,6 +75,7 @@ export function supportsHistoryTree(assembly: RuntimeHostSessionAssembly) {
 }
 
 export interface View {
+	extensionState?: DurableJson;
 	historyTree?: true;
 	rows?: readonly DurableCatalogRow[];
 	path: string;
@@ -122,7 +123,11 @@ function publicModel(model: unknown): Model<Api> {
 	};
 }
 
-function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationDocument["entries"]) {
+function snapshot(
+	assembly: RuntimeHostSessionAssembly,
+	previous?: ConversationDocument["entries"],
+	extensionState?: DurableJson,
+) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
 	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
 		throw new Error("Invalid Worker ports");
@@ -137,6 +142,7 @@ function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationD
 			? previous.length
 			: 0;
 	const view: View = {
+		extensionState,
 		historyTree: supportsHistoryTree(assembly) ? true : undefined,
 		path: lifecycle.sessionPath,
 		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
@@ -182,7 +188,7 @@ function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationD
 const segmentTarget = 512 * 1024;
 const viewLimit = 16 * 1024 * 1024;
 const transferLimit = 4 * viewLimit;
-export function viewPages() {
+export function viewPages(readExtensions?: () => DurableJson) {
 	let revision = 0;
 	let source: ReturnType<typeof snapshot> | undefined;
 	let page: ReturnType<NonNullable<typeof source>["encode"]> | undefined;
@@ -200,7 +206,7 @@ export function viewPages() {
 			offset = 0;
 			transferred = 0;
 			page = undefined;
-			source = snapshot(session, prior);
+			source = snapshot(session, prior, readExtensions?.());
 			page = source.encode(0);
 		} else {
 			if (!source || !page || complete || request.revision !== revision) throw new Error("Stale view");

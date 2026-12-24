@@ -72,6 +72,7 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 					binding.sessionId !== request.sessionId ||
 					!binding.revision ||
 					(binding.read ? binding.read.name !== "read" : !binding.product) ||
+					(binding.internalInput && !binding.product) ||
 					(request.agent && request.agent.id !== binding.agentId) ||
 					(request.cwd && request.cwd !== binding.cwd)
 				) {

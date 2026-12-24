@@ -94,6 +94,10 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `readHistory(path, { tail: n })` 仅供受管会话预览，`n` 为 1–128 的整数。活动族通过原写者的 `read(id, n)` 投影取尾部。新视图首次尾读检查完整父链与唯一 ID，后续同一视图复用结构判定；单链且末段消息或压缩摘要逐条可见时只转换末段，分支、隐藏行或复杂标记仍按完整历史计数。首次附着没有改成稀疏同步；离线端收到 `readDurable(row, n)`，可以在交付前限制正文。未传 `tail` 时保留完整历史语义。离线读取期间发生同组重开或租约失效，即使最终路径相同，也拒绝交付旧结果。
 
+### 受限的产品控制
+
+`createDurableProcesses` 和 `serveDurableWorker` 可同时按 `sessionExtensions(scope)` 注入 `DurableSessionExtensions`。版本、端点及观察令牌顺序、空状态和内部启动能力必须一致；校验语义变化须改版本。远端只提供签发令牌的异步调用和校验后的观察。没有注册表则不开放。`startInternalInput(family, connection)` 只接受挂接时的原 `hostConnection(family)`，由 Worker 决定当前来源与准入，不接受用户正文。参见[进程合同](test/durable-lease.test.ts)和[视图合同](src/durable-session/view.test.ts)。
+
 ### 按轮工具及隔离命令
 
 `tools.bind/release` 在 Worker 与 Host 间传递轮次声明和释放请求，`tools.acquire/retire/invoke/cancel` 在 Host 与控制端间传递目录、实际操作和停止意图。均不缓存业务回执，不接收自定义传输键。控制端须按原连接与活动租约复核，物理去重仍由 OperationHost 负责。共享 HTTP MCP 连接按单次调用传入 SDK `AbortSignal`，取消通知不是物理完成证明。

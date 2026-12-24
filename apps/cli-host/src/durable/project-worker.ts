@@ -7,6 +7,7 @@ import {
 } from "@tengen/coding-agent/composition";
 import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
+import { bindCodingAgentGoal } from "@tengen/coding-agent/session-extensions";
 import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import {
 	PassthroughContextStrategy,
@@ -27,6 +28,7 @@ import { managedSummary } from "./managed-summary.js";
 import {
 	automationIdentity,
 	interactiveSkillInput,
+	projectContextFiles,
 	type projectTools,
 	skillSnapshotId,
 	type textModel,
@@ -44,6 +46,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	instructions: string;
 	agentMode: "coding" | "work";
 	historyTree?: true;
+	productContext?: { instructions?: string };
 	dispatch: StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
@@ -85,7 +88,7 @@ async function bindDynamicTools(
 			!owner.trim() ||
 			definitions.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
-			name === "subagent_master"
+			["subagent_master", "get_goal", "create_goal", "update_goal"].includes(name)
 		)
 			throw new Error("Invalid project tool declaration");
 		const target = `desktop:${version}`;
@@ -167,7 +170,9 @@ export function projectWorker(
 		reservedOutputTokens: selected.maxTokens,
 	});
 	const modelKey = `${model.provider}/${model.id}`;
+	let goal: ReturnType<typeof bindCodingAgentGoal> | undefined;
 	const product = createDurableProductRuntime({
+		internalInput: options.productContext ? { resolve: async () => goal?.start() } : undefined,
 		directory,
 		revision,
 		attachControl: options.attachControl,
@@ -179,7 +184,12 @@ export function projectWorker(
 			if (!selected) return unavailable();
 			return dispatch(selected, context, request);
 		},
-		bindProduct({ acquireTurn, modelRuntime }): DurableProduct {
+		bindProduct({ acquireTurn, modelRuntime, extensionHost }): DurableProduct {
+			if (options.productContext) {
+				if (!extensionHost) throw new Error("Missing product extensions");
+				goal = bindCodingAgentGoal(extensionHost);
+			}
+			const goalTools = new Map(goal?.tools.map((tool) => [tool.name, tool]));
 			return {
 				acceptsPrompt(input) {
 					if (selectable && (!input.modelKey || !catalog.has(input.modelKey))) return false;
@@ -211,6 +221,7 @@ export function projectWorker(
 							request: { payload: {}, displayText: "", model: { key: reference.model } },
 						}),
 						isolateInput: true,
+						catalog: [...definitions.values(), ...goalTools.values()],
 						snapshot: {
 							id: revision,
 							...budget(selected),
@@ -266,7 +277,7 @@ export function projectWorker(
 											!signal.aborted &&
 											call.sessionId === sessionId &&
 											call.turnId === turnId &&
-											bound.targets.has(call.toolName) &&
+											(bound.targets.has(call.toolName) || goalTools.has(call.toolName)) &&
 											lease.snapshot.toolPolicy.authorize(call, signal)
 										);
 									},
@@ -304,7 +315,7 @@ export function projectWorker(
 						return {
 							isolateInput: !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
 							modelBinding: lease.modelBinding,
-							catalog: [...turnTools.values()],
+							catalog: [...turnTools.values(), ...goalTools.values()],
 							operationTools: bound?.operationTools,
 							async authorizeOperation(selected, input, signal, target) {
 								if (bound)
@@ -325,10 +336,11 @@ export function projectWorker(
 								...budget(selected),
 								id: claim ? `unattended:${claim.digest}` : id,
 								inputRequestPreparer: files ? files.prepare(preparer) : preparer,
+								...goal?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {
 										const frame = await composer.compose(context);
-										// 产品还会编译页脚及项目路径；授权只覆盖已签发的模式块，不能把整段直接外发。
+										// 两种范围都核对模式正文；只有另行批准的项目可以外发完整帧。
 										const mode = frame.promptCacheSystemPromptBlocks?.find(
 											(block) => block.id === "core.mode",
 										);
@@ -344,8 +356,9 @@ export function projectWorker(
 										for (const name of frame.tools.keys()) {
 											const original = turnTools.get(name);
 											if (original) visible.set(name, original);
+											else if (goalTools.has(name)) visible.set(name, frame.tools.get(name)!);
 										}
-										return { instructions: modeInstructions, tools: visible };
+										return { instructions: goal ? frame.instructions : modeInstructions, tools: visible };
 									},
 								},
 								manualCompactionStrategy: undefined,
@@ -395,7 +408,11 @@ export function projectWorker(
 						setServerToken: unavailable,
 						loadRemoteModels: unavailable,
 					},
-					resolveSystemPromptOptions: () => ({ scenario: "project", modePrompt: instructions }),
+					resolveSystemPromptOptions: () => ({
+						scenario: "project",
+						modePrompt: instructions,
+						contextFiles: projectContextFiles(cwd, options.productContext),
+					}),
 					hookConfigLayers: [],
 					activation: { mode: "explicit", toolNames: [...definitions.keys()] },
 					generateCompaction: unavailable,
@@ -414,7 +431,7 @@ export function projectWorker(
 			);
 			const ready = await composition;
 			if (ready.agentRuntime.agentId !== agentId) throw new Error("Project Agent mismatch");
-			return ready.runtimeHostBackend.createAssembly({
+			const assembly = await ready.runtimeHostBackend.createAssembly({
 				...request,
 				agent: createCodingAgentRuntimeSessionSelection({
 					sessionId,
@@ -430,6 +447,7 @@ export function projectWorker(
 					})),
 				}),
 			});
+			return goal ? { ...assembly, extensionHost: goal.endpoints } : assembly;
 		},
 		async dispose() {
 			await (await composition)?.dispose();

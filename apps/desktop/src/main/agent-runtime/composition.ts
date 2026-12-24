@@ -304,6 +304,10 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 			const { mcpResources, runtimeBackendPool } = createRuntimeBackendPool(agents, observationPublisher);
 			durable?.attachToolSources?.({
 				acquireMcp: () => mcpResources.acquire({ cwd: durable.cwd, agentDir: getAgentDir() }),
+				messages(family, turnId) {
+					if (runtime.getActiveTurnId(family) !== turnId) throw new Error("Retired project turn");
+					return runtime.getMessages(family);
+				},
 				plugins: () => ({
 					source: getDesktopCodingAgentPluginRuntimeSource(),
 					readHandlerInvocationRejection: (...args) =>

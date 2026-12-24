@@ -11,7 +11,7 @@ import type { RuntimeHost } from "@tengen/runtime-core";
 type GoalRuntimeHost = Pick<
 	RuntimeHost,
 	"abort" | "continue" | "getState" | "invokeSessionExtension" | "hasSessionExtension"
->;
+> & { captureGoalStart?(sessionId: string): (() => Promise<void>) | undefined };
 
 /** Desktop 用户动作的唯一编排点；IPC 只校验并转发。 */
 export class DesktopGoalController {
@@ -23,11 +23,12 @@ export class DesktopGoalController {
 	}
 
 	async start(sessionId: string, objective: string): Promise<CodingAgentGoalState> {
+		const start = this.runtime.captureGoalStart?.(sessionId);
 		const goal = await this.runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_CREATE, {
 			objective,
 		});
 		try {
-			if (!this.runtime.getState(sessionId).isStreaming) await this.runtime.continue(sessionId);
+			if (!this.runtime.getState(sessionId).isStreaming) await (start ? start() : this.runtime.continue(sessionId));
 			return goal;
 		} catch (error) {
 			await this.runtime
@@ -51,12 +52,13 @@ export class DesktopGoalController {
 	}
 
 	async resume(sessionId: string, goalId: string): Promise<CodingAgentGoalState> {
+		const start = this.runtime.captureGoalStart?.(sessionId);
 		const goal = await this.runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_UPDATE, {
 			goalId,
 			status: "active",
 		});
 		try {
-			await this.runtime.continue(sessionId);
+			await (start ? start() : this.runtime.continue(sessionId));
 			return goal;
 		} catch (error) {
 			await this.runtime

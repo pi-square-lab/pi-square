@@ -72,7 +72,8 @@ export interface DesktopDurableProject
 	): Pick<
 		ReturnType<typeof createDurableProcesses>,
 		"start" | "backend" | "activeFamilies" | "workerStatus" | "resolveApproval" | "hostConnection" | "close"
-	>;
+	> &
+		Partial<Pick<ReturnType<typeof createDurableProcesses>, "startInternalInput">>;
 	describeApproval?: DesktopApprovalBinding["describe"];
 }
 
@@ -406,6 +407,16 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		create,
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
+		captureGoalStart(id: string) {
+			if (!scopeFor(id)) return;
+			const connection = controller.hostConnection(id);
+			return async () => {
+				if (!desktop || !connection || !controller.startInternalInput || !project.allowsTextInteraction?.(id))
+					throw new Error("Goal startup unavailable");
+				desktop.verify();
+				await controller.startInternalInput(id, connection);
+			};
+		},
 		desktopModel: (id: string) =>
 			desktop?.families.includes(id) || (desktop?.issueFamily && scopeFor(id)) ? desktop : undefined,
 		async listForSearch(projectCwd: string) {

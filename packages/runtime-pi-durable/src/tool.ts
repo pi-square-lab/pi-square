@@ -53,10 +53,16 @@ export function sessionRegistry(session: DurableSession) {
 				async onYield(answer, api, context) {
 					const turnId = session.readActiveTurnId();
 					if (api.conversationId !== session.root.id || !turnId || !bridge.product || !context.abortSignal) return;
-					if (queue.intent) delete queue.intent.continuation;
+					if (queue.intent) {
+						delete queue.intent.continuation;
+						delete queue.intent.internalContinuation;
+					}
+					const suspended = () =>
+						session.binding.internalInput && (queue.readQueueState().paused || queue.readPendingMessageCount());
 					const inbox = await api.snapshot(InboxDoc, api.conversationId, context);
 					if (
 						inbox?.items.length ||
+						suspended() ||
 						queue.intent?.stop ||
 						queue.intent?.priorities?.length ||
 						queue.readPendingMessageCount() ||
@@ -65,13 +71,22 @@ export function sessionRegistry(session: DurableSession) {
 						return;
 					const next = await bridge.product.continuation(turnId, assistantMessage(answer), context.abortSignal);
 					const key = bridge.product?.lease.takeContinuationKey?.();
-					if (!next || queue.intent?.stop || turnId !== session.readActiveTurnId()) return;
+					if (!next || suspended() || queue.intent?.stop || turnId !== session.readActiveTurnId()) return;
 					if (key) {
 						const digest = createHash("sha256").update(key).digest("hex");
 						const state = await api.snapshot(controls, api.conversationId, context);
-						if (state?.continuations?.[digest] || queue.intent?.stop || turnId !== session.readActiveTurnId())
+						if (
+							state?.continuations?.[digest] ||
+							suspended() ||
+							queue.intent?.stop ||
+							turnId !== session.readActiveTurnId()
+						)
 							return;
 						queue.intent = { ...queue.intent, run: session.projection.active, continuation: digest };
+					}
+					if (session.binding.internalInput) {
+						bridge.product.check();
+						queue.intent = { ...queue.intent, run: session.projection.active, internalContinuation: true };
 					}
 					return { kind: "continue", continue: next };
 				},

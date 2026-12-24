@@ -19,6 +19,7 @@ import {
 } from "@tengen/coding-agent/composition";
 import { selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
+import { CODING_AGENT_GOAL_BRIDGE } from "@tengen/coding-agent/session-extensions";
 import { sha256Hex } from "@tengen/remote-control";
 import type { SessionConfig } from "@tengen/runtime-core";
 import {
@@ -62,6 +63,7 @@ export function createManagedDesktopProject(
 		desktopText?: {
 			verify(): void;
 			projectFamilies?: true;
+			productContext?: { instructions?: string };
 			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
 			workspace?: {
@@ -172,6 +174,7 @@ export function createManagedDesktopProject(
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
 			codingInstructions: desktopText?.projectFamilies ? getModePrompt("coding") : undefined,
 			projectFamilies: desktopText?.projectFamilies,
+			productContext: desktopText?.productContext,
 			additionalModels: desktopText?.additionalModels,
 			desktopMcp: mcp,
 			desktopWorkspace: desktopText?.workspace,
@@ -225,6 +228,7 @@ export function createManagedDesktopProject(
 		desktopText?.dynamic &&
 		managedToolBridge({
 			source: desktopText.dynamic.source,
+			allowMessages: binding.hasProductContext,
 			model: options.model,
 			verify: desktopText.verify,
 			confirm: desktopText.confirmOperation!,
@@ -461,6 +465,8 @@ export function createManagedDesktopProject(
 				scope: binding.scope,
 				resolveScope: binding.resolveScope,
 				leaseSignal: binding.leaseSignal,
+				sessionExtensions: ({ family }) =>
+					binding.hasProductContext(family) && canAccessDurable(family) ? CODING_AGENT_GOAL_BRIDGE : undefined,
 				host: { entry: join(entries, "text-host.mjs"), args: binding.args },
 				worker: { entry: join(entries, "text-worker.mjs"), args: binding.args },
 				workerCount: options.workerCount,

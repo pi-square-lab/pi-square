@@ -44,7 +44,8 @@ interface PluginAccess extends Pick<PluginAgentContributionService, "readHandler
 		DesktopCodingAgentPluginRuntimeSource,
 		"readAgentPlugins" | "readPluginIds" | "handlerLeaseProvider" | "invokeTool"
 	>;
-	context(): Pick<AgentPluginToolInvocation, "model" | "conversation" | "runtime">;
+	readonly allowMessages?: boolean;
+	context(includeMessages: boolean): Pick<AgentPluginToolInvocation, "model" | "conversation" | "runtime">;
 }
 
 export interface ManagedToolLeaseOptions {
@@ -65,6 +66,7 @@ export interface ManagedToolLeaseOptions {
 
 export interface ManagedToolLease {
 	readonly tools: readonly ManagedToolDeclaration[];
+	sharesMessages(name: string): boolean;
 	invoke(call: ManagedToolCall): Promise<ManagedToolOutcome>;
 	release(): Promise<void>;
 }
@@ -153,7 +155,14 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 		schema: ManagedToolDeclaration["parameters"],
 		identity: string,
 	) {
-		if (!owner.trim() || !name.trim() || denied.has(name) || isCodingAgentSessionExecutionToolName(name)) return;
+		if (
+			!owner.trim() ||
+			!name.trim() ||
+			denied.has(name) ||
+			isCodingAgentSessionExecutionToolName(name) ||
+			["get_goal", "create_goal", "update_goal", "subagent_master"].includes(name)
+		)
+			return;
 		const parameters = snapshot(schema);
 		const version = operationDigest([
 			nonce,
@@ -189,11 +198,18 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 			for (const tool of config?.toolContributions ?? []) {
 				if (
 					!tool.activationId ||
+					tool.rendersCard ||
+					(tool.context?.conversation === "messages" && !plugins.allowMessages) ||
 					!available.has(tool.pluginId) ||
 					!resolveActiveToolNames("project", [tool], capabilities).length
 				)
 					continue;
-				const id = operationDigest([tool.id, tool.activationId, tool.handlerId]);
+				const id = operationDigest([
+					tool.id,
+					tool.activationId,
+					tool.handlerId,
+					tool.context?.conversation ?? "summary",
+				]);
 				const entry = declaration("plugin", tool.pluginId, tool.name, tool.description, tool.parameters, id);
 				if (!entry) continue;
 				const plugin = structuredClone(tool);
@@ -276,7 +292,12 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 				return { status: "denied" };
 			if ("plugin" in bound) {
 				if (!plugins) return { status: "denied" };
-				const invocation = pluginRequest(bound.plugin, call, cwd, plugins.context());
+				const invocation = pluginRequest(
+					bound.plugin,
+					call,
+					cwd,
+					plugins.context(bound.plugin.context?.conversation === "messages"),
+				);
 				const timeout = bound.plugin.timeoutMs;
 				const run = timeout && timeout > 0 ? AbortSignal.any([active, AbortSignal.timeout(timeout)]) : active;
 				if (!permitted(bound) || run.aborted) return { status: "denied" };
@@ -309,6 +330,10 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 	}
 	return {
 		tools: Object.freeze([...bindings.values()].map((bound) => bound.declaration)),
+		sharesMessages(name) {
+			const entry = bindings.get(name);
+			return !!entry && "plugin" in entry && entry.plugin.context?.conversation === "messages";
+		},
 		invoke(request) {
 			const result = invoke(request);
 			pending.add(result);
