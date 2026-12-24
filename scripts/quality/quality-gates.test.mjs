@@ -989,6 +989,7 @@ describe("affected package selection", () => {
 		"src/durable/managed-file-hooks.ts",
 		"src/durable/knowledge-plan.ts",
 		"src/durable/managed-knowledge.ts",
+		"src/durable/managed-im.ts",
 		"scripts/compile-standalone-entry.mjs",
 		"scripts/compile-standalone.mjs",
 	])("单改 %s 同时选中 CLI 构建、多轮受管合同和 Desktop 受管模型联测", (file) => {

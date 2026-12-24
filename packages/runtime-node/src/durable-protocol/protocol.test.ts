@@ -150,6 +150,39 @@ it("单轮授权只允许 Host 复核，不能重放成功、添加权限或排�
 	await expect(host.request("turn.verify", claim)).rejects.toMatchObject({ code: "not_ready" });
 });
 
+it("附件仅允许 Host 按原键交付，不接受路径、错签、重复或排空后派发", async () => {
+	const [a, b] = createDurableLoopback();
+	const delivered: string[] = [];
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: {
+			"operation.deliver": (key) => {
+				if (key.target === "wrong") return { operationId: "other", status: "unknown" };
+				delivered.push(key.operationId);
+				return { operationId: key.operationId, status: "succeeded", output: "msg-1" };
+			},
+		},
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	onTestFinished(() => control.close());
+	await host.connect();
+	await expect(control.request("operation.deliver", identity)).rejects.toMatchObject({ code: "forbidden" });
+	const extra = { ...identity, path: "other.txt" };
+	await expect(host.request("operation.deliver", extra)).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("operation.deliver", { ...identity, target: "wrong" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	const send = () => host.request("operation.deliver", identity, { requestId: "once" });
+	expect(await send()).toEqual({ operationId: "op", status: "succeeded", output: "msg-1" });
+	await expect(send()).rejects.toMatchObject({ code: "forbidden" });
+	await control.request("drain", {});
+	await expect(host.request("operation.deliver", identity)).rejects.toMatchObject({ code: "not_ready" });
+	expect(delivered).toEqual(["op"]);
+});
+
 it("仅显式装配的 Host 可按原操作身份请求页面，不能透传参数、重放回执或排空后启动", async () => {
 	const [a, b] = createDurableLoopback();
 	const issued: string[] = [];

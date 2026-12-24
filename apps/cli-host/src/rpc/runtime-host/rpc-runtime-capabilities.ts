@@ -3,6 +3,7 @@ import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-h
 import { createHostBashExecutor } from "@tengen/coding-agent/host-services";
 import {
 	CodingAgentRpcBashCapability,
+	type ImHostBridge,
 	RPC_FULL_SESSION_PROFILE,
 	RPC_IM_SESSION_PROFILE,
 	type RpcSessionCapabilities,
@@ -41,6 +42,7 @@ export interface CreateRpcRuntimeCapabilitiesOptions {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly assembly: CliSessionAssembly | CliWorkerAssembly;
 	readonly controlled?: boolean;
+	readonly bindImBridge?: (bridge: ImHostBridge) => () => void;
 	readonly backend: "rpc" | "im";
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 }
@@ -103,7 +105,7 @@ export async function createRpcRuntimeCapabilities(
 						extensionCommandHost: assembly.worker ? undefined : assembly.extensionSessionHost,
 					});
 		const dismissAdapterRollback = rollback.defer({ id: "rpc-adapter", rollback: () => adapter.dispose() });
-		const capabilities = new CliRpcRuntimeHostCapabilities(adapter, assembly, controlled);
+		const capabilities = new CliRpcRuntimeHostCapabilities(adapter, assembly, controlled, options.bindImBridge);
 		dismissAdapterRollback();
 		dismissAssemblyRollback();
 		rollback.commit();
@@ -126,11 +128,13 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 	readonly session;
 	readonly commands;
 	private readonly cleanup = new RetryableCleanup();
+	private detachIm?: () => void;
 
 	constructor(
 		private readonly adapter: CliRpcSessionAdapter,
 		private readonly assembly: CliSessionAssembly | CliWorkerAssembly,
 		private readonly controlled: boolean,
+		private readonly bindImBridge?: CreateRpcRuntimeCapabilitiesOptions["bindImBridge"],
 	) {
 		this.profile = adapter.profile;
 		if (controlled) {
@@ -173,6 +177,11 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 				onError: input.onExtensionError,
 			});
 		await this.adapter.initialize(input);
+		if (this.bindImBridge) {
+			if (!this.assembly.worker || this.profile !== imTextProfile || !input.hostBridge)
+				throw new Error("Expected bound IM Worker");
+			this.detachIm = this.bindImBridge(input.hostBridge);
+		}
 	}
 
 	subscribe(listener: (event: unknown) => void): () => void {
@@ -186,11 +195,13 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 	}
 
 	async shutdown(): Promise<void> {
+		this.detachIm?.();
 		if (!this.assembly.worker) await this.assembly.sessionHost.shutdownExtensions();
 		await this.adapter.shutdown();
 	}
 
 	async dispose(): Promise<void> {
+		this.detachIm?.();
 		try {
 			await this.cleanup.run("Failed to dispose RPC Runtime host");
 		} catch (error) {

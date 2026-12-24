@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { promisify } from "node:util";
 import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
-import { operationDigest } from "@tengen/runtime-node/durable";
+import { createOperationHost, type DurableApproval, operationDigest } from "@tengen/runtime-node/durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
@@ -297,7 +297,7 @@ async function compileTextEntries() {
 	return entries;
 }
 
-async function loopback(createOutput = false) {
+async function loopback(createOutput: boolean | "attachment" = false) {
 	const received: string[] = [];
 	let arrive!: () => void, disconnect!: () => void;
 	const waiting = new Promise<void>((done) => {
@@ -321,13 +321,13 @@ async function loopback(createOutput = false) {
 			arrive();
 			return;
 		}
-		if (createOutput && [1, 3].includes(received.length)) {
+		if (createOutput && (received.length === 1 || (createOutput === true && received.length === 3))) {
 			const item = {
 				type: "function_call",
 				id: `fc_${requests}`,
 				call_id: `call_${requests}`,
-				name: "create_project_file",
-				arguments: JSON.stringify({ content: "CLI output" }),
+				name: createOutput === "attachment" ? "im_send_attachment" : "create_project_file",
+				arguments: JSON.stringify(createOutput === "attachment" ? {} : { content: "CLI output" }),
 				status: "completed",
 			};
 			res.writeHead(200, { "content-type": "text/event-stream" });
@@ -584,6 +584,164 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	await runtime.close();
 	await expect(other.resolveDurable(path)).rejects.toThrow();
 }, 60000);
+
+it.each(["sent", "denied", "cancel", "lost"] as const)(
+	"受管 IM 附件 %s：按原桥审批和交付，重开绝不补发",
+	async (mode) => {
+		const { baseUrl, received } = await loopback("attachment");
+		const { binding, options } = await fixture(undefined, baseUrl);
+		const entries = await compileTextEntries();
+		const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+		const bytes = Buffer.from("isolated payload");
+		const approvals: string[] = [];
+		let decide!: (allowed: boolean) => void;
+		const approved = new Promise<boolean>((resolve) => {
+			decide = resolve;
+		});
+		const decisions: DurableApproval[] = [];
+		const sent: string[] = [];
+		const trusted = {
+			executionMode: "sandbox" as const,
+			scope: binding.scope,
+			directory: binding.directory,
+			entries,
+			model,
+			leases: new Map([["family", new AbortController().signal]]),
+			resolveCredential: async () => "local-model-credential",
+			useProxy: false,
+			imText: true as const,
+			approve: async (item: DurableApproval, family: string) => {
+				approvals.push(`${family}:${item.operationId}`);
+				decisions.push(item);
+				return mode === "cancel" ? approved : mode !== "denied";
+			},
+		};
+		const attachment = { name: "report.txt", recipient: "mock:chat", bytes: Buffer.from(bytes), provision: true };
+		if (mode === "sent") {
+			await expect(startCliTextRuntime({ ...trusted, imText: undefined, imAttachment: attachment })).rejects.toThrow(
+				/approval/,
+			);
+			await expect(
+				startCliTextRuntime({ ...trusted, approve: undefined, imAttachment: attachment }),
+			).rejects.toThrow(/approval/);
+			await expect(
+				startCliTextRuntime({ ...trusted, imAttachment: { ...attachment, name: "../report.txt" } }),
+			).rejects.toThrow();
+		}
+		async function open(path?: string) {
+			const source = Buffer.from(bytes);
+			runtime = await startCliTextRuntime({
+				...trusted,
+				imAttachment: { ...attachment, bytes: source, provision: !path },
+			});
+			source.fill(0);
+			const ready = await prepareImRuntimeHost({
+				...(await options(["--enable-host-bridge", "--scenario", "im-claw", ...(path ? ["--session", path] : [])])),
+				durable: { runtime, newSessions: "durable" },
+			});
+			if (ready.kind !== "rpc") throw new Error("Expected IM RPC");
+			hosts.add(ready);
+			return ready;
+		}
+		const first = await open();
+		const path = first.session.sessionPath!;
+		const input = new PassThrough(),
+			output = new PassThrough();
+		const lines = createInterface({ input: output });
+		const frames: Record<string, unknown>[] = [];
+		lines.on("line", (line) => frames.push(JSON.parse(line)));
+		const send = (data: object) => input.write(`${JSON.stringify(data)}\n`);
+		const exited = new Promise<number>((exit, reject) => {
+			void runRpcModeWithCapabilities(first.capabilities, {
+				transport: new NodeRpcJsonlTransport(input, output),
+				exit,
+				enableHostBridge: true,
+				createRequestId: () => "request-1",
+			}).catch(reject);
+		});
+		try {
+			send({ type: "prompt", id: "prompt", message: "deliver" });
+			await expect.poll(() => received.length > 0).toBe(true);
+			expect(JSON.parse(received[0]).tools.map((t: { name: string }) => t.name)).toEqual(["im_send_attachment"]);
+			expect(received[0]).not.toMatch(/report\.txt|mock:chat|isolated payload/);
+			await expect.poll(() => approvals.length).toBe(1);
+			expect(JSON.parse(decisions[0].preview!)).toMatchObject({
+				recipient: "mock:chat",
+				name: "report.txt",
+				size: bytes.length,
+			});
+			if (mode === "cancel") {
+				send({ type: "abort", id: "cancel" });
+				await expect.poll(() => frames.some((f) => f.id === "cancel" && f.success === true)).toBe(true);
+				decide(true);
+			}
+			if (mode === "sent" || mode === "lost") {
+				await expect.poll(() => frames.filter((f) => f.type === "host_request")).toHaveLength(1);
+				const request = frames.find((f) => f.type === "host_request")!;
+				expect(request).toMatchObject({ id: "request-1", method: "send_attachment", params: { kind: "file" } });
+				const file = (request.params as { path: string }).path;
+				expect(await readFile(file)).toEqual(bytes);
+				sent.push(file);
+				if (mode === "sent")
+					send({ type: "host_response", id: request.id, success: true, data: { messageId: "sent-123" } });
+			}
+			if (mode !== "lost") await expect.poll(() => frames.some((f) => f.type === "agent_end")).toBe(true);
+			if (mode === "sent") expect(received[1]).toContain("sent-123");
+			expect(frames.filter((f) => f.type === "host_request")).toHaveLength(sent.length);
+		} finally {
+			decide(false);
+			input.end();
+			lines.close();
+			await exited;
+		}
+		await runtime!.close();
+		expect((await readdir(binding.directory)).filter((name) => name.startsWith(".im-out-"))).toEqual([]);
+		const key = decisions[0];
+		const store = createOperationHost({
+			...textBinding(trusted).scope,
+			directory: binding.directory,
+			epoch: 2,
+			currentEpoch: () => 2,
+			authorize: (item) => item.operationId === key.operationId,
+			async execute() {
+				sent.push("unexpected replay");
+				return "unexpected";
+			},
+		});
+		try {
+			const expected = {
+				operationId: key.operationId,
+				...(mode === "sent"
+					? { status: "succeeded", output: "sent-123" }
+					: { status: mode === "lost" ? "unknown" : mode === "cancel" ? "cancelled" : "failed" }),
+			};
+			expect(await store.get(key)).toEqual(expected);
+			expect(await store.start(key, {})).toEqual(expected);
+		} finally {
+			store.close();
+		}
+		if (mode === "lost") await expect(open(path)).rejects.toThrow();
+		else if (mode !== "cancel") {
+			const cold = await open(path);
+			await cold.capabilities.initialize({
+				uiContext: {} as RpcSessionInitialization["uiContext"],
+				onShutdownRequested: vi.fn(),
+				onExtensionError: vi.fn(),
+				hostBridge: {
+					async sendAttachment({ path }) {
+						sent.push(path);
+						return { messageId: "unexpected" };
+					},
+				},
+			});
+			await cold.capabilities.turn!.prompt("follow-up", { source: "rpc" });
+			if (mode === "sent") expect(received.at(-1)).toContain("sent-123");
+		}
+		expect(approvals).toHaveLength(1);
+		expect(sent).toHaveLength(mode === "denied" || mode === "cancel" ? 0 : 1);
+	},
+	60000,
+);
 
 it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件执行或降级", async () => {
 	const { baseUrl, received, waiting, disconnected } = await loopback();

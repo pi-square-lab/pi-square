@@ -316,6 +316,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"submit",
 				"operation.start",
 				"operation.present",
+				"operation.deliver",
 				"approval.request",
 				"interaction",
 				"session.command",

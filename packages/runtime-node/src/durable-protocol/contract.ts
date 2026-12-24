@@ -204,6 +204,16 @@ export const methods = {
 	// 只回调预先绑定的页面作业，不从请求选择插件、参数或宿主能力。
 	"operation.present": route("host", "control", object(operation), presented),
 	"operation.inspect": route("host", "control", object(operation), presented),
+	// 附件由控制端预绑定，禁止透传文件路径、接收者或内容。仅平台确认才能完成。
+	"operation.deliver": route(
+		"host",
+		"control",
+		object(operation),
+		Type.Union([
+			object({ operationId: id, status: Type.Union([Type.Literal("failed"), Type.Literal("unknown")]) }),
+			object({ operationId: id, status: Type.Literal("succeeded"), output: id }),
+		]),
+	),
 	"output.read": route(
 		"worker",
 		"host",

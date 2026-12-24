@@ -1,5 +1,6 @@
 import { mkdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
+import type { ImHostBridge } from "@tengen/coding-agent/rpc";
 import type { RuntimeHostSessionBackend, SessionExecutionMode } from "@tengen/runtime-core";
 import {
 	createDurableProcesses,
@@ -16,6 +17,7 @@ import {
 	readBoundDurableHistory,
 	readDurableHistory,
 } from "@tengen/runtime-pi-durable";
+import { type ImAttachment, imDelivery } from "./im-delivery.js";
 import { type CliTextOptions, textBinding } from "./text-binding.js";
 
 export interface CliDurableOptions {
@@ -39,34 +41,49 @@ export async function startCliDurableRuntime(options: CliDurableOptions) {
 
 /** 固定的文本能力装配，不从 RPC 请求中选取可执行入口、端点或凭据。 */
 export async function startCliTextRuntime(
-	options: CliTextOptions & Pick<CliDurableOptions, "approve"> & { readonly imText?: true },
+	options: CliTextOptions &
+		Pick<CliDurableOptions, "approve"> & { readonly imText?: true; readonly imAttachment?: ImAttachment },
 ) {
 	const { directory, entries, executionMode } = options;
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
 	if (options.imText && (options.projectRead || options.projectCreate))
 		throw new Error("Unsupported IM file capabilities");
-	const text = textBinding(
-		options.imText
-			? { ...options, scope: { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) } }
-			: options,
-	);
+	if (options.imAttachment !== undefined && (!options.imText || typeof options.approve !== "function"))
+		throw new Error("IM attachment requires trusted approval");
+	const delivery =
+		options.imAttachment !== undefined
+			? imDelivery(options.imAttachment, directory, options.scope.family)
+			: undefined;
+	const text = textBinding({
+		...options,
+		imDelivery: delivery,
+		scope: options.imText
+			? { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) }
+			: options.scope,
+	});
 	return launch(
 		{
 			executionMode,
 			directory,
 			scope: text.scope,
 			workerCount: options.workerCount,
-			approve: options.projectRead || options.projectCreate ? options.approve : undefined,
+			approve: options.projectRead || options.projectCreate || delivery ? options.approve : undefined,
 			resolveScope: text.resolveScope,
 			host: join(entries, "text-host.mjs"),
 			worker: join(entries, "text-worker.mjs"),
 		},
 		text,
 		options.imText,
+		delivery,
 	);
 }
 
-async function launch(options: CliDurableOptions, text?: ReturnType<typeof textBinding>, imText = false) {
+async function launch(
+	options: CliDurableOptions,
+	text?: ReturnType<typeof textBinding>,
+	imText = false,
+	delivery?: ReturnType<typeof imDelivery>,
+) {
 	const { directory, executionMode, resolveScope, approve } = options;
 	const scope = Object.freeze({ ...options.scope });
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
@@ -92,7 +109,15 @@ async function launch(options: CliDurableOptions, text?: ReturnType<typeof textB
 		hostInput: text?.hostInput,
 		leaseSignal: text?.leaseSignal,
 		interactions: {
+			...delivery?.handlers,
 			"approval.request"(item, ctx) {
+				if (
+					delivery &&
+					(item.target !== delivery.target ||
+						!ctx.connection ||
+						ctx.connection !== processes.hostConnection(ctx.family))
+				)
+					return { accepted: false };
 				if (!approve || !authorized(ctx.family, item)) return { accepted: false };
 				const id = key(ctx, item.approvalId);
 				const ttl = item.deadline - Date.now();
@@ -118,13 +143,20 @@ async function launch(options: CliDurableOptions, text?: ReturnType<typeof textB
 		let allowed = false;
 		try {
 			allowed =
-				(await approve?.(Object.freeze({ ...item }), ctx.family, signal)) === true && authorized(ctx.family, item);
+				(await approve?.(
+					Object.freeze({ ...item, ...(delivery && { preview: delivery.preview }) }),
+					ctx.family,
+					signal,
+				)) === true && authorized(ctx.family, item);
 		} catch {
 			if (!signal.aborted) console.warn("CLI approval failed; denying operation");
 		}
 		if (signal.aborted || item.deadline <= Date.now()) return;
 		try {
-			const reply = await processes.resolveApproval(item, allowed, ctx.epoch, ctx.family);
+			const resolve = (approved: boolean) => processes.resolveApproval(item, approved, ctx.epoch, ctx.family);
+			const reply = await (delivery && allowed
+				? (delivery.authorize(item, ctx, () => resolve(true)) ?? resolve(false))
+				: resolve(allowed));
 			if (!reply.accepted) console.warn("CLI approval retired");
 		} catch {
 			if (!signal.aborted) console.warn("CLI approval delivery failed");
@@ -182,6 +214,16 @@ async function launch(options: CliDurableOptions, text?: ReturnType<typeof textB
 			return {
 				catalog: mixed.catalog,
 				matchesModel: text?.matches,
+				captureImBridge: delivery
+					? () => {
+							const connection = processes.hostConnection(scope.family);
+							return (bridge: ImHostBridge) => {
+								if (!connection || connection !== processes.hostConnection(scope.family))
+									throw new Error("Retired IM connection");
+								return delivery.bind(bridge, connection);
+							};
+						}
+					: undefined,
 				imText,
 				resolveDurable: mixed.resolveDurable,
 				bind(backend: RuntimeHostSessionBackend) {

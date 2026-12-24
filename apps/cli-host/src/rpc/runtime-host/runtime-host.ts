@@ -224,6 +224,7 @@ async function prepareRuntimeHost(
 		backend,
 		htmlExporter: options.htmlExporter,
 		controlled: !!mixed,
+		bindImBridge: mixed?.captureImBridge?.(),
 	});
 	return {
 		kind: "rpc",

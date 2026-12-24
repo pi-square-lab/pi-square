@@ -267,7 +267,7 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 			throw new Error(`RPC profile ${this.profile.id} requires a host bridge`);
 		}
 		this.initialized = true;
-		// 受管 IM 仍要求桥握手，但当前 Worker 没有附件授权，不能在父进程注册本机文件工具。
+		// 受管 IM 仍要求握手；获批的固定附件经独立 Host 调度，不在父进程注册通用文件工具。
 		if (!input.hostBridge || this.textOnlyBridge) return;
 		const registration = this.createHostToolRegistration(input.hostBridge);
 		this.runtime.tools.registerTool(registration);

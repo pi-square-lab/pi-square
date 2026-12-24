@@ -85,6 +85,10 @@
 
 [Host 单机](../../../packages/runtime-node/src/durable-operations/host.test.ts)与[进程竞争和退出](../../../packages/runtime-node/src/durable-operations/recovery.test.ts)共 2 文件 30 项。原第 155、210、243 行分别是审批期间取消仍派发、删除整个收据目录后派发两次、查询挂起不释放。请求级超时原第 231、248 行未结束；补测后通过。套件间有交集，不相加。
 
+### 受管 IM 附件交付
+
+[私有协议](../../../packages/runtime-node/src/durable-protocol/contract.ts)增加 Host → 控制端 `operation.deliver`，只传原 `operationId/taskId/callId/target/digest`。这是按需协商的独立能力，不赋予页面工具或外部路径访问权。控制端绑定原连接和附件快照，消费与原键一致且已经 Host 确认的一次批准；外部 `host_request.id` 仅匹配当前反向 RPC。成功响应只含原操作 ID、`succeeded` 与短消息 ID；派发后无法核实则 `unknown`。查询和重提复用原物理收据，不重新发送。详见[实测](10-m3-evidence.md#受管-im-附件交付)。
+
 ### 原插件与混合批次
 
 - [原包联合流程](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)以真实 `remotion-renderer` 注册原激活代次，宿主保持原 Handler 租约；不持租约时真实贡献服务拒绝调用。首帧验证附件标记，`tool_search` 后才显露 `render_remotion_video`。Worker 通过私有 IPC 请求 `operation.start`，Host 经控制端回环审批后才调用原 handler。媒体作业已受理、Pi 持久挂起后进程退出 77。新 Worker 从原库读取附件记录，首次查询仍在运行，重订后第二次查询才允许原 handler 完成。模型收到的唯一匹配项必须是原调用、原操作 ID、成功摘要及最后一条消息。记录 3 次模型请求、1 次审批、1 次受理、1 次产物交付、1 条渲染工具结果。

@@ -161,6 +161,10 @@ const descriptor = z
 		revision: id,
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
+		imTarget: z
+			.string()
+			.regex(/^im:attachment:[a-f0-9]{64}$/)
+			.optional(),
 		mcpTarget: mcpDeclaration.shape.target.optional(),
 		mcpName: id.optional(),
 		mcpDigest: z
@@ -196,6 +200,13 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.imTarget ||
+				(d.families.length === 1 &&
+					!d.instructionDigest &&
+					!d.knowledgeDigest &&
+					!d.fileHookDigest &&
+					!d.createTargets.length &&
+					!d.readTargets.length)) &&
 			((!d.mcpTarget && !d.mcpDigest && !d.mcpName) ||
 				(!!d.desktopText && !!d.mcpTarget && !!d.mcpName && !!d.mcpDigest)) &&
 			(!d.desktopText ||
@@ -252,6 +263,7 @@ export function textBinding(
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
 		readonly desktopMcp?: McpGrant;
+		readonly imDelivery?: { target: string; provision: boolean };
 	},
 	batchInstructions?: string,
 	skill?: Readonly<z.infer<typeof skillPrompt>>,
@@ -275,6 +287,15 @@ export function textBinding(
 			knowledge)
 	)
 		throw new Error("Invalid desktop text binding");
+	const im = options.imDelivery;
+	if (
+		im &&
+		(options.singleDispatch ||
+			submit ||
+			options.leases.size !== 1 ||
+			(options.workerCount !== undefined && options.workerCount !== 1))
+	)
+		throw new Error("Invalid IM attachment binding");
 	const mcp = options.desktopMcp && mcpGrant.parse(options.desktopMcp);
 	if (mcp && !desktopInstructions) throw new Error("Expected a desktop MCP binding");
 	const declaration = mcp && declareMcp(mcp);
@@ -391,6 +412,7 @@ export function textBinding(
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
+		...(im ? [im.target] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
 		...(knowledgeDigest ? [knowledgeDigest] : []),
@@ -403,6 +425,7 @@ export function textBinding(
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
+		imTarget: im?.target,
 		mcpTarget: declaration?.target,
 		mcpName: declaration && mcpName(declaration),
 		mcpDigest,
@@ -476,6 +499,7 @@ export function textBinding(
 					baseUrl,
 					apiKey,
 					knowledge: plan,
+					imProvision: im?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
@@ -545,6 +569,7 @@ function project(d: z.infer<typeof descriptor>) {
 		directory,
 		model,
 		readTargets: d.readTargets,
+		...(d.imTarget && { imTarget: d.imTarget }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
@@ -620,6 +645,22 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	async function unavailable(): Promise<never> {
 		throw new Error("Direct file access unavailable");
 	}
+	if (binding?.imTarget) {
+		const name = "im_send_attachment";
+		tools.set(name, {
+			target: binding.imTarget,
+			definition: {
+				name,
+				label: "Send IM attachment",
+				description:
+					"Send the single owner-selected attachment to this chat after approval. Do not supply a path or recipient.",
+				inputSchema: Type.Object({}, { additionalProperties: false }),
+				execute: unavailable,
+			},
+			accepts: (input) =>
+				!!input && typeof input === "object" && !Array.isArray(input) && Object.keys(input).length === 0,
+		});
+	}
 	for (const [index, target] of (binding?.readTargets ?? []).entries()) {
 		const name = inputTool(index);
 		tools.set(name, {
@@ -660,6 +701,7 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 export function assertTextContext(context: Context, binding?: ReturnType<typeof textScope>, knowledgeGuide?: string) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
+		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.mcpName && name === binding.mcpName) ||
 		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||
 		(!!deferred && name === deferred.search) ||

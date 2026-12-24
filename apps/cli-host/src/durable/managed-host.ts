@@ -5,6 +5,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedFiles } from "./managed-files.js";
+import { managedIm } from "./managed-im.js";
 import { managedKnowledge } from "./managed-knowledge.js";
 import { managedMcp } from "./managed-mcp.js";
 import { managedScope } from "./managed-scope.js";
@@ -16,6 +17,7 @@ import { assertTextContext, fileHookGrant, projectInputs, projectOutputs, textSc
 const inputSchema = z.strictObject({
 	singleDispatch: z.literal(true).optional(),
 	knowledge: knowledgePlan.optional(),
+	imProvision: z.boolean().optional(),
 	mcp: mcpGrant.optional(),
 	submit: submitBinding.optional(),
 	toolHooks: fileHookGrant.optional(),
@@ -140,11 +142,24 @@ async function serve(
 				input.toolHooks))
 	)
 		throw new Error("Invalid MCP scope");
+	if (
+		!!text?.imTarget !== (input.imProvision !== undefined) ||
+		(text?.imTarget &&
+			(input.projectRead ||
+				input.projectCreate ||
+				input.submit ||
+				input.toolHooks ||
+				input.singleDispatch ||
+				input.headers))
+	)
+		throw new Error("Invalid IM capabilities");
 	const project =
 		text &&
-		(input.mcp
-			? await managedMcp(text, input.mcp)
-			: managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks));
+		(input.imProvision !== undefined
+			? await managedIm(text, input.imProvision)
+			: input.mcp
+				? await managedMcp(text, input.mcp)
+				: managedFiles(text, input.projectRead, input.projectCreate, input.toolHooks));
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
 	const transport = network.fetchFor(model.provider);
@@ -156,7 +171,7 @@ async function serve(
 			const hook = hooks?.attach(epoch, control, session);
 			// 窗口与 Batch 都带工作模式指令，但仅无工具的项目窗口允许 Scheduler 领取单轮。
 			const turn =
-				text && (!text.instructionDigest || (text.desktopText && !project))
+				text && !text.imTarget && (!text.instructionDigest || (text.desktopText && !project))
 					? managedTurn(control, session.revision, hook)
 					: undefined;
 			const files = knowledge

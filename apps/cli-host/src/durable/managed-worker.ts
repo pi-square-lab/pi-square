@@ -157,7 +157,7 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest || !!text?.mcpTarget,
+					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest || !!text?.mcpTarget || !!text?.imTarget,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
@@ -217,7 +217,7 @@ function serve(
 									target,
 									description: definition.description,
 									parameters: definition.inputSchema,
-									stopTurnOnCancel: text?.fileHookTool === definition.name,
+									stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
 								})),
 								start: (key, input) =>
 									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
@@ -232,6 +232,8 @@ function serve(
 					model: runtime,
 					product: {
 						acceptsPrompt(input) {
+							if (text?.imTarget)
+								return Object.keys(input).every((k) => k === "text" || k === "messageId") ? "direct" : false;
 							if (knowledge)
 								return input.messageId === scope.family &&
 									input.modelKey === `${model.provider}/${model.id}` &&
