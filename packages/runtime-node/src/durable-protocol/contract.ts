@@ -100,8 +100,13 @@ export const methods = {
 	"session.view": route(
 		"control",
 		"worker",
-		object({ offset: position, revision }),
-		object({ revision: position, total: position, data: Type.String({ maxLength: 65536 }) }),
+		object({ offset: position, revision, start: Type.Optional(positive) }),
+		object({
+			revision: position,
+			total: position,
+			data: Type.String({ maxLength: 65536 }),
+			segment: Type.Optional(object({ start: position, end: positive, count: positive })),
+		}),
 	),
 	"session.release": route("control", "worker", empty, accepted),
 	"session.cancelWait": route("control", "worker", object({ id }), accepted),

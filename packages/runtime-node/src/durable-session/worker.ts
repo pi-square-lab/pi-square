@@ -1,6 +1,6 @@
 import type { RuntimeHostSessionAssembly, RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
-import { dto, type Peer, prompt, type Scope, type SessionCommand, snapshot, viewLimit } from "./wire.js";
+import { dto, type Peer, prompt, type Scope, type SessionCommand, viewPages } from "./wire.js";
 
 export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, publish: Peer["publish"]) {
 	let assembly: RuntimeHostSessionAssembly | undefined;
@@ -14,9 +14,7 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 	let previous: { position: number; body: ReturnType<typeof dto> }[] = [];
 	let discardedThrough = 0;
 	const edges = new Map<string, { position: number; body: ReturnType<typeof dto> }>();
-	let revision = 0;
-	let page = "";
-	let previousEntries: ReturnType<typeof snapshot>["entries"] | undefined;
+	let readView = viewPages();
 	const waits = new Map<string, AbortController>();
 	function current() {
 		if (!assembly || closing || retired) throw new Error("Worker unavailable");
@@ -93,8 +91,7 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 			await assembly?.lifecycle.dispose();
 			unsubscribe?.();
 			assembly = undefined;
-			page = "";
-			previousEntries = undefined;
+			readView = viewPages();
 			await backend.dispose?.();
 		})().catch((error) => {
 			closing = undefined;
@@ -175,18 +172,7 @@ export function workerPorts(scope: Scope, backend: RuntimeHostSessionBackend, pu
 			};
 		},
 		"session.view"(request) {
-			const session = current();
-			if (request.offset === 0) {
-				const next = snapshot(session, request.revision === revision ? previousEntries : undefined);
-				previousEntries = next.entries;
-				page = next.data;
-				++revision;
-				if (page.length > viewLimit) {
-					page = "";
-					throw new Error("Worker view too large");
-				}
-			} else if (request.revision !== revision || request.offset >= page.length) throw new Error("Stale view");
-			return { revision, total: page.length, data: page.slice(request.offset, request.offset + 16384) };
+			return readView(current(), request);
 		},
 		async "session.command"(cmd, context) {
 			return { value: dto((await run(cmd, context)) ?? null) };

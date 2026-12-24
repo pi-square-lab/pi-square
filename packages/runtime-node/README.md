@@ -76,7 +76,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各限 16 MiB。撤回和清空成功回执按原交换身份最多 4 MiB；宿主应在入队和移除前保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
 
-同步历史视图首次全量、同版只传不可变前缀之后的增量；并非任意大附件或稀疏长历史协议。示例见[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
+同步历史视图首次仍取全量，同代只传不可变前缀之后的增量。`session.view` 单页最多 16384 个 UTF-16 码元；大历史按条目分段，目标 512 Ki 码元，单段最多 16 Mi 码元，本次同步合计最多 64 Mi 码元、共用 30 秒请求预算。控制端核实同一修订与连续位置，收齐后才替换整份视图。小视图保持原信封，大视图须配套更新 Worker 和控制端；不支持把旧控制端和新 Worker 混用。不是稀疏首屏，也不扩大模型上下文、文件、事件或提示词预算。见[跨进程长历史测试](test/durable-lease.test.ts)和[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 
 `createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。`newSessions` 可为固定后端或同步受信选择函数；仅在新建时使用，跨异步检查发生变化即拒绝。传入进程组的 `activeFamilies`，避免对已持锁族开启另一连接。显式提供 `onUnavailable` 时，无法核实全部归属可按精确路径只读展示其他已验证行；`isOwnershipComplete()`、`access` 和默认写级 `resolveDurable` 仍拒绝把未知当作不存在。`resolveDurable(path, { readOnly: true })` 仅供展示，不授权写入。`.session-admission-<摘要>` 只保护新建，丢失回执时保留，不按过期时间接管。见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
 

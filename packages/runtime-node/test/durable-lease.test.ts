@@ -6,9 +6,9 @@ import { expect, it, onTestFinished } from "vitest";
 import { createDurableProcesses, createMixedSessionDirectory, type DurableProcessScope } from "../src/durable.js";
 import { leaseEntry, scopeFor } from "./support/durable-lease-child.js";
 
-async function fixture() {
+async function fixture(mode?: "large-view") {
 	const cwd = mkdtempSync(join(import.meta.dirname, ".lease-"));
-	const entry = { entry: leaseEntry, args: () => [cwd] };
+	const entry = { entry: leaseEntry, args: () => (mode ? [cwd, mode] : [cwd]) };
 	const signals = new Map<string, AbortController>();
 	function renew(family = "first") {
 		const controller = new AbortController();
@@ -55,6 +55,26 @@ async function fixture() {
 		seen: (action: string) => existsSync(join(cwd, `first-${action}`)),
 	};
 }
+
+it("真实子进程重开超过原视图上限的历史，可读取尾页、续问并撤销", async () => {
+	const { first, group, runtime, config } = await fixture("large-view");
+	const initial = await runtime.createConversation(config("first"));
+	const sessionPath = initial.sessionPath!;
+	expect(initial.readHistory()).toHaveLength(72);
+	await runtime.disposeSession("first");
+	const reopened = await runtime.createConversation({ ...config("first"), sessionPath });
+	const history = reopened.readHistory();
+	expect(history).toHaveLength(72);
+	expect(history[0]).toMatchObject({ message: { content: `0:${"长🌊".repeat(87500)}` } });
+	const live = group.activeFamilies()[0];
+	expect(live.read("first", 2)).toEqual(history.slice(-2));
+	expect((await reopened.prompt("continue")).status).toBe("completed");
+	first.abort();
+	expect(() => live.read("first", 2)).toThrow();
+	expect(() => reopened.readHistory()).toThrow();
+	await runtime.close();
+	await group.close();
+}, 45000);
 
 it("已撤权的绑定不挂接，挂接在途撤权可回收，重开后原信号不再影响同 ID", async () => {
 	const { first, renew, group, config, seen, requests, cwd } = await fixture();

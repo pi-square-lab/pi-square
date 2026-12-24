@@ -48,7 +48,7 @@ async function connect(handlers: DurableHandlers) {
 }
 
 // 使用最小回环会话提供其余端口，实际历史经 workerPorts 生成快照并按协议分片到控制端。
-async function fixture(rejectFirstRelease = false) {
+async function fixture(rejectFirstRelease = false, initial = Array.from({ length: 5000 }, (_, i) => message(i))) {
 	const source = await connect({
 		open: () => ({ sessionId: "s", position: 0 }),
 		observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: "s", edges: [] } }),
@@ -66,15 +66,12 @@ async function fixture(rejectFirstRelease = false) {
 		"session.release": () => ({ accepted: true }),
 	});
 	let reads = 0;
-	const entries = new Proxy(
-		Array.from({ length: 5000 }, (_, i) => message(i)),
-		{
-			get(target, key, receiver) {
-				if (typeof key === "string" && /^\d+$/.test(key)) reads++;
-				return Reflect.get(target, key, receiver);
-			},
+	const entries = new Proxy(initial, {
+		get(target, key, receiver) {
+			if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+			return Reflect.get(target, key, receiver);
 		},
-	);
+	});
 	let document: ConversationDocument = { ...empty, entries, activeLeafId: entries.at(-1)!.id };
 	let busy = false;
 	const backend = {
@@ -120,6 +117,61 @@ async function fixture(rejectFirstRelease = false) {
 		entries,
 	};
 }
+
+it("大历史冷开分段保留超帧正文和顺序，追加时只替换尾部", async () => {
+	const text = "A🌊".repeat(128 * 1024);
+	const original = Array.from({ length: 46 }, (_, i) => message(i, `${i}:${text}`));
+	const { session, ports, refresh, update } = await fixture(false, original);
+	const view = session.conversationView!.readDocument();
+	expect(view.entries).toEqual(original);
+	update([...original, message(46, "追加")]);
+	await refresh();
+	expect(session.conversationView!.readDocument().entries[0] === view.entries[0]).toBe(true);
+	expect(ports.activeFamily()!.read("s", 2)).toMatchObject([
+		{ message: { content: `45:${text}` } },
+		{ message: { content: "追加" } },
+	]);
+	expect(session.historyReader.readHistory()).toHaveLength(47);
+}, 30000);
+
+it.each(["revision", "start", "count", "missing", "short"])("跨段 %s 不一致不能交付部分历史", async (fault) => {
+	const header = {
+		path: "file",
+		document: empty,
+		state: { messageCount: 2 },
+		busy: false,
+		queue: { entries: [], paused: false },
+	};
+	let released = false;
+	await expect(
+		connect({
+			open: () => ({ sessionId: "s", position: 0 }),
+			observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: "s", edges: [] } }),
+			"session.view"({ start }) {
+				const data = JSON.stringify(!start ? [header, [message(0)]] : fault === "short" ? [] : [message(1)]);
+				return {
+					data,
+					total: data.length,
+					revision: start && fault === "revision" ? 2 : 1,
+					...(start && fault === "missing"
+						? {}
+						: {
+								segment: {
+									start: start && fault !== "start" ? start : 0,
+									end: start ? 2 : 1,
+									count: start && fault === "count" ? 3 : 2,
+								},
+							}),
+				};
+			},
+			"session.release"() {
+				released = true;
+				return { accepted: true };
+			},
+		}),
+	).rejects.toThrow(/Worker/);
+	expect(released).toBe(true);
+});
 
 it("五千条历史未变时反复更新执行状态和读取尾页，不再扫描或复制原前缀", async () => {
 	const { session, ports, reads, refresh } = await fixture();

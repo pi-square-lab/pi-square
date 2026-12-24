@@ -8,7 +8,7 @@ import type {
 	RuntimeTurnPrompt,
 } from "@tengen/runtime-core";
 import type { DurableCatalogRow } from "../durable-catalog/index.js";
-import type { createDurablePeer, DurableJson, DurableParams } from "../durable-protocol/index.js";
+import type { createDurablePeer, DurableJson, DurableParams, DurableReply } from "../durable-protocol/index.js";
 
 export type Peer = ReturnType<typeof createDurablePeer>;
 export type SessionCommand = DurableParams<"session.command">;
@@ -80,7 +80,7 @@ export interface View {
 	turnId?: string;
 }
 
-export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationDocument["entries"]) {
+function snapshot(assembly: RuntimeHostSessionAssembly, previous?: ConversationDocument["entries"]) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
 	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
 		throw new Error("Invalid Worker ports");
@@ -97,7 +97,7 @@ export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: Conver
 	const view: View = {
 		path: lifecycle.sessionPath,
 		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
-		document: prefix ? { ...document, entries: entries.slice(prefix) } : document,
+		document: { ...document, entries: [] },
 		queue: queueController.readQueueState(),
 		busy: executionController.isBusy(),
 		compaction: assembly.contextController?.readState(),
@@ -118,30 +118,166 @@ export function snapshot(assembly: RuntimeHostSessionAssembly, previous?: Conver
 			},
 		},
 	};
-	return { data: JSON.stringify(dto({ ...view, prefix })), entries };
+	// 元数据只在首段出现。冻结的是原不可变条目引用，不跨段再次读取活动文档。
+	const count = entries.length - prefix;
+	function encode(start: number) {
+		const parts: DurableJson[] = [];
+		let length = 2;
+		let end = start;
+		while (end < count && length < segmentTarget) {
+			const item = dto(entries[prefix + end]);
+			const next = length + JSON.stringify(item).length + (parts.length ? 1 : 0);
+			if (next > viewLimit) break;
+			parts.push(item);
+			length = next;
+			end++;
+		}
+		if (!start && end === count) {
+			// 小视图沿用原信封，空增量也不会访问任何历史条目。
+			const header = dto({ ...view, prefix });
+			if (!record(header) || !record(header.document)) throw new Error("Invalid Worker header");
+			header.document.entries = parts;
+			return { data: JSON.stringify(header), segment: undefined };
+		}
+		if (end === start) throw new Error("Worker entry too large");
+		const chunk = start ? parts : [dto({ ...view, prefix }), parts];
+		return { data: JSON.stringify(chunk), segment: { start, end, count } };
+	}
+	return { entries, encode };
 }
 
-export const viewLimit = 16 * 1024 * 1024;
+const segmentTarget = 512 * 1024;
+const viewLimit = 16 * 1024 * 1024;
+const transferLimit = 4 * viewLimit;
+export function viewPages() {
+	let revision = 0;
+	let source: ReturnType<typeof snapshot> | undefined;
+	let page: ReturnType<NonNullable<typeof source>["encode"]> | undefined;
+	let previousEntries: ConversationDocument["entries"] | undefined;
+	let offset = 0,
+		transferred = 0;
+	let complete = false;
+	return (session: RuntimeHostSessionAssembly, request: DurableParams<"session.view">) => {
+		const start = request.start ?? 0;
+		if (!start && !request.offset) {
+			const prior = complete && request.revision === revision ? previousEntries : undefined;
+			previousEntries = undefined;
+			revision++;
+			complete = false;
+			offset = 0;
+			transferred = 0;
+			page = undefined;
+			source = snapshot(session, prior);
+			page = source.encode(0);
+		} else {
+			if (!source || !page || complete || request.revision !== revision) throw new Error("Stale view");
+			if (request.offset === 0) {
+				if (!page.segment || start !== page.segment.end || offset !== page.data.length)
+					throw new Error("Invalid view continuation");
+				page = source.encode(start);
+				offset = 0;
+			}
+		}
+		const { data, segment } = page;
+		if (
+			start !== (segment?.start ?? 0) ||
+			offset !== request.offset ||
+			offset >= data.length ||
+			data.length > viewLimit ||
+			transferred + data.length > transferLimit
+		)
+			throw new Error("Invalid view range");
+		const result = {
+			revision,
+			total: data.length,
+			data: data.slice(offset, offset + 16384),
+			...(segment && { segment }),
+		};
+		offset += result.data.length;
+		if (offset === data.length) {
+			transferred += data.length;
+			complete = !segment || segment.end === segment.count;
+			if (complete) {
+				previousEntries = source.entries;
+				source = undefined;
+				page = undefined;
+			}
+		}
+		return result;
+	};
+}
+
 export async function fetchView(peer: Peer, family: string, previous?: { revision: number; view: View }) {
 	let revision: number | undefined;
-	let data = "";
+	let view: unknown;
+	let start = 0,
+		transferred = 0;
+	let count: number | undefined;
+	const entries: unknown[] = [];
+	const deadline = Date.now() + 30000;
 	for (;;) {
-		const page = await peer.request("session.view", {
-			offset: data.length,
-			...(revision === undefined ? (previous ? { revision: previous.revision } : {}) : { revision }),
-		});
+		let data = "";
+		let first: DurableReply<"session.view"> | undefined;
+		for (;;) {
+			const page: DurableReply<"session.view"> = await peer.request(
+				"session.view",
+				{
+					offset: data.length,
+					...(start && { start }),
+					...(revision === undefined ? (previous ? { revision: previous.revision } : {}) : { revision }),
+				},
+				{ deadline },
+			);
+			first ??= page;
+			if (
+				(revision !== undefined && revision !== page.revision) ||
+				first.total !== page.total ||
+				!isDeepStrictEqual(first.segment, page.segment) ||
+				!page.data ||
+				page.total > viewLimit ||
+				transferred + page.total > transferLimit ||
+				data.length + page.data.length > page.total
+			)
+				throw new Error("Invalid Worker page");
+			revision = page.revision;
+			data += page.data;
+			if (data.length === page.total) break;
+		}
+		transferred += data.length;
+		const segment = first.segment;
+		const parsed: unknown = JSON.parse(data);
+		if (!segment) {
+			if (start) throw new Error("Missing Worker segment");
+			view = parsed;
+			break;
+		}
+		count ??= segment.count;
 		if (
-			(revision !== undefined && revision !== page.revision) ||
-			!page.data ||
-			page.total > viewLimit ||
-			data.length + page.data.length > page.total
+			segment.count !== count ||
+			segment.start !== start ||
+			segment.end <= start ||
+			segment.end > count ||
+			!Array.isArray(parsed)
 		)
-			throw new Error("Invalid Worker page");
-		revision = page.revision;
-		data += page.data;
-		if (data.length === page.total) break;
+			throw new Error("Invalid Worker segment");
+		if (!start) {
+			if (
+				parsed.length !== 2 ||
+				!record(parsed[0]) ||
+				!record(parsed[0].document) ||
+				!Array.isArray(parsed[0].document.entries) ||
+				parsed[0].document.entries.length
+			)
+				throw new Error("Invalid Worker header");
+			view = parsed[0];
+			parsed[0].document.entries = entries;
+		}
+		const items = start ? parsed : parsed[1];
+		if (!Array.isArray(items) || items.length !== segment.end - start) throw new Error("Incomplete Worker segment");
+		for (const item of items) entries.push(item);
+		start = segment.end;
+		if (start === count) break;
 	}
-	const view: unknown = JSON.parse(data);
 	if (
 		!record(view) ||
 		typeof view.path !== "string" ||

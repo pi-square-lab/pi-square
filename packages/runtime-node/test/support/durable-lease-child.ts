@@ -96,6 +96,18 @@ if (import.meta.main) {
 				const path = rootId === family ? familyPath : join(cwd, "branch");
 				let db: DatabaseSync | undefined;
 				const stream = transport.bind(host);
+				const document = createEmptyConversationDocument({ sessionId: family, createdAt: 1 });
+				const entries =
+					process.argv[3] === "large-view"
+						? Array.from({ length: 72 }, (_, index) => ({
+								type: "message" as const,
+								id: `message-${index}`,
+								parentId: index ? `message-${index - 1}` : null,
+								timestamp: new Date(index).toISOString(),
+								message: { role: "user", timestamp: index, content: `${index}:${"长🌊".repeat(87500)}` },
+							}))
+						: document.entries;
+				const history = { ...document, entries, activeLeafId: entries.at(-1)?.id ?? document.activeLeafId };
 				let emit: ((event: SessionEvent) => void) | undefined;
 				const assembly = {
 					lifecycle: {
@@ -132,7 +144,7 @@ if (import.meta.main) {
 						resolveApiKey: unavailable,
 					},
 					conversationView: {
-						readDocument: () => createEmptyConversationDocument({ sessionId: family, createdAt: 1 }),
+						readDocument: () => history,
 					},
 					familyRows: () => [
 						{
@@ -186,7 +198,7 @@ if (import.meta.main) {
 						stateReader: {
 							readMessages: () => [],
 							readState: () => ({
-								messageCount: 0,
+								messageCount: entries.length,
 								thinkingLevel: "off",
 								isStreaming: false,
 								contextPercent: null,
