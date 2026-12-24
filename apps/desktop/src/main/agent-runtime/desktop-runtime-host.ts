@@ -44,17 +44,21 @@ export class DesktopRuntimeHost extends RuntimeHost {
 
 	private readonly project?: ReturnType<typeof bindDesktopDurableProject>;
 	readonly knowledgeRecords?: DesktopDurableProject["knowledgeRecords"];
+	readonly batchRecords?: DesktopDurableProject["batchRecords"];
 	readonly managedAutomationOnly: boolean;
 	constructor({ decoratePromptRequest, durable, ...options }: DesktopRuntimeHostOptions) {
 		const project = durable && bindDesktopDurableProject(durable, options);
 		super(project?.options ?? options);
 		this.project = project;
 		this.knowledgeRecords = durable?.knowledgeRecords;
+		this.batchRecords = durable?.batchRecords;
 		this.managedAutomationOnly = !!durable?.desktopText;
 		this.decoratePromptRequest = decoratePromptRequest;
 	}
 
 	override async createSession(config: SessionConfig = {}) {
+		if (config.sessionPath && this.batchRecords?.owns(config.sessionPath))
+			throw new Error(mainT("runtime.batchReadOnly"));
 		if (config.sessionPath && this.knowledgeRecords?.owns(config.sessionPath))
 			throw new Error(mainT("runtime.knowledgeReadOnly"));
 		// RuntimeHost 可能按路径合并 pending/active 请求；后端校验无法拦截这两种复用。

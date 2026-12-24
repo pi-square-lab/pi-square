@@ -78,6 +78,7 @@ interface ExecutingTask {
 	startedAt: number;
 	modelKey: string | undefined;
 	runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "readManagedBatchOutputs">>;
+	disableNotifications: boolean;
 }
 
 const executingTasks = new Map<string, ExecutingTask>();
@@ -112,7 +113,13 @@ let shutdownPromise: Promise<void> | undefined;
 export type BatchTaskResume = { readonly kind: "prompt"; readonly text: string } | { readonly kind: "after-failure" };
 
 /** 共享宿主只借用；独占工厂仅在获得调度槽后创建实例，关闭责任随实例移交。 */
-export type BatchRuntime = RuntimeHost | { createDedicated(): DesktopRuntimeHost };
+export type BatchRuntime =
+	| RuntimeHost
+	| {
+			createDedicated(): DesktopRuntimeHost | Promise<DesktopRuntimeHost>;
+			readonly preserveOnStop?: true;
+			readonly disableNotifications?: true;
+	  };
 
 type PendingJob = {
 	project: BatchProject;
@@ -548,7 +555,7 @@ async function finalizeTask(executing: ExecutingTask, outcomeReceipt?: RuntimeTu
 	// 受管原子写失败由外层发布唯一失败回执，不能先给订阅者一个虚假的成功。
 	emitBatchTaskEvent(terminal);
 
-	if (outcome) {
+	if (outcome && !executing.disableNotifications) {
 		await maybeNotifyTaskFinished(projectId, taskId, outcome, capturedStartedAt, now, capturedModelKey);
 	}
 }
@@ -587,7 +594,8 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 				Pick<DesktopRuntimeHost, "resolveManagedSession" | "assertManagedBatchSelection" | "resolveBatchDirectory">
 			>;
 		if ("createDedicated" in job.runtime) {
-			active.owned = job.runtime.createDedicated();
+			active.owned = await job.runtime.createDedicated();
+			if (cancelled()) return;
 			runtime = active.owned;
 		} else runtime = job.runtime;
 		const parent = join(project.id, ".tengen", "sessions");
@@ -653,6 +661,7 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 			taskId: task.id,
 			cwd: task.cwd,
 			artifactPatterns: project.artifactPatterns,
+			disableNotifications: "createDedicated" in job.runtime && !!job.runtime.disableNotifications,
 			sessionId,
 			sessionPath,
 			executionMode: mode,
@@ -764,14 +773,15 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 		const capturedModelKey = executing?.modelKey ?? project.modelKey;
 		executingTasks.delete(task.id);
 		emitBatchTaskEvent({ type: "task.failed", projectId: project.id, taskId: task.id, error: errorMessage });
-		await maybeNotifyTaskFinished(
-			project.id,
-			task.id,
-			{ kind: "failed", error: errorMessage },
-			capturedStartedAt,
-			failedAt,
-			capturedModelKey,
-		);
+		if (!("createDedicated" in job.runtime && job.runtime.disableNotifications))
+			await maybeNotifyTaskFinished(
+				project.id,
+				task.id,
+				{ kind: "failed", error: errorMessage },
+				capturedStartedAt,
+				failedAt,
+				capturedModelKey,
+			);
 	}
 }
 

@@ -235,6 +235,20 @@ export function useSessionOpener(): SessionOpenerController {
 	const openSession = useCallback(
 		async (cwd: string, sessionPath?: string, executionMode?: SessionExecutionMode, options?: OpenSessionOptions) => {
 			const isExistingSessionOpen = sessionPath !== undefined;
+			// 独占批次只有原任务队列可以恢复写者。路径只决定导航，访问权由主进程再次核验。
+			if (sessionPath?.endsWith(".pi/session.sqlite") || sessionPath?.endsWith(".pi\\session.sqlite")) {
+				if (
+					batchProjectsRef.current.some((project) =>
+						project.tasks.some((task) => task.sessionPath === sessionPath),
+					)
+				) {
+					if (options?.navigate !== false) {
+						detachSession();
+						await navigate({ to: "/viewer/$path", params: { path: encodeURIComponent(sessionPath) } });
+					}
+					return;
+				}
+			}
 			const interactionId =
 				options?.interactionId ??
 				(isExistingSessionOpen ? perfSessionSwitchBegin("existing-session-open") : undefined);
@@ -846,6 +860,7 @@ export function useSessionOpener(): SessionOpenerController {
 			setPendingSessionCreation,
 			setPendingSessionOpen,
 			navigate,
+			detachSession,
 			loadSessions,
 			ensureLocalSession,
 			setLastActiveSession,

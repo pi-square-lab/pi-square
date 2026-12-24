@@ -156,6 +156,7 @@ export class DesktopConversationService {
 					| "allowsManagedTextInteraction"
 					| "selectManagedDesktopSession"
 					| "knowledgeRecords"
+					| "batchRecords"
 				>
 			>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
@@ -351,6 +352,8 @@ export class DesktopConversationService {
 		executionMode: "sandbox" | "full-access" | undefined,
 		source: DesktopConversationSource,
 	): Promise<DesktopConversationSession> {
+		if (this.runtime.batchRecords?.owns(sessionPath))
+			throw new DesktopConversationError("SESSION_READ_ONLY", mainT("runtime.batchReadOnly"));
 		if (this.knowledgeRecords?.owns(sessionPath))
 			throw new DesktopConversationError("SESSION_READ_ONLY", mainT("runtime.knowledgeReadOnly"));
 		const managed =
@@ -487,6 +490,12 @@ export class DesktopConversationService {
 		return registered() ? access : undefined;
 	}
 
+	readOnlyRecordsFor(path: string) {
+		const batch = this.runtime.batchRecords;
+		if (batch?.owns(path)) return batch;
+		return this.knowledgeRecords?.owns(path) ? this.knowledgeRecords : undefined;
+	}
+
 	get knowledgeRecords() {
 		return this.runtime.knowledgeRecords;
 	}
@@ -500,18 +509,20 @@ export class DesktopConversationService {
 		if ((!isSshProjectUri(cwd) && !isAbsolute(cwd)) || !isAbsolute(sessionPath)) return;
 		const project = normalizeProjectCwd(cwd, resolve);
 		const path = resolve(sessionPath);
-		const records = this.knowledgeRecords;
-		if (records?.owns(path)) {
+		const records = this.readOnlyRecordsFor(path);
+		if (records) {
+			if (path !== sessionPath || expectedAgentId !== undefined || !(await this.isUserSession(path))) return;
+			const knowledge = this.knowledgeRecords;
 			if (
-				path !== sessionPath ||
-				project !== records.cwd ||
-				expectedAgentId !== undefined ||
-				resolveSessionDirForCwd(project) !== records.root ||
-				!(await this.isUserSession(path))
+				knowledge &&
+				records === knowledge &&
+				(project !== knowledge.cwd || resolveSessionDirForCwd(project) !== knowledge.root)
 			)
 				return;
 			const row = await records.lookup(path);
-			return row && (expectedManagedId === undefined || expectedManagedId === row.id) ? historyOnly : undefined;
+			return row && row.cwd === project && (expectedManagedId === undefined || expectedManagedId === row.id)
+				? historyOnly
+				: undefined;
 		}
 		const managed = !path.endsWith(".jsonl") ? await this.runtime.resolveManagedSession?.(sessionPath) : undefined;
 		if (expectedManagedId !== undefined && (managed?.id !== expectedManagedId || managed.path !== path)) return;

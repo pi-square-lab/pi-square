@@ -16,7 +16,7 @@ type Runtime = Pick<RuntimeHost, "getSessionPath" | "onRunningChanged" | "subscr
 		>
 	>;
 type Access = Pick<DesktopConversationService, "resolveSessionAccess" | "onTeamClaim" | "isUserSession"> &
-	Partial<Pick<DesktopConversationService, "knowledgeRecords">>;
+	Partial<Pick<DesktopConversationService, "readOnlyRecordsFor">>;
 type Send = (id: string, snapshot: SessionViewerSnapshot) => void;
 
 /** 文件读取器只接收 JSONL。受管查询不能通过订阅恢复会话或创建写者。 */
@@ -34,16 +34,15 @@ export class DesktopSessionViewer {
 	private async bind(path: string) {
 		const generation = this.generation;
 		const file = path.toLowerCase().endsWith(".jsonl");
-		const records = this.conversations.knowledgeRecords;
-		const knowledge = records?.owns(path) ? records : undefined;
+		const records = this.conversations.readOnlyRecordsFor?.(path);
 		const row = file
 			? undefined
-			: knowledge
-				? await knowledge.lookup(path)
+			: records
+				? await records.lookup(path)
 				: await this.runtime.resolveManagedSession?.(path);
 		if (!file && (!row?.id || !row.agentId || row.path !== path)) throw new Error("Unverified viewer identity");
 		const id = row?.id;
-		const lease = knowledge?.signal ?? (id ? this.runtime.managedHistorySignal?.(id) : undefined);
+		const lease = records?.signal ?? (id ? this.runtime.managedHistorySignal?.(id) : undefined);
 		let retired = false;
 		let invalidate: (() => void) | undefined;
 		const unclaim = this.conversations.onTeamClaim(path, () => {
@@ -71,7 +70,7 @@ export class DesktopSessionViewer {
 			invalidate = listener;
 			lease?.addEventListener("abort", listener, { once: true });
 		}
-		return { id, check, authorize, release, observe, knowledge };
+		return { id, check, authorize, release, observe, records };
 	}
 
 	private async read(path: string, preview: boolean) {
@@ -81,8 +80,8 @@ export class DesktopSessionViewer {
 			owner.check();
 			const snapshot = owner.id
 				? {
-						history: owner.knowledge
-							? await owner.knowledge.read(path, owner.id, preview)
+						history: owner.records
+							? await owner.records.read(path, owner.id, preview)
 							: await this.managedHistory(path, preview),
 					}
 				: await this.files.open(path, preview ? "preview" : undefined);
@@ -132,8 +131,8 @@ export class DesktopSessionViewer {
 		try {
 			await owner.authorize();
 			owner.check();
-			// 加工记录只读，订阅仅负责撤权清屏，不按同名 ID 跟随其他活跃会话。
-			if (owner.id && !owner.knowledge) {
+			// 独立任务记录只读，订阅仅负责撤权清屏，不跟随同名窗口会话。
+			if (owner.id && !owner.records) {
 				stop = this.follow(
 					path,
 					owner.id,

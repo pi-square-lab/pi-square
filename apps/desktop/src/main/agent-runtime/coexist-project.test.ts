@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
@@ -8,6 +8,8 @@ import { FileConversationRepository } from "@tengen/runtime-node/conversation";
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
+import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
+import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
 import * as conversations from "../conversations/desktop-conversation-service.js";
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
@@ -38,6 +40,7 @@ const state = await vi.hoisted(async () => {
 	return {
 		home,
 		settings: {
+			workspacePath: home,
 			projects: [] as { path: string }[],
 			archivedProjects: [],
 			defaultExecutionMode: "sandbox",
@@ -53,6 +56,8 @@ vi.mock("../ipc/fs.js", async () => {
 		KB_PROCESSING_CWD,
 		KB_PROCESSING_SESSION_DIR,
 		allowProjectRoot() {},
+		updateDesktopConfig: async (change: (previous: typeof state.settings) => typeof state.settings) =>
+			Object.assign(state.settings, change(state.settings)),
 		readDesktopConfig: async () => state.settings,
 	};
 });
@@ -135,6 +140,8 @@ vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession() {},
 	recordAutomationRunStarted() {},
 	recordAutomationTaskCreated() {},
+	recordBatchProjectCreated() {},
+	recordBatchRunStarted() {},
 	recordKnowledgeBaseManualScan() {},
 	recordKnowledgeBaseProcessingRound() {},
 	recordKnowledgeBaseProcessingResult() {},
@@ -178,7 +185,7 @@ async function fixture(name: string) {
 	const kernel: string[] = [];
 	const receipts: string[] = [];
 	const recovery = { confirm: false };
-	function open(mcp?: McpGrant, scheduling = false) {
+	function open(mcp?: McpGrant, scheduling = false, batchRecords?: DesktopRuntimeHost["batchRecords"]) {
 		const scheduler = scheduling
 			? coexistAutomation(
 					{ isDestroyed: () => false } as BrowserWindow,
@@ -213,7 +220,7 @@ async function fixture(name: string) {
 			resolveCredential: async () => "isolated",
 		});
 		const runtime = new DesktopRuntimeHost({
-			durable,
+			durable: { ...durable, batchRecords },
 			decoratePromptRequest: async (_, input) => ({
 				...input,
 				context: [{ type: "space_sibling_projects", content: "another-project", modelVisible: true }],
@@ -571,6 +578,151 @@ it("受管 MCP 取消已发请求中止网络，未知结果不补发", async ()
 	expect(remote.requests).toHaveLength(1);
 }, 20000);
 
+it("共存版批量项目从原服务逐项审批来源和产物，专属会话释放后仍可回看", async () => {
+	const { model, tools, calls, config, open } = await fixture("批量来源");
+	const folders = ["first", "second"].map((name) => join(config.cwd, name));
+	for (const [i, path] of folders.entries()) {
+		await mkdir(path);
+		await writeFile(join(path, "ref.txt"), `source-${i}`);
+		tools.set(1 + 3 * i, { name: "read_project_file", input: {} });
+		tools.set(2 + 3 * i, { name: "create_project_file", input: { content: `report-${i}` } });
+	}
+	const setup = new BatchTaskService(() => {
+		throw new Error("Unexpected Kernel");
+	});
+	const project = await setup.createProject({
+		name: "批量验证",
+		folders,
+		prompt: "Read reference and write report",
+		concurrency: 1,
+		modelKey: "local/offline",
+		executionMode: "sandbox",
+		artifactPatterns: ["report.md"],
+	});
+	const { chooseCoexistBatch } = await import("./coexist-batch.js");
+	const lease = new AbortController();
+	const window = { isDestroyed: () => false } as BrowserWindow;
+	const choose = () =>
+		chooseCoexistBatch(window, project.id, {
+			model,
+			entries,
+			resolveCredential: async () => "isolated",
+			useProxy: false,
+			subject: "test",
+			signal: lease.signal,
+			verify: () => lease.signal.throwIfAborted(),
+		});
+	external.confirm = 1;
+	expect(await choose()).toBeUndefined();
+	external.confirm = 0;
+	onTestFinished(() => {
+		external.confirm = 1;
+		lease.abort();
+	});
+	const binding = (await choose())!;
+	const service = new BatchTaskService(binding.route);
+	const approvals: string[] = [];
+	onTestFinished(
+		getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (req) => {
+			approvals.push(req.resolvedTarget!);
+			return "allow_once";
+		}),
+	);
+	await service.startProject(project.id);
+	await expect.poll(() => occupiedBatchProjects(), { timeout: 18000 }).not.toContain(project.id);
+	const tasks = (await service.getProject(project.id)).tasks;
+	expect(tasks.map((t) => t.status)).toEqual(["completed", "completed"]);
+	expect(approvals).toEqual(tasks.flatMap((t) => [join(t.sourcePath, "ref.txt"), join(t.cwd, "report.md")]));
+	for (const [i, t] of tasks.entries()) {
+		expect(await readFile(join(t.cwd, "report.md"), "utf8")).toBe(`report-${i}`);
+		expect(calls[1 + 3 * i]).toContain(`source-${i}`);
+		expect(calls[1 + 3 * i]).not.toContain(`source-${1 - i}`);
+		expect(t.sessionPath).toMatch(/session\.sqlite$/);
+		const row = await binding.lookup(t.sessionPath!);
+		expect(row?.id).toBe(t.id);
+		expect(JSON.stringify(await binding.read(t.sessionPath!, t.id, false))).toContain(`result-${3 + i * 3}`);
+	}
+	const cold = (await choose())!;
+	const shared = open(undefined, false, cold);
+	const updates: unknown[] = [];
+	const fail = (error: unknown) => {
+		throw error;
+	};
+	const viewer = new DesktopSessionViewer(shared.runtime, shared.service, new SessionHistoryViewer(fail), fail);
+	onTestFinished(() => viewer.reset());
+	const path = tasks[0].sessionPath!;
+	expect(await shared.service.resolveSessionAccess(tasks[1].cwd, path)).toBeUndefined();
+	expect(await shared.service.resolveSessionAccess(tasks[0].cwd, path, tasks[1].id)).toBeUndefined();
+	await expect(shared.service.openSession(path, undefined, "interactive")).rejects.toMatchObject({
+		code: "SESSION_READ_ONLY",
+	});
+	await viewer.subscribe(path, (_, snapshot) => updates.push(snapshot));
+	expect(JSON.stringify((await viewer.open(path)).history)).toContain("report-0");
+	expect(shared.runtime.getRunningSessionPaths()).toEqual([]);
+	const changed = await service.updateProject(project.id, { prompt: "changed" });
+	expect(() => cold.route(changed.tasks[0], changed)).toThrow("batchUnavailable");
+	expect(calls).toHaveLength(6);
+	lease.abort();
+	expect(updates).toContainEqual({ history: [], unavailable: true });
+	await expect(binding.lookup(tasks[0].sessionPath!)).rejects.toThrow();
+}, 30000);
+
+it("共存版停止批次保留原路径，另一项不启动，重新确认后仅继续选中任务", async () => {
+	const { model, held, calls, config } = await fixture("停止来源");
+	const folders = ["left", "right"].map((name) => join(config.cwd, name));
+	for (const path of folders) await mkdir(path);
+	const setup = new BatchTaskService(() => {
+		throw new Error("Unexpected Kernel");
+	});
+	const project = await setup.createProject({
+		name: "停止批次",
+		folders,
+		concurrency: 1,
+		prompt: "process",
+		modelKey: "local/offline",
+		executionMode: "sandbox",
+	});
+	const { chooseCoexistBatch } = await import("./coexist-batch.js");
+	const lease = new AbortController();
+	external.confirm = 0;
+	onTestFinished(() => {
+		external.confirm = 1;
+		lease.abort();
+	});
+	async function open() {
+		const binding = await chooseCoexistBatch({ isDestroyed: () => false } as BrowserWindow, project.id, {
+			entries,
+			model,
+			subject: "test",
+			signal: lease.signal,
+			verify: () => lease.signal.throwIfAborted(),
+			resolveCredential: async () => "isolated",
+			useProxy: false,
+		});
+		return new BatchTaskService(binding!.route);
+	}
+	const service = await open();
+	held.add(1);
+	await service.startProject(project.id);
+	await expect.poll(() => calls.length, { timeout: 10000 }).toBe(1);
+	await service.stopProject(project.id);
+	await expect.poll(() => occupiedBatchProjects(), { timeout: 8000 }).not.toContain(project.id);
+	const [first, second] = (await service.getProject(project.id)).tasks;
+	expect([first.status, second.status]).toEqual(["paused", "pending"]);
+	expect(first.sessionPath).toMatch(/session\.sqlite$/);
+	expect(second.sessionPath).toBeUndefined();
+	const cold = await open();
+	await cold.resumeTask(project.id, first.id, "explicit resume");
+	await expect.poll(() => occupiedBatchProjects(), { timeout: 10000 }).not.toContain(project.id);
+	const result = await cold.getProject(project.id);
+	expect(result.tasks[0]).toMatchObject({ status: "completed", sessionPath: first.sessionPath });
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain("explicit resume");
+	await expect(cold.deleteTaskSession(project.id, first.id)).rejects.toMatchObject({
+		code: "BATCH_PROJECT_SESSION_PROTECTED",
+	});
+}, 30000);
+
 it("共存版原生选择经共享运行时真实创建窗口会话，配置变更撤权并在退出时注销", async () => {
 	const { config, model, calls, directory, tools } = await fixture("共享装配");
 	const remote = await localMcp();
@@ -607,6 +759,16 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	});
 	const resourcesPath = join(state.home, "resources");
 	await cp(entries, join(resourcesPath, "coding-agent", "dist"), { recursive: true });
+	const batch = await new BatchTaskService(() => {
+		throw new Error("Unexpected Kernel");
+	}).createProject({
+		name: "入口批量",
+		folders: [config.cwd],
+		concurrency: 1,
+		prompt: "batch",
+		modelKey: "local/offline",
+		executionMode: "sandbox",
+	});
 	const window = { isDestroyed: () => false } as BrowserWindow;
 	const host: NodeJS.Process = Object.create(process);
 	Object.defineProperties(host, {
@@ -630,6 +792,12 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			expect(scheduled?.scheduler).toBeDefined();
 			expect(scheduled?.automation).toBeDefined();
 			await scheduled!.connect({}).close();
+			external.cwd = batch.id;
+			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-batch"], configurable: true });
+			const selectedBatch = await chooseCoexistProject(window);
+			expect(selectedBatch!.batchRecords!.route(batch.tasks[0], batch)).toMatchObject({ preserveOnStop: true });
+			await selectedBatch!.connect({}).close();
+			external.cwd = config.cwd;
 			Object.defineProperty(host, "argv", { value: saved, configurable: true });
 			external.mcp = true;
 			return await chooseCoexistProject(window);

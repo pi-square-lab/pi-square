@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 	applyLocalRename: vi.fn(),
 	ensureLocalSession: vi.fn(),
 	loadSessions: vi.fn(async () => undefined),
-	navigate: vi.fn(async () => undefined),
+	navigate: vi.fn(async (_route: { to: string; params?: { path?: string } }) => {}),
 	perfSessionSwitchBegin: vi.fn(() => "00000000-0000-4000-8000-000000000001"),
 	perfSessionSwitchComplete: vi.fn(),
 	perfSessionSwitchMark: vi.fn(),
@@ -831,6 +831,57 @@ it("会话恢复期间立即接受发送并在订阅就绪后派发到目标 Run
 
 	pendingPrompt?.resolve(undefined);
 	await sending;
+});
+
+it("从任务列表打开受管批量记录时只进入查看器，不向共享宿主申请写者", async () => {
+	const { activeSessionAtom, batchProjectsAtom } = await import("@shared/store/atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const store = getDefaultStore();
+	const sessionPath = `${cwd}/.tengen/sessions/batch-task-1/${"a".repeat(64)}.pi/session.sqlite`;
+	const task = {
+		id: "batch-task-1",
+		name: "报告",
+		sourcePath: "C:/input",
+		cwd: `${cwd}/报告`,
+		sessionPath,
+		status: "completed" as const,
+		createdAt: 1,
+		updatedAt: 2,
+	};
+	store.set(batchProjectsAtom, [
+		{ id: cwd, name: "批量", prompt: "汇总", tasks: [task], concurrency: 1, createdAt: 1, updatedAt: 2 },
+	]);
+	store.set(activeSessionAtom, { cwd, sessionPath: firstSessionPath, runtimeId: "previous" });
+	const writers = new Set<string>();
+	const create = async (input: { sessionPath: string }) => {
+		writers.add(input.sessionPath);
+		throw new Error("Unexpected session writer");
+	};
+	mocks.navigate.mockImplementationOnce(async (route) => {
+		window.history.replaceState(null, "", `#${route.to.replace("$path", route.params?.path ?? "")}`);
+	});
+	Object.defineProperty(window, "tengen", {
+		configurable: true,
+		value: {
+			session: { create, openViewer: async () => ({ history: [] }) },
+			batchTasks: { resumeTaskWithText: vi.fn() },
+			config: { get: vi.fn() },
+			dialog: { persistImages: vi.fn() },
+		},
+	});
+	function Probe() {
+		manager = useSessionManager();
+		return null;
+	}
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+	await act(async () => manager?.openSession(task.cwd, sessionPath));
+	expect(window.location.hash).toBe(`#/viewer/${encodeURIComponent(sessionPath)}`);
+	expect(writers.size).toBe(0);
+	window.history.replaceState(null, "", "#");
+	expect(store.get(activeSessionAtom)).toBeNull();
 });
 
 it("已有会话创建失败时退出加载态并保留可诊断错误", { timeout: 10_000 }, async () => {

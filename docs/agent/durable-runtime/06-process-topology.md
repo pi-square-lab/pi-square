@@ -159,8 +159,12 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 单独确认 `--tengen2-managed-knowledge` 后，原共享知识服务向每轮独立 Host / Worker 注入固定加工配置；首屏后按当前设置恢复原轮询。主窗口会话与加工批次不共用可写会话或文件能力。加工记录只由[目录线程](../../../apps/desktop/src/main/agent-runtime/managed-directory-reader.ts)按轮次复核，在[原查看器](../../../apps/desktop/src/main/conversations/desktop-session-viewer.ts)展示，不启动加工进程。见[回看证据](10-m3-evidence.md#知识加工记录回看)。
 
+### 共存版批量项目
+
+`--tengen2-managed-batch` 只为[所选批量项目](../../../apps/desktop/src/main/agent-runtime/coexist-batch.ts)配置专属运行时。原服务核验任务快照，原队列按槽分配，释放进程后原会话查看器走目录线程。见[使用步骤](../../../apps/desktop/scripts/README.md#从批量任务页面运行受管项目)和[复验范围](10-m3-evidence.md#共存版批量项目)。
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。
-2. 还需 Scheduler 完整工具、动态 Skill 与 Hook、完整批次产品装配和带模型的长时间资源验证、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
+2. 还需 Scheduler 完整工具、动态 Skill 与 Hook、非文本批次和带模型的长时间资源验证、原插件、Desktop 日常多轮产品配置，以及 SSH、WSL、IM 和移动端完整审批恢复链。使用本地隔离服务或协议模拟，不要求真实外部资源。传输单帧 128 KiB，同步视图分页 16384 个 UTF-16 码元，单次传输上限 16 Mi 个码元，首开不是稀疏历史。未知能力拒绝，不改走原 Kernel。
 3. [tengen2 本机共存验收](10-m3-evidence.md#tengen2-本机共存验收)已验证 MSI 升级期间按路径、PID、启动时间识别旧进程，拒绝第二个写者，退出后重新挂接。旧进程来自测试版独立版本仓，未占用 MSI 要替换的文件，不代表正式 Inno 升级或所有旧版本兼容。停用显式装配，退休交互，核对未决效果，确认原写者关闭和退出后，成组替换控制端与子入口。不得混用新旧私有封装或让 Kernel 接管已有 Pi 库。

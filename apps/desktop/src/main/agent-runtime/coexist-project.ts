@@ -16,6 +16,7 @@ import { getDesktopModelCredentialStore } from "../models/model-credential-store
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
 import { coexistAutomation } from "./coexist-automation.js";
+import { chooseCoexistBatch } from "./coexist-batch.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -86,17 +87,19 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const vault = getDesktopModelCredentialStore();
 	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
 	const scheduling = process.argv.includes("--tengen2-managed-automation");
+	const batching = process.argv.includes("--tengen2-managed-batch");
+	if (batching && scheduling) throw new Error("Separate batch and automation scopes required");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
 		detail: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
 		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-		...(!scheduling && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
+		...(!scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
 		cancelId: 1,
 	});
 	if (confirmation.response !== 0 || window.isDestroyed()) return;
-	if (scheduling && confirmation.checkboxChecked) throw new Error("Unsupported automation tools");
+	if ((scheduling || batching) && confirmation.checkboxChecked) throw new Error("Unsupported managed tools");
 	const mcp = confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (confirmation.checkboxChecked && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
@@ -138,6 +141,19 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		verify();
 		return vault.get(credentialRef);
 	};
+	const batchRecords = batching
+		? await chooseCoexistBatch(window, cwd, {
+				entries,
+				model,
+				subject,
+				resolveCredential,
+				proxy,
+				useProxy,
+				signal: lease.signal,
+				verify,
+			})
+		: undefined;
+	if (batching && !batchRecords) return;
 	const scheduler = scheduling
 		? coexistAutomation(window, cwd, `${name}/${id}`, baseUrl, lease.signal, verify)
 		: undefined;
@@ -221,6 +237,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	}
 	return {
 		...project,
+		batchRecords,
 		scheduler,
 		knowledgeRecords,
 		connect(handlers: Parameters<typeof project.connect>[0]) {
@@ -231,7 +248,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				async close() {
 					unsubscribe();
 					lease.abort();
-					await knowledgeRecords?.drain();
+					await Promise.all([knowledgeRecords?.drain(), batchRecords?.drain()]);
 					await group.close();
 				},
 			};

@@ -6,6 +6,7 @@ import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, sessio
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
 import type { CoexistAutomation } from "./agent-runtime/coexist-automation.js";
+import type { CoexistBatch } from "./agent-runtime/coexist-batch.js";
 import { ActionApprovalBroker } from "./app-actions/approval-broker.js";
 import { createAppActionSystem } from "./app-actions/index.js";
 import { createActionRpcRuntime } from "./app-actions/rpc.js";
@@ -685,11 +686,13 @@ if (!gotSingleLock) {
 		if (mainWindow.isDestroyed()) return;
 		let managedKnowledge = false;
 		let managedScheduler: CoexistAutomation | undefined;
+		let managedBatch: CoexistBatch | undefined;
 		if (
 			coexist &&
 			(process.argv.includes("--tengen2-managed-project") ||
 				process.argv.includes("--tengen2-managed-knowledge") ||
-				process.argv.includes("--tengen2-managed-automation"))
+				process.argv.includes("--tengen2-managed-automation") ||
+				process.argv.includes("--tengen2-managed-batch"))
 		) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
@@ -700,15 +703,23 @@ if (!gotSingleLock) {
 				bindSharedRuntimeProject(project);
 				managedKnowledge = !!project.knowledgeRecords;
 				managedScheduler = project.scheduler;
+				managedBatch = project.batchRecords;
 				getSharedRuntime();
 			} catch (error) {
 				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
-				dialog.showErrorBox(mainT("runtime.selectManagedProject"), mainT("runtime.managedProjectUnavailable"));
+				dialog.showErrorBox(
+					mainT("runtime.selectManagedProject"),
+					mainT(
+						process.argv.includes("--tengen2-managed-batch")
+							? "runtime.batchUnavailable"
+							: "runtime.managedProjectUnavailable",
+					),
+				);
 				return app.quit();
 			}
 		}
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);
-		const batchTaskService = initializeDesktopBatchTaskService(getSharedRuntime);
+		const batchTaskService = initializeDesktopBatchTaskService(managedBatch?.route ?? getSharedRuntime);
 		// 批量项目元数据参与恢复会话的 scenario 判定，需要尽早加载；初始化 Promise
 		// 本身不作为 appLifecycle ready 的门闩。
 		const batchTaskReadyPromise = batchTaskService.initialize();
