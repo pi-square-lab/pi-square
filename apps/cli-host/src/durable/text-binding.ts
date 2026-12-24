@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { type Api, type Context, type Model, type ProxyConfig, Type } from "@tengen/ai";
 import { createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
@@ -27,6 +28,11 @@ export const projectOutput = projectFile.refine(
 	(file) => /^[\p{L}\p{Nd}_-][\p{L}\p{Nd}_ -]*\.(?:txt|md)$/iu.test(file) && !file.includes(" ."),
 );
 const maxFiles = 8;
+export const contentSummary = { operation: "inspect", input: { view: "summary" } } as const;
+export const contentTool = "content_creation_execute";
+export function contentTarget(version: string) {
+	return `page:content:${hash([version, contentTool, contentSummary])}`;
+}
 const canonicalFile = (name: string) => name.normalize().toLowerCase();
 const distinct = (files: string[]) => new Set(files.map(canonicalFile)).size === files.length;
 export const projectOutputs = z.array(projectOutput).min(1).max(maxFiles).refine(distinct);
@@ -165,6 +171,10 @@ const descriptor = z
 			.string()
 			.regex(/^im:attachment:[a-f0-9]{64}$/)
 			.optional(),
+		contentTarget: z
+			.string()
+			.regex(/^page:content:[a-f0-9]{64}$/)
+			.optional(),
 		mcpTarget: mcpDeclaration.shape.target.optional(),
 		mcpName: id.optional(),
 		mcpDigest: z
@@ -200,6 +210,7 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.contentTarget || (!!d.desktopText && !d.mcpTarget)) &&
 			(!d.imTarget ||
 				(d.families.length === 1 &&
 					!d.instructionDigest &&
@@ -263,6 +274,7 @@ export function textBinding(
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
 		readonly desktopMcp?: McpGrant;
+		readonly desktopContent?: { version: string; provision: boolean };
 		readonly imDelivery?: { target: string; provision: boolean };
 	},
 	batchInstructions?: string,
@@ -287,6 +299,10 @@ export function textBinding(
 			knowledge)
 	)
 		throw new Error("Invalid desktop text binding");
+	const content =
+		options.desktopContent &&
+		z.strictObject({ version: z.string().min(1).max(128), provision: z.boolean() }).parse(options.desktopContent);
+	const target = content && contentTarget(content.version);
 	const im = options.imDelivery;
 	if (
 		im &&
@@ -413,6 +429,7 @@ export function textBinding(
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(im ? [im.target] : []),
+		...(target ? [target] : []),
 		...(progressiveTools ? ["turn-disclosure-v1"] : []),
 		...(fileHookDigest ? ["file-hooks-v1", fileHookDigest] : []),
 		...(knowledgeDigest ? [knowledgeDigest] : []),
@@ -426,6 +443,7 @@ export function textBinding(
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
 		imTarget: im?.target,
+		contentTarget: target,
 		mcpTarget: declaration?.target,
 		mcpName: declaration && mcpName(declaration),
 		mcpDigest,
@@ -500,6 +518,7 @@ export function textBinding(
 					apiKey,
 					knowledge: plan,
 					imProvision: im?.provision && epoch === 1,
+					contentProvision: content?.provision && epoch === 1,
 					mcp: mcp && { ...mcp, provision: mcp.provision && epoch === 1 },
 					headers,
 					singleDispatch,
@@ -570,6 +589,7 @@ function project(d: z.infer<typeof descriptor>) {
 		model,
 		readTargets: d.readTargets,
 		...(d.imTarget && { imTarget: d.imTarget }),
+		...(d.contentTarget && { contentTarget: d.contentTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
@@ -645,6 +665,26 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 	async function unavailable(): Promise<never> {
 		throw new Error("Direct file access unavailable");
 	}
+	if (binding?.contentTarget) {
+		tools.set(contentTool, {
+			target: binding.contentTarget,
+			definition: {
+				name: contentTool,
+				label: "Inspect content project",
+				description:
+					"Inspect the current project's content workflow summary after approval. Returns revision, counts, readiness and diagnostic counts only. Cannot edit, run or switch projects.",
+				inputSchema: Type.Object(
+					{
+						operation: Type.Literal("inspect"),
+						input: Type.Object({ view: Type.Literal("summary") }, { additionalProperties: false }),
+					},
+					{ additionalProperties: false },
+				),
+				execute: unavailable,
+			},
+			accepts: (input) => isDeepStrictEqual(input, contentSummary),
+		});
+	}
 	if (binding?.imTarget) {
 		const name = "im_send_attachment";
 		tools.set(name, {
@@ -702,6 +742,7 @@ export function assertTextContext(context: Context, binding?: ReturnType<typeof 
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const permitted = (name: string) =>
 		(!!binding?.imTarget && name === "im_send_attachment") ||
+		(!!binding?.contentTarget && name === contentTool) ||
 		(!!binding?.mcpName && name === binding.mcpName) ||
 		(!!binding?.knowledgeDigest && knowledgeNames.some((tool) => tool === name)) ||
 		(!!deferred && name === deferred.search) ||

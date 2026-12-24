@@ -28,6 +28,7 @@ import {
 } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
+import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
@@ -55,7 +56,12 @@ export function createManagedDesktopProject(
 		/** 仅已签发族允许经交互入口重开固定文本配置；不从读取权、设备连接或自动化授权推断。 */
 		interactiveTextFamilies?: ReadonlySet<string>;
 		/** 由测试版主进程选定，允许原项目窗口从已授权的族中新建。 */
-		desktopText?: { verify(): void; mcp?: McpGrant; confirmCancellation?(operationId: string): Promise<boolean> };
+		desktopText?: {
+			verify(): void;
+			mcp?: McpGrant;
+			content?: { version: string; provision: boolean; connect: typeof contentOperations };
+			confirmCancellation?(operationId: string): Promise<boolean>;
+		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (family: string) => readonly Skill[];
 		/** 程序必须由受信宿主独立提供，不能从文档、请求或模型输出选取。 */
@@ -91,7 +97,8 @@ export function createManagedDesktopProject(
 		(!interactive.size ||
 			interactive.size !== options.leases.size ||
 			interactiveSkills ||
-			(options.automation && desktopText.mcp) ||
+			(options.automation && (desktopText.mcp || desktopText.content)) ||
+			(desktopText.mcp && desktopText.content) ||
 			options.mobileApproval)
 	)
 		throw new Error("Expected dedicated desktop project");
@@ -131,8 +138,14 @@ export function createManagedDesktopProject(
 	if (submit && (!interactiveSkills || !interactive.has(submit.family))) throw new Error("Missing Hook authorization");
 	const mcp = desktopText?.mcp && structuredClone(desktopText.mcp);
 	const declaration = mcp && declareMcp(mcp);
+	const content = desktopText?.content;
 	const binding = createManagedTextBinding(
-		{ ...options, desktopInstructions: desktopText ? getModePrompt("work") : undefined, desktopMcp: mcp },
+		{
+			...options,
+			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
+			desktopMcp: mcp,
+			desktopContent: content && { version: content.version, provision: content.provision },
+		},
 		batch ? `${getModePrompt("work")}\n\n${batch.systemPrompt}` : undefined,
 		batch?.skill && captureStaticSkillPrompt(batch.skill),
 		batch?.source && { ...batch.source, root: batch.sourcePath },
@@ -287,6 +300,19 @@ export function createManagedDesktopProject(
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions };
+			if (content && desktopText)
+				Object.assign(
+					handlers,
+					content.connect({
+						version: content.version,
+						verify: desktopText.verify,
+						signal: closing.signal,
+						model: { id: options.model.id, provider: options.model.provider },
+						resolveScope: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
+						resolveApproval: (item, allowed, epoch, family) =>
+							group.resolveApproval(item, allowed, epoch, family),
+					}),
+				);
 			if (automation) handlers["turn.verify"] = automation.verify;
 			if (knowledge)
 				handlers["turn.verify"] = (ref, context) =>
@@ -342,7 +368,7 @@ export function createManagedDesktopProject(
 			return {
 				...group,
 				backend:
-					mcp && desktopText?.confirmCancellation
+					(mcp || content) && desktopText?.confirmCancellation
 						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
 						: group.backend,
 				async resolveApproval(item, allowed, epoch, family) {

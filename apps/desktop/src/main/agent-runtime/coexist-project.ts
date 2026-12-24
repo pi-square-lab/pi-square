@@ -17,6 +17,7 @@ import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js"
 import { readModelsConfigSync } from "../models/model-settings-service.js";
 import { coexistAutomation } from "./coexist-automation.js";
 import { chooseCoexistBatch } from "./coexist-batch.js";
+import { contentInstallation, contentOperations } from "./coexist-content.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -88,20 +89,39 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
 	const scheduling = process.argv.includes("--tengen2-managed-automation");
 	const batching = process.argv.includes("--tengen2-managed-batch");
-	if (batching && scheduling) throw new Error("Separate batch and automation scopes required");
+	const contentMode = process.argv.includes("--tengen2-managed-content");
+	if ([contentMode, batching, scheduling].filter(Boolean).length > 1)
+		throw new Error("Separate managed scopes required");
+	const installed = contentMode ? contentInstallation() : undefined;
+	if (contentMode && !installed) throw new Error("Missing content plugin");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
-		detail: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+		detail: installed
+			? mainT("runtime.contentScope", {
+					cwd,
+					model: `${name}/${id}`,
+					endpoint: baseUrl,
+					version: installed.version,
+					root: installed.root,
+				})
+			: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
 		buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
-		...(!scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
+		...(installed
+			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
+			: !scheduling && !batching && { checkboxLabel: mainT("runtime.selectManagedMcp"), checkboxChecked: false }),
 		defaultId: 1,
 		cancelId: 1,
 	});
 	if (confirmation.response !== 0 || window.isDestroyed()) return;
 	if ((scheduling || batching) && confirmation.checkboxChecked) throw new Error("Unsupported managed tools");
-	const mcp = confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
-	if (confirmation.checkboxChecked && !mcp) return;
+	const content = installed && {
+		version: installed.version,
+		provision: !!confirmation.checkboxChecked,
+		connect: contentOperations,
+	};
+	const mcp = !content && confirmation.checkboxChecked ? await chooseCoexistMcp(window, cwd) : undefined;
+	if (!content && confirmation.checkboxChecked && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
 	if (
@@ -124,12 +144,15 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.id,
 		model.baseUrl,
 		...(mcp ? ["mcp-v1", mcp.server, mcp.url, mcp.tool] : []),
+		...(installed ? ["content-v1", installed] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
 	const verify = () => {
 		lease.signal.throwIfAborted();
 		try {
 			if (mcp) verifyCoexistMcp(cwd, mcp);
+			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
+				throw new Error("Plugin installation changed");
 			if (!isDeepStrictEqual(selected, selection(cwd))) throw new Error("Desktop binding changed");
 		} catch (cause) {
 			lease.abort();
@@ -168,12 +191,16 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		desktopText: {
 			verify,
 			mcp,
+			content,
 			async confirmCancellation(operationId) {
-				if (!mcp || window.isDestroyed()) return false;
+				if ((!content && !mcp) || window.isDestroyed()) return false;
 				const { response } = await dialog.showMessageBox(window, {
 					type: "question",
-					message: mainT("runtime.mcpCancelled"),
-					detail: mainT("runtime.mcpReceipt", { operationId, tool: `${mcp.server}: ${mcp.tool.name}` }),
+					message: mainT(content ? "runtime.contentCancelled" : "runtime.mcpCancelled"),
+					detail: mainT("runtime.mcpReceipt", {
+						operationId,
+						tool: mcp ? `${mcp.server}: ${mcp.tool.name}` : "content_creation_execute",
+					}),
 					buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
 					defaultId: 1,
 					cancelId: 1,

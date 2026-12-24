@@ -14,6 +14,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { operationFixture } from "../../../../../packages/coding-agent/test/durable-backend/operation-host.js";
 import { call, productSession } from "../../../../../packages/coding-agent/test/durable-backend/product-turn.js";
 import type { InstalledPlugin, PluginManifest, PluginPermission } from "../../preload/api-types/plugins.js";
+import { contentInstallation, contentOperations } from "../agent-runtime/coexist-content.js";
+import { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
+import { entries, provider } from "../agent-runtime/managed-model.fixture.js";
+import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
+import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
 import { pluginAgentContributionService } from "./plugin-catalog.js";
 import { verifyPageProcess } from "./test-support/durable-page-process.js";
@@ -28,6 +33,7 @@ const paths = vi.hoisted(() => {
 	return { root, home: `${root}/home`, resources: `${root}/resources` };
 });
 vi.mock("../builtin-skills.js", () => ({ getBuiltinSkillPaths: () => [] }));
+vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
 vi.mock(import("@tengen/action-rpc"), async (original) => ({
 	...(await original()),
 	getTengenHomePath: () => paths.home,
@@ -247,11 +253,16 @@ describe("image-gen", { concurrent: false }, () => {
 
 describe("content-creation", { concurrent: false }, () => {
 	const activatePreset = usePreset("content-creation");
-	it("内容创作按已安装的 Skill 搜索、编辑、回读，旧版本不得重复写入", async () => {
-		const writes: string[] = [];
-		const cleanup = await activatePreset({
+	async function content(writes: string[], reads: string[] = []) {
+		return activatePreset({
 			media: { listProviders: async () => [], onProvidersChanged: () => ({ dispose() {} }) },
-			fs: { stat: async () => null, writeFile: async (_path: string, content: string) => writes.push(content) },
+			fs: {
+				stat: async (path: string) => {
+					reads.push(path);
+					return null;
+				},
+				writeFile: async (_path: string, text: string) => writes.push(text),
+			},
 			ui: {
 				registerActivityTab: vi.fn(),
 				registerWorkspaceView: vi.fn(),
@@ -269,6 +280,96 @@ describe("content-creation", { concurrent: false }, () => {
 			},
 			secrets: { get: async () => undefined },
 		} as unknown as PluginContext);
+	}
+	it("共存项目从原内容插件读取摘要，拒绝后不读，重提和冷重开不重复执行", async () => {
+		const input = { operation: "inspect", input: { view: "summary" } };
+		const tool = { name: "content_creation_execute", input };
+		const { model, calls } = await provider(
+			new Map([
+				[1, tool],
+				[3, tool],
+				[6, tool],
+			]),
+			new Map(),
+		);
+		const cwd = join(paths.root, "content"),
+			directory = join(paths.root, "sessions");
+		await mkdir(cwd);
+		await mkdir(directory);
+		const writes: string[] = [],
+			prompts: string[] = [];
+		const reads: string[] = [];
+		const cleanup = await content(writes, reads);
+		const retire = getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async (request) => {
+			prompts.push(request.resolvedTarget);
+			if (prompts.length === 3) {
+				retire();
+				return "allow_once";
+			}
+			return prompts.length === 1 ? "allow_once" : "deny";
+		});
+		const lease = new AbortController();
+		const family = "content-session";
+		function open(provision: boolean) {
+			const durable = createManagedDesktopProject({
+				entries,
+				directory,
+				model,
+				scope: { cwd, family, agentId: "coding-agent", subject: "test", revision: "v1" },
+				leases: new Map([[family, lease.signal]]),
+				interactiveTextFamilies: new Set([family]),
+				desktopText: {
+					verify: () => lease.signal.throwIfAborted(),
+					content: { version: contentInstallation()!.version, provision, connect: contentOperations },
+				},
+				executionMode: "sandbox",
+				useProxy: false,
+				resolveCredential: async () => "isolated",
+			});
+			return new DesktopRuntimeHost({
+				durable,
+				decoratePromptRequest: async (_, request) => request,
+				sessionBackend: {
+					async createAssembly() {
+						throw new Error("Kernel route");
+					},
+				},
+			});
+		}
+		const request = { text: "summarize", messageId: "summary" };
+		let runtime = open(true);
+		try {
+			const session = await runtime.createSession({ cwd, sessionId: family, executionMode: "sandbox" });
+			const path = runtime.getSessionPath(session.sessionId)!;
+			const result = await runtime.prompt(family, request);
+			expect(JSON.parse(calls[0]).tools.map((t: { name: string }) => t.name)).toEqual([tool.name]);
+			expect(result.status).toBe("completed");
+			expect(calls[1]).toContain("counts");
+			expect(calls[1]).not.toContain("projectId");
+			expect(reads.length).toBeGreaterThan(0);
+			const original = [...reads];
+			expect((await runtime.prompt(family, request)).turnId).toBe(result.turnId);
+			await runtime.prompt(family, { text: "again", messageId: "again" });
+			expect(JSON.parse(calls[3]).input.at(-1).output).toBe("failed");
+			await runtime.close();
+			runtime = open(false);
+			await runtime.createSession({ cwd, sessionPath: path, executionMode: "sandbox" });
+			await runtime.prompt(family, { text: "continue", messageId: "continue" });
+			expect(calls[4]).toContain("counts");
+			await runtime.prompt(family, { text: "reload", messageId: "reload" });
+			expect(JSON.parse(calls[6]).input.at(-1).output).toBe("failed");
+			expect(prompts).toHaveLength(3);
+			expect(reads).toEqual(original);
+			expect(writes).toEqual([]);
+		} finally {
+			retire();
+			await runtime.close();
+			await cleanup();
+		}
+	}, 30000);
+	it("内容创作按已安装的 Skill 搜索、编辑、回读，旧版本不得重复写入", async () => {
+		const writes: string[] = [];
+		const cleanup = await content(writes);
 		try {
 			const skillRoot = source
 				.readAgentPlugins()

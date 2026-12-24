@@ -163,6 +163,10 @@ Host → Worker 的 `model.event` 和 Worker → 控制端的订阅事件可按 
 
 `--tengen2-managed-batch` 只为[所选批量项目](../../../apps/desktop/src/main/agent-runtime/coexist-batch.ts)配置专属运行时。原服务核验任务快照，原队列按槽分配，释放进程后原会话查看器走目录线程。见[使用步骤](../../../apps/desktop/scripts/README.md#从批量任务页面运行受管项目)和[复验范围](10-m3-evidence.md#共存版批量项目)。
 
+### 共存版内容插件
+
+`--tengen2-managed-content` 由共存版为项目注入[原插件页面桥](../../../apps/desktop/src/main/agent-runtime/coexist-content.ts)。[独立 Host](../../../apps/cli-host/src/durable/managed-content.ts)核对固定摘要目标和参数，Worker 通过原持久化任务等候页面完成。授权、待执行处理器和查询都绑定原激活代次。详见[原包证据](10-m3-evidence.md#共存版内容画布查询)。
+
 ### 未满足的放行条件和回退
 
 1. 仅有预设大小的 Worker 池，没有弹性扩缩、跨项目共享及完整生产工具绑定。旧插件独立回归不能替代原插件跨端审批、远端后台任务与 Worker 换代联合验收。

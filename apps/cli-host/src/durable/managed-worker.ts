@@ -9,6 +9,7 @@ import {
 	operationDigest,
 	readDurableWorkerInput,
 	serveDurableWorker,
+	waitForDurablePageOperation,
 	workerModelStream,
 } from "@tengen/runtime-node/durable";
 import { createDurableSessionBackend, type DurableProductLease } from "@tengen/runtime-pi-durable";
@@ -157,7 +158,13 @@ function serve(
 				if (claim && !(await host.request("turn.claim", claim)).accepted) throw new Error("Turn not authorized");
 				return {
 					modelBinding,
-					isolateInput: !!turn || !!disclosure || !!text?.fileHookDigest || !!text?.mcpTarget || !!text?.imTarget,
+					isolateInput:
+						!!turn ||
+						!!disclosure ||
+						!!text?.fileHookDigest ||
+						!!text?.mcpTarget ||
+						!!text?.imTarget ||
+						!!text?.contentTarget,
 					catalog: disclosure && [...definitions.values(), disclosure.search],
 					authorizeOperation: async (selected, input, _signal, resource) => {
 						const tool = tools.get(selected.name);
@@ -223,6 +230,9 @@ function serve(
 									host.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 }),
 								get: (key) => host.request("operation.get", key),
 								cancel: (key) => host.request("operation.cancel", key),
+								wait: text?.contentTarget
+									? (key, signal) => waitForDurablePageOperation(host, key, signal)
+									: undefined,
 							}
 						: undefined,
 					sessionId: scope.family,

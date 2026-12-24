@@ -256,12 +256,16 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"managed-knowledge",
 		"managed-mcp",
 		"managed-im",
+		"managed-content",
 		"mcp-binding",
 	].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[
 			{ workspaceKey: "cli-host", tests: ["test/node-runtime-bundle.test.ts"] },
 			cliDurableTests,
+			...(name === "managed-content"
+				? [{ workspaceKey: "desktop", tests: ["src/main/plugins/durable-plugin-runtime.test.ts"] }]
+				: []),
 			...(["managed-submit-hook", "managed-turn", "text-binding"].includes(name)
 				? [{ workspaceKey: "cli-host", tests: ["test/managed-submit-hook.contract.test.ts"] }]
 				: []),

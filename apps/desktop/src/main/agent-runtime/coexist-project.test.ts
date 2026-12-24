@@ -87,6 +87,7 @@ const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	mcp: false,
+	content: false,
 	repeat: false,
 	prompts: [] as string[],
 	appName: "tengen2",
@@ -156,7 +157,24 @@ vi.mock("../sandbox/capability.js", () => ({
 vi.mock("../i18n/index.js", () => ({
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
-vi.mock("../plugins/plugin-catalog.js", () => ({ pluginAgentContributionService: {} }));
+vi.mock("../plugins/plugin-catalog.js", () => ({
+	pluginAgentContributionService: {},
+	listPlugins: () =>
+		external.content
+			? [
+					{
+						id: "content-creation",
+						rootPath: state.home,
+						activeVersion: "0.1.3",
+						source: "archive",
+						installedAt: "original",
+						updatedAt: "first",
+						enabled: true,
+						grantedPermissions: ["agent.toolHandler.execute", "agent.tools.register"],
+					},
+				]
+			: [],
+}));
 vi.mock("../notifications/index.js", () => ({ recordSessionAttention() {} }));
 vi.mock("../webhook/index.js", () => ({
 	getWebhookManager() {
@@ -798,6 +816,15 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			expect(selectedBatch!.batchRecords!.route(batch.tasks[0], batch)).toMatchObject({ preserveOnStop: true });
 			await selectedBatch!.connect({}).close();
 			external.cwd = config.cwd;
+			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-content"], configurable: true });
+			await expect(chooseCoexistProject(window)).rejects.toThrow("Missing content plugin");
+			external.content = true;
+			const contentProject = await chooseCoexistProject(window);
+			const contentGroup = contentProject!.connect({});
+			contentProject!.desktopText!.verify();
+			external.content = false;
+			expect(() => contentProject!.desktopText!.verify()).toThrow("managedModelRejected");
+			await contentGroup.close();
 			Object.defineProperty(host, "argv", { value: saved, configurable: true });
 			external.mcp = true;
 			return await chooseCoexistProject(window);
