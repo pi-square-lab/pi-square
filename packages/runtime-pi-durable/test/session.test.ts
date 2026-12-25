@@ -193,6 +193,53 @@ it("同键并发和断连重提只认原请求，摘要按字段规范化，异�
 	expect(run.events.filter((e) => e.type === "conversation.turn.completed")).toHaveLength(1);
 });
 
+it("首段可见即定向强停，原生中止记录保留内容和用量，下一轮不会带回旧片段", async () => {
+	const visible = gate();
+	const next = gate();
+	const run = await fixture((n) => {
+		const stream = createAssistantMessageEventStream();
+		if (n === 1) {
+			const partial = createAssistantMessage({ api: model.api, model: model.id, provider: model.provider });
+			partial.content.push({ type: "text", text: "fragment" });
+			partial.usage.output = 2;
+			partial.usage.totalTokens = 2;
+			stream.push({ type: "text_delta", contentIndex: 0, partial, delta: "fragment" });
+			stream.push({
+				type: "toolcall_start",
+				contentIndex: 1,
+				partial: {
+					...partial,
+					content: [...partial.content, { type: "toolCall", name: "read", id: "unfinished", arguments: {} }],
+				},
+			});
+		} else next.open();
+		return stream;
+	});
+	run.session.subscribe((event) => {
+		if (event.channel === "assistant" && event.type === "toolcall_start") visible.open();
+	});
+	const first = run.session.prompt({ text: "one" });
+	await visible.ready;
+	const turn = run.host.getActiveTurnId(sessionId)!;
+	expect(await run.host.requestStopAtCheckpointAsync(sessionId, turn)).toBe("requested");
+	await run.host.abort(sessionId, turn);
+	expect((await first).status).toBe("cancelled");
+	const second = run.session.prompt({ text: "two" });
+	await next.ready;
+	await run.host.abort(sessionId, turn);
+	const current = run.host.getActiveTurnId(sessionId)!;
+	expect(current).not.toBe(turn);
+	await expect(run.host.abort(sessionId, current)).rejects.toThrow("Missing checkpoint stop request");
+	expect(await run.host.requestStopAtCheckpointAsync(sessionId, current)).toBe("requested");
+	await run.host.abort(sessionId, current);
+	expect((await second).status).toBe("cancelled");
+	await run.host.close();
+	const restored = await run.open(run.path);
+	expect(restored.session.readMessages().filter((m) => m.role === "assistant")).toMatchObject([
+		{ stopReason: "aborted", content: [{ text: "fragment" }], usage: { output: 2, totalTokens: 2 } },
+	]);
+});
+
 it.each(["failure", "checkpoint", "abort"])("%s 后保留排队项，重开先冻结，明确恢复只放置原 ID 一次", async (mode) => {
 	const started = gate();
 	const pending = createAssistantMessageEventStream();

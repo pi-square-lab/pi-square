@@ -496,7 +496,18 @@ for (const kind of ["loopback", "ipc"] as const) {
 				submissionId: "submission:a",
 				accepted: true,
 			});
-			expect(await runtime.request("control", { turnId: "turn", action: "stop" })).toEqual({ accepted: true });
+			expect(await runtime.request("control", { turnId: "turn", action: "stop" })).toEqual({
+				accepted: true,
+				checkpoint: "requested",
+			});
+			expect(await runtime.request("control", { turnId: "old", action: "stop" })).toEqual({
+				accepted: false,
+				checkpoint: "stale",
+			});
+			await expect(runtime.request("control", { turnId: "inconsistent", action: "stop" })).rejects.toMatchObject({
+				code: "invalid",
+			});
+			expect(await runtime.request("control", { turnId: "turn", action: "force" })).toEqual({ accepted: true });
 			expect(events).toEqual(["progress:a:p", "committed:a:c", "terminal:a:t"]);
 			expect(await runtime.request("observe", { streamId: "slow", window: 1, after: 1 })).toEqual({
 				mode: "resume",

@@ -56,7 +56,9 @@ export interface RuntimeSessionTurnControl {
 	/** 仅提供给有明确 Turn 身份和安全点语义的 Backend，不允许降级为无条件中断。 */
 	readActiveTurnId?(): string | undefined;
 	requestStopAtCheckpoint?(turnId: string): CheckpointStopResult;
-	abort(): Promise<void>;
+	requestStopAtCheckpointAsync?(turnId: string): Promise<CheckpointStopResult>;
+	/** 传入身份时只允许中止该轮；跨进程后端必须在写者一侧再次核实。 */
+	abort(turnId?: string): Promise<void>;
 }
 
 /** 已适配为宿主稳定 SessionEvent 的会话事件流。 */

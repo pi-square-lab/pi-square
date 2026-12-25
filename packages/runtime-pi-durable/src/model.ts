@@ -145,6 +145,13 @@ export class ModelBridge {
 		await this.releasing;
 	}
 	private index = 0;
+	private streaming?: { turnId: string; index: number; partial: PiMessage };
+	readPartial(turnId: string) {
+		const current = this.streaming;
+		if (current?.turnId !== turnId || current.index !== this.index - 1) return;
+		const { partial } = current;
+		return { ...partial, content: partial.content.filter((block) => block.type !== "toolCall") };
+	}
 	private readonly calls = new Set<string>();
 	private retryUsed = false;
 	contextWindow = 0;
@@ -297,6 +304,7 @@ export class ModelBridge {
 	end(abort = false) {
 		if (abort) this.lifetime?.abort();
 		this.lifetime = undefined;
+		this.streaming = undefined;
 		if (this.product) {
 			this.releasing = this.product.release();
 			void this.releasing.catch(() => console.warn("Durable Turn release failed"));
@@ -413,6 +421,8 @@ export class ModelBridge {
 					partial = event.partial;
 					output ||= event.type !== "start";
 					const converted = response(partial);
+					if (turnId && converted.content.length && turnId === this.turn())
+						this.streaming = { turnId, index: modelCallIndex, partial: converted };
 					emit({ ...event, partial: assistantMessage(converted) });
 					if (event.type === "toolcall_end")
 						stream.push({ ...event, partial: converted, toolCall: checkedCall(event.toolCall) });
@@ -421,6 +431,8 @@ export class ModelBridge {
 				throw new Error("Missing model terminal");
 			} finally {
 				signal.removeEventListener("abort", cancel);
+				if (turnId && this.streaming?.turnId === turnId && this.streaming.index === modelCallIndex)
+					this.streaming = undefined;
 			}
 		};
 		void run().catch(() => {

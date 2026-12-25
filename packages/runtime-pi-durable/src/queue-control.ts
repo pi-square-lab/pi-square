@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
+import { copyJson, type JsonRepresentation } from "@earendil-works/chord/json";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 import { checkQueueBytes, inspectInbox, orderItems } from "./admission.js";
 import { restoreInput } from "./input.js";
@@ -20,6 +22,25 @@ export interface DurableControl {
 	forceStop(turnId: string): Promise<boolean>;
 	/** 中断的工具不可回写。先展示原 Host 结果，再凭原 ID 和终态显式确认。 */
 	reconcile(acknowledge?: Pick<Receipt, "operationId" | "status">): Promise<Receipt | undefined>;
+}
+
+export async function forceStop(session: DurableSession, id: string) {
+	session.assertOpen();
+	const { root, queue, harness } = session;
+	const task = await root.commit(async (tx) => {
+		const { live } = await inspectInbox(tx, root.id);
+		if (!live.run || id !== session.readActiveTurnId() || !queue.intent?.stop) return;
+		// Pi 只把已提交的进度转为中止记录。补齐节流窗口内的可见片段，不自行追加 Entry 或记账。
+		const partial = session.bridge.readPartial(id);
+		if (partial && live.generation)
+			live.generation.message = copyJson(partial, {
+				omitUndefinedProperties: true,
+			}) as JsonRepresentation<AssistantMessage>;
+		return live.run.taskId;
+	}, ctx);
+	if (!task) return false;
+	await harness.abortTask(task, ctx);
+	return true;
 }
 
 export function createControl(session: DurableSession, compactId?: string): DurableControl {
@@ -58,17 +79,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 			}
 			return result;
 		},
-		async forceStop(id) {
-			session.assertOpen();
-			const task = await root.commit(async (tx) => {
-				const { live } = await inspectInbox(tx, root.id);
-				if (id !== session.readActiveTurnId() || !queue.intent?.stop) return;
-				return live.run?.taskId;
-			}, ctx);
-			if (!task) return false;
-			await harness.abortTask(task, ctx);
-			return true;
-		},
+		forceStop: (id) => forceStop(session, id),
 		async change(expected, change) {
 			session.assertOpen();
 			const command = structuredClone(change);

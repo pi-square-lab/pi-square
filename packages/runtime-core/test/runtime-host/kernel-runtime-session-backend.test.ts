@@ -1563,9 +1563,13 @@ describe("KernelRuntimeSessionBackend", () => {
 			const { queueItemId } = await host.prompt(sessionId, { text: "指定消息", streamingBehavior: "followUp" });
 			if (!queueItemId) throw new Error("Expected queue receipt");
 			await expect(host.sendQueuedMessageNow(sessionId, queueItemId)).resolves.toBe("promoted");
+			await host.abort(sessionId, "old");
+			expect(host.getActiveTurnId(sessionId)).toBe("turn-1");
 			expect(host.requestStopAtCheckpoint(sessionId, "old")).toBe("stale");
+			expect(await host.requestStopAtCheckpointAsync(sessionId, "old")).toBe("stale");
 			expect(host.requestStopAtCheckpoint(sessionId, "turn-1")).toBe("requested");
 			expect(host.requestStopAtCheckpoint(sessionId, "turn-1")).toBe("already_requested");
+			expect(await host.requestStopAtCheckpointAsync(sessionId, "turn-1")).toBe("already_requested");
 			expect(host.getQueueState(sessionId)).toMatchObject({
 				stopRequestedTurnId: "turn-1",
 				entries: [{ id: queueItemId, displayText: "指定消息", pendingAtCheckpoint: true }],

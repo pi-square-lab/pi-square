@@ -337,9 +337,24 @@ export const methods = {
 		"worker",
 		object({
 			turnId: id,
-			action: Type.Union([Type.Literal("stop"), Type.Literal("abort"), Type.Literal("continue")]),
+			action: Type.Union([
+				Type.Literal("stop"),
+				Type.Literal("force"),
+				Type.Literal("abort"),
+				Type.Literal("continue"),
+			]),
 		}),
-		accepted,
+		object({
+			accepted: Type.Boolean(),
+			checkpoint: Type.Optional(
+				Type.Union([
+					Type.Literal("requested"),
+					Type.Literal("already_requested"),
+					Type.Literal("idle"),
+					Type.Literal("stale"),
+				]),
+			),
+		}),
 	),
 	observe: route(
 		"control",
@@ -529,6 +544,13 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	const fields: Record<string, DurableJson> = reply;
 	for (const field of ["operationId", "interactionId", "sessionId", "reference"]) {
 		if (Object.hasOwn(reply, field) && fields[field] !== params[field]) return false;
+	}
+	if (method === "control") {
+		if (params.action !== "stop") return fields.checkpoint === undefined;
+		return (
+			fields.checkpoint !== undefined &&
+			fields.accepted === (fields.checkpoint === "requested" || fields.checkpoint === "already_requested")
+		);
 	}
 	if (method === "open") return fields.extensions === params.extensions;
 	if (method === "session.extension") return fields.slot === params.slot;

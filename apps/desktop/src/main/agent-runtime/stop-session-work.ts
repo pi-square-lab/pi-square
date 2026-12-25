@@ -24,7 +24,7 @@ export async function stopSessionBackgroundWork(
 type StopRuntime = Pick<
 	RuntimeHost,
 	| "getActiveTurnId"
-	| "requestStopAtCheckpoint"
+	| "requestStopAtCheckpointAsync"
 	| "subscribe"
 	| "abort"
 	| "hasSessionExtension"
@@ -34,18 +34,30 @@ type StopRuntime = Pick<
 /** 后台命令和子代理的存活期独立于主回合。软停止等目标回合收尾，强停则同步发出取消。 */
 export class SessionStopController {
 	private readonly subscriptions = new Map<string, () => void>();
+	private readonly pending = new Map<string, ReturnType<RuntimeHost["requestStopAtCheckpointAsync"]>>();
 
 	constructor(private readonly runtime: StopRuntime) {}
 
-	requestStopAtCheckpoint(sessionId: string, turnId: string): ReturnType<RuntimeHost["requestStopAtCheckpoint"]> {
-		const result = this.runtime.requestStopAtCheckpoint(sessionId, turnId);
+	async requestStopAtCheckpoint(sessionId: string, turnId: string) {
+		const current = this.runtime.getActiveTurnId(sessionId);
+		if (current && current !== turnId) return "stale" as const;
+		const request = this.runtime.requestStopAtCheckpointAsync(sessionId, turnId);
+		this.pending.set(sessionId, request);
+		const result = await request.catch((error) => {
+			if (this.pending.get(sessionId) === request) this.pending.delete(sessionId);
+			throw error;
+		});
+		// 第二次点击可以先于 Worker 回执，不能给已强停的旧轮重新登记后台清理。
+		if (this.pending.get(sessionId) !== request) return result;
+		this.pending.delete(sessionId);
 		if (result !== "requested" && result !== "already_requested") return result;
-		this.forget(sessionId);
 		const active = this.runtime.getActiveTurnId(sessionId);
+		if (active !== undefined && active !== turnId) return result;
+		this.forget(sessionId);
 		if (active === undefined) {
 			// 在自动重试退避期停止时，失败回合已经发出了终态事件。
 			void stopSessionBackgroundWork(this.runtime, sessionId);
-		} else if (active === turnId) {
+		} else {
 			const unsubscribe = this.runtime.subscribe(sessionId, (event) => {
 				if (event.type === "conversation.turn.started" && event.turnId !== turnId) {
 					this.forget(sessionId);
@@ -71,15 +83,17 @@ export class SessionStopController {
 		// 身份检查和发起取消之间不能 await，防止把旧按钮的第二次点击转给新回合。
 		if (turnId !== undefined && this.runtime.getActiveTurnId(sessionId) !== turnId) return;
 		this.forget(sessionId);
-		await Promise.allSettled([this.runtime.abort(sessionId), stopSessionBackgroundWork(this.runtime, sessionId)]);
+		await Promise.all([this.runtime.abort(sessionId, turnId), stopSessionBackgroundWork(this.runtime, sessionId)]);
 	}
 
 	forget(sessionId: string): void {
+		this.pending.delete(sessionId);
 		this.subscriptions.get(sessionId)?.();
 		this.subscriptions.delete(sessionId);
 	}
 
 	dispose(): void {
+		this.pending.clear();
 		for (const unsubscribe of this.subscriptions.values()) unsubscribe();
 		this.subscriptions.clear();
 	}

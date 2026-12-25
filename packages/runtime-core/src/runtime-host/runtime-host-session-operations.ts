@@ -242,8 +242,15 @@ export class RuntimeHostSessionOperations {
 		return control.requestStopAtCheckpoint(turnId);
 	}
 
-	abort(sessionId: string): Promise<void> {
-		return this.requireSession(sessionId).turnControl.abort();
+	async requestStopAtCheckpointAsync(sessionId: string, turnId: string): Promise<CheckpointStopResult> {
+		const control = this.requireSession(sessionId).turnControl;
+		return control.requestStopAtCheckpointAsync?.(turnId) ?? this.requestStopAtCheckpoint(sessionId, turnId);
+	}
+
+	async abort(sessionId: string, turnId?: string): Promise<void> {
+		const control = this.requireSession(sessionId).turnControl;
+		if (turnId !== undefined && control.readActiveTurnId?.() !== turnId) return;
+		await control.abort(turnId);
 	}
 
 	getQueueState(sessionId: string): RuntimeSessionQueueStateView {

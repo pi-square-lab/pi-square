@@ -46,6 +46,7 @@ import { refreshSharedModelRuntime } from "./host-services.js";
 import { localMcp } from "./managed-mcp.fixture.js";
 import { completionsProvider, entries, provider, type ToolCall } from "./managed-model.fixture.js";
 import { createManagedDesktopProject } from "./managed-project.js";
+import { SessionStopController } from "./stop-session-work.js";
 
 const state = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises"),
@@ -1152,7 +1153,7 @@ async function projectWindow(
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
-	const { config, model, calls, tools, held, reviews, disconnected } = await fixture(
+	const { config, model, calls, tools, held, partial, reviews, disconnected } = await fixture(
 		`project-${label}`,
 		reasoning
 			? new Map([
@@ -1265,7 +1266,21 @@ async function projectWindow(
 			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
 		};
 	}
-	return { open, choose, source, output, tools, calls, approvals, held, cwd, reviews, disconnected, resourcesPath };
+	return {
+		open,
+		choose,
+		source,
+		output,
+		tools,
+		calls,
+		approvals,
+		held,
+		partial,
+		cwd,
+		reviews,
+		disconnected,
+		resourcesPath,
+	};
 }
 
 it.each(["text", "files", "plugin"] as const)(
@@ -2207,6 +2222,80 @@ it("普通项目编辑历史提问并按原路径重开，切换版本后模型�
 	expect(calls[3]).toContain("old-follow-up");
 	expect(calls[3]).not.toContain("new-branch");
 }, 30000);
+
+it.each([false, true])(
+	"项目窗口流式排队附件，撤回并指定优先后停止，重开仅继续剩余输入（强停 %s）",
+	async (force) => {
+		const { open, source, calls, partial, disconnected, approvals } = await projectWindow(
+			"edit",
+			`queue-stop-${force}`,
+		);
+		const first = await open();
+		const { runtime, sessionId: id } = first;
+		const controller = new SessionStopController(runtime);
+		onTestFinished(() => controller.dispose());
+		const deltas: string[] = [];
+		runtime.subscribe(id, (event) => {
+			if (event.channel === "assistant" && event.type === "text_delta") deltas.push(event.delta);
+		});
+		partial.set(1, () => {
+			throw new Error("Missing stream");
+		});
+		const running = first.send(input("first"));
+		const attachments = [{ kind: "file" as const, path: source }];
+		const pending = { ...input("priority"), attachments, modelKey: "local/alternate" };
+		try {
+			await expect.poll(() => deltas, { timeout: 8000 }).toEqual(["result-1"]);
+			const turn = runtime.getActiveTurnId(id)!;
+			const a = await first.send({ ...input("discarded-draft-42"), attachments });
+			const b = await first.send(pending);
+			if (!a.queueItemId || !b.queueItemId) throw new Error("Missing queue receipts");
+			expect(await runtime.sendQueuedMessageNow(id, b.queueItemId)).toBe("promoted");
+			expect(await runtime.recallQueuedMessageAsync(id, a.queueItemId)).toMatchObject({
+				text: "discarded-draft-42",
+				attachments,
+			});
+			expect(await controller.requestStopAtCheckpoint(id, "pi:turn:999999")).toBe("stale");
+			expect(await controller.requestStopAtCheckpoint(id, turn)).toBe("requested");
+			expect(await controller.requestStopAtCheckpoint(id, turn)).toBe("already_requested");
+			expect(runtime.getQueueState(id)).toMatchObject({
+				stopRequestedTurnId: turn,
+				entries: [{ id: b.queueItemId, pendingAtCheckpoint: true }],
+			});
+			expect(disconnected.has(1)).toBe(false);
+			if (force) await controller.abort(id, turn);
+			else partial.get(1)!();
+			await expect(running).resolves.toMatchObject({ status: "cancelled", turnId: turn });
+			await expect.poll(() => disconnected.has(1)).toBe(true);
+			expect(runtime.getQueueState(id).paused).toBe(true);
+		} finally {
+			if (runtime.getActiveTurnId(id)) await runtime.abort(id);
+			await running;
+		}
+		await runtime.close();
+		const next = await open(first.sessionPath);
+		expect(next.runtime.getMessages(id).at(-1)).toMatchObject({
+			role: "assistant",
+			content: [{ text: "result-1" }],
+			stopReason: force ? "aborted" : "stop",
+		});
+		const queue = next.runtime.getQueueState(id);
+		expect(queue).toMatchObject({ paused: true, entries: [{ displayText: "priority" }] });
+		expect(queue.stopRequestedTurnId).toBeUndefined();
+		expect(queue.entries[0].pendingAtCheckpoint).toBeUndefined();
+		await next.runtime.resumeQueue(id);
+		await expect
+			.poll(() => next.runtime.getMessages(id).at(-1), { timeout: 8000 })
+			.toMatchObject({ role: "assistant", content: [{ text: "result-2" }] });
+		await next.send(pending);
+		expect(calls).toHaveLength(2);
+		expect(JSON.parse(calls[1]).model).toBe("alternate");
+		expect(calls[1]).toContain("notes/input.txt");
+		expect(calls[1]).not.toMatch(/source-material|discarded-draft-42/);
+		expect(approvals).toEqual([]);
+	},
+	30000,
+);
 
 it("工作区按提交模型排队，重开后先读再精确编辑，审批时外部修改不被覆盖", async () => {
 	const { open, source, tools, calls, approvals, held } = await projectWindow("edit");

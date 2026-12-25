@@ -239,15 +239,16 @@ export function remotePorts(
 			mutating = false;
 		}
 	}
-	async function control(action: "abort" | "continue") {
+	async function control(action: "abort" | "continue" | "force", target?: string) {
 		// 中止是会话级控制，观察缺口不应让用户失去取消入口；仍须核对进程代次。
 		if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
-		const turnId = (action === "abort" ? latest.view : current()).turnId ?? scope.family;
-		if (
-			!(await peer.request("control", { turnId, action }, action === "continue" ? { deadline: turnDeadline() } : {}))
-				.accepted
-		)
-			throw new Error("Worker control rejected");
+		const turnId = target ?? (action === "abort" ? latest.view : current()).turnId ?? scope.family;
+		const result = await peer.request(
+			"control",
+			{ turnId, action },
+			action === "continue" ? { deadline: turnDeadline() } : {},
+		);
+		if (!result.accepted && action !== "force") throw new Error("Worker control rejected");
 		await refresh();
 	}
 	async function dispose() {
@@ -415,7 +416,14 @@ export function remotePorts(
 					promptWhenAvailable: (input, signal) =>
 						command({ kind: "prompt", mode: "wait", input: dto(input) }, signal),
 					queuePromptIfRunning: (input) => command({ kind: "prompt", mode: "queue", input: dto(input) }),
-					abort: () => control("abort"),
+					async requestStopAtCheckpointAsync(turnId) {
+						if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
+						const { checkpoint } = await peer.request("control", { turnId, action: "stop" });
+						if (!checkpoint) throw new Error("Missing Worker checkpoint result");
+						await refresh();
+						return checkpoint;
+					},
+					abort: (turnId) => (turnId === undefined ? control("abort") : control("force", turnId)),
 					continue: () => control("continue"),
 					retry: () => command({ kind: "retry" }),
 				},

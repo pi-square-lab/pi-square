@@ -3,7 +3,7 @@ import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
 import { describe, expect, it } from "vitest";
 import { SessionStopController } from "./stop-session-work.js";
 
-function fixture() {
+function fixture(failAbort = false) {
 	let active = "t1";
 	const listeners = new Set<(event: SessionEvent) => void>();
 	const request = new AbortController();
@@ -15,8 +15,9 @@ function fixture() {
 	};
 	const controller = new SessionStopController({
 		getActiveTurnId: () => active,
-		requestStopAtCheckpoint: (_sessionId, turnId) => (active === turnId ? "requested" : "stale"),
+		requestStopAtCheckpointAsync: async (_sessionId, turnId) => (active === turnId ? "requested" : "stale"),
 		abort: async (sessionId) => {
+			if (failAbort) throw new Error("Worker unavailable");
 			if (sessionId === "s1") request.abort();
 		},
 		hasSessionExtension: () => true,
@@ -51,9 +52,9 @@ function fixture() {
 }
 
 describe("SessionStopController", () => {
-	it("首次点击只登记意图，目标回合终态才停止后台，随后释放订阅", () => {
+	it("首次点击只登记意图，目标回合终态才停止后台，随后释放订阅", async () => {
 		const { controller, signal, background, listeners, cancelled } = fixture();
-		expect(controller.requestStopAtCheckpoint("s1", "t1")).toBe("requested");
+		expect(await controller.requestStopAtCheckpoint("s1", "t1")).toBe("requested");
 		cancelled("old");
 		expect([...background]).toEqual(["command", "subagent"]);
 		expect(signal.aborted).toBe(false);
@@ -63,9 +64,11 @@ describe("SessionStopController", () => {
 	});
 
 	it("再次点击立即中止请求与后台工作，迟到的终态不能重复清理", async () => {
-		const { controller, signal, background, cancelled } = fixture();
-		controller.requestStopAtCheckpoint("s1", "t1");
+		const { controller, signal, background, cancelled, listeners } = fixture();
+		const waiting = controller.requestStopAtCheckpoint("s1", "t1");
 		await controller.abort("s1", "t1");
+		expect(await waiting).toBe("requested");
+		expect(listeners.size).toBe(0);
 		expect(signal.aborted).toBe(true);
 		expect(background.size).toBe(0);
 		background.add("next-command");
@@ -73,13 +76,20 @@ describe("SessionStopController", () => {
 		expect([...background]).toEqual(["next-command"]);
 	});
 
+	it("主回合强停失败要报告给窗口，后台收尾仍继续", async () => {
+		const { controller, background } = fixture(true);
+		await expect(controller.abort("s1", "t1")).rejects.toThrow("Worker unavailable");
+		expect(background.size).toBe(0);
+	});
+
 	it("旧回合的停止和终态事件不能中止接管回合，旧的无条件调用仍可用", async () => {
 		const { controller, signal, background, cancelled, setTurn } = fixture();
-		controller.requestStopAtCheckpoint("s1", "t1");
+		const waiting = controller.requestStopAtCheckpoint("s1", "t1");
 		setTurn("t2");
+		await waiting;
 		await controller.abort("s1", "t1");
 		cancelled("t1");
-		expect(controller.requestStopAtCheckpoint("s1", "t1")).toBe("stale");
+		expect(await controller.requestStopAtCheckpoint("s1", "t1")).toBe("stale");
 		expect([...background]).toEqual(["command", "subagent"]);
 		expect(signal.aborted).toBe(false);
 		await controller.abort("s1");

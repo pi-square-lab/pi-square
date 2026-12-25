@@ -33,6 +33,7 @@ import { turnBinding } from "./product.js";
 import { type Projection, turn } from "./projection.js";
 import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
+import { forceStop } from "./queue-control.js";
 import { preflight, restoreProjection, verifyRecovery } from "./recovery.js";
 import { ownershipRows } from "./storage/offline.js";
 import { sessionRegistry } from "./tool.js";
@@ -569,8 +570,13 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			id: String(result.id),
 		};
 	}
-	async abort() {
+	async abort(turnId?: string) {
 		this.assertOpen();
+		if (turnId !== undefined) {
+			if (!(await forceStop(this, turnId)) && this.readActiveTurnId() === turnId)
+				throw new Error("Missing checkpoint stop request");
+			return;
+		}
 		this.internalAdmission?.abort();
 		this.internalAdmission = undefined;
 		this.bridge.cancelPreparation();

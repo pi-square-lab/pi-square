@@ -327,8 +327,12 @@ export function workerPorts(
 			const turn = current().corePorts.turnControl;
 			if (action === "continue") await turn.continue();
 			else if (action === "stop") {
-				const result = turn.requestStopAtCheckpoint?.(turnId);
-				return { accepted: result === "requested" || result === "already_requested" };
+				if (!turn.requestStopAtCheckpoint) throw new Error("Worker checkpoint stop unavailable");
+				const checkpoint = turn.requestStopAtCheckpoint(turnId);
+				return { accepted: checkpoint === "requested" || checkpoint === "already_requested", checkpoint };
+			} else if (action === "force") {
+				if (turn.readActiveTurnId?.() !== turnId) return { accepted: false };
+				await turn.abort(turnId);
 			} else await turn.abort();
 			return { accepted: true };
 		},

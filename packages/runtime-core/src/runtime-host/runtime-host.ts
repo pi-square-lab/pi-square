@@ -331,8 +331,12 @@ export class RuntimeHost implements SessionFacade {
 		return this.sessionOperations.requestStopAtCheckpoint(sessionId, turnId);
 	}
 
-	async abort(sessionId: string): Promise<void> {
-		await this.sessionOperations.abort(sessionId);
+	requestStopAtCheckpointAsync(sessionId: string, turnId: string): Promise<CheckpointStopResult> {
+		return this.sessionOperations.requestStopAtCheckpointAsync(sessionId, turnId);
+	}
+
+	async abort(sessionId: string, turnId?: string): Promise<void> {
+		await this.sessionOperations.abort(sessionId, turnId);
 	}
 
 	// ---- 输入队列管理（ADR-0060）。backend 不具备 queueController 时静默降级为空队列。 ----

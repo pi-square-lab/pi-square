@@ -58,6 +58,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 	const calls: string[] = [];
 	const failures = new Set<number>();
 	const held = new Set<number>();
+	const partial = new Map<number, () => void>();
 	const disconnected = new Set<number>();
 	const reviews = { hold: false, requests: [] as number[], invalid: false };
 	const server = createServer(async (req, res) => {
@@ -166,6 +167,16 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 				},
 			},
 		];
+		if (partial.has(n)) {
+			res.once("close", () => disconnected.add(n));
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			for (const event of events.slice(0, -2)) res.write(`data: ${JSON.stringify(event)}\n\n`);
+			partial.set(n, () => {
+				for (const event of events.slice(-2)) res.write(`data: ${JSON.stringify(event)}\n\n`);
+				res.end("data: [DONE]\n\n");
+			});
+			return;
+		}
 		if (reasoning)
 			return send([
 				{ type: "response.output_item.added", output_index: 0, item: { ...thought, summary: [] } },
@@ -186,6 +197,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 		calls,
 		failures,
 		held,
+		partial,
 		disconnected,
 		reviews,
 		model: {

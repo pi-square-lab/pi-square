@@ -85,7 +85,13 @@ export function fixture(transport: DurableTransport, mode: string) {
 				worker.publish({ kind: "terminal", eventId: `${messageId}:t`, position: effects, body: "done" });
 				return { submissionId: `submission:${messageId}`, accepted: true };
 			},
-			control: ({ turnId }) => ({ accepted: turnId === "turn" }),
+			control: ({ action, turnId }) =>
+				action === "stop"
+					? {
+							accepted: turnId === "turn",
+							checkpoint: turnId === "old" ? ("stale" as const) : ("requested" as const),
+						}
+					: { accepted: turnId === "turn" },
 		},
 	});
 	return worker;
