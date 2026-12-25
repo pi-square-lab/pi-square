@@ -36,6 +36,7 @@ import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { PageAuthority } from "./durable-page-operation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
+import { managedCommandTasks } from "./managed-command-tasks.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
 import { managedInteractions } from "./managed-interactions.js";
 import { withMcpRecovery } from "./managed-mcp-recovery.js";
@@ -73,14 +74,14 @@ export function createManagedDesktopProject(
 			workspace?: {
 				provision: boolean;
 				edit?: true;
-				command?: { windowsSandboxHostPath: string; shellPath: string };
+				command?: { windowsSandboxHostPath: string; shellPath: string; background?: true };
 				commandTempRoot?: string;
 			};
 			dynamic?: { source: "plugin" | "mcp"; provision: boolean };
 			confirmOperation?: ConfirmOperation;
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
 			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
-			confirmCancellation?(operationId: string): Promise<boolean>;
+			confirmCancellation?(operationId: string, command?: "completed" | "failed"): Promise<boolean>;
 		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (
@@ -340,8 +341,16 @@ export function createManagedDesktopProject(
 				const file = workspaceApproval(cwd, item);
 				if (!file || (file.edit && !desktopText.workspace.edit)) return;
 				if (file.command) {
-					if (!desktopText.workspace.command || !desktopText.confirmOperation) return;
-					const detail = mainT("runtime.workspaceCommandApproval", { cwd, ...file.command });
+					if (
+						!desktopText.workspace.command ||
+						!desktopText.confirmOperation ||
+						(file.background && !desktopText.workspace.command.background)
+					)
+						return;
+					const detail = mainT(
+						file.background ? "runtime.workspaceBackgroundApproval" : "runtime.workspaceCommandApproval",
+						{ cwd, ...file.command },
+					);
 					return { confirm: (signal: AbortSignal) => desktopText.confirmOperation!(detail, signal) };
 				}
 				const resolvedTarget = join(cwd, file.path);
@@ -413,7 +422,8 @@ export function createManagedDesktopProject(
 		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
-			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers };
+			const background = desktopText?.workspace?.command?.background && managedCommandTasks(desktopText.verify);
+			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers, ...background?.handlers };
 			if (desktopText?.autoCompaction)
 				handlers["turn.compressionPolicy"] = (ref, context) => {
 					const { family, connection } = context;
@@ -559,12 +569,13 @@ export function createManagedDesktopProject(
 				interactions: handlers,
 			});
 			connections = group;
+			const backend =
+				(mcp || content || remote || dynamic || desktopText?.workspace) && desktopText?.confirmCancellation
+					? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
+					: group.backend;
 			return {
 				...group,
-				backend:
-					(mcp || content || remote || dynamic || desktopText?.workspace) && desktopText?.confirmCancellation
-						? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
-						: group.backend,
+				backend: background ? background.wrap(backend, group) : backend,
 				async resolveApproval(item, allowed, epoch, family) {
 					if ((mcp || desktopText?.workspace || dynamic) && desktopText && allowed) {
 						try {

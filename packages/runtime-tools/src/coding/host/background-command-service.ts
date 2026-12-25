@@ -1,4 +1,4 @@
-export type BackgroundCommandStatus = "running" | "completed" | "failed" | "killed";
+export type BackgroundCommandStatus = "running" | "completed" | "failed" | "killed" | "unconfirmed";
 export type BackgroundCommandStopReason = "caller" | "agent" | "dispose";
 
 /**
@@ -20,6 +20,8 @@ export interface BackgroundCommandSnapshot {
 	readonly endedAt?: number;
 	readonly toolCallId?: string;
 	readonly tail: string;
+	/** 本机用户手动读取；观察不附正文或物理路径。 */
+	readonly manualOutput?: true;
 	readonly endedBy?: BackgroundCommandStopReason;
 	/** Absent means `command`. */
 	readonly kind?: BackgroundCommandKind;

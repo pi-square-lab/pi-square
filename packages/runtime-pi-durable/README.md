@@ -77,6 +77,8 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 - `historyTree: true` 必须由受信组合根在新建时指定，重开保持一致。编辑定位、切支、逻辑删除、替换最后一个用户轮次和分支摘要在原库追加 `tengen.history` v1，不修改原提交身份。已改树的离线窗口先完整重放再按活动支线逐行取窗，保留来源定位、兄弟版本和双行拒绝记录；仍需在内存中核验完整逻辑树。`createDurableProductRuntime` 也接受可信 `forks` 目录。根改树后，新 Fork 在子支首条 `tengen.history` v2 固定所选路径上的用户回合、末项和祖先，旧 v1 仍按原规则恢复。重放核对路径切点、owner、压缩边界和上下文编辑，不带入父支其他版本、后缀、跨支标签或后改的标题。先关闭原会话再按分支 ID 和逻辑路径开库。不了解 `fork` 操作的旧树读取器不可续写该分支。详见[历史决策](../../docs/adr/durable-agent-host-core.md)。
 - `DurableProductLease.operationTools` 只补充本轮的受管物理工具；`operations` 必需，固定 `tools` 可为空。本轮声明、参数、目标和产品策略要配对，不能覆盖同名固定工具。动态版本进入本轮指纹，不修改旧静态指纹。成功的动态收据可由受信绑定附加经验证的 JSON `display`，写入原工具结果的 `details`，不覆盖物理身份或进入模型正文。未决操作或已过期的失败轮不能用同名新租约恢复。
 
+- `DurableOperations.tools[].acceptanceOnly` 表示成功只确认 Host 受理，不代表物理效果完成。该语义计入产品指纹；已提交结果保留原 `taskId`。受理后中断的对账结果包含 `acceptance` 引用，控制端须另查原物理收据并经用户确认，不能凭票据文字解锁或补写历史。
+
 ## 验证
 
 在仓库根目录，使用锁定的 Node 和 pnpm：

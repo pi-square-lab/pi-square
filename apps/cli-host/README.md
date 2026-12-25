@@ -95,6 +95,8 @@ done
 
 本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份；另行启用项目上下文的新会话分别使用支持计划权限的 `p3-`、`p3c-`，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。仅插件项目另行勾选后才有 `productContext.pluginEffects`。每次组帧从 Main 读取指令块与隐藏工具，Host 依据独立快照重编译提示并拒绝隐藏工具执行；不提供 argv 自签入口。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
+勾选独立的 `desktopWorkspace.command.background` 后，另提供 `start_project_command`。Host 持有一次性 S1 前台执行，每次挂接最多一项在运行、32 项未清理任务。工具只返回受理票据，后台结果不会注入模型；关闭即请求中止，重开只按原键查状态。完整输出不落盘，最多 16 KiB 尾部仅在原挂接供本机用户手动查看。
+
 受信组合根可以在另行确认后为新项目族提供 `productContext`。它不来自命令行、模型或普通 RPC。Host 与 Worker 使用同一份私有材料核对产品指令，只在该范围内协商目标控制和内部启动，不从已有文本权限推导。缺少材料、版本不符或不匹配的旧库均拒绝。
 
 按需本机项目另支持 `openai-completions`、`openai-completions-deepseek`。本机项目的默认模型可声明推理，原生档位与默认值绑定修订，候选仍限非推理。工具轮只向原模型回放匹配的原生推理项，跨模型和压缩不传递私有签名。不支持把思考当正文的兼容模式。候选必须与默认模型同协议、同 Provider 和端点，复用同一凭据。Host 使用原 AI 适配器，按每个模型的已核验兼容字段构造请求，拒绝网关改址和额外路由；旧 Responses 身份算法不变。普通 CLI、IM、自动化和 Batch 不因此获得新授权。

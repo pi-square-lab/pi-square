@@ -36,6 +36,8 @@ const OUTPUT_UPDATE_THROTTLE_MS = 200;
 export interface ForegroundCommandExecutorOptions extends CommandExecutionContextOptions {
 	readonly operations: ForegroundCommandOperations;
 	readonly blockUntilSec?: number;
+	/** 隔离命令的输出只属于原挂接，不能生成可在进程退出后读取的完整日志。 */
+	readonly memoryOnlyOutput?: true;
 	readonly protectedDirectories?: readonly string[];
 }
 
@@ -68,6 +70,7 @@ export function createForegroundCommandToolExecutor(options: ForegroundCommandEx
 			const execute = (signal: AbortSignal) =>
 				executeForegroundCommand({
 					operations: options.operations,
+					memoryOnlyOutput: options.memoryOnlyOutput,
 					spawnContext,
 					timeout,
 					usingDefaultTimeout: request.input.timeout === undefined,
@@ -90,6 +93,7 @@ interface ExecuteForegroundCommandOptions {
 	readonly spawnContext: CommandSpawnContext;
 	readonly timeout: number;
 	readonly usingDefaultTimeout: boolean;
+	readonly memoryOnlyOutput?: true;
 	readonly blockUntilSec: number;
 	readonly protectedDirectories: readonly string[];
 	readonly protectedSnapshot: DirectorySnapshot;
@@ -125,10 +129,20 @@ function executeForegroundCommand(options: ExecuteForegroundCommandOptions): Pro
 			tempFileStream.end();
 		};
 
+		const readTail = () => {
+			const bytes = Buffer.concat(chunks);
+			// 截掉前缀后不能把半个 UTF-8 字符交给编码探测，否则整段可能被误判为 GB18030。
+			let start = 0;
+			if (options.memoryOnlyOutput && chunksBytes < totalBytes) {
+				while (start < bytes.length && (bytes[start] & 0xc0) === 0x80) start++;
+			}
+			return sanitizeTerminalOutput(decodeTextBuffer(bytes.subarray(start)));
+		};
+
 		const emitUpdate = () => {
 			if (!options.onUpdate || settled) return;
 			lastUpdateAt = Date.now();
-			const terminalOutput = sanitizeTerminalOutput(decodeTextBuffer(Buffer.concat(chunks)));
+			const terminalOutput = readTail();
 			const plainOutput = stripTerminalOutput(terminalOutput);
 			const truncation = truncateTail(plainOutput);
 			const ansiTruncation = terminalOutput.includes("\u001b") ? truncateTail(terminalOutput) : undefined;
@@ -136,7 +150,7 @@ function executeForegroundCommand(options: ExecuteForegroundCommandOptions): Pro
 				content: [{ type: "text", text: truncation.content || "" }],
 				details: {
 					truncation: truncation.truncated ? truncation : undefined,
-					fullOutputPath: tempFilePath,
+					...(tempFilePath && { fullOutputPath: tempFilePath }),
 					...(ansiTruncation ? { ansiOutput: ansiTruncation.content || "" } : {}),
 				},
 			});
@@ -158,9 +172,10 @@ function executeForegroundCommand(options: ExecuteForegroundCommandOptions): Pro
 		};
 
 		const handleData = (data: Uint8Array) => {
-			const buffer = Buffer.from(data);
-			totalBytes += buffer.length;
-			if (totalBytes > DEFAULT_MAX_BYTES && !tempFilePath) {
+			if (!data.length) return;
+			const buffer = Buffer.from(options.memoryOnlyOutput ? data.subarray(-maxChunksBytes) : data);
+			totalBytes += data.length;
+			if (!options.memoryOnlyOutput && totalBytes > DEFAULT_MAX_BYTES && !tempFilePath) {
 				tempFilePath = createTempOutputPath();
 				tempFileStream = createWriteStream(tempFilePath);
 				for (const chunk of chunks) {
@@ -176,6 +191,12 @@ function executeForegroundCommand(options: ExecuteForegroundCommandOptions): Pro
 			chunks.push(buffer);
 			chunksBytes += buffer.length;
 			while (chunksBytes > maxChunksBytes && chunks.length > 1) {
+				const excess = chunksBytes - maxChunksBytes;
+				if (options.memoryOnlyOutput && chunks[0].length > excess) {
+					chunks[0] = chunks[0].subarray(excess);
+					chunksBytes -= excess;
+					break;
+				}
 				const removed = chunks.shift();
 				if (!removed) break;
 				chunksBytes -= removed.length;
@@ -200,7 +221,7 @@ function executeForegroundCommand(options: ExecuteForegroundCommandOptions): Pro
 					snapshotDirectories(options.protectedDirectories),
 					options.protectedDirectories,
 				);
-				const terminalOutput = sanitizeTerminalOutput(decodeTextBuffer(Buffer.concat(chunks)));
+				const terminalOutput = readTail();
 				const fullOutput = stripTerminalOutput(terminalOutput);
 				const truncation = truncateTail(fullOutput);
 				let outputText = appendProtectedDirectoryWarning(truncation.content || "(no output)", protectedChanges);
@@ -245,9 +266,12 @@ Command interrupted without an exit code`,
 				settled = true;
 				clearUpdateTimer();
 				closeTempFileStream();
-				const terminalOutput = sanitizeTerminalOutput(decodeTextBuffer(Buffer.concat(chunks)));
+				const terminalOutput = readTail();
 				const plainOutput = stripTerminalOutput(terminalOutput);
-				let output = prependPathCorrectionNotes(plainOutput, options.pathCorrections);
+				let output = prependPathCorrectionNotes(
+					options.memoryOnlyOutput ? truncateTail(plainOutput).content : plainOutput,
+					options.pathCorrections,
+				);
 				let ansiOutput = terminalOutput.includes("\u001b")
 					? buildAnsiOutputDetail(
 							prependPathCorrectionNotes(terminalOutput, options.pathCorrections),
@@ -295,7 +319,7 @@ function createCommandDetails(
 ): ForegroundCommandToolDetails | undefined {
 	if (truncation.truncated || pathCorrections.length > 0 || ansiOutput !== undefined) {
 		return {
-			...(truncation.truncated ? { truncation, fullOutputPath } : {}),
+			...(truncation.truncated && { truncation, ...(fullOutputPath && { fullOutputPath }) }),
 			...(pathCorrections.length > 0 ? { pathCorrections } : {}),
 			...(ansiOutput !== undefined ? { ansiOutput } : {}),
 		};
@@ -310,16 +334,17 @@ function appendTruncationNotice(
 	fullOutputPath: string | undefined,
 ): string {
 	if (!truncation.truncated) return text;
+	const log = fullOutputPath ? `. Full output: ${fullOutputPath}` : "";
 	const startLine = truncation.totalLines - truncation.outputLines + 1;
 	const endLine = truncation.totalLines;
 	if (truncation.lastLinePartial) {
 		const lastLineSize = formatSize(Buffer.byteLength(fullOutput.split("\n").pop() || "", "utf-8"));
-		return `${text}\n\n[Showing last ${formatSize(truncation.outputBytes)} of line ${endLine} (line is ${lastLineSize}). Full output: ${fullOutputPath}]`;
+		return `${text}\n\n[Showing last ${formatSize(truncation.outputBytes)} of line ${endLine} (line is ${lastLineSize})${log}]`;
 	}
 	if (truncation.truncatedBy === "lines") {
-		return `${text}\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines}. Full output: ${fullOutputPath}]`;
+		return `${text}\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines}${log}]`;
 	}
-	return `${text}\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines} (${formatSize(DEFAULT_MAX_BYTES)} limit). Full output: ${fullOutputPath}]`;
+	return `${text}\n\n[Showing lines ${startLine}-${endLine} of ${truncation.totalLines} (${formatSize(DEFAULT_MAX_BYTES)} limit)${log}]`;
 }
 
 function createTempOutputPath(): string {

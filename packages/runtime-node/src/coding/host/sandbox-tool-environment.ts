@@ -69,6 +69,7 @@ export function createNodeSandboxCodingToolEnvironment(
 	const executor = createForegroundCommandToolExecutor({
 		commandPrefix,
 		operations: guard?.commandOperations ?? hostServices.commandOperations,
+		memoryOnlyOutput: hostServices.isolatedWindowsCommand,
 		commandSession: options.commandSession,
 		environment: options.environment,
 		protectedDirectories: options.protectedDirectories,

@@ -89,6 +89,12 @@
 
 [Host 单机](../../../packages/runtime-node/src/durable-operations/host.test.ts)与[进程竞争和退出](../../../packages/runtime-node/src/durable-operations/recovery.test.ts)共 2 文件 30 项。原第 155、210、243 行分别是审批期间取消仍派发、删除整个收据目录后派发两次、查询挂起不释放。请求级超时原第 231、248 行未结束；补测后通过。套件间有交集，不相加。
 
+### 受管后台命令
+
+`start_project_command` 经独立授权后由 [Host](../../../apps/cli-host/src/durable/workspace-background.ts) 受理。外层成功是受理票据，内层以原操作及目标派生独立的 `background:` 键，先登记再执行。内层成功或失败只保留状态和时间，清理标记使用独立的 `clear:` 键，均不对 Worker 开放。丢失启动或停止回执时不重派，不把未知映射为已停止。
+
+控制端从活动链的工具调用及成功受理记录重建候选；`command.inspect` 经原 Host 复核操作、Task、调用和参数摘要，只交付状态。`command.changed` 无正文；`command.output` 只在原挂接手动读取。若受理已提交而父轮中断，`session.reconcile` 返回原受理引用，物理结果已确认且用户同意后才解除停发。已提交的工具历史不改写，未知结果不自动继续。详见[授权决策](../../adr/durable-turn-authorization.md)。
+
 ### 受管 IM 附件交付
 
 [私有协议](../../../packages/runtime-node/src/durable-protocol/contract.ts)增加 Host → 控制端 `operation.deliver`，只传原 `operationId/taskId/callId/target/digest`。这是按需协商的独立能力，不赋予页面工具或外部路径访问权。控制端绑定原连接和附件快照，消费与原键一致且已经 Host 确认的一次批准；外部 `host_request.id` 仅匹配当前反向 RPC。成功响应只含原操作 ID、`succeeded` 与短消息 ID；派发后无法核实则 `unknown`。查询和重提复用原物理收据，不重新发送。详见[实测](10-m3-evidence.md#受管-im-附件交付)。

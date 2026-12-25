@@ -25,9 +25,16 @@ import {
 	type textScope,
 } from "./text-binding.js";
 
+import { backgroundCommands } from "./workspace-background.js";
 import { bindWorkspaceCommand, type WorkspaceCommand } from "./workspace-command.js";
 import { type PreparedEdit, workspaceEdits } from "./workspace-edits.js";
-import { boundFileDigest, workspaceApproval, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
+import {
+	backgroundCommandTool,
+	boundFileDigest,
+	workspaceApproval,
+	workspaceIdentity,
+	workspaceTools,
+} from "./workspace-tools.js";
 
 type FileBinding = { files: readonly string[]; provision: boolean; sourceRoot?: string };
 
@@ -82,6 +89,7 @@ export function managedFiles(
 		!!workspace !== !!workspaceOptions ||
 		(workspace && (read || create || toolHooks)) ||
 		!!binding.workspaceCommand !== (command !== undefined) ||
+		binding.workspaceBackground !== command?.background ||
 		!!binding.workspaceCommand !== (commandTempRoot !== undefined)
 	)
 		throw new Error("Invalid workspace provision");
@@ -89,11 +97,12 @@ export function managedFiles(
 		command && commandTempRoot !== undefined
 			? bindWorkspaceCommand(scope.cwd, directory, command, commandTempRoot)
 			: undefined;
-	const workspaceTargets =
-		workspace &&
-		new Set(
-			[...workspaceTools(workspace, binding.workspaceEdit, binding.workspaceCommand).values()].map((t) => t.target),
-		);
+	const tools = workspace
+		? workspaceTools(workspace, binding.workspaceEdit, binding.workspaceCommand, binding.workspaceBackground)
+		: undefined;
+	const workspaceTargets = tools && new Set([...tools.values()].map((t) => t.target));
+	const target = tools?.get(backgroundCommandTool)?.target;
+	const background = target ? backgroundCommands(target) : undefined;
 	const hooks = managedFileHooks(binding, toolHooks);
 	const outputs = new Map(createTargets.map((target, index) => [target, create?.files[index]]));
 	const currentRead = (file: string) => projectReadTarget(scope.cwd, directory, file, read?.sourceRoot);
@@ -109,7 +118,9 @@ export function managedFiles(
 	const digest = operationDigest({});
 	const authorized = (key: OperationIdentity) =>
 		workspaceTargets
-			? workspaceTargets.has(key.target) && workspaceIdentity(scope.cwd) === workspace
+			? (!background || (/^[a-f0-9]{64}$/.test(key.operationId) && /^[1-9][0-9]*$/.test(key.taskId))) &&
+				workspaceTargets.has(key.target) &&
+				workspaceIdentity(scope.cwd) === workspace
 			: (readTargets.includes(key.target) && key.digest === digest) || outputs.has(key.target);
 	const approvals = createDurableApprovalGate(
 		(identity, item) =>
@@ -130,7 +141,9 @@ export function managedFiles(
 		},
 	}).close();
 	return {
-		approvals,
+		approvals: background
+			? { ...approvals, interactions: { ...approvals.interactions, ...background.handlers } }
+			: approvals,
 		attach(
 			epoch: number,
 			control: DurablePeer,
@@ -160,6 +173,7 @@ export function managedFiles(
 					commitEdit?: PreparedEdit;
 				}
 			>();
+			const backgroundPermits = new WeakMap<OperationIdentity, string>();
 			const physical: OperationHostOptions = {
 				...session,
 				directory,
@@ -173,7 +187,8 @@ export function managedFiles(
 						const parsed = workspaceApproval(session.cwd, { ...key, preview });
 						if (turn || !parsed) return false;
 						if (parsed.command) {
-							if (!commands) return false;
+							if (!commands || (parsed.background && !background)) return false;
+							if (parsed.background) backgroundPermits.set(key, parsed.command.command);
 							return commands.approve(
 								key,
 								parsed.command,
@@ -218,7 +233,13 @@ export function managedFiles(
 				},
 				async execute(key, input, signal) {
 					const target = approved.get(key);
-					if (workspace && !target) return commands?.execute(key, signal) ?? { status: "failed" };
+					if (workspace && !target) {
+						const execute = commands?.take(key);
+						if (!execute) return { status: "failed" };
+						const command = backgroundPermits.get(key);
+						if (command) return tasks?.start(key, command, input, execute) ?? { status: "failed" };
+						return execute(signal);
+					}
 					if (target?.edit)
 						return target.commitEdit?.(signal, () => target.verify() && authorized(key)) ?? { status: "failed" };
 					const reader = target?.reader ?? readers.get(key.target)?.reader;
@@ -265,6 +286,7 @@ export function managedFiles(
 					}
 				},
 			};
+			let tasks: ReturnType<NonNullable<typeof background>["attach"]> | undefined;
 			// 外层只负责工具结果。内部文件键由 Host 派生，Worker 无权直接查询或派发。
 			const operations = createOperationHost({
 				...physical,
@@ -273,6 +295,7 @@ export function managedFiles(
 			let intercepted: typeof operations | undefined;
 			try {
 				commands = bindCommand?.(session);
+				tasks = background?.attach(control, physical, operations.get);
 				if (hooks)
 					intercepted = createOperationHost({
 						...session,
@@ -302,9 +325,10 @@ export function managedFiles(
 					"operation.get": (key, ctx) => endpoint(key).get(key, ctx.signal),
 					"operation.cancel": (key) => endpoint(key).cancel(key),
 				},
-				close() {
+				async close() {
 					intercepted?.close();
 					operations.close();
+					await tasks?.close();
 					commands?.close();
 					edits?.close();
 					sourceFiles?.dispose();

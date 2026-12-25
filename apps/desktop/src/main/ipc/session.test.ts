@@ -53,6 +53,21 @@ it("手动查看审阅结果只允许原窗口主帧，在异步扩展返回后�
 	);
 });
 
+it("手动查看后台输出只在原窗口主帧校验会话与任务，异步返回前复核归属", () => {
+	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+	expect(source).toContain('BACKGROUND_TASK_OUTPUT: "tengen:session:background-task-output"');
+	const start = source.indexOf("ipcMain.handle(CHANNELS.BACKGROUND_TASK_OUTPUT");
+	expect(start).toBeGreaterThan(0);
+	const handler = source.slice(start, source.indexOf("\n\t});", start));
+	const [before, after] = handler.split(
+		"await runtime.invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_OUTPUT, { taskId });",
+	);
+	expect(before).toContain("assertViewerOwner(event)");
+	expect(before).toContain('assertNonEmptyString(sessionId, "sessionId")');
+	expect(before).toContain('assertNonEmptyString(taskId, "taskId")');
+	expect(after).toMatch(/^\s*assertViewerOwner\(event\);\s*return /);
+});
+
 it("计划模式 IPC 将切换请求交给异步扩展并返回处理结果", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
 	const start = source.indexOf("ipcMain.handle(CHANNELS.PLAN_MODE_SET_PERMISSION_MODE");

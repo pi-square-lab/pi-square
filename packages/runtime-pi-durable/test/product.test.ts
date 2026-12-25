@@ -422,6 +422,67 @@ it("子支不能沿用父支操作端口，也不能拿父支已结算任务解�
 	expect(calls).toHaveLength(2);
 });
 
+it("受理票据送达前中止只允许凭原键对账，不写成功历史也不重发", async () => {
+	let issued!: OperationKey;
+	let accept!: () => void;
+	const pending = new Promise<void>((resolve) => {
+		accept = resolve;
+	});
+	let started!: () => void;
+	const ready = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	let count = 0;
+	const result = () => ({ operationId: issued.operationId, status: "succeeded", output: "accepted" });
+	const run = await create(
+		() => answer("call", "render"),
+		() => ({ tools: new Map([["render", render]]) }),
+		{
+			operations: {
+				subject: "user",
+				tools: [
+					{
+						name: "render",
+						description: "Render",
+						target: "job",
+						parameters: render.inputSchema,
+						acceptanceOnly: true,
+					},
+				],
+				async start(key) {
+					count++;
+					issued = key;
+					started();
+					await pending;
+					return result();
+				},
+				async get() {
+					return result();
+				},
+				async cancel() {
+					accept();
+					return result();
+				},
+			},
+		},
+	);
+	const prompt = run.session.prompt({ text: "request" });
+	await ready;
+	await run.host.abort(sessionId);
+	expect((await prompt)?.status).toBe("cancelled");
+	const receipt = await run.control.reconcile();
+	expect(receipt).toMatchObject({
+		...result(),
+		acceptance: { callId: "call", taskId: issued.taskId, digest: issued.digest },
+	});
+	await expect(run.session.prompt({ text: "another" })).rejects.toThrow(/operation_unconfirmed/);
+	const before = run.session.readHistory();
+	await run.control.reconcile(receipt);
+	expect(run.session.readHistory()).toEqual(before);
+	expect(await run.control.reconcile()).toBeUndefined();
+	expect(count).toBe(1);
+});
+
 it("挂起后强停不等于物理取消，关闭重开必须先对账，不能借 continue 换键执行", async () => {
 	let starts = 0;
 	let cancels = 0;

@@ -168,6 +168,9 @@ export class ProductTurn {
 					this.catalog().map((t) => [t.name, t.inputSchema, ...(t.preserveInteraction ? ["interaction-v1"] : [])]),
 					...(this.lease.effectSources ? [this.lease.effectSources] : []),
 					...(this.operationTools.length ? [["desktop-operations-v1", this.operationTools]] : []),
+					...(this.operations?.tools.flatMap(({ name, target, acceptanceOnly }) =>
+						acceptanceOnly ? [["acceptance-only", name, target]] : [],
+					) ?? []),
 					...(this.operations?.tools.flatMap(({ name, target, stopTurnOnCancel }) =>
 						stopTurnOnCancel ? [["stop-on-cancel", name, target]] : [],
 					) ?? []),

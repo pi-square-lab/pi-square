@@ -405,6 +405,45 @@ it("附件仅允许 Host 按原键交付，不接受路径、错签、重复或�
 	expect(delivered).toEqual(["op"]);
 });
 
+it("后台命令仅向控制端报告状态，输出不可随通知或旧请求键交付", async () => {
+	const [a, b] = createDurableLoopback();
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: { "command.changed": () => ({ accepted: true }) },
+	});
+	const host = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "control",
+		transport: b,
+		handlers: { "command.output": ({ id }) => ({ output: id === "big" ? "文".repeat(5500) : "local" }) },
+	});
+	onTestFinished(() => control.close());
+	await host.connect();
+	const row = {
+		id: "job",
+		operationId: identity.digest,
+		callId: "call",
+		command: "check",
+		startedAt: 1,
+		status: "running" as const,
+	};
+	expect(await host.request("command.changed", row)).toEqual({ accepted: true });
+	const leaking = { ...row, output: "private" };
+	await expect(host.request("command.changed", leaking)).rejects.toMatchObject({ code: "invalid" });
+	await expect(host.request("command.output", { id: row.id })).rejects.toMatchObject({ code: "forbidden" });
+	await expect(control.request("command.output", { id: "big" })).rejects.toMatchObject({ code: "invalid" });
+	await expect(control.request("command.output", { id: row.id }, { requestId: "old" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	expect(await control.request("command.output", { id: row.id })).toEqual({ output: "local" });
+	await control.request("drain", {});
+	await expect(control.request("command.output", { id: row.id })).rejects.toMatchObject({ code: "not_ready" });
+});
+
 it("仅显式装配的 Host 可按原操作身份请求页面，不能透传参数、重放回执或排空后启动", async () => {
 	const [a, b] = createDurableLoopback();
 	const issued: string[] = [];

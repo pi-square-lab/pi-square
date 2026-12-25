@@ -70,10 +70,16 @@
 			"ports": "Port forwarding"
 		},
 		"backgroundTasks": {
+			"readOutput": "View command output",
+			"readingOutput": "Loading output…",
+			"outputUnavailable": "Could not load the command output.",
+			"noOutput": "The command produced no output.",
+			"retry": "Retry",
 			"statusRunning": "Running",
 			"statusCompleted": "Completed",
 			"statusFailed": "Failed",
 			"statusKilled": "Killed",
+			"statusUnconfirmed": "Outcome unconfirmed",
 			"subagentStatusPending": "Pending",
 			"subagentStatusInterrupted": "Interrupted",
 			"durationSec": "{{sec}}s",

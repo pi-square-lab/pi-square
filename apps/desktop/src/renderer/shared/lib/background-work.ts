@@ -98,6 +98,11 @@ export function formatBackgroundWorkDuration(
 	return t("activityPanel.backgroundTasks.durationHour", { hr, min: min % 60 });
 }
 
+export function formatBashTaskDuration(task: BackgroundTask, now: number, t: TFunction<"chat">): string {
+	if (task.status === "unconfirmed" && task.endedAt === undefined) return "—";
+	return formatBackgroundWorkDuration(task.startedAt, task.endedAt, now, t);
+}
+
 export function bashWorkStatusMeta(
 	status: BackgroundTask["status"],
 	t: TFunction<"chat">,
@@ -123,6 +128,12 @@ export function bashWorkStatusMeta(
 				icon: "icon-[solar--danger-circle-linear]",
 				label: t("activityPanel.backgroundTasks.statusFailed"),
 				className: "text-destructive",
+			};
+		case "unconfirmed":
+			return {
+				icon: "icon-[solar--question-circle-linear]",
+				label: t("activityPanel.backgroundTasks.statusUnconfirmed"),
+				className: "text-amber-400",
 			};
 		case "killed":
 			return {

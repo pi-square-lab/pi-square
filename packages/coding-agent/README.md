@@ -189,6 +189,8 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 `@tengen/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。
 
+受管后台命令的状态由本机控制端通过原 `tasks.changed` 观察发布，只有 `manualOutput: true` 的已知终态可经 `CODING_AGENT_BACKGROUND_TASK_OUTPUT` 按任务 ID 手动取回。观察不带命令输出或日志路径，`unconfirmed` 不可当作已停止。此入口不注册通用后台服务、不向模型注入消息，也不授予 Worker 查询能力。
+
 ## 开发验证
 
 从仓库根目录运行：

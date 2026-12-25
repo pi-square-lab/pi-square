@@ -54,6 +54,35 @@ describe("Coding Agent background command notification", () => {
 		expect(text).not.toContain("exit code 0");
 	});
 
+	it("受管命令手动查看标记不能携带输出、日志路径或未完成状态", () => {
+		const row = {
+			id: "job",
+			command: "synthetic",
+			cwd: "project",
+			startedAt: 1,
+			status: "completed",
+			manualOutput: true,
+			tail: "",
+			outputFile: "",
+		};
+		const read = (changes: Record<string, unknown>) =>
+			readCodingAgentBackgroundTasksObservation({
+				type: "session.extension",
+				extensionId: "coding-agent.background-work",
+				event: "tasks.changed",
+				payload: [{ ...row, ...changes }],
+			} as never);
+		expect(read({})).toMatchObject([row]);
+		expect(read({ status: "failed" })).toMatchObject([{ manualOutput: true }]);
+		for (const changes of [
+			{ status: "running" },
+			{ status: "killed" },
+			{ tail: "private" },
+			{ outputFile: "private" },
+		])
+			expect(read(changes)).toBeUndefined();
+	});
+
 	it("lets detached-process snapshots through the host observation boundary", () => {
 		const tasks = [
 			{

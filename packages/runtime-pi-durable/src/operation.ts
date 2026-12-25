@@ -32,6 +32,8 @@ export interface DurableOperations {
 		supportsParallelToolCalls?: boolean;
 		/** 仅明确将取消解释为整轮停止的工具启用。 */
 		stopTurnOnCancel?: boolean;
+		/** 成功仅表示宿主受理；实际终态由宿主单独核实。 */
+		acceptanceOnly?: true;
 		/** 仅接纳由可信宿主声明、按原贡献版本查询的文本作业。 */
 		plugin?: { pluginId: string; toolId: string; activationId: string };
 	}[];
@@ -123,7 +125,7 @@ export function managedOperations(
 		throw new Error("Invalid operation binding");
 	return defineExtension({
 		name: "tengen.operation",
-		tools: tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, plugin, ...tool }) =>
+		tools: tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, acceptanceOnly, plugin, ...tool }) =>
 			defineTool({
 				...tool,
 				replay: "safe",
@@ -290,6 +292,7 @@ export function managedOperations(
 								status: result.status,
 								digest: key.digest,
 								resource: hash(target),
+								...(acceptanceOnly && { taskId: key.taskId }),
 								...(plugin && {
 									receipt: hash(JSON.stringify([result.status, result.output])),
 									projection: hash(JSON.stringify(output)),
@@ -304,7 +307,13 @@ export function managedOperations(
 							issued &&
 							receipt?.status === "cancelled" &&
 							terminal(issued, receipt);
-						if (!confirmedCancel && issued && turn && session.readActiveTurnId() === turn)
+						const accepted =
+							acceptanceOnly &&
+							context.abortSignal.aborted &&
+							issued &&
+							receipt?.status === "succeeded" &&
+							terminal(issued, receipt);
+						if (!confirmedCancel && !accepted && issued && turn && session.readActiveTurnId() === turn)
 							session.quarantine(source.operationId);
 						return {
 							details: issued ? undefined : ({ notIssued: true, source: source.operationId } as JsonValue),

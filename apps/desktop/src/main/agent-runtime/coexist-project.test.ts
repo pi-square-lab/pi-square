@@ -4,6 +4,10 @@ import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-bindin
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import {
+	CODING_AGENT_BACKGROUND_TASK_KILL,
+	CODING_AGENT_BACKGROUND_TASK_OUTPUT,
+	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,
+	CODING_AGENT_BACKGROUND_TASKS_READ,
 	CODING_AGENT_GOAL_CREATE,
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
@@ -11,6 +15,7 @@ import {
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_CLEAR,
 	CODING_AGENT_TODO_READ,
+	readCodingAgentBackgroundTasksObservation,
 	readCodingAgentPlanModeObservation,
 	readCodingAgentSubagentsObservation,
 	readCodingAgentTodoObservation,
@@ -125,7 +130,9 @@ const external = vi.hoisted(() => ({
 	skillPrompts: [] as string[],
 	beforeSkillConfirmation: undefined as (() => Promise<void>) | undefined,
 	beforeOperation: undefined as ((signal?: AbortSignal) => Promise<void>) | undefined,
-	command: undefined as { consent: boolean; events: string[] } | undefined,
+	command: undefined as
+		| { consent: boolean; events: string[]; helper?: string; background?: boolean; approve?: boolean }
+		| undefined,
 	pluginPaths: [] as string[],
 	appName: "tengen2",
 	changed: new Set<() => void>(),
@@ -187,11 +194,22 @@ vi.mock("electron", () => ({
 				}
 			}
 			if (external.command && options.message === "runtime.workspaceCommands") {
+				expect(options.checkboxLabel).toBe("runtime.workspaceBackgroundOptIn");
+				expect(options.checkboxChecked).toBe(false);
 				external.command.events.push("confirm");
-				return { response: external.command.consent ? 0 : 1 };
+				return { response: external.command.consent ? 0 : 1, checkboxChecked: external.command.background };
+			}
+			if (external.command && options.message === "runtime.workspaceBackgroundCompleted") {
+				external.command.events.push(options.detail);
+				return { response: external.confirm };
+			}
+			if (external.command && options.message === "runtime.projectOperation") {
+				external.command.events.push(options.detail);
+				return { response: external.command.approve ? 0 : 1 };
 			}
 			if (external.workspace !== undefined) {
-				if (external.command && options.message === "runtime.workspaceTools") return { response: 3 };
+				if (external.command && options.message === "runtime.workspaceTools")
+					return { response: 3, checkboxChecked: external.workspace.provision };
 				if (options.message === "runtime.confirmManagedProject") return { response: 2, checkboxChecked: false };
 				if (options.message === "runtime.workspaceTools")
 					return { response: external.workspace.edit ? 2 : 0, checkboxChecked: external.workspace.provision };
@@ -248,7 +266,15 @@ vi.mock("../sandbox/capability.js", () => ({
 	assertSandboxAvailableForMode: async () => {
 		external.command?.events.push("probe");
 	},
-	getSandboxCapability: () => ({ status: external.command?.events.includes("probe") ? "unavailable" : "unknown" }),
+	getSandboxCapability: () =>
+		external.command?.helper
+			? {
+					status: "available",
+					backend: "windows-host",
+					binaryPath: external.command.helper,
+					features: { processTreeKill: true },
+				}
+			: { status: external.command?.events.includes("probe") ? "unavailable" : "unknown" },
 	getAvailableMacosSandboxExecPath: () => undefined,
 }));
 vi.mock("../i18n/index.js", () => ({
@@ -1493,6 +1519,150 @@ it("按需工具族仍有会话时不能把缺失的操作收据当作首次开�
 	expect(await readdir(root)).not.toContain("physical-operations");
 	expect(calls).toHaveLength(1);
 }, 30000);
+
+it.runIf(process.platform === "win32")(
+	"后台命令经原窗口逐次审批，仅原分支手动查看，切支与冷重开不泄露或重发",
+	async () => {
+		const { open, tools, calls, resourcesPath } = await projectWindow("files", "background-command");
+		const heldTicket = join(resourcesPath, "held-ticket");
+		const helper = join(resourcesPath, "tengen-windows-sandbox-host.exe");
+		for (const file of [
+			helper,
+			join(resourcesPath, "tengen-windows-sandbox-setup.exe"),
+			join(resourcesPath, "tengen-command-runner.exe"),
+		])
+			await writeFile(file, "mock");
+		// 只在本次复制的 Host 入口替代平台 spawn；不能把测试命令传给用户 Shell。
+		const dir = join(resourcesPath, "coding-agent", "dist");
+		await rename(join(dir, "text-host.mjs"), join(dir, "original-host.mjs"));
+		await writeFile(
+			join(dir, "text-host.mjs"),
+			`
+		import cp from 'node:child_process';
+		import {syncBuiltinESMExports} from 'node:module';
+		import {EventEmitter} from 'node:events';
+		import {writeFileSync} from 'node:fs';
+		// 真实 Host 已写票据，暂停这一次回执，收到 Worker 中止意图后才交付。
+		const send = process.send.bind(process);
+		let hold=false, held;
+		process.send=(frame,...rest)=>{
+			if(hold && frame.startsWith('@') && frame.includes('Background command accepted:')) {
+				hold=false;
+				held=()=>send(frame,...rest);
+				writeFileSync(${JSON.stringify(heldTicket)},'held');
+				return true;
+			}
+			return send(frame,...rest);
+		};
+		cp.spawn=(file,args)=>{
+			if(file!==${JSON.stringify(helper)} || args[args.indexOf('--network')+1]!=='none') throw new Error('Wrong command scope');
+			const proc=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){queueMicrotask(()=>proc.emit('close',null));return true;}});
+			if(args.at(-1)==='synthetic'||args.at(-1)==='interrupt') queueMicrotask(()=>{proc.stdout.emit('data',Buffer.from('private-stdout'));proc.emit('close',0);});
+			return proc;
+		};
+		syncBuiltinESMExports();
+		await import('./original-host.mjs');
+		process.prependListener('message',frame=>{
+			if(frame.startsWith('@') && frame.includes('operation.start') && frame.includes('interrupt')) hold=true;
+			if(frame.startsWith('@') && frame.includes('operation.cancel') && held){const deliver=held;held=undefined;deliver();}
+		});
+	`,
+		);
+		const events: string[] = [];
+		external.command = { consent: true, helper, events, background: true, approve: false };
+		external.productContext = 0;
+		onTestFinished(() => {
+			external.productContext = 1;
+		});
+		const first = await open();
+		const { runtime, sessionId: id } = first;
+		const read = () => runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_READ, undefined);
+		const output = (taskId: string) =>
+			runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_OUTPUT, { taskId });
+		const observed: unknown[] = [];
+		const off = runtime.subscribe(id, (event) => {
+			const tasks = readCodingAgentBackgroundTasksObservation(event);
+			if (tasks) observed.push(tasks);
+		});
+		const dispatch = (command = "synthetic") =>
+			tools.set(calls.length + 1, { name: "start_project_command", input: { command, timeout: 12 } });
+		dispatch();
+		await first.send(input("deny"));
+		expect(await read()).toEqual([]);
+		expect(events.at(-1)).toContain("runtime.workspaceBackgroundApproval");
+		external.command.approve = true;
+		dispatch();
+		const request = input("approve");
+		await first.send(request);
+		await expect.poll(async () => (await read())[0]?.status).toBe("completed");
+		const [task] = await read();
+		expect(task).toMatchObject({ tail: "", outputFile: "", manualOutput: true });
+		expect(await output(task.id)).toBe("private-stdout");
+		expect(await output("unrelated")).toBeUndefined();
+		expect(calls.at(-1)).toContain("Background command accepted");
+		expect(JSON.stringify([observed, calls, runtime.getFullHistory(id)])).not.toContain("private-stdout");
+		const row = runtime
+			.getFullHistory(id)
+			.find((item) => item.type === "message" && item.messageId === request.messageId);
+		if (row?.type !== "message" || !row.entryId) throw new Error("Missing command origin");
+		await runtime.navigateForEdit(id, row.entryId);
+		expect(await read()).toEqual([]);
+		expect(await output(task.id)).toBeUndefined();
+		await runtime.switchBranch(id, row.entryId);
+		expect(await output(task.id)).toBe("private-stdout");
+		expect(await runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED, undefined)).toBe(1);
+		expect(await output(task.id)).toBeUndefined();
+		expect(calls).toHaveLength(4);
+		dispatch("hold");
+		await first.send(input("hold"));
+		const [running] = await read();
+		expect(running.status).toBe("running");
+		expect(await runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId: running.id })).toBe(
+			true,
+		);
+		expect((await read())[0]).toMatchObject({ status: "unconfirmed", command: "hold" });
+		dispatch();
+		await first.send(input("keep"));
+		await expect.poll(async () => (await read())[1]?.status).toBe("completed");
+		const kept = (await read())[1];
+		expect(await output(kept.id)).toBe("private-stdout");
+		off();
+		await runtime.close();
+		const next = await open(first.sessionPath);
+		const restored = await next.runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_READ, undefined);
+		expect(restored).toMatchObject([
+			{ id: running.id, command: "hold", status: "unconfirmed", tail: "", outputFile: "" },
+			{ id: kept.id, status: "completed", command: "synthetic" },
+		]);
+		expect(restored.some((r) => r.manualOutput)).toBe(false);
+		expect(
+			await next.runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_OUTPUT, { taskId: kept.id }),
+		).toBeUndefined();
+		expect(
+			await next.runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_OUTPUT, { taskId: running.id }),
+		).toBeUndefined();
+		await next.send(request);
+		expect(calls).toHaveLength(8);
+		expect(events.filter((event) => event.includes("runtime.workspaceBackgroundApproval"))).toHaveLength(4);
+		dispatch("interrupt");
+		const waiting = next.send(input("interrupted"));
+		await expect.poll(() => readdir(resourcesPath), { timeout: 5000 }).toContain("held-ticket");
+		await next.runtime.abort(id);
+		expect((await waiting).status).toBe("cancelled");
+		const history = next.runtime.getFullHistory(id);
+		external.confirm = 1;
+		await expect(next.runtime.resumeQueue(id)).rejects.toThrow("mcpBlocked");
+		expect(events.at(-1)).toContain("runtime.workspaceBackgroundReceipt");
+		external.confirm = 0;
+		await next.runtime.resumeQueue(id);
+		expect(next.runtime.getFullHistory(id)).toEqual(history);
+		expect((await next.send(input("continue-after-receipt"))).status).toBe("completed");
+		expect(calls).toHaveLength(10);
+		expect(events.filter((event) => event.includes("runtime.workspaceBackgroundApproval"))).toHaveLength(5);
+		expect(JSON.stringify(calls)).not.toContain("private-stdout");
+	},
+	40000,
+);
 
 it("首次选择命令前先独立确认，拒绝不探测，平台不可用不启动项目", async () => {
 	const { choose, calls } = await projectWindow("files", "command");

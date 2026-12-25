@@ -78,6 +78,7 @@ const CHANNELS = {
 	SANDBOX_GRANTS_REVOKE_ALL: "tengen:session:sandbox-grants-revoke-all",
 	BACKGROUND_TASKS_CLEAR_FINISHED: "tengen:session:background-tasks-clear-finished",
 	BACKGROUND_TASKS_KILL: "tengen:session:background-tasks-kill",
+	BACKGROUND_TASK_OUTPUT: "tengen:session:background-task-output",
 	SUBAGENT_INTERRUPT: "tengen:session:subagent-interrupt",
 	SUBAGENT_RESULT: "tengen:session:subagent-result",
 	SET_GLOBAL_THINKING: "tengen:session:set-global-thinking-level",
@@ -224,6 +225,8 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 			revokeAllSandboxGrants: (sessionId) => ipc.invoke(CHANNELS.SANDBOX_GRANTS_REVOKE_ALL, sessionId),
 			clearFinishedBackgroundTasks: (sessionId) => ipc.invoke(CHANNELS.BACKGROUND_TASKS_CLEAR_FINISHED, sessionId),
 			killBackgroundTask: (sessionId, taskId) => ipc.invoke(CHANNELS.BACKGROUND_TASKS_KILL, sessionId, taskId),
+			readBackgroundTaskOutput: (sessionId, taskId) =>
+				ipc.invoke(CHANNELS.BACKGROUND_TASK_OUTPUT, sessionId, taskId),
 			interruptSubagent: (sessionId, target) => ipc.invoke(CHANNELS.SUBAGENT_INTERRUPT, sessionId, target),
 			readSubagentResult: (sessionId, target) => ipc.invoke(CHANNELS.SUBAGENT_RESULT, sessionId, target),
 			getSessionPath: (sessionId) => ipc.invoke("tengen:session:get-session-path", sessionId),

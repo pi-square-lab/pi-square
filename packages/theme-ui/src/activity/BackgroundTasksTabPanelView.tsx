@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { AnsiTerminalText } from "../chat/AnsiTerminalText";
 
-export type BackgroundTaskStatus = "running" | "completed" | "failed" | "killed";
+export type BackgroundTaskStatus = "running" | "completed" | "failed" | "killed" | "unconfirmed";
 
 export type SubagentWorkStatus = "queued" | "pending" | "running" | "completed" | "failed" | "interrupted";
 export type McpTaskWorkStatus = "working" | "input_required" | "completed" | "failed" | "cancelled";
@@ -23,6 +23,15 @@ export interface BackgroundTaskViewItem {
 	/** Replaces the default `bash` badge, e.g. for processes a command left running. */
 	badgeLabel?: string;
 	badgeTitle?: string;
+	outputAction?: {
+		key: string;
+		read: () => Promise<string | undefined>;
+		readLabel: string;
+		loadingLabel: string;
+		failedLabel: string;
+		emptyLabel: string;
+		retryLabel: string;
+	};
 }
 
 /** Subagent child row (explorer / future types) — same tab, different card. */
@@ -216,6 +225,28 @@ function OutputBlock({ children, mono = true }: { children: ReactNode; mono?: bo
 	);
 }
 
+function TaskOutput({ action }: { action: NonNullable<BackgroundTaskViewItem["outputAction"]> }) {
+	const [state, setState] = useState<"idle" | "loading" | "failed" | { text: string }>("idle");
+	async function load() {
+		setState("loading");
+		try {
+			const text = await action.read();
+			setState(text === undefined ? "failed" : { text });
+		} catch {
+			setState("failed");
+		}
+	}
+	if (typeof state === "object") return <OutputBlock>{state.text || action.emptyLabel}</OutputBlock>;
+	return (
+		<div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+			{state === "failed" && <span role="alert">{action.failedLabel}</span>}
+			<Button type="button" size="xs" variant="outline" onClick={load} disabled={state === "loading"}>
+				{state === "failed" ? action.retryLabel : state === "loading" ? action.loadingLabel : action.readLabel}
+			</Button>
+		</div>
+	);
+}
+
 function BashTaskCard({
 	task,
 	stopLabel,
@@ -272,6 +303,7 @@ function BashTaskCard({
 					{task.command}
 				</span>
 			</div>
+			{task.outputAction && <TaskOutput key={task.outputAction.key} action={task.outputAction} />}
 			{task.tail && (
 				<pre
 					ref={tailRef}
@@ -458,7 +490,7 @@ export function BackgroundTasksTabPanelView({
 					const key = `bash:${item.id}`;
 					return (
 						<BashTaskCard
-							key={key}
+							key={item.outputAction?.key ?? key}
 							task={item}
 							stopLabel={stopLabel}
 							highlighted={highlightedKey === key}

@@ -8,6 +8,7 @@ import type {
 import { DEFAULT_PERSONA_ID, PERSONAS } from "@tengen/coding-agent/profile";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
+	CODING_AGENT_BACKGROUND_TASK_OUTPUT,
 	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,
 	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
 	CODING_AGENT_PERMISSION_MODE_SET,
@@ -177,6 +178,7 @@ const CHANNELS = {
 	SANDBOX_GRANTS_REVOKE_ALL: "tengen:session:sandbox-grants-revoke-all",
 	BACKGROUND_TASKS_CLEAR_FINISHED: "tengen:session:background-tasks-clear-finished",
 	BACKGROUND_TASKS_KILL: "tengen:session:background-tasks-kill",
+	BACKGROUND_TASK_OUTPUT: "tengen:session:background-task-output",
 	SUBAGENT_INTERRUPT: "tengen:session:subagent-interrupt",
 	SUBAGENT_RESULT: "tengen:session:subagent-result",
 	LIST_RUNNING: "tengen:session:list-running",
@@ -1129,6 +1131,15 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(taskId, "taskId");
 		return runtime.invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId });
+	});
+
+	ipcMain.handle(CHANNELS.BACKGROUND_TASK_OUTPUT, async (event, sessionId: unknown, taskId: unknown) => {
+		assertViewerOwner(event);
+		assertNonEmptyString(sessionId, "sessionId");
+		assertNonEmptyString(taskId, "taskId");
+		const text = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_OUTPUT, { taskId });
+		assertViewerOwner(event);
+		return text;
 	});
 
 	ipcMain.handle(CHANNELS.SUBAGENT_RESULT, async (event, sessionId: unknown, target: unknown) => {

@@ -18,7 +18,14 @@ import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./
 
 import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
 import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
-import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
+import {
+	backgroundCommandTool,
+	boundFileDigest,
+	commandTool,
+	editTool,
+	workspaceIdentity,
+	workspaceTools,
+} from "./workspace-tools.js";
 
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
@@ -267,6 +274,7 @@ const descriptor = z
 			.optional(),
 		workspaceEdit: z.literal(true).optional(),
 		workspaceCommand: z.literal(true).optional(),
+		workspaceBackground: z.literal(true).optional(),
 		dynamic: z.enum(["plugin", "mcp"]).optional(),
 		workspaceDigest: z
 			.string()
@@ -338,6 +346,7 @@ const descriptor = z
 			(!d.dynamic ||
 				(!!d.desktopText && !d.workspaceDigest && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.workspaceCommand || !!d.workspaceDigest) &&
+			(!d.workspaceBackground || (!!d.workspaceCommand && !!d.projectFamilies)) &&
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.productDigest || !!d.codingDigest) &&
@@ -416,7 +425,7 @@ export function textBinding(
 		readonly desktopWorkspace?: {
 			provision: boolean;
 			edit?: true;
-			command?: { windowsSandboxHostPath: string; shellPath: string };
+			command?: { windowsSandboxHostPath: string; shellPath: string; background?: true };
 			commandTempRoot?: string;
 		};
 		readonly desktopDynamic?: { source: "plugin" | "mcp"; provision: boolean };
@@ -474,7 +483,13 @@ export function textBinding(
 					.strictObject({
 						provision: z.boolean(),
 						edit: z.literal(true).optional(),
-						command: z.strictObject({ windowsSandboxHostPath: path, shellPath: path }).optional(),
+						command: z
+							.strictObject({
+								windowsSandboxHostPath: path,
+								shellPath: path,
+								background: z.literal(true).optional(),
+							})
+							.optional(),
 						commandTempRoot: path.optional(),
 					})
 					.parse(options.desktopWorkspace);
@@ -664,6 +679,7 @@ export function textBinding(
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
 		workspaceCommand: workspace?.command ? true : undefined,
+		workspaceBackground: workspace?.command?.background,
 		dynamic: dynamic?.source,
 		imTarget: im?.target,
 		contentTarget: target,
@@ -888,6 +904,7 @@ function project(d: z.infer<typeof descriptor>) {
 		...(d.workspaceDigest && { workspaceDigest: d.workspaceDigest, families: d.families }),
 		...(d.workspaceEdit && { workspaceEdit: true as const }),
 		...(d.workspaceCommand && { workspaceCommand: true as const }),
+		...(d.workspaceBackground && { workspaceBackground: true as const }),
 		...(d.dynamic && { dynamic: d.dynamic, families: d.families }),
 		...(d.mcpTarget && { mcpTarget: d.mcpTarget, mcpDigest: d.mcpDigest, mcpName: d.mcpName, families: d.families }),
 		...(d.progressiveTools && { progressiveTools: true as const }),
@@ -980,7 +997,12 @@ function digest(value: string) {
 }
 export function projectTools(binding?: ReturnType<typeof project>) {
 	if (binding?.workspaceDigest)
-		return workspaceTools(binding.workspaceDigest, binding.workspaceEdit, binding.workspaceCommand);
+		return workspaceTools(
+			binding.workspaceDigest,
+			binding.workspaceEdit,
+			binding.workspaceCommand,
+			binding.workspaceBackground,
+		);
 	const tools = new Map<
 		string,
 		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
@@ -1160,6 +1182,7 @@ export function assertTextContext(
 				(name === "subagent_master" && permitsManualChildren(materials)))) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true && !frame?.hidden.includes(name)) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
+		(!!binding?.workspaceBackground && name === backgroundCommandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.contentTarget && name === contentTool) ||
 		(!!binding?.workspaceDigest &&

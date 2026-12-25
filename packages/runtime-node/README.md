@@ -128,6 +128,8 @@ Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` �
 
 Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isolatedWindowsTempRoot`、明确的宿主程序与固定 PowerShell 解析器。仅内建隔离实现提供同名证明。每次创建单独临时根，禁网、禁止附加写根、后台和工具链探测，不继承用户配置；组状态用私有 `--codex-home`。`elevated` 可能触发管理员初始化，不得用普通模式或被动探测替代真实隔离验证。见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
+隔离执行器只保留有界内存尾部，不生成完整日志。另批的后台工具由独立 Host 持有同一个前台调用，不打开平台 `run_in_background`。`command.changed` 只报告状态；`command.inspect` 只按原受理身份查询物理收据，`command.stop/clear/output` 仅限原控制端。所有请求使用原连接、不缓存数据回执；重开不恢复输出。受理与物理执行独立记账，未核实的退出不得当作失败或已停止。
+
 ### 受管会话命令
 
 `createNodeHostSessionCommandEnvironment` 为同一个会话的前台、后台和沙箱提供 `commandSession`。入口为注册的 `bash` / `shell`，不是向后台服务直接传一组 `env` 和 `cwd`。宿主用 `FOUNDATION_COMMAND_CAPABILITIES.RUN` 授权最终命令与工作目录；未提供会话身份的独立目录也使用宿主生成的独占主体。沙箱命令仅前台，须在平台完成准备后、实际 `spawn` 前调用 `beforeSpawn` 复核许可。诊断通道 `tengen.runtime-node.command` 不含命令、路径、环境或许可材料。

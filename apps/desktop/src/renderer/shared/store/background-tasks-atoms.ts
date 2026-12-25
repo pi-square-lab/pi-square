@@ -4,7 +4,7 @@ export interface BackgroundTask {
 	id: string;
 	command: string;
 	cwd: string;
-	status: "running" | "completed" | "failed" | "killed";
+	status: "running" | "completed" | "failed" | "killed" | "unconfirmed";
 	outputFile: string;
 	exitCode: number | undefined;
 	startedAt: number;
@@ -12,6 +12,8 @@ export interface BackgroundTask {
 	toolCallId?: string;
 	/** 输出尾部（约 2KB），用于实时滚动显示。 */
 	tail: string;
+	/** 受管命令的输出只能从原会话手动读取，不进入状态快照。 */
+	manualOutput?: true;
 	/** status 为 killed 时，记录终止来源（caller / agent / dispose）。 */
 	endedBy?: "caller" | "agent" | "dispose";
 	/** `detached-process`: processes a command left running, adopted by the host. */

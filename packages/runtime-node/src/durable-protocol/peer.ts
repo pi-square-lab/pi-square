@@ -341,6 +341,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"worker.attach",
 				"tools.bind",
 				"tools.acquire",
+				"command.output",
+				"command.inspect",
 				"tools.frame",
 				"tools.project",
 				"tools.invoke",
@@ -386,6 +388,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	function dataMethod(method: DurableMethod) {
 		return (
 			// 目录、执行参数和结果只在本次交换中交付；跨请求去重仍以原操作收据为准。
+			method.startsWith("command.") ||
 			method.startsWith("tools.") ||
 			method.startsWith("child.") ||
 			method.startsWith("plan.") ||

@@ -18,6 +18,7 @@ const localPath = z
 	.regex(/^[a-z]:\\/i)
 	.refine((path) => !path.includes("\0") && win32.resolve(path) === path);
 export const workspaceCommandSchema = z.strictObject({
+	background: z.literal(true).optional(),
 	windowsSandboxHostPath: localPath.refine((path) => win32.basename(path) === "tengen-windows-sandbox-host.exe"),
 	shellPath: localPath.refine((path) => /^(pwsh|powershell)\.exe$/i.test(win32.basename(path))),
 });
@@ -100,7 +101,7 @@ export function bindWorkspaceCommand(
 		throw new Error("Invalid isolated command directories");
 	const binaries = paths.map(binary);
 	const identity = boundFileDigest(temp, "command-temp");
-	// 超长前台输出可能临时落盘；只在已核验的专属子进程内切换临时根。
+	// 仅专属子进程使用隔离临时根，命令输出不写完整日志。
 	process.env.TMPDIR = process.env.TEMP = process.env.TMP = temp;
 	const current = () =>
 		tmpdir() === temp &&
@@ -163,11 +164,11 @@ export function bindWorkspaceCommand(
 					permits.set(key, permit);
 					return true;
 				},
-				execute(key: OperationIdentity, signal: AbortSignal) {
+				take(key: OperationIdentity) {
 					const permit = permits.get(key);
 					if (!permit) return;
 					permits.delete(key);
-					return run(permit, signal);
+					return (signal: AbortSignal) => run(permit, signal);
 				},
 				close: () => commandSession.dispose(),
 			};

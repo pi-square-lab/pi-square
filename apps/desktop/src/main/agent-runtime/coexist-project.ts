@@ -224,12 +224,14 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	if (files && (![0, 2, 3].includes(files.response) || window.isDestroyed())) return;
 	const commands = files?.response === 3;
 	const edit = commands || files?.response === 2 ? true : undefined;
-	let command: { windowsSandboxHostPath: string; shellPath: string } | undefined;
+	let command: { windowsSandboxHostPath: string; shellPath: string; background?: true } | undefined;
 	if (commands) {
 		const answer = await dialog.showMessageBox(window, {
 			type: "warning",
 			message: mainT("runtime.workspaceCommands"),
 			detail: mainT("runtime.workspaceCommandScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+			checkboxLabel: mainT("runtime.workspaceBackgroundOptIn"),
+			checkboxChecked: false,
 			buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
 			defaultId: 1,
 			cancelId: 1,
@@ -242,12 +244,14 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		if (
 			platform.status !== "available" ||
 			platform.backend !== "windows-host" ||
+			(answer.checkboxChecked && !platform.features?.processTreeKill) ||
 			!platform.binaryPath ||
 			!process.env.SystemRoot
 		)
 			throw new Error(mainT("runtime.commandUnavailable"));
 		command = {
 			windowsSandboxHostPath: await realpath(platform.binaryPath),
+			...(answer.checkboxChecked && { background: true as const }),
 			shellPath: await realpath(
 				join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
 			),
@@ -452,33 +456,41 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				workspace: files && { provision: !!files.checkboxChecked, edit, command, commandTempRoot },
 				content,
 				remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
-				async confirmCancellation(operationId) {
+				async confirmCancellation(operationId, outcome) {
 					if ((!content && !mcp && !remote && !files && !dynamic) || window.isDestroyed()) return false;
 					const { response } = await dialog.showMessageBox(window, {
 						type: "question",
-						message: mainT(
-							dynamic
-								? "runtime.projectToolCancelled"
-								: files
-									? "runtime.workspaceCancelled"
-									: remote
-										? "runtime.remoteCancelled"
-										: content
-											? "runtime.contentCancelled"
-											: "runtime.mcpCancelled",
-						),
-						detail: mainT("runtime.mcpReceipt", {
-							operationId,
-							tool: dynamic
-								? mainT("runtime.connectedProjectTools")
-								: files
-									? mainT("runtime.workspaceTools")
-									: mcp
-										? `${mcp.server}: ${mcp.tool.name}`
-										: remote
-											? remoteTool
-											: "content_creation_execute",
-						}),
+						message: outcome
+							? mainT(
+									outcome === "completed"
+										? "runtime.workspaceBackgroundCompleted"
+										: "runtime.workspaceBackgroundFailed",
+								)
+							: mainT(
+									dynamic
+										? "runtime.projectToolCancelled"
+										: files
+											? "runtime.workspaceCancelled"
+											: remote
+												? "runtime.remoteCancelled"
+												: content
+													? "runtime.contentCancelled"
+													: "runtime.mcpCancelled",
+								),
+						detail: outcome
+							? mainT("runtime.workspaceBackgroundReceipt", { cwd, operationId })
+							: mainT("runtime.mcpReceipt", {
+									operationId,
+									tool: dynamic
+										? mainT("runtime.connectedProjectTools")
+										: files
+											? mainT("runtime.workspaceTools")
+											: mcp
+												? `${mcp.server}: ${mcp.tool.name}`
+												: remote
+													? remoteTool
+													: "content_creation_execute",
+								}),
 						buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
 						defaultId: 1,
 						cancelId: 1,

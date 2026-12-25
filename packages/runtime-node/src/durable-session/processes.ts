@@ -379,6 +379,18 @@ export function createDurableProcesses(options: {
 				slot.current()
 			);
 		},
+		async commandTask<M extends "command.output" | "command.stop" | "command.clear" | "command.inspect">(
+			family: string,
+			connection: AbortSignal,
+			method: M,
+			params: DurableParams<M>,
+		) {
+			const slot = sessions.get(family);
+			if (!slot?.current() || slot.host.signal !== connection) throw new Error("Retired command binding");
+			const result = await slot.host.request(method, params);
+			if (!slot.current()) throw new Error("Retired command binding");
+			return result;
+		},
 		hostConnection(family: string) {
 			const slot = sessions.get(family);
 			return slot?.current() ? slot.host.signal : undefined;

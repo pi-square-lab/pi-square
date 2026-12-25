@@ -14,6 +14,7 @@ import type { TFunction } from "i18next";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActivityTabActivation } from "../registry/activation-context";
 import { useActivityRuntimeIds } from "../registry/context";
 import { toBashItem } from "../services/background-task-items";
 
@@ -54,6 +55,7 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 	const mcpTasksMap = useAtomValue(mcpTasksBySessionAtom);
 	const focusRequest = useAtomValue(focusedBackgroundTaskAtom);
 	const runtimeIds = useActivityRuntimeIds();
+	const visible = useActivityTabActivation();
 
 	const snapshot = useMemo(
 		() => collectScopedBackgroundWork(runtimeIds, tasksMap, mcpTasksMap),
@@ -80,16 +82,28 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 	);
 
 	const items = useMemo(() => {
-		const bashItems = snapshot.bashRows.map(({ item: task }) => ({
-			sortAt: task.startedAt,
-			item: toBashItem(task, now, t),
-		}));
+		const bashItems = snapshot.bashRows.map(({ runtimeId, item: task }) => {
+			const item = toBashItem(task, now, t);
+			if (visible && task.manualOutput && (task.status === "completed" || task.status === "failed")) {
+				// 不同运行时可能使用同一个任务 ID；卡片卸载或切换后不复用已读取的正文。
+				item.outputAction = {
+					key: JSON.stringify([runtimeId, task.id]),
+					read: () => window.tengen.session.readBackgroundTaskOutput(runtimeId, task.id),
+					readLabel: t("activityPanel.backgroundTasks.readOutput"),
+					loadingLabel: t("activityPanel.backgroundTasks.readingOutput"),
+					failedLabel: t("activityPanel.backgroundTasks.outputUnavailable"),
+					emptyLabel: t("activityPanel.backgroundTasks.noOutput"),
+					retryLabel: t("activityPanel.backgroundTasks.retry"),
+				};
+			}
+			return { sortAt: task.startedAt, item };
+		});
 		const mcpItems = snapshot.mcpRows.map(({ item: task }) => ({
 			sortAt: Date.parse(task.createdAt),
 			item: toMcpTaskItem(task, now, t),
 		}));
 		return [...bashItems, ...mcpItems].sort((a, b) => b.sortAt - a.sortAt).map((row) => row.item);
-	}, [snapshot.bashRows, snapshot.mcpRows, now, t]);
+	}, [snapshot.bashRows, snapshot.mcpRows, now, t, visible]);
 
 	return {
 		items,

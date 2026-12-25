@@ -21,6 +21,7 @@ const operation = {
 	target: Type.String({ minLength: 1, maxLength: 4096 }),
 	digest,
 };
+const acceptance = object({ taskId: id, callId: id, digest });
 const result = object({
 	operationId: id,
 	status: Type.String({ pattern: "^(accepted|busy|waiting|running|succeeded|failed|cancelled|unknown|not_found)$" }),
@@ -71,6 +72,20 @@ const childRequest = object({
 	maxTokens: Type.Integer({ minimum: 1, maximum: 2048 }),
 });
 const childCancel = object({ taskId: id });
+const commandState = object({
+	id,
+	operationId: digest,
+	callId: id,
+	command: Type.String({ minLength: 1, maxLength: 4096 }),
+	startedAt: positive,
+	status: Type.Union([
+		Type.Literal("running"),
+		Type.Literal("completed"),
+		Type.Literal("failed"),
+		Type.Literal("unconfirmed"),
+	]),
+	endedAt: Type.Optional(positive),
+});
 const plan = Type.String({ minLength: 1, maxLength: 200000, pattern: "\\S" });
 const planRequest = object({ ...toolTurn, modelKey: id, reviewId: id, plan });
 const planDecision = Type.Union([
@@ -258,7 +273,9 @@ export const methods = {
 				}),
 			),
 		}),
-		object({ receipt: Type.Union([result, Type.Null()]) }),
+		object({
+			receipt: Type.Union([object({ ...result.properties, acceptance: Type.Optional(acceptance) }), Type.Null()]),
+		}),
 	),
 	"turn.hook": route(
 		"worker",
@@ -399,6 +416,33 @@ export const methods = {
 		"host",
 		object({ ...operation, reference: id, cursor: position, limit: Type.Integer({ minimum: 1, maximum: 32768 }) }),
 		object({ reference: id, next: position, data: Type.String(), eof: Type.Boolean() }),
+	),
+	"command.changed": route("host", "control", commandState, accepted),
+	"command.inspect": route(
+		"control",
+		"host",
+		object({ operationId: digest, ...acceptance.properties }),
+		object({
+			operationId: digest,
+			id,
+			startedAt: positive,
+			endedAt: Type.Optional(positive),
+			status: Type.Union([Type.Literal("completed"), Type.Literal("failed"), Type.Literal("unconfirmed")]),
+			cleared: Type.Boolean(),
+		}),
+	),
+	"command.output": route(
+		"control",
+		"host",
+		object({ id }),
+		object({ output: Type.Optional(Type.String({ maxLength: 16384 })) }),
+	),
+	"command.stop": route("control", "host", object({ id }), accepted),
+	"command.clear": route(
+		"control",
+		"host",
+		object({ ids: Type.Array(id, { maxItems: 32, uniqueItems: true }) }),
+		accepted,
 	),
 	"approval.request": route("host", "control", object(approval), accepted),
 	"approval.resolve": route("control", "host", object({ ...approval, allowed: Type.Boolean() }), accepted),
@@ -587,7 +631,12 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 		const { tools } = reply as DurableReply<"tools.bind">;
 		return new Set(tools.map((tool) => tool.name)).size === tools.length;
 	}
-	if (method === "operation.present" || method === "operation.inspect" || method === "tools.invoke")
+	if (
+		method === "command.output" ||
+		method === "operation.present" ||
+		method === "operation.inspect" ||
+		method === "tools.invoke"
+	)
 		return typeof fields.output !== "string" || Buffer.byteLength(fields.output) <= 16 * 1024;
 	if (method === "output.read") {
 		const { cursor, limit } = params as DurableParams<"output.read">;

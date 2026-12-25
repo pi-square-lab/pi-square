@@ -70,10 +70,16 @@
 			"ports": "端口映射"
 		},
 		"backgroundTasks": {
+			"readOutput": "查看命令输出",
+			"readingOutput": "正在读取输出…",
+			"outputUnavailable": "无法读取本次命令输出。",
+			"noOutput": "命令没有输出。",
+			"retry": "重试",
 			"statusRunning": "运行中",
 			"statusCompleted": "已完成",
 			"statusFailed": "失败",
 			"statusKilled": "已终止",
+			"statusUnconfirmed": "结果未确认",
 			"subagentStatusPending": "排队中",
 			"subagentStatusInterrupted": "已中断",
 			"durationSec": "{{sec}} 秒",

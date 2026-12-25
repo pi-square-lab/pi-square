@@ -24,6 +24,11 @@ export const CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED = defineSessionExtensi
 	"tasks.clear-finished",
 );
 
+export const CODING_AGENT_BACKGROUND_TASK_OUTPUT = defineSessionExtensionEndpoint<
+	{ readonly taskId: string },
+	string | undefined
+>(CODING_AGENT_BACKGROUND_WORK_EXTENSION_ID, "tasks.output");
+
 export const CODING_AGENT_BACKGROUND_TASK_KILL = defineSessionExtensionEndpoint<{ readonly taskId: string }, boolean>(
 	CODING_AGENT_BACKGROUND_WORK_EXTENSION_ID,
 	"tasks.kill",
@@ -60,6 +65,7 @@ const BackgroundCommandSnapshotSchema = Type.Object(
 			Type.Literal("completed"),
 			Type.Literal("failed"),
 			Type.Literal("killed"),
+			Type.Literal("unconfirmed"),
 		]),
 		outputFile: Type.String(),
 		exitCode: Type.Optional(Type.Number()),
@@ -67,6 +73,7 @@ const BackgroundCommandSnapshotSchema = Type.Object(
 		endedAt: Type.Optional(Type.Number()),
 		toolCallId: Type.Optional(Type.String()),
 		tail: Type.String(),
+		manualOutput: Type.Optional(Type.Literal(true)),
 		endedBy: Type.Optional(Type.Union([Type.Literal("caller"), Type.Literal("agent"), Type.Literal("dispose")])),
 		kind: Type.Optional(Type.Union([Type.Literal("command"), Type.Literal("detached-process")])),
 		processGroupId: Type.Optional(Type.Number()),
@@ -85,7 +92,12 @@ export function readCodingAgentBackgroundTasksObservation(
 		event.type !== "session.extension" ||
 		event.extensionId !== CODING_AGENT_BACKGROUND_TASKS_OBSERVATION.extensionId ||
 		event.event !== CODING_AGENT_BACKGROUND_TASKS_OBSERVATION.event ||
-		!Value.Check(BackgroundCommandSnapshotsSchema, event.payload)
+		!Value.Check(BackgroundCommandSnapshotsSchema, event.payload) ||
+		event.payload.some(
+			(task) =>
+				(task.status === "unconfirmed" && (task.exitCode !== undefined || task.tail || task.outputFile)) ||
+				(task.manualOutput && (task.tail || task.outputFile || !["completed", "failed"].includes(task.status))),
+		)
 	) {
 		return undefined;
 	}

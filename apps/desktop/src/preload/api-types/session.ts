@@ -283,6 +283,8 @@ export interface DesktopSessionApi {
 	clearFinishedBackgroundTasks(sessionId: string): Promise<number>;
 	/** 用户从 UI 手动终止运行中的后台任务；成功后 agent 会收到 task-notification。 */
 	killBackgroundTask(sessionId: string, taskId: string): Promise<boolean>;
+	/** 手动读取指定会话的后台任务输出；空字符串表示无输出，undefined 表示不可用。 */
+	readBackgroundTaskOutput(sessionId: string, taskId: string): Promise<string | undefined>;
 	/** 中断运行中的子代理（explorer 等）。 */
 	interruptSubagent(sessionId: string, target: string): Promise<boolean>;
 	/** 只读取原分支已完成的受管审阅，不请求父模型。 */

@@ -130,6 +130,25 @@ describe("createSessionApi trace propagation", () => {
 		]);
 	});
 
+	it("后台输出只按会话和任务 ID 查询，区分空输出、不可用及读取失败", async () => {
+		const ipc = Object.assign(new EventEmitter(), {
+			async invoke(channel: string, ...args: unknown[]) {
+				expect(channel).toBe("tengen:session:background-task-output");
+				expect(args).toHaveLength(2);
+				const [sessionId, taskId] = args;
+				if (sessionId !== "one") return undefined;
+				if (taskId === "failed") throw new Error("Output unavailable");
+				if (taskId === "empty") return "";
+				return taskId === "done" ? "command output" : undefined;
+			},
+		}) as unknown as IpcRenderer;
+		const { session } = createSessionApi(ipc);
+		await expect(session.readBackgroundTaskOutput("one", "done")).resolves.toBe("command output");
+		await expect(session.readBackgroundTaskOutput("two", "done")).resolves.toBeUndefined();
+		await expect(session.readBackgroundTaskOutput("one", "empty")).resolves.toBe("");
+		await expect(session.readBackgroundTaskOutput("one", "failed")).rejects.toThrow("Output unavailable");
+	});
+
 	it("本机查看按父会话和任务取回结果，不触发模型或历史读取", async () => {
 		const ipc = Object.assign(new EventEmitter(), {
 			async invoke(channel: string, session: string, target: string) {

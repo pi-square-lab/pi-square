@@ -21,7 +21,9 @@ export interface DurableControl {
 	change(revision: number, change: DurableQueueChange): Promise<RuntimeTurnPrompt | undefined>;
 	forceStop(turnId: string): Promise<boolean>;
 	/** 中断的工具不可回写。先展示原 Host 结果，再凭原 ID 和终态显式确认。 */
-	reconcile(acknowledge?: Pick<Receipt, "operationId" | "status">): Promise<Receipt | undefined>;
+	reconcile(
+		acknowledge?: Pick<Receipt, "operationId" | "status">,
+	): Promise<(Receipt & { acceptance?: { taskId: string; callId: string; digest: string } }) | undefined>;
 }
 
 export async function forceStop(session: DurableSession, id: string) {
@@ -76,6 +78,13 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 					if (!state.operations.length) delete state.operations;
 					await tx.appendEntry(root.id, { kind: "tengen.reconciled", data: key.operationId });
 				}, ctx);
+			}
+			if (
+				result.status === "succeeded" &&
+				operations.tools.some((tool) => tool.target === key.target && tool.acceptanceOnly)
+			) {
+				const { taskId, callId, digest } = key;
+				return { ...result, acceptance: { taskId, callId, digest } };
 			}
 			return result;
 		},

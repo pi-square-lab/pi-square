@@ -258,10 +258,10 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		`apps/cli-host/src/durable/${name}.ts`,
 		[cliBundleTests, desktopTests(coexistProjectTest)],
 	]),
-	[
-		"apps/cli-host/src/durable/workspace-command.ts",
+	...["workspace-command", "workspace-background"].map((name) => [
+		`apps/cli-host/src/durable/${name}.ts`,
 		[cliBundleTests, workspaceCommandTests, desktopTests(coexistProjectTest)],
-	],
+	]),
 	// 普通项目的 Worker 在独立制品中加载；Pi 产品装配的直接调用方也都在其他包。
 	...["project-worker", "workspace-tools", "managed-summary"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,

@@ -52,10 +52,17 @@ const read = "read_project_file";
 const create = "create_project_file";
 export const editTool = "edit_project_file";
 export const commandTool = "run_project_command";
-const inputs = { [read]: readInput, [create]: createInput, [editTool]: editInput, [commandTool]: commandInput };
-const names = [read, create, editTool, commandTool] as const;
+export const backgroundCommandTool = "start_project_command";
+const inputs = {
+	[read]: readInput,
+	[create]: createInput,
+	[editTool]: editInput,
+	[commandTool]: commandInput,
+	[backgroundCommandTool]: commandInput,
+};
+const names = [read, create, editTool, commandTool, backgroundCommandTool] as const;
 
-export function workspaceTools(identity: string, editable?: true, command?: true) {
+export function workspaceTools(identity: string, editable?: true, command?: true, background?: true) {
 	const tools = new Map<
 		string,
 		{ target: string; definition: RuntimeToolDefinition; accepts(input: unknown): boolean }
@@ -64,6 +71,10 @@ export function workspaceTools(identity: string, editable?: true, command?: true
 		maxLength: 1024,
 		description: "Project-relative path, using / between folders. No hidden or sensitive paths.",
 	});
+	const commandSchema = Type.Object(
+		{ command: Type.String({ minLength: 1, maxLength: 4096 }), timeout: Type.Integer({ minimum: 1, maximum: 45 }) },
+		{ additionalProperties: false },
+	);
 	const details = {
 		[read]: {
 			label: "Read project file",
@@ -83,13 +94,13 @@ export function workspaceTools(identity: string, editable?: true, command?: true
 			label: "Run project command",
 			description:
 				"Run a foreground PowerShell command at the project root after individual approval. The Windows sandbox allows project writes, not network access. No background tasks. Timeout is in seconds (1–45); output is limited to 16 KiB. The complete JSON arguments must fit 4096 characters.",
-			inputSchema: Type.Object(
-				{
-					command: Type.String({ minLength: 1, maxLength: 4096 }),
-					timeout: Type.Integer({ minimum: 1, maximum: 45 }),
-				},
-				{ additionalProperties: false },
-			),
+			inputSchema: commandSchema,
+		},
+		[backgroundCommandTool]: {
+			label: "Start background project command",
+			description:
+				"Request one individually approved background PowerShell command in the Windows project sandbox (1–45 seconds, no network). A ticket means accepted, not completed. Only the local user can inspect the output. Do not retry or assume success. Closing the session stops the command.",
+			inputSchema: commandSchema,
 		},
 		[editTool]: {
 			label: "Edit project file",
@@ -106,7 +117,12 @@ export function workspaceTools(identity: string, editable?: true, command?: true
 		},
 	};
 	for (const name of names) {
-		if ((name === editTool && !editable) || (name === commandTool && !command)) continue;
+		if (
+			(name === editTool && !editable) ||
+			(name === commandTool && !command) ||
+			(name === backgroundCommandTool && (!command || !background))
+		)
+			continue;
 		tools.set(name, {
 			target: `workspace:${name}:${identity}`,
 			definition: {
@@ -133,6 +149,7 @@ export function workspaceApproval(
 			content?: string;
 			edit?: { oldText: string; newText: string };
 			command?: z.infer<typeof commandInput>;
+			background?: true;
 	  }
 	| undefined {
 	if (!item.preview || item.preview.length > 4096) return;
@@ -142,7 +159,13 @@ export function workspaceApproval(
 		const identity = workspaceIdentity(cwd);
 		for (const name of names) {
 			if (item.target !== `workspace:${name}:${identity}`) continue;
-			if (name === commandTool) return { toolName: name, path: ".", command: commandInput.parse(input) };
+			if (name === commandTool || name === backgroundCommandTool)
+				return {
+					toolName: name,
+					path: ".",
+					command: commandInput.parse(input),
+					...(name === backgroundCommandTool && { background: true as const }),
+				};
 			if (name === editTool) {
 				const { path, oldText, newText } = editInput.parse(input);
 				return { toolName: name, path, edit: { oldText, newText } };

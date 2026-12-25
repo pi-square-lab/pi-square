@@ -38,6 +38,7 @@ import {
 	skillSnapshotId,
 	textScope,
 } from "./text-binding.js";
+import { backgroundCommandTool } from "./workspace-tools.js";
 
 export function run() {
 	const binding = managedScope("worker");
@@ -264,6 +265,8 @@ export function createManagedWorker(
 								description: definition.description,
 								parameters: definition.inputSchema,
 								stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
+								...(text?.workspaceBackground &&
+									definition.name === backgroundCommandTool && { acceptanceOnly: true as const }),
 							})),
 							start: (key, input) =>
 								host

@@ -2,10 +2,10 @@ import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import type { createDurableProcesses } from "@tengen/runtime-node/durable";
 import { mainT } from "../i18n/index.js";
 
-/** 对账不重写工具历史。只有同一挂接上明确取消的操作能凭用户确认解除停发。 */
+/** 不重写工具历史；仅确认取消或独立受理且经 Host 复核终态的后台命令。 */
 export function withMcpRecovery(
 	group: ReturnType<typeof createDurableProcesses>,
-	confirm: (operationId: string) => Promise<boolean>,
+	confirm: (operationId: string, command?: "completed" | "failed") => Promise<boolean>,
 	verify: () => void,
 ): RuntimeHostSessionBackend {
 	return {
@@ -29,10 +29,20 @@ export function withMcpRecovery(
 				const receipt = await group.reconcile(epoch, undefined, sessionId);
 				if (!receipt) return false;
 				current();
-				if (receipt.status !== "cancelled" || !(await confirm(receipt.operationId)))
-					throw new Error(mainT("runtime.mcpBlocked"));
+				const { operationId, status, acceptance } = receipt;
+				let command: "completed" | "failed" | undefined;
+				if (status === "succeeded" && acceptance && connection) {
+					const actual = await group.commandTask(sessionId, connection, "command.inspect", {
+						operationId,
+						...acceptance,
+					});
+					current();
+					if (actual.status === "unconfirmed") throw new Error(mainT("runtime.mcpBlocked"));
+					command = actual.status;
+				} else if (status !== "cancelled") throw new Error(mainT("runtime.mcpBlocked"));
+				if (!(await confirm(operationId, command))) throw new Error(mainT("runtime.mcpBlocked"));
 				current();
-				await group.reconcile(epoch, { operationId: receipt.operationId, status: "cancelled" }, sessionId);
+				await group.reconcile(epoch, { operationId, status }, sessionId);
 				return true;
 			}
 			return {

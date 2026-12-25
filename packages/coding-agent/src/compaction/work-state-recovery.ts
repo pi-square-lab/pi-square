@@ -1,3 +1,5 @@
+import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+
 export interface CompactionTodoStateItem {
 	readonly id: number;
 	readonly content: string;
@@ -7,7 +9,7 @@ export interface CompactionTodoStateItem {
 export interface CompactionBackgroundTaskState {
 	readonly id: string;
 	readonly command: string;
-	readonly status: "running" | "completed" | "failed" | "killed";
+	readonly status: BackgroundCommandSnapshot["status"];
 	readonly outputFile: string;
 	readonly exitCode?: number;
 }

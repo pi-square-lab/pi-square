@@ -25,6 +25,7 @@ vi.mock("react-i18next", () => ({
 				"activityPanel.backgroundTasks.statusCompleted": "已完成",
 				"activityPanel.backgroundTasks.statusFailed": "失败",
 				"activityPanel.backgroundTasks.statusKilled": "已终止",
+				"activityPanel.backgroundTasks.statusUnconfirmed": "结果未确认",
 				"activityPanel.backgroundTasks.statusExited": "已退出",
 				"activityPanel.backgroundTasks.detachedBadge": "后台进程",
 			};
@@ -194,6 +195,32 @@ describe("InputBarBackgroundTasksStatus", () => {
 		} finally {
 			Element.prototype.scrollIntoView = originalScrollIntoView;
 		}
+	});
+
+	it("未确认命令不计为运行或失败，展开列表不展示终止按钮或虚构耗时", async () => {
+		const user = userEvent.setup();
+		const store = createStore();
+		const task = {
+			id: "job",
+			command: "Get-Location",
+			cwd: "/workspace",
+			status: "unconfirmed" as const,
+			outputFile: "",
+			exitCode: undefined,
+			startedAt: 100,
+			tail: "",
+		};
+		store.set(backgroundTasksBySessionAtom, new Map([["runtime", [task]]]));
+		render(
+			<Provider store={store}>
+				<ConnectedHarness runtimeId="runtime" workspaceId={task.cwd} />
+			</Provider>,
+		);
+		const trigger = screen.getByRole("button", { name: "后台任务" });
+		expect(trigger.textContent).toBe("后台任务 · 1");
+		await user.click(trigger);
+		expect(screen.getByRole("button", { name: /Get-Location.*结果未确认.*—/ })).toBeTruthy();
+		expect(screen.queryByRole("button", { name: /终止/ })).toBeNull();
 	});
 
 	it("shows failure summary when no task is active and at least one task failed", () => {

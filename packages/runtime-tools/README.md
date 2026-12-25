@@ -45,6 +45,8 @@ Tool 配置是可选能力：没有配置项的 Tool 保持原注册路径；可
 控制暴露、输入整形或执行策略。三种方式都使用 `withCodingToolConfiguration()` 捕获同一个
 Turn 配置快照，并与 Tool 自身的 lease 一起释放；Registration 元数据只负责发现，不进入模型 Schema。
 
+`BackgroundCommandSnapshot` 的 `unconfirmed` 表示无法证实进程终态，不能推断成功、失败或退出码。`manualOutput: true` 只用于可以经原会话手动取回输出的已完成或明确失败命令；此时 `tail` 和 `outputFile` 均为空。
+
 ## Tool Projection
 
 Projection 只负责「原 Tool 合同如何呈现给模型」：可调整 `label`、静态 `description`、`inputSchema`、
