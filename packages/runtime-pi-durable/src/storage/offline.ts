@@ -497,22 +497,18 @@ async function historyWindow(
 		throw new Error("Invalid Durable history window");
 	const needle = query.trim().toLowerCase();
 	// 大行占用一个位置但只保留占位信息；覆盖旧槽位时同时释放对应的正文和附件。
-	const slots: (
-		| { row: HistoryEntry; entryId: string; refs?: readonly PromptAttachmentRef[] }
-		| DurableHistoryWindow["deferred"][number]
-	)[] = [];
+	const slots: ({ row: HistoryEntry; entryId: string } | DurableHistoryWindow["deferred"][number])[] = [];
 	let total = 0;
 	const onPage: ProjectionPage = (page) => {
 		for (const { source, row } of iterateConversationHistory(page)) {
 			if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
 			const index = total++;
 			if (!tail && (index < offset || index >= offset + limit)) continue;
-			const refs = source.type === "message" && source.kind === "user" ? source.attachments : undefined;
-			const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
+			const bytes = Buffer.byteLength(JSON.stringify(row));
 			slots[index % limit] =
 				!includeLargeEntry && bytes > 256 * 1024
 					? { offset: index, entryId: source.id, bytes }
-					: { row, entryId: source.id, refs };
+					: { row, entryId: source.id };
 		}
 	};
 	const revision = await readPages(directory, sessionId, path, options, onPage, binding);
@@ -525,7 +521,7 @@ async function historyWindow(
 		if ("offset" in item) deferred.push(item);
 		else {
 			entries.push(item.row);
-			if (item.refs) attachments[item.entryId] = item.refs;
+			if (item.row.type === "message" && item.row.attachments) attachments[item.entryId] = item.row.attachments;
 		}
 	}
 	return {

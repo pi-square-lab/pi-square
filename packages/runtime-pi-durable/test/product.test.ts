@@ -570,6 +570,8 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	await host.disposeSession(sessionId);
 	const branch = await open("branch", fork.path);
 	expect(branch.readHistory()).toHaveLength(2);
+	await expect(branch.prompt({ text: "different", messageId: "seed" })).rejects.toThrow(/inherited/i);
+	expect(calls).toHaveLength(2);
 	await branch.prompt({ text: "branch only", messageId: "q" });
 	expect(JSON.stringify(calls.at(-1))).not.toContain("root only");
 	const history = branch.readHistory();

@@ -1,5 +1,5 @@
 import type { Message } from "@tengen/ai";
-import type { CliTextOptions } from "@tengen/cli-host/durable/text-binding";
+import { type CliTextOptions, projectImages } from "@tengen/cli-host/durable/text-binding";
 import { projectPluginToolResult, toPluginConversation } from "@tengen/coding-agent/plugin-runtime";
 import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@tengen/runtime-node/durable";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { mainT } from "../i18n/index.js";
+import { imageCacheRoot } from "../image-cache/image-cache-service.js";
 import {
 	acquireManagedToolLease,
 	type ManagedToolLease,
@@ -118,6 +119,7 @@ export function managedToolBridge(options: {
 			const names: string[] = [];
 			const owner = resources;
 			const allowMessages = options.allowMessages(family);
+			const images = projectImages(imageCacheRoot, family);
 			const runIndex = (runs.get(connection) ?? 0) + 1;
 			const lease = await acquireManagedToolLease({
 				sessionId: family,
@@ -142,13 +144,12 @@ export function managedToolBridge(options: {
 									// 只取活动分支的产品消息；不能把模型私有推理块、隐藏输入或审批材料交给插件。
 									conversation: toPluginConversation(
 										allowMessages
-											? owner
-													.messages(family, request.turnId)
-													.map((m) =>
-														m.role === "assistant"
-															? { ...m, content: m.content.filter((part) => part.type === "text") }
-															: m,
-													)
+											? owner.messages(family, request.turnId).map((m) => {
+													if (m.role === "user") return images.project(m);
+													if (m.role === "assistant")
+														return { ...m, content: m.content.filter((part) => part.type === "text") };
+													return m;
+												})
 											: [],
 										includeMessages,
 									),

@@ -91,7 +91,11 @@ it("改树跨页后按当前叶读取尾窗，保留多行错误、附件和兄�
 	await session.dispose();
 	const tail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 4 });
 	expect(tail.entries).toEqual(history.slice(-4));
-	expect(tail.entries[0]).toMatchObject({ branch: { siblings: [old, active], index: 1 } });
+	expect(tail.entries[0]).toMatchObject({
+		messageId: "edited",
+		attachments,
+		branch: { siblings: [old, active], index: 1 },
+	});
 	expect(tail.attachments).toEqual({ [active]: attachments });
 	expect(tail.total).toBe(history.length);
 	expect((await readDurableHistoryWindow(directory, sessionId, path, { query: "discarded-side" })).total).toBe(0);
@@ -104,6 +108,7 @@ it("改树跨页后按当前叶读取尾窗，保留多行错误、附件和兄�
 	const switched = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 2 });
 	expect(switched.entries[0]).toMatchObject({ branch: { siblings: [old, active], index: 0 } });
 	expect(switched.attachments).toEqual({});
+	expect(switched.entries[0]).not.toHaveProperty("attachments");
 	expect(frames).toHaveLength(3);
 });
 

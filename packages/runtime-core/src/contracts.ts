@@ -510,6 +510,8 @@ export type HistoryEntry =
 			messageId?: string;
 			turnId?: string;
 			message: Message;
+			/** User attachment references, not file contents or read grants. */
+			attachments?: PromptAttachmentRef[];
 			/** Present on user messages when multiple sibling versions exist (or always when known). */
 			branch?: HistoryMessageBranch;
 	  }

@@ -1,5 +1,5 @@
-import { type ConversationUserMessageViewModel, userAuthoredText } from "@shared/conversation";
-import { type InputSegment, parseInputSegments, segmentsToText, toTokenPath } from "@shared/lib/input-tokens";
+import type { ConversationUserMessageViewModel } from "@shared/conversation";
+import { segmentsToText } from "@shared/lib/input-tokens";
 import {
 	type ActiveSession,
 	activeSessionAtom,
@@ -18,9 +18,13 @@ import { showToast } from "@shared/store/toast-atoms";
 import { atom, getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { isUserImageFile } from "../services/chat-service";
 import { dispatchConversationFeed, nextConversationHistoryRevision } from "../services/conversation-feed-store";
-import { canEditUserMessage, isEditingUserMessage, messageEditMode } from "../services/message-edit";
+import {
+	canEditUserMessage,
+	isEditingUserMessage,
+	messageEditMode,
+	restoreInputSegments,
+} from "../services/message-edit";
 import { readDurableItems } from "../services/session-history-window";
 import { getSessionRuntimeWhenReady } from "../services/session-runtime-readiness";
 import { cancelStagedPendingSessionSend, restoreStagedPendingSessionSend } from "../services/staged-new-session-send";
@@ -29,63 +33,9 @@ const DELETE_CONFIRMATION_SUPPRESSION_MS = 60_000;
 
 let deleteConfirmationSuppressedUntil = 0;
 
-function matchesPromptRef(segment: InputSegment, ref: { readonly kind: string; readonly name: string }): boolean {
-	return segment.kind === "skill" && segment.kind === ref.kind && segment.name === ref.name;
-}
-
-function restoreAttachmentKindsForEdit(
-	segments: readonly InputSegment[],
-	attachments: NonNullable<ConversationUserMessageViewModel["attachments"]>,
-): InputSegment[] {
-	const attachmentKinds = new Map(attachments.map((attachment) => [toTokenPath(attachment.path), attachment.kind]));
-	return segments.map((segment): InputSegment => {
-		if (segment.kind !== "file" && segment.kind !== "image") return segment;
-		const kind = attachmentKinds.get(toTokenPath(segment.path));
-		if (kind === "image") return { kind: "image", path: segment.path };
-		if (kind === "directory") return { kind: "file", path: segment.path, isDirectory: true };
-		if (kind === "file") return { kind: "file", path: segment.path };
-		return segment;
-	});
-}
-
 function fillInputFromUserMessage(message: ConversationUserMessageViewModel): void {
 	const store = getDefaultStore();
-	const knownAttachmentPaths = message.attachments?.map((attachment) => attachment.path);
-	const { segments: parsedSegments, legacyRef } = parseInputSegments(
-		userAuthoredText(message.text),
-		knownAttachmentPaths?.length ? { knownAttachmentPaths } : undefined,
-	);
-	const segments = message.inputSegments
-		? [...message.inputSegments]
-		: restoreAttachmentKindsForEdit(parsedSegments, message.attachments ?? []);
-	const ref = message.promptRef ?? legacyRef ?? null;
-	const restored: InputSegment[] = [...segments];
-	if (ref && ref.kind === "skill" && !restored.some((segment) => matchesPromptRef(segment, ref))) {
-		restored.unshift({ kind: ref.kind, name: ref.name });
-	}
-	const covered = new Set(
-		restored.flatMap((segment) =>
-			segment.kind === "file" || segment.kind === "image" ? [toTokenPath(segment.path)] : [],
-		),
-	);
-	for (const attachment of message.attachments ?? []) {
-		const normalizedPath = toTokenPath(attachment.path);
-		if (
-			covered.has(normalizedPath) ||
-			message.browserCaptures?.some((capture) => toTokenPath(capture.imagePath) === normalizedPath)
-		)
-			continue;
-		covered.add(normalizedPath);
-		restored.push(
-			attachment.kind === "image" || isUserImageFile(attachment.path)
-				? { kind: "image", path: attachment.path }
-				: {
-						kind: "file",
-						path: attachment.path,
-						isDirectory: attachment.kind === "directory",
-					},
-		);
-	}
+	const restored = restoreInputSegments(message);
 	store.set(inputSegmentsAtom, restored);
 	store.set(inputValueAtom, segmentsToText(restored));
 	store.set(appshotAttachmentAtom, null);

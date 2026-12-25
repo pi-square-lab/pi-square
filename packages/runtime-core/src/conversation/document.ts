@@ -35,6 +35,8 @@ export interface ConversationDocumentLegacyMessageEntry extends ConversationDocu
 export interface ConversationDocumentUserMessageEntry extends ConversationDocumentEntryBase {
 	readonly type: "message";
 	readonly kind: "user";
+	/** 原始输入身份可能不同于树节点 ID。 */
+	readonly messageId?: string;
 	readonly turnId: string;
 	readonly author: ConversationUserAuthorReference;
 	readonly message: UserMessage;

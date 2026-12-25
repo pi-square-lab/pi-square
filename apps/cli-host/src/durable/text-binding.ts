@@ -22,6 +22,7 @@ import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceToo
 
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 export { declareMcp, discoverMcp, type McpGrant, mcpEndpoint, mcpInput, mcpName } from "./mcp-binding.js";
+export { projectImages } from "./project-attachments.js";
 export { boundFileDigest, workspaceApproval, workspacePath } from "./workspace-tools.js";
 
 const id = z
@@ -234,6 +235,7 @@ const productContextSchema = z.strictObject({
 		.optional(),
 });
 const modeMaterials = z.strictObject({
+	imageCacheRoot: path.optional(),
 	instructions: z.string().min(1),
 	codingInstructions: z.string().min(1),
 	productContext: productContextSchema.optional(),
@@ -400,6 +402,7 @@ export function textBinding(
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
 		readonly codingInstructions?: string;
+		readonly imageCacheRoot?: string;
 		readonly productContext?: z.infer<typeof productContextSchema>;
 		readonly additionalModels?: readonly Model<Api>[];
 		readonly projectFamilies?: true;
@@ -569,7 +572,14 @@ export function textBinding(
 	)
 		throw new Error("Invalid project modes");
 	const workerPayload = codingInstructions
-		? JSON.stringify(modeMaterials.parse({ instructions: desktopInstructions, codingInstructions, productContext }))
+		? JSON.stringify(
+				modeMaterials.parse({
+					instructions: desktopInstructions,
+					codingInstructions,
+					productContext,
+					imageCacheRoot: options.imageCacheRoot,
+				}),
+			)
 		: declaration
 			? JSON.stringify({ instructions: desktopInstructions, mcp: declaration })
 			: skill === undefined

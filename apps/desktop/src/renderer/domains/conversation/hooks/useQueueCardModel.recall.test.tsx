@@ -211,6 +211,28 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		expect(store.get(focusInputRequestAtom)).toBe(1);
 	});
 
+	it.each([false, true])("撤回保留一份粘贴图片和原目录类型（有前端快照 %s）", async (snapshot) => {
+		const store = createStore();
+		const runtimeId = "session-1";
+		const text = "@C:/home/image-cache/draft/a.png @C:/project/docs check";
+		const attachments = [
+			{ kind: "image" as const, path: "C:\\home\\image-cache\\draft\\a.png" },
+			{ kind: "directory" as const, path: "C:\\project\\docs" },
+		];
+		store.set(applyQueueSnapshotAtom, runtimeId, { paused: true, entries: [{ id: "q", behavior: "followUp", displayText: text }] });
+		if (snapshot) {
+			dispatchConversationFeed({ type: "feed.bound", runtimeId }, store);
+			dispatchConversationFeed({ type: "user.queued", runtimeId, message: createConversationUserMessage({ id: "original", text, attachments }) }, store);
+		}
+		stubTengenSession({ recallQueuedMessage: async () => ({ id: "q", text, messageId: "original", attachments }) });
+		render(<Provider store={store}><QueueCard runtimeId={runtimeId} onSendNow={vi.fn()} /></Provider>);
+		fireEvent.click(screen.getByRole("button", { name: "撤回修改" }));
+		await waitFor(() => expect(store.get(focusInputRequestAtom)).toBe(1));
+		expect(store.get(inputValueAtom)).toBe(text);
+		expect(store.get(mentionedFilesAtom)).toMatchObject([{ name: "a.png" }, { name: "docs", isDirectory: true }]);
+		expect(store.get(attachedImagesAtom)).toEqual([]);
+	});
+
 	it("重启恢复后无前端快照时，仍凭主进程返回内容还原纯截图与附件且不暴露占位正文", async () => {
 		const store = createStore();
 		store.set(
@@ -343,9 +365,14 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		});
 		store.set(activeInputDraftKeyAtom, "/repo/s2.jsonl");
 		store.set(inputValueAtom, "会话二草稿");
+		dispatchConversationFeed({ type: "feed.bound", runtimeId: "session-2" }, store);
+		dispatchConversationFeed({ type: "user.queued", runtimeId: "session-2", message: createConversationUserMessage({
+			id: "reused", text: "other message", attachments: [{ kind: "image", path: "/cache/other.png" }],
+		}) }, store);
 		await act(async () => {
 			resolveRecall?.({
 				id: "q-gone",
+				messageId: "reused",
 				text: ATTACHMENT_ONLY_PROMPT_TEXT,
 				images: [{ type: "image", data: "aW5saW5l", mimeType: "image/png" }],
 			});

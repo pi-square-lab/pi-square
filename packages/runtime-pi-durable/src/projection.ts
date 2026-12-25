@@ -332,6 +332,7 @@ export class Projection {
 				...base,
 				type: "message",
 				kind: "user",
+				messageId,
 				author: { kind: "user", id: "user" },
 				turnId,
 				message: value,

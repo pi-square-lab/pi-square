@@ -170,6 +170,13 @@ export async function admit(
 		return { id: prior.id, queued: prior.status === "queued", existing: true };
 	}
 	if (record.digest || record.id) throw new Error("Orphan Durable receipt");
+	// Fork 的收据仅属于本支，但窗口同时显示继承的父支消息；新输入不能覆盖这些行。
+	if (root.id !== ROOT_CONVERSATION_ID) {
+		const parent = (await tx.conversation(root.id))?.parent;
+		const inherited = parent && (await tx.submissionByRequest(parent.conversationId, key));
+		if (parent && inherited?.entry !== undefined && inherited.entry <= parent.at)
+			throw new Error("Conflicting inherited message ID");
+	}
 	const { live, state, inbox } = await inspectInbox(tx, root.id);
 	if (mode === "queue" && !live.run) return undefined;
 	if (mode === "wait" && live.run) throw new ConversationBusy(root.id);

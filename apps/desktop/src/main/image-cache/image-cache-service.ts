@@ -31,8 +31,9 @@ export interface ImageCacheDependencies {
 	writeFile: typeof writeFile;
 }
 
+export const imageCacheRoot = join(getTengenHomePath(), "image-cache");
 const DEFAULT_DEPENDENCIES: ImageCacheDependencies = {
-	cacheRoot: join(getTengenHomePath(), "image-cache"),
+	cacheRoot: imageCacheRoot,
 	mkdir,
 	readFile,
 	readdir,

@@ -33,6 +33,7 @@ import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-a
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
+import { persistImageCache } from "../image-cache/image-cache-service.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
@@ -2071,13 +2072,22 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 		}),
 	);
 	tools.set(3, { name, input: args });
-	await full.send(input("current"));
+	const [photo] = await persistImageCache(full.sessionId, [
+		{ id: "shared-reference", data: "QUJD", mimeType: "image/png" },
+	]);
+	await full.send({
+		...input("current"),
+		text: `current @${photo.path.replaceAll("\\", "/")}`,
+		attachments: [{ kind: "image", path: photo.path }],
+	});
 	expect(approvals[0]).toContain("projectToolMessages");
 	expect(approvals[0]).toContain(args.md_intro);
 	expect(inputs).toEqual([{}]);
 	expect(received).toHaveLength(1);
 	expect(JSON.stringify(received)).toContain("current");
-	expect(JSON.stringify(received)).not.toMatch(/discarded|not shared|private-handler/);
+	expect(JSON.stringify(received)).toContain("local-image:shared-reference.png");
+	expect(JSON.stringify(received)).not.toMatch(/discarded|not shared|private-handler|image-cache/);
+	expect(calls[2]).not.toContain("image-cache");
 	expect(calls[3]).toContain("matched");
 	expect(calls[3]).not.toContain("private-card-only");
 	const card = { type: "sample:result", payload: { key: "private-card-only" } };
@@ -2099,7 +2109,7 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 		expect.objectContaining({ role: "toolResult", details: expect.objectContaining({ cards: [card] }) }),
 	);
 	await restored.send(input("again"));
-	expect(calls.slice(3).some((call) => call.includes("private-card-only"))).toBe(false);
+	expect(calls.slice(3).some((call) => /private-card-only|image-cache/.test(call))).toBe(false);
 	await restored.runtime.invokeSessionExtension(restored.sessionId, CODING_AGENT_PERMISSION_MODE_SET, {
 		permissionMode: "plan",
 	});
@@ -2335,6 +2345,59 @@ it("工作区按提交模型排队，重开后先读再精确编辑，审批时�
 	expect(approvals).toHaveLength(4);
 	expect(await readFile(source, "utf8")).toBe("outside-change");
 }, 30000);
+
+it.each(["text", "files"] as const)(
+	"本机 %s 项目粘贴图片只引用缓存，历史和冷重开保留原路径",
+	async (mode) => {
+		const { open, source, calls, approvals } = await projectWindow(mode, `paste-${mode}`);
+		const first = await open();
+		const id = first.sessionId;
+		const data = Buffer.from("private-cache-bytes").toString("base64");
+		const paste = async (bucket: string) => {
+			const [image] = await persistImageCache(bucket, [{ id: `paste-${mode}`, data, mimeType: "image/png" }]);
+			return { kind: "image" as const, path: image.path.replaceAll("\\", "/") };
+		};
+		const draft = await paste("draft"),
+			image = await paste(id);
+		const attachments = [draft, ...(mode === "files" ? [{ kind: "file" as const, path: source }] : [])];
+		const prompt = { ...input("draft"), text: `@"${draft.path}" describe`, attachments };
+		for (const path of [
+			join(state.home, "other.png"),
+			join(state.home, "image-cache", "other", "x.png"),
+			join(state.home, "image-cache", id, "x.txt"),
+		])
+			await expect(first.send({ ...prompt, attachments: [{ kind: "image", path }] })).rejects.toThrow();
+		await expect(
+			first.send({ ...prompt, images: [{ type: "image", data, mimeType: "image/png" }] }),
+		).rejects.toThrow();
+		expect(calls).toHaveLength(0);
+		const receipt = await first.send(prompt);
+		expect(receipt.status).toBe("completed");
+		expect(calls[0]).toContain(`local-image:paste-${mode}.png`);
+		expect(calls[0]).toContain("image contents are not available");
+		if (mode === "text") expect(calls[0]).not.toContain("read_project_file");
+		if (mode === "files") expect(calls[0]).toContain("notes/input.txt");
+		const row = { type: "message", messageId: prompt.messageId, attachments };
+		expect(first.runtime.getFullHistory(id)[0]).toMatchObject(row);
+		await first.runtime.disposeSession(id);
+		if (!(first.runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop history reader");
+		expect((await first.runtime.readManagedPreview(first.sessionPath))[0]).toMatchObject(row);
+		await first.runtime.close();
+		const next = await open(first.sessionPath);
+		expect(next.runtime.getFullHistory(id)[0]).toMatchObject(row);
+		expect((await next.send(prompt)).turnId).toBe(receipt.turnId);
+		expect((await next.send({ ...input("again"), text: `@${image.path}`, attachments: [image] })).status).toBe(
+			"completed",
+		);
+		expect(calls).toHaveLength(2);
+		for (const call of calls) {
+			expect(call).not.toMatch(/image-cache|private-cache-bytes|source-material|input_image/);
+			expect(call).not.toContain(data);
+		}
+		expect(approvals).toEqual([]);
+	},
+	30000,
+);
 
 it("原项目窗口选择工作区工具，附件只提供引用，逐次批准读写后冷重开不重复执行", async () => {
 	const { open, source, output, tools, calls, approvals } = await projectWindow("files");

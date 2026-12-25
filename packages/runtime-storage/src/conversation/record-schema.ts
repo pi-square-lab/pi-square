@@ -820,6 +820,7 @@ export const ConversationDocumentEntrySchema = Type.Union([
 			...ConversationDocumentEntryBaseSchema,
 			type: Type.Literal("message"),
 			kind: Type.Literal("user"),
+			messageId: Type.Optional(Type.String({ minLength: 1 })),
 			turnId: Type.String({ minLength: 1 }),
 			author: ConversationUserAuthorReferenceSchema,
 			message: UserMessageSchema,

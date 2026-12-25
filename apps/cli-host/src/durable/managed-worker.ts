@@ -23,6 +23,7 @@ import { z } from "zod";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { mcpDefinition } from "./mcp-binding.js";
+import { projectImages } from "./project-attachments.js";
 import { replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import { projectWorker } from "./project-worker.js";
 import {
@@ -168,6 +169,11 @@ export function createManagedWorker(
 		handlers: transport.handlers,
 		createBackend(host, attachControl, scope) {
 			const stream = transport.bind(host);
+			const project = projectMode(text, scope.family);
+			const images =
+				project?.historyTree && batch && "imageCacheRoot" in batch && batch.imageCacheRoot
+					? projectImages(batch.imageCacheRoot, scope.family)
+					: undefined;
 			let dynamicNames: readonly string[] = [];
 			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
 			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
@@ -199,11 +205,13 @@ export function createManagedWorker(
 							const { details: _display, ...visible } = message;
 							return visible;
 						}
-						if (message.role !== "user" || !text?.workspaceDigest) return message;
+						if (message.role !== "user") return message;
+						const user = images ? images.project(message) : message;
+						if (!text?.workspaceDigest) return user;
 						const content =
-							typeof message.content === "string"
-								? relativeTokens(message.content)
-								: message.content.map((part) =>
+							typeof user.content === "string"
+								? relativeTokens(user.content)
+								: user.content.map((part) =>
 										part.type === "text" ? { ...part, text: relativeTokens(part.text) } : part,
 									);
 						return { ...message, content };
@@ -230,7 +238,6 @@ export function createManagedWorker(
 			};
 			// 队列事件与草稿回执限 4 MiB，保留信封、控制项及投影开销。
 			const maxQueueBytes = 3 * 1024 * 1024;
-			const project = projectMode(text, scope.family);
 			const receipt = (result: DurableReply<"operation.start">) => {
 				if (
 					!text?.productDigest ||
@@ -285,6 +292,7 @@ export function createManagedWorker(
 					maxQueueBytes,
 					tools,
 					workspace: !!text.workspaceDigest,
+					images,
 					additionalModels: text.additionalModels,
 					dynamic: text.dynamic ? true : undefined,
 					registerTools: (names) => {

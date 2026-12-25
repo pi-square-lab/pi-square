@@ -1,4 +1,52 @@
+import { type ConversationUserMessageViewModel, userAuthoredText } from "@shared/conversation";
+import { type InputSegment, isImagePath, parseInputSegments, toTokenPath } from "@shared/lib/input-tokens";
 import type { PendingMessageEdit } from "@shared/store/atoms";
+
+type EditableInput = Pick<
+	ConversationUserMessageViewModel,
+	"text" | "inputSegments" | "promptRef" | "attachments" | "browserCaptures"
+>;
+
+/** 历史、前端排队快照和重启后的回执都以同一条消息的结构化附件为准。 */
+export function restoreInputSegments(
+	message: EditableInput,
+	appshot?: ConversationUserMessageViewModel["appshot"],
+): InputSegment[] {
+	const { attachments = [], inputSegments } = message;
+	const paths = new Map(attachments.map(({ path, kind }) => [toTokenPath(path), kind]));
+	const parsed = parseInputSegments(userAuthoredText(message.text), { knownAttachmentPaths: [...paths.keys()] });
+	const restored = inputSegments?.length
+		? inputSegments.map((segment) => ({ ...segment }))
+		: parsed.segments.map((segment): InputSegment => {
+				if (segment.kind !== "file" && segment.kind !== "image") return segment;
+				const kind = paths.get(toTokenPath(segment.path));
+				if (kind === "image") return { kind, path: segment.path };
+				if (kind === "directory") return { kind: "file", path: segment.path, isDirectory: true };
+				if (kind === "file") return { kind, path: segment.path };
+				return segment;
+			});
+	const ref = message.promptRef ?? parsed.legacyRef;
+	if (ref?.kind === "skill" && !restored.some((s) => s.kind === "skill" && s.name === ref.name))
+		restored.unshift({ kind: "skill", name: ref.name });
+	// 输入标签使用 /，主进程回执可能仍为 Windows 原生路径。只规范化比较键。
+	const covered = new Set(
+		restored.flatMap((s) => (s.kind === "file" || s.kind === "image" ? [toTokenPath(s.path)] : [])),
+	);
+	for (const capture of message.browserCaptures ?? []) covered.add(toTokenPath(capture.imagePath));
+	if (appshot?.imagePath) covered.add(toTokenPath(appshot.imagePath));
+	if (appshot?.textPath) covered.add(toTokenPath(appshot.textPath));
+	for (const { path, kind } of attachments) {
+		const key = toTokenPath(path);
+		if (covered.has(key)) continue;
+		covered.add(key);
+		restored.push(
+			kind === "image" || (kind === "file" && isImagePath(path))
+				? { kind: "image", path }
+				: { kind: "file", path, isDirectory: kind === "directory" },
+		);
+	}
+	return restored;
+}
 
 export type MessageEditMode = PendingMessageEdit["mode"];
 

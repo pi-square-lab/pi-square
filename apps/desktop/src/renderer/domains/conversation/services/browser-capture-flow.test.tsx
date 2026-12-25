@@ -99,6 +99,28 @@ it("keeps screenshots in their draft, snapshots the first send, restores history
 	expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry-a", mode: "replace" });
 });
 
+it("重新编辑原生用户行时，保留行内图片和未写进正文的文件，不串到下一轮", async () => {
+	const image = { kind: "image" as const, path: "C:/home/image-cache/draft/image.png" };
+	const file = { kind: "file" as const, path: "C:/repo/note.txt" };
+	const history: HistoryEntry[] = [
+		{ type: "prompt_attachments_marker", attachments: [file], timestamp: "2026-12-01T00:00:00Z" },
+		{
+			type: "message", entryId: "entry", messageId: "original", attachments: [image, file],
+			message: { role: "user", content: `@${image.path} review`, timestamp: 1 },
+		},
+		{ type: "message", message: { role: "user", content: "next", timestamp: 2 } },
+	];
+	const [message, next] = fullHistoryToChat(history);
+	if (message.kind !== "user" || next.kind !== "user") throw new Error("Missing user history");
+	expect(message.attachments).toEqual([image, file]);
+	expect(next.attachments).toBeUndefined();
+	store.set(activeSessionAtom, { cwd: "C:/repo", sessionPath: "session.sqlite", runtimeId: "runtime" });
+	render(<Edit message={message} />);
+	await act(async () => fireEvent.click(screen.getByText("Edit message")));
+	await waitFor(() => expect(store.get(inputValueAtom)).toBe(`@${image.path} review @${file.path}`));
+	expect(store.get(pendingMessageEditAtom)).toEqual({ entryId: "entry", mode: "replace" });
+});
+
 it("编辑一条只发了截图的历史消息时，输入框不出现替模型补的占位正文", async () => {
 	const record = buildBrowserCaptureContext([capture], "user-only");
 	const history: HistoryEntry[] = [

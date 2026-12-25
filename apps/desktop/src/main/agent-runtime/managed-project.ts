@@ -30,6 +30,7 @@ import {
 } from "@tengen/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
+import { imageCacheRoot } from "../image-cache/image-cache-service.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { PageAuthority } from "./durable-page-operation.js";
@@ -174,6 +175,7 @@ export function createManagedDesktopProject(
 			...options,
 			desktopInstructions: desktopText ? getModePrompt("work") : undefined,
 			codingInstructions: desktopText?.projectFamilies ? getModePrompt("coding") : undefined,
+			imageCacheRoot: desktopText?.projectFamilies ? imageCacheRoot : undefined,
 			projectFamilies: desktopText?.projectFamilies,
 			productContext: desktopText?.productContext,
 			additionalModels: desktopText?.additionalModels,

@@ -1,4 +1,3 @@
-import { isAbsolute, relative, sep } from "node:path";
 import type { StreamFunction } from "@tengen/ai";
 import {
 	type CodingAgentRuntimeComposition,
@@ -14,12 +13,7 @@ import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
 import { bindCodingAgentProjectControls } from "@tengen/coding-agent/session-extensions";
 import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import {
-	PassthroughContextStrategy,
-	type RuntimeInputRequestPreparer,
-	type RuntimeToolDefinition,
-	type ToolPolicy,
-} from "@tengen/runtime-core/kernel";
+import { PassthroughContextStrategy, type RuntimeToolDefinition, type ToolPolicy } from "@tengen/runtime-core/kernel";
 import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
 import { createBackgroundCommandService } from "@tengen/runtime-node/coding";
 import {
@@ -39,6 +33,7 @@ import {
 import { z } from "zod";
 import { reviewerInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
+import { attachmentPolicy, type projectImages } from "./project-attachments.js";
 import { bindProjectInteractions } from "./project-interactions.js";
 import {
 	automationIdentity,
@@ -48,7 +43,6 @@ import {
 	type projectTools,
 	skillSnapshotId,
 	type textModel,
-	workspacePath,
 } from "./text-binding.js";
 
 function unavailable(): never {
@@ -68,6 +62,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	childStream?(ticket: string): StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
+	images?: ReturnType<typeof projectImages>;
 	dynamic?: true;
 	registerTools?(names: readonly string[]): void;
 };
@@ -125,45 +120,6 @@ async function bindDynamicTools(
 	return { definitions, targets, operationTools };
 }
 
-// 附件只是引用。保留原提交与历史中的绝对路径，给模型的视图仅包含校验过的相对路径。
-function attachmentPolicy(cwd: string) {
-	const references = z.array(
-		z.strictObject({
-			kind: z.literal("file"),
-			path: z
-				.string()
-				.refine(isAbsolute)
-				.transform((path) => relative(cwd, path).split(sep).join("/"))
-				.pipe(workspacePath),
-		}),
-	);
-	const skill = interactiveSkillInput.extend({ attachments: references.optional() });
-	function prepare(preparer: RuntimeInputRequestPreparer | undefined): RuntimeInputRequestPreparer {
-		if (!preparer) throw new Error("Missing project input preparer");
-		return {
-			prepare(request, context) {
-				const payload = request.payload;
-				if (!payload || typeof payload !== "object" || !("attachments" in payload))
-					return preparer.prepare(request, context);
-				const { attachments, ...rest } = payload;
-				const files = references.parse(attachments);
-				const content = `User-selected project file references (relative to the project root; use read_project_file only when necessary): ${JSON.stringify(files)}`;
-				return preparer.prepare(
-					{
-						...request,
-						payload: {
-							...rest,
-							context: [{ type: "project_files", content, modelVisible: true, display: false }],
-						},
-					},
-					context,
-				);
-			},
-		};
-	}
-	return { references, skill, prepare };
-}
-
 /** 不向 Worker 交付本机工具、命令或模型凭据。每次物理调用仍经 Host 核对参数、权限和收据。 */
 export function projectWorker(
 	scope: DurableProcessScope,
@@ -177,18 +133,21 @@ export function projectWorker(
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
 	const { childStream } = options;
 	if (childStream) definitions.set(manualChildTool.name, manualChildTool);
-	const files = options.workspace ? attachmentPolicy(cwd) : undefined;
+	const files = options.workspace;
+	const attachments = files || options.images ? attachmentPolicy(cwd, files, options.images) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
 	const catalog = new Map(models.map((candidate) => [`${candidate.provider}/${candidate.id}`, candidate]));
 	const selectable = models.length > 1 || model.reasoning;
-	const skill = files?.skill ?? interactiveSkillInput;
+	const skill = attachments
+		? interactiveSkillInput.extend({ attachments: attachments.references.optional() })
+		: interactiveSkillInput;
 	const skillInput = selectable
 		? skill.extend({
 				modelKey: z.string().refine((key) => catalog.has(key)),
 				...(model.reasoning && { reasoning: z.string().optional() }),
 			})
 		: skill;
-	const interactive = dynamic ? !!options.historyTree : !tools.size || !!files;
+	const interactive = dynamic ? !!options.historyTree : !tools.size || files;
 	const modeInstructions = [{ id: `desktop.project.${options.agentMode}`, content: instructions, priority: 0 }];
 	const budget = (selected: typeof model) => ({
 		tokenBudget: selected.contextWindow,
@@ -288,7 +247,8 @@ export function projectWorker(
 					)
 						return false;
 					if (input.promptRef) return interactive && skillInput.safeParse(input).success ? "direct" : false;
-					if (input.attachments && !files?.references.safeParse(input.attachments).success) return false;
+					if (input.attachments !== undefined && !attachments?.references.safeParse(input.attachments).success)
+						return false;
 					if (input.metadata !== undefined)
 						return !dynamic && !selectable && !tools.size && automationIdentity(input)?.modelKey === modelKey
 							? "direct"
@@ -300,7 +260,7 @@ export function projectWorker(
 							key === "streamingBehavior" ||
 							(selectable && key === "modelKey") ||
 							(model.reasoning && key === "reasoning") ||
-							(!!files && key === "attachments"),
+							(!!attachments && key === "attachments"),
 					);
 				},
 				async restore(reference) {
@@ -427,7 +387,7 @@ export function projectWorker(
 													call.toolName === "todo" ||
 													call.toolName === ask ||
 													call.toolName === "exit_plan_mode" ||
-													(!!files && call.toolName === inputTool(0))) &&
+													(files && call.toolName === inputTool(0))) &&
 												(turnTools.has(call.toolName) ||
 													controlTools.has(call.toolName) ||
 													(questions && call.toolName === ask) ||
@@ -474,7 +434,7 @@ export function projectWorker(
 								toolPolicy,
 								...budget(selected),
 								id: claim ? `unattended:${claim.digest}` : id,
-								inputRequestPreparer: files ? files.prepare(preparer) : preparer,
+								inputRequestPreparer: attachments ? attachments.prepare(preparer) : preparer,
 								...controls?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {

@@ -82,10 +82,11 @@ export function* iterateConversationHistory(
 				entryId: entry.id,
 				parentId: entry.parentId,
 				...(entry.kind !== undefined || entry.turnId ? { turnId: entry.turnId } : {}),
-				...(entry.kind === undefined && entry.messageId ? { messageId: entry.messageId } : {}),
+				...("messageId" in entry && entry.messageId ? { messageId: entry.messageId } : {}),
 				message: entry.message,
 			};
 			if (entry.message.role === "user") {
+				if (entry.kind === "user" && entry.attachments) historyEntry.attachments = parsePromptAttachments(entry);
 				// 只有遇到可见用户行才需要跨非活动支线收集兄弟版本。
 				if (branch.length !== document.entries.length) versions ??= indexUserVersions(document, byId);
 				historyEntry.branch = buildUserBranch(entry, versions?.get(entry.id));

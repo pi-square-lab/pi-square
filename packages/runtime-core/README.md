@@ -113,6 +113,8 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 
 `@tengen/runtime-core/conversation` 的 `iterateConversationHistory(document, order)` 逐行提供 `{ source, row }`。默认顺序与 `projectConversationDocumentHistory` 相同；`descending` 从活动叶倒读，可在尾页取满后停止。一个来源可以没有可见行，或同时产生拒绝的用户消息与错误。分支选项仍根据完整文档计算，隐藏输入不计入可见行。
 
+结构化用户行在同一条 `HistoryEntry` 上保留可选 `messageId` 和 `attachments`。`entryId` 仍用于切支与编辑；消息身份用于对账，附件只表示路径而非访问授权。读取时优先使用本行附件（含空数组），缺失时仍可消费旧的 `prompt_attachments_marker`。
+
 ### 窗口历史订阅
 
 `RuntimeHost.getHistoryWindowVersion(sessionId)` 从活动会话已加载的文档读取 `sessionId`、`journalVersion`、

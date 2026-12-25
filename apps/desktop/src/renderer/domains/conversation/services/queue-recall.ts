@@ -1,5 +1,4 @@
-import { type ConversationUserMessageViewModel, userAuthoredText } from "@shared/conversation";
-import { deriveAttachments, type InputSegment, parseInputSegments, segmentsToText } from "@shared/lib/input-tokens";
+import { deriveAttachments, type InputSegment, segmentsToText } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
 import {
 	type AppshotAttachment,
@@ -29,8 +28,9 @@ import {
 	parseBrowserCaptureContext,
 } from "../../../../shared/browser-capture";
 import { focusInputEditor, replaceInputSegments } from "../components/input-bar/editor/inputEditorHandle";
-import { isUserImageFile, nextId } from "./chat-service";
+import { nextId } from "./chat-service";
 import { dispatchConversationFeed } from "./conversation-feed-store";
+import { restoreInputSegments } from "./message-edit";
 
 type JotaiStore = ReturnType<typeof getDefaultStore>;
 
@@ -80,10 +80,6 @@ export function composerDraftChangedSince(
 
 export type { RecalledComposerDraft };
 
-function matchesSkillRef(segment: InputSegment, ref: { readonly kind: string; readonly name: string }): boolean {
-	return segment.kind === "skill" && ref.kind === "skill" && segment.name === ref.name;
-}
-
 function extractRecalledBrowserCaptures(recalled: RuntimeRecalledQueuedMessage): BrowserCapture[] {
 	for (const record of recalled.context ?? []) {
 		if (record.type !== BROWSER_CAPTURE_CONTEXT) continue;
@@ -99,62 +95,6 @@ function toMentionedFiles(segments: readonly InputSegment[]): MentionedFile[] {
 		name: pathBasename(attachment.path),
 		isDirectory: attachment.kind === "directory",
 	}));
-}
-
-function buildSegmentsFromSnapshot(message: ConversationUserMessageViewModel): InputSegment[] {
-	const base =
-		message.inputSegments && message.inputSegments.length > 0
-			? message.inputSegments.map((segment) => ({ ...segment }))
-			: parseInputSegments(userAuthoredText(message.text)).segments;
-	const restored: InputSegment[] = [...base];
-	const ref = message.promptRef ?? null;
-	if (ref && ref.kind === "skill" && !restored.some((segment) => matchesSkillRef(segment, ref))) {
-		restored.unshift({ kind: "skill", name: ref.name });
-	}
-	const excluded = new Set<string>(
-		restored.flatMap((segment) => (segment.kind === "file" || segment.kind === "image" ? [segment.path] : [])),
-	);
-	for (const capture of message.browserCaptures ?? []) excluded.add(capture.imagePath);
-	if (message.appshot?.imagePath) excluded.add(message.appshot.imagePath);
-	if (message.appshot?.textPath) excluded.add(message.appshot.textPath);
-
-	for (const attachment of message.attachments ?? []) {
-		if (excluded.has(attachment.path)) continue;
-		excluded.add(attachment.path);
-		restored.push(
-			attachment.kind === "image" || isUserImageFile(attachment.path)
-				? { kind: "image", path: attachment.path }
-				: { kind: "file", path: attachment.path, isDirectory: attachment.kind === "directory" },
-		);
-	}
-	return restored;
-}
-
-function buildSegmentsFromRecalled(
-	recalled: RuntimeRecalledQueuedMessage,
-	browserCaptures: readonly BrowserCapture[],
-): InputSegment[] {
-	const { segments, legacyRef } = parseInputSegments(userAuthoredText(recalled.text));
-	const restored: InputSegment[] = [...segments];
-	const ref = recalled.promptRef ?? legacyRef ?? null;
-	if (ref && ref.kind === "skill" && !restored.some((segment) => matchesSkillRef(segment, ref))) {
-		restored.unshift({ kind: "skill", name: ref.name });
-	}
-	const excluded = new Set<string>(
-		restored.flatMap((segment) => (segment.kind === "file" || segment.kind === "image" ? [segment.path] : [])),
-	);
-	for (const capture of browserCaptures) excluded.add(capture.imagePath);
-
-	for (const attachment of recalled.attachments ?? []) {
-		if (excluded.has(attachment.path)) continue;
-		excluded.add(attachment.path);
-		restored.push(
-			attachment.kind === "image" || isUserImageFile(attachment.path)
-				? { kind: "image", path: attachment.path }
-				: { kind: "file", path: attachment.path, isDirectory: attachment.kind === "directory" },
-		);
-	}
-	return restored;
 }
 
 function toAttachedImages(
@@ -180,9 +120,10 @@ export function buildRecalledComposerDraft(
 	store: JotaiStore = getDefaultStore(),
 ): RecalledComposerDraft {
 	const feed = store.get(conversationFeedAtom);
-	const queuedSnapshot = recalled.messageId
-		? feed.queuedUsers.find((user) => user.id === recalled.messageId)
-		: undefined;
+	const queuedSnapshot =
+		feed.runtimeId === runtimeId && recalled.messageId
+			? feed.queuedUsers.find((user) => user.id === recalled.messageId)
+			: undefined;
 
 	if (recalled.messageId) {
 		dispatchConversationFeed({ type: "user.discarded", runtimeId, id: recalled.messageId }, store);
@@ -194,13 +135,13 @@ export function buildRecalledComposerDraft(
 	let appshot: AppshotAttachment | null;
 
 	if (queuedSnapshot) {
-		segments = buildSegmentsFromSnapshot(queuedSnapshot);
+		segments = restoreInputSegments(queuedSnapshot, queuedSnapshot.appshot);
 		attachedImages = toAttachedImages(queuedSnapshot.images);
 		browserCaptures = queuedSnapshot.browserCaptures?.map((capture) => ({ ...capture })) ?? [];
 		appshot = queuedSnapshot.appshot ? { ...queuedSnapshot.appshot } : null;
 	} else {
 		browserCaptures = extractRecalledBrowserCaptures(recalled);
-		segments = buildSegmentsFromRecalled(recalled, browserCaptures);
+		segments = restoreInputSegments({ ...recalled, browserCaptures });
 		// PromptRequest.images 前段可能携带随 browserCaptures 编码的截图副本，
 		// 仅还原超出截图数量或无截图时的独立内联附图，避免重复附带。
 		const rawImages = recalled.images ?? [];

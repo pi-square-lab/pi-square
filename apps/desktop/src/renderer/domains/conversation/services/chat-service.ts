@@ -873,9 +873,10 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 				turnSegments.set(entry.turnId, (turnSegments.get(entry.turnId) ?? 0) + 1);
 			}
 			const text = extractText(m.content);
+			const attachments = entry.attachments ?? pendingAttachments;
 			const parsedUser = parseUserPrefixes(
 				text,
-				pendingAttachments?.map((attachment) => attachment.path),
+				attachments?.map((attachment) => attachment.path),
 			);
 			const legacyPromptRef: PromptResourceRef | undefined =
 				parsedUser.skillName && parsedUser.skillType
@@ -892,7 +893,7 @@ export function fullHistoryToChat(entries: HistoryEntry[]): ChatConversationItem
 				branch: branch ? { siblings: branch.siblings, index: branch.index } : undefined,
 				text,
 				promptRef: pendingPromptRef ?? legacyPromptRef,
-				attachments: pendingAttachments,
+				attachments,
 				browserCaptures:
 					pendingCaptures && pendingCaptures.messageId === (entry.type === "message" ? entry.messageId : undefined)
 						? pendingCaptures.captures
