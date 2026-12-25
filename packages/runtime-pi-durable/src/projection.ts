@@ -68,6 +68,7 @@ export class Projection {
 	readonly inputs: (RuntimeTurnPrompt | undefined)[] = [];
 	private restoring = true;
 	internalRun = false;
+	readonly inheritedKeys = new Set<string>();
 	private readonly users = new Map<number, { messageId: string; run: number; internal: boolean }>();
 	private readonly leaders = new Map<number, number>();
 	private readonly failures = new Map<string, string>();
@@ -104,17 +105,44 @@ export class Projection {
 		records: SubmissionRecord[],
 		joined: Record<string, number>,
 		onPage?: ProjectionPage,
+		forkPoint?: { marker: EntryId; entryId: string },
 	) {
-		for (const record of records) this.link(record, joined[String(record.id)] ?? record.id);
+		for (const record of records) {
+			this.link(record, joined[String(record.id)] ?? record.id);
+			if (!forkPoint && record.conversationId !== this.selected && record.requestId)
+				this.inheritedKeys.add(record.requestId);
+		}
 		let cursor: Cursor | undefined;
 		do {
 			const page = await root.entries({ order: "ascending" }, 64, cursor, ctx);
-			for (const entry of page.items) this.apply(entry);
+			for (const entry of page.items) {
+				if (forkPoint && entry.conversationId === this.selected) {
+					if (entry.id !== forkPoint.marker || entry.kind !== historyKind)
+						throw new Error("Missing Durable fork point");
+					this.apply(entry, undefined, forkPoint.entryId);
+					// 固定在子支首条提交，后续删行或重开不能解除同一消息键的占用。
+					for (const record of records) {
+						if (
+							record.conversationId !== this.selected &&
+							record.requestId &&
+							record.entry !== undefined &&
+							this.numbers.has(`pi:entry:${record.entry}`)
+						)
+							this.inheritedKeys.add(record.requestId);
+					}
+					forkPoint = undefined;
+				} else {
+					if (!forkPoint && entry.conversationId !== this.selected && entry.kind === historyKind)
+						throw new Error("Unverified Durable fork history");
+					this.apply(entry);
+				}
+			}
 			// 树操作可能回指旧页；在最终叶子核实前不得把旧支线当作当前历史发布。
 			if (onPage && !this.historyTree && this.entries.length)
 				onPage({ ...this.document, entries: this.entries.splice(0) });
 			cursor = page.next;
 		} while (cursor);
+		if (forkPoint) throw new Error("Missing Durable fork point");
 		this.restoring = false;
 		this.document = { ...this.document, entries: [...this.entries] };
 		if (this.historyTree) onPage?.(this.document);
@@ -205,11 +233,12 @@ export class Projection {
 		};
 	}
 
-	private apply(entry: EntryRecord, events?: SessionEvents) {
+	private apply(entry: EntryRecord, events?: SessionEvents, forkEntryId?: string) {
 		if (entry.kind === historyKind) {
 			if (!this.historyTree || entry.byTaskId !== undefined) throw new Error("Unexpected Durable history operation");
 			const { command, result, head, model, edits } = this.planHistory(entry.data);
 			if (
+				(command.type === "fork" ? command.entryId : undefined) !== forkEntryId ||
 				!result.changed ||
 				entry.head !== (head === "self" ? entry.id : head) ||
 				!isDeepStrictEqual(entry.edits, edits) ||
@@ -218,8 +247,20 @@ export class Projection {
 				throw new Error("Inconsistent Durable history operation");
 			this.document = result.document;
 			this.entries = [...result.document.entries];
+			if (command.type === "fork") {
+				this.lastTurn = undefined;
+				this.tokens = 0;
+				this.expected = [];
+				this.results.clear();
+				for (const row of this.entries) {
+					if (row.type !== "message") continue;
+					this.lastTurn = row.turnId;
+					const original = this.originals.get(this.numbers.get(row.id)!)?.[0];
+					if (original?.role === "assistant") this.tokens = original.usage.totalTokens;
+				}
+			}
 			if (command.type === "branch_summary.append") this.numbers.set(command.entryId, entry.id);
-			if (command.type === "message.delete" || command.type === "user_turn.replace") {
+			if (command.type === "fork" || command.type === "message.delete" || command.type === "user_turn.replace") {
 				const retained = new Set(this.entries.map((row) => row.id));
 				for (const [id, number] of this.numbers)
 					if (!retained.has(id)) {

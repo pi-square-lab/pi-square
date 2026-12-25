@@ -10,6 +10,7 @@ import type { ConversationDocument } from "@tengen/runtime-core/conversation";
 import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
 import { createDurableSessionBackend } from "./backend.js";
 import { type ManualChildren, manualPolicy } from "./children/manual.js";
+import type { DurableForkDirectory } from "./fork.js";
 import type { DurableHostBinding } from "./ports.js";
 import type { DurableProduct } from "./product.js";
 import type { DurableSession } from "./session.js";
@@ -35,17 +36,19 @@ export function createDurableProductRuntime(
 		revision: string;
 		stream: StreamFunction;
 		manualChildren?: ManualChildren;
+		forks?: DurableForkDirectory;
 		bindProduct?(resources: Awaited<ReturnType<AcquireProduct>>): DurableProduct;
 	},
 ) {
 	const { directory, revision, stream } = options;
-	const active = new Map<string, DurableSession>();
-	const path = (id: string) => familyPath(directory, familyKey(id));
+	// 产品初始化早于 attachSession；工具、参与者和关闭回调都必须读到同一条经后端核实的路径。
+	const active = new Map<string, { path: string; session?: DurableSession }>();
+	const path = (id: string) => active.get(id)?.path ?? familyPath(directory, familyKey(id));
 	const rejectWrite = async (): Promise<never> => {
 		throw new Error("Durable conversation writes require the owning session");
 	};
 	async function readDocument(id: string): Promise<ConversationDocument> {
-		const session = active.get(id);
+		const session = active.get(id)?.session;
 		if (!session) throw new Error("Inactive Durable product session");
 		session.assertOpen();
 		return structuredClone(session.projection.document);
@@ -69,7 +72,7 @@ export function createDurableProductRuntime(
 				resolveSessionPath: path,
 				async assessSessionPath(id: string, expected: string) {
 					if (path(id) !== expected) return "path-mismatch" as const;
-					return active.has(id) ? ("valid" as const) : ("missing" as const);
+					return active.get(id)?.session ? ("valid" as const) : ("missing" as const);
 				},
 				async dispose() {
 					if (active.size) throw new Error("Durable product sessions still active");
@@ -78,35 +81,50 @@ export function createDurableProductRuntime(
 		},
 		createBackend(acquire: AcquireProduct) {
 			return createDurableSessionBackend({
+				forks: options.forks,
 				directory,
 				async bind(request) {
 					const { sessionId, agent } = request;
 					if (!sessionId || !agent || !revision) throw new Error("Missing Durable product identity");
-					let current: DurableSession | undefined;
+					if (active.has(sessionId)) throw new Error("Duplicate Durable product session");
+					const slot: { path: string; session?: DurableSession } = {
+						path: request.sessionPath ?? path(sessionId),
+					};
 					const children = options.manualChildren && manualPolicy(options.manualChildren);
 					const contexts: SessionContextRecord[] = [];
-					const resources = await acquire(request, {
-						operation: request.sessionPath ? "resume" : "create",
-						contextAppender: { append: (records) => contexts.push(...structuredClone(records)) },
-						deliverAsyncContext: rejectWrite,
-						abortCurrentRun() {
-							if (current) void current.abort().catch(() => console.warn("Product abort failed"));
-						},
-						async reportObservation(event) {
-							if (current)
-								current.events.emit(
-									mapRuntimeSessionObservationEvent(sessionId, event, event.timestamp, {
-										turnId: current.readActiveTurnId(),
-									}),
-								);
-						},
-					});
+					let resources: Awaited<ReturnType<AcquireProduct>> | undefined;
 					let product: DurableProduct;
+					const release = async () => {
+						slot.session = undefined;
+						contexts.length = 0;
+						try {
+							await resources?.dispose();
+						} finally {
+							active.delete(sessionId);
+						}
+					};
+					active.set(sessionId, slot);
 					try {
+						resources = await acquire(request, {
+							operation: request.sessionPath ? "resume" : "create",
+							contextAppender: { append: (records) => contexts.push(...structuredClone(records)) },
+							deliverAsyncContext: rejectWrite,
+							abortCurrentRun() {
+								if (slot.session) void slot.session.abort().catch(() => console.warn("Product abort failed"));
+							},
+							async reportObservation(event) {
+								if (slot.session)
+									slot.session.events.emit(
+										mapRuntimeSessionObservationEvent(sessionId, event, event.timestamp, {
+											turnId: slot.session.readActiveTurnId(),
+										}),
+									);
+							},
+						});
 						product = options.bindProduct?.(resources) ?? { acquire: resources.acquireTurn };
 					} catch (error) {
 						try {
-							await resources.dispose();
+							await release();
 						} catch (cleanup) {
 							throw new AggregateError([error, cleanup], "Product binding and rollback failed");
 						}
@@ -129,16 +147,9 @@ export function createDurableProductRuntime(
 						resources,
 						contexts,
 						attachSession(session) {
-							if (active.has(sessionId)) throw new Error("Duplicate Durable product session");
-							active.set(sessionId, session);
-							current = session;
+							slot.session = session;
 						},
-						async dispose() {
-							if (current && active.get(sessionId) === current) active.delete(sessionId);
-							current = undefined;
-							contexts.length = 0;
-							await resources.dispose();
-						},
+						dispose: release,
 					};
 				},
 			});

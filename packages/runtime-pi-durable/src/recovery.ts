@@ -128,6 +128,12 @@ export async function restoreProjection(
 		(identity.internalInput !== undefined && identity.internalInput !== 1) ||
 		(binding && !!binding.internalInput !== (identity.internalInput === 1)) ||
 		(identity.historyTree !== undefined && identity.historyTree !== 1) ||
+		(identity.forkPoint !== undefined &&
+			(root.id === ROOT_CONVERSATION_ID ||
+				!state.historyChanged ||
+				identity.historyTree !== 1 ||
+				!identity.forkPoint?.entryId ||
+				!Number.isSafeInteger(identity.forkPoint.marker))) ||
 		(binding && !!binding.historyTree !== (identity.historyTree === 1)) ||
 		!identity.createdAt ||
 		(binding &&
@@ -145,7 +151,7 @@ export async function restoreProjection(
 		identity.historyTree === 1 && (!onPage || !!state.historyChanged),
 		identity.internalInput === 1,
 	);
-	await projection.restore(root, records, state.joined, onPage);
+	await projection.restore(root, records, state.joined, onPage, identity.forkPoint);
 	return projection;
 }
 

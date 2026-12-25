@@ -462,7 +462,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			signal.throwIfAborted();
 			this.assertOpen();
 			const request = { messageId: input.messageId, text: input.text };
-			await admit(tx, this.root, request, input, "prompt", (id) => this.bind(tx, request, signal, id), "direct");
+			await admit(tx, this, request, input, "prompt", (id) => this.bind(tx, request, signal, id), "direct");
 		}, ctx);
 	}
 
@@ -479,7 +479,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			signal?.throwIfAborted();
 			return admit(
 				tx,
-				this.root,
+				this,
 				snapshot,
 				input,
 				mode,

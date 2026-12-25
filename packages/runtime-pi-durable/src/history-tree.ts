@@ -4,10 +4,13 @@ import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { ContextEdit, EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import {
 	applyConversationDocumentCommand,
+	assertConversationDocumentGraph,
 	type ConversationDocument,
 	type ConversationDocumentCommand,
+	type ConversationDocumentCommandResult,
 	conversationDocumentEntry,
 	extractConversationEntryText,
+	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
 } from "@tengen/runtime-core/conversation";
 import { sessionBusyError } from "@tengen/runtime-core/kernel";
@@ -21,7 +24,7 @@ type Operation = Extract<
 >;
 
 // 不接收任意文档命令，尤其不能用历史记录伪造消息、模型输入或工具结果。
-function decode(value: JsonValue | undefined, revision: number): Operation {
+function decode(value: JsonValue | undefined, revision: number): Operation | { type: "fork"; entryId: string } {
 	if (
 		!value ||
 		typeof value !== "object" ||
@@ -34,6 +37,7 @@ function decode(value: JsonValue | undefined, revision: number): Operation {
 	if (type === "active_leaf.set" && entryId === null) return { type, entryId };
 	if (typeof entryId !== "string" || !entryId) throw new Error("Invalid history identity");
 	if (
+		type === "fork" ||
 		type === "active_leaf.set" ||
 		type === "branch.select" ||
 		type === "message.delete" ||
@@ -55,6 +59,34 @@ function decode(value: JsonValue | undefined, revision: number): Operation {
 	throw new Error("Invalid Durable history operation");
 }
 
+// 物理父边包含截至分叉时的删除与切支。子支只投影所选用户回合及其祖先，不能再切回父支的其他版本。
+function forkPrefix(document: ConversationDocument, entryId: string): ConversationDocumentCommandResult {
+	const leafId = resolveConversationUserTurnTip(document, entryId);
+	const path = selectConversationDocumentEntries(document, leafId);
+	const retained = new Set<string>();
+	const entries = [];
+	let parentId: string | null = null;
+	for (const row of path) {
+		// 标签可以从当前叶指向另一版本，不把目标所在的旁支拖进来。
+		if (row.type === "label" && !retained.has(row.targetId)) continue;
+		entries.push(row.parentId === parentId ? row : { ...row, parentId });
+		retained.add(row.id);
+		parentId = row.id;
+	}
+	assertConversationDocumentGraph(entries, leafId);
+	return {
+		changed: true,
+		leafId,
+		document: {
+			identity: { ...document.identity, parentEntryId: entryId },
+			journalVersion: 0,
+			entries,
+			activeLeafId: leafId,
+			revision: document.revision + 1,
+		},
+	};
+}
+
 // 原消息仍属于原 Submission。只对离开或重返活动支线的消息追加 Pi 原生上下文编辑。
 export function planHistory(
 	document: ConversationDocument,
@@ -68,7 +100,10 @@ export function planHistory(
 		if (entry.type === "message" && entry.origin?.kind === "continuation")
 			throw new Error("Hidden Durable history target");
 	}
-	const result = applyConversationDocumentCommand(document, command);
+	const result =
+		command.type === "fork"
+			? forkPrefix(document, command.entryId)
+			: applyConversationDocumentCommand(document, command);
 	const prior = selectConversationDocumentEntries(document);
 	const next = selectConversationDocumentEntries(result.document);
 	const before = new Set(prior.filter((e) => e.type === "message").map((e) => e.id));

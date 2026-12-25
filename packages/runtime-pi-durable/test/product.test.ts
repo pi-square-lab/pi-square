@@ -1,5 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import {
 	type Api,
 	type Context,
@@ -15,6 +16,7 @@ import {
 	type RuntimeToolDefinition,
 } from "@tengen/runtime-core/kernel";
 import { expect, it, onTestFinished } from "vitest";
+import { owner } from "../src/admission.js";
 import {
 	createDurableSessionBackend,
 	type DurableControl,
@@ -42,10 +44,11 @@ const model: Model<Api> = {
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 };
 const sessionId = "product";
-function answer(text: string, tool?: string, args: Record<string, unknown> = {}) {
+function answer(text: string, tool?: string, args: Record<string, unknown> = {}, tokens = 0) {
 	const result = createAssistantMessageEventStream();
 	const msg = createAssistantMessage({ api: model.api, provider: model.provider, model: model.id });
 	msg.stopReason = tool ? "toolUse" : "stop";
+	msg.usage.totalTokens = tokens;
 	msg.content.push(tool ? { type: "toolCall", name: tool, id: text, arguments: args } : { type: "text", text });
 	result.push({ type: "done", reason: msg.stopReason, message: msg });
 	return result;
@@ -631,6 +634,173 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	await expect(listDurableSessions(directory, degrade)).rejects.toThrow(/Conflicting Durable session ownership/);
 	expect(calls).toHaveLength(3);
 });
+
+it.each([false, true])("编辑后 Fork 只保留所选回合的逻辑前缀和压缩边界（取旧支 %s）", async (original) => {
+	const { host, session, calls, directory } = await create(
+		(n) => answer(`answer-${n}`, undefined, {}, 100 + n),
+		() => ({
+			contextSummaryStrategy: {
+				async summarizeContext() {
+					return { summary: "selected-summary", tokensBefore: 10 };
+				},
+			},
+		}),
+		{ historyTree: true },
+	);
+	const root = session.sessionPath!;
+	await session.prompt("common");
+	const common = session.readDocument().entries[0].id;
+	await session.prompt({ text: "old-version", messageId: "old-id" });
+	const old = session.readDocument().entries.at(-2)!.id;
+	await session.prompt("old-later");
+	await session.navigateForEdit(old);
+	await session.setLabel(old, "other-branch-label");
+	await session.prompt({ text: "new-version", messageId: "new-id" });
+	const replacement = session.readDocument().entries.at(-2)!.id;
+	await session.compact();
+	await session.prompt("new-later");
+	const later = session.readDocument().entries.at(-2)!.id;
+	await session.deleteMessage(common);
+	await host.renameSessionById(sessionId, "late-parent-title");
+	for (let i = 0; i < 70; i++) await session.appendMetadataEntry("parent-only", i);
+	const before = session.readDocument();
+	const selected = original ? old : replacement;
+	const excluded = original ? replacement : old;
+	const { path, text } = await host.forkSession(sessionId, selected);
+	expect(text).toBe(original ? "old-version" : "new-version");
+	expect(session.readDocument()).toEqual(before);
+	await session.prompt("parent-after");
+	await host.disposeSession(sessionId);
+	const route = { resolve: () => ({ familyId: sessionId, familyPath: root }) };
+	const preview = await readDurableHistoryWindow(directory, "branch", path, { forks: route });
+	expect(preview.entries).toContainEqual(
+		expect.objectContaining({ entryId: selected, branch: { siblings: [selected], index: 0 } }),
+	);
+	expect(JSON.stringify(preview)).not.toMatch(/common|old-later|new-later|parent-after|parent-only/);
+	expect(preview.entries.some((row) => row.type === "compaction")).toBe(!original);
+	const open = () =>
+		host.createConversation({ sessionId: "branch", sessionPath: path, cwd: directory, executionMode: "sandbox" });
+	const child = await open();
+	expect(child.readHistory()).toEqual(preview.entries);
+	expect(child.readDocument().identity.parentEntryId).toBe(selected);
+	expect(JSON.stringify(child.readDocument())).not.toMatch(/other-branch-label|parent-only|late-parent-title/);
+	await expect(child.prompt({ text: "collision", messageId: original ? "old-id" : "new-id" })).rejects.toThrow(
+		/inherited/i,
+	);
+	for (const id of [common, excluded, later]) await expect(child.switchBranch(id)).rejects.toThrow();
+	await child.prompt({ text: "child-only", messageId: original ? "new-id" : "old-id" });
+	const frame = JSON.stringify(calls.at(-1)?.messages);
+	expect(frame).toContain(original ? "old-version" : "selected-summary");
+	expect(frame).not.toMatch(original ? /new-version|selected-summary/ : /old-version/);
+	expect(frame).not.toMatch(/common|old-later|new-later|parent-after/);
+	await child.navigateForEdit(selected);
+	await child.prompt("child-edited");
+	expect(JSON.stringify(calls.at(-1)?.messages)).not.toMatch(
+		/old-version|new-version|selected-summary|child-only|parent-after/,
+	);
+	const edited = child.readHistory();
+	await host.disposeSession("branch");
+	expect(await readDurableHistory(directory, "branch", path, route)).toEqual(edited);
+	const restored = await open();
+	expect(restored.readHistory()).toEqual(edited);
+	await restored.switchBranch(selected);
+	await restored.prompt("child-again");
+	expect(JSON.stringify(calls.at(-1)?.messages)).toContain("child-only");
+	expect(JSON.stringify(calls.at(-1)?.messages)).not.toMatch(/child-edited|parent-after|common|old-later|new-later/);
+	expect(calls).toHaveLength(9);
+	await restored.dispose();
+	expect(await verifyDurableFamilyBackup(directory, sessionId, root)).toEqual(await listDurableSessions(directory));
+});
+
+it("子支首次压缩只计所选回合用量，不计父支后续帧", async () => {
+	const { session, host, directory } = await create(
+		(n) => answer(`answer-${n}`, undefined, {}, 100 + n),
+		() => ({
+			contextSummaryStrategy: {
+				async summarizeContext() {
+					return { summary: "compact", tokensBefore: 0 };
+				},
+			},
+		}),
+		{ historyTree: true },
+	);
+	await session.prompt("original");
+	const id = session.readDocument().entries[0].id;
+	await session.navigateForEdit(id);
+	await session.prompt("another-version");
+	const { path } = await host.forkSession(sessionId, id);
+	await session.dispose();
+	const child = await host.createConversation({
+		sessionId: "branch",
+		sessionPath: path,
+		cwd: directory,
+		executionMode: "sandbox",
+	});
+	await child.compact();
+	expect(child.readDocument().entries.at(-1)).toMatchObject({ type: "compaction", tokensBefore: 101 });
+});
+
+it("Fork 不重新执行继承的目标启动，子支改树后重开也不能复用继承键", async () => {
+	const run = await create(() => answer("done"), undefined, {
+		historyTree: true,
+		internalInput: { resolve: async () => ({ source: "goal", id: "goal-start", text: "internal kickoff" }) },
+	});
+	const { host, session, directory, calls } = run;
+	await run.assembly.startInternalInput!();
+	await expect.poll(() => session.readMessages().length).toBe(1);
+	await session.prompt({ text: "keep", messageId: "user-start" });
+	const target = session.readDocument().entries.at(-2)!.id;
+	await session.prompt("omit");
+	await session.navigateForEdit(session.readDocument().entries.at(-2)!.id);
+	const { path } = await host.forkSession(sessionId, target);
+	await host.disposeSession(sessionId);
+	const open = () =>
+		host.createConversation({ sessionId: "branch", sessionPath: path, cwd: directory, executionMode: "sandbox" });
+	const child = await open();
+	await expect(run.assembly.startInternalInput!()).rejects.toThrow(/inherited/i);
+	await child.deleteMessage(target);
+	await child.dispose();
+	const restored = await open();
+	await expect(restored.prompt({ text: "collision", messageId: "user-start" })).rejects.toThrow(/inherited/i);
+	expect(calls).toHaveLength(3);
+});
+
+it.each(["missing", "wrong-user", "wrong-marker"])(
+	"改树 Fork 的切点 %s 时不能读出父支后缀或执行模型",
+	async (fault) => {
+		let corrupt!: () => Promise<void>;
+		const { session, host, calls, directory } = await create(() => answer("done"), undefined, {
+			historyTree: true,
+			attachSession(current) {
+				corrupt = () =>
+					current.root.commit(async (tx) => {
+						const parent = await tx.doc(owner, current.root.id);
+						const branch = await tx.doc(owner, parent.forks![0].id);
+						if (fault === "missing") delete branch.forkPoint;
+						else if (fault === "wrong-user")
+							branch.forkPoint!.entryId = current.projection.document.entries.at(-2)!.id;
+						else branch.forkPoint!.marker = (await tx.latestEntryId(current.root.id))!;
+					}, ctx);
+			},
+		});
+		await session.prompt("first");
+		const first = session.readDocument().entries[0].id;
+		await session.prompt("later");
+		const later = session.readDocument().entries.at(-2)!.id;
+		await session.navigateForEdit(later);
+		await session.prompt("private-parent-tail");
+		const { path } = await host.forkSession(sessionId, first);
+		await corrupt();
+		const familyPath = session.sessionPath!;
+		await host.disposeSession(sessionId);
+		const route = { resolve: () => ({ familyId: sessionId, familyPath }) };
+		await expect(readDurableHistory(directory, "branch", path, route)).rejects.toThrow(/fork|history/i);
+		await expect(
+			host.createConversation({ sessionId: "branch", sessionPath: path, cwd: directory, executionMode: "sandbox" }),
+		).rejects.toThrow(/fork|history/i);
+		expect(calls).toHaveLength(3);
+	},
+);
 
 it("同轮多帧绑定一次，先物化提示再执行扩展，续跑和裁剪不污染用户历史", async () => {
 	const order: string[] = [];

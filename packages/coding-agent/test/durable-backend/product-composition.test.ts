@@ -38,7 +38,19 @@ async function productSession(beforeAcquire?: () => void, beforeBind?: () => voi
 	const selected: string[] = [];
 	const reasoning: SimpleStreamOptions["reasoning"][] = [];
 	const actions: unknown[] = [];
+	const branchPath = join(directory, "branch");
+	let parent: { familyId: string; familyPath: string } | undefined;
 	const product = createDurableProductRuntime({
+		historyTree: true,
+		forks: {
+			allocate(source) {
+				parent = source;
+				return { sessionId: "branch", path: branchPath };
+			},
+			resolve(id, path) {
+				return id === "branch" && path === branchPath ? parent : undefined;
+			},
+		},
 		directory,
 		revision: "product-v1",
 		bindProduct:
@@ -119,8 +131,8 @@ async function productSession(beforeAcquire?: () => void, beforeBind?: () => voi
 	onTestFinished(() => composition.dispose());
 	const host = new RuntimeHost({ sessionBackend: composition.runtimeHostBackend });
 	onTestFinished(() => host.close());
-	const sessionId = "product-session";
-	const open = (sessionPath?: string) =>
+	const persistence = product.createConversationPersistence({ conversationDir: directory });
+	const open = (sessionPath?: string, sessionId = "product-session") =>
 		host.createConversation(
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
@@ -128,7 +140,7 @@ async function productSession(beforeAcquire?: () => void, beforeBind?: () => voi
 				{ sessionDir: directory, sessionPath },
 			),
 		);
-	return { host, open, session: await open(), runtime, frames, selected, reasoning, actions, directory };
+	return { host, open, session: await open(), runtime, frames, selected, reasoning, actions, directory, persistence };
 }
 
 it("产品重开绑定失败后释放实例和写者，原路径能再次申请", async () => {
@@ -174,6 +186,55 @@ it("真实产品定义在 Pi 中按轮装配：工具、换模、重开和重提
 	await reopened.dispose();
 	expect(runtime.snapshot().instances).toEqual([]);
 	expect((await readdir(directory, { recursive: true })).filter((f) => f.endsWith(".jsonl"))).toEqual([]);
+});
+
+it("产品分叉交接同库写者，恢复计时和工具结果但不重发父支调用", async () => {
+	let reject = false;
+	const { host, open, session, runtime, frames, actions, directory, persistence } = await productSession(
+		undefined,
+		() => {
+			if (reject) throw new Error("Refused branch activation");
+		},
+	);
+	const parent = session.sessionPath!;
+	const receipt = await session.prompt({ text: "lookup", messageId: "first" });
+	const first = session.readDocument().entries.find((e) => e.type === "message")!.id;
+	await session.prompt("parent-next");
+	await session.navigateForEdit(first);
+	await session.prompt("other-version");
+	const { path } = await host.forkSession(session.sessionId, first);
+	await expect(open(path, "branch")).rejects.toThrow(/writer/);
+	await session.dispose();
+	reject = true;
+	await expect(open(path, "branch")).rejects.toThrow("Refused branch activation");
+	expect(runtime.snapshot().instances).toEqual([]);
+	reject = false;
+	const child = await open(path, "branch");
+	expect(persistence.resolveSessionPath("branch")).toBe(path);
+	await expect(persistence.assessSessionPath("branch", path)).resolves.toBe("valid");
+	const document = await persistence.documentStore.readDocument("branch");
+	expect(document.identity).toMatchObject({ sessionId: "branch", parentEntryId: first });
+	expect(document.entries.some((e) => e.id === `assistant-turn-timing:${receipt.turnId}`)).toBe(true);
+	const request = { text: "child-question", messageId: "next" };
+	const result = await child.prompt(request);
+	expect(result.status).toBe("completed");
+	expect(frames.at(-1)?.messages.map((m) => m.role)).toEqual(["user", "assistant", "toolResult", "assistant", "user"]);
+	expect(JSON.stringify(frames.at(-1)?.messages)).not.toMatch(/parent-next|other-version/);
+	await child.dispose();
+	await expect(persistence.documentStore.readDocument("branch")).rejects.toThrow(/Inactive/);
+	const restored = await open(path, "branch");
+	await expect(restored.prompt(request)).resolves.toEqual(result);
+	await restored.dispose();
+	const original = await open(parent);
+	await original.prompt("back");
+	expect(JSON.stringify(frames.at(-1)?.messages)).not.toContain("child-question");
+	expect(actions).toEqual([{ item: "book" }]);
+	expect(frames).toHaveLength(6);
+	await original.dispose();
+	expect(runtime.snapshot().instances).toEqual([]);
+	expect(
+		(await readdir(directory, { recursive: true })).filter((f) => f.endsWith(".sqlite") || f.endsWith(".jsonl")),
+	).toHaveLength(1);
 });
 
 it("Pi 事务内遇到并发保存即拒绝准入，待保存完成后同一输入可按新配置重提", async () => {

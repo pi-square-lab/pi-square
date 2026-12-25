@@ -14,6 +14,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import { controls, inspectInbox, owner } from "./admission.js";
 import { isRound } from "./children/contracts.js";
+import { historyKind } from "./history-tree.js";
 import type { DurableSession } from "./session.js";
 import { checkBranchPath, OwnershipConflictError, pathIdentity } from "./storage/lease.js";
 
@@ -27,25 +28,21 @@ export async function forkSession(session: DurableSession, entryId: string) {
 	const { root, binding, forks } = session;
 	session.assertOpen();
 	if (!forks || root.id !== ROOT_CONVERSATION_ID) throw new Error("Unsupported isolated Durable operation: fork");
+	await session.participants?.flush();
 	return root.commit(async (tx) => {
+		const tail = await tx.latestEntryId(root.id);
 		session.assertOpen();
 		const { live, state, inbox } = await inspectInbox(tx, root.id);
 		if (live.run || session.busy || state.operations?.length || state.barrier || state.compact || inbox.items.length)
 			throw new Error("Durable fork requires idle session");
-		// 旧的物理前缀可能先于删除或切支提交，不能用它重建已改写的产品逻辑树。
-		if (state.historyChanged) throw new Error("Fork requires an unmodified Durable history");
 		const document = session.projection.document;
 		const text = extractConversationEntryText(conversationDocumentEntry(document, entryId));
-		const tip = resolveConversationUserTurnTip(document, entryId);
-		// 并行结果按原调用顺序投影，投影末项不一定是物理提交水位。
-		const index = document.entries.findIndex((entry) => entry.id === tip);
-		if (index < 0) throw new Error("Invalid fork entry");
-		let at: EntryId | undefined;
-		for (const entry of document.entries.slice(0, index + 1)) {
-			const number = session.projection.entryNumber(entry.id);
-			if (number === undefined) throw new Error("Invalid fork entry");
-			if (at === undefined || number > at) at = number;
-		}
+		// 改树后不可在旧物理行截断，否则后续的删除和切支会丢失。子支的首条记录再限制可见前缀。
+		const data = state.historyChanged
+			? { version: 1, revision: document.revision, type: "fork", entryId }
+			: undefined;
+		const plan = data && session.projection.planHistory(data);
+		const at = plan ? tail : linearCut(session, entryId);
 		if (at === undefined) throw new Error("Invalid fork entry");
 		const source = await tx.doc(owner, root.id);
 		const family = { familyId: binding.sessionId, familyPath: session.path };
@@ -76,10 +73,29 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		});
 		const branch = await tx.doc(controls, child.id);
 		branch.joined = { ...state.joined };
+		if (plan) {
+			const { head, model, edits } = plan;
+			const marker = await tx.appendEntry(child.id, { kind: historyKind, data, head, model, edits });
+			target.forkPoint = { marker: marker.id, entryId };
+			branch.historyChanged = true;
+		}
 		source.forks ??= [];
 		source.forks.push({ sessionId, path, at, id: child.id });
 		return { path, text, branch: { id: sessionId, conversationId: child.id, createdAt: target.createdAt } };
 	}, ctx);
+}
+
+// 并行结果按原调用顺序投影，投影末项不一定是物理提交水位。
+function linearCut(session: DurableSession, entryId: string) {
+	const { document } = session.projection;
+	const tip = resolveConversationUserTurnTip(document, entryId);
+	let at: EntryId | undefined;
+	for (const entry of document.entries) {
+		const number = session.projection.entryNumber(entry.id);
+		if (number === undefined) throw new Error("Invalid fork entry");
+		if (at === undefined || number > at) at = number;
+		if (entry.id === tip) return at;
+	}
 }
 
 async function readOwner(storage: Storage, conversationId: ConversationId) {
@@ -170,6 +186,7 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				child.sessionId !== link.sessionId ||
 				child.agentId !== source.agentId ||
 				child.cwd !== source.cwd ||
+				child.historyTree !== source.historyTree ||
 				child.internalInput !== source.internalInput ||
 				child.revision !== source.revision
 			)

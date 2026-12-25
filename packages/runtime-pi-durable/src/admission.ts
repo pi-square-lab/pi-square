@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { isJsonValue, type JsonValue } from "@earendil-works/chord/json";
 import {
-	type Conversation,
 	ConversationBusy,
 	type ConversationId,
 	defineDoc,
@@ -21,6 +20,7 @@ import { sessionBusyError } from "@tengen/runtime-core/kernel";
 import { isInputMetadata, isQueuedModelSelection } from "./input.js";
 import type { OperationKey } from "./operation.js";
 import { type DurableHostBinding, type InputModes, unsupported } from "./ports.js";
+import type { DurableSession } from "./session.js";
 
 export const owner = defineDoc<{
 	sessionId: string;
@@ -31,6 +31,7 @@ export const owner = defineDoc<{
 	/** 仅记录会话选择。旧隔离库缺失此字段时使用受信宿主初始值。 */
 	defaultModelKey?: string;
 	historyTree?: 1;
+	forkPoint?: { marker: EntryId; entryId: string };
 	internalInput?: 1;
 	forks?: { sessionId: string; path: string; id: ConversationId; at: number }[];
 }>({
@@ -151,7 +152,7 @@ export function checkQueueBytes(limit: number | undefined, value: unknown) {
 
 export async function admit(
 	tx: Tx,
-	root: Conversation,
+	{ root, projection }: Pick<DurableSession, "root" | "projection">,
 	request: RuntimeTurnPrompt,
 	input: ReturnType<typeof prepare> | Awaited<ReturnType<typeof prepareInternal>>,
 	mode: "prompt" | "queue" | "wait" | "replay",
@@ -170,13 +171,7 @@ export async function admit(
 		return { id: prior.id, queued: prior.status === "queued", existing: true };
 	}
 	if (record.digest || record.id) throw new Error("Orphan Durable receipt");
-	// Fork 的收据仅属于本支，但窗口同时显示继承的父支消息；新输入不能覆盖这些行。
-	if (root.id !== ROOT_CONVERSATION_ID) {
-		const parent = (await tx.conversation(root.id))?.parent;
-		const inherited = parent && (await tx.submissionByRequest(parent.conversationId, key));
-		if (parent && inherited?.entry !== undefined && inherited.entry <= parent.at)
-			throw new Error("Conflicting inherited message ID");
-	}
+	if (projection.inheritedKeys.has(key)) throw new Error("Conflicting inherited message ID");
 	const { live, state, inbox } = await inspectInbox(tx, root.id);
 	if (mode === "queue" && !live.run) return undefined;
 	if (mode === "wait" && live.run) throw new ConversationBusy(root.id);
