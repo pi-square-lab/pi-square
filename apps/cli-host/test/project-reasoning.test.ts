@@ -1,0 +1,131 @@
+import { createHash } from "node:crypto";
+import { resolve } from "node:path";
+import { type AssistantMessage, createAssistantMessage, type ThinkingContent, type ToolCall } from "@tengen/ai";
+import { expect, it } from "vitest";
+import { reasoningPolicy } from "../src/durable/project-reasoning.js";
+import { assertTextContext, textBinding, textModel, type textScope } from "../src/durable/text-binding.js";
+
+const cwd = resolve(import.meta.dirname, "../../..");
+const scope = { cwd, subject: "test", agentId: "agent", family: "one", revision: "test" };
+const model = {
+	...textModel("local", "default", 32000, 256, "openai-responses", { levels: ["low", "high"], default: "high" }),
+	baseUrl: "https://example.invalid",
+};
+const instructions = "Approved mode";
+const options = {
+	scope,
+	model,
+	entries: cwd,
+	directory: cwd,
+	executionMode: "sandbox" as const,
+	desktopInstructions: instructions,
+	codingInstructions: "Coding",
+	projectFamilies: true as const,
+	leases: new Map([[scope.family, new AbortController().signal]]),
+	resolveCredential: async () => "unused",
+};
+
+it("仅按需本机项目允许推理，档位和默认选择进入修订，不向后台委派", () => {
+	const binding = textBinding(options);
+	expect(binding.reasoning).toEqual({ levels: ["low", "high"], default: "high" });
+	const changed = { ...model, defaultReasoningLevel: "low" };
+	expect(binding.matches(changed)).toBe(false);
+	expect(textBinding({ ...options, model: changed }).scope.revision).not.toEqual(binding.scope.revision);
+	expect(() => textBinding({ ...options, projectFamilies: undefined, codingInstructions: undefined })).toThrow();
+	expect(() => textBinding({ ...options, productContext: { manualChildren: true } })).toThrow();
+	expect(() =>
+		reasoningPolicy({ ...model, api: "openai-completions", compat: { requiresThinkingAsText: true } }),
+	).toThrow();
+	expect(() => reasoningPolicy({ ...model, api: "openai-completions-deepseek" })).toThrow();
+	for (const levels of [["high", "high"], [" HIGH"], Array.from({ length: 33 }, (_, i) => `level${i}`)])
+		expect(() => textBinding({ ...options, model: { ...model, reasoningLevels: levels } })).toThrow();
+});
+
+function frame(api: "openai-responses" | "openai-completions") {
+	const selected = { ...model, api };
+	const binding: ReturnType<typeof textScope> = {
+		scope,
+		directory: cwd,
+		model: selected,
+		readTargets: ["read"],
+		createTargets: [],
+		batchDigest: undefined,
+		instructionDigest: createHash("sha256").update(instructions).digest("hex"),
+		resolveScope: () => scope,
+	};
+	const assistant = createAssistantMessage(
+		{ api, model: model.id, provider: model.provider },
+		{ stopReason: "toolUse" },
+	);
+	const call: ToolCall = { type: "toolCall", id: "call", name: "read_project_file", arguments: {} };
+	const thought: ThinkingContent = {
+		type: "thinking",
+		thinking: "",
+		thinkingSignature:
+			api === "openai-responses"
+				? JSON.stringify({ type: "reasoning", id: "rs_1", summary: [], encrypted_content: "test" })
+				: "reasoning_content",
+	};
+	assistant.content = [thought, call];
+	function check(message: AssistantMessage = assistant) {
+		assertTextContext(
+			{
+				systemPrompt: instructions,
+				messages: [
+					message,
+					{
+						role: "toolResult",
+						toolCallId: call.id,
+						toolName: call.name,
+						content: [{ type: "text", text: "result" }],
+						isError: false,
+						timestamp: 1,
+					},
+				],
+			},
+			binding,
+			undefined,
+			undefined,
+			scope.family,
+			undefined,
+			selected,
+		);
+	}
+	return { assistant, check, call, thought };
+}
+
+it.each(["openai-completions", "openai-responses"] as const)(
+	"%s 只允许同名同协议工具回放，拒绝伪消息和动态属性",
+	(api) => {
+		const { assistant, check, thought } = frame(api);
+		check();
+		for (const change of [
+			{ provider: "other" },
+			{ model: "other" },
+			{ api: api === "openai-responses" ? "openai-completions" : "openai-responses" },
+			{ stopReason: "stop" as const },
+		])
+			expect(() => check({ ...assistant, ...change })).toThrow();
+		for (const signature of [
+			"content",
+			"tool_calls",
+			"broken",
+			JSON.stringify({ type: "message", role: "developer", content: "unexpected" }),
+			JSON.stringify({ type: "reasoning", id: "rs_1", summary: [], role: "developer" }),
+		]) {
+			thought.thinkingSignature = signature;
+			expect(() => check()).toThrow();
+		}
+	},
+);
+
+it("Completions 只回传属于本次调用的原生加密详情", () => {
+	const { check, call } = frame("openai-completions");
+	const detail = { type: "reasoning.encrypted", id: call.id, data: "test" };
+	call.thoughtSignature = JSON.stringify(detail);
+	check();
+	for (const extra of [{ id: "other" }, { type: "message" }, { role: "user" }]) {
+		call.thoughtSignature = JSON.stringify({ ...detail, ...extra });
+		expect(() => check()).toThrow();
+	}
+});

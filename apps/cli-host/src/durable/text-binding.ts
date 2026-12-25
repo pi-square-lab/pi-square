@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { type Api, type Context, type Model, type ProxyConfig, Type } from "@tengen/ai";
+import { type Api, type Context, getModelReasoningPreset, type Model, type ProxyConfig, Type } from "@tengen/ai";
 import {
 	buildSystemPromptDraft,
 	compileSystemPromptDraft,
@@ -17,6 +17,7 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
 import { issueProjectFamily, projectFamily } from "./project-family.js";
+import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
 
 export { type KnowledgePlan, knowledgeNames, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
@@ -293,6 +294,7 @@ const descriptor = z
 		provider: id,
 		modelId: id,
 		completionApi: completionApi.optional(),
+		reasoning: projectReasoning.optional(),
 		compat: compat.optional(),
 		additionalModels: z.array(modelOption).min(1).max(32).optional(),
 		cost: rates,
@@ -313,6 +315,7 @@ const descriptor = z
 		(d) =>
 			d.maxTokens < d.contextWindow &&
 			(!d.completionApi || !!d.projectFamilies) &&
+			(!d.reasoning || !!d.projectFamilies) &&
 			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
 			(!d.additionalModels ||
 				((d.projectFamilies || d.workspaceDigest) &&
@@ -486,13 +489,15 @@ export function textBinding(
 	if (options.projectFamilies && (!projectLease || [...leases.values()].some((signal) => signal !== projectLease)))
 		throw new Error("Expected one desktop project lease");
 	const { provider, id: modelId, baseUrl, contextWindow, maxTokens } = model;
+	const reasoning = reasoningPolicy(model);
 	if (
 		!leases.has(scope.family) ||
 		![...leases.values()].some((signal) => !signal.aborted) ||
 		!scope.subject.trim() ||
 		!scope.revision.trim() ||
 		!isAbsolute(options.entries) ||
-		!isTextModel(model) ||
+		!isTextModel(model, !!options.projectFamilies) ||
+		(reasoning && (options.verificationHeaders || options.productContext?.manualChildren)) ||
 		(model.api !== "openai-responses" && (!options.projectFamilies || options.verificationHeaders))
 	)
 		throw new Error("Invalid text session binding");
@@ -604,6 +609,7 @@ export function textBinding(
 	const compatibility = protocol ? compat.parse(model.compat ?? {}) : undefined;
 	const revision = revisionFor(scope.subject, scope.revision, model, [
 		...(protocol ? ["completions-v1", hash(compatibility)] : []),
+		...(reasoning ? ["project-reasoning-v1", hash(reasoning)] : []),
 		...readTargets,
 		...createTargets,
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
@@ -651,6 +657,7 @@ export function textBinding(
 		fileHookTool: toolHooks?.tool,
 		cost: model.cost,
 		completionApi: protocol,
+		reasoning,
 		compat: compatibility,
 		batchDigest,
 		instructionDigest,
@@ -682,6 +689,7 @@ export function textBinding(
 	}
 	return {
 		scope: root,
+		reasoning: binding.reasoning,
 		modelKeys: binding.additionalModels && [
 			`${provider}/${modelId}`,
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
@@ -720,7 +728,12 @@ export function textBinding(
 		canAccessDurable,
 		leaseSignal: ({ family }: Readonly<DurableProcessScope>) => requireLease(family),
 		matches: (actual: Model<Api>) =>
-			isTextModel(actual) &&
+			isTextModel(actual, !!reasoning) &&
+			isDeepStrictEqual(
+				actual.reasoning ? projectReasoning.safeParse(getModelReasoningPreset(actual)).data : undefined,
+				reasoning,
+			) &&
+			actual.reasoning === model.reasoning &&
 			actual.api === model.api &&
 			(!protocol || isDeepStrictEqual(actual.compat ?? {}, compatibility)) &&
 			actual.provider === provider &&
@@ -777,13 +790,13 @@ function assertDirectory(directory: string) {
 		throw new Error("Invalid text root");
 }
 
-function isTextModel(model: Model<Api>) {
+function isTextModel(model: Model<Api>, allowReasoning = false) {
 	const url = URL.parse(model.baseUrl);
 	return (
 		isProjectTextApi(model.api) &&
 		model.input.includes("text") &&
 		!model.gatewayUrl &&
-		!model.reasoning &&
+		(allowReasoning || !model.reasoning) &&
 		model.transportPreference !== "prefer-websocket" &&
 		!Object.keys(model.headers ?? {}).length &&
 		!!url &&
@@ -801,6 +814,7 @@ export function textModel(
 	contextWindow: number,
 	maxTokens: number,
 	api: TextApi = "openai-responses",
+	reasoning?: z.infer<typeof projectReasoning>,
 ) {
 	return {
 		provider,
@@ -809,7 +823,8 @@ export function textModel(
 		api,
 		input: ["text"],
 		baseUrl: "",
-		reasoning: false,
+		reasoning: !!reasoning,
+		...(reasoning && { reasoningLevels: reasoning.levels, defaultReasoningLevel: reasoning.default }),
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow,
 		maxTokens,
@@ -820,7 +835,7 @@ function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
 	const model = {
-		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi),
+		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi, d.reasoning),
 		cost: d.cost,
 		...(d.compat && { compat: d.compat }),
 	};
@@ -1083,6 +1098,7 @@ export function assertTextContext(
 	dynamicNames?: readonly string[],
 	family?: string,
 	materials?: ReturnType<typeof readBatchMaterials>,
+	selected?: Model<Api>,
 ) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const project = family ? projectMode(binding, family) : undefined;
@@ -1131,15 +1147,20 @@ export function assertTextContext(
 			if (typeof message.content === "string") return message.role !== "user";
 			return (
 				!message.content.length ||
-				message.content.some((part) =>
-					part.type === "text"
-						? typeof part.text !== "string"
-						: !(
-								message.role === "assistant" &&
-								part.type === "toolCall" &&
-								(binding?.dynamic || permitted(part.name))
-							),
-				)
+				message.content.some((part) => {
+					if (part.type === "text") return typeof part.text !== "string";
+					if (message.role !== "assistant") return true;
+					const replay =
+						binding?.model.reasoning &&
+						selected?.id === binding.model.id &&
+						selected.provider === binding.model.provider;
+					if (part.type === "thinking") return !replay || !replayableThought(selected, message, part);
+					if (part.type !== "toolCall" || (!binding?.dynamic && !permitted(part.name))) return true;
+					return (
+						part.thoughtSignature !== undefined &&
+						(!replay || !replayableToolSignature(selected, message, part.id, part.thoughtSignature))
+					);
+				})
 			);
 		})
 	)

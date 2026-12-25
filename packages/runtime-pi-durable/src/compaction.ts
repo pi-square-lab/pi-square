@@ -53,7 +53,18 @@ export class Compaction implements RuntimeSessionContextController {
 											role: m.role,
 											content:
 												m.role === "assistant"
-													? m.content.filter((block) => block.type !== "thinking")
+													? m.content
+															.filter((block) => block.type !== "thinking")
+															.map((block) =>
+																block.type === "toolCall"
+																	? {
+																			type: block.type,
+																			id: block.id,
+																			name: block.name,
+																			arguments: block.arguments,
+																		}
+																	: { type: block.type, text: block.text },
+															)
 													: m.content,
 										}),
 									},

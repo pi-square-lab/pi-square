@@ -28,10 +28,16 @@ function completionChunks(n: number, model: string, text: string, tool?: ToolCal
 		choices: [{ index: 0, delta, finish_reason: finishReason }],
 	});
 	const events = [choice({ role: "assistant" })];
+	if (tool && model === "offline" && text === "reasoning-tool")
+		events.push(choice({ reasoning_content: "private-reasoning" }));
 	if (tool) {
 		const call = { index: 0, id: `call_${n}`, type: "function", function: { name: tool.name, arguments: "" } };
 		events.push(choice({ tool_calls: [call] }));
 		events.push(choice({ tool_calls: [{ index: 0, function: { arguments: JSON.stringify(tool.input) } }] }));
+		if (text === "reasoning-tool")
+			events.push(
+				choice({ reasoning_details: [{ type: "reasoning.encrypted", id: call.id, data: "opaque-fixture" }] }),
+			);
 	} else {
 		events.push(choice({ content: text }));
 	}
@@ -108,6 +114,13 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 					content: [{ type: "output_text", text, annotations: [] }],
 					status: "completed",
 				};
+		const reasoning = tool && text === "reasoning-tool";
+		const thought = {
+			id: `rs_${n}`,
+			type: "reasoning",
+			summary: [{ type: "summary_text", text: "private-reasoning" }],
+			encrypted_content: "opaque-fixture",
+		};
 		const events = [
 			{
 				type: "response.output_item.added",
@@ -153,6 +166,12 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 				},
 			},
 		];
+		if (reasoning)
+			return send([
+				{ type: "response.output_item.added", output_index: 0, item: { ...thought, summary: [] } },
+				{ type: "response.output_item.done", output_index: 0, item: thought },
+				...events.map((event) => ("output_index" in event ? { ...event, output_index: 1 } : event)),
+			]);
 		send(events);
 	});
 	server.listen(0, "127.0.0.1");

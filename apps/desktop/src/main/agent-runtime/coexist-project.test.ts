@@ -1147,12 +1147,21 @@ async function projectWindow(
 	mode: "files" | "edit" | "text" | "plugin" | "mcp",
 	label: string = mode,
 	api?: CompletionsApi,
+	reasoning = false,
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
 	const { config, model, calls, tools, held, reviews, disconnected } = await fixture(
 		`project-${label}`,
-		undefined,
+		reasoning
+			? new Map([
+					[2, "reasoning-tool"],
+					[
+						6,
+						"Keep the project scope. The input has been verified. Continue using the approved project notes and the original API.",
+					],
+				])
+			: undefined,
 		api,
 	);
 	const { cwd } = config;
@@ -1169,7 +1178,16 @@ async function projectWindow(
 				credentialRef: "fixture",
 				useProxy: false,
 				models: [
-					{ id: model.id, contextWindow: model.contextWindow, maxTokens: model.maxTokens },
+					{
+						id: model.id,
+						contextWindow: model.contextWindow,
+						maxTokens: model.maxTokens,
+						...(reasoning && {
+							reasoning: true,
+							reasoningLevels: api === "openai-completions-deepseek" ? ["high", "max"] : ["low", "high"],
+							defaultReasoningLevel: "high",
+						}),
+					},
 					...(edit
 						? [
 								{
@@ -1446,6 +1464,74 @@ it.each(["openai-completions", "openai-completions-deepseek"] as const)(
 		expect(approvals).toHaveLength(1);
 	},
 	30000,
+);
+
+it.each(["openai-responses", "openai-completions", "openai-completions-deepseek"] as const)(
+	"推理模型 %s 排队重开后沿用档位，工具回放不泄露到另一模型",
+	async (api) => {
+		const { open, calls, tools, held, approvals } = await projectWindow(
+			"edit",
+			`reasoning-${api}`,
+			api === "openai-responses" ? undefined : api,
+			true,
+		);
+		const first = await open();
+		const id = first.sessionId;
+		const level = api === "openai-completions-deepseek" ? "max" : "low";
+		const request = { ...input("reason"), reasoning: level };
+		await expect(first.send({ ...request, reasoning: "unregistered" })).rejects.toThrow("managedModelRejected");
+		expect(calls).toEqual([]);
+		held.add(1);
+		const running = first.send(input("hold"));
+		try {
+			await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+			expect((await first.send(request)).status).toBe("queued");
+		} finally {
+			await first.runtime.abort(id);
+		}
+		expect((await running).status).toBe("cancelled");
+		await first.runtime.close();
+		tools.set(2, { name: "read_project_file", input: { path: "notes/input.txt" } });
+		const reopened = await open(first.sessionPath);
+		await reopened.runtime.resumeQueue(id);
+		await expect
+			.poll(() => reopened.runtime.getMessages(id).at(-1), { timeout: 8000 })
+			.toMatchObject({ role: "assistant", content: [{ text: "result-3" }] });
+		const frames = calls.map((c) => JSON.parse(c));
+		const effort = (value: string) =>
+			api === "openai-responses"
+				? { reasoning: { effort: value } }
+				: api === "openai-completions-deepseek"
+					? { thinking: { type: "enabled", reasoning_effort: value } }
+					: { reasoning_effort: value };
+		expect(frames[0]).toMatchObject(effort("high"));
+		for (const frame of frames.slice(1)) expect(frame).toMatchObject(effort(level));
+		expect(approvals).toHaveLength(1);
+		if (api === "openai-responses")
+			expect(frames[2].input).toContainEqual(
+				expect.objectContaining({ type: "reasoning", id: "rs_2", encrypted_content: "opaque-fixture" }),
+			);
+		else
+			expect(frames[2].messages).toContainEqual(
+				expect.objectContaining({
+					role: "assistant",
+					reasoning_content: "private-reasoning",
+					reasoning_details: [{ id: "call_2", type: "reasoning.encrypted", data: "opaque-fixture" }],
+				}),
+			);
+		await reopened.send(request);
+		expect(calls).toHaveLength(3);
+		await reopened.send({ ...input("switch"), modelKey: "local/alternate" });
+		expect(calls[3]).not.toMatch(/private-reasoning|opaque-fixture/);
+		expect(calls[3]).toContain("result-3");
+		await reopened.send(input("default again"));
+		expect(JSON.parse(calls[4])).toMatchObject(effort("high"));
+		await reopened.runtime.compactSessionContext(id, { customInstructions: "retain the project notes" });
+		expect(calls[5]).toContain("source-material");
+		expect(calls[5]).not.toMatch(/opaque-fixture|private-reasoning/);
+		expect(JSON.parse(calls[5])).toMatchObject(effort(api === "openai-completions-deepseek" ? "high" : "low"));
+	},
+	35000,
 );
 
 async function reviewWindow(label: string) {

@@ -1,4 +1,11 @@
-import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model, Type } from "@tengen/ai";
+import {
+	type Api,
+	createAssistantMessage,
+	createAssistantMessageEventStream,
+	type Model,
+	type SimpleStreamOptions,
+	Type,
+} from "@tengen/ai";
 import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
 import {
 	PassthroughContextStrategy,
@@ -58,6 +65,7 @@ export interface Scenario {
 	maxQueueBytes?: number;
 	isolateInput?(text?: string): boolean;
 	acceptsPrompt?: DurableProduct["acceptsPrompt"];
+	queuedReasoning?: true;
 	response?(index: number): ReturnType<typeof reply>;
 	acquire?(text?: string): void;
 	summarize?(): void;
@@ -69,6 +77,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 	const calls: string[] = [];
 	const bindings: string[] = [];
 	const models: string[] = [];
+	const reasoning: (string | undefined)[] = [];
 	let control!: DurableControl;
 	const config = {
 		sessionBackend: createDurableSessionBackend({
@@ -79,7 +88,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					initialThinkingLevel: "off",
 					catalog: {
 						refresh() {},
-						listAvailable: () => [model, { ...model, id: "other" }],
+						listAvailable: () => [model, { ...model, id: "other", reasoning: true }],
 						// 模拟目录错误地将未知键解析为默认模型，后端必须拒绝派发。
 						find: () => model,
 					},
@@ -99,7 +108,8 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					attachControl(port) {
 						control = port;
 					},
-					stream(selected, context) {
+					stream(selected, context, options: SimpleStreamOptions = {}) {
+						reasoning.push(options.reasoning);
 						scenario.frames?.push(JSON.stringify(context.messages));
 						models.push(`${selected.provider}/${selected.id}`);
 						calls.push(JSON.stringify(context.messages.at(-1)?.content));
@@ -107,6 +117,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					},
 					product: {
 						acceptsPrompt: scenario.acceptsPrompt,
+						queuedReasoning: scenario.queuedReasoning,
 						async acquire(context) {
 							const text = context.request?.displayText;
 							if (text) bindings.push(text);
@@ -164,7 +175,7 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 			cwd: directory,
 			executionMode: "sandbox",
 		});
-		return { host, session, calls, bindings, control, models, assembly };
+		return { host, session, calls, bindings, control, models, reasoning, assembly };
 	} catch (error) {
 		await host.close();
 		throw error;

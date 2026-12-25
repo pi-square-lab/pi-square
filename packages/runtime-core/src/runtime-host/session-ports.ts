@@ -200,6 +200,7 @@ export interface RuntimeSessionQueueStateView {
 export interface RuntimeRecalledQueuedMessage {
 	readonly id: string;
 	readonly modelKey?: PromptRequest["modelKey"];
+	readonly reasoning?: PromptRequest["reasoning"];
 	readonly text: string;
 	readonly messageId?: PromptRequest["messageId"];
 	readonly promptRef?: PromptRequest["promptRef"];

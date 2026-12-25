@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import { Type } from "@sinclair/typebox";
 import {
 	type Api,
 	type Context,
 	createAssistantMessage,
 	createAssistantMessageEventStream,
 	type Model,
+	type SimpleStreamOptions,
 } from "@tengen/ai";
 import { expect, it, onTestFinished } from "vitest";
 import {
@@ -41,6 +43,7 @@ async function pair(
 	override: DurableHandlers = {},
 	additionalModels?: readonly Model<Api>[],
 	childStream?: Parameters<typeof hostModelHandlers>[1]["childStream"],
+	provider?: Pick<Parameters<typeof hostModelHandlers>[1], "model" | "stream">,
 ) {
 	const [a, b] = createDurableLoopback();
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "host", transport: a, handlers });
@@ -74,6 +77,7 @@ async function pair(
 					output.push({ type: "done", reason: "stop", message });
 					return output;
 				},
+				...provider,
 			}),
 			...override,
 		},
@@ -128,6 +132,86 @@ it("缺少子处理器或票据非法时不领取凭据，带票请求不能分�
 	await expect(worker.request("model.request", { key, context: { messages: [] }, ticket: "" })).rejects.toMatchObject({
 		code: "invalid",
 	});
+	expect(credentials()).toBe(0);
+	expect(calls).toEqual([]);
+});
+
+it.each([
+	["openai-responses", "openai-responses", JSON.stringify({ type: "reasoning", encrypted_content: "synthetic" })],
+	["openai-completions-deepseek", "openai-completions", "reasoning_content"],
+] as const)(
+	"%s 同模型工具续问按原档位派发，保留实际回复 API、签名和工具绑定",
+	async (api, replyApi, thinkingSignature) => {
+		const transport = workerModelStream();
+		const selected = { ...model, api, id: "reasoner", reasoning: true, reasoningLevels: ["high"] };
+		const identity = { provider: model.provider, model: selected.id, api: replyApi };
+		const thinking = { type: "thinking" as const, thinking: "summary", thinkingSignature };
+		const tool = { name: "lookup", description: "Lookup", parameters: Type.Object({ key: Type.String() }) };
+		const toolCall = { type: "toolCall" as const, name: tool.name, id: "call_1", arguments: { key: "sample" } };
+		const seen: { selected: Model<Api>; context: Context; reasoning?: string }[] = [];
+		const { worker } = await pair(transport.handlers, {}, [selected], undefined, {
+			model: { ...model, api },
+			stream(actual, context, options?: SimpleStreamOptions) {
+				seen.push({ selected: actual, context, reasoning: options?.reasoning });
+				const output = createAssistantMessageEventStream();
+				const reason = seen.length === 1 ? "toolUse" : "stop";
+				const message = createAssistantMessage(identity, { stopReason: reason });
+				if (reason === "toolUse") {
+					message.content.push(thinking, toolCall);
+					output.push({ type: "thinking_end", contentIndex: 0, content: thinking.thinking, partial: message });
+					output.push({ type: "toolcall_end", contentIndex: 1, toolCall, partial: message });
+				} else message.content.push({ type: "text", text: "answer" });
+				output.push({ type: "done", reason, message });
+				return output;
+			},
+		});
+		const send = transport.bind(worker);
+		const options: SimpleStreamOptions = { reasoning: "high", maxTokens: 100 };
+		const initial: Context = { messages: [{ role: "user", content: "lookup", timestamp: 1 }], tools: [tool] };
+		const first = send(selected, initial, options);
+		const events = [];
+		for await (const event of first) events.push(event);
+		const assistant = await first.result();
+		expect(assistant).toMatchObject({ ...identity, stopReason: "toolUse", content: [thinking, toolCall] });
+		expect(events).toMatchObject([
+			{ type: "thinking_end", partial: { ...identity, content: [thinking, toolCall] } },
+			{ type: "toolcall_end", toolCall },
+			{ type: "done", message: assistant },
+		]);
+		const followUp: Context = {
+			...initial,
+			messages: [
+				...initial.messages,
+				assistant,
+				{
+					role: "toolResult",
+					toolCallId: toolCall.id,
+					toolName: toolCall.name,
+					isError: false,
+					content: [{ type: "text", text: "检索".repeat(22000) }],
+					timestamp: 2,
+				},
+			],
+		};
+		await expect(send(selected, followUp, options).result()).resolves.toMatchObject({
+			...identity,
+			content: [{ type: "text", text: "answer" }],
+		});
+		expect(seen).toEqual(
+			[initial, followUp].map((context) => ({
+				selected,
+				reasoning: "high",
+				context: structuredClone(context),
+			})),
+		);
+	},
+);
+
+it("拒绝非文本推理参数，未解析凭证或调用模型", async () => {
+	const { worker, calls, credentials } = await pair(workerModelStream().handlers);
+	await expect(
+		worker.request("model.request", { key, context: { messages: [], reasoning: { effort: "high" } } }),
+	).rejects.toMatchObject({ code: "failed" });
 	expect(credentials()).toBe(0);
 	expect(calls).toEqual([]);
 });

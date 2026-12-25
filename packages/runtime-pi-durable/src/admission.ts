@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 import { sessionBusyError } from "@tengen/runtime-core/kernel";
-import { isInputMetadata, isModelKey } from "./input.js";
+import { isInputMetadata, isQueuedModelSelection } from "./input.js";
 import type { OperationKey } from "./operation.js";
 import { type DurableHostBinding, type InputModes, unsupported } from "./ports.js";
 
@@ -158,6 +158,7 @@ export async function admit(
 	start: (id?: SubmissionId) => Promise<void>,
 	product: boolean | "implicit" | "direct",
 	maxQueueBytes?: number,
+	queuedReasoning?: true,
 ) {
 	const { digest, key, content } = input;
 	const prior = await tx.submissionByRequest(root.id, key);
@@ -179,12 +180,17 @@ export async function admit(
 	if (input.kind === internalKind && queued) throw sessionBusyError();
 	// 先核对已有收据。没有绑定版本的产品输入不能滞留 Inbox 或并入别的 Run。
 	if (queued && product === "direct") throw new Error("Unsupported queued product input");
-	const modelKey = queued ? request.modelKey : undefined;
-	if (
-		(queued && request.reasoning !== undefined) ||
-		(modelKey !== undefined && (product !== true || !isModelKey(modelKey)))
-	)
-		unsupported("queued model override");
+	let data = input.extra;
+	const { modelKey, reasoning } = request;
+	if (queued && (modelKey !== undefined || reasoning !== undefined)) {
+		if (
+			product !== true ||
+			(reasoning !== undefined && queuedReasoning !== true) ||
+			!isQueuedModelSelection(modelKey, reasoning)
+		)
+			unsupported("queued model override");
+		data = { ...data, modelKey, ...(reasoning !== undefined && { reasoning }) };
+	}
 	if (!live.run && state.operations?.length)
 		throw new Error(`operation_unconfirmed:${state.operations[0].operationId}`);
 	if (state.withdrawing || state.clearing) throw new Error("Withdrawal in progress");
@@ -205,7 +211,7 @@ export async function admit(
 		type: "input",
 		content,
 		requestId: key,
-		...(product && { entry: { kind: input.kind, data: modelKey ? { ...input.extra, modelKey } : input.extra } }),
+		...(product && { entry: { kind: input.kind, data } }),
 		onAbort: "keep",
 		whenBusy: mode === "wait" ? "reject" : (request.streamingBehavior ?? (mode === "queue" ? "followUp" : "reject")),
 	});
@@ -215,7 +221,7 @@ export async function admit(
 	if (!queued && product) await start(id);
 	if (pending) {
 		state.revision = (state.revision ?? 0) + 1;
-		if (modelKey) {
+		if (queued && modelKey) {
 			state.modelInputs ??= {};
 			state.modelInputs[String(id)] = true;
 		}

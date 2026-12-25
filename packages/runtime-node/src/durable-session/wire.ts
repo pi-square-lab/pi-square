@@ -88,6 +88,23 @@ export interface View {
 	turnId?: string;
 }
 
+function publicReasoning(model: Record<string, unknown>) {
+	const { reasoningLevels, defaultReasoningLevel } = model;
+	// 缺省或空列表仍由 AI 层按 API 选预设，不在传输时填充或改写默认值。
+	if (reasoningLevels === undefined && defaultReasoningLevel === undefined) return {};
+	if (!Array.isArray(reasoningLevels) || reasoningLevels.length > 32) throw new Error("Invalid Worker model");
+	const levels: string[] = [];
+	for (const level of reasoningLevels) {
+		if (typeof level !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(level) || levels.includes(level))
+			throw new Error("Invalid Worker model");
+		levels.push(level);
+	}
+	if (defaultReasoningLevel === undefined) return { reasoningLevels: levels };
+	if (typeof defaultReasoningLevel !== "string" || !levels.includes(defaultReasoningLevel))
+		throw new Error("Invalid Worker model");
+	return { reasoningLevels: levels, defaultReasoningLevel };
+}
+
 // 端点、路由与凭据只属于宿主。发送与读取快照时共用白名单，嵌套字段也不透传扩展属性。
 function publicModel(model: unknown): Model<Api> {
 	if (!record(model)) throw new Error("Invalid Worker model");
@@ -119,6 +136,7 @@ function publicModel(model: unknown): Model<Api> {
 		contextWindow,
 		maxTokens,
 		reasoning,
+		...(reasoning && publicReasoning(model)),
 		cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite },
 	};
 }

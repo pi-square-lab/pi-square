@@ -244,7 +244,7 @@ it("静默模型在撤权时收到物理取消，迟到凭证不得启动请求"
 	expect(launches).toBe(1);
 });
 
-async function setup(legacyModel?: Model<Api>) {
+async function setup(legacyModel?: unknown) {
 	const [a, b] = createDurableLoopback();
 	const client = createDurablePeer({
 		...scope,
@@ -432,20 +432,21 @@ const contextDefaults: RuntimeSessionContextController = {
 	setAutoCompactionEnabled: unavailable,
 };
 
+const primary: Model<Api> = {
+	id: "a",
+	name: "A",
+	provider: "fixture",
+	api: "openai-responses",
+	baseUrl: "https://internal.invalid",
+	gatewayUrl: "https://gateway.invalid",
+	headers: { "X-Test": "synthetic" },
+	reasoning: false,
+	input: ["text"],
+	contextWindow: 32000,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+};
+
 it("代理只读取脱敏候选目录，切模后状态同步，未入选模型不改变当前选择", async () => {
-	const primary: Model<Api> = {
-		id: "a",
-		name: "A",
-		provider: "fixture",
-		api: "openai-responses",
-		baseUrl: "https://internal.invalid",
-		gatewayUrl: "https://gateway.invalid",
-		headers: { "X-Test": "synthetic" },
-		reasoning: false,
-		input: ["text"],
-		contextWindow: 32000,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-	};
 	const catalog = [
 		primary,
 		{
@@ -453,6 +454,9 @@ it("代理只读取脱敏候选目录，切模后状态同步，未入选模型�
 			id: "b",
 			name: "B",
 			maxTokens: 256,
+			reasoning: true,
+			reasoningLevels: ["low", "high_v2", "extra-high"],
+			defaultReasoningLevel: "high_v2",
 			env: { name: "hidden" },
 			cost: { ...primary.cost, privateField: "hidden" },
 		},
@@ -472,7 +476,14 @@ it("代理只读取脱敏候选目录，切模后状态同步，未入选模型�
 	const models = modelView.readAvailableModels();
 	expect(models).toMatchObject([
 		{ id: "a", baseUrl: "" },
-		{ id: "b", baseUrl: "", maxTokens: 256 },
+		{
+			id: "b",
+			baseUrl: "",
+			maxTokens: 256,
+			reasoning: true,
+			reasoningLevels: ["low", "high_v2", "extra-high"],
+			defaultReasoningLevel: "high_v2",
+		},
 	]);
 	expect(JSON.stringify(models)).not.toMatch(/internal|gateway|headers|env|synthetic/);
 	expect(modelView.readCurrentModel()).toEqual(models[0]);
@@ -485,6 +496,35 @@ it("代理只读取脱敏候选目录，切模后状态同步，未入选模型�
 	expect(replies.join("")).not.toMatch(/internal\.invalid|gateway\.invalid|headers|hidden|synthetic/);
 	const { assembly } = await setup(models[0]);
 	expect(assembly.modelView.readAvailableModels()).toEqual([models[0]]);
+});
+
+it("旧推理模型不补造档位，空列表沿用 API 预设，非推理模型不传播档位", async () => {
+	const levels = Array.from({ length: 32 }, (_, i) => `l${String(i).padStart(31, "0")}`);
+	for (const reasoningLevels of [undefined, [], levels]) {
+		const { assembly } = await setup({ ...primary, reasoning: true, reasoningLevels });
+		const current = assembly.modelView.readCurrentModel();
+		expect(current?.reasoningLevels).toEqual(reasoningLevels);
+		expect(current).not.toHaveProperty("defaultReasoningLevel");
+	}
+	const { assembly } = await setup({ ...primary, reasoningLevels: ["high"], defaultReasoningLevel: "high" });
+	expect(assembly.modelView.readCurrentModel()).not.toHaveProperty("reasoningLevels");
+	expect(assembly.modelView.readCurrentModel()).not.toHaveProperty("defaultReasoningLevel");
+});
+
+it.each([
+	{ reasoningLevels: "high" },
+	{ reasoningLevels: ["low", "low"] },
+	{ reasoningLevels: ["A"] },
+	{ reasoningLevels: ["1low"] },
+	{ reasoningLevels: ["low/high"] },
+	{ reasoningLevels: ["a".repeat(33)] },
+	{ reasoningLevels: Array.from({ length: 33 }, (_, i) => `l${i}`) },
+	{ reasoningLevels: [{ level: "high", headers: {} }] },
+	{ reasoningLevels: ["low"], defaultReasoningLevel: "high" },
+	{ reasoningLevels: ["low"], defaultReasoningLevel: ["low"] },
+	{ defaultReasoningLevel: "high" },
+])("拒绝不可信的推理档位声明 %o", async (fields) => {
+	await expect(setup({ ...primary, reasoning: true, ...fields })).rejects.toThrow("Invalid Worker model");
 });
 
 it("手动压缩直接提交并刷新历史，超单帧摘要只转发指定材料，不改历史", async () => {

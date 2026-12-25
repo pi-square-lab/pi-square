@@ -23,6 +23,7 @@ import { z } from "zod";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { mcpDefinition } from "./mcp-binding.js";
+import { replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import { projectWorker } from "./project-worker.js";
 import {
 	assertTextContext,
@@ -174,12 +175,26 @@ export function createManagedWorker(
 			const dispatch: StreamFunction = (actual, context, options) => {
 				const selected = actual.id === model.id ? model : text?.additionalModels?.find((m) => m.id === actual.id);
 				if (!selected || actual.provider !== selected.provider) throw new Error("Unbound managed model");
-				// 部分文本端点附带推理块。保留历史原件，但只将可见回答及已绑定工具帧送往下一轮。
+				// 在通用消息转换前剥离跨模型和非工具轮的推理块，原始 Entry 不变。
 				const frame = {
 					...context,
 					messages: context.messages.map((message) => {
 						if (message.role === "assistant")
-							return { ...message, content: message.content.filter((part) => part.type !== "thinking") };
+							return {
+								...message,
+								content: message.content
+									.filter((part) => part.type !== "thinking" || replayableThought(selected, message, part))
+									.map((part) => {
+										if (
+											part.type !== "toolCall" ||
+											part.thoughtSignature === undefined ||
+											replayableToolSignature(selected, message, part.id, part.thoughtSignature)
+										)
+											return part;
+										const { thoughtSignature: _private, ...visible } = part;
+										return visible;
+									}),
+							};
 						if (message.role === "toolResult" && text?.dynamic === "plugin") {
 							const { details: _display, ...visible } = message;
 							return visible;
@@ -194,11 +209,22 @@ export function createManagedWorker(
 						return { ...message, content };
 					}),
 				};
-				assertTextContext(frame, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, dynamicNames, scope.family, batch);
+				assertTextContext(
+					frame,
+					text,
+					CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
+					dynamicNames,
+					scope.family,
+					batch,
+					selected,
+				);
 				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 				return stream(selected, frame, {
 					signal: options?.signal,
 					maxTokens: selected.maxTokens,
+					...(options &&
+						"reasoning" in options &&
+						typeof options.reasoning === "string" && { reasoning: options.reasoning }),
 					cacheRetention: "none",
 				});
 			};

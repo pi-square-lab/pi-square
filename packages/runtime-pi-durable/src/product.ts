@@ -61,6 +61,8 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 	committedTool?(turnId: string, toolCallId: string): void;
 }
 export interface DurableProduct {
+	/** 仅在 acceptsPrompt 明确接受带模型键的请求时，允许将推理覆盖随原输入排队。 */
+	readonly queuedReasoning?: true;
 	/** 持久准入前的同步检查，不获取租约。"direct" 仅允许在当前事务直接绑定，不进入队列。 */
 	acceptsPrompt?(request: Readonly<RuntimeTurnPrompt>): boolean | "direct";
 	/** 仅显式继续：按原代次纯投影已绑定的静态上下文，禁止重新执行输入 Hook 或产生副作用。 */

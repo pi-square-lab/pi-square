@@ -131,6 +131,111 @@ it("未显式允许的模型及推理覆盖不入队，拒绝后同键仍可排�
 	expect(allowed.control.read().ids).toEqual([]);
 });
 
+it("推理覆盖须同时显式授权、指定模型并通过级别格式检查，拒绝不占用输入键", async () => {
+	const input = {
+		text: "draft",
+		messageId: "draft",
+		modelKey: "fixture/other",
+		reasoning: "high",
+		streamingBehavior: "followUp" as const,
+	};
+	const implicit = await fixture({ queuedReasoning: true });
+	await implicit.control.change(0, { kind: "pause" });
+	await expect(implicit.session.prompt(input)).rejects.toThrow(/queued model override/);
+	const { session, control } = await fixture({ queuedReasoning: true, acceptsPrompt: () => true });
+	await control.change(0, { kind: "pause" });
+	await expect(session.prompt({ ...input, modelKey: undefined })).rejects.toThrow(/queued model override/);
+	for (const reasoning of ["", "HIGH", "2high", "high ", "high/low", "a".repeat(33)])
+		await expect(session.prompt({ ...input, reasoning })).rejects.toThrow(/queued model override/);
+	expect(control.read().ids).toEqual([]);
+	expect((await session.prompt({ ...input, reasoning: `a-0_${"b".repeat(28)}` })).status).toBe("queued");
+});
+
+it("推理覆盖随原输入冷重开、召回和优先发送；none 不等于 off，后续普通消息仍用默认模型", async () => {
+	const { host, session, control, open } = await fixture({ queuedReasoning: true, acceptsPrompt: () => true });
+	await control.change(0, { kind: "pause" });
+	const input = {
+		text: "reason",
+		messageId: "b",
+		modelKey: "fixture/other",
+		reasoning: "high",
+		streamingBehavior: "followUp" as const,
+	};
+	await session.prompt({ ...input, text: "first", messageId: "a", reasoning: "none" });
+	const queued = await session.prompt(input);
+	await session.prompt({ ...input, text: "recall", messageId: "c", reasoning: "low" });
+	await session.prompt({ ...input, text: "disabled", messageId: "d", reasoning: "off" });
+	await session.prompt({ text: "default", streamingBehavior: "followUp" });
+	const ids = control.read().ids;
+	const path = session.sessionPath!;
+	await host.close();
+	const next = await open(path);
+	expect(next.control.read().ids).toEqual(ids);
+	expect(await next.session.prompt(input)).toMatchObject({ status: "queued", queueItemId: queued.queueItemId });
+	await expect(next.session.prompt({ ...input, reasoning: "low" })).rejects.toThrow(/conflict/);
+	await expect(next.host.recallQueuedMessageAsync(sessionId, ids[2])).resolves.toMatchObject({
+		id: ids[2],
+		messageId: "c",
+		text: "recall",
+		modelKey: input.modelKey,
+		reasoning: "low",
+	});
+	expect(next.calls).toEqual([]);
+	await next.host.updateSettings(sessionId, { followUpMode: "all" });
+	expect(await next.host.sendQueuedMessageNow(sessionId, ids[1])).toBe("started");
+	await expect.poll(() => next.session.readMessages().length).toBe(8);
+	expect(next.bindings).toEqual(["reason", "first", "disabled", "default"]);
+	expect(next.models).toEqual(["fixture/other", "fixture/other", "fixture/other", "fixture/queue"]);
+	expect(next.reasoning).toEqual(["high", "none", undefined, undefined]);
+	await next.host.close();
+	const done = await open(path);
+	expect((await done.session.prompt(input)).status).toBe("completed");
+	expect(done.calls).toEqual([]);
+});
+
+it("撤销推理覆盖或不再允许原级别时，重开保留原消息且不发起模型调用", async () => {
+	let granted = true;
+	const scenario: Scenario = {
+		queuedReasoning: true,
+		acceptsPrompt: (request) => granted && request.reasoning === "high",
+	};
+	const { host, session, control, open } = await fixture(scenario);
+	await control.change(0, { kind: "pause" });
+	await session.prompt({ text: "first", modelKey: "fixture/other", reasoning: "high", streamingBehavior: "steer" });
+	const path = session.sessionPath!;
+	const before = control.read();
+	await host.close();
+	delete scenario.queuedReasoning;
+	const limited = await open(path);
+	await expect(limited.host.resumeQueue(sessionId)).rejects.toThrow(/queued model unavailable/);
+	expect(limited.control.read()).toEqual(before);
+	expect(limited.calls).toEqual([]);
+	await limited.host.close();
+	scenario.queuedReasoning = true;
+	const next = await open(path);
+	granted = false;
+	await expect(next.host.sendQueuedMessageNow(sessionId, before.ids[0])).rejects.toThrow(/queued model unavailable/);
+	expect(next.control.read()).toEqual(before);
+	expect(next.calls).toEqual([]);
+	granted = true;
+	await next.host.resumeQueue(sessionId);
+	await expect.poll(() => next.reasoning).toEqual(["high"]);
+});
+
+it("实际绑定静默关闭指定推理时不允许直接派发或消费已排队的消息", async () => {
+	const { host, session, control, calls } = await fixture({ queuedReasoning: true, acceptsPrompt: () => true });
+	const input = { text: "no downgrade", modelKey: "fixture/queue", reasoning: "high", messageId: "held" };
+	await expect(session.prompt(input)).rejects.toThrow(/unavailable/);
+	await control.change(0, { kind: "pause" });
+	await session.prompt({ ...input, streamingBehavior: "followUp" });
+	const before = control.read();
+	await expect(host.resumeQueue(sessionId)).rejects.toThrow(/unavailable/);
+	expect(control.read()).toEqual(before);
+	expect(session.readMessages()).toEqual([]);
+	expect(calls).toEqual([]);
+	await expect(control.change(before.revision, { kind: "recall", id: before.ids[0] })).resolves.toMatchObject(input);
+});
+
 it("模型被撤权或目录误回退时保留原提交，不派发给默认模型", async () => {
 	let granted = true;
 	const { session, control, host, calls } = await fixture({ acceptsPrompt: () => granted });

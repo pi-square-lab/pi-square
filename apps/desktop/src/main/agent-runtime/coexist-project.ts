@@ -81,7 +81,7 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		definitions?.length !== 1 ||
 		!isProjectTextApi(api) ||
 		(definitions[0].modelId && definitions[0].modelId !== id) ||
-		definitions[0].reasoning
+		definitions[0].imageGeneration
 	)
 		throw new Error("Unsupported desktop provider");
 	const baseUrl = resolveEndpointBaseUrl(api, provider.baseUrl, provider.autoVersionPath);
@@ -153,7 +153,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		!scheduling &&
 		!batching &&
 		!process.argv.includes("--tengen2-managed-knowledge");
-	if (!localProject && selected.api !== "openai-responses") throw new Error("Unsupported dedicated workflow protocol");
+	if (!localProject && (selected.api !== "openai-responses" || selected.definition.reasoning))
+		throw new Error("Unsupported dedicated workflow protocol");
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
@@ -259,12 +260,19 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		connect: contentOperations,
 	};
 	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
-	if (wantsMcp && selected.api !== "openai-responses") throw new Error("Unsupported preselected MCP protocol");
+	if (wantsMcp && (selected.api !== "openai-responses" || selected.definition.reasoning))
+		throw new Error("Unsupported preselected MCP protocol");
 	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
-	if (!model || registry.isRemote(model) || model.baseUrl !== baseUrl || model.api !== selected.api || model.reasoning)
+	if (
+		!model ||
+		registry.isRemote(model) ||
+		model.baseUrl !== baseUrl ||
+		model.api !== selected.api ||
+		!!model.reasoning !== !!selected.definition.reasoning
+	)
 		throw new Error("Invalid managed model");
 	const choices =
 		localProject && !mcp && !dynamic
@@ -300,8 +308,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			? await dialog.showMessageBox(window, {
 					type: "question",
 					message: mainT("runtime.projectContextConfirm"),
-					checkboxLabel: mainT("runtime.projectChildOptIn"),
-					checkboxChecked: false,
+					...(!model.reasoning && { checkboxLabel: mainT("runtime.projectChildOptIn"), checkboxChecked: false }),
 					detail: mainT("runtime.projectContextScope", {
 						cwd,
 						models: additionalModels ? models : `${name}/${id}`,
@@ -321,7 +328,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		contextGrant?.response === 0
 			? {
 					...(await captureProjectContext(cwd)),
-					...(contextGrant.checkboxChecked && { manualChildren: true as const }),
+					...(!model.reasoning && contextGrant.checkboxChecked && { manualChildren: true as const }),
 				}
 			: undefined;
 	if (window.isDestroyed()) return;
@@ -337,6 +344,9 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		model.id,
 		model.baseUrl,
 		...(model.api !== "openai-responses" ? [model.api] : []),
+		...(model.reasoning
+			? ["project-reasoning-v1", model.reasoningLevels ?? [], model.defaultReasoningLevel ?? null]
+			: []),
 		...(mcp ? ["mcp-v1", mcp.server, mcp.url, mcp.tool] : []),
 		...(installed ? ["content-v1", installed] : []),
 		...(files ? ["workspace-v1"] : []),

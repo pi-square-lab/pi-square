@@ -155,7 +155,7 @@
 	"runtime": {
 		"selectManagedProject": "Choose a local project already added to tengen2",
 		"confirmManagedProject": "Use managed text sessions for this project until you quit?",
-		"managedProjectScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nLocal sandboxed projects support Coding and Work modes. Preselected local MCP tools and dedicated workflows such as automation still use Work mode. Modes do not grant tool access. Sending a message shares mode instructions, conversation text and history with the selected model and may incur charges. File tools, plugins and background tasks are off by default. Existing JSONL sessions stay on the original runtime.",
+		"managedProjectScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nLocal sandboxed projects support Coding and Work modes. Preselected local MCP tools and dedicated workflows such as automation still use Work mode. Modes do not grant tool access. Sending a message shares mode instructions, conversation text and history with the selected model and may incur charges. The selected or default reasoning level may affect costs. Reasoning records from tool calls are sent back only to the original model. File tools, plugins and background tasks are off by default. Existing JSONL sessions stay on the original runtime.",
 		"projectContextConfirm": "Enable project context and goal mode for this project?",
 		"projectChildOptIn": "Allow background review requests with project context (approve each request separately)",
 		"projectChildApproval": "Background review · reviewer\nModel: {{model}}\nService: {{endpoint}}\nOutput limit: {{maxTokens}} tokens\n\nOnly the task prompt below and fixed review instructions go to the same model, without conversation history or tools. Each approval allows one request and may incur extra charges. Stopping the parent turn does not cancel the review. Closing the session cancels it. Completion only updates the task status. Retrieve the result manually.\n\nSummary: {{summary}}\nTask prompt: {{prompt}}",
@@ -170,7 +170,7 @@
 		"projectDefaultOnly": "Default model only",
 		"useManagedProject": "Enable managed sessions",
 		"cancelManagedProject": "Quit test app",
-		"managedProjectUnavailable": "Managed project unavailable. First launch tengen2 normally, add a local project and choose a non-reasoning Responses, OpenAI Completions or DeepSeek model with a locally stored key as the default (dedicated workflows require Responses). Then quit and try again.",
+		"managedProjectUnavailable": "Managed project unavailable. First launch tengen2 normally, add a local project and choose a Responses, OpenAI Completions or DeepSeek model with a locally stored key as the default (dedicated workflows require non-reasoning Responses). Then quit and try again.",
 		"managedProjectRejected": "Cannot open the managed session. Check project access, use the sandbox and the original session mode, and make sure an active slot is available.",
 		"selectManagedMcp": "Choose a local MCP tool for this project",
 		"workspaceTools": "Use project file tools",
@@ -246,7 +246,7 @@
 		"managedSkillScope": "Project: {{cwd}}\nSkill: {{name}}\nFile: {{file}}\nModel: {{model}}\nService: {{endpoint}}\n\nThe model will receive the skill instructions and local path. Charges may apply. No hooks, scripts or additional tools will run. Cancel to stop this message.",
 		"managedSkillAllow": "Send once",
 		"managedSkillRejected": "Select one static skill in a local managed project without extra tools. Send it when idle, without attachments.",
-		"managedModelRejected": "Use the model confirmed at startup with reasoning off. Restart the test app if you changed settings.",
+		"managedModelRejected": "Use a model confirmed at startup and a supported reasoning level. Restart the test app if you changed settings.",
 		"noAvailableModel": "No model is available, so this conversation can't continue yet. Add a model provider in Settings, or connect Tengen in Magpie, then try again."
 	}
 }

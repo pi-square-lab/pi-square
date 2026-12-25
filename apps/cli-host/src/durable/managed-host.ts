@@ -27,6 +27,7 @@ import { managedScope } from "./managed-scope.js";
 import { managedSubmitHook, submitBinding } from "./managed-submit-hook.js";
 import { managedTurn } from "./managed-turn.js";
 import { mcpGrant } from "./mcp-binding.js";
+import { reasoningPolicy } from "./project-reasoning.js";
 import {
 	assertTextContext,
 	fileHookGrant,
@@ -240,7 +241,13 @@ async function serve(
 	const transport = network.fetchFor(model.provider);
 	const bound = { ...model, baseUrl: input.baseUrl, headers: input.headers };
 	const dispatch: StreamFunction = (selected, context, options) => {
-		if (options && "reasoning" in options && options.reasoning !== undefined)
+		const level = options && "reasoning" in options ? options.reasoning : undefined;
+		const policy = reasoningPolicy(selected);
+		if (
+			level !== undefined
+				? typeof level !== "string" || !policy?.levels.includes(level)
+				: policy && !policy.levels.includes("off")
+		)
 			throw new Error("Unexpected managed reasoning");
 		const authorized: SimpleStreamOptions = {
 			...options,
@@ -313,7 +320,15 @@ async function serve(
 				},
 				stream(selected, context, options) {
 					const names = files && "names" in files && typeof files.names === "function" ? files.names() : undefined;
-					assertTextContext(context, text, CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, names, session.family, materials);
+					assertTextContext(
+						context,
+						text,
+						CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
+						names,
+						session.family,
+						materials,
+						selected,
+					);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;

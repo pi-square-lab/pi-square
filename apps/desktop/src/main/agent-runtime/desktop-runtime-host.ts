@@ -219,14 +219,20 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		const fixed = this.project?.desktopModel(sessionId);
 		if (fixed) {
 			const { modelKey, reasoning, ...original } = request;
+			const selected = modelKey ?? fixed.modelKey;
+			const policy = selected === fixed.modelKey ? fixed.reasoning : undefined;
 			if (
 				!this.allowsManagedTextInteraction(sessionId) ||
 				(modelKey !== undefined && modelKey !== fixed.modelKey && !fixed.modelKeys?.includes(modelKey)) ||
-				(reasoning !== undefined && reasoning !== "off")
+				(reasoning !== undefined && (policy ? !policy.levels.includes(reasoning) : reasoning !== "off"))
 			)
 				throw new Error(mainT("runtime.managedModelRejected"));
 			// 单模型保持旧输入摘要；多模型则把当前选择与消息一起提交，不能在出队时重新选择。
-			const input = fixed.modelKeys ? { ...original, modelKey: modelKey ?? fixed.modelKey } : original;
+			const input = policy
+				? { ...original, modelKey: selected, reasoning: reasoning ?? policy.default }
+				: fixed.modelKeys
+					? { ...original, modelKey: selected }
+					: original;
 			// 该授权不包含兄弟项目。不得在用户确认的文本之外追加其他工作区信息。
 			fixed.verify();
 			// 窗口以外的调用者不能凭 promptRef 领取本机材料。普通 Kernel 仍只看到原行内文本。

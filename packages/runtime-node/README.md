@@ -76,6 +76,8 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。未指定时仍只接受主模型。Host 按请求的 `provider/id` 查受信目录，先核对所选模型输出上限再取同一凭据；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
 
+只有 `reasoning: true` 的模型向控制端公开 `reasoningLevels` 和可选的 `defaultReasoningLevel`。档位按声明顺序保留，最多 32 个且不重复，单项匹配 `^[a-z][a-z0-9_-]{0,31}$`；默认值须在声明列表内。缺省或空列表仍由 AI 层按 API 选择预设。模型流按请求转交 `reasoning`，保留助手实际返回的模型、API、思考签名与工具调用；是否允许某一档位或回放历史由受信宿主裁决。
+
 握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回、清空和编辑原文回填的成功回执按原交换身份分片，最多 4 MiB；宿主在写入前应保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
 
 受管业务连接在 `open` 前还要求 Worker 声明 `session.compact`、`session.summarize` 和 `session.cancelWait`。`session.compact` 调用原会话的手动压缩，不复用 `session.command` 的入队 `compact`；`session.summarize` 只摘要调用方提供的 `records` 与可选 `previousSummary`，不追加历史。两者可传最多 65536 码元的 `customInstructions`，手动请求和两种回执仍受 128 KiB 单帧限制。策略与模型由后端授权，缺少能力或策略失败不回退。

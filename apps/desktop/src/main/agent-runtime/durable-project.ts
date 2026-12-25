@@ -50,6 +50,7 @@ export interface DesktopDurableProject
 		modeFor?(id: string): "work" | "coding";
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
+		readonly reasoning?: { readonly levels: readonly string[]; readonly default: string };
 		readonly skillReferences?: boolean;
 		verify(): void;
 	};

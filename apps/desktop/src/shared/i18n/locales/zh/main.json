@@ -155,7 +155,7 @@
 	"runtime": {
 		"selectManagedProject": "选择已添加到 tengen2 的本机项目",
 		"confirmManagedProject": "本次启动为这个项目使用受管文本会话？",
-		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本机项目可在沙盒内选择编程或工作模式；单独预选的本机 MCP 工具和自动化等专项仍用工作模式。模式不授予工具权限。发送消息时，模型会收到对应模式指令、会话文本和历史，可能产生费用。默认不开启文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
+		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本机项目可在沙盒内选择编程或工作模式；单独预选的本机 MCP 工具和自动化等专项仍用工作模式。模式不授予工具权限。发送消息时，模型会收到对应模式指令、会话文本和历史，可能产生费用。所选或默认推理档位可能影响费用，工具轮的推理记录只回传给原模型。默认不开启文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
 		"projectContextConfirm": "为这个项目启用产品上下文和目标模式？",
 		"projectChildOptIn": "允许逐项申请后台审阅（仅启用产品上下文时生效，每次另行确认）",
 		"projectChildApproval": "后台审阅 · reviewer\n模型：{{model}}\n服务：{{endpoint}}\n输出上限：{{maxTokens}} token\n\n仅向同一模型发送以下任务正文和固定审阅指令，不附带对话历史或工具。每次批准只请求一次，可能额外计费。停止父轮不会取消后台审阅；关闭会话时取消。完成后仅通知，需主动查询结果。\n\n摘要：{{summary}}\n任务正文：{{prompt}}",
@@ -170,7 +170,7 @@
 		"projectDefaultOnly": "仅默认模型",
 		"useManagedProject": "启用受管会话",
 		"cancelManagedProject": "退出测试版",
-		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，设好使用本地保存密钥的非推理 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持 Responses），再退出并重试。",
+		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，选择使用本地保存密钥的 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持非推理 Responses），再退出并重试。",
 		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒与原会话模式，并检查是否有可用的活动名额。",
 		"selectManagedMcp": "为这个项目选择一个本机 MCP 工具",
 		"workspaceTools": "使用项目文件工具",
@@ -246,7 +246,7 @@
 		"managedSkillScope": "项目：{{cwd}}\nSkill：{{name}}\n文件：{{file}}\n模型：{{model}}\n服务：{{endpoint}}\n\n模型将收到这份 Skill 的指令正文和本机路径，可能产生费用。不会执行 Hook、脚本或开启额外工具。取消将阻止本次发送。",
 		"managedSkillAllow": "仅本轮发送",
 		"managedSkillRejected": "仅本机普通受管项目支持从输入框选择一项静态 Skill。请在空闲时发送，不要附加其他材料。",
-		"managedModelRejected": "该受管会话仅支持启动时确认的模型，且须关闭推理。若已修改配置，请重启测试版。",
+		"managedModelRejected": "请使用启动时确认的模型和该模型支持的推理档位。若已修改配置，请重启测试版。",
 		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 Tengen 后再试。"
 	}
 }

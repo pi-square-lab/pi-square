@@ -211,6 +211,9 @@ export class ModelBridge {
 				binding = lease.modelBinding;
 				if (prompt?.modelKey !== undefined && prompt.modelKey !== `${binding.model.provider}/${binding.model.id}`)
 					throw new Error("Durable product model mismatch");
+				// 显式级别不能被不支持推理的模型悄悄关闭；none 仍是提供商的原生值。
+				if (prompt?.reasoning !== undefined && prompt.reasoning !== (binding.reasoning ?? "off"))
+					throw new Error("Durable product reasoning mismatch");
 				if (reason === "turn") await product.persist(tx, id, host.revision, operationId);
 				await restore?.(product, host.revision, operationId);
 				this.onCatalog?.(product);

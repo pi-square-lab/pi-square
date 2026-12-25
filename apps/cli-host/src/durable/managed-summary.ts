@@ -1,4 +1,10 @@
-import type { AssistantMessage, StreamFunction, UserMessage } from "@tengen/ai";
+import {
+	type AssistantMessage,
+	getModelReasoningInfo,
+	type SimpleStreamOptions,
+	type StreamFunction,
+	type UserMessage,
+} from "@tengen/ai";
 import { estimateContextTokens, generateSummary } from "@tengen/coding-agent/model-context";
 import type { ContextSummaryStrategy } from "@tengen/runtime-core/kernel";
 import type { textModel } from "./text-binding.js";
@@ -44,6 +50,11 @@ export function managedSummary(
 						// 输入超窗时产品会尝试降级候选；没有新的授权，禁止再次派发。
 						if (reply || !context.systemPrompt || context.tools?.length)
 							throw new Error("Unexpected summary request");
+						const level = getModelReasoningInfo(model).lowestLevel;
+						const request: SimpleStreamOptions = {
+							signal: options?.signal,
+							reasoning: level === "off" ? undefined : level,
+						};
 						const stream = dispatch(
 							model,
 							{
@@ -53,7 +64,7 @@ export function managedSummary(
 									...context.messages,
 								],
 							},
-							{ signal: options?.signal },
+							request,
 						);
 						reply = stream.result();
 						return stream;

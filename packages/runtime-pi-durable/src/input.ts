@@ -4,18 +4,23 @@ import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 function object(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
-export function isModelKey(value: unknown): value is string {
+export function isQueuedModelSelection(value: unknown, reasoning: unknown): value is string {
+	if (reasoning !== undefined && (typeof reasoning !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(reasoning)))
+		return false;
 	if (typeof value !== "string") return false;
 	const separator = value.indexOf("/");
 	return separator > 0 && !!value.slice(0, separator).trim() && !!value.slice(separator + 1).trim();
 }
 export function isInputMetadata(
 	data: unknown,
-): data is Pick<RuntimeTurnPrompt, "context" | "attachments" | "promptRef" | "metadata" | "modelKey"> {
+): data is Pick<RuntimeTurnPrompt, "context" | "attachments" | "promptRef" | "metadata" | "modelKey" | "reasoning"> {
 	if (
 		!object(data) ||
-		Object.keys(data).some((key) => !["attachments", "context", "promptRef", "metadata", "modelKey"].includes(key)) ||
-		(data.modelKey !== undefined && !isModelKey(data.modelKey)) ||
+		Object.keys(data).some(
+			(key) => !["attachments", "context", "promptRef", "metadata", "modelKey", "reasoning"].includes(key),
+		) ||
+		((data.modelKey !== undefined || data.reasoning !== undefined) &&
+			!isQueuedModelSelection(data.modelKey, data.reasoning)) ||
 		(data.metadata !== undefined && !object(data.metadata))
 	)
 		return false;

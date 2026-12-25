@@ -288,6 +288,7 @@ export function createManagedDesktopProject(
 					modeFor: binding.modeFor,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
+					reasoning: binding.reasoning,
 					skillReferences: !!interactiveSkills,
 					verify: desktopText.verify,
 				}

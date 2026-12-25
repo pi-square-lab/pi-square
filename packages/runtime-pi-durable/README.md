@@ -50,8 +50,9 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 - `maxQueueBytes` 是 `bind` 返回的可选正安全整数，由宿主按可交付的队列事件和草稿回执设置。仅新排队项在原事务核对当前 Inbox 的非写入内容、新请求及每项 128 字节投影预留，按 JSON 的 UTF-8 字节计；原键先核实，不重复占用预算。撤回和清空按原修订在移除前核实返回内容，旧库超额时拒绝而不丢弃草稿。`change` 的 `remove` 只确认删除，不交付正文，仍核验原修订和提交。未配置不额外限额。不是整个数据库或进程的内存上限。
 - `product.acceptsPrompt` 可选，在持久准入前同步检查，不得启动工具、请求模型或执行异步授权。`true` 和 `false` 保持原语义；`"direct"` 表示仅可在本次事务立即取得产品租约，若因忙碌、暂停、压缩或已有队列需要排队则拒绝，不占原请求键。`promptWhenAvailable` 仍先等待空闲。已提交输入仍按原 ID 和摘要核实回执。`"direct"` 限制当前输入的放置，`isolateInput` 则防止其他输入合并到本轮。
-- 带 `modelKey` 的排队消息仅在 `product.acceptsPrompt` 显式返回 `true` 时接纳。产品须验证完整 `provider/modelId` 在允许目录内；不允许排队覆盖 `reasoning`。模型键只随原 `tengen.user` 的 `data` 持久化；`tengen.inbox.modelInputs` 只标记需独立绑定的提交 ID。召回返回原键，释放时重新检查授权并核对租约模型；缺失或不匹配时保留原提交，不切换默认模型派发。`steer`、立即发送及 `all` 也不能把指定模型的消息合并到另一轮。普通输入仍遵循原放置策略。
-- 新读者兼容不含排队模型键的旧记录。旧读者会拒绝带新键的用户元数据，且不识别独立放置标记；启用时宿主须以新 `revision` 绑定授权目录。停止签发后仍应保留配套读写者，不允许旧构建接管或重投队列。
+- 带 `modelKey` 的排队消息仅在 `product.acceptsPrompt` 显式返回 `true` 时接纳。产品须验证完整 `provider/modelId` 在允许目录内；另行声明 `product.queuedReasoning: true` 才可随模型键排队覆盖 `reasoning`，且仅限匹配 `/^[a-z][a-z0-9_-]{0,31}$/` 的已授权级别。模型键和推理级别只随原 `tengen.user` 的 `data` 持久化；`tengen.inbox.modelInputs` 只标记需独立绑定的提交 ID。`steer`、立即发送及 `all` 也不能把指定模型的消息合并到另一轮。普通输入仍遵循原放置策略。
+- 召回返回原模型键及可选推理级别；释放时重新核验产品开关、请求授权和租约模型。显式推理覆盖必须匹配产品实际绑定（`off` 等价于未启用，`none` 按原值核对），不允许静默降级。撤权或绑定不符时保留原排队提交，不发起模型调用。
+- 新读者兼容不含模型键或推理覆盖的旧记录。旧读者拒绝不认识的用户元数据；启用时宿主须以新 `revision` 绑定授权目录及可选级别。停止签发后仍应保留配套读写者，不允许旧构建接管或重投队列。
 - `product.restorePromptContext?(request)` 仅用于显式继续失败轮。它是按原绑定从首条已提交用户输入投影静态 `SessionContextRecord[]` 的同步纯函数，不得调用输入或运行 Hook、读取新资源或执行工具。后端使用 Pi `runFailure.first` 及原用户提交核对身份，按上一失败轮核对 Snapshot、策略与模型，定位原消息后才在模型帧插入可见上下文。原输入缺失、位置不唯一或版本不匹配均拒绝，不补写用户消息。未装配该函数时保留原继续语义。
 - `product.acquire` 原子取得当前 Snapshot 和模型租约，`catalog` 只是声明上限；产品在请求帧内提供真正的执行者和权限。`committedTool` 只在原 Task 成功提交后应用已校验的效果。`takeContinuationKey` 给出产品决定的幂等键，后端仅存摘要。`restore` 须重建原版，不能用当前配置按名代替。宿主只应传入已校验、可持久化的消息附件和产品 metadata，不得放入凭证或授权票据。
 - 通过 `RuntimeHost` 的 `removeQueuedMessageAsync`、`recallQueuedMessageAsync`、`reorderQueuedMessagesAsync`、`queueSessionContextCompactionAsync`、`clearQueueAsync` 等待提交。可传读取的 `revision`；过期或失败不得改走同步入口。`attachControl` 向受信宿主提供 `read/change/forceStop/reconcile`。清空中断只核销原 ID 集合。摘要拒绝不产生压缩记录，排队压缩失败回执不阻止后续输入；核销或存储故障不能按摘要拒绝处理。

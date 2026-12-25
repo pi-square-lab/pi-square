@@ -175,9 +175,14 @@ export function projectWorker(
 	const files = options.workspace ? attachmentPolicy(cwd) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
 	const catalog = new Map(models.map((candidate) => [`${candidate.provider}/${candidate.id}`, candidate]));
-	const selectable = models.length > 1;
+	const selectable = models.length > 1 || model.reasoning;
 	const skill = files?.skill ?? interactiveSkillInput;
-	const skillInput = selectable ? skill.extend({ modelKey: z.string().refine((key) => catalog.has(key)) }) : skill;
+	const skillInput = selectable
+		? skill.extend({
+				modelKey: z.string().refine((key) => catalog.has(key)),
+				...(model.reasoning && { reasoning: z.string().optional() }),
+			})
+		: skill;
 	const interactive = !dynamic && (!tools.size || !!files);
 	const modeInstructions = [{ id: `desktop.project.${options.agentMode}`, content: instructions, priority: 0 }];
 	const budget = (selected: typeof model) => ({
@@ -255,8 +260,16 @@ export function projectWorker(
 				: [];
 			const planRevision = `plan:${revision}`;
 			return {
+				queuedReasoning: model.reasoning ? true : undefined,
 				acceptsPrompt(input) {
 					if (selectable && (!input.modelKey || !catalog.has(input.modelKey))) return false;
+					const selected = input.modelKey ? catalog.get(input.modelKey) : undefined;
+					if (
+						selected?.reasoning
+							? !input.reasoning || !selected.reasoningLevels?.includes(input.reasoning)
+							: input.reasoning !== undefined
+					)
+						return false;
 					if (input.promptRef) return interactive && skillInput.safeParse(input).success ? "direct" : false;
 					if (input.attachments && !files?.references.safeParse(input.attachments).success) return false;
 					if (input.metadata !== undefined)
@@ -269,6 +282,7 @@ export function projectWorker(
 							key === "messageId" ||
 							key === "streamingBehavior" ||
 							(selectable && key === "modelKey") ||
+							(model.reasoning && key === "reasoning") ||
 							(!!files && key === "attachments"),
 					);
 				},
@@ -522,7 +536,7 @@ export function projectWorker(
 					createConversationPersistence: product.createConversationPersistence,
 					sessionExtensionFunctions: reviews,
 					initialModel: model,
-					initialThinkingLevel: "off",
+					initialThinkingLevel: model.defaultReasoningLevel ?? "off",
 					modelRegistry: {
 						refresh() {},
 						getAvailable: () => [...models],
