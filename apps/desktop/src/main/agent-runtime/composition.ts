@@ -73,7 +73,7 @@ import { getAppLogger } from "../logger.js";
 import { getDesktopMcpAppRegistry } from "../mcp/mcp-app-runtime.js";
 import { getDesktopMcpTaskCoordinator } from "../mcp/mcp-task-runtime.js";
 import { createDesktopPluginHookAdapterFactory } from "../plugins/coding-agent-hook-adapter.js";
-import { pluginAgentContributionService } from "../plugins/plugin-catalog.js";
+import { capturePluginEffectPermissions, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { getDesktopCodingAgentPluginRuntimeSource } from "../plugins/plugin-runtime-service.js";
 import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
 import { getSiblingProjectsService } from "../spaces/sibling-projects-instance.js";
@@ -310,6 +310,7 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 				},
 				plugins: () => ({
 					source: getDesktopCodingAgentPluginRuntimeSource(),
+					capturePermissions: capturePluginEffectPermissions,
 					readHandlerInvocationRejection: (...args) =>
 						pluginAgentContributionService.readHandlerInvocationRejection(...args),
 				}),

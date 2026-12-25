@@ -14,6 +14,7 @@ import {
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
+import type { CommittedTool } from "./managed-plugin-frame.js";
 import {
 	acquireManagedToolLease,
 	type ManagedToolLease,
@@ -29,11 +30,18 @@ export interface ProjectToolSources {
 }
 
 // 只有同版项目组合根理解带外卡片；旧文本路径不能把它当正文或省略后报成功。
-function outcome(operationId: string, result: ManagedToolOutcome, structured: boolean): DurableReply<"tools.invoke"> {
+function outcome(
+	request: CommittedTool,
+	result: ManagedToolOutcome,
+	structured: boolean,
+	frame: ManagedToolLease["frame"],
+): DurableReply<"tools.invoke"> {
+	const { operationId } = request;
 	if (result.status !== "succeeded") return { operationId, status: result.status };
 	let output: string | undefined;
 	if (result.source === "plugin") {
-		if (!result.result.effects.length) {
+		if (result.result.effects.length && frame) frame.stage(request, result.result.effects);
+		if (!result.result.effects.length || frame) {
 			const value = result.result.value;
 			if (value !== undefined) operationDigest(value);
 			const { cards, text, rest } = projectPluginToolResult(value);
@@ -50,6 +58,7 @@ function outcome(operationId: string, result: ManagedToolOutcome, structured: bo
 
 type Active = {
 	turnId: string;
+	modelKey: string;
 	connection: AbortSignal;
 	signal: AbortSignal;
 	lease: ManagedToolLease;
@@ -62,6 +71,7 @@ export function managedToolBridge(options: {
 	models: readonly CliTextOptions["model"][];
 	confirm: ConfirmOperation;
 	allowMessages(family: string): boolean;
+	committed?(family: string, connection: AbortSignal, turnId: string): Promise<readonly CommittedTool[]>;
 	verify(): void;
 	resolve(family: string): DurableProcessScope | undefined;
 	connection(family: string): AbortSignal | undefined;
@@ -132,29 +142,27 @@ export function managedToolBridge(options: {
 						? {
 								...resources.plugins(),
 								allowMessages,
-								context: (includeMessages) => ({
-									model: {
-										id: model.id,
-										provider: model.provider,
-										api: model.api,
-										input: model.input,
-										contextWindow: model.contextWindow,
-										maxTokens: model.maxTokens,
-									},
-									// 只取活动分支的产品消息；不能把模型私有推理块、隐藏输入或审批材料交给插件。
-									conversation: toPluginConversation(
-										allowMessages
-											? owner.messages(family, request.turnId).map((m) => {
+								allowEffects: allowMessages && !!options.committed,
+								context: (includeMessages) => {
+									const messages = allowMessages ? owner.messages(family, request.turnId) : [];
+									// 提供器和未申请正文的工具只看数量；不转换图片或私有推理。
+									const conversation = includeMessages
+										? toPluginConversation(
+												messages.map((m) => {
 													if (m.role === "user") return images.project(m);
 													if (m.role === "assistant")
 														return { ...m, content: m.content.filter((part) => part.type === "text") };
 													return m;
-												})
-											: [],
-										includeMessages,
-									),
-									runtime: { activeToolNames: [...names], availableToolNames: [...names], runIndex },
-								}),
+												}),
+												true,
+											)
+										: { messages: [], messageCount: messages.length };
+									return {
+										model,
+										conversation,
+										runtime: { activeToolNames: [...names], availableToolNames: [...names], runIndex },
+									};
+								},
 							}
 						: undefined,
 				authorize: {
@@ -189,6 +197,7 @@ export function managedToolBridge(options: {
 			};
 			const active: Active = {
 				turnId: request.turnId,
+				modelKey: request.modelKey,
 				connection,
 				signal,
 				lease,
@@ -201,6 +210,26 @@ export function managedToolBridge(options: {
 			signal.addEventListener("abort", release, { once: true });
 			names.push(...lease.tools.map((t) => t.name));
 			return { tools: lease.tools.map((t) => ({ ...t, parameters: t.parameters as Record<string, DurableJson> })) };
+		},
+		async "tools.project"({ turnId, revision, modelKey }, context) {
+			const active = current(context);
+			const frame = active?.lease.frame;
+			if (
+				!active ||
+				!frame ||
+				!options.committed ||
+				active.turnId !== turnId ||
+				active.modelKey !== modelKey ||
+				options.resolve(context.family)?.revision !== revision
+			)
+				throw new Error("Unbound plugin projection");
+			const committed = await options.committed(context.family, active.connection, turnId);
+			options.verify();
+			if (current(context) !== active) throw new Error("Retired plugin projection");
+			const projected = await frame.project(committed, context.signal);
+			options.verify();
+			if (current(context) !== active) throw new Error("Retired plugin projection");
+			return projected;
 		},
 		async "tools.retire"({ turnId, revision }, context) {
 			const active = current(context);
@@ -246,7 +275,7 @@ export function managedToolBridge(options: {
 			active.running.set(operationId, { approval, controller });
 			try {
 				return outcome(
-					operationId,
+					{ operationId, name, callId },
 					await active.lease.invoke({
 						sessionId: context.family,
 						turnId,
@@ -257,6 +286,7 @@ export function managedToolBridge(options: {
 						signal: AbortSignal.any([context.signal, controller.signal]),
 					}),
 					options.allowMessages(context.family),
+					active.lease.frame,
 				);
 			} finally {
 				active.running.delete(operationId);
@@ -272,7 +302,14 @@ export function managedToolBridge(options: {
 		describe(item: DurableApproval, context: DurableContext) {
 			const active = current(context);
 			const tool = active?.lease.tools.find((t) => item.target === `desktop:${t.version}`);
-			if (!active || !tool || !item.preview || operationDigest(JSON.parse(item.preview)) !== item.digest) return;
+			if (
+				!active ||
+				!tool ||
+				(active.lease.frame && !active.lease.frame.allows(tool.name)) ||
+				!item.preview ||
+				operationDigest(JSON.parse(item.preview)) !== item.digest
+			)
+				return;
 			const detail = mainT(
 				active.lease.sharesMessages(tool.name) ? "runtime.projectToolMessages" : "runtime.projectToolArguments",
 				{

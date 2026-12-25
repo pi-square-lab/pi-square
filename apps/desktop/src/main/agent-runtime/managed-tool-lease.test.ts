@@ -78,7 +78,18 @@ function project() {
 			},
 		},
 		plugins: {
+			capturePermissions: (id) => ({
+				plugin: {
+					id,
+					permissions: ["agent.tools.control", "agent.systemPrompt.write"],
+					grantedPermissions: ["agent.tools.control", "agent.systemPrompt.write"],
+				},
+				release: () => true,
+			}),
 			source: {
+				async invokeSystemPrompt() {
+					throw new Error("Unexpected prompt provider");
+				},
 				readAgentPlugins: () => ({
 					toolContributions: [
 						tool,
@@ -115,6 +126,117 @@ function project() {
 	};
 	return { options, handlers, publish, requests, approvals, tool };
 }
+
+it("插件指令不读取正文，工具变更必须匹配成功回执，旧授权失效后不可继续投影", async () => {
+	const { options, handlers, approvals } = project();
+	const plugins = options.plugins!;
+	const provider = { pluginId: "books", id: "gate", handlerId: "gate", activationId: "activation-A" };
+	handlers.register({ ...provider, kind: "system-prompt" });
+	const grant = plugins.capturePermissions("books");
+	const calls: string[] = [];
+	const lease = await open({
+		...options,
+		plugins: {
+			...plugins,
+			allowMessages: true,
+			allowEffects: true,
+			capturePermissions: () => grant,
+			source: {
+				...plugins.source,
+				readAgentPlugins: () => ({
+					...plugins.source.readAgentPlugins(),
+					systemPromptProviderContributions: [
+						provider,
+						{ ...provider, id: "history", context: { conversation: "messages" } },
+						{ ...provider, id: "prompt", context: { systemPrompt: "full" } },
+					],
+				}),
+				async invokeSystemPrompt(request) {
+					calls.push(request.providerId);
+					expect(request.conversation).toEqual({ messageCount: 1, messages: [] });
+					expect(request.systemPrompt).toBeUndefined();
+					expect(request.model).not.toHaveProperty("baseUrl");
+					return [];
+				},
+			},
+		},
+	});
+	const frame = lease.frame!;
+	const signal = options.signal;
+	expect((await frame.project([], signal)).hidden).toEqual([]);
+	const receipt = { operationId: "one", name: "lookup", callId: "call" };
+	const disable = { type: "setToolEnabled" as const, toolName: "lookup", enabled: false };
+	expect(() => frame.stage(receipt, [{ ...disable, toolName: "other" }])).toThrow(/Unbound/);
+	expect(() => frame.stage(receipt, [{ type: "requestContinuation", result: { text: "more" } }])).toThrow();
+	frame.stage(receipt, [disable]);
+	expect((await frame.project([], signal)).hidden).toEqual([]);
+	await expect(frame.project([{ ...receipt, callId: "wrong" }], signal)).rejects.toThrow(/receipt/);
+	expect((await frame.project([receipt], signal)).hidden).toEqual(["lookup"]);
+	expect(await lease.invoke(call(lease, "hidden"))).toEqual({ status: "denied" });
+	expect(approvals).toEqual([]);
+	grant.plugin.grantedPermissions = [];
+	await expect(frame.project([receipt], signal)).rejects.toThrow();
+	expect(calls).toEqual(["gate"]);
+});
+
+it("插件批量开关不复活策略禁用项，带点标识彼此隔离，候选进入收据前核对指令限制", async () => {
+	const { options, handlers } = project();
+	const plugins = options.plugins!;
+	const providers = ["books", "books.ui"].map((pluginId) => ({
+		pluginId,
+		id: "gate",
+		handlerId: "gate",
+		activationId: "activation-A",
+	}));
+	for (const provider of providers) handlers.register({ ...provider, kind: "system-prompt" });
+	const block = (pluginId: string, priority = 850, content = "rules", id = "plugin.books.ui.note") => ({
+		type: "addBlock" as const,
+		block: {
+			id,
+			type: "plugin" as const,
+			source: { kind: "plugin" as const, pluginId },
+			priority,
+			enabled: true,
+			content,
+		},
+	});
+	const lease = await open({
+		...options,
+		plugins: {
+			...plugins,
+			allowEffects: true,
+			allowMessages: true,
+			source: {
+				...plugins.source,
+				readPluginIds: () => providers.map((p) => p.pluginId),
+				readAgentPlugins: () => ({
+					...plugins.source.readAgentPlugins(),
+					systemPromptProviderContributions: providers,
+				}),
+				async invokeSystemPrompt({ pluginId }) {
+					return pluginId === "books"
+						? [block(pluginId), { type: "setToolEnabled", toolName: "denied", enabled: false }]
+						: [block(pluginId)];
+				},
+			},
+		},
+	});
+	const frame = lease.frame!;
+	const projected = await frame.project([], options.signal);
+	expect(new Set(projected.blocks.map((b) => b.id)).size).toBe(2);
+	expect(frame.allows("denied")).toBe(false);
+	const receipt = { operationId: "first", callId: "call", name: "lookup" };
+	const id = "plugin.books.other";
+	for (const effect of [
+		block("books", 900, "invalid", id),
+		block("books", 800, "字".repeat(6000), id),
+		block("books"),
+	])
+		expect(() => frame.stage(receipt, [effect])).toThrow(/frame/);
+	frame.stage(receipt, [{ type: "setToolEnabled", toolName: "denied", enabled: true }]);
+	expect(await frame.project([receipt], options.signal)).toEqual(projected);
+	expect(frame.allows("denied")).toBe(false);
+});
 
 it("本轮只展示明确选中的项目贡献，批准按原输入和代次调用，重载不会转交同名 handler", async () => {
 	const { options, handlers, publish, requests, approvals, tool } = project();
@@ -199,6 +321,42 @@ it("拒绝错误主体、轮次、版本、非法输入及审批期间硬撤权�
 	await expect(running).resolves.toEqual({ status: "denied" });
 	expect(approvals).toHaveLength(1);
 	expect(requests).toEqual([]);
+});
+
+it("关闭会话先取消提示词提供器，退出后才释放原代处理器", async () => {
+	const { options, handlers } = project();
+	const plugins = options.plugins!;
+	const provider = { pluginId: "books", id: "gate", handlerId: "gate", activationId: "activation-A" };
+	handlers.register({ ...provider, kind: "system-prompt" });
+	const aborted = deferred(),
+		finish = deferred();
+	const lease = await open({
+		...options,
+		plugins: {
+			...plugins,
+			allowMessages: true,
+			allowEffects: true,
+			source: {
+				...plugins.source,
+				readAgentPlugins: () => ({ systemPromptProviderContributions: [provider] }),
+				async invokeSystemPrompt(_, signal) {
+					signal!.addEventListener("abort", aborted.resolve, { once: true });
+					await finish.promise;
+					return [];
+				},
+			},
+		},
+	});
+	const projection = lease.frame!.project([], options.signal);
+	const closing = lease.release();
+	await aborted.promise;
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	const retained = handlers.readLeaseDiagnostics().activeLeases;
+	finish.resolve();
+	await expect(projection).rejects.toThrow();
+	await closing;
+	expect(retained).toBe(1);
+	expect(handlers.readLeaseDiagnostics().activeLeases).toBe(0);
 });
 
 it("派发后撤权不交付迟到效果；释放等待在途调用结算，不再接收新调用", async () => {

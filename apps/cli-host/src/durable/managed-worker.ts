@@ -176,6 +176,7 @@ export function createManagedWorker(
 					? projectImages(batch.imageCacheRoot, scope.family, text?.storageFamily?.(scope.family))
 					: undefined;
 			let dynamicNames: readonly string[] = [];
+			let pluginFrame: DurableReply<"tools.frame"> | undefined;
 			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
 			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
 			const relativeTokens = (text: string) => text.replaceAll(`@${root}`, "@").replaceAll(`@"${root}`, '@"');
@@ -226,6 +227,7 @@ export function createManagedWorker(
 					scope.family,
 					batch,
 					selected,
+					pluginFrame,
 				);
 				if (!resolveScope && context.messages.length !== 1) throw new Error("Unexpected managed context");
 				return stream(selected, frame, {
@@ -303,8 +305,9 @@ export function createManagedWorker(
 					images,
 					additionalModels: text.additionalModels,
 					dynamic: text.dynamic ? true : undefined,
-					registerTools: (names) => {
+					registerTools: (names, frame) => {
 						dynamicNames = names;
+						pluginFrame = frame;
 					},
 					operations,
 				});

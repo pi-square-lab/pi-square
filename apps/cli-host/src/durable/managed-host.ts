@@ -28,6 +28,7 @@ import {
 	assertTextContext,
 	fileHookGrant,
 	permitsManualChildren,
+	permitsPluginEffects,
 	projectInputs,
 	projectMode,
 	projectOutputs,
@@ -225,7 +226,12 @@ async function serve(
 		}
 		if (input.workspaceProvision !== undefined)
 			return managedWorkspace(text, input.workspaceProvision, input.command, input.commandTempRoot);
-		if (input.dynamicProvision !== undefined) return managedDynamic(text, input.dynamicProvision);
+		if (input.dynamicProvision !== undefined)
+			return managedDynamic(
+				text,
+				input.dynamicProvision,
+				text.dynamic === "plugin" && permitsPluginEffects(materials),
+			);
 		if (input.pageProvision !== undefined) return managedPageOperation(text, input.pageProvision);
 		if (input.imProvision !== undefined) return managedIm(text, input.imProvision);
 		if (input.mcp) return managedMcp(text, input.mcp);
@@ -308,6 +314,7 @@ async function serve(
 						session.family,
 						materials,
 						selected,
+						files && "frame" in files && typeof files.frame === "function" ? files.frame() : undefined,
 					);
 					checkBudget?.(context);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");

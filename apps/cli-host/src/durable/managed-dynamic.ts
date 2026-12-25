@@ -12,7 +12,7 @@ import type { textScope } from "./text-binding.js";
 
 type Catalog = DurableReply<"tools.acquire">["tools"];
 
-export async function managedDynamic(binding: ReturnType<typeof textScope>, provision: boolean) {
+export async function managedDynamic(binding: ReturnType<typeof textScope>, provision: boolean, effects = false) {
 	const { dynamic, scope, directory, families, model } = binding;
 	if (!dynamic || !binding.desktopText || !families) throw new Error("Invalid dynamic project");
 	const models = new Set([model, ...(binding.additionalModels ?? [])].map((m) => `${m.provider}/${m.id}`));
@@ -43,9 +43,15 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 			epoch: number,
 			control: DurablePeer,
 			session: DurableProcessScope,
-		): HostConnection & { names(): string[] } {
-			let current: { turnId: string; tools: Catalog } | undefined;
-			const selected = (target: string) => current?.tools.find((t) => `desktop:${t.version}` === target);
+		): HostConnection & { names(): string[]; frame(): DurableReply<"tools.frame"> | undefined } {
+			type Bound = { turnId: string; modelKey: string; tools: Catalog; frame?: DurableReply<"tools.frame"> };
+			let current: Bound | undefined;
+			const selected = (target: string) =>
+				current?.tools.find(
+					(t) =>
+						`desktop:${t.version}` === target &&
+						(!effects || (current?.frame && !current.frame.hidden.includes(t.name))),
+				);
 			const operations = createOperationHost({
 				...session,
 				directory,
@@ -105,11 +111,12 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 			});
 			return {
 				names: () => current?.tools.map((t) => t.name) ?? [],
+				frame: () => current?.frame,
 				handlers: {
 					async "tools.bind"(request) {
 						if (current || !models.has(request.modelKey) || request.revision !== session.revision)
 							throw new Error("Invalid tool turn");
-						const active: { turnId: string; tools: Catalog } = { turnId: request.turnId, tools: [] };
+						const active: Bound = { turnId: request.turnId, modelKey: request.modelKey, tools: [] };
 						current = active;
 						try {
 							const result = await control.request("tools.acquire", request);
@@ -123,6 +130,26 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 							throw error;
 						}
 					},
+					...(effects && {
+						async "tools.frame"(request, context) {
+							const active = current;
+							if (
+								!active ||
+								active.turnId !== request.turnId ||
+								active.modelKey !== request.modelKey ||
+								request.revision !== session.revision
+							)
+								throw new Error("Invalid plugin frame");
+							const frame = await control.request("tools.project", request, { deadline: context.deadline });
+							if (
+								current !== active ||
+								frame.hidden.some((name) => !active.tools.some((tool) => tool.name === name))
+							)
+								throw new Error("Unbound plugin frame");
+							active.frame = frame;
+							return frame;
+						},
+					}),
 					async "tools.release"(request) {
 						if (current?.turnId !== request.turnId || request.revision !== session.revision)
 							return { accepted: false };

@@ -539,16 +539,40 @@ export function remotePorts(
 			},
 		};
 	}
-	async function matchesTurn(turnId: string, modelKey: string) {
+	async function turnDocument(turnId: string) {
 		// Host 审批和 Worker 观察走不同通道。等待缺口补齐，不能拿上一轮的缓存批准。
 		await observing;
 		await refresh();
 		await observing;
 		const view = current();
-		if (view.turnId !== turnId) return false;
-		const messages = selectConversationDocumentMessages(view.document);
+		return view.turnId === turnId ? view.document : undefined;
+	}
+	async function committedTools(turnId: string) {
+		const document = await turnDocument(turnId);
+		if (!document) throw new Error("Retired Worker turn");
+		return document.entries.flatMap((entry) => {
+			if (entry.type !== "message" || entry.turnId !== turnId) return [];
+			const message = entry.message;
+			if (
+				!record(message) ||
+				message.role !== "toolResult" ||
+				message.isError ||
+				!record(message.details) ||
+				message.details.status !== "succeeded" ||
+				typeof message.details.operationId !== "string" ||
+				typeof message.toolCallId !== "string" ||
+				typeof message.toolName !== "string"
+			)
+				return [];
+			return [{ operationId: message.details.operationId, callId: message.toolCallId, name: message.toolName }];
+		});
+	}
+	async function matchesTurn(turnId: string, modelKey: string) {
+		const document = await turnDocument(turnId);
+		if (!document) return false;
+		const messages = selectConversationDocumentMessages(document);
 		const last = [...messages].reverse().find((message) => message.role === "assistant");
 		return !!last && `${last.provider}/${last.model}` === modelKey;
 	}
-	return { backend, onEvent, onGap, activeFamily, startInternalInput, matchesTurn };
+	return { backend, onEvent, onGap, activeFamily, startInternalInput, matchesTurn, committedTools };
 }

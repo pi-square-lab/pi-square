@@ -32,6 +32,7 @@ interface Binding {
 	current(): boolean;
 	activeFamily: ReturnType<typeof remotePorts>["activeFamily"];
 	matchesTurn: ReturnType<typeof remotePorts>["matchesTurn"];
+	committedTools: ReturnType<typeof remotePorts>["committedTools"];
 	startInternalInput(): Promise<void>;
 	retire(): Promise<void>;
 }
@@ -225,6 +226,7 @@ export function createDurableProcesses(options: {
 				worker: session,
 				activeFamily: ports.activeFamily,
 				matchesTurn: ports.matchesTurn,
+				committedTools: ports.committedTools,
 				startInternalInput: ports.startInternalInput,
 				current,
 				retire: () => {
@@ -360,6 +362,13 @@ export function createDurableProcesses(options: {
 			const slot = sessions.get(family);
 			if (!slot?.current() || slot.host.signal !== connection) throw new Error("Retired internal input binding");
 			await slot.startInternalInput();
+		},
+		async committedTools(family: string, connection: AbortSignal, turnId: string) {
+			const slot = sessions.get(family);
+			if (!slot?.current() || slot.host.signal !== connection) throw new Error("Retired tool binding");
+			const committed = await slot.committedTools(turnId);
+			if (!slot.current()) throw new Error("Retired tool binding");
+			return committed;
 		},
 		async matchesTurn(family: string, connection: AbortSignal, turnId: string, modelKey: string) {
 			const slot = sessions.get(family);

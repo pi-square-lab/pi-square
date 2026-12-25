@@ -66,7 +66,9 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `createDurableProcesses({ scope, host, worker, workerCount?, storageFamily?, hostInput?, workerInput?, resolveScope?, leaseSignal?, interactions? })` 复用上述监督器；父端 `await start()` 后把 `backend` 交给 RuntimeHost。同一组限定一个工作区和主体，所有 Worker 共享一个 Host 和全组 32 个绑定上限。默认只接纳固定族。多族时三端分别以可信 `resolveScope(sessionId)` 解析 `family`、`subject`、`cwd`、`agentId`、`revision`。`serveDurableHost` 的 `attach` 第四个参数和 `serveDurableWorker` 的 `createBackend` 第三个参数是核验后的当前绑定。装配者必须按绑定隔离模型、产品租约及资源，不得跨会话复用可变状态。
 
-`storageFamily(sessionId)` 由受信宿主确定稳定的物理存储族标识，缺省为会话 ID。允许分支时必须将根和所有分支映射到同一标识；即使跨槽也不允许同一族并发挂接。`workerIndex(sessionId)` 根据标识计算固定槽；`workerStatus()` 返回每槽的索引、代次、就绪 PID、就绪状态和绑定数。故障槽不转派，调用方须显式 `await restart("worker", index)`，确认退出及原授权后再重开。分槽不替代实际存储写锁，也不管理模型调度或消费队列。`activeFamilies()` 的 `activeId` 区分当前持锁会话和同族归属行。仅本地、无后台和扩展控制的文本宿主可在 `canHandoff()` 返回真时同步开始释放旧写者，等待实际交锁后复查授权；命令未回执、运行中、压缩、待发或连接失效均不可切换。见[进程池故障与真实 SQLite 交锁测试](test/durable-pool.test.ts)。
+`storageFamily(sessionId)` 由受信宿主确定稳定的物理存储族标识，缺省为会话 ID。允许分支时必须将根和所有分支映射到同一标识；即使跨槽也不允许同一族并发挂接。`workerIndex(sessionId)` 根据标识计算固定槽；`workerStatus()` 返回每槽的索引、代次、就绪 PID、就绪状态和绑定数。故障槽不转派，调用方须显式 `await restart("worker", index)`，确认退出及原授权后再重开。分槽不替代实际存储写锁，也不管理模型调度或消费队列。`activeFamilies()` 的 `activeId` 区分当前持锁会话和同族归属行。仅本机、无后台和扩展控制的交互宿主（含仅模式指令的文件、逐轮插件和 MCP 项目）可在 `canHandoff()` 返回真时同步开始释放旧写者，等待实际交锁后复查授权；命令未回执、运行中、压缩、待发或连接失效均不可切换。见[进程池故障与真实 SQLite 交锁测试](test/durable-pool.test.ts)。
+
+`committedTools(family, connection, turnId)` 只在原连接、活动轮和当前挂接仍匹配时返回已提交成功工具的操作 ID、调用 ID 和名称，不返回正文。`tools.frame`（Worker → Host）和 `tools.project`（Host → Control）按原轮、模型和修订读取隐藏工具及带来源的指令块，合计最多 16 KiB；走单次数据通道，不能附带自选请求键，排空后拒绝。它们不授予操作许可。
 
 `leaseSignal?(scope: Readonly<DurableProcessScope>): AbortSignal` 由控制端在每次合法挂接前取一次。已撤销时拒绝挂接；运行中撤销立即封住本绑定的控制、订阅和能力中继。Host 将 `control.signal` 传给 `hostModelHandlers` 的 `revoked`，静默流也会收到中止；其他绑定不受影响。撤权不等于外部操作未发生，也不自动交锁。仍须 `await runtime.disposeSession(id)` 通过监督口释放两端；失败时由原拥有者重试。重新授权后使用新信号重开，不能恢复旧句柄。见[真实进程回归](test/durable-lease.test.ts)。
 

@@ -20,7 +20,7 @@ import { entries, provider } from "../agent-runtime/managed-model.fixture.js";
 import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
-import { pluginAgentContributionService } from "./plugin-catalog.js";
+import { capturePluginEffectPermissions, pluginAgentContributionService } from "./plugin-catalog.js";
 import { verifyPageProcess } from "./test-support/durable-page-process.js";
 import { activate, connectRenderer, lifecycle, renderer, source } from "./test-support/durable-plugin-bridge.js";
 import { preparePreset } from "./test-support/durable-preset.js";
@@ -102,21 +102,12 @@ async function load(plugin: InstalledPlugin): Promise<PluginDefinition> {
 
 describe("tengen-ui-design", { concurrent: false }, () => {
 	const activatePreset = usePreset("tengen-ui-design");
-	it("设计原包的创建结果在同一 Turn 激活设计工具，Stop 用原始标题记录历史", async () => {
+	async function activateDesign(commits: unknown[] = []) {
 		const files = new Map<string, string>();
-		const commits: unknown[] = [];
-		const failures: unknown[] = [];
-		const adapter = await createDesktopPluginHookAdapterFactory({
-			scenario: "project",
-			canInvoke: (id) => pluginAgentContributionService.canInvokeHook(id),
-		})({
-			cwd: paths.root,
-			configLayers: [],
-			onFailedRun: (run) => failures.push(run),
-			onDiagnostic: (issue) => failures.push(issue),
-		});
-		if (!adapter) throw new Error("Desktop hooks unavailable");
-		const cleanup = await activatePreset({
+		return activatePreset(designContext(files, commits));
+	}
+	function designContext(files: Map<string, string>, commits: unknown[]) {
+		return {
 			fs: {
 				stat: async () => null,
 				createDirectory: vi.fn(),
@@ -154,7 +145,99 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 					};
 				},
 			},
-		} as unknown as PluginContext);
+		} as unknown as PluginContext;
+	}
+	it("受管 Host 和 Worker 沿用设计原包提供器，创建提交后开放工具且重提不重发", async () => {
+		const cwd = join(paths.root, "managed-design"),
+			directory = join(paths.root, "managed-design-sessions");
+		await mkdir(cwd);
+		await mkdir(directory);
+		const { model, calls } = await provider(
+			new Map([[1, { name: "vetd_create", input: { name: "cover", product: "poster" } }]]),
+			new Map(),
+		);
+		const cleanup = await activateDesign();
+		const retire = getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "deny");
+		const lease = new AbortController();
+		const family = "design";
+		const approvals: string[] = [];
+		const durable = createManagedDesktopProject({
+			entries,
+			directory,
+			model,
+			scope: { cwd, family, agentId: "coding-agent", subject: "test", revision: "v1" },
+			leases: new Map([[family, lease.signal]]),
+			interactiveTextFamilies: new Set([family]),
+			desktopText: {
+				verify: () => lease.signal.throwIfAborted(),
+				projectFamilies: true,
+				productContext: { pluginEffects: true },
+				dynamic: { source: "plugin", provision: true },
+				async confirmOperation(detail) {
+					approvals.push(detail);
+					return true;
+				},
+			},
+			executionMode: "sandbox",
+			useProxy: false,
+			resolveCredential: async () => "isolated",
+		});
+		const runtime = new DesktopRuntimeHost({
+			durable,
+			decoratePromptRequest: async (_, request) => request,
+			sessionBackend: {
+				async createAssembly() {
+					throw new Error("Kernel route");
+				},
+			},
+		});
+		durable.attachToolSources!({
+			async acquireMcp() {
+				throw new Error("Unbound MCP");
+			},
+			messages: (id) => runtime.getMessages(id),
+			plugins: () => ({
+				source,
+				capturePermissions: capturePluginEffectPermissions,
+				readHandlerInvocationRejection: (...args) =>
+					pluginAgentContributionService.readHandlerInvocationRejection(...args),
+			}),
+		});
+		try {
+			const selected = await runtime.selectManagedDesktopSession(cwd)!();
+			const { sessionId } = await runtime.createSession({ cwd, sessionId: selected.id, executionMode: "sandbox" });
+			const request = { text: "制作海报", messageId: "design" };
+			await runtime.prompt(sessionId, request);
+			await runtime.prompt(sessionId, request);
+			expect(calls).toHaveLength(2);
+			expect(calls[0]).not.toContain("vetd_status");
+			expect(JSON.parse(calls[1]).tools).toContainEqual(expect.objectContaining({ name: "vetd_status" }));
+			expect(approvals).toEqual(["runtime.projectToolArguments"]);
+			expect(runtime.getMessages(sessionId).filter((message) => message.role === "toolResult")).toMatchObject([
+				{ toolName: "vetd_create", isError: false },
+			]);
+			await runtime.prompt(sessionId, { text: "查看画布", messageId: "check" });
+			expect(calls[2]).toContain("Core principles");
+		} finally {
+			retire();
+			await runtime.close();
+			await cleanup();
+		}
+	}, 30000);
+	it("设计原包的创建结果在同一 Turn 激活设计工具，Stop 用原始标题记录历史", async () => {
+		const commits: unknown[] = [];
+		const failures: unknown[] = [];
+		const adapter = await createDesktopPluginHookAdapterFactory({
+			scenario: "project",
+			canInvoke: (id) => pluginAgentContributionService.canInvokeHook(id),
+		})({
+			cwd: paths.root,
+			configLayers: [],
+			onFailedRun: (run) => failures.push(run),
+			onDiagnostic: (issue) => failures.push(issue),
+		});
+		if (!adapter) throw new Error("Desktop hooks unavailable");
+		const cleanup = await activateDesign(commits);
 		try {
 			const run = await productSession({
 				scope: "project",

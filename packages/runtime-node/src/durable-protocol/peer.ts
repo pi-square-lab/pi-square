@@ -341,6 +341,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"worker.attach",
 				"tools.bind",
 				"tools.acquire",
+				"tools.frame",
+				"tools.project",
 				"tools.invoke",
 				"child.authorize",
 				"child.confirm",

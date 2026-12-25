@@ -334,10 +334,25 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				})
 			: undefined;
 	if (window.isDestroyed() || (contextGrant && ![0, 1].includes(contextGrant.response))) return;
+	const effects =
+		contextGrant?.response === 0 && dynamic?.source === "plugin"
+			? await dialog.showMessageBox(window, {
+					type: "question",
+					message: mainT("runtime.projectEffectsConfirm"),
+					detail: mainT("runtime.projectEffectsScope", { cwd }),
+					checkboxLabel: mainT("runtime.projectEffectsOptIn"),
+					checkboxChecked: false,
+					buttons: [mainT("runtime.useManagedProject"), mainT("runtime.cancelManagedProject")],
+					defaultId: 0,
+					cancelId: 1,
+				})
+			: undefined;
+	if (window.isDestroyed() || (effects && effects.response !== 0)) return;
 	const productContext =
 		contextGrant?.response === 0
 			? {
 					...(await captureProjectContext(cwd)),
+					...(effects?.checkboxChecked && { pluginEffects: true as const }),
 					...(!model.reasoning && contextGrant.checkboxChecked && { manualChildren: true as const }),
 				}
 			: undefined;
@@ -366,6 +381,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		...(additionalModels ? ["project-models-v1", models] : []),
 		...(productContext ? ["product-context-v1"] : []),
 		...(productContext?.manualChildren ? ["manual-review-v1"] : []),
+		...(productContext?.pluginEffects ? ["plugin-effects-v1"] : []),
 	]);
 	const families = Array.from({ length: 32 }, (_, index) => operationDigest([subject, index]));
 	const verify = () => {

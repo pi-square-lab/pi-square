@@ -10,7 +10,7 @@ import {
 } from "@tengen/coding-agent/model-context";
 import { isGoalInstruction, renderPlanModeInstructions } from "@tengen/coding-agent/session-extensions";
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { DurableProcessScope } from "@tengen/runtime-node/durable";
+import type { DurableProcessScope, DurableReply } from "@tengen/runtime-node/durable";
 import { z } from "zod";
 import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
 
@@ -229,6 +229,7 @@ export function submitArgs(program: string) {
 const batchEnvelope = z.strictObject({ instructions: z.string().min(1), skill: skillPrompt });
 const productContextSchema = z.strictObject({
 	manualChildren: z.literal(true).optional(),
+	pluginEffects: z.literal(true).optional(),
 	instructions: z
 		.string()
 		.refine((v) => !v.includes("\0") && Buffer.byteLength(v) <= 32768)
@@ -568,6 +569,7 @@ export function textBinding(
 		throw new Error("Invalid batch text binding");
 	// 保持旧纯指令的字节格式与持久修订。带 Skill 时额外绑定完整私有信封，不在 argv 暴露正文。
 	const { codingInstructions, productContext } = options;
+	if (productContext?.pluginEffects && dynamic?.source !== "plugin") throw new Error("Missing project plugin binding");
 	if (productContext !== undefined && !codingInstructions) throw new Error("Missing project mode binding");
 	if (
 		codingInstructions !== undefined &&
@@ -628,6 +630,7 @@ export function textBinding(
 		...(instructionDigest ? [desktopInstructions ? "desktop-work-v1" : "batch-work-v1", instructionDigest] : []),
 		...(productContext ? ["project-context-v1"] : []),
 		...(productContext?.manualChildren ? ["manual-review-v1"] : []),
+		...(productContext?.pluginEffects ? ["plugin-effects-v1"] : []),
 		...(batchDigest ? ["batch-skill-v1", batchDigest] : []),
 		...(mcpDigest ? ["desktop-mcp-v1", mcpDigest] : []),
 		...(workspaceDigest ? ["desktop-workspace-v1", workspaceDigest] : []),
@@ -962,6 +965,9 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 		throw new Error("Batch material mismatch");
 	}
 }
+export function permitsPluginEffects(materials?: ReturnType<typeof readBatchMaterials>) {
+	return !!materials && "productContext" in materials && materials.productContext?.pluginEffects === true;
+}
 export function permitsManualChildren(materials?: ReturnType<typeof readBatchMaterials>) {
 	return !!materials && "productContext" in materials && materials.productContext?.manualChildren === true;
 }
@@ -1083,15 +1089,28 @@ function productPrompt(
 	mode: "work" | "coding",
 	planMode: boolean,
 	materials?: ReturnType<typeof readBatchMaterials>,
+	frame?: DurableReply<"tools.frame">,
 ) {
 	if (!materials || !("productContext" in materials) || !materials.productContext || !context.systemPrompt)
 		return false;
+	if (frame && !materials.productContext.pluginEffects) return false;
 	const selected = context.tools ?? [];
 	const draft = buildSystemPromptDraft({
 		scenario: "project",
 		cwd,
 		modePrompt: mode === "coding" ? materials.codingInstructions : materials.instructions,
 		contextFiles: projectContextFiles(cwd, materials.productContext),
+		agentPlugins: frame && {
+			systemPromptContributions: frame.blocks.map(({ owner: pluginId, ...block }) => ({
+				pluginId,
+				operations: [
+					{
+						type: "addBlock",
+						block: { ...block, type: "plugin", enabled: true, source: { kind: "plugin", pluginId } },
+					},
+				],
+			})),
+		},
 		selectedTools: selected.map((t) => t.name),
 		toolDescriptions: Object.fromEntries(selected.map((t) => [t.name, t.description])),
 	});
@@ -1122,6 +1141,7 @@ export function assertTextContext(
 	family?: string,
 	materials?: ReturnType<typeof readBatchMaterials>,
 	selected?: Model<Api>,
+	frame?: DurableReply<"tools.frame">,
 ) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const project = family ? projectMode(binding, family) : undefined;
@@ -1134,7 +1154,7 @@ export function assertTextContext(
 				(project?.planMode && (name === "exit_plan_mode" || name === "ask_user_question")) ||
 				name === "todo" ||
 				(name === "subagent_master" && permitsManualChildren(materials)))) ||
-		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||
+		(!!binding?.dynamic && dynamicNames?.includes(name) === true && !frame?.hidden.includes(name)) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||
 		(!!binding?.contentTarget && name === contentTool) ||
@@ -1156,7 +1176,7 @@ export function assertTextContext(
 		// 产品摘要任务不携带工具和额外上下文，沿用原先的模式指令摘要。
 		return (
 			(!names.length && modeOnly) ||
-			productPrompt(context, binding.scope.cwd, project.mode, project.planMode, materials)
+			productPrompt(context, binding.scope.cwd, project.mode, project.planMode, materials, frame)
 		);
 	}
 	if (

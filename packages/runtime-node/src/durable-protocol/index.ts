@@ -8,7 +8,7 @@ export type {
 	DurableReply,
 	DurableRole,
 } from "./contract.js";
-export { DurableProtocolError, matchesDurableQuestionReply } from "./contract.js";
+export { DurableProtocolError, isDurableToolFrame, matchesDurableQuestionReply } from "./contract.js";
 export type { DurableContext, DurableHandlers, DurablePeerOptions, DurableRequestOptions } from "./peer.js";
 export { createDurablePeer } from "./peer.js";
 export { createDurableIpc, createDurableLoopback, type DurableTransport } from "./transport.js";

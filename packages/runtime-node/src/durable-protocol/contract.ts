@@ -80,6 +80,10 @@ const planDecision = Type.Union([
 ]);
 const planCancel = object({ reviewId: id });
 const nonBlank = Type.String({ pattern: "\\S" });
+const toolFrame = object({
+	hidden: Type.Array(id, { uniqueItems: true }),
+	blocks: Type.Array(object({ owner: id, id, content: nonBlank, priority: Type.Number({ maximum: 899 }) })),
+});
 const questionOption = object({
 	label: nonBlank,
 	description: Type.String(),
@@ -269,6 +273,8 @@ export const methods = {
 	"turn.compressionPolicy": route("host", "control", modelTurn, compression),
 	"tools.bind": route("worker", "host", modelTurn, toolCatalog),
 	"tools.acquire": route("host", "control", modelTurn, toolCatalog),
+	"tools.frame": route("worker", "host", modelTurn, toolFrame),
+	"tools.project": route("host", "control", modelTurn, toolFrame),
 	"tools.release": route("worker", "host", releaseTools, accepted),
 	"tools.retire": route("host", "control", releaseTools, accepted),
 	"tools.invoke": route("host", "control", invokeTool, invoked),
@@ -533,7 +539,17 @@ export function matchesDurableQuestionReply(
 	});
 }
 
+export function isDurableToolFrame(value: unknown): value is DurableReply<"tools.frame"> {
+	return (
+		Value.Check(toolFrame, value) &&
+		Buffer.byteLength(JSON.stringify(value)) <= 16384 &&
+		new Set(value.blocks.map((block) => block.id)).size === value.blocks.length &&
+		value.blocks.every((block) => block.id.startsWith(`plugin.${block.owner}.`))
+	);
+}
+
 export function validReply(method: DurableMethod, params: DurableJson, reply: DurableJson): boolean {
+	if (method === "tools.frame" || method === "tools.project") return isDurableToolFrame(reply);
 	if (method === "question.ask" || method === "question.present") {
 		return Value.Check(questionRequest, params) && matchesDurableQuestionReply(params.questions, reply);
 	}

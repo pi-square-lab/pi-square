@@ -109,6 +109,7 @@ const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
+	pluginEffects: false,
 	compaction: undefined as boolean | undefined,
 	children: undefined as { approve: boolean; prompts: string[] } | undefined,
 	mcp: false,
@@ -158,6 +159,10 @@ vi.mock("electron", () => ({
 				expect(options.checkboxChecked).toBe(true);
 				expect(options.detail).toContain("runtime.projectCompressionScope");
 				return { response: external.confirm, checkboxChecked: external.compaction ?? options.checkboxChecked };
+			}
+			if (options.message === "runtime.projectEffectsConfirm") {
+				expect(options.checkboxChecked).toBe(false);
+				return { response: 0, checkboxChecked: external.pluginEffects };
 			}
 			if (options.message === "runtime.projectContextConfirm")
 				return { response: external.productContext, checkboxChecked: !!external.children };
@@ -249,7 +254,10 @@ vi.mock("../i18n/index.js", () => ({
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
 vi.mock("../plugins/plugin-catalog.js", () => ({
-	capturePluginEffectPermissions: () => ({ release() {} }),
+	capturePluginEffectPermissions: (id: string) => {
+		const permissions = ["agent.systemPrompt.write", "agent.tools.control"];
+		return { plugin: { id, permissions, grantedPermissions: permissions }, release() {} };
+	},
 	pluginAgentContributionService: {
 		readAvailablePluginIds: () => (external.connected?.source === "plugin" ? ["sample"] : []),
 		bindAgentHandlersForTurn: () => ({ release() {} }),
@@ -2085,6 +2093,94 @@ it("项目任务清单经原工具更新和观察，跨进程重开后可清除"
 	expect(await final.runtime.invokeSessionExtension(id, CODING_AGENT_TODO_READ, undefined)).toEqual([]);
 	expect(calls).toHaveLength(3);
 }, 30000);
+
+it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢复自己的工具并追加本轮指令", async () => {
+	const { open, calls, approvals, tools } = await projectWindow("plugin", "effects");
+	const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
+	const source = getDesktopCodingAgentPluginRuntimeSource();
+	const previous = source.readAgentPlugins();
+	const invocations: unknown[] = [];
+	const executed: string[] = [];
+	const pluginId = "sample";
+	const activationId = "generation-one";
+	const first = "sample_create",
+		extra = "sample_inspect";
+	const block = (label: string) => ({
+		type: "addBlock" as const,
+		block: {
+			id: `plugin.sample.${label}`,
+			type: "plugin" as const,
+			source: { kind: "plugin" as const, pluginId },
+			content: `private-instruction-${label}`,
+			priority: 850,
+			enabled: true,
+		},
+	});
+	source.publish({
+		toolContributions: [first, extra].map((name) => ({
+			name,
+			description: name,
+			id: name,
+			pluginId,
+			handlerId: `handler-${name}`,
+			activationId,
+			scope_use: ["project"],
+			parameters: { type: "object", properties: {}, additionalProperties: false },
+		})),
+		systemPromptProviderContributions: [{ pluginId, id: "gate", handlerId: "private-gate", activationId }],
+	});
+	source.setSystemPromptInvoker(async (request) => {
+		invocations.push(request);
+		return [block("provider"), { type: "setToolEnabled", toolName: extra, enabled: false }];
+	});
+	source.setToolInvoker(async (request) => {
+		executed.push(request.toolName);
+		expect(request.runtime.activeToolNames).toEqual([first]);
+		expect(request.runtime.availableToolNames).toContain(extra);
+		return {
+			value: "confirmed-create",
+			effects: [block("tool"), { type: "setToolEnabled", toolName: extra, enabled: true }],
+		};
+	});
+	onTestFinished(() => {
+		external.productContext = 1;
+		external.pluginEffects = false;
+		source.setToolInvoker(undefined);
+		source.setSystemPromptInvoker(undefined);
+		source.publish(previous);
+	});
+	external.productContext = 0;
+	const limited = await open();
+	await limited.send(input("limited"));
+	expect(invocations).toEqual([]);
+	await limited.runtime.close();
+	external.pluginEffects = true;
+	const full = await open();
+	tools.set(2, { name: first, input: {} });
+	tools.set(3, { name: extra, input: {} });
+	const question = input("private-question");
+	await full.send(question);
+	expect(invocations).toMatchObject([{ providerId: "gate", conversation: { messageCount: 1, messages: [] } }]);
+	expect(JSON.stringify(invocations)).not.toMatch(/private-question|systemPrompt|private-instruction/);
+	const names = (n: number) => JSON.parse(calls[n]).tools.map((t: { name: string }) => t.name);
+	expect(names(1)).not.toContain(extra);
+	expect(names(2)).toContain(extra);
+	expect(calls[1]).toContain("private-instruction-provider");
+	expect(calls[1]).not.toContain("private-instruction-tool");
+	expect(calls[2]).toContain("private-instruction-tool");
+	expect(calls[2]).not.toMatch(/private-gate|generation-one/);
+	expect(executed).toEqual([first]);
+	expect(approvals).toHaveLength(2);
+	await full.runtime.close();
+	const reopened = await open(full.sessionPath);
+	await reopened.send(question);
+	expect(invocations).toHaveLength(1);
+	await reopened.send(input("fresh"));
+	expect(invocations).toHaveLength(2);
+	expect(names(4)).not.toContain(extra);
+	expect(calls[4]).not.toContain("private-instruction-tool");
+	expect(JSON.stringify(reopened.runtime.getFullHistory(reopened.sessionId))).not.toContain("private-instruction");
+}, 45000);
 
 it("插件声明需要会话文本时仅在独立授权和本次批准后获得活动支线", async () => {
 	const { open, tools, calls, approvals } = await projectWindow("plugin", "plugin-context");

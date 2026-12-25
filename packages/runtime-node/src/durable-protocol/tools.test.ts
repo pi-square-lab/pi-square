@@ -47,6 +47,7 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 		transport: a,
 		handlers: {
 			"tools.acquire": ({ modelKey }) => (modelKey === bind.modelKey ? catalog : { tools: [] }),
+			"tools.project": () => ({ hidden: [tool.name], blocks: [] }),
 			"tools.invoke": (request) => {
 				delivered.push(request);
 				return {
@@ -76,6 +77,7 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 		transport: c,
 		handlers: {
 			"tools.bind": (request) => host.request("tools.acquire", request),
+			"tools.frame": (request) => host.request("tools.project", request),
 			"tools.release": (request) => host.request("tools.retire", request),
 		},
 	});
@@ -92,6 +94,11 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 	});
 	await Promise.all([host.connect(), worker.connect()]);
 	expect(await worker.request("tools.bind", bind)).toEqual(catalog);
+	expect(await worker.request("tools.frame", bind)).toEqual({ hidden: [tool.name], blocks: [] });
+	await expect(worker.request("tools.project", bind)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(host.request("tools.project", bind, { requestId: "cached" })).rejects.toMatchObject({
+		code: "invalid",
+	});
 	await expect(worker.request("tools.acquire", bind)).rejects.toMatchObject({ code: "forbidden" });
 	await expect(worker.request("tools.invoke", call)).rejects.toMatchObject({ code: "forbidden" });
 	await expect(control.request("tools.invoke", call)).rejects.toMatchObject({ code: "forbidden" });
@@ -119,10 +126,29 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 	await expect(host.request("tools.cancel", call)).rejects.toMatchObject({ code: "invalid" });
 	expect(await host.request("tools.cancel", cancel)).toEqual({ accepted: true });
 	await expect(host.request("tools.acquire", bind)).rejects.toMatchObject({ code: "not_ready" });
+	await expect(host.request("tools.project", bind)).rejects.toMatchObject({ code: "not_ready" });
 	await expect(host.request("tools.invoke", call)).rejects.toMatchObject({ code: "not_ready" });
 	expect(await worker.request("tools.release", turn)).toEqual({ accepted: true });
 	expect(delivered).toEqual([call]);
 	expect(retired).toEqual([turn]);
+});
+
+it("动态工具帧限制指令归属和总大小，不接受核心块、重复投影或任意启动指令", () => {
+	const block = { owner: "books", id: "plugin.books.context", content: "verified", priority: 850 };
+	for (const method of ["tools.frame", "tools.project"] as const) {
+		const valid = (blocks: DurableJson[], hidden: string[] = []) => validReply(method, bind, { blocks, hidden });
+		expect(valid([block])).toBe(true);
+		expect(valid([block, block])).toBe(false);
+		expect(valid([], ["x", "x"])).toBe(false);
+		const invalid: Record<string, DurableJson>[] = [
+			{ id: "core.mode" },
+			{ owner: "other" },
+			{ priority: 1000 },
+			{ content: "文".repeat(6000) },
+			{ handlerId: "x" },
+		];
+		for (const extra of invalid) expect(valid([{ ...block, ...extra }])).toBe(false);
+	}
 });
 
 it("未协商工具能力时不可领取或派发", async () => {

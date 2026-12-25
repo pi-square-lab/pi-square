@@ -15,6 +15,8 @@ import type { McpRuntimeToolSource } from "@tengen/runtime-mcp";
 import { operationDigest } from "@tengen/runtime-node/durable";
 import type { DesktopCodingAgentPluginRuntimeSource } from "../plugins/coding-agent-plugin-runtime-source.js";
 import type { PluginAgentContributionService } from "../plugins/plugin-agent-contribution-service.js";
+import type { capturePluginEffectPermissions } from "../plugins/plugin-catalog.js";
+import { managedPluginFrame, pluginModel } from "./managed-plugin-frame.js";
 
 /** 唯一可发给 Worker 的部分。版本只用来定位本轮声明，不是执行许可。 */
 export interface ManagedToolDeclaration {
@@ -44,9 +46,11 @@ export type ManagedToolOutcome =
 interface PluginAccess extends Pick<PluginAgentContributionService, "readHandlerInvocationRejection"> {
 	readonly source: Pick<
 		DesktopCodingAgentPluginRuntimeSource,
-		"readAgentPlugins" | "readPluginIds" | "handlerLeaseProvider" | "invokeTool"
+		"readAgentPlugins" | "readPluginIds" | "handlerLeaseProvider" | "invokeTool" | "invokeSystemPrompt"
 	>;
 	readonly allowMessages?: boolean;
+	readonly allowEffects?: boolean;
+	capturePermissions: typeof capturePluginEffectPermissions;
 	context(includeMessages: boolean): Pick<AgentPluginToolInvocation, "model" | "conversation" | "runtime">;
 }
 
@@ -68,6 +72,7 @@ export interface ManagedToolLeaseOptions {
 
 export interface ManagedToolLease {
 	readonly tools: readonly ManagedToolDeclaration[];
+	readonly frame?: ReturnType<typeof managedPluginFrame>;
 	sharesMessages(name: string): boolean;
 	invoke(call: ManagedToolCall): Promise<ManagedToolOutcome>;
 	release(): Promise<void>;
@@ -120,14 +125,7 @@ function pluginRequest(
 		activationId: plugin.activationId,
 		input: call.input,
 		session: { id: call.sessionId, cwd, scenario: "project" },
-		model: {
-			id: model.id,
-			provider: model.provider,
-			api: model.api,
-			input: model.input,
-			contextWindow: model.contextWindow,
-			maxTokens: model.maxTokens,
-		},
+		model: pluginModel(model),
 		conversation: {
 			messageCount: conversation.messageCount,
 			messages: plugin.context?.conversation === "messages" ? conversation.messages : [],
@@ -148,6 +146,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 	const bindings = new Map<string, Bound>();
 	const resources = new InitializationRollbackScope();
 	const config = plugins?.source.readAgentPlugins();
+	let frame: ManagedToolLease["frame"];
 	const denied = new Set(config?.toolPolicyContributions?.flatMap((policy) => policy.deny ?? []));
 	function declaration(
 		source: ManagedToolDeclaration["source"],
@@ -233,12 +232,34 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 				selected.push(plugin);
 				bindings.set(tool.name, { declaration: entry, plugin });
 			}
-			if (selected.length) {
+			const providers = plugins.allowEffects
+				? structuredClone(
+						(config?.systemPromptProviderContributions ?? []).filter(
+							(p) =>
+								p.activationId &&
+								available.has(p.pluginId) &&
+								(p.context?.systemPrompt ?? "none") === "none" &&
+								(p.context?.conversation ?? "summary") === "summary",
+						),
+					).sort((a, b) => a.pluginId.localeCompare(b.pluginId) || a.id.localeCompare(b.id))
+				: [];
+			if (selected.length || providers.length) {
 				const owner = await plugins.source.handlerLeaseProvider.bindForTurn(
-					{ toolContributions: selected },
+					{ toolContributions: selected, systemPromptProviderContributions: providers },
 					{ sessionId, turnId, signal },
 				);
 				resources.defer({ id: "plugin", rollback: () => owner.release() });
+			}
+			if (plugins.allowEffects) {
+				frame = managedPluginFrame(
+					plugins,
+					selected,
+					(config?.toolContributions ?? []).filter((tool) => denied.has(tool.name)),
+					providers,
+					{ id: sessionId, cwd, scenario: "project" },
+					signal,
+				);
+				resources.defer({ id: "plugin-frame", rollback: frame.release });
 			}
 		}
 		signal.throwIfAborted();
@@ -278,6 +299,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 			const bound = bindings.get(name);
 			if (
 				!bound ||
+				(frame && !frame.allows(name)) ||
 				version !== bound.declaration.version ||
 				!toolCallId.trim() ||
 				sessionId !== request.sessionId ||
@@ -317,12 +339,9 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 				return { status: "denied" };
 			if ("plugin" in bound) {
 				if (!plugins) return { status: "denied" };
-				const invocation = pluginRequest(
-					bound.plugin,
-					{ ...call, input: handlerInput },
-					cwd,
-					plugins.context(bound.plugin.context?.conversation === "messages"),
-				);
+				const context = plugins.context(bound.plugin.context?.conversation === "messages");
+				if (frame) context.runtime.activeToolNames = context.runtime.activeToolNames.filter(frame.allows);
+				const invocation = pluginRequest(bound.plugin, { ...call, input: handlerInput }, cwd, context);
 				const timeout = bound.plugin.timeoutMs;
 				const run = timeout && timeout > 0 ? AbortSignal.any([active, AbortSignal.timeout(timeout)]) : active;
 				if (!permitted(bound) || run.aborted) return { status: "denied" };
@@ -354,6 +373,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 		}
 	}
 	return {
+		frame,
 		tools: Object.freeze([...bindings.values()].map((bound) => bound.declaration)),
 		sharesMessages(name) {
 			const entry = bindings.get(name);

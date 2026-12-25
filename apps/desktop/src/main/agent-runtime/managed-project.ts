@@ -67,7 +67,7 @@ export function createManagedDesktopProject(
 			verify(): void;
 			projectFamilies?: true;
 			autoCompaction?: true;
-			productContext?: { instructions?: string; manualChildren?: true };
+			productContext?: { instructions?: string; manualChildren?: true; pluginEffects?: true };
 			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
 			workspace?: {
@@ -228,7 +228,7 @@ export function createManagedDesktopProject(
 			outputs: binding.outputs,
 			canAccessDurable,
 		});
-	let connection: ((family: string) => AbortSignal | undefined) | undefined;
+	let connections: Pick<ReturnType<typeof createDurableProcesses>, "committedTools" | "hostConnection"> | undefined;
 	const manual = desktopText?.productContext?.manualChildren;
 	if ((manual || desktopText?.dynamic || desktopText?.workspace?.command) && !desktopText?.confirmOperation)
 		throw new Error("Missing operation approver");
@@ -237,12 +237,18 @@ export function createManagedDesktopProject(
 		managedToolBridge({
 			source: desktopText.dynamic.source,
 			allowMessages: binding.hasProductContext,
+			committed: desktopText.productContext?.pluginEffects
+				? (family, connection, turnId) => {
+						if (!connections) throw new Error("Missing project connection");
+						return connections.committedTools(family, connection, turnId);
+					}
+				: undefined,
 			models,
 			verify: desktopText.verify,
 			confirm: desktopText.confirmOperation!,
 			signal: closing.signal,
 			resolve: (family) => (canAccessDurable(family) ? binding.resolveScope(family) : undefined),
-			connection: (family) => connection?.(family),
+			connection: (family) => connections?.hostConnection(family),
 		});
 	const reader = managedDirectoryReader(entries, closing.signal);
 	function read<T>(request: object, requiredFamily?: string) {
@@ -552,7 +558,7 @@ export function createManagedDesktopProject(
 				hostInput: binding.hostInput,
 				interactions: handlers,
 			});
-			connection = (family) => group.hostConnection(family);
+			connections = group;
 			return {
 				...group,
 				backend:

@@ -20,6 +20,7 @@ import {
 	type DurableParams,
 	type DurablePeer,
 	type DurableProcessScope,
+	type DurableReply,
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import {
@@ -61,14 +62,14 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	forks?: DurableForkDirectory;
 	parent: string;
 	planMode: boolean;
-	productContext?: { instructions?: string };
+	productContext?: { instructions?: string; pluginEffects?: true };
 	dispatch: StreamFunction;
 	childStream?(ticket: string): StreamFunction;
 	tools: ReturnType<typeof projectTools>;
 	workspace: boolean;
 	images?: ReturnType<typeof projectImages>;
 	dynamic?: true;
-	registerTools?(names: readonly string[]): void;
+	registerTools?(names: readonly string[], frame?: DurableReply<"tools.frame">): void;
 };
 
 async function bindDynamicTools(
@@ -452,6 +453,25 @@ export function projectWorker(
 								...controls?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {
+										if (bound && options.productContext?.pluginEffects) {
+											const effects = await host.request("tools.frame", {
+												turnId,
+												revision,
+												modelKey: `${selected.provider}/${selected.id}`,
+											});
+											context.signal.throwIfAborted();
+											const tools = new Map(context.frame.tools);
+											for (const name of effects.hidden) {
+												if (!bound.targets.has(name)) throw new Error("Unbound plugin tool");
+												tools.delete(name);
+											}
+											options.registerTools?.([...bound.targets.keys()], effects);
+											const instructions = [
+												...context.frame.instructions,
+												...effects.blocks.map(({ id, content, priority }) => ({ id, content, priority })),
+											];
+											context = { ...context, frame: { ...context.frame, tools, instructions } };
+										}
 										if (plan?.isPlanActive() && context.frame.tools.has(manualChildTool.name)) {
 											const tools = new Map(context.frame.tools);
 											tools.delete(manualChildTool.name);
