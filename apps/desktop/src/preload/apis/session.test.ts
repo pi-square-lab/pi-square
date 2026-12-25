@@ -42,12 +42,13 @@ describe("createSessionApi trace propagation", () => {
 	});
 
 	it("forwards the same correlation envelope for create and prompt", async () => {
-		const invoke = vi.fn(async () => undefined);
+		const response = { sessionId: "session-1", sessionPath: "original", forkDisabled: true };
+		const invoke = vi.fn(async (channel: string) => (channel === "tengen:session:create" ? response : undefined));
 		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;
 		const session = createSessionApi(ipc).session;
 		const traceContext = { interactionId: "00000000-0000-4000-8000-000000000001" };
 
-		await session.create({ cwd: "C:/workspace" }, "conversation", traceContext);
+		await expect(session.create({ cwd: "C:/workspace" }, "conversation", traceContext)).resolves.toEqual(response);
 		await session.prompt("session-1", { text: "hello" }, traceContext);
 
 		expect(invoke).toHaveBeenNthCalledWith(

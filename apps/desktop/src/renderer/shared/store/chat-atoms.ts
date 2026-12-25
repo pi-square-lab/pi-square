@@ -92,6 +92,8 @@ export interface ActiveSession {
 	cwd: string;
 	sessionPath: string;
 	runtimeId: string;
+	/** 本次挂接不允许独立分叉，不影响同一会话内的编辑和版本切换。 */
+	forkDisabled?: true;
 	/** Parent session jsonl path when this session was forked. */
 	parentSessionPath?: string;
 	/** User entry id in the parent session this fork was created from. */
@@ -275,6 +277,7 @@ export const activeSessionCwdAtom = selectAtom(activeSessionAtom, (session) => s
 /** 同上：只在 runtimeId / sessionPath 变化时通知，供 `useActiveConversation()` 这类高频订阅方使用。 */
 export const activeSessionRuntimeIdAtom = selectAtom(activeSessionAtom, (session) => session?.runtimeId ?? null);
 export const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => session?.sessionPath ?? null);
+export const activeSessionForkEnabledAtom = selectAtom(activeSessionAtom, (session) => !session?.forkDisabled);
 export const pendingSessionCreationAtom = atom<PendingSessionCreation | null>(null);
 export const pendingSessionOpenAtom = atom<PendingSessionOpen | null>(null);
 /** 已接受发送、但新会话/runtime 尚未准备好的 UI 过渡态。 */

@@ -735,6 +735,7 @@ export function textBinding(
 		codingDigest: binding.codingDigest,
 		hasProductContext: (family: string) => !!binding.productDigest && !!identity(family)?.historyTree,
 		hasPlanMode: (family: string) => !!binding.productDigest && !!identity(family)?.planMode,
+		canFork: (id: string) => storageFamily?.(id) === id && !!identity(id)?.historyTree,
 		modeFor: (id: string) => identity(id)?.mode ?? ("work" as const),
 		issueFamily: projectLease
 			? (mode: "work" | "coding" = "work") => {

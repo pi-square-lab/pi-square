@@ -122,6 +122,12 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 export async function chooseCoexistProject(window: BrowserWindow) {
 	if (!isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath))
 		throw new Error("Expected isolated test identity");
+	const resumeOnly = process.argv.includes("--tengen2-managed-resume");
+	if (
+		resumeOnly &&
+		process.argv.some((arg) => arg.startsWith("--tengen2-managed-") && arg !== "--tengen2-managed-resume")
+	)
+		throw new Error("Separate recovery scope required");
 	const remoteMode = process.argv.includes("--tengen2-managed-remote");
 	if (remoteMode && process.argv.some((v) => v.startsWith("--tengen2-managed-") && v !== "--tengen2-managed-remote"))
 		throw new Error("Separate remote scope required");
@@ -147,7 +153,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const installed = contentMode ? contentInstallation() : undefined;
 	if (contentMode && !installed) throw new Error("Missing content plugin");
 	const localProject =
-		process.argv.includes("--tengen2-managed-project") &&
+		(resumeOnly || process.argv.includes("--tengen2-managed-project")) &&
 		!remote &&
 		!contentMode &&
 		!scheduling &&
@@ -168,7 +174,12 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 						version: installed.version,
 						root: installed.root,
 					})
-				: mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+				: [
+						resumeOnly && mainT("runtime.managedCreationPaused"),
+						mainT("runtime.managedProjectScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+					]
+						.filter(Boolean)
+						.join("\n\n"),
 		buttons: [
 			mainT("runtime.useManagedProject"),
 			mainT("runtime.cancelManagedProject"),
@@ -183,6 +194,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const useFiles = localProject && confirmation.response === 2;
 	const useConnected = localProject && confirmation.response === 3;
 	if ((!useFiles && !useConnected && confirmation.response !== 0) || window.isDestroyed()) return;
+	const provisionOption = !resumeOnly && { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false };
 	const connected = useConnected
 		? await dialog.showMessageBox(window, {
 				type: "question",
@@ -193,8 +205,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					mainT("runtime.cancelManagedProject"),
 					mainT("runtime.connectedMcp"),
 				],
-				checkboxLabel: mainT("runtime.mcpProvision"),
-				checkboxChecked: false,
+				...provisionOption,
 				defaultId: 1,
 				cancelId: 1,
 			})
@@ -202,15 +213,14 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	if (connected && (window.isDestroyed() || (connected.response !== 0 && connected.response !== 2))) return;
 	const dynamic = connected && {
 		source: connected.response === 0 ? ("plugin" as const) : ("mcp" as const),
-		provision: !!connected.checkboxChecked,
+		provision: !resumeOnly && !!connected.checkboxChecked,
 	};
 	const files = useFiles
 		? await dialog.showMessageBox(window, {
 				type: "question",
 				message: mainT("runtime.workspaceTools"),
 				detail: mainT("runtime.workspaceScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
-				checkboxLabel: mainT("runtime.mcpProvision"),
-				checkboxChecked: false,
+				...provisionOption,
 				buttons: [
 					mainT("runtime.workspaceReadCreate"),
 					mainT("runtime.cancelManagedProject"),
@@ -266,7 +276,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const wantsMcp = !useFiles && !dynamic && !remote && !content && confirmation.checkboxChecked;
 	if (wantsMcp && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported preselected MCP protocol");
-	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd) : undefined;
+	const mcp = wantsMcp ? await chooseCoexistMcp(window, cwd, resumeOnly) : undefined;
 	if (wantsMcp && !mcp) return;
 	const registry = getOrCreateSharedModelRuntime();
 	const model = registry.find(name, id);
@@ -453,7 +463,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				},
 				additionalModels,
 				mcp,
-				workspace: files && { provision: !!files.checkboxChecked, edit, command, commandTempRoot },
+				workspace: files && { provision: !resumeOnly && !!files.checkboxChecked, edit, command, commandTempRoot },
 				content,
 				remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
 				async confirmCancellation(operationId, outcome) {
@@ -507,7 +517,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			leases: new Map(families.map((id) => [id, lease.signal])),
 			resolveCredential,
 		});
-	await mkdir(directory, { recursive: true, mode: 0o700 });
+	if (!resumeOnly) await mkdir(directory, { recursive: true, mode: 0o700 });
 	if ((await realpath(directory)) !== directory) throw new Error("Invalid desktop project storage");
 	verify();
 	let project: ReturnType<typeof createProject>;
@@ -566,6 +576,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	}
 	return {
 		...project,
+		...(resumeOnly && { resumeOnly: true as const }),
 		batchRecords,
 		scheduler,
 		knowledgeRecords,

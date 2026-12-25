@@ -379,13 +379,17 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 		frames.push(callback);
 		return frames.length;
 	});
-	const onPromptReady = vi.fn();
+	const ready: (boolean | undefined)[] = [];
+	const onPromptReady = () => {
+		ready.push(store.get(activeSessionAtom)?.forkDisabled);
+	};
 	const sessionApi = {
 		autoTitle: vi.fn(),
 		create: vi.fn(async () => ({
 			cwd,
 			sessionId: "runtime-new",
 			sessionPath: firstCanonicalPath,
+			forkDisabled: true,
 		})),
 		getFullHistory: vi.fn(async () => []),
 		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
@@ -450,7 +454,8 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 	});
 
 	expect(sessionApi.create).toHaveBeenCalledOnce();
-	expect(onPromptReady).toHaveBeenCalledOnce();
+	expect(ready).toEqual([true]);
+	expect(store.get(activeSessionAtom)?.forkDisabled).toBe(true);
 	expect(store.get(pendingSessionCreationAtom)).toBeNull();
 	expect(store.get(activeSessionAtom)?.runtimeId).toBe("runtime-new");
 	expect(store.get(chatMessagesAtom)).toEqual([stagedUser]);
@@ -938,6 +943,7 @@ it("只读历史预览失败时回退到 Runtime 历史水合", { timeout: 10_00
 			cwd,
 			sessionId: "runtime-fallback",
 			sessionPath: firstCanonicalPath,
+			forkDisabled: true,
 		})),
 		// The attach snapshot carries the Runtime history.
 		getFullHistory: vi.fn(async () => userHistory("runtime fallback", "fallback-user")),
@@ -983,7 +989,7 @@ it("只读历史预览失败时回退到 Runtime 历史水合", { timeout: 10_00
 		await manager?.openSession(cwd, firstSessionPath, undefined, { interactionId: "open-fallback" });
 	});
 
-	expect(store.get(activeSessionAtom)?.runtimeId).toBe("runtime-fallback");
+	expect(store.get(activeSessionAtom)).toMatchObject({ runtimeId: "runtime-fallback", forkDisabled: true });
 	expect(store.get(pendingSessionOpenAtom)).toBeNull();
 	// The whole history is mapped when the renderer is idle.
 	await act(async () => {
@@ -1084,7 +1090,59 @@ it("新会话首发不等整轮 prompt 跑完就回填会话状态", { timeout: 
 	runningTurn.resolve(undefined);
 });
 
-it("新会话首发在建会话途中被切走时不留下全局忙碌态", { timeout: 10_000 }, async () => {
+it("新会话首发被拒后退回原草稿并仅提示一次拒绝原因", async () => {
+	const atoms = await import("@shared/store/atoms");
+	const { dismissToast, toastsAtom } = await import("@shared/store/toast-atoms");
+	const { useSessionManager } = await import("./useSessionManager");
+	const { useNewSessionSend } = await import("../components/new-session/useNewSessionSend");
+	const store = getDefaultStore();
+	const frames: FrameRequestCallback[] = [];
+	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+	const reason = "New sessions paused";
+	vi.stubGlobal("tengen", {
+		session: {
+			async create() {
+				throw new Error(reason);
+			},
+			prompt: mocks.prompt,
+		},
+	});
+	store.set(atoms.activeInputDraftKeyAtom, atoms.newSessionInputDraftKey(cwd));
+	store.set(atoms.inputValueAtom, "unsent draft");
+	let send: ReturnType<typeof useNewSessionSend>["send"];
+	function Probe() {
+		const { openSession, sendMessage } = useSessionManager();
+		send = useNewSessionSend({ cwd, executionMode: "sandbox", openSession, sendMessage }).send;
+		return null;
+	}
+	await act(async () => {
+		root = createRoot(container as HTMLDivElement);
+		root.render(createElement(Probe));
+	});
+	let sending: Promise<void> | undefined;
+	await act(async () => {
+		sending = send();
+	});
+	expect(store.get(atoms.inputValueAtom)).toBe("");
+	expect(visibleTexts(store.get(atoms.chatMessagesAtom))).toContain("unsent draft");
+	await act(async () => {
+		frames.shift()?.(0);
+		frames.shift()?.(16);
+		await sending;
+	});
+	expect(mocks.navigate).toHaveBeenLastCalledWith({
+		to: "/new-session/$cwd",
+		params: { cwd: encodeURIComponent(cwd) },
+	});
+	expect(store.get(atoms.inputValueAtom)).toBe("unsent draft");
+	expect(store.get(atoms.chatMessagesAtom)).toEqual([]);
+	expect(store.get(atoms.isConversationBusyAtom)).toBe(false);
+	expect(mocks.prompt).not.toHaveBeenCalled();
+	expect(store.get(toastsAtom)).toMatchObject([{ variant: "error", message: reason }]);
+	for (const toast of store.get(toastsAtom)) dismissToast(toast.id);
+});
+
+it.each(["成功", "失败", "诊断"])("新会话切走后迟到的%s结果不影响后来会话", { timeout: 10_000 }, async (outcome) => {
 	const { activeSessionAtom, inputValueAtom, isConversationBusyAtom, pendingSessionSendAtom } = await import(
 		"@shared/store/atoms"
 	);
@@ -1092,7 +1150,9 @@ it("新会话首发在建会话途中被切走时不留下全局忙碌态", { ti
 	const { useNewSessionSend } = await import("../components/new-session/useNewSessionSend");
 	const store = getDefaultStore();
 	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0));
-	const newRuntimeCreated = deferred<{ cwd: string; sessionId: string; sessionPath: string }>();
+	const { toastsAtom } = await import("@shared/store/toast-atoms");
+	const pending = deferred<void>();
+	const newRuntimeCreated = deferred<void>();
 	// 记录派发到 Runtime 的首条消息；被取代的会话不应收到任何一条。
 	const dispatchedPrompts: unknown[][] = [];
 	const prompt = async (...args: unknown[]) => {
@@ -1100,11 +1160,15 @@ it("新会话首发在建会话途中被切走时不留下全局忙碌态", { ti
 	};
 	const sessionApi = {
 		autoTitle: vi.fn(),
-		create: vi.fn(async (config: { sessionPath?: string }) =>
-			config.sessionPath === undefined
-				? newRuntimeCreated.promise
-				: { cwd, sessionId: "runtime-second", sessionPath: secondSessionPath },
-		),
+		create: vi.fn(async (config: { sessionPath?: string }) => {
+			if (config.sessionPath !== undefined)
+				return { cwd, sessionId: "runtime-second", sessionPath: secondSessionPath };
+			if (outcome === "诊断") throw new Error("requires at least one available model");
+			pending.resolve();
+			await newRuntimeCreated.promise;
+			if (outcome === "失败") throw new Error("late rejection");
+			return { cwd, sessionId: "runtime-new", sessionPath: firstCanonicalPath };
+		}),
 		getFullHistory: vi.fn(async () => userHistory("older", "entry-1")),
 		getQueueState: vi.fn(async () => ({ paused: false, entries: [] })),
 		getSessionPath: vi.fn(async () => secondSessionPath),
@@ -1129,6 +1193,13 @@ it("新会话首发在建会话途中被切走时不留下全局忙碌态", { ti
 			batchTasks: { resumeTaskWithText: vi.fn() },
 			config: { get: vi.fn() },
 			dialog: { persistImages: vi.fn() },
+			models: {
+				async getDiagnostics() {
+					pending.resolve();
+					await newRuntimeCreated.promise;
+					return null;
+				},
+			},
 			session: withSessionAttach(sessionApi),
 		},
 	});
@@ -1157,25 +1228,26 @@ it("新会话首发在建会话途中被切走时不留下全局忙碌态", { ti
 	let sending: Promise<void> | undefined;
 	await act(async () => {
 		sending = send?.();
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await pending.promise;
 	});
-	// 建会话已在途：首发挂起，还没有任何消息派发出去。
+	// 建会话或模型诊断已在途：首发挂起，还没有任何消息派发出去。
 	expect(store.get(pendingSessionSendAtom)).not.toBeNull();
 	expect(dispatchedPrompts).toEqual([]);
 
-	// 用户在 session.create 返回前切到另一个已有会话。
+	// 用户在首发完成前切到另一个已有会话。
 	await act(async () => {
 		await manager?.openSession(cwd, secondSessionPath);
 	});
 	await act(async () => {
-		newRuntimeCreated.resolve({ cwd, sessionId: "runtime-new", sessionPath: firstCanonicalPath });
+		newRuntimeCreated.resolve();
 		await sending;
-		await new Promise((resolve) => setTimeout(resolve, 20));
 	});
 
 	expect(store.get(activeSessionAtom)?.runtimeId).toBe("runtime-second");
 	expect(store.get(pendingSessionSendAtom)).toBeNull();
 	expect(store.get(isConversationBusyAtom)).toBe(false);
+	expect(store.get(toastsAtom)).toEqual([]);
+	expect(mocks.navigate).toHaveBeenLastCalledWith({ to: "/" });
 	// 首条消息不会派发到被取代的 Runtime，也不会写进切到的会话的输入框。
 	expect(dispatchedPrompts).toEqual([]);
 	expect(store.get(inputValueAtom)).toBe("");

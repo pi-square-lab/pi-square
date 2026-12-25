@@ -150,8 +150,12 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.desktopSession(cwd, path);
 	}
 
+	managedInteractionPolicy(sessionId: string) {
+		return this.project?.interactionPolicy(sessionId);
+	}
+
 	allowsManagedTextInteraction(sessionId: string) {
-		return this.project?.allowsTextInteraction(sessionId) === true;
+		return this.managedInteractionPolicy(sessionId) !== undefined;
 	}
 
 	/** 仅供主进程 Scheduler；不经 IPC 暴露给消息发送者。 */

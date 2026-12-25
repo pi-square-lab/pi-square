@@ -1,4 +1,4 @@
-import { isConversationBusyAtom } from "@shared/store/atoms";
+import { activeSessionForkEnabledAtom, isConversationBusyAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { type UserMessageCommands, useConversationCapability } from "../conversation-view";
 import {
@@ -18,7 +18,8 @@ export const sessionUserMessageCommands: UserMessageCommands = {
 	useHistory(message) {
 		const isStreaming = useAtomValue(isConversationBusyAtom);
 		const abort = useConversationCapability("abort");
-		return useUserMessageHistoryActions({ message, isStreaming, onAbortEdit: abort, forkEnabled: true });
+		const forkEnabled = useAtomValue(activeSessionForkEnabledAtom);
+		return useUserMessageHistoryActions({ message, isStreaming, onAbortEdit: abort, forkEnabled });
 	},
 	useDelete(message) {
 		const isStreaming = useAtomValue(isConversationBusyAtom);

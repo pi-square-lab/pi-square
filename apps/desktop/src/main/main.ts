@@ -690,6 +690,7 @@ if (!gotSingleLock) {
 		if (
 			coexist &&
 			(process.argv.includes("--tengen2-managed-project") ||
+				process.argv.includes("--tengen2-managed-resume") ||
 				process.argv.includes("--tengen2-managed-knowledge") ||
 				process.argv.includes("--tengen2-managed-remote") ||
 				process.argv.includes("--tengen2-managed-automation") ||

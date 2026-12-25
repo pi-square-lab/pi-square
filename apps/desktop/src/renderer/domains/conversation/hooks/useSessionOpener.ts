@@ -119,7 +119,8 @@ function sameActiveSession(left: ActiveSession | null, right: ActiveSession): bo
 		left.runtimeId === right.runtimeId &&
 		left.parentSessionPath === right.parentSessionPath &&
 		left.parentEntryId === right.parentEntryId &&
-		left.agentProfileId === right.agentProfileId
+		left.agentProfileId === right.agentProfileId &&
+		left.forkDisabled === right.forkDisabled
 	);
 }
 
@@ -462,12 +463,12 @@ export function useSessionOpener(): SessionOpenerController {
 					});
 				}
 			} catch (error) {
+				// 若已切走，不清空新会话或回退页面；未发布的会话由主进程空闲回收。
+				if (myOpenToken !== getOpenSessionToken()) {
+					finishCancelledOpen();
+					return;
+				}
 				if (createResult) {
-					// 初始化失败的会话尚未发布；若已切走，交由主进程的空闲回收处理，避免释放后来者的会话。
-					if (myOpenToken !== getOpenSessionToken()) {
-						finishCancelledOpen();
-						return;
-					}
 					void window.tengen.session.dispose(createResult.sessionId).catch((disposeError) => {
 						console.warn("[useSessionOpener] failed to dispose unconfigured session", disposeError);
 					});
@@ -485,6 +486,7 @@ export function useSessionOpener(): SessionOpenerController {
 				const diagnostics = isNoAvailableModelError(message)
 					? await window.tengen?.models?.getDiagnostics?.().catch(() => null)
 					: null;
+				if (myOpenToken !== getOpenSessionToken()) return;
 				const notifyOpenFailure = () =>
 					showToast(
 						sessionOpenFailureToast({
@@ -495,7 +497,8 @@ export function useSessionOpener(): SessionOpenerController {
 						}),
 					);
 				if (navigateBeforeCreate) {
-					if (newSessionModel || isNoAvailableModelError(message)) notifyOpenFailure();
+					// 恢复草稿会清空消息流，跨页提示必须保留本次拒绝原因。
+					notifyOpenFailure();
 					try {
 						options?.onCreateError?.(error);
 					} catch (restoreError) {
@@ -546,11 +549,12 @@ export function useSessionOpener(): SessionOpenerController {
 			// 这样 Welcome → Chat 的转场就不会被 getFullHistory / getState / getSessionPath
 			// 的串行 IPC 拖住，体感保持瞬时。
 			// navigate:false：设置页 AI 协助等场景只后台建会话，留在当前路由，由侧栏高亮 + 飞球引导。
-			const earlySessionInfo = {
+			const earlySessionInfo: ActiveSession = {
 				cwd: effectiveCwd,
 				sessionPath: canonicalSessionPath,
 				runtimeId: sessionId,
 				...(createResult.agentProfileId ? { agentProfileId: createResult.agentProfileId } : {}),
+				...(createResult.forkDisabled && { forkDisabled: true }),
 			};
 			// Existing-session UI already follows pendingSessionOpen and the history read from its file.
 			// Keep Runtime identity out of presentation state until getState can commit the
@@ -786,12 +790,10 @@ export function useSessionOpener(): SessionOpenerController {
 			// 未变化则复用早期 identity，不制造第二次全局订阅更新。
 			{
 				const sessionInfo: ActiveSession = {
-					cwd: effectiveCwd,
+					...earlySessionInfo,
 					sessionPath: cachedKey,
-					runtimeId: sessionId,
 					parentSessionPath,
 					parentEntryId,
-					...(createResult.agentProfileId ? { agentProfileId: createResult.agentProfileId } : {}),
 				};
 				commitActiveSession(sessionInfo);
 			}

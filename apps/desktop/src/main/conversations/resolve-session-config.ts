@@ -55,16 +55,16 @@ export interface ResolvedDesktopSessionConfig {
  * 工作模式的唯一来源：
  * - 新建会话优先取调用方显式指定的模式（如自动化固定 work），否则取 desktop-config 的
  *   defaultAgentMode（新会话默认值）；
- * - 恢复已有会话取该会话创建时固化的记录，缺记录时回落常量，绝不回落当前默认值，
- *   否则改默认值会连带改写历史会话的模式。
+ * - 恢复已有会话取该会话创建时固化的记录，缺记录时优先用核实的受管模式，否则回落常量，
+ *   不采用当前默认值，防止更改偏好后改写历史会话的模式。
  */
 async function resolveSessionAgentMode(
 	existingSessionPath: string | undefined,
 	defaultAgentMode: DesktopAgentMode,
-	branchMode?: DesktopAgentMode,
+	managedMode?: DesktopAgentMode,
 ): Promise<DesktopAgentMode> {
 	if (!existingSessionPath) return defaultAgentMode;
-	return (await readSessionAgentMode(existingSessionPath)) ?? branchMode ?? LEGACY_SESSION_AGENT_MODE;
+	return (await readSessionAgentMode(existingSessionPath)) ?? managedMode ?? LEGACY_SESSION_AGENT_MODE;
 }
 
 export async function resolveDesktopSessionConfig(
@@ -73,7 +73,7 @@ export async function resolveDesktopSessionConfig(
 	source: DesktopConversationSource,
 	// 只由服务按已核验的受管路径选取，不能由窗口或普通 SessionConfig 指定。
 	profile?: "managed-text",
-	branchMode?: DesktopAgentMode,
+	managedMode?: DesktopAgentMode,
 ): Promise<ResolvedDesktopSessionConfig> {
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
@@ -103,7 +103,7 @@ export async function resolveDesktopSessionConfig(
 	const agentMode = await resolveSessionAgentMode(
 		config?.sessionPath,
 		config?.agentMode ?? desktopConfig.defaultAgentMode ?? DEFAULT_AGENT_MODE,
-		profile === "managed-text" ? branchMode : undefined,
+		profile === "managed-text" ? managedMode : undefined,
 	);
 	const {
 		scenario: _scenario,

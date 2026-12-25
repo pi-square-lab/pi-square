@@ -300,6 +300,7 @@ export function createManagedDesktopProject(
 					issueFamily: binding.issueFamily,
 					storageFamily: binding.storageFamily,
 					modeFor: binding.modeFor,
+					canFork: binding.canFork,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
 					reasoning: binding.reasoning,

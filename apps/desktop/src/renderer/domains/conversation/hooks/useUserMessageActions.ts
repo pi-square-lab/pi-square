@@ -125,7 +125,8 @@ function useInterruptibleUserMessageAction({
 			const run = (): void => {
 				void (async () => {
 					const session = await target;
-					if (!session) return;
+					// 预览点击时可能还没有会话能力，必须在中止当前轮之前重新核对。
+					if (!session || (kind === "fork" && session.forkDisabled)) return;
 					if (isStreaming) {
 						if (getDefaultStore().get(activeSessionAtom)?.runtimeId === session.runtimeId) onAbortEdit?.();
 						await abortAndWait(session.runtimeId);
@@ -259,7 +260,7 @@ export function useUserMessageHistoryActions({
 	);
 	const onFork = useCallback(() => {
 		const entryId = message.entryId;
-		if (!entryId) return;
+		if (!forkEnabled || !entryId) return;
 		runInterruptible("fork", async (session) => {
 			const store = getDefaultStore();
 			if (store.get(activeSessionAtom)?.runtimeId === session.runtimeId) {
@@ -279,7 +280,7 @@ export function useUserMessageHistoryActions({
 				showToast({ variant: "error", message: t("messageList.forkOpenFailed") });
 			}
 		});
-	}, [message.entryId, runInterruptible, t]);
+	}, [forkEnabled, message.entryId, runInterruptible, t]);
 
 	return {
 		branchIndex: branch?.index ?? 0,

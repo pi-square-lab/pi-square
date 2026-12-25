@@ -29,6 +29,8 @@ it("受管分支交锁由原窗口主帧触发并走交互会话清理", () => {
 		source.indexOf("ipcMain.handle(CHANNELS.LIST_PROJECTS"),
 	);
 	expect(handler).toMatch(/assertViewerOwner\(event\);\s*return disposeInteractiveSession\(id\)/);
+	expect(handler).toContain("result.forkDisabled");
+	expect(handler).not.toContain("config.forkDisabled");
 });
 
 it("搜索仅由窗口主帧发起，重载、崩溃及卸载均取消检索", () => {

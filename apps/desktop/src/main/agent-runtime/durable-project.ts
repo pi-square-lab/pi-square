@@ -18,8 +18,9 @@ import type {
 	DurableProcessScope,
 	MixedDirectoryOptions,
 } from "@tengen/runtime-node/durable";
-import { durableOwnershipRow } from "@tengen/runtime-node/durable";
+import { DurableProtocolError, durableOwnershipRow } from "@tengen/runtime-node/durable";
 import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
+import { mainT } from "../i18n/index.js";
 import type { KnowledgeRecords } from "../knowledge/managed-records.js";
 import { getAppLogger } from "../logger.js";
 import type { CoexistBatch } from "./coexist-batch.js";
@@ -40,6 +41,8 @@ export interface DesktopDurableProject
 		| "canAccessDurable"
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
+	/** 只限制本次启动，不写入会话绑定。已有格式仍经原后端打开。 */
+	readonly resumeOnly?: true;
 	readonly knowledgeRecords?: KnowledgeRecords;
 	attachToolSources?(sources: ProjectToolSources): void;
 	readonly batchRecords?: Pick<CoexistBatch, "owns" | "lookup" | "read" | "signal">;
@@ -50,6 +53,7 @@ export interface DesktopDurableProject
 		issueFamily?(mode: "work" | "coding"): string;
 		storageFamily?(id: string): string;
 		modeFor?(id: string): "work" | "coding";
+		canFork?(id: string): boolean;
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
 		readonly reasoning?: { readonly levels: readonly string[]; readonly default: string };
@@ -91,7 +95,10 @@ function isDurableRow(row: SessionHistoryInfo): row is DurableCatalogRow {
 }
 
 export function bindDesktopDurableProject(project: DesktopDurableProject, base: RuntimeHostOptions) {
-	const { cwd, directory } = project;
+	const { cwd, directory, resumeOnly } = project;
+	function requireCreation() {
+		if (resumeOnly) throw new Error(mainT("runtime.managedCreationPaused"));
+	}
 	if (
 		normalizeProjectCwd(cwd, resolve) !== cwd ||
 		(isSshProjectUri(cwd) && !project.desktopText) ||
@@ -117,12 +124,13 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 	function desktopSession(projectCwd: string, path?: string) {
 		if (!desktop || !sameProject(projectCwd) || path?.toLowerCase().endsWith(".jsonl")) return;
 		if (projectCwd !== cwd) throw new Error("Invalid desktop project root");
+		if (!path) requireCreation();
 		return async (mode: string = "work") => {
 			if (path !== undefined) {
 				const row = await lookup(path);
 				if (!row || !trusted(row) || !project.allowsTextInteraction?.(row.id))
 					throw new Error("Invalid desktop session");
-				return { id: row.id, mode: desktop.modeFor?.(row.id) ?? "work", branch: row.id !== row.familyId };
+				return { id: row.id };
 			}
 			// 普通项目不再为了选 ID 而打开全部历史；两条路径仍由 mixed 在跨进程预留下核验冲突。
 			let id: string | undefined;
@@ -141,7 +149,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				if (!id) throw new Error("Desktop session allocation unavailable");
 			}
 			selecting.add(id);
-			return { id, mode: desktop.modeFor?.(id) ?? "work", release: () => selecting.delete(id) };
+			return { id, release: () => selecting.delete(id) };
 		};
 	}
 	let reopening = 0;
@@ -196,6 +204,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			}
 		}
 		if (path || !sameProject(config.cwd)) return admit(await prepare(config));
+		requireCreation();
 		const id = config.sessionId ?? project.batch?.family ?? randomUUID();
 		if (project.batch && id !== project.batch.family) throw new Error("Invalid batch session ID");
 		if (pending.has(id)) throw new Error("Desktop session creation pending");
@@ -247,15 +256,35 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			await starting;
 			if (!request.sessionPath && destination(request.sessionId!) !== "durable")
 				throw new Error("Invalid Desktop session binding");
-			const assembly = await controller.backend.createAssembly(request);
-			if (!project.automation) return assembly;
-			const { corePorts, lifecycle } = assembly;
+			const assembly = await controller.backend.createAssembly(request).catch((cause: unknown) => {
+				// 私有协议刻意不传递底层错误；不能把一次挂接失败解释为原操作失败。
+				if (
+					request.sessionPath &&
+					cause instanceof DurableProtocolError &&
+					cause.source === "worker" &&
+					cause.code === "failed"
+				)
+					throw new Error(mainT("runtime.managedRecoveryBlocked"), { cause });
+				throw cause;
+			});
+			if (!resumeOnly && !project.automation) return assembly;
+			const { corePorts, lifecycle, historyController } = assembly;
 			return {
 				...assembly,
-				corePorts: {
-					...corePorts,
-					turnControl: project.automation.guard(lifecycle.sessionId, corePorts.turnControl),
-				},
+				...(resumeOnly && {
+					historyController: {
+						...historyController,
+						async forkSession() {
+							throw new Error(mainT("runtime.managedCreationPaused"));
+						},
+					},
+				}),
+				...(project.automation && {
+					corePorts: {
+						...corePorts,
+						turnControl: project.automation.guard(lifecycle.sessionId, corePorts.turnControl),
+					},
+				}),
 			};
 		},
 	};
@@ -434,6 +463,13 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		create,
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
+		interactionPolicy(id: string) {
+			if (!scopeFor(id) || !project.allowsTextInteraction?.(id)) return;
+			return {
+				mode: desktop?.modeFor?.(id) ?? "work",
+				forkDisabled: !!resumeOnly || !desktop?.canFork?.(id),
+			};
+		},
 		captureGoalStart(id: string) {
 			if (!scopeFor(id)) return;
 			const connection = controller.hostConnection(id);
@@ -476,7 +512,6 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				: [];
 		},
 		historySignal: project.historySignal,
-		allowsTextInteraction: (id: string) => !!scopeFor(id) && project.allowsTextInteraction?.(id) === true,
 		delegateApproval(family: string, pairing: string, offer: MobileApprovalOffer) {
 			const grant = project.mobileApproval?.(family, pairing);
 			if (!grant || !scopeFor(family) || !project.allowsTextInteraction?.(family)) return;

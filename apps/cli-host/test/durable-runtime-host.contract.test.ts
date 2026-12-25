@@ -13,6 +13,7 @@ import { createOperationHost, type DurableApproval, operationDigest } from "@ten
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
+import { issueProjectBranch } from "../src/durable/project-family.js";
 import { textBinding } from "../src/durable/text-binding.js";
 import { createCliRuntimeSessionCatalog } from "../src/rpc/cli-session-format-compatibility.js";
 import { NodeRpcJsonlTransport } from "../src/rpc/node-rpc-jsonl-transport.js";
@@ -133,6 +134,10 @@ it("本机 Completions 目录只接纳同服务同协议非推理模型，兼容
 		model,
 	};
 	const actual = textBinding(settings);
+	const root = actual.issueFamily!("coding");
+	expect(actual.canFork(root)).toBe(true);
+	expect(actual.canFork(issueProjectBranch(root))).toBe(false);
+	expect(actual.canFork(binding.scope.family)).toBe(false);
 	expect(actual.matches(model)).toBe(true);
 	expect(actual.matches(original)).toBe(false);
 	expect(actual.args().join("")).not.toContain(model.baseUrl);

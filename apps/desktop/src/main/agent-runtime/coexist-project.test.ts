@@ -22,6 +22,7 @@ import {
 } from "@tengen/coding-agent/session-extensions";
 import * as knowledge from "@tengen/runtime-knowledge";
 import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import type { DurableSupervisor } from "@tengen/runtime-node/durable";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@tengen/ssh-transport";
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
@@ -38,6 +39,7 @@ import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { readSessionAgentMode, resolveAgentModeStorePath } from "../conversations/session-agent-mode-store.js";
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
@@ -523,6 +525,7 @@ it("普通项目的历史不占用活动名额，冷重开原固定族和第 33 
 		expect(JSON.stringify(await next.runtime.readManagedPreview(entry.sessionPath))).toContain(text);
 		const restored = await next.open(entry.sessionPath);
 		expect(restored.sessionId).toBe(entry.sessionId);
+		expect(restored.forkDisabled).toBe(entry === first ? true : undefined);
 		expect((await next.send(entry.sessionId, `continue-${text}`)).status).toBe("completed");
 	}
 	expect(calls).toHaveLength(4);
@@ -1094,6 +1097,11 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			expect(external.secrets).toBe(credentialReads);
 			external.confirm = 0;
 			const saved = host.argv;
+			Object.defineProperty(host, "argv", {
+				value: ["--tengen2-managed-resume", "--tengen2-managed-project"],
+				configurable: true,
+			});
+			await expect(chooseCoexistProject(window)).rejects.toThrow(/Separate recovery/);
 			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-automation"], configurable: true });
 			const scheduled = await chooseCoexistProject(window);
 			expect(scheduled?.scheduler).toBeDefined();
@@ -1293,7 +1301,12 @@ async function projectWindow(
 		external.confirm = 1;
 	});
 	let connectedProvision = true;
-	async function choose(sessionPath?: string) {
+	async function choose(sessionPath?: string, resumeOnly = false) {
+		isolated.argv.splice(
+			0,
+			isolated.argv.length,
+			resumeOnly ? "--tengen2-managed-resume" : "--tengen2-managed-project",
+		);
 		external.cwd = cwd;
 		external.confirm = 0;
 		external.mcp = false;
@@ -2692,6 +2705,180 @@ it("项目分支挂接时暂停继承的活动目标，只有手动恢复才请�
 	expect(await new DesktopGoalController(original.runtime).read(parent)).toMatchObject({ status: "paused" });
 	expect(calls).toHaveLength(5);
 }, 45000);
+
+async function recoveryWindow(choose: Awaited<ReturnType<typeof projectWindow>>["choose"], sessionPath: string) {
+	const project = await choose(sessionPath, true);
+	if (!project) throw new Error("Missing recovery scope");
+	// 只捕获本次测试自己建立的进程句柄，不按进程名或全局 PID 操作。
+	let supervisor: Pick<DurableSupervisor, "current"> | undefined;
+	const connect = project.connect;
+	project.connect = (handlers) => {
+		const group = connect(handlers);
+		supervisor = group as typeof group & Pick<DurableSupervisor, "current">;
+		return group;
+	};
+	const { createDesktopRuntimeComposition } = await import("./composition.js");
+	const { runtime } = createDesktopRuntimeComposition(project);
+	onTestFinished(() => runtime.close());
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop host");
+	const service = new DesktopConversationService(runtime);
+	return {
+		runtime,
+		service,
+		project,
+		async crash(role: "host" | "worker") {
+			const slot = supervisor?.current(role);
+			if (!slot) throw new Error("Missing isolated process");
+			expect(slot.child.kill("SIGKILL")).toBe(true);
+			await slot.exited;
+		},
+	};
+}
+
+it("停发后在模型请求中强退，恢复失败仍能查看原记录，其他会话可以继续", async () => {
+	const { open, choose, held, calls, cwd } = await projectWindow("text", "unresolved-generation");
+	const first = await open();
+	const { config, sessionPath } = first;
+	await first.send(input("committed-before-crash"));
+	const other = await first.service.createSession(config, "conversation", "interactive");
+	await first.runtime.close();
+	const live = await recoveryWindow(choose, sessionPath);
+	const current = await live.service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+	held.add(2);
+	const result = live.service.promptInteractiveSession(current.sessionId, input("unconfirmed-model-call"), cwd).then(
+		(r) => r.status,
+		() => "disconnected",
+	);
+	await expect.poll(() => calls.length, { timeout: 8000 }).toBe(2);
+	await live.crash("worker");
+	expect(await result).not.toBe("completed");
+	await live.runtime.close();
+	const { runtime, service } = await recoveryWindow(choose, sessionPath);
+	const read = () => runtime.readManagedPreview(sessionPath);
+	const before = await read();
+	expect(JSON.stringify(before)).toContain("committed-before-crash");
+	expect(JSON.stringify(before.at(-1))).toContain("unconfirmed-model-call");
+	const enter = (path: string) =>
+		service.createSession({ ...config, sessionPath: path }, "conversation", "interactive");
+	await expect(enter(sessionPath)).rejects.toThrow("managedRecoveryBlocked");
+	expect(await read()).toEqual(before);
+	expect(calls).toHaveLength(2);
+	const ok = await enter(other.sessionPath);
+	await service.promptInteractiveSession(ok.sessionId, input("continue-sibling"), cwd);
+	expect(calls).toHaveLength(3);
+	expect(calls[2]).not.toContain("unconfirmed-model-call");
+}, 30000);
+
+it.each(["worker", "host"] as const)(
+	"停发模式下 %s 异常退出：原队列只在手动恢复后执行，已提交工具不重发",
+	async (role) => {
+		const { open, choose, calls, held, tools, output, approvals, cwd } = await projectWindow(
+			"files",
+			`paused-${role}`,
+		);
+		tools.set(1, { name: "create_project_file", input: { path: "notes/result.txt", content: "once" } });
+		const first = await open();
+		const { config, sessionPath, sessionId } = first;
+		const created = await first.send(input("create-before-stop"));
+		expect(await readFile(output, "utf8")).toBe("once");
+		await first.runtime.close();
+		async function recover() {
+			const { runtime, service, crash } = await recoveryWindow(choose, sessionPath);
+			const current = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+			expect(current.sessionId).toBe(sessionId);
+			return {
+				runtime,
+				crash,
+				send: (text: string) => service.promptInteractiveSession(sessionId, input(text), cwd),
+			};
+		}
+		const resumed = await recover();
+		held.add(3);
+		const running = resumed.send("stop-here");
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(3);
+		const queued = await resumed.send("pending-across-crash");
+		expect(queued.status).toBe("queued");
+		await resumed.runtime.abort(sessionId);
+		expect((await running).status).toBe("cancelled");
+		expect(resumed.runtime.getQueueState(sessionId).paused).toBe(true);
+		await resumed.crash(role);
+		await expect(resumed.send("stale")).rejects.toThrow();
+		await resumed.runtime.close();
+		const next = await recover();
+		expect(next.runtime.getQueueState(sessionId)).toMatchObject({
+			paused: true,
+			entries: [{ id: queued.queueItemId, displayText: "pending-across-crash" }],
+		});
+		expect((await next.send("create-before-stop")).turnId).toBe(created.turnId);
+		expect(calls).toHaveLength(3);
+		await next.runtime.resumeQueue(sessionId);
+		await expect
+			.poll(() => next.runtime.getMessages(sessionId).at(-1), { timeout: 8000 })
+			.toMatchObject({ role: "assistant", content: [{ text: "result-4" }] });
+		await next.send("pending-across-crash");
+		expect(calls).toHaveLength(4);
+		expect(calls[3]).toContain("pending-across-crash");
+		expect(calls[3]).not.toContain("stale");
+		expect(approvals).toHaveLength(1);
+		expect(await readFile(output, "utf8")).toBe("once");
+	},
+	30000,
+);
+
+it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉，重新开放不改变旧归属", async () => {
+	const { open, choose, calls, cwd } = await projectWindow("text", "resume-only");
+	const first = await open(undefined, "coding");
+	const { config, sessionPath, sessionId } = first;
+	const original = input("before-stop");
+	await first.send(original);
+	const row = first.runtime.getFullHistory(sessionId)[0];
+	if (row.type !== "message" || !row.entryId) throw new Error("Missing root entry");
+	const branch = await first.runtime.forkSession(sessionId, row.entryId);
+	await first.runtime.close();
+	// 合成已发布但窗口模式索引未写入的崩溃窗口，不能改用当前默认值。
+	await rm(resolveAgentModeStorePath(sessionPath));
+	const { runtime, service, project } = await recoveryWindow(choose, sessionPath);
+	const enter = (path?: string) =>
+		service.createSession({ ...config, sessionPath: path }, "conversation", "interactive", undefined, (id) =>
+			runtime.disposeSession(id),
+		);
+	const native = new FileConversationRepository({ rootDir: project.directory });
+	await native.create({ sessionId: "original-jsonl", cwd, createdAt: 1 });
+	const nativePath = native.resolveConversationPath("original-jsonl");
+	await native.close();
+	const originalBytes = await readFile(nativePath);
+	const before = await readdir(project.directory);
+	await expect(enter()).rejects.toThrow("managedCreationPaused");
+	await expect(runtime.createSession({ ...config, sessionId: project.desktopText!.families[0] })).rejects.toThrow(
+		"managedCreationPaused",
+	);
+	expect(await readdir(project.directory)).toEqual(before);
+	const root = await enter(sessionPath);
+	expect(root.sessionId).toBe(sessionId);
+	expect(root.profile?.agentMode).toBe("coding");
+	expect(await readSessionAgentMode(sessionPath)).toBe("coding");
+	expect(root).toMatchObject({ forkDisabled: true });
+	await expect(runtime.forkSession(sessionId, row.entryId)).rejects.toThrow("managedCreationPaused");
+	await service.promptInteractiveSession(sessionId, original, cwd);
+	expect(calls).toHaveLength(1);
+	const child = await enter(branch.path);
+	expect(child.forkDisabled).toBe(true);
+	await service.promptInteractiveSession(child.sessionId, input("during-stop"), cwd);
+	expect(calls[1]).toContain("before-stop");
+	const rows = await service.listSessions(cwd);
+	expect(rows.map((r) => r.id).sort()).toEqual([sessionId, child.sessionId, "original-jsonl"].sort());
+	expect(rows.find((r) => r.path === nativePath)?.access).toMatchObject({ readHistory: true, resume: true });
+	expect(await readFile(nativePath)).toEqual(originalBytes);
+	await runtime.close();
+	const resumed = await open(branch.path);
+	expect(resumed.forkDisabled).toBe(true);
+	expect(JSON.stringify(resumed.runtime.getFullHistory(child.sessionId))).toContain("during-stop");
+	const next = await resumed.service.createSession(config, "conversation", "interactive");
+	expect(next.forkDisabled).toBeUndefined();
+	expect([sessionId, child.sessionId]).not.toContain(next.sessionId);
+	expect(resumed.runtime.getFullHistory(next.sessionId)).toEqual([]);
+	expect(calls).toHaveLength(2);
+}, 30000);
 
 it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待发时不打断旧支", async () => {
 	const { open, calls, partial, cwd } = await projectWindow("text", "fork");

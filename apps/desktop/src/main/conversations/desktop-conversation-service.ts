@@ -89,6 +89,8 @@ export interface DesktopConversationSession {
 	profile?: Pick<ResolvedDesktopSessionConfig, "scenario" | "agentMode">;
 	/** 生效的 Agent 绑定；渲染层据此展示回合头像与昵称。降级或未绑定时缺省。 */
 	agentProfileId?: string;
+	/** 仅展示限制；最终准入仍由会话后端负责。 */
+	forkDisabled?: true;
 }
 
 export interface DesktopConversationTurnResult {
@@ -155,8 +157,8 @@ export class DesktopConversationService {
 				Pick<
 					DesktopRuntimeHost,
 					| "resolveManagedSession"
-					| "allowsManagedTextInteraction"
 					| "selectManagedDesktopSession"
+					| "managedInteractionPolicy"
 					| "knowledgeRecords"
 					| "batchRecords"
 				>
@@ -212,8 +214,6 @@ export class DesktopConversationService {
 	): Promise<DesktopConversationSession> {
 		const trace = new DesktopSessionCreationTrace(log, traceContext?.interactionId);
 		let releaseSelection: (() => void) | undefined;
-		let selectedMode: string | undefined;
-		let branchMode: string | undefined;
 		try {
 			if (config?.sessionPath && isAbsolute(config.sessionPath)) {
 				const absolutePath = resolve(config.sessionPath);
@@ -281,8 +281,6 @@ export class DesktopConversationService {
 					throw new Error(mainT("runtime.managedProjectRejected"), { cause });
 				});
 				releaseSelection = selected.release;
-				selectedMode = selected.mode;
-				if ("branch" in selected && selected.branch) branchMode = selected.mode;
 				config = { ...config, sessionId: selected.id };
 			}
 			const textInteraction =
@@ -294,8 +292,12 @@ export class DesktopConversationService {
 					config.sessionPath &&
 					!config.sessionPath.toLowerCase().endsWith(".jsonl") &&
 					config.enableBackgroundTasks !== true &&
-					this.runtime.allowsManagedTextInteraction?.(config.sessionId) &&
 					(await this.runtime.resolveManagedSession?.(config.sessionPath))?.id === config.sessionId);
+			const policy =
+				textInteraction && config?.sessionId
+					? this.runtime.managedInteractionPolicy?.(config.sessionId)
+					: undefined;
+			if (select && !policy) throw new Error(mainT("runtime.managedProjectRejected"));
 			const resolvedConfig = await trace.measure("resolve-config", () =>
 				resolveDesktopSessionConfig(
 					agentProfile
@@ -307,11 +309,11 @@ export class DesktopConversationService {
 						: config,
 					kind,
 					source,
-					textInteraction ? "managed-text" : undefined,
-					branchMode,
+					policy ? "managed-text" : undefined,
+					policy?.mode,
 				),
 			);
-			if (select && resolvedConfig.agentMode !== selectedMode)
+			if (policy && resolvedConfig.agentMode !== policy.mode)
 				throw new Error(mainT("runtime.managedProjectRejected"));
 			const result = await trace.measure("runtime-create", () =>
 				select && config?.sessionPath && disposeResident
@@ -349,6 +351,7 @@ export class DesktopConversationService {
 				listCwd: resolveSessionListCwd(config?.cwd ?? resolvedConfig.cwd),
 				source,
 				...(agentProfile ? { agentProfileId: agentProfile.agentProfileId } : {}),
+				...(policy?.forkDisabled && { forkDisabled: true as const }),
 			};
 			trace.complete({ sessionId: result.sessionId, kind, source });
 			return session;

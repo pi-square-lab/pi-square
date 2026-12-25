@@ -100,7 +100,7 @@ describe("user-message actions Runtime readiness", () => {
 		const runtimeId = "runtime-branch";
 		resetConversationFeed(store);
 		bindConversationFeed(runtimeId, store);
-		store.set(atoms.activeSessionAtom, { cwd: "/work", sessionPath: "/work/a.jsonl", runtimeId });
+		store.set(atoms.activeSessionAtom, { cwd: "/work", sessionPath: "/work/a.jsonl", runtimeId, forkDisabled: true });
 		const message = createConversationUserMessage({
 			id: "current", entryId: "current", text: "current", branch: { siblings: ["a", "current", "b"], index: 1 },
 		});
@@ -119,7 +119,8 @@ describe("user-message actions Runtime readiness", () => {
 			},
 		} });
 		try {
-			const { result } = renderHook(() => useUserMessageHistoryActions({ message, isStreaming: false, forkEnabled: true }));
+			const { result } = renderHook(() => useUserMessageHistoryActions({ message, isStreaming: false, forkEnabled: false }));
+			expect(result.current).toMatchObject({ canSwitch: true, forkAvailable: false });
 			act(() => result.current.onPrevious());
 			await waitFor(() => expect(reads).toEqual(["a"]));
 			act(() => result.current.onNext());

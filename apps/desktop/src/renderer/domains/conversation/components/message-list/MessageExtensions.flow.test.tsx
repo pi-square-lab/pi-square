@@ -15,6 +15,7 @@ import {
 	pendingMessageEditAtom,
 	pendingSessionCreationAtom,
 	pendingSessionOpenAtom,
+	pendingSessionSendAtom,
 } from "@shared/store/atoms";
 import { getDefaultStore } from "jotai";
 import { assignSpace, spaceOf, spacesAtom } from "@shared/store/spaces";
@@ -95,6 +96,7 @@ beforeEach(() => {
 	store.set(activeSessionAtom, session);
 	store.set(activeSessionStreamingAtom, false);
 	store.set(pendingSessionCreationAtom, null);
+	store.set(pendingSessionSendAtom, null);
 	store.set(pendingSessionOpenAtom, null);
 	store.set(inputValueAtom, "");
 	store.set(mentionedFilesAtom, []);
@@ -111,6 +113,55 @@ afterEach(() => {
 });
 
 describe("message extension workflows", () => {
+	it("禁止分叉时仍可编辑原问题，切到普通会话恢复分叉入口", async () => {
+		store.set(activeSessionAtom, { ...session, forkDisabled: true });
+		render(
+			<Scope>
+				<SessionUserRow />
+			</Scope>,
+		);
+		expect(screen.queryByRole("button", { name: "分叉为新会话" })).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "编辑" }));
+		await waitFor(() => expect(store.get(inputValueAtom)).toBe("Original message"));
+		act(() => store.set(activeSessionAtom, { ...session, runtimeId: "runtime-b", sessionPath: "C:/b.jsonl" }));
+		expect(screen.getByRole("button", { name: "分叉为新会话" })).toBeTruthy();
+	});
+
+	it("预览时已确认分叉，打开后发现禁止分叉也不能中止原轮", async () => {
+		const stops: string[] = [];
+		store.set(activeSessionAtom, null);
+		store.set(pendingSessionOpenAtom, { cwd: session.cwd, sessionPath: session.sessionPath, interactionId: "open" });
+		store.set(pendingSessionSendAtom, { messageId: "pending", interactionId: "send" });
+		Object.assign(window.tengen.session, {
+			async abort(id: string) {
+				stops.push(id);
+				store.set(activeSessionStreamingAtom, false);
+			},
+			onRunningChanged: () => () => {},
+		});
+		render(
+			<Scope>
+				<SessionUserRow abort={() => stops.push("edit")} />
+			</Scope>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "分叉为新会话" }));
+		const confirmation = store.get(confirmDialogAtom);
+		expect(confirmation).not.toBeNull();
+		await act(async () => {
+			await confirmation?.onConfirm(false);
+			store.set(activeSessionAtom, { ...session, forkDisabled: true });
+			store.set(activeSessionStreamingAtom, true);
+			store.set(pendingMessageEditAtom, { entryId: "entry-a", mode: "replace" });
+			store.set(pendingSessionSendAtom, null);
+			store.set(pendingSessionOpenAtom, null);
+		});
+		expect(stops).toEqual([]);
+		expect(store.get(isConversationBusyAtom)).toBe(true);
+		expect(store.get(pendingMessageEditAtom)?.entryId).toBe("entry-a");
+		expect(store.get(toastsAtom)).toEqual([]);
+		expect(screen.queryByRole("button", { name: "分叉为新会话" })).toBeNull();
+	});
+
 	it("confirms a streaming fork against the old runtime without aborting or clearing the new composer", async () => {
 		let onStopped: ((payload: { sessionId: string; running: boolean }) => void) | undefined;
 		const abort = vi.fn(async (runtimeId: string) => onStopped?.({ sessionId: runtimeId, running: false }));

@@ -30,7 +30,11 @@ export function verifyCoexistMcp(cwd: string, grant: McpGrant) {
 		throw new Error("Managed MCP selection changed");
 }
 
-export async function chooseCoexistMcp(window: BrowserWindow, cwd: string): Promise<McpGrant | undefined> {
+export async function chooseCoexistMcp(
+	window: BrowserWindow,
+	cwd: string,
+	resumeOnly: boolean,
+): Promise<McpGrant | undefined> {
 	const servers = endpoints(cwd);
 	if (!servers.length) throw new Error("No local MCP endpoint");
 	const cancel = mainT("runtime.cancelManagedProject");
@@ -53,10 +57,9 @@ export async function chooseCoexistMcp(window: BrowserWindow, cwd: string): Prom
 		buttons: [...tools.map((tool) => tool.name), cancel],
 		defaultId: tools.length,
 		cancelId: tools.length,
-		checkboxLabel: mainT("runtime.mcpProvision"),
-		checkboxChecked: false,
+		...(!resumeOnly && { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }),
 	});
 	const tool = tools[selected.response];
 	if (!tool || window.isDestroyed()) return;
-	return { ...endpoint, tool, provision: selected.checkboxChecked };
+	return { ...endpoint, tool, provision: !resumeOnly && selected.checkboxChecked };
 }

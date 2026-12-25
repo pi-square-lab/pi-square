@@ -160,7 +160,7 @@ export interface DesktopSessionApi {
 		config: DesktopCodingAgentSessionConfig | undefined,
 		kind: DesktopSessionKind,
 		traceContext?: DesktopSessionTraceContext,
-	): Promise<{ sessionId: string; sessionPath: string; cwd?: string; agentProfileId?: string }>;
+	): Promise<{ sessionId: string; sessionPath: string; cwd?: string; agentProfileId?: string; forkDisabled?: true }>;
 	listProjects(): Promise<ProjectInfo[]>;
 	listSessions(cwd: string): Promise<DesktopSessionHistoryInfo[]>;
 	resolveSessionAccess(cwd: string, sessionPath: string): Promise<RuntimeSessionAccess | undefined>;
