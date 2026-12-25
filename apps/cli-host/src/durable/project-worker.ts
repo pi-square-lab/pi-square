@@ -57,6 +57,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	instructions: string;
 	agentMode: "coding" | "work";
 	historyTree?: true;
+	autoCompaction?: true;
 	forks?: DurableForkDirectory;
 	parent: string;
 	planMode: boolean;
@@ -326,6 +327,14 @@ export function projectWorker(
 						const actual = lease.modelBinding.model;
 						const selected = catalog.get(`${actual.provider}/${actual.id}`);
 						if (!selected) return unavailable();
+						const compression =
+							options.autoCompaction && interactive && reason === "turn" && !claim
+								? await host.request("turn.compression", {
+										turnId,
+										revision,
+										modelKey: `${selected.provider}/${selected.id}`,
+									})
+								: undefined;
 						const planning = plan?.isPlanActive();
 						const review = planning && interactions && reviewTool;
 						const questions = !!interactions && reason === "turn" && !claim;
@@ -404,6 +413,7 @@ export function projectWorker(
 						if (claim && (tools.size || !(await host.request("turn.claim", claim)).accepted))
 							throw new Error("Turn not authorized");
 						return {
+							compaction: compression?.budget && { automatic: true, ...compression.budget },
 							isolateInput:
 								!!planning ||
 								!!dynamic ||

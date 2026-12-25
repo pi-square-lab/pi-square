@@ -17,7 +17,7 @@ import {
 	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
 	createCodingAgentRuntimeSessionSelection,
 } from "@tengen/coding-agent/composition";
-import { selectSkillTools } from "@tengen/coding-agent/model-context";
+import { getCompactThreshold, selectSkillTools } from "@tengen/coding-agent/model-context";
 import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
 import { projectControlContract } from "@tengen/coding-agent/session-extensions";
 import { sha256Hex } from "@tengen/remote-control";
@@ -31,6 +31,7 @@ import {
 import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
+import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
 import type { PageAuthority } from "./durable-page-operation.js";
@@ -65,6 +66,7 @@ export function createManagedDesktopProject(
 		desktopText?: {
 			verify(): void;
 			projectFamilies?: true;
+			autoCompaction?: true;
 			productContext?: { instructions?: string; manualChildren?: true };
 			additionalModels?: readonly CliTextOptions["model"][];
 			mcp?: McpGrant;
@@ -177,6 +179,7 @@ export function createManagedDesktopProject(
 			codingInstructions: desktopText?.projectFamilies ? getModePrompt("coding") : undefined,
 			imageCacheRoot: desktopText?.projectFamilies ? imageCacheRoot : undefined,
 			projectFamilies: desktopText?.projectFamilies,
+			autoCompaction: desktopText?.autoCompaction,
 			productContext: desktopText?.productContext,
 			additionalModels: desktopText?.additionalModels,
 			desktopMcp: mcp,
@@ -405,6 +408,31 @@ export function createManagedDesktopProject(
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const handlers: DurableHandlers = { ...interactions, ...dynamic?.handlers };
+			if (desktopText?.autoCompaction)
+				handlers["turn.compressionPolicy"] = (ref, context) => {
+					const { family, connection } = context;
+					const model = models.find((m) => `${m.provider}/${m.id}` === ref.modelKey);
+					if (
+						!model ||
+						!connection ||
+						group.hostConnection(family) !== connection ||
+						ref.revision !== revision ||
+						!isInteractive(family) ||
+						!canAccessDurable(family)
+					)
+						throw new Error("Invalid project compaction binding");
+					desktopText.verify();
+					const settings = getDesktopRuntimeConfigurationService().readCompactionSettings();
+					if (!settings.enabled) return {};
+					// Pi 和产品都在用量严格超过阈值时触发，整数 token 比较须向下取整。
+					const threshold = Math.floor(getCompactThreshold(model.contextWindow, settings));
+					return {
+						budget: {
+							reserveTokens: model.contextWindow - threshold,
+							keepRecentTokens: settings.keepRecentTokens,
+						},
+					};
+				};
 			if (desktopText?.productContext) {
 				const confirm = manual && desktopText.confirmOperation;
 				Object.assign(

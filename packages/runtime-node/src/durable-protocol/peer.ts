@@ -353,6 +353,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"turn.hook",
 				"turn.resolve",
 				"turn.resource",
+				"turn.compression",
+				"turn.compressionPolicy",
 				"model.request",
 			].includes(method) ||
 				(method === "control" && (params as DurableParams<"control">).action === "continue"))
@@ -390,6 +392,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			method === "turn.cancelHook" ||
 			method === "turn.resolve" ||
 			method === "turn.resource" ||
+			method === "turn.compression" ||
+			method === "turn.compressionPolicy" ||
 			method === "model.event" ||
 			method === "model.context" ||
 			method === "session.view" ||

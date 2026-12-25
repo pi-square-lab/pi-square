@@ -287,22 +287,32 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					.slice(0, 32)
 			: [];
 	const models = [model, ...choices].map((m) => `${m.provider}/${m.id}`).join("\n");
-	const grant = choices.length
-		? await dialog.showMessageBox(window, {
-				type: "question",
-				message: mainT("runtime.projectModels"),
-				detail: mainT("runtime.projectModelsScope", { cwd, models, endpoint: baseUrl }),
-				buttons: [
-					mainT("runtime.projectModelsAllow"),
-					mainT("runtime.projectDefaultOnly"),
-					mainT("runtime.cancelManagedProject"),
-				],
-				defaultId: 1,
-				cancelId: 2,
-			})
-		: undefined;
-	if (window.isDestroyed() || (grant && grant.response !== 0 && grant.response !== 1)) return;
-	const additionalModels = grant?.response === 0 ? choices : undefined;
+	const grant =
+		localProject && !mcp
+			? await dialog.showMessageBox(window, {
+					type: "question",
+					message: mainT(choices.length ? "runtime.projectModels" : "runtime.projectCompressionConfirm"),
+					detail: [
+						mainT(choices.length ? "runtime.projectModelsScope" : "runtime.projectDefaultScope", {
+							cwd,
+							models,
+							endpoint: baseUrl,
+						}),
+						mainT("runtime.projectCompressionScope"),
+					].join("\n\n"),
+					checkboxLabel: mainT("runtime.projectCompression"),
+					checkboxChecked: true,
+					buttons: [
+						...(choices.length ? [mainT("runtime.projectModelsAllow")] : []),
+						mainT("runtime.projectDefaultOnly"),
+						mainT("runtime.cancelManagedProject"),
+					],
+					defaultId: choices.length ? 1 : 0,
+					cancelId: choices.length ? 2 : 1,
+				})
+			: undefined;
+	if (window.isDestroyed() || (grant && grant.response !== 0 && !(choices.length && grant.response === 1))) return;
+	const additionalModels = choices.length && grant?.response === 0 ? choices : undefined;
 	const contextGrant =
 		localProject && !mcp
 			? await dialog.showMessageBox(window, {
@@ -404,6 +414,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			desktopText: {
 				verify,
 				projectFamilies: localProject && !mcp ? true : undefined,
+				autoCompaction: grant?.checkboxChecked ? true : undefined,
 				productContext,
 				dynamic,
 				async confirmOperation(detail, signal) {

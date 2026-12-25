@@ -36,7 +36,12 @@ export interface DurableProductLease extends RuntimeSnapshotLease {
 	readonly operationTools?: DurableOperations["tools"];
 	readonly revoked?: AbortSignal;
 	/** 自动压缩只接纳提供摘要策略及明确保留预算的产品代次。 */
-	readonly compaction?: { readonly automatic: boolean; readonly keepRecentTokens: number };
+	readonly compaction?: {
+		readonly automatic: boolean;
+		readonly keepRecentTokens: number;
+		/** 触发摘要的预留空间，不改变回答的输出上限。 */
+		readonly reserveTokens?: number;
+	};
 	/** 受管插件仍走原帧。只把最终物理派发换成已绑定的 Host 调用。 */
 	invokeOperation?(
 		tool: RuntimeToolDefinition,

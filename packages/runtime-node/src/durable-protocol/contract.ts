@@ -57,7 +57,10 @@ const material = object({
 	activate: Type.Optional(Type.Array(id, { maxItems: 16, uniqueItems: true })),
 });
 const toolTurn = { turnId, revision: id };
-const bindTools = object({ ...toolTurn, modelKey: id });
+const modelTurn = object({ ...toolTurn, modelKey: id });
+const compression = object({
+	budget: Type.Optional(object({ reserveTokens: position, keepRecentTokens: position })),
+});
 const releaseTools = object(toolTurn);
 const childRequest = object({
 	...toolTurn,
@@ -262,8 +265,10 @@ export const methods = {
 	"turn.cancelHook": route("worker", "host", object(submit), accepted),
 	"turn.resource": route("worker", "host", resource, material),
 	"turn.resolve": route("host", "control", resource, material),
-	"tools.bind": route("worker", "host", bindTools, toolCatalog),
-	"tools.acquire": route("host", "control", bindTools, toolCatalog),
+	"turn.compression": route("worker", "host", modelTurn, compression),
+	"turn.compressionPolicy": route("host", "control", modelTurn, compression),
+	"tools.bind": route("worker", "host", modelTurn, toolCatalog),
+	"tools.acquire": route("host", "control", modelTurn, toolCatalog),
 	"tools.release": route("worker", "host", releaseTools, accepted),
 	"tools.retire": route("host", "control", releaseTools, accepted),
 	"tools.invoke": route("host", "control", invokeTool, invoked),

@@ -254,6 +254,7 @@ const descriptor = z
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
+		autoCompaction: z.literal(true).optional(),
 		productDigest: z
 			.string()
 			.regex(/^[a-f0-9]{64}$/)
@@ -316,6 +317,7 @@ const descriptor = z
 	.refine(
 		(d) =>
 			d.maxTokens < d.contextWindow &&
+			(!d.autoCompaction || !!d.projectFamilies) &&
 			(!d.completionApi || !!d.projectFamilies) &&
 			(!d.reasoning || !!d.projectFamilies) &&
 			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
@@ -406,6 +408,7 @@ export function textBinding(
 		readonly productContext?: z.infer<typeof productContextSchema>;
 		readonly additionalModels?: readonly Model<Api>[];
 		readonly projectFamilies?: true;
+		readonly autoCompaction?: true;
 		readonly desktopMcp?: McpGrant;
 		readonly desktopWorkspace?: {
 			provision: boolean;
@@ -648,6 +651,7 @@ export function textBinding(
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
 		desktopText: desktopInstructions ? true : undefined,
 		projectFamilies: options.projectFamilies,
+		autoCompaction: options.autoCompaction,
 		codingDigest: codingInstructions && digest(codingInstructions),
 		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
 		additionalModels,
@@ -871,6 +875,7 @@ function project(d: z.infer<typeof descriptor>) {
 		...(d.remoteTarget && { remoteTarget: d.remoteTarget, families: d.families }),
 		...(d.knowledgeDigest && { knowledgeDigest: d.knowledgeDigest }),
 		...(d.desktopText && { desktopText: true as const }),
+		...(d.autoCompaction && { autoCompaction: true as const }),
 		...(d.projectFamilies && {
 			projectFamilies: true as const,
 			codingDigest: d.codingDigest,

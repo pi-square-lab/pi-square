@@ -319,6 +319,13 @@ async function serve(
 				handlers: {
 					...handlers,
 					...children?.handlers,
+					...(text?.autoCompaction &&
+						projectMode(text, session.family)?.historyTree && {
+							"turn.compression": (ref, context) => {
+								if (ref.revision !== session.revision) throw new Error("Unbound compaction policy");
+								return control.request("turn.compressionPolicy", ref, { deadline: context.deadline });
+							},
+						}),
 					...interactions,
 					...(!knowledge && turn?.handlers),
 					...resources,

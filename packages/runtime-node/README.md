@@ -84,7 +84,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 受管业务连接在 `open` 前还要求 Worker 声明 `session.compact`、`session.summarize` 和 `session.cancelWait`。`session.compact` 调用原会话的手动压缩，不复用 `session.command` 的入队 `compact`；`session.summarize` 只摘要调用方提供的 `records` 与可选 `previousSummary`，不追加历史。两者可传最多 65536 码元的 `customInstructions`，手动请求和两种回执仍受 128 KiB 单帧限制。策略与模型由后端授权，缺少能力或策略失败不回退。
 
-代理在操作在途时报告忙碌，结束后同步 Worker 视图。`abortCompaction()` 和摘要 `signal` 仅按原请求 ID 通知取消，不中止其他 Turn 或队列屏障；仍须等待原请求终态，不从取消通知推断是否提交。自动压缩开关只读，不提供远程同步写入。见[代理与 Worker 回环测试](test/durable-session.test.ts)。
+代理在操作在途时报告忙碌，结束后同步 Worker 视图。`abortCompaction()` 和摘要 `signal` 仅按原请求 ID 通知取消，不中止其他 Turn 或队列屏障；仍须等待原请求终态，不从取消通知推断是否提交。自动压缩开关只读，不提供远程同步写入。受信窗口可在当轮通过 Worker → Host 的 `turn.compression`、Host → Control 的 `turn.compressionPolicy` 获取一次策略。请求限定为轮次、修订与模型键；无 `budget` 表示本轮禁用，否则带非负整数 `reserveTokens` 和 `keepRecentTokens`，不接受旧请求键重放。见[代理与 Worker 回环测试](test/durable-session.test.ts)。
 
 仅新隔离会话的受信 Worker 装配显式声明顶层 `historyTree: true` 时，`session.view` 才会标识可写历史树。`session.command` 的 `history` 子命令只转发 `navigateForEdit`、`switchBranch`、`deleteMessage`、`replaceLastUserMessage` 和 `appendBranchSummary`，不允许指定会话、文件或执行器。分支摘要正文最多 65536 码元，整个请求仍限 128 KiB。代理与 Worker 分别检查当前能力和忙碌状态；Worker 在调用前复核可见文档修订，后端仍须对最终提交作互斥检查。有待发消息时拒绝更改，过期视图先刷新并返回 `session_busy`，不自动重试。提交后再读取活动叶和完整父边，Worker 通知失败时也核实当前视图并保留失败，不将独立 Fork 当成原地编辑。握手不变，旧视图、未声明的会话或已撤销的句柄不可发起这些更改。见[三进程合同](test/durable-lease.test.ts)与[协议及分页测试](src/durable-session/view.test.ts)。
 

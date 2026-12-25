@@ -20,6 +20,7 @@ import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import { getModePrompt } from "../agent-modes/index.js";
+import { updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
 import { BatchTaskService } from "../batch-tasks/batch-task-service.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
@@ -108,6 +109,7 @@ const external = vi.hoisted(() => ({
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
+	compaction: undefined as boolean | undefined,
 	children: undefined as { approve: boolean; prompts: string[] } | undefined,
 	mcp: false,
 	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
@@ -140,7 +142,21 @@ vi.mock("electron", () => ({
 	powerMonitor: { on() {} },
 	dialog: {
 		showOpenDialog: async () => ({ filePaths: [external.cwd] }),
-		showMessageBox: async (_window: unknown, options: { message: string; detail: string; signal?: AbortSignal }) => {
+		showMessageBox: async (
+			_window: unknown,
+			options: {
+				message: string;
+				detail: string;
+				signal?: AbortSignal;
+				checkboxLabel?: string;
+				checkboxChecked?: boolean;
+			},
+		) => {
+			if (options.checkboxLabel === "runtime.projectCompression") {
+				expect(options.checkboxChecked).toBe(true);
+				expect(options.detail).toContain("runtime.projectCompressionScope");
+				return { response: external.confirm, checkboxChecked: external.compaction ?? options.checkboxChecked };
+			}
 			if (options.message === "runtime.projectContextConfirm")
 				return { response: external.productContext, checkboxChecked: !!external.children };
 			if (external.children && options.message === "runtime.projectOperation") {
@@ -170,7 +186,6 @@ vi.mock("electron", () => ({
 				if (options.message === "runtime.confirmManagedProject") return { response: 2, checkboxChecked: false };
 				if (options.message === "runtime.workspaceTools")
 					return { response: external.workspace.edit ? 2 : 0, checkboxChecked: external.workspace.provision };
-				if (options.message === "runtime.projectModels") return { response: 0 };
 			}
 			const automation = options.message === "runtime.automationConfirm";
 			if (automation) external.prompts.push(options.detail);
@@ -335,7 +350,7 @@ async function fixture(name: string, replies = new Map<number, string>(), api?: 
 		return { runtime, service: new DesktopConversationService(runtime), scheduler };
 	}
 	const config = { cwd, scenario: "project" as const, executionMode: "sandbox" as const };
-	return { ...server, config, kernel, directory, open, lease, tools, receipts, recovery };
+	return { ...server, config, kernel, directory, open, lease, tools, replies, receipts, recovery };
 }
 const input = (text: string) =>
 	parsePromptRequest({ messageId: `user-${text}`, text, modelKey: "local/offline", streamingBehavior: "followUp" });
@@ -1154,7 +1169,7 @@ async function projectWindow(
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
-	const { config, model, calls, tools, held, partial, reviews, disconnected } = await fixture(
+	const { config, model, calls, tools, held, partial, reviews, replies, disconnected } = await fixture(
 		`project-${label}`,
 		reasoning
 			? new Map([
@@ -1279,6 +1294,7 @@ async function projectWindow(
 		partial,
 		cwd,
 		reviews,
+		replies,
 		disconnected,
 		resourcesPath,
 	};
@@ -1327,6 +1343,54 @@ it.each(["text", "files", "plugin"] as const)(
 	},
 	30000,
 );
+
+it("本机项目默认勾选自动压缩，按当轮模型和桌面设置触发，取消勾选重开仍可手动压缩", async () => {
+	const { open, calls, replies } = await projectWindow("edit", "auto-summary");
+	for (const n of [3, 7])
+		replies.set(
+			n,
+			`Project summary ${n}: retain the approved requirements and use the current model for the next response.`,
+		);
+	const configure = (enabled: boolean) =>
+		updateAgentSettingsDocument((settings) => {
+			settings.compaction = { enabled, reserveTokens: 36000, minFreePercent: 99, keepRecentTokens: 0 };
+		});
+	onTestFinished(() => {
+		external.compaction = undefined;
+		updateAgentSettingsDocument((settings) => {
+			delete settings.compaction;
+		});
+	});
+	configure(false);
+	const first = await open();
+	await first.send(input("early-design"));
+	const long = (key: string) => ({ ...input(key), modelKey: "local/alternate", text: `${key} ${"x".repeat(1800)}` });
+	await first.send(long("disabled"));
+	expect(calls).toHaveLength(2);
+	configure(true);
+	await first.send(long("current-question"));
+	expect(calls).toHaveLength(4);
+	expect(JSON.parse(calls[2]).model).toBe("alternate");
+	expect(calls[2]).toContain("early-design");
+	expect(calls[2]).not.toContain("current-question");
+	expect(calls[3]).toContain("Project summary 3");
+	expect(calls[3]).toContain("current-question");
+	expect(calls[3]).not.toContain("early-design");
+	configure(false);
+	await first.send(long("disabled-again"));
+	expect(calls).toHaveLength(5);
+	configure(true);
+	await first.runtime.close();
+	external.compaction = false;
+	const next = await open(first.sessionPath);
+	await next.send(long("no-grant"));
+	expect(calls).toHaveLength(6);
+	expect(calls[5]).toContain("Project summary 3");
+	expect(next.runtime.getFullHistory(next.sessionId).filter((row) => row.type === "compaction")).toHaveLength(1);
+	const manual = await next.runtime.compactSessionContext(next.sessionId);
+	expect(manual.summary).toContain("Project summary 7");
+	expect(calls).toHaveLength(7);
+}, 45000);
 
 it("项目上下文须另行批准；目标从空会话启动、自动续跑、暂停、重开、恢复和完成", async () => {
 	const { open, choose, cwd, calls, held, tools } = await projectWindow("text", "goal");

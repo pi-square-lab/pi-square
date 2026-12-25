@@ -304,6 +304,45 @@ it("一次性审批绑定 Host 核实的参数预览，不能换参、删减或�
 	).rejects.toMatchObject({ code: "invalid" });
 });
 
+it("自动压缩预算按轮重新查询，拒绝错向、负数及排空后的请求", async () => {
+	const [a, b] = createDurableLoopback();
+	const [c, d] = createDurableLoopback();
+	let reserveTokens = 120;
+	const control = createDurablePeer({
+		...trusted,
+		role: "control",
+		peer: "host",
+		transport: a,
+		handlers: { "turn.compressionPolicy": () => ({ budget: { reserveTokens, keepRecentTokens: 0 } }) },
+	});
+	const host = createDurablePeer({ ...trusted, role: "host", peer: "control", transport: b });
+	const relay = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: c,
+		handlers: { "turn.compression": (ref) => host.request("turn.compressionPolicy", ref) },
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: d });
+	onTestFinished(() => {
+		control.close();
+		relay.close();
+	});
+	await Promise.all([host.connect(), worker.connect()]);
+	const ref = { turnId: "pi:turn:1", modelKey: "local/offline", revision: "r" };
+	expect((await worker.request("turn.compression", ref)).budget?.reserveTokens).toBe(120);
+	reserveTokens = 0;
+	expect((await worker.request("turn.compression", ref)).budget?.reserveTokens).toBe(0);
+	await expect(worker.request("turn.compressionPolicy", ref)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("turn.compression", { ...ref, turnId: "other" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	reserveTokens = -1;
+	await expect(host.request("turn.compressionPolicy", ref)).rejects.toMatchObject({ code: "invalid" });
+	await control.request("drain", {});
+	await expect(host.request("turn.compressionPolicy", ref)).rejects.toMatchObject({ code: "not_ready" });
+});
+
 it("单轮授权只允许 Host 复核，不能重放成功、添加权限或排空后领取", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

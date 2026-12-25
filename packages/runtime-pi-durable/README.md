@@ -69,6 +69,8 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 ### M4-A 新隔离族
 
+- `DurableProductLease.compaction.reserveTokens` 只用于自动摘要阈值，省略时沿用 `snapshot.reservedOutputTokens`，不改变模型回答上限。显式预算还需 `automatic` 及 `contextSummaryStrategy`，由原 Pi Generation 在超出阈值或上下文溢出时选择切点，`keepRecentTokens` 控制保留尾部，不启动后台预取。
+
 - 仅受信产品组合根新建时可提供 `internalInput.resolve()`，由 Worker 调用 `DurableAssembly.startInternalInput()`。来源只读返回 `{source:"goal",id,text}`，不可重入当前事务。原 Owner 的 `internalInput: 1` 要与装配双向匹配，新旧族不能互换。内部 `tengen.internal` v1 与用户提交共用一个 Pi Inbox、回执及产品租约，只在可立即放置时准入；返回表示提交完成，不表示整轮执行成功。同 ID、同正文不重投；显式恢复需另发新 ID。普通 `continue()` 仍只恢复原失败轮次。
 - 仅新族将上述输入和 Pi `onYield` 续跑保留为无正文、无用户角色的透明树锚点；模型上下文仍按分支选取原始消息。用户同文或同名 metadata 不改变来源。原生续跑仍在同一 Run 内，Pi 会清零轮次计数；产品须在 `continuationPolicy.collect` 对每次可续跑回答核对预算、进展及当前授权，不得等 `turn.completed` 或把审计当成已提交事实。
 

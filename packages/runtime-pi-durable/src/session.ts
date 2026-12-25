@@ -120,7 +120,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 									(this.compaction.automatic ?? budget.automatic),
 							),
 							keepRecentTokens: budget?.keepRecentTokens ?? 1,
-							reserveTokens: lease?.snapshot.reservedOutputTokens ?? 0,
+							reserveTokens: budget?.reserveTokens ?? lease?.snapshot.reservedOutputTokens ?? 0,
 							backgroundTokens: 0,
 						},
 					};

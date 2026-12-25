@@ -285,6 +285,7 @@ export function createManagedWorker(
 					model,
 					agentMode: project?.mode ?? "work",
 					historyTree: project?.historyTree,
+					autoCompaction: project?.historyTree && text.autoCompaction,
 					planMode: !!text.productDigest && !!project?.planMode,
 					childStream: manual && project?.historyTree ? (ticket) => transport.bind(host, ticket) : undefined,
 					productContext:
