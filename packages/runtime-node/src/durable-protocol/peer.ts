@@ -334,6 +334,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"approval.request",
 				"interaction",
 				"session.command",
+				"session.preview",
 				"session.extension",
 				"session.startInternalInput",
 				"session.compact",
@@ -402,6 +403,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			method === "model.event" ||
 			method === "model.context" ||
 			method === "session.view" ||
+			method === "session.preview" ||
 			method === "session.cancelWait"
 		);
 	}

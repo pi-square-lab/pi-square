@@ -124,6 +124,41 @@ const questionResult = object({
 });
 const questionCancel = object({ questionId: id });
 const jsonObject = Type.Record(Type.String(), json);
+// Worker 只交付历史投影，不允许用其他 DTO 冒充消息或将隐藏的模型上下文当预览。
+const previewRow = Type.Union([
+	Type.Object({
+		type: Type.Literal("message"),
+		message: Type.Object({
+			role: Type.Union([Type.Literal("user"), Type.Literal("assistant"), Type.Literal("toolResult")]),
+			timestamp: Type.Number(),
+			content: Type.Union([Type.String(), Type.Array(jsonObject)]),
+		}),
+	}),
+	Type.Object({
+		type: Type.Literal("compaction"),
+		summary: Type.String(),
+		tokensBefore: Type.Number(),
+		timestamp: Type.String(),
+	}),
+	Type.Object({ type: Type.Literal("error"), message: Type.String(), timestamp: Type.String() }),
+	Type.Object({ type: Type.Literal("assistant_turn_timing"), timing: jsonObject, timestamp: Type.String() }),
+	Type.Object({
+		type: Type.Literal("tool_timing"),
+		toolCallId: id,
+		toolName: id,
+		phases: Type.Array(jsonObject),
+		timestamp: Type.String(),
+	}),
+	Type.Object({ type: Type.Literal("turn_file_changes"), changes: jsonObject, timestamp: Type.String() }),
+	Type.Object({ type: Type.Literal("turn_file_change_state"), state: jsonObject, timestamp: Type.String() }),
+	Type.Object({ type: Type.Literal("custom_marker"), customType: id, timestamp: Type.String() }),
+	Type.Object({ type: Type.Literal("prompt_ref_marker"), promptRef: jsonObject, timestamp: Type.String() }),
+	Type.Object({
+		type: Type.Literal("prompt_attachments_marker"),
+		attachments: Type.Array(jsonObject),
+		timestamp: Type.String(),
+	}),
+]);
 const toolCatalog = object({
 	tools: Type.Array(
 		object({
@@ -248,6 +283,12 @@ export const methods = {
 		"worker",
 		object({ records: Type.Array(contextRecord), previousSummary: Type.Optional(Type.String()), customInstructions }),
 		object(summary),
+	),
+	"session.preview": route(
+		"control",
+		"worker",
+		object({ sessionId: id, tail: Type.Integer({ minimum: 1, maximum: 128 }) }),
+		object({ sessionId: id, entries: Type.Array(jsonObject, { maxItems: 128 }) }),
 	),
 	"session.view": route(
 		"control",
@@ -616,6 +657,14 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 		return (
 			fields.checkpoint !== undefined &&
 			fields.accepted === (fields.checkpoint === "requested" || fields.checkpoint === "already_requested")
+		);
+	}
+	if (method === "session.preview") {
+		const { entries } = reply as DurableReply<"session.preview">;
+		return (
+			typeof params.tail === "number" &&
+			entries.length <= params.tail &&
+			entries.every((row) => Value.Check(previewRow, row) && Buffer.byteLength(JSON.stringify(row)) <= 256 * 1024)
 		);
 	}
 	if (method === "open") return fields.extensions === params.extensions;

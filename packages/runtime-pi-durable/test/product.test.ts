@@ -757,7 +757,7 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 });
 
 it.each([false, true])("编辑后 Fork 只保留所选回合的逻辑前缀和压缩边界（取旧支 %s）", async (original) => {
-	const { host, session, calls, directory } = await create(
+	const run = await create(
 		(n) => answer(`answer-${n}`, undefined, {}, 100 + n),
 		() => ({
 			contextSummaryStrategy: {
@@ -768,6 +768,7 @@ it.each([false, true])("编辑后 Fork 只保留所选回合的逻辑前缀和�
 		}),
 		{ historyTree: true },
 	);
+	const { host, session, calls, directory } = run;
 	const root = session.sessionPath!;
 	await session.prompt("common");
 	const common = session.readDocument().entries[0].id;
@@ -791,7 +792,17 @@ it.each([false, true])("编辑后 Fork 只保留所选回合的逻辑前缀和�
 	expect(text).toBe(original ? "old-version" : "new-version");
 	expect(session.readDocument()).toEqual(before);
 	await session.prompt("parent-after");
+	const parentView = session.readDocument();
+	const reader = run.assembly.readInactiveDocument!;
+	await expect(reader("unknown")).rejects.toThrow(/preview member/);
+	await expect(reader(sessionId)).rejects.toThrow(/Inactive branch/);
+	await writeFile(path, "occupied", { flag: "wx" });
+	await expect(reader("branch")).rejects.toThrow(/Conflicting Durable fork path/);
+	await rm(path);
+	const online = await reader("branch");
+	expect(session.readDocument()).toEqual(parentView);
 	await host.disposeSession(sessionId);
+	await expect(reader("branch")).rejects.toThrow(/closed/);
 	const route = { resolve: () => ({ familyId: sessionId, familyPath: root }) };
 	const preview = await readDurableHistoryWindow(directory, "branch", path, { forks: route });
 	expect(preview.entries).toContainEqual(
@@ -803,6 +814,7 @@ it.each([false, true])("编辑后 Fork 只保留所选回合的逻辑前缀和�
 		host.createConversation({ sessionId: "branch", sessionPath: path, cwd: directory, executionMode: "sandbox" });
 	const child = await open();
 	expect(child.readHistory()).toEqual(preview.entries);
+	expect(child.readDocument()).toEqual(online);
 	expect(child.readDocument().identity.parentEntryId).toBe(selected);
 	expect(JSON.stringify(child.readDocument())).not.toMatch(/other-branch-label|parent-only|late-parent-title/);
 	await expect(child.prompt({ text: "collision", messageId: original ? "old-id" : "new-id" })).rejects.toThrow(

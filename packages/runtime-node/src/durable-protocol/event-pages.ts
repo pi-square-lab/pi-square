@@ -23,7 +23,8 @@ export function planRequest(method: string) {
 }
 
 export function pagedReply(frame: RequestFrame) {
-	if (planRequest(frame.method) || frame.method === "session.extension") return true;
+	if (planRequest(frame.method) || frame.method === "session.extension" || frame.method === "session.preview")
+		return true;
 	const kind = commandKind(frame);
 	if (kind === "history") {
 		// 编辑回填的原文与此前入队的长消息同源；其他历史操作仍只允许单帧回执。

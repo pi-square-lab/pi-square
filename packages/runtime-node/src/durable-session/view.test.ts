@@ -38,7 +38,11 @@ function message(index: number, content = `正文 ${index}`) {
 	};
 }
 
-async function connect(handlers: DurableHandlers, declared?: DurableSessionExtensions) {
+async function connect(
+	handlers: DurableHandlers,
+	declared?: DurableSessionExtensions,
+	canPreview?: (id: string, root: string) => boolean,
+) {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({
 		...scope,
@@ -48,7 +52,7 @@ async function connect(handlers: DurableHandlers, declared?: DurableSessionExten
 		onEvent: (event) => ports.onEvent(event),
 		onGap: () => ports.onGap(),
 	});
-	const ports = remotePorts(scope, control, () => true, true, declared);
+	const ports = remotePorts(scope, control, () => true, true, declared, canPreview);
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "control", transport: b, handlers });
 	onTestFinished(() => {
 		control.close();
@@ -227,6 +231,7 @@ async function fixture(
 	rejectFirstRelease = false,
 	initial = Array.from({ length: 5000 }, (_, i) => message(i)),
 	historyTree = false,
+	preview?: { read(id: string): Promise<ConversationDocument>; allowed(): boolean },
 ) {
 	const source = await connect({
 		open: () => ({ sessionId: "s", position: 0 }),
@@ -260,7 +265,8 @@ async function fixture(
 			return {
 				...source.session,
 				...(historyTree && { historyTree: true as const }),
-				familyRows: () => [row],
+				familyRows: () => (preview ? [row, { ...row, id: "child", path: "branch" }] : [row]),
+				...(preview && { readInactiveDocument: preview.read }),
 				conversationView: { readDocument: () => document },
 				executionController: { ...source.session.executionController, isBusy: () => busy },
 				queueController: {
@@ -288,17 +294,21 @@ async function fixture(
 		},
 	};
 	const { handlers, release } = workerPorts(scope, backend, () => true);
-	const linked = await connect({
-		...handlers,
-		async "session.release"() {
-			if (rejectFirstRelease) {
-				rejectFirstRelease = false;
-				return { accepted: false };
-			}
-			await release();
-			return { accepted: true };
+	const linked = await connect(
+		{
+			...handlers,
+			async "session.release"() {
+				if (rejectFirstRelease) {
+					rejectFirstRelease = false;
+					return { accepted: false };
+				}
+				await release();
+				return { accepted: true };
+			},
 		},
-	});
+		undefined,
+		preview?.allowed,
+	);
 	onTestFinished(release);
 	reads = 0;
 	return {
@@ -346,7 +356,16 @@ it("未声明历史树时 Worker 拒绝绕过代理的请求，命令不能附�
 		role: "worker",
 		peer: "control",
 		transport: b,
-		handlers: { "session.command": () => ({ value: { leafId: null } }) },
+		handlers: {
+			"session.command": () => ({ value: { leafId: null } }),
+			"session.preview": ({ sessionId }) => ({
+				sessionId: sessionId === "wrong" ? "other" : sessionId,
+				entries:
+					sessionId === "wrong"
+						? []
+						: [{ type: "message", message: { role: "system", timestamp: 1, content: "private" } }],
+			}),
+		},
 	});
 	onTestFinished(() => {
 		client.close();
@@ -354,12 +373,55 @@ it("未声明历史树时 Worker 拒绝绕过代理的请求，命令不能附�
 	});
 	await client.connect();
 	await expect(client.request("session.command", cmd)).rejects.toMatchObject({ code: "invalid", source: "worker" });
+	for (const sessionId of ["wrong", "system"])
+		await expect(client.request("session.preview", { sessionId, tail: 1 })).rejects.toMatchObject({
+			code: "invalid",
+			source: "worker",
+		});
 });
 
 it("分叉回执必须属于刚登记的子会话，不能把根或未知路径交给窗口", async () => {
 	const { session } = await fixture(false, [message(0)]);
 	for (const path of [row.path, "unverified.branch"])
 		await expect(session.historyController.forkSession(path)).rejects.toThrow(/fork/i);
+});
+
+it("同族尾页按需分片，过大不交付残页，撤权后不返回迟到内容", async () => {
+	let allowed = true;
+	let text = "文".repeat(50000);
+	let owner = "child";
+	const { ports, control, session } = await fixture(false, [message(0)], true, {
+		allowed: () => allowed,
+		async read() {
+			const entries = [message(0, "not requested"), message(1, text)];
+			if (text === "revoked") allowed = false;
+			return {
+				...empty,
+				identity: { sessionId: owner, cwd: scope.cwd, agentId: scope.agentId, createdAt: 1 },
+				entries,
+				activeLeafId: "entry-1",
+			};
+		},
+	});
+	const family = ports.activeFamily()!;
+	const read = () => family.preview("child", 1);
+	await expect(family.preview("other", 1)).rejects.toThrow();
+	await expect(control.request("session.preview", { sessionId: "child", tail: 129 })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	await expect(
+		control.request("session.preview", { sessionId: "child", tail: 1 }, { requestId: "old" }),
+	).rejects.toMatchObject({ code: "invalid" });
+	expect(await read()).toMatchObject([{ message: { content: text } }]);
+	text = "文".repeat(100000);
+	expect(await family.preview("child", 2)).toEqual([]);
+	owner = "other";
+	await expect(read()).rejects.toThrow();
+	owner = "child";
+	text = "revoked";
+	await expect(read()).rejects.toThrow("Inactive branch unavailable");
+	expect(session.historyReader.readHistory()).toHaveLength(1);
+	expect(family.canHandoff()).toBe(true);
 });
 
 it("同族交锁不能抢在命令回执、流式输出或待发消息之前", async () => {

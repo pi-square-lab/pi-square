@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { BACKGROUND_CONTEXT as ctx, withAbortSignal } from "@earendil-works/chord/context";
 import {
 	type CommitObservation,
@@ -30,12 +31,13 @@ import { observeOperation, subscribeOperation } from "./operation.js";
 import { ProductParticipants } from "./participants.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
 import { turnBinding } from "./product.js";
-import { type Projection, turn } from "./projection.js";
+import { type Projection, submissions, turn } from "./projection.js";
 import { Queue } from "./queue.js";
 import { finishClear } from "./queue-commands.js";
 import { forceStop } from "./queue-control.js";
 import { preflight, restoreProjection, verifyRecovery } from "./recovery.js";
-import { ownershipRows } from "./storage/offline.js";
+import { checkBranchPath } from "./storage/lease.js";
+import { type DurableSessionInfo, ownershipRows } from "./storage/offline.js";
 import { sessionRegistry } from "./tool.js";
 
 export class DurableSession implements RuntimeSessionTurnControl {
@@ -215,6 +217,33 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			if (!recover.parked.some((item) => !item.completed)) await this.wait(recover.id);
 		}
 		return rows;
+	}
+
+	/** 同族只有当前 Conversation 可写。非活动成员和它继承的物理前缀在本次租约内不可变。 */
+	async readInactiveDocument(row: DurableSessionInfo) {
+		this.assertOpen();
+		const { storage, forks, binding, harness } = this;
+		if (!storage || !forks || !binding.historyTree || row.familyPath !== this.path || row.id === binding.sessionId)
+			throw new Error("Inactive branch unavailable");
+		const root = await harness.snapshot(owner, ROOT_CONVERSATION_ID, ctx);
+		if (root?.sessionId !== row.familyId) throw new Error("Unverified family root");
+		const link = root.forks?.find((item) => item.sessionId === row.id && item.path === row.path);
+		if (row.id === row.familyId) {
+			if (row.path !== this.path || !this.branchPath) throw new Error("Unverified root path");
+		} else {
+			const route = forks.resolve(row.id, row.path);
+			if (!link || route?.familyId !== row.familyId || route.familyPath !== this.path)
+				throw new Error("Unverified branch path");
+			await checkBranchPath(dirname(dirname(this.path)), row.path);
+		}
+		const selected = link?.id ?? ROOT_CONVERSATION_ID;
+		if (selected !== row.conversationId || selected === this.root.id) throw new Error("Unverified preview owner");
+		const conversation = await harness.conversation(selected, ctx);
+		if (!conversation) throw new Error("Missing preview conversation");
+		const records = await submissions(storage, selected, link?.at);
+		const projection = await restoreProjection(harness, conversation, records, row.id, binding);
+		this.assertOpen();
+		return projection.document;
 	}
 
 	private currentModelKey(): string {

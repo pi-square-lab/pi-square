@@ -1,5 +1,6 @@
 import type { StreamFunction } from "@tengen/ai";
 import type {
+	ConversationDocument,
 	RuntimeHostSessionAssembly,
 	RuntimeModelRuntime,
 	RuntimeResources,
@@ -70,6 +71,7 @@ export interface DurableAssembly extends RuntimeHostSessionAssembly {
 	readonly historyTree?: true;
 	startInternalInput?(): Promise<void>;
 	familyRows(): readonly DurableSessionInfo[];
+	readInactiveDocument?(id: string): Promise<ConversationDocument>;
 }
 
 export function assemble(
@@ -88,6 +90,14 @@ export function assemble(
 	return {
 		...(binding.historyTree && { historyTree: true as const }),
 		...(binding.internalInput && { startInternalInput: () => session.startInternalInput() }),
+		...(session.forks &&
+			binding.historyTree && {
+				async readInactiveDocument(id: string) {
+					const row = rows.find((item) => item.id === id);
+					if (!row || pendingForks) throw new Error("Unverified preview member");
+					return session.readInactiveDocument(row);
+				},
+			}),
 		familyRows() {
 			session.assertOpen();
 			// 提交和回执之间不能拿旧目录作跨族冲突裁决。非活动项只提供已核实的归属。

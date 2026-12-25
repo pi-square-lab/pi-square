@@ -79,6 +79,8 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 - `DurableOperations.tools[].acceptanceOnly` 表示成功只确认 Host 受理，不代表物理效果完成。该语义计入产品指纹；已提交结果保留原 `taskId`。受理后中断的对账结果包含 `acceptance` 引用，控制端须另查原物理收据并经用户确认，不能凭票据文字解锁或补写历史。
 
+- 仅同时提供 `historyTree` 和可信 `forks` 的装配支持 `readInactiveDocument(id)`。由持锁 Worker 在已登记的同库成员内重建原提交投影，不创建第二个写者或执行资源。非活动树仍需全量重放，完整投影留在 Worker，控制端只取预览尾页。
+
 ## 验证
 
 在仓库根目录，使用锁定的 Node 和 pnpm：

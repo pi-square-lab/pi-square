@@ -2707,6 +2707,10 @@ it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待�
 	await runtime.navigateForEdit(parent, row.entryId);
 	await first.send(input("parent-alternate"));
 	const { path } = await runtime.forkSession(parent, row.entryId);
+	const preview = await runtime.readManagedPreview(path);
+	expect(preview[0]).toMatchObject({ entryId: row.entryId, attachments: [ref] });
+	expect(JSON.stringify(preview)).not.toMatch(/parent-after|parent-alternate/);
+	expect(calls).toHaveLength(3);
 	const retired: string[] = [];
 	const switchTo = (sessionPath: string) =>
 		service.createSession({ ...first.config, sessionPath }, "conversation", "interactive", undefined, async (id) => {
@@ -2739,6 +2743,11 @@ it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待�
 	const running = send("hold");
 	try {
 		await expect.poll(() => calls.length).toBe(5);
+		const rootPreview = JSON.stringify(await runtime.readManagedPreview(first.sessionPath));
+		expect(rootPreview).toContain("parent-alternate");
+		expect(rootPreview).not.toMatch(/child-only|original-prompt|parent-after/);
+		expect(calls).toHaveLength(5);
+		expect(retired).toEqual([parent]);
 		await expect(switchTo(first.sessionPath)).rejects.toMatchObject({ code: "SESSION_BUSY" });
 		const queued = await send("queued");
 		if (!queued.queueItemId) throw new Error("Missing queued input");
@@ -2761,8 +2770,11 @@ it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待�
 	await first.send(input("parent-return"));
 	expect(calls[5]).toContain("parent-alternate");
 	expect(calls[5]).not.toMatch(/child-only|original-prompt/);
+	const online = await runtime.readManagedPreview(path);
+	expect(JSON.stringify(online)).toContain("child-only");
+	await expect(runtime.readManagedHistory(path)).rejects.toThrow(/Inactive branch/);
 	await runtime.disposeSession(parent);
-	expect(JSON.stringify(await runtime.readManagedPreview(path))).toContain("child-only");
+	expect(await runtime.readManagedPreview(path)).toEqual(online);
 	expect(JSON.stringify(await runtime.readManagedHistory(path))).not.toMatch(/parent-after|parent-return/);
 	const branch = (await runtime.listManagedSearchSessions(cwd)).find((item) => item.path === path);
 	expect(branch).toMatchObject({

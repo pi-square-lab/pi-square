@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type {
+	HistoryEntry,
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionBackend,
 	RuntimeSessionInputQueueMode,
@@ -12,7 +13,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import { sessionBusyError } from "@tengen/runtime-core/kernel";
 import type { SessionExtensionEndpointToken } from "@tengen/runtime-core/session-extensions";
-import { projectHistoryTail } from "../durable-catalog/history-tail.js";
+import { checkHistoryTail, projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
 import {
 	type DurableEvent,
@@ -34,6 +35,7 @@ export function remotePorts(
 	isCurrent: () => boolean = () => true,
 	retainOwnership = false,
 	declared?: DurableSessionExtensions,
+	canPreview?: (id: string, root: string) => boolean,
 ) {
 	const extensions = captureExtensions(declared);
 	let delivered = 0;
@@ -536,6 +538,29 @@ export function remotePorts(
 				return !view.busy && !view.turnId && !view.queue.entries.length && !view.compaction?.isCompacting;
 			},
 			...(retainOwnership && { available }),
+			async preview(id: string, tail: number) {
+				checkHistoryTail(tail);
+				if (id === scope.family) return projectHistoryTail(current().document, tail);
+				const check = () => {
+					const view = current();
+					const activeRow = view.rows?.find((r) => r.id === scope.family);
+					const target = view.rows?.find((r) => r.id === id);
+					if (
+						!view.historyTree ||
+						!activeRow ||
+						!target ||
+						target.familyId !== activeRow.familyId ||
+						target.familyPath !== activeRow.familyPath ||
+						!canPreview?.(id, target.familyId)
+					)
+						throw new Error("Inactive branch unavailable");
+					return target.path;
+				};
+				const path = check();
+				const reply = await peer.request("session.preview", { sessionId: id, tail });
+				if (check() !== path) throw new Error("Retired preview");
+				return reply.entries as HistoryEntry[];
+			},
 			read(id: string, tail?: number) {
 				if (id !== scope.family) throw new Error("Inactive branch history unavailable");
 				const document = current().document;

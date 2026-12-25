@@ -1,11 +1,13 @@
 import { getModelReasoningPreset } from "@tengen/ai";
 import type {
+	ConversationDocument,
 	RuntimeContextSummaryResult,
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionBackend,
 	RuntimeSessionContextController,
 } from "@tengen/runtime-core";
-import { KERNEL_ERROR_CODES, KernelError } from "@tengen/runtime-core/kernel";
+import { KERNEL_ERROR_CODES, KernelError, sessionBusyError } from "@tengen/runtime-core/kernel";
+import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
 import { captureExtensions, checked, type DurableSessionExtensions, internalStarter } from "./extensions.js";
 import { dto, type Peer, prompt, type Scope, type SessionCommand, supportsHistoryTree, viewPages } from "./wire.js";
@@ -33,6 +35,7 @@ export function workerPorts(
 	let discardedThrough = 0;
 	const edges = new Map<string, { position: number; body: ReturnType<typeof dto> }>();
 	let readView = viewPages();
+	let preview: { id: string; document: Promise<ConversationDocument> } | undefined;
 	const waits = new Map<string, AbortController>();
 	function current() {
 		if (!assembly || closing || retired) throw new Error("Worker unavailable");
@@ -114,6 +117,8 @@ export function workerPorts(
 			for (const controller of waits.values()) controller.abort();
 			// 装配失败由 open 回传，失败时 Backend 自身负责回滚。
 			await opening?.catch(() => undefined);
+			// 读取失败由原请求交付；不得在同一连接仍在读取时交锁。
+			if (preview) await Promise.allSettled([preview.document]);
 			await assembly?.lifecycle.dispose();
 			unsubscribe?.();
 			assembly = undefined;
@@ -260,6 +265,49 @@ export function workerPorts(
 					edges: [...previous, ...edges.values()],
 				},
 			};
+		},
+		async "session.preview"({ sessionId, tail }, ctx) {
+			const session = current();
+			if (
+				sessionId === scope.family ||
+				!supportsHistoryTree(session) ||
+				!("readInactiveDocument" in session) ||
+				typeof session.readInactiveDocument !== "function"
+			)
+				throw new Error("Branch preview unavailable");
+			if (preview && preview.id !== sessionId) throw sessionBusyError();
+			preview ??= { id: sessionId, document: session.readInactiveDocument(sessionId) };
+			const pending = preview;
+			try {
+				const document = await pending.document;
+				ctx.signal.throwIfAborted();
+				if (
+					current() !== session ||
+					document.identity.sessionId !== sessionId ||
+					document.identity.cwd !== scope.cwd ||
+					document.identity.agentId !== scope.agentId
+				)
+					throw new Error("Unverified preview document");
+				const entries = projectHistoryTail(document, tail);
+				// 与离线预览相同，遇到超大行不交付残缺窗口。为分片信封保留余量。
+				let bytes = 0;
+				for (const entry of entries) {
+					const size = Buffer.byteLength(JSON.stringify(entry));
+					bytes += size;
+					if (size > 256 * 1024 || bytes > 3 * 1024 * 1024) return { sessionId, entries: [] };
+				}
+				return {
+					sessionId,
+					entries: entries.map((entry) => {
+						const value = dto(entry);
+						if (!value || typeof value !== "object" || Array.isArray(value))
+							throw new Error("Invalid branch entry");
+						return value;
+					}),
+				};
+			} finally {
+				if (preview === pending) preview = undefined;
+			}
 		},
 		"session.view"(request) {
 			return readView(current(), request);

@@ -181,7 +181,15 @@ export function createDurableProcesses(options: {
 				onGap: () => ports.onGap(),
 				onEvent: (e) => ports.onEvent(e),
 			});
-			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1, extensions);
+			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1, extensions, (id, root) => {
+				if (!signal || signal.aborted || root !== storage || familyOf(id) !== storage) return false;
+				const target = resolveFamily(options.scope, id, options.resolveScope);
+				return (
+					target.revision === scope.revision &&
+					target.agentId === scope.agentId &&
+					leaseSignal?.(Object.freeze(target)) === signal
+				);
+			});
 			const relay = (to: DurableTransport) => (frame: unknown) => {
 				if (signal?.aborted || typeof frame !== "string") return session.close();
 				try {
