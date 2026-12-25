@@ -130,6 +130,18 @@ describe("createSessionApi trace propagation", () => {
 		]);
 	});
 
+	it("本机查看按父会话和任务取回结果，不触发模型或历史读取", async () => {
+		const ipc = Object.assign(new EventEmitter(), {
+			async invoke(channel: string, session: string, target: string) {
+				if (channel !== "tengen:session:subagent-result") throw new Error("Unexpected channel");
+				return session === "one" && target === "child" ? "review" : undefined;
+			},
+		}) as unknown as IpcRenderer;
+		const { session } = createSessionApi(ipc);
+		expect(await session.readSubagentResult("one", "child")).toBe("review");
+		expect(await session.readSubagentResult("two", "child")).toBeUndefined();
+	});
+
 	it("exposes goal lifecycle channels", async () => {
 		const invoke = vi.fn(async () => undefined);
 		const ipc = Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer;

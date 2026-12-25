@@ -13,5 +13,7 @@ export interface CodingAgentSubagentSnapshot extends SubagentSnapshot {
 	readonly modelKey?: string;
 	readonly thinkingLevel?: string;
 	readonly resultCount?: number;
+	/** 可在原会话手动查询，快照不携带正文。 */
+	readonly manualResult?: true;
 	readonly executionStartedAt?: number;
 }

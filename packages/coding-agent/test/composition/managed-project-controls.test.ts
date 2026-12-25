@@ -15,6 +15,7 @@ import {
 	CODING_AGENT_PLAN_MODE_STATE_READ,
 	CODING_AGENT_PROJECT_CONTROLS,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
+	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_READ,
@@ -98,6 +99,34 @@ it("授权项目回放空列表，运行和停止只投影当前子任务状态�
 	expect(replay()).toEqual([[stopped]]);
 	visible = false;
 	expect(replay()).toEqual([[]]);
+});
+
+it("只在原支手动读取成功结果，迟到正文和伪造令牌不能穿透状态合同", async () => {
+	const host = await project();
+	let visible = true;
+	let hide = false;
+	const { endpoints } = bindCodingAgentProjectControls(host, {
+		read: () => (visible ? [{ ...child, status: "completed" }] : []),
+		async stop() {
+			throw new Error("Unexpected stop");
+		},
+		async result(id) {
+			expect(id).toBe(child.id);
+			if (hide) visible = false;
+			return child.finalText;
+		},
+	});
+	const input = { target: child.id };
+	const read = () => endpoints.invoke(CODING_AGENT_SUBAGENT_RESULT, input);
+	expect(bindCodingAgentProjectControls(host).endpoints.hasEndpoint(CODING_AGENT_SUBAGENT_RESULT)).toBe(false);
+	expect(endpoints.hasEndpoint(CODING_AGENT_SUBAGENT_RESULT)).toBe(true);
+	await expect(endpoints.invoke({ ...CODING_AGENT_SUBAGENT_RESULT }, input)).rejects.toThrow();
+	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_RESULT, input, AbortSignal.abort())).rejects.toThrow();
+	expect(await read()).toBe(child.finalText);
+	expect(JSON.stringify(endpoints.readInitialObservations())).not.toContain(child.finalText);
+	hide = true;
+	expect(await read()).toBeUndefined();
+	expect(await read()).toBeUndefined();
 });
 
 it("仅新版本注册原产品子任务令牌，不开放级联中止，旧版本和原端点保持不变", async () => {

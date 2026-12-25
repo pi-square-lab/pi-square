@@ -5,16 +5,41 @@ import { isSubagentActive } from "@shared/store/atoms";
 import { useNavigate } from "@tanstack/react-router";
 import { WorkflowTabPanelView } from "@tengen-agent/theme-ui/activity/WorkflowTabPanelView";
 import { TodoTimeline } from "@tengen-agent/theme-ui/chat";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTodoLabels } from "../hooks/useTodoTabPanelModel";
 import { useWorkflowTabPanelModel } from "../hooks/useWorkflowTabPanelModel";
 import { useActivityWorkspace } from "../registry/context";
 
+// 组件按父会话和任务标识重建；切换、隐藏或撤掉原支时，迟到的回执不会进入新面板。
+function ManualReview({ read }: { read: () => Promise<string | undefined> }) {
+	const { t } = useTranslation("chat");
+	const [state, setState] = useState<"idle" | "loading" | "failed" | { text: string }>("idle");
+	async function load() {
+		setState("loading");
+		try {
+			const text = await read();
+			setState(text ? { text } : "failed");
+		} catch {
+			setState("failed");
+		}
+	}
+	if (typeof state === "object") return <div className="min-h-0 flex-1 select-text overflow-auto whitespace-pre-wrap break-words p-3 text-[13px] leading-relaxed">{state.text}</div>;
+	return (
+		<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-[12px] text-muted-foreground">
+			{state === "failed" && <span role="alert">{t("subagentCard.resultUnavailable")}</span>}
+			<Button variant="outline" size="sm" disabled={state === "loading"} onClick={load}>
+				{state === "failed" ? t("subagentCard.retry") : state === "loading" ? t("subagentCard.readingResult") : t("subagentCard.readResult")}
+			</Button>
+		</div>
+	);
+}
+
 export function WorkflowTabPanel(): JSX.Element {
 	const { t } = useTranslation("chat");
 	const navigate = useNavigate();
 	const todoLabels = useTodoLabels();
-	const { selected, transcript, ...model } = useWorkflowTabPanelModel();
+	const { selected, transcript, review, ...model } = useWorkflowTabPanelModel();
 	const workspace = useActivityWorkspace();
 	const file = selected?.sessionFile;
 	const waiting = transcript.loading || (!file && selected && isSubagentActive(selected.status));
@@ -28,8 +53,8 @@ export function WorkflowTabPanel(): JSX.Element {
 					? t("subagentCard.waitingForSession")
 					: selected?.finalText || t("activityPanel.workflow.noTranscript")
 			}
-			hasTranscript={transcript.messages.length > 0}
-			messageList={
+			hasTranscript={!!review || transcript.messages.length > 0}
+			messageList={review ? <ManualReview key={review.key} read={review.read} /> :
 				<TranscriptConversation
 					key={file}
 					feedKey={file ?? null}

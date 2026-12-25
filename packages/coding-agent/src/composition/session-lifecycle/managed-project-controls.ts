@@ -6,6 +6,7 @@ import {
 	type SessionExtensionServiceResolver,
 	sessionExtensionObservation,
 } from "@tengen/runtime-core/session-extensions";
+import { CODING_AGENT_SUBAGENTS_READ } from "../../execution/background/background-work-session-extension-contract.js";
 import { CODING_AGENT_GOAL_RUNTIME } from "../../features/goal/goal-session-extension.js";
 import {
 	CODING_AGENT_GOAL_CREATE,
@@ -35,6 +36,8 @@ import {
 	managedChildObservation,
 } from "../subagent/managed-children.js";
 
+import { CODING_AGENT_SUBAGENT_RESULT } from "../subagent/subagent-session-extension-contract.js";
+
 const check = (schema: TSchema) => (value: unknown) => Value.Check(schema, value);
 const items = check(Type.Array(CodingAgentTodoItemSchema));
 const planState = check(CodingAgentPlanModeStateSchema);
@@ -53,7 +56,7 @@ export const CODING_AGENT_PROJECT_CONTROLS = {
 } as const;
 export const CODING_AGENT_CHILD_PROJECT_CONTROLS = {
 	...CODING_AGENT_PROJECT_CONTROLS,
-	version: "project-controls-v3",
+	version: "project-controls-v5-children",
 	endpoints: [...CODING_AGENT_PROJECT_CONTROLS.endpoints, ...managedChildEndpoints],
 	observations: [...CODING_AGENT_PROJECT_CONTROLS.observations, managedChildObservation],
 } as const;
@@ -63,7 +66,7 @@ export function projectControlContract(children: boolean, planMode: boolean) {
 	if (!planMode) return original;
 	return {
 		...original,
-		version: children ? "project-controls-v4-children" : "project-controls-v4",
+		version: children ? "project-controls-v5-plan-children" : "project-controls-v4",
 		endpoints: [
 			...original.endpoints,
 			{ token: CODING_AGENT_PLAN_MODE_STATE_READ, input: empty, output: planState },
@@ -108,8 +111,12 @@ export function bindCodingAgentProjectControls(
 	const plan = services.require(CODING_AGENT_PLAN_MODE_RUNTIME);
 	const todo = services.require(CODING_AGENT_TODO_RUNTIME);
 	if (!todo.toolEnabled) throw new Error("Missing project todo tool");
+	// 审阅正文由受管绑定独占，旧宿主只提供原子任务状态，不注册正文查询。
 	const endpoints: RuntimeSessionExtensionHost = {
-		hasEndpoint: (token) => controls.endpoints.some((entry) => entry.token === token) && host.hasEndpoint(token),
+		hasEndpoint: (token) =>
+			token === CODING_AGENT_SUBAGENT_RESULT
+				? !!children?.result && host.hasEndpoint(CODING_AGENT_SUBAGENTS_READ)
+				: controls.endpoints.some((entry) => entry.token === token) && host.hasEndpoint(token),
 		readInitialObservations() {
 			const events = [...host.readInitialObservations()];
 			if (!todo.runtime.readItems().length)
@@ -142,7 +149,8 @@ export function bindCodingAgentProjectControls(
 		) {
 			const childRule = child && managedChildEndpoints.find((entry) => entry.token === token);
 			if (child && childRule) {
-				if (!host.hasEndpoint(token) || !childRule.input(input)) throw new Error("Invalid child control request");
+				if (!endpoints.hasEndpoint(token) || !childRule.input(input))
+					throw new Error("Invalid child control request");
 				const result = await child.invoke(childRule.token, input, signal);
 				if (!childRule.output(result)) throw new Error("Invalid child control result");
 				return result as Output;

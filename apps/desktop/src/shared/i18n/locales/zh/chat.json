@@ -1282,6 +1282,9 @@
 		"open": "查看子代理 {{name}} 的消息",
 		"viewerSubtitle": "子代理消息（只读）",
 		"waitingForSession": "子代理会话准备中",
+		"readResult": "查看审阅结果",
+		"readingResult": "正在读取审阅结果…",
+		"resultUnavailable": "当前无法读取审阅结果，请确认仍在原会话分支。",
 		"status": {
 			"queued": "排队中",
 			"pending": "准备中",

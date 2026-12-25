@@ -28,6 +28,7 @@ export interface SubagentTask {
 	thinkingLevel?: string;
 	executionStartedAt?: number;
 	resultCount?: number;
+	manualResult?: true;
 	queuedCount?: number;
 	/** Aggregate child token/cache/cost usage. Missing on legacy replay events. */
 	usage?: {

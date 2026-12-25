@@ -1,3 +1,4 @@
+import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import {
 	type CommitChange,
 	type ConversationId,
@@ -14,6 +15,7 @@ import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { DurableSession } from "../session.js";
 import { type DurableChildPolicy, isRound, key, master, proof, type Request, type Round } from "./contracts.js";
 import { stopChildren } from "./index.js";
+import { view } from "./projection.js";
 
 const id = str({ pattern: "^pi:child:[1-9][0-9]*$" });
 const parameters = obj({
@@ -66,6 +68,7 @@ export interface ManualChildren {
 	changed(
 		rows: readonly ManualChildRow[],
 		stop: (ids: readonly string[]) => Promise<void>,
+		readResult: (id: string) => Promise<string | undefined>,
 	): RuntimeSessionObservationEvent;
 	revoked: AbortSignal;
 	instructions: string;
@@ -169,6 +172,24 @@ export class ManualChildBinding {
 	canRead(record: Round) {
 		return this.visible.has(proof(record.input, record.child, record.id));
 	}
+	private async readResult(id: string) {
+		const session = this.session;
+		session.assertOpen();
+		this.options.revoked.throwIfAborted();
+		const record = [...this.records.values()].find((r) => key(r.child) === id);
+		if (
+			!record ||
+			!this.canRead(record) ||
+			record.state.status !== "terminal" ||
+			record.state.outcome.status !== "completed"
+		)
+			return;
+		// 正文不进入状态投影。只查已核实任务的原提交，不能按外部传入的 ID 直读任意子会话。
+		const result = await session.root.commit(async (tx) => (await view(tx, [record])).current, ctx);
+		session.assertOpen();
+		this.options.revoked.throwIfAborted();
+		return this.canRead(record) ? result : undefined;
+	}
 	update(records: readonly Round[]) {
 		for (const record of records) {
 			this.owned.set(record.id, record.child);
@@ -211,11 +232,15 @@ export class ManualChildBinding {
 		const fingerprint = JSON.stringify(rows);
 		if (fingerprint === this.last) return;
 		this.last = fingerprint;
-		const event = this.options.changed(rows, async (ids) => {
-			const session = this.session;
-			session.assertOpen();
-			await stopChildren(session.harness, ids, this);
-		});
+		const event = this.options.changed(
+			rows,
+			async (ids) => {
+				const session = this.session;
+				session.assertOpen();
+				await stopChildren(session.harness, ids, this);
+			},
+			(id) => this.readResult(id),
+		);
 		if (event.type === "session.extension") this.session.events.emit({ channel: "runtime", ...event });
 	}
 }

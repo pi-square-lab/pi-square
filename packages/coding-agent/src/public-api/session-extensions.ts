@@ -17,6 +17,7 @@ export {
 	projectControlContract,
 } from "../composition/session-lifecycle/managed-project-controls.js";
 export {
+	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
 	readCodingAgentSubagentsObservation,
 } from "../composition/subagent/subagent-session-extension-contract.js";

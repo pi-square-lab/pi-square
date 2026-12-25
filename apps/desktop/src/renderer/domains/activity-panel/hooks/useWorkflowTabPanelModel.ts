@@ -47,6 +47,13 @@ export function useWorkflowTabPanelModel() {
 	const current = scoped.find((row) => row.key === selectedId) ?? active ?? scoped[0];
 	const selected = current?.item;
 	const transcript = useSubagentTranscript(visible ? selected?.sessionFile : undefined);
+	const review =
+		visible && current?.item.manualResult && current.item.status === "completed"
+			? {
+					key: current.key,
+					read: () => window.tengen.session.readSubagentResult(current.runtimeId, current.item.id),
+				}
+			: undefined;
 
 	// 自动选中的任务也要固定，结束后不应突然跳到另一个执行记录。
 	useEffect(() => {
@@ -101,6 +108,7 @@ export function useWorkflowTabPanelModel() {
 	return {
 		items,
 		selected,
+		review,
 		transcript,
 		stopFailed: selected && isSubagentActive(selected.status) && stopError === current.key,
 		onSelect: (key: string) => setSelections((previous) => new Map(previous).set(workspaceId, key)),

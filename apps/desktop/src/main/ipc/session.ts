@@ -13,6 +13,7 @@ import {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_SESSION_TITLE_GENERATE,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
+	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_TODO_CLEAR,
 	isCodingAgentPermissionMode,
 } from "@tengen/coding-agent/session-extensions";
@@ -177,6 +178,7 @@ const CHANNELS = {
 	BACKGROUND_TASKS_CLEAR_FINISHED: "tengen:session:background-tasks-clear-finished",
 	BACKGROUND_TASKS_KILL: "tengen:session:background-tasks-kill",
 	SUBAGENT_INTERRUPT: "tengen:session:subagent-interrupt",
+	SUBAGENT_RESULT: "tengen:session:subagent-result",
 	LIST_RUNNING: "tengen:session:list-running",
 	/** 有会话在跑的项目 cwd 列表；会话路径无法反推项目，见处理器上的说明。 */
 	LIST_RUNNING_CWDS: "tengen:session:list-running-cwds",
@@ -1127,6 +1129,15 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertNonEmptyString(taskId, "taskId");
 		return runtime.invokeSessionExtension(sessionId, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId });
+	});
+
+	ipcMain.handle(CHANNELS.SUBAGENT_RESULT, async (event, sessionId: unknown, target: unknown) => {
+		assertViewerOwner(event);
+		assertNonEmptyString(sessionId, "sessionId");
+		assertNonEmptyString(target, "target");
+		const text = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_SUBAGENT_RESULT, { target });
+		assertViewerOwner(event);
+		return text;
 	});
 
 	ipcMain.handle(CHANNELS.SUBAGENT_INTERRUPT, async (_event, sessionId: unknown, target: unknown) => {

@@ -285,6 +285,8 @@ export interface DesktopSessionApi {
 	killBackgroundTask(sessionId: string, taskId: string): Promise<boolean>;
 	/** 中断运行中的子代理（explorer 等）。 */
 	interruptSubagent(sessionId: string, target: string): Promise<boolean>;
+	/** 只读取原分支已完成的受管审阅，不请求父模型。 */
+	readSubagentResult(sessionId: string, target: string): Promise<string | undefined>;
 	getSessionPath(sessionId: string): Promise<string | undefined>;
 	updateSettings(sessionId: string, partialSettings: SettingsPatch): Promise<void>;
 	setExecutionMode(sessionId: string, mode: SessionExecutionMode): Promise<void>;

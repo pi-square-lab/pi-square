@@ -1,10 +1,18 @@
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import type { SessionEvent } from "@tengen/runtime-core";
-import { defineSessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+import {
+	defineSessionExtensionEndpoint,
+	defineSessionExtensionObservation,
+} from "@tengen/runtime-core/session-extensions";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 
 export const CODING_AGENT_SUBAGENT_EXTENSION_ID = "coding-agent.subagents";
+
+export const CODING_AGENT_SUBAGENT_RESULT = defineSessionExtensionEndpoint<
+	{ readonly target: string },
+	string | undefined
+>(CODING_AGENT_SUBAGENT_EXTENSION_ID, "result.read");
 
 export const CODING_AGENT_SUBAGENTS_OBSERVATION = defineSessionExtensionObservation<
 	readonly CodingAgentSubagentSnapshot[]
@@ -53,6 +61,7 @@ export const CodingAgentSubagentSnapshotSchema = Type.Object(
 		modelKey: Type.Optional(Type.String()),
 		thinkingLevel: Type.Optional(Type.String()),
 		resultCount: Type.Optional(Type.Integer({ minimum: 0 })),
+		manualResult: Type.Optional(Type.Literal(true)),
 		queuedCount: Type.Optional(Type.Integer({ minimum: 0 })),
 		executionStartedAt: Type.Optional(Type.Number()),
 		deliveryMode: Type.Optional(Type.Union([Type.Literal("terminal"), Type.Literal("batch")])),

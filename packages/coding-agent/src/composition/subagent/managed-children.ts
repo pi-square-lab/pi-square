@@ -8,6 +8,7 @@ import {
 } from "../../execution/background/background-work-session-extension-contract.js";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 import {
+	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
 	CodingAgentSubagentSnapshotSchema,
 } from "./subagent-session-extension-contract.js";
@@ -25,6 +26,7 @@ export interface ManagedProjectChildren {
 		usage?: CodingAgentSubagentSnapshot["usage"];
 	}[];
 	stop(ids: readonly string[]): Promise<void>;
+	result?(id: string): Promise<string | undefined>;
 }
 
 // 只接收状态字段；原 SDK 允许的结果正文、会话文件和错误详情不进入这条连接。
@@ -47,12 +49,13 @@ const snapshot = Type.Pick(
 		"modelKey",
 		"thinkingLevel",
 		"resultCount",
+		"manualResult",
 	],
 	{ additionalProperties: false },
 );
 const isSnapshot = (value: unknown) => Value.Check(snapshot, value) && value.agentType === "reviewer";
 const isList = (value: unknown) => Array.isArray(value) && value.every(isSnapshot);
-const interrupt = Type.Object(
+const targetInput = Type.Object(
 	{ target: Type.String({ minLength: 1, maxLength: 256, pattern: "\\S" }) },
 	{ additionalProperties: false },
 );
@@ -60,8 +63,13 @@ export const managedChildEndpoints = [
 	{ token: CODING_AGENT_SUBAGENTS_READ, input: (value: unknown) => value === undefined, output: isList },
 	{
 		token: CODING_AGENT_SUBAGENT_INTERRUPT,
-		input: (value: unknown) => Value.Check(interrupt, value),
+		input: (value: unknown) => Value.Check(targetInput, value),
 		output: (value: unknown) => value === undefined || isSnapshot(value),
+	},
+	{
+		token: CODING_AGENT_SUBAGENT_RESULT,
+		input: (value: unknown) => Value.Check(targetInput, value),
+		output: (value: unknown) => value === undefined || (typeof value === "string" && !!value.trim()),
 	},
 ] as const;
 export const managedChildObservation = { token: CODING_AGENT_SUBAGENTS_OBSERVATION, payload: isList } as const;
@@ -88,6 +96,7 @@ export function bindManagedChildren(children: ManagedProjectChildren, readSessio
 				usage: usage ? { ...usage } : emptyUsage(),
 				generation: status === "running" ? 0 : 1,
 				resultCount: status === "completed" ? 1 : 0,
+				...(status === "completed" && children.result && { manualResult: true as const }),
 			};
 		});
 	}
@@ -99,9 +108,15 @@ export function bindManagedChildren(children: ManagedProjectChildren, readSessio
 		async invoke(token: (typeof managedChildEndpoints)[number]["token"], input: unknown, signal?: AbortSignal) {
 			signal?.throwIfAborted();
 			if (token === CODING_AGENT_SUBAGENTS_READ) return read();
-			if (!Value.Check(interrupt, input)) throw new Error("Invalid child interrupt request");
+			if (!Value.Check(targetInput, input)) throw new Error("Invalid child control request");
 			const { target } = input;
 			const current = read().find((row) => row.id === target);
+			if (token === CODING_AGENT_SUBAGENT_RESULT) {
+				if (!current?.manualResult || !children.result) return;
+				const result = await children.result(target);
+				signal?.throwIfAborted();
+				return read().some((row) => row.id === target && row.manualResult) ? result : undefined;
+			}
 			if (current?.status !== "running") return current;
 			await children.stop([target]);
 			signal?.throwIfAborted();

@@ -163,6 +163,7 @@ export function projectWorker(
 	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
 	let rows: readonly ManualChildRow[] = [];
 	let stop: (ids: readonly string[]) => Promise<void> = unavailable;
+	let result: (id: string) => Promise<string | undefined> = unavailable;
 	const manualChildren: ManualChildren | undefined = childStream
 		? {
 				instructions: reviewerInstructions,
@@ -184,7 +185,8 @@ export function projectWorker(
 						signal.removeEventListener("abort", cancel);
 					}
 				},
-				changed(items, interrupt) {
+				changed(items, interrupt, readResult) {
+					result = readResult;
 					rows = items;
 					stop = interrupt;
 					if (!controls) throw new Error("Missing child controls");
@@ -212,7 +214,7 @@ export function projectWorker(
 				if (!extensionHost) throw new Error("Missing product extensions");
 				controls = bindCodingAgentProjectControls(
 					extensionHost,
-					manualChildren ? { read: () => rows, stop: (ids) => stop(ids) } : undefined,
+					manualChildren ? { read: () => rows, stop: (ids) => stop(ids), result: (id) => result(id) } : undefined,
 					options.planMode,
 				);
 			}

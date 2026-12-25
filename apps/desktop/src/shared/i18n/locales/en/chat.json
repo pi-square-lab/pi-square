@@ -1286,6 +1286,9 @@
 		"open": "View messages from subagent {{name}}",
 		"viewerSubtitle": "Subagent messages (read only)",
 		"waitingForSession": "Subagent session is preparing",
+		"readResult": "View review result",
+		"readingResult": "Loading review…",
+		"resultUnavailable": "Could not load the review. Check that you’re on the original conversation branch.",
 		"status": {
 			"queued": "Queued",
 			"pending": "Preparing",

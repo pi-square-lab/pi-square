@@ -175,6 +175,33 @@ it("失败提醒直达子代理标签而非后台任务；同名子代理只停�
 	expect(watchers.size).toBe(0);
 });
 
+it("后台审阅只在点击后读取，切换同名任务不显示迟到正文，失败可重试", async () => {
+	const { store, session, wrapper } = setup();
+	const review = (title: string): SubagentTask => ({ ...task(title), status: "completed", manualResult: true });
+	store.set(subagentsBySessionAtom, new Map([["one", [review("检查")]], ["two", [review("测试")]]]));
+	const reads: string[] = [];
+	let finish!: (text: string) => void;
+	Object.assign(session, { async readSubagentResult(runtime: string, target: string) {
+		reads.push(`${runtime}:${target}`);
+		if (runtime === "one") return new Promise<string>((resolve) => {finish = resolve;});
+		if (reads.length === 2) throw new Error("unavailable");
+		return "第二份审阅正文";
+	} });
+	render(<WorkflowTabPanel />, { wrapper });
+	const read = () => fireEvent.click(screen.getByRole("button", { name: "查看审阅结果" }));
+	expect(reads).toEqual([]);
+	read();
+	fireEvent.click(screen.getByRole("button", { name: /测试/ }));
+	await act(async () => finish("第一份审阅正文"));
+	expect(screen.queryByText("第一份审阅正文")).toBeNull();
+	read();
+	fireEvent.click(await screen.findByRole("button", { name: "重试" }));
+	expect(await screen.findByText("第二份审阅正文")).toBeTruthy();
+	expect(reads).toEqual(["one:same-id", "two:same-id", "two:same-id"]);
+	act(() => store.set(subagentsBySessionAtom, new Map()));
+	expect(screen.queryByText("第二份审阅正文")).toBeNull();
+});
+
 it("详情展示所选子会话自己的待办，状态更新和切换不残留旧项", async () => {
 	const { store, session, wrapper, watchers } = setup();
 	store.set(subagentsBySessionAtom, new Map([["one", [task("检查", "first")]], ["two", [task("测试", "second")]]]));

@@ -6,6 +6,7 @@ import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import {
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
+	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_CLEAR,
 	CODING_AGENT_TODO_READ,
@@ -1716,6 +1717,12 @@ it("后台审阅独立批准、冷重开只读状态，显式查询结果并按�
 	await next.send(request);
 	expect(calls).toHaveLength(3);
 	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([row]);
+	expect(row.manualResult).toBe(true);
+	const local = (target = row.id) => next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENT_RESULT, { target });
+	expect(await local()).toBe("private-review-output");
+	expect(await local("pi:child:999999")).toBeUndefined();
+	expect(calls).toHaveLength(3);
+	expect(JSON.stringify(next.runtime.getFullHistory(id))).not.toContain("private-review-output");
 	tool({ action: "list" });
 	await next.send(input("show status"));
 	expect(calls.join(" ")).not.toContain("private-review-output");
@@ -1726,6 +1733,7 @@ it("后台审阅独立批准、冷重开只读状态，显式查询结果并按�
 	if (entry.type !== "message" || !entry.entryId) throw new Error("Missing review origin");
 	await next.runtime.navigateForEdit(id, entry.entryId);
 	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([]);
+	expect(await local()).toBeUndefined();
 	tool({ action: "result", id: row.id });
 	await next.send(input("other branch"));
 	expect(calls.at(-1)).toContain("NOT_FOUND");
@@ -1759,6 +1767,10 @@ it("后台审阅拒绝追加和批量，父轮停止不取消，单项中止和�
 	await expect.poll(() => reviews.requests.length).toBe(1);
 	const [row] = await read();
 	expect(row.status).toBe("running");
+	expect(row.manualResult).toBeUndefined();
+	expect(
+		await first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENT_RESULT, { target: row.id }),
+	).toBeUndefined();
 	const parentRequest = calls.length + 1;
 	held.add(parentRequest);
 	const pending = first.send(input("stop parent only"));
