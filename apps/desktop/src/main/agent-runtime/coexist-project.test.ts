@@ -1162,7 +1162,14 @@ async function projectWindow(
 						"Keep the project scope. The input has been verified. Continue using the approved project notes and the original API.",
 					],
 				])
-			: undefined,
+			: connected
+				? new Map([
+						[
+							6,
+							"The user selected a verified lookup. Retain the confirmed result and ask for approval before any further operation.",
+						],
+					])
+				: undefined,
 		api,
 	);
 	const { cwd } = config;
@@ -1189,7 +1196,7 @@ async function projectWindow(
 							defaultReasoningLevel: "high",
 						}),
 					},
-					...(edit
+					...(edit || connected
 						? [
 								{
 									id: "alternate",
@@ -1258,7 +1265,7 @@ async function projectWindow(
 			send: (request: ReturnType<typeof input>) => service.promptInteractiveSession(session.sessionId, request, cwd),
 		};
 	}
-	return { open, choose, source, output, tools, calls, approvals, held, cwd, reviews, disconnected };
+	return { open, choose, source, output, tools, calls, approvals, held, cwd, reviews, disconnected, resourcesPath };
 }
 
 it.each(["text", "files", "plugin"] as const)(
@@ -1999,6 +2006,8 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	const previous = source.readAgentPlugins();
 	const name = "sample_lookup";
 	const received: unknown[] = [];
+	const inputs: unknown[] = [];
+	const args = { md_intro: "**One match**" };
 	source.publish({
 		toolContributions: [
 			{
@@ -2011,11 +2020,13 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 				scope_use: ["project"],
 				parameters: { type: "object", properties: {}, additionalProperties: false },
 				context: { conversation: "messages" },
+				rendersCard: true,
 			},
 		],
 	});
 	source.setToolInvoker(async (request) => {
 		received.push(request.conversation);
+		inputs.push(request.input);
 		return {
 			value: { text: "matched", cards: [{ type: "sample:result", payload: { key: "private-card-only" } }] },
 			effects: [],
@@ -2036,9 +2047,19 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	const old = full.runtime.getFullHistory(full.sessionId)[0];
 	if (old.type !== "message" || !old.entryId) throw new Error("Missing original entry");
 	await full.runtime.navigateForEdit(full.sessionId, old.entryId);
-	tools.set(3, { name, input: {} });
+	expect(JSON.parse(calls[1]).tools).toContainEqual(
+		expect.objectContaining({
+			name,
+			parameters: expect.objectContaining({
+				properties: expect.objectContaining({ md_intro: expect.objectContaining({ type: "string" }) }),
+			}),
+		}),
+	);
+	tools.set(3, { name, input: args });
 	await full.send(input("current"));
 	expect(approvals[0]).toContain("projectToolMessages");
+	expect(approvals[0]).toContain(args.md_intro);
+	expect(inputs).toEqual([{}]);
 	expect(received).toHaveLength(1);
 	expect(JSON.stringify(received)).toContain("current");
 	expect(JSON.stringify(received)).not.toMatch(/discarded|not shared|private-handler/);
@@ -2053,6 +2074,12 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 	expect(approvals).toHaveLength(2);
 	await full.runtime.close();
 	const restored = await open(full.sessionPath);
+	expect(restored.runtime.getMessages(restored.sessionId)).toContainEqual(
+		expect.objectContaining({
+			role: "assistant",
+			content: expect.arrayContaining([expect.objectContaining({ type: "toolCall", name, arguments: args })]),
+		}),
+	);
 	expect(restored.runtime.getMessages(restored.sessionId)).toContainEqual(
 		expect.objectContaining({ role: "toolResult", details: expect.objectContaining({ cards: [card] }) }),
 	);
@@ -2071,7 +2098,14 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 
 for (const mode of ["plugin", "mcp"] as const) {
 	it(`项目窗口逐轮领取 ${mode} 工具，重开不重发，下一次拒绝不沿用批准`, async () => {
-		const { open, tools, calls, approvals, cwd } = await projectWindow(mode);
+		const { open, tools, calls, approvals, cwd, resourcesPath } = await projectWindow(mode);
+		const skill = join(cwd, CONFIG_DIR_NAME, "skills", "lookup");
+		await mkdir(skill, { recursive: true });
+		await writeFile(join(skill, "SKILL.md"), "---\nname: lookup\ndescription: Lookup\n---\nonly-this-turn");
+		onTestFinished(() => {
+			external.skillPrompts = [];
+			vi.unstubAllGlobals();
+		});
 		const name = mode === "plugin" ? "sample_lookup" : "mcp_docs_lookup";
 		const requests: unknown[] = [];
 		const remote = mode === "mcp" ? await connectProjectMcp(cwd) : undefined;
@@ -2099,7 +2133,7 @@ for (const mode of ["plugin", "mcp"] as const) {
 				],
 			});
 			source.setToolInvoker(async (request) => {
-				requests.push(request.input);
+				requests.push({ input: request.input, model: request.model });
 				return { value: "verified:样本", effects: [] };
 			});
 			onTestFinished(() => {
@@ -2109,15 +2143,30 @@ for (const mode of ["plugin", "mcp"] as const) {
 		}
 		tools.set(1, { name, input: { query: "样本" } });
 		const first = await open();
-		const question = input("lookup");
-		await first.send(question);
+		const question = { ...input("lookup @skill:lookup"), modelKey: "local/alternate" };
+		const submit = (window: typeof first) =>
+			window.service.promptInteractiveSession(window.sessionId, question, cwd, ["lookup"]);
+		vi.stubGlobal("process", Object.create(process, { resourcesPath: { value: resourcesPath } }));
+		external.confirm = 1;
+		await expect(submit(first)).rejects.toThrow();
+		expect(external.skillPrompts).toHaveLength(1);
+		expect(calls).toHaveLength(0);
+		expect(approvals).toHaveLength(0);
+		external.confirm = 0;
+		expect((await submit(first)).status).toBe("completed");
+		vi.unstubAllGlobals();
+		expect(JSON.parse(calls[0])).toMatchObject({ model: "alternate", max_output_tokens: 128 });
+		expect(calls[0]).toContain("only-this-turn");
+		if (!remote)
+			expect(requests).toMatchObject([{ input: { query: "样本" }, model: { id: "alternate", maxTokens: 128 } }]);
 		expect(calls[0]).toContain(name);
 		expect(calls[0]).not.toMatch(/private-handler|generation-one/);
 		expect(approvals[0]).toContain("样本");
 		expect(calls[1]).toContain("verified:样本");
 		await first.runtime.close();
 		const next = await open(first.sessionPath);
-		await next.send(question);
+		await submit(next);
+		expect(external.skillPrompts).toHaveLength(2);
 		expect(calls).toHaveLength(2);
 		tools.set(3, { name, input: { query: "拒绝" } });
 		await next.send(input("another lookup"));
@@ -2127,6 +2176,12 @@ for (const mode of ["plugin", "mcp"] as const) {
 		await next.send(input("continue"));
 		expect(calls).toHaveLength(5);
 		if (!remote) expect(JSON.parse(calls[4]).tools ?? []).toEqual([]);
+		expect(JSON.parse(calls[2]).model).toBe("offline");
+		await next.runtime.compactSessionContext(next.sessionId, { customInstructions: "save lookup result" });
+		expect(calls[5]).toContain("save lookup result");
+		expect(JSON.parse(calls[5]).tools ?? []).toEqual([]);
+		expect(calls.slice(2).join("")).not.toContain("only-this-turn");
+		expect(JSON.stringify(next.runtime.getMessages(next.sessionId))).not.toContain("only-this-turn");
 		expect(approvals).toHaveLength(2);
 	}, 45000);
 }

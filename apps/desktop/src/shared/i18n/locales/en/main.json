@@ -176,7 +176,7 @@
 		"workspaceTools": "Use project file tools",
 		"workspaceScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nThe model receives project file references and contents you approve for reading. Choose read and create only, or allow edits to text files fully read since opening. Commands require separate consent. Each action requires approval. Choose the same permissions when reopening.",
 		"connectedProjectTools": "Use plugin or MCP tools",
-		"connectedToolsScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nChoose one source. Each turn shares enabled project tool names, descriptions and parameter schemas with the model. MCP may start configured services or make network connections. Each call requires approval and shares the result with the model. Only short text results are supported, not cards, background jobs or additional effects.",
+		"connectedToolsScope": "Project: {{cwd}}\nModel: {{model}}\nService: {{endpoint}}\n\nChoose one source. Each turn shares enabled project tool names, descriptions and parameter schemas with the model. MCP may start configured services or make network connections. Each call requires approval and shares the result with the model. Results are limited to 16 KiB. With project context enabled separately, plugins can also display inline and message cards. Background jobs and additional effects are not supported.",
 		"connectedPlugins": "Plugin tools",
 		"connectedMcp": "MCP tools",
 		"projectToolArguments": "Source: {{source}} / {{owner}}\nTool: {{tool}}\nArguments: {{args}}\n\nThis may change data or call external services. The result will be sent to the model.",

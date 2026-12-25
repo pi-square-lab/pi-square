@@ -122,7 +122,7 @@ export function createManagedDesktopProject(
 			options.submitHook ||
 			[
 				desktopText.dynamic,
-				interactiveSkills || desktopText.workspace,
+				desktopText.workspace || (interactiveSkills && !(desktopText.dynamic && desktopText.projectFamilies)),
 				options.automation,
 				desktopText.mcp,
 				desktopText.content,
@@ -192,6 +192,7 @@ export function createManagedDesktopProject(
 	const { cwd, agentId, revision } = binding.scope;
 	const ids = [...options.leases.keys()];
 	const selectedModel = `${options.model.provider}/${options.model.id}`;
+	const models = [options.model, ...(desktopText?.additionalModels ?? [])];
 	const mobile = options.mobileApproval && { ...options.mobileApproval };
 	if (
 		mobile &&
@@ -231,7 +232,7 @@ export function createManagedDesktopProject(
 		managedToolBridge({
 			source: desktopText.dynamic.source,
 			allowMessages: binding.hasProductContext,
-			model: options.model,
+			models,
 			verify: desktopText.verify,
 			confirm: desktopText.confirmOperation!,
 			signal: closing.signal,
@@ -422,9 +423,7 @@ export function createManagedDesktopProject(
 							(await group.matchesTurn(family, connection, ref.turnId, ref.modelKey)),
 						confirmChild: confirm
 							? async (ref, signal) => {
-									const model = [options.model, ...(desktopText.additionalModels ?? [])].find(
-										(m) => `${m.provider}/${m.id}` === ref.modelKey,
-									);
+									const model = models.find((m) => `${m.provider}/${m.id}` === ref.modelKey);
 									if (!model?.maxTokens || Math.min(2048, model.maxTokens) !== ref.maxTokens) return false;
 									return confirm(
 										mainT("runtime.projectChildApproval", {

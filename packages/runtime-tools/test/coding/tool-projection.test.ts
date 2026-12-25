@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it, vi } from "vitest";
 import {
 	createModelOnlyToolInputPropertyProjector,
+	projectModelOnlyToolInputProperty,
 	RuntimeToolProjectionPipeline,
 	type RuntimeToolProjector,
 } from "../../src/coding/index.js";
@@ -116,6 +117,19 @@ describe("Runtime Tool projection pipeline", () => {
 		});
 		expect(executedInput).toEqual({ path: "README.MD" });
 		expect((base.inputSchema.properties as Record<string, unknown>).description).toBeUndefined();
+	});
+
+	it("projects a bound declaration before frame composition with the same reverse mapping", () => {
+		const schema = { type: "object", properties: { query: { type: "string" } } };
+		const definition = { name: "lookup", inputSchema: schema };
+		const field = { propertyName: "note", propertySchema: { type: "string" } };
+		const projected = projectModelOnlyToolInputProperty(definition, field);
+		expect(projected?.patch?.inputSchema).toEqual({
+			...schema,
+			properties: { ...schema.properties, note: field.propertySchema },
+		});
+		expect(projected?.mapInput?.({ query: "book", note: "intro" })).toEqual({ query: "book" });
+		expect(projectModelOnlyToolInputProperty(definition, { ...field, propertyName: "query" })).toBeUndefined();
 	});
 
 	it("reports projected validation issues without echoing Tool arguments", () => {

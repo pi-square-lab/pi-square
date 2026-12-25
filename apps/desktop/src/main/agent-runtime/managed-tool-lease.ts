@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Type, validateToolArguments } from "@tengen/ai";
 import { isCodingAgentSessionExecutionToolName, resolveActiveToolNames } from "@tengen/coding-agent/host-services";
-import type {
-	AgentPluginHandlerResult,
-	AgentPluginToolContribution,
-	AgentPluginToolInvocation,
+import {
+	type AgentPluginHandlerResult,
+	type AgentPluginToolContribution,
+	type AgentPluginToolInvocation,
+	projectPluginToolParameters,
+	stripMdIntroParameter,
 } from "@tengen/coding-agent/plugin-runtime";
 import { InitializationRollbackScope } from "@tengen/runtime-core";
 import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
@@ -206,8 +208,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 			for (const tool of config?.toolContributions ?? []) {
 				if (
 					!tool.activationId ||
-					tool.rendersCard ||
-					(tool.context?.conversation === "messages" && !plugins.allowMessages) ||
+					((tool.rendersCard || tool.context?.conversation === "messages") && !plugins.allowMessages) ||
 					!available.has(tool.pluginId) ||
 					!resolveActiveToolNames("project", [tool], capabilities).length
 				)
@@ -217,8 +218,16 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 					tool.activationId,
 					tool.handlerId,
 					tool.context?.conversation ?? "summary",
+					!!tool.rendersCard,
 				]);
-				const entry = declaration("plugin", tool.pluginId, tool.name, tool.description, tool.parameters, id);
+				const entry = declaration(
+					"plugin",
+					tool.pluginId,
+					tool.name,
+					tool.description,
+					projectPluginToolParameters(tool),
+					id,
+				);
 				if (!entry) continue;
 				const plugin = structuredClone(tool);
 				selected.push(plugin);
@@ -283,12 +292,20 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 			const input = snapshot(request.input);
 			if (!input || typeof input !== "object" || Array.isArray(input)) return { status: "denied" };
 			const { description, parameters } = bound.declaration;
-			const checked: unknown = validateToolArguments(
-				{ name, description, parameters: Type.Unsafe({ ...parameters }) },
-				{ type: "toolCall", name, id: toolCallId, arguments: structuredClone(input) },
-			);
-			// 这里只接受已经归一化的最终参数；不在操作摘要确认之后再做类型转换。
-			if (!isDeepStrictEqual(input, checked)) return { status: "denied" };
+			// 审批和收据绑定模型原参，不能在核账后再对业务参数做类型转换。
+			function matches(schema: ManagedToolDeclaration["parameters"], args: ManagedToolCall["input"]) {
+				const checked: unknown = validateToolArguments(
+					{ name, description, parameters: Type.Unsafe({ ...schema }) },
+					{ type: "toolCall", name, id: toolCallId, arguments: structuredClone(args) },
+				);
+				return isDeepStrictEqual(args, checked);
+			}
+			if (!matches(parameters, input)) return { status: "denied" };
+			let handlerInput = input;
+			if ("plugin" in bound && bound.plugin.rendersCard) {
+				handlerInput = stripMdIntroParameter(input);
+				if (!matches(bound.plugin.parameters, handlerInput)) return { status: "denied" };
+			}
 			if (
 				"tool" in bound &&
 				bound.tool.validateInput &&
@@ -302,7 +319,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 				if (!plugins) return { status: "denied" };
 				const invocation = pluginRequest(
 					bound.plugin,
-					call,
+					{ ...call, input: handlerInput },
 					cwd,
 					plugins.context(bound.plugin.context?.conversation === "messages"),
 				);

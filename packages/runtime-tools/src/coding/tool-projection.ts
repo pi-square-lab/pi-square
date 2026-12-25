@@ -133,44 +133,53 @@ export class RuntimeToolProjectionPipeline {
 export function createModelOnlyToolInputPropertyProjector(
 	options: ModelOnlyToolInputPropertyProjectorOptions,
 ): RuntimeToolProjector {
-	const propertyName = requireIdentifier(options.propertyName, "propertyName");
+	const property = { ...options, propertyName: requireIdentifier(options.propertyName, "propertyName") };
 	return Object.freeze({
 		id: requireIdentifier(options.id, "id"),
 		order: requireFiniteOrder(options.order),
 		project(tool: RuntimeToolDefinition, context: ModelCallFrameCompositionContext) {
 			if (options.appliesTo && !options.appliesTo(tool, context)) return undefined;
-			const schema = tool.inputSchema;
-			const declaredProperties = schema.properties;
-			const sourceProperties = declaredProperties === undefined ? {} : asRecord(declaredProperties);
-			if (schema.type !== "object" || !sourceProperties) {
-				if (options.onUnsupportedSchema === "error") {
-					throw new Error(`Runtime Tool ${tool.name} must use an object input schema to project ${propertyName}`);
-				}
-				return undefined;
-			}
-			const hasProperty = Object.hasOwn(sourceProperties, propertyName);
-			const existingProperty = hasProperty ? asRecord(sourceProperties[propertyName]) : undefined;
-			if (existingProperty && options.adoptExistingProperty?.(existingProperty)) {
-				return {
-					mapInput: (input: Readonly<Record<string, unknown>>) => omitProperty(input, propertyName),
-				};
-			}
-			const conflict = options.onConflict ?? "preserve";
-			if (hasProperty && conflict === "preserve") return undefined;
-			if (hasProperty && conflict === "error") {
-				throw new Error(`Runtime Tool ${tool.name} already declares projected property ${propertyName}`);
-			}
-			return {
-				patch: {
-					inputSchema: {
-						...schema,
-						properties: { ...sourceProperties, [propertyName]: options.propertySchema },
-					},
-				},
-				mapInput: (input: Readonly<Record<string, unknown>>) => omitProperty(input, propertyName),
-			};
+			return projectModelOnlyToolInputProperty(tool, property);
 		},
 	});
+}
+
+/** 供先于模型帧捕获工具声明的宿主使用；工具选择和授权仍由调用方负责。 */
+export function projectModelOnlyToolInputProperty(
+	tool: Pick<RuntimeToolDefinition, "name" | "inputSchema">,
+	options: Omit<ModelOnlyToolInputPropertyProjectorOptions, "id" | "order" | "appliesTo">,
+): RuntimeToolProjectionResult | undefined {
+	const propertyName = requireIdentifier(options.propertyName, "propertyName");
+	const schema = tool.inputSchema;
+	const declaredProperties = schema.properties;
+	const sourceProperties = declaredProperties === undefined ? {} : asRecord(declaredProperties);
+	if (schema.type !== "object" || !sourceProperties) {
+		if (options.onUnsupportedSchema === "error") {
+			throw new Error(`Runtime Tool ${tool.name} must use an object input schema to project ${propertyName}`);
+		}
+		return undefined;
+	}
+	const hasProperty = Object.hasOwn(sourceProperties, propertyName);
+	const existingProperty = hasProperty ? asRecord(sourceProperties[propertyName]) : undefined;
+	if (existingProperty && options.adoptExistingProperty?.(existingProperty)) {
+		return {
+			mapInput: (input: Readonly<Record<string, unknown>>) => omitProperty(input, propertyName),
+		};
+	}
+	const conflict = options.onConflict ?? "preserve";
+	if (hasProperty && conflict === "preserve") return undefined;
+	if (hasProperty && conflict === "error") {
+		throw new Error(`Runtime Tool ${tool.name} already declares projected property ${propertyName}`);
+	}
+	return {
+		patch: {
+			inputSchema: {
+				...schema,
+				properties: { ...sourceProperties, [propertyName]: options.propertySchema },
+			},
+		},
+		mapInput: (input: Readonly<Record<string, unknown>>) => omitProperty(input, propertyName),
+	};
 }
 
 function applyProjection(

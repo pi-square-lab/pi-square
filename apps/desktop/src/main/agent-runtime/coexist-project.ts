@@ -275,7 +275,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	)
 		throw new Error("Invalid managed model");
 	const choices =
-		localProject && !mcp && !dynamic
+		localProject && !mcp
 			? selected.alternatives
 					.flatMap(({ id }) => {
 						const candidate = registry.find(name, id);
@@ -462,7 +462,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 			interactiveTextFamilies: new Set(families),
 			interactiveSkills:
-				localProject && !mcp && !dynamic
+				localProject && !mcp
 					? coexistSkills(window, cwd, additionalModels ? models : `${name}/${id}`, baseUrl, verify)
 					: undefined,
 			leases: new Map(families.map((id) => [id, lease.signal])),

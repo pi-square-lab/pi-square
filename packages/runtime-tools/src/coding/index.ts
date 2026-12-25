@@ -81,6 +81,7 @@ export {
 export {
 	createModelOnlyToolInputPropertyProjector,
 	type ModelOnlyToolInputPropertyProjectorOptions,
+	projectModelOnlyToolInputProperty,
 	type RuntimeToolModelSurfacePatch,
 	type RuntimeToolProjectionInputMapper,
 	RuntimeToolProjectionPipeline,

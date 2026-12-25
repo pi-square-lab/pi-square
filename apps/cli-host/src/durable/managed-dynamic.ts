@@ -15,6 +15,7 @@ type Catalog = DurableReply<"tools.acquire">["tools"];
 export async function managedDynamic(binding: ReturnType<typeof textScope>, provision: boolean) {
 	const { dynamic, scope, directory, families, model } = binding;
 	if (!dynamic || !binding.desktopText || !families) throw new Error("Invalid dynamic project");
+	const models = new Set([model, ...(binding.additionalModels ?? [])].map((m) => `${m.provider}/${m.id}`));
 	if (provision)
 		for (const id of families)
 			if (await isDurableFamilyReserved(directory, id)) throw new Error("Cannot reprovision tool receipts");
@@ -106,11 +107,7 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 				names: () => current?.tools.map((t) => t.name) ?? [],
 				handlers: {
 					async "tools.bind"(request) {
-						if (
-							current ||
-							request.modelKey !== `${model.provider}/${model.id}` ||
-							request.revision !== session.revision
-						)
+						if (current || !models.has(request.modelKey) || request.revision !== session.revision)
 							throw new Error("Invalid tool turn");
 						const active: { turnId: string; tools: Catalog } = { turnId: request.turnId, tools: [] };
 						current = active;

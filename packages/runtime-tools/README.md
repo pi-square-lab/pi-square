@@ -51,6 +51,8 @@ Projection 只负责「原 Tool 合同如何呈现给模型」：可调整 `labe
 `modelOrder` 与上下文归属。它不能替换 `name`、执行函数、激活、权限或副作用声明。修改 `inputSchema`
 时必须同时提供反向 `mapInput`，保证模型专用字段不会泄漏到原校验器和 handler。
 
+在模型帧生成前捕获声明的宿主可调用 `projectModelOnlyToolInputProperty` 获得同一份参数补丁与反向映射；该函数不负责选择工具或授权。
+
 动态 Projector 使用 `bindForTurn()` 捕获外部状态；同一 Turn 的多次模型调用共享该快照，释放时反向清理。
 工具集合的增删替换仍使用 Catalog/generation，执行配置仍使用 `withCodingToolConfiguration()`，不要用
 Projection 模拟能力注册、权限或执行拦截。

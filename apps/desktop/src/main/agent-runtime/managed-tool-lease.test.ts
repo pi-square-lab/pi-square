@@ -156,6 +156,30 @@ it("本轮只展示明确选中的项目贡献，批准按原输入和代次调�
 	expect(requests.map((request) => request.activationId)).toEqual(["activation-A", "activation-B"]);
 });
 
+it("行内卡片保留完整审批输入，只把符合原声明的业务参数交给插件", async () => {
+	const { options, requests, approvals } = project();
+	const lease = await open({ ...options, plugins: { ...options.plugins!, allowMessages: true } });
+	expect(lease.tools.find((t) => t.name === "lookup")?.parameters).toEqual(parameters());
+	const card = lease.tools.find((t) => t.name === "requires_card");
+	expect(card?.parameters).toMatchObject({
+		properties: { md_intro: { type: "string", maxLength: 600 } },
+		required: ["item"],
+	});
+	if (!card) throw new Error("Missing card tool");
+	const request = { ...call(lease, "card"), name: card.name, version: card.version };
+	const input = { item: "book", md_intro: "**Found**" };
+	await expect(lease.invoke({ ...request, input })).resolves.toMatchObject({ status: "succeeded" });
+	await expect(
+		lease.invoke({ ...request, toolCallId: "long", input: { ...input, md_intro: "x".repeat(601) } }),
+	).resolves.toEqual({ status: "denied" });
+	await expect(lease.invoke({ ...request, toolCallId: "missing", input: { md_intro: "empty" } })).resolves.toEqual({
+		status: "denied",
+	});
+	expect(approvals.map((call) => call.input)).toEqual([input]);
+	expect(requests.map((request) => request.input)).toEqual([{ item: "book" }]);
+	expect(requests[0].conversation.messages).toEqual([]);
+});
+
 it("拒绝错误主体、轮次、版本、非法输入及审批期间硬撤权，重新授予不会复活旧租约", async () => {
 	const { options, handlers, requests, approvals, publish } = project();
 	const lease = await open(options);

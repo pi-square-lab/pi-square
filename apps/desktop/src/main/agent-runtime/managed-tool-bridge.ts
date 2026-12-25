@@ -58,7 +58,7 @@ type Active = {
 };
 export function managedToolBridge(options: {
 	source: "plugin" | "mcp";
-	model: CliTextOptions["model"];
+	models: readonly CliTextOptions["model"][];
 	confirm: ConfirmOperation;
 	allowMessages(family: string): boolean;
 	verify(): void;
@@ -66,7 +66,7 @@ export function managedToolBridge(options: {
 	connection(family: string): AbortSignal | undefined;
 	signal: AbortSignal;
 }) {
-	const { model, source } = options;
+	const { models, source } = options;
 	const turns = new Map<string, Active>();
 	const runs = new WeakMap<AbortSignal, number>();
 	let resources: ProjectToolSources | undefined;
@@ -98,6 +98,7 @@ export function managedToolBridge(options: {
 		async "tools.acquire"(request, context) {
 			const { family, connection } = context;
 			const scope = options.resolve(family);
+			const model = models.find((candidate) => `${candidate.provider}/${candidate.id}` === request.modelKey);
 			const page = getDesktopSandboxAuthorizationBroker().pageSignal;
 			options.verify();
 			if (
@@ -107,7 +108,7 @@ export function managedToolBridge(options: {
 				!scope ||
 				request.revision !== scope.revision ||
 				turns.has(family) ||
-				request.modelKey !== `${model.provider}/${model.id}`
+				!model
 			)
 				throw new Error("Invalid tool lease");
 			const signal = AbortSignal.any([connection, page, options.signal]);

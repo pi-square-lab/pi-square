@@ -266,10 +266,11 @@ async function serve(
 				text && !text.imTarget && (!text.instructionDigest || (text.desktopText && !project))
 					? managedTurn(control, session.revision, hook)
 					: undefined;
-			// 工作区项目可单独解析已确认的 Skill，不提供无人值守的领取或释放入口。
-			const resources = text?.workspaceDigest
-				? { "turn.resource": managedTurn(control, session.revision).handlers["turn.resource"] }
-				: undefined;
+			// 文件和逐轮工具项目仅可解析单独确认的 Skill，不能领取无人值守任务。
+			const resources =
+				text?.workspaceDigest || (text?.dynamic && projectMode(text, session.family)?.historyTree)
+					? { "turn.resource": managedTurn(control, session.revision).handlers["turn.resource"] }
+					: undefined;
 			const files = knowledge
 				? knowledge(epoch, control, session, turn!)
 				: project?.attach(epoch, control, session, turn);

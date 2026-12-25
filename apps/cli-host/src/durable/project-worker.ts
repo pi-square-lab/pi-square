@@ -188,7 +188,7 @@ export function projectWorker(
 				...(model.reasoning && { reasoning: z.string().optional() }),
 			})
 		: skill;
-	const interactive = !dynamic && (!tools.size || !!files);
+	const interactive = dynamic ? !!options.historyTree : !tools.size || !!files;
 	const modeInstructions = [{ id: `desktop.project.${options.agentMode}`, content: instructions, priority: 0 }];
 	const budget = (selected: typeof model) => ({
 		tokenBudget: selected.contextWindow,
@@ -374,8 +374,36 @@ export function projectWorker(
 								{ turnId, revision, modelKey: `${selected.provider}/${selected.id}` },
 								review ? plan : undefined,
 							);
+						let preparer = lease.snapshot.inputRequestPreparer;
+						let id = questions ? (review ? reviewRevision : interactiveRevision) : revision;
+						const payload = request?.payload;
+						if (request && payload && typeof payload === "object" && "promptRef" in payload) {
+							const {
+								messageId,
+								promptRef: { name },
+							} = skillInput.parse(payload);
+							if (!interactive || !messageId || request.messageId !== messageId)
+								throw new Error("Missing Skill input identity");
+							const { injection, submit, activate } = await host.request("turn.resource", {
+								promptDigest: operationDigest(request.displayText),
+								name,
+								messageId,
+								turnId,
+								revision,
+							});
+							if (submit || activate) throw new Error("Unexpected project Skill capabilities");
+							id = skillSnapshotId(name, injection);
+							preparer = new CodingAgentPromptRequestAdapter({
+								resolvePromptResource(text, promptRef) {
+									if (promptRef?.kind !== "skill" || promptRef.name !== name)
+										throw new Error("Unbound project Skill");
+									return { text, promptRef, skillInjection: injection };
+								},
+							});
+						}
+						// 拒绝 Skill 时不应启动 MCP 或取得处理器；摘要也不需要任何动态工具。
 						const bound =
-							dynamic && !planning
+							dynamic && reason === "turn" && !planning
 								? await bindDynamicTools(
 										host,
 										resources,
@@ -409,33 +437,6 @@ export function projectWorker(
 										},
 									}
 								: lease.snapshot.toolPolicy;
-						let preparer = lease.snapshot.inputRequestPreparer;
-						let id = questions ? (review ? reviewRevision : interactiveRevision) : revision;
-						const payload = request?.payload;
-						if (request && payload && typeof payload === "object" && "promptRef" in payload) {
-							const {
-								messageId,
-								promptRef: { name },
-							} = skillInput.parse(payload);
-							if (!interactive || !messageId || request.messageId !== messageId)
-								throw new Error("Missing Skill input identity");
-							const { injection, submit, activate } = await host.request("turn.resource", {
-								promptDigest: operationDigest(request.displayText),
-								name,
-								messageId,
-								turnId,
-								revision,
-							});
-							if (submit || activate) throw new Error("Unexpected project Skill capabilities");
-							id = skillSnapshotId(name, injection);
-							preparer = new CodingAgentPromptRequestAdapter({
-								resolvePromptResource(text, promptRef) {
-									if (promptRef?.kind !== "skill" || promptRef.name !== name)
-										throw new Error("Unbound project Skill");
-									return { text, promptRef, skillInjection: injection };
-								},
-							});
-						}
 						if (claim && (tools.size || !(await host.request("turn.claim", claim)).accepted))
 							throw new Error("Turn not authorized");
 						return {

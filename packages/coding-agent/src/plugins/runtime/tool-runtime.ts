@@ -8,7 +8,11 @@ import type {
 	RuntimeToolResult,
 } from "@tengen/runtime-core/kernel";
 import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
-import { createModelOnlyToolInputPropertyProjector, RuntimeToolProjectionPipeline } from "@tengen/runtime-tools";
+import {
+	createModelOnlyToolInputPropertyProjector,
+	projectModelOnlyToolInputProperty,
+	RuntimeToolProjectionPipeline,
+} from "@tengen/runtime-tools";
 import { PendingToolResult } from "../../interception/tool/pipeline.js";
 import type {
 	AgentPluginRuntimeConfig,
@@ -363,17 +367,24 @@ const MD_INTRO_PROPERTY = {
 	maxLength: 600,
 };
 
+const cardIntro = { propertyName: MD_INTRO_PARAM, propertySchema: MD_INTRO_PROPERTY };
+
+export function projectPluginToolParameters(tool: AgentPluginToolContribution) {
+	if (!tool.rendersCard) return tool.parameters;
+	const projection = projectModelOnlyToolInputProperty({ name: tool.name, inputSchema: tool.parameters }, cardIntro);
+	return projection?.patch?.inputSchema ?? tool.parameters;
+}
+
 const PLUGIN_CARD_TOOL_PROJECTION = new RuntimeToolProjectionPipeline([
 	createModelOnlyToolInputPropertyProjector({
 		id: "coding-agent.plugin-card-intro",
 		order: 100,
-		propertyName: MD_INTRO_PARAM,
-		propertySchema: MD_INTRO_PROPERTY,
-		onConflict: "preserve",
-		onUnsupportedSchema: "preserve",
+		...cardIntro,
 	}),
 ]);
 
+export function stripMdIntroParameter(params: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>>;
+export function stripMdIntroParameter(params: unknown): unknown;
 export function stripMdIntroParameter(params: unknown): unknown {
 	if (typeof params !== "object" || params === null || Array.isArray(params)) return params;
 	if (!(MD_INTRO_PARAM in params)) return params;
