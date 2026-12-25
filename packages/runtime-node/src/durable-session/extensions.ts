@@ -28,6 +28,8 @@ export interface DurableSessionExtensions {
 		readonly emptyPayload?: null;
 	}[];
 	readonly startInternalInput?: true;
+	/** 仅控制端使用。未提供时不允许交还扩展会话的驻留写者。 */
+	readonly canHandoff?: (events: readonly RuntimeSessionObservationEvent[]) => boolean;
 }
 export type ResolveExtensions = (scope: Readonly<Scope>) => DurableSessionExtensions | undefined;
 
@@ -48,7 +50,7 @@ export function internalStarter(session: RuntimeHostSessionAssembly) {
 
 export function captureExtensions(declared?: DurableSessionExtensions) {
 	if (declared === undefined) return;
-	const { version, startInternalInput } = declared;
+	const { version, startInternalInput, canHandoff } = declared;
 	const endpoints = declared.endpoints.map((entry) => ({ ...entry }));
 	const observations = declared.observations.map((entry) => ({ ...entry }));
 	if (
@@ -147,6 +149,7 @@ export function captureExtensions(declared?: DurableSessionExtensions) {
 		startInternalInput,
 		encode,
 		decode,
+		canHandoff: (state: unknown) => canHandoff?.(decode(state)) === true,
 		allowed(event: { extensionId?: unknown; event?: unknown; payload?: unknown }) {
 			const slot = observationSlot(event);
 			return slot >= 0 && event.payload !== undefined && observations[slot].payload(event.payload) === true;

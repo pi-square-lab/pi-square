@@ -34,6 +34,7 @@ export class CodingAgentGoalRuntime {
 	private consecutiveEmptyTurns = 0;
 	private consecutiveExecutionFailures = 0;
 	private activationEntry?: string;
+	private activeSnapshotEntry?: string;
 	private yielded = 0;
 
 	constructor(private readonly options: CodingAgentGoalRuntimeOptions) {}
@@ -109,7 +110,7 @@ export class CodingAgentGoalRuntime {
 	initialize(document: ConversationDocument, context: RuntimeDocumentParticipantContext): void {
 		if (this.documentContext) throw new Error("Coding Agent Goal Runtime is already initialized");
 		this.documentContext = context;
-		const restored = latestGoalSnapshot(document) ?? null;
+		const restored = latestGoalSnapshot(document)?.snapshot ?? null;
 		if (restored?.status === "active") {
 			this.commit({
 				...restored,
@@ -125,7 +126,13 @@ export class CodingAgentGoalRuntime {
 	onDocumentChanged(document: ConversationDocument): void {
 		// Earlier queued snapshots must not overwrite a newer user or tool update.
 		if (this.pendingSnapshots.length > 0 || this.pendingSnapshotWrites > 0) return;
-		this.restore(latestGoalSnapshot(document) ?? null);
+		const latest = latestGoalSnapshot(document);
+		// 导航可回到同一目标的旧激活点；快照是进度，不是继续运行的许可。
+		if (latest?.id === this.activeSnapshotEntry && this.activationEntry) return;
+		this.activationEntry = undefined;
+		this.activeSnapshotEntry = undefined;
+		const snapshot = latest?.snapshot ?? null;
+		this.restore(snapshot?.status === "active" ? { ...snapshot, status: "paused" } : snapshot);
 	}
 
 	async onSessionEvent(event: StoredSessionEvent): Promise<void> {
@@ -337,8 +344,14 @@ export class CodingAgentGoalRuntime {
 				}),
 			)
 			.then(() => {
-				if (activation && this.state?.goalId === snapshot.goalId && this.state.status === "active")
-					this.activationEntry = entryId;
+				if (
+					snapshot?.status === "active" &&
+					this.state?.goalId === snapshot.goalId &&
+					this.state.status === "active"
+				) {
+					if (activation) this.activationEntry = entryId;
+					this.activeSnapshotEntry = entryId;
+				}
 			})
 			.finally(() => {
 				this.pendingSnapshotWrites -= 1;
@@ -358,10 +371,10 @@ function assistantHasActivity(message: Extract<Message, { role: "assistant" }>):
 	);
 }
 
-function latestGoalSnapshot(document: ConversationDocument): CodingAgentGoalSnapshot | undefined {
+function latestGoalSnapshot(document: ConversationDocument) {
 	for (const entry of [...selectConversationDocumentEntries(document)].reverse()) {
 		if (entry.type !== "custom" || entry.customType !== GOAL_SNAPSHOT_TYPE) continue;
-		return parseGoalSnapshot(entry.data, entry.id);
+		return { id: entry.id, snapshot: parseGoalSnapshot(entry.data, entry.id) };
 	}
 	return undefined;
 }

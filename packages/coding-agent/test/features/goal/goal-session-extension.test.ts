@@ -227,6 +227,28 @@ describe("CodingAgentGoalRuntime persistence and accounting", () => {
 		expect(resumed.runtime.readState()).toMatchObject({ objective: "Persist me", status: "paused" });
 	});
 
+	it("导航回活动目标的历史快照不恢复执行权，也不能借用后一次激活身份", async () => {
+		const { runtime, readDocument } = createRuntime(
+			createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }),
+		);
+		const goal = runtime.create("inspect");
+		await runtime.flushCurrent();
+		const old = readDocument();
+		runtime.update(goal.goalId, "paused");
+		await runtime.flushCurrent();
+		runtime.onDocumentChanged(old);
+		expect(runtime.readState()?.status).toBe("paused");
+		expect(runtime.auditYield()).toBe(false);
+		runtime.update(goal.goalId, "active");
+		await runtime.flushCurrent();
+		runtime.onDocumentChanged(readDocument());
+		expect(runtime.internalStart()).toBeDefined();
+		runtime.onDocumentChanged(old);
+		expect(runtime.readState()?.status).toBe("paused");
+		expect(runtime.internalStart()).toBeUndefined();
+		expect(runtime.auditYield()).toBe(false);
+	});
+
 	it("keeps the latest resumed state while earlier snapshots are still being persisted", async () => {
 		const fixture = createRuntime(createEmptyConversationDocument({ sessionId: "s", createdAt: 1 }));
 		const goal = fixture.runtime.create("Resume without losing the active state");

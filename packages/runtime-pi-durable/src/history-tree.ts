@@ -24,16 +24,30 @@ type Operation = Extract<
 >;
 
 // 不接收任意文档命令，尤其不能用历史记录伪造消息、模型输入或工具结果。
-function decode(value: JsonValue | undefined, revision: number): Operation | { type: "fork"; entryId: string } {
+function decode(
+	value: JsonValue | undefined,
+	revision: number,
+): Operation | { type: "fork"; entryId: string; leafId?: string } {
 	if (
 		!value ||
 		typeof value !== "object" ||
 		Array.isArray(value) ||
-		value.version !== 1 ||
+		(value.version !== 1 && value.version !== 2) ||
 		value.revision !== revision
 	)
 		throw new Error("Invalid Durable history revision");
 	const { type, entryId } = value;
+	if (value.version === 2) {
+		if (
+			type !== "fork" ||
+			typeof entryId !== "string" ||
+			!entryId ||
+			typeof value.leafId !== "string" ||
+			!value.leafId
+		)
+			throw new Error("Invalid Durable fork point");
+		return { type, entryId, leafId: value.leafId };
+	}
 	if (type === "active_leaf.set" && entryId === null) return { type, entryId };
 	if (typeof entryId !== "string" || !entryId) throw new Error("Invalid history identity");
 	if (
@@ -59,9 +73,25 @@ function decode(value: JsonValue | undefined, revision: number): Operation | { t
 	throw new Error("Invalid Durable history operation");
 }
 
-// 物理父边包含截至分叉时的删除与切支。子支只投影所选用户回合及其祖先，不能再切回父支的其他版本。
-function forkPrefix(document: ConversationDocument, entryId: string): ConversationDocumentCommandResult {
-	const leafId = resolveConversationUserTurnTip(document, entryId);
+// 同一提问之后可以有多条状态链。先确定所选路径，再截到下一条用户消息之前，不能拼入旁支元数据。
+export function selectedTurnTip(document: ConversationDocument, entryId: string) {
+	let entries = selectConversationDocumentEntries(document);
+	if (!entries.some((row) => row.id === entryId)) {
+		const branch = applyConversationDocumentCommand(document, { type: "branch.select", entryId });
+		entries = selectConversationDocumentEntries(branch.document);
+	}
+	return resolveConversationUserTurnTip({ ...document, entries }, entryId);
+}
+
+// v1 必须沿用历史算法，不能在升级后重新解释旧分叉。
+function forkPrefix(
+	document: ConversationDocument,
+	entryId: string,
+	selected?: string,
+): ConversationDocumentCommandResult {
+	const leafId =
+		selected === undefined ? resolveConversationUserTurnTip(document, entryId) : selectedTurnTip(document, entryId);
+	if (selected !== undefined && selected !== leafId) throw new Error("Inconsistent Durable fork point");
 	const path = selectConversationDocumentEntries(document, leafId);
 	const retained = new Set<string>();
 	const entries = [];
@@ -102,7 +132,7 @@ export function planHistory(
 	}
 	const result =
 		command.type === "fork"
-			? forkPrefix(document, command.entryId)
+			? forkPrefix(document, command.entryId, command.leafId)
 			: applyConversationDocumentCommand(document, command);
 	const prior = selectConversationDocumentEntries(document);
 	const next = selectConversationDocumentEntries(result.document);

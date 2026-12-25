@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { expect, it, onTestFinished } from "vitest";
+import { planHistory } from "../src/history-tree.js";
 import { readBoundDurableHistoryWindow, readDurableHistory, readDurableHistoryWindow } from "../src/index.js";
 import { openQueue, sessionId } from "./queue-fixture.js";
 
@@ -68,6 +70,32 @@ it("编辑早期提问另开同级分支，原支可切回；重开、分页和�
 	await restored.prompt("after-reopen");
 	expect(frames.at(-1)).toContain("replacement-question");
 	expect(frames.at(-1)).not.toContain("old-child");
+});
+
+it("旧分叉沿用原切点，新分叉只接受所选链的末项，拒绝其他版本和旁支切点", async () => {
+	const { open } = await fixture();
+	const session = await open();
+	await session.prompt("first");
+	const entryId = session.readDocument().entries[0].id;
+	const leafId = session.readDocument().activeLeafId!;
+	await session.prompt("next");
+	const next = session.readDocument().entries.at(-2)!.id;
+	await session.navigateForEdit(next);
+	await session.appendMetadataEntry("other", "private");
+	const other = session.readDocument().activeLeafId!;
+	await session.prompt("alternate");
+	await session.switchBranch(next);
+	const doc = session.readDocument();
+	const marker = { type: "fork", entryId, revision: doc.revision };
+	const resolve = (version: number, id?: string) =>
+		planHistory(doc, { ...marker, version, ...(id && { leafId: id }) }, (key) => ({
+			id: Number(key.split(":").at(-1)) as EntryId,
+		}));
+	expect(resolve(1).result.leafId).toBe(other);
+	expect(resolve(2, leafId).result.leafId).toBe(leafId);
+	expect(() => resolve(2, other)).toThrow(/fork point/);
+	expect(() => resolve(2)).toThrow(/fork point/);
+	expect(() => resolve(3, leafId)).toThrow(/revision/);
 });
 
 it("改树跨页后按当前叶读取尾窗，保留多行错误、附件和兄弟版本，旧修订不得混读", async () => {

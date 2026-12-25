@@ -1,6 +1,6 @@
 import { type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { RuntimeSessionExtensionHost } from "@tengen/runtime-core";
+import type { RuntimeSessionExtensionHost, RuntimeSessionObservationEvent } from "@tengen/runtime-core";
 import {
 	type SessionExtensionEndpointToken,
 	type SessionExtensionServiceResolver,
@@ -62,7 +62,26 @@ export const CODING_AGENT_CHILD_PROJECT_CONTROLS = {
 } as const;
 
 export function projectControlContract(children: boolean, planMode: boolean) {
-	const original = children ? CODING_AGENT_CHILD_PROJECT_CONTROLS : CODING_AGENT_PROJECT_CONTROLS;
+	const original = children
+		? CODING_AGENT_CHILD_PROJECT_CONTROLS
+		: {
+				...CODING_AGENT_PROJECT_CONTROLS,
+				canHandoff: (events: readonly RuntimeSessionObservationEvent[]) =>
+					events.every((event) => {
+						if (event.type !== "session.extension") return false;
+						const { extensionId, payload } = event;
+						if (extensionId === managedGoalObservation.token.extensionId)
+							return (
+								!payload || (typeof payload === "object" && "status" in payload && payload.status !== "active")
+							);
+						if (extensionId === CODING_AGENT_PLAN_MODE_OBSERVATION.extensionId)
+							return (
+								Value.Check(CodingAgentPlanModeStateSchema, payload) &&
+								payload.plan?.status !== "pending-review"
+							);
+						return extensionId === CODING_AGENT_TODO_OBSERVATION.extensionId;
+					}),
+			};
 	if (!planMode) return original;
 	return {
 		...original,

@@ -14,7 +14,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import { controls, inspectInbox, owner } from "./admission.js";
 import { isRound } from "./children/contracts.js";
-import { historyKind } from "./history-tree.js";
+import { historyKind, selectedTurnTip } from "./history-tree.js";
 import type { DurableSession } from "./session.js";
 import { checkBranchPath, OwnershipConflictError, pathIdentity } from "./storage/lease.js";
 
@@ -33,13 +33,29 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		const tail = await tx.latestEntryId(root.id);
 		session.assertOpen();
 		const { live, state, inbox } = await inspectInbox(tx, root.id);
-		if (live.run || session.busy || state.operations?.length || state.barrier || state.compact || inbox.items.length)
+		if (
+			live.run ||
+			session.busy ||
+			state.operations?.length ||
+			state.operation ||
+			state.barrier ||
+			state.compact ||
+			state.clearing ||
+			state.withdrawing ||
+			inbox.items.length
+		)
 			throw new Error("Durable fork requires idle session");
 		const document = session.projection.document;
 		const text = extractConversationEntryText(conversationDocumentEntry(document, entryId));
 		// 改树后不可在旧物理行截断，否则后续的删除和切支会丢失。子支的首条记录再限制可见前缀。
 		const data = state.historyChanged
-			? { version: 1, revision: document.revision, type: "fork", entryId }
+			? {
+					version: 2,
+					revision: document.revision,
+					type: "fork",
+					entryId,
+					leafId: selectedTurnTip(document, entryId),
+				}
 			: undefined;
 		const plan = data && session.projection.planHistory(data);
 		const at = plan ? tail : linearCut(session, entryId);

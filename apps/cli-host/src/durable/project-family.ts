@@ -24,12 +24,12 @@ export function issueProjectFamily(project: Project, codingDigest?: string, plan
 
 // 完整根 ID 加 128 位随机后缀仍在 128 字符内。这里只确定路由，授权还要核实当前租约和库内父边。
 export function issueProjectBranch(root: string) {
-	if (!/^p2c?-/.test(root) || root.includes(".")) throw new Error("Unsupported project root");
+	if (!/^p[23]c?-/.test(root) || root.includes(".")) throw new Error("Unsupported project root");
 	return `${root}.${randomBytes(16).toString("base64url")}`;
 }
 
 export function projectBranch(project: Project, id: string, codingDigest?: string) {
-	const match = /^(p2c?-[a-f0-9-]+)\.([A-Za-z0-9_-]{22})$/.exec(id);
+	const match = /^(p[23]c?-[a-f0-9-]+)\.([A-Za-z0-9_-]{22})$/.exec(id);
 	if (!match || !projectFamily(project, match[1], codingDigest)) return;
 	return { familyId: match[1], file: `${match[2]}.branch` };
 }

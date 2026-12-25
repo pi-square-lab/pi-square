@@ -4,6 +4,7 @@ import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-bindin
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
 import {
+	CODING_AGENT_GOAL_CREATE,
 	CODING_AGENT_PERMISSION_MODE_SET,
 	CODING_AGENT_SUBAGENT_INTERRUPT,
 	CODING_AGENT_SUBAGENT_RESULT,
@@ -1731,6 +1732,7 @@ it("后台审阅独立批准、冷重开只读状态，显式查询结果并按�
 	expect(calls.at(-1)).toContain("private-review-output");
 	const entry = next.runtime.getFullHistory(id)[0];
 	if (entry.type !== "message" || !entry.entryId) throw new Error("Missing review origin");
+	await expect(next.runtime.forkSession(id, entry.entryId)).rejects.toThrow();
 	await next.runtime.navigateForEdit(id, entry.entryId);
 	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([]);
 	expect(await local()).toBeUndefined();
@@ -2415,6 +2417,111 @@ for (const mode of ["plugin", "mcp"] as const) {
 		expect(remote?.requests ?? requests).toHaveLength(2);
 	}, 45000);
 }
+
+it("项目分支按切点保留计划限制和任务进度，不继承后续改动或写入许可", async () => {
+	const { open, calls, tools, cwd, approvals, output } = await projectWindow("edit", "fork-plan");
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	const first = await open(undefined, "coding");
+	const { runtime, service, sessionId: parent } = first;
+	await runtime.invokeSessionExtension(parent, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" });
+	tools.set(1, { name: "todo", input: { action: "create", items: ["inspect", "verify"] } });
+	await first.send(input("seed"));
+	const row = runtime.getFullHistory(parent).find((item) => item.type === "message");
+	if (row?.type !== "message" || !row.entryId) throw new Error("Missing branch origin");
+	await first.send(input("later"));
+	const original = runtime
+		.getFullHistory(parent)
+		.find((item) => item.type === "message" && item.message.role === "user" && item.entryId !== row.entryId);
+	if (original?.type !== "message" || !original.entryId) throw new Error("Missing editable question");
+	await runtime.navigateForEdit(parent, original.entryId);
+	await runtime.invokeSessionExtension(parent, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "default" });
+	await runtime.invokeSessionExtension(parent, CODING_AGENT_TODO_CLEAR, undefined);
+	await first.send(input("later-edited"));
+	await runtime.switchBranch(parent, original.entryId);
+	expect(await readDesktopPlanState(runtime, parent)).toEqual({ permissionMode: "plan" });
+	const { path } = await runtime.forkSession(parent, row.entryId);
+	await runtime.invokeSessionExtension(parent, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "default" });
+	await runtime.invokeSessionExtension(parent, CODING_AGENT_TODO_CLEAR, undefined);
+	const switchTo = (sessionPath: string) =>
+		service.createSession({ ...first.config, sessionPath }, "conversation", "interactive", undefined, (id) =>
+			runtime.disposeSession(id),
+		);
+	const child = await switchTo(path);
+	expect(child.profile?.agentMode).toBe("coding");
+	expect(await readDesktopPlanState(runtime, child.sessionId)).toEqual({ permissionMode: "plan" });
+	expect(await runtime.invokeSessionExtension(child.sessionId, CODING_AGENT_TODO_READ, undefined)).toMatchObject([
+		{ content: "inspect" },
+		{ content: "verify" },
+	]);
+	tools.set(calls.length + 1, {
+		name: "create_project_file",
+		input: { path: "notes/result.txt", content: "forbidden" },
+	});
+	await service.promptInteractiveSession(child.sessionId, input("branch-only"), cwd);
+	expect(calls.at(-1)).toContain("Plan mode is active");
+	expect(calls.at(-1)).not.toContain("later");
+	expect(approvals).toEqual([]);
+	await expect(readFile(output)).rejects.toMatchObject({ code: "ENOENT" });
+	await switchTo(first.sessionPath);
+	expect(await readDesktopPlanState(runtime, parent)).toEqual({ permissionMode: "default" });
+	expect(await runtime.invokeSessionExtension(parent, CODING_AGENT_TODO_READ, undefined)).toEqual([]);
+	await runtime.close();
+	const cold = await open(path);
+	expect(await readDesktopPlanState(cold.runtime, child.sessionId)).toEqual({ permissionMode: "plan" });
+}, 45000);
+
+it("项目分支挂接时暂停继承的活动目标，只有手动恢复才请求模型", async () => {
+	const { open, calls, tools } = await projectWindow("text", "fork-goal");
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	const first = await open();
+	const { runtime, sessionId: parent } = first;
+	await first.send(input("seed"));
+	const row = runtime.getFullHistory(parent).find((item) => item.type === "message");
+	if (row?.type !== "message" || !row.entryId) throw new Error("Missing branch origin");
+	const goal = await runtime.invokeSessionExtension(parent, CODING_AGENT_GOAL_CREATE, { objective: "keep progress" });
+	const { path } = await runtime.forkSession(parent, row.entryId);
+	const switchTo = () =>
+		first.service.createSession(
+			{ ...first.config, sessionPath: path },
+			"conversation",
+			"interactive",
+			undefined,
+			(id) => runtime.disposeSession(id),
+		);
+	await expect(switchTo()).rejects.toMatchObject({ code: "SESSION_BUSY" });
+	await new DesktopGoalController(runtime).pause(parent, goal.goalId);
+	const { sessionId } = await switchTo();
+	const goals = new DesktopGoalController(runtime);
+	expect(await goals.read(sessionId)).toMatchObject({
+		goalId: goal.goalId,
+		status: "paused",
+		objective: "keep progress",
+	});
+	expect(calls).toHaveLength(1);
+	tools.set(2, { name: "update_goal", input: { goal_id: goal.goalId, status: "complete" } });
+	await goals.resume(sessionId, goal.goalId);
+	await expect.poll(async () => (await goals.read(sessionId))?.status).toBe("complete");
+	await expect.poll(() => runtime.getState(sessionId).isStreaming).toBe(false);
+	const nextGoal = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_CREATE, { objective: "second" });
+	tools.set(4, { name: "update_goal", input: { goal_id: nextGoal.goalId, status: "complete" } });
+	await first.service.promptInteractiveSession(sessionId, input("finish second"), first.config.cwd);
+	const last = runtime
+		.getFullHistory(sessionId)
+		.find((item) => item.type === "message" && item.entryId !== row.entryId && item.message.role === "user");
+	if (last?.type !== "message" || !last.entryId) throw new Error("Missing branch question");
+	await runtime.navigateForEdit(sessionId, last.entryId);
+	expect(await goals.read(sessionId)).toMatchObject({ goalId: nextGoal.goalId, status: "paused" });
+	await runtime.close();
+	const original = await open(first.sessionPath);
+	expect(await new DesktopGoalController(original.runtime).read(parent)).toMatchObject({ status: "paused" });
+	expect(calls).toHaveLength(5);
+}, 45000);
 
 it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待发时不打断旧支", async () => {
 	const { open, calls, partial, cwd } = await projectWindow("text", "fork");

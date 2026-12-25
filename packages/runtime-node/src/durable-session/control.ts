@@ -273,15 +273,20 @@ export function remotePorts(
 		const requestId = randomUUID();
 		const cancel = () => cancelWait(requestId);
 		signal?.addEventListener("abort", cancel, { once: true });
+		commands++;
 		try {
-			return await execute(requestId);
+			try {
+				return await execute(requestId);
+			} finally {
+				signal?.removeEventListener("abort", cancel);
+				// 命令可能已提交但通知或回执失败。同步最新视图，不允许在这里补发。
+				await peer.settled();
+				await observing;
+				await refresh();
+				current();
+			}
 		} finally {
-			signal?.removeEventListener("abort", cancel);
-			// 命令可能已提交但通知或回执失败。同步最新视图，不允许在这里补发。
-			await peer.settled();
-			await observing;
-			await refresh();
-			current();
+			commands--;
 		}
 	}
 	async function startInternalInput() {
@@ -523,10 +528,11 @@ export function remotePorts(
 		return {
 			rows: available() ? structuredClone(projection.rows) : projection.rows.map(ownershipRow),
 			activeId: scope.family,
-			// 仅供无后台、无扩展控制的文本会话交锁。不能用旧的空闲快照忽略在途命令。
+			// 扩展需明确允许交锁；在途命令或未刷新的快照不能证明空闲。
 			canHandoff() {
-				if (!available() || extensions || commands || generation || mutating) return false;
+				if (!available() || commands || generation || mutating || pending) return false;
 				const view = current();
+				if (extensions && !extensions.canHandoff(view.extensionState)) return false;
 				return !view.busy && !view.turnId && !view.queue.entries.length && !view.compaction?.isCompacting;
 			},
 			...(retainOwnership && { available }),

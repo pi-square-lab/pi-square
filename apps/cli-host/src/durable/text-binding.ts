@@ -255,6 +255,7 @@ const descriptor = z
 		families: z.array(id).min(1).max(32),
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
+		productForks: z.literal(true).optional(),
 		autoCompaction: z.literal(true).optional(),
 		productDigest: z
 			.string()
@@ -340,6 +341,7 @@ const descriptor = z
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.productDigest || !!d.codingDigest) &&
+			(!d.productForks || (!!d.productDigest && !d.workspaceCommand)) &&
 			(!d.codingDigest || !!d.projectFamilies) &&
 			(!d.projectFamilies || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.imTarget ||
@@ -657,6 +659,7 @@ export function textBinding(
 		autoCompaction: options.autoCompaction,
 		codingDigest: codingInstructions && digest(codingInstructions),
 		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
+		productForks: productContext && !productContext.manualChildren && !workspace?.command ? true : undefined,
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
@@ -696,6 +699,7 @@ export function textBinding(
 	assertDirectory(parent);
 	const args = [JSON.stringify(binding)];
 	const { scope: root, resolveScope, storageFamily } = project(binding);
+	const identity = (id: string) => projectFamily(root, storageFamily?.(id) ?? id, binding.codingDigest);
 	const signalFor = (family: string) =>
 		leases.get(family) ?? (projectLease && resolveScope(family) ? projectLease : undefined);
 	const canAccessDurable = (family: string) => signalFor(family)?.aborted === false;
@@ -713,12 +717,9 @@ export function textBinding(
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
 		],
 		codingDigest: binding.codingDigest,
-		hasProductContext: (family: string) =>
-			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.historyTree,
-		hasPlanMode: (family: string) =>
-			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.planMode,
-		modeFor: (id: string) =>
-			projectFamily(root, storageFamily?.(id) ?? id, binding.codingDigest)?.mode ?? ("work" as const),
+		hasProductContext: (family: string) => !!binding.productDigest && !!identity(family)?.historyTree,
+		hasPlanMode: (family: string) => !!binding.productDigest && !!identity(family)?.planMode,
+		modeFor: (id: string) => identity(id)?.mode ?? ("work" as const),
 		issueFamily: projectLease
 			? (mode: "work" | "coding" = "work") => {
 					projectLease.throwIfAborted();
@@ -853,7 +854,7 @@ export function textModel(
 function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
-	const projectForks = !!d.projectFamilies && !d.productDigest && !d.workspaceCommand;
+	const projectForks = !!d.projectFamilies && (!d.productDigest || !!d.productForks) && !d.workspaceCommand;
 	const storageFamily = (id: string) => projectBranch(scope, id, d.codingDigest)?.familyId ?? id;
 	const model = {
 		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi, d.reasoning),
@@ -932,7 +933,10 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 		const value = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
 		if (binding.codingDigest) {
 			const modes = modeMaterials.parse(JSON.parse(value));
-			if ((modes.productContext ? digest(value) : undefined) !== binding.productDigest)
+			if (
+				(modes.productContext ? digest(value) : undefined) !== binding.productDigest ||
+				(modes.productContext?.manualChildren && binding.storageFamily)
+			)
 				throw new Error("Project material mismatch");
 			if (
 				digest(modes.instructions) !== binding.instructionDigest ||

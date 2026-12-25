@@ -13,7 +13,11 @@ it.each(["work", "coding"])("%s 分支只定位一个原模式的物理根，不
 	expect(projectBranch(scope, `${child}.extra`, digest)).toBeUndefined();
 	expect(projectFamily(scope, child, digest)).toBeUndefined();
 	expect(() => issueProjectBranch(child)).toThrow();
-	expect(() => issueProjectBranch(issueProjectFamily(scope, digest, true))).toThrow();
+	const planned = issueProjectFamily(scope, digest, true);
+	const branch = issueProjectBranch(planned);
+	expect(projectBranch(scope, branch, digest)?.familyId).toBe(planned);
+	expect(projectBranch(scope, branch.replace(/^p3/, "p2"), digest)).toBeUndefined();
+	expect(() => issueProjectBranch(branch)).toThrow();
 	if (digest) expect(projectBranch(scope, child, "b".repeat(64))).toBeUndefined();
 });
 

@@ -121,7 +121,7 @@ async function extensionsFixture(declared = contract) {
 		scope,
 		{
 			async createAssembly() {
-				return { ...source.session, extensionHost };
+				return { ...source.session, extensionHost, familyRows: () => [row] };
 			},
 		},
 		() => true,
@@ -190,6 +190,24 @@ it("授权指纹不一致时不能打开；端点仅认原令牌，Worker 不接
 	await expect(control.request("session.startInternalInput", { text: "untrusted" })).rejects.toMatchObject({
 		code: "invalid",
 	});
+});
+
+it("只按控制端明确许可交锁，等待扩展命令和重读状态时不能让出写者", async () => {
+	const plain = await extensionsFixture();
+	expect(plain.ports.activeFamily()!.canHandoff()).toBe(false);
+	const { ports, session, pending } = await extensionsFixture({
+		...contract,
+		canHandoff: (events) => events[0]?.type === "session.extension" && events[0].payload === "one",
+	});
+	const active = ports.activeFamily()!;
+	expect(active.canHandoff()).toBe(true);
+	const controller = new AbortController();
+	const held = session.extensionHost!.invoke(endpoint, "hold", controller.signal);
+	await pending;
+	expect(active.canHandoff()).toBe(false);
+	controller.abort();
+	await expect(held).rejects.toThrow();
+	expect(active.canHandoff()).toBe(false);
 });
 
 it("已发调用仅按原请求信号取消，失败仍刷新已提交观察，其他调用不受影响", async () => {
