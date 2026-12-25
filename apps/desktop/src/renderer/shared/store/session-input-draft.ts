@@ -24,6 +24,7 @@ import {
 	type AttachedImage,
 	appshotAttachmentAtom,
 	attachedImagesAtom,
+	type DraftModelSelection,
 	inputSegmentsAtom,
 	inputValueAtom,
 	type MentionedFile,
@@ -47,7 +48,11 @@ export {
 	sameStringSet,
 } from "./session-input-draft-logic";
 
+/** 撤回带来的临时选择随草稿走，不改全局偏好或会话设置。 */
+export const recalledModelAtom = atom<DraftModelSelection | undefined>(undefined);
+
 export interface SessionInputDraft {
+	recalledModel?: DraftModelSelection;
 	captures?: BrowserCapture[];
 	attachedImages?: AttachedImage[];
 	text: string;
@@ -122,6 +127,7 @@ export function captureSessionInputDraft(): SessionInputDraft {
 	const store = getDefaultStore();
 	return {
 		text: store.get(inputValueAtom),
+		recalledModel: store.get(recalledModelAtom),
 		captures: store.get(browserCapturesAtom),
 		attachedImages: store.get(attachedImagesAtom),
 		segments: store.get(inputSegmentsAtom),
@@ -131,6 +137,7 @@ export function captureSessionInputDraft(): SessionInputDraft {
 
 export function applySessionInputDraft(draft: SessionInputDraft): void {
 	const store = getDefaultStore();
+	store.set(recalledModelAtom, draft.recalledModel);
 	store.set(browserCapturesAtom, draft.captures ?? []);
 	store.set(inputSegmentsAtom, draft.segments ?? parseInputSegments(draft.text).segments);
 	store.set(inputValueAtom, draft.text);
@@ -162,6 +169,7 @@ export function persistSessionInputDraft(key: string, draft: SessionInputDraft):
 	const existing = prev[key];
 	if (
 		existing &&
+		existing.recalledModel === draft.recalledModel &&
 		existing.captures === draft.captures &&
 		existing.attachedImages === draft.attachedImages &&
 		existing.text === draft.text &&

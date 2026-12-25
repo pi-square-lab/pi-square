@@ -14,13 +14,14 @@ import {
 	modelSupportsImagesAtom,
 	persistCurrentSessionInputDraft,
 	persistSessionInputDraft,
+	recalledModelAtom,
 	type StagedSendInput,
-	selectedModelAtom,
 } from "@shared/store/atoms";
 import type { PromptAttachmentRef } from "@tengen/runtime-core";
 import { atom, getDefaultStore } from "jotai";
 import { isUserImageFile, nextId } from "./chat-service";
 import { dispatchConversationFeed, resetConversationFeed } from "./conversation-feed-store";
+import { captureSendModel } from "./conversation-model-selection";
 
 const pendingSessionSends = new Map<string, StagedSendInput>();
 const pendingSendAbortHandlers = new Map<string, () => void>();
@@ -80,10 +81,10 @@ function stageSessionSend(
 	const mentionedFiles = store.get(mentionedFilesAtom).slice();
 	const appshot = store.get(appshotAttachmentAtom);
 	const browserCaptures = store.get(browserCapturesAtom).slice();
-	const selectedModel = store.get(selectedModelAtom);
 	const modelSupportsImages = store.get(modelSupportsImagesAtom);
 	const override = typeof overrideText === "string" ? overrideText.trim() : "";
 	const hasOverride = override.length > 0;
+	const selection = captureSendModel(hasOverride);
 	if (
 		!hasOverride &&
 		!inputValue.trim() &&
@@ -127,7 +128,7 @@ function stageSessionSend(
 		text: hasOverride ? rawText : preparedInput.text,
 		...(hasOverride ? {} : { inputSegments: preparedInput.segments }),
 		timestamp: Date.now(),
-		model: modelKeyToParts(selectedModel),
+		model: modelKeyToParts(selection.selectedModel),
 		attachments: [...attachmentsByPath.values()],
 		mentionedFiles,
 	});
@@ -158,7 +159,7 @@ function stageSessionSend(
 		mentionedFiles,
 		appshot,
 		browserCaptures,
-		selectedModel,
+		...selection,
 		modelSupportsImages,
 		optimisticMessage,
 	};
@@ -202,6 +203,7 @@ export function restoreStagedNewSessionSend(staged: StagedSendInput, draftKey = 
 
 function applyStagedDraft(staged: StagedSendInput): void {
 	const store = getDefaultStore();
+	store.set(recalledModelAtom, staged.recalledModel);
 	store.set(inputSegmentsAtom, staged.inputSegments.slice());
 	store.set(inputValueAtom, staged.rawText);
 	store.set(attachedImagesAtom, staged.attachedImages.slice());
@@ -238,6 +240,7 @@ export function restoreStagedPendingSessionSend(
 		if (targetDraft.text || targetDraft.captures?.length || targetDraft.appshot) return;
 		persistSessionInputDraft(staged.draftKey, {
 			text: staged.rawText,
+			recalledModel: staged.recalledModel,
 			segments: staged.inputSegments.slice(),
 			appshot: staged.appshot,
 			captures: staged.browserCaptures,

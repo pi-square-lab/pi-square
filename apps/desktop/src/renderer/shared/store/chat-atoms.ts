@@ -543,6 +543,11 @@ export interface OpenSessionOptions {
 	agentProfileId?: string;
 }
 
+export interface DraftModelSelection {
+	readonly modelKey: string;
+	readonly reasoning?: string;
+}
+
 /** Immutable input captured before a new session has a runtimeId. */
 export interface StagedSendInput {
 	browserCaptures?: BrowserCapture[];
@@ -556,6 +561,8 @@ export interface StagedSendInput {
 	mentionedFiles: MentionedFile[];
 	appshot: AppshotAttachment | null;
 	selectedModel: string | null;
+	readonly reasoning?: string;
+	readonly recalledModel?: DraftModelSelection;
 	/** Image support of `selectedModel`, captured with it so a later model switch cannot change the payload. */
 	modelSupportsImages?: boolean;
 	optimisticMessage: ConversationUserMessageViewModel;

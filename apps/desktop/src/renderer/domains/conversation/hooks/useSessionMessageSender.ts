@@ -55,13 +55,12 @@ import {
 	retryProgressAtom,
 	type SendMessageOptions,
 	type SendMessageResult,
-	selectedModelAtom,
 	showToast,
 	todoItemsBySessionAtom,
 } from "@shared/store/atoms";
 import type { PromptAttachmentRef, PromptRequest } from "@tengen/runtime-core";
 import type { PluginPromptContext } from "@tengen-agent/plugin-sdk";
-import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
+import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useRef } from "react";
 import { buildBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { isUserImageFile, nextId, toChatErrorDetails } from "../services/chat-service";
@@ -70,7 +69,7 @@ import {
 	dispatchConversationFeed,
 	nextConversationHistoryRevision,
 } from "../services/conversation-feed-store";
-import { readConversationModelSelection } from "../services/conversation-model-selection";
+import { captureSendModel } from "../services/conversation-model-selection";
 import { planFailedResendRollback } from "../services/failed-resend-rollback";
 import { rewindForMessageEdit } from "../services/message-edit";
 import { applyDraftPlanMode } from "../services/plan-mode-draft";
@@ -126,7 +125,6 @@ function getProjects() {
 export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageSenderOptions): SessionMessageSender {
 	const setAttachedImages = useSetAtom(attachedImagesAtom);
 	const setMentionedFiles = useSetAtom(mentionedFilesAtom);
-	const [selectedModel] = useAtom(selectedModelAtom);
 	const todoItemsMap = useAtomValue(todoItemsBySessionAtom);
 	const batchProjects = useAtomValue(batchProjectsAtom);
 	const defaultConversationCwd = useAtomValue(defaultConversationCwdAtom);
@@ -135,8 +133,6 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 	const setRetryProgress = useSetAtom(retryProgressAtom);
 	const { loadSessions, ensureLocalSession } = useProjectActions();
 
-	const selectedModelRef = useRef(selectedModel);
-	selectedModelRef.current = selectedModel;
 	const todoItemsMapRef = useRef(todoItemsMap);
 	todoItemsMapRef.current = todoItemsMap;
 	const batchProjectsRef = useRef(batchProjects);
@@ -180,7 +176,6 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 			const mentionedFiles = stagedInput?.mentionedFiles ?? store.get(mentionedFilesAtom);
 			const appshot = stagedInput ? stagedInput.appshot : store.get(appshotAttachmentAtom);
 			const browserCaptures = stagedInput?.browserCaptures ?? store.get(browserCapturesAtom);
-			const selectedModel = stagedInput ? stagedInput.selectedModel : selectedModelRef.current;
 			// 图片能力必须和 selectedModel 出自同一快照：暂存期间切换模型不能改变这条消息的载荷。
 			const modelSupportsImages = stagedInput?.modelSupportsImages ?? store.get(modelSupportsImagesAtom);
 			const sendDraftKey = store.get(activeInputDraftKeyAtom);
@@ -188,6 +183,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 			// 作为独立 prompt 直发，不带技能 / @文件前缀，也不消费当前草稿与附图。
 			const override = typeof overrideText === "string" ? overrideText.trim() : "";
 			const hasOverride = stagedInput?.hasOverride ?? override.length > 0;
+			const { selectedModel, reasoning, recalledModel } = stagedInput ?? captureSendModel(hasOverride);
 			if (
 				!session?.runtimeId ||
 				(!hasOverride &&
@@ -230,6 +226,8 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 				appshot,
 				browserCaptures,
 				selectedModel,
+				reasoning,
+				recalledModel,
 				modelSupportsImages,
 				optimisticMessage:
 					optimisticMessage ??
@@ -676,7 +674,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 			const promptMessageId = optimisticUserMsgId ?? nextId("user");
 			const promptReq: PromptRequest = {
 				text: text || ATTACHMENT_ONLY_PROMPT_TEXT,
-				...readConversationModelSelection(selectedModel),
+				...(selectedModel && { modelKey: selectedModel, ...(reasoning && { reasoning }) }),
 				messageId: promptMessageId,
 			};
 			if (!hasOverride && browserCaptures.length) {

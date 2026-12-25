@@ -16,6 +16,8 @@ import {
 	isCompactingAtom,
 	mentionedFilesAtom,
 	pendingMessageEditAtom,
+	reasoningByModelAtom,
+	selectedModelAtom,
 	sessionInputDraftMapAtom,
 } from "@shared/store/atoms";
 import { applyQueueSnapshotAtom, messageQueueBySessionAtom } from "@shared/store/message-queue-atoms";
@@ -26,7 +28,10 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { dispatchConversationFeed } from "../services/conversation-feed-store";
+import { useModelSelectorModel } from "./useModelSelectorModel";
 import { useQueueCardModel } from "./useQueueCardModel";
+
+vi.mock("@shared/store/model-catalog", () => ({ modelCatalog: { revalidate: vi.fn() } }));
 
 initI18n();
 void i18n.changeLanguage("zh");
@@ -129,6 +134,36 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		act(() => store.set(applyQueueSnapshotAtom, "session-1", { entries, paused: true }));
 		fireEvent.click(screen.getByRole("button", { name: "立即发送" }));
 		expect(screen.queryByText("待发送消息")).toBeNull();
+	});
+
+	it.each(["原样", "改模型", "改档位"])("撤回时的选择器与新选择：%s", async (change) => {
+		const store = createStore();
+		const { localModelsConfigAtom } = await import("@shared/store/model-catalog-atoms");
+		store.set(localModelsConfigAtom, { providers: { test: { baseUrl: "https://example.test", models: ["old", "new"].map((id) => ({ id, name: id, reasoning: true, reasoningLevels: ["low", "high"] })) } } });
+		store.set(activeSessionAtom, { runtimeId: "session-1", sessionPath: "s1", cwd: "/repo" });
+		store.set(selectedModelAtom, "test/new");
+		store.set(reasoningByModelAtom, { "test/new": "low", "test/old": "low" });
+		store.set(applyQueueSnapshotAtom, "session-1", { paused: true, entries: [{ id: "q", behavior: "followUp", displayText: "queued" }] });
+		let finish!: (message: RuntimeRecalledQueuedMessage) => void;
+		stubTengenSession({ recallQueuedMessage: () => new Promise<RuntimeRecalledQueuedMessage>((resolve) => { finish = resolve; }) });
+		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+		const { result } = renderHook(() => useModelSelectorModel(), { wrapper });
+		render(<QueueCard runtimeId="session-1" onSendNow={vi.fn()} />, { wrapper });
+		fireEvent.click(screen.getByRole("button", { name: "撤回修改" }));
+		await act(async () => {
+			if (change === "改模型") store.set(selectedModelAtom, "test/third");
+			if (change === "改档位") result.current.viewProps.onReasoningSelect?.("high");
+			finish({ id: "q", text: "queued", modelKey: "test/old", reasoning: "high" });
+		});
+		expect(store.get(inputValueAtom)).toBe("queued");
+		expect(result.current.viewProps.selectedModel).toBe(change === "原样" ? "test/old" : change === "改模型" ? "test/third" : "test/new");
+		if (change !== "改模型") expect(result.current.viewProps.currentLevel).toBe("high");
+		expect(store.get(reasoningByModelAtom)["test/old"]).toBe("low");
+		if (change === "原样") {
+			expect(store.get(selectedModelAtom)).toBe("test/new");
+			act(() => result.current.viewProps.onReasoningSelect?.("low"));
+			expect(result.current.viewProps.currentLevel).toBe("low");
+		}
 	});
 
 	it("空输入框下点击撤回修改：原子移出队列、还原同会话富快照到输入框并触发聚焦", async () => {

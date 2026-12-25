@@ -5,6 +5,7 @@ import {
 	activeSessionAtom,
 	modelSupportsImagesAtom,
 	reasoningByModelAtom,
+	recalledModelAtom,
 	SELECTED_MODEL_STORAGE_KEY,
 	selectedModelAtom,
 } from "@shared/store/atoms";
@@ -49,7 +50,9 @@ export function useModelSelectorModel({
 } = {}): ModelSelectorModel {
 	const [globalSelectedModel, setSelectedModel] = useAtom(selectedModelAtom);
 	const [reasoningByModel, setReasoningByModel] = useAtom(reasoningByModelAtom);
-	const selectedModel = scope ? scope.modelKey : globalSelectedModel;
+	const [recalledModel, setRecalledModel] = useAtom(recalledModelAtom);
+	const draft = !scope && updateActiveSession ? recalledModel : undefined;
+	const selectedModel = scope ? scope.modelKey : (draft?.modelKey ?? globalSelectedModel);
 	const activeSession = useAtomValue(activeSessionAtom);
 	const setModelSupportsImages = useSetAtom(modelSupportsImagesAtom);
 
@@ -57,6 +60,7 @@ export function useModelSelectorModel({
 		(key: string | null, option: ModelOption | null) => {
 			if (!key) return;
 			if (scope) scope.onModelSelect(key, resolveReasoning(option)?.default);
+			else if (updateActiveSession) setRecalledModel(undefined);
 			// 用户手动选择的就是“上次使用的模型”，无论在哪个输入框选的都记为全局新会话偏好；
 			// 否则 scoped 选择不落全局，刷新后普通输入框会回到一个早已不可用的旧模型。
 			// 已有会话另写 session settings。
@@ -66,19 +70,26 @@ export function useModelSelectorModel({
 				void window.tengen.session.updateSettings(activeSession.runtimeId, { modelKey: key });
 			}
 		},
-		[setSelectedModel, activeSession, updateActiveSession, scope],
+		[setSelectedModel, setRecalledModel, activeSession, updateActiveSession, scope],
 	);
 
 	const handleReasoningSelect = useCallback(
 		(value: string) => {
 			if (!selectedModel) return;
 			if (scope) scope.onReasoningSelect(value);
+			else if (draft) setRecalledModel({ modelKey: selectedModel, reasoning: value });
 			else setReasoningByModel({ ...reasoningByModel, [selectedModel]: value });
 		},
-		[selectedModel, reasoningByModel, setReasoningByModel, scope],
+		[selectedModel, reasoningByModel, setReasoningByModel, scope, draft, setRecalledModel],
 	);
 
-	const rememberedLevel = selectedModel ? (scope ? scope.reasoning : reasoningByModel[selectedModel]) : undefined;
+	const rememberedLevel = scope
+		? scope.reasoning
+		: draft
+			? draft.reasoning
+			: selectedModel
+				? reasoningByModel[selectedModel]
+				: undefined;
 	const reasoning = useMemo(
 		() => ({ value: rememberedLevel, onChange: handleReasoningSelect }),
 		[rememberedLevel, handleReasoningSelect],
@@ -108,12 +119,12 @@ export function useModelSelectorModel({
 	// Persist the effective default level for the selected model when none is remembered,
 	// so the prompt sender always has a value to send (per-model memory seeded with default).
 	useEffect(() => {
-		if (scope || !selectedModel || !resolvedReasoning) return;
+		if (scope || draft || !selectedModel || !resolvedReasoning) return;
 		const remembered = reasoningByModel[selectedModel];
 		if (!remembered || !isValidReasoningLevel(remembered, resolvedReasoning)) {
 			setReasoningByModel({ ...reasoningByModel, [selectedModel]: resolvedReasoning.default });
 		}
-	}, [selectedModel, resolvedReasoning, reasoningByModel, setReasoningByModel, scope]);
+	}, [selectedModel, resolvedReasoning, reasoningByModel, setReasoningByModel, scope, draft]);
 
 	return {
 		// 已有选中 key 时即使 options 还在加载也展示触发器，避免空白/占位闪烁。

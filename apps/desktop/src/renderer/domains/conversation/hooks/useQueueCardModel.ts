@@ -28,6 +28,7 @@ import {
 	composerDraftChangedSince,
 	composerDraftSnapshot,
 	composerHasDraft,
+	recallSelectionSnapshot,
 	saveRecalledDraftToSession,
 } from "../services/queue-recall";
 
@@ -44,6 +45,7 @@ interface RecallOriginScope {
 	readonly runtimeId: string;
 	readonly hadActiveSession: boolean;
 	readonly originDraftKey: string;
+	readonly selection: ReturnType<typeof recallSelectionSnapshot>;
 }
 
 function captureRecallOriginScope(runtimeId: string, store: ReturnType<typeof useStore>): RecallOriginScope | null {
@@ -52,6 +54,7 @@ function captureRecallOriginScope(runtimeId: string, store: ReturnType<typeof us
 	return {
 		runtimeId,
 		hadActiveSession: originSession !== null,
+		selection: recallSelectionSnapshot(store),
 		originDraftKey: originSession?.sessionPath ?? store.get(activeInputDraftKeyAtom) ?? "",
 	};
 }
@@ -194,7 +197,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 								saveRecalledDraftToSession(originScope.originDraftKey, draft, store);
 								return;
 							}
-							applyRecalledDraftToComposer(draft, store);
+							applyRecalledDraftToComposer(draft, store, originScope.selection);
 						},
 						onCancel: () => {
 							stashRecalledDraft(recalled.id, originDisplayText || draft.text || recalled.text, draft);
@@ -202,7 +205,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 					});
 					return;
 				}
-				applyRecalledDraftToComposer(draft, store);
+				applyRecalledDraftToComposer(draft, store, originScope.selection);
 			} catch (err) {
 				console.warn("[useQueueCardModel] recall failed", err);
 			} finally {
@@ -222,7 +225,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 				saveRecalledDraftToSession(originScope.originDraftKey, stashed.draft, store);
 				return;
 			}
-			applyRecalledDraftToComposer(stashed.draft, store);
+			applyRecalledDraftToComposer(stashed.draft, store, originScope.selection);
 		},
 		[runtimeId, setStashedForSession, store],
 	);

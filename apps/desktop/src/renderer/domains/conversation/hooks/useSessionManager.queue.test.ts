@@ -175,6 +175,37 @@ async function mount(input: string, streaming: boolean): Promise<ReturnType<type
 	return store;
 }
 
+it("撤回后在原会话编辑重发使用排队时的模型和档位，不覆盖下一条消息的偏好", { timeout: 30000 }, async () => {
+	const store = await mount("", true);
+	const { restoreRecalledQueuedMessageToComposer } = await import("../services/queue-recall");
+	const {
+		activeInputDraftKeyAtom,
+		inputValueAtom,
+		selectedModelAtom,
+		reasoningByModelAtom,
+		switchSessionInputDraftScope,
+	} = await import("@shared/store/atoms");
+	await act(async () => {
+		store.set(activeInputDraftKeyAtom, sessionPath);
+		store.set(selectedModelAtom, "test/current");
+		store.set(reasoningByModelAtom, { "test/current": "low", "test/original": "high" });
+		restoreRecalledQueuedMessageToComposer(runtimeId, {
+			id: "q",
+			text: "queued",
+			modelKey: "test/original",
+			reasoning: "off",
+		});
+		switchSessionInputDraftScope("other");
+		switchSessionInputDraftScope(sessionPath);
+		store.set(inputValueAtom, "edited");
+		await manager?.sendMessage();
+		await manager?.sendMessage("next");
+	});
+	expect(mocks.prompt.mock.calls[0][1]).toMatchObject({ text: "edited", modelKey: "test/original", reasoning: "off" });
+	expect(mocks.prompt.mock.calls[1][1]).toMatchObject({ text: "next", modelKey: "test/current", reasoning: "low" });
+	expect(store.get(reasoningByModelAtom)["test/original"]).toBe("high");
+});
+
 it("仅输入框实际选取的 Skill 标签经原窗口通道附带名称，正文和代发不升级为引用", { timeout: 30000 }, async () => {
 	const text = "检查 @skill:review";
 	const store = await mount(text, false);
@@ -1292,17 +1323,22 @@ it.each([
 		);
 		store.set(activeInputDraftKeyAtom, newSessionInputDraftKey(cwd));
 		store.set(browserCapturesAtom, [capture]);
+		const { selectedModelAtom, reasoningByModelAtom } = await import("@shared/store/atoms");
+		store.set(selectedModelAtom, "test/chosen");
+		store.set(reasoningByModelAtom, { "test/chosen": "high" });
 		store.set(modelSupportsImagesAtom, stagedSupport);
 		const stagedInput = stageNewSessionSend(undefined, "model-switch");
 		if (!stagedInput) throw new Error("New-session send should have been staged");
 		// 运行时创建期间用户切到另一个模型，选择器把图片能力同步成新模型的值。
 		store.set(modelSupportsImagesAtom, currentSupport);
+		store.set(reasoningByModelAtom, { "test/chosen": "low" });
 
 		await act(async () => {
 			await manager?.sendMessage(undefined, { stagedInput, stagedInputOrigin: "new-session" });
 		});
 
 		const [, request] = mocks.prompt.mock.calls[0] as unknown as [string, { images?: unknown[] }];
+		expect(request).toMatchObject({ modelKey: "test/chosen", reasoning: "high" });
 		expect(request.images ?? []).toHaveLength(stagedSupport ? 1 : 0);
 	},
 );

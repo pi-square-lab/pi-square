@@ -16,7 +16,10 @@ import {
 	pendingMessageEditAtom,
 	persistCurrentSessionInputDraft,
 	persistSessionInputDraft,
+	reasoningByModelAtom,
+	recalledModelAtom,
 	type SessionInputDraft,
+	selectedModelAtom,
 	sessionInputDraftMapAtom,
 } from "@shared/store/atoms";
 import type { RecalledComposerDraft } from "@shared/store/message-queue-atoms";
@@ -154,6 +157,7 @@ export function buildRecalledComposerDraft(
 	}
 
 	return {
+		...(recalled.modelKey && { recalledModel: { modelKey: recalled.modelKey, reasoning: recalled.reasoning } }),
 		text: segmentsToText(segments),
 		segments,
 		attachedImages,
@@ -163,11 +167,23 @@ export function buildRecalledComposerDraft(
 	};
 }
 
+export function recallSelectionSnapshot(store: JotaiStore) {
+	return {
+		model: store.get(selectedModelAtom),
+		levels: store.get(reasoningByModelAtom),
+		draft: store.get(recalledModelAtom),
+	};
+}
+
 /** 将已构建好的撤回草稿写入当前活跃输入框并聚焦。 */
 export function applyRecalledDraftToComposer(
 	draft: RecalledComposerDraft,
 	store: JotaiStore = getDefaultStore(),
+	before = recallSelectionSnapshot(store),
 ): void {
+	const current = recallSelectionSnapshot(store);
+	if (before.model === current.model && before.levels === current.levels && before.draft === current.draft)
+		store.set(recalledModelAtom, draft.recalledModel);
 	store.set(pendingMessageEditAtom, null);
 	store.set(inputSegmentsAtom, draft.segments);
 	store.set(inputValueAtom, draft.text);
@@ -178,7 +194,11 @@ export function applyRecalledDraftToComposer(
 	if (store === getDefaultStore()) {
 		persistCurrentSessionInputDraft();
 	} else {
-		saveRecalledDraftToSession(store.get(activeInputDraftKeyAtom) ?? "", draft, store);
+		saveRecalledDraftToSession(
+			store.get(activeInputDraftKeyAtom) ?? "",
+			{ ...draft, recalledModel: store.get(recalledModelAtom) },
+			store,
+		);
 	}
 	replaceInputSegments(draft.segments);
 	focusInputEditor();
@@ -193,6 +213,7 @@ export function saveRecalledDraftToSession(
 ): void {
 	if (!draftKey) return;
 	const sessionDraft: SessionInputDraft = {
+		recalledModel: draft.recalledModel,
 		text: draft.text,
 		segments: draft.segments.slice(),
 		appshot: draft.appshot,

@@ -7,6 +7,7 @@ import {
 	type AttachedImage,
 	activeSessionRuntimeIdAtom,
 	conversationFeedAtom,
+	type DraftModelSelection,
 	type MentionedFile,
 } from "./chat-atoms";
 
@@ -24,6 +25,7 @@ export interface QueuedMessage {
 }
 
 export interface RecalledComposerDraft {
+	readonly recalledModel?: DraftModelSelection;
 	readonly text: string;
 	readonly segments: InputSegment[];
 	readonly attachedImages: AttachedImage[];

@@ -12,6 +12,7 @@ import {
 	mentionedFilesAtom,
 	openSessionFnRef,
 	pendingMessageEditAtom,
+	recalledModelAtom,
 } from "@shared/store/atoms";
 import { assignSpace, MAIN_SPACE, spaceOf, spacesAtom } from "@shared/store/spaces";
 import { showToast } from "@shared/store/toast-atoms";
@@ -36,6 +37,7 @@ let deleteConfirmationSuppressedUntil = 0;
 function fillInputFromUserMessage(message: ConversationUserMessageViewModel): void {
 	const store = getDefaultStore();
 	const restored = restoreInputSegments(message);
+	store.set(recalledModelAtom, undefined);
 	store.set(inputSegmentsAtom, restored);
 	store.set(inputValueAtom, segmentsToText(restored));
 	store.set(appshotAttachmentAtom, null);
