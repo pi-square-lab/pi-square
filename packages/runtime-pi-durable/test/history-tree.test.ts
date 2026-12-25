@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, it, onTestFinished } from "vitest";
-import { readDurableHistory, readDurableHistoryWindow } from "../src/index.js";
+import { readBoundDurableHistoryWindow, readDurableHistory, readDurableHistoryWindow } from "../src/index.js";
 import { openQueue, sessionId } from "./queue-fixture.js";
 
-async function fixture() {
+async function fixture(withAttachments = false) {
 	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/history");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "tree-"));
@@ -12,7 +12,25 @@ async function fixture() {
 	const frames: string[] = [],
 		summaries: string[] = [];
 	async function open(path?: string) {
-		const { session, host } = await openQueue(directory, { historyTree: true, frames, summaries }, path);
+		const { session, host } = await openQueue(
+			directory,
+			{
+				historyTree: true,
+				frames,
+				summaries,
+				inputRequestPreparer: withAttachments
+					? {
+							async prepare(request) {
+								return {
+									action: "continue",
+									input: { message: { role: "user", content: request.displayText, timestamp: 1 } },
+								};
+							},
+						}
+					: undefined,
+			},
+			path,
+		);
 		onTestFinished(() => host.close());
 		return session;
 	}
@@ -50,6 +68,43 @@ it("编辑早期提问另开同级分支，原支可切回；重开、分页和�
 	await restored.prompt("after-reopen");
 	expect(frames.at(-1)).toContain("replacement-question");
 	expect(frames.at(-1)).not.toContain("old-child");
+});
+
+it("改树跨页后按当前叶读取尾窗，保留多行错误、附件和兄弟版本，旧修订不得混读", async () => {
+	const { directory, open, frames } = await fixture(true);
+	const session = await open();
+	const path = session.sessionPath!;
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	await session.prompt("shared");
+	await session.prompt("discarded-side");
+	const old = session.readDocument().entries.at(-2)!.id;
+	await session.navigateForEdit(old);
+	for (let i = 0; i < 70; i++) await session.appendMetadataEntry("marker", i);
+	const attachments = [{ kind: "file" as const, path: join(directory, "source.txt") }];
+	await expect(session.prompt({ text: "new-side", attachments, messageId: "edited" })).resolves.toMatchObject({
+		status: "completed",
+	});
+	const active = session.readDocument().entries.at(-2)!.id;
+	await session.appendMetadataEntry("prompt_rejected", { text: "rejected", error: "blocked" });
+	await session.setLabel(active, "bookmark");
+	const history = session.readHistory();
+	await session.dispose();
+	const tail = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 4 });
+	expect(tail.entries).toEqual(history.slice(-4));
+	expect(tail.entries[0]).toMatchObject({ branch: { siblings: [old, active], index: 1 } });
+	expect(tail.attachments).toEqual({ [active]: attachments });
+	expect(tail.total).toBe(history.length);
+	expect((await readDurableHistoryWindow(directory, sessionId, path, { query: "discarded-side" })).total).toBe(0);
+	const reopened = await open(path);
+	await reopened.switchBranch(old);
+	await reopened.dispose();
+	await expect(
+		readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, revision: tail.revision }),
+	).rejects.toThrow(/Stale/);
+	const switched = await readBoundDurableHistoryWindow(directory, sessionId, path, binding, { tail: true, limit: 2 });
+	expect(switched.entries[0]).toMatchObject({ branch: { siblings: [old, active], index: 0 } });
+	expect(switched.attachments).toEqual({});
+	expect(frames).toHaveLength(3);
 });
 
 it("删除重接父边、去掉标签；末轮替换不留下旧子树或重放原提交", async () => {

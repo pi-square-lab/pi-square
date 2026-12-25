@@ -52,17 +52,31 @@ export function selectConversationDocumentBranch(document: ConversationDocument)
 }
 
 export function projectConversationDocumentHistory(document: ConversationDocument): HistoryEntry[] {
+	const history: HistoryEntry[] = [];
+	for (const { row } of iterateConversationHistory(document)) history.push(row);
+	return history;
+}
+
+/** 按可见行而非原始条目迭代。拒绝记录可产生两行；倒读时同一条目内部也要反序。 */
+export function* iterateConversationHistory(
+	document: ConversationDocument,
+	order: "ascending" | "descending" = "ascending",
+): Generator<{ source: ConversationDocumentEntry; row: HistoryEntry }, void> {
 	const byId = indexEntries(document);
 	const branch = collectBranch(document.activeLeafId, byId);
-	// 单链上不存在其他版本，无需再为每条用户消息分配候选组。
-	const versions =
-		branch.length === 0 || branch.length === document.entries.length ? undefined : indexUserVersions(document, byId);
+	const descending = order === "descending";
+	if (descending) branch.reverse();
+	let versions: ReturnType<typeof indexUserVersions> | undefined;
 	const history: HistoryEntry[] = [];
-
-	for (const entry of branch) {
+	for (const source of branch) {
+		append(source);
+		if (descending && history.length > 1) history.reverse();
+		for (const row of history) yield { source, row };
+		history.length = 0;
+	}
+	function append(entry: ConversationDocumentEntry) {
 		if (entry.type === "message") {
-			if (entry.origin?.kind === "continuation") continue;
-			if (!isHistoryMessage(entry.message)) continue;
+			if (entry.origin?.kind === "continuation" || !isHistoryMessage(entry.message)) return;
 			const historyEntry: HistoryEntry = {
 				type: "message",
 				entryId: entry.id,
@@ -72,10 +86,12 @@ export function projectConversationDocumentHistory(document: ConversationDocumen
 				message: entry.message,
 			};
 			if (entry.message.role === "user") {
+				// 只有遇到可见用户行才需要跨非活动支线收集兄弟版本。
+				if (branch.length !== document.entries.length) versions ??= indexUserVersions(document, byId);
 				historyEntry.branch = buildUserBranch(entry, versions?.get(entry.id));
 			}
 			history.push(historyEntry);
-			continue;
+			return;
 		}
 		if (entry.type === "compaction") {
 			history.push({
@@ -86,38 +102,37 @@ export function projectConversationDocumentHistory(document: ConversationDocumen
 				...(entry.turnId === undefined ? {} : { turnId: entry.turnId }),
 				timestamp: entry.timestamp,
 			});
-			continue;
+			return;
 		}
 		if (entry.type === "custom") {
 			if (entry.customType === ASSISTANT_TURN_TIMING_TYPE) {
 				const timing = parseAssistantTurnTiming(entry);
 				if (timing) history.push({ type: "assistant_turn_timing", timing, timestamp: entry.timestamp });
-				continue;
+				return;
 			}
 			if (entry.customType === TURN_FILE_CHANGES_CUSTOM_TYPE) {
 				const changes = parseTurnFileChangesData(entry.data);
 				if (changes) history.push({ type: "turn_file_changes", changes, timestamp: entry.timestamp });
-				continue;
+				return;
 			}
 			if (entry.customType === TURN_FILE_CHANGE_STATE_CUSTOM_TYPE) {
 				const state = parseTurnFileChangeStateData(entry.data);
 				if (state) history.push({ type: "turn_file_change_state", state, timestamp: entry.timestamp });
-				continue;
+				return;
 			}
 			if (entry.customType === PROMPT_REJECTED_TYPE) {
-				appendPromptRejectedHistory(history, entry);
-				continue;
+				return appendPromptRejectedHistory(history, entry);
 			}
 			if (entry.customType === TURN_FAILED_TYPE) appendTurnFailedHistory(history, entry);
-			continue;
+			return;
 		}
 		if (entry.type === "custom_message" && entry.customType === TOOL_TIMING_TYPE) {
 			const parent = entry.parentId ? byId.get(entry.parentId) : undefined;
-			if (parent?.type !== "message" || entry.modelVisible !== false || entry.display) continue;
+			if (parent?.type !== "message" || entry.modelVisible !== false || entry.display) return;
 			const timing = parseToolTiming(entry.details, parent.message);
 			if (timing)
 				history.push({ type: "tool_timing", ...timing, phases: [...timing.phases], timestamp: entry.timestamp });
-			continue;
+			return;
 		}
 		if (entry.type === "custom_message") appendCustomMessageHistory(history, entry);
 		if (entry.type === "tool_timing") {
@@ -132,7 +147,6 @@ export function projectConversationDocumentHistory(document: ConversationDocumen
 			});
 		}
 	}
-	return history;
 }
 
 function isHistoryMessage(value: unknown): value is Message {

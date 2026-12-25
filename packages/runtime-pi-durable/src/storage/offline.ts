@@ -5,11 +5,7 @@ import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { HistoryEntry, PromptAttachmentRef, SessionHistoryInfo } from "@tengen/runtime-core";
-import {
-	type ConversationDocument,
-	projectConversationDocumentHistory,
-	selectConversationDocumentEntries,
-} from "@tengen/runtime-core/conversation";
+import { type ConversationDocument, iterateConversationHistory } from "@tengen/runtime-core/conversation";
 import { type DurableForkDirectory, verifyForks } from "../fork.js";
 import { type ProjectionPage, submissions } from "../projection.js";
 import { restoreProjection } from "../recovery.js";
@@ -163,7 +159,7 @@ export function sessionPreview() {
 	let latest = 0;
 	return {
 		add(page: ConversationDocument) {
-			for (const row of projectConversationDocumentHistory(page)) {
+			for (const { row } of iterateConversationHistory(page)) {
 				if (row.type !== "message" || row.message.role === "toolResult") continue;
 				const text = visibleText(row).trim().slice(0, 120);
 				if (row.message.role === "user") firstMessage ??= text;
@@ -444,7 +440,9 @@ async function fullHistory(
 		sessionId,
 		path,
 		{ forks },
-		(page) => history.push(...projectConversationDocumentHistory(page)),
+		(page) => {
+			for (const { row } of iterateConversationHistory(page)) history.push(row);
+		},
 		binding,
 	);
 	return history;
@@ -505,28 +503,16 @@ async function historyWindow(
 	)[] = [];
 	let total = 0;
 	const onPage: ProjectionPage = (page) => {
-		// 树中的兄弟选项需要整个文档，计时等没有 entryId 的自定义行则须保留原条目定位。
-		const messages = new Map(
-			projectConversationDocumentHistory(page).flatMap((row) =>
-				row.type === "message" ? [[row.entryId, row] as const] : [],
-			),
-		);
-		for (const source of selectConversationDocumentEntries(page)) {
-			const message = messages.get(source.id);
-			const rows = message
-				? [message]
-				: projectConversationDocumentHistory({ ...page, entries: [source], activeLeafId: source.id });
-			for (const row of rows) {
-				if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
-				const index = total++;
-				if (!tail && (index < offset || index >= offset + limit)) continue;
-				const refs = source.type === "message" && source.kind === "user" ? source.attachments : undefined;
-				const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
-				slots[index % limit] =
-					!includeLargeEntry && bytes > 256 * 1024
-						? { offset: index, entryId: source.id, bytes }
-						: { row, entryId: source.id, refs };
-			}
+		for (const { source, row } of iterateConversationHistory(page)) {
+			if (needle && !visibleText(row).toLowerCase().includes(needle)) continue;
+			const index = total++;
+			if (!tail && (index < offset || index >= offset + limit)) continue;
+			const refs = source.type === "message" && source.kind === "user" ? source.attachments : undefined;
+			const bytes = Buffer.byteLength(JSON.stringify({ row, refs }));
+			slots[index % limit] =
+				!includeLargeEntry && bytes > 256 * 1024
+					? { offset: index, entryId: source.id, bytes }
+					: { row, entryId: source.id, refs };
 		}
 	};
 	const revision = await readPages(directory, sessionId, path, options, onPage, binding);

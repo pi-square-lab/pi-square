@@ -160,50 +160,33 @@ export function resolveConversationUserTurnTip(document: ConversationDocument, e
 	if (entry.type !== "message" || !isRecord(entry.message) || entry.message.role !== "user") {
 		throw new Error(`Entry ${entryId} is not a user message`);
 	}
-	let tipId = entryId;
-	for (;;) {
-		const children = childrenOf(document.entries, tipId)
-			.filter((candidate) => candidate.type !== "label")
-			.filter((candidate) => !isNextUserTurnBoundary(document.entries, candidate))
-			.sort(byTimestamp);
-		if (children.length === 0) return tipId;
-		tipId = children[children.length - 1]?.id ?? tipId;
-	}
+	return resolveSubtreeTip(document.entries, entryId, true);
 }
 
-function isNextUserTurnBoundary(
+// 当且仅当所有非标签子路径都经由 custom_message 直达用户消息时，
+// 该段材料属于下一轮。由用户消息反向汇合，避免深链递归或反复扫描同一路径。
+function nextTurnBoundaries(
 	entries: readonly ConversationDocumentEntry[],
-	candidate: ConversationDocumentEntry,
-): boolean {
-	if (candidate.type === "message" && isRecord(candidate.message) && candidate.message.role === "user") {
-		return true;
+	children: ReadonlyMap<string, ConversationDocumentEntry[]>,
+) {
+	const remaining = new Map<string, number>();
+	const pending: ConversationDocumentEntry[] = [];
+	const context = new Map<string, ConversationDocumentEntry>();
+	for (const entry of entries) {
+		if (entry.type === "message" && isRecord(entry.message) && entry.message.role === "user") pending.push(entry);
+		if (entry.type === "custom_message") context.set(entry.id, entry);
 	}
-	// Pre-prompt context entries (attachments, resource refs, sibling projects, browser captures)
-	// are appended right before the next user message and belong to that next turn, not this one.
-	if (candidate.type === "custom_message") {
-		return leadsDirectlyToUserMessage(entries, candidate.id);
+	const boundaries = new Set<string>();
+	while (pending.length) {
+		const entry = pending.pop()!;
+		boundaries.add(entry.id);
+		const parent = entry.parentId && context.get(entry.parentId);
+		if (!parent) continue;
+		const count = (remaining.get(parent.id) ?? children.get(parent.id)!.length) - 1;
+		remaining.set(parent.id, count);
+		if (count === 0) pending.push(parent);
 	}
-	return false;
-}
-
-function leadsDirectlyToUserMessage(
-	entries: readonly ConversationDocumentEntry[],
-	entryId: string,
-	visited = new Set<string>(),
-): boolean {
-	if (visited.has(entryId)) return false;
-	visited.add(entryId);
-	const children = childrenOf(entries, entryId).filter((candidate) => candidate.type !== "label");
-	if (children.length === 0) return false;
-	return children.every((child) => {
-		if (child.type === "message" && isRecord(child.message) && child.message.role === "user") {
-			return true;
-		}
-		if (child.type === "custom_message") {
-			return leadsDirectlyToUserMessage(entries, child.id, visited);
-		}
-		return false;
-	});
+	return boundaries;
 }
 
 export function selectConversationDocumentMessages(document: ConversationDocument): readonly Message[] {
@@ -447,15 +430,23 @@ function rewriteAfterRemoval(
 	return { ...document, revision, entries, activeLeafId };
 }
 
-function resolveSubtreeTip(entries: readonly ConversationDocumentEntry[], entryId: string): string {
+function resolveSubtreeTip(entries: readonly ConversationDocumentEntry[], entryId: string, singleTurn = false): string {
 	if (!entries.some((entry) => entry.id === entryId)) throw new Error(`Entry ${entryId} not found`);
+	const children = new Map<string, ConversationDocumentEntry[]>();
+	for (const entry of entries) {
+		if (!entry.parentId || entry.type === "label") continue;
+		const siblings = children.get(entry.parentId);
+		if (siblings) siblings.push(entry);
+		else children.set(entry.parentId, [entry]);
+	}
+	const boundaries = singleTurn ? nextTurnBoundaries(entries, children) : undefined;
 	let tipId = entryId;
 	for (;;) {
-		const children = childrenOf(entries, tipId)
-			.filter((entry) => entry.type !== "label")
-			.sort(byTimestamp);
-		if (children.length === 0) return tipId;
-		tipId = children[children.length - 1]?.id ?? tipId;
+		const candidates = children.get(tipId);
+		if (!candidates) return tipId;
+		const eligible = boundaries ? candidates.filter((child) => !boundaries.has(child.id)) : candidates;
+		if (!eligible.length) return tipId;
+		tipId = eligible.sort(byTimestamp)[eligible.length - 1].id;
 	}
 }
 
@@ -472,10 +463,6 @@ function selectBranch(
 		current = current.parentId ? byId.get(current.parentId) : undefined;
 	}
 	return branch.reverse();
-}
-
-function childrenOf(entries: readonly ConversationDocumentEntry[], parentId: string): ConversationDocumentEntry[] {
-	return entries.filter((entry) => entry.parentId === parentId);
 }
 
 function byTimestamp(left: ConversationDocumentEntry, right: ConversationDocumentEntry): number {

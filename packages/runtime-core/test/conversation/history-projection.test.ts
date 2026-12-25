@@ -4,6 +4,7 @@ import {
 	type ConversationDocumentEntry,
 	type ConversationDocumentMessageEntry,
 	createSeededConversationDocument,
+	iterateConversationHistory,
 	projectConversationDocumentHistory,
 	selectConversationDocumentBranch,
 } from "../../src/conversation/index.js";
@@ -87,6 +88,42 @@ describe("conversation history branches", () => {
 			{ entryId: "other", branch: { siblings: ["first", "second", "other", "last"], index: 2 } },
 			{ entryId: "nested", branch: { siblings: ["nested"], index: 0 } },
 		]);
+	});
+
+	it("从活动叶逆序取可见行，跨过隐藏项，保留原版本和同条拒绝的两行顺序", () => {
+		const doc = createSeededConversationDocument(
+			identity,
+			[
+				user("start", null, 0),
+				marker("state", "start"),
+				user("old", "state", 1),
+				user("new", "state", 2),
+				{
+					type: "custom",
+					id: "rejected",
+					parentId: "new",
+					timestamp: new Date(3).toISOString(),
+					customType: "prompt_rejected",
+					data: { text: "draft", error: "denied" },
+				},
+				marker("invisible", "rejected"),
+			],
+			"invisible",
+		);
+		const all = projectConversationDocumentHistory(doc);
+		expect(all).toHaveLength(4);
+		expect(all[1]).toMatchObject({ branch: { siblings: ["old", "new"], index: 1 } });
+		const reverse = [...iterateConversationHistory(doc, "descending")];
+		expect(reverse.map((item) => item.source.id)).toEqual(["rejected", "rejected", "new", "start"]);
+		expect(reverse.map((item) => item.row)).toEqual([...all].reverse());
+		Object.defineProperty(doc.entries[1], "customType", {
+			get() {
+				throw new Error("Old marker evaluated");
+			},
+		});
+		expect(iterateConversationHistory(doc, "descending").next().value).toMatchObject({
+			row: { type: "error", message: "denied" },
+		});
 	});
 
 	it("bounds parent reads for long history with an inactive edit and many versions sharing a transparent chain", () => {

@@ -1,5 +1,5 @@
 import type { ConversationDocument } from "@tengen/runtime-core";
-import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+import { iterateConversationHistory, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
 
 export function checkHistoryTail(tail: number) {
 	if (!Number.isSafeInteger(tail) || tail < 1 || tail > 128) throw new Error("Invalid Durable history limit");
@@ -26,13 +26,17 @@ function isSingleChain(document: ConversationDocument) {
 
 export function projectHistoryTail(document: ConversationDocument, tail: number) {
 	checkHistoryTail(tail);
-	if (document.entries.length <= tail || !isSingleChain(document))
-		return projectConversationDocumentHistory(document).slice(-tail);
-	// 一条输入可能不可见或产生多行；仅接受一一对应的尾部，避免截断标记或工具关联。
-	const entries = document.entries.slice(-tail);
-	if (entries.every((entry) => entry.type === "message" || entry.type === "compaction")) {
-		const page = projectConversationDocumentHistory({ ...document, entries });
-		if (page.length === tail) return page;
+	if (document.entries.length > tail && isSingleChain(document)) {
+		const entries = document.entries.slice(-tail);
+		if (entries.every((entry) => entry.type === "message" || entry.type === "compaction")) {
+			const page = projectConversationDocumentHistory({ ...document, entries });
+			if (page.length === tail) return page;
+		}
 	}
-	return projectConversationDocumentHistory(document).slice(-tail);
+	const page = [];
+	for (const { row } of iterateConversationHistory(document, "descending")) {
+		page.push(row);
+		if (page.length === tail) break;
+	}
+	return page.reverse();
 }

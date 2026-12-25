@@ -107,6 +107,10 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 未提供命令端口时使用原同步队列实现（Kernel 保留原有旁路持久化语义，不额外承诺磁盘写入）。没有修订的队列
 不接受显式修订。原同步 API 和 `SessionFacade` 不变，不能用同步调用确认异步后端的持久提交。
 
+### 历史投影
+
+`@tengen/runtime-core/conversation` 的 `iterateConversationHistory(document, order)` 逐行提供 `{ source, row }`。默认顺序与 `projectConversationDocumentHistory` 相同；`descending` 从活动叶倒读，可在尾页取满后停止。一个来源可以没有可见行，或同时产生拒绝的用户消息与错误。分支选项仍根据完整文档计算，隐藏输入不计入可见行。
+
 ### 窗口历史订阅
 
 `RuntimeHost.getHistoryWindowVersion(sessionId)` 从活动会话已加载的文档读取 `sessionId`、`journalVersion`、

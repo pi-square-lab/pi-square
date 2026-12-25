@@ -39,6 +39,7 @@ export {
 	nativeConversationEntryId,
 } from "./document.js";
 export {
+	iterateConversationHistory,
 	projectConversationDocumentHistory,
 	selectConversationDocumentBranch,
 } from "./history-projection.js";

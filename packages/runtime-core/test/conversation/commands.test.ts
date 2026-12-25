@@ -53,6 +53,45 @@ describe("ConversationDocument commands", () => {
 		]);
 	});
 
+	it("长支线切换和分叉定位只线性访问父边，同时间戳取最后写入的非标签子项", () => {
+		let visits = 0;
+		const nodes = Array.from({ length: 2000 }, (_, i) => ({
+			...entry(`m${i}`, null, i, i ? assistantMessage("answer") : userMessage("start")),
+			get parentId() {
+				visits++;
+				return i ? `m${i - 1}` : null;
+			},
+		}));
+		const doc: ConversationDocument = {
+			...document(),
+			activeLeafId: null,
+			entries: [
+				...nodes,
+				entry("first", "m1999", 2000, assistantMessage("earlier")),
+				entry("last", "m1999", 2000, assistantMessage("later")),
+				{ type: "label", id: "tag", parentId: "last", targetId: "last", timestamp: new Date(3000).toISOString() },
+				entry("next", "last", 3001, userMessage("next turn")),
+			],
+		};
+		expect(applyConversationDocumentCommand(doc, { type: "branch.select", entryId: "m0" }).leafId).toBe("next");
+		expect(resolveConversationUserTurnTip(doc, "m0")).toBe("last");
+		expect(visits).toBeLessThan(20 * nodes.length);
+	});
+
+	it("分叉遇到深层的下一轮附件时停在上一条回复，不依赖调用栈深度", () => {
+		const context = Array.from({ length: 10000 }, (_, i) => ({
+			type: "custom_message" as const,
+			id: `ctx${i}`,
+			parentId: i ? `ctx${i - 1}` : "assistant-old",
+			customType: "prompt_attachment_context",
+			content: "attachment",
+			display: false,
+			timestamp: new Date(i).toISOString(),
+		}));
+		const entries = [...document().entries, ...context, entry("next", "ctx9999", 10001, userMessage("new"))];
+		expect(resolveConversationUserTurnTip({ ...document(), entries }, "user-old")).toBe("assistant-old");
+	});
+
 	it("deletes one message and reparents its surviving descendants", () => {
 		const result = applyConversationDocumentCommand(document(), {
 			type: "message.delete",
