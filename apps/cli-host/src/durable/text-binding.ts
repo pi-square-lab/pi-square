@@ -850,7 +850,7 @@ export function textModel(
 function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
-	const projectForks = !!d.projectFamilies && !d.productDigest && !d.workspaceDigest && !d.dynamic;
+	const projectForks = !!d.projectFamilies && !d.productDigest && !d.workspaceCommand;
 	const storageFamily = (id: string) => projectBranch(scope, id, d.codingDigest)?.familyId ?? id;
 	const model = {
 		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi, d.reasoning),

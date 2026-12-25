@@ -233,13 +233,16 @@ export async function admit(
 	return { id, queued: pending, existing: false };
 }
 
-export async function committedOperation(tx: Tx, key: OperationKey) {
+async function committedOperation(tx: Tx, id: ConversationId, key: OperationKey) {
 	const task = await tx.task(Number(key.taskId) as TaskId);
-	if (task?.state.status !== "terminal" || task.state.outcome.status !== "completed") return false;
+	// 同库各支共用 Task ID 空间；父支的已提交结果不是本支的收据。
+	if (task?.conversationId !== id) throw new Error("Unverified Durable operation owner");
+	if (task.state.status !== "terminal" || task.state.outcome.status !== "completed") return false;
 	const result = task.state.outcome.result;
 	if (!result || typeof result !== "object" || Array.isArray(result) || typeof result.entryId !== "number")
 		return false;
 	const entry = await tx.entry(result.entryId as EntryId);
+	if (entry && entry.conversationId !== id) throw new Error("Unverified Durable operation owner");
 	const message = entry?.model?.[0];
 	if (entry?.byTaskId !== task.id || message?.role !== "toolResult" || message.toolCallId !== key.callId) return false;
 	const details = message.details;
@@ -264,7 +267,7 @@ export async function inspectInbox(tx: Tx, id: ConversationId) {
 	}
 	if (!live.run && state.operations?.length) {
 		const remaining: OperationKey[] = [];
-		for (const key of state.operations) if (!(await committedOperation(tx, key))) remaining.push({ ...key });
+		for (const key of state.operations) if (!(await committedOperation(tx, id, key))) remaining.push({ ...key });
 		if (remaining.length) {
 			state.operations = remaining;
 			state.paused = true;

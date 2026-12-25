@@ -68,6 +68,13 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 			};
 			try {
 				binding = await options.bind(request);
+				const operations = binding.operations;
+				if (
+					operations &&
+					(branch || operations.sessionId !== undefined) &&
+					operations.sessionId !== request.sessionId
+				)
+					throw new Error("Fork requires independent resource bindings");
 				if (
 					binding.sessionId !== request.sessionId ||
 					!binding.revision ||

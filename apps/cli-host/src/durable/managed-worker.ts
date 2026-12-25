@@ -255,6 +255,7 @@ export function createManagedWorker(
 				tools.size || text?.dynamic
 					? {
 							subject: scope.subject,
+							sessionId: scope.family,
 							tools: [...tools.values()].map(({ target, definition }) => ({
 								name: definition.name,
 								target,

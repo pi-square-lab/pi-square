@@ -25,8 +25,7 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	const verified = await verifyForks(storage, binding.sessionId, branchPath);
 	const { forks, selected, at } = verified;
 	if (!!binding.internalInput !== (verified.source?.internalInput === 1)) throw new Error("Durable binding mismatch");
-	if (branchPath && (binding.children || binding.operations))
-		throw new Error("Fork requires independent resource bindings");
+	if (branchPath && binding.children) throw new Error("Fork requires independent resource bindings");
 	const background = new Set<TaskId>();
 	const children = await preflightChildren(storage, binding.children, forks, background);
 	const live: TaskId[] = [];
@@ -48,9 +47,8 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	const placed = records.filter((s) => s.status === "placed");
 	if (!live.length && placed.length) throw new Error("Unverified Durable submission");
 	if (!live.length) return { records, selected, verified };
-	if (branchPath) throw new Error("Unverified Durable fork operation");
 	const stored = await storage.findDocument(
-		{ kind: "tengen.owner", scope: { kind: "conversation", conversationId: ROOT_CONVERSATION_ID } },
+		{ kind: "tengen.owner", scope: { kind: "conversation", conversationId: selected } },
 		"current",
 		ctx,
 	);
@@ -63,13 +61,13 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 		identity.revision !== binding.revision
 	)
 		throw new Error("Durable binding mismatch");
-	const { generation, parked, projections } = await verifyOperation(storage, binding, live);
+	const { generation, parked, projections } = await verifyOperation(storage, binding, live, selected);
 	if (!placed.length || placed.some((s) => s.type !== "continue" && (s.type !== "input" || !s.entry)))
 		throw new Error("Unverified Durable submission");
 	placed.sort((a, b) => (a.entry ?? 0) - (b.entry ?? 0));
 	const id = placed[0].id;
 	const saved = await storage.findDocument(
-		{ kind: turnBinding.definition.kind, scope: { kind: "conversation", conversationId: ROOT_CONVERSATION_ID } },
+		{ kind: turnBinding.definition.kind, scope: { kind: "conversation", conversationId: selected } },
 		"current",
 		ctx,
 	);

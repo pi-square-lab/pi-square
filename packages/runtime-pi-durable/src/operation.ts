@@ -7,7 +7,6 @@ import {
 	defineExtension,
 	defineSignal,
 	defineTool,
-	ROOT_CONVERSATION_ID,
 	type TaskId,
 	ToolTask,
 } from "@earendil-works/pi-durable";
@@ -23,6 +22,8 @@ export type Receipt = { operationId: string; status: string; output?: string; di
 /** 不接受任意工具执行函数。该端口只能接到已持久登记并能按原身份查询的 Host。 */
 export interface DurableOperations {
 	readonly subject: string;
+	/** 子支必须使用独立挂接的 Host 端口；未声明身份的旧端口只可用于根。 */
+	readonly sessionId?: string;
 	readonly tools: readonly {
 		name: string;
 		description: string;
@@ -52,7 +53,7 @@ export function observeOperation(
 ) {
 	if (
 		change.type !== "task" ||
-		change.value.conversationId !== ROOT_CONVERSATION_ID ||
+		change.value.conversationId !== session.root.id ||
 		change.value.kind !== ToolTask.definition.name ||
 		change.value.state.status !== "sleeping"
 	)
@@ -131,11 +132,12 @@ export function managedOperations(
 				executionMode: supportsParallelToolCalls ? "parallel" : "sequential",
 				callers: ["model"],
 				async cancel(_args, api, context) {
+					if (api.conversationId !== session.root.id) throw new Error("Invalid operation owner");
 					const key = await api.memo(memo, context);
 					if (isKey(key) && key.taskId === String(api.taskId)) await host.cancel(key);
 				},
 				async execute(args, api, context) {
-					if (api.conversationId !== ROOT_CONVERSATION_ID || !context.abortSignal || !isJsonValue(args))
+					if (api.conversationId !== session.root.id || !context.abortSignal || !isJsonValue(args))
 						throw new Error("Invalid operation context");
 					const turn = session.readActiveTurnId();
 					const product = session.bridge.product;

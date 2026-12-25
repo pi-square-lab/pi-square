@@ -7,10 +7,13 @@ import { createDurableSessionBackend } from "@tengen/runtime-pi-durable";
 import type { AgentPluginToolContribution } from "../../src/model-context/index.js";
 import { model, operationProduct } from "./operation-product.js";
 
-const [directory, stage, path] = process.argv.slice(2);
+const [directory, scenario, path, family] = process.argv.slice(2);
+const stage = scenario.replace(/^branch-/, "");
 if (!process.send || !directory.startsWith(join(import.meta.dirname, ".operation-")))
 	throw new Error("Expected isolated Worker");
-const family = "operation-family";
+const branchPath = join(directory, "child.branch");
+let familyPath = path;
+const child = family === "operation-branch";
 const subject = "sandbox-agent";
 const peer = createDurablePeer({
 	role: "worker",
@@ -41,6 +44,16 @@ function checkpoint(phase: string) {
 const host = new RuntimeHost({
 	sessionBackend: createDurableSessionBackend({
 		directory,
+		forks: {
+			allocate(source) {
+				familyPath = source.familyPath;
+				return { sessionId: "operation-branch", path: branchPath };
+			},
+			resolve(id, candidate) {
+				if (id !== "operation-branch" || candidate !== branchPath) return;
+				return { familyId: "operation-family", familyPath };
+			},
+		},
 		bind: async () => ({
 			sessionId: family,
 			agentId: "product",
@@ -61,6 +74,7 @@ const host = new RuntimeHost({
 				? undefined
 				: {
 						subject,
+						sessionId: family,
 						tools: [
 							{
 								name,
@@ -197,11 +211,11 @@ try {
 		sessionId: family,
 		cwd: directory,
 		executionMode: "sandbox",
-		sessionPath: path || undefined,
+		sessionPath: child ? branchPath : path || undefined,
 	});
 	const input = {
 		text: "render once",
-		messageId: "sample",
+		messageId: child ? "child-sample" : "sample",
 		attachments: [{ kind: "file" as const, path: join(directory, "sample") }],
 	};
 	if (!path) appendFileSync(join(directory, "path"), session.sessionPath!, { flush: true });
@@ -226,6 +240,7 @@ try {
 	)
 		throw new Error("Missing restored attachment");
 	const result = await session.prompt(input);
+	if (stage === "fork-seed") await host.forkSession(family, session.readDocument().entries[0].id);
 	if (stage === "committed") process.exit(77);
 	if (
 		["recover", "resume-parked", "continue", "batch-recover", "effects-recover", "projected-recover"].includes(

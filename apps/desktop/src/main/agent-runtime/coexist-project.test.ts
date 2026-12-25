@@ -113,7 +113,9 @@ const external = vi.hoisted(() => ({
 	children: undefined as { approve: boolean; prompts: string[] } | undefined,
 	mcp: false,
 	workspace: undefined as { provision: boolean; edit: boolean } | undefined,
-	connected: undefined as { source: "plugin" | "mcp"; provision: boolean; approvals: string[] } | undefined,
+	connected: undefined as
+		| { source: "plugin" | "mcp"; provision: boolean; approvals: string[]; approve?: boolean }
+		| undefined,
 	content: false,
 	repeat: false,
 	prompts: [] as string[],
@@ -174,7 +176,7 @@ vi.mock("electron", () => ({
 				if (options.message === "runtime.projectOperation") {
 					external.connected.approvals.push(options.detail);
 					await external.beforeOperation?.(options.signal);
-					return { response: external.connected.approvals.length === 1 ? 0 : 1 };
+					return { response: external.connected.approve || external.connected.approvals.length === 1 ? 0 : 1 };
 				}
 			}
 			if (external.command && options.message === "runtime.workspaceCommands") {
@@ -1315,7 +1317,7 @@ it.each(["text", "files", "plugin"] as const)(
 		if (mode !== "text") {
 			const row = first.runtime.getFullHistory(first.sessionId)[0];
 			if (row.type !== "message" || !row.entryId) throw new Error("Missing parent entry");
-			await expect(first.runtime.forkSession(first.sessionId, row.entryId)).rejects.toThrow();
+			expect((await first.runtime.forkSession(first.sessionId, row.entryId)).text).toBe("coding-first");
 		}
 		const work = await first.service.createSession(
 			{ ...first.config, agentMode: "work" },
@@ -2257,6 +2259,10 @@ for (const mode of ["plugin", "mcp"] as const) {
 		expect(calls[0]).not.toMatch(/private-handler|generation-one/);
 		expect(approvals[0]).toContain("样本");
 		expect(calls[1]).toContain("verified:样本");
+		const parent = first.runtime.getFullHistory(first.sessionId)[0];
+		if (parent.type !== "message" || !parent.entryId) throw new Error("Missing tool turn");
+		const fork = await first.runtime.forkSession(first.sessionId, parent.entryId);
+		const activePlugins = source.readAgentPlugins();
 		await first.runtime.close();
 		const next = await open(first.sessionPath);
 		await submit(next);
@@ -2277,6 +2283,28 @@ for (const mode of ["plugin", "mcp"] as const) {
 		expect(calls.slice(2).join("")).not.toContain("only-this-turn");
 		expect(JSON.stringify(next.runtime.getMessages(next.sessionId))).not.toContain("only-this-turn");
 		expect(approvals).toHaveLength(2);
+		await next.runtime.close();
+		if (!remote) source.publish(activePlugins);
+		const child = await open(fork.path);
+		tools.set(7, { name, input: { query: "分支" } });
+		await child.send(input("fresh lookup"));
+		expect(calls[6]).toContain("verified:样本");
+		expect(calls[6]).not.toMatch(/another lookup|only-this-turn|save lookup result/);
+		expect(approvals[2]).toContain("分支");
+		expect(remote?.requests ?? requests).toHaveLength(1);
+		external.connected!.approve = true;
+		tools.set(9, { name, input: { query: "样本" } });
+		const approved = input("new approval");
+		await child.send(approved);
+		expect(approvals[3]).toContain("样本");
+		expect(remote?.requests ?? requests).toHaveLength(2);
+		await child.runtime.close();
+		const reopened = await open(fork.path);
+		await reopened.send(input("fresh lookup"));
+		await reopened.send(approved);
+		expect(calls).toHaveLength(10);
+		expect(approvals).toHaveLength(4);
+		expect(remote?.requests ?? requests).toHaveLength(2);
 	}, 45000);
 }
 
@@ -2463,6 +2491,45 @@ it.each([false, true])(
 	},
 	30000,
 );
+
+it("文件分支只继承已提交结果，切换后必须重新读取并逐次批准编辑", async () => {
+	const { open, source, tools, calls, approvals, cwd } = await projectWindow("edit", "fork-edit");
+	const first = await open(undefined, "coding");
+	const read = { name: "read_project_file", input: { path: "notes/input.txt" } };
+	const edit = {
+		name: "edit_project_file",
+		input: { path: "notes/input.txt", oldText: "source-material", newText: "child-change" },
+	};
+	tools.set(1, read);
+	await first.send(input("inspect"));
+	const parent = first.runtime.getFullHistory(first.sessionId)[0];
+	if (parent.type !== "message" || !parent.entryId) throw new Error("Missing file turn");
+	const fork = await first.runtime.forkSession(first.sessionId, parent.entryId);
+	const child = await first.service.createSession(
+		{ ...first.config, sessionPath: fork.path },
+		"conversation",
+		"interactive",
+		undefined,
+		(id) => first.runtime.disposeSession(id),
+	);
+	const send = (text: string) => first.service.promptInteractiveSession(child.sessionId, input(text), cwd);
+	tools.set(3, edit);
+	await send("edit without reading");
+	expect(calls[2]).toContain("source-material");
+	expect(approvals).toHaveLength(1);
+	expect(await readFile(source, "utf8")).toBe("source-material");
+	tools.set(5, read);
+	tools.set(6, edit);
+	const result = await send("read then edit");
+	expect(approvals).toHaveLength(3);
+	expect(approvals[2]).toContain("child-change");
+	expect(await readFile(source, "utf8")).toBe("child-change");
+	await first.runtime.close();
+	const cold = await open(fork.path);
+	expect((await cold.send(input("read then edit"))).turnId).toBe(result.turnId);
+	expect(calls).toHaveLength(7);
+	expect(approvals).toHaveLength(3);
+}, 45000);
 
 it("工作区按提交模型排队，重开后先读再精确编辑，审批时外部修改不被覆盖", async () => {
 	const { open, source, tools, calls, approvals, held } = await projectWindow("edit");

@@ -24,6 +24,26 @@ it("Host 已执行而 Worker 强退：新代只查询原收据，显式继续且
 	expect(await requests()).toBe("request\nrequest\n");
 }, 30000);
 
+it("子支操作落收据后强退，父支不能代查，原支重开只交付一次", async () => {
+	const { run, effects, queries, requests } = await fixture();
+	const first = await run("fork-seed");
+	expect(first.code, first.stdout).toBe(0);
+	const interrupted = await run("branch-receipt", true);
+	expect(interrupted.code, interrupted.stdout).toBe(77);
+	expect(new Set(effects).size).toBe(2);
+	const wrong = await run("recover", true);
+	expect(wrong.stdout).toContain("Unverified Durable");
+	expect(queries).toEqual([]);
+	const restored = await run("branch-recover", true);
+	expect(restored.code, restored.stdout).toBe(0);
+	expect(restored.stdout.match(/"role":"toolResult"/g)).toHaveLength(2);
+	expect(new Set(queries)).toEqual(new Set([effects[1]]));
+	expect((await run("branch-reopen", true)).stdout).toBe(restored.stdout);
+	expect((await run("reopen", true)).stdout).toBe(first.stdout);
+	expect(effects).toHaveLength(2);
+	expect(await requests()).toBe("request\nrequest\nrequest\nrequest\n");
+}, 30000);
+
 it("Worker 在持久等待时退出：重订原操作、唤醒查终态，结果不重复", async () => {
 	const { run, effects, requests, queries, approvals } = await fixture();
 	const first = await run("parked");

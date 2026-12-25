@@ -2,9 +2,9 @@ import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { isJsonValue } from "@earendil-works/chord/json";
 import {
+	type ConversationId,
 	type EntryId,
 	GenerationTask,
-	ROOT_CONVERSATION_ID as root,
 	type Storage,
 	type TaskId,
 	ToolTask,
@@ -19,7 +19,12 @@ function blocked(key?: OperationKey): never {
 }
 
 /** 先核实整个批次；不得在后续操作仍未查清时恢复前面的 Task。 */
-export async function verifyOperation(storage: Storage, binding: DurableHostBinding, live: TaskId[]) {
+export async function verifyOperation(
+	storage: Storage,
+	binding: DurableHostBinding,
+	live: TaskId[],
+	root: ConversationId,
+) {
 	const tasks = await Promise.all(live.map((id) => storage.task(id, ctx)));
 	const generation = tasks.find((t) => t?.kind === GenerationTask.definition.name);
 	if (

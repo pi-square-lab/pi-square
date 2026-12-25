@@ -16,7 +16,7 @@ import {
 	type RuntimeToolDefinition,
 } from "@tengen/runtime-core/kernel";
 import { expect, it, onTestFinished } from "vitest";
-import { owner } from "../src/admission.js";
+import { controls, owner } from "../src/admission.js";
 import {
 	createDurableSessionBackend,
 	type DurableControl,
@@ -30,6 +30,7 @@ import {
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
 } from "../src/index.js";
+import type { OperationKey } from "../src/operation.js";
 
 const model: Model<Api> = {
 	id: "model",
@@ -370,6 +371,55 @@ it("未加载的同名占位工具不授权受管物理操作", async () => {
 	await run.session.prompt({ text: "test" });
 	expect(starts).toBe(0);
 	expect(JSON.stringify(run.calls[1].messages)).toContain("tool_not_loaded");
+});
+
+it("子支不能沿用父支操作端口，也不能拿父支已结算任务解除本支阻断", async () => {
+	let issued!: OperationKey;
+	let corrupt!: () => Promise<void>;
+	const operations = {
+		subject: "user",
+		sessionId,
+		tools: [{ name: "render", description: "Render", target: "v1", parameters: render.inputSchema }],
+		async start(key: OperationKey) {
+			issued = { ...key };
+			return { operationId: key.operationId, status: "succeeded", output: "parent" };
+		},
+		async get() {
+			throw new Error("Wrong operation query");
+		},
+		async cancel() {
+			throw new Error("Wrong cancellation");
+		},
+	};
+	const { host, session, calls, directory } = await create(
+		(n) => (n === 1 ? answer("one", "render") : answer("done")),
+		() => ({ tools: new Map([[render.name, render]]) }),
+		{
+			operations,
+			attachSession(current) {
+				corrupt = () =>
+					current.root.commit(async (tx) => {
+						const parent = await tx.doc(owner, current.root.id);
+						(await tx.doc(controls, parent.forks![0].id)).operations = [issued];
+					}, ctx);
+			},
+		},
+	);
+	await session.prompt("parent");
+	const fork = await host.forkSession(sessionId, session.readDocument().entries[0].id);
+	await corrupt();
+	await host.disposeSession(sessionId);
+	const open = () =>
+		host.createConversation({
+			sessionId: "branch",
+			cwd: directory,
+			executionMode: "sandbox",
+			sessionPath: fork.path,
+		});
+	await expect(open()).rejects.toThrow(/independent resource/);
+	operations.sessionId = "branch";
+	await expect(open()).rejects.toThrow(/operation owner/);
+	expect(calls).toHaveLength(2);
 });
 
 it("挂起后强停不等于物理取消，关闭重开必须先对账，不能借 continue 换键执行", async () => {

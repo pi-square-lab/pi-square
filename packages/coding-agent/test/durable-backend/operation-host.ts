@@ -31,7 +31,8 @@ export async function operationFixture(installed?: {
 	const requests = () => readFile(join(directory, "requests"), "utf8");
 	async function run(stage: string, reopen = false) {
 		const path = reopen ? await readFile(join(directory, "path"), "utf8") : "";
-		const identity = { subject: "sandbox-agent", family: "operation-family", epoch: reopen ? 2 : 1 };
+		const family = stage.startsWith("branch-") ? "operation-branch" : "operation-family";
+		const identity = { subject: "sandbox-agent", family, epoch: reopen ? 2 : 1 };
 		const operations = createOperationHost({
 			async approve(key, _input, signal) {
 				if (stage !== "parked") return true;
@@ -106,7 +107,7 @@ export async function operationFixture(installed?: {
 				return stage === "multiline" || stage === "projected" ? "x\n".repeat(2100) : JSON.stringify(input);
 			},
 		});
-		const child = fork(join(import.meta.dirname, "operation-worker.ts"), [directory, stage, path], {
+		const child = fork(join(import.meta.dirname, "operation-worker.ts"), [directory, stage, path, family], {
 			silent: true,
 			execArgv: ["--import", "tsx"],
 			env: { SystemRoot: process.env.SystemRoot },
