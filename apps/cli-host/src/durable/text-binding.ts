@@ -1108,7 +1108,7 @@ export function assertTextContext(
 		(full &&
 			(name === "get_goal" ||
 				name === "update_goal" ||
-				(project?.planMode && name === "exit_plan_mode") ||
+				(project?.planMode && (name === "exit_plan_mode" || name === "ask_user_question")) ||
 				name === "todo" ||
 				(name === "subagent_master" && permitsManualChildren(materials)))) ||
 		(!!binding?.dynamic && dynamicNames?.includes(name) === true) ||

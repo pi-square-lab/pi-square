@@ -25,6 +25,7 @@ import type {
 	SessionStateSnapshot,
 	SettingsPatch,
 } from "@tengen/runtime-core";
+import { matchesDurableQuestionReply } from "@tengen/runtime-node/durable";
 import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepare.js";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
 import type { MobileApprovalOffer } from "../agent-runtime/durable-approvals.js";
@@ -365,6 +366,25 @@ export class DesktopRemoteMirror {
 				)
 					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				const result = readQuestionResult(payload);
+				if (!handle.path.toLowerCase().endsWith(".jsonl")) {
+					// 普通问答可由任一已配对设备回答，但旁观或另一条链路不能延续这次提交。
+					if (!pairingScope || !currentLink?.())
+						throw new RemoteOperationError("unauthorized", "Missing pairing scope");
+					if (
+						!matchesDurableQuestionReply(pending.questions, {
+							cancelled: payload.cancelled,
+							answers: payload.answers,
+						})
+					)
+						throw new RemoteOperationError("invalid_frame", "Answers do not match the pending questions");
+					await this.verifyActiveInteraction(handle, { ...handle });
+					if (!currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
+					if (
+						pending.sessionId !== handle.catalogId ||
+						!this.options.questions.listPendingQuestions().includes(pending)
+					)
+						throw new RemoteOperationError("not_found", "Question request is no longer pending");
+				}
 				if (!this.options.questions.answer(requestId, result)) {
 					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				}
@@ -876,7 +896,7 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private async verifyApproval(handle: SessionHandle, original: SessionHandle) {
+	private async verifyActiveInteraction(handle: SessionHandle, original: SessionHandle) {
 		await this.verifyAccess(handle, original, "prompt");
 		this.checkHandle(handle, original);
 		if (!original.catalogId || !this.isCurrentHandle(handle, original.catalogId) || !this.isRunning(handle))
@@ -908,7 +928,9 @@ export class DesktopRemoteMirror {
 								sessionId,
 								event.turnId,
 								origin.pairing,
-								this.fileApprovals.offer(handle.key, origin, () => this.verifyApproval(handle, original)),
+								this.fileApprovals.offer(handle.key, origin, () =>
+									this.verifyActiveInteraction(handle, original),
+								),
 							);
 						}
 					}
@@ -1217,6 +1239,25 @@ export class DesktopRemoteMirror {
 		);
 	}
 
+	// 推送与补发不像 session.open/history 那样先经过目录授权，不能只相信缓存的句柄。
+	private async canPublishQuestion(handle: SessionHandle, requestId: string) {
+		const original = { ...handle };
+		try {
+			await this.verifyAccess(handle, original, "history");
+			this.checkHandle(handle, original);
+			return (
+				!!original.catalogId &&
+				this.isCurrentHandle(handle, original.catalogId) &&
+				this.options.questions
+					.listPendingQuestions()
+					.some((item) => item.sessionId === original.catalogId && item.requestId === requestId)
+			);
+		} catch (error) {
+			log.debug("remote question unavailable", { error: describe(error) });
+			return false;
+		}
+	}
+
 	private async handleQuestionAsked(request: CodingAgentQuestionFunctionRequest): Promise<void> {
 		const handle = await this.handleForSessionId(request.sessionId);
 		const pending = () =>
@@ -1224,6 +1265,8 @@ export class DesktopRemoteMirror {
 				.listPendingQuestions()
 				.some((item) => item.requestId === request.requestId && item.sessionId === request.sessionId);
 		if (!handle || !this.isCurrentHandle(handle, request.sessionId) || !pending()) return;
+		if (!handle.path.toLowerCase().endsWith(".jsonl") && !(await this.canPublishQuestion(handle, request.requestId)))
+			return;
 		const question = toRemoteQuestion(request);
 		await this.options.emit("session.input", { kind: "question", request: question }, handle.key);
 		if (this.isCurrentHandle(handle, request.sessionId) && pending())
@@ -1356,7 +1399,17 @@ export class DesktopRemoteMirror {
 	}
 
 	private async emitState(key: string, payload: RemoteSessionState): Promise<void> {
-		await this.options.emit("session.state", this.withPendingQuestion(key, payload), key);
+		const state = this.withPendingQuestion(key, payload);
+		if (state.pendingQuestion) {
+			const handle = this.handles.get(key);
+			if (
+				!handle ||
+				(!handle.path.toLowerCase().endsWith(".jsonl") &&
+					!(await this.canPublishQuestion(handle, state.pendingQuestion.requestId)))
+			)
+				return;
+		}
+		await this.options.emit("session.state", state, key);
 	}
 
 	/**

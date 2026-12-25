@@ -32,6 +32,7 @@ import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
+import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
@@ -1681,6 +1682,113 @@ it("后台审阅撤销待批请求后不接受迟到的批准，子模型请求�
 		.poll(() => first.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined))
 		.toMatchObject([{ status: "failed", resultCount: 0 }]);
 	expect(reviews.requests).toHaveLength(1);
+}, 30000);
+
+const projectQuestion = {
+	name: "ask_user_question",
+	input: {
+		description: "核对选择",
+		questions: [
+			{
+				header: "范围",
+				question: "选择范围？",
+				options: [
+					{ label: "当前项目", description: "仅核对项目", badges: ["推荐"] },
+					{ label: "全部", description: "列出所有项目" },
+				],
+			},
+		],
+	},
+};
+
+it("项目问答经原面板回答，计划轮由配对入口抢先回答，重开不重问", async () => {
+	const { open, tools, calls } = await projectWindow("text", "question");
+	const broker = getDesktopUserQuestionBroker();
+	let prompts = 0;
+	let closed = false;
+	const remove = broker.setInteractiveHandler(async (request, signal) => {
+		if (++prompts === 1)
+			return { cancelled: false, answers: [{ question: request.questions[0].question, answers: ["仅核对 src"] }] };
+		return new Promise((resolve) =>
+			signal?.addEventListener(
+				"abort",
+				() => {
+					closed = true;
+					resolve({ cancelled: true, answers: [] });
+				},
+				{ once: true },
+			),
+		);
+	});
+	onTestFinished(() => {
+		remove();
+		external.productContext = 1;
+	});
+	const limited = await open();
+	await limited.send(input("limited"));
+	expect(JSON.parse(calls[0]).tools?.some((tool: { name: string }) => tool.name === projectQuestion.name)).not.toBe(
+		true,
+	);
+	await limited.runtime.close();
+	external.productContext = 0;
+	const first = await open();
+	const id = first.sessionId;
+	tools.set(2, projectQuestion);
+	await first.send(input("ask locally"));
+	expect(prompts).toBe(1);
+	expect(calls[2]).toContain("仅核对 src");
+	await first.runtime.invokeSessionExtension(id, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode: "plan" });
+	tools.set(4, projectQuestion);
+	const request = input("ask remotely");
+	const run = first.send(request);
+	await expect
+		.poll(() => broker.listPendingQuestions(), { timeout: 5000 })
+		.toMatchObject([{ sessionId: id, questions: projectQuestion.input.questions }]);
+	const key = broker.listPendingQuestions()[0].requestId;
+	const reply = { cancelled: false, answers: [{ question: "选择范围？", answers: ["当前项目"] }] };
+	expect(broker.answer(key, reply)).toBe(true);
+	await expect(run).resolves.toMatchObject({ status: "completed" });
+	expect(closed).toBe(true);
+	expect(broker.answer(key, reply)).toBe(false);
+	expect(calls[4]).toContain("Plan mode is active");
+	expect(first.runtime.getMessages(id).at(-2)).toMatchObject({ role: "toolResult", details: reply });
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	await next.send(request);
+	expect(prompts).toBe(2);
+	expect(calls).toHaveLength(5);
+}, 35000);
+
+it("项目问答停止时关闭面板，过期答复无效，无应答端时不伪造选择", async () => {
+	const { open, tools, calls } = await projectWindow("text", "question-stop");
+	const broker = getDesktopUserQuestionBroker();
+	const remove = broker.setInteractiveHandler(
+		(_, signal) =>
+			new Promise((resolve) =>
+				signal?.addEventListener("abort", () => resolve({ cancelled: true, answers: [] }), { once: true }),
+			),
+	);
+	external.productContext = 0;
+	onTestFinished(() => {
+		remove();
+		external.productContext = 1;
+	});
+	const first = await open();
+	tools.set(1, projectQuestion);
+	const run = first.send(input("ask then abort"));
+	await expect.poll(() => broker.listPendingQuestions().length, { timeout: 5000 }).toBe(1);
+	const key = broker.listPendingQuestions()[0].requestId;
+	await first.runtime.abort(first.sessionId);
+	await expect(run).resolves.toMatchObject({ status: "cancelled" });
+	await expect.poll(() => broker.listPendingQuestions()).toEqual([]);
+	expect(
+		broker.answer(key, { cancelled: false, answers: [{ question: "选择范围？", answers: ["late-answer"] }] }),
+	).toBe(false);
+	remove();
+	tools.set(2, projectQuestion);
+	await first.send(input("no presenter"));
+	expect(calls[2]).toContain("User declined to answer");
+	expect(calls[2]).not.toContain("late-answer");
 }, 30000);
 
 async function planWindow(label: string) {

@@ -333,6 +333,57 @@ async function managedPrompt(onEmit?: (name: RemoteEventName) => void) {
 	return { ...h, managed, key, send: (text: string) => h.request("session.prompt", { text }, key) };
 }
 
+async function managedQuestion() {
+	const h = await managedPrompt();
+	h.runtime.running.add(MANAGED_PATH);
+	h.runtime.streaming.add("work");
+	await h.request("session.open", undefined, h.key);
+	const controller = new AbortController();
+	const detach = h.broker.setInteractiveHandler(
+		(_request, signal) =>
+			new Promise((resolve) => {
+				signal?.addEventListener("abort", () => resolve({ cancelled: true, answers: [] }), { once: true });
+			}),
+	);
+	onTestFinished(() => {
+		controller.abort();
+		detach();
+	});
+	const question = "选择范围？";
+	const requestId = "managed-question";
+	const ask = () =>
+		h.broker.handle(
+			{
+				requestId,
+				sessionId: "work",
+				questions: [
+					{
+						question,
+						header: "范围",
+						options: [
+							{ label: "全部", description: "" },
+							{ label: "局部", description: "" },
+						],
+					},
+				],
+			},
+			controller.signal,
+		);
+	const answer = { cancelled: false, answers: [{ question, answers: ["局部"] }] };
+	const payload = { requestId, ...answer };
+	const phone = {
+		online: true,
+		respond(data: unknown = payload, sessionId = h.key) {
+			return h.mirror.handleRequest(
+				{ type: "request", method: "session.respond", requestId: "frame", sessionId, payload: data },
+				() => phone.online,
+				"paired-phone",
+			);
+		},
+	};
+	return { ...h, ask, controller, phone, payload, answer, requestId };
+}
+
 async function managedHistory(live = false, length = 140) {
 	const managed = { readHistory: true };
 	const { runtime, mirror, request } = harness({ managed });
@@ -1494,6 +1545,83 @@ describe("DesktopRemoteMirror", () => {
 		expect(prompts).toEqual([]);
 		expect(runtime.aborted).toEqual([]);
 		mirror.stop();
+	});
+
+	it("受管问答仅经原会话交付，错误请求不消耗，已配对设备回答一次后同步收起", async () => {
+		const h = await managedQuestion();
+		const pending = h.ask();
+		await expect
+			.poll(() => h.emitted.filter((e) => e.name === "session.state"))
+			.toMatchObject([
+				{ sessionId: h.key, payload: { status: "waiting_input", pendingQuestion: { requestId: h.requestId } } },
+			]);
+		expect(h.emitted[0]).toMatchObject({
+			name: "session.input",
+			sessionId: h.key,
+			payload: { kind: "question", request: { requestId: h.requestId, questions: [{ question: "选择范围？" }] } },
+		});
+		await expect(h.request("session.open", undefined, h.key)).resolves.toMatchObject({
+			state: { pendingQuestion: { requestId: h.requestId } },
+		});
+		await expect(h.phone.respond(h.payload, keyForPath(CONVERSATION_PATH))).rejects.toMatchObject({
+			code: "not_found",
+		});
+		await expect(h.phone.respond({ ...h.payload, requestId: "other" })).rejects.toMatchObject({ code: "not_found" });
+		await expect(h.phone.respond({ ...h.payload, answers: "malformed" })).rejects.toMatchObject({
+			code: "invalid_frame",
+		});
+		for (const answers of [
+			[{ question: "其他题目", answers: ["局部"] }],
+			[{ question: "选择范围？", answers: ["全部", "局部"] }],
+			[],
+		]) {
+			await expect(h.phone.respond({ ...h.payload, answers })).rejects.toMatchObject({ code: "invalid_frame" });
+			expect(h.broker.listPendingQuestions()).toHaveLength(1);
+		}
+		await expect(h.phone.respond()).resolves.toEqual({ responded: true });
+		await expect(pending).resolves.toEqual(h.answer);
+		expect(h.broker.listPendingQuestions()).toEqual([]);
+		await expect(h.phone.respond()).rejects.toMatchObject({ code: "not_found" });
+		expect(h.emitted).toContainEqual({
+			name: "session.input",
+			sessionId: h.key,
+			payload: { kind: "resolved", requestId: h.requestId },
+		});
+		expect(h.prompts).toEqual([]);
+	});
+
+	it.each(["只读", "权限查询期间断线", "项目移除", "目录换代", "取消"])(
+		"受管问答%s不能接受迟到回答",
+		async (change) => {
+			const h = await managedQuestion();
+			const pending = h.ask();
+			await expect.poll(() => h.emitted.at(-1)?.payload).toMatchObject({ status: "waiting_input" });
+			h.managed.onAccess = async () => {
+				if (change === "只读") h.managed.resume = false;
+				if (change === "权限查询期间断线") h.phone.online = false;
+				if (change === "项目移除") h.managed.activeProject = false;
+				if (change === "目录换代") h.managed.id = "changed";
+				if (change === "取消") h.controller.abort();
+			};
+			await expect(h.phone.respond()).rejects.toMatchObject({
+				code: change === "权限查询期间断线" ? "unauthorized" : "not_found",
+			});
+			if (change !== "取消") expect(h.broker.listPendingQuestions()).toMatchObject([{ requestId: h.requestId }]);
+			h.controller.abort();
+			await expect(pending).resolves.toEqual({ cancelled: true, answers: [] });
+			await expect(h.phone.respond()).rejects.toMatchObject({ code: "not_found" });
+		},
+	);
+
+	it("受管问答撤销读取后不向旧订阅广播问题或随用量重发", async () => {
+		const h = await managedQuestion();
+		h.managed.readHistory = false;
+		const pending = h.ask();
+		h.runtime.emit("work", { type: "usage.update", contextPercent: 20 });
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(JSON.stringify(h.emitted)).not.toContain(h.requestId);
+		h.controller.abort();
+		await expect(pending).resolves.toMatchObject({ cancelled: true });
 	});
 
 	it("只允许原会话回答其待处理问题，错误路径不消耗问题", async () => {

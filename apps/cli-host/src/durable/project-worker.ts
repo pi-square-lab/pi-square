@@ -5,7 +5,11 @@ import {
 	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionSelection,
 } from "@tengen/coding-agent/composition";
-import { CODING_AGENT_PLAN_REVIEW_FUNCTION } from "@tengen/coding-agent/function-extensions";
+import {
+	ASK_USER_QUESTION_TOOL_DESCRIPTION,
+	AskUserQuestionToolInputSchema,
+	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME as ask,
+} from "@tengen/coding-agent/function-extensions";
 import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
 import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
 import { bindCodingAgentProjectControls } from "@tengen/coding-agent/session-extensions";
@@ -35,6 +39,7 @@ import {
 import { z } from "zod";
 import { reviewerInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
+import { bindProjectInteractions } from "./project-interactions.js";
 import {
 	automationIdentity,
 	inputTool,
@@ -101,7 +106,7 @@ async function bindDynamicTools(
 			!owner.trim() ||
 			definitions.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
-			["subagent_master", "get_goal", "create_goal", "update_goal", "todo", "exit_plan_mode"].includes(name)
+			["subagent_master", "get_goal", "create_goal", "update_goal", "todo", "exit_plan_mode", ask].includes(name)
 		)
 			throw new Error("Invalid project tool declaration");
 		const target = `desktop:${version}`;
@@ -190,7 +195,7 @@ export function projectWorker(
 		reservedOutputTokens: selected.maxTokens,
 	});
 	const modelKey = `${model.provider}/${model.id}`;
-	const reviews = options.planMode ? new SessionExtensionFunctionRegistry() : undefined;
+	const interactions = options.planMode ? new SessionExtensionFunctionRegistry() : undefined;
 	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
 	let rows: readonly ManualChildRow[] = [];
 	let stop: (ids: readonly string[]) => Promise<void> = unavailable;
@@ -259,6 +264,18 @@ export function projectWorker(
 					]
 				: [];
 			const planRevision = `plan:${revision}`;
+			const questionDeclaration = interactions
+				? [
+						{
+							name: ask,
+							description: ASK_USER_QUESTION_TOOL_DESCRIPTION,
+							inputSchema: AskUserQuestionToolInputSchema,
+							preserveInteraction: true as const,
+						},
+					]
+				: [];
+			const interactiveRevision = `interactive:${revision}`;
+			const reviewRevision = `interactive:${planRevision}`;
 			return {
 				queuedReasoning: model.reasoning ? true : undefined,
 				acceptsPrompt(input) {
@@ -289,8 +306,9 @@ export function projectWorker(
 				async restore(reference) {
 					// 恢复只为已核实的旧操作交付结果，不重新领取授权或执行产品 Hook。
 					const selected = catalog.get(reference.model);
-					const planning = reference.snapshot === planRevision && !!reviewTool;
-					if (dynamic || !tools.size || (!planning && reference.snapshot !== revision) || !selected)
+					const questions = !!interactions && [interactiveRevision, reviewRevision].includes(reference.snapshot);
+					const planning = !!reviewTool && [planRevision, reviewRevision].includes(reference.snapshot);
+					if (dynamic || !tools.size || (!questions && !planning && reference.snapshot !== revision) || !selected)
 						return unavailable();
 					return {
 						modelBinding: await modelRuntime.bind({
@@ -301,7 +319,12 @@ export function projectWorker(
 							request: { payload: {}, displayText: "", model: { key: reference.model } },
 						}),
 						isolateInput: true,
-						catalog: [...definitions.values(), ...controlTools.values(), ...(planning ? reviewDeclaration : [])],
+						catalog: [
+							...definitions.values(),
+							...controlTools.values(),
+							...(planning ? reviewDeclaration : []),
+							...(questions ? questionDeclaration : []),
+						],
 						snapshot: {
 							id: reference.snapshot,
 							...budget(selected),
@@ -340,42 +363,17 @@ export function projectWorker(
 						const selected = catalog.get(`${actual.provider}/${actual.id}`);
 						if (!selected) return unavailable();
 						const planning = plan?.isPlanActive();
-						const review = planning && reviews && reviewTool;
-						if (review && reviews) {
-							const unregister = reviews.register(CODING_AGENT_PLAN_REVIEW_FUNCTION, async (request, signal) => {
-								if (
-									!plan?.isPlanActive() ||
-									request.sessionId !== sessionId ||
-									signal.aborted ||
-									request.plan.length > 200000
-								)
-									throw new Error("Invalid project plan");
-								const reviewId = request.requestId;
-								const cancel = () => {
-									void host.request("plan.cancel", { reviewId }).catch(() => host.close());
-								};
-								signal.addEventListener("abort", cancel, { once: true });
-								try {
-									const result = await host.request(
-										"plan.submit",
-										{
-											reviewId,
-											revision,
-											turnId,
-											modelKey: `${selected.provider}/${selected.id}`,
-											plan: request.plan,
-										},
-										{ deadline: Date.now() + 30 * 60_000 },
-									);
-									return !signal.aborted && !host.signal.aborted && plan.isPlanActive()
-										? result
-										: { decision: "cancelled" };
-								} finally {
-									signal.removeEventListener("abort", cancel);
-								}
-							});
-							resources.defer({ id: "plan-review", rollback: unregister });
-						}
+						const review = planning && interactions && reviewTool;
+						const questions = !!interactions && reason === "turn" && !claim;
+						if (interactions && questions)
+							bindProjectInteractions(
+								interactions,
+								host,
+								resources,
+								sessionId,
+								{ turnId, revision, modelKey: `${selected.provider}/${selected.id}` },
+								review ? plan : undefined,
+							);
 						const bound =
 							dynamic && !planning
 								? await bindDynamicTools(
@@ -399,10 +397,12 @@ export function projectWorker(
 												call.turnId === turnId &&
 												(!plan?.isPlanActive() ||
 													call.toolName === "todo" ||
+													call.toolName === ask ||
 													call.toolName === "exit_plan_mode" ||
 													(!!files && call.toolName === inputTool(0))) &&
 												(turnTools.has(call.toolName) ||
 													controlTools.has(call.toolName) ||
+													(questions && call.toolName === ask) ||
 													(!!review && call.toolName === review.name && plan?.isPlanActive() === true)) &&
 												lease.snapshot.toolPolicy.authorize(call, signal)
 											);
@@ -410,7 +410,7 @@ export function projectWorker(
 									}
 								: lease.snapshot.toolPolicy;
 						let preparer = lease.snapshot.inputRequestPreparer;
-						let id = review ? planRevision : revision;
+						let id = questions ? (review ? reviewRevision : interactiveRevision) : revision;
 						const payload = request?.payload;
 						if (request && payload && typeof payload === "object" && "promptRef" in payload) {
 							const {
@@ -439,9 +439,20 @@ export function projectWorker(
 						if (claim && (tools.size || !(await host.request("turn.claim", claim)).accepted))
 							throw new Error("Turn not authorized");
 						return {
-							isolateInput: !!planning || !!dynamic || selectable || !!tools.size || !!claim || id !== revision,
+							isolateInput:
+								!!planning ||
+								!!dynamic ||
+								selectable ||
+								!!tools.size ||
+								!!claim ||
+								(id !== revision && id !== interactiveRevision),
 							modelBinding: lease.modelBinding,
-							catalog: [...turnTools.values(), ...controlTools.values(), ...(review ? reviewDeclaration : [])],
+							catalog: [
+								...turnTools.values(),
+								...controlTools.values(),
+								...(review ? reviewDeclaration : []),
+								...(questions ? questionDeclaration : []),
+							],
 							operationTools: bound?.operationTools,
 							async authorizeOperation(selected, input, signal, target) {
 								if (plan?.isPlanActive() && (!files || selected.name !== inputTool(0))) return false;
@@ -490,6 +501,7 @@ export function projectWorker(
 											if (original) visible.set(name, original);
 											else if (
 												controlTools.has(name) ||
+												(questions && name === ask) ||
 												(review && name === review.name && plan?.isPlanActive())
 											)
 												visible.set(name, frame.tools.get(name)!);
@@ -534,7 +546,7 @@ export function projectWorker(
 					scenario: "project",
 					conversationDir: directory,
 					createConversationPersistence: product.createConversationPersistence,
-					sessionExtensionFunctions: reviews,
+					sessionExtensionFunctions: interactions,
 					initialModel: model,
 					initialThinkingLevel: model.defaultReasoningLevel ?? "off",
 					modelRegistry: {
@@ -591,7 +603,7 @@ export function projectWorker(
 			return controls ? { ...assembly, extensionHost: controls.endpoints } : assembly;
 		},
 		async dispose() {
-			reviews?.close();
+			interactions?.close();
 			await (await composition)?.dispose();
 		},
 	};

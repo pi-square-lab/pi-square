@@ -16,6 +16,11 @@ export {
 	type CodingAgentQuestionResult,
 } from "../features/ask-user-question/contracts.js";
 export {
+	ASK_USER_QUESTION_TOOL_DESCRIPTION,
+	AskUserQuestionToolInputSchema,
+	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
+} from "../features/ask-user-question/tool/index.js";
+export {
 	CODING_AGENT_PLAN_MODE_EXTENSION_ID,
 	CODING_AGENT_PLAN_REVIEW_FUNCTION,
 	type CodingAgentPlanReviewRequest,

@@ -90,6 +90,7 @@ function project() {
 						{ ...tool, name: "requires_card", rendersCard: true },
 						{ ...tool, name: "update_goal" },
 						{ ...tool, name: "exit_plan_mode" },
+						{ ...tool, name: "ask_user_question" },
 						{ ...tool, name: "needs", requires: ["knowledge"] },
 					],
 					toolPolicyContributions: [{ pluginId: "books", deny: ["denied"] }],

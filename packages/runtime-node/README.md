@@ -106,6 +106,12 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 计划提交与审批请求、对应成功回执及 `session.extension` 成功回执允许按完整 UTF-8 信封分片至 4 MiB，物理帧仍限 128 KiB。请求方向、原请求键、交换及执行身份必须匹配，扩展回复还须核实原槽号；扩展入参和撤销仍限单帧。超帧请求与提示词共用 16 MiB 在途预算。参见[协议测试](src/durable-protocol/protocol.test.ts)及[分页合同](src/durable-protocol/prompt-pages.test.ts)。
 
+### 交互提问
+
+`question.ask`（Worker → Host）和 `question.present`（Host → 控制端）携带 `turnId`、`revision`、`modelKey`、`questionId` 和 1–4 道题。每题须有 `header`、非空白 `question`、布尔 `multiSelect` 和 2–4 个选项；选项 `label` 非空白且去除首尾空白后不能重复，`description` 可为空，`badges` 是可选字符串数组。响应 `{ cancelled, answers }` 按原题顺序逐题回填原题和答案。单选答一项；多选可在选中标签后附一条自由文本。答案不得空白或重复。取消时 `answers` 必须为空数组。
+
+`question.cancel` 和 `question.dismiss` 沿相同方向只传 `questionId`，返回 `{ accepted }`。排空后仅允许撤回。四个方法均为 128 KiB 单帧（含完整 UTF-8 信封），不缓存回执、不接受自定请求键。回答不等于操作审批。参见[问答合同](src/durable-protocol/question.test.ts)。
+
 ### 受管子任务
 
 Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` 向控制端确认同一轮次、修订、任务 ID、模型、摘要（1–120 码元）、正文（1–4096 码元）和输出上限（1–2048 token）。控制端只返回 `accepted`；Host 向 Worker 返回 `{ ticket }` 或 `{}`。`child.cancel` 和 `child.dismiss` 沿相同方向只传 `taskId`，排空后仍可撤回。四个方法都使用无缓存数据帧，不接受自定请求键。

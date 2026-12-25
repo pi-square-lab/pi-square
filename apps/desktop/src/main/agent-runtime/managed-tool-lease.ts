@@ -160,7 +160,15 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 			!name.trim() ||
 			denied.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
-			["get_goal", "create_goal", "update_goal", "subagent_master", "todo", "exit_plan_mode"].includes(name)
+			[
+				"get_goal",
+				"create_goal",
+				"update_goal",
+				"subagent_master",
+				"todo",
+				"exit_plan_mode",
+				"ask_user_question",
+			].includes(name)
 		)
 			return;
 		const parameters = snapshot(schema);

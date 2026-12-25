@@ -76,6 +76,31 @@ const planDecision = Type.Union([
 	object({ decision: Type.Literal("cancelled") }),
 ]);
 const planCancel = object({ reviewId: id });
+const nonBlank = Type.String({ pattern: "\\S" });
+const questionOption = object({
+	label: nonBlank,
+	description: Type.String(),
+	badges: Type.Optional(Type.Array(Type.String())),
+});
+const questionItem = object({
+	header: Type.String(),
+	question: nonBlank,
+	multiSelect: Type.Boolean(),
+	options: Type.Array(questionOption, { minItems: 2, maxItems: 4 }),
+});
+const questionRequest = object({
+	...toolTurn,
+	modelKey: id,
+	questionId: id,
+	questions: Type.Array(questionItem, { minItems: 1, maxItems: 4 }),
+});
+const questionResult = object({
+	cancelled: Type.Boolean(),
+	answers: Type.Array(object({ question: nonBlank, answers: Type.Array(nonBlank, { minItems: 1, maxItems: 5 }) }), {
+		maxItems: 4,
+	}),
+});
+const questionCancel = object({ questionId: id });
 const jsonObject = Type.Record(Type.String(), json);
 const toolCatalog = object({
 	tools: Type.Array(
@@ -249,6 +274,10 @@ export const methods = {
 	"plan.review": route("host", "control", planRequest, planDecision),
 	"plan.cancel": route("worker", "host", planCancel, accepted),
 	"plan.dismiss": route("host", "control", planCancel, accepted),
+	"question.ask": route("worker", "host", questionRequest, questionResult),
+	"question.present": route("host", "control", questionRequest, questionResult),
+	"question.cancel": route("worker", "host", questionCancel, accepted),
+	"question.dismiss": route("host", "control", questionCancel, accepted),
 	"turn.claim": route("worker", "host", object(turn), accepted),
 	"turn.release": route("worker", "host", object(turn), accepted),
 	"turn.verify": route(
@@ -452,7 +481,40 @@ export type Frame = Static<typeof envelope>;
 export type RequestFrame = Extract<Frame, { type: "request" }>;
 export type ReplyFrame = Extract<Frame, { type: "response" | "failure" }>;
 
+export function validParams(method: DurableMethod, params: DurableJson) {
+	if (method !== "question.ask" && method !== "question.present") return Value.Check(methods[method].params, params);
+	return (
+		Value.Check(questionRequest, params) &&
+		params.questions.every(({ options }) => new Set(options.map(({ label }) => label.trim())).size === options.length)
+	);
+}
+
+export function matchesDurableQuestionReply(
+	questions: readonly {
+		readonly question: string;
+		readonly multiSelect?: boolean;
+		readonly options: readonly { readonly label: string }[];
+	}[],
+	result: unknown,
+) {
+	if (!Value.Check(questionResult, result)) return false;
+	const { cancelled, answers } = result;
+	if (cancelled) return answers.length === 0;
+	if (answers.length !== questions.length) return false;
+	return answers.every(({ question, answers: values }, index) => {
+		const item = questions[index];
+		if (question !== item.question) return false;
+		if (!item.multiSelect) return values.length === 1;
+		// 桌面及配对手机都先按选择顺序提交标签，再可选附加一条“其他”文本。
+		if (new Set(values.map((value) => value.trim())).size !== values.length) return false;
+		return values.slice(0, -1).every((value) => item.options.some((option) => option.label === value));
+	});
+}
+
 export function validReply(method: DurableMethod, params: DurableJson, reply: DurableJson): boolean {
+	if (method === "question.ask" || method === "question.present") {
+		return Value.Check(questionRequest, params) && matchesDurableQuestionReply(params.questions, reply);
+	}
 	if (!Value.Check(methods[method].response, reply)) return false;
 	if (
 		typeof reply !== "object" ||

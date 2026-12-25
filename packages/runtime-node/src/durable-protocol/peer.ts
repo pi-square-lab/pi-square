@@ -21,6 +21,7 @@ import {
 	type ReplyFrame,
 	type RequestFrame,
 	summaries,
+	validParams,
 	validReply,
 } from "./contract.js";
 import { EventPages, frameLimit, pagedReply, planRequest, sendFrame } from "./event-pages.js";
@@ -107,6 +108,8 @@ function capacity(method: DurableMethod, standard: number) {
 		case "child.dismiss":
 		case "plan.cancel":
 		case "plan.dismiss":
+		case "question.cancel":
+		case "question.dismiss":
 		case "session.release":
 		case "model.abort":
 		case "operation.cancel":
@@ -317,7 +320,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	}
 
 	function check(method: string, params: DurableJson, outgoing: boolean): DurableErrorCode | undefined {
-		if (!isMethod(method) || !Value.Check(methods[method].params, params)) return "invalid";
+		if (!isMethod(method) || !validParams(method, params)) return "invalid";
 		if (!permitted(method, outgoing ? role : peer, outgoing ? peer : role)) return "forbidden";
 		if (state !== "ready" && state !== "draining") return "not_ready";
 		if (
@@ -343,6 +346,8 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"child.confirm",
 				"plan.submit",
 				"plan.review",
+				"question.ask",
+				"question.present",
 				"turn.claim",
 				"turn.verify",
 				"turn.hook",
@@ -380,6 +385,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			method.startsWith("tools.") ||
 			method.startsWith("child.") ||
 			method.startsWith("plan.") ||
+			method.startsWith("question.") ||
 			method === "turn.hook" ||
 			method === "turn.cancelHook" ||
 			method === "turn.resolve" ||
@@ -701,7 +707,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			const copy: DurableJson = JSON.parse(encoded);
 			// 正文可能刚好落在单帧内，完整回执却已需要拆片。按实际关联字段预检再缓存。
 			const large =
-				pageable &&
+				(pageable || method === "question.ask" || method === "question.present") &&
 				Buffer.byteLength(
 					encode(
 						{
@@ -715,6 +721,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 						maxEventBytes,
 					),
 				) > maxBytes;
+			if (large && !pageable) return { code: "invalid" };
 			if ((draining || detach) && (copy as DurableReply<"drain">).accepted) {
 				if (draining) state = "draining";
 				if (detach && stream.tokenFor(detach) === frame.subscription) stream.stop(detach);
