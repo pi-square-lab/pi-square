@@ -603,6 +603,15 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	expect(preview.entries).toEqual([history[2]]);
 	const binding = { cwd: directory, agentId: "product", revision: "r1" };
 	const branchOptions = { forks: route, query: "branch only" };
+	const grant = { ...binding, forks: route };
+	expect(
+		(await readBoundDurableHistoryWindow(directory, "branch", fork.path, grant, { tail: true, limit: 1 })).entries,
+	).toEqual(history.slice(-1));
+	await expect(
+		readBoundDurableHistoryWindow(directory, "branch", fork.path, { ...grant, revision: "wrong" }),
+	).rejects.toThrow(/binding mismatch/);
+	const authorized = await listBoundDurableSessions(directory, grant, { previewRootIds: [sessionId] });
+	expect(authorized.find((row) => row.id === "branch")).toMatchObject({ firstMessage: "seed", bound: true });
 	await expect(readBoundDurableHistoryWindow(directory, "branch", fork.path, binding, branchOptions)).rejects.toThrow(
 		/fork/i,
 	);
@@ -620,6 +629,7 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 	await host.disposeSession(sessionId);
 	const reopened = await open("branch", fork.path);
 	expect(reopened.readHistory()).toEqual(history);
+	expect(host.getState("branch")).toMatchObject({ parentSessionPath: rootPath, parentEntryId: entry.id });
 	await reopened.prompt({ text: "branch only", messageId: "q" });
 	await host.disposeSession("branch");
 	await writeFile(fork.path, "other owner", { flag: "wx" });

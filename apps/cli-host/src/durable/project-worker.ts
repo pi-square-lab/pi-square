@@ -24,6 +24,7 @@ import {
 } from "@tengen/runtime-node/durable";
 import {
 	createDurableProductRuntime,
+	type DurableForkDirectory,
 	type DurableHostBinding,
 	type DurableProduct,
 	type ManualChildRow,
@@ -56,6 +57,8 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	instructions: string;
 	agentMode: "coding" | "work";
 	historyTree?: true;
+	forks?: DurableForkDirectory;
+	parent: string;
 	planMode: boolean;
 	productContext?: { instructions?: string };
 	dispatch: StreamFunction;
@@ -188,6 +191,7 @@ export function projectWorker(
 			}
 		: undefined;
 	const product = createDurableProductRuntime({
+		forks: options.forks,
 		manualChildren,
 		internalInput: options.productContext ? { resolve: async () => controls?.start() } : undefined,
 		directory,
@@ -496,6 +500,9 @@ export function projectWorker(
 		async createAssembly(request) {
 			if (
 				request.sessionId !== sessionId ||
+				(options.parent !== sessionId &&
+					(!request.sessionPath ||
+						options.forks?.resolve(sessionId, request.sessionPath)?.familyId !== options.parent)) ||
 				request.cwd !== cwd ||
 				request.agent ||
 				request.executionMode !== "sandbox"

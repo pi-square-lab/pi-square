@@ -8,12 +8,14 @@ import {
 } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { projectFamily } from "./project-family.js";
+import { projectForkDirectory } from "./project-forks.js";
 
 const text = z.string().min(1);
 const query = z.strictObject({
 	directory: text,
 	binding: z.strictObject({ cwd: text, agentId: text, revision: text }),
 	families: z.array(text).max(32),
+	projectForks: z.literal(true).optional(),
 	codingDigest: z
 		.string()
 		.regex(/^[a-f0-9]{64}$/)
@@ -37,8 +39,18 @@ const query = z.strictObject({
 /** 只处理 Main 显式签发的一次查询。关闭副本并释放排他后才返回，绝不挂接可写 Backend。 */
 export async function run() {
 	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
-	const { directory, binding, families, projectSubject, codingDigest, request } = query.parse(workerData);
-	const project = projectSubject && { ...binding, subject: projectSubject };
+	const {
+		directory,
+		binding: identity,
+		families,
+		projectSubject,
+		codingDigest,
+		request,
+		projectForks,
+	} = query.parse(workerData);
+	const project = projectSubject && { ...identity, subject: projectSubject };
+	const forks = project && projectForks ? projectForkDirectory(directory, project, codingDigest) : undefined;
+	const binding = { ...identity, forks };
 	const allowed = (id: string) => families.includes(id) || (!!project && !!projectFamily(project, id, codingDigest));
 	const signal = AbortSignal.timeout(30000);
 	switch (request.kind) {
@@ -46,7 +58,7 @@ export async function run() {
 			parentPort.postMessage(await isDurableFamilyReserved(directory, request.id));
 			return;
 		case "history": {
-			if (!allowed(request.id)) throw new Error("Untrusted history");
+			if (!allowed(request.id) && !forks?.resolve(request.id, request.path)) throw new Error("Untrusted history");
 			if (request.tail !== undefined) {
 				const page = await readBoundDurableHistoryWindow(directory, request.id, request.path, binding, {
 					tail: true,
@@ -80,7 +92,8 @@ export async function run() {
 			});
 			parentPort.postMessage(
 				rows.map((row) =>
-					row.bound && row.id === row.familyId && allowed(row.id)
+					row.bound &&
+					(row.id === row.familyId ? allowed(row.id) : forks?.resolve(row.id, row.path)?.familyId === row.familyId)
 						? row
 						: { ...durableOwnershipRow(row), bound: false },
 				),

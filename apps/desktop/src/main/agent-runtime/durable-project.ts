@@ -6,6 +6,7 @@ import {
 	type RuntimeHostOptions,
 	type RuntimeHostSessionBackend,
 	type RuntimeSessionCatalog,
+	runtimeError,
 	type SessionConfig,
 	type SessionHistoryInfo,
 } from "@tengen/runtime-core";
@@ -47,6 +48,7 @@ export interface DesktopDurableProject
 	readonly desktopText?: {
 		readonly families: readonly string[];
 		issueFamily?(mode: "work" | "coding"): string;
+		storageFamily?(id: string): string;
 		modeFor?(id: string): "work" | "coding";
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
@@ -120,7 +122,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				const row = await lookup(path);
 				if (!row || !trusted(row) || !project.allowsTextInteraction?.(row.id))
 					throw new Error("Invalid desktop session");
-				return { id: row.id, mode: desktop.modeFor?.(row.id) ?? "work" };
+				return { id: row.id, mode: desktop.modeFor?.(row.id) ?? "work", branch: row.id !== row.familyId };
 			}
 			// 普通项目不再为了选 ID 而打开全部历史；两条路径仍由 mixed 在跨进程预留下核验冲突。
 			let id: string | undefined;
@@ -143,6 +145,8 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		};
 	}
 	let reopening = 0;
+	const switching = new Set<string>();
+	const sessionBusyError = () => runtimeError("SESSION_BUSY", "Session family is still in use", true);
 	function destination(id: string) {
 		const original = pending.get(id);
 		const current = scopeFor(id);
@@ -159,13 +163,34 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		config: SessionConfig,
 		admit: (input: SessionConfig) => Promise<{ sessionId: string }>,
 		release: (id: string) => Promise<void>,
+		disposeResident?: (id: string) => Promise<void>,
 	) {
 		const path = config.sessionPath?.trim();
 		if (path && inRoot(directory, path) && !path.toLowerCase().endsWith(".jsonl")) {
 			// 查权到原写者就绪之间还没有活动视图，也不能把目录判为空闲。
 			reopening++;
 			try {
-				return await admit(await prepare(config));
+				const prepared = await prepare(config);
+				const id = prepared.sessionId;
+				if (!id || !desktop?.storageFamily) return await admit(prepared);
+				const storage = desktop.storageFamily(id);
+				if (switching.has(storage)) throw sessionBusyError();
+				const family = controller
+					.activeFamilies()
+					.find((item) => item.rows.some((row) => row.id === id && row.path === path));
+				if (!family || family.activeId === id) return await admit(prepared);
+				// 只有本地交互窗口能交还驻留写者；查看器、远程和普通重开不能靠读取抢占它。
+				desktop.verify();
+				if (!disposeResident || desktop.storageFamily(family.activeId) !== storage || !family.canHandoff())
+					throw sessionBusyError();
+				switching.add(storage);
+				try {
+					await disposeResident(family.activeId);
+					desktop.verify();
+					return await admit(await prepare(prepared));
+				} finally {
+					switching.delete(storage);
+				}
 			} finally {
 				reopening--;
 			}
@@ -251,6 +276,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		return row;
 	}
 	function trusted(row: DurableCatalogRow) {
+		if (desktop?.storageFamily && desktop.storageFamily(row.id) !== row.familyId) return;
 		const scope = scopeFor(row.id);
 		return scope && scope.agentId === row.agentId ? scope : undefined;
 	}
@@ -433,7 +459,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		activeId(path: string) {
 			for (const family of controller.activeFamilies()) {
 				if (family.available?.() === false) continue;
-				const row = family.rows.find((item) => item.path === path);
+				const row = family.rows.find((item) => item.id === family.activeId && item.path === path);
 				if (row && trusted(row) && (project.canAccessDurable?.(row.id) ?? true)) return row.id;
 			}
 			return undefined;

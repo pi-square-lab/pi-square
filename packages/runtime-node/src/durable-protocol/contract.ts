@@ -166,6 +166,7 @@ const historyResult = {
 	replaceLastUserMessage: object({ leafId }),
 	appendBranchSummary: object({ entryId: id }),
 } satisfies Record<Static<typeof history>["action"], TSchema>;
+const forkResult = object({ path: Type.String({ minLength: 1 }), text: Type.String() });
 const historyBusy = object({ busy: Type.Literal(true) });
 const sessionCommand = Type.Union([
 	object({ kind: Type.Literal("history"), revision: position, input: history }),
@@ -554,6 +555,7 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	}
 	if (method === "open") return fields.extensions === params.extensions;
 	if (method === "session.extension") return fields.slot === params.slot;
+	if (method === "session.command" && params.kind === "fork") return Value.Check(forkResult, fields.value);
 	if (method === "session.command" && params.kind === "history") {
 		if (!Value.Check(history, params.input)) return false;
 		return Value.Check(historyBusy, fields.value) || Value.Check(historyResult[params.input.action], fields.value);

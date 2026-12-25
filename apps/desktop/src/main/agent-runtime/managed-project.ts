@@ -250,6 +250,7 @@ export function createManagedDesktopProject(
 				directory,
 				binding: { cwd, agentId, revision },
 				families: ids.filter(canAccessDurable),
+				projectForks: binding.storageFamily ? true : undefined,
 				codingDigest: binding.codingDigest,
 				projectSubject:
 					binding.issueFamily && canAccessDurable(binding.scope.family) ? binding.scope.subject : undefined,
@@ -287,6 +288,7 @@ export function createManagedDesktopProject(
 			? {
 					families: ids,
 					issueFamily: binding.issueFamily,
+					storageFamily: binding.storageFamily,
 					modeFor: binding.modeFor,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
@@ -507,6 +509,7 @@ export function createManagedDesktopProject(
 					return material;
 				};
 			const group = createDurableProcesses({
+				storageFamily: binding.storageFamily,
 				scope: binding.scope,
 				resolveScope: binding.resolveScope,
 				leaseSignal: binding.leaseSignal,

@@ -30,7 +30,7 @@ export function pagedReply(frame: RequestFrame) {
 		const { input } = frame.params as { input: unknown };
 		return !!input && typeof input === "object" && "action" in input && input.action === "navigateForEdit";
 	}
-	return kind === "recall" || kind === "clear";
+	return kind === "recall" || kind === "clear" || kind === "fork";
 }
 
 // 按原方法和方向限制完整信封；分片本身没有方法或执行权。

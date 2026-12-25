@@ -5,8 +5,10 @@ import { z } from "zod";
 import { workspacePath } from "./workspace-tools.js";
 
 // 粘贴时新会话尚没有 ID，图片会留在 draft 桶。路径只用于匹配文本，不在 Worker 打开文件。
-export function projectImages(root: string, family: string) {
-	const prefixes = ["draft", family].map((bucket) => `${join(root, bucket).replaceAll("\\", "/")}/`);
+export function projectImages(root: string, family: string, parent?: string) {
+	const prefixes = ["draft", family, ...(parent && parent !== family ? [parent] : [])].map(
+		(bucket) => `${join(root, bucket).replaceAll("\\", "/")}/`,
+	);
 	const name = /^[a-zA-Z0-9._-]+\.(?:png|jpg|gif|webp|bmp|ico|svg)$/i;
 	const reference = z.strictObject({
 		kind: z.literal("image"),

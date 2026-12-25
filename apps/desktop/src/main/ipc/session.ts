@@ -606,11 +606,14 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 
 	ipcMain.handle(
 		CHANNELS.CREATE,
-		async (_event, config: DesktopCodingAgentSessionConfig | undefined, kind: unknown, rawTraceContext: unknown) => {
+		async (event, config: DesktopCodingAgentSessionConfig | undefined, kind: unknown, rawTraceContext: unknown) => {
 			assertSessionKind(kind);
 			assertExecutionMode(config?.executionMode);
 			const traceContext = parseSessionTraceContext(rawTraceContext);
-			const result = await conversationService.createSession(config, kind, "interactive", traceContext);
+			const result = await conversationService.createSession(config, kind, "interactive", traceContext, (id) => {
+				assertViewerOwner(event);
+				return disposeInteractiveSession(id);
+			});
 			const effectiveCwd = result.cwd;
 			interactiveResidency.touch(result.sessionId);
 			if (effectiveCwd) {

@@ -1296,6 +1296,11 @@ it.each(["text", "files", "plugin"] as const)(
 		const first = await open();
 		expect(first.profile?.agentMode).toBe("coding");
 		await first.send(input("coding-first"));
+		if (mode !== "text") {
+			const row = first.runtime.getFullHistory(first.sessionId)[0];
+			if (row.type !== "message" || !row.entryId) throw new Error("Missing parent entry");
+			await expect(first.runtime.forkSession(first.sessionId, row.entryId)).rejects.toThrow();
+		}
 		const work = await first.service.createSession(
 			{ ...first.config, agentMode: "work" },
 			"conversation",
@@ -2210,6 +2215,94 @@ for (const mode of ["plugin", "mcp"] as const) {
 		expect(approvals).toHaveLength(2);
 	}, 45000);
 }
+
+it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待发时不打断旧支", async () => {
+	const { open, calls, partial, cwd } = await projectWindow("text", "fork");
+	const first = await open(undefined, "coding");
+	const { runtime, service, sessionId: parent } = first;
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop host");
+	const [image] = await persistImageCache(parent, [{ id: "fork-image", data: "AA==", mimeType: "image/png" }]);
+	const ref = { kind: "image" as const, path: image.path.replaceAll("\\", "/") };
+	await first.send({ ...input("seed"), text: `original-prompt @${ref.path}`, attachments: [ref] });
+	const row = runtime.getFullHistory(parent)[0];
+	if (row.type !== "message" || !row.entryId) throw new Error("Missing parent entry");
+	await first.send(input("parent-after"));
+	await runtime.navigateForEdit(parent, row.entryId);
+	await first.send(input("parent-alternate"));
+	const { path } = await runtime.forkSession(parent, row.entryId);
+	const retired: string[] = [];
+	const switchTo = (sessionPath: string) =>
+		service.createSession({ ...first.config, sessionPath }, "conversation", "interactive", undefined, async (id) => {
+			await runtime.disposeSession(id);
+			retired.push(id);
+		});
+	await expect(
+		service.createSession({ ...first.config, sessionPath: path }, "conversation", "interactive"),
+	).rejects.toMatchObject({ code: "SESSION_BUSY" });
+	expect(runtime.getSessionPath(parent)).toBe(first.sessionPath);
+	await expect(switchTo(`${path}-forged`)).rejects.toThrow();
+	const child = await switchTo(path);
+	expect(child.profile?.agentMode).toBe("coding");
+	expect(runtime.getState(child.sessionId)).toMatchObject({
+		parentSessionPath: first.sessionPath,
+		parentEntryId: row.entryId,
+	});
+	expect(child.sessionId).not.toBe(parent);
+	expect(runtime.getSessionPath(parent)).toBeUndefined();
+	expect(runtime.getFullHistory(child.sessionId)[0]).toMatchObject({ entryId: row.entryId, attachments: [ref] });
+	const send = (text: string) => service.promptInteractiveSession(child.sessionId, input(text), cwd);
+	const receipt = await send("child-only");
+	expect(calls[3]).toContain("original-prompt");
+	expect(calls[3]).toContain("local-image:fork-image.png");
+	expect(calls[3]).not.toMatch(/image-cache|parent-after|parent-alternate/);
+	await expect(runtime.forkSession(child.sessionId, row.entryId)).rejects.toThrow();
+	partial.set(5, () => {
+		throw new Error("Missing stream");
+	});
+	const running = send("hold");
+	try {
+		await expect.poll(() => calls.length).toBe(5);
+		await expect(switchTo(first.sessionPath)).rejects.toMatchObject({ code: "SESSION_BUSY" });
+		const queued = await send("queued");
+		if (!queued.queueItemId) throw new Error("Missing queued input");
+		expect(
+			await runtime.requestStopAtCheckpointAsync(child.sessionId, runtime.getActiveTurnId(child.sessionId)!),
+		).toBe("requested");
+		partial.get(5)!();
+		await running;
+		await expect(switchTo(first.sessionPath)).rejects.toMatchObject({ code: "SESSION_BUSY" });
+		expect(await runtime.recallQueuedMessageAsync(child.sessionId, queued.queueItemId)).toMatchObject({
+			text: "queued",
+		});
+	} finally {
+		if (runtime.getActiveTurnId(child.sessionId)) await runtime.abort(child.sessionId);
+		await running;
+	}
+	const restored = await switchTo(first.sessionPath);
+	expect(restored.sessionId).toBe(parent);
+	expect(retired).toEqual([parent, child.sessionId]);
+	await first.send(input("parent-return"));
+	expect(calls[5]).toContain("parent-alternate");
+	expect(calls[5]).not.toMatch(/child-only|original-prompt/);
+	await runtime.disposeSession(parent);
+	expect(JSON.stringify(await runtime.readManagedPreview(path))).toContain("child-only");
+	expect(JSON.stringify(await runtime.readManagedHistory(path))).not.toMatch(/parent-after|parent-return/);
+	const branch = (await runtime.listManagedSearchSessions(cwd)).find((item) => item.path === path);
+	expect(branch).toMatchObject({
+		id: child.sessionId,
+		parentSessionPath: first.sessionPath,
+		firstMessage: expect.stringContaining("original-prompt"),
+	});
+	await runtime.close();
+	const cold = await open(path);
+	expect(cold.sessionId).toBe(child.sessionId);
+	expect(cold.runtime.getState(child.sessionId)).toMatchObject({
+		parentSessionPath: first.sessionPath,
+		parentEntryId: row.entryId,
+	});
+	expect((await cold.send(input("child-only"))).turnId).toBe(receipt.turnId);
+	expect(calls).toHaveLength(6);
+}, 45000);
 
 it("普通项目编辑历史提问并按原路径重开，切换版本后模型只见活动分支", async () => {
 	const { open, calls } = await projectWindow("text");

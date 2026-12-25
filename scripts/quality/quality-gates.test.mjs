@@ -1084,7 +1084,7 @@ describe("affected package selection", () => {
 		}
 	});
 
-	it.each(["project-family", "workspace-edits", "managed-dynamic", "workspace-command"])(
+	it.each(["project-family", "project-forks", "workspace-edits", "managed-dynamic", "workspace-command"])(
 		"单改 %s 验证 CLI 独立制品和共存项目窗口",
 		(name) => {
 			const source = `apps/cli-host/src/durable/${name}.ts`;

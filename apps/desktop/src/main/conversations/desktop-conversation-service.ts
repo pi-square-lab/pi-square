@@ -150,7 +150,7 @@ export class DesktopConversationService {
 
 	constructor(
 		private readonly runtime: RuntimeHost &
-			Pick<DesktopRuntimeHost, "prompt"> &
+			Pick<DesktopRuntimeHost, "prompt" | "createSession"> &
 			Partial<
 				Pick<
 					DesktopRuntimeHost,
@@ -208,10 +208,12 @@ export class DesktopConversationService {
 		kind: DesktopSessionKind,
 		source: DesktopConversationSource,
 		traceContext?: DesktopConversationCreateTraceContext,
+		disposeResident?: (id: string) => Promise<void>,
 	): Promise<DesktopConversationSession> {
 		const trace = new DesktopSessionCreationTrace(log, traceContext?.interactionId);
 		let releaseSelection: (() => void) | undefined;
 		let selectedMode: string | undefined;
+		let branchMode: string | undefined;
 		try {
 			if (config?.sessionPath && isAbsolute(config.sessionPath)) {
 				const absolutePath = resolve(config.sessionPath);
@@ -280,6 +282,7 @@ export class DesktopConversationService {
 				});
 				releaseSelection = selected.release;
 				selectedMode = selected.mode;
+				if ("branch" in selected && selected.branch) branchMode = selected.mode;
 				config = { ...config, sessionId: selected.id };
 			}
 			const textInteraction =
@@ -305,11 +308,16 @@ export class DesktopConversationService {
 					kind,
 					source,
 					textInteraction ? "managed-text" : undefined,
+					branchMode,
 				),
 			);
 			if (select && resolvedConfig.agentMode !== selectedMode)
 				throw new Error(mainT("runtime.managedProjectRejected"));
-			const result = await trace.measure("runtime-create", () => this.runtime.createSession(resolvedConfig.config));
+			const result = await trace.measure("runtime-create", () =>
+				select && config?.sessionPath && disposeResident
+					? this.runtime.createSession(resolvedConfig.config, disposeResident)
+					: this.runtime.createSession(resolvedConfig.config),
+			);
 			const sessionPath = this.runtime.getSessionPath(result.sessionId);
 			if (!sessionPath) {
 				throw new DesktopConversationError("TURN_FAILED", "Runtime did not expose the created session path.");

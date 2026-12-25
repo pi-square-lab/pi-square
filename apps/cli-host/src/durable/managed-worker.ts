@@ -24,6 +24,7 @@ import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
 import { mcpDefinition } from "./mcp-binding.js";
 import { projectImages } from "./project-attachments.js";
+import { projectForkDirectory } from "./project-forks.js";
 import { replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import { projectWorker } from "./project-worker.js";
 import {
@@ -172,7 +173,7 @@ export function createManagedWorker(
 			const project = projectMode(text, scope.family);
 			const images =
 				project?.historyTree && batch && "imageCacheRoot" in batch && batch.imageCacheRoot
-					? projectImages(batch.imageCacheRoot, scope.family)
+					? projectImages(batch.imageCacheRoot, scope.family, text?.storageFamily?.(scope.family))
 					: undefined;
 			let dynamicNames: readonly string[] = [];
 			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
@@ -275,6 +276,11 @@ export function createManagedWorker(
 					: undefined;
 			if (text?.desktopText && instructions)
 				return projectWorker(scope, host, {
+					forks:
+						text.storageFamily && project?.historyTree
+							? projectForkDirectory(directory, scope, text.codingDigest)
+							: undefined,
+					parent: text.storageFamily?.(scope.family) ?? scope.family,
 					directory,
 					model,
 					agentMode: project?.mode ?? "work",

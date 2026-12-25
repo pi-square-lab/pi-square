@@ -66,7 +66,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `createDurableProcesses({ scope, host, worker, workerCount?, storageFamily?, hostInput?, workerInput?, resolveScope?, leaseSignal?, interactions? })` 复用上述监督器；父端 `await start()` 后把 `backend` 交给 RuntimeHost。同一组限定一个工作区和主体，所有 Worker 共享一个 Host 和全组 32 个绑定上限。默认只接纳固定族。多族时三端分别以可信 `resolveScope(sessionId)` 解析 `family`、`subject`、`cwd`、`agentId`、`revision`。`serveDurableHost` 的 `attach` 第四个参数和 `serveDurableWorker` 的 `createBackend` 第三个参数是核验后的当前绑定。装配者必须按绑定隔离模型、产品租约及资源，不得跨会话复用可变状态。
 
-`storageFamily(sessionId)` 由受信宿主确定稳定的物理存储族标识，缺省为会话 ID。允许分支时必须将根和所有分支映射到同一标识；即使跨槽也不允许同一族并发挂接。`workerIndex(sessionId)` 根据标识计算固定槽；`workerStatus()` 返回每槽的索引、代次、就绪 PID、就绪状态和绑定数。故障槽不转派，调用方须显式 `await restart("worker", index)`，确认退出及原授权后再重开。分槽不替代实际存储写锁，也不管理模型调度或消费队列。见[进程池故障与真实 SQLite 交锁测试](test/durable-pool.test.ts)。
+`storageFamily(sessionId)` 由受信宿主确定稳定的物理存储族标识，缺省为会话 ID。允许分支时必须将根和所有分支映射到同一标识；即使跨槽也不允许同一族并发挂接。`workerIndex(sessionId)` 根据标识计算固定槽；`workerStatus()` 返回每槽的索引、代次、就绪 PID、就绪状态和绑定数。故障槽不转派，调用方须显式 `await restart("worker", index)`，确认退出及原授权后再重开。分槽不替代实际存储写锁，也不管理模型调度或消费队列。`activeFamilies()` 的 `activeId` 区分当前持锁会话和同族归属行。仅本地、无后台和扩展控制的文本宿主可在 `canHandoff()` 返回真时同步开始释放旧写者，等待实际交锁后复查授权；命令未回执、运行中、压缩、待发或连接失效均不可切换。见[进程池故障与真实 SQLite 交锁测试](test/durable-pool.test.ts)。
 
 `leaseSignal?(scope: Readonly<DurableProcessScope>): AbortSignal` 由控制端在每次合法挂接前取一次。已撤销时拒绝挂接；运行中撤销立即封住本绑定的控制、订阅和能力中继。Host 将 `control.signal` 传给 `hostModelHandlers` 的 `revoked`，静默流也会收到中止；其他绑定不受影响。撤权不等于外部操作未发生，也不自动交锁。仍须 `await runtime.disposeSession(id)` 通过监督口释放两端；失败时由原拥有者重试。重新授权后使用新信号重开，不能恢复旧句柄。见[真实进程回归](test/durable-lease.test.ts)。
 
@@ -80,7 +80,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 只有 `reasoning: true` 的模型向控制端公开 `reasoningLevels` 和可选的 `defaultReasoningLevel`。档位按声明顺序保留，最多 32 个且不重复，单项匹配 `^[a-z][a-z0-9_-]{0,31}$`；默认值须在声明列表内。缺省或空列表仍由 AI 层按 API 选择预设。模型流按请求转交 `reasoning`，保留助手实际返回的模型、API、思考签名与工具调用；是否允许某一档位或回放历史由受信宿主裁决。
 
-握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回、清空和编辑原文回填的成功回执按原交换身份分片，最多 4 MiB；宿主在写入前应保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
+握手还要求 `eventPages: 1` 和 `promptPages: 1`。控制端到 Worker 的提示词和临时摘要请求最多 1 MiB（含完整 UTF-8 信封）；只在收齐后执行。超帧请求在同进程发送等待、接收执行两侧各共享 16 MiB。撤回、清空、独立分叉和编辑原文回填的成功回执按原交换身份分片，最多 4 MiB；分叉还须在刷新后确认路径是同一物理根下新登记的子会话；宿主在写入前应保证事件及回执可交付。超单帧结果不长期缓存，丢失回执不得重做。其他命令保持单帧。升级或回退必须成组替换入口，不兼容握手直接拒绝。见[单条长输入与队列](../../docs/agent/durable-runtime/10-m3-evidence.md#单条长输入与队列)。
 
 受管业务连接在 `open` 前还要求 Worker 声明 `session.compact`、`session.summarize` 和 `session.cancelWait`。`session.compact` 调用原会话的手动压缩，不复用 `session.command` 的入队 `compact`；`session.summarize` 只摘要调用方提供的 `records` 与可选 `previousSummary`，不追加历史。两者可传最多 65536 码元的 `customInstructions`，手动请求和两种回执仍受 128 KiB 单帧限制。策略与模型由后端授权，缺少能力或策略失败不回退。
 

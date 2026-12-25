@@ -56,7 +56,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		this.decoratePromptRequest = decoratePromptRequest;
 	}
 
-	override async createSession(config: SessionConfig = {}) {
+	override async createSession(config: SessionConfig = {}, disposeResident?: (id: string) => Promise<void>) {
 		if (config.sessionPath && this.batchRecords?.owns(config.sessionPath))
 			throw new Error(mainT("runtime.batchReadOnly"));
 		if (config.sessionPath && this.knowledgeRecords?.owns(config.sessionPath))
@@ -67,6 +67,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 					config,
 					(prepared) => super.createSession(prepared),
 					(id) => super.disposeSession(id),
+					disposeResident,
 				)
 			: super.createSession(config);
 	}

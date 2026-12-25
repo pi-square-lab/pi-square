@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { trusted } from "./fixture.js";
-import { createDurableLoopback, createDurablePeer, type DurableTransport } from "./index.js";
+import { createDurableLoopback, createDurablePeer, type DurableReply, type DurableTransport } from "./index.js";
 
 const input = { messageId: "same", text: "海🌊".repeat(24000) };
 const prompt = { kind: "prompt", mode: "prompt", input } as const;
@@ -33,9 +33,11 @@ function pair(
 		signal: lease.signal,
 		authorizeReplay: () => true,
 		handlers: {
-			"session.command": async (cmd) => {
+			"session.command": async (cmd): Promise<DurableReply<"session.command">> => {
 				seen.push(cmd);
 				if (cmd.kind === "prompt") await hold;
+				if (cmd.kind === "fork")
+					return { value: cmd.id === "bad" ? { path: "", text: "x" } : { path: "one.branch", text: draft.text } };
 				return { value: cmd.kind === "recall" ? draft : cmd.kind === "clear" ? { followUp: [input.text] } : null };
 			},
 			submit: ({ messageId }) => ({ submissionId: messageId, accepted: true }),
@@ -83,6 +85,23 @@ it("长输入和队列回执只算一次请求，保留去重冲突与其它方�
 	expect((await control.request("session.command", { kind: "clear" })).value).toEqual({ followUp: [input.text] });
 	expect(seen).toEqual([prompt, recall, { kind: "clear" }]);
 	expect(Math.max(...sizes)).toBeLessThanOrEqual(128 * 1024);
+});
+
+it("长提问分叉按原请求分页交付一次，不重发或接受空路径", async () => {
+	const { control, seen, sizes } = pair();
+	await control.connect();
+	const request = { kind: "fork", id: "entry-1" } as const;
+	const key = { requestId: "fork" };
+	expect((await control.request("session.command", request, key)).value).toEqual({
+		path: "one.branch",
+		text: input.text,
+	});
+	await expect(control.request("session.command", request, key)).rejects.toMatchObject({ code: "conflict" });
+	expect(seen).toEqual([request]);
+	expect(Math.max(...sizes)).toBeLessThanOrEqual(128 * 1024);
+	await expect(control.request("session.command", { kind: "fork", id: "bad" })).rejects.toMatchObject({
+		code: "invalid",
+	});
 });
 
 it("长计划经两跳往返，修改意见和定稿保真，不给其它 Host 方法扩帧", async () => {

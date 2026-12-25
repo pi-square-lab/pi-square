@@ -1,7 +1,21 @@
 import { expect, it } from "vitest";
-import { issueProjectFamily, projectFamily } from "../src/durable/project-family.js";
+import { issueProjectBranch, issueProjectFamily, projectBranch, projectFamily } from "../src/durable/project-family.js";
 
 const scope = { subject: "test", agentId: "agent", revision: "one", cwd: process.cwd() };
+
+it.each(["work", "coding"])("%s 分支只定位一个原模式的物理根，不能充当新族", (mode) => {
+	const digest = mode === "coding" ? "a".repeat(64) : undefined;
+	const root = issueProjectFamily(scope, digest);
+	const child = issueProjectBranch(root);
+	expect(child.length).toBeLessThanOrEqual(128);
+	expect(projectBranch(scope, child, digest)).toMatchObject({ familyId: root });
+	expect(projectBranch({ ...scope, subject: "unrelated" }, child, digest)).toBeUndefined();
+	expect(projectBranch(scope, `${child}.extra`, digest)).toBeUndefined();
+	expect(projectFamily(scope, child, digest)).toBeUndefined();
+	expect(() => issueProjectBranch(child)).toThrow();
+	expect(() => issueProjectBranch(issueProjectFamily(scope, digest, true))).toThrow();
+	if (digest) expect(projectBranch(scope, child, "b".repeat(64))).toBeUndefined();
+});
 
 it.each(["work", "coding"] as const)("%s 新计划项目不能借旧版本身份重开，旧版不自动启用计划", (mode) => {
 	const digest = mode === "coding" ? "a".repeat(64) : undefined;

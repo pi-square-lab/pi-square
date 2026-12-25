@@ -22,6 +22,15 @@ it("清空产物由主帧委托领域层，不能直接递归删除会话工作�
 	expect(handler).not.toMatch(/\brm\(|recursive:\s*true/);
 });
 
+it("受管分支交锁由原窗口主帧触发并走交互会话清理", () => {
+	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
+	const handler = source.slice(
+		source.indexOf("CHANNELS.CREATE,"),
+		source.indexOf("ipcMain.handle(CHANNELS.LIST_PROJECTS"),
+	);
+	expect(handler).toMatch(/assertViewerOwner\(event\);\s*return disposeInteractiveSession\(id\)/);
+});
+
 it("搜索仅由窗口主帧发起，重载、崩溃及卸载均取消检索", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
 	for (const action of ["start", "cancel"]) {

@@ -159,6 +159,7 @@ export function remotePorts(
 	}
 	let generation: AbortController | undefined;
 	let mutating = false;
+	let commands = 0;
 	async function generate<M extends "session.compact" | "session.summarize">(
 		method: M,
 		input: unknown,
@@ -200,6 +201,7 @@ export function remotePorts(
 		const requestId = randomUUID();
 		const cancel = () => cancelWait(requestId);
 		signal?.addEventListener("abort", cancel, { once: true });
+		commands++;
 		try {
 			const result = await peer.request("session.command", dto(cmd) as SessionCommand, {
 				requestId,
@@ -212,6 +214,7 @@ export function remotePorts(
 			peer.signal.throwIfAborted();
 			return result.value as T;
 		} finally {
+			commands--;
 			signal?.removeEventListener("abort", cancel);
 		}
 	}
@@ -243,13 +246,18 @@ export function remotePorts(
 		// 中止是会话级控制，观察缺口不应让用户失去取消入口；仍须核对进程代次。
 		if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
 		const turnId = target ?? (action === "abort" ? latest.view : current()).turnId ?? scope.family;
-		const result = await peer.request(
-			"control",
-			{ turnId, action },
-			action === "continue" ? { deadline: turnDeadline() } : {},
-		);
-		if (!result.accepted && action !== "force") throw new Error("Worker control rejected");
-		await refresh();
+		commands++;
+		try {
+			const result = await peer.request(
+				"control",
+				{ turnId, action },
+				action === "continue" ? { deadline: turnDeadline() } : {},
+			);
+			if (!result.accepted && action !== "force") throw new Error("Worker control rejected");
+			await refresh();
+		} finally {
+			commands--;
+		}
 	}
 	async function dispose() {
 		active = false;
@@ -371,7 +379,20 @@ export function remotePorts(
 			conversationView: { readDocument: () => current().document },
 			historyController: {
 				setName,
-				forkSession: (id) => command({ kind: "fork", id }),
+				async forkSession(id) {
+					const before = current();
+					const result = await command<{ path: string; text: string }>({ kind: "fork", id });
+					const branch = current().rows?.find((row) => row.path === result.path);
+					if (
+						!branch ||
+						branch.familyId !== scope.family ||
+						branch.familyPath !== before.path ||
+						branch.id === scope.family ||
+						before.rows?.some((row) => row.path === result.path || row.id === branch.id)
+					)
+						throw new Error("Unverified Worker fork");
+					return result;
+				},
 				navigateForEdit: (id) => mutate({ action: "navigateForEdit", id }),
 				switchBranch: (id) => mutate({ action: "switchBranch", id }),
 				appendBranchSummary: async (parentId, summary, details, fromHook) =>
@@ -501,6 +522,13 @@ export function remotePorts(
 		if (!projection?.rows) throw new Error("Missing Worker directory");
 		return {
 			rows: available() ? structuredClone(projection.rows) : projection.rows.map(ownershipRow),
+			activeId: scope.family,
+			// 仅供无后台、无扩展控制的文本会话交锁。不能用旧的空闲快照忽略在途命令。
+			canHandoff() {
+				if (!available() || extensions || commands || generation || mutating) return false;
+				const view = current();
+				return !view.busy && !view.turnId && !view.queue.entries.length && !view.compaction?.isCompacting;
+			},
 			...(retainOwnership && { available }),
 			read(id: string, tail?: number) {
 				if (id !== scope.family) throw new Error("Inactive branch history unavailable");

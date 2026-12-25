@@ -16,7 +16,7 @@ import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } f
 
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
 
-import { issueProjectFamily, projectFamily } from "./project-family.js";
+import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
 import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import { boundFileDigest, commandTool, editTool, workspaceIdentity, workspaceTools } from "./workspace-tools.js";
 
@@ -688,7 +688,7 @@ export function textBinding(
 	}
 	assertDirectory(parent);
 	const args = [JSON.stringify(binding)];
-	const { scope: root, resolveScope } = project(binding);
+	const { scope: root, resolveScope, storageFamily } = project(binding);
 	const signalFor = (family: string) =>
 		leases.get(family) ?? (projectLease && resolveScope(family) ? projectLease : undefined);
 	const canAccessDurable = (family: string) => signalFor(family)?.aborted === false;
@@ -699,6 +699,7 @@ export function textBinding(
 	}
 	return {
 		scope: root,
+		storageFamily,
 		reasoning: binding.reasoning,
 		modelKeys: binding.additionalModels && [
 			`${provider}/${modelId}`,
@@ -709,7 +710,8 @@ export function textBinding(
 			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.historyTree,
 		hasPlanMode: (family: string) =>
 			!!binding.productDigest && !!projectFamily(root, family, binding.codingDigest)?.planMode,
-		modeFor: (id: string) => projectFamily(root, id, binding.codingDigest)?.mode ?? ("work" as const),
+		modeFor: (id: string) =>
+			projectFamily(root, storageFamily?.(id) ?? id, binding.codingDigest)?.mode ?? ("work" as const),
 		issueFamily: projectLease
 			? (mode: "work" | "coding" = "work") => {
 					projectLease.throwIfAborted();
@@ -844,6 +846,8 @@ export function textModel(
 function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
+	const projectForks = !!d.projectFamilies && !d.productDigest && !d.workspaceDigest && !d.dynamic;
+	const storageFamily = (id: string) => projectBranch(scope, id, d.codingDigest)?.familyId ?? id;
 	const model = {
 		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi, d.reasoning),
 		cost: d.cost,
@@ -851,6 +855,7 @@ function project(d: z.infer<typeof descriptor>) {
 	};
 	return {
 		scope,
+		...(projectForks && { storageFamily }),
 		directory,
 		model,
 		...(d.additionalModels && {
@@ -882,7 +887,8 @@ function project(d: z.infer<typeof descriptor>) {
 		batchDigest: d.batchDigest,
 		instructionDigest: d.instructionDigest,
 		resolveScope: (family: string) =>
-			families.includes(family) || (d.projectFamilies && projectFamily(scope, family, d.codingDigest))
+			families.includes(family) ||
+			(d.projectFamilies && projectFamily(scope, projectForks ? storageFamily(family) : family, d.codingDigest))
 				? { ...scope, family }
 				: undefined,
 	};
@@ -1056,7 +1062,9 @@ export function projectTools(binding?: ReturnType<typeof project>) {
 
 // 只在已验证的会话范围内选择指令。共享子进程不随窗口当前偏好切换另一会话的模式。
 export function projectMode(binding: ReturnType<typeof textScope> | undefined, family: string) {
-	return binding?.projectFamilies ? projectFamily(binding.scope, family, binding.codingDigest) : undefined;
+	return binding?.projectFamilies
+		? projectFamily(binding.scope, binding.storageFamily?.(family) ?? family, binding.codingDigest)
+		: undefined;
 }
 
 export function projectContextFiles(cwd: string, context?: z.infer<typeof productContextSchema>) {

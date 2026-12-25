@@ -254,6 +254,9 @@ async function fixture(
 				},
 				historyController: {
 					...source.session.historyController,
+					async forkSession(id: string) {
+						return { path: id, text: "question" };
+					},
 					async switchBranch(leafId: string) {
 						document = { ...document, activeLeafId: leafId, revision: document.revision + 1 };
 						if (notifyFailed) throw new Error("Post-commit notification unavailable");
@@ -333,6 +336,33 @@ it("未声明历史树时 Worker 拒绝绕过代理的请求，命令不能附�
 	});
 	await client.connect();
 	await expect(client.request("session.command", cmd)).rejects.toMatchObject({ code: "invalid", source: "worker" });
+});
+
+it("分叉回执必须属于刚登记的子会话，不能把根或未知路径交给窗口", async () => {
+	const { session } = await fixture(false, [message(0)]);
+	for (const path of [row.path, "unverified.branch"])
+		await expect(session.historyController.forkSession(path)).rejects.toThrow(/fork/i);
+});
+
+it("同族交锁不能抢在命令回执、流式输出或待发消息之前", async () => {
+	const { ports, session, refresh, setQueued } = await fixture(false, [message(0)]);
+	const active = ports.activeFamily()!;
+	expect(active.activeId).toBe("s");
+	expect(active.canHandoff()).toBe(true);
+	const rename = session.historyController.setName("new-title");
+	expect(active.canHandoff()).toBe(false);
+	await rename;
+	expect(active.canHandoff()).toBe(true);
+	await refresh();
+	expect(active.canHandoff()).toBe(false);
+	setQueued(true);
+	await refresh();
+	expect(active.canHandoff()).toBe(false);
+	setQueued(false);
+	await session.corePorts.turnControl.abort();
+	expect(active.canHandoff()).toBe(true);
+	await session.lifecycle.dispose();
+	expect(active.canHandoff()).toBe(false);
 });
 
 it("待发消息阻止历史操作，后端提交后通知失败仍刷新视图但不伪造成功", async () => {

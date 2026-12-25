@@ -322,6 +322,10 @@ export function familyPath(directory: string, key: string) {
 	return join(resolve(directory), `${key}.pi`, "session.sqlite");
 }
 
+export function durableFamilyPath(directory: string, sessionId: string) {
+	return familyPath(directory, familyKey(sessionId));
+}
+
 function stagingDirectory(root: string, key: string) {
 	return join(root, `.creating-${key}`);
 }

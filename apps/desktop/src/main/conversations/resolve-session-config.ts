@@ -61,9 +61,10 @@ export interface ResolvedDesktopSessionConfig {
 async function resolveSessionAgentMode(
 	existingSessionPath: string | undefined,
 	defaultAgentMode: DesktopAgentMode,
+	branchMode?: DesktopAgentMode,
 ): Promise<DesktopAgentMode> {
 	if (!existingSessionPath) return defaultAgentMode;
-	return (await readSessionAgentMode(existingSessionPath)) ?? LEGACY_SESSION_AGENT_MODE;
+	return (await readSessionAgentMode(existingSessionPath)) ?? branchMode ?? LEGACY_SESSION_AGENT_MODE;
 }
 
 export async function resolveDesktopSessionConfig(
@@ -72,6 +73,7 @@ export async function resolveDesktopSessionConfig(
 	source: DesktopConversationSource,
 	// 只由服务按已核验的受管路径选取，不能由窗口或普通 SessionConfig 指定。
 	profile?: "managed-text",
+	branchMode?: DesktopAgentMode,
 ): Promise<ResolvedDesktopSessionConfig> {
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
@@ -101,6 +103,7 @@ export async function resolveDesktopSessionConfig(
 	const agentMode = await resolveSessionAgentMode(
 		config?.sessionPath,
 		config?.agentMode ?? desktopConfig.defaultAgentMode ?? DEFAULT_AGENT_MODE,
+		profile === "managed-text" ? branchMode : undefined,
 	);
 	const {
 		scenario: _scenario,

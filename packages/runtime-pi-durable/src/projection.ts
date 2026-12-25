@@ -107,11 +107,25 @@ export class Projection {
 		onPage?: ProjectionPage,
 		forkPoint?: { marker: EntryId; entryId: string },
 	) {
+		let parentEntry: EntryId | undefined;
 		for (const record of records) {
 			this.link(record, joined[String(record.id)] ?? record.id);
-			if (!forkPoint && record.conversationId !== this.selected && record.requestId)
+			if (!forkPoint && record.conversationId !== this.selected && record.requestId) {
 				this.inheritedKeys.add(record.requestId);
+				// 线性父边止于原回合，按实际放置顺序取最后一条用户输入，不按入队时间或子支后续猜测。
+				if (
+					record.requestId.startsWith("user:") &&
+					record.entry !== undefined &&
+					(!parentEntry || record.entry > parentEntry)
+				)
+					parentEntry = record.entry;
+			}
 		}
+		if (parentEntry)
+			this.document = {
+				...this.document,
+				identity: { ...this.document.identity, parentEntryId: `pi:entry:${parentEntry}` },
+			};
 		let cursor: Cursor | undefined;
 		do {
 			const page = await root.entries({ order: "ascending" }, 64, cursor, ctx);

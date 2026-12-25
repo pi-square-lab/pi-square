@@ -34,6 +34,8 @@ export interface DurableOfflineBinding {
 	readonly agentId: string;
 	/** 可信主体和端点的绑定修订，并非文档的数字 revision。 */
 	readonly revision: string;
+	/** 仅由可信组合根提供；不从历史查询参数接受跨分支授权。 */
+	readonly forks?: ForkResolver;
 }
 export interface BoundDurableSessionInfo extends DurableSessionInfo {
 	bound: boolean;
@@ -43,7 +45,7 @@ function captureBinding(binding: DurableOfflineBinding) {
 	const { cwd, agentId, revision } = binding ?? {};
 	if (![cwd, agentId, revision].every((value) => typeof value === "string" && value.trim()))
 		throw new Error("Invalid Durable offline binding");
-	return { cwd, agentId, revision };
+	return { cwd, agentId, revision, forks: binding.forks };
 }
 
 export interface DurableOfflineOptions extends CopyOptions {
@@ -227,13 +229,20 @@ export async function inspectSnapshot(
 			{ models: createModels(), registry: createRegistry(), readOnly: true },
 			ctx,
 		);
-		const branches = previewRoots ? directoryRows(source, physicalPath).slice(1) : [];
+		const branches: DurableSessionInfo[] = [];
+		const owners = previewRoots ? directoryRows(source, physicalPath) : undefined;
 		const sessions: DurableSessionInfo[] = [];
 		const family = { familyId: source.sessionId, familyPath: physicalPath, ...(binding && { bound }) };
-		for (const { sessionId, path, id, at } of source.sessions) {
+		for (const [index, { sessionId, path, id, at }] of source.sessions.entries()) {
 			signal?.throwIfAborted();
 			if (selection && (sessionId !== selection.id || path !== selection.path)) continue;
-			if (previewRoots && id !== ROOT_CONVERSATION_ID) continue;
+			if (owners && id !== ROOT_CONVERSATION_ID) {
+				const route = binding?.forks?.resolve(sessionId, path);
+				if (route?.familyId !== source.sessionId || route.familyPath !== physicalPath) {
+					branches.push(owners[index]);
+					continue;
+				}
+			}
 			const conversation = await harness.conversation(id, ctx);
 			if (!conversation) throw new Error("Missing Durable conversation");
 			const records = await submissions(storage, id, at);
@@ -396,7 +405,7 @@ async function readPages(
 	onPage: ProjectionPage,
 	binding?: DurableOfflineBinding,
 ) {
-	const branch = options.forks?.resolve(id, path);
+	const branch = (binding ? binding.forks : options.forks)?.resolve(id, path);
 	if (branch && (branch.familyId === id || branch.familyPath === path)) throw new Error("Missing Durable fork");
 	const key = familyKey(branch?.familyId ?? id);
 	const physicalPath = familyPath(directory, key);
@@ -456,7 +465,7 @@ export async function readBoundDurableHistoryWindow(
 	options: Omit<DurableHistoryOptions, "forks"> & { tail?: true } = {},
 ): Promise<DurableHistoryWindow> {
 	const owner = captureBinding(binding);
-	// 绑定只授权物理根。即使调用方传入带额外字段的选项，也不能借用分支解析器。
+	// 读取选项不能自带分支许可；只认绑定端的目录。
 	if ("forks" in options) throw new Error("Bound Durable history does not support forks");
 	return historyWindow(directory, sessionId, path, { ...options, forks: undefined }, owner);
 }

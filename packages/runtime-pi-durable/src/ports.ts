@@ -162,6 +162,10 @@ export function assemble(
 					contextPercent: null,
 					activeToolNames: session.bridge.product?.activeNames() ?? (read ? [read.name] : []),
 					...binding.resources?.stateSource.read(),
+					...(session.branchPath && {
+						parentSessionPath: active.familyPath,
+						parentEntryId: projection.document.identity.parentEntryId,
+					}),
 				}),
 			},
 		},
