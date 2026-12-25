@@ -26,29 +26,29 @@ export interface RpcRuntimeHostSessionIncompatible {
 	readonly sessionCompatibility: CodingAgentHistoricalSessionMigrationIncompatible;
 }
 
+type RuntimeOwner =
+	| { readonly worker: false; readonly runtime: CodingAgentRuntimeComposition }
+	| { readonly worker: true; readonly runtime?: never };
+
 export type RpcRuntimeHostReady = {
 	readonly kind: "rpc";
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly session: RuntimeHostSession;
 	readonly observations: RuntimeObservationHubView;
 	readonly capabilities: RpcSessionCapabilities;
-} & (
-	| { readonly worker: false; readonly runtime: CodingAgentRuntimeComposition }
-	| { readonly worker: true; readonly runtime?: never }
-);
+} & RuntimeOwner;
 
 export type RpcRuntimeHostPreparation =
 	| RpcRuntimeHostExtensionIncompatible
 	| RpcRuntimeHostSessionIncompatible
 	| RpcRuntimeHostReady;
 
-export interface PrintRuntimeHostReady {
+export type PrintRuntimeHostReady = {
 	readonly kind: "print";
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly session: RuntimeHostSession;
-	readonly runtime: CodingAgentRuntimeComposition;
 	readonly printSession: CliPrintSessionAdapter;
-}
+} & RuntimeOwner;
 
 export type PrintRuntimeHostPreparation =
 	| RpcRuntimeHostExtensionIncompatible

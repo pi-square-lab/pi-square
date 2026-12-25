@@ -1349,6 +1349,34 @@ it("项目上下文须另行批准；目标从空会话启动、自动续跑、�
 	await expect(open(first.sessionPath)).rejects.toThrow();
 }, 45000);
 
+it("新目标按已确认的模型档位启动和续跑，临时消息不改写该选择", async () => {
+	const { open, calls, held } = await projectWindow("edit", "goal-reasoning", undefined, true);
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	const { runtime, sessionId: id, send } = await open();
+	await runtime.updateSettings(id, { modelKey: "local/offline", thinkingLevel: "low" });
+	await expect(runtime.updateSettings(id, { modelKey: "local/alternate", thinkingLevel: "high" })).rejects.toThrow();
+	expect(runtime.getState(id)).toMatchObject({ model: { id: "offline" }, thinkingLevel: "low" });
+	const goals = new DesktopGoalController(runtime);
+	held.add(2);
+	const goal = await goals.start(id, "inspect project");
+	await expect.poll(() => calls.length, { timeout: 10000 }).toBe(2);
+	await goals.pause(id, goal.goalId);
+	for (const frame of calls)
+		expect(JSON.parse(frame)).toMatchObject({ model: "offline", reasoning: { effort: "low" } });
+	await send({ ...input("temporary"), reasoning: "high" });
+	expect(JSON.parse(calls[2])).toMatchObject({ reasoning: { effort: "high" } });
+	expect(runtime.getState(id).thinkingLevel).toBe("low");
+	await runtime.updateSettings(id, { thinkingLevel: "high" });
+	expect(runtime.getState(id).thinkingLevel).toBe("high");
+	await runtime.updateSettings(id, { modelKey: "local/alternate", thinkingLevel: "off" });
+	expect(runtime.getState(id)).toMatchObject({ model: { id: "alternate" }, thinkingLevel: "off" });
+	await runtime.updateSettings(id, { modelKey: "local/offline" });
+	expect(runtime.getState(id)).toMatchObject({ model: { id: "offline" }, thinkingLevel: "high" });
+}, 30000);
+
 it("按需工具族仍有会话时不能把缺失的操作收据当作首次开通", async () => {
 	const { open, cwd, calls } = await projectWindow("files", "receipts");
 	const first = await open(undefined, "coding");

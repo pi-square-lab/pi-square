@@ -119,7 +119,11 @@ export async function createCliSessionAssembly(
 ): Promise<CliSessionAssembly | CliWorkerAssembly> {
 	if (options.useWorker) {
 		const { mixed } = options;
-		if (!mixed?.workerBackend || options.backend !== (mixed.imText ? "im" : "rpc") || options.intent !== "rpc")
+		if (
+			!mixed?.workerBackend ||
+			options.backend !== (mixed.imText ? "im" : "rpc") ||
+			(mixed.imText && options.intent !== "rpc")
+		)
 			throw new Error("Invalid CLI Worker assembly");
 		return createCliWorkerAssembly(options, mixed);
 	}

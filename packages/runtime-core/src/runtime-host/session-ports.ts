@@ -132,6 +132,8 @@ export interface RuntimeSessionModelController {
 	/** 缺省沿用历史推断；后端已恢复会话默认值时，宿主不得用单轮回复覆盖。 */
 	readonly modelRestoration?: "history" | "backend";
 	selectModel(modelKey: string, strategy: RuntimeModelSelectionStrategy): Promise<void>;
+	/** 跨进程配置须在同一请求中核对目标模型和档位，等待后端确认后才能启动下一轮。 */
+	configureModel?(level: ThinkingLevel, modelKey?: string): Promise<void>;
 	setThinkingLevel(level: ThinkingLevel): void;
 	refreshAuth(token: string | undefined): Promise<void>;
 }

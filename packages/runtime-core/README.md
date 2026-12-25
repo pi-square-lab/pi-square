@@ -75,7 +75,7 @@ not exported as alternative hosts:
 - Session operations own online commands over typed Session ports; the catalog facade owns offline reads and mutations.
 - Host interactions, queue sidecar persistence and ordered retryable shutdown each have one state owner.
 
-会话后端可通过 [Session Ports](src/runtime-host/session-ports.ts) 分别声明持久化归属。`modelRestoration: "backend"` 表示装配时已处理默认模型，宿主不再从最后一条助手消息猜测；`queuePersistence: "backend"` 表示队列由后端持久化，宿主仍投递队列事件，但不读写或删除该会话的旁路快照。两者缺省时分别沿用历史推断和宿主旁路，不影响其他会话。
+会话后端可通过 [Session Ports](src/runtime-host/session-ports.ts) 分别声明持久化归属。`modelRestoration: "backend"` 表示装配时已处理默认模型，宿主不再从最后一条助手消息猜测；`queuePersistence: "backend"` 表示队列由后端持久化，宿主仍投递队列事件，但不读写或删除该会话的旁路快照。两者缺省时分别沿用历史推断和宿主旁路，不影响其他会话。跨进程后端可提供 `configureModel(level, modelKey?)`，使 `updateSettings` 一次提交模型与档位并等待确认；原同步设置入口不承担异步写入。
 
 The root class wires these owners and forwards the existing `SessionFacade` contract. Product and platform compatibility
 fields are quarantined in the Session request factory instead of being spread across lifecycle code.

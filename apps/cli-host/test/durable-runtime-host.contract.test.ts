@@ -1,11 +1,13 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { runPrintMode } from "@tengen/coding-agent/bootstrap";
 import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
 import { createOperationHost, type DurableApproval, operationDigest } from "@tengen/runtime-node/durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
@@ -20,6 +22,7 @@ import {
 	prepareRpcRuntimeHost,
 	type RpcRuntimeHostReady,
 } from "../src/rpc/runtime-host/runtime-host.js";
+import { legacyRuntimeContract } from "./support/legacy-runtime-contract.js";
 
 const entry = resolve(import.meta.dirname, "../../../packages/coding-agent/test/durable-backend/process-entry.ts");
 const hosts = new Set<RpcRuntimeHostReady>();
@@ -497,6 +500,115 @@ it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不�
 	await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
 	expect(approved).toHaveLength(1);
 	expect(received).toHaveLength(4);
+}, 60000);
+
+it("受管文本 Print 逐条执行，路径重开以 JSON 输出并复用同一会话续接 RPC", async () => {
+	const { baseUrl, received } = await loopback();
+	const { binding, options, open } = await fixture(undefined, baseUrl);
+	const grant = new AbortController();
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const entries = await compileTextEntries();
+	const group = await startCliTextRuntime({
+		executionMode: "sandbox",
+		directory: binding.directory,
+		scope: binding.scope,
+		entries,
+		model,
+		leases: new Map([["family", grant.signal]]),
+		resolveCredential: async () => "local-model-credential",
+	});
+	runtime = group;
+	async function prepare(args: string[]) {
+		const setup = await options(args);
+		vi.spyOn(setup.bootstrap.settingsManager, "getMcpDebug").mockImplementation(() => {
+			throw new Error("Unexpected Kernel initialization");
+		});
+		const prepared = await preparePrintRuntimeHost({ ...setup, durable: { runtime: group, newSessions: "durable" } });
+		if (prepared.kind !== "print") throw new Error("Unexpected Print result");
+		expect(prepared).not.toHaveProperty("runtime");
+		return prepared;
+	}
+	const lines: string[] = [];
+	const output = {
+		writeLine: (line: string) => {
+			lines.push(line);
+		},
+		writeErrorLine: (error: string) => {
+			throw new Error(error);
+		},
+		exit: () => {
+			throw new Error("Unexpected exit");
+		},
+		flush: async () => {},
+	};
+	await expect(prepare(["--mode", "text", "@private.txt"])).rejects.toThrow(/file/i);
+	const first = await prepare(["--mode", "text", "first", "second"]);
+	const path = first.session.sessionPath!;
+	try {
+		await runPrintMode(first.printSession, { mode: "text", messages: first.bootstrap.parsed.messages }, output);
+	} finally {
+		await first.printSession.dispose();
+	}
+	expect(lines.splice(0)).toEqual(["reply-2"]);
+	expect(received[1]).toContain("reply-1");
+	const next = await prepare(["--mode", "json", "--session", path, "third"]);
+	try {
+		await runPrintMode(next.printSession, { mode: "json", messages: next.bootstrap.parsed.messages }, output);
+	} finally {
+		await next.printSession.dispose();
+	}
+	const frames = lines.map((line) => JSON.parse(line));
+	expect(frames[0]).toMatchObject({ type: "session", version: 3, id: "family" });
+	expect(frames.slice(1).map((frame) => frame.type)).toEqual(legacyRuntimeContract.print.coreEventTypes);
+	expect(lines.join("")).toContain("reply-3");
+	expect(lines.join("")).not.toMatch(/local-model-credential|127\.0\.0\.1/);
+	const rpc = await open(["--session", path], "unused", "kernel");
+	expect(rpc.worker).toBe(true);
+	await rpc.capabilities.turn!.prompt("fourth", { source: "rpc" });
+	expect(received[3]).toContain("reply-3");
+	expect(rpc.session.readMessages()).toHaveLength(8);
+	await rpc.capabilities.dispose();
+	grant.abort();
+	await expect(prepare(["--mode", "text", "--session", path, "denied"])).rejects.toThrow();
+	expect(received).toHaveLength(4);
+	await group.close();
+	runtime = undefined;
+
+	// 另一进程按原授权重开，通过真正的 stdin 与 stdout 运行 CLI，而非直接调用适配器。
+	const source = (file: string) => JSON.stringify(pathToFileURL(resolve(import.meta.dirname, "../src", file)).href);
+	const child = spawn(
+		process.execPath,
+		[
+			"--import",
+			"tsx",
+			"--input-type=module",
+			"-e",
+			`
+		import {runAgentRuntimeCli} from ${source("agent-runtime-selection.ts")};
+		import {startCliTextRuntime} from ${source("durable/cli-runtime.ts")};
+		const params=JSON.parse(process.argv[1]);
+		const runtime=await startCliTextRuntime({...params,executionMode:"sandbox",leases:new Map([["family",new AbortController().signal]]),resolveCredential:async()=>"local-model-credential"});
+		try{await runAgentRuntimeCli(["--session-dir",params.directory,"--session",process.argv[2]],{durable:{runtime}});}finally{await runtime.close();}
+	`,
+			JSON.stringify({ directory: binding.directory, scope: binding.scope, entries, model }),
+			path,
+		],
+		{ cwd, env: { ...process.env, TENGEN_CODING_AGENT_DIR: join(cwd, "agent") }, stdio: "pipe", timeout: 25000 },
+	);
+	let stdout = "",
+		stderr = "";
+	child.stdout.on("data", (data) => {
+		stdout += data;
+	});
+	child.stderr.on("data", (data) => {
+		stderr += data;
+	});
+	const exited = once(child, "close");
+	child.stdin.end("piped-fifth");
+	expect((await exited)[0], stderr).toBe(0);
+	expect(stdout.trim()).toBe("reply-5");
+	expect(received[4]).toContain("piped-fifth");
+	expect(received[4]).toContain("reply-4");
 }, 60000);
 
 it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组另一族，释放后按原路径续问", async () => {

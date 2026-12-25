@@ -23,6 +23,7 @@ import { NodeRpcJsonlTransport } from "../node-rpc-jsonl-transport.js";
 import {
 	CLI_RUNTIME_HOST_STARTUP_FAILURE,
 	type CliSessionAssembly,
+	type CliWorkerAssembly,
 	createCliSessionAssembly,
 } from "./cli-session-assembly.js";
 import { createRpcRuntimeCapabilities } from "./rpc-runtime-capabilities.js";
@@ -142,7 +143,7 @@ async function prepareRuntimeHost(
 	if (
 		durable &&
 		(durable.runtime.executionMode !== "sandbox" ||
-			intent !== "rpc" ||
+			(intent === "print" && !durable.runtime.textPrint) ||
 			(durable.runtime.imText
 				? backend !== "im" || !parsed.enableHostBridge || parsed.scenario !== "im-claw"
 				: backend !== "rpc" || parsed.enableHostBridge || (parsed.scenario && parsed.scenario !== "cli")))
@@ -161,6 +162,10 @@ async function prepareRuntimeHost(
 	});
 	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
 	const useWorker = sessionPath ? !!row : newSessions === "durable";
+	if (mixed && intent === "print") {
+		if (!useWorker) throw new Error("Managed print requires a bound Worker session");
+		if (parsed.fileArgs.length) throw new Error("Managed print does not accept file arguments");
+	}
 	if (mixed?.imText && !useWorker) throw new Error("Managed IM requires a bound Worker session");
 	if (useWorker) assertWorkerInvocation(options);
 	if (useWorker && mixed?.matchesModel && !sessionPath && !options.createSessionId)
@@ -211,13 +216,7 @@ async function prepareRuntimeHost(
 		ownership: options.ownership,
 		createPluginRuntime: options.createPluginRuntime,
 	});
-	if (intent === "print") {
-		if (assembly.worker) {
-			await assembly.dispose();
-			throw new Error("Durable print unavailable");
-		}
-		return createPrintRuntimeHostReady(bootstrap, assembly);
-	}
+	if (intent === "print") return createPrintRuntimeHostReady(bootstrap, assembly);
 	const capabilities = await createRpcRuntimeCapabilities({
 		bootstrap,
 		assembly,
@@ -267,6 +266,7 @@ export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Prom
 		if (invocation.kind === "interactive-unsupported") {
 			throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 Tengen 桌面应用。");
 		}
+		if (prepared.worker && !invocation.options.messages?.length) throw new Error("Managed print requires a prompt");
 		await runPrintMode(prepared.printSession, invocation.options, nodePrintOutput);
 	} finally {
 		await prepared.printSession.dispose();
@@ -275,7 +275,7 @@ export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Prom
 
 async function createPrintRuntimeHostReady(
 	bootstrap: CodingAgentBootstrap,
-	assembly: CliSessionAssembly,
+	assembly: CliSessionAssembly | CliWorkerAssembly,
 ): Promise<PrintRuntimeHostReady> {
 	const rollback = new InitializationRollbackScope();
 	const dismissAssemblyRollback = rollback.defer({
@@ -292,7 +292,7 @@ async function createPrintRuntimeHostReady(
 			get session() {
 				return assembly.sessionHost.readSession();
 			},
-			runtime: assembly.runtime,
+			...(assembly.worker ? { worker: true as const } : { worker: false as const, runtime: assembly.runtime }),
 			printSession,
 		};
 	} catch (error) {

@@ -2,7 +2,7 @@ import type { CodingAgentPrintOutputPort } from "@tengen/coding-agent/bootstrap"
 
 /** Node process transport for the platform-neutral Print mode. */
 export const nodePrintOutput: CodingAgentPrintOutputPort = {
-	writeLine: (value) => console.log(value),
+	writeLine: (value) => process.stdout.write(`${value}\n`),
 	writeErrorLine: (value) => console.error(value),
 	flush: () =>
 		new Promise<void>((resolve, reject) => {

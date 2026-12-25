@@ -74,7 +74,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。`model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
 
-`hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。未指定时仍只接受主模型。Host 按请求的 `provider/id` 查受信目录，先核对所选模型输出上限再取同一凭据；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
+`hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。未指定时仍只接受主模型。Host 按请求的 `provider/id` 查受信目录，先核对所选模型输出上限再取同一凭据；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。带档位的模型命令先按目标模型目录校验，再在 Worker 应用并刷新视图。档位只在当前挂接生效，不改变冷重开的模型配置或已入队消息。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
 
 只有 `reasoning: true` 的模型向控制端公开 `reasoningLevels` 和可选的 `defaultReasoningLevel`。档位按声明顺序保留，最多 32 个且不重复，单项匹配 `^[a-z][a-z0-9_-]{0,31}$`；默认值须在声明列表内。缺省或空列表仍由 AI 层按 API 选择预设。模型流按请求转交 `reasoning`，保留助手实际返回的模型、API、思考签名与工具调用；是否允许某一档位或回放历史由受信宿主裁决。
 

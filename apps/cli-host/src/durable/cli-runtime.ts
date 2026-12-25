@@ -169,6 +169,7 @@ async function launch(
 	return {
 		executionMode,
 		imText,
+		textPrint: !!text && !imText,
 		close() {
 			for (const pending of approvals.values()) pending.abort();
 			return processes.close();

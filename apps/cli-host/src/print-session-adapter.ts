@@ -13,6 +13,8 @@ import {
 } from "@tengen/coding-agent/session-extensions";
 import type { RuntimeHostSession, RuntimeSessionExecutionObservation, SessionEvent } from "@tengen/runtime-core";
 
+import { RpcSessionEventAdapter } from "./rpc/rpc-session-event-adapter.js";
+
 interface PrintSessionHost {
 	readonly turnExecutor: Pick<CodingAgentTurnExecutor, "prompt">;
 	readSession(): RuntimeHostSession;
@@ -26,7 +28,9 @@ interface PrintSessionHost {
 }
 
 interface PrintSessionAdapterOptions {
-	readonly sessionHost: PrintSessionHost;
+	readonly sessionHost:
+		| PrintSessionHost
+		| (Pick<PrintSessionHost, "readSession" | "subscribe" | "dispose"> & { readonly turnExecutor?: never });
 }
 
 /** Runtime 到既有单次 Print 合同的产品宿主适配器。 */
@@ -47,19 +51,31 @@ export class CliPrintSessionAdapter implements PrintSessionCapabilities {
 	}
 
 	async initializeExtensions(onError: (error: PrintExtensionError) => void): Promise<void> {
-		await this.options.sessionHost.initializeExtensions({ onError });
+		const { sessionHost } = this.options;
+		if (sessionHost.turnExecutor) await sessionHost.initializeExtensions({ onError });
 	}
 
 	subscribe(listener: (event: unknown) => void): () => void {
+		const { sessionHost } = this.options;
+		if (!sessionHost.turnExecutor) {
+			const adapter = new RpcSessionEventAdapter();
+			return sessionHost.subscribe((event) => {
+				if (event.type === "conversation.message.appended" && event.message.role !== "assistant") {
+					listener({ type: "message_start", message: event.message });
+					listener({ type: "message_end", message: event.message });
+				}
+				for (const frame of adapter.map(event)) listener(frame);
+			});
+		}
 		const observationAdapter = createCodingAgentRuntimeExtensionObservationAdapter(async (event) => listener(event));
-		const removeObservations = this.options.sessionHost.subscribeExecutionObservations((observation) =>
+		const removeObservations = sessionHost.subscribeExecutionObservations((observation) =>
 			observationAdapter.observe(observation),
 		);
-		const removeSessionEvents = this.options.sessionHost.subscribe((event) => {
+		const removeSessionEvents = sessionHost.subscribe((event) => {
 			const mapped = mapSupplementalSessionEvent(event);
 			if (mapped) listener(mapped);
 		});
-		const removeRetryEvents = this.options.sessionHost.subscribeRetryEvents(listener);
+		const removeRetryEvents = sessionHost.subscribeRetryEvents(listener);
 		return () => {
 			removeRetryEvents();
 			removeSessionEvents();
@@ -68,7 +84,14 @@ export class CliPrintSessionAdapter implements PrintSessionCapabilities {
 	}
 
 	async prompt(message: string, options?: Parameters<PrintSessionCapabilities["prompt"]>[1]): Promise<void> {
-		await this.options.sessionHost.turnExecutor.prompt(message, {
+		const { sessionHost } = this.options;
+		if (!sessionHost.turnExecutor) {
+			if (options?.images?.length) throw new Error("Managed print requires text input");
+			const result = await sessionHost.readSession().prompt(message);
+			if (result.status !== "completed") throw new Error(result.error?.message ?? `Managed print ${result.status}`);
+			return;
+		}
+		await sessionHost.turnExecutor.prompt(message, {
 			images: options?.images,
 			throwOnFailure: false,
 		});

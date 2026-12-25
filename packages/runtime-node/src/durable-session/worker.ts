@@ -1,3 +1,4 @@
+import { getModelReasoningPreset } from "@tengen/ai";
 import type {
 	RuntimeContextSummaryResult,
 	RuntimeHostSessionAssembly,
@@ -185,8 +186,22 @@ export function workerPorts(
 				return session.historyController.forkSession(cmd.id);
 			case "retry":
 				return turn.retry();
-			case "model":
-				return session.modelController.selectModel(cmd.key, cmd.strategy);
+			case "model": {
+				const { modelView, modelController } = session;
+				const model = modelView.readAvailableModels().find((m) => `${m.provider}/${m.id}` === cmd.key);
+				const preset = model && getModelReasoningPreset(model);
+				const level = cmd.thinkingLevel;
+				if (level !== undefined && (!model || !(preset?.levels ?? ["off"]).includes(level)))
+					throw new Error("Unsupported Worker model level");
+				await modelController.selectModel(cmd.key, cmd.strategy);
+				if (level !== undefined) modelController.setThinkingLevel(level);
+				else if (
+					preset &&
+					!preset.levels.includes(session.corePorts.stateReader.readState().thinkingLevel ?? "off")
+				)
+					modelController.setThinkingLevel(preset.default);
+				return;
+			}
 			case "remove":
 				return queue.commands.removeQueued(cmd.id, cmd.revision);
 			case "recall":

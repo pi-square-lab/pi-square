@@ -429,8 +429,14 @@ export class RuntimeHostSessionOperations {
 
 	async updateSettings(sessionId: string, partialSettings: SettingsPatch): Promise<void> {
 		const handle = this.requireSession(sessionId);
-		if (partialSettings.modelKey) await handle.modelController.selectModel(partialSettings.modelKey, "always");
-		if (partialSettings.thinkingLevel) handle.modelController.setThinkingLevel(partialSettings.thinkingLevel);
+		const { modelController } = handle;
+		const { modelKey, thinkingLevel } = partialSettings;
+		if (thinkingLevel && modelController.configureModel)
+			await modelController.configureModel(thinkingLevel, modelKey);
+		else {
+			if (modelKey) await modelController.selectModel(modelKey, "always");
+			if (thinkingLevel) modelController.setThinkingLevel(thinkingLevel);
+		}
 		if (partialSettings.steeringMode) {
 			handle.configurationController.setSteeringMode(partialSettings.steeringMode);
 		}

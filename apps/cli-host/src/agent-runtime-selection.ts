@@ -14,7 +14,9 @@ import { ExtensionCompatibilityError } from "./extension-compatibility-error.js"
 import { CliFileInputError } from "./file-processor.js";
 import { createCliNetwork } from "./model-network.js";
 import { createCliRuntimeSessionCatalog } from "./rpc/cli-session-format-compatibility.js";
+import { installRpcStdoutGuard } from "./rpc/rpc-stdout-guard.js";
 import {
+	type PrepareRuntimeHostOptions,
 	prepareImRuntimeHost,
 	preparePrintRuntimeHost,
 	prepareRpcRuntimeHost,
@@ -25,6 +27,9 @@ import {
 import { SessionCompatibilityError } from "./session-compatibility-error.js";
 
 export interface RunAgentRuntimeCliOptions {
+	/** 仅由嵌入端显式绑定，宿主负责在本次调用结束后释放进程组。 */
+	readonly durable?: NonNullable<PrepareRuntimeHostOptions["durable"]> &
+		Pick<PrepareRuntimeHostOptions, "createSessionId">;
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	/**
 	 * 宿主在 bootstrap 完成、模型解析开始之前注入运行时 API Key。
@@ -79,6 +84,16 @@ async function runInHost(args: readonly string[], options: RunAgentRuntimeCliOpt
 		}
 		return;
 	}
+	// Print 与 RPC 一样使用 stdout 交付协议内容，资源加载等诊断只能进入 stderr。
+	const guard = intent === "print" ? installRpcStdoutGuard() : undefined;
+	try {
+		await runSession(args, options, intent);
+	} finally {
+		guard?.restore();
+	}
+}
+
+async function runSession(args: readonly string[], options: RunAgentRuntimeCliOptions, intent: "rpc" | "print") {
 	const bootstrap = await createCliCodingAgentBootstrap({ args: [...args] });
 	// 必须早于 prepare*RuntimeHost：模型解析与可用性过滤都会读凭据。
 	await options.injectRuntimeCredentials?.(bootstrap.authStorage);
@@ -94,26 +109,19 @@ async function runInHost(args: readonly string[], options: RunAgentRuntimeCliOpt
 		if (intent === "print" && imHost) {
 			throw new Error("IM host capabilities only support RPC mode");
 		}
+		const host = {
+			bootstrap,
+			conversationDir,
+			sessionCatalog,
+			htmlExporter: options.htmlExporter,
+			durable: options.durable,
+			createSessionId: options.durable?.createSessionId,
+		};
 		const prepared = await (intent === "print"
-			? preparePrintRuntimeHost({
-					bootstrap,
-					conversationDir,
-					sessionCatalog,
-					htmlExporter: options.htmlExporter,
-				})
+			? preparePrintRuntimeHost(host)
 			: imHost
-				? prepareImRuntimeHost({
-						bootstrap,
-						conversationDir,
-						sessionCatalog,
-						htmlExporter: options.htmlExporter,
-					})
-				: prepareRpcRuntimeHost({
-						bootstrap,
-						conversationDir,
-						sessionCatalog,
-						htmlExporter: options.htmlExporter,
-					}));
+				? prepareImRuntimeHost(host)
+				: prepareRpcRuntimeHost(host));
 		if (prepared.kind === "extension-incompatible") {
 			throw new ExtensionCompatibilityError(prepared.extensionCompatibility);
 		}

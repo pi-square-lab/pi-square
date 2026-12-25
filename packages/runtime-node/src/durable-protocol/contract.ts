@@ -179,6 +179,7 @@ const sessionCommand = Type.Union([
 	object({
 		kind: Type.Literal("model"),
 		key: id,
+		thinkingLevel: Type.Optional(Type.String({ pattern: "^[a-z][a-z0-9_-]{0,31}$" })),
 		strategy: Type.Union([Type.Literal("always"), Type.Literal("if-changed")]),
 	}),
 	object({ kind: Type.Literal("remove"), id, revision }),

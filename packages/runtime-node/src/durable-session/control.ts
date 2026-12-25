@@ -355,6 +355,12 @@ export function remotePorts(
 			modelController: {
 				modelRestoration: "backend",
 				selectModel: (key, strategy) => command({ kind: "model", key, strategy }),
+				configureModel(thinkingLevel, modelKey) {
+					const model = current().state.model;
+					const key = modelKey ?? (model && `${model.provider}/${model.id}`);
+					if (!key) return unavailable();
+					return command({ kind: "model", key, strategy: modelKey ? "always" : "if-changed", thinkingLevel });
+				},
 				setThinkingLevel(level) {
 					if (level !== current().state.thinkingLevel) unavailable();
 				},
