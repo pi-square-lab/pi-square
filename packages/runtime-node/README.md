@@ -111,7 +111,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 受信宿主可在混合目录传入 `canAccessDurable?(id: string): boolean`，在活动租约之外持续限制已交锁的离线会话。仅明确返回 `true` 时允许受管新建、读取或恢复；原生和旧格式不受此选项影响。离线 `DurableCatalogRow.bound` 可由存储端标为 `false`，表示未通过持久化绑定核验，即使宿主授权也不能取得正文或恢复权限；缺省沿用原装配判断。撤权后仍由原族参与 ID 排他，交锁前排除其物理根的离线探测。无权时只保留归属字段（`firstMessage` 为空串），`access` 不授权正文和恢复；`resolveDurable(path, { readOnly: true })` 仍可识别归属，不能当作写许可。见[目录合同](test/durable-catalog.test.ts)。
 
-`inspectAccess(path)` 从同一次只读扫描返回 `access` 和受管路径的脱敏归属 `durable`，不产生可跨请求复用的授权。`access.resolve` 与 `readHistory` 在确认受管路径后调用宿主可选的 `verifyDurableRead(path)` 排除其他目录认领；抛错时拒绝查询。回调结束后复核扫描代次与当前租约，读取正文后仍需复核，写级检查独立执行。
+`inspectAccess(path)` 从同一次只读扫描返回 `access` 和受管路径的脱敏归属 `durable`，不产生可跨请求复用的授权。`originalWritable` 只表示归属完整，且该行是原生记录或已识别的 Legacy v1–v3（缺省为 v1）；它只能收窄原宿主已有的权限，不代表内容可导入，也不允许混合目录直接改写旧源。`access.resolve` 与 `readHistory` 在确认受管路径后调用宿主可选的 `verifyDurableRead(path)` 排除其他目录认领；抛错时拒绝查询。回调结束后复核扫描代次与当前租约，读取正文后仍需复核，写级检查独立执行。
 
 `readHistory(path, { tail: n })` 仅供受管会话预览，`n` 为 1–128 的整数。活动成员复用原视图；同族其他成员只在共享同一授权与修订时由原写者经 `session.preview` 按需返回尾页。仅传成员 ID 与行数，不传路径，单行大于 256 KiB 或整页正文超过 3 MiB 时不交付残缺预览。旧写者没有该能力时不切换写者或回退到离线读取。新视图首次尾读检查完整父链与唯一 ID，后续同一视图复用结构判定；单链且末段消息或压缩摘要逐条可见时只转换末段，分支、隐藏行或复杂标记则从活动叶逆序读取可见行，取满即停；仍需建立结构索引并核对兄弟版本。首次附着没有改成稀疏同步；离线端收到 `readDurable(row, n)`，可以在交付前限制正文。未传 `tail` 时保留完整历史语义。离线读取期间发生同组重开或租约失效，即使最终路径相同，也拒绝交付旧结果。
 

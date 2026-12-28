@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { fromPortableTengenPath } from "@tengen/action-rpc";
+import { legacyCodingAgentSessionShardPath, portableCodingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import {
 	CompositeRuntimeSessionCatalog,
 	type RuntimeHostOptions,
@@ -386,10 +388,31 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		},
 		async listSessions(projectCwd, dir) {
 			if (projectCwd !== cwd || (dir !== undefined && dir !== directory)) return [];
-			const rows = (await mixed.catalog.listSessions(cwd, directory)).filter(isDurableRow);
+			const verified = await mixed.catalog.listSessions(cwd, directory);
+			const rows = verified.filter(isDurableRow);
 			for (const row of rows)
 				if (await normal?.ownsSession(row.path)) throw new Error("Conflicting Desktop session ownership");
-			return rows;
+			// 未指定目录时，原 Legacy 目录只枚举按绝对路径编码的分片。只补已核实的便携分片旧源。
+			if (
+				!normal ||
+				dir !== undefined ||
+				!desktop?.issueFamily ||
+				remote ||
+				directory !== portableCodingAgentSessionShardPath(cwd) ||
+				directory === legacyCodingAgentSessionShardPath(cwd)
+			)
+				return rows;
+			const legacy = new Map(
+				verified
+					.filter((row) => !isDurableRow(row) && !/\.conversation\.jsonl$/i.test(row.path))
+					.map((row) => [row.path, row.id]),
+			);
+			if (!legacy.size) return rows;
+			const originals = await normal.listSessions(cwd, directory);
+			const missing = originals.filter(
+				(row) => legacy.get(row.path) === row.id && fromPortableTengenPath(row.cwd) === cwd,
+			);
+			return [...rows, ...missing.map((row) => ({ ...row, cwd }))];
 		},
 		renameSession: async () => {
 			throw new Error("Offline rename unavailable");
@@ -496,7 +519,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				await lookup(path, true);
 				const original = await base.sessionAccessResolver?.resolve(path);
 				if (!original || !inRoot(directory, path)) return original;
-				if (!(await mixed.isOwnershipComplete()))
+				if (!(await mixed.inspectAccess(path)).originalWritable)
 					return { ...original, resume: false, rename: false, delete: false };
 				return original;
 			},

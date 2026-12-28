@@ -247,10 +247,17 @@ it("混合目录按实际文件和分支报告版本快照，重复列表不触�
 	const before = await mixed.catalog.listSessions(cwd);
 	expect(before).toHaveLength(8);
 	expect(await mixed.catalog.listSessions(cwd)).toEqual(before);
-	await mixed.inspectAccess(path);
+	expect((await mixed.inspectAccess(path)).originalWritable).toBe(true);
+	expect((await mixed.inspectAccess(row.path)).originalWritable).toBe(false);
+	for (const [i, source] of sources.entries()) {
+		const { access, originalWritable } = await mixed.inspectAccess(source.path);
+		expect(originalWritable).toBe(versions[i] !== 99);
+		expect(access).toEqual({ readHistory: true, resume: false, rename: false, delete: false });
+	}
 	expect(events).toEqual([expected, expected]);
 	busy = true;
 	expect(await mixed.catalog.listSessions(cwd)).toHaveLength(6);
+	expect((await mixed.inspectAccess(sources[0].path)).originalWritable).toBe(false);
 	busy = false;
 	rows.push({ ...row, id: "native" });
 	await expect(mixed.catalog.listSessions(cwd)).rejects.toThrow("Conflicting session ownership");

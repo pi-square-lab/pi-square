@@ -75,7 +75,8 @@ export interface MixedDirectoryOptions {
 }
 
 type Owner =
-	| { kind: "kernel" | "legacy"; row: SessionHistoryInfo }
+	| { kind: "kernel"; row: SessionHistoryInfo }
+	| { kind: "legacy"; row: SessionHistoryInfo; supportedVersion: boolean }
 	| {
 			kind: "durable";
 			row: DurableCatalogRow;
@@ -167,13 +168,19 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			} else {
 				// 原版 JSONL 只能交给原解析器做展示，不能交给 v2 仓储改写。
 				const { document: doc, formatVersion } = await readLegacySessionDocumentSource(path);
-				if (formatVersion === 1) inventory.legacyV1++;
-				else if (formatVersion === 2) inventory.legacyV2++;
-				else if (formatVersion === 3) inventory.legacyV3++;
-				else inventory.legacyOther++;
+				const version =
+					formatVersion === 1
+						? "legacyV1"
+						: formatVersion === 2
+							? "legacyV2"
+							: formatVersion === 3
+								? "legacyV3"
+								: "legacyOther";
+				inventory[version]++;
 				const { sessionId: id, createdAt, cwd: source } = doc.identity;
 				add({
 					kind: "legacy",
+					supportedVersion: version !== "legacyOther",
 					row: {
 						id,
 						path,
@@ -311,6 +318,8 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		return {
 			access: { readHistory, resume: writable && route.kind !== "legacy", rename: native, delete: native },
 			durable: route.kind === "durable" ? ownershipRow(route.row) : undefined,
+			// 旧格式的写入由原宿主决定。这只是必要条件，不允许混合目录直接改写旧源。
+			originalWritable: native || (writable && route.kind === "legacy" && route.supportedVersion),
 		};
 	}
 	const access: RuntimeSessionAccessResolver = {

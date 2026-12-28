@@ -1,6 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createAssistantMessage } from "@tengen/ai";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
@@ -3503,6 +3503,63 @@ it.each(["worker", "host"] as const)(
 	30000,
 );
 
+it("混合目录的超前版本只读，不能借旧源入口续写、改名或删除", async () => {
+	const { open, cwd, calls } = await projectWindow("text", "future-history");
+	const { runtime, service, config, sessionId } = await open();
+	const directory = codingAgentSessionShardPath(cwd);
+	const path = join(directory, "future.jsonl");
+	const timestamp = new Date(1).toISOString();
+	const history = (version: number) =>
+		[
+			{ type: "session", id: "future", version, cwd: `$TENGEN_HOME/${basename(cwd)}`, timestamp },
+			{
+				type: "message",
+				id: "q",
+				parentId: null,
+				timestamp,
+				message: { role: "user", content: "readable text", timestamp: 1 },
+			},
+		]
+			.map((row) => JSON.stringify(row))
+			.join("\n");
+	await writeFile(path, history(3));
+	expect(await service.resolveSessionAccess(cwd, path)).toMatchObject({ resume: true, rename: true, delete: true });
+	const original = history(99);
+	await writeFile(path, original);
+	const rows = await service.listSessions(cwd);
+	expect(rows.find((row) => row.id === sessionId)?.access.resume).toBe(true);
+	expect(await service.resolveSessionAccess(cwd, path)).toEqual({
+		readHistory: true,
+		resume: false,
+		rename: false,
+		delete: false,
+	});
+	expect(rows.filter((row) => row.path === path)).toMatchObject([
+		{
+			cwd,
+			firstMessage: "readable text",
+			access: { readHistory: true, resume: false, rename: false, delete: false },
+		},
+	]);
+	expect((await runtime.listSessions(cwd, directory)).filter((row) => row.path === path)).toHaveLength(1);
+	expect(JSON.stringify(runtime.readSessionHistoryFromFile(path).history)).toContain("readable text");
+	await expect(service.openSession(path, undefined, "interactive")).rejects.toMatchObject({
+		code: "SESSION_READ_ONLY",
+	});
+	await expect(runtime.renameSession(path, "changed")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+	await expect(runtime.deleteSession(path)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+	await expect(service.createSession({ ...config, sessionPath: path }, "conversation", "interactive")).rejects.toThrow(
+		"session_version_unsupported",
+	);
+	expect(await readFile(path, "utf8")).toBe(original);
+	expect(
+		(await readdir(directory)).filter(
+			(name) => name.startsWith("legacy-import-") || name.startsWith(".session-admission-"),
+		),
+	).toEqual([]);
+	expect(calls).toHaveLength(0);
+}, 30000);
+
 it.each([1, 2])(
 	"旧版 v%s 原文保留，续接不携带压缩摘要或额外历史",
 	async (version) => {
@@ -3535,6 +3592,15 @@ it.each([1, 2])(
 			.join("\n");
 		await writeFile(original, lines);
 		const source = await open(original);
+		const rows = await source.service.listSessions(cwd);
+		expect(rows.filter((row) => row.path === original)).toMatchObject([
+			{
+				firstMessage: "question-0",
+				lastMessagePreview: "question-7",
+				access: { resume: true, rename: true, delete: true },
+			},
+		]);
+		expect(rows.filter((row) => row.path === source.sessionPath)).toHaveLength(1);
 		const before = await readFile(source.sessionPath);
 		const draft = await source.service.createHandoff(source, () => {});
 		expect(draft.text).toContain("question-2");
