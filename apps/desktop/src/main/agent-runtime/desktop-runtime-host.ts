@@ -184,9 +184,12 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	}
 
 	async readManagedPreview(path: string) {
-		const tail = await this.readDesktopHistoryTail(path, 40);
+		const limit = 40;
+		const tail = await this.readDesktopHistoryTail(path, limit);
 		if (!tail) throw new Error("Unverified session preview");
-		// 截断首轮可能从孤立工具结果开始，只展示有用户起点的连续尾部。
+		// 目标启动输入不进入可见历史。完整短页可从助手开始；满页可能截断首轮，仍等用户起点。
+		const first = tail.find((entry) => entry.type === "message");
+		if (tail.length < limit && first?.message.role === "assistant") return [...tail];
 		const start = tail.findIndex((entry) => entry.type === "message" && entry.message.role === "user");
 		return start < 0 ? [] : tail.slice(start);
 	}

@@ -39,6 +39,7 @@ import * as conversations from "../conversations/desktop-conversation-service.js
 import { DesktopConversationService } from "../conversations/desktop-conversation-service.js";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
+import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
@@ -1546,7 +1547,31 @@ it("项目上下文须另行批准；目标从空会话启动、自动续跑、�
 	expect(calls).toHaveLength(4);
 	expect(second.runtime.getMessages(id).some((message) => message.role === "user")).toBe(false);
 	await restored.clear(id, created.goalId);
+	const fail = (error: unknown) => {
+		throw error;
+	};
+	const viewer = new DesktopSessionViewer(second.runtime, second.service, new SessionHistoryViewer(fail), fail);
+	onTestFinished(() => viewer.reset());
+	const preview = () => viewer.open(first.sessionPath, new HistoryPreview());
+	const online = await preview();
+	expect(JSON.stringify(online.history)).toContain("result-4");
+	expect(online.history).toEqual(second.runtime.getFullHistory(id));
+	expect(JSON.stringify(online.history)).not.toMatch(/ephemeral:goal|approved-project-instructions/);
+	expect(online.history).toContainEqual(
+		expect.objectContaining({
+			message: expect.objectContaining({
+				role: "toolResult",
+				toolName: "update_goal",
+				details: expect.objectContaining({ objective: "inspect synthetic project" }),
+			}),
+		}),
+	);
+	expect(online.history.some((row) => row.type === "message" && row.message.role === "user")).toBe(false);
 	expect(await restored.read(id)).toBeNull();
+	await second.runtime.disposeSession(id);
+	expect(await preview()).toEqual(online);
+	expect(second.runtime.getSessionPath(id)).toBeUndefined();
+	expect(calls).toHaveLength(4);
 	await second.runtime.close();
 	external.productContext = 1;
 	await expect(open(first.sessionPath)).rejects.toThrow();

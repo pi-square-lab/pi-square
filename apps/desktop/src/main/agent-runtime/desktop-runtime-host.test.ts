@@ -1,4 +1,5 @@
-import { type PromptRequest, RuntimeHost } from "@tengen/runtime-core";
+import { createAssistantMessage } from "@tengen/ai";
+import { type HistoryEntry, type PromptRequest, RuntimeHost } from "@tengen/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 
@@ -11,6 +12,38 @@ function decorated(request: PromptRequest): PromptRequest {
 }
 
 describe("DesktopRuntimeHost", () => {
+	it("目标起始的完整历史保留助手回答，截断或孤立工具结果仍等待用户起点", async () => {
+		const host = new DesktopRuntimeHost({ decoratePromptRequest: async (_id, request) => request });
+		const answer: HistoryEntry = {
+			type: "message",
+			message: {
+				...createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" }),
+				content: [{ type: "text", text: "finished" }],
+			},
+		};
+		const user: HistoryEntry = { type: "message", message: { role: "user", content: "next", timestamp: 1 } };
+		const result: HistoryEntry = {
+			type: "message",
+			message: {
+				role: "toolResult",
+				toolCallId: "call",
+				toolName: "read",
+				content: [],
+				isError: false,
+				timestamp: 1,
+			},
+		};
+		const read = vi.spyOn(host, "readDesktopHistoryTail");
+		const preview = (rows: HistoryEntry[]) => {
+			read.mockResolvedValueOnce(rows);
+			return host.readManagedPreview("session.sqlite");
+		};
+		expect(await preview([answer, user, answer])).toEqual([answer, user, answer]);
+		expect(await preview([result, answer, user, answer])).toEqual([user, answer]);
+		expect(await preview([result, answer])).toEqual([]);
+		expect(await preview([...Array<HistoryEntry>(38).fill(answer), user, answer])).toEqual([user, answer]);
+		expect(await preview([])).toEqual([]);
+	});
 	it.each([
 		["prompt", (host: DesktopRuntimeHost, request: PromptRequest) => host.prompt("s1", request)],
 		[
