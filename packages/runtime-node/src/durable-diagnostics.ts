@@ -7,6 +7,8 @@ const audit = channel("tengen.runtime-node.durable");
 type Slot = { index: number; epoch: number };
 type Open = Slot & { mode: "create" | "resume" };
 type Observation =
+	| { event: "kernel_assembled"; mode: "create" | "resume" }
+	| { event: "legacy_import"; result: "created" | "reused" | "incompatible" }
 	| (Slot & { event: "ready" | "lost" | "handshake_failed"; role: DurableChildRole })
 	| { event: "restart" | "circuit_open"; role: DurableChildRole; index: number; attempt: number }
 	| (Open & { event: "open_blocked"; reason: DurableErrorCode | "occupied" | "capacity" | "local" })
@@ -14,7 +16,7 @@ type Observation =
 	| (Slot & { event: "receipt_pending" | "receipt_confirmed"; status: "cancelled" | "accepted" | "other" })
 	| { event: "reply_dropped" | "event_dropped" | "stream_gap"; role: DurableRole; peer: DurableRole; epoch: number };
 
-/** 只传当前进程的槽和代次；不透传错误、会话主体、请求或收据。 */
+/** 只传当前进程的固定分类和计数；不透传错误、会话主体、请求或收据。 */
 export function observeDurable(record: Observation) {
 	if (audit.hasSubscribers) audit.publish({ version: 1, ...record });
 }

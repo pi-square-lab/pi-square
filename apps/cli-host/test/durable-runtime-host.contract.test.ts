@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -1220,6 +1221,21 @@ it("混合 RPC 按原格式续问时只使用活动上下文，未完成记录�
 		leases: new Map([["family", new AbortController().signal]]),
 		resolveCredential: async () => "local-model-credential",
 	});
+	const audit = channel("tengen.runtime-node.durable");
+	const usage: unknown[] = [];
+	const listen = (record: unknown) => {
+		if (
+			record &&
+			typeof record === "object" &&
+			"event" in record &&
+			(record.event === "kernel_assembled" || record.event === "legacy_import")
+		)
+			usage.push(record);
+	};
+	audit.subscribe(listen);
+	onTestFinished(() => {
+		audit.unsubscribe(listen);
+	});
 	const args = ["--session", sourcePath];
 	const setup = await options(args);
 	setup.bootstrap.authStorage.setRuntimeApiKey(model.provider, "local-model-credential");
@@ -1259,6 +1275,12 @@ it("混合 RPC 按原格式续问时只使用活动上下文，未完成记录�
 	const reopened = await open(args, "unused", "kernel");
 	expect(reopened.session.sessionPath).toBe(imported);
 	expect(reopened.capabilities.session!.readLastAssistantText()).toBe("reply-1");
+	expect(usage).toEqual([
+		{ version: 1, event: "legacy_import", result: "created" },
+		{ version: 1, event: "kernel_assembled", mode: "resume" },
+		{ version: 1, event: "legacy_import", result: "reused" },
+		{ version: 1, event: "kernel_assembled", mode: "resume" },
+	]);
 	expect(await readFile(sourcePath, "utf8")).toBe(source);
 	expect(await readFile(interrupted, "utf8")).toBe(before);
 	expect(await nodeRuntimeQueueSidecarStore.read(interrupted)).toEqual(queue);

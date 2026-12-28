@@ -26,6 +26,7 @@ import {
 	readDesktopSessionState,
 } from "../conversations/session-hydration.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
+import { collectDurableControlSummary } from "./durable-control-summary.js";
 
 function kernel() {
 	const model: Model<Api> = {
@@ -269,6 +270,10 @@ it("旧记录的恢复目标也要核对预留，释放后可复用、续问并�
 	const repo = new FileConversationRepository({ rootDir: directory });
 	await repo.create({ sessionId: primary, createdAt: 2, cwd });
 	await repo.close();
+	const finish = collectDurableControlSummary();
+	onTestFinished(() => {
+		finish();
+	});
 	const primaryPath = resolveConversationFilePath(directory, primary);
 	const before = await readFile(primaryPath, "utf8");
 	const recovery = `${primary}-recovery`;
@@ -291,6 +296,15 @@ it("旧记录的恢复目标也要核对预留，释放后可复用、续问并�
 	expect(JSON.stringify(fork.readHistory())).toContain("previous");
 	expect(JSON.stringify(fork.readHistory())).not.toContain("follow-up");
 	expect(JSON.stringify(old.readHistory())).toContain("old route");
+	expect(finish()).toMatchObject({
+		kernelCreated: 0,
+		kernelResumed: 2,
+		legacyImported: 1,
+		legacyReused: 1,
+		legacyIncompatible: 0,
+		created: 0,
+		resumed: 0,
+	});
 	expect(await readFile(primaryPath, "utf8")).toBe(before);
 	expect(await readFile(sessionPath, "utf8")).toBe(source);
 	expect(processes.current("worker")).toBeUndefined();
@@ -464,6 +478,10 @@ it("受管会话无需本地扩展也可订阅、附着、读取状态、发送�
 
 it("原 Kernel 与两个受管会话共享 Desktop；重载拒绝旧审批，新文档只批准原目标一次", async () => {
 	const { runtime, cwd, directory, config, processes } = await setup();
+	const finish = collectDurableControlSummary();
+	onTestFinished(() => {
+		finish();
+	});
 	const old = await runtime.createConversation({
 		...config,
 		agentDir: join(cwd, "agent"),
@@ -479,6 +497,7 @@ it("原 Kernel 与两个受管会话共享 Desktop；重载拒绝旧审批，新
 	const first = await runtime.createConversation({ ...config, sessionId: "family" });
 	const worker = processes.current("worker")!.child.pid;
 	const second = await runtime.createConversation({ ...config, sessionId: "shared-0" });
+	expect(finish()).toMatchObject({ kernelCreated: 1, kernelResumed: 0, created: 2, resumed: 0 });
 	expect(first.sessionPath).toMatch(/session\.sqlite$/);
 	expect(processes.current("worker")?.child.pid).toBe(worker);
 	await expect(

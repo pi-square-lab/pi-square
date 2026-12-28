@@ -67,6 +67,8 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 ### 本进程诊断
 
+混合目录在旧后端成功交付装配后报告 `kernel_assembled`（`mode: create | resume`），不是模型调用数、唯一会话数或窗口就绪数。只读访问、重复使用驻留实例、装配拒绝不计。`legacy_import` 独立报告 `created`（发布新 V2）、`reused`（复用已有 V2）或 `incompatible`（原分析器明确拒绝）。冲突、占用和未到达分析器的失败不算格式拒绝；只有执行导入的调用才计数，不扫描存量或记录路径。
+
 可在受信进程内通过 `node:diagnostics_channel` 订阅 `tengen.runtime-node.durable`，结束时取消订阅。只发送[固定 v1 字段](src/durable-diagnostics.ts)，不跨 IPC 汇集，不持久化明细。`ready` 是单个角色握手就绪；`lost` 是就绪后意外失联，不包括主动排空或受 Host 牵连的退休，不代表已退出。`restart` 按实际消耗的重启预算计数，`circuit_open` 为预算耗尽后的拒绝次数。
 
 `opened` / `open_blocked` 区分新建与按路径重开。记录挂接时的队列长度和暂停状态，同库占用为 `occupied`，组满为 `capacity`，`failed` 不推断底层失败原因。`receipt_pending` 是查到待核回执的次数，同一操作可能多次出现；`receipt_confirmed` 只说明已按原键确认。`stream_gap`、`event_dropped` 和 `reply_dropped` 分别表示控制端要求重取快照、忽略旧订阅或重复事件、忽略过期或不匹配的回执。不得用统计值替代实际写锁、退出证明或效果收据。

@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
@@ -203,6 +204,40 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 	expect(calls).toEqual([]);
 	await expect(second.backend.createAssembly({ ...input, sessionId: "different" })).rejects.toThrow("old unavailable");
 	expect(calls).toEqual(["kernel"]);
+});
+
+it("查权、回看和装配失败不算旧执行器使用；无法表示的旧源只报告分类", async () => {
+	const { mixed, directory, cwd, path, request } = await setup();
+	const sourcePath = join(directory, "unrepresentable.jsonl");
+	const timestamp = new Date(1).toISOString();
+	const source = [
+		{ type: "session", version: 3, id: "private-source", timestamp, cwd },
+		{ type: "future_entry", id: "unknown", parentId: null, timestamp, payload: "private-body" },
+	]
+		.map((row) => JSON.stringify(row))
+		.join("\n");
+	await writeFile(sourcePath, source);
+	const audit = channel("tengen.runtime-node.durable");
+	const events: unknown[] = [];
+	const listener = (record: unknown) => events.push(record);
+	audit.subscribe(listener);
+	onTestFinished(() => {
+		audit.unsubscribe(listener);
+	});
+	expect(await mixed.access.resolve(sourcePath)).toMatchObject({ readHistory: true });
+	expect(await mixed.readHistory(path)).toMatchObject([{ message: { content: "pending" } }]);
+	await expect(mixed.backend.createAssembly(request)).rejects.toThrow("old unavailable");
+	expect(events).toEqual([]);
+	await expect(
+		mixed.migrateLegacy({
+			sourcePath,
+			targetRootDir: directory,
+			targetSessionId: "target",
+			entryNormalizer: (entry) => entry,
+		}),
+	).rejects.toMatchObject({ analysis: { status: "not-representable" } });
+	expect(events).toEqual([{ version: 1, event: "legacy_import", result: "incompatible" }]);
+	expect(await readFile(sourcePath, "utf8")).toBe(source);
 });
 
 it("历史导入与新建争用同一身份，未发布时拒绝另一宿主，发布后只复用原目标", async () => {

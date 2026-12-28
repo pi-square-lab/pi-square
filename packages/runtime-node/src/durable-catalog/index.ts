@@ -7,6 +7,7 @@ import type {
 	RuntimeHostSessionBackend,
 	RuntimeSessionAccessResolver,
 	RuntimeSessionCatalog,
+	RuntimeSessionCreateRequest,
 	SessionHistoryInfo,
 } from "@tengen/runtime-core";
 import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
@@ -15,10 +16,12 @@ import {
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "../conversation/file-conversation-session-services.js";
 import { readLegacySessionDocument } from "../conversation/legacy-session-document-reader.js";
+import { LegacySessionImportError } from "../conversation/legacy-session-import-analyzer.js";
 import {
 	type LegacySessionMigrationOptions,
 	migrateLegacySessionToV2,
 } from "../conversation/legacy-session-migration.js";
+import { observeDurable } from "../durable-diagnostics.js";
 import { checkHistoryTail } from "./history-tail.js";
 import { ownershipRow } from "./ownership.js";
 
@@ -310,7 +313,23 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		const migration = { ...input };
 		requireSessionId(migration.targetSessionId);
 		if (migration.targetRootDir !== directory || !migration.sourcePath) throw new Error("Session binding mismatch");
-		return admit(migration.targetSessionId, migration.sourcePath, () => migrateLegacySessionToV2(migration));
+		try {
+			const result = await admit(migration.targetSessionId, migration.sourcePath, () =>
+				migrateLegacySessionToV2(migration),
+			);
+			observeDurable({ event: "legacy_import", result: result.created ? "created" : "reused" });
+			return result;
+		} catch (error) {
+			// 只统计分析器明确拒绝的记录；占锁、目录不完整和目标冲突都不是格式不兼容。
+			if (error instanceof LegacySessionImportError)
+				observeDurable({ event: "legacy_import", result: "incompatible" });
+			throw error;
+		}
+	}
+	async function assembleKernel(request: RuntimeSessionCreateRequest) {
+		const assembly = await options.kernel.createAssembly(request);
+		observeDurable({ event: "kernel_assembled", mode: request.sessionPath === undefined ? "create" : "resume" });
+		return assembly;
 	}
 	const backend: RuntimeHostSessionBackend = {
 		async createAssembly(request) {
@@ -324,9 +343,9 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 					id,
 					undefined,
 					() =>
-						options[destination].createAssembly(
-							destination === "durable" ? { ...request, sessionDir: directory } : request,
-						),
+						destination === "durable"
+							? options.durable.createAssembly({ ...request, sessionDir: directory })
+							: assembleKernel(request),
 					() => {
 						if (typeof newSessions === "function" && newSessions(id) !== destination)
 							throw new Error("Session route changed");
@@ -343,7 +362,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				(route.row.agentId && request.agent && route.row.agentId !== request.agent.id)
 			)
 				throw new Error("Session identity mismatch");
-			if (route.kind !== "durable") return options.kernel.createAssembly(request);
+			if (route.kind !== "durable") return assembleKernel(request);
 			const { familyPath } = route.row;
 			if (reopening.has(familyPath)) throw new Error("Session family reopening");
 			reopening.add(familyPath);

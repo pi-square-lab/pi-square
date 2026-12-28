@@ -27,6 +27,7 @@ import { getAppLogger } from "../logger.js";
 import type { CoexistBatch } from "./coexist-batch.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals, type MobileApprovalOffer } from "./durable-approvals.js";
 import type { bindAutomation } from "./durable-automation.js";
+import { reportKernelResume } from "./durable-control-summary.js";
 import type { ProjectToolSources } from "./managed-tool-bridge.js";
 
 /** 仅受信宿主可注入，Main 不引入 Pi、SQLite 或生产凭证。 */
@@ -422,7 +423,9 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 						}
 						if (request.sessionId && scopeFor(request.sessionId)) throw new Error("Invalid Desktop ownership");
 					} else if (request.cwd === cwd) return mixed.backend.createAssembly(request);
-					return kernel.createAssembly(request);
+					const assembly = await kernel.createAssembly(request);
+					if (request.sessionPath && inRoot(directory, request.sessionPath)) reportKernelResume();
+					return assembly;
 				},
 				async dispose() {
 					approvals.dispose();

@@ -8,11 +8,21 @@ export const reportDirectoryProblem: NonNullable<MixedDirectoryOptions["onUnavai
 	audit.publish({ version: 1, event: "directory_unavailable", reason });
 };
 
+// Desktop 的原生路径重开由原目录后端直接装配，不经过混合目录的新建选路。
+export function reportKernelResume() {
+	audit.publish({ version: 1, event: "kernel_assembled", mode: "resume" });
+}
+
 /** 主进程只有一份受管 Runtime。统计本进程的控制事件，不按会话或请求建表。 */
 export function collectDurableControlSummary() {
 	const counts = {
 		created: 0,
 		resumed: 0,
+		kernelCreated: 0,
+		kernelResumed: 0,
+		legacyImported: 0,
+		legacyReused: 0,
+		legacyIncompatible: 0,
 		pausedResumes: 0,
 		maxQueuedOnResume: 0,
 		creationBlocked: 0,
@@ -52,6 +62,17 @@ export function collectDurableControlSummary() {
 					if ("queued" in record && typeof record.queued === "number" && Number.isSafeInteger(record.queued))
 						counts.maxQueuedOnResume = Math.max(counts.maxQueuedOnResume, record.queued);
 				}
+				break;
+			case "kernel_assembled":
+				if (!("mode" in record)) return;
+				if (record.mode === "create") counts.kernelCreated++;
+				if (record.mode === "resume") counts.kernelResumed++;
+				break;
+			case "legacy_import":
+				if (!("result" in record)) return;
+				if (record.result === "created") counts.legacyImported++;
+				if (record.result === "reused") counts.legacyReused++;
+				if (record.result === "incompatible") counts.legacyIncompatible++;
 				break;
 			case "directory_unavailable":
 				if (!("reason" in record)) return;
