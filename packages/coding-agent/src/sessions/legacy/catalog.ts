@@ -41,11 +41,14 @@ export class LegacyRuntimeSessionCatalog implements RuntimeSessionCatalog {
 			);
 		}
 		try {
-			const document = parseCodingAgentLegacySessionDocument(this.host.readText(sessionPath));
+			const source = this.host.readText(sessionPath);
+			const document = parseCodingAgentLegacySessionDocument(source);
 			const ids = new Set(document.entries.map(({ id }) => id));
+			// 旧源末条记录可能没有换行。与改名一起追加分隔符，不改写原字节。
+			const separator = source.endsWith("\n") ? "" : "\n";
 			await this.host.appendText(
 				sessionPath,
-				`${JSON.stringify({
+				`${separator}${JSON.stringify({
 					type: "session_info",
 					id: this.createEntryId(ids),
 					parentId: document.activeLeafId,

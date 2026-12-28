@@ -6,6 +6,7 @@ import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { LegacyRuntimeSessionCatalog } from "../../src/sessions/legacy/catalog.js";
 import { LegacyRuntimeSessionFileHistoryReader } from "../../src/sessions/legacy/history-reader.js";
+import { migrateCodingAgentLegacySession } from "../../src/sessions/legacy/migration.js";
 
 describe("Legacy session format boundary", () => {
 	const temporaryDirectories: string[] = [];
@@ -52,6 +53,38 @@ describe("Legacy session format boundary", () => {
 		const history = new LegacyRuntimeSessionFileHistoryReader(host).read(sessionPath).history;
 		expect(history.filter(({ type }) => type === "message")).toHaveLength(3);
 	});
+
+	it.each(["\n", "\r\n"])(
+		"preserves the final message across rename and import without a trailing newline (%j)",
+		async (eol) => {
+			const directory = createTemporaryDirectory(temporaryDirectories);
+			const path = join(directory, "legacy.jsonl");
+			const original = legacySessionRecords()
+				.slice(0, 2)
+				.map((record) => JSON.stringify(record))
+				.join(eol);
+			writeFileSync(path, original);
+			const host = createNodeLegacySessionHost({ defaultCwd: directory, sessionsDirectory: directory });
+			const catalog = new LegacyRuntimeSessionCatalog(host);
+			const reader = new LegacyRuntimeSessionFileHistoryReader(host);
+			const before = reader.read(path).history;
+			expect(before).toHaveLength(1);
+			await catalog.renameSession(path, "first name");
+			await catalog.renameSession(path, "second name");
+			expect(reader.read(path).history).toEqual(before);
+			expect(await catalog.listSessions(directory, directory)).toMatchObject([
+				{ name: "second name", firstMessage: "first prompt" },
+			]);
+			const renamed = host.readText(path);
+			expect(renamed.startsWith(original)).toBe(true);
+			expect(renamed.trimEnd().split(/\r?\n/)).toHaveLength(4);
+			const target = join(directory, "imported");
+			expect(await migrateCodingAgentLegacySession(path, target, host)).toMatchObject({ status: "migrated" });
+			expect(await migrateCodingAgentLegacySession(path, target, host)).toMatchObject({ status: "reused" });
+			expect(host.readText(path)).toBe(renamed);
+			expect(existsSync(`${path}.lock`)).toBe(false);
+		},
+	);
 
 	it("enforces the single-writer lease and reclaims it after release", () => {
 		const directory = createTemporaryDirectory(temporaryDirectories);
