@@ -2,7 +2,7 @@
 
 [总计划](README.md) · 前置：[Host Core](02-host-core.md)、[会话后端](03-durable-backend.md) · 并行：[操作恢复](05-operation-protocol.md)
 
-目标是存量插件不改源码、不重新打包、不扩大授权。兼容指同样的用户操作产生相同的可见结果与副作用，不只是 TypeScript 通过。保留 Desktop Plugin SDK、Manifest、Module Federation、原生 Extension 与现有 [Pi 兼容子集](../../../packages/coding-agent/src/extensions/pi-compat/contracts.ts) 的不同入口。升级执行内核不自动扩大 Pi 扩展兼容范围。
+**现行范围以 [M4 内置插件与接口演进](11-m4.md#内置插件与接口演进) 为准。** S3 当时以存量原包做对照；M4 只保证实际随包发布的内置插件，允许同时修改内置插件、SDK 与宿主接口，不再要求所有旧版或第三方插件免修改运行。下文的行为对照用于核对现有产品能力，不构成新建全套旧接口兼容层的要求。权限、审批与外部效果约束不变。
 
 ## 3A · 按 Tengen Turn 绑定，而非按 Pi 任务阶段重新选插件
 
@@ -32,9 +32,9 @@
 
 ## 验收与退回
 
-使用原包与假外部服务依次验证：`tengen-ui-design` 的动态工具、Prompt 与历史 Hook；`image-gen` 的一次性外部提交；`content-creation` 的技能与工具联动；`remotion-renderer` 的后台操作停止。另测一个已安装外部插件的授权拒绝、重载和卸载。禁止调用真实付费服务。
+S3 使用原包与假外部服务验证了设计历史、图像提交、内容创作、后台渲染和安装归档。M4 按 [V3](08-verification-rollout.md#公共行为矩阵) 选择本版内置插件，核对实际激活、用户操作和可见结果。禁止调用真实付费服务。
 
-检查 [Turn 能力装配测试](../../../packages/coding-agent/test/runtime-core/turn-capability-session-assembly.test.ts)、[插件贡献测试](../../../apps/desktop/src/main/plugins/plugin-agent-contribution-service.test.ts) 与 [子代理恢复测试](../../../packages/runtime-subagents/test/coordinator-recovery.test.ts) 的旧行为，并新增贯穿完整会话的测试。任一已支持入口降级时，不开放对应新会话；保留原宿主路径，不要求作者改插件来绕过缺口。
+检查 [Turn 能力装配测试](../../../packages/coding-agent/test/runtime-core/turn-capability-session-assembly.test.ts)、[插件贡献测试](../../../apps/desktop/src/main/plugins/plugin-agent-contribution-service.test.ts) 与 [子代理恢复测试](../../../packages/runtime-subagents/test/coordinator-recovery.test.ts) 的旧行为，并新增贯穿完整会话的测试。支持范围内的入口发生降级时，不放行对应新会话，修复配套实现后再验。
 
 ## M2 隔离实施与对照（2026-12-17）
 
