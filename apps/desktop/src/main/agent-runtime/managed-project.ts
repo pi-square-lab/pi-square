@@ -25,6 +25,7 @@ import type { SessionConfig } from "@tengen/runtime-core";
 import {
 	createDurableProcesses,
 	createMixedSessionDirectory,
+	type DurableCatalogRow,
 	type DurableHandlers,
 	operationDigest,
 } from "@tengen/runtime-node/durable";
@@ -34,6 +35,7 @@ import { imageCacheRoot } from "../image-cache/image-cache-service.js";
 import { getDesktopRuntimeConfigurationService } from "../runtime-configuration/runtime-configuration-composition.js";
 import type { contentOperations } from "./coexist-content.js";
 import { type AutomationAuthority, bindAutomation } from "./durable-automation.js";
+import { reportDirectoryProblem } from "./durable-control-summary.js";
 import type { PageAuthority } from "./durable-page-operation.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 import { managedCommandTasks } from "./managed-command-tasks.js";
@@ -422,8 +424,17 @@ export function createManagedDesktopProject(
 			};
 		},
 		createDirectory: createMixedSessionDirectory,
-		listDurable: (_, { activeFamilyPaths, ownershipOnly }) =>
-			read({ kind: "list", activeFamilyPaths: [...activeFamilyPaths], ownershipOnly }),
+		onUnavailable: desktopText?.projectFamilies ? reportDirectoryProblem : undefined,
+		async listDurable(_, { activeFamilyPaths, ownershipOnly, onUnavailable }) {
+			const request = { kind: "list", activeFamilyPaths: [...activeFamilyPaths], ownershipOnly };
+			if (!onUnavailable) return read<DurableCatalogRow[]>(request);
+			const { rows, problems } = await read<{
+				rows: DurableCatalogRow[];
+				problems: Parameters<typeof onUnavailable>[0][];
+			}>({ ...request, reportUnavailable: true });
+			for (const problem of problems) onUnavailable(problem);
+			return rows;
+		},
 		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {

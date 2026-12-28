@@ -1,6 +1,7 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { durableOwnershipRow } from "@tengen/runtime-node/durable";
 import {
+	type DurableOfflineOptions,
 	isDurableFamilyReserved,
 	listBoundDurableSessions,
 	readBoundDurableHistory,
@@ -32,7 +33,12 @@ const query = z.strictObject({
 			path: text,
 			tail: z.number().int().min(1).max(128).optional(),
 		}),
-		z.strictObject({ kind: z.literal("list"), activeFamilyPaths: z.array(text), ownershipOnly: z.boolean() }),
+		z.strictObject({
+			kind: z.literal("list"),
+			activeFamilyPaths: z.array(text),
+			ownershipOnly: z.boolean(),
+			reportUnavailable: z.literal(true).optional(),
+		}),
 	]),
 });
 
@@ -76,7 +82,19 @@ export async function run() {
 			return;
 		}
 		case "list": {
-			const options = { signal, activeFamilyPaths: request.activeFamilyPaths };
+			type Problem = Parameters<NonNullable<DurableOfflineOptions["onUnavailable"]>>[0];
+			const problems = new Map<string, Problem>();
+			const options: DurableOfflineOptions = {
+				signal,
+				activeFamilyPaths: request.activeFamilyPaths,
+				onUnavailable: request.reportUnavailable
+					? (issue) => {
+							// 预览要扫描两次。后续的容量降级不能覆盖第一次未能核实的归属。
+							if (!problems.has(issue.familyPath) || issue.reason !== "capacity")
+								problems.set(issue.familyPath, issue);
+						}
+					: undefined,
+			};
 			let previewRootIds = families;
 			if (project && !request.ownershipOnly) {
 				// 首次只核实归属，不投影正文。第二次仍在同一静止副本内复查绑定与已签发的根 ID。
@@ -90,13 +108,14 @@ export async function run() {
 				previewRootIds,
 				ownershipOnly: request.ownershipOnly,
 			});
+			const visible = rows.map((row) =>
+				row.bound &&
+				(row.id === row.familyId ? allowed(row.id) : forks?.resolve(row.id, row.path)?.familyId === row.familyId)
+					? row
+					: { ...durableOwnershipRow(row), bound: false },
+			);
 			parentPort.postMessage(
-				rows.map((row) =>
-					row.bound &&
-					(row.id === row.familyId ? allowed(row.id) : forks?.resolve(row.id, row.path)?.familyId === row.familyId)
-						? row
-						: { ...durableOwnershipRow(row), bound: false },
-				),
+				request.reportUnavailable ? { rows: visible, problems: [...problems.values()] } : visible,
 			);
 		}
 	}

@@ -184,6 +184,7 @@
 		"handoffAssistant": "助手：",
 		"handoffTruncated": "…（已截短）",
 		"handoffUnavailable": "无法从当前会话准备续接草稿。请检查原会话状态和项目授权。",
+		"managedDirectoryReadOnly": "暂时无法核实项目中的全部会话。你仍可查看已确认的历史，但不能新建或重开会话。请先关闭占用该项目的其他实例，再刷新会话列表。若问题仍在，请保留原目录并检查本机诊断。",
 		"managedRecoveryBlocked": "无法确认此会话能否安全恢复。请先查看已保存的历史，核实上次请求和操作的结果，不要重复发送。",
 		"managedProjectRejected": "无法打开受管会话。请确认项目授权仍有效，使用沙盒与原会话模式，并检查是否有可用的活动名额。",
 		"selectManagedMcp": "为这个项目选择一个本机 MCP 工具",

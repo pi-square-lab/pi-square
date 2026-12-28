@@ -1,10 +1,12 @@
 import { channel } from "node:diagnostics_channel";
 import { expect, it } from "vitest";
-import { collectDurableControlSummary } from "./durable-control-summary.js";
+import { collectDurableControlSummary, reportDirectoryProblem } from "./durable-control-summary.js";
 
 it("按本次启动聚合恢复和收据，不从通道转存明细或未知字段", () => {
 	const audit = channel("tengen.runtime-node.durable");
 	const finish = collectDurableControlSummary();
+	for (const reason of ["busy", "invalid", "capacity"] as const)
+		reportDirectoryProblem({ familyPath: "private-marker", reason });
 	for (const record of [
 		{ event: "opened", mode: "resume", queued: 3, paused: true },
 		{ event: "opened", mode: "resume", queued: 0, paused: false },
@@ -29,6 +31,9 @@ it("按本次启动聚合恢复和收据，不从通道转存明细或未知字�
 		resumed: 2,
 		pausedResumes: 1,
 		maxQueuedOnResume: 3,
+		directoryBusy: 1,
+		directoryInvalid: 1,
+		directoryCapacity: 1,
 		recoveryBlocked: 1,
 		creationBlocked: 1,
 		occupied: 1,

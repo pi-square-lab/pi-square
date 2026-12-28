@@ -1,6 +1,6 @@
 import { channel } from "node:diagnostics_channel";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createAssistantMessage } from "@tengen/ai";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
@@ -2849,6 +2849,86 @@ function recoveryDiagnostics() {
 	});
 	return records;
 }
+
+it.each(["busy", "invalid"] as const)(
+	"本机目录 %s 时可预览独立历史，归属恢复前不能新建或重开",
+	async (reason) => {
+		const { open, choose, calls, cwd } = await projectWindow("text", `directory-${reason}`);
+		const first = await open();
+		const { config, sessionPath, sessionId } = first;
+		await first.send(input("visible-history"));
+		const other = await first.service.createSession(config, "conversation", "interactive");
+		await first.service.promptInteractiveSession(other.sessionId, input("other-private"), cwd);
+		await first.runtime.disposeSession(sessionId);
+		const marker = join(dirname(other.sessionPath), "format.json");
+		if (reason === "invalid") {
+			await first.runtime.close();
+			await rename(marker, `${marker}.held`);
+		}
+		const project = await choose(sessionPath);
+		if (!project) throw new Error("Missing directory project");
+		const { createDesktopRuntimeComposition } = await import("./composition.js");
+		const { runtime } = createDesktopRuntimeComposition(project);
+		onTestFinished(() => runtime.close());
+		if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing host");
+		const service = new DesktopConversationService(runtime);
+		const records = recoveryDiagnostics();
+		await expect(
+			project.listDurable(project.directory, { activeFamilyPaths: [], ownershipOnly: true }),
+		).rejects.toThrow("Desktop directory read failed");
+		const native = new FileConversationRepository({ rootDir: project.directory });
+		await native.create({ sessionId: "native", cwd, createdAt: 1 });
+		const nativePath = native.resolveConversationPath("native");
+		await native.close();
+		const original = await readFile(nativePath);
+		const rows = await service.listSessions(cwd);
+		expect(rows.map((row) => row.path).sort()).toEqual([nativePath, sessionPath].sort());
+		expect(rows.find((row) => row.path === nativePath)?.access).toEqual({
+			readHistory: true,
+			resume: false,
+			rename: false,
+			delete: false,
+		});
+		await expect(runtime.renameSession(nativePath, "changed")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+		await expect(runtime.deleteSession(nativePath)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+		expect(await readFile(nativePath)).toEqual(original);
+		expect(rows.filter((row) => row.path === sessionPath)).toMatchObject([
+			{
+				id: sessionId,
+				firstMessage: "visible-history",
+				access: { readHistory: true, resume: false, rename: false, delete: false },
+			},
+		]);
+		expect(JSON.stringify(await runtime.readManagedPreview(sessionPath))).toContain("visible-history");
+		await expect(runtime.readManagedPreview(other.sessionPath)).rejects.toThrow();
+		await expect(service.createSession(config, "conversation", "interactive")).rejects.toThrow(
+			"managedDirectoryReadOnly",
+		);
+		await expect(service.openSession(sessionPath, undefined, "interactive")).rejects.toMatchObject({
+			code: "SESSION_READ_ONLY",
+		});
+		await expect(
+			service.createSession({ ...config, sessionPath }, "conversation", "interactive"),
+		).rejects.toMatchObject({
+			message: expect.stringContaining("managedDirectoryReadOnly"),
+			cause: expect.objectContaining({ message: "Incomplete session ownership" }),
+		});
+		expect(calls).toHaveLength(2);
+		expect(records).toContainEqual({ version: 1, event: "directory_unavailable", reason });
+		expect(JSON.stringify(records)).not.toContain(other.sessionId);
+		if (reason === "invalid") await rename(`${marker}.held`, marker);
+		else await first.runtime.close();
+		expect((await service.listSessions(cwd)).map((row) => row.id).sort()).toEqual(
+			[sessionId, other.sessionId, "native"].sort(),
+		);
+		const restored = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+		await service.promptInteractiveSession(restored.sessionId, input("after-restore"), cwd);
+		expect(calls).toHaveLength(3);
+		expect(calls[2]).toContain("visible-history");
+		expect(calls[2]).not.toContain("other-private");
+	},
+	45000,
+);
 
 it("停发后在模型请求中强退，恢复失败仍能查看原记录，其他会话可以继续", async () => {
 	const records = recoveryDiagnostics();

@@ -28,6 +28,13 @@ export interface DurableCatalogRow extends SessionHistoryInfo {
 	familyId: string;
 	familyPath: string;
 }
+export class IncompleteSessionOwnershipError extends Error {
+	constructor() {
+		super("Incomplete session ownership");
+		this.name = "IncompleteSessionOwnershipError";
+	}
+}
+
 type FamilyProblem = { familyPath: string; reason: "capacity" | "invalid" | "busy" };
 type Destination = "kernel" | "durable";
 export interface MixedDirectoryOptions {
@@ -198,13 +205,13 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			);
 		const complete = () => !incomplete && !stale();
 		function requireComplete() {
-			if (!complete()) throw new Error("Incomplete session ownership");
+			if (!complete()) throw new IncompleteSessionOwnershipError();
 		}
 		function lookup(path: string) {
 			const route = rows.get(canonical(path));
 			// 过期时仍可按精确路径读取原生行，但不能据旧视图探测 Durable 或证明路径不存在。
 			if (((pending.length || stale()) && route?.row.path !== path) || (stale() && route?.kind === "durable"))
-				throw new Error("Incomplete session ownership");
+				throw new IncompleteSessionOwnershipError();
 			return route;
 		}
 		function owner(path: string, readOnly = false) {

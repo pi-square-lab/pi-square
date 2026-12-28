@@ -16,6 +16,7 @@ import {
 	type SessionEvent,
 } from "@tengen/runtime-core";
 import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@tengen/runtime-desktop";
+import { IncompleteSessionOwnershipError } from "@tengen/runtime-node/durable";
 import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
 import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
 import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
@@ -283,6 +284,7 @@ export class DesktopConversationService {
 					throw new Error(mainT("runtime.managedProjectRejected"));
 				const mode = config.agentMode ?? readConfigSync().defaultAgentMode ?? DEFAULT_AGENT_MODE;
 				const selected = await select(mode).catch((cause: unknown) => {
+					if (cause instanceof IncompleteSessionOwnershipError) throw cause;
 					throw new Error(mainT("runtime.managedProjectRejected"), { cause });
 				});
 				releaseSelection = selected.release;
@@ -368,6 +370,8 @@ export class DesktopConversationService {
 			return session;
 		} catch (error) {
 			trace.fail({ kind, source });
+			if (error instanceof IncompleteSessionOwnershipError)
+				throw new Error(mainT("runtime.managedDirectoryReadOnly"), { cause: error });
 			if (error instanceof DesktopConversationError) throw error;
 			if (hasRuntimeErrorCode(error, RUNTIME_ERROR_CODES.SESSION_LOCKED)) {
 				throw new DesktopConversationError("SESSION_LOCKED", "Session is locked by another process.");

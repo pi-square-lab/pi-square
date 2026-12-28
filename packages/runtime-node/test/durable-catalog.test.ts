@@ -8,6 +8,7 @@ import {
 	createDurablePeer,
 	createMixedSessionDirectory,
 	type DurableCatalogRow,
+	IncompleteSessionOwnershipError,
 	type MixedDirectoryOptions,
 } from "../src/durable.js";
 import { remotePorts } from "../src/durable-session/control.js";
@@ -131,7 +132,7 @@ it.each(["busy", "invalid", "capacity"] as const)(
 		});
 		await expect(mixed.catalog.renameSession(path, "other")).rejects.toThrow("Incomplete");
 		await expect(mixed.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Incomplete");
-		await expect(mixed.resolveDurable(row.path)).rejects.toThrow("Incomplete");
+		await expect(mixed.resolveDurable(row.path)).rejects.toThrow(IncompleteSessionOwnershipError);
 		await expect(mixed.backend.createAssembly(request)).rejects.toThrow("Incomplete");
 		await expect(
 			mixed.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: undefined }),

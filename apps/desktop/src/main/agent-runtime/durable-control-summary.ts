@@ -1,8 +1,15 @@
 import { channel } from "node:diagnostics_channel";
+import type { MixedDirectoryOptions } from "@tengen/runtime-node/durable";
+
+const audit = channel("tengen.runtime-node.durable");
+
+// 物理路径仅用于混合目录判断归属，不写入诊断。
+export const reportDirectoryProblem: NonNullable<MixedDirectoryOptions["onUnavailable"]> = ({ reason }) => {
+	audit.publish({ version: 1, event: "directory_unavailable", reason });
+};
 
 /** 主进程只有一份受管 Runtime。统计本进程的控制事件，不按会话或请求建表。 */
 export function collectDurableControlSummary() {
-	const audit = channel("tengen.runtime-node.durable");
 	const counts = {
 		created: 0,
 		resumed: 0,
@@ -12,6 +19,9 @@ export function collectDurableControlSummary() {
 		recoveryBlocked: 0,
 		occupied: 0,
 		capacity: 0,
+		directoryBusy: 0,
+		directoryInvalid: 0,
+		directoryCapacity: 0,
 		ready: 0,
 		lost: 0,
 		handshake_failed: 0,
@@ -42,6 +52,12 @@ export function collectDurableControlSummary() {
 					if ("queued" in record && typeof record.queued === "number" && Number.isSafeInteger(record.queued))
 						counts.maxQueuedOnResume = Math.max(counts.maxQueuedOnResume, record.queued);
 				}
+				break;
+			case "directory_unavailable":
+				if (!("reason" in record)) return;
+				if (record.reason === "busy") counts.directoryBusy++;
+				if (record.reason === "invalid") counts.directoryInvalid++;
+				if (record.reason === "capacity") counts.directoryCapacity++;
 				break;
 			case "open_blocked":
 				if (!("mode" in record)) return;
