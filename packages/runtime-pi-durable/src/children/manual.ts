@@ -1,12 +1,5 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import {
-	type CommitChange,
-	type ConversationId,
-	type EntryRecord,
-	ROOT_CONVERSATION_ID,
-	type TaskId,
-	type Tx,
-} from "@earendil-works/pi-durable";
+import type { CommitChange, ConversationId, EntryRecord, TaskId, Tx } from "@earendil-works/pi-durable";
 import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { StreamFunction } from "@tengen/ai";
 import type { RuntimeSessionObservationEvent } from "@tengen/runtime-core";
@@ -69,6 +62,7 @@ export interface ManualChildren {
 		rows: readonly ManualChildRow[],
 		stop: (ids: readonly string[]) => Promise<void>,
 		readResult: (id: string) => Promise<string | undefined>,
+		settled: boolean,
 	): RuntimeSessionObservationEvent;
 	revoked: AbortSignal;
 	instructions: string;
@@ -84,7 +78,7 @@ export class ManualChildBinding {
 	private readonly usage = new Map<ConversationId, NonNullable<ManualChildRow["usage"]>>();
 	private account(entry: EntryRecord) {
 		const reply = entry.model?.[0];
-		if (reply?.role !== "assistant" || entry.conversationId === ROOT_CONVERSATION_ID) return;
+		if (reply?.role !== "assistant" || entry.conversationId === this.owner) return;
 		const { input, output, cacheRead, cacheWrite, cost } = reply.usage;
 		this.usage.set(entry.conversationId, { input, output, cacheRead, cacheWrite, costTotal: cost.total });
 	}
@@ -100,21 +94,29 @@ export class ManualChildBinding {
 	attach(session: DurableSession) {
 		this.session = session;
 	}
+	get owner() {
+		return this.session.root.id;
+	}
+	// 切换历史叶子会隐藏派发记录，但不会终止审阅。
+	settled() {
+		for (const record of this.records.values()) if (record.state.status !== "terminal") return false;
+		return true;
+	}
 	advance(changes: readonly CommitChange[]) {
 		for (const change of changes)
-			if (change.type === "conversation" && change.value.owner?.conversationId === ROOT_CONVERSATION_ID)
+			if (change.type === "conversation" && change.value.owner?.conversationId === this.owner)
 				this.owned.set(change.value.owner.taskId, change.value.id);
 		const records: Round[] = [];
 		let changed = false;
 		for (const change of changes) {
 			if (
 				change.type === "entry" &&
-				change.value.conversationId === ROOT_CONVERSATION_ID &&
+				change.value.conversationId === this.owner &&
 				(change.value.kind === "tengen.history" || change.value.model?.[0]?.role === "toolResult")
 			)
 				changed = true;
 			if (change.type === "entry") this.account(change.value);
-			if (change.type !== "task" || !isRound(change.value)) continue;
+			if (change.type !== "task" || !isRound(change.value, this.owner)) continue;
 			const child = this.owned.get(change.value.id);
 			if (!child) throw new Error("Missing manual child ownership");
 			records.push({ ...change.value, child });
@@ -170,7 +172,7 @@ export class ManualChildBinding {
 		return grant;
 	}
 	canRead(record: Round) {
-		return this.visible.has(proof(record.input, record.child, record.id));
+		return record.conversationId === this.owner && this.visible.has(proof(record.input, record.child, record.id));
 	}
 	private async readResult(id: string) {
 		const session = this.session;
@@ -229,7 +231,8 @@ export class ManualChildBinding {
 								: "failed",
 			});
 		}
-		const fingerprint = JSON.stringify(rows);
+		const settled = this.settled();
+		const fingerprint = JSON.stringify([settled, rows]);
 		if (fingerprint === this.last) return;
 		this.last = fingerprint;
 		const event = this.options.changed(
@@ -240,6 +243,7 @@ export class ManualChildBinding {
 				await stopChildren(session.harness, ids, this);
 			},
 			(id) => this.readResult(id),
+			settled,
 		);
 		if (event.type === "session.extension") this.session.events.emit({ channel: "runtime", ...event });
 	}

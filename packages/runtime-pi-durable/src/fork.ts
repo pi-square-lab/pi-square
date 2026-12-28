@@ -73,6 +73,7 @@ export async function forkSession(session: DurableSession, entryId: string) {
 		if (
 			live.run ||
 			session.busy ||
+			(binding.children && !binding.children.manual?.settled()) ||
 			state.operations?.length ||
 			state.operation ||
 			state.barrier ||
@@ -210,10 +211,10 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				const task = await storage.task(row.owner.taskId, ctx);
 				if (
 					row.parent ||
-					row.owner.conversationId !== ROOT_CONVERSATION_ID ||
+					(row.owner.conversationId !== ROOT_CONVERSATION_ID && !links.has(row.owner.conversationId)) ||
 					tasks.has(row.owner.taskId) ||
 					!task ||
-					!isRound(task) ||
+					!isRound(task, row.owner.conversationId) ||
 					task.input.origin !== undefined
 				)
 					throw new Error("Unverified Durable conversation owner");

@@ -19,12 +19,12 @@ function invalid(): never {
 function object(value: unknown): value is Record<string, unknown> {
 	return !!value && typeof value === "object" && !Array.isArray(value);
 }
-async function parentTool(storage: Storage, id: TaskId, entryId: EntryId, callId: string) {
+async function parentTool(storage: Storage, owner: ConversationId, id: TaskId, entryId: EntryId, callId: string) {
 	const tool = await storage.task(id, ctx);
 	const input = tool?.input;
 	if (
 		tool?.kind !== ToolTask.definition.name ||
-		tool.conversationId !== ROOT_CONVERSATION_ID ||
+		tool.conversationId !== owner ||
 		tool.state.status !== "terminal" ||
 		tool.state.outcome.status !== "completed" ||
 		!object(input) ||
@@ -32,7 +32,9 @@ async function parentTool(storage: Storage, id: TaskId, entryId: EntryId, callId
 		typeof input.assistant !== "number"
 	)
 		invalid();
-	const assistant = (await storage.entry(ROOT_CONVERSATION_ID, input.assistant as EntryId, ctx))?.entry.model?.[0];
+	const source = (await storage.entry(owner, input.assistant as EntryId, ctx))?.entry;
+	if (source?.conversationId !== owner) invalid();
+	const assistant = source.model?.[0];
 	if (
 		assistant?.role !== "assistant" ||
 		!assistant.content.some((part) => part.type === "toolCall" && part.name === master && part.id === input.callId)
@@ -97,9 +99,10 @@ export async function preflightChildren(
 	policy?: DurableChildPolicy,
 	forks?: ReadonlySet<ConversationId>,
 	background?: Set<TaskId>,
+	selected = ROOT_CONVERSATION_ID,
 ): Promise<Set<ConversationId>> {
 	const children = new Set<ConversationId>();
-	const groups = new Map<TaskId, { child: ConversationId; history: Round[] }>();
+	const groups = new Map<number, { owner: ConversationId; child: ConversationId; history: Round[] }>();
 	let cursor: Cursor | undefined;
 	let root = false;
 	do {
@@ -110,24 +113,34 @@ export async function preflightChildren(
 				root = true;
 				continue;
 			}
-			if (row.parent || row.owner?.conversationId !== ROOT_CONVERSATION_ID || groups.has(row.owner.taskId))
+			const owner = row.owner?.conversationId;
+			if (
+				row.parent ||
+				!row.owner ||
+				owner === undefined ||
+				groups.has(row.owner.taskId) ||
+				(owner !== ROOT_CONVERSATION_ID && !(policy?.manual && forks?.has(owner)))
+			)
 				invalid();
 			children.add(row.id);
-			groups.set(row.owner.taskId, { child: row.id, history: [] });
+			groups.set(row.owner.taskId, { owner, child: row.id, history: [] });
 		}
 		cursor = page.next;
 	} while (cursor);
 	if (!root) invalid();
-	const seen = new Set<TaskId>();
+	const seen = new Map<TaskId, ConversationId>();
 	const approved = new Set<TaskId>();
-	const parents = new Map<TaskId, string[]>();
+	const parents = new Map<TaskId, { owner: ConversationId; proofs: string[] }>();
 	do {
 		const page = await storage.scanTasks({ kind: taskName, order: "ascending" }, 128, cursor, ctx);
 		for (const task of page.items) {
-			if (!isRound(task) || !policy || task.input.revision !== policy.revision) invalid();
+			if (!policy || !object(task.input)) invalid();
+			const initialId = task.input.origin ?? task.id;
+			if (typeof initialId !== "number") invalid();
+			const group = groups.get(initialId);
+			if (!group || !isRound(task, group.owner) || task.input.revision !== policy.revision) invalid();
 			const { origin, parent } = task.input;
-			const group = groups.get(origin ?? task.id);
-			if (!group) invalid();
+			if (policy.manual && (origin !== undefined || task.input.batch !== undefined)) invalid();
 			const { child, history } = group;
 			const initial = history[0];
 			if (
@@ -143,6 +156,7 @@ export async function preflightChildren(
 				const checkpoint = task.state.checkpoint;
 				if (
 					!background ||
+					task.conversationId !== selected ||
 					!check(policy, task.input) ||
 					!checkpoint ||
 					task.abortRequested ||
@@ -152,45 +166,52 @@ export async function preflightChildren(
 				if (task.state.status === "sleeping" && checkpoint.phase !== "receipt") invalid();
 				if (
 					task.state.status === "waiting" &&
-					// waiting 可短暂指向已终态前驱。只承认本族中已扫描的先前轮，不允许挂到无关 Task。
-					(checkpoint.phase !== "admit" || !task.state.on.length || task.state.on.some((id) => !seen.has(id)))
+					// waiting 可短暂指向已终态前驱，但必须由同支先前轮派发。
+					(checkpoint.phase !== "admit" ||
+						!task.state.on.length ||
+						task.state.on.some((id) => seen.get(id) !== group.owner))
 				)
 					invalid();
 				approved.add(task.id);
 			}
-			seen.add(task.id);
-			const proofs = parents.get(parent) ?? [];
-			proofs.push(proof(task.input, child, task.id));
-			parents.set(parent, proofs);
+			seen.set(task.id, group.owner);
+			const batch = parents.get(parent) ?? { owner: group.owner, proofs: [] };
+			if (batch.owner !== group.owner) invalid();
+			batch.proofs.push(proof(task.input, child, task.id));
+			parents.set(parent, batch);
 			history.push({ ...task, child });
 		}
 		cursor = page.next;
 	} while (cursor);
 	// 即使整条子链（Task 和 Conversation）同时丢失，也不能将成功派发的父 Entry 当作未派发。
-	if (policy || parents.size)
-		do {
-			const page = await storage.scanEntries({ conversationId: ROOT_CONVERSATION_ID }, 128, cursor, ctx);
-			for (const entry of page.items) {
-				const value = entry.model?.[0];
-				if (
-					value?.role !== "toolResult" ||
-					value.toolName !== master ||
-					!object(value.details) ||
-					!("children" in value.details)
-				)
-					continue;
-				if (
-					!entry.byTaskId ||
-					value.isError ||
-					!parents.has(entry.byTaskId) ||
-					!isDeepStrictEqual(parents.get(entry.byTaskId), value.details.children)
-				)
-					invalid();
-				await parentTool(storage, entry.byTaskId, entry.id, value.toolCallId);
-				parents.delete(entry.byTaskId);
-			}
-			cursor = page.next;
-		} while (cursor);
+	if (policy)
+		for (const conversationId of [ROOT_CONVERSATION_ID, ...(forks ?? [])]) {
+			do {
+				const page = await storage.scanEntries({ conversationId, order: "descending" }, 128, cursor, ctx);
+				for (const entry of page.items) {
+					// Pi 逆序扫描会继续进入继承前缀。前缀已在原支核实，不能再核销一次。
+					if (entry.conversationId !== conversationId) break;
+					const value = entry.model?.[0];
+					if (
+						value?.role !== "toolResult" ||
+						value.toolName !== master ||
+						!object(value.details) ||
+						!("children" in value.details)
+					)
+						continue;
+					if (
+						!entry.byTaskId ||
+						value.isError ||
+						parents.get(entry.byTaskId)?.owner !== conversationId ||
+						!isDeepStrictEqual(parents.get(entry.byTaskId)?.proofs, value.details.children)
+					)
+						invalid();
+					await parentTool(storage, conversationId, entry.byTaskId, entry.id, value.toolCallId);
+					parents.delete(entry.byTaskId);
+				}
+				cursor = page.items.at(-1)?.conversationId === conversationId ? page.next : undefined;
+			} while (cursor);
+		}
 	if (parents.size) invalid();
 	for (const { child, history } of groups.values()) {
 		if (!history.length) invalid();

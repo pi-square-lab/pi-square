@@ -24,9 +24,10 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	const verified = await verifyForks(storage, binding.sessionId, branchPath);
 	const { forks, selected, at } = verified;
 	if (!!binding.internalInput !== (verified.source?.internalInput === 1)) throw new Error("Durable binding mismatch");
-	if (branchPath && binding.children) throw new Error("Fork requires independent resource bindings");
+	if (branchPath && binding.children && !binding.children.manual)
+		throw new Error("Fork requires independent resource bindings");
 	const background = new Set<TaskId>();
-	const children = await preflightChildren(storage, binding.children, forks, background);
+	const children = await preflightChildren(storage, binding.children, forks, background, selected);
 	const live: TaskId[] = [];
 	let cursor: Cursor | undefined;
 	do {

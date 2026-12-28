@@ -34,6 +34,7 @@ import {
 	type ManagedProjectChildren,
 	managedChildEndpoints,
 	managedChildObservation,
+	reviewSettlement,
 } from "../subagent/managed-children.js";
 
 import { CODING_AGENT_SUBAGENT_RESULT } from "../subagent/subagent-session-extension-contract.js";
@@ -56,36 +57,44 @@ export const CODING_AGENT_PROJECT_CONTROLS = {
 } as const;
 export const CODING_AGENT_CHILD_PROJECT_CONTROLS = {
 	...CODING_AGENT_PROJECT_CONTROLS,
-	version: "project-controls-v5-children",
+	version: "project-controls-v6-children",
 	endpoints: [...CODING_AGENT_PROJECT_CONTROLS.endpoints, ...managedChildEndpoints],
-	observations: [...CODING_AGENT_PROJECT_CONTROLS.observations, managedChildObservation],
+	observations: [...CODING_AGENT_PROJECT_CONTROLS.observations, managedChildObservation, reviewSettlement],
 } as const;
 
 export function projectControlContract(children: boolean, planMode: boolean) {
-	const original = children
-		? CODING_AGENT_CHILD_PROJECT_CONTROLS
-		: {
-				...CODING_AGENT_PROJECT_CONTROLS,
-				canHandoff: (events: readonly RuntimeSessionObservationEvent[]) =>
-					events.every((event) => {
-						if (event.type !== "session.extension") return false;
-						const { extensionId, payload } = event;
-						if (extensionId === managedGoalObservation.token.extensionId)
-							return (
-								!payload || (typeof payload === "object" && "status" in payload && payload.status !== "active")
-							);
-						if (extensionId === CODING_AGENT_PLAN_MODE_OBSERVATION.extensionId)
-							return (
-								Value.Check(CodingAgentPlanModeStateSchema, payload) &&
-								payload.plan?.status !== "pending-review"
-							);
-						return extensionId === CODING_AGENT_TODO_OBSERVATION.extensionId;
-					}),
-			};
+	const original = {
+		...(children ? CODING_AGENT_CHILD_PROJECT_CONTROLS : CODING_AGENT_PROJECT_CONTROLS),
+		canHandoff(events: readonly RuntimeSessionObservationEvent[]) {
+			let settled = !children;
+			for (const event of events) {
+				if (event.type !== "session.extension") return false;
+				const { extensionId, payload } = event;
+				if (extensionId === managedGoalObservation.token.extensionId) {
+					if (payload && (typeof payload !== "object" || !("status" in payload) || payload.status === "active"))
+						return false;
+				} else if (extensionId === CODING_AGENT_PLAN_MODE_OBSERVATION.extensionId) {
+					if (!Value.Check(CodingAgentPlanModeStateSchema, payload) || payload.plan?.status === "pending-review")
+						return false;
+				} else if (children && extensionId === managedChildObservation.token.extensionId) {
+					if (event.event === reviewSettlement.token.event) {
+						if (payload !== true) return false;
+						settled = true;
+					} else if (
+						event.event !== managedChildObservation.token.event ||
+						!Array.isArray(payload) ||
+						!payload.every((row) => ["completed", "failed", "interrupted"].includes(row.status))
+					)
+						return false;
+				} else if (extensionId !== CODING_AGENT_TODO_OBSERVATION.extensionId) return false;
+			}
+			return settled;
+		},
+	};
 	if (!planMode) return original;
 	return {
 		...original,
-		version: children ? "project-controls-v5-plan-children" : "project-controls-v4",
+		version: children ? "project-controls-v6-plan-children" : "project-controls-v4",
 		endpoints: [
 			...original.endpoints,
 			{ token: CODING_AGENT_PLAN_MODE_STATE_READ, input: empty, output: planState },
@@ -155,7 +164,7 @@ export function bindCodingAgentProjectControls(
 						permissionMode: plan.readPermissionMode(),
 					}),
 				});
-			if (child) events.push(child.observation());
+			if (child) events.push(child.observation(), child.settlement());
 			return events;
 		},
 		invokeSync() {

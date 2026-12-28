@@ -24,6 +24,7 @@ import {
 } from "@tengen/runtime-core/conversation";
 import { controls, internalKind, internalPrefix, owner } from "./admission.js";
 import { assistantMessage } from "./assistant-message.js";
+import { master } from "./children/contracts.js";
 import type { SessionEvents } from "./events.js";
 import { historyKind, planHistory } from "./history-tree.js";
 import { restoreInput } from "./input.js";
@@ -356,8 +357,8 @@ export class Projection {
 					value.role === "toolResult" &&
 					value.details &&
 					typeof value.details === "object" &&
-					"operationId" in value.details &&
-					"taskId" in value.details
+					(("operationId" in value.details && "taskId" in value.details) ||
+						(value.toolName === master && "children" in value.details))
 				) {
 					const { details: _receipt, ...history } = value;
 					this.appendMessage(result, history, events);

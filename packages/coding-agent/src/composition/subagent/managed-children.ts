@@ -1,6 +1,9 @@
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+import {
+	defineSessionExtensionObservation,
+	sessionExtensionObservation,
+} from "@tengen/runtime-core/session-extensions";
 import { emptyUsage, taskPath } from "@tengen/runtime-subagents";
 import {
 	CODING_AGENT_SUBAGENT_INTERRUPT,
@@ -15,6 +18,8 @@ import {
 
 /** 子任务状态和中止权都由当前会话的执行者持有，不在产品层创建第二份任务表。 */
 export interface ManagedProjectChildren {
+	/** 也包含被编辑历史隐藏的审阅；没有报告时不允许交锁。 */
+	settled?(): boolean;
 	read(): readonly {
 		id: string;
 		summary: string;
@@ -73,6 +78,10 @@ export const managedChildEndpoints = [
 	},
 ] as const;
 export const managedChildObservation = { token: CODING_AGENT_SUBAGENTS_OBSERVATION, payload: isList } as const;
+export const reviewSettlement = {
+	token: defineSessionExtensionObservation<boolean>(CODING_AGENT_SUBAGENTS_OBSERVATION.extensionId, "settled"),
+	payload: (value: unknown) => typeof value === "boolean",
+} as const;
 
 export function bindManagedChildren(children: ManagedProjectChildren, readSessionId: () => string) {
 	function read(): CodingAgentSubagentSnapshot[] {
@@ -101,6 +110,10 @@ export function bindManagedChildren(children: ManagedProjectChildren, readSessio
 		});
 	}
 	return {
+		settlement: () => ({
+			source: "tool" as const,
+			...sessionExtensionObservation(reviewSettlement.token, children.settled?.() === true),
+		}),
 		observation: () => ({
 			source: "tool" as const,
 			...sessionExtensionObservation(CODING_AGENT_SUBAGENTS_OBSERVATION, read()),

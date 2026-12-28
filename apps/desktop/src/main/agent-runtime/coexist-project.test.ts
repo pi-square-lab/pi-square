@@ -2231,11 +2231,16 @@ it("后台审阅独立批准、冷重开只读状态，显式查询结果并按�
 	await next.send(input("show status"));
 	expect(calls.join(" ")).not.toContain("private-review-output");
 	tool({ action: "result", id: row.id });
-	await next.send(input("fetch result"));
+	const fetchRequest = input("fetch result");
+	await next.send(fetchRequest);
 	expect(calls.at(-1)).toContain("private-review-output");
 	const entry = next.runtime.getFullHistory(id)[0];
 	if (entry.type !== "message" || !entry.entryId) throw new Error("Missing review origin");
-	await expect(next.runtime.forkSession(id, entry.entryId)).rejects.toThrow();
+	const fetched = next.runtime
+		.getFullHistory(id)
+		.find((e) => e.type === "message" && e.messageId === fetchRequest.messageId);
+	if (fetched?.type !== "message" || !fetched.entryId) throw new Error("Missing result request");
+	const saved = await next.runtime.forkSession(id, fetched.entryId);
 	await next.runtime.navigateForEdit(id, entry.entryId);
 	expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([]);
 	expect(await local()).toBeUndefined();
@@ -2243,7 +2248,116 @@ it("后台审阅独立批准、冷重开只读状态，显式查询结果并按�
 	await next.send(input("other branch"));
 	expect(calls.at(-1)).toContain("NOT_FOUND");
 	expect(calls.at(-1)).not.toContain("private-review-output");
+	await next.runtime.close();
+	const reopened = await open(saved.path);
+	expect(JSON.stringify(reopened.runtime.getFullHistory(reopened.sessionId))).toContain("private-review-output");
+	expect(
+		await reopened.runtime.invokeSessionExtension(reopened.sessionId, CODING_AGENT_SUBAGENTS_READ, undefined),
+	).toEqual([]);
 	expect(reviews.requests).toHaveLength(1);
+}, 35000);
+
+it("后台审阅分叉只保留已提交历史，子支逐次申请，父子切换和冷重开不移交任务", async () => {
+	const { open, calls, children, reviews, dispatch, tool, cwd, disconnected } = await reviewWindow("review-fork");
+	const first = await open();
+	const { runtime, service, sessionId: parent } = first;
+	const read = (id: string) => runtime.invokeSessionExtension(id, CODING_AGENT_SUBAGENTS_READ, undefined);
+	const switchTo = (sessionPath: string) =>
+		service.createSession({ ...first.config, sessionPath }, "conversation", "interactive", undefined, (id) =>
+			runtime.disposeSession(id),
+		);
+	dispatch();
+	await first.send(input("dispatch parent"));
+	await expect.poll(() => read(parent)).toMatchObject([{ status: "completed" }]);
+	const [original] = await read(parent);
+	const row = runtime.getFullHistory(parent)[0];
+	if (row.type !== "message" || !row.entryId) throw new Error("Missing review origin");
+	const { path } = await runtime.forkSession(parent, row.entryId);
+	reviews.hold = true;
+	dispatch();
+	await first.send(input("hold review"));
+	await expect.poll(() => reviews.requests.length).toBe(2);
+	const active = (await read(parent))[1];
+	await expect(runtime.forkSession(parent, row.entryId)).rejects.toThrow();
+	await expect(switchTo(path)).rejects.toMatchObject({ code: "SESSION_BUSY" });
+	await runtime.navigateForEdit(parent, row.entryId);
+	expect(await read(parent)).toEqual([]);
+	await expect(runtime.forkSession(parent, row.entryId)).rejects.toThrow();
+	await expect(switchTo(path)).rejects.toMatchObject({ code: "SESSION_BUSY" });
+	expect(disconnected.has(reviews.requests[1])).toBe(false);
+	await runtime.switchBranch(parent, row.entryId);
+	expect(
+		await runtime.invokeSessionExtension(parent, CODING_AGENT_SUBAGENT_INTERRUPT, { target: active.id }),
+	).toMatchObject({ status: "interrupted" });
+	reviews.hold = false;
+	const { sessionId: child, forkDisabled } = await switchTo(path);
+	expect(forkDisabled).toBe(true);
+	expect(await read(child)).toEqual([]);
+	expect(JSON.stringify(runtime.getFullHistory(child))).not.toMatch(/private-review-output|hold review|"children":/);
+	const foreign = { target: original.id };
+	expect(await runtime.invokeSessionExtension(child, CODING_AGENT_SUBAGENT_RESULT, foreign)).toBeUndefined();
+	expect(await runtime.invokeSessionExtension(child, CODING_AGENT_SUBAGENT_INTERRUPT, foreign)).toBeUndefined();
+	const send = (text: string) => service.promptInteractiveSession(child, input(text), cwd);
+	tool({ action: "result", id: original.id });
+	await send("parent result");
+	expect(calls.at(-1)).toContain("NOT_FOUND");
+	expect(calls.at(-1)).not.toContain("private-review-output");
+	children.approve = false;
+	dispatch();
+	await send("deny child");
+	expect(reviews.requests).toHaveLength(2);
+	children.approve = true;
+	dispatch();
+	await send("approve child");
+	await expect.poll(() => read(child)).toMatchObject([{ status: "completed", parentSessionId: child }]);
+	const [own] = await read(child);
+	expect(own.id).not.toBe(original.id);
+	expect(children.prompts).toHaveLength(4);
+	expect(calls[reviews.requests[2] - 1]).not.toMatch(/dispatch parent|approve child|hold review/);
+	await switchTo(first.sessionPath!);
+	expect(await read(parent)).toMatchObject([original, { status: "interrupted" }]);
+	expect(
+		await runtime.invokeSessionExtension(parent, CODING_AGENT_SUBAGENT_RESULT, { target: own.id }),
+	).toBeUndefined();
+	await runtime.close();
+	const next = await open(path);
+	expect(await next.runtime.invokeSessionExtension(child, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual([own]);
+	expect(await next.runtime.invokeSessionExtension(child, CODING_AGENT_SUBAGENT_RESULT, { target: own.id })).toBe(
+		"private-review-output",
+	);
+	expect(reviews.requests).toHaveLength(3);
+}, 45000);
+
+it("后台审阅分支请求中强退 Worker，未核实前父子都只能回看，不能借另一支重发", async () => {
+	const { open, choose, dispatch, reviews, children, calls, cwd } = await reviewWindow("review-unconfirmed");
+	const first = await open();
+	const { config, sessionPath, sessionId } = first;
+	await first.send(input("before-review"));
+	const row = first.runtime.getFullHistory(sessionId)[0];
+	if (row.type !== "message" || !row.entryId) throw new Error("Missing review fork point");
+	const { path } = await first.runtime.forkSession(sessionId, row.entryId);
+	await first.runtime.close();
+	const live = await recoveryWindow(choose, path);
+	const child = await live.service.createSession({ ...config, sessionPath: path }, "conversation", "interactive");
+	reviews.hold = true;
+	dispatch();
+	await live.service.promptInteractiveSession(child.sessionId, input("unconfirmed-review"), cwd);
+	await expect.poll(() => reviews.requests.length).toBe(1);
+	await live.crash("worker");
+	await live.runtime.close();
+	const before = calls.length;
+	const next = await recoveryWindow(choose, path);
+	for (const candidate of [sessionPath, path]) {
+		const history = JSON.stringify(await next.runtime.readManagedPreview(candidate));
+		expect(history).toContain("before-review");
+		expect(history.includes("unconfirmed-review")).toBe(candidate === path);
+		await expect(
+			next.service.createSession({ ...config, sessionPath: candidate }, "conversation", "interactive"),
+		).rejects.toThrow("managedRecoveryBlocked");
+	}
+	expect(calls).toHaveLength(before);
+	expect(reviews.requests).toHaveLength(1);
+	expect(children.prompts).toHaveLength(1);
 }, 35000);
 
 it("后台审阅拒绝追加和批量，父轮停止不取消，单项中止和关闭不补发", async () => {

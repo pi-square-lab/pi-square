@@ -685,7 +685,7 @@ export function textBinding(
 		autoCompaction: options.autoCompaction,
 		codingDigest: codingInstructions && digest(codingInstructions),
 		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
-		productForks: productContext && !productContext.manualChildren ? true : undefined,
+		productForks: productContext ? true : undefined,
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
@@ -970,7 +970,7 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 			if (
 				(modes.productContext ? digest(value) : undefined) !== binding.productDigest ||
 				(modes.productContext?.manualChildren &&
-					(binding.storageFamily || binding.model.reasoning || binding.additionalModels?.some((m) => m.reasoning)))
+					(binding.model.reasoning || binding.additionalModels?.some((m) => m.reasoning)))
 			)
 				throw new Error("Project material mismatch");
 			if (

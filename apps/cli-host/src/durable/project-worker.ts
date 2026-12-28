@@ -164,6 +164,7 @@ export function projectWorker(
 	const interactions = options.planMode ? new SessionExtensionFunctionRegistry() : undefined;
 	let controls: ReturnType<typeof bindCodingAgentProjectControls> | undefined;
 	let rows: readonly ManualChildRow[] = [];
+	let reviewsSettled = false;
 	let stop: (ids: readonly string[]) => Promise<void> = unavailable;
 	let result: (id: string) => Promise<string | undefined> = unavailable;
 	const manualChildren: ManualChildren | undefined = childStream
@@ -187,7 +188,8 @@ export function projectWorker(
 						signal.removeEventListener("abort", cancel);
 					}
 				},
-				changed(items, interrupt, readResult) {
+				changed(items, interrupt, readResult, settled) {
+					reviewsSettled = settled;
 					result = readResult;
 					rows = items;
 					stop = interrupt;
@@ -216,7 +218,14 @@ export function projectWorker(
 				if (!extensionHost) throw new Error("Missing product extensions");
 				controls = bindCodingAgentProjectControls(
 					extensionHost,
-					manualChildren ? { read: () => rows, stop: (ids) => stop(ids), result: (id) => result(id) } : undefined,
+					manualChildren
+						? {
+								read: () => rows,
+								settled: () => reviewsSettled,
+								stop: (ids) => stop(ids),
+								result: (id) => result(id),
+							}
+						: undefined,
 					options.planMode,
 				);
 			}

@@ -109,7 +109,10 @@ type StoredRound = TaskRecord<
 	JsonValue
 >;
 export type Round = StoredRound & { child: ConversationId };
-export function isRound(record: TaskRecord<JsonValue, JsonValue, JsonValue>): record is StoredRound {
+export function isRound(
+	record: TaskRecord<JsonValue, JsonValue, JsonValue>,
+	owner: ConversationId,
+): record is StoredRound {
 	const phase = record.state.checkpoint;
 	if (
 		record.state.status !== "terminal" &&
@@ -124,7 +127,7 @@ export function isRound(record: TaskRecord<JsonValue, JsonValue, JsonValue>): re
 	return (
 		record.kind === taskName &&
 		record.version === 2 &&
-		record.conversationId === ROOT_CONVERSATION_ID &&
+		record.conversationId === owner &&
 		record.owner === undefined &&
 		record.background &&
 		!record.abandonOnRestart &&
@@ -179,23 +182,23 @@ export function check(policy: DurableChildPolicy, grant: ChildGrant & { revision
 	}
 }
 
-export async function rounds(tx: Tx) {
+export async function rounds(tx: Tx, owner = ROOT_CONVERSATION_ID) {
 	const records: Round[] = [];
 	let cursor: Cursor | undefined;
 	const owned = new Map<TaskId, ConversationId>();
 	do {
 		const page = await tx.scanConversations({}, 128, cursor);
 		for (const row of page.items)
-			if (row.owner?.conversationId === ROOT_CONVERSATION_ID && !row.parent) {
+			if (row.owner?.conversationId === owner && !row.parent) {
 				if (owned.has(row.owner.taskId)) throw new Error("Conflicting child ownership");
 				owned.set(row.owner.taskId, row.id);
 			}
 		cursor = page.next;
 	} while (cursor);
 	do {
-		const page = await tx.scanTasks({ kind: taskName, order: "ascending" }, 128, cursor);
+		const page = await tx.scanTasks({ conversationId: owner, kind: taskName, order: "ascending" }, 128, cursor);
 		for (const record of page.items) {
-			if (!isRound(record)) throw new Error("Invalid child task");
+			if (!isRound(record, owner)) throw new Error("Invalid child task");
 			const child = owned.get(record.input.origin ?? record.id);
 			if (!child) throw new Error("Missing child ownership");
 			records.push({ ...record, child });

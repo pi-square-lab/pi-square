@@ -261,7 +261,12 @@ export class ChildRoutes {
 		}
 	}
 	observe(change: CommitChange) {
-		if (change.type !== "task" || !isRound(change.value) || change.value.state.status !== "terminal") return;
+		if (
+			change.type !== "task" ||
+			!isRound(change.value, this.policy.manual?.owner ?? ROOT_CONVERSATION_ID) ||
+			change.value.state.status !== "terminal"
+		)
+			return;
 		this.release(change.value.id);
 		// 同步提交观察器不能重入 Harness，且关闭前要等认领事务交接完成。
 		const published = Promise.resolve()
@@ -273,7 +278,7 @@ export class ChildRoutes {
 	async resume(harness: Harness) {
 		this.harness = harness;
 		const records = await harness.commit(async (tx) => {
-			const records = await rounds(tx);
+			const records = await rounds(tx, this.policy.manual?.owner);
 			await this.policy.manual?.restoreUsage(tx, records);
 			return records;
 		}, ctx);

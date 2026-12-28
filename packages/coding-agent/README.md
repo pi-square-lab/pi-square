@@ -183,7 +183,7 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 产品组合根通过 `bindCodingAgentProjectControls` 复用原 Todo、Goal 服务、工具和快照参与者。任务清单通过原工具与读取、清除端点共用单一状态；显式清除等待提交。独立宿主仅把已授权端点与观察声明交给私有连接，不从端点字符串反射调用。创建或手动恢复目标在快照提交后才能取得本次内部启动身份。冷重开、分叉和编辑跳回历史活动目标时只恢复暂停的进度；不能从旧快照取得续跑权限。内部输入已有模型正文，不叠加旧无输入 Continue 的触发器；每次自然停止复核进展与预算。未启用此范围的原会话不改变同步调用语义。见[内部输入决策](../../docs/adr/durable-agent-host-core.md)。
 
-`@tengen/coding-agent/session-extensions` 的 `CODING_AGENT_PROJECT_CONTROLS` 保留 v2。只有另行授权的项目，连接两端才改用 `CODING_AGENT_CHILD_PROJECT_CONTROLS`（v5，带计划功能使用 `project-controls-v5-plan-children`），并由执行者向 `bindCodingAgentProjectControls(host, children)` 提供当前分支视图 `read()`、单项中止 `stop(ids)` 和手动查询 `result(id)`。可查的已完成项标记 `manualResult: true`；只有 `CODING_AGENT_SUBAGENT_RESULT` 接受 `{ target }` 后才返回该项正文，原控制端与 Worker 必须配套升级。读取与 `childObservation()` 复用原子代理令牌，重开时明确回放空列表；仅投影 reviewer 状态和任务摘要，不传结果正文或会话文件。有原生助手回执时，`usage` 投影实际用量和费用；尚无回执时为空计数，不是结算证明。父轮停止不会经该控制面级联中止子任务，关闭会话由执行者负责。
+`@tengen/coding-agent/session-extensions` 的 `CODING_AGENT_PROJECT_CONTROLS` 保留 v2。只有另行授权的项目，连接两端才改用 `CODING_AGENT_CHILD_PROJECT_CONTROLS`（v6，带计划功能使用 `project-controls-v6-plan-children`），并由执行者向 `bindCodingAgentProjectControls(host, children)` 提供当前分支视图 `read()`、单项中止 `stop(ids)` 和手动查询 `result(id)`。另由 `settled()` 报告包括隐藏审阅在内的全部任务是否结束。缺少该报告、报告为否或可见项仍在运行时不能交锁；空列表不算终态证明。可查的已完成项标记 `manualResult: true`；只有 `CODING_AGENT_SUBAGENT_RESULT` 接受 `{ target }` 后才返回该项正文，原控制端与 Worker 必须配套升级。读取与 `childObservation()` 复用原子代理令牌，重开时明确回放空列表；仅投影 reviewer 状态和任务摘要，不传结果正文或会话文件。有原生助手回执时，`usage` 投影实际用量和费用；尚无回执时为空计数，不是结算证明。父轮停止不会经该控制面级联中止子任务，关闭会话由执行者负责。
 
 ## 独立宿主的命令准备
 

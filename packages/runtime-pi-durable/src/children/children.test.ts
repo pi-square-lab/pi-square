@@ -267,6 +267,10 @@ it("按原生 Task 前驱占位；排队期间撤权不再发起模型请求", a
 		new Set([running.child, waiting.child]),
 	);
 	expect(allowed).toEqual(new Set([waiting.id]));
+	vi.spyOn(storage, "scanTasks").mockResolvedValueOnce({ items: [ended[0], waiting] });
+	const other = new Set<typeof waiting.id>();
+	await expect(preflightChildren(storage, policy, undefined, other, running.child)).rejects.toThrow(/child/);
+	expect(other.size).toBe(0);
 	expect(fake.state.callCount).toBe(3);
 });
 
@@ -561,6 +565,8 @@ it("缺少父 Task、子会话或原提交时拒绝恢复，不补发", async ()
 	await run();
 	await settle();
 	const [round] = await history();
+	vi.spyOn(storage, "scanTasks").mockResolvedValueOnce({ items: [{ ...round, conversationId: round.child }] });
+	await expect(preflightChildren(storage, policy)).rejects.toThrow(/child/);
 	const task = storage.task.bind(storage);
 	const missing = vi
 		.spyOn(storage, "task")

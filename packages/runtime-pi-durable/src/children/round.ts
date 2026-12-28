@@ -32,14 +32,14 @@ export function childRound(policy: DurableChildPolicy, routes?: ChildRoutes) {
 				const { input, id } = task;
 				let childId: ConversationId | undefined;
 				await runtime.commit(async (tx) => {
-					childId = (await rounds(tx)).find((r) => r.id === id)?.child;
+					childId = (await rounds(tx, runtime.conversationId)).find((r) => r.id === id)?.child;
 					return undefined;
 				}, context);
 				if (!childId) throw new Error("Missing child conversation");
 				const child = await runtime.conversation(childId, context);
 				await runtime.commit(async (tx) => {
 					if (!child) return fail("CHILD_LINK_MISSING");
-					const records = await rounds(tx);
+					const records = await rounds(tx, runtime.conversationId);
 					if (input.after !== undefined) {
 						const previous = records.find((r) => r.id === input.after && r.child === child.id);
 						if (!previous) return fail("CHILD_LINK_MISSING");

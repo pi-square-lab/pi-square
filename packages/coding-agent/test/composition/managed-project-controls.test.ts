@@ -20,6 +20,7 @@ import {
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_READ,
 	CODING_AGENT_WORK_STOP_ALL,
+	projectControlContract,
 	readCodingAgentSubagentsObservation,
 } from "../../src/public-api/session-extensions.js";
 
@@ -99,6 +100,31 @@ it("授权项目回放空列表，运行和停止只投影当前子任务状态�
 	expect(replay()).toEqual([[stopped]]);
 	visible = false;
 	expect(replay()).toEqual([[]]);
+});
+
+it("隐藏审阅仍阻止交锁，不能仅凭空列表或缺少终态证明切换会话", async () => {
+	const host = await project();
+	let settled = false;
+	let visible = false;
+	const controls = bindCodingAgentProjectControls(
+		host,
+		{
+			read: () => (visible ? [child] : []),
+			settled: () => settled,
+			async stop() {
+				throw new Error("Unexpected stop");
+			},
+		},
+		true,
+	);
+	const { canHandoff } = projectControlContract(true, true);
+	const ready = () => canHandoff(controls.endpoints.readInitialObservations());
+	expect(canHandoff([controls.childObservation()])).toBe(false);
+	expect(ready()).toBe(false);
+	settled = true;
+	expect(ready()).toBe(true);
+	visible = true;
+	expect(ready()).toBe(false);
 });
 
 it("只在原支手动读取成功结果，迟到正文和伪造令牌不能穿透状态合同", async () => {
