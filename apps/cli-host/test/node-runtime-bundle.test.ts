@@ -5,6 +5,7 @@ import { copyFile, link, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeF
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const compileScriptPath = fileURLToPath(new URL("../scripts/compile-standalone.mjs", import.meta.url));
@@ -193,6 +194,36 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 		},
 		60_000,
 	);
+
+	it("离线目录不引入网络和子进程入口，独立线程查询空目录后退出", async () => {
+		const entry = join(root, "durable-directory.mjs");
+		const metadata = join(root, "directory.json");
+		const build = await runProcess(
+			process.execPath,
+			[compileScriptPath, "--entry", "durable-directory", "--outfile", entry, "--metafile", metadata],
+			root,
+		);
+		expect(build.code, `${build.stdout}\n${build.stderr}`).toBe(0);
+		const { outputs } = JSON.parse(await readFile(metadata, "utf8"));
+		const imports = outputs[basename(entry)].imports.map(({ path }: { path: string }) => path);
+		expect(imports).toContain("node:sqlite");
+		expect(imports.filter((name: string) => /^(?:node:)?(?:https?|net|tls|child_process)$/.test(name))).toEqual([]);
+		const directory = await realpath(await mkdtemp(join(root, "sessions-")));
+		const worker = new Worker(entry, {
+			execArgv: [],
+			env: { SystemRoot: process.env.SystemRoot },
+			workerData: {
+				directory,
+				binding: { cwd: directory, agentId: "agent", revision: "test" },
+				families: [],
+				request: { kind: "list", activeFamilyPaths: [], ownershipOnly: false, reportUnavailable: true },
+			},
+		});
+		const [[reply], [code]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
+		expect(code).toBe(0);
+		expect(reply).toEqual({ rows: [], problems: [] });
+		expect(await readdir(directory)).toEqual([]);
+	}, 60_000);
 
 	it("rejects obsolete native executable targets", async () => {
 		const result = await runProcess(

@@ -167,7 +167,7 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 - `RuntimeSessionProjection` for synchronous Conversation Document and host state projection
 - `RuntimeModelRuntime` and `RuntimeModel` for shared Controller/View/State/Turn model state
 - `@tengen/runtime-core/conversation` for the tree-shaped history read model, reader port and host history projection
-- `@tengen/runtime-core/failures` for the browser-safe structured failure contract and untrusted-boundary reader
+- `@tengen/runtime-core/failures`：提供浏览器可用的结构化错误合同、边界读取器和原 `sessionBusyError` 工厂，不加载执行引擎
 - `resumeAgentSession` and `ConversationRecoveryPolicy` for recovery without model or tool replay
 - `RuntimeSessionObservationEvent` and Kernel-to-`SessionEvent` adapters, including provider/model cache observability on `usage.update`
 - generation and agent tracing projections for prompt-cache hit rate, write rate, and observation coverage

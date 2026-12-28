@@ -28,6 +28,8 @@
 
 ## S6 受管目录与离线读取
 
+目录线程使用 `@tengen/runtime-pi-durable/offline`。它提供以下预留、路径、目录、待核实操作和历史查询，不导出可写 Backend 或产品装配；原包入口继续导出同一组函数。在线恢复与离线读取共用历史投影、助手消息和失败转换。
+
 `readBoundDurablePendingOperations(directory, sessionId, path, binding, options?)` 读取持锁静止副本，不启动 Harness 或访问外部服务。`binding` 在原 `DurableOfflineBinding` 上额外要求原操作主体 `subject`。按当前支的 Task 归属和结果提交排除已提交项，只返回 `{ count, references }`；`references` 最多 8 个操作 ID 的前 12 位，不能作为操作键使用。未提交不代表未派发，空集合也不是恢复许可。
 
 - `isDurableFamilyReserved(directory, sessionId)` 仅判断该 ID 对应的族位置是否已占用，所有格式新建前均应核对；仅 `ENOENT` 视为未占用，不代表已授权打开。新建独占受信根下不可路由的 `.creating-<key>` 目录，写全主库、锁文件及绑定物理身份的 `reserved.json` 后，确认最终位置未被占用，再以同根原子改名晋级。首次提交后在族内完整暂存、同步并原子发布原格式 `format.json`，再移除预留标记。晋级前强退的暂存目录不参与枚举，但仍占用 ID，不自动接管或删除。首次绑定失败或首次提交中断时，只有列表可跳过已核实、无发布标记的半成品；不删除、不接管、同 ID 不可重建。没有预留凭据的旧半成品不能与损坏目录区分，仍拒绝。

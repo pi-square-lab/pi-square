@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { DurableProcessScope } from "@tengen/runtime-node/durable";
-import { type DurableForkDirectory, durableFamilyPath } from "@tengen/runtime-pi-durable";
+import { type DurableForkDirectory, durableFamilyPath } from "@tengen/runtime-pi-durable/offline";
 import { issueProjectBranch, projectBranch } from "./project-family.js";
 
 export function projectForkDirectory(

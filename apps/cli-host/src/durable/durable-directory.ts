@@ -1,5 +1,5 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { durableOwnershipRow } from "@tengen/runtime-node/durable";
+import { ownershipRow as durableOwnershipRow } from "@tengen/runtime-node/durable-ownership";
 import {
 	type DurableOfflineOptions,
 	isDurableFamilyReserved,
@@ -7,7 +7,7 @@ import {
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
 	readBoundDurablePendingOperations,
-} from "@tengen/runtime-pi-durable";
+} from "@tengen/runtime-pi-durable/offline";
 import { z } from "zod";
 import { projectFamily } from "./project-family.js";
 import { projectForkDirectory } from "./project-forks.js";

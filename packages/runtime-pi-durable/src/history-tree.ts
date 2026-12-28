@@ -13,7 +13,7 @@ import {
 	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
 } from "@tengen/runtime-core/conversation";
-import { sessionBusyError } from "@tengen/runtime-core/kernel";
+import { sessionBusyError } from "@tengen/runtime-core/failures";
 import { inspectInbox } from "./admission.js";
 import type { DurableSession } from "./session.js";
 

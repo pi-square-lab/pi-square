@@ -13,7 +13,8 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { controls } from "./admission.js";
-import { assistantMessage, request } from "./model.js";
+import { assistantMessage } from "./assistant-message.js";
+import { request } from "./model.js";
 import { type DurableOperations, managedOperations } from "./operation.js";
 import { type ToolDeclaration, turnBinding } from "./product.js";
 import type { DurableSession } from "./session.js";

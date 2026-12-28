@@ -26,6 +26,10 @@
 			"types": "./dist/mcp/index.d.ts",
 			"import": "./dist/mcp/index.js"
 		},
+		"./durable-ownership": {
+			"types": "./dist/durable-catalog/ownership.d.ts",
+			"import": "./dist/durable-catalog/ownership.js"
+		},
 		"./durable": {
 			"types": "./dist/durable.d.ts",
 			"import": "./dist/durable.js"

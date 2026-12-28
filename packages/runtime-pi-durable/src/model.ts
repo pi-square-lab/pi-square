@@ -24,24 +24,12 @@ import {
 } from "@tengen/ai";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 import type { RuntimeTurnModelBinding } from "@tengen/runtime-core/kernel";
+import { assistantMessage } from "./assistant-message.js";
 import { ChildRoutes } from "./children/routes.js";
 import type { committedEffects } from "./effects.js";
 import type { SessionEvents } from "./events.js";
 import type { DurableHostBinding } from "./ports.js";
 import { ProductTurn } from "./product.js";
-
-export function assistantMessage(value: PiMessage): AssistantMessage {
-	const { stopReason, content, usage, model, api, provider, timestamp } = value;
-	if (stopReason === "pending" || stopReason === "deferred") throw new Error("Incomplete Durable assistant entry");
-	const message: AssistantMessage = { role: "assistant", stopReason, content, usage, model, api, provider, timestamp };
-	const details = value.diagnostics?.find((d) => d.type === "tengen.failure")?.details;
-	const code = Object.values(AI_ERROR_CODES).find((c) => c === details?.code);
-	if (code) {
-		message.failure = { code, message: code, retryable: details?.retryable === true };
-		message.errorMessage = code;
-	}
-	return message;
-}
 
 export function request(transcript: Pick<TranscriptContext, "messages">, includeTools = false): Context {
 	const messages: Context["messages"] = [];

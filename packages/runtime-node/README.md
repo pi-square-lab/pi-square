@@ -29,6 +29,8 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 `write` 串行复核来源、旧页和撤权，更新保留原路径。新页允许语义子目录；仅遇到已登记的合法同名页才在同目录尝试 `-2`、`-3` 等空闲路径。`error instanceof NodeKnowledgeWriteRejected` 表示本次在派发前被拒绝；其他异常不能证明写入未发生，须核实实际页面，不自动重发。派发前检查不是对外部并发写者的原子比较交换，调用者仍须保证该轮独占写页。索引继续由原加工流程重建。
 
+`@tengen/runtime-node/durable-ownership` 的 `ownershipRow` 是 `@tengen/runtime-node/durable` 中 `durableOwnershipRow` 的同一实现，供只读线程裁掉未授权行的标题和正文，不加载进程监督与模型传输。它不负责裁决访问权限。
+
 ### 隔离 Operation 的使用边界
 
 先用 `createDurableLoopback` 或 `createDurableIpc` 建立专用通道；`createDurablePeer` 的主体、会话族、角色与正整数代次来自可信装配。握手完成前不接收业务调用。换代要撤销旧连接，读取收据及取消时传递请求 `signal`。缓存的敏感回执没有 `authorizeReplay` 授权不得重发；用新请求 ID 查询原 Operation，不得重发物理操作。

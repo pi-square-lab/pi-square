@@ -8,6 +8,7 @@ import {
 	type Cursor,
 	type EntryId,
 	type EntryRecord,
+	type Harness,
 	ROOT_CONVERSATION_ID,
 	type Storage,
 	type SubmissionRecord,
@@ -21,12 +22,13 @@ import {
 	type ConversationDocumentIdentity,
 	createEmptyConversationDocument,
 } from "@tengen/runtime-core/conversation";
-import { internalKind, internalPrefix } from "./admission.js";
+import { controls, internalKind, internalPrefix, owner } from "./admission.js";
+import { assistantMessage } from "./assistant-message.js";
 import type { SessionEvents } from "./events.js";
 import { historyKind, planHistory } from "./history-tree.js";
 import { restoreInput } from "./input.js";
 import { metadataKind, readMetadata } from "./metadata.js";
-import { assistantMessage } from "./model.js";
+import type { DurableHostBinding } from "./ports.js";
 
 export async function submissions(storage: Storage, selected = ROOT_CONVERSATION_ID, at?: number) {
 	const records: SubmissionRecord[] = [];
@@ -443,4 +445,49 @@ export class Projection {
 			journalVersion: this.document.journalVersion + (entry.type === "custom" || entry.type === "label" ? 0 : 1),
 		};
 	}
+}
+
+export async function restoreProjection(
+	harness: Harness,
+	root: Conversation,
+	records: SubmissionRecord[],
+	sessionId: string,
+	binding?: DurableHostBinding,
+	window: () => number = () => 0,
+	onPage?: ProjectionPage,
+) {
+	const identity = await harness.snapshot(owner, root.id, ctx);
+	const state = await harness.snapshot(controls, root.id, ctx);
+	if (
+		!identity ||
+		!state ||
+		identity.sessionId !== sessionId ||
+		(identity.internalInput !== undefined && identity.internalInput !== 1) ||
+		(binding && !!binding.internalInput !== (identity.internalInput === 1)) ||
+		(identity.historyTree !== undefined && identity.historyTree !== 1) ||
+		(identity.forkPoint !== undefined &&
+			(root.id === ROOT_CONVERSATION_ID ||
+				!state.historyChanged ||
+				identity.historyTree !== 1 ||
+				!identity.forkPoint?.entryId ||
+				!Number.isSafeInteger(identity.forkPoint.marker))) ||
+		(binding && !!binding.historyTree !== (identity.historyTree === 1)) ||
+		!identity.createdAt ||
+		(binding &&
+			(binding.agentId !== identity.agentId ||
+				binding.cwd !== identity.cwd ||
+				binding.revision !== identity.revision))
+	) {
+		throw new Error("Durable binding mismatch");
+	}
+	const { agentId, cwd, createdAt } = identity;
+	const projection = new Projection(
+		{ sessionId, agentId, cwd, createdAt },
+		window,
+		root.id,
+		identity.historyTree === 1 && (!onPage || !!state.historyChanged),
+		identity.internalInput === 1,
+	);
+	await projection.restore(root, records, state.joined, onPage, identity.forkPoint);
+	return projection;
 }

@@ -17,7 +17,7 @@ import {
 	type UserInput,
 } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
-import { sessionBusyError } from "@tengen/runtime-core/kernel";
+import { sessionBusyError } from "@tengen/runtime-core/failures";
 import { isInputMetadata, isQueuedModelSelection } from "./input.js";
 import type { OperationKey } from "./operation.js";
 import { type DurableHostBinding, type InputModes, unsupported } from "./ports.js";

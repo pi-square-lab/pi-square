@@ -144,7 +144,7 @@ Host 按原物理库首次开通标记存储操作状态，不保存输出。只
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。
 
-`--entry durable-directory` 的私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供混合目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
+`--entry durable-directory` 通过独立的 `@tengen/runtime-pi-durable/offline` 与 `@tengen/runtime-node/durable-ownership` 读取，不捆绑产品模型服务 SDK。私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供混合目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
 
 ## 内部工作区 `@tengen/cli-host`
 

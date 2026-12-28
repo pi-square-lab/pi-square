@@ -9,8 +9,7 @@ import { type ConversationDocument, iterateConversationHistory } from "@tengen/r
 import { committedOperation } from "../admission.js";
 import { type DurableForkDirectory, verifyForks } from "../fork.js";
 import { operationReference } from "../operation.js";
-import { type ProjectionPage, submissions } from "../projection.js";
-import { restoreProjection } from "../recovery.js";
+import { type ProjectionPage, restoreProjection, submissions } from "../projection.js";
 import { registeredOperations } from "../verify-batch.js";
 import {
 	type CopyOptions,
