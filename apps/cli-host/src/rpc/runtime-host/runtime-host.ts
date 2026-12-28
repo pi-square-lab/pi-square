@@ -160,6 +160,7 @@ async function prepareRuntimeHost(
 		sessionDir: options.conversationDir,
 		sessionCatalog,
 	});
+	if (!sessionPath) mixed?.requireCreation();
 	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
 	const useWorker = sessionPath ? !!row : newSessions === "durable";
 	if (mixed && intent === "print") {

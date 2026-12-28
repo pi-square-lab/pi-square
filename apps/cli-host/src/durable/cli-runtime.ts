@@ -22,6 +22,8 @@ import { type CliTextOptions, textBinding } from "./text-binding.js";
 
 export interface CliDurableOptions {
 	readonly executionMode: SessionExecutionMode;
+	/** 本次进程组仅接受已有会话；不影响持久化修订或原格式历史导入。 */
+	readonly resumeOnly?: true;
 	readonly directory: string;
 	readonly scope: DurableProcessScope;
 	readonly workerCount?: number;
@@ -42,9 +44,17 @@ export async function startCliDurableRuntime(options: CliDurableOptions) {
 /** 固定的文本能力装配，不从 RPC 请求中选取可执行入口、端点或凭据。 */
 export async function startCliTextRuntime(
 	options: CliTextOptions &
-		Pick<CliDurableOptions, "approve"> & { readonly imText?: true; readonly imAttachment?: ImAttachment },
+		Pick<CliDurableOptions, "approve" | "resumeOnly"> & {
+			readonly imText?: true;
+			readonly imAttachment?: ImAttachment;
+		},
 ) {
-	const { directory, entries, executionMode } = options;
+	const { directory, entries, executionMode, resumeOnly } = options;
+	if (
+		resumeOnly &&
+		(options.projectRead?.provision || options.projectCreate?.provision || options.imAttachment?.provision)
+	)
+		throw new Error("Cannot provision CLI receipts in resume-only mode");
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
 	if (options.imText && (options.projectRead || options.projectCreate))
 		throw new Error("Unsupported IM file capabilities");
@@ -66,6 +76,7 @@ export async function startCliTextRuntime(
 			executionMode,
 			directory,
 			scope: text.scope,
+			resumeOnly,
 			workerCount: options.workerCount,
 			approve: options.projectRead || options.projectCreate || delivery ? options.approve : undefined,
 			resolveScope: text.resolveScope,
@@ -84,7 +95,10 @@ async function launch(
 	imText = false,
 	delivery?: ReturnType<typeof imDelivery>,
 ) {
-	const { directory, executionMode, resolveScope, approve } = options;
+	const { directory, executionMode, resolveScope, approve, resumeOnly } = options;
+	function requireCreation() {
+		if (resumeOnly) throw new Error("CLI session creation paused");
+	}
 	const scope = Object.freeze({ ...options.scope });
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
 	const approvals = new Map<string, AbortController>();
@@ -162,8 +176,8 @@ async function launch(
 			if (!signal.aborted) console.warn("CLI approval delivery failed");
 		}
 	}
-	await mkdir(directory, { recursive: true, mode: 0o700 });
-	if (text && ((await realpath(directory)) !== directory || (await realpath(scope.cwd)) !== scope.cwd))
+	if (!resumeOnly) await mkdir(directory, { recursive: true, mode: 0o700 });
+	if ((text || resumeOnly) && ((await realpath(directory)) !== directory || (await realpath(scope.cwd)) !== scope.cwd))
 		throw new Error("Invalid text session directory");
 	await processes.start();
 	return {
@@ -183,7 +197,10 @@ async function launch(
 			const mixed = createMixedSessionDirectory({
 				directory,
 				cwd,
-				newSessions,
+				newSessions: () => {
+					requireCreation();
+					return newSessions;
+				},
 				kernel: {
 					createAssembly(request) {
 						if (!kernel) throw new Error("Missing CLI Kernel");
@@ -214,6 +231,7 @@ async function launch(
 			});
 			return {
 				catalog: mixed.catalog,
+				requireCreation,
 				// 受管入口保留混合目录的归属与预留校验，但不为取得路由而装配旧执行器。
 				workerBackend: mixed.backend,
 				matchesModel: text?.matches,

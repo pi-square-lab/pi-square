@@ -460,6 +460,77 @@ async function loopback(createOutput: boolean | "attachment" = false) {
 	return { baseUrl: `http://127.0.0.1:${address.port}/v1`, received, waiting, disconnected, count: () => requests };
 }
 
+it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继续绕过，重启可重新开放", async () => {
+	const { baseUrl, received } = await loopback();
+	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
+	const trusted = {
+		executionMode: "sandbox" as const,
+		scope: binding.scope,
+		directory: conversationDir,
+		entries: await compileTextEntries(),
+		model: (await options()).bootstrap.modelRegistry.find("offline", "fixed")!,
+		leases: new Map(["family", "shared-1"].map((id) => [id, new AbortController().signal])),
+		resolveCredential: async () => "local-model-credential",
+	};
+	const paused = { ...trusted, resumeOnly: true as const };
+	await mkdir(conversationDir);
+	runtime = await startCliTextRuntime(paused);
+	const allocated: string[] = [];
+	for (const args of [[], ["--continue"]]) {
+		for (const newSessions of ["durable", "kernel"] as const) {
+			await expect(
+				prepareRpcRuntimeHost({
+					...(await options(args)),
+					durable: { runtime, newSessions },
+					createSessionId: () => {
+						allocated.push(newSessions);
+						throw new Error("Unexpected allocation");
+					},
+				}),
+			).rejects.toThrow("CLI session creation paused");
+		}
+	}
+	expect(allocated).toEqual([]);
+	const mixed = runtime.openDirectory(cwd, conversationDir, "durable");
+	await expect(
+		mixed.workerBackend.createAssembly({
+			cwd,
+			sessionDir: conversationDir,
+			sessionId: "family",
+			executionMode: "sandbox",
+			getSessionId: () => undefined,
+		}),
+	).rejects.toThrow("CLI session creation paused");
+	expect(await readdir(conversationDir)).toEqual([]);
+	await runtime.close();
+	runtime = await startCliTextRuntime(trusted);
+	const first = await open([], "family");
+	const path = first.session.sessionPath!;
+	await first.capabilities.turn!.prompt("before-pause", { source: "rpc" });
+	await first.capabilities.dispose();
+	await runtime.close();
+	runtime = await startCliTextRuntime(paused);
+	const restored = await open(["--continue"], "unused", "kernel");
+	expect(restored.worker).toBe(true);
+	expect(restored.session.sessionPath).toBe(path);
+	expect(JSON.stringify(restored.session.readMessages())).toContain("before-pause");
+	await expect(open([], "shared-1")).rejects.toThrow("CLI session creation paused");
+	await restored.capabilities.turn!.prompt("while-paused", { source: "rpc" });
+	expect(received[1]).toContain("before-pause");
+	await restored.capabilities.dispose();
+	const old = await writeLegacyExecutionSessionFixture({ conversationDir, root: cwd, workspace: cwd });
+	const imported = await open(["--session", old.sourcePath], "unused");
+	expect(imported.worker).toBe(false);
+	expect(await readFile(old.sourcePath, "utf8")).toBe(old.content);
+	await imported.capabilities.dispose();
+	await runtime.close();
+	runtime = await startCliTextRuntime(trusted);
+	const next = await open([], "shared-1");
+	expect(next.worker).toBe(true);
+	expect(next.session.sessionPath).not.toBe(path);
+	expect(received).toHaveLength(2);
+}, 45000);
+
 it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不落新文件", async () => {
 	const { baseUrl, received } = await loopback(true);
 	const { binding, open, options } = await fixture(undefined, baseUrl);
@@ -477,6 +548,12 @@ it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不�
 		resolveCredential: async () => "local-model-credential",
 		useProxy: false,
 	};
+	const paused = { ...trusted, resumeOnly: true as const };
+	await expect(
+		startCliTextRuntime({ ...paused, projectCreate: { file: "answer.md", provision: true } }),
+	).rejects.toThrow("provision");
+	await expect(startCliTextRuntime(paused)).rejects.toMatchObject({ code: "ENOENT" });
+	await expect(readdir(binding.directory)).rejects.toMatchObject({ code: "ENOENT" });
 	runtime = await startCliTextRuntime({ ...trusted, projectCreate: { file: "answer.md", provision: true } });
 	const first = await open([], "family");
 	const path = first.session.sessionPath!;
@@ -487,7 +564,7 @@ it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不�
 	await runtime.close();
 	const approved: { family: string; allowed: boolean }[] = [];
 	runtime = await startCliTextRuntime({
-		...trusted,
+		...paused,
 		projectCreate: { file: "answer.md", provision: false },
 		approve: async (item, family) => {
 			const allowed =
@@ -599,8 +676,12 @@ it("受管文本 Print 逐条执行，路径重开以 JSON 输出并复用同一
 		import {runAgentRuntimeCli} from ${source("agent-runtime-selection.ts")};
 		import {startCliTextRuntime} from ${source("durable/cli-runtime.ts")};
 		const params=JSON.parse(process.argv[1]);
-		const runtime=await startCliTextRuntime({...params,executionMode:"sandbox",leases:new Map([["family",new AbortController().signal]]),resolveCredential:async()=>"local-model-credential"});
-		try{await runAgentRuntimeCli(["--session-dir",params.directory,"--session",process.argv[2]],{durable:{runtime}});}finally{await runtime.close();}
+		const runtime=await startCliTextRuntime({...params,resumeOnly:true,executionMode:"sandbox",leases:new Map([["family",new AbortController().signal]]),resolveCredential:async()=>"local-model-credential"});
+		try{
+			try { await runAgentRuntimeCli(["--session-dir",params.directory,"--mode","text","blocked"],{durable:{runtime,newSessions:"durable",createSessionId:()=>"family"}}); throw new Error("Unexpected print admission"); }
+			catch(error){ if (!error.message.includes("CLI session creation paused")) throw error; }
+			await runAgentRuntimeCli(["--session-dir",params.directory,"--session",process.argv[2]],{durable:{runtime}});
+		}finally{await runtime.close();}
 	`,
 			JSON.stringify({ directory: binding.directory, scope: binding.scope, entries, model }),
 			path,
@@ -797,6 +878,7 @@ it.each(["sent", "denied", "cancel", "lost"] as const)(
 			const source = Buffer.from(bytes);
 			runtime = await startCliTextRuntime({
 				...trusted,
+				...(path && { resumeOnly: true as const }),
 				imAttachment: { ...attachment, bytes: source, provision: !path },
 			});
 			source.fill(0);
@@ -968,7 +1050,8 @@ it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件
 	await first.capabilities.turn!.prompt("im-first", { source: "rpc" });
 	await first.capabilities.dispose();
 	await runtime.close();
-	runtime = await startCliTextRuntime(trusted);
+	runtime = await startCliTextRuntime({ ...trusted, resumeOnly: true });
+	await expect(open()).rejects.toThrow("CLI session creation paused");
 	const restored = await open(state.sessionFile, false);
 	const input = new PassThrough(),
 		output = new PassThrough();
