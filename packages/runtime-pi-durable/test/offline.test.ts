@@ -158,6 +158,39 @@ it("未签发预览的同绑定族只能核验归属，传入清单事后变更�
 	expect(await listBoundDurableSessions(directory, binding, { previewRootIds, ownershipOnly: true })).toEqual(rows);
 });
 
+it("按需预览只把绑定匹配的原根交给筛选，拒绝仍保留归属且策略异常不可降级", async () => {
+	const { directory, path, session, host, calls } = await fixture();
+	await session.prompt("private body");
+	await host.close();
+	const before = await files(path);
+	const binding = { cwd: directory, agentId: "queue", revision: "r1" };
+	const seen: string[] = [];
+	const previewRootIds = (id: string) => {
+		seen.push(id);
+		return false;
+	};
+	const denied = await listBoundDurableSessions(directory, binding, { previewRootIds });
+	expect(denied).toEqual(await listBoundDurableSessions(directory, binding, { ownershipOnly: true, previewRootIds }));
+	expect(JSON.stringify(denied)).not.toContain("private body");
+	await listBoundDurableSessions(directory, { ...binding, revision: "other" }, { previewRootIds });
+	expect(seen).toEqual([sessionId]);
+	expect(
+		await listBoundDurableSessions(directory, binding, { previewRootIds: (id) => id === sessionId }),
+	).toMatchObject([{ firstMessage: "private body", bound: true }]);
+	await expect(
+		listBoundDurableSessions(directory, binding, {
+			previewRootIds: () => {
+				throw new Error("denied");
+			},
+			onUnavailable: () => {
+				throw new Error("wrong classification");
+			},
+		}),
+	).rejects.toThrow(/selection failed/);
+	expect(await files(path)).toEqual(before);
+	expect(calls).toHaveLength(1);
+});
+
 it("绑定根历史先核验主体再搜索翻页，写入后旧修订不可继续", async () => {
 	const { directory, path, session, host, calls } = await fixture();
 	const binding = { cwd: directory, agentId: "queue", revision: "r1" };

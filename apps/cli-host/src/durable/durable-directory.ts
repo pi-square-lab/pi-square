@@ -102,29 +102,12 @@ export async function run() {
 		}
 		case "list": {
 			type Problem = Parameters<NonNullable<DurableOfflineOptions["onUnavailable"]>>[0];
-			const problems = new Map<string, Problem>();
-			const options: DurableOfflineOptions = {
+			const problems: Problem[] = [];
+			const rows = await listBoundDurableSessions(directory, binding, {
 				signal,
 				activeFamilyPaths: request.activeFamilyPaths,
-				onUnavailable: request.reportUnavailable
-					? (issue) => {
-							// 预览要扫描两次。后续的容量降级不能覆盖第一次未能核实的归属。
-							if (!problems.has(issue.familyPath) || issue.reason !== "capacity")
-								problems.set(issue.familyPath, issue);
-						}
-					: undefined,
-			};
-			let previewRootIds = families;
-			if (project && !request.ownershipOnly) {
-				// 首次只核实归属，不投影正文。第二次仍在同一静止副本内复查绑定与已签发的根 ID。
-				const owners = await listBoundDurableSessions(directory, binding, { ...options, ownershipOnly: true });
-				previewRootIds = owners
-					.filter((row) => row.bound && row.id === row.familyId && allowed(row.id))
-					.map((row) => row.id);
-			}
-			const rows = await listBoundDurableSessions(directory, binding, {
-				...options,
-				previewRootIds,
+				onUnavailable: request.reportUnavailable ? (issue) => problems.push(issue) : undefined,
+				previewRootIds: allowed,
 				ownershipOnly: request.ownershipOnly,
 			});
 			const visible = rows.map((row) =>
@@ -133,9 +116,7 @@ export async function run() {
 					? row
 					: { ...durableOwnershipRow(row), bound: false },
 			);
-			parentPort.postMessage(
-				request.reportUnavailable ? { rows: visible, problems: [...problems.values()] } : visible,
-			);
+			parentPort.postMessage(request.reportUnavailable ? { rows: visible, problems } : visible);
 		}
 	}
 }

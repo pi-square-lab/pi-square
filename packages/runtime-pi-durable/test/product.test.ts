@@ -753,6 +753,13 @@ it("持锁 assembly 同步提供整族只读目录，Fork 后更新，关闭失�
 	);
 	expect(selected.find((row) => row.id === sessionId)).toMatchObject({ firstMessage: "first", bound: true });
 	expect(selected.find((row) => row.id === "branch")).toEqual({ ...rows[1], bound: true });
+	expect(
+		await listBoundDurableSessions(
+			directory,
+			{ cwd: directory, agentId: "product", revision: "r1" },
+			{ previewRootIds: () => true },
+		),
+	).toEqual(selected);
 	await open(sessionId, root);
 	expect(run.assembly.familyRows()).toEqual(rows);
 	expect(rootRows).toThrow(/closed/);
@@ -816,6 +823,9 @@ it("RuntimeHost 按用户回合 Fork，共用排他写者，父支后续和子�
 		readBoundDurableHistoryWindow(directory, "branch", fork.path, { ...grant, revision: "wrong" }),
 	).rejects.toThrow(/binding mismatch/);
 	const authorized = await listBoundDurableSessions(directory, grant, { previewRootIds: [sessionId] });
+	expect(await listBoundDurableSessions(directory, grant, { previewRootIds: (id) => id === sessionId })).toEqual(
+		authorized,
+	);
 	expect(authorized.find((row) => row.id === "branch")).toMatchObject({ firstMessage: "seed", bound: true });
 	await expect(readBoundDurableHistoryWindow(directory, "branch", fork.path, binding, branchOptions)).rejects.toThrow(
 		/fork/i,

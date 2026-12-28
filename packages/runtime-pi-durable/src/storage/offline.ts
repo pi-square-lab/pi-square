@@ -187,6 +187,9 @@ export function sessionPreview() {
 	};
 }
 
+type PreviewFilter = (rootId: string) => boolean;
+class PreviewFilterError extends Error {}
+
 interface Selection {
 	id: string;
 	path: string;
@@ -208,7 +211,7 @@ export async function inspectSnapshot(
 		selection?: Selection;
 		binding?: DurableOfflineBinding;
 		ownershipOnly?: boolean;
-		previewRoots?: ReadonlySet<string>;
+		previewRoots?: PreviewFilter;
 	} = {},
 ) {
 	const storage = await openNodeSqliteStorage(copy);
@@ -222,7 +225,7 @@ export async function inspectSnapshot(
 			(root?.cwd === binding.cwd && root.agentId === binding.agentId && root.revision === binding.revision);
 		// 目录仍要核验被排除的物理族，不能把未授权当成不存在；但不得为其打开 Harness 投影消息。
 		const source = await verifiedDirectory(verified, physicalPath);
-		if (ownershipOnly || !bound || (previewRoots && !previewRoots.has(source.sessionId))) {
+		if (ownershipOnly || !bound || (previewRoots && !previewRoots(source.sessionId))) {
 			const rows = directoryRows(source, physicalPath);
 			if (selection && !bound) throw new Error("Durable binding mismatch");
 			return binding ? rows.map((row) => ({ ...row, bound })) : rows;
@@ -293,7 +296,7 @@ async function listFamily(
 	path: string,
 	options: DurableOfflineOptions,
 	binding?: DurableOfflineBinding,
-	previewRoots?: ReadonlySet<string>,
+	previewRoots?: PreviewFilter,
 ) {
 	const { signal, ownershipOnly, maxBytes, onUnavailable } = options;
 	let items: DurableSessionInfo[];
@@ -319,7 +322,7 @@ async function listFamily(
 		);
 	} catch (error) {
 		signal?.throwIfAborted();
-		if (!onUnavailable || error instanceof OwnershipConflictError) throw error;
+		if (!onUnavailable || error instanceof OwnershipConflictError || error instanceof PreviewFilterError) throw error;
 		const reason =
 			error instanceof FamilyBusyError ? "busy" : error instanceof OfflineCapacityError ? "capacity" : "invalid";
 		onUnavailable({ familyPath: path, reason });
@@ -332,17 +335,26 @@ async function listFamily(
 export async function listBoundDurableSessions(
 	directory: string,
 	binding: DurableOfflineBinding,
-	options: DurableOfflineOptions & { previewRootIds?: readonly string[] } = {},
+	options: DurableOfflineOptions & { previewRootIds?: readonly string[] | PreviewFilter } = {},
 ): Promise<BoundDurableSessionInfo[]> {
 	const ids = options.previewRootIds;
-	if (ids !== undefined && (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !id.trim())))
-		throw new Error("Invalid Durable preview selection");
-	const rows = await listSessions(
-		directory,
-		options,
-		captureBinding(binding),
-		ids === undefined ? undefined : new Set(ids),
-	);
+	let filter: PreviewFilter | undefined;
+	if (typeof ids === "function") {
+		// 只在当前静止副本核验 owner 后允许同步筛选。策略异常不是存储损坏，不能逐族吞掉。
+		filter = (id) => {
+			try {
+				return ids(id) === true;
+			} catch (cause) {
+				throw new PreviewFilterError("Durable preview selection failed", { cause });
+			}
+		};
+	} else if (ids !== undefined) {
+		if (!Array.isArray(ids) || ids.some((id) => typeof id !== "string" || !id.trim()))
+			throw new Error("Invalid Durable preview selection");
+		const roots = new Set(ids);
+		filter = (id) => roots.has(id);
+	}
+	const rows = await listSessions(directory, options, captureBinding(binding), filter);
 	return rows.map((row) => {
 		if (!("bound" in row) || typeof row.bound !== "boolean") throw new Error("Missing Durable binding status");
 		return { ...row, bound: row.bound };
@@ -360,7 +372,7 @@ async function listSessions(
 	directory: string,
 	options: DurableOfflineOptions,
 	binding?: DurableOfflineBinding,
-	previewRoots?: ReadonlySet<string>,
+	previewRoots?: PreviewFilter,
 ): Promise<DurableSessionInfo[]> {
 	options.signal?.throwIfAborted();
 	if (!directory.trim()) throw new Error("Invalid Durable directory");
