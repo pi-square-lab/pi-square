@@ -15,6 +15,16 @@ export function reportKernelResume() {
 
 /** 主进程只有一份受管 Runtime。统计本进程的控制事件，不按会话或请求建表。 */
 export function collectDurableControlSummary() {
+	const fields = [
+		"native",
+		"legacyV1",
+		"legacyV2",
+		"legacyV3",
+		"legacyOther",
+		"durableRoots",
+		"durableBranches",
+	] as const;
+	let inventory: Record<string, number> | null | undefined;
 	const counts = {
 		created: 0,
 		resumed: 0,
@@ -63,6 +73,22 @@ export function collectDurableControlSummary() {
 						counts.maxQueuedOnResume = Math.max(counts.maxQueuedOnResume, record.queued);
 				}
 				break;
+			case "directory_inventory": {
+				if (!("complete" in record)) return;
+				if (record.complete === false) {
+					inventory = null;
+					return;
+				}
+				if (record.complete !== true) return;
+				const next: Record<string, number> = {};
+				for (const key of fields) {
+					const n: unknown = Reflect.get(record, key);
+					if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) return;
+					next[key] = n;
+				}
+				inventory = next;
+				break;
+			}
 			case "kernel_assembled":
 				if (!("mode" in record)) return;
 				if (record.mode === "create") counts.kernelCreated++;
@@ -104,6 +130,6 @@ export function collectDurableControlSummary() {
 	audit.subscribe(count);
 	return () => {
 		audit.unsubscribe(count);
-		return { backend: "durable", version: 1, ...counts };
+		return { backend: "durable", version: 1, ...counts, ...(inventory !== undefined && { inventory }) };
 	};
 }

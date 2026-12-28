@@ -7,6 +7,18 @@ const audit = channel("tengen.runtime-node.durable");
 type Slot = { index: number; epoch: number };
 type Open = Slot & { mode: "create" | "resume" };
 type Observation =
+	| { event: "directory_inventory"; complete: false }
+	| {
+			event: "directory_inventory";
+			complete: true;
+			native: number;
+			legacyV1: number;
+			legacyV2: number;
+			legacyV3: number;
+			legacyOther: number;
+			durableRoots: number;
+			durableBranches: number;
+	  }
 	| { event: "kernel_assembled"; mode: "create" | "resume" }
 	| { event: "legacy_import"; result: "created" | "reused" | "incompatible" }
 	| (Slot & { event: "ready" | "lost" | "handshake_failed"; role: DurableChildRole })

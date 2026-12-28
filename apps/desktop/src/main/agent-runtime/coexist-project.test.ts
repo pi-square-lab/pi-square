@@ -1261,6 +1261,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			appVersion: "1.0.0",
 			version: 1,
 			created: expect.toSatisfy((n: number) => n >= 1),
+			inventory: expect.objectContaining({ native: 1, durableRoots: 1, durableBranches: 0 }),
 			lost: 0,
 		}),
 	]);
@@ -3286,11 +3287,21 @@ it.each(["busy", "invalid"] as const)(
 		});
 		expect(calls).toHaveLength(2);
 		expect(records).toContainEqual({ version: 1, event: "directory_unavailable", reason });
+		expect(records).toContainEqual({ version: 1, event: "directory_inventory", complete: false });
 		expect(JSON.stringify(records)).not.toContain(other.sessionId);
 		if (reason === "invalid") await rename(`${marker}.held`, marker);
 		else await first.runtime.close();
 		expect((await service.listSessions(cwd)).map((row) => row.id).sort()).toEqual(
 			[sessionId, other.sessionId, "native"].sort(),
+		);
+		expect(records).toContainEqual(
+			expect.objectContaining({
+				event: "directory_inventory",
+				complete: true,
+				native: 1,
+				durableRoots: 2,
+				durableBranches: 0,
+			}),
 		);
 		const restored = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
 		await service.promptInteractiveSession(restored.sessionId, input("after-restore"), cwd);
@@ -3740,8 +3751,18 @@ it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉�
 	expect(child.forkDisabled).toBe(true);
 	await service.promptInteractiveSession(child.sessionId, input("during-stop"), cwd);
 	expect(calls[1]).toContain("before-stop");
+	const audit = recoveryDiagnostics();
 	const rows = await service.listSessions(cwd);
 	expect(rows.map((r) => r.id).sort()).toEqual([sessionId, child.sessionId, "original-jsonl"].sort());
+	expect(audit).toContainEqual(
+		expect.objectContaining({
+			event: "directory_inventory",
+			complete: true,
+			native: 1,
+			durableRoots: 1,
+			durableBranches: 1,
+		}),
+	);
 	expect(rows.find((r) => r.path === nativePath)?.access).toMatchObject({ readHistory: true, resume: true });
 	expect(await readFile(nativePath)).toEqual(originalBytes);
 	await runtime.close();

@@ -206,6 +206,60 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 	expect(calls).toEqual(["kernel"]);
 });
 
+it("混合目录按实际文件和分支报告版本快照，重复列表不触发导入，归属不明不报零", async () => {
+	const { options, cwd, directory, row, rows, calls, path } = await setup();
+	const versions = [undefined, 1, 2, 3, 99];
+	const sources = versions.map((version, i) => ({
+		path: join(directory, `private-${i}.jsonl`),
+		text: JSON.stringify({ type: "session", version, id: `private-${i}`, timestamp: new Date(1).toISOString(), cwd }),
+	}));
+	for (const source of sources) await writeFile(source.path, source.text);
+	rows.push({ ...row, id: "branch", path: join(directory, "private.branch"), bound: false });
+	let busy = false;
+	const mixed = createMixedSessionDirectory({
+		...options,
+		onUnavailable: () => {},
+		async listDurable(_, query) {
+			if (!busy) return rows;
+			query.onUnavailable?.({ familyPath: row.familyPath, reason: "busy" });
+			return [];
+		},
+	});
+	const audit = channel("tengen.runtime-node.durable");
+	const events: unknown[] = [];
+	const listener = (record: unknown) => events.push(record);
+	audit.subscribe(listener);
+	onTestFinished(() => {
+		audit.unsubscribe(listener);
+	});
+	const expected = {
+		version: 1,
+		event: "directory_inventory",
+		complete: true,
+		native: 1,
+		legacyV1: 2,
+		legacyV2: 1,
+		legacyV3: 1,
+		legacyOther: 1,
+		durableRoots: 1,
+		durableBranches: 1,
+	};
+	const before = await mixed.catalog.listSessions(cwd);
+	expect(before).toHaveLength(8);
+	expect(await mixed.catalog.listSessions(cwd)).toEqual(before);
+	await mixed.inspectAccess(path);
+	expect(events).toEqual([expected, expected]);
+	busy = true;
+	expect(await mixed.catalog.listSessions(cwd)).toHaveLength(6);
+	busy = false;
+	rows.push({ ...row, id: "native" });
+	await expect(mixed.catalog.listSessions(cwd)).rejects.toThrow("Conflicting session ownership");
+	const unknown = { version: 1, event: "directory_inventory", complete: false };
+	expect(events).toEqual([expected, expected, unknown, unknown]);
+	for (const source of sources) expect(await readFile(source.path, "utf8")).toBe(source.text);
+	expect(calls).toEqual([]);
+});
+
 it("查权、回看和装配失败不算旧执行器使用；无法表示的旧源只报告分类", async () => {
 	const { mixed, directory, cwd, path, request } = await setup();
 	const sourcePath = join(directory, "unrepresentable.jsonl");

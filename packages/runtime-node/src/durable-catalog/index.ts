@@ -15,7 +15,10 @@ import {
 	FileConversationRuntimeSessionCatalog,
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "../conversation/file-conversation-session-services.js";
-import { readLegacySessionDocument } from "../conversation/legacy-session-document-reader.js";
+import {
+	readLegacySessionDocument,
+	readLegacySessionDocumentSource,
+} from "../conversation/legacy-session-document-reader.js";
 import { LegacySessionImportError } from "../conversation/legacy-session-import-analyzer.js";
 import {
 	type LegacySessionMigrationOptions,
@@ -119,6 +122,15 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		if ((await realpath(directory)) !== directory) throw new Error("Aliased session directory");
 		const rows = new Map<string, Owner>();
 		const ids = new Map<string, Owner>();
+		const inventory = {
+			native: 0,
+			legacyV1: 0,
+			legacyV2: 0,
+			legacyV3: 0,
+			legacyOther: 0,
+			durableRoots: 0,
+			durableBranches: 0,
+		};
 		function add(owner: Owner) {
 			const { id, path } = owner.row;
 			const key = canonical(path);
@@ -133,6 +145,11 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				throw new Error("Untrusted Durable family");
 			ids.set(id, owner);
 			rows.set(key, owner);
+			if (owner.kind === "kernel") inventory.native++;
+			else if (owner.kind === "durable") {
+				if (id === owner.row.familyId) inventory.durableRoots++;
+				else inventory.durableBranches++;
+			}
 		}
 		const files = await readdir(directory, { withFileTypes: true });
 		const nativeRows = await native.listSessions(cwd, directory);
@@ -149,7 +166,11 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 				add({ kind: "kernel", row });
 			} else {
 				// 原版 JSONL 只能交给原解析器做展示，不能交给 v2 仓储改写。
-				const doc = await readLegacySessionDocument(path);
+				const { document: doc, formatVersion } = await readLegacySessionDocumentSource(path);
+				if (formatVersion === 1) inventory.legacyV1++;
+				else if (formatVersion === 2) inventory.legacyV2++;
+				else if (formatVersion === 3) inventory.legacyV3++;
+				else inventory.legacyOther++;
 				const { sessionId: id, createdAt, cwd: source } = doc.identity;
 				add({
 					kind: "legacy",
@@ -230,7 +251,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			const values = [...rows.values()];
 			return stale() ? values.filter((route) => route.kind !== "durable") : values;
 		}
-		return { ids, complete, requireComplete, visibleRows, lookup, owner };
+		return { ids, complete, requireComplete, visibleRows, lookup, owner, inventory };
 	}
 	function scanPath(path: string, readOnly = false) {
 		if (!path || resolve(path) !== path) throw new Error("Invalid session path");
@@ -247,10 +268,23 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		async listSessions(project, dir) {
 			if (project !== cwd || (dir !== undefined && dir !== directory))
 				throw new Error("Untrusted session directory");
-			return (await scan(false))
-				.visibleRows()
-				.map(catalogRow)
-				.sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id));
+			try {
+				const snapshot = await scan(false);
+				const result = snapshot
+					.visibleRows()
+					.map(catalogRow)
+					.sort((a, b) => b.modifiedAt - a.modifiedAt || a.id.localeCompare(b.id));
+				// 只报告本次列表，不按查权、预览或新建次数累加。归属未知不能计作空目录。
+				observeDurable(
+					snapshot.complete()
+						? { event: "directory_inventory", complete: true, ...snapshot.inventory }
+						: { event: "directory_inventory", complete: false },
+				);
+				return result;
+			} catch (error) {
+				observeDurable({ event: "directory_inventory", complete: false });
+				throw error;
+			}
 		},
 		async renameSession(path, name) {
 			if ((await scanPath(path)).owner(path).kind !== "kernel") throw new Error("Offline rename unavailable");

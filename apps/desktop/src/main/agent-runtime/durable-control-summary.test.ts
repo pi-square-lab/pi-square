@@ -59,4 +59,28 @@ it("按本次启动聚合恢复和收据，不从通道转存明细或未知字�
 		stream_gap: 1,
 	});
 	expect(JSON.stringify(summary)).not.toContain("private-marker");
+	expect(summary).not.toHaveProperty("inventory");
+});
+
+it("只保留最后一次列表的固定计数，目录不完整时清除旧数字", () => {
+	const audit = channel("tengen.runtime-node.durable");
+	const finish = collectDurableControlSummary();
+	const counts = {
+		native: 2,
+		legacyV1: 0,
+		legacyV2: 0,
+		legacyV3: 1,
+		legacyOther: 0,
+		durableRoots: 1,
+		durableBranches: 3,
+	};
+	const first = { version: 1, event: "directory_inventory", complete: true, ...counts, path: "private-marker" };
+	audit.publish({ ...first, native: 9 });
+	audit.publish(first);
+	for (const native of [-1, 0.5, "private-marker", Number.MAX_SAFE_INTEGER + 1]) audit.publish({ ...first, native });
+	expect(finish().inventory).toEqual(counts);
+	const again = collectDurableControlSummary();
+	audit.publish(first);
+	audit.publish({ version: 1, event: "directory_inventory", complete: false });
+	expect(again().inventory).toBeNull();
 });

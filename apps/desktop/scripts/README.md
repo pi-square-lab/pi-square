@@ -189,6 +189,8 @@ node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 
 **查看恢复诊断**：退出受管测试版后，在本机主进程日志中查找 `Durable control summary`。这条记录只汇总本次绑定后的控制端事件。`recoveryBlocked` 是恢复挂接被拒的次数，`occupied` 表示同库已有绑定，`capacity` 表示活动名额已满；先处理原窗口或释放空闲会话，不要删除锁文件。`pausedResumes` 和 `maxQueuedOnResume` 分别是暂停状态重开次数和重开时待发数量峰值。`receipt_pending` 按查询次数统计，不能与确认次数相减来推断待办数。主进程被强制终止时可能没有汇总；缺少日志不是执行成功或未执行的证据。
 
+**目录存量**：`inventory` 是本进程最近一次受管混合目录列表的记录数，不累加刷新次数。未列过目录时无此字段，列表失败或归属不完整时为 `null`，都不表示零。`native` 为原生 JSONL 数量；`legacyV1`（含未标版本）、`legacyV2`、`legacyV3`、`legacyOther` 为旧源数量；`durableRoots` 和 `durableBranches` 分别是受管根和逻辑分支数。按存储归属计数，并非侧栏可见、可继续或可转换的会话数。旧源和已发布的导入目标会分别计数，不应求和推断对话数量。
+
 **旧路径使用**：同一汇总中的 `kernelCreated` / `kernelResumed` 是受管目录内旧后端成功装配的新建 / 重开次数。浏览、查权、驻留复用不算新装配。`legacyImported` / `legacyReused` 分别是旧源导入新 V2、命中已有目标的次数；`legacyIncompatible` 只统计导入分析器明确拒绝的记录。两类计数可能来自同一次打开，不能相加推断会话数量，也不代表全部存量历史或其他项目。
 
 **项目历史暂时只读**：本机普通、文件和逐轮工具项目如果有受管会话被其他写者占用或无法核实，仍可查看其他已核实的历史。此时不要重复新建、续写、改名或删除。等原写者正常关闭后刷新列表；若仍未恢复，保留原目录和收据。`directoryBusy`、`directoryInvalid`、`directoryCapacity` 分别记录扫描遇到占用或正在交接、无法核实以及容量不足的次数，不是受影响会话数。明确的身份冲突仍会阻断整个列表。
