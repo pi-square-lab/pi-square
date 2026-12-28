@@ -10,6 +10,7 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 主要入口：
 
 - `@tengen/runtime-node/conversation`：文件/内存 Repository、租约、原子发布、会话服务与 Legacy 迁移。
+  分叉和压缩续接在数据根内共用便携父路径，文档和回执仍返回绝对路径。旧版只便携化头时，按当前数据根还原后与种子逐字匹配且切点一致才可读；不会改写源文件或猜测旧根。混合目录对 Legacy 的 `cwd` 展开后仍要求与受信项目一致。见[便携历史回归](../../docs/agent/durable-runtime/11-m4.md#m4-c-便携历史重开)。
   `openIndexedHistory(path, cacheDir)` 为原生 v2 文件提供活动分支的只读记录定位；不支持的格式或操作返回 `undefined`，I/O 错误由调用方处理。`read(start, endExclusive)` 按记录序号取半开区间，默认拒绝源文件变化。展示端可指定 `deferToolText` 先跳过标记的工具大正文，之后不带该选项读取原记录；`allowAppendedSuffix` 只允许继续读取经校验的旧边界内数据，不包含新增记录。追加校验检查文件身份、头尾样本和实际读取记录的摘要，不证明所有未访问字节未变。`removeIndexedHistory(path, cacheDir)` 仅删除派生索引。缓存含用户问题摘要，须使用私有缓存目录，详见[索引与双向窗口 ADR](../../docs/adr/desktop-indexed-history.md)。
 - `@tengen/runtime-node/coding`：具体 Coding Tool、Schema、模型描述、文件/命令/PDF/OCR 实现与 Node Host 原语
 - `@tengen/runtime-node/mcp`：文件配置与凭证、stdio/HTTP Client、MCP SDK/OAuth 和 Device Flow 实现

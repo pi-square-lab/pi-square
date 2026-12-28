@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, realpath, rmdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { fromPortableTengenPath } from "@tengen/action-rpc";
 import type {
 	HistoryEntry,
 	RuntimeHostSessionBackend,
@@ -143,7 +144,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 					row: {
 						id,
 						path,
-						cwd: source ?? cwd,
+						cwd: source === undefined ? cwd : fromPortableTengenPath(source),
 						name: doc.name,
 						createdAt,
 						modifiedAt: stats.mtimeMs,

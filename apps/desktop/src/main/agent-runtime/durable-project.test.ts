@@ -13,7 +13,7 @@ import { FileConversationRepository, resolveConversationFilePath } from "@tengen
 import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
 import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
 import type { WebContents } from "electron";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
@@ -245,10 +245,14 @@ it.each(["source", "target"])("受管历史拒绝目录别名绕过预留：%s",
 
 it("旧记录的恢复目标也要核对预留，释放后可复用、续问并按原格式分叉", async () => {
 	const { runtime, directory, cwd, config, reserved, processes } = await setup();
+	vi.stubEnv("TENGEN_HOME", cwd);
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
 	const sessionPath = join(directory, "history.jsonl");
 	const timestamp = new Date(1).toISOString();
 	const source = [
-		{ type: "session", version: 3, id: "legacy", timestamp, cwd },
+		{ type: "session", version: 3, id: "legacy", timestamp, cwd: "$TENGEN_HOME" },
 		{
 			type: "message",
 			id: "first",
@@ -280,6 +284,9 @@ it("旧记录的恢复目标也要核对预留，释放后可复用、续问并�
 	expect((await open()).sessionId).toBe(old.sessionId);
 	const { path } = await old.forkSession("first");
 	expect(path).toMatch(/\.conversation\.jsonl$/);
+	const [header, seed] = (await readFile(path, "utf8")).split("\n");
+	expect(JSON.parse(seed).sourceSessionPath).toBe(JSON.parse(header).parentSessionPath);
+	expect(JSON.parse(seed).sourceSessionPath).toMatch(/^\$TENGEN_HOME\/sessions\//);
 	const fork = await runtime.createConversation({ ...config, sessionPath: path, agentDir: join(cwd, "agent") });
 	expect(JSON.stringify(fork.readHistory())).toContain("previous");
 	expect(JSON.stringify(fork.readHistory())).not.toContain("follow-up");

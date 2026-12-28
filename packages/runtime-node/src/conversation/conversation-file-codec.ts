@@ -88,7 +88,10 @@ export function parseConversationFile(text: string, sessionId: string): ParsedCo
 				seed ||
 				continuationSeed ||
 				importSeed ||
-				header.parentSessionPath !== record.sourceSessionPath ||
+				// 旧写者仅将文件头便携化。仅接受展开后完全相同的原路径，不按文件名猜测来源。
+				(header.parentSessionPath !== record.sourceSessionPath &&
+					(!header.parentSessionPath ||
+						fromPortableTengenPath(header.parentSessionPath) !== record.sourceSessionPath)) ||
 				header.parentEntryId !== record.sourceEntryId
 			) {
 				throw corruptConversation(sessionId, `invalid continuation seed at line ${index + 2}`);

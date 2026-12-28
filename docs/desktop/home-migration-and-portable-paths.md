@@ -40,10 +40,12 @@ Tengen 默认将数据目录落在 `~/.tengen`。在 Windows 等系统盘空间�
 - 纯派生字段（默认 `workspacePath`、`plugins-manifest.json` 的 `rootPath`）不再冗余落盘绝对路径；
 - 内存与 IPC 契约保持标准绝对路径不变，读盘完全兼容历史绝对路径；
 - `agent/sessions/--<encoded-cwd>--` 对托管目录内 `cwd` 优先使用便携分片名，并在旧分片存在时自动兼容回退；
+- 原生 V2 分叉和压缩续接的文件头 `parentSessionPath` 与第二行 `sourceSessionPath` 共用便携编码。旧文件若只有头便携化，展开后必须与种子中的绝对路径和切点相符。冷迁移只改副本，按旧根核对原父链，再同步同一分片改名；不替换消息和插件数据中的路径；
 - 例外边界：Python `venv`、用户手写 `agent/mcp.json` 旧路径引用在迁移报告中提示，第三方 `plugin-data` 原样搬移不篡改。
 
 ### 5. 冷迁移与设置页后置清理
 
 - 迁移发起时**绝不自动删除原目录**，仅复制（跳过大缓存）→ 便携路径升级与校验 → 原子切换 `home-pointer.json` → 将旧目录记入 `legacyCleanupItems`；
-- 切指针前任何失败均自动回滚 staging 与 `pending-migration.json`，原目录零改动；
+- 固定会话目录、全局分片和数据根内已登记或归档项目的 `.tengen/sessions` 在改写和发布前核对目录与 JSONL 单链接身份。外部项目不在复制范围；Durable 族、在途预留与操作收据仍阻止复制迁移；
+- 切指针前失败保留原数据与指针；只清理能确认身份且不含受保护存储的暂存目录；
 - 迁移重启后用户在「设置 → 存储」验收无误后，按白名单 ID 手动清理或忽略旧目录残留。

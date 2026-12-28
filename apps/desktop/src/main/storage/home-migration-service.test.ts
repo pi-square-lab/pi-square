@@ -1,13 +1,25 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	linkSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	readPendingHomeMigration,
 	readTengenBootstrapPointer,
+	toPortableTengenPath,
 	writePendingHomeMigration,
 	writeTengenBootstrapPointer,
 } from "@tengen/action-rpc";
-import { afterEach, describe, expect, it } from "vitest";
+import { FileConversationRepository, resolveConversationFilePath } from "@tengen/runtime-node/conversation";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	cleanLegacyItemById,
 	dismissLegacyItemById,
@@ -26,6 +38,7 @@ function createTempDir(): string {
 }
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	while (tempDirs.length > 0) {
 		const dir = tempDirs.pop();
 		if (dir) rmSync(dir, { recursive: true, force: true });
@@ -252,6 +265,137 @@ describe("home-migration-service", () => {
 		expect(ok.ok).toBe(true);
 		expect(ok.hasExistingTengenData).toBe(false);
 	});
+
+	it.each(["junction", "hardlink", "unchanged", "committing"])(
+		"冷迁移不能通过暂存联接将会话改写到原目录：%s",
+		async (kind) => {
+			const { fromHome, toHome, plan, bootstrapOptions } = homeFixture();
+			const sessions = join("conversation", ".tengen", "sessions");
+			const root = join(fromHome, sessions);
+			mkdirSync(root, { recursive: true });
+			const path = join(root, "original.jsonl");
+			const source = `${JSON.stringify({ type: "session", cwd: kind === "unchanged" ? "$TENGEN_HOME/workspace" : join(fromHome, "workspace") })}\n`;
+			writeFileSync(path, source);
+			const report = await executeColdHomeMigration(writePendingHomeMigration(plan, bootstrapOptions), {
+				bootstrapOptions,
+				onProgress(event) {
+					if (event.stage !== (kind === "committing" ? "committing" : "rewriting")) return;
+					const staged = join(toHome, ".tengen-migration-staging", sessions);
+					renameSync(staged, `${staged}-saved`);
+					if (kind === "junction") symlinkSync(root, staged, "junction");
+					else {
+						mkdirSync(staged);
+						linkSync(path, join(staged, "original.jsonl"));
+					}
+				},
+			});
+			expect(readFileSync(path, "utf8")).toBe(source);
+			expect(report.status).toBe("failed");
+			expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
+		},
+	);
+
+	it.each(["absolute", "portable", "shard", "portable-shard", "portable-project", "portable-archived"])(
+		"迁移原生分叉副本时父路径和种子一起便携化：%s",
+		async (format) => {
+			const { fromHome, toHome, plan, bootstrapOptions } = homeFixture();
+			const shard = format.endsWith("shard");
+			const project = join("workspace", "demo");
+			const local = format === "portable-project" || format === "portable-archived";
+			const sessions = shard
+				? join("agent", "sessions", encodeShard(join(fromHome, project)))
+				: join(local ? project : "conversation", ".tengen", "sessions");
+			const external = join(fromHome, "..", "external");
+			const externalRoot = join(external, ".tengen", "sessions");
+			mkdirSync(externalRoot, { recursive: true });
+			writeFileSync(
+				join(fromHome, "desktop-config.json"),
+				JSON.stringify({
+					projects: [
+						external,
+						"ssh://server/project",
+						...(format === "portable-project" ? [join(fromHome, project)] : []),
+					],
+					archivedProjects: format === "portable-archived" ? [{ path: "$TENGEN_HOME/workspace/demo" }] : [],
+				}),
+			);
+			const destination = shard ? join("agent", "sessions", "--$TENGEN_HOME-workspace-demo--") : sessions;
+			const rootDir = join(fromHome, sessions);
+			mkdirSync(rootDir, { recursive: true });
+			const parent = resolveConversationFilePath(rootDir, "parent");
+			const path = resolveConversationFilePath(rootDir, "fork");
+			const header = {
+				recordType: "conversation.header",
+				schemaVersion: 2,
+				sessionId: "fork",
+				createdAt: 2,
+				parentEntryId: "question",
+				parentSessionPath: format.startsWith("portable") ? toPortableTengenPath(parent, fromHome) : parent,
+			};
+			const seed = {
+				recordType: "conversation.continuation.seed",
+				schemaVersion: 2,
+				sourceSessionId: "parent",
+				sourceEntryId: "question",
+				reason: "fork",
+				activeLeafId: "question",
+				entries: [
+					{
+						type: "message",
+						id: "question",
+						parentId: null,
+						timestamp: new Date(1).toISOString(),
+						message: { role: "user", content: parent, timestamp: 1 },
+					},
+					{
+						type: "custom",
+						customType: "fixture",
+						id: "private",
+						parentId: "question",
+						timestamp: new Date(2).toISOString(),
+						data: { sourceSessionPath: parent },
+					},
+				],
+				sourceSessionPath: format === "portable-shard" ? header.parentSessionPath : parent,
+			};
+			const seedLine = (sourceSessionPath: string) =>
+				JSON.stringify({ ...seed, sourceSessionPath }).replace('"entries":[', '"entries": [ ');
+			const source = `${JSON.stringify(header)}\n${seedLine(seed.sourceSessionPath)}\r\n`;
+			writeFileSync(
+				parent,
+				`${JSON.stringify({ recordType: "conversation.header", schemaVersion: 2, sessionId: "parent", createdAt: 1 })}\n`,
+			);
+			const expectedParent = toPortableTengenPath(
+				resolveConversationFilePath(join(toHome, destination), "parent"),
+				toHome,
+			);
+			const conflict = `${JSON.stringify({ ...header, sessionId: "conflict" })}\n${JSON.stringify({ ...seed, sourceSessionPath: format === "absolute" ? expectedParent : `${parent}.other` })}\n`;
+			writeFileSync(resolveConversationFilePath(rootDir, "conflict"), conflict);
+			const externalPath = resolveConversationFilePath(externalRoot, "fork");
+			writeFileSync(externalPath, source);
+			writeFileSync(path, source);
+			const report = await executeColdHomeMigration(writePendingHomeMigration(plan, bootstrapOptions), {
+				bootstrapOptions,
+			});
+			expect(report.status).toBe("success");
+			expect(readFileSync(path, "utf8")).toBe(source);
+			expect(readFileSync(externalPath, "utf8")).toBe(source);
+			vi.stubEnv("TENGEN_HOME", toHome);
+			const target = new FileConversationRepository({ rootDir: join(toHome, destination) });
+			try {
+				const document = await target.readDocument("fork");
+				expect(document.identity.parentSessionPath).toBe(target.resolveConversationPath("parent"));
+				expect((await target.readDocument("parent")).identity.sessionId).toBe("parent");
+				expect(document.entries).toEqual(seed.entries);
+				expect
+					.soft(readFileSync(target.resolveConversationPath("fork"), "utf8").split("\n")[1])
+					.toBe(`${seedLine(expectedParent)}\r`);
+				await expect(target.readDocument("conflict")).rejects.toMatchObject({ code: "conversation_corrupt" });
+			} finally {
+				await target.close();
+			}
+		},
+	);
 
 	it("migrates data cold, skips caches, upgrades legacy absolute paths, leaves source intact, and registers optional cleanup", async () => {
 		const sandbox = createTempDir();

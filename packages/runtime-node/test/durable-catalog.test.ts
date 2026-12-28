@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { FileConversationRepository } from "../src/conversation/index.js";
 import {
 	createDurableLoopback,
@@ -281,6 +281,30 @@ it.each([true, false])("中断 JSONL 和队列原样读取；暂停=%s，不按�
 	expect(await nodeRuntimeQueueSidecarStore.read(path)).toEqual(queue);
 	await mixed.catalog.renameSession(path, "renamed");
 	expect(await mixed.catalog.listSessions(cwd)).toContainEqual(expect.objectContaining({ path, name: "renamed" }));
+});
+
+it.each([1, 2, 3])("旧版 v%s 便携路径只认当前项目，不能用其他项目的历史续写", async (version) => {
+	const { mixed, directory, cwd, calls } = await setup();
+	vi.stubEnv("TENGEN_HOME", directory);
+	onTestFinished(() => {
+		vi.unstubAllEnvs();
+	});
+	const path = join(directory, "legacy.jsonl");
+	const source = (project: string) =>
+		`${JSON.stringify({ type: "session", version, id: "old", timestamp: new Date(1).toISOString(), cwd: project })}\n`;
+	await writeFile(path, source("$TENGEN_HOME"));
+	expect(await mixed.catalog.listSessions(cwd)).toContainEqual(expect.objectContaining({ id: "old", path, cwd }));
+	await writeFile(path, source("$TENGEN_HOME/other"));
+	await expect(
+		mixed.migrateLegacy({
+			sourcePath: path,
+			targetRootDir: directory,
+			targetSessionId: "imported",
+			entryNormalizer: (entry) => entry,
+		}),
+	).rejects.toThrow("Conflicting session ownership");
+	expect(await readFile(path, "utf8")).toBe(source("$TENGEN_HOME/other"));
+	expect(calls).toEqual([]);
 });
 
 it("旧版嵌套分支保留活动叶，不可重命名、写入或删除", async () => {

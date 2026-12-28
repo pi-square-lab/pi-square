@@ -1,20 +1,22 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AssistantMessage, Message, UserMessage } from "@tengen/ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FailInterruptedTurnRecoveryPolicy } from "../../../runtime-core/src/kernel/index.js";
 import { CONVERSATION_STORAGE_ERROR_CODES, FileConversationRepository } from "../../src/conversation/index.js";
 
 const temporaryRoots: string[] = [];
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { force: true, recursive: true })));
 });
 
 describe("FileConversationRepository continuation", () => {
-	it("closes the source turn and continues the same turn from compaction plus kept tail", async () => {
+	it.each([false, true])("压缩续接、完成同一轮并冷重开，数据根内=%s", async (portable) => {
 		const { repository, rootDir } = await createRepository();
+		vi.stubEnv("TENGEN_HOME", portable ? rootDir : join(rootDir, "separate-home"));
 		await seedCompactedTurn(repository);
 
 		const transition = await repository.continueConversation({
@@ -48,6 +50,13 @@ describe("FileConversationRepository continuation", () => {
 		expect(new FailInterruptedTurnRecoveryPolicy().plan(source)).toEqual({ status: "ready" });
 
 		const target = await repository.load(transition.sessionId);
+		const [header, seed] = (await readFile(repository.resolveConversationPath(transition.sessionId), "utf8"))
+			.split("\n")
+			.slice(0, 2)
+			.map((line) => JSON.parse(line));
+		expect(seed.sourceSessionPath).toBe(header.parentSessionPath);
+		if (portable) expect(seed.sourceSessionPath).toMatch(/^\$TENGEN_HOME\//);
+		else expect(seed.sourceSessionPath).toBe(transition.sourceSessionPath);
 		expect(target.version).toBe(1);
 		expect(target.events).toEqual([transition.continuedEvent]);
 		expect(target.messages.map(messageText)).toEqual(["summary", "kept", "after"]);
@@ -82,6 +91,46 @@ describe("FileConversationRepository continuation", () => {
 			"after",
 		]);
 		await reopened.close();
+	});
+
+	it("旧版便携头与绝对路径种子只在同一父路径和切点时可读，读取不改源", async () => {
+		const { repository, rootDir } = await createRepository();
+		vi.stubEnv("TENGEN_HOME", rootDir);
+		await seedCompactedTurn(repository);
+		const transition = await repository.continueConversation({
+			sourceSessionId: "source-session",
+			expectedVersion: 6,
+			turnId: "turn-1",
+			snapshotId: "snapshot-1",
+			reason: "memory-rollover",
+			timestamp: 20,
+		});
+		await repository.close();
+		const { sessionId } = transition;
+		const sessionPath = repository.resolveConversationPath(sessionId);
+		const sourceSessionPath = repository.resolveConversationPath("source-session");
+		const [header, seed, ...tail] = (await readFile(sessionPath, "utf8")).split("\n");
+		async function restore(source: string, entry: string) {
+			const raw = [
+				header,
+				JSON.stringify({ ...JSON.parse(seed), sourceSessionPath: source, sourceEntryId: entry }),
+				...tail,
+			].join("\n");
+			await writeFile(sessionPath, raw);
+			const reader = new FileConversationRepository({ rootDir });
+			try {
+				return await reader.readDocument(sessionId);
+			} finally {
+				await reader.close();
+				expect(await readFile(sessionPath, "utf8")).toBe(raw);
+			}
+		}
+		const corrupt = { code: CONVERSATION_STORAGE_ERROR_CODES.CORRUPT };
+		await expect(restore(`${sourceSessionPath}.elsewhere`, "event-5")).rejects.toMatchObject(corrupt);
+		await expect(restore(sourceSessionPath, "event-4")).rejects.toMatchObject(corrupt);
+		await expect(restore(sourceSessionPath, "event-5")).resolves.toMatchObject({
+			identity: { parentSessionPath: sourceSessionPath, parentEntryId: "event-5" },
+		});
 	});
 
 	it("does not create a target file when the source version conflicts", async () => {

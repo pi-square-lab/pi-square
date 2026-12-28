@@ -557,6 +557,7 @@ export async function executeColdHomeMigration(
 		if (stagingIdentity(stagingDir) !== stagingId) throw new Error("target-not-empty");
 		if ((await protectedSource(plan.fromHome, legacy)) || (await mustKeepHome(stagingDir)))
 			throw new Error("managed-storage");
+		portableSummary.verifySessions();
 		await promoteStagingToTarget(stagingDir, plan.toHome, stagingId);
 		stagingId = undefined;
 

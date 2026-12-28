@@ -1,10 +1,16 @@
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { rewriteLegacyHomePathToPortable, toPortableTengenPath } from "@tengen/action-rpc";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import {
+	fromPortableTengenPath,
+	isPortableTengenPath,
+	rewriteLegacyHomePathToPortable,
+	toPortableTengenPath,
+} from "@tengen/action-rpc";
 
 export interface PortableDataMigrationSummary {
 	readonly rewrittenFiles: number;
 	readonly renamedShards: number;
+	verifySessions(): void;
 	readonly pythonVenvWarnings: string[];
 	readonly mcpConfigWarnings: string[];
 }
@@ -171,7 +177,7 @@ function rewriteAutomations(targetHome: string, oldHome: string): number {
 			for (const file of readdirSync(taskDir, { withFileTypes: true })) {
 				if (!file.isFile() || !file.name.endsWith(".jsonl")) continue;
 				const recordPath = join(taskDir, file.name);
-				if (rewriteJsonlFirstLineFields(recordPath, ["sessionPath"], oldHome)) {
+				if (rewriteJsonlPaths(recordPath, ["sessionPath"], oldHome)) {
 					count += 1;
 				}
 			}
@@ -216,7 +222,56 @@ function rewriteBatchProjects(targetHome: string, oldHome: string): number {
 	return count;
 }
 
-function rewriteJsonlFirstLineFields(filePath: string, fields: readonly string[], oldHome: string): boolean {
+// 续接种子可能含大块消息与插件私有数据。只替换顶层路径值，保留其他字段和换行的原字节。
+function replaceSeedPath(line: string, path: string): string {
+	let depth = 0;
+	for (const token of line.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]]/g)) {
+		const value = token[0];
+		if (value === "{" || value === "[") depth++;
+		else if (value === "}" || value === "]") depth--;
+		else if (depth === 1 && JSON.parse(value) === "sourceSessionPath") {
+			const after = token.index + value.length;
+			const match = /^(\s*:\s*)"(?:[^"\\]|\\.)*"/.exec(line.slice(after));
+			if (match) return line.slice(0, after) + match[1] + JSON.stringify(path) + line.slice(after + match[0].length);
+		}
+	}
+	throw new Error("Missing continuation source path");
+}
+
+// 父路径或切点已冲突的文件不能只改头，否则可能把冲突悄悄变成有效的父链。
+function portableContinuation(
+	rest: string,
+	header: Record<string, unknown>,
+	oldHome: string,
+	originalParent: unknown,
+): string | undefined {
+	if (
+		header.recordType !== "conversation.header" ||
+		header.schemaVersion !== 2 ||
+		typeof header.parentSessionPath !== "string" ||
+		typeof header.parentEntryId !== "string"
+	)
+		return rest;
+	const end = rest.indexOf("\n", 1);
+	if (end < 0) return rest;
+	const line = rest.slice(1, end);
+	const seed: unknown = JSON.parse(line);
+	if (!isRecord(seed) || seed.recordType !== "conversation.continuation.seed") return rest;
+	if (
+		seed.schemaVersion !== 2 ||
+		seed.sourceEntryId !== header.parentEntryId ||
+		typeof originalParent !== "string" ||
+		(originalParent !== seed.sourceSessionPath &&
+			fromPortableTengenPath(originalParent, oldHome) !== seed.sourceSessionPath)
+	)
+		return undefined;
+	if (seed.sourceSessionPath === header.parentSessionPath) return rest;
+	return `\n${replaceSeedPath(line, header.parentSessionPath)}${rest.slice(end)}`;
+}
+
+type MovedShard = { from: string; to: string };
+
+function rewriteJsonlPaths(filePath: string, fields: readonly string[], oldHome: string, moved?: MovedShard): boolean {
 	try {
 		const raw = readFileSync(filePath, "utf8");
 		const newlineIdx = raw.indexOf("\n");
@@ -228,43 +283,62 @@ function rewriteJsonlFirstLineFields(filePath: string, fields: readonly string[]
 		let changed = false;
 		const next = { ...parsed };
 		for (const field of fields) {
-			const updated = rewriteString(parsed[field], oldHome);
+			let updated = rewriteString(parsed[field], oldHome);
+			if (field === "parentSessionPath" && moved && updated?.startsWith(moved.from)) {
+				updated = moved.to + updated.slice(moved.from.length);
+			}
 			if (updated !== undefined && updated !== parsed[field]) {
 				next[field] = updated;
 				changed = true;
 			}
 		}
-		if (!changed) return false;
 		const rest = newlineIdx === -1 ? "" : raw.slice(newlineIdx);
-		writeFileSync(filePath, `${JSON.stringify(next)}${rest}`, "utf8");
+		const body = fields.includes("parentSessionPath")
+			? portableContinuation(rest, next, oldHome, parsed.parentSessionPath)
+			: rest;
+		if (body === undefined || (!changed && body === rest)) return false;
+		writeFileSync(filePath, `${changed ? JSON.stringify(next) : firstLine}${body}`, "utf8");
 		return true;
-	} catch {
-		return false;
+	} catch (error) {
+		// 非法 JSON 交由原格式读取器报告；写入失败必须中止迁移，不能发布不完整的副本。
+		if (error instanceof SyntaxError || !fields.includes("parentSessionPath")) return false;
+		throw error;
 	}
 }
 
-function rewriteSessionDirectoryHeaders(dirPath: string, oldHome: string): number {
-	if (!existsSync(dirPath)) return 0;
-	let count = 0;
-	for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
-		if (!entry.isFile() || !entry.name.endsWith(".jsonl")) continue;
-		if (rewriteJsonlFirstLineFields(join(dirPath, entry.name), ["cwd", "parentSessionPath"], oldHome)) {
-			count += 1;
+// 暂存根的上级可以是系统别名；根内的目录联接不能把改写引回原数据。
+function checkSessionDirectory(targetHome: string, dirPath: string) {
+	const expected = join(realpathSync.native(targetHome), relative(targetHome, dirPath));
+	if (realpathSync.native(dirPath) !== expected) throw new Error("Invalid staged session directory");
+}
+
+function checkSessionFiles(
+	targetHome: string,
+	directories: ReadonlySet<string>,
+	visit?: (dir: string, path: string) => void,
+) {
+	for (const dir of directories) {
+		checkSessionDirectory(targetHome, dir);
+		for (const entry of readdirSync(dir, { withFileTypes: true })) {
+			if (!/\.jsonl$/i.test(entry.name)) continue;
+			const path = join(dir, entry.name);
+			const stat = lstatSync(path);
+			if (!stat.isFile() || stat.nlink !== 1) throw new Error("Invalid staged JSONL file");
+			visit?.(dir, path);
 		}
 	}
-	return count;
 }
 
-function renameLegacySessionShards(targetHome: string, oldHome: string): { renamed: number; headersRewritten: number } {
+function renameLegacySessionShards(targetHome: string, oldHome: string, directories: Set<string>) {
+	const moved = new Map<string, MovedShard>();
 	const sessionsRoot = join(targetHome, "agent", "sessions");
-	if (!existsSync(sessionsRoot)) return { renamed: 0, headersRewritten: 0 };
+	if (!existsSync(sessionsRoot)) return moved;
+	checkSessionDirectory(targetHome, sessionsRoot);
 
 	const oldHomePrefix = encodeShardName(resolve(oldHome)).slice(0, -2); // "--C--Users-...-.tengen"
 	const oldHomePrefixLower = oldHomePrefix.toLowerCase();
 	const portablePrefix = "--$TENGEN_HOME";
 
-	let renamed = 0;
-	let headersRewritten = 0;
 	for (const entry of readdirSync(sessionsRoot, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
 		let shardDir = join(sessionsRoot, entry.name);
@@ -276,13 +350,16 @@ function renameLegacySessionShards(targetHome: string, oldHome: string): { renam
 			const nextDir = join(sessionsRoot, nextName);
 			if (nextName !== entry.name && !existsSync(nextDir)) {
 				renameSync(shardDir, nextDir);
+				moved.set(nextDir, {
+					from: `${toPortableTengenPath(shardDir, targetHome)}/`,
+					to: `${toPortableTengenPath(nextDir, targetHome)}/`,
+				});
 				shardDir = nextDir;
-				renamed += 1;
 			}
 		}
-		headersRewritten += rewriteSessionDirectoryHeaders(shardDir, oldHome);
+		directories.add(shardDir);
 	}
-	return { renamed, headersRewritten };
+	return moved;
 }
 
 function detectPythonVenvs(targetHome: string): string[] {
@@ -341,17 +418,32 @@ export function migratePortableDataInHome(targetHome: string, oldHome: string): 
 	rewrittenFiles += rewriteAutomations(targetHome, oldHome);
 	rewrittenFiles += rewriteBatchProjects(targetHome, oldHome);
 
-	const fixedSessionDirs = [
-		join(targetHome, "conversation", ".tengen", "sessions"),
-		join(targetHome, "im-gateway", "conversation", ".tengen", "sessions"),
-		join(targetHome, "knowledges", "processing_records", ".tengen", "sessions"),
-	];
-	for (const dir of fixedSessionDirs) {
-		rewrittenFiles += rewriteSessionDirectoryHeaders(dir, oldHome);
+	const directories = new Set(
+		[
+			join(targetHome, "conversation", ".tengen", "sessions"),
+			join(targetHome, "im-gateway", "conversation", ".tengen", "sessions"),
+			join(targetHome, "knowledges", "processing_records", ".tengen", "sessions"),
+		].filter((dir) => existsSync(dir)),
+	);
+	// 与桌面目录发现一致，兼容已登记和归档项目的存量目录。只遍历已经复制到暂存根的项目。
+	const config = readJsonSafe(join(targetHome, "desktop-config.json"));
+	if (isRecord(config)) {
+		for (const entries of [config.projects, config.archivedProjects]) {
+			if (!Array.isArray(entries)) continue;
+			for (const entry of entries) {
+				const path = isRecord(entry) ? entry.path : entry;
+				if (typeof path !== "string" || !isPortableTengenPath(path)) continue;
+				const project = fromPortableTengenPath(path, targetHome);
+				if (isPortableTengenPath(project)) continue;
+				const dir = join(project, ".tengen", "sessions");
+				if (existsSync(dir)) directories.add(dir);
+			}
+		}
 	}
-
-	const shards = renameLegacySessionShards(targetHome, oldHome);
-	rewrittenFiles += shards.headersRewritten;
+	const moved = renameLegacySessionShards(targetHome, oldHome, directories);
+	checkSessionFiles(targetHome, directories, (dir, path) => {
+		if (rewriteJsonlPaths(path, ["cwd", "parentSessionPath"], oldHome, moved.get(dir))) rewrittenFiles++;
+	});
 
 	// plugins-manifest.json 清理冗余 rootPath
 	const pluginsManifestPath = join(targetHome, "plugins-manifest.json");
@@ -373,12 +465,13 @@ export function migratePortableDataInHome(targetHome: string, oldHome: string): 
 		}
 	}
 
-	// Ensure unused import lint doesn't trigger if toPortableTengenPath is reserved for future checks
-	void toPortableTengenPath;
-
 	return {
 		rewrittenFiles,
-		renamedShards: shards.renamed,
+		renamedShards: moved.size,
+		verifySessions() {
+			// 发布前再检查一次，包括无需重写的原生文件。
+			checkSessionFiles(targetHome, directories);
+		},
 		pythonVenvWarnings: detectPythonVenvs(targetHome),
 		mcpConfigWarnings: detectMcpOldHomeReferences(targetHome, oldHome),
 	};
