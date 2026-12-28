@@ -2,6 +2,7 @@ import { fork } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { observeDurable } from "../durable-diagnostics.js";
 import { createChildInputWriter } from "./host-input.js";
 import type { DurableChild, DurableChildRole, DurableSupervisor, DurableSupervisorOptions } from "./types.js";
 
@@ -122,6 +123,12 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			exited,
 		};
 		let force: NodeJS.Timeout | undefined;
+		function lost() {
+			const unexpected = slot.ready && !lease.signal.aborted && !shutdown.signal.aborted;
+			retire();
+			// Host 失联会级联退休 Worker；只有原始失联计一次，不把主动关闭当作崩溃。
+			if (unexpected) observeDurable({ event: "lost", role, index: binding.index, epoch });
+		}
 		function retire() {
 			if (lease.signal.aborted) return;
 			if (key === "host" && slots.get(key) === slot) {
@@ -136,25 +143,31 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			}
 		}
 		function died() {
-			retire();
+			lost();
 			clearTimeout(force);
 			confirmExit();
 		}
 		const slot = { binding, ready: false, retire };
 		slots.set(key, slot);
 		child.once("exit", died);
-		child.once("disconnect", retire);
+		child.once("disconnect", lost);
 		// spawn 失败没有 exit；已有 PID 时 error 只撤销连接，不证明进程已退出。
-		child.on("error", () => (child.pid === undefined ? died() : retire()));
+		child.on("error", () => (child.pid === undefined ? died() : lost()));
 		const signal = AbortSignal.any([lease.signal, shutdown.signal]);
 		async function connect() {
 			if (provide) await writeInput(role, provide, child.stdin, epoch, signal);
 			signal.throwIfAborted();
 			await options.connect(binding);
 		}
-		await bounded(connect(), timeout, `${role} handshake`, signal);
-		signal.throwIfAborted();
+		try {
+			await bounded(connect(), timeout, `${role} handshake`, signal);
+			signal.throwIfAborted();
+		} catch (error) {
+			if (!shutdown.signal.aborted) observeDurable({ event: "handshake_failed", role, index: binding.index, epoch });
+			throw error;
+		}
 		slot.ready = true;
+		observeDurable({ event: "ready", role, index: binding.index, epoch });
 	}
 
 	async function stopChild(key: SlotKey) {
@@ -194,7 +207,13 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			// 旧单 Worker 合同共用重启预算，多槽则各自退避，避免一槽故障耗尽其他槽的接管额度。
 			const budget = count === 1 ? "host" : kind;
 			const attempts = restarts.get(budget) ?? 0;
-			if (attempts >= maximum) throw new Error("Durable restart circuit open");
+			const role = kind === "host" ? "host" : "worker";
+			const index = kind === "host" ? 0 : kind;
+			if (attempts >= maximum) {
+				observeDurable({ event: "circuit_open", role, index, attempt: attempts });
+				throw new Error("Durable restart circuit open");
+			}
+			observeDurable({ event: "restart", role, index, attempt: attempts + 1 });
 			restarts.set(budget, attempts + 1);
 			const pause = Math.min(backoff * 2 ** attempts, 30_000);
 			await stop(roles);

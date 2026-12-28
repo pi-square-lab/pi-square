@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createAssistantMessage } from "@tengen/ai";
@@ -117,6 +118,7 @@ vi.mock("croner", async (load) => {
 	};
 });
 const external = vi.hoisted(() => ({
+	durableSummaries: [] as unknown[],
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
@@ -266,7 +268,16 @@ vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	recordKnowledgeBaseSnapshot() {},
 	recordKnowledgeBaseProcessingUsage() {},
 }));
-vi.mock("../logger.js", () => ({ getAppLogger: () => ({ debug() {}, info() {}, warn() {}, error() {} }) }));
+vi.mock("../logger.js", () => ({
+	getAppLogger: () => ({
+		debug() {},
+		info(message: string, fields: unknown) {
+			if (message === "Durable control summary") external.durableSummaries.push(fields);
+		},
+		warn() {},
+		error() {},
+	}),
+}));
 vi.mock("../sandbox/capability.js", () => ({
 	assertSandboxAvailableForMode: async () => {
 		external.command?.events.push("probe");
@@ -842,6 +853,7 @@ it("受管 MCP 审批后重核定义，变化时不调用；同名隐藏工具�
 it.each(["续问", "继续队列"])(
 	"受管 MCP 等待审批时取消，迟到的允许不派发，确认后可%s",
 	async (action) => {
+		const records = recoveryDiagnostics();
 		const { open, remote, calls, receipts, recovery } = await mcpFixture(`MCP待审${action}`);
 		const session = await open(true);
 		let notify!: () => void;
@@ -866,6 +878,13 @@ it.each(["续问", "继续队列"])(
 		if (action === "继续队列") await expect(session.runtime.resumeQueue(session.sessionId)).resolves.toBeUndefined();
 		expect((await session.send("next")).status).toBe("completed");
 		expect(receipts).toEqual([receipts[0], receipts[0]]);
+		const cancelled = { version: 1, index: 0, epoch: 1, status: "cancelled" };
+		expect(records.slice(-3)).toEqual([
+			{ ...cancelled, event: "receipt_pending" },
+			{ ...cancelled, event: "receipt_pending" },
+			{ ...cancelled, event: "receipt_confirmed" },
+		]);
+		expect(JSON.stringify(records)).not.toContain(receipts[0]);
 		expect(remote.requests).toEqual([]);
 		expect(calls).toHaveLength(2);
 	},
@@ -1133,6 +1152,8 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		}
 	})();
 	const shared = await import("../runtime.js");
+	const audit = channel("tengen.runtime-node.durable");
+	expect(audit.hasSubscribers).toBe(false);
 	shared.bindSharedRuntimeProject(project!);
 	const runtime = shared.getSharedRuntime();
 	try {
@@ -1205,8 +1226,19 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		expect(calls).toHaveLength(4);
 	} finally {
 		shared.beginSharedRuntimeShutdown();
-		await shared.disposeSharedRuntime();
+		await Promise.all([shared.disposeSharedRuntime(), shared.disposeSharedRuntime()]);
 	}
+	expect(audit.hasSubscribers).toBe(false);
+	expect(external.durableSummaries).toEqual([
+		expect.objectContaining({
+			backend: "durable",
+			appVersion: "1.0.0",
+			version: 1,
+			created: expect.toSatisfy((n: number) => n >= 1),
+			lost: 0,
+		}),
+	]);
+	expect(JSON.stringify(external.durableSummaries)).not.toMatch(/共享|knowledge sample|lookup|session.sqlite|hello/);
 	expect(external.changed.size).toBe(0);
 }, 30000);
 
@@ -2807,7 +2839,19 @@ async function recoveryWindow(choose: Awaited<ReturnType<typeof projectWindow>>[
 	};
 }
 
+function recoveryDiagnostics() {
+	const records: unknown[] = [];
+	const audit = channel("tengen.runtime-node.durable");
+	const listen = (record: unknown) => records.push(record);
+	audit.subscribe(listen);
+	onTestFinished(() => {
+		audit.unsubscribe(listen);
+	});
+	return records;
+}
+
 it("停发后在模型请求中强退，恢复失败仍能查看原记录，其他会话可以继续", async () => {
+	const records = recoveryDiagnostics();
 	const { open, choose, held, calls, cwd } = await projectWindow("text", "unresolved-generation");
 	const first = await open();
 	const { config, sessionPath } = first;
@@ -2839,11 +2883,26 @@ it("停发后在模型请求中强退，恢复失败仍能查看原记录，其�
 	await service.promptInteractiveSession(ok.sessionId, input("continue-sibling"), cwd);
 	expect(calls).toHaveLength(3);
 	expect(calls[2]).not.toContain("unconfirmed-model-call");
+	expect(records).toContainEqual({
+		version: 1,
+		event: "open_blocked",
+		mode: "resume",
+		index: 0,
+		epoch: 1,
+		reason: "failed",
+	});
+	expect(records.at(-1)).toMatchObject({ event: "opened", mode: "resume" });
+	const log = JSON.stringify(records);
+	expect(log).not.toContain(first.sessionId);
+	expect(log).not.toMatch(
+		/unconfirmed-model-call|committed-before-crash|continue-sibling|session.sqlite|isolated|offline|project-unresolved/,
+	);
 }, 30000);
 
 it.each(["worker", "host"] as const)(
 	"停发模式下 %s 异常退出：原队列只在手动恢复后执行，已提交工具不重发",
 	async (role) => {
+		const records = recoveryDiagnostics();
 		const { open, choose, calls, held, tools, output, approvals, cwd } = await projectWindow(
 			"files",
 			`paused-${role}`,
@@ -2877,6 +2936,9 @@ it.each(["worker", "host"] as const)(
 		await expect(resumed.send("stale")).rejects.toThrow();
 		await resumed.runtime.close();
 		const next = await recover();
+		expect(records).toContainEqual({ version: 1, event: "lost", role, index: 0, epoch: 1 });
+		expect(records.at(-1)).toMatchObject({ event: "opened", mode: "resume", queued: 1, paused: true });
+		expect(JSON.stringify(records)).not.toMatch(/pending-across-crash|create-before-stop|notes|result.txt|stop-here/);
 		expect(next.runtime.getQueueState(sessionId)).toMatchObject({
 			paused: true,
 			entries: [{ id: queued.queueItemId, displayText: "pending-across-crash" }],

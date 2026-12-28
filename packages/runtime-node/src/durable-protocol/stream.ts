@@ -55,6 +55,7 @@ export class DurableStream {
 	constructor(
 		private readonly consumer: StreamConsumer,
 		private readonly send: (message: StreamMessage) => void,
+		private readonly dropped: () => void,
 	) {}
 
 	/** 只等已收的当前窗口，不等待后续模型或工具工作。 */
@@ -194,7 +195,10 @@ export class DurableStream {
 			return;
 		}
 		const s = this.active;
-		if (!s || s.token !== frame.streamId) return;
+		if (!s || s.token !== frame.streamId) {
+			if (subscriber && frame.type === "event") this.dropped();
+			return;
+		}
 		if (frame.type === "gap") return this.gap(s, false);
 		if (frame.type === "ack") {
 			if (subscriber || frame.sequence > s.sequence) return this.gap(s, true);
@@ -207,6 +211,7 @@ export class DurableStream {
 		if (!subscriber || frame.sequence > s.sequence + 1 || frame.sequence > s.acked + s.window)
 			return this.gap(s, true);
 		if (frame.sequence <= s.sequence) {
+			this.dropped();
 			if (s.acked) this.send({ type: "ack", streamId: s.token, sequence: s.acked });
 			return;
 		}

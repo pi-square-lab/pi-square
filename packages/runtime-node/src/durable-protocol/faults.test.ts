@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { trusted } from "./fixture.js";
 import { createDurableLoopback, createDurablePeer, type DurableEvent, type DurableTransport } from "./index.js";
@@ -326,7 +327,19 @@ it("同一次响应不能既成功又携带错误，也不能把原始诊断泄�
 	});
 });
 
+function diagnostics() {
+	const audit = channel("tengen.runtime-node.durable");
+	const records: unknown[] = [];
+	const listen = (record: unknown) => records.push(record);
+	audit.subscribe(listen);
+	onTestFinished(() => {
+		audit.unsubscribe(listen);
+	});
+	return records;
+}
+
 it("超时后的同键查询不接收上一交换的迟到回执，不重新执行", async () => {
+	const records = diagnostics();
 	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
 	onTestFinished(() => {
 		vi.useRealTimers();
@@ -361,6 +374,9 @@ it("超时后的同键查询不接收上一交换的迟到回执，不重新执�
 	const replay = worker.request("operation.start", params, { requestId });
 	b.send(stale);
 	expect(await replay).toEqual({ operationId: "op", status: "succeeded", output: "1" });
+	expect(records).toEqual([
+		{ version: 1, event: "reply_dropped", role: "worker", peer: "host", epoch: trusted.epoch },
+	]);
 	expect(count).toBe(1);
 	host.close();
 });
@@ -526,6 +542,7 @@ it("最后一个终态回执丢失且没有后续消息时仍要求快照", asyn
 });
 
 it("错序时停止交付，迟到帧和同序重复被忽略；同名重订阅必须重新取快照", async () => {
+	const records = diagnostics();
 	const [a, b] = createDurableLoopback();
 	let delay = "";
 	let position = 0;
@@ -580,5 +597,12 @@ it("错序时停止交付，迟到帧和同序重复被忽略；同名重订阅�
 	emit("c", "terminal");
 	await delivered.promise;
 	expect(seen).toEqual(["c"]);
+	const source = { version: 1, role: "control", peer: "worker", epoch: trusted.epoch };
+	expect(records).toEqual([
+		{ ...source, event: "stream_gap" },
+		{ ...source, event: "event_dropped" },
+		{ ...source, event: "event_dropped" },
+		{ ...source, event: "event_dropped" },
+	]);
 	control.close();
 });

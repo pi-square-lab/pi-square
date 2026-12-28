@@ -1,4 +1,5 @@
 import { fork, spawn } from "node:child_process";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +18,17 @@ import {
 } from "../src/durable.js";
 import { createChildInputWriter } from "../src/durable-supervisor/host-input.js";
 import { bootstrapSample, childEntry, groupScope, scope } from "./support/durable-child.js";
+
+function diagnostics() {
+	const records: unknown[] = [];
+	const listen = (record: unknown) => records.push(record);
+	const events = channel("tengen.runtime-node.durable");
+	events.subscribe(listen);
+	onTestFinished(() => {
+		events.unsubscribe(listen);
+	});
+	return records;
+}
 
 function temporary() {
 	const directory = mkdtempSync(join(import.meta.dirname, ".supervisor-"));
@@ -228,6 +240,7 @@ it("不同角色不得重复签发相同底层内存的重叠视图", async () =
 });
 
 it("Worker 签发失败只暴露固定错误，不把 Host 输入回退给 Worker", async () => {
+	const records = diagnostics();
 	const { supervisor, peers } = setup("normal", "", {
 		workerInput: async () => {
 			throw new Error("private prompt");
@@ -235,6 +248,8 @@ it("Worker 签发失败只暴露固定错误，不把 Host 输入回退给 Worke
 	});
 	await expect(supervisor.start()).rejects.toThrow(/^Durable Worker input failed$/);
 	expect([...peers.keys()].every(exited)).toBe(true);
+	expect(records).toContainEqual({ version: 1, event: "handshake_failed", role: "worker", index: 0, epoch: 1 });
+	expect(JSON.stringify(records)).not.toMatch(/private prompt|childEntry|\.ts|pid|cwd/);
 });
 
 it.each([0, 65537])("父端拒绝长度 %i，启动回滚且不发布 Worker", async (length) => {
@@ -359,6 +374,7 @@ it("普通调用者及仅有角色环境、没有独立 Host 父 IPC 的进程�
 });
 
 it("Worker 强退后合并同代重启，拒绝并发换 Host；旧 RPC 失效且连续崩溃会熔断", async () => {
+	const records = diagnostics();
 	const { supervisor, peers } = setup("normal", "", { maxRestarts: 1 });
 	await supervisor.start();
 	const host = supervisor.current("host");
@@ -375,6 +391,16 @@ it("Worker 强退后合并同代重启，拒绝并发换 Host；旧 RPC 失效�
 	await expect(open(second)).resolves.toEqual({ sessionId: "s", position: 2 });
 	await crash(second);
 	await expect(supervisor.restart("worker")).rejects.toThrow("circuit open");
+	await supervisor.close();
+	expect(records).toEqual([
+		{ version: 1, event: "ready", role: "host", index: 0, epoch: 1 },
+		{ version: 1, event: "ready", role: "worker", index: 0, epoch: 1 },
+		{ version: 1, event: "lost", role: "worker", index: 0, epoch: 1 },
+		{ version: 1, event: "restart", role: "worker", index: 0, attempt: 1 },
+		{ version: 1, event: "ready", role: "worker", index: 0, epoch: 2 },
+		{ version: 1, event: "lost", role: "worker", index: 0, epoch: 2 },
+		{ version: 1, event: "circuit_open", role: "worker", index: 0, attempt: 1 },
+	]);
 	expect(supervisor.current("worker")).toBeUndefined();
 });
 
@@ -518,6 +544,7 @@ it("父进程硬退出，两个持有活动句柄的子进程均退出并交还�
 			)
 			.toBe("ESRCH");
 	}
-	// 硬退出可能由操作系统直接终止整组进程，不能把 JS 清理钩子当作交锁证据。
+	// Windows 上 PID 消失可早于文件锁释放。只在探针里限时等实际授锁，不以进程消失代替写权证明。
+	lock.exec("PRAGMA busy_timeout = 1000");
 	expect(() => lock.exec("BEGIN IMMEDIATE; ROLLBACK")).not.toThrow();
 }, 15_000);

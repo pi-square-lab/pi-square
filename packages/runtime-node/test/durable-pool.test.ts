@@ -1,3 +1,4 @@
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -41,6 +42,16 @@ function fixture(workerCount = 2, withLease = true, mode = "pool") {
 	});
 	return { group, runtime, signals, cwd, pid, config };
 }
+function captureDiagnostics() {
+	const records: unknown[] = [];
+	const audit = channel("tengen.runtime-node.durable");
+	const listen = (entry: unknown) => records.push(entry);
+	audit.subscribe(listen);
+	onTestFinished(() => {
+		audit.unsubscribe(listen);
+	});
+	return records;
+}
 const exited = ({ child }: DurableChild) => child.exitCode !== null || child.signalCode !== null;
 async function kill({ child }: DurableChild) {
 	const exit = once(child, "exit", { signal: AbortSignal.timeout(10000) });
@@ -56,6 +67,7 @@ it.each([0, 1.2, 9, Number.NaN])("拒绝不受支持的 Worker 数量 %i", (work
 });
 
 it("共享一个 Host，跨槽独立路由：原库排他、强退重开、撤权和退出", async () => {
+	const records = captureDiagnostics();
 	const { group, runtime, signals, cwd, pid, config } = fixture();
 	await group.start();
 	const owner = group.current("host")!;
@@ -75,6 +87,14 @@ it("共享一个 Host，跨槽独立路由：原库排他、强退重开、撤�
 	expect(group.workerStatus().map((w) => w.bindings)).toEqual([1, 1]);
 	await expect(group.backend.createAssembly(config("branch"))).rejects.toThrow("slot unavailable");
 	expect(existsSync(join(cwd, "branch-attach"))).toBe(false);
+	expect(records.at(-1)).toEqual({
+		version: 1,
+		event: "open_blocked",
+		mode: "create",
+		index: slot,
+		epoch: first.epoch,
+		reason: "occupied",
+	});
 	const path = a.sessionPath!;
 	let ready!: () => void;
 	const running = new Promise<void>((resolve) => {
@@ -90,6 +110,14 @@ it("共享一个 Host，跨槽独立路由：原库排他、强退重开、撤�
 	expect((await failure)[0].status).toBe("rejected");
 	expect(group.workerStatus()[slot].ready).toBe(false);
 	await expect(group.backend.createAssembly(config("family", path))).rejects.toThrow("Worker unavailable");
+	expect(records.at(-1)).toEqual({
+		version: 1,
+		event: "open_blocked",
+		mode: "resume",
+		index: slot,
+		epoch: first.epoch,
+		reason: "not_ready",
+	});
 	expect((await b.prompt("still live")).status).toBe("completed");
 	const restart = group.restart("worker", slot);
 	expect(group.restart("worker", slot)).toBe(restart);
@@ -185,11 +213,13 @@ it("IPC 失联不是死亡证明：旧写者持锁时仅保留归属，不重派
 }, 30000);
 
 it("容量按共享 Host 计数，拒绝时不挂接也不转给其他 Worker", async () => {
+	const records = captureDiagnostics();
 	const { group, cwd, config } = fixture();
 	await group.start();
 	const open = (i: number) => group.backend.createAssembly(config(`shared-${i}`));
 	const sessions = await Promise.all(Array.from({ length: 32 }, (_, i) => open(i)));
 	await expect(open(32)).rejects.toThrow("slot unavailable");
+	expect(records.at(-1)).toMatchObject({ event: "open_blocked", mode: "create", reason: "capacity" });
 	expect(existsSync(join(cwd, "shared-32-attach"))).toBe(false);
 	expect(group.workerStatus().reduce((n, item) => n + item.bindings, 0)).toBe(32);
 	await sessions[0].lifecycle.dispose();

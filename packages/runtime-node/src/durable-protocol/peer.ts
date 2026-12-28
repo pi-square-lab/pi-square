@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Value } from "@sinclair/typebox/value";
+import { observeDurable } from "../durable-diagnostics.js";
 import {
 	type DurableApproval,
 	type DurableErrorCode,
@@ -215,10 +216,13 @@ export function createDurablePeer(options: DurablePeerOptions) {
 	// 同一方向不可重放的帧只保留序号水位，不占用普通请求键或回执缓存。
 	let sentData = 0;
 	let receivedData = 0;
+	const report = (event: "stream_gap" | "event_dropped" | "reply_dropped") =>
+		observeDurable({ event, role, peer, epoch });
 	const stream = new DurableStream(
 		{
 			onEvent: options.onEvent,
 			onGap(name) {
+				if (role === "control") report("stream_gap");
 				try {
 					options.onGap?.(name);
 				} catch {
@@ -227,6 +231,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 			},
 		},
 		(message) => send({ ...header, ...message }),
+		() => report("event_dropped"),
 	);
 	const revoke = () => close("revoked");
 	const unlisten = transport.listen(receive, () => close("disconnected"));
@@ -509,13 +514,16 @@ export function createDurablePeer(options: DurablePeerOptions) {
 
 	function receiveReply(frame: ReplyFrame) {
 		const item = pending.get(frame.requestId);
-		if (!item || item.frame.exchange !== frame.exchange) return;
+		if (!item || item.frame.exchange !== frame.exchange) return report("reply_dropped");
 		if (frame.executionId !== item.frame.executionId) return close("invalid");
 		if (frame.type === "response" && !validReply(item.method, item.frame.params, frame.result))
 			return close("invalid");
 		clearTimeout(item.timer);
 		pending.delete(frame.requestId);
-		if (Date.now() >= item.frame.deadline) return item.reject(error("expired"));
+		if (Date.now() >= item.frame.deadline) {
+			report("reply_dropped");
+			return item.reject(error("expired"));
+		}
 		if (frame.type === "failure") {
 			const failure = frame.error;
 			if (!Object.hasOwn(summaries, failure.code) || failure.source !== peer) return item.reject(error("invalid"));

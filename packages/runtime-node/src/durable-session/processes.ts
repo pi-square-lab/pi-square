@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { addAbortListener } from "node:events";
 import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import { observeDurable } from "../durable-diagnostics.js";
 import {
 	createDurablePeer,
 	type DurableApproval,
 	type DurableHandlers,
 	type DurableParams,
+	DurableProtocolError,
 	type DurableTransport,
 } from "../durable-protocol/index.js";
 import {
@@ -122,19 +124,27 @@ export function createDurableProcesses(options: {
 			if (!family) throw new Error("Session slot unavailable");
 			const { storage, index } = route(family);
 			const executor = workers.get(index);
+			const mode = request.sessionPath === undefined ? "create" : "resume";
 			if (
 				!owner ||
 				!executor ||
 				supervisor.current("worker", index)?.epoch !== executor.epoch ||
 				supervisor.current("host")?.epoch !== owner.epoch
-			)
+			) {
+				observeDurable({ event: "open_blocked", mode, index, epoch: executor?.epoch ?? 0, reason: "not_ready" });
 				throw new Error("Worker unavailable");
-			if (
-				sessions.has(family) ||
-				sessions.size >= maxFamilies ||
-				[...sessions.values()].some((binding) => binding.storage === storage)
-			)
+			}
+			const occupied = sessions.has(family) || [...sessions.values()].some((binding) => binding.storage === storage);
+			if (occupied || sessions.size >= maxFamilies) {
+				observeDurable({
+					event: "open_blocked",
+					mode,
+					index,
+					epoch: executor.epoch,
+					reason: occupied ? "occupied" : "capacity",
+				});
 				throw new Error("Session slot unavailable");
+			}
 			const scope = resolveFamily(options.scope, family, options.resolveScope);
 			if (
 				request.executionMode !== "sandbox" ||
@@ -273,6 +283,15 @@ export function createDurableProcesses(options: {
 				if (!current()) throw new Error("Retired session");
 				const assembly = await ports.backend.createAssembly(request);
 				if (!current()) throw new Error("Retired session");
+				const queue = assembly.queueController?.readQueueState();
+				observeDurable({
+					event: "opened",
+					mode,
+					index,
+					epoch,
+					queued: queue?.entries.length ?? 0,
+					paused: queue?.paused ?? false,
+				});
 				let disposed: Promise<void> | undefined;
 				async function dispose() {
 					if (closing) return closing;
@@ -299,6 +318,13 @@ export function createDurableProcesses(options: {
 					},
 				};
 			} catch (error) {
+				observeDurable({
+					event: "open_blocked",
+					mode,
+					index,
+					epoch,
+					reason: error instanceof DurableProtocolError ? error.code : "local",
+				});
 				try {
 					await binding.retire();
 				} catch (failure) {
@@ -342,6 +368,15 @@ export function createDurableProcesses(options: {
 			(acknowledge && (receipt?.operationId !== acknowledge.operationId || receipt.status !== acknowledge.status))
 		)
 			throw new Error("Unverified operation confirmation");
+		if (receipt) {
+			// 受理票据不等同于任务执行成功；只报告核账阶段，不能从诊断反推物理结果。
+			observeDurable({
+				event: acknowledge ? "receipt_confirmed" : "receipt_pending",
+				index: binding.index,
+				epoch: binding.epoch,
+				status: receipt.acceptance ? "accepted" : receipt.status === "cancelled" ? "cancelled" : "other",
+			});
+		}
 		return receipt ?? undefined;
 	}
 	function activeFamilies() {

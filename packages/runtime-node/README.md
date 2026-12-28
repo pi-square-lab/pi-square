@@ -63,6 +63,12 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `terminate()` 是进程组级硬撤权：同步封存全部槽、强制终止子进程，不向已退休的端口发起排空；与 `close()` 共享退出等待。`DurableChild.exited` 仅在收到 `exit` 或派生失败未产生 PID 后结算，IPC 断开时若旧写者尚未退出，会话归属仍保留到退出确认。强退只用于明确需要整组撤销的场景，不是单会话取消。即使退出已确认，也须按原操作身份对账，不能推断外部效果未发生。
 
+### 本进程诊断
+
+可在受信进程内通过 `node:diagnostics_channel` 订阅 `tengen.runtime-node.durable`，结束时取消订阅。只发送[固定 v1 字段](src/durable-diagnostics.ts)，不跨 IPC 汇集，不持久化明细。`ready` 是单个角色握手就绪；`lost` 是就绪后意外失联，不包括主动排空或受 Host 牵连的退休，不代表已退出。`restart` 按实际消耗的重启预算计数，`circuit_open` 为预算耗尽后的拒绝次数。
+
+`opened` / `open_blocked` 区分新建与按路径重开。记录挂接时的队列长度和暂停状态，同库占用为 `occupied`，组满为 `capacity`，`failed` 不推断底层失败原因。`receipt_pending` 是查到待核回执的次数，同一操作可能多次出现；`receipt_confirmed` 只说明已按原键确认。`stream_gap`、`event_dropped` 和 `reply_dropped` 分别表示控制端要求重取快照、忽略旧订阅或重复事件、忽略过期或不匹配的回执。不得用统计值替代实际写锁、退出证明或效果收据。
+
 ### 受管进程组与混合目录
 
 `createDurableProcesses({ scope, host, worker, workerCount?, storageFamily?, hostInput?, workerInput?, resolveScope?, leaseSignal?, interactions? })` 复用上述监督器；父端 `await start()` 后把 `backend` 交给 RuntimeHost。同一组限定一个工作区和主体，所有 Worker 共享一个 Host 和全组 32 个绑定上限。默认只接纳固定族。多族时三端分别以可信 `resolveScope(sessionId)` 解析 `family`、`subject`、`cwd`、`agentId`、`revision`。`serveDurableHost` 的 `attach` 第四个参数和 `serveDurableWorker` 的 `createBackend` 第三个参数是核验后的当前绑定。装配者必须按绑定隔离模型、产品租约及资源，不得跨会话复用可变状态。
