@@ -111,10 +111,17 @@ export function receiptIdentity(
 	target: string,
 	digest: string,
 ) {
-	const { sessionId, agentId, revision, operations } = binding;
 	const taskId = String(task);
-	const operationId = hash(JSON.stringify([sessionId, agentId, operations?.subject, revision, taskId, callId]));
+	const operationId = operationReference(binding, binding.operations?.subject, taskId, callId);
 	return { operationId, taskId, callId, target, digest };
+}
+export function operationReference(
+	{ sessionId, agentId, revision }: Pick<DurableHostBinding, "sessionId" | "agentId" | "revision">,
+	subject: string | undefined,
+	taskId: string,
+	callId: string,
+) {
+	return hash(JSON.stringify([sessionId, agentId, subject, revision, taskId, callId]));
 }
 export function terminal(key: Key, result: Receipt) {
 	return (

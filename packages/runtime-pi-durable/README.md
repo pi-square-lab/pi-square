@@ -28,6 +28,8 @@
 
 ## S6 受管目录与离线读取
 
+`readBoundDurablePendingOperations(directory, sessionId, path, binding, options?)` 读取持锁静止副本，不启动 Harness 或访问外部服务。`binding` 在原 `DurableOfflineBinding` 上额外要求原操作主体 `subject`。按当前支的 Task 归属和结果提交排除已提交项，只返回 `{ count, references }`；`references` 最多 8 个操作 ID 的前 12 位，不能作为操作键使用。未提交不代表未派发，空集合也不是恢复许可。
+
 - `isDurableFamilyReserved(directory, sessionId)` 仅判断该 ID 对应的族位置是否已占用，所有格式新建前均应核对；仅 `ENOENT` 视为未占用，不代表已授权打开。新建独占受信根下不可路由的 `.creating-<key>` 目录，写全主库、锁文件及绑定物理身份的 `reserved.json` 后，确认最终位置未被占用，再以同根原子改名晋级。首次提交后在族内完整暂存、同步并原子发布原格式 `format.json`，再移除预留标记。晋级前强退的暂存目录不参与枚举，但仍占用 ID，不自动接管或删除。首次绑定失败或首次提交中断时，只有列表可跳过已核实、无发布标记的半成品；不删除、不接管、同 ID 不可重建。没有预留凭据的旧半成品不能与损坏目录区分，仍拒绝。
 - `listDurableSessions(directory, { activeFamilyPaths?, ownershipOnly?, signal?, maxBytes?, onUnavailable? })` 仅枚举受管根下格式已发布的族。返回 `SessionHistoryInfo` 加 `familyId`、`familyPath`、`conversationId` 和投影 `revision`。目录名是根 ID 摘要，原 `format.json` 与 `tengen.owner` v1 共同确认物理文件、Conversation 与分支；不新增索引文件或回写旧库。只接受根目录内一个路径分量、不与真实文件冲突的逻辑分支。默认情况下，不认识的 `.pi`、已发布目录损坏、别名、额外无主 Conversation、重复 ID、超前版本、无法核实的父边、无合法所属 Task 的子会话和争写均报错，不交给 Kernel。
 - 仅逐族展示时可显式提供 `onUnavailable({ familyPath, reason })`。`busy`（已有写者）与 `invalid`（归属或内容不可信）只报告，不交付该族。`capacity` 表示超额；若非 `ownershipOnly`，`maxBytes` 在此模式下仅限预览，另按重开时的实际磁盘余量做独立归属核验。核验成功只交付 `revision: 0` 的只读归属摘要；空间仍不足则不交付该族。调用方必须将报告与返回行按 `familyPath` 一起核对，缺失行不是身份可用的证据，无法排除冲突时不能开写、新建、改名或删除。跨族或族内重复身份、路径冲突、取消、根目录错误及回调异常仍会拒绝整个调用。

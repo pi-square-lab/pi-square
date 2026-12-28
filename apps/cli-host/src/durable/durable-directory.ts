@@ -6,6 +6,7 @@ import {
 	listBoundDurableSessions,
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
+	readBoundDurablePendingOperations,
 } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { projectFamily } from "./project-family.js";
@@ -27,6 +28,7 @@ const query = z.strictObject({
 		.optional(),
 	request: z.discriminatedUnion("kind", [
 		z.strictObject({ kind: z.literal("reserved"), id: text }),
+		z.strictObject({ kind: z.literal("pending"), id: text, path: text }),
 		z.strictObject({
 			kind: z.literal("history"),
 			id: text,
@@ -63,6 +65,23 @@ export async function run() {
 		case "reserved":
 			parentPort.postMessage(await isDurableFamilyReserved(directory, request.id));
 			return;
+		case "pending": {
+			if (
+				!project ||
+				(!projectFamily(project, request.id, codingDigest) && !forks?.resolve(request.id, request.path))
+			)
+				throw new Error("Untrusted recovery request");
+			const pending = await readBoundDurablePendingOperations(
+				directory,
+				request.id,
+				request.path,
+				{ ...project, forks },
+				{ signal },
+			);
+			signal.throwIfAborted();
+			parentPort.postMessage(pending);
+			return;
+		}
 		case "history": {
 			if (!allowed(request.id) && !forks?.resolve(request.id, request.path)) throw new Error("Untrusted history");
 			if (request.tail !== undefined) {

@@ -185,6 +185,8 @@
 		"handoffTruncated": "… (truncated)",
 		"handoffUnavailable": "Couldn’t prepare a draft. Check the original session and project permissions.",
 		"managedDirectoryReadOnly": "Some sessions in this project could not be verified. You can view verified history but cannot create or reopen sessions. Close other instances using this project and refresh the session list. If the issue persists, keep the original folder intact and check local diagnostics.",
+		"managedPendingOperations": "Some tool operations need verification",
+		"managedPendingDetail": "Operations with no result committed to this session: {{count}}. Short IDs (up to 8):\n{{references}}\n\nThese operations may have run. Keep the original session and receipts. Compare the history with project changes or the original service records before sending anything again. Closing this notice will not retry or resume anything.",
 		"managedRecoveryBlocked": "This session could not be safely resumed. Check the saved history and verify the last request and any actions before sending anything again.",
 		"managedProjectRejected": "Cannot open the managed session. Check project access, use the sandbox and the original session mode, and make sure an active slot is available.",
 		"selectManagedMcp": "Choose a local MCP tool for this project",

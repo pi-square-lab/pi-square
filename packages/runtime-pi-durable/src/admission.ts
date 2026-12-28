@@ -6,6 +6,7 @@ import {
 	defineDoc,
 	defineDocFamily,
 	type EntryId,
+	type EntryRecord,
 	type HarnessOptions,
 	InboxDoc,
 	LiveDoc,
@@ -233,15 +234,19 @@ export async function admit(
 	return { id, queued: pending, existing: false };
 }
 
-async function committedOperation(tx: Tx, id: ConversationId, key: OperationKey) {
-	const task = await tx.task(Number(key.taskId) as TaskId);
+export async function committedOperation(
+	reader: Pick<Tx, "task"> & { entry(id: EntryId): Promise<EntryRecord | undefined> },
+	id: ConversationId,
+	key: OperationKey,
+) {
+	const task = await reader.task(Number(key.taskId) as TaskId);
 	// 同库各支共用 Task ID 空间；父支的已提交结果不是本支的收据。
 	if (task?.conversationId !== id) throw new Error("Unverified Durable operation owner");
 	if (task.state.status !== "terminal" || task.state.outcome.status !== "completed") return false;
 	const result = task.state.outcome.result;
 	if (!result || typeof result !== "object" || Array.isArray(result) || typeof result.entryId !== "number")
 		return false;
-	const entry = await tx.entry(result.entryId as EntryId);
+	const entry = await reader.entry(result.entryId as EntryId);
 	if (entry && entry.conversationId !== id) throw new Error("Unverified Durable operation owner");
 	const message = entry?.model?.[0];
 	if (entry?.byTaskId !== task.id || message?.role !== "toolResult" || message.toolCallId !== key.callId) return false;

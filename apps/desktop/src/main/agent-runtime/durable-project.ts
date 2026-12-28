@@ -55,6 +55,7 @@ export interface DesktopDurableProject
 		storageFamily?(id: string): string;
 		modeFor?(id: string): "work" | "coding";
 		canFork?(id: string): boolean;
+		reportPending?(id: string, path: string): Promise<void>;
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
 		readonly reasoning?: { readonly levels: readonly string[]; readonly default: string };
@@ -257,15 +258,24 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			await starting;
 			if (!request.sessionPath && destination(request.sessionId!) !== "durable")
 				throw new Error("Invalid Desktop session binding");
-			const assembly = await controller.backend.createAssembly(request).catch((cause: unknown) => {
+			const assembly = await controller.backend.createAssembly(request).catch(async (cause: unknown) => {
 				// 私有协议刻意不传递底层错误；不能把一次挂接失败解释为原操作失败。
 				if (
 					request.sessionPath &&
 					cause instanceof DurableProtocolError &&
 					cause.source === "worker" &&
 					cause.code === "failed"
-				)
+				) {
+					// 失败的挂接已回滚。只读副本检查不能替代原错误，更不能触发再次挂接。
+					if (!remote && request.sessionId && desktop?.reportPending) {
+						try {
+							await desktop.reportPending(request.sessionId, request.sessionPath);
+						} catch {
+							getAppLogger("agent-runtime").warn("Durable pending operation summary unavailable");
+						}
+					}
 					throw new Error(mainT("runtime.managedRecoveryBlocked"), { cause });
+				}
 				throw cause;
 			});
 			if (!resumeOnly && !project.automation) return assembly;

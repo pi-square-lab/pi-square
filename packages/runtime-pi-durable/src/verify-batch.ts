@@ -13,6 +13,21 @@ import { controls } from "./admission.js";
 import { hash, identity, isKey, memo, type OperationKey, object, sourceMemo, terminal } from "./operation.js";
 import type { DurableHostBinding } from "./ports.js";
 
+export async function registeredOperations(storage: Storage, root: ConversationId) {
+	const link = await storage.findDocument(
+		{ scope: { kind: "conversation", conversationId: root }, kind: controls.definition.kind },
+		"current",
+		ctx,
+	);
+	const saved = link && (await storage.document(link.id, "current", ctx));
+	if (!saved || saved.version !== controls.definition.version) blocked();
+	const state = saved.value;
+	if (state.operations !== undefined && state.operation !== undefined) blocked();
+	const keys = state.operations ?? (state.operation ? [state.operation] : []);
+	if (!Array.isArray(keys) || !keys.every(isKey) || new Set(keys.map((k) => k.taskId)).size !== keys.length) blocked();
+	return keys;
+}
+
 function blocked(key?: OperationKey): never {
 	const reason = key ? `operation_unknown:${key.operationId}` : "recovery blocked";
 	throw new Error(`Unverified Durable operation: ${reason}`);
@@ -58,14 +73,7 @@ export async function verifyOperation(
 	if (assistant?.byTaskId !== generation.id || message?.role !== "assistant") blocked();
 	const calls = message.content.filter((c) => c.type === "toolCall");
 	if (calls.length !== ids.length || new Set(calls.map((c) => c.id)).size !== calls.length) blocked();
-	const link = await storage.findDocument(
-		{ scope: { kind: "conversation", conversationId: root }, kind: controls.definition.kind },
-		"current",
-		ctx,
-	);
-	const state = link && (await storage.document(link.id, "current", ctx))?.value;
-	const keys = state?.operations ?? (state?.operation ? [state.operation] : []);
-	if (!Array.isArray(keys) || !keys.every(isKey) || new Set(keys.map((k) => k.taskId)).size !== keys.length) blocked();
+	const keys = await registeredOperations(storage, root);
 	const parked = [];
 	const projections = [];
 	for (const [index, call] of calls.entries()) {

@@ -466,6 +466,16 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				workspace: files && { provision: !resumeOnly && !!files.checkboxChecked, edit, command, commandTempRoot },
 				content,
 				remote: remote && { connect: remote.connect, provision: !!confirmation.checkboxChecked },
+				async showPendingOperations(count, references) {
+					if (window.isDestroyed()) return;
+					await dialog.showMessageBox(window, {
+						type: "warning",
+						message: mainT("runtime.managedPendingOperations"),
+						detail: mainT("runtime.managedPendingDetail", { count, references: references.join("\n") }),
+						buttons: [mainT("runtime.mcpPause")],
+						signal: lease.signal,
+					});
+				},
 				async confirmCancellation(operationId, outcome) {
 					if ((!content && !mcp && !remote && !files && !dynamic) || window.isDestroyed()) return false;
 					const { response } = await dialog.showMessageBox(window, {

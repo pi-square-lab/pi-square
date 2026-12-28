@@ -26,6 +26,7 @@ import {
 	listBoundDurableSessions,
 	listDurableSessions,
 	readBoundDurableHistoryWindow,
+	readBoundDurablePendingOperations,
 	readDurableHistory,
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
@@ -408,6 +409,7 @@ it("子支不能沿用父支操作端口，也不能拿父支已结算任务解�
 	await session.prompt("parent");
 	const fork = await host.forkSession(sessionId, session.readDocument().entries[0].id);
 	await corrupt();
+	const familyPath = session.sessionPath!;
 	await host.disposeSession(sessionId);
 	const open = () =>
 		host.createConversation({
@@ -419,6 +421,16 @@ it("子支不能沿用父支操作端口，也不能拿父支已结算任务解�
 	await expect(open()).rejects.toThrow(/independent resource/);
 	operations.sessionId = "branch";
 	await expect(open()).rejects.toThrow(/operation owner/);
+	const binding = {
+		cwd: directory,
+		agentId: "product",
+		revision: "r1",
+		subject: "user",
+		forks: { resolve: () => ({ familyId: sessionId, familyPath }) },
+	};
+	await expect(readBoundDurablePendingOperations(directory, "branch", fork.path, binding)).rejects.toThrow(
+		/operation owner/,
+	);
 	expect(calls).toHaveLength(2);
 });
 
@@ -592,12 +604,25 @@ it("挂起后强停不等于物理取消，关闭重开必须先对账，不能�
 	await ready;
 	await host.abort(sessionId);
 	expect((await prompt)?.status).toBe("cancelled");
-	const sessionPath = session.sessionPath;
+	const sessionPath = session.sessionPath!;
+	const inspect = (subject = "user") =>
+		readBoundDurablePendingOperations(directory, sessionId, sessionPath, {
+			cwd: directory,
+			agentId: "product",
+			revision: "r1",
+			subject,
+		});
+	await expect(inspect()).rejects.toThrow(/writer/);
 	await host.disposeSession(sessionId);
+	const original = await readFile(sessionPath);
+	await expect(inspect("other")).rejects.toThrow(/operation owner/);
+	const blocked = await inspect();
+	expect(await readFile(sessionPath)).toEqual(original);
 	const reopened = await host.createConversation({ sessionId, cwd: directory, executionMode: "sandbox", sessionPath });
 	await expect(host.continue(sessionId)).rejects.toThrow(/blocked/);
 	const pending = await port.reconcile();
 	expect(pending?.status).toBe("running");
+	expect(blocked).toEqual({ count: 1, references: [pending!.operationId.slice(0, 12)] });
 	await expect(port.reconcile(pending)).rejects.toThrow(/Unverified/);
 	status = "succeeded";
 	const final = await port.reconcile();
@@ -607,6 +632,8 @@ it("挂起后强停不等于物理取消，关闭重开必须先对账，不能�
 	await port.reconcile(final);
 	expect(reopened.readHistory()).toEqual(history);
 	expect(await port.reconcile()).toBeUndefined();
+	await host.disposeSession(sessionId);
+	await expect(inspect()).resolves.toEqual({ count: 0, references: [] });
 	expect({ starts, cancels, models: run.calls.length }).toEqual({ starts: 1, cancels: 1, models: 1 });
 });
 

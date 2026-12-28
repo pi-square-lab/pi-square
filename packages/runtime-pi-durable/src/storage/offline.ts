@@ -6,9 +6,12 @@ import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/p
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import type { HistoryEntry, PromptAttachmentRef, SessionHistoryInfo } from "@tengen/runtime-core";
 import { type ConversationDocument, iterateConversationHistory } from "@tengen/runtime-core/conversation";
+import { committedOperation } from "../admission.js";
 import { type DurableForkDirectory, verifyForks } from "../fork.js";
+import { operationReference } from "../operation.js";
 import { type ProjectionPage, submissions } from "../projection.js";
 import { restoreProjection } from "../recovery.js";
+import { registeredOperations } from "../verify-batch.js";
 import {
 	type CopyOptions,
 	checkBranchPath,
@@ -397,6 +400,63 @@ async function listSessions(
 	return sessions.sort(byLatest);
 }
 
+function historyRoute(directory: string, id: string, path: string, forks?: ForkResolver) {
+	const branch = forks?.resolve(id, path);
+	if (branch && (branch.familyId === id || branch.familyPath === path)) throw new Error("Missing Durable fork");
+	const key = familyKey(branch?.familyId ?? id);
+	const physicalPath = familyPath(directory, key);
+	if (physicalPath !== (branch?.familyPath ?? path)) throw new Error("Unowned Durable session path");
+	return { key, physicalPath, branch };
+}
+
+/** 只报告 Pi 尚未提交的操作引用。没有 Host 租约，不能据此推断外部操作是否成功或可重试。 */
+export async function readBoundDurablePendingOperations(
+	directory: string,
+	sessionId: string,
+	path: string,
+	binding: DurableOfflineBinding & { readonly subject: string },
+	options: CopyOptions = {},
+) {
+	const { cwd, agentId, revision, forks } = captureBinding(binding);
+	const { subject } = binding;
+	if (!subject?.trim()) throw new Error("Missing Durable operation subject");
+	const { key, physicalPath, branch } = historyRoute(directory, sessionId, path, forks);
+	return readFamily(directory, key, options, async (copy) => {
+		const storage = await openNodeSqliteStorage(copy);
+		try {
+			const verified = await verifyForks(storage, sessionId, branch ? path : undefined);
+			const source = await verifiedDirectory(verified, physicalPath);
+			if (
+				source.cwd !== cwd ||
+				source.agentId !== agentId ||
+				verified.source?.revision !== revision ||
+				source.sessionId !== (branch?.familyId ?? sessionId) ||
+				!source.sessions.some(
+					(row) => row.sessionId === sessionId && row.path === path && row.id === verified.selected,
+				)
+			)
+				throw new Error("Durable binding mismatch");
+			const reader: Parameters<typeof committedOperation>[0] = {
+				task: (id) => storage.task(id, ctx),
+				entry: async (id) => (await storage.entry(id, ctx))?.entry,
+			};
+			const references: string[] = [];
+			let count = 0;
+			for (const op of await registeredOperations(storage, verified.selected)) {
+				options.signal?.throwIfAborted();
+				if (op.operationId !== operationReference({ sessionId, agentId, revision }, subject, op.taskId, op.callId))
+					throw new Error("Unverified Durable operation owner");
+				if (await committedOperation(reader, verified.selected, op)) continue;
+				count++;
+				if (references.length < 8) references.push(op.operationId.slice(0, 12));
+			}
+			return { count, references };
+		} finally {
+			await storage.close(ctx);
+		}
+	});
+}
+
 async function readPages(
 	directory: string,
 	id: string,
@@ -405,11 +465,7 @@ async function readPages(
 	onPage: ProjectionPage,
 	binding?: DurableOfflineBinding,
 ) {
-	const branch = (binding ? binding.forks : options.forks)?.resolve(id, path);
-	if (branch && (branch.familyId === id || branch.familyPath === path)) throw new Error("Missing Durable fork");
-	const key = familyKey(branch?.familyId ?? id);
-	const physicalPath = familyPath(directory, key);
-	if (physicalPath !== (branch?.familyPath ?? path)) throw new Error("Unowned Durable session path");
+	const { key, physicalPath } = historyRoute(directory, id, path, binding ? binding.forks : options.forks);
 	const [selected] = await readFamily(directory, key, options, (copy) =>
 		inspectSnapshot(copy, physicalPath, { signal: options.signal, selection: { id, path, onPage }, binding }),
 	);

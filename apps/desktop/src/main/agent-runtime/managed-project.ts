@@ -84,6 +84,7 @@ export function createManagedDesktopProject(
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
 			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
 			confirmCancellation?(operationId: string, command?: "completed" | "failed"): Promise<boolean>;
+			showPendingOperations?(count: number, references: readonly string[]): Promise<void>;
 		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
 		interactiveSkills?: (
@@ -307,6 +308,19 @@ export function createManagedDesktopProject(
 					storageFamily: binding.storageFamily,
 					modeFor: binding.modeFor,
 					canFork: binding.canFork,
+					reportPending:
+						desktopText.projectFamilies && desktopText.showPendingOperations
+							? async (id, path) => {
+									desktopText.verify();
+									const { count, references } = await read<{ count: number; references: string[] }>(
+										{ kind: "pending", id, path },
+										id,
+									);
+									desktopText.verify();
+									if (count && canAccessDurable(id))
+										await desktopText.showPendingOperations?.(count, references);
+								}
+							: undefined,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
 					reasoning: binding.reasoning,

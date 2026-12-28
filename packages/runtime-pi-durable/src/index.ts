@@ -25,6 +25,7 @@ export {
 	listDurableSessions,
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
+	readBoundDurablePendingOperations,
 	readDurableHistory,
 	readDurableHistoryWindow,
 } from "./storage/offline.js";

@@ -119,6 +119,7 @@ vi.mock("croner", async (load) => {
 });
 const external = vi.hoisted(() => ({
 	durableSummaries: [] as unknown[],
+	pendingOperations: [] as string[],
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
@@ -170,6 +171,10 @@ vi.mock("electron", () => ({
 				checkboxChecked?: boolean;
 			},
 		) => {
+			if (options.message === "runtime.managedPendingOperations") {
+				external.pendingOperations.push(options.detail);
+				return { response: 0 };
+			}
 			if (options.checkboxLabel === "runtime.projectCompression") {
 				expect(options.checkboxChecked).toBe(true);
 				expect(options.detail).toContain("runtime.projectCompressionScope");
@@ -1333,6 +1338,7 @@ async function projectWindow(
 		external.connected = undefined;
 		external.beforeOperation = undefined;
 		external.command = undefined;
+		external.pendingOperations.length = 0;
 		external.confirm = 1;
 	});
 	let connectedProvision = true;
@@ -1931,8 +1937,14 @@ it.each(["审批中", "已派发"])(
 			expect(await stop).toMatchObject([{ status: "rejected" }]);
 			expect(await pending).toMatchObject([{ status: "rejected" }]);
 			await session.runtime.close();
-			await expect(open(session.sessionPath)).rejects.toThrow();
+			await expect(open(session.sessionPath)).rejects.toThrow("managedRecoveryBlocked");
+			expect(external.pendingOperations).toHaveLength(1);
+			expect(external.pendingOperations[0]).toMatch(
+				/runtime.managedPendingDetail .*"count":1.*"references":"[a-f0-9]{12}"/,
+			);
+			expect(external.pendingOperations[0]).not.toMatch(/sample|mcp_docs_lookup|[a-f0-9]{64}|user-stop/);
 			expect(remote.requests).toHaveLength(1);
+			expect(calls).toHaveLength(1);
 		}
 	},
 	30000,
@@ -3048,6 +3060,7 @@ it("停发后在模型请求中强退，恢复失败仍能查看原记录，其�
 	const enter = (path: string) =>
 		service.createSession({ ...config, sessionPath: path }, "conversation", "interactive");
 	await expect(enter(sessionPath)).rejects.toThrow("managedRecoveryBlocked");
+	expect(external.pendingOperations).toEqual([]);
 	expect(await read()).toEqual(before);
 	expect(calls).toHaveLength(2);
 	const ok = await enter(other.sessionPath);
