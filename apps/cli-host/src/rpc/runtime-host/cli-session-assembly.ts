@@ -354,6 +354,7 @@ export async function createCliSessionAssembly(
 				runtime!.refreshExtensionTools(extensionsResult.extensions);
 			},
 		});
+		// 受控 RPC 的 prompt 也能执行扩展命令；会话替换须在分配 ID 或生成分叉前拒绝。
 		const extensionCommandActions = createCodingAgentRuntimeExtensionCommandActions({
 			waitForIdle: () => activeSessionHost.waitForIdle(),
 			newSession: (newSessionOptions) => activeSessionHost.newSession(newSessionOptions),
@@ -368,7 +369,16 @@ export async function createCliSessionAssembly(
 			switchSession: (targetPath) => activeSessionHost.switchSession(targetPath),
 			reload: () => activeSessionHost.runActiveSessionMutation(() => resourceReloadHost.reload()),
 		});
-		extensionSessionHost.bindCommandContext(extensionCommandActions);
+		extensionSessionHost.bindCommandContext(
+			options.mixed
+				? {
+						...extensionCommandActions,
+						newSession: rejectControlledCommand,
+						switchSession: rejectControlledCommand,
+						fork: rejectControlledCommand,
+					}
+				: extensionCommandActions,
+		);
 		const sessionHost = new CliCodingAgentProcessSessionHost({
 			runtime,
 			runtimeHost,
@@ -445,6 +455,10 @@ async function createCliWorkerAssembly(
 	} catch (error) {
 		return rollback.rollback(error, CLI_RUNTIME_HOST_STARTUP_FAILURE);
 	}
+}
+
+export async function rejectControlledCommand(): Promise<never> {
+	throw new Error("Unsupported controlled CLI command");
 }
 
 function toRuntimeHostSessionConfig(

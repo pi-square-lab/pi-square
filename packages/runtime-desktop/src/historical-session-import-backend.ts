@@ -1,6 +1,7 @@
 // Imports historical session data before handing ownership to the production Runtime.
 import { dirname, resolve } from "node:path";
 import {
+	type CodingAgentHistoricalSessionMigrationHost,
 	type CodingAgentHistoricalSessionMigrationIncompatible,
 	migrateCodingAgentHistoricalSession,
 } from "@tengen/coding-agent/historical-sessions";
@@ -25,13 +26,17 @@ export class DesktopHistoricalSessionImportError extends Error {
  * Repeated imports of unchanged data reuse the same target, so callers can treat the result
  * as the session's canonical path.
  */
-export async function importDesktopHistoricalSession(request: RuntimeSessionPathResolveRequest): Promise<string> {
+export async function importDesktopHistoricalSession(
+	request: RuntimeSessionPathResolveRequest,
+	migrate?: CodingAgentHistoricalSessionMigrationHost["migrate"],
+): Promise<string> {
 	const sourcePath = request.sessionPath.trim();
 	if (!sourcePath) throw new Error("Historical session import requires a source path");
+	const host = createDesktopHistoricalSessionHost();
 	const migration = await migrateCodingAgentHistoricalSession(
 		sourcePath,
 		resolveTargetRootDir(sourcePath, request.sessionDir),
-		createDesktopHistoricalSessionHost(),
+		migrate ? { ...host, migrate } : host,
 	);
 	if (migration.kind === "session-incompatible") {
 		throw new DesktopHistoricalSessionImportError(migration);

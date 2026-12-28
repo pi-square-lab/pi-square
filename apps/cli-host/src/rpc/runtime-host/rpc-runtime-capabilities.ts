@@ -14,6 +14,7 @@ import {
 	CLI_RUNTIME_HOST_STARTUP_FAILURE,
 	type CliSessionAssembly,
 	type CliWorkerAssembly,
+	rejectControlledCommand,
 } from "./cli-session-assembly.js";
 
 // 没有真实压缩状态和执行观察端口，不伪造 get_state，也不提供本机文件写入或跨族切换。
@@ -150,9 +151,9 @@ class CliRpcRuntimeHostCapabilities implements RpcSessionCapabilities {
 					: { ...adapter.state, readState: async () => unavailable() };
 			this.session = {
 				...adapter.session,
-				newSession: async () => unavailable(),
-				switchSession: async () => unavailable(),
-				fork: async () => unavailable(),
+				newSession: rejectControlledCommand,
+				switchSession: rejectControlledCommand,
+				fork: rejectControlledCommand,
 				readForkMessages: unavailable,
 				exportHtml: async () => unavailable(),
 			};

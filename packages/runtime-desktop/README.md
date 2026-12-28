@@ -27,3 +27,5 @@ Session 关闭时由 Coding Agent 生命周期通过该 Port 释放，但具体 
 `DesktopRuntimeBackendPool` 按工作区 scope 复用 Composition，MCP Source 按 MCP scope 共享；这些 key 不再决定
 Agent Instance 身份。每个活动 Conversation Session 都经标准 Backend 创建独立 Instance，关闭只释放自己的实例，
 恢复使用新的运行身份，允许同一工作区内的新旧 Definition revision 共存。
+
+`importDesktopHistoricalSession` 在普通目录沿用原 Legacy 导入器；受管混合目录在路径合并前传入该目录的 `migrateLegacy`，使主目标与恢复目标分别通过跨格式预留。原源锁、V2 种子比对和已有会话复用保持不变。

@@ -10,6 +10,7 @@ import {
 	type SessionConfig,
 	type SessionHistoryInfo,
 } from "@tengen/runtime-core";
+import { importDesktopHistoricalSession } from "@tengen/runtime-desktop";
 import type {
 	createDurableProcesses,
 	createMixedSessionDirectory,
@@ -424,10 +425,27 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			};
 			return backend;
 		},
-		resolveSessionPath: async (request) =>
-			(await lookup(request.sessionPath))
-				? request.sessionPath
-				: (base.resolveSessionPath?.(request) ?? request.sessionPath),
+		async resolveSessionPath(request) {
+			const { sessionPath, sessionDir } = request;
+			if (await lookup(sessionPath)) return sessionPath;
+			if (inRoot(directory, sessionPath)) {
+				// 不能先走普通导入再核对：RuntimeHost 在创建后端前就会按目标路径复用会话。
+				if (!(await mixed.catalog.ownsSession(sessionPath))) throw new Error("Unowned Desktop session path");
+				if (/\.conversation\.jsonl$/i.test(sessionPath)) return sessionPath;
+				return importDesktopHistoricalSession(request, mixed.migrateLegacy);
+			}
+			// 旧源和发布目录都可能经外部目录联接指回本项目。其他项目首次导入时目标根可以尚不存在。
+			const target = resolve(sessionDir ?? dirname(sessionPath));
+			for (const path of [sessionPath, target]) {
+				if (inRoot(directory, path)) throw new Error("Invalid Desktop session directory");
+				const physical = await realpath(path).catch((error: NodeJS.ErrnoException) => {
+					if (error.code !== "ENOENT") throw error;
+					return undefined;
+				});
+				if (physical && inRoot(directory, physical)) throw new Error("Invalid Desktop session directory");
+			}
+			return base.resolveSessionPath?.(request) ?? sessionPath;
+		},
 		sessionCatalog: {
 			ownsSession: (path) => combined.ownsSession(path),
 			listProjects: () => combined.listProjects(),

@@ -14,6 +14,10 @@ import {
 	FileConversationRuntimeSessionFileHistoryReader,
 } from "../conversation/file-conversation-session-services.js";
 import { readLegacySessionDocument } from "../conversation/legacy-session-document-reader.js";
+import {
+	type LegacySessionMigrationOptions,
+	migrateLegacySessionToV2,
+} from "../conversation/legacy-session-migration.js";
 import { checkHistoryTail } from "./history-tail.js";
 import { ownershipRow } from "./ownership.js";
 
@@ -101,7 +105,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		const stale = () => version !== group.version;
 		if ((await realpath(directory)) !== directory) throw new Error("Aliased session directory");
 		const rows = new Map<string, Owner>();
-		const ids = new Set<string>();
+		const ids = new Map<string, Owner>();
 		function add(owner: Owner) {
 			const { id, path } = owner.row;
 			const key = canonical(path);
@@ -114,7 +118,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 					/\.jsonl$/i.test(path))
 			)
 				throw new Error("Untrusted Durable family");
-			ids.add(id);
+			ids.set(id, owner);
 			rows.set(key, owner);
 		}
 		const files = await readdir(directory, { withFileTypes: true });
@@ -254,44 +258,75 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			return { readHistory: true, resume: kind !== "legacy", rename: kind === "kernel", delete: kind === "kernel" };
 		},
 	};
+	function requireSessionId(id: string | undefined): asserts id is string {
+		if (!id?.trim() || id.trim() !== id) throw new Error("Invalid session root or ID");
+	}
+	// 新建与旧格式导入必须争用同一公开身份。远端派发失败不代表写者没有发布；
+	// 本地导入则等原子发布器完成后才返回，校验失败或目标冲突都可释放预留。
+	async function admit<T>(
+		id: string,
+		sourcePath: string | undefined,
+		publish: () => Promise<T>,
+		validate?: () => void,
+	) {
+		if ((await realpath(directory)) !== directory) throw new Error("Invalid session root or ID");
+		const key = createHash("sha256").update(JSON.stringify(id)).digest("hex");
+		const path = join(directory, `.session-admission-${key}`);
+		await mkdir(path, { mode: 0o700 });
+		let uncertain = false;
+		try {
+			const { ids, owner, requireComplete } = await scan();
+			requireComplete();
+			const existing = ids.get(id);
+			if (sourcePath !== undefined && owner(sourcePath).kind !== "legacy") throw new Error("Invalid legacy source");
+			if (
+				(existing && (sourcePath === undefined || existing.kind !== "kernel")) ||
+				(await options.isDurableFamilyReserved(directory, id))
+			)
+				throw new Error("Session identity unavailable");
+			requireComplete();
+			validate?.();
+			uncertain = sourcePath === undefined;
+			const result = await publish();
+			uncertain = false;
+			return result;
+		} finally {
+			if (!uncertain)
+				await rmdir(path).catch(() => {
+					// 清理失败不能丢弃已交付的唯一会话句柄。
+					console.warn("Session creation reservation retained");
+				});
+		}
+	}
+	async function migrateLegacy(input: LegacySessionMigrationOptions & { readonly targetSessionId: string }) {
+		const migration = { ...input };
+		requireSessionId(migration.targetSessionId);
+		if (migration.targetRootDir !== directory || !migration.sourcePath) throw new Error("Session binding mismatch");
+		return admit(migration.targetSessionId, migration.sourcePath, () => migrateLegacySessionToV2(migration));
+	}
 	const backend: RuntimeHostSessionBackend = {
 		async createAssembly(request) {
 			if (request.cwd !== cwd || (request.sessionDir !== undefined && request.sessionDir !== directory))
 				throw new Error("Session binding mismatch");
 			if (request.sessionPath === undefined) {
 				const id = request.sessionId;
-				if (!id?.trim() || id.trim() !== id) throw new Error("Invalid session root or ID");
+				requireSessionId(id);
 				const destination = typeof newSessions === "function" ? newSessions(id) : newSessions;
-				if ((await realpath(directory)) !== directory) throw new Error("Invalid session root or ID");
-				// 在 RPC 前按公开身份原子预留。父进程死亡不能证明 Worker 未开始发布，
-				// 因此只在确定没有派发、或已取得成功回执时解除预留。它不指示存储归属。
-				const key = createHash("sha256").update(JSON.stringify(request.sessionId)).digest("hex");
-				const path = join(directory, `.session-admission-${key}`);
-				await mkdir(path, { mode: 0o700 });
-				let uncertain = false;
-				try {
-					const { ids, requireComplete } = await scan();
-					requireComplete();
-					if (ids.has(id) || (await options.isDurableFamilyReserved(directory, id)))
-						throw new Error("Session identity unavailable");
-					if (typeof newSessions === "function" && newSessions(id) !== destination)
-						throw new Error("Session route changed");
-					if (destination !== "kernel" && destination !== "durable") throw new Error("Unsupported session route");
-					if (destination === "durable" && !permitted(id)) throw new Error("Worker binding unavailable");
-					requireComplete();
-					uncertain = true;
-					const session = await options[destination].createAssembly(
-						destination === "durable" ? { ...request, sessionDir: directory } : request,
-					);
-					uncertain = false;
-					return session;
-				} finally {
-					if (!uncertain)
-						await rmdir(path).catch(() => {
-							// 创建回执可能已交付，不能因清理失败丢弃唯一可关闭的会话句柄。
-							console.warn("Session creation reservation retained");
-						});
-				}
+				return admit(
+					id,
+					undefined,
+					() =>
+						options[destination].createAssembly(
+							destination === "durable" ? { ...request, sessionDir: directory } : request,
+						),
+					() => {
+						if (typeof newSessions === "function" && newSessions(id) !== destination)
+							throw new Error("Session route changed");
+						if (destination !== "kernel" && destination !== "durable")
+							throw new Error("Unsupported session route");
+						if (destination === "durable" && !permitted(id)) throw new Error("Worker binding unavailable");
+					},
+				);
 			}
 			const route = (await scanPath(request.sessionPath)).owner(request.sessionPath);
 			if (
@@ -348,6 +383,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		access,
 		readHistory,
 		resolveDurable,
+		migrateLegacy,
 		isOwnershipComplete: async () => (await inspect()).complete(),
 	};
 }

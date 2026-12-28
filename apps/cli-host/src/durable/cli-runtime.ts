@@ -229,6 +229,7 @@ async function launch(
 					: undefined,
 				imText,
 				resolveDurable: mixed.resolveDurable,
+				migrateLegacy: mixed.migrateLegacy,
 				bind(backend: RuntimeHostSessionBackend) {
 					if (kernel) throw new Error("CLI Kernel already bound");
 					kernel = backend;

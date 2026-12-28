@@ -1,12 +1,17 @@
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model } from "@tengen/ai";
 import type { CodingAgentSandboxAuthorizationDecision } from "@tengen/coding-agent/function-extensions";
 import { CODING_AGENT_PERMISSION_MODE_SET } from "@tengen/coding-agent/session-extensions";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import {
+	createDesktopHistoricalSessionFormat,
+	createDesktopHistoricalSessionPathResolver,
+	DesktopRuntimeBackendPool,
+} from "@tengen/runtime-desktop";
+import { FileConversationRepository, resolveConversationFilePath } from "@tengen/runtime-node/conversation";
 import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
+import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
 import type { WebContents } from "electron";
 import { expect, it, onTestFinished } from "vitest";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
@@ -94,6 +99,7 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 	await mkdir(join(cwd, ".git"));
 	let revoked = initiallyRevoked;
 	let damaged = false;
+	const reserved = new Set<string>();
 	const scope = { family: "family", subject: "sandbox", revision: "v1", agentId: "agent", cwd };
 	const resolveScope = (family: string) =>
 		["family", "shared-0", "shared-1"].includes(family) ? { ...scope, family } : undefined;
@@ -104,6 +110,9 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 	let processes!: ReturnType<typeof createDurableProcesses>;
 	const runtime = new DesktopRuntimeHost({
 		createSessionBackend: kernel,
+		resolveSessionPath: createDesktopHistoricalSessionPathResolver(
+			createDesktopHistoricalSessionFormat().sessionCatalog,
+		),
 		sessionAccessResolver: {
 			async resolve(path) {
 				if (path.endsWith(".jsonl")) return { readHistory: true, resume: true, rename: true, delete: true };
@@ -133,11 +142,11 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 					options.onUnavailable?.({ familyPath: join(directory, "bad.pi", "session.sqlite"), reason: "invalid" });
 				return [];
 			},
-			isDurableFamilyReserved: async () => {
+			isDurableFamilyReserved: async (_, id) => {
 				change?.("reservation", () => {
 					revoked = true;
 				});
-				return false;
+				return reserved.has(id);
 			},
 			readDurable: async () => {
 				throw new Error("Unexpected offline read");
@@ -168,6 +177,7 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 		cwd,
 		directory,
 		config,
+		reserved,
 		processes,
 		revoke() {
 			revoked = true;
@@ -208,6 +218,76 @@ it("混合目录不完整时保留原生及旧版 JSONL 读取，完整时沿用
 			delete: false,
 		});
 });
+
+it.each(["source", "target"])("受管历史拒绝目录别名绕过预留：%s", async (alias) => {
+	const { runtime, cwd, directory, reserved } = await setup();
+	const link = join(cwd, "alias");
+	await symlink(directory, link, "junction");
+	const sessionPath = join(alias === "source" ? link : cwd, "old.jsonl");
+	const source = JSON.stringify({ type: "session", version: 3, id: "old", timestamp: new Date(1).toISOString(), cwd });
+	await writeFile(sessionPath, source);
+	const host = createNodeLegacySessionHost({ defaultCwd: cwd, sessionsDirectory: directory });
+	reserved.add(
+		`legacy-import-${host.digest([await host.canonicalize(sessionPath), await host.readBytes(sessionPath)])}`,
+	);
+	const files = await readdir(directory);
+	await expect(
+		runtime.createSession({
+			cwd,
+			sessionPath,
+			sessionDir: alias === "target" ? link : undefined,
+			agentDir: join(cwd, "agent"),
+		}),
+	).rejects.toThrow("Invalid Desktop session directory");
+	expect(await readdir(directory)).toEqual(files);
+	expect(await readFile(sessionPath, "utf8")).toBe(source);
+});
+
+it("旧记录的恢复目标也要核对预留，释放后可复用、续问并按原格式分叉", async () => {
+	const { runtime, directory, cwd, config, reserved, processes } = await setup();
+	const sessionPath = join(directory, "history.jsonl");
+	const timestamp = new Date(1).toISOString();
+	const source = [
+		{ type: "session", version: 3, id: "legacy", timestamp, cwd },
+		{
+			type: "message",
+			id: "first",
+			parentId: null,
+			timestamp,
+			message: { role: "user", content: "previous", timestamp: 1 },
+		},
+	]
+		.map((item) => JSON.stringify(item))
+		.join("\n");
+	await writeFile(sessionPath, source);
+	const host = createNodeLegacySessionHost({ defaultCwd: cwd, sessionsDirectory: directory });
+	const primary = `legacy-import-${host.digest([await host.canonicalize(sessionPath), await host.readBytes(sessionPath)])}`;
+	const repo = new FileConversationRepository({ rootDir: directory });
+	await repo.create({ sessionId: primary, createdAt: 2, cwd });
+	await repo.close();
+	const primaryPath = resolveConversationFilePath(directory, primary);
+	const before = await readFile(primaryPath, "utf8");
+	const recovery = `${primary}-recovery`;
+	const target = resolveConversationFilePath(directory, recovery);
+	const open = () => runtime.createConversation({ ...config, sessionPath, agentDir: join(cwd, "agent") });
+	reserved.add(recovery);
+	await expect(open()).rejects.toThrow("identity unavailable");
+	await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
+	reserved.clear();
+	const old = await open();
+	expect(old.sessionPath).toBe(target);
+	await old.prompt("follow-up");
+	expect((await open()).sessionId).toBe(old.sessionId);
+	const { path } = await old.forkSession("first");
+	expect(path).toMatch(/\.conversation\.jsonl$/);
+	const fork = await runtime.createConversation({ ...config, sessionPath: path, agentDir: join(cwd, "agent") });
+	expect(JSON.stringify(fork.readHistory())).toContain("previous");
+	expect(JSON.stringify(fork.readHistory())).not.toContain("follow-up");
+	expect(JSON.stringify(old.readHistory())).toContain("old route");
+	expect(await readFile(primaryPath, "utf8")).toBe(before);
+	expect(await readFile(sessionPath, "utf8")).toBe(source);
+	expect(processes.current("worker")).toBeUndefined();
+}, 15000);
 
 it("普通请求与同名受管重入不可换路或跳过 Agent 校验", async () => {
 	const { runtime, config, restore, processes } = await setup(undefined, true);

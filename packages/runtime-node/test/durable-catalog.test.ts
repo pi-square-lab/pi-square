@@ -204,6 +204,65 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 	expect(calls).toEqual(["kernel"]);
 });
 
+it("历史导入与新建争用同一身份，未发布时拒绝另一宿主，发布后只复用原目标", async () => {
+	const { options, mixed, directory, cwd, request, calls, row } = await setup();
+	const sourcePath = join(directory, "source.jsonl");
+	const source = JSON.stringify({
+		type: "session",
+		version: 3,
+		id: "original",
+		timestamp: new Date(1).toISOString(),
+		cwd,
+	});
+	await writeFile(sourcePath, source);
+	const input = {
+		sourcePath,
+		targetRootDir: directory,
+		targetSessionId: "imported",
+		reuseIdenticalTarget: true,
+		entryNormalizer: (entry: Readonly<Record<string, unknown>>) => entry,
+	};
+	const gate = latch();
+	const other = createMixedSessionDirectory({
+		...options,
+		async isDurableFamilyReserved() {
+			await gate.wait();
+			return false;
+		},
+	});
+	const publish = other.migrateLegacy(input);
+	await Promise.race([gate.entered, publish]);
+	const create = () =>
+		mixed.backend.createAssembly({ ...request, sessionId: input.targetSessionId, sessionPath: undefined });
+	try {
+		await expect(create()).rejects.toMatchObject({ code: "EEXIST" });
+		await expect(mixed.migrateLegacy(input)).rejects.toMatchObject({ code: "EEXIST" });
+	} finally {
+		gate.release();
+	}
+	const { targetPath } = await publish;
+	await expect(create()).rejects.toThrow("identity unavailable");
+	expect(await mixed.migrateLegacy(input)).toMatchObject({ created: false, targetPath });
+	await expect(mixed.migrateLegacy({ ...input, targetSessionId: " imported " })).rejects.toThrow(
+		"Invalid session root or ID",
+	);
+	for (const targetSessionId of ["original", row.id])
+		await expect(mixed.migrateLegacy({ ...input, targetSessionId })).rejects.toThrow("identity unavailable");
+	await expect(mixed.migrateLegacy({ ...input, sourcePath: targetPath })).rejects.toThrow("Invalid legacy source");
+	const pending = createMixedSessionDirectory({ ...options, isDurableFamilyReserved: async () => true });
+	await expect(pending.migrateLegacy({ ...input, targetSessionId: "pending" })).rejects.toThrow(
+		"identity unavailable",
+	);
+	expect((await mixed.catalog.listSessions(cwd)).map((item) => item.id).sort()).toEqual([
+		"imported",
+		"native",
+		"original",
+		"pi",
+	]);
+	expect(await readFile(sourcePath, "utf8")).toBe(source);
+	expect(calls).toEqual([]);
+});
+
 it.each([true, false])("中断 JSONL 和队列原样读取；暂停=%s，不按新默认值重试", async (paused) => {
 	const { mixed, cwd, path, request, calls } = await setup();
 	const queue = {

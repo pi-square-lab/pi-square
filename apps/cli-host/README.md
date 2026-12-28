@@ -65,7 +65,7 @@ done
 
 [进程组构造](src/durable/cli-runtime.ts)与离线探针分开。仅受信调用方可用 `startCliDurableRuntime` 指定 `executionMode: "sandbox"`、工作区与会话目录、Host/Worker 入口、会话身份和可选审批函数。传给子进程的启动参数只有工作区路径。两个入口各自核验私有 IPC、工作区和会话授权，自行构造策略、工具和模型；凭证只在 Host 解析。不要传入探针入口，也不要从命令行、环境、项目文件或 RPC 帧解析这些选项。
 
-- 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，不能将 Durable 历史转交 Kernel。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
+- 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，发布 V2 前核对跨格式预留；目标已被 Durable 占用则拒绝，不写冲突文件，不能将 Durable 历史转交 Kernel。受控 RPC 的扩展命令也不能新建、切换或分叉会话。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
 - 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
 - 受信宿主可将 `startCliTextRuntime` 创建的非 IM 绑定传给 `runAgentRuntimeCli(args, { durable: { runtime, newSessions: "durable", createSessionId } })`。Print 支持文本、JSON 事件和管道输入，按原路径与 RPC 互相续问；不接受 `@file`、图片和临时改模，不因无法打开受管历史改走旧执行器。打印结束释放会话，进程组由嵌入端关闭。普通命令行不能自行签发绑定，未注入时默认路由不变。
 - 已选 Worker 的控制端只装配带独立观察生命周期的 RuntimeHost，不创建本机 Kernel、会话仓库或 MCP；`RpcRuntimeHostReady.worker` 区分是否存在本机 `runtime`，统一通过 `observations` 访问观察。普通 JSONL 装配不变。

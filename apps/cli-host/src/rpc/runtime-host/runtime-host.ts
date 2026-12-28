@@ -175,10 +175,11 @@ async function prepareRuntimeHost(
 	if (!sessionId) {
 		if (!sessionPath) throw new Error("Historical session import requires a source path");
 		if (mixed && !(await mixed.catalog.ownsSession(sessionPath))) throw new Error("Unowned historical session");
+		const host = createCliHistoricalSessionHost({ cwd: bootstrap.cwd, agentDir: bootstrap.agentDir });
 		const migration = await migrateCodingAgentHistoricalSession(
 			sessionPath,
 			options.conversationDir,
-			createCliHistoricalSessionHost({ cwd: bootstrap.cwd, agentDir: bootstrap.agentDir }),
+			mixed ? { ...host, migrate: mixed.migrateLegacy } : host,
 		);
 		if (migration.kind === "session-incompatible") {
 			return {
