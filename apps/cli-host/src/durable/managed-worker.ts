@@ -266,6 +266,8 @@ export function createManagedWorker(
 								description: definition.description,
 								parameters: definition.inputSchema,
 								stopTurnOnCancel: !!text?.imTarget || text?.fileHookTool === definition.name,
+								...(text?.workspaceDigest &&
+									definition.name !== backgroundCommandTool && { reconcileOnAbort: true as const }),
 								...(text?.workspaceBackground &&
 									definition.name === backgroundCommandTool && { acceptanceOnly: true as const }),
 							})),

@@ -66,6 +66,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 - 通过 `RuntimeHost` 的 `removeQueuedMessageAsync`、`recallQueuedMessageAsync`、`reorderQueuedMessagesAsync`、`queueSessionContextCompactionAsync`、`clearQueueAsync` 等待提交。可传读取的 `revision`；过期或失败不得改走同步入口。`attachControl` 向受信宿主提供 `read/change/forceStop/reconcile`。清空中断只核销原 ID 集合。摘要拒绝不产生压缩记录，排队压缩失败回执不阻止后续输入；核销或存储故障不能按摘要拒绝处理。
 - `forks` 由可信目录分配和解析逻辑路径；根的一层 Fork 使用同库原生父边和原租约，源和分支串行打开。分支不继承受管操作和子任务绑定。启用工具的子支必须另行提供绑定本支逻辑 ID 的 `DurableOperations.sessionId`，省略仍仅可挂接根。执行、唤醒、清账和恢复核对选定 Conversation 的任务与结果；同库其他支的收据不能代替，不明操作仍阻断。`children` 由原生后台 Task 持有子会话，按独立授权、模型和预算执行。宿主以 `onNotify` 收取已认领批次，可用 `onNotifyError` 处理投递失败；原成功结果可独立查询。重开不重发未核实的子模型或工具。
 - `operations` 只接受[受管物理端口](../runtime-node/README.md#隔离-operation-的使用边界)，不是通用执行函数。产品装配还须明确提供 `authorizeOperation`，仅对已激活且通过产品门的声明放行。`wait` 只通知可查询，结果取自 `get`。Worker 在工具结果提交前后退出，仅在身份、原绑定、Task 所属和收据核实后完成原批次并停止。被取消且结果不明时，先 `reconcile()` 查看物理回执，明确确认原 ID 及真实终态后才允许继续；不能改写已中断的工具历史。
+- `operations.tools[].reconcileOnAbort` 仅用于明确选择逐项确认的固定同步工具。原操作键已取得终态、Pi 中止但尚未提交结果时，保留原操作引用而非直接隔离写者。`reconcile` 复核派发支、任务、原调用和物理终态，成功或失败只返回 `operationId/status/toolName`。不提供工具输出，不补写历史；不能用于插件或 `acceptanceOnly` 任务。
 - `operations.tools[].stopTurnOnCancel` 只有明确声明后才将该工具的 `cancelled` 终态解释为本轮停止：阻止后续尚未进入执行的工具，在原检查点结束，不取消其他轮次。该声明参与产品修订摘要。未声明的工具保持原取消语义，无需变更历史收据。
 - 受管文本插件必须显式声明原贡献和目标，Host 持有真实资源；插件原 Schema 和改参授权仍有效。`restoreOperation` 只能按原代次重建终态结果门，不得重跑调用前 Hook。任一结果门缺失或同批结果未能核实均阻断调度。普通工具效果以原 Task 成功 Entry 为唯一凭据，`stagedTool` 的同库候选不单独生效。显式继续以 `restoreTools` 在原绑定下重建，跳过已消费的续跑；下一条普通消息不开启旧效果。
 

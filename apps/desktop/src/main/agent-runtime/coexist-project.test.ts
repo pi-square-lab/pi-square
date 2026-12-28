@@ -231,6 +231,20 @@ vi.mock("electron", () => ({
 				external.command.events.push("confirm");
 				return { response: external.command.consent ? 0 : 1, checkboxChecked: external.command.background };
 			}
+			if (
+				external.command &&
+				["runtime.workspaceInterruptedSuccess", "runtime.workspaceInterruptedFailure"].includes(options.message)
+			) {
+				external.command.events.push(
+					JSON.stringify({
+						message: options.message,
+						detail: options.detail,
+						defaultId: options.defaultId,
+						cancelId: options.cancelId,
+					}),
+				);
+				return { response: external.confirm };
+			}
 			if (external.command && options.message === "runtime.workspaceBackgroundCompleted") {
 				external.command.events.push(options.detail);
 				return { response: external.confirm };
@@ -1639,7 +1653,8 @@ it("按需工具族仍有会话时不能把缺失的操作收据当作首次开�
 async function commandWindow(label: string, background: boolean) {
 	const project = await projectWindow("files", label);
 	const { resourcesPath } = project;
-	const heldTicket = join(resourcesPath, "held-ticket");
+	// 同一测试套件共用 resources-files；不能把上一场景的标记当成本次回执。
+	const heldTicket = `held-ticket-${label}`;
 	const helper = join(resourcesPath, "tengen-windows-sandbox-host.exe");
 	for (const file of [
 		helper,
@@ -1659,12 +1674,14 @@ async function commandWindow(label: string, background: boolean) {
 		import {writeFileSync} from 'node:fs';
 		// 真实 Host 已写票据，暂停这一次回执，收到 Worker 中止意图后才交付。
 		const send = process.send.bind(process);
-		let hold=false, held;
+		const payload=frame=>frame.startsWith('@') && frame.includes(':{') ? JSON.parse(frame.slice(frame.indexOf(':')+1)) : undefined;
+		let pending, held;
 		process.send=(frame,...rest)=>{
-			if(hold && frame.startsWith('@') && frame.includes('Background command accepted:')) {
-				hold=false;
+			const reply=pending && payload(frame);
+			if(reply?.type==='response' && reply.exchange===pending.exchange){
+				pending=undefined;
 				held=()=>send(frame,...rest);
-				writeFileSync(${JSON.stringify(heldTicket)},'held');
+				writeFileSync(${JSON.stringify(join(resourcesPath, heldTicket))},'held');
 				return true;
 			}
 			return send(frame,...rest);
@@ -1672,14 +1689,15 @@ async function commandWindow(label: string, background: boolean) {
 		cp.spawn=(file,args)=>{
 			if(file!==${JSON.stringify(helper)} || args[args.indexOf('--network')+1]!=='none') throw new Error('Wrong command scope');
 			const proc=Object.assign(new EventEmitter(),{stdout:new EventEmitter(),kill(){queueMicrotask(()=>proc.emit('close',null));return true;}});
-			if(args.at(-1)==='synthetic'||args.at(-1)==='interrupt') queueMicrotask(()=>{proc.stdout.emit('data',Buffer.from('private-stdout'));proc.emit('close',0);});
+			if(['synthetic','interrupt','interrupt-failed'].includes(args.at(-1))) queueMicrotask(()=>{proc.stdout.emit('data',Buffer.from('private-stdout'));proc.emit('close',args.at(-1)==='interrupt-failed'?7:0);});
 			return proc;
 		};
 		syncBuiltinESMExports();
 		await import('./original-host.mjs');
 		process.prependListener('message',frame=>{
-			if(frame.startsWith('@') && frame.includes('operation.start') && frame.includes('interrupt')) hold=true;
-			if(frame.startsWith('@') && frame.includes('operation.cancel') && held){const deliver=held;held=undefined;deliver();}
+			const request=payload(frame);
+			if(request?.method==='operation.start' && ['interrupt','interrupt-failed','interrupt-once'].includes(request.params.input.command ?? request.params.input.content)) pending=request;
+			if(request?.method==='operation.cancel' && held){const deliver=held;held=undefined;deliver();}
 		});
 	`,
 	);
@@ -1689,8 +1707,60 @@ async function commandWindow(label: string, background: boolean) {
 	onTestFinished(() => {
 		external.productContext = 1;
 	});
-	return { ...project, events, command: external.command };
+	return { ...project, events, heldTicket, command: external.command };
 }
+
+it.runIf(process.platform === "win32").each(["file", "command", "failed"] as const)(
+	"本机 %s 终态早于中止，先拒绝再重开核实，不补写结果或重复派发",
+	async (kind) => {
+		const { open, tools, events, command, approvals, calls, resourcesPath, output, heldTicket } = await commandWindow(
+			`receipt-${kind}`,
+			true,
+		);
+		command.approve = true;
+		const first = await open();
+		const id = first.sessionId;
+		const tool = kind === "file" ? "create_project_file" : "run_project_command";
+		tools.set(1, {
+			name: tool,
+			input:
+				kind === "file"
+					? { path: "notes/result.txt", content: "interrupt-once" }
+					: { command: kind === "failed" ? "interrupt-failed" : "interrupt", timeout: 12 },
+		});
+		const request = input("check interrupted operation");
+		const waiting = first.send(request);
+		await expect.poll(() => readdir(resourcesPath), { timeout: 5000 }).toContain(heldTicket);
+		if (kind === "file") expect(await readFile(output, "utf8")).toBe("interrupt-once");
+		await first.runtime.abort(id);
+		expect((await waiting).status).toBe("cancelled");
+		const history = first.runtime.getFullHistory(id);
+		expect(JSON.stringify(history)).not.toContain("private-stdout");
+		external.confirm = 1;
+		await expect(first.runtime.resumeQueue(id)).rejects.toThrow("mcpBlocked");
+		const confirmation = events.at(-1)!;
+		expect(confirmation).toContain(
+			kind === "failed" ? "runtime.workspaceInterruptedFailure" : "runtime.workspaceInterruptedSuccess",
+		);
+		expect(confirmation).toContain(tool);
+		expect(confirmation).not.toMatch(/private-stdout|interrupt-once|interrupt-failed/);
+		expect(JSON.parse(confirmation)).toMatchObject({ defaultId: 1, cancelId: 1 });
+		expect(calls).toHaveLength(1);
+		await first.runtime.close();
+		const reopened = await open(first.sessionPath);
+		if (kind === "failed") await reopened.send(request);
+		else await reopened.runtime.resumeQueue(id);
+		expect(events.filter((event) => event === confirmation)).toHaveLength(2);
+		expect(reopened.runtime.getFullHistory(id)).toEqual(history);
+		await reopened.send(request);
+		expect(calls).toHaveLength(1);
+		await reopened.send(input("new question"));
+		expect(calls).toHaveLength(2);
+		expect(calls[1]).not.toContain("private-stdout");
+		expect(events.filter((e) => e.includes("runtime.workspaceCommandApproval")).length + approvals.length).toBe(1);
+	},
+	40000,
+);
 
 it.runIf(process.platform === "win32").each([false, true])(
 	"命令会话分叉按原范围逐次审批，后台选项 %s 不继承任务",
@@ -1764,7 +1834,10 @@ it.runIf(process.platform === "win32").each([false, true])(
 it.runIf(process.platform === "win32")(
 	"后台命令经原窗口逐次审批，仅原分支手动查看，切支与冷重开不泄露或重发",
 	async () => {
-		const { open, tools, calls, resourcesPath, events, command } = await commandWindow("background-command", true);
+		const { open, tools, calls, resourcesPath, events, command, heldTicket } = await commandWindow(
+			"background-command",
+			true,
+		);
 		const first = await open();
 		const { runtime, sessionId: id } = first;
 		const read = () => runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_READ, undefined);
@@ -1810,20 +1883,28 @@ it.runIf(process.platform === "win32")(
 		const [running] = await read();
 		expect(running.status).toBe("running");
 		await expect(runtime.forkSession(id, row.entryId)).rejects.toThrow();
-		await expect(
+		const switchTo = (sessionPath: string) =>
 			first.service.createSession(
-				{ ...first.config, sessionPath: existing.path },
+				{ ...first.config, sessionPath },
 				"conversation",
 				"interactive",
 				undefined,
 				(owner) => runtime.disposeSession(owner),
-			),
-		).rejects.toMatchObject({ code: "SESSION_BUSY" });
+			);
+		await expect(switchTo(existing.path)).rejects.toMatchObject({ code: "SESSION_BUSY" });
 		expect((await read())[0].status).toBe("running");
 		expect(await runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId: running.id })).toBe(
 			true,
 		);
 		expect((await read())[0]).toMatchObject({ status: "unconfirmed", command: "hold" });
+		await expect(runtime.forkSession(id, row.entryId)).rejects.toThrow();
+		const child = await switchTo(existing.path);
+		expect(
+			await runtime.invokeSessionExtension(child.sessionId, CODING_AGENT_BACKGROUND_TASKS_READ, undefined),
+		).toEqual([]);
+		await switchTo(first.sessionPath);
+		expect(await read()).toMatchObject([{ id: running.id, status: "unconfirmed", command: "hold" }]);
+		expect(calls).toHaveLength(6);
 		await expect(runtime.forkSession(id, row.entryId)).rejects.toThrow();
 		dispatch();
 		await first.send(input("keep"));
@@ -1850,7 +1931,7 @@ it.runIf(process.platform === "win32")(
 		expect(events.filter((event) => event.includes("runtime.workspaceBackgroundApproval"))).toHaveLength(4);
 		dispatch("interrupt");
 		const waiting = next.send(input("interrupted"));
-		await expect.poll(() => readdir(resourcesPath), { timeout: 5000 }).toContain("held-ticket");
+		await expect.poll(() => readdir(resourcesPath), { timeout: 5000 }).toContain(heldTicket);
 		await next.runtime.abort(id);
 		expect((await waiting).status).toBe("cancelled");
 		const history = next.runtime.getFullHistory(id);

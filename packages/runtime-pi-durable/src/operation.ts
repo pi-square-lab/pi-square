@@ -34,6 +34,8 @@ export interface DurableOperations {
 		stopTurnOnCancel?: boolean;
 		/** 成功仅表示宿主受理；实际终态由宿主单独核实。 */
 		acceptanceOnly?: true;
+		/** 中止时已收到物理终态，可在原操作逐项确认后继续；不适用于受理票据。 */
+		reconcileOnAbort?: true;
 		/** 仅接纳由可信宿主声明、按原贡献版本查询的文本作业。 */
 		plugin?: { pluginId: string; toolId: string; activationId: string };
 	}[];
@@ -143,8 +145,19 @@ export function managedOperations(
 		throw new Error("Invalid operation binding");
 	return defineExtension({
 		name: "tengen.operation",
-		tools: tools.map(({ target, supportsParallelToolCalls, stopTurnOnCancel, acceptanceOnly, plugin, ...tool }) =>
-			defineTool({
+		tools: tools.map((definition) => {
+			const {
+				target,
+				supportsParallelToolCalls,
+				stopTurnOnCancel,
+				acceptanceOnly,
+				reconcileOnAbort,
+				plugin,
+				...tool
+			} = definition;
+			if (reconcileOnAbort && (tools !== host.tools || plugin || acceptanceOnly))
+				throw new Error("Invalid interrupted operation binding");
+			return defineTool({
 				...tool,
 				replay: "safe",
 				// Host 最多 16 KiB 短文本；即使全部是换行也不能在 Entry 中二次裁剪。
@@ -318,20 +331,12 @@ export function managedOperations(
 							},
 						};
 					} catch {
-						// Host 已按原键确认取消时，Pi 的中止信号仍会令工具抛错。此时不销毁会话，
-						// 但仍保留原操作引用，只有原有核账路径能解除准入阻断。
-						const confirmedCancel =
-							context.abortSignal.aborted &&
-							issued &&
-							receipt?.status === "cancelled" &&
-							terminal(issued, receipt);
-						const accepted =
-							acceptanceOnly &&
-							context.abortSignal.aborted &&
-							issued &&
-							receipt?.status === "succeeded" &&
-							terminal(issued, receipt);
-						if (!confirmedCancel && !accepted && issued && turn && session.readActiveTurnId() === turn)
+						// 中止只结束该轮。即使物理结果已知，也保留原键等待用户确认，不补写中断结果。
+						const confirmed = context.abortSignal.aborted && issued && receipt && terminal(issued, receipt);
+						const confirmedCancel = confirmed && receipt?.status === "cancelled";
+						const recoverable =
+							confirmed && (acceptanceOnly ? receipt?.status === "succeeded" : reconcileOnAbort);
+						if (!confirmedCancel && !recoverable && issued && turn && session.readActiveTurnId() === turn)
 							session.quarantine(source.operationId);
 						return {
 							details: issued ? undefined : ({ notIssued: true, source: source.operationId } as JsonValue),
@@ -347,8 +352,8 @@ export function managedOperations(
 						active = false;
 					}
 				},
-			}),
-		),
+			});
+		}),
 	});
 }
 

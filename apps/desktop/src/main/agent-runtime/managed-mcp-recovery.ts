@@ -2,11 +2,19 @@ import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
 import type { createDurableProcesses } from "@tengen/runtime-node/durable";
 import { mainT } from "../i18n/index.js";
 
-/** 不重写工具历史；仅确认取消或独立受理且经 Host 复核终态的后台命令。 */
+export type ConfirmInterruptedTool = (
+	operationId: string,
+	toolName: string,
+	status: "succeeded" | "failed",
+	signal: AbortSignal,
+) => Promise<boolean>;
+
+/** 不重写工具历史；每次只核销一份原 Host 明确确认的回执。 */
 export function withMcpRecovery(
 	group: ReturnType<typeof createDurableProcesses>,
 	confirm: (operationId: string, command?: "completed" | "failed") => Promise<boolean>,
 	verify: () => void,
+	confirmInterrupted?: ConfirmInterruptedTool,
 ): RuntimeHostSessionBackend {
 	return {
 		async createAssembly(request) {
@@ -24,26 +32,39 @@ export function withMcpRecovery(
 					throw new Error(mainT("runtime.mcpBlocked"));
 				verify();
 			}
+			let checking = false;
 			async function check() {
-				current();
-				const receipt = await group.reconcile(epoch, undefined, sessionId);
-				if (!receipt) return false;
-				current();
-				const { operationId, status, acceptance } = receipt;
-				let command: "completed" | "failed" | undefined;
-				if (status === "succeeded" && acceptance && connection) {
-					const actual = await group.commandTask(sessionId, connection, "command.inspect", {
-						operationId,
-						...acceptance,
-					});
-					current();
-					if (actual.status === "unconfirmed") throw new Error(mainT("runtime.mcpBlocked"));
-					command = actual.status;
-				} else if (status !== "cancelled") throw new Error(mainT("runtime.mcpBlocked"));
-				if (!(await confirm(operationId, command))) throw new Error(mainT("runtime.mcpBlocked"));
-				current();
-				await group.reconcile(epoch, { operationId, status }, sessionId);
-				return true;
+				if (checking) throw new Error(mainT("runtime.mcpBlocked"));
+				checking = true;
+				let confirmed = false;
+				try {
+					for (;;) {
+						current();
+						const receipt = await group.reconcile(epoch, undefined, sessionId);
+						current();
+						if (!receipt) return confirmed;
+						const { operationId, status, acceptance, toolName } = receipt;
+						if (status !== "cancelled" && status !== "succeeded" && status !== "failed")
+							throw new Error(mainT("runtime.mcpBlocked"));
+						let proceed = false;
+						if (status === "succeeded" && acceptance && connection) {
+							const actual = await group.commandTask(sessionId, connection, "command.inspect", {
+								operationId,
+								...acceptance,
+							});
+							current();
+							if (actual.status !== "unconfirmed") proceed = await confirm(operationId, actual.status);
+						} else if (status === "cancelled") proceed = await confirm(operationId);
+						else if (toolName && confirmInterrupted && connection)
+							proceed = await confirmInterrupted(operationId, toolName, status, connection);
+						if (!proceed) throw new Error(mainT("runtime.mcpBlocked"));
+						current();
+						await group.reconcile(epoch, { operationId, status }, sessionId);
+						confirmed = true;
+					}
+				} finally {
+					checking = false;
+				}
 			}
 			return {
 				...assembly,

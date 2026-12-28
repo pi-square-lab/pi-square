@@ -562,6 +562,97 @@ it("受理票据送达前中止只允许凭原键对账，不写成功历史也�
 	expect(count).toBe(1);
 });
 
+it("同批中断操作须逐项确认原终态，最后一项核销也不自动消费队列", async () => {
+	const started: OperationKey[] = [];
+	let ready!: () => void;
+	const issued = new Promise<void>((resolve) => {
+		ready = resolve;
+	});
+	let release!: () => void;
+	const delayed = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const result = ({ operationId, callId }: OperationKey) => ({
+		operationId,
+		status: callId === "a" ? "succeeded" : "failed",
+		output: "host-only",
+	});
+	const run = await create(
+		(n) => {
+			if (n !== 1) return answer("done");
+			const stream = createAssistantMessageEventStream();
+			const message = createAssistantMessage(
+				{ api: model.api, provider: model.provider, model: model.id },
+				{ stopReason: "toolUse" },
+			);
+			for (const id of ["a", "b"]) message.content.push({ type: "toolCall", name: "render", id, arguments: {} });
+			stream.push({ type: "done", reason: "toolUse", message });
+			return stream;
+		},
+		() => ({ tools: new Map([[render.name, { ...render, supportsParallelToolCalls: true }]]) }),
+		{
+			operations: {
+				subject: "user",
+				tools: [
+					{
+						name: render.name,
+						description: render.description,
+						target: "v1",
+						parameters: render.inputSchema,
+						supportsParallelToolCalls: true,
+						reconcileOnAbort: true,
+					},
+				],
+				async start(key) {
+					started.push(key);
+					if (started.length === 2) ready();
+					await delayed;
+					return result(key);
+				},
+				async get(key) {
+					return result(key);
+				},
+				async cancel(key) {
+					release();
+					return result(key);
+				},
+			},
+		},
+	);
+	const { session, host, control, calls } = run;
+	const waiting = session.prompt({ text: "batch" });
+	await issued;
+	await control.change(control.read().revision, { kind: "pause" });
+	expect(await session.prompt({ text: "queued later", streamingBehavior: "followUp" })).toMatchObject({
+		status: "queued",
+	});
+	await host.abort(sessionId);
+	expect((await waiting)?.status).toBe("cancelled");
+	const before = session.readHistory();
+	const first = await control.reconcile();
+	const next = started.find((key) => key.operationId !== first?.operationId)!;
+	expect(first).toEqual({
+		operationId: started.find((key) => key !== next)!.operationId,
+		status: next.callId === "a" ? "failed" : "succeeded",
+		toolName: "render",
+	});
+	await expect(control.reconcile({ ...first!, status: result(next).status })).rejects.toThrow(/Unverified/);
+	await control.reconcile(first);
+	await expect(host.resumeQueue(sessionId)).rejects.toThrow(/operation_unconfirmed/);
+	await expect(control.reconcile(first)).rejects.toThrow(/Unverified/);
+	const second = await control.reconcile();
+	expect(second).toEqual({ operationId: next.operationId, status: result(next).status, toolName: "render" });
+	await control.reconcile(second);
+	expect(control.read().ids).toHaveLength(1);
+	expect(calls).toHaveLength(1);
+	expect(session.readHistory()).toEqual(before);
+	await host.resumeQueue(sessionId);
+	await expect.poll(() => calls.length).toBe(2);
+	expect(JSON.stringify(calls[1].messages)).toContain("queued later");
+	expect(JSON.stringify(calls[1].messages)).not.toContain("host-only");
+	expect(started).toHaveLength(2);
+});
+
 it("挂起后强停不等于物理取消，关闭重开必须先对账，不能借 continue 换键执行", async () => {
 	let starts = 0;
 	let cancels = 0;

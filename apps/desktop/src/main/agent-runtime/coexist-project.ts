@@ -500,6 +500,30 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 						signal: lease.signal,
 					});
 				},
+				async confirmInterruptedTool(operationId, tool, status, signal) {
+					if (!files || window.isDestroyed() || signal.aborted) return false;
+					if (
+						tool !== "read_project_file" &&
+						tool !== "create_project_file" &&
+						!(edit && tool === "edit_project_file") &&
+						!(command && tool === "run_project_command")
+					)
+						return false;
+					const { response } = await dialog.showMessageBox(window, {
+						type: "warning",
+						message: mainT(
+							status === "succeeded"
+								? "runtime.workspaceInterruptedSuccess"
+								: "runtime.workspaceInterruptedFailure",
+						),
+						detail: mainT("runtime.workspaceInterruptedReceipt", { cwd, tool, operationId }),
+						buttons: [mainT("runtime.mcpResume"), mainT("runtime.mcpPause")],
+						defaultId: 1,
+						cancelId: 1,
+						signal: AbortSignal.any([lease.signal, signal]),
+					});
+					return !window.isDestroyed() && !signal.aborted && !lease.signal.aborted && response === 0;
+				},
 				async confirmCancellation(operationId, outcome) {
 					if ((!content && !mcp && !remote && !files && !dynamic) || window.isDestroyed()) return false;
 					const { response } = await dialog.showMessageBox(window, {

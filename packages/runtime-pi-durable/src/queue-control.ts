@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson, type JsonRepresentation } from "@earendil-works/chord/json";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { type EntryId, type TaskId, ToolTask, type Tx } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
 import { checkQueueBytes, inspectInbox, orderItems } from "./admission.js";
 import { restoreInput } from "./input.js";
-import type { Receipt } from "./operation.js";
+import { type OperationKey, object, operationReference, type Receipt, terminal } from "./operation.js";
 import type { DurableSession } from "./session.js";
 
 export type DurableQueueChange =
@@ -23,7 +25,9 @@ export interface DurableControl {
 	/** 中断的工具不可回写。先展示原 Host 结果，再凭原 ID 和终态显式确认。 */
 	reconcile(
 		acknowledge?: Pick<Receipt, "operationId" | "status">,
-	): Promise<(Receipt & { acceptance?: { taskId: string; callId: string; digest: string } }) | undefined>;
+	): Promise<
+		(Receipt & { toolName?: string; acceptance?: { taskId: string; callId: string; digest: string } }) | undefined
+	>;
 }
 
 export async function forceStop(session: DurableSession, id: string) {
@@ -45,19 +49,57 @@ export async function forceStop(session: DurableSession, id: string) {
 	return true;
 }
 
+// 只为固定同步工具提供原名。操作摘要以 Host 实际批准的最终参数为准，不从历史文本反推。
+async function interruptedTool(tx: Tx, session: DurableSession, key: OperationKey) {
+	const { binding, root } = session;
+	const tools = binding.operations?.tools.filter((tool) => tool.target === key.target);
+	if (!tools?.some((tool) => tool.reconcileOnAbort)) return;
+	const task = await tx.task(Number(key.taskId) as TaskId);
+	const input = task?.input;
+	if (
+		tools.length !== 1 ||
+		tools[0].plugin ||
+		tools[0].acceptanceOnly ||
+		task?.kind !== ToolTask.definition.name ||
+		task.conversationId !== root.id ||
+		String(task.id) !== key.taskId ||
+		task.state.status !== "terminal" ||
+		!object(input) ||
+		input.kind !== "model" ||
+		input.callId !== key.callId ||
+		typeof input.assistant !== "number" ||
+		key.operationId !== operationReference(binding, binding.operations?.subject, key.taskId, key.callId)
+	)
+		throw new Error("Unverified interrupted operation");
+	const entry = await tx.entry(input.assistant as EntryId);
+	const assistant = entry?.model?.[0];
+	if (
+		entry?.conversationId !== root.id ||
+		!task.owner ||
+		entry.byTaskId !== task.owner ||
+		assistant?.role !== "assistant"
+	)
+		throw new Error("Unverified interrupted operation owner");
+	const calls = assistant.content.filter((part) => part.type === "toolCall" && part.id === key.callId);
+	if (calls.length !== 1 || calls[0].type !== "toolCall" || calls[0].name !== tools[0].name)
+		throw new Error("Unverified interrupted call");
+	return tools[0].name;
+}
+
 export function createControl(session: DurableSession, compactId?: string): DurableControl {
 	const { root, queue, harness } = session;
 	return {
 		read: () => ({ revision: queue.revision, ids: queue.readQueueState().entries.map((e) => e.id) }),
 		async reconcile(acknowledge) {
 			session.assertOpen();
-			const key = await root.commit(async (tx) => {
+			const pending = await root.commit(async (tx) => {
 				const { live, state } = await inspectInbox(tx, root.id);
 				if (live.run) throw new Error("Durable session busy");
 				const first = state.operations?.[0];
-				return first && { ...first };
+				return first && { key: { ...first }, toolName: await interruptedTool(tx, session, first) };
 			}, ctx);
-			if (!key) return;
+			if (!pending) return;
+			const { key, toolName } = pending;
 			const operations = session.binding.operations;
 			if (!operations) throw new Error("Missing original operation binding");
 			const result = await operations.get(key);
@@ -69,7 +111,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 				if (
 					acknowledge.operationId !== key.operationId ||
 					acknowledge.status !== result.status ||
-					!["succeeded", "failed", "cancelled"].includes(result.status)
+					!terminal(key, result)
 				)
 					throw new Error("Unverified operation outcome");
 				if (accepted && !(await operations.isSettled?.(key)))
@@ -77,7 +119,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 				await root.commit(async (tx) => {
 					session.assertOpen();
 					const { live, state } = await inspectInbox(tx, root.id);
-					if (live.run || state.operations?.[0]?.operationId !== key.operationId)
+					if (live.run || !state.operations?.length || !isDeepStrictEqual({ ...state.operations[0] }, key))
 						throw new Error("Stale operation confirmation");
 					state.operations.shift();
 					if (!state.operations.length) delete state.operations;
@@ -88,6 +130,8 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 				const { taskId, callId, digest } = key;
 				return { ...result, acceptance: { taskId, callId, digest } };
 			}
+			if (toolName && (result.status === "succeeded" || result.status === "failed"))
+				return { operationId: key.operationId, status: result.status, toolName };
 			return result;
 		},
 		forceStop: (id) => forceStop(session, id),

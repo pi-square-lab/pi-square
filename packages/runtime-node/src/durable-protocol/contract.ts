@@ -317,7 +317,10 @@ export const methods = {
 			),
 		}),
 		object({
-			receipt: Type.Union([object({ ...result.properties, acceptance: Type.Optional(acceptance) }), Type.Null()]),
+			receipt: Type.Union([
+				object({ ...result.properties, acceptance: Type.Optional(acceptance), toolName: Type.Optional(id) }),
+				Type.Null(),
+			]),
 		}),
 	),
 	"turn.hook": route(
@@ -660,6 +663,16 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 		return (
 			fields.checkpoint !== undefined &&
 			fields.accepted === (fields.checkpoint === "requested" || fields.checkpoint === "already_requested")
+		);
+	}
+	if (method === "session.reconcile") {
+		const { receipt } = reply as DurableReply<"session.reconcile">;
+		return (
+			!receipt?.toolName ||
+			(Value.Check(digest, receipt.operationId) &&
+				!receipt.acceptance &&
+				receipt.output === undefined &&
+				(receipt.status === "succeeded" || receipt.status === "failed"))
 		);
 	}
 	if (method === "session.preview") {

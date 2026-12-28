@@ -223,6 +223,18 @@ it("工具声明与调用参数只接受 JSON 对象，拒绝重复名称、错�
 		expect(Value.Check(methods["tools.invoke"].params, payload)).toBe(false);
 });
 
+it("中断核账只接收工具名与原操作终态，不混入后台票据或输出", () => {
+	const receipt = { operationId: operationDigest(input), toolName: "create_project_file", status: "succeeded" };
+	const valid = (change: Record<string, DurableJson>) =>
+		validReply("session.reconcile", {}, { receipt: { ...receipt, ...change } });
+	expect(valid({})).toBe(true);
+	expect(valid({ status: "failed" })).toBe(true);
+	for (const status of ["unknown", "accepted", "cancelled", "running"]) expect(valid({ status })).toBe(false);
+	expect(valid({ output: "private" })).toBe(false);
+	expect(valid({ operationId: "wrong" })).toBe(false);
+	expect(valid({ acceptance: { taskId: "1", callId: "call", digest: receipt.operationId } })).toBe(false);
+});
+
 it("回执按原操作 ID 关联，成功须有短文本，拒绝或未知不能冒充输出", () => {
 	const reply = (value: DurableJson) => validReply("tools.invoke", call, value);
 	for (const status of ["unknown", "denied", "failed"]) expect(reply({ operationId: "op", status })).toBe(true);

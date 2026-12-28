@@ -89,6 +89,10 @@
 
 [Host 单机](../../../packages/runtime-node/src/durable-operations/host.test.ts)与[进程竞争和退出](../../../packages/runtime-node/src/durable-operations/recovery.test.ts)共 2 文件 30 项。原第 155、210、243 行分别是审批期间取消仍派发、删除整个收据目录后派发两次、查询挂起不释放。请求级超时原第 231、248 行未结束；补测后通过。套件间有交集，不相加。
 
+### 本机同步操作中断
+
+仅明确授权的工作区文件操作和前台命令在中断时保留已核实的物理终态，按[本机核账决策](../../adr/durable-turn-authorization.md#m4-b本机同步工具中断核账2026-12-28)逐项询问。查询只向原窗口交付操作 ID、工具名和成功或失败。确认前后按原连接核验，写入时复核完整原键；任一项未确认都不放行后续执行。没有可靠终态时保持原隔离行为。恢复失败后的离线短编号不具备此能力。
+
 ### 受管后台命令
 
 `start_project_command` 经独立授权后由 [Host](../../../apps/cli-host/src/durable/workspace-background.ts) 受理。外层成功是受理票据，内层以原操作及目标派生独立的 `background:` 键，先登记再执行。内层成功或失败只保留状态和时间，清理标记使用独立的 `clear:` 键，均不对 Worker 开放。丢失启动或停止回执时不重派，不把未知映射为已停止。

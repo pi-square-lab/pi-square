@@ -41,7 +41,7 @@ import type { DesktopDurableProject } from "./durable-project.js";
 import { managedCommandTasks } from "./managed-command-tasks.js";
 import { managedDirectoryReader } from "./managed-directory-reader.js";
 import { managedInteractions } from "./managed-interactions.js";
-import { withMcpRecovery } from "./managed-mcp-recovery.js";
+import { type ConfirmInterruptedTool, withMcpRecovery } from "./managed-mcp-recovery.js";
 import { type ConfirmOperation, managedToolBridge } from "./managed-tool-bridge.js";
 
 type SubmitHook = { family: string; skill: Skill; program: string; provision: boolean };
@@ -84,6 +84,7 @@ export function createManagedDesktopProject(
 			content?: { version: string; provision: boolean; connect: typeof contentOperations };
 			remote?: { provision: boolean; connect(binding: PageAuthority): DurableHandlers };
 			confirmCancellation?(operationId: string, command?: "completed" | "failed"): Promise<boolean>;
+			confirmInterruptedTool?: ConfirmInterruptedTool;
 			showPendingOperations?(count: number, references: readonly string[]): Promise<void>;
 		};
 		/** 由受信资源发现器按族提供当前已启用的材料，不接受请求指定的文件路径。 */
@@ -601,7 +602,12 @@ export function createManagedDesktopProject(
 			connections = group;
 			const backend =
 				(mcp || content || remote || dynamic || desktopText?.workspace) && desktopText?.confirmCancellation
-					? withMcpRecovery(group, desktopText.confirmCancellation, desktopText.verify)
+					? withMcpRecovery(
+							group,
+							desktopText.confirmCancellation,
+							desktopText.verify,
+							desktopText.workspace ? desktopText.confirmInterruptedTool : undefined,
+						)
 					: group.backend;
 			return {
 				...group,
