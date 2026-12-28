@@ -14,6 +14,7 @@ import type {
 } from "../../composition/contracts/index.js";
 import { createCodingAgentRuntimeComposition } from "../../composition/runtime-composition.js";
 import { createCodingAgentRuntimeHostSessionConfig } from "../../composition/runtime-host-session-config.js";
+import type { CodingAgentProductBackendFactory } from "../../composition/turn/product-backend.js";
 import type { CodingAgentSessionStorageTarget } from "../../public-api/sdk/sdk-create-contract.js";
 import type { CodingAgentSession } from "../../public-api/sdk/sdk-session-contract.js";
 import { CodingAgentSdkActiveSessionAdapter } from "./active-session-adapter.js";
@@ -97,6 +98,7 @@ export interface CodingAgentSdkSessionFactoryResult {
  */
 export async function createCodingAgentSdkSession(
 	options: CodingAgentSdkSessionFactoryOptions,
+	productBackend?: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentSdkSessionFactoryResult> {
 	const rollback = new InitializationRollbackScope();
 	for (const resource of options.ownedResources ?? []) {
@@ -110,11 +112,14 @@ export async function createCodingAgentSdkSession(
 	}
 	let composition: CodingAgentRuntimeComposition;
 	try {
-		composition = await createCodingAgentRuntimeComposition({
-			...options.composition,
-			conversationDir: storage.conversationDir ?? "memory://conversation",
-			createConversationPersistence: storage.createConversationPersistence,
-		});
+		composition = await createCodingAgentRuntimeComposition(
+			{
+				...options.composition,
+				conversationDir: storage.conversationDir ?? "memory://conversation",
+				createConversationPersistence: storage.createConversationPersistence,
+			},
+			productBackend,
+		);
 	} catch (error) {
 		return rollback.rollback(error, "SDK composition initialization failed");
 	}
@@ -131,21 +136,34 @@ export async function createCodingAgentSdkSession(
 			sessionBackend: composition.runtimeHostBackend,
 			sessionCatalog,
 			observationPublisher,
-			// SDK 迁移到 RuntimeHost 前默认直接执行工具；宿主仍可通过 session.executionMode 显式选择沙箱。
-			getDefaultExecutionMode: () => "full-access",
+			// 仅原 SDK 保留直接执行工具的兼容默认值。
+			getDefaultExecutionMode: () => (productBackend ? "sandbox" : "full-access"),
 		});
 		rollback.defer({ id: "runtime-host", rollback: () => runtimeHost.close() });
-		const sessionOptions = { ...options.session, sessionId: storage.sessionId };
-		const initialCreated = await runtimeHost.createSession(
-			toRuntimeHostSessionConfig(
-				composition,
-				sessionOptions,
-				storage.operation === "resume"
-					? options.identityRuntime.resolveSessionPath(storage.conversationDir ?? "", storage.sessionId)
-					: undefined,
-			),
+		const conversationDir = storage.conversationDir ?? "memory://conversation";
+		const open = async (session: CodingAgentRuntimeSessionOptions, resume: boolean) => {
+			const sessionPath = resume
+				? options.identityRuntime.resolveSessionPath(conversationDir, session.sessionId)
+				: undefined;
+			if (
+				productBackend &&
+				resume &&
+				(!sessionPath ||
+					!(await sessionCatalog.ownsSession(sessionPath)) ||
+					options.identityRuntime.resolveSessionId(conversationDir, sessionPath) !== session.sessionId)
+			) {
+				throw new Error("Invalid SDK product session path");
+			}
+			const config = createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, session, {
+				...(productBackend && { sessionDir: conversationDir }),
+				...(sessionPath && { sessionPath }),
+			});
+			return runtimeHost.createConversation(config);
+		};
+		const runtimeSession = await open(
+			{ ...options.session, sessionId: storage.sessionId },
+			storage.operation === "resume",
 		);
-		const runtimeSession = runtimeHost.getSessionView(initialCreated.sessionId);
 		const dismissRuntimeSessionRollback = rollback.defer({
 			id: "runtime-session",
 			rollback: () => runtimeHost.disposeSession(runtimeSession.sessionId),
@@ -158,25 +176,12 @@ export async function createCodingAgentSdkSession(
 		if (activeResource) {
 			rollback.defer({ id: activeResource.id, rollback: () => activeResource?.dispose() });
 		}
-		const conversationDir = storage.conversationDir ?? "memory://conversation";
 		let activeCapabilities: CodingAgentSdkActiveSessionCapabilityPort | undefined;
 		const sessionHost = new RuntimeActiveSessionHost<CodingAgentRuntimeSessionOptions, RuntimeHostSession>({
 			runtime: {
 				sessions: {
-					create: async (nextOptions) => {
-						const created = await runtimeHost.createSession(toRuntimeHostSessionConfig(composition, nextOptions));
-						return runtimeHost.getSessionView(created.sessionId);
-					},
-					resume: async (nextOptions) => {
-						const sessionPath = options.identityRuntime.resolveSessionPath(
-							conversationDir,
-							nextOptions.sessionId,
-						);
-						const created = await runtimeHost.createSession(
-							toRuntimeHostSessionConfig(composition, nextOptions, sessionPath),
-						);
-						return runtimeHost.getSessionView(created.sessionId);
-					},
+					create: (session) => open(session, false),
+					resume: (session) => open(session, true),
 				},
 				sessionHooks: composition.sessionHooks,
 				quiesceSessionBackgroundCommands: async (sessionId) => {
@@ -215,7 +220,7 @@ export async function createCodingAgentSdkSession(
 			}) ?? new CodingAgentSdkSessionCapabilityHost({ readSession: () => sessionHost.readSession() });
 		activeCapabilities =
 			options.createActiveCapabilityHost?.({ sessionHost, composition }) ??
-			new CodingAgentSdkActiveSessionCapabilityHost({ sessionHost });
+			new CodingAgentSdkActiveSessionCapabilityHost({ sessionHost, independentRootsOnly: !!productBackend });
 		const cleanup = createActiveSessionCleanup(
 			sessionHost,
 			runtimeHost,
@@ -304,14 +309,4 @@ function createResourceAwareTransitionLifecycle(
 		},
 		after: (transition) => options.transitionLifecycle?.after?.(transition) ?? Promise.resolve(),
 	};
-}
-
-function toRuntimeHostSessionConfig(
-	composition: CodingAgentRuntimeComposition,
-	options: CodingAgentRuntimeSessionOptions,
-	sessionPath?: string,
-) {
-	return createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, options, {
-		...(sessionPath ? { sessionPath } : {}),
-	});
 }

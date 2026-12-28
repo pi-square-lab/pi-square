@@ -35,6 +35,8 @@ export interface DurableHostBinding {
 	readonly internalInput?: {
 		resolve(): Promise<{ source: "goal"; id: string; text: string } | undefined>;
 	};
+	/** 仅新族：允许受信宿主提交产品上下文，并在空闲时显式唤醒。撤权信号不落盘。 */
+	readonly contextDelivery?: { readonly signal: AbortSignal };
 	readonly historyTree?: true;
 	readonly resources?: Pick<
 		RuntimeResources,
@@ -158,6 +160,7 @@ export function assemble(
 				}
 			},
 		},
+		executionObservationStream: events.execution,
 		corePorts: {
 			turnControl: session,
 			eventStream: events,
@@ -187,5 +190,6 @@ export function assemble(
 		},
 		queueController: session.queue,
 		contextController: session.compaction,
+		...(binding.contextDelivery && { contextDeliveryController: { deliver: session.deliverContext.bind(session) } }),
 	};
 }

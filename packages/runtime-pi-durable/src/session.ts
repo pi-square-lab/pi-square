@@ -14,18 +14,21 @@ import {
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import {
 	type RuntimeModelSelectionStrategy,
+	type RuntimeSessionContextDeliveryMode,
 	type RuntimeSessionTurnControl,
 	type RuntimeTurnPrompt,
 	type RuntimeTurnPromptOutcome,
 	runtimeError,
 } from "@tengen/runtime-core";
+import { sessionBusyError } from "@tengen/runtime-core/failures";
+import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
 import { admit, controls, inspectInbox, orderItems, owner, policy, prepare, prepareInternal } from "./admission.js";
 import { installChildren } from "./children/index.js";
 import { Compaction, SummaryDeclined } from "./compaction.js";
 import { committedEffects } from "./effects.js";
 import { SessionEvents } from "./events.js";
 import { type DurableForkDirectory, verifyForks } from "./fork.js";
-import { restoreInput } from "./input.js";
+import { prepareContext, restoreInput } from "./input.js";
 import { BindingUnavailable, interruptible, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
 import { ProductParticipants } from "./participants.js";
@@ -148,6 +151,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 							defaultModelKey: this.currentModelKey(),
 							...(binding.historyTree && { historyTree: 1 }),
 							...(binding.internalInput && { internalInput: 1 }),
+							...(binding.contextDelivery && { contextDelivery: 1 }),
 						});
 						await tx.doc(controls, id);
 					},
@@ -476,6 +480,65 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		this.assertOpen();
 	}
 
+	async deliverContext(records: readonly SessionContextRecord[], mode: RuntimeSessionContextDeliveryMode) {
+		this.assertOpen();
+		const grant = this.binding.contextDelivery;
+		if (!grant || (mode !== "record" && mode !== "triggerTurn"))
+			throw new Error("Unsupported Durable context delivery");
+		grant.signal.throwIfAborted();
+		// 工具、凭证和参与者都可能等待此次调用。不能等待自身完成，也不能把通知留在失败轮的 Inbox。
+		if (this.busy || this.bridge.admitting || this.participants?.notifying) throw sessionBusyError();
+		const revision = this.projection.document.revision;
+		const entries = prepareContext(records, mode === "triggerTurn");
+		this.internalAdmission ??= new AbortController();
+		const signal = AbortSignal.any([grant.signal, this.internalAdmission.signal]);
+		await this.participants?.flush();
+		const id = await this.root.commit(async (tx) => {
+			await tx.latestEntryId(this.root.id);
+			const { live, state, inbox } = await inspectInbox(tx, this.root.id);
+			this.assertOpen();
+			signal.throwIfAborted();
+			if (
+				this.projection.document.revision !== revision ||
+				this.busy ||
+				live.run ||
+				live.runFailure ||
+				state.paused ||
+				state.barrier ||
+				state.compact ||
+				state.clearing ||
+				state.withdrawing ||
+				state.operations?.length ||
+				inbox.items.length ||
+				this.queue.intent?.stop
+			)
+				throw sessionBusyError();
+			// Pi 要求 admit 先于任何表写入；上下文、归属与本轮产品绑定仍是同一笔提交。
+			const id = mode === "triggerTurn" ? await this.root.admit(tx, { type: "continue" }) : undefined;
+			if (id !== undefined) await tx.appendEntry(this.root.id, { kind: "tengen.continue", data: id });
+			for (const entry of entries) await tx.appendEntry(this.root.id, entry);
+			if (id !== undefined)
+				await this.bridge.begin(tx, this.root.id, undefined, signal, "turn", turn(id), undefined, grant.signal);
+			this.assertOpen();
+			signal.throwIfAborted();
+			return id;
+		}, ctx);
+		if (id === undefined) return this.participants?.notify(this.projection.document);
+		const cancel = () => {
+			if (!this.closing && this.projection.active === id)
+				void this.root.abort(ctx).catch(() => this.fail("abort_failed"));
+		};
+		grant.signal.addEventListener("abort", cancel, { once: true });
+		try {
+			if (grant.signal.aborted) cancel();
+			const result = await this.wait(id);
+			if (result.error) throw result.error;
+			if (result.status !== "completed") throw new Error("Durable context turn cancelled");
+		} finally {
+			grant.signal.removeEventListener("abort", cancel);
+		}
+	}
+
 	// 只等待准入事务，不等待 Run 终态。普通 prompt、失败 continue 和队列召回都不提供此来源。
 	async startInternalInput() {
 		this.assertOpen();
@@ -631,6 +694,9 @@ export class DurableSession implements RuntimeSessionTurnControl {
 			)
 				throw new Error("Durable continuation blocked");
 			const product = this.binding.product;
+			// 通知仅授权一次唤醒。显式继续、重试和重开都不能用普通模型租约重放已取消的触发轮。
+			if (this.binding.contextDelivery && (await tx.doc(turnBinding, this.root.id)).contextTrigger)
+				throw new Error("Durable context continuation blocked");
 			const previous = turn(live.runFailure.inputs[0]);
 			const effects = product && (await committedEffects(tx, this.root.id, previous));
 			// 再次失败后 inputs[0] 已是 continue 提交。只有 first 指向最初的用户 Entry。

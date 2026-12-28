@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { SessionEvent } from "@tengen/runtime-core";
+import { ExecutionObservations } from "./execution-observations.js";
 
 type Payload<T> = T extends SessionEvent
 	? Omit<T, "schemaVersion" | "sessionId" | "eventId" | "timestamp" | "source">
 	: never;
 
 export class SessionEvents {
+	readonly execution = new ExecutionObservations();
 	private readonly handlers = new Set<(event: SessionEvent) => void>();
 	constructor(readonly sessionId: string) {}
 
@@ -29,6 +31,7 @@ export class SessionEvents {
 			payload.channel === "assistant"
 				? { ...base, ...payload, source: "agent" }
 				: { ...base, ...payload, source: payload.type.startsWith("tool.") ? "tool" : "runtime-core" };
+		this.execution.observe(event);
 		for (const handler of this.handlers) {
 			try {
 				handler(event);
@@ -51,5 +54,6 @@ export class SessionEvents {
 
 	close() {
 		this.handlers.clear();
+		this.execution.close();
 	}
 }

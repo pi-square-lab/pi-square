@@ -98,6 +98,7 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 		this.assertOpen();
 		await this.runtime.prompt({
 			text,
+			messageId: options.messageId,
 			attachments: options.attachments,
 			images: options.images,
 			metadata: options.metadata,

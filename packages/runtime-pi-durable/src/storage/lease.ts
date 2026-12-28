@@ -20,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 
 const FORMAT = "tengen.pi-durable/1";
+const CONTEXT_FORMAT = "tengen.pi-durable/2";
 const SCHEMA = 3;
 const DEFAULT_LIMIT = 512 * 1024 * 1024;
 const SUFFIXES = ["", "-wal", "-shm", "-journal"];
@@ -49,10 +50,14 @@ async function ensureDirectory(directory: string, create: boolean): Promise<void
 	}
 }
 
+function fileIdentity(info: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
+	return `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+}
+
 async function fileInfo(path: string) {
 	const info = await lstat(path, { bigint: true });
 	if (!info.isFile() || info.nlink !== 1n) throw new Error("Durable file alias rejected");
-	const identity = `${info.dev}:${info.ino}:${info.birthtimeNs}`;
+	const identity = fileIdentity(info);
 	return { identity, size: info.size, stamp: `${identity}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` };
 }
 
@@ -351,16 +356,14 @@ async function requireVacant(path: string) {
 	if (await occupied(path)) throw Object.assign(new Error("Durable destination already exists"), { code: "EEXIST" });
 }
 
-async function manifest(path: string, key: string) {
+async function manifests(path: string, key: string) {
 	const control = await fileInfo(join(dirname(path), "writer.lock"));
 	if (control.size !== 0n) throw new Error("Invalid Durable lock");
-	return JSON.stringify({
-		format: FORMAT,
-		schema: SCHEMA,
-		key,
-		database: (await fileInfo(path)).identity,
-		lock: control.identity,
-	});
+	const identity = { schema: SCHEMA, key, database: (await fileInfo(path)).identity, lock: control.identity };
+	return {
+		legacy: JSON.stringify({ format: FORMAT, ...identity }),
+		context: JSON.stringify({ format: CONTEXT_FORMAT, ...identity }),
+	};
 }
 
 function pendingMarker(markerId: string, expected: string) {
@@ -377,11 +380,11 @@ async function reserveFamily(family: string, key: string) {
 	for (const file of [join(staging, "writer.lock"), path]) {
 		await writeFile(file, "", { flag: "wx", mode: 0o600, flush: true });
 	}
-	const expected = await manifest(path, key);
+	const proof = await manifests(path, key);
 	const handle = await open(reservation, "wx", 0o600);
 	let reserved: string;
 	try {
-		reserved = pendingMarker((await fileInfo(reservation)).identity, expected);
+		reserved = pendingMarker(fileIdentity(await handle.stat({ bigint: true })), proof.legacy);
 		await handle.writeFile(reserved);
 		await handle.sync();
 	} finally {
@@ -390,7 +393,7 @@ async function reserveFamily(family: string, key: string) {
 	// 取得暂存槽前可能已有另一创建者完成晋级。POSIX rename 能覆盖空目录，必须再次核对。
 	await requireVacant(family);
 	await rename(staging, family);
-	return reserved;
+	return { reserved, proof };
 }
 
 /** 只有列表可跳过已签认且尚无发布标记的预留，直接寻址仍要求已发布。 */
@@ -402,7 +405,7 @@ export async function isPendingFamily(path: string, key: string) {
 	if (await occupied(published)) return false;
 	try {
 		const info = await fileInfo(marker);
-		const expected = pendingMarker(info.identity, await manifest(path, key));
+		const expected = pendingMarker(info.identity, (await manifests(path, key)).legacy);
 		if (info.size !== BigInt(Buffer.byteLength(expected)) || (await readFile(marker, "utf8")) !== expected)
 			throw new Error("Unverified Durable reservation");
 	} catch (error) {
@@ -418,7 +421,7 @@ export async function acquireFamily(
 	directory: string,
 	sessionId: string,
 	sessionPath?: string,
-	verifyOwner?: (copy: string, path: string) => Promise<void>,
+	verifyOwner?: (copy: string, path: string, contextDelivery: boolean) => Promise<void>,
 ) {
 	const key = familyKey(sessionId);
 	if (sessionPath !== undefined && sessionPath !== familyPath(directory, key))
@@ -427,7 +430,7 @@ export async function acquireFamily(
 	// 既有写者可能已提交超过预览配额的历史；重开仍必须通过实际磁盘余量预检。
 	const lease = await acquire(directory, key, false, { maxBytes: Number.MAX_SAFE_INTEGER });
 	try {
-		await lease.offline((copy) => verifyOwner(copy, lease.path));
+		await lease.offline((copy) => verifyOwner(copy, lease.path, lease.contextDelivery));
 		return lease;
 	} catch (error) {
 		await lease.release();
@@ -440,12 +443,12 @@ export async function readFamily<T>(
 	directory: string,
 	key: string,
 	options: CopyOptions,
-	read: (copy: string, restoreTarget: () => Promise<string>) => Promise<T>,
+	read: (copy: string, restoreTarget: () => Promise<string>, contextDelivery: boolean) => Promise<T>,
 ) {
 	options.signal?.throwIfAborted();
 	const lease = await acquire(directory, key, false, options);
 	try {
-		return await lease.offline(read);
+		return await lease.offline((copy, restore) => read(copy, restore, lease.contextDelivery));
 	} finally {
 		await lease.release();
 	}
@@ -461,19 +464,24 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	const rollback = pendingRollbacks.get(path);
 	if (rollback) await rollback();
 	await ensureDirectory(root, fresh);
-	const reserved = fresh ? await reserveFamily(family, key) : undefined;
+	const created = fresh ? await reserveFamily(family, key) : undefined;
 	await ensureDirectory(family, false);
-	const expected = await manifest(path, key);
 	const reservation = join(family, "reserved.json");
-	const stamp = fresh ? undefined : (await fileInfo(marker)).stamp;
+	const original = fresh ? undefined : await fileInfo(marker);
+	// 两种正式标记共用首次核验的物理身份，预留沿用旧格式。未知版本不能猜测或降级。
+	const proof = created?.proof ?? (await manifests(path, key));
+	if (original && original.size > 4096n) throw new Error("Unsupported or unowned Durable format");
+	const expected = original ? await readFile(marker, "utf8") : proof.legacy;
+	const contextDelivery = expected === proof.context;
+	if (!contextDelivery && expected !== proof.legacy) throw new Error("Unsupported or unowned Durable format");
 	async function verify() {
 		await ensureDirectory(family, false);
 		const current = await fileInfo(marker);
 		if (
-			current.stamp !== stamp ||
+			current.stamp !== original?.stamp ||
 			current.size !== BigInt(Buffer.byteLength(expected)) ||
 			(await readFile(marker, "utf8")) !== expected ||
-			(await manifest(path, key)) !== expected
+			(await manifests(path, key)).legacy !== proof.legacy
 		)
 			throw new Error("Unsupported or unowned Durable format");
 	}
@@ -492,7 +500,9 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 		throw error;
 	}
 	try {
-		if (!fresh) {
+		if (created) {
+			if ((await manifests(path, key)).legacy !== proof.legacy) throw new Error("Changed Durable reservation");
+		} else {
 			await verify();
 			await reclaimScratch(scratch, expected, verifyHeld);
 			if (!offline) {
@@ -523,20 +533,37 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	}
 	return {
 		path,
-		publish: () =>
+		contextDelivery,
+		publish: (withContext = false) =>
 			use(async () => {
 				if (
-					!reserved ||
-					pendingMarker((await fileInfo(reservation)).identity, await manifest(path, key)) !== reserved ||
-					(await readFile(reservation, "utf8")) !== reserved ||
+					!created ||
+					pendingMarker((await fileInfo(reservation)).identity, proof.legacy) !== created.reserved ||
+					(await manifests(path, key)).legacy !== proof.legacy ||
+					(await readFile(reservation, "utf8")) !== created.reserved ||
 					!(await lstat(path)).size
 				) {
 					throw new Error("Cannot publish Durable family");
 				}
 				// 仅持有原租约的创建者能发布；先完整写入并同步，再以单次改名切换可见性。
 				const staged = join(family, ".format.json.tmp");
-				await writeFile(staged, expected, { flag: "wx", mode: 0o600, flush: true });
+				const published = withContext ? proof.context : proof.legacy;
+				const handle = await open(staged, "wx", 0o600);
+				let identity: string;
+				try {
+					identity = fileIdentity(await handle.stat({ bigint: true }));
+					await handle.writeFile(published);
+					await handle.sync();
+				} finally {
+					await handle.close();
+				}
 				await requireVacant(marker);
+				if (
+					(await manifests(path, key)).legacy !== proof.legacy ||
+					(await fileInfo(staged)).identity !== identity ||
+					(await readFile(staged, "utf8")) !== published
+				)
+					throw new Error("Changed Durable publication");
 				await rename(staged, marker);
 				await unlink(reservation);
 			}),

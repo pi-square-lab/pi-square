@@ -103,7 +103,7 @@ export async function dispatch(
 		const selected = records.filter((r) => key(r.child) === args.id);
 		const first = selected[0];
 		if (!first || !check(policy, first.input)) return json("CHILD_UNAVAILABLE", true);
-		const previous = await view(tx, selected);
+		const previous = await view(tx, selected, !!policy.manual);
 		const { batch: _, ...original } = first.input;
 		const input: Link = {
 			...original,

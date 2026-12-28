@@ -124,6 +124,7 @@ export async function forkSession(session: DurableSession, entryId: string) {
 			defaultModelKey: source.defaultModelKey,
 			...(source.historyTree && { historyTree: source.historyTree }),
 			...(source.internalInput && { internalInput: source.internalInput }),
+			...(source.contextDelivery && { contextDelivery: source.contextDelivery }),
 		});
 		const branch = await tx.doc(controls, child.id);
 		branch.joined = { ...state.joined };
@@ -165,6 +166,8 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 	const source = await readOwner(storage, ROOT_CONVERSATION_ID);
 	if (source?.internalInput !== undefined && source.internalInput !== 1)
 		throw new Error("Unsupported Durable internal input version");
+	if (source?.contextDelivery !== undefined && source.contextDelivery !== 1)
+		throw new Error("Unsupported Durable context delivery version");
 	const forks = new Set<ConversationId>();
 	const routes: { sessionId: string; path: string; id: ConversationId; at: EntryId; createdAt: number }[] = [];
 	let foundRoot = false;
@@ -242,6 +245,7 @@ export async function verifyForks(storage: Storage, sessionId?: string, path?: s
 				child.cwd !== source.cwd ||
 				child.historyTree !== source.historyTree ||
 				child.internalInput !== source.internalInput ||
+				child.contextDelivery !== source.contextDelivery ||
 				child.revision !== source.revision
 			)
 				throw new Error("Unverified Durable fork owner");

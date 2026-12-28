@@ -52,6 +52,8 @@ export interface CodingAgentSdkActiveSessionCapabilityHostOptions {
 	) => NonNullable<
 		Parameters<RuntimeActiveSessionHost<CodingAgentRuntimeSessionOptions, RuntimeHostSession>["newSession"]>[0]
 	>["seedInitializer"];
+	/** 同库分支需要先交锁，不得走先开目标、失败时按独立文件清理的切换事务。 */
+	readonly independentRootsOnly?: boolean;
 	readonly treeNavigation?: CodingAgentSdkTreeNavigationPort;
 	readonly bash?: CodingAgentSdkBashPort;
 }
@@ -102,6 +104,8 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 	}
 
 	async newSession(options?: CodingAgentNewSessionOptions): Promise<boolean> {
+		if (options?.parentSession !== undefined && this.options.independentRootsOnly)
+			throw new Error("SDK product sessions support independent roots only");
 		const seedInitializer = options?.setup ? this.options.createSessionSetupInitializer?.(options.setup) : undefined;
 		if (options?.setup && !seedInitializer) {
 			throw new Error("SDK session setup capability is unavailable");
@@ -156,6 +160,7 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 	}
 
 	async fork(entryId: string): Promise<{ selectedText: string; cancelled: boolean }> {
+		if (this.options.independentRootsOnly) throw new Error("SDK product session fork requires writer handoff");
 		const result = await this.options.sessionHost.fork(entryId);
 		return { selectedText: result.text, cancelled: result.cancelled };
 	}
@@ -194,6 +199,8 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 	}
 
 	exportForkToNewFile(entryId: string): Promise<{ path: string; text: string }> {
+		if (this.options.independentRootsOnly)
+			return Promise.reject(new Error("SDK product session fork requires writer handoff"));
 		return this.options.sessionHost.runActiveSessionMutation((session) => session.forkSession(entryId));
 	}
 

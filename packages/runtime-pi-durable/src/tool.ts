@@ -156,9 +156,7 @@ export function sessionRegistry(session: DurableSession) {
 				const product = bridge.product;
 				const signal =
 					context.abortSignal &&
-					(product?.lease.revoked
-						? AbortSignal.any([context.abortSignal, product.lease.revoked])
-						: context.abortSignal);
+					(product?.revoked ? AbortSignal.any([context.abortSignal, product.revoked]) : context.abortSignal);
 				const toolCallId = api.callId;
 				const startedAt = Date.now();
 				const phases: { label: string; atMs: number }[] = [];
@@ -277,7 +275,7 @@ export function sessionRegistry(session: DurableSession) {
 		pending.delete(entry.byTaskId);
 		if (timing.toolCallId !== message.toolCallId) throw new Error("Durable tool identity mismatch");
 		const turnId = session.readActiveTurnId();
-		if (turnId && !message.isError && !bridge.product?.lease.revoked?.aborted)
+		if (turnId && !message.isError && !bridge.product?.revoked?.aborted)
 			bridge.product?.lease.committedTool?.(turnId, message.toolCallId);
 		events.emit({
 			type: "tool.end",

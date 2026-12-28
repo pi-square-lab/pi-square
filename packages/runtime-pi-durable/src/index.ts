@@ -5,6 +5,7 @@ export {
 	type ManualChildRow,
 	type ManualChildren,
 	manualChildTool,
+	manualTeamTool,
 } from "./children/manual.js";
 export * from "./offline.js";
 export type { DurableOperations } from "./operation.js";

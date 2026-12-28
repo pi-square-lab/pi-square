@@ -79,7 +79,9 @@ export interface DurableProduct {
 
 type BindingReference = { snapshot: string; model: string; policy: string; turnId: string };
 export type EffectProof = { task: TaskId; generation: TaskId; callId: string; toolName: string; payload: JsonValue };
-export const turnBinding = defineDoc<BindingReference & { effects?: EffectProof[]; dynamicOperations?: true }>({
+export const turnBinding = defineDoc<
+	BindingReference & { effects?: EffectProof[]; dynamicOperations?: true; contextTrigger?: true }
+>({
 	kind: "tengen.binding",
 	version: 1,
 	scope: "conversation",
@@ -108,11 +110,15 @@ export class ProductTurn {
 	private disposed = false;
 	private toolsStopped = false;
 	private dynamic?: DurableOperations["tools"];
+	readonly revoked?: AbortSignal;
 	constructor(
 		readonly lease: DurableProductLease,
 		readonly sessionId: string,
 		private readonly operations?: DurableOperations,
-	) {}
+		private readonly grant?: AbortSignal,
+	) {
+		this.revoked = grant && lease.revoked ? AbortSignal.any([grant, lease.revoked]) : (grant ?? lease.revoked);
+	}
 
 	// 在租约已被接管后、首次异步持久化前捕获声明。失败仍由原释放路径结算。
 	get operationTools(): DurableOperations["tools"] {
@@ -148,6 +154,8 @@ export class ProductTurn {
 		const reference = this.reference(revision, turnId);
 		const state = await tx.doc(turnBinding, id);
 		delete state.effects;
+		if (this.grant) state.contextTrigger = true;
+		else delete state.contextTrigger;
 		if (this.operationTools.length) state.dynamicOperations = true;
 		else delete state.dynamicOperations;
 		Object.assign(state, reference);
@@ -187,7 +195,7 @@ export class ProductTurn {
 		return this.lease.catalog ?? [...this.lease.snapshot.tools.values()];
 	}
 	check() {
-		if (this.disposed || this.lease.revoked?.aborted) throw new Error("Turn binding revoked");
+		if (this.disposed || this.revoked?.aborted) throw new Error("Turn binding revoked");
 	}
 	async release() {
 		if (this.disposed) return;

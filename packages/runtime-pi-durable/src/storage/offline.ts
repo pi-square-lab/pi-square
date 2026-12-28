@@ -146,13 +146,24 @@ function directoryRows(
 	}));
 }
 
-async function readOwnership(copy: string, physicalPath: string, binding?: DurableOfflineBinding) {
-	return inspectSnapshot(copy, physicalPath, { binding, ownershipOnly: true });
+async function readOwnership(
+	copy: string,
+	physicalPath: string,
+	contextDelivery: boolean,
+	binding?: DurableOfflineBinding,
+) {
+	return inspectSnapshot(copy, physicalPath, { binding, ownershipOnly: true, contextDelivery });
 }
 
 /** 先在静止副本确认路由，再允许宿主获取绑定和以可写模式打开原存储。 */
-export async function verifySessionRoute(copy: string, physicalPath: string, sessionId: string, path: string) {
-	const sessions = await readOwnership(copy, physicalPath);
+export async function verifySessionRoute(
+	copy: string,
+	physicalPath: string,
+	sessionId: string,
+	path: string,
+	contextDelivery: boolean,
+) {
+	const sessions = await readOwnership(copy, physicalPath, contextDelivery);
 	if (!sessions.some((row) => row.id === sessionId && row.path === path))
 		throw new Error("Missing Durable fork or session");
 }
@@ -201,23 +212,26 @@ export async function inspectSnapshot(
 	physicalPath: string,
 	{
 		signal,
+		contextDelivery,
 		selection,
 		binding,
 		ownershipOnly,
 		previewRoots,
 	}: {
 		signal?: AbortSignal;
+		contextDelivery: boolean;
 		selection?: Selection;
 		binding?: DurableOfflineBinding;
 		ownershipOnly?: boolean;
 		previewRoots?: PreviewFilter;
-	} = {},
+	},
 ) {
 	const storage = await openNodeSqliteStorage(copy);
 	let harness: Harness | undefined;
 	try {
 		const verified = await verifyForks(storage);
 		const root = verified.source;
+		if (!!root?.contextDelivery !== contextDelivery) throw new Error("Durable context format mismatch");
 		// 归属检查与正文投影必须在同一份静止副本上。不得先生成预览再按主体裁剪。
 		const bound =
 			!binding ||
@@ -304,8 +318,8 @@ async function listFamily(
 		if (await isPendingFamily(path, key)) return [];
 		if (!ownershipOnly) {
 			try {
-				return await readFamily(root, key, options, (copy) =>
-					inspectSnapshot(copy, path, { signal, binding, previewRoots }),
+				return await readFamily(root, key, options, (copy, _, contextDelivery) =>
+					inspectSnapshot(copy, path, { signal, binding, previewRoots, contextDelivery }),
 				);
 			} catch (error) {
 				if (!onUnavailable || !(error instanceof OfflineCapacityError)) throw error;
@@ -317,7 +331,7 @@ async function listFamily(
 			root,
 			key,
 			{ signal, maxBytes: degraded ? Number.MAX_SAFE_INTEGER : (maxBytes ?? Number.MAX_SAFE_INTEGER) },
-			(copy) => readOwnership(copy, path, binding),
+			(copy, _, contextDelivery) => readOwnership(copy, path, contextDelivery, binding),
 		);
 	} catch (error) {
 		signal?.throwIfAborted();
@@ -432,7 +446,7 @@ export async function readBoundDurablePendingOperations(
 	const { subject } = binding;
 	if (!subject?.trim()) throw new Error("Missing Durable operation subject");
 	const { key, physicalPath, branch } = historyRoute(directory, sessionId, path, forks);
-	return readFamily(directory, key, options, async (copy) => {
+	return readFamily(directory, key, options, async (copy, _, contextDelivery) => {
 		const storage = await openNodeSqliteStorage(copy);
 		try {
 			const verified = await verifyForks(storage, sessionId, branch ? path : undefined);
@@ -441,6 +455,7 @@ export async function readBoundDurablePendingOperations(
 				source.cwd !== cwd ||
 				source.agentId !== agentId ||
 				verified.source?.revision !== revision ||
+				!!verified.source.contextDelivery !== contextDelivery ||
 				source.sessionId !== (branch?.familyId ?? sessionId) ||
 				!source.sessions.some(
 					(row) => row.sessionId === sessionId && row.path === path && row.id === verified.selected,
@@ -477,8 +492,13 @@ async function readPages(
 	binding?: DurableOfflineBinding,
 ) {
 	const { key, physicalPath } = historyRoute(directory, id, path, binding ? binding.forks : options.forks);
-	const [selected] = await readFamily(directory, key, options, (copy) =>
-		inspectSnapshot(copy, physicalPath, { signal: options.signal, selection: { id, path, onPage }, binding }),
+	const [selected] = await readFamily(directory, key, options, (copy, _, contextDelivery) =>
+		inspectSnapshot(copy, physicalPath, {
+			signal: options.signal,
+			selection: { id, path, onPage },
+			binding,
+			contextDelivery,
+		}),
 	);
 	if (options.revision !== undefined && options.revision !== selected.revision)
 		throw new Error("Stale Durable history revision");

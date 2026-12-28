@@ -27,7 +27,7 @@ import { assistantMessage } from "./assistant-message.js";
 import { master } from "./children/contracts.js";
 import type { SessionEvents } from "./events.js";
 import { historyKind, planHistory } from "./history-tree.js";
-import { restoreInput } from "./input.js";
+import { contextKind, contextModel, readContext, restoreInput } from "./input.js";
 import { metadataKind, readMetadata } from "./metadata.js";
 import type { DurableHostBinding } from "./ports.js";
 
@@ -99,6 +99,7 @@ export class Projection {
 		private readonly selected = ROOT_CONVERSATION_ID,
 		private readonly historyTree = false,
 		private readonly internalInput = false,
+		private readonly contextDelivery = false,
 	) {
 		this.document = createEmptyConversationDocument(identity);
 	}
@@ -288,6 +289,28 @@ export class Projection {
 			return;
 		}
 		if (this.historyTree && entry.model) this.originals.set(entry.id, entry.model);
+		if (entry.kind === contextKind) {
+			const record = readContext(entry.data);
+			if (
+				!this.contextDelivery ||
+				entry.head !== undefined ||
+				entry.edits ||
+				entry.byTaskId !== undefined ||
+				!isDeepStrictEqual(entry.model, contextModel(record))
+			)
+				throw new Error("Unverified Durable context entry");
+			if (this.active !== undefined) this.internalRun = true;
+			this.append(entry.id, {
+				...this.base(entry, record.timestamp),
+				type: "custom_message",
+				customType: record.type,
+				content: record.content,
+				details: record.metadata,
+				display: record.display,
+				modelVisible: record.modelVisible,
+			});
+			return;
+		}
 		if (entry.kind === metadataKind) {
 			if (entry.model || entry.head !== undefined || entry.edits || entry.byTaskId !== undefined)
 				throw new Error("Unexpected Durable metadata effects");
@@ -463,6 +486,8 @@ export async function restoreProjection(
 		!identity ||
 		!state ||
 		identity.sessionId !== sessionId ||
+		(identity.contextDelivery !== undefined && identity.contextDelivery !== 1) ||
+		(binding && !!binding.contextDelivery !== (identity.contextDelivery === 1)) ||
 		(identity.internalInput !== undefined && identity.internalInput !== 1) ||
 		(binding && !!binding.internalInput !== (identity.internalInput === 1)) ||
 		(identity.historyTree !== undefined && identity.historyTree !== 1) ||
@@ -488,6 +513,7 @@ export async function restoreProjection(
 		root.id,
 		identity.historyTree === 1 && (!onPage || !!state.historyChanged),
 		identity.internalInput === 1,
+		identity.contextDelivery === 1,
 	);
 	await projection.restore(root, records, state.joined, onPage, identity.forkPoint);
 	return projection;

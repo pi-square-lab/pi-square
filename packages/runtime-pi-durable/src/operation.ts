@@ -245,8 +245,8 @@ export function managedOperations(
 					};
 					try {
 						if (!prior) started(api.taskId, tool.name, api.callId, args);
-						const signal = product?.lease.revoked
-							? AbortSignal.any([context.abortSignal, product.lease.revoked])
+						const signal = product?.revoked
+							? AbortSignal.any([context.abortSignal, product.revoked])
 							: context.abortSignal;
 						let projected: RuntimeToolResult | undefined;
 						if (plugin && !prior) {

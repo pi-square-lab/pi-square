@@ -58,6 +58,8 @@ export function reply(tool = false, selected = model) {
 export interface Scenario {
 	historyTree?: true;
 	internalInput?: DurableHostBinding["internalInput"];
+	contextDelivery?: DurableHostBinding["contextDelivery"];
+	revision?: string;
 	continuationPolicy?: RuntimeSnapshot["continuationPolicy"];
 	revoked?: AbortSignal;
 	frames?: string[];
@@ -98,7 +100,8 @@ export async function openQueue(directory: string, scenario: Scenario = {}, sess
 					sessionId,
 					cwd: directory,
 					agentId: "queue",
-					revision: "r1",
+					revision: scenario.revision ?? "r1",
+					contextDelivery: scenario.contextDelivery,
 					historyTree: scenario.historyTree,
 					internalInput: scenario.internalInput,
 					model: runtime,

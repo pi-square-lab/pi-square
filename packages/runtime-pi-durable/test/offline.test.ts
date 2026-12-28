@@ -398,7 +398,8 @@ it("拒绝超额、已取消、非法窗口；交付前取消仍清理副本和�
 	await expect(readDurableHistory(directory, sessionId, path)).resolves.toEqual([]);
 });
 
-it.each(["reserved", "format"])("%s 标记半写强退只隔离未完成族，其他目录和历史仍可读", async (stage) => {
+const markerStages = ["reserved", "format", "format-context"];
+it.each(markerStages)("%s 标记半写强退只隔离未完成族，其他目录和历史仍可读", async (stage) => {
 	const { directory, host, path } = await fixture();
 	await host.close();
 	const id = `crash-${stage}`;
@@ -410,24 +411,20 @@ it.each(["reserved", "format"])("%s 标记半写强退只隔离未完成族，�
 		const { open, writeFile } = fs;
 		fs.open = async (path, ...args) => {
 			const handle = await open(path, ...args);
-			if (stage === "reserved" && basename(path) === "reserved.json") {
-				await handle.writeFile("{");
-				process.exit(77);
+			if (basename(path) === (stage === "reserved" ? "reserved.json" : ".format.json.tmp")) {
+				const write = handle.writeFile.bind(handle);
+				handle.writeFile = async () => {
+					await write("{");
+					process.exit(77);
+				};
 			}
 			return handle;
-		};
-		fs.writeFile = async (path, data, options) => {
-			if (stage === "format" && basename(path).includes("format.json")) {
-				await writeFile(path, "{", options);
-				process.exit(77);
-			}
-			return writeFile(path, data, options);
 		};
 		syncBuiltinESMExports();
 		const { acquireFamily } = await import("../src/storage/lease.ts");
 		const lease = await acquireFamily(directory, id);
 		await writeFile(lease.path, "initial commit");
-		await lease.publish();
+		await lease.publish(stage === "format-context");
 	`;
 	const child = spawnSync(process.execPath, ["--input-type=module", "-e", script, directory, id, stage], {
 		cwd: import.meta.dirname,
@@ -438,7 +435,7 @@ it.each(["reserved", "format"])("%s 标记半写强退只隔离未完成族，�
 	expect(child.status, child.stderr).toBe(77);
 	const before = (await readdir(directory)).sort();
 	const finalName = `${familyKey(id)}.pi`;
-	expect(before.includes(finalName)).toBe(stage === "format");
+	expect(before.includes(finalName)).toBe(stage !== "reserved");
 	const failedPath = join(directory, finalName, "session.sqlite");
 	await expect(readDurableHistory(directory, id, failedPath)).rejects.toMatchObject({ code: "ENOENT" });
 	await expect(listDurableSessions(directory)).resolves.toMatchObject([{ id: sessionId, path }]);

@@ -137,6 +137,32 @@ async function fixture(
 	return { ...(await open()), open, directory, requests, events, releases: () => released };
 }
 
+it("异步观察者在终态重提原键不与提交回执互等，不重放执行事件", async () => {
+	const run = await fixture(() => response("answer"));
+	const input = { text: "question", messageId: "observer" };
+	const events: string[] = [];
+	const replay = gate();
+	run.host.subscribeExecutionObservations(sessionId, async ({ event }) => {
+		events.push(event.type);
+		if (event.type !== "agent.end") return;
+		await run.session.prompt(input);
+		replay.open();
+	});
+	await run.session.prompt(input);
+	await replay.ready;
+	expect(run.requests).toHaveLength(1);
+	expect(events).toEqual([
+		"agent.start",
+		"turn.start",
+		"message.start",
+		"message.end",
+		"message.start",
+		"message.end",
+		"turn.end",
+		"agent.end",
+	]);
+});
+
 it("普通请求在途重连只等待原提交，其他 ID 仍拒绝忙时准入", async () => {
 	const ready = gate();
 	const output = createAssistantMessageEventStream();
@@ -577,6 +603,11 @@ it("同一 Run 只在工具结束后的发送准入点放置指定输入，重�
 			return { content: [{ type: "text", text: "tool" }] };
 		},
 	);
+	const order: string[] = [];
+	run.host.subscribeExecutionObservations(sessionId, ({ event }) => {
+		if (event.type === "turn.start" || event.type === "turn.end") order.push(event.type);
+		if (event.type === "message.start" && event.message.kind === "message") order.push(event.message.message.role);
+	});
 	const prompt = run.session.prompt({ text: "a", messageId: "a" });
 	await entered.ready;
 	const input = { text: "b", messageId: "b", streamingBehavior: "followUp" as const };
@@ -586,6 +617,17 @@ it("同一 Run 只在工具结束后的发送准入点放置指定输入，重�
 	finish.open();
 	const receipt = await prompt;
 	expect(run.requests[1].context.messages.at(-1)).toMatchObject({ role: "user", content: [{ text: "b" }] });
+	expect(order).toEqual([
+		"turn.start",
+		"user",
+		"assistant",
+		"toolResult",
+		"turn.end",
+		"turn.start",
+		"user",
+		"assistant",
+		"turn.end",
+	]);
 	const before = run.session.readHistory();
 	await run.host.close();
 	const reopened = await run.open(run.path);

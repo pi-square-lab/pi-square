@@ -30,7 +30,7 @@ type AcquireProduct = (
 export function createDurableProductRuntime(
 	options: Pick<
 		DurableHostBinding,
-		"maxQueueBytes" | "attachControl" | "operations" | "historyTree" | "internalInput"
+		"maxQueueBytes" | "attachControl" | "operations" | "historyTree" | "internalInput" | "contextDelivery"
 	> & {
 		directory: string;
 		revision: string;
@@ -108,7 +108,10 @@ export function createDurableProductRuntime(
 						resources = await acquire(request, {
 							operation: request.sessionPath ? "resume" : "create",
 							contextAppender: { append: (records) => contexts.push(...structuredClone(records)) },
-							deliverAsyncContext: rejectWrite,
+							deliverAsyncContext: (records) =>
+								options.contextDelivery && slot.session
+									? slot.session.deliverContext(records, "triggerTurn")
+									: rejectWrite(),
 							abortCurrentRun() {
 								if (slot.session) void slot.session.abort().catch(() => console.warn("Product abort failed"));
 							},
@@ -141,6 +144,7 @@ export function createDurableProductRuntime(
 						product,
 						historyTree: options.historyTree,
 						internalInput: options.internalInput,
+						contextDelivery: options.contextDelivery,
 						operations: options.operations,
 						maxQueueBytes: options.maxQueueBytes,
 						attachControl: options.attachControl,

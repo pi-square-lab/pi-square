@@ -6,9 +6,13 @@
 
 [M4-A](../../docs/agent/durable-runtime/11-m4.md) 的 `createDurableProductRuntime({ directory, revision, stream })` 成对交付 `createConversationPersistence` 和 `createBackend`。前者作为产品选项，后者作为 `createCodingAgentRuntimeComposition` 的第二个参数。只使用当前已验证写者的文档视图，不允许旧仓储写入。产品定义、配置、模型和扩展由原 Agent 会话租约激活；每轮从唯一快照源取得工具，`bindProduct` 只供受信组合根收窄授权和恢复原操作。不要在 Worker 注入 Node 直连工具或真实凭据。普通产品可以不再提供 S2 的 `read`，未提供产品绑定的只读装配仍必须提供它。
 
-`manualChildren` 仅供按项确认的独立审阅。产品帧须同时选择 `manualChildTool`，执行者仍是 Pi 原生 ToolTask。`approve` 在事务外取得一次性子模型流，不持久化；`changed(rows, stop, readResult, settled)` 按当前支线上已提交的派发证明投影状态和用量。`settled` 包含编辑历史后不可见的任务，所有审阅均为终态才允许分叉和交锁。子支可以单独申请新审阅；派发、停止和读取按逻辑 Conversation 隔离，继承前缀无派发权限。`readResult(id)` 仅从原会话读取可见且成功的审阅结果；读取前后复核分支、关闭和撤权，不启动模型或把正文写入父会话。单个 reviewer、同模型、无工具、无排队、最多一次请求，恢复不会重建许可。该模式不调用 `onNotify` 交付正文。
+`manualChildren` 仅供按项确认的独立子任务。`instructions` 为字符串时选 `manualChildTool`（仅 `reviewer`）；三个角色的固定指令表选 `manualTeamTool`（`reviewer`、`analyst`、`planner`）。不是 Team 共享会话。Pi 原生 ToolTask 持有派发证明；`approve` 收到 `role`，在事务外取得一次性子模型流，不持久化。`manual-team-v1` 只按原证明读取旧 `manual-review-v1` 的终态，不接管未决任务。一次一项、同模型、无工具、无排队、每次许可最多一次请求，恢复不会重建许可。仅三角色策略允许同支 `append`，审批前后核实全链可见、全部已完成、同角色和同模型。`prior` 最多 4 轮、24 KiB；隐藏后缀不计入可见用量，不进入审批或后续请求。`resultCount` 按成功数累计，之后失败或取消不会清除最近一次成功正文。
 
-产品自定义条目、计时及标签为 `tengen.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。旧构建可能忽略新的元数据，停止授权不代表允许用旧构建续写。暂不支持任意编辑树、自动转换历史、后台上下文唤醒或未经授权的子执行器。
+`changed(rows, stop, readResult, settled)` 按当前分支已提交的证明投影角色、状态和用量。`settled` 包含编辑历史后不可见的任务，全部终态才允许分叉和交锁。子支可以单独申请新任务；派发、停止和结果按逻辑 Conversation 隔离，继承前缀无派发权限。`readResult(id)` 仅从原会话读取可见且成功的结果，读取前后复核分支、关闭和撤权，不启动模型或把正文写入父会话。不调用 `onNotify` 自动交付正文。
+
+产品自定义条目、计时及标签为 `tengen.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。
+
+`contextDelivery: { signal }` 是独立新族的宿主授权，须使用独立修订。启用后标记为 `tengen.pi-durable/2`，另核对库内 `owner.contextDelivery: 1`；SQLite schema 不变。未启用的 `/1` 族不能原位升级，旧程序也不能接管 `/2`。停发时保留匹配版本的读取器和原授权策略。`record` 仅追加 `tengen.context`，`triggerTurn` 与资源端 `deliverAsyncContext` 在同一事务以原生 continue 触发并等待终态，不伪造用户消息。只接受空闲、无积压、无待核账的会话；忙时或缺授权明确拒绝，不建立第二队列，不在重开时补发。自定义消息没有跨调用幂等键，不得在回执丢失时自动重投。参见[上下文验证](test/context-delivery.test.ts)。
 
 ## 宿主合同
 

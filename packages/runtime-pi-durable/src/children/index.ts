@@ -152,26 +152,33 @@ export function installChildren(
 							);
 						if (action === "stop" && ids && harness) return json(await stopChildren(harness(), ids, manual));
 						const { taskId } = api;
-						if (manual && action === "dispatch") {
-							// 审批不能占有 SQLite 写事务。提交时仍由 dispatch 复核容量和权限。
-							if (
-								await api.commit(
-									async (tx) =>
-										(await rounds(tx, api.conversationId)).some((r) => r.state.status !== "terminal"),
-									context,
-								)
-							)
-								return json("QUEUE_FULL", true);
-							if (!context.abortSignal || !(await manual.approve(taskId, args, context.abortSignal)))
-								return json("CHILD_DENIED", true);
+						if (manual && (action === "dispatch" || action === "append")) {
+							const prepared = await api.commit(async (tx) => {
+								const records = await rounds(tx, api.conversationId);
+								if (records.some((r) => r.state.status !== "terminal")) return "busy" as const;
+								return manual.prepare(tx, records, taskId, args, policy, routes);
+							}, context);
+							if (prepared === "busy") return json("QUEUE_FULL", true);
+							if (!prepared || !context.abortSignal) return json("CHILD_DENIED", true);
+							// 审批不能占有 SQLite 写事务，批准只对同一完整请求有效。
+							const accept = await manual.approve(taskId, prepared, context.abortSignal);
+							if (!accept) return json("CHILD_DENIED", true);
+							return api.commit(async (tx) => {
+								const records = await rounds(tx, api.conversationId);
+								if (!accept(await manual.prepare(tx, records, taskId, args, policy, routes)))
+									return json("CHILD_DENIED", true);
+								return dispatch(tx, records, args, taskId, policy, round, local, routes);
+							}, context);
 						}
 						return api.commit(async (tx) => {
 							const all = await rounds(tx, api.conversationId);
-							const records = manual && action !== "dispatch" ? all.filter((r) => manual.canRead(r)) : all;
+							const records = manual ? all.filter((r) => manual.canRead(r)) : all;
 							if (action === "capacity") return json(limits(policy, records));
 							const selected = records.filter((r) => key(r.child) === id);
 							if (action === "result")
-								return selected.length ? result(args, await view(tx, selected)) : json("NOT_FOUND", true);
+								return selected.length
+									? result(args, await view(tx, selected, !!manual))
+									: json("NOT_FOUND", true);
 							if (action === "list") {
 								const rows = [];
 								for (const child of new Set(records.map((r) => r.child))) {
@@ -183,6 +190,7 @@ export function installChildren(
 									} = await view(
 										tx,
 										records.filter((r) => r.child === child),
+										!!manual,
 									);
 									rows.push(row);
 								}

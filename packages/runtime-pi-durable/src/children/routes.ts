@@ -31,7 +31,7 @@ import {
 	type Round,
 	rounds,
 } from "./contracts.js";
-import { view } from "./projection.js";
+import { manualText, view } from "./projection.js";
 
 function modelPolicy(model: RuntimeTurnModelBinding["model"]) {
 	return createHash("sha256")
@@ -136,7 +136,7 @@ export class ChildRoutes {
 	}
 	async bind(task: TaskId, child: ConversationId, input: Link, signal: AbortSignal) {
 		const sessionId = key(child);
-		const approved = this.policy.manual?.take(input.parent);
+		const approved = this.policy.manual?.take(input);
 		if (this.policy.manual && !approved) throw new Error("Missing manual child approval");
 		let issued = false;
 		const { model: choice, thinking_level: level } = input;
@@ -168,6 +168,7 @@ export class ChildRoutes {
 			!binding.credential ||
 			!maxTokens ||
 			choice !== `${source}/${id}` ||
+			(approved && (reasoning || Math.min(2048, maxTokens) !== approved.request.maxTokens)) ||
 			modelPolicy(binding.model) !== input.modelPolicy ||
 			(binding.reasoning ?? "off") !== level ||
 			!check(this.policy, input)
@@ -204,6 +205,20 @@ export class ChildRoutes {
 			if (!expected || options?.sessionId !== expected || !check(this.policy, input))
 				throw new Error("Child model denied");
 			if (approved && issued) throw new Error("Child request budget exhausted");
+			if (approved) {
+				const messages = transcript.messages.filter((m) => m.role !== "system");
+				const prior = approved.request.prior ?? [];
+				if (
+					messages.length !== prior.length * 2 + 1 ||
+					messages.some((m, i) => {
+						const turn = prior[Math.floor(i / 2)];
+						return i % 2 === 0
+							? m.role !== "user" || manualText(m) !== (turn?.prompt ?? input.prompt)
+							: m.role !== "assistant" || manualText(m) !== turn.answer;
+					})
+				)
+					throw new Error("Unapproved child history");
+			}
 			issued = true;
 			const lifetime = AbortSignal.any([
 				cancel.signal,
@@ -215,9 +230,9 @@ export class ChildRoutes {
 				transcript,
 				lifetime,
 				sessionId,
-				approved ? Math.min(2048, maxTokens) : options.maxTokens,
+				approved?.request.maxTokens ?? options.maxTokens,
 				options.cacheRetention,
-				approved,
+				approved?.stream,
 			);
 		};
 		return async (tx: Tx) => {

@@ -23,7 +23,11 @@ import { verifyOperation } from "./verify-batch.js";
 export async function preflight(storage: Storage, binding: DurableHostBinding, branchPath?: string) {
 	const verified = await verifyForks(storage, binding.sessionId, branchPath);
 	const { forks, selected, at } = verified;
-	if (!!binding.internalInput !== (verified.source?.internalInput === 1)) throw new Error("Durable binding mismatch");
+	if (
+		!!binding.internalInput !== (verified.source?.internalInput === 1) ||
+		!!binding.contextDelivery !== (verified.source?.contextDelivery === 1)
+	)
+		throw new Error("Durable binding mismatch");
 	if (branchPath && binding.children && !binding.children.manual)
 		throw new Error("Fork requires independent resource bindings");
 	const background = new Set<TaskId>();
@@ -76,6 +80,7 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	if (binding.product || ref || projections.length) {
 		if (
 			!binding.product?.restore ||
+			ref?.contextTrigger !== undefined ||
 			!ref ||
 			typeof ref.model !== "string" ||
 			typeof ref.snapshot !== "string" ||

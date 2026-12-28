@@ -22,7 +22,10 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 				options.directory,
 				branch?.familyId ?? sessionId,
 				branch?.familyPath ?? sessionPath,
-				sessionPath ? (copy, path) => verifySessionRoute(copy, path, sessionId, sessionPath) : undefined,
+				sessionPath
+					? (copy, path, contextDelivery) =>
+							verifySessionRoute(copy, path, sessionId, sessionPath, contextDelivery)
+					: undefined,
 			);
 			let binding: Awaited<ReturnType<typeof options.bind>> | undefined;
 			let session: DurableSession | undefined;
@@ -68,6 +71,14 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 			};
 			try {
 				binding = await options.bind(request);
+				if (sessionPath !== undefined && !!binding.contextDelivery !== family.contextDelivery)
+					throw new Error("Durable context delivery binding mismatch");
+				if (
+					binding.contextDelivery &&
+					(!binding.product || !(binding.contextDelivery.signal instanceof AbortSignal))
+				)
+					throw new Error("Invalid Durable context delivery grant");
+				binding.contextDelivery?.signal.throwIfAborted();
 				const operations = binding.operations;
 				if (
 					operations &&
@@ -88,7 +99,7 @@ export function createDurableSessionBackend(options: DurableBackendOptions) {
 				session = new DurableSession(family.path, binding, options.forks, branch ? request.sessionPath : undefined);
 				const requestedModel = request.model && `${request.model.provider}/${request.model.id}`;
 				const rows = await session.open(request.sessionPath !== undefined, requestedModel);
-				if (request.sessionPath === undefined) await family.publish();
+				if (request.sessionPath === undefined) await family.publish(!!binding.contextDelivery);
 				const control = createControl(session);
 				session.queue.commands = queueCommands(session, control);
 				binding.attachControl?.(control);

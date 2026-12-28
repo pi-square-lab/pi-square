@@ -144,6 +144,9 @@ export class ModelBridge {
 	private retryUsed = false;
 	contextWindow = 0;
 	private preparing?: AbortController;
+	get admitting() {
+		return !!this.preparing;
+	}
 	cancelPreparation() {
 		this.preparing?.abort();
 	}
@@ -166,6 +169,7 @@ export class ModelBridge {
 		reason: "turn" | "manual_compaction" = "turn",
 		operationId: string = crypto.randomUUID(),
 		restore?: Awaited<ReturnType<typeof committedEffects>>,
+		grant?: AbortSignal,
 	) {
 		const { host } = this;
 		const lifetime = new AbortController();
@@ -200,7 +204,7 @@ export class ModelBridge {
 						);
 					throw error;
 				});
-				const product = new ProductTurn(lease, host.sessionId, host.operations);
+				const product = new ProductTurn(lease, host.sessionId, host.operations, grant);
 				this.product = product;
 				product.check();
 				binding = lease.modelBinding;
@@ -271,7 +275,7 @@ export class ModelBridge {
 				AbortSignal.any([
 					lifetime.signal,
 					...(options?.signal ? [options.signal] : []),
-					...(this.product?.lease.revoked ? [this.product.lease.revoked] : []),
+					...(this.product?.revoked ? [this.product.revoked] : []),
 				]),
 				options?.sessionId === this.rootProvider,
 				options?.maxTokens,

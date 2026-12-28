@@ -36,9 +36,18 @@ export class ProductParticipants {
 	private unsubscribe?: () => void;
 	constructor(private readonly participants: readonly RuntimeDocumentParticipant[]) {}
 
+	private callbacks = 0;
+	get notifying() {
+		return this.callbacks > 0;
+	}
 	async notify(document: ConversationDocument) {
-		for (const participant of this.participants.slice(0, this.initialized))
-			await participant.onDocumentChanged(document);
+		this.callbacks++;
+		try {
+			for (const participant of this.participants.slice(0, this.initialized))
+				await participant.onDocumentChanged(document);
+		} finally {
+			this.callbacks--;
+		}
 	}
 
 	async initialize(session: DurableSession) {
@@ -53,7 +62,12 @@ export class ProductParticipants {
 			if (!fact) return;
 			this.pending = this.pending.then(async () => {
 				if (fact.type === "message.appended") await this.notify(session.projection.document);
-				for (const participant of this.participants) await participant.onSessionEvent?.(fact);
+				this.callbacks++;
+				try {
+					for (const participant of this.participants) await participant.onSessionEvent?.(fact);
+				} finally {
+					this.callbacks--;
+				}
 			});
 			// wait / stop 和下一轮准入仍取得原始失败，不允许跳过失败继续运行。
 			void this.pending.catch(() => console.warn("Durable product participant failed"));

@@ -136,8 +136,10 @@ export function planHistory(
 			: applyConversationDocumentCommand(document, command);
 	const prior = selectConversationDocumentEntries(document);
 	const next = selectConversationDocumentEntries(result.document);
-	const before = new Set(prior.filter((e) => e.type === "message").map((e) => e.id));
-	const after = new Set(next.filter((e) => e.type === "message").map((e) => e.id));
+	const hasModel = (entry: ConversationDocument["entries"][number]) =>
+		entry.type === "message" || (entry.type === "custom_message" && entry.modelVisible === true);
+	const before = new Set(prior.filter(hasModel).map((e) => e.id));
+	const after = new Set(next.filter(hasModel).map((e) => e.id));
 	const edits: ContextEdit[] = [];
 	for (const id of before) if (!after.has(id)) edits.push({ action: "omit", target: source(id).id });
 	for (const id of after)
@@ -148,7 +150,7 @@ export function planHistory(
 		}
 	// 最新 head 决定有效压缩边界。切回未压缩的支线时不能沿用另一支的摘要。
 	const compact = [...next].reverse().find((e) => e.type === "compaction");
-	const start = compact?.firstKeptEntryId ?? next.find((e) => e.type === "message")?.id;
+	const start = compact?.firstKeptEntryId ?? next.find(hasModel)?.id;
 	const head: EntryId | "self" = start ? source(start).id : "self";
 	const model = compact && source(compact.id).model;
 	return { result, command, head, model, edits };

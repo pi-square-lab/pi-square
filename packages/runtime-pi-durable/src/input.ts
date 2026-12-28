@@ -1,5 +1,7 @@
+import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { UserInput } from "@earendil-works/pi-durable";
 import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
+import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
 
 function object(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -54,6 +56,60 @@ export function isInputMetadata(
 				)))
 	);
 }
+export const contextKind = "tengen.context";
+
+export function readContext(data: JsonValue | undefined) {
+	if (!object(data) || data.version !== 1) throw new Error("Invalid Durable context entry");
+	const payload: unknown = { context: [data.record] };
+	if (!isInputMetadata(payload) || !payload.context?.[0]) throw new Error("Invalid Durable context entry");
+	const record = payload.context[0];
+	const { type, content, display, modelVisible, metadata, timestamp } = record;
+	if (
+		!type.trim() ||
+		(display !== undefined && typeof display !== "boolean") ||
+		typeof timestamp !== "number" ||
+		!Number.isSafeInteger(timestamp) ||
+		!Number.isFinite(new Date(timestamp).getTime())
+	)
+		throw new Error("Invalid Durable context record");
+	return { type, content, display: display ?? false, modelVisible, metadata, timestamp };
+}
+
+export function contextModel({ content, timestamp, modelVisible }: ReturnType<typeof readContext>) {
+	if (!modelVisible) return;
+	const visible =
+		typeof content === "string"
+			? content
+			: content.map((block) =>
+					block.type === "text"
+						? { type: block.type, text: block.text }
+						: { type: block.type, mimeType: block.mimeType, data: block.data },
+				);
+	return [{ role: "user" as const, content: visible, timestamp }];
+}
+
+export function prepareContext(records: readonly SessionContextRecord[], trigger: boolean) {
+	if (!Array.isArray(records) || !records.length) throw new Error("Missing Durable context");
+	const entries = records.map((record: SessionContextRecord) => {
+		const data = copyJson(
+			{ version: 1, record: { ...record, timestamp: record.timestamp ?? Date.now() } },
+			{ omitUndefinedProperties: true },
+		);
+		const model = contextModel(readContext(data));
+		return { kind: contextKind, data, ...(model && { model }) };
+	});
+	// Pi 只回答用户或工具结果帧。不能用隐藏记录或空占位伪造一次模型调用。
+	const content = entries.flatMap((entry) => entry.model ?? []).at(-1)?.content;
+	if (
+		trigger &&
+		!(typeof content === "string"
+			? content.trim()
+			: content?.some((c) => (c.type === "text" ? c.text.trim() : c.data.trim())))
+	)
+		throw new Error("Missing model-visible Durable context");
+	return entries;
+}
+
 export function restoreInput(content: UserInput, messageId: string, data: unknown = {}): RuntimeTurnPrompt {
 	if (!isInputMetadata(data)) throw new Error("Invalid Durable input metadata");
 	const text =

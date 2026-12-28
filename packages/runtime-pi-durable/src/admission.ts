@@ -34,6 +34,7 @@ export const owner = defineDoc<{
 	historyTree?: 1;
 	forkPoint?: { marker: EntryId; entryId: string };
 	internalInput?: 1;
+	contextDelivery?: 1;
 	forks?: { sessionId: string; path: string; id: ConversationId; at: number }[];
 }>({
 	kind: "tengen.owner",

@@ -56,6 +56,10 @@ export {
 	SettingsRuntime,
 };
 export type { HostBashExecutor } from "../host/command-execution/index.js";
+export {
+	type CreateCodingAgentProductSessionOptions,
+	createCodingAgentProductSession,
+} from "../host/sdk-session/product-session.js";
 export { migrateLegacyModelTransport } from "../models/configuration/endpoint-transport.js";
 export { resolveActiveToolNames } from "../profiles/index.js";
 export { isCodingAgentSessionExecutionToolName } from "../tool-policy/platform-tool-declarations.js";

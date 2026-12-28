@@ -26,7 +26,7 @@ export async function verifyDurableFamilyBackup(
 	const key = familyKey(familyId);
 	if (path !== familyPath(directory, key)) throw new Error("Unowned Durable session path");
 	const { signal } = options;
-	return readFamily(directory, key, options, async (copy, restoreTarget) => {
+	return readFamily(directory, key, options, async (copy, restoreTarget, contextDelivery) => {
 		let restored: string;
 		const db = new DatabaseSync(copy, { readOnly: true });
 		try {
@@ -45,8 +45,8 @@ export async function verifyDurableFamilyBackup(
 		// 比较两次备份到全新文件的结果，而非活动主文件：未决任务、子会话及关联也必须保留。
 		if ((await fingerprint(copy, signal)) !== (await fingerprint(restored, signal)))
 			throw new Error("Durable backup mismatch");
-		const original = await inspectSnapshot(copy, path, { signal });
-		const recovered = await inspectSnapshot(restored, path, { signal });
+		const original = await inspectSnapshot(copy, path, { signal, contextDelivery });
+		const recovered = await inspectSnapshot(restored, path, { signal, contextDelivery });
 		if (!isDeepStrictEqual(original, recovered)) throw new Error("Durable restored directory mismatch");
 		return recovered.sort(byLatest);
 	});

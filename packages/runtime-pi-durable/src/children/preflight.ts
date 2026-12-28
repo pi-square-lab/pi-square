@@ -11,6 +11,7 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { check, type DurableChildPolicy, grantOf, isRound, master, proof, type Round, taskName } from "./contracts.js";
+import { fitsPrior, manualPair, maxPrior } from "./projection.js";
 import { requestId } from "./round.js";
 
 function invalid(): never {
@@ -44,7 +45,9 @@ async function parentTool(storage: Storage, owner: ConversationId, id: TaskId, e
 	if (!object(result) || result.kind !== "model" || result.entryId !== entryId || input.callId !== callId) invalid();
 }
 
-async function receipts(storage: Storage, child: ConversationId, history: Round[]) {
+async function receipts(storage: Storage, child: ConversationId, history: Round[], manual: boolean) {
+	const prior: { prompt: string; answer: string }[] = [];
+	let last = 0;
 	const remaining = new Set(
 		history
 			.filter((r) => r.state.outcome?.status === "completed" || r.state.checkpoint?.phase === "receipt")
@@ -78,6 +81,14 @@ async function receipts(storage: Storage, child: ConversationId, history: Round[
 			}
 			if (record.status !== "done") continue;
 			const answer = (await storage.entry(child, record.answer, ctx))?.entry;
+			if (manual && round.state.outcome?.status === "completed") {
+				const input = (await storage.entry(child, record.entry, ctx))?.entry;
+				const pair = manualPair(round, input, answer);
+				if (!pair || record.entry <= last || record.answer <= record.entry || history[prior.length] !== round)
+					invalid();
+				if (round !== history.at(-1)) prior.push(pair);
+				last = record.answer;
+			}
 			const generation = answer?.byTaskId && (await storage.task(answer.byTaskId, ctx));
 			if (
 				answer?.model?.[0]?.role !== "assistant" ||
@@ -90,7 +101,8 @@ async function receipts(storage: Storage, child: ConversationId, history: Round[
 		}
 		cursor = page.next;
 	} while (cursor);
-	if (remaining.size) invalid();
+	if (remaining.size || (manual && history.length > 1 && (prior.length !== history.length - 1 || !fitsPrior(prior))))
+		invalid();
 }
 
 /** 仅恢复已验证的后台排队或待认领终态；不能把在途模型、工具或父调用当成可重放。 */
@@ -138,9 +150,31 @@ export async function preflightChildren(
 			const initialId = task.input.origin ?? task.id;
 			if (typeof initialId !== "number") invalid();
 			const group = groups.get(initialId);
-			if (!group || !isRound(task, group.owner) || task.input.revision !== policy.revision) invalid();
-			const { origin, parent } = task.input;
-			if (policy.manual && (origin !== undefined || task.input.batch !== undefined)) invalid();
+			if (!group || !isRound(task, group.owner)) invalid();
+			const { origin, parent, revision } = task.input;
+			if (policy.manual) {
+				// 只读旧审阅终态：验权时沿用原修订，后续 proof 仍由未改写的原始 input 计算。
+				const oldReview =
+					policy.revision === "manual-team-v1" &&
+					revision === "manual-review-v1" &&
+					task.state.status === "terminal" &&
+					task.input.type === "reviewer";
+				if (
+					(origin !== undefined &&
+						(revision !== "manual-team-v1" ||
+							group.history.length > maxPrior ||
+							group.history[0]?.input.revision !== revision ||
+							group.history.at(-1)?.state.outcome?.status !== "completed" ||
+							task.input.modelPolicy !== group.history[0].input.modelPolicy ||
+							task.input.mode !== "queue")) ||
+					task.input.after !== undefined ||
+					task.input.prompt.length > 4096 ||
+					task.input.summary.length > 120 ||
+					task.input.batch !== undefined ||
+					!check(oldReview ? { ...policy, revision } : policy, task.input)
+				)
+					invalid();
+			} else if (revision !== policy.revision) invalid();
 			const { child, history } = group;
 			const initial = history[0];
 			if (
@@ -215,7 +249,7 @@ export async function preflightChildren(
 	if (parents.size) invalid();
 	for (const { child, history } of groups.values()) {
 		if (!history.length) invalid();
-		await receipts(storage, child, history);
+		await receipts(storage, child, history, !!policy?.manual);
 		const live = ["pending", "running", "waiting", "sleeping", "completing"] as const;
 		for (const status of live)
 			if ((await storage.scanTasks({ conversationId: child, status }, 1, undefined, ctx)).items.length) invalid();
