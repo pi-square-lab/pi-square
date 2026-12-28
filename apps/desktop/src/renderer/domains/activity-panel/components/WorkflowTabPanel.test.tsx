@@ -188,7 +188,7 @@ it("后台审阅只在点击后读取，切换同名任务不显示迟到正文�
 		return "第二份审阅正文";
 	} });
 	render(<WorkflowTabPanel />, { wrapper });
-	const read = () => fireEvent.click(screen.getByRole("button", { name: "查看审阅结果" }));
+	const read = () => fireEvent.click(screen.getByRole("button", { name: "查看任务结果" }));
 	expect(reads).toEqual([]);
 	read();
 	fireEvent.click(screen.getByRole("button", { name: /测试/ }));
@@ -200,6 +200,27 @@ it("后台审阅只在点击后读取，切换同名任务不显示迟到正文�
 	expect(reads).toEqual(["one:same-id", "two:same-id", "two:same-id"]);
 	act(() => store.set(subagentsBySessionAtom, new Map()));
 	expect(screen.queryByText("第二份审阅正文")).toBeNull();
+});
+
+it("追加后清除旧正文，失败时仍能手动读取最近一次成功结果", async () => {
+	const { store, session, wrapper } = setup();
+	const agent = { ...task("分析"), agentType: "analyst", manualResult: true as const, resultCount: 1 };
+	const show = (status: "completed" | "failed", generation: number, resultCount: number) => {
+		store.set(subagentsBySessionAtom, new Map([["one", [{ ...agent, status, generation, resultCount }]]]));
+	};
+	show("completed", 1, 1);
+	let result = "第一次回答";
+	Object.assign(session, { readSubagentResult: async () => result });
+	render(<WorkflowTabPanel />, { wrapper });
+	const read = () => fireEvent.click(screen.getByRole("button", { name: "查看任务结果" }));
+	read();
+	expect(await screen.findByText(result)).toBeTruthy();
+	act(() => show("completed", 2, 2));
+	expect(screen.queryByText(result)).toBeNull();
+	result = "第二次回答";
+	act(() => show("failed", 3, 2));
+	read();
+	expect(await screen.findByText(result)).toBeTruthy();
 });
 
 it("详情展示所选子会话自己的待办，状态更新和切换不残留旧项", async () => {

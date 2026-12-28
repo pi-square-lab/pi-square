@@ -16,10 +16,13 @@ import { call, productSession } from "../../../../../packages/coding-agent/test/
 import type { InstalledPlugin, PluginManifest, PluginPermission } from "../../preload/api-types/plugins.js";
 import { contentInstallation, contentOperations } from "../agent-runtime/coexist-content.js";
 import { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
+import { managedDesignHistory } from "../agent-runtime/managed-design-history.js";
 import { entries, provider } from "../agent-runtime/managed-model.fixture.js";
 import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
+import { buildPluginAgentPresets } from "../agent-teams/plugin-agent-presets.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
+import * as catalog from "./plugin-catalog.js";
 import { capturePluginEffectPermissions, pluginAgentContributionService } from "./plugin-catalog.js";
 import { verifyPageProcess } from "./test-support/durable-page-process.js";
 import { activate, connectRenderer, lifecycle, renderer, source } from "./test-support/durable-plugin-bridge.js";
@@ -94,10 +97,152 @@ function usePreset(id: Parameters<typeof preparePreset>[0]) {
 	return (context: PluginContext) => preset.activate(context);
 }
 
+const surfaces = {
+	"tengen-actions": ["read:navigation.query", "write:storage.manage"],
+	"preset-agent": [],
+	git: ["tab:changes", "header:status", "view:settings"],
+	browser: ["view:console"],
+	scripts: ["panel:scripts"],
+	"prompt-optimizer": ["composer:optimize", "global:stage", "view:settings"],
+	"open-in-app": ["header:open-in-app"],
+	"media-viewer": ["file:png", "file:mp3", "file:mp4"],
+	"office-viewer": ["file:docx", "file:pptx", "file:xlsx", "file:pdf"],
+	"svg-viewer": ["file:svg"],
+} as const;
+
+it("实际随包清单的系统插件激活后提供入口、预设和动作，停用后不遗留贡献", async () => {
+	const ids = Object.keys(surfaces) as (keyof typeof surfaces)[];
+	const tenants = JSON.parse(
+		await readFile(join(import.meta.dirname, "../../../../../packages/plugins/tenants.json"), "utf8"),
+	);
+	const expected = [...ids, "tengen-ui-design", "image-gen"].sort();
+	for (const profile of [tenants.profiles.production, tenants.profiles.development]) {
+		expect([...profile.common].sort()).toEqual(expected);
+	}
+	for (const id of ids) {
+		const preset = await preparePreset(id);
+		const directory = join(paths.resources, "system-plugins");
+		const registered = new Set<string>();
+		const identify = (kind: string) => (item: { id: string }) => registered.add(`${kind}:${item.id}`);
+		const context = {
+			ui: {
+				registerActivityTab: identify("tab"),
+				registerWorkspaceView: identify("view"),
+				registerGlobalSlot: identify("global"),
+				registerHeaderAction: identify("header"),
+				registerBottomPanel: identify("panel"),
+				registerComposerAction: identify("composer"),
+				registerFilePreview: ({ extensions }: { extensions: string[] }) => {
+					for (const ext of extensions) registered.add(`file:${ext}`);
+				},
+			},
+			conversation: { on: () => () => {} },
+			appActions: { register: (item: { id: string; effect: string }) => identify(item.effect)(item) },
+			browser: { runtime: { status: async () => ({ phase: "ready" }) } },
+		} as unknown as PluginContext;
+		try {
+			preset.stageSystem(directory);
+			const plugins = catalog.discoverSystemPlugins(true);
+			const current = plugins.find((p) => p.id === id);
+			if (!current?.enabled || !catalog.isSystemPluginId(id)) throw new Error(`Missing system preset: ${id}`);
+			const cleanup = await activate(current, preset.definition, context);
+			try {
+				for (const surface of surfaces[id]) expect(registered, id).toContain(surface);
+				if (id === "preset-agent") {
+					const { agents, teams } = buildPluginAgentPresets({
+						plugins,
+						logger: {
+							warn(message) {
+								throw new Error(message);
+							},
+						},
+					});
+					expect(agents.map((p) => p.agentId).sort()).toEqual([
+						"auditor",
+						"business",
+						"developer",
+						"master",
+						"researcher",
+					]);
+					expect(teams.map((p) => p.teamId).sort()).toEqual(["dev-team", "planning-team"]);
+					for (const team of teams) {
+						expect(team.members).toHaveLength(4);
+						expect(team.workflow.trim()).not.toBe("");
+					}
+				}
+			} finally {
+				await cleanup();
+			}
+		} finally {
+			await preset.close();
+			await rm(join(directory, id), { recursive: true, force: true });
+			catalog.discoverSystemPlugins(true);
+		}
+		expect(catalog.isSystemPluginId(id)).toBe(false);
+	}
+}, 90000);
+
 async function load(plugin: InstalledPlugin): Promise<PluginDefinition> {
 	const { default: definition } = await import(pathToFileURL(join(plugin.rootPath, "dist/plugin.mjs")).href);
 	if (!definition || typeof definition.activate !== "function") throw new Error("Plugin activation unavailable");
 	return definition;
+}
+
+function managedPluginProject(
+	family: string,
+	cwd: string,
+	directory: string,
+	model: Awaited<ReturnType<typeof provider>>["model"],
+	provision: boolean,
+	approve: (detail: string) => boolean = () => true,
+) {
+	const retire = getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "deny");
+	const lease = new AbortController();
+	const approvals: string[] = [];
+	const durable = createManagedDesktopProject({
+		entries,
+		directory,
+		model,
+		scope: { cwd, family, agentId: "coding-agent", subject: "test", revision: "v1" },
+		leases: new Map([[family, lease.signal]]),
+		interactiveTextFamilies: new Set([family]),
+		desktopText: {
+			verify: () => lease.signal.throwIfAborted(),
+			projectFamilies: true,
+			productContext: { pluginEffects: true },
+			dynamic: { source: "plugin", provision },
+			async confirmOperation(detail) {
+				approvals.push(detail);
+				return approve(detail);
+			},
+		},
+		executionMode: "sandbox",
+		useProxy: false,
+		resolveCredential: async () => "isolated",
+	});
+	const runtime = new DesktopRuntimeHost({
+		durable,
+		decoratePromptRequest: async (_, request) => request,
+		sessionBackend: {
+			async createAssembly() {
+				throw new Error("Kernel route");
+			},
+		},
+	});
+	durable.attachToolSources!({
+		designHistory: managedDesignHistory(runtime, cwd),
+		async acquireMcp() {
+			throw new Error("Unbound MCP");
+		},
+		messages: (id) => runtime.getMessages(id),
+		plugins: () => ({
+			source,
+			capturePermissions: capturePluginEffectPermissions,
+			readHandlerInvocationRejection: (...args) =>
+				pluginAgentContributionService.readHandlerInvocationRejection(...args),
+		}),
+	});
+	return { runtime, approvals, retire };
 }
 
 describe("tengen-ui-design", { concurrent: false }, () => {
@@ -152,7 +297,7 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			directory = join(paths.root, "managed-design-sessions");
 		await mkdir(cwd);
 		await mkdir(directory);
-		const { model, calls } = await provider(
+		const { model, calls, partial } = await provider(
 			new Map<number, { name: string; input: Record<string, unknown> }>([
 				[1, { name: "tool_search", input: { query: "select:vetd_create" } }],
 				[2, { name: "vetd_create", input: { name: "cover", product: "poster" } }],
@@ -160,57 +305,23 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			]),
 			new Map(),
 		);
-		const cleanup = await activateDesign();
-		const retire = getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "deny");
-		const lease = new AbortController();
-		const family = "design";
-		const approvals: string[] = [];
-		const durable = createManagedDesktopProject({
-			entries,
+		const commits: unknown[] = [];
+		const cleanup = await activateDesign(commits);
+		// 原包以隔离归档安装，仅替代系统清单的来源判定。
+		const system = vi.spyOn(catalog, "isSystemPluginId").mockImplementation((id) => id === "tengen-ui-design");
+		let allowHistory = true;
+		const { runtime, approvals, retire } = managedPluginProject(
+			"design",
+			cwd,
 			directory,
 			model,
-			scope: { cwd, family, agentId: "coding-agent", subject: "test", revision: "v1" },
-			leases: new Map([[family, lease.signal]]),
-			interactiveTextFamilies: new Set([family]),
-			desktopText: {
-				verify: () => lease.signal.throwIfAborted(),
-				projectFamilies: true,
-				productContext: { pluginEffects: true },
-				dynamic: { source: "plugin", provision: true },
-				async confirmOperation(detail) {
-					approvals.push(detail);
-					return true;
-				},
-			},
-			executionMode: "sandbox",
-			useProxy: false,
-			resolveCredential: async () => "isolated",
-		});
-		const runtime = new DesktopRuntimeHost({
-			durable,
-			decoratePromptRequest: async (_, request) => request,
-			sessionBackend: {
-				async createAssembly() {
-					throw new Error("Kernel route");
-				},
-			},
-		});
-		durable.attachToolSources!({
-			async acquireMcp() {
-				throw new Error("Unbound MCP");
-			},
-			messages: (id) => runtime.getMessages(id),
-			plugins: () => ({
-				source,
-				capturePermissions: capturePluginEffectPermissions,
-				readHandlerInvocationRejection: (...args) =>
-					pluginAgentContributionService.readHandlerInvocationRejection(...args),
-			}),
-		});
+			true,
+			(detail) => detail !== "runtime.projectDesignHistory" || allowHistory,
+		);
 		try {
 			const selected = await runtime.selectManagedDesktopSession(cwd)!();
 			const { sessionId } = await runtime.createSession({ cwd, sessionId: selected.id, executionMode: "sandbox" });
-			const request = { text: "制作海报", messageId: "design" };
+			const request = { text: "制作海报\n不应进入标题", messageId: "design" };
 			await runtime.prompt(sessionId, request);
 			await runtime.prompt(sessionId, request);
 			const names = (n: number) => JSON.parse(calls[n]).tools.map((t: { name: string }) => t.name);
@@ -224,7 +335,8 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			expect(names(2)).not.toContain("vetd_status");
 			expect(names(3)).toContain("vetd_status");
 			expect(calls).toHaveLength(4);
-			expect(approvals).toEqual(["runtime.projectToolArguments"]);
+			expect(approvals).toEqual(["runtime.projectDesignHistory", "runtime.projectToolArguments"]);
+			await expect.poll(() => commits).toMatchObject([{ cmd: "commit", title: "制作海报", skipManifestOnly: true }]);
 			expect(runtime.getMessages(sessionId).filter((message) => message.role === "toolResult")).toMatchObject([
 				{ toolName: "tool_search", isError: false },
 				{ toolName: "vetd_create", isError: false },
@@ -233,7 +345,40 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			await runtime.prompt(sessionId, { text: "查看画布", messageId: "check" });
 			expect(calls[4]).toContain("Core principles");
 			expect(names(4)).not.toContain("vetd_status");
+			await expect.poll(() => commits).toHaveLength(3);
+			expect(commits[2]).toMatchObject({ title: "查看画布" });
+			allowHistory = false;
+			await runtime.prompt(sessionId, { text: "拒绝保存", messageId: "denied" });
+			expect(approvals.filter((key) => key === "runtime.projectDesignHistory")).toHaveLength(3);
+			expect(commits).toHaveLength(3);
+			system.mockReturnValue(false);
+			await runtime.prompt(sessionId, { text: "只读原包", messageId: "external" });
+			expect(approvals.filter((key) => key === "runtime.projectDesignHistory")).toHaveLength(3);
+			expect(commits).toHaveLength(3);
+			system.mockReturnValue(true);
+			allowHistory = true;
+			const index = calls.length + 1;
+			partial.set(index, () => {
+				throw new Error("Missing model stream");
+			});
+			const started = new Promise<void>((resolve) => {
+				const off = runtime.subscribe(sessionId, (e) => {
+					if (e.channel === "assistant" && e.type === "text_delta") {
+						off();
+						resolve();
+					}
+				});
+			});
+			const last = runtime.prompt(sessionId, { text: "中途撤权", messageId: "retire" });
+			await Promise.race([started, last]);
+			expect(commits).toHaveLength(4);
+			retire();
+			partial.get(index)!();
+			await last;
+			await runtime.close();
+			expect(commits).toHaveLength(4);
 		} finally {
+			system.mockRestore();
 			retire();
 			await runtime.close();
 			await cleanup();
@@ -283,70 +428,164 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 
 describe("image-gen", { concurrent: false }, () => {
 	const activatePreset = usePreset("image-gen");
-	it("原包 image-gen 经按需加载并提交一次；等待回执断开后重提不重复计费", async () => {
-		const submitted: unknown[] = [];
-		const panels: unknown[] = [];
-		const job = { id: "pending-image", status: "running", domain: "media", operation: "generate", artifacts: [] };
-		const cleanup = await activatePreset({
-			ui: {
-				registerInputAction: vi.fn(),
-				registerCardRenderer: vi.fn(),
-				registerActivityTab: vi.fn(),
-				openActivityTab: (id: string) => panels.push(id),
-			},
-			storage: { readFile: async () => null },
-			media: {
-				listProviders: async () => [
-					{
-						id: "desktop-app:tengen",
-						ownerId: "desktop-app",
-						protocolVersion: 2,
-						capabilities: [{ operation: "generate", kind: "image", modes: ["text-to-image"] }],
+	it.each(["managed", "lost"])(
+		"原包 image-gen 按需加载并防止作业重提：%s",
+		async (mode) => {
+			const records = new Map<string, string>();
+			const artifact = { id: "sample", kind: "image", lifetime: "temporary", mimeType: "image/png", sizeBytes: 32 };
+			const temporary = new Set<string>();
+			const submitted: unknown[] = [];
+			const panels: unknown[] = [];
+			const job = { id: "pending-image", status: "running", domain: "media", operation: "generate", artifacts: [] };
+			const cleanup = await activatePreset({
+				ui: {
+					registerInputAction: vi.fn(),
+					registerCardRenderer: vi.fn(),
+					registerActivityTab: vi.fn(),
+					openActivityTab: (id: string) => panels.push(id),
+				},
+				storage: {
+					readFile: async (path: string) => records.get(path) ?? null,
+					writeFile: async (path: string, data: string) => records.set(path, data),
+					list: async (directory: string) => [...records.keys()].filter((key) => key.startsWith(`${directory}/`)),
+					getBlobRef: async (id: string) => ({
+						id,
+						url: `tengen-media://local/${id}`,
+						mimeType: artifact.mimeType,
+					}),
+				},
+				artifacts: {
+					persist: async () => ({
+						type: "plugin-blob",
+						blobId: `image-${submitted.length}`,
+						url: `tengen-media://local/image-${submitted.length}`,
+						mimeType: artifact.mimeType,
+					}),
+					release: async ({ id }: { id: string }) => temporary.delete(id),
+				},
+				media: {
+					listProviders: async () => [
+						{
+							id: "desktop-app:tengen",
+							ownerId: "desktop-app",
+							protocolVersion: 2,
+							capabilities: [
+								{ operation: "generate", kind: "image", modes: ["text-to-image", "image-to-image"] },
+							],
+						},
+					],
+					submit: async (input: unknown) => {
+						submitted.push(input);
+						return job;
 					},
-				],
-				submit: async (input: unknown) => {
-					submitted.push(input);
-					return job;
 				},
-			},
-			jobs: {
-				async wait() {
-					throw new Error("lost receipt");
+				jobs: {
+					async wait() {
+						if (mode === "lost") throw new Error("lost receipt");
+						const id = `temporary-${submitted.length}`;
+						temporary.add(id);
+						return { ...job, status: "succeeded", artifacts: [{ ...artifact, id }] };
+					},
 				},
-			},
-			official: { agent: { getImageGeneration: async () => ({}) } },
-		} as unknown as PluginContext);
-		try {
-			const run = await productSession({
-				scope: "project",
-				pluginRuntime: source,
-				progressive: true,
-				replies: [
-					call("tool_search", "search", { query: "select:generate_image" }),
-					call("generate_image", "generate", { prompt: "a fox" }),
-					"unable to confirm",
-				],
-			});
-			const first = { text: "draw", messageId: "draw" };
-			await run.session.prompt(first);
-			const history = run.session.readHistory();
-			const reopened = await run.reopen();
-			expect(reopened.session.readHistory()).toEqual(history);
-			await reopened.session.prompt(first);
-			expect(run.requests).toHaveLength(3);
-			expect(run.requests[0].tools?.map((t) => t.name)).not.toContain("generate_image");
-			expect(run.requests[1].tools?.map((t) => t.name)).toContain("generate_image");
-			expect(run.requests[2].messages.at(-1)).toMatchObject({
-				role: "toolResult",
-				toolName: "generate_image",
-				isError: true,
-			});
-			expect(submitted).toMatchObject([{ mode: "text-to-image", prompt: "a fox" }]);
-			expect(panels).toEqual([]);
-		} finally {
-			await cleanup();
-		}
-	});
+				official: { agent: { getImageGeneration: async () => ({}) } },
+			} as unknown as PluginContext);
+			try {
+				if (mode === "managed") {
+					const cwd = join(paths.root, "images"),
+						directory = join(paths.root, "image-sessions");
+					await Promise.all([mkdir(cwd), mkdir(directory)]);
+					const { model, calls } = await provider(
+						new Map<number, { name: string; input: Record<string, unknown> }>([
+							[1, { name: "tool_search", input: { query: "select:generate_image,edit_image" } }],
+							[2, { name: "generate_image", input: { prompt: "a fox" } }],
+							[3, { name: "edit_image", input: { sourceImageId: "image-1", prompt: "blue" } }],
+						]),
+						new Map(),
+					);
+					let path: string | undefined;
+					for (const provision of [true, false]) {
+						const { runtime, retire, approvals } = managedPluginProject(
+							"images",
+							cwd,
+							directory,
+							model,
+							provision,
+						);
+						try {
+							const selected = await runtime.selectManagedDesktopSession(cwd, path)!();
+							const { sessionId } = await runtime.createSession({
+								cwd,
+								sessionId: selected.id,
+								sessionPath: path,
+								executionMode: "sandbox",
+							});
+							path = runtime.getSessionPath(sessionId);
+							await runtime.prompt(sessionId, { text: "draw and edit", messageId: "image-once" });
+							expect(approvals).toHaveLength(provision ? 2 : 0);
+							expect(
+								runtime
+									.getMessages(sessionId)
+									.filter((m) => m.role === "toolResult")
+									.slice(-2),
+							).toMatchObject([
+								{
+									toolName: "generate_image",
+									isError: false,
+									details: { cards: [{ type: "image-gen:preview" }] },
+								},
+								{ toolName: "edit_image", isError: false, details: { cards: [{ type: "image-gen:preview" }] } },
+							]);
+						} finally {
+							retire();
+							await runtime.close();
+						}
+					}
+					expect(submitted).toMatchObject([
+						{ prompt: "a fox" },
+						{ prompt: "blue", inputs: [{ source: { blobId: "image-1" } }] },
+					]);
+					expect(calls).toHaveLength(4);
+					expect(calls[3]).not.toContain("image-gen:preview");
+					expect(JSON.parse(records.get("records/image-2.json")!)).toMatchObject({
+						parent: "image-1",
+						rootId: "image-1",
+					});
+					expect(temporary.size).toBe(0);
+					expect(panels).toHaveLength(2);
+					return;
+				}
+				const run = await productSession({
+					scope: "project",
+					pluginRuntime: source,
+					progressive: true,
+					replies: [
+						call("tool_search", "search", { query: "select:generate_image" }),
+						call("generate_image", "generate", { prompt: "a fox" }),
+						"unable to confirm",
+					],
+				});
+				const first = { text: "draw", messageId: "draw" };
+				await run.session.prompt(first);
+				const history = run.session.readHistory();
+				const reopened = await run.reopen();
+				expect(reopened.session.readHistory()).toEqual(history);
+				await reopened.session.prompt(first);
+				expect(run.requests).toHaveLength(3);
+				expect(run.requests[0].tools?.map((t) => t.name)).not.toContain("generate_image");
+				expect(run.requests[1].tools?.map((t) => t.name)).toContain("generate_image");
+				expect(run.requests[2].messages.at(-1)).toMatchObject({
+					role: "toolResult",
+					toolName: "generate_image",
+					isError: true,
+				});
+				expect(submitted).toMatchObject([{ mode: "text-to-image", prompt: "a fox" }]);
+				expect(panels).toEqual([]);
+			} finally {
+				await cleanup();
+			}
+		},
+		30000,
+	);
 });
 
 describe("content-creation", { concurrent: false }, () => {

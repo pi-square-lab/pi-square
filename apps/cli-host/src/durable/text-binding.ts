@@ -172,7 +172,7 @@ const modelOption = z
 	})
 	.refine((m) => m.maxTokens < m.contextWindow);
 
-// 子进程不从可选模型继承地址、凭据或请求头，只接收与默认模型共用传输策略的声明。
+// 原同服务备选不能隐式获得另一个账号的授权。
 export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
 	if (
 		base.provider !== candidate.provider ||
@@ -183,6 +183,28 @@ export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
 		candidate.provider.length + candidate.id.length >= 256
 	)
 		return;
+	return modelTerms(candidate);
+}
+
+export function projectServiceOption(base: Model<Api>, candidate: Model<Api>) {
+	if (
+		base.api !== candidate.api ||
+		base.provider === candidate.provider ||
+		!isTextModel(base) ||
+		!isTextModel(candidate) ||
+		!id.safeParse(candidate.provider).success ||
+		candidate.provider.length + candidate.id.length >= 256
+	)
+		return;
+	const model = modelTerms(candidate);
+	if (model) return { provider: candidate.provider, model, target: serviceTarget(candidate) };
+}
+
+export function serviceTarget({ provider, id, baseUrl }: Pick<Model<Api>, "provider" | "id" | "baseUrl">) {
+	return hash(["service-v1", provider, id, baseUrl]);
+}
+
+function modelTerms(candidate: Model<Api>) {
 	const { id, cost, contextWindow, maxTokens } = candidate;
 	let reasoning: ReturnType<typeof reasoningPolicy>;
 	try {
@@ -320,6 +342,9 @@ const descriptor = z
 		reasoning: projectReasoning.optional(),
 		compat: compat.optional(),
 		additionalModels: z.array(modelOption).min(1).max(32).optional(),
+		service: z
+			.strictObject({ provider: id, model: modelOption, target: z.string().regex(/^[a-f0-9]{64}$/) })
+			.optional(),
 		cost: rates,
 		batchDigest: z
 			.string()
@@ -338,6 +363,14 @@ const descriptor = z
 		(d) =>
 			d.maxTokens < d.contextWindow &&
 			(!d.autoCompaction || !!d.projectFamilies) &&
+			(!d.service ||
+				(!!d.projectFamilies &&
+					d.service.provider !== d.provider &&
+					d.service.provider.length + d.service.model.id.length < 256 &&
+					!d.reasoning &&
+					!d.additionalModels?.some((m) => m.reasoning) &&
+					!d.service.model.reasoning &&
+					(!!d.completionApi || !d.service.model.compat))) &&
 			(!d.completionApi || !!d.projectFamilies) &&
 			((!d.reasoning && !d.additionalModels?.some((m) => m.reasoning)) || !!d.projectFamilies) &&
 			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
@@ -429,6 +462,7 @@ export function textBinding(
 		readonly imageCacheRoot?: string;
 		readonly productContext?: z.infer<typeof productContextSchema>;
 		readonly additionalModels?: readonly Model<Api>[];
+		readonly additionalService?: Pick<CliTextOptions, "model" | "resolveCredential">;
 		readonly projectFamilies?: true;
 		readonly autoCompaction?: true;
 		readonly desktopMcp?: McpGrant;
@@ -517,6 +551,19 @@ export function textBinding(
 		if (!entry) throw new Error("Invalid project model");
 		return entry;
 	});
+	const extra = options.additionalService;
+	const service = extra && projectServiceOption(model, extra.model);
+	if (
+		extra &&
+		(!service ||
+			!options.projectFamilies ||
+			options.verificationHeaders ||
+			options.productContext?.manualChildren ||
+			additionalModels?.some((m) => m.reasoning) ||
+			typeof extra.resolveCredential !== "function")
+	)
+		throw new Error("Invalid additional project service");
+	const serviceUrl = extra?.model.baseUrl;
 	const leases = new Map(options.leases);
 	// 按需分配只适用于共用同一项目撤权信号的窗口；逐族租约绝不扩为项目许可。
 	const projectLease = options.projectFamilies ? leases.get(scope.family) : undefined;
@@ -666,6 +713,7 @@ export function textBinding(
 		...(workspace?.command ? ["desktop-workspace-command-v1", hash(workspace.command)] : []),
 		...(dynamic ? ["desktop-tools-v1", dynamic.source] : []),
 		...(additionalModels ? ["desktop-models-v1", hash(additionalModels)] : []),
+		...(service ? ["desktop-service-v1", hash(service)] : []),
 		...(im ? [im.target] : []),
 		...(target ? [target] : []),
 		...(listing ? [listing] : []),
@@ -687,6 +735,7 @@ export function textBinding(
 		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
 		productForks: productContext ? true : undefined,
 		additionalModels,
+		service,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
 		workspaceCommand: workspace?.command ? true : undefined,
@@ -743,9 +792,10 @@ export function textBinding(
 			key === `${provider}/${modelId}`
 				? binding.reasoning
 				: binding.additionalModels?.find((m) => `${provider}/${m.id}` === key)?.reasoning,
-		modelKeys: binding.additionalModels && [
+		modelKeys: (binding.additionalModels || service) && [
 			`${provider}/${modelId}`,
-			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
+			...(binding.additionalModels ?? []).map((m) => `${provider}/${m.id}`),
+			...(service ? [`${service.provider}/${service.model.id}`] : []),
 		],
 		codingDigest: binding.codingDigest,
 		hasHistoryTree: (family: string) => !!identity(family)?.historyTree,
@@ -800,6 +850,9 @@ export function textBinding(
 			if (plan && epoch !== 1) throw new Error("Knowledge round cannot be reissued");
 			const apiKey = await resolveCredential(signal);
 			signal.throwIfAborted();
+			const serviceKey = await extra?.resolveCredential(signal);
+			if (extra && !serviceKey?.trim()) throw new Error("Additional model authorization unavailable");
+			signal.throwIfAborted();
 			if (!apiKey?.trim() || ![...leases.keys()].some(canAccessDurable))
 				throw new Error("Model authorization unavailable");
 			return Buffer.from(
@@ -808,6 +861,7 @@ export function textBinding(
 					modelId,
 					baseUrl,
 					apiKey,
+					service: service && { baseUrl: serviceUrl, apiKey: serviceKey },
 					productMaterials: binding.productDigest ? workerPayload : undefined,
 					knowledge: plan,
 					imProvision: im?.provision && epoch === 1,
@@ -899,9 +953,13 @@ function project(d: z.infer<typeof descriptor>) {
 		...(projectForks && { storageFamily }),
 		directory,
 		model,
-		...(d.additionalModels && {
-			additionalModels: d.additionalModels.map((m) => ({
-				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens, d.completionApi, m.reasoning),
+		...(d.service && { service: d.service }),
+		...((d.additionalModels || d.service) && {
+			additionalModels: [
+				...(d.additionalModels ?? []).map((m) => ({ ...m, provider: d.provider })),
+				...(d.service ? [{ ...d.service.model, provider: d.service.provider }] : []),
+			].map((m) => ({
+				...textModel(m.provider, m.id, m.contextWindow, m.maxTokens, d.completionApi, m.reasoning),
 				...(m.compat && { compat: m.compat }),
 				cost: m.cost,
 			})),
@@ -970,7 +1028,7 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 			if (
 				(modes.productContext ? digest(value) : undefined) !== binding.productDigest ||
 				(modes.productContext?.manualChildren &&
-					(binding.model.reasoning || binding.additionalModels?.some((m) => m.reasoning)))
+					(binding.service || binding.model.reasoning || binding.additionalModels?.some((m) => m.reasoning)))
 			)
 				throw new Error("Project material mismatch");
 			if (

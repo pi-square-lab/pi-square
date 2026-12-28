@@ -571,9 +571,11 @@ export function remotePorts(
 		};
 	}
 	async function turnDocument(turnId: string) {
-		// Host 审批和 Worker 观察走不同通道。等待缺口补齐，不能拿上一轮的缓存批准。
+		// Host 审批和 Worker 观察走不同通道。快照回执可能先于之前的事件投影完成，
+		// 结清已收到的窗口再取值，让宿主能按同一轮订阅提交和终态。
 		await observing;
 		await refresh();
+		await peer.settled();
 		await observing;
 		const view = current();
 		return view.turnId === turnId ? view.document : undefined;

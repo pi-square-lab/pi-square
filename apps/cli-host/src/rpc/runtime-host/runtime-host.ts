@@ -150,6 +150,8 @@ async function prepareRuntimeHost(
 	) {
 		throw new Error("Durable CLI requires explicit sandbox and plain RPC mode");
 	}
+	if (durable?.workerOnly && intent === "rpc" && (parsed.print || parsed.fileArgs.length || parsed.messages.length))
+		throw new Error("A bound RPC Worker accepts input only through RPC");
 	const newSessions = durable?.newSessions ?? "kernel";
 	const mixed = durable?.runtime.openDirectory(bootstrap.cwd, options.conversationDir, newSessions);
 	const sessionCatalog = mixed?.catalog ?? options.sessionCatalog;
@@ -163,12 +165,16 @@ async function prepareRuntimeHost(
 	if (!sessionPath) mixed?.requireCreation();
 	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
 	const useWorker = sessionPath ? !!row : newSessions === "durable";
+	if (durable?.workerOnly && !useWorker) throw new Error("Managed agent requires a bound Worker session");
 	if (mixed && intent === "print") {
 		if (!useWorker) throw new Error("Managed print requires a bound Worker session");
 		if (parsed.fileArgs.length) throw new Error("Managed print does not accept file arguments");
 	}
 	if (mixed?.imText && !useWorker) throw new Error("Managed IM requires a bound Worker session");
 	if (useWorker) assertWorkerInvocation(options);
+	// 空管道不能消耗一次性的预授权 ID。停发和文件参数检查必须先于读取 stdin。
+	const printOptions = durable?.workerOnly && intent === "print" ? await readPrintOptions(bootstrap, true) : undefined;
+	if (!sessionPath && printOptions) mixed?.requireCreation();
 	if (useWorker && mixed?.matchesModel && !sessionPath && !options.createSessionId)
 		throw new Error("A preauthorized CLI session ID is required");
 	let sessionId =
@@ -218,7 +224,7 @@ async function prepareRuntimeHost(
 		ownership: options.ownership,
 		createPluginRuntime: options.createPluginRuntime,
 	});
-	if (intent === "print") return createPrintRuntimeHostReady(bootstrap, assembly);
+	if (intent === "print") return createPrintRuntimeHostReady(bootstrap, assembly, printOptions);
 	const capabilities = await createRpcRuntimeCapabilities({
 		bootstrap,
 		assembly,
@@ -248,28 +254,48 @@ export async function runRpcRuntimeHost(prepared: RpcRuntimeHostReady): Promise<
 	return runNodeRpcMode(prepared, prepared.bootstrap.parsed.enableHostBridge === true);
 }
 
-function runNodeRpcMode(prepared: RpcRuntimeHostReady, enableHostBridge: boolean): Promise<never> {
+/** 在嵌入入口等待 JSONL 关闭及资源清理，不能通过 process.exit 跳过调用方的进程组释放。 */
+export function runEmbeddedRpcMode(prepared: RpcRuntimeHostReady, enableHostBridge: boolean): Promise<void> {
+	return new Promise((resolve, reject) => {
+		void runNodeRpcMode(prepared, enableHostBridge, (code) => {
+			if (code) reject(new Error(`Embedded RPC exited with code ${code}`));
+			else resolve();
+		}).catch(reject);
+	});
+}
+
+function runNodeRpcMode(
+	prepared: RpcRuntimeHostReady,
+	enableHostBridge: boolean,
+	exit: (code: number) => void = (code) => process.exit(code),
+): Promise<never> {
 	return runRpcModeWithCapabilities(prepared.capabilities, {
 		transport: new NodeRpcJsonlTransport(process.stdin, process.stdout),
-		exit: (code) => process.exit(code),
+		exit,
 		createRequestId: randomUUID,
 		enableHostBridge,
 	});
 }
 
+async function readPrintOptions(bootstrap: CodingAgentBootstrap, worker: boolean) {
+	const invocation = await prepareCodingAgentPrintInvocation({
+		parsed: bootstrap.parsed,
+		autoResizeImages: bootstrap.settingsManager.getImageAutoResize(),
+		readStdin: readPipedStdin,
+		processFiles: processCliFileArguments,
+	});
+	if (invocation.kind === "interactive-unsupported") {
+		throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 Tengen 桌面应用。");
+	}
+	if (worker && (!invocation.options.messages?.length || invocation.options.messages.some((text) => !text.trim())))
+		throw new Error("Managed print requires a prompt");
+	return invocation.options;
+}
+
 export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Promise<void> {
 	try {
-		const invocation = await prepareCodingAgentPrintInvocation({
-			parsed: prepared.bootstrap.parsed,
-			autoResizeImages: prepared.bootstrap.settingsManager.getImageAutoResize(),
-			readStdin: readPipedStdin,
-			processFiles: processCliFileArguments,
-		});
-		if (invocation.kind === "interactive-unsupported") {
-			throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 Tengen 桌面应用。");
-		}
-		if (prepared.worker && !invocation.options.messages?.length) throw new Error("Managed print requires a prompt");
-		await runPrintMode(prepared.printSession, invocation.options, nodePrintOutput);
+		const options = prepared.printOptions ?? (await readPrintOptions(prepared.bootstrap, prepared.worker));
+		await runPrintMode(prepared.printSession, options, nodePrintOutput);
 	} finally {
 		await prepared.printSession.dispose();
 	}
@@ -278,6 +304,7 @@ export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Prom
 async function createPrintRuntimeHostReady(
 	bootstrap: CodingAgentBootstrap,
 	assembly: CliSessionAssembly | CliWorkerAssembly,
+	printOptions?: PrintRuntimeHostReady["printOptions"],
 ): Promise<PrintRuntimeHostReady> {
 	const rollback = new InitializationRollbackScope();
 	const dismissAssemblyRollback = rollback.defer({
@@ -296,6 +323,7 @@ async function createPrintRuntimeHostReady(
 			},
 			...(assembly.worker ? { worker: true as const } : { worker: false as const, runtime: assembly.runtime }),
 			printSession,
+			...(printOptions && { printOptions }),
 		};
 	} catch (error) {
 		return rollback.rollback(error, CLI_RUNTIME_HOST_STARTUP_FAILURE);

@@ -20,6 +20,7 @@ import {
 	prepareImRuntimeHost,
 	preparePrintRuntimeHost,
 	prepareRpcRuntimeHost,
+	runEmbeddedRpcMode,
 	runImRuntimeHost,
 	runPrintRuntimeHost,
 	runRpcRuntimeHost,
@@ -129,6 +130,7 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 			throw new SessionCompatibilityError(prepared.sessionCompatibility);
 		}
 		if (prepared.kind === "print") await runPrintRuntimeHost(prepared);
+		else if (options.durable?.workerOnly) await runEmbeddedRpcMode(prepared, imHost);
 		else if (imHost) await runImRuntimeHost(prepared);
 		else await runRpcRuntimeHost(prepared);
 	} catch (error) {

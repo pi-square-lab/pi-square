@@ -57,7 +57,7 @@ export const CODING_AGENT_PROJECT_CONTROLS = {
 } as const;
 export const CODING_AGENT_CHILD_PROJECT_CONTROLS = {
 	...CODING_AGENT_PROJECT_CONTROLS,
-	version: "project-controls-v6-children",
+	version: "project-controls-v7-children",
 	endpoints: [...CODING_AGENT_PROJECT_CONTROLS.endpoints, ...managedChildEndpoints],
 	observations: [...CODING_AGENT_PROJECT_CONTROLS.observations, managedChildObservation, reviewSettlement],
 } as const;
@@ -94,7 +94,7 @@ export function projectControlContract(children: boolean, planMode: boolean) {
 	if (!planMode) return original;
 	return {
 		...original,
-		version: children ? "project-controls-v6-plan-children" : "project-controls-v4",
+		version: children ? "project-controls-v7-plan-children" : "project-controls-v4",
 		endpoints: [
 			...original.endpoints,
 			{ token: CODING_AGENT_PLAN_MODE_STATE_READ, input: empty, output: planState },

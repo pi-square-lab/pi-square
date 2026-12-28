@@ -92,6 +92,7 @@ it("子任务经 Host 逐项确认；拒绝不发票据，排空后仍可撤回�
 	const [a, b] = createDurableLoopback();
 	const [c, d] = createDurableLoopback();
 	const task = {
+		role: "analyst" as "analyst" | "reviewer" | "planner",
 		turnId: "pi:turn:1",
 		revision: "v1",
 		taskId: "child:1",
@@ -141,6 +142,12 @@ it("子任务经 Host 逐项确认；拒绝不发票据，排空后仍可撤回�
 	for (const extra of [
 		{ summary: "" },
 		{ summary: "x".repeat(121) },
+		{ role: "arbitrary" },
+		{ prior: [] },
+		{ prior: [{ prompt: "question", answer: "" }] },
+		{ prior: [{ prompt: "question", answer: "reply", history: "private" }] },
+		{ prior: Array(5).fill({ prompt: "question", answer: "reply" }) },
+		{ role: undefined },
 		{ prompt: "" },
 		{ prompt: "x".repeat(4097) },
 		{ maxTokens: 0 },
@@ -148,9 +155,11 @@ it("子任务经 Host 逐项确认；拒绝不发票据，排空后仍可撤回�
 		{ maxTokens: 2049 },
 		{ ticket: "unissued" },
 	]) {
-		await expect(worker.request("child.authorize", { ...task, ...extra })).rejects.toMatchObject({ code: "invalid" });
+		await expect(worker.request("child.authorize", { ...task, ...extra } as typeof task)).rejects.toMatchObject({
+			code: "invalid",
+		});
 	}
-	const refused = { ...task, taskId: "child:2", maxTokens: 1 };
+	const refused = { ...task, taskId: "child:2", maxTokens: 1, prior: [{ prompt: "first", answer: "reply" }] };
 	expect(await worker.request("child.authorize", task)).toEqual({ ticket: "issued" });
 	expect(await worker.request("child.authorize", refused)).toEqual({});
 	expect(confirmed).toEqual([task, refused]);

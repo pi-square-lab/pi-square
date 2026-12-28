@@ -48,7 +48,7 @@ import { SessionHistoryViewer } from "../conversations/session-history-viewer.js
 import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { persistImageCache } from "../image-cache/image-cache-service.js";
-import { writeModelsConfig } from "../models/model-settings-service.js";
+import { readModelsConfigSync, writeModelsConfig } from "../models/model-settings-service.js";
 import { initScheduler, shutdownScheduler, syncTaskSchedule, unscheduleTaskInCron } from "../scheduler/scheduler.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
 import { executeTask } from "../scheduler/task-executor.js";
@@ -125,6 +125,7 @@ const external = vi.hoisted(() => ({
 	pauseChoice: 1,
 	pendingOperations: [] as string[],
 	plainAlternates: false,
+	service: undefined as { allow: boolean; prompts: string[]; reads: number } | undefined,
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
@@ -184,6 +185,12 @@ vi.mock("electron", () => ({
 				checkboxChecked?: boolean;
 			},
 		) => {
+			if (options.message === "runtime.projectServiceConfirm") {
+				expect(options.defaultId).toBe(0);
+				expect(options.cancelId).toBe(0);
+				external.service?.prompts.push(options.detail);
+				return { response: external.service?.allow ? 1 : 0 };
+			}
 			if (options.message === "runtime.pauseCreationConfirm") {
 				external.pauseRequests.push(options);
 				return { response: external.pauseChoice };
@@ -278,7 +285,11 @@ vi.mock("../ssh/ssh-runtime.js", () => ({
 vi.mock("../models/model-credential-store.js", () => ({
 	getDesktopModelCredentialStore: () => ({
 		has: () => true,
-		get: () => {
+		get: (ref: string) => {
+			if (ref === "other-fixture" && external.service) {
+				external.service.reads++;
+				return "second-isolated";
+			}
 			external.secrets++;
 			return "isolated";
 		},
@@ -338,6 +349,10 @@ vi.mock("../i18n/index.js", () => ({
 	mainT: (key: string, fields?: object) => (fields ? `${key} ${JSON.stringify(fields)}` : key),
 }));
 vi.mock("../plugins/plugin-catalog.js", () => ({
+	pluginSystemCatalog: {
+		has: (id: string) => id === "fixture",
+		rootPath: (id: string) => join(state.home, "system-plugins", id),
+	},
 	capturePluginEffectPermissions: (id: string) => {
 		const permissions = ["agent.systemPrompt.write", "agent.tools.control"];
 		return { plugin: { id, permissions, grantedPermissions: permissions }, release() {} };
@@ -2269,8 +2284,8 @@ it.each(["openai-responses", "openai-completions", "openai-completions-deepseek"
 	45000,
 );
 
-async function reviewWindow(label: string) {
-	const fixture = await projectWindow("text", label);
+async function reviewWindow(label: string, mode: "text" | "plugin" = "text") {
+	const fixture = await projectWindow(mode, label);
 	external.productContext = 0;
 	const children = { approve: true, prompts: [] as string[] };
 	external.children = children;
@@ -2284,6 +2299,84 @@ async function reviewWindow(label: string) {
 	const dispatch = () => tool({ action: "dispatch", tasks: [task] });
 	return { ...fixture, children, tool, dispatch, task };
 }
+
+it("插件项目按角色批准独立分析，拒绝规划后重开不补发或串用许可", async () => {
+	const { open, calls, children, tool, reviews } = await reviewWindow("manual-team", "plugin");
+	const first = await open();
+	const ask = (type: string) => tool({ action: "dispatch", tasks: [{ type, summary: type, prompt: `${type}-only` }] });
+	const request = input("private-parent");
+	ask("analyst");
+	await first.send(request);
+	const read = () => first.runtime.invokeSessionExtension(first.sessionId, CODING_AGENT_SUBAGENTS_READ, undefined);
+	await expect.poll(read, { timeout: 5000 }).toMatchObject([{ agentType: "analyst", status: "completed" }]);
+	expect(children.prompts[0]).toContain('"role":"analyst"');
+	const child = calls[reviews.requests[0] - 1];
+	expect(child).toContain("Analyze only the supplied task.");
+	expect(child).toContain("analyst-only");
+	expect(child).not.toMatch(/private-parent|subagent_master|tool_search/);
+	children.approve = false;
+	ask("planner");
+	const denied = input("try-plan");
+	await first.send(denied);
+	expect(children.prompts[1]).toContain('"role":"planner"');
+	const rows = await read();
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	await next.send(request);
+	await next.send(denied);
+	expect(await next.runtime.invokeSessionExtension(next.sessionId, CODING_AGENT_SUBAGENTS_READ, undefined)).toEqual(
+		rows,
+	);
+	expect(children.prompts).toHaveLength(2);
+	expect(reviews.requests).toHaveLength(1);
+}, 35000);
+
+it("同一子任务冷重开后逐项批准追加，拒绝不外发，后续失败仍保留原成功结果", async () => {
+	const { open, children, calls, tool, dispatch, task, reviews } = await reviewWindow("manual-append");
+	const first = await open();
+	dispatch();
+	await first.send(input("parent-only"));
+	const read = (s: typeof first) =>
+		s.runtime.invokeSessionExtension(s.sessionId, CODING_AGENT_SUBAGENTS_READ, undefined);
+	await expect.poll(() => read(first)).toMatchObject([{ status: "completed", resultCount: 1 }]);
+	const [{ id }] = await read(first);
+	await first.runtime.close();
+	const next = await open(first.sessionPath);
+	children.approve = false;
+	const append = (prompt: string) => tool({ action: "append", id, prompt });
+	append("denied follow-up");
+	await next.send(input("decline"));
+	expect(reviews.requests).toHaveLength(1);
+	expect(children.prompts[1]).toContain("runtime.projectChildFollowUp");
+	expect(children.prompts[1]).toContain("private-review-output");
+	children.approve = true;
+	append("accepted follow-up");
+	const follow = input("approved");
+	await next.send(follow);
+	await expect
+		.poll(() => read(next), { timeout: 5000 })
+		.toMatchObject([{ id, status: "completed", resultCount: 2, usage: { input: 16, output: 6 } }]);
+	const sent = calls[reviews.requests[1] - 1];
+	expect(sent).toContain(task.prompt);
+	expect(sent).toContain("private-review-output");
+	expect(sent).toContain("accepted follow-up");
+	expect(sent).not.toMatch(/parent-only|denied follow-up|subagent_master/);
+	reviews.invalid = true;
+	append("failure");
+	await next.send(input("fail"));
+	await expect
+		.poll(() => read(next), { timeout: 5000 })
+		.toMatchObject([{ id, status: "failed", resultCount: 2, manualResult: true }]);
+	await next.runtime.close();
+	const cold = await open(first.sessionPath);
+	await cold.send(follow);
+	expect(reviews.requests).toHaveLength(3);
+	expect(children.prompts).toHaveLength(4);
+	expect(await cold.runtime.invokeSessionExtension(cold.sessionId, CODING_AGENT_SUBAGENT_RESULT, { target: id })).toBe(
+		"private-review-output",
+	);
+	expect(JSON.stringify(cold.runtime.getFullHistory(cold.sessionId))).not.toContain("private-review-output");
+}, 45000);
 
 it("后台审阅独立批准、冷重开只读状态，显式查询结果并按活动支线隔离", async () => {
 	const { open, calls, children, tool, task, dispatch, reviews, cwd } = await reviewWindow("manual-child");
@@ -2459,7 +2552,7 @@ it("后台审阅分支请求中强退 Worker，未核实前父子都只能回看
 	expect(children.prompts).toHaveLength(1);
 }, 35000);
 
-it("后台审阅拒绝追加和批量，父轮停止不取消，单项中止和关闭不补发", async () => {
+it("后台审阅拒绝未知任务追加和批量，父轮停止不取消，单项中止和关闭不补发", async () => {
 	const { open, calls, children, tool, task, dispatch, reviews, disconnected, held } =
 		await reviewWindow("manual-stop");
 	const first = await open();
@@ -4158,6 +4251,69 @@ it("文件分支只继承已提交结果，切换后必须重新读取并逐次�
 	expect(approvals).toHaveLength(3);
 }, 45000);
 
+it("第二服务单独确认，同名模型按原键排队，冷重开不误投、拒绝和失败不降级", async () => {
+	const { open, calls, held } = await projectWindow("text", "service");
+	const second = await provider(new Map(), new Map([[1, "second-answer"]]), "second-isolated");
+	const config = readModelsConfigSync();
+	const add = async (baseUrl: string) => {
+		await writeModelsConfig({
+			...config,
+			providers: {
+				...config.providers,
+				other: { ...config.providers.local, credentialRef: "other-fixture", baseUrl },
+			},
+		});
+		refreshSharedModelRuntime();
+	};
+	await add(second.model.baseUrl);
+	external.service = { allow: false, prompts: [], reads: 0 };
+	onTestFinished(() => {
+		external.service = undefined;
+	});
+	const request = { ...input("second"), modelKey: "other/offline" };
+	const single = await open();
+	expect(external.service.prompts[0]).toContain(second.model.baseUrl);
+	expect(external.service.prompts[0]).toContain("other/offline");
+	await expect(single.send(request)).rejects.toThrow();
+	expect(external.service.reads).toBe(0);
+	await single.runtime.close();
+	external.service.allow = true;
+	const first = await open();
+	expect((await first.send(input("first"))).status).toBe("completed");
+	held.add(2);
+	const current = first.send(input("hold"));
+	try {
+		await expect.poll(() => calls.length, { timeout: 8000 }).toBe(2);
+		expect((await first.send(request)).status).toBe("queued");
+	} finally {
+		await first.runtime.abort(first.sessionId);
+	}
+	await current;
+	await first.runtime.close();
+	expect(second.calls).toEqual([]);
+	external.service.allow = false;
+	await expect(open(first.sessionPath)).rejects.toThrow();
+	external.service.allow = true;
+	const next = await open(first.sessionPath);
+	await next.runtime.resumeQueue(next.sessionId);
+	await expect
+		.poll(() => next.runtime.getMessages(next.sessionId).at(-1), { timeout: 8000 })
+		.toMatchObject({ role: "assistant", provider: "other", content: [{ text: "second-answer" }] });
+	expect(second.calls[0]).toContain("result-1");
+	await next.send(request);
+	expect(second.calls).toHaveLength(1);
+	await next.send(input("return"));
+	expect(calls[2]).toContain("second-answer");
+	second.failures.add(2);
+	expect((await next.send({ ...input("failure"), modelKey: request.modelKey })).status).toBe("failed");
+	expect(second.calls).toHaveLength(2);
+	expect(calls).toHaveLength(3);
+	await next.runtime.close();
+	await add(`${second.model.baseUrl}/changed`);
+	await expect(open(first.sessionPath)).rejects.toThrow();
+	expect(second.calls).toHaveLength(2);
+}, 60000);
+
 it("工作区按提交模型排队，重开后先读再精确编辑，审批时外部修改不被覆盖", async () => {
 	const { open, source, tools, calls, approvals, held } = await projectWindow("edit");
 	const first = await open();
@@ -4321,7 +4477,10 @@ it("共存版项目窗口从现有目录引用 Skill，每轮独立确认且不�
 	external.cwd = cwd;
 	external.mcp = false;
 	external.confirm = 0;
+	// 只同意非推理备选，拒绝清单里未被本次批准的推理模型。
+	external.plainAlternates = true;
 	onTestFinished(() => {
+		external.plainAlternates = false;
 		external.pluginPaths = [];
 		external.beforeSkillConfirmation = undefined;
 		external.confirm = 1;
@@ -4413,11 +4572,28 @@ it("共存版项目窗口从现有目录引用 Skill，每轮独立确认且不�
 	expect((await send("installed")).status).toBe("completed");
 	expect(calls[3]).toContain("private-material-installed");
 	expect(external.skillPrompts[4]).toContain(JSON.stringify(join(managed, "SKILL.md")));
+	const preset = join(state.home, "system-plugins", "fixture", "agent", "skills", "design");
+	await mkdir(preset, { recursive: true });
+	await writeFile(join(preset, "SKILL.md"), "---\nname: design\ndescription: Design\n---\nsystem-design-material");
+	const useDesign = () => service.promptInteractiveSession(sessionId, input("@skill:design"), cwd, ["design"]);
+	external.pluginPaths = [preset];
+	external.beforeSkillConfirmation = async () => {
+		external.pluginPaths = [];
+	};
+	await expect(useDesign()).rejects.toThrow();
+	expect(calls).toHaveLength(4);
+	external.beforeSkillConfirmation = undefined;
+	external.pluginPaths = [preset];
+	await useDesign();
+	await useDesign();
+	expect(calls).toHaveLength(5);
+	expect(calls[4]).toContain("system-design-material");
+	expect(JSON.stringify(runtime.getMessages(sessionId))).not.toContain("system-design-material");
 	external.beforeSkillConfirmation = async () => {
 		for (const changed of external.changed) changed();
 	};
 	await expect(send("revoked")).rejects.toThrow();
-	expect(calls).toHaveLength(4);
+	expect(calls).toHaveLength(5);
 }, 30000);
 
 it.each(["ssh", "wsl"] as const)(

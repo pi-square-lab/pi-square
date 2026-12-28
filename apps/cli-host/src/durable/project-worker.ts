@@ -30,10 +30,10 @@ import {
 	type DurableProduct,
 	type ManualChildRow,
 	type ManualChildren,
-	manualChildTool,
+	manualTeamTool,
 } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
-import { reviewerInstructions } from "./managed-children.js";
+import { childInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
 import { attachmentPolicy, type projectImages } from "./project-attachments.js";
 import { bindProjectInteractions } from "./project-interactions.js";
@@ -138,7 +138,7 @@ export function projectWorker(
 		throw new Error("Invalid dynamic project scope");
 	const definitions = new Map([...tools].map(([name, entry]) => [name, entry.definition]));
 	const { childStream } = options;
-	if (childStream) definitions.set(manualChildTool.name, manualChildTool);
+	if (childStream) definitions.set(manualTeamTool.name, manualTeamTool);
 	const files = options.workspace;
 	const attachments = files || options.images ? attachmentPolicy(cwd, files, options.images) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
@@ -169,7 +169,7 @@ export function projectWorker(
 	let result: (id: string) => Promise<string | undefined> = unavailable;
 	const manualChildren: ManualChildren | undefined = childStream
 		? {
-				instructions: reviewerInstructions,
+				instructions: childInstructions,
 				revoked: host.signal,
 				async approve(request, signal) {
 					const cancel = () => {
@@ -470,11 +470,11 @@ export function projectWorker(
 									async compose(context) {
 										let hidden: readonly string[] = [];
 										if (bound && options.productContext?.pluginEffects) {
-											const effects = await host.request("tools.frame", {
-												turnId,
-												revision,
-												modelKey: `${selected.provider}/${selected.id}`,
-											});
+											const effects = await host.request(
+												"tools.frame",
+												{ turnId, revision, modelKey: `${selected.provider}/${selected.id}` },
+												{ deadline: Date.now() + 120_000 },
+											);
 											context.signal.throwIfAborted();
 											const tools = new Map(context.frame.tools);
 											for (const name of effects.hidden) {
@@ -496,9 +496,9 @@ export function projectWorker(
 											for (const [name, tool] of projection.listed) tools.set(name, tool);
 											context = { ...context, frame: { ...context.frame, tools } };
 										}
-										if (plan?.isPlanActive() && context.frame.tools.has(manualChildTool.name)) {
+										if (plan?.isPlanActive() && context.frame.tools.has(manualTeamTool.name)) {
 											const tools = new Map(context.frame.tools);
-											tools.delete(manualChildTool.name);
+											tools.delete(manualTeamTool.name);
 											context = { ...context, frame: { ...context.frame, tools } };
 										}
 										const frame = await composer.compose(context);
@@ -516,7 +516,10 @@ export function projectWorker(
 										// 保留原声明，不向物理端传递产品仅供模型使用的额外参数或本机执行函数。
 										const visible = new Map<string, RuntimeToolDefinition>();
 										for (const name of frame.tools.keys()) {
-											const original = projection ? projection.listed.get(name) : turnTools.get(name);
+											// 按需目录只裁剪动态工具。独立授权的本轮固定声明不在索引内。
+											const original = projection
+												? (projection.listed.get(name) ?? definitions.get(name))
+												: turnTools.get(name);
 											if (original) visible.set(name, original);
 											else if (
 												controlTools.has(name) ||

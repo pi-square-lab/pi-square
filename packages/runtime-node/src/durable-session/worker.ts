@@ -77,6 +77,8 @@ export function workerPorts(
 					edges.clear();
 				}
 				edges.set(event.phase, { position, body });
+			} else if (event.type === "conversation.turn.started") {
+				edges.set("started", { position, body });
 			} else if (event.type === "conversation.message.appended") {
 				// 缺口只保存提交引用，正文始终来自重新拉取的已提交文档。
 				const { message: _message, ...reference } = event;

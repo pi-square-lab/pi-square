@@ -43,6 +43,8 @@ async function project() {
 }
 
 const child = {
+	role: "analyst" as const,
+	resultCount: 0,
 	id: "pi:child:2",
 	status: "running" as const,
 	summary: "Check the design",
@@ -76,7 +78,7 @@ it("授权项目回放空列表，运行和停止只投影当前子任务状态�
 	expect(list).toMatchObject([
 		{
 			id: child.id,
-			agentType: "reviewer",
+			agentType: "analyst",
 			parentSessionId: "parent",
 			task: child.summary,
 			originToolCallId: child.toolCallId,
@@ -92,6 +94,8 @@ it("授权项目回放空列表，运行和停止只投影当前子任务状态�
 		({ token }) => token === CODING_AGENT_SUBAGENTS_OBSERVATION,
 	);
 	expect(slot?.payload(list)).toBe(true);
+	expect(slot?.payload([{ ...list[0], agentType: "planner" }])).toBe(true);
+	expect(slot?.payload([{ ...list[0], agentType: "writer" }])).toBe(false);
 	expect(slot?.payload([{ ...list[0], finalText: "private answer" }])).toBe(false);
 	await expect(endpoints.invoke(CODING_AGENT_SUBAGENT_INTERRUPT, { target: "missing" })).resolves.toBeUndefined();
 	expect(interrupted).toBe(false);
@@ -132,7 +136,7 @@ it("只在原支手动读取成功结果，迟到正文和伪造令牌不能穿�
 	let visible = true;
 	let hide = false;
 	const { endpoints } = bindCodingAgentProjectControls(host, {
-		read: () => (visible ? [{ ...child, status: "completed" }] : []),
+		read: () => (visible ? [{ ...child, status: "completed", resultCount: 1 }] : []),
 		async stop() {
 			throw new Error("Unexpected stop");
 		},

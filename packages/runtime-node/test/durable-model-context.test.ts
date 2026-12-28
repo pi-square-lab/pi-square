@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { Type } from "@sinclair/typebox";
 import {
 	type Api,
@@ -7,6 +9,7 @@ import {
 	createAssistantMessageEventStream,
 	type Model,
 	type SimpleStreamOptions,
+	streamSimple,
 } from "@tengen/ai";
 import { expect, it, onTestFinished } from "vitest";
 import {
@@ -43,7 +46,7 @@ async function pair(
 	override: DurableHandlers = {},
 	additionalModels?: readonly Model<Api>[],
 	childStream?: Parameters<typeof hostModelHandlers>[1]["childStream"],
-	provider?: Pick<Parameters<typeof hostModelHandlers>[1], "model" | "stream">,
+	provider?: Partial<Pick<Parameters<typeof hostModelHandlers>[1], "model" | "stream" | "additionalServices">>,
 ) {
 	const [a, b] = createDurableLoopback();
 	const worker = createDurablePeer({ ...scope, role: "worker", peer: "host", transport: a, handlers });
@@ -260,6 +263,143 @@ it.each([
 			stream: unexpected,
 		}),
 	).toThrow("Invalid model binding");
+});
+
+it("不同服务同名模型按原绑定请求各自回环端点，缺凭证或超额不回落，主服务备选仍可用", async () => {
+	const received: string[] = [];
+	async function endpoint(provider: string, credential: string) {
+		const server = createServer(async (req, res) => {
+			let body = "";
+			req.setEncoding("utf8");
+			for await (const chunk of req) body += chunk;
+			const { model: id } = JSON.parse(body);
+			received.push(`${provider}/${id}`);
+			if (req.url !== "/v1/chat/completions" || req.headers.authorization !== `Bearer ${credential}`)
+				return res.writeHead(403).end();
+			const event = {
+				id: "chatcmpl_1",
+				object: "chat.completion.chunk",
+				created: 1,
+				model: id,
+				choices: [{ index: 0, delta: { role: "assistant", content: provider }, finish_reason: "stop" }],
+			};
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.end(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`);
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		onTestFinished(() => server[Symbol.asyncDispose]());
+		const address = server.address();
+		if (!address || typeof address === "string") throw new Error("No loopback listener");
+		return { ...model, api: "openai-completions" as const, provider, baseUrl: `http://127.0.0.1:${address.port}/v1` };
+	}
+	const primary = await endpoint("first", "synthetic");
+	const alternate = { ...primary, id: "two" };
+	const extra = { ...(await endpoint("other", "second-only")), maxTokens: 128 };
+	let credential: string | undefined = "second-only";
+	const service = { model: { ...extra }, resolveCredential: async () => credential };
+	const transport = workerModelStream();
+	const { worker, credentials } = await pair(transport.handlers, {}, [alternate], undefined, {
+		model: primary,
+		additionalServices: [service],
+		stream: streamSimple,
+	});
+	service.model.baseUrl = primary.baseUrl;
+	service.resolveCredential = async () => "synthetic";
+	const send = transport.bind(worker);
+	const frame: Context = { messages: [{ role: "user", content: "hello", timestamp: 1 }] };
+	for (const selected of [primary, extra, alternate]) {
+		const answer = await send({ ...selected, baseUrl: primary.baseUrl }, frame).result();
+		expect(answer).toMatchObject({
+			provider: selected.provider,
+			model: selected.id,
+			stopReason: "stop",
+			content: [{ type: "text", text: selected.provider }],
+		});
+	}
+	await expect(send(extra, frame, { maxTokens: 129 }).result()).rejects.toThrow();
+	await expect(
+		worker.request("model.request", { key: "other/one", context: { messages: [], reasoning: "high" } }),
+	).rejects.toMatchObject({ code: "failed" });
+	await expect(send({ ...extra, id: "two" }, frame).result()).rejects.toThrow();
+	for (credential of [undefined, "   "]) await expect(send(extra, frame).result()).rejects.toThrow();
+	credential = "denied";
+	await expect(send(extra, frame).result()).resolves.toMatchObject({ provider: "other", stopReason: "error" });
+	expect(credentials()).toBe(2);
+	expect(received).toEqual(["first/one", "other/one", "first/two", "other/one"]);
+});
+
+const otherModel = { ...model, provider: "other", baseUrl: "https://other.invalid/v1" };
+function bindServices(primary: Model<Api>, additional: Model<Api>[], candidates: Model<Api>[] = []) {
+	const unexpected = (): never => {
+		throw new Error("Unexpected dispatch");
+	};
+	return hostModelHandlers(unexpected, {
+		model: primary,
+		additionalModels: candidates,
+		additionalServices: additional.map((model) => ({ model, resolveCredential: unexpected })),
+		authorized: () => true,
+		resolveCredential: unexpected,
+		stream: unexpected,
+	});
+}
+
+it("跨服务绑定拒绝多项、同名服务及推理备选", () => {
+	expect(() => bindServices(model, [otherModel, { ...otherModel, provider: "third" }])).toThrow(
+		"Invalid model binding",
+	);
+	expect(() => bindServices(model, [{ ...otherModel, provider: model.provider, id: "two" }])).toThrow(
+		"Invalid model binding",
+	);
+	expect(() => bindServices(model, [otherModel], [{ ...model, id: "two", reasoning: true }])).toThrow(
+		"Invalid model binding",
+	);
+});
+
+it.each([
+	{ reasoning: true },
+	{ headers: { "X-Test": "custom" } },
+	{ gatewayUrl: "https://proxy.invalid" },
+	{ provider: "" },
+	{ provider: "bad/provider" },
+	{ id: "one " },
+	{ id: "bad/key" },
+	{ id: "x".repeat(129) },
+	{ baseUrl: "http://other.invalid" },
+	{ baseUrl: "http://127.0.0.2" },
+	{ baseUrl: "https://name@example.invalid" },
+	{ baseUrl: "https://example.invalid?" },
+	{ baseUrl: "https://example.invalid/#anchor" },
+	{ api: "other-api" },
+])("跨服务对两侧模型均拒绝不合规配置 %o", (fields) => {
+	expect(() => bindServices({ ...model, ...fields }, [otherModel])).toThrow("Invalid model binding");
+	expect(() => bindServices(model, [{ ...otherModel, ...fields }])).toThrow("Invalid model binding");
+});
+
+it("额外服务取凭据时撤权，迟到凭据不能派发或改用主凭据", async () => {
+	const entered = latch(),
+		gate = latch();
+	onTestFinished(gate.release);
+	const transport = workerModelStream();
+	const { worker, revoked, calls, credentials } = await pair(transport.handlers, {}, [], undefined, {
+		additionalServices: [
+			{
+				model: otherModel,
+				async resolveCredential() {
+					entered.release();
+					await gate.wait;
+					return "late";
+				},
+			},
+		],
+	});
+	const result = transport.bind(worker)(otherModel, input).result();
+	await entered.wait;
+	revoked.abort();
+	gate.release();
+	await expect(result).rejects.toThrow();
+	expect(calls).toEqual([]);
+	expect(credentials()).toBe(0);
 });
 
 it("分页按 UTF-8 字节还原跨页字符，成功后不能重读，普通请求仍可用", async () => {

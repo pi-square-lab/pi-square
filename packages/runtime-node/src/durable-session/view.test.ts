@@ -2,6 +2,7 @@ import {
 	type ConversationDocument,
 	createEmptyConversationDocument,
 	createRuntimeSessionExtensionHost,
+	type SessionEvent,
 } from "@tengen/runtime-core";
 import {
 	defineSessionExtensionEndpoint,
@@ -140,6 +141,52 @@ async function extensionsFixture(declared = contract) {
 		},
 	};
 }
+
+it("首帧前发生观察缺口时，先恢复回合边界再交付已提交的用户消息，重复补读不重放", async () => {
+	const entry = { ...message(0), turnId: "turn" };
+	const source = await fixture(false, [entry]);
+	let emit!: (event: SessionEvent) => void;
+	const { handlers, release } = workerPorts(
+		scope,
+		{
+			async createAssembly() {
+				return {
+					...source.session,
+					familyRows: () => [row],
+					corePorts: {
+						...source.session.corePorts,
+						eventStream: {
+							subscribe(listener) {
+								emit = listener;
+								return () => {};
+							},
+						},
+					},
+				};
+			},
+		},
+		() => false,
+	);
+	onTestFinished(release);
+	const { ports, session } = await connect(handlers);
+	const events: SessionEvent[] = [];
+	session.corePorts.eventStream.subscribe((event) => events.push(event));
+	const base = { sessionId: "s", turnId: "turn", timestamp: 1, schemaVersion: 1, source: "runtime-core" } as const;
+	emit({ ...base, eventId: "start", type: "conversation.turn.started" });
+	emit({
+		...base,
+		eventId: "input",
+		type: "conversation.message.appended",
+		messageId: "m",
+		entryId: "entry-0",
+		message: { role: "user", content: "正文 0", timestamp: 0 },
+	});
+	ports.onGap();
+	await expect.poll(() => events.map((e) => e.eventId)).toEqual(["start", "input"]);
+	emit({ ...base, eventId: "end", type: "conversation.turn.completed", stopReason: "stop" });
+	ports.onGap();
+	await expect.poll(() => events.map((e) => e.eventId)).toEqual(["start", "input", "end"]);
+});
 
 it("观察缺口补最新状态，变空只清除显式声明的来源，迟订阅不补伪造状态", async () => {
 	const { session, ports, set } = await extensionsFixture();

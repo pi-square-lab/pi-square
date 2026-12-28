@@ -14,6 +14,7 @@ import {
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
+import type { managedDesignHistory } from "./managed-design-history.js";
 import type { CommittedTool } from "./managed-plugin-frame.js";
 import {
 	acquireManagedToolLease,
@@ -24,6 +25,7 @@ import {
 
 export type ConfirmOperation = (detail: string, signal: AbortSignal) => Promise<boolean>;
 export interface ProjectToolSources {
+	designHistory: ReturnType<typeof managedDesignHistory>;
 	acquireMcp(): Promise<ManagedMcpRuntimeToolSource>;
 	messages(family: string, turnId: string): Message[];
 	plugins(): Omit<NonNullable<ManagedToolLeaseOptions["plugins"]>, "context">;
@@ -62,6 +64,7 @@ type Active = {
 	connection: AbortSignal;
 	signal: AbortSignal;
 	lease: ManagedToolLease;
+	design?: Promise<void>;
 	approved: Map<string, DurableApproval>;
 	running: Map<string, { approval: DurableApproval; controller: AbortController }>;
 	detach(): void;
@@ -123,7 +126,8 @@ export function managedToolBridge(options: {
 				!model
 			)
 				throw new Error("Invalid tool lease");
-			const signal = AbortSignal.any([connection, page, options.signal]);
+			const attachment = AbortSignal.any([connection, options.signal]);
+			const signal = AbortSignal.any([attachment, page]);
 			if (!resources) throw new Error("Missing project tool owner");
 			// 在异步领取目录前固定本轮策略；设置改动只影响下一轮。
 			const progressive = options.loadOnDemand(family);
@@ -198,6 +202,10 @@ export function managedToolBridge(options: {
 			const release = () => {
 				void retire(family, active).catch(() => console.warn("Managed tool release failed"));
 			};
+			// 换页立即撤权并释放 handler；保留原轮的回收句柄，直到 Worker 收到释放确认。
+			const revokePage = () => {
+				void lease.release().catch(() => console.warn("Managed page tool release failed"));
+			};
 			const active: Active = {
 				turnId: request.turnId,
 				modelKey: request.modelKey,
@@ -206,11 +214,15 @@ export function managedToolBridge(options: {
 				lease,
 				approved,
 				running: new Map(),
-				detach: () => signal.removeEventListener("abort", release),
+				detach() {
+					attachment.removeEventListener("abort", release);
+					page.removeEventListener("abort", revokePage);
+				},
 			};
 			runs.set(connection, runIndex);
 			turns.set(family, active);
-			signal.addEventListener("abort", release, { once: true });
+			attachment.addEventListener("abort", release, { once: true });
+			page.addEventListener("abort", revokePage, { once: true });
 			names.push(...lease.tools.map((t) => t.name));
 			return {
 				tools: lease.tools.map((t) => ({ ...t, parameters: t.parameters as Record<string, DurableJson> })),
@@ -232,14 +244,38 @@ export function managedToolBridge(options: {
 			const committed = await options.committed(context.family, active.connection, turnId);
 			options.verify();
 			if (current(context) !== active) throw new Error("Retired plugin projection");
+			if (
+				resources &&
+				source === "plugin" &&
+				resources.plugins().source.readPluginIds().includes("tengen-ui-design")
+			) {
+				active.design ??= resources.designHistory(
+					context.family,
+					active.connection,
+					turnId,
+					modelKey,
+					AbortSignal.any([active.signal, context.signal]),
+					options.confirm,
+				);
+				await active.design;
+				options.verify();
+				if (current(context) !== active) throw new Error("Retired plugin projection");
+			}
 			const projected = await frame.project(committed, context.signal);
 			options.verify();
 			if (current(context) !== active) throw new Error("Retired plugin projection");
 			return projected;
 		},
 		async "tools.retire"({ turnId, revision }, context) {
-			const active = current(context);
-			if (!active || turnId !== active.turnId || options.resolve(context.family)?.revision !== revision)
+			const active = turns.get(context.family);
+			if (
+				!active ||
+				active.connection !== context.connection ||
+				active.connection.aborted ||
+				active.connection !== options.connection(context.family) ||
+				turnId !== active.turnId ||
+				options.resolve(context.family)?.revision !== revision
+			)
 				return { accepted: false };
 			await retire(context.family, active);
 			return { accepted: true };

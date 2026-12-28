@@ -73,6 +73,8 @@ done
 - 已选 Worker 的控制端只装配带独立观察生命周期的 RuntimeHost，不创建本机 Kernel、会话仓库或 MCP；`RpcRuntimeHostReady.worker` 区分是否存在本机 `runtime`，统一通过 `observations` 访问观察。普通 JSONL 装配不变。
 - [进程合同](test/durable-runtime-host.contract.test.ts) 使用真实 fork、隔离目录和独立的固定模型夹具验证批准与拒绝、并行族和历史重开。它不是面向用户的生产 Provider、发布入口或安装制品验收。无需更改 npm 打包入口。
 
+包根提供惰性 `startCliTextRuntime`。受信嵌入方可调用 `runCli(["agent", ...args], { durable: { runtime, createSessionId } })`，仅使用已签发的 Worker。支持 Print、RPC 及符合桥接条件的 IM；拒绝旧格式路径、控制命令、扩展和覆盖参数。空 Print 不消耗 ID，同一进程在 stdin 已结束后可用参数重试。RPC 读完输入并释放会话后返回，调用方应在 `finally` 中 `await runtime.close()`。不是命令行开关。
+
 ### 受信多轮文本 RPC
 
 `startCliTextRuntime` 是上述受信装配的固定文本版本。使用 `compile-standalone.mjs` 的 `--entry text-host` 和 `--entry text-worker` 在受信目录分别编译同名 `.mjs` 文件；不新增 CLI 参数、npm 分发入口或默认路由。
@@ -101,9 +103,15 @@ done
 
 受信组合根可以在另行确认后为新项目族提供 `productContext`。它不来自命令行、模型或普通 RPC。Host 与 Worker 使用同一份私有材料核对产品指令，只在该范围内协商目标控制和内部启动，不从已有文本权限推导。缺少材料、版本不符或不匹配的旧库均拒绝。
 
-按需本机项目另支持 `openai-completions`、`openai-completions-deepseek`。本机按需项目的默认模型和已确认的同服务备选均可声明推理，原生档位与默认值逐模型绑定修订。`reasoningFor(key)` 按完整模型键查询；非推理候选不增加字段，沿用旧修订。包含推理模型的范围不得启用独立后台审阅。工具轮只向原模型回放匹配的原生推理项，跨模型和压缩不传递私有签名。不支持把思考当正文的兼容模式。候选必须与默认模型同协议、同 Provider 和端点，复用同一凭据。Host 使用原 AI 适配器，按每个模型的已核验兼容字段构造请求，拒绝网关改址和额外路由；旧 Responses 身份算法不变。普通 CLI、IM、自动化和 Batch 不因此获得新授权。
+按需本机项目另支持 `openai-completions`、`openai-completions-deepseek`。默认模型和同服务备选均可声明推理，档位与默认值逐模型绑定修订。`reasoningFor(key)` 按完整模型键查询；非推理候选沿用旧修订。工具轮只向原模型回放匹配的原生推理项，跨模型和压缩不传递私有签名。不支持把思考当正文的兼容模式。`additionalModels` 必须同协议、同 Provider 和同端点，复用同一凭据。
 
-本机项目另选 `productContext.manualChildren` 时，Host 仅对完成原窗口逐项确认的 reviewer 签发 30 秒有效的一次许可。凭据、地址和真实网络仍归原 Host；子请求须携票且仅含获批正文和固定角色指令，无父历史、工具、推理或重试。票据仅属于当前连接，核验不符时不回退到普通模型通道。
+`additionalService` 只用于单独批准的本机项目，可增加一个不同 Provider、同协议的非推理模型。按完整 `provider/id` 选路，地址摘要进入修订，端点和独立凭据仅进 Host 私有输入；禁用网关、自定头和重定向。缺失凭据、拒绝或失败时绝不回退。包含推理模型或跨服务的范围不得启用独立后台子代理。普通 CLI、IM、自动化和 Batch 不因此获得新授权。
+
+本机项目另选 `productContext.manualChildren` 时，父模型可通过 `subagent_master` 申请一次独立审阅（`reviewer`）、分析（`analyst`）或规划（`planner`）。按需加载插件或 MCP 时无需先搜索子代理；计划模式不提供该工具。每次只允许一项，不排队、不批量。原窗口逐项确认角色、模型、摘要、正文与输出上限，Host 只为当前连接签发 30 秒有效的一次许可。首次子请求仅含获批正文和固定指令，无父历史、工具、推理或重试。正确票据与请求内容不匹配时立即失效。
+
+`append` 仅限当前支线上全部已成功且可见的同模型任务；独立展示和确认原问答及新问题。Host 复核每一条问答并按获批纯文本重建消息，不转发原签名和私有字段。前文最多 4 轮、24 KiB；拒绝或超限不派发。失败不覆盖上次成功。
+
+项目身份仍沿用 `manual-review-v1` 绑定，原审阅指令不变。可核实的旧审阅终态可继续查看；新任务采用 `manual-team-v1` 策略，必须重新审批。恢复不重建票据、不重放请求，未决旧操作不能跨工具声明版本接管。控制端、Host 与 Worker 须配套升级；回退时保留能识别新任务的读取版本。
 
 远端是另行选定的受管场景。只有显式绑定 `desktopRemote` 的桌面工作模式可将规范 `ssh://` 项目主键作为 `cwd`；`directory` 仍为真实本机目录。Host 和 Worker 不持有 SSH 口令或远端执行器。固定的 `list_remote_project({})` 经原页面操作和逐次审批访问桌面连接，不能叠加文件、MCP、插件或无人值守能力。私有启动输入 `pageProvision` 供内容摘要和远程清单共用，升级须成组替换，不改变旧会话修订。见[远端决策](../../docs/adr/durable-turn-authorization.md#共存版远程项目)。
 

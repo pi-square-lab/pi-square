@@ -1,8 +1,21 @@
 import { createHash } from "node:crypto";
 import { type Context, Type } from "@tengen/ai";
 import { expect, it } from "vitest";
-import { type ProjectToolCatalog, projectToolSurface } from "../src/durable/project-tool-surface.js";
+import {
+	type ProjectToolCatalog,
+	pluginInvocationWindow,
+	pluginOperationWindow,
+	projectToolSurface,
+} from "../src/durable/project-tool-surface.js";
 import { assertTextContext, textModel, type textScope } from "../src/durable/text-binding.js";
+
+it("内置图像与设计导出可用完原执行额度，Worker 另计审批和收据时间", () => {
+	const exportBudget = 900_000;
+	const approvalBudget = 120_000;
+	expect(pluginInvocationWindow).toBeGreaterThan(exportBudget);
+	expect(pluginOperationWindow).toBeGreaterThan(approvalBudget + pluginInvocationWindow);
+	expect(pluginOperationWindow).toBeLessThan(30 * 60_000);
+});
 
 const mode = "Approved mode";
 const scope = { cwd: import.meta.dirname, agentId: "agent", subject: "test", revision: "revision", family: "project" };

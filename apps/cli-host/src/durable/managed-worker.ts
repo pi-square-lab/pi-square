@@ -26,7 +26,7 @@ import { mcpDefinition } from "./mcp-binding.js";
 import { projectImages } from "./project-attachments.js";
 import { projectForkDirectory } from "./project-forks.js";
 import { replayableThought, replayableToolSignature } from "./project-reasoning.js";
-import type { ProjectToolSurface } from "./project-tool-surface.js";
+import { type ProjectToolSurface, pluginOperationWindow } from "./project-tool-surface.js";
 import { projectWorker } from "./project-worker.js";
 import {
 	assertTextContext,
@@ -183,8 +183,10 @@ export function createManagedWorker(
 			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
 			const relativeTokens = (text: string) => text.replaceAll(`@${root}`, "@").replaceAll(`@"${root}`, '@"');
 			const dispatch: StreamFunction = (actual, context, options) => {
-				const selected = actual.id === model.id ? model : text?.additionalModels?.find((m) => m.id === actual.id);
-				if (!selected || actual.provider !== selected.provider) throw new Error("Unbound managed model");
+				const selected = [model, ...(text?.additionalModels ?? [])].find(
+					(m) => m.id === actual.id && m.provider === actual.provider,
+				);
+				if (!selected) throw new Error("Unbound managed model");
 				// 在通用消息转换前剥离跨模型和非工具轮的推理块，原始 Entry 不变。
 				const frame = {
 					...context,
@@ -273,7 +275,13 @@ export function createManagedWorker(
 							})),
 							start: (key, input) =>
 								host
-									.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 })
+									.request(
+										"operation.start",
+										{ ...key, input },
+										{
+											deadline: Date.now() + (text?.dynamic === "plugin" ? pluginOperationWindow : 180_000),
+										},
+									)
 									.then(receipt),
 							get: (key) => host.request("operation.get", key).then(receipt),
 							isSettled: text?.workspaceBackground

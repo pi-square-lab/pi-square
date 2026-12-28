@@ -11,7 +11,7 @@ import { createModelNetwork } from "@tengen/runtime-node/host";
 import { listBoundDurableSessions } from "@tengen/runtime-pi-durable";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
-import { managedChildren } from "./managed-children.js";
+import { assertChildTool, managedChildren } from "./managed-children.js";
 import { managedPageOperation } from "./managed-content.js";
 import { isDynamicConnection, managedDynamic } from "./managed-dynamic.js";
 import { managedFiles, managedWorkspace } from "./managed-files.js";
@@ -33,25 +33,12 @@ import {
 	projectMode,
 	projectOutputs,
 	readBatchMaterials,
+	serviceTarget,
 	textScope,
 } from "./text-binding.js";
 import { workspaceCommandSchema } from "./workspace-command.js";
 
-const inputSchema = z.strictObject({
-	productMaterials: z.string().min(1).optional(),
-	singleDispatch: z.literal(true).optional(),
-	knowledge: knowledgePlan.optional(),
-	imProvision: z.boolean().optional(),
-	pageProvision: z.boolean().optional(),
-	workspaceProvision: z.boolean().optional(),
-	command: workspaceCommandSchema.optional(),
-	commandTempRoot: z.string().min(1).optional(),
-	dynamicProvision: z.boolean().optional(),
-	mcp: mcpGrant.optional(),
-	submit: submitBinding.optional(),
-	toolHooks: fileHookGrant.optional(),
-	provider: z.string().min(1),
-	modelId: z.string().min(1),
+const serviceInput = z.strictObject({
 	baseUrl: z.string().refine((value) => {
 		const url = URL.parse(value);
 		return (
@@ -68,6 +55,24 @@ const inputSchema = z.strictObject({
 		.trim()
 		.min(1)
 		.refine((value) => !/^\*+$/.test(value)),
+});
+const inputSchema = z.strictObject({
+	...serviceInput.shape,
+	service: serviceInput.optional(),
+	productMaterials: z.string().min(1).optional(),
+	singleDispatch: z.literal(true).optional(),
+	knowledge: knowledgePlan.optional(),
+	imProvision: z.boolean().optional(),
+	pageProvision: z.boolean().optional(),
+	workspaceProvision: z.boolean().optional(),
+	command: workspaceCommandSchema.optional(),
+	commandTempRoot: z.string().min(1).optional(),
+	dynamicProvision: z.boolean().optional(),
+	mcp: mcpGrant.optional(),
+	submit: submitBinding.optional(),
+	toolHooks: fileHookGrant.optional(),
+	provider: z.string().min(1),
+	modelId: z.string().min(1),
 	projectRead: z
 		.strictObject({ files: projectInputs, sourceRoot: z.string().min(1).optional(), provision: z.boolean() })
 		.optional(),
@@ -137,6 +142,16 @@ async function serve(
 	if (input.provider !== model.provider || input.modelId !== model.id)
 		throw new Error("Managed model identity mismatch");
 	const text = "readTargets" in binding ? binding : undefined;
+	const service = input.service;
+	const candidate = text?.additionalModels?.find((m) => m.provider !== model.provider);
+	if (
+		!!service !== !!text?.service ||
+		(service &&
+			(!candidate ||
+				input.headers ||
+				serviceTarget({ ...candidate, baseUrl: service.baseUrl }) !== text?.service?.target))
+	)
+		throw new Error("Managed service identity mismatch");
 	if (!!text?.productDigest !== !!input.productMaterials) throw new Error("Project permission mismatch");
 	const materials =
 		text && input.productMaterials ? readBatchMaterials(text, Buffer.from(input.productMaterials)) : undefined;
@@ -240,7 +255,6 @@ async function serve(
 	const project = await bindOperations();
 	const hooks = input.submit && text && managedSubmitHook(text, input.submit, !!project);
 	const network = createModelNetwork({ proxy: input.proxy, env: input.env, useProxy: () => input.useProxy });
-	const transport = network.fetchFor(model.provider);
 	const bound = { ...model, baseUrl: input.baseUrl, headers: input.headers };
 	const dispatch: StreamFunction = (selected, context, options) => {
 		const level = options && "reasoning" in options ? options.reasoning : undefined;
@@ -251,6 +265,7 @@ async function serve(
 				: policy && !policy.levels.includes("off")
 		)
 			throw new Error("Unexpected managed reasoning");
+		const transport = network.fetchFor(selected.provider);
 		const authorized: SimpleStreamOptions = {
 			...options,
 			maxTokens: options?.maxTokens ?? selected.maxTokens,
@@ -288,23 +303,36 @@ async function serve(
 				text?.productDigest && projectMode(text, session.family)?.planMode
 					? interactionRelay(control, session.revision)
 					: undefined;
+			async function credential(signal: AbortSignal, key: string) {
+				if (knowledge && !turn?.capture()) throw new Error("Knowledge round not active");
+				await turn?.verifyModel();
+				signal.throwIfAborted();
+				return key;
+			}
 			const handlers = hostModelHandlers(worker, {
 				childStream: children?.childStream,
 				model: bound,
-				additionalModels: text?.additionalModels?.map((candidate) => ({
-					...candidate,
-					baseUrl: input.baseUrl,
-					headers: input.headers,
-				})),
+				additionalServices:
+					service && candidate
+						? [
+								{
+									model: { ...candidate, baseUrl: service.baseUrl },
+									resolveCredential: (signal) => credential(signal, service.apiKey),
+								},
+							]
+						: undefined,
+				additionalModels: text?.additionalModels
+					?.filter((m) => m.provider === model.provider)
+					.map((candidate) => ({
+						...candidate,
+						baseUrl: input.baseUrl,
+						headers: input.headers,
+					})),
 				authorized: () => !control.signal.aborted,
 				revoked: control.signal,
-				async resolveCredential(signal) {
-					if (knowledge && !turn?.capture()) throw new Error("Knowledge round not active");
-					await turn?.verifyModel();
-					signal.throwIfAborted();
-					return input.apiKey;
-				},
+				resolveCredential: (signal) => credential(signal, input.apiKey),
 				stream(selected, context, options) {
+					assertChildTool(context, !!children);
 					const dynamic = isDynamicConnection(files) ? files : undefined;
 					const projection = assertTextContext(
 						context,

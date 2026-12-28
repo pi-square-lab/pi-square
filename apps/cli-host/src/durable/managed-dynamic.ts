@@ -8,7 +8,12 @@ import {
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
-import { type ProjectToolCatalog, type ProjectToolSurface, projectToolSurface } from "./project-tool-surface.js";
+import {
+	type ProjectToolCatalog,
+	type ProjectToolSurface,
+	pluginInvocationWindow,
+	projectToolSurface,
+} from "./project-tool-surface.js";
 import { projectMode, type textScope } from "./text-binding.js";
 
 interface DynamicConnection extends HostConnection {
@@ -113,7 +118,7 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 								version: tool.version,
 								input: Object.fromEntries(Object.entries(input)),
 							},
-							{ deadline: Date.now() + 120000 },
+							{ deadline: Date.now() + (dynamic === "plugin" ? pluginInvocationWindow : 120_000) },
 						);
 						if (result.status === "succeeded") return result.output;
 						return { status: result.status === "unknown" ? "unknown" : "failed" };

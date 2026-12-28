@@ -1,4 +1,8 @@
-import type { CodingAgentBootstrap, CodingAgentExtensionCompatibilityAssessment } from "@tengen/coding-agent/bootstrap";
+import type {
+	CodingAgentBootstrap,
+	CodingAgentExtensionCompatibilityAssessment,
+	PrintModeOptions,
+} from "@tengen/coding-agent/bootstrap";
 import type {
 	CodingAgentRuntimeComposition,
 	CodingAgentRuntimeCompositionOptions,
@@ -48,6 +52,8 @@ export type PrintRuntimeHostReady = {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly session: RuntimeHostSession;
 	readonly printSession: CliPrintSessionAdapter;
+	/** 顶层受信调用在领取会话身份前已读完 stdin。 */
+	readonly printOptions?: PrintModeOptions;
 } & RuntimeOwner;
 
 export type PrintRuntimeHostPreparation =
@@ -60,7 +66,11 @@ export interface PrepareRuntimeHostOptions {
 	readonly conversationDir: string;
 	readonly sessionCatalog: RuntimeSessionCatalog;
 	/** 仅由嵌入宿主持有，不从 argv、设置或 RPC 帧构造。 */
-	readonly durable?: { readonly runtime: CliDurableRuntime; readonly newSessions?: "kernel" | "durable" };
+	readonly durable?: {
+		readonly runtime: CliDurableRuntime;
+		readonly newSessions?: "kernel" | "durable";
+		readonly workerOnly?: true;
+	};
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	readonly createSessionId?: () => string;
 	readonly ownership?: FileConversationOwnershipManagerOptions;

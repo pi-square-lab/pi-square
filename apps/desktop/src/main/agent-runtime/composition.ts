@@ -86,6 +86,7 @@ import { createDesktopRuntimeHost } from "./desktop-runtime-host.js";
 import type { DesktopDurableProject } from "./durable-project.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
 import { getOrCreateSharedModelRuntime, readDesktopMcpDebug } from "./host-services.js";
+import { managedDesignHistory } from "./managed-design-history.js";
 import { DesktopMcpResourceManager } from "./mcp-resource-manager.js";
 import type { DesktopMcpResourceScope } from "./mcp-resource-scope.js";
 import { createDesktopMcpSupervisor } from "./mcp-supervisor.js";
@@ -303,6 +304,10 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 			publishCodingAgentExecutionRuntimeDefinition(agents);
 			const { mcpResources, runtimeBackendPool } = createRuntimeBackendPool(agents, observationPublisher);
 			durable?.attachToolSources?.({
+				designHistory: managedDesignHistory(
+					{ attachHistoryWindow: (id, handler) => runtime.attachHistoryWindow(id, handler) },
+					durable.cwd,
+				),
 				acquireMcp: () => mcpResources.acquire({ cwd: durable.cwd, agentDir: getAgentDir() }),
 				messages(family, turnId) {
 					if (runtime.getActiveTurnId(family) !== turnId) throw new Error("Retired project turn");

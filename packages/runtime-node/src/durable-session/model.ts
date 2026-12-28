@@ -65,14 +65,40 @@ async function readContext(
 	}
 }
 
+interface ModelService {
+	model: Model<Api>;
+	resolveCredential(signal: AbortSignal): Promise<string | undefined>;
+}
+
+// 跨服务目录只接受可无歧义传输的 provider/id，地址只能来自宿主原始绑定。
+function validServiceModel({ provider, id, baseUrl, reasoning, gatewayUrl, headers }: Model<Api>) {
+	const part = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
+	const url = URL.parse(baseUrl);
+	return (
+		typeof provider === "string" &&
+		part.test(provider) &&
+		typeof id === "string" &&
+		part.test(id) &&
+		provider.length + id.length < 256 &&
+		reasoning === false &&
+		gatewayUrl === undefined &&
+		headers === undefined &&
+		!!url &&
+		!url.username &&
+		!url.password &&
+		!/[?#\\\s]/.test(baseUrl) &&
+		(/^https:\/\/[^/@]+(?:\/|$)/i.test(baseUrl) || /^http:\/\/127\.0\.0\.1(?::\d+)?(?:\/|$)/i.test(baseUrl))
+	);
+}
+
 // Worker 只选取已绑定模型；不接受其指定 URL、认证头、网络选项或会话身份。
 export function hostModelHandlers(
 	worker: () => Peer,
-	binding: {
-		model: Model<Api>;
+	binding: ModelService & {
 		/** 仅接受同一认证、端点和协议的宿主预授权候选。 */
 		additionalModels?: readonly Model<Api>[];
-		resolveCredential(signal: AbortSignal): Promise<string | undefined>;
+		/** 最多一个独立服务，禁止借用主服务凭证。 */
+		additionalServices?: readonly ModelService[];
 		stream: StreamFunction;
 		/** 仅处理携票的单帧请求；票据核验和消费由可信 Host 负责。 */
 		childStream?: (
@@ -88,13 +114,25 @@ export function hostModelHandlers(
 ): DurableHandlers {
 	// 绑定后不再从可变配置取模型；同一凭据也不能通过 gatewayUrl 或认证头切换目标。
 	const primary = binding.model;
-	const models = new Map<string, Model<Api>>();
-	for (const model of [primary, ...(binding.additionalModels ?? [])]) {
+	const services = binding.additionalServices ?? [];
+	if (!Array.isArray(services) || services.length > 1) throw new Error("Invalid model binding");
+	const crossService = services.length > 0;
+	const models = new Map<string, ModelService>();
+	function register(model: Model<Api>, service: ModelService) {
 		const key = `${model.provider}/${model.id}`;
 		if (
 			!model.id ||
 			model.id.trim() !== model.id ||
 			models.has(key) ||
+			typeof service.resolveCredential !== "function" ||
+			(crossService && !validServiceModel(model))
+		)
+			throw new Error("Invalid model binding");
+		// 绑定时同时固定模型和取凭据入口；请求阶段只查询一次，失败绝不改选另一项。
+		models.set(key, { model: structuredClone(model), resolveCredential: service.resolveCredential.bind(service) });
+	}
+	for (const model of [primary, ...(binding.additionalModels ?? [])]) {
+		if (
 			model.provider !== primary.provider ||
 			model.api !== primary.api ||
 			model.baseUrl !== primary.baseUrl ||
@@ -102,7 +140,12 @@ export function hostModelHandlers(
 			!isDeepStrictEqual(model.headers, primary.headers)
 		)
 			throw new Error("Invalid model binding");
-		models.set(key, structuredClone(model));
+		register(model, binding);
+	}
+	for (const service of services) {
+		if (!service?.model || service.model.provider === primary.provider || service.model.api !== primary.api)
+			throw new Error("Invalid model binding");
+		register(service.model, service);
 	}
 	const active = new Map<string, AbortController>();
 	return {
@@ -112,8 +155,9 @@ export function hostModelHandlers(
 			return { accepted: !!flight };
 		},
 		async "model.request"(request, ctx) {
-			const model = models.get(request.key);
-			if (!model || !binding.authorized()) throw new Error("Invalid model binding");
+			const service = models.get(request.key);
+			if (!service || !binding.authorized()) throw new Error("Invalid model binding");
+			const { model } = service;
 			const ticket = "ticket" in request ? request.ticket : undefined;
 			const dispatch =
 				ticket === undefined ? binding.stream.bind(binding) : binding.childStream?.bind(binding, ticket);
@@ -154,7 +198,7 @@ export function hostModelHandlers(
 							!Number.isSafeInteger(maxTokens) ||
 							maxTokens < 1 ||
 							maxTokens > (model.maxTokens ?? model.contextWindow))) ||
-					(reasoning !== undefined && typeof reasoning !== "string") ||
+					(reasoning !== undefined && (typeof reasoning !== "string" || (crossService && reasoning !== "off"))) ||
 					(cacheRetention !== undefined &&
 						cacheRetention !== "none" &&
 						cacheRetention !== "short" &&
@@ -162,9 +206,9 @@ export function hostModelHandlers(
 				)
 					throw new Error("Invalid model options");
 				if (!binding.authorized()) throw new Error("Model revoked");
-				const apiKey = await binding.resolveCredential(signal);
+				const apiKey = await service.resolveCredential(signal);
 				signal.throwIfAborted();
-				if (!apiKey || !binding.authorized()) throw new Error("Model unavailable");
+				if (!apiKey?.trim() || !binding.authorized()) throw new Error("Model unavailable");
 				const options: SimpleStreamOptions = {
 					apiKey,
 					signal,

@@ -9,8 +9,8 @@ import { afterAll, beforeAll, onTestFinished } from "vitest";
 export type ToolCall = { name: string; input: Record<string, unknown> };
 type CompletionsApi = "openai-completions" | "openai-completions-deepseek";
 
-export async function provider(tools: Map<number, ToolCall>, replies: Map<number, string>) {
-	return loopback(tools, replies, "openai-responses");
+export async function provider(tools: Map<number, ToolCall>, replies: Map<number, string>, authorization = "isolated") {
+	return loopback(tools, replies, "openai-responses", authorization);
 }
 
 export async function completionsProvider<Api extends CompletionsApi>(
@@ -51,6 +51,7 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 	tools: Map<number, ToolCall>,
 	replies: Map<number, string>,
 	api: Api,
+	authorization = "isolated",
 ) {
 	// 每个回环实例只接受一种路由，避免掩盖协议选择错误。
 	const route = api === "openai-responses" ? "/v1/responses" : "/v1/chat/completions";
@@ -65,14 +66,14 @@ async function loopback<Api extends "openai-responses" | CompletionsApi>(
 		// HTTP 分块可能落在同一 Unicode 字符中间，不能逐块单独解码。
 		req.setEncoding("utf8");
 		for await (const chunk of req) input += chunk;
-		if (req.url !== route || req.headers.authorization !== "Bearer isolated") return res.writeHead(403).end();
+		if (req.url !== route || req.headers.authorization !== `Bearer ${authorization}`) return res.writeHead(403).end();
 		calls.push(input);
 		const n = calls.length;
 		if (failures.has(n))
 			return res
 				.writeHead(400, { "content-type": "application/json" })
 				.end(JSON.stringify({ error: { message: "invalid request" } }));
-		const review = input.includes("Review only the supplied task.");
+		const review = /(?:Review|Analyze|Plan) only the supplied task\./.test(input);
 		if (review) reviews.requests.push(n);
 		if (held.has(n) || (review && reviews.hold)) {
 			res.once("close", () => disconnected.add(n));

@@ -6,6 +6,7 @@ import {
 	boundFileDigest,
 	isProjectTextApi,
 	projectModelOption,
+	projectServiceOption,
 	remoteTool,
 } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
@@ -68,6 +69,22 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 	const { defaultModel, providers } = readModelsConfigSync();
 	const [name, id, ...rest] = defaultModel?.split("/") ?? [];
 	if (!name || !id || rest.length || !Object.hasOwn(providers, name)) throw new Error("Missing desktop model");
+	const selected = localModel(providers, name, id);
+	if (!selected) throw new Error("Unsupported desktop provider");
+	const provider = providers[name];
+	const alternatives = (provider.models ?? []).filter(
+		(m) =>
+			m.id !== id &&
+			!m.imageGeneration &&
+			(!m.modelId || m.modelId === m.id) &&
+			(m.api ?? provider.api) === selected.api &&
+			provider.models?.filter((other) => other.id === m.id).length === 1,
+	);
+	return { ...selected, alternatives, proxy, root: remote?.root ?? boundFileDigest(cwd, "desktop-text") };
+}
+
+function localModel(providers: ReturnType<typeof readModelsConfigSync>["providers"], name: string, id: string) {
+	if (!Object.hasOwn(providers, name)) return;
 	const provider = providers[name];
 	const definitions = provider.models?.filter((m) => m.id === id);
 	const api = definitions?.[0]?.api ?? provider.api;
@@ -84,17 +101,18 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		(definitions[0].modelId && definitions[0].modelId !== id) ||
 		definitions[0].imageGeneration
 	)
-		throw new Error("Unsupported desktop provider");
+		return;
 	const baseUrl = resolveEndpointBaseUrl(api, provider.baseUrl, provider.autoVersionPath);
-	const endpoint = new URL(baseUrl);
+	const endpoint = URL.parse(baseUrl);
 	if (
+		!endpoint ||
 		endpoint.username ||
 		endpoint.password ||
 		endpoint.hash ||
 		endpoint.search ||
 		!(endpoint.protocol === "https:" || (endpoint.protocol === "http:" && endpoint.hostname === "127.0.0.1"))
 	)
-		throw new Error("Unsupported desktop endpoint");
+		return;
 	return {
 		name,
 		id,
@@ -103,19 +121,76 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		compat: "compat" in provider ? provider.compat : undefined,
 		modelOverrides: provider.modelOverrides,
 		definition: definitions[0],
-		alternatives: (provider.models ?? []).filter(
-			(m) =>
-				m.id !== id &&
-				!m.imageGeneration &&
-				(!m.modelId || m.modelId === m.id) &&
-				(m.api ?? provider.api) === api &&
-				provider.models?.filter((other) => other.id === m.id).length === 1,
-		),
 		credentialRef: provider.credentialRef,
-		proxy,
 		useProxy: provider.useProxy,
-		root: remote?.root ?? boundFileDigest(cwd, "desktop-text"),
 	};
+}
+
+// 单独选择跨服务范围，不能把同一服务的备选授权解释为允许向另一个账号发送历史。
+async function chooseService(
+	window: BrowserWindow,
+	cwd: string,
+	primary: ReturnType<typeof selection>,
+	models: string,
+) {
+	const { providers } = readModelsConfigSync();
+	const registry = getOrCreateSharedModelRuntime();
+	const base = registry.find(primary.name, primary.id);
+	if (!base) throw new Error("Unavailable managed model");
+	const vault = getDesktopModelCredentialStore();
+	const choices = Object.keys(providers)
+		.sort()
+		.flatMap((name) => {
+			if (name === primary.name || providers[name].useProxy !== primary.useProxy) return [];
+			return (providers[name].models ?? []).flatMap(({ id }) => {
+				const selected = localModel(providers, name, id);
+				if (
+					!selected ||
+					selected.api !== primary.api ||
+					selected.definition.reasoning ||
+					selected.credentialRef === primary.credentialRef ||
+					!vault.has(selected.credentialRef)
+				)
+					return [];
+				const model = registry.find(name, id);
+				if (
+					!model ||
+					registry.isRemote(model) ||
+					model.id !== id ||
+					model.provider !== name ||
+					model.api !== selected.api ||
+					model.baseUrl !== selected.baseUrl ||
+					!projectServiceOption(base, model)
+				)
+					return [];
+				return [{ model, selected }];
+			});
+		});
+	for (const [index, choice] of choices.entries()) {
+		if (window.isDestroyed()) return;
+		const { name, id, baseUrl } = choice.selected;
+		const next = index + 1 < choices.length;
+		const { response } = await dialog.showMessageBox(window, {
+			type: "warning",
+			message: mainT("runtime.projectServiceConfirm"),
+			detail: mainT("runtime.projectServiceScope", {
+				cwd,
+				models,
+				endpoint: primary.baseUrl,
+				model: `${name}/${id}`,
+				service: baseUrl,
+			}),
+			buttons: [
+				mainT("runtime.projectServiceKeep"),
+				mainT("runtime.projectServiceAllow"),
+				...(next ? [mainT("runtime.projectServiceNext")] : []),
+			],
+			defaultId: 0,
+			cancelId: 0,
+		});
+		if (response === 1) return choice;
+		if (!next || response !== 2) return;
+	}
 }
 
 /** 只接受本次启动时用户明确选择的已登记项目，参数不承载路径、端点或权限。 */
@@ -349,8 +424,15 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	if (window.isDestroyed() || (grant && (grant.response < 0 || grant.response > defaultId))) return;
 	const additionalModels =
 		choices.length && grant?.response === 0 ? choices : offerPlain && grant?.response === 1 ? plain : undefined;
-	const models = names(additionalModels ?? []);
-	const allowReview = !model.reasoning && !additionalModels?.some((m) => m.reasoning);
+	const plainScope = !model.reasoning && !additionalModels?.some((m) => m.reasoning);
+	const extra =
+		localProject && !mcp && plainScope
+			? await chooseService(window, cwd, selected, names(additionalModels ?? []))
+			: undefined;
+	if (window.isDestroyed()) return;
+	const models = names([...(additionalModels ?? []), ...(extra ? [extra.model] : [])]);
+	const endpoints = extra ? `${baseUrl}\n${extra.selected.baseUrl}` : baseUrl;
+	const allowReview = plainScope && !extra;
 	const contextGrant =
 		localProject && !mcp
 			? await dialog.showMessageBox(window, {
@@ -360,7 +442,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					detail: mainT("runtime.projectContextScope", {
 						cwd,
 						models,
-						endpoint: baseUrl,
+						endpoint: endpoints,
 					}),
 					buttons: [
 						mainT("runtime.projectContextAllow"),
@@ -417,6 +499,15 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		...(command ? ["workspace-command-v1", command] : []),
 		...(dynamic ? ["project-tools-v1", dynamic.source] : []),
 		...(additionalModels ? ["project-models-v1", models] : []),
+		...(extra
+			? [
+					"project-service-v1",
+					extra.selected.name,
+					extra.selected.id,
+					extra.selected.baseUrl,
+					extra.selected.credentialRef,
+				]
+			: []),
 		...(productContext ? ["product-context-v1"] : []),
 		...(productContext?.manualChildren ? ["manual-review-v1"] : []),
 		...(productContext?.pluginEffects ? ["plugin-effects-v1"] : []),
@@ -429,6 +520,15 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
 				throw new Error("Plugin installation changed");
 			if (!isDeepStrictEqual(selected, selection(cwd, remote))) throw new Error("Desktop binding changed");
+			if (
+				extra &&
+				(!vault.has(extra.selected.credentialRef) ||
+					!isDeepStrictEqual(
+						extra.selected,
+						localModel(readModelsConfigSync().providers, extra.selected.name, extra.selected.id),
+					))
+			)
+				throw new Error("Additional service changed");
 		} catch (cause) {
 			lease.abort();
 			throw new Error(mainT("runtime.managedModelRejected"), { cause });
@@ -486,6 +586,14 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					return !window.isDestroyed() && !signal.aborted && decision.response === 0;
 				},
 				additionalModels,
+				additionalService: extra && {
+					model: extra.model,
+					async resolveCredential(signal) {
+						signal.throwIfAborted();
+						verify();
+						return vault.get(extra.selected.credentialRef);
+					},
+				},
 				mcp,
 				workspace: files && { provision: !resumeOnly && !!files.checkboxChecked, edit, command, commandTempRoot },
 				content,
@@ -568,7 +676,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			},
 			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 			interactiveTextFamilies: new Set(families),
-			interactiveSkills: localProject && !mcp ? coexistSkills(window, cwd, models, baseUrl, verify) : undefined,
+			interactiveSkills: localProject && !mcp ? coexistSkills(window, cwd, models, endpoints, verify) : undefined,
 			leases: new Map(families.map((id) => [id, lease.signal])),
 			resolveCredential,
 		});

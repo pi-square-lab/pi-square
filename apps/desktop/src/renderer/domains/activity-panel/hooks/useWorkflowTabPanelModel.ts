@@ -48,9 +48,9 @@ export function useWorkflowTabPanelModel() {
 	const selected = current?.item;
 	const transcript = useSubagentTranscript(visible ? selected?.sessionFile : undefined);
 	const review =
-		visible && current?.item.manualResult && current.item.status === "completed"
+		visible && current?.item.manualResult
 			? {
-					key: current.key,
+					key: JSON.stringify([current.key, current.item.resultCount, current.item.generation]),
 					read: () => window.tengen.session.readSubagentResult(current.runtimeId, current.item.id),
 				}
 			: undefined;

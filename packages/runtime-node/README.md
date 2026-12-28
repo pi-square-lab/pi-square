@@ -91,7 +91,11 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `workerModelStream().bind(host)` 不传凭证、网络端点或系统环境；`hostModelHandlers` 在宿主重查授权、解析凭证并合并硬撤权信号。物理帧仍为 128 KiB。超过 120 KiB 的模型上下文按原连接、原请求逐页拉取，最高 4 MiB；共享 Worker 传输实例和 Host 进程各有 16 MiB 上下文缓冲限额。`model.event` 和 Worker 订阅事件支持最大 4 MiB 的逻辑信封，未确认订阅窗口同时限制 32 条与 16 MiB。见[双向回归及边界](../../docs/agent/durable-runtime/10-m3-evidence.md#模型上下文与长回复)。
 
-`hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。未指定时仍只接受主模型。Host 按请求的 `provider/id` 查受信目录，先核对所选模型输出上限再取同一凭据；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。带档位的模型命令先按目标模型目录校验，再在 Worker 应用并刷新视图。档位只在当前挂接生效，不改变冷重开的模型配置或已入队消息。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
+`hostModelHandlers` 的 `additionalModels?: readonly Model<Api>[]` 仅由宿主在绑定时指定。所有候选必须与主模型的 `provider`、`api`、`baseUrl`、`gatewayUrl` 和请求头一致，模型 ID 不得为空、带首尾空白或重复。这些备选沿用主模型的凭据解析器。
+
+另可通过 `additionalServices: [{ model, resolveCredential }]` 明确绑定一个额外服务。它必须使用不同的 `provider` 和相同的 `api`，允许与主服务使用同一模型 ID。启用时，主模型、同服务备选和额外模型都必须是非推理模型，不得设置 `gatewayUrl` 或自定义请求头。端点只允许 HTTPS 或 `127.0.0.1` 的 HTTP，不得带认证信息、查询串或片段。`provider` 和 `id` 各为 1–128 个 ASCII 字母、数字、点、下划线或连字符，以字母或数字开头，完整键至多 256 个字符。
+
+未指定任何额外项时只接受主模型。Host 按请求的完整 `provider/id` 查受信目录，先核对所选模型输出上限，再调用绑定时为它指定的 `resolveCredential(signal)`。凭据不可用、撤权或请求失败时不改用其他凭据或模型；`stream` 应使用其收到的模型，而非闭包中的初始值。Worker 的模型目录由装配方与 Host 保持一致，展示候选不授予执行权限。`session.view` 只同步脱敏当前模型和可选的候选列表；旧视图缺省时仍只展示当前模型，切换沿用原 `session.command`。带档位的模型命令先按目标模型目录校验，再在 Worker 应用并刷新视图。档位只在当前挂接生效，不改变冷重开的模型配置或已入队消息。见[模型派发测试](test/durable-model-context.test.ts)与[会话代理回环](test/durable-session.test.ts)。
 
 只有 `reasoning: true` 的模型向控制端公开 `reasoningLevels` 和可选的 `defaultReasoningLevel`。档位按声明顺序保留，最多 32 个且不重复，单项匹配 `^[a-z][a-z0-9_-]{0,31}$`；默认值须在声明列表内。缺省或空列表仍由 AI 层按 API 选择预设。模型流按请求转交 `reasoning`，保留助手实际返回的模型、API、思考签名与工具调用；是否允许某一档位或回放历史由受信宿主裁决。
 
@@ -133,7 +137,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 ### 受管子任务
 
-Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` 向控制端确认同一轮次、修订、任务 ID、模型、摘要（1–120 码元）、正文（1–4096 码元）和输出上限（1–2048 token）。控制端只返回 `accepted`；Host 向 Worker 返回 `{ ticket }` 或 `{}`。`child.cancel` 和 `child.dismiss` 沿相同方向只传 `taskId`，排空后仍可撤回。四个方法都使用无缓存数据帧，不接受自定请求键。
+Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` 向控制端确认同一轮次、修订、任务 ID、角色（`role` 必须是 `reviewer`、`analyst` 或 `planner`）、模型、摘要（1–120 码元）、正文（1–4096 码元）和输出上限（1–2048 token）。仅追加时另带 `prior`，按序列出 1–4 轮纯文本 `{ prompt, answer }`，单条上限 4096/8192，Host 再核对总 JSON 不超过 24 KiB。历史不能放入可重放缓存。控制端只返回 `accepted`；Host 向 Worker 返回 `{ ticket }` 或 `{}`。`child.cancel` 和 `child.dismiss` 沿相同方向只传 `taskId`，排空后仍可撤回。四个方法都使用无缓存数据帧，不接受自定请求键。
 
 `workerModelStream().bind(host, ticket)` 只发送单帧上下文，不分页。携票的 `model.request` 仅交给 `hostModelHandlers` 的 `childStream(ticket, model, context, options)`；缺少处理器或调用失败均不回退到父模型。票据签发、校验和消费由受信 Host 负责，不从模型正文或 `sessionId` 推导授权。
 

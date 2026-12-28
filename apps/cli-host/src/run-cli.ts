@@ -36,6 +36,8 @@ export async function runCli(argv: string[], options: RunAgentCliOptions = {}): 
 		return;
 	}
 
+	if (options.durable && (argv[0] === "action" || argv[0] === "debug"))
+		throw new Error("Bound agent commands cannot invoke Desktop controls");
 	const actionCommand = parseActionCommand(argv);
 	if (actionCommand) {
 		process.exitCode = await runActionCommand(actionCommand);

@@ -14,11 +14,13 @@ import type { SessionInputQueueSnapshot } from "@tengen/runtime-core/kernel";
 import { FileConversationRepository, resolveConversationFilePath } from "@tengen/runtime-node/conversation";
 import { createOperationHost, type DurableApproval, operationDigest } from "@tengen/runtime-node/durable";
 import { createNodeLegacySessionHost, nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
+import { listDurableSessions } from "@tengen/runtime-pi-durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
 import { issueProjectBranch } from "../src/durable/project-family.js";
 import { textBinding } from "../src/durable/text-binding.js";
+import { runCli } from "../src/index.js";
 import { createCliRuntimeSessionCatalog } from "../src/rpc/cli-session-format-compatibility.js";
 import { NodeRpcJsonlTransport } from "../src/rpc/node-rpc-jsonl-transport.js";
 import {
@@ -152,6 +154,33 @@ it("本机 Completions 目录只接纳同服务同协议模型，推理策略和
 	const changed = { ...model, compat: { supportsStrictMode: true } };
 	expect(actual.matches(changed)).toBe(false);
 	expect(textBinding({ ...settings, model: changed }).scope.revision).not.toBe(actual.scope.revision);
+	const second = { ...model, provider: "separate", baseUrl: "https://second.invalid" };
+	const additionalService = { model: second, resolveCredential: async () => "synthetic-second" };
+	const multi = textBinding({ ...settings, additionalService });
+	expect(multi.modelKeys).toEqual(["offline/fixed", "separate/fixed"]);
+	expect(multi.scope.revision).not.toBe(actual.scope.revision);
+	expect(multi.args().join("")).not.toMatch(/second.invalid|synthetic-second/);
+	expect((await multi.workerInput!(1, signal)).toString()).not.toMatch(/second.invalid|synthetic-second/);
+	expect(JSON.parse((await multi.hostInput(1, signal)).toString()).service).toEqual({
+		baseUrl: second.baseUrl,
+		apiKey: "synthetic-second",
+	});
+	const other = { ...additionalService, model: { ...second, baseUrl: "https://changed.invalid" } };
+	expect(textBinding({ ...settings, additionalService: other }).scope.revision).not.toBe(multi.scope.revision);
+	for (const invalid of [
+		{ provider: model.provider },
+		{ reasoning: true },
+		{ api: "openai-responses" },
+		{ baseUrl: "http://second.invalid" },
+	])
+		expect(() =>
+			textBinding({ ...settings, additionalService: { ...additionalService, model: { ...second, ...invalid } } }),
+		).toThrow();
+	const denied = textBinding({
+		...settings,
+		additionalService: { model: second, resolveCredential: async () => undefined },
+	});
+	await expect(denied.hostInput(1, signal)).rejects.toThrow(/authorization unavailable/);
 	expect(() => textBinding({ ...settings, projectFamilies: undefined, codingInstructions: undefined })).toThrow();
 	for (const other of [
 		{ api: "openai-responses" },
@@ -775,6 +804,131 @@ it("受管文本 Print 逐条执行，路径重开以 JSON 输出并复用同一
 	expect(stdout.trim()).toBe("reply-5");
 	expect(received[4]).toContain("piped-fifth");
 	expect(received[4]).toContain("reply-4");
+}, 60000);
+
+it("顶层绑定只接受 Worker 会话命令，拒绝指定旧执行器、外部扩展和桌面控制", async () => {
+	const { binding } = await fixture();
+	runtime = await startCliDurableRuntime(binding);
+	const options = { durable: { runtime } };
+	for (const args of [
+		["action", "--help"],
+		["debug", "--help"],
+		["agent", "--extension", "other"],
+		["agent", "--no-extensions", "-e", "other"],
+		["agent", "--extension=other"],
+		["agent", "--model=other"],
+		["agent", "--durable", "fake"],
+		["agent", "--mode", "rpc", "--session"],
+		["agent", "--session=missing", "--mode=rpc"],
+		["agent", "--mode", "--print"],
+		["agent", "list"],
+	])
+		await expect(runCli(args, options)).rejects.toThrow(/bound/i);
+	const wrong = { durable: { runtime, newSessions: "kernel" } };
+	// JS 嵌入端也不能越过 TypeScript 中的顶层策略限制。
+	await expect(Reflect.apply(runCli, undefined, [["agent", "--mode", "rpc"], wrong])).rejects.toThrow(
+		"require Durable",
+	);
+	expect(await readdir(binding.directory)).toEqual([]);
+});
+
+it("受信顶层 agent 新建并跨 Print / RPC 重开，只恢复时不分配 ID，IM 只能进入原桥", async () => {
+	const { baseUrl, received } = await loopback();
+	const { binding, options } = await fixture(undefined, baseUrl);
+	const entries = await compileTextEntries();
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const workspace = join(cwd, "tengen2");
+	await mkdir(workspace);
+	const source = (file: string) => JSON.stringify(pathToFileURL(resolve(import.meta.dirname, "../src", file)).href);
+	async function invoke(args: string[], mode: "create" | "resume" | "im", command?: string) {
+		const directory = mode === "im" ? join(cwd, "im") : binding.directory;
+		const child = spawn(
+			process.execPath,
+			[
+				"--import",
+				"tsx",
+				"--input-type=module",
+				"-e",
+				`
+			import { rejects } from "node:assert/strict";
+			import {runCli, startCliTextRuntime} from ${source("index.ts")};
+			const params = JSON.parse(process.argv[1]);
+			const runtime = await startCliTextRuntime({...params, executionMode:"sandbox",
+				leases:new Map([["family",new AbortController().signal]]),resolveCredential:async()=>"local-model-credential"});
+			const log = console.log;
+			try {
+				const options = {durable: {runtime,
+					createSessionId() {if (params.resumeOnly) throw new Error("Unexpected allocation"); return "family";}}};
+				const args = ["agent","--session-dir",params.directory,...process.argv.slice(2)];
+				if (args.includes("--mode=json")) {
+					// 同一嵌入进程先读到空 stdin，重试时不能无限等待第二次 EOF。
+					await rejects(runCli(["agent", "--session-dir", params.directory, "--print"], options), /requires a prompt/);
+				}
+				if (params.resumeOnly && args.includes("--mode=rpc")) {
+					await rejects(runCli([...args,"@blocked.txt"], options), /only through RPC/);
+				}
+				await runCli(args, options);
+			} finally {
+				await runtime.close();
+				if (log !== console.log) throw new Error("RPC stdout guard leaked");
+				process.stderr.write("owner-closed\\n");
+			}
+		`,
+				JSON.stringify({
+					entries,
+					model,
+					directory,
+					scope: { ...binding.scope, cwd: workspace },
+					...(mode === "resume" && { resumeOnly: true }),
+					...(mode === "im" && { imText: true }),
+				}),
+				...args,
+			],
+			{
+				cwd: workspace,
+				env: { ...process.env, TENGEN_CODING_AGENT_DIR: join(cwd, "agent") },
+				stdio: "pipe",
+				timeout: 20000,
+			},
+		);
+		let stdout = "",
+			stderr = "";
+		child.stdout.on("data", (data) => {
+			stdout += data;
+		});
+		child.stderr.on("data", (data) => {
+			stderr += data;
+		});
+		const exited = once(child, "close");
+		child.stdin.end(command ? `${JSON.stringify({ type: command, id: "inspect" })}\n` : "");
+		const [code] = await exited;
+		expect(stderr, stderr).toContain("owner-closed");
+		expect(stdout).not.toContain("local-model-credential");
+		if (code !== 0) throw new Error(stderr);
+		return stdout
+			.trim()
+			.split("\n")
+			.map((line) => JSON.parse(line));
+	}
+	await expect(invoke(["--print"], "create")).rejects.toThrow("Managed print requires a prompt");
+	expect(await listDurableSessions(binding.directory)).toEqual([]);
+	expect(received).toHaveLength(0);
+	const first = await invoke(["--mode=json", "top-level"], "create");
+	expect(first[0]).toMatchObject({ type: "session", id: "family" });
+	const [row] = await listDurableSessions(binding.directory);
+	expect(row.id).toBe("family");
+	const rpc = await invoke(["--mode=rpc", "--session", row.path], "resume", "get_messages");
+	expect(rpc).toMatchObject([{ success: true, data: { messages: [{ role: "user" }, { role: "assistant" }] } }]);
+	expect(JSON.stringify(rpc)).toContain("reply-1");
+	await expect(invoke(["--mode", "rpc"], "resume")).rejects.toThrow("CLI session creation paused");
+	const old = await writeLegacyExecutionSessionFixture({ conversationDir: binding.directory, root: cwd, workspace });
+	const before = await readdir(binding.directory);
+	await expect(invoke(["--mode", "rpc", "--session", old.sourcePath], "resume")).rejects.toThrow("bound Worker");
+	expect(await readdir(binding.directory)).toEqual(before);
+	const im = await invoke(["--mode", "rpc", "--enable-host-bridge", "--scenario", "im-claw"], "im", "get_state");
+	expect(im).toMatchObject([{ success: true, data: { sessionId: "family", messageCount: 0 } }]);
+	expect((await listDurableSessions(join(cwd, "im")))[0].id).toBe("family");
+	expect(received).toHaveLength(1);
 }, 60000);
 
 it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组另一族，释放后按原路径续问", async () => {

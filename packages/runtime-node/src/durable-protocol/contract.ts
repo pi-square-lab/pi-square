@@ -65,6 +65,16 @@ const compression = object({
 });
 const releaseTools = object(toolTurn);
 const childRequest = object({
+	prior: Type.Optional(
+		Type.Array(
+			object({
+				prompt: Type.String({ minLength: 1, maxLength: 4096 }),
+				answer: Type.String({ minLength: 1, maxLength: 8192 }),
+			}),
+			{ minItems: 1, maxItems: 4 },
+		),
+	),
+	role: Type.Union([Type.Literal("reviewer"), Type.Literal("analyst"), Type.Literal("planner")]),
 	...toolTurn,
 	taskId: id,
 	modelKey: id,

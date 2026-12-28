@@ -22,10 +22,12 @@ export interface ManagedProjectChildren {
 	settled?(): boolean;
 	read(): readonly {
 		id: string;
+		role: "reviewer" | "analyst" | "planner";
 		summary: string;
 		model: string;
 		status: "running" | "completed" | "failed" | "interrupted";
 		startedAt: number;
+		resultCount: number;
 		endedAt?: number;
 		toolCallId: string;
 		usage?: CodingAgentSubagentSnapshot["usage"];
@@ -58,7 +60,8 @@ const snapshot = Type.Pick(
 	],
 	{ additionalProperties: false },
 );
-const isSnapshot = (value: unknown) => Value.Check(snapshot, value) && value.agentType === "reviewer";
+const isSnapshot = (value: unknown) =>
+	Value.Check(snapshot, value) && ["reviewer", "analyst", "planner"].includes(value.agentType);
 const isList = (value: unknown) => Array.isArray(value) && value.every(isSnapshot);
 const targetInput = Type.Object(
 	{ target: Type.String({ minLength: 1, maxLength: 256, pattern: "\\S" }) },
@@ -86,28 +89,30 @@ export const reviewSettlement = {
 export function bindManagedChildren(children: ManagedProjectChildren, readSessionId: () => string) {
 	function read(): CodingAgentSubagentSnapshot[] {
 		const parentSessionId = readSessionId();
-		return children.read().map(({ id, summary, status, model, startedAt, endedAt, toolCallId, usage }) => {
-			const taskName = id.replaceAll(":", "_");
-			return {
-				id,
-				taskName,
-				path: taskPath(taskName),
-				agentType: "reviewer",
-				status,
-				title: summary,
-				task: summary,
-				parentSessionId,
-				originToolCallId: toolCallId,
-				modelKey: model,
-				thinkingLevel: "off",
-				startedAt,
-				...(endedAt !== undefined && { endedAt }),
-				usage: usage ? { ...usage } : emptyUsage(),
-				generation: status === "running" ? 0 : 1,
-				resultCount: status === "completed" ? 1 : 0,
-				...(status === "completed" && children.result && { manualResult: true as const }),
-			};
-		});
+		return children
+			.read()
+			.map(({ id, role, summary, status, model, startedAt, endedAt, toolCallId, usage, resultCount }) => {
+				const taskName = id.replaceAll(":", "_");
+				return {
+					id,
+					taskName,
+					path: taskPath(taskName),
+					agentType: role,
+					status,
+					title: summary,
+					task: summary,
+					parentSessionId,
+					originToolCallId: toolCallId,
+					modelKey: model,
+					thinkingLevel: "off",
+					startedAt,
+					...(endedAt !== undefined && { endedAt }),
+					usage: usage ? { ...usage } : emptyUsage(),
+					generation: resultCount + Number(status === "failed" || status === "interrupted"),
+					resultCount,
+					...(resultCount > 0 && children.result && { manualResult: true as const }),
+				};
+			});
 	}
 	return {
 		settlement: () => ({
@@ -128,7 +133,15 @@ export function bindManagedChildren(children: ManagedProjectChildren, readSessio
 				if (!current?.manualResult || !children.result) return;
 				const result = await children.result(target);
 				signal?.throwIfAborted();
-				return read().some((row) => row.id === target && row.manualResult) ? result : undefined;
+				return read().some(
+					(row) =>
+						row.id === target &&
+						row.manualResult &&
+						row.resultCount === current.resultCount &&
+						row.originToolCallId === current.originToolCallId,
+				)
+					? result
+					: undefined;
 			}
 			if (current?.status !== "running") return current;
 			await children.stop([target]);

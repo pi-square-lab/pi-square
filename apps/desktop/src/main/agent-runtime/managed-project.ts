@@ -72,6 +72,7 @@ export function createManagedDesktopProject(
 			autoCompaction?: true;
 			productContext?: { instructions?: string; manualChildren?: true; pluginEffects?: true };
 			additionalModels?: readonly CliTextOptions["model"][];
+			additionalService?: Pick<CliTextOptions, "model" | "resolveCredential">;
 			mcp?: McpGrant;
 			workspace?: {
 				provision: boolean;
@@ -187,6 +188,7 @@ export function createManagedDesktopProject(
 			autoCompaction: desktopText?.autoCompaction,
 			productContext: desktopText?.productContext,
 			additionalModels: desktopText?.additionalModels,
+			additionalService: desktopText?.additionalService,
 			desktopMcp: mcp,
 			desktopWorkspace: desktopText?.workspace,
 			desktopDynamic: desktopText?.dynamic,
@@ -203,6 +205,7 @@ export function createManagedDesktopProject(
 	const ids = [...options.leases.keys()];
 	const selectedModel = `${options.model.provider}/${options.model.id}`;
 	const models = [options.model, ...(desktopText?.additionalModels ?? [])];
+	if (desktopText?.additionalService) models.push(desktopText.additionalService.model);
 	const mobile = options.mobileApproval && { ...options.mobileApproval };
 	if (
 		mobile &&
@@ -505,7 +508,9 @@ export function createManagedDesktopProject(
 									const model = models.find((m) => `${m.provider}/${m.id}` === ref.modelKey);
 									if (!model?.maxTokens || Math.min(2048, model.maxTokens) !== ref.maxTokens) return false;
 									return confirm(
-										mainT("runtime.projectChildApproval", {
+										mainT(ref.prior ? "runtime.projectChildFollowUp" : "runtime.projectChildApproval", {
+											...(ref.prior && { prior: JSON.stringify(ref.prior, null, 2) }),
+											role: ref.role,
 											model: ref.modelKey,
 											endpoint: model.baseUrl,
 											maxTokens: ref.maxTokens,

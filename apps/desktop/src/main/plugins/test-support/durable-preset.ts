@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { PluginContext } from "@tengen-agent/plugin-sdk";
 import { parsePluginManifest } from "@tengen-agent/plugin-sdk/manifest";
 import ts from "@typescript/typescript6";
@@ -60,7 +59,23 @@ async function historyRunner(root: string): Promise<Plugin> {
 	};
 }
 
-export async function preparePreset(id: "tengen-ui-design" | "image-gen" | "content-creation" | "remotion-renderer") {
+type PresetId =
+	| "tengen-ui-design"
+	| "image-gen"
+	| "content-creation"
+	| "remotion-renderer"
+	| "preset-agent"
+	| "tengen-actions"
+	| "git"
+	| "browser"
+	| "scripts"
+	| "prompt-optimizer"
+	| "open-in-app"
+	| "media-viewer"
+	| "office-viewer"
+	| "svg-viewer";
+
+export async function preparePreset(id: PresetId) {
 	const root = resolve(import.meta.dirname, "../../../../../../packages/plugins/presets", id);
 	const archive = new AdmZip();
 	const bytes = await readFile(join(root, "plugin.json"));
@@ -80,7 +95,8 @@ export async function preparePreset(id: "tengen-ui-design" | "image-gen" | "cont
 		envFile: false,
 		logLevel: "silent",
 		plugins: id === "tengen-ui-design" ? [await historyRunner(root)] : [],
-		resolve: { alias: { "@tengen-agent/ui": fileURLToPath(import.meta.resolve("@tengen-agent/ui")) } },
+		// 共享 UI 的公开子入口仍是 TSX，不能交由 Node 作为外部 JS 模块直接加载。
+		ssr: { noExternal: ["@tengen-agent/ui", "@tengen-agent/theme-ui"] },
 		optimizeDeps: { noDiscovery: true },
 		server: { middlewareMode: true, hmr: false, watch: null, ws: false },
 	});
@@ -89,6 +105,11 @@ export async function preparePreset(id: "tengen-ui-design" | "image-gen" | "cont
 		if (typeof definition?.activate !== "function") throw new Error(`Missing activation function: ${id}`);
 		return {
 			close: () => server.close(),
+			definition,
+			stageSystem(directory: string) {
+				if (manifest.id !== id) throw new Error("Unexpected bundled plugin identity");
+				archive.extractAllTo(join(directory, id), false);
+			},
 			async activate(context: PluginContext) {
 				const installed = await lifecycle.installArchive(archiveBytes, {
 					enable: true,
@@ -111,6 +132,6 @@ export async function preparePreset(id: "tengen-ui-design" | "image-gen" | "cont
 		};
 	} catch (error) {
 		await server.close();
-		throw error;
+		throw new Error(`Cannot load preset ${id}`, { cause: error });
 	}
 }
