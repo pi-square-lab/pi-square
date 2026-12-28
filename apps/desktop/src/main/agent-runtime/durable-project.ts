@@ -44,7 +44,7 @@ export interface DesktopDurableProject
 	> {
 	createDirectory: typeof createMixedSessionDirectory;
 	/** 只限制本次启动，不写入会话绑定。已有格式仍经原后端打开。 */
-	readonly resumeOnly?: true;
+	readonly creationPaused?: AbortSignal;
 	readonly knowledgeRecords?: KnowledgeRecords;
 	attachToolSources?(sources: ProjectToolSources): void;
 	readonly batchRecords?: Pick<CoexistBatch, "owns" | "lookup" | "read" | "signal">;
@@ -98,9 +98,9 @@ function isDurableRow(row: SessionHistoryInfo): row is DurableCatalogRow {
 }
 
 export function bindDesktopDurableProject(project: DesktopDurableProject, base: RuntimeHostOptions) {
-	const { cwd, directory, resumeOnly } = project;
+	const { cwd, directory, creationPaused } = project;
 	function requireCreation() {
-		if (resumeOnly) throw new Error(mainT("runtime.managedCreationPaused"));
+		if (creationPaused?.aborted) throw new Error(mainT("runtime.managedCreationPaused"));
 	}
 	if (
 		normalizeProjectCwd(cwd, resolve) !== cwd ||
@@ -135,6 +135,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 					throw new Error("Invalid desktop session");
 				return { id: row.id };
 			}
+			requireCreation();
 			// 普通项目不再为了选 ID 而打开全部历史；两条路径仍由 mixed 在跨进程预留下核验冲突。
 			let id: string | undefined;
 			if (desktop.issueFamily) {
@@ -145,6 +146,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 					throw new Error("Invalid desktop project allocation");
 			} else {
 				const occupied = new Set((await mixed.catalog.listSessions(cwd, directory)).map((row) => row.id));
+				requireCreation();
 				id = desktop.families.find(
 					(id) =>
 						!occupied.has(id) && !selecting.has(id) && !pending.has(id) && project.allowsTextInteraction?.(id),
@@ -228,6 +230,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				if ((await realpath(directory)) !== directory || (await readdir(directory)).length !== 0)
 					throw new Error("Invalid batch session binding");
 			}
+			requireCreation();
 			destination(id);
 			const result = await admit(input);
 			try {
@@ -279,15 +282,16 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				}
 				throw cause;
 			});
-			if (!resumeOnly && !project.automation) return assembly;
+			if (!creationPaused && !project.automation) return assembly;
 			const { corePorts, lifecycle, historyController } = assembly;
 			return {
 				...assembly,
-				...(resumeOnly && {
+				...(creationPaused && {
 					historyController: {
 						...historyController,
-						async forkSession() {
-							throw new Error(mainT("runtime.managedCreationPaused"));
+						async forkSession(entryId: string) {
+							requireCreation();
+							return historyController.forkSession(entryId);
 						},
 					},
 				}),
@@ -415,7 +419,11 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				kernel,
 				durable,
 				activeFamilies: controller.activeFamilies,
-				newSessions: destination,
+				// 预留内最后一次选路是派发边界。派发以后的绑定复核不能因停发否认已发布的会话。
+				newSessions(id) {
+					requireCreation();
+					return destination(id);
+				},
 			});
 			const backend: RuntimeHostSessionBackend = {
 				async createAssembly(request) {
@@ -500,14 +508,17 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
 		handoffBinding(projectCwd: string) {
-			if (remote || resumeOnly || projectCwd !== cwd || !desktop?.issueFamily) return;
-			return () => desktop.verify();
+			if (remote || creationPaused?.aborted || projectCwd !== cwd || !desktop?.issueFamily) return;
+			return () => {
+				requireCreation();
+				desktop.verify();
+			};
 		},
 		interactionPolicy(id: string) {
 			if (!scopeFor(id) || !project.allowsTextInteraction?.(id)) return;
 			return {
 				mode: desktop?.modeFor?.(id) ?? "work",
-				forkDisabled: !!resumeOnly || !desktop?.canFork?.(id),
+				forkDisabled: !!creationPaused?.aborted || !desktop?.canFork?.(id),
 			};
 		},
 		captureGoalStart(id: string) {

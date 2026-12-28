@@ -120,6 +120,9 @@ vi.mock("croner", async (load) => {
 });
 const external = vi.hoisted(() => ({
 	durableSummaries: [] as unknown[],
+	secondInstance: new Set<(event: unknown, argv: string[]) => Promise<void>>(),
+	pauseRequests: [] as { detail: string; defaultId?: number; cancelId?: number }[],
+	pauseChoice: 1,
 	pendingOperations: [] as string[],
 	plainAlternates: false,
 	cwd: "",
@@ -149,6 +152,12 @@ const external = vi.hoisted(() => ({
 }));
 vi.mock("electron", () => ({
 	app: {
+		on(event: string, handler: (event: unknown, argv: string[]) => Promise<void>) {
+			if (event === "second-instance") external.secondInstance.add(handler);
+		},
+		off(event: string, handler: (event: unknown, argv: string[]) => Promise<void>) {
+			if (event === "second-instance") external.secondInstance.delete(handler);
+		},
 		get isPackaged() {
 			return !!process.resourcesPath;
 		},
@@ -169,10 +178,16 @@ vi.mock("electron", () => ({
 				message: string;
 				detail: string;
 				signal?: AbortSignal;
+				defaultId?: number;
+				cancelId?: number;
 				checkboxLabel?: string;
 				checkboxChecked?: boolean;
 			},
 		) => {
+			if (options.message === "runtime.pauseCreationConfirm") {
+				external.pauseRequests.push(options);
+				return { response: external.pauseChoice };
+			}
 			if (options.message === "runtime.managedPendingOperations") {
 				external.pendingOperations.push(options.detail);
 				return { response: 0 };
@@ -1357,6 +1372,8 @@ async function projectWindow(
 		external.beforeOperation = undefined;
 		external.command = undefined;
 		external.pendingOperations.length = 0;
+		external.pauseRequests.length = 0;
+		external.pauseChoice = 1;
 		external.plainAlternates = false;
 		external.confirm = 1;
 	});
@@ -3159,6 +3176,11 @@ it("项目分支挂接时暂停继承的活动目标，只有手动恢复才请�
 	expect(calls).toHaveLength(5);
 }, 45000);
 
+async function requestPause(...otherFlags: string[]) {
+	const argv = ["tengen2.exe", "--tengen2-managed-resume", ...otherFlags];
+	await Promise.all([...external.secondInstance].map((listener) => listener({}, argv)));
+}
+
 async function recoveryWindow(choose: Awaited<ReturnType<typeof projectWindow>>["choose"], sessionPath: string) {
 	const project = await choose(sessionPath, true);
 	if (!project) throw new Error("Missing recovery scope");
@@ -3608,6 +3630,10 @@ it("旧会话续接只准备当前分支的可编辑文本，用户发送前不�
 		/visible-answer|sibling-private|private-thinking|plugin-private|hidden-input|tool-private|image-cache/,
 	);
 	expect(await readFile(path)).toEqual(before);
+	external.pauseChoice = 0;
+	await requestPause();
+	await expect(prepare()).rejects.toThrow("handoffUnavailable");
+	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toHaveLength(1);
 	await runtime.close();
 	const reopened = await open(draft.sessionPath);
 	await reopened.send(edited);
@@ -3620,6 +3646,59 @@ it("旧会话续接只准备当前分支的可编辑文本，用户发送前不�
 	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toHaveLength(1);
 	expect(await readFile(path)).toEqual(before);
 }, 45000);
+
+it("二次启动须由原窗口确认停发，原轮继续，旧入口不能分叉或再分配身份", async () => {
+	const { open, calls, cwd, partial } = await projectWindow("text", "pause-live");
+	const { runtime, service, config, sessionId, sessionPath, send } = await open();
+	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop host");
+	const select = runtime.selectManagedDesktopSession(cwd)!;
+	const handoff = runtime.managedHandoffBinding(cwd)!;
+	await requestPause("--tengen2-managed-project");
+	expect(external.pauseRequests).toEqual([]);
+	await requestPause();
+	expect(external.pauseRequests).toMatchObject([
+		{ detail: `runtime.pauseCreationDetail ${JSON.stringify({ cwd })}`, defaultId: 1, cancelId: 1 },
+	]);
+	const seed = input("before-live-pause");
+	await send(seed);
+	const row = runtime.getFullHistory(sessionId)[0];
+	if (row.type !== "message" || !row.entryId) throw new Error("Missing root entry");
+	const branch = await runtime.forkSession(sessionId, row.entryId);
+	partial.set(2, () => {
+		throw new Error("Missing stream");
+	});
+	const running = send(input("in-flight"));
+	try {
+		await expect.poll(() => calls.length).toBe(2);
+		external.pauseChoice = 0;
+		await Promise.all([requestPause(), requestPause()]);
+		await requestPause();
+		expect(external.pauseRequests).toHaveLength(2);
+		expect(runtime.getActiveTurnId(sessionId)).toBeTruthy();
+		await expect(select()).rejects.toThrow("managedCreationPaused");
+		expect(handoff).toThrow("managedCreationPaused");
+		await expect(service.createSession(config, "conversation", "interactive")).rejects.toThrow(
+			"managedCreationPaused",
+		);
+	} finally {
+		partial.get(2)!();
+		await running;
+	}
+	expect(JSON.stringify(runtime.getFullHistory(sessionId))).toContain("result-2");
+	await expect(runtime.forkSession(sessionId, row.entryId)).rejects.toThrow("managedCreationPaused");
+	expect((await service.listSessions(cwd)).map((item) => item.path).sort()).toEqual([sessionPath, branch.path].sort());
+	await runtime.disposeSession(sessionId);
+	const reopened = await service.createSession({ ...config, sessionPath }, "conversation", "interactive");
+	expect(reopened.forkDisabled).toBe(true);
+	await service.promptInteractiveSession(sessionId, seed, cwd);
+	await service.promptInteractiveSession(sessionId, input("after-pause"), cwd);
+	expect(calls).toHaveLength(3);
+	expect(calls[2]).toContain("result-2");
+	await runtime.close();
+	expect(external.secondInstance.size).toBe(0);
+	const fresh = await open();
+	expect(fresh.sessionId).not.toBe(sessionId);
+}, 30000);
 
 it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉，重新开放不改变旧归属", async () => {
 	const { open, choose, calls, cwd } = await projectWindow("text", "resume-only");

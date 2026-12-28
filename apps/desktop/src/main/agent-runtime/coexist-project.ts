@@ -17,6 +17,7 @@ import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/ses
 import { mainT } from "../i18n/index.js";
 import { getKnowledgeRoot } from "../knowledge/knowledge-layout.js";
 import { createKnowledgeRecords } from "../knowledge/managed-records.js";
+import { getAppLogger } from "../logger.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
@@ -604,15 +605,43 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			},
 		});
 	}
+	// 二次启动只请求显示确认，不从 argv 接受项目、模型或授权，也不撤销在途轮次。
+	const pause = localProject ? new AbortController() : undefined;
+	if (resumeOnly) pause?.abort();
+	let confirming = false;
+	async function requestPause(_event: unknown, argv: string[]) {
+		if (!pause || pause.signal.aborted || confirming || window.isDestroyed() || lease.signal.aborted) return;
+		const flags = argv.filter((arg) => arg.startsWith("--tengen2-managed-"));
+		if (flags.length !== 1 || flags[0] !== "--tengen2-managed-resume") return;
+		confirming = true;
+		try {
+			const { response } = await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.pauseCreationConfirm"),
+				detail: mainT("runtime.pauseCreationDetail", { cwd }),
+				buttons: [mainT("runtime.pauseCreation"), mainT("runtime.keepCreating")],
+				defaultId: 1,
+				cancelId: 1,
+				signal: lease.signal,
+			});
+			if (response === 0 && !window.isDestroyed() && !lease.signal.aborted) pause.abort();
+		} catch {
+			if (!lease.signal.aborted)
+				getAppLogger("agent-runtime").warn("Managed creation pause confirmation unavailable");
+		} finally {
+			confirming = false;
+		}
+	}
 	return {
 		...project,
-		...(resumeOnly && { resumeOnly: true as const }),
+		creationPaused: pause?.signal,
 		batchRecords,
 		scheduler,
 		knowledgeRecords,
 		connect(handlers: Parameters<typeof project.connect>[0]) {
 			const group = project.connect(handlers);
 			const unsubscribe = onDesktopModelSettingsChanged(() => lease.abort());
+			if (pause && !resumeOnly) app.on("second-instance", requestPause);
 			const unsubscribeHost =
 				remote &&
 				onSshHostsChanged(() => {
@@ -627,6 +656,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				async close() {
 					unsubscribe();
 					unsubscribeHost?.();
+					if (pause && !resumeOnly) app.off("second-instance", requestPause);
 					lease.abort();
 					await Promise.all([knowledgeRecords?.drain(), batchRecords?.drain()]);
 					await group.close();
