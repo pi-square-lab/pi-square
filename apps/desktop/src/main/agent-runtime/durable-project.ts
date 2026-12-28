@@ -301,6 +301,9 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		},
 	};
 	let mixed: ReturnType<typeof createMixedSessionDirectory>;
+	async function verifyDurableRead(path: string) {
+		if (await normal?.ownsSession(path)) throw new Error("Conflicting Desktop session ownership");
+	}
 	async function lookup(path: string, readOnly = false) {
 		if (!inRoot(directory, path)) return undefined;
 		const row = await mixed.resolveDurable(path, { readOnly });
@@ -308,8 +311,8 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 			if (!path.toLowerCase().endsWith(".jsonl")) throw new Error("Unowned Desktop session path");
 			return undefined;
 		}
-		if (row.path !== path || row.cwd !== cwd || (await normal?.ownsSession(path)))
-			throw new Error("Conflicting Desktop session ownership");
+		if (row.path !== path || row.cwd !== cwd) throw new Error("Conflicting Desktop session ownership");
+		await verifyDurableRead(path);
 		if (project.canAccessDurable && !project.canAccessDurable(row.id)) {
 			if (!readOnly) throw new Error("Desktop session revoked");
 			return durableOwnershipRow(row);
@@ -408,6 +411,7 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				isDurableFamilyReserved: project.isDurableFamilyReserved,
 				onUnavailable: project.onUnavailable,
 				canAccessDurable: project.canAccessDurable,
+				verifyDurableRead,
 				kernel,
 				durable,
 				activeFamilies: controller.activeFamilies,
@@ -476,16 +480,17 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		sessionAccessResolver: {
 			async resolve(path) {
 				// 目录不完整时，已验证路径仍能只读展示，但不得据此授权恢复或写入。
-				const row = await lookup(path, true);
-				if (!row) {
-					const original = await base.sessionAccessResolver?.resolve(path);
-					if (!original || !inRoot(directory, path)) return original;
-					if (!(await mixed.isOwnershipComplete()))
-						return { ...original, resume: false, rename: false, delete: false };
-					return original;
+				if (inRoot(directory, path) && !path.toLowerCase().endsWith(".jsonl")) {
+					const { durable, access } = await mixed.inspectAccess(path);
+					if (!durable) throw new Error("Unowned Desktop session path");
+					return { ...access, resume: access.resume && !!trusted(durable) };
 				}
-				const access = await mixed.access.resolve(path);
-				return access && { ...access, resume: access.resume && !!trusted(row), rename: false, delete: false };
+				await lookup(path, true);
+				const original = await base.sessionAccessResolver?.resolve(path);
+				if (!original || !inRoot(directory, path)) return original;
+				if (!(await mixed.isOwnershipComplete()))
+					return { ...original, resume: false, rename: false, delete: false };
+				return original;
 			},
 		},
 	};
@@ -590,8 +595,6 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		async readHistory(path: string, tail?: number) {
 			if (!inRoot(directory, path)) return undefined;
 			if (path.toLowerCase().endsWith(".jsonl")) return undefined;
-			const access = await mixed.access.resolve(path);
-			if (!access?.readHistory || (await normal?.ownsSession(path))) throw new Error("Unverified session history");
 			return mixed.readHistory(path, { tail });
 		},
 	};

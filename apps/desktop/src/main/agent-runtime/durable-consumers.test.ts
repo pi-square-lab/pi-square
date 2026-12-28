@@ -238,6 +238,7 @@ async function fixture(
 	const baseUrl = `http://127.0.0.1:${address.port}/v1`;
 	const runtimes: DesktopRuntimeHost[] = [];
 	const opened = new Set<string>();
+	const directoryReads = { scans: 0, histories: 0 };
 	const children: DurableChild[] = [];
 	const live = () => children.filter(({ child }) => child.exitCode === null && child.signalCode === null);
 	const lease = new AbortController();
@@ -302,6 +303,15 @@ async function fixture(
 					: undefined,
 			createApproval: createArtifact ? { title: "新建产物", message: "允许新建指定产物？" } : undefined,
 		});
+		const { listDurable, readDurable } = durable;
+		durable.listDurable = (...args) => {
+			directoryReads.scans++;
+			return listDurable(...args);
+		};
+		durable.readDurable = (...args) => {
+			directoryReads.histories++;
+			return readDurable(...args);
+		};
 		const connect = durable.connect;
 		durable.connect = (handlers) => {
 			const group = connect(handlers);
@@ -335,6 +345,7 @@ async function fixture(
 		calls,
 		children,
 		live,
+		directoryReads,
 		open,
 		lease,
 		failures,
@@ -2703,7 +2714,7 @@ it("受管检索在线与离线都能命中尾页之前正文，不启动写者�
 }, 60000);
 
 it("桌面查看器离线不启写者，原会话重新运行后更新，转交 Team 或硬撤权立即清空", async () => {
-	const { workspace: cwd, open, calls, live, lease } = await fixture();
+	const { workspace: cwd, open, calls, live, lease, directoryReads } = await fixture();
 	const directory = join(cwd, ".tengen", "sessions");
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
@@ -2737,8 +2748,12 @@ it("桌面查看器离线不启写者，原会话重新运行后更新，转交 
 	).toBe("incomplete");
 	expect((await readFile(path)).equals(beforeClear)).toBe(true);
 	const id = await viewer.subscribe(path, (key, snapshot) => updates.push({ key, snapshot }));
-	expect(await viewer.open(path)).toEqual({ history });
-	expect((await viewer.open(path, new HistoryPreview())).history).toEqual(history.slice(-40));
+	for (const preview of [undefined, new HistoryPreview()]) {
+		const { scans, histories } = directoryReads;
+		expect((await viewer.open(path, preview)).history).toEqual(preview ? history.slice(-40) : history);
+		expect(directoryReads.scans - scans).toBeLessThanOrEqual(6);
+		expect(directoryReads.histories - histories).toBe(1);
+	}
 	expect(live()).toHaveLength(0);
 	expect(runtime.getSessionPath("family")).toBeUndefined();
 	expect(calls).toHaveLength(21);

@@ -689,6 +689,49 @@ it("已交锁的族仍受宿主授权约束，离线归属不等于正文和恢�
 	expect(reads).toBe(1);
 });
 
+it("宿主查权只接收已确认的路径，冲突或等待时撤权均不读取正文", async () => {
+	const { options, path, row } = await setup();
+	let allowed = true;
+	let conflict = true;
+	const mixed = createMixedSessionDirectory({
+		...options,
+		canAccessDurable: () => allowed,
+		async verifyDurableRead(candidate) {
+			if (candidate !== row.path) throw new Error("Unexpected catalog path");
+			if (conflict) throw new Error("Conflicting catalog");
+			allowed = false;
+		},
+	});
+	expect((await mixed.inspectAccess(path)).durable).toBeUndefined();
+	await expect(mixed.readHistory(`${row.path}.unknown`)).rejects.toThrow("Unowned");
+	await expect(mixed.inspectAccess(row.path)).rejects.toThrow("Conflicting catalog");
+	await expect(mixed.readHistory(row.path)).rejects.toThrow("Conflicting catalog");
+	conflict = false;
+	const denied = await mixed.inspectAccess(row.path);
+	expect(denied.access).toEqual({ readHistory: false, resume: false, rename: false, delete: false });
+	expect(denied.durable).toMatchObject({ id: row.id, firstMessage: "" });
+	await expect(mixed.readHistory(row.path)).rejects.toThrow("unavailable");
+});
+
+it("宿主核对另一目录期间整次重开，拒绝过期权限和正文，后续按新写者读取", async () => {
+	const { group, row, reopen, firstView } = await setupWorker();
+	const gate = latch();
+	const other = createMixedSessionDirectory({ ...group, verifyDurableRead: () => gate.wait() });
+	const pending = Promise.allSettled([other.inspectAccess(row.path), other.readHistory(row.path)]);
+	await Promise.race([gate.entered, pending]);
+	firstView.release();
+	const assembly = await reopen();
+	try {
+		gate.release();
+		for (const result of await pending)
+			expect(result).toMatchObject({ status: "rejected", reason: expect.any(IncompleteSessionOwnershipError) });
+		expect((await other.inspectAccess(row.path)).access.readHistory).toBe(true);
+		expect(await other.readHistory(row.path)).toEqual([]);
+	} finally {
+		await assembly.lifecycle.dispose();
+	}
+});
+
 it("离线尾页在同组重开后迟到，不交付原快照", async () => {
 	const { group, row, reopen, firstView } = await setupWorker();
 	const gate = latch();

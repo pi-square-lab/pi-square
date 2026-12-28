@@ -60,6 +60,8 @@ export interface MixedDirectoryOptions {
 	readDurable(row: DurableCatalogRow, tail?: number): Promise<readonly HistoryEntry[]>;
 	/** 由受信宿主同步核对授权，活动和离线行共用，不能从目录归属推断访问权限。 */
 	canAccessDurable?(id: string): boolean;
+	/** 受管精确路径只读查询：宿主排除其他目录的认领。只在本目录确认归属后调用。 */
+	verifyDurableRead?(path: string): Promise<void>;
 	activeFamilies?(): readonly {
 		rows: readonly DurableCatalogRow[];
 		/** 活动写者尚未交锁，但其控制租约可能已撤销；不得拿目录身份代替正文或恢复授权。 */
@@ -259,15 +261,26 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 			await native.deleteSessionArtifacts(path);
 		},
 	};
+	async function inspectPath(path: string) {
+		const snapshot = await scanPath(path, true);
+		const route = snapshot.owner(path, true);
+		if (route.kind === "durable" && options.verifyDurableRead) await options.verifyDurableRead(path);
+		// 宿主查权期间可能已完成整次重开，调用方必须在原快照上复核代次。
+		return snapshot;
+	}
+	async function inspectAccess(path: string) {
+		const snapshot = await inspectPath(path);
+		const route = snapshot.owner(path, true);
+		const readHistory = !unavailable(route);
+		const writable = readHistory && snapshot.complete();
+		const native = writable && route.kind === "kernel";
+		return {
+			access: { readHistory, resume: writable && route.kind !== "legacy", rename: native, delete: native },
+			durable: route.kind === "durable" ? ownershipRow(route.row) : undefined,
+		};
+	}
 	const access: RuntimeSessionAccessResolver = {
-		async resolve(path) {
-			const snapshot = await inspect();
-			const route = snapshot.owner(path, true);
-			if (unavailable(route)) return { readHistory: false, resume: false, rename: false, delete: false };
-			if (!snapshot.complete()) return { readHistory: true, resume: false, rename: false, delete: false };
-			const { kind } = route;
-			return { readHistory: true, resume: kind !== "legacy", rename: kind === "kernel", delete: kind === "kernel" };
-		},
+		resolve: async (path) => (await inspectAccess(path)).access,
 	};
 	function requireSessionId(id: string | undefined): asserts id is string {
 		if (!id?.trim() || id.trim() !== id) throw new Error("Invalid session root or ID");
@@ -377,7 +390,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 	};
 	async function readHistory(path: string, { tail }: { tail?: number } = {}) {
 		if (tail !== undefined) checkHistoryTail(tail);
-		const snapshot = await scanPath(path, true);
+		const snapshot = await inspectPath(path);
 		const route = snapshot.owner(path, true);
 		if (route.kind === "durable") {
 			if (unavailable(route)) throw new Error("Worker binding unavailable");
@@ -408,6 +421,7 @@ export function createMixedSessionDirectory(options: MixedDirectoryOptions) {
 		catalog,
 		backend,
 		access,
+		inspectAccess,
 		readHistory,
 		resolveDurable,
 		migrateLegacy,
