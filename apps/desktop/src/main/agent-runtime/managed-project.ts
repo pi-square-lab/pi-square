@@ -323,7 +323,7 @@ export function createManagedDesktopProject(
 							: undefined,
 					modelKey: selectedModel,
 					modelKeys: binding.modelKeys,
-					reasoning: binding.reasoning,
+					reasoningFor: binding.reasoningFor,
 					skillReferences: !!interactiveSkills,
 					verify: desktopText.verify,
 				}

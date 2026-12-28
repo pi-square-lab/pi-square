@@ -28,8 +28,7 @@ function completionChunks(n: number, model: string, text: string, tool?: ToolCal
 		choices: [{ index: 0, delta, finish_reason: finishReason }],
 	});
 	const events = [choice({ role: "assistant" })];
-	if (tool && model === "offline" && text === "reasoning-tool")
-		events.push(choice({ reasoning_content: "private-reasoning" }));
+	if (tool && text === "reasoning-tool") events.push(choice({ reasoning_content: "private-reasoning" }));
 	if (tool) {
 		const call = { index: 0, id: `call_${n}`, type: "function", function: { name: tool.name, arguments: "" } };
 		events.push(choice({ tool_calls: [call] }));

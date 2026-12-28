@@ -41,6 +41,32 @@ it("仅按需本机项目允许推理，档位和默认选择进入修订，不�
 		expect(() => textBinding({ ...options, model: { ...model, reasoningLevels: levels } })).toThrow();
 });
 
+it("同服务备选逐模型核实档位，修订变化不冒用旧身份，不向专项或审阅授予推理", () => {
+	const plain = { ...model, reasoning: false, reasoningLevels: undefined, defaultReasoningLevel: undefined };
+	const candidate = { ...model, id: "other", reasoningLevels: ["low", "medium"], defaultReasoningLevel: "medium" };
+	const settings = { ...options, model: plain, additionalModels: [candidate] };
+	const binding = textBinding(settings);
+	expect(binding.reasoningFor("local/default")).toBeUndefined();
+	expect(binding.reasoningFor("other/other")).toBeUndefined();
+	expect(binding.reasoningFor("local/other")).toEqual({ levels: ["low", "medium"], default: "medium" });
+	const both = textBinding({ ...settings, model });
+	expect(both.reasoningFor("local/default")?.default).toBe("high");
+	expect(both.reasoningFor("local/other")?.default).toBe("medium");
+	expect(
+		textBinding({ ...settings, additionalModels: [{ ...candidate, defaultReasoningLevel: "low" }] }).scope.revision,
+	).not.toBe(binding.scope.revision);
+	expect(() => textBinding({ ...settings, productContext: { manualChildren: true } })).toThrow();
+	expect(() =>
+		textBinding({
+			...settings,
+			projectFamilies: undefined,
+			codingInstructions: undefined,
+			desktopWorkspace: { provision: false },
+		}),
+	).toThrow();
+	expect(binding.args().join("")).not.toContain(model.baseUrl);
+});
+
 function frame(api: "openai-responses" | "openai-completions") {
 	const selected = { ...model, api };
 	const binding: ReturnType<typeof textScope> = {

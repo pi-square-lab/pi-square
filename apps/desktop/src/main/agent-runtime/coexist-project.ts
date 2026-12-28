@@ -105,7 +105,6 @@ function selection(cwd: string, remote?: Awaited<ReturnType<typeof chooseRemoteP
 		alternatives: (provider.models ?? []).filter(
 			(m) =>
 				m.id !== id &&
-				!m.reasoning &&
 				!m.imageGeneration &&
 				(!m.modelId || m.modelId === m.id) &&
 				(m.api ?? provider.api) === api &&
@@ -291,16 +290,26 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const choices =
 		localProject && !mcp
 			? selected.alternatives
-					.flatMap(({ id }) => {
+					.flatMap(({ id, reasoning }) => {
 						const candidate = registry.find(name, id);
-						return candidate && !registry.isRemote(candidate) && projectModelOption(model, candidate)
+						return candidate &&
+							!!candidate.reasoning === !!reasoning &&
+							!registry.isRemote(candidate) &&
+							projectModelOption(model, candidate)
 							? [candidate]
 							: [];
 					})
-					.sort((a, b) => (a.id < b.id ? -1 : a.id === b.id ? 0 : 1))
+					// 先保留旧构建按名称选出的非推理清单，新增候选不能挤掉原授权。
+					.sort(
+						(a, b) => Number(!!a.reasoning) - Number(!!b.reasoning) || (a.id < b.id ? -1 : a.id === b.id ? 0 : 1),
+					)
 					.slice(0, 32)
 			: [];
-	const models = [model, ...choices].map((m) => `${m.provider}/${m.id}`).join("\n");
+	const plain = choices.filter((m) => !m.reasoning);
+	const hasReasoningOptions = plain.length < choices.length;
+	const offerPlain = hasReasoningOptions && plain.length > 0;
+	const defaultId = Number(choices.length > 0) + Number(offerPlain);
+	const names = (items: typeof choices) => [model, ...items].map((m) => `${m.provider}/${m.id}`).join("\n");
 	const grant =
 		localProject && !mcp
 			? await dialog.showMessageBox(window, {
@@ -309,33 +318,47 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					detail: [
 						mainT(choices.length ? "runtime.projectModelsScope" : "runtime.projectDefaultScope", {
 							cwd,
-							models,
+							models: names(choices),
 							endpoint: baseUrl,
 						}),
+						...(hasReasoningOptions
+							? [
+									mainT("runtime.projectReasoningOptions", {
+										models: choices
+											.filter((m) => m.reasoning)
+											.map((m) => `${m.provider}/${m.id}`)
+											.join("\n"),
+									}),
+								]
+							: []),
 						mainT("runtime.projectCompressionScope"),
 					].join("\n\n"),
 					checkboxLabel: mainT("runtime.projectCompression"),
 					checkboxChecked: true,
 					buttons: [
 						...(choices.length ? [mainT("runtime.projectModelsAllow")] : []),
+						...(offerPlain ? [mainT("runtime.projectPlainAlternates")] : []),
 						mainT("runtime.projectDefaultOnly"),
 						mainT("runtime.cancelManagedProject"),
 					],
-					defaultId: choices.length ? 1 : 0,
-					cancelId: choices.length ? 2 : 1,
+					defaultId,
+					cancelId: defaultId + 1,
 				})
 			: undefined;
-	if (window.isDestroyed() || (grant && grant.response !== 0 && !(choices.length && grant.response === 1))) return;
-	const additionalModels = choices.length && grant?.response === 0 ? choices : undefined;
+	if (window.isDestroyed() || (grant && (grant.response < 0 || grant.response > defaultId))) return;
+	const additionalModels =
+		choices.length && grant?.response === 0 ? choices : offerPlain && grant?.response === 1 ? plain : undefined;
+	const models = names(additionalModels ?? []);
+	const allowReview = !model.reasoning && !additionalModels?.some((m) => m.reasoning);
 	const contextGrant =
 		localProject && !mcp
 			? await dialog.showMessageBox(window, {
 					type: "question",
 					message: mainT("runtime.projectContextConfirm"),
-					...(!model.reasoning && { checkboxLabel: mainT("runtime.projectChildOptIn"), checkboxChecked: false }),
+					...(allowReview && { checkboxLabel: mainT("runtime.projectChildOptIn"), checkboxChecked: false }),
 					detail: mainT("runtime.projectContextScope", {
 						cwd,
-						models: additionalModels ? models : `${name}/${id}`,
+						models,
 						endpoint: baseUrl,
 					}),
 					buttons: [
@@ -367,7 +390,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			? {
 					...(await captureProjectContext(cwd)),
 					...(effects?.checkboxChecked && { pluginEffects: true as const }),
-					...(!model.reasoning && contextGrant.checkboxChecked && { manualChildren: true as const }),
+					...(allowReview && contextGrant.checkboxChecked && { manualChildren: true as const }),
 				}
 			: undefined;
 	if (window.isDestroyed()) return;
@@ -520,10 +543,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			},
 			scope: { family: families[0], subject, revision: "v1", cwd, agentId: "coding-agent" },
 			interactiveTextFamilies: new Set(families),
-			interactiveSkills:
-				localProject && !mcp
-					? coexistSkills(window, cwd, additionalModels ? models : `${name}/${id}`, baseUrl, verify)
-					: undefined,
+			interactiveSkills: localProject && !mcp ? coexistSkills(window, cwd, models, baseUrl, verify) : undefined,
 			leases: new Map(families.map((id) => [id, lease.signal])),
 			resolveCredential,
 		});

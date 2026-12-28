@@ -229,7 +229,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		if (fixed) {
 			const { modelKey, reasoning, ...original } = request;
 			const selected = modelKey ?? fixed.modelKey;
-			const policy = selected === fixed.modelKey ? fixed.reasoning : undefined;
+			const policy = fixed.reasoningFor?.(selected);
 			if (
 				!this.allowsManagedTextInteraction(sessionId) ||
 				(modelKey !== undefined && modelKey !== fixed.modelKey && !fixed.modelKeys?.includes(modelKey)) ||

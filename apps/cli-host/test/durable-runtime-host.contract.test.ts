@@ -123,7 +123,7 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 	return { binding, open, options, conversationDir };
 }
 
-it("本机 Completions 目录只接纳同服务同协议非推理模型，兼容选项随修订锁定", async () => {
+it("本机 Completions 目录只接纳同服务同协议模型，推理策略和兼容选项随修订锁定", async () => {
 	const { binding, options } = await fixture();
 	const original = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
 	const model = { ...original, api: "openai-completions" as const, compat: { supportsStrictMode: false } };
@@ -156,7 +156,9 @@ it("本机 Completions 目录只接纳同服务同协议非推理模型，兼容
 		{ api: "openai-responses" },
 		{ api: "openai-completions-deepseek" },
 		{ baseUrl: "https://other.invalid" },
-		{ reasoning: true },
+		{ provider: "other" },
+		{ reasoning: true, compat: { requiresThinkingAsText: true } },
+		{ reasoning: true, compat: { supportsReasoningEffort: false } },
 		{ compat: { openRouterRouting: { only: ["other"] } } },
 	]) {
 		expect(() => textBinding({ ...settings, additionalModels: [{ ...model, id: "other", ...other }] })).toThrow();

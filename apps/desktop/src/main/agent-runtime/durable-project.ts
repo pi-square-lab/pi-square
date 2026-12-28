@@ -58,7 +58,7 @@ export interface DesktopDurableProject
 		reportPending?(id: string, path: string): Promise<void>;
 		readonly modelKey: string;
 		readonly modelKeys?: readonly string[];
-		readonly reasoning?: { readonly levels: readonly string[]; readonly default: string };
+		reasoningFor?(key: string): { readonly levels: readonly string[]; readonly default: string } | undefined;
 		readonly skillReferences?: boolean;
 		verify(): void;
 	};

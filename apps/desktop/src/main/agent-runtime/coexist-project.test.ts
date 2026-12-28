@@ -120,6 +120,7 @@ vi.mock("croner", async (load) => {
 const external = vi.hoisted(() => ({
 	durableSummaries: [] as unknown[],
 	pendingOperations: [] as string[],
+	plainAlternates: false,
 	cwd: "",
 	confirm: 1,
 	productContext: 1,
@@ -178,6 +179,10 @@ vi.mock("electron", () => ({
 			if (options.checkboxLabel === "runtime.projectCompression") {
 				expect(options.checkboxChecked).toBe(true);
 				expect(options.detail).toContain("runtime.projectCompressionScope");
+				if (external.plainAlternates) {
+					expect(options.detail).toContain("runtime.projectReasoningOptions");
+					return { response: 1, checkboxChecked: true };
+				}
 				return { response: external.confirm, checkboxChecked: external.compaction ?? options.checkboxChecked };
 			}
 			if (options.message === "runtime.projectEffectsConfirm") {
@@ -1251,7 +1256,7 @@ async function projectWindow(
 	mode: "files" | "edit" | "text" | "plugin" | "mcp",
 	label: string = mode,
 	api?: CompletionsApi,
-	reasoning = false,
+	reasoning: boolean | "alternate" = false,
 ) {
 	const connected = mode === "plugin" || mode === "mcp";
 	const edit = mode === "edit";
@@ -1293,12 +1298,24 @@ async function projectWindow(
 						id: model.id,
 						contextWindow: model.contextWindow,
 						maxTokens: model.maxTokens,
-						...(reasoning && {
+						...(reasoning === true && {
 							reasoning: true,
 							reasoningLevels: api === "openai-completions-deepseek" ? ["high", "max"] : ["low", "high"],
 							defaultReasoningLevel: "high",
 						}),
 					},
+					...(reasoning === "alternate"
+						? [
+								{
+									id: "think",
+									reasoning: true,
+									reasoningLevels: api === "openai-completions-deepseek" ? ["high", "max"] : ["low", "medium"],
+									defaultReasoningLevel: api === "openai-completions-deepseek" ? "high" : "medium",
+									contextWindow: 16000,
+									maxTokens: 512,
+								},
+							]
+						: []),
 					...(edit || connected
 						? [
 								{
@@ -1339,6 +1356,7 @@ async function projectWindow(
 		external.beforeOperation = undefined;
 		external.command = undefined;
 		external.pendingOperations.length = 0;
+		external.plainAlternates = false;
 		external.confirm = 1;
 	});
 	let connectedProvision = true;
@@ -1354,7 +1372,8 @@ async function projectWindow(
 		external.connected = connected
 			? { source: mode, provision: !sessionPath && connectedProvision, approvals }
 			: undefined;
-		external.workspace = mode === "text" || connected ? undefined : { provision: !sessionPath, edit };
+		external.workspace =
+			mode === "text" || connected ? undefined : { provision: !sessionPath && !external.plainAlternates, edit };
 		vi.stubGlobal("process", isolated);
 		return chooseCoexistProject({ isDestroyed: () => false } as BrowserWindow).finally(() => vi.unstubAllGlobals());
 	}
@@ -2052,6 +2071,78 @@ it.each(["openai-responses", "openai-completions", "openai-completions-deepseek"
 		expect(JSON.parse(calls[5])).toMatchObject(effort(api === "openai-completions-deepseek" ? "high" : "low"));
 	},
 	35000,
+);
+
+it.each(["openai-responses", "openai-completions", "openai-completions-deepseek"] as const)(
+	"同服务推理备选 %s 按自己的档位排队、重开和回放，不改变默认模型或旧范围",
+	async (api) => {
+		const { open, held, tools, calls, approvals } = await projectWindow(
+			"edit",
+			`alternate-${api}`,
+			api === "openai-responses" ? undefined : api,
+			"alternate",
+		);
+		const first = await open();
+		const id = first.sessionId;
+		const deep = api === "openai-completions-deepseek";
+		const reasoning = deep ? "max" : "low";
+		const modelKey = "local/think";
+		const request = { ...input("alternate-reasoning"), modelKey, reasoning };
+		await expect(first.send({ ...request, reasoning: deep ? "low" : "high" })).rejects.toThrow(
+			"managedModelRejected",
+		);
+		await expect(first.send({ ...request, modelKey: "local/offline" })).rejects.toThrow("managedModelRejected");
+		held.add(1);
+		const active = first.send(input("plain-first"));
+		try {
+			await expect.poll(() => calls.length, { timeout: 8000 }).toBe(1);
+			expect((await first.send(request)).status).toBe("queued");
+		} finally {
+			await first.runtime.abort(id);
+		}
+		expect((await active).status).toBe("cancelled");
+		await first.runtime.close();
+		tools.set(2, { name: "read_project_file", input: { path: "notes/input.txt" } });
+		const next = await open(first.sessionPath);
+		await next.runtime.resumeQueue(id);
+		await expect
+			.poll(() => next.runtime.getMessages(id).at(-1), { timeout: 8000 })
+			.toMatchObject({ role: "assistant", model: "think", content: [{ text: "result-3" }] });
+		const check = (i: number, level: string) =>
+			expect(JSON.parse(calls[i])).toMatchObject({
+				model: "think",
+				...(deep
+					? { thinking: { type: "enabled", reasoning_effort: level } }
+					: api === "openai-responses"
+						? { reasoning: { effort: level } }
+						: { reasoning_effort: level }),
+			});
+		check(1, reasoning);
+		check(2, reasoning);
+		expect(calls[2]).toContain("opaque-fixture");
+		await next.send(request);
+		expect(calls).toHaveLength(3);
+		await next.send(input("plain-again"));
+		expect(JSON.parse(calls[3]).model).toBe("offline");
+		expect(calls[3]).not.toMatch(/opaque-fixture|private-reasoning/);
+		await next.send({ ...input("model-default"), modelKey });
+		check(4, deep ? "high" : "medium");
+		expect(approvals).toHaveLength(1);
+		await next.runtime.close();
+		if (api === "openai-responses") {
+			external.plainAlternates = true;
+			await expect(open(first.sessionPath)).rejects.toThrow();
+			const plain = await open();
+			await expect(plain.send(request)).rejects.toThrow("managedModelRejected");
+			await plain.send({ ...input("plain-alternate"), modelKey: "local/alternate" });
+			expect(JSON.parse(calls[5]).model).toBe("alternate");
+			await plain.runtime.close();
+			const cold = await open(plain.sessionPath);
+			await cold.send(input("continue"));
+			expect(calls[6]).toContain("plain-alternate");
+		}
+	},
+	45000,
 );
 
 async function reviewWindow(label: string) {

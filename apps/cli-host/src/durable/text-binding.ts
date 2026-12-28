@@ -166,6 +166,7 @@ const modelOption = z
 		id,
 		cost: rates,
 		compat: compat.optional(),
+		reasoning: projectReasoning.optional(),
 		contextWindow: z.number().int().positive(),
 		maxTokens: z.number().int().positive(),
 	})
@@ -178,17 +179,25 @@ export function projectModelOption(base: Model<Api>, candidate: Model<Api>) {
 		base.api !== candidate.api ||
 		base.baseUrl !== candidate.baseUrl ||
 		base.id === candidate.id ||
-		!isTextModel(candidate) ||
+		!isTextModel(candidate, true) ||
 		candidate.provider.length + candidate.id.length >= 256
 	)
 		return;
 	const { id, cost, contextWindow, maxTokens } = candidate;
+	let reasoning: ReturnType<typeof reasoningPolicy>;
+	try {
+		reasoning = reasoningPolicy(candidate);
+	} catch {
+		// 不可安全回放的备选不参与授权；不影响原模型和已有范围。
+		return;
+	}
 	return modelOption.safeParse({
 		id,
 		cost,
 		contextWindow,
 		maxTokens,
 		...(candidate.api !== "openai-responses" && { compat: candidate.compat }),
+		...(reasoning && { reasoning }),
 	}).data;
 }
 const skillPrompt = z.strictObject({
@@ -330,7 +339,7 @@ const descriptor = z
 			d.maxTokens < d.contextWindow &&
 			(!d.autoCompaction || !!d.projectFamilies) &&
 			(!d.completionApi || !!d.projectFamilies) &&
-			(!d.reasoning || !!d.projectFamilies) &&
+			((!d.reasoning && !d.additionalModels?.some((m) => m.reasoning)) || !!d.projectFamilies) &&
 			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
 			(!d.additionalModels ||
 				((d.projectFamilies || d.workspaceDigest) &&
@@ -522,7 +531,8 @@ export function textBinding(
 		!scope.revision.trim() ||
 		!isAbsolute(options.entries) ||
 		!isTextModel(model, !!options.projectFamilies) ||
-		(reasoning && (options.verificationHeaders || options.productContext?.manualChildren)) ||
+		((reasoning || additionalModels?.some((m) => m.reasoning)) &&
+			(options.verificationHeaders || options.productContext?.manualChildren)) ||
 		(model.api !== "openai-responses" && (!options.projectFamilies || options.verificationHeaders))
 	)
 		throw new Error("Invalid text session binding");
@@ -729,6 +739,10 @@ export function textBinding(
 		scope: root,
 		storageFamily,
 		reasoning: binding.reasoning,
+		reasoningFor: (key: string) =>
+			key === `${provider}/${modelId}`
+				? binding.reasoning
+				: binding.additionalModels?.find((m) => `${provider}/${m.id}` === key)?.reasoning,
 		modelKeys: binding.additionalModels && [
 			`${provider}/${modelId}`,
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
@@ -887,7 +901,7 @@ function project(d: z.infer<typeof descriptor>) {
 		model,
 		...(d.additionalModels && {
 			additionalModels: d.additionalModels.map((m) => ({
-				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens, d.completionApi),
+				...textModel(d.provider, m.id, m.contextWindow, m.maxTokens, d.completionApi, m.reasoning),
 				...(m.compat && { compat: m.compat }),
 				cost: m.cost,
 			})),
@@ -955,7 +969,8 @@ export function readBatchMaterials(binding: ReturnType<typeof textScope>, bytes:
 			const modes = modeMaterials.parse(JSON.parse(value));
 			if (
 				(modes.productContext ? digest(value) : undefined) !== binding.productDigest ||
-				(modes.productContext?.manualChildren && binding.storageFamily)
+				(modes.productContext?.manualChildren &&
+					(binding.storageFamily || binding.model.reasoning || binding.additionalModels?.some((m) => m.reasoning)))
 			)
 				throw new Error("Project material mismatch");
 			if (
@@ -1174,6 +1189,13 @@ export function assertTextContext(
 ) {
 	const deferred = binding && "deferred" in binding ? binding.deferred : undefined;
 	const project = family ? projectMode(binding, family) : undefined;
+	const replay =
+		binding &&
+		selected &&
+		selected.provider === binding.model.provider &&
+		selected.api === binding.model.api &&
+		(selected.id === binding.model.id ? binding.model : binding.additionalModels?.find((m) => m.id === selected.id))
+			?.reasoning;
 	const full = !!binding?.productDigest && !!project?.historyTree;
 	const expected = project?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
 	const projection = surface?.disclosure?.project(frame?.hidden);
@@ -1246,10 +1268,6 @@ export function assertTextContext(
 				message.content.some((part) => {
 					if (part.type === "text") return typeof part.text !== "string";
 					if (message.role !== "assistant") return true;
-					const replay =
-						binding?.model.reasoning &&
-						selected?.id === binding.model.id &&
-						selected.provider === binding.model.provider;
 					if (part.type === "thinking") return !replay || !replayableThought(selected, message, part);
 					if (part.type !== "toolCall" || (!binding?.dynamic && !permitted(part.name))) return true;
 					return (

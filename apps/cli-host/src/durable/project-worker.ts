@@ -143,14 +143,15 @@ export function projectWorker(
 	const attachments = files || options.images ? attachmentPolicy(cwd, files, options.images) : undefined;
 	const models = [model, ...(options.additionalModels ?? [])];
 	const catalog = new Map(models.map((candidate) => [`${candidate.provider}/${candidate.id}`, candidate]));
-	const selectable = models.length > 1 || model.reasoning;
+	const hasReasoning = models.some((candidate) => candidate.reasoning);
+	const selectable = models.length > 1 || hasReasoning;
 	const skill = attachments
 		? interactiveSkillInput.extend({ attachments: attachments.references.optional() })
 		: interactiveSkillInput;
 	const skillInput = selectable
 		? skill.extend({
 				modelKey: z.string().refine((key) => catalog.has(key)),
-				...(model.reasoning && { reasoning: z.string().optional() }),
+				...(hasReasoning && { reasoning: z.string().optional() }),
 			})
 		: skill;
 	const interactive = dynamic ? !!options.historyTree : !tools.size || files;
@@ -245,7 +246,7 @@ export function projectWorker(
 			const interactiveRevision = `interactive:${revision}`;
 			const reviewRevision = `interactive:${planRevision}`;
 			return {
-				queuedReasoning: model.reasoning ? true : undefined,
+				queuedReasoning: hasReasoning ? true : undefined,
 				acceptsPrompt(input) {
 					if (selectable && (!input.modelKey || !catalog.has(input.modelKey))) return false;
 					const selected = input.modelKey ? catalog.get(input.modelKey) : undefined;
@@ -268,7 +269,7 @@ export function projectWorker(
 							key === "messageId" ||
 							key === "streamingBehavior" ||
 							(selectable && key === "modelKey") ||
-							(model.reasoning && key === "reasoning") ||
+							(selected?.reasoning && key === "reasoning") ||
 							(!!attachments && key === "attachments"),
 					);
 				},

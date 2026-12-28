@@ -174,6 +174,8 @@
 		"projectCompressionScope": "勾选后跟随桌面压缩设置。接近上下文上限时，会额外请求当前模型摘要历史；超出上限时，摘要成功后可能重新请求回答。这些请求可能额外计费。取消勾选仍可手动压缩。",
 		"projectModelsScope": "项目：{{cwd}}\n服务：{{endpoint}}\n可选模型：\n{{models}}\n\n每条消息和历史会发给发送时选择的模型，费用可能不同。多模型会话与单模型会话分开保存，重开时请选择原范围。",
 		"projectModelsAllow": "允许所列模型",
+		"projectReasoningOptions": "以下备选模型支持推理，按各自的档位和费率运行。允许这些模型后不能启用后台审阅。重开旧会话时请选择原来的模型范围。\n{{models}}",
+		"projectPlainAlternates": "默认模型和非推理备选",
 		"projectDefaultOnly": "仅默认模型",
 		"useManagedProject": "启用受管会话",
 		"cancelManagedProject": "退出测试版",

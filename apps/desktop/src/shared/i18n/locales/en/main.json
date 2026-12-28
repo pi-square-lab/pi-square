@@ -174,6 +174,8 @@
 		"projectCompressionScope": "When checked, desktop compaction settings apply. Near the context limit, the current model will receive an extra request to summarize history. If the limit is exceeded, the answer may be requested again after a successful summary. These requests may cost extra. Manual compaction remains available if unchecked.",
 		"projectModelsScope": "Project: {{cwd}}\nService: {{endpoint}}\nAvailable models:\n{{models}}\n\nEach message and its history go to the model selected at submission. Costs may vary. Multi-model sessions are kept separate from single-model sessions. Choose the original scope to reopen them.",
 		"projectModelsAllow": "Allow the listed models",
+		"projectReasoningOptions": "These alternatives use their own reasoning levels and rates. Background review is unavailable if you include them. To reopen existing sessions, choose the original model scope.\n{{models}}",
+		"projectPlainAlternates": "Default and non-reasoning alternatives",
 		"projectDefaultOnly": "Default model only",
 		"useManagedProject": "Enable managed sessions",
 		"cancelManagedProject": "Quit test app",
