@@ -120,7 +120,8 @@ function sameActiveSession(left: ActiveSession | null, right: ActiveSession): bo
 		left.parentSessionPath === right.parentSessionPath &&
 		left.parentEntryId === right.parentEntryId &&
 		left.agentProfileId === right.agentProfileId &&
-		left.forkDisabled === right.forkDisabled
+		left.forkDisabled === right.forkDisabled &&
+		left.handoffAvailable === right.handoffAvailable
 	);
 }
 
@@ -555,6 +556,7 @@ export function useSessionOpener(): SessionOpenerController {
 				runtimeId: sessionId,
 				...(createResult.agentProfileId ? { agentProfileId: createResult.agentProfileId } : {}),
 				...(createResult.forkDisabled && { forkDisabled: true }),
+				...(createResult.handoffAvailable && { handoffAvailable: true }),
 			};
 			// Existing-session UI already follows pendingSessionOpen and the history read from its file.
 			// Keep Runtime identity out of presentation state until getState can commit the

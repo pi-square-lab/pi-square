@@ -102,6 +102,7 @@ const pluginLog = getAppLogger("plugin");
 
 const CHANNELS = {
 	CREATE: "tengen:session:create",
+	CREATE_HANDOFF: "tengen:session:create-handoff",
 	LIST_PROJECTS: "tengen:session:list-projects",
 	LIST_SESSIONS: "tengen:session:list-sessions",
 	RESOLVE_ACCESS: "tengen:session:resolve-access",
@@ -637,6 +638,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				// 渲染层据此在消息列表上展示该 Agent 的头像与昵称。
 				...(result.agentProfileId ? { agentProfileId: result.agentProfileId } : {}),
 				...(result.forkDisabled && { forkDisabled: true }),
+				...(result.handoffAvailable && { handoffAvailable: true }),
 			};
 		},
 	);
@@ -661,6 +663,21 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
 			throw new Error("Invalid session viewer owner");
 	};
+	ipcMain.handle(CHANNELS.CREATE_HANDOFF, async (event, sessionId: unknown) => {
+		assertViewerOwner(event);
+		assertNonEmptyString(sessionId, "sessionId");
+		const source = interactiveSessions.get(sessionId);
+		if (source?.handoffAvailable !== true) throw new Error("Session handoff unavailable");
+		const verify = (): void => {
+			assertViewerOwner(event);
+			if (interactiveSessions.get(sessionId) !== source || pendingInteractions.countOf(source.sessionPath) > 0)
+				throw new Error("Session handoff unavailable");
+		};
+		verify();
+		const handoff = await conversationService.createHandoff(source, verify);
+		verify();
+		return handoff;
+	});
 	ipcMain.handle(SESSION_SEARCH_CHANNELS.start, (event, requestId: unknown, request: unknown) => {
 		assertViewerOwner(event);
 		desktopSessionSearch.start(event.sender, requestId, request);

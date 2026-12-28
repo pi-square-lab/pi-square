@@ -94,6 +94,8 @@ export interface ActiveSession {
 	runtimeId: string;
 	/** 本次挂接不允许独立分叉，不影响同一会话内的编辑和版本切换。 */
 	forkDisabled?: true;
+	/** 仅本机窗口恢复可续接的旧会话时由主进程返回。 */
+	handoffAvailable?: true;
 	/** Parent session jsonl path when this session was forked. */
 	parentSessionPath?: string;
 	/** User entry id in the parent session this fork was created from. */
@@ -280,6 +282,8 @@ export const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => 
 export const activeSessionForkEnabledAtom = selectAtom(activeSessionAtom, (session) => !session?.forkDisabled);
 export const pendingSessionCreationAtom = atom<PendingSessionCreation | null>(null);
 export const pendingSessionOpenAtom = atom<PendingSessionOpen | null>(null);
+/** 只在续接目标打开期间识别尚未被其设置替换的原模型，不随草稿保存。 */
+export const openingHandoffAtom = atom<{ sessionPath: string; sourceModel: string | null } | null>(null);
 /** 已接受发送、但新会话/runtime 尚未准备好的 UI 过渡态。 */
 export const pendingSessionSendAtom = atom<{ messageId: string; interactionId: string } | null>(null);
 

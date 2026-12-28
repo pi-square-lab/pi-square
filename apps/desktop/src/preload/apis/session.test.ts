@@ -41,6 +41,29 @@ describe("createSessionApi trace propagation", () => {
 		]);
 	});
 
+	it("旧会话可续接时仅按会话 ID 请求草稿，不自动打开或发送", async () => {
+		const source = { sessionId: "old", sessionPath: "old.jsonl", handoffAvailable: true };
+		const draft = { sessionPath: "new/session.sqlite", cwd: "C:/workspace", text: "第一行\n第二行" };
+		const invoke = vi.fn(async (channel: string) => (channel === "tengen:session:create" ? source : draft));
+		const { session } = createSessionApi(Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer);
+		const config = { cwd: draft.cwd, sessionPath: source.sessionPath };
+		const result = await session.create(config, "conversation");
+		expect(result.handoffAvailable).toBe(true);
+		await expect(session.createHandoff(result.sessionId)).resolves.toEqual(draft);
+		expect(invoke.mock.calls).toEqual([
+			["tengen:session:create", config, "conversation", undefined],
+			["tengen:session:create-handoff", "old"],
+		]);
+	});
+
+	it("主进程拒绝续接时原样返回错误，不重试或回退", async () => {
+		const error = new Error("Session busy");
+		const invoke = vi.fn().mockRejectedValue(error);
+		const { session } = createSessionApi(Object.assign(new EventEmitter(), { invoke }) as unknown as IpcRenderer);
+		await expect(session.createHandoff("busy")).rejects.toBe(error);
+		expect(invoke.mock.calls).toEqual([["tengen:session:create-handoff", "busy"]]);
+	});
+
 	it("forwards the same correlation envelope for create and prompt", async () => {
 		const response = { sessionId: "session-1", sessionPath: "original", forkDisabled: true };
 		const invoke = vi.fn(async (channel: string) => (channel === "tengen:session:create" ? response : undefined));

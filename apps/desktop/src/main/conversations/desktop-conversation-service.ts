@@ -22,7 +22,7 @@ import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
-import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
+import { monitorRuntimeSession, stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { mainT } from "../i18n/index.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
@@ -46,12 +46,14 @@ import { recordSessionAgentMode } from "./session-agent-mode-store.js";
 import { type ResolvedSessionAgentProfile, resolveSessionAgentProfile } from "./session-agent-profile.js";
 import { resolveDesktopRuntimeSessionRoots } from "./session-catalog-roots.js";
 import { DesktopSessionCreationTrace } from "./session-creation-trace.js";
+import { checkHandoffIdle, conversationExcerpt } from "./session-handoff.js";
 import {
 	isConversationCwd,
 	readDesktopSessionHeader,
 	resolveSessionDirForCwd,
 	resolveSessionListCwd,
 } from "./session-paths.js";
+import { sameHistoryVersion } from "./window-attachment.js";
 
 const log = getAppLogger("conversation-service");
 const historyOnly = { ...UNAVAILABLE_RUNTIME_SESSION_ACCESS, readHistory: true };
@@ -91,6 +93,7 @@ export interface DesktopConversationSession {
 	agentProfileId?: string;
 	/** 仅展示限制；最终准入仍由会话后端负责。 */
 	forkDisabled?: true;
+	handoffAvailable?: true;
 }
 
 export interface DesktopConversationTurnResult {
@@ -149,6 +152,7 @@ function findLastAssistantMessage(
 
 export class DesktopConversationService {
 	private readonly autoTitleScheduledSessions = new Set<string>();
+	private readonly handoffs = new Set<string>();
 
 	constructor(
 		private readonly runtime: RuntimeHost &
@@ -159,6 +163,7 @@ export class DesktopConversationService {
 					| "resolveManagedSession"
 					| "selectManagedDesktopSession"
 					| "managedInteractionPolicy"
+					| "managedHandoffBinding"
 					| "knowledgeRecords"
 					| "batchRecords"
 				>
@@ -352,6 +357,12 @@ export class DesktopConversationService {
 				source,
 				...(agentProfile ? { agentProfileId: agentProfile.agentProfileId } : {}),
 				...(policy?.forkDisabled && { forkDisabled: true as const }),
+				...(source === "interactive" &&
+					kind === "conversation" &&
+					resolvedConfig.scenario === "project" &&
+					!agentProfile &&
+					sessionPath.endsWith(".conversation.jsonl") &&
+					this.runtime.managedHandoffBinding?.(resolvedConfig.cwd) && { handoffAvailable: true as const }),
 			};
 			trace.complete({ sessionId: result.sessionId, kind, source });
 			return session;
@@ -367,6 +378,80 @@ export class DesktopConversationService {
 			throw error;
 		} finally {
 			releaseSelection?.();
+		}
+	}
+
+	/** 创建空目标，摘录只返回给发起窗口。旧写者和新会话不共享树、队列或授权。 */
+	async createHandoff(source: DesktopConversationSession, verify: () => void) {
+		const { sessionId: id, sessionPath, cwd } = source;
+		const verifyProject = this.runtime.managedHandoffBinding?.(cwd);
+		const unavailable = () => new Error(mainT("runtime.handoffUnavailable"));
+		if (
+			!verifyProject ||
+			this.handoffs.has(id) ||
+			!source.handoffAvailable ||
+			source.source !== "interactive" ||
+			source.profile?.scenario !== "project" ||
+			source.agentProfileId ||
+			!sessionPath.endsWith(".conversation.jsonl")
+		)
+			throw unavailable();
+		let claimed = false;
+		const version = this.runtime.getHistoryWindowVersion(id);
+		if (!version) throw unavailable();
+		const check = () => {
+			verify();
+			verifyProject();
+			if (
+				claimed ||
+				this.runtime.getSessionPath(id) !== sessionPath ||
+				this.runtime.readSessionWorkingDirectory(id) !== cwd ||
+				!sameHistoryVersion(version, this.runtime.getHistoryWindowVersion(id))
+			)
+				throw unavailable();
+			checkHandoffIdle(this.runtime, id, sessionPath);
+		};
+		const unsubscribe = this.onTeamClaim(sessionPath, () => {
+			claimed = true;
+		});
+		this.handoffs.add(id);
+		try {
+			check();
+			const access = await this.checkSessionAccess(cwd, sessionPath);
+			if (!access?.readHistory || !access.resume || (await readSessionAgentBinding(sessionPath)))
+				throw unavailable();
+			check();
+			const document = this.runtime.readSessionDocument(id);
+			if (document.identity.cwd !== cwd) throw unavailable();
+			const text = conversationExcerpt(document);
+			if (!text) throw unavailable();
+			const target = await this.createSession(
+				{ cwd, scenario: "project", executionMode: "sandbox" },
+				"conversation",
+				"interactive",
+			);
+			try {
+				if (
+					target.cwd !== cwd ||
+					!this.runtime.managedInteractionPolicy?.(target.sessionId) ||
+					this.runtime.getFullHistory(target.sessionId).length
+				)
+					throw unavailable();
+			} finally {
+				// 目标由窗口按原路径正式打开。窗口中途切走也不能遗留未登记的写者。
+				try {
+					stopMonitoringRuntimeSession(target.sessionId);
+				} finally {
+					await this.runtime.disposeSession(target.sessionId);
+				}
+			}
+			if (claimed || !(await this.isUserSession(sessionPath)) || !(await this.isUserSession(target.sessionPath)))
+				throw unavailable();
+			check();
+			return { sessionPath: target.sessionPath, cwd, text };
+		} finally {
+			unsubscribe?.();
+			this.handoffs.delete(id);
 		}
 	}
 

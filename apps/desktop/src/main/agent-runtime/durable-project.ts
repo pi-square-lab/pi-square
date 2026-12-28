@@ -481,6 +481,10 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		create,
 		lookup: (path: string) => lookup(path, true),
 		desktopSession,
+		handoffBinding(projectCwd: string) {
+			if (remote || resumeOnly || projectCwd !== cwd || !desktop?.issueFamily) return;
+			return () => desktop.verify();
+		},
 		interactionPolicy(id: string) {
 			if (!scopeFor(id) || !project.allowsTextInteraction?.(id)) return;
 			return {

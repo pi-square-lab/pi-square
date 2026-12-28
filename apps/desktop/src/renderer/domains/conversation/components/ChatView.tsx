@@ -7,6 +7,7 @@ import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { useBoundAgentParticipants } from "../hooks/useBoundAgentParticipants";
 import { useChatViewModel } from "../hooks/useChatViewModel";
+import { useSessionHandoff } from "../hooks/useSessionHandoff";
 import { useWindowPinAction } from "../hooks/useWindowPinAction";
 import { useBottomPanelToggle } from "@domains/bottom-panel/hooks/useBottomPanelToggle";
 import { useOpenTerminal } from "@domains/bottom-panel/hooks/useOpenTerminal";
@@ -55,6 +56,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const participants = useBoundAgentParticipants();
 	const runtimeIds = useActiveSessionRuntimeIds();
 	const pin = useWindowPinAction();
+	const handoff = useSessionHandoff();
 	const terminal = useOpenTerminal(model.workSurface);
 	const bottomPanel = useBottomPanelToggle(model.workSurface);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
@@ -87,6 +89,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				),
 				behavior: { type: "click", onClick: actions.openExport },
 			},
+			...(handoff ? [handoff] : []),
 			{
 				key: "builtin:pin",
 				title: pin.pinned ? t("chatView.pinButton.pinned") : t("chatView.pinButton.unpinned"),
@@ -118,7 +121,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				behavior: { type: "click", onClick: bottomPanel.toggle },
 			},
 		],
-		[actions.openExport, bottomPanel, model.header, pin, t, terminal],
+		[actions.openExport, bottomPanel, handoff, model.header, pin, t, terminal],
 	);
 	const headerActions = useMemo(
 		() => (

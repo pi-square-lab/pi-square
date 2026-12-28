@@ -1,5 +1,6 @@
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { createAssistantMessage } from "@tengen/ai";
 import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
 import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
 import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
@@ -21,8 +22,9 @@ import {
 	readCodingAgentTodoObservation,
 } from "@tengen/coding-agent/session-extensions";
 import * as knowledge from "@tengen/runtime-knowledge";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import { FileConversationRepository, publishConversationSeed } from "@tengen/runtime-node/conversation";
 import type { DurableSupervisor } from "@tengen/runtime-node/durable";
+import { nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@tengen/ssh-transport";
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
@@ -248,11 +250,12 @@ vi.mock("../models/model-settings-host.js", () => ({
 }));
 vi.mock("../builtin-browser/index.js", () => ({
 	getBuiltinBrowserHost: () => undefined,
-	createBuiltinBrowserAgentToolSource: () => ({}),
+	createBuiltinBrowserAgentToolSource: () => ({ tools: new Map() }),
 }));
 vi.mock("@tengen/runtime-telemetry/langfuse", () => ({ createLangfuseRuntimeTracerFromEnv: () => undefined }));
 vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession() {},
+	stopMonitoringRuntimeSession() {},
 	recordAutomationRunStarted() {},
 	recordAutomationTaskCreated() {},
 	recordBatchProjectCreated() {},
@@ -2824,6 +2827,238 @@ it.each(["worker", "host"] as const)(
 	},
 	30000,
 );
+
+it.each([1, 2])(
+	"旧版 v%s 原文保留，续接不携带压缩摘要或额外历史",
+	async (version) => {
+		const { open, calls, cwd } = await projectWindow("text", `legacy-v${version}-handoff`);
+		const original = join(codingAgentSessionShardPath(cwd), "legacy.jsonl");
+		const timestamp = new Date(1).toISOString();
+		const lines = [
+			{ type: "session", id: "legacy", version, timestamp, cwd },
+			...Array.from({ length: 8 }, (_, i) => ({
+				type: "message",
+				timestamp,
+				...(version === 2 && { id: `q${i}`, parentId: i ? `q${i - 1}` : null }),
+				message: { role: "user", content: `question-${i}`, timestamp: i + 1 },
+			})),
+			...(version === 2
+				? [
+						{
+							type: "compaction",
+							id: "c",
+							parentId: "q7",
+							timestamp,
+							firstKeptEntryId: "q6",
+							summary: "private-summary",
+							tokensBefore: 100,
+						},
+					]
+				: []),
+		]
+			.map((row) => JSON.stringify(row))
+			.join("\n");
+		await writeFile(original, lines);
+		const source = await open(original);
+		const before = await readFile(source.sessionPath);
+		const draft = await source.service.createHandoff(source, () => {});
+		expect(draft.text).toContain("question-2");
+		expect(draft.text).toContain("question-7");
+		expect(draft.text).not.toMatch(/question-[01]|private-summary/);
+		expect(await readFile(original, "utf8")).toBe(lines);
+		expect(await readFile(source.sessionPath)).toEqual(before);
+		expect(calls).toHaveLength(0);
+	},
+	30000,
+);
+
+it("从旧版源打开后按原导入分支续接，查权期间切支或活动目标不会创建新族", async () => {
+	const { open, calls, cwd } = await projectWindow("text", "legacy-handoff");
+	const directory = codingAgentSessionShardPath(cwd);
+	const original = join(directory, "legacy.jsonl");
+	const timestamp = new Date(1).toISOString();
+	const lines = [
+		{ type: "session", id: "legacy", version: 3, timestamp, cwd },
+		...["earlier", "latest"].map((id) => ({
+			type: "message",
+			id,
+			parentId: null,
+			timestamp,
+			message: { role: "user", content: id, timestamp: 1 },
+		})),
+	]
+		.map((row) => JSON.stringify(row))
+		.join("\n");
+	await writeFile(original, lines);
+	const source = await open(original);
+	const { runtime, sessionId, service } = source;
+	expect(source.sessionPath).not.toBe(original);
+	expect(source.handoffAvailable).toBe(true);
+	let change = true;
+	const switching = new DesktopConversationService(runtime, {
+		async filterUserSessions(rows) {
+			if (change) {
+				change = false;
+				await runtime.switchBranch(sessionId, "earlier");
+			}
+			return [...rows];
+		},
+	});
+	await expect(switching.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
+	expect(change).toBe(false);
+	let claim: (() => void) | undefined;
+	const claimed = new DesktopConversationService(runtime, {
+		onClaim(path, listener) {
+			expect(path).toBe(source.sessionPath);
+			claim = listener;
+			return () => {
+				claim = undefined;
+			};
+		},
+		async filterUserSessions(rows) {
+			claim?.();
+			return [...rows];
+		},
+	});
+	await expect(claimed.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
+	expect(claim).toBeUndefined();
+	const goals = new DesktopGoalController(runtime);
+	const goal = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_CREATE, {
+		objective: "do not inherit",
+	});
+	await expect(service.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
+	await goals.pause(sessionId, goal.goalId);
+	// 旧执行器的暂停回执先于异步写入，不能在文档修订仍变化时发起续接。
+	await expect
+		.poll(() => runtime.readSessionDocument(sessionId).entries.at(-1))
+		.toMatchObject({
+			type: "custom",
+			customType: "goal_snapshot",
+			data: { goalId: goal.goalId, status: "paused" },
+		});
+	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toEqual([]);
+	const draft = await service.createHandoff(source, () => {});
+	expect(draft.text).toContain("earlier");
+	expect(draft.text).not.toMatch(/latest|do not inherit/);
+	expect(await readFile(original, "utf8")).toBe(lines);
+	expect(calls).toHaveLength(0);
+}, 30000);
+
+it("旧会话续接只准备当前分支的可编辑文本，用户发送前不请求模型、不写摘录", async () => {
+	const { open, choose, calls, cwd } = await projectWindow("text", "handoff");
+	const directory = codingAgentSessionShardPath(cwd);
+	const assistant = createAssistantMessage({ provider: "local", api: "openai-responses", model: "offline" });
+	assistant.content = [
+		{ type: "thinking", thinking: "private-thinking" },
+		{ type: "text", text: "visible-answer" },
+	];
+	const timestamp = new Date(1).toISOString();
+	const question = (id: string, content: string) => ({
+		type: "message" as const,
+		id,
+		parentId: null,
+		timestamp,
+		message: { role: "user", content, timestamp: 1 },
+	});
+	const { targetPath: path } = await publishConversationSeed({
+		targetRootDir: directory,
+		targetSessionId: "old-handoff",
+		cwd,
+		createdAt: 1,
+		entries: [
+			question("other", "sibling-private"),
+			question("question", "visible-question"),
+			{
+				type: "custom",
+				id: "private",
+				parentId: "question",
+				timestamp,
+				customType: "plugin.fixture",
+				data: { text: "plugin-private" },
+			},
+			{ type: "message", id: "answer", parentId: "private", timestamp, message: assistant },
+			{
+				type: "message",
+				id: "internal",
+				parentId: "answer",
+				timestamp,
+				origin: { kind: "continuation", source: "fixture" },
+				message: { role: "user", content: "hidden-input", timestamp: 2 },
+			},
+			{
+				type: "message",
+				id: "tool",
+				parentId: "internal",
+				timestamp,
+				message: {
+					role: "toolResult",
+					toolName: "fixture",
+					toolCallId: "tool",
+					isError: false,
+					content: [{ type: "text", text: "tool-private" }],
+					timestamp: 3,
+				},
+			},
+			{ ...question("attachment", "@/private/image-cache/shot.png\nno-attachment"), parentId: "tool" },
+		],
+		activeLeafId: "attachment",
+	});
+	const before = await readFile(path);
+	await nodeRuntimeQueueSidecarStore.write(path, {
+		paused: true,
+		entries: [{ id: "pending", behavior: "followUp", input: { operation: { type: "context.compact" } } }],
+	});
+	const old = await open(path);
+	const { service, runtime, sessionId, config } = old;
+	expect(old.handoffAvailable).toBe(true);
+	const prepare = () => service.createHandoff(old, () => {});
+	expect(runtime.getQueueState(sessionId).entries).toHaveLength(1);
+	await expect(prepare()).rejects.toThrow();
+	expect(runtime.getQueueState(sessionId).entries).toHaveLength(1);
+	await runtime.clearQueueAsync(sessionId);
+	await expect(
+		service.createHandoff(old, () => {
+			throw new Error("Window changed");
+		}),
+	).rejects.toThrow();
+	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toEqual([]);
+	const pending = prepare();
+	await expect(prepare()).rejects.toThrow();
+	const draft = await pending;
+	expect(draft.cwd).toBe(cwd);
+	expect(draft.sessionPath).toMatch(/session\.sqlite$/);
+	expect(draft.text).toContain("visible-question");
+	expect(draft.text).toContain("visible-answer");
+	expect(draft.text).not.toMatch(
+		/sibling-private|private-thinking|plugin-private|hidden-input|tool-private|image-cache/,
+	);
+	const next = await service.createSession(
+		{ ...config, sessionPath: draft.sessionPath },
+		"conversation",
+		"interactive",
+	);
+	expect(next.handoffAvailable).toBeUndefined();
+	expect(runtime.getFullHistory(next.sessionId)).toEqual([]);
+	expect(calls).toHaveLength(0);
+	const edited = input(draft.text.replace("visible-answer", "edited-answer"));
+	await service.promptInteractiveSession(next.sessionId, edited, cwd);
+	expect(calls[0]).toContain("edited-answer");
+	expect(calls[0]).not.toMatch(
+		/visible-answer|sibling-private|private-thinking|plugin-private|hidden-input|tool-private|image-cache/,
+	);
+	expect(await readFile(path)).toEqual(before);
+	await runtime.close();
+	const reopened = await open(draft.sessionPath);
+	await reopened.send(edited);
+	expect(calls).toHaveLength(1);
+	await reopened.runtime.close();
+	const paused = await recoveryWindow(choose, path);
+	const source = await paused.service.createSession({ ...config, sessionPath: path }, "conversation", "interactive");
+	expect(source.handoffAvailable).toBeUndefined();
+	await expect(paused.service.createHandoff({ ...source, handoffAvailable: true }, () => {})).rejects.toThrow();
+	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toHaveLength(1);
+	expect(await readFile(path)).toEqual(before);
+}, 45000);
 
 it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉，重新开放不改变旧归属", async () => {
 	const { open, choose, calls, cwd } = await projectWindow("text", "resume-only");

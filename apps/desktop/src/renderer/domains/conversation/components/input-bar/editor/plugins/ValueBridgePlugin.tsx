@@ -7,7 +7,7 @@ import {
 } from "@shared/lib/input-tokens";
 import { perfSendMark } from "@shared/lib/perf-send";
 import { pathBasename } from "@shared/lib/utils";
-import { type MentionedFile, inputSegmentsAtom, inputValueAtom, mentionedFilesAtom } from "@shared/store/atoms";
+import { activeInputDraftKeyAtom, type MentionedFile, inputSegmentsAtom, inputValueAtom, mentionedFilesAtom } from "@shared/store/atoms";
 import { useStore } from "jotai";
 import { useEffect, useRef } from "react";
 import { stableImagePaths } from "../tokens/imagePaths";
@@ -63,11 +63,13 @@ export function ValueBridgePlugin(): null {
 	const [editor] = useLexicalComposerContext();
 	const store = useStore();
 	const projectedRef = useRef("");
+	const projectedSegments = useRef<readonly InputSegment[]>([]);
 
 	useEffect(() => {
 		return editor.registerUpdateListener(({ editorState }) => {
 			const segments = editorState.read(() => $readSegments());
 			const text = segmentsToText(segments);
+			projectedSegments.current = segments;
 			store.set(inputSegmentsAtom, segments);
 			if (text !== projectedRef.current) {
 				projectedRef.current = text;
@@ -88,21 +90,31 @@ export function ValueBridgePlugin(): null {
 			return;
 		}
 		editor.update(() => {
-			$applySegments(readProjectedSegments(store, initial));
+			projectedSegments.current = readProjectedSegments(store, initial);
+			$applySegments(projectedSegments.current);
 		});
 	}, [editor, store]);
 
 	useEffect(() => {
-		return store.sub(inputValueAtom, () => {
-			const next = store.get(inputValueAtom);
-			if (next === projectedRef.current) return;
-			projectedRef.current = next;
+		const apply = (text: string): void => {
+			projectedRef.current = text;
+			projectedSegments.current = readProjectedSegments(store, text);
 			perfSendMark("editor-apply-start");
-			editor.update(() => {
-				$applySegments(readProjectedSegments(store, next));
-			});
+			editor.update(() => $applySegments(projectedSegments.current));
 			perfSendMark("editor-apply-end");
+		};
+		const unsubscribeText = store.sub(inputValueAtom, () => {
+			const next = store.get(inputValueAtom);
+			if (next !== projectedRef.current) apply(next);
 		});
+		// 文本相同不代表标签相同，例如旧会话的文件标签在续接草稿里只是引用原文。
+		const unsubscribeScope = store.sub(activeInputDraftKeyAtom, () => {
+			if (store.get(inputSegmentsAtom) !== projectedSegments.current) apply(store.get(inputValueAtom));
+		});
+		return () => {
+			unsubscribeText();
+			unsubscribeScope();
+		};
 	}, [editor, store]);
 
 	return null;

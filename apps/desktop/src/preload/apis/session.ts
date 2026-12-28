@@ -7,6 +7,7 @@ import { subscribeSessionSearch } from "./session-search.js";
 
 const CHANNELS = {
 	CREATE: "tengen:session:create",
+	CREATE_HANDOFF: "tengen:session:create-handoff",
 	LIST_PROJECTS: "tengen:session:list-projects",
 	LIST_SESSIONS: "tengen:session:list-sessions",
 	RESOLVE_ACCESS: "tengen:session:resolve-access",
@@ -139,6 +140,7 @@ export function createSessionApi(ipc: IpcRenderer): Pick<DesktopApi, "session"> 
 	return {
 		session: {
 			create: (config, kind, traceContext) => ipc.invoke(CHANNELS.CREATE, config, kind, traceContext),
+			createHandoff: (sessionId) => ipc.invoke(CHANNELS.CREATE_HANDOFF, sessionId),
 			listProjects: () => ipc.invoke(CHANNELS.LIST_PROJECTS),
 			listSessions: (cwd) => ipc.invoke(CHANNELS.LIST_SESSIONS, cwd),
 			resolveSessionAccess: (cwd, sessionPath) => ipc.invoke(CHANNELS.RESOLVE_ACCESS, cwd, sessionPath),

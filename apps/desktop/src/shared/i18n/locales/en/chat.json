@@ -487,6 +487,14 @@
 		"hint": "Drag or use the arrow keys to resize the conversation. Double-click to reset."
 	},
 	"chatView": {
+		"handoff": {
+			"title": "Start a managed session with excerpts",
+			"confirmTitle": "Continue with conversation excerpts?",
+			"confirmBody": "A separate sandboxed session in this project will start with a draft of up to 6 recent messages from the current branch. The original session stays intact. Attachments, tool records and permissions aren’t carried over. Review and edit the draft. Nothing goes to the model until you send it.",
+			"confirm": "Create and edit draft",
+			"cancel": "Cancel",
+			"failed": "Couldn’t open the draft. Check that this project allows new sessions and the original has text to copy, no queued messages and no work in progress."
+		},
 		"defaultSessionTitle": "Tengen Session",
 		"bottomPanelButton": {
 			"closed": "Open bottom panel",

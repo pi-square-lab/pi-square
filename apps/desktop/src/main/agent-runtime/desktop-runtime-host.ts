@@ -150,6 +150,10 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.desktopSession(cwd, path);
 	}
 
+	managedHandoffBinding(cwd: string) {
+		return this.project?.handoffBinding(cwd);
+	}
+
 	managedInteractionPolicy(sessionId: string) {
 		return this.project?.interactionPolicy(sessionId);
 	}

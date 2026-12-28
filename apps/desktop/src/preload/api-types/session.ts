@@ -160,7 +160,16 @@ export interface DesktopSessionApi {
 		config: DesktopCodingAgentSessionConfig | undefined,
 		kind: DesktopSessionKind,
 		traceContext?: DesktopSessionTraceContext,
-	): Promise<{ sessionId: string; sessionPath: string; cwd?: string; agentProfileId?: string; forkDisabled?: true }>;
+	): Promise<{
+		sessionId: string;
+		sessionPath: string;
+		cwd?: string;
+		agentProfileId?: string;
+		forkDisabled?: true;
+		handoffAvailable?: true;
+	}>;
+	/** 由主进程根据源会话生成可编辑的续接草稿，不自动打开或发送。 */
+	createHandoff(sessionId: string): Promise<{ sessionPath: string; cwd: string; text: string }>;
 	listProjects(): Promise<ProjectInfo[]>;
 	listSessions(cwd: string): Promise<DesktopSessionHistoryInfo[]>;
 	resolveSessionAccess(cwd: string, sessionPath: string): Promise<RuntimeSessionAccess | undefined>;

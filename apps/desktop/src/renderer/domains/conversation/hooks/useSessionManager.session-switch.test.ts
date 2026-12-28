@@ -838,6 +838,108 @@ it("会话恢复期间立即接受发送并在订阅就绪后派发到目标 Run
 	await sending;
 });
 
+it.each(["就绪后", "预览期间", "预览改选"])(
+	"旧会话续接先呈现可编辑摘录，%s显式发送只提交修改过的纯文本",
+	async (when) => {
+		const atoms = await import("@shared/store/atoms");
+		const { useSessionManager } = await import("./useSessionManager");
+		const { useSessionHandoff } = await import("./useSessionHandoff");
+		const store = getDefaultStore();
+		const frames: FrameRequestCallback[] = [];
+		const target = `${cwd}/.tengen/sessions/new.pi/session.sqlite`;
+		const text = "摘录\n用户： @/work/report.txt @skill:review @mcp:tool /plan\n";
+		const starts: string[] = [];
+		const prompts: unknown[][] = [];
+		const opened: string[] = [];
+		const session = withSessionAttach({
+			create: async ({ sessionPath }: { sessionPath: string }) => {
+				opened.push(sessionPath);
+				return sessionPath === firstSessionPath
+					? { cwd, sessionId: "old", sessionPath: firstCanonicalPath, handoffAvailable: true }
+					: { cwd, sessionId: "new", sessionPath: target };
+			},
+			createHandoff: async (id: string) => {
+				starts.push(id);
+				return { cwd, sessionPath: target, text };
+			},
+			openViewer: async () => ({ history: [] }),
+			getState: async (id: string) => ({
+				model: { provider: "test", id },
+				executionMode: "sandbox",
+				activeToolNames: [],
+				scenario: "project",
+			}),
+			getQueueState: async () => ({ paused: false, entries: [] }),
+			subscribe: async () => vi.fn(),
+			prompt: async (...args: unknown[]) => {
+				prompts.push(args);
+			},
+		});
+		vi.stubGlobal("tengen", { session });
+		let handoff: ReturnType<typeof useSessionHandoff>;
+		function Probe() {
+			manager = useSessionManager();
+			handoff = useSessionHandoff();
+			return null;
+		}
+		await act(async () => {
+			root = createRoot(container as HTMLDivElement);
+			root.render(createElement(Probe));
+		});
+		await act(async () => manager?.openSession(cwd, firstSessionPath));
+		expect(store.get(atoms.activeSessionAtom)?.handoffAvailable).toBe(true);
+		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+		act(() => {
+			atoms.applySessionInputDraft({ text: "旧草稿 @/work/old.txt", appshot: null });
+			if (handoff?.behavior.type === "click") handoff.behavior.onClick();
+		});
+		act(() => {
+			store.get(atoms.confirmDialogAtom)!.onConfirm(false);
+			store.set(atoms.confirmDialogAtom, null);
+		});
+		expect(handoff?.disabled).toBe(true);
+		expect(starts).toEqual([]);
+		const paint = () =>
+			act(async () => {
+				frames.shift()?.(0);
+				frames.shift()?.(16);
+			});
+		await paint();
+		expect(starts).toEqual(["old"]);
+		expect(opened).toEqual([firstSessionPath]);
+		expect(store.get(atoms.activeInputDraftKeyAtom)).toBe(target);
+		expect(store.get(atoms.inputValueAtom)).toBe(text);
+		const edited = `${text}继续分析`;
+		act(() =>
+			atoms.applySessionInputDraft({ text: edited, segments: [{ kind: "text", text: edited }], appshot: null }),
+		);
+		expect(prompts).toEqual([]);
+		let sending: Promise<unknown> | undefined;
+		if (when !== "就绪后") {
+			await act(async () => {
+				if (when === "预览改选") store.set(atoms.selectedModelAtom, "test/chosen");
+				sending = manager?.sendMessage();
+			});
+		}
+		expect(prompts).toEqual([]);
+		await paint();
+		expect(opened).toEqual([firstSessionPath, target]);
+		expect(handoff).toBeUndefined();
+		await act(async () => {
+			await (sending ?? manager?.sendMessage());
+		});
+		const selection = when === "预览期间" ? {} : { modelKey: when === "预览改选" ? "test/chosen" : "test/new" };
+		expect(prompts).toEqual([
+			[
+				"new",
+				{ text: edited, ...selection, messageId: expect.any(String), streamingBehavior: "followUp" },
+				undefined,
+			],
+		]);
+		expect(atoms.loadSessionInputDraft(firstCanonicalPath).text).toBe("旧草稿 @/work/old.txt");
+	},
+);
+
 it("从任务列表打开受管批量记录时只进入查看器，不向共享宿主申请写者", async () => {
 	const { activeSessionAtom, batchProjectsAtom } = await import("@shared/store/atoms");
 	const { useSessionManager } = await import("./useSessionManager");
