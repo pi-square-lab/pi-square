@@ -22,6 +22,7 @@ const operation = {
 	digest,
 };
 const acceptance = object({ taskId: id, callId: id, digest });
+const commandReceipt = object({ operationId: digest, ...acceptance.properties });
 const result = object({
 	operationId: id,
 	status: Type.String({ pattern: "^(accepted|busy|waiting|running|succeeded|failed|cancelled|unknown|not_found)$" }),
@@ -460,10 +461,11 @@ export const methods = {
 		object({ reference: id, next: position, data: Type.String(), eof: Type.Boolean() }),
 	),
 	"command.changed": route("host", "control", commandState, accepted),
+	"command.settled": route("worker", "host", commandReceipt, accepted),
 	"command.inspect": route(
 		"control",
 		"host",
-		object({ operationId: digest, ...acceptance.properties }),
+		commandReceipt,
 		object({
 			operationId: digest,
 			id,

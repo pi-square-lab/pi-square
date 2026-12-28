@@ -405,6 +405,34 @@ it("附件仅允许 Host 按原键交付，不接受路径、错签、重复或�
 	expect(delivered).toEqual(["op"]);
 });
 
+it("后台命令结算仅允许 Worker 按原票据查询布尔值，不可读输出或复用回执", async () => {
+	const [a, b] = createDurableLoopback();
+	let result: { accepted: boolean; output?: string } = { accepted: false };
+	const host = createDurablePeer({
+		...trusted,
+		role: "host",
+		peer: "worker",
+		transport: a,
+		handlers: { "command.settled": () => result },
+	});
+	const worker = createDurablePeer({ ...trusted, role: "worker", peer: "host", transport: b });
+	onTestFinished(() => host.close());
+	await worker.connect();
+	const ref = { operationId: identity.digest, callId: "call", taskId: "1", digest: identity.digest };
+	expect(await worker.request("command.settled", ref)).toEqual({ accepted: false });
+	result = { accepted: true };
+	expect(await worker.request("command.settled", ref)).toEqual({ accepted: true });
+	const extra = { ...ref, command: "other" };
+	await expect(worker.request("command.settled", extra)).rejects.toMatchObject({ code: "invalid" });
+	await expect(worker.request("command.settled", ref, { requestId: "old" })).rejects.toMatchObject({
+		code: "invalid",
+	});
+	await expect(host.request("command.settled", ref)).rejects.toMatchObject({ code: "forbidden" });
+	await expect(worker.request("command.inspect", ref)).rejects.toMatchObject({ code: "forbidden" });
+	result = { accepted: true, output: "local" };
+	await expect(worker.request("command.settled", ref)).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("后台命令仅向控制端报告状态，输出不可随通知或旧请求键交付", async () => {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({

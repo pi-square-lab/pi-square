@@ -93,7 +93,7 @@
 
 `start_project_command` 经独立授权后由 [Host](../../../apps/cli-host/src/durable/workspace-background.ts) 受理。外层成功是受理票据，内层以原操作及目标派生独立的 `background:` 键，先登记再执行。内层成功或失败只保留状态和时间，清理标记使用独立的 `clear:` 键，均不对 Worker 开放。丢失启动或停止回执时不重派，不把未知映射为已停止。
 
-控制端从活动链的工具调用及成功受理记录重建候选；`command.inspect` 经原 Host 复核操作、Task、调用和参数摘要，只交付状态。`command.changed` 无正文；`command.output` 只在原挂接手动读取。若受理已提交而父轮中断，`session.reconcile` 返回原受理引用，物理结果已确认且用户同意后才解除停发。已提交的工具历史不改写，未知结果不自动继续。详见[授权决策](../../adr/durable-turn-authorization.md)。
+控制端从活动链的工具调用及成功受理记录重建候选；`command.inspect` 经原 Host 复核操作、Task、调用和参数摘要，只交付状态。`command.changed` 无正文；`command.output` 只在原挂接手动读取。若受理已提交而父轮中断，`session.reconcile` 返回原受理引用，物理结果已确认且用户同意后才解除停发。确认前及独立分叉时，Worker 通过 `command.settled` 仅按原操作 ID、Task、调用 ID 与摘要查证是否结算；Host 校验受理票据和内层物理收据，不接受调用方指定目标。未协商能力时不放行。已提交的工具历史不改写，未知结果不自动继续。详见[授权决策](../../adr/durable-turn-authorization.md)。
 
 ### 受管 IM 附件交付
 

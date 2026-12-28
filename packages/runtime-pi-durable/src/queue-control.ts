@@ -62,6 +62,9 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 			if (!operations) throw new Error("Missing original operation binding");
 			const result = await operations.get(key);
 			if (result.operationId !== key.operationId) throw new Error("Operation identity mismatch");
+			const accepted =
+				result.status === "succeeded" &&
+				operations.tools.some((tool) => tool.target === key.target && tool.acceptanceOnly);
 			if (acknowledge) {
 				if (
 					acknowledge.operationId !== key.operationId ||
@@ -69,6 +72,8 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 					!["succeeded", "failed", "cancelled"].includes(result.status)
 				)
 					throw new Error("Unverified operation outcome");
+				if (accepted && !(await operations.isSettled?.(key)))
+					throw new Error("Durable operation outcome unconfirmed");
 				await root.commit(async (tx) => {
 					session.assertOpen();
 					const { live, state } = await inspectInbox(tx, root.id);
@@ -79,10 +84,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 					await tx.appendEntry(root.id, { kind: "tengen.reconciled", data: key.operationId });
 				}, ctx);
 			}
-			if (
-				result.status === "succeeded" &&
-				operations.tools.some((tool) => tool.target === key.target && tool.acceptanceOnly)
-			) {
+			if (accepted) {
 				const { taskId, callId, digest } = key;
 				return { ...result, acceptance: { taskId, callId, digest } };
 			}

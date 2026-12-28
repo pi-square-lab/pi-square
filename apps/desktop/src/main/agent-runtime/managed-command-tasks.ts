@@ -29,12 +29,12 @@ type Group = Pick<ReturnType<typeof createDurableProcesses>, "hostConnection" | 
 
 // 物理命令在 Host，只有本机控制端可取回结果；不向 Worker 或模型注册读取能力。
 export function managedCommandTasks(verify: () => void) {
-	const listeners = new WeakMap<AbortSignal, (task: Task) => void>();
+	const listeners = new WeakMap<AbortSignal, { changed(task: Task): void; canHandoff(): boolean }>();
 	const handlers: DurableHandlers = {
 		"command.changed"(task, { connection }) {
-			const changed = connection && listeners.get(connection);
-			if (!changed) return { accepted: false };
-			changed(task);
+			const listener = connection && listeners.get(connection);
+			if (!listener) return { accepted: false };
+			listener.changed(task);
 			return { accepted: true };
 		},
 	};
@@ -142,12 +142,15 @@ export function managedCommandTasks(verify: () => void) {
 			const update = mapRuntimeSessionObservationEvent(sessionId, event);
 			for (const listener of subscribers) listener(update);
 		}
-		listeners.set(connection, (task) => {
-			if (!current()) throw new Error("Retired command");
-			verify();
-			local.add(task.id);
-			tasks.set(task.id, task);
-			publish();
+		listeners.set(connection, {
+			canHandoff: () => current() && ![...tasks.values()].some((task) => task.status === "running"),
+			changed(task) {
+				if (!current()) throw new Error("Retired command");
+				verify();
+				local.add(task.id);
+				tasks.set(task.id, task);
+				publish();
+			},
 		});
 		connection.addEventListener(
 			"abort",
@@ -263,6 +266,9 @@ export function managedCommandTasks(verify: () => void) {
 	}
 	return {
 		handlers,
+		canHandoff(connection?: AbortSignal) {
+			return !!connection && listeners.get(connection)?.canHandoff() === true;
+		},
 		wrap(backend: RuntimeHostSessionBackend, group: Group): RuntimeHostSessionBackend {
 			return {
 				...backend,

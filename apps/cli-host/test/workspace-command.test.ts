@@ -295,6 +295,11 @@ if (process.platform === "win32") {
 			digest: operationDigest(input),
 		};
 		await expect(first.worker.request("command.inspect", ref)).rejects.toMatchObject({ code: "forbidden" });
+		expect(await first.worker.request("command.settled", ref)).toEqual({ accepted: true });
+		await expect(first.worker.request("command.settled", ref, { requestId: "cached" })).rejects.toMatchObject({
+			code: "invalid",
+		});
+		await expect(first.worker.request("command.settled", { ...ref, callId: "other" })).rejects.toThrow();
 		await expect(first.control.request("command.inspect", { ...ref, callId: "unrelated" })).rejects.toThrow();
 		expect(await first.control.request("command.inspect", ref)).toMatchObject({
 			id,
@@ -310,6 +315,7 @@ if (process.platform === "win32") {
 		await first.close();
 		const second = await open(3, true, true);
 		expect(await second.control.request("command.output", { id })).toEqual({});
+		expect(await second.worker.request("command.settled", ref)).toEqual({ accepted: true });
 		expect(await second.control.request("command.inspect", ref)).toMatchObject({
 			id,
 			status: "completed",
@@ -334,11 +340,19 @@ if (process.platform === "win32") {
 			expect(platform.stopped).toHaveLength(index);
 			expect(await session.control.request("command.output", { id: task.id })).toEqual({});
 			if (index === 0) {
+				const ref = {
+					operationId: task.operationId,
+					taskId: "1",
+					callId: task.callId,
+					digest: operationDigest(input),
+				};
+				expect(await session.worker.request("command.settled", ref)).toEqual({ accepted: false });
 				const another = await session.pending("overlap");
 				await another.decide(true);
 				expect((await another.result).status).toBe("failed");
 				await session.control.request("command.stop", { id: task.id });
 				expect(session.states.at(-1)?.status).toBe("unconfirmed");
+				expect(await session.worker.request("command.settled", ref)).toEqual({ accepted: false });
 			} else await session.close();
 			expect(platform.stopped).toHaveLength(index + 1);
 		}

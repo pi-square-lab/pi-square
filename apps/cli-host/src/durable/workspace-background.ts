@@ -82,22 +82,29 @@ export function backgroundCommands(target: string) {
 			const { accepted } = await control.request("command.changed", job.state);
 			if (!accepted) throw new Error("Command observation retired");
 		}
+		async function receipt(ref: DurableParams<"command.inspect">) {
+			const key = { ...ref, target };
+			const original = await lookup(key);
+			const match = original.output?.match(/^Background command accepted: ([0-9a-f-]{36}) at ([0-9]+)\./);
+			if (original.status !== "succeeded" || !match || original.output !== ticket(match[1], Number(match[2])))
+				throw new Error("Unverified background receipt");
+			const result = await records.get(physicalKey(key));
+			return { id: match[1], startedAt: Number(match[2]), result };
+		}
 		const session = {
 			jobs,
+			async settled(ref: DurableParams<"command.settled">) {
+				const { id, result } = await receipt(ref);
+				return { accepted: jobs.get(id)?.state.status !== "running" && terminal(result.status) !== "unconfirmed" };
+			},
 			async inspect(ref: DurableParams<"command.inspect">): Promise<Inspection> {
-				const key = { ...ref, target };
-				const original = await lookup(key);
-				const match = original.output?.match(/^Background command accepted: ([0-9a-f-]{36}) at ([0-9]+)\./);
-				if (original.status !== "succeeded" || !match || original.output !== ticket(match[1], Number(match[2])))
-					throw new Error("Unverified background receipt");
-				const id = match[1];
-				const result = await records.get(physicalKey(key));
+				const { id, startedAt, result } = await receipt(ref);
 				const cleared = (await records.get(clearKey(id))).status === "succeeded";
 				if (!cleared) known.add(id);
 				return {
 					id,
-					operationId: key.operationId,
-					startedAt: Number(match[2]),
+					operationId: ref.operationId,
+					startedAt,
 					status: terminal(result.status),
 					cleared,
 					...(result.output && { endedAt: Number(result.output) }),

@@ -15,6 +15,7 @@ import {
 import { controls, inspectInbox, owner } from "./admission.js";
 import { isRound } from "./children/contracts.js";
 import { historyKind, selectedTurnTip } from "./history-tree.js";
+import { hash, object, receiptIdentity } from "./operation.js";
 import type { DurableSession } from "./session.js";
 import { checkBranchPath, OwnershipConflictError, pathIdentity } from "./storage/lease.js";
 
@@ -24,13 +25,49 @@ export interface DurableForkDirectory {
 	resolve(sessionId: string, path: string): { familyId: string; familyPath: string } | undefined;
 }
 
+// 物理 Entry 不随改树、压缩或面板清除消失。按倒序首行固定水位，不能在可重试事务里等待 Host。
+async function verifyAcceptances({ root, binding }: DurableSession) {
+	const host = binding.operations;
+	const tools = host?.tools.filter((tool) => tool.acceptanceOnly);
+	if (!host || !tools?.length) return;
+	let tail: EntryId | undefined;
+	let cursor: Cursor | undefined;
+	do {
+		const page = await root.entries({ order: "descending" }, 64, cursor, ctx);
+		tail ??= page.items[0]?.id;
+		for (const entry of page.items) {
+			const message = entry.model?.[0];
+			if (message?.role !== "toolResult" || message.isError) continue;
+			const tool = tools.find((t) => t.name === message.toolName);
+			if (!tool) continue;
+			const details = message.details;
+			if (
+				entry.conversationId !== root.id ||
+				!entry.byTaskId ||
+				!object(details) ||
+				details.status !== "succeeded" ||
+				typeof details.digest !== "string" ||
+				details.resource !== hash(tool.target)
+			)
+				throw new Error("Unverified Durable acceptance");
+			const key = receiptIdentity(binding, entry.byTaskId, message.toolCallId, tool.target, details.digest);
+			if (details.taskId !== key.taskId || details.operationId !== key.operationId || !(await host.isSettled?.(key)))
+				throw new Error("Durable operation outcome unconfirmed");
+		}
+		cursor = page.next;
+	} while (cursor);
+	return { tail };
+}
+
 export async function forkSession(session: DurableSession, entryId: string) {
 	const { root, binding, forks } = session;
 	session.assertOpen();
 	if (!forks || root.id !== ROOT_CONVERSATION_ID) throw new Error("Unsupported isolated Durable operation: fork");
 	await session.participants?.flush();
+	const checked = await verifyAcceptances(session);
 	return root.commit(async (tx) => {
 		const tail = await tx.latestEntryId(root.id);
+		if (checked && checked.tail !== tail) throw new Error("Durable history changed during fork");
 		session.assertOpen();
 		const { live, state, inbox } = await inspectInbox(tx, root.id);
 		if (

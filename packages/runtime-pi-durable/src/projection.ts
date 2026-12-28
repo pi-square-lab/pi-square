@@ -347,7 +347,19 @@ export class Projection {
 				const id = this.expected.shift()!;
 				const result = this.results.get(id)!;
 				this.results.delete(id);
-				this.appendMessage(result, message(result.model![0]), events);
+				const value = message(result.model![0]);
+				// 受理票据属于原支，继承的历史不能用来恢复或控制父支任务。
+				if (
+					result.conversationId !== this.selected &&
+					value.role === "toolResult" &&
+					value.details &&
+					typeof value.details === "object" &&
+					"operationId" in value.details &&
+					"taskId" in value.details
+				) {
+					const { details: _receipt, ...history } = value;
+					this.appendMessage(result, history, events);
+				} else this.appendMessage(result, value, events);
 			}
 			return;
 		}

@@ -351,7 +351,7 @@ const descriptor = z
 			(!d.workspaceEdit || !!d.workspaceDigest) &&
 			(!d.workspaceDigest || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.productDigest || !!d.codingDigest) &&
-			(!d.productForks || (!!d.productDigest && !d.workspaceCommand)) &&
+			(!d.productForks || !!d.productDigest) &&
 			(!d.codingDigest || !!d.projectFamilies) &&
 			(!d.projectFamilies || (!!d.desktopText && !d.remoteTarget && !d.contentTarget && !d.mcpTarget)) &&
 			(!d.imTarget ||
@@ -675,7 +675,7 @@ export function textBinding(
 		autoCompaction: options.autoCompaction,
 		codingDigest: codingInstructions && digest(codingInstructions),
 		productDigest: productContext && workerPayload ? digest(workerPayload) : undefined,
-		productForks: productContext && !productContext.manualChildren && !workspace?.command ? true : undefined,
+		productForks: productContext && !productContext.manualChildren ? true : undefined,
 		additionalModels,
 		workspaceDigest,
 		workspaceEdit: workspace?.edit,
@@ -873,7 +873,7 @@ export function textModel(
 function project(d: z.infer<typeof descriptor>) {
 	const { cwd, subject, revision, agentId, families, directory } = d;
 	const scope = { cwd, subject, revision, agentId, family: families[0] };
-	const projectForks = !!d.projectFamilies && (!d.productDigest || !!d.productForks) && !d.workspaceCommand;
+	const projectForks = !!d.projectFamilies && (!d.productDigest || !!d.productForks);
 	const storageFamily = (id: string) => projectBranch(scope, id, d.codingDigest)?.familyId ?? id;
 	const model = {
 		...textModel(d.provider, d.modelId, d.contextWindow, d.maxTokens, d.completionApi, d.reasoning),

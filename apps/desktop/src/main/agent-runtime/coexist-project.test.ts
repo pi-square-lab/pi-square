@@ -1568,24 +1568,23 @@ it("按需工具族仍有会话时不能把缺失的操作收据当作首次开�
 	expect(calls).toHaveLength(1);
 }, 30000);
 
-it.runIf(process.platform === "win32")(
-	"后台命令经原窗口逐次审批，仅原分支手动查看，切支与冷重开不泄露或重发",
-	async () => {
-		const { open, tools, calls, resourcesPath } = await projectWindow("files", "background-command");
-		const heldTicket = join(resourcesPath, "held-ticket");
-		const helper = join(resourcesPath, "tengen-windows-sandbox-host.exe");
-		for (const file of [
-			helper,
-			join(resourcesPath, "tengen-windows-sandbox-setup.exe"),
-			join(resourcesPath, "tengen-command-runner.exe"),
-		])
-			await writeFile(file, "mock");
-		// 只在本次复制的 Host 入口替代平台 spawn；不能把测试命令传给用户 Shell。
-		const dir = join(resourcesPath, "coding-agent", "dist");
-		await rename(join(dir, "text-host.mjs"), join(dir, "original-host.mjs"));
-		await writeFile(
-			join(dir, "text-host.mjs"),
-			`
+async function commandWindow(label: string, background: boolean) {
+	const project = await projectWindow("files", label);
+	const { resourcesPath } = project;
+	const heldTicket = join(resourcesPath, "held-ticket");
+	const helper = join(resourcesPath, "tengen-windows-sandbox-host.exe");
+	for (const file of [
+		helper,
+		join(resourcesPath, "tengen-windows-sandbox-setup.exe"),
+		join(resourcesPath, "tengen-command-runner.exe"),
+	])
+		await writeFile(file, "mock");
+	// 只在本次复制的 Host 入口替代平台 spawn；不能把测试命令传给用户 Shell。
+	const dir = join(resourcesPath, "coding-agent", "dist");
+	await rename(join(dir, "text-host.mjs"), join(dir, "original-host.mjs"));
+	await writeFile(
+		join(dir, "text-host.mjs"),
+		`
 		import cp from 'node:child_process';
 		import {syncBuiltinESMExports} from 'node:module';
 		import {EventEmitter} from 'node:events';
@@ -1615,13 +1614,89 @@ it.runIf(process.platform === "win32")(
 			if(frame.startsWith('@') && frame.includes('operation.cancel') && held){const deliver=held;held=undefined;deliver();}
 		});
 	`,
+	);
+	const events: string[] = [];
+	external.command = { consent: true, helper, events, background, approve: false };
+	external.productContext = 0;
+	onTestFinished(() => {
+		external.productContext = 1;
+	});
+	return { ...project, events, command: external.command };
+}
+
+it.runIf(process.platform === "win32").each([false, true])(
+	"命令会话分叉按原范围逐次审批，后台选项 %s 不继承任务",
+	async (background) => {
+		const { open, tools, calls, command, events, cwd } = await commandWindow(
+			`command-fork-${background}`,
+			background,
 		);
-		const events: string[] = [];
-		external.command = { consent: true, helper, events, background: true, approve: false };
-		external.productContext = 0;
-		onTestFinished(() => {
-			external.productContext = 1;
-		});
+		const first = await open();
+		const { runtime, sessionId: id, service } = first;
+		const name = background ? "start_project_command" : "run_project_command";
+		const dispatch = () => tools.set(calls.length + 1, { name, input: { command: "synthetic", timeout: 12 } });
+		command.approve = true;
+		dispatch();
+		await first.send(input("parent-command"));
+		const row = runtime.getFullHistory(id)[0];
+		if (row.type !== "message" || !row.entryId) throw new Error("Missing parent command");
+		const jobs = (owner: string) =>
+			runtime.invokeSessionExtension(owner, CODING_AGENT_BACKGROUND_TASKS_READ, undefined);
+		if (background) await expect.poll(async () => (await jobs(id))[0]?.status).toBe("completed");
+		const parentTask = background ? (await jobs(id))[0] : undefined;
+		expect(first.forkDisabled).toBeUndefined();
+		const { path } = await runtime.forkSession(id, row.entryId);
+		const switchTo = (sessionPath: string) =>
+			service.createSession({ ...first.config, sessionPath }, "conversation", "interactive", undefined, (owner) =>
+				runtime.disposeSession(owner),
+			);
+		const child = await switchTo(path);
+		expect(child.forkDisabled).toBe(true);
+		if (parentTask) {
+			expect(await jobs(child.sessionId)).toEqual([]);
+			expect(
+				await runtime.invokeSessionExtension(child.sessionId, CODING_AGENT_BACKGROUND_TASK_OUTPUT, {
+					taskId: parentTask.id,
+				}),
+			).toBeUndefined();
+		}
+		const send = (text: string) => service.promptInteractiveSession(child.sessionId, input(text), cwd);
+		command.approve = false;
+		dispatch();
+		await send("child-deny");
+		expect(calls.at(-1)).toContain("failed");
+		command.approve = true;
+		dispatch();
+		await send("child-allow");
+		if (background) {
+			await expect.poll(async () => (await jobs(child.sessionId))[0]?.status).toBe("completed");
+			expect(await jobs(child.sessionId)).toHaveLength(1);
+			expect((await jobs(child.sessionId))[0].id).not.toBe(parentTask?.id);
+			expect(JSON.stringify(calls)).not.toContain("private-stdout");
+		} else expect(calls.at(-1)).toContain("private-stdout");
+		await switchTo(first.sessionPath);
+		if (parentTask) expect(await jobs(id)).toMatchObject([{ id: parentTask.id }]);
+		await runtime.close();
+		const cold = await open(path);
+		await cold.send(input("child-allow"));
+		expect(calls).toHaveLength(6);
+		if (background)
+			expect(
+				await cold.runtime.invokeSessionExtension(child.sessionId, CODING_AGENT_BACKGROUND_TASKS_READ, undefined),
+			).toMatchObject([{ status: "completed" }]);
+		expect(
+			events.filter((e) =>
+				e.includes(background ? "runtime.workspaceBackgroundApproval" : "runtime.workspaceCommandApproval"),
+			),
+		).toHaveLength(3);
+	},
+	45000,
+);
+
+it.runIf(process.platform === "win32")(
+	"后台命令经原窗口逐次审批，仅原分支手动查看，切支与冷重开不泄露或重发",
+	async () => {
+		const { open, tools, calls, resourcesPath, events, command } = await commandWindow("background-command", true);
 		const first = await open();
 		const { runtime, sessionId: id } = first;
 		const read = () => runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_READ, undefined);
@@ -1638,7 +1713,7 @@ it.runIf(process.platform === "win32")(
 		await first.send(input("deny"));
 		expect(await read()).toEqual([]);
 		expect(events.at(-1)).toContain("runtime.workspaceBackgroundApproval");
-		external.command.approve = true;
+		command.approve = true;
 		dispatch();
 		const request = input("approve");
 		await first.send(request);
@@ -1658,6 +1733,7 @@ it.runIf(process.platform === "win32")(
 		expect(await output(task.id)).toBeUndefined();
 		await runtime.switchBranch(id, row.entryId);
 		expect(await output(task.id)).toBe("private-stdout");
+		const existing = await runtime.forkSession(id, row.entryId);
 		expect(await runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED, undefined)).toBe(1);
 		expect(await output(task.id)).toBeUndefined();
 		expect(calls).toHaveLength(4);
@@ -1665,10 +1741,22 @@ it.runIf(process.platform === "win32")(
 		await first.send(input("hold"));
 		const [running] = await read();
 		expect(running.status).toBe("running");
+		await expect(runtime.forkSession(id, row.entryId)).rejects.toThrow();
+		await expect(
+			first.service.createSession(
+				{ ...first.config, sessionPath: existing.path },
+				"conversation",
+				"interactive",
+				undefined,
+				(owner) => runtime.disposeSession(owner),
+			),
+		).rejects.toMatchObject({ code: "SESSION_BUSY" });
+		expect((await read())[0].status).toBe("running");
 		expect(await runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASK_KILL, { taskId: running.id })).toBe(
 			true,
 		);
 		expect((await read())[0]).toMatchObject({ status: "unconfirmed", command: "hold" });
+		await expect(runtime.forkSession(id, row.entryId)).rejects.toThrow();
 		dispatch();
 		await first.send(input("keep"));
 		await expect.poll(async () => (await read())[1]?.status).toBe("completed");
@@ -1707,6 +1795,9 @@ it.runIf(process.platform === "win32")(
 		expect((await next.send(input("continue-after-receipt"))).status).toBe("completed");
 		expect(calls).toHaveLength(10);
 		expect(events.filter((event) => event.includes("runtime.workspaceBackgroundApproval"))).toHaveLength(5);
+		await next.runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED, undefined);
+		expect(await next.runtime.invokeSessionExtension(id, CODING_AGENT_BACKGROUND_TASKS_READ, undefined)).toEqual([]);
+		await expect(next.runtime.forkSession(id, row.entryId)).rejects.toThrow();
 		expect(JSON.stringify(calls)).not.toContain("private-stdout");
 	},
 	40000,

@@ -422,6 +422,65 @@ it("子支不能沿用父支操作端口，也不能拿父支已结算任务解�
 	expect(calls).toHaveLength(2);
 });
 
+it("分叉必须核实原支全部受理记录，不能靠删除消息或在核账期间追加提交绕过", async () => {
+	let issued!: OperationKey;
+	let settled = false;
+	let change: (() => Promise<void>) | undefined;
+	const run = await create(
+		(n) => (n === 2 ? answer("job", "render") : answer("done")),
+		() => ({ tools: new Map([[render.name, render]]) }),
+		{
+			historyTree: true,
+			operations: {
+				subject: "user",
+				sessionId,
+				tools: [
+					{
+						name: render.name,
+						description: render.description,
+						target: "job",
+						parameters: render.inputSchema,
+						acceptanceOnly: true,
+					},
+				],
+				async start(key) {
+					issued = key;
+					return { operationId: key.operationId, status: "succeeded", output: "ticket" };
+				},
+				async get() {
+					throw new Error("Unexpected replay");
+				},
+				async cancel() {
+					throw new Error("Unexpected cancellation");
+				},
+				async isSettled(key: OperationKey) {
+					expect(key).toEqual(issued);
+					await change?.();
+					return settled;
+				},
+			},
+		},
+	);
+	const { session, host } = run;
+	await session.prompt("before");
+	const origin = session.readDocument().entries[0].id;
+	await session.prompt("launch");
+	const job = session.readDocument().entries[2].id;
+	await session.navigateForEdit(job);
+	await session.deleteMessage(job);
+	// 把操作推到第二页，不能只取最新一批或只查当前可见树。
+	for (let i = 0; i < 65; i++) await host.renameSessionById(sessionId, `name-${i}`);
+	expect(JSON.stringify(session.readMessages())).not.toContain("ticket");
+	const fork = () => host.forkSession(sessionId, origin);
+	await expect(fork()).rejects.toThrow(/unconfirmed/i);
+	settled = true;
+	change = () => host.renameSessionById(sessionId, "changed");
+	await expect(fork()).rejects.toThrow(/changed/i);
+	change = undefined;
+	expect((await fork()).text).toBe("before");
+	expect(run.calls).toHaveLength(3);
+});
+
 it("受理票据送达前中止只允许凭原键对账，不写成功历史也不重发", async () => {
 	let issued!: OperationKey;
 	let accept!: () => void;
@@ -433,6 +492,7 @@ it("受理票据送达前中止只允许凭原键对账，不写成功历史也�
 		started = resolve;
 	});
 	let count = 0;
+	let settled = false;
 	const result = () => ({ operationId: issued.operationId, status: "succeeded", output: "accepted" });
 	const run = await create(
 		() => answer("call", "render"),
@@ -459,6 +519,10 @@ it("受理票据送达前中止只允许凭原键对账，不写成功历史也�
 				async get() {
 					return result();
 				},
+				async isSettled(key) {
+					expect(key).toEqual(issued);
+					return settled;
+				},
 				async cancel() {
 					accept();
 					return result();
@@ -477,6 +541,9 @@ it("受理票据送达前中止只允许凭原键对账，不写成功历史也�
 	});
 	await expect(run.session.prompt({ text: "another" })).rejects.toThrow(/operation_unconfirmed/);
 	const before = run.session.readHistory();
+	await expect(run.control.reconcile(receipt)).rejects.toThrow(/unconfirmed/i);
+	await expect(run.control.reconcile()).resolves.toEqual(receipt);
+	settled = true;
 	await run.control.reconcile(receipt);
 	expect(run.session.readHistory()).toEqual(before);
 	expect(await run.control.reconcile()).toBeUndefined();

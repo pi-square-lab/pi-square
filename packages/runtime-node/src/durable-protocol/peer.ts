@@ -349,6 +349,7 @@ export function createDurablePeer(options: DurablePeerOptions) {
 				"tools.acquire",
 				"command.output",
 				"command.inspect",
+				"command.settled",
 				"tools.frame",
 				"tools.project",
 				"tools.invoke",

@@ -201,7 +201,7 @@
 		"workspaceCommands": "另行授权沙盒命令",
 		"commandUnavailable": "当前无法确认 Windows 沙盒已就绪。未启用命令。",
 		"projectToolCancelled": "上次工具调用已取消。要继续会话吗？",
-		"workspaceCommandScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n继续将检查 Windows 沙盒，初始化可能需要管理员权限并更改本机防火墙设置。仅在获准的隔离测试环境使用。\n\n除文件读写和编辑外，允许模型请求运行前台 PowerShell 命令。命令可修改或删除项目内容，不受单文件编辑限制。禁止联网，每次执行前均需批准。\n\n另选后台运行后，每次最多 45 秒，停止对话轮次不停止已受理的后台命令。关闭会话时中止，完成只更新后台任务面板，输出仅供本次打开时手动查看。",
+		"workspaceCommandScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n继续将检查 Windows 沙盒，初始化可能需要管理员权限并更改本机防火墙设置。仅在获准的隔离测试环境使用。\n\n除文件读写和编辑外，允许模型请求运行前台 PowerShell 命令。命令可修改或删除项目内容，不受单文件编辑限制。禁止联网，每次执行前均需批准。\n\n另选后台运行后，每次最多 45 秒，停止对话轮次不停止已受理的后台命令。关闭会话时中止，完成只更新后台任务面板，输出仅供本次打开时手动查看。\n\n分叉后仍可在同一项目内请求命令，每次都需重新批准。子支不接管后台任务或其输出。后台命令运行中或结果未确认时不能分叉。",
 		"workspaceBackgroundOptIn": "另允许后台命令请求（每次单独批准）",
 		"workspaceBackgroundApproval": "目录：{{cwd}}\n后台 Windows PowerShell（最多 {{timeout}} 秒）：\n{{command}}\n\n可修改或删除项目内容。停止回复不会停止后台命令，关闭会话时中止。最多 16 KiB 的输出仅供你在后台任务面板查看，不发给模型。中止不会撤销已产生的变更。",
 		"workspaceBackgroundCompleted": "上次回复已中断，后台命令已完成。要继续会话吗？",

@@ -592,6 +592,14 @@ export function createManagedDesktopProject(
 			return {
 				...group,
 				backend: background ? background.wrap(backend, group) : backend,
+				activeFamilies: background
+					? () =>
+							group.activeFamilies().map((family) => ({
+								...family,
+								canHandoff: () =>
+									family.canHandoff() && background.canHandoff(group.hostConnection(family.activeId)),
+							}))
+					: group.activeFamilies,
 				async resolveApproval(item, allowed, epoch, family) {
 					if ((mcp || desktopText?.workspace || dynamic) && desktopText && allowed) {
 						try {

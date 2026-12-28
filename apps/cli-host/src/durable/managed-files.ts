@@ -324,6 +324,7 @@ export function managedFiles(
 					"operation.start": ({ input, ...key }) => endpoint(key).start(key, input),
 					"operation.get": (key, ctx) => endpoint(key).get(key, ctx.signal),
 					"operation.cancel": (key) => endpoint(key).cancel(key),
+					...(tasks && { "command.settled": tasks.settled }),
 				},
 				async close() {
 					intercepted?.close();

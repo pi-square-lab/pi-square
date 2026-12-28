@@ -274,6 +274,11 @@ export function createManagedWorker(
 									.request("operation.start", { ...key, input }, { deadline: Date.now() + 180000 })
 									.then(receipt),
 							get: (key) => host.request("operation.get", key).then(receipt),
+							isSettled: text?.workspaceBackground
+								? async ({ operationId, taskId, callId, digest, target }) =>
+										target === tools.get(backgroundCommandTool)?.target &&
+										(await host.request("command.settled", { operationId, taskId, callId, digest })).accepted
+								: undefined,
 							cancel: (key) => host.request("operation.cancel", key),
 							wait:
 								text?.contentTarget || text?.remoteTarget

@@ -39,6 +39,8 @@ export interface DurableOperations {
 	}[];
 	start(key: Key, input: JsonValue): Promise<Receipt>;
 	get(key: Key): Promise<Receipt>;
+	/** 仅验证受理型操作的物理终态；不能用受理成功代替。 */
+	isSettled?(key: Key): Promise<boolean>;
 	cancel(key: Key): Promise<Receipt>;
 	/** 通知不能替代原结果，唤醒后必须查询。 */
 	wait?(key: Key, signal: AbortSignal): Promise<void>;
@@ -100,10 +102,19 @@ export function hash(data: string) {
 	return createHash("sha256").update(data).digest("hex");
 }
 export function identity(binding: DurableHostBinding, task: TaskId, callId: string, target: string, input: JsonValue) {
+	return receiptIdentity(binding, task, callId, target, hash(canonical(input)));
+}
+export function receiptIdentity(
+	binding: DurableHostBinding,
+	task: TaskId,
+	callId: string,
+	target: string,
+	digest: string,
+) {
 	const { sessionId, agentId, revision, operations } = binding;
 	const taskId = String(task);
 	const operationId = hash(JSON.stringify([sessionId, agentId, operations?.subject, revision, taskId, callId]));
-	return { operationId, taskId, callId, target, digest: hash(canonical(input)) };
+	return { operationId, taskId, callId, target, digest };
 }
 export function terminal(key: Key, result: Receipt) {
 	return (
