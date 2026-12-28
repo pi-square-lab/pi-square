@@ -94,7 +94,7 @@ done
 
 ### Desktop 共存版项目窗口
 
-本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份；另行启用项目上下文的新会话分别使用支持计划权限的 `p3-`、`p3c-`，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。仅插件项目另行勾选后才有 `productContext.pluginEffects`。每次组帧从 Main 读取指令块与隐藏工具，Host 依据独立快照重编译提示并拒绝隐藏工具执行；不提供 argv 自签入口。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
+本机普通、工作区和逐轮工具项目按需分配 `p2-` 工作模式或 `p2c-` 编程模式身份；另行启用项目上下文的新会话分别使用支持计划权限的 `p3-`、`p3c-`，均使用版本化历史树。后者还绑定已授权编程指令的摘要；原固定和 `p1-` 身份不升级。`desktopDynamic` 只允许窗口在插件或 MCP 中选择一个来源，每轮领取目录，每次操作另行批准；不将原 handler、MCP client 或凭据交给 Worker。支持历史树的受管项目按 Main 领取时的桌面设置决定是否按需加载；开启时 Host 和 Worker 分别从可见声明生成只按来源类型分组的索引。搜索不取得调用权限，仅在本轮下一帧提供已加载工具的参数格式。仅插件项目另行勾选后才有 `productContext.pluginEffects`。每次组帧从 Main 读取指令块与隐藏工具，Host 依据独立快照重编译提示并拒绝隐藏工具执行；不提供 argv 自签入口。`desktopWorkspace` 中的 `command` 与 `commandTempRoot` 仅传给独立 Host，不能从文件能力推断。命令要求 Windows 真实隔离平台和逐次 S1 许可；缺少证明拒绝运行。当前边界与回退见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 
 勾选独立的 `desktopWorkspace.command.background` 后，另提供 `start_project_command`。Host 持有一次性 S1 前台执行，每次挂接最多一项在运行、32 项未清理任务。工具只返回受理票据，后台结果不会注入模型；关闭即请求中止，重开只按原键查状态。完整输出不落盘，最多 16 KiB 尾部仅在原挂接供本机用户手动查看。
 

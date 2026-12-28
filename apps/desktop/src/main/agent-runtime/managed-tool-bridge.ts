@@ -71,6 +71,7 @@ export function managedToolBridge(options: {
 	models: readonly CliTextOptions["model"][];
 	confirm: ConfirmOperation;
 	allowMessages(family: string): boolean;
+	loadOnDemand(family: string): boolean;
 	committed?(family: string, connection: AbortSignal, turnId: string): Promise<readonly CommittedTool[]>;
 	verify(): void;
 	resolve(family: string): DurableProcessScope | undefined;
@@ -124,6 +125,8 @@ export function managedToolBridge(options: {
 				throw new Error("Invalid tool lease");
 			const signal = AbortSignal.any([connection, page, options.signal]);
 			if (!resources) throw new Error("Missing project tool owner");
+			// 在异步领取目录前固定本轮策略；设置改动只影响下一轮。
+			const progressive = options.loadOnDemand(family);
 			if (source === "mcp") mcp ??= resources.acquireMcp();
 			const approved = new Map<string, DurableApproval>();
 			const names: string[] = [];
@@ -209,7 +212,10 @@ export function managedToolBridge(options: {
 			turns.set(family, active);
 			signal.addEventListener("abort", release, { once: true });
 			names.push(...lease.tools.map((t) => t.name));
-			return { tools: lease.tools.map((t) => ({ ...t, parameters: t.parameters as Record<string, DurableJson> })) };
+			return {
+				tools: lease.tools.map((t) => ({ ...t, parameters: t.parameters as Record<string, DurableJson> })),
+				...(progressive && lease.tools.length > 0 && { progressive: true as const }),
+			};
 		},
 		async "tools.project"({ turnId, revision, modelKey }, context) {
 			const active = current(context);

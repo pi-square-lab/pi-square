@@ -1702,9 +1702,75 @@ async function connectProjectMcp(cwd: string) {
 	return remote;
 }
 
+function useFullToolCatalog() {
+	updateAgentSettingsDocument((settings) => {
+		settings.tools = { loadOnDemand: false };
+	});
+	onTestFinished(() => {
+		updateAgentSettingsDocument((settings) => {
+			delete settings.tools;
+		});
+	});
+}
+
+it("逐轮 MCP 搜索后才加载参数，设置下一轮生效，重开不沿用搜索和审批", async () => {
+	const { open, calls, tools, approvals, cwd } = await projectWindow("mcp", "deferred-mcp");
+	const remote = await connectProjectMcp(cwd);
+	const name = "mcp_docs_lookup";
+	const lookup = { name, input: { query: "approved" } };
+	const search = { name: "tool_search", input: { query: `select:${name}` } };
+	const names = (i: number) => JSON.parse(calls[i]).tools.map((tool: { name: string }) => tool.name);
+	const first = await open();
+	tools.set(1, lookup);
+	await first.send(input("not loaded"));
+	expect(names(0)).toEqual(["tool_search"]);
+	expect(calls[0]).toContain("## MCP\\n");
+	expect(calls[0]).not.toContain("## MCP docs");
+	expect(calls[1]).toContain("tool_not_loaded");
+	expect(approvals).toEqual([]);
+	expect(remote.requests).toEqual([]);
+	tools.set(3, search).set(4, lookup);
+	onTestFinished(() => {
+		updateAgentSettingsDocument((settings) => {
+			delete settings.tools;
+		});
+	});
+	external.beforeOperation = async () => {
+		updateAgentSettingsDocument((settings) => {
+			settings.tools = { loadOnDemand: false };
+		});
+	};
+	const request = input("lookup");
+	await first.send(request);
+	external.beforeOperation = undefined;
+	expect(names(2)).toEqual(["tool_search"]);
+	expect(names(3)).toContain(name);
+	expect(names(3)).not.toContain("mcp_docs_unselected");
+	expect(names(4)).toContain("tool_search");
+	expect(calls[4]).toContain("verified:approved");
+	expect(approvals).toHaveLength(1);
+	expect(approvals[0]).toContain("docs");
+	await first.send(input("full"));
+	expect(names(5).sort()).toEqual([name, "mcp_docs_unselected"]);
+	await first.runtime.close();
+	updateAgentSettingsDocument((settings) => {
+		settings.tools = { loadOnDemand: true };
+	});
+	const second = await open(first.sessionPath);
+	await second.send(request);
+	expect(calls).toHaveLength(6);
+	tools.set(7, search).set(8, lookup);
+	await second.send(input("deny"));
+	expect(names(6)).toEqual(["tool_search"]);
+	expect(names(7)).toContain(name);
+	expect(approvals).toHaveLength(2);
+	expect(remote.requests).toHaveLength(1);
+}, 45000);
+
 it.each(["审批中", "已派发"])(
 	"逐轮 MCP %s停止，不把迟到批准或网络取消当作执行成功",
 	async (stage) => {
+		useFullToolCatalog();
 		const { open, tools, calls, cwd } = await projectWindow("mcp", stage);
 		const remote = await connectProjectMcp(cwd);
 		const pendingApproval = stage === "审批中";
@@ -2295,6 +2361,7 @@ it("项目任务清单经原工具更新和观察，跨进程重开后可清除"
 }, 30000);
 
 it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢复自己的工具并追加本轮指令", async () => {
+	useFullToolCatalog();
 	const { open, calls, approvals, tools } = await projectWindow("plugin", "effects");
 	const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
 	const source = getDesktopCodingAgentPluginRuntimeSource();
@@ -2383,6 +2450,7 @@ it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢�
 }, 45000);
 
 it("插件声明需要会话文本时仅在独立授权和本次批准后获得活动支线", async () => {
+	useFullToolCatalog();
 	const { open, tools, calls, approvals } = await projectWindow("plugin", "plugin-context");
 	const { getDesktopCodingAgentPluginRuntimeSource } = await import("../plugins/plugin-runtime-service.js");
 	const source = getDesktopCodingAgentPluginRuntimeSource();
@@ -2490,6 +2558,7 @@ it("插件声明需要会话文本时仅在独立授权和本次批准后获得�
 
 for (const mode of ["plugin", "mcp"] as const) {
 	it(`项目窗口逐轮领取 ${mode} 工具，重开不重发，下一次拒绝不沿用批准`, async () => {
+		useFullToolCatalog();
 		const { open, tools, calls, approvals, cwd, resourcesPath } = await projectWindow(mode);
 		const skill = join(cwd, CONFIG_DIR_NAME, "skills", "lookup");
 		await mkdir(skill, { recursive: true });

@@ -1,10 +1,11 @@
+import { Value } from "@sinclair/typebox/value";
 import type { ModelCallFrameComposer, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { partitionToolSurface } from "../../tool-policy/disclosure/partition.js";
 import { resolveSkillActivation, type SkillActivationInput } from "../../tool-policy/disclosure/skill-activation.js";
 import { compareIndexOrder, renderToolIndex } from "../../tool-policy/disclosure/tool-index.js";
 import { TOOL_SEARCH_TOOL_NAME } from "../../tool-policy/disclosure/tool-search-name.js";
 import { ToolActivationSequence } from "./activation-ledger.js";
-import { createToolSearchTool } from "./tool-search-tool.js";
+import { createToolSearchTool, resolveToolSearch, toolSearchSchema } from "./tool-search-tool.js";
 import { createUnlistedToolStub } from "./unlisted-tool-stub.js";
 
 const builtin = () => ({ kind: "builtin" as const });
@@ -31,23 +32,7 @@ export function createTurnToolDisclosure(
 			return [name, JSON.stringify([tool.description, tool.inputSchema])];
 		}),
 	);
-	const ledger = new ToolActivationSequence();
-	function partition(tools: ReadonlyMap<string, RuntimeToolDefinition>) {
-		return partitionToolSurface({
-			mode: "progressive",
-			eligible: tools,
-			originOf: builtin,
-			ledger,
-			createToolSearch: (index) =>
-				createToolSearchTool({
-					index,
-					lifetime: "turn",
-					isKnownTool: (name) => catalog.has(name),
-					activate: (names) => ledger.append(names),
-				}),
-			createStub: (tool) => createUnlistedToolStub(tool, (name) => ledger.append([name])),
-		});
-	}
+	const { ledger, partition } = turnPartition(builtin);
 	const { listed, index } = partition(catalog);
 	const search = listed.get(TOOL_SEARCH_TOOL_NAME);
 	if (
@@ -75,4 +60,53 @@ export function createTurnToolDisclosure(
 		},
 	};
 	return { instructions, composer, search };
+}
+
+/** A managed turn can narrow its fixed catalog, never load a tool hidden by the current plugin frame. */
+export function createManagedToolDisclosure(
+	eligible: ReadonlyMap<string, RuntimeToolDefinition>,
+	source: "plugin" | "mcp",
+) {
+	const catalog = new Map(eligible);
+	if (!catalog.size || catalog.has(TOOL_SEARCH_TOOL_NAME)) throw new Error("Invalid managed tool catalog");
+	const { ledger, partition } = turnPartition(() => ({ kind: "managed", source }));
+	function project(hidden: readonly string[] = []) {
+		const visible = new Map(catalog);
+		for (const name of hidden) if (!visible.delete(name)) throw new Error("Unknown hidden tool");
+		const { listed, index } = partition(visible);
+		return {
+			instructions: renderToolIndex(index),
+			listed,
+			search: listed.get(TOOL_SEARCH_TOOL_NAME),
+			// Host 仅复算可见上限，不执行工具，也不从 Worker 历史或结果文字中恢复权限。
+			observeSearch(input: unknown) {
+				if (!Value.Check(toolSearchSchema, input)) return;
+				ledger.append(resolveToolSearch(index, input).matches.map((entry) => entry.name));
+			},
+		};
+	}
+	const search = project().search;
+	if (!search) throw new Error("Missing managed tool search");
+	return { project, search };
+}
+
+function turnPartition(originOf: Parameters<typeof partitionToolSurface>[0]["originOf"]) {
+	const ledger = new ToolActivationSequence();
+	function partition(tools: ReadonlyMap<string, RuntimeToolDefinition>) {
+		return partitionToolSurface({
+			mode: "progressive",
+			eligible: tools,
+			originOf,
+			ledger,
+			createToolSearch: (index) =>
+				createToolSearchTool({
+					index,
+					lifetime: "turn",
+					isKnownTool: (name) => tools.has(name),
+					activate: (names) => ledger.append(names),
+				}),
+			createStub: (tool) => createUnlistedToolStub(tool, (name) => ledger.append([name])),
+		});
+	}
+	return { ledger, partition };
 }

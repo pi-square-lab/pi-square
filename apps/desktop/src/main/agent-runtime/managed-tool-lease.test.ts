@@ -468,6 +468,39 @@ function server() {
 	return { source, calls, replace: () => generation++, held: () => held };
 }
 
+it("插件不能占用 tool_search 或为其领取处理器", async () => {
+	const { options, handlers, tool } = project();
+	tool.name = "tool_search";
+	const lease = await open(options);
+	expect(lease.tools).toEqual([]);
+	expect(handlers.readLeaseDiagnostics().activeLeases).toBe(0);
+});
+
+it("MCP 的 tool_search 在领取连接前被排除，不影响同目录的其他工具", async () => {
+	const { options } = project();
+	const service = server();
+	const { tools } = await service.source.refresh();
+	const reserved = {
+		...tools[0],
+		tool: {
+			...tools[0].tool,
+			name: "tool_search",
+			bindForTurn(): never {
+				throw new Error("Reserved tool bound");
+			},
+		},
+	};
+	const lease = await open({
+		...options,
+		plugins: undefined,
+		mcp: { refresh: async () => ({ tools: [reserved, ...tools] }) },
+	});
+	expect(lease.tools.map((tool) => tool.name)).toEqual(["mcp_catalog_list"]);
+	expect(service.held()).toBe(1);
+	await lease.release();
+	expect(service.held()).toBe(0);
+});
+
 it("共用原资源池和 MCP Turn 连接，autoApprove 不免审批；失联不重发，换代不派发", async () => {
 	const { options, approvals } = project();
 	const service = server();

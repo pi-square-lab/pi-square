@@ -37,6 +37,7 @@ import { reviewerInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";
 import { attachmentPolicy, type projectImages } from "./project-attachments.js";
 import { bindProjectInteractions } from "./project-interactions.js";
+import { type ProjectToolSurface, projectToolSurface } from "./project-tool-surface.js";
 import {
 	automationIdentity,
 	inputTool,
@@ -69,7 +70,7 @@ type ProjectBinding = Pick<DurableHostBinding, "maxQueueBytes" | "attachControl"
 	workspace: boolean;
 	images?: ReturnType<typeof projectImages>;
 	dynamic?: true;
-	registerTools?(names: readonly string[], frame?: DurableReply<"tools.frame">): void;
+	registerTools?(surface?: ProjectToolSurface, frame?: DurableReply<"tools.frame">): void;
 };
 
 async function bindDynamicTools(
@@ -94,23 +95,23 @@ async function bindDynamicTools(
 			}
 		},
 	});
-	const { tools } = await host.request("tools.bind", request);
+	const catalog = await host.request("tools.bind", request);
+	const { tools } = catalog;
 	signal.throwIfAborted();
 	// 协议已校验来源和 JSON 结构。这里只创建本轮声明；实际执行必须有对应版本的物理操作路由。
-	const definitions = new Map<string, RuntimeToolDefinition>();
+	const surface = projectToolSurface(catalog);
 	const targets = new Map<string, string>();
 	const operationTools = tools.map(({ name, owner, version, description, parameters }) => {
 		if (
 			!name.trim() ||
 			name.trim() !== name ||
 			!owner.trim() ||
-			definitions.has(name) ||
+			targets.has(name) ||
 			isCodingAgentSessionExecutionToolName(name) ||
 			["subagent_master", "get_goal", "create_goal", "update_goal", "todo", "exit_plan_mode", ask].includes(name)
 		)
 			throw new Error("Invalid project tool declaration");
 		const target = `desktop:${version}`;
-		definitions.set(name, { name, label: name, description, inputSchema: parameters, execute: unavailable });
 		targets.set(name, target);
 		return { name, description, parameters, target };
 	});
@@ -118,11 +119,11 @@ async function bindDynamicTools(
 		id: "tool-names",
 		rollback() {
 			targets.clear();
-			registerTools?.([]);
+			registerTools?.();
 		},
 	});
-	registerTools?.([...definitions.keys()]);
-	return { definitions, targets, operationTools };
+	registerTools?.(surface);
+	return { ...surface, targets, operationTools };
 }
 
 /** 不向 Worker 交付本机工具、命令或模型凭据。每次物理调用仍经 Host 核对参数、权限和收据。 */
@@ -405,6 +406,7 @@ export function projectWorker(
 													call.toolName === "exit_plan_mode" ||
 													(files && call.toolName === inputTool(0))) &&
 												(turnTools.has(call.toolName) ||
+													call.toolName === bound?.disclosure?.search.name ||
 													controlTools.has(call.toolName) ||
 													(questions && call.toolName === ask) ||
 													(!!review && call.toolName === review.name && plan?.isPlanActive() === true)) &&
@@ -427,6 +429,7 @@ export function projectWorker(
 							modelBinding: lease.modelBinding,
 							catalog: [
 								...turnTools.values(),
+								...(bound?.disclosure ? [bound.disclosure.search] : []),
 								...controlTools.values(),
 								...(review ? reviewDeclaration : []),
 								...(questions ? questionDeclaration : []),
@@ -455,6 +458,7 @@ export function projectWorker(
 								...controls?.bindTurn(lease.snapshot),
 								modelCallFrameComposer: {
 									async compose(context) {
+										let hidden: readonly string[] = [];
 										if (bound && options.productContext?.pluginEffects) {
 											const effects = await host.request("tools.frame", {
 												turnId,
@@ -467,12 +471,20 @@ export function projectWorker(
 												if (!bound.targets.has(name)) throw new Error("Unbound plugin tool");
 												tools.delete(name);
 											}
-											options.registerTools?.([...bound.targets.keys()], effects);
+											hidden = effects.hidden;
+											options.registerTools?.(bound, effects);
 											const instructions = [
 												...context.frame.instructions,
 												...effects.blocks.map(({ id, content, priority }) => ({ id, content, priority })),
 											];
 											context = { ...context, frame: { ...context.frame, tools, instructions } };
+										}
+										const projection = bound?.disclosure?.project(hidden);
+										if (projection && bound) {
+											const tools = new Map(context.frame.tools);
+											for (const name of bound.targets.keys()) tools.delete(name);
+											for (const [name, tool] of projection.listed) tools.set(name, tool);
+											context = { ...context, frame: { ...context.frame, tools } };
 										}
 										if (plan?.isPlanActive() && context.frame.tools.has(manualChildTool.name)) {
 											const tools = new Map(context.frame.tools);
@@ -494,7 +506,7 @@ export function projectWorker(
 										// 保留原声明，不向物理端传递产品仅供模型使用的额外参数或本机执行函数。
 										const visible = new Map<string, RuntimeToolDefinition>();
 										for (const name of frame.tools.keys()) {
-											const original = turnTools.get(name);
+											const original = projection ? projection.listed.get(name) : turnTools.get(name);
 											if (original) visible.set(name, original);
 											else if (
 												controlTools.has(name) ||
@@ -503,7 +515,16 @@ export function projectWorker(
 											)
 												visible.set(name, frame.tools.get(name)!);
 										}
-										return { instructions: controls ? frame.instructions : modeInstructions, tools: visible };
+										const base = controls ? frame.instructions : modeInstructions;
+										return {
+											instructions: projection?.instructions
+												? [
+														...base,
+														{ id: "core.tool-index", priority: 250, content: projection.instructions },
+													]
+												: base,
+											tools: visible,
+										};
 									},
 								},
 								manualCompactionStrategy: undefined,

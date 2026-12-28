@@ -68,6 +68,8 @@ export function originLabel(origin: ToolOrigin): string {
 			return `plugin ${origin.pluginId}`;
 		case "mcp":
 			return `mcp ${origin.server}`;
+		case "managed":
+			return origin.source;
 		case "extension":
 			return "extension";
 		case "session":
@@ -95,6 +97,8 @@ function originHeading(origin: ToolOrigin): string {
 			return `Plugin ${origin.pluginId}`;
 		case "mcp":
 			return `MCP ${origin.server}`;
+		case "managed":
+			return origin.source === "plugin" ? "Plugin" : "MCP";
 		case "extension":
 			return "Extension";
 		case "session":
@@ -111,6 +115,8 @@ function originGroupKey(origin: ToolOrigin): string {
 			return "0";
 		case "session":
 			return "1";
+		case "managed":
+			return origin.source === "plugin" ? "3:" : "4:";
 		case "extension":
 			return "2";
 		case "plugin":

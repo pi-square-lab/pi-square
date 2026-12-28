@@ -5,11 +5,41 @@ import {
 	type CodingAgentToolDisclosureRuntimeOptions,
 } from "../../../src/features/tool-disclosure/index.js";
 import { buildSystemPrompt } from "../../../src/model-context/index.js";
-import { createTurnToolDisclosure, selectSkillTools } from "../../../src/public-api/model-context.js";
+import {
+	createManagedToolDisclosure,
+	createTurnToolDisclosure,
+	selectSkillTools,
+} from "../../../src/public-api/model-context.js";
 
 const SCOPE = { mode: "scope", scope: "cli" } as const;
 
 describe("progressive tool disclosure", () => {
+	it.each(["plugin", "mcp"] as const)(
+		"%s indexes use the current gate, not the contributor identity",
+		async (source) => {
+			const catalog = toolMap([tool("read"), tool("private_lookup")]);
+			const turn = createManagedToolDisclosure(catalog, source);
+			const before = turn.project(["private_lookup"]);
+			expect(before.instructions).toContain(source === "plugin" ? "## Plugin\n" : "## MCP\n");
+			expect(before.instructions).not.toContain("private_lookup");
+			const result = await before.search!.execute({
+				sessionId: "s",
+				turnId: "t",
+				toolCallId: "a",
+				signal: new AbortController().signal,
+				input: { query: "select:read,private_lookup" },
+			});
+			expect(result.details).toMatchObject({
+				activated: [{ name: "read", origin: { kind: "managed", source } }],
+				hidden: [],
+			});
+			expect([...before.listed.keys()]).toEqual(["tool_search"]);
+			expect(listedInSendOrder(turn.project().listed)).toEqual(["tool_search", "read"]);
+			expect(turn.project(["read", "private_lookup"]).listed.size).toBe(0);
+			expect(createManagedToolDisclosure(catalog, source).project().listed.size).toBe(1);
+			expect(() => turn.project(["other"])).toThrow();
+		},
+	);
 	it("a turn cannot add tools missing from its original or current frame", async () => {
 		const eligible = toolMap([tool("write_report"), tool("read_notes")]);
 		const names = selectSkillTools({ name: "review" }, "read_notes, write_report_extra", [...eligible.keys()]);

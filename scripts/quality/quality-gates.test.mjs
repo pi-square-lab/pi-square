@@ -1084,6 +1084,30 @@ describe("affected package selection", () => {
 		}
 	});
 
+	it("逐轮工具表同时验证独立制品、模型帧、桌面审批和插件原包", () => {
+		const source = "apps/cli-host/src/durable/project-tool-surface.ts";
+		const cli = ["test/node-runtime-bundle.test.ts", "test/project-tool-surface.test.ts"];
+		const desktop = [
+			"src/main/agent-runtime/coexist-project.test.ts",
+			"src/main/plugins/durable-plugin-runtime.test.ts",
+		];
+		expect(createChangedTestPlan([source])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{ key: "cli-host", directTests: cli, relatedSources: [] },
+				{ key: "desktop", directTests: desktop, relatedSources: [] },
+			],
+		});
+		for (const missing of [
+			...cli.map((test) => `apps/cli-host/${test}`),
+			...desktop.map((test) => `apps/desktop/${test}`),
+		]) {
+			expect(createImpactTestPlan([source], (path) => path !== missing).selectionErrors).toEqual([
+				`${source} has an invalid explicit test mapping`,
+			]);
+		}
+	});
+
 	it.each(["project-family", "project-forks", "workspace-edits", "managed-dynamic", "workspace-command"])(
 		"单改 %s 验证 CLI 独立制品和共存项目窗口",
 		(name) => {

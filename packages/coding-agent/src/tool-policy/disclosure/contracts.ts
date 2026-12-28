@@ -8,6 +8,7 @@ export type ToolOrigin =
 	| { readonly kind: "builtin" }
 	| { readonly kind: "session" }
 	| { readonly kind: "extension" }
+	| { readonly kind: "managed"; readonly source: "plugin" | "mcp" }
 	| { readonly kind: "plugin"; readonly pluginId: string }
 	| { readonly kind: "mcp"; readonly server: string };
 

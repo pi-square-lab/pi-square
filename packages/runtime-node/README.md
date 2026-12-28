@@ -125,7 +125,7 @@ Worker 通过 `child.authorize` 向 Host 申请；Host 通过 `child.confirm` �
 
 ### 按轮工具及隔离命令
 
-`tools.bind/release` 在 Worker 与 Host 间传递轮次声明和释放请求，`tools.acquire/retire/invoke/cancel` 在 Host 与控制端间传递目录、实际操作和停止意图。均不缓存业务回执，不接收自定义传输键。控制端须按原连接与活动租约复核，物理去重仍由 OperationHost 负责。共享 HTTP MCP 连接按单次调用传入 SDK `AbortSignal`，取消通知不是物理完成证明。
+`tools.bind/release` 在 Worker 与 Host 间传递轮次声明和释放请求，`tools.acquire/retire/invoke/cancel` 在 Host 与控制端间传递目录、实际操作和停止意图。`tools.acquire/bind` 的可选 `progressive: true` 只允许非空、同一来源类型的目录；缺省为完整声明。所有外部目录都保留 `tool_search` 给内部搜索，不得覆盖。均不缓存业务回执，不接收自定义传输键。控制端须按原连接与活动租约复核，物理去重仍由 OperationHost 负责。共享 HTTP MCP 连接按单次调用传入 SDK `AbortSignal`，取消通知不是物理完成证明。
 
 Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isolatedWindowsTempRoot`、明确的宿主程序与固定 PowerShell 解析器。仅内建隔离实现提供同名证明。每次创建单独临时根，禁网、禁止附加写根、后台和工具链探测，不继承用户配置；组状态用私有 `--codex-home`。`elevated` 可能触发管理员初始化，不得用普通模式或被动探测替代真实隔离验证。见[授权决策](../../docs/adr/durable-turn-authorization.md)。
 

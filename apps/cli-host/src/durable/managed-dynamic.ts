@@ -8,9 +8,18 @@ import {
 	operationDigest,
 } from "@tengen/runtime-node/durable";
 import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
-import type { textScope } from "./text-binding.js";
+import { type ProjectToolCatalog, type ProjectToolSurface, projectToolSurface } from "./project-tool-surface.js";
+import { projectMode, type textScope } from "./text-binding.js";
 
-type Catalog = DurableReply<"tools.acquire">["tools"];
+interface DynamicConnection extends HostConnection {
+	surface(): ProjectToolSurface | undefined;
+	frame(): DurableReply<"tools.frame"> | undefined;
+	offer(names: readonly string[]): void;
+}
+
+export function isDynamicConnection(connection: HostConnection | undefined): connection is DynamicConnection {
+	return !!connection && "surface" in connection;
+}
 
 export async function managedDynamic(binding: ReturnType<typeof textScope>, provision: boolean, effects = false) {
 	const { dynamic, scope, directory, families, model } = binding;
@@ -39,17 +48,21 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 	);
 	return {
 		approvals,
-		attach(
-			epoch: number,
-			control: DurablePeer,
-			session: DurableProcessScope,
-		): HostConnection & { names(): string[]; frame(): DurableReply<"tools.frame"> | undefined } {
-			type Bound = { turnId: string; modelKey: string; tools: Catalog; frame?: DurableReply<"tools.frame"> };
+		attach(epoch: number, control: DurablePeer, session: DurableProcessScope): DynamicConnection {
+			type Bound = {
+				turnId: string;
+				modelKey: string;
+				tools: ProjectToolCatalog["tools"];
+				frame?: DurableReply<"tools.frame">;
+				surface?: ProjectToolSurface;
+				offered?: Set<string>;
+			};
 			let current: Bound | undefined;
 			const selected = (target: string) =>
 				current?.tools.find(
 					(t) =>
 						`desktop:${t.version}` === target &&
+						(!current?.surface?.disclosure || current.offered?.has(t.name)) &&
 						(!effects || (current?.frame && !current.frame.hidden.includes(t.name))),
 				);
 			const operations = createOperationHost({
@@ -110,7 +123,10 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 				},
 			});
 			return {
-				names: () => current?.tools.map((t) => t.name) ?? [],
+				surface: () => current?.surface,
+				offer(names) {
+					if (current?.surface?.disclosure) current.offered = new Set(names);
+				},
 				frame: () => current?.frame,
 				handlers: {
 					async "tools.bind"(request) {
@@ -122,6 +138,9 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 							const result = await control.request("tools.acquire", request);
 							if (current !== active || result.tools.some((t) => t.source !== dynamic))
 								throw new Error("Retired tool turn");
+							if (result.progressive && !projectMode(binding, session.family)?.historyTree)
+								throw new Error("Unexpected tool disclosure");
+							active.surface = projectToolSurface(result);
 							active.tools = result.tools;
 							return result;
 						} catch (error) {
@@ -146,6 +165,7 @@ export async function managedDynamic(binding: ReturnType<typeof textScope>, prov
 								frame.hidden.some((name) => !active.tools.some((tool) => tool.name === name))
 							)
 								throw new Error("Unbound plugin frame");
+							active.offered = undefined;
 							active.frame = frame;
 							return frame;
 						},

@@ -18,6 +18,7 @@ import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./
 
 import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
 import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
+import type { ProjectToolSurface } from "./project-tool-surface.js";
 import {
 	backgroundCommandTool,
 	boundFileDigest,
@@ -733,6 +734,7 @@ export function textBinding(
 			...binding.additionalModels.map((m) => `${provider}/${m.id}`),
 		],
 		codingDigest: binding.codingDigest,
+		hasHistoryTree: (family: string) => !!identity(family)?.historyTree,
 		hasProductContext: (family: string) => !!binding.productDigest && !!identity(family)?.historyTree,
 		hasPlanMode: (family: string) => !!binding.productDigest && !!identity(family)?.planMode,
 		canFork: (id: string) => storageFamily?.(id) === id && !!identity(id)?.historyTree,
@@ -1164,7 +1166,7 @@ export function assertTextContext(
 	context: Context,
 	binding?: ReturnType<typeof textScope>,
 	knowledgeGuide?: string,
-	dynamicNames?: readonly string[],
+	surface?: ProjectToolSurface,
 	family?: string,
 	materials?: ReturnType<typeof readBatchMaterials>,
 	selected?: Model<Api>,
@@ -1174,6 +1176,8 @@ export function assertTextContext(
 	const project = family ? projectMode(binding, family) : undefined;
 	const full = !!binding?.productDigest && !!project?.historyTree;
 	const expected = project?.mode === "coding" ? binding?.codingDigest : binding?.instructionDigest;
+	const projection = surface?.disclosure?.project(frame?.hidden);
+	const search = projection?.search;
 	const permitted = (name: string) =>
 		(full &&
 			(name === "get_goal" ||
@@ -1181,7 +1185,9 @@ export function assertTextContext(
 				(project?.planMode && (name === "exit_plan_mode" || name === "ask_user_question")) ||
 				name === "todo" ||
 				(name === "subagent_master" && permitsManualChildren(materials)))) ||
-		(!!binding?.dynamic && dynamicNames?.includes(name) === true && !frame?.hidden.includes(name)) ||
+		(!!binding?.dynamic &&
+			(projection ? projection.listed.has(name) : surface?.definitions.has(name) === true) &&
+			!frame?.hidden.includes(name)) ||
 		(!!binding?.workspaceCommand && name === commandTool) ||
 		(!!binding?.workspaceBackground && name === backgroundCommandTool) ||
 		(!!binding?.imTarget && name === "im_send_attachment") ||
@@ -1199,12 +1205,31 @@ export function assertTextContext(
 	function authorizedPrompt() {
 		if (binding?.knowledgeDigest) return !!knowledgeGuide && context.systemPrompt === knowledgeGuide;
 		if (deferred) return context.systemPrompt === deferred.instructions && names.includes(deferred.search);
-		const modeOnly = (context.systemPrompt ? digest(context.systemPrompt) : undefined) === expected;
-		if (!full) return modeOnly;
-		// 产品摘要任务不携带工具和额外上下文，沿用原先的模式指令摘要。
-		return (
-			(!names.length && modeOnly) ||
-			productPrompt(context, binding.scope.cwd, project.mode, project.planMode, materials, frame)
+		// 自动摘要可能在工具租约内发起，不携带任何工具和索引。
+		if (!names.length && context.systemPrompt && digest(context.systemPrompt) === expected) return true;
+		let prompt = context.systemPrompt;
+		if (projection?.instructions) {
+			const suffix = `\n\n${projection.instructions}`;
+			if (!search || !names.includes(search.name) || !prompt?.endsWith(suffix)) return false;
+			prompt = prompt.slice(0, -suffix.length);
+		}
+		for (const tool of context.tools ?? []) {
+			const declared = tool.name === search?.name ? search : surface?.definitions.get(tool.name);
+			if (
+				declared &&
+				(tool.description !== declared.description ||
+					!isDeepStrictEqual(structuredClone(tool.parameters), structuredClone(declared.inputSchema)))
+			)
+				return false;
+		}
+		if (!full) return (prompt ? digest(prompt) : undefined) === expected;
+		return productPrompt(
+			{ ...context, systemPrompt: prompt },
+			binding.scope.cwd,
+			project.mode,
+			project.planMode,
+			materials,
+			frame,
 		);
 	}
 	if (
@@ -1236,4 +1261,5 @@ export function assertTextContext(
 		})
 	)
 		throw new Error("Unsupported text conversation");
+	return search && names.includes(search.name) ? projection : undefined;
 }

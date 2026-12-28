@@ -169,6 +169,7 @@ export async function acquireManagedToolLease(options: ManagedToolLeaseOptions):
 				"todo",
 				"exit_plan_mode",
 				"ask_user_question",
+				"tool_search",
 			].includes(name)
 		)
 			return;

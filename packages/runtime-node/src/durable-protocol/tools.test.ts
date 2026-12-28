@@ -40,13 +40,18 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 	const delivered: DurableParams<"tools.invoke">[] = [];
 	const retired: DurableParams<"tools.retire">[] = [];
 	const catalog: DurableReply<"tools.acquire"> = { tools: [tool, { ...tool, name: "remote", source: "mcp" }] };
+	const previous = { ...turn, turnId: "pi:turn:6" };
+	const progressive: DurableReply<"tools.acquire"> = { progressive: true, tools: [tool] };
 	const control = createDurablePeer({
 		...trusted,
 		role: "control",
 		peer: "host",
 		transport: a,
 		handlers: {
-			"tools.acquire": ({ modelKey }) => (modelKey === bind.modelKey ? catalog : { tools: [] }),
+			"tools.acquire": ({ modelKey, turnId }) => {
+				if (modelKey !== bind.modelKey) return { tools: [] };
+				return turnId === previous.turnId ? progressive : catalog;
+			},
 			"tools.project": () => ({ hidden: [tool.name], blocks: [] }),
 			"tools.invoke": (request) => {
 				delivered.push(request);
@@ -93,6 +98,10 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 		service.close();
 	});
 	await Promise.all([host.connect(), worker.connect()]);
+	const first = await worker.request("tools.bind", { ...bind, ...previous });
+	expect(first).toEqual(progressive);
+	expect(delivered).toEqual([]);
+	expect(await worker.request("tools.release", previous)).toEqual({ accepted: true });
 	expect(await worker.request("tools.bind", bind)).toEqual(catalog);
 	expect(await worker.request("tools.frame", bind)).toEqual({ hidden: [tool.name], blocks: [] });
 	await expect(worker.request("tools.project", bind)).rejects.toMatchObject({ code: "forbidden" });
@@ -130,7 +139,21 @@ it("Worker 经 Host 领取本轮目录，由 Host 按原操作键交付实际参
 	await expect(host.request("tools.invoke", call)).rejects.toMatchObject({ code: "not_ready" });
 	expect(await worker.request("tools.release", turn)).toEqual({ accepted: true });
 	expect(delivered).toEqual([call]);
-	expect(retired).toEqual([turn]);
+	expect(retired).toEqual([previous, turn]);
+});
+
+it.each(["tools.bind", "tools.acquire"] as const)("%s 仅按需模式要求非空单一来源，搜索名始终保留", (method) => {
+	const valid = (reply: DurableJson) => validReply(method, bind, reply);
+	const remote = { ...tool, name: "remote", source: "mcp" };
+	const reserved = { ...tool, name: "tool_search" };
+	expect(valid({ tools: [tool, remote] })).toBe(true);
+	expect(valid({ progressive: true, tools: [remote, { ...remote, name: "other", owner: "second" }] })).toBe(true);
+	expect(valid({ progressive: true, tools: [] })).toBe(false);
+	expect(valid({ progressive: true, tools: [tool, remote] })).toBe(false);
+	expect(valid({ progressive: true, tools: [tool, tool] })).toBe(false);
+	expect(valid({ progressive: true, tools: [tool, reserved] })).toBe(false);
+	expect(valid({ tools: [tool, reserved] })).toBe(false);
+	for (const progressive of [false, "true", 1, null]) expect(valid({ progressive, tools: [tool] })).toBe(false);
 });
 
 it("动态工具帧限制指令归属和总大小，不接受核心块、重复投影或任意启动指令", () => {

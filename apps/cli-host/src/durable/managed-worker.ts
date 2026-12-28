@@ -26,6 +26,7 @@ import { mcpDefinition } from "./mcp-binding.js";
 import { projectImages } from "./project-attachments.js";
 import { projectForkDirectory } from "./project-forks.js";
 import { replayableThought, replayableToolSignature } from "./project-reasoning.js";
+import type { ProjectToolSurface } from "./project-tool-surface.js";
 import { projectWorker } from "./project-worker.js";
 import {
 	assertTextContext,
@@ -176,7 +177,7 @@ export function createManagedWorker(
 				project?.historyTree && batch && "imageCacheRoot" in batch && batch.imageCacheRoot
 					? projectImages(batch.imageCacheRoot, scope.family, text?.storageFamily?.(scope.family))
 					: undefined;
-			let dynamicNames: readonly string[] = [];
+			let surface: ProjectToolSurface | undefined;
 			let pluginFrame: DurableReply<"tools.frame"> | undefined;
 			// 窗口还会把文件标签写进正文。每次发往 Host 时投影，覆盖冷重开后从 Pi 还原的旧消息。
 			const root = `${scope.cwd.replaceAll("\\", "/").replace(/\/$/, "")}/`;
@@ -224,7 +225,7 @@ export function createManagedWorker(
 					frame,
 					text,
 					CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
-					dynamicNames,
+					surface,
 					scope.family,
 					batch,
 					selected,
@@ -308,8 +309,8 @@ export function createManagedWorker(
 					images,
 					additionalModels: text.additionalModels,
 					dynamic: text.dynamic ? true : undefined,
-					registerTools: (names, frame) => {
-						dynamicNames = names;
+					registerTools: (current, frame) => {
+						surface = current;
 						pluginFrame = frame;
 					},
 					operations,

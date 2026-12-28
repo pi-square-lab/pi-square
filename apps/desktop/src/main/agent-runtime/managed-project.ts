@@ -238,6 +238,10 @@ export function createManagedDesktopProject(
 		managedToolBridge({
 			source: desktopText.dynamic.source,
 			allowMessages: binding.hasProductContext,
+			loadOnDemand: (family) =>
+				!!desktopText.projectFamilies &&
+				binding.hasHistoryTree(family) &&
+				getDesktopRuntimeConfigurationService().readToolDisclosureMode() === "progressive",
 			committed: desktopText.productContext?.pluginEffects
 				? (family, connection, turnId) => {
 						if (!connections) throw new Error("Missing project connection");

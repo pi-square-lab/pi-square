@@ -13,7 +13,7 @@ import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { managedChildren } from "./managed-children.js";
 import { managedPageOperation } from "./managed-content.js";
-import { managedDynamic } from "./managed-dynamic.js";
+import { isDynamicConnection, managedDynamic } from "./managed-dynamic.js";
 import { managedFiles, managedWorkspace } from "./managed-files.js";
 import { managedIm } from "./managed-im.js";
 import { managedKnowledge } from "./managed-knowledge.js";
@@ -305,21 +305,43 @@ async function serve(
 					return input.apiKey;
 				},
 				stream(selected, context, options) {
-					const names = files && "names" in files && typeof files.names === "function" ? files.names() : undefined;
-					assertTextContext(
+					const dynamic = isDynamicConnection(files) ? files : undefined;
+					const projection = assertTextContext(
 						context,
 						text,
 						CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
-						names,
+						dynamic?.surface(),
 						session.family,
 						materials,
 						selected,
-						files && "frame" in files && typeof files.frame === "function" ? files.frame() : undefined,
+						dynamic?.frame(),
 					);
 					checkBudget?.(context);
+					dynamic?.offer(context.tools?.map((tool) => tool.name) ?? []);
 					if (input.singleDispatch && dispatched) throw new Error("Managed request limit reached");
 					dispatched = true;
-					return dispatch(selected, context, options);
+					const stream = dispatch(selected, context, options);
+					if (projection) {
+						// 只捕获发出这一帧时的目录；迟到响应不能改变下一轮的上限。
+						void stream.result().then(
+							(answer) => {
+								if (
+									options?.signal?.aborted ||
+									answer.stopReason === "error" ||
+									answer.stopReason === "aborted"
+								)
+									return;
+								for (const block of answer.content) {
+									if (block.type === "toolCall" && block.name === projection.search?.name)
+										projection.observeSearch(block.arguments);
+								}
+							},
+							() => {
+								/* 模型传输负责报告流错误；不加载任何工具。 */
+							},
+						);
+					}
+					return stream;
 				},
 			});
 			return {

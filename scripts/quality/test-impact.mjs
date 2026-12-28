@@ -254,6 +254,14 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	["apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts", cliDurableTests],
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
 	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
+	[
+		"apps/cli-host/src/durable/project-tool-surface.ts",
+		[
+			cliBundleTests,
+			{ workspaceKey: "cli-host", tests: ["test/project-tool-surface.test.ts"] },
+			desktopTests(coexistProjectTest, "src/main/plugins/durable-plugin-runtime.test.ts"),
+		],
+	],
 	...["project-family", "project-forks", "workspace-edits", "managed-dynamic"].map((name) => [
 		`apps/cli-host/src/durable/${name}.ts`,
 		[cliBundleTests, desktopTests(coexistProjectTest)],

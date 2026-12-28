@@ -57,17 +57,11 @@ export function createToolSearchTool(options: {
 		modelOrder: CODING_AGENT_MODEL_TOOL_ORDER.toolSearch,
 		async execute(request) {
 			const input = request.input;
-			const query = parseToolSearchQuery(input.query);
-			const entriesByName = new Map(options.index.map((entry) => [entry.name, entry]));
-			const notIndexed = query.kind === "select" ? query.names.filter((name) => !entriesByName.has(name)) : [];
+			const { matches, notIndexed } = resolveToolSearch(options.index, input);
 			// A gated tool is real, only switched off here; loading it now lists it the moment the gate opens.
 			const hidden = notIndexed.filter((name) => options.isKnownTool(name));
 			const unknown = notIndexed.filter((name) => !hidden.includes(name));
 			if (hidden.length > 0) options.activate(hidden, input.query);
-			const matches =
-				query.kind === "select"
-					? query.names.flatMap((name) => entriesByName.get(name) ?? [])
-					: scoreToolIndex(query.terms, options.index).slice(0, clampMaxResults(input.max_results));
 			const added = new Set(
 				options.activate(
 					matches.map(({ name }) => name),
@@ -107,6 +101,20 @@ export function createToolSearchTool(options: {
 				} satisfies ToolSearchDetails,
 			};
 		},
+	};
+}
+
+export function resolveToolSearch(index: readonly ToolIndexEntry[], input: ToolSearchInput) {
+	const query = parseToolSearchQuery(input.query);
+	if (query.kind === "keywords")
+		return {
+			matches: scoreToolIndex(query.terms, index).slice(0, clampMaxResults(input.max_results)),
+			notIndexed: [] as string[],
+		};
+	const entries = new Map(index.map((entry) => [entry.name, entry]));
+	return {
+		matches: query.names.flatMap((name) => entries.get(name) ?? []),
+		notIndexed: query.names.filter((name) => !entries.has(name)),
 	};
 }
 

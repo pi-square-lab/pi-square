@@ -160,6 +160,7 @@ const previewRow = Type.Union([
 	}),
 ]);
 const toolCatalog = object({
+	progressive: Type.Optional(Type.Literal(true)),
 	tools: Type.Array(
 		object({
 			name: id,
@@ -677,8 +678,11 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 	if (method === "turn.resource" || method === "turn.resolve")
 		return Buffer.byteLength(JSON.stringify(reply)) <= 64 * 1024;
 	if (method === "tools.bind" || method === "tools.acquire") {
-		const { tools } = reply as DurableReply<"tools.bind">;
-		return new Set(tools.map((tool) => tool.name)).size === tools.length;
+		const { tools, progressive } = reply as DurableReply<"tools.bind">;
+		if (progressive && (!tools.length || tools.some((tool) => tool.source !== tools[0].source))) return false;
+		// 搜索入口由 Worker 提供，任何来源的物理工具都不能占用它。
+		const names = new Set(tools.map((tool) => tool.name));
+		return names.size === tools.length && !names.has("tool_search");
 	}
 	if (
 		method === "command.output" ||

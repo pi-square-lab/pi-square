@@ -153,7 +153,11 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 		await mkdir(cwd);
 		await mkdir(directory);
 		const { model, calls } = await provider(
-			new Map([[1, { name: "vetd_create", input: { name: "cover", product: "poster" } }]]),
+			new Map<number, { name: string; input: Record<string, unknown> }>([
+				[1, { name: "tool_search", input: { query: "select:vetd_create" } }],
+				[2, { name: "vetd_create", input: { name: "cover", product: "poster" } }],
+				[3, { name: "tool_search", input: { query: "select:vetd_status" } }],
+			]),
 			new Map(),
 		);
 		const cleanup = await activateDesign();
@@ -209,15 +213,26 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			const request = { text: "制作海报", messageId: "design" };
 			await runtime.prompt(sessionId, request);
 			await runtime.prompt(sessionId, request);
-			expect(calls).toHaveLength(2);
+			const names = (n: number) => JSON.parse(calls[n]).tools.map((t: { name: string }) => t.name);
+			expect(names(0)).toContain("tool_search");
+			expect(names(0)).not.toContain("vetd_create");
+			expect(calls[0]).toContain("## Plugin\\n");
+			expect(calls[0]).not.toContain("## Plugin tengen-ui-design");
 			expect(calls[0]).not.toContain("vetd_status");
-			expect(JSON.parse(calls[1]).tools).toContainEqual(expect.objectContaining({ name: "vetd_status" }));
+			expect(names(1)).toContain("vetd_create");
+			expect(calls[2]).toContain("vetd_status");
+			expect(names(2)).not.toContain("vetd_status");
+			expect(names(3)).toContain("vetd_status");
+			expect(calls).toHaveLength(4);
 			expect(approvals).toEqual(["runtime.projectToolArguments"]);
 			expect(runtime.getMessages(sessionId).filter((message) => message.role === "toolResult")).toMatchObject([
+				{ toolName: "tool_search", isError: false },
 				{ toolName: "vetd_create", isError: false },
+				{ toolName: "tool_search", isError: false },
 			]);
 			await runtime.prompt(sessionId, { text: "查看画布", messageId: "check" });
-			expect(calls[2]).toContain("Core principles");
+			expect(calls[4]).toContain("Core principles");
+			expect(names(4)).not.toContain("vetd_status");
 		} finally {
 			retire();
 			await runtime.close();

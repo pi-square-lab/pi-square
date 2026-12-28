@@ -2,7 +2,11 @@
 
 export { CodingAgentPromptRequestAdapter } from "../adapters/runtime-core/prompt-request-adapter.js";
 export { estimateContextTokens, generateSummary, getCompactThreshold } from "../compaction/index.js";
-export { createTurnToolDisclosure, selectSkillTools } from "../features/tool-disclosure/turn-disclosure.js";
+export {
+	createManagedToolDisclosure,
+	createTurnToolDisclosure,
+	selectSkillTools,
+} from "../features/tool-disclosure/turn-disclosure.js";
 export type {
 	ModelInputImage,
 	ModelInputImageFailure,
