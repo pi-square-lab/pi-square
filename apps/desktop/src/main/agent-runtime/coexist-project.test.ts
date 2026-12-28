@@ -2771,7 +2771,20 @@ it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢�
 		expect(request.runtime.availableToolNames).toContain(extra);
 		return {
 			value: "confirmed-create",
-			effects: [block("tool"), { type: "setToolEnabled", toolName: extra, enabled: true }],
+			effects: [
+				{
+					type: "replaceBlock",
+					blockId: "plugin.sample.provider",
+					block: { ...block("provider").block, content: "replacement-only" },
+				},
+				block("tool"),
+				{
+					type: "updateBlock",
+					blockId: "plugin.sample.tool",
+					patch: { content: "private-instruction-tool-updated" },
+				},
+				{ type: "setToolEnabled", toolName: extra, enabled: true },
+			],
 		};
 	});
 	onTestFinished(() => {
@@ -2799,7 +2812,9 @@ it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢�
 	expect(names(2)).toContain(extra);
 	expect(calls[1]).toContain("private-instruction-provider");
 	expect(calls[1]).not.toContain("private-instruction-tool");
-	expect(calls[2]).toContain("private-instruction-tool");
+	expect(calls[2]).toContain("private-instruction-tool-updated");
+	expect(calls[2]).toContain("replacement-only");
+	expect(calls[2]).not.toContain("private-instruction-provider");
 	expect(calls[2]).not.toMatch(/private-gate|generation-one/);
 	expect(executed).toEqual([first]);
 	expect(approvals).toHaveLength(2);
@@ -2810,7 +2825,8 @@ it("动态提示需单独勾选，提供器每轮一次，成功工具只能恢�
 	await reopened.send(input("fresh"));
 	expect(invocations).toHaveLength(2);
 	expect(names(4)).not.toContain(extra);
-	expect(calls[4]).not.toContain("private-instruction-tool");
+	expect(calls[4]).toContain("private-instruction-provider");
+	expect(calls[4]).not.toMatch(/private-instruction-tool|replacement-only/);
 	expect(JSON.stringify(reopened.runtime.getFullHistory(reopened.sessionId))).not.toContain("private-instruction");
 }, 45000);
 

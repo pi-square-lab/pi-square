@@ -236,6 +236,34 @@ it("插件批量开关不复活策略禁用项，带点标识彼此隔离，候�
 	frame.stage(receipt, [{ type: "setToolEnabled", toolName: "denied", enabled: true }]);
 	expect(await frame.project([receipt], options.signal)).toEqual(projected);
 	expect(frame.allows("denied")).toBe(false);
+	const blockId = "plugin.books.ui.note";
+	const change = { operationId: "second", callId: "next", name: "lookup" };
+	const hide = { type: "setBlockEnabled" as const, blockId, enabled: false };
+	frame.stage(change, [hide]);
+	expect(await frame.project([receipt], options.signal)).toEqual(projected);
+	const hidden = await frame.project([receipt, change], options.signal);
+	expect(hidden.blocks).toEqual([projected.blocks.find((b) => b.owner === "books.ui")]);
+	const edit = { operationId: "third", callId: "edit", name: "lookup" };
+	const enable = { ...hide, enabled: true };
+	expect(() => frame.stage(edit, [enable, { type: "removeBlock", blockId: "core.mode" }])).toThrow();
+	expect(() => frame.stage(edit, [{ type: "updateBlock", blockId, patch: { priority: 900 } }, enable])).toThrow(
+		/frame/,
+	);
+	expect(() => frame.stage(edit, [{ type: "updateBlock", blockId, patch: { content: "字".repeat(6000) } }])).toThrow(
+		/frame/,
+	);
+	expect(await frame.project([receipt, change], options.signal)).toEqual(hidden);
+	frame.stage(edit, [{ type: "updateBlock", blockId, patch: { content: "new", priority: 899 } }, enable]);
+	const changed = await frame.project([receipt, change, edit], options.signal);
+	expect(changed.blocks).toContainEqual({
+		...projected.blocks.find((b) => b.owner === "books"),
+		content: "new",
+		priority: 899,
+	});
+	expect(changed.blocks).toContainEqual(hidden.blocks[0]);
+	const remove = { operationId: "fourth", callId: "remove", name: "lookup" };
+	frame.stage(remove, [{ type: "removeBlock", blockId }]);
+	expect(await frame.project([receipt, change, edit, remove], options.signal)).toEqual(hidden);
 });
 
 it("本轮只展示明确选中的项目贡献，批准按原输入和代次调用，重载不会转交同名 handler", async () => {

@@ -179,6 +179,8 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 ## 受管项目控制
 
+`@tengen/coding-agent/plugin-runtime` 导出 `applySystemPromptOperations` 和 `SystemPromptDraft`，让宿主在隔离的插件草稿中复用与产品相同的顺序和冲突规则。该函数返回新草稿，不负责授予权限。宿主须先核验来源、作用域与目标块，再检查输出预算和提交凭据。
+
 `projectControlContract(children, planMode)` 由两端按已核验族版本选择；`planMode` 表示可使用计划功能，不是当前开关状态。新项目的 v4 控制面在 v2/v3 基础上增加异步 Plan 读写与观察，原 `CodingAgentPlanModeRuntime` 仍是唯一状态源。切换等待快照提交，挂起审批不得在面板外切换。`planModeVisibility: "project-read"` 仅用于已登记项目文件读取的模型可见性，不替代逐次执行授权。
 
 产品组合根通过 `bindCodingAgentProjectControls` 复用原 Todo、Goal 服务、工具和快照参与者。任务清单通过原工具与读取、清除端点共用单一状态；显式清除等待提交。独立宿主仅把已授权端点与观察声明交给私有连接，不从端点字符串反射调用。创建或手动恢复目标在快照提交后才能取得本次内部启动身份。冷重开、分叉和编辑跳回历史活动目标时只恢复暂停的进度；不能从旧快照取得续跑权限。内部输入已有模型正文，不叠加旧无输入 Continue 的触发器；每次自然停止复核进展与预算。未启用此范围的原会话不改变同步调用语义。见[内部输入决策](../../docs/adr/durable-agent-host-core.md)。

@@ -3,7 +3,10 @@ import type {
 	AgentPluginSystemPromptInvocation,
 	AgentPluginSystemPromptProviderContribution,
 	AgentPluginToolContribution,
+	SystemPromptDraft,
+	SystemPromptOperation,
 } from "@tengen/coding-agent/plugin-runtime";
+import { applySystemPromptOperations } from "@tengen/coding-agent/plugin-runtime";
 import { type DurableReply, isDurableToolFrame, operationDigest } from "@tengen/runtime-node/durable";
 import { assertEffectPermission } from "../plugins/system-prompt-operations.js";
 import type { ManagedToolLeaseOptions } from "./managed-tool-lease.js";
@@ -39,11 +42,16 @@ export function managedPluginFrame(
 	let initial: Promise<Batch[]> | undefined;
 	let visible: Set<string> | undefined;
 	// 预留同批候选的总预算；不能由此改变实际可用工具或交付模型。
-	let preview: Frame | undefined;
-	function checked(active: Set<string>, blocks: Frame["blocks"]): Frame {
-		const frame = { hidden: [...owners.keys()].filter((name) => !active.has(name)), blocks };
-		if (!isDurableToolFrame(frame)) throw new Error("Invalid plugin frame");
-		return frame;
+	let preview: { active: Set<string>; draft: SystemPromptDraft } | undefined;
+	function checked(active: Set<string>, draft: SystemPromptDraft): Frame {
+		// 停用不删除，重新启用时也不能突破同一份总预算。
+		const blocks = draft.blocks.map(({ source, id, content, priority }) => {
+			if (!source.pluginId) throw new Error("Unbound plugin block");
+			return { owner: source.pluginId, id, content, priority };
+		});
+		const hidden = [...owners.keys()].filter((name) => !active.has(name));
+		if (!isDurableToolFrame({ hidden, blocks })) throw new Error("Invalid plugin frame");
+		return { hidden, blocks: blocks.filter((_, index) => draft.blocks[index].enabled) };
 	}
 	function check(source: Source) {
 		signal.throwIfAborted();
@@ -65,7 +73,8 @@ export function managedPluginFrame(
 		}
 		return grant.plugin;
 	}
-	function apply(batch: Batch, active: Set<string>, blocks: Frame["blocks"]) {
+	function apply(batch: Batch, active: Set<string>, draft: SystemPromptDraft) {
+		const operations: SystemPromptOperation[] = [];
 		const { source, effects } = batch;
 		const plugin = check(source);
 		for (const effect of effects) {
@@ -77,13 +86,25 @@ export function managedPluginFrame(
 					throw new Error("Unbound plugin tool effect");
 				if (effect.enabled) active.add(effect.toolName);
 				else active.delete(effect.toolName);
-			} else if (effect.type === "addBlock" && effect.block.id.startsWith(`plugin.${source.pluginId}.`)) {
-				const { id, content, enabled, priority } = effect.block;
-				// 插件名允许点号，不能直接拼接插件名和局部 ID 来区分来源。
-				const owner = source.pluginId;
-				if (enabled)
-					blocks.push({ owner, id: `plugin.${owner}.${operationDigest([owner, id])}`, content, priority });
-			} else throw new Error("Unsupported project plugin effect");
+				continue;
+			}
+			if (effect.type === "requestContinuation") throw new Error("Unsupported project plugin effect");
+			const owner = source.pluginId;
+			const id = effect.type === "addBlock" ? effect.block.id : effect.blockId;
+			if (!id.startsWith(`plugin.${owner}.`)) throw new Error("Unbound plugin block");
+			// 插件名允许点号；先按完整来源隔离目标，再应用原产品的操作语义。
+			const blockId = `plugin.${owner}.${operationDigest([owner, id])}`;
+			operations.push(
+				effect.type === "addBlock"
+					? { ...effect, block: { ...effect.block, id: blockId } }
+					: { ...effect, blockId },
+			);
+		}
+		if (!operations.length) return draft;
+		try {
+			return applySystemPromptOperations(draft, source.pluginId, operations);
+		} catch (cause) {
+			throw new Error("Invalid plugin frame", { cause });
 		}
 	}
 	async function prepare(request: AbortSignal) {
@@ -123,20 +144,21 @@ export function managedPluginFrame(
 	return {
 		async project(committed: readonly CommittedTool[], request: AbortSignal): Promise<Frame> {
 			const active = new Set(owners.keys());
-			const blocks: Frame["blocks"] = [];
+			let draft: SystemPromptDraft = { blocks: [], metadata: { cwd: session.cwd, dateTime: "" } };
 			initial ??= prepare(request);
-			for (const batch of await initial) apply(batch, active, blocks);
+			for (const batch of await initial) draft = apply(batch, active, draft);
 			for (const { operationId, name, callId } of committed) {
 				const batch = pending.get(operationId);
 				if (!batch) continue;
 				if (batch.name !== name || batch.callId !== callId) throw new Error("Invalid plugin effect receipt");
-				apply(batch, active, blocks);
+				draft = apply(batch, active, draft);
 			}
 			request.throwIfAborted();
 			signal.throwIfAborted();
-			preview = checked(active, blocks);
+			const frame = checked(active, draft);
+			preview = { active, draft };
 			visible = active;
-			return preview;
+			return frame;
 		},
 		allows(name: string) {
 			return visible?.has(name) === true;
@@ -146,11 +168,10 @@ export function managedPluginFrame(
 			if (!source || !visible?.has(name) || !preview || pending.has(operationId))
 				throw new Error("Unbound plugin effects");
 			const batch = { source, name, callId, effects: structuredClone(effects) };
-			const active = new Set(owners.keys());
-			for (const key of preview.hidden) active.delete(key);
-			const blocks = [...preview.blocks];
-			apply(batch, active, blocks);
-			preview = checked(active, blocks);
+			const active = new Set(preview.active);
+			const draft = apply(batch, active, preview.draft);
+			checked(active, draft);
+			preview = { active, draft };
 			pending.set(operationId, batch);
 		},
 		async release() {
@@ -159,6 +180,9 @@ export function managedPluginFrame(
 			for (const grant of permissions.values()) grant.release();
 			permissions.clear();
 			pending.clear();
+			preview = undefined;
+			visible = undefined;
+			initial = undefined;
 		},
 	};
 }

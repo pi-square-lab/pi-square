@@ -32,8 +32,10 @@ export type {
 	SystemPromptBlockPatch,
 	SystemPromptBlockType,
 	SystemPromptContribution,
+	SystemPromptDraft,
 	SystemPromptOperation,
 } from "../model-context/prompt-document.js";
+export { applySystemPromptOperations } from "../model-context/prompt-document.js";
 export { toPluginConversation } from "../plugins/runtime/run-orchestrator.js";
 export {
 	projectPluginToolParameters,
