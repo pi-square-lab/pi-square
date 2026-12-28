@@ -67,6 +67,7 @@ done
 
 - 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，发布 V2 前核对跨格式预留；目标已被 Durable 占用则拒绝，不写冲突文件，不能将 Durable 历史转交 Kernel。受控 RPC 的扩展命令也不能新建、切换或分叉会话。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
 - 仅恢复时，在 `startCliTextRuntime` 或 `startCliDurableRuntime` 启动参数中设置 `resumeOnly: true`。要求原目录已存在，文本模式的文件或 IM 附件收据须指定 `provision: false`。该组内即使指定 `newSessions` 也不能无路径新建；`--continue` 没有可选记录时拒绝，不分配 ID。按原授权恢复已有路径，普通 RPC 的旧源仍走原格式导入；Print、IM 仍只接受匹配的 Worker。退出并正常重启进程组可重新开放。此选项不是命令行参数，不是只读或撤权开关。
+- 运行中的受信宿主可同步调用 `runtime.pauseCreation()`，重复调用无副作用。本组已经打开和以后打开的目录都停止新建，包括明确选择 Kernel 的无路径请求。分配 ID 前检查一次，已选路的请求在目录预留内、派发给后端前再次检查；若此时已停发，释放预留并拒绝，不改变路由。已派发的装配、原会话的审批、执行和恢复不因此取消。没有运行中重新开放接口，须正常重启。本方法不暴露给 argv、RPC、模型和插件。
 - 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
 - 受信宿主可将 `startCliTextRuntime` 创建的非 IM 绑定传给 `runAgentRuntimeCli(args, { durable: { runtime, newSessions: "durable", createSessionId } })`。Print 支持文本、JSON 事件和管道输入，按原路径与 RPC 互相续问；不接受 `@file`、图片和临时改模，不因无法打开受管历史改走旧执行器。打印结束释放会话，进程组由嵌入端关闭。普通命令行不能自行签发绑定，未注入时默认路由不变。
 - 已选 Worker 的控制端只装配带独立观察生命周期的 RuntimeHost，不创建本机 Kernel、会话仓库或 MCP；`RpcRuntimeHostReady.worker` 区分是否存在本机 `runtime`，统一通过 `observations` 访问观察。普通 JSONL 装配不变。

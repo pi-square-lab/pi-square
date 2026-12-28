@@ -96,8 +96,9 @@ async function launch(
 	delivery?: ReturnType<typeof imDelivery>,
 ) {
 	const { directory, executionMode, resolveScope, approve, resumeOnly } = options;
+	let creationPaused = resumeOnly === true;
 	function requireCreation() {
-		if (resumeOnly) throw new Error("CLI session creation paused");
+		if (creationPaused) throw new Error("CLI session creation paused");
 	}
 	const scope = Object.freeze({ ...options.scope });
 	if (executionMode !== "sandbox") throw new Error("Durable CLI requires explicit sandbox mode");
@@ -184,6 +185,10 @@ async function launch(
 		executionMode,
 		imText,
 		textPrint: !!text && !imText,
+		/** 仅停止本组后续新建准入，不撤销已交付的装配或轮次。重新开放须重启。 */
+		pauseCreation() {
+			creationPaused = true;
+		},
 		close() {
 			for (const pending of approvals.values()) pending.abort();
 			return processes.close();

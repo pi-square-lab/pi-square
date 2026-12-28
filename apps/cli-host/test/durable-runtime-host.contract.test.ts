@@ -534,6 +534,76 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 	expect(received).toHaveLength(2);
 }, 45000);
 
+it("运行中停发覆盖旧目录和未派发的新建，不打断在途审批与原路径重开", async () => {
+	const { baseUrl, received } = await loopback(true);
+	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
+	const approvals: string[] = [];
+	let show!: () => void, approve!: (allowed: boolean) => void;
+	const shown = new Promise<void>((resolve) => {
+		show = resolve;
+	});
+	const decision = new Promise<boolean>((resolve) => {
+		approve = resolve;
+	});
+	const group = await startCliTextRuntime({
+		scope: binding.scope,
+		directory: conversationDir,
+		executionMode: "sandbox",
+		entries: await compileTextEntries(),
+		model: (await options()).bootstrap.modelRegistry.find("offline", "fixed")!,
+		leases: new Map(["family", "shared-1"].map((id) => [id, new AbortController().signal])),
+		resolveCredential: async () => "local-model-credential",
+		useProxy: false,
+		projectCreate: { file: "answer.md", provision: true },
+		async approve(item) {
+			approvals.push(item.approvalId);
+			show();
+			return decision;
+		},
+	});
+	runtime = group;
+	const first = await open([], "family");
+	const original = first.session.sessionPath!;
+	const directory = group.openDirectory(cwd, conversationDir, "durable");
+	const request = { messageId: "write-once", text: "write before pause" };
+	const turn = first.session.prompt(request);
+	try {
+		await Promise.race([
+			shown,
+			turn.then(() => {
+				throw new Error("Expected pending approval");
+			}),
+		]);
+		const entries = await readdir(conversationDir);
+		// 已选路并进入异步目录检查，尚未通过预留内的最后一次新建检查。
+		const opening = directory.workerBackend.createAssembly({
+			cwd,
+			sessionDir: conversationDir,
+			sessionId: "shared-1",
+			executionMode: "sandbox",
+			getSessionId: () => undefined,
+		});
+		group.pauseCreation();
+		group.pauseCreation();
+		await expect(opening).rejects.toThrow("CLI session creation paused");
+		for (const route of ["durable", "kernel"] as const)
+			await expect(open([], "shared-1", route)).rejects.toThrow("CLI session creation paused");
+		expect(await readdir(conversationDir)).toEqual(entries);
+		expect(received).toHaveLength(1);
+	} finally {
+		approve(true);
+	}
+	const receipt = await turn;
+	expect(receipt.status).toBe("completed");
+	expect(await readFile(join(cwd, "answer.md"), "utf8")).toBe("CLI output");
+	await first.capabilities.dispose();
+	const resumed = await open(["--continue"], "unused", "kernel");
+	expect(resumed.session.sessionPath).toBe(original);
+	expect((await resumed.session.prompt(request)).turnId).toBe(receipt.turnId);
+	expect(received).toHaveLength(2);
+	expect(approvals).toHaveLength(1);
+}, 30000);
+
 it("受管 CLI 仅在原族逐次批准后新建；无审批端和重提均不落新文件", async () => {
 	const { baseUrl, received } = await loopback(true);
 	const { binding, open, options } = await fixture(undefined, baseUrl);
@@ -1379,6 +1449,8 @@ it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批�
 	await first.capabilities.dispose();
 	expect(first.observations.snapshot().closed).toBe(true);
 	const second = await open([], "shared-1");
+	runtime.pauseCreation();
+	await expect(open([], "unallocated", "kernel")).rejects.toThrow("CLI session creation paused");
 	await second.capabilities.turn!.prompt("publish_sample", { source: "rpc" });
 	expect(await readFile(join(cwd, "published"), "utf8")).toBe("committed");
 	expect(approvals).toEqual(["family:sample:v1", "shared-1:file:fixed:v1"]);
