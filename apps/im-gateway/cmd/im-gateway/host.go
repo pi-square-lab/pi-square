@@ -6,17 +6,17 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/hostclient"
-	hclocal "tengen-im-gateway/internal/hostclient/local"
-	"tengen-im-gateway/internal/hostproto"
-	"tengen-im-gateway/internal/router"
-	"tengen-im-gateway/internal/state"
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/config"
+	"pi-square-im-gateway/internal/hostclient"
+	hclocal "pi-square-im-gateway/internal/hostclient/local"
+	"pi-square-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/router"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // transportBuilder constructs a transport.Transport from the active
@@ -108,6 +108,22 @@ func runHostWithIO(opts hostOptions) int {
 		return 1
 	}
 
+	hclocalOpts, err := desktopCLI(initFrame.CodingAgent, initFrame.ConversationCwd)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	currentSpec := specFromInit(initFrame)
+	if os.Getenv("PI_SQUARE_HOME") == "" || currentSpec.validateStorage() != nil {
+		fmt.Fprintln(os.Stderr, "invalid pi-square Desktop storage")
+		return 1
+	}
+	for _, entry := range initFrame.State {
+		if entry.UserID == "" || entry.ChatID == "" || config.ValidateIMSession(hclocalOpts.SessionDir, entry.SessionPath) != nil {
+			fmt.Fprintln(os.Stderr, "invalid pi-square IM state")
+			return 1
+		}
+	}
 	// 2. Build runtime components.
 	// State store with patch hook → forward to parent as state_patch events.
 	stateStore := state.NewMemoryStore(func(entry state.SessionEntry) {
@@ -121,55 +137,6 @@ func runHostWithIO(opts hostOptions) int {
 	})
 	stateStore.Replace(stateFromFrames(initFrame.State))
 
-	// Mirror desktop-app's resolveSessionDirForCwd convention: the IM
-	// conversation cwd stores its sessions under <cwd>/.tengen/sessions/
-	// instead of the global ~/.tengen/agent/sessions/<encoded-cwd>/. desktop-
-	// app's Claw tab reads from this same directory to render IM sessions
-	// read-only.
-	hclocalOpts := hclocal.Options{
-		SessionDir: filepath.Join(initFrame.ConversationCwd, ".tengen", "sessions"),
-		// Always enable the host-bridge channel in embedded mode: it's how
-		// im-gateway-driven sessions deliver IM attachments via
-		// im_send_attachment / host_request. Other agents (desktop, TUI,
-		// CLI) never set this flag and the tool stays invisible to them.
-		EnableHostBridge: true,
-		// memory-mode (ADR-0009): Claw is a fixed, single project, so memory is
-		// always on for the embedded gateway. MEMORY.md lives at the conversation
-		// root — a stable path independent of the per-day run cwd the router
-		// spawns the agent in. SessionDir above is likewise pinned to the root.
-		MemoryMode: true,
-		MemoryFile: filepath.Join(initFrame.ConversationCwd, "MEMORY.md"),
-	}
-	if initFrame.CodingAgent != nil && initFrame.CodingAgent.Bin != "" {
-		hclocalOpts.Bin = initFrame.CodingAgent.Bin
-		hclocalOpts.BinPrefixArgs = initFrame.CodingAgent.PrefixArgs
-		if initFrame.CodingAgent.RunAsNode {
-			if hclocalOpts.ExtraEnv == nil {
-				hclocalOpts.ExtraEnv = map[string]string{}
-			}
-			hclocalOpts.ExtraEnv["ELECTRON_RUN_AS_NODE"] = "1"
-		}
-		if initFrame.CodingAgent.PackageDir != "" {
-			if hclocalOpts.ExtraEnv == nil {
-				hclocalOpts.ExtraEnv = map[string]string{}
-			}
-			hclocalOpts.ExtraEnv["TENGEN_PACKAGE_DIR"] = initFrame.CodingAgent.PackageDir
-		}
-		if initFrame.CodingAgent.ServerURL != "" {
-			if hclocalOpts.ExtraEnv == nil {
-				hclocalOpts.ExtraEnv = map[string]string{}
-			}
-			hclocalOpts.ExtraEnv["TENGEN_SERVER_URL"] = initFrame.CodingAgent.ServerURL
-		}
-		emitLog("info", "coding-agent binary configured by parent",
-			map[string]any{
-				"bin":        initFrame.CodingAgent.Bin,
-				"prefixArgs": initFrame.CodingAgent.PrefixArgs,
-				"runAsNode":  initFrame.CodingAgent.RunAsNode,
-				"packageDir": initFrame.CodingAgent.PackageDir,
-				"serverUrl":  initFrame.CodingAgent.ServerURL,
-			})
-	}
 	hostClient := hclocal.New(hclocalOpts)
 	pool := hostclient.NewProcessPool(hostClient, 0)
 	// IM messages arrive sparsely. Keep coding-agent subprocesses warm
@@ -182,7 +149,6 @@ func runHostWithIO(opts hostOptions) int {
 	// 3. Build transport from injected config. errAwaitingBind is a
 	//    legitimate startup state for the wechat slot — we park the
 	//    runtime instead of failing.
-	currentSpec := specFromInit(initFrame)
 	currentSpec.Log = emitLog
 	tr, err := opts.buildTransport(currentSpec)
 	awaitingBind := false
@@ -206,7 +172,6 @@ func runHostWithIO(opts hostOptions) int {
 	newRouter := func(t transport.Transport) *router.Router {
 		connection := tCtx
 		r := router.New(t, command.NewRouter(), stateStore, pool, initFrame.ConversationCwd)
-		r.SetDatedCwd(true)
 		r.SetDeliveryChatHandler(func(chatID, userID string, explicit bool) {
 			_ = out.WriteFrameContext(connection, hostproto.DeliveryChatEvent{
 				Type: hostproto.TypeDeliveryChat, ChatID: chatID, UserID: userID, Explicit: explicit,
@@ -491,6 +456,11 @@ func (h *hostRuntime) handleFrame(frame any) frameAction {
 		next := specFromConfigUpdate(f)
 		if !next.hasChannel() {
 			h.emitLog("warn", "config_update with empty body, ignored", nil)
+			return frameAction{}
+		}
+		next.ConversationCwd = h.spec.ConversationCwd
+		if err := next.validateStorage(); err != nil {
+			h.emitLog("error", "invalid pi-square IM storage; config_update rejected", nil)
 			return frameAction{}
 		}
 		next.Log = h.emitLog

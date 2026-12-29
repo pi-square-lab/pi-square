@@ -3,7 +3,7 @@ package whatsapp
 import (
 	"testing"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func TestMarkdownToWhatsApp(t *testing.T) {

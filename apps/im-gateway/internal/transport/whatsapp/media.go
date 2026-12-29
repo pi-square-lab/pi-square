@@ -9,8 +9,8 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/inbox"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/inbox"
 )
 
 // mediaPart is one downloadable payload of an inbound message, described

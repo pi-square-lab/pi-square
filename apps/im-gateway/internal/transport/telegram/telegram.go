@@ -28,8 +28,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/inbox"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/inbox"
 )
 
 // MaxInboundAttachmentBytes caps a single inbound media download. Telegram

@@ -66,7 +66,7 @@ The first-milestone gateway only handles private chats. Open Feishu, search for 
 im-gateway init
 ```
 
-This creates `~/.tengen/im-gateway/config.yaml` and `~/.tengen/im-gateway/credentials.yaml`. Edit the config to select Feishu:
+This creates `~/.pi-square/im-gateway/config.yaml` and `~/.pi-square/im-gateway/credentials.yaml`. Edit the config to select Feishu:
 
 ```yaml
 transport:
@@ -79,8 +79,8 @@ Then put the App ID + App Secret somewhere the gateway can find them. Three opti
 
 ```bash
 # macOS / linux secret service / Windows credential manager
-security add-generic-password -s tengen-im-gateway -a feishu_app_id     -w
-security add-generic-password -s tengen-im-gateway -a feishu_app_secret -w
+security add-generic-password -s pi-square-im-gateway -a feishu_app_id     -w
+security add-generic-password -s pi-square-im-gateway -a feishu_app_secret -w
 ```
 
 (On Linux use `secret-tool store`; on Windows use the Credential Manager UI or `cmdkey`.)
@@ -100,8 +100,8 @@ Make sure the file is `chmod 0600`. The gateway will warn at startup if it isn't
 ### Option C — environment variables
 
 ```bash
-export IM_GATEWAY_FEISHU_APP_ID=cli_a1234567890abcde
-export IM_GATEWAY_FEISHU_APP_SECRET=AbcDef...
+export PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID=cli_a1234567890abcde
+export PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET=AbcDef...
 im-gateway start
 ```
 
@@ -117,10 +117,10 @@ You should see a banner like:
 
 ```
 im-gateway dev
-  config:      /Users/you/.tengen/im-gateway/config.yaml
+  config:      /Users/you/.pi-square/im-gateway/config.yaml
   transport:   feishu
   credentials: keychain
-  state:       /Users/you/.tengen/im-gateway/state.json
+  state:       /Users/you/.pi-square/im-gateway/state.json
   log level:   info
   pool size:   8
 ```
@@ -140,7 +140,7 @@ The gateway is just a single binary. The simplest way to run it in the backgroun
 ```ini
 # ~/.config/systemd/user/im-gateway.service
 [Unit]
-Description=tengen IM gateway
+Description=pi-square IM gateway
 After=network-online.target
 
 [Service]

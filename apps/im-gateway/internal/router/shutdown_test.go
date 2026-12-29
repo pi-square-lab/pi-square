@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 type blockingDelivery struct {

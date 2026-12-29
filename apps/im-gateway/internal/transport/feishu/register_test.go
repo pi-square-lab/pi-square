@@ -249,11 +249,11 @@ func TestRegister_RequiresQRCallback(t *testing.T) {
 func TestBuildRegisterQRURL_CarriesPresetAndAddons(t *testing.T) {
 	minimal := false
 	raw, err := buildRegisterQRURL("https://example.test/app?code=ABCD", RegisterOptions{
-		Source:     "tengen-im-gateway",
+		Source:     "pi-square-im-gateway",
 		CreateOnly: true,
 		// createOnly wins on the landing page, but both may travel.
 		AppID:     "cli_existing",
-		AppPreset: &RegisterAppPreset{Name: "Tengen", Desc: "desc", Avatar: []string{"https://example.test/a.png"}},
+		AppPreset: &RegisterAppPreset{Name: "pi-square", Desc: "desc", Avatar: []string{"https://example.test/a.png"}},
 		Addons: &RegisterAddons{
 			Preset: &minimal,
 			Scopes: &RegisterScopes{Tenant: []string{"im:message:send_as_bot"}},
@@ -272,8 +272,8 @@ func TestBuildRegisterQRURL_CarriesPresetAndAddons(t *testing.T) {
 		"code":       "ABCD",
 		"from":       "sdk",
 		"tp":         "sdk",
-		"source":     "tengen-im-gateway",
-		"name":       "Tengen",
+		"source":     "pi-square-im-gateway",
+		"name":       "pi-square",
 		"desc":       "desc",
 		"avatar":     "https://example.test/a.png",
 		"createOnly": "true",

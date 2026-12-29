@@ -12,7 +12,7 @@ import (
 
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func TestNew_RequiresCredentials(t *testing.T) {
@@ -485,16 +485,16 @@ func TestHandleInbound_StripsBotMention(t *testing.T) {
 // Integration test (gated)
 // =============================================================================
 //
-// Set FEISHU_INTEGRATION_TEST=1 plus IM_GATEWAY_FEISHU_APP_ID /
-// IM_GATEWAY_FEISHU_APP_SECRET in env to run a real connect cycle. The
+// Set FEISHU_INTEGRATION_TEST=1 plus PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID /
+// PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET in env to run a real connect cycle. The
 // test creates a Transport, briefly Start()s it, and immediately Stop()s.
 // It does not send any messages.
 func TestFeishu_Integration_ConnectAndStop(t *testing.T) {
 	if os.Getenv("FEISHU_INTEGRATION_TEST") != "1" {
 		t.Skip("set FEISHU_INTEGRATION_TEST=1 to run")
 	}
-	appID := os.Getenv("IM_GATEWAY_FEISHU_APP_ID")
-	appSecret := os.Getenv("IM_GATEWAY_FEISHU_APP_SECRET")
+	appID := os.Getenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID")
+	appSecret := os.Getenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET")
 	if appID == "" || appSecret == "" {
 		t.Skip("integration test requires FEISHU app id + secret env vars")
 	}

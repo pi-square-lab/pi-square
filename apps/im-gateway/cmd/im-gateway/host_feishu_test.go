@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/hostproto"
 )
 
 // feishuRegistrationServer replays a scripted device-authorization

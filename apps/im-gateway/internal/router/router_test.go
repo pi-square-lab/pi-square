@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/state"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // =============================================================================
@@ -113,7 +113,7 @@ func itoa(n int) string {
 	return s
 }
 
-const testCwd = "/home/u/.tengen/conversation"
+const testCwd = "/home/u/.pi-square/conversation"
 
 func TestRouter_FirstMessageStartsSession_PersistsResolvedPath(t *testing.T) {
 	// First message in a fresh chat: state has no entry yet. Router should
@@ -141,7 +141,7 @@ func TestRouter_FirstMessageStartsSession_PersistsResolvedPath(t *testing.T) {
 	}
 }
 
-func TestRouter_MigratedSessionReplacesPersistedLegacyPath(t *testing.T) {
+func TestRouter_MismatchedSessionIsRejectedWithoutReplacingRoute(t *testing.T) {
 	tr := newFakeTransport()
 	st := newFakeStore()
 	st.entries[state.SessionKey("u1", "c1")] = state.SessionEntry{
@@ -161,8 +161,8 @@ func TestRouter_MigratedSessionReplacesPersistedLegacyPath(t *testing.T) {
 	waitForSend(t, tr, 1, 2*time.Second)
 
 	entry, ok, _ := st.GetSession(context.Background(), "u1", "c1")
-	if !ok || entry.SessionPath != "/sessions/migrated.conversation.jsonl" {
-		t.Fatalf("persisted migrated path: got %+v", entry)
+	if !ok || entry.SessionPath != "/sessions/legacy.jsonl" || !strings.Contains(tr.snapshot()[0].Text, "identity mismatch") {
+		t.Fatalf("route changed on mismatch: %+v", entry)
 	}
 }
 

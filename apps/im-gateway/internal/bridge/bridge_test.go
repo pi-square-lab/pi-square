@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // fakeTransport records all SendMessage / EditMessage calls so tests can
@@ -743,7 +743,7 @@ func TestBridge_DeferredMode_FastTurnSkipsAck(t *testing.T) {
 	_ = b.Run(context.Background(), events)
 	calls := sendsOnly(tr.snapshot())
 	for _, c := range calls {
-		if strings.Contains(c.Text, "tengen正在处理") {
+		if strings.Contains(c.Text, "pi-square正在处理") {
 			t.Errorf("ack should not fire on a fast turn, got %+v", calls)
 		}
 	}

@@ -4,14 +4,14 @@ import (
 	"errors"
 	"fmt"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/discord"
-	"tengen-im-gateway/internal/transport/feishu"
-	"tengen-im-gateway/internal/transport/imessage"
-	signalcli "tengen-im-gateway/internal/transport/signal"
-	"tengen-im-gateway/internal/transport/slack"
-	"tengen-im-gateway/internal/transport/telegram"
-	"tengen-im-gateway/internal/transport/wechat"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/discord"
+	"pi-square-im-gateway/internal/transport/feishu"
+	"pi-square-im-gateway/internal/transport/imessage"
+	signalcli "pi-square-im-gateway/internal/transport/signal"
+	"pi-square-im-gateway/internal/transport/slack"
+	"pi-square-im-gateway/internal/transport/telegram"
+	"pi-square-im-gateway/internal/transport/wechat"
 )
 
 // hostChannel binds one InitFrame slot to its transport constructor.

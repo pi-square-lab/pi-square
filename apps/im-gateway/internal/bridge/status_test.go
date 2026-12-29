@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // reactingTransport extends fakeTransport with the optional Reactor

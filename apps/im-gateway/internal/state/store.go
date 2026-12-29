@@ -92,9 +92,10 @@ func (s *FileStore) SetSession(ctx context.Context, entry SessionEntry) error {
 	if s.cache.Sessions == nil {
 		s.cache.Sessions = make(map[string]SessionEntry)
 	}
+	next := cloneState(s.cache)
 	entry.UpdatedAt = time.Now().UTC()
-	s.cache.Sessions[SessionKey(entry.UserID, entry.ChatID)] = entry
-	return s.saveLocked(s.cache)
+	next.Sessions[SessionKey(entry.UserID, entry.ChatID)] = entry
+	return s.saveLocked(next)
 }
 
 func (s *FileStore) saveLocked(state RouterState) error {
@@ -113,11 +114,11 @@ func (s *FileStore) saveLocked(state RouterState) error {
 	}
 	data = append(data, '\n')
 
-	tmpPath := fmt.Sprintf("%s.%d.tmp", s.path, os.Getpid())
-	f, err := os.OpenFile(tmpPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(s.path), ".im-state-*.tmp")
 	if err != nil {
 		return fmt.Errorf("open temp state file: %w", err)
 	}
+	tmpPath := f.Name()
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmpPath)
@@ -142,16 +143,7 @@ func (s *FileStore) saveLocked(state RouterState) error {
 	return nil
 }
 
-// readStateFile loads RouterState from disk. Returns an empty state when
-// the file does not exist (this is the first-run case) or when the file
-// is in the legacy (userID, projectID) format. Returns an error for
-// malformed files.
-//
-// Legacy detection: pre-v2 files use a different routing key (projectId
-// instead of chatId) and the entries reference sessionPaths rooted under
-// per-project cwds. There is no useful migration — the new model collapses
-// every IM session into the default "对话" cwd, which is a different
-// directory entirely. We drop the file and start fresh.
+// 旧版本或缺少版本的映射必须报错，不能覆盖为一个空路由表。
 func readStateFile(path string) (RouterState, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -160,20 +152,13 @@ func readStateFile(path string) (RouterState, error) {
 		}
 		return RouterState{}, fmt.Errorf("read state %s: %w", path, err)
 	}
-	// Probe the version field before full unmarshal so we can recognize the
-	// legacy schema without forcing struct compatibility.
-	var probe struct {
-		Version int `json:"version"`
-	}
-	if err := json.Unmarshal(raw, &probe); err == nil && probe.Version != 0 && probe.Version < CurrentVersion {
-		return RouterState{Version: CurrentVersion, Sessions: make(map[string]SessionEntry)}, nil
-	}
+
 	var state RouterState
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return RouterState{}, fmt.Errorf("parse state %s: %w", path, err)
 	}
-	if state.Sessions == nil {
-		state.Sessions = make(map[string]SessionEntry)
+	if state.Version != CurrentVersion || state.Sessions == nil {
+		return RouterState{}, errors.New("invalid pi-square routing state")
 	}
 	return state, nil
 }

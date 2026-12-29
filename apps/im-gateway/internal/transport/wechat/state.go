@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // stateFileVersion is the schema version embedded in the persisted state
@@ -178,11 +178,11 @@ func (s *stateStore) saveLocked() error {
 	}
 	data = append(data, '\n')
 
-	tmp := fmt.Sprintf("%s.%d.tmp", s.path, os.Getpid())
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(filepath.Dir(s.path), ".im-wechat-*.tmp")
 	if err != nil {
 		return fmt.Errorf("wechat: open temp state: %w", err)
 	}
+	tmp := f.Name()
 	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		_ = os.Remove(tmp)

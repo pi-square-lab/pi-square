@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/router"
-	"tengen-im-gateway/internal/state"
-	"tengen-im-gateway/internal/transport/mock"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/router"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport/mock"
 )
 
 // TestEndToEnd_MockTransport_HelpCommand wires a mock transport ↔ router ↔
@@ -27,7 +27,7 @@ func TestEndToEnd_MockTransport_HelpCommand(t *testing.T) {
 
 	tr := mock.New(mock.Options{In: in, Out: out})
 
-	r := router.New(tr, command.NewRouter(), &noopStore{}, nil, "/home/u/.tengen/conversation")
+	r := router.New(tr, command.NewRouter(), &noopStore{}, nil, "/home/u/.pi-square/conversation")
 	defer r.Shutdown()
 
 	ctx, cancel := context.WithCancel(context.Background())

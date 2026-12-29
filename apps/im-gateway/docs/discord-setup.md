@@ -45,7 +45,7 @@ discord:
   botToken: "..."
 ```
 
-Keychain key `discord_bot_token`; env var `IM_GATEWAY_DISCORD_BOT_TOKEN`.
+Keychain key `discord_bot_token`; env var `PI_SQUARE_IM_GATEWAY_DISCORD_BOT_TOKEN`.
 
 To collect IDs, enable **Settings → Advanced → Developer Mode** in the Discord client, then right-click a user or server and choose **Copy ID**.
 

@@ -23,10 +23,10 @@ import (
 
 	"go.uber.org/zap"
 
-	"tengen-im-gateway/internal/config"
-	"tengen-im-gateway/internal/logger"
-	"tengen-im-gateway/internal/transport/wechat"
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/config"
+	"pi-square-im-gateway/internal/logger"
+	"pi-square-im-gateway/internal/transport/wechat"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // runWechat is the entry point dispatched from main.go for the `wechat`
@@ -70,7 +70,7 @@ func printWechatUsage(w *os.File) {
 
 func runWechatLogin(args []string) int {
 	fs := flag.NewFlagSet("wechat login", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path to config.yaml (default: ~/.tengen/im-gateway/config.yaml)")
+	configPath := fs.String("config", "", "path to config.yaml (default: ~/.pi-square/im-gateway/config.yaml)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}

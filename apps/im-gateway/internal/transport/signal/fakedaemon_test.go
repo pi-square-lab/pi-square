@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 type rpcCallRecord struct {

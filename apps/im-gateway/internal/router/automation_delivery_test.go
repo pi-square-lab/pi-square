@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func newDeliveryTestRouter(t *testing.T) (*Router, *fakeTransport) {

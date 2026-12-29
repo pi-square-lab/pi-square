@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostproto"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/transport"
 )
 
 type connectionProbe struct {
@@ -43,13 +43,10 @@ func (p *connectionProbe) SendAttachment(_ context.Context, chat string, a trans
 }
 
 func TestHostReconnectSameChat(t *testing.T) {
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
-	t.Setenv("TENGEN_TEST_IM_RECONNECT", "1")
-	cwd := t.TempDir()
+	cwd, spec := hostFixture(t)
+	t.Setenv("PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
+	t.Setenv("PI_SQUARE_TEST_IM_RECONNECT", "1")
+
 	if err := os.WriteFile(filepath.Join(cwd, "sample.txt"), []byte("fixture"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +81,7 @@ func TestHostReconnectSameChat(t *testing.T) {
 	cfg := &hostproto.FeishuConfig{AppID: "test", AppSecret: "fixture"}
 	frame(hostproto.InitFrame{
 		Type: hostproto.TypeInit, Feishu: cfg, ConversationCwd: cwd,
-		CodingAgent: &hostproto.CodingAgentSpec{Bin: self, PrefixArgs: []string{"-test.run=^TestReconnectAgentProcess$", "--"}},
+		CodingAgent: spec,
 	})
 	first := receiveProbe(t, created)
 	old := receiveProbe(t, first.ready)
@@ -124,15 +121,29 @@ func TestHostReconnectSameChat(t *testing.T) {
 }
 
 // 使用测试二进制作为本地协议替身。首轮发出重复帧，确认后不发 agent_end，直到宿主换代。
+func TestMain(m *testing.M) {
+	if os.Getenv("PI_SQUARE_TEST_IM_RECONNECT") == "1" && len(os.Args) > 1 && filepath.Base(os.Args[1]) == "agent-rpc-cli.mjs" {
+		original := os.Args[1:]
+		os.Args = []string{os.Args[0], "-test.run=^TestReconnectAgentProcess$", "--"}
+		os.Args = append(os.Args, original...)
+	}
+	os.Exit(m.Run())
+}
 func TestReconnectAgentProcess(t *testing.T) {
-	if os.Getenv("TENGEN_TEST_IM_RECONNECT") != "1" || !slices.Contains(os.Args, "--enable-host-bridge") {
+	if os.Getenv("PI_SQUARE_TEST_IM_RECONNECT") != "1" || !slices.Contains(os.Args, "--enable-host-bridge") {
 		return
+	}
+	if os.Getenv("ELECTRON_RUN_AS_NODE") != "1" || slices.Contains(os.Args, "--cwd") || slices.Contains(os.Args, "--memory-mode") || !slices.Contains(os.Args, "im-claw") {
+		t.Fatal("invalid launch")
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(filepath.Dir(cwd), "original.pi", "session.sqlite")
+	path, err := fixtureSession(cwd)
+	if err != nil {
+		t.Fatal(err)
+	}
 	index := slices.Index(os.Args, "--session")
 	reopened := index >= 0 && index+1 < len(os.Args) && os.Args[index+1] == path
 	in := bufio.NewScanner(os.Stdin)
@@ -152,7 +163,7 @@ func TestReconnectAgentProcess(t *testing.T) {
 			fmt.Printf(`{"type":"response","id":%q,"command":"prompt","success":true}`+"\n", cmd.ID)
 			if cmd.Message == "send" && index == -1 {
 				for range 2 {
-					fmt.Printf(`{"type":"host_request","id":"attachment","method":"send_attachment","params":{"kind":"file","path":%q}}`+"\n", filepath.Join(filepath.Dir(cwd), "sample.txt"))
+					fmt.Printf(`{"type":"host_request","id":"attachment","method":"send_attachment","params":{"kind":"file","path":%q}}`+"\n", filepath.Join(cwd, "sample.txt"))
 				}
 			} else if cmd.Message == "resume" && reopened {
 				fmt.Println(`{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"reopened"}}`)

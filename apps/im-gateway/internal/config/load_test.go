@@ -9,6 +9,7 @@ import (
 )
 
 func TestLoadConfig_NoFile_AppliesDefaults(t *testing.T) {
+	setTestHome(t)
 	cfg, err := LoadConfig("")
 	if err != nil {
 		t.Fatalf("LoadConfig empty: %v", err)
@@ -34,7 +35,7 @@ func TestLoadConfig_NoFile_AppliesDefaults(t *testing.T) {
 }
 
 func TestLoadConfig_MissingFile_NotAnError(t *testing.T) {
-	cfg, err := LoadConfig("/nonexistent/path/to/config.yaml")
+	cfg, err := LoadConfig(filepath.Join(testGatewayDir(t), "missing.yaml"))
 	if err != nil {
 		t.Fatalf("missing file should not error: %v", err)
 	}
@@ -44,7 +45,7 @@ func TestLoadConfig_MissingFile_NotAnError(t *testing.T) {
 }
 
 func TestLoadConfig_ValidYAML(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	contents := `transport:
   name: feishu
@@ -56,7 +57,7 @@ hostClient:
 logging:
   level: debug
 paths:
-  state: /tmp/im-gateway-state.json
+  state: ~/.pi-square/im-gateway/im-state.json
 `
 	if err := os.WriteFile(cfgPath, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
@@ -82,13 +83,13 @@ paths:
 	if cfg.Logging.Level != "debug" {
 		t.Errorf("log level: want debug, got %q", cfg.Logging.Level)
 	}
-	if cfg.Paths.State != "/tmp/im-gateway-state.json" {
+	if cfg.Paths.State != filepath.Join(tempDir, "im-state.json") {
 		t.Errorf("state path: %q", cfg.Paths.State)
 	}
 }
 
 func TestLoadConfig_InvalidTransportName(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	contents := `transport:
   name: aol-instant-messenger
@@ -106,7 +107,7 @@ func TestLoadConfig_InvalidTransportName(t *testing.T) {
 }
 
 func TestLoadConfig_InvalidLogLevel(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	contents := `logging:
   level: SHOUTY_CAPS
@@ -121,7 +122,7 @@ func TestLoadConfig_InvalidLogLevel(t *testing.T) {
 }
 
 func TestLoadConfig_MalformedYAML(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte("transport: { unclosed"), 0o600); err != nil {
 		t.Fatal(err)
@@ -136,7 +137,7 @@ func TestLoadConfig_MalformedYAML(t *testing.T) {
 }
 
 func TestLoadConfig_EnvOverridesYAML(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	contents := `transport:
   name: mock
@@ -147,8 +148,8 @@ logging:
 		t.Fatal(err)
 	}
 
-	t.Setenv("IM_GATEWAY_TRANSPORT", "feishu")
-	t.Setenv("IM_GATEWAY_LOG_LEVEL", "debug")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_TRANSPORT", "feishu")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_LOG_LEVEL", "debug")
 
 	cfg, err := LoadConfig(cfgPath)
 	if err != nil {
@@ -163,10 +164,10 @@ logging:
 }
 
 func TestLoadConfig_TildeExpansion(t *testing.T) {
-	tempDir := t.TempDir()
+	tempDir := testGatewayDir(t)
 	cfgPath := filepath.Join(tempDir, "config.yaml")
 	contents := `paths:
-  state: ~/custom/state.json
+  state: ~/.pi-square/im-gateway/custom/state.json
 `
 	if err := os.WriteFile(cfgPath, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
@@ -176,8 +177,21 @@ func TestLoadConfig_TildeExpansion(t *testing.T) {
 		t.Fatalf("LoadConfig: %v", err)
 	}
 	home, _ := os.UserHomeDir()
-	want := filepath.Join(home, "custom/state.json")
+	want := filepath.Join(home, ".pi-square", "im-gateway", "custom/state.json")
 	if cfg.Paths.State != want {
 		t.Errorf("tilde not expanded: want %q, got %q", want, cfg.Paths.State)
 	}
+}
+
+func testGatewayDir(t *testing.T) string {
+	t.Helper()
+	setTestHome(t)
+	root, err := GatewayRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	return root
 }

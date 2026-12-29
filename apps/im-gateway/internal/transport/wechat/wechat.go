@@ -12,7 +12,7 @@
 //   - Text-only 1-on-1 chats
 //   - QR-scan binding (driven by `im-gateway wechat login`)
 //   - Persistent credentials, long-poll cursor, and per-peer context_token
-//     map under ~/.tengen/im-gateway/wechat.json
+//     map under ~/.pi-square/im-gateway/wechat.json
 //   - 24h/10-msg quota tracking per peer (server-side enforced; we shadow
 //     it client-side to fail fast)
 //
@@ -33,9 +33,9 @@ import (
 
 	"go.uber.org/zap"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/inbox"
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/inbox"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // MaxInboundAttachmentBytes caps the size of a single inbound media we

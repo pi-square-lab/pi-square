@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // ErrNoDeliveryChat means the request named no chat to send an automation

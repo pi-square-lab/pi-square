@@ -57,7 +57,7 @@ slack:
   appToken: "xapp-..."
 ```
 
-Keychain keys are `slack_bot_token` / `slack_app_token`; env vars are `IM_GATEWAY_SLACK_BOT_TOKEN` / `IM_GATEWAY_SLACK_APP_TOKEN`.
+Keychain keys are `slack_bot_token` / `slack_app_token`; env vars are `PI_SQUARE_IM_GATEWAY_SLACK_BOT_TOKEN` / `PI_SQUARE_IM_GATEWAY_SLACK_APP_TOKEN`.
 
 > The channel allowlist matches **channel IDs**, not names. A name like `#general` never matches and the filter silently drops everything. Get the ID from the channel's **View channel details → About** panel.
 

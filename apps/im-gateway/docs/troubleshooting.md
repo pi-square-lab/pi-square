@@ -2,27 +2,9 @@
 
 Common problems and how to fix them.
 
-## "session file is in use by another process"
+## Session locked or incompatible
 
-```
-Project "foo" has a session that's currently open elsewhere
-(pid 12345 on macbook). Close it in the desktop app, or use
-/new to start a fresh session.
-```
-
-**Cause:** The `coding-agent` SessionManager enforces a single-writer rule via `<sessionFile>.lock`. The desktop app opened the same project's most-recent session before you tried to use it from IM.
-
-**Fix:**
-
-- Switch to the desktop app and close the project (or quit the app entirely), then retry from IM, or
-- Run `/new` in IM to start a fresh session in the same project — that creates a new `.jsonl` so the desktop app's lock doesn't conflict
-- If you're sure no process actually has the file open, the lockfile may be stale. The next gateway / coding-agent invocation cleans up dead-pid stale locks automatically; you usually don't need to delete the `.lock` file by hand.
-
-## "no project selected. Use /projects then /use <name>"
-
-You sent a plain message before picking a project. Type `/projects` to see what's available, then `/use <name>`. Project names are read from `~/.tengen/desktop-config.json`, the same list the desktop app shows in its sidebar.
-
-If `/projects` returns empty: add at least one project in the desktop app first.
+Only one active writer can own a Durable session. Close the other writer before retrying. `/new` clears the current route and starts a fresh family on the next prompt. Do not delete lock or ownership files, point at a legacy session, or copy data into an unmarked root.
 
 ## Feishu connection won't establish
 
@@ -36,16 +18,9 @@ Common causes:
 - **Permission scopes missing.** The bot needs `im:message` plus the p2p/send-as-bot scopes.
 - **Network egress blocked.** The SDK uses outbound TLS to `*.feishu.cn` (or `*.larksuite.com` if you set `transport.feishu.baseUrl`). Corporate firewalls sometimes block these.
 
-## "coding-agent: not found" or `OpenSession` fails immediately
+## CLI not found or `OpenSession` fails immediately
 
-The gateway spawns `coding-agent` (the binary published by `packages/coding-agent`, installed as `tengen`) as a subprocess. If the binary isn't on `$PATH`:
-
-```yaml
-hostClient:
-  codingAgentBin: /full/path/to/your/tengen-binary
-```
-
-You can also set `IM_GATEWAY_CODING_AGENT_BIN=/path/to/tengen` in the environment.
+Standalone mode requires `pi-square` on PATH; configuration cannot choose another executable. Desktop uses the packaged CLI only. Check that its `init` paths match the parent process's pinned binary and package directory, and that the RPC entry is a regular, single-link file outside ASAR.
 
 ## Pool full / "all sessions in flight"
 
@@ -74,13 +49,13 @@ The bridge passes raw text from the agent through to Feishu without rewriting it
 ## State file got corrupted
 
 ```
-im-gateway start: load state: parse state ~/.tengen/im-gateway/state.json: ...
+im-gateway start: load state: parse state ~/.pi-square/im-gateway/state.json: ...
 ```
 
 The state file is the routing table — a flat `(im_user, project) → sessionPath` map. It is written atomically (write-temp + fsync + rename), so a crash mid-write should never produce a corrupt file. If you somehow have one, deleting it is safe; you'll just need to `/use <project>` again on your next message.
 
 ```bash
-rm ~/.tengen/im-gateway/state.json
+rm ~/.pi-square/im-gateway/state.json
 ```
 
 ## Logs

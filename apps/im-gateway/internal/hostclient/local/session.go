@@ -1,11 +1,11 @@
 // Package local implements hostclient.HostClient by spawning the
-// `coding-agent --mode rpc` binary as a subprocess and speaking the
+// `pi-square --mode rpc` binary as a subprocess and speaking the
 // JSON-line protocol documented in packages/coding-agent/docs/rpc.md.
 //
-// Lifecycle (one HostSession = one subprocess = one .jsonl file):
+// Lifecycle (one HostSession = one subprocess = one session.sqlite file):
 //
 //	OpenSession:
-//	    1. exec.Command("coding-agent", "--mode", "rpc", "--cwd", cwd, "--session", path)
+//	    1. exec.Command("pi-square", "--mode", "rpc", "--session", path)
 //	    2. Pipe stdin / stdout / stderr.
 //	    3. Start the reader goroutine that consumes stdout JSON lines and
 //	       routes them to either the responses or events channel.
@@ -41,7 +41,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/config"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 // session implements hostclient.HostSession backed by one coding-agent
@@ -50,7 +51,7 @@ type session struct {
 	cwd         string
 	sessionPath string
 
-	// resolvedSessionPath is the .jsonl file the agent actually ended up
+	// resolvedSessionPath is the session.sqlite file the agent actually ended up
 	// using. Captured from the handshake get_state response. May differ from
 	// sessionPath when the caller passed empty (signaling "let agent create
 	// a fresh session"). SessionPath() returns this when set, falling back
@@ -327,13 +328,20 @@ func (s *session) Close() error {
 func (s *session) readerLoop(stdout io.ReadCloser) {
 	defer close(s.events)
 
-	// Optional debug tee: if IM_GATEWAY_DEBUG_AGENT_STDOUT is set, mirror
+	// Optional debug tee: if PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT is set, mirror
 	// every line we read to that file BEFORE parsing. Used for diagnosing
 	// "agent only emitted N tokens then stopped" type bugs without having
 	// to instrument the bridge or guess at the JSON shapes.
 	var debugTee *os.File
-	if path := os.Getenv("IM_GATEWAY_DEBUG_AGENT_STDOUT"); path != "" {
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if path := os.Getenv("PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT"); path != "" {
+		root, err := config.GatewayRoot()
+		if err == nil {
+			err = config.ValidatePath(root, path, false)
+		}
+		var f *os.File
+		if err == nil {
+			f, err = os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		}
 		if err == nil {
 			debugTee = f
 			defer debugTee.Close()

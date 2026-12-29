@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"tengen-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/hostproto"
 )
 
 // TestSpecFromInit_AllSlots pins the InitFrame → buildSpec mapping so a new

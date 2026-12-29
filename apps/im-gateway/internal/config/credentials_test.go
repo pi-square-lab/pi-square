@@ -27,16 +27,16 @@ func setTestHome(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
-	t.Setenv("TENGEN_HOME", "")
-	t.Setenv("TENGEN_CONFIG_DIR", "")
-	t.Setenv("TENGEN_BOOTSTRAP_CONFIG_DIR", filepath.Join(home, "bootstrap"))
+	t.Setenv("PI_SQUARE_HOME", "")
+	t.Setenv("PI_SQUARE_CONFIG_DIR", "")
+	t.Setenv("PI_SQUARE_BOOTSTRAP_CONFIG_DIR", filepath.Join(home, "bootstrap"))
 	return home
 }
 
 func TestLoadCredentials_AllSourcesEmpty(t *testing.T) {
 	stubKeyring(t, nil, nil)
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "")
 	setTestHome(t) // ensure no real credentials.yaml interferes
 
 	creds, err := LoadCredentials()
@@ -56,8 +56,8 @@ func TestLoadCredentials_KeychainOnly(t *testing.T) {
 		"feishu_app_id":     "kc-app-id",
 		"feishu_app_secret": "kc-app-secret",
 	}, nil)
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "")
 	setTestHome(t)
 
 	creds, err := LoadCredentials()
@@ -76,10 +76,13 @@ func TestLoadCredentials_FileFallback(t *testing.T) {
 	stubKeyring(t, nil, nil) // empty keychain
 
 	tempHome := setTestHome(t)
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "")
+	if _, err := GatewayRoot(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "")
 
-	credsDir := filepath.Join(tempHome, ".tengen", "im-gateway")
+	credsDir := filepath.Join(tempHome, ".pi-square", "im-gateway")
 	if err := os.MkdirAll(credsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +110,10 @@ func TestLoadCredentials_EnvOverridesFile(t *testing.T) {
 	stubKeyring(t, nil, nil)
 
 	tempHome := setTestHome(t)
-	credsDir := filepath.Join(tempHome, ".tengen", "im-gateway")
+	if _, err := GatewayRoot(); err != nil {
+		t.Fatal(err)
+	}
+	credsDir := filepath.Join(tempHome, ".pi-square", "im-gateway")
 	if err := os.MkdirAll(credsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -119,8 +125,8 @@ func TestLoadCredentials_EnvOverridesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "env-app-id")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "env-app-secret")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "env-app-id")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "env-app-secret")
 
 	creds, err := LoadCredentials()
 	if err != nil {
@@ -142,10 +148,13 @@ func TestLoadCredentials_PermissionWarning(t *testing.T) {
 	stubKeyring(t, nil, nil)
 
 	tempHome := setTestHome(t)
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "")
+	if _, err := GatewayRoot(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "")
 
-	credsDir := filepath.Join(tempHome, ".tengen", "im-gateway")
+	credsDir := filepath.Join(tempHome, ".pi-square", "im-gateway")
 	if err := os.MkdirAll(credsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +180,8 @@ func TestLoadCredentials_KeychainHardError_FallsThroughSilently(t *testing.T) {
 	hardErr := errors.New("keychain not available")
 	stubKeyring(t, nil, hardErr)
 	setTestHome(t)
-	t.Setenv("IM_GATEWAY_FEISHU_APP_ID", "env-id")
-	t.Setenv("IM_GATEWAY_FEISHU_APP_SECRET", "env-secret")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", "env-id")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", "env-secret")
 
 	creds, err := LoadCredentials()
 	if err != nil {

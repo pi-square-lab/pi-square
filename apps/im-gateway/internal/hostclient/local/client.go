@@ -8,16 +8,17 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"pi-square-im-gateway/internal/config"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 // Options configures a Client. Zero values are replaced with the documented
 // defaults from internal/config.
 type Options struct {
-	// Bin is the path to the coding-agent binary. If empty, defaults to
-	// "tengen" (the published binary name) and PATH lookup is used.
+	// 只在 Desktop 对照父进程环境验证随包规格后设置；独立模式固定使用 pi-square。
 	Bin string
 
 	// HandshakeTimeout bounds OpenSession.
@@ -26,23 +27,11 @@ type Options struct {
 	// CloseTimeout bounds Session.Close.
 	CloseTimeout time.Duration
 
-	// ExtraEnv is added to each subprocess's environment. Reserved for
-	// future use; current callers leave it empty.
 	ExtraEnv map[string]string
 
-	// SessionDir, when non-empty, is forwarded as `--session-dir`. The
-	// IM host runtime sets this to `<conversationCwd>/.tengen/sessions/`
-	// to match desktop-app's `resolveSessionDirForCwd` convention so
-	// IM-created session .jsonl files appear in the desktop sidebar
-	// under the default "对话" project. Empty → coding-agent falls back
-	// to `~/.tengen/agent/sessions/<encoded-cwd>/`.
+	// Durable scope 同时绑定固定的 cwd 和会话目录。
 	SessionDir string
 
-	// BinPrefixArgs are prepended to the spawned subprocess's argv
-	// (after Bin, before --mode rpc). Desktop-app production uses this
-	// to inject `--agent-rpc`, the discriminator that flips Tengen.app
-	// into coding-agent CLI mode. In dev it carries the Electron main-
-	// entry path. Empty in `im-gateway start` standalone mode.
 	BinPrefixArgs []string
 
 	// EnableHostBridge appends `--enable-host-bridge` to the spawned
@@ -52,25 +41,10 @@ type Options struct {
 	// ADR-0006). Without it the agent has no way to call back into the
 	// IM transport — the tool is invisible to the LLM.
 	EnableHostBridge bool
-
-	// MemoryMode appends `--memory-mode` to the spawned coding-agent argv,
-	// enabling MEMORY.md cross-session memory, the `memory` tool, session
-	// rollover (replacing the LLM compaction layer), and the dated work log
-	// (ADR-0009). im-gateway sets it for the Claw conversation.
-	MemoryMode bool
-
-	// MemoryFile is forwarded as `--memory-file`. It must be an absolute,
-	// run-cwd-independent path (im-gateway sets it to
-	// `<conversationCwd>/MEMORY.md`) because the agent's run cwd is a daily
-	// date directory, not the conversation root. Only emitted when MemoryMode.
-	MemoryFile string
 }
 
 const (
-	defaultBin = "tengen"
-	// Cold-start budget: the desktop host's agent binary is Tengen.app itself,
-	// whose first spawn after launch/update takes ~10s (Electron + asar) vs
-	// ~1s warm. Keep in sync with config.DefaultHandshakeTimeout.
+	defaultBin              = "pi-square"
 	defaultHandshakeTimeout = 30 * time.Second
 	defaultCloseTimeout     = 5 * time.Second
 	// After the child exits, how long the reader gets to finish what is still
@@ -105,7 +79,7 @@ var _ hostclient.HostClient = (*Client)(nil)
 // OpenSession spawns the coding-agent subprocess and performs the handshake.
 //
 // Handshake protocol:
-//  1. Spawn the subprocess with --mode rpc, --cwd, --session.
+//  1. Spawn pi-square --mode rpc with cmd.Dir set to the conversation root.
 //  2. Start the reader goroutine.
 //  3. Send a get_state command and wait for the matching response within
 //     HandshakeTimeout.
@@ -114,9 +88,32 @@ var _ hostclient.HostClient = (*Client)(nil)
 //     by main.ts and return ErrSessionLocked. Otherwise return a generic
 //     error wrapping the captured stderr.
 func (c *Client) OpenSession(ctx context.Context, cwd, sessionPath string) (hostclient.HostSession, error) {
+	if c.opts.EnableHostBridge {
+		root, err := config.GatewayRoot()
+		if err != nil {
+			return nil, err
+		}
+		if cwd != filepath.Join(root, "conversation") || c.opts.SessionDir != filepath.Join(cwd, ".pi-square", "sessions") {
+			return nil, errors.New("unexpected IM workspace")
+		}
+		if err := config.ValidateIMSession(c.opts.SessionDir, sessionPath); err != nil {
+			return nil, err
+		}
+		if c.opts.ExtraEnv["ELECTRON_RUN_AS_NODE"] == "1" {
+			if err := config.RequireExecutable(c.opts.Bin); err != nil {
+				return nil, err
+			}
+			if err := config.RequireRegularFile(c.opts.BinPrefixArgs[0]); err != nil {
+				return nil, err
+			}
+		}
+		if err := os.MkdirAll(cwd, 0700); err != nil {
+			return nil, err
+		}
+	}
 	args := make([]string, 0, len(c.opts.BinPrefixArgs)+10)
 	args = append(args, c.opts.BinPrefixArgs...)
-	args = append(args, "--mode", "rpc", "--cwd", cwd)
+	args = append(args, "--mode", "rpc")
 	// Empty sessionPath means "create a new session in this cwd". coding-agent
 	// expects --session to be omitted entirely in that case (passing it as
 	// empty string causes argument parsing errors). We capture the actual
@@ -129,25 +126,15 @@ func (c *Client) OpenSession(ctx context.Context, cwd, sessionPath string) (host
 		args = append(args, "--session-dir", c.opts.SessionDir)
 	}
 	if c.opts.EnableHostBridge {
-		args = append(args, "--enable-host-bridge")
-	}
-	if c.opts.MemoryMode {
-		args = append(args, "--memory-mode")
-		if c.opts.MemoryFile != "" {
-			args = append(args, "--memory-file", c.opts.MemoryFile)
-		}
+		args = append(args, "--scenario", "im-claw", "--enable-host-bridge")
 	}
 	cmd := exec.CommandContext(ctx, c.opts.Bin, args...)
-	// CRITICAL: explicitly set the subprocess's working directory.
-	// Without this Go's exec.Cmd makes the child inherit the parent's
-	// cwd (= wherever `im-gateway start` was launched from). The agent's
-	// shell tools (dir_tree, bash, ls, ...) operate on the OS-level cwd
-	// of the subprocess, NOT on the --cwd flag we pass on the command
-	// line. coding-agent uses --cwd only for session-file path metadata,
-	// it does not call process.chdir(), so a wrong cmd.Dir means the
-	// agent answers questions about the wrong project.
+	// cmd.Dir 也是 Durable 身份的一部分，不能再传第二套 cwd。
 	cmd.Dir = cwd
 	cmd.Env = envWithoutDuplicates(c.opts.ExtraEnv)
+	if c.opts.EnableHostBridge {
+		cmd.Env = append(cmd.Env, "PI_SQUARE_HOME="+filepath.Dir(filepath.Dir(cwd)), "PI_SQUARE_CODING_AGENT_DIR=", "ELECTRON_RUN_AS_NODE="+c.opts.ExtraEnv["ELECTRON_RUN_AS_NODE"], "NODE_OPTIONS=", "NODE_PATH=", "PI_SQUARE_IM_DESKTOP_BIN=", "PI_SQUARE_IM_DESKTOP_PACKAGE_DIR=")
+	}
 	// Run in its own process group so SIGINT to the gateway doesn't
 	// directly hit the subprocess (we use Close() to bring it down cleanly).
 	prepareSysProcAttr(cmd)
@@ -208,7 +195,16 @@ func (c *Client) OpenSession(ctx context.Context, cwd, sessionPath string) (host
 		s.markExited(err)
 	}()
 
-	if err := s.handshake(ctx, c.opts.HandshakeTimeout); err != nil {
+	err = s.handshake(ctx, c.opts.HandshakeTimeout)
+	if err == nil && c.opts.EnableHostBridge {
+		resolved := s.resolvedSessionPath
+		if resolved == "" || sessionPath != "" && resolved != sessionPath {
+			err = errors.New("pi-square did not confirm IM session identity")
+		} else {
+			err = config.ValidateIMSession(c.opts.SessionDir, resolved)
+		}
+	}
+	if err != nil {
 		// Bring the subprocess down so we don't leak.
 		_ = stdin.Close()
 		select {

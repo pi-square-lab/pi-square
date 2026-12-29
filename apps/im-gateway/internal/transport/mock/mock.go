@@ -33,7 +33,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // Transport is the mock implementation. Construct via New; the zero value

@@ -9,10 +9,10 @@
 //
 // Developer / debug subcommands (NOT in the user deployment path):
 //
-//	im-gateway init      Generate ~/.tengen/im-gateway/config.yaml + credentials.yaml
+//	im-gateway init      Generate ~/.pi-square/im-gateway/config.yaml + credentials.yaml
 //	im-gateway start     Connect to the configured IM and start serving
 //	im-gateway status    Print connection / pool status of a running gateway
-//	im-gateway logs      Tail ~/.tengen/im-gateway/logs/im-gateway.log
+//	im-gateway logs      Tail ~/.pi-square/im-gateway/logs/im-gateway.log
 //	im-gateway feishu register
 //	                     Scan-to-create a Feishu app and print its credentials
 package main
@@ -33,22 +33,22 @@ import (
 
 	"go.uber.org/zap"
 
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/config"
-	"tengen-im-gateway/internal/hostclient"
-	hclocal "tengen-im-gateway/internal/hostclient/local"
-	"tengen-im-gateway/internal/logger"
-	"tengen-im-gateway/internal/router"
-	"tengen-im-gateway/internal/state"
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/discord"
-	"tengen-im-gateway/internal/transport/feishu"
-	"tengen-im-gateway/internal/transport/imessage"
-	"tengen-im-gateway/internal/transport/mock"
-	signalcli "tengen-im-gateway/internal/transport/signal"
-	"tengen-im-gateway/internal/transport/slack"
-	"tengen-im-gateway/internal/transport/telegram"
-	"tengen-im-gateway/internal/transport/wechat"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/config"
+	"pi-square-im-gateway/internal/hostclient"
+	hclocal "pi-square-im-gateway/internal/hostclient/local"
+	"pi-square-im-gateway/internal/logger"
+	"pi-square-im-gateway/internal/router"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/discord"
+	"pi-square-im-gateway/internal/transport/feishu"
+	"pi-square-im-gateway/internal/transport/imessage"
+	"pi-square-im-gateway/internal/transport/mock"
+	signalcli "pi-square-im-gateway/internal/transport/signal"
+	"pi-square-im-gateway/internal/transport/slack"
+	"pi-square-im-gateway/internal/transport/telegram"
+	"pi-square-im-gateway/internal/transport/wechat"
 )
 
 // version is set at build time via -ldflags. Defaults to a placeholder when
@@ -116,8 +116,8 @@ func runInit(_ []string) int {
 	fmt.Println("Next steps:")
 	fmt.Println("  1. Edit the config to choose a transport (mock / feishu)")
 	fmt.Println("  2. For feishu: fill in credentials.yaml or run")
-	fmt.Println("       keyring set tengen-im-gateway feishu_app_id")
-	fmt.Println("       keyring set tengen-im-gateway feishu_app_secret")
+	fmt.Println("       keyring set pi-square-im-gateway feishu_app_id")
+	fmt.Println("       keyring set pi-square-im-gateway feishu_app_secret")
 	fmt.Println("  3. Run: im-gateway start")
 	return 0
 }
@@ -128,7 +128,7 @@ func runInit(_ []string) int {
 
 func runStart(args []string) int {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
-	configPath := fs.String("config", "", "path to config.yaml (default: ~/.tengen/im-gateway/config.yaml)")
+	configPath := fs.String("config", "", "path to config.yaml (default: ~/.pi-square/im-gateway/config.yaml)")
 	transportOverride := fs.String("transport", "", "override transport name (mock | feishu)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -143,13 +143,10 @@ func runStart(args []string) int {
 		*configPath = p
 	}
 
-	cfg, err := config.LoadConfig(*configPath)
+	cfg, err := config.LoadConfig(*configPath, config.TransportName(*transportOverride))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "im-gateway start: load config: %v\n", err)
 		return 1
-	}
-	if *transportOverride != "" {
-		cfg.Transport.Name = config.TransportName(*transportOverride)
 	}
 
 	creds, err := config.LoadCredentials()
@@ -179,7 +176,7 @@ func runStart(args []string) int {
 
 	stateStore := state.NewFileStore(cfg.Paths.State)
 	hostClient := hclocal.New(hclocal.Options{
-		Bin:              cfg.HostClient.CodingAgentBin,
+		SessionDir:       filepath.Join(cfg.Paths.ConversationCwd, ".pi-square", "sessions"),
 		HandshakeTimeout: cfg.HostClient.HandshakeTimeout,
 		CloseTimeout:     cfg.HostClient.CloseTimeout,
 		// Standalone `start` mode is also wechat-aware: same im_send_attachment
@@ -336,12 +333,12 @@ func buildSignalTransport(cfg *config.Config) (transport.Transport, error) {
 		accounts, err := signalcli.ListAccounts(ctx, cli)
 		if err != nil {
 			if errors.Is(err, signalcli.ErrCLINotFound) {
-				return nil, fmt.Errorf("%w — install it first (%s), then link a device with `signal-cli link -n Tengen`", err, signalcli.InstallHint())
+				return nil, fmt.Errorf("%w — install it first (%s), then link a device with `signal-cli link -n pi-square`", err, signalcli.InstallHint())
 			}
 			return nil, err
 		}
 		if len(accounts) == 0 {
-			return nil, errors.New("signal: signal-cli has no linked account — run `signal-cli link -n Tengen` and scan the QR from Signal → Linked devices")
+			return nil, errors.New("signal: signal-cli has no linked account — run `signal-cli link -n pi-square` and scan the QR from Signal → Linked devices")
 		}
 		opts.Account = accounts[0]
 	}
@@ -509,7 +506,7 @@ func printUsage(w *os.File) {
 	fmt.Fprintln(w, "  host      Embedded mode: read NDJSON config from stdin, emit events on stdout")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Developer / debug commands:")
-	fmt.Fprintln(w, "  init      Generate config + credentials templates at ~/.tengen/im-gateway/")
+	fmt.Fprintln(w, "  init      Generate config + credentials templates at ~/.pi-square/im-gateway/")
 	fmt.Fprintln(w, "  start     Run the gateway")
 	fmt.Fprintln(w, "  status    Show running gateway status")
 	fmt.Fprintln(w, "  logs      Print or tail the gateway log file (-f to follow)")

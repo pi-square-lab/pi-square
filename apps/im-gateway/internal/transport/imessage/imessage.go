@@ -33,8 +33,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/inbox"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/inbox"
 )
 
 // pollQuery selects every message row past the cursor, joined to its

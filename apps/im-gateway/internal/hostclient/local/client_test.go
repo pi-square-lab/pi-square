@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 // fakeAgent writes a small Go program that mimics the parts of the
@@ -30,7 +30,7 @@ import (
 // then loops until stdin closes.
 func buildFakeAgent(t *testing.T) string {
 	t.Helper()
-	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
 
 	src := `package main
 
@@ -53,7 +53,7 @@ func main() {
 	// Accept and ignore the flags coding-agent itself uses so the test
 	// invocation looks realistic.
 	_ = flag.String("mode", "rpc", "")
-	_ = flag.String("cwd", "", "")
+
 	_ = flag.String("session", "", "")
 	flag.Parse()
 

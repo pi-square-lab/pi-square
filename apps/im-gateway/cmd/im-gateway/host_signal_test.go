@@ -4,11 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"tengen-im-gateway/internal/hostproto"
-	signalcli "tengen-im-gateway/internal/transport/signal"
+	"pi-square-im-gateway/internal/hostproto"
+	signalcli "pi-square-im-gateway/internal/transport/signal"
 )
 
 func TestBindCoordinatorKind(t *testing.T) {
@@ -75,18 +76,19 @@ func TestBindFrames_RoutedToActiveChannelOnly(t *testing.T) {
 // channel switch: the outgoing one is canceled, the incoming one matches
 // the new selection.
 func TestConfigUpdate_SwapsCoordinator(t *testing.T) {
+	cwd, _ := hostFixture(t)
 	old := &stubBindCoordinator{}
 	h := &hostRuntime{
 		out:       hostproto.NewWriter(io.Discard),
 		emitLog:   func(string, string, map[string]any) {},
 		coord:     old,
 		coordKind: "wechat",
-		spec:      &buildSpec{Wechat: &hostproto.WechatConfig{Enabled: true}},
+		spec:      &buildSpec{ConversationCwd: cwd, Wechat: &hostproto.WechatConfig{Enabled: true}},
 	}
 
 	action := h.handleFrame(&hostproto.ConfigUpdateFrame{
 		Type:   hostproto.TypeConfigUpdate,
-		Signal: &hostproto.SignalConfig{ConfigDir: "/tmp/signal-cli"},
+		Signal: &hostproto.SignalConfig{ConfigDir: filepath.Join(filepath.Dir(filepath.Dir(cwd)), "desktop-app", "im-signal-cli")},
 	})
 
 	if !action.rebuild {

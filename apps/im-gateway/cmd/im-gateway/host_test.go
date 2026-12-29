@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostproto"
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/wechat"
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/wechat"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // stubTransport is a no-op transport that just blocks Start() until ctx
@@ -155,8 +155,6 @@ func (p *pipeReader) Read(b []byte) (int, error) {
 
 var errEOF = errors.New("EOF")
 
-const testConversationCwd = "/home/u/.tengen/conversation"
-
 // TestHost_InitTimeout asserts the sidecar exits non-zero when the parent
 // fails to send an init frame within the timeout.
 func TestHost_InitTimeout(t *testing.T) {
@@ -188,6 +186,7 @@ func TestHost_InitTimeout(t *testing.T) {
 // TestHost_InitReadyShutdown exercises the full init → ready → shutdown
 // handshake using a stub transport.
 func TestHost_InitReadyShutdown(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
@@ -209,8 +208,8 @@ func TestHost_InitReadyShutdown(t *testing.T) {
 			AppID:     "stub-app",
 			AppSecret: "stub-secret",
 		},
-		ConversationCwd: testConversationCwd,
-		State:           nil,
+		ConversationCwd: testConversationCwd, CodingAgent: cliSpec,
+		State: nil,
 	}
 	data, err := hostproto.EncodeFrame(initFrame)
 	if err != nil {
@@ -279,6 +278,7 @@ func TestHost_InitWithoutConversationCwd(t *testing.T) {
 // TestHost_StdinEOFShutdown asserts that closing stdin is equivalent to a
 // shutdown frame.
 func TestHost_StdinEOFShutdown(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
@@ -296,7 +296,7 @@ func TestHost_StdinEOFShutdown(t *testing.T) {
 	data, _ := hostproto.EncodeFrame(hostproto.InitFrame{
 		Type:            hostproto.TypeInit,
 		Feishu:          &hostproto.FeishuConfig{AppID: "x", AppSecret: "y"},
-		ConversationCwd: testConversationCwd,
+		ConversationCwd: testConversationCwd, CodingAgent: cliSpec,
 	})
 	in.Write(data)
 
@@ -318,6 +318,7 @@ func TestHost_StdinEOFShutdown(t *testing.T) {
 // TestHost_AutomationDeliveryAnswersWithRequestID covers the capability
 // handshake and one delivery to the chat named in the frame.
 func TestHost_AutomationDeliveryAnswersWithRequestID(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
@@ -332,12 +333,11 @@ func TestHost_AutomationDeliveryAnswersWithRequestID(t *testing.T) {
 		})
 	}()
 
-	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{
-		Type:            hostproto.TypeInit,
-		Feishu:          &hostproto.FeishuConfig{AppID: "x", AppSecret: "y"},
-		ConversationCwd: testConversationCwd,
-		State:           []hostproto.SessionStateEntry{{UserID: "u1", ChatID: "c1", SessionPath: "/s.jsonl"}},
-	})
+	sessionPath, err := fixtureSession(testConversationCwd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initData, _ := hostproto.EncodeFrame(hostproto.InitFrame{Type: hostproto.TypeInit, Feishu: &hostproto.FeishuConfig{AppID: "x", AppSecret: "y"}, ConversationCwd: testConversationCwd, CodingAgent: cliSpec, State: []hostproto.SessionStateEntry{{UserID: "u1", ChatID: "c1", SessionPath: sessionPath}}})
 	in.Write(initData)
 
 	ready := waitForType(t, out, hostproto.TypeReady, 2*time.Second)
@@ -405,12 +405,13 @@ func TestHost_BadInitFrameType(t *testing.T) {
 // Uses the real production buildHostTransport — exercises the
 // errAwaitingBind branch end-to-end.
 func TestHost_WechatInitAwaitingBind(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
 	// Empty temp dir → no wechat state file → wechat.New returns
 	// ErrNotBound → buildHostTransport returns errAwaitingBind.
-	statePath := filepath.Join(t.TempDir(), "wechat.json")
+	statePath := filepath.Join(filepath.Dir(filepath.Dir(testConversationCwd)), "desktop-app", "im-wechat.json")
 
 	done := make(chan int, 1)
 	go func() {
@@ -428,7 +429,7 @@ func TestHost_WechatInitAwaitingBind(t *testing.T) {
 			Enabled:   true,
 			StatePath: statePath,
 		},
-		ConversationCwd: testConversationCwd,
+		ConversationCwd: testConversationCwd, CodingAgent: cliSpec,
 	}
 	data, err := hostproto.EncodeFrame(initFrame)
 	if err != nil {
@@ -480,6 +481,7 @@ func TestHost_WechatInitAwaitingBind(t *testing.T) {
 // they should not panic, leak goroutines, or affect the running feishu
 // transport.
 func TestHost_WechatBindStartIgnoredWhenInactive(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
@@ -500,7 +502,7 @@ func TestHost_WechatBindStartIgnoredWhenInactive(t *testing.T) {
 			AppID:     "stub",
 			AppSecret: "stub",
 		},
-		ConversationCwd: testConversationCwd,
+		ConversationCwd: testConversationCwd, CodingAgent: cliSpec,
 	}
 	data, _ := hostproto.EncodeFrame(initFrame)
 	in.Write(data)
@@ -537,13 +539,14 @@ func TestHost_WechatBindStartIgnoredWhenInactive(t *testing.T) {
 // host treated this as a fatal transport error and exited, leaving the
 // desktop-app stuck on a spinner.
 func TestHost_WechatSessionTimeoutRecovers(t *testing.T) {
+	testConversationCwd, cliSpec := hostFixture(t)
 	in := newPipeReader()
 	out := &captureWriter{}
 
 	// Seed a state file with non-empty credentials so the wechat
 	// coordinator gets constructed and LogoutAndClear has something to
 	// remove.
-	statePath := filepath.Join(t.TempDir(), "wechat.json")
+	statePath := filepath.Join(filepath.Dir(filepath.Dir(testConversationCwd)), "desktop-app", "im-wechat.json")
 	store, err := wechat.NewStateStoreForCLI(statePath)
 	if err != nil {
 		t.Fatalf("NewStateStoreForCLI: %v", err)
@@ -582,7 +585,7 @@ func TestHost_WechatSessionTimeoutRecovers(t *testing.T) {
 			Enabled:   true,
 			StatePath: statePath,
 		},
-		ConversationCwd: testConversationCwd,
+		ConversationCwd: testConversationCwd, CodingAgent: cliSpec,
 	}
 	data, _ := hostproto.EncodeFrame(initFrame)
 	in.Write(data)

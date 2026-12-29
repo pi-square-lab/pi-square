@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // WhatsApp understands *bold*, _italic_, ~strikethrough~, `inline code` and

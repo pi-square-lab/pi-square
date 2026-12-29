@@ -2,19 +2,18 @@ package router
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
-	"tengen-im-gateway/internal/bridge"
-	"tengen-im-gateway/internal/command"
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/state"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/bridge"
+	"pi-square-im-gateway/internal/command"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // Router is the gateway's central message dispatcher. It implements
@@ -36,10 +35,6 @@ type Router struct {
 	state           state.Store
 	pool            *hostclient.ProcessPool
 	conversationCwd string
-	// datedCwd, when true, runs each agent in a per-day subdirectory
-	// <conversationCwd>/<YYYY-MM-DD>/ (the dated work log, ADR-0009) instead of
-	// the conversation root. Set via SetDatedCwd by the embedded host runtime.
-	datedCwd bool
 
 	mu     sync.Mutex
 	queues map[string]chan transport.InboundMessage
@@ -226,14 +221,16 @@ func (r *Router) runTurn(
 	queue chan transport.InboundMessage,
 	seed transport.InboundMessage,
 ) (*transport.InboundMessage, error) {
-	entry, _, _ := r.state.GetSession(ctx, seed.UserID, seed.ChatID)
-
-	cwd, err := r.agentCwd()
+	entry, found, err := r.state.GetSession(ctx, seed.UserID, seed.ChatID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load IM route: %w", err)
 	}
-
-	acq, err := r.pool.Acquire(ctx, cwd, entry.SessionPath)
+	if found && (entry.UserID != seed.UserID || entry.ChatID != seed.ChatID) {
+		return nil, errors.New("invalid IM route")
+	}
+	// /new 的空路径是显式重置，不是一次恢复请求。
+	found = found && entry.SessionPath != ""
+	acq, err := r.pool.Acquire(ctx, r.conversationCwd, entry.SessionPath)
 	if err != nil {
 		return nil, fmt.Errorf("acquire session: %w", err)
 	}
@@ -242,27 +239,39 @@ func (r *Router) runTurn(
 		return nil, err
 	}
 
-	// Persist the actual session path reported by the agent. This covers both
-	// a fresh session and a Legacy source that was migrated to a new Greenfield
-	// conversation during startup.
-	if real := acq.Session.SessionPath(); real != "" && real != entry.SessionPath {
-		_ = r.state.SetSession(ctx, state.SessionEntry{
+	// 唯一可登记的路径来自首次握手；恢复必须精确命中，不能切族或迁移。
+	real := acq.Session.SessionPath()
+	if real == "" || found && entry.SessionPath != real {
+		_ = acq.Discard()
+		return nil, errors.New("IM session identity mismatch")
+	}
+	if !found {
+		if err := r.state.SetSession(ctx, state.SessionEntry{
 			UserID:      seed.UserID,
 			ChatID:      seed.ChatID,
 			SessionPath: real,
-		})
+		}); err != nil {
+			_ = acq.Discard()
+			return nil, fmt.Errorf("save IM route: %w", err)
+		}
 	}
-
 	// Acquire window (ADR-0010): cold-start latency is a free coalescing
 	// window — no debounce timer. Drain whatever already queued during Acquire
 	// and merge it into the seed prompt so a burst of messages becomes one.
 	prompt := buildPromptMessage(seed)
+	// 每条有平台 ID 的来件单独持有 Durable 收据，不能与同批其他消息共用防重键。
+	messageID := receiptID(seed)
+	var next *transport.InboundMessage
 drain:
-	for {
+	for messageID == "" {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case m := <-queue:
+			if receiptID(m) != "" {
+				next = &m
+				break drain
+			}
 			prompt += "\n" + buildPromptMessage(m)
 		default:
 			break drain
@@ -272,12 +281,13 @@ drain:
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if _, err := acq.Session.Send(ctx, hostclient.Command{
-		Type: hostclient.CommandTypePrompt,
-		Data: map[string]any{"message": prompt},
-	}); err != nil {
+	data := map[string]any{"message": prompt}
+	if messageID != "" {
+		data["messageId"] = messageID
+	}
+	if _, err := acq.Session.Send(ctx, hostclient.Command{Type: hostclient.CommandTypePrompt, Data: data}); err != nil {
 		discardRestartRequiredSession(acq, err)
-		return nil, fmt.Errorf("send prompt: %w", err)
+		return next, fmt.Errorf("send prompt: %w", err)
 	}
 
 	br := bridge.New(r.tr, seed.ChatID)
@@ -293,17 +303,11 @@ drain:
 	br.SetHostResponder(func(rctx context.Context, cmd hostclient.Command) error {
 		return session.SendNoReply(rctx, cmd)
 	})
-	// memory-mode rollover (ADR-0009): when the agent rolls the session into a
-	// fresh .jsonl, repoint this chat's routing state at the new path so the
-	// next message resumes the rolled-over session, not the archived one.
-	br.SetPathChangeHandler(func(newPath string) {
-		_ = r.state.SetSession(ctx, state.SessionEntry{
-			UserID:      seed.UserID,
-			ChatID:      seed.ChatID,
-			SessionPath: newPath,
-		})
-	})
-
+	if messageID != "" || next != nil {
+		err := br.Run(ctx, session.Events())
+		discardRestartRequiredSession(acq, err)
+		return next, err
+	}
 	// The bridge consumes events until agent_end (then returns). Running it in
 	// its own goroutine lets this loop keep draining the queue and steering
 	// folds into the still-streaming agent — a steered message defers agent_end
@@ -334,6 +338,11 @@ drain:
 			if ctx.Err() != nil {
 				<-done
 				return nil, ctx.Err()
+			}
+			if receiptID(m) != "" {
+				err := <-done
+				discardRestartRequiredSession(acq, err)
+				return &m, err
 			}
 			if err := r.steer(ctx, session, m); err != nil && discardRestartRequiredSession(acq, err) {
 				stopBridge()
@@ -373,25 +382,13 @@ func discardRestartRequiredSession(acquired *hostclient.Acquired, err error) boo
 	return true
 }
 
-// SetDatedCwd toggles per-day run directories (ADR-0009). Called by the
-// embedded host runtime for the Claw conversation; left off for standalone
-// dev mode and tests.
-func (r *Router) SetDatedCwd(enabled bool) { r.datedCwd = enabled }
-
-// agentCwd returns the working directory to spawn the agent in. With datedCwd
-// off it's the conversation root (legacy behavior). With it on it's today's
-// date subdirectory <conversationCwd>/<YYYY-MM-DD>/ (created if missing),
-// matching the inbox layout so inbound media, artifacts, and JOURNAL.md share
-// one per-day directory.
-func (r *Router) agentCwd() (string, error) {
-	if !r.datedCwd {
-		return r.conversationCwd, nil
+// 只绑定来源身份，不纳入正文；同 ID 不同正文必须由 Worker 拒绝。
+func receiptID(msg transport.InboundMessage) string {
+	if msg.MessageID == "" {
+		return ""
 	}
-	cwd := filepath.Join(r.conversationCwd, time.Now().Format("2006-01-02"))
-	if err := os.MkdirAll(cwd, 0o755); err != nil {
-		return "", fmt.Errorf("create dated cwd: %w", err)
-	}
-	return cwd, nil
+	identity, _ := json.Marshal([4]string{msg.Platform, msg.UserID, msg.ChatID, msg.MessageID})
+	return fmt.Sprintf("im-%x", sha256.Sum256(identity))
 }
 
 // buildPromptMessage assembles the text the agent sees. Mirrors desktop-app's

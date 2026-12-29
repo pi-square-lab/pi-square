@@ -4,14 +4,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"sync"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // EditThrottle is the minimum gap between successive edit calls when the
@@ -41,13 +42,6 @@ const DeferredEmptyText = "⚠️ 未返回文本内容"
 // response (the agent side waits on stdin for the host_response command).
 type HostResponder func(ctx context.Context, cmd hostclient.Command) error
 
-// PathChangeHandler is the optional callback the bridge invokes when the agent
-// emits a `session_path_changed` event (memory-mode rollover, ADR-0009). The
-// router uses it to repoint the (user, chat) → sessionPath mapping at the new
-// .jsonl so the next inbound message resumes the rolled-over session rather
-// than the archived one.
-type PathChangeHandler func(newPath string)
-
 // Bridge translates a stream of agent events into outbound IM messages.
 //
 // One Bridge instance per (transport, chatID) pair; constructed at the
@@ -68,11 +62,10 @@ type PathChangeHandler func(newPath string)
 // thinking_delta is emitted as a separate message. Tool execution events
 // flush pending output and emit a one-line tool summary.
 type Bridge struct {
-	tr         transport.Transport
-	chatID     string
-	caps       transport.Capabilities
-	responder  HostResponder
-	pathChange PathChangeHandler
+	tr        transport.Transport
+	chatID    string
+	caps      transport.Capabilities
+	responder HostResponder
 
 	// Run 串行消费一轮事件。只保留 ID 摘要，不缓存路径、附件或平台回执。
 	hostRequests map[[sha256.Size]byte]struct{}
@@ -157,28 +150,6 @@ func New(tr transport.Transport, chatID string) *Bridge {
 // events. Optional — when unset, host_request events are logged and dropped.
 func (b *Bridge) SetHostResponder(r HostResponder) { b.responder = r }
 
-// SetPathChangeHandler installs the callback invoked on `session_path_changed`
-// events (memory-mode rollover). Optional — when unset, the event is ignored.
-func (b *Bridge) SetPathChangeHandler(h PathChangeHandler) { b.pathChange = h }
-
-// handleSessionPathChanged parses a session_path_changed event and forwards the
-// new path to the handler. Best-effort: a malformed event or empty `to` is
-// dropped silently (the next message would re-handshake the live path anyway).
-func (b *Bridge) handleSessionPathChanged(raw json.RawMessage) {
-	if b.pathChange == nil {
-		return
-	}
-	var ev struct {
-		To string `json:"to"`
-	}
-	if err := json.Unmarshal(raw, &ev); err != nil {
-		return
-	}
-	if ev.To != "" {
-		b.pathChange(ev.To)
-	}
-}
-
 // Run consumes events until the agent's turn ends and emits IM messages
 // along the way. A turn ends on the first of:
 //
@@ -209,6 +180,41 @@ func (b *Bridge) Run(ctx context.Context, events <-chan hostclient.AgentEvent) e
 	return err
 }
 
+// CLI 只补送 Durable 收据，不重放正文和工具。仅原请求已完成时静默结束；
+// 失败和中止交给路由器显示，不再额外发送空摘要或成功反应。
+func terminalReceipt(ev hostclient.AgentEvent) (bool, error) {
+	if ev.Type != hostclient.AgentEventTypeAgentEnd {
+		return false, nil
+	}
+	var receipt struct {
+		MessageID, Status  string
+		Replayed, Rejected bool
+	}
+	if len(ev.Raw) == 0 {
+		return false, nil
+	}
+	if json.Unmarshal(ev.Raw, &receipt) != nil {
+		return true, errors.New("invalid terminal receipt")
+	}
+	if receipt.Rejected {
+		return true, errors.New("IM request rejected")
+	}
+	if !receipt.Replayed {
+		return false, nil
+	}
+	if receipt.MessageID != "" {
+		switch receipt.Status {
+		case "completed":
+			return true, nil
+		case "cancelled":
+			return true, errors.New("previous IM request cancelled")
+		case "failed":
+			return true, errors.New("previous IM request failed")
+		}
+	}
+	return true, errors.New("invalid replay receipt")
+}
+
 func (b *Bridge) runStreaming(ctx context.Context, events <-chan hostclient.AgentEvent) error {
 	var firstErr error
 	for {
@@ -227,6 +233,9 @@ func (b *Bridge) runStreaming(ctx context.Context, events <-chan hostclient.Agen
 					firstErr = err
 				}
 				return eventStreamClosedFailure(firstErr)
+			}
+			if receipt, err := terminalReceipt(ev); receipt {
+				return errors.Join(firstErr, err)
 			}
 			if err := b.handle(ctx, ev); err != nil && firstErr == nil {
 				firstErr = err
@@ -274,6 +283,9 @@ func (b *Bridge) runDeferred(ctx context.Context, events <-chan hostclient.Agent
 				finish(false)
 				return eventStreamClosedFailure(firstErr)
 			}
+			if receipt, err := terminalReceipt(ev); receipt {
+				return errors.Join(firstErr, err)
+			}
 			if err := b.handleDeferred(ctx, ev); err != nil && firstErr == nil {
 				firstErr = err
 			}
@@ -315,9 +327,6 @@ func (b *Bridge) handleDeferred(ctx context.Context, ev hostclient.AgentEvent) e
 		// streaming modes — attachment sends happen *now*, not at
 		// turn-end, so the agent gets a real result to continue from.
 		b.handleHostRequest(ctx, ev.Raw)
-		return nil
-	case hostclient.AgentEventTypeSessionPathChanged:
-		b.handleSessionPathChanged(ev.Raw)
 		return nil
 	case hostclient.AgentEventTypeToolExecutionStart:
 		d.toolCount++
@@ -402,9 +411,6 @@ func (b *Bridge) handle(ctx context.Context, ev hostclient.AgentEvent) error {
 	switch ev.Type {
 	case "host_request":
 		b.handleHostRequest(ctx, ev.Raw)
-		return nil
-	case hostclient.AgentEventTypeSessionPathChanged:
-		b.handleSessionPathChanged(ev.Raw)
 		return nil
 	case hostclient.AgentEventTypeMessageUpdate:
 		eventType, delta := extractAssistantMessageDelta(ev.Raw)
@@ -715,7 +721,7 @@ func extractToolName(raw json.RawMessage) string {
 // `message_end` event whose payload is a fully-formed AssistantMessage
 // with stopReason == "error". Returns "" when the message ended normally.
 //
-// Shape we read (subset of @tengen/coding-agent's AssistantMessage):
+// Shape we read (subset of @pi-square/coding-agent's AssistantMessage):
 //
 //	{ "message": { "stopReason": "error", "errorMessage": "Connection error." } }
 //

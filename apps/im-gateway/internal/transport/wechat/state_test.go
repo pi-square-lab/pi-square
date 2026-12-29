@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 func TestStateStore_RoundTrip(t *testing.T) {

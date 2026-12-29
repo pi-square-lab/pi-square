@@ -74,5 +74,5 @@ func generateClientID() (string, error) {
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", err
 	}
-	return "tengen-wechat-" + hex.EncodeToString(b[:]), nil
+	return "pi-square-wechat-" + hex.EncodeToString(b[:]), nil
 }

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 type bufferWriteCloser struct {
@@ -95,7 +95,7 @@ func TestHandshakePreservesCorrelatedWireFailure(t *testing.T) {
 }
 
 func TestReaderExitsWhenEventConsumerIsGone(t *testing.T) {
-	t.Setenv("IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
+	t.Setenv("PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT", "")
 	s := &session{events: make(chan hostclient.AgentEvent, 256), exited: make(chan struct{})}
 	for range cap(s.events) {
 		s.events <- hostclient.AgentEvent{Type: "buffered"}

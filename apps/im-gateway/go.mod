@@ -1,4 +1,4 @@
-module tengen-im-gateway
+module pi-square-im-gateway
 
 go 1.25.3
 

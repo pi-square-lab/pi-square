@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 func TestFailureFromResponsePreservesWireMetadata(t *testing.T) {

@@ -131,9 +131,7 @@ type IMessageConfig struct {
 // HostClientConfig governs how the gateway spawns and manages
 // `coding-agent --mode rpc` subprocesses.
 type HostClientConfig struct {
-	// CodingAgentBin is the absolute path to the coding-agent executable.
-	// Empty means "search $PATH for `tengen`" (the binary name installed by
-	// packages/coding-agent).
+	// 仅接受固定 CLI 名称 pi-square，禁止从 YAML 注入任意可执行文件。
 	CodingAgentBin string `yaml:"codingAgentBin,omitempty"`
 
 	// PoolMaxSize is the maximum number of concurrently held subprocesses.
@@ -144,11 +142,7 @@ type HostClientConfig struct {
 	// to emit its first JSON line before giving up. Zero means use the
 	// default (30s).
 	//
-	// The desktop host spawns Tengen.app itself as the agent, so the FIRST
-	// session after an app launch or update pays a full Electron + asar cold
-	// start (measured ~10s on a warm-disk arm64 Mac, vs ~1s once cached).
-	// A 10s budget lost that race and surfaced as "handshake timed out" with
-	// stderr cut off mid-startup.
+
 	HandshakeTimeout time.Duration `yaml:"handshakeTimeout,omitempty"`
 
 	// CloseTimeout is how long Close() waits for the subprocess to exit
@@ -169,17 +163,17 @@ type LoggingConfig struct {
 }
 
 // PathsConfig overrides on-disk file locations. All optional; sane defaults
-// are derived from $HOME/.tengen when fields are empty.
+// are derived from $HOME/.pi-square when fields are empty.
 type PathsConfig struct {
 	// ConversationCwd is the absolute cwd shared by all im-gateway IM
 	// sessions (see CONTEXT.md → "im-gateway cwd"). Physically separate
 	// from desktop-app's "对话" cwd so the two sides don't share sessions
-	// or generated artifacts. Defaults to ~/.tengen/im-gateway/conversation.
+	// or generated artifacts. Defaults to ~/.pi-square/im-gateway/conversation.
 	ConversationCwd string `yaml:"conversationCwd,omitempty"`
-	State           string `yaml:"state,omitempty"`         // ~/.tengen/im-gateway/state.json
-	LogsDir         string `yaml:"logsDir,omitempty"`       // ~/.tengen/im-gateway/logs/
-	WechatState     string `yaml:"wechatState,omitempty"`   // ~/.tengen/im-gateway/wechat.json
-	WhatsappState   string `yaml:"whatsappState,omitempty"` // ~/.tengen/im-gateway/whatsapp.db
+	State           string `yaml:"state,omitempty"`         // ~/.pi-square/im-gateway/state.json
+	LogsDir         string `yaml:"logsDir,omitempty"`       // ~/.pi-square/im-gateway/logs/
+	WechatState     string `yaml:"wechatState,omitempty"`   // ~/.pi-square/im-gateway/wechat.json
+	WhatsappState   string `yaml:"whatsappState,omitempty"` // ~/.pi-square/im-gateway/whatsapp.db
 }
 
 // Credentials carries secret values loaded separately from Config.
@@ -187,8 +181,8 @@ type PathsConfig struct {
 // Loading order (later overrides earlier):
 //  1. OS keychain (macOS Keychain / linux Secret Service / Windows
 //     Credential Manager)
-//  2. ~/.tengen/im-gateway/credentials.yaml (chmod 0600)
-//  3. Environment variables (IM_GATEWAY_FEISHU_APP_ID etc.)
+//  2. ~/.pi-square/im-gateway/credentials.yaml (chmod 0600)
+//  3. Environment variables (PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID etc.)
 //
 // Source records which mechanism actually provided the values, used in
 // startup logging so users can audit where their secrets came from.
@@ -227,8 +221,8 @@ type DiscordCredentials struct {
 //
 // Returns an error only on hard failures (file unreadable for reasons other
 // than ENOENT, malformed YAML, invalid enum values).
-func LoadConfig(path string) (*Config, error) {
-	return loadConfig(path)
+func LoadConfig(path string, override ...TransportName) (*Config, error) {
+	return loadConfig(path, override...)
 }
 
 // LoadCredentials gathers secrets from keychain → credentials.yaml → env.

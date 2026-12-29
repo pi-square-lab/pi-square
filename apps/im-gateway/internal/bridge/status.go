@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 // Status reactions the bridge attaches to the triggering inbound message on

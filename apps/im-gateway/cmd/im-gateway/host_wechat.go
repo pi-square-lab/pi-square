@@ -5,9 +5,9 @@ import (
 	"errors"
 	"sync"
 
-	"tengen-im-gateway/internal/hostproto"
-	"tengen-im-gateway/internal/transport/wechat"
-	"tengen-im-gateway/internal/transport/wechat/ilink"
+	"pi-square-im-gateway/internal/hostproto"
+	"pi-square-im-gateway/internal/transport/wechat"
+	"pi-square-im-gateway/internal/transport/wechat/ilink"
 )
 
 // errAwaitingBind is the sentinel buildHostTransport returns when a

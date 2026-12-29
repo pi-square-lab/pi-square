@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"tengen-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/hostclient"
 )
 
 func TestCanceledSessionWrites(t *testing.T) {
@@ -150,7 +150,7 @@ func TestClosingSessionRejectsNewCommands(t *testing.T) {
 
 // 子进程只完成握手，不再读 stdin。超时是清理兜底，不用作测试同步点。
 func TestStopReadingAgent(t *testing.T) {
-	if os.Getenv("TENGEN_TEST_STOP_READING") != "1" {
+	if os.Getenv("PI_SQUARE_TEST_STOP_READING") != "1" {
 		return
 	}
 	var request struct {
@@ -181,7 +181,7 @@ func blockedInput(t *testing.T) (*session, context.CancelFunc, <-chan error) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	c := New(Options{Bin: exe, BinPrefixArgs: []string{"-test.run=^TestStopReadingAgent$", "--"}, ExtraEnv: map[string]string{"TENGEN_TEST_STOP_READING": "1", "IM_GATEWAY_DEBUG_AGENT_STDOUT": ""}, CloseTimeout: 150 * time.Millisecond})
+	c := New(Options{Bin: exe, BinPrefixArgs: []string{"-test.run=^TestStopReadingAgent$", "--"}, ExtraEnv: map[string]string{"PI_SQUARE_TEST_STOP_READING": "1", "PI_SQUARE_IM_GATEWAY_DEBUG_AGENT_STDOUT": ""}, CloseTimeout: 150 * time.Millisecond})
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 	h, err := c.OpenSession(ctx, root, filepath.Join(root, "fixture.jsonl"))

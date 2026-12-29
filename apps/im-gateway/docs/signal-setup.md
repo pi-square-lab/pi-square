@@ -19,7 +19,7 @@ The gateway looks for the executable on `PATH` first, then in the usual package-
 **Standalone:** link once from the terminal, then start the gateway:
 
 ```sh
-signal-cli link -n "Tengen"   # prints a sgnl://linkdevice URI; render it as a QR and scan
+signal-cli link -n "pi-square"   # prints a sgnl://linkdevice URI; render it as a QR and scan
 im-gateway start --transport signal
 ```
 
@@ -62,7 +62,7 @@ Do not expose that port publicly — anyone who can reach it can send as your ac
 
 ### Where the linked device lives
 
-In the desktop app, managed mode points signal-cli at `~/.tengen/desktop-app/im-signal-cli/` instead of signal-cli's default directory, so unbinding in Tengen clears only Tengen's device and leaves a signal-cli install you set up yourself untouched. Standalone managed mode uses signal-cli's own default directory and never deletes anything.
+In the desktop app, managed mode points signal-cli at `~/.pi-square/desktop-app/im-signal-cli/` instead of signal-cli's default directory, so unbinding in pi-square clears only pi-square's device and leaves a signal-cli install you set up yourself untouched. Standalone managed mode uses signal-cli's own default directory and never deletes anything.
 
 ## 4. Proxies
 

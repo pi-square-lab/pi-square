@@ -6,8 +6,8 @@ import (
 	"errors"
 	"testing"
 
-	"tengen-im-gateway/internal/hostclient"
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func attachmentEvent(id, path, kind string) hostclient.AgentEvent {

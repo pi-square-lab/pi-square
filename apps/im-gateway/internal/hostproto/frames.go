@@ -94,8 +94,8 @@ type FeishuConfig struct {
 //   - the runtime flag (Enabled) so the host knows to select wechat as
 //     the active transport;
 //   - the absolute path to the persistent state file (so the parent can
-//     keep that file alongside its other tengen data and override the
-//     ~/.tengen/im-gateway/wechat.json default).
+//     keep that file alongside its other pi-square data and override the
+//     ~/.pi-square/im-gateway/wechat.json default).
 type WechatConfig struct {
 	Enabled   bool   `json:"enabled"`
 	StatePath string `json:"statePath,omitempty"`
@@ -208,48 +208,17 @@ type InitFrame struct {
 	ConversationCwd string              `json:"conversationCwd"`
 	State           []SessionStateEntry `json:"state"`
 	LogLevel        string              `json:"logLevel,omitempty"` // debug|info|warn|error
-	// CodingAgent overrides how the sidecar invokes the coding-agent
-	// subprocess for IM sessions. When omitted, the sidecar falls back to
-	// looking up `tengen` on PATH — fine for dev (where `bun link` puts it
-	// there) but broken in production where the Tengen.app bundle does not
-	// install a global CLI. Desktop-app's host runtime populates this with
-	// the Tengen.app executable path + the `--agent-rpc` discriminator so
-	// the spawned Electron process short-circuits into coding-agent's main.
+	// Desktop 必传；由启动时固定的应用路径核对。
 	CodingAgent *CodingAgentSpec `json:"codingAgent,omitempty"`
 }
 
-// CodingAgentSpec describes the executable the sidecar should spawn for
-// each IM-session coding-agent subprocess. The final argv is:
-//
-//	[Bin, PrefixArgs..., "--mode", "rpc", "--cwd", <cwd>, ...]
-//
-// PrefixArgs is where the parent stuffs e.g. `--agent-rpc` (to switch
-// Tengen.app into CLI mode) or, in dev, the Electron main-entry path.
+// 只接受随包 Node 入口、受限的模型参数以及固定 IM 场景。
 type CodingAgentSpec struct {
 	Bin        string   `json:"bin"`
 	PrefixArgs []string `json:"prefixArgs,omitempty"`
-	// RunAsNode, when true, asks the sidecar to set ELECTRON_RUN_AS_NODE=1
-	// before spawning Bin. Windows packaged desktop builds use this to run
-	// the Electron executable as a Node runtime for coding-agent's CLI,
-	// because the normal GUI mode closes stdio before RPC can handshake.
-	RunAsNode bool `json:"runAsNode,omitempty"`
-	// PackageDir, when non-empty, is forwarded to the spawned subprocess
-	// as the `TENGEN_PACKAGE_DIR` environment variable. The agent's
-	// `getPackageDir()` defaults to walking up `__dirname` to find
-	// `package.json` — which lands on the host bundle when coding-agent is
-	// Vite-bundled into Electron's main process. Setting this explicitly
-	// points at the staged assets dir so theme / template lookups
-	// resolve correctly.
-	PackageDir string `json:"packageDir,omitempty"`
-	// ServerURL, when non-empty, is forwarded to the spawned subprocess as
-	// the `TENGEN_SERVER_URL` environment variable. coding-agent's main.ts
-	// otherwise reads serverUrl from `~/.tengen/agent/settings.json`, which
-	// may carry a stale LAN address (test env / fresh dev login residue)
-	// that produces 401 on the prod gateway. With this env present the
-	// agent ignores the settings residue and uses the host-injected URL.
-	// Desktop-app populates it with its compile-time DEFAULT_SERVER_URL so
-	// IM-session subprocesses talk to the same gateway the GUI does.
-	ServerURL string `json:"serverUrl,omitempty"`
+	RunAsNode  bool     `json:"runAsNode,omitempty"`
+	PackageDir string   `json:"packageDir,omitempty"`
+	ServerURL  string   `json:"serverUrl,omitempty"`
 }
 
 // ConfigUpdateFrame replaces the active credentials and/or switches the
@@ -484,7 +453,7 @@ type SignalBindStartFrame struct {
 // SignalLogoutFrame requests the sidecar stop the signal transport and
 // forget the linked account. signal-cli's own device registration is left
 // on disk — unlinking a device is done from the phone — so this only drops
-// Tengen's use of it and returns to awaiting_bind.
+// pi-square's use of it and returns to awaiting_bind.
 type SignalLogoutFrame struct {
 	Type string `json:"type"` // always TypeSignalLogout
 }

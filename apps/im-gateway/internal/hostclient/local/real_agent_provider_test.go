@@ -14,14 +14,12 @@ import (
 
 type realAgentProvider struct {
 	*httptest.Server
-	workspaceFile string
-	mu            sync.Mutex
-	requests      int
-	attachment    bool
+	mu       sync.Mutex
+	requests int
 }
 
-func newRealAgentProvider(workspaceFile string) *realAgentProvider {
-	provider := &realAgentProvider{workspaceFile: workspaceFile}
+func newRealAgentProvider() *realAgentProvider {
+	provider := &realAgentProvider{}
 	provider.Server = httptest.NewServer(http.HandlerFunc(provider.serveHTTP))
 	return provider
 }
@@ -44,42 +42,22 @@ func (p *realAgentProvider) serveHTTP(response http.ResponseWriter, request *htt
 	}
 	p.mu.Lock()
 	requestIndex := p.requests
-	attachment := p.attachment
 	p.requests++
 	p.mu.Unlock()
 
+	if tools, _ := body["tools"].([]any); len(tools) != 0 {
+		http.Error(response, "unexpected ambient IM tools", http.StatusBadRequest)
+		return
+	}
+	if requestIndex > 0 && !strings.Contains(mustJSON(body["input"]), "first message") {
+		http.Error(response, "missing resumed history", http.StatusBadRequest)
+		return
+	}
+	if requestIndex == 2 {
+		http.Error(response, "synthetic provider failure", http.StatusBadRequest)
+		return
+	}
 	response.Header().Set("Content-Type", "text/event-stream")
-	response.Header().Set("Cache-Control", "no-cache")
-	if attachment {
-		if requestIndex == 0 {
-			if !providerExposesTool(body, "im_send_attachment") {
-				http.Error(response, "missing attachment capability", http.StatusBadRequest)
-				return
-			}
-			writeProviderEvents(response, toolCallEvents("im_send_attachment", map[string]any{
-				"path": p.workspaceFile, "description": "Send the test artifact", "kind": "file",
-			}))
-			return
-		}
-		if !strings.Contains(mustJSON(body["input"]), "messageId=attachment-1") {
-			http.Error(response, "missing attachment receipt", http.StatusBadRequest)
-			return
-		}
-		writeProviderEvents(response, textResponseEvents(realAgentReply))
-		return
-	}
-	if requestIndex == 0 {
-		if !providerExposesTool(body, "read") {
-			http.Error(response, "read tool is missing from the IM Provider request", http.StatusBadRequest)
-			return
-		}
-		writeProviderEvents(response, toolCallEvents("read", map[string]any{"path": p.workspaceFile}))
-		return
-	}
-	if requestIndex == 1 && !strings.Contains(mustJSON(body), realAgentFileContent) {
-		http.Error(response, "read tool result is missing from the follow-up Provider request", http.StatusBadRequest)
-		return
-	}
 	writeProviderEvents(response, textResponseEvents(realAgentReply))
 }
 
@@ -116,52 +94,6 @@ func writeJSONFile(t *testing.T, path string, value any) {
 	}
 	if err := os.WriteFile(path, content, 0o600); err != nil {
 		t.Fatalf("write %s: %v", path, err)
-	}
-}
-
-func providerExposesTool(body map[string]any, name string) bool {
-	tools, ok := body["tools"].([]any)
-	if !ok {
-		return false
-	}
-	for _, value := range tools {
-		tool, ok := value.(map[string]any)
-		if ok && tool["name"] == name {
-			return true
-		}
-	}
-	return false
-}
-
-func toolCallEvents(name string, arguments map[string]any) []any {
-	argumentsJSON := mustJSON(arguments)
-	item := map[string]any{
-		"type":      "function_call",
-		"id":        "fc_im_real",
-		"call_id":   "call_im_real",
-		"name":      name,
-		"arguments": argumentsJSON,
-		"status":    "completed",
-	}
-	return []any{
-		map[string]any{
-			"type":         "response.output_item.added",
-			"output_index": 0,
-			"item": map[string]any{
-				"type": "function_call", "id": "fc_im_real", "call_id": "call_im_real",
-				"name": name, "arguments": "", "status": "in_progress",
-			},
-		},
-		map[string]any{
-			"type": "response.function_call_arguments.delta", "item_id": "fc_im_real",
-			"output_index": 0, "delta": argumentsJSON,
-		},
-		map[string]any{
-			"type": "response.function_call_arguments.done", "item_id": "fc_im_real",
-			"output_index": 0, "arguments": argumentsJSON,
-		},
-		map[string]any{"type": "response.output_item.done", "output_index": 0, "item": item},
-		completedResponse("resp_im_real_tool"),
 	}
 }
 

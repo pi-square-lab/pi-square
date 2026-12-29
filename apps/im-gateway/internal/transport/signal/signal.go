@@ -40,8 +40,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"tengen-im-gateway/internal/transport"
-	"tengen-im-gateway/internal/transport/inbox"
+	"pi-square-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport/inbox"
 )
 
 // MaxAttachmentBytes caps both inbound attachments we copy into the inbox and

@@ -12,7 +12,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func TestNew_RequiresToken(t *testing.T) {
@@ -531,16 +531,16 @@ func TestAllowed(t *testing.T) {
 // Integration test (gated)
 // =============================================================================
 //
-// Set DISCORD_INTEGRATION_TEST=1 plus IM_GATEWAY_DISCORD_BOT_TOKEN in env
+// Set DISCORD_INTEGRATION_TEST=1 plus PI_SQUARE_IM_GATEWAY_DISCORD_BOT_TOKEN in env
 // to run a real connect cycle. The test Start()s the transport briefly and
 // Stop()s it; no messages are sent.
 func TestDiscord_Integration_ConnectAndStop(t *testing.T) {
 	if os.Getenv("DISCORD_INTEGRATION_TEST") != "1" {
 		t.Skip("set DISCORD_INTEGRATION_TEST=1 to run")
 	}
-	token := os.Getenv("IM_GATEWAY_DISCORD_BOT_TOKEN")
+	token := os.Getenv("PI_SQUARE_IM_GATEWAY_DISCORD_BOT_TOKEN")
 	if token == "" {
-		t.Skip("integration test requires IM_GATEWAY_DISCORD_BOT_TOKEN")
+		t.Skip("integration test requires PI_SQUARE_IM_GATEWAY_DISCORD_BOT_TOKEN")
 	}
 
 	tr, err := New(Options{BotToken: token})

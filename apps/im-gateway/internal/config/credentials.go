@@ -13,7 +13,7 @@ import (
 
 // Keychain service identifier. The same string is used for every secret the
 // gateway stores so listing the keychain entries is easy for users.
-const keychainService = "tengen-im-gateway"
+const keychainService = "pi-square-im-gateway"
 
 // File credentials live alongside config.yaml. Loaded only when keychain is
 // unavailable or empty for a given key.
@@ -59,12 +59,12 @@ type credentialField struct {
 
 func credentialFields() []credentialField {
 	return []credentialField{
-		{"feishu_app_id", func(f *credentialsFileShape) string { return f.Feishu.AppID }, "IM_GATEWAY_FEISHU_APP_ID", func(c *Credentials) *string { return &c.Feishu.AppID }},
-		{"feishu_app_secret", func(f *credentialsFileShape) string { return f.Feishu.AppSecret }, "IM_GATEWAY_FEISHU_APP_SECRET", func(c *Credentials) *string { return &c.Feishu.AppSecret }},
-		{"telegram_bot_token", func(f *credentialsFileShape) string { return f.Telegram.BotToken }, "IM_GATEWAY_TELEGRAM_BOT_TOKEN", func(c *Credentials) *string { return &c.Telegram.BotToken }},
-		{"slack_bot_token", func(f *credentialsFileShape) string { return f.Slack.BotToken }, "IM_GATEWAY_SLACK_BOT_TOKEN", func(c *Credentials) *string { return &c.Slack.BotToken }},
-		{"slack_app_token", func(f *credentialsFileShape) string { return f.Slack.AppToken }, "IM_GATEWAY_SLACK_APP_TOKEN", func(c *Credentials) *string { return &c.Slack.AppToken }},
-		{"discord_bot_token", func(f *credentialsFileShape) string { return f.Discord.BotToken }, "IM_GATEWAY_DISCORD_BOT_TOKEN", func(c *Credentials) *string { return &c.Discord.BotToken }},
+		{"feishu_app_id", func(f *credentialsFileShape) string { return f.Feishu.AppID }, "PI_SQUARE_IM_GATEWAY_FEISHU_APP_ID", func(c *Credentials) *string { return &c.Feishu.AppID }},
+		{"feishu_app_secret", func(f *credentialsFileShape) string { return f.Feishu.AppSecret }, "PI_SQUARE_IM_GATEWAY_FEISHU_APP_SECRET", func(c *Credentials) *string { return &c.Feishu.AppSecret }},
+		{"telegram_bot_token", func(f *credentialsFileShape) string { return f.Telegram.BotToken }, "PI_SQUARE_IM_GATEWAY_TELEGRAM_BOT_TOKEN", func(c *Credentials) *string { return &c.Telegram.BotToken }},
+		{"slack_bot_token", func(f *credentialsFileShape) string { return f.Slack.BotToken }, "PI_SQUARE_IM_GATEWAY_SLACK_BOT_TOKEN", func(c *Credentials) *string { return &c.Slack.BotToken }},
+		{"slack_app_token", func(f *credentialsFileShape) string { return f.Slack.AppToken }, "PI_SQUARE_IM_GATEWAY_SLACK_APP_TOKEN", func(c *Credentials) *string { return &c.Slack.AppToken }},
+		{"discord_bot_token", func(f *credentialsFileShape) string { return f.Discord.BotToken }, "PI_SQUARE_IM_GATEWAY_DISCORD_BOT_TOKEN", func(c *Credentials) *string { return &c.Discord.BotToken }},
 	}
 }
 
@@ -72,6 +72,10 @@ func loadCredentials() (*Credentials, error) {
 	creds := &Credentials{}
 	fields := credentialFields()
 
+	credsPath, err := defaultCredentialsPath()
+	if err != nil {
+		return nil, err
+	}
 	// 1. Keychain. On headless / CI systems the keychain may be entirely
 	// unavailable; we treat any non-ErrNotFound failure as "no keychain
 	// here" rather than propagating, because the file/env fallback chain is
@@ -87,10 +91,6 @@ func loadCredentials() (*Credentials, error) {
 
 	// 2. credentials.yaml — fills only values the keychain left empty.
 	fileContributed := false
-	credsPath, err := defaultCredentialsPath()
-	if err != nil {
-		return nil, err
-	}
 	if file, ok, err := loadCredentialsFile(credsPath); err != nil {
 		return nil, err
 	} else if ok {
@@ -137,11 +137,12 @@ func describeSources(keychain, file, env bool) string {
 }
 
 func defaultCredentialsPath() (string, error) {
-	tengenDir, err := resolveTengenHome()
+	root, err := GatewayRoot()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(tengenDir, "im-gateway", credentialsFilename), nil
+	path := filepath.Join(root, credentialsFilename)
+	return path, ValidatePath(root, path, false)
 }
 
 // loadCredentialsFile returns (file, true, nil) when the file exists and was
@@ -153,7 +154,7 @@ func defaultCredentialsPath() (string, error) {
 func loadCredentialsFile(path string) (credentialsFileShape, bool, error) {
 	var out credentialsFileShape
 
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return out, false, nil
@@ -174,7 +175,7 @@ func loadCredentialsFile(path string) (credentialsFileShape, bool, error) {
 		}
 	}
 
-	raw, err := os.ReadFile(path)
+	raw, err := readGatewayFile(path)
 	if err != nil {
 		return out, false, fmt.Errorf("read %s: %w", path, err)
 	}

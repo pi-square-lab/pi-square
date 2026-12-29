@@ -17,11 +17,17 @@ import (
 //
 // Returns an error only on hard failures: file unreadable (other than ENOENT,
 // which is treated as "use defaults"), malformed YAML, invalid enum values.
-func loadConfig(path string) (*Config, error) {
+func loadConfig(path string, override ...TransportName) (*Config, error) {
 	cfg := &Config{}
-
+	root, err := GatewayRoot()
+	if err != nil {
+		return nil, err
+	}
 	if path != "" {
-		raw, err := os.ReadFile(path)
+		if err := ValidatePath(root, path, false); err != nil {
+			return nil, err
+		}
+		raw, err := readGatewayFile(path)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, fmt.Errorf("read config %s: %w", path, err)
 		}
@@ -33,11 +39,17 @@ func loadConfig(path string) (*Config, error) {
 	}
 
 	applyEnvOverrides(cfg)
+	if len(override) > 0 && override[0] != "" {
+		cfg.Transport.Name = override[0]
+	}
 
-	if err := applyDefaults(cfg); err != nil {
+	if err := applyDefaults(cfg, root); err != nil {
 		return nil, err
 	}
 	if err := validate(cfg); err != nil {
+		return nil, err
+	}
+	if err := validateGatewayPaths(cfg, root); err != nil {
 		return nil, err
 	}
 	return cfg, nil
@@ -47,33 +59,33 @@ func loadConfig(path string) (*Config, error) {
 // Only the most useful overrides are exposed; full coverage would be noisy
 // and most fields are simpler to edit in YAML.
 func applyEnvOverrides(cfg *Config) {
-	if v := os.Getenv("IM_GATEWAY_TRANSPORT"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_TRANSPORT"); v != "" {
 		cfg.Transport.Name = TransportName(v)
 	}
-	if v := os.Getenv("IM_GATEWAY_LOG_LEVEL"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_LOG_LEVEL"); v != "" {
 		cfg.Logging.Level = v
 	}
-	if v := os.Getenv("IM_GATEWAY_LOG_FILE"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_LOG_FILE"); v != "" {
 		cfg.Logging.File = v
 	}
-	if v := os.Getenv("IM_GATEWAY_CONVERSATION_CWD"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_CONVERSATION_CWD"); v != "" {
 		cfg.Paths.ConversationCwd = v
 	}
-	if v := os.Getenv("IM_GATEWAY_STATE"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_STATE"); v != "" {
 		cfg.Paths.State = v
 	}
-	if v := os.Getenv("IM_GATEWAY_LOGS_DIR"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_LOGS_DIR"); v != "" {
 		cfg.Paths.LogsDir = v
 	}
-	if v := os.Getenv("IM_GATEWAY_CODING_AGENT_BIN"); v != "" {
+	if v := os.Getenv("PI_SQUARE_IM_GATEWAY_CODING_AGENT_BIN"); v != "" {
 		cfg.HostClient.CodingAgentBin = v
 	}
 }
 
 // applyDefaults fills in any zero-valued fields with sensible defaults
-// derived from $HOME/.tengen. Idempotent: calling it twice yields the same
+// derived from $HOME/.pi-square. Idempotent: calling it twice yields the same
 // Config.
-func applyDefaults(cfg *Config) error {
+func applyDefaults(cfg *Config, gatewayDir string) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return fmt.Errorf("resolve home dir: %w", err)
@@ -97,11 +109,6 @@ func applyDefaults(cfg *Config) error {
 		cfg.Logging.Level = "info"
 	}
 
-	tengenDir, err := resolveTengenHome()
-	if err != nil {
-		return err
-	}
-	gatewayDir := filepath.Join(tengenDir, "im-gateway")
 	if cfg.Paths.ConversationCwd == "" {
 		cfg.Paths.ConversationCwd = filepath.Join(gatewayDir, "conversation")
 	}
@@ -130,7 +137,7 @@ func expandTilde(p, home string) string {
 		return home
 	}
 	if strings.HasPrefix(p, "~/") {
-		return filepath.Join(home, p[2:])
+		return home + string(filepath.Separator) + filepath.FromSlash(p[2:])
 	}
 	return p
 }

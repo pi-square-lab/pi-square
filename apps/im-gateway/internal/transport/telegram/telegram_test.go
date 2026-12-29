@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"tengen-im-gateway/internal/transport"
+	"pi-square-im-gateway/internal/transport"
 )
 
 func TestNew_RequiresToken(t *testing.T) {
@@ -107,12 +107,12 @@ func TestStripBotMention(t *testing.T) {
 		in, user, want string
 		mentioned      bool
 	}{
-		{"@tengenbot do thing", "tengenbot", "do thing", true},
-		{"@TengenBot Do Thing", "tengenbot", "Do Thing", true},
-		{"hey @tengenbot help", "tengenbot", "hey  help", true},
-		{"no mention here", "tengenbot", "no mention here", false},
-		{"@otherbot hi", "tengenbot", "@otherbot hi", false},
-		{"@tengenbot", "tengenbot", "", true},
+		{"@pi-squarebot do thing", "pi-squarebot", "do thing", true},
+		{"@PiSquareBot Do Thing", "pisquarebot", "Do Thing", true},
+		{"hey @pi-squarebot help", "pi-squarebot", "hey  help", true},
+		{"no mention here", "pi-squarebot", "no mention here", false},
+		{"@otherbot hi", "pi-squarebot", "@otherbot hi", false},
+		{"@pi-squarebot", "pi-squarebot", "", true},
 		{"anything", "", "anything", false},
 	}
 	for _, c := range cases {
@@ -280,7 +280,7 @@ func privateTextUpdate(updateID, userID, chatID, messageID int64, text string) m
 
 func TestStart_PrivateMessageDelivered(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 
 	u := privateTextUpdate(41, 100, 100, 7, "hello agent")
 	u["message"].(map[string]any)["reply_to_message"] = map[string]any{
@@ -306,7 +306,7 @@ func TestStart_PrivateMessageDelivered(t *testing.T) {
 
 func TestStart_OffsetAdvances(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 
 	polled2 := make(chan struct{})
 	first := make(chan struct{}, 1)
@@ -364,7 +364,7 @@ func TestStart_OffsetAdvances(t *testing.T) {
 
 func TestStart_AllowedUserFilter(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 	f.serveUpdatesOnce(
 		privateTextUpdate(1, 555, 555, 1, "from stranger"),
 		privateTextUpdate(2, 100, 100, 2, "from friend"),
@@ -405,10 +405,10 @@ func groupTextUpdate(updateID, messageID int64, text string) map[string]any {
 
 func TestStart_GroupMentionGating(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 	f.serveUpdatesOnce(
 		groupTextUpdate(1, 1, "chit chat without the bot"),
-		groupTextUpdate(2, 2, "@tengenbot run the tests"),
+		groupTextUpdate(2, 2, "@pi-squarebot run the tests"),
 	)
 
 	tr := newTestTransport(t, f, Options{})
@@ -438,7 +438,7 @@ func TestStart_GroupMentionGating(t *testing.T) {
 
 func TestStart_CallbackQuery(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 
 	acked := make(chan []byte, 1)
 	f.handle("answerCallbackQuery", func(body []byte, w http.ResponseWriter, _ *http.Request) {
@@ -820,7 +820,7 @@ var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 
 func TestStart_InboundPhotoPersistedToInbox(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 	f.serveUpdatesOnce(map[string]any{
 		"update_id": 1,
 		"message": map[string]any{
@@ -886,7 +886,7 @@ func TestStart_InboundPhotoPersistedToInbox(t *testing.T) {
 
 func TestStart_InboundMediaWithoutInboxHint(t *testing.T) {
 	f := newFakeAPI(t)
-	f.serveGetMe("tengenbot")
+	f.serveGetMe("pi-squarebot")
 
 	hinted := make(chan []byte, 1)
 	f.handle("sendMessage", func(body []byte, w http.ResponseWriter, _ *http.Request) {
@@ -953,16 +953,16 @@ func TestStop_Idempotent(t *testing.T) {
 // Integration test (gated)
 // =============================================================================
 //
-// Set TELEGRAM_INTEGRATION_TEST=1 plus IM_GATEWAY_TELEGRAM_BOT_TOKEN in env
+// Set TELEGRAM_INTEGRATION_TEST=1 plus PI_SQUARE_IM_GATEWAY_TELEGRAM_BOT_TOKEN in env
 // to run a real connect cycle against api.telegram.org. The test briefly
 // Start()s the transport and Stop()s it; no messages are sent.
 func TestTelegram_Integration_ConnectAndStop(t *testing.T) {
 	if os.Getenv("TELEGRAM_INTEGRATION_TEST") != "1" {
 		t.Skip("set TELEGRAM_INTEGRATION_TEST=1 to run")
 	}
-	token := os.Getenv("IM_GATEWAY_TELEGRAM_BOT_TOKEN")
+	token := os.Getenv("PI_SQUARE_IM_GATEWAY_TELEGRAM_BOT_TOKEN")
 	if token == "" {
-		t.Skip("integration test requires IM_GATEWAY_TELEGRAM_BOT_TOKEN")
+		t.Skip("integration test requires PI_SQUARE_IM_GATEWAY_TELEGRAM_BOT_TOKEN")
 	}
 
 	tr, err := New(Options{BotToken: token})
