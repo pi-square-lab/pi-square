@@ -67,6 +67,11 @@ export class PluginLifecycleService {
 		return this.dependencies.listPlugins();
 	}
 
+	requireCurrentEntry(id: string, entryUrl: string): string {
+		if (!entryUrl || this.findPlugin(id)?.entryUrl !== entryUrl) throw new Error("Plugin installation changed");
+		return id;
+	}
+
 	async installArchive(buffer: ArrayBuffer | Buffer, options?: PluginInstallOptions): Promise<InstalledPlugin> {
 		return this.installWithLogging(pluginArchiveInstallContext(options), () =>
 			this.dependencies.installFromArchive(buffer, options),
@@ -103,13 +108,12 @@ export class PluginLifecycleService {
 	}
 
 	uninstall(id: string): void {
-		const plugin = this.dependencies.listPlugins().find((candidate) => candidate.id === id);
+		const plugin = this.findPlugin(id);
 		if (plugin?.source === "system") throw new Error(`Cannot uninstall a system plugin: ${id}`);
-		this.dependencies.hardRevokeAgentHandlers(id, "Plugin was uninstalled");
-		this.stopPluginResources(id, true);
+		// 目录仅在卸载提交后、广播随包版前硬撤销并通知 onRetired。此处不能提前停止
+		// 仍可能回滚的市场版，也不能在广播后按同一个 ID 清理已恢复的随包资源。
 		this.dependencies.uninstall(id);
-		this.actionService.clear(id);
-		this.dependencies.refreshRuntime();
+		if (!plugin?.enabled) this.dependencies.refreshRuntime();
 		if (plugin) this.recordPluginEvent(plugin, "uninstalled");
 	}
 
@@ -140,16 +144,7 @@ export class PluginLifecycleService {
 		const plugin = this.dependencies.revokePermissions(id, permissions);
 		if (previous.includes("agent.command.spawn") && !plugin.grantedPermissions.includes("agent.command.spawn"))
 			this.dependencies.stopSpawns(id);
-		const revokedKinds = unauthorizedAgentHandlers(plugin.grantedPermissions);
-		if (revokedKinds.length > 0) {
-			this.dependencies.hardRevokeAgentHandlers(id, "Plugin Agent permission was revoked", revokedKinds);
-		}
-		if (
-			!plugin.grantedPermissions.includes("app.actions.register") ||
-			!plugin.grantedPermissions.includes("app.actionHandler.execute")
-		) {
-			this.actionService.clear(id);
-		}
+		this.releaseRevokedResources(previous, plugin);
 		this.dependencies.refreshRuntime();
 		this.recordPluginEvent(plugin, "permissions-revoked", {
 			permissionCount: countRemoved(previous, plugin.grantedPermissions),
@@ -190,11 +185,8 @@ export class PluginLifecycleService {
 				countRemoved(previous.grantedCommandNames, plugin.grantedCommandNames) > 0)
 		)
 			this.dependencies.stopSpawns(id);
-		if (previous && countRemoved(previous.grantedPermissions, plugin.grantedPermissions) > 0) {
-			const revokedKinds = unauthorizedAgentHandlers(plugin.grantedPermissions);
-			if (revokedKinds.length > 0)
-				this.dependencies.hardRevokeAgentHandlers(id, "Plugin Agent permission was revoked", revokedKinds);
-		}
+		if (previous && countRemoved(previous.grantedPermissions, plugin.grantedPermissions) > 0)
+			this.releaseRevokedResources(previous.grantedPermissions, plugin);
 		if (plugin.enabled) this.dependencies.ensureCliProviders(id);
 		else this.actionService.clear(id);
 		this.dependencies.refreshRuntime();
@@ -269,6 +261,20 @@ export class PluginLifecycleService {
 
 	private findPlugin(id: string): InstalledPlugin | undefined {
 		return this.dependencies.listPlugins().find((candidate) => candidate.id === id);
+	}
+
+	private releaseRevokedResources(previous: readonly PluginPermission[], plugin: InstalledPlugin): void {
+		const { id, grantedPermissions } = plugin;
+		const revokedKinds = unauthorizedAgentHandlers(grantedPermissions);
+		if (revokedKinds.length > 0)
+			this.dependencies.hardRevokeAgentHandlers(id, "Plugin Agent permission was revoked", revokedKinds);
+		if (previous.includes("capture.offscreen") && !grantedPermissions.includes("capture.offscreen"))
+			this.dependencies.destroyOffscreenSessions(id);
+		if (
+			!grantedPermissions.includes("app.actions.register") ||
+			!grantedPermissions.includes("app.actionHandler.execute")
+		)
+			this.actionService.clear(id);
 	}
 
 	private stopPluginResources(id: string, includeDevWatch: boolean): void {

@@ -11,6 +11,7 @@ import type { InstalledPlugin, PluginSetupInput } from "../../preload/api-types/
 import { compareAppVersions } from "../../shared/marketplace-compatibility.js";
 import {
 	DEFAULT_MARKETPLACE_SOURCE_ID,
+	OFFICIAL_MARKETPLACE_NAME,
 	OFFICIAL_MARKETPLACE_REF,
 	OFFICIAL_MARKETPLACE_REPOSITORY,
 	supportsMarketplaceOverlay,
@@ -40,7 +41,7 @@ const originSchema = z.object({
 	sourceId: z.literal(DEFAULT_MARKETPLACE_SOURCE_ID),
 	repository: z.literal(OFFICIAL_MARKETPLACE_REPOSITORY),
 	ref: z.literal(OFFICIAL_MARKETPLACE_REF),
-	marketplace: z.string().min(1),
+	marketplace: z.literal(OFFICIAL_MARKETPLACE_NAME),
 	marketplaceVersion: z.string().min(1),
 });
 const receiptSchema = z.object({

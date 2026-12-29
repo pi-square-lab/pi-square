@@ -10,6 +10,7 @@ import type {
 	OpenMarketplaceSnapshot,
 } from "../../../preload/api-types/abilities.js";
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
+import { OFFICIAL_MARKETPLACE_NAME } from "../../../shared/official-marketplace.js";
 import { getApplicationCacheService } from "../../cache/application-cache-service.js";
 import { getAppLogger } from "../../logger.js";
 import { rejectExternalPlugin } from "../../plugins/external-plugin-policy.js";
@@ -561,7 +562,7 @@ export class OpenMarketplaceService {
 		if (
 			isOfficialMarketplaceSource(this.sourceId, this.repository, this.sourceRef, this.archiveUrl) &&
 			(manifest.repository !== this.repository ||
-				manifest.name !== "pi-square-marketplace" ||
+				manifest.name !== OFFICIAL_MARKETPLACE_NAME ||
 				manifest.schemaVersion !== 3 ||
 				manifest.abilities.some((a) => a.type !== "plugin"))
 		) {

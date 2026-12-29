@@ -128,7 +128,7 @@ describe("buildPluginAbilities", () => {
 	const origin = {
 		kind: "github-marketplace" as const,
 		sourceId: "pi-square-official",
-		marketplace: "pi-square",
+		marketplace: "pi-square-marketplace",
 		marketplaceVersion: "1",
 		repository: "https://github.com/pi-square-lab/pi-square-marketplace",
 		ref: "gh-pages",
@@ -149,6 +149,7 @@ describe("buildPluginAbilities", () => {
 		["核心操作插件", { ...entry, slug: "pi-square-actions" }, [{ ...bundled, id: "pi-square-actions" }]],
 		["图像生成系统 API", { ...entry, slug: "image-gen" }, [{ ...bundled, id: "image-gen" }]],
 		["设计画廊系统 API", { ...entry, slug: "pi-square-ui-design" }, [{ ...bundled, id: "pi-square-ui-design" }]],
+		["同仓异名市场", { ...entry, origin: { ...origin, marketplace: "other" } }, [bundled]],
 		["伪造仓库", { ...entry, origin: { ...origin, repository: "https://github.com/example/other" } }, [bundled]],
 		["其他分支", { ...entry, origin: { ...origin, ref: "main" } }, [bundled]],
 		["自定义来源", { ...entry, origin: { ...origin, sourceId: "custom" } }, [bundled]],

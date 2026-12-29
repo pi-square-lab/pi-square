@@ -1,6 +1,7 @@
 import type { GitHubMarketplaceOrigin, InstalledPlugin } from "@preload/api";
 import {
 	DEFAULT_MARKETPLACE_SOURCE_ID,
+	OFFICIAL_MARKETPLACE_NAME,
 	OFFICIAL_MARKETPLACE_REF,
 	OFFICIAL_MARKETPLACE_REPOSITORY,
 	supportsMarketplaceOverlay,
@@ -10,6 +11,7 @@ export function isOfficialPluginOrigin(origin: GitHubMarketplaceOrigin | undefin
 	return (
 		origin?.kind === "github-marketplace" &&
 		origin.sourceId === DEFAULT_MARKETPLACE_SOURCE_ID &&
+		origin.marketplace === OFFICIAL_MARKETPLACE_NAME &&
 		origin.repository === OFFICIAL_MARKETPLACE_REPOSITORY &&
 		origin.ref === OFFICIAL_MARKETPLACE_REF
 	);

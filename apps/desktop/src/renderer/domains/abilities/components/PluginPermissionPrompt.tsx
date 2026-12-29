@@ -7,7 +7,7 @@ export function PluginPermissionPrompt({ model }: { model: AbilitiesModel }): JS
 	if (!item) return null;
 	return (
 		<PluginInstallSetupDialog
-			key={`${item.id}:${item.version}`}
+			key={item.plugin?.entryUrl}
 			item={item}
 			model={model}
 			onClose={model.dismissPermissionPrompt}

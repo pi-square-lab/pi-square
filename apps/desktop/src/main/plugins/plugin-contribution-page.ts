@@ -66,9 +66,18 @@ export function bindPluginContributionPage(webContents: WebContents) {
 	});
 	const pending = new Map<string, { kind: Kind; finish(result: unknown): void; retire(error: Error): void }>();
 	// 主窗口先开始加载再注册 IPC。注册时可能已错过 did-navigate，不能用子资源
-	// 是否加载完成来丢弃当前主帧唯一的就绪报告。之后每次跨文档导航都等提交。
+	// 是否加载完成来丢弃当前主帧唯一的就绪报告。跨文档导航等提交或明确核实原页未被替换。
 	let committed = !webContents.isDestroyed() && !webContents.isWaitingForResponse();
 	let readyFrame: WebContents["mainFrame"] | undefined;
+	let suspended:
+		| {
+				frame: WebContents["mainFrame"];
+				originalUrl: string;
+				targetUrl: string;
+				wasReady: boolean;
+				cancelled: boolean;
+		  }
+		| undefined;
 	let disposed = false;
 	function owner(event: Sender) {
 		return (
@@ -93,18 +102,58 @@ export function bindPluginContributionPage(webContents: WebContents) {
 		tools.markLoading();
 	}
 	function unavailable() {
+		suspended = undefined;
 		retire("Plugin host renderer is unavailable");
 		tools.markUnavailable();
 	}
-	function navigate(details: { isMainFrame: boolean; isSameDocument: boolean }) {
-		if (details.isMainFrame && !details.isSameDocument) loading();
+	function navigate(details: { isMainFrame: boolean; isSameDocument: boolean; url: string }) {
+		if (!details.isMainFrame || details.isSameDocument) return;
+		// 只记住已提交原页。重叠导航无法唯一关联取消事件，等下一次正式提交。
+		const frame = committed && !webContents.isDestroyed() ? webContents.mainFrame : undefined;
+		suspended = frame
+			? { frame, originalUrl: frame.url, targetUrl: details.url, wasReady: frame === readyFrame, cancelled: false }
+			: undefined;
+		loading();
+	}
+	function provisionalFailure(
+		_event: unknown,
+		errorCode: number,
+		_description: string,
+		url: string,
+		isMainFrame: boolean,
+	) {
+		if (!isMainFrame || !suspended) return;
+		// Chromium ERR_ABORTED；普通加载失败可能提交错误页，不能据此恢复。
+		if (errorCode !== -3 || suspended.targetUrl !== url) suspended = undefined;
+		else suspended.cancelled = true;
+	}
+	function restoreCancelledPage() {
+		if (
+			!suspended?.cancelled ||
+			disposed ||
+			webContents.isDestroyed() ||
+			webContents.isLoadingMainFrame() ||
+			webContents.isWaitingForResponse()
+		)
+			return;
+		const { frame, originalUrl, wasReady } = suspended;
+		suspended = undefined;
+		if (frame !== webContents.mainFrame || frame.isDestroyed() || frame.detached || frame.url !== originalUrl) return;
+		committed = true;
+		if (wasReady) {
+			readyFrame = frame;
+			tools.markReady();
+		}
 	}
 	function committedPage() {
+		suspended = undefined;
 		if (readyFrame) loading();
 		committed = true;
 	}
 	webContents.on("did-start-navigation", navigate);
 	webContents.on("did-navigate", committedPage);
+	webContents.on("did-fail-provisional-load", provisionalFailure);
+	webContents.on("did-stop-loading", restoreCancelledPage);
 	webContents.on("render-process-gone", unavailable);
 	webContents.on("destroyed", unavailable);
 
@@ -213,6 +262,7 @@ export function bindPluginContributionPage(webContents: WebContents) {
 	});
 	return {
 		ready(event: Sender) {
+			if (suspended && event.sender === webContents && event.senderFrame === suspended.frame) restoreCancelledPage();
 			if (!owner(event)) return;
 			readyFrame = webContents.mainFrame;
 			tools.markReady();
@@ -227,6 +277,9 @@ export function bindPluginContributionPage(webContents: WebContents) {
 			disposed = true;
 			webContents.removeListener("did-start-navigation", navigate);
 			webContents.removeListener("did-navigate", committedPage);
+			webContents.removeListener("did-fail-provisional-load", provisionalFailure);
+			webContents.removeListener("did-stop-loading", restoreCancelledPage);
+			suspended = undefined;
 			webContents.removeListener("render-process-gone", unavailable);
 			webContents.removeListener("destroyed", unavailable);
 			retire("Plugin host renderer was disposed");

@@ -116,6 +116,7 @@
 		"serverFailed": "云能力市场加载失败，其他来源仍可使用",
 		"loadFailed": "能力列表加载失败",
 		"downloadFailed": "下载失败：{{status}}",
+		"installationChanged": "插件已更新或移除。请刷新列表，确认当前版本后再操作。",
 		"installSourceConflict": "同一能力标识已由其它来源安装，不会自动覆盖。请在详情页确认来源。",
 		"membersUnavailable": "以下成员暂不可用，未能安装：{{names}}",
 		"partial": "部分能力暂时无法加载：{{error}}",

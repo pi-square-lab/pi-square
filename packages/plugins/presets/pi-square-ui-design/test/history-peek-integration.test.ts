@@ -5,15 +5,14 @@
  * history-client、runner-host）全是生产代码。上一版只测了编排顺序（协作者全是 mock），
  * 于是「插件层调 runner 时到底通不通」根本没有被覆盖——点一下没反应就是那么来的。
  */
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
 import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesignSession } from "../src/vetd/design-session";
+import { runHistoryNode } from "../test-support/history-node";
 
 /**
  * 每个用例重新导入：runner-host 把「物化到哪」缓存在模块作用域，而这里每个用例
@@ -23,7 +22,6 @@ function loadPeek(): Promise<typeof import("../src/history/peek")> {
 	return import("../src/history/peek");
 }
 
-const execFileAsync = promisify(execFile);
 const RUNNER = join(__dirname, "..", "history-runner", "dist", "runner.mjs");
 
 let home = "";
@@ -36,10 +34,7 @@ function makeCtx(): PluginContext {
 		command: {
 			async run(_file: string, args: string[] = [], options: { env?: Record<string, string> } = {}) {
 				try {
-					const { stdout, stderr } = await execFileAsync(process.execPath, args, {
-						env: { ...process.env, ...options.env },
-						maxBuffer: 16 * 1024 * 1024,
-					});
+					const { stdout, stderr } = await runHistoryNode(home, args, options.env);
 					return { stdout, stderr, exitCode: 0 };
 				} catch (error) {
 					const failure = error as { stdout?: string; stderr?: string; code?: number };
@@ -67,7 +62,7 @@ function makeSession(dirPath: string): DesignSession {
 }
 
 async function runner(request: Record<string, unknown>): Promise<Record<string, unknown>> {
-	const { stdout } = await execFileAsync(process.execPath, [RUNNER, JSON.stringify(request)]);
+	const { stdout } = await runHistoryNode(home, [RUNNER, JSON.stringify(request)]);
 	return JSON.parse(stdout.trim().split("\n").pop() ?? "{}") as Record<string, unknown>;
 }
 
@@ -76,10 +71,9 @@ beforeEach(async () => {
 	vi.resetModules();
 	// runner-host 把 runner 物化到 `<home>/.pi-square/...`，用临时 home 隔离真实目录。
 	home = await mkdtemp(join(tmpdir(), "vetd-peek-home-"));
-	process.env.HOME = home;
 	reloads = 0;
 
-	design = await mkdtemp(join(tmpdir(), "vetd-peek-design-"));
+	design = join(home, "sample.vetd");
 	await mkdir(join(design, "frames"), { recursive: true });
 	await writeFile(join(design, "frames", "index.tsx"), "// v1\n");
 	await runner({ cmd: "commit", dir: design, title: "初始状态" });
@@ -88,7 +82,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	for (const path of [home, design]) if (path) await rm(path, { recursive: true, force: true });
+	if (home) await rm(home, { recursive: true, force: true });
 });
 
 describe("peek 端到端", () => {
@@ -101,6 +95,7 @@ describe("peek 端到端", () => {
 		const state = await enterPeek(ctx, makeSession(design), { sha: target.sha, title: target.title });
 
 		expect(state).not.toBeNull();
+		expect(existsSync(join(home, ".pi-square", "plugin-data", "pi-square-ui-design", "history-runner"))).toBe(true);
 		expect(await readFile(join(design, "frames", "index.tsx"), "utf8")).toBe("// v1\n");
 		expect(await readPeekState(ctx, design)).toMatchObject({ sha: target.sha });
 		expect(reloads).toBe(1);

@@ -100,6 +100,7 @@ export async function runPluginCommand(
 		throw new Error(`Command failed to start: ${file} (ENOENT)`);
 	}
 	const command = await prepareLocalRuntimeCommand(file, normalizedArgs, env);
+	requireBundledCommand(plugin, file, "agent.command.run");
 
 	let child: ChildProcess;
 	let gitSsh: GitSshOperation | undefined;
@@ -146,6 +147,12 @@ export async function runPluginCommand(
 				} else startTimer();
 			},
 		});
+		try {
+			requireBundledCommand(plugin, file, "agent.command.run");
+		} catch (error) {
+			gitSsh.finish(false);
+			throw error;
+		}
 		if (owner.isDestroyed()) {
 			gitSsh.finish(false);
 			return { stdout: "", stderr: mainT("gitSsh.cancelled"), exitCode: null };

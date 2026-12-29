@@ -5,7 +5,7 @@ import type {
 	OpenMarketplaceMcpRuntimeProgress,
 } from "../../../preload/api-types/abilities.js";
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
-import { supportsMarketplaceOverlay } from "../../../shared/official-marketplace.js";
+import { OFFICIAL_MARKETPLACE_NAME, supportsMarketplaceOverlay } from "../../../shared/official-marketplace.js";
 import { rejectExternalPlugin } from "../../plugins/external-plugin-policy.js";
 import {
 	getSkillBaseDir,
@@ -124,7 +124,7 @@ export async function installOpenMarketplaceAbilityInDesktop(
 			origin.sourceId !== DEFAULT_MARKETPLACE_SOURCE_ID ||
 			origin.repository !== OFFICIAL_MARKETPLACE_REPOSITORY ||
 			origin.ref !== OFFICIAL_MARKETPLACE_REF ||
-			origin.marketplace !== "pi-square-marketplace" ||
+			origin.marketplace !== OFFICIAL_MARKETPLACE_NAME ||
 			release.artifact.url !==
 				`${OFFICIAL_MARKETPLACE_REPOSITORY}/releases/download/${id}-v${ability.version}/${id}-${ability.version}.pisquarepkg`
 		)

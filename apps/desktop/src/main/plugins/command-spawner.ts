@@ -162,6 +162,7 @@ export async function spawnPluginCommand(
 	let cancelForward: (() => void) | undefined;
 	if (options?.allocatePort === true) {
 		port = await allocateFreePort();
+		requireBundledCommand(plugin, file, "agent.command.spawn");
 		const processPort = remote ? await allocateRemotePort(remote) : port;
 		const portText = String(processPort);
 		normalizedArgs = normalizedArgs.map((arg) => arg.split(PORT_PLACEHOLDER).join(portText));
@@ -170,10 +171,20 @@ export async function spawnPluginCommand(
 				Object.entries(env).map(([key, value]) => [key, value.split(PORT_PLACEHOLDER).join(portText)]),
 			);
 		}
-		if (remote) cancelForward = await forwardRemotePort(remote, port, processPort);
+		if (remote) {
+			requireBundledCommand(plugin, file, "agent.command.spawn");
+			cancelForward = await forwardRemotePort(remote, port, processPort);
+		}
 	}
 
-	const spawned = startProcess({ file: launchFile.file, args: normalizedArgs, cwd, env });
+	let spawned: SpawnedProcess;
+	try {
+		requireBundledCommand(plugin, file, "agent.command.spawn");
+		spawned = startProcess({ file: launchFile.file, args: normalizedArgs, cwd, env });
+	} catch (error) {
+		cancelForward?.();
+		throw error;
+	}
 
 	const spawnId = `spawn-${++counter}-${Date.now().toString(36)}`;
 	const record: SpawnRecord = {

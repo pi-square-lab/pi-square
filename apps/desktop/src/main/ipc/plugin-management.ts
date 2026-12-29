@@ -44,32 +44,44 @@ export function registerPluginManagementIpc(pluginActionService: PluginActionSer
 		pluginAgentContributionService.setContributionMode(pluginId, active === true);
 		refreshAgentPlugins({ reason: "management:set-contribution-mode", pluginId });
 	});
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.UNINSTALL, (_event, id: unknown) => lifecycle.uninstall(asPluginId(id)));
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.SET_ENABLED, (_event, id: unknown, enabled: unknown) =>
-		lifecycle.setEnabled(asPluginId(id), enabled === true),
+	const currentEntry = (id: unknown, entryUrl: unknown) =>
+		lifecycle.requireCurrentEntry(asPluginId(id), asRequiredString(entryUrl, "plugin entry"));
+	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.UNINSTALL, (_event, id: unknown, entryUrl: unknown) =>
+		lifecycle.uninstall(currentEntry(id, entryUrl)),
 	);
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.GRANT_PERMISSIONS, (_event, id: unknown, permissions: unknown) =>
-		lifecycle.grantPermissions(asPluginId(id), asPermissions(permissions)),
+	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.SET_ENABLED, (_event, id: unknown, enabled: unknown, entryUrl: unknown) =>
+		lifecycle.setEnabled(currentEntry(id, entryUrl), enabled === true),
 	);
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.REVOKE_PERMISSIONS, (_event, id: unknown, permissions: unknown) =>
-		lifecycle.revokePermissions(asPluginId(id), asPermissions(permissions)),
+	ipcMain.handle(
+		PLUGIN_MANAGEMENT_CHANNELS.GRANT_PERMISSIONS,
+		(_event, id: unknown, permissions: unknown, entryUrl: unknown) =>
+			lifecycle.grantPermissions(currentEntry(id, entryUrl), asPermissions(permissions)),
 	);
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.GRANT_COMMANDS, (_event, id: unknown, names: unknown) =>
-		lifecycle.grantCommands(asPluginId(id), asCommandNames(names)),
+	ipcMain.handle(
+		PLUGIN_MANAGEMENT_CHANNELS.REVOKE_PERMISSIONS,
+		(_event, id: unknown, permissions: unknown, entryUrl: unknown) =>
+			lifecycle.revokePermissions(currentEntry(id, entryUrl), asPermissions(permissions)),
 	);
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.REVOKE_COMMANDS, (_event, id: unknown, names: unknown) =>
-		lifecycle.revokeCommands(asPluginId(id), asCommandNames(names)),
+	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.GRANT_COMMANDS, (_event, id: unknown, names: unknown, entryUrl: unknown) =>
+		lifecycle.grantCommands(currentEntry(id, entryUrl), asCommandNames(names)),
 	);
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.APPLY_SETUP, (_event, id: unknown, input: unknown) => {
+	ipcMain.handle(
+		PLUGIN_MANAGEMENT_CHANNELS.REVOKE_COMMANDS,
+		(_event, id: unknown, names: unknown, entryUrl: unknown) =>
+			lifecycle.revokeCommands(currentEntry(id, entryUrl), asCommandNames(names)),
+	);
+	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.APPLY_SETUP, (_event, id: unknown, input: unknown, entryUrl: unknown) => {
 		if (!input || typeof input !== "object") throw new Error("Invalid plugin setup");
 		const setup = input as Record<string, unknown>;
-		return lifecycle.applySetup(asPluginId(id), {
+		return lifecycle.applySetup(currentEntry(id, entryUrl), {
 			enabled: setup.enabled === true,
 			grantedPermissions: asPermissions(setup.grantedPermissions),
 			grantedCommands: asCommandNames(setup.grantedCommands),
 		});
 	});
-	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.RELOAD, (_event, id: unknown) => lifecycle.reload(asPluginId(id)));
+	ipcMain.handle(PLUGIN_MANAGEMENT_CHANNELS.RELOAD, (_event, id: unknown, entryUrl: unknown) =>
+		lifecycle.reload(currentEntry(id, entryUrl)),
+	);
 
 	ipcMain.handle(PLUGIN_SYSTEM_CHANNELS.LIST, (_event, sessionId: unknown) => {
 		capabilityAdapter.assertOfficialSession(asPluginId(sessionId));

@@ -72,7 +72,7 @@ function githubPluginAbility(installed: boolean): PluginAbility {
 		origin: {
 			kind: "github-marketplace",
 			sourceId: "pi-square-official",
-			marketplace: "pi-square",
+			marketplace: "pi-square-marketplace",
 			marketplaceVersion: "2026.09.1",
 			repository: "https://github.com/pi-square-lab/pi-square-marketplace",
 			ref: "gh-pages",
@@ -83,6 +83,7 @@ function githubPluginAbility(installed: boolean): PluginAbility {
 function installedMarketPlugin(): InstalledPlugin {
 	return {
 		id: "demo-plugin",
+		entryUrl: "pi-square-plugin://demo-plugin/index.js?reload=first",
 		activeVersion: "2.0.0",
 		enabled: false,
 		permissions: [],
@@ -292,7 +293,7 @@ describe("useAbilityActions managed MCP wiring", () => {
 			throw new Error("reload failed");
 		});
 		const refresh = vi.fn();
-		const item = githubPluginAbility(true);
+		const item = { ...githubPluginAbility(true), plugin: installedMarketPlugin() };
 		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh }));
 
 		act(() => result.current.reloadPlugin(item));
@@ -303,14 +304,28 @@ describe("useAbilityActions managed MCP wiring", () => {
 		expect(showToast).not.toHaveBeenCalled();
 	});
 
+	it("同版重装后原窗口的重载取消不能被确认成新安装成功", async () => {
+		const plugin = installedMarketPlugin();
+		const item = { ...githubPluginAbility(true), plugin };
+		window.piSquare.plugins.reload = vi.fn(async () => {
+			throw new Error("AbortError: This operation was aborted");
+		});
+		window.piSquare.plugins.listAll = vi.fn(async () => [{ ...plugin, entryUrl: `${plugin.entryUrl}&reload=next` }]);
+		const { result } = renderHook(() => useAbilityActions({ mcp: mcpModel(), refresh: vi.fn() }));
+		act(() => result.current.reloadPlugin(item));
+		await waitFor(() => expect(result.current.error).toBe("abilities:error.installationChanged"));
+		expect(result.current.operationById.has(item.id)).toBe(false);
+	});
+
 	it("accepts a manual reload bridge abort when the requested plugin version is already active", async () => {
-		const item = githubPluginAbility(true);
+		const item = { ...githubPluginAbility(true), plugin: installedMarketPlugin() };
 		window.piSquare.plugins.reload = vi.fn(async () => {
 			throw new Error("Error invoking remote method 'pi-square:plugins:reload': AbortError: This operation was aborted");
 		});
 		window.piSquare.plugins.listAll = vi.fn(async () => [
 			{
 				id: "demo-plugin",
+				entryUrl: installedMarketPlugin().entryUrl,
 				version: "2.0.0",
 				activeVersion: "2.0.0",
 				pendingVersion: undefined,

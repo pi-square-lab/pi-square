@@ -60,7 +60,10 @@ export function createOfficialPluginsApi(
 		},
 		grantPermissions: async (id, permissions) => {
 			assertOfficial();
-			return summarizePlugin(await window.piSquare.plugins.grantPermissions(id, permissions));
+			const plugin = (await pluginSystem.list(capabilitySessionId)).find((item) => item.id === id);
+			if (!plugin) throw new Error(`Plugin not found: ${id}`);
+			assertOfficial();
+			return summarizePlugin(await window.piSquare.plugins.grantPermissions(id, permissions, plugin.entryUrl));
 		},
 		startDevWatch: async (id, projectDir) => {
 			assertOfficial();

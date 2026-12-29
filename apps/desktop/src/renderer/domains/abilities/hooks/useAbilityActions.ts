@@ -21,7 +21,8 @@ import type {
 } from "../types";
 
 function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
+	const message = error instanceof Error ? error.message : String(error);
+	return message.endsWith("Plugin installation changed") ? i18n.t("abilities:error.installationChanged") : message;
 }
 
 /**
@@ -36,6 +37,11 @@ export function isPluginLifecycleAbortError(error: unknown): boolean {
 		if ((error as { name?: unknown }).name === "AbortError") return true;
 	}
 	return errorMessage(error).toLowerCase().includes("operation was aborted");
+}
+
+function pluginEntry(item: PluginAbility): string {
+	if (!item.plugin?.entryUrl || item.plugin.id !== item.slug) throw new Error(i18n.t("abilities:error.loadFailed"));
+	return item.plugin.entryUrl;
 }
 
 function changeSet<T extends string>(previous: readonly T[], next: readonly T[]): PluginChangeSet<T> {
@@ -100,14 +106,15 @@ export function useAbilityActions({
 
 	const reloadPluginAndConfirm = useCallback(async (item: PluginAbility): Promise<void> => {
 		try {
-			await window.piSquare.plugins.reload(item.slug);
+			await window.piSquare.plugins.reload(item.slug, pluginEntry(item));
 			return;
 		} catch (error: unknown) {
 			if (!isPluginLifecycleAbortError(error)) throw error;
 			const installed = await window.piSquare.plugins.listAll?.();
 			const current = installed?.find((plugin) => plugin.id === item.slug);
 			const expectedVersion = item.pendingVersion ?? item.localVersion ?? item.version;
-			if (!current || (current.pendingVersion && current.pendingVersion !== expectedVersion)) throw error;
+			if (current?.entryUrl !== pluginEntry(item)) throw new Error(i18n.t("abilities:error.installationChanged"));
+			if (current.pendingVersion && current.pendingVersion !== expectedVersion) throw error;
 			// `version` is the downloaded manifest version and may be newer while
 			// still pending.  Only an activeVersion match proves reload completed.
 			if (expectedVersion && (current.activeVersion !== expectedVersion || current.pendingVersion)) throw error;
@@ -305,7 +312,7 @@ export function useAbilityActions({
 	const uninstallOne = useCallback(
 		async (item: AbilityItem): Promise<void> => {
 			if (item.type === "plugin") {
-				await window.piSquare.plugins.uninstall(item.slug);
+				await window.piSquare.plugins.uninstall(item.slug, pluginEntry(item));
 			} else if (item.type === "mcp") {
 				await mcp.onDeleteServer(item.serverName);
 				if (item.origin?.kind === "github-marketplace") {
@@ -375,7 +382,7 @@ export function useAbilityActions({
 	const toggleOne = useCallback(
 		async (item: AbilityItem): Promise<void> => {
 			if (item.type === "plugin") {
-				await window.piSquare.plugins.setEnabled(item.slug, !item.enabled);
+				await window.piSquare.plugins.setEnabled(item.slug, !item.enabled, pluginEntry(item));
 				return;
 			}
 			if (item.type === "mcp") {
@@ -412,8 +419,8 @@ export function useAbilityActions({
 	const setPluginPermission = useCallback(
 		(item: PluginAbility, permission: PluginPermission, granted: boolean) => {
 			run(`${item.id}:permission:${permission}`, "saving", async () => {
-				if (granted) await window.piSquare.plugins.grantPermissions(item.slug, [permission]);
-				else await window.piSquare.plugins.revokePermissions(item.slug, [permission]);
+				if (granted) await window.piSquare.plugins.grantPermissions(item.slug, [permission], pluginEntry(item));
+				else await window.piSquare.plugins.revokePermissions(item.slug, [permission], pluginEntry(item));
 			});
 		},
 		[run],
@@ -426,7 +433,7 @@ export function useAbilityActions({
 		) => {
 			return run(`${item.id}:setup`, "applyingSetup", async (setOperation) => {
 				setOperation("activating");
-				await window.piSquare.plugins.applySetup(item.slug, next);
+				await window.piSquare.plugins.applySetup(item.slug, next, pluginEntry(item));
 			});
 		},
 		[run],
@@ -435,8 +442,8 @@ export function useAbilityActions({
 	const setPluginCommand = useCallback(
 		(item: PluginAbility, command: string, granted: boolean) => {
 			run(`${item.id}:command:${command}`, "saving", async () => {
-				if (granted) await window.piSquare.plugins.grantCommands(item.slug, [command]);
-				else await window.piSquare.plugins.revokeCommands(item.slug, [command]);
+				if (granted) await window.piSquare.plugins.grantCommands(item.slug, [command], pluginEntry(item));
+				else await window.piSquare.plugins.revokeCommands(item.slug, [command], pluginEntry(item));
 			});
 		},
 		[run],

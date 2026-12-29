@@ -7,8 +7,12 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { PluginManifest } from "../../preload/api-types/plugins.js";
 import { readAbilityLedger, recordAbilityInstall } from "../abilities/ability-ledger.js";
 import { writeBundledPluginIndex } from "./bundled-plugin-index.js";
+import { spawnCrossPlatformCommand } from "./command-launcher.js";
+import { runPluginCommand } from "./command-runner.js";
+import { spawnPluginCommand } from "./command-spawner.js";
 import type { MarketplacePluginExpectation } from "./marketplace-plugin-store.js";
 import * as catalog from "./plugin-catalog.js";
+import { PluginLifecycleService } from "./plugin-lifecycle-service.js";
 import { requireBundledCommand } from "./plugin-permission-policy.js";
 import { registerPluginProtocols } from "./plugin-protocol.js";
 
@@ -24,7 +28,7 @@ const vault = vi.hoisted(() => {
 		isAvailable: vi.fn(() => true),
 		get: (ref: unknown) => values.get(JSON.stringify(ref)),
 		put: vi.fn((ref: unknown, value: string) => values.set(JSON.stringify(ref), value)),
-		remove: (ref: unknown) => values.delete(JSON.stringify(ref)),
+		remove: vi.fn((ref: unknown) => values.delete(JSON.stringify(ref))),
 	};
 });
 vi.mock("electron", () => ({
@@ -36,6 +40,16 @@ vi.mock("electron", () => ({
 }));
 vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => paths.home }));
 vi.mock("../credentials/desktop-credential-vault.js", () => ({ getDesktopCredentialVault: () => vault }));
+vi.mock("../runtimes/manager.js", () => ({ getRuntimeManager: () => ({ shouldBlockGitCommand: () => false }) }));
+vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
+vi.mock("../ssh/ssh-runtime.js", () => ({ getSshConnection: vi.fn() }));
+vi.mock("../ssh/port-forward-service.js", () => ({ getSshPortForwardService: vi.fn() }));
+vi.mock("../ssh/git-ssh-operation.js", () => ({ gitNetworkOperation: () => undefined }));
+vi.mock("./command-launcher.js", () => ({
+	spawnCrossPlatformCommand: vi.fn(() => {
+		throw new Error("Unexpected physical launch");
+	}),
+}));
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ warn: vi.fn(), info: vi.fn(), debug: vi.fn() }) }));
 
 const original = Object.getOwnPropertyDescriptor(process, "resourcesPath");
@@ -52,7 +66,7 @@ function manifest(version: string, pluginId = id): PluginManifest {
 		entry,
 		pluginApiVersion: "^2.0.0",
 		moduleFederation: { remoteName: "git", expose: "./plugin" },
-		permissions: ["agent.command.run", "agent.tools.register", "agent.toolHandler.execute"],
+		permissions: ["agent.command.run", "agent.command.spawn", "agent.tools.register", "agent.toolHandler.execute"],
 		commands: ["git"],
 	};
 }
@@ -136,7 +150,21 @@ it("同版本安装隔离随包授权，显式授权生效，升级重新确认�
 	expect((await asset(first.entryUrl)).status).toBe(404);
 	expect(() => catalog.pluginAgentContributionService.beginLoad(id, "inactive")).toThrow();
 	expect(() => catalog.grantPluginCommands(id, ["undeclared"])).toThrow(/Undeclared/);
-	expect(() => catalog.grantPluginPermissions(id, ["agent.command.spawn"])).toThrow(/Undeclared/);
+	expect(() => catalog.grantPluginPermissions(id, ["capture.offscreen"])).toThrow(/Undeclared/);
+	const noGrants = { grantedPermissions: [], grantedCommandNames: [] };
+	expect(current()).toMatchObject(noGrants);
+	for (const grant of [
+		() => catalog.grantPluginPermissions(id, ["agent.command.run"]),
+		() => catalog.grantPluginCommands(id, ["git"]),
+	]) {
+		vault.put.mockImplementationOnce(() => {
+			throw new Error("vault write failed");
+		});
+		expect(grant).toThrow("vault write failed");
+		expect(first).toMatchObject(noGrants);
+		expect(current()).toMatchObject(noGrants);
+	}
+	expect(catalog.reloadPlugin(id)).toMatchObject(noGrants);
 	const approved = setup();
 	expect(await (await asset(approved.entryUrl)).text()).toBe("marketplace-1.0.0");
 	expect((await asset(bundled.entryUrl)).status).toBe(404);
@@ -199,6 +227,124 @@ it("同版本安装隔离随包授权，显式授权生效，升级重新确认�
 	expect(() => catalog.uninstallPlugin(id)).toThrow();
 });
 
+it("卸载提交失败保留原工具和资源，重试成功只清理市场代次，不误清广播时恢复的随包版", async () => {
+	await install();
+	const active = catalog.applyPluginSetup(id, {
+		enabled: true,
+		grantedPermissions: ["agent.tools.register", "agent.toolHandler.execute"],
+		grantedCommands: [],
+	});
+	const contributions = catalog.pluginAgentContributionService;
+	const resources = new Set(["action", "spawn", "capture"]);
+	const events: string[] = [];
+	const lifecycle = new PluginLifecycleService(
+		{ clear: () => resources.delete("action") },
+		{
+			listPlugins: catalog.listPlugins,
+			onRetired: catalog.onPluginRetired,
+			installFromArchive: catalog.installPluginFromArchive,
+			installFromPath: catalog.installPluginFromPath,
+			installFromUrl: catalog.installPluginFromUrl,
+			uninstall: catalog.uninstallPlugin,
+			setEnabled: catalog.setPluginEnabled,
+			grantPermissions: catalog.grantPluginPermissions,
+			revokePermissions: catalog.revokePluginPermissions,
+			grantCommands: catalog.grantPluginCommands,
+			revokeCommands: catalog.revokePluginCommands,
+			reload: catalog.reloadPlugin,
+			hardRevokeAgentHandlers: (...args) => contributions.hardRevokeHandlers(...args),
+			stopSpawns: () => resources.delete("spawn"),
+			destroyOffscreenSessions: () => resources.delete("capture"),
+			stopDevWatch: vi.fn(),
+			ensureCliProviders: vi.fn(),
+			stopCliProviders: vi.fn(),
+			stopServices: vi.fn(),
+			refreshRuntime: vi.fn(),
+			logInstallStarted: vi.fn(),
+			logInstallFailed: vi.fn(),
+			recordEvent: (event) => {
+				if (event.type === "resource.lifecycle") events.push(event.operation);
+			},
+		},
+	);
+	contributions.beginLoad(id, "market");
+	contributions.registerTool(id, {
+		id: "lookup",
+		name: "market_lookup",
+		activationId: "market",
+		handlerId: "lookup-handler",
+		description: "Lookup",
+		parameters: { type: "object" },
+		scope_use: ["project"],
+	});
+	contributions.commitLoad(id, "market");
+	const lease = contributions.bindAgentHandlersForTurn(contributions.buildRuntimeConfig());
+	const before = await readFile(receipt);
+	const rejection = () => contributions.readHandlerInvocationRejection("tool", id, "lookup-handler", "market");
+	const stop = catalog.onPluginsChanged(() => {
+		events.push(`broadcast:${current()?.source}:${resources.size}`);
+		resources.add("action").add("spawn").add("capture");
+	});
+	try {
+		expect(rejection()).toBeUndefined();
+		vault.remove.mockImplementationOnce(() => {
+			throw new Error("vault removal failed");
+		});
+		expect(() => lifecycle.uninstall(id)).toThrow("vault removal failed");
+		expect(await readFile(receipt)).toEqual(before);
+		expect(current()).toMatchObject({ enabled: true, entryUrl: active.entryUrl });
+		expect.soft(rejection()).toBeUndefined();
+		expect.soft(contributions.buildRuntimeConfig()?.toolContributions).toMatchObject([{ activationId: "market" }]);
+		expect.soft([...resources]).toEqual(["action", "spawn", "capture"]);
+		expect(events).toEqual([]);
+		lifecycle.uninstall(id);
+		expect(events).toEqual(["broadcast:system:0", "uninstalled"]);
+		expect(rejection()).toMatch(/revoked/i);
+		expect([...resources]).toEqual(["action", "spawn", "capture"]);
+	} finally {
+		stop();
+		lifecycle.dispose();
+		await lease.release();
+		contributions.clear(id);
+	}
+});
+
+it("同版本重装后只接受本次激活入口和联邦模块代次", async () => {
+	const first = await install();
+	setup();
+	const oldEntry = new URL(first.entryUrl);
+	const remote = (url: URL) => `pi-square-plugin://${id}${url.pathname}?reloadBust=${url.searchParams.get("reload")}`;
+	expect((await asset(remote(oldEntry))).status).toBe(200);
+	catalog.uninstallPlugin(id);
+	await install();
+	const next = setup();
+	expect(next.entryUrl).not.toBe(first.entryUrl);
+	expect((await asset(first.entryUrl)).status).toBe(404);
+	expect((await asset(remote(oldEntry))).status).toBe(404);
+	expect((await asset(remote(new URL(next.entryUrl)))).status).toBe(200);
+	expect((await asset(next.entryUrl)).status).toBe(200);
+});
+
+it.each(["system", "remote"])("%s 插件命令准备中撤权再授权不复活旧请求", async (source) => {
+	if (source === "remote") {
+		await install();
+		setup();
+		catalog.grantPluginPermissions(id, ["agent.command.spawn"]);
+	}
+	const approved = current()!;
+	catalog.discoverSystemPlugins(true);
+	expect(() => requireBundledCommand(approved, "git", "agent.command.run")).not.toThrow();
+	vi.mocked(spawnCrossPlatformCommand).mockClear();
+	const running = runPluginCommand(id, "git", ["status"], undefined);
+	const spawning = spawnPluginCommand(id, "git", ["status"], undefined);
+	catalog.revokePluginCommands(id, ["git"]);
+	catalog.grantPluginCommands(id, ["git"]);
+	const outcomes = await Promise.allSettled([running, spawning]);
+	expect(vi.mocked(spawnCrossPlatformCommand).mock.calls.length).toBe(0);
+	for (const outcome of outcomes) expect(outcome).toMatchObject({ status: "rejected" });
+	expect(() => requireBundledCommand(current()!, "git", "agent.command.run")).not.toThrow();
+});
+
 it("拒绝非官方、非随包、必需插件、错误身份、摘要、权限和 API；失败不影响已批准版本", async () => {
 	await install();
 	setup();
@@ -213,6 +359,7 @@ it("拒绝非官方、非随包、必需插件、错误身份、摘要、权限�
 		{ permissions: [] },
 		{ commands: [] },
 		{ origin: { ...expected.origin, ref: "main" } },
+		{ origin: { ...expected.origin, marketplace: "not-the-official-catalog" } },
 		{ origin: { ...expected.origin, repository: "https://github.com/example/other" } },
 	])
 		await expect(catalog.installMarketplacePlugin(buffer, { ...expected, ...change })).rejects.toThrow();

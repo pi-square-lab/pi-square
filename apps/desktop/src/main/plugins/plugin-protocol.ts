@@ -260,7 +260,7 @@ export function registerPluginProtocols(): void {
 		try {
 			const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
 			// 返回同次读取并核对摘要的字节，不能校验路径后再次打开文件。
-			const asset = pluginSystemCatalog.readResource(pluginId, relativePath);
+			const asset = pluginSystemCatalog.readResource(pluginId, relativePath, url.searchParams);
 			filePath = asset.path;
 			body = new Uint8Array(asset.bytes);
 		} catch {

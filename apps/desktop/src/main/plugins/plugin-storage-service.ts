@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { Dirent } from "node:fs";
-import { access, copyFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { PluginPutBlobInput, PluginStoredBlob, PluginStoredBlobRef } from "@pi-square-lab/plugin-sdk";
 import { openManagedPreviewFile } from "../filesystem/managed-preview-file.js";
@@ -24,8 +23,7 @@ export class PluginStorageConflictError extends Error {
 
 interface BlobMetadata {
 	mimeType: string;
-	path?: string;
-	extension?: string;
+	path: string;
 }
 interface StorageFileEntry {
 	objectId: string;
@@ -44,7 +42,6 @@ export interface PluginBlobFile {
 }
 
 const SAFE_SEGMENT = /^[a-zA-Z0-9._-]+$/;
-const storageMigrations = new Map<string, Promise<void>>();
 const storageLocks = new Map<string, Promise<void>>();
 
 function assertPluginId(pluginId: string): void {
@@ -68,38 +65,30 @@ function storageObjectPath(pluginId: string, objectId: string): string {
 	if (!SAFE_SEGMENT.test(objectId)) throw new Error("Invalid storage object");
 	return join(storageMetaRoot(pluginId), "objects", `${objectId}.bin`);
 }
-async function pathExists(path: string): Promise<boolean> {
+async function inspectPath(path: string) {
 	try {
-		await access(path);
-		return true;
+		return await lstat(path);
 	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
 	}
 }
-async function ensurePluginStorage(pluginId: string): Promise<void> {
-	assertPluginId(pluginId);
-	const existing = storageMigrations.get(pluginId);
-	if (existing) return existing;
-	const migration = (async () => {
-		const root = pluginRoot(pluginId);
-		if (!(await pathExists(root))) {
-			const legacyRoot = join(getPiSquareHomePath(), "plugin-images", pluginId);
-			if (await pathExists(legacyRoot)) {
-				await mkdir(dirname(root), { recursive: true });
-				await cp(legacyRoot, root, { recursive: true, errorOnExist: true, force: false });
-			}
-		}
-		await mkdir(root, { recursive: true });
-	})();
-	storageMigrations.set(pluginId, migration);
-	try {
-		await migration;
-	} catch (error) {
-		storageMigrations.delete(pluginId);
-		throw error;
+
+// 不跟随指向其他命名空间或旧数据目录的链接，也不枚举插件目录里的散文件。
+async function checkDirectories(pluginId: string, children: string[]) {
+	const root = pluginRoot(pluginId);
+	for (const path of [dirname(root), root, ...children.map((name) => join(root, name))]) {
+		const entry = await inspectPath(path);
+		if (entry && !entry.isDirectory()) throw new Error("Invalid plugin storage directory");
 	}
 }
+
+async function inspectFile(path: string) {
+	const entry = await inspectPath(path);
+	if (entry && (!entry.isFile() || entry.nlink !== 1)) throw new Error("Invalid plugin storage file");
+	return entry;
+}
+
 async function withStorageLock<T>(pluginId: string, operation: () => Promise<T>): Promise<T> {
 	const previous = storageLocks.get(pluginId) ?? Promise.resolve();
 	let release!: () => void;
@@ -115,17 +104,6 @@ async function withStorageLock<T>(pluginId: string, operation: () => Promise<T>)
 		release();
 		if (storageLocks.get(pluginId) === queued) storageLocks.delete(pluginId);
 	}
-}
-function scopedPath(pluginId: string, path: string): string {
-	if (!path || isAbsolute(path) || path.includes("\0")) throw new Error("Invalid plugin storage path");
-	const root = resolve(pluginRoot(pluginId));
-	const target = resolve(root, path);
-	const relation = relative(root, target);
-	if (relation === ".." || relation.startsWith(`..${sep}`) || isAbsolute(relation))
-		throw new Error("Plugin storage path escapes its namespace");
-	if (relation === ".storage" || relation.startsWith(`.storage${sep}`))
-		throw new Error("Plugin storage metadata path is reserved");
-	return target;
 }
 function normalizeStoragePath(path: string): string {
 	const normalized = path.replaceAll("\\", "/");
@@ -164,64 +142,32 @@ async function atomicCopy(sourcePath: string, targetPath: string): Promise<void>
 		await rm(temporaryPath, { force: true });
 	}
 }
-async function listFiles(root: string, current: string): Promise<string[]> {
-	let entries: Dirent[];
-	try {
-		entries = await readdir(current, { withFileTypes: true });
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw error;
-	}
-	const files: string[] = [];
-	for (const entry of entries) {
-		if (
-			current === root &&
-			(entry.name === ".storage" ||
-				entry.name === ".transactions" ||
-				entry.name === "blobs" ||
-				entry.name === "blob-metadata")
-		)
-			continue;
-		const path = join(current, entry.name);
-		if (entry.isDirectory()) files.push(...(await listFiles(root, path)));
-		else if (entry.isFile()) files.push(relative(root, path).split(sep).join("/"));
-	}
-	return files;
-}
-async function readLegacyJson<T>(pluginId: string, path: string): Promise<T | null> {
-	await ensurePluginStorage(pluginId);
-	try {
-		return JSON.parse(await readFile(scopedPath(pluginId, path), "utf8")) as T;
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-		throw error;
-	}
-}
-async function writeLegacyJson(pluginId: string, path: string, value: unknown): Promise<void> {
-	await ensurePluginStorage(pluginId);
-	await atomicWrite(scopedPath(pluginId, path), JSON.stringify(value, null, 2));
-}
 async function readManifest(pluginId: string): Promise<StorageManifest> {
-	await ensurePluginStorage(pluginId);
+	await checkDirectories(pluginId, [".storage", ".storage/revisions", ".storage/objects"]);
 	const headPath = storageHeadPath(pluginId);
-	if (!(await pathExists(headPath))) {
+	if (!(await inspectFile(headPath))) {
+		// 仅新建空清单；失去 HEAD 的已有库不能被当作新库覆盖或清理。
+		if (await inspectPath(storageMetaRoot(pluginId))) throw new Error("Plugin storage HEAD is missing");
 		const revision = randomUUID();
-		const files: Record<string, StorageFileEntry> = {};
-		for (const path of await listFiles(pluginRoot(pluginId), pluginRoot(pluginId))) {
-			const bytes = await readFile(scopedPath(pluginId, path));
-			const objectId = randomUUID();
-			await atomicWrite(storageObjectPath(pluginId, objectId), bytes);
-			const file = await stat(scopedPath(pluginId, path));
-			files[path] = { objectId, sizeBytes: bytes.byteLength, modifiedAt: file.mtimeMs };
-		}
-		const manifest: StorageManifest = { schemaVersion: 1, revision, files };
+		const manifest: StorageManifest = { schemaVersion: 1, revision, files: {} };
 		await atomicWrite(storageRevisionPath(pluginId, revision), JSON.stringify(manifest));
 		await atomicWrite(headPath, revision);
 		return manifest;
 	}
 	const revision = (await readFile(headPath, "utf8")).trim();
 	if (!revision) throw new Error("Plugin storage HEAD is empty");
-	return JSON.parse(await readFile(storageRevisionPath(pluginId, revision), "utf8")) as StorageManifest;
+	const path = storageRevisionPath(pluginId, revision);
+	await inspectFile(path);
+	const manifest = JSON.parse(await readFile(path, "utf8")) as StorageManifest;
+	if (
+		manifest?.schemaVersion !== 1 ||
+		manifest.revision !== revision ||
+		!manifest.files ||
+		typeof manifest.files !== "object" ||
+		Array.isArray(manifest.files)
+	)
+		throw new Error("Invalid plugin storage manifest");
+	return manifest;
 }
 function decodeStorageData(data: string, encoding: PluginStorageEncoding): Buffer {
 	return encoding === "base64" ? Buffer.from(data, "base64") : Buffer.from(data, "utf8");
@@ -299,9 +245,13 @@ export async function readPluginStorageSnapshot(
 		for (const rawPath of paths) {
 			const path = normalizeStoragePath(rawPath);
 			const entry = manifest.files[path];
-			files[path] = entry
-				? encodeStorageData(await readFile(storageObjectPath(pluginId, entry.objectId)), encoding)
-				: null;
+			if (!entry) {
+				files[path] = null;
+				continue;
+			}
+			const object = storageObjectPath(pluginId, entry.objectId);
+			await inspectFile(object);
+			files[path] = encodeStorageData(await readFile(object), encoding);
 		}
 		return { revision: manifest.revision, files };
 	});
@@ -330,110 +280,105 @@ export async function writePluginFile(
 ): Promise<{ revision: string; changedPaths: string[] }> {
 	return commitPluginStorage(pluginId, [{ type: "write", path, data, encoding }]);
 }
-export async function putPluginBlob(pluginId: string, input: PluginPutBlobInput): Promise<PluginStoredBlobRef> {
-	await ensurePluginStorage(pluginId);
-	const id = input.id ?? randomUUID();
+
+function blobRelativePath(id: string): string {
 	if (!SAFE_SEGMENT.test(id) || id === "." || id === "..") throw new Error("Invalid blob id");
-	const relativePath = `blobs/${id}.blob`;
-	const blobPath = scopedPath(pluginId, relativePath);
-	await atomicWrite(blobPath, Buffer.from(input.data, "base64"));
-	await writeLegacyJson(pluginId, `blob-metadata/${id}.json`, {
-		mimeType: input.mimeType,
-		path: relativePath,
-	} satisfies BlobMetadata);
-	return { id, url: mediaUrl(blobPath, input.mimeType), mimeType: input.mimeType };
-}
-export async function putPluginBlobFromFile(
-	pluginId: string,
-	input: { id?: string; path: string; mimeType: string },
-): Promise<PluginStoredBlobRef> {
-	await ensurePluginStorage(pluginId);
-	const id = input.id ?? randomUUID();
-	if (!SAFE_SEGMENT.test(id) || id === "." || id === "..") throw new Error("Invalid blob id");
-	const relativePath = `blobs/${id}.blob`;
-	const blobPath = scopedPath(pluginId, relativePath);
-	await atomicCopy(input.path, blobPath);
-	await writeLegacyJson(pluginId, `blob-metadata/${id}.json`, {
-		mimeType: input.mimeType,
-		path: relativePath,
-	} satisfies BlobMetadata);
-	return { id, url: mediaUrl(blobPath, input.mimeType), mimeType: input.mimeType };
-}
-function blobRelativePath(id: string, metadata: BlobMetadata): string {
-	return metadata.path ?? `blobs/${id}.${metadata.extension ?? "blob"}`;
+	return `blobs/${id}.blob`;
 }
 
-function isBlobMetadata(value: unknown): value is BlobMetadata {
-	return (
-		!!value &&
-		typeof value === "object" &&
-		"mimeType" in value &&
-		typeof value.mimeType === "string" &&
-		(!("path" in value) || typeof value.path === "string") &&
-		(!("extension" in value) || typeof value.extension === "string")
-	);
-}
-
-/** Protocol requests are untrusted: readLegacyJson would initialize or migrate the requested namespace. */
-export async function pluginBlobPreviewMime(pluginId: string, fileName: string): Promise<string> {
+async function readBlobMetadata(pluginId: string, id: string): Promise<BlobMetadata> {
 	assertPluginId(pluginId);
-	const dot = fileName.lastIndexOf(".");
-	const id = fileName.slice(0, dot);
-	if (dot <= 0 || id === "." || id === ".." || !SAFE_SEGMENT.test(fileName) || dot === fileName.length - 1) {
-		throw new Error("Invalid preview blob name");
-	}
+	const path = blobRelativePath(id);
 	const { handle, size } = await openManagedPreviewFile(["plugin-data", pluginId, "blob-metadata", `${id}.json`]);
 	try {
 		if (size > 16 * 1024) throw new Error("Oversized blob metadata");
 		const metadata: unknown = JSON.parse(await handle.readFile("utf8"));
-		if (!isBlobMetadata(metadata)) throw new Error("Invalid blob metadata");
-		if (blobRelativePath(id, metadata) !== `blobs/${fileName}`) throw new Error("Blob identity mismatch");
-		return metadata.mimeType.toLowerCase();
+		if (
+			!metadata ||
+			typeof metadata !== "object" ||
+			!("mimeType" in metadata) ||
+			typeof metadata.mimeType !== "string" ||
+			!("path" in metadata) ||
+			metadata.path !== path ||
+			"extension" in metadata
+		)
+			throw new Error("Invalid blob metadata");
+		return { path, mimeType: metadata.mimeType };
 	} finally {
 		await handle.close();
 	}
 }
 
+/** Blob 与版本化逻辑文件分开存储，只有当前元数据才能授权读取、覆盖或删除原文件。 */
+async function inspectBlob(pluginId: string, id: string) {
+	const relativePath = blobRelativePath(id);
+	const root = pluginRoot(pluginId);
+	await checkDirectories(pluginId, ["blob-metadata", "blobs"]);
+	const metadataPath = join(root, "blob-metadata", `${id}.json`);
+	const metadata = (await inspectFile(metadataPath)) ? await readBlobMetadata(pluginId, id) : undefined;
+	const path = join(root, relativePath);
+	const file = await inspectFile(path);
+	return { path, relativePath, metadataPath, metadata, file };
+}
+
+async function storeBlob(
+	pluginId: string,
+	input: { id?: string; mimeType: string },
+	write: (path: string) => Promise<void>,
+): Promise<PluginStoredBlobRef> {
+	return withStorageLock(pluginId, async () => {
+		const id = input.id ?? randomUUID();
+		const { path, relativePath, metadataPath, metadata, file } = await inspectBlob(pluginId, id);
+		if (!metadata && file) throw new Error("Missing blob metadata");
+		await write(path);
+		const next: BlobMetadata = { mimeType: input.mimeType, path: relativePath };
+		await atomicWrite(metadataPath, JSON.stringify(next, null, 2));
+		return { id, url: mediaUrl(path, input.mimeType), mimeType: input.mimeType };
+	});
+}
+
+export async function putPluginBlob(pluginId: string, input: PluginPutBlobInput): Promise<PluginStoredBlobRef> {
+	return storeBlob(pluginId, input, (path) => atomicWrite(path, Buffer.from(input.data, "base64")));
+}
+export async function putPluginBlobFromFile(
+	pluginId: string,
+	input: { id?: string; path: string; mimeType: string },
+): Promise<PluginStoredBlobRef> {
+	return storeBlob(pluginId, input, (path) => atomicCopy(input.path, path));
+}
+
+export async function pluginBlobPreviewMime(pluginId: string, fileName: string): Promise<string> {
+	if (!fileName.endsWith(".blob")) throw new Error("Invalid preview blob name");
+	const metadata = await readBlobMetadata(pluginId, fileName.slice(0, -".blob".length));
+	return metadata.mimeType.toLowerCase();
+}
+
 export async function readPluginBlob(pluginId: string, id: string): Promise<PluginStoredBlob | null> {
-	const metadata = await readLegacyJson<BlobMetadata>(pluginId, `blob-metadata/${id}.json`);
-	if (!metadata) return null;
+	const blob = await getPluginBlobFile(pluginId, id);
+	if (!blob) return null;
 	try {
-		return {
-			data: (await readFile(scopedPath(pluginId, blobRelativePath(id, metadata)))).toString("base64"),
-			mimeType: metadata.mimeType,
-		};
+		return { data: await readFile(blob.path, "base64"), mimeType: blob.mimeType };
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
 		throw error;
 	}
 }
 export async function getPluginBlobRef(pluginId: string, id: string): Promise<PluginStoredBlobRef | null> {
-	const metadata = await readLegacyJson<BlobMetadata>(pluginId, `blob-metadata/${id}.json`);
-	if (!metadata) return null;
-	const blobPath = scopedPath(pluginId, blobRelativePath(id, metadata));
-	return { id, url: mediaUrl(blobPath, metadata.mimeType), mimeType: metadata.mimeType };
+	const blob = await getPluginBlobFile(pluginId, id);
+	if (!blob) return null;
+	return { id, url: mediaUrl(blob.path, blob.mimeType), mimeType: blob.mimeType };
 }
 export async function getPluginBlobFile(pluginId: string, id: string): Promise<PluginBlobFile | null> {
-	const metadata = await readLegacyJson<BlobMetadata>(pluginId, `blob-metadata/${id}.json`);
-	if (!metadata) return null;
-	const path = scopedPath(pluginId, blobRelativePath(id, metadata));
-	try {
-		const file = await stat(path);
-		return { path, mimeType: metadata.mimeType, sizeBytes: file.size };
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-		throw error;
-	}
+	const { path, file, metadata } = await inspectBlob(pluginId, id);
+	if (!metadata || !file) return null;
+	return { path, mimeType: metadata.mimeType, sizeBytes: file.size };
 }
 
 export async function deletePluginBlob(pluginId: string, id: string): Promise<void> {
-	if (!SAFE_SEGMENT.test(id) || id === "." || id === "..") throw new Error("Invalid blob id");
 	await withStorageLock(pluginId, async () => {
-		const metadataPath = scopedPath(pluginId, `blob-metadata/${id}.json`);
-		const metadata = await readLegacyJson<BlobMetadata>(pluginId, `blob-metadata/${id}.json`);
+		const { path, metadataPath, metadata } = await inspectBlob(pluginId, id);
 		if (!metadata) return;
-		const blobPath = scopedPath(pluginId, blobRelativePath(id, metadata));
-		await rm(blobPath, { force: true });
+		await rm(path, { force: true });
 		await rm(metadataPath, { force: true });
 	});
 }

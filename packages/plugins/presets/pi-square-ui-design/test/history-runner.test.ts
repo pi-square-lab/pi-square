@@ -4,15 +4,13 @@
  * 这一层不能用单测替代——被测的正是「写出来的是不是一个能读回来的 git 仓库」，
  * 把 git 换成 mock 就什么都没验证。
  */
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runHistoryNode } from "../test-support/history-node";
 
-const execFileAsync = promisify(execFile);
 const RUNNER = join(__dirname, "..", "history-runner", "dist", "runner.mjs");
 
 interface RunnerResult {
@@ -26,27 +24,29 @@ interface RunnerResult {
 }
 
 async function run(request: Record<string, unknown>): Promise<RunnerResult> {
-	const { stdout } = await execFileAsync(process.execPath, [RUNNER, JSON.stringify(request)]).catch(
+	const { stdout } = await runHistoryNode(home, [RUNNER, JSON.stringify(request)]).catch(
 		(error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }),
 	);
 	const line = stdout.trim().split("\n").pop() ?? "";
 	return JSON.parse(line) as RunnerResult;
 }
 
+let home = "";
 let dir = "";
 
 beforeAll(async () => {
 	if (!existsSync(RUNNER)) {
 		throw new Error(`runner 未构建：先跑 pnpm exec vp build --config vite.runner.config.ts（${RUNNER}）`);
 	}
-	dir = await mkdtemp(join(tmpdir(), "vetd-history-"));
+	home = await mkdtemp(join(tmpdir(), "vetd-history-"));
+	dir = join(home, "sample.vetd");
 	await mkdir(join(dir, "frames"), { recursive: true });
 	await writeFile(join(dir, "frames", "login.tsx"), "export default function Login(){return null}\n");
 	await writeFile(join(dir, "theme.css"), ":root{--color-primary:#000}\n");
 });
 
 afterAll(async () => {
-	if (dir) await rm(dir, { recursive: true, force: true });
+	if (home) await rm(home, { recursive: true, force: true });
 });
 
 describe("history runner", () => {
@@ -144,7 +144,7 @@ describe("history runner", () => {
 		expect(existsSync(pack)).toBe(true);
 
 		// 收包方那一侧：只有源码，没有 .history/。
-		const target = await mkdtemp(join(tmpdir(), "vetd-history-import-"));
+		const target = await mkdtemp(join(home, "vetd-history-import-"));
 		await mkdir(join(target, "frames"), { recursive: true });
 		await writeFile(join(target, "frames", "login.tsx"), "export default function Login(){return null}\n");
 		const unpacked = await run({ cmd: "unpack", dir: target, from: pack });
@@ -153,7 +153,6 @@ describe("history runner", () => {
 		const before = await run({ cmd: "log", dir });
 		const after = await run({ cmd: "log", dir: target });
 		expect(after.commits?.map((commit) => commit.sha)).toEqual(before.commits?.map((commit) => commit.sha));
-		await rm(target, { recursive: true, force: true });
 	});
 
 	it("缩略图不进分享包——收包方自己会重新截", async () => {
@@ -164,17 +163,16 @@ describe("history runner", () => {
 
 		const withThumbs = join(dir, ".history-pack-2.zip");
 		await run({ cmd: "pack", dir, out: withThumbs });
-		const target = await mkdtemp(join(tmpdir(), "vetd-history-thumbs-"));
+		const target = await mkdtemp(join(home, "vetd-history-thumbs-"));
 		await run({ cmd: "unpack", dir: target, from: withThumbs });
 		expect(existsSync(join(target, ".history", "thumbs"))).toBe(false);
 		expect(existsSync(join(target, ".history", "HEAD"))).toBe(true);
-		await rm(target, { recursive: true, force: true });
 	});
 
 	it("同一秒内改动、长度还没变，也必须被记下来", async () => {
 		// git 的 racy-timestamp：statusMatrix 信任 index 里缓存的 stat，同秒同长度会被
 		// 判成「没变」。修复前这条是 committed=false，用户改了却没有版本。
-		const racy = await mkdtemp(join(tmpdir(), "vetd-history-racy-"));
+		const racy = await mkdtemp(join(home, "vetd-history-racy-"));
 		await mkdir(join(racy, "frames"), { recursive: true });
 		await writeFile(join(racy, "frames", "index.tsx"), "// v1\n");
 		await run({ cmd: "commit", dir: racy, title: "一" });
@@ -182,17 +180,15 @@ describe("history runner", () => {
 		const second = await run({ cmd: "commit", dir: racy, title: "二" });
 		expect(second.committed).toBe(true);
 		expect(second.commit?.files).toEqual(["frames/index.tsx"]);
-		await rm(racy, { recursive: true, force: true });
 	});
 
 	it("直接提交也会自己建仓库——老设计被 agent 改到、但从没打开过画布", async () => {
-		const fresh = await mkdtemp(join(tmpdir(), "vetd-history-fresh-"));
+		const fresh = await mkdtemp(join(home, "vetd-history-fresh-"));
 		await mkdir(join(fresh, "frames"), { recursive: true });
 		await writeFile(join(fresh, "frames", "index.tsx"), "export default function Index(){return null}\n");
 		const result = await run({ cmd: "commit", dir: fresh, title: "改一下首页" });
 		expect(result.committed).toBe(true);
 		expect(existsSync(join(fresh, ".history", "HEAD"))).toBe(true);
-		await rm(fresh, { recursive: true, force: true });
 	});
 
 	it("目标已经有历史时不覆盖", async () => {

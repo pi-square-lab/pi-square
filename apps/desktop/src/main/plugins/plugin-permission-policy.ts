@@ -1,18 +1,17 @@
 import type { InstalledPlugin, PluginPermission } from "../../preload/api-types/plugins.js";
 import type { DesktopPluginAgentHandlerKind } from "./coding-agent-handler-registry.js";
 
-// 市场来源字段不是通行证。只接受本进程目录刚验证的对象，不接受序列化的旧安装快照。
-const managed = new WeakMap<InstalledPlugin, () => boolean>();
+// 目录签发的快照必须仍在当前授权代次内；市场来源字段本身不是通行证。
+const catalogSnapshots = new WeakMap<InstalledPlugin, () => boolean>();
 
-export function markManagedPlugin(plugin: InstalledPlugin, isCurrent: () => boolean) {
-	managed.set(plugin, isCurrent);
+export function markCatalogPlugin(plugin: InstalledPlugin, isCurrent: () => boolean) {
+	catalogSnapshots.set(plugin, isCurrent);
 }
 
 export function isRuntimePlugin(plugin: InstalledPlugin) {
-	return (
-		!plugin.devWatch &&
-		((plugin.source === "system" && plugin.trustLevel === "official") || managed.get(plugin)?.() === true)
-	);
+	if (plugin.devWatch) return false;
+	const isCurrent = catalogSnapshots.get(plugin);
+	return isCurrent ? isCurrent() : plugin.source === "system" && plugin.trustLevel === "official";
 }
 
 // 即使旧授权快照仍留在调用方，也不能仅凭同名命令运行本地或远端程序。

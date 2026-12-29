@@ -1,5 +1,7 @@
 import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { engineFilesHash } from "../src/engine/engine-files";
+import { ENGINE_VERSION } from "../src/engine/engine-version";
 import { machineLocalPath, machineOf } from "../src/history/machine";
 import { runHistoryCommand } from "../src/history/runner-host";
 
@@ -88,42 +90,15 @@ describe("历史命令跟着设计稿走", () => {
 });
 
 describe("设计引擎跟着设计稿走", () => {
-	it("引擎装在设计稿所在的机器上，返回的路径带着归属好让宿主继续分流", async () => {
-		// 预览服务器要读设计稿，两者必须同机：引擎装到本机而设计稿在远端，画布只会一片空白。
+	it.each([
+		{ design: REMOTE_DESIGN, home: "/home/dev", prefix: "ssh://host-1", cwd: REMOTE_DESIGN },
+		{ design: LOCAL_DESIGN, home: "/Users/me", prefix: "", cwd: undefined },
+	])("只在设计稿所在机器查询家目录，不探测旧引擎：$design", async ({ design, home, prefix, cwd }) => {
 		const { engineRootDir } = await import("../src/engine/engine-manager");
-		const calls: (string | undefined)[] = [];
-		const ctx = {
-			command: {
-				run: async (_file: string, _args: string[], options?: { cwd?: string }) => {
-					calls.push(options?.cwd);
-					return { stdout: "/home/dev\n", stderr: "", exitCode: 0 };
-				},
-			},
-		} as never;
-
-		const root = await engineRootDir(ctx, REMOTE_DESIGN);
-
-		expect(root.startsWith("ssh://host-1/home/dev/")).toBe(true);
-		// 探测家目录与迁移都必须发到那台机器上。
-		expect(calls.every((cwd) => cwd === REMOTE_DESIGN)).toBe(true);
-	});
-
-	it("本地设计稿照旧：路径不带归属，命令不指定工作目录", async () => {
-		const { engineRootDir } = await import("../src/engine/engine-manager");
-		const calls: (string | undefined)[] = [];
-		const ctx = {
-			command: {
-				run: async (_file: string, _args: string[], options?: { cwd?: string }) => {
-					calls.push(options?.cwd);
-					return { stdout: "/Users/me\n", stderr: "", exitCode: 0 };
-				},
-			},
-		} as never;
-
-		const root = await engineRootDir(ctx, LOCAL_DESIGN);
-
-		expect(root.startsWith("/Users/me/")).toBe(true);
-		expect(calls.every((cwd) => cwd === undefined)).toBe(true);
+		const { ctx, calls } = createContext(home);
+		const root = await engineRootDir(ctx, design);
+		expect(root).toBe(`${prefix}${home}/.pi-square/plugin-data/pi-square-ui-design/design-engine/${ENGINE_VERSION}`);
+		expect(calls.map((call) => [call.args[0], call.cwd])).toEqual([["-p", cwd]]);
 	});
 });
 
@@ -139,12 +114,14 @@ describe("引擎命令的工作目录只用于分流", () => {
 					cwds.push(options?.cwd);
 					if (args[0] === "-p") return { stdout: "/home/dev\n", stderr: "", exitCode: 0 };
 					// 引擎已就绪，让 ensureEngine 走最短路径。
-					return { stdout: '{"engine":true,"vite":true}', stderr: "", exitCode: 0 };
+					return { stdout: JSON.stringify({ hash: engineFilesHash(), vite: true }), stderr: "", exitCode: 0 };
 				},
 			},
 		} as never;
 
-		await ensureEngine(ctx, () => {}, REMOTE_DESIGN).catch(() => undefined);
+		await expect(ensureEngine(ctx, () => {}, REMOTE_DESIGN)).resolves.toBe(
+			`ssh://host-1/home/dev/.pi-square/plugin-data/pi-square-ui-design/design-engine/${ENGINE_VERSION}`,
+		);
 
 		expect(cwds.length).toBeGreaterThan(0);
 		// 每一条都应该指向设计稿（它一定存在），而不是引擎目录。

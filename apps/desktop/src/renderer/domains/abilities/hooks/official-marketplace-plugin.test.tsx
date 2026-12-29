@@ -48,7 +48,7 @@ it.each([false, true])("同版本首次安装与升级都按真实制品授权�
 		autoUpdate: false, priority: 100, createdAt: "2026-12-29", updatedAt: "2026-12-29",
 	};
 	const origin = {
-		kind: "github-marketplace" as const, sourceId: source.id, marketplace: "pi-square", marketplaceVersion: "1",
+		kind: "github-marketplace" as const, sourceId: source.id, marketplace: "pi-square-marketplace", marketplaceVersion: "1",
 		repository, ref: source.ref,
 	};
 	const bundled: InstalledPlugin = {
@@ -79,14 +79,16 @@ it.each([false, true])("同版本首次安装与升级都按真实制品授权�
 		const activeVersion = refreshed ? "0.11.0" : version;
 		current = {
 			...bundled, source: "remote", trustLevel: "community",
+			entryUrl: `${bundled.entryUrl}?reload=${activeVersion}-install`,
 			marketplaceOrigin: refreshed ? { ...origin, marketplaceVersion: "2" } : origin,
 			activeVersion, version: activeVersion, enabled: false, grantedPermissions: [], grantedCommandNames: [],
 			permissions: refreshed ? ["workspace.read", "network.fetch"] : bundled.permissions,
 			declaredCommands: refreshed ? ["git", "git-lfs"] : bundled.declaredCommands,
 		};
 	};
-	const applySetup: typeof window.piSquare.plugins.applySetup = async (id, input) => {
-		if (id !== current.id || current.source !== "remote") throw new Error("Unexpected plugin");
+	const applySetup: typeof window.piSquare.plugins.applySetup = async (id, input, entryUrl) => {
+		if (id !== current.id || current.source !== "remote" || entryUrl !== current.entryUrl)
+			throw new Error("Unexpected plugin installation");
 		current = { ...current, enabled: input.enabled, grantedPermissions: input.grantedPermissions, grantedCommandNames: input.grantedCommands };
 		return current;
 	};

@@ -99,18 +99,20 @@ describe("外置数据目录中的受管理预览", () => {
 		await expect(readFilesystemBinaryFile(path)).rejects.toThrow(/outside/);
 	});
 
-	it("可打开旧版扩展名 Blob，拒绝不匹配的记录和非媒体类型", async () => {
+	it("拒绝旧扩展名 Blob、当前格式的错误路径与非媒体类型", async () => {
 		const root = join(plugins, "legacy");
-		const path = join(root, "blobs", "asset.png");
+		const old = join(root, "blobs", "asset.png");
+		const path = join(root, "blobs", "asset.blob");
 		const metadata = join(root, "blob-metadata", "asset.json");
 		await mkdir(join(root, "blobs"), { recursive: true });
 		await mkdir(join(root, "blob-metadata"));
-		await writeFile(path, png);
+		await writeFile(old, png);
 		await writeFile(metadata, JSON.stringify({ extension: "png", mimeType: "image/png" }));
-		await expectImage(await media(path));
-		await writeFile(metadata, JSON.stringify({ path: "blobs/other.png", mimeType: "image/png" }));
+		expect((await media(old)).status).toBe(403);
+		await writeFile(path, png);
+		await writeFile(metadata, JSON.stringify({ path: "blobs/other.blob", mimeType: "image/png" }));
 		expect((await media(path)).status).toBe(403);
-		await writeFile(metadata, JSON.stringify({ extension: "png", mimeType: "text/html" }));
+		await writeFile(metadata, JSON.stringify({ path: "blobs/asset.blob", mimeType: "text/html" }));
 		expect((await media(path)).status).toBe(403);
 		await writeFile(metadata, "null");
 		expect((await media(path)).status).toBe(403);

@@ -4,16 +4,13 @@
  * 只把 `ctx.command` 换成真实的 node 子进程（宿主边界），引导脚本本身跑真的——
  * 那几段字符串脚本正是最容易悄悄写坏、而类型检查完全看不见的地方。
  */
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const execFileAsync = promisify(execFile);
+import { runHistoryNode } from "../test-support/history-node";
 
 let home = "";
 let runCount = 0;
@@ -28,14 +25,9 @@ function fakeContext(): PluginContext {
 		async run(file: string, args: string[] = [], options: { env?: Record<string, string> } = {}) {
 			runCount++;
 			// 真实宿主会解析到托管 node；测试里指向当前进程的 node 即可。
-			if (args[0] === "-p" && args[1]?.includes("homedir")) {
-				return { stdout: `${home}\n`, stderr: "", exitCode: 0 };
-			}
+			if (file !== "node") throw new Error(`Unexpected command: ${file}`);
 			try {
-				const { stdout, stderr } = await execFileAsync(process.execPath, args, {
-					env: { ...process.env, ...options.env },
-					maxBuffer: 8 * 1024 * 1024,
-				});
+				const { stdout, stderr } = await runHistoryNode(home, args, options.env);
 				return { stdout, stderr, exitCode: 0 };
 			} catch (error) {
 				const failure = error as { stdout?: string; stderr?: string; code?: number };
@@ -65,11 +57,10 @@ describe("runner 物化", () => {
 		expect(runner.startsWith(`${home}/.pi-square/plugin-data/pi-square-ui-design/history-runner/`)).toBe(true);
 		expect(existsSync(runner)).toBe(true);
 		// 分块写入必须原样还原：截断或错序都会让下面这次执行报语法错误。
-		const design = await mkdtemp(join(tmpdir(), "vetd-runner-design-"));
+		const design = await mkdtemp(join(home, "vetd-runner-design-"));
 		await writeFile(join(design, "theme.css"), ":root{}\n");
-		const { stdout } = await execFileAsync(process.execPath, [runner, JSON.stringify({ cmd: "init", dir: design })]);
+		const { stdout } = await runHistoryNode(home, [runner, JSON.stringify({ cmd: "init", dir: design })]);
 		expect(JSON.parse(stdout.trim())).toMatchObject({ ok: true, initialized: true });
-		await rm(design, { recursive: true, force: true });
 	});
 
 	it("已经物化过就不再重写，只探测一次", async () => {

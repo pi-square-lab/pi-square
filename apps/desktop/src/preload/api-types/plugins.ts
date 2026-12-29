@@ -803,17 +803,17 @@ export interface DesktopPluginsApi {
 	listAll(): Promise<InstalledPlugin[]>;
 	installFromArchive(archiveBuffer: ArrayBuffer, options?: PluginInstallOptions): Promise<InstalledPlugin>;
 	installFromUrl(url: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
-	/** Install from a local .pisquarepkg absolute path; legacy .zip is accepted for compatibility. */
+	/** Local plugin installation is disabled. Only the verified marketplace can install a managed version. */
 	installFromPath(path: string, options?: PluginInstallOptions): Promise<InstalledPlugin>;
-	uninstall(id: string): Promise<void>;
-	setEnabled(id: string, enabled: boolean): Promise<void>;
-	grantPermissions(id: string, permissions: PluginPermission[]): Promise<InstalledPlugin>;
-	revokePermissions(id: string, permissions: PluginPermission[]): Promise<InstalledPlugin>;
+	uninstall(id: string, entryUrl: string): Promise<void>;
+	setEnabled(id: string, enabled: boolean, entryUrl: string): Promise<void>;
+	grantPermissions(id: string, permissions: PluginPermission[], entryUrl: string): Promise<InstalledPlugin>;
+	revokePermissions(id: string, permissions: PluginPermission[], entryUrl: string): Promise<InstalledPlugin>;
 	/** Enable declared command names for a plugin (intersected with declaredCommands). */
-	grantCommands(id: string, names: string[]): Promise<InstalledPlugin>;
+	grantCommands(id: string, names: string[], entryUrl: string): Promise<InstalledPlugin>;
 	/** Disable declared command names for a plugin. */
-	revokeCommands(id: string, names: string[]): Promise<InstalledPlugin>;
-	applySetup(id: string, input: PluginSetupInput): Promise<InstalledPlugin>;
+	revokeCommands(id: string, names: string[], entryUrl: string): Promise<InstalledPlugin>;
+	applySetup(id: string, input: PluginSetupInput, entryUrl: string): Promise<InstalledPlugin>;
 	getCliProviderStatus(pluginId: string, providerId: string): Promise<PluginCliProviderStatus>;
 	retryCliProvider(pluginId: string, providerId: string): Promise<void>;
 	runCliProvider(
@@ -891,7 +891,7 @@ export interface DesktopPluginsApi {
 	offscreenCapture(pluginId: string, options: PluginOffscreenCaptureOptions): Promise<PluginOffscreenCaptureResult>;
 	/** 释放 sessionKey 对应的离屏窗口。幂等。 */
 	offscreenRelease(pluginId: string, sessionKey: string): Promise<void>;
-	reload(id: string): Promise<InstalledPlugin>;
+	reload(id: string, entryUrl: string): Promise<InstalledPlugin>;
 	/**
 	 * 开启 dev 热更新：把插件 dev 链接到 projectDir（资源改从工程 dist 加载），
 	 * 宿主常驻 `vite build --watch` 并监听 dist，产物变化自动重载。要求插件已安装过一次。

@@ -101,7 +101,7 @@ describe("loadPluginDefinition", () => {
 			marketplaceOrigin: {
 				kind: "github-marketplace",
 				sourceId: "pi-square-official",
-				marketplace: "pi-square",
+				marketplace: "pi-square-marketplace",
 				marketplaceVersion: "1",
 				repository: "https://github.com/pi-square-lab/pi-square-marketplace",
 				ref: "gh-pages",

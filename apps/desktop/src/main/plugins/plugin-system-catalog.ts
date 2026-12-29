@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
 	isPluginApiCompatible,
@@ -16,7 +16,7 @@ import {
 } from "./bundled-plugin-index.js";
 import type { MarketplacePluginStore } from "./marketplace-plugin-store.js";
 import { readPluginLocales, resolvePluginIcon } from "./plugin-package.js";
-import { markManagedPlugin } from "./plugin-permission-policy.js";
+import { markCatalogPlugin } from "./plugin-permission-policy.js";
 import type { SystemPluginPreferenceStore, SystemPluginPreferences } from "./plugin-registry-store.js";
 
 interface SystemPluginCatalogLogger {
@@ -76,8 +76,22 @@ export class SystemPluginCatalog {
 				const managed = this.dependencies.marketplace?.load(plugin);
 				if (manifest.contributionMode?.hardIsolation || managed?.hardIsolation)
 					this.dependencies.registerModeGate(id);
-				this.bundles.set(id, managed?.files ?? files);
-				result.push(managed?.plugin ?? plugin);
+				const next = managed?.plugin ?? plugin;
+				const nextFiles = managed?.files ?? files;
+				this.bundles.set(id, nextFiles);
+				// 以目录项对象标识授权代次。刷新其他插件不打断本项，撤销再授予也不会复活旧快照。
+				const prior = previous.find((candidate) => candidate.id === id);
+				if (prior && prior.rootPath === next.rootPath && isDeepStrictEqual(previousFiles.get(id), nextFiles)) {
+					if (next.source === "system") {
+						next.installedAt = prior.installedAt;
+						next.updatedAt = prior.updatedAt;
+					}
+					if (isDeepStrictEqual(prior, next)) {
+						result.push(prior);
+						continue;
+					}
+				}
+				result.push(next);
 			} catch (error) {
 				this.dependencies.logger.warn(`Invalid bundled plugin: ${id}`, error);
 			}
@@ -100,9 +114,8 @@ export class SystemPluginCatalog {
 	private snapshot(entries: InstalledPlugin[]) {
 		const copy = structuredClone(entries);
 		for (const [index, plugin] of copy.entries()) {
-			if (plugin.source === "remote") {
-				markManagedPlugin(plugin, () => this.cache === entries && isDeepStrictEqual(plugin, entries[index]));
-			}
+			const entry = entries[index];
+			markCatalogPlugin(plugin, () => this.cache?.includes(entry) === true && isDeepStrictEqual(plugin, entry));
 		}
 		return copy;
 	}
@@ -159,11 +172,14 @@ export class SystemPluginCatalog {
 		return rootPath;
 	}
 
-	readResource(id: string, relative: string) {
+	readResource(id: string, relative: string, query?: URLSearchParams) {
 		const { rootPath, files, current } = this.requireBundle(id);
 		if (current.source === "remote") {
 			const prefix = `versions/${current.activeVersion}/`;
-			if (!relative.startsWith(prefix)) throw new Error("Inactive marketplace plugin version");
+			// 联邦入口使用 reloadBust，清单和样式使用 reload；相对资源不一定带查询串。
+			const tokens = query ? [...query.getAll("reload"), ...query.getAll("reloadBust")] : [];
+			if (!relative.startsWith(prefix) || tokens.some((token) => token !== basename(rootPath)))
+				throw new Error("Inactive marketplace plugin version");
 			return readBundledResource(rootPath, relative.slice(prefix.length), files);
 		}
 		return readBundledResource(rootPath, relative, files);

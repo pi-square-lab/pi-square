@@ -93,14 +93,14 @@ const cases = [
 ] as const;
 
 let dispose: (() => void) | undefined;
-function setup(loading = false) {
+function setup(loading = false, initiallyReady = true) {
 	const sent: { requestId: string; systemPrompt?: unknown }[] = [];
 	const throttling: boolean[] = [];
 	const contents = Object.assign(new EventEmitter(), {
-		mainFrame: {},
+		mainFrame: { url: "file:///isolated-host.html", detached: false, isDestroyed: () => false },
 		isDestroyed: () => false,
 		isLoadingMainFrame: () => loading,
-		isWaitingForResponse: () => false,
+		isWaitingForResponse: (): boolean => false,
 		send: (_channel: string, payload: (typeof sent)[number]) => {
 			sent.push(payload);
 		},
@@ -109,7 +109,7 @@ function setup(loading = false) {
 	dispose = registerPluginContributionPageIpc(contents as unknown as WebContents);
 	const event = () => ({ sender: contents, senderFrame: contents.mainFrame });
 	const ready = () => host.handlers.get(channels.HOST_READY)!(event());
-	ready();
+	if (initiallyReady) ready();
 	return { contents, event, ready, sent, throttling };
 }
 afterEach(() => {
@@ -124,6 +124,65 @@ it("主文档已提交但资源仍在加载时注册，保留首个就绪信号"
 	contents.emit("did-finish-load");
 	if (sent.length) host.handlers.get(channels.TOOL_RESPONSE)!(event(), sent[0].requestId, { value: "ready" });
 	await expect(result).resolves.toEqual({ value: "ready", effects: [] });
+});
+
+function cancelMainNavigation(contents: EventEmitter) {
+	contents.emit("did-fail-provisional-load", {}, -3, "ERR_ABORTED", "file:///next.html", true, 1, 1);
+}
+
+it.each([true, false])("主帧取消后原页可以继续使用，原报告就绪=%s，在途回执不复活", async (initiallyReady) => {
+	const { contents, ready, event, sent } = setup(false, initiallyReady);
+	const respond = host.handlers.get(channels.TOOL_RESPONSE)!;
+	const old = initiallyReady ? Promise.allSettled([invoke.tool()]) : undefined;
+	contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "file:///next.html" });
+	if (old) expect(await old).toMatchObject([{ status: "rejected" }]);
+	cancelMainNavigation(contents);
+	contents.emit("did-stop-loading");
+	if (!initiallyReady) ready();
+	const result = invoke.tool();
+	if (old) respond(event(), sent[0].requestId, { value: "late" });
+	if (sent.length > Number(initiallyReady)) respond(event(), sent.at(-1)!.requestId, { value: "restored" });
+	await expect(result).resolves.toEqual({ value: "restored", effects: [] });
+});
+
+it.each([
+	"other-frame",
+	"crash",
+	"still-loading",
+	"subframe",
+	"failed",
+	"committed",
+	"different-url",
+	"detached",
+	"waiting",
+	"superseded",
+	"wrong-target",
+	"no-cancel",
+])("导航未证实原页保留时不恢复就绪：%s", async (scenario) => {
+	const { contents, sent, event, ready } = setup();
+	contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "file:///next.html" });
+	if (scenario === "other-frame") contents.mainFrame = { ...contents.mainFrame };
+	if (scenario === "crash") contents.emit("render-process-gone");
+	if (scenario === "still-loading") contents.isLoadingMainFrame = () => true;
+	if (scenario === "waiting") contents.isWaitingForResponse = () => true;
+	if (scenario === "detached") contents.mainFrame.detached = true;
+	if (scenario === "different-url") contents.mainFrame.url = "file:///replacement.html";
+	if (scenario === "superseded")
+		contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false, url: "file:///next.html" });
+	if (scenario === "committed") contents.emit("did-navigate");
+	if (scenario === "subframe")
+		contents.emit("did-fail-provisional-load", {}, -3, "ERR_ABORTED", "file:///next.html", false, 1, 1);
+	else if (scenario === "failed")
+		contents.emit("did-fail-provisional-load", {}, -2, "ERR_FAILED", "file:///next.html", true, 1, 1);
+	else if (scenario === "wrong-target")
+		contents.emit("did-fail-provisional-load", {}, -3, "ERR_ABORTED", "file:///other.html", true, 1, 1);
+	else if (scenario !== "no-cancel") cancelMainNavigation(contents);
+	contents.emit("did-stop-loading");
+	if (scenario !== "committed") ready();
+	const result = invoke.tool();
+	if (sent.length) host.handlers.get(channels.TOOL_RESPONSE)!(event(), sent[0].requestId, { value: "unexpected" });
+	await expect(result).rejects.toThrow(/loading|unavailable/);
+	expect(sent).toEqual([]);
 });
 
 it.each(cases)("%s 同文档导航不取消，撤权后不得交付或再次派发", async (kind, channel, reply) => {
@@ -188,7 +247,7 @@ it.each(cases)("%s 换页后原回执失效，重新就绪只接受新请求", a
 	const old = Promise.allSettled([invoke[kind]()]);
 	const previous = event();
 	contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
-	contents.mainFrame = {};
+	contents.mainFrame = { ...contents.mainFrame };
 	contents.emit("did-navigate");
 	host.handlers.get(channels.HOST_READY)!(previous);
 	const loading = Promise.allSettled([invoke[kind]()]);
