@@ -180,7 +180,16 @@ describe("ingest round lifecycle (integration)", () => {
 		const retry = await prepareRound(root, "2026-06-22T10:00:00.000Z", { retryFailed: true });
 		expect(retry.diff.added).toHaveLength(1);
 		expect(retry.toReap).toEqual([]);
-		// 模拟派发前被撤权；下次普通轮仍须遵守原隔离。
+		// 核账扫描进行中撤权，不得把取消当作新一次失败。
+		const lease = new AbortController();
+		const pending = reconcileRoundFailures(
+			root,
+			attemptedFiles(retry.diff),
+			"2026-06-22T10:01:00.000Z",
+			lease.signal,
+		);
+		lease.abort();
+		await expect(pending).rejects.toBe(lease.signal.reason);
 		expect(await readFailures(root)).toEqual(failures);
 		expect((await prepareRound(root, "2026-06-22T11:00:00.000Z")).diff.added).toEqual([]);
 	});

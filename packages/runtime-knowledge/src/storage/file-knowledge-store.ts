@@ -200,15 +200,22 @@ async function readJsonFile<T>(path: string, fallback: T): Promise<T> {
  * 原子写：先写临时文件再 rename 覆盖（同盘 rename 原子），杜绝进程中途崩溃留下
  * 截断的缓存文件（读 JSON 会静默回退空对象 → 数据假性丢失）。
  */
-async function atomicWrite(path: string, content: string): Promise<void> {
+async function atomicWrite(path: string, content: string, signal?: AbortSignal): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const tmp = `${path}.${randomUUID()}.tmp`;
-	await writeFile(tmp, content, "utf-8");
-	await rename(tmp, path);
+	await writeFile(tmp, content, { encoding: "utf-8", flag: "wx" });
+	try {
+		// rename 派发即为提交边界，之前撤权只移除本次临时文件。
+		signal?.throwIfAborted();
+		await rename(tmp, path);
+	} catch (error) {
+		await rm(tmp, { force: true });
+		throw error;
+	}
 }
 
-async function writeJsonFile(path: string, value: unknown): Promise<void> {
-	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`);
+async function writeJsonFile(path: string, value: unknown, signal?: AbortSignal): Promise<void> {
+	await atomicWrite(path, `${JSON.stringify(value, null, 2)}\n`, signal);
 }
 
 export const readManifest = (root: string): Promise<Manifest> => readJsonFile(manifestPath(root), EMPTY_MANIFEST);
@@ -217,8 +224,8 @@ export const writeManifest = (root: string, manifest: Manifest): Promise<void> =
 export const readTagsIndex = (root: string): Promise<TagsIndex> => readJsonFile(tagsPath(root), EMPTY_TAGS_INDEX);
 export const writeTagsIndex = (root: string, index: TagsIndex): Promise<void> => writeJsonFile(tagsPath(root), index);
 export const readFailures = (root: string): Promise<FailuresRecord> => readJsonFile(failuresPath(root), EMPTY_FAILURES);
-export const writeFailures = (root: string, failures: FailuresRecord): Promise<void> =>
-	writeJsonFile(failuresPath(root), failures);
+export const writeFailures = (root: string, failures: FailuresRecord, signal?: AbortSignal): Promise<void> =>
+	writeJsonFile(failuresPath(root), failures, signal);
 
 /** 写入自动生成的目录 indexes/INDEX.md（镜像 wiki 树的导航入口）。 */
 export async function writeIndexMap(root: string, content: string): Promise<void> {

@@ -121,7 +121,13 @@ export async function prepareRound(
  * 仍无→失败次数 +1（达阈值则隔离）。被用户中止的轮次不计失败，避免误隔离。
  * @param attempted 本轮实际尝试加工的文件（取自过滤掉隔离项后的 diff）。
  */
-export async function reconcileRoundFailures(root: string, attempted: AttemptedFile[], now: string): Promise<void> {
+export async function reconcileRoundFailures(
+	root: string,
+	attempted: AttemptedFile[],
+	now: string,
+	signal?: AbortSignal,
+): Promise<void> {
+	signal?.throwIfAborted();
 	if (attempted.length === 0) return;
 	const [{ pages }, raws, failures] = await Promise.all([scanWikiPages(root), scanRaws(root), readFailures(root)]);
 	// 活跃页按 source_path 索引到其 source_hash：判定某路径是否真写出了页且内容一致。
@@ -132,7 +138,8 @@ export async function reconcileRoundFailures(root: string, attempted: AttemptedF
 	);
 	const currentRaws = new Map(raws.map((r) => [r.source_path, r.source_hash]));
 	const next = reconcileFailures({ failures, attempted, presentByPath, currentRaws, now });
-	await writeFailures(root, next);
+	signal?.throwIfAborted();
+	await writeFailures(root, next, signal);
 }
 
 /**
