@@ -5,7 +5,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { openQueue } from "./queue-fixture.js";
 
 it("临时摘要不进入 Inbox 或历史，取消丢弃迟到结果且可以继续发送", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "tengen2-summary-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-summary-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	let cancel: AbortController | undefined;
 	const { session, host, calls } = await openQueue(directory, { summarize: () => cancel?.abort() });

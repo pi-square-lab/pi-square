@@ -56,7 +56,7 @@ export function isInputMetadata(
 				)))
 	);
 }
-export const contextKind = "tengen.context";
+export const contextKind = "pi-square.context";
 
 export function readContext(data: JsonValue | undefined) {
 	if (!object(data) || data.version !== 1) throw new Error("Invalid Durable context entry");

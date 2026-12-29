@@ -15,7 +15,7 @@ const notice = { type: "task-notification", content: "private-model-text", model
 const hidden = { type: "note", content: "local-text", modelVisible: false, metadata: { status: "ok" } };
 const revision = "context-v1";
 async function fixture() {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/context");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/context");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "session-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -162,20 +162,20 @@ it.each([false, true])("上下文族 %s 严格核对标记、原库归属与绑�
 	if (!enabled) expect(() => run.session.deliverContext([notice], "record")).toThrow(/capability is unavailable/);
 	await run.host.close();
 	const original = await readFile(marker, "utf8");
-	const format = `tengen.pi-durable/${enabled ? 2 : 1}`;
+	const format = `pi-square.pi-durable/${enabled ? 2 : 1}`;
 	expect(JSON.parse(original).format).toBe(format);
 	await expect(open(path, { contextDelivery: enabled ? undefined : grant, revision: "different" })).rejects.toThrow(
 		/binding mismatch/,
 	);
 	for (const malformed of [
-		original.replace(format, "tengen.pi-durable/3"),
+		original.replace(format, "pi-square.pi-durable/3"),
 		` ${original}`,
 		original.replace(/"database":"./, '"database":"x'),
 	]) {
 		await writeFile(marker, malformed);
 		await expect(open(path, options)).rejects.toThrow(/unowned Durable format/);
 	}
-	await writeFile(marker, original.replace(format, `tengen.pi-durable/${enabled ? 1 : 2}`));
+	await writeFile(marker, original.replace(format, `pi-square.pi-durable/${enabled ? 1 : 2}`));
 	await expect(open(path, options)).rejects.toThrow(/format mismatch/);
 	await expect(listDurableSessions(directory)).rejects.toThrow(/format mismatch/);
 	await expect(listDurableSessions(directory, { ownershipOnly: true })).rejects.toThrow(/format mismatch/);
@@ -206,7 +206,7 @@ it("未发布族沿用原预留，物理库替换后不能发布任何版本", a
 	expect(await isPendingFamily(lease.path, familyKey(sessionId))).toBe(true);
 	expect(await listDurableSessions(directory)).toEqual([]);
 	const reserved = await readFile(join(dirname(lease.path), "reserved.json"), "utf8");
-	expect(reserved).toContain("tengen.pi-durable/1");
+	expect(reserved).toContain("pi-square.pi-durable/1");
 	await rename(lease.path, `${lease.path}.original`);
 	await writeFile(lease.path, "replacement");
 	for (const enabled of [false, true]) await expect(lease.publish(enabled)).rejects.toThrow(/Cannot publish/);

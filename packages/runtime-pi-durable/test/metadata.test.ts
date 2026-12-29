@@ -8,7 +8,7 @@ import { createDurableSessionBackend, readDurableHistory, readDurableHistoryWind
 import { openQueue, reply, sessionId } from "./queue-fixture.js";
 
 async function workspace() {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/metadata");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/metadata");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "session-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));

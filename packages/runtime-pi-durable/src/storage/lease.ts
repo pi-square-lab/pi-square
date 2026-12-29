@@ -19,9 +19,10 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storage/sqlite";
 
-const FORMAT = "tengen.pi-durable/1";
-const CONTEXT_FORMAT = "tengen.pi-durable/2";
-const LEDGER_FORMAT = "tengen.pi-ledger/1";
+const FORMAT = "pi-square.pi-durable/1";
+const CONTEXT_FORMAT = "pi-square.pi-durable/2";
+const LEDGER_FORMAT = "pi-square.pi-ledger/1";
+const ROOT_MARKER = ".pi-square-root";
 const SCHEMA = 3;
 const DEFAULT_LIMIT = 512 * 1024 * 1024;
 const SUFFIXES = ["", "-wal", "-shm", "-journal"];
@@ -321,7 +322,8 @@ export async function checkBranchPath(root: string, path: string) {
 }
 
 export function familyKey(sessionId: string) {
-	if (!sessionId.trim()) throw new Error("Invalid Durable storage identity or version");
+	if (!sessionId.trim() || sessionId !== sessionId.trim())
+		throw new Error("Invalid Durable storage identity or version");
 	return createHash("sha256").update(JSON.stringify(sessionId)).digest("hex");
 }
 
@@ -352,6 +354,7 @@ async function occupied(path: string) {
 /** 晋级前后都视为已占用。先查暂存再查最终位置，不漏掉两次探测之间的原子改名。 */
 export async function isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean> {
 	const key = familyKey(sessionId);
+	await prepareDurableDirectory(directory, false);
 	const family = dirname(familyPath(directory, key));
 	return (await occupied(stagingDirectory(dirname(family), key))) || occupied(family);
 }
@@ -363,7 +366,14 @@ async function requireVacant(path: string) {
 async function manifests(path: string, key: string) {
 	const control = await fileInfo(join(dirname(path), "writer.lock"));
 	if (control.size !== 0n) throw new Error("Invalid Durable lock");
-	const identity = { schema: SCHEMA, key, database: (await fileInfo(path)).identity, lock: control.identity };
+	const root = dirname(dirname(path));
+	const identity = {
+		schema: SCHEMA,
+		key,
+		root: (await fileInfo(join(root, ROOT_MARKER))).identity,
+		database: (await fileInfo(path)).identity,
+		lock: control.identity,
+	};
 	return {
 		legacy: JSON.stringify({ format: FORMAT, ...identity }),
 		context: JSON.stringify({ format: CONTEXT_FORMAT, ...identity }),
@@ -471,19 +481,59 @@ export async function readFamily<T>(
 	}
 }
 
-// 专用根只允许从空目录初始化。外部标记不能代替每个族内部的身份核验。
-async function checkRoot(root: string, fresh: boolean, ledger: boolean) {
-	const tag = join(root, ".pi-ledger");
+// 先拒绝旧产品路径，再检查物理目录。未签认的根不能用于扫描、预留或创建旁挂文件。
+function validateRoot(root: string) {
+	const retired = root
+		.replaceAll("\\", "/")
+		.split("/")
+		.some((name) => /^\.?tengen2?(?:-dev|-debug)?[. ]*$/i.test(name));
+	if (resolve(root) !== root || dirname(root) === root || retired) throw new Error("Invalid pi-square Durable root");
+}
+
+// 同一 Worker 可并发首次打开多个族，共享登记过程而不是共享后续锁或校验结果。
+const initializing = new Map<string, Promise<string>>();
+function checkRoot(root: string, fresh: boolean, ledger: boolean) {
+	if (!fresh || ledger) return inspectRoot(root, fresh, ledger);
+	const pending = initializing.get(root);
+	if (pending) return pending;
+	const ready = inspectRoot(root, true, false).finally(() => initializing.delete(root));
+	initializing.set(root, ready);
+	return ready;
+}
+
+async function inspectRoot(root: string, fresh: boolean, ledger: boolean) {
+	validateRoot(root);
+	await ensureDirectory(root, fresh);
+	const tag = join(root, ROOT_MARKER);
+	const dir = await lstat(root, { bigint: true });
+	if (!dir.isDirectory()) throw new Error("Invalid Durable root");
+	const proof = (marker: string) =>
+		JSON.stringify({
+			format: ledger ? LEDGER_FORMAT : "pi-square.sessions/1",
+			root,
+			directory: fileIdentity(dir),
+			marker,
+		});
 	if (!(await occupied(tag))) {
-		if (!ledger) return;
-		if (!fresh || (await readdir(root)).length) throw new Error("Expected dedicated Durable ledger root");
-		await writeFile(tag, LEDGER_FORMAT, { flag: "wx", mode: 0o600, flush: true });
+		if (!fresh || (await readdir(root)).length) throw new Error("Unowned Durable root");
+		const handle = await open(tag, "wx", 0o600);
+		try {
+			await handle.writeFile(proof(fileIdentity(await handle.stat({ bigint: true }))));
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
 	}
-	if (!ledger) throw new Error("Reserved Durable ledger root");
 	const info = await fileInfo(tag);
-	if (info.size !== BigInt(LEDGER_FORMAT.length) || (await readFile(tag, "utf8")) !== LEDGER_FORMAT)
-		throw new Error("Invalid Durable ledger root");
+	const expected = proof(info.identity);
+	if (info.size !== BigInt(Buffer.byteLength(expected)) || (await readFile(tag, "utf8")) !== expected)
+		throw new Error("Invalid Durable session or ledger root");
 	return info.stamp;
+}
+
+/** 只允许受信宿主在创建任何收据或取目录快照前显式初始化空根。 */
+export async function prepareDurableDirectory(directory: string, create: boolean): Promise<void> {
+	await checkRoot(directory, create, false);
 }
 
 async function acquire(
@@ -499,9 +549,9 @@ async function acquire(
 	const marker = join(family, "format.json");
 	const lock = join(family, "writer.lock");
 	const scratch = join(root, `.offline-${key}`);
+	validateRoot(directory);
 	const rollback = pendingRollbacks.get(path);
 	if (rollback) await rollback();
-	await ensureDirectory(root, fresh);
 	ledger?.signal.throwIfAborted();
 	const rootStamp = await checkRoot(root, fresh, !!ledger);
 	const created = fresh ? await reserveFamily(family, key, !!ledger) : undefined;
@@ -514,7 +564,11 @@ async function acquire(
 	const expected = original ? await readFile(marker, "utf8") : base;
 	const contextDelivery = !ledger && expected === proof.context;
 	if (!contextDelivery && expected !== base) throw new Error("Unsupported or unowned Durable format");
+	async function verifyRoot() {
+		if ((await checkRoot(root, false, !!ledger)) !== rootStamp) throw new Error("Changed Durable root");
+	}
 	async function verify() {
+		await verifyRoot();
 		await ensureDirectory(family, false);
 		const current = await fileInfo(marker);
 		if (
@@ -586,7 +640,7 @@ async function acquire(
 				!control.isTransaction ||
 				realpathSync(family) !== family ||
 				info(marker).stamp !== original.stamp ||
-				info(join(root, ".pi-ledger")).stamp !== rootStamp ||
+				info(join(root, ROOT_MARKER)).stamp !== rootStamp ||
 				info(path).identity !== proof.identity.database ||
 				info(lock).identity !== proof.identity.lock ||
 				info(lock).size !== 0n
@@ -595,6 +649,7 @@ async function acquire(
 		},
 		publish: (withContext = false) =>
 			use(async () => {
+				await verifyRoot();
 				if (
 					!created ||
 					(ledger && withContext) ||

@@ -1,5 +1,5 @@
-import { readdir, realpath } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { readdir } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
@@ -21,6 +21,7 @@ import {
 	OfflineCapacityError,
 	OwnershipConflictError,
 	pathIdentity,
+	prepareDurableDirectory,
 	readFamily,
 } from "./lease.js";
 
@@ -391,13 +392,8 @@ async function listSessions(
 	if (!directory.trim()) throw new Error("Invalid Durable directory");
 	if (options.maxBytes !== undefined && (!Number.isSafeInteger(options.maxBytes) || options.maxBytes < 0))
 		throw new Error("Invalid Durable offline capacity");
-	const root = resolve(directory);
-	try {
-		if ((await realpath(root)) !== root) throw new Error("Durable directory alias rejected");
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-		throw error;
-	}
+	const root = directory;
+	await prepareDurableDirectory(root, false);
 	const sessions: DurableSessionInfo[] = [];
 	const ids = new Set<string>();
 	const paths = new Set<string>();

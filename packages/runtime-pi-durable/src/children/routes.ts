@@ -49,7 +49,7 @@ type Forward = (
 	approved?: StreamFunction,
 ) => AssistantMessageEventStream;
 const delivery = defineDoc<{ claimed: Record<string, number> }>({
-	kind: "tengen.child.delivery",
+	kind: "pi-square.child.delivery",
 	version: 1,
 	scope: "conversation",
 	history: "latest",
@@ -174,7 +174,7 @@ export class ChildRoutes {
 			!check(this.policy, input)
 		)
 			throw new Error("Child model unavailable");
-		const route = `tengen.child.${child}`;
+		const route = `pi-square.child.${child}`;
 		let expected: string | undefined;
 		const model: Model<string> = {
 			provider: route,

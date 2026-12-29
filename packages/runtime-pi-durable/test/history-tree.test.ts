@@ -7,7 +7,7 @@ import { readBoundDurableHistoryWindow, readDurableHistory, readDurableHistoryWi
 import { openQueue, sessionId } from "./queue-fixture.js";
 
 async function fixture(withAttachments = false) {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/history");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/history");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "tree-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));

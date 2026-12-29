@@ -175,9 +175,9 @@ it.each([
 			const root = (await storage.scanConversations({}, 1, undefined, ctx)).items[0];
 			const entries = await storage.scanEntries({ conversationId: root.id, order: "ascending" }, 4, undefined, ctx);
 			expect(entries.items.map((entry) => entry.kind)).toEqual([
-				"tengen.ledger.owner",
-				"tengen.ledger.append",
-				"tengen.ledger.append",
+				"pi-square.ledger.owner",
+				"pi-square.ledger.append",
+				"pi-square.ledger.append",
 			]);
 			expect(entries.items.some((entry) => "model" in entry || "byTaskId" in entry)).toBe(false);
 			expect((await storage.scanTasks({}, 1, undefined, ctx)).items).toEqual([]);
@@ -255,10 +255,10 @@ it("错根、错身份、错代、缺少发布凭证和未知标记均不打开�
 	await expect(readDurableLedgerDocument({ ...binding, sessionId: "other" }, path)).rejects.toThrow(/path/);
 	const marker = join(dirname(path), "format.json");
 	const proof = JSON.parse(await readFile(marker, "utf8"));
-	expect(proof.format).toBe("tengen.pi-ledger/1");
+	expect(proof.format).toBe("pi-square.pi-ledger/1");
 	await rename(marker, `${marker}.unpublished`);
 	await expect(open(path)).rejects.toThrow();
-	for (const format of ["tengen.pi-durable/1", "tengen.pi-durable/2", "tengen.pi-ledger/2"]) {
+	for (const format of ["pi-square.pi-durable/1", "pi-square.pi-durable/2", "pi-square.pi-ledger/2"]) {
 		await writeFile(marker, JSON.stringify({ ...proof, format }));
 		await expect(open(path)).rejects.toThrow(/format/);
 		await expect(readDurableLedgerDocument(binding, path)).rejects.toThrow(/format/);
@@ -305,7 +305,7 @@ it("失去族标记后拒绝读写，恢复标记也不能让旧写者重新取�
 it.each([
 	["foreign", { body: "unverified" }, /Unexpected Durable ledger entry/],
 	[
-		"tengen.ledger.append",
+		"pi-square.ledger.append",
 		{
 			version: 1,
 			revision: 2,
@@ -320,10 +320,10 @@ it.each([
 		},
 		/Invalid Durable ledger append/,
 	],
-	["tengen.ledger.append", { version: 2, revision: 2, parentId: "post" }, /Invalid Durable ledger revision/],
-	["tengen.ledger.append", { version: 1, revision: 2, parentId: null }, /Invalid Durable ledger revision/],
+	["pi-square.ledger.append", { version: 2, revision: 2, parentId: "post" }, /Invalid Durable ledger revision/],
+	["pi-square.ledger.append", { version: 1, revision: 2, parentId: null }, /Invalid Durable ledger revision/],
 	[
-		"tengen.ledger.append",
+		"pi-square.ledger.append",
 		{ version: 1, revision: 2, parentId: "post", command: { type: "session.name.set", name: "unverified" } },
 		/Invalid Durable ledger append/,
 	],

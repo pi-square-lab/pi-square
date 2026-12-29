@@ -28,7 +28,7 @@ const team = { reviewer: "Review only", analyst: "Analyze only", planner: "Plan 
 const dispatch = (type: string) => ({ action: "dispatch", tasks: [{ type, summary: type, prompt: `${type} input` }] });
 
 async function fixture(approve: ManualChildren["approve"], revoked = new AbortController().signal) {
-	const directory = await mkdtemp(join(import.meta.dirname, ".tengen2-manual-"));
+	const directory = await mkdtemp(join(import.meta.dirname, ".pi-square-manual-"));
 	const config = { sessionId: "parent", cwd: directory, executionMode: "sandbox" as const };
 	const models = [model, { ...model, id: "other" }];
 	const approvals: ManualChildRequest[] = [];

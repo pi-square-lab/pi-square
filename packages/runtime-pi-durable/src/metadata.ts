@@ -4,7 +4,7 @@ import type { RuntimeCustomEntryInput } from "@tengen/runtime-core";
 import type { Projection } from "./projection.js";
 import type { DurableSession } from "./session.js";
 
-export const metadataKind = "tengen.metadata";
+export const metadataKind = "pi-square.metadata";
 
 // 提交前与重放时使用同一检查。产品参与者可以指定自己的 ID，不能占用 Pi 生成的命名空间。
 export function readMetadata(data: JsonValue | undefined, projection: Projection) {

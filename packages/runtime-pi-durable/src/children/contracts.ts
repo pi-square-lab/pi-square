@@ -12,7 +12,7 @@ import { arr, compile, int, obj, oneOf, opt, type Static, str, union } from "@ea
 import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { ManualChildBinding } from "./manual.js";
 
-export const taskName = "tengen.child";
+export const taskName = "pi-square.child";
 export const master = "subagent_master";
 const text = str({ pattern: "\\S" });
 const line = str({ maxLength: 120, pattern: "^[^\\r\\n\\t]*\\S[^\\r\\n\\t]*$" });

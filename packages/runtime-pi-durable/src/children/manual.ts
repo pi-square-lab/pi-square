@@ -161,7 +161,7 @@ export class ManualChildBinding {
 			if (
 				change.type === "entry" &&
 				change.value.conversationId === this.owner &&
-				(change.value.kind === "tengen.history" || change.value.model?.[0]?.role === "toolResult")
+				(change.value.kind === "pi-square.history" || change.value.model?.[0]?.role === "toolResult")
 			)
 				changed = true;
 			if (change.type === "entry") this.account(change.value);

@@ -9,7 +9,7 @@ import { openQueue, reply, type Scenario, sessionId } from "./queue-fixture.js";
 const goal = { source: "goal" as const, id: "goal-one", text: "[ephemeral:goal] private-start" };
 const continuation = "[ephemeral:goal] private-next";
 async function fixture(options: Scenario = {}) {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/internal");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/internal");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "session-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));

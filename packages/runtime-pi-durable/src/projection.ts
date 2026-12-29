@@ -181,7 +181,12 @@ export class Projection {
 	originalInput(entry: EntryRecord) {
 		const owner = this.users.get(entry.id);
 		const message = entry.model?.[0];
-		if (entry.conversationId !== this.selected || !owner || entry.kind !== "tengen.user" || message?.role !== "user")
+		if (
+			entry.conversationId !== this.selected ||
+			!owner ||
+			entry.kind !== "pi-square.user" ||
+			message?.role !== "user"
+		)
 			throw new Error("Unverified Durable continuation input");
 		return { request: restoreInput(message.content, owner.messageId, entry.data), message: structuredClone(message) };
 	}
@@ -321,11 +326,11 @@ export class Projection {
 			});
 			return;
 		}
-		if (entry.kind === "tengen.continue" && typeof entry.data === "number") {
+		if (entry.kind === "pi-square.continue" && typeof entry.data === "number") {
 			this.lastTurn = turn(entry.data);
 			return;
 		}
-		if (entry.kind === "tengen.name" && typeof entry.data === "string") {
+		if (entry.kind === "pi-square.name" && typeof entry.data === "string") {
 			this.document = { ...this.document, name: entry.data, revision: this.document.revision + 1 };
 			return;
 		}

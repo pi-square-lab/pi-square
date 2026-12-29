@@ -37,7 +37,7 @@ export const owner = defineDoc<{
 	contextDelivery?: 1;
 	forks?: { sessionId: string; path: string; id: ConversationId; at: number }[];
 }>({
-	kind: "tengen.owner",
+	kind: "pi-square.owner",
 	version: 1,
 	scope: "conversation",
 	history: "latest",
@@ -67,7 +67,7 @@ export const controls = defineDoc<{
 	// 只记录合并进入同一 Run 的额外输入与首个 Submission 的关系。
 	joined: Record<string, number>;
 }>({
-	kind: "tengen.inbox",
+	kind: "pi-square.inbox",
 	version: 1,
 	scope: "conversation",
 	history: "latest",
@@ -77,7 +77,7 @@ export const controls = defineDoc<{
 });
 
 export const receipt = defineDocFamily<{ digest: string; id: number }, null>({
-	kind: "tengen.receipt",
+	kind: "pi-square.receipt",
 	version: 1,
 	family: true,
 	scope: "conversation",
@@ -120,11 +120,11 @@ export function prepare(request: RuntimeTurnPrompt, sessionId: string) {
 	if (!isJsonValue(extra) || typeof extra !== "object" || Array.isArray(extra) || !isInputMetadata(extra))
 		throw new Error("Invalid Durable input metadata");
 	const data: Record<string, JsonValue> = extra;
-	return { key, digest, messageId, content, extra: data, kind: "tengen.user" as const };
+	return { key, digest, messageId, content, extra: data, kind: "pi-square.user" as const };
 }
 
 export const internalPrefix = "pi:internal:goal:";
-export const internalKind = "tengen.internal";
+export const internalKind = "pi-square.internal";
 
 export async function prepareInternal(port: NonNullable<DurableHostBinding["internalInput"]>, sessionId: string) {
 	const value = await port.resolve();

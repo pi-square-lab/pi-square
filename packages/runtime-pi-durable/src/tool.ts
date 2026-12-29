@@ -261,7 +261,7 @@ export function sessionRegistry(session: DurableSession) {
 		const managed =
 			operations && dynamic.length ? managedOperations(session, operations, started, dynamic).tools : undefined;
 		// Pi 同名 install 验证后同步替换，避免先卸载、分两次发布形成空窗或遗留旧路由。
-		registry.install(defineExtension({ name: "tengen.catalog", tools: [...ordinary, ...(managed ?? [])] }));
+		registry.install(defineExtension({ name: "pi-square.catalog", tools: [...ordinary, ...(managed ?? [])] }));
 	}
 	if (read) install([read]);
 	if (operations) registry.install(managedOperations(session, operations, started));

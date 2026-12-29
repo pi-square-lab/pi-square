@@ -137,7 +137,7 @@ it.each(["register", "cleanup", "retire"])("临时副本 %s 强退后下一次�
 	const remaining = await readdir(directory);
 	expect(remaining).not.toContain(`.offline-${familyKey(sessionId)}`);
 	for (const name of remaining) {
-		if (name === basename(dirname(path))) continue;
+		if (name === ".pi-square-root" || name === basename(dirname(path))) continue;
 		const other = join(directory, name);
 		for (const file of await readdir(other))
 			expect((await readFile(join(other, file))).length).toBeLessThanOrEqual(1);

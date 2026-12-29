@@ -47,9 +47,9 @@ export interface DurableOperations {
 	/** 通知不能替代原结果，唤醒后必须查询。 */
 	wait?(key: Key, signal: AbortSignal): Promise<void>;
 }
-export const memo = "tengen.operation";
-export const sourceMemo = "tengen.operation.source";
-const ready = defineSignal({ name: "tengen.operation.ready", version: 1, schema: str() });
+export const memo = "pi-square.operation";
+export const sourceMemo = "pi-square.operation.source";
+const ready = defineSignal({ name: "pi-square.operation.ready", version: 1, schema: str() });
 
 export function observeOperation(
 	session: DurableSession,
@@ -144,7 +144,7 @@ export function managedOperations(
 	)
 		throw new Error("Invalid operation binding");
 	return defineExtension({
-		name: "tengen.operation",
+		name: "pi-square.operation",
 		tools: tools.map((definition) => {
 			const {
 				target,

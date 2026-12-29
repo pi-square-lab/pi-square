@@ -82,7 +82,7 @@ export type EffectProof = { task: TaskId; generation: TaskId; callId: string; to
 export const turnBinding = defineDoc<
 	BindingReference & { effects?: EffectProof[]; dynamicOperations?: true; contextTrigger?: true }
 >({
-	kind: "tengen.binding",
+	kind: "pi-square.binding",
 	version: 1,
 	scope: "conversation",
 	history: "latest",

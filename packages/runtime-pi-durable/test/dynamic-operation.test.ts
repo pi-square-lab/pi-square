@@ -29,7 +29,7 @@ const declaration = {
 };
 
 async function fixture(fixed: DurableOperations["tools"] = []) {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/dynamic-pi");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/dynamic-pi");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "run-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));

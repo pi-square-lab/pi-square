@@ -28,7 +28,7 @@ export { ChildRoutes } from "./routes.js";
 
 function childTools(policy: DurableChildPolicy) {
 	return defineExtension({
-		name: "tengen.child.tools",
+		name: "pi-square.child.tools",
 		tools: policy.tools?.map(({ name, description, inputSchema }) =>
 			defineTool({
 				name,
@@ -118,7 +118,7 @@ export function installChildren(
 	const round = childRound(policy, routes);
 	registry.install(
 		defineExtension({
-			name: "tengen.children",
+			name: "pi-square.children",
 			tasks: [round],
 			tools: [
 				defineTool({

@@ -114,7 +114,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 							? tools.registry
 									.snapshot()
 									.installed()
-									.filter((ext) => ext.name !== "tengen.child.tools")
+									.filter((ext) => ext.name !== "pi-square.child.tools")
 							: undefined,
 						afterFailedRun: "keep",
 						retry: { enabled: true, maxRetries: 1, baseDelayMs: 100 },
@@ -515,7 +515,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				throw sessionBusyError();
 			// Pi 要求 admit 先于任何表写入；上下文、归属与本轮产品绑定仍是同一笔提交。
 			const id = mode === "triggerTurn" ? await this.root.admit(tx, { type: "continue" }) : undefined;
-			if (id !== undefined) await tx.appendEntry(this.root.id, { kind: "tengen.continue", data: id });
+			if (id !== undefined) await tx.appendEntry(this.root.id, { kind: "pi-square.continue", data: id });
 			for (const entry of entries) await tx.appendEntry(this.root.id, entry);
 			if (id !== undefined)
 				await this.bridge.begin(tx, this.root.id, undefined, signal, "turn", turn(id), undefined, grant.signal);
@@ -729,7 +729,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 				},
 			);
 			this.assertOpen();
-			await tx.appendEntry(this.root.id, { kind: "tengen.continue", data: id });
+			await tx.appendEntry(this.root.id, { kind: "pi-square.continue", data: id });
 			return id;
 		}, ctx);
 		const result = await this.wait(id);
@@ -743,7 +743,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		await this.root.commit(async (tx) => {
 			const { state, live } = await inspectInbox(tx, this.root.id);
 			if (state.barrier || live.run) throw new Error("Durable session busy");
-			await tx.appendEntry(this.root.id, { kind: "tengen.name", data: name });
+			await tx.appendEntry(this.root.id, { kind: "pi-square.name", data: name });
 		}, ctx);
 	}
 }

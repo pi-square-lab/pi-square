@@ -219,7 +219,7 @@ it("子模型已结束但存储未确认时不交付、不释放预算，提交�
 	await entered.promise;
 	try {
 		expect(started).toEqual(["first answer"]);
-		const records = await storage.scanTasks({ kind: "tengen.child" }, 10, undefined, ctx);
+		const records = await storage.scanTasks({ kind: "pi-square.child" }, 10, undefined, ctx);
 		expect(records.items.map((r) => r.state.status)).toEqual(["sleeping", "waiting"]);
 	} finally {
 		release.resolve();

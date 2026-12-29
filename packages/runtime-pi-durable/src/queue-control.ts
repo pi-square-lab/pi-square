@@ -123,7 +123,7 @@ export function createControl(session: DurableSession, compactId?: string): Dura
 						throw new Error("Stale operation confirmation");
 					state.operations.shift();
 					if (!state.operations.length) delete state.operations;
-					await tx.appendEntry(root.id, { kind: "tengen.reconciled", data: key.operationId });
+					await tx.appendEntry(root.id, { kind: "pi-square.reconciled", data: key.operationId });
 				}, ctx);
 			}
 			if (accepted) {

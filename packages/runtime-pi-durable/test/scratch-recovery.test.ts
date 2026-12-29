@@ -79,7 +79,7 @@ it("绑定窗口每次只取得一份备份，取消不交付或遗留临时槽"
 	await expect(
 		readBoundDurableHistoryWindow(root, sessionId, path, binding, { signal: controller.signal }),
 	).rejects.toThrow("window cancelled");
-	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	expect((await fs.readdir(root)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	expect(await files(path)).toEqual(before);
 	expect(calls).toHaveLength(1);
 	fault.afterBackup = undefined;
@@ -101,7 +101,7 @@ it("绑定尾页只取得一次静止备份，备份后取消时不交付结果"
 	await expect(
 		readBoundDurableHistoryWindow(root, sessionId, path, binding, { tail: true, signal: controller.signal }),
 	).rejects.toThrow("tail cancelled");
-	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	expect((await fs.readdir(root)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	expect(await files(path)).toEqual(before);
 });
 
@@ -131,7 +131,7 @@ it.each(["promote", "retire"] as const)("临时槽 %s 短暂占用只恢复同�
 		await expect(verify()).rejects.toThrow(/rename/);
 	} else {
 		await expect(verify()).resolves.toMatchObject([{ id: sessionId, firstMessage: "seed" }]);
-		expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+		expect((await fs.readdir(root)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	}
 	expect(snapshots).toHaveLength(1);
 	expect(await files(path)).toEqual(before);
@@ -259,7 +259,7 @@ it.each(["interrupt", "corrupt", "mismatch"])("还原 %s 不交付结果，临�
 		stage === "interrupt" ? /restore interrupted/ : stage === "corrupt" ? /database|malformed/i : /backup mismatch/,
 	);
 	expect(await files(path)).toEqual(before);
-	expect(await fs.readdir(root)).toEqual([basename(dirname(path))]);
+	expect((await fs.readdir(root)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	fault.afterBackup = undefined;
 	await expect(verify()).resolves.toMatchObject([{ id: sessionId, firstMessage: "seed" }]);
 	expect(calls).toHaveLength(1);

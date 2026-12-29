@@ -92,7 +92,9 @@ it("混合目录读取、搜索、还原均只读；有写者时由控制端另�
 	await expect(verifyDurableFamilyBackup(directory, sessionId, path)).resolves.toEqual(items);
 	expect(await files(path)).toEqual(before);
 	expect(await readFile(old, "utf8")).toBe("legacy");
-	expect((await readdir(directory)).sort()).toEqual([basename(dirname(path)), "original.jsonl"].sort());
+	expect((await readdir(directory)).sort()).toEqual(
+		[".pi-square-root", basename(dirname(path)), "original.jsonl"].sort(),
+	);
 	expect(calls).toHaveLength(2);
 	const reopened = await openQueue(directory, {}, path);
 	onTestFinished(() => reopened.host.close());
@@ -393,7 +395,7 @@ it("拒绝超额、已取消、非法窗口；交付前取消仍清理副本和�
 		}),
 	).rejects.toThrow("cancelled");
 	await expect(listDurableSessions(directory, { signal })).rejects.toThrow("cancelled");
-	expect(await readdir(directory)).toHaveLength(1);
+	expect((await readdir(directory)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	expect(await files(path)).toEqual(before);
 	await expect(readDurableHistory(directory, sessionId, path)).resolves.toEqual([]);
 });
@@ -584,7 +586,7 @@ it("离线读强退后按原租约清理遗留副本，不误删同名未知内�
 	expect(await readdir(scratch)).toContain("backup.sqlite");
 	const before = await files(path);
 	expect(await listDurableSessions(directory)).toMatchObject([{ id: sessionId }]);
-	expect(await readdir(directory)).toHaveLength(1);
+	expect((await readdir(directory)).sort()).toEqual([".pi-square-root", basename(dirname(path))]);
 	expect(await files(path)).toEqual(before);
 	await mkdir(scratch);
 	await writeFile(join(scratch, "keep"), "not ours");
@@ -599,7 +601,7 @@ it("识别到超前的归属映射版本时不交付目录或历史，原数据�
 	const lease = await acquireFamily(directory, sessionId);
 	onTestFinished(() => lease.release());
 	const future = defineDoc({
-		kind: "tengen.owner",
+		kind: "pi-square.owner",
 		version: 2,
 		scope: "conversation",
 		history: "latest",

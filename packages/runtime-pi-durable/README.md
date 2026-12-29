@@ -10,16 +10,16 @@
 
 `changed(rows, stop, readResult, settled)` 按当前分支已提交的证明投影角色、状态和用量。`settled` 包含编辑历史后不可见的任务，全部终态才允许分叉和交锁。子支可以单独申请新任务；派发、停止和结果按逻辑 Conversation 隔离，继承前缀无派发权限。`readResult(id)` 仅从原会话读取可见且成功的结果，读取前后复核分支、关闭和撤权，不启动模型或把正文写入父会话。不调用 `onNotify` 自动交付正文。
 
-产品自定义条目、计时及标签为 `tengen.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。
+产品自定义条目、计时及标签为 `pi-square.metadata` v1，不是模型消息或任务。只在原族的事务中追加；重开后恢复产品条目原标识和标签，不执行历史工具。`summarizeContext` 仅处理调用者已授权、模型可见的临时材料；手动压缩仍需 Pi 提交。
 
-`contextDelivery: { signal }` 是独立新族的宿主授权，须使用独立修订。启用后标记为 `tengen.pi-durable/2`，另核对库内 `owner.contextDelivery: 1`；SQLite schema 不变。未启用的 `/1` 族不能原位升级，旧程序也不能接管 `/2`。停发时保留匹配版本的读取器和原授权策略。`record` 仅追加 `tengen.context`，`triggerTurn` 与资源端 `deliverAsyncContext` 在同一事务以原生 continue 触发并等待终态，不伪造用户消息。只接受空闲、无积压、无待核账的会话；忙时或缺授权明确拒绝，不建立第二队列，不在重开时补发。自定义消息没有跨调用幂等键，不得在回执丢失时自动重投。参见[上下文验证](test/context-delivery.test.ts)。
+`contextDelivery: { signal }` 是独立新族的宿主授权，须使用独立修订。启用后标记为 `pi-square.pi-durable/2`，另核对库内 `owner.contextDelivery: 1`；SQLite schema 不变。未启用的 `/1` 族不能原位升级，旧程序也不能接管 `/2`。停发时保留匹配版本的读取器和原授权策略。`record` 仅追加 `pi-square.context`，`triggerTurn` 与资源端 `deliverAsyncContext` 在同一事务以原生 continue 触发并等待终态，不伪造用户消息。只接受空闲、无积压、无待核账的会话；忙时或缺授权明确拒绝，不建立第二队列，不在重开时补发。自定义消息没有跨调用幂等键，不得在回执丢失时自动重投。参见[上下文验证](test/context-delivery.test.ts)。
 
 ## 宿主合同
 
 - 以 `createDurableSessionBackend({ directory, bind })` 构造 `RuntimeHost` 的 `sessionBackend`。参考[隔离组合根](../coding-agent/test/durable-backend/isolated-host.ts)。不装配旧 Repository 或 Host 自动重试。即使宿主为其他会话配置 `queueSidecarStore`，本后端也只使用 Pi Inbox，宿主不为该会话读写或删除队列旁路。每次传稳定的 `sessionId`、沙箱模式与工作目录。仅首次省略 `sessionPath`；重开必须传回原路径和同一身份。宿主应为会话分配不与其他活动会话重复的 ID，隔离目录须为本机、可信且只有宿主管理。
 - `bind` 在取得排他后返回该会话的宿主租约。`revision` 是可信策略与实现的不可变标识，覆盖模型服务、端点/账号、工具和权限上限；不能用密钥、来自请求的版本或路径代替。`read` 必须是已经绑定本会话、拥有独立撤权检查的 S1 沙箱工具。`model` 负责目录、认证与 Turn 快照；`stream` 是宿主 Tengen AI 边界，须使用绑定的凭证和取消信号，不得回退环境凭证、绕过网络策略或重发。凭证不传给 Pi。模型输出和文件内容本身是会话数据，不保证其中没有用户敏感内容。
 - 发送时为每个新输入给出唯一的 `messageId`，保留 `pi:` 前缀供后端使用。断连重提应原样携带该 ID 和请求字段。缺失时会分配随机 ID，不能按文本去重。会话级 `selectModel` 更新下一轮默认选择，消息上的模型和推理覆盖只供本轮。按 `conversation.turn.*` 与 `conversation.message.appended` 消费提交事实，流式片段不是存储确认。
-- 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `tengen.owner.defaultModelKey` 恢复。已保存模型无法解析时拒绝静默替换；旧隔离库没有该字段时沿用受信宿主初始值，不从历史助手消息反推。
+- 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `pi-square.owner.defaultModelKey` 恢复。已保存模型无法解析时拒绝静默替换；旧隔离库没有该字段时沿用受信宿主初始值，不从历史助手消息反推。
 - 在线从会话读历史。关闭后可调用 `readDurableHistory(directory, sessionId, sessionPath, forks?)`。分支需传入受信的 `forks.resolve`；解析后仍核验原登记、路径、所有者与父切点。读取取得相同排他、在隔离副本执行 SQLite 一致备份，再用逻辑只读 Harness 分页。存储或版本异常不得以可写方式在原目录探测。离线读取需要可用临时空间；不支持复制、改名、共享盘或手工删除锁文件后继续打开。
 
 产品租约的 `catalog` 可为有界的用户交互结果声明 `preserveInteraction: true`，按 1 MiB、230000 行登记，纳入原策略摘要。普通工具仍用 Pi 默认值，物理操作保持原 Host 限制，不从外部工具或输入参数读取此选项。
@@ -32,7 +32,7 @@
 
 ## 无模型追加账本
 
-`createDurableLedgerBackend({ directory, cwd, sessionId, agentId, revision, signal })` 只允许受信宿主在专用空根首次创建 `tengen.pi-ledger/1`。复用 Pi Session 事务，不装配 Harness、模型或工具。只追加有署名的用户文本（可带附件引用）、助手公开历史和 JSON 元数据。消息 ID 相同按 Core 署名消息判定，不一致拒绝；元数据无业务去重键，不得重试不明结果。编辑、队列、分叉及模型调用均不开放。
+`createDurableLedgerBackend({ directory, cwd, sessionId, agentId, revision, signal })` 只允许受信宿主在专用空根首次创建 `pi-square.pi-ledger/1`。复用 Pi Session 事务，不装配 Harness、模型或工具。只追加有署名的用户文本（可带附件引用）、助手公开历史和 JSON 元数据。消息 ID 相同按 Core 署名消息判定，不一致拒绝；元数据无业务去重键，不得重试不明结果。编辑、队列、分叉及模型调用均不开放。
 
 - 助手 `content` 仅接受 `text` 与 `toolCall`，至少有一段非空白文本或一项调用描述。调用描述只含 `type: "toolCall"`、非空 `id`、非空 `name` 和 JSON 对象 `arguments`。拒绝 `thoughtSignature`、`thinking`、工具结果或额外执行字段。描述只存入账本条目的 `data`，不生成 Pi `model`、Task、Submission 或工具回执；写入与重开不派发，不据此推断执行成功。
 - 原样保留 `stop`、`length`、`toolUse`、`aborted` 或 `error`。仅后两者可携带公开的 `errorMessage` 字符串和 `failure`（`AIErrorDetails` 的已知错误码、消息、可重试标志及可选状态、来源、阶段和耗时等诊断）。不接受 URL、响应头、响应正文预览、响应校验详情或原始异常。宿主须先移除私有字段并确认正文、参数与错误文案可公开；账本拒绝非法记录，不静默裁剪。
@@ -41,15 +41,17 @@
 
 ## S6 受管目录与离线读取
 
+pi-square 的宿主须先 `await prepareDurableDirectory(directory, create)`。只有受信的新建入口可传 `true`，且无标记的目录必须为空；仅恢复、列表、预览、收据查询均不得初始化。根标记 `.pi-square-root` 绑定绝对路径、目录及标记的物理身份；族清单绑定该标记和原库、控制锁。新建直接调用后端时也执行同一检查。协调账本由其专用后端独立初始化。普通复制、移走后重建标记、复用旧目录或直接使用旧族均不可作为还原。
+
 目录线程使用 `@tengen/runtime-pi-durable/offline`。它提供以下预留、路径、目录、待核实操作和历史查询，不导出可写 Backend 或产品装配；原包入口继续导出同一组函数。在线恢复与离线读取共用历史投影、助手消息和失败转换。
 
 `readBoundDurablePendingOperations(directory, sessionId, path, binding, options?)` 读取持锁静止副本，不启动 Harness 或访问外部服务。`binding` 在原 `DurableOfflineBinding` 上额外要求原操作主体 `subject`。按当前支的 Task 归属和结果提交排除已提交项，只返回 `{ count, references }`；`references` 最多 8 个操作 ID 的前 12 位，不能作为操作键使用。未提交不代表未派发，空集合也不是恢复许可。
 
 - `isDurableFamilyReserved(directory, sessionId)` 仅判断该 ID 对应的族位置是否已占用，所有格式新建前均应核对；仅 `ENOENT` 视为未占用，不代表已授权打开。新建独占受信根下不可路由的 `.creating-<key>` 目录，写全主库、锁文件及绑定物理身份的 `reserved.json` 后，确认最终位置未被占用，再以同根原子改名晋级。首次提交后在族内完整暂存、同步并原子发布原格式 `format.json`，再移除预留标记。晋级前强退的暂存目录不参与枚举，但仍占用 ID，不自动接管或删除。首次绑定失败或首次提交中断时，只有列表可跳过已核实、无发布标记的半成品；不删除、不接管、同 ID 不可重建。没有预留凭据的旧半成品不能与损坏目录区分，仍拒绝。
-- `listDurableSessions(directory, { activeFamilyPaths?, ownershipOnly?, signal?, maxBytes?, onUnavailable? })` 仅枚举受管根下格式已发布的族。返回 `SessionHistoryInfo` 加 `familyId`、`familyPath`、`conversationId` 和投影 `revision`。目录名是根 ID 摘要，原 `format.json` 与 `tengen.owner` v1 共同确认物理文件、Conversation 与分支；不新增索引文件或回写旧库。只接受根目录内一个路径分量、不与真实文件冲突的逻辑分支。默认情况下，不认识的 `.pi`、已发布目录损坏、别名、额外无主 Conversation、重复 ID、超前版本、无法核实的父边、无合法所属 Task 的子会话和争写均报错，不交给 Kernel。
+- `listDurableSessions(directory, { activeFamilyPaths?, ownershipOnly?, signal?, maxBytes?, onUnavailable? })` 仅枚举受管根下格式已发布的族。返回 `SessionHistoryInfo` 加 `familyId`、`familyPath`、`conversationId` 和投影 `revision`。目录名是根 ID 摘要，原 `format.json` 与 `pi-square.owner` v1 共同确认物理文件、Conversation 与分支；不新增索引文件或回写旧库。只接受根目录内一个路径分量、不与真实文件冲突的逻辑分支。默认情况下，不认识的 `.pi`、已发布目录损坏、别名、额外无主 Conversation、重复 ID、超前版本、无法核实的父边、无合法所属 Task 的子会话和争写均报错，不交给 Kernel。
 - 仅逐族展示时可显式提供 `onUnavailable({ familyPath, reason })`。`busy`（已有写者）与 `invalid`（归属或内容不可信）只报告，不交付该族。`capacity` 表示超额；若非 `ownershipOnly`，`maxBytes` 在此模式下仅限预览，另按重开时的实际磁盘余量做独立归属核验。核验成功只交付 `revision: 0` 的只读归属摘要；空间仍不足则不交付该族。调用方必须将报告与返回行按 `familyPath` 一起核对，缺失行不是身份可用的证据，无法排除冲突时不能开写、新建、改名或删除。跨族或族内重复身份、路径冲突、取消、根目录错误及回调异常仍会拒绝整个调用。
 - `ownershipOnly: true` 只读可信归属和创建时间，不打开 Harness、不投影历史；`modifiedAt` 取创建时间，`firstMessage` 和 `revision` 分别是空串和 0 的占位值，不能用于预览或翻页。与重开一样按实际余量预检，显式 `maxBytes` 仍生效。
-- `listBoundDurableSessions(directory, binding, options?)` 在同一个静止副本中先匹配物理根 `tengen.owner` 的 `cwd`、`agentId`、`revision`，再判断能否投影内容。`binding: DurableOfflineBinding` 由受信宿主签发，其中 `revision` 是不透明的主体和端点等配置修订，不是列表行的数字文档修订。`BoundDurableSessionInfo` 仅新增 `bound: boolean`；不匹配即只返回 `bound: false` 的无正文归属行，不返回持久化的绑定修订。`bound: true` 也不能替代当前宿主授权。精确读取根路径用 `readBoundDurableHistory(directory, sessionId, path, binding)`，绑定不符直接拒绝，不按路径猜测分支路由。原有未绑定入口不检查这些宿主配置，受限界面不能用其兜底。
+- `listBoundDurableSessions(directory, binding, options?)` 在同一个静止副本中先匹配物理根 `pi-square.owner` 的 `cwd`、`agentId`、`revision`，再判断能否投影内容。`binding: DurableOfflineBinding` 由受信宿主签发，其中 `revision` 是不透明的主体和端点等配置修订，不是列表行的数字文档修订。`BoundDurableSessionInfo` 仅新增 `bound: boolean`；不匹配即只返回 `bound: false` 的无正文归属行，不返回持久化的绑定修订。`bound: true` 也不能替代当前宿主授权。精确读取根路径用 `readBoundDurableHistory(directory, sessionId, path, binding)`，绑定不符直接拒绝，不按路径猜测分支路由。原有未绑定入口不检查这些宿主配置，受限界面不能用其兜底。
 - `listBoundDurableSessions` 可传 `previewRootIds: readonly string[] | ((rootId: string) => boolean)` 收窄预览。受信同步筛选函数只在绑定匹配、根归属已核实时收到根 ID，仅明确返回 `true` 才预览；不能等待外部 I/O，异常拒绝整次查询。只投影清单内且绑定一致的物理根，以及 `binding.forks` 逐条核准的同根分支；空清单、清单外根及未核准分支仅返回无正文、修订 0 的归属行，不放弃 ID 排他。清单在异步扫描前复制，不是访问授权；`ownershipOnly` 优先，省略清单保留原目录行为。
 - `readBoundDurableHistoryWindow(directory, sessionId, path, binding, options?)` 与 `readBoundDurableHistory` 默认只读物理根。可由可信宿主提供 `binding.forks.resolve`，按精确会话 ID 和逻辑路径定位已批准分支；`durableFamilyPath(directory, sessionId)` 仅计算物理根路径，不授予访问权。每次查询在同一静止副本上核对根绑定、分支登记和父边后才投影，拒绝查询选项自带 `forks`。`options` 为 `Omit<DurableHistoryOptions, "forks"> & { tail?: true }`，返回 `Promise<DurableHistoryWindow>`；检索、翻页、大行延后取回、`signal` 取消和 `maxBytes` 限额与下述未绑定窗口相同。每页和大行详情都须重新传入原绑定，`options.revision` 使用上页返回的数字文档修订，不是 `binding.revision`。陈旧修订必须从首窗重新读取，不能回退到未绑定入口。
 - 只有绑定窗口支持 `{ tail: true, limit?: number }`：在同一副本上扫描一次，滚动保留最后 `limit` 个历史位置（默认 40，范围 1–128），按从旧到新交付。返回全历史的 `total` 和 `revision`，不返回 `nextOffset`。不能同时传入 `offset`、`query` 或 `includeLargeEntry`。大行占用一个位置，`deferred.offset` 是从 0 开始的全历史绝对位置。补取时去掉 `tail`，按该 `offset`、原 `revision`、`limit: 1` 和 `includeLargeEntry: true` 请求同一绑定窗口，无需先读总数。
@@ -71,7 +73,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 - `maxQueueBytes` 是 `bind` 返回的可选正安全整数，由宿主按可交付的队列事件和草稿回执设置。仅新排队项在原事务核对当前 Inbox 的非写入内容、新请求及每项 128 字节投影预留，按 JSON 的 UTF-8 字节计；原键先核实，不重复占用预算。撤回和清空按原修订在移除前核实返回内容，旧库超额时拒绝而不丢弃草稿。`change` 的 `remove` 只确认删除，不交付正文，仍核验原修订和提交。未配置不额外限额。不是整个数据库或进程的内存上限。
 - `product.acceptsPrompt` 可选，在持久准入前同步检查，不得启动工具、请求模型或执行异步授权。`true` 和 `false` 保持原语义；`"direct"` 表示仅可在本次事务立即取得产品租约，若因忙碌、暂停、压缩或已有队列需要排队则拒绝，不占原请求键。`promptWhenAvailable` 仍先等待空闲。已提交输入仍按原 ID 和摘要核实回执。`"direct"` 限制当前输入的放置，`isolateInput` 则防止其他输入合并到本轮。
-- 带 `modelKey` 的排队消息仅在 `product.acceptsPrompt` 显式返回 `true` 时接纳。产品须验证完整 `provider/modelId` 在允许目录内；另行声明 `product.queuedReasoning: true` 才可随模型键排队覆盖 `reasoning`，且仅限匹配 `/^[a-z][a-z0-9_-]{0,31}$/` 的已授权级别。模型键和推理级别只随原 `tengen.user` 的 `data` 持久化；`tengen.inbox.modelInputs` 只标记需独立绑定的提交 ID。`steer`、立即发送及 `all` 也不能把指定模型的消息合并到另一轮。普通输入仍遵循原放置策略。
+- 带 `modelKey` 的排队消息仅在 `product.acceptsPrompt` 显式返回 `true` 时接纳。产品须验证完整 `provider/modelId` 在允许目录内；另行声明 `product.queuedReasoning: true` 才可随模型键排队覆盖 `reasoning`，且仅限匹配 `/^[a-z][a-z0-9_-]{0,31}$/` 的已授权级别。模型键和推理级别只随原 `pi-square.user` 的 `data` 持久化；`pi-square.inbox.modelInputs` 只标记需独立绑定的提交 ID。`steer`、立即发送及 `all` 也不能把指定模型的消息合并到另一轮。普通输入仍遵循原放置策略。
 - 召回返回原模型键及可选推理级别；释放时重新核验产品开关、请求授权和租约模型。显式推理覆盖必须匹配产品实际绑定（`off` 等价于未启用，`none` 按原值核对），不允许静默降级。撤权或绑定不符时保留原排队提交，不发起模型调用。
 - 新读者兼容不含模型键或推理覆盖的旧记录。旧读者拒绝不认识的用户元数据；启用时宿主须以新 `revision` 绑定授权目录及可选级别。停止签发后仍应保留配套读写者，不允许旧构建接管或重投队列。
 - `product.restorePromptContext?(request)` 仅用于显式继续失败轮。它是按原绑定从首条已提交用户输入投影静态 `SessionContextRecord[]` 的同步纯函数，不得调用输入或运行 Hook、读取新资源或执行工具。后端使用 Pi `runFailure.first` 及原用户提交核对身份，按上一失败轮核对 Snapshot、策略与模型，定位原消息后才在模型帧插入可见上下文。原输入缺失、位置不唯一或版本不匹配均拒绝，不补写用户消息。未装配该函数时保留原继续语义。
@@ -89,10 +91,10 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 
 - `DurableProductLease.compaction.reserveTokens` 只用于自动摘要阈值，省略时沿用 `snapshot.reservedOutputTokens`，不改变模型回答上限。显式预算还需 `automatic` 及 `contextSummaryStrategy`，由原 Pi Generation 在超出阈值或上下文溢出时选择切点，`keepRecentTokens` 控制保留尾部，不启动后台预取。
 
-- 仅受信产品组合根新建时可提供 `internalInput.resolve()`，由 Worker 调用 `DurableAssembly.startInternalInput()`。来源只读返回 `{source:"goal",id,text}`，不可重入当前事务。原 Owner 的 `internalInput: 1` 要与装配双向匹配，新旧族不能互换。内部 `tengen.internal` v1 与用户提交共用一个 Pi Inbox、回执及产品租约，只在可立即放置时准入；返回表示提交完成，不表示整轮执行成功。同 ID、同正文不重投；显式恢复需另发新 ID。普通 `continue()` 仍只恢复原失败轮次。
+- 仅受信产品组合根新建时可提供 `internalInput.resolve()`，由 Worker 调用 `DurableAssembly.startInternalInput()`。来源只读返回 `{source:"goal",id,text}`，不可重入当前事务。原 Owner 的 `internalInput: 1` 要与装配双向匹配，新旧族不能互换。内部 `pi-square.internal` v1 与用户提交共用一个 Pi Inbox、回执及产品租约，只在可立即放置时准入；返回表示提交完成，不表示整轮执行成功。同 ID、同正文不重投；显式恢复需另发新 ID。普通 `continue()` 仍只恢复原失败轮次。
 - 仅新族将上述输入和 Pi `onYield` 续跑保留为无正文、无用户角色的透明树锚点；模型上下文仍按分支选取原始消息。用户同文或同名 metadata 不改变来源。原生续跑仍在同一 Run 内，Pi 会清零轮次计数；产品须在 `continuationPolicy.collect` 对每次可续跑回答核对预算、进展及当前授权，不得等 `turn.completed` 或把审计当成已提交事实。
 
-- `historyTree: true` 必须由受信组合根在新建时指定，重开保持一致。编辑定位、切支、逻辑删除、替换最后一个用户轮次和分支摘要在原库追加 `tengen.history` v1，不修改原提交身份。已改树的离线窗口先完整重放再按活动支线逐行取窗，保留来源定位、兄弟版本和双行拒绝记录；仍需在内存中核验完整逻辑树。`createDurableProductRuntime` 也接受可信 `forks` 目录。根改树后，新 Fork 在子支首条 `tengen.history` v2 固定所选路径上的用户回合、末项和祖先，旧 v1 仍按原规则恢复。重放核对路径切点、owner、压缩边界和上下文编辑，不带入父支其他版本、后缀、跨支标签或后改的标题。先关闭原会话再按分支 ID 和逻辑路径开库。不了解 `fork` 操作的旧树读取器不可续写该分支。详见[历史决策](../../docs/adr/durable-agent-host-core.md)。
+- `historyTree: true` 必须由受信组合根在新建时指定，重开保持一致。编辑定位、切支、逻辑删除、替换最后一个用户轮次和分支摘要在原库追加 `pi-square.history` v1，不修改原提交身份。已改树的离线窗口先完整重放再按活动支线逐行取窗，保留来源定位、兄弟版本和双行拒绝记录；仍需在内存中核验完整逻辑树。`createDurableProductRuntime` 也接受可信 `forks` 目录。根改树后，新 Fork 在子支首条 `pi-square.history` v2 固定所选路径上的用户回合、末项和祖先，旧 v1 仍按原规则恢复。重放核对路径切点、owner、压缩边界和上下文编辑，不带入父支其他版本、后缀、跨支标签或后改的标题。先关闭原会话再按分支 ID 和逻辑路径开库。不了解 `fork` 操作的旧树读取器不可续写该分支。详见[历史决策](../../docs/adr/durable-agent-host-core.md)。
 - `DurableProductLease.operationTools` 只补充本轮的受管物理工具；`operations` 必需，固定 `tools` 可为空。本轮声明、参数、目标和产品策略要配对，不能覆盖同名固定工具。动态版本进入本轮指纹，不修改旧静态指纹。成功的动态收据可由受信绑定附加经验证的 JSON `display`，写入原工具结果的 `details`，不覆盖物理身份或进入模型正文。未决操作或已过期的失败轮不能用同名新租约恢复。
 
 - `DurableOperations.tools[].acceptanceOnly` 表示成功只确认 Host 受理，不代表物理效果完成。该语义计入产品指纹；已提交结果保留原 `taskId`。受理后中断的对账结果包含 `acceptance` 引用，控制端须另查原物理收据并经用户确认，不能凭票据文字解锁或补写历史。确认中断或分叉前，受理型操作须通过 `DurableOperations.isSettled` 复核物理结果，未装配或返回否时拒绝。分叉逐页检查所有已提交的成功受理记录，不依赖当前活动链或面板窗口；核实期间物理尾变化则拒绝。子支历史保留已提交的票据文本，不投影父支任务控制详情。

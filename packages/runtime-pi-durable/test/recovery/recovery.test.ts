@@ -15,8 +15,8 @@ async function isolated() {
 	const directory = await mkdtemp(join(import.meta.dirname, ".recovery-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	const file = join(directory, "effects");
-	await writeFile(file, "");
 	const session = await open(directory);
+	await writeFile(file, "");
 	onTestFinished(() => session.lifecycle.dispose());
 	const path = session.lifecycle.sessionPath;
 	if (!path) throw new Error("Missing isolated SQLite path");

@@ -17,7 +17,7 @@ import { sessionBusyError } from "@tengen/runtime-core/failures";
 import { inspectInbox } from "./admission.js";
 import type { DurableSession } from "./session.js";
 
-export const historyKind = "tengen.history";
+export const historyKind = "pi-square.history";
 type Operation = Extract<
 	ConversationDocumentCommand,
 	{ type: "active_leaf.set" | "branch.select" | "message.delete" | "user_turn.replace" | "branch_summary.append" }

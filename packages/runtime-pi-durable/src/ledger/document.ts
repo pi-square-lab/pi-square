@@ -24,8 +24,8 @@ export interface DurableLedgerOptions {
 	readonly signal: AbortSignal;
 }
 
-const ownerKind = "tengen.ledger.owner";
-export const appendKind = "tengen.ledger.append";
+const ownerKind = "pi-square.ledger.owner";
+export const appendKind = "pi-square.ledger.append";
 
 export type Append = Extract<ConversationDocumentCommand, { type: "message.append" | "custom.append" }>;
 

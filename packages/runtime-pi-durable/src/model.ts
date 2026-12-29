@@ -98,7 +98,7 @@ function response(value: AssistantMessage, failure?: AIErrorDetails): PiMessage 
 						? "rate limited"
 						: "host request rejected",
 			diagnostics: [
-				{ type: "tengen.failure", timestamp, details: { code: failure.code, retryable: failure.retryable } },
+				{ type: "pi-square.failure", timestamp, details: { code: failure.code, retryable: failure.retryable } },
 			],
 		}),
 	};
@@ -249,7 +249,7 @@ export class ModelBridge {
 		this.contextWindow = binding.model.contextWindow;
 		const { provider, id: modelId, api, name, reasoning, input, cost, contextWindow, maxTokens } = binding.model;
 		// 只发布无网络能力的描述；真实端点、headers、代理和凭证留在闭包中。
-		if (this.children && provider.startsWith("tengen.child.")) throw new Error("Reserved child model provider");
+		if (this.children && provider.startsWith("pi-square.child.")) throw new Error("Reserved child model provider");
 		if (!maxTokens) throw new Error("Missing Durable model output budget");
 		const model: PiModel<string> = {
 			provider,

@@ -11,7 +11,7 @@ import { acquireFamily } from "../src/storage/lease.js";
 import { openQueue, reply, type Scenario, sessionId } from "./queue-fixture.js";
 
 async function fixture(scenario: Scenario = {}) {
-	const root = resolve(import.meta.dirname, "../../../.tmp/tengen2/queue");
+	const root = resolve(import.meta.dirname, "../../../.tmp/pi-square/queue");
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, "session-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));

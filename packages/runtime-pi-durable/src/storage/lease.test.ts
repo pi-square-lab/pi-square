@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { link, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
@@ -125,7 +125,7 @@ it("离线回调仍在使用副本时延迟交还租约，回调异常清理副�
 	).rejects.toThrow("offline failure");
 	await released;
 	await expect(lease.publish()).rejects.toThrow(/released/);
-	expect(await readdir(family.root)).toHaveLength(1);
+	expect((await readdir(family.root)).sort()).toEqual([".pi-square-root", basename(dirname(family.path))]);
 	expect(await files(dirname(family.path))).toEqual(before);
 	await (await family.open()).release();
 });
@@ -161,7 +161,7 @@ it("隔离读取期间源文件集变化时拒绝交付旧结果", async () => {
 			return "stale";
 		}),
 	).rejects.toThrow(/source changed/);
-	expect(await readdir(family.root)).toHaveLength(1);
+	expect((await readdir(family.root)).sort()).toEqual([".pi-square-root", basename(dirname(family.path))]);
 });
 
 it("取得排他后若标记被替换，不交付副本", async () => {

@@ -52,7 +52,7 @@ export async function preflight(storage: Storage, binding: DurableHostBinding, b
 	if (!live.length && placed.length) throw new Error("Unverified Durable submission");
 	if (!live.length) return { records, selected, verified };
 	const stored = await storage.findDocument(
-		{ kind: "tengen.owner", scope: { kind: "conversation", conversationId: selected } },
+		{ kind: "pi-square.owner", scope: { kind: "conversation", conversationId: selected } },
 		"current",
 		ctx,
 	);
