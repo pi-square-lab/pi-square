@@ -48,6 +48,7 @@ describe("Action RPC client response boundary", () => {
 		await expect(createActionRpcClient(endpoint).search()).rejects.toMatchObject<ActionRpcError>({
 			name: "ActionRpcError",
 			code: "ACTION_RPC_ERROR",
+			message: expect.stringContaining("502"),
 		});
 	});
 
@@ -67,6 +68,17 @@ describe("Action RPC client response boundary", () => {
 			name: "ActionRpcError",
 			code: "ACTION_RPC_ERROR",
 			message: "Action RPC error response is invalid",
+		});
+	});
+
+	it("does not follow redirects from the local endpoint", async () => {
+		vi.stubGlobal("fetch", async (_url: URL, options: RequestInit) => {
+			if (options.redirect === "error") throw new TypeError("unexpected redirect");
+			return Response.json({ id: requestId, ok: true, result: "foreign response" });
+		});
+		await expect(createActionRpcClient(endpoint).search()).rejects.toMatchObject({
+			code: "ACTION_RPC_UNREACHABLE",
+			message: "Action RPC request failed: unexpected redirect",
 		});
 	});
 

@@ -1,12 +1,12 @@
 import { isAbsolute, join, relative, resolve, win32 } from "node:path";
-import { getTengenHomePath } from "./endpoint-file.js";
+import { getPiSquareHomePath } from "./endpoint-file.js";
 
 /**
  * 持久化便携路径前缀令牌。
- * 位于 TENGEN_HOME 内部的路径落盘时编码为 `$TENGEN_HOME/<posix/rel>`，
+ * 位于 PI_SQUARE_HOME 内部的路径落盘时编码为 `$PI_SQUARE_HOME/<posix/rel>`，
  * 外部用户目录（如 `D:\Projects\app`）与远端 URI（`ssh://...`）保持原样。
  */
-export const TENGEN_HOME_TOKEN = "$TENGEN_HOME";
+export const PI_SQUARE_HOME_TOKEN = "$PI_SQUARE_HOME";
 
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//;
 const WINDOWS_DRIVE_PATTERN = /^[A-Za-z]:[\\/]/;
@@ -20,21 +20,21 @@ function normalizeForComparison(value: string, useWin32: boolean): string {
 	return useWin32 ? resolved.toLowerCase() : resolved;
 }
 
-export function isPortableTengenPath(value: string): boolean {
+export function isPortablePiSquarePath(value: string): boolean {
 	return (
-		value === TENGEN_HOME_TOKEN ||
-		value.startsWith(`${TENGEN_HOME_TOKEN}/`) ||
-		value.startsWith(`${TENGEN_HOME_TOKEN}\\`)
+		value === PI_SQUARE_HOME_TOKEN ||
+		value.startsWith(`${PI_SQUARE_HOME_TOKEN}/`) ||
+		value.startsWith(`${PI_SQUARE_HOME_TOKEN}\\`)
 	);
 }
 
 /**
  * 将绝对路径编码为便携路径：
- * - 位于 `home` 内部 → `$TENGEN_HOME` 或 `$TENGEN_HOME/<posix-rel>`
+ * - 位于 `home` 内部 → `$PI_SQUARE_HOME` 或 `$PI_SQUARE_HOME/<posix-rel>`
  * - 已是便携路径 / 外部路径 / 远端 URI / 空字符串 → 原样返回
  */
-export function toPortableTengenPath(inputPath: string, home: string = getTengenHomePath()): string {
-	if (!inputPath || isPortableTengenPath(inputPath) || URI_SCHEME_PATTERN.test(inputPath)) {
+export function toPortablePiSquarePath(inputPath: string, home: string = getPiSquareHomePath()): string {
+	if (!inputPath || isPortablePiSquarePath(inputPath) || URI_SCHEME_PATTERN.test(inputPath)) {
 		return inputPath;
 	}
 	const useWin32 = process.platform === "win32" || isWindowsPath(home) || isWindowsPath(inputPath);
@@ -46,7 +46,7 @@ export function toPortableTengenPath(inputPath: string, home: string = getTengen
 
 	const compareHome = normalizeForComparison(resolvedHome, useWin32);
 	const compareInput = normalizeForComparison(resolvedInput, useWin32);
-	if (compareInput === compareHome) return TENGEN_HOME_TOKEN;
+	if (compareInput === compareHome) return PI_SQUARE_HOME_TOKEN;
 
 	const rel = useWin32 ? win32.relative(compareHome, compareInput) : relative(compareHome, compareInput);
 	if (
@@ -62,23 +62,23 @@ export function toPortableTengenPath(inputPath: string, home: string = getTengen
 	// 保留原始大小写：从 resolvedHome 与 resolvedInput 计算实际相对路径。
 	const originalRel = useWin32 ? win32.relative(resolvedHome, resolvedInput) : relative(resolvedHome, resolvedInput);
 	const posixRel = originalRel.replaceAll("\\", "/");
-	return `${TENGEN_HOME_TOKEN}/${posixRel}`;
+	return `${PI_SQUARE_HOME_TOKEN}/${posixRel}`;
 }
 
 /**
  * 将便携路径还原为当前平台本地绝对路径；
- * 非便携路径（包括历史存量绝对路径与 `ssh://` URI）原样返回以保证向后兼容。
+ * 非便携路径原样返回；不从其他产品令牌推断路径，不对绝对路径授予访问权限。
  */
-export function fromPortableTengenPath(storedPath: string, home: string = getTengenHomePath()): string {
-	if (!storedPath || !isPortableTengenPath(storedPath)) return storedPath;
+export function fromPortablePiSquarePath(storedPath: string, home: string = getPiSquareHomePath()): string {
+	if (!storedPath || !isPortablePiSquarePath(storedPath)) return storedPath;
 	const useWin32 = process.platform === "win32" || isWindowsPath(home);
 	const resolvedHome = useWin32 ? win32.resolve(home) : resolve(home);
-	if (storedPath === TENGEN_HOME_TOKEN) return resolvedHome;
+	if (storedPath === PI_SQUARE_HOME_TOKEN) return resolvedHome;
 
-	const suffix = storedPath.slice(TENGEN_HOME_TOKEN.length + 1).replaceAll("\\", "/");
+	const suffix = storedPath.slice(PI_SQUARE_HOME_TOKEN.length + 1).replaceAll("\\", "/");
 	const segments = suffix.split("/").filter((segment) => segment.length > 0 && segment !== ".");
 	if (segments.some((segment) => segment === "..")) {
-		// 拒绝通过 `..` 逃逸出 TENGEN_HOME。
+		// 拒绝通过 `..` 逃逸出 PI_SQUARE_HOME。
 		return storedPath;
 	}
 	return segments.length === 0
@@ -86,10 +86,4 @@ export function fromPortableTengenPath(storedPath: string, home: string = getTen
 		: useWin32
 			? win32.join(resolvedHome, ...segments)
 			: join(resolvedHome, ...segments);
-}
-
-/** 迁移器专用：把命中旧 home 前缀的历史绝对路径升级为 `$TENGEN_HOME/...`。 */
-export function rewriteLegacyHomePathToPortable(storedPath: string, oldHome: string): string {
-	if (!storedPath || isPortableTengenPath(storedPath)) return storedPath;
-	return toPortableTengenPath(storedPath, oldHome);
 }

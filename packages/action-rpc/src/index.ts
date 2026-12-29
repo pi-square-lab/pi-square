@@ -1,54 +1,46 @@
 export { createActionRpcClient, createDebugRpcClient } from "./client.js";
+export { openCredentialDirectory } from "./credential-directory.js";
 export {
 	ACTION_RPC_ENDPOINT_FILE_ENV,
 	DEFAULT_CONFIG_DIR_NAME,
 	getActionRpcEndpointFilePath,
-	getTengenConfigDirName,
-	getTengenHomeEnvOverride,
-	getTengenHomePath,
+	getPiSquareConfigDirName,
+	getPiSquareHomeEnvOverride,
+	getPiSquareHomePath,
+	PI_SQUARE_CONFIG_DIR_ENV,
+	PI_SQUARE_HOME_ENV,
 	readActionRpcEndpoint,
-	TENGEN_CONFIG_DIR_ENV,
-	TENGEN_HOME_ENV,
+	readPiSquareHomeAuth,
+	readStorageHomeId,
+	removeActionRpcEndpointIfOwned,
+	writeActionRpcEndpoint,
 } from "./endpoint-file.js";
 export { ActionRpcError } from "./errors.js";
 export type {
 	BootstrapResolveOptions,
-	HomeMigrationMode,
-	LegacyCleanupKind,
-	LegacyCleanupRecord,
-	PendingHomeMigration,
-	TengenBootstrapPointer,
+	PiSquareBootstrapPointer,
 } from "./home-pointer.js";
 export {
 	BOOTSTRAP_DIR_NAME,
 	BOOTSTRAP_POINTER_FILE_NAME,
 	BOOTSTRAP_POINTER_SCHEMA_VERSION,
-	BOOTSTRAP_PROTECTED_FILES,
-	clearPendingHomeMigration,
 	getBootstrapDirectory,
 	getBootstrapPointerFilePath,
 	getDefaultUpdateCacheDir,
 	getDefaultWindowsUpdateStoreRoot,
-	getPendingMigrationFilePath,
 	getUserConfigBaseDir,
-	PENDING_MIGRATION_FILE_NAME,
-	PENDING_MIGRATION_SCHEMA_VERSION,
-	parsePendingHomeMigration,
-	parseTengenBootstrapPointer,
-	readPendingHomeMigration,
-	readTengenBootstrapPointer,
+	PI_SQUARE_BOOTSTRAP_CONFIG_DIR_ENV,
+	parsePiSquareBootstrapPointer,
+	readPiSquareBootstrapPointer,
 	resolveUpdateCacheDir,
 	resolveWindowsUpdateStoreRoot,
-	TENGEN_BOOTSTRAP_CONFIG_DIR_ENV,
-	writePendingHomeMigration,
-	writeTengenBootstrapPointer,
+	writePiSquareBootstrapPointer,
 } from "./home-pointer.js";
 export {
-	fromPortableTengenPath,
-	isPortableTengenPath,
-	rewriteLegacyHomePathToPortable,
-	TENGEN_HOME_TOKEN,
-	toPortableTengenPath,
+	fromPortablePiSquarePath,
+	isPortablePiSquarePath,
+	PI_SQUARE_HOME_TOKEN,
+	toPortablePiSquarePath,
 } from "./portable-path.js";
 export { parseActionRpcRequest, parseDebugRpcRequest, parseLocalRpcRequest } from "./protocol.js";
 export type {

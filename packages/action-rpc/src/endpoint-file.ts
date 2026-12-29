@@ -1,91 +1,134 @@
-import { readFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
-import { type BootstrapResolveOptions, readTengenBootstrapPointer } from "./home-pointer.js";
+import { join, relative } from "node:path";
+import { type BootstrapResolveOptions, readPiSquareBootstrapPointer } from "./home-pointer.js";
+import {
+	assertStorageSegment,
+	checkStorageFile,
+	DEFAULT_CONFIG_DIR_NAME,
+	PI_SQUARE_CONFIG_DIR_ENV,
+	PI_SQUARE_HOME_ENV,
+	PRODUCT,
+	readStorageJson,
+	storagePath,
+	storageRoot,
+	writeStorageJson,
+} from "./storage-ownership.js";
 import type { ActionRpcEndpoint } from "./types.js";
 
-export const ACTION_RPC_ENDPOINT_FILE_ENV = "TENGEN_ACTION_RPC_ENDPOINT_FILE";
-export const TENGEN_HOME_ENV = "TENGEN_HOME";
-export const TENGEN_CONFIG_DIR_ENV = "TENGEN_CONFIG_DIR";
+export const ACTION_RPC_ENDPOINT_FILE_ENV = "PI_SQUARE_ACTION_RPC_ENDPOINT_FILE";
+export { DEFAULT_CONFIG_DIR_NAME, PI_SQUARE_CONFIG_DIR_ENV, PI_SQUARE_HOME_ENV };
+const ENDPOINT_FILE = "action-server.json";
 
-/**
- * 默认配置目录名（即品牌名）。这是整个仓库配置目录的唯一来源——
- * 既用于用户主目录根（~/<name>），也用于项目内目录（projectDir/<name>）。
- * 改品牌只改这一处；按环境隔离（如 dev）则用 TENGEN_CONFIG_DIR 覆盖。
- */
-export const DEFAULT_CONFIG_DIR_NAME = ".tengen";
-
-function expandTilde(p: string, home = homedir()): string {
-	if (p === "~") return home;
-	if (p.startsWith("~/") || p.startsWith("~\\")) return join(home, p.slice(2));
-	return p;
-}
-
-/** 当前是否由外部环境变量强制指定了数据目录（优先级高于引导指针）。 */
-export function getTengenHomeEnvOverride(
+export function getPiSquareHomeEnvOverride(
 	env: NodeJS.ProcessEnv = process.env,
-): "TENGEN_HOME" | "TENGEN_CONFIG_DIR" | undefined {
-	if (env[TENGEN_HOME_ENV]?.trim()) return "TENGEN_HOME";
-	if (env[TENGEN_CONFIG_DIR_ENV]?.trim()) return "TENGEN_CONFIG_DIR";
+): typeof PI_SQUARE_HOME_ENV | typeof PI_SQUARE_CONFIG_DIR_ENV | undefined {
+	if (env[PI_SQUARE_HOME_ENV]?.trim()) return PI_SQUARE_HOME_ENV;
+	if (env[PI_SQUARE_CONFIG_DIR_ENV]?.trim()) return PI_SQUARE_CONFIG_DIR_ENV;
 	return undefined;
 }
 
-/**
- * 配置目录名。TENGEN_CONFIG_DIR 覆盖，否则用默认品牌名。
- * 用户主目录根与项目内目录都从它派生，保证两者始终一致。
- */
-export function getTengenConfigDirName(env: NodeJS.ProcessEnv = process.env): string {
-	return env[TENGEN_CONFIG_DIR_ENV]?.trim() || DEFAULT_CONFIG_DIR_NAME;
+/** 同一个目录名还会拼接到项目路径下，不能接受路径分隔符。 */
+export function getPiSquareConfigDirName(env: NodeJS.ProcessEnv = process.env): string {
+	const name = env[PI_SQUARE_CONFIG_DIR_ENV]?.trim() || DEFAULT_CONFIG_DIR_NAME;
+	assertStorageSegment(name);
+	return name;
 }
 
-/**
- * 用户主目录下的数据根解析优先级：
- * 1. TENGEN_HOME（绝对路径，支持 ~ 展开）
- * 2. TENGEN_CONFIG_DIR（开发/E2E 隔离态，显式跳过正式版引导指针）
- * 3. home-pointer.json 中的 tengenHome
- * 4. ~/<DEFAULT_CONFIG_DIR_NAME>
- */
-export function getTengenHomePath(options: BootstrapResolveOptions = {}): string {
+function resolveHome(options: BootstrapResolveOptions, initialize: boolean) {
 	const env = options.env ?? process.env;
 	const home = options.homeDir ?? homedir();
-	const explicit = env[TENGEN_HOME_ENV]?.trim();
-	if (explicit) return expandTilde(explicit, home);
-
-	const explicitConfigDir = env[TENGEN_CONFIG_DIR_ENV]?.trim();
-	if (explicitConfigDir) return join(home, explicitConfigDir);
-
-	const pointer = readTengenBootstrapPointer(options);
-	if (pointer?.tengenHome) return expandTilde(pointer.tengenHome, home);
-
-	return join(home, DEFAULT_CONFIG_DIR_NAME);
+	const explicit = env[PI_SQUARE_HOME_ENV]?.trim();
+	const pointer = getPiSquareHomeEnvOverride(env) ? null : readPiSquareBootstrapPointer(options);
+	const root = explicit
+		? storagePath(explicit, home)
+		: (pointer?.piSquareHome ?? join(home, getPiSquareConfigDirName(env)));
+	// 已发布的指针不是新建许可。丢失的卷或被替换的空目录不能变成新的用户身份。
+	return storageRoot(root, "home", initialize && !pointer?.piSquareHome ? "initialize" : "open");
 }
 
-export function getActionRpcEndpointFilePath(): string {
-	const envPath = process.env[ACTION_RPC_ENDPOINT_FILE_ENV];
-	if (envPath) return envPath;
-	return join(getTengenHomePath(), "action-server.json");
+/** PI_SQUARE_HOME > PI_SQUARE_CONFIG_DIR > 已验证的指针 > 默认根。首次使用只认空目录。 */
+export function getPiSquareHomePath(options: BootstrapResolveOptions = {}): string {
+	return resolveHome(options, true).root;
 }
 
-function parseActionRpcEndpoint(value: unknown, endpointFilePath: string): ActionRpcEndpoint {
-	if (typeof value !== "object" || value === null || Array.isArray(value)) {
-		throw new Error(`Invalid action server endpoint file: ${endpointFilePath}`);
-	}
-	const input = value as Record<string, unknown>;
+/** 清理和扫描只查验现有归属，不可把缺失的根重新登记为本产品。 */
+export function readStorageHomeId(home: string): string {
+	return storageRoot(home, "home", "open").id;
+}
+
+/** 只读本产品根级登录态，不能把 Agent 的模型认证文件当作产品登录态。 */
+export function readPiSquareHomeAuth(home?: string): Record<string, unknown> | undefined {
+	const owner = home === undefined ? resolveHome({}, false) : storageRoot(home, "home", "open");
+	const auth = readStorageJson(join(owner.root, "auth.json"));
+	if (readStorageHomeId(owner.root) !== owner.id) throw new Error("Changed pi-square storage ownership");
+	return auth;
+}
+
+function endpointLocation(options: BootstrapResolveOptions, initialize: boolean) {
+	const explicit = (options.env ?? process.env)[ACTION_RPC_ENDPOINT_FILE_ENV]?.trim();
+	const override = explicit && storagePath(explicit, options.homeDir ?? homedir());
+	const owner = resolveHome(options, initialize);
+	const path = join(owner.root, ENDPOINT_FILE);
+	if (override && relative(path, override) !== "") throw new Error("Invalid pi-square endpoint path");
+	checkStorageFile(path);
+	return { owner, path };
+}
+
+export function getActionRpcEndpointFilePath(options: BootstrapResolveOptions = {}): string {
+	return endpointLocation(options, true).path;
+}
+
+function validateEndpoint(input: Record<string, unknown>): ActionRpcEndpoint {
 	if (
 		input.transport !== "http" ||
 		typeof input.url !== "string" ||
-		input.url.length === 0 ||
+		!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(input.url) ||
+		Number(input.url.split(":").at(-1)) > 65535 ||
 		typeof input.token !== "string" ||
-		input.token.length === 0
-	) {
-		throw new Error(`Invalid action server endpoint file: ${endpointFilePath}`);
-	}
+		!/^[\x21-\x7e]+$/.test(input.token)
+	)
+		throw new Error("Invalid pi-square action server endpoint");
 	return { transport: "http", url: input.url, token: input.token };
 }
 
-/** Read and validate the endpoint advertised by the running Desktop host. */
-export async function readActionRpcEndpoint(): Promise<ActionRpcEndpoint> {
-	const endpointFilePath = getActionRpcEndpointFilePath();
-	const raw = await readFile(endpointFilePath, "utf8");
-	return parseActionRpcEndpoint(JSON.parse(raw) as unknown, endpointFilePath);
+function readEndpoint(location: ReturnType<typeof endpointLocation>): ActionRpcEndpoint | undefined {
+	const raw = readStorageJson(location.path);
+	if (!raw) return undefined;
+	if (raw.schemaVersion !== 1 || raw.product !== PRODUCT || raw.homeId !== location.owner.id) {
+		throw new Error("Invalid pi-square endpoint ownership");
+	}
+	return validateEndpoint(raw);
+}
+
+/** 无宿主时保持 ENOENT，不为客户端探测创建数据目录。 */
+export async function readActionRpcEndpoint(options: BootstrapResolveOptions = {}): Promise<ActionRpcEndpoint> {
+	const endpoint = readEndpoint(endpointLocation(options, false));
+	if (!endpoint) throw Object.assign(new Error("No pi-square action server endpoint"), { code: "ENOENT" });
+	return endpoint;
+}
+
+export function writeActionRpcEndpoint(endpoint: ActionRpcEndpoint, options: BootstrapResolveOptions = {}): void {
+	const valid = validateEndpoint({ ...endpoint });
+	const location = endpointLocation(options, true);
+	readEndpoint(location);
+	const { owner } = location;
+	writeStorageJson(owner, ENDPOINT_FILE, { schemaVersion: 1, product: PRODUCT, homeId: owner.id, ...valid });
+}
+
+/** 老进程退出不能删除新进程刚发布的端点。 */
+export function removeActionRpcEndpointIfOwned(
+	endpoint: ActionRpcEndpoint,
+	options: BootstrapResolveOptions = {},
+): void {
+	const location = endpointLocation(options, false);
+	const current = readEndpoint(location);
+	if (
+		current &&
+		current.transport === endpoint.transport &&
+		current.url === endpoint.url &&
+		current.token === endpoint.token
+	) {
+		rmSync(location.path, { force: true });
+	}
 }

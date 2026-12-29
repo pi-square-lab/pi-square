@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { openCredentialDirectory } from "@pi-square/action-rpc";
+
+type Directory = NonNullable<ReturnType<typeof openCredentialDirectory>>;
 
 export interface CredentialRef {
 	namespace: string;
@@ -23,6 +23,7 @@ export interface CredentialCryptography {
 }
 
 interface CredentialRecord {
+	vaultId: string;
 	schemaVersion: 1;
 	ref: CredentialRef;
 	backend: string;
@@ -38,7 +39,7 @@ export interface CredentialEntry {
 	metadata?: CredentialMetadata;
 }
 
-const RECORD_SUFFIX = ".credential.json";
+const RECORD_SUFFIX = ".pi-square.credential.json";
 const REF_PART_MAX_LENGTH = 256;
 
 export class CredentialVault {
@@ -52,7 +53,7 @@ export class CredentialVault {
 	}
 
 	has(ref: CredentialRef): boolean {
-		return existsSync(this.recordPath(ref));
+		return this.readRecord(ref) !== undefined;
 	}
 
 	get(ref: CredentialRef): string | undefined {
@@ -65,9 +66,12 @@ export class CredentialVault {
 	put(ref: CredentialRef, value: string, metadata?: CredentialMetadata): void {
 		this.assertAvailable();
 		const normalizedRef = normalizeCredentialRef(ref);
-		const existing = this.readRecord(normalizedRef);
+		const directory = this.directory(true);
+		if (!directory) throw new Error("Missing credential directory");
+		const existing = this.readRecord(normalizedRef, directory);
 		const now = new Date().toISOString();
 		const record: CredentialRecord = {
+			vaultId: directory.id,
 			schemaVersion: 1,
 			ref: normalizedRef,
 			backend: this.cryptography.backend,
@@ -76,72 +80,69 @@ export class CredentialVault {
 			updatedAt: now,
 			...(metadata === undefined ? {} : { metadata: { ...metadata } }),
 		};
-		this.ensureDirectory();
-		const path = this.recordPath(normalizedRef);
-		atomicWriteJSON(path, record);
-		setStrictFilePermissions(path);
+		directory.write(this.recordName(normalizedRef), { ...record });
 	}
 
 	remove(ref: CredentialRef): void {
-		rmSync(this.recordPath(ref), { force: true });
+		const directory = this.directory();
+		if (directory && this.readRecord(ref, directory)) directory.remove(this.recordName(ref));
 	}
 
-	/** 只枚举引用，不解密——列出键名时不应要求解密后端可用。 */
+	/** 只枚举引用，不要求解密后端可用。 */
 	listRefs(namespace?: string): CredentialRef[] {
-		if (!existsSync(this.rootDirectory)) return [];
-		const refs: CredentialRef[] = [];
-		for (const fileName of readdirSync(this.rootDirectory).sort()) {
-			if (!fileName.endsWith(RECORD_SUFFIX)) continue;
-			const record = parseCredentialRecord(readFileSync(join(this.rootDirectory, fileName), "utf8"));
-			if (namespace !== undefined && record.ref.namespace !== namespace) continue;
-			refs.push({ ...record.ref });
-		}
-		return refs;
+		return this.records(namespace).map(({ ref }) => ref);
 	}
 
 	list(namespace?: string): CredentialEntry[] {
-		if (!existsSync(this.rootDirectory)) return [];
-		const entries: CredentialEntry[] = [];
-		for (const fileName of readdirSync(this.rootDirectory).sort()) {
-			if (!fileName.endsWith(RECORD_SUFFIX)) continue;
-			const path = join(this.rootDirectory, fileName);
-			const record = parseCredentialRecord(readFileSync(path, "utf8"));
-			if (namespace !== undefined && record.ref.namespace !== namespace) continue;
+		return this.records(namespace).map(({ ref, ciphertext, metadata }) => {
 			this.assertAvailable();
-			entries.push({
-				ref: { ...record.ref },
-				value: this.cryptography.decrypt(record.ciphertext),
-				...(record.metadata === undefined ? {} : { metadata: { ...record.metadata } }),
-			});
-		}
-		return entries;
+			return { ref, value: this.cryptography.decrypt(ciphertext), ...(metadata && { metadata }) };
+		});
 	}
 
-	private readRecord(ref: CredentialRef): CredentialRecord | undefined {
-		const normalizedRef = normalizeCredentialRef(ref);
-		const path = this.recordPath(normalizedRef);
-		if (!existsSync(path)) return undefined;
-		const record = parseCredentialRecord(readFileSync(path, "utf8"));
-		if (!sameCredentialRef(record.ref, normalizedRef)) {
-			throw new Error("Credential record identity mismatch");
+	private vaultId?: string;
+	private directory(create = false) {
+		const directory = openCredentialDirectory(this.rootDirectory, create && !this.vaultId);
+		if (this.vaultId && directory?.id !== this.vaultId) throw new Error("Changed credential directory");
+		this.vaultId = directory?.id;
+		return directory;
+	}
+
+	private records(namespace?: string) {
+		const directory = this.directory();
+		if (!directory) return [];
+		const records: CredentialRecord[] = [];
+		for (const name of directory.list()) {
+			const record = this.readNamed(directory, name);
+			if (record && (namespace === undefined || record.ref.namespace === namespace)) records.push(record);
 		}
+		return records;
+	}
+
+	private readNamed(directory: Directory, name: string) {
+		const value = directory.read(name);
+		if (!value) return;
+		const record = parseCredentialRecord(value);
+		if (
+			record.vaultId !== directory.id ||
+			record.backend !== this.cryptography.backend ||
+			this.recordName(record.ref) !== name
+		)
+			throw new Error("Credential record identity mismatch");
 		return record;
 	}
 
-	private recordPath(ref: CredentialRef): string {
-		const normalizedRef = normalizeCredentialRef(ref);
-		const id = credentialRefId(normalizedRef);
-		const hash = createHash("sha256").update(id).digest("hex");
-		return join(this.rootDirectory, `${hash}${RECORD_SUFFIX}`);
+	private readRecord(ref: CredentialRef, directory = this.directory()): CredentialRecord | undefined {
+		const normalized = normalizeCredentialRef(ref);
+		if (!directory) return;
+		const record = this.readNamed(directory, this.recordName(normalized));
+		if (record && !sameCredentialRef(record.ref, normalized)) throw new Error("Credential record identity mismatch");
+		return record;
 	}
 
-	private ensureDirectory(): void {
-		mkdirSync(this.rootDirectory, { recursive: true, mode: 0o700 });
-		try {
-			chmodSync(this.rootDirectory, 0o700);
-		} catch {
-			// Windows and some filesystems do not implement POSIX modes.
-		}
+	private recordName(ref: CredentialRef): string {
+		const id = credentialRefId(normalizeCredentialRef(ref));
+		return `${createHash("sha256").update(id).digest("hex")}${RECORD_SUFFIX}`;
 	}
 
 	private assertAvailable(): void {
@@ -175,9 +176,9 @@ function sameCredentialRef(left: CredentialRef, right: CredentialRef): boolean {
 	return left.namespace === right.namespace && left.ownerId === right.ownerId && left.name === right.name;
 }
 
-function parseCredentialRecord(raw: string): CredentialRecord {
-	const parsed = JSON.parse(raw) as Partial<CredentialRecord>;
+function parseCredentialRecord(parsed: Partial<CredentialRecord>): CredentialRecord {
 	if (
+		typeof parsed.vaultId !== "string" ||
 		parsed.schemaVersion !== 1 ||
 		!parsed.ref ||
 		typeof parsed.backend !== "string" ||
@@ -188,6 +189,7 @@ function parseCredentialRecord(raw: string): CredentialRecord {
 		throw new Error("Invalid credential record");
 	}
 	return {
+		vaultId: parsed.vaultId,
 		schemaVersion: 1,
 		ref: normalizeCredentialRef(parsed.ref),
 		backend: parsed.backend,
@@ -196,12 +198,4 @@ function parseCredentialRecord(raw: string): CredentialRecord {
 		updatedAt: parsed.updatedAt,
 		...(parsed.metadata === undefined ? {} : { metadata: { ...parsed.metadata } }),
 	};
-}
-
-function setStrictFilePermissions(path: string): void {
-	try {
-		chmodSync(path, 0o600);
-	} catch {
-		// Best effort on Windows and non-POSIX filesystems. The payload is encrypted.
-	}
 }

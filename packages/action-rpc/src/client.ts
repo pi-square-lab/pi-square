@@ -31,6 +31,7 @@ async function send(endpoint: ActionRpcEndpoint, request: LocalRpcRequest): Prom
 	try {
 		response = await fetch(new URL("/rpc", endpoint.url), {
 			method: "POST",
+			redirect: "error",
 			headers: {
 				"Content-Type": "application/json",
 				Authorization: `Bearer ${endpoint.token}`,
