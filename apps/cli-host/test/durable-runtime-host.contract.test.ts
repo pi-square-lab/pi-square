@@ -1351,6 +1351,12 @@ it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件
 		return prepared;
 	};
 	runtime = await startCliTextRuntime(trusted);
+	await expect(
+		prepareImRuntimeHost({
+			...(await options(["--enable-host-bridge", "--scenario", "im-claw", "--thinking", "off"])),
+			durable: { runtime },
+		}),
+	).rejects.toThrow("Unsupported CLI override");
 	const first = await open();
 	expect(first.capabilities.profile).toMatchObject({
 		id: "greenfield-im",

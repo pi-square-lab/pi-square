@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -270,8 +271,14 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 		return
 	}
 
+	msgID := formatMessageID(msg)
+	if msgID == "" {
+		t.log.Warn("wechat dropping message without an unambiguous inbound identity")
+		return
+	}
+
 	text := extractText(msg)
-	attachments := t.extractAndPersistAttachments(ctx, peer, msg)
+	attachments := t.extractAndPersistAttachments(ctx, peer, msgID, msg)
 
 	if text == "" && len(attachments) == 0 {
 		t.log.Debug("wechat dropping unsupported message",
@@ -301,7 +308,7 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 		ChatID:      peer, // 1-on-1 only in M1: chat == peer
 		Private:     true,
 		UserID:      peer,
-		MessageID:   formatMessageID(msg),
+		MessageID:   msgID,
 		Text:        text,
 		Attachments: attachments,
 		ReceivedAt:  time.Now(),
@@ -324,12 +331,11 @@ func (t *Transport) dispatchInbound(ctx context.Context, msg *ilink.WeixinMessag
 // Voice and video items are deliberately skipped (see ADR-0006 scope).
 // Errors on a single item are logged and silently dropped so one bad
 // download cannot stall the rest of the message.
-func (t *Transport) extractAndPersistAttachments(ctx context.Context, peer string, msg *ilink.WeixinMessage) []transport.Attachment {
+func (t *Transport) extractAndPersistAttachments(ctx context.Context, peer, msgID string, msg *ilink.WeixinMessage) []transport.Attachment {
 	if t.inboxDir == "" {
 		return nil
 	}
 	var out []transport.Attachment
-	msgID := formatMessageID(msg)
 	for i := range msg.ItemList {
 		item := &msg.ItemList[i]
 		switch item.Type {
@@ -717,17 +723,24 @@ func flattenOutbound(m transport.OutboundMessage) string {
 	return sb.String()
 }
 
-// formatMessageID gives upstream layers a stable id for an inbound msg.
-// We prefer the protocol-level message_id when present, falling back to
-// client_id, then to "<seq>".
+// 已交付的 client_id 不能统一改前缀，否则重试会被当成新消息。
+// 拒绝与平台数字 ID 或序号同名的 client_id，不凭正文或随机数补造收据。
+var reservedMessageID = regexp.MustCompile(`^wx-(seq-)?-?[0-9]+$`)
+
 func formatMessageID(msg *ilink.WeixinMessage) string {
 	if msg.MessageID != 0 {
 		return fmt.Sprintf("wx-%d", msg.MessageID)
 	}
-	if msg.ClientID != "" {
+	if strings.TrimSpace(msg.ClientID) != "" {
+		if reservedMessageID.MatchString(msg.ClientID) {
+			return ""
+		}
 		return msg.ClientID
 	}
-	return fmt.Sprintf("wx-seq-%d", msg.Seq)
+	if msg.Seq > 0 {
+		return fmt.Sprintf("wx-seq-%d", msg.Seq)
+	}
+	return ""
 }
 
 // zapShim adapts *zap.Logger to ilink.Logger so the protocol package does

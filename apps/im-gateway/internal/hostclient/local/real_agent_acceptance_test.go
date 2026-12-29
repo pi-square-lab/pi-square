@@ -10,8 +10,12 @@ import (
 	"time"
 
 	"pi-square-im-gateway/internal/bridge"
+	"pi-square-im-gateway/internal/command"
 	"pi-square-im-gateway/internal/config"
 	"pi-square-im-gateway/internal/hostclient"
+	"pi-square-im-gateway/internal/router"
+	"pi-square-im-gateway/internal/state"
+	"pi-square-im-gateway/internal/transport"
 	"pi-square-im-gateway/internal/transport/mock"
 )
 
@@ -61,14 +65,65 @@ func realAgentFixture(t *testing.T) (*Client, *realAgentProvider, string) {
 	return client, provider, workspace
 }
 
+type replyTransport struct {
+	*mock.Transport
+	replies chan string
+}
+
+func (tr *replyTransport) SendMessage(_ context.Context, _ string, msg transport.OutboundMessage) (string, error) {
+	tr.replies <- msg.Text
+	return "reply", nil
+}
+
+func TestRealAgent_StandaloneNew(t *testing.T) {
+	client, provider, workspace := realAgentFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+	pool := hostclient.NewIMProcessPool(client, config.DefaultPoolMaxSize)
+	defer func() {
+		if err := pool.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	tr := &replyTransport{mock.New(mock.Options{Out: &bytes.Buffer{}}), make(chan string, 4)}
+	store := state.NewFileStore(filepath.Join(filepath.Dir(workspace), "state.json"))
+	r := router.New(tr, command.NewRouter(), store, pool, workspace)
+	defer r.Shutdown()
+	var first string
+	for i, step := range []struct{ text, want string }{
+		{"before reset", realAgentReply}, {"/new", "已开启新会话"}, {"first message", realAgentReply},
+	} {
+		msg := transport.InboundMessage{Platform: "mock", UserID: "user", ChatID: "chat", MessageID: step.text, Text: step.text}
+		if err := r.HandleInbound(ctx, msg); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-tr.replies:
+			if !strings.Contains(got, step.want) {
+				t.Fatalf("step %d: got %q; provider requests: %d", i, got, provider.RequestCount())
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		route, found, err := store.GetSession(ctx, msg.UserID, msg.ChatID)
+		if err != nil || !found || (route.SessionPath == "") != (i == 1) {
+			t.Fatalf("step %d: unexpected route: %+v %v", i, route, err)
+		}
+		if i == 0 {
+			first = route.SessionPath
+		} else if i == 2 && (route.SessionPath == first || provider.RequestCount() != 2) {
+			t.Fatalf("/new did not create an independent turn: %+v calls=%d", route, provider.RequestCount())
+		}
+	}
+}
+
 // 默认 CLI 仅签发文本授权，不授予 read 或 im_send_attachment。
 // 真实 CLI 用本地 Provider，模拟平台只观察消息，不参与防重与会话切换。
 func TestRealAgent_PoolLeaseHandoff(t *testing.T) {
 	client, provider, workspace := realAgentFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
-	pool := hostclient.NewProcessPool(client, 1)
-	pool.SetCloseOnIdle(true)
+	pool := hostclient.NewIMProcessPool(client, 1)
 	defer func() {
 		if err := pool.Shutdown(ctx); err != nil {
 			t.Error(err)

@@ -25,6 +25,7 @@ pi-square agent --model provider/model --continue "继续讨论"
 - `PI_SQUARE_HOME` 选择本产品根。首次使用须先登记空根，再将配置写入根下固定的 `agent` 子目录，不能单独覆盖 Agent 或软件包路径。默认会话目录使用按工作区分片的新路径；显式 `--session-dir` 必须是规范绝对路径。仅新建可初始化空目录。`--continue` 只选已核实且匹配绑定的最近会话，`--session` 只接受其登记的 `session.sqlite` 路径。旧根、无标记目录和 JSONL 不导入、不续接。启动冲突返回 `session_locked`；不受支持的源路径返回 `session_incompatible`，不读取历史头。
 - 普通入口只提供文本，支持管道、JSON 事件以及普通 RPC 的 `get_state`、消息、统计、命名、发送和取消。不从外部加载扩展、工具、Skill 或项目 Hook；不接受任意命令、图片、`@file`、子代理委派和跨会话替换。改变会话需要以指定新路径重新启动。模型失败不由宿主重新派发；Print 失败以非零状态退出。
 - `--export` 与 RPC `export_html` 均拒绝，不读取旧历史或写入 HTML。宿主不能注入旧会话目录、文件所有权、导出器或插件运行时。
+- 仅自动装配的 IM RPC 在启动和重开时可显式传一次 `--thinking <档位>`。推理模型按当前模型声明或 API 预设校验，非推理模型只接受 `off`。未知、重复或不受支持的档位拒绝启动，不降级到默认值。切换档位不改变绑定修订；普通 RPC、Print 和预绑定 Worker 不接受该覆盖。
 - IM 只开放 `get_state`、`prompt`、`abort`。稳定的 `prompt.messageId` 不等于 RPC 请求 `id`；同一键须携带相同内容。已有收据仅返回 `agent_end`，附 `messageId`、`replayed: true` 和原状态 `completed`、`failed` 或 `cancelled`，不回放正文、审批和工具。内容冲突保留错误并以 `rejected: true, status: "failed"` 终止，不能当作发送成功。
 
 ## 本地打包与安装

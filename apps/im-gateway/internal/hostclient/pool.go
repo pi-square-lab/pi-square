@@ -52,7 +52,15 @@ func NewProcessPool(client HostClient, maxSize int) *ProcessPool {
 	}
 }
 
-// SetCloseOnIdle 在首次使用前设置。嵌入模式每轮交锁，让桌面可以打开同一会话。
+// NewIMProcessPool 让两种网关共用交锁策略。新建会话要核验整个目录，
+// 任何空闲 CLI 持有的写锁都会阻塞 /new 或其他聊天的首轮。
+func NewIMProcessPool(client HostClient, maxSize int) *ProcessPool {
+	pool := NewProcessPool(client, maxSize)
+	pool.SetCloseOnIdle(true)
+	return pool
+}
+
+// SetCloseOnIdle 在首次使用前设置。最后一个借用归还后才关闭子进程。
 func (p *ProcessPool) SetCloseOnIdle(enabled bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

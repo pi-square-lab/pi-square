@@ -57,7 +57,7 @@ export async function createCliCodingAgentBootstrap(
 		configurationValueResolver: nodeConfigurationValueResolver,
 	});
 
-	return createCodingAgentBootstrap({
+	const bootstrap = await createCodingAgentBootstrap({
 		args,
 		cwd,
 		agentDir,
@@ -70,6 +70,12 @@ export async function createCliCodingAgentBootstrap(
 		onExtensionError: options.onExtensionError ?? reportExtensionError,
 		onArgumentWarning: options.onArgumentWarning ?? reportArgumentWarning,
 	});
+	// 通用解析器对未知档位只发出警告；IM 桥接不能把显式选择当作省略。
+	if (bootstrap.parsed.enableHostBridge && args.includes("--thinking")) {
+		if (!bootstrap.parsed.thinking || args.indexOf("--thinking") !== args.lastIndexOf("--thinking"))
+			throw new Error("Invalid IM thinking level");
+	}
+	return bootstrap;
 }
 
 // IM 网关的 cmd.Dir 已绑定实际工作区。--cwd 只能确认这一事实，不能改变进程或会话目录。

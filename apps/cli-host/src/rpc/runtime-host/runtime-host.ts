@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { getModelReasoningPreset } from "@pi-square/ai";
 import {
 	type CodingAgentBootstrap,
 	type CodingAgentExtensionEventCompatibilityProfile,
@@ -152,7 +153,8 @@ async function prepareRuntimeHost(
 		throw new Error("A bound RPC Worker accepts input only through RPC");
 	if (durable?.newSessions !== undefined && durable.newSessions !== "durable")
 		throw new Error("Managed agent requires a bound Worker session");
-	assertWorkerInvocation(options);
+	assertWorkerInvocation(options, backend);
+	const thinkingLevel = parsed.thinking;
 	if (intent === "print" && parsed.fileArgs.length) throw new Error("Managed print does not accept file arguments");
 	const supplied = durable?.runtime.openDirectory(bootstrap.cwd, options.conversationDir);
 	const selected =
@@ -177,6 +179,11 @@ async function prepareRuntimeHost(
 	if (initial.warning) console.warn(initial.warning);
 	if (initial.error) throw new Error(initial.error);
 	if (!initial.model) throw new Error("No models available for Agent Runtime");
+	// 解析后的默认档可能已被归一化为 off；显式选择必须按原值核对，不能改写模型及绑定修订。
+	if (thinkingLevel !== undefined) {
+		const levels = initial.model.reasoning ? getModelReasoningPreset(initial.model)?.levels : ["off"];
+		if (!levels?.includes(thinkingLevel)) throw new Error("Unsupported IM thinking level for selected model");
+	}
 	if (supplied?.matchesModel && !supplied.matchesModel(initial.model))
 		throw new Error("CLI model differs from the bound text model");
 	if (parsed.apiKey) bootstrap.authStorage.setRuntimeApiKey(initial.model.provider, parsed.apiKey);
@@ -201,6 +208,7 @@ async function prepareRuntimeHost(
 			directory,
 			sessionId,
 			sessionPath: selected ?? owned?.sessionPath,
+			thinkingLevel,
 			closeGroup: owned?.close,
 		});
 		rollback.commit();
@@ -329,7 +337,7 @@ function assertRuntimeInvocation(
 }
 
 // Worker 的策略、工具和模型由各自受信入口绑定；不忽略 CLI 限制，也不向子进程转发产品对象。
-function assertWorkerInvocation(options: PrepareRuntimeHostOptions) {
+function assertWorkerInvocation(options: PrepareRuntimeHostOptions, backend: "rpc" | "im") {
 	const { bootstrap, durable } = options;
 	const { parsed } = bootstrap;
 	if (
@@ -344,7 +352,7 @@ function assertWorkerInvocation(options: PrepareRuntimeHostOptions) {
 		parsed.tools ||
 		parsed.allTools ||
 		parsed.models ||
-		parsed.thinking ||
+		(parsed.thinking !== undefined && (backend !== "im" || durable !== undefined)) ||
 		parsed.noSession ||
 		parsed.memoryMode ||
 		parsed.memoryFile ||

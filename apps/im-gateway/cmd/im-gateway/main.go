@@ -183,7 +183,7 @@ func runStart(args []string) int {
 		// pipeline applies (see ADR-0006). Cheap to always enable.
 		EnableHostBridge: true,
 	})
-	pool := hostclient.NewProcessPool(hostClient, cfg.HostClient.PoolMaxSize)
+	pool := hostclient.NewIMProcessPool(hostClient, cfg.HostClient.PoolMaxSize)
 	defer func() {
 		if err := pool.Shutdown(context.Background()); err != nil {
 			log.Warn("pool shutdown", zap.Error(err))

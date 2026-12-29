@@ -4,6 +4,7 @@ import {
 	type RuntimeHostSession,
 	RuntimeObservationHub,
 	type RuntimeObservationHubView,
+	type SettingsPatch,
 } from "@pi-square/runtime-core";
 
 import type { CliDurableDirectory } from "../../durable/cli-runtime.js";
@@ -20,6 +21,7 @@ export async function createCliSessionAssembly(options: {
 	cwd: string;
 	sessionId: string;
 	sessionPath?: string;
+	thinkingLevel?: SettingsPatch["thinkingLevel"];
 	directory: CliDurableDirectory;
 	closeGroup?: () => Promise<void>;
 }): Promise<CliWorkerAssembly> {
@@ -50,6 +52,7 @@ export async function createCliSessionAssembly(options: {
 			sessionPath: options.sessionPath,
 			executionMode: "sandbox",
 		});
+		if (options.thinkingLevel !== undefined) await session.updateSettings({ thinkingLevel: options.thinkingLevel });
 		rollback.commit();
 		return {
 			observations,

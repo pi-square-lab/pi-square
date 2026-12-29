@@ -138,13 +138,7 @@ func runHostWithIO(opts hostOptions) int {
 	stateStore.Replace(stateFromFrames(initFrame.State))
 
 	hostClient := hclocal.New(hclocalOpts)
-	pool := hostclient.NewProcessPool(hostClient, 0)
-	// IM messages arrive sparsely. Keep coding-agent subprocesses warm
-	// between turns of the SAME chat is wasteful, and — worse — the
-	// subprocess holds the session-file lockfile for its entire lifetime,
-	// which would block desktop-app from opening that session in its
-	// sidebar. Close on idle.
-	pool.SetCloseOnIdle(true)
+	pool := hostclient.NewIMProcessPool(hostClient, 0)
 
 	// 3. Build transport from injected config. errAwaitingBind is a
 	//    legitimate startup state for the wechat slot — we park the

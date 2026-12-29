@@ -12,6 +12,7 @@ import {
 	type StartAgentRpcOptions,
 	startAgentRpc,
 } from "./support/agent-rpc-test-process.js";
+import { prompt } from "./support/durable-cli.js";
 import { legacyRuntimeContract } from "./support/legacy-runtime-contract.js";
 import {
 	type OpenAiResponsesTestServer,
@@ -55,6 +56,64 @@ describe("Agent Runtime Provider contract", { timeout: 30_000 }, () => {
 		expect(JSON.stringify(frame.input)).toContain("Capture the exact Provider request frame");
 		expect(providerToolNames(frame)).toEqual([]);
 	}, 30_000);
+
+	it("IM 显式高档随首轮发送，换档重开原会话不改变绑定修订", async () => {
+		await runRuntimeScenario(
+			async ({ process, fixture, server }) => {
+				const first = await process.request("first", "get_state");
+				expect(first.data?.thinkingLevel).toBe("high");
+				await prompt(process, "first-high");
+				expect(server.requests[0].body.reasoning).toMatchObject({ effort: "high" });
+				expect(await process.close()).toBe(0);
+				const reopened = startAgentRpc(executable, fixture, {
+					...PROVIDER_CONTRACT_HOST_OPTIONS,
+					extraArgs: ["--continue", "--thinking", "low"],
+				});
+				try {
+					expect((await reopened.request("again", "get_state")).data).toMatchObject({
+						sessionFile: first.data?.sessionFile,
+						messageCount: 2,
+						thinkingLevel: "low",
+					});
+					await prompt(reopened, "follow-low");
+					expect(server.requests).toHaveLength(2);
+					expect(server.requests[1].body.reasoning).toMatchObject({ effort: "low" });
+					expect(server.requests[1].rawBody).toContain("first-high");
+				} finally {
+					await reopened.close();
+				}
+			},
+			() => ({ kind: "events", events: textResponseEvents("ok") }),
+			() => ({ extraArgs: ["--thinking", "high"] }),
+		);
+	});
+
+	it("IM 非推理模型拒绝 high，不能静默切换为 off", async () => {
+		await runRuntimeScenario(
+			async ({ process, server }) => {
+				await expect(process.request("state", "get_state")).rejects.toThrow("Unsupported IM thinking level");
+				expect(await process.waitForExit()).toBe(1);
+				expect(server.requests).toHaveLength(0);
+			},
+			() => ({ kind: "events", events: textResponseEvents("unexpected") }),
+			() => ({ extraArgs: ["--thinking", "high"] }),
+			{ reasoning: false },
+		);
+	});
+
+	it("IM 非推理模型允许 off，且实际请求不携带推理档位", async () => {
+		await runRuntimeScenario(
+			async ({ process, server }) => {
+				expect((await process.request("state", "get_state")).data?.thinkingLevel).toBe("off");
+				await prompt(process, "plain");
+				expect(server.requests).toHaveLength(1);
+				expect(server.requests[0].body).not.toHaveProperty("reasoning");
+			},
+			() => ({ kind: "events", events: textResponseEvents("ok") }),
+			() => ({ extraArgs: ["--thinking", "off"] }),
+			{ reasoning: false },
+		);
+	});
 
 	it("preserves the IM-consumed streaming text contract", async () => {
 		const observation = await runRuntimeScenario(

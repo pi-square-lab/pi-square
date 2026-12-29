@@ -284,10 +284,42 @@ func TestTransport_NewWithoutCredentials(t *testing.T) {
 	}
 }
 
+func TestTransport_RequiresStableInboundIdentity(t *testing.T) {
+	tr, _, _ := newBoundTransport(t)
+	h := newCaptureHandler()
+	tr.quota.RecordSend("user")
+	for _, input := range []struct {
+		id, seq      int64
+		client, text string
+	}{
+		{0, 0, "", "first"}, {0, 0, "", "second"}, {0, 0, "  ", "blank"},
+		{0, 0, "wx-7", "ambiguous"}, {0, 0, "wx-seq-8", "ambiguous"}, {0, -1, "", "invalid"},
+		{7, 8, "client", "valid"}, {7, 8, "client", "valid"},
+		{0, 8, "client", "fallback"}, {0, 8, "", "sequence"},
+	} {
+		tr.dispatchInbound(t.Context(), &ilink.WeixinMessage{
+			FromUserID: "user", MessageID: input.id, ClientID: input.client, Seq: input.seq,
+			ContextToken: input.text,
+			ItemList:     []ilink.MessageItem{{Type: ilink.MessageItemTypeText, TextItem: &ilink.TextItem{Text: input.text}}},
+		}, h)
+		if len(h.snapshot()) == 0 && (tr.store.ContextToken("user") != "" || tr.quota.Remaining("user") != 9) {
+			t.Fatal("rejected message changed reply context or quota")
+		}
+	}
+	var ids []string
+	for _, msg := range h.snapshot() {
+		ids = append(ids, msg.MessageID)
+	}
+	if len(ids) != 4 || ids[0] != "wx-7" || ids[1] != ids[0] || ids[2] != "client" || ids[3] != "wx-seq-8" {
+		t.Fatalf("unexpected inbound identities: %q", ids)
+	}
+}
+
 func TestTransport_StartDispatchesInboundAndCapturesContextToken(t *testing.T) {
 	tr, fake, _ := newBoundTransport(t)
 
 	fake.queueUpdate(ilink.WeixinMessage{
+		MessageID:    1,
 		FromUserID:   "alice",
 		ContextToken: "ctx-alice-1",
 		ItemList: []ilink.MessageItem{{
@@ -341,6 +373,7 @@ func TestTransport_DropsNonTextAndEmptyFromUserID(t *testing.T) {
 			}},
 		},
 		ilink.WeixinMessage{
+			MessageID:  2,
 			FromUserID: "bob",
 			ItemList: []ilink.MessageItem{{
 				Type:      ilink.MessageItemTypeImage,
@@ -348,6 +381,7 @@ func TestTransport_DropsNonTextAndEmptyFromUserID(t *testing.T) {
 			}},
 		},
 		ilink.WeixinMessage{
+			MessageID:  3,
 			FromUserID: "carol",
 			ItemList: []ilink.MessageItem{{
 				Type:     ilink.MessageItemTypeText,
@@ -374,6 +408,7 @@ func TestTransport_DropsNonTextAndEmptyFromUserID(t *testing.T) {
 func TestTransport_VoiceWithSTTFallback(t *testing.T) {
 	tr, fake, _ := newBoundTransport(t)
 	fake.queueUpdate(ilink.WeixinMessage{
+		ClientID:   "voice-1",
 		FromUserID: "dave",
 		ItemList: []ilink.MessageItem{{
 			Type:      ilink.MessageItemTypeVoice,
@@ -395,6 +430,7 @@ func TestTransport_VoiceWithSTTFallback(t *testing.T) {
 func TestTransport_QuotedReplyFormatting(t *testing.T) {
 	tr, fake, _ := newBoundTransport(t)
 	fake.queueUpdate(ilink.WeixinMessage{
+		Seq:        5,
 		FromUserID: "eve",
 		ItemList: []ilink.MessageItem{{
 			Type:     ilink.MessageItemTypeText,
@@ -427,6 +463,7 @@ func TestTransport_SendMessageUsesContextTokenAndIncrementsQuota(t *testing.T) {
 
 	// Drive an inbound first so we capture a context_token.
 	fake.queueUpdate(ilink.WeixinMessage{
+		MessageID:    6,
 		FromUserID:   "frank",
 		ContextToken: "ctx-frank",
 		ItemList: []ilink.MessageItem{{
@@ -572,6 +609,7 @@ func TestTransport_CursorPersisted(t *testing.T) {
 	tr, fake, statePath := newBoundTransport(t)
 
 	fake.queueUpdate(ilink.WeixinMessage{
+		MessageID:  7,
 		FromUserID: "g",
 		ItemList: []ilink.MessageItem{{
 			Type:     ilink.MessageItemTypeText,

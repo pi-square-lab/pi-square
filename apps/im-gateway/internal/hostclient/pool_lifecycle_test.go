@@ -112,6 +112,30 @@ func TestPoolLateReleaseDoesNotCloseReplacement(t *testing.T) {
 	}
 }
 
+func TestIMPoolOnlyClosesAfterLastBorrower(t *testing.T) {
+	pool := NewIMProcessPool(newFakeClient(), 8)
+	borrow := func(path string) *Acquired {
+		a, err := pool.Acquire(t.Context(), "/cwd", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	first, second, other := borrow("/one"), borrow("/one"), borrow("/two")
+	first.Release()
+	if first.Session != second.Session || second.Session.(*fakeSession).closed.Load() || pool.Stats().InFlight != 2 {
+		t.Fatal("early release interrupted an active borrower")
+	}
+	second.Release()
+	if !second.Session.(*fakeSession).closed.Load() || other.Session.(*fakeSession).closed.Load() || pool.Stats().MaxSize != 8 {
+		t.Fatal("idle handoff changed another active session or pool capacity")
+	}
+	other.Release()
+	if !other.Session.(*fakeSession).closed.Load() || pool.Stats().Size != 0 {
+		t.Fatal("idle writer still held")
+	}
+}
+
 func TestPoolRetainsSlotUntilPhysicalClose(t *testing.T) {
 	c := &controlledClient{closing: make(chan struct{}), finish: make(chan struct{})}
 	pool := NewProcessPool(c, 1)
