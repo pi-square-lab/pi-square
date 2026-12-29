@@ -173,10 +173,13 @@ export function serveDurableWorker(
 	options: {
 		resolveScope?: ResolveScope;
 		sessionExtensions?: ResolveExtensions;
+		/** 仅由受信入口授权；远端请求不能开启账本。 */
+		ledger?: true;
 		createBackend(host: Peer, attachControl: (port: Accounting) => void, scope: Scope): RuntimeHostSessionBackend;
 		handlers?: DurableHandlers | ((scope: Scope) => DurableHandlers);
 	},
 ) {
+	const ledger = options.ledger === true ? true : undefined;
 	serve("worker", root, options.resolveScope, (scope, epoch, _, lease, pipe) => {
 		const extensions = options.sessionExtensions?.(Object.freeze(scope));
 		const base = { ...identity(scope, epoch, lease), role: "worker" as const };
@@ -206,6 +209,7 @@ export function serveDurableWorker(
 			},
 			(event) => control.signal.aborted || control.publish(event),
 			extensions,
+			ledger,
 		);
 		control = createDurablePeer({
 			...base,

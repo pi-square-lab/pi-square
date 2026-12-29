@@ -10,6 +10,7 @@ import { KERNEL_ERROR_CODES, KernelError, sessionBusyError } from "@tengen/runti
 import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
 import { captureExtensions, checked, type DurableSessionExtensions, internalStarter } from "./extensions.js";
+import { appendLedger, ledgerPorts } from "./ledger.js";
 import { dto, type Peer, prompt, type Scope, type SessionCommand, supportsHistoryTree, viewPages } from "./wire.js";
 
 function summaryResult({ summary, tokensBefore, details }: RuntimeContextSummaryResult) {
@@ -21,6 +22,7 @@ export function workerPorts(
 	backend: RuntimeHostSessionBackend,
 	publish: Peer["publish"],
 	declared?: DurableSessionExtensions,
+	ledger?: true,
 ) {
 	const extensions = captureExtensions(declared);
 	let assembly: RuntimeHostSessionAssembly | undefined;
@@ -34,7 +36,8 @@ export function workerPorts(
 	let previous: { position: number; body: ReturnType<typeof dto> }[] = [];
 	let discardedThrough = 0;
 	const edges = new Map<string, { position: number; body: ReturnType<typeof dto> }>();
-	let readView = viewPages();
+	let readView = viewPages(undefined, ledger);
+	let writing: ReturnType<typeof appendLedger> | undefined;
 	let preview: { id: string; document: Promise<ConversationDocument> } | undefined;
 	const waits = new Map<string, AbortController>();
 	function current() {
@@ -58,6 +61,7 @@ export function workerPorts(
 			(sessionPath && assembly.lifecycle.sessionPath !== sessionPath)
 		)
 			throw new Error("Worker binding mismatch");
+		if (ledger) ledgerPorts(scope, assembly);
 		if (extensions) {
 			const host = assembly.extensionHost;
 			if (!host || !extensions.endpoints.every(({ token }) => host.hasEndpoint(token)))
@@ -121,6 +125,7 @@ export function workerPorts(
 			await opening?.catch(() => undefined);
 			// 读取失败由原请求交付；不得在同一连接仍在读取时交锁。
 			if (preview) await Promise.allSettled([preview.document]);
+			if (writing) await Promise.allSettled([writing]);
 			await assembly?.lifecycle.dispose();
 			unsubscribe?.();
 			assembly = undefined;
@@ -135,6 +140,18 @@ export function workerPorts(
 	let mutating = false;
 	async function run(cmd: SessionCommand, ctx: DurableContext) {
 		const session = current();
+		if (cmd.kind === "appendMessage" || cmd.kind === "appendEntry") {
+			if (ledger !== true || !unsubscribe) throw new Error("Worker ledger unavailable");
+			if (writing) return { busy: true };
+			ctx.signal.throwIfAborted();
+			writing = appendLedger(scope, session, cmd);
+			try {
+				return await writing;
+			} finally {
+				writing = undefined;
+			}
+		}
+		if (ledger) throw new Error("Unsupported ledger command");
 		if (cmd.kind === "history") {
 			if (!supportsHistoryTree(session) || !session.conversationView) throw new Error("Worker history unavailable");
 			// 控制端视图可能滞后；最终提交仍由会话后端在同一事务内裁决。
@@ -246,6 +263,8 @@ export function workerPorts(
 				retired ||
 				input.sessionId !== scope.family ||
 				input.revision !== scope.revision ||
+				input.ledger !== ledger ||
+				(ledger && extensions) ||
 				input.extensions !== extensions?.digest
 			)
 				throw new Error("Worker binding rejected");
@@ -254,6 +273,7 @@ export function workerPorts(
 			return {
 				sessionId: current().lifecycle.sessionId,
 				position,
+				...(ledger && { ledger }),
 				...(extensions && { extensions: extensions.digest }),
 			};
 		},
@@ -374,6 +394,7 @@ export function workerPorts(
 			return { accepted: !!wait };
 		},
 		async control({ action, turnId }) {
+			if (ledger) throw new Error("Unsupported ledger control");
 			const turn = current().corePorts.turnControl;
 			if (action === "continue") await turn.continue();
 			else if (action === "stop") {

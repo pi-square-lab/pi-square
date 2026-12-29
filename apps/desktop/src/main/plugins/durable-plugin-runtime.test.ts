@@ -384,6 +384,79 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			await cleanup();
 		}
 	}, 30000);
+	it("冷换代后按当前项目重建设计开关，不重放旧创建、指令或版本提交", async () => {
+		const cwd = join(paths.root, "design-reopen");
+		const directory = join(paths.root, "design-reopen-sessions");
+		await Promise.all([mkdir(cwd), mkdir(directory)]);
+		const { model, calls } = await provider(
+			new Map<number, { name: string; input: Record<string, unknown> }>([
+				[1, { name: "tool_search", input: { query: "select:vetd_create" } }],
+				[2, { name: "vetd_create", input: { name: "cover", product: "poster" } }],
+				[4, { name: "tool_search", input: { query: "select:vetd_status" } }],
+			]),
+			new Map(),
+		);
+		const files = new Map<string, string>();
+		const commits: unknown[] = [];
+		const original = { text: "建立设计", messageId: "create-design" };
+		let path: string | undefined;
+		let written: [string, string][] = [];
+		for (const generation of [0, 1, 2]) {
+			if (generation === 2) files.clear();
+			// 每次使用新的 Vite 模块图，不能从插件模块的 presence 缓存复用上一代开关。
+			const preset = await preparePreset("tengen-ui-design");
+			try {
+				const cleanup = await preset.activate(designContext(files, commits));
+				const host = managedPluginProject(
+					"design-cold",
+					cwd,
+					directory,
+					model,
+					generation === 0,
+					(detail) => detail !== "runtime.projectDesignHistory",
+				);
+				try {
+					const { runtime, approvals } = host;
+					const selected = await runtime.selectManagedDesktopSession(cwd, path)!();
+					const { sessionId } = await runtime.createSession({
+						cwd,
+						sessionId: selected.id,
+						sessionPath: path,
+						executionMode: "sandbox",
+					});
+					path = runtime.getSessionPath(sessionId);
+					await runtime.prompt(sessionId, original);
+					if (generation === 0) {
+						expect(calls).toHaveLength(3);
+						expect(approvals).toContain("runtime.projectToolArguments");
+						written = [...files];
+						expect(written.some(([name]) => name.endsWith("design.json"))).toBe(true);
+					} else {
+						expect(approvals).toEqual([]);
+						expect(calls).toHaveLength(generation === 1 ? 3 : 5);
+						await runtime.prompt(sessionId, { text: "核对项目", messageId: `inspect-${generation}` });
+						const last = JSON.parse(calls.at(-1)!);
+						expect(last.tools.some((tool: { name: string }) => tool.name === "vetd_status")).toBe(
+							generation === 1,
+						);
+						const instructions = last.input.filter(
+							(item: { role?: string }) => item.role === "system" || item.role === "developer",
+						);
+						expect(JSON.stringify(instructions).includes("Core principles")).toBe(generation === 1);
+						expect(approvals).not.toContain("runtime.projectToolArguments");
+						expect([...files]).toEqual(generation === 1 ? written : []);
+					}
+					expect(commits).toEqual([]);
+				} finally {
+					host.retire();
+					await host.runtime.close();
+					await cleanup();
+				}
+			} finally {
+				await preset.close();
+			}
+		}
+	}, 60000);
 	it("设计原包的创建结果在同一 Turn 激活设计工具，Stop 用原始标题记录历史", async () => {
 		const commits: unknown[] = [];
 		const failures: unknown[] = [];

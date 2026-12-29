@@ -7,6 +7,7 @@ import {
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
 	readBoundDurablePendingOperations,
+	readDurableLedgerDocument,
 } from "@tengen/runtime-pi-durable/offline";
 import { z } from "zod";
 import { projectFamily } from "./project-family.js";
@@ -27,6 +28,7 @@ const query = z.strictObject({
 		.regex(/^[a-f0-9]{64}$/)
 		.optional(),
 	request: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal("ledger"), id: z.uuid(), path: text }),
 		z.strictObject({ kind: z.literal("reserved"), id: text }),
 		z.strictObject({ kind: z.literal("pending"), id: text, path: text }),
 		z.strictObject({
@@ -62,6 +64,24 @@ export async function run() {
 	const allowed = (id: string) => families.includes(id) || (!!project && !!projectFamily(project, id, codingDigest));
 	const signal = AbortSignal.timeout(30000);
 	switch (request.kind) {
+		case "ledger": {
+			if (
+				project ||
+				projectForks ||
+				codingDigest ||
+				families.length !== 1 ||
+				families[0] !== request.id ||
+				identity.agentId !== "team-coordination"
+			)
+				throw new Error("Untrusted ledger preview");
+			const document = await readDurableLedgerDocument(
+				{ ...identity, directory, sessionId: request.id, signal },
+				request.path,
+			);
+			signal.throwIfAborted();
+			parentPort.postMessage(document);
+			return;
+		}
 		case "reserved":
 			parentPort.postMessage(await isDurableFamilyReserved(directory, request.id));
 			return;

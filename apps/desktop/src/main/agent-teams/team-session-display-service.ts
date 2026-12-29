@@ -6,7 +6,9 @@ import type {
 	TeamWorkItem,
 } from "@tengen/agent-team";
 import type { ConversationDocument, RuntimeHost } from "@tengen/runtime-core";
+import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
 import type { DesktopTeamConversationDisplay } from "../../preload/api-types/team-conversation-display.js";
+import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { projectTeamConversationDisplay } from "./team-conversation-display.js";
 import { publicAssistantMessage } from "./team-public-message.js";
@@ -23,10 +25,12 @@ export class TeamSessionDisplayService {
 	constructor(
 		private readonly runtime: () => RuntimeHost,
 		private readonly collaborationStore: TeamCollaborationStore,
+		private readonly ledger?: ManagedTeamLedger,
 	) {}
 
 	snapshot(session: TeamSessionDocument, coordinationDocument?: ConversationDocument): TeamSessionSnapshot {
 		const coordination = session.coordinationRuntime;
+		this.ledger?.validate(session, coordination?.sessionPath ?? "");
 		if (!coordination) {
 			return {
 				session,
@@ -54,11 +58,14 @@ export class TeamSessionDisplayService {
 	async displayProjection(session: TeamSessionDocument): Promise<DesktopTeamConversationDisplay> {
 		const runtime = this.runtime();
 		const coordination = session.coordinationRuntime;
+		this.ledger?.validate(session, coordination?.sessionPath ?? "");
 		const collaboration = coordination
 			? runtime.getSessionPath(coordination.sessionId) === coordination.sessionPath
 				? this.collaborationStore.read(session)
 				: this.collaborationStore.readFromDocument(
-						await readTeamConversationDocument(coordination.sessionId, coordination.sessionPath),
+						this.ledger
+							? await this.ledger.preview(coordination.sessionId, coordination.sessionPath)
+							: await readTeamConversationDocument(coordination.sessionId, coordination.sessionPath),
 					)
 			: undefined;
 		const memberStates =
@@ -89,7 +96,9 @@ export class TeamSessionDisplayService {
 			readHistory: async (runtimeSessionId, sessionPath) =>
 				runtime.getSessionPath(runtimeSessionId) === sessionPath
 					? runtime.getFullHistory(runtimeSessionId)
-					: readTeamConversationHistory(runtimeSessionId, sessionPath),
+					: this.ledger
+						? projectConversationDocumentHistory(await this.ledger.readMember(sessionPath))
+						: readTeamConversationHistory(runtimeSessionId, sessionPath),
 			...(orderedMemberStates.length > 0
 				? {
 						runtimeStates: orderedMemberStates.map(({ memberId, runtimeSessionId, state }) => ({

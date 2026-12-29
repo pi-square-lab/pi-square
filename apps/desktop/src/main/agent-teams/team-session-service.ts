@@ -46,6 +46,7 @@ import { getSharedRuntime } from "../runtime.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { agentTeamExtensionHost } from "./agent-team-extension-host.js";
 import { agentTeamStore } from "./agent-team-store.js";
+import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import { type TeamCollaborationState, TeamCollaborationStore } from "./team-collaboration-store.js";
 import { agentTeamExternalConditionChanges } from "./team-external-condition-channel.js";
 import {
@@ -76,6 +77,7 @@ interface TeamSessionCreationOptions {
 }
 
 export interface AgentTeamSessionServiceOptions {
+	readonly ledger?: ManagedTeamLedger;
 	readonly runtime?: RuntimeHost;
 	readonly extensions?: AgentTeamExtensionRegistry;
 	readonly repository?: LegacyTeamSessionRepository;
@@ -113,6 +115,7 @@ export class AgentTeamSessionService {
 	private readonly autoTitleScheduledSessions = new Set<string>();
 	private readonly runningChangedListeners = new Set<TeamRunningChangedListener>();
 	private runtime: RuntimeHost | undefined;
+	private readonly ledger?: ManagedTeamLedger;
 	/** Known coordination paths let the bootstrap reader start restoration without blocking IPC. */
 	private readonly warmingSessions = new Map<string, Promise<unknown>>();
 	/** Per-member readiness lets the first addressed member proceed without waiting for siblings. */
@@ -134,7 +137,9 @@ export class AgentTeamSessionService {
 	private readonly memberAttemptRunner: TeamMemberAttemptRunner;
 
 	constructor(options: AgentTeamSessionServiceOptions = {}) {
-		this.runtime = options.runtime;
+		if (options.ledger && (options.runtime || options.repository)) throw new Error("Conflicting Team hosts");
+		this.ledger = options.ledger;
+		this.runtime = options.ledger?.runtime ?? options.runtime;
 		this.extensions = options.extensions ?? DEFAULT_AGENT_TEAM_EXTENSIONS;
 		this.repository = options.repository ?? legacyTeamSessionRepository;
 		this.readDocument =
@@ -157,7 +162,11 @@ export class AgentTeamSessionService {
 			runtime: () => this.getRuntime(),
 			...(this.ownershipCatalog ? { ownershipCatalog: this.ownershipCatalog } : {}),
 		});
-		this.displayService = new TeamSessionDisplayService(() => this.getRuntime(), this.collaborationStore);
+		this.displayService = new TeamSessionDisplayService(
+			() => this.getRuntime(),
+			this.collaborationStore,
+			this.ledger,
+		);
 		this.eventHub = new TeamSessionEventHub({
 			runtime: () => this.getRuntime(),
 			getSession: (sessionId) => this.sessionState.get(sessionId),
@@ -183,6 +192,8 @@ export class AgentTeamSessionService {
 					}
 				: undefined);
 		this.turnCoordinator = new TeamTurnCoordinator({
+			coordinationLedger: !!this.ledger,
+			recoverResult: (session, id) => this.publicationWorkflow.recoverResult(session, id),
 			runtime: () => this.getRuntime(),
 			extensions: this.extensions,
 			collaborationStore: this.collaborationStore,
@@ -197,6 +208,7 @@ export class AgentTeamSessionService {
 			publishSessionUpdated: (session) => this.publishSessionUpdated(session),
 		});
 		this.runtimeManager = new TeamRuntimeManager({
+			ledger: this.ledger,
 			runtime: () => this.getRuntime(),
 			createTeamToolRegistrations: (teamSessionId) => this.createTeamToolRegistrations(teamSessionId),
 			sessionState: this.sessionState,
@@ -237,7 +249,7 @@ export class AgentTeamSessionService {
 			publishSessionUpdated: (session) => this.publishSessionUpdated(session),
 		});
 		this.turnCoordinator.setAttemptRunner(this.memberAttemptRunner);
-		options.externalConditionChanges?.subscribe((change) => {
+		const unsubscribe = options.externalConditionChanges?.subscribe((change) => {
 			void this.notifyExternalConditionChanged(change).catch((error: unknown) => {
 				log.warn("Agent Team external-condition recovery failed", {
 					category: change.category,
@@ -246,6 +258,21 @@ export class AgentTeamSessionService {
 				});
 			});
 		});
+		const ledger = this.ledger;
+		if (ledger) {
+			ledger.check(ledger.sessionId);
+			ledger.signal.addEventListener(
+				"abort",
+				() => {
+					unsubscribe?.();
+					this.runningChangedListeners.clear();
+					this.turnCoordinator.retire(ledger.sessionId);
+					for (const member of Object.values(this.sessionState.get(ledger.sessionId)?.memberRuntime ?? {}))
+						this.eventHub.detach(member.sessionId);
+				},
+				{ once: true },
+			);
+		}
 	}
 
 	taskControls(sessionId: string): TeamTaskControlPort {
@@ -303,6 +330,7 @@ export class AgentTeamSessionService {
 	}
 
 	onRunningChanged(listener: TeamRunningChangedListener): () => void {
+		this.ledger?.signal.throwIfAborted();
 		this.runningChangedListeners.add(listener);
 		return () => this.runningChangedListeners.delete(listener);
 	}
@@ -321,16 +349,19 @@ export class AgentTeamSessionService {
 	}
 
 	async readSnapshot(id: string, coordinationSessionPath?: string): Promise<TeamSessionSnapshot> {
+		this.checkLedgerPath(id, coordinationSessionPath);
 		const cached = this.sessionState.get(id);
 		if (cached) return this.snapshot(cached);
 		const path = coordinationSessionPath ?? this.sessionState.coordinationPath(id);
 		if (!path) return this.snapshot(await this.read(id));
+		const document = this.ledger
+			? await this.ledger.preview(id, path)
+			: await readTeamConversationDocument(resolveTeamConversationSessionId(path), path);
+		const session = readTeamSessionStateFromDocument(id, document, !!this.ledger);
+		this.ledger?.validate(session, path);
 		this.sessionState.rememberCoordinationPath(id, path);
-		const conversationSessionId = resolveTeamConversationSessionId(path);
-		const document = await readTeamConversationDocument(conversationSessionId, path);
-		const session = readTeamSessionStateFromDocument(id, document);
 		const snapshot = this.snapshot(session, document);
-		this.startSessionWarming(id, path);
+		if (!this.ledger) this.startSessionWarming(id, path);
 		return snapshot;
 	}
 
@@ -348,7 +379,15 @@ export class AgentTeamSessionService {
 	}
 
 	subscribe(sessionId: string, handler: (event: DesktopTeamSessionStreamEvent) => void): TeamSessionSubscription {
-		const unsubscribe = this.eventHub.addSubscriber(sessionId, handler);
+		this.ledger?.check(sessionId);
+		const unsubscribe = this.eventHub.addSubscriber(
+			sessionId,
+			this.ledger
+				? (event) => {
+						if (!this.ledger?.signal.aborted) handler(event);
+					}
+				: handler,
+		);
 		const session = this.sessionState.get(sessionId);
 		if (!session) {
 			const path = this.sessionState.coordinationPath(sessionId);
@@ -359,7 +398,7 @@ export class AgentTeamSessionService {
 					void warming.then(
 						() => {
 							const current = this.sessionState.get(sessionId);
-							if (!current || !this.eventHub.hasSubscribers(sessionId)) return;
+							if (!current || this.ledger?.signal.aborted || !this.eventHub.hasSubscribers(sessionId)) return;
 							this.eventHub.attach(current);
 							this.publishSessionSnapshot(current);
 						},
@@ -405,16 +444,48 @@ export class AgentTeamSessionService {
 		});
 	}
 
+	private async creation(teamId: string, workspace: TeamSessionWorkspace, options: TeamSessionCreationOptions) {
+		const id = options.sessionId ?? this.ledger?.sessionId ?? crypto.randomUUID();
+		if (this.ledger) {
+			this.ledger.check(id);
+			if (
+				workspace.kind !== "project" ||
+				workspace.id !== this.ledger.workspaceId ||
+				workspace.cwd !== this.ledger.cwd ||
+				teamId !== this.ledger.teamId ||
+				(options.executionMode && options.executionMode !== "sandbox")
+			)
+				throw new Error("Unbound Team workspace");
+			return { id, executionMode: "sandbox" as const };
+		}
+		const executionMode = options.executionMode ?? (await readDesktopConfig()).defaultExecutionMode ?? "full-access";
+		return { id, executionMode };
+	}
+
 	async create(
 		team: AgentTeamDocument["teams"][number],
 		document: AgentTeamDocument,
 		workspace: TeamSessionWorkspace,
 		options: TeamSessionCreationOptions = {},
 	): Promise<TeamSessionDocument> {
+		if (this.ledger) {
+			// 先登记可恢复的准备态，成员失败后仍按原路径重试，绝不重建同 ID 的族。
+			const record = await this.createInitialRecord(team, document, workspace, options, false);
+			await this.warmup(record.id, team, document);
+			const ready = this.sessionState.get(record.id);
+			if (ready?.runtimeStatus !== "ready") throw new Error("Team member preparation failed");
+			this.observations(ready)?.publishLifecycle({
+				teamId: team.id,
+				coordinationConversationId: record.id,
+				phase: "create",
+				teamRevision: team.revision,
+				memberCount: team.members.length,
+			});
+			return ready;
+		}
 		const { cwd } = workspace;
-		const id = options.sessionId ?? crypto.randomUUID();
+		const { id, executionMode } = await this.creation(team.id, workspace, options);
 		const now = Date.now();
-		const executionMode = options.executionMode ?? (await readDesktopConfig()).defaultExecutionMode ?? "full-access";
 		const memberRuntime: Record<string, TeamSessionDocument["memberRuntime"][string]> = {};
 		let coordinationRuntime: TeamSessionDocument["coordinationRuntime"];
 
@@ -509,11 +580,20 @@ export class AgentTeamSessionService {
 		workspace: TeamSessionWorkspace,
 		options: TeamSessionCreationOptions = {},
 	): Promise<TeamSessionDocument> {
+		return this.createInitialRecord(team, document, workspace, options, true);
+	}
+
+	private async createInitialRecord(
+		team: TeamDefinition,
+		document: AgentTeamDocument,
+		workspace: TeamSessionWorkspace,
+		options: TeamSessionCreationOptions,
+		startLeader: boolean,
+	) {
 		const startedAt = Date.now();
 		const { cwd } = workspace;
-		const id = options.sessionId ?? crypto.randomUUID();
+		const { id, executionMode } = await this.creation(team.id, workspace, options);
 		const now = Date.now();
-		const executionMode = options.executionMode ?? (await readDesktopConfig()).defaultExecutionMode ?? "full-access";
 		await assertSandboxAvailableForMode(executionMode, async () => executionMode);
 		const coordinationRuntime = await this.runtimeManager.createCoordinationRuntime(
 			cwd,
@@ -551,7 +631,7 @@ export class AgentTeamSessionService {
 			await this.persist(session);
 			const recordReadyMs = Date.now() - startedAt;
 			this.sessionState.set(session);
-			this.startLeaderWarmup(id, team, document);
+			if (startLeader) this.startLeaderWarmup(id, team, document);
 			log.info("team session record created", {
 				teamId: team.id,
 				teamSessionId: id,
@@ -574,6 +654,8 @@ export class AgentTeamSessionService {
 		team: AgentTeamDocument["teams"][number],
 		document: AgentTeamDocument,
 	): Promise<void> {
+		this.ledger?.check(sessionId);
+		if (this.ledger && team.id !== this.ledger.teamId) throw new Error("Team binding changed");
 		const existing = this.warmingSessions.get(`runtime:${sessionId}`);
 		if (existing) {
 			await existing;
@@ -754,11 +836,16 @@ export class AgentTeamSessionService {
 	}
 
 	async listSessions(teamId: string): Promise<readonly TeamSessionListItem[]> {
-		if (!this.ownershipCatalog) return [];
-		await ensureLegacyAgentTeamOwnershipCatalog(this.repository, this.ownershipCatalog);
+		if (!this.ownershipCatalog || (this.ledger && this.ledger.teamId !== teamId)) return [];
+		if (this.ledger) this.ledger.check(this.ledger.sessionId);
+		else await ensureLegacyAgentTeamOwnershipCatalog(this.repository, this.ownershipCatalog);
 		const records = await this.ownershipCatalog.listByTeam(teamId);
 		return records
-			.filter((record) => record.owner.role === "coordination")
+			.filter(
+				(record) =>
+					record.owner.role === "coordination" &&
+					(!this.ledger || record.owner.teamSessionId === this.ledger.sessionId),
+			)
 			.map((record) => ({
 				id: record.owner.teamSessionId,
 				coordinationSessionPath: record.sessionPath,
@@ -787,6 +874,7 @@ export class AgentTeamSessionService {
 	}
 
 	async setExecutionMode(id: string, mode: SessionExecutionMode): Promise<TeamSessionDocument> {
+		if (this.ledger && mode !== "sandbox") throw new Error("Team ledger requires sandbox");
 		await assertSandboxAvailableForMode(mode, async () => mode);
 		return this.coordinate(id, async (session) => {
 			if (session.executionMode === mode) return session;
@@ -807,8 +895,18 @@ export class AgentTeamSessionService {
 		});
 	}
 
+	private checkLedgerPath(id: string, path?: string) {
+		if (!this.ledger) return;
+		this.ledger.check(id);
+		const known = this.coordinationSessionPath(id);
+		if (path !== undefined && (!path.trim() || path !== path.trim() || (known && known !== path)))
+			throw new Error("Team ledger path changed");
+	}
+
 	async read(id: string, coordinationSessionPath?: string): Promise<TeamSessionDocument> {
-		if (coordinationSessionPath) this.sessionState.rememberCoordinationPath(id, coordinationSessionPath);
+		this.checkLedgerPath(id, coordinationSessionPath);
+		if (coordinationSessionPath && !this.ledger)
+			this.sessionState.rememberCoordinationPath(id, coordinationSessionPath);
 		return this.sessionState.coordinate(
 			id,
 			() => this.readInternal(id, coordinationSessionPath ?? this.sessionState.coordinationPath(id)),
@@ -820,6 +918,7 @@ export class AgentTeamSessionService {
 	}
 
 	private async readInternal(id: string, coordinationSessionPath?: string): Promise<TeamSessionDocument> {
+		this.checkLedgerPath(id, coordinationSessionPath);
 		const cached = this.sessionState.get(id);
 		if (cached) {
 			const reconciled = await this.reconcileTeamRoster(cached, await this.readDocument());
@@ -827,6 +926,7 @@ export class AgentTeamSessionService {
 		}
 
 		try {
+			if (this.ledger && !coordinationSessionPath) throw new Error("Team ledger path required");
 			const persisted = coordinationSessionPath
 				? await this.readConversationSessionState(id, coordinationSessionPath)
 				: await this.repository.read(id);
@@ -850,7 +950,7 @@ export class AgentTeamSessionService {
 			const coordinated = await this.migrateLoadedSession(
 				await this.runtimeManager.ensureCoordinationRuntime(restored),
 			);
-			if (coordinated.coordinationRuntime && coordinated.executionMode) {
+			if (!this.ledger && coordinated.coordinationRuntime && coordinated.executionMode) {
 				await this.getRuntime().setExecutionMode(
 					coordinated.coordinationRuntime.sessionId,
 					coordinated.executionMode,
@@ -862,6 +962,15 @@ export class AgentTeamSessionService {
 			await this.recoverRestoredSession(reconciled);
 			return this.sessionState.get(id) ?? reconciled;
 		} catch (error) {
+			// 账本的独占宿主可能已打开写者和部分成员。不能让下次读取绕过失败的恢复阶段。
+			if (this.ledger?.runtime.getSessionPath(id)) {
+				this.sessionState.remove(id);
+				try {
+					await this.ledger.runtime.close();
+				} catch (cleanup) {
+					throw new AggregateError([error, cleanup], "Team ledger recovery and release failed");
+				}
+			}
 			log.error("failed to load team session", { teamSessionId: id, error: errorMessage(error) });
 			throw new Error(`Team session could not be loaded: ${id}`, { cause: error });
 		}
@@ -869,27 +978,20 @@ export class AgentTeamSessionService {
 
 	private async readConversationSessionState(id: string, sessionPath: string): Promise<TeamSessionDocument> {
 		const coordination = await this.runtimeManager.createCoordinationRuntime(
-			process.cwd(),
+			this.ledger?.cwd ?? process.cwd(),
 			sessionPath,
 			id,
-			"full-access",
+			this.ledger ? "sandbox" : "full-access",
 		);
 		const document = this.getRuntime().readSessionDocument(coordination.sessionId);
-		for (let index = document.entries.length - 1; index >= 0; index -= 1) {
-			const entry = document.entries[index];
-			if (entry?.type !== "custom" || entry.customType !== "agent-team.session-state.v1") continue;
-			if (!isTeamSessionStateRecord(entry.data)) continue;
-			const session = parseTeamSessionDocument(entry.data.session);
-			if (session.id !== id) throw new Error("Team coordination Conversation belongs to another session");
-			if (
-				session.coordinationRuntime?.sessionId !== coordination.sessionId ||
-				session.coordinationRuntime.sessionPath !== coordination.sessionPath
-			) {
-				throw new Error("Team coordination Conversation binding changed");
-			}
-			return session;
-		}
-		throw new Error(`Team session state is missing from coordination Conversation: ${id}`);
+		const session = readTeamSessionStateFromDocument(id, document, !!this.ledger);
+		if (
+			session.coordinationRuntime?.sessionId !== coordination.sessionId ||
+			session.coordinationRuntime.sessionPath !== coordination.sessionPath
+		)
+			throw new Error("Team coordination Conversation binding changed");
+		this.ledger?.validate(session, sessionPath);
+		return session;
 	}
 
 	private async migrateLoadedSession(session: TeamSessionDocument): Promise<TeamSessionDocument> {
@@ -995,8 +1097,12 @@ export class AgentTeamSessionService {
 			requestId: input.requestId,
 			leaderReadyMs: Date.now() - startedAt,
 		});
-		this.scheduleAutoTitle(this.sessionState.get(sessionId) ?? session, input);
-		return this.turnCoordinator.send(sessionId, input);
+		if (!this.ledger) this.scheduleAutoTitle(this.sessionState.get(sessionId) ?? session, input);
+		this.ledger?.check(sessionId);
+		const result = await this.turnCoordinator.send(sessionId, input);
+		// 用户停止是正常终态，授权失效不能向调用方报告发送成功。
+		this.ledger?.check(sessionId);
+		return result;
 	}
 
 	private scheduleAutoTitle(session: TeamSessionDocument, input: SendTeamMessageInput): void {
@@ -1126,6 +1232,7 @@ export class AgentTeamSessionService {
 		reference: TeamSessionReference | { readonly id: string; readonly coordinationSessionPath?: string } | string,
 		mode?: "workspace-removal",
 	): Promise<void> {
+		if (this.ledger) throw new Error("Team ledger deletion is unavailable");
 		const sessionReference = teamSessionReferenceParts(reference);
 		const session = await this.read(sessionReference.id, sessionReference.coordinationSessionPath);
 		if (mode === "workspace-removal") {
@@ -1273,11 +1380,18 @@ function isTeamSessionStateRecord(value: unknown): value is TeamSessionStateReco
 	);
 }
 
-function readTeamSessionStateFromDocument(id: string, document: ConversationDocument): TeamSessionDocument {
+function readTeamSessionStateFromDocument(
+	id: string,
+	document: ConversationDocument,
+	strict = false,
+): TeamSessionDocument {
 	for (let index = document.entries.length - 1; index >= 0; index -= 1) {
 		const entry = document.entries[index];
 		if (entry?.type !== "custom" || entry.customType !== "agent-team.session-state.v1") continue;
-		if (!isTeamSessionStateRecord(entry.data)) continue;
+		if (!isTeamSessionStateRecord(entry.data)) {
+			if (strict) throw new Error("Invalid Team ledger state");
+			continue;
+		}
 		const session = parseTeamSessionDocument(entry.data.session);
 		if (session.id !== id) throw new Error("Team coordination Conversation belongs to another session");
 		return session;

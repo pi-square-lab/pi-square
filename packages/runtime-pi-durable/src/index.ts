@@ -7,6 +7,7 @@ export {
 	manualChildTool,
 	manualTeamTool,
 } from "./children/manual.js";
+export { createDurableLedgerBackend } from "./ledger/backend.js";
 export * from "./offline.js";
 export type { DurableOperations } from "./operation.js";
 export type { DurableAssembly, DurableBackendOptions, DurableHostBinding } from "./ports.js";

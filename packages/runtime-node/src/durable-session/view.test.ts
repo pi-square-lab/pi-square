@@ -4,13 +4,14 @@ import {
 	createRuntimeSessionExtensionHost,
 	type SessionEvent,
 } from "@tengen/runtime-core";
+import { applyConversationDocumentCommand } from "@tengen/runtime-core/conversation";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
 	SessionExtensionComposition,
 	sessionExtensionObservation,
 } from "@tengen/runtime-core/session-extensions";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import { createDurableLoopback, createDurablePeer, type DurableHandlers } from "../durable-protocol/index.js";
 import { remotePorts } from "./control.js";
 import type { DurableSessionExtensions } from "./extensions.js";
@@ -43,6 +44,8 @@ async function connect(
 	handlers: DurableHandlers,
 	declared?: DurableSessionExtensions,
 	canPreview?: (id: string, root: string) => boolean,
+	ledger?: true,
+	dropReceipt = false,
 ) {
 	const [a, b] = createDurableLoopback();
 	const control = createDurablePeer({
@@ -53,8 +56,20 @@ async function connect(
 		onEvent: (event) => ports.onEvent(event),
 		onGap: () => ports.onGap(),
 	});
-	const ports = remotePorts(scope, control, () => true, true, declared, canPreview);
-	const worker = createDurablePeer({ ...scope, role: "worker", peer: "control", transport: b, handlers });
+	const ports = remotePorts(scope, control, () => true, true, declared, canPreview, ledger);
+	const worker = createDurablePeer({
+		...scope,
+		role: "worker",
+		peer: "control",
+		transport: {
+			...b,
+			send(data) {
+				if (dropReceipt && JSON.parse(data).result?.value?.entryId) return;
+				b.send(data);
+			},
+		},
+		handlers,
+	});
 	onTestFinished(() => {
 		control.close();
 		worker.close();
@@ -62,6 +77,217 @@ async function connect(
 	await control.connect();
 	return { ports, control, session: await ports.backend.createAssembly(request) };
 }
+
+const input = {
+	kind: "user",
+	id: "input",
+	turnId: "turn",
+	timestamp: 1,
+	author: { kind: "user", id: "owner" },
+	message: { role: "user", timestamp: 1, content: "内容" },
+} as const;
+const metadata = { kind: "appendEntry", revision: 0, customType: "marker" } as const;
+
+async function ledgerFixture(
+	options: {
+		mode?: "normal" | "controlOnly" | "workerOnly" | "queued";
+		owner?: string;
+		beforeWrite?: () => Promise<void>;
+		reply?: "lost" | "forged";
+	} = {},
+) {
+	const { session: source } = await fixture(false, [message(0)]);
+	let document = createEmptyConversationDocument({
+		sessionId: "s",
+		createdAt: 1,
+		cwd: "cwd",
+		agentId: options.owner ?? "a",
+	});
+	const { mode } = options;
+	const { handlers, release } = workerPorts(
+		scope,
+		{
+			async createAssembly() {
+				return {
+					...source,
+					queueController: mode === "normal" || mode === "queued" ? source.queueController : undefined,
+					conversationView: { readDocument: () => document },
+					conversationController: {
+						async appendMessage(record) {
+							document = applyConversationDocumentCommand(document, { type: "message.append", record }).document;
+							return { entryId: record.id };
+						},
+					},
+					metadataController: {
+						...source.metadataController!,
+						async appendEntry(customType, data) {
+							await options.beforeWrite?.();
+							document = applyConversationDocumentCommand(document, {
+								type: "custom.append",
+								entryId: `meta-${document.revision}`,
+								timestamp: new Date(2).toISOString(),
+								customType,
+								data,
+							}).document;
+						},
+					},
+				};
+			},
+		},
+		() => true,
+		undefined,
+		mode === "normal" || mode === "controlOnly" ? undefined : true,
+	);
+	onTestFinished(release);
+	const linked = await connect(
+		{
+			...handlers,
+			async "session.command"(cmd, ctx) {
+				if (options.reply === "forged") return { value: { entryId: "input" } };
+				return handlers["session.command"]!(cmd, ctx);
+			},
+		},
+		undefined,
+		undefined,
+		mode === "normal" || mode === "workerOnly" ? undefined : true,
+		options.reply === "lost",
+	);
+	return { ...linked, stored: () => document, read: () => linked.session.conversationView!.readDocument() };
+}
+
+it("双端授权的无模型账本连续写消息和元数据，回执前更新文档；相同消息幂等，撤权后不再可写", async () => {
+	const { session, control, stored, read } = await ledgerFixture();
+	expect(session.queueController).toBeUndefined();
+	expect(session.modelView.readAvailableModels()).toEqual([]);
+	await expect(session.corePorts.turnControl.prompt({ text: "no" })).rejects.toThrow();
+	await expect(
+		control.request("session.command", { kind: "prompt", mode: "prompt", input: { text: "no" } }),
+	).rejects.toMatchObject({ source: "worker" });
+	const writer = session.conversationController!;
+	await expect(writer.appendMessage(input)).resolves.toEqual({ entryId: input.id });
+	expect(read()).toMatchObject({
+		revision: 1,
+		entries: [{ id: input.id, author: input.author, message: input.message }],
+	});
+	await session.metadataController!.appendEntry("marker", { text: "记录" });
+	expect(read()).toMatchObject({ revision: 2, activeLeafId: "meta-1" });
+	expect(read().entries.at(-1)).toMatchObject({ parentId: "input", customType: "marker", data: { text: "记录" } });
+	await writer.appendMessage(input);
+	expect(read().revision).toBe(2);
+	await expect(writer.appendMessage({ ...input, turnId: "other" })).rejects.toThrow();
+	await session.metadataController!.appendEntry("empty");
+	expect(read().revision).toBe(3);
+	await session.lifecycle.dispose();
+	await expect(writer.appendMessage({ ...input, id: "new" })).rejects.toThrow();
+	expect(stored().entries).toHaveLength(3);
+});
+
+it("无模型账本保留外部署名的成员回复，不把参与者和绑定 Agent 混为一谈", async () => {
+	const { session, read } = await ledgerFixture();
+	const author = { kind: "agent", id: "member", agentId: "profile" } as const;
+	const counts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+	await session.conversationController!.appendMessage({
+		...input,
+		id: "reply",
+		kind: "agent",
+		author,
+		message: {
+			role: "assistant",
+			api: "openai-completions",
+			provider: "openai",
+			model: "external",
+			timestamp: 1,
+			stopReason: "stop",
+			content: [{ type: "text", text: "已处理" }],
+			usage: { ...counts, totalTokens: 0, cost: { ...counts, total: 0 } },
+		},
+	});
+	expect(read().entries).toMatchObject([{ id: "reply", author, message: { content: [{ text: "已处理" }] } }]);
+	expect(session.modelView.readCurrentModel()).toBeUndefined();
+});
+
+it("普通 Worker 即使本地有两种写端口也拒绝伪造追加命令", async () => {
+	const { session, control, stored } = await ledgerFixture({ mode: "normal" });
+	expect(session.conversationController).toBeUndefined();
+	expect(() => session.metadataController!.appendEntry("marker")).toThrow();
+	for (const cmd of [metadata, { kind: "appendMessage", record: input, revision: 0 } as const]) {
+		await expect(control.request("session.command", cmd)).rejects.toMatchObject({ source: "worker", code: "failed" });
+	}
+	expect(stored().entries).toEqual([]);
+});
+
+it("拒绝单边授权、带队列的后端及工作区内错误身份", async () => {
+	for (const mode of ["controlOnly", "workerOnly", "queued"] as const) {
+		await expect(ledgerFixture({ mode })).rejects.toMatchObject({ source: "worker" });
+	}
+	await expect(ledgerFixture({ owner: "foreign" })).rejects.toMatchObject({ source: "worker" });
+});
+
+it("账本命令拒绝越权字段、错误作者或正文结构和超出 S4 单帧限制的请求", async () => {
+	const { control, stored } = await ledgerFixture();
+	const cmd = { kind: "appendMessage", revision: 0, record: input } as const;
+	for (const invalid of [
+		{ ...metadata, sessionId: "other" },
+		{ ...metadata, data: "文".repeat(50000) },
+		{ ...cmd, record: { ...input, author: { kind: "agent", id: "a" } } },
+		{ ...cmd, record: { ...input, message: { ...input.message, content: [{ type: "text", text: 1 }] } } },
+		{ ...cmd, record: { ...input, message: { ...input.message, content: "文".repeat(50000) } } },
+	])
+		await expect(control.request("session.command", invalid)).rejects.toMatchObject({ code: "invalid" });
+	expect(stored().entries).toEqual([]);
+});
+
+it("拒绝控制端及 Worker 并发写；陈旧命令只刷新而不自动补发", async () => {
+	let start!: () => void;
+	let resume!: () => void;
+	const started = new Promise<void>((resolve) => {
+		start = resolve;
+	});
+	const pending = new Promise<void>((resolve) => {
+		resume = resolve;
+	});
+	const { session, control, read } = await ledgerFixture({
+		beforeWrite: () => {
+			start();
+			return pending;
+		},
+	});
+	const write = session.metadataController!.appendEntry("first");
+	await started;
+	try {
+		await expect(session.conversationController!.appendMessage(input)).rejects.toMatchObject({
+			code: "session_busy",
+		});
+		await expect(control.request("session.command", metadata)).resolves.toEqual({ value: { busy: true } });
+	} finally {
+		resume();
+	}
+	await write;
+	await control.request("session.command", { ...metadata, revision: 1 });
+	await expect(session.metadataController!.appendEntry("stale")).rejects.toMatchObject({ code: "session_busy" });
+	expect(read().entries.map((e) => e.id)).toEqual(["meta-0", "meta-1"]);
+});
+
+it("元数据已提交但回执丢失时刷新可见文档，保留超时且绝不重试", async () => {
+	const lost = await ledgerFixture({ reply: "lost" });
+	vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
+	const failed = expect(lost.session.metadataController!.appendEntry("once")).rejects.toMatchObject({
+		code: "expired",
+	});
+	await vi.advanceTimersByTimeAsync(31000);
+	await failed;
+	expect(lost.read().entries).toMatchObject([{ type: "custom", customType: "once" }]);
+	expect(lost.stored().revision).toBe(1);
+});
+
+it("控制端不接受缺少文档证据的伪造消息回执", async () => {
+	const forged = await ledgerFixture({ reply: "forged" });
+	await expect(forged.session.conversationController!.appendMessage(input)).rejects.toThrow(/ledger/);
+	expect(forged.stored().entries).toEqual([]);
+});
 
 const endpoint = defineSessionExtensionEndpoint<string, string>("sample", "echo");
 const changed = defineSessionExtensionObservation<string | null>("sample", "changed");

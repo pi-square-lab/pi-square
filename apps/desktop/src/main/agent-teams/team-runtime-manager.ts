@@ -13,15 +13,20 @@ import {
 	teamMemberAssignmentFingerprint,
 	teamRosterFingerprint,
 } from "@tengen/agent-team";
+import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
 import type {
 	CodingAgentPinnedModelContextBinder,
 	CodingAgentRuntimeToolRegistration,
 } from "@tengen/coding-agent/runtime";
 import type { RuntimeHost, SessionExecutionMode } from "@tengen/runtime-core";
-import { resolveDesktopSessionConfig } from "../conversations/resolve-session-config.js";
+import {
+	type DesktopCodingAgentSessionConfig,
+	resolveDesktopSessionConfig,
+} from "../conversations/resolve-session-config.js";
 import { getAppLogger } from "../logger.js";
 import { toAgentConfigurationOverrides } from "./agent-ability-overrides.js";
 import { pinnedAbilityContext, resolveAgentBlueprint } from "./agent-blueprint-registry.js";
+import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { restoreTeamMemberPinnedContext } from "./team-member-context.js";
 import { type AvailableModelDescriptor, buildLeaderModelControlByParticipantId } from "./team-member-model-policy.js";
@@ -40,6 +45,7 @@ export interface TeamMemberPromptContext {
 }
 
 export interface TeamRuntimeManagerOptions {
+	readonly ledger?: ManagedTeamLedger;
 	readonly runtime: () => RuntimeHost;
 	readonly createTeamToolRegistrations: (teamSessionId: string) => readonly CodingAgentRuntimeToolRegistration[];
 	readonly sessionState: TeamSessionStateRepository;
@@ -91,22 +97,18 @@ export class TeamRuntimeManager {
 			systemPrompt,
 			member.assignment?.instructions,
 		);
-		const resolved = await resolveDesktopSessionConfig(
-			{
-				cwd,
-				executionMode,
-				automaticRetry: false,
-				...promptContext,
-				agentConfiguration: {
-					template: null,
-					overrides: toAgentConfigurationOverrides(profile.abilities, pinnedAbilityContext(blueprint)),
-				},
-				sessionRuntimeTools: this.options.createTeamToolRegistrations(teamSessionId),
+		const config = await this.memberConfig({
+			cwd,
+			executionMode,
+			automaticRetry: false,
+			...promptContext,
+			agentConfiguration: {
+				template: null,
+				overrides: toAgentConfigurationOverrides(profile.abilities, pinnedAbilityContext(blueprint)),
 			},
-			"other",
-			"interactive",
-		);
-		const created = await this.options.runtime().createSession(resolved.config);
+			sessionRuntimeTools: this.options.createTeamToolRegistrations(teamSessionId),
+		});
+		const created = await this.options.runtime().createSession(config);
 		this.applyDefaultTeamToolPolicy(created.sessionId);
 		const sessionPath = this.options.runtime().getSessionPath(created.sessionId);
 		if (!sessionPath) throw new Error("Runtime did not expose team member session path");
@@ -130,6 +132,11 @@ export class TeamRuntimeManager {
 		sessionId?: string,
 		executionMode: SessionExecutionMode = "full-access",
 	): Promise<NonNullable<TeamSessionDocument["coordinationRuntime"]>> {
+		if (this.options.ledger) {
+			if (!sessionId || cwd !== this.options.ledger.cwd || executionMode !== "sandbox")
+				throw new Error("Invalid Team ledger request");
+			return this.options.ledger.open(sessionId, sessionPath);
+		}
 		const resolved = await resolveDesktopSessionConfig(
 			{
 				cwd,
@@ -320,6 +327,44 @@ export class TeamRuntimeManager {
 		return member;
 	}
 
+	private async memberConfig(config: DesktopCodingAgentSessionConfig) {
+		const ledger = this.options.ledger;
+		if (!ledger) return (await resolveDesktopSessionConfig(config, "other", "interactive")).config;
+		// 普通配置会按历史头重定向并登记系统文件授权。隔离宿主只认本次绑定，历史不签发权限。
+		ledger.check(ledger.sessionId);
+		const {
+			cwd,
+			sessionPath,
+			executionMode,
+			automaticRetry,
+			systemPromptCachePrefixAddon,
+			systemPromptVolatileAddon,
+			bindPinnedModelContext,
+			promptCacheKey,
+			agentConfiguration,
+			sessionRuntimeTools,
+		} = config;
+		if (cwd !== ledger.cwd || executionMode !== "sandbox") throw new Error("Invalid Team member scope");
+		if (sessionPath) await ledger.readMember(sessionPath);
+		return {
+			cwd,
+			sessionPath,
+			executionMode,
+			agent: createCodingAgentRuntimeSessionSelection({
+				scenario: "project",
+				includeAgentSkills: false,
+				enableBackgroundTasks: false,
+				automaticRetry,
+				systemPromptCachePrefixAddon,
+				systemPromptVolatileAddon,
+				bindPinnedModelContext,
+				promptCacheKey,
+				agentConfiguration,
+				sessionRuntimeTools,
+			}),
+		};
+	}
+
 	private async resolveMemberSessionConfig(
 		session: TeamSessionDocument,
 		document: AgentTeamDocument,
@@ -336,30 +381,24 @@ export class TeamRuntimeManager {
 		const systemPrompt = profile.systemPrompt ?? blueprint?.systemPrompt;
 		if (!systemPrompt) throw new Error(`Agent profile has no system prompt: ${profile.id}`);
 		const roster = rosterOverride ?? (await this.buildRosterForMember(document, team, memberId, session));
-		return (
-			await resolveDesktopSessionConfig(
-				{
-					cwd: session.cwd,
-					executionMode,
-					sessionPath,
-					automaticRetry: false,
-					...this.createMemberPromptContext(
-						session.id,
-						memberId,
-						roster,
-						systemPrompt,
-						member?.assignment?.instructions,
-					),
-					agentConfiguration: {
-						template: null,
-						overrides: toAgentConfigurationOverrides(profile.abilities, pinnedAbilityContext(blueprint)),
-					},
-					sessionRuntimeTools: runtimeTools,
-				},
-				"other",
-				"interactive",
-			)
-		).config;
+		return this.memberConfig({
+			cwd: session.cwd,
+			executionMode,
+			sessionPath,
+			automaticRetry: false,
+			...this.createMemberPromptContext(
+				session.id,
+				memberId,
+				roster,
+				systemPrompt,
+				member?.assignment?.instructions,
+			),
+			agentConfiguration: {
+				template: null,
+				overrides: toAgentConfigurationOverrides(profile.abilities, pinnedAbilityContext(blueprint)),
+			},
+			sessionRuntimeTools: runtimeTools,
+		});
 	}
 
 	private createMemberPromptContext(

@@ -149,6 +149,10 @@ Host 按原物理库首次开通标记存储操作状态，不保存输出。只
 
 仅供受信 Desktop 交互宿主。`toolHooks` 选择 `create_project_file` 或 `read_project_file`，并为 `PreToolUse`、`PostToolUse`、`PostToolUseFailure` 中至少一项预选同步 Node 程序。一个族绑定一个目标；不从项目或模型读取命令，禁止与批次、自动化及单次探针混用。程序不得包含秘密。审批发生在改参和重验后，不能改文件目标。拒绝或明确失败不变成成功，后置拦截不回滚文件。仅按原事件语义交付可公开的短反馈，不支持 `additionalContext`，含此字段的有效附加上下文会阻止结果交付。`continue:false` 结束当前轮次，已经派发且结果不明的外部操作不自动重试。见[工具调用与文件效果](../../docs/adr/durable-turn-authorization.md#工具调用与文件效果)。
 
+### Desktop 协调账本
+
+`ledger` 是私有监督入口，不是用户命令或 npm bin。两种角色经匿名管道接收一次绑定，Host 不提供模型、工具或物理操作；只有 Worker 获得专用账本目录。`durable-directory` 的 `ledger` 请求只接受单族、精确路径和 `team-coordination` 身份，关闭静止副本后交付文档。普通项目目录、授权、历史和默认路由不变。
+
 ### Desktop 专属 Batch 与目录线程
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。

@@ -107,7 +107,18 @@ export class TeamTaskControlService {
 	 * pending wake, then settles the durable work items so a restart cannot resume them.
 	 */
 	async stopTeam(session: TeamSessionDocument): Promise<void> {
-		const teamSessionId = session.id;
+		this.retire(session.id);
+		try {
+			await this.store.cancelForTeamStop(session);
+		} catch (error) {
+			log.warn("Team work items could not be cancelled on stop", {
+				teamSessionId: session.id,
+				errorName: error instanceof Error ? error.name : "UnknownError",
+			});
+		}
+	}
+
+	retire(teamSessionId: string): void {
 		for (const execution of this.executions.values()) {
 			if (execution.teamSessionId === teamSessionId) execution.controller.abort();
 		}
@@ -118,14 +129,6 @@ export class TeamTaskControlService {
 		}
 		for (const [key, pending] of this.pendingExternalChanges) {
 			if (pending.teamSessionId === teamSessionId) this.pendingExternalChanges.delete(key);
-		}
-		try {
-			await this.store.cancelForTeamStop(session);
-		} catch (error) {
-			log.warn("Team work items could not be cancelled on stop", {
-				teamSessionId,
-				errorName: error instanceof Error ? error.name : "UnknownError",
-			});
 		}
 	}
 

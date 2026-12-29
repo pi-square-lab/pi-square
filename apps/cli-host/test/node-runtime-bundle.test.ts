@@ -195,6 +195,19 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 		60_000,
 	);
 
+	it("账本入口拒绝未获监督器授权的直接启动", async () => {
+		const entry = join(root, "ledger.mjs");
+		const result = await runProcess(
+			process.execPath,
+			[compileScriptPath, "--entry", "ledger", "--outfile", entry],
+			root,
+		);
+		expect(result.code, result.stderr).toBe(0);
+		const refused = await runProcess(process.execPath, [entry], root);
+		expect(refused.code).not.toBe(0);
+		expect(refused.stderr).toContain("Expected private ledger IPC");
+	}, 60000);
+
 	it("离线目录不引入网络和子进程入口，独立线程查询空目录后退出", async () => {
 		const entry = join(root, "durable-directory.mjs");
 		const metadata = join(root, "directory.json");

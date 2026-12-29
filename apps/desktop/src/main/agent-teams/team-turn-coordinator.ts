@@ -45,6 +45,8 @@ import { TeamTaskControlService } from "./team-task-control-service.js";
 const log = getAppLogger("agent-team-turns");
 
 export interface TeamTurnCoordinatorOptions {
+	readonly coordinationLedger?: boolean;
+	readonly recoverResult?: (session: TeamSessionDocument, workItemId: string) => Promise<void>;
 	readonly runtime: () => RuntimeHost;
 	readonly extensions: AgentTeamExtensionRegistry;
 	readonly collaborationStore: TeamCollaborationStore;
@@ -256,15 +258,7 @@ export class TeamTurnCoordinator {
 	 * blocked inside a tool call (a pending question, a long command) also comes down.
 	 */
 	async abort(sessionId: string): Promise<void> {
-		this.stopped.add(sessionId);
-		if (this.options.sessionState.values().every((session) => this.stopped.has(session.id)))
-			this.recoveryMonitor.stop();
-		this.stopGenerations.set(sessionId, (this.stopGenerations.get(sessionId) ?? 0) + 1);
-		for (const key of this.pendingContinuations.keys()) {
-			if (key.startsWith(continuationKey(sessionId, ""))) this.pendingContinuations.delete(key);
-		}
-		for (const controller of this.activeSends.get(sessionId) ?? []) controller.abort();
-		for (const controller of this.memberCancellations.get(sessionId)?.values() ?? []) controller.abort();
+		this.stopLocal(sessionId);
 		const session = this.options.sessionState.get(sessionId);
 		await Promise.all([
 			session
@@ -275,12 +269,32 @@ export class TeamTurnCoordinator {
 		log.info("team session stopped", { teamSessionId: sessionId });
 	}
 
+	/** 关闭不是用户停止，不得用失效的租约补写永久停止记录。 */
+	retire(sessionId: string) {
+		this.stopLocal(sessionId);
+		this.taskControl.retire(sessionId);
+		void this.abortRuntimes(this.options.sessionState.get(sessionId));
+	}
+
+	private stopLocal(sessionId: string) {
+		this.stopped.add(sessionId);
+		if (this.options.sessionState.values().every((session) => this.stopped.has(session.id)))
+			this.recoveryMonitor.stop();
+		this.stopGenerations.set(sessionId, (this.stopGenerations.get(sessionId) ?? 0) + 1);
+		for (const key of this.pendingContinuations.keys()) {
+			if (key.startsWith(continuationKey(sessionId, ""))) this.pendingContinuations.delete(key);
+		}
+		for (const controller of this.activeSends.get(sessionId) ?? []) controller.abort();
+		for (const controller of this.memberCancellations.get(sessionId)?.values() ?? []) controller.abort();
+	}
+
 	/** Best-effort: a runtime that is closed or not loaded must not fail the stop. */
 	private async abortRuntimes(session: TeamSessionDocument | undefined): Promise<void> {
 		if (!session) return;
 		const runtimeIds = new Set<string>();
 		for (const state of Object.values(session.memberRuntime)) runtimeIds.add(state.sessionId);
-		if (session.coordinationRuntime) runtimeIds.add(session.coordinationRuntime.sessionId);
+		if (!this.options.coordinationLedger && session.coordinationRuntime)
+			runtimeIds.add(session.coordinationRuntime.sessionId);
 		await Promise.allSettled(
 			[...runtimeIds].map(async (runtimeSessionId) => {
 				try {
@@ -356,13 +370,16 @@ export class TeamTurnCoordinator {
 			) {
 				throw new Error(`Request id already used with different routing: ${input.requestId}`);
 			}
+			const state = this.options.collaborationStore.read(current);
 			const completed = new Set(
-				this.options.collaborationStore
-					.read(current)
-					.workItems.filter(
+				state.workItems
+					.filter(
 						(item) =>
 							item.requestTurnId === input.requestId &&
 							item.state === "completed" &&
+							!state.publications.some(
+								(p) => p.workItemId === item.id && p.purpose === "result" && p.state !== "completed",
+							) &&
 							targets.includes(item.assignedToParticipantId),
 					)
 					.map((item) => item.assignedToParticipantId),
@@ -711,9 +728,18 @@ export class TeamTurnCoordinator {
 				run: async () => {
 					if (!this.isAdmissionCurrent(session.id, stopGeneration)) throw new Error("Team session was stopped");
 					const latest = this.options.sessionState.get(session.id) ?? session;
-					const workItem = this.options.collaborationStore
-						.read(latest)
-						.workItems.find((item) => item.id === admission.workItem.id);
+					const state = this.options.collaborationStore.read(latest);
+					const workItem = state.workItems.find((item) => item.id === admission.workItem.id);
+					// 回执可能丢在公开消息提交之后。只能核对原发布，不可再发起一次成员执行。
+					if (
+						state.publications.some(
+							(p) => p.workItemId === admission.workItem.id && p.purpose === "result" && p.state !== "completed",
+						)
+					) {
+						if (!this.options.recoverResult) throw new Error("Team publication recovery unavailable");
+						await this.options.recoverResult(latest, admission.workItem.id);
+						return this.options.sessionState.get(session.id) ?? latest;
+					}
 					// Concurrent retries of the same request join the durable result, not a second model turn.
 					if (workItem?.state === "completed") return latest;
 					if (

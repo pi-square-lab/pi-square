@@ -79,7 +79,7 @@ function packagedApp(
 		writeFileSync(join(unpacked, "sherpa-onnx.node"), "native");
 	}
 	for (const directory of extraDirs) mkdirSync(join(resourcesDir, directory), { recursive: true });
-	for (const name of ["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory"]) {
+	for (const name of ["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory", "ledger"]) {
 		writeResource(resourcesDir, `coding-agent/dist/${name}.mjs`, `// ${name}`);
 	}
 	if (cli) {
@@ -222,7 +222,7 @@ test("afterPack rejects missing, empty or non-file Durable entries before Window
 	);
 });
 
-test("stages all six standalone bundles and fails if the compiler skips an entry", (t) => {
+test("stages all seven standalone bundles and fails if the compiler skips an entry", (t) => {
 	const { root, resourcesDir } = packagedApp(t);
 	const compiler = join(root, "compiler.mjs");
 	const dist = join(resourcesDir, "coding-agent", "dist");
@@ -233,7 +233,7 @@ test("stages all six standalone bundles and fails if the compiler skips an entry
 		writeFileSync(output, entry);
 	`);
 	stageDurableEntries(resourcesDir, compiler);
-	for (const name of ["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory"]) {
+	for (const name of ["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory", "ledger"]) {
 		assert.equal(readFileSync(join(dist, `${name}.mjs`), "utf8"), name);
 	}
 	rmSync(join(dist, "durable-host.mjs"));

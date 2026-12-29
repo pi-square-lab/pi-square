@@ -83,7 +83,7 @@ export interface View {
 	models?: readonly Model<Api>[];
 	compaction?: RuntimeContextCompactionState;
 	document: ConversationDocument;
-	queue: RuntimeSessionQueueStateView;
+	queue?: RuntimeSessionQueueStateView;
 	busy: boolean;
 	turnId?: string;
 }
@@ -145,9 +145,14 @@ function snapshot(
 	assembly: RuntimeHostSessionAssembly,
 	previous?: ConversationDocument["entries"],
 	extensionState?: DurableJson,
+	ledger?: true,
 ) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
-	if (!lifecycle.sessionPath || !conversationView || queueController?.queuePersistence !== "backend")
+	if (
+		!lifecycle.sessionPath ||
+		!conversationView ||
+		(ledger ? queueController : queueController?.queuePersistence !== "backend")
+	)
 		throw new Error("Invalid Worker ports");
 	const state = corePorts.stateReader.readState();
 	const model = assembly.modelView.readCurrentModel() ?? state.model;
@@ -165,7 +170,7 @@ function snapshot(
 		path: lifecycle.sessionPath,
 		rows: "familyRows" in assembly && typeof assembly.familyRows === "function" ? assembly.familyRows() : undefined,
 		document: { ...document, entries: [] },
-		queue: queueController.readQueueState(),
+		queue: queueController?.readQueueState(),
 		busy: executionController.isBusy(),
 		compaction: assembly.contextController?.readState(),
 		turnId: corePorts.turnControl.readActiveTurnId?.(),
@@ -206,7 +211,7 @@ function snapshot(
 const segmentTarget = 512 * 1024;
 const viewLimit = 16 * 1024 * 1024;
 const transferLimit = 4 * viewLimit;
-export function viewPages(readExtensions?: () => DurableJson) {
+export function viewPages(readExtensions?: () => DurableJson, ledger?: true) {
 	let revision = 0;
 	let source: ReturnType<typeof snapshot> | undefined;
 	let page: ReturnType<NonNullable<typeof source>["encode"]> | undefined;
@@ -224,7 +229,7 @@ export function viewPages(readExtensions?: () => DurableJson) {
 			offset = 0;
 			transferred = 0;
 			page = undefined;
-			source = snapshot(session, prior, readExtensions?.());
+			source = snapshot(session, prior, readExtensions?.(), ledger);
 			page = source.encode(0);
 		} else {
 			if (!source || !page || complete || request.revision !== revision) throw new Error("Stale view");
@@ -264,7 +269,12 @@ export function viewPages(readExtensions?: () => DurableJson) {
 	};
 }
 
-export async function fetchView(peer: Peer, family: string, previous?: { revision: number; view: View }) {
+export async function fetchView(
+	peer: Peer,
+	family: string,
+	previous?: { revision: number; view: View },
+	ledger?: true,
+) {
 	let revision: number | undefined;
 	let view: unknown;
 	let start = 0,
@@ -346,9 +356,15 @@ export async function fetchView(peer: Peer, family: string, previous?: { revisio
 				typeof view.compaction.autoCompactionEnabled !== "boolean")) ||
 		!record(view.state) ||
 		!Number.isSafeInteger(view.state.messageCount) ||
-		!record(view.queue) ||
-		!Array.isArray(view.queue.entries) ||
-		typeof view.queue.paused !== "boolean" ||
+		(ledger
+			? view.queue !== undefined ||
+				view.historyTree !== undefined ||
+				view.compaction !== undefined ||
+				view.turnId !== undefined ||
+				view.state.model !== undefined ||
+				!Array.isArray(view.models) ||
+				view.models.length !== 0
+			: !record(view.queue) || !Array.isArray(view.queue.entries) || typeof view.queue.paused !== "boolean") ||
 		!record(view.document) ||
 		!record(view.document.identity) ||
 		view.document.identity.sessionId !== family ||

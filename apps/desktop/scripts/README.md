@@ -133,9 +133,9 @@ pnpm run dist:win
 
 ### Durable 安装目录离线烟测
 
-`prepare-pack.js` 调用 CLI 的独立编译器，把 `text-worker.mjs`、`text-host.mjs`、`durable-directory.mjs` 和原 `durable-worker.mjs`、`durable-host.mjs`、`durable-probe.mjs`
+`prepare-pack.js` 调用 CLI 的独立编译器，把 `text-worker.mjs`、`text-host.mjs`、`durable-directory.mjs`、`ledger.mjs` 和原 `durable-worker.mjs`、`durable-host.mjs`、`durable-probe.mjs`
 暂存到 `Resources/coding-agent/dist/`。这些入口不经过 Main 的 SQLite 别名。暂存和 `afterPack` 都会拒绝
-缺失、空文件或目录占位的入口。探针仍只验证原三项离线资源。新增三项供受信文本装配使用，不开放生产会话切换。
+缺失、空文件或目录占位的入口。探针仍只验证原三项离线资源。文本和账本入口只供受信装配，不开放生产会话切换。
 
 在仓库根目录执行，下例三个命令按本机平台任选其一，替换为本次构建的实际安装路径：
 

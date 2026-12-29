@@ -1,5 +1,7 @@
 import { type Static, type TProperties, type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+import { isConversationMessageRecord } from "@tengen/runtime-core/conversation";
+import { ConversationDocumentCommandSchema } from "@tengen/runtime-storage/conversation";
 
 export type DurableJson = null | boolean | string | number | DurableJson[] | { [key: string]: DurableJson };
 export type DurableRole = "control" | "worker" | "host";
@@ -237,7 +239,10 @@ const historyResult = {
 } satisfies Record<Static<typeof history>["action"], TSchema>;
 const forkResult = object({ path: Type.String({ minLength: 1 }), text: Type.String() });
 const historyBusy = object({ busy: Type.Literal(true) });
+const ledger = Type.Optional(Type.Literal(true));
 const sessionCommand = Type.Union([
+	object({ kind: Type.Literal("appendMessage"), revision: position, record: json }),
+	object({ kind: Type.Literal("appendEntry"), revision: position, customType: id, data: Type.Optional(json) }),
 	object({ kind: Type.Literal("history"), revision: position, input: history }),
 	object({
 		kind: Type.Literal("prompt"),
@@ -403,13 +408,14 @@ export const methods = {
 		"worker",
 		object({
 			backend: Type.Literal("durable"),
+			ledger,
 			sessionId: id,
 			sessionPath: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
 			sessionDir: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
 			revision: Type.Optional(id),
 			extensions: Type.Optional(digest),
 		}),
-		object({ sessionId: id, position, extensions: Type.Optional(digest) }),
+		object({ sessionId: id, position, extensions: Type.Optional(digest), ledger }),
 	),
 	submit: route(
 		"control",
@@ -611,6 +617,29 @@ export type RequestFrame = Extract<Frame, { type: "request" }>;
 export type ReplyFrame = Extract<Frame, { type: "response" | "failure" }>;
 
 export function validParams(method: DurableMethod, params: DurableJson) {
+	if (method === "session.command") {
+		if (!Value.Check(sessionCommand, params)) return false;
+		if (params.kind === "appendEntry") return !!params.customType.trim();
+		if (params.kind === "appendMessage") {
+			const { record } = params;
+			// 与持久化使用同一消息结构，额外收紧跨进程身份与时间戳范围。
+			return (
+				isConversationMessageRecord(record) &&
+				Value.Check(ConversationDocumentCommandSchema, { type: "message.append", record }) &&
+				[
+					record.id,
+					record.turnId,
+					record.author.id,
+					...(record.author.kind === "agent" && record.author.agentId !== undefined
+						? [record.author.agentId]
+						: []),
+				].every((key) => Value.Check(id, key) && !!key.trim()) &&
+				Number.isFinite(new Date(record.timestamp).getTime()) &&
+				Number.isFinite(new Date(record.message.timestamp).getTime())
+			);
+		}
+		return true;
+	}
 	if (method !== "question.ask" && method !== "question.present") return Value.Check(methods[method].params, params);
 	return (
 		Value.Check(questionRequest, params) &&
@@ -693,7 +722,15 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 			entries.every((row) => Value.Check(previewRow, row) && Buffer.byteLength(JSON.stringify(row)) <= 256 * 1024)
 		);
 	}
-	if (method === "open") return fields.extensions === params.extensions;
+	if (method === "open") return fields.extensions === params.extensions && fields.ledger === params.ledger;
+	if (method === "session.command" && (params.kind === "appendMessage" || params.kind === "appendEntry")) {
+		if (Value.Check(historyBusy, fields.value)) return true;
+		if (!Value.Check(historyResult.appendBranchSummary, fields.value)) return false;
+		return (
+			params.kind === "appendEntry" ||
+			(isConversationMessageRecord(params.record) && fields.value.entryId === params.record.id)
+		);
+	}
 	if (method === "session.extension") return fields.slot === params.slot;
 	if (method === "session.command" && params.kind === "fork") return Value.Check(forkResult, fields.value);
 	if (method === "session.command" && params.kind === "history") {

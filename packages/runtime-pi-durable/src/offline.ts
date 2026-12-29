@@ -1,4 +1,5 @@
 export type { DurableForkDirectory } from "./fork.js";
+export { type DurableLedgerOptions, readDurableLedgerDocument } from "./ledger/document.js";
 export { durableFamilyPath, isDurableFamilyReserved } from "./storage/lease.js";
 export {
 	type BoundDurableSessionInfo,

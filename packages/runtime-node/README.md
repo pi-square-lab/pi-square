@@ -149,6 +149,10 @@ Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isola
 
 隔离执行器只保留有界内存尾部，不生成完整日志。另批的后台工具由独立 Host 持有同一个前台调用，不打开平台 `run_in_background`。`command.changed` 只报告状态；`command.inspect` 只按原受理身份查询物理收据，`command.stop/clear/output` 仅限原控制端。`command.settled` 仅供 Worker 按外层受理引用查询是否已有可验证的物理终态，回执只有布尔值，不提供内层键、任务标识、时间或输出。所有请求使用原连接、不缓存数据回执；重开不恢复输出。受理与物理执行独立记账，未核实的退出不得当作失败或已停止。
 
+### 无模型账本通道
+
+`createDurableProcesses` 与 `serveDurableWorker` 必须同时显式设置 `ledger: true`，`open` 双向核对。无模型、队列、历史树、扩展和活动轮次，只开放署名消息 `appendMessage` 和元数据 `appendEntry` 的追加写入。沿用 128 KiB 单帧限制。按原作用域及文档 revision 提交，Worker 与控制端分别核对新投影，丢失应答只刷新不补发。调用方须串行提交；未提供 `familyRows` 时不使用混合目录投影。见[回环与丢包验证](src/durable-session/view.test.ts)。
+
 ### 受管会话命令
 
 `createNodeHostSessionCommandEnvironment` 为同一个会话的前台、后台和沙箱提供 `commandSession`。入口为注册的 `bash` / `shell`，不是向后台服务直接传一组 `env` 和 `cwd`。宿主用 `FOUNDATION_COMMAND_CAPABILITIES.RUN` 授权最终命令与工作目录；未提供会话身份的独立目录也使用宿主生成的独占主体。沙箱命令仅前台，须在平台完成准备后、实际 `spawn` 前调用 `beforeSpawn` 复核许可。诊断通道 `tengen.runtime-node.command` 不含命令、路径、环境或许可材料。

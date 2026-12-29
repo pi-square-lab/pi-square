@@ -125,7 +125,7 @@ function findOnDemandOcrAssets(resourcesDir, header) {
 /** `tengen` CLI 是 Go 启动器 + Electron-as-Node 运行的 bundle；超过这个体积说明又嵌进了一份 JS 运行时。 */
 export const CLI_LAUNCHER_MAX_BYTES = 16 * 1024 * 1024;
 export const CLI_BUNDLE_RELATIVE_PATH = "coding-agent/dist/tengen-cli.mjs";
-export const DURABLE_ENTRIES = Object.freeze(["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory"]);
+export const DURABLE_ENTRIES = Object.freeze(["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory", "ledger"]);
 
 export function durableEntryPath(resourcesDir, entry) {
 	return join(resourcesDir, "coding-agent", "dist", `${entry}.mjs`);

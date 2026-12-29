@@ -30,6 +30,15 @@
 
 产品租约可声明 `isolateInput: true`：当前 Run 不消费其他轮次的排队输入，包括手动指定优先的项。仍先处理原停止意图；本轮结束后由原 Inbox 按原身份重新取得下一轮绑定，不复制输入或复用上轮权限。未声明时保留原插队行为。租约声明不是执行授权，能力仍需由 Host 核验。
 
+## 无模型追加账本
+
+`createDurableLedgerBackend({ directory, cwd, sessionId, agentId, revision, signal })` 只允许受信宿主在专用空根首次创建 `tengen.pi-ledger/1`。复用 Pi Session 事务，不装配 Harness、模型或工具。只追加有署名的用户文本（可带附件引用）、助手公开历史和 JSON 元数据。消息 ID 相同按 Core 署名消息判定，不一致拒绝；元数据无业务去重键，不得重试不明结果。编辑、队列、分叉及模型调用均不开放。
+
+- 助手 `content` 仅接受 `text` 与 `toolCall`，至少有一段非空白文本或一项调用描述。调用描述只含 `type: "toolCall"`、非空 `id`、非空 `name` 和 JSON 对象 `arguments`。拒绝 `thoughtSignature`、`thinking`、工具结果或额外执行字段。描述只存入账本条目的 `data`，不生成 Pi `model`、Task、Submission 或工具回执；写入与重开不派发，不据此推断执行成功。
+- 原样保留 `stop`、`length`、`toolUse`、`aborted` 或 `error`。仅后两者可携带公开的 `errorMessage` 字符串和 `failure`（`AIErrorDetails` 的已知错误码、消息、可重试标志及可选状态、来源、阶段和耗时等诊断）。不接受 URL、响应头、响应正文预览、响应校验详情或原始异常。宿主须先移除私有字段并确认正文、参数与错误文案可公开；账本拒绝非法记录，不静默裁剪。
+
+`readDurableLedgerDocument(options, sessionPath)` 也由 `./offline` 提供；核验原根、版本、库、锁和 owner，在互斥的静止副本重建连续投影。普通会话及上下文族不得互开；撤回信号后仍需释放原写者。见[账本故障测试](test/ledger.test.ts)。
+
 ## S6 受管目录与离线读取
 
 目录线程使用 `@tengen/runtime-pi-durable/offline`。它提供以下预留、路径、目录、待核实操作和历史查询，不导出可写 Backend 或产品装配；原包入口继续导出同一组函数。在线恢复与离线读取共用历史投影、助手消息和失败转换。

@@ -22,6 +22,7 @@ import {
 	type DurableReply,
 } from "../durable-protocol/index.js";
 import { captureExtensions, checked, type DurableSessionExtensions } from "./extensions.js";
+import { checkLedgerIdentity, type LedgerCommand, verifyAppend } from "./ledger.js";
 import { dto, fetchView, type Peer, record, type Scope, type SessionCommand, type View } from "./wire.js";
 
 function unavailable(): never {
@@ -36,6 +37,7 @@ export function remotePorts(
 	retainOwnership = false,
 	declared?: DurableSessionExtensions,
 	canPreview?: (id: string, root: string) => boolean,
+	ledger?: true,
 ) {
 	const extensions = captureExtensions(declared);
 	let delivered = 0;
@@ -69,7 +71,8 @@ export function remotePorts(
 		pending ??= (async () => {
 			while (dirty && active) {
 				dirty = false;
-				const next = await fetchView(peer, scope.family, latest);
+				const next = await fetchView(peer, scope.family, latest, ledger);
+				if (ledger) checkLedgerIdentity(scope, next.view.document);
 				if (path && next.view.path !== path) throw new Error("Worker session path changed");
 				path = next.view.path;
 				if (extensions) extensions.decode(next.view.extensionState);
@@ -198,6 +201,7 @@ export function remotePorts(
 		}
 	}
 	async function command<T = void>(cmd: SessionCommand, signal?: AbortSignal): Promise<T> {
+		if (ledger) return unavailable();
 		current();
 		signal?.throwIfAborted();
 		const requestId = randomUUID();
@@ -223,7 +227,7 @@ export function remotePorts(
 	async function mutate<T>(input: Extract<SessionCommand, { kind: "history" }>["input"]): Promise<T> {
 		const view = current();
 		if (!view.historyTree) return unavailable();
-		if (mutating || generation || view.busy || view.queue.entries.length || view.compaction?.isCompacting)
+		if (mutating || generation || view.busy || view.queue?.entries.length || view.compaction?.isCompacting)
 			throw sessionBusyError();
 		mutating = true;
 		try {
@@ -245,6 +249,7 @@ export function remotePorts(
 		}
 	}
 	async function control(action: "abort" | "continue" | "force", target?: string) {
+		if (ledger) return unavailable();
 		// 中止是会话级控制，观察缺口不应让用户失去取消入口；仍须核对进程代次。
 		if (!active || !isCurrent() || !latest) throw new Error("Retired Worker");
 		const turnId = target ?? (action === "abort" ? latest.view : current()).turnId ?? scope.family;
@@ -269,7 +274,7 @@ export function remotePorts(
 		released = true;
 		retired = undefined;
 	}
-	async function extensionCall<T>(execute: (requestId: string) => Promise<T>, signal?: AbortSignal) {
+	async function refreshedCall<T>(execute: (requestId: string) => Promise<T>, signal?: AbortSignal) {
 		current();
 		signal?.throwIfAborted();
 		const requestId = randomUUID();
@@ -291,9 +296,24 @@ export function remotePorts(
 			commands--;
 		}
 	}
+	async function append(cmd: LedgerCommand) {
+		const before = current();
+		if (!ledger) return unavailable();
+		if (mutating || before.busy) throw sessionBusyError();
+		mutating = true;
+		try {
+			const { value } = await refreshedCall((requestId) => peer.request("session.command", cmd, { requestId }));
+			if (record(value) && value.busy === true) throw sessionBusyError();
+			if (!record(value) || typeof value.entryId !== "string") throw new Error("Invalid ledger receipt");
+			verifyAppend(before.document, current().document, cmd, value.entryId);
+			return { entryId: value.entryId };
+		} finally {
+			mutating = false;
+		}
+	}
 	async function startInternalInput() {
 		if (!extensions?.startInternalInput) return unavailable();
-		const reply = await extensionCall((requestId) => peer.request("session.startInternalInput", {}, { requestId }));
+		const reply = await refreshedCall((requestId) => peer.request("session.startInternalInput", {}, { requestId }));
 		if (!reply.accepted) throw new Error("Worker rejected internal input");
 	}
 	const extensionHost: RuntimeSessionExtensionHost | undefined = extensions && {
@@ -308,7 +328,7 @@ export function remotePorts(
 			const entry = extensions.endpoints[slot];
 			if (!entry) return unavailable();
 			const value = checked(input, entry.input);
-			const reply = await extensionCall(
+			const reply = await refreshedCall(
 				(requestId) =>
 					peer.request("session.extension", { slot, ...(value !== undefined && { input: value }) }, { requestId }),
 				signal,
@@ -323,7 +343,7 @@ export function remotePorts(
 		const mode = (value: RuntimeSessionInputQueueMode) => {
 			if (value !== "one-at-a-time") unavailable();
 		};
-		const queue = () => current().queue;
+		const queue = () => current().queue ?? unavailable();
 		const names = (behavior: "steer" | "followUp") =>
 			queue()
 				.entries.filter((e) => e.behavior === behavior && e.kind !== "context_compaction")
@@ -384,6 +404,12 @@ export function remotePorts(
 			},
 			historyReader: { readHistory: () => projectConversationDocumentHistory(current().document) },
 			conversationView: { readDocument: () => current().document },
+			...(ledger && {
+				conversationController: {
+					appendMessage: async (record) =>
+						append({ kind: "appendMessage", revision: current().document.revision, record: dto(record) }),
+				},
+			}),
 			historyController: {
 				setName,
 				async forkSession(id) {
@@ -416,7 +442,16 @@ export function remotePorts(
 			metadataController: {
 				setName,
 				readName: () => current().document.name,
-				appendEntry: unavailable,
+				appendEntry: ledger
+					? async (customType, data) => {
+							await append({
+								kind: "appendEntry",
+								revision: current().document.revision,
+								customType,
+								...(data !== undefined && { data: dto(data) }),
+							});
+						}
+					: unavailable,
 				setLabel: unavailable,
 			},
 			corePorts: {
@@ -456,31 +491,33 @@ export function remotePorts(
 					retry: () => command({ kind: "retry" }),
 				},
 			},
-			queueController: {
-				queuePersistence: "backend",
-				readQueueState: queue,
-				readQueueSnapshot: queue,
-				readPendingMessageCount: () => queue().entries.length,
-				readSteeringMode: () => "one-at-a-time",
-				readFollowUpMode: () => "one-at-a-time",
-				readSteeringMessages: () => names("steer"),
-				readFollowUpMessages: () => names("followUp"),
-				clear: unavailable,
-				restoreQueue: unavailable,
-				removeQueued: unavailable,
-				reorderQueuedFollowUps: unavailable,
-				enqueueContextCompaction: unavailable,
-				sendQueuedNow: (id) => command({ kind: "promote", id }),
-				resumeQueue: () => command({ kind: "resume" }),
-				commands: {
-					removeQueued: (id, revision) => command({ kind: "remove", id, revision }),
-					recallQueued: (id, revision) => command({ kind: "recall", id, revision }),
-					reorderQueuedFollowUps: (ids, revision) => command({ kind: "reorder", ids: [...ids], revision }),
-					clear: (revision) => command({ kind: "clear", revision }),
-					enqueueContextCompaction: (request, revision) =>
-						command({ kind: "compact", instructions: request?.customInstructions, revision }),
-				},
-			},
+			queueController: ledger
+				? undefined
+				: {
+						queuePersistence: "backend",
+						readQueueState: queue,
+						readQueueSnapshot: queue,
+						readPendingMessageCount: () => queue().entries.length,
+						readSteeringMode: () => "one-at-a-time",
+						readFollowUpMode: () => "one-at-a-time",
+						readSteeringMessages: () => names("steer"),
+						readFollowUpMessages: () => names("followUp"),
+						clear: unavailable,
+						restoreQueue: unavailable,
+						removeQueued: unavailable,
+						reorderQueuedFollowUps: unavailable,
+						enqueueContextCompaction: unavailable,
+						sendQueuedNow: (id) => command({ kind: "promote", id }),
+						resumeQueue: () => command({ kind: "resume" }),
+						commands: {
+							removeQueued: (id, revision) => command({ kind: "remove", id, revision }),
+							recallQueued: (id, revision) => command({ kind: "recall", id, revision }),
+							reorderQueuedFollowUps: (ids, revision) => command({ kind: "reorder", ids: [...ids], revision }),
+							clear: (revision) => command({ kind: "clear", revision }),
+							enqueueContextCompaction: (request, revision) =>
+								command({ kind: "compact", instructions: request?.customInstructions, revision }),
+						},
+					},
 		};
 	}
 	const backend: RuntimeHostSessionBackend = {
@@ -501,6 +538,7 @@ export function remotePorts(
 			try {
 				await peer.request("open", {
 					backend: "durable",
+					...(ledger && { ledger }),
 					...(extensions && { extensions: extensions.digest }),
 					revision: scope.revision,
 					sessionId: scope.family,
@@ -535,7 +573,7 @@ export function remotePorts(
 				if (!available() || commands || generation || mutating || pending) return false;
 				const view = current();
 				if (extensions && !extensions.canHandoff(view.extensionState)) return false;
-				return !view.busy && !view.turnId && !view.queue.entries.length && !view.compaction?.isCompacting;
+				return !view.busy && !view.turnId && !view.queue?.entries.length && !view.compaction?.isCompacting;
 			},
 			...(retainOwnership && { available }),
 			async preview(id: string, tail: number) {

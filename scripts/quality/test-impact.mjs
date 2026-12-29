@@ -253,7 +253,14 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	// RPC 就绪合同只有类型导入和重导出；由真实宿主验证本地与受管 Worker 的资源归属。
 	["apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts", cliDurableTests],
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
-	["apps/cli-host/src/durable/durable-directory.ts", managedModelTests],
+	[
+		"apps/cli-host/src/durable/durable-directory.ts",
+		[managedModelTests, desktopTests("src/main/agent-teams/managed-team-ledger.test.ts")],
+	],
+	[
+		"apps/cli-host/src/durable/ledger.ts",
+		[cliBundleTests, desktopTests("src/main/agent-teams/managed-team-ledger.test.ts")],
+	],
 	[
 		"apps/cli-host/src/durable/project-tool-surface.ts",
 		[

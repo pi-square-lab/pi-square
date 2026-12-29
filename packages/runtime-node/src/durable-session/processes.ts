@@ -42,6 +42,8 @@ export function createDurableProcesses(options: {
 	scope: Scope;
 	resolveScope?: ResolveScope;
 	workerCount?: number;
+	/** 仅供受信的无模型账本组；Worker 必须独立声明相同授权。 */
+	ledger?: true;
 	sessionExtensions?: ResolveExtensions;
 	/** 固定的受信存储族 ID。存在分支时，根及其所有分支必须映射至同一存储族。 */
 	storageFamily?: (sessionId: string) => string;
@@ -53,6 +55,7 @@ export function createDurableProcesses(options: {
 	workerInput?: DurableSupervisorOptions["workerInput"];
 	interactions?: DurableHandlers;
 }) {
+	const ledger = options.ledger === true ? true : undefined;
 	const sessions = new Map<string, Binding>();
 	let nextLease = 0;
 	let host: Endpoint | undefined;
@@ -191,7 +194,7 @@ export function createDurableProcesses(options: {
 				onGap: () => ports.onGap(),
 				onEvent: (e) => ports.onEvent(e),
 			});
-			const ports = remotePorts(scope, session, current, !!signal || workerCount > 1, extensions, (id, root) => {
+			const canPreview = (id: string, root: string) => {
 				if (!signal || signal.aborted || root !== storage || familyOf(id) !== storage) return false;
 				const target = resolveFamily(options.scope, id, options.resolveScope);
 				return (
@@ -199,7 +202,16 @@ export function createDurableProcesses(options: {
 					target.agentId === scope.agentId &&
 					leaseSignal?.(Object.freeze(target)) === signal
 				);
-			});
+			};
+			const ports = remotePorts(
+				scope,
+				session,
+				current,
+				!!signal || workerCount > 1,
+				extensions,
+				canPreview,
+				ledger,
+			);
 			const relay = (to: DurableTransport) => (frame: unknown) => {
 				if (signal?.aborted || typeof frame !== "string") return session.close();
 				try {

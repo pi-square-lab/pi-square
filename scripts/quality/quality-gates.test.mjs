@@ -1177,7 +1177,16 @@ describe("affected package selection", () => {
 		});
 	});
 
-	it("独立只读目录入口触发 Desktop 双轮、自动化及历史回归", () => {
+	it("独立账本入口覆盖编译和 Team 恢复", () => {
+		expect(createImpactTestPlan(["apps/cli-host/src/durable/ledger.ts"])).toMatchObject({
+			selectionErrors: [],
+			targets: [
+				{ key: "cli-host", directTests: ["test/node-runtime-bundle.test.ts"] },
+				{ key: "desktop", directTests: ["src/main/agent-teams/managed-team-ledger.test.ts"] },
+			],
+		});
+	});
+	it("独立只读目录入口触发 Desktop 双轮、自动化、Team 及历史回归", () => {
 		expect(createChangedTestPlan(["apps/cli-host/src/durable/durable-directory.ts"])).toMatchObject({
 			selectionErrors: [],
 			targets: [
@@ -1187,6 +1196,7 @@ describe("affected package selection", () => {
 						"src/main/agent-runtime/coexist-project.test.ts",
 						"src/main/agent-runtime/durable-consumers.test.ts",
 						"src/main/agent-runtime/managed-project.test.ts",
+						"src/main/agent-teams/managed-team-ledger.test.ts",
 						"src/main/app-debug/provider/managed.test.ts",
 						"src/main/knowledge/managed-round.test.ts",
 					],

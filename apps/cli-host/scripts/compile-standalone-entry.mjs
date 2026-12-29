@@ -18,7 +18,7 @@ export function createStandaloneEntry(entry, { runtime = "node" } = {}) {
 		const role = entry === "text-host" ? "host" : "worker";
 		return `import { runText } from "../src/durable/managed-${role}.ts";\nawait runText();\n`;
 	}
-	if (["durable-probe", "durable-host", "durable-worker", "durable-directory", "managed-host", "managed-worker"].includes(entry)) {
+	if (["durable-probe", "durable-host", "durable-worker", "ledger", "durable-directory", "managed-host", "managed-worker"].includes(entry)) {
 		return `import { run } from "../src/durable/${entry}.ts";\nawait run(import.meta.url);\n`;
 	}
 	if (!["cli", "agent", "rpc"].includes(entry)) throw new Error(`Unsupported standalone entry: ${entry}`);

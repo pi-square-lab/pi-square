@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import {
+	isTeamPublicationOperationRecord,
 	markTeamMemberContextDelivered,
+	parseTeamSessionDocument,
 	type TeamMemberTurnAttempt,
 	type TeamObservationPublisher,
 	type TeamPublicationOperationRecord,
@@ -8,7 +11,7 @@ import {
 	teamMemberResultMessageId,
 } from "@tengen/agent-team";
 import type { AssistantMessage } from "@tengen/ai";
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { ConversationDocument, RuntimeHost } from "@tengen/runtime-core";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { isTeamAttemptFinalResult } from "./team-member-result.js";
 import { publicAssistantMessage } from "./team-public-message.js";
@@ -181,91 +184,152 @@ export class TeamPublicationWorkflow {
 	}
 
 	async recover(session: TeamSessionDocument): Promise<void> {
-		const coordination = session.coordinationRuntime;
-		if (!coordination) return;
+		if (!session.coordinationRuntime) return;
 		const state = this.options.collaborationStore.read(session);
 		await this.recoverLegacyPublicMessages(session, state.workItems, state.attempts, state.publications);
-		for (const publication of this.options.collaborationStore.read(session).publications) {
-			const state = this.options.collaborationStore.read(session);
-			const item = state.workItems.find((candidate) => candidate.id === publication.workItemId);
-			const attempt = state.attempts.find(
-				(candidate) =>
-					candidate.workItemId === publication.workItemId &&
-					candidate.sourceTurnId === publication.sourceTurnId &&
-					candidate.attempt === publication.generation,
-			);
-			if (!item || !attempt || (item.currentAttemptId !== attempt.id && item.state !== "completed")) continue;
-			if (publication.state === "completed") continue;
+		for (const publication of state.publications) {
+			if (publication.state !== "completed") await this.recoverPublication(session, publication);
+		}
+	}
 
-			const publicMessageId =
-				publication.publicMessageEntryId ??
-				teamMemberResultMessageId(
-					session.id,
-					item.requestTurnId,
-					item.assignedToParticipantId,
-					publication.sourceTurnId,
-				);
-			const publicEntry = this.options
-				.runtime()
-				.readSessionDocument(coordination.sessionId)
-				.entries.find((entry) => entry.id === publicMessageId);
-			const sourceEntry = this.options
-				.runtime()
-				.getFullHistory(publication.sourceParticipantConversationId)
-				.find((entry) => entry.type === "message" && entry.entryId === publication.sourceMessageEntryId);
-			const assistant =
-				publicEntry?.type === "message" && publicEntry.kind === "agent"
-					? publicEntry.message
-					: sourceEntry?.type === "message"
-						? sourceEntry.message
-						: undefined;
-			if (assistant?.role !== "assistant" || !hasPublicAssistantContent(assistant)) {
-				await this.markNeedsRecovery(session, publication, item, attempt, publicMessageId);
-				continue;
-			}
-			if (
-				publication.purpose === "terminal-partial" ||
-				item.state === "cancelled" ||
-				attempt.state === "cancelled"
-			) {
-				await this.publishTerminalAttempt({
-					session,
-					item,
-					attempt,
-					sourceTurnId: publication.sourceTurnId,
-					sourceMessageEntryId: publication.sourceMessageEntryId,
-					assistant,
-					recovered: true,
-				});
-				await this.restoreDeliveredContext(session, item, state);
-				continue;
-			}
-			// Progress published from a failed or interrupted attempt keeps its work item
-			// open. Only a final result may drive recovery to completion.
-			if (!isTeamAttemptFinalResult(assistant)) {
-				await this.publishPartialAttempt({
-					session,
-					item,
-					attempt,
-					sourceTurnId: publication.sourceTurnId,
-					sourceMessageEntryId: publication.sourceMessageEntryId,
-					assistant,
-				});
-				continue;
-			}
-			await this.resume({
+	/** Called inside the original member lane. An unresolved result must never admit another attempt. */
+	async recoverResult(session: TeamSessionDocument, workItemId: string): Promise<void> {
+		const pending = this.options.collaborationStore
+			.read(session)
+			.publications.filter(
+				(record) => record.workItemId === workItemId && record.purpose === "result" && record.state !== "completed",
+			);
+		if (pending.length !== 1 || !(await this.recoverPublication(session, pending[0]))) {
+			throw new Error(`Team result publication requires recovery: ${workItemId}`);
+		}
+	}
+
+	private async recoverPublication(session: TeamSessionDocument, publication: TeamPublicationOperationRecord) {
+		const state = this.options.collaborationStore.read(session);
+		const item = state.workItems.find((candidate) => candidate.id === publication.workItemId);
+		const attempt = state.attempts.find((candidate) => candidate.id === item?.currentAttemptId);
+		const evidence = item && attempt && this.publicationEvidence(session, publication, item, attempt);
+		const cancelled = item?.state === "cancelled" || attempt?.state === "cancelled";
+		const terminal = publication.purpose === "terminal-partial" || cancelled;
+		if (
+			!item ||
+			!attempt ||
+			!evidence ||
+			(publication.purpose === "result" &&
+				(terminal ||
+					item.state === "failed" ||
+					item.state === "queued" ||
+					attempt.state === "non-retryable-failure" ||
+					!isTeamAttemptFinalResult(evidence.assistant) ||
+					state.publications.some(
+						(other) =>
+							other.workItemId === item.id &&
+							other.operationId !== publication.operationId &&
+							other.purpose === "result" &&
+							other.state !== "completed",
+					)))
+		) {
+			await this.markNeedsRecovery(session, publication, item, attempt);
+			return false;
+		}
+		const { assistant, publicMessageId } = evidence;
+		if (terminal || !isTeamAttemptFinalResult(assistant)) {
+			const input = {
 				session,
-				publication: { ...publication, publicMessageEntryId: publicMessageId },
 				item,
 				attempt,
+				sourceTurnId: publication.sourceTurnId,
+				sourceMessageEntryId: publication.sourceMessageEntryId,
 				assistant,
 				recovered: true,
-				completeWorkItem: async (messageId) => {
-					await this.options.collaborationStore.completePublished(session, item.id, attempt.id, messageId);
-				},
-			});
-			await this.restoreDeliveredContext(session, item, state);
+			};
+			if (terminal) {
+				await this.publishTerminalAttempt(input);
+				await this.restoreDeliveredContext(session, item, state);
+			} else {
+				// Partial progress never completes the work item.
+				await this.publishPartialAttempt(input);
+			}
+			return false;
 		}
+		await this.resume({
+			session,
+			publication: { ...publication, publicMessageEntryId: publicMessageId },
+			item,
+			attempt,
+			assistant,
+			recovered: true,
+			completeWorkItem: async (messageId) => {
+				await this.options.collaborationStore.completePublished(session, item.id, attempt.id, messageId);
+			},
+		});
+		await this.restoreDeliveredContext(session, item, state);
+		return true;
+	}
+
+	private publicationEvidence(
+		session: TeamSessionDocument,
+		publication: TeamPublicationOperationRecord,
+		item: TeamWorkItem,
+		attempt: TeamMemberTurnAttempt,
+	) {
+		const coordination = session.coordinationRuntime;
+		const memberId = item.assignedToParticipantId;
+		const member = session.memberRuntime[memberId];
+		const publicMessageId = teamMemberResultMessageId(session.id, item.requestTurnId, memberId, attempt.sourceTurnId);
+		if (
+			!coordination ||
+			attempt.workItemId !== item.id ||
+			attempt.failedBeforeRuntime ||
+			publication.operationId !== `publish:${item.id}:${attempt.id}` ||
+			publication.sourceTurnId !== attempt.sourceTurnId ||
+			publication.generation !== attempt.attempt ||
+			publication.sourceParticipantConversationId !== attempt.participantConversationId ||
+			(member && member.sessionId !== attempt.participantConversationId) ||
+			(publication.publicMessageEntryId !== undefined && publication.publicMessageEntryId !== publicMessageId) ||
+			(item.state === "completed" && item.resultMessageId !== publicMessageId)
+		)
+			return;
+
+		const runtime = this.options.runtime();
+		const document = runtime.readSessionDocument(coordination.sessionId);
+		const entry = document.entries.find((candidate) => candidate.id === publicMessageId);
+		let assistant: AssistantMessage | undefined;
+		if (entry) {
+			if (
+				entry.type !== "message" ||
+				entry.kind !== "agent" ||
+				entry.turnId !== item.requestTurnId ||
+				entry.author.kind !== "agent" ||
+				entry.author.id !== memberId ||
+				entry.message.role !== "assistant"
+			)
+				return;
+			const profile = member?.agentProfileId ?? originalProfile(document, session, memberId, publication);
+			if (!profile || entry.author.agentId !== profile || !hasPublicAssistantContent(entry.message)) return;
+			assistant = entry.message;
+		}
+		// A removed member grants no history access. Only a public, signed result can finish its receipt.
+		if (!member) return assistant && publication.purpose === "result" ? { assistant, publicMessageId } : undefined;
+		if (runtime.getSessionPath(member.sessionId) !== member.sessionPath) return;
+		const source = runtime
+			.getFullHistory(member.sessionId)
+			.find((row) => row.type === "message" && row.entryId === publication.sourceMessageEntryId);
+		if (source?.type !== "message" || source.message.role !== "assistant") return;
+		const original = publicAssistantMessage(source.message);
+		if (publication.purpose === "result") {
+			// The final member entry is the suffix of the public rollout, after any previous tool steps.
+			if (
+				!isTeamAttemptFinalResult(original) ||
+				(assistant &&
+					(assistant.timestamp !== original.timestamp ||
+						assistant.stopReason !== original.stopReason ||
+						!isDeepStrictEqual(assistant.content.slice(-original.content.length), original.content)))
+			)
+				return;
+		}
+		if (!assistant && (!hasPublicAssistantContent(original) || publication.state === "message-published")) return;
+		return { assistant: assistant ?? original, publicMessageId };
 	}
 
 	/**
@@ -293,10 +357,17 @@ export class TeamPublicationWorkflow {
 			const item = itemById.get(attempt.workItemId);
 			if (!item) continue;
 			const runtimeState = session.memberRuntime[item.assignedToParticipantId];
-			if (!runtimeState) continue;
-			const publication = publications.find(
-				(candidate) => candidate.operationId === `publish:${item.id}:${attempt.id}`,
-			);
+			if (!runtimeState || runtimeState.sessionId !== attempt.participantConversationId) continue;
+			// An explicit operation, even a pending one, always takes precedence over inference by time/text.
+			if (
+				publications.some(
+					(record) =>
+						record.operationId === `publish:${item.id}:${attempt.id}` ||
+						(record.workItemId === item.id &&
+							(record.generation === attempt.attempt || record.sourceTurnId === attempt.sourceTurnId)),
+				)
+			)
+				continue;
 			const history = this.options.runtime().getFullHistory(runtimeState.sessionId);
 			const objective = item.objective.trim();
 			const matchingUserIndex = history.reduce(
@@ -344,7 +415,7 @@ export class TeamPublicationWorkflow {
 				session.id,
 				item.requestTurnId,
 				item.assignedToParticipantId,
-				publication?.sourceTurnId ?? attempt.sourceTurnId,
+				attempt.sourceTurnId,
 			);
 			if (existingIds.has(publicMessageId)) continue;
 			const terminalMessage = {
@@ -363,8 +434,8 @@ export class TeamPublicationWorkflow {
 				session,
 				item,
 				attempt,
-				sourceTurnId: publication?.sourceTurnId ?? attempt.sourceTurnId,
-				sourceMessageEntryId: publication?.sourceMessageEntryId ?? lastCandidate.entryId,
+				sourceTurnId: attempt.sourceTurnId,
+				sourceMessageEntryId: lastCandidate.entryId,
 				assistant: terminalMessage,
 				recovered: true,
 			});
@@ -377,13 +448,13 @@ export class TeamPublicationWorkflow {
 		if (!coordination) throw new Error("Team coordination conversation is unavailable");
 		const publicMessageId = input.publication.publicMessageEntryId;
 		if (!publicMessageId) throw new Error("Team publication is missing public message id");
-		const runtimeState = input.session.memberRuntime[input.item.assignedToParticipantId];
-		if (!runtimeState) throw new Error(`Team member runtime not found: ${input.item.assignedToParticipantId}`);
 		const existing = this.options
 			.runtime()
 			.readSessionDocument(coordination.sessionId)
 			.entries.find((entry) => entry.id === publicMessageId);
 		if (existing?.type !== "message" || existing.kind !== "agent") {
+			const runtimeState = input.session.memberRuntime[input.item.assignedToParticipantId];
+			if (!runtimeState) throw new Error(`Team member runtime not found: ${input.item.assignedToParticipantId}`);
 			await this.options.runtime().appendConversationMessage(coordination.sessionId, {
 				kind: "agent",
 				id: publicMessageId,
@@ -414,18 +485,13 @@ export class TeamPublicationWorkflow {
 	private async markNeedsRecovery(
 		session: TeamSessionDocument,
 		publication: TeamPublicationOperationRecord,
-		item: TeamWorkItem,
-		attempt: TeamMemberTurnAttempt,
-		publicMessageId: string,
+		item: TeamWorkItem | undefined,
+		attempt: TeamMemberTurnAttempt | undefined,
 	): Promise<void> {
 		if (publication.state === "needs-recovery") return;
-		const needsRecovery = {
-			...publication,
-			publicMessageEntryId: publicMessageId,
-			state: "needs-recovery",
-		} satisfies TeamPublicationOperationRecord;
+		const needsRecovery = { ...publication, state: "needs-recovery" } satisfies TeamPublicationOperationRecord;
 		await this.options.collaborationStore.append(session, needsRecovery.customType, needsRecovery);
-		this.publishObservation(session, needsRecovery, item, attempt, true);
+		if (item && attempt) this.publishObservation(session, needsRecovery, item, attempt, true);
 	}
 
 	private async restoreDeliveredContext(
@@ -434,6 +500,7 @@ export class TeamPublicationWorkflow {
 		state: ReturnType<TeamCollaborationStore["read"]>,
 	): Promise<void> {
 		const current = this.options.sessionState.get(session.id) ?? session;
+		if (!current.memberRuntime[item.assignedToParticipantId]) return;
 		const directContextEntryIds = state.deliveries
 			.filter((delivery) => delivery.workItemId === item.id)
 			.map((delivery) => delivery.messageId);
@@ -473,6 +540,43 @@ export class TeamPublicationWorkflow {
 			generation: publication.generation,
 			recovered,
 		});
+	}
+}
+
+/** The coordination timeline retains the original author binding even after the roster changes. */
+function originalProfile(
+	document: ConversationDocument,
+	session: TeamSessionDocument,
+	memberId: string,
+	publication: TeamPublicationOperationRecord,
+) {
+	const index = document.entries.findIndex(
+		(entry) =>
+			entry.type === "custom" &&
+			entry.customType === publication.customType &&
+			isTeamPublicationOperationRecord(entry.data) &&
+			entry.data.operationId === publication.operationId,
+	);
+	for (let i = index - 1; i >= 0; i--) {
+		const entry = document.entries[i];
+		if (entry.type !== "custom" || entry.customType !== "agent-team.session-state.v1") continue;
+		const record = entry.data;
+		if (!record || typeof record !== "object" || !("session" in record)) return;
+		try {
+			const original = parseTeamSessionDocument(record.session);
+			const member = original.memberRuntime[memberId];
+			if (
+				original.id === session.id &&
+				original.teamId === session.teamId &&
+				original.coordinationRuntime?.sessionId === session.coordinationRuntime?.sessionId &&
+				member?.sessionId === publication.sourceParticipantConversationId
+			)
+				return member.agentProfileId;
+		} catch {
+			// Invalid historical bindings are not evidence; leave this operation unresolved.
+			return;
+		}
+		return;
 	}
 }
 

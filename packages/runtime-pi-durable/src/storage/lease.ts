@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants, createWriteStream } from "node:fs";
+import { type BigIntStats, constants, createWriteStream, lstatSync, realpathSync } from "node:fs";
 import {
 	lstat,
 	mkdir,
@@ -21,6 +21,7 @@ import { CURRENT_SQLITE_SCHEMA_VERSION } from "@earendil-works/pi-durable/storag
 
 const FORMAT = "tengen.pi-durable/1";
 const CONTEXT_FORMAT = "tengen.pi-durable/2";
+const LEDGER_FORMAT = "tengen.pi-ledger/1";
 const SCHEMA = 3;
 const DEFAULT_LIMIT = 512 * 1024 * 1024;
 const SUFFIXES = ["", "-wal", "-shm", "-journal"];
@@ -55,7 +56,10 @@ function fileIdentity(info: { dev: bigint; ino: bigint; birthtimeNs: bigint }) {
 }
 
 async function fileInfo(path: string) {
-	const info = await lstat(path, { bigint: true });
+	return checkedFile(await lstat(path, { bigint: true }));
+}
+
+function checkedFile(info: BigIntStats) {
 	if (!info.isFile() || info.nlink !== 1n) throw new Error("Durable file alias rejected");
 	const identity = fileIdentity(info);
 	return { identity, size: info.size, stamp: `${identity}:${info.size}:${info.mtimeNs}:${info.ctimeNs}` };
@@ -363,6 +367,8 @@ async function manifests(path: string, key: string) {
 	return {
 		legacy: JSON.stringify({ format: FORMAT, ...identity }),
 		context: JSON.stringify({ format: CONTEXT_FORMAT, ...identity }),
+		ledger: JSON.stringify({ format: LEDGER_FORMAT, ...identity }),
+		identity,
 	};
 }
 
@@ -370,7 +376,7 @@ function pendingMarker(markerId: string, expected: string) {
 	return JSON.stringify({ reserved: markerId, family: expected });
 }
 
-async function reserveFamily(family: string, key: string) {
+async function reserveFamily(family: string, key: string, ledger: boolean) {
 	// 固定的暂存路径是跨进程独占槽；不复用强退残留。晋级前完整写入，扫描永远看不到半份预留。
 	await requireVacant(family);
 	const staging = stagingDirectory(dirname(family), key);
@@ -384,7 +390,7 @@ async function reserveFamily(family: string, key: string) {
 	const handle = await open(reservation, "wx", 0o600);
 	let reserved: string;
 	try {
-		reserved = pendingMarker(fileIdentity(await handle.stat({ bigint: true })), proof.legacy);
+		reserved = pendingMarker(fileIdentity(await handle.stat({ bigint: true })), ledger ? proof.ledger : proof.legacy);
 		await handle.writeFile(reserved);
 		await handle.sync();
 	} finally {
@@ -422,13 +428,24 @@ export async function acquireFamily(
 	sessionId: string,
 	sessionPath?: string,
 	verifyOwner?: (copy: string, path: string, contextDelivery: boolean) => Promise<void>,
+	ledger?: { signal: AbortSignal; preview?: true },
 ) {
 	const key = familyKey(sessionId);
 	if (sessionPath !== undefined && sessionPath !== familyPath(directory, key))
 		throw new Error("Unowned Durable session path");
-	if (!verifyOwner || sessionPath === undefined) return acquire(directory, key, sessionPath === undefined);
+	if (!verifyOwner || sessionPath === undefined)
+		return acquire(directory, key, sessionPath === undefined, undefined, ledger);
 	// 既有写者可能已提交超过预览配额的历史；重开仍必须通过实际磁盘余量预检。
-	const lease = await acquire(directory, key, false, { maxBytes: Number.MAX_SAFE_INTEGER });
+	const lease = await acquire(
+		directory,
+		key,
+		false,
+		{
+			maxBytes: ledger?.preview ? DEFAULT_LIMIT : Number.MAX_SAFE_INTEGER,
+			signal: ledger?.signal,
+		},
+		ledger,
+	);
 	try {
 		await lease.offline((copy) => verifyOwner(copy, lease.path, lease.contextDelivery));
 		return lease;
@@ -454,7 +471,28 @@ export async function readFamily<T>(
 	}
 }
 
-async function acquire(directory: string, key: string, fresh: boolean, offline?: CopyOptions) {
+// 专用根只允许从空目录初始化。外部标记不能代替每个族内部的身份核验。
+async function checkRoot(root: string, fresh: boolean, ledger: boolean) {
+	const tag = join(root, ".pi-ledger");
+	if (!(await occupied(tag))) {
+		if (!ledger) return;
+		if (!fresh || (await readdir(root)).length) throw new Error("Expected dedicated Durable ledger root");
+		await writeFile(tag, LEDGER_FORMAT, { flag: "wx", mode: 0o600, flush: true });
+	}
+	if (!ledger) throw new Error("Reserved Durable ledger root");
+	const info = await fileInfo(tag);
+	if (info.size !== BigInt(LEDGER_FORMAT.length) || (await readFile(tag, "utf8")) !== LEDGER_FORMAT)
+		throw new Error("Invalid Durable ledger root");
+	return info.stamp;
+}
+
+async function acquire(
+	directory: string,
+	key: string,
+	fresh: boolean,
+	offline?: CopyOptions,
+	ledger?: { signal: AbortSignal },
+) {
 	const path = familyPath(directory, key);
 	const family = dirname(path);
 	const root = dirname(family);
@@ -464,16 +502,18 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	const rollback = pendingRollbacks.get(path);
 	if (rollback) await rollback();
 	await ensureDirectory(root, fresh);
-	const created = fresh ? await reserveFamily(family, key) : undefined;
+	ledger?.signal.throwIfAborted();
+	const rootStamp = await checkRoot(root, fresh, !!ledger);
+	const created = fresh ? await reserveFamily(family, key, !!ledger) : undefined;
 	await ensureDirectory(family, false);
 	const reservation = join(family, "reserved.json");
-	const original = fresh ? undefined : await fileInfo(marker);
-	// 两种正式标记共用首次核验的物理身份，预留沿用旧格式。未知版本不能猜测或降级。
+	let original = fresh ? undefined : await fileInfo(marker);
 	const proof = created?.proof ?? (await manifests(path, key));
 	if (original && original.size > 4096n) throw new Error("Unsupported or unowned Durable format");
-	const expected = original ? await readFile(marker, "utf8") : proof.legacy;
-	const contextDelivery = expected === proof.context;
-	if (!contextDelivery && expected !== proof.legacy) throw new Error("Unsupported or unowned Durable format");
+	const base = ledger ? proof.ledger : proof.legacy;
+	const expected = original ? await readFile(marker, "utf8") : base;
+	const contextDelivery = !ledger && expected === proof.context;
+	if (!contextDelivery && expected !== base) throw new Error("Unsupported or unowned Durable format");
 	async function verify() {
 		await ensureDirectory(family, false);
 		const current = await fileInfo(marker);
@@ -534,11 +574,31 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 	return {
 		path,
 		contextDelivery,
+		// Worker 的快照端口是同步的，不能在已经交锁、被换锁或撤权后继续返回旧投影。
+		assertLedgerHeld() {
+			ledger?.signal.throwIfAborted();
+			const info = (file: string) => checkedFile(lstatSync(file, { bigint: true }));
+			if (
+				!ledger ||
+				!original ||
+				releasing ||
+				!control.isOpen ||
+				!control.isTransaction ||
+				realpathSync(family) !== family ||
+				info(marker).stamp !== original.stamp ||
+				info(join(root, ".pi-ledger")).stamp !== rootStamp ||
+				info(path).identity !== proof.identity.database ||
+				info(lock).identity !== proof.identity.lock ||
+				info(lock).size !== 0n
+			)
+				throw new Error("Lost Durable ledger lease");
+		},
 		publish: (withContext = false) =>
 			use(async () => {
 				if (
 					!created ||
-					pendingMarker((await fileInfo(reservation)).identity, proof.legacy) !== created.reserved ||
+					(ledger && withContext) ||
+					pendingMarker((await fileInfo(reservation)).identity, base) !== created.reserved ||
 					(await manifests(path, key)).legacy !== proof.legacy ||
 					(await readFile(reservation, "utf8")) !== created.reserved ||
 					!(await lstat(path)).size
@@ -547,7 +607,7 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 				}
 				// 仅持有原租约的创建者能发布；先完整写入并同步，再以单次改名切换可见性。
 				const staged = join(family, ".format.json.tmp");
-				const published = withContext ? proof.context : proof.legacy;
+				const published = withContext ? proof.context : base;
 				const handle = await open(staged, "wx", 0o600);
 				let identity: string;
 				try {
@@ -564,7 +624,13 @@ async function acquire(directory: string, key: string, fresh: boolean, offline?:
 					(await readFile(staged, "utf8")) !== published
 				)
 					throw new Error("Changed Durable publication");
+				ledger?.signal.throwIfAborted();
 				await rename(staged, marker);
+				if (ledger) {
+					original = await fileInfo(marker);
+					if (original.identity !== identity) throw new Error("Changed ledger publication");
+					await verifyHeld();
+				}
 				await unlink(reservation);
 			}),
 		offline: <T>(read: (copyPath: string, restoreTarget: () => Promise<string>) => Promise<T>) =>

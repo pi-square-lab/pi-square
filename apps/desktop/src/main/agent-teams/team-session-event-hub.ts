@@ -14,7 +14,7 @@ import type {
 	DesktopTeamToolExecutionEvent,
 } from "../../preload/api-types/team-conversation-display.js";
 import { getAppLogger } from "../logger.js";
-import { isPublicAssistantPart, publicAssistantMessage } from "./team-public-message.js";
+import { isPublicAssistantPart, publicAssistantMessage, publicToolCall } from "./team-public-message.js";
 
 const log = getAppLogger("agent-team-stream");
 
@@ -425,6 +425,8 @@ function projectPublicAssistantEvent(event: AssistantMessageEvent): AssistantMes
 		return undefined;
 	const partial = publicAssistantMessage(event.partial);
 	const contentIndex = event.partial.content.slice(0, event.contentIndex).filter(isPublicAssistantPart).length;
+	if (event.type === "toolcall_end")
+		return { ...event, contentIndex, partial, toolCall: publicToolCall(event.toolCall) };
 	return { ...event, contentIndex, partial };
 }
 
