@@ -21,7 +21,7 @@ wrapper。它们在同一 Turn 的下一次 Model Call、Tool execute 或 Hook d
 
 ### 2.1 Kernel Turn lease
 
-[`TurnPipeline`](../../../packages/runtime-core/src/kernel/turn-pipeline.ts) 在 `snapshot_binding` 阶段调用
+`TurnPipeline`（历史 `4555a35b:packages/runtime-core/src/kernel/turn-pipeline.ts`） 在 `snapshot_binding` 阶段调用
 `RuntimeSnapshotProvider.acquire()`，并在 `finally` 中释放 lease。`turn.started` 事件已经保存
 `snapshotId`，具备追踪一次 Turn 绑定代的基础。
 

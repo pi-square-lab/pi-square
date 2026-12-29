@@ -10,7 +10,7 @@
 | --- | --- |
 | [Desktop 共享 Runtime](../../../apps/desktop/src/main/runtime.ts) 与 [Agent 装配](../../../apps/desktop/src/main/agent-runtime/composition.ts) | 会话 IPC、定时和批量任务共享宿主；拆进程后不得分别创建同一会话的控制者 |
 | [产品组合](../../../packages/coding-agent/src/composition/runtime-composition.ts) | 除后端工厂，还直接按路径绑定 ownership、读文档、创建子会话和装配重试；逐个改为按后端取得服务 |
-| [Kernel 工厂](../../../packages/runtime-core/src/runtime-host/composed-runtime-factory.ts) 与 [执行适配](../../../packages/runtime-core/src/kernel/stateless-agent-core-turn-engine.ts) | 旧实现同时负责帧、队列、错误、流和工具顺序；先抽取可观察合同，不能直接复制整条 Pipeline |
+| Kernel 工厂（历史 `4555a35b:packages/runtime-core/src/runtime-host/composed-runtime-factory.ts`） 与 执行适配（历史 `4555a35b:packages/runtime-core/src/kernel/stateless-agent-core-turn-engine.ts`） | 旧实现同时负责帧、队列、错误、流和工具顺序；先抽取可观察合同，不能直接复制整条 Pipeline |
 | [会话端口](../../../packages/runtime-core/src/runtime-host/session-backend.ts) 与 [目录服务](../../../packages/runtime-core/src/runtime-host/session-services.ts) | 在线命令、离线读取、历史修改、恢复和后台服务都要路由，不能只改 `prompt` |
 | [插件 Renderer 生命周期](../../../apps/desktop/src/main/plugins/plugin-tool-renderer-host-lifecycle.ts) | 注册记录可跨页面刷新存活，旧 handler 不会；无界面执行不能假定插件一定可用 |
 
@@ -18,7 +18,7 @@
 
 1. 从 `RuntimeHost` 发起真实会话。固定模型流、时钟、临时工作区和假外部服务，使用真实工具校验、权限和存储。记录消息身份、顺序、事件、错误、usage、取消结果、磁盘重开结果与外部调用次数。用稳定别名替换随机 ID，不删除因果关系。
 2. 覆盖普通问答、两次模型请求中间并行工具逆序结束、插队后停止、插件拒绝、压缩后分支、子代理终止。每个场景保存输入、预期和负向断言，禁止用两套实现同时执行真实操作。
-3. 以 [引擎合同](../../../packages/runtime-core/test/kernel/agent-core-turn-engine.test.ts)、[会话队列](../../../packages/runtime-core/test/kernel/session-input-queue-management.test.ts)、[磁盘恢复](../../../packages/runtime-node/test/conversation/turn-recovery.test.ts) 为起点。旧实现测试只是基线，不能替代后端公共入口的差分测试。
+3. 以 引擎合同（历史 `4555a35b:packages/runtime-core/test/kernel/agent-core-turn-engine.test.ts`）、会话队列（历史 `4555a35b:packages/runtime-core/test/kernel/session-input-queue-management.test.ts`）、磁盘恢复（历史 `4555a35b:packages/runtime-node/test/conversation/turn-recovery.test.ts`） 为起点。旧实现测试只是基线，不能替代后端公共入口的差分测试。
 
 ## 工作包 0B：隔离验证，先测最难的差异
 

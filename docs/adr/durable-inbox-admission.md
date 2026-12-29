@@ -1,6 +1,6 @@
 # 以版本化扩展保留单一 Durable Inbox 与请求准入边界
 
-状态：采用最小扩展方案，放行以[总计划](../agent/durable-runtime/README.md)的实测为准。日期：2026-12-16。补充[持久化 Agent 分层决策](durable-agent-host-core.md)，不改变产品、插件或会话公共合同。
+状态：采用。原始日期：2026-12-16，S7 修订：2026-12-29。补充[持久化 Agent 分层决策](durable-agent-host-core.md)，放行以[总计划](../agent/durable-runtime/README.md)的实测为准。
 
 ## 背景
 
@@ -21,9 +21,9 @@
 
 不用“全部忙时消息交给后端”替换原有守卫，也不靠 UI 补 `followUp` 规避忙碌判断。后者改变原提交的执行选项，会使请求指纹不一致。运行中的临时指定优先只在同一 Run 的最终请求准入处取用；下一轮在前轮终态提交后重新绑定，再通过 `releaseInbox` 原位放置。成功重开先冻结所有残留用户项，只允许显式释放。未决 Task 不自动接管。此切片不改变用户会话格式或生产后端选择。
 
-## S3 的内部异步命令（2026-12-17）
+## S7：受管异步命令取代 S3 可选降级（2026-12-29）
 
-原同步队列端口不能等待持久提交。采用[可选命令](../../packages/runtime-core/src/runtime-host/session-ports.ts)而不改变旧方法返回类型：RuntimeHost 的异步入口在能力缺失时调用旧 Kernel；声明能力后必须等待后端确认，失败不尝试旧路径。Desktop 保留原通道，取回以撤回提交为准，不等待下一轮模型准入；列表由已提交事件更新。拒绝以后台落盘配合同步成功，也不把全量调用者强制改成 Promise。
+队列控制器必须实现[异步命令](../../packages/runtime-core/src/runtime-host/session-ports.ts)。保留可选同步入口会让宿主把内存变更误报为持久成功，并允许第二个消费者重放已撤回消息。因此去掉同步写口、快照恢复和旁挂存储。Desktop IPC 保留通道；SDK `clearQueue()` 返回 Promise。取回在原 Inbox 撤回提交后返回，不等待下一轮。账本可无队列，读取为空、写入拒绝；失败不切换入口。
 
 清空使用同库的待撤回 ID 集合，防止逐项 `abortSubmission` 期间误消费。恢复仅继续原集合并核对每项终态，不另存输入。排序和指定优先在放置事务中复核压缩切点。摘要拒绝与核销失败分开：前者报告失败后继续，后者不允许越过屏障。队列修订不是历史消息位置，也不是外部操作键。见[故障测试](../../packages/runtime-pi-durable/test/queue-recovery.test.ts)。
 

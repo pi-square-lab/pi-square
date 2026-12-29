@@ -2,7 +2,7 @@
 
 [总计划](README.md) · [pi-square 实施顺序](12-pi-square.md) · 前置：[真实进程演练](06-process-topology.md)、[独立存储与回退](07-session-migration.md)
 
-测试从 S0 开始积累，本阶段汇总证据，不以包能编译或单次对话成功作为放行依据。以下是未来实施门禁，非已执行结果。目标平台和外部资源以[总计划验收范围](README.md#本次验收范围)为准。未纳入实机验收的平台不因此获得默认切换资格。
+测试从 S0 开始积累，本阶段汇总证据，不以包能编译或单次对话成功作为放行依据。公共矩阵列出目标；[本轮工程核验](#本轮工程核验)仅陈述实际覆盖。目标平台和外部资源以[总计划验收范围](README.md#本次验收范围)和[分离决定](12-pi-square.md)为准。未纳入实机验收的平台不因此获得默认切换资格。
 
 ## 公共行为矩阵
 
@@ -10,7 +10,7 @@
 | --- | --- | --- | --- |
 | V1 | Desktop、CLI 和 SDK 创建、切模型、执行工具、关闭重开 | 每轮绑定稳定，历史、用量与终态一致；无 Kernel 回退 | Durable 的 RuntimeHost 合同与宿主集成 |
 | V2 | 模型流中排队两条带附件输入、暂停、取回、指定优先、首次停止、再次强停 | 不重复投递，保留部分回复和附件，不把终止意图恢复成输入 | 可控模型流与持久化集成 |
-| V3 | 按[本版内置清单](11-m4.md#内置插件与接口演进)加载，验证实际使用的动态指令、Skill、Hook、按需工具、审批、取消、重载与撤权 | 用户流程和结果可用；不增加权限，无过期回写，拒绝后零执行，未决效果不重放 | 配套版本的内置插件 + 定向跨进程集成 |
+| V3 | 按[本版内置清单](../../../packages/plugins/tenants.json)加载，验证实际使用的动态指令、Skill、Hook、按需工具、审批、取消、重载与撤权 | 用户流程和结果可用；不增加权限，无过期回写，拒绝后零执行，未决效果不重放 | 配套版本的内置插件 + 定向跨进程集成 |
 | V4 | 工具并行逆序完成、MCP 断开、子代理追加与取消、父会话恢复 | 结果按调用顺序提交；失败不覆盖上次成功；任务与资源不重复创建 | 真会话、假外部服务 |
 | V5 | [崩溃窗口](05-operation-protocol.md)逐项退出、重连、重复递交、审批变更 | 可验证操作只发生一次；未知状态不重放，能定位原操作 | 独立进程 + 临时存储 |
 | V6 | 旧产品与新产品在同一合成工作区并存，尝试列表、搜索、预览、直接打开、续问、分叉和备份还原 | 旧历史零读取、零写入、旧插件零激活；同名 ID 不串线；新族冷恢复和回退保留单写者 | 目录、IPC、CLI、文件系统集成与隔离制品 |
@@ -21,11 +21,26 @@ V3 允许内置插件、SDK 和宿主接口同步升级。旧包无需重建、�
 
 以 [Pi 回归](../../../packages/runtime-pi-durable/test/)、[独立进程和产品合同](../../../packages/coding-agent/test/durable-backend/)及宿主入口验证。迁移队列、中断、异步续跑和上下文的公共断言，不保留原执行器、旁挂文件或双跑夹具。
 
+## 本轮工程核验
+
+2026-12-29，基线 `4555a35b`。下表为隔离验证，**没有从 G0 放量**。测试套件交叉覆盖，不累计为一次全仓通过。分离前的数字不计入本轮；重现实例、修复和性能数据见 [S7 记录](12-pi-square.md#s7-单执行器审计2026-12-29)。
+
+| 项目 | 已核对的入口和连续操作 | 证据边界 |
+| --- | --- | --- |
+| V1 | [桌面宿主](../../../apps/desktop/src/main/agent-runtime/runtime-host-contract.test.ts)、[CLI](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)、[SDK](../../../packages/coding-agent/test/durable-backend/sdk-session.test.ts)：创建、工具、用量、切换与重提；失败重开不发第二次 | 合成模型与独立 Worker；未操作已运行的应用 |
+| V2 | [项目窗口](../../../apps/desktop/src/main/agent-runtime/coexist-project.test.ts)和 [Inbox](../../../packages/runtime-pi-durable/test/queue-recovery.test.ts)：流式排队、附件、撤回、优先、停止与强停、强退重开 | 渲染镜像及取回草稿不是第二个执行队列；未做真机点击 |
+| V3 | [随包入口](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)、[工具与 Hook](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)：清单激活、跨帧披露、审批、取消和换代；图片归属另测 | 两个配置各 12 项。额外测试包不进入清单；不代表每项都在签名制品中实测 |
+| V4 | [子任务](../../../packages/coding-agent/test/durable-runtime/host-child.test.ts)、[子后端](../../../packages/runtime-pi-durable/src/children/backend.test.ts)及 [Host](../../../packages/coding-agent/test/durable-runtime/runtime-host.test.ts)：并发、追加、取消、工具与 MCP 失联重开 | 本地管道和模拟外部效果，进程退出不是远端操作已取消的证明 |
+| V5 | [强退与重提](../../../packages/coding-agent/test/durable-backend/processes.test.ts)、[效果核账](../../../packages/coding-agent/test/durable-backend/effect-recovery.test.ts)：控制端、Host、Worker 断开，按原键恢复与拒绝重复派发 | 不能确认的效果保留待核实；未验证真实平台的终态查询 |
+| V6 | [目录](../../../packages/runtime-node/test/durable-catalog.test.ts)、[只读快照](../../../packages/runtime-pi-durable/test/offline.test.ts)、[还原故障](../../../packages/runtime-pi-durable/test/scratch-recovery.test.ts)：旧根拒绝、整页查权、变更失效、还原失败保留原件 | 同产品同族，原锁下一致副本还原到临时目标；非迁移、跨设备灾备或永久还原 |
+| V7 | [远程镜像](../../../apps/desktop/src/main/remote-control/desktop-remote-mirror.test.ts)、[受管消费者](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)与 [SSH/WSL](../../../packages/ssh-transport/README.md)：观察、取消、断线、重绑、撤权与迟到结果 | 回环与合成身份，不代表真实 SSH、WSL、IM 平台或原生移动端验收 |
+| V8 | [租约](../../../packages/runtime-node/test/durable-lease.test.ts)、[监督器](../../../packages/runtime-node/test/durable-supervisor.test.ts)、[采样](12-pi-square.md#s7-合成采样)：大历史、20 族并发、慢观察、换代退出；Windows QA 布局与更新拒绝 14 项 | 独立复测热创建 P95 降低，冷启动和恢复 P95 仍高于基线。阈值未批，缺正式签名主体、平台信任链、渠道与两代升级验收 |
+
 ## 证据与阈值
 
 - **硬门槛为零**：越权、重复外部效果、同库双写、已确认输入丢失、凭据泄露、不可恢复的历史损坏、错误路由。任一例立即停放量。每个终态必须能关联提交及原因；未决操作有清单和处置入口。
 - **性能门槛**：S0 在相同平台、相同固定模型流、数据量及并发量下采集冷启、首个可见增量、取消延迟、历史首屏、恢复耗时、峰值内存、存储增长和进程数。记录样本量、P50/P95、版本与硬件。M1 根据基线确定各平台可接受上限；阈值未定、样本不足或超限均不能默认切换。不要把上游网络波动计作本地性能。
-- **诊断**：按后端/版本汇总错误、恢复阻断、无法认领的操作、队列积压、锁争用、重启率及丢弃的迟到事件。关联标识局部脱敏，不上报提示词、参数、附件路径、原始输出或凭据。报告列出未测宿主及原因。现有[共存版恢复诊断](11-m4.md#m4-b-本机恢复诊断)只汇总主进程观察到的事件，不代表所有子进程故障、物理锁争用和未决操作都已覆盖。[本机待核实操作](11-m4.md#m4-b-恢复失败后的待核实操作)限本次恢复失败的单个逻辑会话，不是全局清单或物理终态。
+- **诊断**：按版本汇总受管根与分支的错误、恢复阻断、队列积压、锁争用、重启率及迟到事件；不保留旧执行器或导入的零值计数。关联标识局部脱敏，不上报提示词、参数、附件路径、原始输出或凭据。[主进程摘要](../../../apps/desktop/src/main/agent-runtime/durable-control-summary.ts)不代表所有子进程故障和物理锁争用都已覆盖。[本机待核实操作](11-m4.md#m4-b-恢复失败后的待核实操作)限本次恢复失败的单个逻辑会话，不是全局清单或物理终态。
 - **仓库门禁**：每批代码遵循[质量门禁](../../dev/quality-gates.md)与[测试同步](../../dev/change-test-sync-guide.md)，运行 `pnpm run check:quick <file...>`、`pnpm run test:impact <file...>` 和受影响类型检查。使用仓库 Node 包装器补跑未选中合同，登记跨包映射。真实进程测试使用隔离环境；不擅自启动用户 Desktop、调用付费模型或运行需授权的 UI 验证。
 
 ## 灰度与撤回

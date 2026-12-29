@@ -25,7 +25,7 @@
 4. 指纹扫描以最多 8 项为一批并发读取同级元数据，等待本批结束后按原顺序遍历。保留别名去重、符号链接/循环处理、取消与错误语义。
 5. 对目录列表已确认为非符号链接的普通文件，用已解析的父目录构造身份，避免再次执行 realpath；根目录、子目录和符号链接仍解析真实路径。
 
-没有增加常驻扫描、预创建空会话或模型请求，没有删除技能、插件、权限和项目说明检查，也没有协议或持久化格式迁移。本次是在既有 [Turn generation](../../adr/0069-turn-bound-runtime-generations.md) 和 [配置 admission](../../adr/0096-agent-configuration-templates-and-session-overrides.md) 边界内集中准备，不改变它们的所有权和生效时机。
+没有增加常驻扫描、预创建空会话或模型请求，没有删除技能、插件、权限和项目说明检查，也没有协议或持久化格式迁移。本次是在既有 Turn generation（原 ADR-0069）和配置 admission（原 ADR-0096）边界内集中准备，不改变它们的所有权和生效时机。两份原始记录未随仓库分离。
 
 ## 分步测量
 
@@ -63,7 +63,7 @@
 - 最终 `bun run check` 全部通过，包括 lint、根/CLI/Desktop/文档类型检查和架构守卫；发布说明校验、报告链接检查及 `git diff --check` 通过。初轮 `check:quick` 的格式问题已经修正。
 - 未操作运行中的 Desktop，未调用真实 Provider，未执行 `verify:ui:*`。没有测量真实 UI、外部插件/MCP、远程磁盘或应用冷启动；这些场景仍需独立验证，不能由本次数据推算。
 
-发布说明已补入 [.github/release-notes/v0.5.59.md](../../../.github/release-notes/v0.5.59.md)。
+原项目发布说明版本：v0.5.59（不随本仓库分发）。
 
 ## 复现方法
 
@@ -82,6 +82,6 @@ Remove-Item Env:PI_SQUARE_STARTUP_BENCHMARK_RUNS
 - [资源准备所有者](../../../packages/coding-agent/src/composition/turn/admitted-prompt-resources.ts)
 - [资源准备装配](../../../packages/coding-agent/src/composition/turn/capability-session-assembly.ts)
 - [指纹扫描](../../../packages/coding-agent/src/resources/runtime/skill-resource-state.ts)
-- [Desktop 常用流程与基准](../../../apps/desktop/src/main/agent-runtime/session-startup-performance.test.ts)
+- Desktop 常用流程与基准（历史 `4555a35b:apps/desktop/src/main/agent-runtime/session-startup-performance.test.ts`）
 - [资源快照与失败恢复测试](../../../packages/coding-agent/test/runtime-core/admitted-prompt-resources.test.ts)
 - [指纹并发、取消、别名测试](../../../packages/coding-agent/test/skill-fingerprint.test.ts)

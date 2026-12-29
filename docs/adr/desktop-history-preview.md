@@ -1,6 +1,8 @@
 # Desktop 会话历史：后台只读预览与正式快照对账
 
-状态：采用。普通主聊天的长历史优先使用[磁盘索引和双向窗口](./desktop-indexed-history.md)，下述完整预览是其兼容路径。
+状态：原实现由 [S7 单执行器决策](durable-agent-host-core.md)取代（2026-12-29）。旧文件 Worker 已退役。[只读查看器](../../apps/desktop/src/main/conversations/desktop-session-viewer.ts)预览取 40 行，正式页取 128 行；预览不拼成正式快照。导出冻结发起版本并逐页补齐；Team 接管、授权撤销或绑定替换时停止交付。
+
+以下为分离前的设计记录，不是旧格式兼容承诺。
 
 ## 背景
 
@@ -8,7 +10,7 @@
 
 ## 决策
 
-- [只读历史线程](../../apps/desktop/src/main/session-history-worker.ts) 复用现有原生和旧格式读取器，在同一线程内用历史数组身份判断重复通知。[宿主](../../apps/desktop/src/main/conversations/session-history-viewer.ts) 管理观察器、请求和空闲释放。文件通知合并，每个观察器最多一个进行中的读取，注销后不再推送。线程退出拒绝未决请求，后续请求可以重建。预览失败仍由正式恢复提供历史或报告错误。
+- 只读历史线程（历史 `4555a35b:apps/desktop/src/main/session-history-worker.ts`） 复用现有原生和旧格式读取器，在同一线程内用历史数组身份判断重复通知。宿主（历史 `4555a35b:apps/desktop/src/main/conversations/session-history-viewer.ts`） 管理观察器、请求和空闲释放。文件通知合并，每个观察器最多一个进行中的读取，注销后不再推送。线程退出拒绝未决请求，后续请求可以重建。预览失败仍由正式恢复提供历史或报告错误。
 - 只有主聊天以 `openViewer(path, "preview")` 选择预览复用。主进程为[最新一次交互预览](../../apps/desktop/src/main/conversations/history-preview.ts) 分配随机凭据；空历史、迟到结果、普通查看器不创建凭据。最多保留一份待确认的预览；下一次预览、消费、30 秒到期、页面释放或崩溃时清理。凭据本身不是读取历史的授权。
 - `attach` 仍由 Runtime 在不让出事件循环的情况下完成注册、运行轮次回放和正式历史采样。只在这个边界之后比较已捕获的两份历史。命中凭据才逐记录深比较，比较批次之间让出主线程；首个不等处即停止。`reusePrefix.count` 按 **HistoryEntry 条数** 计，`history` 为正式快照余下的记录。未提供或未命中凭据时传完整快照，旧调用方无需修改。只有在两份历史完全一致时才能复用整个消息映射。截断、分支切换或追加都可能改变此前消息的模型、工具结果、重试或计时，需还原完整记录顺序再映射。不能仅凭路径、消息数量、首尾 ID 或文件修改时间判断相同。
 - [Renderer](../../apps/desktop/src/renderer/domains/conversation/hooks/useSessionOpener.ts) 只使用本次打开持有的预览。原有运行轮次去重、草稿保留、过期打开令牌、事件闸门不变。不能验证前缀时拒绝应用并释放订阅，不能把后缀当成完整历史。预览和正式历史均不改写原始文件，不裁剪模型上下文。

@@ -63,7 +63,7 @@
 
 ### M1 同机样本
 
-沿用 [S0 采样命令](09-baseline-evidence.md#本机性能基线)，分别导入 [sampleDurableSession](../../../packages/coding-agent/test/durable-backend/durable-sample.ts) 与 [sampleLegacySession](../../../packages/coding-agent/test/durable-baseline/legacy-sample.ts)。2026-12-17 各 20 个顺序冷启动进程，10 轮固定 1 KiB 回复，第 11 轮首个增量后取消，再离线读取、重开 attach，均恰好 11 次调用、1 个被测进程。表中为 P50 / P95 / 最大值，单位除标注外为 ms。采样在最后的工具结束提交校验、压缩取消及预览并发修订前，非最终制品性能承诺。
+沿用 [S0 采样命令](09-baseline-evidence.md#本机性能基线)，分别导入 [sampleDurableSession](../../../packages/coding-agent/test/durable-backend/durable-sample.ts) 与 sampleLegacySession（历史 `4555a35b:packages/coding-agent/test/durable-baseline/legacy-sample.ts`）。2026-12-17 各 20 个顺序冷启动进程，10 轮固定 1 KiB 回复，第 11 轮首个增量后取消，再离线读取、重开 attach，均恰好 11 次调用、1 个被测进程。表中为 P50 / P95 / 最大值，单位除标注外为 ms。采样在最后的工具结束提交校验、压缩取消及预览并发修订前，非最终制品性能承诺。
 
 | 指标 | S2 | 同机旧 Kernel |
 | --- | --- | --- |

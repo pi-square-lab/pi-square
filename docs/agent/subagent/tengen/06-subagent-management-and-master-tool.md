@@ -24,11 +24,11 @@
 | 已核对的现状 | 对实现的直接影响 |
 | --- | --- |
 | [profiles.ts](../../../../packages/coding-agent/src/composition/subagent/profiles.ts) 第 55–116 行注册 `general / explorer / workflow`；[profile-policy.ts](../../../../packages/coding-agent/src/composition/subagent/profile-policy.ts) 已归一化工具、MCP、技能、上下文、Todo、工作区策略 | 以定义编译成现有 Profile。不要给每种职责在调度器写一个分支，也不要把可执行回调写进用户配置。 |
-| [context-assembly.ts](../../../../packages/coding-agent/src/composition/session-initialization/context-assembly.ts) 第 172–203 行读取父模型与强度；[session-assembly.ts](../../../../packages/coding-agent/src/composition/subagent/session-assembly.ts) 第 290–301 行直接用于 child 初始值 | 现状是创建时继承，不是实时跟随。新方案显式解析选择，并记录实际使用值，避免排队时父模型变化导致漂移。 |
-| [tool-registrations.ts](../../../../packages/coding-agent/src/composition/subagent/tool-registrations.ts) 注册七个父控工具；[批派工具](../../../../packages/coding-agent/src/composition/subagent/tools/dispatch-workflows/dispatch-workflows-tool.ts) 每批最多 8 个，固定为 workflow，有 `title`、Todo 和批次屏障 | 新入口应允许一批派发不同职责，保留批次和 Todo 能力；现有 `report_to_parent` 仍仅供子代理使用。 |
+| [context-assembly.ts](../../../../packages/coding-agent/src/composition/session-initialization/context-assembly.ts) 第 172–203 行读取父模型与强度；session-assembly.ts（历史 `4555a35b:packages/coding-agent/src/composition/subagent/session-assembly.ts`） 第 290–301 行直接用于 child 初始值 | 现状是创建时继承，不是实时跟随。新方案显式解析选择，并记录实际使用值，避免排队时父模型变化导致漂移。 |
+| tool-registrations.ts（历史 `4555a35b:packages/coding-agent/src/composition/subagent/tool-registrations.ts`） 注册七个父控工具；[批派工具](../../../../packages/coding-agent/src/composition/subagent/tools/dispatch-workflows/dispatch-workflows-tool.ts) 每批最多 8 个，固定为 workflow，有 `title`、Todo 和批次屏障 | 新入口应允许一批派发不同职责，保留批次和 Todo 能力；现有 `report_to_parent` 仍仅供子代理使用。 |
 | [subagent-dispatcher.ts](../../../../packages/runtime-subagents/src/subagent-dispatcher.ts) 第 18、72–152、191–214 行：默认并发 3；单派满员报错，批派才排队；新批次会清理同类型已完成和失败项；终态续做满员也报错 | 单派、批派、续做统一公平排队。新入口不可照搬 `spawnMany` 的同类型清理，否则历史列表、按轮读取和后续追加都会丢失目标。 |
 | [subagent-run.ts](../../../../packages/runtime-subagents/src/subagent-run.ts) 第 222–245、263–297、330–335 行：先有临时 ID，绑定会话后换 ID；`finalText` 取最近回复，失败、中断也递增 `generation` | 必须有不变的对外 ID、独立成功结果编号和轮次边界。不能用 `generation`、消息条数或 `finalText` 推算轮数。 |
-| [child-handle.ts](../../../../packages/coding-agent/src/composition/subagent/child-handle.ts) 第 41–46、96–103 行分别使用 `appendContext` 和 `deliverContext`，读取最后一条 assistant 的文本；[状态持久化](../../../../packages/coding-agent/src/composition/subagent/state-persistence.ts) 第 199–222 行按 ID 还原最新快照 | 这不是逐轮结果仓库。即时消息缺少消费确认，活跃时的 follow-up 也不能直接当作独立结果轮。 |
+| child-handle.ts（历史 `4555a35b:packages/coding-agent/src/composition/subagent/child-handle.ts`） 第 41–46、96–103 行分别使用 `appendContext` 和 `deliverContext`，读取最后一条 assistant 的文本；状态持久化（历史 `4555a35b:packages/coding-agent/src/composition/subagent/state-persistence.ts`） 第 199–222 行按 ID 还原最新快照 | 这不是逐轮结果仓库。即时消息缺少消费确认，活跃时的 follow-up 也不能直接当作独立结果轮。 |
 | [Coordinator](../../../../packages/runtime-subagents/src/coordinator.ts) 第 107–117 行按当前批次成员的终态通知；[Delivery](../../../../packages/runtime-subagents/src/delivery.ts) 按 ID 和代次认领并裁剪正文 | 批次必须绑定首次执行，不能因成员续做而延迟或重发；查询结果不能消费通知，也不能拿被裁剪的通知充当原文。 |
 | [能力管理路由](../../../../apps/desktop/src/renderer/router.tsx) 第 113–123 行及 [AbilitiesManageView](../../../../apps/desktop/src/renderer/domains/abilities/components/manage/AbilitiesManageView.tsx) 只接收 `skills / plugins / mcp`；[SubagentReplyCards](../../../../apps/desktop/src/renderer/domains/conversation/components/message-list/SubagentReplyCards.tsx) 已按 `originToolCallId` 关联任务 | 扩展现有页面和会话组件，不另建控制台。现有卡片已有状态、类型、耗时与进度，主要缺少模型数据和清晰的信息层级。 |
 
@@ -81,7 +81,7 @@
 - `coding-agent` 提供纯数据格式、内置默认、校验、合并及 Profile 编译；配置不能指定模块路径、脚本、凭据或 `createRuntimeTools`。内置只存字段覆盖（数组整项替换）；自定义存完整定义，分配稳定非路径 ID，保留 `general`、`workflow` 等历史 ID，禁止重名冒用。内置未覆盖字段随版本更新，恢复默认删除相应覆盖。
 - 在宿主文件层复用 `@tengen/toolkit/versioned-config`、`@tengen/toolkit/config-store` 和原子写入。Desktop 主进程为写入方，按目录串行、`expectedRevision` 比对、写成功再发布。无文件用默认；损坏或更高版本不可覆盖或静默放宽权限，返回诊断并暂停新派发，仍能查历史和停止。配置仅存模型键，不存 Token、URL 或认证对象。
 - 新增窄 IPC：`read`、`save(expectedRevision, draft)`、`changed(revision)` 和按需能力目录读取。经 `main/ipc` 注册、preload 类型和 API 暴露；调用方不能传任意路径。主进程对输入、来源和作用域复验。编辑器的目录是预览，运行时的父会话权限才是最终依据。
-- [Desktop 组合池](../../../../packages/runtime-desktop/src/backend-pool.ts) 可复用 Composition，不能在池创建时捕获永久不变的配置。注入按 `agentDir` 读取的只读配置源，由 `coding-agent.subagents` 在父 Turn 准入时绑定不可变版本，类似 [会话配置的 readAdmitted](../../../../packages/coding-agent/src/agent-configuration/session-configuration.ts)。编辑从下一个父 Turn 生效，同一轮发现与派发一致；队列保留准入时的职责、模型和上下文快照，执行前复核撤权、禁用和模型可用性，不换成更宽权限。已运行项不热换模型，用户可显式停止。
+- Desktop 组合池（历史 `4555a35b:packages/runtime-desktop/src/backend-pool.ts`） 可复用 Composition，不能在池创建时捕获永久不变的配置。注入按 `agentDir` 读取的只读配置源，由 `coding-agent.subagents` 在父 Turn 准入时绑定不可变版本，类似 [会话配置的 readAdmitted](../../../../packages/coding-agent/src/agent-configuration/session-configuration.ts)。编辑从下一个父 Turn 生效，同一轮发现与派发一致；队列保留准入时的职责、模型和上下文快照，执行前复核撤权、禁用和模型可用性，不换成更宽权限。已运行项不热换模型，用户可显式停止。
 - CLI 普通 RPC 会话可从同一宿主读取器只读加载，不新增独立管理入口；SDK 维持显式启用、显式 `subagentMaxConcurrent` 与内部注入优先，不让嵌入方隐式读取个人配置。读写适配在宿主层，通用调度包不读取磁盘。
 
 **配置示例（拟议，模型键为示意）**：
@@ -122,12 +122,12 @@
 1. `models.default = parent` 且 `allowParent = true`、`choices = []` 表示只跟随主会话。跟随项代表本轮父模型及强度这一对，不是任意模型通配符。固定候选使用现有 `provider/modelId` 键；用户可限定每个模型的强度集合并指定其中一个默认值。无推理能力的模型不显示强度选择，不能强传 `high`。
 2. 在 [模型目录端口](../../../../packages/coding-agent/src/runtime-contracts/model-runtime.ts) 的可用模型内，计算「职责允许 ∩ 宿主可用 ∩ 会话允许」。先选显式 `model`，否则职责默认；强度按显式 `thinking_level` → 选中候选的默认值 → 跟随项取父强度。与父模型同键的固定候选只开放明确允许的组合。禁止将其他模型的 `high` 直接套用到不同提供商。默认失效且未显式选可用候选时返回可修复错误，不静默切换或产生额外费用。
 3. 派发时把解析结果随请求传到 `openChild`，同时覆盖自定义 child factory 入口与恢复路径；child 使用自己的初始模型与强度，不调用父会话的切换模型接口。区分计划值和本轮实际值：排队展示「计划」，启动后由 child 会话确认，用实际模型/强度更新卡片和历史。恢复续做沿用原选择并重验，不支持的配置要求重新派发，不能悄悄改用父模型。
-4. 权限取交集：场景、执行模式和沙箱 → 本轮父会话已准入能力 → 职责配置。`inherit` 也不包含递归委派、团队控制、提权或管理配置能力；显式列表绝不能补出父会话没有的工具。对 `tool_search`、嵌套调用、已加载工具、插件、MCP 和技能文件读取路径执行同样校验。`report_to_parent` 等内部通道独立、窄授权，不由用户任意展开。检查 [child-composition-policy.ts](../../../../packages/coding-agent/src/composition/subagent/child-composition-policy.ts) 的 `full-access` 默认和被剥离的 `extensionTools`：必须显式传递不宽于父级的执行策略，无法安全投影的工具标为不可用。
+4. 权限取交集：场景、执行模式和沙箱 → 本轮父会话已准入能力 → 职责配置。`inherit` 也不包含递归委派、团队控制、提权或管理配置能力；显式列表绝不能补出父会话没有的工具。对 `tool_search`、嵌套调用、已加载工具、插件、MCP 和技能文件读取路径执行同样校验。`report_to_parent` 等内部通道独立、窄授权，不由用户任意展开。检查 child-composition-policy.ts（历史 `4555a35b:packages/coding-agent/src/composition/subagent/child-composition-policy.ts`） 的 `full-access` 默认和被剥离的 `extensionTools`：必须显式传递不宽于父级的执行策略，无法安全投影的工具标为不可用。
 5. `full` 继承派发时合法历史快照，批次可共享不可变种子，不带之后消息；`fresh` 不调用父历史读取，只传任务和必要基础约束。技能、MCP 独立于历史开关；关闭能力不等于擦掉已存在于历史的文本，编辑器应提示这个区别。MCP 指定列表按稳定 server/tool 身份过滤，不靠名称前缀猜测。技能按可见目录过滤，失效项不扩大为继承。
 
 ### 4.3 系统提示词、历史和任务提示词是三件事
 
-**当前实现**：子会话不复制主会话最终渲染出的整段系统提示词。[子组合策略](../../../../packages/coding-agent/src/composition/subagent/child-composition-policy.ts) 复用父组合的提示词资源来源，按子会话的可用能力重新组装；[创建和恢复子会话](../../../../packages/coding-agent/src/composition/subagent/session-assembly.ts) 传入 `type.profile.systemPromptAddon`，[提示词组装](../../../../packages/coding-agent/src/composition/turn/capability-session-assembly.ts) 将其合入 `appendSystemPrompt`。三种现有职责各有代码内置的附加指令，桌面端尚无逐职责编辑入口。`full / fresh` 仅控制是否带入父会话历史，不决定基础提示词是否存在。
+**当前实现**：子会话不复制主会话最终渲染出的整段系统提示词。子组合策略（历史 `4555a35b:packages/coding-agent/src/composition/subagent/child-composition-policy.ts`） 复用父组合的提示词资源来源，按子会话的可用能力重新组装；创建和恢复子会话（历史 `4555a35b:packages/coding-agent/src/composition/subagent/session-assembly.ts`） 传入 `type.profile.systemPromptAddon`，[提示词组装](../../../../packages/coding-agent/src/composition/turn/capability-session-assembly.ts) 将其合入 `appendSystemPrompt`。三种现有职责各有代码内置的附加指令，桌面端尚无逐职责编辑入口。`full / fresh` 仅控制是否带入父会话历史，不决定基础提示词是否存在。
 
 **V3 建议沿用附加指令机制**：编辑器的「执行指令」对应 `instructions`，编译为职责级 `systemPromptAddon`。用户可修改内置职责的这一段、为自定义职责独立编写，或复制插件职责后再编辑。修改的是角色行为、工作方法和输出要求，不是整段系统提示词，也不能通过文本取得工具权限。`description` 给主模型判断何时委派；`dispatch.prompt`、`append.prompt` 是本次任务消息，不改动职责定义。切换是否继承历史不应增删职责指令。
 
@@ -338,7 +338,7 @@ Return the user-visible changes, affected components, interactions and layouts a
 | 团队调用普通子代理，或子代理递归派生 | [场景策略](../../../../packages/coding-agent/src/profiles/contracts.ts) 与 [CLI 装配](../../../../apps/cli-host/src/rpc/runtime-host/cli-session-assembly.ts) 保持现有启用边界。更新 [团队工具排除表](../../../../packages/agent-team/src/collaboration.ts) 和 [TeamRuntimeManager](../../../../apps/desktop/src/main/agent-teams/team-runtime-manager.ts)，覆盖创建、恢复、重配和工具搜索；执行端再次校验非团队 root，子组合保持 `enableSubagents: false`。团队自身派发不变。 |
 | Plan 模式按名称放行可编辑的 explorer | [plan-mode-tool-policy.ts](../../../../packages/coding-agent/src/features/plan-mode/plan-mode-tool-policy.ts) 现按 `explorer` 字符串特判。改为按动作和最终能力检查：只允许查询、停止、经证明只读的委派/追加；混合批次整体拒绝。不可证明只读的命令、插件、MCP、浏览器及已运行写入型 child 的追加均拒绝。 |
 | 旧白名单被映射成整个新工具，或 Hook 失效 | 配置迁移把旧工具授权折算为动作集合，`list_agents` 不可变成可派发；不能无损映射则保守拒绝并提示。同步 Coding Agent 的工具拦截、扩展包装及 `ecosystem-adapter` 的 Claude/Codex 映射。仅派发匹配旧 Agent 派发语义，查询不触发创建 Hook；每个真实 child 的开始/结束 Hook 与拦截、阻止、取消语义不跳过。 |
-| 历史 general、workflow 或已删除职责恢复成失败 | [prepareRecoveredAgents](../../../../packages/coding-agent/src/composition/subagent/runtime.ts) 现遇未注册类型会生成失败。保留只用于旧记录的兼容解析，显示原类型、状态和结果，不列入新建目录。旧会话续做只允许在可证明权限不扩大时使用原边界，否则只读并提示重新派发。禁用/删除自定义职责同理。 |
+| 历史 general、workflow 或已删除职责恢复成失败 | prepareRecoveredAgents（历史 `4555a35b:packages/coding-agent/src/composition/subagent/runtime.ts`） 现遇未注册类型会生成失败。保留只用于旧记录的兼容解析，显示原类型、状态和结果，不列入新建目录。旧会话续做只允许在可证明权限不扩大时使用原边界，否则只读并提示重新派发。禁用/删除自定义职责同理。 |
 | 持久化升级和回退 | 保留 `subagent_state_v1` 的旧读能力和原始 transcript，不原地重写。旧严格 Schema 不认识的新字段放独立版本化记录，或升级双读再切写；不要直接往旧严格记录塞新键。回退旧版本时可显示旧快照，不保证新职责续做和逐轮查询；保留新记录，禁止自动重跑。 |
 | 已有会话配置变化或句柄重用导致越权 | 续做之前复核策略版本；若旧活跃 handle 不能证明仍符合收窄后的权限，释放并以收窄策略重开，做不到则拒绝。新授权不追加入旧 child。消息、模型、指令和会话文件不得作为通用遥测标签。 |
 

@@ -2,7 +2,9 @@
 
 [总计划](README.md) · 读路径依赖 [S2](03-durable-backend.md)；切换演练依赖 [S5](06-process-topology.md) · 下游：[灰度](08-verification-rollout.md)
 
-**现行决策：新项目使用全新存储，不做 Tengen 历史兼容。** 仅接受 pi-square 自己创建或从其受信备份恢复的会话族。入口先核实产品、物理根、格式、库内归属和授权，再列出或恢复会话。对于 Tengen 与 tengen2，禁止探测旧目录、读取正文、索引、导入、续接、改写或清理；旧路径直接拒绝，不能回退 Kernel。新项目的备份还原、单写者、分支、收据及版本回退仍须验证。详见[后续方向](12-pi-square.md)。
+**现行决策：新项目使用全新存储，不做 Tengen 历史兼容。** 仅接受 pi-square 自己创建或从其受信备份恢复的会话族。入口先核实产品、物理根、格式、库内归属和授权，再列出或恢复会话。对于 Tengen 与 tengen2，禁止探测旧目录、读取正文、索引、导入、续接、改写或清理；旧路径直接拒绝，不能回退 Kernel。新项目的备份核验限同产品的隔离副本，不能视为永久还原或任意版本可接管。详见 [S7 恢复边界](12-pi-square.md#s7-复验与恢复边界)。
+
+默认产物清理在进入子目录前跳过[受保护的存储条目](../../../apps/desktop/src/main/conversations/session-directory-protection.ts)。保护范围包括历史文件及旁挂、旧产品目录和不同大小写或分隔符的元数据目录；**保留不表示可读取**。相邻普通产物仍可清理，见[回归用例](../../../apps/desktop/src/main/conversations/default-artifacts.test.ts)。
 
 > 以下 6A–6C、回退分界和共存实测只描述上游 Tengen。原放行条件已由 [V6](08-verification-rollout.md#公共行为矩阵) 取代，不在 pi-square 实施批量转换。
 
@@ -10,7 +12,7 @@
 
 1. 以 [Session Backend 路由](../../../packages/runtime-core/src/runtime-host/session-backend.ts) 与 [Session Catalog](../../../packages/runtime-core/src/runtime-host/session-services.ts) 为基础，使用同一归属解析器处理在线恢复、离线列表、预览、重命名、分支、导出与删除。新建才允许走默认后端。旧路由按先后匹配，新增格式必须提供互斥认领或在路由前检查歧义。
 2. 保持公共 `sessionId` 和宿主可定位的 `sessionPath`。拟以受管描述文件标识 Durable 族，记录格式版本、稳定存储标识、Conversation ID 与映射修订；路径在可信根目录内解析，不能由会话内容指定任意数据库。目录索引可重建，不含消息副本、写者权限或凭据。
-3. 旧 JSONL 仍由 [原文件仓储](../../../packages/runtime-node/src/conversation/file-conversation-repository.ts) 和原锁、revision 校验处理；未知格式、身份冲突、多重认领、超前版本和损坏文件明确拒绝写入。禁止“打开失败就按另一格式试写”。
+3. 旧 JSONL 仍由 原文件仓储（历史 `4555a35b:packages/runtime-node/src/conversation/file-conversation-repository.ts`） 和原锁、revision 校验处理；未知格式、身份冲突、多重认领、超前版本和损坏文件明确拒绝写入。禁止“打开失败就按另一格式试写”。
 4. Durable 已有写者时优先经该 Worker 读。离线遵循 [S0 的物理只读结论](09-baseline-evidence.md)：先验证归属、版本及独占静止条件，将完整文件集隔离后再用 SQLite 一致备份，只在副本执行初始化，禁止调度。不能仅复制活动主文件，也不在原目录尝试可能新建 WAL/SHM 的只读连接。副本按原数据访问约束管理，限额并在失败、取消、退出时回收，不登记为第二个会话。空间不足或源身份变化时明确拒绝，不以可写方式打开原库生成缩略图。按[历史窗口与索引约定](../../adr/desktop-indexed-history.md)另建可重建视图，不复用 JSONL 字节偏移；分页、搜索和超大附件按需取回。
 
 **混合目录中原格式的续问**：列表与预览不导入。打开 Legacy v1–v3 续问时，原产品在源锁下确定 V2 目标。主目标和 `-recovery` 分别使用与新建相同的跨格式身份预留。只有已验证的 V2 可由原导入器比对完整种子并复用；有效 V2 内容不同才按原规则尝试恢复目标。遇到旧源同名、Durable 含子支占用、在途预留或归属不完整，拒绝发布，不触发跨格式改名。此行为不提供 Legacy 或 V2 到 Pi 的导入。
@@ -25,7 +27,7 @@
 | --- | --- |
 | 文档与历史 | 保留父子关系、活动叶、分支、压缩摘要、原始消息、`entryId` 与 `messageId` 映射、工具关联、错误、usage、附件和不可见上下文。逐分支比较展示视图和模型视图，不只比总行数 |
 | 旧输入队列 | [队列旁路文件](../../../packages/runtime-node/src/host/runtime-host-services.ts) 只服务旧后端。保留 pause、顺序、附件及压缩屏障，不恢复临时停止和插队意图。Durable 禁止再从旧旁路灌入；首批转换仅允许空队列 |
-| 中断与待处理 | 旧 [会话恢复](../../../packages/runtime-core/src/kernel/conversation-recovery.ts) 仍只结算中断，不生成新任务。等待审批、活跃后台操作、有未决子代理的会话族禁止转换 |
+| 中断与待处理 | 旧 会话恢复（历史 `4555a35b:packages/runtime-core/src/kernel/conversation-recovery.ts`） 仍只结算中断，不生成新任务。等待审批、活跃后台操作、有未决子代理的会话族禁止转换 |
 | 外部引用 | 附件、工具制品、[后台任务输出](../../adr/background-task-persistence.md)、子会话、插件私有数据保留原作用域和访问约束。未知自定义记录不能无损表达时不转换 |
 | 共享存储 | 按会话族协调 Fork、备份、迁移与回收。删除一个会话不得删除其他 Conversation 使用的库或制品。跨族操作没有原子保证时显式拒绝 |
 
