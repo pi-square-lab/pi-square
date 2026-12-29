@@ -23,18 +23,18 @@ V3 允许内置插件、SDK 和宿主接口同步升级。旧包无需重建、�
 
 ## 本轮工程核验
 
-2026-12-29，基线 `4555a35b`。下表为隔离验证，**没有从 G0 放量**。测试套件交叉覆盖，不累计为一次全仓通过。分离前的数字不计入本轮；重现实例、修复和性能数据见 [S7 记录](12-pi-square.md#s7-单执行器审计2026-12-29)。
+2026-12-29，早期 S7 从 `4555a35b` 开始；后续市场与独立终审从 `67673044` 继续。以下为隔离验证，**没有从 G0 放量**。测试套件有重叠，不累加为全仓一次通过。见 [S7 独立终审与复测数据](12-pi-square.md#独立终审与市场候选)。
 
 | 项目 | 已核对的入口和连续操作 | 证据边界 |
 | --- | --- | --- |
 | V1 | [桌面宿主](../../../apps/desktop/src/main/agent-runtime/runtime-host-contract.test.ts)、[CLI](../../../apps/cli-host/test/durable-runtime-host.contract.test.ts)、[SDK](../../../packages/coding-agent/test/durable-backend/sdk-session.test.ts)：创建、工具、用量、切换与重提；失败重开不发第二次 | 合成模型与独立 Worker；未操作已运行的应用 |
 | V2 | [项目窗口](../../../apps/desktop/src/main/agent-runtime/coexist-project.test.ts)和 [Inbox](../../../packages/runtime-pi-durable/test/queue-recovery.test.ts)：流式排队、附件、撤回、优先、停止与强停、强退重开 | 渲染镜像及取回草稿不是第二个执行队列；未做真机点击 |
-| V3 | [随包入口](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)、[工具与 Hook](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)：清单激活、跨帧披露、审批、取消和换代；图片归属另测 | 两个配置各 12 项。额外测试包不进入清单；不代表每项都在签名制品中实测 |
+| V3 | [随包入口](../../../apps/desktop/src/main/plugins/durable-plugin-runtime.test.ts)、[受管插件](../../../apps/desktop/src/main/plugins/marketplace-plugin-store.test.ts)、[候选验收](../../../apps/desktop/src/main/abilities/open-marketplace/marketplace-candidate.local.test.ts)：12 项中 9 项验证装卸和授权，3 项拒绝覆盖；同版重装旧入口失效 | 市场仓本地生成 v3，模拟下载；未发布、未在签名应用里逐项点击 |
 | V4 | [子任务](../../../packages/coding-agent/test/durable-runtime/host-child.test.ts)、[子后端](../../../packages/runtime-pi-durable/src/children/backend.test.ts)及 [Host](../../../packages/coding-agent/test/durable-runtime/runtime-host.test.ts)：并发、追加、取消、工具与 MCP 失联重开 | 本地管道和模拟外部效果，进程退出不是远端操作已取消的证明 |
-| V5 | [强退与重提](../../../packages/coding-agent/test/durable-backend/processes.test.ts)、[效果核账](../../../packages/coding-agent/test/durable-backend/effect-recovery.test.ts)：控制端、Host、Worker 断开，按原键恢复与拒绝重复派发 | 不能确认的效果保留待核实；未验证真实平台的终态查询 |
+| V5 | [强退与重提](../../../packages/coding-agent/test/durable-backend/processes.test.ts)、[进程组](../../../packages/runtime-node/test/durable-pool.test.ts)、[关闭失败](../../../packages/runtime-pi-durable/test/hardening.test.ts)、[账本](../../../packages/runtime-pi-durable/test/ledger.test.ts)：原写者清理、等待退出、原键恢复 | 对物理关闭注入连续失败，确认前不交锁；无法核实的外部效果不重发 |
 | V6 | [目录](../../../packages/runtime-node/test/durable-catalog.test.ts)、[只读快照](../../../packages/runtime-pi-durable/test/offline.test.ts)、[还原故障](../../../packages/runtime-pi-durable/test/scratch-recovery.test.ts)：旧根拒绝、整页查权、变更失效、还原失败保留原件 | 同产品同族，原锁下一致副本还原到临时目标；非迁移、跨设备灾备或永久还原 |
 | V7 | [远程镜像](../../../apps/desktop/src/main/remote-control/desktop-remote-mirror.test.ts)、[受管消费者](../../../apps/desktop/src/main/agent-runtime/durable-consumers.test.ts)与 [SSH/WSL](../../../packages/ssh-transport/README.md)：观察、取消、断线、重绑、撤权与迟到结果 | 回环与合成身份，不代表真实 SSH、WSL、IM 平台或原生移动端验收 |
-| V8 | [租约](../../../packages/runtime-node/test/durable-lease.test.ts)、[监督器](../../../packages/runtime-node/test/durable-supervisor.test.ts)、[采样](12-pi-square.md#s7-合成采样)：大历史、20 族并发、慢观察、换代退出；Windows QA 布局与更新拒绝 14 项 | 独立复测热创建 P95 降低，冷启动和恢复 P95 仍高于基线。阈值未批，缺正式签名主体、平台信任链、渠道与两代升级验收 |
+| V8 | [租约](../../../packages/runtime-node/test/durable-lease.test.ts)、[监督器](../../../packages/runtime-node/test/durable-supervisor.test.ts)、[新采样](12-pi-square.md#独立终审与市场候选)：大历史、慢观察、四会话改树与换代退出；Desktop 打包合同 162 项，CLI 隔离副本安装合同 18 项 | 工程样本非性能上限。没有父仓外独立安装、正式签名、实际系统验签、两代升级、渠道或长稳放行证据 |
 
 ## 证据与阈值
 

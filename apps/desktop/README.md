@@ -155,7 +155,7 @@ Each endpoint supports Today, clearing and keyboard selection. Dates beyond the 
 Escape closes only the innermost menu/calendar and returns focus to its trigger. Tokens, Solar icons and
 1px inset focus rings follow the desktop design system.
 Incomplete or reversed ranges show an inline explanation and pause searches until corrected.
-Date bounds are validated again in Main and applied in the worker before matching titles or reading bodies.
+Main validates date bounds before matching titles or reading bodies.
 
 Search results always sort newest first, regardless of hit type, source, or pin status, and show their
 last-message time. Equal timestamps use a stable path tie-breaker. Sidebar groups retain pin-first ordering.
@@ -168,14 +168,18 @@ for long titles and queries. Before the first hit, the panel shows a central loa
 once hits arrive, a visible progress strip stays above the scrollable list so results can be opened
 while the search continues. Empty results and read failures have distinct states.
 
-Search is debounced and cancellable. A lazily started worker reuses the runtime's native and historical
-file readers; no history files are migrated or rewritten, and no search data is sent to a server. Hits
-are displayed as they arrive, with titles checked before message bodies. Each query retains at most 100
-conversations at a time and asks users to narrow the filters when that limit is reached; incremental
-updates can replace older matches. Bodies too old to enter the result window are not parsed. The searchable-text LRU cache
-retains at most 16 million UTF-16 code units (roughly 32 MiB of text), excluding object overhead; metadata
-is capped at 10,000 sessions. The worker is released after one minute idle. First searches still need to
-discover local history; a very large individual file is parsed in the worker, not on the UI/main thread.
+Search is debounced and cancellable. Main reads authorized catalog entries and paged history through
+the managed runtime. Batch and knowledge records have separate access checks. Active sessions use their
+owning worker; offline reads verify a consistent copy. Search never opens old JSONL sessions or uses a
+second file-history worker. A request returns at most 100 conversations.
+
+### Managed automation and local settings
+
+Manual and scheduled tasks both require a managed project grant. Only the original submission can be
+cancelled. Outbound notifications are unavailable; turn them off on existing tasks before saving.
+There is no import of old task lists, browser profiles, model transport preferences or image credentials.
+Reconfigure ordinary plaintext model keys using the credential store. Team indexes without the pi-square
+product marker are left untouched; configure a new library in an empty product directory.
 
 ## Development workflow
 
@@ -247,13 +251,11 @@ high-frequency plugin registration, activity-tab resolution, theme loading, and 
 DevTools still shows those console messages. Set `PI_SQUARE_RENDERER_VERBOSE_LOGS=1` before starting Desktop
 when a diagnostic session needs the complete Renderer console stream in the log files.
 
-Development automatically starts plugin dev servers for every preset selected by the active
-`PI_SQUARE_TENANT`, so preset source, manifest, locale, and agent resource changes reload without an
-App restart. Set `PI_SQUARE_PLUGIN_DEV` to a comma-separated list to limit development to specific
-plugins, or set it to an empty string to disable plugin dev servers and use staged archives only.
-Each project uses its own exported `@pi-square-lab/plugin-vite/cli`. The stable staged or installed
-plugin remains active until the development server completes its versioned ready handshake; an
-unexpected server exit rolls back that overlay before bounded restart attempts.
+Development uses staged preset archives, not source-directory overlays. Rebuild the selected tenant's
+archives with `pnpm -C apps/desktop run build:presets:prebuilt` from the repository root. The host does
+not load plugin source from `PI_SQUARE_PLUGIN_DEV` or a former installation directory. The independent
+[official marketplace](../../docs/open-marketplace.md) can supply managed versions of eligible bundled
+plugins only. Reinstalling the same version still requires a new permission decision.
 
 ## Electron E2E (WebdriverIO)
 

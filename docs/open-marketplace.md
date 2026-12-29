@@ -377,6 +377,8 @@ pnpm -C .build/host/apps/desktop run test src/main/abilities/open-marketplace/ma
 
 候选测试以本地文件替代市场网络响应，不启动用户的 Desktop，也不发布。未设置 `PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT` 时该测试跳过。构建和校验会核对生产清单、宿主版本、插件身份、API、权限与命令、归档资源和 SHA-256。已发布版本不得原地替换；修订插件必须提高版本。展示内容变化也要生成新的 `marketplaceVersion`。
 
+**相同源码的双仓复验**：另在主仓使用 `production/common` 构建 `pnpm -C apps/desktop run build:presets:prebuilt`。对照两份 `apps/desktop/.artifacts/system-plugins.index.json` 的 `plugins` 字段，按插件 ID 和资源路径逐项比较摘要，再比较主仓 `packages/plugins/presets/<id>/release/` 与市场 `out/artifacts/` 下同名归档的完整字节。独立市场不携带单元测试，生产 CSS 不应从测试提取工具类。两侧使用同版工具链及一致的依赖相对布局；把整棵 `node_modules` 联接到另一工作区可能改变打包注释和分块名称。此检查用于核对同源基线，不要求独立升级后的市场版本与旧随包版相同，也不代替正式签名。
+
 **正式发布必须另行授权**。仅官方市场仓库的 `main` 分支手动触发 `workflow_dispatch` 并显式填写 `confirm=publish`，才可进入 `marketplace-production` 发布作业。必须先通过候选校验，且对应的最低 Desktop 版本已有带制品的稳定 GitHub Release。工作流核对插件 Release 附件的地址和摘要，运行宿主的[发布检查](../scripts/release/check-plugin-marketplace-publication.mjs)，最后才快进 `gh-pages`。本地构建、PR 合并或仅固定宿主提交均不能代替正式发布。
 
 ## 本地缓存身份
