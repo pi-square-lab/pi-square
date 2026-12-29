@@ -3,11 +3,11 @@
 const { createConnection } = require("node:net");
 const { createInterface } = require("node:readline");
 
-const endpoint = process.env.TENGEN_GIT_SSH_ENDPOINT;
-const token = process.env.TENGEN_GIT_SSH_TOKEN;
+const endpoint = process.env.PI_SQUARE_GIT_SSH_ENDPOINT;
+const token = process.env.PI_SQUARE_GIT_SSH_TOKEN;
 if (!endpoint || !token) process.exit(1);
 
-const askpass = process.env.TENGEN_GIT_SSH_MODE === "askpass";
+const askpass = process.env.PI_SQUARE_GIT_SSH_MODE === "askpass";
 const socket = createConnection(endpoint);
 const streams = { stdout: process.stdout, stderr: process.stderr };
 const lines = createInterface({ input: socket, crlfDelay: Infinity });
@@ -30,7 +30,7 @@ socket.once("connect", () => {
 	if (askpass) {
 		send({
 			type: "askpass", token, prompt: process.argv[2], hint: process.env.SSH_ASKPASS_PROMPT,
-			parent: Number(process.env.TENGEN_GIT_SSH_PARENT_PID), forkParent: Number(process.env.TENGEN_GIT_SSH_FORK_PARENT_PID),
+			parent: Number(process.env.PI_SQUARE_GIT_SSH_PARENT_PID), forkParent: Number(process.env.PI_SQUARE_GIT_SSH_FORK_PARENT_PID),
 		});
 		return;
 	}

@@ -11,7 +11,7 @@ export function buildGitSshLauncher(destination, platform, arch) {
 	mkdirSync(destination, { recursive: true });
 	execFileSync(process.platform === "win32" ? "go.exe" : "go", [
 		"build", "-trimpath", "-ldflags", windows ? "-s -w -H windowsgui" : "-s -w", "-o",
-		join(destination, windows ? "tengen-git-ssh.exe" : "tengen-git-ssh"), ".",
+		join(destination, windows ? "pi-square-git-ssh.exe" : "pi-square-git-ssh"), ".",
 	], {
 		cwd: source,
 		env: { ...process.env, CGO_ENABLED: "0", GOOS: windows ? "windows" : platform, GOARCH: arch === "x64" ? "amd64" : arch },

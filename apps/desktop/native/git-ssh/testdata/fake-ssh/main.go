@@ -8,9 +8,9 @@ import (
 )
 
 func main() {
-	if os.Getenv("TENGEN_GIT_SSH_TEST_AGENT") == "" {
+	if os.Getenv("PI_SQUARE_GIT_SSH_TEST_AGENT") == "" {
 		const expected = "fixture passphrase"
-		prompt := fmt.Sprintf("Enter passphrase for key '%s': ", os.Getenv("TENGEN_GIT_SSH_TEST_KEY"))
+		prompt := fmt.Sprintf("Enter passphrase for key '%s': ", os.Getenv("PI_SQUARE_GIT_SSH_TEST_KEY"))
 		accepted := false
 		for range 3 {
 			answer, err := exec.Command(os.Getenv("SSH_ASKPASS"), prompt).Output()
@@ -31,7 +31,7 @@ func main() {
 	if strings.HasPrefix(os.Args[len(os.Args)-1], "git-receive-pack ") {
 		transport = "receive-pack"
 	}
-	cmd := exec.Command(os.Getenv("TENGEN_GIT_SSH_TEST_GIT"), transport, os.Getenv("TENGEN_GIT_SSH_TEST_REMOTE"))
+	cmd := exec.Command(os.Getenv("PI_SQUARE_GIT_SSH_TEST_GIT"), transport, os.Getenv("PI_SQUARE_GIT_SSH_TEST_REMOTE"))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "fixture Git transport failed")

@@ -30,7 +30,7 @@ beforeAll(async () => {
 	const root = join(desktop, "dist");
 	await mkdir(root, { recursive: true });
 	working = await mkdtemp(join(root, "git ssh test-"));
-	launcher = join(working, `tengen-git-ssh${suffix}`);
+	launcher = join(working, `pi-square-git-ssh${suffix}`);
 	fakeSsh = join(working, `fake-ssh${suffix}`);
 	await Promise.all([
 		run(process.execPath, [join(desktop, "scripts", "build-git-ssh.mjs"), working]),
@@ -104,10 +104,10 @@ async function operate(
 		node: process.execPath,
 		env: {
 			...env,
-			TENGEN_GIT_SSH_TEST_GIT: process.platform === "win32" ? "git.exe" : "git",
-			TENGEN_GIT_SSH_TEST_KEY: f.key,
-			TENGEN_GIT_SSH_TEST_REMOTE: f.remote,
-			...(agent ? { TENGEN_GIT_SSH_TEST_AGENT: "1" } : {}),
+			PI_SQUARE_GIT_SSH_TEST_GIT: process.platform === "win32" ? "git.exe" : "git",
+			PI_SQUARE_GIT_SSH_TEST_KEY: f.key,
+			PI_SQUARE_GIT_SSH_TEST_REMOTE: f.remote,
+			...(agent ? { PI_SQUARE_GIT_SSH_TEST_AGENT: "1" } : {}),
 		},
 		prompt: secrets.prompt,
 	});
@@ -115,7 +115,7 @@ async function operate(
 	try {
 		await expect(
 			run(launcher, ["Enter passphrase for key 'forged': "], {
-				env: { ...env, ...transport.env, TENGEN_GIT_SSH_MODE: "askpass" },
+				env: { ...env, ...transport.env, PI_SQUARE_GIT_SSH_MODE: "askpass" },
 				timeout: 5_000,
 			}),
 		).rejects.toMatchObject({ code: 1, stdout: "" });
@@ -144,7 +144,7 @@ describe("Git SSH authentication through the native launcher", { timeout: 60_000
 			return { ok: true, value: secret, remember: true };
 		});
 		expect(promptModes).toEqual(["passphrase"]);
-		const [file] = await readdir(f.vaultPath);
+		const [file] = (await readdir(f.vaultPath)).filter((name) => name.endsWith(".credential.json"));
 		expect(await readFile(join(f.vaultPath, file), "utf8")).not.toContain(secret);
 
 		const reopened = openVault(f.vaultPath);

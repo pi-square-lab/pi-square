@@ -60,7 +60,7 @@ function findLauncher(): { launcher: string; entry: string } | undefined {
 	const directory = app.isPackaged
 		? join(process.resourcesPath, "cli-app", "bin", tag)
 		: join(app.getAppPath(), "dist", "git-ssh", tag);
-	const launcher = join(directory, process.platform === "win32" ? "tengen-git-ssh.exe" : "tengen-git-ssh");
+	const launcher = join(directory, process.platform === "win32" ? "pi-square-git-ssh.exe" : "pi-square-git-ssh");
 	const entry = join(directory, "git-ssh-client.cjs");
 	return existsSync(launcher) && existsSync(entry) ? { launcher, entry } : undefined;
 }
@@ -85,7 +85,7 @@ export async function prepareGitSshOperation(options: {
 		if (value !== undefined) env[key] = value;
 	}
 	const fallback: GitSshOperation = { env, finish: () => undefined };
-	// Configured wrappers are the user's authentication path; never give them Tengen's credentials.
+	// Configured wrappers are the user's authentication path; never give them pi-square's credentials.
 	if (env.GIT_SSH || env.GIT_SSH_COMMAND || env.GIT_SSH_VARIANT || env.SSH_ASKPASS) return fallback;
 	const launcher = findLauncher();
 	const git = findGitOnPath({

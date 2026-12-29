@@ -113,18 +113,18 @@ export async function createGitSshTransport(options: GitSshTransportOptions): Pr
 	close(): void;
 }> {
 	// A short private directory keeps the socket name under macOS' sun_path limit.
-	const directory = process.platform === "win32" ? undefined : await mkdtemp("/tmp/tengen-git-");
+	const directory = process.platform === "win32" ? undefined : await mkdtemp("/tmp/pi-square-git-");
 	const endpoint = directory
 		? join(directory, "ssh.sock")
-		: `\\\\.\\pipe\\tengen-git-${randomBytes(18).toString("hex")}`;
+		: `\\\\.\\pipe\\pi-square-git-${randomBytes(18).toString("hex")}`;
 	const gitToken = randomBytes(32).toString("hex");
 	const sockets = new Set<Socket>();
 	const rounds = new Map<string, { target: string; signal: AbortSignal; pid: number | undefined }>();
 	const launcherEnv = (token: string): NodeJS.ProcessEnv => ({
-		TENGEN_GIT_SSH_ENDPOINT: endpoint,
-		TENGEN_GIT_SSH_TOKEN: token,
-		TENGEN_GIT_SSH_NODE: options.node,
-		TENGEN_GIT_SSH_ENTRY: options.entry,
+		PI_SQUARE_GIT_SSH_ENDPOINT: endpoint,
+		PI_SQUARE_GIT_SSH_TOKEN: token,
+		PI_SQUARE_GIT_SSH_NODE: options.node,
+		PI_SQUARE_GIT_SSH_ENTRY: options.entry,
 	});
 
 	const server = createServer((socket) => {
@@ -141,7 +141,7 @@ export async function createGitSshTransport(options: GitSshTransportOptions): Pr
 				if (!request) {
 					send(socket, {
 						type: "stderr",
-						data: Buffer.from("Tengen: unsupported Git SSH arguments\n").toString("base64"),
+						data: Buffer.from("pi-square: unsupported Git SSH arguments\n").toString("base64"),
 					});
 					socket.end(`${JSON.stringify({ type: "exit", code: 1 })}\n`);
 					return;
@@ -156,7 +156,7 @@ export async function createGitSshTransport(options: GitSshTransportOptions): Pr
 						env: {
 							...options.env,
 							...launcherEnv(token),
-							TENGEN_GIT_SSH_MODE: "askpass",
+							PI_SQUARE_GIT_SSH_MODE: "askpass",
 							SSH_ASKPASS: options.launcher.replaceAll("\\", "/"),
 							SSH_ASKPASS_REQUIRE: "force",
 							DISPLAY: options.env.DISPLAY || ":0",
@@ -197,7 +197,7 @@ export async function createGitSshTransport(options: GitSshTransportOptions): Pr
 					send(socket, {
 						type: "stderr",
 						data: Buffer.from(
-							`Tengen: could not start OpenSSH (${(error as NodeJS.ErrnoException).code ?? "error"})\n`,
+							`pi-square: could not start OpenSSH (${(error as NodeJS.ErrnoException).code ?? "error"})\n`,
 						).toString("base64"),
 					});
 				});
