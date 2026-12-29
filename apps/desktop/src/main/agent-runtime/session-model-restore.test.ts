@@ -3,12 +3,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
+import type { Api, Model } from "@pi-square/ai";
+import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool } from "@pi-square/runtime-desktop";
 import { afterEach, describe, expect, it } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import {
 	startOpenAiResponsesTestServer,
 	textResponseEvents,
@@ -141,6 +142,7 @@ describe("Desktop session model restore", () => {
 		dispose: () => Promise<void>;
 	} {
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(models),
 				initialThinkingLevel: "off",

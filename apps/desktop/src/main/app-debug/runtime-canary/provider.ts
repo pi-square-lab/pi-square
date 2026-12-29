@@ -85,18 +85,18 @@ export interface RuntimeCanaryProvider {
 }
 
 export async function startRuntimeCanaryProvider(rootDir: string): Promise<RuntimeCanaryProvider> {
-	const tengenHome = join(rootDir, "home");
-	const agentDir = join(tengenHome, "agent");
+	const piSquareHome = join(rootDir, "home");
+	const agentDir = join(piSquareHome, "agent");
 	const workspace = join(rootDir, "workspace");
 	const batchSourceDirectories: [string, string] = [
 		join(rootDir, "batch-source-one"),
 		join(rootDir, "batch-source-two"),
 	];
 	const requestLogPath = join(rootDir, "provider-requests.ndjson");
-	const knowledgeRoot = join(tengenHome, "knowledges");
+	const knowledgeRoot = join(piSquareHome, "knowledges");
 	const knowledgeSourceContent = "Runtime Canary Knowledge Source";
 	const knowledgeSourceHash = createHash("sha256").update(knowledgeSourceContent).digest("hex");
-	const installedCliPath = join(agentDir, "bin", process.platform === "win32" ? "tengen.exe" : "tengen");
+	const installedCliPath = join(agentDir, "bin", process.platform === "win32" ? "pi-square.exe" : "pi-square");
 	await Promise.all([
 		mkdir(agentDir, { recursive: true }),
 		mkdir(workspace, { recursive: true }),
@@ -178,7 +178,7 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 		throw new Error("Expected Runtime Canary Provider TCP address");
 	}
 	const fixture: RuntimeCanaryFixture = {
-		tengenHome,
+		piSquareHome,
 		agentDir,
 		workspace,
 		providerBaseUrl: `http://127.0.0.1:${address.port}`,
@@ -206,7 +206,7 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 }
 
 async function writeRuntimeCapabilities(fixture: RuntimeCanaryFixture): Promise<void> {
-	const rootDir = dirname(fixture.tengenHome);
+	const rootDir = dirname(fixture.piSquareHome);
 	const skillDir = join(fixture.agentDir, "skills", "runtime-canary");
 	const mcpServerPath = join(rootDir, "runtime-canary-mcp.mjs");
 	await mkdir(skillDir, { recursive: true });
@@ -318,7 +318,7 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 			}),
 		),
 		writeFile(
-			join(fixture.tengenHome, "desktop-config.json"),
+			join(fixture.piSquareHome, "desktop-config.json"),
 			JSON.stringify(
 				{
 					projects: [{ path: fixture.workspace, name: "Runtime Canary" }],
@@ -326,7 +326,7 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 					workspacePath: fixture.workspace,
 					defaultExecutionMode: "full-access",
 					defaultAgentMode: "coding",
-					experimental: { tengenCli: false, promptPrediction: false, agentSkills: false },
+					experimental: { piSquareCli: false, promptPrediction: false, agentSkills: false },
 					knowledgeBase: {
 						enabled: true,
 						pollIntervalMinutes: 0,

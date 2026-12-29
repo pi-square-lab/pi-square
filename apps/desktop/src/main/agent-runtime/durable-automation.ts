@@ -1,12 +1,12 @@
 import { isDeepStrictEqual } from "node:util";
-import { automationIdentity } from "@tengen/cli-host/durable/text-binding";
+import { automationIdentity } from "@pi-square/cli-host/durable/text-binding";
 import type {
 	PromptRequest,
 	RuntimeSessionTurnControl,
 	RuntimeTurnPrompt,
 	RuntimeTurnPromptOutcome,
-} from "@tengen/runtime-core";
-import type { DurableHandlers, DurableParams, DurableProcessScope } from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-core";
+import type { DurableHandlers, DurableParams, DurableProcessScope } from "@pi-square/runtime-node/durable";
 import type { ScheduledTask } from "../../shared/automation.js";
 
 interface Run {

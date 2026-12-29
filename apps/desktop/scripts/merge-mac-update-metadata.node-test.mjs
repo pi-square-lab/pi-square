@@ -23,10 +23,10 @@ function metadata(version, fileName) {
 }
 
 async function createReleaseDir({ arm64Version = "1.2.3", x64Version = "1.2.3" } = {}) {
-	const releaseDir = await mkdtemp(join(tmpdir(), "tengen-mac-merge-test-"));
+	const releaseDir = await mkdtemp(join(tmpdir(), "pi-square-mac-merge-test-"));
 	temporaryRoots.push(releaseDir);
-	await writeFile(join(releaseDir, "latest-mac-arm64.yml"), metadata(arm64Version, "Tengen-1.2.3-arm64-mac.zip"));
-	await writeFile(join(releaseDir, "latest-mac-x64.yml"), metadata(x64Version, "Tengen-1.2.3-mac.zip"));
+	await writeFile(join(releaseDir, "latest-mac-arm64.yml"), metadata(arm64Version, "pi-square-1.2.3-arm64-mac.zip"));
+	await writeFile(join(releaseDir, "latest-mac-x64.yml"), metadata(x64Version, "pi-square-1.2.3-mac.zip"));
 	return releaseDir;
 }
 
@@ -38,9 +38,9 @@ test("merges per-architecture metadata into a single latest-mac.yml", async () =
 	assert.equal(merged.version, "1.2.3");
 	assert.deepEqual(
 		merged.files.map((file) => file.url),
-		["Tengen-1.2.3-mac.zip", "Tengen-1.2.3-arm64-mac.zip"],
+		["pi-square-1.2.3-mac.zip", "pi-square-1.2.3-arm64-mac.zip"],
 	);
-	assert.equal(merged.path, "Tengen-1.2.3-mac.zip");
+	assert.equal(merged.path, "pi-square-1.2.3-mac.zip");
 	const written = parse(await readFile(join(releaseDir, "latest-mac.yml"), "utf8"));
 	assert.equal(written.minimumSystemVersion, "22.0.0");
 	assert.deepEqual(written.platforms, ["darwin-x64", "darwin-arm64"]);
@@ -55,7 +55,7 @@ test("rejects metadata built from different versions", async () => {
 });
 
 test("does nothing when no per-architecture metadata exists", async () => {
-	const releaseDir = await mkdtemp(join(tmpdir(), "tengen-mac-merge-test-"));
+	const releaseDir = await mkdtemp(join(tmpdir(), "pi-square-mac-merge-test-"));
 	temporaryRoots.push(releaseDir);
 	assert.equal(await mergeMacUpdateMetadata({ releaseDir }), null);
 });

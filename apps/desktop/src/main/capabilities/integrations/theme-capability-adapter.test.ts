@@ -4,8 +4,8 @@ import type {
 	CapabilityAccessSessionFactory,
 	CapabilityAccessSessionOptions,
 	CapabilityToken,
-} from "@tengen-agent/capability-sdk";
-import { CAPABILITY_CONSTRAINT_KINDS, FOUNDATION_STORAGE_CAPABILITIES } from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
+import { CAPABILITY_CONSTRAINT_KINDS, FOUNDATION_STORAGE_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import { describe, expect, it } from "vitest";
 import { ThemeCapabilityAdapter, themeStorageCapabilityNamespace } from "./theme-capability-adapter.js";
 

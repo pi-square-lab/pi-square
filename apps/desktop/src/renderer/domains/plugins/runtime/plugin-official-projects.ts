@@ -1,13 +1,13 @@
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 import { assignSpace, spacesAtom } from "@shared/store/spaces";
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
 import { getDefaultStore } from "jotai";
 
 export function createOfficialProjectsApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["projects"] {
-	const projects = window.tengen.plugins.internalCapabilities.projects;
-	const sessions = window.tengen.plugins.internalCapabilities.sessions;
+	const projects = window.piSquare.plugins.internalCapabilities.projects;
+	const sessions = window.piSquare.plugins.internalCapabilities.sessions;
 	return {
 		list: async () => {
 			assertOfficial();

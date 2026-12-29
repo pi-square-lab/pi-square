@@ -23,15 +23,15 @@ export function useSessionPinsSync(): void {
 		const legacy = takeLegacySidebarSessionPins();
 		const load =
 			legacy.size > 0
-				? window.tengen.sessionPins.importLegacy(toSessionPinsSnapshot(legacy)).then((snapshot) => {
+				? window.piSquare.sessionPins.importLegacy(toSessionPinsSnapshot(legacy)).then((snapshot) => {
 						clearLegacySidebarSessionPins();
 						return snapshot;
 					})
-				: window.tengen.sessionPins.list();
+				: window.piSquare.sessionPins.list();
 		void load.then(apply).catch(() => {
 			// 读不到就维持空置顶：侧边栏照常按时间排序，不阻塞。
 		});
-		const unsubscribe = window.tengen.sessionPins.onChanged(apply);
+		const unsubscribe = window.piSquare.sessionPins.onChanged(apply);
 		return () => {
 			disposed = true;
 			unsubscribe();

@@ -21,7 +21,7 @@ function missing(error: unknown) {
 
 // Claw 的子进程不在桌面 RuntimeHost 中，持锁时不能按空闲处理，也不在清理时回收锁。
 async function clawSessionBusy(root: string) {
-	const metadata = join(root, ".tengen");
+	const metadata = join(root, ".pi-square");
 	const sessions = join(metadata, "sessions");
 	try {
 		await directoryIdentity(metadata);
@@ -64,7 +64,7 @@ export async function clearDefaultArtifacts(
 		for (const entry of entries) {
 			const name = entry.name.toLowerCase();
 			if (
-				name === ".tengen" ||
+				name === ".pi-square" ||
 				(claw && dir === root && name === "memory.md") ||
 				(journal && name === "journal.md")
 			) {

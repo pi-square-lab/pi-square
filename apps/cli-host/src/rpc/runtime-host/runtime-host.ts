@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { extname } from "node:path";
+import { resolve } from "node:path";
 import {
 	type CodingAgentBootstrap,
 	type CodingAgentExtensionEventCompatibilityProfile,
@@ -7,14 +7,12 @@ import {
 	resolveCodingAgentExtensionCompatibility,
 	resolveCodingAgentInitialModel,
 	runPrintMode,
-} from "@tengen/coding-agent/bootstrap";
-import { migrateCodingAgentHistoricalSession } from "@tengen/coding-agent/historical-sessions";
-import { runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
-import { InitializationRollbackScope } from "@tengen/runtime-core";
-import { resolveSessionIdFromPath } from "@tengen/runtime-node/conversation";
+} from "@pi-square/coding-agent/bootstrap";
+import { isCliBundle } from "@pi-square/coding-agent/config";
+import { runRpcModeWithCapabilities } from "@pi-square/coding-agent/rpc";
+import { InitializationRollbackScope } from "@pi-square/runtime-core";
 import { createCliCodingAgentBootstrap } from "../../coding-agent-bootstrap.js";
 import { processCliFileArguments } from "../../file-processor.js";
-import { createCliHistoricalSessionHost } from "../../historical-session-host.js";
 import { readPipedStdin } from "../../piped-stdin.js";
 import { nodePrintOutput } from "../../print-output.js";
 import { CliPrintSessionAdapter } from "../../print-session-adapter.js";
@@ -22,7 +20,6 @@ import { resolveImSessionPath } from "../im-session-selection.js";
 import { NodeRpcJsonlTransport } from "../node-rpc-jsonl-transport.js";
 import {
 	CLI_RUNTIME_HOST_STARTUP_FAILURE,
-	type CliSessionAssembly,
 	type CliWorkerAssembly,
 	createCliSessionAssembly,
 } from "./cli-session-assembly.js";
@@ -150,88 +147,74 @@ async function prepareRuntimeHost(
 	) {
 		throw new Error("Durable CLI requires explicit sandbox and plain RPC mode");
 	}
-	if (durable?.workerOnly && intent === "rpc" && (parsed.print || parsed.fileArgs.length || parsed.messages.length))
+	if (intent === "rpc" && (parsed.print || parsed.fileArgs.length || parsed.messages.length))
 		throw new Error("A bound RPC Worker accepts input only through RPC");
-	const newSessions = durable?.newSessions ?? "kernel";
-	const mixed = durable?.runtime.openDirectory(bootstrap.cwd, options.conversationDir, newSessions);
-	const sessionCatalog = mixed?.catalog ?? options.sessionCatalog;
-	let sessionPath = await resolveImSessionPath({
-		explicitSessionPath: parsed.session,
-		continueSession: parsed.continue === true,
-		cwd: bootstrap.cwd,
-		sessionDir: options.conversationDir,
-		sessionCatalog,
-	});
-	if (!sessionPath) mixed?.requireCreation();
-	const row = sessionPath ? await mixed?.resolveDurable(sessionPath) : undefined;
-	const useWorker = sessionPath ? !!row : newSessions === "durable";
-	if (durable?.workerOnly && !useWorker) throw new Error("Managed agent requires a bound Worker session");
-	if (mixed && intent === "print") {
-		if (!useWorker) throw new Error("Managed print requires a bound Worker session");
-		if (parsed.fileArgs.length) throw new Error("Managed print does not accept file arguments");
-	}
-	if (mixed?.imText && !useWorker) throw new Error("Managed IM requires a bound Worker session");
-	if (useWorker) assertWorkerInvocation(options);
-	// 空管道不能消耗一次性的预授权 ID。停发和文件参数检查必须先于读取 stdin。
-	const printOptions = durable?.workerOnly && intent === "print" ? await readPrintOptions(bootstrap, true) : undefined;
-	if (!sessionPath && printOptions) mixed?.requireCreation();
-	if (useWorker && mixed?.matchesModel && !sessionPath && !options.createSessionId)
+	if (durable?.newSessions !== undefined && durable.newSessions !== "durable")
+		throw new Error("Managed agent requires a bound Worker session");
+	assertWorkerInvocation(options);
+	if (intent === "print" && parsed.fileArgs.length) throw new Error("Managed print does not accept file arguments");
+	const supplied = durable?.runtime.openDirectory(bootstrap.cwd, options.conversationDir);
+	const selected =
+		supplied &&
+		(await resolveImSessionPath({
+			explicitSessionPath: parsed.session,
+			continueSession: parsed.continue === true,
+			cwd: bootstrap.cwd,
+			sessionDir: options.conversationDir,
+			sessionCatalog: supplied.catalog,
+		}));
+	if (!selected) supplied?.requireCreation();
+	const row = selected ? await supplied?.resolveDurable(selected) : undefined;
+	if (selected && !row) throw new Error("Managed agent requires a bound Worker session");
+	// 空输入不签发会话，也不启动默认进程组。
+	const printOptions =
+		(!durable || durable.workerOnly) && intent === "print" ? await readPrintOptions(bootstrap, true) : undefined;
+	if (!selected && printOptions) supplied?.requireCreation();
+	if (supplied?.matchesModel && !selected && !options.createSessionId)
 		throw new Error("A preauthorized CLI session ID is required");
-	let sessionId =
-		row?.id ?? resolveSessionId(options.conversationDir, sessionPath, options.createSessionId ?? randomUUID);
-	if (!sessionId) {
-		if (!sessionPath) throw new Error("Historical session import requires a source path");
-		if (mixed && !(await mixed.catalog.ownsSession(sessionPath))) throw new Error("Unowned historical session");
-		const host = createCliHistoricalSessionHost({ cwd: bootstrap.cwd, agentDir: bootstrap.agentDir });
-		const migration = await migrateCodingAgentHistoricalSession(
-			sessionPath,
-			options.conversationDir,
-			mixed ? { ...host, migrate: mixed.migrateLegacy } : host,
-		);
-		if (migration.kind === "session-incompatible") {
-			return {
-				kind: "session-incompatible",
-				bootstrap,
-				sessionPath,
-				sessionCompatibility: migration,
-			};
-		}
-		sessionPath = migration.targetPath;
-		sessionId = migration.targetSessionId;
-	}
-
 	const initial = await resolveCodingAgentInitialModel(bootstrap);
 	if (initial.warning) console.warn(initial.warning);
 	if (initial.error) throw new Error(initial.error);
 	if (!initial.model) throw new Error("No models available for Agent Runtime");
-	if (useWorker && mixed?.matchesModel && !mixed.matchesModel(initial.model))
+	if (supplied?.matchesModel && !supplied.matchesModel(initial.model))
 		throw new Error("CLI model differs from the bound text model");
 	if (parsed.apiKey) bootstrap.authStorage.setRuntimeApiKey(initial.model.provider, parsed.apiKey);
-
-	const assembly = await createCliSessionAssembly({
-		bootstrap,
-		conversationDir: options.conversationDir,
-		sessionCatalog,
-		mixed,
-		useWorker,
-		sessionId,
-		...(sessionPath ? { sessionPath } : {}),
-		initialModel: initial.model,
-		initialThinkingLevel: initial.thinkingLevel,
-		backend,
-		intent,
-		createSessionId: options.createSessionId ?? randomUUID,
-		ownership: options.ownership,
-		createPluginRuntime: options.createPluginRuntime,
-	});
+	const owned = supplied
+		? undefined
+		: await (await import("../../durable/default-runtime.js")).startDefaultCliRuntime(
+				bootstrap,
+				options.conversationDir,
+				options.durableEntries ?? (isCliBundle ? import.meta.dirname : resolve(import.meta.dirname, "../..")),
+				initial.model,
+				backend === "im",
+			);
+	const rollback = new InitializationRollbackScope();
+	if (owned) rollback.defer({ id: "cli-process-group", rollback: owned.close });
+	let assembly: CliWorkerAssembly;
+	try {
+		const directory = supplied ?? owned?.runtime.openDirectory(bootstrap.cwd, options.conversationDir);
+		if (!directory) throw new Error("Missing Durable CLI binding");
+		const sessionId = row?.id ?? owned?.sessionId ?? (options.createSessionId ?? randomUUID)();
+		assembly = await createCliSessionAssembly({
+			cwd: bootstrap.cwd,
+			directory,
+			sessionId,
+			sessionPath: selected ?? owned?.sessionPath,
+			closeGroup: owned?.close,
+		});
+		rollback.commit();
+	} catch (error) {
+		return rollback.rollback(error, CLI_RUNTIME_HOST_STARTUP_FAILURE);
+	}
 	if (intent === "print") return createPrintRuntimeHostReady(bootstrap, assembly, printOptions);
 	const capabilities = await createRpcRuntimeCapabilities({
 		bootstrap,
 		assembly,
 		backend,
 		htmlExporter: options.htmlExporter,
-		controlled: !!mixed,
-		captureImBridge: mixed?.captureImBridge,
+
+		captureImBridge: supplied?.captureImBridge,
+		textState: !!owned,
 	});
 	return {
 		kind: "rpc",
@@ -239,9 +222,8 @@ async function prepareRuntimeHost(
 		get session() {
 			return assembly.sessionHost.readSession();
 		},
-		...(assembly.worker
-			? { worker: true as const, observations: assembly.observations }
-			: { worker: false as const, runtime: assembly.runtime, observations: assembly.runtime.observations }),
+		worker: true,
+		observations: assembly.observations,
 		capabilities,
 	};
 }
@@ -285,7 +267,7 @@ async function readPrintOptions(bootstrap: CodingAgentBootstrap, worker: boolean
 		processFiles: processCliFileArguments,
 	});
 	if (invocation.kind === "interactive-unsupported") {
-		throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 Tengen 桌面应用。");
+		throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 pi-square 桌面应用。");
 	}
 	if (worker && (!invocation.options.messages?.length || invocation.options.messages.some((text) => !text.trim())))
 		throw new Error("Managed print requires a prompt");
@@ -303,7 +285,7 @@ export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Prom
 
 async function createPrintRuntimeHostReady(
 	bootstrap: CodingAgentBootstrap,
-	assembly: CliSessionAssembly | CliWorkerAssembly,
+	assembly: CliWorkerAssembly,
 	printOptions?: PrintRuntimeHostReady["printOptions"],
 ): Promise<PrintRuntimeHostReady> {
 	const rollback = new InitializationRollbackScope();
@@ -321,7 +303,7 @@ async function createPrintRuntimeHostReady(
 			get session() {
 				return assembly.sessionHost.readSession();
 			},
-			...(assembly.worker ? { worker: true as const } : { worker: false as const, runtime: assembly.runtime }),
+			worker: true,
 			printSession,
 			...(printOptions && { printOptions }),
 		};
@@ -349,16 +331,20 @@ function assertRuntimeInvocation(
 }
 
 // Worker 的策略、工具和模型由各自受信入口绑定；不忽略 CLI 限制，也不向子进程转发产品对象。
-function assertWorkerInvocation({ bootstrap, createPluginRuntime }: PrepareRuntimeHostOptions) {
+function assertWorkerInvocation({ bootstrap, createPluginRuntime, durable }: PrepareRuntimeHostOptions) {
 	const { parsed } = bootstrap;
 	if (
-		parsed.noTools ||
+		(durable &&
+			(parsed.noTools ||
+				parsed.model ||
+				parsed.provider ||
+				parsed.apiKey !== undefined ||
+				parsed.noSkills ||
+				parsed.noPromptTemplates ||
+				parsed.offline)) ||
 		parsed.tools ||
 		parsed.allTools ||
-		parsed.model ||
 		parsed.models ||
-		parsed.provider ||
-		parsed.apiKey !== undefined ||
 		parsed.thinking ||
 		parsed.noSession ||
 		parsed.memoryMode ||
@@ -368,27 +354,10 @@ function assertWorkerInvocation({ bootstrap, createPluginRuntime }: PrepareRunti
 		parsed.extensions ||
 		parsed.skills ||
 		parsed.promptTemplates ||
-		parsed.noSkills ||
-		parsed.noPromptTemplates ||
-		parsed.offline ||
+		parsed.themes ||
 		parsed.unknownFlags.size ||
 		bootstrap.extensionsResult.extensions.length ||
 		createPluginRuntime
 	)
 		throw new Error("Unsupported CLI override for a bound Durable Worker");
-}
-
-function resolveSessionId(
-	conversationDir: string,
-	sessionPath: string | undefined,
-	createSessionId: () => string,
-): string | undefined {
-	if (!sessionPath) return createSessionId();
-	const sessionId = resolveSessionIdFromPath(conversationDir, sessionPath);
-	if (sessionId) return sessionId;
-	if (sessionPath.endsWith(".conversation.jsonl")) {
-		throw new Error(`Invalid Runtime conversation path: ${sessionPath}`);
-	}
-	if (extname(sessionPath) === ".jsonl") return undefined;
-	throw new Error(`Unsupported session path: ${sessionPath}`);
 }

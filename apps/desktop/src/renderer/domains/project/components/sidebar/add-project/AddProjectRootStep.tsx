@@ -1,5 +1,5 @@
-import { SplashFooter, SplashTitleHeader } from "@tengen-agent/theme-ui/overlays/SplashParts";
-import { SplashOptionRow } from "@tengen-agent/theme-ui/overlays/SplashOptionRow";
+import { SplashFooter, SplashTitleHeader } from "@pi-square-lab/theme-ui/overlays/SplashParts";
+import { SplashOptionRow } from "@pi-square-lab/theme-ui/overlays/SplashOptionRow";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { AddProjectMenuItemModel } from "./types";

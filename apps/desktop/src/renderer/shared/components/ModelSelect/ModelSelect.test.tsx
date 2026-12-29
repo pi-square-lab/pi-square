@@ -80,7 +80,7 @@ describe("ModelSelect", () => {
 	it("从模型选择器刷新时保留同一模型的思考协议，同时更新目录参数", async () => {
 		const user = userEvent.setup();
 		const saved: ModelsConfigData[] = [];
-		vi.stubGlobal("tengen", { models: {
+		vi.stubGlobal("piSquare", { models: {
 			get: async () => ({ providers: { provider: {
 				source: "template", api: "anthropic-messages", apiKey: "***",
 				models: [{ id: "thinker", reasoning: true, thinkingProtocol: "adaptive" }],

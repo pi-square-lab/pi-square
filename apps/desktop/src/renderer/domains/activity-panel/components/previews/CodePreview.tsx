@@ -1,2 +1,2 @@
-export type { CodePreviewProps } from "@tengen-agent/theme-ui/activity";
-export { CodePreview } from "@tengen-agent/theme-ui/activity/code-preview";
+export type { CodePreviewProps } from "@pi-square-lab/theme-ui/activity";
+export { CodePreview } from "@pi-square-lab/theme-ui/activity/code-preview";

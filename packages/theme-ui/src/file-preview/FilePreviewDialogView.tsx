@@ -1,5 +1,5 @@
 import { ThemeSurface } from "../appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import type { JSX, MouseEvent, ReactNode } from "react";
 import {

@@ -1,7 +1,7 @@
 import { cpus, hostname, platform, release, totalmem } from "node:os";
 
 export function desktopDisplayName(): string {
-	return hostname().replace(/\.local$/i, "") || "Tengen Desktop";
+	return hostname().replace(/\.local$/i, "") || "pi-square Desktop";
 }
 
 export function desktopDeviceId(): string {

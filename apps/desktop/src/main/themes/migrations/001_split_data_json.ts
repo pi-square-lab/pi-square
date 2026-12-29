@@ -1,4 +1,4 @@
-import type { FileMigration } from "@tengen/toolkit/file-migrations";
+import type { FileMigration } from "@pi-square/toolkit/file-migrations";
 import {
 	isThemeStorageJson,
 	isValidThemeStorageKey,

@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // Tasks are long-running commands (dev servers, watchers, builds) that must
@@ -61,7 +61,8 @@ type taskStatus struct {
 	OutputSize int64 `json:"outputSize"`
 }
 
-var taskIDPattern = regexp.MustCompile(`^[a-z0-9]{8,32}$`)
+// 不探测其他产品的纯十六进制任务目录，仍符合宿主的 [a-z0-9]{8,32} 合同。
+var taskIDPattern = regexp.MustCompile(`^ps[0-9a-f]{16}$`)
 
 func (s *Server) tasksDir() string { return filepath.Join(s.stateDir, "tasks") }
 
@@ -69,6 +70,9 @@ func (s *Server) taskDir(id string) (string, *protocol.Error) {
 	// The id becomes a path segment, so it must not be able to climb out.
 	if !taskIDPattern.MatchString(id) {
 		return "", protocol.Errorf(protocol.CodeInvalid, "invalid task id")
+	}
+	if err := prepareState(s.stateDir, false); err != nil {
+		return "", mapFsError(err)
 	}
 	return filepath.Join(s.tasksDir(), id), nil
 }
@@ -96,7 +100,8 @@ trap 'stopping=1' TERM
 case "x${SHELL##*/}" in x | xcsh | xtcsh) l=/bin/sh ;; *) l=$SHELL ;; esac
 "$l" -l -c "$1"
 code=$?
-if printf '%s\n' "$code" > "$2.tmp"; then
+umask 077
+if (set -C; printf '%s\n' "$code" > "$2.tmp"); then
     if [ "$stopping" = 1 ]; then trap '' TERM; /bin/sleep 3; fi
     mv -f "$2.tmp" "$2"
 fi
@@ -118,22 +123,25 @@ func (s *Server) procSpawn(p spawnParams) (any, *protocol.Error) {
 	if err != nil {
 		return nil, protocol.Errorf(protocol.CodeInternal, err.Error())
 	}
-	dir := filepath.Join(s.tasksDir(), id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, perr := s.taskDir(id)
+	if perr != nil {
+		return nil, perr
+	}
+	if err := os.MkdirAll(s.tasksDir(), 0o700); err != nil {
 		return nil, mapFsError(err)
 	}
-	output, err := os.OpenFile(filepath.Join(dir, "output.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return nil, mapFsError(err)
+	}
+	output, err := os.OpenFile(filepath.Join(dir, "output.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return nil, mapFsError(err)
 	}
 	defer output.Close()
 
-	cmd := exec.Command("/bin/sh", "-c", wrapperScript, "tengen-task", p.Command, filepath.Join(dir, "exit"))
+	cmd := exec.Command("/bin/sh", "-c", wrapperScript, "pi-square-task", p.Command, filepath.Join(dir, "exit"))
 	cmd.Dir = p.Cwd
-	cmd.Env = os.Environ()
-	for key, value := range p.Env {
-		cmd.Env = append(cmd.Env, key+"="+value)
-	}
+	cmd.Env = childEnvironment(p.Env, "")
 	cmd.Stdin = nil
 	cmd.Stdout = output
 	cmd.Stderr = output
@@ -160,7 +168,7 @@ func newTaskID() (string, error) {
 	if _, err := rand.Read(raw); err != nil {
 		return "", err
 	}
-	return hex.EncodeToString(raw), nil
+	return "ps" + hex.EncodeToString(raw), nil
 }
 
 func writeJSONAtomic(path string, value any) error {
@@ -168,15 +176,26 @@ func writeJSONAtomic(path string, value any) error {
 	if err != nil {
 		return err
 	}
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
+	temp, err := os.CreateTemp(filepath.Dir(path), ".meta-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(temp, path)
+	defer os.Remove(temp.Name())
+	_, writeErr := temp.Write(data)
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	if writeErr != nil {
+		return writeErr
+	}
+	return os.Rename(temp.Name(), path)
 }
 
 func readMeta(dir string) (taskMeta, error) {
 	var meta taskMeta
+	if err := checkTaskFiles(dir); err != nil {
+		return meta, err
+	}
 	data, err := os.ReadFile(filepath.Join(dir, "meta.json"))
 	if err != nil {
 		return meta, err
@@ -266,7 +285,7 @@ func wrapperActive(dir string, pid int) bool {
 func matchesWrapperArgv(argv, exitPath string) bool {
 	// Newlines in the script may be escaped by ps. Check stable fragments
 	// common to both wrappers rather than matching the user's command.
-	script, args, ok := strings.Cut(strings.TrimSpace(argv), " tengen-task ")
+	script, args, ok := strings.Cut(strings.TrimSpace(argv), " pi-square-task ")
 	return ok && strings.HasPrefix(script, "/bin/sh -c ") &&
 		strings.Contains(script, `case "x${SHELL##*/}" in x | xcsh | xtcsh)`) &&
 		strings.Contains(script, `"$l" -l -c "$1"`) && strings.HasSuffix(script, `exit "$code"`) &&
@@ -290,6 +309,9 @@ func (s *Server) procStatus(p taskIDParams) (any, *protocol.Error) {
 }
 
 func (s *Server) procList(_ struct{}) (any, *protocol.Error) {
+	if err := prepareState(s.stateDir, false); err != nil {
+		return nil, mapFsError(err)
+	}
 	items, err := os.ReadDir(s.tasksDir())
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]any{"tasks": []taskStatus{}}, nil
@@ -299,7 +321,7 @@ func (s *Server) procList(_ struct{}) (any, *protocol.Error) {
 	}
 	tasks := make([]taskStatus, 0, len(items))
 	for _, item := range items {
-		if !item.IsDir() {
+		if !taskIDPattern.MatchString(item.Name()) || !item.IsDir() {
 			continue
 		}
 		meta, err := readMeta(filepath.Join(s.tasksDir(), item.Name()))
@@ -336,6 +358,9 @@ func (s *Server) procRead(p procReadParams) (any, *protocol.Error) {
 	}
 	deadline := time.Now().Add(time.Duration(min(p.WaitMs, 30_000)) * time.Millisecond)
 	for {
+		if err := checkTaskFiles(dir); err != nil {
+			return nil, mapFsError(err)
+		}
 		chunk, err := readLogChunk(filepath.Join(dir, "output.log"), p.Offset, maxBytes)
 		if err != nil {
 			return nil, mapFsError(err)
@@ -392,6 +417,9 @@ func (s *Server) procKill(p taskIDParams) (any, *protocol.Error) {
 			time.Sleep(100 * time.Millisecond)
 		}
 		// Do not escalate if the wrapper exited during the grace period.
+		if err := checkTaskFiles(dir); err != nil {
+			return nil, mapFsError(err)
+		}
 		if probeGroup(meta.Pid) == nil && wrapperActive(dir, meta.Pid) {
 			if err := syscall.Kill(-meta.Pid, syscall.SIGKILL); err != nil {
 				if errors.Is(err, syscall.ESRCH) {
@@ -406,6 +434,9 @@ func (s *Server) procKill(p taskIDParams) (any, *protocol.Error) {
 				time.Sleep(10 * time.Millisecond)
 			}
 			if errors.Is(probeGroup(meta.Pid), syscall.ESRCH) {
+				if err := checkTaskFiles(dir); err != nil {
+					return nil, mapFsError(err)
+				}
 				path := filepath.Join(dir, "exit")
 				if data, err := os.ReadFile(path + ".tmp"); err == nil && strings.HasSuffix(string(data), "\n") {
 					if err := os.Rename(path+".tmp", path); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -431,6 +462,9 @@ func (s *Server) procRemove(p taskIDParams) (any, *protocol.Error) {
 	}
 	if !errors.Is(probeGroup(meta.Pid), syscall.ESRCH) {
 		return nil, protocol.Errorf(protocol.CodeConflict, "cannot verify the task process group has stopped")
+	}
+	if e := checkRemovableTree(dir); e != nil {
+		return nil, e
 	}
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, mapFsError(err)

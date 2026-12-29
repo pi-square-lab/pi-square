@@ -1,12 +1,38 @@
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { createLauncherSource, ensureMacosAdHocSignature } from "./dev-cli-shim";
+import { describe, expect, it, vi } from "vitest";
+import { createLauncherSource, ensureMacosAdHocSignature, ensurePiSquareCommandShim } from "./dev-cli-shim";
+
+const location = vi.hoisted(() => ({ root: "" }));
+vi.mock("@pi-square/coding-agent/config", () => ({ getAgentDir: () => location.root }));
+
+it.runIf(process.platform === "win32")(
+	"copies a launcher and refuses to overwrite a linked target record",
+	async () => {
+		const root = await mkdtemp(join(tmpdir(), "pi-square-shim-"));
+		location.root = root;
+		try {
+			const original = join(root, "pi-square.exe");
+			await writeFile(original, "launcher");
+			const shim = await ensurePiSquareCommandShim(original);
+			expect(await readFile(shim, "utf8")).toBe("launcher");
+			expect(await readFile(`${shim}.target`, "utf8")).toBe(original);
+			const foreign = join(root, "foreign");
+			await writeFile(foreign, "unrelated");
+			await rm(`${shim}.target`);
+			await link(foreign, `${shim}.target`);
+			await expect(ensurePiSquareCommandShim(original)).rejects.toThrow(/file link/);
+			expect(await readFile(foreign, "utf8")).toBe("unrelated");
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	},
+);
 
 it("forwards the RPC handshake, last frame, stderr and exit status across the dev launcher", async () => {
-	const appRoot = await mkdtemp(join(tmpdir(), "tengen dev shim-"));
+	const appRoot = await mkdtemp(join(tmpdir(), "pi-square dev shim-"));
 	try {
 		const mainEntryPath = join(appRoot, "fake-electron.mjs");
 		const entry = join(appRoot, "launcher.mjs");
@@ -50,29 +76,32 @@ describe("ensureMacosAdHocSignature", () => {
 	it("leaves a binary alone when its signature is already valid", async () => {
 		const { calls, exec } = recordingExec();
 
-		await expect(ensureMacosAdHocSignature("/dev/tengen-cli-app", { platform: "darwin", exec })).resolves.toBe(false);
+		await expect(ensureMacosAdHocSignature("/dev/pi-square-cli-app", { platform: "darwin", exec })).resolves.toBe(
+			false,
+		);
 
-		expect(calls).toEqual([["codesign", "--verify", "/dev/tengen-cli-app"]]);
+		expect(calls).toEqual([["codesign", "--verify", "/dev/pi-square-cli-app"]]);
 	});
 
-	it("re-signs ad hoc when the signature does not match the binary, so macOS stops killing it", async () => {
+	it("never signs on failed verification", async () => {
 		const { calls, exec } = recordingExec(new Set(["--verify"]));
 
-		await expect(ensureMacosAdHocSignature("/dev/tengen-cli-app", { platform: "darwin", exec })).resolves.toBe(true);
+		await expect(ensureMacosAdHocSignature("/dev/pi-square-cli-app", { platform: "darwin", exec })).rejects.toThrow(
+			/not authorized/,
+		);
 
-		expect(calls).toEqual([
-			["codesign", "--verify", "/dev/tengen-cli-app"],
-			["codesign", "--force", "--sign", "-", "/dev/tengen-cli-app"],
-		]);
+		expect(calls).toEqual([["codesign", "--verify", "/dev/pi-square-cli-app"]]);
 	});
 
 	it("does nothing on platforms without macOS code signing", async () => {
 		const { calls, exec } = recordingExec();
 
-		await expect(ensureMacosAdHocSignature("C:/dev/tengen-cli-app.exe", { platform: "win32", exec })).resolves.toBe(
+		await expect(
+			ensureMacosAdHocSignature("C:/dev/pi-square-cli-app.exe", { platform: "win32", exec }),
+		).resolves.toBe(false);
+		await expect(ensureMacosAdHocSignature("/dev/pi-square-cli-app", { platform: "linux", exec })).resolves.toBe(
 			false,
 		);
-		await expect(ensureMacosAdHocSignature("/dev/tengen-cli-app", { platform: "linux", exec })).resolves.toBe(false);
 
 		expect(calls).toEqual([]);
 	});
@@ -80,8 +109,8 @@ describe("ensureMacosAdHocSignature", () => {
 	it("reports which binary could not be re-signed instead of leaving a silently broken CLI", async () => {
 		const { exec } = recordingExec(new Set(["--verify", "--force"]));
 
-		await expect(ensureMacosAdHocSignature("/dev/tengen-cli-app", { platform: "darwin", exec })).rejects.toThrow(
-			"/dev/tengen-cli-app",
+		await expect(ensureMacosAdHocSignature("/dev/pi-square-cli-app", { platform: "darwin", exec })).rejects.toThrow(
+			"/dev/pi-square-cli-app",
 		);
 	});
 });

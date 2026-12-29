@@ -15,7 +15,7 @@ vi.mock("../../logger", () => ({ getAppLogger: () => marketplaceLog }));
 const temporaryRoots: string[] = [];
 
 async function temporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-marketplace-manager-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-marketplace-manager-test-"));
 	temporaryRoots.push(root);
 	return root;
 }
@@ -155,7 +155,10 @@ describe("OpenMarketplaceManager", () => {
 		const store = new MarketplaceSourceStore({ filePath: join(root, "sources.json"), defaultSources: [cached] });
 		const list = vi.fn(async () => snapshot(cached.id));
 		const listCached = vi.fn(async () => snapshot(cached.id));
-		const install = vi.fn(async () => undefined);
+		const installed = new Set<string>();
+		const install = async (type: string, slug: string) => {
+			installed.add(`${type}:${slug}`);
+		};
 		const prepareMcp = vi.fn(async () => ({ type: "http" as const, url: "https://mcp.example.com" }));
 		const manager = new OpenMarketplaceManager({
 			appVersion: "0.5.11",
@@ -173,12 +176,14 @@ describe("OpenMarketplaceManager", () => {
 		});
 
 		await manager.list();
-		await manager.install("plugin", "demo", cached.id);
+		await expect(manager.install("plugin", "demo", cached.id)).rejects.toThrow(/Only bundled/);
+		expect(installed.size).toBe(0);
+		await manager.install("skill", "demo", cached.id);
 		await manager.prepareMcp("demo-mcp", cached.id);
 
 		expect(list).not.toHaveBeenCalled();
 		expect(listCached).toHaveBeenCalledOnce();
-		expect(install).toHaveBeenCalledWith("plugin", "demo");
+		expect([...installed]).toEqual(["skill:demo"]);
 		expect(prepareMcp).toHaveBeenCalledWith("demo-mcp");
 	});
 

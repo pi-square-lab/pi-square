@@ -4,11 +4,11 @@ import {
 	type StreamFunction,
 	streamSimple,
 	streamSimpleOpenAIResponses,
-} from "@tengen/ai";
-import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
-import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@tengen/runtime-node/durable";
-import { createModelNetwork } from "@tengen/runtime-node/host";
-import { listBoundDurableSessions } from "@tengen/runtime-pi-durable";
+} from "@pi-square/ai";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@pi-square/coding-agent/composition";
+import { hostModelHandlers, readDurableHostInput, serveDurableHost } from "@pi-square/runtime-node/durable";
+import { createModelNetwork } from "@pi-square/runtime-node/host";
+import { listBoundDurableSessions, prepareDurableDirectory } from "@pi-square/runtime-pi-durable";
 import { z } from "zod";
 import { knowledgePlan } from "./knowledge-plan.js";
 import { assertChildTool, managedChildren } from "./managed-children.js";
@@ -194,7 +194,6 @@ async function serve(
 				input.pageProvision !== undefined))
 	)
 		throw new Error("Invalid workspace scope");
-	const knowledge = text && input.knowledge && (await managedKnowledge(text, input.knowledge));
 	if (
 		!!text?.mcpTarget !== !!input.mcp ||
 		(input.mcp &&
@@ -232,6 +231,9 @@ async function serve(
 				input.imProvision !== undefined))
 	)
 		throw new Error("Invalid page operation binding");
+	// 只有控制端可以首次登记空根。进程换代、原有目录丢失或根被替换时不可补建收据。
+	if (text) await prepareDurableDirectory(text.directory, false);
+	const knowledge = text && input.knowledge && (await managedKnowledge(text, input.knowledge));
 	async function bindOperations() {
 		if (!text) return;
 		if (text.projectFamilies && (input.workspaceProvision || input.dynamicProvision)) {

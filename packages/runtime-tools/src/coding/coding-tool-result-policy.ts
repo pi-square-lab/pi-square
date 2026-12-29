@@ -1,4 +1,4 @@
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 
 export interface CodingToolResultContext {
 	readonly sessionId: string;

@@ -2,10 +2,10 @@ import type {
 	ConversationDocument,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
-import { selectConversationDocumentEntries } from "@tengen/runtime-core";
-import type { RuntimeSnapshotAcquireContext, StoredSessionEvent } from "@tengen/runtime-core/kernel";
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core";
+import type { RuntimeSnapshotAcquireContext, StoredSessionEvent } from "@pi-square/runtime-core/kernel";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
 import { AGENT_CONFIGURATION_OBSERVATION } from "./configuration-observability.js";
 import { AgentConfigurationResolution } from "./configuration-resolution.js";
 import {

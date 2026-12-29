@@ -5,7 +5,7 @@ import { parseOcrCliCommand } from "./ocr-command.js";
 describe("parseOcrCliCommand --render-scanned", () => {
 	it("carries the resolved image directory for the render-only PDF mode", () => {
 		const command = parseOcrCliCommand([
-			"tengen",
+			"pi-square",
 			"--ocr-pdf",
 			"/tmp/a.pdf",
 			"--output",
@@ -24,21 +24,21 @@ describe("parseOcrCliCommand --render-scanned", () => {
 	});
 
 	it("keeps OCR behaviour when the flag is absent", () => {
-		const command = parseOcrCliCommand(["tengen", "--ocr-pdf", "/tmp/a.pdf", "--output", "/tmp/out.json"]);
+		const command = parseOcrCliCommand(["pi-square", "--ocr-pdf", "/tmp/a.pdf", "--output", "/tmp/out.json"]);
 		expect(command).toMatchObject({ type: "ocr-pdf" });
 		expect(command && "renderScannedDir" in command).toBe(false);
 	});
 
 	it("rejects a missing directory and the no-text-layer combination", () => {
 		expect(
-			parseOcrCliCommand(["tengen", "--ocr-pdf", "a.pdf", "--output", "o.json", "--render-scanned"]),
+			parseOcrCliCommand(["pi-square", "--ocr-pdf", "a.pdf", "--output", "o.json", "--render-scanned"]),
 		).toMatchObject({
 			type: "error",
 			code: "ARGUMENT_ERROR",
 		});
 		expect(
 			parseOcrCliCommand([
-				"tengen",
+				"pi-square",
 				"--ocr-pdf",
 				"a.pdf",
 				"--output",
@@ -52,7 +52,7 @@ describe("parseOcrCliCommand --render-scanned", () => {
 
 	it("is not accepted by the image command", () => {
 		expect(
-			parseOcrCliCommand(["tengen", "--ocr-img", "a.png", "--output", "o.json", "--render-scanned", "d"]),
+			parseOcrCliCommand(["pi-square", "--ocr-img", "a.png", "--output", "o.json", "--render-scanned", "d"]),
 		).toMatchObject({ type: "error" });
 	});
 });

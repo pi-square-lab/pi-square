@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeModelCatalog, RuntimeModelCredentialResolver } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeModelCatalog, RuntimeModelCredentialResolver } from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeModelSource } from "../../runtime-contracts/index.js";
 
 export type { CodingAgentRuntimeModelSource } from "../../runtime-contracts/index.js";

@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { ControlButton, Controls, useReactFlow, useStore } from "@xyflow/react";
 import { formatCanvasZoomPercent } from "./canvas-viewport";
 

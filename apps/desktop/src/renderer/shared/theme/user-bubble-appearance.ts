@@ -25,7 +25,7 @@ interface UserBubbleAppearance {
 	weight: UserBubbleWeight;
 }
 
-const STORAGE_KEY = "tengen-user-bubble-appearance";
+const STORAGE_KEY = "pi-square-user-bubble-appearance";
 const DEFAULT_APPEARANCE: UserBubbleAppearance = { shape: "default", color: "default", weight: "medium" };
 
 export function isUserBubbleShape(value: unknown): value is UserBubbleShape {

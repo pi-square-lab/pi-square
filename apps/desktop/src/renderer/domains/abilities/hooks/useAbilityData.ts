@@ -67,13 +67,13 @@ export function useAbilityData(): AbilityData {
 
 	const loadLocalState = useCallback(async () => {
 		return Promise.all([
-			window.tengen.abilities.getLedger(),
-			window.tengen.abilities.listLocalPresentations(),
-			window.tengen.skills.getMarketManifest(),
-			window.tengen.skills.list(),
+			window.piSquare.abilities.getLedger(),
+			window.piSquare.abilities.listLocalPresentations(),
+			window.piSquare.skills.getMarketManifest(),
+			window.piSquare.skills.list(),
 			// 能力市场不按工作模式过滤：另一模式下已装的插件仍要出现在「我的」。
-			window.tengen.plugins.listAll(),
-			window.tengen.abilities.getOpenMcpSetupStatus(),
+			window.piSquare.plugins.listAll(),
+			window.piSquare.abilities.getOpenMcpSetupStatus(),
 		]);
 	}, []);
 

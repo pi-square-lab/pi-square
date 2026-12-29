@@ -1,6 +1,6 @@
+import type { CapabilityAccessSessionFactory } from "@pi-square-lab/capability-sdk";
 import type { PluginTrustLevel } from "@preload/api";
 import { rendererCapabilityHost } from "@shared/capabilities/renderer-capability-host";
-import type { CapabilityAccessSessionFactory } from "@tengen-agent/capability-sdk";
 import {
 	createPluginRendererHostedRouteSession,
 	type PluginRendererHostedRouteSession,

@@ -1,9 +1,9 @@
-import type { CodingAgentBootstrap } from "@tengen/coding-agent/bootstrap";
+import type { CodingAgentBootstrap } from "@pi-square/coding-agent/bootstrap";
 import type {
 	CodingAgentRuntimeComposition,
 	CodingAgentRuntimeToolRegistration,
-} from "@tengen/coding-agent/composition";
-import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
+} from "@pi-square/coding-agent/composition";
+import type { CodingAgentHtmlExportRuntime } from "@pi-square/coding-agent/export-html";
 import {
 	type CodingAgentTurnRetryEvent,
 	createImSendAttachmentToolRegistration,
@@ -14,7 +14,7 @@ import {
 	type RpcSessionProfile,
 	type RpcSessionState,
 	readCodingAgentRpcAgentMessages,
-} from "@tengen/coding-agent/rpc";
+} from "@pi-square/coding-agent/rpc";
 import {
 	type CodingAgentRuntimeExtensionCommandHost,
 	type CodingAgentSessionCapabilityHost,
@@ -22,9 +22,14 @@ import {
 	type CodingAgentTurnRetryController,
 	createCodingAgentSessionCapabilityHost,
 	readCodingAgentTurnFailure,
-} from "@tengen/coding-agent/runtime";
-import { type HistoryEntry, RetryableCleanup, type RuntimeHostSession, type SessionEvent } from "@tengen/runtime-core";
-import { createNodeFileInspectionOperations } from "@tengen/runtime-node/coding";
+} from "@pi-square/coding-agent/runtime";
+import {
+	type HistoryEntry,
+	RetryableCleanup,
+	type RuntimeHostSession,
+	type SessionEvent,
+} from "@pi-square/runtime-core";
+import { createNodeFileInspectionOperations } from "@pi-square/runtime-node/coding";
 import { createCliCodingAgentHtmlExportRuntime } from "../html-export-runtime.js";
 import { RpcSessionEventAdapter } from "./rpc-session-event-adapter.js";
 
@@ -32,6 +37,7 @@ type RpcResourceLoader = Pick<CodingAgentBootstrap["resourceLoader"], "getPrompt
 type RpcCommandDiscoveryCapability = NonNullable<RpcSessionCapabilities["commands"]>;
 
 interface ActiveTurnCommand {
+	readonly messageId?: string;
 	readonly terminalDeliveries: Map<(event: unknown) => void, () => void>;
 }
 
@@ -178,14 +184,18 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 				) {
 					return;
 				}
-				await this.runTurnCommand(() =>
-					this.sessionHost.startActiveSessionOperation((session) =>
-						session.prompt({
-							text: message,
-							images: promptOptions.images,
-							streamingBehavior: promptOptions.streamingBehavior,
-						}),
-					),
+				const { messageId } = promptOptions;
+				await this.runTurnCommand(
+					() =>
+						this.sessionHost.startActiveSessionOperation((session) =>
+							session.prompt({
+								text: message,
+								...(messageId !== undefined && { messageId }),
+								images: promptOptions.images,
+								streamingBehavior: promptOptions.streamingBehavior,
+							}),
+						),
+					messageId,
 				);
 			},
 			steer: async (message, images) => {
@@ -351,8 +361,10 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 		return this.sessionHost.readSession();
 	}
 
-	private async runTurnCommand(command: () => Promise<unknown>): Promise<void> {
-		const activeTurn: ActiveTurnCommand = { terminalDeliveries: new Map() };
+	private async runTurnCommand(command: () => Promise<unknown>, messageId?: string): Promise<void> {
+		const activeTurn: ActiveTurnCommand = { messageId, terminalDeliveries: new Map() };
+		const concurrent =
+			messageId !== undefined && this.activeTurnCommands.some((item) => item.messageId === messageId);
 		this.activeTurnCommands.push(activeTurn);
 		let result: unknown;
 		let rejection: { readonly error: unknown } | undefined;
@@ -374,6 +386,23 @@ export class CliRpcSessionAdapter implements RpcSessionCapabilities {
 			for (const deliver of activeTurn.terminalDeliveries.values()) deliver();
 		}
 		if (activeTurn.terminalDeliveries.size > 0) return;
+		// 既有 Durable 收据不重放生命周期、正文或工具。网关已收到 prompt ACK，仍需一帧终态；
+		// 同一连接同时等待同键的调用共享实时终态，不额外终止在途回合。
+		if (messageId && !this.runtime && this.supplementalListeners.size) {
+			const status = typeof result === "object" && result !== null ? Reflect.get(result, "status") : undefined;
+			if (rejection && this.textOnlyBridge && !this.activeTurnCommands.length) {
+				for (const listener of this.supplementalListeners)
+					listener({ type: "agent_end", messageId, status: "failed", rejected: true });
+				return;
+			}
+			if (status === "completed" || status === "cancelled" || status === "failed") {
+				if (!concurrent) {
+					for (const listener of this.supplementalListeners)
+						listener({ type: "agent_end", messageId, status, replayed: true });
+				}
+				return;
+			}
+		}
 		if (rejection) throw rejection.error;
 		const failure = readCodingAgentTurnFailure(result);
 		if (failure) throw new Error(failure.message);

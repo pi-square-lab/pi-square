@@ -1,1 +1,1 @@
-export { Input } from "@tengen-agent/ui/input";
+export { Input } from "@pi-square-lab/ui/input";

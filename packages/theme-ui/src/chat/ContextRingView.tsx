@@ -1,5 +1,5 @@
-import { Tooltip } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui/utils";
+import { Tooltip } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { JSX } from "react";
 
 const SIZE = 16;

@@ -1,6 +1,6 @@
-import { isTeamWorkItem, type TeamSessionDocument, type TeamWorkItem } from "@tengen/agent-team";
-import type { ConversationDocument } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import { isTeamWorkItem, type TeamSessionDocument, type TeamWorkItem } from "@pi-square/agent-team";
+import type { ConversationDocument } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { createTeamTaskCompletionNotification } from "./team-task-notification.js";
 

@@ -1,17 +1,17 @@
 import { getEventListeners } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { RuntimeHost } from "@tengen/runtime-core";
+import { RuntimeHost } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
-import { createDurableProcesses, createMixedSessionDirectory, type DurableProcessScope } from "../src/durable.js";
+import { createDurableProcesses, createDurableSessionDirectory, type DurableProcessScope } from "../src/durable.js";
 import { hidden, leaseEntry, read, registration, scopeFor, set } from "./support/durable-lease-child.js";
 
 async function fixture(mode?: "large-view" | "history" | "extensions") {
 	const scratch =
 		mode === "extensions"
-			? join(import.meta.dirname, "../../../.tmp/tengen2/extensions")
+			? join(import.meta.dirname, "../../../.tmp/pi-square/extensions")
 			: mode === "history"
-				? join(import.meta.dirname, "../../../.tmp/tengen2/history-proxy")
+				? join(import.meta.dirname, "../../../.tmp/pi-square/history-proxy")
 				: import.meta.dirname;
 	if (mode === "history" || mode === "extensions") mkdirSync(scratch, { recursive: true });
 	const cwd = mkdtempSync(join(scratch, ".lease-"));
@@ -203,17 +203,11 @@ it("共享宿主只撤销一族的静默模型流，未交锁前保留归属但�
 	const paused = new Promise<void>((resolve) => {
 		resume = resolve;
 	});
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		cwd,
 		directory: cwd,
 		activeFamilies: group.activeFamilies,
-		newSessions: "durable",
 		durable: group.backend,
-		kernel: {
-			async createAssembly() {
-				throw new Error("Unexpected Kernel");
-			},
-		},
 		async listDurable(_, { activeFamilyPaths }) {
 			expect(activeFamilyPaths).toEqual([path, other]);
 			scanning();
@@ -236,7 +230,7 @@ it("共享宿主只撤销一族的静默模型流，未交锁前保留归属但�
 	const prompt = a.prompt("hold");
 	const settled = Promise.allSettled([prompt]);
 	await Promise.race([running, prompt]);
-	const access = mixed.access.resolve(path);
+	const access = directoryHost.access.resolve(path);
 	await Promise.race([entered, access]);
 	first.abort();
 	resume();
@@ -244,19 +238,22 @@ it("共享宿主只撤销一族的静默模型流，未交锁前保留归属但�
 	expect(() => projection.read("first")).toThrow();
 	await expect.poll(() => seen("cancelled")).toBe(true);
 	expect((await settled)[0].status).toBe("rejected");
-	expect(await mixed.catalog.ownsSession(path)).toBe(true);
+	expect(await directoryHost.catalog.ownsSession(path)).toBe(true);
 	expect(await access).toEqual({
 		readHistory: false,
 		resume: false,
 		rename: false,
 		delete: false,
 	});
-	expect(await mixed.resolveDurable(path, { readOnly: true })).toMatchObject({ id: "first", firstMessage: "" });
-	expect((await mixed.catalog.listSessions(cwd)).find((row) => row.path === path)?.firstMessage).toBe("");
+	expect(await directoryHost.resolveDurable(path, { readOnly: true })).toMatchObject({
+		id: "first",
+		firstMessage: "",
+	});
+	expect((await directoryHost.catalog.listSessions(cwd)).find((row) => row.path === path)?.firstMessage).toBe("");
 	expect(group.activeFamilies()[0].rows[0].firstMessage).toBe("");
-	await expect(mixed.resolveDurable(path)).rejects.toThrow();
-	await expect(mixed.readHistory(path)).rejects.toThrow();
-	expect(await mixed.access.resolve(other)).toMatchObject({ readHistory: true, resume: true });
+	await expect(directoryHost.resolveDurable(path)).rejects.toThrow();
+	await expect(directoryHost.readHistory(path)).rejects.toThrow();
+	expect(await directoryHost.access.resolve(other)).toMatchObject({ readHistory: true, resume: true });
 	expect((await b.prompt("still live")).status).toBe("completed");
 	await runtime.disposeSession("first");
 	expect(seen("worker-closed") && seen("host-closed")).toBe(true);

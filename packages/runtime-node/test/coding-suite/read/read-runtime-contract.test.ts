@@ -1,13 +1,13 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PhotonImage, resize, SamplingFilter } from "@silvia-odwyer/photon-node";
 import {
 	RuntimeConfigurationCenter,
 	RuntimeConfigurationSnapshotCoordinator,
-} from "@tengen/runtime-core/configuration";
-import type { RuntimeSnapshotAcquireContext } from "@tengen/runtime-core/kernel";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/configuration";
+import type { RuntimeSnapshotAcquireContext } from "@pi-square/runtime-core/kernel";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
+import { PhotonImage, resize, SamplingFilter } from "@silvia-odwyer/photon-node";
 import { describe, expect, it } from "vitest";
 import { createReadTool, createReadToolRegistration, type ImageResizeOptions } from "../../../src/coding/index.js";
 import type { ReadBehaviorSubject, ReadBehaviorSubjectOptions } from "./read-behavior-contract.js";
@@ -152,7 +152,7 @@ describe("read runtime boundaries", () => {
 	it(
 		"resizes a real 3840x2160 JPEG through the production read path",
 		async () => {
-			const directory = await mkdtemp(join(tmpdir(), "tengen-read-large-image-"));
+			const directory = await mkdtemp(join(tmpdir(), "pi-square-read-large-image-"));
 			const imagePath = join(directory, "large.jpg");
 			const source = PhotonImage.new_from_byteslice(
 				Buffer.from(

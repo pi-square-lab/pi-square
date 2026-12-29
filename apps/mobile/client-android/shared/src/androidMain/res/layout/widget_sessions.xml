@@ -18,7 +18,7 @@
             android:layout_width="14dp"
             android:layout_height="14dp"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_stat_tengen"
+            android:src="@drawable/ic_stat_pi_square"
             android:tint="@color/widget_ink" />
 
         <TextView

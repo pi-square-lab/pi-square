@@ -4,7 +4,7 @@ import type {
 	TeamSessionDocument,
 	TeamSessionReference,
 	TeamSessionSnapshot,
-} from "@tengen/agent-team";
+} from "@pi-square/agent-team";
 import {
 	parseCreateAgentProfileInput,
 	parseCreateTeamInput,
@@ -14,8 +14,8 @@ import {
 	parseUpdateAgentProfileInput,
 	parseUpdateTeamInput,
 	parseUpdateTeamSessionModelSettingsInput,
-} from "@tengen/agent-team";
-import type { SessionExecutionMode } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
 import { dialog, ipcMain, webContents } from "electron";
 import type {
 	DesktopTeamConversationDisplay,
@@ -38,36 +38,36 @@ import { getAppLogger } from "../logger.js";
 const log = getAppLogger("agent-teams-ipc");
 
 const CHANNELS = {
-	LIST: "tengen:agent-teams:list",
-	BLUEPRINTS: "tengen:agent-teams:list-blueprints",
-	CREATE_AGENT: "tengen:agent-teams:create-agent",
-	UPDATE_AGENT: "tengen:agent-teams:update-agent",
-	DELETE_AGENT: "tengen:agent-teams:delete-agent",
-	PREVIEW_AGENT: "tengen:agent-teams:preview-agent-update",
-	PREVIEW_AGENT_DELETE: "tengen:agent-teams:preview-agent-delete",
-	CREATE_TEAM: "tengen:agent-teams:create-team",
-	UPDATE_TEAM: "tengen:agent-teams:update-team",
-	DELETE_TEAM: "tengen:agent-teams:delete-team",
-	CREATE_SESSION: "tengen:agent-teams:create-session",
-	CREATE_SESSION_RECORD: "tengen:agent-teams:create-session-record",
-	LIST_SESSIONS: "tengen:agent-teams:list-sessions",
-	LIST_SIDEBAR_CONVERSATIONS: "tengen:agent-teams:list-sidebar-conversations",
-	RENAME_SESSION: "tengen:agent-teams:rename-session",
-	DELETE_SESSION: "tengen:agent-teams:delete-session",
-	UPDATE_MODEL_SETTINGS: "tengen:agent-teams:update-model-settings",
-	LIST_MEMBER_MODELS: "tengen:agent-teams:list-member-models",
-	SET_MEMBER_MODEL: "tengen:agent-teams:set-member-model",
-	SET_EXECUTION_MODE: "tengen:agent-teams:set-execution-mode",
-	GET_SESSION: "tengen:agent-teams:get-session",
-	SEND_MESSAGE: "tengen:agent-teams:send-message",
-	SUBSCRIBE: "tengen:agent-teams:subscribe",
-	UNSUBSCRIBE: "tengen:agent-teams:unsubscribe",
-	ABORT: "tengen:agent-teams:abort",
-	UPLOAD_AVATAR: "tengen:agent-teams:upload-avatar",
+	LIST: "pi-square:agent-teams:list",
+	BLUEPRINTS: "pi-square:agent-teams:list-blueprints",
+	CREATE_AGENT: "pi-square:agent-teams:create-agent",
+	UPDATE_AGENT: "pi-square:agent-teams:update-agent",
+	DELETE_AGENT: "pi-square:agent-teams:delete-agent",
+	PREVIEW_AGENT: "pi-square:agent-teams:preview-agent-update",
+	PREVIEW_AGENT_DELETE: "pi-square:agent-teams:preview-agent-delete",
+	CREATE_TEAM: "pi-square:agent-teams:create-team",
+	UPDATE_TEAM: "pi-square:agent-teams:update-team",
+	DELETE_TEAM: "pi-square:agent-teams:delete-team",
+	CREATE_SESSION: "pi-square:agent-teams:create-session",
+	CREATE_SESSION_RECORD: "pi-square:agent-teams:create-session-record",
+	LIST_SESSIONS: "pi-square:agent-teams:list-sessions",
+	LIST_SIDEBAR_CONVERSATIONS: "pi-square:agent-teams:list-sidebar-conversations",
+	RENAME_SESSION: "pi-square:agent-teams:rename-session",
+	DELETE_SESSION: "pi-square:agent-teams:delete-session",
+	UPDATE_MODEL_SETTINGS: "pi-square:agent-teams:update-model-settings",
+	LIST_MEMBER_MODELS: "pi-square:agent-teams:list-member-models",
+	SET_MEMBER_MODEL: "pi-square:agent-teams:set-member-model",
+	SET_EXECUTION_MODE: "pi-square:agent-teams:set-execution-mode",
+	GET_SESSION: "pi-square:agent-teams:get-session",
+	SEND_MESSAGE: "pi-square:agent-teams:send-message",
+	SUBSCRIBE: "pi-square:agent-teams:subscribe",
+	UNSUBSCRIBE: "pi-square:agent-teams:unsubscribe",
+	ABORT: "pi-square:agent-teams:abort",
+	UPLOAD_AVATAR: "pi-square:agent-teams:upload-avatar",
 } as const;
 
 /** 主进程推给渲染进程的「配置已变」：插件装卸与热重载会在用户没动手的情况下改动配置。 */
-const CHANGED_EVENT = "tengen:agent-teams:changed";
+const CHANGED_EVENT = "pi-square:agent-teams:changed";
 
 function requiredString(value: unknown, field: string): string {
 	if (typeof value !== "string" || value.trim().length === 0) throw new Error(`${field} must be a non-empty string`);
@@ -238,7 +238,7 @@ export function registerAgentTeamsIpc(
 			requiredString(memberId, "memberId"),
 			parseTeamMemberModelSelection(value),
 		);
-		broadcastChanged("tengen:agent-teams:member-models-changed", id);
+		broadcastChanged("pi-square:agent-teams:member-models-changed", id);
 		return models;
 	});
 	ipcMain.handle(CHANNELS.CREATE_SESSION, async (_event, teamId: unknown) => {
@@ -416,7 +416,7 @@ export function registerAgentTeamsIpc(
 				.then(async () => {
 					if (event.sender.isDestroyed()) return;
 					event.sender.send(
-						"tengen:agent-teams:stream-event",
+						"pi-square:agent-teams:stream-event",
 						subscriptionId,
 						await enrichTeamEvent(payload, displayProjection),
 					);

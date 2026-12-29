@@ -1,4 +1,4 @@
-import type { OcrProviderDescriptor, OcrResult } from "@tengen-agent/capability-sdk";
+import type { OcrProviderDescriptor, OcrResult } from "@pi-square-lab/capability-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { OcrProviderRegistry } from "./ocr-provider-registry.js";
 import { OcrService } from "./ocr-service.js";

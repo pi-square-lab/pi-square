@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialWebhookApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["webhook"] {
-	const webhook = window.tengen.plugins.internalCapabilities.webhook;
+	const webhook = window.piSquare.plugins.internalCapabilities.webhook;
 	return {
 		list: async () => {
 			assertOfficial();

@@ -1,5 +1,5 @@
-import { ContextMenuView } from "@tengen-agent/theme-ui/shared";
-import { SidebarSectionActionButton } from "@tengen-agent/theme-ui/sidebar/SidebarSectionActionButton";
+import { ContextMenuView } from "@pi-square-lab/theme-ui/shared";
+import { SidebarSectionActionButton } from "@pi-square-lab/theme-ui/sidebar/SidebarSectionActionButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";

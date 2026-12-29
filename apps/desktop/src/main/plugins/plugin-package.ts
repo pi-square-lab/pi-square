@@ -8,7 +8,7 @@ import {
 	parsePluginManifest,
 	validatePluginRelativePath,
 	validatePluginVersion,
-} from "@tengen-agent/plugin-sdk/manifest";
+} from "@pi-square-lab/plugin-sdk/manifest";
 import AdmZip from "adm-zip";
 import type {
 	InstalledPlugin,
@@ -23,8 +23,8 @@ interface PluginPackageLogger {
 	warn(message: string, error?: unknown): void;
 }
 
-export const TENGEN_PLUGIN_PACKAGE_EXTENSION = ".tengenpkg";
-export const TENGEN_PLUGIN_PACKAGE_MIME_TYPE = "application/vnd.tengen.plugin+zip";
+export const PI_SQUARE_PLUGIN_PACKAGE_EXTENSION = ".pisquarepkg";
+export const PI_SQUARE_PLUGIN_PACKAGE_MIME_TYPE = "application/vnd.pi-square.plugin+zip";
 const MAX_PLUGIN_MANIFEST_BYTES = 1024 * 1024;
 
 export function resolvePluginIcon(
@@ -64,7 +64,7 @@ export function versionedPluginPath(version: string, relativePath: string): stri
 
 export function toInstalledPluginUrl(pluginId: string, version: string, relativePath: string): string {
 	const normalized = validatePluginRelativePath(relativePath, "path");
-	return `tengen-plugin://${pluginId}/${versionedPluginPath(version, normalized)}?v=${encodeURIComponent(version)}`;
+	return `pi-square-plugin://${pluginId}/${versionedPluginPath(version, normalized)}?v=${encodeURIComponent(version)}`;
 }
 
 /**

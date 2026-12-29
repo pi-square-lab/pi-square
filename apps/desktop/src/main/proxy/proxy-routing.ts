@@ -9,5 +9,5 @@ export function imModelProxyEnv(
 	const excluded = Object.entries(providers)
 		.filter(([, provider]) => provider.useProxy === false)
 		.map(([id]) => id);
-	return { TENGEN_IM_MODEL_PROXY: JSON.stringify({ mode, excluded }) };
+	return { PI_SQUARE_IM_MODEL_PROXY: JSON.stringify({ mode, excluded }) };
 }

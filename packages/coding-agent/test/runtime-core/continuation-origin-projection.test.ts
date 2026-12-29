@@ -1,8 +1,8 @@
-import type { UserMessage } from "@tengen/ai";
+import type { UserMessage } from "@pi-square/ai";
 import {
 	applyStoredEventToConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { CodingAgentConversationContextProjector } from "../../src/sessions/projection/conversation-context-projector.js";
 

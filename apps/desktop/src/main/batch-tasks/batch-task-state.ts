@@ -1,8 +1,8 @@
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc";
-import type { SessionExecutionMode } from "@tengen/runtime-core";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { getAppLogger } from "../logger.js";
 import { isManagedBatchSessionPath } from "./batch-session-path.js";
 import { discoverBatchProjects } from "./batch-task-storage";
@@ -40,7 +40,7 @@ export async function hasBatchTaskRoot(projectDir: string, taskId: string): Prom
 	// 只探测受管族允许的单段 ID，不把历史任务标识当作路径解析。
 	if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(taskId)) return false;
 	try {
-		await lstat(join(projectDir, ".tengen", "sessions", taskId));
+		await lstat(join(projectDir, ".pi-square", "sessions", taskId));
 		return true;
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
@@ -49,7 +49,7 @@ export async function hasBatchTaskRoot(projectDir: string, taskId: string): Prom
 }
 
 function statesPath(projectDir: string): string {
-	return join(projectDir, ".tengen", "task-states.json");
+	return join(projectDir, ".pi-square", "task-states.json");
 }
 
 export async function loadProjectTaskStates(projectDir: string): Promise<ProjectTaskStates> {
@@ -62,7 +62,7 @@ export async function loadProjectTaskStates(projectDir: string): Promise<Project
 		const parsed = JSON.parse(data) as ProjectTaskStates;
 		for (const [taskId, state] of Object.entries(parsed)) {
 			states[taskId] = state.sessionPath
-				? { ...state, sessionPath: fromPortableTengenPath(state.sessionPath) }
+				? { ...state, sessionPath: fromPortablePiSquarePath(state.sessionPath) }
 				: state;
 		}
 	} catch {
@@ -81,7 +81,9 @@ async function saveProjectTaskStates(projectDir: string, states: ProjectTaskStat
 	saveTimers.delete(projectDir);
 	const encoded: ProjectTaskStates = {};
 	for (const [taskId, state] of Object.entries(states)) {
-		encoded[taskId] = state.sessionPath ? { ...state, sessionPath: toPortableTengenPath(state.sessionPath) } : state;
+		encoded[taskId] = state.sessionPath
+			? { ...state, sessionPath: toPortablePiSquarePath(state.sessionPath) }
+			: state;
 	}
 	// 同项目每次替换严格串行；前一次失败仍由原调用者观察，不能卡住后续提交。
 	const write = () => atomicWriteJSONAsync(statesPath(projectDir), encoded);

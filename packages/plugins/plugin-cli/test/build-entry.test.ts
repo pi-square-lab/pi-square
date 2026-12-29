@@ -10,11 +10,11 @@ it("按公开 bin 和 exports 运行真实构建入口", () => {
 	const dir = mkdtempSync(join(tmpdir(), "plugin-cli-entry-"));
 	try {
 		execFileSync("pnpm", ["exec", "vp", "pack", "--out-dir", join(dir, "dist")], { cwd: root });
-		const output = execFileSync(process.execPath, [join(dir, manifest.bin["tengen-plugin-cli"]), "--help"], {
+		const output = execFileSync(process.execPath, [join(dir, manifest.bin["pi-square-plugin-cli"]), "--help"], {
 			encoding: "utf8",
 		});
-		expect(output).toContain("tengen-plugin-cli init");
-		expect(output).toContain("tengen-plugin-cli add");
+		expect(output).toContain("pi-square-plugin-cli init");
+		expect(output).toContain("pi-square-plugin-cli add");
 		expect(manifest.main).toBe(manifest.exports["."].import);
 		execFileSync(process.execPath, ["--check", join(dir, manifest.main)]);
 	} finally {

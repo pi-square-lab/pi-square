@@ -106,7 +106,7 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 	const [probeResult, setProbeResult] = useState<KnowledgeProbeResult | null>(null);
 
 	useEffect(() => {
-		void window.tengen.config.get().then((config) => {
+		void window.piSquare.config.get().then((config) => {
 			const kb = config.knowledgeBase;
 			setEnabled(kb?.enabled === true);
 			setIntervalMinutes(kb?.pollIntervalMinutes ?? 5);
@@ -124,8 +124,8 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 			processingModelKey?: string;
 			processingModelReasoningLevel?: string;
 		}) => {
-			await window.tengen.config.set({ knowledgeBase: patch });
-			await window.tengen.knowledge.reload();
+			await window.piSquare.config.set({ knowledgeBase: patch });
+			await window.piSquare.knowledge.reload();
 		},
 		[],
 	);
@@ -195,7 +195,7 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 		setProbeResult(null);
 		try {
 			const ref = { provider: modelKey.slice(0, slash), model: modelKey.slice(slash + 1) };
-			const result = await window.tengen.models.probe(ref);
+			const result = await window.piSquare.models.probe(ref);
 			setProbeResult({
 				ok: result.ok,
 				msg: result.ok ? (result.message ?? t("kbTestOk")) : (result.error ?? t("kbTestUnknown")),
@@ -210,7 +210,7 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 		setBusy("scan");
 		setStatus(null);
 		try {
-			const res = await window.tengen.knowledge.scanNow();
+			const res = await window.piSquare.knowledge.scanNow();
 			setStatus(
 				res.reason === "no-model" ? t("kbNoModelForProcess") : res.skipped ? t("kbNoChanges") : t("kbProcessing"),
 			);
@@ -226,7 +226,7 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 		setBusy("retry");
 		setStatus(null);
 		try {
-			const res = await window.tengen.knowledge.retryFailed();
+			const res = await window.piSquare.knowledge.retryFailed();
 			setStatus(
 				res.reason === "no-model" ? t("kbNoModelForProcess") : res.skipped ? t("kbNoChanges") : t("kbProcessing"),
 			);
@@ -249,7 +249,7 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 					setBusy("clear");
 					setStatus(null);
 					try {
-						await window.tengen.knowledge.clearWiki();
+						await window.piSquare.knowledge.clearWiki();
 						setStatus(t("kbCleared"));
 						recordSettingsUsage({ tab: "knowledge", action: "cleared", target: "wiki" });
 					} catch (err) {
@@ -264,9 +264,9 @@ export function useKnowledgeBaseSettingsModel(): KnowledgeBaseSettingsModel {
 
 	const handleOpenRecords = useCallback(async () => {
 		setStatus(null);
-		const config = await window.tengen.config.get();
+		const config = await window.piSquare.config.get();
 		const cwd = config.knowledgeProcessingCwd;
-		const list = cwd ? ((await window.tengen.session.listSessions(cwd)) as SessionInfo[]) : [];
+		const list = cwd ? ((await window.piSquare.session.listSessions(cwd)) as SessionInfo[]) : [];
 		if (list.length === 0) {
 			setStatus(t("kbNoRecords"));
 			return;

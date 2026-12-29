@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionContext } from "@tengen/coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@pi-square/coding-agent";
 
 const COMPACT_THRESHOLD_TOKENS = 100_000;
 

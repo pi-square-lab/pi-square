@@ -1,4 +1,4 @@
-import { ShowMoreSessionsButton as ThemeShowMoreSessionsButton } from "@tengen-agent/theme-ui/sidebar";
+import { ShowMoreSessionsButton as ThemeShowMoreSessionsButton } from "@pi-square-lab/theme-ui/sidebar";
 import { useTranslation } from "react-i18next";
 
 interface ShowMoreSessionsButtonProps {

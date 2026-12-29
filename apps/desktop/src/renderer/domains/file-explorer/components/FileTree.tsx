@@ -3,8 +3,8 @@ import type {
 	FileExplorerCreatingEntry,
 	FileExplorerDragEntry,
 	FileExplorerSelectOptions,
-} from "@tengen-agent/theme-ui/file-explorer";
-import { FileTreeView } from "@tengen-agent/theme-ui/file-explorer/FileTreeView";
+} from "@pi-square-lab/theme-ui/file-explorer";
+import { FileTreeView } from "@pi-square-lab/theme-ui/file-explorer/FileTreeView";
 import type { KeyboardEvent } from "react";
 import { useFileTreeViewModel } from "../hooks/useFileTreeViewModel";
 

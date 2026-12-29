@@ -1,4 +1,4 @@
-import type { PluginContext, PluginMediaArtifact } from "@tengen-agent/plugin-sdk";
+import type { PluginContext, PluginMediaArtifact } from "@pi-square-lab/plugin-sdk";
 import { createRemotionRenderDocument, REMOTION_DOCUMENT_MIME_TYPE } from "../render-document";
 
 interface RenderRemotionInput {
@@ -101,10 +101,10 @@ export function registerRenderTool(ctx: PluginContext): void {
 			}
 
 			const jobId = crypto.randomUUID();
-			const jobsDir = joinPath(session.cwd, ".tengen/remotion/jobs");
+			const jobsDir = joinPath(session.cwd, ".pi-square/remotion/jobs");
 			const outDir = joinPath(session.cwd, "out");
-			await ensureDirectory(ctx, joinPath(session.cwd, ".tengen"));
-			await ensureDirectory(ctx, joinPath(session.cwd, ".tengen/remotion"));
+			await ensureDirectory(ctx, joinPath(session.cwd, ".pi-square"));
+			await ensureDirectory(ctx, joinPath(session.cwd, ".pi-square/remotion"));
 			await ensureDirectory(ctx, jobsDir);
 			await ensureDirectory(ctx, outDir);
 			const documentPath = joinPath(jobsDir, `${jobId}.json`);

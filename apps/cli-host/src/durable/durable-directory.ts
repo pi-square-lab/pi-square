@@ -1,14 +1,15 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { ownershipRow as durableOwnershipRow } from "@tengen/runtime-node/durable-ownership";
+import { ownershipRow as durableOwnershipRow } from "@pi-square/runtime-node/durable-ownership";
 import {
 	type DurableOfflineOptions,
 	isDurableFamilyReserved,
 	listBoundDurableSessions,
+	prepareDurableDirectory,
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
 	readBoundDurablePendingOperations,
 	readDurableLedgerDocument,
-} from "@tengen/runtime-pi-durable/offline";
+} from "@pi-square/runtime-pi-durable/offline";
 import { z } from "zod";
 import { projectFamily } from "./project-family.js";
 import { projectForkDirectory } from "./project-forks.js";
@@ -28,6 +29,7 @@ const query = z.strictObject({
 		.regex(/^[a-f0-9]{64}$/)
 		.optional(),
 	request: z.discriminatedUnion("kind", [
+		z.strictObject({ kind: z.literal("prepare"), create: z.boolean() }),
 		z.strictObject({ kind: z.literal("ledger"), id: z.uuid(), path: text }),
 		z.strictObject({ kind: z.literal("reserved"), id: text }),
 		z.strictObject({ kind: z.literal("pending"), id: text, path: text }),
@@ -46,7 +48,7 @@ const query = z.strictObject({
 	]),
 });
 
-/** 只处理 Main 显式签发的一次查询。关闭副本并释放排他后才返回，绝不挂接可写 Backend。 */
+/** 只处理 Main 签发的单次请求。prepare 只登记目录，不打开会话、收据或执行后端。 */
 export async function run() {
 	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
 	const {
@@ -64,6 +66,11 @@ export async function run() {
 	const allowed = (id: string) => families.includes(id) || (!!project && !!projectFamily(project, id, codingDigest));
 	const signal = AbortSignal.timeout(30000);
 	switch (request.kind) {
+		case "prepare":
+			if (identity.agentId === "team-coordination") throw new Error("Expected session directory");
+			await prepareDurableDirectory(directory, request.create);
+			parentPort.postMessage(true);
+			return;
 		case "ledger": {
 			if (
 				project ||

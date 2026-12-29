@@ -1,9 +1,9 @@
-import type { PromptAttachmentRef, SessionExecutionMode } from "@tengen/runtime-core";
+import type { PromptAttachmentRef, SessionExecutionMode } from "@pi-square/runtime-core";
 import type {
 	ConversationAuthorReference,
 	ConversationMessageRecord,
 	ConversationMessageStreamEvent,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 
 export const AGENT_TEAM_SCHEMA_VERSION = 1 as const;
 

@@ -1,4 +1,4 @@
-# Contributing to Tengen
+# Contributing to pi-square
 
 <p align="center"><b>English</b> · <a href="CONTRIBUTING.zh-CN.md">简体中文</a></p>
 
@@ -6,7 +6,7 @@ Thanks for considering a contribution. This repository is the open-source client
 
 The highest-leverage contributions are usually one folder — a plugin, a skill, a theme, a marketplace entry, or a docs page — not a framework rewrite. This guide tells you where each kind of change goes and what a PR has to clear.
 
-Questions, half-formed ideas, and “is this still maintained?” belong in [GitHub Discussions](https://github.com/tengen-agent/tengen/discussions), not Issues.
+Questions, half-formed ideas, and “is this still maintained?” belong in [GitHub Discussions](https://github.com/pi-square-lab/pi-square/discussions), not Issues.
 
 ---
 
@@ -17,12 +17,12 @@ Questions, half-formed ideas, and “is this still maintained?” belong in [Git
 | Add a desktop plugin | a plugin package | [`packages/plugins/`](packages/plugins/) · handbook in [`docs/plugin/`](docs/plugin/) · public guide at [docs.tengen.dev/plugins](https://docs.tengen.dev/plugins/getting-started/) | one package + `plugin.json` |
 | Add a reusable way of working | a skill | [`packages/skill-presets/`](packages/skill-presets/) or a GitHub marketplace source — see [`docs/open-marketplace.md`](docs/open-marketplace.md) | one folder with `SKILL.md` |
 | Change how the app looks | a theme | [`packages/themes/`](packages/themes/) · [`docs/theme/`](docs/theme/) · [theme guide](https://docs.tengen.dev/themes/getting-started/) | one theme package |
-| Publish an installable ability | a marketplace entry | [`tengen-agent/tengen-marketplace`](https://github.com/tengen-agent/tengen-marketplace) using [the marketplace format](docs/open-marketplace.md) | one directory + manifest row |
+| Publish an installable ability | a marketplace entry | [`pi-square-lab/pi-square-marketplace`](https://github.com/pi-square-lab/pi-square-marketplace) using [the marketplace format](docs/open-marketplace.md) | one directory + manifest row |
 | Improve product or developer docs | a docs page | [`apps/docs-site/content/docs/`](apps/docs-site/content/docs/) | one MDX file |
 | Translate UI copy | i18n strings | desktop locale catalogs; never hardcode user-visible text | one PR |
 | Fix a bug or add a product feature | code | `apps/` or `packages/` that already own the behavior | normal PR |
 
-If you are not sure which row you are in, [open a Discussion](https://github.com/tengen-agent/tengen/discussions/new?category=ideas) first.
+If you are not sure which row you are in, [open a Discussion](https://github.com/pi-square-lab/pi-square/discussions/new?category=ideas) first.
 
 ---
 
@@ -31,12 +31,12 @@ If you are not sure which row you are in, [open a Discussion](https://github.com
 The short path is in [`QUICKSTART.md`](QUICKSTART.md). TL;DR:
 
 ```bash
-git clone https://github.com/tengen-agent/tengen.git
-cd tengen
+git clone https://github.com/pi-square-lab/pi-square.git
+cd pi-square
 git checkout dev
 pnpm install --frozen-lockfile  # Node.js 24.24.0 LTS + pnpm 12.29.0
 cd apps/desktop
-pnpm run dev                 # Vite renderer + Electron, isolated in ~/.tengen-dev
+pnpm run dev                 # Vite renderer + Electron, isolated in ~/.pi-square-dev
 ```
 
 Do **not** run `pnpm run dev` or `pnpm run build` at the repository root — those compile libraries, they do not launch the app. For tests, use `pnpm run test:pkg <name>` or `node scripts/quality/run-vitest.mjs --run <file>`.
@@ -76,7 +76,7 @@ Agent-facing engineering rules (package boundaries, coding-agent layering, Deskt
 
 Please do not open PRs that:
 
-- **Add analytics, crash reporting, or any other channel that sends user data to a Tengen-controlled service.** Tengen does not collect user data; see [Network Behavior](README.md#network-behavior).
+- **Add analytics, crash reporting, or any other channel that sends user data to a pi-square-controlled service.** pi-square does not collect user data; see [Network Behavior](README.md#network-behavior).
 - **Commit secrets**, tokens, cookies, user sessions, or production config. Same rule for logs and fixtures.
 - **Depend the other way** — `packages/*` must not import `apps/*`. Use each package’s public `package.json#exports`.
 - **Rewrite the stack** (new package manager, new renderer framework, new agent loop) without a prior Discussion.
@@ -89,7 +89,7 @@ If you are unsure, open a Discussion before writing the code.
 
 ## Security
 
-Report vulnerabilities privately via [GitHub Security Advisories](https://github.com/tengen-agent/tengen/security/advisories/new). Do not file a public issue. Details in [`SECURITY.md`](SECURITY.md).
+Report vulnerabilities privately via [GitHub Security Advisories](https://github.com/pi-square-lab/pi-square/security/advisories/new). Do not file a public issue. Details in [`SECURITY.md`](SECURITY.md).
 
 ---
 

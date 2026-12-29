@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { type CSSProperties, type JSX, useRef, useState } from "react";
 
 interface SessionTitleMarqueeProps {

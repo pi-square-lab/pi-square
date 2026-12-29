@@ -1,4 +1,4 @@
-import { ToasterView } from "@tengen-agent/theme-ui/overlays/ToasterView";
+import { ToasterView } from "@pi-square-lab/theme-ui/overlays/ToasterView";
 import { createPortal } from "react-dom";
 import { useToasterModel } from "../../hooks/useToasterModel";
 

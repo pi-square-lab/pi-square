@@ -12,7 +12,7 @@ vi.mock("react-i18next", () => ({
 
 beforeEach(() => {
 	Object.assign(window, {
-		tengen: {
+		piSquare: {
 			config: { get: async () => ({ defaultAgentMode: "work", projects: [] }), onProjectsChanged: () => () => {} },
 			im: { onSessionChanged: () => () => {} },
 			session: {

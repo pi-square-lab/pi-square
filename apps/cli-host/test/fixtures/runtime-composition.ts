@@ -1,35 +1,44 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	type CodingAgentRuntimeComposition,
 	type CodingAgentRuntimeCompositionOptions,
 	type CodingAgentRuntimeSessionOptions,
 	type CodingAgentSessionExecutionEnvironmentFactory,
 	createIsolatedCodingAgentRuntimeHostSession,
-	createCodingAgentRuntimeComposition as createRuntimeComposition,
-} from "@tengen/coding-agent/composition";
-import { getAgentDir } from "@tengen/coding-agent/config";
-import { detectWorkspaceFacts, probeWorkspaceSignals } from "@tengen/coding-agent/model-context";
-import { SettingsRuntime } from "@tengen/coding-agent/settings";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
-import { nodeWorkspaceFactsFileSource } from "@tengen/runtime-node/coding";
-import { createFileConversationPersistence } from "@tengen/runtime-node/conversation";
+} from "@pi-square/coding-agent/composition";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { detectWorkspaceFacts, probeWorkspaceSignals } from "@pi-square/coding-agent/model-context";
+import { SettingsRuntime } from "@pi-square/coding-agent/settings";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import { nodeWorkspaceFactsFileSource } from "@pi-square/runtime-node/coding";
+import { createFileConversationPersistence } from "@pi-square/runtime-node/conversation";
+import { beforeEach, onTestFinished, vi } from "vitest";
+import { createComparisonComposition as createRuntimeComposition } from "#test/coding-agent-comparison";
 import {
 	createCliCodingAgentSessionExecutionEnvironmentFactory,
 	createCliCodingAgentToolEnvironmentFactory,
 } from "../../src/rpc/runtime-host/cli-tool-environment.js";
+import { useCliHome } from "../support/cli-home.js";
 
-const createTestToolEnvironment = createCliCodingAgentToolEnvironmentFactory({
-	agentDir: getAgentDir(),
-	settings: SettingsRuntime.inMemory(),
-});
-const createTestSessionExecutionEnvironment = createCliCodingAgentSessionExecutionEnvironmentFactory({
-	agentDir: getAgentDir(),
-	settings: SettingsRuntime.inMemory(),
+// 不在模块加载时解析用户路径：组合合同可从根或包内入口单独运行。
+beforeEach(async () => {
+	const root = await mkdtemp(join(tmpdir(), "cli-composition-"));
+	onTestFinished(async () => {
+		vi.unstubAllEnvs();
+		await rm(root, { recursive: true, force: true });
+	});
+	useCliHome(root);
 });
 
 export const createUnsandboxedTestSessionExecutionEnvironment: CodingAgentSessionExecutionEnvironmentFactory = async (
 	context,
 ) => {
-	const environment = await createTestSessionExecutionEnvironment(context);
+	const environment = await createCliCodingAgentSessionExecutionEnvironmentFactory({
+		agentDir: getAgentDir(),
+		settings: SettingsRuntime.inMemory(),
+	})(context);
 	return {
 		...environment,
 		sandbox: { createToolSet: () => undefined },
@@ -56,7 +65,9 @@ export type TestCodingAgentRuntimeComposition = CodingAgentRuntimeComposition & 
 export function createCodingAgentRuntimeComposition(
 	options: TestCompositionOptions,
 ): Promise<TestCodingAgentRuntimeComposition> {
+	const agentDir = getAgentDir();
 	return createRuntimeComposition({
+		agentDir,
 		...options,
 		workspaceFacts:
 			options.workspaceFacts ??
@@ -71,9 +82,12 @@ export function createCodingAgentRuntimeComposition(
 		createConversationPersistence:
 			options.createConversationPersistence ??
 			(({ conversationDir }) => createFileConversationPersistence(conversationDir)),
-		createToolEnvironment: options.createToolEnvironment ?? createTestToolEnvironment,
+		createToolEnvironment:
+			options.createToolEnvironment ??
+			createCliCodingAgentToolEnvironmentFactory({ agentDir, settings: SettingsRuntime.inMemory() }),
 		createSessionExecutionEnvironment:
-			options.createSessionExecutionEnvironment ?? createTestSessionExecutionEnvironment,
+			options.createSessionExecutionEnvironment ??
+			createCliCodingAgentSessionExecutionEnvironmentFactory({ agentDir, settings: SettingsRuntime.inMemory() }),
 	}).then((composition) =>
 		Object.assign(composition, {
 			createSession: (sessionOptions: CodingAgentRuntimeSessionOptions) =>

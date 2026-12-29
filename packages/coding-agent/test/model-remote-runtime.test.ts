@@ -1,4 +1,4 @@
-import type { OAuthProviderInterface } from "@tengen/ai";
+import type { OAuthProviderInterface } from "@pi-square/ai";
 import { describe, expect, test, vi } from "vitest";
 import { createCodingAgentModelRuntime, type ModelCredential, type ModelCredentialStore } from "../src/models/index.js";
 

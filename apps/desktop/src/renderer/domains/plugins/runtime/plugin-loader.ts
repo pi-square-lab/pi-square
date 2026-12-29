@@ -1,5 +1,5 @@
+import type { PluginDefinition } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginDefinition } from "@tengen-agent/plugin-sdk";
 import { PluginActivationCleanupController } from "./plugin-activation-cleanup";
 import { clearAgentToolLabelsForPlugin } from "./plugin-agent-context";
 import { createPluginContext } from "./plugin-context";
@@ -45,18 +45,18 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 		const sessionId = capabilitySessionId;
 		pluginRendererCapabilityHost.closeSession(sessionId);
 		try {
-			await window.tengen.plugins.internalCapabilities.closeSession(sessionId);
+			await window.piSquare.plugins.internalCapabilities.closeSession(sessionId);
 		} finally {
 			capabilitySessionId = undefined;
 		}
 	};
 	try {
-		await window.tengen.plugins.beginAgentContributionsLoad(plugin.id, activationId);
+		await window.piSquare.plugins.beginAgentContributionsLoad(plugin.id, activationId);
 		stage = "load-definition";
 		definition = await loadPluginDefinition(plugin);
 		const pendingRuntimeRegistrations: Promise<void>[] = [];
 		stage = "open-capability-session";
-		capabilitySessionId = await window.tengen.plugins.internalCapabilities.openSession(plugin.id);
+		capabilitySessionId = await window.piSquare.plugins.internalCapabilities.openSession(plugin.id);
 		capabilitySessionDiagnosticId = capabilitySessionId;
 		pluginRendererCapabilityHost.bindSession(capabilitySessionId, plugin);
 		const secretsApi = createPluginSecretsApi(plugin, capabilitySessionId, disposers);
@@ -84,7 +84,7 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 		stage = "runtime-registrations";
 		await Promise.all(pendingRuntimeRegistrations);
 		stage = "commit-contributions";
-		await window.tengen.plugins.commitAgentContributionsLoad(plugin.id, activationId);
+		await window.piSquare.plugins.commitAgentContributionsLoad(plugin.id, activationId);
 		logPluginRuntimeInfo("activation completed", {
 			...logFields,
 			capabilitySessionId: capabilitySessionDiagnosticId,
@@ -123,7 +123,7 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 				}
 			} finally {
 				try {
-					await window.tengen.plugins.clearAgentContributions(plugin.id, activationId);
+					await window.piSquare.plugins.clearAgentContributions(plugin.id, activationId);
 				} finally {
 					try {
 						disposeLocalContributions();
@@ -160,14 +160,14 @@ export async function loadPlugin(plugin: InstalledPlugin, onChanged: () => void)
 				);
 			});
 		}
-		await window.tengen.plugins.abortAppActionActivation(plugin.id, activationId).catch((abortError: unknown) => {
+		await window.piSquare.plugins.abortAppActionActivation(plugin.id, activationId).catch((abortError: unknown) => {
 			logPluginRuntimeError(
 				"activation rollback stage failed",
 				{ ...logFields, capabilitySessionId: capabilitySessionDiagnosticId, stage: "abort-app-actions" },
 				abortError,
 			);
 		});
-		await window.tengen.plugins.clearAgentContributions(plugin.id, activationId).catch((clearError: unknown) => {
+		await window.piSquare.plugins.clearAgentContributions(plugin.id, activationId).catch((clearError: unknown) => {
 			logPluginRuntimeError(
 				"activation rollback stage failed",
 				{

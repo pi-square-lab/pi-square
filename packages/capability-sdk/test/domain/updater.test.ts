@@ -5,13 +5,13 @@ import { DOMAIN_UPDATER_CAPABILITIES, DOMAIN_UPDATER_CAPABILITY_CATALOG, UPDATER
 describe("updater domain capabilities", () => {
 	it("uses one stable id per updater operation", () => {
 		expect(Object.values(DOMAIN_UPDATER_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.state.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.current-version.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.check`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.download`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.install`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.dismiss`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}updater.cancel`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.state.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.current-version.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.check`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.download`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.install`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.dismiss`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}updater.cancel`,
 		]);
 	});
 

@@ -15,6 +15,7 @@ function resolveWindowsVersionedBinary(unpackedRoot) {
 
 	const version = pointer?.version;
 	if (
+		pointer?.product !== "pi-square" || pointer.pending ||
 		typeof version !== "string" ||
 		version === "." ||
 		version === ".." ||
@@ -22,14 +23,14 @@ function resolveWindowsVersionedBinary(unpackedRoot) {
 	) {
 		throw new Error(`Windows packaged E2E has an invalid version pointer: ${String(version)}`);
 	}
-	return join(unpackedRoot, "versions", version, "Tengen.exe");
+	return join(unpackedRoot, "versions", version, "pi-square.exe");
 }
 
 export function resolvePackagedE2eAppImagePath(packageRoot, version) {
 	if (typeof version !== "string" || !PACKAGE_VERSION_PATTERN.test(version)) {
 		throw new Error(`Linux packaged E2E has an invalid application version: ${String(version)}`);
 	}
-	const appImagePath = join(packageRoot, "release", `Tengen-${version}.AppImage`);
+	const appImagePath = join(packageRoot, "release", `pi-square-${version}.AppImage`);
 	if (existsSync(appImagePath)) return appImagePath;
 	throw new Error(
 		`Linux packaged E2E AppImage not found: ${appImagePath}. Run pnpm run dist:linux:test first.`,
@@ -38,7 +39,7 @@ export function resolvePackagedE2eAppImagePath(packageRoot, version) {
 
 export function stagePackagedE2eAppImage(packageRoot, version, temporaryRoot = tmpdir()) {
 	const sourcePath = resolvePackagedE2eAppImagePath(packageRoot, version);
-	const stagingRoot = mkdtempSync(join(temporaryRoot, "tengen-packaged-e2e-appimage-"));
+	const stagingRoot = mkdtempSync(join(temporaryRoot, "pi-square-packaged-e2e-appimage-"));
 	const appImagePath = join(stagingRoot, basename(sourcePath));
 	try {
 		copyFileSync(sourcePath, appImagePath);
@@ -65,12 +66,12 @@ export function resolvePackagedE2eBinaryPath(packageRoot, platform = process.pla
 			? [resolveWindowsVersionedBinary(join(releaseRoot, "win-unpacked"))]
 			: platform === "darwin"
 				? [
-						join(releaseRoot, "mac-arm64", "Tengen.app", "Contents", "MacOS", "Tengen"),
-						join(releaseRoot, "mac", "Tengen.app", "Contents", "MacOS", "Tengen"),
-						join(releaseRoot, "mac-x64", "Tengen.app", "Contents", "MacOS", "Tengen"),
+						join(releaseRoot, "mac-arm64", "pi-square.app", "Contents", "MacOS", "pi-square"),
+						join(releaseRoot, "mac", "pi-square.app", "Contents", "MacOS", "pi-square"),
+						join(releaseRoot, "mac-x64", "pi-square.app", "Contents", "MacOS", "pi-square"),
 					]
 				: platform === "linux"
-					? [join(releaseRoot, "linux-unpacked", "Tengen")]
+					? [join(releaseRoot, "linux-unpacked", "pi-square")]
 					: [];
 
 	const found = candidates.find((candidate) => existsSync(candidate));

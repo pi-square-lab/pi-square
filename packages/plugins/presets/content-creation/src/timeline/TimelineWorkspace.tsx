@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button, Slider } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button, Slider } from "@pi-square-lab/ui";
 import { useEffect, useMemo, useState } from "react";
 import type { TimelineClip, ContentProjectDocument } from "../project/types";
 

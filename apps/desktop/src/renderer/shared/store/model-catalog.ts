@@ -13,7 +13,7 @@ export { localModelsConfigAtom } from "./model-catalog-atoms";
  */
 export const modelCatalog: ModelCatalogSync = createModelCatalogSync<ModelsConfigData>({
 	now: () => Date.now(),
-	loadLocal: () => window.tengen.models.get(),
+	loadLocal: () => window.piSquare.models.get(),
 	applyLocal: (config) => getDefaultStore().set(localModelsConfigAtom, config),
 	onError: (error) => {
 		console.warn("[modelCatalog] local 目录刷新失败，继续沿用上次结果：", error);

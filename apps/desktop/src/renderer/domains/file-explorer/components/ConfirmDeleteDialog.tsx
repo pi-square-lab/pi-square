@@ -1,5 +1,5 @@
 import type { FsEntry } from "@shared/store/atoms";
-import { ConfirmDeleteDialogView } from "@tengen-agent/theme-ui/file-explorer/ConfirmDeleteDialogView";
+import { ConfirmDeleteDialogView } from "@pi-square-lab/theme-ui/file-explorer/ConfirmDeleteDialogView";
 import { useConfirmDeleteDialogModel } from "../hooks/useConfirmDeleteDialogModel";
 
 interface ConfirmDeleteDialogProps {

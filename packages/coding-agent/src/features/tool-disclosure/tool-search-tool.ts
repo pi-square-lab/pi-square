@@ -1,5 +1,5 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { ToolIndexEntry, ToolOrigin } from "../../tool-policy/disclosure/contracts.js";
 import { TOOL_SEARCH_TOOL_NAME } from "../../tool-policy/disclosure/tool-search-name.js";
 import { parseToolSearchQuery, scoreToolIndex } from "../../tool-policy/disclosure/tool-search-scoring.js";

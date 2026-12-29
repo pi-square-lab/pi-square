@@ -148,8 +148,8 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 
 	const refresh = useCallback(async () => {
 		const [list, providerList] = await Promise.all([
-			window.tengen.webhook.list(),
-			window.tengen.webhook.listProviders(),
+			window.piSquare.webhook.list(),
+			window.piSquare.webhook.listProviders(),
 		]);
 		setEndpoints(list);
 		setProviders(providerList);
@@ -193,7 +193,7 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 
 	const handleToggle = useCallback(
 		async (endpoint: WebhookEndpointPublic, next: boolean) => {
-			const result = await window.tengen.webhook.toggle(endpoint.id, next);
+			const result = await window.piSquare.webhook.toggle(endpoint.id, next);
 			if (!result.ok) {
 				setRowMessage((prev) => ({
 					...prev,
@@ -215,7 +215,7 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 	const handleDelete = useCallback(
 		async (endpoint: WebhookEndpointPublic) => {
 			if (!window.confirm(t("whDeleteConfirm", { name: endpoint.name }))) return;
-			await window.tengen.webhook.delete(endpoint.id);
+			await window.piSquare.webhook.delete(endpoint.id);
 			await refresh();
 			recordSettingsUsage({ tab: "webhook", action: "deleted", target: "endpoint", value: endpoint.kind });
 		},
@@ -227,7 +227,7 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 			setTestingId(endpoint.id);
 			setRowMessage((prev) => ({ ...prev, [endpoint.id]: { ok: true, text: t("whSending") } }));
 			try {
-				const result = await window.tengen.webhook.test(endpoint.id);
+				const result = await window.piSquare.webhook.test(endpoint.id);
 				setRowMessage((prev) => ({
 					...prev,
 					[endpoint.id]: {
@@ -277,7 +277,7 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 				};
 				if (url) patch.webhookUrl = url;
 				if (form.signSecret !== "") patch.signSecret = form.signSecret;
-				const result = await window.tengen.webhook.update(editingId, patch);
+				const result = await window.piSquare.webhook.update(editingId, patch);
 				if (!result.ok) {
 					setEditorError(result.error ?? t("whSaveFailed"));
 					return;
@@ -292,7 +292,7 @@ export function useWebhookSettingsModel(): WebhookSettingsModel {
 					enabled: true,
 					...kindOpts,
 				};
-				const result = await window.tengen.webhook.create(input);
+				const result = await window.piSquare.webhook.create(input);
 				if (!result.ok) {
 					setEditorError(result.error ?? t("whCreateFailed"));
 					return;

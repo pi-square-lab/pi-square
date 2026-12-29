@@ -137,11 +137,11 @@ export class RuntimeManager {
 		const python = this.selection("python");
 		if (process.platform === "win32" && python?.source === "managed") {
 			const directory = installDir("python", python.candidate.version);
-			env.TENGEN_MANAGED_PYTHON_SITE_PACKAGES = join(directory, "Lib", "site-packages");
-			env.TENGEN_MANAGED_PYTHON_SCRIPTS = join(directory, "Scripts");
+			env.PI_SQUARE_MANAGED_PYTHON_SITE_PACKAGES = join(directory, "Lib", "site-packages");
+			env.PI_SQUARE_MANAGED_PYTHON_SCRIPTS = join(directory, "Scripts");
 		} else {
-			delete env.TENGEN_MANAGED_PYTHON_SITE_PACKAGES;
-			delete env.TENGEN_MANAGED_PYTHON_SCRIPTS;
+			delete env.PI_SQUARE_MANAGED_PYTHON_SITE_PACKAGES;
+			delete env.PI_SQUARE_MANAGED_PYTHON_SCRIPTS;
 		}
 		git.applyEnv();
 	}
@@ -149,7 +149,7 @@ export class RuntimeManager {
 	async getExecutable(type: RuntimeType): Promise<string> {
 		await this.initialize();
 		const chosen = this.selection(type);
-		if (!chosen) throw new Error(`No compatible ${type} runtime. Install one in Tengen’s Environment settings.`);
+		if (!chosen) throw new Error(`No compatible ${type} runtime. Install one in pi-square’s Environment settings.`);
 		return chosen.candidate.path;
 	}
 

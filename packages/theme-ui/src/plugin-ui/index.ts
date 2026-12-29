@@ -1,5 +1,5 @@
 /**
- * 开放给**插件**的宿主 UI 组件（`@tengen-agent/theme-ui/plugin-ui`）。
+ * 开放给**插件**的宿主 UI 组件（`@pi-square-lab/theme-ui/plugin-ui`）。
  *
  * 这里是一份**有意收窄**的清单，不是 theme-ui 的全部：插件通过 Module Federation
  * 共享域拿到宿主的同一份运行时实例，因此列进来的东西就成了宿主与插件之间的公共
@@ -34,9 +34,11 @@ export type { SettingSectionMeta } from "../settings/SettingChrome";
 export { SettingHeading, SettingRow, SettingSection } from "../settings/SettingChrome";
 export type { FileIconProps } from "../shared/FileIcon";
 export { FileIcon } from "../shared/FileIcon";
-export type { TengenKbdKey, TengenKbdPlatform } from "../shared/kbd-keys";
+export type { PiSquareKbdKey, PiSquareKbdPlatform } from "../shared/kbd-keys";
 export type { MultiplierTagProps } from "../shared/MultiplierTag";
 export { fmtMultiplier, MultiplierTag } from "../shared/MultiplierTag";
+export type { PiSquareKbdProps, PiSquareKbdSize } from "../shared/PiSquareKbd";
+export { PiSquareKbd } from "../shared/PiSquareKbd";
 export { getProviderIcon, PROVIDER_ICONS, ProviderIcon } from "../shared/provider-icon";
 export type { ScrollFadeProps } from "../shared/ScrollFade";
 export { ScrollFade } from "../shared/ScrollFade";
@@ -46,5 +48,3 @@ export type { StageChoiceCardProps } from "../shared/StageChoiceCard";
 export { StageChoiceCard } from "../shared/StageChoiceCard";
 export type { StageDialogContentProps, StageToolbarAction } from "../shared/StageDialogContent";
 export { StageDialogContent } from "../shared/StageDialogContent";
-export type { TengenKbdProps, TengenKbdSize } from "../shared/TengenKbd";
-export { TengenKbd } from "../shared/TengenKbd";

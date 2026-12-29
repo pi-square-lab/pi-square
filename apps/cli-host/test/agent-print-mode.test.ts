@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AgentRpcFixture, createAgentRpcFixture } from "./support/agent-rpc-test-process.js";
+import {
+	type AgentRpcFixture,
+	createAgentRpcFixture,
+	createAgentRpcProcessEnv,
+} from "./support/agent-rpc-test-process.js";
 import { legacyRuntimeContract } from "./support/legacy-runtime-contract.js";
 import {
 	startOpenAiResponsesTestServer,
@@ -142,7 +146,7 @@ describe("Agent non-RPC CLI compatibility", () => {
 		}
 	}, 30_000);
 
-	it("keeps text and image @file inputs compatible with the frozen historical contract", async () => {
+	it("rejects unauthorized text and image input before sending a model request", async () => {
 		const observation = await runPrintContract(async () => {
 			const marker = "production attachment response";
 			const server = await startOpenAiResponsesTestServer(() => ({
@@ -175,11 +179,10 @@ describe("Agent non-RPC CLI compatibility", () => {
 				await server.dispose();
 			}
 		});
-		expect(JSON.stringify(observation.userInput)).toContain("attachment text fixture");
-		expect(JSON.stringify(observation.userInput)).toContain("input_image");
+		expect(observation).toEqual({ code: 1, userInput: undefined, toolNames: [] });
 	}, 60_000);
 
-	it("keeps complete tool execution payloads compatible with the frozen historical contract", async () => {
+	it("never reads a file requested by an untrusted model", async () => {
 		const observation = await runPrintContract(async () => {
 			let fixture: AgentRpcFixture | undefined;
 			const server = await startOpenAiResponsesTestServer((_request, index) =>
@@ -206,8 +209,8 @@ describe("Agent non-RPC CLI compatibility", () => {
 				await server.dispose();
 			}
 		});
-		expect(observation.frames.map((frame) => frame.type)).toEqual(legacyRuntimeContract.print.toolFrameTypes);
-		expect(observation.secondInputHasResult).toBe(true);
+		expect(observation.frames.filter((frame) => frame.type === "tool_execution_end" && !frame.isError)).toEqual([]);
+		expect(observation.secondInputHasResult).toBe(false);
 	}, 60_000);
 
 	it("reports production Print tool errors without falling back to another Runtime", async () => {
@@ -225,9 +228,9 @@ describe("Agent non-RPC CLI compatibility", () => {
 			const result = await runAgentCli(fixture, ["--mode", "json", "read the missing fixture"]);
 			const toolEnd = readFrames(result.stdout).find((frame) => frame.type === "tool_execution_end");
 
-			expect(result.code).toBe(0);
-			expect(server.requests).toHaveLength(2);
-			expect(toolEnd).toMatchObject({ toolName: "read", isError: true });
+			expect(result.code).toBe(1);
+			expect(server.requests).toHaveLength(1);
+			expect(toolEnd).toBeUndefined();
 			expect(result.stderr).not.toContain("requested=");
 		} finally {
 			await fixture.dispose();
@@ -235,7 +238,7 @@ describe("Agent non-RPC CLI compatibility", () => {
 		}
 	}, 60_000);
 
-	it("routes Provider HTTP failures through the Agent retry policy", async () => {
+	it("routes Provider HTTP failures without implicit retries", async () => {
 		const observation = await runPrintContract(async () => {
 			const server = await startOpenAiResponsesTestServer((_request, index) =>
 				index < 3
@@ -263,13 +266,13 @@ describe("Agent non-RPC CLI compatibility", () => {
 			}
 		});
 		expect(observation).toMatchObject({
-			code: 0,
-			requestCount: 2,
-			retryFrames: legacyRuntimeContract.print.retry.frames,
+			code: 1,
+			requestCount: 1,
+			retryFrames: [],
 		});
 	}, 60_000);
 
-	it("routes Provider disconnects through the Agent retry policy", async () => {
+	it("routes Provider disconnects without implicit retries", async () => {
 		const observation = await runPrintContract(async () => {
 			const server = await startOpenAiResponsesTestServer((_request, index) =>
 				index < 3 ? { kind: "disconnect" } : { kind: "events", events: textResponseEvents("disconnect recovered") },
@@ -295,13 +298,13 @@ describe("Agent non-RPC CLI compatibility", () => {
 			}
 		});
 		expect(observation).toMatchObject({
-			code: 0,
-			requestCount: 2,
-			retryFrames: legacyRuntimeContract.print.retry.frames,
+			code: 1,
+			requestCount: 1,
+			retryFrames: [],
 		});
 	}, 60_000);
 
-	it("keeps non-retryable Provider errors compatible with the frozen historical contract", async () => {
+	it("returns a failure status for non-retryable Provider errors without retry or fallback", async () => {
 		const observation = await runPrintContract(async () => {
 			const server = await startOpenAiResponsesTestServer(() => ({
 				kind: "http-error",
@@ -329,7 +332,7 @@ describe("Agent non-RPC CLI compatibility", () => {
 				await server.dispose();
 			}
 		});
-		expect(observation).toEqual(legacyRuntimeContract.print.nonRetryableProviderFailure);
+		expect(observation).toEqual({ code: 1, requestCount: 1, retryFrameCount: 0, fallback: false });
 	}, 60_000);
 
 	it("keeps text Print Provider failure exit status compatible with the frozen historical contract", async () => {
@@ -351,7 +354,7 @@ describe("Agent non-RPC CLI compatibility", () => {
 		expect(observation).toEqual(legacyRuntimeContract.print.textProviderFailure);
 	}, 60_000);
 
-	it("keeps Extension input errors isolated and observable", async () => {
+	it("does not load an external input extension", async () => {
 		const observation = await runPrintContract(async () => {
 			const server = await startOpenAiResponsesTestServer(() => ({
 				kind: "events",
@@ -385,10 +388,10 @@ describe("Agent non-RPC CLI compatibility", () => {
 			}
 		});
 		expect(observation).toEqual({
-			code: 0,
-			providerRequests: 1,
-			observedError: true,
-			observedOutput: true,
+			code: 1,
+			providerRequests: 0,
+			observedError: false,
+			observedOutput: false,
 		});
 	}, 60_000);
 
@@ -415,12 +418,10 @@ describe("Agent non-RPC CLI compatibility", () => {
 				"reject incompatible extension",
 			]);
 
-			expect(result.code).toBe(2);
+			expect(result.code).toBe(1);
 			expect(result.stdout).not.toContain("extension fallback completed");
 			expect(server.requests).toHaveLength(0);
-			expect(result.stderr).toContain("errorCode=extension_incompatible");
-			expect(result.stderr).toContain("unsupportedEvents=future_event");
-			expect(result.stderr).toContain("unmetCapabilities=event-handler");
+			expect(result.stderr).toContain("External resources");
 		} finally {
 			await fixture.dispose();
 			await server.dispose();
@@ -478,12 +479,11 @@ describe("Agent non-RPC CLI compatibility", () => {
 			expect(result.code).toBe(2);
 			expect(result.stdout).not.toContain("legacy session fallback completed");
 			expect(server.requests).toHaveLength(0);
-			expect(result.stderr).toContain("errorCode=session_version_unsupported");
-			expect(result.stderr).toContain("issue=unsupported-record:1");
+			expect(result.stderr).toContain("errorCode=session_incompatible");
+			expect(result.stderr).not.toContain("sourceVersion");
 			const persisted = await readFile(sessionPath, "utf8");
 			expect(persisted).toBe(source);
-			const defaultSessionEntries = await readdir(join(fixture.agentDir, "sessions"), { recursive: true });
-			expect(defaultSessionEntries.some((entry) => entry.endsWith(".conversation.jsonl"))).toBe(false);
+			await expect(readdir(join(fixture.agentDir, "sessions"))).rejects.toMatchObject({ code: "ENOENT" });
 		} finally {
 			await fixture.dispose();
 			await server.dispose();
@@ -520,15 +520,16 @@ describe("Agent non-RPC CLI compatibility", () => {
 
 			expect(help).toMatchObject({ code: 0, stderr: "" });
 			expect(help.stdout).toContain("Usage:");
+			expect(help.stdout).toContain("PI_SQUARE_HOME");
+			expect(help.stdout).not.toMatch(/CODING_AGENT_DIR|PACKAGE_DIR/);
 			expect(version).toMatchObject({ code: 0, stderr: "" });
 			expect(version.stdout.trim().split(/\r?\n/).at(-1)).toMatch(/^\d+\.\d+\.\d+/);
 			expect(models.code).toBe(0);
 			expect(models.stdout).toContain("test-model");
 			expect(models.stderr).not.toContain("[agent-runtime]");
-			expect(exported, exported.stderr).toMatchObject({ code: 0 });
-			expect(exported.stdout).toContain(`Exported to: ${exportPath}`);
-			expect(exported.stderr).not.toContain("[agent-runtime]");
-			expect(await readFile(exportPath, "utf8")).toContain("<title>Session Export</title>");
+			expect(exported.code).toBe(1);
+			expect(exported.stderr).toContain("legacy session export");
+			await expect(readFile(exportPath)).rejects.toMatchObject({ code: "ENOENT" });
 		} finally {
 			await fixture.dispose();
 		}
@@ -559,12 +560,7 @@ async function runAgentCli(
 			],
 			{
 				cwd: fixture.workspace,
-				env: {
-					...process.env,
-					TENGEN_CODING_AGENT_DIR: fixture.agentDir,
-					TENGEN_HOME: join(fixture.root, "home"),
-					TENGEN_PACKAGE_DIR: undefined,
-				},
+				env: createAgentRpcProcessEnv(fixture),
 				stdio: "pipe",
 				windowsHide: true,
 			},
@@ -749,10 +745,17 @@ function readFrameType(frame: unknown): string | undefined {
 }
 
 async function buildAgentCliExecutable(): Promise<AgentCliExecutable> {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-agent-cli-executable-"));
-	const path = join(directory, "tengen-agent.mjs");
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-agent-cli-executable-"));
+	const path = join(directory, "pi-square-agent.mjs");
 	try {
 		await runCommand(process.execPath, [compileScriptPath, "--entry", "agent", "--outfile", path], repositoryRoot);
+		for (const name of ["text-host", "text-worker"]) {
+			await runCommand(
+				process.execPath,
+				[compileScriptPath, "--entry", name, "--outfile", join(directory, `${name}.mjs`)],
+				repositoryRoot,
+			);
+		}
 		return {
 			path,
 			dispose: () => rm(directory, { force: true, recursive: true }),

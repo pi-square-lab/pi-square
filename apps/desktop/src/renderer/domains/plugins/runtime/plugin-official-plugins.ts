@@ -1,5 +1,5 @@
+import type { PluginOfficialApi, PluginOfficialPluginSummary } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginOfficialApi, PluginOfficialPluginSummary } from "@tengen-agent/plugin-sdk";
 
 function summarizePlugin(plugin: InstalledPlugin): PluginOfficialPluginSummary {
 	return {
@@ -22,7 +22,7 @@ export function createOfficialPluginsApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["plugins"] {
-	const pluginSystem = window.tengen.plugins.internalCapabilities.pluginSystem;
+	const pluginSystem = window.piSquare.plugins.internalCapabilities.pluginSystem;
 	return {
 		hostApiVersion: async () => {
 			assertOfficial();
@@ -60,19 +60,19 @@ export function createOfficialPluginsApi(
 		},
 		grantPermissions: async (id, permissions) => {
 			assertOfficial();
-			return summarizePlugin(await window.tengen.plugins.grantPermissions(id, permissions));
+			return summarizePlugin(await window.piSquare.plugins.grantPermissions(id, permissions));
 		},
 		startDevWatch: async (id, projectDir) => {
 			assertOfficial();
-			return summarizePlugin(await window.tengen.plugins.startDevWatch(capabilitySessionId, id, projectDir));
+			return summarizePlugin(await window.piSquare.plugins.startDevWatch(capabilitySessionId, id, projectDir));
 		},
 		stopDevWatch: async (id) => {
 			assertOfficial();
-			await window.tengen.plugins.stopDevWatch(capabilitySessionId, id);
+			await window.piSquare.plugins.stopDevWatch(capabilitySessionId, id);
 		},
 		onChanged: (handler) => {
 			assertOfficial();
-			return window.tengen.plugins.onPluginsChanged(handler);
+			return window.piSquare.plugins.onPluginsChanged(handler);
 		},
 	};
 }

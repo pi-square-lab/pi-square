@@ -28,10 +28,10 @@ export function useAppInit(): void {
 
 	useEffect(() => {
 		// Sync workspace path from config file
-		void window.tengen.config.get().then((config) => {
+		void window.piSquare.config.get().then((config) => {
 			if (config.workspacePath) {
 				setWorkspacePath(config.workspacePath);
-				localStorage.setItem("tengen-workspace-path", config.workspacePath);
+				localStorage.setItem("pi-square-workspace-path", config.workspacePath);
 			}
 			if (config.defaultConversationCwd) {
 				setDefaultConversationCwd(config.defaultConversationCwd);
@@ -41,7 +41,7 @@ export function useAppInit(): void {
 			}
 			const executionMode = config.defaultExecutionMode ?? "full-access";
 			setSessionExecutionMode(executionMode);
-			localStorage.setItem("tengen-session-execution-mode", executionMode);
+			localStorage.setItem("pi-square-session-execution-mode", executionMode);
 			setKnowledgeBaseEnabled(config.knowledgeBase?.enabled === true);
 			setLinkOpenTarget(config.linkOpenTarget === "system" ? "system" : "builtin");
 			if (config.knowledgeProcessingCwd) {
@@ -50,7 +50,7 @@ export function useAppInit(): void {
 		});
 		// 恢复新会话全局模型偏好；无偏好时才回落到配置的 defaultModel。
 		// （atom 已从 localStorage 初始化；此处再同步一次，并补写缺失的默认。）
-		void window.tengen.models.get().then((modelsConfig) => {
+		void window.piSquare.models.get().then((modelsConfig) => {
 			const saved = localStorage.getItem(SELECTED_MODEL_STORAGE_KEY);
 			if (saved) {
 				setSelectedModel(saved);

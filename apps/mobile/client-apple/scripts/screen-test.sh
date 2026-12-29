@@ -8,7 +8,7 @@ root="$(cd "$project/../../.." && pwd)"
 derived="$project/build/DerivedData"
 logs="$project/build/screen-logs"
 mkdir -p "$logs"
-fixture="$(mktemp -d -t tengen-screen)"
+fixture="$(mktemp -d -t pi-square-screen)"
 server_pid=""
 electron_pid=""
 cleanup() {
@@ -23,7 +23,7 @@ pnpm -C "$root/packages/remote-control" run build
 pnpm -C "$root/packages/remote-desktop" run build
 udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"]==sys.argv[1]))' "${1:-iPhone 17 Pro}")"
 xcrun simctl boot "$udid" 2>/dev/null || true
-xcodebuild build-for-testing -project "$project/Tengen.xcodeproj" -scheme Tengen \
+xcodebuild build-for-testing -project "$project/PiSquare.xcodeproj" -scheme PiSquare \
 	-destination "id=$udid" -derivedDataPath "$derived" -quiet
 pnpm -C "$here/../../../.." exec tsx "$here/screen-interop/server.ts" "$fixture/info.json" >"$logs/server.log" 2>&1 &
 server_pid=$!
@@ -43,7 +43,7 @@ for _ in {1..100}; do
 done
 curl -fsS "http://127.0.0.1:$port/ready" >/dev/null
 invite="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["invite"])' "$fixture/info.json")"
-TEST_RUNNER_TENGEN_SCREEN_INVITE="$invite" \
-xcodebuild test-without-building -project "$project/Tengen.xcodeproj" -scheme Tengen \
+TEST_RUNNER_PI_SQUARE_SCREEN_INVITE="$invite" \
+xcodebuild test-without-building -project "$project/PiSquare.xcodeproj" -scheme PiSquare \
 	-destination "id=$udid" -derivedDataPath "$derived" -parallel-testing-enabled NO -quiet \
-	-only-testing:TengenUITests/RemoteScreenUITests
+	-only-testing:PiSquareUITests/RemoteScreenUITests

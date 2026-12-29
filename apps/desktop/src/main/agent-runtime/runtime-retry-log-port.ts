@@ -5,7 +5,7 @@ import {
 	type RuntimeObservationRecord,
 	type RuntimeTurnRetryIssueObservation,
 	type RuntimeTurnRetryLifecycleObservation,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 
 interface RuntimeRetryLogger {
 	info(message: string, fields: Record<string, unknown>): void;

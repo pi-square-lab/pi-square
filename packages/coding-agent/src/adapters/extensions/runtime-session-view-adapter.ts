@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ConversationDocument, RuntimeSessionCoreAssembly } from "@tengen/runtime-core";
-import type { ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ConversationDocument, RuntimeSessionCoreAssembly } from "@pi-square/runtime-core";
+import type { ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import type { ExtensionSessionView as ReadonlySessionManager } from "../../extensions/index.js";
 import {
 	CODING_AGENT_SESSION_VIEW_VERSION,

@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
-import { parseLegacySessionDocumentSource } from "@tengen/runtime-storage/conversation";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
+import { parseLegacySessionDocumentSource } from "@pi-square/runtime-storage/conversation";
 import type {
 	CodingAgentCustomMessageEntry,
 	CodingAgentSessionEntry,

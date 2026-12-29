@@ -4,8 +4,8 @@ import {
 	createTeamSharedContextGeneration,
 	TEAM_RECOVERY_EXHAUSTED,
 	type TeamSessionDocument,
-} from "@tengen/agent-team";
-import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import { type ConversationDocument, createEmptyConversationDocument } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { TeamCollaborationStore } from "./team-collaboration-store.js";
 

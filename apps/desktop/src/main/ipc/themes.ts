@@ -4,12 +4,12 @@ import { getDesktopCapabilityHost } from "../capabilities/capability-host.js";
 import { listThemes } from "../themes/theme-store.js";
 
 const CHANNELS = {
-	LIST: "tengen:themes:list",
-	STORAGE_GET_ALL: "tengen:themes:storage:get-all",
-	STORAGE_SET: "tengen:themes:storage:set",
-	STORAGE_REMOVE: "tengen:themes:storage:remove",
-	STORAGE_CLEAR: "tengen:themes:storage:clear",
-	STORAGE_CHANGED: "tengen:themes:storage:changed",
+	LIST: "pi-square:themes:list",
+	STORAGE_GET_ALL: "pi-square:themes:storage:get-all",
+	STORAGE_SET: "pi-square:themes:storage:set",
+	STORAGE_REMOVE: "pi-square:themes:storage:remove",
+	STORAGE_CLEAR: "pi-square:themes:storage:clear",
+	STORAGE_CHANGED: "pi-square:themes:storage:changed",
 } as const;
 
 function broadcastStorageChanged(themeId: string, data: Record<string, ThemeStorageJson>): void {

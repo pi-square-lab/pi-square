@@ -227,7 +227,7 @@ export const SETTINGS_TABS: readonly SettingsTabRegistration[] = [
 		key: "pet",
 		group: "system",
 		groupLabelKey: "tabGroupSystem",
-		label: "Tengen Vivi",
+		label: "pi-square Vivi",
 		labelKey: "tabPet",
 		icon: "icon-[mdi--paw-outline]",
 		iconTone: 6,

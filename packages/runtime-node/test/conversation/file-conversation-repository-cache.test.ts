@@ -1,9 +1,9 @@
 import { chmod, mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as projection from "@tengen/runtime-core/conversation";
-import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@tengen/runtime-core/kernel";
-import { CONVERSATION_SCHEMA_VERSION } from "@tengen/runtime-storage/conversation";
+import * as projection from "@pi-square/runtime-core/conversation";
+import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@pi-square/runtime-core/kernel";
+import { CONVERSATION_SCHEMA_VERSION } from "@pi-square/runtime-storage/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONVERSATION_STORAGE_ERROR_CODES, FileConversationRepository } from "../../src/conversation/index.js";
 import { ParsedConversationFileCache } from "../../src/conversation/parsed-conversation-file-cache.js";
@@ -15,7 +15,7 @@ afterEach(async () => {
 });
 
 async function createRoot(): Promise<string> {
-	const rootDir = await mkdtemp(join(tmpdir(), "tengen-conversation-cache-"));
+	const rootDir = await mkdtemp(join(tmpdir(), "pi-square-conversation-cache-"));
 	temporaryRoots.push(rootDir);
 	return rootDir;
 }

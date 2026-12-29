@@ -4,19 +4,19 @@ import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
 const CHANNELS = {
-	EXPORT: "tengen:project:export",
-	IMPORT: "tengen:project:import",
-	CLONE: "tengen:project:clone",
-	CANCEL_CLONE: "tengen:project:clone-cancel",
-	READ_META: "tengen:project:read-meta",
-	LIST: "tengen:projects:list",
-	CREATE: "tengen:projects:create",
-	OPEN: "tengen:projects:open",
-	RENAME: "tengen:projects:rename",
-	REORDER: "tengen:projects:reorder",
-	ARCHIVE: "tengen:projects:archive",
-	UNARCHIVE: "tengen:projects:unarchive",
-	REMOVE: "tengen:projects:remove",
+	EXPORT: "pi-square:project:export",
+	IMPORT: "pi-square:project:import",
+	CLONE: "pi-square:project:clone",
+	CANCEL_CLONE: "pi-square:project:clone-cancel",
+	READ_META: "pi-square:project:read-meta",
+	LIST: "pi-square:projects:list",
+	CREATE: "pi-square:projects:create",
+	OPEN: "pi-square:projects:open",
+	RENAME: "pi-square:projects:rename",
+	REORDER: "pi-square:projects:reorder",
+	ARCHIVE: "pi-square:projects:archive",
+	UNARCHIVE: "pi-square:projects:unarchive",
+	REMOVE: "pi-square:projects:remove",
 } as const;
 
 export function createProjectApi(ipc: IpcRenderer): Pick<DesktopApi, "project"> {

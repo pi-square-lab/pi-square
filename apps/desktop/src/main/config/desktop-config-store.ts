@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import { normalizeSshHostInput, type SshHost } from "@tengen/ssh-transport";
-import { atomicWriteJSON, atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import { normalizeSshHostInput, type SshHost } from "@pi-square/ssh-transport";
+import { atomicWriteJSON, atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { type AppIconId, isAppIconId } from "../../shared/app-icon.js";
 import { isLanguagePreference, type LanguagePreference } from "../../shared/i18n/config.js";
 import {
@@ -29,8 +29,8 @@ export interface ProjectEntry {
 
 /** 实验性功能开关分组（设置页「Agent配置 → 扩展功能」）。新增实验项只加一个键。 */
 export interface ExperimentalConfig {
-	/** Tengen CLI 提示词：开启后仅注入桌面端对话会话。缺省开。 */
-	tengenCli?: boolean;
+	/** pi-square CLI 提示词：开启后仅注入桌面端对话会话。缺省开。 */
+	piSquareCli?: boolean;
 	/** 输入预测：每轮正常回答后预测用户下一个可能输入的 prompt。缺省关。 */
 	promptPrediction?: boolean;
 	/** 适配通用 Agent Skill。缺省开。 */
@@ -52,8 +52,8 @@ export interface DesktopConfig {
 	workspacePath: string;
 	defaultExecutionMode: "sandbox" | "full-access";
 	debugMode?: boolean;
-	tengenAppPath?: string;
-	tengenCliAppPath?: string;
+	piSquareAppPath?: string;
+	piSquareCliAppPath?: string;
 	notificationsEnabled?: boolean;
 	notificationPreferences: DesktopNotificationPreferences;
 	/** 对话里的网址链接默认在哪打开（设置 → 通用）。缺省 builtin，即右侧活动面板的内置浏览器。 */
@@ -161,34 +161,34 @@ export interface KnowledgeBaseConfig {
 	ocrConcurrency?: number;
 }
 
-export const DEFAULT_CONVERSATION_CWD = join(getTengenHomePath(), "conversation");
-export const DEFAULT_CONVERSATION_SESSION_DIR = join(DEFAULT_CONVERSATION_CWD, ".tengen", "sessions");
-export const DEFAULT_IM_CONVERSATION_CWD = join(getTengenHomePath(), "im-gateway", "conversation");
-export const DEFAULT_IM_CONVERSATION_SESSION_DIR = join(DEFAULT_IM_CONVERSATION_CWD, ".tengen", "sessions");
-export const KB_PROCESSING_CWD = join(getTengenHomePath(), "knowledges", "processing_records");
-export const KB_PROCESSING_SESSION_DIR = join(KB_PROCESSING_CWD, ".tengen", "sessions");
+export const DEFAULT_CONVERSATION_CWD = join(getPiSquareHomePath(), "conversation");
+export const DEFAULT_CONVERSATION_SESSION_DIR = join(DEFAULT_CONVERSATION_CWD, ".pi-square", "sessions");
+export const DEFAULT_IM_CONVERSATION_CWD = join(getPiSquareHomePath(), "im-gateway", "conversation");
+export const DEFAULT_IM_CONVERSATION_SESSION_DIR = join(DEFAULT_IM_CONVERSATION_CWD, ".pi-square", "sessions");
+export const KB_PROCESSING_CWD = join(getPiSquareHomePath(), "knowledges", "processing_records");
+export const KB_PROCESSING_SESSION_DIR = join(KB_PROCESSING_CWD, ".pi-square", "sessions");
 
-const CONFIG_PATH = desktopConfigPath(getTengenHomePath());
+const CONFIG_PATH = desktopConfigPath(getPiSquareHomePath());
 /**
  * SSH 主机单独成文件，而不是 desktop-config.json 的一个字段。
  *
- * 开发版与已安装的正式版共用 `~/.tengen`。0.5.58 及更早版本按自己的字段白名单整份重写
- * desktop-config.json，不认识的 sshHosts 随之消失——它们被 tengen:// 链接、通知之类
+ * 开发版与已安装的正式版共用 `~/.pi-square`。0.5.58 及更早版本按自己的字段白名单整份重写
+ * desktop-config.json，不认识的 sshHosts 随之消失——它们被 pi-square:// 链接、通知之类
  * 顺手拉起一次就够了，写回代码里再怎么保留未知字段也管不到已经发出去的旧版本。
  * 旧版本不知道这个文件，也就碰不到它。
  */
-const SSH_HOSTS_PATH = join(getTengenHomePath(), "ssh-hosts.json");
+const SSH_HOSTS_PATH = join(getPiSquareHomePath(), "ssh-hosts.json");
 const DEFAULT_CONFIG: DesktopConfig = {
 	schemaVersion: DESKTOP_CONFIG_SCHEMA_VERSION,
 	projects: [],
 	archivedProjects: [],
-	workspacePath: join(getTengenHomePath(), "workspace"),
+	workspacePath: join(getPiSquareHomePath(), "workspace"),
 	defaultExecutionMode: "full-access",
 	defaultAgentMode: DEFAULT_AGENT_MODE,
 	debugMode: false,
 	notificationsEnabled: true,
 	notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES,
-	experimental: { tengenCli: true, agentSkills: true },
+	experimental: { piSquareCli: true, agentSkills: true },
 	proxy: { ...DEFAULT_PROXY_CONFIG },
 	imageGeneration: {},
 	shortcuts: { bindings: {} },
@@ -198,27 +198,27 @@ const DEFAULT_CONFIG: DesktopConfig = {
 function migrateProjectEntries(entries: unknown): ProjectEntry[] {
 	if (!Array.isArray(entries) || entries.length === 0) return [];
 	if (typeof entries[0] === "string") {
-		return (entries as string[]).map((path) => ({ path: fromPortableTengenPath(path) }));
+		return (entries as string[]).map((path) => ({ path: fromPortablePiSquarePath(path) }));
 	}
 	return (entries as ProjectEntry[]).map((entry) => ({
 		...entry,
-		path: fromPortableTengenPath(entry.path),
+		path: fromPortablePiSquarePath(entry.path),
 	}));
 }
 
 function encodeProjectEntriesForDisk(entries: readonly ProjectEntry[]): ProjectEntry[] {
 	return entries.map((entry) => ({
 		...entry,
-		path: toPortableTengenPath(entry.path),
+		path: toPortablePiSquarePath(entry.path),
 	}));
 }
 
 function encodeWorkspacePathForDisk(workspacePath: string): string | undefined {
-	const defaultWorkspace = join(getTengenHomePath(), "workspace");
-	if (toPortableTengenPath(workspacePath) === toPortableTengenPath(defaultWorkspace)) {
+	const defaultWorkspace = join(getPiSquareHomePath(), "workspace");
+	if (toPortablePiSquarePath(workspacePath) === toPortablePiSquarePath(defaultWorkspace)) {
 		return undefined;
 	}
-	return toPortableTengenPath(workspacePath);
+	return toPortablePiSquarePath(workspacePath);
 }
 
 export type LinkOpenTarget = "builtin" | "system";
@@ -279,14 +279,14 @@ export function normalizeAppshot(value: unknown): AppshotConfig {
 export function normalizeExperimental(value: unknown): ExperimentalConfig {
 	if (typeof value !== "object" || value === null) {
 		return {
-			tengenCli: true,
+			piSquareCli: true,
 			promptPrediction: false,
 			agentSkills: true,
 		};
 	}
 	const input = value as Record<string, unknown>;
 	return {
-		tengenCli: typeof input.tengenCli === "boolean" ? input.tengenCli : true,
+		piSquareCli: typeof input.piSquareCli === "boolean" ? input.piSquareCli : true,
 		promptPrediction: typeof input.promptPrediction === "boolean" ? input.promptPrediction : false,
 		agentSkills: typeof input.agentSkills === "boolean" ? input.agentSkills : true,
 	};
@@ -357,14 +357,14 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		archivedProjects: migrateProjectEntries(parsed.archivedProjects),
 		workspacePath:
 			typeof parsed.workspacePath === "string"
-				? fromPortableTengenPath(expandTildePath(parsed.workspacePath))
-				: join(getTengenHomePath(), "workspace"),
+				? fromPortablePiSquarePath(expandTildePath(parsed.workspacePath))
+				: join(getPiSquareHomePath(), "workspace"),
 		defaultExecutionMode: normalizeExecutionMode(parsed.defaultExecutionMode),
 		// 兼容 0.x 的旧字段名 agentMode（当时语义是全局工作模式），老用户配置不丢。
 		defaultAgentMode: normalizeAgentMode(parsed.defaultAgentMode ?? parsed.agentMode),
 		debugMode: typeof parsed.debugMode === "boolean" ? parsed.debugMode : false,
-		tengenAppPath: typeof parsed.tengenAppPath === "string" ? parsed.tengenAppPath : undefined,
-		tengenCliAppPath: typeof parsed.tengenCliAppPath === "string" ? parsed.tengenCliAppPath : undefined,
+		piSquareAppPath: typeof parsed.piSquareAppPath === "string" ? parsed.piSquareAppPath : undefined,
+		piSquareCliAppPath: typeof parsed.piSquareCliAppPath === "string" ? parsed.piSquareCliAppPath : undefined,
 		notificationsEnabled: typeof parsed.notificationsEnabled === "boolean" ? parsed.notificationsEnabled : true,
 		notificationPreferences: normalizeNotificationPreferences(parsed.notificationPreferences),
 		linkOpenTarget: normalizeLinkOpenTarget(parsed.linkOpenTarget),
@@ -629,9 +629,12 @@ function readRawConfigSync(): Record<string, unknown> {
 	return parsed as Record<string, unknown>;
 }
 
-export async function persistTengenCliPaths(paths: { tengenAppPath: string; tengenCliAppPath: string }): Promise<void> {
+export async function persistPiSquareCliPaths(paths: {
+	piSquareAppPath: string;
+	piSquareCliAppPath: string;
+}): Promise<void> {
 	await updateDesktopConfig((config) =>
-		config.tengenAppPath === paths.tengenAppPath && config.tengenCliAppPath === paths.tengenCliAppPath
+		config.piSquareAppPath === paths.piSquareAppPath && config.piSquareCliAppPath === paths.piSquareCliAppPath
 			? config
 			: { ...config, ...paths },
 	);

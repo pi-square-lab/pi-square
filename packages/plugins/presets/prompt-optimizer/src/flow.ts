@@ -1,4 +1,4 @@
-import type { PluginComposerDraftApi } from "@tengen-agent/plugin-sdk";
+import type { PluginComposerDraftApi } from "@pi-square-lab/plugin-sdk";
 import { useSyncExternalStore } from "react";
 import { CONVERSATION_MESSAGE_LIMIT, type CandidateOutcome, conversationExcerpt, runOptimize } from "./optimize";
 import { runtime } from "./runtime";
@@ -42,7 +42,7 @@ interface FlowContext {
 }
 
 // 与 runtime 同理挂在 globalThis：按钮（宿主探针里）与舞台（全局浮层里）要看到同一份状态。
-const KEY = "__tengenPromptOptimizerFlow__";
+const KEY = "__piSquarePromptOptimizerFlow__";
 interface FlowStore {
 	state: FlowState;
 	context: FlowContext | null;

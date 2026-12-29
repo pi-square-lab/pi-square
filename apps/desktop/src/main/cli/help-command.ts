@@ -5,16 +5,16 @@ export interface HelpCliCommand {
 }
 
 const HELP_TEXT = `Usage:
-  Tengen.exe [options]
-  Tengen.exe action <subcommand> [options]
-  Tengen.exe pdf <subcommand> [options]
-  Tengen.exe ocr <subcommand> [options]
+  pi-square.exe [options]
+  pi-square.exe action <subcommand> [options]
+  pi-square.exe pdf <subcommand> [options]
+  pi-square.exe ocr <subcommand> [options]
 
 Options:
   -h, --help            Show this help text.
-  --html-to-pdf         Convert HTML to PDF. See: Tengen.exe pdf --help
-  --ocr-pdf             Run OCR on a PDF. See: Tengen.exe ocr --help
-  --ocr-img             Run OCR on an image. See: Tengen.exe ocr --help
+  --html-to-pdf         Convert HTML to PDF. See: pi-square.exe pdf --help
+  --ocr-pdf             Run OCR on a PDF. See: pi-square.exe ocr --help
+  --ocr-img             Run OCR on an image. See: pi-square.exe ocr --help
   --agent-rpc           Start agent RPC sidecar mode.
 
 Commands:

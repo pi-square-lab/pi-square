@@ -9,7 +9,7 @@ import {
 	browserUrlByWorkspaceAtom,
 } from "@shared/store/atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
-import { formatSshProjectUri } from "@tengen/ssh-transport/project-uri";
+import { formatSshProjectUri } from "@pi-square/ssh-transport/project-uri";
 import { toastsAtom } from "@shared/store/toast-atoms";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, getDefaultStore, Provider } from "jotai";
@@ -22,8 +22,8 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 afterEach(cleanup);
 
 const cases = [
-	createActivityWorkspace("C:/projects/tengen", "C:/projects/tengen"),
-	createActivityWorkspace("agent-team:delivery", "C:/projects/tengen"),
+	createActivityWorkspace("C:/projects/pi-square", "C:/projects/pi-square"),
+	createActivityWorkspace("agent-team:delivery", "C:/projects/pi-square"),
 	createActivityWorkspace("conversation:no-project", null),
 ] as const;
 
@@ -82,7 +82,7 @@ describe("Markdown file links", () => {
 
 	function stubDesktop(stat: { size: number } | null): { revealedPaths: string[] } {
 		const revealedPaths: string[] = [];
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			fs: { stat: async () => (stat ? { ...stat, modifiedAt: 0, createdAt: 0 } : null) },
 			shell: {
 				showItemInFolder: async (path: string) => {

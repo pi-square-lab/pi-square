@@ -9,7 +9,7 @@ import type {
 	McpServerConfig,
 	McpServerInfo,
 	McpTool,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
 
 const CATALOG_FILE_VERSION = 1;
 

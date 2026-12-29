@@ -1,5 +1,5 @@
+import type { RuntimeSessionAccess } from "@pi-square/runtime-core";
 import { isSubPath, pathBasename } from "@shared/lib/utils";
-import type { RuntimeSessionAccess } from "@tengen/runtime-core";
 import { atom } from "jotai";
 import { atomWithStorage, createJSONStorage } from "jotai/utils";
 import { SCHEDULE_SESSION_MARKER } from "../../../shared/scheduled-session";
@@ -38,7 +38,7 @@ export const defaultConversationCwdAtom = atom<string>("");
 export const defaultImConversationCwdAtom = atom<string>("");
 
 /**
- * 知识库加工特殊项目 cwd（~/.tengen/knowledges/processing_records）。
+ * 知识库加工特殊项目 cwd（~/.pi-square/knowledges/processing_records）。
  * 用于判定一条 session 是否是知识库加工 session：session.path 落在该 cwd 的 sessions 目录下。
  */
 export const knowledgeProcessingCwdAtom = atom<string>("");
@@ -124,7 +124,7 @@ export type PinnedSessionPaths = SessionPins;
 export const pinnedSessionPathsAtom = atom<Map<string, number>>(new Map());
 export const setSessionPinnedAtom = atom(null, (get, set, input: { path: string; pinned: boolean }) => {
 	set(pinnedSessionPathsAtom, setSessionPinned(get(pinnedSessionPathsAtom), input));
-	void window.tengen.sessionPins
+	void window.piSquare.sessionPins
 		.set(input)
 		.then((snapshot) => set(pinnedSessionPathsAtom, sessionPinsFromSnapshot(snapshot)))
 		.catch(() => {
@@ -137,7 +137,7 @@ export const removePinnedSessionsAtom = atom(null, (get, set, paths: Iterable<st
 	const next = removeSessionPins(current, list);
 	if (next === current) return;
 	set(pinnedSessionPathsAtom, new Map(next));
-	void window.tengen.sessionPins
+	void window.piSquare.sessionPins
 		.forget(list)
 		.then((snapshot) => set(pinnedSessionPathsAtom, sessionPinsFromSnapshot(snapshot)))
 		.catch(() => {
@@ -149,7 +149,7 @@ export const reorderPinnedSessionsAtom = atom(null, (get, set, orderedPaths: rea
 	const next = reorderSessionPins(current, orderedPaths);
 	if (next === current) return;
 	set(pinnedSessionPathsAtom, new Map(next));
-	void window.tengen.sessionPins
+	void window.piSquare.sessionPins
 		?.reorder(orderedPaths)
 		.then((snapshot) => set(pinnedSessionPathsAtom, sessionPinsFromSnapshot(snapshot)))
 		.catch(() => {
@@ -158,7 +158,7 @@ export const reorderPinnedSessionsAtom = atom(null, (get, set, orderedPaths: rea
 });
 
 /** 旧版本把置顶存在 localStorage；首次同步时交给主进程，之后删掉。 */
-const LEGACY_SIDEBAR_SESSION_PINS_STORAGE_KEY = "tengen-sidebar-session-pins";
+const LEGACY_SIDEBAR_SESSION_PINS_STORAGE_KEY = "pi-square-sidebar-session-pins";
 
 export function takeLegacySidebarSessionPins(): SessionPins {
 	try {
@@ -177,7 +177,7 @@ export function clearLegacySidebarSessionPins(): void {
 	}
 }
 
-export const SIDEBAR_WIDTH_STORAGE_KEY = "tengen-sidebar-width";
+export const SIDEBAR_WIDTH_STORAGE_KEY = "pi-square-sidebar-width";
 export const SIDEBAR_WIDTH_DEFAULT = 220;
 /** 与 useSidebarModel.MIN_WIDTH 保持一致 */
 export const SIDEBAR_WIDTH_MIN = 180;
@@ -192,7 +192,7 @@ export const sidebarWidthAtom = atom<number>(readSidebarWidth());
 const sidebarProjectsStorage = createJSONStorage<boolean>();
 
 export const sidebarProjectsOpenAtom = atomWithStorage<boolean>(
-	"tengen-sidebar-projects-open",
+	"pi-square-sidebar-projects-open",
 	true,
 	{
 		...sidebarProjectsStorage,
@@ -231,7 +231,7 @@ export function conversationFilterSource(filter: DefaultConversationFilter): Def
 	return filter === "claw" ? "claw" : "conversation";
 }
 
-const DEFAULT_CONVERSATION_FILTER_STORAGE_KEY = "tengen-default-conversation-filter";
+const DEFAULT_CONVERSATION_FILTER_STORAGE_KEY = "pi-square-default-conversation-filter";
 const DEFAULT_CONVERSATION_FILTER_SCHEMA_VERSION = 1;
 
 interface StoredDefaultConversationFilter {
@@ -290,7 +290,7 @@ export interface SidebarSessionView {
 	sort: SidebarSessionSort;
 }
 
-const SIDEBAR_SESSION_VIEW_STORAGE_KEY = "tengen-sidebar-session-view";
+const SIDEBAR_SESSION_VIEW_STORAGE_KEY = "pi-square-sidebar-session-view";
 const SIDEBAR_SESSION_VIEW_SCHEMA_VERSION = 1;
 const DEFAULT_SIDEBAR_SESSION_VIEW: SidebarSessionView = { grouping: "project", sort: "updated" };
 
@@ -343,7 +343,7 @@ export const sidebarSessionViewAtom = atom(
  */
 export type SidebarSessionManualOrders = Readonly<Record<string, readonly string[]>>;
 
-export const SIDEBAR_SESSION_MANUAL_ORDER_STORAGE_KEY = "tengen-sidebar-session-manual-order";
+export const SIDEBAR_SESSION_MANUAL_ORDER_STORAGE_KEY = "pi-square-sidebar-session-manual-order";
 const SIDEBAR_SESSION_MANUAL_ORDER_SCHEMA_VERSION = 1;
 
 function dedupeNonEmptyStrings(items: readonly unknown[]): string[] {
@@ -492,8 +492,8 @@ export const pruneManualSessionOrderAtom = atom(
 // Always start expanded on app launch — collapse state is per-session only.
 export const sidebarCollapsedAtom = atom<boolean>(false);
 
-const DEFAULT_WORKSPACE = "~/.tengen/workspace";
-export const workspacePathAtom = atom<string>(localStorage.getItem("tengen-workspace-path") || DEFAULT_WORKSPACE);
+const DEFAULT_WORKSPACE = "~/.pi-square/workspace";
+export const workspacePathAtom = atom<string>(localStorage.getItem("pi-square-workspace-path") || DEFAULT_WORKSPACE);
 
 export const sessionContextMenuAtom = atom<{
 	x: number;

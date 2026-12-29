@@ -53,7 +53,7 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - tengen-ssh-helper
+        - pi-square-ssh-helper
   exclusions:
     generated: lax
     paths:

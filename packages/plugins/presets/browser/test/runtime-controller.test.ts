@@ -1,4 +1,4 @@
-import type { PluginBrowserApi, PluginBrowserRuntimeStatus } from "@tengen-agent/plugin-sdk";
+import type { PluginBrowserApi, PluginBrowserRuntimeStatus } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { BrowserRuntimeController } from "../src/runtime/runtime-controller";
 

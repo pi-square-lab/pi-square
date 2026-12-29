@@ -15,16 +15,16 @@
  */
 
 import type { McpHttpServerConfig } from "../protocol/index.js";
-import { loadTengenCredentials, tengenApiUrl } from "./tengen-credentials.js";
+import { loadPiSquareCredentials, piSquareApiUrl } from "./pi-square-credentials.js";
 
 /**
- * 内置 tengen server 的运行时名。
+ * 内置 piSquare server 的运行时名。
  * 不能含下划线——工具适配器按 `mcp_${serverName}_${toolName}` 命名并按第一个 `_` 切分。
  */
-export const TENGEN_BUILTIN_MCP_NAME = "tengen";
+export const PI_SQUARE_BUILTIN_MCP_NAME = "pi-square";
 
 /** 服务端 MCP endpoint 的路径（挂在 API 前缀下）。 */
-export const TENGEN_BUILTIN_MCP_PATH = "/mcp";
+export const PI_SQUARE_BUILTIN_MCP_PATH = "/mcp";
 
 /**
  * 客户端版本头。服务端据此决定下发哪些工具。
@@ -32,7 +32,7 @@ export const TENGEN_BUILTIN_MCP_PATH = "/mcp";
  * 必须**每一版都带**：老客户端不会补发这个头，服务端只能把没带头的一律当成最老
  * 版本，「新工具只对新客户端可见」这条闸门一旦漏发就永久失效。
  */
-export const TENGEN_CLIENT_VERSION_HEADER = "X-Tengen-Client-Version";
+export const PI_SQUARE_CLIENT_VERSION_HEADER = "X-pi-square-Client-Version";
 
 /**
  * 内置服务的连接超时。
@@ -46,7 +46,7 @@ export interface BuildBuiltinMcpOptions {
 	/** 客户端版本，写进版本头。省略时服务端按最老客户端对待。 */
 	clientVersion?: string;
 	/** 覆盖凭据读取，测试用。 */
-	loadCredentials?: typeof loadTengenCredentials;
+	loadCredentials?: typeof loadPiSquareCredentials;
 }
 
 /**
@@ -57,19 +57,20 @@ export interface BuildBuiltinMcpOptions {
  * 拿到，无需重启。
  */
 export function buildBuiltinMcpServers(options: BuildBuiltinMcpOptions = {}): Record<string, McpHttpServerConfig> {
-	const load = options.loadCredentials ?? loadTengenCredentials;
+	const load = options.loadCredentials ?? loadPiSquareCredentials;
 	const credentials = load();
 	if (!credentials) return {};
 
+	const endpoint = piSquareApiUrl(credentials.baseUrl, PI_SQUARE_BUILTIN_MCP_PATH);
 	const headers: Record<string, string> = {};
 	if (options.clientVersion) {
-		headers[TENGEN_CLIENT_VERSION_HEADER] = options.clientVersion;
+		headers[PI_SQUARE_CLIENT_VERSION_HEADER] = options.clientVersion;
 	}
 
 	return {
-		[TENGEN_BUILTIN_MCP_NAME]: {
+		[PI_SQUARE_BUILTIN_MCP_NAME]: {
 			type: "http",
-			url: tengenApiUrl(credentials.baseUrl, TENGEN_BUILTIN_MCP_PATH),
+			url: endpoint,
 			headers,
 			startupTimeout: BUILTIN_STARTUP_TIMEOUT_MS,
 			// 凭据按请求解析而不是写进 headers：access token 会轮换，写死在连接上
@@ -78,7 +79,9 @@ export function buildBuiltinMcpServers(options: BuildBuiltinMcpOptions = {}): Re
 				const fresh = load();
 				// 读不到凭据（登出、文件被删）就不带 Authorization：让服务端以 401
 				// 明确拒绝，比带一个空 Bearer 造成的诡异错误好定位。
-				return fresh ? { Authorization: `Bearer ${fresh.token}` } : {};
+				return fresh && piSquareApiUrl(fresh.baseUrl, PI_SQUARE_BUILTIN_MCP_PATH) === endpoint
+					? { Authorization: `Bearer ${fresh.token}` }
+					: {};
 			},
 		},
 	};

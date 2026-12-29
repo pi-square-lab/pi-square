@@ -1,5 +1,5 @@
 import { NodeToolbar, Position } from "@xyflow/react";
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useMemo } from "react";
 import {
 	Button,
@@ -7,7 +7,7 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import type { ContentNodeAlignment, ContentNodeLayout } from "../node/layout";
 
 interface SelectionToolbarProps {

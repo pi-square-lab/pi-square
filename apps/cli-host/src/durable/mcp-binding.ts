@@ -1,7 +1,7 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { convertMcpJsonSchemaToTypeBox, isMcpAppToolVisibleToModel, type McpTool } from "@tengen/runtime-mcp";
-import { operationDigest } from "@tengen/runtime-node/durable";
-import { createMcpHttpSdkSession } from "@tengen/runtime-node/mcp";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { convertMcpJsonSchemaToTypeBox, isMcpAppToolVisibleToModel, type McpTool } from "@pi-square/runtime-mcp";
+import { operationDigest } from "@pi-square/runtime-node/durable";
+import { createMcpHttpSdkSession } from "@pi-square/runtime-node/mcp";
 import { z } from "zod";
 
 const field = z
@@ -106,7 +106,7 @@ export async function withMcpCatalog<T>(
 	const session = createMcpHttpSdkSession({
 		url: new URL(url),
 		serverName: server,
-		clientInfo: { name: "tengen", version: "1" },
+		clientInfo: { name: "pi-square", version: "1" },
 		timeout: 10000,
 		fetch: async (target, init) => {
 			if (String(target) !== url) throw new Error("MCP endpoint changed");

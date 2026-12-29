@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { type ModelSelectorTriggerVariant, ModelSelectorView } from "@tengen-agent/theme-ui/chat";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { type ModelSelectorTriggerVariant, ModelSelectorView } from "@pi-square-lab/theme-ui/chat";
 import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { type ModelPickerReasoning, useModelPickerModel } from "./useModelPickerModel";

@@ -1,4 +1,4 @@
-import { DOMAIN_MODEL_CAPABILITIES } from "@tengen-agent/capability-sdk";
+import { DOMAIN_MODEL_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import { describe, expect, it, vi } from "vitest";
 import type { ModelCredentialStore } from "./model-credential-store.js";
 import { ModelSettingsService, type ModelsConfig } from "./model-settings-service.js";
@@ -525,7 +525,7 @@ describe("Magpie 写入的服务商", () => {
 	const magpie = {
 		source: "magpie" as const,
 		baseUrl: "http://127.0.0.1:3425/v1",
-		apiKey: "mk-tengen",
+		apiKey: "mk-pi-square",
 		models: [{ id: "codex/gpt-6.1-sol" }],
 	};
 
@@ -534,21 +534,21 @@ describe("Magpie 写入的服务商", () => {
 			providers: { magpie: { ...magpie }, kimi: { apiKey: "sk-kimi" } },
 		});
 		await service.getConfig();
-		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-tengen" });
+		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-pi-square" });
 		expect(current().providers.magpie?.credentialRef).toBeUndefined();
 		expect(current().providers.kimi?.apiKey).toBeUndefined();
 		expect([...credentials.values.values()]).toEqual(["sk-kimi"]);
 	});
 
-	it("Tengen 其它保存(如改默认模型、设置页整份写回)也保留 Magpie 的明文密钥", async () => {
+	it("pi-square 其它保存(如改默认模型、设置页整份写回)也保留 Magpie 的明文密钥", async () => {
 		const { service, current } = setup({ providers: { magpie: { ...magpie } } });
 		await service.setDefault("magpie/codex/gpt-6.1-sol");
-		expect(current().providers.magpie?.apiKey).toBe("mk-tengen");
+		expect(current().providers.magpie?.apiKey).toBe("mk-pi-square");
 
 		const rendererView = await service.getRendererConfig();
 		expect(rendererView.providers.magpie?.apiKey).toBe("***");
 		await service.replaceConfig(rendererView);
-		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-tengen", source: "magpie" });
+		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-pi-square", source: "magpie" });
 		expect(current().providers.magpie?.credentialRef).toBeUndefined();
 	});
 });

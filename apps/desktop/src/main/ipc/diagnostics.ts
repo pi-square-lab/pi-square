@@ -5,8 +5,8 @@ import { buildDiagnosticsBundle, diagnosticsBundleFileName } from "../diagnostic
 import { getAppLogBaseDir } from "../logger.js";
 
 const DIAGNOSTICS_CHANNELS = {
-	EXPORT: "tengen:diagnostics:export",
-	GET_LOG_DIR: "tengen:diagnostics:get-log-dir",
+	EXPORT: "pi-square:diagnostics:export",
+	GET_LOG_DIR: "pi-square:diagnostics:get-log-dir",
 } as const;
 
 export { DIAGNOSTICS_CHANNELS };

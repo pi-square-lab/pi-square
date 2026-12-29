@@ -1,10 +1,10 @@
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
+import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import type { CodingAgentGoalSnapshot, CodingAgentGoalState, CodingAgentGoalStatus } from "./contracts.js";
 import { CODING_AGENT_GOAL_EXTENSION_ID } from "./contracts.js";
 import { CodingAgentGoalStateSchema } from "./goal-snapshot.js";

@@ -7,9 +7,9 @@ import {
 	DropdownMenuSubContent,
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { SessionTopMenuItems } from "@tengen-agent/ui/session-top-item";
+} from "@pi-square-lab/ui";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { SessionTopMenuItems } from "@pi-square-lab/ui/session-top-item";
 import type { HeaderActionBarItem } from "./HeaderActionBarView";
 import { headerActionToneBadgeClass } from "./HeaderActionBarView";
 import { narrowOverflowBadge } from "./header-action-narrow";

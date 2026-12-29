@@ -1,5 +1,5 @@
 import { useUpdateCheckerModel } from "@shared/hooks/useUpdateCheckerModel";
-import { UpdateCheckerAction } from "@tengen-agent/theme-ui/overlays";
+import { UpdateCheckerAction } from "@pi-square-lab/theme-ui/overlays";
 import { SETTINGS_SECTION } from "../registry";
 import { AboutSettingsView } from "./AboutSettingsView";
 import { useAboutSettingsModel } from "./useAboutSettingsModel";

@@ -1,4 +1,4 @@
-import type { DurableContext } from "@tengen/runtime-node/durable";
+import type { DurableContext } from "@pi-square/runtime-node/durable";
 import { expect, it, onTestFinished } from "vitest";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { bindDurablePageOperation } from "./durable-page-operation.js";

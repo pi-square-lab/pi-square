@@ -1,4 +1,4 @@
-import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId, OAuthProviderInterface } from "@tengen/ai";
+import type { OAuthCredentials, OAuthLoginCallbacks, OAuthProviderId, OAuthProviderInterface } from "@pi-square/ai";
 
 export type ApiKeyCredential = {
 	readonly type: "api_key";

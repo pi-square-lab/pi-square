@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/coding-agent/config";
+import { getPiSquareHomePath } from "@pi-square/coding-agent/config";
 import type { TurnChangesStateUpdatedEvent } from "../../shared/turn-changes.js";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
 import { TurnChangesService } from "./turn-changes-service.js";
@@ -14,7 +14,7 @@ const stateListeners = new Set<(event: TurnChangesStateUpdatedEvent) => void>();
 export function getDesktopTurnSnapshotStore(): NodeTurnSnapshotStore {
 	if (!snapshotStore) {
 		snapshotStore = new NodeTurnSnapshotStore({
-			rootDir: join(getTengenHomePath(), "desktop-app", TURN_SNAPSHOTS_DIR),
+			rootDir: join(getPiSquareHomePath(), "desktop-app", TURN_SNAPSHOTS_DIR),
 		});
 		void snapshotStore.sweepOrphanSnapshots().catch(() => {});
 	}

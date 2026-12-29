@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SettingsPageShellView } from "@tengen-agent/theme-ui/settings";
+import { SettingsPageShellView } from "@pi-square-lab/theme-ui/settings";
 import { SettingsAiAssist } from "../ai-assist";
 import { ModelsAiServicesSection } from "./ModelsAiServicesSection";
 import { ModelsDefaultModelSection } from "./ModelsDefaultModelSection";
@@ -22,7 +22,7 @@ export function ModelsSettingsView({ model }: { model: ModelsSettingsModel }): J
 			footer={
 				model.config ? (
 					<div className="mt-6 text-center text-[11px] text-muted-foreground/60">
-						{t("configFilePath")}: ~/.tengen/agent/models.json
+						{t("configFilePath")}: ~/.pi-square/agent/models.json
 					</div>
 				) : undefined
 			}

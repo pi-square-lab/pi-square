@@ -99,7 +99,7 @@ export function resolveDesktopReleaseConfig(request = {}) {
 		return firstExplicit(inputValue, ...varValues) || fallback;
 	};
 
-	const clientBuildProfile = resolveClientBuildProfile(vars.TENGEN_CLIENT_BUILD_PROFILE);
+	const clientBuildProfile = resolveClientBuildProfile(vars.PI_SQUARE_CLIENT_BUILD_PROFILE);
 	const input = (key) => (acceptInputs ? firstExplicit(inputs[key]) : "");
 	const artifactsOnly = parseFlag(input("artifacts_only"), "artifacts_only") === "true";
 	const publishMacosAdhoc = parseFlag(input("publish_macos_adhoc"), "publish_macos_adhoc") === "true";
@@ -117,13 +117,13 @@ export function resolveDesktopReleaseConfig(request = {}) {
 		throw new Error("publish_macos_adhoc publishes only to GitHub");
 	}
 
-	const releaseTarget = publishMacosAdhoc ? "github" : pick("release_target", "TENGEN_RELEASE_TARGET", "github");
+	const releaseTarget = publishMacosAdhoc ? "github" : pick("release_target", "PI_SQUARE_RELEASE_TARGET", "github");
 	if (!RELEASE_TARGETS.has(releaseTarget)) {
 		throw new Error(`release_target must be github or r2 (received ${JSON.stringify(releaseTarget)})`);
 	}
-	const speechInput = parseFlag(pick("speech_input", "TENGEN_SPEECH_INPUT_ENABLED"), "speech_input");
+	const speechInput = parseFlag(pick("speech_input", "PI_SQUARE_SPEECH_INPUT_ENABLED"), "speech_input");
 
-	const channel = manualMode ? "default" : pick("channel", "TENGEN_RELEASE_CHANNEL", "default");
+	const channel = manualMode ? "default" : pick("channel", "PI_SQUARE_RELEASE_CHANNEL", "default");
 	if (!CHANNELS.has(channel)) {
 		throw new Error(`channel must be default, stable, or test (received ${JSON.stringify(channel)})`);
 	}
@@ -133,7 +133,7 @@ export function resolveDesktopReleaseConfig(request = {}) {
 	if (eventName !== "workflow_dispatch" && channel === "test") {
 		throw new Error("the test channel is only available through workflow_dispatch");
 	}
-	const buildVersion = manualMode ? input("build_version") : pick("build_version", "TENGEN_TEST_BUILD_VERSION");
+	const buildVersion = manualMode ? input("build_version") : pick("build_version", "PI_SQUARE_TEST_BUILD_VERSION");
 	if (buildVersion && channel !== "test") {
 		throw new Error("build_version is only allowed for the test channel");
 	}
@@ -144,21 +144,21 @@ export function resolveDesktopReleaseConfig(request = {}) {
 		(eventName === "push" && refType === "tag") ||
 		(eventName === "workflow_dispatch" && (channel === "test" || channel === "stable"));
 
-	const marketplaceRepository = pick("marketplace_repository", "TENGEN_OPEN_MARKETPLACE_REPOSITORY");
-	const marketplaceRef = pick("marketplace_ref", "TENGEN_OPEN_MARKETPLACE_REF");
-	const tenant = pick("tenant", "TENGEN_TENANT");
+	const marketplaceRepository = pick("marketplace_repository", "PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY");
+	const marketplaceRef = pick("marketplace_ref", "PI_SQUARE_OPEN_MARKETPLACE_REF");
+	const tenant = pick("tenant", "PI_SQUARE_TENANT");
 	const notes = acceptInputs ? normalizeToken(inputs.notes).replaceAll(/\s+/g, " ") : "";
 
-	let updateUrl = pick("update_url", "TENGEN_UPDATE_URL");
-	let r2Bucket = pick("r2_bucket", "TENGEN_R2_BUCKET");
-	let r2Prefix = pick("r2_prefix", "TENGEN_R2_PREFIX");
+	let updateUrl = pick("update_url", "PI_SQUARE_UPDATE_URL");
+	let r2Bucket = pick("r2_bucket", "PI_SQUARE_R2_BUCKET");
+	let r2Prefix = pick("r2_prefix", "PI_SQUARE_R2_PREFIX");
 
 	if (channel === "test") {
-		updateUrl = firstExplicit(acceptInputs ? inputs.update_url : "", vars.TENGEN_UPDATE_URL_TEST, replaceLastPathSegment(updateUrl, "test"), updateUrl);
-		r2Prefix = firstExplicit(acceptInputs ? inputs.r2_prefix : "", vars.TENGEN_R2_PREFIX_TEST, replaceLastPathSegment(r2Prefix, "test"), r2Prefix);
+		updateUrl = firstExplicit(acceptInputs ? inputs.update_url : "", vars.PI_SQUARE_UPDATE_URL_TEST, replaceLastPathSegment(updateUrl, "test"), updateUrl);
+		r2Prefix = firstExplicit(acceptInputs ? inputs.r2_prefix : "", vars.PI_SQUARE_R2_PREFIX_TEST, replaceLastPathSegment(r2Prefix, "test"), r2Prefix);
 	} else if (channel === "stable") {
-		updateUrl = firstExplicit(acceptInputs ? inputs.update_url : "", vars.TENGEN_UPDATE_URL_STABLE, updateUrl);
-		r2Prefix = firstExplicit(acceptInputs ? inputs.r2_prefix : "", vars.TENGEN_R2_PREFIX_STABLE, r2Prefix);
+		updateUrl = firstExplicit(acceptInputs ? inputs.update_url : "", vars.PI_SQUARE_UPDATE_URL_STABLE, updateUrl);
+		r2Prefix = firstExplicit(acceptInputs ? inputs.r2_prefix : "", vars.PI_SQUARE_R2_PREFIX_STABLE, r2Prefix);
 	}
 	if (releaseTarget === "github") updateUrl = "";
 
@@ -220,16 +220,16 @@ export function toGithubOutput(config) {
  */
 export function toGithubEnv(config) {
 	const entries = [
-		["TENGEN_DESKTOP_BUILD_VERSION", config.buildVersion],
-		["TENGEN_RELEASE_PUBLISH", config.shouldPublish ? "true" : "false"],
-		["TENGEN_OPEN_MARKETPLACE_REPOSITORY", config.marketplaceRepository],
-		["TENGEN_OPEN_MARKETPLACE_REF", config.marketplaceRef],
-		["TENGEN_TENANT", config.tenant],
-		["TENGEN_SPEECH_INPUT_ENABLED", config.speechInput],
-		["TENGEN_UPDATE_PROVIDER", config.updateProvider],
-		["TENGEN_UPDATE_URL", config.updateUrl],
-		["TENGEN_R2_BUCKET", config.r2Bucket],
-		["TENGEN_R2_PREFIX", config.r2Prefix],
+		["PI_SQUARE_DESKTOP_BUILD_VERSION", config.buildVersion],
+		["PI_SQUARE_RELEASE_PUBLISH", config.shouldPublish ? "true" : "false"],
+		["PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", config.marketplaceRepository],
+		["PI_SQUARE_OPEN_MARKETPLACE_REF", config.marketplaceRef],
+		["PI_SQUARE_TENANT", config.tenant],
+		["PI_SQUARE_SPEECH_INPUT_ENABLED", config.speechInput],
+		["PI_SQUARE_UPDATE_PROVIDER", config.updateProvider],
+		["PI_SQUARE_UPDATE_URL", config.updateUrl],
+		["PI_SQUARE_R2_BUCKET", config.r2Bucket],
+		["PI_SQUARE_R2_PREFIX", config.r2Prefix],
 	];
 	return githubLines(entries.filter(([, value]) => value !== ""));
 }
@@ -279,21 +279,21 @@ function readRequestFromEnv(env = process.env) {
 			update_url: env.INPUT_UPDATE_URL,
 		},
 		vars: {
-			TENGEN_CLIENT_BUILD_PROFILE: env.VAR_CLIENT_BUILD_PROFILE,
-			TENGEN_TEST_BUILD_VERSION: env.VAR_TEST_BUILD_VERSION,
-			TENGEN_OPEN_MARKETPLACE_REPOSITORY: env.VAR_MARKETPLACE_REPOSITORY,
-			TENGEN_OPEN_MARKETPLACE_REF: env.VAR_MARKETPLACE_REF,
-			TENGEN_R2_BUCKET: env.VAR_R2_BUCKET,
-			TENGEN_R2_PREFIX: env.VAR_R2_PREFIX,
-			TENGEN_R2_PREFIX_STABLE: env.VAR_R2_PREFIX_STABLE,
-			TENGEN_R2_PREFIX_TEST: env.VAR_R2_PREFIX_TEST,
-			TENGEN_RELEASE_CHANNEL: env.VAR_RELEASE_CHANNEL,
-			TENGEN_RELEASE_TARGET: env.VAR_RELEASE_TARGET,
-			TENGEN_SPEECH_INPUT_ENABLED: env.VAR_SPEECH_INPUT,
-			TENGEN_TENANT: env.VAR_TENANT,
-			TENGEN_UPDATE_URL: env.VAR_UPDATE_URL,
-			TENGEN_UPDATE_URL_STABLE: env.VAR_UPDATE_URL_STABLE,
-			TENGEN_UPDATE_URL_TEST: env.VAR_UPDATE_URL_TEST,
+			PI_SQUARE_CLIENT_BUILD_PROFILE: env.VAR_CLIENT_BUILD_PROFILE,
+			PI_SQUARE_TEST_BUILD_VERSION: env.VAR_TEST_BUILD_VERSION,
+			PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY: env.VAR_MARKETPLACE_REPOSITORY,
+			PI_SQUARE_OPEN_MARKETPLACE_REF: env.VAR_MARKETPLACE_REF,
+			PI_SQUARE_R2_BUCKET: env.VAR_R2_BUCKET,
+			PI_SQUARE_R2_PREFIX: env.VAR_R2_PREFIX,
+			PI_SQUARE_R2_PREFIX_STABLE: env.VAR_R2_PREFIX_STABLE,
+			PI_SQUARE_R2_PREFIX_TEST: env.VAR_R2_PREFIX_TEST,
+			PI_SQUARE_RELEASE_CHANNEL: env.VAR_RELEASE_CHANNEL,
+			PI_SQUARE_RELEASE_TARGET: env.VAR_RELEASE_TARGET,
+			PI_SQUARE_SPEECH_INPUT_ENABLED: env.VAR_SPEECH_INPUT,
+			PI_SQUARE_TENANT: env.VAR_TENANT,
+			PI_SQUARE_UPDATE_URL: env.VAR_UPDATE_URL,
+			PI_SQUARE_UPDATE_URL_STABLE: env.VAR_UPDATE_URL_STABLE,
+			PI_SQUARE_UPDATE_URL_TEST: env.VAR_UPDATE_URL_TEST,
 		},
 	};
 }

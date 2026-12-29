@@ -2,8 +2,8 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { activeSessionStreamingAtom, chatMessagesAtom, conversationFeedAtom, createConversationFeedState } from "@shared/store/atoms";
-import type { AssistantMessage } from "@tengen/ai";
-import type { HistoryEntry, SessionEvent } from "@tengen/runtime-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { HistoryEntry, SessionEvent } from "@pi-square/runtime-core";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fullHistoryToChat, setChatStreamOwner } from "../services/chat-service";
@@ -36,7 +36,7 @@ describe("reopening a session while its Turn is still running", () => {
 		setChatStreamOwner("session-1");
 		store.set(conversationFeedAtom, createConversationFeedState("session-1"));
 		store.set(activeSessionStreamingAtom, false);
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			session: { getFullHistory: () => new Promise(() => undefined) },
 			config: { get: async () => ({ experimental: { promptPrediction: false } }) },
 		});

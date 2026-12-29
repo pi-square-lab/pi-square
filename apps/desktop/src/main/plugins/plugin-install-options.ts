@@ -1,4 +1,4 @@
-import { validatePluginId, validatePluginVersion } from "@tengen-agent/plugin-sdk/manifest";
+import { validatePluginId, validatePluginVersion } from "@pi-square-lab/plugin-sdk/manifest";
 import type {
 	InstalledPlugin,
 	PluginInstallOptions,

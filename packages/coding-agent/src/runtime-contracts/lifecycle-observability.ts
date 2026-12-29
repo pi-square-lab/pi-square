@@ -1,5 +1,5 @@
-import type { SessionEndCause } from "@tengen/ecosystem-adapter";
-import { defineRuntimeObservation, type RuntimeObservationFailure } from "@tengen/runtime-core";
+import type { SessionEndCause } from "@pi-square/ecosystem-adapter";
+import { defineRuntimeObservation, type RuntimeObservationFailure } from "@pi-square/runtime-core";
 
 export interface CodingAgentLifecycleIssueObservation {
 	readonly operation: "session-end-hook";

@@ -1,7 +1,7 @@
 import { RemoteDesktopHost, RemoteDesktopViewer } from "./index.js";
 import type { RemoteDesktopSignal, RemoteInputMessage } from "./types.js";
 
-const resultPrefix = "TENGEN_E2E_RESULT:";
+const resultPrefix = "PI_SQUARE_E2E_RESULT:";
 
 void (async () => {
 	// Hardware implementation names are exposed only while capture permission is active.

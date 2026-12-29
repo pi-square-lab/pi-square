@@ -2,9 +2,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 export const WINDOWS_SANDBOX_BINARY_NAMES = Object.freeze([
-	"tengen-windows-sandbox-host.exe",
-	"tengen-windows-sandbox-setup.exe",
-	"tengen-command-runner.exe",
+	"pi-square-windows-sandbox-host.exe",
+	"pi-square-windows-sandbox-setup.exe",
+	"pi-square-command-runner.exe",
 ]);
 
 export function stageWindowsSandboxBinaries({ sourceDir, destinationDir }) {

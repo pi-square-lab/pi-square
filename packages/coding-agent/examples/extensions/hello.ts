@@ -2,8 +2,8 @@
  * Hello Tool - Minimal custom tool example
  */
 
-import { Type } from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import { Type } from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	api.registerTool({

@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/runtime-mcp",
+	"name": "@pi-square/runtime-mcp",
 	"version": "0.1.0",
-	"description": "Platform-neutral MCP protocols and runtime state coordination for Tengen agents",
+	"description": "Platform-neutral MCP protocols and runtime state coordination for pi-square agents",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -50,7 +50,7 @@
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.29.0",
 		"@sinclair/typebox": "^0.34.41",
-		"@tengen/runtime-core": "workspace:*"
+		"@pi-square/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"typescript": "catalog:",

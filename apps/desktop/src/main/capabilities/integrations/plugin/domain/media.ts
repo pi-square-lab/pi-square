@@ -1,5 +1,5 @@
-import type { Job } from "@tengen-agent/capability-sdk";
-import { DOMAIN_MEDIA_CAPABILITIES, type MediaProviderDescriptor } from "@tengen-agent/capability-sdk";
+import type { Job } from "@pi-square-lab/capability-sdk";
+import { DOMAIN_MEDIA_CAPABILITIES, type MediaProviderDescriptor } from "@pi-square-lab/capability-sdk";
 import { PLUGIN_CAPABILITY_PERMISSIONS, type PluginCapabilitySessionAccess } from "../types.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {

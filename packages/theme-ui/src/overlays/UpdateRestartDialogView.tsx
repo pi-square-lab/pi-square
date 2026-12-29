@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type JSX, type RefObject, useEffect, useState } from "react";
-import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@tengen-agent/ui/utils";
+import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@pi-square-lab/ui/utils";
 import { ReleaseNoteMarkdown, type ReleaseNoteImageTarget } from "./ReleaseNoteMarkdown";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 

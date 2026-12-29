@@ -1,5 +1,5 @@
 import type { DragEvent, JSX, ReactNode } from "react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Switch, cn } from "@tengen-agent/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Switch, cn } from "@pi-square-lab/ui";
 import { InputField } from "./SettingsFormFields";
 import { settingRowDividerClass } from "./SettingChrome";
 

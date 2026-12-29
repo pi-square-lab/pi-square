@@ -1,5 +1,5 @@
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Slot } from "radix-ui";
 import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react";
 import { createContext, forwardRef, useContext } from "react";

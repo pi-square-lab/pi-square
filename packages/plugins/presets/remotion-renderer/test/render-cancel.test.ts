@@ -5,7 +5,7 @@ import type {
 	PluginMediaProviderHandlerContext,
 	PluginMediaProviderJob,
 	PluginMediaProviderRegistration,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { expect, it, vi } from "vitest";
 import { engineFilesHash } from "../src/engine/engine-files";
 import plugin from "../src/index";
@@ -93,7 +93,7 @@ it("已启动的渲染按原任务停止，不发布成片；重复停用只关�
 		expect(jobs).toHaveLength(1);
 		expect(calls).toEqual([`DELETE http://127.0.0.1:${port}/jobs/${jobId}`, `GET http://127.0.0.1:${port}/jobs/${jobId}`]);
 		expect(published).toEqual([]);
-		const jobPath = `/project/.tengen/remotion/jobs/${jobs[0]}`;
+		const jobPath = `/project/.pi-square/remotion/jobs/${jobs[0]}`;
 		expect(removed).toEqual([`${jobPath}.json`, `${jobPath}.mp4`]);
 		expect(files.size).toBe(0);
 		expect(engines).toEqual([{ running: true }]);

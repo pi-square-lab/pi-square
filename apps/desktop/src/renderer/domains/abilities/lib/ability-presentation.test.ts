@@ -15,8 +15,8 @@ describe("isRenderableImageIcon", () => {
 		expect(isRenderableImageIcon("")).toBe(false);
 	});
 
-	it("接受开源市场的 tengen-file 本地图标 URL", () => {
-		expect(isRenderableImageIcon("tengen-file://local/C:/Users/x/.tengen/icon.svg?v=1")).toBe(true);
+	it("接受开源市场的 pi-square-file 本地图标 URL", () => {
+		expect(isRenderableImageIcon("pi-square-file://local/C:/Users/x/.pi-square/icon.svg?v=1")).toBe(true);
 	});
 });
 

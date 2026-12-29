@@ -1,4 +1,4 @@
-import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type { RuntimeHostSessionBackend } from "@pi-square/runtime-core";
 import { assemble, type DurableBackendOptions } from "./ports.js";
 import { queueCommands } from "./queue-commands.js";
 import { createControl } from "./queue-control.js";

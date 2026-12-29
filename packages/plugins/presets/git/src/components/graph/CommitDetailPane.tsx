@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commitFileVersions } from "../../git/fileVersions";
 import { commitFileDiff, commitFiles } from "../../git/log";
@@ -14,7 +14,7 @@ import { StatusBadge } from "../StatusBadge";
 import { CommitMeta } from "./CommitMeta";
 
 type ViewMode = "tree" | "flat";
-const VIEW_MODE_KEY = "tengen-git-commit-view-mode";
+const VIEW_MODE_KEY = "pi-square-git-commit-view-mode";
 
 /** Loads and renders the diff of one file at a commit (vs its first parent). */
 function CommitFileDiff({ root, hash, entry }: { root: string; hash: string; entry: ChangeEntry }): JSX.Element {

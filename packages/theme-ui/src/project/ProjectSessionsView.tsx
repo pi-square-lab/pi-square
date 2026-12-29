@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useRef, type JSX, type ReactNode } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
 import type { SessionListCommand, SessionListMoreCommand } from "./types";

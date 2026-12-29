@@ -1,5 +1,5 @@
-import type { TeamSessionDocument, TeamWorkItem } from "@tengen/agent-team";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { TeamSessionDocument, TeamWorkItem } from "@pi-square/agent-team";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import type { TeamCollaborationState } from "./team-collaboration-store.js";
 import type { TeamMemberTurnRequest } from "./team-member-turn-request.js";
 

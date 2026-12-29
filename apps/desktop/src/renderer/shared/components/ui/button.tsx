@@ -1,1 +1,1 @@
-export { Button, buttonVariants } from "@tengen-agent/ui/button";
+export { Button, buttonVariants } from "@pi-square-lab/ui/button";

@@ -71,7 +71,7 @@ export function useSchedulerTaskFieldsModel({
 		}
 		let cancelled = false;
 		setSessionsLoading(true);
-		void window.tengen.session
+		void window.piSquare.session
 			.listSessions(projectCwd)
 			.then((listed) => {
 				if (cancelled) return;
@@ -97,7 +97,7 @@ export function useSchedulerTaskFieldsModel({
 	}, [projectCwd, sameSession]);
 
 	useEffect(() => {
-		void window.tengen.webhook
+		void window.piSquare.webhook
 			.list()
 			.then((endpoints) =>
 				setWebhooks(

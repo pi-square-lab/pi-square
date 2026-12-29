@@ -176,7 +176,7 @@ describe("useNewSessionPageModel context leak prevention", () => {
 			updateSettings: vi.fn(async () => undefined),
 		};
 
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				batchTasks: { resumeTaskWithText: vi.fn() },
@@ -299,7 +299,7 @@ describe("useNewSessionPageModel context leak prevention", () => {
 			updateSettings: vi.fn(async () => undefined),
 		};
 
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				batchTasks: { resumeTaskWithText: vi.fn() },

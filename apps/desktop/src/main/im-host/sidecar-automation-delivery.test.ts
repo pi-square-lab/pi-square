@@ -31,7 +31,14 @@ vi.mock("../logger.js", () => ({ getAppLogger: () => ({ info() {}, error() {}, w
 vi.mock("../models/probe.js", () => ({ probeModelProvider: vi.fn(async () => ({ ok: true })) }));
 vi.mock("../proxy/proxy-host.js", () => ({ windowsImProxyEnv: () => ({}) }));
 vi.mock("./binary-resolver.js", () => ({ resolveImGatewayBinary: () => ({ path: "/gateway" }) }));
-vi.mock("./coding-agent-spec.js", () => ({ buildCodingAgentSpec: vi.fn(() => ({ bin: "/fixture" })) }));
+vi.mock("./coding-agent-spec.js", () => ({
+	buildCodingAgentSpec: vi.fn(() => ({
+		bin: process.execPath,
+		packageDir: "/fixture",
+		prefixArgs: [],
+		runAsNode: true,
+	})),
+}));
 vi.mock("./proxy-env.js", () => ({
 	electronProxyResolver: {},
 	resolveSidecarProxyEnv: vi.fn(async () => ({ env: {}, source: "direct" })),
@@ -72,7 +79,7 @@ function framesWrittenTo(child: FakeChild): Array<Record<string, unknown>> {
 }
 
 function sidecarConfig() {
-	return { binaryPath: "/gateway", conversationCwd: "/conversation", state: [] };
+	return { binaryPath: "/gateway", conversationCwd: "/conversation", state: [], codingAgent: buildCodingAgentSpec() };
 }
 
 async function startedManager(

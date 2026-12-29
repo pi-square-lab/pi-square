@@ -12,6 +12,6 @@ import (
 // TTY, job control and signals exactly as a directly executed binary would.
 func run(electron string, args []string, env []string) int {
 	err := syscall.Exec(electron, append([]string{electron}, args...), env)
-	fmt.Fprintln(os.Stderr, "tengen:", err)
+	fmt.Fprintln(os.Stderr, "pi-square:", err)
 	return 1
 }

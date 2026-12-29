@@ -1,3 +1,4 @@
+import { rejectUpdatePublishing } from "./resolve-update-publish-config.mjs";
 // 把发版流水线暂存在 <prefix>/pending/<版本>/ 的更新清单上线到 <prefix>/：
 // 合并 macOS 与 Windows 各自两个架构的清单，确认清单引用的安装包已在 R2 且哈希、大小一致，
 // 拒绝降级，最后上传清单并通过公网地址复核。用户从这一刻起收到新版本。
@@ -132,6 +133,7 @@ async function downloadStagedMetadata({ client, bucket, stagedPrefix, directory,
 }
 
 export async function main(argv = process.argv.slice(2)) {
+	rejectUpdatePublishing();
 	const { values } = parseArgs({
 		args: argv,
 		options: {
@@ -146,20 +148,20 @@ export async function main(argv = process.argv.slice(2)) {
 		throw new Error("[promote-updates] --version must be a semantic version such as 0.5.60");
 	}
 	const platforms = parsePlatforms(values.platforms);
-	const bucket = requireEnv("TENGEN_R2_BUCKET");
-	const prefix = normalizePrefix(process.env.TENGEN_R2_PREFIX ?? "desktop/stable");
-	const updateUrl = requireEnv("TENGEN_UPDATE_URL");
+	const bucket = requireEnv("PI_SQUARE_R2_BUCKET");
+	const prefix = normalizePrefix(process.env.PI_SQUARE_R2_PREFIX ?? "desktop/stable");
+	const updateUrl = requireEnv("PI_SQUARE_UPDATE_URL");
 	validatePublishTarget({ prefix, updateUrl, releaseVersion: version, packageVersion: version });
 	const client = new S3Client({
 		region: "auto",
-		endpoint: `https://${requireEnv("TENGEN_R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`,
+		endpoint: `https://${requireEnv("PI_SQUARE_R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`,
 		credentials: {
-			accessKeyId: requireEnv("TENGEN_R2_ACCESS_KEY_ID"),
-			secretAccessKey: requireEnv("TENGEN_R2_SECRET_ACCESS_KEY"),
+			accessKeyId: requireEnv("PI_SQUARE_R2_ACCESS_KEY_ID"),
+			secretAccessKey: requireEnv("PI_SQUARE_R2_SECRET_ACCESS_KEY"),
 		},
 	});
 
-	const directory = values["output-dir"] ?? (await mkdtemp(join(tmpdir(), "tengen-promote-")));
+	const directory = values["output-dir"] ?? (await mkdtemp(join(tmpdir(), "pi-square-promote-")));
 	await mkdir(directory, { recursive: true });
 	const stagedPrefix = stagedMetadataPrefix(prefix, version);
 	await downloadStagedMetadata({ client, bucket, stagedPrefix, directory, platforms });
@@ -212,7 +214,7 @@ export async function verifyLiveFeed({
 	for (let attempt = 1; ; attempt += 1) {
 		try {
 			return await verify({
-				env: { ...process.env, TENGEN_UPDATE_PROVIDER: "generic", TENGEN_UPDATE_URL: updateUrl },
+				env: { ...process.env, PI_SQUARE_UPDATE_PROVIDER: "generic", PI_SQUARE_UPDATE_URL: updateUrl },
 				version,
 				metadataFiles,
 			});

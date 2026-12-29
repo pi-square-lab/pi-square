@@ -5,7 +5,7 @@ import type {
 	OcrProviderDescriptor,
 	OcrRequest as DomainOcrRequest,
 	OcrResult,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { Disposable } from "./disposable.js";
 
 export type { OcrBlock, OcrErrorCode, OcrItemResult, OcrProviderDescriptor, OcrResult };

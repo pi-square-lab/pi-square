@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { type DragEvent, useId, type JSX, type Ref } from "react";
 import { RunningPulseDot } from "../sidebar/RunningPulseDot";
 import { UnreadDot } from "../sidebar/UnreadDot";

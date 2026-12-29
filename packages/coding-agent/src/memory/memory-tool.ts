@@ -1,6 +1,6 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { ToolCallDescriptionSchema } from "@pi-square/runtime-tools/coding";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { ToolCallDescriptionSchema } from "@tengen/runtime-tools/coding";
 import { MEMORY_TOOL_DESCRIPTION } from "./memory-tool-description.js";
 
 export const MemoryToolInputSchema = Type.Object({

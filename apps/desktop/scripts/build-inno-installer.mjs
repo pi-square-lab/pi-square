@@ -17,7 +17,7 @@ import { windowsAppUpdateConfigPath } from "./windows-version-layout.mjs";
 const require = createRequire(import.meta.url);
 const { appBuilderPath } = require("app-builder-bin");
 const projectRoot = join(import.meta.dirname, "..");
-const buildStageDir = join(tmpdir(), "tengen-desktop-build");
+const buildStageDir = join(tmpdir(), "pi-square-desktop-build");
 const releaseDir = join(projectRoot, "release");
 const installerScript = join(projectRoot, "build", "installer.iss");
 
@@ -28,7 +28,7 @@ function readOption(name) {
 }
 
 export function resolveInnoCompiler(environment = process.env) {
-	const configured = environment.TENGEN_INNO_SETUP_COMPILER?.trim();
+	const configured = environment.PI_SQUARE_INNO_SETUP_COMPILER?.trim();
 	const candidates = [
 		configured,
 		environment.LOCALAPPDATA
@@ -42,7 +42,7 @@ export function resolveInnoCompiler(environment = process.env) {
 	const compiler = candidates.find((candidate) => existsSync(candidate));
 	if (compiler) return compiler;
 	throw new Error(
-		"[build-inno] Inno Setup 6 compiler not found. Install it or set TENGEN_INNO_SETUP_COMPILER to ISCC.exe.",
+		"[build-inno] Inno Setup 6 compiler not found. Install it or set PI_SQUARE_INNO_SETUP_COMPILER to ISCC.exe.",
 	);
 }
 
@@ -55,13 +55,10 @@ export function unpackedDirectory(arch, root = releaseDir) {
 	return join(root, directory);
 }
 
-// app-update.yml 由 afterPack（windows-version-layout.mjs）写进版本目录，MSI/ZIP 也靠它；
-// 这里只确认它确实存在，避免安装包又悄悄丢了应用内更新。
+// 手工安装包不能携带可激活的更新配置。
 export function assertAppUpdateConfig(sourceDir, version, publishConfig) {
-	if (!publishConfig) return;
-	const appUpdateConfigPath = windowsAppUpdateConfigPath(sourceDir, version);
-	if (!existsSync(appUpdateConfigPath)) {
-		throw new Error(`[build-inno] updater config missing from the packed version: ${appUpdateConfigPath}`);
+	if (publishConfig || existsSync(windowsAppUpdateConfigPath(sourceDir, version))) {
+		throw new Error("[build-inno] update channel is not authorized");
 	}
 }
 
@@ -119,23 +116,25 @@ async function main() {
 	if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/.test(version)) {
 		throw new Error(`[build-inno] invalid staged version: ${version}`);
 	}
-	if (!existsSync(join(sourceDir, "versions", version, "Tengen.exe"))) {
+	if (!existsSync(join(sourceDir, "versions", version, "pi-square.exe"))) {
 		throw new Error(`[build-inno] versioned Electron output not found: ${sourceDir}`);
 	}
 
 	await verifyWindowsLayoutBranding(sourceDir, version);
 
-	const publishConfig = Array.isArray(builderConfig.publish) ? builderConfig.publish[0] : undefined;
+	if (builderConfig.appId !== "dev.pi-square.desktop" || stagePackage.name !== "pi-square" || builderConfig.publish !== null)
+		throw new Error("Invalid pi-square QA staging");
+	const publishConfig = builderConfig.publish;
 	assertAppUpdateConfig(sourceDir, version, publishConfig);
-	const fileName = `Tengen-${version}-win-${arch}.exe`;
+	const fileName = `pi-square-${version}-win-${arch}.exe`;
 	const verificationManifestPath = join(releaseDir, `${fileName}.files.json`);
 	await writeInnoVerificationManifest(join(sourceDir, "versions", version), verificationManifestPath, version);
 
 	const compiler = resolveInnoCompiler();
-	const compilerWorkDir = await mkdtemp(join(tmpdir(), "tengen-inno-"));
+	const compilerWorkDir = await mkdtemp(join(tmpdir(), "pi-square-inno-"));
 	const shortSourceDir = join(compilerWorkDir, "src");
 	const innoOutputDir = join(compilerWorkDir, "inno");
-	const shellStubPath = join(compilerWorkDir, `tengen-shell-${arch}.exe`);
+	const shellStubPath = join(compilerWorkDir, `pi-square-shell-${arch}.exe`);
 	const installerPath = join(releaseDir, fileName);
 	await mkdir(innoOutputDir, { recursive: true });
 	await symlink(sourceDir, shortSourceDir, "junction");

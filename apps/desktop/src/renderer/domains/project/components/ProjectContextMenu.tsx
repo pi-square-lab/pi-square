@@ -1,6 +1,6 @@
 import type { Project } from "@shared/store/atoms";
-import { ProjectContextMenuView } from "@tengen-agent/theme-ui/project/ProjectContextMenuView";
-import type { ContextMenuNode } from "@tengen-agent/theme-ui/shared";
+import { ProjectContextMenuView } from "@pi-square-lab/theme-ui/project/ProjectContextMenuView";
+import type { ContextMenuNode } from "@pi-square-lab/theme-ui/shared";
 import { createPortal } from "react-dom";
 import { useProjectContextMenuModel } from "../hooks/useProjectContextMenuModel";
 

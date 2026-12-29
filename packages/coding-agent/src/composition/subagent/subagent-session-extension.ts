@@ -1,10 +1,10 @@
-import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
-import type { AgentFeatureDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeDocumentParticipant } from "@pi-square/runtime-core";
+import type { AgentFeatureDefinition } from "@pi-square/runtime-core/kernel";
 import {
 	defineSessionExtensionService,
 	type SessionExtensionDefinition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import type { CodingAgentSubagentRuntime } from "./runtime.js";
 import {
 	CODING_AGENT_SUBAGENT_EXTENSION_ID,

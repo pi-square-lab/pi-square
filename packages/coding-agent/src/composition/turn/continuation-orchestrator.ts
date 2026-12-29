@@ -1,5 +1,9 @@
-import type { ContinuationMessage, ContinuationPolicy, ContinuationPolicyContext } from "@tengen/runtime-core/kernel";
-import type { SessionExtensionContinuationSource } from "@tengen/runtime-core/session-extensions";
+import type {
+	ContinuationMessage,
+	ContinuationPolicy,
+	ContinuationPolicyContext,
+} from "@pi-square/runtime-core/kernel";
+import type { SessionExtensionContinuationSource } from "@pi-square/runtime-core/session-extensions";
 
 export type { CodingAgentContinuationSource } from "../../runtime-contracts/index.js";
 

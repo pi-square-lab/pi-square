@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { JSX, ReactNode } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { PageHeaderContentProps as SdkPageHeaderContentProps } from "@tengen-agent/theme-sdk/app-shell";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { PageHeaderContentProps as SdkPageHeaderContentProps } from "@pi-square-lab/theme-sdk/app-shell";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { cn } from "@pi-square-lab/ui/utils";
 import { PageHeaderSidebarTrigger } from "./PageHeaderSidebarTrigger";
 import { PageHeaderTitle } from "./PageHeaderTitle";
 import { PageHeaderWindowActions } from "./PageHeaderWindowActions";

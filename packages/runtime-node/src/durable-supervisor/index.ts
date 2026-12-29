@@ -105,8 +105,8 @@ export function createDurableSupervisor(options: DurableSupervisorOptions): Dura
 			env: {
 				SystemRoot: process.env.SystemRoot,
 				...(process.versions.electron && { ELECTRON_RUN_AS_NODE: "1" }),
-				TENGEN_DURABLE_ROLE: role,
-				TENGEN_DURABLE_EPOCH: String(epoch),
+				PI_SQUARE_DURABLE_ROLE: role,
+				PI_SQUARE_DURABLE_EPOCH: String(epoch),
 			},
 		});
 		const lease = new AbortController();

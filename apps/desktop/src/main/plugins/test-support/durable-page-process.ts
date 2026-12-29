@@ -1,8 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { AgentPluginToolContribution } from "@tengen/coding-agent/plugin-runtime";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { createDurableProcesses, operationDigest } from "@tengen/runtime-node/durable";
+import type { AgentPluginToolContribution } from "@pi-square/coding-agent/plugin-runtime";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProcesses, operationDigest } from "@pi-square/runtime-node/durable";
 import { expect } from "vitest";
 import { bindDurablePageOperation } from "../../agent-runtime/durable-page-operation.js";
 import { getDesktopSandboxAuthorizationBroker } from "../../conversations/sandbox-authorization-broker.js";

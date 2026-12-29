@@ -1,14 +1,14 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
 	type Disposable,
 	DOMAIN_MODEL_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
 import { probeModelProvider } from "../models/probe.js";
 
-const DOMAIN_MODEL_PROVIDER_OWNER = "tengen.domain.model";
+const DOMAIN_MODEL_PROVIDER_OWNER = "pi-square.domain.model";
 
 function assertNotAborted(signal: AbortSignal): void {
 	if (signal.aborted) {

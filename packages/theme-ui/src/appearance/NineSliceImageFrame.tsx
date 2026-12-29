@@ -1,6 +1,6 @@
 import { memo, type ComponentPropsWithoutRef, type JSX, type ReactNode } from "react";
-import type { NineSliceImageFrameDecoration } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import type { NineSliceImageFrameDecoration } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export interface NineSliceImageFrameProps extends ComponentPropsWithoutRef<"div"> {
 	children: ReactNode;

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, render, renderHook, screen } from "@testing-library/react";
 import { createConversationAgentMessage, type ConversationAgentMessageViewModel } from "@shared/conversation";
-import type { CardDescriptor } from "@tengen-agent/plugin-sdk";
+import type { CardDescriptor } from "@pi-square-lab/plugin-sdk";
 import { createStore, Provider, useAtomValue } from "jotai";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";

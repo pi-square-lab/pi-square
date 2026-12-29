@@ -19,7 +19,7 @@ describe("deleteFilesystemPath", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-delete-path-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-delete-path-"));
 		allowProjectRoot(projectRoot);
 	});
 
@@ -42,7 +42,7 @@ describe("listFilesystemFilesRecursive", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-list-recursive-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-list-recursive-"));
 		allowProjectRoot(projectRoot);
 	});
 
@@ -105,7 +105,7 @@ describe("createFilesystemEntry", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-create-entry-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-create-entry-"));
 		allowProjectRoot(projectRoot);
 	});
 
@@ -148,7 +148,7 @@ describe("binary media files", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-binary-media-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-binary-media-"));
 		allowProjectRoot(projectRoot);
 	});
 
@@ -171,7 +171,7 @@ describe("editable text files", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-editable-text-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-editable-text-"));
 		allowProjectRoot(projectRoot);
 	});
 
@@ -242,7 +242,7 @@ describe("text preview fallback", () => {
 	let projectRoot = "";
 
 	beforeEach(async () => {
-		projectRoot = await mkdtemp(join(tmpdir(), "tengen-text-preview-"));
+		projectRoot = await mkdtemp(join(tmpdir(), "pi-square-text-preview-"));
 		allowProjectRoot(projectRoot);
 	});
 

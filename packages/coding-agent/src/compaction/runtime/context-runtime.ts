@@ -1,10 +1,13 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import {
 	type ContextCompactionEligibility,
 	type ContextCompositionReport,
 	RuntimeContextUsageTracker,
-} from "@tengen/runtime-core";
-import { type ConversationDocument, selectConversationDocumentModelMessages } from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core";
+import {
+	type ConversationDocument,
+	selectConversationDocumentModelMessages,
+} from "@pi-square/runtime-core/conversation";
 import {
 	ConsecutiveFailureCircuitBreaker,
 	type ContextCompactionRecord,
@@ -23,7 +26,7 @@ import {
 	type RuntimeSnapshotAcquireContext,
 	type StoredSessionEvent,
 	type TurnObserver,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentBoundContextRuntime,
 	CodingAgentCompactionExtensionRuntime,

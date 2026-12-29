@@ -7,7 +7,7 @@ const DEFAULT_VISIBLE_LINES = 3;
 
 /** 卡片内滚动窗口高度，按思考字号动态保持 `lines` 行正文 + 上下内边距。 */
 function viewportMaxHeight(lines: number): string {
-	return `calc(12px * var(--tengen-font-scale, 1) * 1.6 * ${lines} + 16px)`;
+	return `calc(12px * var(--pi-square-font-scale, 1) * 1.6 * ${lines} + 16px)`;
 }
 /** 上下渐隐高度（px）。 */
 const FADE_SIZE = 16;

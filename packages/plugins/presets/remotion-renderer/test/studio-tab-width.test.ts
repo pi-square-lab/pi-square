@@ -1,4 +1,4 @@
-import type { PluginActivityTabContribution, PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginActivityTabContribution, PluginContext } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/provider/remotion-provider", () => ({ createRemotionProvider: () => ({}) }));

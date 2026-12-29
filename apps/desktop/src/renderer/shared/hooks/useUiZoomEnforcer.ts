@@ -13,7 +13,7 @@ export function useUiZoomEnforcer(factor: number, enabled: boolean): void {
 	useEffect(() => {
 		if (!enabled) return;
 		const check = () => {
-			const api = window.tengen.uiZoom;
+			const api = window.piSquare.uiZoom;
 			if (uiZoomNeedsCorrection(api.getActualZoom(), factor)) api.applyZoom(factor);
 		};
 		let timer: ReturnType<typeof setTimeout> | undefined;

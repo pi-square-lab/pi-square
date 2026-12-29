@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { type CommandToolExecutor, createNodeCodingToolEnvironment } from "../../src/coding/index.js";
 
@@ -61,7 +61,7 @@ describe("Node coding tool environment", () => {
 	});
 
 	it("wires executableResolver into glob, grep, find, and dir_tree", async () => {
-		const workspace = mkdtempSync(join(tmpdir(), "tengen-node-tool-env-"));
+		const workspace = mkdtempSync(join(tmpdir(), "pi-square-node-tool-env-"));
 		const resolvedTools: string[] = [];
 		try {
 			const environment = createNodeCodingToolEnvironment({

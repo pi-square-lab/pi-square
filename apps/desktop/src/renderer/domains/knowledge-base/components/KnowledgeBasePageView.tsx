@@ -1,7 +1,7 @@
-import { KnowledgeFilesSkeleton } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeFilesSkeleton } from "@pi-square-lab/theme-ui/knowledge";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import { KnowledgeHowItWorksDialog } from "@shared/components/KnowledgeHowItWorksDialog";
 import { SettingsAiAssist } from "../../settings/ai-assist";
 import type { useKnowledgeBasePageModel } from "../hooks/useKnowledgeBasePageModel";

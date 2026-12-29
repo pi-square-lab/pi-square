@@ -4,7 +4,7 @@ import { join } from "node:path";
 import {
 	selectConversationDocumentMessages,
 	selectConversationDocumentModelMessages,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import { afterEach, describe, expect, it } from "vitest";
 import { FileConversationRepository } from "../../src/conversation/index.js";
 
@@ -16,7 +16,7 @@ afterEach(async () => {
 
 describe("conversation context records", () => {
 	it("persists visible context on the branch without exposing hidden records as chat messages", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-context-records-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-context-records-"));
 		temporaryRoots.push(rootDir);
 		const repository = new FileConversationRepository({ rootDir });
 		await repository.create({ sessionId: "session-1", createdAt: 1 });
@@ -94,7 +94,7 @@ describe("conversation context records", () => {
 	});
 
 	it("persists session-level context without manufacturing a turn", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-recorded-context-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-recorded-context-"));
 		temporaryRoots.push(rootDir);
 		const repository = new FileConversationRepository({ rootDir });
 		await repository.create({ sessionId: "session-recorded", createdAt: 1 });

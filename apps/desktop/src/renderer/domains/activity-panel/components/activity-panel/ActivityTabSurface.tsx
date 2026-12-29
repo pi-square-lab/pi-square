@@ -1,7 +1,7 @@
 import { TabBar } from "@shared/components/ui/tab-bar";
 import type { ActivityTabKey } from "@shared/lib/project-profile";
 import type { FloatingActivityTabPlacement } from "@shared/store/atoms";
-import { FloatingActivityTabView } from "@tengen-agent/theme-ui/activity/FloatingActivityTabView";
+import { FloatingActivityTabView } from "@pi-square-lab/theme-ui/activity/FloatingActivityTabView";
 import { type ComponentType, type JSX, memo, Suspense, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ActivityTabActivationContextProvider } from "../../registry/activation-context";

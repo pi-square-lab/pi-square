@@ -36,7 +36,7 @@ const models = {
 	refreshPresetModels: vi.fn(async (): Promise<PresetModelsResult> => ({ models: [{ id: "deepseek-chat" }] })),
 };
 
-vi.stubGlobal("window", Object.assign(globalThis.window, { tengen: { models } }));
+vi.stubGlobal("window", Object.assign(globalThis.window, { piSquare: { models } }));
 
 describe("预设服务商启用", () => {
 	beforeEach(() => {

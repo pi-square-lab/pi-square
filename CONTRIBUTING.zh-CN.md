@@ -1,4 +1,4 @@
-# 参与 Tengen
+# 参与 pi-square
 
 <p align="center"><a href="CONTRIBUTING.md">English</a> · <b>简体中文</b></p>
 
@@ -6,7 +6,7 @@
 
 最有杠杆的贡献通常是一个目录——插件、Skill、主题、市场条目或文档页——而不是框架重写。本文说明每类改动该放哪里，以及 PR 要过的门槛。
 
-提问、半成型想法、「这个项目还维护吗」请走 [GitHub Discussions](https://github.com/tengen-agent/tengen/discussions)，不要开 Issue。
+提问、半成型想法、「这个项目还维护吗」请走 [GitHub Discussions](https://github.com/pi-square-lab/pi-square/discussions)，不要开 Issue。
 
 ---
 
@@ -17,12 +17,12 @@
 | 给桌面加一个插件 | 插件包 | [`packages/plugins/`](packages/plugins/) · 手册 [`docs/plugin/`](docs/plugin/) · 公开指南 [docs.tengen.dev/plugins](https://docs.tengen.dev/plugins/getting-started/) | 一个包 + `plugin.json` |
 | 沉淀一种可复用的工作方式 | Skill | [`packages/skill-presets/`](packages/skill-presets/) 或 GitHub 市场源，见 [`docs/open-marketplace.md`](docs/open-marketplace.md) | 一个带 `SKILL.md` 的目录 |
 | 换一套外观 | 主题 | [`packages/themes/`](packages/themes/) · [`docs/theme/`](docs/theme/) · [主题指南](https://docs.tengen.dev/themes/getting-started/) | 一个主题包 |
-| 发布可安装能力 | 市场条目 | [`tengen-agent/tengen-marketplace`](https://github.com/tengen-agent/tengen-marketplace)，格式见 [开放市场文档](docs/open-marketplace.md) | 一个目录 + 清单行 |
+| 发布可安装能力 | 市场条目 | [`pi-square-lab/pi-square-marketplace`](https://github.com/pi-square-lab/pi-square-marketplace)，格式见 [开放市场文档](docs/open-marketplace.md) | 一个目录 + 清单行 |
 | 改进产品或开发者文档 | 文档页 | [`apps/docs-site/content/docs/`](apps/docs-site/content/docs/) | 一篇 MDX |
 | 翻译界面文案 | i18n 词条 | 桌面端语言包；用户可见文案不得硬编码 | 一个 PR |
 | 修 bug 或加产品功能 | 代码 | 已经拥有该行为的 `apps/` 或 `packages/` | 正常 PR |
 
-拿不准自己属于哪一行，先开 [Discussion](https://github.com/tengen-agent/tengen/discussions/new?category=ideas)。
+拿不准自己属于哪一行，先开 [Discussion](https://github.com/pi-square-lab/pi-square/discussions/new?category=ideas)。
 
 ---
 
@@ -31,12 +31,12 @@
 最短路径见 [`QUICKSTART.zh-CN.md`](QUICKSTART.zh-CN.md)。摘要：
 
 ```bash
-git clone https://github.com/tengen-agent/tengen.git
-cd tengen
+git clone https://github.com/pi-square-lab/pi-square.git
+cd pi-square
 git checkout dev
 pnpm install --frozen-lockfile  # 需要 Node.js 24.24.0 LTS 和 pnpm 12.29.0
 cd apps/desktop
-pnpm run dev                 # Vite renderer + Electron，数据在 ~/.tengen-dev
+pnpm run dev                 # Vite renderer + Electron，数据在 ~/.pi-square-dev
 ```
 
 **不要**在仓库根目录跑 `pnpm run dev` 或 `pnpm run build`——那是编译核心库，不会启动应用。运行测试请用 `pnpm run test:pkg <name>` 或 `node scripts/quality/run-vitest.mjs --run <file>`。
@@ -89,7 +89,7 @@ PR 请发到 **`dev`**，不要发到 `main`。`dev` 是集成分支，`main` �
 
 ## 安全
 
-漏洞请通过 [GitHub Security Advisories](https://github.com/tengen-agent/tengen/security/advisories/new) 私下报告，不要开公开 Issue。详见 [`SECURITY.md`](SECURITY.md)。
+漏洞请通过 [GitHub Security Advisories](https://github.com/pi-square-lab/pi-square/security/advisories/new) 私下报告，不要开公开 Issue。详见 [`SECURITY.md`](SECURITY.md)。
 
 ---
 

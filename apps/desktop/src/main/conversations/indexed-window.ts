@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { type IndexedHistory, openIndexedHistory } from "@tengen/runtime-node/conversation";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { type IndexedHistory, openIndexedHistory } from "@pi-square/runtime-node/conversation";
 import {
 	conversationAssistantMessageId,
 	type HistoryRowDescriptor,

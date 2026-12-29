@@ -1,55 +1,87 @@
 import { lstat, readdir } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join, parse, resolve, sep } from "node:path";
 
-// 显式绑定的存储根不一定叫 .tengen/sessions。不能凭单个普通 .sqlite 文件认领目录。
+// 存储根可以由宿主显式指定；不能只按目录名保护，更不能靠读取旧文件头判断。
 const managedMarker =
-	/^(?:[a-f0-9]{64}\.pi|\.(?:session-admission|creating|offline)-[a-f0-9]{64}.*|physical-operations(?:\.identity)?)$/i;
+	/^(?:[a-f0-9]{64}\.pi|\.(?:session-admission|creating|offline)-[a-f0-9]{64}.*|physical-operations(?:\.identity)?|\.pi-square-(?:root|owner\.json)|\.pi-ledger)$/i;
+const retired = /^\.?tengen2?(?:data)?(?:[._-]|$)/i;
+const historical = /\.jsonl(?:\.|$)/i;
 
 export function isManagedStorageMarker(name: string): boolean {
 	return managedMarker.test(name);
 }
 
 export function isSessionStorageEntry(name: string): boolean {
-	return name.toLowerCase() === ".tengen" || isManagedStorageMarker(name);
-}
-
-// 只有项目自己的旧 JSONL 及附属文件可以按原有项目删除合同处理，不能据此授权删除嵌套项目。
-async function hasUnknownSessionEntries(directory: string): Promise<boolean> {
-	const files = await readdir(directory, { withFileTypes: true });
-	return files.some(
-		(file) =>
-			!file.isFile() ||
-			!/(?:\.jsonl(?:\.(?:owner\.)?lock)?|\.snapshot\.json|^agent-(?:modes|bindings)\.json)$/i.test(file.name),
+	return (
+		retired.test(name) ||
+		/^\.pi-square(?:-dev|-debug)?$/i.test(name) ||
+		historical.test(name) ||
+		isManagedStorageMarker(name)
 	);
 }
 
-/** 项目级回收允许原有顶层 JSONL；整个数据目录可能含多个普通项目，只按物理存储标记拦截。 */
+/** 先拒绝旧目录和路径别名，再逐级探测。直接 lstat 叶子或 realpath 都会穿过祖先链接。 */
+export async function inspectSessionPath(
+	path: string,
+	kind: "directory" | "file",
+): Promise<"missing" | "unsafe" | { identity: string }> {
+	let current = parse(path).root;
+	if (!isAbsolute(path) || path !== resolve(path) || current === path) return "unsafe";
+	if (process.platform === "win32" && !/^[a-z]:\\$/i.test(current)) return "unsafe";
+	const parts = path.slice(current.length).split(sep);
+	if (
+		parts.some(
+			(part) =>
+				retired.test(part) ||
+				historical.test(part) ||
+				/[\\:\0]|[. ]$/.test(part) ||
+				(process.platform === "win32" && /~\d+(?:\.|$)/.test(part)),
+		)
+	)
+		return "unsafe";
+	try {
+		for (const part of parts) {
+			current = join(current, part);
+			const stat = await lstat(current, { bigint: true });
+			if (stat.isSymbolicLink()) return "unsafe";
+			if (current === path && kind === "file") {
+				if (!stat.isFile() || stat.nlink !== 1n) return "unsafe";
+			} else if (!stat.isDirectory()) return "unsafe";
+			if (current === path) return { identity: `${stat.dev}:${stat.ino}:${stat.birthtimeNs}` };
+		}
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT") return "missing";
+		throw error;
+	}
+	return "unsafe";
+}
+
+/** 回收整个目录时，一旦发现受保护的子树就拒绝；不进入旧产品目录，也不跟随链接。 */
 export async function hasProtectedSessionStorage(
 	root: string,
 	kind: "project" | "artifacts" | "home" = "project",
 ): Promise<boolean> {
-	try {
-		if (!(await lstat(root)).isDirectory() || isManagedStorageMarker(basename(root))) return true;
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
-		throw error;
-	}
-	const metadata = join(root, ".tengen");
+	if (isSessionStorageEntry(basename(root))) return true;
+	const initial = await inspectSessionPath(root, "directory");
+	if (initial === "missing") return false;
+	if (initial === "unsafe") return true;
+	const metadata = join(root, ".pi-square");
 	const pending = [root];
 	for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
-		for (const entry of await readdir(dir, { withFileTypes: true })) {
-			const child = join(dir, entry.name);
-			if (kind === "home") {
-				if (isManagedStorageMarker(entry.name)) return true;
-				if (entry.isDirectory()) pending.push(child);
-				continue;
-			}
-			if (isSessionStorageEntry(entry.name) && !(kind === "project" && child === metadata && entry.isDirectory()))
-				return true;
-			if (dir === metadata && entry.name.toLowerCase() === "sessions") {
-				if (!entry.isDirectory() || (await hasUnknownSessionEntries(child))) return true;
-			} else if (entry.isDirectory()) pending.push(child);
+		if (dir !== root && typeof (await inspectSessionPath(dir, "directory")) === "string") return true;
+		const names = await readdir(dir);
+		// 批量任务初始建空 sessions 目录；其中即使只有未知文件，也不具备递归删除权限。
+		if (dir === join(metadata, "sessions") && names.length) return true;
+		for (const name of names) {
+			const child = join(dir, name);
+			// 仅允许清理项目自身不含会话的元数据，嵌套项目和存储标记始终保护。
+			const projectMetadata = kind === "project" && child === metadata;
+			if (isSessionStorageEntry(name) && !projectMetadata) return true;
+			const stat = await lstat(child);
+			if (stat.isDirectory()) pending.push(child);
+			else if (projectMetadata || !stat.isFile() || stat.nlink !== 1) return true;
 		}
 	}
-	return false;
+	const latest = await inspectSessionPath(root, "directory");
+	return typeof latest === "string" || latest.identity !== initial.identity;
 }

@@ -10,7 +10,7 @@ import {
 } from "./remote-file-paths.js";
 
 const HOME = "/Users/me";
-const CWD = "/Users/me/.tengen/conversation/s1";
+const CWD = "/Users/me/.pi-square/conversation/s1";
 const local: RemotePathContext = { cwd: CWD, home: HOME, path: posix };
 const ssh: RemotePathContext = { cwd: "ssh://box/srv/app", home: HOME, path: posix };
 
@@ -20,7 +20,7 @@ describe("resolveRemoteFileTarget", () => {
 		expect(resolveRemoteFileTarget("out/a b.md", local)).toBe(`${CWD}/out/a b.md`);
 		expect(resolveRemoteFileTarget("out/a%20b.md", local)).toBe(`${CWD}/out/a b.md`);
 		expect(resolveRemoteFileTarget("<out/a b.md>", local)).toBe(`${CWD}/out/a b.md`);
-		expect(resolveRemoteFileTarget("../s2/x.md", local)).toBe("/Users/me/.tengen/conversation/s2/x.md");
+		expect(resolveRemoteFileTarget("../s2/x.md", local)).toBe("/Users/me/.pi-square/conversation/s2/x.md");
 		expect(resolveRemoteFileTarget("/Users/me/Desktop/x.pdf", local)).toBe("/Users/me/Desktop/x.pdf");
 		expect(resolveRemoteFileTarget("~/Desktop/x.pdf", local)).toBe("/Users/me/Desktop/x.pdf");
 		expect(resolveRemoteFileTarget("file:///Users/me/Desktop/a%20b.pdf", local)).toBe("/Users/me/Desktop/a b.pdf");
@@ -67,7 +67,7 @@ describe("canonicalRemoteFilePath", () => {
 	});
 
 	it("shows where a file lives with home abbreviated", () => {
-		expect(displayRemoteFilePath(`${CWD}/out/a.md`, local)).toBe("~/.tengen/conversation/s1/out/a.md");
+		expect(displayRemoteFilePath(`${CWD}/out/a.md`, local)).toBe("~/.pi-square/conversation/s1/out/a.md");
 		expect(displayRemoteFilePath("/opt/x", local)).toBe("/opt/x");
 		expect(displayRemoteFilePath("ssh://box/srv/app/a.md", ssh)).toBe("/srv/app/a.md");
 	});
@@ -77,7 +77,7 @@ describe("isInsideSessionDirectory", () => {
 	it("only admits the working directory and what is under it", () => {
 		expect(isInsideSessionDirectory(CWD, local)).toBe(true);
 		expect(isInsideSessionDirectory(`${CWD}/out`, local)).toBe(true);
-		expect(isInsideSessionDirectory("/Users/me/.tengen/conversation/s10", local)).toBe(false);
+		expect(isInsideSessionDirectory("/Users/me/.pi-square/conversation/s10", local)).toBe(false);
 		expect(isInsideSessionDirectory("/Users/me", local)).toBe(false);
 		expect(isInsideSessionDirectory("ssh://box/srv/app/src", ssh)).toBe(true);
 		expect(isInsideSessionDirectory("ssh://box/srv/application", ssh)).toBe(false);
@@ -86,16 +86,21 @@ describe("isInsideSessionDirectory", () => {
 });
 
 describe("isBlockedForPhone", () => {
-	it("blocks credentials and Tengen's own configuration", () => {
+	it("blocks credentials and pi-square's own configuration", () => {
 		for (const target of [
 			"/Users/me/.ssh/id_ed25519",
 			"/Users/me/.aws/credentials",
 			"/Users/me/.config/gcloud/credentials.db",
 			"/Users/me/.netrc",
 			"/Users/me/Library/Keychains/login.keychain-db",
-			"/Users/me/.tengen/auth.json",
-			"/Users/me/.tengen/desktop-config.json",
-			"/Users/me/.tengen",
+			"/Users/me/.tengen/workspace/private.md",
+			"/Users/me/.tengen2/remote-uploads/secret",
+			"/Users/me/projects/.tengen/sessions/latest.jsonl",
+			"ssh://box/home/me/.tengen/workspace/old",
+			"/Users/me/.pi-square/conversation/.pi-square/sessions/private",
+			"/Users/me/.pi-square/auth.json",
+			"/Users/me/.pi-square/desktop-config.json",
+			"/Users/me/.pi-square",
 			"/srv/deploy/.ssh/authorized_keys",
 			"ssh://box/home/me/.ssh/id_rsa",
 		]) {
@@ -106,8 +111,8 @@ describe("isBlockedForPhone", () => {
 	it("leaves session workspaces, uploads and ordinary files readable", () => {
 		for (const target of [
 			`${CWD}/report.html`,
-			"/Users/me/.tengen/remote-uploads/k/x/a.png",
-			"/Users/me/.tengen/workspace/p/a.md",
+			"/Users/me/.pi-square/remote-uploads/k/x/a.png",
+			"/Users/me/.pi-square/workspace/p/a.md",
 			"/Users/me/Desktop/x.pdf",
 			"/Users/me/.config/app.toml",
 			"ssh://box/srv/app/a.md",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { TodoStatusBarView, type TodoStatusItem } from "@tengen-agent/theme-ui/chat";
-import { FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
+import { TodoStatusBarView, type TodoStatusItem } from "@pi-square-lab/theme-ui/chat";
+import { FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";

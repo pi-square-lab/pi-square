@@ -1,3 +1,9 @@
+import type {
+	BrowserPanelAudioControl,
+	BrowserPanelFrozenFrame,
+	BrowserPanelLabels,
+	BrowserPanelTabItem,
+} from "@pi-square-lab/theme-ui/activity";
 import { hasIntersectingDomOverlay, rectsIntersect, useBrowserOcclusionCount } from "@shared/lib/browser-occlusion";
 import { useShortcutScope } from "@shared/shortcuts";
 import {
@@ -10,12 +16,6 @@ import {
 	revealBrowserTabForWorkspaceAtom,
 	setBrowserUrlForWorkspaceAtom,
 } from "@shared/store/atoms";
-import type {
-	BrowserPanelAudioControl,
-	BrowserPanelFrozenFrame,
-	BrowserPanelLabels,
-	BrowserPanelTabItem,
-} from "@tengen-agent/theme-ui/activity";
 import { useAtomValue, useSetAtom } from "jotai";
 import {
 	type FormEvent,
@@ -76,7 +76,7 @@ export interface BrowserPanelModel {
 }
 
 function getBrowserApi(): BuiltinBrowserApi | undefined {
-	return typeof window !== "undefined" ? window.tengen?.browser : undefined;
+	return typeof window !== "undefined" ? window.piSquare?.browser : undefined;
 }
 
 function toPanelTabItem(tab: BrowserTabState): BrowserPanelTabItem {
@@ -522,7 +522,7 @@ export function useBrowserPanelModel(options: UseBrowserPanelModelOptions = {}):
 			void api.openExternal(workspaceId, effectiveTabId).catch(() => undefined);
 			return;
 		}
-		if (currentUrl) void window.tengen?.shell?.openExternal(currentUrl);
+		if (currentUrl) void window.piSquare?.shell?.openExternal(currentUrl);
 	}, [currentUrl, effectiveTabId, workspaceId]);
 
 	const onAddressFocus = useCallback(() => {

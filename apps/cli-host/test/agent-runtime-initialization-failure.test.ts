@@ -1,99 +1,35 @@
-import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-	type AgentRpcExecutable,
-	type AgentRpcFixture,
-	type AgentRpcProcess,
-	acquireAgentRpcExecutable,
-	createAgentRpcFixture,
-	readSessionFile,
-	startAgentRpc,
-	waitForRpcProcessPid,
-} from "./support/agent-rpc-test-process.js";
+import { expect, it } from "vitest";
+import type { AgentRpcFixture } from "./support/agent-rpc-test-process.js";
+import { durableCli, prompt } from "./support/durable-cli.js";
 
-let executable: AgentRpcExecutable;
-
-beforeAll(async () => {
-	executable = await acquireAgentRpcExecutable();
-});
-
-afterAll(async () => {
-	await executable?.dispose();
-});
-
-describe("RPC CLI initialization failure cleanup contract", () => {
-	it("releases Extension, Hook, MCP and conversation ownership before restarting the same Session", async () => {
-		let fixture: AgentRpcFixture | undefined;
-		let failedProcess: AgentRpcProcess | undefined;
-		let restartedProcess: AgentRpcProcess | undefined;
-		try {
-			fixture = await createAgentRpcFixture();
-			const auditPath = join(fixture.root, "initialization-lifecycle.jsonl");
-			const mcpPidPath = join(fixture.root, "initialization-mcp.pid");
-			const extensionPath = await writeFailingExtension(fixture, auditPath);
-			await Promise.all([writeProjectHookConfigs(fixture, auditPath), writeHealthyMcpServer(fixture, mcpPidPath)]);
-
-			failedProcess = startAgentRpc(executable, fixture, { extraArgs: ["--extension", extensionPath] });
-			const failedMcpPid = await waitForRpcProcessPid(failedProcess, mcpPidPath);
-			await expect(failedProcess.waitForExit()).resolves.toBe(1);
-			await failedProcess.close();
-			expect(failedProcess.stderr).toContain("resolveResourcePath");
-			await expect(waitForProcessExit(failedMcpPid)).resolves.toBe(true);
-
-			const sessionFile = await readOnlyConversationPath(fixture);
-			expect(await readOwnershipLocks(fixture)).toEqual([]);
-			expect(await readLifecycleEvents(auditPath)).toEqual([
-				"extension:session_start",
-				"extension:session_shutdown",
-				"hook:SessionEnd",
-			]);
-
-			restartedProcess = startAgentRpc(executable, fixture, { extraArgs: ["--session", sessionFile] });
-			const state = await restartedProcess.request("restart-state", "get_state");
-			expect(readSessionFile(state)).toBe(sessionFile);
-			expect(existsSync(`${sessionFile}.owner.lock`)).toBe(true);
-			const restartedMcpPid = await waitForRpcProcessPid(restartedProcess, mcpPidPath, {
-				previousPid: failedMcpPid,
-			});
-			expect(isProcessAlive(restartedMcpPid)).toBe(true);
-
-			await expect(restartedProcess.close()).resolves.toBe(0);
-			restartedProcess = undefined;
-			await expect(waitForProcessExit(restartedMcpPid)).resolves.toBe(true);
-			expect(await readOwnershipLocks(fixture)).toEqual([]);
-		} finally {
-			await failedProcess?.close();
-			await restartedProcess?.close();
-			await fixture?.dispose();
-		}
-	}, 60_000);
-
-	it("closes a failed MCP stdio process without preventing the CLI Session from starting", async () => {
-		let fixture: AgentRpcFixture | undefined;
-		let activeProcess: AgentRpcProcess | undefined;
-		try {
-			fixture = await createAgentRpcFixture();
-			const mcpPidPath = join(fixture.root, "failed-mcp.pid");
-			await writeFailingMcpServer(fixture, mcpPidPath);
-
-			activeProcess = startAgentRpc(executable, fixture);
-			const state = await activeProcess.request("failed-mcp-state", "get_state");
-			const sessionFile = readSessionFile(state);
-			const failedMcpPid = await waitForRpcProcessPid(activeProcess, mcpPidPath);
-
-			await expect(waitForProcessExit(failedMcpPid)).resolves.toBe(true);
-			expect(existsSync(`${sessionFile}.owner.lock`)).toBe(true);
-			await expect(activeProcess.close()).resolves.toBe(0);
-			activeProcess = undefined;
-			expect(await readOwnershipLocks(fixture)).toEqual([]);
-		} finally {
-			await activeProcess?.close();
-			await fixture?.dispose();
-		}
-	}, 60_000);
-});
+it.each(["healthy", "failed"])(
+	"启动失败不执行 %s MCP、Hook、扩展；再次启动不受影响",
+	async (mode) => {
+		const { open, start, fixture, server } = await durableCli();
+		const auditPath = join(fixture.root, "initialization-lifecycle.jsonl");
+		const pidPath = join(fixture.root, "mcp.pid");
+		await writeProjectHookConfigs(fixture, auditPath);
+		await (mode === "healthy" ? writeHealthyMcpServer : writeFailingMcpServer)(fixture, pidPath);
+		const extensionPath = await writeFailingExtension(fixture, auditPath);
+		const failed = start(["--extension", extensionPath]);
+		expect(await failed.waitForExit()).toBe(1);
+		expect(failed.stderr).toContain("External resources");
+		expect(await readdir(fixture.conversationDir)).toEqual([]);
+		expect(server.requests).toHaveLength(0);
+		const restarted = await open();
+		await prompt(restarted.rpc, "restart");
+		expect(await restarted.rpc.close()).toBe(0);
+		const resumed = await open(["--session", restarted.path]);
+		expect(resumed.state.data?.messageCount).toBe(2);
+		await resumed.rpc.close();
+		expect(server.requests).toHaveLength(1);
+		await expect(readFile(pidPath)).rejects.toMatchObject({ code: "ENOENT" });
+		await expect(readFile(auditPath)).rejects.toMatchObject({ code: "ENOENT" });
+	},
+	30000,
+);
 
 async function writeFailingExtension(fixture: AgentRpcFixture, auditPath: string): Promise<string> {
 	const extensionPath = join(fixture.root, "initialization-failure-extension.ts");
@@ -115,9 +51,9 @@ async function writeFailingExtension(fixture: AgentRpcFixture, auditPath: string
 }
 
 async function writeProjectHookConfigs(fixture: AgentRpcFixture, auditPath: string): Promise<void> {
-	const hookScriptPath = join(fixture.workspace, ".tengen", "initialization-hook.cjs");
-	const codexDirectory = join(fixture.workspace, ".tengen", ".codex");
-	const claudeDirectory = join(fixture.workspace, ".tengen", ".claude");
+	const hookScriptPath = join(fixture.workspace, ".pi-square", "initialization-hook.cjs");
+	const codexDirectory = join(fixture.workspace, ".pi-square", ".codex");
+	const claudeDirectory = join(fixture.workspace, ".pi-square", ".claude");
 	await Promise.all([mkdir(codexDirectory, { recursive: true }), mkdir(claudeDirectory, { recursive: true })]);
 	await writeFile(
 		hookScriptPath,
@@ -126,7 +62,7 @@ async function writeProjectHookConfigs(fixture: AgentRpcFixture, auditPath: stri
 		appendFileSync(${JSON.stringify(auditPath)}, JSON.stringify({ owner: "hook", event: input.hook_event_name }) + "\\n", "utf8");`,
 		"utf8",
 	);
-	const command = "node .tengen/initialization-hook.cjs";
+	const command = "node .pi-square/initialization-hook.cjs";
 	await Promise.all([
 		writeFile(
 			join(codexDirectory, "hooks.json"),
@@ -189,52 +125,4 @@ async function writeMcpConfig(fixture: AgentRpcFixture, serverPath: string): Pro
 		}),
 		"utf8",
 	);
-}
-
-async function readOnlyConversationPath(fixture: AgentRpcFixture): Promise<string> {
-	const files = (await readdir(fixture.conversationDir)).filter((name) => name.endsWith(".conversation.jsonl"));
-	expect(files).toHaveLength(1);
-	const file = files[0];
-	if (!file) throw new Error("Expected one Runtime conversation file");
-	return join(fixture.conversationDir, file);
-}
-
-async function readOwnershipLocks(fixture: AgentRpcFixture): Promise<string[]> {
-	return (await readdir(fixture.conversationDir)).filter(
-		(name) => name.endsWith(".lock") || name.endsWith(".owner.lock"),
-	);
-}
-
-async function readLifecycleEvents(path: string): Promise<string[]> {
-	return (await readFile(path, "utf8"))
-		.trim()
-		.split(/\r?\n/u)
-		.filter(Boolean)
-		.map((line) => JSON.parse(line) as { readonly owner: string; readonly event: string })
-		.map((record) => `${record.owner}:${record.event}`);
-}
-
-async function waitForProcessExit(pid: number): Promise<boolean> {
-	const deadline = Date.now() + 15_000;
-	while (Date.now() < deadline) {
-		if (!isProcessAlive(pid)) {
-			await delay(100);
-			return true;
-		}
-		await delay(25);
-	}
-	return !isProcessAlive(pid);
-}
-
-function isProcessAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-function delay(milliseconds: number): Promise<void> {
-	return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }

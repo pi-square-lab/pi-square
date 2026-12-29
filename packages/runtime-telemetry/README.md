@@ -1,4 +1,4 @@
-# @tengen/runtime-telemetry
+# @pi-square/runtime-telemetry
 
 Minimal telemetry contract for runtime and host packages.
 
@@ -9,7 +9,7 @@ Minimal telemetry contract for runtime and host packages.
 - structured logger context shape
 - platform-neutral `RuntimeTracer` / `RuntimeObservation` interfaces
 - `RuntimeObservationPort` adapters for structured logs and flat tracer events
-- optional Langfuse exporter in `@tengen/runtime-telemetry/langfuse`
+- optional Langfuse exporter in `@pi-square/runtime-telemetry/langfuse`
 
 ## What It Does Not Own
 
@@ -19,21 +19,21 @@ Minimal telemetry contract for runtime and host packages.
 ## Langfuse
 
 ```ts
-import { createLangfuseRuntimeTracerFromEnv } from "@tengen/runtime-telemetry/langfuse";
+import { createLangfuseRuntimeTracerFromEnv } from "@pi-square/runtime-telemetry/langfuse";
 
 const tracer = createLangfuseRuntimeTracerFromEnv();
 ```
 
-Set `TENGEN_TRACING=langfuse` plus Langfuse credentials (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, optional `LANGFUSE_BASE_URL`) to enable it.
+Set `PI_SQUARE_TRACING=langfuse` plus Langfuse credentials (`LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, optional `LANGFUSE_BASE_URL`) to enable it.
 
 ## Runtime Observation adapters
 
 ```ts
-import { RuntimeObservationHub } from "@tengen/runtime-core/observation";
+import { RuntimeObservationHub } from "@pi-square/runtime-core/observation";
 import {
   createRuntimeObservationLoggerPort,
   createRuntimeObservationTracerPort,
-} from "@tengen/runtime-telemetry";
+} from "@pi-square/runtime-telemetry";
 
 const hub = new RuntimeObservationHub();
 hub.attach(createRuntimeObservationLoggerPort({ logger }), { id: "log" });

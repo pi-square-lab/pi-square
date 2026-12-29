@@ -1,5 +1,5 @@
-import type { RuntimeSessionConfigurationController } from "@tengen/runtime-core";
-import type { AgentSession } from "@tengen/runtime-core/kernel";
+import type { RuntimeSessionConfigurationController } from "@pi-square/runtime-core";
+import type { AgentSession } from "@pi-square/runtime-core/kernel";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 
 export interface CodingAgentSessionConfigurationRevision {

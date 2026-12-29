@@ -1,5 +1,5 @@
 import { Button } from "@shared/components/ui/button";
-import type { TurnFileChangeItem } from "@tengen/runtime-core";
+import type { TurnFileChangeItem } from "@pi-square/runtime-core";
 import { useTranslation } from "react-i18next";
 
 function splitPath(path: string): { readonly name: string; readonly dir: string } {

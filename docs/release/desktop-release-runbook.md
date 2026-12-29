@@ -1,6 +1,6 @@
 # Desktop 发布与自动更新流程
 
-本文是 Tengen Desktop 发布流程的维护手册。它记录当前 GitHub Actions、构建配置解析器、R2/GitHub 发布和自动更新验收之间的关系，供下一次排查或修改发布链路时快速恢复上下文。
+本文是 pi-square Desktop 发布流程的维护手册。它记录当前 GitHub Actions、构建配置解析器、R2/GitHub 发布和自动更新验收之间的关系，供下一次排查或修改发布链路时快速恢复上下文。
 
 ## 事实源
 
@@ -96,27 +96,27 @@ flowchart LR
 
 | 变量 | 说明 |
 | --- | --- |
-| `TENGEN_RELEASE_TARGET` | 默认发布目标，通常为 `github` |
-| `TENGEN_RELEASE_CHANNEL` | 默认 channel；正式环境建议为 `stable` 或留空由 tag 语义决定 |
-| `TENGEN_TENANT` | 租户标识，可选 |
-| `TENGEN_SPEECH_INPUT_ENABLED` | `true` 或 `false` |
-| `TENGEN_UPDATE_PROVIDER` | 内置更新源固定 `github`；自建 feed 才需要 `generic` |
-| `TENGEN_UPDATE_URL` | 默认更新源根路径 |
-| `TENGEN_UPDATE_URL_STABLE` / `_TEST` | stable/test 专用公开更新 URL，优先于通用 URL |
-| `TENGEN_R2_BUCKET` | R2 bucket |
-| `TENGEN_R2_PREFIX` | 默认 R2 prefix |
-| `TENGEN_R2_PREFIX_STABLE` / `_TEST` | stable/test 专用 prefix，必须与公开 URL path 对应 |
-| `TENGEN_TEST_BUILD_VERSION` | 仅 test 可使用；手动表单的 `build_version` 优先级更高 |
-| `TENGEN_OPEN_MARKETPLACE_REPOSITORY` | 仅开源版使用的 Marketplace 地址 |
+| `PI_SQUARE_RELEASE_TARGET` | 默认发布目标，通常为 `github` |
+| `PI_SQUARE_RELEASE_CHANNEL` | 默认 channel；正式环境建议为 `stable` 或留空由 tag 语义决定 |
+| `PI_SQUARE_TENANT` | 租户标识，可选 |
+| `PI_SQUARE_SPEECH_INPUT_ENABLED` | `true` 或 `false` |
+| `PI_SQUARE_UPDATE_PROVIDER` | 内置更新源固定 `github`；自建 feed 才需要 `generic` |
+| `PI_SQUARE_UPDATE_URL` | 默认更新源根路径 |
+| `PI_SQUARE_UPDATE_URL_STABLE` / `_TEST` | stable/test 专用公开更新 URL，优先于通用 URL |
+| `PI_SQUARE_R2_BUCKET` | R2 bucket |
+| `PI_SQUARE_R2_PREFIX` | 默认 R2 prefix |
+| `PI_SQUARE_R2_PREFIX_STABLE` / `_TEST` | stable/test 专用 prefix，必须与公开 URL path 对应 |
+| `PI_SQUARE_TEST_BUILD_VERSION` | 仅 test 可使用；手动表单的 `build_version` 优先级更高 |
+| `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` | 仅开源版使用的 Marketplace 地址 |
 
 ### Secrets
 
 R2 发布需要：
 
 ```text
-TENGEN_R2_ACCOUNT_ID
-TENGEN_R2_ACCESS_KEY_ID
-TENGEN_R2_SECRET_ACCESS_KEY
+PI_SQUARE_R2_ACCOUNT_ID
+PI_SQUARE_R2_ACCESS_KEY_ID
+PI_SQUARE_R2_SECRET_ACCESS_KEY
 ```
 
 macOS 正式签名/公证使用以下 CI Secrets（构建跑在 `macos-26` / `macos-26-intel` 托管 runner 上）：
@@ -173,8 +173,8 @@ GitHub target 的手动发布会以当前 workflow SHA 创建对应版本 Releas
 
 1. 使用 `desktop-release` 手动运行发布 test 基线：选择 `release_target=r2`、`channel=test`，填写当前基线版本的 `build_version`，例如 `0.5.46`。
 2. 再运行一次相同 workflow，发布更高版本的 test 候选，例如 `0.5.47`。
-3. 确认两次运行都通过构建、R2 上传和公开 feed 校验，并且版本化安装包仍保留在 `TENGEN_R2_PREFIX_TEST`。
-4. 确认 `desktop-test` Environment 的 `TENGEN_UPDATE_URL_TEST` 与 `TENGEN_R2_PREFIX_TEST` 对应同一个公开 feed。通常不需要在升级 workflow 中手动填写 `update_url`。
+3. 确认两次运行都通过构建、R2 上传和公开 feed 校验，并且版本化安装包仍保留在 `PI_SQUARE_R2_PREFIX_TEST`。
+4. 确认 `desktop-test` Environment 的 `PI_SQUARE_UPDATE_URL_TEST` 与 `PI_SQUARE_R2_PREFIX_TEST` 对应同一个公开 feed。通常不需要在升级 workflow 中手动填写 `update_url`。
 
 ### 触发真实升级验证
 
@@ -184,7 +184,7 @@ GitHub target 的手动发布会以当前 workflow SHA 创建对应版本 Releas
 | --- | --- |
 | `baseline_version` | 已发布的 test 基线，例如 `0.5.46` |
 | `candidate_version` | 已发布的更高 test 候选，例如 `0.5.47` |
-| `update_url` | 可留空，默认读取 `desktop-test` Environment 的 `TENGEN_UPDATE_URL_TEST` |
+| `update_url` | 可留空，默认读取 `desktop-test` Environment 的 `PI_SQUARE_UPDATE_URL_TEST` |
 | `notes` | 可选，仅写入本次运行摘要 |
 
 workflow 会在 Windows、macOS、Linux runner 上并行执行，分别：
@@ -237,15 +237,15 @@ R2 的 `latest*.yml` 不能先于安装包公开。版本化安装包和旧版 b
 
 通常表示旧包没有更新 provider 或更新源配置。当前构建入口会默认使用官方 stable 更新源，但应检查：
 
-- `TENGEN_UPDATE_PROVIDER` 是否为 `generic` 或 `github`；
-- `TENGEN_UPDATE_URL` 是否为 HTTPS 且无凭据/query/hash；
+- `PI_SQUARE_UPDATE_PROVIDER` 是否为 `generic` 或 `github`；
+- `PI_SQUARE_UPDATE_URL` 是否为 HTTPS 且无凭据/query/hash；
 - 是否误设置了不支持的 `none`；
 - 安装包是否来自旧版本或错误的 build 环境。
-- 是否是 0.6.42 之前的 Windows MSI / ZIP 包：当时只有 Inno EXE 带 `app-update.yml`（tengen-agent/tengen#110）。现在由 afterPack 写进版本目录，三种 Windows 包都带，`verify:packages:windows` 也会检查。
+- 是否是 0.6.42 之前的 Windows MSI / ZIP 包：当时只有 Inno EXE 带 `app-update.yml`（pi-square-lab/pi-square#110）。现在由 afterPack 写进版本目录，三种 Windows 包都带，`verify:packages:windows` 也会检查。
 
 ### test 发布后 stable 客户端看不到更新
 
-这是预期隔离行为。test 包必须使用 test URL，stable 包只读取 stable URL。检查 job summary、`TENGEN_UPDATE_URL_TEST`、`TENGEN_R2_PREFIX_TEST` 和 CDN path 是否一致。
+这是预期隔离行为。test 包必须使用 test URL，stable 包只读取 stable URL。检查 job summary、`PI_SQUARE_UPDATE_URL_TEST`、`PI_SQUARE_R2_PREFIX_TEST` 和 CDN path 是否一致。
 
 ### feed 有 metadata 但客户端下载失败
 
@@ -253,7 +253,7 @@ R2 的 `latest*.yml` 不能先于安装包公开。版本化安装包和旧版 b
 
 ### macOS 发布 job 没有上传
 
-发布型 job 缺少签名/公证凭据会主动失败，这是保护 stable/test feed 的门禁，不应通过关闭 `TENGEN_REQUIRE_MAC_SIGNATURE` 绕过。
+发布型 job 缺少签名/公证凭据会主动失败，这是保护 stable/test feed 的门禁，不应通过关闭 `PI_SQUARE_REQUIRE_MAC_SIGNATURE` 绕过。
 
 ### 手动运行没有发布
 

@@ -9,8 +9,8 @@ import { getRuntimeManager } from "../runtimes/manager.js";
 const log = getAppLogger("project-clone");
 
 export const PROJECT_CLONE_CHANNELS = {
-	CLONE: "tengen:project:clone",
-	CANCEL: "tengen:project:clone-cancel",
+	CLONE: "pi-square:project:clone",
+	CANCEL: "pi-square:project:clone-cancel",
 } as const;
 
 export type ProjectCloneErrorCode =

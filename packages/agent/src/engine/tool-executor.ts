@@ -1,5 +1,5 @@
+import type { Message, ToolCall, ToolResultMessage } from "@pi-square/ai";
 import { Value } from "@sinclair/typebox/value";
-import type { Message, ToolCall, ToolResultMessage } from "@tengen/ai";
 import {
 	DEFAULT_MAX_PARALLEL_TOOL_CALLS,
 	partitionToolCallWaves,

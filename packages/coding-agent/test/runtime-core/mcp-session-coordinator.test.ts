@@ -1,12 +1,12 @@
-import type { RuntimeResourceContext, RuntimeSessionObservationEvent } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+import type { RuntimeResourceContext, RuntimeSessionObservationEvent } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 import type {
 	McpRuntimeToolBinding,
 	McpRuntimeToolRegistry,
 	McpRuntimeToolSnapshot,
 	McpRuntimeToolView,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
 import { describe, expect, it, vi } from "vitest";
 import { CodingAgentCompositionResourceRegistry } from "../../src/composition/session-lifecycle/resource-registry.js";
 import { createCodingAgentMcpSessionCoordinator } from "../../src/composition/tool-surface/mcp-session-coordinator.js";

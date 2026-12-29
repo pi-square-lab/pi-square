@@ -68,7 +68,6 @@ export {
 	CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE,
 	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
 } from "./knowledge-processing-contract.js";
-export { createKnowledgeProcessingSessionFactory } from "./knowledge-processing-session.js";
 export { createKnowledgeProcessingTools } from "./knowledge-processing-tools.js";
 export {
 	type CodingAgentMemoryRuntimeHostOptions,

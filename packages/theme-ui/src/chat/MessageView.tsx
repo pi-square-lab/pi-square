@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Slot } from "radix-ui";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { createContext, forwardRef, useContext } from "react";

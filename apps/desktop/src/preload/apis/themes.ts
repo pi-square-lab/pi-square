@@ -6,14 +6,14 @@ import { onIpcEvent } from "./helper.js";
 export function createThemesApi(ipc: IpcRenderer): Pick<DesktopApi, "themes"> {
 	return {
 		themes: {
-			list: () => ipc.invoke("tengen:themes:list"),
+			list: () => ipc.invoke("pi-square:themes:list"),
 			storage: {
-				getAll: (themeId) => ipc.invoke("tengen:themes:storage:get-all", themeId),
-				set: (themeId, key, value) => ipc.invoke("tengen:themes:storage:set", themeId, key, value),
-				remove: (themeId, key) => ipc.invoke("tengen:themes:storage:remove", themeId, key),
-				clear: (themeId) => ipc.invoke("tengen:themes:storage:clear", themeId),
+				getAll: (themeId) => ipc.invoke("pi-square:themes:storage:get-all", themeId),
+				set: (themeId, key, value) => ipc.invoke("pi-square:themes:storage:set", themeId, key, value),
+				remove: (themeId, key) => ipc.invoke("pi-square:themes:storage:remove", themeId, key),
+				clear: (themeId) => ipc.invoke("pi-square:themes:storage:clear", themeId),
 				onChanged: (handler) =>
-					onIpcEvent<DesktopThemeStorageChangedEvent>(ipc, "tengen:themes:storage:changed", handler),
+					onIpcEvent<DesktopThemeStorageChangedEvent>(ipc, "pi-square:themes:storage:changed", handler),
 			},
 		},
 	};

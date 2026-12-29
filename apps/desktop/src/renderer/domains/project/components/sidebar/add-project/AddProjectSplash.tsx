@@ -1,5 +1,5 @@
-import { SplashPanel } from "@tengen-agent/theme-ui/overlays/SplashPanel";
-import { SplashStep } from "@tengen-agent/theme-ui/overlays/SplashParts";
+import { SplashPanel } from "@pi-square-lab/theme-ui/overlays/SplashPanel";
+import { SplashStep } from "@pi-square-lab/theme-ui/overlays/SplashParts";
 import { useTranslation } from "react-i18next";
 import { AddProjectGitStep } from "./AddProjectGitStep";
 import { AddProjectNameStep } from "./AddProjectNameStep";

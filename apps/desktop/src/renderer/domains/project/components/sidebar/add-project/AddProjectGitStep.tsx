@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui/button";
-import { SplashFooter, SplashInputHeader, SplashNotice } from "@tengen-agent/theme-ui/overlays/SplashParts";
+import { Button } from "@pi-square-lab/ui/button";
+import { SplashFooter, SplashInputHeader, SplashNotice } from "@pi-square-lab/theme-ui/overlays/SplashParts";
 import { type RefObject, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useEscapeKey } from "./useEscapeKey";

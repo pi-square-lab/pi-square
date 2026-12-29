@@ -32,7 +32,7 @@ export function sessionRegistry(session: DurableSession) {
 		{ startedAt: number; phases: { label: string; atMs: number }[]; toolCallId: string }
 	>();
 	const hooks = defineExtension({
-		name: "tengen",
+		name: "pi-square",
 		hooks: [
 			session.compaction.hook,
 			hook(GenerationTask, {

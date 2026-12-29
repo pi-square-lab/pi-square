@@ -22,10 +22,11 @@ const invite = {
 } as const;
 
 describe("pairing uri", () => {
-	it("round-trips an invite through the tengen://pair link", () => {
+	it("round-trips an invite through the pi-square://pair link", () => {
 		const uri = buildPairingUri(invite);
-		expect(uri.startsWith("tengen://pair?")).toBe(true);
+		expect(uri.startsWith("pi-square://pair?")).toBe(true);
 		expect(parsePairingUri(uri)).toEqual(invite);
+		expect(parsePairingUri(uri.replace("pi-square://pair", "PI-SQUARE://PAIR"))).toEqual(invite);
 	});
 
 	it("omits the relay when cloud access is off", () => {
@@ -33,8 +34,18 @@ describe("pairing uri", () => {
 		expect(parsePairingUri(buildPairingUri(local))).toEqual(local);
 	});
 
+	it.each(["tengen", "tengen2"])("rejects a valid invite carried by the old %s scheme", (scheme) => {
+		const uri = buildPairingUri(invite).replace(/^.*?:/, `${scheme}:`);
+		expect(() => parsePairingUri(uri)).toThrow(RemoteProtocolError);
+	});
+
 	it("rejects foreign links, old versions and malformed fields", () => {
 		expect(() => parsePairingUri("https://example.com/pair?v=2")).toThrow(RemoteProtocolError);
+		for (const target of ["session", "session//pair", "session@pair", "pair/other", "//pair"]) {
+			expect(() => parsePairingUri(buildPairingUri(invite).replace("://pair", `://${target}`))).toThrow(
+				RemoteProtocolError,
+			);
+		}
 		expect(() => parsePairingUri(buildPairingUri(invite).replace("v=2", "v=1"))).toThrow(RemoteProtocolError);
 		expect(() => parsePairingUri(buildPairingUri({ ...invite, desktopIdentityKey: "nope" }))).toThrow(
 			RemoteProtocolError,

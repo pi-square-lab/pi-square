@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type JSX } from "react";
 

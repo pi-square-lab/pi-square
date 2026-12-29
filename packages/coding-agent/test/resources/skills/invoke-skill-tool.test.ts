@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import type { Skill } from "../../../src/resources/skills/contracts.js";
 import {

@@ -10,14 +10,21 @@ export interface AgentRpcExecutable {
 
 const compileScriptPath = fileURLToPath(new URL("../../scripts/compile-standalone.mjs", import.meta.url));
 const repositoryRoot = fileURLToPath(new URL("../../../..", import.meta.url));
-const testBundleRoot = join(repositoryRoot, "node_modules", ".cache");
+const testBundleRoot = join(repositoryRoot, "apps", "cli-host", "node_modules", ".cache");
 
 export async function buildAgentRpcExecutable(): Promise<AgentRpcExecutable> {
 	await mkdir(testBundleRoot, { recursive: true });
-	const directory = await mkdtemp(join(testBundleRoot, "tengen-agent-rpc-"));
+	const directory = await mkdtemp(join(testBundleRoot, "pi-square-agent-rpc-"));
 	const path = join(directory, "agent-rpc.mjs");
 	try {
 		await runCommand(process.execPath, [compileScriptPath, "--entry", "rpc", "--outfile", path], repositoryRoot);
+		for (const name of ["text-host", "text-worker"]) {
+			await runCommand(
+				process.execPath,
+				[compileScriptPath, "--entry", name, "--outfile", join(directory, `${name}.mjs`)],
+				repositoryRoot,
+			);
+		}
 		await copyFile(join(repositoryRoot, "packages", "coding-agent", "package.json"), join(directory, "package.json"));
 		return {
 			path,

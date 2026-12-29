@@ -1,1 +1,1 @@
-export { InlineTokenChip as TokenChip } from "@tengen-agent/theme-ui/markdown/InlineTokenChip";
+export { InlineTokenChip as TokenChip } from "@pi-square-lab/theme-ui/markdown/InlineTokenChip";

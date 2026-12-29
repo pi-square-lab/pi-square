@@ -1,4 +1,4 @@
-import { SandboxGrantsBadgeView } from "@tengen-agent/theme-ui/chat";
+import { SandboxGrantsBadgeView } from "@pi-square-lab/theme-ui/chat";
 import { useSandboxGrantsBadgeModel } from "../hooks/useSandboxGrantsBadgeModel";
 
 export function SandboxGrantsBadge({ runtimeIds }: { readonly runtimeIds: readonly string[] }): JSX.Element | null {

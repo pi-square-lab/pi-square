@@ -1,5 +1,5 @@
-import type { FilePreviewContext, FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import { FilePreviewView as ThemeFilePreviewView } from "@tengen-agent/theme-ui/file-preview/FilePreviewView";
+import type { FilePreviewContext, FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import { FilePreviewView as ThemeFilePreviewView } from "@pi-square-lab/theme-ui/file-preview/FilePreviewView";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useFilePreviewKeyboardScope } from "../hooks/useFilePreviewKeyboardScope";

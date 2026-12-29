@@ -28,7 +28,7 @@ export function useViewerSnapshot(file: string | undefined) {
 			let retired = false;
 			try {
 				// 先监听再读初始记录；消息与待办必须同时来自同一份快照。
-				const dispose = await window.tengen.session.subscribeViewer(path, (snapshot) => {
+				const dispose = await window.piSquare.session.subscribeViewer(path, (snapshot) => {
 					if (signal.aborted || retired) return;
 					receivedUpdate = true;
 					if (snapshot.unavailable) {
@@ -42,7 +42,7 @@ export function useViewerSnapshot(file: string | undefined) {
 				});
 				if (signal.aborted || retired) return dispose();
 				unsubscribe = dispose;
-				const snapshot = await window.tengen.session.openViewer(path);
+				const snapshot = await window.piSquare.session.openViewer(path);
 				if (signal.aborted || receivedUpdate) return;
 				setResult({ file: path, attempt, snapshot });
 			} catch (error) {

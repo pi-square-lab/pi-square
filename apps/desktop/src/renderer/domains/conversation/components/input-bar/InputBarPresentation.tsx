@@ -1,4 +1,4 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { InputBarView } from "./InputBarView";
 import type { InputBarProps } from "./types";
 

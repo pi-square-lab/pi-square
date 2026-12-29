@@ -1,6 +1,6 @@
-import { getAgentDir } from "@tengen/coding-agent/config";
-import { builtinSubagentDefinitions } from "@tengen/coding-agent/session-extensions";
-import { isSkillVisibleOnSurface } from "@tengen-agent/capability-sdk";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { builtinSubagentDefinitions } from "@pi-square/coding-agent/session-extensions";
+import { isSkillVisibleOnSurface } from "@pi-square-lab/capability-sdk";
 import type { DesktopSubagentCatalog } from "../../preload/api-types/subagents.js";
 import {
 	createSessionMcpConfigSource,

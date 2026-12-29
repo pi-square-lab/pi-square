@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { BackgroundTasksTabPanelView, WorkflowTabPanelView } from "@tengen-agent/theme-ui/activity";
+import { BackgroundTasksTabPanelView, WorkflowTabPanelView } from "@pi-square-lab/theme-ui/activity";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

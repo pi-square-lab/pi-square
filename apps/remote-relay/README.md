@@ -1,12 +1,12 @@
-# Tengen Remote Relay
+# pi-square Remote Relay
 
-Cloudflare Worker and Durable Object implementation for relaying the Tengen remote-control protocol (v2) between one desktop and one paired phone. The relay is the cloud fallback; when both devices share a network the phone connects to the desktop's LAN server directly and the relay only holds an idle, hibernated desktop connection.
+Cloudflare Worker and Durable Object implementation for relaying the pi-square remote-control protocol (v2) between one desktop and one paired phone. The relay is the cloud fallback; when both devices share a network the phone connects to the desktop's LAN server directly and the relay only holds an idle, hibernated desktop connection.
 
 ## Security model
 
 - **One room per paired phone.** The desktop generates a pairing id, its own secret and the phone's secret. The phone receives its secret through the QR code (or a sealed `device.paired` event after a manual approval). The desktop registers the room first, offering its secret and the SHA-256 of the phone's secret; the Worker hashes the desktop secret too, so the Durable Object stores only two digests and can never present either secret.
 - **Secrets travel as WebSocket subprotocols**, never in URLs. Nothing about the offer is logged.
-- **The relay cannot read session traffic.** After each side's plaintext `hello` the room copies the two public keys (identity and ephemeral X25519) into the other side's `hello_ack` and from then on forwards only `sealed` envelopes. Encryption is end to end (`@tengen/remote-control`); a plaintext session frame after the handshake closes the socket with code 4002.
+- **The relay cannot read session traffic.** After each side's plaintext `hello` the room copies the two public keys (identity and ephemeral X25519) into the other side's `hello_ack` and from then on forwards only `sealed` envelopes. Encryption is end to end (`@pi-square/remote-control`); a plaintext session frame after the handshake closes the socket with code 4002.
 - **Re-registration is desktop-owned.** A desktop that reconnects with its own secret may replace the stored phone hash (room expiry, rotated credential); a phone can only join a room the desktop already registered.
 - A room expires after 24 hours without any socket. The desktop re-registers on its next connection.
 
@@ -15,17 +15,17 @@ Cloudflare Worker and Durable Object implementation for relaying the Tengen remo
 - `GET /health` returns `{ status, protocolVersion: 2 }`.
 - `GET /v2/relay/:pairingId/:role` upgrades the control WebSocket. `role` is `desktop` or `mobile`.
 - `GET /v2/desktop/:pairingId/:role` upgrades the independent WebRTC signaling channel. `role` is `host` or `viewer`; the pair room vouches for the credential, so the desktop must have registered the room over the control route first.
-- `GET|PUT|DELETE /v2/invite/:boxId` is the connection-code mailbox (ADR-0136). `boxId` is a SHA-256 of the code; the body is an invite sealed with the code and password, which the relay cannot open. `PUT` and `DELETE` need the desktop's `X-Tengen-Invite-Token`; an invite lasts at most 10 minutes and 10 reads.
+- `GET|PUT|DELETE /v2/invite/:boxId` is the connection-code mailbox (ADR-0136). `boxId` is a SHA-256 of the code; the body is an invite sealed with the code and password, which the relay cannot open. `PUT` and `DELETE` need the desktop's `X-pi-square-Invite-Token`; an invite lasts at most 10 minutes and 10 reads.
 
 Control clients offer:
 
 ```text
-tengen.remote.v2
-tengen.pairing.<base64url-secret>
-tengen.peer.<sha256-hex-of-phone-secret>    # desktop only
+pi-square.remote.v2
+pi-square.pairing.<base64url-secret>
+pi-square.peer.<sha256-hex-of-phone-secret>    # desktop only
 ```
 
-The Worker answers with `tengen.remote.v2`. WebRTC signaling uses `tengen.desktop.v1` plus the `tengen.pairing.*` protocol. SDP and ICE are validated and forwarded, never logged; screen pixels and input never pass through the Worker.
+The Worker answers with `pi-square.remote.v2`. WebRTC signaling uses `pi-square.desktop.v1` plus the `pi-square.pairing.*` protocol. SDP and ICE are validated and forwarded, never logged; screen pixels and input never pass through the Worker.
 
 ## Framing
 
@@ -49,6 +49,6 @@ pnpm run typecheck
 pnpm run dev
 ```
 
-`tsconfig.json` compiles `@tengen/remote-control` and `@tengen/remote-desktop` straight from their `src`, so TypeScript looks up their third-party imports from `packages/*`, where CI installs nothing. Each such runtime dependency (currently `@noble/*`) is therefore mapped back to this app's `node_modules` in `compilerOptions.paths`; add a mapping when either package gains a new one.
+`tsconfig.json` compiles `@pi-square/remote-control` and `@pi-square/remote-desktop` straight from their `src`, so TypeScript looks up their third-party imports from `packages/*`, where CI installs nothing. Each such runtime dependency (currently `@noble/*`) is therefore mapped back to this app's `node_modules` in `compilerOptions.paths`; add a mapping when either package gains a new one.
 
 `pnpm run dev` is intentionally an opt-in local Worker process; it is not started by the repository-wide development command. `pnpm run pair http://127.0.0.1:8787` prints hand-crafted v2 pairing material (URLs, subprotocols and the desktop's expected peer hash) for exercising a local relay without the desktop app.

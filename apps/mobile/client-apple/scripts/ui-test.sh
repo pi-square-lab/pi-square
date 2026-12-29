@@ -2,7 +2,7 @@
 # Builds the app once and runs the UI tests on a simulator against the interop
 # harness (the desktop's real LAN server + fake relay). Each test is a
 # brand-new phone that pairs on its own, so tests run independently. Each
-# appearance gets a fresh harness. Screenshots land in $TENGEN_UITEST_SHOTS
+# appearance gets a fresh harness. Screenshots land in $PI_SQUARE_UITEST_SHOTS
 # (default: ./build/ui-shots).
 #   scripts/ui-test.sh [--fast] [--only <tests>] ["iPhone 17 Pro"]
 #     --fast          dark appearance only, no screenshots
@@ -13,7 +13,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 project="$(cd "$here/.." && pwd)"
 appearances="dark light"
-shots="${TENGEN_UITEST_SHOTS:-$project/build/ui-shots}"
+shots="${PI_SQUARE_UITEST_SHOTS:-$project/build/ui-shots}"
 only=()
 device="iPhone 17 Pro"
 while [[ $# -gt 0 ]]; do
@@ -21,7 +21,7 @@ while [[ $# -gt 0 ]]; do
 	--fast) appearances="dark"; shots="" ;;
 	--only)
 		IFS=',' read -ra names <<<"$2"
-		for name in "${names[@]}"; do only+=("-only-testing:TengenUITests/TengenUITests/$name"); done
+		for name in "${names[@]}"; do only+=("-only-testing:PiSquareUITests/PiSquareUITests/$name"); done
 		shift
 		;;
 	*) device="$1" ;;
@@ -43,9 +43,9 @@ trap cleanup EXIT
 
 start_harness() {
 	cleanup
-	info="$(mktemp -t tengen-interop).json"
+	info="$(mktemp -t pi-square-interop).json"
 	local log="$logs/harness-$appearance.log"
-	TENGEN_INTEROP_REPIN=1 pnpm -C "$here/../../../.." exec tsx "$here/interop-desktop.ts" "$info" >"$log" 2>&1 &
+	PI_SQUARE_INTEROP_REPIN=1 pnpm -C "$here/../../../.." exec tsx "$here/interop-desktop.ts" "$info" >"$log" 2>&1 &
 	harness=$!
 	for _ in $(seq 1 100); do [[ -s "$info" ]] && return 0; sleep 0.1; done
 	echo "interop harness did not start"
@@ -56,19 +56,19 @@ start_harness() {
 udid="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; name=sys.argv[1]; print(next(d["udid"] for r in json.load(sys.stdin)["devices"].values() for d in r if d["name"]==name))' "$device")"
 xcrun simctl boot "$udid" 2>/dev/null || true
 # One build for every appearance; each run below only installs and tests.
-xcodebuild build-for-testing -project "$project/Tengen.xcodeproj" -scheme Tengen \
+xcodebuild build-for-testing -project "$project/PiSquare.xcodeproj" -scheme PiSquare \
 	-destination "id=$udid" -derivedDataPath "$derived" -quiet
 # The attach sheet lists the simulator's sample photos without a permission alert.
-xcrun simctl privacy "$udid" grant photos com.tengen.mobile
+xcrun simctl privacy "$udid" grant photos dev.pi-square.mobile
 for appearance in $appearances; do
 	start_harness
 	invite="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["invite"])' "$info")"
 	xcrun simctl ui "$udid" appearance "$appearance"
 	echo "== $appearance"
-	TEST_RUNNER_TENGEN_UITEST_INVITE="$invite" \
-	TEST_RUNNER_TENGEN_UITEST_SHOTS="$shots" \
-	TEST_RUNNER_TENGEN_UITEST_APPEARANCE="$appearance" \
-	xcodebuild test-without-building -project "$project/Tengen.xcodeproj" -scheme Tengen \
+	TEST_RUNNER_PI_SQUARE_UITEST_INVITE="$invite" \
+	TEST_RUNNER_PI_SQUARE_UITEST_SHOTS="$shots" \
+	TEST_RUNNER_PI_SQUARE_UITEST_APPEARANCE="$appearance" \
+	xcodebuild test-without-building -project "$project/PiSquare.xcodeproj" -scheme PiSquare \
 		-destination "id=$udid" -derivedDataPath "$derived" -quiet ${only[@]+"${only[@]}"}
 done
 [[ -n "$shots" ]] && echo "screenshots: $shots"

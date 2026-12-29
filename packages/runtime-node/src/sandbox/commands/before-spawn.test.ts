@@ -42,7 +42,7 @@ it.each(["darwin", "win32"])("%s 异步准备中已取消，不再申请执行�
 			: createWindowsSandboxCommandOperations(process.execPath, resolveShell);
 	const controller = new AbortController();
 	const result = operations.exec("true", fixture.root, {
-		env: { TENGEN_HOME: fixture.root, PATH: "", TENGEN_CLI_APP_PATH: "" },
+		env: { PI_SQUARE_HOME: fixture.root, PATH: "", PI_SQUARE_CLI_APP_PATH: "" },
 		signal: controller.signal,
 		onData: () => {},
 		beforeSpawn: () => {
@@ -72,12 +72,18 @@ describe.each(["linux", "darwin", "win32"] as const)("%s 沙箱启动屏障", (p
 		const controller = new AbortController();
 		const failure = new Error(decision);
 		const result = operations.exec("true", fixture.root, {
-			env: { TENGEN_HOME: fixture.root, TENGEN_ACTION_RPC_ENDPOINT_FILE: "", PATH: "", TENGEN_CLI_APP_PATH: cli },
+			env: {
+				PI_SQUARE_HOME: fixture.root,
+				PI_SQUARE_ACTION_RPC_ENDPOINT_FILE: "",
+				PATH: "",
+				PI_SQUARE_CLI_APP_PATH: cli,
+			},
 			signal: controller.signal,
 			onData: () => {},
 			beforeSpawn() {
 				const [dir] = readdirSync(fixture.root);
-				const artifact = platform === "linux" ? "tengen" : platform === "darwin" ? "profile.sb" : "bin/tengen.exe";
+				const artifact =
+					platform === "linux" ? "pi-square" : platform === "darwin" ? "profile.sb" : "bin/pi-square.exe";
 				expect(existsSync(join(fixture.root, dir, artifact))).toBe(true);
 				fixture.events.push("check");
 				if (decision === "cancel") controller.abort(failure);

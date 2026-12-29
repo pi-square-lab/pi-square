@@ -21,8 +21,8 @@
  * 5. **Invalid Signature Format**: Model validates signature format (Anthropic newer models).
  */
 
-import type { AssistantMessage } from "@tengen/ai";
-import { getModels } from "@tengen/ai";
+import type { AssistantMessage } from "@pi-square/ai";
+import { getModels } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { Agent } from "../src/index.js";
 import { hasBedrockCredentials } from "./bedrock-utils.js";

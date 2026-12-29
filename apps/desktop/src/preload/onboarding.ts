@@ -4,17 +4,17 @@ import type { HelperPermissions, OnboardingBridge, OnboardingPaneKind } from "..
 // 通道字面量刻意内联（不 import shared/onboarding-ipc.ts，避免把主进程模块拉进 preload
 // 的 Rollup chunk：多个 preload 入口共享模块会被抽成同级 chunk，而 Electron 以单文件加载 preload、
 // 无法解析它）。与 src/shared/onboarding-ipc.ts 保持一致。
-const CHECK_PERMISSIONS = "tengen:onboarding:check-permissions";
-const REQUEST_PERMISSIONS = "tengen:onboarding:request-permissions";
-const OPEN_PANE = "tengen:permissions:open-pane";
-const START_DRAG = "tengen:onboarding:start-drag";
-const CLOSE = "tengen:onboarding:close";
-const PERMISSIONS_UPDATED = "tengen:onboarding:permissions-updated";
-const DRAG_ERROR = "tengen:onboarding:drag-error";
+const CHECK_PERMISSIONS = "pi-square:onboarding:check-permissions";
+const REQUEST_PERMISSIONS = "pi-square:onboarding:request-permissions";
+const OPEN_PANE = "pi-square:permissions:open-pane";
+const START_DRAG = "pi-square:onboarding:start-drag";
+const CLOSE = "pi-square:onboarding:close";
+const PERMISSIONS_UPDATED = "pi-square:onboarding:permissions-updated";
+const DRAG_ERROR = "pi-square:onboarding:drag-error";
 
 // i18n 通道字面量（与 src/main/ipc/i18n.ts 一致）。
-const I18N_GET_INITIAL = "tengen:i18n:get-initial-language";
-const I18N_LANGUAGE_CHANGED = "tengen:i18n:language-changed";
+const I18N_GET_INITIAL = "pi-square:i18n:get-initial-language";
+const I18N_LANGUAGE_CHANGED = "pi-square:i18n:language-changed";
 
 // preload 求值期同步取主进程当前语言，供引导窗 i18n 首帧前读取。
 // get-initial 返回 { preference, language }；引导窗只需要解析后的 language。
@@ -79,4 +79,4 @@ const api: OnboardingBridge = {
 	},
 };
 
-contextBridge.exposeInMainWorld("tengenOnboarding", api);
+contextBridge.exposeInMainWorld("piSquareOnboarding", api);

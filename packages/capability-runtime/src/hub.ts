@@ -5,7 +5,7 @@ import {
 	type CapabilityExecutionContext,
 	type CapabilityId,
 	type CapabilityToken,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { CapabilityRegistry } from "./registry.js";
 
 export class CapabilityHub {

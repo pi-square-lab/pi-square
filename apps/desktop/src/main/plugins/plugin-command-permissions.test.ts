@@ -11,6 +11,7 @@ const pluginState = vi.hoisted(() => ({
 	grantedPermissions: ["agent.command.run", "agent.command.spawn"],
 	gitBlocked: false,
 	systemGit: false,
+	launched: [] as string[],
 }));
 
 vi.mock("electron", () => ({ webContents: { getAllWebContents: () => [] } }));
@@ -21,7 +22,8 @@ vi.mock("./command-launcher.js", async () => {
 	const { EventEmitter } = await import("node:events");
 	const { PassThrough } = await import("node:stream");
 	return {
-		spawnCrossPlatformCommand: vi.fn(() => {
+		spawnCrossPlatformCommand: vi.fn((file: string) => {
+			pluginState.launched.push(file);
 			const child = new EventEmitter() as EventEmitterType & {
 				pid: number;
 				stdout: PassThroughType;
@@ -49,13 +51,13 @@ vi.mock("../runtimes/manager.js", () => ({
 }));
 vi.mock("../ssh/git-ssh-operation.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../ssh/git-ssh-operation.js")>()),
-	prepareGitSshOperation: async () => ({ env: { GIT_SSH: "tengen-ssh-test" }, finish: () => undefined }),
+	prepareGitSshOperation: async () => ({ env: { GIT_SSH: "pi-square-ssh-test" }, finish: () => undefined }),
 }));
 vi.mock("./plugin-catalog.js", () => ({
 	listPlugins: () => [
 		{
 			id: pluginState.systemGit ? "git" : "command-test",
-			source: pluginState.systemGit ? "system" : "local",
+			source: pluginState.trustLevel === "official" ? "system" : "archive",
 			enabled: true,
 			trustLevel: pluginState.trustLevel,
 			permissions: ["agent.command.run", "agent.command.spawn"],
@@ -68,16 +70,25 @@ vi.mock("./plugin-catalog.js", () => ({
 
 describe("plugin command permissions", () => {
 	beforeEach(() => {
-		pluginState.trustLevel = "local";
+		pluginState.trustLevel = "official";
 		pluginState.grantedPermissions = ["agent.command.run", "agent.command.spawn"];
 		pluginState.gitBlocked = false;
 		pluginState.systemGit = false;
+		pluginState.launched = [];
 		vi.mocked(spawnCrossPlatformCommand).mockClear();
 	});
 
-	it.each(["local", "community"] as const)("allows %s plugins with explicit grants", async (trustLevel) => {
-		pluginState.trustLevel = trustLevel;
+	it.each(["local", "community"] as const)(
+		"rejects stale %s grants before launching any command",
+		async (trustLevel) => {
+			pluginState.trustLevel = trustLevel;
+			await expect(runPluginCommand("command-test", "node", [], undefined)).rejects.toThrow(/bundled/);
+			await expect(spawnPluginCommand("command-test", "node", [], undefined)).rejects.toThrow(/bundled/);
+			expect(pluginState.launched).toEqual([]);
+		},
+	);
 
+	it("runs and spawns declared commands for a bundled plugin", async () => {
 		await expect(runPluginCommand("command-test", "node", [], undefined)).resolves.toMatchObject({ exitCode: 0 });
 		await expect(spawnPluginCommand("command-test", "node", [], undefined)).resolves.toMatchObject({ pid: 42 });
 	});
@@ -109,7 +120,7 @@ describe("plugin command permissions", () => {
 		await runPluginCommand("git", "git", ["fetch", "--all"], { cwd: process.cwd() }, owner);
 		await runPluginCommand("git", "git", ["status"], { cwd: process.cwd() }, owner);
 		const [network, local] = vi.mocked(spawnCrossPlatformCommand).mock.calls;
-		expect(network[2].env?.GIT_SSH).toBe("tengen-ssh-test");
+		expect(network[2].env?.GIT_SSH).toBe("pi-square-ssh-test");
 		expect(local[2].env?.GIT_SSH).toBeUndefined();
 	});
 

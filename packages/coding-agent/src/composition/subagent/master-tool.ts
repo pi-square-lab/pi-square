@@ -1,8 +1,8 @@
+import type { RuntimeToolDefinition, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { SubagentCoordinator } from "@pi-square/runtime-subagents";
+import { ToolCallDescriptionSchema } from "@pi-square/runtime-tools/coding";
 import { type Static, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { SubagentCoordinator } from "@tengen/runtime-subagents";
-import { ToolCallDescriptionSchema } from "@tengen/runtime-tools/coding";
 import type { CodingAgentSubagentSnapshot, CodingAgentWorkflowDispatchRequest } from "../../runtime-contracts/index.js";
 import { CODING_AGENT_MODEL_TOOL_ORDER } from "../../tool-policy/model-tool-order.js";
 import type { CodingAgentSubagentProfile } from "../contracts/index.js";

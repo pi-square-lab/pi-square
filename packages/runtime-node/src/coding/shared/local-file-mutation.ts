@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { type BigIntStats, constants } from "node:fs";
 import { access, link, lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import { isPathInsideRoot } from "../../sandbox/sandbox-permissions.js";
 import type { EditOperations } from "../tools/edit/edit-contracts.js";
 import type { NodeFileReadSession, NodePreparedRead } from "../tools/read/file-read-session.js";
@@ -113,7 +113,7 @@ async function publish(
 	const key = process.platform === "win32" ? target.toLowerCase() : target;
 	if (pending.has(key)) conflict();
 	pending.add(key);
-	const temporary = join(dirname(target), `.tengen-${randomUUID()}.tmp`);
+	const temporary = join(dirname(target), `.pi-square-${randomUUID()}.tmp`);
 	let staged: BigIntStats | undefined;
 	let published = false;
 	try {

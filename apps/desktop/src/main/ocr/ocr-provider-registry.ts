@@ -1,4 +1,4 @@
-import type { OcrProviderDescriptor, OcrProviderInput, OcrRequest, OcrResult } from "@tengen-agent/capability-sdk";
+import type { OcrProviderDescriptor, OcrProviderInput, OcrRequest, OcrResult } from "@pi-square-lab/capability-sdk";
 
 export interface OcrProviderContext {
 	readonly signal: AbortSignal;

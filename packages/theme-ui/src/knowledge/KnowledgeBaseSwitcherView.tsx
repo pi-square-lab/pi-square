@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { Button, Popover, PopoverContent, PopoverTrigger, cn } from "@tengen-agent/ui";
+import { Button, Popover, PopoverContent, PopoverTrigger, cn } from "@pi-square-lab/ui";
 
 export interface KnowledgeBaseSwitcherItemView {
 	readonly id: string;

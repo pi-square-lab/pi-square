@@ -9,9 +9,9 @@ import {
 	type TeamSessionDocument,
 	type TeamWorkItem,
 	teamMemberResultMessageId,
-} from "@tengen/agent-team";
-import type { AssistantMessage } from "@tengen/ai";
-import type { ConversationDocument, RuntimeHost } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { ConversationDocument, RuntimeHost } from "@pi-square/runtime-core";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { isTeamAttemptFinalResult } from "./team-member-result.js";
 import { publicAssistantMessage } from "./team-public-message.js";

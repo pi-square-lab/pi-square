@@ -18,13 +18,13 @@ import { dependencyGraph, scheduleRelease } from "./npm-scheduler.mjs";
 const read = (path) => readFileSync(path, "utf8");
 const ids = ["capability-sdk", "ui", "theme-sdk", "plugin-sdk", "theme-ui", "plugin-vite", "plugin-cli", "cli"];
 const workflow = parse(read(".github/workflows/npm-release.yml"));
-const cli = { name: "@tengen-agent/cli", version: "0.1.1", integrity: "sha512-YWJj" };
+const cli = { name: "@pi-square-lab/cli", version: "0.1.1", integrity: "sha512-YWJj" };
 const github = {
 	GITHUB_ACTIONS: "true",
-	GITHUB_REPOSITORY: "tengen-agent/tengen",
+	GITHUB_REPOSITORY: "pi-square-lab/pi-square",
 	GITHUB_REF: "refs/heads/main",
 	GITHUB_EVENT_NAME: "workflow_dispatch",
-	GITHUB_WORKFLOW_REF: "tengen-agent/tengen/.github/workflows/npm-release.yml@refs/heads/main",
+	GITHUB_WORKFLOW_REF: "pi-square-lab/pi-square/.github/workflows/npm-release.yml@refs/heads/main",
 	ACTIONS_ID_TOKEN_REQUEST_URL: "https://example.invalid",
 	ACTIONS_ID_TOKEN_REQUEST_TOKEN: "fixture",
 };
@@ -36,9 +36,9 @@ describe("npm 正式发布", () => {
 			const pkg = JSON.parse(read(`${packages[id]}/package.json`));
 			expect(selectPackages(id)).toEqual([id]);
 			if (id === "cli") expect(pkg.private).toBe(true);
-			else expect(pkg.name).toBe(`@tengen-agent/${id}`);
+			else expect(pkg.name).toBe(`@pi-square-lab/${id}`);
 		}
-		for (const input of ["../ai", "constructor", "@tengen/cli-host", "all; exit 1"])
+		for (const input of ["../ai", "constructor", "@pi-square/cli-host", "all; exit 1"])
 			expect(() => selectPackages(input)).toThrow(/未授权/);
 	});
 
@@ -107,7 +107,7 @@ describe("npm 正式发布", () => {
 
 	it("验证 npm SLSA 指向同一内容、提交、仓库与工作流", () => {
 		const source = {
-			repository: "https://github.com/tengen-agent/tengen",
+			repository: "https://github.com/pi-square-lab/pi-square",
 			ref: "refs/heads/main",
 			path: ".github/workflows/npm-release.yml",
 		};
@@ -164,7 +164,7 @@ describe("npm 正式发布", () => {
 });
 
 describe("有依赖的 npm 调度", () => {
-	const pkg = (id) => "@tengen-agent/" + id;
+	const pkg = (id) => "@pi-square-lab/" + id;
 	const items = [...ids].reverse().map((id) => ({ name: pkg(id), version: "0.1.1" }));
 	const manifests = new Map(ids.map((id) => [pkg(id), JSON.parse(read(packages[id] + "/package.json"))]));
 	const graph = dependencyGraph(manifests);

@@ -1,4 +1,6 @@
 import { useScheduledTasks } from "@domains/scheduler/hooks/useScheduledTasks";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
+import type { ProjectDetailPageViewProps } from "@pi-square-lab/theme-ui/project";
 import { resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import { isMac } from "@shared/lib/platform";
 import { pathBasename } from "@shared/lib/utils";
@@ -22,8 +24,6 @@ import {
 	sessionsMapAtom,
 } from "@shared/store/atoms";
 import { useNavigate, useParams } from "@tanstack/react-router";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
-import type { ProjectDetailPageViewProps } from "@tengen-agent/theme-ui/project";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -81,7 +81,7 @@ export function useProjectInstruction(cwd: string) {
 		setSaveStatus("idle");
 		saveRequest.current++;
 		setLoading(true);
-		void window.tengen.fs
+		void window.piSquare.fs
 			.readFile(filePath)
 			.then(
 				(result) => {
@@ -109,7 +109,7 @@ export function useProjectInstruction(cwd: string) {
 		const request = ++saveRequest.current;
 		setSaveStatus("saving");
 		try {
-			await window.tengen.fs.writeFile(filePath, content);
+			await window.piSquare.fs.writeFile(filePath, content);
 			if (request !== saveRequest.current) return;
 			setOriginal(content);
 			setSaveStatus("saved");
@@ -132,7 +132,7 @@ function useCreatedAt(cwd: string) {
 	const [createdAt, setCreatedAt] = useState<number | null>(null);
 
 	useEffect(() => {
-		void window.tengen.fs.stat(cwd).then((result) => {
+		void window.piSquare.fs.stat(cwd).then((result) => {
 			if (result) setCreatedAt(result.createdAt);
 		});
 	}, [cwd]);
@@ -261,7 +261,7 @@ export function useProjectDetailPageModel(
 			confirmLabel: t("exportDialog.confirm"),
 			variant: "default",
 			onConfirm: async () => {
-				const result = await window.tengen.project.export(decodedCwd);
+				const result = await window.piSquare.project.export(decodedCwd);
 				if (result && "error" in result) {
 					setConfirm({
 						title: t("exportDialog.failedTitle"),
@@ -377,7 +377,7 @@ export function useProjectDetailPageModel(
 			void save();
 		},
 		onShowInFolder: () => {
-			void window.tengen.shell.showInFolder(decodedCwd);
+			void window.piSquare.shell.showInFolder(decodedCwd);
 		},
 		onToggleActivity: () => setActivityOpen((o) => !o),
 	};

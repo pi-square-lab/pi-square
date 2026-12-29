@@ -1,40 +1,41 @@
-import { describe, expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { resolveReleasePageUrl, resolveUpdaterMode } from "./updater-build-config.js";
 
-describe("resolveUpdaterMode", () => {
-	it("selects manual updates for a packaged ad-hoc Mac even if the engine would be active", () => {
-		expect(
-			resolveUpdaterMode({
-				isPackaged: true,
-				platform: "darwin",
-				macSigningMode: "adhoc",
-				isUpdaterActive: () => true,
-			}),
-		).toBe("manual");
-	});
+vi.mock("electron", () => ({ app: { isPackaged: true, getVersion: () => "0.1.14" } }));
+vi.mock("./i18n/index.js", () => ({ mainT: (key: string) => key }));
 
-	it.each([
-		["win32", true, "adhoc", true, "in-app"],
-		["darwin", true, undefined, true, "in-app"],
-		["linux", true, undefined, false, "external"],
-		["darwin", false, "adhoc", true, "development"],
-	] as const)("keeps the existing %s updater behavior", (platform, isPackaged, macSigningMode, active, expected) => {
-		expect(resolveUpdaterMode({ isPackaged, platform, macSigningMode, isUpdaterActive: () => active })).toBe(
-			expected,
-		);
-	});
+it.each(["win32", "darwin", "linux"] as const)("does not probe an untrusted %s updater", (platform) => {
+	const isUpdaterActive = (): never => {
+		throw new Error("Unexpected updater probe");
+	};
+	expect(
+		resolveUpdaterMode({
+			isPackaged: true,
+			platform,
+			macSigningMode: "adhoc",
+			hasUpdateSource: true,
+			isUpdaterActive,
+		}),
+	).toBe("external");
+	expect(resolveUpdaterMode({ isPackaged: false, platform })).toBe("development");
+	expect(resolveReleasePageUrl()).toBeUndefined();
+	expect(resolveReleasePageUrl("example", "desktop")).toBeUndefined();
 });
 
-describe("resolveReleasePageUrl", () => {
-	it("uses the selected GitHub owner and repo, trimming both as the build feed does", () => {
-		expect(resolveReleasePageUrl(" example-org ", " my.tengen_client ")).toBe(
-			"https://github.com/example-org/my.tengen_client/releases",
-		);
-	});
-
-	it("retains the official default and rejects invalid GitHub path segments", () => {
-		const official = "https://github.com/tengen-agent/tengen/releases";
-		expect(resolveReleasePageUrl()).toBe(official);
-		expect(resolveReleasePageUrl("example/..", "..")).toBe(official);
-	});
+it("keeps QA packages disconnected even with an explicit E2E feed and install request", async () => {
+	vi.stubEnv("PI_SQUARE_E2E", "1");
+	vi.stubEnv("PI_SQUARE_E2E_UPDATE_URL", "https://example.invalid");
+	try {
+		const { updaterService, runUpgradeE2e } = await import("./updater.js");
+		await updaterService.onAppReady();
+		await updaterService.syncInBackground();
+		const idle = { currentVersion: "0.1.14", phase: "idle", externallyManaged: true };
+		expect(await updaterService.check()).toEqual(idle);
+		expect(await updaterService.startDownload()).toEqual(idle);
+		await updaterService.install();
+		expect(updaterService.getState()).toEqual(idle);
+		await expect(runUpgradeE2e()).rejects.toThrow(/not authorized/);
+	} finally {
+		vi.unstubAllEnvs();
+	}
 });

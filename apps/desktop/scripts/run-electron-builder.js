@@ -1,3 +1,5 @@
+import { resolveMacSigningConfig } from "./mac-signing-config.mjs";
+import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +9,7 @@ import { LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
 import { resolveMacReleaseTargets } from "./mac-packaging-contract.mjs";
 import { WINDOWS_RELEASE_TARGETS } from "./windows-packaging-contract.mjs";
 
-const buildStageDir = join(tmpdir(), "tengen-desktop-build");
+const buildStageDir = join(tmpdir(), "pi-square-desktop-build");
 const builderConfigPath = join(buildStageDir, "electron-builder.json");
 const runtimeCoreLinuxSandboxDir = join(import.meta.dirname, "..", "..", "..", "packages", "runtime-core", "sandbox", "linux");
 const buildInnoInstallerPath = join(import.meta.dirname, "build-inno-installer.mjs");
@@ -140,37 +142,27 @@ function assertLinuxSandboxBinaries(archs) {
 }
 
 export function resolveElectronBuilderPublishMode(explicitMode) {
-	const publishModes = new Set(["always", "never", "onTag", "onTagOrDraft"]);
-	const publishMode = explicitMode ?? "never";
-	if (!publishModes.has(publishMode)) {
-		throw new Error(`Unsupported electron-builder publish mode: ${publishMode}`);
-	}
-	return publishMode;
+	if (explicitMode !== undefined && explicitMode !== "never") throw new Error("pi-square publishing is not authorized");
+	return "never";
 }
 
-export function resolveElectronBuilderArtifactOptions({ config, platform, archs, targets, publish }) {
-	// Use the staged identity, including when prepare-pack loaded it from a build .env file.
-	const macAdhoc = config.mac?.identity === "-";
-	const selectedTargets = targets.length > 0 ? targets : resolveDefaultTargets(platform, macAdhoc);
-	const publishMode = resolveElectronBuilderPublishMode(publish);
-	if (macAdhoc) {
-		if (platform !== "mac" || archs.length !== 1 || !["arm64", "x64"].includes(archs[0])) {
-			throw new Error("macOS ad-hoc packaging requires a single arm64 or x64 Mac target.");
-		}
-		if (selectedTargets.length !== 1 || selectedTargets[0] !== "dmg" || publishMode !== "never") {
-			throw new Error("macOS ad-hoc packaging only supports the dmg target with --publish=never.");
-		}
-		if (config.publish !== null || config.dmg?.writeUpdateInfo !== false) {
-			throw new Error("macOS ad-hoc packaging requires disabled update metadata in the staged config.");
-		}
+export function resolveElectronBuilderArtifactOptions({ config, platform, targets, publish }) {
+	if (config.appId !== "dev.pi-square.desktop" || config.productName !== "pi-square" || config.executableName !== "pi-square" ||
+		config.publish !== null || config.mac?.identity !== null || config.mac.notarize !== false || config.dmg?.writeUpdateInfo !== false ||
+		config.win?.signtoolOptions || config.win?.azureSignOptions || config.win?.sign || config.win?.publish || config.mac.publish || config.linux?.publish ||
+		config.forceCodeSigning || config.afterSign || targets.some((target) => target.startsWith("-"))) {
+		throw new Error("Expected unsigned pi-square QA staging without publishing");
 	}
-	return { targets: selectedTargets, publishMode };
+	return { targets: targets.length > 0 ? targets : resolveDefaultTargets(platform), publishMode: resolveElectronBuilderPublishMode(publish) };
 }
 
 // 暂存目录是已裁剪的实体依赖树，不是 pnpm 工作区。继承调用者标记会让
 // electron-builder 反查工作区，重新带入其他架构的原生库。
 export function stagedBuilderEnvironment(parent) {
-	const env = { ...parent };
+	resolveMacSigningConfig(parent);
+	resolveUpdatePublishConfig(parent);
+	const env = { ...parent, CSC_IDENTITY_AUTO_DISCOVERY: "false" };
+	for (const key of Object.keys(env)) if (/^TENGEN2?_|^(?:GH_TOKEN|GITHUB_TOKEN|GITLAB_TOKEN|KEY_PASSWORD)$/i.test(key)) delete env[key];
 	delete env.npm_config_user_agent;
 	delete env.npm_execpath;
 	return env;
@@ -191,9 +183,6 @@ function main() {
 	}
 
 	const config = JSON.parse(readFileSync(builderConfigPath, "utf8"));
-	if (process.env.TENGEN_MAC_SIGNING_MODE?.trim() === "adhoc" && config.mac?.identity !== "-") {
-		throw new Error("The staged config is not set up for macOS ad-hoc signing. Run prepare:desktop-pack again.");
-	}
 	const { targets, publishMode } = resolveElectronBuilderArtifactOptions({ ...cliOptions, config, platform, archs });
 	const { targets: electronBuilderTargets, usesInno } = resolveElectronBuilderTargets(platform, targets);
 	if (usesInno && process.platform !== "win32") {

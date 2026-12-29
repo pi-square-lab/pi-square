@@ -13,14 +13,14 @@ const storageMocks = vi.hoisted(() => ({
 vi.mock("../plugins/plugin-storage-service.js", () => storageMocks);
 
 const ownerId = "media-consumer";
-const artifactRoot = join(tmpdir(), "tengen-artifacts", String(process.pid));
+const artifactRoot = join(tmpdir(), "pi-square-artifacts", String(process.pid));
 
 describe("MediaArtifactStore", () => {
 	let testRoot: string;
 	const stores: MediaArtifactStore[] = [];
 
 	beforeEach(async () => {
-		testRoot = await mkdtemp(join(tmpdir(), "tengen-media-artifact-test-"));
+		testRoot = await mkdtemp(join(tmpdir(), "pi-square-media-artifact-test-"));
 		allowProjectRoot(testRoot);
 		storageMocks.getPluginBlobFile.mockReset();
 	});

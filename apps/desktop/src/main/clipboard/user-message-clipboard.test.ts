@@ -53,8 +53,8 @@ describe("user message clipboard", () => {
 			"data:image/png;base64,second",
 		]);
 
-		expect(html).toContain('data-tengen-user-message="1"');
-		expect(html.match(/data-tengen-clipboard-image/g)).toHaveLength(2);
+		expect(html).toContain('data-pi-square-user-message="1"');
+		expect(html.match(/data-pi-square-clipboard-image/g)).toHaveLength(2);
 		expect(html).toContain("&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt;");
 		expect(html).not.toContain("<script>");
 	});
@@ -130,10 +130,10 @@ describe("user message clipboard", () => {
 		expect(write.mock.calls[0][0][0].data["text/html"]).toContain("data:image/png;base64,normalized");
 	});
 
-	it("reads only marked Tengen rich messages from the same clipboard item", async () => {
+	it("reads only marked pi-square rich messages from the same clipboard item", async () => {
 		await expect(readUserMessageClipboard({ read: async () => [] })).resolves.toBeNull();
 		await expect(readUserMessageClipboard(richClipboard("<p>ordinary</p>", "ordinary"))).resolves.toBeNull();
-		const html = '<div data-tengen-user-message="1"></div>';
+		const html = '<div data-pi-square-user-message="1"></div>';
 		await expect(readUserMessageClipboard(richClipboard(html, "hello"))).resolves.toEqual({ text: "hello", html });
 	});
 
@@ -143,7 +143,7 @@ describe("user message clipboard", () => {
 		]);
 		const result = await pasteUserMessageClipboard("session-1", {
 			clipboard: richClipboard(
-				'<div data-tengen-user-message="1"><img data-tengen-clipboard-image src="data:image/png;base64,AQID"></div>',
+				'<div data-pi-square-user-message="1"><img data-pi-square-clipboard-image src="data:image/png;base64,AQID"></div>',
 				"before @C:/old/copied.png after",
 			),
 			persistImages,

@@ -24,7 +24,7 @@ const FETCHED = [
 
 function mockModelsApi(overrides: { fetchProviderModels?: unknown; probe?: unknown } = {}): { set: ReturnType<typeof vi.fn> } {
 	const set = vi.fn(async () => undefined);
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		models: {
 			set,
 			fetchProviderModels: overrides.fetchProviderModels ?? vi.fn(async () => ({ models: FETCHED })),
@@ -164,14 +164,14 @@ describe("useModelsSettingsModel clear provider models", () => {
 		act(() => result.current.onClearProviderModels("empty"));
 
 		// 没有模型可清时不应发起保存。
-		expect(window.tengen.models.set).not.toHaveBeenCalled();
+		expect(window.piSquare.models.set).not.toHaveBeenCalled();
 	});
 });
 
 describe("useModelsSettingsModel form sanitization and diagnostics", () => {
 	it("strips empty reasoning levels and drops stale defaultReasoningLevel when saving a model", async () => {
 		let persisted: unknown;
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			models: {
 				set: async (next: unknown) => {
 					persisted = next;
@@ -220,7 +220,7 @@ describe("useModelsSettingsModel form sanitization and diagnostics", () => {
 
 	it("omits reasoningLevels when all entries are blank", async () => {
 		let persisted: unknown;
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			models: {
 				set: async (next: unknown) => {
 					persisted = next;
@@ -265,7 +265,7 @@ describe("useModelsSettingsModel form sanitization and diagnostics", () => {
 			enabledProviderCount: 1,
 			issues: [{ scope: "provider" as const, provider: "local", message: "models/0/contextWindow: Expected number" }],
 		};
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			models: {
 				set: async () => {
 					snapshot = {

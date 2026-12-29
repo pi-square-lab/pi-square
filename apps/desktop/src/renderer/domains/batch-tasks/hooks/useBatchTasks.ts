@@ -22,7 +22,7 @@ export function useBatchTasks() {
 	const { refreshProjects: refreshConfigProjects } = useProjectActions();
 
 	const refreshProjects = useCallback(async () => {
-		const loadedProjects = await window.tengen.batchTasks.getProjects();
+		const loadedProjects = await window.piSquare.batchTasks.getProjects();
 		setProjects(loadedProjects);
 	}, [setProjects]);
 
@@ -39,7 +39,7 @@ export function useBatchTasks() {
 			timeoutMinutes?: number;
 			skill?: SelectedSkill;
 		}) => {
-			const project = await window.tengen.batchTasks.createProject(data);
+			const project = await window.piSquare.batchTasks.createProject(data);
 			setProjects((prev) => [...prev, project]);
 			await refreshConfigProjects();
 			return project;
@@ -63,7 +63,7 @@ export function useBatchTasks() {
 				skill?: SelectedSkill | null;
 			},
 		) => {
-			await window.tengen.batchTasks.updateProject(projectId, data);
+			await window.piSquare.batchTasks.updateProject(projectId, data);
 			setProjects((prev) =>
 				prev.map((p) => {
 					if (p.id !== projectId) return p;
@@ -106,7 +106,7 @@ export function useBatchTasks() {
 			if (project?.tasks.some((task) => task.status === "running")) {
 				throw new Error(t("error.stopFirst"));
 			}
-			await window.tengen.batchTasks.deleteProject(projectId);
+			await window.piSquare.batchTasks.deleteProject(projectId);
 			setProjects((prev) => prev.filter((p) => p.id !== projectId));
 			await refreshConfigProjects();
 		},
@@ -129,28 +129,28 @@ export function useBatchTasks() {
 	);
 
 	const runTask = useCallback(async (projectId: string, taskId: string) => {
-		await window.tengen.batchTasks.runTask(projectId, taskId);
+		await window.piSquare.batchTasks.runTask(projectId, taskId);
 	}, []);
 
 	const retryTask = useCallback(async (projectId: string, taskId: string) => {
-		await window.tengen.batchTasks.retryTask(projectId, taskId);
+		await window.piSquare.batchTasks.retryTask(projectId, taskId);
 	}, []);
 
 	const stopTask = useCallback(async (projectId: string, taskId: string) => {
-		await window.tengen.batchTasks.stopTask(projectId, taskId);
+		await window.piSquare.batchTasks.stopTask(projectId, taskId);
 	}, []);
 
 	const resumeTask = useCallback(async (projectId: string, taskId: string) => {
-		await window.tengen.batchTasks.resumeTask(projectId, taskId);
+		await window.piSquare.batchTasks.resumeTask(projectId, taskId);
 	}, []);
 
 	const resumeTaskWithText = useCallback(async (projectId: string, taskId: string, text: string) => {
-		await window.tengen.batchTasks.resumeTaskWithText(projectId, taskId, text);
+		await window.piSquare.batchTasks.resumeTaskWithText(projectId, taskId, text);
 	}, []);
 
 	const deleteTask = useCallback(
 		async (projectId: string, taskId: string) => {
-			await window.tengen.batchTasks.deleteTask(projectId, taskId);
+			await window.piSquare.batchTasks.deleteTask(projectId, taskId);
 			setProjects((prev) =>
 				prev.map((p) =>
 					p.id === projectId ? { ...p, tasks: p.tasks.filter((t) => t.id !== taskId), updatedAt: Date.now() } : p,
@@ -162,38 +162,38 @@ export function useBatchTasks() {
 
 	const batchDelete = useCallback(
 		async (projectId: string) => {
-			await window.tengen.batchTasks.batchDelete(projectId);
+			await window.piSquare.batchTasks.batchDelete(projectId);
 			await refreshProjects();
 		},
 		[refreshProjects],
 	);
 
 	const deleteSession = useCallback(async (sessionPath: string) => {
-		await window.tengen.batchTasks.deleteSession(sessionPath);
+		await window.piSquare.batchTasks.deleteSession(sessionPath);
 	}, []);
 
 	const batchStart = useCallback(async (projectId: string) => {
-		await window.tengen.batchTasks.batchStart(projectId);
+		await window.piSquare.batchTasks.batchStart(projectId);
 	}, []);
 
 	const batchStop = useCallback(async (projectId: string) => {
-		await window.tengen.batchTasks.batchStop(projectId);
+		await window.piSquare.batchTasks.batchStop(projectId);
 	}, []);
 
 	const batchReset = useCallback(
 		async (projectId: string) => {
-			await window.tengen.batchTasks.batchReset(projectId);
+			await window.piSquare.batchTasks.batchReset(projectId);
 			await refreshProjects();
 		},
 		[refreshProjects],
 	);
 
 	const batchResetFailed = useCallback(async (projectId: string, taskIds: string[]) => {
-		await window.tengen.batchTasks.batchResetFailed(projectId, taskIds);
+		await window.piSquare.batchTasks.batchResetFailed(projectId, taskIds);
 	}, []);
 
 	useEffect(() => {
-		const unsubscribe = window.tengen.batchTasks.onTaskEvent((event) => {
+		const unsubscribe = window.piSquare.batchTasks.onTaskEvent((event) => {
 			console.log(`[BatchTaskRenderer] Event received: ${event.type}`, event);
 
 			// 维护后端调度器排队中的 taskId 集合

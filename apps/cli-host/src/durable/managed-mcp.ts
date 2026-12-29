@@ -1,4 +1,4 @@
-import { isMcpToolCallResult, preserveMcpToolResult } from "@tengen/runtime-mcp";
+import { isMcpToolCallResult, preserveMcpToolResult } from "@pi-square/runtime-mcp";
 import {
 	createDurableApprovalGate,
 	createOperationHost,
@@ -6,8 +6,8 @@ import {
 	type DurableProcessScope,
 	type HostConnection,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
-import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { isDurableFamilyReserved } from "@pi-square/runtime-pi-durable";
 import { declareMcp, type McpGrant, mcpInput, withMcpCatalog } from "./mcp-binding.js";
 import type { textScope } from "./text-binding.js";
 

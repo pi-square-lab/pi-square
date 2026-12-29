@@ -31,7 +31,7 @@ function json(value: unknown): string {
 	return `${JSON.stringify(value, null, "\t")}\n`;
 }
 
-/** Single-color placeholder; Tengen tints or plates it to fit the theme. Replace it with your own. */
+/** Single-color placeholder; pi-square tints or plates it to fit the theme. Replace it with your own. */
 const TEMPLATE_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M17.5 3v7M14 6.5h7"/></svg>
 `;
 
@@ -71,22 +71,22 @@ export function initPluginProject(input: InitPluginInput): InitPluginResult {
 			engines: { node: "24.24.0" },
 			type: "module",
 			scripts: {
-				dev: "tengen-plugin dev",
+				dev: "pi-square-plugin dev",
 				build: "vp build",
 				check: "tsc --noEmit",
-				pack: "tengen-plugin pack",
-				validate: "tengen-plugin validate",
-				docs: "tengen-plugin-cli docs",
-				// 一条命令走完「构建 → 打包 → 装进正在运行的 Tengen」。
-				"install:tengen": "vp build && tengen-plugin pack && tengen-plugin-cli add .",
+				pack: "pi-square-plugin pack",
+				validate: "pi-square-plugin validate",
+				docs: "pi-square-plugin-cli docs",
+				// 一条命令走完「构建 → 打包 → 装进正在运行的 pi-square」。
+				"install:pi-square": "vp build && pi-square-plugin pack && pi-square-plugin-cli add .",
 			},
 			devDependencies: {
 				"@tailwindcss/vite": "^4.1.12",
 				"@types/react": "^19.3.3",
 				"@types/react-dom": "^19.3.0",
-				"@tengen-agent/plugin-cli": "^0.1.1",
-				"@tengen-agent/plugin-sdk": input.sdkRange ?? DEFAULT_SDK_RANGE,
-				"@tengen-agent/plugin-vite": input.viteRange ?? DEFAULT_VITE_RANGE,
+				"@pi-square-lab/plugin-cli": "^0.1.1",
+				"@pi-square-lab/plugin-sdk": input.sdkRange ?? DEFAULT_SDK_RANGE,
+				"@pi-square-lab/plugin-vite": input.viteRange ?? DEFAULT_VITE_RANGE,
 				react: "19.3.1",
 				"react-dom": "19.3.1",
 				tailwindcss: "^4.1.12",
@@ -112,13 +112,13 @@ export function initPluginProject(input: InitPluginInput): InitPluginResult {
 			include: ["src/**/*.ts", "src/**/*.tsx"],
 		}),
 		"vite.config.ts": `import tailwindcss from "@tailwindcss/vite";
-import { tengenPluginFederation } from "@tengen-agent/plugin-vite";
+import { piSquarePluginFederation } from "@pi-square-lab/plugin-vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		tengenPluginFederation({
+		piSquarePluginFederation({
 			name: "${remote}",
 			entry: "./src/index.tsx",
 		}),
@@ -126,13 +126,13 @@ export default defineConfig({
 	oxc: { jsx: { runtime: "automatic", importSource: "react" } },
 });
 `,
-		"src/index.tsx": `import { definePlugin } from "@tengen-agent/plugin-sdk";
+		"src/index.tsx": `import { definePlugin } from "@pi-square-lab/plugin-sdk";
 // Tailwind pipeline only — business CSS here would leak into the host page.
 import "./style.css";
 
 export default definePlugin({
 	activate(ctx) {
-		// Read the manual before adding contributions: npx tengen-plugin-cli docs
+		// Read the manual before adding contributions: npx pi-square-plugin-cli docs
 		void ctx;
 	},
 });
@@ -189,7 +189,7 @@ export function refreshAgentsGuide(targetDir: string, options: RefreshGuideOptio
 	const root = resolve(targetDir);
 	const file = join(root, "AGENTS.md");
 	const manifestPath = join(root, "plugin.json");
-	const hubManifestPath = join(root, ".tengen", "marketplace.json");
+	const hubManifestPath = join(root, ".pi-square", "marketplace.json");
 
 	let kind: "plugin" | "hub";
 	let content: string;
@@ -225,7 +225,7 @@ function assertSafeToOverwrite(file: string, force: boolean): void {
 	if (force || !existsSync(file)) return;
 	if (readAgentsGuideRevision(readFileSync(file, "utf8")) !== undefined) return;
 	throw new Error(
-		`${file} has no tengen-guide-revision marker, so it looks hand-written rather than scaffolded. ` +
+		`${file} has no pi-square-guide-revision marker, so it looks hand-written rather than scaffolded. ` +
 			"Refusing to overwrite it. Review the new template with `--dry-run`, merge what you want by hand, " +
 			"or pass `--force` to replace the file.",
 	);
@@ -279,7 +279,7 @@ export interface InitHubInput {
 	/** 市场名（slug）。 */
 	readonly name: string;
 	readonly repository: string;
-	/** 本市场的能力所支持的最老 Tengen 版本。 */
+	/** 本市场的能力所支持的最老 pi-square 版本。 */
 	readonly minAppVersion: string;
 }
 
@@ -308,7 +308,7 @@ export function initHubRepository(input: InitHubInput): InitHubResult {
 	}
 
 	const root = resolve(input.targetDir);
-	const manifestRelativePath = join(".tengen", "marketplace.json");
+	const manifestRelativePath = join(".pi-square", "marketplace.json");
 	if (existsSync(join(root, manifestRelativePath))) {
 		throw new Error(`Refusing to overwrite an existing marketplace at ${root}`);
 	}

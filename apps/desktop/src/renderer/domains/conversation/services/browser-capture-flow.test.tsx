@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getDefaultStore } from "jotai";
 import { afterEach, expect, it, vi } from "vitest";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import {
 	browserCaptureSchema,
 	buildBrowserCaptureContext,

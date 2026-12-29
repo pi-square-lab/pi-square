@@ -30,26 +30,26 @@ export function normalizeTerminalShell(value: unknown): TerminalShellId | undefi
 
 export const TERMINAL_CHANNELS = {
 	/** 本机 PTY 是否可用（缺预编译二进制时为否），用于决定终端入口是否出现。 */
-	CAPABILITIES: "tengen:terminal:capabilities",
+	CAPABILITIES: "pi-square:terminal:capabilities",
 	/** 探测本机已安装的交互式终端列表（按默认优先级排序），供设置页选择。 */
-	AVAILABLE_SHELLS: "tengen:terminal:available-shells",
+	AVAILABLE_SHELLS: "pi-square:terminal:available-shells",
 	/** 建终端；返回 terminalId 与订阅前已经产生的输出。 */
-	OPEN: "tengen:terminal:open",
-	WRITE: "tengen:terminal:write",
-	RESIZE: "tengen:terminal:resize",
-	CLOSE: "tengen:terminal:close",
+	OPEN: "pi-square:terminal:open",
+	WRITE: "pi-square:terminal:write",
+	RESIZE: "pi-square:terminal:resize",
+	CLOSE: "pi-square:terminal:close",
 	/** 查前台是否还有活进程，关闭确认用。 */
-	FOREGROUND: "tengen:terminal:foreground",
+	FOREGROUND: "pi-square:terminal:foreground",
 	/**
 	 * 渲染进程防抖上报 serialize 结果；tabId 为键，跨会话保留。
 	 *
 	 * 关闭 tab 时不主动删快照：删了之后组件卸载还会补写一次，两者会打架；
 	 * 而且那会把终端专属调用塞进通用的关闭路径。留着由总量上限淘汰即可。
 	 */
-	SNAPSHOT_SAVE: "tengen:terminal:snapshot-save",
-	SNAPSHOT_LOAD: "tengen:terminal:snapshot-load",
+	SNAPSHOT_SAVE: "pi-square:terminal:snapshot-save",
+	SNAPSHOT_LOAD: "pi-square:terminal:snapshot-load",
 	/** main → renderer：单一多路复用频道。 */
-	EVENT: "tengen:terminal:event",
+	EVENT: "pi-square:terminal:event",
 } as const;
 
 export interface TerminalCapabilities {

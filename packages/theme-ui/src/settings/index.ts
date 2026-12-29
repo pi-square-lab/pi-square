@@ -238,9 +238,7 @@ export { SpacesSettingsView } from "./SpacesSettingsView";
 export type { StorageEntryView, StorageOwnerView } from "./StorageExplorer";
 export type {
 	StorageCleanActionView,
-	StorageLegacyCleanupItemView,
 	StorageLocationSectionView,
-	StorageMigrationReportView,
 	StorageSettingsViewLabels,
 	StorageSettingsViewProps,
 	StorageShareKindView,

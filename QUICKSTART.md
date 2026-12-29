@@ -12,26 +12,26 @@ Installers for macOS, Windows, and Linux:
 
 Official installers are published on the website CDN. This repository is the source. After install, the setup wizard walks through model configuration (BYOK) and permissions. Product guides: [docs.tengen.dev](https://docs.tengen.dev).
 
-A source checkout produces the **lite** build: no Tengen login, no subscription, keys stay on your machine. Official installers may be the **full** build. The two shapes are documented in [Build Modes](docs/desktop/build-modes.en.md).
+A source checkout produces the **lite** build: no pi-square login, no subscription, keys stay on your machine. Official installers may be the **full** build. The two shapes are documented in [Build Modes](docs/desktop/build-modes.en.md).
 
 ### NixOS
 
 With flakes enabled, run or install the official x86_64 AppImage from the repository root.
 
 ```bash
-nix run .#tengen          # Run once
-nix profile add .#tengen  # Install with a desktop menu entry (Nix 2.30+)
+nix run .#pi-square          # Run once
+nix profile add .#pi-square  # Install with a desktop menu entry (Nix 2.30+)
 ```
 
-On Nix versions before 2.30, install with `nix profile install .#tengen`.
+On Nix versions before 2.30, install with `nix profile install .#pi-square`.
 
-To register `.tengenpkg` files and `tengen://` links system-wide, set `inputs.tengen.url = "github:tengen-agent/tengen/dev";` in your flake and add the package in a NixOS module with access to `inputs`.
+To register `.pisquarepkg` files and `pi-square://` links system-wide, set `inputs.piSquare.url = "github:pi-square-lab/pi-square/dev";` in your flake and add the package in a NixOS module with access to `inputs`.
 
 ```nix
-environment.systemPackages = [ inputs.tengen.packages.x86_64-linux.tengen ];
+environment.systemPackages = [ inputs.piSquare.packages.x86_64-linux.piSquare ];
 ```
 
-For profile updates, update this checkout and run `nix profile upgrade tengen`. For a system installation, update the `tengen` flake input and rebuild NixOS.
+For profile updates, update this checkout and run `nix profile upgrade pi-square`. For a system installation, update the `pi-square` flake input and rebuild NixOS.
 
 ## Develop from source
 
@@ -40,8 +40,8 @@ Requires **pnpm 12.29.0** and **Node.js 24.24.0 LTS**. macOS 13.5+, Windows, and
 If you use [mise](https://mise.jdx.dev), run `mise install` in the repository root to get the exact versions pinned in `mise.toml` (pnpm, Node, Go, JDK, and XcodeGen on macOS).
 
 ```bash
-git clone https://github.com/tengen-agent/tengen.git
-cd tengen
+git clone https://github.com/pi-square-lab/pi-square.git
+cd pi-square
 git checkout dev
 pnpm install --frozen-lockfile
 ```
@@ -53,12 +53,12 @@ cd apps/desktop
 pnpm run dev
 ```
 
-That starts the Vite renderer, the theme dev server, and Electron together. The process uses `~/.tengen-dev`, so your installed-app data in `~/.tengen` is left alone.
+That starts the Vite renderer, the theme dev server, and Electron together. The process uses `~/.pi-square-dev`, so your installed-app data in `~/.pi-square` is left alone.
 
 | Command | Data root | When to use it |
 |---|---|---|
-| `pnpm run dev` | `~/.tengen-dev` | Default sandbox |
-| `pnpm run dev:home` | `~/.tengen` | You want the dev build to read and write real user data |
+| `pnpm run dev` | `~/.pi-square-dev` | Default sandbox |
+| `pnpm run dev:home` | `~/.pi-square` | You want the dev build to read and write real user data |
 
 `pnpm run dev` **at the repository root** only watches core libraries. It does not launch the app.
 

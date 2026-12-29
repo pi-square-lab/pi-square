@@ -5,14 +5,14 @@ export interface PresetProviderDef {
 	/** 预设标识,同时用作 models.json 里的 provider key 与 templateId。 */
 	readonly id: string;
 	readonly displayName: string;
-	/** 图标 symbol,见 @tengen-agent/theme-ui 的 provider-icon 注册表。 */
+	/** 图标 symbol,见 @pi-square-lab/theme-ui 的 provider-icon 注册表。 */
 	readonly icon: string;
 	readonly api: string;
 	readonly baseUrl: string;
 	readonly fetcher: PresetFetcher;
 	/**
-	 * 由外部程序接入并管理:Tengen 不能启用、改 key 或删除,只展示它写进 models.json 的那一条。
-	 * Magpie 由其 Tengen 插件在 Agents 页写入 `providers.magpie`(source: "magpie"),关掉即还原。
+	 * 由外部程序接入并管理:pi-square 不能启用、改 key 或删除,只展示它写进 models.json 的那一条。
+	 * Magpie 由其 pi-square 插件在 Agents 页写入 `providers.magpie`(source: "magpie"),关掉即还原。
 	 */
 	readonly managedBy?: "magpie";
 	/** 与另一个预设共用 models.dev 目录时填它的 id(同一家的不同区域站点,模型阵容一致)。 */
@@ -117,7 +117,7 @@ export const PRESET_PROVIDERS: readonly PresetProviderDef[] = [
 		isChatModel: (id) => !NON_CHAT.test(id),
 	},
 	{
-		// Magpie 是用户本机的代理,由 Magpie 在其 Agents 页接入 Tengen 并写入模型清单,是唯一事实源。
+		// Magpie 是用户本机的代理,由 Magpie 在其 Agents 页接入 pi-square 并写入模型清单,是唯一事实源。
 		id: "magpie",
 		displayName: "Magpie",
 		icon: "magpie",

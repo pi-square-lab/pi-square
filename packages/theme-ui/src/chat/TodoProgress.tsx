@@ -1,5 +1,5 @@
 import type { CSSProperties, JSX } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ActivityStatusDot, ActivityStatusDotStyles } from "../shared/ActivityStatusDot";
 
 export interface TodoStatusItem {

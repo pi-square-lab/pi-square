@@ -1,4 +1,4 @@
-import type { PluginCommandRunResult } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandRunResult } from "@pi-square-lab/plugin-sdk";
 import { enqueueWrite, getGitCommand } from "./runtime";
 import type { ChangeEntry, ChangeSection } from "./types";
 import { rebaseOntoWorkspace } from "./workspacePath";

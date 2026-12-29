@@ -1,5 +1,5 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { PROGRESS_TOOL_DESCRIPTION } from "./description.js";
 
 export const ProgressToolInputSchema = Type.Object({

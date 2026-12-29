@@ -16,18 +16,18 @@ import {
 	createTreeToolRegistration,
 	createWriteToolRegistration,
 	type EditPathPolicy,
-	getNodeTengenDesktopCommandPort,
+	getNodePiSquareDesktopCommandPort,
 	type ReadToolOptions,
 	remotePosixToolPathHost,
 	type ToolPathHost,
 	type WritePathPolicy,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import type {
 	BackgroundCommandService,
 	CodingToolFileMutationListener,
 	CodingToolRegistration,
-} from "@tengen/runtime-tools";
-import type { SshConnection } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-tools";
+import type { SshConnection } from "@pi-square/ssh-transport";
 import { createSshBackgroundCommandHost } from "./ssh-background-command-host.js";
 import { createSshForegroundCommandOperations } from "./ssh-command-operations.js";
 import { createSshLsOperations, createSshReadSource, type SshReadOperationsOptions } from "./ssh-file-operations.js";
@@ -130,8 +130,8 @@ export function createSshCodingToolEnvironment(options: SshCodingToolEnvironment
 			createReadToolRegistration(remoteCwd, {
 				...options.readOptions,
 				pathHost: readPathHost,
-				// 远端 PDF 的字节经 SSH 取回后，交给本机 Tengen Desktop 解析与渲染。
-				desktop: getNodeTengenDesktopCommandPort(),
+				// 远端 PDF 的字节经 SSH 取回后，交给本机 pi-square Desktop 解析与渲染。
+				desktop: getNodePiSquareDesktopCommandPort(),
 				readSource: reads.readSource,
 				readSignal: reads.readSignal,
 				processRead: reads.processRead,

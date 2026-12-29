@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type {
 	InstalledPlugin,
 	PluginManifest,
@@ -16,9 +16,9 @@ const testPaths = vi.hoisted(() => {
 	};
 });
 
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => testPaths.home }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => testPaths.home }));
 vi.mock("electron", () => ({
-	app: { isPackaged: true, resourcesPath: testPaths.resources },
+	app: { isPackaged: true, getAppPath: () => testPaths.resources },
 	webContents: { getAllWebContents: () => [] },
 }));
 vi.mock("../abilities/ability-ledger.js", () => ({
@@ -30,7 +30,8 @@ vi.mock("../logger.js", () => ({
 	getAppLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { reloadPlugin } from "./plugin-catalog.js";
+import { writeBundledPluginIndex } from "./bundled-plugin-index.js";
+import { discoverSystemPlugins, listPlugins, reloadPlugin } from "./plugin-catalog.js";
 
 const PLUGIN_ID = "reload-service-test";
 const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
@@ -45,12 +46,12 @@ const previousService: PluginServiceProviderManifest = {
 			},
 		},
 	},
-	process: { args: ["--port=:${" + "TENGEN_SERVICE_PORT}"] },
+	process: { args: ["--port=:${" + "PI_SQUARE_SERVICE_PORT}"] },
 	health: { path: "/health" },
 };
 const updatedService: PluginServiceProviderManifest = {
 	...previousService,
-	process: { args: ["--headless=false", "--port=:${" + "TENGEN_SERVICE_PORT}"] },
+	process: { args: ["--headless=false", "--port=:${" + "PI_SQUARE_SERVICE_PORT}"] },
 };
 
 function createInstalledPlugin(): InstalledPlugin {
@@ -61,7 +62,7 @@ function createInstalledPlugin(): InstalledPlugin {
 		activeVersion: "1.0.0",
 		pendingVersion: "2.0.0",
 		pluginApiVersion: "^2.0.0",
-		entryUrl: `tengen-plugin://${PLUGIN_ID}/versions/1.0.0/dist/mf-manifest.json?v=1.0.0`,
+		entryUrl: `pi-square-plugin://${PLUGIN_ID}/versions/1.0.0/dist/mf-manifest.json?v=1.0.0`,
 		moduleFederation: { remoteName: "reload_service_test", expose: "./plugin" },
 		serviceProviders: [previousService],
 		styleUrls: [],
@@ -118,18 +119,25 @@ afterAll(async () => {
 	else Reflect.deleteProperty(process, "resourcesPath");
 });
 
-describe("reloadPlugin", () => {
-	it("applies updated managed service declarations when activating a pending version", async () => {
-		const reloaded = reloadPlugin(PLUGIN_ID);
-
-		expect(reloaded.activeVersion).toBe("2.0.0");
-		expect(reloaded.pendingVersion).toBeUndefined();
-		expect(reloaded.serviceProviders).toEqual([updatedService]);
-
-		const registry = JSON.parse(await readFile(join(testPaths.home, "plugins-manifest.json"), "utf-8")) as Record<
-			string,
-			InstalledPlugin
-		>;
-		expect(registry[PLUGIN_ID]?.serviceProviders).toEqual([updatedService]);
-	});
+it("不采纳本地登记的服务定义，重载仍只认随包资源", async () => {
+	const registry = join(testPaths.home, "plugins-manifest.json");
+	const before = await readFile(registry);
+	expect(() => reloadPlugin(PLUGIN_ID)).toThrow();
+	expect(listPlugins()).toEqual([]);
+	const directory = join(testPaths.resources, "system-plugins");
+	const root = join(directory, PLUGIN_ID);
+	await mkdir(join(root, "dist"), { recursive: true });
+	const manifest = createUpdatedManifest();
+	await writeFile(join(root, "plugin.json"), JSON.stringify(manifest));
+	await writeFile(join(root, manifest.entry), "{}");
+	writeBundledPluginIndex(directory, [PLUGIN_ID]);
+	expect(discoverSystemPlugins(true)).toMatchObject([{ id: PLUGIN_ID, source: "system" }]);
+	expect(reloadPlugin(PLUGIN_ID).serviceProviders).toEqual([updatedService]);
+	await writeFile(
+		join(root, "plugin.json"),
+		JSON.stringify({ ...manifest, providers: { services: [previousService] } }),
+	);
+	expect(() => reloadPlugin(PLUGIN_ID)).toThrow(/Unverified/);
+	expect(listPlugins()).toEqual([]);
+	expect(await readFile(registry)).toEqual(before);
 });

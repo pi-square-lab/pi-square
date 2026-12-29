@@ -52,7 +52,7 @@ function asarHeader({ sherpa }) {
 
 /**
  * 生成 electron-builder 的标准产物目录。Windows/Linux 是 <appOutDir>/resources，
- * macOS 是 <appOutDir>/Tengen.app/Contents/Resources。
+ * macOS 是 <appOutDir>/pi-square.app/Contents/Resources。
  */
 const CLI_PLATFORM_TAGS = { win32: ["win32-x64", "win32-arm64"], darwin: ["darwin-arm64", "darwin-x64"], linux: ["linux-x64"] };
 
@@ -66,10 +66,10 @@ function packagedApp(
 	t,
 	{ platform = "win32", sherpaInAsar = false, sherpaUnpacked = false, extraDirs = [], asar = true, cli = true } = {},
 ) {
-	const root = mkdtempSync(join(tmpdir(), "tengen-resource-contract-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-resource-contract-"));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	const appOutDir = join(root, "out");
-	const resourcesDir = resolvePackagedResourcesDir({ appOutDir, electronPlatformName: platform, productFilename: "Tengen" });
+	const resourcesDir = resolvePackagedResourcesDir({ appOutDir, electronPlatformName: platform, productFilename: "pi-square" });
 	mkdirSync(resourcesDir, { recursive: true });
 	if (asar) writeAsar(join(resourcesDir, "app.asar"), asarHeader({ sherpa: sherpaInAsar }));
 	if (sherpaUnpacked) {
@@ -160,7 +160,7 @@ test("afterPack rejects a Windows package that still carries every koffi prebuil
 	const { appOutDir, resourcesDir } = packagedApp(t);
 	const prebuilds = join(resourcesDir, "app.asar.unpacked", "node_modules", "koffi", "build", "koffi");
 	for (const triplet of ["win32_x64", "win32_arm64", "darwin_arm64"]) mkdirSync(join(prebuilds, triplet), { recursive: true });
-	const context = { appOutDir, electronPlatformName: "win32", arch: X64, packager: { appInfo: { productFilename: "Tengen" } } };
+	const context = { appOutDir, electronPlatformName: "win32", arch: X64, packager: { appInfo: { productFilename: "pi-square" } } };
 	await assert.rejects(
 		afterPack(context),
 		(error) =>
@@ -248,7 +248,7 @@ function probeFixture(t, body) {
 	const { root, resourcesDir } = packagedApp(t);
 	const scratch = join(root, "scratch");
 	mkdirSync(scratch);
-	for (const key of ["TEMP", "TMP", "TMPDIR", "TENGEN_CONFIG_DIR"]) {
+	for (const key of ["TEMP", "TMP", "TMPDIR", "PI_SQUARE_CONFIG_DIR"]) {
 		const previous = process.env[key];
 		process.env[key] = scratch;
 		t.after(() => {
@@ -263,7 +263,7 @@ function probeFixture(t, body) {
 		import { DatabaseSync } from "node:sqlite";
 		assert.equal(process.argv.length, 2);
 		assert.equal(process.env.ELECTRON_RUN_AS_NODE, "1");
-		assert.equal(process.env.TENGEN_CONFIG_DIR, undefined);
+		assert.equal(process.env.PI_SQUARE_CONFIG_DIR, undefined);
 		assert.equal(realpathSync(process.env.HOME), process.cwd());
 		assert.equal(dirname(process.cwd()), realpathSync(${JSON.stringify(scratch)}));
 		const db = new DatabaseSync("temporary.db");
@@ -311,7 +311,7 @@ test("the installed probe command rejects extra user directory arguments", () =>
 	assert.match(result.stderr, /Expected only the packaged Electron executable/);
 });
 
-test("requires the small tengen CLI launcher and its bundle in every release package", (t) => {
+test("requires the small pi-square CLI launcher and its bundle in every release package", (t) => {
 	const complete = packagedApp(t);
 	assert.deepEqual(
 		findPackagedResourceViolations({
@@ -325,20 +325,20 @@ test("requires the small tengen CLI launcher and its bundle in every release pac
 	assert.deepEqual(
 		findPackagedResourceViolations({ resourcesDir: missing.resourcesDir, platformTag: "linux-x64" }),
 		[
-			"linux-x64 package is missing the tengen CLI launcher Resources/cli-app/bin/linux-x64/tengen",
-			"linux-x64 package is missing the bundled tengen CLI Resources/coding-agent/dist/tengen-cli.mjs",
-			"linux-x64 package is missing the Git SSH resource Resources/cli-app/bin/linux-x64/tengen-git-ssh",
+			"linux-x64 package is missing the pi-square CLI launcher Resources/cli-app/bin/linux-x64/pi-square",
+			"linux-x64 package is missing the bundled pi-square CLI Resources/coding-agent/dist/pi-square-cli.mjs",
+			"linux-x64 package is missing the Git SSH resource Resources/cli-app/bin/linux-x64/pi-square-git-ssh",
 			"linux-x64 package is missing the Git SSH resource Resources/cli-app/bin/linux-x64/git-ssh-client.cjs",
 		],
 	);
 });
 
-test("rejects a tengen CLI that embeds its own JavaScript runtime", (t) => {
+test("rejects a pi-square CLI that embeds its own JavaScript runtime", (t) => {
 	const { resourcesDir } = packagedApp(t, { platform: "darwin" });
 	writeResource(resourcesDir, cliLauncherRelativePath("darwin-arm64"), Buffer.alloc(CLI_LAUNCHER_MAX_BYTES + 1));
 	const violations = findPackagedResourceViolations({ resourcesDir, platformTag: "darwin-arm64" });
 	assert.equal(violations.length, 1);
-	assert.match(violations[0], /cli-app\/bin\/darwin-arm64\/tengen is \d+ bytes; the tengen CLI must run on Electron's Node/);
+	assert.match(violations[0], /cli-app\/bin\/darwin-arm64\/pi-square is \d+ bytes; the pi-square CLI must run on Electron's Node/);
 });
 
 test("reports a missing app.asar instead of passing an empty layout", (t) => {
@@ -362,7 +362,7 @@ test("afterPack accepts a clean Windows x64 build and rejects one that still shi
 		appOutDir: clean.appOutDir,
 		electronPlatformName: "win32",
 		arch: X64,
-		packager: { appInfo: { productFilename: "Tengen" } },
+		packager: { appInfo: { productFilename: "pi-square" } },
 	};
 	assert.doesNotThrow(() => verifyPackagedResourcesForContext(cleanContext));
 
@@ -392,7 +392,7 @@ for (const [platform, arch] of [
 			appOutDir,
 			electronPlatformName: platform,
 			arch,
-			packager: { appInfo: { productFilename: "Tengen" } },
+			packager: { appInfo: { productFilename: "pi-square" } },
 		};
 		await afterPack(context);
 

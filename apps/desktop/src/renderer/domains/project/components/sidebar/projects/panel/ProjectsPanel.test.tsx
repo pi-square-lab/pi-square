@@ -24,8 +24,8 @@ import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectsPanel } from "./ProjectsPanel";
 
-const STORAGE_KEY = "tengen-sidebar-projects-open";
-const VIEW_STORAGE_KEY = "tengen-sidebar-session-view";
+const STORAGE_KEY = "pi-square-sidebar-projects-open";
+const VIEW_STORAGE_KEY = "pi-square-sidebar-session-view";
 const DEFAULT_CWD = "/test/conversations";
 const i18n = createInstance();
 await i18n.init({ lng: "en", fallbackLng: "en", resources: { en: { project } } });
@@ -113,7 +113,7 @@ beforeEach(() => {
 	listSessions.mockImplementation(listProjectSession);
 	localStorage.removeItem(STORAGE_KEY);
 	localStorage.removeItem(VIEW_STORAGE_KEY);
-	localStorage.removeItem("tengen.desktop-spaces.v1");
+	localStorage.removeItem("pi-square.desktop-spaces.v1");
 	availableSidebarWidth = undefined;
 	vi.stubGlobal("ResizeObserver", class {
 		constructor(private readonly callback: (entries: { contentRect: { width: number } }[]) => void) {}
@@ -124,7 +124,7 @@ beforeEach(() => {
 		disconnect() {}
 	});
 	const subscribe = () => () => {};
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		agentTeams: { listSidebarConversations: async () => [] },
 		batchTasks: { onTaskEvent: subscribe },
 		config: {
@@ -142,7 +142,7 @@ afterEach(() => {
 	cleanup();
 	localStorage.removeItem(STORAGE_KEY);
 	localStorage.removeItem(VIEW_STORAGE_KEY);
-	localStorage.removeItem("tengen.desktop-spaces.v1");
+	localStorage.removeItem("pi-square.desktop-spaces.v1");
 	vi.unstubAllGlobals();
 });
 
@@ -289,7 +289,7 @@ it("keeps section header actions visible only while their list is empty", async 
 	expect(reveal("Add Project")).toBe("always");
 });
 
-describe("ProjectsPanel add project entry (tengen-agent/tengen#94)", () => {
+describe("ProjectsPanel add project entry (pi-square-lab/pi-square#94)", () => {
 	const addProjectTrigger = () =>
 		screen.queryAllByRole("button", { name: "Add Project" }).find((button) => button.dataset.reveal);
 

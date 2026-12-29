@@ -1,80 +1,20 @@
 export const MAC_SIGNING_ENV_KEYS = [
-	"CSC_LINK",
-	"CSC_NAME",
-	"CSC_KEY_PASSWORD",
-	"APPLE_TEAM_ID",
-	"APPLE_ID",
-	"APPLE_APP_SPECIFIC_PASSWORD",
-	"APPLE_API_KEY",
-	"APPLE_API_KEY_ID",
-	"APPLE_API_ISSUER",
+	"CSC_LINK", "CSC_NAME", "CSC_KEY_PASSWORD", "APPLE_TEAM_ID", "APPLE_ID",
+	"APPLE_APP_SPECIFIC_PASSWORD", "APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER",
 ];
 
-function hasValue(env, key) {
-	return typeof env[key] === "string" && env[key].trim().length > 0;
-}
-
 export function hasMacSigningEnvironment(env = process.env) {
-	return MAC_SIGNING_ENV_KEYS.some((key) => hasValue(env, key));
+	return MAC_SIGNING_ENV_KEYS.some((key) => env[key]?.trim());
 }
 
+// 不从旧产品或构建机继承签名授权，包括 Apple ad-hoc、Windows 证书与云签名。
 export function resolveMacSigningConfig(env = process.env) {
-	const skipNotarizeValue = env.TENGEN_SKIP_NOTARIZE?.trim();
-	if (skipNotarizeValue && skipNotarizeValue !== "0" && skipNotarizeValue !== "1") {
-		throw new Error('TENGEN_SKIP_NOTARIZE must be "0" or "1"');
+	for (const key of Object.keys(env)) {
+		if (!/^(?:(?:WIN_)?CSC_|APPLE_|AZURE_TRUSTED_SIGNING_|PI_SQUARE_(?:MAC_SIGNING|WIN_SIGNING|SIGNING|SKIP_NOTARIZE|REQUIRE_MAC_SIGNATURE))/i.test(key)) continue;
+		if (!env[key]?.trim()) continue;
+		if (key === "CSC_IDENTITY_AUTO_DISCOVERY" && env[key] === "false") continue;
+		if (["PI_SQUARE_SKIP_NOTARIZE", "PI_SQUARE_REQUIRE_MAC_SIGNATURE"].includes(key) && env[key] === "0") continue;
+		throw new Error("pi-square signing is not authorized; only unsigned QA builds are supported");
 	}
-
-	const requestedMode = env.TENGEN_MAC_SIGNING_MODE?.trim();
-	if (requestedMode && requestedMode !== "adhoc") {
-		throw new Error('TENGEN_MAC_SIGNING_MODE must be "adhoc" or unset');
-	}
-	const hasCredentials = hasMacSigningEnvironment(env);
-	if (requestedMode === "adhoc") {
-		if (hasCredentials) {
-			throw new Error("TENGEN_MAC_SIGNING_MODE=adhoc conflicts with macOS signing credentials");
-		}
-		if (skipNotarizeValue === "1") {
-			throw new Error("TENGEN_SKIP_NOTARIZE=1 requires macOS signing credentials");
-		}
-		return { mode: "adhoc", notarize: false };
-	}
-
-	if (!hasCredentials) {
-		if (skipNotarizeValue === "1") {
-			throw new Error("TENGEN_SKIP_NOTARIZE=1 requires macOS signing credentials");
-		}
-		return { mode: "unsigned", notarize: false };
-	}
-
-	const skipNotarize = skipNotarizeValue === "1";
-	const missing = [];
-	if (!hasValue(env, "CSC_LINK") && !hasValue(env, "CSC_NAME")) {
-		missing.push("CSC_LINK or CSC_NAME");
-	}
-	if (!hasValue(env, "APPLE_TEAM_ID")) missing.push("APPLE_TEAM_ID");
-	if (!skipNotarize) {
-		const hasApiKey =
-			hasValue(env, "APPLE_API_KEY") &&
-			hasValue(env, "APPLE_API_KEY_ID") &&
-			hasValue(env, "APPLE_API_ISSUER");
-		const hasAppleId =
-			hasValue(env, "APPLE_ID") && hasValue(env, "APPLE_APP_SPECIFIC_PASSWORD");
-		if (!hasApiKey && !hasAppleId) {
-			missing.push(
-				"APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER, or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD",
-			);
-		}
-	}
-	if (missing.length > 0) {
-		throw new Error(
-			`macOS signing credentials are incomplete; missing: ${missing.join("; ")}. ` +
-				"See docs/deploy/apple-code-signing.md, or clear all CSC_* and APPLE_* variables for an unsigned build.",
-		);
-	}
-
-	return {
-		mode: "developer-id",
-		notarize: !skipNotarize,
-		teamId: env.APPLE_TEAM_ID.trim(),
-	};
+	return { mode: "unsigned", notarize: false };
 }

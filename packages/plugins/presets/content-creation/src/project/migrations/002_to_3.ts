@@ -1,4 +1,4 @@
-import type { ConfigRecord, VersionedConfigMigration } from "@tengen/toolkit/versioned-config";
+import type { ConfigRecord, VersionedConfigMigration } from "@pi-square/toolkit/versioned-config";
 
 function isRecord(value: unknown): value is ConfigRecord {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

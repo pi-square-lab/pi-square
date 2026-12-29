@@ -1,6 +1,6 @@
+import { useThemeModule } from "@pi-square-lab/theme-sdk";
+import type { ThemePagesModel } from "@pi-square-lab/theme-sdk/pages";
 import { useMatches } from "@tanstack/react-router";
-import { useThemeModule } from "@tengen-agent/theme-sdk";
-import type { ThemePagesModel } from "@tengen-agent/theme-sdk/pages";
 import { useTranslation } from "react-i18next";
 import { createThemePagesModel } from "./theme-pages-model.js";
 import { themeRendererCapabilityHost } from "./theme-renderer-capability-host.js";

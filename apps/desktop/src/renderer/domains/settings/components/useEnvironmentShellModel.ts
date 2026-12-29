@@ -1,6 +1,6 @@
+import type { EnvironmentShellCandidateView, EnvironmentShellLabels } from "@pi-square-lab/theme-ui/settings";
 import type { ShellCandidate } from "@preload/api-types/system";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
-import type { EnvironmentShellCandidateView, EnvironmentShellLabels } from "@tengen-agent/theme-ui/settings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -43,8 +43,8 @@ export function useEnvironmentShellModel(): EnvironmentShellModel {
 		setError(null);
 		try {
 			const [nextCandidates, nextPath] = await Promise.all([
-				window.tengen.runtimes.listShellCandidates(),
-				window.tengen.runtimes.getShellPath(),
+				window.piSquare.runtimes.listShellCandidates(),
+				window.piSquare.runtimes.getShellPath(),
 			]);
 			setCandidates(nextCandidates);
 			setShellPath(nextPath);
@@ -70,7 +70,7 @@ export function useEnvironmentShellModel(): EnvironmentShellModel {
 		setSaving(true);
 		setError(null);
 		try {
-			await window.tengen.runtimes.setShellPath(path);
+			await window.piSquare.runtimes.setShellPath(path);
 			setShellPath(path);
 			setPickerOpen(false);
 		} catch (cause) {

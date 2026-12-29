@@ -1,15 +1,16 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, AssistantMessageEventStream, type Model } from "@tengen/ai";
+import { type Api, AssistantMessageEventStream, type Model } from "@pi-square/ai";
 import {
 	createCodingAgentRuntimeSessionSelection,
 	publishCodingAgentExecutionRuntimeDefinition,
-} from "@tengen/coding-agent/composition";
-import { AGENT_CONFIGURATION_UPDATE } from "@tengen/coding-agent/session-extensions";
-import { RuntimeHost, RuntimeObservationHub } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/composition";
+import { AGENT_CONFIGURATION_UPDATE } from "@pi-square/coding-agent/session-extensions";
+import { RuntimeHost, RuntimeObservationHub } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool } from "@pi-square/runtime-desktop";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import { createDesktopAgentObservability } from "./composition.js";
 import { LocalAgentObservationRepository } from "./local-observation-repository.js";
 
@@ -18,10 +19,10 @@ describe("Desktop Agent observability contract", () => {
 	it("persists native execution and correlates instances, Turns and immutable configuration revisions", async () => {
 		const directory = await mkdtemp(join(tmpdir(), "desktop-agent-trace-contract-"));
 		await writeFile(join(directory, ".git"), "");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
+		vi.stubEnv("PI_SQUARE_HOME", directory);
+		vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", join(directory, "agent"));
 		vi.stubEnv("USERPROFILE", directory);
-		vi.stubEnv("TENGEN_TRACING", "");
+		vi.stubEnv("PI_SQUARE_TRACING", "");
 		const path = join(directory, "agent-traces.json");
 		const observability = createDesktopAgentObservability(directory, { warn: vi.fn() });
 		const hub = new RuntimeObservationHub();
@@ -41,6 +42,7 @@ describe("Desktop Agent observability contract", () => {
 			createSessionBackend: ({ agents, observationPublisher }) => {
 				publishCodingAgentExecutionRuntimeDefinition(agents);
 				return new DesktopRuntimeBackendPool({
+					createComposition: createComparisonComposition,
 					observationPublisher,
 					compositionDefaults: {
 						agentRuntime: { runtime: agents },

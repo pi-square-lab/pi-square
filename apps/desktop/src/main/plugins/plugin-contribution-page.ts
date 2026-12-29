@@ -3,7 +3,7 @@ import type {
 	AgentPluginContinuationResult,
 	AgentPluginHandlerResult,
 	AgentPluginSystemPromptInvocation,
-} from "@tengen/coding-agent/plugin-runtime";
+} from "@pi-square/coding-agent/plugin-runtime";
 import type { IpcMainInvokeEvent, WebContents } from "electron";
 import { PLUGIN_CONTRIBUTION_CHANNELS as channels } from "../../shared/plugin-ipc.js";
 import { getAppLogger } from "../logger.js";

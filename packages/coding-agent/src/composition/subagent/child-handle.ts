@@ -1,7 +1,7 @@
-import type { AssistantMessage, Message } from "@tengen/ai";
-import type { RuntimeActiveSession } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import type { SubagentChildHandle, SubagentPromptOutcome, SubagentUsageSnapshot } from "@tengen/runtime-subagents";
+import type { AssistantMessage, Message } from "@pi-square/ai";
+import type { RuntimeActiveSession } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import type { SubagentChildHandle, SubagentPromptOutcome, SubagentUsageSnapshot } from "@pi-square/runtime-subagents";
 import {
 	CODING_AGENT_TODO_READ,
 	readCodingAgentTodoObservation,

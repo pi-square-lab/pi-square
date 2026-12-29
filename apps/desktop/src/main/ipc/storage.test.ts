@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { readPendingHomeMigration, writeTengenBootstrapPointer } from "@tengen/action-rpc";
+import { writePiSquareBootstrapPointer } from "@pi-square/action-rpc";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { registerStorageIpc } from "./storage.js";
 
@@ -33,13 +33,13 @@ let target: string;
 let unregister: () => void;
 beforeEach(async () => {
 	root = await mkdtemp(join(import.meta.dirname, ".migration-"));
-	vi.stubEnv("TENGEN_HOME", undefined);
-	vi.stubEnv("TENGEN_CONFIG_DIR", undefined);
-	vi.stubEnv("TENGEN_BOOTSTRAP_CONFIG_DIR", join(root, "bootstrap"));
+	vi.stubEnv("PI_SQUARE_HOME", undefined);
+	vi.stubEnv("PI_SQUARE_CONFIG_DIR", undefined);
+	vi.stubEnv("PI_SQUARE_BOOTSTRAP_CONFIG_DIR", join(root, "bootstrap"));
 	const home = join(root, "home");
 	await mkdir(home);
-	writeTengenBootstrapPointer({ tengenHome: home });
-	host.paths = { exe: join(root, "app", "Tengen.exe"), userData: join(root, "legacy") };
+	writePiSquareBootstrapPointer({ piSquareHome: home });
+	host.paths = { exe: join(root, "app", "pi-square.exe"), userData: join(home, "electron-user-data") };
 	host.lifecycle.length = 0;
 	target = join(root, "target");
 	unregister = registerStorageIpc();
@@ -50,36 +50,20 @@ afterEach(async () => {
 	await rm(root, { recursive: true, force: true });
 });
 
-const check = () => host.handlers.get("tengen:storage:preflight-migration")!({}, target);
-const start = () =>
-	host.handlers.get("tengen:storage:start-migration")!({}, { targetPath: target, mode: "copy-and-switch" });
-
-it("预检与确认都检查实际要合并的旧 userData，不能先安排重启", async () => {
-	await expect(check()).resolves.toMatchObject({ ok: true });
-	await mkdir(join(host.paths.userData, "physical-operations"), { recursive: true });
-	expect.soft(await check()).toMatchObject({ ok: false, reason: "managed-storage" });
-	await expect(start()).rejects.toThrow("managed-storage");
-	expect(readPendingHomeMigration()).toBeNull();
-	expect(host.lifecycle).toEqual([]);
-});
-
-it("确认前目标变为已有目录，不把复制改为直接切换或安排覆盖", async () => {
-	await expect(check()).resolves.toMatchObject({ ok: true, hasExistingTengenData: false });
+it("仅提供当前产品的存储概览，不注册跨根迁移、删除及重启操作", async () => {
 	await mkdir(target);
 	await writeFile(join(target, "desktop-config.json"), "{}");
-	await expect(start()).rejects.toThrow();
-	expect(readPendingHomeMigration()).toBeNull();
+	const overview = await host.handlers.get("pi-square:storage:get-location-overview")!({}, undefined);
+	expect(overview).toMatchObject({ piSquareHome: join(root, "home") });
+	expect(overview).not.toHaveProperty("legacyCleanupItems");
+	for (const name of [
+		"preflight-migration",
+		"start-migration",
+		"clean-legacy-item",
+		"dismiss-legacy-item",
+		"dismiss-migration-report",
+	]) {
+		expect(host.handlers.has(`pi-square:storage:${name}`)).toBe(false);
+	}
 	expect(host.lifecycle).toEqual([]);
-});
-
-it("普通复制仍以预检目录生成唯一计划，并按顺序请求重启", async () => {
-	await expect(check()).resolves.toMatchObject({ ok: true });
-	await start();
-	expect(readPendingHomeMigration()).toMatchObject({
-		fromHome: join(root, "home"),
-		toHome: target,
-		mode: "copy-and-switch",
-		legacyUserDataDir: host.paths.userData,
-	});
-	expect(host.lifecycle).toEqual(["quit", "relaunch", "exit"]);
 });

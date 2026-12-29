@@ -268,7 +268,7 @@ const modelOwnedProviderListOutputSchema = defineCapabilityOutputSchema(modelOwn
 
 export const DOMAIN_MODEL_CAPABILITIES = {
 	LIST: defineCapability<Record<string, never>, ModelListResult>({
-		id: "cap.domain.tengen.model.list",
+		id: "cap.domain.pi-square.model.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -276,7 +276,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelListOutputSchema,
 	}),
 	GET_CONFIG: defineCapability<Record<string, never>, ModelConfigSnapshot>({
-		id: "cap.domain.tengen.model.config.get",
+		id: "cap.domain.pi-square.model.config.get",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -284,7 +284,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelConfigOutputSchema,
 	}),
 	GET_PROVIDER: defineCapability<ModelProviderInput, ModelProviderDetail>({
-		id: "cap.domain.tengen.model.provider.get",
+		id: "cap.domain.pi-square.model.provider.get",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -292,7 +292,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelProviderDetailOutputSchema,
 	}),
 	PROBE: defineCapability<ModelProbeInput, ModelProbeResult>({
-		id: "cap.domain.tengen.model.probe",
+		id: "cap.domain.pi-square.model.probe",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -300,7 +300,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelProbeOutputSchema,
 	}),
 	VALIDATE_KEY: defineCapability<ModelKeyValidationInput, undefined>({
-		id: "cap.domain.tengen.model.key.validate",
+		id: "cap.domain.pi-square.model.key.validate",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -308,7 +308,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelNoOutputSchema,
 	}),
 	SET_DEFAULT: defineCapability<ModelDefaultInput, ModelDefaultResult>({
-		id: "cap.domain.tengen.model.default.set",
+		id: "cap.domain.pi-square.model.default.set",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -316,7 +316,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelDefaultOutputSchema,
 	}),
 	UPSERT_PROVIDER: defineCapability<ModelProviderUpsertInput, ModelProviderConfigSnapshot>({
-		id: "cap.domain.tengen.model.provider.upsert",
+		id: "cap.domain.pi-square.model.provider.upsert",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -324,7 +324,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelProviderConfigOutputSchema,
 	}),
 	REMOVE_PROVIDER: defineCapability<ModelProviderInput, undefined>({
-		id: "cap.domain.tengen.model.provider.remove",
+		id: "cap.domain.pi-square.model.provider.remove",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -332,7 +332,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelNoOutputSchema,
 	}),
 	REPLACE_OWNED_PROVIDERS: defineCapability<ModelOwnedProviderReplaceInput, undefined>({
-		id: "cap.domain.tengen.model.owned-providers.replace",
+		id: "cap.domain.pi-square.model.owned-providers.replace",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -340,7 +340,7 @@ export const DOMAIN_MODEL_CAPABILITIES = {
 		output: modelNoOutputSchema,
 	}),
 	LIST_OWNED_PROVIDERS: defineCapability<ModelOwnedProviderListInput, ModelOwnedProviderListResult>({
-		id: "cap.domain.tengen.model.owned-providers.list",
+		id: "cap.domain.pi-square.model.owned-providers.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

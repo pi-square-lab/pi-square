@@ -1,5 +1,5 @@
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import type { ChatConversationItem } from "@shared/store/atoms";
-import type { TurnFileChangesRecord } from "@tengen/runtime-core";
 import { describe, expect, it } from "vitest";
 import { buildTurnReviewPrompt, excerptFromPatch } from "./review-prompt";
 import { collectSessionTurnChanges } from "./session-turn-changes";

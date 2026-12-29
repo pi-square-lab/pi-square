@@ -1,6 +1,3 @@
-import type { InstalledPlugin } from "@preload/api";
-import { activeSessionAtom, languageAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
-import { showToast } from "@shared/store/toast-atoms";
 import type {
 	Disposable,
 	OcrClient,
@@ -18,8 +15,11 @@ import type {
 	PluginJobsApi,
 	PluginMediaApi,
 	PluginSecretsApi,
-} from "@tengen-agent/plugin-sdk";
-import { resolveCatalogKey, resolvePluginText } from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import { resolveCatalogKey, resolvePluginText } from "@pi-square-lab/plugin-sdk";
+import type { InstalledPlugin } from "@preload/api";
+import { activeSessionAtom, languageAtom, openUrlInBrowserAtom } from "@shared/store/atoms";
+import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
 import { router } from "../../../router";
 import { normalizeBrowserOpenUrl } from "./browser-open-policy";
@@ -117,7 +117,7 @@ export function createConversationApi(plugin: InstalledPlugin, disposers: Array<
 
 export function createFsApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginFsApi {
 	const permissions = createPermissionApi(plugin);
-	const filesystem = window.tengen.plugins.internalCapabilities.filesystem;
+	const filesystem = window.piSquare.plugins.internalCapabilities.filesystem;
 	return {
 		readDir: (dirPath) => {
 			permissions.require("fs.read");
@@ -161,12 +161,12 @@ export function createFsApi(plugin: InstalledPlugin, capabilitySessionId: string
 		},
 		saveAs: (defaultFileName, content, encoding, options) => {
 			permissions.require("fs.write");
-			return window.tengen.dialog.saveData(defaultFileName, content, encoding, options);
+			return window.piSquare.dialog.saveData(defaultFileName, content, encoding, options);
 		},
 		watchDirectory: (dirPath, listener) => {
 			permissions.require("fs.read");
-			const unsubscribe = window.tengen.fs.onDirChanged(listener);
-			void window.tengen.fs.watchDir(dirPath).catch((error: unknown) => {
+			const unsubscribe = window.piSquare.fs.onDirChanged(listener);
+			void window.piSquare.fs.watchDir(dirPath).catch((error: unknown) => {
 				unsubscribe();
 				logPluginRuntimeError(
 					"directory watch failed",
@@ -183,7 +183,7 @@ export function createFsApi(plugin: InstalledPlugin, capabilitySessionId: string
 			return {
 				dispose: () => {
 					unsubscribe();
-					void window.tengen.fs.unwatchDir(dirPath);
+					void window.piSquare.fs.unwatchDir(dirPath);
 				},
 			};
 		},
@@ -197,7 +197,7 @@ export function createPluginSecretsApi(
 ): PluginSecretsApi {
 	const permissions = createPermissionApi(plugin);
 	const listeners = new Set<(keys: readonly string[]) => void>();
-	const unsub = subscribePluginSecretsChanged(window.tengen.plugins, plugin.id, (keys) => {
+	const unsub = subscribePluginSecretsChanged(window.piSquare.plugins, plugin.id, (keys) => {
 		for (const listener of listeners) listener(keys);
 	});
 	disposers.push(() => {
@@ -207,23 +207,23 @@ export function createPluginSecretsApi(
 	return {
 		get(key: string): Promise<string | undefined> {
 			permissions.require("secrets.read");
-			return window.tengen.plugins.secretsGet(capabilitySessionId, key);
+			return window.piSquare.plugins.secretsGet(capabilitySessionId, key);
 		},
 		has(key: string): Promise<boolean> {
 			permissions.require("secrets.read");
-			return window.tengen.plugins.secretsHas(capabilitySessionId, key);
+			return window.piSquare.plugins.secretsHas(capabilitySessionId, key);
 		},
 		keys(): Promise<string[]> {
 			permissions.require("secrets.read");
-			return window.tengen.plugins.secretsKeys(capabilitySessionId);
+			return window.piSquare.plugins.secretsKeys(capabilitySessionId);
 		},
 		set(key: string, value: string): Promise<void> {
 			permissions.require("secrets.write");
-			return window.tengen.plugins.secretsSet(capabilitySessionId, key, value);
+			return window.piSquare.plugins.secretsSet(capabilitySessionId, key, value);
 		},
 		delete(key: string): Promise<void> {
 			permissions.require("secrets.write");
-			return window.tengen.plugins.secretsDelete(capabilitySessionId, key);
+			return window.piSquare.plugins.secretsDelete(capabilitySessionId, key);
 		},
 		onChange(listener: (keys: readonly string[]) => void): Disposable {
 			listeners.add(listener);
@@ -234,7 +234,7 @@ export function createPluginSecretsApi(
 
 export function createBrowserApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginBrowserApi {
 	const permissions = createPermissionApi(plugin);
-	const browser = window.tengen.plugins.internalCapabilities.browser;
+	const browser = window.piSquare.plugins.internalCapabilities.browser;
 	return {
 		open: (url) => {
 			permissions.require("browser.open");
@@ -300,7 +300,7 @@ export function createMediaApi(
 	pendingRuntimeRegistrations: Promise<void>[],
 ): PluginMediaApi {
 	const permissions = createPermissionApi(plugin);
-	const media = window.tengen.plugins.internalCapabilities.media;
+	const media = window.piSquare.plugins.internalCapabilities.media;
 	return {
 		registerProvider: (registration) => {
 			permissions.require("media.provider.register");
@@ -317,7 +317,7 @@ export function createMediaApi(
 				handlerId,
 				registration,
 			});
-			const registrationPromise = window.tengen.plugins
+			const registrationPromise = window.piSquare.plugins
 				.registerMediaProvider(plugin.id, {
 					id: registration.id,
 					displayName: registration.displayName?.trim() || undefined,
@@ -337,7 +337,7 @@ export function createMediaApi(
 				if (disposed) return;
 				disposed = true;
 				handlerHandle.dispose();
-				void window.tengen.plugins.unregisterMediaProvider(plugin.id, registration.id, activationId);
+				void window.piSquare.plugins.unregisterMediaProvider(plugin.id, registration.id, activationId);
 			};
 			disposers.push(dispose);
 			return { dispose };
@@ -348,7 +348,7 @@ export function createMediaApi(
 		},
 		onProvidersChanged: (listener) => {
 			permissions.require("media.generate");
-			const unsubscribe = window.tengen.plugins.onMediaProvidersChanged(listener);
+			const unsubscribe = window.piSquare.plugins.onMediaProvidersChanged(listener);
 			return { dispose: unsubscribe };
 		},
 		submit: (request) => {
@@ -366,7 +366,7 @@ export function createOcrApi(
 	pendingRuntimeRegistrations: Promise<void>[],
 ): OcrClient {
 	const permissions = createPermissionApi(plugin);
-	const ocr = window.tengen.plugins.internalCapabilities.ocr;
+	const ocr = window.piSquare.plugins.internalCapabilities.ocr;
 	return {
 		registerProvider: (registration) => {
 			permissions.require("ai.ocr.provider.register");
@@ -375,7 +375,7 @@ export function createOcrApi(
 				throw new Error("OCR provider recognize handler is required");
 			const handlerId = `${registration.id}:${crypto.randomUUID()}`;
 			const handler = registerPluginOcrProviderHandler({ pluginId: plugin.id, handlerId, registration });
-			const promise = window.tengen.plugins
+			const promise = window.piSquare.plugins
 				.registerOcrProvider(plugin.id, {
 					id: registration.id,
 					displayName: registration.displayName,
@@ -400,7 +400,7 @@ export function createOcrApi(
 				disposed = true;
 				handler.dispose();
 				void registration.dispose?.();
-				void window.tengen.plugins.unregisterOcrProvider(plugin.id, registration.id, activationId);
+				void window.piSquare.plugins.unregisterOcrProvider(plugin.id, registration.id, activationId);
 			};
 			disposers.push(dispose);
 			return { dispose };
@@ -412,7 +412,7 @@ export function createOcrApi(
 		onProvidersChanged: (listener) => {
 			permissions.require("ai.ocr.recognize");
 			return trackActivationDisposable(
-				{ dispose: window.tengen.plugins.onOcrProvidersChanged(listener) },
+				{ dispose: window.piSquare.plugins.onOcrProvidersChanged(listener) },
 				disposers,
 			);
 		},
@@ -445,7 +445,7 @@ function waitForPoll(ms: number, signal?: AbortSignal): Promise<void> {
 
 export function createJobsApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginJobsApi {
 	const permissions = createPermissionApi(plugin);
-	const jobs = window.tengen.plugins.internalCapabilities.jobs;
+	const jobs = window.piSquare.plugins.internalCapabilities.jobs;
 	const idOf = (job: string | { id: string }): string => (typeof job === "string" ? job : job.id);
 	return {
 		get: (job) => {
@@ -476,7 +476,7 @@ export function createJobsApi(plugin: InstalledPlugin, capabilitySessionId: stri
 
 export function createArtifactsApi(plugin: InstalledPlugin, capabilitySessionId: string): PluginArtifactsApi {
 	const permissions = createPermissionApi(plugin);
-	const artifacts = window.tengen.plugins.internalCapabilities.artifacts;
+	const artifacts = window.piSquare.plugins.internalCapabilities.artifacts;
 	return {
 		persist: async (artifact, destination) => {
 			permissions.require("media.generate");
@@ -505,7 +505,7 @@ export function createGatewayApi(capabilitySessionId: string): PluginGatewayApi 
 		// 同样按 JSON 归一化：请求体也要过 capability 的 CapabilityJsonValue 校验，
 		// body 里带一个 undefined 字段就会让整次调用被拒（见 toJsonValue）。
 		request: (request) =>
-			window.tengen.plugins.gatewayRequest(capabilitySessionId, toJsonValue(request) as typeof request),
+			window.piSquare.plugins.gatewayRequest(capabilitySessionId, toJsonValue(request) as typeof request),
 	};
 }
 
@@ -525,7 +525,7 @@ function toJsonValue(value: unknown): unknown {
 export function createStorageApi(plugin: InstalledPlugin, capabilitySessionId: string) {
 	const requireRead = (): void => createPermissionApi(plugin).require("storage.read");
 	const requireWrite = (): void => createPermissionApi(plugin).require("storage.write");
-	return createPluginStorageApi(capabilitySessionId, window.tengen.plugins, requireRead, requireWrite);
+	return createPluginStorageApi(capabilitySessionId, window.piSquare.plugins, requireRead, requireWrite);
 }
 
 export function createI18nApi(plugin: InstalledPlugin): PluginI18nApi {
@@ -612,7 +612,7 @@ let spawnExitSubscribed = false;
 function ensureSpawnExitSubscription(): void {
 	if (spawnExitSubscribed) return;
 	spawnExitSubscribed = true;
-	window.tengen.plugins.onCommandSpawnExit((event) => {
+	window.piSquare.plugins.onCommandSpawnExit((event) => {
 		const entry = spawnExitListeners.get(event.spawnId);
 		if (!entry) return;
 		spawnExitListeners.delete(event.spawnId);
@@ -674,23 +674,23 @@ export function createCommandApi(
 		appIcon: async (appName) => {
 			permissions.require("agent.command.run");
 			if (typeof appName !== "string" || appName.trim().length === 0) return null;
-			return window.tengen.plugins.getAppIcon(capabilitySessionId, appName);
+			return window.piSquare.plugins.getAppIcon(capabilitySessionId, appName);
 		},
 		run: (file, args, options) => {
 			permissions.require("agent.command.run");
 			const allowed = assertCommandAllowed(file);
-			return window.tengen.plugins.runCommand(capabilitySessionId, allowed, args ?? [], options);
+			return window.piSquare.plugins.runCommand(capabilitySessionId, allowed, args ?? [], options);
 		},
 		spawn: async (file, args, options): Promise<PluginCommandSpawnHandle> => {
 			permissions.require("agent.command.spawn");
 			const allowed = assertCommandAllowed(file);
 			ensureSpawnExitSubscription();
-			const result = await window.tengen.plugins.spawnCommand(capabilitySessionId, allowed, args ?? [], options);
+			const result = await window.piSquare.plugins.spawnCommand(capabilitySessionId, allowed, args ?? [], options);
 			let stopped = false;
 			const stop = async (): Promise<void> => {
 				if (stopped) return;
 				stopped = true;
-				await window.tengen.plugins.stopCommandSpawn(capabilitySessionId, result.spawnId);
+				await window.piSquare.plugins.stopCommandSpawn(capabilitySessionId, result.spawnId);
 			};
 			// 插件卸载/重载时统一回收（主进程在 reload/disable/uninstall 也会兜底清扫）。
 			disposers.push(() => void stop());
@@ -699,7 +699,7 @@ export function createCommandApi(
 				pid: result.pid,
 				port: result.port,
 				stop,
-				status: () => window.tengen.plugins.getCommandSpawnStatus(capabilitySessionId, result.spawnId),
+				status: () => window.piSquare.plugins.getCommandSpawnStatus(capabilitySessionId, result.spawnId),
 				onExit: (listener) => {
 					const entry = spawnExitListeners.get(result.spawnId) ?? {
 						pluginId: plugin.id,
@@ -728,7 +728,7 @@ export function createCaptureApi(plugin: InstalledPlugin, disposers: Array<() =>
 	// （主进程在 reload/disable/uninstall 也会兜底清扫）。
 	const sessionKeys = new Set<string>();
 	disposers.push(() => {
-		for (const key of sessionKeys) void window.tengen.plugins.offscreenRelease(plugin.id, key);
+		for (const key of sessionKeys) void window.piSquare.plugins.offscreenRelease(plugin.id, key);
 		sessionKeys.clear();
 	});
 	return {
@@ -737,12 +737,12 @@ export function createCaptureApi(plugin: InstalledPlugin, disposers: Array<() =>
 			if (typeof options?.sessionKey === "string" && options.sessionKey.length > 0) {
 				sessionKeys.add(options.sessionKey);
 			}
-			return window.tengen.plugins.offscreenCapture(plugin.id, options);
+			return window.piSquare.plugins.offscreenCapture(plugin.id, options);
 		},
 		releaseOffscreen: (sessionKey) => {
 			permissions.require("capture.offscreen");
 			sessionKeys.delete(sessionKey);
-			return window.tengen.plugins.offscreenRelease(plugin.id, sessionKey);
+			return window.piSquare.plugins.offscreenRelease(plugin.id, sessionKey);
 		},
 	};
 }

@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readCurrentReleaseNote, stripReleaseNoteHeader } from "./current-release-note";
 
-const SAMPLE = "# Tengen 1.2.3\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 新功能 A\n";
+const SAMPLE = "# pi-square 1.2.3\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 新功能 A\n";
 
 const BILINGUAL = [
-	"# Tengen 1.2.3",
+	"# pi-square 1.2.3",
 	"<!-- release-status: unreleased -->",
 	"",
 	"## English",
@@ -22,7 +22,7 @@ const BILINGUAL = [
 	"",
 	"- 新功能 A。",
 	"",
-	"**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v1.2.2...v1.2.3",
+	"**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v1.2.2...v1.2.3",
 	"",
 ].join("\n");
 
@@ -36,7 +36,7 @@ describe("stripReleaseNoteHeader", () => {
 	});
 
 	it("只有标题时返回空串", () => {
-		expect(stripReleaseNoteHeader("# Tengen 1.2.3\n<!-- release-status: unreleased -->\n")).toBe("");
+		expect(stripReleaseNoteHeader("# pi-square 1.2.3\n<!-- release-status: unreleased -->\n")).toBe("");
 	});
 });
 
@@ -95,15 +95,15 @@ describe("readCurrentReleaseNote", () => {
 	it("文件不存在或正文为空时返回 undefined", () => {
 		const resources = makeRoot();
 		mkdirSync(join(resources, "release-notes"));
-		writeFileSync(join(resources, "release-notes", "v1.0.0.md"), "# Tengen 1.0.0\n");
+		writeFileSync(join(resources, "release-notes", "v1.0.0.md"), "# pi-square 1.0.0\n");
 		const base = { isPackaged: true, resourcesPath: resources, cwd: "/nope", language: "zh" as const };
 		expect(readCurrentReleaseNote({ ...base, version: "9.9.9" })).toBeUndefined();
 		expect(readCurrentReleaseNote({ ...base, version: "1.0.0" })).toBeUndefined();
 	});
 
 	it("开发态把本地暂存的配图内嵌显示，打包后保留 Release 地址", () => {
-		const url = "https://github.com/tengen-agent/tengen/releases/download/v1.2.3/whats-new-zh.webp";
-		const missing = "https://github.com/tengen-agent/tengen/releases/download/v1.2.3/missing.webp";
+		const url = "https://github.com/pi-square-lab/pi-square/releases/download/v1.2.3/whats-new-zh.webp";
+		const missing = "https://github.com/pi-square-lab/pi-square/releases/download/v1.2.3/missing.webp";
 		const note = `${SAMPLE}\n![介绍](${url})\n\n![没暂存](${missing})\n`;
 		const repo = makeRoot();
 		mkdirSync(join(repo, ".github", "release-notes", "images", "v1.2.3"), { recursive: true });

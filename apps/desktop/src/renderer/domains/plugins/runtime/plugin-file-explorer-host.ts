@@ -4,7 +4,7 @@ import type {
 	PluginFileExplorerEntry,
 	PluginFileExplorerRevealOptions,
 	PluginWorkspaceRoot,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { logPluginRuntimeError } from "./plugin-runtime-log";
 
 export interface PluginFileExplorerHostAdapter {

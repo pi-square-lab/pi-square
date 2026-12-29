@@ -1,6 +1,6 @@
 import type { FileExplorerEntryKind } from "@preload/fs-types";
 import type { FsEntry } from "@shared/store/atoms";
-import { FileContextMenuView } from "@tengen-agent/theme-ui/file-explorer/FileContextMenuView";
+import { FileContextMenuView } from "@pi-square-lab/theme-ui/file-explorer/FileContextMenuView";
 import { useFileContextMenuModel } from "../hooks/useFileContextMenuModel";
 
 interface FileContextMenuProps {

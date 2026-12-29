@@ -1,9 +1,9 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
-import { Type } from "@tengen/ai";
-import { RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
-import type { DurableProductLease } from "@tengen/runtime-pi-durable";
+import { Type } from "@pi-square/ai";
+import { RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy } from "@pi-square/runtime-core/kernel";
+import type { DurableProductLease } from "@pi-square/runtime-pi-durable";
 import { CodingAgentToolDisclosureRuntime } from "../../src/features/tool-disclosure/tool-disclosure-runtime.js";
 import { TOOL_SEARCH_DESCRIPTION, toolSearchSchema } from "../../src/features/tool-disclosure/tool-search-tool.js";
 import type { AgentPluginRuntimeConfig, AgentPluginToolContribution } from "../../src/model-context/index.js";

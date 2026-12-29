@@ -2,8 +2,8 @@ import type { FSWatcher } from "node:fs";
 import { watch } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { resolveNodeConfigurationValue } from "@tengen/runtime-node/host";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { resolveNodeConfigurationValue } from "@pi-square/runtime-node/host";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import { BrowserWindow, ipcMain } from "electron";
 import type {
 	McpConfigData,
@@ -48,7 +48,7 @@ import {
 	normalizeLinkOpenTarget,
 	normalizeShortcuts,
 	type ProjectEntry,
-	persistTengenCliPaths,
+	persistPiSquareCliPaths,
 	readConfigSync,
 	readDesktopConfig,
 	updateDesktopConfig,
@@ -99,11 +99,11 @@ export interface DesktopConfigSnapshot extends Omit<DesktopConfig, "proxy"> {
 	proxy: DesktopProxyConfigSnapshot;
 	sandbox: SandboxCapability;
 	linuxSandbox: LinuxSandboxConfigState;
-	/** 默认「对话」项目的绝对路径（~/.tengen/conversation），主进程已确保目录存在。 */
+	/** 默认「对话」项目的绝对路径（~/.pi-square/conversation），主进程已确保目录存在。 */
 	defaultConversationCwd: string;
-	/** im-gateway 自己的 cwd（~/.tengen/im-gateway/conversation）。Claw tab 据此判定一条 session 是否来自 IM。 */
+	/** im-gateway 自己的 cwd（~/.pi-square/im-gateway/conversation）。Claw tab 据此判定一条 session 是否来自 IM。 */
 	defaultImConversationCwd: string;
-	/** 知识库加工特殊项目的绝对路径（~/.tengen/knowledges/processing_records）。 */
+	/** 知识库加工特殊项目的绝对路径（~/.pi-square/knowledges/processing_records）。 */
 	knowledgeProcessingCwd: string;
 }
 
@@ -120,7 +120,7 @@ export {
 	KB_PROCESSING_CWD,
 	KB_PROCESSING_SESSION_DIR,
 	type KnowledgeBaseConfig,
-	persistTengenCliPaths,
+	persistPiSquareCliPaths,
 	type ProjectEntry,
 	readConfigSync,
 	readDesktopConfig,
@@ -137,45 +137,45 @@ export type McpServerConfig = McpServerConfigData;
 export type McpConfig = McpConfigData;
 
 const CHANNELS = {
-	READ_DIR: "tengen:fs:read-dir",
-	READ_FILE: "tengen:fs:read-file",
-	READ_EDITABLE_TEXT: "tengen:fs:read-editable-text",
-	SAVE_EDITABLE_TEXT: "tengen:fs:save-editable-text",
-	WRITE_FILE: "tengen:fs:write-file",
-	STAT: "tengen:fs:stat",
-	RENAME: "tengen:fs:rename",
-	DELETE: "tengen:fs:delete",
-	MOVE: "tengen:fs:move",
-	CREATE_ENTRY: "tengen:fs:create-entry",
-	CREATE_DIRECTORY: "tengen:fs:create-directory",
-	LIST_SUB_DIRS: "tengen:fs:list-sub-dirs",
-	LIST_FILES_RECURSIVE: "tengen:fs:list-files-recursive",
-	WATCH_DIR: "tengen:fs:watch-dir",
-	UNWATCH_DIR: "tengen:fs:unwatch-dir",
-	DIR_CHANGED: "tengen:fs:dir-changed",
-	CONFIG_GET: "tengen:config:get",
-	CONFIG_SET: "tengen:config:set",
-	MODELS_GET: "tengen:models:get",
-	MODELS_SET: "tengen:models:set",
-	MODELS_GET_DIAGNOSTICS: "tengen:models:get-diagnostics",
-	MODELS_COPY_API_KEY: "tengen:models:copy-api-key",
-	MODELS_PROBE: "tengen:models:probe",
-	MODELS_FETCH_PROVIDER_MODELS: "tengen:models:fetch-provider-models",
-	MODELS_LOOKUP_MODEL_METADATA: "tengen:models:lookup-model-metadata",
-	MCP_LIST_TOOLS: "tengen:mcp:list-tools",
-	MCP_LIST_REFERENCEABLE: "tengen:mcp:list-referenceable",
-	MCP_GET: "tengen:mcp:get",
-	MCP_SET: "tengen:mcp:set",
-	MCP_GET_PROJECT: "tengen:mcp:get-project",
-	MCP_SET_PROJECT: "tengen:mcp:set-project",
-	MCP_LOGIN: "tengen:mcp:login",
-	MCP_LOGOUT: "tengen:mcp:logout",
-	MCP_HAS_AUTH: "tengen:mcp:has-auth",
-	MCP_AUTH_STATUS: "tengen:mcp:auth-status",
-	MCP_GET_SETUP_LOGIN_STATUS: "tengen:mcp:get-setup-login-status",
-	MCP_START_SETUP_LOGIN: "tengen:mcp:start-setup-login",
-	MCP_CANCEL_SETUP_LOGIN: "tengen:mcp:cancel-setup-login",
-	MCP_CLEAR_SETUP_LOGIN: "tengen:mcp:clear-setup-login",
+	READ_DIR: "pi-square:fs:read-dir",
+	READ_FILE: "pi-square:fs:read-file",
+	READ_EDITABLE_TEXT: "pi-square:fs:read-editable-text",
+	SAVE_EDITABLE_TEXT: "pi-square:fs:save-editable-text",
+	WRITE_FILE: "pi-square:fs:write-file",
+	STAT: "pi-square:fs:stat",
+	RENAME: "pi-square:fs:rename",
+	DELETE: "pi-square:fs:delete",
+	MOVE: "pi-square:fs:move",
+	CREATE_ENTRY: "pi-square:fs:create-entry",
+	CREATE_DIRECTORY: "pi-square:fs:create-directory",
+	LIST_SUB_DIRS: "pi-square:fs:list-sub-dirs",
+	LIST_FILES_RECURSIVE: "pi-square:fs:list-files-recursive",
+	WATCH_DIR: "pi-square:fs:watch-dir",
+	UNWATCH_DIR: "pi-square:fs:unwatch-dir",
+	DIR_CHANGED: "pi-square:fs:dir-changed",
+	CONFIG_GET: "pi-square:config:get",
+	CONFIG_SET: "pi-square:config:set",
+	MODELS_GET: "pi-square:models:get",
+	MODELS_SET: "pi-square:models:set",
+	MODELS_GET_DIAGNOSTICS: "pi-square:models:get-diagnostics",
+	MODELS_COPY_API_KEY: "pi-square:models:copy-api-key",
+	MODELS_PROBE: "pi-square:models:probe",
+	MODELS_FETCH_PROVIDER_MODELS: "pi-square:models:fetch-provider-models",
+	MODELS_LOOKUP_MODEL_METADATA: "pi-square:models:lookup-model-metadata",
+	MCP_LIST_TOOLS: "pi-square:mcp:list-tools",
+	MCP_LIST_REFERENCEABLE: "pi-square:mcp:list-referenceable",
+	MCP_GET: "pi-square:mcp:get",
+	MCP_SET: "pi-square:mcp:set",
+	MCP_GET_PROJECT: "pi-square:mcp:get-project",
+	MCP_SET_PROJECT: "pi-square:mcp:set-project",
+	MCP_LOGIN: "pi-square:mcp:login",
+	MCP_LOGOUT: "pi-square:mcp:logout",
+	MCP_HAS_AUTH: "pi-square:mcp:has-auth",
+	MCP_AUTH_STATUS: "pi-square:mcp:auth-status",
+	MCP_GET_SETUP_LOGIN_STATUS: "pi-square:mcp:get-setup-login-status",
+	MCP_START_SETUP_LOGIN: "pi-square:mcp:start-setup-login",
+	MCP_CANCEL_SETUP_LOGIN: "pi-square:mcp:cancel-setup-login",
+	MCP_CLEAR_SETUP_LOGIN: "pi-square:mcp:clear-setup-login",
 } as const;
 
 /** 可选的会话目录；非字符串或空白一律视为没有。 */
@@ -206,7 +206,7 @@ export function registerFsIpc(): () => void {
 	const models = getDesktopModelSettingsService();
 	const disposeModelChanged = onDesktopModelSettingsChanged((providerIds) => {
 		for (const win of BrowserWindow.getAllWindows()) {
-			if (!win.isDestroyed()) win.webContents.send("tengen:models:changed", { providerIds: [...providerIds] });
+			if (!win.isDestroyed()) win.webContents.send("pi-square:models:changed", { providerIds: [...providerIds] });
 		}
 	});
 	const shortcuts = getDesktopShortcutService();
@@ -470,8 +470,8 @@ export function registerFsIpc(): () => void {
 						? normalizeAgentMode(patch.defaultAgentMode)
 						: current.defaultAgentMode,
 				debugMode: patch.debugMode ?? current.debugMode,
-				tengenAppPath: patch.tengenAppPath ?? current.tengenAppPath,
-				tengenCliAppPath: patch.tengenCliAppPath ?? current.tengenCliAppPath,
+				piSquareAppPath: patch.piSquareAppPath ?? current.piSquareAppPath,
+				piSquareCliAppPath: patch.piSquareCliAppPath ?? current.piSquareCliAppPath,
 				notificationsEnabled: patch.notificationsEnabled ?? current.notificationsEnabled,
 				notificationPreferences:
 					patch.notificationPreferences !== undefined

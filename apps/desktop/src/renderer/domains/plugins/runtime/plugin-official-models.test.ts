@@ -31,7 +31,7 @@ describe("createOfficialModelsApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { models } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { models } } } },
 		});
 		const assertOfficial = vi.fn();
 		const api = createOfficialModelsApi(assertOfficial, "capability-session");

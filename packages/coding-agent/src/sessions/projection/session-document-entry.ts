@@ -1,10 +1,10 @@
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
-import type { AgentMessage } from "@tengen/agent-core";
+import type { AgentMessage } from "@pi-square/agent-core";
 import type {
 	ConversationDocumentCustomMessageEntry,
 	ConversationDocumentEntry,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
+import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import {
 	COMPACTION_SUMMARY_PREFIX,
 	COMPACTION_SUMMARY_SUFFIX,
@@ -15,7 +15,7 @@ import {
 import type { CodingAgentSessionEntry, CodingAgentSessionMessageEntry } from "../contracts/session-entry.js";
 import { areStructuredValuesEqual } from "./structural-equality.js";
 
-export const CODING_AGENT_EXTENDED_MESSAGE_CONTEXT_TYPE = "tengen.legacy_agent_message";
+export const CODING_AGENT_EXTENDED_MESSAGE_CONTEXT_TYPE = "pi-square.legacy_agent_message";
 
 const TextContentSchema = Type.Object(
 	{ type: Type.Literal("text"), text: Type.String(), textSignature: Type.Optional(Type.String()) },

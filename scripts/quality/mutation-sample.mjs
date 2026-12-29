@@ -18,7 +18,7 @@ import { copyFileSync, readFileSync, renameSync, unlinkSync, writeFileSync } fro
 import { join } from "node:path";
 import { repoRoot } from "./lib.mjs";
 
-const LIMIT = Number(process.env.TENGEN_MUTATION_LIMIT ?? 20);
+const LIMIT = Number(process.env.PI_SQUARE_MUTATION_LIMIT ?? 20);
 
 /** 语义等价度最高的几种文本变异：翻转比较、短路与或、取反布尔字面量。 */
 const MUTATORS = [

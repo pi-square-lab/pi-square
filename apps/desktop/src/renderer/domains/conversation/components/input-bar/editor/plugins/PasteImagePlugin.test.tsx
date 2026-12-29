@@ -75,7 +75,7 @@ describe("PasteImagePlugin", () => {
 		mocks.persistPastedText.mockClear();
 		mocks.pathForFile.mockReset();
 		mocks.pathForFile.mockReturnValue("");
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				clipboard: { pasteUserMessage: mocks.pasteUserMessage },
@@ -128,7 +128,7 @@ describe("PasteImagePlugin", () => {
 		);
 	});
 
-	it("persists non-Tengen image files through the fallback and inserts all paths as one batch", async () => {
+	it("persists non-pi-square image files through the fallback and inserts all paths as one batch", async () => {
 		render(<PasteImagePlugin />);
 		const preventDefault = vi.fn();
 		const nativeFile = new File([new Uint8Array([9])], "native.png", { type: "image/png" });

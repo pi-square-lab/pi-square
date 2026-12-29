@@ -1,4 +1,4 @@
-import type { PluginArtifactsApi, PluginFsApi, PluginStorageApi } from "@tengen-agent/plugin-sdk";
+import type { PluginArtifactsApi, PluginFsApi, PluginStorageApi } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginContentArtifactStore } from "../src/generation/artifact-store";
 

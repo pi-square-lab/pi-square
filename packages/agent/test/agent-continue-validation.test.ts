@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@tengen/ai";
-import { getModel } from "@tengen/ai";
+import type { AssistantMessage } from "@pi-square/ai";
+import { getModel } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { Agent } from "../src/index.js";
 

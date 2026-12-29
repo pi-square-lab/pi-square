@@ -1,15 +1,15 @@
-import { sandboxPermissionDrawerAtom } from "@shared/store/atoms";
 import type {
 	CodingAgentSandboxAuthorizationDecision,
 	CodingAgentSandboxAuthorizationFunctionRequest,
-} from "@tengen/coding-agent/function-extensions";
+} from "@pi-square/coding-agent/function-extensions";
+import { sandboxPermissionDrawerAtom } from "@shared/store/atoms";
 import { useSetAtom } from "jotai";
 import { useEffect } from "react";
 
 export function useSandboxGrantQueue(): void {
 	const setDrawer = useSetAtom(sandboxPermissionDrawerAtom);
 	useEffect(() => {
-		const { session } = window.tengen;
+		const { session } = window.piSquare;
 		const queue: CodingAgentSandboxAuthorizationFunctionRequest[] = [];
 		function showCurrent() {
 			const request = queue[0];

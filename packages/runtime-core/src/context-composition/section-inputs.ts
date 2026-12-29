@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type { ContextCompositionSectionInput, ContextSectionSource } from "./contracts.js";
 
 export function instructionSection(input: {

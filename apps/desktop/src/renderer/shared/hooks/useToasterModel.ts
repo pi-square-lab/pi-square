@@ -1,4 +1,4 @@
-import type { ToasterViewProps } from "@tengen-agent/theme-ui/overlays";
+import type { ToasterViewProps } from "@pi-square-lab/theme-ui/overlays";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";

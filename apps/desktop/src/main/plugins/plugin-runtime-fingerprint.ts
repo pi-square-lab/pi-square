@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
 
 export interface AgentPluginRuntimeFingerprints {
 	/** Every runtime-relevant field, including handler and activation identity. */

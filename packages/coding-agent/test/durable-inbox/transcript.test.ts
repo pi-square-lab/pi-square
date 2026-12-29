@@ -9,7 +9,7 @@ it("watch 只取末 50 条；重连超出窗口后分页补齐中间缺口和开
 	async function append(count: number) {
 		for (let n = 0; n < count; n++) {
 			const write = await root.submit(
-				{ type: "write", entry: { kind: "tengen.note", data: committed.length } },
+				{ type: "write", entry: { kind: "pi-square.note", data: committed.length } },
 				context,
 			);
 			const record = await write.wait(context);

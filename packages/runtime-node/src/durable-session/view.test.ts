@@ -3,14 +3,14 @@ import {
 	createEmptyConversationDocument,
 	createRuntimeSessionExtensionHost,
 	type SessionEvent,
-} from "@tengen/runtime-core";
-import { applyConversationDocumentCommand } from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core";
+import { applyConversationDocumentCommand } from "@pi-square/runtime-core/conversation";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
 	SessionExtensionComposition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createDurableLoopback, createDurablePeer, type DurableHandlers } from "../durable-protocol/index.js";
 import { remotePorts } from "./control.js";

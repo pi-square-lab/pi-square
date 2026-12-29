@@ -2,10 +2,10 @@ import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { CommitChange, ConversationId, EntryRecord, TaskId, Tx } from "@earendil-works/pi-durable";
 import { arr, compile, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import type { StreamFunction } from "@tengen/ai";
-import type { RuntimeSessionObservationEvent } from "@tengen/runtime-core";
-import { selectConversationDocumentMessages } from "@tengen/runtime-core/conversation";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { StreamFunction } from "@pi-square/ai";
+import type { RuntimeSessionObservationEvent } from "@pi-square/runtime-core";
+import { selectConversationDocumentMessages } from "@pi-square/runtime-core/conversation";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { DurableSession } from "../session.js";
 import {
 	check,

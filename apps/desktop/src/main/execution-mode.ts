@@ -1,4 +1,4 @@
-import type { SessionExecutionMode } from "@tengen/runtime-core";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
 
 export type ExecutionModeOverride = "inherit" | SessionExecutionMode;
 

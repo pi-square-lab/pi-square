@@ -3,7 +3,7 @@ import speechEngineManifest from "./engine-manifest.json";
 import speechModelManifest from "./model-manifest.json";
 
 /** 已发布模型目录内的安装记录；只有与当前清单逐项一致时，目录才被视为可用模型。 */
-export const SPEECH_MODEL_INSTALL_RECORD = ".tengen-speech-model.json";
+export const SPEECH_MODEL_INSTALL_RECORD = ".pi-square-speech-model.json";
 
 export type SpeechModelFileName = "encoder.int8.onnx" | "decoder.onnx" | "joiner.int8.onnx" | "tokens.txt";
 
@@ -44,7 +44,7 @@ export const WINDOWS_ZIPFORMER_MODEL: SpeechModelDefinition = {
 };
 
 /** 已发布引擎目录内的安装记录。 */
-export const SPEECH_ENGINE_INSTALL_RECORD = ".tengen-speech-engine.json";
+export const SPEECH_ENGINE_INSTALL_RECORD = ".pi-square-speech-engine.json";
 
 export interface SpeechEngineDefinition extends AssetPack {
 	/** 识别宿主 `require` 的原生模块；同目录的 DLL 由 Windows 按模块所在目录解析。 */

@@ -2,8 +2,8 @@ import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import type { MessageAppendedEvent } from "@tengen/runtime-core/kernel";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import type { MessageAppendedEvent } from "@pi-square/runtime-core/kernel";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { build } from "vite";
 import { expect, it } from "vitest";
 import { unpackHistoryWindow } from "../shared/history-window.js";
@@ -150,7 +150,7 @@ it("opens native and legacy snapshots off-thread without changing files and reco
 	);
 	try {
 		const config = await readFile(join(packageDir, "vite.main.config.ts"), "utf8");
-		expect(config).toContain(
+		expect(config).not.toContain(
 			'"session-history-worker": resolve(process.cwd(), "src/main/session-history-worker.ts")',
 		);
 		await build({
@@ -164,7 +164,7 @@ it("opens native and legacy snapshots off-thread without changing files and reco
 				},
 				outDir: join(rootDir, "bundle"),
 				minify: false,
-				rolldownOptions: { platform: "node", external: [/^node:/, /^@tengen\//] },
+				rolldownOptions: { platform: "node", external: [/^node:/, /^@pi-square\//] },
 			},
 		});
 		const sessionId = "worker";

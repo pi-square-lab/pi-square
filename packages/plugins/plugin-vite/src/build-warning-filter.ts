@@ -20,7 +20,7 @@ export function isIgnorableThirdPartyClientDirective(warning: Rollup.RollupLog):
  */
 export function createPluginBuildWarningFilter(): Plugin {
 	return {
-		name: "tengen-plugin-build-warning-filter",
+		name: "pi-square-plugin-build-warning-filter",
 		apply: "build",
 		onLog(level, log) {
 			if (level === "warn" && isIgnorableThirdPartyClientDirective(log)) return false;

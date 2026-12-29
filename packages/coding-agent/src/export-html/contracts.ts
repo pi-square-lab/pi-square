@@ -1,4 +1,4 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 
 export interface ExportedToolInfo {
 	readonly name: string;

@@ -2,7 +2,7 @@ import type {
 	AgentFeatureDefinition,
 	ModelCallContributionProvider,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { PLAN_MODE_INSTRUCTION_ID, renderPlanModeInstructions } from "./plan-mode-instructions.js";
 import type { PlanModeTurnBinding } from "./plan-mode-runtime.js";
 

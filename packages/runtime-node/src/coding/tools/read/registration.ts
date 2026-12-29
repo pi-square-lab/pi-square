@@ -1,9 +1,9 @@
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
 import {
 	CODING_IMAGE_CONFIGURATION,
 	type CodingToolRegistration,
 	withCodingToolConfiguration,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import { createReadTool, type ReadToolInput, type ReadToolOptions } from "./read-tool.js";
 
 export interface ReadToolRegistrationOptions extends ReadToolOptions {

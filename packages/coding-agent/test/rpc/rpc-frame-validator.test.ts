@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
 import { validateRpcInboundFrame } from "../../src/rpc/rpc-frame-validator.js";
 
+test("rejects malformed delivery keys instead of silently allocating a new prompt", () => {
+	for (const messageId of ["", " ", " padded", "trailing ", "a\nb", "x".repeat(257), 42, null]) {
+		expect(validateRpcInboundFrame({ type: "prompt", message: "task", messageId }).kind).toBe("invalid");
+	}
+});
+
 describe("RPC inbound frame validation", () => {
 	test("accepts every documented command shape while preserving extra compatible fields", () => {
 		const commands: unknown[] = [

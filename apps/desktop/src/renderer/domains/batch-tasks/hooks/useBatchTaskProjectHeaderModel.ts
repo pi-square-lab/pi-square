@@ -1,4 +1,4 @@
-import type { BatchTaskProjectHeaderLabels } from "@tengen-agent/theme-ui/batch-tasks";
+import type { BatchTaskProjectHeaderLabels } from "@pi-square-lab/theme-ui/batch-tasks";
 import { useBatchTaskListLabels } from "./useBatchTaskListLabels";
 
 export interface BatchTaskProjectHeaderModel {

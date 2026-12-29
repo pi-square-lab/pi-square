@@ -286,7 +286,7 @@ describe("AppearanceSettingsView 的聊天外观区域", () => {
 			expect(root.dataset.userBubbleWeight).toBe("semibold");
 		} finally {
 			localStorage.removeItem(CHAT_BACKGROUND_STORAGE_KEY);
-			localStorage.removeItem("tengen-user-bubble-appearance");
+			localStorage.removeItem("pi-square-user-bubble-appearance");
 			applyInitialUserBubbleAppearance();
 		}
 	});
@@ -307,7 +307,7 @@ describe("AppearanceSettingsView 的聊天外观区域", () => {
 			expect(root.dataset.userBubbleColor).toBe("#8ec5ff");
 			expect(root.style.getPropertyValue("--user-bubble-bg")).toBe("#8ec5ff");
 			expect(root.style.getPropertyValue("--user-bubble-fg")).toBe("#1d1d1f");
-			const saved = JSON.parse(localStorage.getItem("tengen-user-bubble-appearance") ?? "null") as { color?: string } | null;
+			const saved = JSON.parse(localStorage.getItem("pi-square-user-bubble-appearance") ?? "null") as { color?: string } | null;
 			expect(saved?.color).toBe("#8ec5ff");
 			settings.unmount();
 
@@ -320,7 +320,7 @@ describe("AppearanceSettingsView 的聊天外观区域", () => {
 			expect(reopened.getByRole("radio", { name: "userBubbleColors.yellow" }).getAttribute("aria-checked")).toBe("false");
 			expect(root.style.getPropertyValue("--user-bubble-bg")).toBe("#8ec5ff");
 		} finally {
-			localStorage.removeItem("tengen-user-bubble-appearance");
+			localStorage.removeItem("pi-square-user-bubble-appearance");
 			applyInitialUserBubbleAppearance();
 		}
 	});

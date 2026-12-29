@@ -5,7 +5,7 @@ import {
 	EventStream,
 	type Model,
 	type UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	AgentCoreTurnEngine,

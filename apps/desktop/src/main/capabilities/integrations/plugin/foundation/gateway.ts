@@ -2,7 +2,7 @@ import {
 	type CapabilityJsonValue,
 	FOUNDATION_GATEWAY_CAPABILITIES,
 	parseCapabilityJsonValue,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
 /**

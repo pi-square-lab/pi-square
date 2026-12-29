@@ -10,10 +10,10 @@ const VERSION = "0.6.41";
 const SHA = "0123456789012345678901234567890123456789";
 const RUN_ID = "7124";
 const TAG = `macos-adhoc-${VERSION}-${RUN_ID}`;
-const REPOSITORY = "example/tengen";
+const REPOSITORY = "example/pi-square";
 
 function fixture(t) {
-	const directory = mkdtempSync(join(tmpdir(), "tengen-adhoc-release-"));
+	const directory = mkdtempSync(join(tmpdir(), "pi-square-adhoc-release-"));
 	t.onTestFinished(() => rmSync(directory, { recursive: true, force: true }));
 	const calls = [];
 	const publish = (override) => publishMacosAdhocRelease({
@@ -54,7 +54,7 @@ test("the CLI names the only non-empty DMG from the packaging working directory"
 	writeFileSync(source, "verified DMG fixture");
 	const renamed = cli();
 	assert.equal(renamed.status, 0, renamed.stderr);
-	assert.deepEqual(readdirSync(release), [`Tengen-${VERSION}-macos-arm64.dmg`]);
+	assert.deepEqual(readdirSync(release), [`pi-square-${VERSION}-macos-arm64.dmg`]);
 });
 
 test("both verified architectures are released together from this SHA without changing Latest", (t) => {
@@ -76,7 +76,7 @@ for (const missing of ["arm64", "x64"]) {
 	test(`missing ${missing} artifact prevents creating any tag or release`, (t) => {
 		const { artifact, calls, publish } = fixture(t);
 		artifact(missing === "arm64" ? "x64" : "arm64");
-		assert.throws(() => publish(), new RegExp(`Tengen-.*-macos-${missing}\\.dmg`));
+		assert.throws(() => publish(), new RegExp(`pi-square-.*-macos-${missing}\\.dmg`));
 		assert.deepEqual(calls, []);
 	});
 }
@@ -85,12 +85,12 @@ test("a wrong architecture name or any non-DMG asset prevents a pre-release", (t
 	const { artifact, calls, publish } = fixture(t);
 	const arm64 = artifact("arm64");
 	const x64 = artifact("x64");
-	const wrong = join(x64, "..", `Tengen-${VERSION}-macos-arm64.dmg`);
+	const wrong = join(x64, "..", `pi-square-${VERSION}-macos-arm64.dmg`);
 	renameSync(x64, wrong);
-	assert.throws(() => publish(), /Tengen-.*-macos-x64\.dmg/);
+	assert.throws(() => publish(), /pi-square-.*-macos-x64\.dmg/);
 	renameSync(wrong, x64);
 	writeFileSync(join(arm64, "..", "latest-mac.yml"), "no updater metadata");
-	assert.throws(() => publish(), /Tengen-.*-macos-arm64\.dmg/);
+	assert.throws(() => publish(), /pi-square-.*-macos-arm64\.dmg/);
 	assert.deepEqual(calls, []);
 });
 
@@ -100,7 +100,7 @@ test("rejects a symbolic-link DMG instead of following an artifact path", (t) =>
 	const x64 = artifact("x64");
 	rmSync(x64);
 	symlinkSync(arm64, x64);
-	assert.throws(() => publish(), /Tengen-.*-macos-x64\.dmg/);
+	assert.throws(() => publish(), /pi-square-.*-macos-x64\.dmg/);
 	assert.deepEqual(calls, []);
 });
 

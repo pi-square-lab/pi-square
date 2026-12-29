@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
+import type { RuntimeToolDefinition, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
 import {
 	formatNotFoundPath,
 	localToolPathHost,

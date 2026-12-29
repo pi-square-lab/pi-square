@@ -1,7 +1,7 @@
 import type {
 	RuntimeConfigurationDefinition,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import { DEFAULT_COMPACTION_SETTINGS } from "../../compaction/contracts.js";
 
 export const CODING_AGENT_COMPACTION_CONFIGURATION_ID = "coding.compaction";

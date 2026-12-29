@@ -1,17 +1,17 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { channel } from "node:diagnostics_channel";
-import { bindCapability, CapabilityAccessController, CapabilityHub } from "@tengen/capability-runtime";
-import { RuntimeToolExecutionError, type RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import { CAPABILITY_ERROR_CODES, CapabilityError } from "@tengen-agent/capability-sdk";
-import { FOUNDATION_COMMAND_CAPABILITIES } from "@tengen-agent/capability-sdk/foundation";
+import { bindCapability, CapabilityAccessController, CapabilityHub } from "@pi-square/capability-runtime";
+import { RuntimeToolExecutionError, type RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import { CAPABILITY_ERROR_CODES, CapabilityError } from "@pi-square-lab/capability-sdk";
+import { FOUNDATION_COMMAND_CAPABILITIES } from "@pi-square-lab/capability-sdk/foundation";
 import { bindWorkspace } from "../tools/read/read-local-file.js";
 import type { CommandSpawnContext } from "./command-execution-context.js";
 import type { CommandToolExecutorRequest } from "./command-tool.js";
 import { HostCapacity } from "./host-capacity.js";
 
 const run = FOUNDATION_COMMAND_CAPABILITIES.RUN;
-const audit = channel("tengen.runtime-node.command");
+const audit = channel("pi-square.runtime-node.command");
 const busy = () =>
 	new RuntimeToolExecutionError("Command capacity exhausted", { code: "command_busy", retryable: true });
 const capacity = new HostCapacity({ active: 16, perSession: 4, queued: 64, queuedPerSession: 8 }, busy);

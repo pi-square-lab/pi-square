@@ -1,4 +1,4 @@
-import type { McpAppPermission, McpAppResourceCsp, McpAppResourceMeta } from "@tengen/runtime-mcp";
+import type { McpAppPermission, McpAppResourceCsp, McpAppResourceMeta } from "@pi-square/runtime-mcp";
 
 const CSP_SEPARATOR = /["'`\s;,]/;
 

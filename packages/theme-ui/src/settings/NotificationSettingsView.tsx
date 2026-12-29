@@ -1,6 +1,6 @@
 import type { JSX } from "react";
-import { SELECT_TRIGGER_CLASS, Switch } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui/utils";
+import { SELECT_TRIGGER_CLASS, Switch } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Dialog } from "radix-ui";
 import { StageDialogContent } from "../shared/StageDialogContent";
 import { MotionSelect } from "./MotionSelect";

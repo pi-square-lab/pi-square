@@ -1,4 +1,4 @@
-import type { ThemeUsageModel, ThemeUsageStats, ThemeUsageStatus } from "@tengen-agent/theme-sdk/usage";
+import type { ThemeUsageModel, ThemeUsageStats, ThemeUsageStatus } from "@pi-square-lab/theme-sdk/usage";
 import { useCallback, useEffect, useState } from "react";
 
 const EMPTY_STATS: ThemeUsageStats = {
@@ -30,7 +30,7 @@ export function useThemeUsageStats(): ThemeUsageModel {
 
 	const refresh = useCallback(async (): Promise<void> => {
 		try {
-			const next = await window.tengen.appMonitor.getAchievementUsage();
+			const next = await window.piSquare.appMonitor.getAchievementUsage();
 			setStats(next);
 			setStatus("ready");
 		} catch (error) {

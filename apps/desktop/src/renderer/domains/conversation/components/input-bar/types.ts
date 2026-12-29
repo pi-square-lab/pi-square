@@ -1,18 +1,18 @@
-import type { SkillInfo, SpeechModelState } from "@preload/api";
-import type { InputSegment } from "@shared/lib/input-tokens";
-import type { AppshotAttachment } from "@shared/store/atoms";
-import type { TodoItem } from "@shared/store/todo-atoms";
-import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
-import type { CodingAgentPlanReviewRequest } from "@tengen/coding-agent/function-extensions";
-import type { CodingAgentGoalState } from "@tengen/coding-agent/session-extensions";
-import type { BottomPanelTabViewModel } from "@tengen-agent/theme-ui/bottom-panel";
+import type { CodingAgentPlanReviewRequest } from "@pi-square/coding-agent/function-extensions";
+import type { CodingAgentGoalState } from "@pi-square/coding-agent/session-extensions";
+import type { BottomPanelTabViewModel } from "@pi-square-lab/theme-ui/bottom-panel";
 import type {
 	BackgroundTasksStatusItem,
 	BackgroundTasksStatusItemKind,
 	InputBarContextMenuViewProps,
 	SendButtonProps,
 	SessionDropZoneViewProps,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";
+import type { SkillInfo, SpeechModelState } from "@preload/api";
+import type { InputSegment } from "@shared/lib/input-tokens";
+import type { AppshotAttachment } from "@shared/store/atoms";
+import type { TodoItem } from "@shared/store/todo-atoms";
+import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import type { ComponentProps, MouseEvent, ReactNode } from "react";
 import type { ContextRingModel } from "../../hooks/useContextRingModel";
 import type { StartNewSessionGoal } from "../../services/goal-mode-entry";

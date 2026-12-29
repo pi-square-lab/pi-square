@@ -1,32 +1,32 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { listPluginManifestResources, parsePluginManifest, type PluginManifest } from "@tengen-agent/plugin-sdk/manifest";
-import { parseTengenNpmPluginPackage } from "@tengen-agent/plugin-sdk/npm-package";
+import { listPluginManifestResources, parsePluginManifest, type PluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
+import { parsePiSquareNpmPluginPackage } from "@pi-square-lab/plugin-sdk/npm-package";
 import { assertPluginPermissionContract } from "./permission-contract.js";
 
-export interface TengenPluginPackageFile {
+export interface PiSquarePluginPackageFile {
 	fullPath: string;
 	archivePath: string;
 }
 
-export interface TengenPluginPackageResult {
+export interface PiSquarePluginPackageResult {
 	outputPath: string;
 	npmOutputPath?: string;
-	files: TengenPluginPackageFile[];
+	files: PiSquarePluginPackageFile[];
 }
 
-export interface CreateTengenPluginPackageOptions {
+export interface CreatePiSquarePluginPackageOptions {
 	rootDir?: string;
 	manifestPath?: string;
 	releaseDir?: string;
 	distDir?: string;
-	/** Also write the stable npm distribution artifact `release/tengen-plugin.tengenpkg`. */
+	/** Also write the stable npm distribution artifact `release/pi-square-plugin.pisquarepkg`. */
 	npmArchive?: boolean;
 }
 
-export const TENGEN_PLUGIN_PACKAGE_EXTENSION = ".tengenpkg";
-export const TENGEN_NPM_PLUGIN_ARCHIVE_PATH = `release/tengen-plugin${TENGEN_PLUGIN_PACKAGE_EXTENSION}`;
+export const PI_SQUARE_PLUGIN_PACKAGE_EXTENSION = ".pisquarepkg";
+export const PI_SQUARE_NPM_PLUGIN_ARCHIVE_PATH = `release/pi-square-plugin${PI_SQUARE_PLUGIN_PACKAGE_EXTENSION}`;
 
 const crcTable = new Uint32Array(256);
 for (let i = 0; i < 256; i += 1) {
@@ -94,9 +94,9 @@ function archivePathFromRoot(rootDir: string, fullPath: string): string {
 	return archivePath;
 }
 
-async function collectFiles(dir: string): Promise<TengenPluginPackageFile[]> {
+async function collectFiles(dir: string): Promise<PiSquarePluginPackageFile[]> {
 	const entries = await readdir(dir, { withFileTypes: true });
-	const files: TengenPluginPackageFile[] = [];
+	const files: PiSquarePluginPackageFile[] = [];
 	for (const entry of entries) {
 		const fullPath = join(dir, entry.name);
 		if (entry.isDirectory()) {
@@ -108,7 +108,7 @@ async function collectFiles(dir: string): Promise<TengenPluginPackageFile[]> {
 	return files;
 }
 
-async function collectPath(path: string): Promise<TengenPluginPackageFile[]> {
+async function collectPath(path: string): Promise<PiSquarePluginPackageFile[]> {
 	const info = await stat(path);
 	if (info.isDirectory()) {
 		return collectFiles(path);
@@ -119,7 +119,7 @@ async function collectPath(path: string): Promise<TengenPluginPackageFile[]> {
 	return [];
 }
 
-async function createZip(files: TengenPluginPackageFile[]): Promise<Buffer> {
+async function createZip(files: PiSquarePluginPackageFile[]): Promise<Buffer> {
 	const localParts: Buffer[] = [];
 	const centralParts: Buffer[] = [];
 	let offset = 0;
@@ -205,9 +205,9 @@ async function collectRuntimeFiles(
 	rootDir: string,
 	manifestPath: string,
 	distDir: string,
-): Promise<TengenPluginPackageFile[]> {
+): Promise<PiSquarePluginPackageFile[]> {
 	const pluginManifest = parsePluginManifest(parseJsonObject(await readFile(manifestPath), basename(manifestPath)));
-	const packageFiles = new Map<string, TengenPluginPackageFile>();
+	const packageFiles = new Map<string, PiSquarePluginPackageFile>();
 	const addFile = (fullPath: string) => {
 		const resolved = resolve(fullPath);
 		const archivePath = archivePathFromRoot(rootDir, resolved);
@@ -319,9 +319,9 @@ async function collectRuntimeFiles(
 	return [...packageFiles.values()].sort((a, b) => a.archivePath.localeCompare(b.archivePath));
 }
 
-export async function createTengenPluginPackage(
-	options: CreateTengenPluginPackageOptions = {},
-): Promise<TengenPluginPackageResult> {
+export async function createPiSquarePluginPackage(
+	options: CreatePiSquarePluginPackageOptions = {},
+): Promise<PiSquarePluginPackageResult> {
 	const rootDir = resolve(options.rootDir ?? process.cwd());
 	const manifestPath = resolve(rootDir, options.manifestPath ?? "plugin.json");
 	const releaseDir = resolve(rootDir, options.releaseDir ?? "release");
@@ -329,7 +329,7 @@ export async function createTengenPluginPackage(
 	const pluginManifest = parsePluginManifest(parseJsonObject(await readFile(manifestPath), basename(manifestPath)));
 	const outputPath = join(
 		releaseDir,
-		`${pluginManifest.id}-${pluginManifest.version}${TENGEN_PLUGIN_PACKAGE_EXTENSION}`,
+		`${pluginManifest.id}-${pluginManifest.version}${PI_SQUARE_PLUGIN_PACKAGE_EXTENSION}`,
 	);
 	const files = await collectRuntimeFiles(rootDir, manifestPath, distDir);
 	assertPluginPermissionContract(
@@ -342,7 +342,7 @@ export async function createTengenPluginPackage(
 	);
 	let npmOutputPath: string | undefined;
 	if (options.npmArchive === true) {
-		const packageManifest = parseTengenNpmPluginPackage(
+		const packageManifest = parsePiSquareNpmPluginPackage(
 			parseJsonObject(await readFile(resolve(rootDir, "package.json")), "package.json"),
 		);
 		if (packageManifest.version !== pluginManifest.version) {
@@ -350,15 +350,15 @@ export async function createTengenPluginPackage(
 				`npm package version ${packageManifest.version} must match plugin version ${pluginManifest.version}.`,
 			);
 		}
-		if (packageManifest.tengen.pluginId !== pluginManifest.id) {
+		if (packageManifest.piSquare.pluginId !== pluginManifest.id) {
 			throw new Error(
-				`npm package plugin id ${packageManifest.tengen.pluginId} must match plugin id ${pluginManifest.id}.`,
+				`npm package plugin id ${packageManifest.piSquare.pluginId} must match plugin id ${pluginManifest.id}.`,
 			);
 		}
-		if (packageManifest.tengen.archive !== TENGEN_NPM_PLUGIN_ARCHIVE_PATH) {
-			throw new Error(`npm package archive must be ${TENGEN_NPM_PLUGIN_ARCHIVE_PATH}.`);
+		if (packageManifest.piSquare.archive !== PI_SQUARE_NPM_PLUGIN_ARCHIVE_PATH) {
+			throw new Error(`npm package archive must be ${PI_SQUARE_NPM_PLUGIN_ARCHIVE_PATH}.`);
 		}
-		npmOutputPath = resolve(rootDir, TENGEN_NPM_PLUGIN_ARCHIVE_PATH);
+		npmOutputPath = resolve(rootDir, PI_SQUARE_NPM_PLUGIN_ARCHIVE_PATH);
 	}
 
 	await mkdir(releaseDir, { recursive: true });

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import type { ModelDefinition, ModelImageGenerationCapabilities } from "../model-settings-service.js";
 import { getPresetProvider } from "./catalog.js";
 import type { FetchImpl } from "./fetch.js";
@@ -17,7 +17,7 @@ import { MODELS_DEV_SNAPSHOT } from "./models-dev-snapshot.generated.js";
  */
 
 const CATALOG_URL = "https://models.dev/api.json";
-const CATALOG_PATH = join(getTengenHomePath(), "agent", "models-dev-cache.json");
+const CATALOG_PATH = join(getPiSquareHomePath(), "agent", "models-dev-cache.json");
 
 /**
  * 缓存结构版本。**改动 CatalogEntry / providers / lookup 的形状、目录过滤口径、或往

@@ -1,4 +1,4 @@
-import type { CodingAgentPluginRuntimeSource } from "@tengen/coding-agent/host-services";
+import type { CodingAgentPluginRuntimeSource } from "@pi-square/coding-agent/host-services";
 import type {
 	AgentPluginContinuationInvoker,
 	AgentPluginRuntimeConfig,
@@ -6,7 +6,7 @@ import type {
 	AgentPluginSystemPromptInvoker,
 	AgentPluginToolInvoker,
 	AgentPluginTurnHandlerLeaseProvider,
-} from "@tengen/coding-agent/plugin-runtime";
+} from "@pi-square/coding-agent/plugin-runtime";
 import { capturePluginEffectPermissions } from "./plugin-catalog.js";
 import { assertEffectPermission } from "./system-prompt-operations.js";
 

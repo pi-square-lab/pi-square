@@ -1,6 +1,6 @@
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import { type Static, type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
 
 export const LEGACY_CONVERSATION_SCHEMA_VERSION = 1;
 export const CONVERSATION_SCHEMA_VERSION = 2;

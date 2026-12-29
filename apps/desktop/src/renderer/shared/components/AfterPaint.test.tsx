@@ -48,7 +48,7 @@ describe("secondary UI after paint", () => {
 			onTimeout: () => disposeTimeout,
 			respond,
 		};
-		vi.stubGlobal("tengen", { actionApproval });
+		vi.stubGlobal("piSquare", { actionApproval });
 		const view = render(
 			<Provider store={createStore()}>
 				<ActionApprovalCenter />

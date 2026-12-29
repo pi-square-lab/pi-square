@@ -20,41 +20,37 @@ dependencies {
 }
 
 android {
-    namespace = "org.tengen.android"
+    namespace = "dev.pi_square.mobile"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "org.tengen.android"
+        applicationId = "dev.pi_square.mobile"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = providers.gradleProperty("tengenAndroidVersionCode").get().toInt()
-        versionName = providers.gradleProperty("tengenAndroidVersionName").get()
+        versionCode = providers.gradleProperty("piSquareAndroidVersionCode").get().toInt()
+        versionName = providers.gradleProperty("piSquareAndroidVersionName").get()
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-    signingConfigs {
-        create("release") {
-            storeFile = providers.environmentVariable("TENGEN_ANDROID_KEYSTORE_PATH").orNull?.let { file(it) }
-            storePassword = providers.environmentVariable("TENGEN_ANDROID_KEYSTORE_PASSWORD").orNull
-            keyAlias = providers.environmentVariable("TENGEN_ANDROID_KEY_ALIAS").orNull
-            keyPassword = providers.environmentVariable("TENGEN_ANDROID_KEY_PASSWORD").orNull
-        }
-    }
     splits {
         abi {
-            // CI produces the arm64 installer; local Debug builds stay universal.
-            isEnable = providers.gradleProperty("tengenSplitApks").orElse("false").get().toBooleanStrict()
+            // 本地调试包默认不分架构。
+            isEnable = providers.gradleProperty("piSquareSplitApks").orElse("false").get().toBooleanStrict()
             reset()
-            include(providers.gradleProperty("tengenAndroidAbi").get())
+            include(providers.gradleProperty("piSquareAndroidAbi").get())
             isUniversalApk = false
         }
     }
     buildTypes {
+        debug {
+            // 不沿用机器的共享 debug.keystore；仅构建未签名的开发制品。
+            signingConfig = null
+        }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = null
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -71,17 +67,7 @@ android {
     }
 }
 
-// Fail before packaging; an unsigned or freshly debug-signed APK cannot update the published app.
-val releaseConfiguration = listOf(
-    "TENGEN_ANDROID_KEYSTORE_PATH",
-    "TENGEN_ANDROID_KEYSTORE_PASSWORD", "TENGEN_ANDROID_KEY_ALIAS", "TENGEN_ANDROID_KEY_PASSWORD"
-).associateWith { providers.environmentVariable(it).orNull }
-val validateTengenReleaseSigning = tasks.register("validateTengenReleaseSigning") {
-    doLast {
-        val missing = releaseConfiguration.filterValues { it.isNullOrEmpty() }.keys
-        require(missing.isEmpty()) { "Missing Android release configuration: ${missing.joinToString()}" }
-    }
-}
-tasks.matching { it.name == "preReleaseBuild" }.configureEach {
-    dependsOn(validateTengenReleaseSigning)
+// 未核定独立证书和签名环境前不注册 Release 变体；assemble、bundle 及直接任务均不可产出正式包。
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { it.enable = false }
 }

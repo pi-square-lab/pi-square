@@ -1,5 +1,5 @@
-import { providerAuthenticationError } from "@tengen/ai";
-import type { ContextCompactionRecord, ManualContextCompactionInput } from "@tengen/runtime-core/kernel";
+import { providerAuthenticationError } from "@pi-square/ai";
+import type { ContextCompactionRecord, ManualContextCompactionInput } from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentCompactionExtensionRuntime,
 	CodingAgentContextRuntimeOptions,

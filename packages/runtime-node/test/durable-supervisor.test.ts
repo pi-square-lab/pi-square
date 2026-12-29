@@ -22,7 +22,7 @@ import { bootstrapSample, childEntry, groupScope, scope } from "./support/durabl
 function diagnostics() {
 	const records: unknown[] = [];
 	const listen = (record: unknown) => records.push(record);
-	const events = channel("tengen.runtime-node.durable");
+	const events = channel("pi-square.runtime-node.durable");
 	events.subscribe(listen);
 	onTestFinished(() => {
 		events.unsubscribe(listen);
@@ -83,7 +83,7 @@ async function crash(binding: DurableChild) {
 }
 
 it("按角色握手，控制端只见就绪的 Worker；关闭时先交回 Worker 再释放 Host", async () => {
-	vi.stubEnv("TENGEN_TEST_PRIVATE", "not-for-children");
+	vi.stubEnv("PI_SQUARE_TEST_PRIVATE", "not-for-children");
 	onTestFinished(() => {
 		vi.unstubAllEnvs();
 	});
@@ -349,7 +349,7 @@ it.each([
 	const child = fork(childEntry, ["read-input"], {
 		execArgv: [],
 		stdio: ["pipe", "ignore", "ignore", "ipc"],
-		env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: role, TENGEN_DURABLE_EPOCH: "1" },
+		env: { SystemRoot: process.env.SystemRoot, PI_SQUARE_DURABLE_ROLE: role, PI_SQUARE_DURABLE_EPOCH: "1" },
 	});
 	const dead = once(child, "exit");
 	onTestFinished(async () => {
@@ -365,7 +365,7 @@ it("普通调用者及仅有角色环境、没有独立 Host 父 IPC 的进程�
 	await expect(readDurableHostInput()).rejects.toThrow("Host input");
 	const child = spawn(process.execPath, [fileURLToPath(childEntry), "read-input"], {
 		stdio: ["pipe", "ignore", "ignore"],
-		env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: "host", TENGEN_DURABLE_EPOCH: "1" },
+		env: { SystemRoot: process.env.SystemRoot, PI_SQUARE_DURABLE_ROLE: "host", PI_SQUARE_DURABLE_EPOCH: "1" },
 		timeout: 4000,
 	});
 	const dead = once(child, "exit");

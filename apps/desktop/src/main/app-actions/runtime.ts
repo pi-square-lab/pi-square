@@ -9,13 +9,13 @@ import {
 } from "./types.js";
 
 const APPROVAL_UI_INPUT_KEY = "approvalUi";
-const DEV_AUTO_APPROVE_ACTIONS_ENV = "TENGEN_DEV_AUTO_APPROVE_ACTIONS";
+const DEV_AUTO_APPROVE_ACTIONS_ENV = "PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS";
 const log = getAppLogger("action-runtime");
 
 function isDevelopmentConfigDir(value: string | undefined): boolean {
 	if (!value) return false;
 	const normalized = value.trim().replaceAll("\\", "/").replace(/\/+$/u, "");
-	return normalized === ".tengen-dev" || normalized.endsWith("/.tengen-dev");
+	return normalized === ".pi-square-dev" || normalized.endsWith("/.pi-square-dev");
 }
 
 /** Explicit development-only approval bypass for local action iteration. */
@@ -26,7 +26,7 @@ export function shouldBypassActionApproval(
 	return (
 		context.source === "local-server" &&
 		environment[DEV_AUTO_APPROVE_ACTIONS_ENV] === "1" &&
-		(environment.TENGEN_BUILD_ENV === "development" || isDevelopmentConfigDir(environment.TENGEN_CONFIG_DIR))
+		(environment.PI_SQUARE_BUILD_ENV === "development" || isDevelopmentConfigDir(environment.PI_SQUARE_CONFIG_DIR))
 	);
 }
 

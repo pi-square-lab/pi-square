@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialUpdaterApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["updater"] {
-	const updater = window.tengen.plugins.internalCapabilities.updater;
+	const updater = window.piSquare.plugins.internalCapabilities.updater;
 	return {
 		getState: async () => {
 			assertOfficial();

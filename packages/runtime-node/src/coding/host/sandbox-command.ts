@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { lstatSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import type { SandboxSessionGrantEntry } from "@tengen/runtime-core/sandbox";
+import type { SandboxSessionGrantEntry } from "@pi-square/runtime-core/sandbox";
 import type { NodeSandboxHost } from "../../sandbox/node-sandbox-host.js";
 import { resolveCommandExecutionContext } from "../shared/command-execution-context.js";
 

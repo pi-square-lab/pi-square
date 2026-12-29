@@ -1,6 +1,6 @@
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import { getExtension, IMAGE_EXTENSIONS } from "@pi-square-lab/theme-ui/file-preview/types";
 import { type ShortcutBinding, useShortcutScope } from "@shared/shortcuts";
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import { getExtension, IMAGE_EXTENSIONS } from "@tengen-agent/theme-ui/file-preview/types";
 import { useMemo } from "react";
 
 function isImageItem(item: FilePreviewItem | null | undefined): boolean {

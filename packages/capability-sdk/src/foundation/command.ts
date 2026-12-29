@@ -18,7 +18,7 @@ export type CommandRunInput = Readonly<Static<typeof commandRunInputType>>;
 
 export const FOUNDATION_COMMAND_CAPABILITIES = {
 	RUN: defineCapability<CommandRunInput, undefined>({
-		id: "cap.foundation.tengen.command.run",
+		id: "cap.foundation.pi-square.command.run",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.FOUNDATION,
 		version: 1,

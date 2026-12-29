@@ -18,7 +18,7 @@ vi.mock("react-i18next", () => ({
 	}),
 }));
 
-vi.mock("@tengen-agent/theme-sdk/appearance", () => ({ useThemeSurface: () => null }));
+vi.mock("@pi-square-lab/theme-sdk/appearance", () => ({ useThemeSurface: () => null }));
 vi.mock("@shared/components/BotAvatar", () => ({ BotAvatar: () => null }));
 vi.mock("../../hooks/useAssistantMessageModel", () => ({
 	useAssistantMessageModel: () => ({

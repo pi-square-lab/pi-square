@@ -1,5 +1,5 @@
-import type { AgentMessage, ToolPhase } from "@tengen/agent-core";
-import type { Api, AssistantMessageEvent, ImageContent, Model, ToolResultMessage } from "@tengen/ai";
+import type { AgentMessage, ToolPhase } from "@pi-square/agent-core";
+import type { Api, AssistantMessageEvent, ImageContent, Model, ToolResultMessage } from "@pi-square/ai";
 
 /** Fired before each LLM call. Can modify messages. */
 export interface ContextEvent {

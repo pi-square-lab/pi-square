@@ -1,24 +1,28 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
 import {
 	type CodingAgentRuntimeCompositionOptions,
 	createCodingAgentRuntimeSessionSelection,
-} from "@tengen/coding-agent/composition";
-import type { CodingAgentPluginRuntimeSource, CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
+} from "@pi-square/coding-agent/composition";
+import type {
+	CodingAgentPluginRuntimeSource,
+	CodingAgentRuntimeModelSource,
+} from "@pi-square/coding-agent/host-services";
 import type {
 	AgentPluginContinuationInvocation,
 	AgentPluginSystemPromptInvocation,
 	AgentPluginToolInvocation,
-} from "@tengen/coding-agent/plugin-runtime";
+} from "@pi-square/coding-agent/plugin-runtime";
 import {
 	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
 	CODING_AGENT_SESSION_TITLE_GENERATE,
-} from "@tengen/coding-agent/session-extensions";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/session-extensions";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool } from "@pi-square/runtime-desktop";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { createDesktopCodingAgentFunctionSource } from "./function-extension-source.js";
@@ -45,6 +49,7 @@ describe("Desktop RuntimeHost capabilities", () => {
 		const calls: [string, string | undefined][] = [];
 		let predictionPreference: { modelKey: string; reasoning: string } | undefined;
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				activation: { mode: "explicit", toolNames: [] },
 				modelRegistry: { ...modelRegistry(), getAvailable: () => [MODEL, preferred] },
@@ -97,6 +102,7 @@ describe("Desktop RuntimeHost capabilities", () => {
 		const calls: [string, string | undefined][] = [];
 		const responses: AssistantMessage[] = [];
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				activation: { mode: "explicit", toolNames: [] },
 				modelRegistry: { ...modelRegistry(), getAvailable: () => [MODEL, selected] },
@@ -192,6 +198,7 @@ describe("Desktop RuntimeHost capabilities", () => {
 			},
 		};
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				activation: { mode: "explicit", toolNames: ["plugin_artifact"] },
 				modelRegistry: modelRegistry(),
@@ -271,6 +278,7 @@ describe("Desktop RuntimeHost capabilities", () => {
 		const unregisterQuestion = questionBroker.setInteractiveHandler(questionHandler);
 		disposers.push(async () => unregisterQuestion());
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				activation: { mode: "explicit", toolNames: [] },
 				modelRegistry: modelRegistry(),
@@ -326,6 +334,7 @@ describe("Desktop RuntimeHost capabilities", () => {
 			}),
 		);
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(),
 				initialModel: MODEL,

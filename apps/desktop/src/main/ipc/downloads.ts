@@ -3,16 +3,16 @@ import type { DownloadStartParams } from "../../preload/api-types/downloads.js";
 import { getDesktopDownloadService } from "../downloads/download-service.js";
 
 const DOWNLOAD_CHANNELS = {
-	START: "tengen:downloads:start",
-	PAUSE: "tengen:downloads:pause",
-	RESUME: "tengen:downloads:resume",
-	CANCEL: "tengen:downloads:cancel",
-	REMOVE: "tengen:downloads:remove",
-	LIST: "tengen:downloads:list",
-	OPEN_FILE: "tengen:downloads:open-file",
-	SHOW_IN_FOLDER: "tengen:downloads:show-in-folder",
-	GET_DEFAULT_DIR: "tengen:downloads:get-default-dir",
-	EVENT: "tengen:downloads:event",
+	START: "pi-square:downloads:start",
+	PAUSE: "pi-square:downloads:pause",
+	RESUME: "pi-square:downloads:resume",
+	CANCEL: "pi-square:downloads:cancel",
+	REMOVE: "pi-square:downloads:remove",
+	LIST: "pi-square:downloads:list",
+	OPEN_FILE: "pi-square:downloads:open-file",
+	SHOW_IN_FOLDER: "pi-square:downloads:show-in-folder",
+	GET_DEFAULT_DIR: "pi-square:downloads:get-default-dir",
+	EVENT: "pi-square:downloads:event",
 } as const;
 
 export { DOWNLOAD_CHANNELS };

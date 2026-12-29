@@ -1,4 +1,4 @@
-import type { AgentPluginRuntimeConfig, AgentPluginTurnHandlerLease } from "@tengen/coding-agent/plugin-runtime";
+import type { AgentPluginRuntimeConfig, AgentPluginTurnHandlerLease } from "@pi-square/coding-agent/plugin-runtime";
 
 export type DesktopPluginAgentHandlerKind = "tool" | "continuation" | "system-prompt";
 

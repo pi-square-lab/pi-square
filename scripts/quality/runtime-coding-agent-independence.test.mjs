@@ -8,13 +8,13 @@ describe("Runtime Coding Agent independence guard", () => {
 				manifests: [
 					{
 						path: "packages/runtime-tools/package.json",
-						content: { dependencies: { "@tengen/runtime-core": "workspace:*" } },
+						content: { dependencies: { "@pi-square/runtime-core": "workspace:*" } },
 					},
 				],
 				files: [
 					{
 						path: "packages/runtime-tools/test/tool.test.ts",
-						text: 'import { createRuntime } from "@tengen/runtime-core";',
+						text: 'import { createRuntime } from "@pi-square/runtime-core";',
 					},
 				],
 			}),
@@ -27,24 +27,24 @@ describe("Runtime Coding Agent independence guard", () => {
 				manifests: [
 					{
 						path: "packages/runtime-tools/package.json",
-						content: { devDependencies: { "@tengen/coding-agent": "workspace:*" } },
+						content: { devDependencies: { "@pi-square/coding-agent": "workspace:*" } },
 					},
 				],
 				files: [
 					{
 						path: "packages/runtime-tools/test/tool.test.ts",
-						text: 'import { host } from "@tengen/coding-agent/host";',
+						text: 'import { host } from "@pi-square/coding-agent/host";',
 					},
 					{
 						path: "packages/runtime-tools/vitest.config.ts",
-						text: 'const alias = "@tengen/coding-agent/host";',
+						text: 'const alias = "@pi-square/coding-agent/host";',
 					},
 				],
 			}),
 		).toEqual([
-			"packages/runtime-tools/package.json: devDependencies must not declare @tengen/coding-agent",
-			"packages/runtime-tools/test/tool.test.ts:1: Runtime package file depends on @tengen/coding-agent",
-			"packages/runtime-tools/vitest.config.ts:1: Runtime package file depends on @tengen/coding-agent",
+			"packages/runtime-tools/package.json: devDependencies must not declare @pi-square/coding-agent",
+			"packages/runtime-tools/test/tool.test.ts:1: Runtime package file depends on @pi-square/coding-agent",
+			"packages/runtime-tools/vitest.config.ts:1: Runtime package file depends on @pi-square/coding-agent",
 		]);
 	});
 });

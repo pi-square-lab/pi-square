@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { diffStat } from "../git/run";
 import { onRefreshSignal } from "../git/runtime";

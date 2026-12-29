@@ -1,12 +1,12 @@
 # Windows Sandbox 中文文档
 
 本文档面向 `codex-rs/windows-sandbox-rs`，聚焦独立可执行入口
-`tengen-windows-sandbox-host.exe` 的参数、策略和排障。
+`pi-square-windows-sandbox-host.exe` 的参数、策略和排障。
 
 ## 文档索引
 
 - [sandbox-host-cn.md](/C:/me/codex/codex-rs/windows-sandbox-rs/docs/zh-CN/sandbox-host-cn.md)
-  - `tengen-windows-sandbox-host.exe` 全量参数说明、默认值、示例
+  - `pi-square-windows-sandbox-host.exe` 全量参数说明、默认值、示例
 - [policy-and-roots-cn.md](/C:/me/codex/codex-rs/windows-sandbox-rs/docs/zh-CN/policy-and-roots-cn.md)
   - `--policy`、`--read-root`、`--write-root`、`--deny-write-path` 的行为和覆盖关系
 - [troubleshooting-cn.md](/C:/me/codex/codex-rs/windows-sandbox-rs/docs/zh-CN/troubleshooting-cn.md)
@@ -18,7 +18,7 @@
 cd C:\me\codex\codex-rs
 cargo build -p codex-windows-sandbox --bins
 
-.\target\debug\tengen-windows-sandbox-host.exe --policy workspace-write -- cmd /c "echo hello"
+.\target\debug\pi-square-windows-sandbox-host.exe --policy workspace-write -- cmd /c "echo hello"
 ```
 
 注意：

@@ -56,7 +56,7 @@ describe("useImageGenerationSettingsModel", () => {
 				capabilities: [{ operation: "generate", kind: "image", modes: ["text-to-image"] }],
 			},
 		];
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			config: {
 				get: vi.fn(async () => ({
 					imageGeneration: { textToImageProviderId: "model-config:images-hub" },
@@ -130,7 +130,7 @@ describe("useImageGenerationSettingsModel", () => {
 	});
 
 	it("keeps a missing saved provider visible as unavailable", async () => {
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			config: {
 				get: vi.fn(async () => ({ imageGeneration: { textToImageProviderId: "missing:images" } })),
 				set: vi.fn(async () => undefined),
@@ -148,7 +148,7 @@ describe("useImageGenerationSettingsModel", () => {
 	});
 
 	it("renders only text-to-image / image-to-image selectors and jumps to Models settings", async () => {
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			config: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) },
 			media: { listProviders: vi.fn(async () => []) },
 			plugins: { onMediaProvidersChanged: vi.fn(() => () => undefined) },

@@ -2,7 +2,7 @@ import {
 	PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES,
 	type PluginAppActionUsage,
 	type PluginCodingAgentHookEventName,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type {
 	PluginAppActionApproval,
 	PluginAppActionRegistration,

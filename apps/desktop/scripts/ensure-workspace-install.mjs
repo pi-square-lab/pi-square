@@ -9,7 +9,7 @@ import { resolvePnpmCommand } from "../../../scripts/quality/lib.mjs";
 // 拉下大批改动后依赖清单常常变了，dev 只编译不装包会直接起不来。
 // 这里按依赖清单指纹判断是否需要 pnpm install，无变化时跳过，避免每次启动多等数秒。
 const defaultRepoRoot = join(import.meta.dirname, "..", "..", "..");
-const stampName = ".tengen-install-stamp";
+const stampName = ".pi-square-install-stamp";
 
 async function expandWorkspace(repoRoot, pattern) {
 	if (!pattern.endsWith("/*")) return [pattern];

@@ -1,6 +1,6 @@
 import type { JSX } from "react";
-import { cn, Switch } from "@tengen-agent/ui";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { cn, Switch } from "@pi-square-lab/ui";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { settingRowDividerClass } from "./SettingChrome";
 
 export interface WebhookEndpointRowView {

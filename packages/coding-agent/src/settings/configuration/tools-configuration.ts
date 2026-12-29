@@ -1,7 +1,7 @@
 import type {
 	RuntimeConfigurationDefinition,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import type { ToolDisclosureMode } from "../../tool-policy/disclosure/contracts.js";
 
 export const CODING_AGENT_TOOLS_CONFIGURATION_ID = "coding.tools";

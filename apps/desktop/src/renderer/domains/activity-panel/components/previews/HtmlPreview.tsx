@@ -1,4 +1,4 @@
-import { HtmlPreviewView } from "@tengen-agent/theme-ui/activity/html-preview";
+import { HtmlPreviewView } from "@pi-square-lab/theme-ui/activity/html-preview";
 import { useTranslation } from "react-i18next";
 
 interface HtmlPreviewProps {

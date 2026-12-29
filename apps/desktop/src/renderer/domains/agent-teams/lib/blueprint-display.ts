@@ -1,6 +1,6 @@
-import type { AgentBlueprint, AgentProfile, AgentResourceSource } from "@tengen/agent-team";
-import { parsePluginBlueprintId } from "@tengen/agent-team";
-import { resolvePluginText } from "@tengen-agent/plugin-sdk";
+import type { AgentBlueprint, AgentProfile, AgentResourceSource } from "@pi-square/agent-team";
+import { parsePluginBlueprintId } from "@pi-square/agent-team";
+import { resolvePluginText } from "@pi-square-lab/plugin-sdk";
 
 export interface BlueprintDisplayPlugin {
 	readonly id: string;

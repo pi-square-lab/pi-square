@@ -7,7 +7,7 @@ export type {
 	ThemeSurfaceConfig,
 	ThemeSurfaceFrame,
 	ThemeSurfaceSlot,
-} from "@tengen-agent/theme-sdk";
-export { ThemeSurface } from "@tengen-agent/theme-ui/appearance";
+} from "@pi-square-lab/theme-sdk";
+export { ThemeSurface } from "@pi-square-lab/theme-ui/appearance";
 export * from "./app-shell";
 export * from "./sidebar";

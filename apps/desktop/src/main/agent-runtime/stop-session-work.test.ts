@@ -1,5 +1,5 @@
-import { CODING_AGENT_WORK_STOP_ALL } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+import { CODING_AGENT_WORK_STOP_ALL } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { SessionStopController } from "./stop-session-work.js";
 

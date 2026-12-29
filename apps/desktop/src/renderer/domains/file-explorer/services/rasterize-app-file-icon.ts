@@ -1,4 +1,4 @@
-import { getFileIcon } from "@tengen-agent/theme-ui/shared/fileIcons";
+import { getFileIcon } from "@pi-square-lab/theme-ui/shared/fileIcons";
 
 const DRAG_ICON_SIZE = 32;
 /** Cache by iconify class so multi-file drags of the same type stay cheap. */
@@ -116,7 +116,8 @@ export interface AppFileDragIconEntry {
  */
 export async function cacheAppFileDragIcons(
 	entries: readonly AppFileDragIconEntry[],
-	cacheDragIcon: (path: string, pngDataUrl: string) => void = (path, png) => window.tengen.fs.cacheDragIcon(path, png),
+	cacheDragIcon: (path: string, pngDataUrl: string) => void = (path, png) =>
+		window.piSquare.fs.cacheDragIcon(path, png),
 ): Promise<void> {
 	const seen = new Set<string>();
 	for (const entry of entries) {

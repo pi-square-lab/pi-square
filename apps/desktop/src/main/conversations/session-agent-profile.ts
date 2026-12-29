@@ -1,5 +1,5 @@
-import type { AgentTeamDocument } from "@tengen/agent-team";
-import type { AgentConfigurationSelection } from "@tengen/coding-agent/profile";
+import type { AgentTeamDocument } from "@pi-square/agent-team";
+import type { AgentConfigurationSelection } from "@pi-square/coding-agent/profile";
 import { toAgentConfigurationOverrides } from "../agent-teams/agent-ability-overrides.js";
 import { pinnedAbilityContext, resolveAgentBlueprint } from "../agent-teams/agent-blueprint-registry.js";
 

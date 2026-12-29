@@ -10,13 +10,13 @@
 				"showcase": {
 					"template": "chat-over-canvas",
 					"canvas": "code",
-					"user_prompt": "帮我做一个 Tengen 插件，把每天的待办放进侧栏。",
-					"assistant_reply": "我先问清插件 id、要解决的问题和权限，再起工程、读最新手册、装进你的 Tengen，并用热更新迭代。"
+					"user_prompt": "帮我做一个 pi-square 插件，把每天的待办放进侧栏。",
+					"assistant_reply": "我先问清插件 id、要解决的问题和权限，再起工程、读最新手册、装进你的 pi-square，并用热更新迭代。"
 				}
 			},
 			{
 				"type": "feature-grid",
-				"title": "从一句话到装进 Tengen",
+				"title": "从一句话到装进 pi-square",
 				"items": [
 					{
 						"title": "先问清再动手",
@@ -30,7 +30,7 @@
 					},
 					{
 						"title": "装进本机",
-						"description": "一条命令构建、打包并交给 Tengen，权限由你在确认框里批准。",
+						"description": "一条命令构建、打包并交给 pi-square，权限由你在确认框里批准。",
 						"icon": "solar:download-minimalistic-linear"
 					},
 					{
@@ -54,13 +54,13 @@
 						"showcase": {
 							"template": "chat-over-canvas",
 							"canvas": "code",
-							"user_prompt": "Build me a Tengen plugin that puts my daily to-dos in the sidebar.",
-							"assistant_reply": "I'll first confirm the plugin id, the problem and the permissions, then scaffold the project, read the latest manual, install it into your Tengen and iterate with hot reload."
+							"user_prompt": "Build me a pi-square plugin that puts my daily to-dos in the sidebar.",
+							"assistant_reply": "I'll first confirm the plugin id, the problem and the permissions, then scaffold the project, read the latest manual, install it into your pi-square and iterate with hot reload."
 						}
 					},
 					{
 						"type": "feature-grid",
-						"title": "From one sentence to installed in Tengen",
+						"title": "From one sentence to installed in pi-square",
 						"items": [
 							{
 								"title": "Ask before building",
@@ -74,7 +74,7 @@
 							},
 							{
 								"title": "Install locally",
-								"description": "One command builds, packs and hands it to Tengen; you approve the permissions in a confirmation sheet.",
+								"description": "One command builds, packs and hands it to pi-square; you approve the permissions in a confirmation sheet.",
 								"icon": "solar:download-minimalistic-linear"
 							},
 							{

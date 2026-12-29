@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/agent-core",
+	"name": "@pi-square/agent-core",
 	"version": "0.1.0",
 	"description": "General-purpose agent with transport abstraction, state management, and attachment support",
 	"type": "module",
@@ -20,7 +20,7 @@
 		"prepublishOnly": "pnpm run clean && pnpm run build"
 	},
 	"dependencies": {
-		"@tengen/ai": "workspace:*",
+		"@pi-square/ai": "workspace:*",
 		"@sinclair/typebox": "^0.34.41"
 	},
 	"keywords": [

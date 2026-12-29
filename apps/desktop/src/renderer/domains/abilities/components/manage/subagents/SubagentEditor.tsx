@@ -11,7 +11,7 @@ import {
 import { Input } from "@shared/components/ui/input";
 import { Switch } from "@shared/components/ui/switch";
 import { Textarea } from "@shared/components/ui/textarea";
-import type { SubagentDefinition, SubagentSettings } from "@tengen/coding-agent/session-extensions";
+import type { SubagentDefinition, SubagentSettings } from "@pi-square/coding-agent/session-extensions";
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { useSubagentSettings } from "../../../hooks/useSubagentSettings";

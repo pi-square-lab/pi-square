@@ -1,27 +1,25 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ENV_AGENT_DIR } from "@tengen/coding-agent/config";
-import { AuthStorage } from "@tengen/coding-agent/host-services";
-import { NodeTransactionalTextStorage, nodeConfigurationValueResolver } from "@tengen/runtime-node/host";
+import { AuthStorage } from "@pi-square/coding-agent/host-services";
+import { NodeTransactionalTextStorage, nodeConfigurationValueResolver } from "@pi-square/runtime-node/host";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { migrateAuthToAuthJson, runMigrations } from "../src/startup-migrations.js";
+import { registerCliHome, useCliHome } from "./support/cli-home.js";
 
 describe("auth credential migration", () => {
 	let agentDir: string;
-	let originalAgentDir: string | undefined;
+	let root: string;
 
 	beforeEach(() => {
-		agentDir = join(tmpdir(), `coding-agent-auth-migration-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-		mkdirSync(agentDir, { recursive: true });
-		originalAgentDir = process.env[ENV_AGENT_DIR];
-		process.env[ENV_AGENT_DIR] = agentDir;
+		root = mkdtempSync(join(tmpdir(), "coding-agent-auth-migration-"));
+		agentDir = useCliHome(root).agentDir;
+		mkdirSync(agentDir);
 	});
 
 	afterEach(() => {
-		if (originalAgentDir === undefined) delete process.env[ENV_AGENT_DIR];
-		else process.env[ENV_AGENT_DIR] = originalAgentDir;
-		rmSync(agentDir, { recursive: true, force: true });
+		vi.unstubAllEnvs();
+		rmSync(root, { recursive: true, force: true });
 	});
 
 	test("migrates legacy OAuth and API-key credentials into the validated auth document", () => {
@@ -108,7 +106,7 @@ describe("auth credential migration", () => {
 	});
 
 	test("uses the host-owned agent directory instead of the process default", () => {
-		const explicitAgentDir = join(agentDir, "explicit-host-state");
+		const explicitAgentDir = registerCliHome(join(root, "explicit-host-state")).agentDir;
 		const workspace = join(agentDir, "workspace");
 		mkdirSync(explicitAgentDir, { recursive: true });
 		mkdirSync(workspace, { recursive: true });

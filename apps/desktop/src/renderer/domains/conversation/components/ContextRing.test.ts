@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import { FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
 import { chatDisplayPreferencesAtom, chatMessagesAtom, DEFAULT_CHAT_DISPLAY_PREFERENCES } from "@shared/store/atoms";
-import { FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
 import { getDefaultStore } from "jotai";
 import { act, createElement, type ReactElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -38,14 +38,14 @@ vi.mock("react-i18next", () => ({
 	useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
 
-vi.mock("@tengen-agent/theme-ui/chat/ContextRingView", () => ({
+vi.mock("@pi-square-lab/theme-ui/chat/ContextRingView", () => ({
 	ContextRingView: (props: Record<string, unknown>) => {
 		contextRingCapture.viewProps.push(props);
 		return createElement("span", { "data-testid": "context-ring-view" }, (props.label as string | null) ?? "");
 	},
 }));
 
-vi.mock("@tengen-agent/theme-ui/chat/AgentAvatarView", () => ({
+vi.mock("@pi-square-lab/theme-ui/chat/AgentAvatarView", () => ({
 	AgentAvatarView: ({ name }: { name: string }) => createElement("span", { "data-testid": "agent-avatar" }, name),
 }));
 

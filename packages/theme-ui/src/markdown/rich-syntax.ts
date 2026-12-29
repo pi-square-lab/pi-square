@@ -74,7 +74,7 @@ export function remarkRichMarkup() {
 					if ((children[index + count - 1].position?.end.offset ?? 0) <= end) {
 						children.splice(index, count, {
 							type: "richSvg",
-							data: { hName: "tengen-svg", hProperties: { source: markdown.slice(start, end) } },
+							data: { hName: "pi-square-svg", hProperties: { source: markdown.slice(start, end) } },
 							children: [],
 						});
 					}

@@ -2,6 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginManifest } from "../../preload/api-types/plugins.js";
+import { BUNDLED_PLUGIN_INDEX, writeBundledPluginIndex } from "./bundled-plugin-index.js";
 import { SystemPluginPreferenceStore } from "./plugin-registry-store.js";
 import { SystemPluginCatalog } from "./plugin-system-catalog.js";
 
@@ -35,6 +36,7 @@ function manifest(overrides: Partial<PluginManifest> = {}): PluginManifest {
 function createCatalog(requiredPluginIds: ReadonlySet<string> = new Set()) {
 	return new SystemPluginCatalog({
 		baseDir: () => pluginsDir,
+		indexPath: () => join(root, BUNDLED_PLUGIN_INDEX),
 		preferences,
 		requiredPluginIds,
 		hostApiVersion: "2.0.0",
@@ -58,6 +60,7 @@ describe("SystemPluginCatalog", () => {
 		await writePlugin(manifest());
 		preferences.write({ "system-demo": { enabled: false } });
 
+		writeBundledPluginIndex(pluginsDir, ["system-demo"]);
 		const plugin = createCatalog(new Set(["system-demo"])).list()[0];
 		expect(plugin).toMatchObject({ id: "system-demo", enabled: true, required: true, trustLevel: "official" });
 	});
@@ -65,6 +68,7 @@ describe("SystemPluginCatalog", () => {
 	it("skips an incomplete staged plugin without blocking discovery", async () => {
 		await writePlugin(manifest({ id: "incomplete" }), false);
 		await writePlugin(manifest({ id: "complete", name: "Complete" }));
+		writeBundledPluginIndex(pluginsDir, ["complete", "incomplete"]);
 		const catalog = createCatalog();
 
 		expect(catalog.list().map((plugin) => plugin.id)).toEqual(["complete"]);
@@ -72,16 +76,30 @@ describe("SystemPluginCatalog", () => {
 
 	it("refreshes cached manifests only when forced", async () => {
 		await writePlugin(manifest());
+		writeBundledPluginIndex(pluginsDir, ["system-demo"]);
 		const catalog = createCatalog();
 		expect(catalog.list()[0]?.name).toBe("System Demo");
 
 		await writePlugin(manifest({ name: "Updated" }));
 		expect(catalog.list()[0]?.name).toBe("System Demo");
+		expect(catalog.list(true)).toEqual([]);
+		writeBundledPluginIndex(pluginsDir, ["system-demo"]);
 		expect(catalog.list(true)[0]?.name).toBe("Updated");
+	});
+
+	it("does not restore disabled commands when preferences are corrupt", async () => {
+		await writePlugin(manifest());
+		writeBundledPluginIndex(pluginsDir, ["system-demo"]);
+		const catalog = createCatalog();
+		expect(catalog.revokeCommands("system-demo", ["demo.run"]).grantedCommandNames).toEqual([]);
+		await writeFile(join(root, "preferences.json"), JSON.stringify({ "system-demo": { enabled: "false" } }));
+		expect(catalog.list(true)).toEqual([]);
+		expect(() => catalog.readResource("system-demo", manifest().entry)).toThrow(/unavailable/);
 	});
 
 	it("persists command disable and enable preferences", async () => {
 		await writePlugin(manifest());
+		writeBundledPluginIndex(pluginsDir, ["system-demo"]);
 		const catalog = createCatalog();
 
 		expect(catalog.revokeCommands("system-demo", ["demo.run"]).grantedCommandNames).toEqual([]);

@@ -1,6 +1,6 @@
-import type { UserMessage } from "@tengen/ai";
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter/hooks";
-import type { ContinuationPolicyContext } from "@tengen/runtime-core/kernel";
+import type { UserMessage } from "@pi-square/ai";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter/hooks";
+import type { ContinuationPolicyContext } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentContinuationSource } from "../../runtime-contracts/index.js";
 import { getLastAssistantText } from "../../sessions/index.js";
 

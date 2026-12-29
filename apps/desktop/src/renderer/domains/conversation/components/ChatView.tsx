@@ -7,13 +7,12 @@ import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
 import type { WorkSurfaceScope } from "@shared/workspace/work-surface";
 import { useBoundAgentParticipants } from "../hooks/useBoundAgentParticipants";
 import { useChatViewModel } from "../hooks/useChatViewModel";
-import { useSessionHandoff } from "../hooks/useSessionHandoff";
 import { useWindowPinAction } from "../hooks/useWindowPinAction";
 import { useBottomPanelToggle } from "@domains/bottom-panel/hooks/useBottomPanelToggle";
 import { useOpenTerminal } from "@domains/bottom-panel/hooks/useOpenTerminal";
-import { ChatHeaderActions } from "@tengen-agent/theme-ui/chat";
+import { ChatHeaderActions } from "@pi-square-lab/theme-ui/chat";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
-import type { HeaderActionBarItem } from "@tengen-agent/theme-ui/chat";
+import type { HeaderActionBarItem } from "@pi-square-lab/theme-ui/chat";
 import { SandboxGrantsBadge } from "./SandboxGrantsBadge";
 import { ChatHeaderNewSessionButton } from "./chat-view/ChatHeaderNewSessionButton";
 import { DefaultChatView, ChatComposer } from "./chat-view/DefaultChatView";
@@ -56,7 +55,6 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 	const participants = useBoundAgentParticipants();
 	const runtimeIds = useActiveSessionRuntimeIds();
 	const pin = useWindowPinAction();
-	const handoff = useSessionHandoff();
 	const terminal = useOpenTerminal(model.workSurface);
 	const bottomPanel = useBottomPanelToggle(model.workSurface);
 	const setHeaderRightSlot = useSetAtom(pageHeaderRightSlotAtom);
@@ -89,7 +87,6 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				),
 				behavior: { type: "click", onClick: actions.openExport },
 			},
-			...(handoff ? [handoff] : []),
 			{
 				key: "builtin:pin",
 				title: pin.pinned ? t("chatView.pinButton.pinned") : t("chatView.pinButton.unpinned"),
@@ -121,7 +118,7 @@ export function ChatView(props: ChatViewProps): JSX.Element {
 				behavior: { type: "click", onClick: bottomPanel.toggle },
 			},
 		],
-		[actions.openExport, bottomPanel, handoff, model.header, pin, t, terminal],
+[actions.openExport, bottomPanel, model.header, pin, t, terminal],
 	);
 	const headerActions = useMemo(
 		() => (

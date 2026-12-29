@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { GeneralSetExecutionModeApprovalView } from "@tengen-agent/theme-ui/action-approval/GeneralSetExecutionModeApprovalView";
-import type { ExecutionModeOption } from "@tengen-agent/theme-ui/action-approval";
+import { GeneralSetExecutionModeApprovalView } from "@pi-square-lab/theme-ui/action-approval/GeneralSetExecutionModeApprovalView";
+import type { ExecutionModeOption } from "@pi-square-lab/theme-ui/action-approval";
 import { type ActiveActionApproval, useActionApproval } from "../../useActionApproval";
 import { formatExecutionMode } from "../../approvalCopy";
 import { useManageApprovalFrame } from "../useManageApprovalShell";

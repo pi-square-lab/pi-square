@@ -13,15 +13,15 @@ import { initHubRepository, initPluginProject, refreshAgentsGuide } from "../src
 const created: string[] = [];
 
 function scratch(): string {
-	const root = mkdtempSync(join(tmpdir(), "tengen-plugin-init-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-plugin-init-"));
 	created.push(root);
 	mkdirSync(join(root, ".git"), { recursive: true });
 	return root;
 }
 
 function hub(root: string): string {
-	const manifestPath = join(root, ".tengen", "marketplace.json");
-	mkdirSync(join(root, ".tengen"), { recursive: true });
+	const manifestPath = join(root, ".pi-square", "marketplace.json");
+	mkdirSync(join(root, ".pi-square"), { recursive: true });
 	writeFileSync(
 		manifestPath,
 		JSON.stringify({ schemaVersion: 2, name: "demo-hub", marketplaceVersion: "1", abilities: [] }),
@@ -70,14 +70,14 @@ describe("scaffolding a project", () => {
 			devDependencies: Record<string, string>;
 		};
 		// 一条命令走完构建到安装，Agent 不需要记住产物路径。
-		expect(pkg.scripts["install:tengen"]).toContain("tengen-plugin-cli add .");
+		expect(pkg.scripts["install:pi-square"]).toContain("pi-square-plugin-cli add .");
 		expect(pkg).toMatchObject({
 			packageManager: "pnpm@12.29.0",
 			engines: { node: "24.24.0" },
-			scripts: { build: "vp build", dev: "tengen-plugin dev" },
+			scripts: { build: "vp build", dev: "pi-square-plugin dev" },
 			devDependencies: {
-				"@tengen-agent/plugin-sdk": "^0.1.1",
-				"@tengen-agent/plugin-vite": "^0.1.1",
+				"@pi-square-lab/plugin-sdk": "^0.1.1",
+				"@pi-square-lab/plugin-vite": "^0.1.1",
 				"vite-plus": "1.10.0",
 				vite: "npm:@voidzero-dev/vite-plus-core@8.4.2000",
 				typescript: "7.0.2",
@@ -87,11 +87,11 @@ describe("scaffolding a project", () => {
 		});
 		const brief = readFileSync(join(result.root, "AGENTS.md"), "utf8");
 		// 说明书只指路，不复述合同——手册才是真源，而且随 SDK 版本走。
-		expect(brief).toContain("tengen-plugin-cli docs");
+		expect(brief).toContain("pi-square-plugin-cli docs");
 		expect(brief).not.toContain("agent/docs/plugin");
 	});
 
-	it("ships its icon as a packaged file, so Tengen can draw it before the plugin's CSS is loaded", () => {
+	it("ships its icon as a packaged file, so pi-square can draw it before the plugin's CSS is loaded", () => {
 		const result = initPluginProject({ targetDir: join(scratch(), "demo"), pluginId: "demo", displayName: "Demo" });
 		const manifest = JSON.parse(readFileSync(join(result.root, "plugin.json"), "utf8")) as { icon: string };
 		// An Iconify name only renders once the plugin's own stylesheet is active.
@@ -162,7 +162,7 @@ describe("scaffolding a marketplace repository", () => {
 			minAppVersion: "0.55.0",
 		});
 
-		const manifest = JSON.parse(readFileSync(join(result.root, ".tengen", "marketplace.json"), "utf8")) as Record<
+		const manifest = JSON.parse(readFileSync(join(result.root, ".pi-square", "marketplace.json"), "utf8")) as Record<
 			string,
 			unknown
 		>;
@@ -184,7 +184,7 @@ describe("scaffolding a marketplace repository", () => {
 		// 落在仓库根的 Agent 最需要知道的两件事。
 		expect(brief).toContain("cd abilities/plugins");
 		// 仓库根没有 node_modules，裸 bin 解析不到，必须写全名。
-		expect(brief).toContain("npx @tengen-agent/plugin-cli sync");
+		expect(brief).toContain("npx @pi-square-lab/plugin-cli sync");
 	});
 
 	it("keeps dist publishable by not ignoring it", () => {
@@ -304,7 +304,7 @@ describe("refreshing the agent brief in an existing directory", () => {
 		writeFileSync(join(root, "AGENTS.md"), "# hand written\n", "utf8");
 
 		expect(refreshAgentsGuide(root, { force: true }).written).toBe(true);
-		expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toContain("tengen-guide-revision");
+		expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toContain("pi-square-guide-revision");
 	});
 
 	it("dry-run returns the new brief without touching the file", () => {
@@ -317,7 +317,7 @@ describe("refreshing the agent brief in an existing directory", () => {
 
 		// dry-run 要在「拒绝覆盖」的目录上也能用——它正是人工合并的入口。
 		expect(result.written).toBe(false);
-		expect(result.content).toContain("tengen-guide-revision");
+		expect(result.content).toContain("pi-square-guide-revision");
 		expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toBe(handWritten);
 	});
 
@@ -354,8 +354,8 @@ describe("refreshing the agent brief in an existing directory", () => {
 		expect(content).toContain("npm run build");
 		// 照着不存在的 script 跑只会得到一句 "Missing script"。
 		expect(content).not.toContain("npm run dev");
-		expect(content).not.toContain("npm run install:tengen");
-		expect(content).toContain("tengen-plugin-cli add .");
+		expect(content).not.toContain("npm run install:pi-square");
+		expect(content).toContain("pi-square-plugin-cli add .");
 	});
 
 	it("refuses a directory that is neither", () => {

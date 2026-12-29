@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest a feature or improvement for Tengen.
+description: Suggest a feature or improvement for pi-square.
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
@@ -8,7 +8,7 @@ body:
       value: |
         Thanks for the idea.
 
-        If you are still exploring scope or UX, open [Discussions → Ideas](https://github.com/tengen-agent/tengen/discussions/new?category=ideas) first. Use this form when the problem is clear enough to track.
+        If you are still exploring scope or UX, open [Discussions → Ideas](https://github.com/pi-square-lab/pi-square/discussions/new?category=ideas) first. Use this form when the problem is clear enough to track.
 
         若想法还在讨论阶段，请先走 Discussions。这里只收已经能说清问题的正式请求。
 

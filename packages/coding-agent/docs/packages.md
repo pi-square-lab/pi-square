@@ -5,10 +5,10 @@
 ## CLI
 
 ```bash
-tengen install <source> [-l]   # -l 写入项目 settings
-tengen remove <source> [-l]
-tengen update [source]
-tengen list
+pi-square install <source> [-l]   # -l 写入项目 settings
+pi-square remove <source> [-l]
+pi-square update [source]
+pi-square list
 ```
 
 源格式示例：
@@ -18,9 +18,9 @@ tengen list
 - 本地绝对/相对路径
 - `https://github.com/user/repo`
 
-临时试跑：`tengen -e npm:@scope/pkg`（不写 settings）。
+临时试跑：`pi-square -e npm:@scope/pkg`（不写 settings）。
 
-包默认装到 `~/.tengen/agent/` 或项目 `.tengen/` 下的 npm/git 缓存；settings 的 `packages` 数组记录源。
+包默认装到 `~/.pi-square/agent/` 或项目 `.pi-square/` 下的 npm/git 缓存；settings 的 `packages` 数组记录源。
 
 **安全：包内扩展可执行任意代码，安装前审查。**
 
@@ -32,4 +32,4 @@ tengen list
 
 资源目录中的格式解析、优先级和快照属于 Coding Agent；文件遍历、摘要、Git/NPM 命令和临时目录由宿主通过
 `ResourceAccessPort`、`ResourcePackageHost` 等合同注入。不要从资源规则直接导入 `node:fs`、`node:path` 或
-`@tengen/runtime-node`。
+`@pi-square/runtime-node`。

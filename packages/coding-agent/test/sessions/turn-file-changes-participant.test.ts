@@ -3,7 +3,7 @@ import {
 	type RuntimeCustomEntryInput,
 	TURN_FILE_CHANGES_CUSTOM_TYPE,
 	type TurnFileChangesRecord,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { TurnFileChangesParticipant } from "../../src/sessions/turn-changes/turn-file-changes-participant.js";
 

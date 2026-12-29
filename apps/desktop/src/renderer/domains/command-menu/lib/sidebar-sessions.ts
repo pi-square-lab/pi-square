@@ -1,6 +1,6 @@
+import type { RuntimeSessionAccess } from "@pi-square/runtime-core";
 import { pathBasename } from "@shared/lib/utils";
 import type { Project, SessionInfo } from "@shared/store/atoms";
-import type { RuntimeSessionAccess } from "@tengen/runtime-core";
 import type { DesktopSessionSearchResult } from "@/shared/session-search";
 
 /** 侧栏里乐观创建的条目可能还没解析访问能力；它就在侧栏里能打开，按完全可访问处理。 */

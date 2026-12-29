@@ -24,7 +24,7 @@ async function renderAboutSettings(initialDebugMode = false) {
 	const debugActions: string[] = [];
 	const updateChecks: number[] = [];
 
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: {
 			set: async (patch: Record<string, unknown>) => {
 				savedPatches.push(patch);
@@ -100,7 +100,7 @@ describe("AboutSettings 关于设置页用户流程", () => {
 			expect(debugSwitch.getAttribute("aria-checked")).toBe("true");
 		});
 		expect(savedPatches).toContainEqual({ debugMode: true });
-		expect(localStorage.getItem("tengen-debug-mode")).toBe("true");
+		expect(localStorage.getItem("pi-square-debug-mode")).toBe("true");
 
 		await user.click(debugSwitch);
 		expect(await screen.findByText(settingsZh.closeDebugTitle)).toBeTruthy();
@@ -112,7 +112,7 @@ describe("AboutSettings 关于设置页用户流程", () => {
 		});
 		expect(debugActions).toEqual(["clearDebugDir"]);
 		expect(savedPatches).toContainEqual({ debugMode: false });
-		expect(localStorage.getItem("tengen-debug-mode")).toBe("false");
+		expect(localStorage.getItem("pi-square-debug-mode")).toBe("false");
 	});
 
 	it("点击导出诊断包会打开挂在 document.body 上的诊断导出弹窗", async () => {

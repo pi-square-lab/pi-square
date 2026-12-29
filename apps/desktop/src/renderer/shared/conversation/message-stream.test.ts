@@ -1,5 +1,5 @@
-import { createAssistantMessage } from "@tengen/ai";
-import type { ConversationAgentMessageEvent } from "@tengen/runtime-core/conversation";
+import { createAssistantMessage } from "@pi-square/ai";
+import type { ConversationAgentMessageEvent } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { reduceConversationMessageEvent } from "./message-stream";
 

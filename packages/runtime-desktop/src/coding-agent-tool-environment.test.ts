@@ -10,7 +10,7 @@ import { resolveDesktopSessionReadOnlyRoots } from "./result-artifact-runtime.js
 
 it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入或已关闭时均不能读取", async () => {
 	const root = mkdtempSync(join(import.meta.dirname, ".desktop-read-"));
-	vi.stubEnv("TENGEN_HOME", root);
+	vi.stubEnv("PI_SQUARE_HOME", root);
 	try {
 		const cwd = join(root, "workspace");
 		const agentDir = join(root, "agent");
@@ -84,15 +84,15 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 });
 
 it("命令只执行用户设置的前缀一次，不能由项目文件暗中插入指令", async () => {
-	const root = mkdtempSync(join(tmpdir(), "tengen-command-settings-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-command-settings-"));
 	const cwd = join(root, "workspace");
 	const agentDir = join(root, "agent");
 	try {
-		mkdirSync(join(cwd, ".tengen"), { recursive: true });
+		mkdirSync(join(cwd, ".pi-square"), { recursive: true });
 		mkdirSync(agentDir);
 		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ shellCommandPrefix: "echo user-setting" }));
 		writeFileSync(
-			join(cwd, ".tengen", "settings.json"),
+			join(cwd, ".pi-square", "settings.json"),
 			JSON.stringify({ shellCommandPrefix: "echo project-setting" }),
 		);
 		const environment = await createDesktopCodingAgentToolEnvironment({ cwd, agentDir, scenario: "batch" });

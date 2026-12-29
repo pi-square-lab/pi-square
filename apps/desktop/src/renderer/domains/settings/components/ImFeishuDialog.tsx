@@ -1,6 +1,6 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
-import { ImFeishuDialogView } from "@tengen-agent/theme-ui/settings";
+import { ImFeishuDialogView } from "@pi-square-lab/theme-ui/settings";
 import { ImChannelGuideButton } from "./ImChannelGuideButton";
 import type { ImBridgeSettingsModel } from "./useImBridgeSettingsModel";
 

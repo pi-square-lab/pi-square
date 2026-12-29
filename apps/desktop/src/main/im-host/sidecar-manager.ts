@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import {
 	type AutomationDeliveryResultEvent,
 	CAPABILITY_AUTOMATION_DELIVERY,
@@ -187,10 +188,10 @@ export interface SidecarConfig {
 	state: SessionStateEntry[];
 	/**
 	 * Tells the sidecar which binary + prefix args to use when spawning
-	 * coding-agent for each IM session. Required in production (no `tengen`
+	 * coding-agent for each IM session. Required in production (no `pi-square`
 	 * on PATH); the dev path populates it too so behavior matches.
 	 */
-	codingAgent?: CodingAgentSpec;
+	codingAgent: CodingAgentSpec;
 	/**
 	 * Extra environment for the sidecar process, merged over the parent's
 	 * env. Carries the resolved proxy (see proxy-env.ts): the Go sidecar
@@ -198,6 +199,24 @@ export interface SidecarConfig {
 	 * settings that Electron itself follows.
 	 */
 	proxyEnv?: Record<string, string>;
+}
+
+// 环境与 init 帧是两条独立通道。代理配置不能改变宿主、工作根或 Node 启动行为。
+function sidecarEnvironment({ codingAgent, proxyEnv }: SidecarConfig): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		PI_SQUARE_HOME: getPiSquareHomePath(),
+		PI_SQUARE_IM_DESKTOP_BIN: process.execPath,
+		PI_SQUARE_IM_DESKTOP_PACKAGE_DIR: codingAgent.packageDir,
+	};
+	for (const key of ["SystemRoot", "WINDIR", "PATH", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "LANG", "TZ"]) {
+		if (process.env[key] !== undefined) env[key] = process.env[key];
+	}
+	for (const key of ["HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ALL_PROXY"]) {
+		const value = proxyEnv?.[key] ?? process.env[key] ?? process.env[key.toLowerCase()];
+		if (value) env[key] = value;
+	}
+	if (proxyEnv?.PI_SQUARE_IM_MODEL_PROXY) env.PI_SQUARE_IM_MODEL_PROXY = proxyEnv.PI_SQUARE_IM_MODEL_PROXY;
+	return env;
 }
 
 export interface SidecarManagerOptions {
@@ -333,7 +352,7 @@ export class SidecarManager {
 			child = spawn(cfg.binaryPath, ["host"], {
 				stdio: ["pipe", "pipe", "pipe"],
 				windowsHide: true,
-				env: { ...process.env, ...cfg.proxyEnv },
+				env: sidecarEnvironment(cfg),
 			});
 		} catch (err) {
 			this.handleSpawnFailure(err instanceof Error ? err.message : String(err));

@@ -1,4 +1,4 @@
-import { pluginSubagentDefinition, type SubagentCatalog } from "@tengen/coding-agent/session-extensions";
+import { pluginSubagentDefinition, type SubagentCatalog } from "@pi-square/coding-agent/session-extensions";
 import { listPlugins } from "../plugins/plugin-catalog.js";
 import { readSubagentSettings } from "./settings-store.js";
 

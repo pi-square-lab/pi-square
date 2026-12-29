@@ -13,8 +13,8 @@ import userEvent from "@testing-library/user-event";
 import {
 	type FilePreviewProps,
 	HostFilePreviewProvider,
-} from "@tengen-agent/theme-ui/file-preview/host-file-preview";
-import type { TurnFileChangesRecord } from "@tengen/runtime-core";
+} from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { createStore, Provider } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetTurnReviewHydrationForTest } from "../hooks/useSessionTurnReviewState";
@@ -78,7 +78,7 @@ describe("Native TurnChangesCard and TurnReviewPanel user workflows", () => {
 			revertedPaths: [],
 			feedback: req.feedback,
 		}));
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			turnChanges: {
 				getSessionState: getSessionStateMock,
 				getFileDiff: getFileDiffMock,

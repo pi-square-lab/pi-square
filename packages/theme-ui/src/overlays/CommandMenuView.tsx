@@ -1,7 +1,7 @@
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { useCallback, useEffect, useRef, type JSX, type RefObject } from "react";
 import { detectKbdPlatform, resolveKbdKeys } from "../shared/kbd-keys";
-import { TengenKbd } from "../shared/TengenKbd";
+import { PiSquareKbd } from "../shared/PiSquareKbd";
 import { CommandMenuRow } from "./CommandMenuRow";
 import type { CommandMenuGroupView, CommandMenuViewLabels } from "./command-menu-types";
 import { SplashInputHeader } from "./SplashParts";
@@ -116,7 +116,7 @@ export function CommandMenuView({
 					onChange={onQueryChange}
 					// 打开后的聚焦由宿主在 open 变化时负责（见 desktop CommandMenu）。
 					autoFocus={false}
-					trailing={toggleShortcut ? <TengenKbd keys={toggleShortcut} size="sm" variant="flat" /> : undefined}
+					trailing={toggleShortcut ? <PiSquareKbd keys={toggleShortcut} size="sm" variant="flat" /> : undefined}
 					inputProps={{
 						role: "combobox",
 						"aria-expanded": hasResults,
@@ -214,7 +214,7 @@ export function CommandMenuView({
 						label={
 							<span className="inline-flex items-center gap-2">
 								{labels.hintSelect}
-								<TengenKbd keys="enter" size="sm" variant="flat" />
+								<PiSquareKbd keys="enter" size="sm" variant="flat" />
 							</span>
 						}
 					/>
@@ -223,7 +223,7 @@ export function CommandMenuView({
 						label={
 							<span className="inline-flex items-center gap-2">
 								{labels.hintClose}
-								<TengenKbd keys="esc" size="sm" variant="flat" />
+								<PiSquareKbd keys="esc" size="sm" variant="flat" />
 							</span>
 						}
 					/>

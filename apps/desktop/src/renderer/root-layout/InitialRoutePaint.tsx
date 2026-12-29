@@ -9,7 +9,7 @@ function ReportPaint(): null {
 	useEffect(() => {
 		if (store.get(initialRoutePaintedAtom)) return;
 		store.set(initialRoutePaintedAtom, true);
-		window.tengen.appLifecycle.reportRendererContentPainted();
+		window.piSquare.appLifecycle.reportRendererContentPainted();
 	}, [store]);
 	return null;
 }

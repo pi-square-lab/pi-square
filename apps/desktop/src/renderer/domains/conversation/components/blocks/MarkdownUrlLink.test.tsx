@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
@@ -8,7 +8,7 @@ afterEach(cleanup);
 const labels = {
 	copy: "Copy",
 	copied: "Copied",
-	urlLink: { open: "Open in Tengen", openAlternate: "Open in system browser", copy: "Copy link" },
+	urlLink: { open: "Open in pi-square", openAlternate: "Open in system browser", copy: "Copy link" },
 };
 
 type OpenRequest = readonly [url: string, options?: { alternate?: boolean }];
@@ -60,7 +60,7 @@ describe("Markdown URL links", () => {
 		expect(requests).toEqual([["https://example.test/docs", { alternate: true }]]);
 
 		fireEvent.contextMenu(link);
-		fireEvent.click(await screen.findByText("Open in Tengen"));
+		fireEvent.click(await screen.findByText("Open in pi-square"));
 		expect(requests).toEqual([
 			["https://example.test/docs", { alternate: true }],
 			["https://example.test/docs"],

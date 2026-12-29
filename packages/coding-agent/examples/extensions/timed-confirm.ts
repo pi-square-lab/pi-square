@@ -7,7 +7,7 @@
  * - /timed-signal - Shows confirm using AbortSignal (manual approach)
  */
 
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	// Simple approach: use timeout option (recommended)

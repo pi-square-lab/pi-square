@@ -1,5 +1,5 @@
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 import { prefillNewSessionInputDraft } from "@shared/store/session-input-draft";
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
 import { isAppearanceUiThemeEnabled } from "../../../../shared/feature-flags";
 import {
 	SETTINGS_SECTIONS,

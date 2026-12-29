@@ -17,7 +17,7 @@ describe("runtime-storage protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-storage/src/conversation/default-adapter.ts",
-				'import { FileConversationRepository } from "@tengen/runtime-node/conversation";',
+				'import { FileConversationRepository } from "@pi-square/runtime-node/conversation";',
 			),
 		).toContainEqual(expect.stringContaining("runtime-storage protocol must not import platform implementation"));
 	});
@@ -26,7 +26,7 @@ describe("runtime-storage protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-storage/src/conversation/contracts.ts",
-				'import type { ConversationRepository } from "@tengen/runtime-core/kernel";',
+				'import type { ConversationRepository } from "@pi-square/runtime-core/kernel";',
 			),
 		).toEqual([]);
 	});

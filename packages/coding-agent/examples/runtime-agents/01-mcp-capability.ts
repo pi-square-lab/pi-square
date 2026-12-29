@@ -1,24 +1,24 @@
-import { type Static, Type } from "@sinclair/typebox";
 import {
 	defineRuntimeAgent,
 	type RuntimeAgentDefinition,
 	type RuntimeAgentSessionPlan,
 	RuntimeHost,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	createDefaultRuntimeCapabilityDefinition,
 	type ModelCallContribution,
 	type ModelCallContributionProvider,
 	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	createMcpRuntimeToolSynchronizer,
 	type McpRuntimeToolBinding,
 	type McpRuntimeToolSource,
 	type McpRuntimeToolSynchronizer,
 	renderMcpToolsPromptSection,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
+import { type Static, Type } from "@sinclair/typebox";
 import { acquirePreview, executeTextTool } from "./support/preview.js";
 
 const CatalogSearchInputSchema = Type.Object({ query: Type.String() }, { additionalProperties: false });

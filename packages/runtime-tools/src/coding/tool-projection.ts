@@ -1,10 +1,10 @@
-import { Type } from "@sinclair/typebox";
-import { formatToolArgumentValidationIssues, ToolArgumentsValidationError, validateToolArguments } from "@tengen/ai";
+import { formatToolArgumentValidationIssues, ToolArgumentsValidationError, validateToolArguments } from "@pi-square/ai";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { Type } from "@sinclair/typebox";
 
 export type RuntimeToolModelSurfacePatch = Partial<
 	Pick<

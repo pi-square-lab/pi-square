@@ -1,4 +1,5 @@
 import { openSetupWizard } from "@domains/setup-wizard";
+import type { NotificationSoundPlaybackView } from "@pi-square-lab/theme-ui/settings";
 import type {
 	BuiltinNotificationSoundId,
 	DesktopNotificationPreferences,
@@ -14,7 +15,6 @@ import {
 	setLinkOpenTargetAtom,
 	workspacePathAtom,
 } from "@shared/store/atoms";
-import type { NotificationSoundPlaybackView } from "@tengen-agent/theme-ui/settings";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -117,14 +117,14 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 
 	useEffect(() => {
 		let active = true;
-		void window.tengen.config.get().then((config) => {
+		void window.piSquare.config.get().then((config) => {
 			if (!active) return;
 			setNotificationsEnabled(config.notificationsEnabled !== false);
 			setNotificationPreferences(config.notificationPreferences);
 			setConfiguredTerminalShell(isTerminalShellId(config.terminalShell) ? config.terminalShell : undefined);
 			const mode = config.defaultExecutionMode ?? "full-access";
 			setExecutionMode(mode);
-			localStorage.setItem("tengen-session-execution-mode", mode);
+			localStorage.setItem("pi-square-session-execution-mode", mode);
 			const capability = config.sandbox ?? config.linuxSandbox;
 			if (capability?.status === "unavailable") {
 				const reason = capability.reason ?? "unknown_error";
@@ -134,7 +134,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			}
 			setSandboxUnavailableReason(null);
 		});
-		const loadShells = window.tengen?.terminal?.availableShells;
+		const loadShells = window.piSquare?.terminal?.availableShells;
 		if (loadShells) {
 			void loadShells()
 				.then((shells) => {
@@ -150,25 +150,25 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 	}, [setExecutionMode, t]);
 
 	const selectWorkspace = useCallback(async () => {
-		const selected = await window.tengen.dialog.selectFolder();
+		const selected = await window.piSquare.dialog.selectFolder();
 		if (!selected) return;
 		setWorkspacePath(selected);
-		localStorage.setItem("tengen-workspace-path", selected);
-		await window.tengen.config.set({ workspacePath: selected });
+		localStorage.setItem("pi-square-workspace-path", selected);
+		await window.piSquare.config.set({ workspacePath: selected });
 		recordSettingsUsage({ tab: "general", action: "selected", target: "workspace" });
 	}, [setWorkspacePath]);
 
 	const resetWorkspace = useCallback(async () => {
-		const defaultPath = "~/.tengen/workspace";
+		const defaultPath = "~/.pi-square/workspace";
 		setWorkspacePath(defaultPath);
-		localStorage.setItem("tengen-workspace-path", defaultPath);
-		await window.tengen.config.set({ workspacePath: defaultPath });
+		localStorage.setItem("pi-square-workspace-path", defaultPath);
+		await window.piSquare.config.set({ workspacePath: defaultPath });
 		recordSettingsUsage({ tab: "general", action: "reset", target: "workspace" });
 	}, [setWorkspacePath]);
 
 	const toggleNotifications = useCallback((checked: boolean) => {
 		setNotificationsEnabled(checked);
-		void window.tengen.config.set({ notificationsEnabled: checked });
+		void window.piSquare.config.set({ notificationsEnabled: checked });
 		recordSettingsUsage({ tab: "general", action: checked ? "enabled" : "disabled", target: "notifications" });
 	}, []);
 
@@ -176,7 +176,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		(update: (current: DesktopNotificationPreferences) => DesktopNotificationPreferences) => {
 			setNotificationPreferences((current) => {
 				const next = update(current);
-				void window.tengen.config.set({ notificationPreferences: next });
+				void window.piSquare.config.set({ notificationPreferences: next });
 				return next;
 			});
 		},
@@ -204,13 +204,13 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			if (nextMode === "sandbox" && sandboxUnavailableReason) return;
 			const previousMode = executionMode;
 			setExecutionMode(nextMode);
-			localStorage.setItem("tengen-session-execution-mode", nextMode);
+			localStorage.setItem("pi-square-session-execution-mode", nextMode);
 			try {
-				await window.tengen.config.set({ defaultExecutionMode: nextMode });
+				await window.piSquare.config.set({ defaultExecutionMode: nextMode });
 				recordSettingsUsage({ tab: "general", action: "changed", target: "execution-mode", value: nextMode });
 			} catch (error) {
 				setExecutionMode(previousMode);
-				localStorage.setItem("tengen-session-execution-mode", previousMode);
+				localStorage.setItem("pi-square-session-execution-mode", previousMode);
 				console.error("[GeneralSettings] failed to switch execution mode:", error);
 			}
 		},
@@ -221,7 +221,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 		(target: LinkOpenTarget) => {
 			if (target === linkOpenTarget) return;
 			setLinkOpenTarget(target);
-			void window.tengen.config.set({ linkOpenTarget: target }).catch((error: unknown) => {
+			void window.piSquare.config.set({ linkOpenTarget: target }).catch((error: unknown) => {
 				console.error("[GeneralSettings] failed to save link open target:", error);
 			});
 			recordSettingsUsage({ tab: "general", action: "changed", target: "link-open-target", value: target });
@@ -253,7 +253,7 @@ export function useGeneralSettingsModel(): GeneralSettingsModel {
 			const previous = configuredTerminalShell;
 			setConfiguredTerminalShell(value);
 			try {
-				await window.tengen.config.set({ terminalShell: value });
+				await window.piSquare.config.set({ terminalShell: value });
 				recordSettingsUsage({ tab: "general", action: "changed", target: "terminal-shell", value });
 			} catch (error) {
 				setConfiguredTerminalShell(previous);

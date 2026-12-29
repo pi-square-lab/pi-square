@@ -45,15 +45,15 @@ const LIB_PREFIXES = [
 ];
 
 const MANIFEST_TRUTH_PACKAGE_NAMES = new Set([
-	"@tengen/coding-agent",
-	"@tengen/runtime-knowledge",
-	"@tengen/runtime-pi-durable",
-	"@tengen/runtime-storage",
-	"@tengen/runtime-node",
-	"@tengen/runtime-tools",
-	"@tengen/runtime-desktop",
-	"@tengen/cli-host",
-	"@tengen/desktop",
+	"@pi-square/coding-agent",
+	"@pi-square/runtime-knowledge",
+	"@pi-square/runtime-pi-durable",
+	"@pi-square/runtime-storage",
+	"@pi-square/runtime-node",
+	"@pi-square/runtime-tools",
+	"@pi-square/runtime-desktop",
+	"@pi-square/cli-host",
+	"@pi-square/desktop",
 ]);
 
 const RETIRED_CODING_AGENT_TOOL_EXPORTS = new Set([
@@ -203,7 +203,7 @@ function usesDesktopPluginGlobal(filePath, text) {
 	const visit = (node) => {
 		if (
 			ts.isPropertyAccessExpression(node) &&
-			node.name.text === "tengen" &&
+			node.name.text === "piSquare" &&
 			ts.isIdentifier(node.expression) &&
 			node.expression.text === "window"
 		) {
@@ -218,7 +218,7 @@ function usesDesktopPluginGlobal(filePath, text) {
 
 function forbiddenAppId(specifier) {
 	const normalized = specifier.replaceAll("\\", "/");
-	for (const packageName of ["@tengen/desktop", "@tengen/cli-host", "@tengen/site", "shadcn-admin"]) {
+	for (const packageName of ["@pi-square/desktop", "@pi-square/cli-host", "@pi-square/site", "shadcn-admin"]) {
 		if (normalized === packageName || normalized.startsWith(`${packageName}/`)) return packageName;
 	}
 	const match = normalized.match(/(?:^|\/)(desktop|cli-host|admin|site)(?:\/|$)/);
@@ -265,15 +265,17 @@ function checkDesktopRendererMcpImports(posixPath, text, findings) {
 	if (!posixPath.startsWith("apps/desktop/src/renderer/")) return;
 	const isTestFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(posixPath);
 	for (const specifier of collectRuntimeImportSpecifiers(posixPath, text)) {
-		if (specifier === "@tengen/runtime-mcp/browser") continue;
-		if (specifier === "@tengen/runtime-mcp" || specifier.startsWith("@tengen/runtime-mcp/")) {
+		if (specifier === "@pi-square/runtime-mcp/browser") continue;
+		if (specifier === "@pi-square/runtime-mcp" || specifier.startsWith("@pi-square/runtime-mcp/")) {
 			findings.push(
-				`${posixPath}: desktop renderer must import MCP runtime values from @tengen/runtime-mcp/browser (${specifier})`,
+				`${posixPath}: desktop renderer must import MCP runtime values from @pi-square/runtime-mcp/browser (${specifier})`,
 			);
 		}
 		if (
 			!isTestFile &&
-			(specifier === "@tengen/runtime-core" || specifier === "@tengen/ai" || specifier === "@tengen/ssh-transport")
+			(specifier === "@pi-square/runtime-core" ||
+				specifier === "@pi-square/ai" ||
+				specifier === "@pi-square/ssh-transport")
 		) {
 			findings.push(
 				`${posixPath}: desktop renderer must not value-import Node-backed root entry ${specifier}; use a browser-safe subpath or import type`,
@@ -285,10 +287,10 @@ function checkDesktopRendererMcpImports(posixPath, text, findings) {
 function checkPluginDesktopGlobal(posixPath, text, findings) {
 	if (!isPluginPackageFile(posixPath) || posixPath.endsWith(".d.ts")) return;
 	// Explicit exceptions that must touch the host Desktop API surface:
-	// - security-probe: intentional audit of window.tengen bypass / trust boundary
+	// - security-probe: intentional audit of window.piSquare bypass / trust boundary
 	if (posixPath.startsWith("packages/plugins/externals/security-probe/")) return;
 	if (usesDesktopPluginGlobal(posixPath, text)) {
-		findings.push(`${posixPath}: plugins must use the public plugin SDK instead of window.tengen`);
+		findings.push(`${posixPath}: plugins must use the public plugin SDK instead of window.piSquare`);
 	}
 }
 
@@ -298,13 +300,13 @@ function checkCapabilityLayerImports(posixPath, specifiers, findings) {
 	if (!isCapabilitySdk && !isCapabilityRuntime) return;
 
 	const forbiddenPrefixes = [
-		"@tengen-agent/plugin-sdk",
-		"@tengen/action-rpc",
-		"@tengen/desktop",
-		"@tengen-agent/theme-sdk",
-		"@tengen-agent/theme-ui",
+		"@pi-square-lab/plugin-sdk",
+		"@pi-square/action-rpc",
+		"@pi-square/desktop",
+		"@pi-square-lab/theme-sdk",
+		"@pi-square-lab/theme-ui",
 	];
-	if (isCapabilitySdk) forbiddenPrefixes.push("@tengen/capability-runtime");
+	if (isCapabilitySdk) forbiddenPrefixes.push("@pi-square/capability-runtime");
 	for (const specifier of specifiers) {
 		if (forbiddenPrefixes.some((prefix) => specifier === prefix || specifier.startsWith(`${prefix}/`))) {
 			findings.push(
@@ -319,7 +321,7 @@ function checkPublicSystemSdkImports(posixPath, specifiers, findings) {
 		posixPath.startsWith("packages/theme-sdk/") || posixPath.startsWith("packages/plugins/plugin-sdk/");
 	if (!isPublicSystemSdk) return;
 	for (const specifier of specifiers) {
-		if (specifier.startsWith("@tengen-agent/capability-sdk/internal/")) {
+		if (specifier.startsWith("@pi-square-lab/capability-sdk/internal/")) {
 			findings.push(`${posixPath}: public system SDKs must not expose built-in capability adapters (${specifier})`);
 		}
 	}
@@ -357,7 +359,7 @@ function checkGreenfieldRuntimeImports(posixPath, specifiers, findings) {
 		posixPath.startsWith("packages/runtime-mcp/src/");
 	if (!isGreenfieldRuntime) return;
 	for (const specifier of specifiers) {
-		if (specifier === "@tengen/coding-agent" || specifier.startsWith("@tengen/coding-agent/")) {
+		if (specifier === "@pi-square/coding-agent" || specifier.startsWith("@pi-square/coding-agent/")) {
 			findings.push(`${posixPath}: greenfield runtime modules must not import coding-agent (${specifier})`);
 		}
 	}
@@ -368,10 +370,10 @@ function checkStorageProtocolImports(posixPath, specifiers, findings) {
 	for (const specifier of specifiers) {
 		if (
 			specifier.startsWith("node:") ||
-			specifier === "@tengen/runtime-node" ||
-			specifier.startsWith("@tengen/runtime-node/") ||
-			specifier === "@tengen/runtime-desktop" ||
-			specifier.startsWith("@tengen/runtime-desktop/")
+			specifier === "@pi-square/runtime-node" ||
+			specifier.startsWith("@pi-square/runtime-node/") ||
+			specifier === "@pi-square/runtime-desktop" ||
+			specifier.startsWith("@pi-square/runtime-desktop/")
 		) {
 			findings.push(`${posixPath}: runtime-storage protocol must not import platform implementation (${specifier})`);
 		}
@@ -383,10 +385,10 @@ function checkToolsProtocolImports(posixPath, specifiers, findings) {
 	for (const specifier of specifiers) {
 		if (
 			specifier.startsWith("node:") ||
-			specifier === "@tengen/runtime-node" ||
-			specifier.startsWith("@tengen/runtime-node/") ||
-			specifier === "@tengen/runtime-desktop" ||
-			specifier.startsWith("@tengen/runtime-desktop/")
+			specifier === "@pi-square/runtime-node" ||
+			specifier.startsWith("@pi-square/runtime-node/") ||
+			specifier === "@pi-square/runtime-desktop" ||
+			specifier.startsWith("@pi-square/runtime-desktop/")
 		) {
 			findings.push(`${posixPath}: runtime-tools protocol must not import platform implementation (${specifier})`);
 		}
@@ -398,10 +400,10 @@ function checkMcpProtocolImports(posixPath, specifiers, findings) {
 	for (const specifier of specifiers) {
 		if (
 			specifier.startsWith("node:") ||
-			specifier === "@tengen/runtime-node" ||
-			specifier.startsWith("@tengen/runtime-node/") ||
-			specifier === "@tengen/runtime-desktop" ||
-			specifier.startsWith("@tengen/runtime-desktop/")
+			specifier === "@pi-square/runtime-node" ||
+			specifier.startsWith("@pi-square/runtime-node/") ||
+			specifier === "@pi-square/runtime-desktop" ||
+			specifier.startsWith("@pi-square/runtime-desktop/")
 		) {
 			findings.push(`${posixPath}: runtime-mcp protocol must not import platform implementation (${specifier})`);
 		}
@@ -413,10 +415,10 @@ function checkRuntimeCorePlatformImports(posixPath, text, specifiers, findings) 
 	for (const specifier of specifiers) {
 		if (
 			specifier.startsWith("node:") ||
-			specifier === "@tengen/runtime-node" ||
-			specifier.startsWith("@tengen/runtime-node/") ||
-			specifier === "@tengen/runtime-desktop" ||
-			specifier.startsWith("@tengen/runtime-desktop/")
+			specifier === "@pi-square/runtime-node" ||
+			specifier.startsWith("@pi-square/runtime-node/") ||
+			specifier === "@pi-square/runtime-desktop" ||
+			specifier.startsWith("@pi-square/runtime-desktop/")
 		) {
 			findings.push(
 				`${posixPath}: runtime-core must use host ports instead of platform implementation (${specifier})`,
@@ -504,9 +506,9 @@ function checkCodingAgentRootImports(posixPath, specifiers, findings) {
 		posixPath.startsWith("packages/runtime-tools/src/coding/") ||
 		posixPath.startsWith("packages/runtime-mcp/src/");
 	if (!isInternalConsumer || hasStricterProductionBoundary) return;
-	if (specifiers.includes("@tengen/coding-agent")) {
+	if (specifiers.includes("@pi-square/coding-agent")) {
 		findings.push(
-			`${posixPath}: internal consumers must use an explicit @tengen/coding-agent subpath instead of the compatibility root`,
+			`${posixPath}: internal consumers must use an explicit @pi-square/coding-agent subpath instead of the compatibility root`,
 		);
 	}
 }
@@ -524,8 +526,8 @@ function checkCodingAgentToolPublicSurfaceBoundary(posixPath, text, findings) {
 			: undefined;
 		if (
 			moduleSpecifier?.includes("core/tools") ||
-			moduleSpecifier === "@tengen/runtime-tools/coding" ||
-			moduleSpecifier?.startsWith("@tengen/runtime-tools/coding/")
+			moduleSpecifier === "@pi-square/runtime-tools/coding" ||
+			moduleSpecifier?.startsWith("@pi-square/runtime-tools/coding/")
 		) {
 			findings.push(
 				`${posixPath}: coding-agent public surfaces must not forward concrete Tool implementations (${moduleSpecifier})`,
@@ -545,7 +547,7 @@ function checkCodingAgentToolPublicSurfaceBoundary(posixPath, text, findings) {
 }
 
 function workspacePackageName(specifier) {
-	if (!specifier.startsWith("@tengen/") && !specifier.startsWith("@tengen-agent/")) return undefined;
+	if (!specifier.startsWith("@pi-square/") && !specifier.startsWith("@pi-square-lab/")) return undefined;
 	return specifier.split("/").slice(0, 2).join("/");
 }
 
@@ -566,7 +568,7 @@ function checkWorkspaceManifestImports(posixPath, specifiers, manifest, findings
 function checkRuntimeCoreImports(posixPath, specifiers, findings) {
 	if (!posixPath.startsWith("packages/runtime-core/src/")) return;
 	for (const specifier of specifiers) {
-		if (specifier === "@tengen/coding-agent" || specifier.startsWith("@tengen/coding-agent/")) {
+		if (specifier === "@pi-square/coding-agent" || specifier.startsWith("@pi-square/coding-agent/")) {
 			findings.push(`${posixPath}: runtime-core production code must not import coding-agent (${specifier})`);
 		}
 	}
@@ -575,8 +577,9 @@ function checkRuntimeCoreImports(posixPath, specifiers, findings) {
 function checkAgentCoreImports(posixPath, specifiers, findings) {
 	if (!posixPath.startsWith("packages/agent/src/")) return;
 	for (const specifier of specifiers) {
-		const importsRuntime = specifier.startsWith("@tengen/runtime-");
-		const importsCodingAgent = specifier === "@tengen/coding-agent" || specifier.startsWith("@tengen/coding-agent/");
+		const importsRuntime = specifier.startsWith("@pi-square/runtime-");
+		const importsCodingAgent =
+			specifier === "@pi-square/coding-agent" || specifier.startsWith("@pi-square/coding-agent/");
 		if (importsRuntime || importsCodingAgent) {
 			findings.push(`${posixPath}: agent-core must not import runtime or product packages (${specifier})`);
 		}
@@ -604,13 +607,13 @@ export function findDurablePackageBoundaryViolations(posixPath, text, options = 
 	for (const specifier of specifiers) {
 		if (
 			posixPath.startsWith("packages/runtime-pi-durable/") &&
-			/^(electron|@tengen\/runtime-desktop)(\/|$)/.test(specifier)
+			/^(electron|@pi-square\/runtime-desktop)(\/|$)/.test(specifier)
 		) {
 			findings.push(`${posixPath}: Durable backend must not import desktop host (${specifier})`);
 		}
 		if (
 			(posixPath.startsWith("packages/runtime-core/") || posixPath.startsWith("packages/plugins/plugin-sdk/")) &&
-			/^(?:@tengen\/runtime-pi-durable|@earendil-works\/pi-durable)(\/|$)/.test(specifier)
+			/^(?:@pi-square\/runtime-pi-durable|@earendil-works\/pi-durable)(\/|$)/.test(specifier)
 		) {
 			findings.push(`${posixPath}: contracts must not import Durable implementation (${specifier})`);
 		}
@@ -627,15 +630,15 @@ export function findDurablePackageBoundaryViolations(posixPath, text, options = 
 export function findDurablePackageManifestBoundaryViolations(manifest) {
 	const findings = [];
 	if (!manifest) return findings;
-	if (manifest.name === "@tengen/agent-core") {
+	if (manifest.name === "@pi-square/agent-core") {
 		const productionDependencies = {
 			...manifest.dependencies,
 			...manifest.optionalDependencies,
 			...manifest.peerDependencies,
 		};
 		for (const dependency of Object.keys(productionDependencies)) {
-			if (dependency.startsWith("@tengen/runtime-") || dependency === "@tengen/coding-agent") {
-				findings.push(`@tengen/agent-core: lower-level execution kernel must not depend on ${dependency}`);
+			if (dependency.startsWith("@pi-square/runtime-") || dependency === "@pi-square/coding-agent") {
+				findings.push(`@pi-square/agent-core: lower-level execution kernel must not depend on ${dependency}`);
 			}
 		}
 	}

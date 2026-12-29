@@ -2,7 +2,7 @@
 
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { UserMessageText } from "@tengen-agent/theme-ui/chat";
+import { UserMessageText } from "@pi-square-lab/theme-ui/chat";
 import { Fragment } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

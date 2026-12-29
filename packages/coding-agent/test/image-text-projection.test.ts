@@ -1,4 +1,4 @@
-import type { Api, ImageContent, Message, Model } from "@tengen/ai";
+import type { Api, ImageContent, Message, Model } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createSessionImageInputOverrides,

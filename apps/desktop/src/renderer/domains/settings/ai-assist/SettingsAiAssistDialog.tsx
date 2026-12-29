@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { SettingsAiAssistDialogView } from "@tengen-agent/theme-ui/settings";
+import { SettingsAiAssistDialogView } from "@pi-square-lab/theme-ui/settings";
 
 export interface SettingsAiAssistDialogProps {
 	contextLabel: string;

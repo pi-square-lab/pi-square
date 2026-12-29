@@ -5,8 +5,8 @@ import type {
 	RemoteEventName,
 	RemoteEventPayloads,
 	RemoteRequest,
-} from "@tengen/remote-control";
-import { RemoteEventJournal } from "@tengen/remote-control";
+} from "@pi-square/remote-control";
+import { RemoteEventJournal } from "@pi-square/remote-control";
 import { getAppLogger } from "../logger.js";
 
 export type RemoteChannel = "p2p" | "lan" | "relay";

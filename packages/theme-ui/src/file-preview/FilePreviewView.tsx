@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useCallback, useState, type JSX, type ReactNode } from "react";
 import type { FilePreviewContext, FilePreviewItem } from "./types";
 

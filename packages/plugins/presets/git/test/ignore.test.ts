@@ -1,4 +1,4 @@
-import type { PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginFsApi } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it } from "vitest";
 import { appendToGitignore } from "../src/git/ignore";
 import { setFsApi } from "../src/git/runtime";

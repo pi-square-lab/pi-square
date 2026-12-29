@@ -62,10 +62,10 @@ describe("projectSidebarConversations", () => {
 	});
 
 	it("places project Team conversations only in their canonical project bucket", () => {
-		const projectTeam = team({ placement: { kind: "project", projectPath: "C:/Projects/Tengen" } });
+		const projectTeam = team({ placement: { kind: "project", projectPath: "C:/Projects/pi-square" } });
 
 		expect(
-			projectSidebarConversations([], [projectTeam], { kind: "project", projectPath: "c:\\projects\\tengen\\" }),
+			projectSidebarConversations([], [projectTeam], { kind: "project", projectPath: "c:\\projects\\pi-square\\" }),
 		).toHaveLength(1);
 		expect(projectSidebarConversations([], [projectTeam], { kind: "default" })).toHaveLength(0);
 	});

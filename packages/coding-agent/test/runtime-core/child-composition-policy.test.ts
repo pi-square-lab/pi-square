@@ -1,11 +1,11 @@
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import {
 	type RuntimeHostSessionAssembly,
 	RuntimeObservationHub,
 	type RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolSource, McpRuntimeToolView } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolSource, McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import { describe, expect, it, vi } from "vitest";
 import type {
 	CodingAgentRuntimeComposition,

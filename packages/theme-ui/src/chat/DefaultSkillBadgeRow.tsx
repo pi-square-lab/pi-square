@@ -1,7 +1,7 @@
 import type { JSX } from "react";
 import { motion } from "motion/react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { cn } from "@tengen-agent/ui";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { cn } from "@pi-square-lab/ui";
 import type { NewSessionSkillBadgeRowProps } from "./NewSession";
 import { SkillCard } from "./SkillCard";
 import { useHorizontalDragScroll } from "./useHorizontalDragScroll";

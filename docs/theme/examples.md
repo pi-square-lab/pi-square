@@ -6,7 +6,7 @@
 
 ## 依赖边界
 
-主题只依赖 `@tengen-agent/theme-sdk` 和 `@tengen-agent/theme-ui`。`AppBackground`、`InputBarBackground` 等应用 UI view 及其 registry contract 由 `@tengen-agent/theme-ui` 导出。
+主题只依赖 `@pi-square-lab/theme-sdk` 和 `@pi-square-lab/theme-ui`。`AppBackground`、`InputBarBackground` 等应用 UI view 及其 registry contract 由 `@pi-square-lab/theme-ui` 导出。
 
 远程主题不应 import `@shared/*`、`@domains/*` 或 desktop 内部 hook。需要数据时调用 SDK facade hook；需要复用 UI 时，把 hook 返回的 model 作为 props 传给官方 view。
 

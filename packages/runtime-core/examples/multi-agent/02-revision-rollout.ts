@@ -1,5 +1,5 @@
-import { RuntimeHost, type RuntimeAgentSession } from "@tengen/runtime-core";
-import type { RuntimeSnapshotLease } from "@tengen/runtime-core/kernel";
+import { RuntimeHost, type RuntimeAgentSession } from "@pi-square/runtime-core";
+import type { RuntimeSnapshotLease } from "@pi-square/runtime-core/kernel";
 import { createPromptAgent } from "./prompt-agent.js";
 
 export interface RevisionRolloutExampleResult {

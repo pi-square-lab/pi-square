@@ -1,5 +1,5 @@
-import { MessageTimeline } from "@tengen-agent/theme-ui/chat/MessageTimelineView";
-import { ScrollFade, StageDialogContent } from "@tengen-agent/theme-ui/shared";
+import { MessageTimeline } from "@pi-square-lab/theme-ui/chat/MessageTimelineView";
+import { ScrollFade, StageDialogContent } from "@pi-square-lab/theme-ui/shared";
 import { Dialog } from "radix-ui";
 import { useEffect, useMemo, useState } from "react";
 import { Virtuoso } from "react-virtuoso";

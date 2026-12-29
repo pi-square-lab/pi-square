@@ -27,29 +27,29 @@ const {
 } = await import("./index");
 
 const installed = {
-	id: "tengen.git",
+	id: "pi-square.git",
 	name: "Git",
 	version: "0.8.0",
 	activeVersion: "0.8.1",
 	enabled: true,
 	source: "npm",
-	author: "Tengen",
+	author: "pi-square",
 	devWatch: { projectDir: "/work/git-plugin", status: "running" },
 };
 
 beforeEach(() => {
 	approved = [];
-	(window as unknown as { tengen: unknown }).tengen = { plugins: { list: async () => [installed] } };
+	(window as unknown as { piSquare: unknown }).piSquare = { plugins: { list: async () => [installed] } };
 });
 afterEach(cleanup);
 
 describe("插件管理舞台", () => {
 	it("重载：显示已安装插件的名字、正在运行的版本、ID 与状态", async () => {
-		input = { operation: "reload", id: "tengen.git" };
+		input = { operation: "reload", id: "pi-square.git" };
 		render(<PluginsReloadApproval />);
 		expect(await screen.findByText("Git")).toBeTruthy();
 		expect(screen.getByText("v0.8.1")).toBeTruthy();
-		expect(screen.getByText("tengen.git")).toBeTruthy();
+		expect(screen.getByText("pi-square.git")).toBeTruthy();
 		expect(screen.getByText("manageApproval.plugins.stage.states.enabled")).toBeTruthy();
 		await userEvent.click(screen.getByRole("button", { name: "manageApproval.plugins.ops.reload.confirm" }));
 		expect(approved).toEqual(["approved"]);
@@ -65,28 +65,28 @@ describe("插件管理舞台", () => {
 	});
 
 	it("启停：用户把 agent 提议的「关闭」改成「开启」后，提交的是开启", async () => {
-		input = { operation: "set-enabled", id: "tengen.git", enabled: false };
+		input = { operation: "set-enabled", id: "pi-square.git", enabled: false };
 		render(<PluginsSetEnabledApproval />);
 		expect(screen.getByRole("radio", { name: "manageApproval.off" }).getAttribute("aria-checked")).toBe("true");
 		await userEvent.click(screen.getByRole("radio", { name: "manageApproval.on" }));
 		await userEvent.click(screen.getByRole("button", { name: "manageApproval.toggleCopy.plugins.enableConfirm" }));
 		expect(approved).toEqual([
-			{ operation: "set-enabled", id: "tengen.git", enabled: true, approvalUi: "plugins.set-enabled" },
+			{ operation: "set-enabled", id: "pi-square.git", enabled: true, approvalUi: "plugins.set-enabled" },
 		]);
 	});
 
 	it("关闭热更新：请求里没有目录时，从正在运行的链接读出工程目录", async () => {
-		input = { operation: "dev-watch-stop", id: "tengen.git" };
+		input = { operation: "dev-watch-stop", id: "pi-square.git" };
 		render(<PluginsDevWatchStopApproval />);
 		expect(await screen.findByText("/git-plugin")).toBeTruthy();
 		expect(screen.getByText("/work")).toBeTruthy();
 	});
 
 	it("插件声明的 Iconify 图标没有样式时退回默认图标，不留空方块", async () => {
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			plugins: { list: async () => [{ ...installed, iconUrl: "solar:widget-add-bold" }] },
 		};
-		input = { operation: "reload", id: "tengen.git" };
+		input = { operation: "reload", id: "pi-square.git" };
 		render(<PluginsReloadApproval />);
 		await screen.findByText("Git");
 		expect(document.querySelector('[class*="solar--widget-add-bold"]')).toBeNull();

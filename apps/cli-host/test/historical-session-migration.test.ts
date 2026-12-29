@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { migrateCodingAgentHistoricalSession } from "@tengen/coding-agent/historical-sessions";
-import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
-import { ConversationOwnershipConflictError } from "@tengen/runtime-storage/conversation";
+import { migrateCodingAgentHistoricalSession } from "@pi-square/coding-agent/historical-sessions";
+import { createNodeLegacySessionHost } from "@pi-square/runtime-node/host";
+import { ConversationOwnershipConflictError } from "@pi-square/runtime-storage/conversation";
 import { afterEach, describe, expect, it } from "vitest";
 
 const temporaryRoots = new Set<string>();
@@ -200,7 +200,7 @@ describe("historical session migration", () => {
 });
 
 async function createFixture(content: string) {
-	const root = await mkdtemp(join(tmpdir(), "tengen-greenfield-legacy-migration-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-greenfield-legacy-migration-"));
 	temporaryRoots.add(root);
 	const sourcePath = join(root, "legacy.jsonl");
 	const targetRootDir = join(root, "conversations");

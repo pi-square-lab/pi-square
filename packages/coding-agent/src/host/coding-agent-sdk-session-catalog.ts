@@ -1,5 +1,5 @@
-import type { SessionHistoryInfo } from "@tengen/runtime-core";
-import { FileConversationRuntimeSessionCatalog } from "@tengen/runtime-node/conversation";
+import type { SessionHistoryInfo } from "@pi-square/runtime-core";
+import { FileConversationRuntimeSessionCatalog } from "@pi-square/runtime-node/conversation";
 import type {
 	CodingAgentSessionCatalog,
 	CodingAgentSessionSummary,

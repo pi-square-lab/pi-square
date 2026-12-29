@@ -23,7 +23,7 @@ describe("createOfficialWebhookApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { webhook } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { webhook } } } },
 		});
 		const assertOfficial = vi.fn();
 		const api = createOfficialWebhookApi(assertOfficial, "capability-session");

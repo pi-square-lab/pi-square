@@ -1,4 +1,4 @@
-import { clipFinalText } from "@tengen/runtime-subagents";
+import { clipFinalText } from "@pi-square/runtime-subagents";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 
 export interface SubagentNotificationPayload {

@@ -3,7 +3,7 @@ import type {
 	RuntimeConfigurationDescriptor,
 	RuntimeConfigurationDiagnostic,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 
 export interface DesktopRuntimeConfigurationConsumer {
 	readonly kind: "tool" | "runtime";

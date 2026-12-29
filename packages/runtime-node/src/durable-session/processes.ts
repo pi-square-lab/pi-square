@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { addAbortListener } from "node:events";
-import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type { RuntimeHostSessionBackend } from "@pi-square/runtime-core";
 import { observeDurable } from "../durable-diagnostics.js";
 import {
 	createDurablePeer,

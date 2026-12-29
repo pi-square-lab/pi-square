@@ -1,5 +1,5 @@
-import type { UserMessage } from "@tengen/ai";
-import type { ContextCompactionRecord } from "@tengen/runtime-core/kernel";
+import type { UserMessage } from "@pi-square/ai";
+import type { ContextCompactionRecord } from "@pi-square/runtime-core/kernel";
 import { COMPACTION_SUMMARY_PREFIX, COMPACTION_SUMMARY_SUFFIX } from "../../model-context/index.js";
 import type { CodingAgentContextRuntimeOptions } from "../../runtime-contracts/index.js";
 import { appendCompactionWorkState, type CompactionResult } from "../index.js";

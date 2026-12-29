@@ -1,5 +1,5 @@
 import type { DefaultConversationFilter, SessionInfo } from "@shared/store/atoms";
-import { DefaultSessionRowView } from "@tengen-agent/theme-ui/project";
+import { DefaultSessionRowView } from "@pi-square-lab/theme-ui/project";
 import { useDefaultSessionRowModel } from "../../../../hooks/useDefaultSessionRowModel";
 
 interface DefaultSessionRowProps {

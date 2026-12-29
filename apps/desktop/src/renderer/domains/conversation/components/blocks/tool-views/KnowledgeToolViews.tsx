@@ -1,4 +1,4 @@
-import { KbFilterByTagsView as ThemeKbFilterByTagsView, KbListTagsView as ThemeKbListTagsView, KbWritePageView as ThemeKbWritePageView } from "@tengen-agent/theme-ui/chat/KnowledgeToolViews";
+import { KbFilterByTagsView as ThemeKbFilterByTagsView, KbListTagsView as ThemeKbListTagsView, KbWritePageView as ThemeKbWritePageView } from "@pi-square-lab/theme-ui/chat/KnowledgeToolViews";
 import { useTranslation } from "react-i18next";
 
 /** Minimal tool block shape for knowledge tool UI adapters. */

@@ -1,5 +1,5 @@
-import { isWslHost } from "@tengen/ssh-transport";
-import { parseProjectLocation } from "@tengen/ssh-transport/project-uri";
+import { isWslHost } from "@pi-square/ssh-transport";
+import { parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import { mainT } from "../i18n/index.js";
 import { getSshConnection, getSshHost } from "../ssh/ssh-runtime.js";
 import type { OpenTerminalBackendOptions, TerminalExitEvent } from "./terminal-backend.js";

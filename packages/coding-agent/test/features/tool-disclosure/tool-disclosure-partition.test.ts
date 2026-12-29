@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	CodingAgentToolDisclosureRuntime,
@@ -206,7 +206,7 @@ describe("progressive tool disclosure", () => {
 		const options = (order: readonly RuntimeToolDefinition[]): CodingAgentToolDisclosureRuntimeOptions => ({
 			readMcpCatalog: () =>
 				order.filter(({ name }) => name.startsWith("mcp_")).map(({ name }) => ({ name, description: "" })),
-			readPluginTools: () => [{ name: "vetd_status", pluginId: "tengen-ui-design" }],
+			readPluginTools: () => [{ name: "vetd_status", pluginId: "pi-square-ui-design" }],
 			isExtensionTool: (name) => name === "lint_fix",
 		});
 		const render = (order: readonly RuntimeToolDefinition[]) =>
@@ -225,7 +225,7 @@ describe("progressive tool disclosure", () => {
 			"- dispatch_workflows(workflows, a, b, c, …): Dispatch N costly parallel workflow subagents only when a very complex request contains multiple unrelated,…",
 			"## Extension",
 			"- lint_fix: Fix lint.",
-			"## Plugin tengen-ui-design",
+			"## Plugin pi-square-ui-design",
 			"- vetd_status: Report canvas status.",
 			"## MCP alpha (13 tools)",
 			Array.from({ length: 13 }, (_, index) => `mcp_alpha_t${String(index).padStart(2, "0")}`).join(", "),

@@ -2,8 +2,8 @@ import type { IpcRenderer, IpcRendererEvent, WebUtils } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { createPluginsApi } from "./plugins";
 
-const SECRETS_CHANGED_CHANNEL = "tengen:plugins:secrets:changed";
-const AI_STREAM_EVENT_CHANNEL = "tengen:plugins:capabilities:ai:stream:event";
+const SECRETS_CHANGED_CHANNEL = "pi-square:plugins:secrets:changed";
+const AI_STREAM_EVENT_CHANNEL = "pi-square:plugins:capabilities:ai:stream:event";
 type IpcListener = Parameters<IpcRenderer["on"]>[1];
 const webUtils = { getPathForFile: vi.fn() } as unknown as WebUtils;
 
@@ -14,7 +14,7 @@ describe("createPluginsApi settings events", () => {
 
 		await plugins.reportAgentContributionHostReady();
 
-		expect(harness.invoke).toHaveBeenCalledWith("tengen:plugins:agent-contribution-host-ready");
+		expect(harness.invoke).toHaveBeenCalledWith("pi-square:plugins:agent-contribution-host-ready");
 	});
 
 	it("passes capability sessions to identity-sensitive plugin IPC", async () => {
@@ -30,7 +30,7 @@ describe("createPluginsApi settings events", () => {
 
 		expect(harness.invoke).toHaveBeenNthCalledWith(
 			1,
-			"tengen:plugins:command-run",
+			"pi-square:plugins:command-run",
 			"session",
 			"node",
 			["--version"],
@@ -38,22 +38,32 @@ describe("createPluginsApi settings events", () => {
 		);
 		expect(harness.invoke).toHaveBeenNthCalledWith(
 			2,
-			"tengen:plugins:command-spawn",
+			"pi-square:plugins:command-spawn",
 			"session",
 			"node",
 			["server.js"],
 			undefined,
 		);
-		expect(harness.invoke).toHaveBeenNthCalledWith(3, "tengen:plugins:command-spawn-stop", "session", "spawn-id");
-		expect(harness.invoke).toHaveBeenNthCalledWith(4, "tengen:plugins:command-spawn-status", "session", "spawn-id");
+		expect(harness.invoke).toHaveBeenNthCalledWith(3, "pi-square:plugins:command-spawn-stop", "session", "spawn-id");
+		expect(harness.invoke).toHaveBeenNthCalledWith(
+			4,
+			"pi-square:plugins:command-spawn-status",
+			"session",
+			"spawn-id",
+		);
 		expect(harness.invoke).toHaveBeenNthCalledWith(
 			5,
-			"tengen:plugins:dev-watch-start",
+			"pi-square:plugins:dev-watch-start",
 			"official-session",
 			"target",
 			"C:/plugin-project",
 		);
-		expect(harness.invoke).toHaveBeenNthCalledWith(6, "tengen:plugins:dev-watch-stop", "official-session", "target");
+		expect(harness.invoke).toHaveBeenNthCalledWith(
+			6,
+			"pi-square:plugins:dev-watch-stop",
+			"official-session",
+			"target",
+		);
 	});
 
 	it("multiplexes more than ten subscribers through one IPC listener", () => {
@@ -108,12 +118,18 @@ describe("createPluginsApi settings events", () => {
 		await ai.cancelStream("session", "request");
 		harness.emit(AI_STREAM_EVENT_CHANNEL, payload);
 
-		expect(harness.invoke).toHaveBeenNthCalledWith(1, "tengen:plugins:capabilities:ai:stream", "session", "request", {
-			prompt: "question",
-		});
+		expect(harness.invoke).toHaveBeenNthCalledWith(
+			1,
+			"pi-square:plugins:capabilities:ai:stream",
+			"session",
+			"request",
+			{
+				prompt: "question",
+			},
+		);
 		expect(harness.invoke).toHaveBeenNthCalledWith(
 			2,
-			"tengen:plugins:capabilities:ai:stream:cancel",
+			"pi-square:plugins:capabilities:ai:stream:cancel",
 			"session",
 			"request",
 		);

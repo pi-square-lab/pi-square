@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { KnowledgeSourcePickerView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeSourcePickerView } from "@pi-square-lab/theme-ui/knowledge";
 
 interface KnowledgeSourcePickerProps {
 	onPickFiles: () => void;

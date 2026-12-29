@@ -1,11 +1,11 @@
 import type { Project } from "@shared/store/atoms";
-import { ProjectGroupView } from "@tengen-agent/theme-ui/project/ProjectGroupView";
-import { SessionRowView } from "@tengen-agent/theme-ui/project/SessionRowView";
+import { ProjectGroupView } from "@pi-square-lab/theme-ui/project/ProjectGroupView";
+import { SessionRowView } from "@pi-square-lab/theme-ui/project/SessionRowView";
 import type {
 	VerticalDragHandlers,
 	VerticalDragItemProps,
 	VerticalDropPosition,
-} from "@tengen-agent/theme-ui/project/useVerticalDragSort";
+} from "@pi-square-lab/theme-ui/project/useVerticalDragSort";
 import { memo, useCallback, useMemo } from "react";
 import {
 	type ProjectGroupSessionView,

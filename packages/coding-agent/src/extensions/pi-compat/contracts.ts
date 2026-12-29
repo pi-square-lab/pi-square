@@ -1,4 +1,4 @@
-import type { AgentToolResult, AgentToolUpdateCallback } from "@tengen/agent-core";
+import type { AgentToolResult, AgentToolUpdateCallback } from "@pi-square/agent-core";
 import type { TSchema as PiSchema } from "typebox";
 import type { ExtensionContext } from "../context-contracts.js";
 

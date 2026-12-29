@@ -1,5 +1,5 @@
 import { ActivityPanel } from "@domains/activity-panel/components/ActivityPanel";
-import { ProjectDetailPageView } from "@tengen-agent/theme-ui/project";
+import { ProjectDetailPageView } from "@pi-square-lab/theme-ui/project";
 import { motion } from "motion/react";
 import { BatchQueueStatus } from "./BatchQueueStatus";
 import { useProjectDetailPageModel } from "../hooks/useProjectDetailPageModel";

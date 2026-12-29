@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 		close: vi.fn(async () => {}),
 	},
 	server: {
-		config: { plugins: [{ name: "tengen-plugin-dev-runtime" }] },
+		config: { plugins: [{ name: "pi-square-plugin-dev-runtime" }] },
 		resolvedUrls: { local: ["http://127.0.0.1:4100/"] },
 		environments: {
 			client: {
@@ -31,7 +31,7 @@ vi.mock("vite", () => ({
 	isCSSRequest: (id: string) => id.split("?", 1)[0].endsWith(".css"),
 }));
 
-import { startTengenPluginDevServer } from "../src/dev-server.js";
+import { startPiSquarePluginDevServer } from "../src/dev-server.js";
 
 const projectDir = join(process.cwd(), `.tmp-plugin-dev-watcher-${process.pid}`);
 
@@ -58,7 +58,7 @@ describe("plugin development resource watcher", () => {
 		vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
 
 		const events: unknown[] = [];
-		const server = await startTengenPluginDevServer(projectDir, (event) => events.push(event));
+		const server = await startPiSquarePluginDevServer(projectDir, (event) => events.push(event));
 
 		expect(server.origin).toBe("http://127.0.0.1:4100");
 		expect(events).toContainEqual({
@@ -69,7 +69,7 @@ describe("plugin development resource watcher", () => {
 			origin: "http://127.0.0.1:4100",
 		});
 		expect(mocks.server.environments.client.transformRequest).toHaveBeenCalledWith(
-			"virtual:tengen-plugin-dev-entry",
+			"virtual:pi-square-plugin-dev-entry",
 		);
 		await server.close();
 	});

@@ -1,9 +1,9 @@
+import type { BottomPanelTabViewModel } from "@pi-square-lab/theme-ui/bottom-panel";
 import {
 	type BottomPanelSessionState,
 	type BottomPanelTabState,
 	collectBottomPanelLeaves,
 } from "@shared/store/bottom-panel-layout";
-import type { BottomPanelTabViewModel } from "@tengen-agent/theme-ui/bottom-panel";
 import type { BottomPanelComponentDefinition, BottomPanelTabMeta } from "./types";
 
 export interface ResolvedBottomPanelTab {

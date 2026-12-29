@@ -9,8 +9,8 @@ import {
 	RuntimeHost,
 	type RuntimeSessionCatalog,
 	type RuntimeSessionFileHistoryReader,
-} from "@tengen/runtime-core";
-import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-core";
+import { createNodeLegacySessionHost } from "@pi-square/runtime-node/host";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createCodingAgentHistoricalSessionCatalog,
@@ -167,7 +167,7 @@ describe("runtime host process services", () => {
 	});
 
 	it("preserves legacy JSONL listing, history, rename and deletion behavior", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-runtime-core-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-runtime-core-"));
 		const sessionDir = join(root, "sessions");
 		const sessionPath = join(sessionDir, "legacy-session.jsonl");
 		try {

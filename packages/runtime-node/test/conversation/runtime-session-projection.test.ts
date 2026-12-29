@@ -8,9 +8,9 @@ import {
 	type Message,
 	type Model,
 	type UserMessage,
-} from "@tengen/ai";
-import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
-import { AgentCoreTurnEngine, type RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import { projectConversationDocumentHistory } from "@pi-square/runtime-core/conversation";
+import { AgentCoreTurnEngine, type RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createAgentSession,
@@ -34,7 +34,7 @@ afterEach(async () => {
 
 describe("FileConversationRepository Greenfield projection", () => {
 	it("rehydrates the synchronous core state from a real file repository", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-greenfield-projection-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-greenfield-projection-"));
 		temporaryRoots.push(rootDir);
 		const createdSession = await createBackend(rootDir).create({ id: "session-1" });
 		const createdAssembly = createdSession.createCoreAssembly();
@@ -74,7 +74,7 @@ describe("FileConversationRepository Greenfield projection", () => {
 	});
 
 	it("执行工具后重新打开会话可以恢复计时，且时序记录不会进入模型上下文", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-tool-timing-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-tool-timing-"));
 		temporaryRoots.push(rootDir);
 		const repository = new FileConversationRepository({ rootDir });
 		const sessionId = "session-timing";
@@ -160,7 +160,7 @@ describe("FileConversationRepository Greenfield projection", () => {
 	});
 
 	it("persists history control and sends only the selected branch to the turn engine", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-greenfield-history-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-greenfield-history-"));
 		temporaryRoots.push(rootDir);
 		const turnEngine = new RecordingTurnEngine();
 		const backend = createBackend(rootDir, turnEngine);
@@ -215,7 +215,7 @@ describe("FileConversationRepository Greenfield projection", () => {
 	});
 
 	it("preserves runtime rename while a turn is active", async () => {
-		const rootDir = await mkdtemp(join(tmpdir(), "tengen-greenfield-rename-"));
+		const rootDir = await mkdtemp(join(tmpdir(), "pi-square-greenfield-rename-"));
 		temporaryRoots.push(rootDir);
 		const turnEngine = new BlockingTurnEngine();
 		const session = await createBackend(rootDir, turnEngine).create({ id: "session-1" });

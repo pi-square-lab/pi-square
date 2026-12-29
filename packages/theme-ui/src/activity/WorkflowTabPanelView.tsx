@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import { type JSX, type ReactNode, useEffect, useRef } from "react";
 
 export interface WorkflowSwitcherItem {

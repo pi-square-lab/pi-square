@@ -3,7 +3,7 @@ import type {
 	PluginFileExplorerWhen,
 	PluginFileIconAssociations,
 	PluginFileIconTheme,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { isValidElement } from "react";
 
 function record(value: unknown): Record<string, unknown> {

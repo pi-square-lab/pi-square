@@ -1,2 +1,2 @@
-export type { SegmentedControlItem, SegmentedControlProps } from "@tengen-agent/theme-ui/shared";
-export { SegmentedControl } from "@tengen-agent/theme-ui/shared";
+export type { SegmentedControlItem, SegmentedControlProps } from "@pi-square-lab/theme-ui/shared";
+export { SegmentedControl } from "@pi-square-lab/theme-ui/shared";

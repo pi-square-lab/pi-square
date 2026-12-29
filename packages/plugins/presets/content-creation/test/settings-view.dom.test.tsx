@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentSettingsStore } from "../src/settings/content-settings";
 import { ContentSettingsView } from "../src/settings/SettingsView";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 

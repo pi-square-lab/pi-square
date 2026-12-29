@@ -1,5 +1,5 @@
-import type { SandboxPermissionCapability, SandboxPermissionRequest } from "@tengen/runtime-core/sandbox";
-import { defineSessionExtensionFunction } from "@tengen/runtime-core/session-extensions";
+import type { SandboxPermissionCapability, SandboxPermissionRequest } from "@pi-square/runtime-core/sandbox";
+import { defineSessionExtensionFunction } from "@pi-square/runtime-core/session-extensions";
 
 export const CODING_AGENT_SANDBOX_AUTHORIZATION_EXTENSION_ID = "coding-agent.sandbox-authorization";
 

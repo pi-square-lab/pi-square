@@ -78,7 +78,7 @@ async function abortAndWait(runtimeId: string): Promise<void> {
 			if (abortSettled && (runningStopped || targetHasStopped())) finish();
 		};
 		const timer = setTimeout(finish, 8000);
-		unsubscribe = window.tengen.session.onRunningChanged((payload) => {
+		unsubscribe = window.piSquare.session.onRunningChanged((payload) => {
 			if (payload.sessionId === runtimeId && payload.running === false) {
 				runningStopped = true;
 				maybeFinish();
@@ -88,7 +88,7 @@ async function abortAndWait(runtimeId: string): Promise<void> {
 			finish();
 			return;
 		}
-		void window.tengen.session
+		void window.piSquare.session
 			.abort(runtimeId)
 			.catch((error) => {
 				console.error("[UserMessage] abort failed:", error);
@@ -188,7 +188,7 @@ export function useUserMessageEditAction({
 				}
 				const session = await target;
 				if (!session) return;
-				const history = await window.tengen.session.getFullHistory(session.runtimeId);
+				const history = await window.piSquare.session.getFullHistory(session.runtimeId);
 				if (getDefaultStore().get(activeSessionAtom)?.runtimeId !== session.runtimeId) return;
 				for (let index = history.length - 1; index >= 0; index--) {
 					const entry = history[index];
@@ -252,7 +252,7 @@ export function useUserMessageHistoryActions({
 			if (!targetId || targetId === message.entryId) return;
 			getDefaultStore().set(pendingMessageEditAtom, null);
 			runInterruptible("switch", async (session) => {
-				await window.tengen.session.switchBranch(session.runtimeId, targetId);
+				await window.piSquare.session.switchBranch(session.runtimeId, targetId);
 				await reloadChatHistory(session.runtimeId);
 			});
 		},
@@ -266,7 +266,7 @@ export function useUserMessageHistoryActions({
 			if (store.get(activeSessionAtom)?.runtimeId === session.runtimeId) {
 				store.set(pendingMessageEditAtom, null);
 			}
-			const { path } = await window.tengen.session.forkSession(session.runtimeId, entryId);
+			const { path } = await window.piSquare.session.forkSession(session.runtimeId, entryId);
 			const sourceSpaceId = spaceOf(store.get(spacesAtom), { kind: "conversation", key: session.sessionPath });
 			if (sourceSpaceId !== MAIN_SPACE) {
 				store.set(spacesAtom, (state) => assignSpace(state, { kind: "conversation", key: path }, sourceSpaceId));
@@ -317,7 +317,7 @@ export function useUserMessageDeleteAction({
 				if (getDefaultStore().get(activeSessionAtom)?.runtimeId === session.runtimeId) onAbortEdit?.();
 				await abortAndWait(session.runtimeId);
 			}
-			await window.tengen.session.deleteMessage(session.runtimeId, entryId);
+			await window.piSquare.session.deleteMessage(session.runtimeId, entryId);
 			if (suppressForOneMinute) {
 				deleteConfirmationSuppressedUntil = Date.now() + DELETE_CONFIRMATION_SUPPRESSION_MS;
 			}

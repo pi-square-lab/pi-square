@@ -1,12 +1,8 @@
-import { EventEmitter } from "node:events";
-import type { FSWatcher } from "node:fs";
-import type { Worker } from "node:worker_threads";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { emitConversationListChanged } from "./conversation-list-events.js";
 import { DesktopSessionViewer } from "./desktop-session-viewer.js";
 import { HistoryPreview } from "./history-preview.js";
-import { SessionHistoryViewer } from "./session-history-viewer.js";
 
 const path = "session.sqlite";
 const history: HistoryEntry[] = [
@@ -17,35 +13,15 @@ afterEach(() => vi.useRealTimers());
 
 function setup() {
 	vi.useFakeTimers();
-	const watcher = new EventEmitter();
 	const errors: unknown[] = [];
 	const updates: unknown[] = [];
 	const onError = (error: unknown) => errors.push(error);
-	const requests: number[] = [];
-	const thread = Object.assign(new EventEmitter(), {
-		postMessage({ requestId }: { requestId: number }) {
-			requests.push(requestId);
-		},
-		unref() {},
-		async terminate() {
-			return 0;
-		},
-	});
-	const files = new SessionHistoryViewer(
-		onError,
-		() => thread as unknown as Worker,
-		(_path, changed) => {
-			watcher.on("change", changed);
-			return Object.assign(watcher, { close: () => watcher.removeAllListeners() }) as unknown as FSWatcher;
-		},
-	);
+	const lease = new AbortController();
+	const lookups: string[] = [];
 	const claims = new Set<() => void>();
 	let team = false;
 	let id = "family";
 	const access = {
-		async isUserSession() {
-			return !team;
-		},
 		onTeamClaim(_path: string, listener: () => void) {
 			claims.add(listener);
 			return () => {
@@ -59,7 +35,9 @@ function setup() {
 	};
 	const read = vi.fn(async () => history);
 	const runtime = {
-		async resolveManagedSession() {
+		managedHistorySignal: () => lease.signal,
+		async resolveManagedSession(target: string) {
+			lookups.push(target);
 			return {
 				id,
 				path,
@@ -79,14 +57,14 @@ function setup() {
 			throw new Error("Offline session");
 		},
 	};
-	const viewer = new DesktopSessionViewer(runtime, access, files, onError);
+	const viewer = new DesktopSessionViewer(runtime, access, onError);
 	onTestFinished(() => viewer.reset());
 	const subscribe = (file = path) => viewer.subscribe(file, (_, update) => updates.push(update));
 	return {
 		viewer,
 		read,
-		watcher,
-		requests,
+		lookups,
+		lease,
 		errors,
 		updates,
 		subscribe,
@@ -99,41 +77,27 @@ function setup() {
 			team = true;
 			for (const notify of [...claims]) notify();
 		},
-		reply() {
-			thread.emit("message", { requestId: requests.at(-1), history, revision: "1" });
-		},
 	};
 }
 
 it.each(["legacy.jsonl", "native.conversation.jsonl"])(
-	"%s 读取中转交 Team 时取消旧订阅并拒绝重新打开",
+	"%s 在订阅、打开和预览前拒绝，不发送读请求或监听文件",
 	async (file) => {
 		const f = setup();
-		await f.subscribe(file);
-		const pending = f.viewer.open(file);
-		await vi.advanceTimersByTimeAsync(0);
-		expect(f.requests).toHaveLength(1);
-		f.claim();
-		f.reply();
-		await expect(pending).rejects.toThrow();
-		expect(f.updates).toEqual([withdrawn]);
-		expect(f.watcher.listenerCount("change")).toBe(0);
-		await expect(f.viewer.open(file, new HistoryPreview())).rejects.toThrow();
 		await expect(f.subscribe(file)).rejects.toThrow();
-		expect(f.requests).toHaveLength(1);
+		await expect(f.viewer.open(file)).rejects.toThrow();
+		await expect(f.viewer.open(file, new HistoryPreview())).rejects.toThrow();
+		expect(f.lookups).toEqual([]);
+		expect(f.claims.size).toBe(0);
 	},
 );
-
-it("文件监听失败时终止旧快照并释放监听", async () => {
+it("Team 接管立即清空受管订阅并释放监听", async () => {
 	const f = setup();
-	await f.subscribe("child.jsonl");
-	const error = new Error("watch failed");
-	f.watcher.emit("error", error);
+	await f.subscribe();
+	f.claim();
 	expect(f.updates).toEqual([withdrawn]);
-	expect(f.errors).toEqual([error]);
 	expect(f.claims.size).toBe(0);
 });
-
 it.each(["reset", "rebind", "claim"] as const)("受管首读期间 %s 不交付迟到内容", async (action) => {
 	const f = setup();
 	let finish!: () => void;
@@ -150,34 +114,21 @@ it.each(["reset", "rebind", "claim"] as const)("受管首读期间 %s 不交付�
 	finish();
 	await expect(pending).rejects.toThrow();
 	expect(f.claims.size).toBe(0);
-	expect(f.requests).toEqual([]);
+	expect(f.lookups).toEqual([path]);
 });
 
-it("文件会话可正常预览、读取与追踪，普通查看不占交互预览凭据", async () => {
+it("受管查看器支持预览、读取及追踪，预览不复用为全量前缀", async () => {
 	const f = setup();
-	const file = "child.jsonl";
 	const preview = new HistoryPreview();
-	const opening = f.viewer.open(file, preview);
-	await vi.advanceTimersByTimeAsync(0);
-	f.reply();
-	const snapshot = await opening;
-	const key = await f.subscribe(file);
-	const full = f.viewer.open(file);
-	await vi.advanceTimersByTimeAsync(0);
-	f.reply();
-	expect(await full).toEqual({ history });
-	f.watcher.emit("change");
+	expect(await f.viewer.open(path, preview)).toEqual({ history });
+	const key = await f.subscribe();
+	expect(await f.viewer.open(path)).toEqual({ history });
+	f.change();
 	await vi.advanceTimersByTimeAsync(80);
-	f.reply();
-	await vi.advanceTimersByTimeAsync(0);
 	expect(f.updates).toEqual([{ history }]);
-	const previewId = "previewId" in snapshot ? snapshot.previewId : undefined;
-	expect(await preview.reconcile(previewId, history)).toEqual({ history: [], reusePrefix: { previewId, count: 1 } });
 	f.viewer.unsubscribe(key);
 	expect(f.claims.size).toBe(0);
-	expect(f.watcher.listenerCount("change")).toBe(0);
 });
-
 it("受管订阅合并更新，退订后不交付在途或排队的结果", async () => {
 	const f = setup();
 	const key = await f.subscribe();

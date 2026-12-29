@@ -1,4 +1,4 @@
-import type { PluginFsApi, PluginFsBinaryReadResult } from "@tengen-agent/plugin-sdk";
+import type { PluginFsApi, PluginFsBinaryReadResult } from "@pi-square-lab/plugin-sdk";
 import type { AssetKind } from "../project/types";
 import {
 	assetKindForMimeType,

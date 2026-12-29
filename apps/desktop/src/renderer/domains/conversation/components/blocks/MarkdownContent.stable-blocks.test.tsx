@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const environment = {

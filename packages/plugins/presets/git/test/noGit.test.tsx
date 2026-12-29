@@ -5,8 +5,8 @@ import { GitPanel } from "../src/components/GitPanel";
 import { GitSettingsView } from "../src/components/GitSettingsView";
 import { setGitCommand, setStorageApi } from "../src/git/runtime";
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tengen-agent/plugin-sdk")>();
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>();
 	return {
 		...actual,
 		useTranslation: () => ({ t: (key: string) => key, locale: "en" }),

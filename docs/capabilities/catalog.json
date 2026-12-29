@@ -1,8 +1,8 @@
 {
-  "generatedFrom": "@tengen-agent/capability-sdk Capability Tokens",
+  "generatedFrom": "@pi-square-lab/capability-sdk Capability Tokens",
   "foundation": [
     {
-      "id": "cap.foundation.tengen.artifact.persist",
+      "id": "cap.foundation.pi-square.artifact.persist",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -136,7 +136,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.artifact.release",
+      "id": "cap.foundation.pi-square.artifact.release",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -161,7 +161,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.runtime-status",
+      "id": "cap.foundation.pi-square.browser.runtime-status",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -232,7 +232,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.runtime-install",
+      "id": "cap.foundation.pi-square.browser.runtime-install",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -316,7 +316,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.session-create",
+      "id": "cap.foundation.pi-square.browser.session-create",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -488,7 +488,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.session-get",
+      "id": "cap.foundation.pi-square.browser.session-get",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -605,7 +605,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.session-close",
+      "id": "cap.foundation.pi-square.browser.session-close",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -631,7 +631,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.navigate",
+      "id": "cap.foundation.pi-square.browser.navigate",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -688,7 +688,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.snapshot",
+      "id": "cap.foundation.pi-square.browser.snapshot",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -746,7 +746,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.read-text",
+      "id": "cap.foundation.pi-square.browser.read-text",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -805,7 +805,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.screenshot",
+      "id": "cap.foundation.pi-square.browser.screenshot",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -857,7 +857,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.browser.act",
+      "id": "cap.foundation.pi-square.browser.act",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1128,7 +1128,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.command.run",
+      "id": "cap.foundation.pi-square.command.run",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -1162,7 +1162,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.read-directory",
+      "id": "cap.foundation.pi-square.fs.read-directory",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1210,7 +1210,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.read-file",
+      "id": "cap.foundation.pi-square.fs.read-file",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1252,7 +1252,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.read-binary-file",
+      "id": "cap.foundation.pi-square.fs.read-binary-file",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1289,7 +1289,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.write-file",
+      "id": "cap.foundation.pi-square.fs.write-file",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1324,7 +1324,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.stat",
+      "id": "cap.foundation.pi-square.fs.stat",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1368,7 +1368,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.rename",
+      "id": "cap.foundation.pi-square.fs.rename",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1392,7 +1392,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.delete",
+      "id": "cap.foundation.pi-square.fs.delete",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1411,7 +1411,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.move",
+      "id": "cap.foundation.pi-square.fs.move",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1435,7 +1435,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.create-directory",
+      "id": "cap.foundation.pi-square.fs.create-directory",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1454,7 +1454,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.fs.list-files-recursive",
+      "id": "cap.foundation.pi-square.fs.list-files-recursive",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1512,7 +1512,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.job.get",
+      "id": "cap.foundation.pi-square.job.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -1724,7 +1724,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.job.cancel",
+      "id": "cap.foundation.pi-square.job.cancel",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -1936,7 +1936,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.get-all",
+      "id": "cap.foundation.pi-square.storage.get-all",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -1990,7 +1990,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.set",
+      "id": "cap.foundation.pi-square.storage.set",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2081,7 +2081,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.remove",
+      "id": "cap.foundation.pi-square.storage.remove",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2140,7 +2140,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.clear",
+      "id": "cap.foundation.pi-square.storage.clear",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2194,7 +2194,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.list",
+      "id": "cap.foundation.pi-square.storage.list",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2222,7 +2222,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.read-file",
+      "id": "cap.foundation.pi-square.storage.read-file",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2268,7 +2268,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.read-snapshot",
+      "id": "cap.foundation.pi-square.storage.read-snapshot",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2336,7 +2336,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.commit",
+      "id": "cap.foundation.pi-square.storage.commit",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2437,7 +2437,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.put-blob",
+      "id": "cap.foundation.pi-square.storage.put-blob",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2496,7 +2496,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.put-blob-from-file",
+      "id": "cap.foundation.pi-square.storage.put-blob-from-file",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2555,7 +2555,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.read-blob",
+      "id": "cap.foundation.pi-square.storage.read-blob",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2600,7 +2600,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.get-blob-ref",
+      "id": "cap.foundation.pi-square.storage.get-blob-ref",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2649,7 +2649,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.storage.delete-blob",
+      "id": "cap.foundation.pi-square.storage.delete-blob",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2675,7 +2675,7 @@
       "version": 1
     },
     {
-      "id": "cap.foundation.tengen.network.request",
+      "id": "cap.foundation.pi-square.network.request",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2756,7 +2756,7 @@
       "version": 2
     },
     {
-      "id": "cap.foundation.tengen.gateway.request",
+      "id": "cap.foundation.pi-square.gateway.request",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -2834,7 +2834,7 @@
   ],
   "domain": [
     {
-      "id": "cap.domain.tengen.agent-settings.experimental.get",
+      "id": "cap.domain.pi-square.agent-settings.experimental.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -2846,12 +2846,12 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "tengenCli",
+          "piSquareCli",
           "promptPrediction",
           "agentSkills"
         ],
         "properties": {
-          "tengenCli": {
+          "piSquareCli": {
             "type": "boolean"
           },
           "promptPrediction": {
@@ -2865,13 +2865,13 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.agent-settings.experimental.set",
+      "id": "cap.domain.pi-square.agent-settings.experimental.set",
       "inputSchema": {
         "additionalProperties": false,
         "minProperties": 1,
         "type": "object",
         "properties": {
-          "tengenCli": {
+          "piSquareCli": {
             "type": "boolean"
           },
           "promptPrediction": {
@@ -2888,12 +2888,12 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "tengenCli",
+          "piSquareCli",
           "promptPrediction",
           "agentSkills"
         ],
         "properties": {
-          "tengenCli": {
+          "piSquareCli": {
             "type": "boolean"
           },
           "promptPrediction": {
@@ -2907,7 +2907,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.agent-settings.image-generation.get",
+      "id": "cap.domain.pi-square.agent-settings.image-generation.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -2944,7 +2944,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.agent-settings.image-generation.set",
+      "id": "cap.domain.pi-square.agent-settings.image-generation.set",
       "inputSchema": {
         "additionalProperties": false,
         "minProperties": 1,
@@ -3031,7 +3031,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.ai.models.list",
+      "id": "cap.domain.pi-square.ai.models.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -3120,7 +3120,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.ai.complete",
+      "id": "cap.domain.pi-square.ai.complete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -3212,7 +3212,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.ai.chat",
+      "id": "cap.domain.pi-square.ai.chat",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -3475,7 +3475,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.list",
+      "id": "cap.domain.pi-square.batch-task.project.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -3659,7 +3659,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.get",
+      "id": "cap.domain.pi-square.batch-task.project.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -3848,7 +3848,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.create",
+      "id": "cap.domain.pi-square.batch-task.project.create",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4122,7 +4122,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.update",
+      "id": "cap.domain.pi-square.batch-task.project.update",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4402,7 +4402,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.delete",
+      "id": "cap.domain.pi-square.batch-task.project.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4460,7 +4460,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.run",
+      "id": "cap.domain.pi-square.batch-task.task.run",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4523,7 +4523,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.retry",
+      "id": "cap.domain.pi-square.batch-task.task.retry",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4586,7 +4586,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.stop",
+      "id": "cap.domain.pi-square.batch-task.task.stop",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4649,7 +4649,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.delete",
+      "id": "cap.domain.pi-square.batch-task.task.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4712,7 +4712,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.resume",
+      "id": "cap.domain.pi-square.batch-task.task.resume",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4775,7 +4775,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.resume-with-text",
+      "id": "cap.domain.pi-square.batch-task.task.resume-with-text",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4842,7 +4842,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.task.session.delete",
+      "id": "cap.domain.pi-square.batch-task.task.session.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4905,7 +4905,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.task.delete-all",
+      "id": "cap.domain.pi-square.batch-task.project.task.delete-all",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -4963,7 +4963,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.start",
+      "id": "cap.domain.pi-square.batch-task.project.start",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5021,7 +5021,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.stop",
+      "id": "cap.domain.pi-square.batch-task.project.stop",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5079,7 +5079,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.reset",
+      "id": "cap.domain.pi-square.batch-task.project.reset",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5137,7 +5137,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.batch-task.project.failed-task.reset",
+      "id": "cap.domain.pi-square.batch-task.project.failed-task.reset",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5203,7 +5203,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.download.list",
+      "id": "cap.domain.pi-square.download.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5290,7 +5290,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.download.cancel",
+      "id": "cap.domain.pi-square.download.cancel",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -5309,7 +5309,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.general-settings.get",
+      "id": "cap.domain.pi-square.general-settings.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5463,7 +5463,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.general-settings.notifications.set",
+      "id": "cap.domain.pi-square.general-settings.notifications.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5493,7 +5493,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.general-settings.default-execution-mode.set",
+      "id": "cap.domain.pi-square.general-settings.default-execution-mode.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5541,7 +5541,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.general-settings.workspace.set",
+      "id": "cap.domain.pi-square.general-settings.workspace.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5572,7 +5572,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.im.status.get",
+      "id": "cap.domain.pi-square.im.status.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5707,7 +5707,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.im.log.list",
+      "id": "cap.domain.pi-square.im.log.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5772,7 +5772,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.im.enabled.set",
+      "id": "cap.domain.pi-square.im.enabled.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5846,7 +5846,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.im.restart",
+      "id": "cap.domain.pi-square.im.restart",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -5913,7 +5913,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.im.agent-model.set",
+      "id": "cap.domain.pi-square.im.agent-model.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6013,7 +6013,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.base.list",
+      "id": "cap.domain.pi-square.knowledge.base.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6103,7 +6103,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.file-status.list",
+      "id": "cap.domain.pi-square.knowledge.file-status.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6151,7 +6151,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.processing.status.get",
+      "id": "cap.domain.pi-square.knowledge.processing.status.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6165,7 +6165,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.processing.settings.get",
+      "id": "cap.domain.pi-square.knowledge.processing.settings.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6203,7 +6203,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.base.create",
+      "id": "cap.domain.pi-square.knowledge.base.create",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6223,7 +6223,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.base.rename",
+      "id": "cap.domain.pi-square.knowledge.base.rename",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6248,7 +6248,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.base.delete",
+      "id": "cap.domain.pi-square.knowledge.base.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6268,7 +6268,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.entry.add-files",
+      "id": "cap.domain.pi-square.knowledge.entry.add-files",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6300,7 +6300,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.entry.delete",
+      "id": "cap.domain.pi-square.knowledge.entry.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6325,7 +6325,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.processing.scan",
+      "id": "cap.domain.pi-square.knowledge.processing.scan",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6352,7 +6352,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.processing.retry-failed",
+      "id": "cap.domain.pi-square.knowledge.processing.retry-failed",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6379,7 +6379,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.knowledge.processing.settings.set",
+      "id": "cap.domain.pi-square.knowledge.processing.settings.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6483,7 +6483,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.mcp.server.list",
+      "id": "cap.domain.pi-square.mcp.server.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6568,7 +6568,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.mcp.server.get",
+      "id": "cap.domain.pi-square.mcp.server.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6697,7 +6697,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.mcp.server.upsert",
+      "id": "cap.domain.pi-square.mcp.server.upsert",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6931,7 +6931,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.mcp.server.set-enabled",
+      "id": "cap.domain.pi-square.mcp.server.set-enabled",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -6971,7 +6971,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.mcp.server.remove",
+      "id": "cap.domain.pi-square.mcp.server.remove",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -7007,7 +7007,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.media.provider.list",
+      "id": "cap.domain.pi-square.media.provider.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -7420,7 +7420,7 @@
       "version": 3
     },
     {
-      "id": "cap.domain.tengen.media.job.submit",
+      "id": "cap.domain.pi-square.media.job.submit",
       "inputSchema": {
         "anyOf": [
           {
@@ -8247,7 +8247,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.ocr.provider.list",
+      "id": "cap.domain.pi-square.ocr.provider.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -8491,7 +8491,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.ocr.recognize",
+      "id": "cap.domain.pi-square.ocr.recognize",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -8888,7 +8888,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.list",
+      "id": "cap.domain.pi-square.model.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -8980,7 +8980,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.config.get",
+      "id": "cap.domain.pi-square.model.config.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9146,7 +9146,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.provider.get",
+      "id": "cap.domain.pi-square.model.provider.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9309,7 +9309,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.probe",
+      "id": "cap.domain.pi-square.model.probe",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9351,7 +9351,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.key.validate",
+      "id": "cap.domain.pi-square.model.key.validate",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9374,7 +9374,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.default.set",
+      "id": "cap.domain.pi-square.model.default.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9405,7 +9405,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.provider.upsert",
+      "id": "cap.domain.pi-square.model.provider.upsert",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9707,7 +9707,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.provider.remove",
+      "id": "cap.domain.pi-square.model.provider.remove",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9727,7 +9727,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.owned-providers.replace",
+      "id": "cap.domain.pi-square.model.owned-providers.replace",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -9897,7 +9897,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.model.owned-providers.list",
+      "id": "cap.domain.pi-square.model.owned-providers.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10068,7 +10068,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.navigation.open-hosted-route",
+      "id": "cap.domain.pi-square.navigation.open-hosted-route",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10098,7 +10098,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.list",
+      "id": "cap.domain.pi-square.project.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10159,7 +10159,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.create",
+      "id": "cap.domain.pi-square.project.create",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10197,7 +10197,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.open",
+      "id": "cap.domain.pi-square.project.open",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10235,7 +10235,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.rename",
+      "id": "cap.domain.pi-square.project.rename",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10274,7 +10274,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.archive",
+      "id": "cap.domain.pi-square.project.archive",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10294,7 +10294,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.unarchive",
+      "id": "cap.domain.pi-square.project.unarchive",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10314,7 +10314,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.project.remove",
+      "id": "cap.domain.pi-square.project.remove",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10334,7 +10334,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.list",
+      "id": "cap.domain.pi-square.scheduler.task.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -10717,7 +10717,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.get",
+      "id": "cap.domain.pi-square.scheduler.task.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -11105,7 +11105,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.history.list",
+      "id": "cap.domain.pi-square.scheduler.task.history.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -11247,7 +11247,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.create",
+      "id": "cap.domain.pi-square.scheduler.task.create",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -11945,7 +11945,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.update",
+      "id": "cap.domain.pi-square.scheduler.task.update",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -12656,7 +12656,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.delete",
+      "id": "cap.domain.pi-square.scheduler.task.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -12700,7 +12700,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.set-enabled",
+      "id": "cap.domain.pi-square.scheduler.task.set-enabled",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13092,7 +13092,7 @@
       "version": 2
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.run",
+      "id": "cap.domain.pi-square.scheduler.task.run",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13136,7 +13136,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.scheduler.task.abort",
+      "id": "cap.domain.pi-square.scheduler.task.abort",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13180,7 +13180,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.session.list",
+      "id": "cap.domain.pi-square.session.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13242,7 +13242,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.session.runtime-project.list",
+      "id": "cap.domain.pi-square.session.runtime-project.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13273,7 +13273,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.shortcut.settings.get",
+      "id": "cap.domain.pi-square.shortcut.settings.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13320,7 +13320,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.shortcut.binding.set",
+      "id": "cap.domain.pi-square.shortcut.binding.set",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13379,7 +13379,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.shortcut.binding.reset",
+      "id": "cap.domain.pi-square.shortcut.binding.reset",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13438,7 +13438,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.shortcut.binding.reset-all",
+      "id": "cap.domain.pi-square.shortcut.binding.reset-all",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13485,7 +13485,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.skill.list",
+      "id": "cap.domain.pi-square.skill.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13700,7 +13700,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.skill.installed.list",
+      "id": "cap.domain.pi-square.skill.installed.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13766,7 +13766,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.skill.installed.set-enabled",
+      "id": "cap.domain.pi-square.skill.installed.set-enabled",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13805,7 +13805,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.skill.installed.uninstall",
+      "id": "cap.domain.pi-square.skill.installed.uninstall",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -13829,7 +13829,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.storage-usage.scan",
+      "id": "cap.domain.pi-square.storage-usage.scan",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14007,7 +14007,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.storage-usage.last-scan.get",
+      "id": "cap.domain.pi-square.storage-usage.last-scan.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14192,7 +14192,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.storage-usage.clean",
+      "id": "cap.domain.pi-square.storage-usage.clean",
       "inputSchema": {
         "type": "object",
         "required": [
@@ -14273,7 +14273,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.state.get",
+      "id": "cap.domain.pi-square.updater.state.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14354,7 +14354,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.current-version.get",
+      "id": "cap.domain.pi-square.updater.current-version.get",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14368,7 +14368,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.check",
+      "id": "cap.domain.pi-square.updater.check",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14449,7 +14449,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.download",
+      "id": "cap.domain.pi-square.updater.download",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14530,7 +14530,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.install",
+      "id": "cap.domain.pi-square.updater.install",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14542,7 +14542,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.dismiss",
+      "id": "cap.domain.pi-square.updater.dismiss",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14554,7 +14554,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.updater.cancel",
+      "id": "cap.domain.pi-square.updater.cancel",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14566,7 +14566,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.list",
+      "id": "cap.domain.pi-square.webhook.endpoint.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14654,7 +14654,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.provider.list",
+      "id": "cap.domain.pi-square.webhook.provider.list",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14696,7 +14696,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.create",
+      "id": "cap.domain.pi-square.webhook.endpoint.create",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14848,7 +14848,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.update",
+      "id": "cap.domain.pi-square.webhook.endpoint.update",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -14990,7 +14990,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.delete",
+      "id": "cap.domain.pi-square.webhook.endpoint.delete",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -15010,7 +15010,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.set-enabled",
+      "id": "cap.domain.pi-square.webhook.endpoint.set-enabled",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -15107,7 +15107,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.test",
+      "id": "cap.domain.pi-square.webhook.endpoint.test",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",
@@ -15141,7 +15141,7 @@
       "version": 1
     },
     {
-      "id": "cap.domain.tengen.webhook.endpoint.send",
+      "id": "cap.domain.pi-square.webhook.endpoint.send",
       "inputSchema": {
         "additionalProperties": false,
         "type": "object",

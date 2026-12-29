@@ -1,7 +1,7 @@
+import type { ReadImageViewProps } from "@pi-square-lab/theme-ui/chat";
 import { isMac, isWindows } from "@shared/lib/platform";
 import { pathBasename } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/atoms";
-import type { ReadImageViewProps } from "@tengen-agent/theme-ui/chat";
 import { useSetAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -65,7 +65,7 @@ export function useReadImageViewModel(image: ToolImagePreviewLike): ReadImageVie
 			),
 			onOpenOriginal: originalPath
 				? () => {
-						void window.tengen.shell.showItemInFolder(originalPath);
+						void window.piSquare.shell.showItemInFolder(originalPath);
 					}
 				: undefined,
 			onPreview: () => {

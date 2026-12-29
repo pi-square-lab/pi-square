@@ -1,6 +1,6 @@
-# @tengen/desktop
+# @pi-square/desktop
 
-Electron desktop host for the Tengen runtime.
+Electron desktop host for the pi-square runtime.
 
 ## What It Owns
 
@@ -65,7 +65,7 @@ See [ADR-0161](../../docs/adr/0161-browser-capture-message-context.md) for the m
 Local streaming voice input is currently available only on Windows x64. The Windows x64 artifact includes
 the recognition utility-process entry and the microphone entry; Windows ARM64, macOS and Linux artifacts
 exclude them. No package bundles the `sherpa-onnx-win-x64` engine or the speech model: after confirming the
-prompt, users download both inside the app, and they are verified and installed under the Tengen user data
+prompt, users download both inside the app, and they are verified and installed under the pi-square user data
 directory. Once installed, recognition runs offline. See
 [`ADR-0070`](../../docs/adr/0070-windows-local-streaming-speech-input.md),
 [`ADR-0164`](../../docs/adr/0164-on-demand-speech-models.md) and
@@ -74,12 +74,12 @@ directory. Once installed, recognition runs offline. See
 The renderer captures 16 kHz mono PCM with an AudioWorklet. Recognition runs in a dedicated Electron
 utility process so native initialization and decoding do not block the main process.
 
-Windows speech input is enabled in builds by default. Set `TENGEN_SPEECH_INPUT_ENABLED=false` before
+Windows speech input is enabled in builds by default. Set `PI_SQUARE_SPEECH_INPUT_ENABLED=false` before
 running the complete build or packaging command to produce an artifact without the Sherpa native
 runtime, speech utility-process entry, microphone permission, or Renderer microphone entry:
 
 ```powershell
-$env:TENGEN_SPEECH_INPUT_ENABLED="false"
+$env:PI_SQUARE_SPEECH_INPUT_ENABLED="false"
 pnpm run dist:opensource
 ```
 
@@ -95,9 +95,9 @@ that model through initialize, start, audio, and stop.
 
 ## Node.js and Python
 
-Packages do not bundle Node.js or Python. Tengen prefers a compatible interpreter already installed on
+Packages do not bundle Node.js or Python. pi-square prefers a compatible interpreter already installed on
 the machine; when none is usable it keeps working, and Settings → Environment offers to install a private
-copy for Tengen only (Node.js from the official `nodejs.org` archives, Python from the
+copy for pi-square only (Node.js from the official `nodejs.org` archives, Python from the
 `python-build-standalone` `install_only` archives on GitHub). See
 [`docs/managed-runtimes.md`](../../docs/managed-runtimes.md) and
 [`ADR-0165`](../../docs/adr/0165-local-first-node-python-runtimes.md).
@@ -115,13 +115,13 @@ See [team task recovery](docs/agent-team-recovery.md) for automatic recovery lim
 
 Use Node.js 24.24.0 LTS and the repository-pinned pnpm version. Electron 45.7.0 bundles its own Node.js 24 runtime for the main process and packaged CLI; it does not replace the interpreter used by external tools. The app requires macOS 13 or later; developing with the standalone Node.js 24 distribution requires macOS 13.5 or later. Electron downloads its binary on first use. For offline development, run `pnpm -C apps/desktop exec install-electron` from the repository root once while online.
 
-The bundled `tengen` command uses the Go launcher and Electron's Node runtime, not the CLI from the user's `PATH`. Desktop builds the CLI and RPC entries locally from the same sources as the [npm package](../cli-host/README.md); no separate CLI installation is needed.
+The bundled `pi-square` command uses the Go launcher and Electron's Node runtime, not the CLI from the user's `PATH`. Desktop builds the CLI and RPC entries locally from the same sources as the [npm package](../cli-host/README.md); no separate CLI installation is needed.
 
 ### Desktop workspaces
 
 Open **Settings → Workspaces** to create, rename, reorder, or remove a workspace. Use the workspace icons at the bottom of the sidebar or **Ctrl+1** through **Ctrl+9** to switch. Right-click a project or standalone conversation and choose **Move to workspace**. Moving a project also moves its conversations. Search results include their workspace and open in that workspace.
 
-Removing a workspace moves its contents to the main workspace. **Remove workspace and projects** asks you to type the workspace name, removes active projects from Tengen, and deletes standalone conversations and their dedicated working directories. Project files, project conversations, and archived projects are kept. Workspace settings are saved on the desktop device.
+Removing a workspace moves its contents to the main workspace. **Remove workspace and projects** asks you to type the workspace name, removes active projects from pi-square, and deletes standalone conversations and their dedicated working directories. Project files, project conversations, and archived projects are kept. Workspace settings are saved on the desktop device.
 
 ### Sidebar conversation search
 
@@ -193,7 +193,7 @@ Observation Hub. Trace/span remains the native execution signal within observabi
 usage and parent linkage are preserved without collecting content. The Runtime composition owns and closes these resources.
 Internal queries remain session-scoped; no global UI query singleton or diagnostic IPC remains. The v1 `agent-traces.json`
 path and retention limits (7 days, 5,000 records, 16 MiB) stay compatible. Degradation is reported through safe structured logs
-and internal query health. Remote export still requires explicit `TENGEN_TRACING=langfuse` configuration.
+and internal query health. Remote export still requires explicit `PI_SQUARE_TRACING=langfuse` configuration.
 
 ### Local development
 
@@ -202,18 +202,18 @@ uses the root Turborepo task graph and local cache to build changed workspace pr
 plugin and theme manifests, then starts the renderer, theme server, and Electron process in parallel.
 
 Normal development is isolated from packaged application data: it defaults to
-`TENGEN_CONFIG_DIR=.tengen-dev` and stores the Chromium profile under
-`~/.tengen-dev/electron-user-data`. Packaged builds continue to use `~/.tengen`. Set
-`TENGEN_CONFIG_DIR` and `TENGEN_DESKTOP_USER_DATA_DIR` together when a custom isolated development
+`PI_SQUARE_CONFIG_DIR=.pi-square-dev` and stores the Chromium profile under
+`~/.pi-square-dev/electron-user-data`. Packaged builds continue to use `~/.pi-square`. Set
+`PI_SQUARE_CONFIG_DIR` and `PI_SQUARE_DESKTOP_USER_DATA_DIR` together when a custom isolated development
 environment is required.
 
-Because the Chromium profile is derived from the config directory, switching `TENGEN_CONFIG_DIR`
+Because the Chromium profile is derived from the config directory, switching `PI_SQUARE_CONFIG_DIR`
 switches the whole environment — data root and browser profile — with no shared state between them.
 Two scripts make the common pair explicit:
 
 ```bash
-pnpm run dev:isolated   # ~/.tengen-dev (same as `pnpm run dev`)
-pnpm run dev:home       # ~/.tengen
+pnpm run dev:isolated   # ~/.pi-square-dev (same as `pnpm run dev`)
+pnpm run dev:home       # ~/.pi-square
 ```
 
 Saved credentials are shared too: `safeStorage` derives its master key from the Electron app name, so
@@ -221,12 +221,12 @@ that name is fixed by `src/shared/app-identity.ts` and must stay equal to the na
 packaged `package.json` by `scripts/prepare-pack.js`. Changing it strands every credential already
 encrypted under the old name.
 
-`pnpm run dev:home` shares `~/.tengen` with packaged builds; do not run both at the same time, since
+`pnpm run dev:home` shares `~/.pi-square` with packaged builds; do not run both at the same time, since
 the single-instance lock keys on the Chromium profile and will not stop the second process. The
-project-level `<cwd>/.tengen` directory is intentionally fixed and does not follow `TENGEN_CONFIG_DIR`
+project-level `<cwd>/.pi-square` directory is intentionally fixed and does not follow `PI_SQUARE_CONFIG_DIR`
 (see `packages/coding-agent/src/config.ts`).
 
-Set `TENGEN_CONFIG_DIR` on the command line, not in `.env.development`: the dev launcher is plain
+Set `PI_SQUARE_CONFIG_DIR` on the command line, not in `.env.development`: the dev launcher is plain
 Node and never reads `.env` files, so a value placed there would only reach the vite-inlined main
 process and would disagree with the launcher-derived Chromium profile.
 
@@ -240,18 +240,18 @@ and the main-process content-ready signal also wait for that route paint. Activi
 loads its content on demand and preserves it across floating/docked transitions. See [ADR-0148](../../docs/adr/0148-desktop-startup-granular-ui-imports.md).
 
 Main-process sourcemaps are disabled by default to keep startup builds fast. Set
-`TENGEN_MAIN_SOURCEMAP=true` when source-mapped Electron stack traces are needed.
+`PI_SQUARE_MAIN_SOURCEMAP=true` when source-mapped Electron stack traces are needed.
 
 Persistent Renderer logs keep user-operation signals, warnings, and errors by default, while omitting
 high-frequency plugin registration, activity-tab resolution, theme loading, and routine Vite HMR records.
-DevTools still shows those console messages. Set `TENGEN_RENDERER_VERBOSE_LOGS=1` before starting Desktop
+DevTools still shows those console messages. Set `PI_SQUARE_RENDERER_VERBOSE_LOGS=1` before starting Desktop
 when a diagnostic session needs the complete Renderer console stream in the log files.
 
 Development automatically starts plugin dev servers for every preset selected by the active
-`TENGEN_TENANT`, so preset source, manifest, locale, and agent resource changes reload without an
-App restart. Set `TENGEN_PLUGIN_DEV` to a comma-separated list to limit development to specific
+`PI_SQUARE_TENANT`, so preset source, manifest, locale, and agent resource changes reload without an
+App restart. Set `PI_SQUARE_PLUGIN_DEV` to a comma-separated list to limit development to specific
 plugins, or set it to an empty string to disable plugin dev servers and use staged archives only.
-Each project uses its own exported `@tengen-agent/plugin-vite/cli`. The stable staged or installed
+Each project uses its own exported `@pi-square-lab/plugin-vite/cli`. The stable staged or installed
 plugin remains active until the development server completes its versioned ready handshake; an
 unexpected server exit rolls back that overlay before bounded restart attempts.
 
@@ -271,7 +271,7 @@ pnpm run dist:opensource --target dir
 pnpm run test:e2e:packaged
 ```
 
-Runtime sets `TENGEN_E2E=1`, `TENGEN_CONFIG_DIR=.tengen-e2e`, and isolates Chromium profile under `.wdio-electron-user-data`.
+Runtime sets `PI_SQUARE_E2E=1`, `PI_SQUARE_CONFIG_DIR=.pi-square-e2e`, and isolates Chromium profile under `.wdio-electron-user-data`.
 When a user explicitly requests agent-driven UI verification, use repo-root `verify:ui:*` (Playwright); UI changes alone do not trigger it. This WebdriverIO suite targets formal E2E / CI.
 
 Current `e2e/smoke.e2e.ts` batch-1 covers boot only: main-process ready/version, main window `index.html`, config/userData isolation, and a `dialog` mock probe. It does not cover login, chat, or other product flows.

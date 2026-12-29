@@ -1,3 +1,6 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { SessionContextMenuViewProps } from "@pi-square-lab/theme-ui/project";
+import type { ContextMenuNode } from "@pi-square-lab/theme-ui/shared";
 import type { SessionContextMenuSession } from "@shared/store/atoms";
 import {
 	automationCreateRequestAtom,
@@ -11,9 +14,6 @@ import {
 	setSessionPinnedAtom,
 } from "@shared/store/atoms";
 import { useNavigate } from "@tanstack/react-router";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { SessionContextMenuViewProps } from "@tengen-agent/theme-ui/project";
-import type { ContextMenuNode } from "@tengen-agent/theme-ui/shared";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -58,7 +58,7 @@ export function useSessionContextMenuModel(
 	}, [copyableSessionId, onClose, t]);
 
 	const handleOpenInFolder = useCallback(() => {
-		void window.tengen.shell.showInFolder(session.cwd);
+		void window.piSquare.shell.showInFolder(session.cwd);
 		onClose();
 	}, [onClose, session.cwd]);
 
@@ -117,7 +117,7 @@ export function useSessionContextMenuModel(
 					dotColor: tag.color,
 					checked,
 					onSelect: () => {
-						void window.tengen.conversationTags.assign({
+						void window.piSquare.conversationTags.assign({
 							sessionPath: session.path,
 							tagId: tag.id,
 							assigned: !checked,

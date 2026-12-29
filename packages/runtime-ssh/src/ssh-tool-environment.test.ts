@@ -2,16 +2,16 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { CodingToolRegistration } from "@pi-square/runtime-tools";
 import {
 	SshConnection,
 	type SshHost,
 	type SshProcessResult,
 	type SshProcessRunner,
 	WslConnection,
-} from "@tengen/ssh-transport";
-import { unwrapLoginShellCommand } from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport";
+import { unwrapLoginShellCommand } from "@pi-square/ssh-transport/testing";
 import { describe, expect, it, onTestFinished } from "vitest";
 import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";
 
@@ -53,7 +53,7 @@ function createFakeHost(
 			if (remoteCommand.includes("uname")) return ok("Linux\nx86_64\n");
 
 			if (remoteCommand.includes("HOME")) return ok("/home/dev");
-			const probe = /'tengen-mutation-target' '([^']+)' 'gnu'/.exec(remoteCommand.replaceAll("'\\''", "'"));
+			const probe = /'pi-square-mutation-target' '([^']+)' 'gnu'/.exec(remoteCommand.replaceAll("'\\''", "'"));
 			if (probe) {
 				const path = probe[1];
 				return ok(mutationTarget(files.has(path) ? path : path.slice(0, path.lastIndexOf("/"))));
@@ -295,7 +295,7 @@ describe("远程项目的 Agent 工具", () => {
 					}
 					const stdout = cmd.startsWith("uname")
 						? "Linux\nx86_64\n"
-						: cmd.includes("tengen-mutation-target")
+						: cmd.includes("pi-square-mutation-target")
 							? mutationTarget("/srv/app/notes.txt")
 							: "old";
 					return { exitCode: 0, stdout: encode(stdout), stderr: "", aborted: false };
@@ -327,7 +327,7 @@ describe("远程项目的 Agent 工具", () => {
 					const cmd = unwrapLoginShellCommand(String(request.argv.at(-1)));
 					if (cmd.startsWith("uname"))
 						return { exitCode: 0, stdout: encode("Linux\nx86_64\n"), stderr: "", aborted: false };
-					if (cmd.includes("tengen-mutation-target"))
+					if (cmd.includes("pi-square-mutation-target"))
 						return { exitCode: 255, stdout: encode(""), stderr: "disconnected", aborted: false };
 					// exec 在传输断连后会尝试收尾探测进程组，不是文件操作。
 					if (cmd.includes("kill -TERM")) return { exitCode: 0, stdout: encode(""), stderr: "", aborted: false };
@@ -369,7 +369,7 @@ describe("远程项目的 Agent 工具", () => {
 						stdout: encode(
 							cmd.startsWith("uname")
 								? "Linux\nx86_64\n"
-								: cmd.includes("tengen-mutation-target")
+								: cmd.includes("pi-square-mutation-target")
 									? mutationTarget("/srv/app/main.txt")
 									: "/home/test",
 						),
@@ -389,7 +389,7 @@ describe("远程项目的 Agent 工具", () => {
 							}
 							const result =
 								method === "hello"
-									? { protocolVersion: "1.1.0" }
+									? { product: "pi-square", protocolVersion: "1.1.0" }
 									: method === "fs.stat"
 										? { entry: { name: "main.txt", kind: "file", size: 3, modifiedMs: 0 } }
 										: { size: 3, data: Buffer.from("old").toString("base64") };
@@ -479,7 +479,7 @@ describe("远程项目的 Agent 工具", () => {
 	});
 
 	it("宿主交给模型的本机路径（粘贴的图片、技能资料）在远程会话里读的是本机", async () => {
-		const localRoot = mkdtempSync(join(tmpdir(), "tengen-local-artifacts-"));
+		const localRoot = mkdtempSync(join(tmpdir(), "pi-square-local-artifacts-"));
 		onTestFinished(() => rmSync(localRoot, { recursive: true, force: true }));
 		writeFileSync(join(localRoot, "reference.md"), "LOCAL SKILL REFERENCE\n");
 		const fake = createFakeHost(new Map([["/srv/app/main.ts", "remote"]]));
@@ -612,7 +612,7 @@ describe("远程项目的 Agent 工具", () => {
 						write(bytes) {
 							const { id, method } = JSON.parse(new TextDecoder().decode(bytes));
 							const reply = (result: unknown) => request.onStdout(encode(`${JSON.stringify({ id, result })}\n`));
-							if (method === "hello") return reply({ protocolVersion: "1.1.0" });
+							if (method === "hello") return reply({ product: "pi-square", protocolVersion: "1.1.0" });
 							replies.push(() => reply({ size: 2, data: "b2s=" }));
 							if (replies.length === 4) markStarted();
 							if (replies.length > 4) replies.at(-1)?.();

@@ -1,5 +1,5 @@
-import { DetailDrawer } from "@tengen-agent/theme-ui/overlays";
-import { type FetchedModelRowView, ModelsFetchedModelsDrawerView } from "@tengen-agent/theme-ui/settings";
+import { DetailDrawer } from "@pi-square-lab/theme-ui/overlays";
+import { type FetchedModelRowView, ModelsFetchedModelsDrawerView } from "@pi-square-lab/theme-ui/settings";
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { filterFetchedModels } from "./fetched-models";

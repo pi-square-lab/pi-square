@@ -1,5 +1,5 @@
-import { BotAvatar } from "@tengen-agent/theme-ui/shared";
-import { Button, cn } from "@tengen-agent/ui";
+import { BotAvatar } from "@pi-square-lab/theme-ui/shared";
+import { Button, cn } from "@pi-square-lab/ui";
 import type { AbilityShowcase, AbilityShowcaseCanvas, AbilityShowcaseTemplate } from "@shared/lib/api";
 import { motion, useReducedMotion } from "motion/react";
 import { useState, type JSX, type ReactNode } from "react";

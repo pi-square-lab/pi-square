@@ -4,7 +4,7 @@ import {
 	identityKeyPairFromSecret,
 	type RemoteIdentityKeyPair,
 	toBase64Url,
-} from "@tengen/remote-control";
+} from "@pi-square/remote-control";
 import type {
 	DesktopConfig,
 	DesktopConfigUpdater,

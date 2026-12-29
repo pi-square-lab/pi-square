@@ -35,4 +35,4 @@ export interface CodingAgentTodoRuntime extends RuntimeDocumentParticipant {
 	dispose(): Promise<void>;
 }
 
-import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
+import type { RuntimeDocumentParticipant } from "@pi-square/runtime-core";

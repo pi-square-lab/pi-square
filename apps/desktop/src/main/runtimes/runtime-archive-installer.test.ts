@@ -10,7 +10,7 @@ import { installRuntimeArchive, runtimeTar } from "./runtime-archive-installer";
 let testRoot = "";
 
 beforeEach(async () => {
-	testRoot = await mkdtemp(join(tmpdir(), "tengen-runtime-archive-"));
+	testRoot = await mkdtemp(join(tmpdir(), "pi-square-runtime-archive-"));
 });
 
 afterEach(async () => {

@@ -24,7 +24,7 @@ const ssh = {
 	onHostStatusChanged: vi.fn(() => () => {}),
 };
 
-vi.stubGlobal("window", Object.assign(globalThis.window, { tengen: { ssh } }));
+vi.stubGlobal("window", Object.assign(globalThis.window, { piSquare: { ssh } }));
 
 const host = { id: "h1", label: "构建机", target: "build-01", source: "manual" as const, status: "disconnected" as const };
 

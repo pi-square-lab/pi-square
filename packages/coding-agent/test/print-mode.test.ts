@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ImageContent } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ImageContent } from "@pi-square/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runPrintMode } from "../src/modes/print-mode.js";
 import type { PrintExtensionError, PrintSessionCapabilities } from "../src/modes/print-session-capabilities.js";

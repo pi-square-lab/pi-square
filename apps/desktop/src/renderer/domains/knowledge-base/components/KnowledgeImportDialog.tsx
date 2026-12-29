@@ -3,7 +3,7 @@ import type { KnowledgeBase, KnowledgeImportDraft } from "@shared/types/knowledg
 import {
 	KnowledgeImportDialogView,
 	KNOWLEDGE_IMPORT_NEW_BASE,
-} from "@tengen-agent/theme-ui/knowledge";
+} from "@pi-square-lab/theme-ui/knowledge";
 import { knowledgeBaseDisplayName } from "../lib/knowledge-base";
 
 export interface KnowledgeImportConfirmation {

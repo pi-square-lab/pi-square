@@ -1,5 +1,5 @@
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 import type {
 	PromptRequest,
 	RuntimeContextCompactionResult,
@@ -7,8 +7,8 @@ import type {
 	RuntimeSessionExecutionObservation,
 	RuntimeSessionInputQueueMode,
 	RuntimeSessionState,
-} from "@tengen/runtime-core";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { TodoItem } from "../../features/todo/contracts.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 import type { CodingAgentRetryEvent } from "../../public-api/sdk/sdk-event-contract.js";

@@ -1,6 +1,6 @@
 import { Popover, PopoverBubbleContent, PopoverTrigger } from "@shared/components/ui/popover";
 import { cn } from "@shared/lib/utils";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat/AgentAvatarView";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat/AgentAvatarView";
 import { useState } from "react";
 import type { InputBarModel } from "./types";
 

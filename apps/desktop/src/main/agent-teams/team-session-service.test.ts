@@ -4,21 +4,21 @@ import {
 	createAgentTeamExtensionRegistry,
 	createAgentTeamFixture,
 	type TeamSessionDocument,
-} from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
+} from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
 import type {
 	RuntimeContextSummaryRequest,
 	RuntimeHost,
 	RuntimeSessionExecutionObservation,
 	SessionConfig,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 import {
 	createRuntimeObservationPublisher,
 	type RuntimeObservationContext,
 	type RuntimeObservationRecord,
-} from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core/observation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopTeamSessionStreamEvent } from "../../preload/api-types/team-conversation-display.js";
 import type {

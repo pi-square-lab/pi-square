@@ -3,14 +3,14 @@ import type { WebhookCreateInput, WebhookMessage, WebhookUpdatePatch } from "../
 import { getWebhookManager } from "../webhook/index.js";
 
 const CHANNELS = {
-	LIST: "tengen:webhook:list",
-	LIST_PROVIDERS: "tengen:webhook:list-providers",
-	CREATE: "tengen:webhook:create",
-	UPDATE: "tengen:webhook:update",
-	DELETE: "tengen:webhook:delete",
-	TOGGLE: "tengen:webhook:toggle",
-	TEST: "tengen:webhook:test",
-	SEND: "tengen:webhook:send",
+	LIST: "pi-square:webhook:list",
+	LIST_PROVIDERS: "pi-square:webhook:list-providers",
+	CREATE: "pi-square:webhook:create",
+	UPDATE: "pi-square:webhook:update",
+	DELETE: "pi-square:webhook:delete",
+	TOGGLE: "pi-square:webhook:toggle",
+	TEST: "pi-square:webhook:test",
+	SEND: "pi-square:webhook:send",
 } as const;
 
 function assertNonEmptyString(value: unknown, field: string): asserts value is string {

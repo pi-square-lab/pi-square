@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { Api, ImageContent, Message, Model, TextContent } from "@tengen/ai";
-import type { AsyncExecutionGate, ImageTextRecognition, ImageTextRecognizer } from "@tengen/runtime-tools";
+import type { Api, ImageContent, Message, Model, TextContent } from "@pi-square/ai";
+import type { AsyncExecutionGate, ImageTextRecognition, ImageTextRecognizer } from "@pi-square/runtime-tools";
 
 export type { ImageTextRecognition, ImageTextRecognizer };
 

@@ -1,14 +1,19 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AgentProfile, AgentTeamDocument } from "@tengen/agent-team";
-import { type RuntimeHost, runtimeError, type SessionConfig } from "@tengen/runtime-core";
+import type { AgentProfile, AgentTeamDocument } from "@pi-square/agent-team";
+import { type RuntimeHost, runtimeError, type SessionConfig } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
+import type * as DesktopConfig from "../config/desktop-config-store.js";
+import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../config/desktop-config-store.js";
 import { onConversationListChanged } from "./conversation-list-events.js";
 import type { ConversationOwnershipCatalogPort } from "./conversation-ownership-catalog.js";
 import { type DesktopConversationError, DesktopConversationService } from "./desktop-conversation-service.js";
+import { searchManagedSessions } from "./managed-session-search.js";
 import { readSessionAgentBinding, recordSessionAgentBinding } from "./session-agent-binding-store.js";
 import { resolveDesktopRuntimeSessionRoots } from "./session-catalog-roots.js";
+import { listDesktopSessionSearchSources } from "./session-search-sources.js";
 
 vi.mock("./session-catalog-roots.js", () => ({ resolveDesktopRuntimeSessionRoots: vi.fn() }));
 
@@ -25,14 +30,21 @@ vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession: () => undefined,
 }));
 
+const registered = vi.hoisted(() => [] as { path: string }[]);
+const allowedRoots = vi.hoisted(() => new Set<string>());
+vi.mock("../config/desktop-config-store.js", async (original) => ({
+	...(await original<typeof DesktopConfig>()),
+	readConfigSync: () => ({ projects: registered }),
+	readDesktopConfig: async () => ({ projects: registered }),
+}));
 vi.mock("../ipc/fs.js", () => ({
-	allowProjectRoot: () => undefined,
-	DEFAULT_CONVERSATION_CWD: "C:/tengen/conversation",
-	DEFAULT_CONVERSATION_SESSION_DIR: "C:/tengen/conversation/.tengen/sessions",
-	DEFAULT_IM_CONVERSATION_CWD: "C:/tengen/im",
-	DEFAULT_IM_CONVERSATION_SESSION_DIR: "C:/tengen/im/.tengen/sessions",
-	KB_PROCESSING_CWD: "C:/tengen/knowledge",
-	KB_PROCESSING_SESSION_DIR: "C:/tengen/knowledge/.tengen/sessions",
+	allowProjectRoot: (root: string) => allowedRoots.add(root),
+	DEFAULT_CONVERSATION_CWD: "C:/pi-square/conversation",
+	DEFAULT_CONVERSATION_SESSION_DIR: "C:/pi-square/conversation/.pi-square/sessions",
+	DEFAULT_IM_CONVERSATION_CWD: "C:/pi-square/im",
+	DEFAULT_IM_CONVERSATION_SESSION_DIR: "C:/pi-square/im/.pi-square/sessions",
+	KB_PROCESSING_CWD: "C:/pi-square/knowledge",
+	KB_PROCESSING_SESSION_DIR: "C:/pi-square/knowledge/.pi-square/sessions",
 	readDesktopConfig: async () => ({
 		defaultAgentMode: "work",
 		defaultExecutionMode: "sandbox",
@@ -74,10 +86,219 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 afterEach(async () => {
+	registered.length = 0;
+	allowedRoots.clear();
 	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
 describe("DesktopConversationService session access", () => {
+	it.each(["task", "search me"])("交付 %s 前最后一次目录查询期间发生接管，即使没有通知也不返回结果", async (query) => {
+		const root = await createTemporaryRoot();
+		registered.push({ path: root });
+		const path = join(root, "family.pi", "session.sqlite");
+		const row = {
+			id: "family",
+			agentId: "agent",
+			cwd: join(root, "task"),
+			path,
+			name: "task",
+			firstMessage: "first",
+			modifiedAt: 1,
+			bound: true,
+			familyId: "family",
+			familyPath: path,
+		};
+		let team = false;
+		let reading = false;
+		let switchOwner = () => {
+			team = true;
+		};
+		const records = {
+			root,
+			signal: new AbortController().signal,
+			owns: (target: string) => target === path,
+			list: async () => [row],
+			lookup: async () => {
+				if (query === "task" || reading) switchOwner();
+				return row;
+			},
+			read: async () => {
+				reading = true;
+				return [{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } }];
+			},
+		};
+		const host = { batchRecords: records };
+		const runtime = host as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => (team ? [] : [...rows]),
+		});
+		const results: DesktopSessionSearchResult[] = [];
+		const search = () =>
+			searchManagedSessions(
+				runtime,
+				service,
+				{ query },
+				[{ cwd: root, kind: "batch" }],
+				new AbortController().signal,
+				(hit) => results.push(hit),
+			);
+		expect(await search()).toBe(0);
+		expect(team).toBe(true);
+		expect(results).toEqual([]);
+		team = false;
+		reading = false;
+		switchOwner = () => {
+			host.batchRecords = { ...records };
+		};
+		expect(await search()).toBe(0);
+		expect(host.batchRecords).not.toBe(records);
+		expect(results).toEqual([]);
+	});
+
+	it("本地同名项目和 SSH 项目不共享授权，普通查权期间被目录接管时拒绝交付", async () => {
+		const root = await createTemporaryRoot();
+		const cwd = "ssh://host/srv/App";
+		const path = join(root, "family.pi", "session.sqlite");
+		await mkdir(join(root, "family.pi"));
+		await writeFile(path, "synthetic");
+		vi.mocked(resolveDesktopRuntimeSessionRoots).mockReturnValue([{ cwd, sessionDir: root }]);
+		let changeOwner = () => {};
+		let team = false;
+		const runtime = {
+			resolveManagedSession: async () => ({
+				id: "family",
+				agentId: "agent",
+				cwd,
+				path,
+				familyId: "family",
+				familyPath: path,
+			}),
+			resolveSessionAccess: async () => {
+				changeOwner();
+				return { readHistory: true, resume: true, rename: false, delete: false };
+			},
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => (team ? [] : [...rows]),
+		});
+		const check = () => service.resolveSearchAccess(cwd, path, "family", "agent");
+		registered.push({ path: join(root, "App") }, { path: "ssh://other/srv/App" }, { path: "ssh://host/srv/app" });
+		expect(await check()).toBeUndefined();
+		registered.push({ path: "ssh://host/srv//App/" });
+		expect(await check()).toMatchObject({ readHistory: true });
+		changeOwner = () => {
+			team = true;
+		};
+		expect(await check()).toBeUndefined();
+		team = false;
+		changeOwner = () => {
+			Object.assign(runtime, { batchRecords: { owns: () => true } });
+		};
+		expect(await check()).toBeUndefined();
+		expect([...allowedRoots]).toEqual([]);
+	});
+
+	it.each(["batch", "knowledge"])("从 %s 来源查询正文只返回只读权限，不登记根或恢复会话", async (kind) => {
+		const root = await createTemporaryRoot();
+		const batch = kind === "batch";
+		const cwd = batch ? join(root, "task") : KB_PROCESSING_CWD;
+		if (batch) registered.push({ path: root });
+		const path = join(batch ? root : KB_PROCESSING_SESSION_DIR, "family.pi", "session.sqlite");
+		const row = {
+			id: "family",
+			agentId: "agent",
+			cwd,
+			path,
+			name: "task",
+			firstMessage: "first",
+			modifiedAt: 1,
+			bound: true,
+			familyId: "family",
+			familyPath: path,
+		};
+		const lease = new AbortController();
+		const reads: string[] = [];
+		let current = row;
+		let cancel: AbortController | undefined;
+		let team = false;
+		const records = {
+			root: batch ? root : KB_PROCESSING_SESSION_DIR,
+			cwd,
+			signal: lease.signal,
+			owns: (target: string) => target === path,
+			list: async () => [
+				row,
+				{ ...row, path: join(root, "legacy.jsonl") },
+				{ ...row, bound: false, name: "private" },
+			],
+			lookup: async () => current,
+			read: async (target: string, id: string, preview: boolean) => {
+				reads.push(`${id}:${preview}:${target}`);
+				cancel?.abort();
+				return [{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } }];
+			},
+		};
+		const writers = new Set<string>();
+		const runtime = {
+			[batch ? "batchRecords" : "knowledgeRecords"]: records,
+			async createSession({ sessionPath }: SessionConfig) {
+				writers.add(sessionPath ?? "new");
+				throw new Error("Unexpected writer");
+			},
+			listManagedSearchSessions: async () => [],
+		} as unknown as RuntimeHost;
+		const service = new DesktopConversationService(runtime, {
+			filterUserSessions: async (rows) => (team ? [] : [...rows]),
+		});
+		const sourceKind = batch ? "batch" : "project";
+		const projectCwd = batch ? root : cwd;
+		const find = async (query: string, results: DesktopSessionSearchResult[] = []) => {
+			await searchManagedSessions(
+				runtime,
+				service,
+				{ query, sourceKind, projectCwd },
+				await listDesktopSessionSearchSources(runtime),
+				cancel?.signal ?? new AbortController().signal,
+				(hit) => results.push(hit),
+			);
+			return results;
+		};
+		expect(await find("search me")).toMatchObject([
+			{
+				sourceKind,
+				sourceCwd: projectCwd,
+				match: { field: "userMessage", entryId: "one" },
+				session: { path, cwd, access: { readHistory: true, resume: false, delete: false, rename: false } },
+			},
+		]);
+		expect((await find("task"))[0].match.field).toBe("title");
+		expect(await find("private")).toEqual([]);
+		for (const invalid of [
+			{ agentId: "other" },
+			{ id: "other" },
+			{ path: "other" },
+			{ cwd: `${root}-other` },
+			{ bound: false },
+		]) {
+			current = { ...row, ...invalid };
+			expect(await find("search me")).toEqual([]);
+		}
+		current = row;
+		team = true;
+		expect(await find("task")).toEqual([]);
+		team = false;
+		cancel = new AbortController();
+		const cancelled: DesktopSessionSearchResult[] = [];
+		await expect(find("search me", cancelled)).rejects.toMatchObject({ name: "AbortError" });
+		expect(cancel.signal.aborted).toBe(true);
+		expect(cancelled).toEqual([]);
+		cancel = undefined;
+		lease.abort();
+		expect(await find("task")).toEqual([]);
+		expect(reads).toEqual(Array(3).fill(`family:false:${path}`));
+		expect([...allowedRoots]).toEqual([]);
+		expect([...writers]).toEqual([]);
+	});
 	it("受管恢复校验已注册项目、原族身份、Team 所有权与访问权限，不以数据库字节冒充 JSONL 头", async () => {
 		const cwd = await mkdtemp(join(import.meta.dirname, ".owned-desktop-"));
 		temporaryRoots.push(cwd);
@@ -223,7 +444,7 @@ describe("DesktopConversationService session access", () => {
 		expect(runtime.invokeSessionExtension).not.toHaveBeenCalled();
 	});
 
-	it("按已登记目录和单条归属查询访问能力，不枚举历史或恢复会话", async () => {
+	it("已登记目录也不能让旧 JSONL 获得访问权或触发恢复", async () => {
 		const root = await createTemporaryRoot();
 		const cwd = join(root, "project");
 		const sessionDir = join(root, "sessions");
@@ -254,9 +475,17 @@ describe("DesktopConversationService session access", () => {
 				ownershipReady = true;
 			},
 		);
-		expect(await service.resolveSessionAccess(cwd, normal)).toEqual(writable);
-		expect(await service.resolveSessionAccess(cwd, legacy)).toEqual(readOnly);
-		expect(await service.resolveSessionAccess(remote, normal)).toEqual(writable);
+		for (const target of [normal, legacy, team]) {
+			expect(await service.resolveSessionAccess(cwd, target)).toBeUndefined();
+			await expect(service.openSession(target, undefined, "interactive")).rejects.toMatchObject({
+				code: "INVALID_SESSION_PATH",
+			});
+			await expect(
+				service.createSession({ cwd, sessionPath: target }, "conversation", "interactive"),
+			).rejects.toMatchObject({ code: "INVALID_SESSION_PATH" });
+		}
+		expect(await service.resolveSessionAccess(remote, normal)).toBeUndefined();
+		expect(ownershipReady).toBe(false);
 		expect(await service.resolveSessionAccess(remote.toLowerCase(), normal)).toBeUndefined();
 		expect(await service.resolveSessionAccess(cwd, team)).toBeUndefined();
 		expect(await service.resolveSessionAccess(cwd, join(sessionDir, "missing.jsonl"))).toBeUndefined();
@@ -276,13 +505,14 @@ describe("DesktopConversationService session access", () => {
 			await symlink(outside, link);
 			expect(await service.resolveSessionAccess(cwd, link)).toBeUndefined();
 		}
-		expect(resolveSessionAccess.mock.calls).toEqual([[normal], [legacy], [normal]]);
+		expect(resolveSessionAccess.mock.calls).toEqual([]);
 	});
 
 	it("adds host capabilities to listed sessions", async () => {
 		const cwd = await createTemporaryRoot();
-		const sessionPath = join(cwd, "session.jsonl");
+		const sessionPath = join(cwd, "managed.pi", "session.sqlite");
 		const listSessions = vi.fn(async () => [
+			{ id: "legacy", cwd, path: join(cwd, "old.jsonl"), firstMessage: "private", modifiedAt: 99 },
 			{
 				id: "session-1",
 				path: sessionPath,
@@ -316,8 +546,8 @@ describe("DesktopConversationService session access", () => {
 
 	it("removes product-owned Conversations before resolving ordinary-session capabilities", async () => {
 		const cwd = await createTemporaryRoot();
-		const teamPath = join(cwd, "team.conversation.jsonl");
-		const ordinaryPath = join(cwd, "ordinary.conversation.jsonl");
+		const teamPath = join(cwd, "team.pi", "session.sqlite");
+		const ordinaryPath = join(cwd, "ordinary.pi", "session.sqlite");
 		const listSessions = vi.fn(async () => [
 			{ id: "team", path: teamPath, cwd, firstMessage: "team", modifiedAt: 2 },
 			{ id: "ordinary", path: ordinaryPath, cwd, firstMessage: "hello", modifiedAt: 1 },
@@ -345,9 +575,17 @@ describe("DesktopConversationService session access", () => {
 
 	it("rejects direct ordinary-chat opens for Team-owned Conversations", async () => {
 		const root = await createTemporaryRoot();
-		const sessionPath = join(root, "team.conversation.jsonl");
-		await writeFile(sessionPath, "{}\n", "utf8");
+		const sessionPath = join(root, "member.pi", "session.sqlite");
+		const resolveManagedSession = async () => ({
+			id: "member",
+			agentId: "agent",
+			cwd: root,
+			path: sessionPath,
+			familyId: "member",
+			familyPath: sessionPath,
+		});
 		const runtime = {
+			resolveManagedSession,
 			resolveSessionAccess: vi.fn(),
 			createSession: vi.fn(),
 		} as unknown as RuntimeHost;
@@ -376,8 +614,16 @@ describe("DesktopConversationService session access", () => {
 
 	it("rejects direct ordinary-session creation from a Team-owned path", async () => {
 		const root = await createTemporaryRoot();
-		const sessionPath = join(root, "team.conversation.jsonl");
-		const runtime = { createSession: vi.fn() } as unknown as RuntimeHost;
+		const sessionPath = join(root, "member.pi", "session.sqlite");
+		const resolveManagedSession = async () => ({
+			id: "member",
+			agentId: "agent",
+			cwd: root,
+			path: sessionPath,
+			familyId: "member",
+			familyPath: sessionPath,
+		});
+		const runtime = { resolveManagedSession, createSession: vi.fn() } as unknown as RuntimeHost;
 		const ownership = {
 			filterUserSessions: async <T extends { readonly path: string }>(sessions: readonly T[]) => [...sessions],
 			getOwner: vi.fn(async () => ({
@@ -404,9 +650,20 @@ describe("DesktopConversationService session access", () => {
 
 	it("rejects history-only sessions before handing them to the interactive backend", async () => {
 		const root = await createTemporaryRoot();
-		const sessionPath = join(root, "readonly.conversation.jsonl");
+		const sessionPath = join(root, "member.pi", "session.sqlite");
+		const resolveManagedSession = async () => ({
+			id: "member",
+			agentId: "agent",
+			cwd: root,
+			path: sessionPath,
+			familyId: "member",
+			familyPath: sessionPath,
+		});
+		await mkdir(join(root, "member.pi"));
+		vi.mocked(resolveDesktopRuntimeSessionRoots).mockReturnValue([{ cwd: root, sessionDir: root }]);
 		await writeFile(sessionPath, "{}\n", "utf8");
 		const runtime = {
+			resolveManagedSession,
 			resolveSessionAccess: vi.fn(async () => ({
 				readHistory: true,
 				resume: false,
@@ -633,21 +890,31 @@ describe("DesktopConversationService agent binding", () => {
 		expect(runtime.createSession).not.toHaveBeenCalled();
 	});
 
-	it("reopens a session bound to a deleted Agent as a plain conversation instead of failing", async () => {
+	it("已绑定的 Agent 消失后不自动切换到普通执行身份", async () => {
 		const cwd = await createTemporaryRoot();
-		const sessionPath = join(cwd, "session-1.conversation.jsonl");
+		const sessionPath = join(cwd, "session.sqlite");
 		await writeFile(sessionPath, "{}\n", "utf8");
 		await recordSessionAgentBinding(sessionPath, "agent-1");
-		const runtime = createRuntime(sessionPath);
+		const runtime = Object.assign(createRuntime(sessionPath), {
+			resolveManagedSession: async () => ({
+				id: "session-1",
+				path: sessionPath,
+				cwd,
+				agentId: "agent",
+				familyId: "session-1",
+				familyPath: sessionPath,
+				modifiedAt: 1,
+				firstMessage: "",
+			}),
+		});
 		const service = new DesktopConversationService(runtime, undefined, undefined, async () =>
 			createAgentTeamDocument([]),
 		);
 
-		// 绑定过已删 Agent 的历史会话若在这里报错，用户连聊天记录都读不回来。
-		const session = await service.createSession({ cwd, sessionPath }, "other", "interactive");
-
-		expect(session.agentProfileId).toBeUndefined();
-		expect(runtime.createSession).toHaveBeenCalledOnce();
+		await expect(service.createSession({ cwd, sessionPath }, "other", "interactive")).rejects.toMatchObject({
+			code: "AGENT_PROFILE_UNAVAILABLE",
+		});
+		expect(runtime.createSession).not.toHaveBeenCalled();
 	});
 });
 
@@ -670,7 +937,7 @@ describe("DesktopConversationService remote projects", () => {
 });
 
 async function createTemporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-desktop-session-access-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-desktop-session-access-"));
 	temporaryRoots.push(root);
 	return root;
 }

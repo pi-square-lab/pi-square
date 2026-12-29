@@ -1,15 +1,15 @@
-import type { Message } from "@tengen/ai";
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core";
+import type { Message } from "@pi-square/ai";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core";
 import {
 	RuntimeConfigurationCenter,
 	RuntimeConfigurationSnapshotCoordinator,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import type {
 	ModelCallMessageFinalizationInput,
 	RuntimeSnapshotAcquireContext,
 	RuntimeTurnModelBinding,
-} from "@tengen/runtime-core/kernel";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/kernel";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
 import { describe, expect, it } from "vitest";
 import { CodingAgentLegacyImageSettingsRuntime } from "../src/adapters/settings/legacy-image-settings-adapter.js";
 import { CodingAgentImageSettingsSnapshotRouter } from "../src/composition/turn/image-settings-snapshot-router.js";

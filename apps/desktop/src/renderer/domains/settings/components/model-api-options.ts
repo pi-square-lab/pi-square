@@ -1,4 +1,3 @@
-import type { ModelsConfigData } from "@preload/api.js";
 import {
 	type AnthropicThinkingProtocol,
 	isAnthropicThinkingProtocol,
@@ -6,7 +5,8 @@ import {
 	supportsAutoVersionPath,
 	supportsFineGrainedToolStreaming,
 	supportsModelTransportPreference,
-} from "@tengen/ai/protocol";
+} from "@pi-square/ai/protocol";
+import type { ModelsConfigData } from "@preload/api.js";
 import type { TFunction } from "i18next";
 
 export const RESPONSES_API = "openai-responses";

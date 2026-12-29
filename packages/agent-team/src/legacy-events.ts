@@ -1,4 +1,4 @@
-import type { PromptAttachmentRef } from "@tengen/runtime-core";
+import type { PromptAttachmentRef } from "@pi-square/runtime-core";
 import { teamDelegationActivityId, teamMemberResultMessageId, teamUserMessageId } from "./context-projector.js";
 import type { LegacyTeamFeedEvent } from "./contracts.js";
 

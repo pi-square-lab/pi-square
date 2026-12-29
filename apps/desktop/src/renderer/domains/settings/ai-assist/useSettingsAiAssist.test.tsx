@@ -32,15 +32,15 @@ describe("useSettingsAiAssist", () => {
 		store.set(activeSessionAtom, {
 			cwd: "/project/current",
 			runtimeId: "foreground-runtime",
-			sessionPath: "/project/current/.tengen/sessions/active.jsonl",
+			sessionPath: "/project/current/.pi-square/sessions/active.jsonl",
 		});
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			session: {
 				create: async (config: unknown, kind: unknown) => {
 					createdRequests.push({ config, kind });
 					return {
 						sessionId: "assist-runtime-1",
-						sessionPath: "/conv/.tengen/sessions/assist-1.jsonl",
+						sessionPath: "/conv/.pi-square/sessions/assist-1.jsonl",
 						cwd: "/conv/session-1",
 					};
 				},
@@ -81,11 +81,11 @@ describe("useSettingsAiAssist", () => {
 		expect(store.get(activeSessionAtom)).toEqual({
 			cwd: "/project/current",
 			runtimeId: "foreground-runtime",
-			sessionPath: "/project/current/.tengen/sessions/active.jsonl",
+			sessionPath: "/project/current/.pi-square/sessions/active.jsonl",
 		});
 
 		// 侧边栏默认会话桶中已乐观插入新会话，供飞球定位与用户点击进入
 		const sessions = store.get(sessionsMapAtom).get("/conv") ?? [];
-		expect(sessions.some((s) => s.path === "/conv/.tengen/sessions/assist-1.jsonl")).toBe(true);
+		expect(sessions.some((s) => s.path === "/conv/.pi-square/sessions/assist-1.jsonl")).toBe(true);
 	});
 });

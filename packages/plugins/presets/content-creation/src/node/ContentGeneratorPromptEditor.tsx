@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useEffect, useMemo, useRef } from "react";
 import type {
 	ContentNodeData,

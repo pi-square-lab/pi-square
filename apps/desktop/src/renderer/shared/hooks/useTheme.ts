@@ -113,14 +113,14 @@ export function useThemeController(): void {
 		async function syncWithNative() {
 			if (mode !== "auto") {
 				setResolved(mode);
-				await window.tengen.theme.set(mode).catch(() => {});
+				await window.piSquare.theme.set(mode).catch(() => {});
 				return;
 			}
 
-			await window.tengen.theme.set("system").catch(() => {});
+			await window.piSquare.theme.set("system").catch(() => {});
 			let resolved: ResolvedMode;
 			try {
-				const native = await window.tengen.theme.getNative();
+				const native = await window.piSquare.theme.getNative();
 				resolved = native.shouldUseDarkColors ? "dark" : "light";
 			} catch {
 				resolved = resolveThemeMode("auto");
@@ -138,7 +138,7 @@ export function useThemeController(): void {
 
 	// 监听原生主题变化（auto 模式下才响应）。
 	useEffect(() => {
-		const unsubscribe = window.tengen.theme.onNativeChanged((info) => {
+		const unsubscribe = window.piSquare.theme.onNativeChanged((info) => {
 			const current = (localStorage.getItem(MODE_STORAGE_KEY) as ThemeMode | null) ?? "dark";
 			if (current !== "auto") return;
 			const r: ResolvedMode = info.shouldUseDarkColors ? "dark" : "light";
@@ -150,13 +150,13 @@ export function useThemeController(): void {
 	}, [setResolved]);
 
 	useEffect(() => {
-		return window.tengen.theme.onModeRequested(({ mode: requestedMode }) => {
+		return window.piSquare.theme.onModeRequested(({ mode: requestedMode }) => {
 			void setMode(requestedMode);
 		});
 	}, [setMode]);
 
 	useEffect(() => {
-		return window.tengen.theme.onChangeRequested(async ({ mode: requestedMode, themeId }) => {
+		return window.piSquare.theme.onChangeRequested(async ({ mode: requestedMode, themeId }) => {
 			if (requestedMode !== undefined) {
 				if (typeof themeId === "string") {
 					const nextThemeId = resolveThemeId(themeId);
@@ -176,11 +176,11 @@ export function useThemeController(): void {
 	}, [setMode, setThemeName, setThemeNameAtom]);
 
 	useEffect(() => {
-		return window.tengen.theme.onStateRequested(getThemeSnapshot);
+		return window.piSquare.theme.onStateRequested(getThemeSnapshot);
 	}, []);
 
 	useEffect(() => {
-		return window.tengen.theme.onHelpRequested(() => ({
+		return window.piSquare.theme.onHelpRequested(() => ({
 			state: getThemeSnapshot(),
 			themes: THEMES.map(({ id, label }) => {
 				const labelKey = COLOR_THEME_LABEL_KEYS[id as keyof typeof COLOR_THEME_LABEL_KEYS];

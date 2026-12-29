@@ -1,6 +1,6 @@
 import type { McpServerConfigData } from "@preload/api";
 import { Switch } from "@shared/components/ui/switch";
-import { Button, cn, INPUT_FILL_CLASS, Input } from "@tengen-agent/ui";
+import { Button, cn, INPUT_FILL_CLASS, Input } from "@pi-square-lab/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isRemoteMcpServer } from "@/shared/mcp-server-kind";
@@ -159,7 +159,7 @@ export function McpManageView({
 							<h2 className="text-[12px] font-semibold text-foreground/90">
 								{t("manage.mcp.projectSectionTitle")}
 							</h2>
-							<code className="truncate font-mono text-[11px] text-muted-foreground/55">.tengen/mcp.json</code>
+							<code className="truncate font-mono text-[11px] text-muted-foreground/55">.pi-square/mcp.json</code>
 						</div>
 						<span className="rounded-full bg-muted/70 px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
 							{projectEntries.length}
@@ -263,7 +263,7 @@ export function McpManageView({
 						<h2 className="text-[12px] font-semibold text-foreground/90">
 							{isProjectContext ? t("manage.mcp.inheritedGlobalTitle") : t("manage.mcp.globalSectionTitle")}
 						</h2>
-						<code className="truncate font-mono text-[11px] text-muted-foreground/55">~/.tengen/agent/mcp.json</code>
+						<code className="truncate font-mono text-[11px] text-muted-foreground/55">~/.pi-square/agent/mcp.json</code>
 					</div>
 					<span className="rounded-full bg-muted/70 px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
 						{filteredGlobalItems.length}

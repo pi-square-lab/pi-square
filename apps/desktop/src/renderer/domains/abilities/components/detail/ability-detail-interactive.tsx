@@ -1,5 +1,5 @@
 import type { AbilityFeatureItem, AbilityGalleryItem, AbilityStepItem, AbilityType } from "@shared/lib/api";
-import { cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@tengen-agent/ui";
+import { cn, Dialog, DialogContent, DialogDescription, DialogTitle } from "@pi-square-lab/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AbilityIcon } from "../AbilityIcon";

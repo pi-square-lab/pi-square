@@ -1,11 +1,11 @@
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/session-extensions";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
+import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 
 export const CODING_AGENT_BACKGROUND_WORK_EXTENSION_ID = "coding-agent.background-work";

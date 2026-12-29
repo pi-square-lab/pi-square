@@ -1,5 +1,5 @@
-import { CopyIconButton as ThemeCopyIconButton } from "@tengen-agent/theme-ui/chat/CopyIconButton";
-import type { CopyIconButtonProps as ThemeCopyIconButtonProps } from "@tengen-agent/theme-ui/chat";
+import { CopyIconButton as ThemeCopyIconButton } from "@pi-square-lab/theme-ui/chat/CopyIconButton";
+import type { CopyIconButtonProps as ThemeCopyIconButtonProps } from "@pi-square-lab/theme-ui/chat";
 import { useTranslation } from "react-i18next";
 
 type HostCopyIconButtonProps = Omit<ThemeCopyIconButtonProps, "labels">;

@@ -25,7 +25,7 @@ function metadata(version, files) {
 }
 
 async function withStagedMetadata(files, run) {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-promote-test-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-promote-test-"));
 	try {
 		await Promise.all(Object.entries(files).map(([name, text]) => writeFile(join(directory, name), text)));
 		await run(directory);
@@ -35,13 +35,13 @@ async function withStagedMetadata(files, run) {
 }
 
 const allPlatforms = {
-	"latest-win-x64.yml": metadata("1.2.3", [{ url: "Tengen-1.2.3-win-x64.exe", sha512: sha("win"), size: 3 }]),
+	"latest-win-x64.yml": metadata("1.2.3", [{ url: "pi-square-1.2.3-win-x64.exe", sha512: sha("win"), size: 3 }]),
 	"latest-win-arm64.yml": metadata("1.2.3", [
-		{ url: "Tengen-1.2.3-win-arm64.exe", sha512: sha("win-arm"), size: 3 },
+		{ url: "pi-square-1.2.3-win-arm64.exe", sha512: sha("win-arm"), size: 3 },
 	]),
-	"latest-linux.yml": metadata("1.2.3", [{ url: "Tengen-1.2.3.AppImage", sha512: sha("linux"), size: 5 }]),
-	"latest-mac-arm64.yml": metadata("1.2.3", [{ url: "Tengen-1.2.3-arm64-mac.zip", sha512: sha("arm"), size: 3 }]),
-	"latest-mac-x64.yml": metadata("1.2.3", [{ url: "Tengen-1.2.3-mac.zip", sha512: sha("x64"), size: 3 }]),
+	"latest-linux.yml": metadata("1.2.3", [{ url: "pi-square-1.2.3.AppImage", sha512: sha("linux"), size: 5 }]),
+	"latest-mac-arm64.yml": metadata("1.2.3", [{ url: "pi-square-1.2.3-arm64-mac.zip", sha512: sha("arm"), size: 3 }]),
+	"latest-mac-x64.yml": metadata("1.2.3", [{ url: "pi-square-1.2.3-mac.zip", sha512: sha("x64"), size: 3 }]),
 };
 
 test("parsePlatforms deduplicates and rejects unknown platforms", () => {
@@ -56,9 +56,9 @@ test("preparePromotion merges both architectures of macOS and Windows and lists 
 		assert.deepEqual(
 			plan.map(({ fileName, artifacts }) => [fileName, artifacts.map(({ name }) => name)]),
 			[
-				["latest.yml", ["Tengen-1.2.3-win-x64.exe", "Tengen-1.2.3-win-arm64.exe"]],
-				["latest-mac.yml", ["Tengen-1.2.3-mac.zip", "Tengen-1.2.3-arm64-mac.zip"]],
-				["latest-linux.yml", ["Tengen-1.2.3.AppImage"]],
+				["latest.yml", ["pi-square-1.2.3-win-x64.exe", "pi-square-1.2.3-win-arm64.exe"]],
+				["latest-mac.yml", ["pi-square-1.2.3-mac.zip", "pi-square-1.2.3-arm64-mac.zip"]],
+				["latest-linux.yml", ["pi-square-1.2.3.AppImage"]],
 			],
 		);
 		assert.equal(plan[0].artifacts[0].sha512, hex("win"));
@@ -119,7 +119,7 @@ test("verifyLiveFeed retries while the CDN still serves the previous metadata", 
 		metadataFiles: ["latest.yml"],
 		verify: async ({ env, metadataFiles }) => {
 			calls += 1;
-			assert.equal(env.TENGEN_UPDATE_PROVIDER, "generic");
+			assert.equal(env.PI_SQUARE_UPDATE_PROVIDER, "generic");
 			assert.deepEqual(metadataFiles, ["latest.yml"]);
 			if (calls < 3) throw new Error("latest.yml has version 1.2.2");
 			return "ok";

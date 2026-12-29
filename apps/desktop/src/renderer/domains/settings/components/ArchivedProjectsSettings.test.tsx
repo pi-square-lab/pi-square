@@ -26,7 +26,7 @@ function renderSettings(paths: readonly string[], fail: ReadonlySet<string> = ne
 		if (fail.has(path)) throw new Error("busy");
 		archived.delete(path);
 	});
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: {
 			get: async () => ({ projects: [], archivedProjects: [...archived].map((path) => ({ path })) }),
 			onProjectsChanged: () => () => {},

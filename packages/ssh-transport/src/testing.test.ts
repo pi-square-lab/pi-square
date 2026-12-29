@@ -10,7 +10,7 @@ import {
 
 describe("loopback SSH testing helpers", () => {
 	it("tracks created temp directories and removes them on cleanup", () => {
-		const dir = createLoopbackTempDir("tengen-loopback-cleanup-test-");
+		const dir = createLoopbackTempDir("pi-square-loopback-cleanup-test-");
 		writeFileSync(join(dir, "sample.txt"), "ok");
 		expect(existsSync(dir)).toBe(true);
 

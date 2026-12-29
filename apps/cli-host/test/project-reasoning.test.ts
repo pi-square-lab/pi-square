@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { type AssistantMessage, createAssistantMessage, type ThinkingContent, type ToolCall } from "@tengen/ai";
+import { type AssistantMessage, createAssistantMessage, type ThinkingContent, type ToolCall } from "@pi-square/ai";
 import { expect, it } from "vitest";
 import { reasoningPolicy } from "../src/durable/project-reasoning.js";
 import { assertTextContext, textBinding, textModel, type textScope } from "../src/durable/text-binding.js";

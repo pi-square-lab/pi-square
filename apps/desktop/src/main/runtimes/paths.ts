@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path";
-import { getAgentDir } from "@tengen/coding-agent/config";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 import manifest from "./manifest.json";
 
 export type RuntimeType = "node" | "python";
@@ -42,17 +42,17 @@ export function runtimeVersion(type: RuntimeType): string {
 	return RUNTIME_MANIFEST[type].version;
 }
 
-/** ~/.tengen —— 与 coding-agent 的 agent 目录同根，尊重 TENGEN_CODING_AGENT_DIR 覆盖。 */
-export function tengenRootDir(): string {
+/** ~/.pi-square —— 与 coding-agent 的 agent 目录同根，尊重 PI_SQUARE_CODING_AGENT_DIR 覆盖。 */
+export function piSquareRootDir(): string {
 	return dirname(getAgentDir());
 }
 
-/** ~/.tengen/runtimes —— [[托管运行时]] 落地根目录。 */
+/** ~/.pi-square/runtimes —— [[托管运行时]] 落地根目录。 */
 export function runtimesDir(): string {
-	return join(tengenRootDir(), "runtimes");
+	return join(piSquareRootDir(), "runtimes");
 }
 
-/** 某运行时某版本的安装目录：~/.tengen/runtimes/<type>/<version>/ */
+/** 某运行时某版本的安装目录：~/.pi-square/runtimes/<type>/<version>/ */
 export function installDir(type: RuntimeType, version: string = runtimeVersion(type)): string {
 	return join(runtimesDir(), type, version);
 }
@@ -89,7 +89,7 @@ export function gitPlatformEntry(): GitPlatformEntry | undefined {
 	return RUNTIME_MANIFEST.git.platforms[currentPlatformTag()];
 }
 
-/** 托管 Git 安装目录：~/.tengen/runtimes/git/<version>/ */
+/** 托管 Git 安装目录：~/.pi-square/runtimes/git/<version>/ */
 export function gitInstallDir(version: string = RUNTIME_MANIFEST.git.version): string {
 	return join(runtimesDir(), "git", version);
 }

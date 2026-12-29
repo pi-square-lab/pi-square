@@ -67,7 +67,7 @@ it("子会话侧栏只展示所查看文件的待办，切换和清空时不回�
 			return () => listeners.delete(path);
 		},
 	};
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	const page = () => (
 		<Provider store={store}>
 			<SessionViewerPage />

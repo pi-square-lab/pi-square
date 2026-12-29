@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { defaultSubagentSettings } from "@tengen/coding-agent/session-extensions";
+import { defaultSubagentSettings } from "@pi-square/coding-agent/session-extensions";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readSubagentSettings, saveSubagentSettings } from "./settings-store.js";
 

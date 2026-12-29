@@ -1,4 +1,4 @@
-import type { EcosystemHookAdapterFactory, HookConfigLayer } from "@tengen/ecosystem-adapter";
+import type { EcosystemHookAdapterFactory, HookConfigLayer } from "@pi-square/ecosystem-adapter";
 import type {
 	RuntimeAgentDefinition,
 	RuntimeAgentDefinitionSourceRef,
@@ -8,16 +8,16 @@ import type {
 	RuntimeObservationPublisher,
 	RuntimeObservationRouteOptions,
 	SessionConfig,
-} from "@tengen/runtime-core";
-import type { AgentCoreTurnEngineOptions } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { AgentCoreTurnEngineOptions } from "@pi-square/runtime-core/kernel";
 import type {
 	SessionExtensionDefinition,
 	SessionExtensionFunctionSource,
-} from "@tengen/runtime-core/session-extensions";
-import type { McpRuntimeToolSource } from "@tengen/runtime-mcp";
-import type { ConversationOwnershipManager } from "@tengen/runtime-storage/conversation";
-import type { SubagentTypeRegistryLike } from "@tengen/runtime-subagents";
-import type { CodingToolResultPolicy, ImageTextRecognizer } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/session-extensions";
+import type { McpRuntimeToolSource } from "@pi-square/runtime-mcp";
+import type { ConversationOwnershipManager } from "@pi-square/runtime-storage/conversation";
+import type { SubagentTypeRegistryLike } from "@pi-square/runtime-subagents";
+import type { CodingToolResultPolicy, ImageTextRecognizer } from "@pi-square/runtime-tools";
 import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import type { CodingAgentKnowledgeRuntime } from "../../features/knowledge/contracts.js";
 import type { CodingAgentSessionAssistancePreferenceReader } from "../../features/session-assistance/session-assistance-contract.js";

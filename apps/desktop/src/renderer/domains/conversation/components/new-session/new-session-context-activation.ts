@@ -1,6 +1,6 @@
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
+import { parsePluginBlueprintId } from "@pi-square/agent-team";
 import type { RegisteredNewSessionContext } from "@shared/store/plugin-atoms";
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
-import { parsePluginBlueprintId } from "@tengen/agent-team";
 
 /**
  * 激活强度：决定多个贡献同时上屏时的 tab 顺序。

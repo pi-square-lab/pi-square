@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isMac } from "../git/platform";
@@ -179,7 +179,7 @@ export function FloatingChangeMenu({
 	return createPortal(
 		<div
 			ref={ref}
-			data-tengen-plugin-root="git"
+			data-pi-square-plugin-root="git"
 			// Marks this as part of the tree's own menu surface, so the library does not
 			// treat clicks inside it as an outside click.
 			data-file-tree-context-menu-root="true"

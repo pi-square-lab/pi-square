@@ -9,4 +9,4 @@ export {
 	DrawerFooter,
 	DrawerTitle,
 	DrawerDescription,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";

@@ -1,4 +1,4 @@
-import { PluginMediaError } from "@tengen-agent/plugin-sdk";
+import { PluginMediaError } from "@pi-square-lab/plugin-sdk";
 import type {
 	ContentAsset,
 	ContentNode,

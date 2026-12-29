@@ -1,14 +1,14 @@
-import { AI_ERROR_CODES, AIError, type Api, type Model, streamSimple } from "@tengen/ai";
-import type { CodingAgentRuntimeCompositionOptions } from "@tengen/coding-agent/composition";
+import { AI_ERROR_CODES, AIError, type Api, type Model, streamSimple } from "@pi-square/ai";
+import type { CodingAgentRuntimeCompositionOptions } from "@pi-square/coding-agent/composition";
 
 type StreamFn = NonNullable<CodingAgentRuntimeCompositionOptions["streamFn"]>;
 
 /** 占位模型的服务商标识；不会与任何真实服务商重名,宿主据此认出「这个会话眼下没有模型」。 */
-export const UNAVAILABLE_MODEL_PROVIDER = "tengen-no-model";
+export const UNAVAILABLE_MODEL_PROVIDER = "pi-square-no-model";
 const UNAVAILABLE_MODEL_ID = "unavailable";
 
 export const DEFAULT_UNAVAILABLE_MODEL_MESSAGE =
-	"No model is available. Add a model provider in Settings, or connect Tengen in Magpie, then try again.";
+	"No model is available. Add a model provider in Settings, or connect pi-square in Magpie, then try again.";
 
 /**
  * 一个模型都没有时,恢复已有会话用的占位模型。

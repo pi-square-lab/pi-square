@@ -4,8 +4,11 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson } from "@earendil-works/chord/json";
 import { createSession } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { createAssistantMessage } from "@tengen/ai";
-import type { ConversationAgentMessageRecord, ConversationUserMessageRecord } from "@tengen/runtime-core/conversation";
+import { createAssistantMessage } from "@pi-square/ai";
+import type {
+	ConversationAgentMessageRecord,
+	ConversationUserMessageRecord,
+} from "@pi-square/runtime-core/conversation";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableLedgerBackend, durableFamilyPath, readDurableLedgerDocument } from "../src/index.js";
 import { acquireFamily } from "../src/storage/lease.js";

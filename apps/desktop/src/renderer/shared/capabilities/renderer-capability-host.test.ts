@@ -1,9 +1,9 @@
-import { bindCapability } from "@tengen/capability-runtime";
+import { bindCapability } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	createCapabilityGrant,
 	DOMAIN_NAVIGATION_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { RendererCapabilityHost } from "./renderer-capability-host.js";
 

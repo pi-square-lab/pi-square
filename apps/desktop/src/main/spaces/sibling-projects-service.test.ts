@@ -1,5 +1,5 @@
-import type { ConversationDocument, PromptRequest } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, PromptRequest } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { SIBLING_PROJECTS_CONTEXT_TYPE } from "./sibling-projects.js";
 import {
@@ -9,10 +9,10 @@ import {
 } from "./sibling-projects-service.js";
 import { SpaceStore } from "./space-store.js";
 
-const CODE = { path: "/work/tengen-agent", name: "tengen-agent" };
+const CODE = { path: "/work/pi-square-agent", name: "pi-square-agent" };
 const DOCS = { path: "/work/docs", name: "文档" };
 const DESIGN = { path: "/work/design", name: "design" };
-const SESSION_PATH = "/c/.tengen/sessions/s1.jsonl";
+const SESSION_PATH = "/c/.pi-square/sessions/s1.jsonl";
 
 const MIRROR = {
 	spaces: [{ id: "product", siblingProjects: true }],
@@ -109,7 +109,7 @@ describe("SiblingProjectsService.decoratePrompt", () => {
 			display: false,
 			metadata: { projects: [CODE, DOCS] },
 		});
-		expect(recordText(record)).toContain("- tengen-agent: /work/tengen-agent");
+		expect(recordText(record)).toContain("- pi-square-agent: /work/pi-square-agent");
 		expect(request.text).toBe("hi");
 	});
 
@@ -156,7 +156,7 @@ describe("SiblingProjectsService.decoratePrompt", () => {
 
 	it("adds nothing for sessions outside any custom space", async () => {
 		const { service, setSpaces } = createService();
-		const { runtime } = createRuntime({ getSessionPath: () => "/c/.tengen/sessions/other.jsonl" });
+		const { runtime } = createRuntime({ getSessionPath: () => "/c/.pi-square/sessions/other.jsonl" });
 		service.attachRuntime(runtime);
 		await setSpaces(MIRROR);
 		const request: PromptRequest = { text: "hi" };

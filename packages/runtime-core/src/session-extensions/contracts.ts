@@ -1,4 +1,4 @@
-import type { UserMessage } from "@tengen/ai";
+import type { UserMessage } from "@pi-square/ai";
 import type { AgentFeatureDefinition, Clock, ContinuationPolicyContext } from "../kernel/contracts.js";
 import type { RuntimeDocumentParticipant } from "../runtime-host/runtime-document-participant.js";
 

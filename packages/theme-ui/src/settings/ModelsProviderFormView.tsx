@@ -6,7 +6,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 	cn,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { MotionSelect } from "./MotionSelect";
 import { InputField } from "./SettingsFormFields";
 

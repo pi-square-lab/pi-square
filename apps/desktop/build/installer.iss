@@ -14,41 +14,37 @@
 ; Must match appId in scripts/prepare-pack.js and WINDOWS_APP_USER_MODEL_ID in
 ; src/main/windows-taskbar-identity.ts, otherwise a pinned shortcut and the running
 ; application show up as two taskbar buttons.
-#define AppUserModelId "com.tengen.desktop"
+#define AppUserModelId "dev.pi-square.desktop"
 
 [Setup]
-; Tengen-exclusive Inno Setup AppId (kept in sync with
+; pi-square-exclusive Inno Setup AppId (kept in sync with
 ; native/windows-installer/version.go and build-inno-installer.mjs).
-AppId={{3C18E870-2D54-4C2B-A7A6-3E4BD15F37EB}
-AppName=Tengen
-AppVerName=Tengen {#AppVersion}
+AppId={{7DDA081C-0165-4D93-939C-67C8CD7BD17B}
+AppName=pi-square
+AppVerName=pi-square {#AppVersion}
 AppVersion={#AppVersion}
-AppPublisher=Tengen
-DefaultDirName={localappdata}\Programs\Tengen
-DefaultGroupName=Tengen
+AppPublisher=pi-square
+DefaultDirName={localappdata}\Programs\pi-square
+DefaultGroupName=pi-square
 OutputDir={#OutputDir}
-OutputBaseFilename=Tengen-{#AppVersion}-win-{#Arch}
+OutputBaseFilename=pi-square-{#AppVersion}-win-{#Arch}
 SetupIconFile={#SourceDir}\versions\{#AppVersion}\resources\build\icon.ico
-UninstallDisplayIcon={app}\Tengen.exe
+UninstallDisplayIcon={app}\pi-square.exe
 Compression=lzma2/max
 SolidCompression=no
 PrivilegesRequired=lowest
-; Inno Setup 6.7+ defaults to RedirectionGuard=yes, which is inherited by the
-; postinstall Tengen.exe process tree and blocks non-admin NTFS junctions such as
-; Scoop's apps\<pkg>\current. Safe to disable here because setup runs unelevated.
-RedirectionGuard=no
-; Skip the directory page when upgrading via the classic Inno fallback wizard so
-; users cannot accidentally create a second install location without migration.
-DisableDirPage=auto
+; QA must not follow installation redirects or stop a running application.
+RedirectionGuard=yes
+; QA installs use a dedicated location, never a previous product directory.
+DisableDirPage=yes
+UsePreviousAppDir=no
 DisableProgramGroupPage=yes
 AllowNoIcons=yes
 WizardStyle=modern
-CloseApplications=force
+CloseApplications=no
 RestartApplications=no
 MinVersion=10.0
 VersionInfoVersion={#AppVersion}
-Uninstallable=not IsBackgroundUpdate
-CreateUninstallRegKey=not IsBackgroundUpdate
 
 #if Arch == "x64"
 ArchitecturesAllowed=x64compatible
@@ -64,219 +60,81 @@ ArchitecturesInstallIn64BitMode=arm64
 Name: "chinesesimplified"; MessagesFile: "compiler:Default.isl,{#SourcePath}\installer.zh-cn.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+chinesesimplified.UnsafeTarget=仅允许全新安装到默认目录。目标已存在、不可验证或包含重定向。
+english.UnsafeTarget=QA requires a fresh default installation path. The target exists, cannot be verified or is redirected.
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Dirs]
-Name: "{app}\versions"; Check: IsNotBackgroundUpdate
+Name: "{app}\versions"
 
 [Files]
-Source: "{#SourceDir}\Tengen.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsNotBackgroundUpdate
-Source: "{#SourceDir}\current.json"; DestDir: "{app}"; Flags: ignoreversion; Check: IsNotBackgroundUpdate
+Source: "{#SourceDir}\pi-square.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\current.json"; DestDir: "{app}"; Flags: ignoreversion
 ; app.asar is already an archive. Keeping it uncompressed lets the outer blockmap
 ; reuse unchanged chunks instead of invalidating one large LZMA2 stream.
-Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{app}\versions\{#AppVersion}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsNotBackgroundUpdate
-Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{app}\versions\{#AppVersion}\resources"; Flags: ignoreversion nocompression; Check: IsNotBackgroundUpdate
-Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{code:GetUpdateVersionDirectory}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsBackgroundUpdate
-Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{code:GetUpdateVersionDirectory}\resources"; Flags: ignoreversion nocompression; Check: IsBackgroundUpdate
+Source: "{#SourceDir}\versions\{#AppVersion}\*"; DestDir: "{app}\versions\{#AppVersion}"; Excludes: "resources\app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\versions\{#AppVersion}\resources\app.asar"; DestDir: "{app}\versions\{#AppVersion}\resources"; Flags: ignoreversion nocompression
 
 [Icons]
-Name: "{group}\Tengen"; Filename: "{app}\Tengen.exe"; AppUserModelID: "{#AppUserModelId}"; Check: IsNotBackgroundUpdate
-Name: "{autodesktop}\Tengen"; Filename: "{app}\Tengen.exe"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon; Check: IsNotBackgroundUpdate
+Name: "{group}\pi-square"; Filename: "{app}\pi-square.exe"; AppUserModelID: "{#AppUserModelId}"
+Name: "{autodesktop}\pi-square"; Filename: "{app}\pi-square.exe"; AppUserModelID: "{#AppUserModelId}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Classes\tengen"; ValueType: string; ValueName: ""; ValueData: "URL:Tengen Protocol"; Flags: uninsdeletekey; Check: IsNotBackgroundUpdate
-Root: HKCU; Subkey: "Software\Classes\tengen"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Check: IsNotBackgroundUpdate
-Root: HKCU; Subkey: "Software\Classes\tengen\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\Tengen.exe,0"; Check: IsNotBackgroundUpdate
-Root: HKCU; Subkey: "Software\Classes\tengen\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\Tengen.exe"" ""%1"""; Check: IsNotBackgroundUpdate
+Root: HKCU; Subkey: "Software\Classes\pi-square"; ValueType: string; ValueName: ""; ValueData: "URL:pi-square Protocol"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\pi-square"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\pi-square\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\pi-square.exe,0"
+Root: HKCU; Subkey: "Software\Classes\pi-square\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\pi-square.exe"" ""%1"""
 
 [Run]
-Filename: "{app}\Tengen.exe"; Description: "{cm:LaunchProgram,Tengen}"; Flags: nowait postinstall skipifsilent; Check: IsNotBackgroundUpdate
-
-[UninstallDelete]
-Type: filesandordirs; Name: "{localappdata}\Tengen\versions"
-Type: filesandordirs; Name: "{localappdata}\Tengen\installer"
-Type: filesandordirs; Name: "{localappdata}\Tengen\staging"
-Type: files; Name: "{localappdata}\Tengen\current.json"
+Filename: "{app}\pi-square.exe"; Description: "{cm:LaunchProgram,pi-square}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-function CreateHardLinkW(
-  NewFileName: String;
-  ExistingFileName: String;
-  SecurityAttributes: LongWord
-): Boolean;
-  external 'CreateHardLinkW@kernel32.dll stdcall';
+const
+  FILE_ATTRIBUTE_REPARSE_POINT = $400;
 
-function IsBackgroundUpdate(): Boolean;
+function QueryAttributes(Name: String): LongWord;
+  external 'GetFileAttributesW@kernel32.dll stdcall';
+
+function IsFreshTarget(Target: String): Boolean;
+var
+  Current, Parent: String;
+  Attributes, ErrorCode: LongWord;
 begin
-  Result := CompareText(ExpandConstant('{param:TENGENUPDATE|false}'), 'true') = 0;
+  Result := False;
+  if CompareText(Target, ExpandConstant('{localappdata}\Programs\pi-square')) <> 0 then Exit;
+  if (Length(Target) < 4) or (Copy(Target, 2, 2) <> ':\') then Exit;
+  { Check each parent before naming any child. An existing target is never an upgrade grant. }
+  Current := Copy(Target, 1, 3);
+  while Length(Current) < Length(Target) do begin
+    Parent := Current;
+    repeat
+      Current := Copy(Target, 1, Length(Current) + 1);
+    until (Length(Current) = Length(Target)) or (Target[Length(Current) + 1] = '\');
+    Attributes := QueryAttributes(Current);
+    if Attributes = $FFFFFFFF then begin
+      ErrorCode := DLLGetLastError;
+      Result := (ErrorCode = 2) or (ErrorCode = 3);
+      Exit;
+    end;
+    if (Current = Target) or ((Attributes and FILE_ATTRIBUTE_REPARSE_POINT) <> 0) or
+       ((Attributes and $10) = 0) or (Current = Parent) then Exit;
+    Current := AddBackslash(Current);
+  end;
 end;
 
-function IsNotBackgroundUpdate(): Boolean;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  Result := not IsBackgroundUpdate();
-end;
-
-function GetUpdateVersionDirectory(Value: String): String;
-begin
-  Result := AddBackslash(ExpandConstant('{param:TENGENSTOREROOT}')) + 'versions\{#AppVersion}';
+  Result := '';
+  if not IsFreshTarget(ExpandConstant('{app}')) then Result := CustomMessage('UnsafeTarget');
 end;
 
 function InitializeSetup(): Boolean;
 begin
-  Result := True;
-  if IsBackgroundUpdate() and (Trim(ExpandConstant('{param:TENGENSTOREROOT}')) = '') then
-  begin
-    Log('TENGENSTOREROOT is required for a background update.');
-    Result := False;
-  end;
-end;
-
-procedure SeedUpdaterDifferentialCache();
-var
-  CacheDirectory: String;
-  CachedBlockmapPath: String;
-  CachedInstallerPath: String;
-  SourceInstallerPath: String;
-  TemporaryInstallerPath: String;
-begin
-  CacheDirectory := Trim(ExpandConstant('{param:TENGENUPDATECACHEDIR|}'));
-  if CacheDirectory = '' then
-    CacheDirectory := ExpandConstant('{localappdata}\tengen-updater');
-  CachedBlockmapPath := AddBackslash(CacheDirectory) + 'current.blockmap';
-  CachedInstallerPath := AddBackslash(CacheDirectory) + 'installer.exe';
-  SourceInstallerPath := Trim(ExpandConstant('{param:TENGENOUTEREXE|}'));
-  if (SourceInstallerPath = '') or not FileExists(SourceInstallerPath) then
-    SourceInstallerPath := ExpandConstant('{srcexe}');
-  TemporaryInstallerPath := AddBackslash(CacheDirectory) + 'installer.exe.installing';
-
-  if not ForceDirectories(CacheDirectory) then
-  begin
-    Log('Unable to create updater cache directory: ' + CacheDirectory);
-    exit;
-  end;
-
-  DeleteFile(TemporaryInstallerPath);
-  if not CreateHardLinkW(TemporaryInstallerPath, SourceInstallerPath, 0) then
-  begin
-    if not FileCopy(SourceInstallerPath, TemporaryInstallerPath, False) then
-    begin
-      Log('Unable to stage updater installer cache: ' + SourceInstallerPath);
-      exit;
-    end;
-  end;
-
-  if FileExists(CachedInstallerPath) and not DeleteFile(CachedInstallerPath) then
-  begin
-    DeleteFile(TemporaryInstallerPath);
-    Log('Unable to replace updater installer cache: ' + CachedInstallerPath);
-    exit;
-  end;
-
-  if not RenameFile(TemporaryInstallerPath, CachedInstallerPath) then
-  begin
-    DeleteFile(TemporaryInstallerPath);
-    Log('Unable to commit updater installer cache: ' + CachedInstallerPath);
-    exit;
-  end;
-
-  { A manually installed version may replace an older cached installer. Remove
-    the old blockmap so electron-updater fetches the matching versioned one. }
-  DeleteFile(CachedBlockmapPath);
-  Log('Updater differential cache seeded: ' + CachedInstallerPath);
-end;
-
-var
-  LastReportedProgress: Integer;
-
-procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
-var
-  CurrentProgress: Integer;
-  ProgressFilePath: String;
-begin
-  ProgressFilePath := ExpandConstant('{param:TENGENPROGRESS}');
-  if (ProgressFilePath = '') or (MaxProgress <= 0) then
-    exit;
-
-  CurrentProgress := (CurProgress * 100) div MaxProgress;
-  if CurrentProgress <> LastReportedProgress then
-  begin
-    LastReportedProgress := CurrentProgress;
-    SaveStringToFile(
-      ProgressFilePath,
-      IntToStr(CurProgress) + ',' + IntToStr(MaxProgress),
-      False
-    );
-  end;
-end;
-
-function EscapeJsonString(const Value: String): String;
-var
-  OutStr: String;
-begin
-  OutStr := Value;
-  StringChangeEx(OutStr, '\', '\\', True);
-  StringChangeEx(OutStr, '"', '\"', True);
-  Result := OutStr;
-end;
-
-procedure WriteBootstrapPointerIfRequested();
-var
-  DataDir: String;
-  PointerDir: String;
-  PointerPath: String;
-  UpdateCacheDir: String;
-  UpdateStoreRoot: String;
-  JsonBody: String;
-begin
-  DataDir := Trim(ExpandConstant('{param:TENGENDATADIR|}'));
-  if DataDir = '' then
-    exit;
-  while (Length(DataDir) > 3) and ((DataDir[Length(DataDir)] = '\') or (DataDir[Length(DataDir)] = '/')) do
-    Delete(DataDir, Length(DataDir), 1);
-
-  PointerDir := ExpandConstant('{userappdata}\Tengen');
-  PointerPath := AddBackslash(PointerDir) + 'home-pointer.json';
-  UpdateCacheDir := AddBackslash(DataDir) + 'updates\cache';
-  UpdateStoreRoot := AddBackslash(DataDir) + 'updates\store';
-
-  if not ForceDirectories(PointerDir) then
-  begin
-    Log('Unable to create bootstrap pointer directory: ' + PointerDir);
-    exit;
-  end;
-
-  JsonBody :=
-    '{' + #13#10 +
-    '  "schemaVersion": 1,' + #13#10 +
-    '  "tengenHome": "' + EscapeJsonString(DataDir) + '",' + #13#10 +
-    '  "updateDirsFollowHome": true,' + #13#10 +
-    '  "updateCacheDir": "' + EscapeJsonString(UpdateCacheDir) + '",' + #13#10 +
-    '  "updateStoreRoot": "' + EscapeJsonString(UpdateStoreRoot) + '",' + #13#10 +
-    '  "updatedAt": "' + GetDateTimeString('yyyy-mm-dd"T"hh:nn:ss"Z"', '-', ':') + '"' + #13#10 +
-    '}' + #13#10;
-  SaveStringToFile(PointerPath, JsonBody, False);
-  DeleteFile(AddBackslash(UpdateStoreRoot) + 'current.json');
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if CurStep = ssPostInstall then
-  begin
-    if IsBackgroundUpdate() then
-    begin
-      if not SaveStringToFile(
-        AddBackslash(GetUpdateVersionDirectory('')) + '.install-complete',
-        '{#AppVersion}',
-        False
-      ) then
-        RaiseException('Failed to write update completion marker.');
-    end
-    else
-    begin
-      SeedUpdaterDifferentialCache();
-      WriteBootstrapPointerIfRequested();
-      DeleteFile(ExpandConstant('{localappdata}\Tengen\current.json'));
-    end;
-  end;
+  Result := (ExpandConstant('{param:PI_SQUARE_UPDATE|}') = '') and
+    (ExpandConstant('{param:TENGENUPDATE|}') = '') and
+    (ExpandConstant('{param:DIR|}') = '') and
+    (ExpandConstant('{param:LOADINF|}') = '');
 end;

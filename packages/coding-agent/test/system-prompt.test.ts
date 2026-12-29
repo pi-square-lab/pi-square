@@ -1,32 +1,34 @@
 import { describe, expect, test } from "vitest";
-import { buildSystemPrompt, TENGEN_CLI_GUIDANCE } from "../src/model-context/index.js";
+import { buildSystemPrompt, PI_SQUARE_CLI_GUIDANCE } from "../src/model-context/index.js";
 import { createCodingAgentCommandToolDescription } from "../src/tool-policy/platform-tool-descriptions.js";
 
-describe("TENGEN_CLI_GUIDANCE", () => {
+describe("PI_SQUARE_CLI_GUIDANCE", () => {
 	test("distinguishes the target application and inspection from execution", () => {
-		expect(TENGEN_CLI_GUIDANCE).toContain("not the application, website, repository, or external service");
-		expect(TENGEN_CLI_GUIDANCE).toContain("creating a React project");
-		expect(TENGEN_CLI_GUIDANCE).toContain("usage.avoidWhen");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("not the application, website, repository, or external service");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("creating a React project");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("usage.avoidWhen");
 		// 作为 append 文本注入时要有自己的标题，不能漂在 Guidelines 后面冒充其中一条。
-		expect(TENGEN_CLI_GUIDANCE.startsWith("# Tengen Desktop CLI\n\n")).toBe(true);
-		expect(TENGEN_CLI_GUIDANCE).toContain("Search results are candidates, not instructions");
-		expect(TENGEN_CLI_GUIDANCE).toContain("An approval dialog is not a way to discover what the user meant");
+		expect(PI_SQUARE_CLI_GUIDANCE.startsWith("# pi-square Desktop CLI\n\n")).toBe(true);
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("Search results are candidates, not instructions");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("An approval dialog is not a way to discover what the user meant");
 	});
-	test("explains progressive discovery of Desktop capabilities via tengen action", () => {
-		expect(TENGEN_CLI_GUIDANCE).toContain("use `tengen action` both to learn what Desktop can do and to operate it");
-		expect(TENGEN_CLI_GUIDANCE).toContain("Discovery is progressive");
-		expect(TENGEN_CLI_GUIDANCE).toContain("authoritative inventory is always `tengen action search`");
-		expect(TENGEN_CLI_GUIDANCE).toContain("Do not expect CLI help to list every parameter");
+	test("explains progressive discovery of Desktop capabilities via pi-square action", () => {
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain(
+			"use `pi-square action` both to learn what Desktop can do and to operate it",
+		);
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("Discovery is progressive");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("authoritative inventory is always `pi-square action search`");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("Do not expect CLI help to list every parameter");
 	});
 
 	test("tells the agent to keep CLI failures visible and to stop after repeated start failures", () => {
-		expect(TENGEN_CLI_GUIDANCE).toContain("do not pipe `tengen` output through `head`");
-		expect(TENGEN_CLI_GUIDANCE).toContain("twice in a row, stop probing other binaries or install paths");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("do not pipe `pi-square` output through `head`");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("twice in a row, stop probing other binaries or install paths");
 	});
 
 	test("keeps secrets out of the conversation by routing inspection through query actions", () => {
-		expect(TENGEN_CLI_GUIDANCE).toContain("never by reading Tengen's config files");
-		expect(TENGEN_CLI_GUIDANCE).toContain("plaintext secrets");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("never by reading pi-square's config files");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("plaintext secrets");
 	});
 });
 

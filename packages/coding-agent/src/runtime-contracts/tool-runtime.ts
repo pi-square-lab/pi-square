@@ -1,5 +1,5 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { CodingToolRegistration } from "@pi-square/runtime-tools";
 import { type ConversationScenario, DEFAULT_SCENARIO, type ToolCategory } from "../profiles/index.js";
 
 /** Coding Agent 在通用 Runtime Tool 注册之上拥有的产品策略元数据。 */

@@ -30,7 +30,7 @@ function contentType(path: string): string {
 }
 
 export function registerThemeProtocol(): void {
-	protocol.handle("tengen-theme", async (request) => {
+	protocol.handle("pi-square-theme", async (request) => {
 		const url = new URL(request.url);
 		const separatorIndex = url.hostname.indexOf("--");
 		const source = url.hostname.slice(0, separatorIndex);

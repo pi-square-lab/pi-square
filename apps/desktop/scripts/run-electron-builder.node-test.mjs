@@ -23,59 +23,30 @@ test("Linux release builds AppImage, Debian, and RPM artifacts together", () => 
 });
 
 test("暂存目录打包不继承工作区包管理器，且不修改调用者环境", () => {
-	const parent = { npm_execpath: "C:/Tools/pnpm.exe", npm_config_user_agent: "pnpm/12.29.0", PATH: "node-tools", TENGEN_BUILD_ENV: "test" };
-	assert.deepEqual(stagedBuilderEnvironment(parent), { PATH: "node-tools", TENGEN_BUILD_ENV: "test" });
+	const parent = { npm_execpath: "C:/Tools/pnpm.exe", npm_config_user_agent: "pnpm/12.29.0", PATH: "node-tools", PI_SQUARE_BUILD_ENV: "test" };
+	assert.deepEqual(stagedBuilderEnvironment(parent), { CSC_IDENTITY_AUTO_DISCOVERY: "false", PATH: "node-tools", PI_SQUARE_BUILD_ENV: "test" });
 	assert.equal(parent.npm_execpath, "C:/Tools/pnpm.exe");
 	assert.equal(parent.npm_config_user_agent, "pnpm/12.29.0");
 });
 
-test("electron-builder never publishes unless the caller explicitly opts in", () => {
+test("staged builds reject automatic signing, publishing, injected targets and foreign identities", () => {
 	assert.equal(resolveElectronBuilderPublishMode(undefined), "never");
-	assert.equal(resolveElectronBuilderPublishMode("always"), "always");
-});
-
-test("turns the ad-hoc build request into a signed manual-update DMG with no update metadata", () => {
-	const { macSigning, updateConfig } = validateDesktopBuildEnvironment({
-		env: { TENGEN_MAC_SIGNING_MODE: "adhoc" },
-		platform: "darwin",
-		arch: "arm64",
-	});
-	const config = resolveMacPackagingConfig(macSigning, updateConfig, "/staging/repair.app");
-	assert.deepEqual(config.mac, { minimumSystemVersion: "13.0.0", target: ["dmg"], identity: "-", notarize: false, hardenedRuntime: false });
+	assert.throws(() => resolveElectronBuilderPublishMode("always"), /not authorized/);
+	assert.throws(() => stagedBuilderEnvironment({ WIN_CSC_LINK: "mock" }), /not authorized/);
+	const { macSigning, updateConfig } = validateDesktopBuildEnvironment({ env: {}, platform: "darwin", arch: "arm64" });
+	const config = { appId: "dev.pi-square.desktop", productName: "pi-square", executableName: "pi-square", ...resolveMacPackagingConfig(macSigning, updateConfig) };
+	assert.equal(config.mac.identity, null);
+	assert.equal(config.mac.notarize, false);
 	assert.equal(config.publish, null);
 	assert.equal(config.dmg.writeUpdateInfo, false);
 	assert.equal(config.includeRepairHelper, false);
-	assert.deepEqual(config.dmg.contents.map(({ type, path }) => [type, path]), [
-		["file", undefined],
-		["link", "/Applications"],
-	]);
-
-	const request = { config, platform: "mac", archs: ["arm64"], targets: [] };
-	assert.deepEqual(resolveElectronBuilderArtifactOptions(request), { targets: ["dmg"], publishMode: "never" });
-	assert.throws(() => resolveElectronBuilderArtifactOptions({ ...request, targets: ["dmg", "zip"] }), /only supports the dmg target/);
-	assert.throws(() => resolveElectronBuilderArtifactOptions({ ...request, publish: "always" }), /--publish=never/);
-	assert.throws(() => resolveElectronBuilderArtifactOptions({ ...request, archs: ["arm64", "x64"] }), /requires a single arm64 or x64/);
-	assert.throws(
-		() => resolveElectronBuilderArtifactOptions({ ...request, config: { ...config, publish: [] } }),
-		/requires disabled update metadata/,
-	);
-});
-
-test("keeps official Mac update outputs and the unsigned DMG helper layout unchanged", () => {
-	const provider = { provider: "github", owner: "example", repo: "desktop" };
-	const signed = resolveMacPackagingConfig({ mode: "developer-id", notarize: true }, provider, "/staging/repair.app");
-	assert.deepEqual(signed.publish, [provider]);
-	assert.equal(signed.mac.minimumSystemVersion, "13.0.0");
-	assert.deepEqual(signed.mac.target, ["dmg", "zip"]);
-	assert.equal(signed.mac.identity, undefined);
-	assert.equal(signed.mac.notarize, true);
-	assert.equal(signed.mac.hardenedRuntime, true);
-	assert.equal(signed.dmg.writeUpdateInfo, undefined);
-	assert.equal(signed.includeRepairHelper, false);
-	const unsigned = resolveMacPackagingConfig({ mode: "unsigned" }, provider, "/staging/repair.app");
-	assert.equal(unsigned.mac.identity, null);
-	assert.equal(unsigned.includeRepairHelper, true);
-	assert.equal(unsigned.dmg.contents[2].path, "/staging/repair.app");
+	const request = { config, platform: "mac", targets: [] };
+	assert.deepEqual(resolveElectronBuilderArtifactOptions(request), { targets: ["dmg", "zip"], publishMode: "never" });
+	for (const override of [{ appId: "foreign" }, { publish: [] }, { mac: { identity: "-" } }, { win: { signtoolOptions: {} } }]) {
+		assert.throws(() => resolveElectronBuilderArtifactOptions({ ...request, config: { ...config, ...override } }), /unsigned/);
+	}
+	assert.throws(() => resolveElectronBuilderArtifactOptions({ ...request, targets: ["--publish=always"] }), /unsigned/);
+	assert.throws(() => resolveMacPackagingConfig({ mode: "developer-id" }, null), /unsigned/);
 });
 
 test("Windows release builds Inno, MSI, and ZIP without exposing Inno to electron-builder", () => {
@@ -102,13 +73,13 @@ test("package scripts can build every Linux format independently", async () => {
 
 	assert.match(scripts["package:linux"], /--platform linux$/);
 	assert.equal(scripts["dist:linux"], "pnpm run package:linux");
-	assert.equal(scripts["package:linux:test"], "cross-env TENGEN_BUILD_ENV=test pnpm run package:linux");
+	assert.equal(scripts["package:linux:test"], "cross-env PI_SQUARE_BUILD_ENV=test pnpm run package:linux");
 	for (const [scriptName, target] of Object.entries(expectedTargets)) {
 		assert.match(scripts[scriptName], new RegExp(`--platform linux --target ${target}$`));
 		assert.equal(scripts[`dist:${scriptName.slice("package:".length)}`], `pnpm run ${scriptName}`);
 		assert.equal(
 			scripts[`${scriptName}:test`],
-			`cross-env TENGEN_BUILD_ENV=test pnpm run ${scriptName}`,
+			`cross-env PI_SQUARE_BUILD_ENV=test pnpm run ${scriptName}`,
 		);
 	}
 });
@@ -125,13 +96,13 @@ test("package scripts can build every Windows format independently", async () =>
 
 	assert.match(scripts["package:win"], /--platform win$/);
 	assert.equal(scripts["dist:win"], "pnpm run package:win");
-	assert.equal(scripts["package:win:test"], "cross-env TENGEN_BUILD_ENV=test pnpm run package:win");
+	assert.equal(scripts["package:win:test"], "cross-env PI_SQUARE_BUILD_ENV=test pnpm run package:win");
 	for (const [scriptName, target] of Object.entries(expectedTargets)) {
 		assert.match(scripts[scriptName], new RegExp(`--platform win --target ${target}$`));
 		assert.equal(scripts[`dist:${scriptName.slice("package:".length)}`], `pnpm run ${scriptName}`);
 		assert.equal(
 			scripts[`${scriptName}:test`],
-			`cross-env TENGEN_BUILD_ENV=test pnpm run ${scriptName}`,
+			`cross-env PI_SQUARE_BUILD_ENV=test pnpm run ${scriptName}`,
 		);
 	}
 	assert.equal(scripts["dist:win:test"], "pnpm run package:win:test");

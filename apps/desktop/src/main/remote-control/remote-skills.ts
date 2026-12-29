@@ -1,10 +1,10 @@
-import type { RemoteSkillOption } from "@tengen/remote-control";
+import type { RemoteSkillOption } from "@pi-square/remote-control";
 import {
 	getSkillDisplayDescription,
 	getSkillDisplayName,
 	isSkillVisibleOnSurface,
 	SKILL_PRESENTATION_SURFACES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { type SkillUsageMap, sortSkillsForPanel } from "../../shared/skill-ranking.js";
 import type { ListedSkill } from "../skills/skill-service.js";
 

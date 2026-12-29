@@ -269,7 +269,7 @@ export function StreamingIndicator({ phrases }: { phrases: string[] }): JSX.Elem
 export function AssistantMessageStreamingStatus({ label }: { readonly label: string }): JSX.Element {
 	return (
 		<>
-			<span className="tengen-live-dot h-1.5 w-1.5 rounded-full bg-primary/60" />
+			<span className="pi-square-live-dot h-1.5 w-1.5 rounded-full bg-primary/60" />
 			<span className={`text-[11px] ${PROCESS_TEXT_TONE.secondary}`}>{label}</span>
 		</>
 	);

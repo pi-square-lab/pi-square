@@ -1,4 +1,4 @@
-import { FakeRelay, FakeTransport, generateIdentityKeyPair, RemoteConnection } from "@tengen/remote-control";
+import { FakeRelay, FakeTransport, generateIdentityKeyPair, RemoteConnection } from "@pi-square/remote-control";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopRemoteDeviceHub } from "./desktop-remote-device-hub.js";
 

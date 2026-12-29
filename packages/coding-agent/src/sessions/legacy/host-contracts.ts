@@ -1,4 +1,4 @@
-import type { LegacySessionImportEntryNormalizer } from "@tengen/runtime-storage/conversation";
+import type { LegacySessionImportEntryNormalizer } from "@pi-square/runtime-storage/conversation";
 
 export interface LegacySessionFormatLeaseHolder {
 	readonly pid: number;

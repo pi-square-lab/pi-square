@@ -1,4 +1,4 @@
-import type { VersionedConfigMigration } from "@tengen/toolkit/versioned-config";
+import type { VersionedConfigMigration } from "@pi-square/toolkit/versioned-config";
 import { chromiumHttp3Enabled } from "../preferences.js";
 
 export const migrateDesktopConfigV2ToV3: VersionedConfigMigration = {

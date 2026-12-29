@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
-import type { ConversationDocument, RuntimeHostSessionAssembly } from "@tengen/runtime-core";
-import { applyConversationDocumentCommand, isConversationMessageRecord } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument, RuntimeHostSessionAssembly } from "@pi-square/runtime-core";
+import { applyConversationDocumentCommand, isConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 import { type Scope, type SessionCommand, supportsHistoryTree } from "./wire.js";
 
 export type LedgerCommand = Extract<SessionCommand, { kind: "appendMessage" | "appendEntry" }>;

@@ -6,7 +6,7 @@ import {
 	PopoverTrigger,
 } from "@shared/components/ui/popover";
 import { cn } from "@shared/lib/utils";
-import type { CodingAgentGoalStatus } from "@tengen/coding-agent/session-extensions";
+import type { CodingAgentGoalStatus } from "@pi-square/coding-agent/session-extensions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { InputBarGoalModel } from "./types";

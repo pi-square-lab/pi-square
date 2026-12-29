@@ -39,7 +39,7 @@ let unregister: () => void;
 beforeEach(async () => {
 	home = await mkdtemp(join(import.meta.dirname, ".archive-"));
 	project = join(home, "sample");
-	host.zip = join(home, "sample.tengen.zip");
+	host.zip = join(home, "sample.piSquare.zip");
 	host.config = { workspacePath: join(home, "target"), projects: [], archivedProjects: [] };
 	host.allowed.length = 0;
 	await mkdir(host.config.workspacePath);
@@ -59,21 +59,21 @@ async function file(name: string, content: string) {
 const family = `${"a".repeat(64)}.pi`;
 const cases = [
 	[`custom/records/${family}/session.sqlite`, "separate"],
-	[`.tengen/other/.offline-${"b".repeat(64)}.retired-copy/source.sqlite`, "scratch"],
+	[`.pi-square/other/.offline-${"b".repeat(64)}.retired-copy/source.sqlite`, "scratch"],
 	[`records/.session-admission-${"d".repeat(64)}/id`, "reserved"],
 	["project/store/physical-operations.identity", "identity"],
 	["project/store/physical-operations/receipts.sqlite", "receipts"],
-	[`.tengen/sessions/${family}/session.sqlite`, "db"],
-	[`.tengen/sessions/task/${family}/session.sqlite-wal`, "wal"],
-	[".tengen/sessions/.session-admission-key", "pending"],
-	[".tengen/sessions/task/.creating-key/reserved.json", "reserved"],
-	[".tengen/sessions/.offline-key/source.sqlite", "snapshot"],
-	[".tengen/sessions/.subagents/task/owner.pi/session.sqlite", "nested"],
-	[".tengen/task-states.json", "{"],
-	[".tengen/task-states.json", JSON.stringify({ task: { sessionPath: 12 } })],
+	[`.pi-square/sessions/${family}/session.sqlite`, "db"],
+	[`.pi-square/sessions/task/${family}/session.sqlite-wal`, "wal"],
+	[".pi-square/sessions/.session-admission-key", "pending"],
+	[".pi-square/sessions/task/.creating-key/reserved.json", "reserved"],
+	[".pi-square/sessions/.offline-key/source.sqlite", "snapshot"],
+	[".pi-square/sessions/.subagents/task/owner.pi/session.sqlite", "nested"],
+	[".pi-square/task-states.json", "{"],
+	[".pi-square/task-states.json", JSON.stringify({ task: { sessionPath: 12 } })],
 	[
-		".tengen/task-states.json",
-		JSON.stringify({ task: { sessionPath: `$TENGEN_HOME/project/.tengen/sessions/${family}/session.sqlite` } }),
+		".pi-square/task-states.json",
+		JSON.stringify({ task: { sessionPath: `$PI_SQUARE_HOME/project/.pi-square/sessions/${family}/session.sqlite` } }),
 	],
 ] as const;
 
@@ -90,10 +90,10 @@ it.each(cases)("普通项目导出不会打包受管内容 %s 或替换原 ZIP",
 it.each(cases)("旧版 ZIP 中含受管内容 %s 时不解包、不改写绑定、不登记项目", async (name, content) => {
 	const zip = new AdmZip();
 	zip.addFile(
-		"_tengen-export.json",
+		"_pi-square-export.json",
 		Buffer.from(
 			JSON.stringify({
-				format: "tengen-project-export",
+				format: "pi-square-project-export",
 				version: 1,
 				type: "batch",
 				name: "sample",
@@ -112,18 +112,18 @@ it.each(cases)("旧版 ZIP 中含受管内容 %s 时不解包、不改写绑定�
 });
 
 it("批次首次回执前仅有任务目录时不能生成看似可恢复的空归档", async () => {
-	await mkdir(join(project, ".tengen", "sessions", "task"), { recursive: true });
+	await mkdir(join(project, ".pi-square", "sessions", "task"), { recursive: true });
 	expect(await save()).toMatchObject({ error: { code: "unsupported-type" } });
 	expect(existsSync(host.zip)).toBe(false);
 });
 
 it("普通批次仍可导出再导入，重写 JSONL 与状态路径，保留子会话和项目自有数据库", async () => {
-	const session = ".tengen/sessions/a.conversation.jsonl";
-	await file(".tengen/meta.json", JSON.stringify({ type: "batch", items: [] }));
-	await file(".tengen/task-states.json", JSON.stringify({ a: { sessionPath: join(project, session) } }));
+	const session = ".pi-square/sessions/a.conversation.jsonl";
+	await file(".pi-square/meta.json", JSON.stringify({ type: "batch", items: [] }));
+	await file(".pi-square/task-states.json", JSON.stringify({ a: { sessionPath: join(project, session) } }));
 	await file(session, JSON.stringify({ recordType: "conversation.header", cwd: project }));
 	await file(`${session}.owner.lock`, "transient");
-	await file(".tengen/sessions/.subagents/a/child.jsonl", "child");
+	await file(".pi-square/sessions/.subagents/a/child.jsonl", "child");
 	await file("data/session.sqlite", "app data");
 	expect(await save()).toMatchObject({ saved: true });
 	const target = join(host.config.workspacePath, "sample");
@@ -131,10 +131,10 @@ it("普通批次仍可导出再导入，重写 JSONL 与状态路径，保留子
 	expect(host.allowed).toEqual([target]);
 	expect(host.config.projects).toEqual([{ path: target, name: "sample" }]);
 	expect(JSON.parse(await readFile(join(target, session), "utf8"))).toMatchObject({ cwd: target });
-	expect(JSON.parse(await readFile(join(target, ".tengen/task-states.json"), "utf8"))).toEqual({
+	expect(JSON.parse(await readFile(join(target, ".pi-square/task-states.json"), "utf8"))).toEqual({
 		a: { sessionPath: join(target, session) },
 	});
 	expect(existsSync(join(target, `${session}.owner.lock`))).toBe(false);
-	expect(await readFile(join(target, ".tengen/sessions/.subagents/a/child.jsonl"), "utf8")).toBe("child");
+	expect(await readFile(join(target, ".pi-square/sessions/.subagents/a/child.jsonl"), "utf8")).toBe("child");
 	expect(await readFile(join(target, "data/session.sqlite"), "utf8")).toBe("app data");
 });

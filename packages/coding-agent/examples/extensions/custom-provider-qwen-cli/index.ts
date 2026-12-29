@@ -5,12 +5,12 @@
  * Uses device code flow with PKCE for secure browser-based authentication.
  *
  * Usage:
- *   tengen -e ./packages/coding-agent/examples/extensions/custom-provider-qwen-cli
+ *   piSquare -e ./packages/coding-agent/examples/extensions/custom-provider-qwen-cli
  *   # Then /login qwen-cli, or set QWEN_CLI_API_KEY=...
  */
 
-import type { OAuthCredentials, OAuthLoginCallbacks } from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { OAuthCredentials, OAuthLoginCallbacks } from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 // =============================================================================
 // Constants

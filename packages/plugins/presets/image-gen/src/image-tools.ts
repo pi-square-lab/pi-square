@@ -10,8 +10,8 @@ import type {
 	PluginMediaInput,
 	PluginMediaProviderDescriptor,
 	PluginStoredBlobRef,
-} from "@tengen-agent/plugin-sdk";
-import { PluginMediaError } from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import { PluginMediaError } from "@pi-square-lab/plugin-sdk";
 import type { ImageRepository } from "./image-repository";
 import { EDIT_IMAGE_TOOL_DESCRIPTION, GENERATE_IMAGE_TOOL_DESCRIPTION } from "./tool-descriptions";
 
@@ -37,11 +37,11 @@ interface EditImageInput extends GenerateImageInput {
 const MAX_EDIT_REFERENCE_IMAGES = 16;
 
 const PREVIEW_CARD_TYPE = "image-gen:preview";
-const IMAGE_REFS_OPEN = "<tengen-images>";
-const IMAGE_REFS_CLOSE = "</tengen-images>";
+const IMAGE_REFS_OPEN = "<pi-square-images>";
+const IMAGE_REFS_CLOSE = "</pi-square-images>";
 const SCOPE_USE = ["im-claw", "conversation", "project", "cli"] as const;
 const HISTORY_TAB_ID = "history";
-const BUILTIN_TENGEN_PROVIDER_ID = "desktop-app:tengen";
+const BUILTIN_PI_SQUARE_PROVIDER_ID = "desktop-app:pi-square";
 const AUTO_PROVIDER_ID = "__auto__";
 
 const sizeSchema = {
@@ -182,9 +182,9 @@ function mediaFailure(error: PluginMediaError): Record<string, unknown> {
 	const message = ((): string => {
 		switch (error.code) {
 			case "quota-exhausted":
-				return "The user's Tengen subscription quota is used up, so no image can be produced right now. Tell the user their image quota is exhausted and when it resets, and do not retry.";
+				return "The user's pi-square subscription quota is used up, so no image can be produced right now. Tell the user their image quota is exhausted and when it resets, and do not retry.";
 			case "not-entitled":
-				return "The user's current Tengen plan does not include image generation. Tell the user to upgrade their subscription, and do not retry.";
+				return "The user's current pi-square plan does not include image generation. Tell the user to upgrade their subscription, and do not retry.";
 			case "provider-unavailable":
 			case "operation-unsupported":
 				return "No installed media provider can perform this image operation. Tell the user that image generation is unavailable, and do not retry.";
@@ -227,7 +227,7 @@ export function selectImageProvider(
 			retryable: false,
 		});
 	}
-	const provider = candidates.find((candidate) => candidate.id === BUILTIN_TENGEN_PROVIDER_ID) ?? candidates[0];
+	const provider = candidates.find((candidate) => candidate.id === BUILTIN_PI_SQUARE_PROVIDER_ID) ?? candidates[0];
 	if (!provider) {
 		throw new PluginMediaError({
 			code: "provider-unavailable",

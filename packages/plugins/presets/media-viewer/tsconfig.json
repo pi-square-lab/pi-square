@@ -14,8 +14,8 @@
 		"noEmit": true,
 		"types": ["react", "vite/client"],
 		"paths": {
-			"@tengen-agent/ui": ["../../../ui/src/index.ts"],
-			"@tengen-agent/ui/*": ["../../../ui/src/*"]
+			"@pi-square-lab/ui": ["../../../ui/src/index.ts"],
+			"@pi-square-lab/ui/*": ["../../../ui/src/*"]
 		}
 	},
 	"include": ["src/**/*.ts", "src/**/*.tsx"],

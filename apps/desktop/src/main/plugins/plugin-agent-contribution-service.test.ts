@@ -12,7 +12,7 @@ function plugin(overrides: Partial<InstalledPlugin> = {}): InstalledPlugin {
 		activeVersion: "1.0.0",
 		pluginApiVersion: "^2.0.0",
 		moduleFederation: { remoteName: "agent_contribution_test", expose: "./plugin" },
-		entryUrl: "tengen-plugin://demo/index.js",
+		entryUrl: "pi-square-plugin://demo/index.js",
 		styleUrls: [],
 		permissions: ["agent.hooks.register", "agent.hookHandler.execute", "agent.tools.register"],
 		grantedPermissions: ["agent.hooks.register", "agent.hookHandler.execute", "agent.tools.register"],
@@ -26,8 +26,8 @@ function plugin(overrides: Partial<InstalledPlugin> = {}): InstalledPlugin {
 		required: false,
 		installedAt: "2026-01-01T00:00:00.000Z",
 		updatedAt: "2026-01-01T00:00:00.000Z",
-		source: "archive",
-		trustLevel: "local",
+		source: "system",
+		trustLevel: "official",
 		rootPath: "C:/plugins/demo",
 		...overrides,
 	};
@@ -45,7 +45,7 @@ function createService(
 	} as unknown as DesktopPluginHookRegistry;
 	return new PluginAgentContributionService({
 		listPlugins: () => [installed],
-		isDevLinked: () => false,
+		verifyActivation: vi.fn(),
 		resolveFilePath: (_pluginId, relativePath) => relativePath,
 		logger: { debug: vi.fn(), warn: vi.fn() },
 		hooks,

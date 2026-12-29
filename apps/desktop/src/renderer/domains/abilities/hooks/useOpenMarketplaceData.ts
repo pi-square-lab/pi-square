@@ -37,7 +37,9 @@ export function useOpenMarketplaceData() {
 	const load = useCallback(
 		(force: boolean) =>
 			run(() =>
-				force ? window.tengen.abilities.refreshOpenMarketplaces() : window.tengen.abilities.listOpenMarketplaces(),
+				force
+					? window.piSquare.abilities.refreshOpenMarketplaces()
+					: window.piSquare.abilities.listOpenMarketplaces(),
 			),
 		[run],
 	);
@@ -45,8 +47,8 @@ export function useOpenMarketplaceData() {
 	const refreshSource = useCallback(
 		async (id: string): Promise<void> => {
 			await run(async () => {
-				await window.tengen.abilities.refreshMarketplaceSource(id);
-				return window.tengen.abilities.listOpenMarketplaces();
+				await window.piSquare.abilities.refreshMarketplaceSource(id);
+				return window.piSquare.abilities.listOpenMarketplaces();
 			});
 		},
 		[run],
@@ -55,10 +57,10 @@ export function useOpenMarketplaceData() {
 	const addSource = useCallback(
 		async (input: AddMarketplaceSourceInput): Promise<void> => {
 			await run(async () => {
-				const source = await window.tengen.abilities.addMarketplaceSource(input);
+				const source = await window.piSquare.abilities.addMarketplaceSource(input);
 				// A valid source remains configured when syncing fails, so the user can retry it.
-				await window.tengen.abilities.refreshMarketplaceSource(source.id);
-				return window.tengen.abilities.listOpenMarketplaces();
+				await window.piSquare.abilities.refreshMarketplaceSource(source.id);
+				return window.piSquare.abilities.listOpenMarketplaces();
 			});
 		},
 		[run],
@@ -67,10 +69,10 @@ export function useOpenMarketplaceData() {
 	const updateSource = useCallback(
 		async (id: string, input: UpdateMarketplaceSourceInput): Promise<void> => {
 			await run(async () => {
-				await window.tengen.abilities.updateMarketplaceSource(id, input);
+				await window.piSquare.abilities.updateMarketplaceSource(id, input);
 				if (input.ref !== undefined || input.enabled === true)
-					await window.tengen.abilities.refreshMarketplaceSource(id);
-				return window.tengen.abilities.listOpenMarketplaces();
+					await window.piSquare.abilities.refreshMarketplaceSource(id);
+				return window.piSquare.abilities.listOpenMarketplaces();
 			});
 		},
 		[run],
@@ -79,8 +81,8 @@ export function useOpenMarketplaceData() {
 	const removeSource = useCallback(
 		async (id: string): Promise<void> => {
 			await run(async () => {
-				await window.tengen.abilities.removeMarketplaceSource(id);
-				return window.tengen.abilities.listOpenMarketplaces();
+				await window.piSquare.abilities.removeMarketplaceSource(id);
+				return window.piSquare.abilities.listOpenMarketplaces();
 			});
 		},
 		[run],
@@ -89,8 +91,8 @@ export function useOpenMarketplaceData() {
 	const clearCredential = useCallback(
 		async (id: string): Promise<void> => {
 			await run(async () => {
-				await window.tengen.abilities.clearMarketplaceSourceCredential(id);
-				return window.tengen.abilities.listOpenMarketplaces();
+				await window.piSquare.abilities.clearMarketplaceSourceCredential(id);
+				return window.piSquare.abilities.listOpenMarketplaces();
 			});
 		},
 		[run],
@@ -98,7 +100,7 @@ export function useOpenMarketplaceData() {
 
 	useEffect(() => {
 		mounted.current = true;
-		const unsubscribe = window.tengen.abilities.onOpenMarketplacesUpdated(() => {
+		const unsubscribe = window.piSquare.abilities.onOpenMarketplacesUpdated(() => {
 			if (active.current > 0) pendingUpdate.current = true;
 			else void load(false).catch(() => undefined);
 		});

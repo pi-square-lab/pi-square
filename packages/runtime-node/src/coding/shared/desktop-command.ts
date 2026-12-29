@@ -6,4 +6,4 @@ export {
 	type DesktopCommandLocation,
 	type DesktopCommandPort,
 	type DesktopCommandResult,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";

@@ -1,4 +1,4 @@
-import { DefaultSidebar as ThemeDefaultSidebar } from "@tengen-agent/theme-ui/sidebar/DefaultSidebar";
+import { DefaultSidebar as ThemeDefaultSidebar } from "@pi-square-lab/theme-ui/sidebar/DefaultSidebar";
 import { useTranslation } from "react-i18next";
 import type { SidebarModel, SidebarProps } from "./types";
 import { SidebarBottomBar } from "./SidebarBottomBar";

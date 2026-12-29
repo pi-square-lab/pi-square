@@ -7,10 +7,10 @@ import {
 	type CapabilityAccessAuditEvent,
 	CapabilityAccessController,
 	CapabilityHub,
-} from "@tengen/capability-runtime";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
-import { CAPABILITY_ERROR_CODES, CapabilityError } from "@tengen-agent/capability-sdk";
-import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@tengen-agent/capability-sdk/foundation";
+} from "@pi-square/capability-runtime";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
+import { CAPABILITY_ERROR_CODES, CapabilityError } from "@pi-square-lab/capability-sdk";
+import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@pi-square-lab/capability-sdk/foundation";
 import { isPathInsideRoot } from "../../../sandbox/sandbox-permissions.js";
 import type { NodeWorkspacePathAccess } from "../../../sandbox/workspace-path-access.js";
 import { resolveReadPath } from "../../shared/path-resolution.js";
@@ -29,8 +29,8 @@ import { ReadWindow, type TextRange, type TextWindow } from "./read-window.js";
 
 const binary = FOUNDATION_FILESYSTEM_CAPABILITIES.READ_BINARY_FILE;
 const write = FOUNDATION_FILESYSTEM_CAPABILITIES.WRITE_FILE;
-const writeAudit = channel("tengen.runtime-node.file-write");
-const audit = channel("tengen.runtime-node.file-read");
+const writeAudit = channel("pi-square.runtime-node.file-write");
+const audit = channel("pi-square.runtime-node.file-read");
 const boundPath = "session-file-target";
 type Revalidate = () => boolean | Promise<boolean>;
 type Source = Required<Pick<ReadToolOptions, "readSource" | "resolveSourcePath" | "readSignal" | "processRead">>;

@@ -5,7 +5,7 @@
  * When forking, offers to restore code to that point in history.
  */
 
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	const checkpoints = new Map<string, string>();

@@ -12,13 +12,12 @@ import {
 	unpackedDirectory,
 	writeInnoVerificationManifest,
 } from "./build-inno-installer.mjs";
-import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
 import { verifyWindowsExecutableBranding } from "./windows-executable-branding.mjs";
 import {
 	OVERLAY_FORMAT_VERSION,
 	OVERLAY_HEADER_SIZE,
 	OVERLAY_MAGIC,
-	TENGEN_WINDOWS_APP_ID,
+	PI_SQUARE_WINDOWS_APP_ID,
 	brandInstallerExecutable,
 	buildWindowsInstallerShell,
 	encodeOverlayHeader,
@@ -26,36 +25,29 @@ import {
 } from "./windows-installer-shell.mjs";
 import { windowsSupplementalArtifactNames } from "./windows-packaging-contract.mjs";
 
-test("refuses to build an installer whose packed version lost the updater config", async () => {
-	const sourceDir = await mkdtemp(join(tmpdir(), "tengen-inno-test-"));
+test("refuses to build an installer whose packed version contains an unauthorized updater config", async () => {
+	const sourceDir = await mkdtemp(join(tmpdir(), "pi-square-inno-test-"));
 	const version = "0.5.42";
 	const resourcesDir = join(sourceDir, "versions", version, "resources");
 	await mkdir(resourcesDir, { recursive: true });
 
 	try {
-		const publishConfig = resolveUpdatePublishConfig({
-			TENGEN_UPDATE_PROVIDER: "generic",
-			TENGEN_UPDATE_URL: "https://releases.tengen.dev/desktop/test",
-		});
-		assert.ok(publishConfig);
-		assert.throws(
-			() => assertAppUpdateConfig(sourceDir, version, publishConfig),
-			/updater config missing from the packed version/,
-		);
+		assert.doesNotThrow(() => assertAppUpdateConfig(sourceDir, version, null));
+		assert.throws(() => assertAppUpdateConfig(sourceDir, version, { provider: "generic" }), /not authorized/);
 		await writeFile(join(resourcesDir, "app-update.yml"), "provider: generic\n", "utf8");
-		assert.doesNotThrow(() => assertAppUpdateConfig(sourceDir, version, publishConfig));
+		assert.throws(() => assertAppUpdateConfig(sourceDir, version, null), /not authorized/);
 	} finally {
 		await rm(sourceDir, { recursive: true, force: true });
 	}
 });
 
 test("writes a stable versioned file manifest for pre-publish verification", async () => {
-	const sourceDir = await mkdtemp(join(tmpdir(), "tengen-inno-test-"));
+	const sourceDir = await mkdtemp(join(tmpdir(), "pi-square-inno-test-"));
 	const manifestPath = join(sourceDir, "installer.files.json");
 	const versionDir = join(sourceDir, "version");
 	await mkdir(join(versionDir, "resources"), { recursive: true });
 	await Promise.all([
-		writeFile(join(versionDir, "Tengen.exe"), "exe"),
+		writeFile(join(versionDir, "pi-square.exe"), "exe"),
 		writeFile(join(versionDir, "resources", "app.asar"), "asar"),
 	]);
 
@@ -64,8 +56,8 @@ test("writes a stable versioned file manifest for pre-publish verification", asy
 		assert.deepEqual(JSON.parse(await readFile(manifestPath, "utf8")), {
 			version: "1.2.3",
 			files: [
+				{ path: "pi-square.exe", size: 3 },
 				{ path: "resources/app.asar", size: 4 },
-				{ path: "Tengen.exe", size: 3 },
 			],
 		});
 	} finally {
@@ -80,10 +72,10 @@ test("maps each Windows architecture to the electron-builder unpacked directory"
 });
 
 test("names supplemental Windows packages per architecture", () => {
-	assert.deepEqual(windowsSupplementalArtifactNames("1.2.3"), ["Tengen-1.2.3-win-x64.msi", "Tengen-1.2.3-win-x64.zip"]);
+	assert.deepEqual(windowsSupplementalArtifactNames("1.2.3"), ["pi-square-1.2.3-win-x64.msi", "pi-square-1.2.3-win-x64.zip"]);
 	assert.deepEqual(windowsSupplementalArtifactNames("1.2.3", "arm64"), [
-		"Tengen-1.2.3-win-arm64.msi",
-		"Tengen-1.2.3-win-arm64.zip",
+		"pi-square-1.2.3-win-arm64.msi",
+		"pi-square-1.2.3-win-arm64.zip",
 	]);
 });
 
@@ -91,24 +83,28 @@ test("records the built Windows platform tag in latest.yml metadata", () => {
 	const metadata = buildWindowsUpdateMetadata({
 		version: "1.2.3",
 		arch: "x64",
-		fileName: "Tengen-1.2.3-win-x64.exe",
+		fileName: "pi-square-1.2.3-win-x64.exe",
 		sha512: "abc",
 		size: 123,
 		releaseDate: "2026-12-07T00:00:00.000Z",
 	});
 	assert.deepEqual(metadata.platforms, ["win32-x64"]);
-	assert.equal(metadata.path, "Tengen-1.2.3-win-x64.exe");
-	assert.deepEqual(metadata.files, [{ url: "Tengen-1.2.3-win-x64.exe", sha512: "abc", size: 123 }]);
+	assert.equal(metadata.path, "pi-square-1.2.3-win-x64.exe");
+	assert.deepEqual(metadata.files, [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "abc", size: 123 }]);
 });
 
-test("disables Inno Setup RedirectionGuard for per-user installs so child Scoop junctions stay usable", async () => {
+test("requires a fresh per-user QA target and rejects reparse points before writing", async () => {
 	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
 	assert.match(installerScript, /^PrivilegesRequired=lowest\r?$/m);
-	assert.match(installerScript, /^RedirectionGuard=no\r?$/m);
-	assert.match(installerScript, /^DisableDirPage=auto\r?$/m);
+	assert.match(installerScript, /^RedirectionGuard=yes\r?$/m);
+	assert.match(installerScript, /^CloseApplications=no\r?$/m);
+	assert.match(installerScript, /function PrepareToInstall[\s\S]*IsFreshTarget\(ExpandConstant\('\{app\}'\)\)/);
+	assert.match(installerScript, /FILE_ATTRIBUTE_REPARSE_POINT/);
+	assert.match(installerScript, /CompareText\(Target, ExpandConstant\('\{localappdata\}\\Programs\\pi-square'\)\)/);
+	assert.match(installerScript, /^DisableDirPage=yes\r?$/m);
 });
 
-test("uses a Tengen-exclusive Inno AppId synced across installer.iss, Go shell, and packager", async () => {
+test("uses a pi-square-exclusive Inno AppId synced across installer.iss, Go shell, and packager", async () => {
 	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
 	const goVersionFile = await readFile(
 		join(import.meta.dirname, "..", "native", "windows-installer", "version.go"),
@@ -121,42 +117,34 @@ test("uses a Tengen-exclusive Inno AppId synced across installer.iss, Go shell, 
 
 	// Inno Setup escapes the leading '{' as '{{'.
 	assert.ok(
-		installerScript.includes(`AppId={${TENGEN_WINDOWS_APP_ID}`),
-		`installer.iss AppId must match ${TENGEN_WINDOWS_APP_ID}`,
+		installerScript.includes(`AppId={${PI_SQUARE_WINDOWS_APP_ID}`),
+		`installer.iss AppId must match ${PI_SQUARE_WINDOWS_APP_ID}`,
 	);
 	assert.ok(
-		goVersionFile.includes(`appID      = "${TENGEN_WINDOWS_APP_ID}"`) ||
-			goVersionFile.includes(`appID = "${TENGEN_WINDOWS_APP_ID}"`),
-		`version.go appID must match ${TENGEN_WINDOWS_APP_ID}`,
+		goVersionFile.includes(`qaAppID = "${PI_SQUARE_WINDOWS_APP_ID}"`) && /\bappID\s*=\s*qaAppID\b/.test(goVersionFile),
+		`version.go appID must match ${PI_SQUARE_WINDOWS_APP_ID}`,
 	);
 });
 
-test("installer.iss supports WebView2 shell outer-EXE cache seeding and progress reporting", async () => {
+test("QA installer never writes bootstrap pointers, migrates or seeds an update store", async () => {
 	const installerScript = await readFile(join(import.meta.dirname, "..", "build", "installer.iss"), "utf8");
-	assert.match(installerScript, /\{param:TENGENOUTEREXE\|\}/);
-	assert.match(installerScript, /\{param:TENGENPROGRESS\}/);
-	// CurInstallProgressChanged must not reject non-background installs when /TENGENPROGRESS is passed.
-	const progressFn = installerScript.slice(
-		installerScript.indexOf("procedure CurInstallProgressChanged"),
-		installerScript.indexOf("procedure CurStepChanged"),
-	);
-	assert.doesNotMatch(progressFn, /if not IsBackgroundUpdate\(\) then/);
+	assert.doesNotMatch(installerScript, /home-pointer|SeedUpdaterDifferentialCache|GetUpdateVersionDirectory|UninstallDelete/i);
+	assert.match(installerScript, /UsePreviousAppDir=no/);
+	assert.doesNotMatch(installerScript, /3C18E870-2D54-4C2B-A7A6-3E4BD15F37EB/i);
 });
 
-test("keeps the WebView2 installer UI icon in sync with build/icon.png", async () => {
-	const [buildIcon, installerIcon] = await Promise.all([
-		readFile(join(import.meta.dirname, "..", "build", "icon.png")),
-		readFile(join(import.meta.dirname, "..", "native", "windows-installer", "ui", "icon.png")),
-	]);
-	assert.ok(buildIcon.equals(installerIcon), "native/windows-installer/ui/icon.png must match build/icon.png");
+test("does not ship the legacy WebView2 installer or its dependencies", async () => {
+	const dir = join(import.meta.dirname, "..", "native", "windows-installer");
+	assert.doesNotMatch(await readFile(join(dir, "go.mod"), "utf8"), /webview/i);
+	await assert.rejects(readFile(join(dir, "ui", "index.html")), { code: "ENOENT" });
 });
 
 test("brands a Windows installer shell executable and packs a verified PE overlay", async () => {
-	const workDir = await mkdtemp(join(tmpdir(), "tengen-shell-pack-test-"));
+	const workDir = await mkdtemp(join(tmpdir(), "pi-square-shell-pack-test-"));
 	try {
 		const stubPath = join(workDir, "stub.exe");
 		const payloadPath = join(workDir, "inner-inno.exe");
-		const outputPath = join(workDir, "Tengen-0.1.1-win-x64.exe");
+		const outputPath = join(workDir, "pi-square-0.1.1-win-x64.exe");
 
 		const emptyExe = NtExecutable.createEmpty(false, false);
 		await writeFile(stubPath, Buffer.from(emptyExe.generate()));
@@ -199,12 +187,12 @@ test("brands a Windows installer shell executable and packs a verified PE overla
 });
 
 test(
-	"compiled Go WebView2 shell preserves branding, extracts overlay payload, and forwards silent/update args",
+	"QA shell preserves branding, extracts synthetic overlay and refuses update args",
 	{ skip: process.platform !== "win32" },
 	async () => {
 		const arch = process.arch === "arm64" ? "arm64" : "x64";
 		const goArch = arch === "arm64" ? "arm64" : "amd64";
-		const workDir = await mkdtemp(join(tmpdir(), "tengen-shell-e2e-"));
+		const workDir = await mkdtemp(join(tmpdir(), "pi-square-shell-e2e-"));
 		try {
 			const payloadSrcDir = join(workDir, "payload-src");
 			await mkdir(payloadSrcDir, { recursive: true });
@@ -220,15 +208,9 @@ test(
 					"import (",
 					'	"encoding/json"',
 					'	"os"',
-					'	"strings"',
 					")",
 					"func main() {",
-					"	var outPath string",
-					"	for _, arg := range os.Args[1:] {",
-					'		if strings.HasPrefix(arg, "/OUT=") {',
-					'			outPath = strings.TrimPrefix(arg, "/OUT=")',
-					"		}",
-					"	}",
+					'	outPath := os.Getenv("PI_SQUARE_QA_RESULT")',
 					'	if outPath == "" { os.Exit(2) }',
 					"	data, err := json.Marshal(os.Args[1:])",
 					"	if err != nil { os.Exit(3) }",
@@ -247,7 +229,7 @@ test(
 			});
 
 			const stubPath = join(workDir, "shell-stub.exe");
-			const packedPath = join(workDir, `Tengen-0.1.1-win-${arch}.exe`);
+			const packedPath = join(workDir, `pi-square-0.1.1-win-${arch}.exe`);
 			buildWindowsInstallerShell({ arch, version: "0.1.1", outputPath: stubPath });
 			await brandInstallerExecutable({ executablePath: stubPath, version: "0.1.1", arch });
 			await verifyWindowsExecutableBranding(stubPath);
@@ -257,26 +239,13 @@ test(
 				outputPath: packedPath,
 			});
 
-			// 1. Silent manual install injects /TENGENOUTEREXE pointing to the outer EXE.
 			const silentOut = join(workDir, "silent-args.json");
-			execFileSync(packedPath, ["/VERYSILENT", `/DIR=${join(workDir, "installed")}`, `/OUT=${silentOut}`], {
-				windowsHide: true,
-			});
-			const silentArgs = JSON.parse(await readFile(silentOut, "utf8"));
-			assert.deepEqual(silentArgs, [
-				"/VERYSILENT",
-				`/DIR=${join(workDir, "installed")}`,
-				`/OUT=${silentOut}`,
-				`/TENGENOUTEREXE=${packedPath}`,
-			]);
-
-			// 2. Background update passes arguments through verbatim without /TENGENOUTEREXE.
-			const bgOut = join(workDir, "bg-args.json");
-			execFileSync(packedPath, ["/VERYSILENT", "/TENGENUPDATE=true", `/OUT=${bgOut}`], {
-				windowsHide: true,
-			});
-			const bgArgs = JSON.parse(await readFile(bgOut, "utf8"));
-			assert.deepEqual(bgArgs, ["/VERYSILENT", "/TENGENUPDATE=true", `/OUT=${bgOut}`]);
+			const options = { windowsHide: true, env: { ...process.env, PI_SQUARE_QA_RESULT: silentOut } };
+			execFileSync(packedPath, ["/VERYSILENT"], options);
+			assert.deepEqual(JSON.parse(await readFile(silentOut, "utf8")), ["/VERYSILENT"]);
+			for (const arg of ["/PI_SQUARE_UPDATE=true", "/TENGENUPDATE=true", "/DIR=invalid", "/LOADINF=invalid", "/OUT=invalid"]) {
+				assert.throws(() => execFileSync(packedPath, ["/VERYSILENT", arg], options), { status: 2 });
+			}
 		} finally {
 			await rm(workDir, { recursive: true, force: true });
 		}

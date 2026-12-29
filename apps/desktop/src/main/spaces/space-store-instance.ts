@@ -1,8 +1,8 @@
 import { type Stats, unwatchFile, watchFile } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteFileAsync } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteFileAsync } from "@pi-square/toolkit/atomic-write";
 import { BrowserWindow } from "electron";
 import { SPACES_CHANNELS, type SpaceStoreSnapshot } from "../../shared/spaces-ipc.js";
 import { getAppLogger } from "../logger.js";
@@ -13,7 +13,7 @@ const log = getAppLogger("spaces");
 const POLL_INTERVAL_MS = 2_000;
 
 export function getSpaceStorePath(): string {
-	return resolve(getTengenHomePath(), "spaces.v1.json");
+	return resolve(getPiSquareHomePath(), "spaces.v1.json");
 }
 
 function isMissingFile(error: unknown): boolean {
@@ -52,9 +52,9 @@ export function getSpaceStore(): SpaceStore {
 }
 
 /**
- * 发现其他进程（共用 `~/.tengen` 的另一个安装）对文件的改写。
+ * 发现其他进程（共用 `~/.pi-square` 的另一个安装）对文件的改写。
  *
- * 用 stat 轮询而不是 `fs.watch`：`fs.watch` 只能监听整个 `~/.tengen` 目录（原子写会换掉文件），
+ * 用 stat 轮询而不是 `fs.watch`：`fs.watch` 只能监听整个 `~/.pi-square` 目录（原子写会换掉文件），
  * 那里会话与日志持续高频写入，在 Electron 主进程里触发过 FSEvents 段错误导致启动闪退。
  * 轮询只看这一个文件的 mtime/大小，文件尚不存在也能工作；`persistent: false` 不阻止退出。
  */

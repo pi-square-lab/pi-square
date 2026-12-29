@@ -1,19 +1,14 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import type {
 	AddMarketplaceSourceInput,
 	MarketplaceSource,
 	UpdateMarketplaceSourceInput,
 } from "../../../preload/api-types/abilities.js";
 import { reconcileMarketplaceSources } from "./marketplace-source-policy.js";
-import {
-	DEFAULT_MARKETPLACE_SOURCE_ID,
-	OFFICIAL_MARKETPLACE_NAME,
-	OFFICIAL_MARKETPLACE_REF,
-	OFFICIAL_MARKETPLACE_REPOSITORY,
-} from "./official-marketplace-source.js";
+import { DEFAULT_MARKETPLACE_SOURCE_ID } from "./official-marketplace-source.js";
 
 const SOURCE_FILE_VERSION = 1;
 const SOURCE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,95}$/;
@@ -128,20 +123,21 @@ function parseSource(value: unknown): MarketplaceSource | null {
 }
 
 function createDefaultSources(now: Date): MarketplaceSource[] {
-	const configuredRepository = process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY?.trim();
-	// 发行方可用 fork 仓库替换官方源；未配置时始终注册 Tengen 官方源。
-	const normalizedRepository = normalizeGitHubRepository(configuredRepository || OFFICIAL_MARKETPLACE_REPOSITORY);
-	const defaultRef = normalizedRepository === OFFICIAL_MARKETPLACE_REPOSITORY ? OFFICIAL_MARKETPLACE_REF : "main";
-	const ref = validateRef(process.env.TENGEN_OPEN_MARKETPLACE_REF, defaultRef);
+	const configuredRepository = process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY?.trim();
+	// 分离版尚未核准官方源，不能从组织名推测下载地址。
+	if (!configuredRepository) return [];
+	const normalizedRepository = normalizeGitHubRepository(configuredRepository);
+	const ref = validateRef(process.env.PI_SQUARE_OPEN_MARKETPLACE_REF);
 	const timestamp = now.toISOString();
 	return [
 		{
 			id: DEFAULT_MARKETPLACE_SOURCE_ID,
-			name: configuredRepository ? repositoryName(normalizedRepository) : OFFICIAL_MARKETPLACE_NAME,
+			name: repositoryName(normalizedRepository),
 			type: "github",
 			repository: normalizedRepository,
 			archiveUrl:
-				process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || marketplaceArchiveUrl(normalizedRepository, ref),
+				process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() ||
+				marketplaceArchiveUrl(normalizedRepository, ref),
 			ref,
 			enabled: true,
 			builtin: true,
@@ -159,7 +155,7 @@ export class MarketplaceSourceStore {
 	private readonly defaultSources: MarketplaceSource[];
 
 	constructor(options: MarketplaceSourceStoreOptions = {}) {
-		this.filePath = options.filePath ?? join(getTengenHomePath(), "open-marketplaces", "sources.json");
+		this.filePath = options.filePath ?? join(getPiSquareHomePath(), "open-marketplaces", "sources.json");
 		this.now = options.now ?? (() => new Date());
 		this.defaultSources = options.defaultSources ?? createDefaultSources(this.now());
 	}
@@ -172,7 +168,14 @@ export class MarketplaceSourceStore {
 			this.now,
 		);
 		if (!file || result.changed) this.writeFile(result.sources);
-		return result.sources;
+		// 磁盘上的 builtin 标签本身不能授予远端来源信任。
+		return result.sources.filter(
+			(source) =>
+				!source.builtin ||
+				this.defaultSources.some(
+					(item) => item.builtin && item.id === source.id && item.repository === source.repository,
+				),
+		);
 	}
 
 	add(input: AddMarketplaceSourceInput): MarketplaceSource {
@@ -255,6 +258,9 @@ export class MarketplaceSourceStore {
 
 	private writeFile(sources: MarketplaceSource[]): void {
 		mkdirSync(dirname(this.filePath), { recursive: true });
-		atomicWriteJSON(this.filePath, { version: SOURCE_FILE_VERSION, sources });
+		const inactive =
+			this.readFile()?.sources.filter((item) => item.builtin && !sources.some((source) => source.id === item.id)) ??
+			[];
+		atomicWriteJSON(this.filePath, { version: SOURCE_FILE_VERSION, sources: [...sources, ...inactive] });
 	}
 }

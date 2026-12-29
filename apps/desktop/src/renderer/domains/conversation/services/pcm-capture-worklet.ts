@@ -30,4 +30,4 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
 	}
 }
 
-registerProcessor("tengen-pcm-capture", PcmCaptureProcessor);
+registerProcessor("pi-square-pcm-capture", PcmCaptureProcessor);

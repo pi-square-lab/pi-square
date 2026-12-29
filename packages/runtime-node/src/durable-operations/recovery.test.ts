@@ -268,7 +268,7 @@ it("关闭连接不等待悬挂查询，先释放原库，再来的异常不能�
 	const { open } = isolated();
 	const diagnostics: unknown[] = [];
 	const log = (record: unknown) => diagnostics.push(record);
-	const audit = channel("tengen.runtime-node.operation");
+	const audit = channel("pi-square.runtime-node.operation");
 	audit.subscribe(log);
 	onTestFinished(() => {
 		audit.unsubscribe(log);

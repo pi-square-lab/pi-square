@@ -3,7 +3,7 @@ import type {
 	AgentExperimentalSettingsUpdate,
 	ImageGenerationSettings,
 	ImageGenerationSettingsUpdate,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import {
 	type DesktopConfig,
 	type DesktopConfigUpdater,
@@ -21,7 +21,7 @@ export interface AgentSettingsServiceOptions {
 function normalizeAgentExperimentalSettings(value: unknown): AgentExperimentalSettings {
 	const settings = normalizeExperimental(value);
 	return {
-		tengenCli: settings.tengenCli ?? true,
+		piSquareCli: settings.piSquareCli ?? true,
 		promptPrediction: settings.promptPrediction ?? false,
 		agentSkills: settings.agentSkills ?? true,
 	};

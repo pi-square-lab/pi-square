@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { extractSearchMessages, matchSearchMessage, normalizeSearchText } from "./session-search-text.js";
 

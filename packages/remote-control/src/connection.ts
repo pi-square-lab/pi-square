@@ -5,6 +5,7 @@ import {
 	deriveSessionKeys,
 	generateIdentityKeyPair,
 	openFrame,
+	REMOTE_SESSION_DOMAIN,
 	type RemoteSessionKeys,
 	sealFrame,
 	toBase64Url,
@@ -44,7 +45,6 @@ interface PendingRequest {
 	readonly timeout: ReturnType<typeof setTimeout>;
 }
 
-const SEALED_ASSOCIATED_DATA = `tengen-remote-v${REMOTE_PROTOCOL_VERSION}`;
 const EARLY_SEALED_LIMIT = 32;
 
 /**
@@ -464,7 +464,7 @@ export class RemoteConnection {
 		if (!this.keys) return;
 		let inner: RemoteSessionFrame;
 		try {
-			inner = openFrame(this.keys.receiveKey, sealed, SEALED_ASSOCIATED_DATA);
+			inner = openFrame(this.keys.receiveKey, sealed, REMOTE_SESSION_DOMAIN);
 		} catch (error) {
 			this.protocolViolation(error instanceof Error ? error.message : "sealed frame rejected");
 			return;
@@ -595,7 +595,7 @@ export class RemoteConnection {
 	private async sendSealed(frame: RemoteSessionFrame): Promise<void> {
 		if (!this.keys) throw new Error("remote connection has no session keys");
 		await this.transport.send(
-			sealFrame(this.keys.sendKey, frame, SEALED_ASSOCIATED_DATA, { randomBytes: this.randomBytes }),
+			sealFrame(this.keys.sendKey, frame, REMOTE_SESSION_DOMAIN, { randomBytes: this.randomBytes }),
 		);
 	}
 

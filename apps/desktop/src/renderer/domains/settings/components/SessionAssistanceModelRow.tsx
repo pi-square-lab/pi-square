@@ -1,5 +1,5 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { SettingRow } from "@tengen-agent/theme-ui/settings";
+import { SettingRow } from "@pi-square-lab/theme-ui/settings";
 import type { SessionAssistanceSettingsModel, SessionAssistanceTask } from "./useSessionAssistanceSettingsModel";
 
 export interface SessionAssistanceModelRowProps {

@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/remote-control",
+	"name": "@pi-square/remote-control",
 	"version": "0.1.0",
-	"description": "Platform-neutral remote control protocol and test transport for Tengen",
+	"description": "Platform-neutral remote control protocol and test transport for pi-square",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",

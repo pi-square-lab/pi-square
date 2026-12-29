@@ -91,5 +91,5 @@ const api: DesktopApi = {
 	...hostGate.api,
 };
 
-contextBridge.exposeInMainWorld("tengen", api);
+contextBridge.exposeInMainWorld("piSquare", api);
 observeCanaryKnowledge(rawApi.knowledge);

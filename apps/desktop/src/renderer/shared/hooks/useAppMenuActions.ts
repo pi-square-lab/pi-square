@@ -12,7 +12,7 @@ export function useAppMenuActions(): void {
 	const { triggerUpdateCheck } = useTriggerUpdateCheck();
 
 	useEffect(() => {
-		const unsubscribe = window.tengen?.appLifecycle?.onMenuAction?.((action) => {
+		const unsubscribe = window.piSquare?.appLifecycle?.onMenuAction?.((action) => {
 			if (action === "about") {
 				setAboutDialogOpen(true);
 				return;

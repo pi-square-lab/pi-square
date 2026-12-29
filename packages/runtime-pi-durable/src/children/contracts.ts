@@ -9,7 +9,7 @@ import {
 	type Tx,
 } from "@earendil-works/pi-durable";
 import { arr, compile, int, obj, oneOf, opt, type Static, str, union } from "@earendil-works/pi-schema";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { ManualChildBinding } from "./manual.js";
 
 export const taskName = "pi-square.child";

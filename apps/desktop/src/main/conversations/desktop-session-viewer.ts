@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import type { SessionViewerSnapshot } from "../../shared/history-window.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { onConversationListChanged } from "./conversation-list-events.js";
 import type { DesktopConversationService } from "./desktop-conversation-service.js";
 import type { HistoryPreview } from "./history-preview.js";
-import type { SessionHistoryViewer } from "./session-history-viewer.js";
 import { viewerRefresh } from "./viewer-refresh.js";
 
 type Runtime = Pick<RuntimeHost, "getSessionPath" | "onRunningChanged" | "subscribe"> &
@@ -15,11 +14,11 @@ type Runtime = Pick<RuntimeHost, "getSessionPath" | "onRunningChanged" | "subscr
 			"resolveManagedSession" | "managedHistorySignal" | "readManagedPreview" | "readDesktopHistory"
 		>
 	>;
-type Access = Pick<DesktopConversationService, "resolveSessionAccess" | "onTeamClaim" | "isUserSession"> &
+type Access = Pick<DesktopConversationService, "resolveSessionAccess" | "onTeamClaim"> &
 	Partial<Pick<DesktopConversationService, "readOnlyRecordsFor">>;
 type Send = (id: string, snapshot: SessionViewerSnapshot) => void;
 
-/** 文件读取器只接收 JSONL。受管查询不能通过订阅恢复会话或创建写者。 */
+/** 只读查看不恢复会话、不创建写者，也不读取路径指向的文件。 */
 export class DesktopSessionViewer {
 	private readonly subscriptions = new Map<string, () => void>();
 	private generation = 0;
@@ -27,22 +26,18 @@ export class DesktopSessionViewer {
 	constructor(
 		private readonly runtime: Runtime,
 		private readonly conversations: Access,
-		private readonly files: SessionHistoryViewer,
 		private readonly onError: (error: unknown) => void,
 	) {}
 
 	private async bind(path: string) {
 		const generation = this.generation;
-		const file = path.toLowerCase().endsWith(".jsonl");
+		if (path.toLowerCase().endsWith(".jsonl")) throw new Error("Unverified viewer identity");
 		const records = this.conversations.readOnlyRecordsFor?.(path);
-		const row = file
-			? undefined
-			: records
-				? await records.lookup(path)
-				: await this.runtime.resolveManagedSession?.(path);
-		if (!file && (!row?.id || !row.agentId || row.path !== path)) throw new Error("Unverified viewer identity");
-		const id = row?.id;
-		const lease = records?.signal ?? (id ? this.runtime.managedHistorySignal?.(id) : undefined);
+		const row = records ? await records.lookup(path) : await this.runtime.resolveManagedSession?.(path);
+		if (!row?.id || !row.agentId || row.path !== path) throw new Error("Unverified viewer identity");
+		const id = row.id;
+		const lease = records?.signal ?? this.runtime.managedHistorySignal?.(id);
+		if (!lease) throw new Error("Missing viewer lease");
 		let retired = false;
 		let invalidate: (() => void) | undefined;
 		const unclaim = this.conversations.onTeamClaim(path, () => {
@@ -59,9 +54,7 @@ export class DesktopSessionViewer {
 		};
 		const authorize = async () => {
 			check();
-			const allowed = row
-				? (await this.conversations.resolveSessionAccess(row.cwd, path, id))?.readHistory
-				: await this.conversations.isUserSession(path);
+			const allowed = (await this.conversations.resolveSessionAccess(row.cwd, path, id))?.readHistory;
 			check();
 			if (!allowed) throw new Error("Session history unavailable");
 		};
@@ -78,13 +71,11 @@ export class DesktopSessionViewer {
 		try {
 			await owner.authorize();
 			owner.check();
-			const snapshot = owner.id
-				? {
-						history: owner.records
-							? await owner.records.read(path, owner.id, preview)
-							: await this.managedHistory(path, preview),
-					}
-				: await this.files.open(path, preview ? "preview" : undefined);
+			const snapshot = {
+				history: owner.records
+					? await owner.records.read(path, owner.id, preview)
+					: await this.managedHistory(path, preview),
+			};
 			await owner.authorize();
 			owner.check();
 			return snapshot;
@@ -106,7 +97,6 @@ export class DesktopSessionViewer {
 		// 先占预览代次再查权；慢请求不能抢占之后发起的预览。
 		return preview.openSession(
 			{ readManagedPreview: async (source) => (await this.read(source, true)).history },
-			{ open: (source) => this.read(source, true) },
 			path,
 		);
 	}
@@ -132,7 +122,7 @@ export class DesktopSessionViewer {
 			await owner.authorize();
 			owner.check();
 			// 独立任务记录只读，订阅仅负责撤权清屏，不跟随同名窗口会话。
-			if (owner.id && !owner.records) {
+			if (!owner.records) {
 				stop = this.follow(
 					path,
 					owner.id,
@@ -143,12 +133,6 @@ export class DesktopSessionViewer {
 					},
 					retire,
 				);
-			} else if (!owner.id) {
-				const key = this.files.subscribe(path, (_, snapshot) => {
-					if (snapshot.unavailable) return retire();
-					send(id, snapshot);
-				});
-				stop = () => this.files.unsubscribe(key);
 			}
 			owner.observe(retire);
 			this.subscriptions.set(id, close);
@@ -229,6 +213,5 @@ export class DesktopSessionViewer {
 	reset() {
 		this.generation++;
 		for (const id of this.subscriptions.keys()) this.unsubscribe(id);
-		this.files.reset();
 	}
 }

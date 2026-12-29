@@ -70,7 +70,7 @@ export function useBatchProjectDialogModel({
 	useEffect(() => {
 		if (!open || !config) return;
 		const allModelKeys = flattenModelKeys(config);
-		const currentSelected = localStorage.getItem("tengen-selected-model") ?? undefined;
+		const currentSelected = localStorage.getItem("pi-square-selected-model") ?? undefined;
 		const fallback = project?.modelKey ?? currentSelected ?? config.defaultModel;
 		setData((current) => {
 			if (current.modelKey && allModelKeys.includes(current.modelKey)) return current;

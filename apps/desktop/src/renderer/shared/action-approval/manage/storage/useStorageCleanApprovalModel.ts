@@ -1,6 +1,6 @@
+import type { StorageCleanListItemView } from "@pi-square-lab/theme-ui/action-approval";
+import { formatFileSize } from "@pi-square-lab/theme-ui/knowledge";
 import type { StorageScan } from "@preload/api";
-import type { StorageCleanListItemView } from "@tengen-agent/theme-ui/action-approval";
-import { formatFileSize } from "@tengen-agent/theme-ui/knowledge";
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import type { ActiveActionApproval } from "../../useActionApproval";
@@ -25,7 +25,7 @@ export function useStorageCleanApprovalModel(approval: ActiveActionApproval, t: 
 
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.storage
+		void window.piSquare.storage
 			.getLastScan()
 			.catch(() => null)
 			.then((value) => {

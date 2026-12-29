@@ -1,3 +1,5 @@
+import type { AgentTeamDocument, SendTeamMessageInput, TeamDefinition } from "@pi-square/agent-team";
+import type { PromptAttachmentRef, SessionExecutionMode } from "@pi-square/runtime-core";
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import { useLocalizedAgentTeamDocument } from "@shared/agent-teams/agent-team-localization";
 import { agentDisplayName } from "@shared/agent-teams/agent-team-presentation";
@@ -18,8 +20,6 @@ import {
 	reasoningByModelAtom,
 	selectedModelAtom,
 } from "@shared/store/atoms";
-import type { AgentTeamDocument, SendTeamMessageInput, TeamDefinition } from "@tengen/agent-team";
-import type { PromptAttachmentRef, SessionExecutionMode } from "@tengen/runtime-core";
 import { useAtomValue, useStore } from "jotai";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
@@ -148,7 +148,7 @@ export function useNewSessionTeamDraft({
 		if (loadRef.current) return loadRef.current;
 		setLoading(true);
 		setError(null);
-		const request = window.tengen.agentTeams
+		const request = window.piSquare.agentTeams
 			.list()
 			.then((next) => {
 				setDocument(next);
@@ -320,10 +320,10 @@ export function useNewSessionTeamDraft({
 		return {
 			setDraft: setDraftAndAttachments,
 			selectFiles: async () =>
-				addAttachments((await window.tengen.dialog.selectFiles()).map((path) => toAttachment(path, "file"))),
+				addAttachments((await window.piSquare.dialog.selectFiles()).map((path) => toAttachment(path, "file"))),
 			selectImages: async () =>
 				addAttachments(
-					(await persistBase64Images(await window.tengen.dialog.selectImages(), null, "image-dialog")).map(
+					(await persistBase64Images(await window.piSquare.dialog.selectImages(), null, "image-dialog")).map(
 						(path) => toAttachment(path, "image"),
 					),
 				),

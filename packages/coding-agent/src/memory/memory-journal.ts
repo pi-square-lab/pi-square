@@ -1,4 +1,4 @@
-import type { AssistantMessage } from "@tengen/ai";
+import type { AssistantMessage } from "@pi-square/ai";
 import type { MemoryTextStorage } from "./memory-storage.js";
 
 const MAX_LINE_TEXT = 200;

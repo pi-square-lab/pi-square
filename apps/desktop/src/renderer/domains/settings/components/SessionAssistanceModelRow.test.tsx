@@ -78,7 +78,7 @@ function installConfig(initial: DesktopSessionAssistancePreferences = {}) {
 		const promptPrediction = applyGroup(state.promptPrediction, groups.promptPrediction);
 		state = { ...(title ? { title } : {}), ...(promptPrediction ? { promptPrediction } : {}) };
 	});
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		config: { get, set },
 		appMonitor: { recordEvent: vi.fn() },
 	};

@@ -66,7 +66,7 @@ vi.mock("../../hooks/useWindowPinAction", () => ({
 vi.mock("../../components/SandboxGrantsBadge", () => ({
 	SandboxGrantsBadge: () => <span>sandbox-grants</span>,
 }));
-vi.mock("@tengen-agent/theme-ui/chat", () => ({
+vi.mock("@pi-square-lab/theme-ui/chat", () => ({
 	AgentAvatarView: ({ name }: { name: string }) => <span data-testid={`avatar-${name}`}>{name}</span>,
 	ChatHeaderActions: {
 		Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

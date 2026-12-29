@@ -1,4 +1,4 @@
-import type { McpAppAttachment, McpAppResourceMeta, McpToolCallResult } from "@tengen/runtime-mcp";
+import type { McpAppAttachment, McpAppResourceMeta, McpToolCallResult } from "@pi-square/runtime-mcp";
 
 export type DesktopMcpAppAttachment = McpAppAttachment;
 

@@ -1,11 +1,11 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import {
 	DEFAULT_IMAGE_GENERATION_PROTOCOL,
 	type ImageGenerationProtocol,
 	isImageGenerationProtocol,
-} from "@tengen/runtime-node/image-generation";
+} from "@pi-square/runtime-node/image-generation";
 import { type DesktopConfigUpdater, updateDesktopConfig } from "../config/desktop-config-store.js";
 import type { CredentialVault } from "../credentials/credential-vault.js";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
@@ -14,7 +14,7 @@ import type { ModelSettingsService, ModelsConfig, ProviderConfig } from "../mode
 import { modelConfigImageProviderId } from "./model-config-image-provider-bridge.js";
 
 /**
- * 存量「自定义图片服务」（`~/.tengen/desktop-app/custom-image-providers.json` + CredentialVault
+ * 存量「自定义图片服务」（`~/.pi-square/desktop-app/custom-image-providers.json` + CredentialVault
  * `image-providers` 命名空间）向统一「模型配置」（`models.json` + `ModelCredentialStore`）的
  * 一次性幂等自动迁移。
  *
@@ -127,7 +127,7 @@ function readLegacyApiKey(vault: Pick<CredentialVault, "get">, entryId: string):
 export async function migrateLegacyCustomImageProviders(
 	options: MigrateLegacyCustomImageProvidersOptions,
 ): Promise<MigrateLegacyCustomImageProvidersResult> {
-	const storePath = options.storePath ?? join(getTengenHomePath(), "desktop-app", LEGACY_STORE_FILE_NAME);
+	const storePath = options.storePath ?? join(getPiSquareHomePath(), "desktop-app", LEGACY_STORE_FILE_NAME);
 	if (!existsSync(storePath)) {
 		return { migratedCount: 0, providerIdMap: {} };
 	}

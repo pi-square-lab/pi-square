@@ -74,7 +74,7 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 	const setConfirm = useSetAtom(confirmDialogAtom);
 
 	useEffect(() => {
-		void window.tengen.config.get().then((config) => {
+		void window.piSquare.config.get().then((config) => {
 			setArchivedList(config.archivedProjects ?? []);
 		});
 	}, []);
@@ -145,7 +145,7 @@ export function useArchivedProjectsSettingsModel(): ArchivedProjectsSettingsMode
 		setBusy(true);
 		try {
 			// 直接走 IPC 再统一刷新一次侧栏，避免每恢复一个就整体刷新一次。
-			const done = await runEach(selectedPaths, (path) => window.tengen.project.unarchive(path));
+			const done = await runEach(selectedPaths, (path) => window.piSquare.project.unarchive(path));
 			if (done.size > 0) await refreshProjects();
 			dropFromList(done);
 			setFailedCount(selectedPaths.length - done.size);

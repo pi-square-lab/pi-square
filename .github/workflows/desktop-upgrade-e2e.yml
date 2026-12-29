@@ -12,7 +12,7 @@ on:
         type: string
         required: true
       update_url:
-        description: "Optional test feed override. Empty uses desktop-test Environment TENGEN_UPDATE_URL_TEST."
+        description: "Optional test feed override. Empty uses desktop-test Environment PI_SQUARE_UPDATE_URL_TEST."
         type: string
         required: false
       notes:
@@ -41,10 +41,12 @@ jobs:
       - name: Resolve upgrade matrix
         id: matrix
         env:
-          TENGEN_CLIENT_BUILD_PROFILE: ${{ vars.TENGEN_CLIENT_BUILD_PROFILE }}
+          PI_SQUARE_CLIENT_BUILD_PROFILE: ${{ vars.PI_SQUARE_CLIENT_BUILD_PROFILE }}
         run: node scripts/quality/resolve-client-check-matrix.mjs upgrade
 
   upgrade:
+    # 未批准真实安装与升级前，只允许本地合成验证。
+    if: ${{ false }}
     name: ${{ matrix.platform }} real install and restart
     needs: scope
     runs-on: ${{ matrix.runner }}
@@ -66,12 +68,12 @@ jobs:
       - name: Run real install, update, quit, restart and version check
         working-directory: apps/desktop
         env:
-          TENGEN_DESKTOP_UPGRADE_URL: ${{ inputs.update_url || vars.TENGEN_UPDATE_URL_TEST }}
-          TENGEN_DESKTOP_UPGRADE_BASELINE: ${{ inputs.baseline_version }}
-          TENGEN_DESKTOP_UPGRADE_CANDIDATE: ${{ inputs.candidate_version }}
-          TENGEN_DESKTOP_UPGRADE_WORKDIR: ${{ runner.temp }}
-          TENGEN_E2E: "1"
-          TENGEN_SPEECH_INPUT_ENABLED: "false"
+          PI_SQUARE_DESKTOP_UPGRADE_URL: ${{ inputs.update_url || vars.PI_SQUARE_UPDATE_URL_TEST }}
+          PI_SQUARE_DESKTOP_UPGRADE_BASELINE: ${{ inputs.baseline_version }}
+          PI_SQUARE_DESKTOP_UPGRADE_CANDIDATE: ${{ inputs.candidate_version }}
+          PI_SQUARE_DESKTOP_UPGRADE_WORKDIR: ${{ runner.temp }}
+          PI_SQUARE_E2E: "1"
+          PI_SQUARE_SPEECH_INPUT_ENABLED: "false"
         shell: bash
         run: |
           if [[ "${{ matrix.platform }}" == "linux" ]]; then
@@ -88,8 +90,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
           path: |
-            ${{ runner.temp }}/tengen-upgrade-e2e-*/desktop.log
-            ${{ runner.temp }}/tengen-upgrade-e2e-*/desktop-upgrade-e2e.json
+            ${{ runner.temp }}/pi-square-upgrade-e2e-*/desktop.log
+            ${{ runner.temp }}/pi-square-upgrade-e2e-*/desktop-upgrade-e2e.json
 
       - name: Write test-channel upgrade summary
         if: always()
@@ -97,7 +99,7 @@ jobs:
           SUMMARY_PLATFORM: ${{ matrix.platform }}
           SUMMARY_BASELINE: ${{ inputs.baseline_version }}
           SUMMARY_CANDIDATE: ${{ inputs.candidate_version }}
-          SUMMARY_FEED: ${{ inputs.update_url || vars.TENGEN_UPDATE_URL_TEST }}
+          SUMMARY_FEED: ${{ inputs.update_url || vars.PI_SQUARE_UPDATE_URL_TEST }}
           SUMMARY_NOTES: ${{ inputs.notes }}
         shell: bash
         run: |

@@ -1,5 +1,5 @@
-import type { FilePreviewItem, LightboxImageViewProps } from "@tengen-agent/theme-ui/file-preview";
-import { getExtension } from "@tengen-agent/theme-ui/file-preview/types";
+import type { FilePreviewItem, LightboxImageViewProps } from "@pi-square-lab/theme-ui/file-preview";
+import { getExtension } from "@pi-square-lab/theme-ui/file-preview/types";
 import { useEffect, useState } from "react";
 
 const MIME_MAP: Record<string, string> = {
@@ -29,7 +29,7 @@ export function useImageSrc(item: FilePreviewItem): { src: string; error: boolea
 			setError(true);
 			return;
 		}
-		void window.tengen.fs
+		void window.piSquare.fs
 			.readFile(item.path)
 			.then(({ content, encoding }) => {
 				if (cancelled) return;

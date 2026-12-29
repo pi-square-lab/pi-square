@@ -1,4 +1,5 @@
 import { rememberSpaceLocation, revealSpaceItem, spaceDisplayName } from "@domains/project/hooks/useSpaceNavigation";
+import type { CommandMenuGroupView, CommandMenuViewLabels } from "@pi-square-lab/theme-ui/overlays";
 import type { InstalledPlugin, SkillInfo } from "@preload/api";
 import { PLUGIN_HOSTED_ROUTE_PATH } from "@shared/hosted-routes/hosted-route-descriptors";
 import { isMac, isWindows } from "@shared/lib/platform";
@@ -23,7 +24,6 @@ import { runningSessionPathsAtom } from "@shared/store/running-sessions-atoms";
 import type { SpaceItem } from "@shared/store/spaces";
 import { spaceOf, spacesAtom } from "@shared/store/spaces";
 import { useNavigate } from "@tanstack/react-router";
-import type { CommandMenuGroupView, CommandMenuViewLabels } from "@tengen-agent/theme-ui/overlays";
 import { useAtom, useAtomValue, useStore } from "jotai";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -73,7 +73,7 @@ function useCommandMenuShortcuts(enabled: boolean): { toggleKey: string; newSess
 			if (active) setBindings(next);
 		};
 		void loadShortcutBindings().then(apply);
-		const unsubscribe = window.tengen.config.onShortcutsChanged((event) => apply(event.bindings ?? {}));
+		const unsubscribe = window.piSquare.config.onShortcutsChanged((event) => apply(event.bindings ?? {}));
 		return () => {
 			active = false;
 			unsubscribe();
@@ -130,7 +130,7 @@ function useInstalledAbilities(enabled: boolean): {
 		loadedRef.current = true;
 		let active = true;
 		setLoading(true);
-		void Promise.all([window.tengen.skills.list(), window.tengen.plugins.listAll()])
+		void Promise.all([window.piSquare.skills.list(), window.piSquare.plugins.listAll()])
 			.then(([skills, plugins]) => {
 				if (active) setData({ skills, plugins });
 			})
@@ -193,7 +193,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 		() =>
 			unreadPaths.length > 0
 				? () => {
-						void window.tengen.notification.markSessionsSeen(unreadPaths).catch(() => undefined);
+						void window.piSquare.notification.markSessionsSeen(unreadPaths).catch(() => undefined);
 					}
 				: undefined,
 		[unreadPaths],
@@ -260,9 +260,9 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 
 	const abilities = useInstalledAbilities(open && hasQuery);
 	useEffect(() => {
-		if (!open || !hasQuery || !window.tengen.agentTeams) return;
+		if (!open || !hasQuery || !window.piSquare.agentTeams) return;
 		let cancelled = false;
-		void window.tengen.agentTeams
+		void window.piSquare.agentTeams
 			.listSidebarConversations()
 			.then((items) => {
 				if (!cancelled) setTeams(items);
@@ -486,7 +486,7 @@ export function useCommandMenuModel({ onOpenSession }: UseCommandMenuModelArgs):
 					// 用户选中项目是想继续干活，不是想看项目概览：落到最新一条会话上。
 					// listSessions 是本地调用，且只在真的选中某个项目时才发一次。
 					void (async () => {
-						const sessions = await window.tengen.session.listSessions(action.cwd).catch(() => []);
+						const sessions = await window.piSquare.session.listSessions(action.cwd).catch(() => []);
 						const latest = pickLatestOpenableSession(sessions);
 						if (latest?.target === "interactive") {
 							await onOpenSession(action.cwd, latest.session.path);

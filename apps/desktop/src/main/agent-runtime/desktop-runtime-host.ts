@@ -6,7 +6,7 @@ import {
 	type RuntimeTurnPromptOutcome,
 	type SessionConfig,
 	type SessionExecutionMode,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { mainT } from "../i18n/index.js";
 import { resolveLinuxBubblewrapBinary } from "../sandbox/binary-resolver.js";
 import { getAvailableMacosSandboxExecPath } from "../sandbox/capability.js";
@@ -150,10 +150,6 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.desktopSession(cwd, path);
 	}
 
-	managedHandoffBinding(cwd: string) {
-		return this.project?.handoffBinding(cwd);
-	}
-
 	managedInteractionPolicy(sessionId: string) {
 		return this.project?.interactionPolicy(sessionId);
 	}
@@ -197,7 +193,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	async readDesktopHistory(path: string) {
 		const managed = await this.readManagedHistory(path);
 		if (managed) return [...managed];
-		return this.readSessionHistoryFromFile(path).history;
+		throw new Error("Unverified desktop session history");
 	}
 
 	override async prompt(

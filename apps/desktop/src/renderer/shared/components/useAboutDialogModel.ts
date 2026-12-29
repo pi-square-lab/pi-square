@@ -1,17 +1,17 @@
+import type { AboutDialogCopiedField, AboutDialogViewProps } from "@pi-square-lab/theme-ui/overlays";
 import { useTriggerUpdateCheck } from "@shared/hooks/useTriggerUpdateCheck";
 import { useShortcutScope } from "@shared/shortcuts";
 import { aboutDialogOpenAtom, updaterCurrentNotesDialogOpenAtom, updaterStateAtom } from "@shared/store/atoms";
-import type { AboutDialogCopiedField, AboutDialogViewProps } from "@tengen-agent/theme-ui/overlays";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-export const ABOUT_APP_NAME = "Tengen";
+export const ABOUT_APP_NAME = "pi-square";
 export const ABOUT_APP_ICON_SRC = "./icon.png";
-export const ABOUT_REPOSITORY_URL = "https://github.com/deqiying/tengen";
-export const ABOUT_REPOSITORY_DISPLAY = "deqiying/tengen";
+export const ABOUT_REPOSITORY_URL = "https://github.com/deqiying/pi-square";
+export const ABOUT_REPOSITORY_DISPLAY = "deqiying/pi-square";
 export const ABOUT_LICENSE_NAME = "Apache-2.0";
-export const ABOUT_LICENSE_URL = "https://github.com/deqiying/tengen/blob/main/LICENSE";
+export const ABOUT_LICENSE_URL = "https://github.com/deqiying/pi-square/blob/main/LICENSE";
 
 const COPIED_RESET_DELAY_MS = 1800;
 
@@ -70,7 +70,7 @@ export function useAboutDialogModel(): AboutDialogModel {
 	}, [copyValue, updaterState.currentVersion]);
 
 	const onOpenRepository = useCallback(() => {
-		void window.tengen.shell.openExternal(ABOUT_REPOSITORY_URL);
+		void window.piSquare.shell.openExternal(ABOUT_REPOSITORY_URL);
 	}, []);
 
 	const onCopyRepository = useCallback(() => {
@@ -78,7 +78,7 @@ export function useAboutDialogModel(): AboutDialogModel {
 	}, [copyValue]);
 
 	const onOpenLicense = useCallback(() => {
-		void window.tengen.shell.openExternal(ABOUT_LICENSE_URL);
+		void window.piSquare.shell.openExternal(ABOUT_LICENSE_URL);
 	}, []);
 
 	const onViewReleaseNotes = useCallback(() => {

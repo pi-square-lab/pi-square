@@ -10,7 +10,7 @@ describe("createAgentTeamsApi", () => {
 		const listener = vi.fn();
 		const dispose = api.onMemberModelsChanged(listener);
 		const [channel, handler] = on.mock.calls[0]!;
-		expect(channel).toBe("tengen:agent-teams:member-models-changed");
+		expect(channel).toBe("pi-square:agent-teams:member-models-changed");
 		handler({}, "team");
 		handler({}, { teamId: "invalid" });
 		expect(listener.mock.calls).toEqual([["team"]]);
@@ -22,7 +22,7 @@ describe("createAgentTeamsApi", () => {
 		const invoke = vi.fn(async () => undefined);
 		const api = createAgentTeamsApi({ invoke } as unknown as IpcRenderer).agentTeams;
 		await api.deleteSession("session", "workspace-removal");
-		expect(invoke.mock.calls).toEqual([["tengen:agent-teams:delete-session", "session", "workspace-removal"]]);
+		expect(invoke.mock.calls).toEqual([["pi-square:agent-teams:delete-session", "session", "workspace-removal"]]);
 	});
 
 	it("forwards team configuration and session operations to their dedicated channels", async () => {
@@ -62,31 +62,31 @@ describe("createAgentTeamsApi", () => {
 		await api.setMemberModel("team", "member", null);
 		await api.sendMessage("session", message);
 
-		expect(invoke).toHaveBeenNthCalledWith(1, "tengen:agent-teams:create-agent", agent);
-		expect(invoke).toHaveBeenNthCalledWith(2, "tengen:agent-teams:delete-agent", "agent", {
+		expect(invoke).toHaveBeenNthCalledWith(1, "pi-square:agent-teams:create-agent", agent);
+		expect(invoke).toHaveBeenNthCalledWith(2, "pi-square:agent-teams:delete-agent", "agent", {
 			expectedRevision: 1,
 		});
-		expect(invoke).toHaveBeenNthCalledWith(3, "tengen:agent-teams:preview-agent-delete", "agent");
+		expect(invoke).toHaveBeenNthCalledWith(3, "pi-square:agent-teams:preview-agent-delete", "agent");
 		expect(invoke).toHaveBeenNthCalledWith(
 			4,
-			"tengen:agent-teams:update-team",
+			"pi-square:agent-teams:update-team",
 			"team",
 			expect.objectContaining({ expectedRevision: 1 }),
 		);
-		expect(invoke).toHaveBeenNthCalledWith(5, "tengen:agent-teams:delete-team", "team", {
+		expect(invoke).toHaveBeenNthCalledWith(5, "pi-square:agent-teams:delete-team", "team", {
 			expectedRevision: 1,
 		});
-		expect(invoke).toHaveBeenNthCalledWith(6, "tengen:agent-teams:create-session", "team");
-		expect(invoke).toHaveBeenNthCalledWith(7, "tengen:agent-teams:create-session-record", "team", {
+		expect(invoke).toHaveBeenNthCalledWith(6, "pi-square:agent-teams:create-session", "team");
+		expect(invoke).toHaveBeenNthCalledWith(7, "pi-square:agent-teams:create-session-record", "team", {
 			sessionId: "11111111-1111-4111-8111-111111111111",
 			executionMode: "sandbox",
 			workspace: { kind: "project", path: "C:/projects/selected" },
 		});
-		expect(invoke).toHaveBeenNthCalledWith(8, "tengen:agent-teams:list-sessions", "team");
-		expect(invoke).toHaveBeenNthCalledWith(9, "tengen:agent-teams:list-sidebar-conversations");
+		expect(invoke).toHaveBeenNthCalledWith(8, "pi-square:agent-teams:list-sessions", "team");
+		expect(invoke).toHaveBeenNthCalledWith(9, "pi-square:agent-teams:list-sidebar-conversations");
 		expect(invoke).toHaveBeenNthCalledWith(
 			10,
-			"tengen:agent-teams:rename-session",
+			"pi-square:agent-teams:rename-session",
 			{
 				id: "session",
 				coordinationSessionPath: "C:/sessions/team.jsonl",
@@ -95,19 +95,19 @@ describe("createAgentTeamsApi", () => {
 		);
 		expect(invoke).toHaveBeenNthCalledWith(
 			11,
-			"tengen:agent-teams:delete-session",
+			"pi-square:agent-teams:delete-session",
 			{ id: "session", coordinationSessionPath: "C:/sessions/team.jsonl" },
 			undefined,
 		);
-		expect(invoke).toHaveBeenNthCalledWith(12, "tengen:agent-teams:update-model-settings", "session", {
+		expect(invoke).toHaveBeenNthCalledWith(12, "pi-square:agent-teams:update-model-settings", "session", {
 			modelKey: "openai/gpt-5",
 			reasoning: "high",
 		});
-		expect(invoke).toHaveBeenNthCalledWith(13, "tengen:agent-teams:list-member-models", "team");
-		expect(invoke).toHaveBeenNthCalledWith(14, "tengen:agent-teams:set-member-model", "team", "member", {
+		expect(invoke).toHaveBeenNthCalledWith(13, "pi-square:agent-teams:list-member-models", "team");
+		expect(invoke).toHaveBeenNthCalledWith(14, "pi-square:agent-teams:set-member-model", "team", "member", {
 			modelKey: "openai/gpt-5",
 		});
-		expect(invoke).toHaveBeenNthCalledWith(15, "tengen:agent-teams:set-member-model", "team", "member", null);
-		expect(invoke).toHaveBeenNthCalledWith(16, "tengen:agent-teams:send-message", "session", message);
+		expect(invoke).toHaveBeenNthCalledWith(15, "pi-square:agent-teams:set-member-model", "team", "member", null);
+		expect(invoke).toHaveBeenNthCalledWith(16, "pi-square:agent-teams:send-message", "session", message);
 	});
 });

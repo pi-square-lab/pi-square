@@ -1,4 +1,4 @@
-import type { UserMessage } from "@tengen/ai";
+import type { UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { createSeededConversationDocument } from "../../src/conversation/index.js";
 import type { ConversationContinuedEvent, StoredConversation } from "../../src/kernel/index.js";

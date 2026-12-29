@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { build } from "vite";
 import { installSharedDependencies } from "../fixtures/shared-dependencies.js";
-import { tengenPluginFederation } from "../src/index.js";
+import { piSquarePluginFederation } from "../src/index.js";
 
 const temporaryDirectories: string[] = [];
 const originalFederationTestOverride = process.env.MFE_VITE_NO_TEST_ENV_CHECK;
@@ -25,7 +25,7 @@ afterEach(async () => {
 	else process.env.MFE_VITE_NO_TEST_ENV_CHECK = originalFederationTestOverride;
 });
 
-describe("tengenPluginFederation production build", () => {
+describe("piSquarePluginFederation production build", () => {
 	it("keeps legacy UI source imports host-provided without requiring the renamed package locally", async () => {
 		const rootDir = await createLegacyUiFixture();
 		const originalCwd = process.cwd();
@@ -37,7 +37,7 @@ describe("tengenPluginFederation production build", () => {
 				root: rootDir,
 				configFile: false,
 				logLevel: "silent",
-				plugins: tengenPluginFederation({
+				plugins: piSquarePluginFederation({
 					name: "legacy_ui_fixture",
 					entry: "./src/index.js",
 					hostUi: true,
@@ -55,7 +55,7 @@ describe("tengenPluginFederation production build", () => {
 		const sources = await Promise.all(
 			assets.filter((file) => file.endsWith(".js")).map((file) => readFile(join(rootDir, "dist", "assets", file), "utf8")),
 		);
-		expect(sources.join("\n")).toContain("tengen-host://ui");
+		expect(sources.join("\n")).toContain("pi-square-host://ui");
 	});
 
 	it(
@@ -70,7 +70,7 @@ describe("tengenPluginFederation production build", () => {
 					root: rootDir,
 					configFile: false,
 					logLevel: "silent",
-					plugins: tengenPluginFederation({
+					plugins: piSquarePluginFederation({
 						name: "shared_react_fixture",
 						entry: "./src/index.js",
 						package: false,
@@ -136,7 +136,7 @@ async function createLegacyUiFixture(): Promise<string> {
 		),
 		writeFile(
 			join(rootDir, "src", "index.js"),
-			`import { Button } from "@tengen/ui";
+			`import { Button } from "@pi-square/ui";
 export const LegacyButton = Button;
 export default { activate() {} };
 `,

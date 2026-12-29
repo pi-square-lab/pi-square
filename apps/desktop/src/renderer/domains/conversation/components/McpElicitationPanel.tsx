@@ -34,7 +34,7 @@ export function McpElicitationPanel({ request }: { request: DesktopMcpElicitatio
 	const respond = (action: "accept" | "decline" | "cancel", content?: Record<string, DesktopMcpElicitationValue>): void => {
 		if (submitting) return;
 		setSubmitting(true);
-		void window.tengen.session
+		void window.piSquare.session
 			.respondToMcpElicitation(request.requestId, { action, ...(content ? { content } : {}) })
 			.then(remove)
 			.catch(() => setSubmitting(false));
@@ -45,12 +45,12 @@ export function McpElicitationPanel({ request }: { request: DesktopMcpElicitatio
 			setSubmitting(true);
 			void (async () => {
 				try {
-					await window.tengen.shell.openExternal(request.url);
-					await window.tengen.session.respondToMcpElicitation(request.requestId, { action: "accept" });
+					await window.piSquare.shell.openExternal(request.url);
+					await window.piSquare.session.respondToMcpElicitation(request.requestId, { action: "accept" });
 					remove();
 				} catch {
 					try {
-						await window.tengen.session.respondToMcpElicitation(request.requestId, { action: "cancel" });
+						await window.piSquare.session.respondToMcpElicitation(request.requestId, { action: "cancel" });
 						remove();
 					} catch {
 						setSubmitting(false);

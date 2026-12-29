@@ -1,4 +1,4 @@
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	type CompiledRuntimeSnapshot,
@@ -7,7 +7,7 @@ import {
 	type ModelCallContributionContext,
 	RandomIdGenerator,
 	type RuntimeCapabilityDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	type BackgroundCommandService,
 	type CodingToolCatalogRefresher,
@@ -16,7 +16,7 @@ import {
 	createCodingToolsFeature,
 	InMemoryCodingToolRegistry,
 	PRESERVE_CODING_TOOL_RESULT_POLICY,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import {
 	createTaskOutputToolRegistration,
 	createTaskStopToolRegistration,

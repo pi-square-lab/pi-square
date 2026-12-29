@@ -8,9 +8,9 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			"@noble": resolve(import.meta.dirname, "node_modules/@noble"),
-			"@tengen/remote-control": resolve(import.meta.dirname, "../../packages/remote-control/src/index.ts"),
-			"@tengen/remote-desktop/protocol": resolve(import.meta.dirname, "../../packages/remote-desktop/src/protocol-entry.ts"),
-			"@tengen/remote-desktop": resolve(import.meta.dirname, "../../packages/remote-desktop/src/index.ts"),
+			"@pi-square/remote-control": resolve(import.meta.dirname, "../../packages/remote-control/src/index.ts"),
+			"@pi-square/remote-desktop/protocol": resolve(import.meta.dirname, "../../packages/remote-desktop/src/protocol-entry.ts"),
+			"@pi-square/remote-desktop": resolve(import.meta.dirname, "../../packages/remote-desktop/src/index.ts"),
 		},
 	},
 });

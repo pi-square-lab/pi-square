@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // Listener is one TCP port in LISTEN state on this host.

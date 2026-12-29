@@ -32,26 +32,26 @@ export interface SpinProps extends React.ComponentProps<"div"> {
  */
 function SpinKeyframes(): React.JSX.Element {
 	return (
-		<style href="@tengen-agent/ui/spin" precedence="default">
-			{`@keyframes tengen-spin-rotate{0%,49.999%,100%{transform:none}50%,99.999%{transform:rotate(90deg)}}` +
-				`@keyframes tengen-spin-shift-left{0%,100%{transform:translateX(0)}50%{transform:scale(.65) translateX(-75%)}}` +
-				`@keyframes tengen-spin-shift-right{0%,100%{transform:translateX(0)}50%{transform:scale(.65) translateX(75%)}}` +
-				`.tengen-spin{position:relative;animation:tengen-spin-rotate calc(var(--tengen-spin-speed) * 2) linear infinite}` +
-				`.tengen-spin::before,.tengen-spin::after{content:"";position:absolute;top:0;left:25%;width:50%;height:100%;background:currentColor;border-radius:100%}` +
-				`.tengen-spin::before{animation:tengen-spin-shift-left var(--tengen-spin-speed) ease infinite}` +
-				`.tengen-spin::after{animation:tengen-spin-shift-right var(--tengen-spin-speed) ease infinite}` +
+		<style href="@pi-square-lab/ui/spin" precedence="default">
+			{`@keyframes pi-square-spin-rotate{0%,49.999%,100%{transform:none}50%,99.999%{transform:rotate(90deg)}}` +
+				`@keyframes pi-square-spin-shift-left{0%,100%{transform:translateX(0)}50%{transform:scale(.65) translateX(-75%)}}` +
+				`@keyframes pi-square-spin-shift-right{0%,100%{transform:translateX(0)}50%{transform:scale(.65) translateX(75%)}}` +
+				`.pi-square-spin{position:relative;animation:pi-square-spin-rotate calc(var(--pi-square-spin-speed) * 2) linear infinite}` +
+				`.pi-square-spin::before,.pi-square-spin::after{content:"";position:absolute;top:0;left:25%;width:50%;height:100%;background:currentColor;border-radius:100%}` +
+				`.pi-square-spin::before{animation:pi-square-spin-shift-left var(--pi-square-spin-speed) ease infinite}` +
+				`.pi-square-spin::after{animation:pi-square-spin-shift-right var(--pi-square-spin-speed) ease infinite}` +
 				// 关掉动效时停在两球分离的静止态，避免只剩一个黏在一起的圆点看不出是加载中
 				`@media (prefers-reduced-motion:reduce){` +
-				`.tengen-spin{animation:none}` +
-				`.tengen-spin::before{animation:none;transform:scale(.65) translateX(-75%)}` +
-				`.tengen-spin::after{animation:none;transform:scale(.65) translateX(75%)}}`}
+				`.pi-square-spin{animation:none}` +
+				`.pi-square-spin::before{animation:none;transform:scale(.65) translateX(-75%)}` +
+				`.pi-square-spin::after{animation:none;transform:scale(.65) translateX(75%)}}`}
 		</style>
 	);
 }
 
 function Spin({ className, size = "md", label, style, ...props }: SpinProps): React.JSX.Element {
 	// 每个实例一份 filter id：同页多个 Spin 时 id 不能撞。
-	const filterId = `tengen-spin-ooze-${React.useId().replace(/:/g, "")}`;
+	const filterId = `pi-square-spin-ooze-${React.useId().replace(/:/g, "")}`;
 	const width = SIZES[size];
 	// 模糊半径随尺寸缩放，否则小尺寸会糊成一坨、大尺寸黏不起来。
 	const blur = width * 0.156;
@@ -68,10 +68,10 @@ function Spin({ className, size = "md", label, style, ...props }: SpinProps): Re
 		>
 			<SpinKeyframes />
 			<div
-				className="tengen-spin"
+				className="pi-square-spin"
 				style={
 					{
-						"--tengen-spin-speed": "0.8s",
+						"--pi-square-spin-speed": "0.8s",
 						width: `${width}px`,
 						height: `${width / 2}px`,
 						filter: `url(#${filterId})`,

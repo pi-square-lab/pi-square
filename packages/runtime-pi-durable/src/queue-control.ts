@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson, type JsonRepresentation } from "@earendil-works/chord/json";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { type EntryId, type TaskId, ToolTask, type Tx } from "@earendil-works/pi-durable";
-import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
+import type { RuntimeTurnPrompt } from "@pi-square/runtime-core";
 import { checkQueueBytes, inspectInbox, orderItems } from "./admission.js";
 import { restoreInput } from "./input.js";
 import { type OperationKey, object, operationReference, type Receipt, terminal } from "./operation.js";

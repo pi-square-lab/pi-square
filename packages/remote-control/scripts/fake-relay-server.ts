@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { encodeRemoteFrame, parseRemoteFrame } from "../src/protocol.ts";
-import { KEEPALIVE_PING, KEEPALIVE_PONG } from "../src/websocket-transport.ts";
+import { KEEPALIVE_PING, KEEPALIVE_PONG, parseOfferedProtocols, REMOTE_WEBSOCKET_PROTOCOL } from "../src/websocket-transport.ts";
 import type { RemoteHello, RemoteFrame, RemoteRole } from "../src/types.ts";
 
 type ClientRole = Exclude<RemoteRole, "relay">;
@@ -14,9 +14,9 @@ interface RelayRoom {
 }
 
 const rooms = new Map<string, RelayRoom>();
-const port = Number(process.env.TENGEN_FAKE_RELAY_PORT ?? 8787);
+const port = Number(process.env.PI_SQUARE_FAKE_RELAY_PORT ?? 8787);
 
-const sockets = new WebSocketServer({ noServer: true });
+const sockets = new WebSocketServer({ noServer: true, handleProtocols: () => REMOTE_WEBSOCKET_PROTOCOL });
 const server = createServer((request, response) => {
 	if (request.url?.split("?")[0] === "/health") {
 		response.writeHead(200, { "content-type": "application/json" });
@@ -28,6 +28,8 @@ const server = createServer((request, response) => {
 server.on("upgrade", (request, stream, head) => {
 	const match = /^\/v2\/relay\/([^/]+)\/(mobile|desktop)$/.exec(request.url?.split("?")[0] ?? "");
 	if (!match) return stream.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+	if (!parseOfferedProtocols(request.headers["sec-websocket-protocol"]).remote)
+		return stream.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
 	let pairingId: string;
 	try {
 		pairingId = decodeURIComponent(match[1]);

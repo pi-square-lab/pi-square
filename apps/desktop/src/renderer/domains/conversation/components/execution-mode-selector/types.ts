@@ -1,4 +1,4 @@
 export type {
 	ExecutionModeOptionView as ExecutionModeOptionModel,
 	ExecutionModeSelectorViewProps,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";

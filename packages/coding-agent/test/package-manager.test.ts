@@ -7,7 +7,7 @@ import {
 	NodeResourcePackageFiles,
 	NpmResourcePackageRegistry,
 	nodeResourcePackageDigest,
-} from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/host";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG_DIR_NAME } from "../src/config.js";
 import type {
@@ -443,7 +443,7 @@ Content`,
 			expect(settings.packages?.[0]).toBe(expected);
 		});
 
-		it("should store project local packages relative to .tengen settings base", () => {
+		it("should store project local packages relative to .pi-square settings base", () => {
 			const projectPkgDir = join(tempDir, "project-local-pkg");
 			mkdirSync(join(projectPkgDir, "extensions"), { recursive: true });
 			writeFileSync(join(projectPkgDir, "extensions", "index.ts"), "export default function() {}");
@@ -452,7 +452,7 @@ Content`,
 			expect(added).toBe(true);
 
 			const settings = settingsManager.getProjectSettings();
-			const rel = relative(join(tempDir, ".tengen"), projectPkgDir);
+			const rel = relative(join(tempDir, ".pi-square"), projectPkgDir);
 			const expected = rel.startsWith(".") ? rel : `./${rel}`;
 			expect(settings.packages?.[0]).toBe(expected);
 		});

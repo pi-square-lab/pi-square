@@ -5,7 +5,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, defineDoc, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { RuntimeHost } from "@tengen/runtime-core";
+import { RuntimeHost } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	createDurableSessionBackend,

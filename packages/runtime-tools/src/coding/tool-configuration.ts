@@ -2,13 +2,13 @@ import type {
 	RuntimeConfigurationSnapshot,
 	RuntimeConfigurationSnapshotLease,
 	RuntimeConfigurationSnapshotSource,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
 	RuntimeToolTurnBinding,
-} from "@tengen/runtime-core/kernel";
-import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core/kernel";
+import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@pi-square/runtime-core/observation";
 import { CODING_TOOL_CONFIGURATION_ISSUE_OBSERVATION, CODING_TOOL_CONFIGURATION_OBSERVATION } from "./observations.js";
 import type { CodingToolConfigurationAssociation, CodingToolRegistration } from "./tool-registration.js";
 

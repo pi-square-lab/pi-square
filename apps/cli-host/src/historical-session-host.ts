@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
+import { createNodeLegacySessionHost } from "@pi-square/runtime-node/host";
 
 export function createCliHistoricalSessionHost(options: { readonly cwd: string; readonly agentDir: string }) {
 	return createNodeLegacySessionHost({

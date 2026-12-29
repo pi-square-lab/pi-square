@@ -1,5 +1,5 @@
+import { boundRevealEnd, STREAMING_STALL_FLUSH_MS } from "@pi-square-lab/theme-ui/markdown";
 import type { ContentBlock } from "@shared/conversation";
-import { boundRevealEnd, STREAMING_STALL_FLUSH_MS } from "@tengen-agent/theme-ui/markdown";
 
 /**
  * 一条正在流式生成的回复的「显示节奏」：把数据层已经到达的 blocks 按帧匀速放出给界面。

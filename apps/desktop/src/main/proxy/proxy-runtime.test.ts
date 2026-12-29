@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
-import type { Api, AssistantMessage, Model, StreamOptions } from "@tengen/ai";
-import { currentProviderTransport, getDefaultAdapterRegistry, LanguageModelStream, streamSimple } from "@tengen/ai";
+import type { Api, AssistantMessage, Model, StreamOptions } from "@pi-square/ai";
+import { currentProviderTransport, getDefaultAdapterRegistry, LanguageModelStream, streamSimple } from "@pi-square/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyDesktopProxy, closeDesktopProxy, desktopModelFetch, type ProxyRuntimeOptions } from "./proxy-runtime.js";
 import { DEFAULT_PROXY_CONFIG, type DesktopProxyConfig } from "./proxy-settings.js";

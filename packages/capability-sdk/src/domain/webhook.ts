@@ -191,7 +191,7 @@ const webhookNoOutputSchema = defineCapabilityNoOutputSchema();
 
 export const DOMAIN_WEBHOOK_CAPABILITIES = {
 	LIST_ENDPOINTS: defineCapability<Record<string, never>, WebhookEndpoint[]>({
-		id: "cap.domain.tengen.webhook.endpoint.list",
+		id: "cap.domain.pi-square.webhook.endpoint.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -199,7 +199,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookEndpointsOutputSchema,
 	}),
 	LIST_PROVIDERS: defineCapability<Record<string, never>, WebhookProviderDescriptor[]>({
-		id: "cap.domain.tengen.webhook.provider.list",
+		id: "cap.domain.pi-square.webhook.provider.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -207,7 +207,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookProvidersOutputSchema,
 	}),
 	CREATE_ENDPOINT: defineCapability<WebhookCreateInput, WebhookEndpoint>({
-		id: "cap.domain.tengen.webhook.endpoint.create",
+		id: "cap.domain.pi-square.webhook.endpoint.create",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -215,7 +215,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookEndpointOutputSchema,
 	}),
 	UPDATE_ENDPOINT: defineCapability<WebhookUpdateInput, WebhookEndpoint>({
-		id: "cap.domain.tengen.webhook.endpoint.update",
+		id: "cap.domain.pi-square.webhook.endpoint.update",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -223,7 +223,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookEndpointOutputSchema,
 	}),
 	DELETE_ENDPOINT: defineCapability<WebhookIdInput, undefined>({
-		id: "cap.domain.tengen.webhook.endpoint.delete",
+		id: "cap.domain.pi-square.webhook.endpoint.delete",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -231,7 +231,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookNoOutputSchema,
 	}),
 	SET_ENABLED: defineCapability<WebhookSetEnabledInput, WebhookEndpoint>({
-		id: "cap.domain.tengen.webhook.endpoint.set-enabled",
+		id: "cap.domain.pi-square.webhook.endpoint.set-enabled",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -239,7 +239,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookEndpointOutputSchema,
 	}),
 	TEST_ENDPOINT: defineCapability<WebhookIdInput, WebhookSendResult>({
-		id: "cap.domain.tengen.webhook.endpoint.test",
+		id: "cap.domain.pi-square.webhook.endpoint.test",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -247,7 +247,7 @@ export const DOMAIN_WEBHOOK_CAPABILITIES = {
 		output: webhookSendResultOutputSchema,
 	}),
 	SEND_MESSAGE: defineCapability<WebhookSendInput, WebhookSendResult>({
-		id: "cap.domain.tengen.webhook.endpoint.send",
+		id: "cap.domain.pi-square.webhook.endpoint.send",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

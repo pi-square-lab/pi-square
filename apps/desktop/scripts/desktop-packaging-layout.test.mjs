@@ -8,7 +8,6 @@ import {
 	DESKTOP_MAIN_REQUIRED_OUTPUTS,
 	DESKTOP_REQUIRED_SOURCE_FILES,
 	findMissingMainOutputs,
-	TENGEN_PLUGIN_FILE_ASSOCIATION,
 } from "./desktop-packaging-layout.mjs";
 
 const desktopRoot = join(import.meta.dirname, "..");
@@ -32,18 +31,14 @@ test("required source entry points exist", () => {
 	}
 });
 
-test("packaged Desktop registers the dedicated Tengen plugin package type", () => {
-	assert.deepEqual(TENGEN_PLUGIN_FILE_ASSOCIATION, {
-		ext: "tengenpkg",
-		name: "Tengen Plugin Package",
-		description: "Installable Tengen plugin package",
-		mimeType: "application/vnd.tengen.plugin+zip",
-		role: "Editor",
-	});
+test("QA does not claim ownership of third-party plugin files", () => {
+	const pack = readFileSync(join(desktopRoot, "scripts", "prepare-pack.js"), "utf8");
+	assert.ok(pack.includes("fileAssociations: []"));
+	assert.ok(pack.includes('schemes: ["pi-square"]'));
 });
 
 test("a main output without the codemode worker or wasm is reported", () => {
-	const dir = mkdtempSync(join(tmpdir(), "tengen-main-output-"));
+	const dir = mkdtempSync(join(tmpdir(), "pi-square-main-output-"));
 	try {
 		assert.deepEqual(findMissingMainOutputs(dir), [...DESKTOP_MAIN_REQUIRED_OUTPUTS]);
 		writeFileSync(join(dir, "codemode-worker.js"), "");

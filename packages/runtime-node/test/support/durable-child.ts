@@ -19,7 +19,7 @@ if (import.meta.main) {
 		"../../src/durable-supervisor/index.js"
 	);
 	const [mode, directory] = process.argv.slice(2);
-	const role = process.env.TENGEN_DURABLE_ROLE;
+	const role = process.env.PI_SQUARE_DURABLE_ROLE;
 	const serving = ["bootstrap", "bootstrap-both", "bootstrap-worker-only"].includes(mode)
 		? await import("../../src/durable-session/children.js")
 		: undefined;
@@ -38,7 +38,7 @@ if (import.meta.main) {
 				);
 			if (!(await rejected(wrong))) process.exit(73);
 			const bytes = await consume();
-			const expected = bootstrapSample(Number(process.env.TENGEN_DURABLE_EPOCH) + (host ? 0 : 128));
+			const expected = bootstrapSample(Number(process.env.PI_SQUARE_DURABLE_EPOCH) + (host ? 0 : 128));
 			if (bytes.length !== expected.length || bytes.some((byte, i) => byte !== expected[i])) process.exit(71);
 			bytes.fill(0);
 			if (!(await rejected(consume))) process.exit(72);
@@ -92,8 +92,8 @@ if (import.meta.main) {
 		await controller.start();
 		process.send?.([controller.current("worker")?.child.pid, controller.current("host")?.child.pid]);
 	} else if (role === "worker" || role === "host") {
-		const epoch = Number(process.env.TENGEN_DURABLE_EPOCH);
-		if (process.env.TENGEN_TEST_PRIVATE || process.execArgv.length || process.env.NODE_OPTIONS) {
+		const epoch = Number(process.env.PI_SQUARE_DURABLE_EPOCH);
+		if (process.env.PI_SQUARE_TEST_PRIVATE || process.execArgv.length || process.env.NODE_OPTIONS) {
 			throw new Error("Unexpected parent state");
 		}
 		if (mode === "consume-input") (await readDurableHostInput()).fill(0);

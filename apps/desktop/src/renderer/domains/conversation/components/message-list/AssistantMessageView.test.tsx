@@ -2,7 +2,7 @@
 import {
 	AssistantMessage,
 	type AssistantMessageFoldLabels,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";

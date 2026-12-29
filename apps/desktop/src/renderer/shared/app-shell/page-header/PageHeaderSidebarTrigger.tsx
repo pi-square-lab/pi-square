@@ -1,1 +1,1 @@
-export { PageHeaderSidebarTrigger } from "@tengen-agent/theme-ui/app-shell/PageHeaderSidebarTrigger";
+export { PageHeaderSidebarTrigger } from "@pi-square-lab/theme-ui/app-shell/PageHeaderSidebarTrigger";

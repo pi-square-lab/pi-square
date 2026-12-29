@@ -10,8 +10,8 @@ const require = createRequire(join(root, "apps/desktop/package.json"));
 const { parse } = require("yaml");
 const workflow = (name) => parse(readFileSync(join(root, `.github/workflows/${name}.yml`), "utf8"));
 const actionExpression = (source) => `\${{ ${source} }}`;
-const profileVar = actionExpression("vars.TENGEN_CLIENT_BUILD_PROFILE");
-const fullOnly = "vars.TENGEN_CLIENT_BUILD_PROFILE == 'full'";
+const profileVar = actionExpression("vars.PI_SQUARE_CLIENT_BUILD_PROFILE");
+const fullOnly = "vars.PI_SQUARE_CLIENT_BUILD_PROFILE == 'full'";
 
 function runMatrixStep(step, profile) {
 	const dir = mkdtempSync(join(tmpdir(), "client-build-profile-"));
@@ -19,11 +19,11 @@ function runMatrixStep(step, profile) {
 		const output = join(dir, "output");
 		const [command, ...args] = step.run.split(" ");
 		expect(command).toBe("node");
-		expect(step.env.TENGEN_CLIENT_BUILD_PROFILE).toBe(profileVar);
+		expect(step.env.PI_SQUARE_CLIENT_BUILD_PROFILE).toBe(profileVar);
 		const run = spawnSync(process.execPath, args, {
 			cwd: root,
 			encoding: "utf8",
-			env: { ...process.env, GITHUB_OUTPUT: output, TENGEN_CLIENT_BUILD_PROFILE: profile },
+			env: { ...process.env, GITHUB_OUTPUT: output, PI_SQUARE_CLIENT_BUILD_PROFILE: profile },
 		});
 		if (run.status !== 0) return { status: run.status, stderr: run.stderr };
 		const value = readFileSync(output, "utf8").trim();
@@ -51,7 +51,7 @@ describe("temporary client build profile in auxiliary workflows", () => {
 		expect(runMatrixStep(resolve, "full")).toEqual({ status: 0, matrix: { include: [windows, mac, linux] } });
 		expect(runMatrixStep(resolve, "typo")).toMatchObject({
 			status: 1,
-			stderr: expect.stringContaining("TENGEN_CLIENT_BUILD_PROFILE"),
+			stderr: expect.stringContaining("PI_SQUARE_CLIENT_BUILD_PROFILE"),
 		});
 	});
 
@@ -62,7 +62,7 @@ describe("temporary client build profile in auxiliary workflows", () => {
 		expect(installIndex).toBeGreaterThanOrEqual(0);
 		expect(testIndex).toBeGreaterThan(installIndex);
 		expect(steps.slice(installIndex + 1, testIndex).map((step) => step.run)).toContain(
-			"pnpm --filter @tengen/toolkit run build",
+			"pnpm --filter @pi-square/toolkit run build",
 		);
 	});
 
@@ -99,6 +99,9 @@ describe("temporary client build profile in auxiliary workflows", () => {
 		expect(ios.if).toBeUndefined();
 		expect(ios.steps.find((step) => step.run?.includes("swift test")).if).toBeUndefined();
 		expect(ios.steps.find((step) => step.run === "scripts/interop.sh").if).toBeUndefined();
-		expect(ios.steps.find((step) => step.run?.includes("xcodebuild build")).if).toBe(fullOnly);
+		const simulator = ios.steps.find((step) => step.run?.includes("xcodebuild build"));
+		expect(simulator.if).toBe(fullOnly);
+		expect(simulator.run).toContain("-project PiSquare.xcodeproj -scheme PiSquare -configuration Debug");
+		expect(simulator.run).toContain("-destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO");
 	});
 });

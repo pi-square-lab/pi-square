@@ -7,8 +7,8 @@ import type {
 	JobFailure,
 	JobProgress,
 	JobStatus,
-} from "@tengen-agent/capability-sdk";
-import { JOB_ERROR_CODES } from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
+import { JOB_ERROR_CODES } from "@pi-square-lab/capability-sdk";
 
 const TERMINAL_STATUSES = new Set<JobStatus>(["succeeded", "failed", "cancelled"]);
 

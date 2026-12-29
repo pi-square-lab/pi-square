@@ -1,8 +1,6 @@
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { protocol } from "electron";
-import { resolvePluginFilePath } from "./plugin-catalog.js";
+import { pluginSystemCatalog } from "./plugin-catalog.js";
 
 function contentTypeForPath(path: string): string {
 	switch (extname(path).toLowerCase()) {
@@ -45,7 +43,7 @@ function moduleResponse(source: string): Response {
 function hostModuleResponse(moduleName: string): Response {
 	if (moduleName === "react") {
 		return moduleResponse(`
-const React = globalThis.__TENGEN_PLUGIN_HOST__.React;
+const React = globalThis.__PI_SQUARE_PLUGIN_HOST__.React;
 export default React;
 export const Children = React.Children;
 export const Component = React.Component;
@@ -85,7 +83,7 @@ export const useTransition = React.useTransition;
 	}
 	if (moduleName === "react/jsx-runtime") {
 		return moduleResponse(`
-const jsxRuntime = globalThis.__TENGEN_PLUGIN_HOST__.jsxRuntime;
+const jsxRuntime = globalThis.__PI_SQUARE_PLUGIN_HOST__.jsxRuntime;
 export const Fragment = jsxRuntime.Fragment;
 export const jsx = jsxRuntime.jsx;
 export const jsxs = jsxRuntime.jsxs;
@@ -93,17 +91,17 @@ export const jsxs = jsxRuntime.jsxs;
 	}
 	if (moduleName === "react/jsx-dev-runtime") {
 		return moduleResponse(`
-const jsxDevRuntime = globalThis.__TENGEN_PLUGIN_HOST__.jsxDevRuntime;
+const jsxDevRuntime = globalThis.__PI_SQUARE_PLUGIN_HOST__.jsxDevRuntime;
 export const Fragment = jsxDevRuntime.Fragment;
 export const jsxDEV = jsxDevRuntime.jsxDEV;
 `);
 	}
 	if (moduleName === "plugin-sdk") {
-		// 须与 @tengen-agent/plugin-sdk 的运行时导出保持同步（纯类型导出无需列出）：
-		// 插件构建时 @tengen-agent/plugin-sdk 被外部化为本模块，漏列会在插件模块求值时
+		// 须与 @pi-square-lab/plugin-sdk 的运行时导出保持同步（纯类型导出无需列出）：
+		// 插件构建时 @pi-square-lab/plugin-sdk 被外部化为本模块，漏列会在插件模块求值时
 		// 抛 "does not provide an export named ..." 导致整个插件加载失败。
 		return moduleResponse(`
-const sdk = globalThis.__TENGEN_PLUGIN_HOST__.pluginSdk;
+const sdk = globalThis.__PI_SQUARE_PLUGIN_HOST__.pluginSdk;
 export const PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES = sdk.PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES;
 export const PLUGIN_PERMISSIONS = sdk.PLUGIN_PERMISSIONS;
 export const definePlugin = sdk.definePlugin;
@@ -137,7 +135,7 @@ export const ModelPicker = sdk.ModelPicker;
 		// 与 packages/theme-ui/src/plugin-ui/index.ts 的运行时导出保持同步（纯类型无需列出）：
 		// 漏列会在插件模块求值时抛 "does not provide an export named ..." 导致整个插件加载失败。
 		return moduleResponse(`
-const themeUi = globalThis.__TENGEN_PLUGIN_HOST__.themeUiPlugin;
+const themeUi = globalThis.__PI_SQUARE_PLUGIN_HOST__.themeUiPlugin;
 export const FileIcon = themeUi.FileIcon;
 export const FilePreview = themeUi.FilePreview;
 export const Markdown = themeUi.Markdown;
@@ -150,7 +148,7 @@ export const SettingRow = themeUi.SettingRow;
 export const SettingSection = themeUi.SettingSection;
 export const StageChoiceCard = themeUi.StageChoiceCard;
 export const StageDialogContent = themeUi.StageDialogContent;
-export const TengenKbd = themeUi.TengenKbd;
+export const PiSquareKbd = themeUi.PiSquareKbd;
 export const MultiplierTag = themeUi.MultiplierTag;
 export const fmtMultiplier = themeUi.fmtMultiplier;
 export const ProviderIcon = themeUi.ProviderIcon;
@@ -158,11 +156,11 @@ export const PROVIDER_ICONS = themeUi.PROVIDER_ICONS;
 export const getProviderIcon = themeUi.getProviderIcon;
 `);
 	}
-	if (moduleName === "ui" || moduleName === "tengen-ui") {
-		// Federation chunks can reach @tengen-agent/ui through the host shim as well as the
+	if (moduleName === "ui" || moduleName === "pi-square-ui") {
+		// Federation chunks can reach @pi-square-lab/ui through the host shim as well as the
 		// share scope; keep this export list in sync with packages/ui/src/index.ts.
 		return moduleResponse(`
-const ui = globalThis.__TENGEN_PLUGIN_HOST__.tengenUi;
+const ui = globalThis.__PI_SQUARE_PLUGIN_HOST__.piSquareUi;
 export const Button = ui.Button;
 export const buttonVariants = ui.buttonVariants;
 export const ButtonGroup = ui.ButtonGroup;
@@ -254,13 +252,20 @@ import { PLUGIN_PROTOCOL_PRIVILEGES } from "../bootstrap/privileged-schemes.js";
 export { PLUGIN_PROTOCOL_PRIVILEGES };
 
 export function registerPluginProtocols(): void {
-	protocol.handle("tengen-plugin", async (request) => {
+	protocol.handle("pi-square-plugin", async (request) => {
 		const url = new URL(request.url);
 		const pluginId = url.hostname;
-		const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
-		const filePath = resolvePluginFilePath(pluginId, relativePath);
-		if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
-		const body = await readFile(filePath);
+		let filePath: string;
+		let body: Uint8Array<ArrayBuffer>;
+		try {
+			const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+			// 返回同次读取并核对摘要的字节，不能校验路径后再次打开文件。
+			const asset = pluginSystemCatalog.readResource(pluginId, relativePath);
+			filePath = asset.path;
+			body = new Uint8Array(asset.bytes);
+		} catch {
+			return new Response("Not found", { status: 404 });
+		}
 		return new Response(body, {
 			headers: {
 				"content-type": contentTypeForPath(filePath),
@@ -272,7 +277,7 @@ export function registerPluginProtocols(): void {
 		});
 	});
 
-	protocol.handle("tengen-host", async (request) => {
+	protocol.handle("pi-square-host", async (request) => {
 		const url = new URL(request.url);
 		const moduleName = `${url.hostname}${url.pathname}`.replace(/\/$/, "");
 		return hostModuleResponse(moduleName);

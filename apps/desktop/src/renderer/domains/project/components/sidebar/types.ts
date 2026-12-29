@@ -10,4 +10,4 @@ export type {
 	SidebarNavItem,
 	SidebarProps,
 	SidebarRegionProps,
-} from "@tengen-agent/theme-sdk/sidebar";
+} from "@pi-square-lab/theme-sdk/sidebar";

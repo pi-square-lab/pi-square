@@ -1,11 +1,11 @@
-import type { Message } from "@tengen/ai";
-import { createEcosystemHookRuntime, type EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
+import type { Message } from "@pi-square/ai";
+import { createEcosystemHookRuntime, type EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
 import {
 	type InitializationRollbackTask,
 	RuntimeModel,
 	type RuntimeObservationPublisher,
 	type RuntimeResourceContext,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeModelAdapter } from "../../adapters/runtime-core/model-runtime-adapter.js";
 import { allowsAgentResource } from "../../agent-configuration/resource-selection.js";
 import { AGENT_SESSION_CONFIGURATION } from "../../agent-configuration/session-configuration-extension.js";

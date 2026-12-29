@@ -7,7 +7,7 @@ import {
 	useEffect,
 	useRef,
 } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 
 /**
  * SplashPanel 的配套部件：头部（输入框 / 标题）、底栏、提示行、步骤过渡。

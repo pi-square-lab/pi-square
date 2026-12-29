@@ -5,13 +5,13 @@ import { DOMAIN_PROJECT_CAPABILITIES, DOMAIN_PROJECT_CAPABILITY_CATALOG } from "
 describe("project domain capabilities", () => {
 	it("uses one stable capability id per project operation", () => {
 		expect(Object.values(DOMAIN_PROJECT_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.create`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.open`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.rename`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.archive`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.unarchive`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}project.remove`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.create`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.open`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.rename`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.archive`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.unarchive`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}project.remove`,
 		]);
 	});
 

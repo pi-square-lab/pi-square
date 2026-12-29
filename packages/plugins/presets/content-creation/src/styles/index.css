@@ -4,7 +4,7 @@
 @plugin "@iconify/tailwind4";
 @source "../**/*.{ts,tsx}";
 
-/* Host semantic Tailwind colors are injected automatically by @tengen-agent/plugin-vite. */
+/* Host semantic Tailwind colors are injected automatically by @pi-square-lab/plugin-vite. */
 
 /* Component / feature styles (React Flow internals + local animations). */
 @import "../canvas/GraphWorkspace.css";

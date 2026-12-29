@@ -1,39 +1,38 @@
 import { randomUUID } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { resolveCodingAgentSessionDir } from "@tengen/coding-agent/bootstrap";
+import type { Api, Model } from "@pi-square/ai";
+import { resolveCodingAgentSessionDir } from "@pi-square/coding-agent/bootstrap";
 import {
 	type CodingAgentRuntimeComposition,
 	type CodingAgentRuntimeCompositionOptions,
 	type CodingAgentRuntimeSessionOptions,
-	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionAgentSelection,
 	DEFAULT_CODING_AGENT_RUNTIME_ID,
 	parseCodingAgentRuntimeSessionConfiguration,
-} from "@tengen/coding-agent/composition";
-import { createCodingAgentNodeSettingsRuntime } from "@tengen/coding-agent/host-services";
-import { detectWorkspaceFacts, probeWorkspaceSignals } from "@tengen/coding-agent/model-context";
+} from "@pi-square/coding-agent/composition";
+import { createCodingAgentNodeSettingsRuntime } from "@pi-square/coding-agent/host-services";
+import { detectWorkspaceFacts, probeWorkspaceSignals } from "@pi-square/coding-agent/model-context";
 import {
 	type ConversationScenario,
 	DEFAULT_SCENARIO,
 	shouldEnableCodingAgentSubagents,
-} from "@tengen/coding-agent/profile";
+} from "@pi-square/coding-agent/profile";
 import type {
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionBackend,
 	RuntimeObservationPublisher,
 	RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
-import { RetryableCleanup, RetryableCloseController } from "@tengen/runtime-core";
-import type { McpRuntimeToolSource } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import { RetryableCleanup, RetryableCloseController } from "@pi-square/runtime-core";
+import type { McpRuntimeToolSource } from "@pi-square/runtime-mcp";
 import {
 	getNodeImageTextRecognizer,
 	nodeModelInputImageProcessor,
 	nodeWorkspaceFactsFileSource,
-} from "@tengen/runtime-node/coding";
-import { createFileConversationPersistence, resolveSessionIdFromPath } from "@tengen/runtime-node/conversation";
-import type { CodingToolResultPolicy } from "@tengen/runtime-tools";
-import { normalizeProjectCwd, parseProjectLocation } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/coding";
+import { createFileConversationPersistence, resolveSessionIdFromPath } from "@pi-square/runtime-node/conversation";
+import type { CodingToolResultPolicy } from "@pi-square/runtime-tools";
+import { normalizeProjectCwd, parseProjectLocation } from "@pi-square/ssh-transport";
 import {
 	createDesktopCodingAgentSessionExecutionEnvironment,
 	createDesktopCodingAgentToolEnvironment,
@@ -81,7 +80,7 @@ export interface DesktopRuntimeBackendPoolOptions {
 		scope: DesktopRuntimeHookScope,
 		context: Parameters<NonNullable<CodingAgentRuntimeCompositionOptions["createSessionHookAdapterFactories"]>>[0],
 	) => NonNullable<CodingAgentRuntimeCompositionOptions["additionalHookAdapterFactories"]>;
-	readonly createComposition?: (
+	readonly createComposition: (
 		options: CodingAgentRuntimeCompositionOptions,
 	) => Promise<CodingAgentRuntimeComposition>;
 	readonly createMcpRuntimeSource?: (scope: DesktopMcpRuntimeScope) => Promise<DesktopManagedMcpRuntimeSource>;
@@ -144,7 +143,8 @@ export class DesktopRuntimeBackendPool implements RuntimeHostSessionBackend {
 	private disposed = false;
 
 	constructor(private readonly options: DesktopRuntimeBackendPoolOptions) {
-		this.createComposition = options.createComposition ?? createCodingAgentRuntimeComposition;
+		if (typeof options.createComposition !== "function") throw new Error("Missing Desktop composition binding");
+		this.createComposition = options.createComposition;
 		this.agentId =
 			options.compositionDefaults.agentRuntime?.agentId ??
 			options.compositionDefaults.agentRuntime?.definition?.id ??
@@ -168,7 +168,7 @@ export class DesktopRuntimeBackendPool implements RuntimeHostSessionBackend {
 			);
 		}
 		const model = resolveAvailableModel(request, this.options.compositionDefaults);
-		// 新会话没有模型就没法用,照旧报错;恢复已有会话则放行,让用户至少能看历史(tengen-agent/tengen#91)。
+		// 新会话没有模型就没法用,照旧报错;恢复已有会话则放行,让用户至少能看历史(pi-square-lab/pi-square#91)。
 		if (!model && !request.sessionPath?.trim()) {
 			throw new Error("Desktop Runtime requires at least one available model");
 		}
@@ -283,7 +283,7 @@ export class DesktopRuntimeBackendPool implements RuntimeHostSessionBackend {
 			imageTextRecognizer: this.options.compositionDefaults.imageTextRecognizer ?? getNodeImageTextRecognizer(),
 			ocrMaxConcurrent:
 				this.options.compositionDefaults.ocrMaxConcurrent ??
-				resolvePositiveInteger(process.env.TENGEN_KB_OCR_CONCURRENCY),
+				resolvePositiveInteger(process.env.PI_SQUARE_KB_OCR_CONCURRENCY),
 			createConversationPersistence:
 				this.options.compositionDefaults.createConversationPersistence ??
 				(({ conversationDir }) => createFileConversationPersistence(conversationDir)),
@@ -486,7 +486,7 @@ function resolveRuntimeScope(request: RuntimeSessionCreateRequest): DesktopRunti
 	// 下游的位置判断随即把远程会话当成本地会话，工具悄悄换回本地实现。
 	const cwd = normalizeProjectCwd(request.cwd ?? process.cwd(), resolve);
 	const sessionPath = request.sessionPath?.trim();
-	// 缺省落点是 agent 目录下按 cwd 编码分片的全局目录，**不是** `<cwd>/.tengen/sessions`：
+	// 缺省落点是 agent 目录下按 cwd 编码分片的全局目录，**不是** `<cwd>/.pi-square/sessions`：
 	// 会话产物是宿主状态，不该在用户工程里长出未跟踪文件（还会被 `git add -A` 误提交）。
 	// 需要落在项目里的场景（批量任务、宿主自有 conversation 根）自己传 sessionDir。
 	const conversationDir = resolve(

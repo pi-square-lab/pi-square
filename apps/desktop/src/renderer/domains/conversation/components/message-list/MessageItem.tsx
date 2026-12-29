@@ -1,8 +1,8 @@
-import { ExportMessageListView } from "@tengen-agent/theme-ui/chat/ExportMessageListView";
-import { ModelSwitchBoundaryView } from "@tengen-agent/theme-ui/chat/MessageBoundaryViews";
+import { ExportMessageListView } from "@pi-square-lab/theme-ui/chat/ExportMessageListView";
+import { ModelSwitchBoundaryView } from "@pi-square-lab/theme-ui/chat/MessageBoundaryViews";
 import { forwardRef, memo } from "react";
 import { useTranslation } from "react-i18next";
-import type { Usage } from "@tengen/ai/protocol";
+import type { Usage } from "@pi-square/ai/protocol";
 import type { ChatConversationItem } from "./types";
 import type { ConversationParticipantViewModel } from "@shared/conversation";
 import { AssistantMessage } from "./AssistantMessage";

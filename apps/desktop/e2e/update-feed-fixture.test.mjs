@@ -41,10 +41,10 @@ test("packaged E2E update feed serves a checksum-bearing downloadable fixture", 
 	runningServers.add(fixture.server);
 
 	const metadata = await (await fetch(`${fixture.url}latest-linux.yml`)).text();
-	const artifact = await (await fetch(`${fixture.url}Tengen-e2e-update.AppImage`)).arrayBuffer();
+	const artifact = await (await fetch(`${fixture.url}pi-square-e2e-update.AppImage`)).arrayBuffer();
 
 	assert.match(metadata, /version: 0\.5\.47/);
-	assert.equal(Buffer.from(artifact).toString("utf8"), "tengen-packaged-e2e-update\n");
+	assert.equal(Buffer.from(artifact).toString("utf8"), "pi-square-packaged-e2e-update\n");
 });
 
 test("packaged E2E update feed rejects an invalid metadata delay", async () => {

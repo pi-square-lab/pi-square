@@ -6,8 +6,8 @@ import {
 	type DurableReply,
 	type HostConnection,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
-import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { isDurableFamilyReserved } from "@pi-square/runtime-pi-durable";
 import {
 	type ProjectToolCatalog,
 	type ProjectToolSurface,

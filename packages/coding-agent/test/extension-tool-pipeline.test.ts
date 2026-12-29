@@ -1,5 +1,5 @@
+import type { AgentTool } from "@pi-square/agent-core";
 import { Type } from "@sinclair/typebox";
-import type { AgentTool } from "@tengen/agent-core";
 import { describe, expect, it } from "vitest";
 import type {
 	ExtensionToolPipelineHost,

@@ -1,6 +1,6 @@
 import { forwardRef, type JSX } from "react";
-import type { PageHeaderSidebarTriggerProps } from "@tengen-agent/theme-sdk/app-shell";
-import { cn } from "@tengen-agent/ui/utils";
+import type { PageHeaderSidebarTriggerProps } from "@pi-square-lab/theme-sdk/app-shell";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export const PageHeaderSidebarTrigger = forwardRef<HTMLButtonElement, PageHeaderSidebarTriggerProps>(
 	function PageHeaderSidebarTrigger({ className, iconClassName, ...props }, ref): JSX.Element {

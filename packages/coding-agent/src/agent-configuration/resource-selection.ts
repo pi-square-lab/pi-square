@@ -1,5 +1,5 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolDescriptor } from "@tengen/runtime-mcp";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolDescriptor } from "@pi-square/runtime-mcp";
 import type { AgentPluginRuntimeConfig } from "../model-context/plugin-runtime.js";
 import type {
 	CodingAgentPromptResourceResolver,

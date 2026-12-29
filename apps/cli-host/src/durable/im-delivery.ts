@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createImSendAttachmentToolRegistration, type ImHostBridge } from "@tengen/coding-agent/rpc";
-import { createNodeFileInspectionOperations } from "@tengen/runtime-node/coding";
+import { createImSendAttachmentToolRegistration, type ImHostBridge } from "@pi-square/coding-agent/rpc";
+import { createNodeFileInspectionOperations } from "@pi-square/runtime-node/coding";
 import {
 	type DurableApproval,
 	type DurableContext,
 	type DurableHandlers,
 	type OperationIdentity,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { z } from "zod";
 import { projectOutput } from "./text-binding.js";
 

@@ -2,7 +2,7 @@ import type {
 	RuntimeActiveSession,
 	RuntimeActiveSessionHostOptions,
 	RuntimeActiveSessionRuntimePort,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
 
 export type {

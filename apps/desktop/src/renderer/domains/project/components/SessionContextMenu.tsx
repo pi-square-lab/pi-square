@@ -1,5 +1,5 @@
 import type { SessionContextMenuSession } from "@shared/store/atoms";
-import { SessionContextMenuView } from "@tengen-agent/theme-ui/project/SessionContextMenuView";
+import { SessionContextMenuView } from "@pi-square-lab/theme-ui/project/SessionContextMenuView";
 import { createPortal } from "react-dom";
 import { useSessionContextMenuModel } from "../hooks/useSessionContextMenuModel";
 

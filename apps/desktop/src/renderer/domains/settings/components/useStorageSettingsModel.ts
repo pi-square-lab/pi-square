@@ -1,4 +1,10 @@
 import { useProjectActions } from "@domains/project/hooks/useProjects";
+import { formatFileSize as formatSize } from "@pi-square-lab/theme-ui/knowledge";
+import type {
+	StorageLocationSectionView,
+	StorageSettingsViewProps,
+	StorageTabView,
+} from "@pi-square-lab/theme-ui/settings";
 import type { StorageCandidate, StorageLocationOverview, StorageScan } from "@preload/api";
 import { useModelOptions } from "@shared/components/ModelSelect";
 import {
@@ -14,13 +20,6 @@ import {
 	settingsModalAtom,
 } from "@shared/store/atoms";
 import { useNavigate } from "@tanstack/react-router";
-import { formatFileSize as formatSize } from "@tengen-agent/theme-ui/knowledge";
-import type {
-	StorageLocationSectionView,
-	StorageMigrationReportView,
-	StorageSettingsViewProps,
-	StorageTabView,
-} from "@tengen-agent/theme-ui/settings";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,7 +51,7 @@ function manualCandidates(scan: StorageScan | null, id: CleanActionId): StorageC
 	return scan?.candidates.filter((item) => item.tier === "manual" && kinds.includes(item.kind)) ?? [];
 }
 
-/** 图上只算用户能处理的部分：自己的内容和可清理的缓存，不含 Tengen 运行所需的文件。 */
+/** 图上只算用户能处理的部分：自己的内容和可清理的缓存，不含 pi-square 运行所需的文件。 */
 function contentBytes(scan: StorageScan): number {
 	const yours = scan.groups.filter((group) => (YOURS as readonly string[]).includes(group.id));
 	return sumBytes(yours) + sumBytes(CLEAN_ACTIONS.flatMap(({ id }) => manualCandidates(scan, id)));
@@ -93,10 +92,9 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	const [error, setError] = useState<string | null>(null);
 	const [locationOverview, setLocationOverview] = useState<StorageLocationOverview | null>(null);
 	const [changingLocation, setChangingLocation] = useState(false);
-	const [busyLegacyIds, setBusyLegacyIds] = useState<ReadonlySet<string>>(new Set());
 
 	const refreshLocationOverview = useCallback(async () => {
-		const fetchOverview = window.tengen.storage.getLocationOverview;
+		const fetchOverview = window.piSquare.storage.getLocationOverview;
 		if (!fetchOverview) return;
 		try {
 			setLocationOverview(await fetchOverview());
@@ -108,7 +106,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	const rescan = useCallback(async () => {
 		setScanning(true);
 		try {
-			const next = await window.tengen.storage.scan();
+			const next = await window.piSquare.storage.scan();
 			setScan(next);
 			setCapacityBytes((current) => Math.max(current, contentBytes(next)));
 		} catch {
@@ -121,7 +119,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	// 先显示上次结果再重新扫描，进页面不必对着空白等几秒。
 	// biome-ignore lint/correctness/useExhaustiveDependencies: 只在进入页面时扫描一次，切换语言不重扫
 	useEffect(() => {
-		void window.tengen.storage.getLastScan().then((last) => last && setScan((current) => current ?? last));
+		void window.piSquare.storage.getLastScan().then((last) => last && setScan((current) => current ?? last));
 		void rescan();
 		void refreshLocationOverview();
 	}, []);
@@ -129,7 +127,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	useEffect(() => {
 		if (!conversationCwd) return;
 		let cancelled = false;
-		void window.tengen.session
+		void window.piSquare.session
 			.listSessions(conversationCwd)
 			.then((sessions) => {
 				if (!cancelled) setTitles(new Map(sessions.map((item) => [item.path, item.name || item.firstMessage])));
@@ -147,7 +145,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		setError(null);
 		setCleanResult(null);
 		try {
-			const result = await window.tengen.storage.clean(ids);
+			const result = await window.piSquare.storage.clean(ids);
 			const done = result.items.filter((item) => item.ok);
 			const freed = formatSize(result.freedBytes);
 			const skipped = result.items.length - done.length;
@@ -188,7 +186,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 	const trashOwner = async (name: string, path: string, absolutePath: string) => {
 		setError(null);
 		try {
-			const failure = await window.tengen.storage.trashOwner(path);
+			const failure = await window.piSquare.storage.trashOwner(path);
 			if (failure) {
 				const busy = failure === "running-session" || failure === "in-use";
 				setError(t(busy ? "storage.trashBusy" : "storage.trashFailed", { name }));
@@ -223,7 +221,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 			await deleteSession(cwd, sessionPath);
 			dropOwner((owner) => owner.sessionPath === sessionPath);
 			// 会话没了，标注和正在显示的会话都不能再指向它。
-			void window.tengen.conversationTags.forgetConversations([sessionPath]);
+			void window.piSquare.conversationTags.forgetConversations([sessionPath]);
 			if (activeSession?.sessionPath === sessionPath) {
 				if (detachSessionFnRef.current) detachSessionFnRef.current();
 				else setActiveSession(null);
@@ -311,55 +309,6 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		}),
 	};
 
-	const handleChangeDataDir = async () => {
-		setError(null);
-		const picked = await window.tengen.dialog.selectFolder();
-		if (!picked) return;
-		setChangingLocation(true);
-		try {
-			const preflight = await window.tengen.storage.preflightMigration(picked);
-			if (!preflight.ok) {
-				const reasonKey = preflight.reason ?? "invalid-path";
-				setError(
-					t(`storage.location.preflightError.${reasonKey}`, {
-						required: formatSize(preflight.requiredBytes),
-						available: formatSize(preflight.availableBytes),
-					}),
-				);
-				return;
-			}
-			const mode = preflight.hasExistingTengenData ? "switch-existing" : "copy-and-switch";
-			setConfirm({
-				title: t(
-					mode === "switch-existing"
-						? "storage.location.switchExistingTitle"
-						: "storage.location.migrateConfirmTitle",
-				),
-				message: t(
-					mode === "switch-existing"
-						? "storage.location.switchExistingMessage"
-						: "storage.location.migrateConfirmMessage",
-					{
-						target: preflight.targetPath,
-						size: formatSize(preflight.requiredBytes),
-					},
-				),
-				confirmLabel: t(
-					mode === "switch-existing"
-						? "storage.location.switchConfirmAction"
-						: "storage.location.migrateConfirmAction",
-				),
-				onConfirm: () => {
-					void window.tengen.storage.startMigration({ targetPath: preflight.targetPath, mode }).catch(() => {
-						setError(t("storage.location.preflightError.invalid-path"));
-					});
-				},
-			});
-		} finally {
-			setChangingLocation(false);
-		}
-	};
-
 	const handleToggleUpdateFollowHome = async (followHome: boolean) => {
 		setError(null);
 		if (!followHome) {
@@ -368,7 +317,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		}
 		setChangingLocation(true);
 		try {
-			setLocationOverview(await window.tengen.storage.setUpdateCacheDir({ followHome: true }));
+			setLocationOverview(await window.piSquare.storage.setUpdateCacheDir({ followHome: true }));
 		} catch {
 			setError(t("storage.location.preflightError.invalid-path"));
 		} finally {
@@ -378,11 +327,11 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 
 	const handleChangeUpdateCacheDir = async () => {
 		setError(null);
-		const picked = await window.tengen.dialog.selectFolder();
+		const picked = await window.piSquare.dialog.selectFolder();
 		if (!picked) return;
 		setChangingLocation(true);
 		try {
-			setLocationOverview(await window.tengen.storage.setUpdateCacheDir({ followHome: false, customDir: picked }));
+			setLocationOverview(await window.piSquare.storage.setUpdateCacheDir({ followHome: false, customDir: picked }));
 		} catch {
 			setError(t("storage.location.preflightError.invalid-path"));
 		} finally {
@@ -390,130 +339,25 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 		}
 	};
 
-	const locationError = (error: string | undefined) => {
-		if (error === "managed-storage" || error === "target-not-empty" || error === "invalid-path")
-			return t(`storage.location.preflightError.${error}`);
-		return error ?? "";
-	};
-
-	const executeCleanLegacyItem = async (id: string) => {
-		setError(null);
-		setBusyLegacyIds((current) => new Set(current).add(id));
-		try {
-			const result = await window.tengen.storage.cleanLegacyItem(id);
-			if (result.ok) {
-				setCleanResult(t("storage.location.legacyCleaned", { freed: formatSize(result.freedBytes) }));
-			} else {
-				setError(t("storage.location.legacyCleanFailed", { error: locationError(result.error) }));
-			}
-			await refreshLocationOverview();
-		} catch {
-			setError(t("storage.location.legacyCleanFailed", { error: "" }));
-		} finally {
-			setBusyLegacyIds((current) => {
-				const next = new Set(current);
-				next.delete(id);
-				return next;
-			});
-		}
-	};
-
-	const handleCleanLegacyItem = (id: string) => {
-		const item = locationOverview?.legacyCleanupItems.find((candidate) => candidate.id === id);
-		if (!item) return;
-		setConfirm({
-			title: t("storage.location.legacyCleanTitle", { size: formatSize(item.bytes) }),
-			message: t("storage.location.legacyCleanMessage", { path: item.path }),
-			confirmLabel: t("storage.location.legacyCleanConfirm"),
-			variant: "danger",
-			onConfirm: () => void executeCleanLegacyItem(id),
-		});
-	};
-
-	const handleDismissLegacyItem = async (id: string) => {
-		setBusyLegacyIds((current) => new Set(current).add(id));
-		try {
-			await window.tengen.storage.dismissLegacyItem(id);
-			await refreshLocationOverview();
-		} finally {
-			setBusyLegacyIds((current) => {
-				const next = new Set(current);
-				next.delete(id);
-				return next;
-			});
-		}
-	};
-
-	const handleDismissMigrationReport = async () => {
-		await window.tengen.storage.dismissMigrationReport();
-		await refreshLocationOverview();
-	};
-
 	let locationSection: StorageLocationSectionView | undefined;
 	if (locationOverview) {
-		const report = locationOverview.lastMigrationReport;
-		let migrationReport: StorageMigrationReportView | null = null;
-		if (report) {
-			const warnings: string[] = [];
-			if (report.pythonVenvWarnings.length > 0) {
-				warnings.push(
-					t("storage.location.warningPythonVenv", {
-						count: report.pythonVenvWarnings.length,
-						sample: report.pythonVenvWarnings[0],
-					}),
-				);
-			}
-			if (report.mcpConfigWarnings.length > 0) {
-				warnings.push(
-					t("storage.location.warningMcp", {
-						servers: report.mcpConfigWarnings.join(", "),
-					}),
-				);
-			}
-			migrationReport = {
-				status: report.status,
-				summary:
-					report.status === "success"
-						? t("storage.location.reportSuccess", { target: report.toHome })
-						: t("storage.location.reportFailed", { error: locationError(report.error) }),
-				warnings,
-			};
-		}
-
 		locationSection = {
 			title: t("storage.location.title"),
 			dataDirLabel: t("storage.location.dataDir"),
-			dataDirPath: locationOverview.tengenHome,
+			dataDirPath: locationOverview.piSquareHome,
 			envOverrideNotice: locationOverview.envOverride
 				? t("storage.location.envOverride", { env: locationOverview.envOverride })
 				: null,
 			openLabel: t("storage.location.open"),
 			changeLabel: t("storage.location.change"),
-			changing: changingLocation,
+			changing: changingLocation || !!locationOverview.envOverride,
 			updateCacheLabel: t("storage.location.updateCacheDir"),
 			updateCachePath: locationOverview.updateCacheDir,
 			followHomeLabel: t("storage.location.followHome"),
 			followHome: locationOverview.updateDirsFollowHome,
-			legacyTitle: t("storage.location.legacyTitle"),
-			legacyCleanLabel: t("storage.location.legacyClean"),
-			legacyDismissLabel: t("storage.location.legacyDismiss"),
-			legacyItems: locationOverview.legacyCleanupItems.map((item) => ({
-				id: item.id,
-				kindLabel: t(`storage.location.legacyKind.${item.kind}`),
-				path: item.path,
-				bytes: item.bytes,
-				busy: busyLegacyIds.has(item.id),
-			})),
-			migrationReport,
-			dismissReportLabel: t("storage.location.dismissReport"),
-			onOpenDataDir: () => void window.tengen.shell.showItemInFolder(locationOverview.tengenHome),
-			onChangeDataDir: () => void handleChangeDataDir(),
+			onOpenDataDir: () => void window.piSquare.shell.showItemInFolder(locationOverview.piSquareHome),
 			onToggleUpdateFollowHome: (follow) => void handleToggleUpdateFollowHome(follow),
 			onChangeUpdateCacheDir: () => void handleChangeUpdateCacheDir(),
-			onOpenLegacyItem: (path) => void window.tengen.shell.showItemInFolder(path),
-			onCleanLegacyItem: handleCleanLegacyItem,
-			onDismissLegacyItem: (id) => void handleDismissLegacyItem(id),
-			onDismissMigrationReport: () => void handleDismissMigrationReport(),
 		};
 	}
 
@@ -613,7 +457,7 @@ export function useStorageSettingsModel(): StorageSettingsViewProps {
 				onConfirm: () => void clean(ids),
 			});
 		},
-		onReveal: (path) => void window.tengen.shell.showItemInFolder(`${scan?.home}/${path}`),
+		onReveal: (path) => void window.piSquare.shell.showItemInFolder(`${scan?.home}/${path}`),
 		location: locationSection,
 		onAssist: () => {
 			if (!hasModel) {

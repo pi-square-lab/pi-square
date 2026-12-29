@@ -8,7 +8,7 @@ import type { SshConnection } from "./ssh-connection.js";
 import { buildSshHelperForTests, createLoopbackSshConnection, toLoopbackRemotePath } from "./testing.js";
 
 function createRemoteDirectory(): string {
-	return realpathSync(mkdtempSync(join(tmpdir(), "tengen-remote-")));
+	return realpathSync(mkdtempSync(join(tmpdir(), "pi-square-remote-")));
 }
 
 const helperBinary = buildSshHelperForTests();

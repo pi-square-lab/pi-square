@@ -8,7 +8,7 @@ import { createSpaceStoreFileIo } from "./space-store-instance.js";
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "tengen-space-store-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-square-space-store-"));
 });
 
 afterEach(async () => {
@@ -17,7 +17,7 @@ afterEach(async () => {
 
 const PRODUCT = {
 	spaces: [{ id: "product", name: "Product", icon: { kind: "solar", value: "code" } }],
-	projects: { "/work/tengen-agent": "product" },
+	projects: { "/work/pi-square-agent": "product" },
 	conversations: {},
 };
 

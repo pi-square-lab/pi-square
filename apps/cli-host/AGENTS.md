@@ -10,9 +10,9 @@
 
 承载三类入口：
 
-- **命令分发** — `tengen` 顶层命令下的 `action` / `debug` / `agent` 子命令
-- **Agent 运行时包装** — 把参数与宿主能力交给 `@tengen/coding-agent`，含 print 模式与 Runtime 选择
-- **RPC sidecar** — `tengen-agent-rpc`，由 `apps/desktop` 与 `apps/im-gateway` spawn 的 headless 进程
+- **命令分发** — `pi-square` 顶层命令下的 `action` / `debug` / `agent` 子命令
+- **Agent 运行时包装** — 把参数与宿主能力交给 `@pi-square/coding-agent`，含 print 模式与 Runtime 选择
+- **RPC sidecar** — `pi-square-agent-rpc`，由 `apps/desktop` 与 `apps/im-gateway` spawn 的 headless 进程
 
 ## 关键模块
 
@@ -24,10 +24,10 @@
 
 ## 注意事项
 
-- bin 名 `tengen` / `tengen-agent` / `tengen-cli-app` / `tengen-agent-rpc` 与包名解耦，改包名不要跟着改 bin
+- bin 名 `pi-square` / `pi-square-agent` / `pi-square-cli-app` / `pi-square-agent-rpc` 与包名解耦，改包名不要跟着改 bin
 - Desktop 的 Go 启动器落在 `<Resources>/cli-app/bin/<platform>/`，CLI、RPC 和 Photon WASM 位于 `<Resources>/coding-agent/dist/`，由 Electron 自带的 Node 24 运行，不查找全局 CLI。
-- `pnpm --filter @tengen/cli-host run pack:npm` 创建独立 npm 包，不发布 workspace、源码或单独的原生 JavaScript 运行时。
-- 依赖 `@tengen/coding-agent`、`@tengen/runtime-*`；不得反向依赖 `@tengen/desktop`
+- `pnpm --filter @pi-square/cli-host run pack:npm` 创建独立 npm 包，不发布 workspace、源码或单独的原生 JavaScript 运行时。
+- 依赖 `@pi-square/coding-agent`、`@pi-square/runtime-*`；不得反向依赖 `@pi-square/desktop`
 
 ## 测试要求
 

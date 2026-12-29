@@ -3,14 +3,12 @@ import { readFileSync } from "node:fs";
 import type { WebContents } from "electron";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopConversationSession } from "../conversations/desktop-conversation-service.js";
-import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { registerSessionIpc } from "./session.js";
 
 const ipc = vi.hoisted(() => ({
 	handlers: new Map<string, (...args: unknown[]) => unknown>(),
 	subscribed: new Set<string>(),
 	createSession: vi.fn<() => Promise<DesktopConversationSession>>(),
-	createHandoff: vi.fn<(source: DesktopConversationSession, verify: () => void) => Promise<typeof draft>>(),
 }));
 vi.mock("electron", () => ({
 	BrowserWindow: { getAllWindows: () => [] },
@@ -51,16 +49,13 @@ vi.mock("./plugin-contribution-page.js", () => ({ registerPluginContributionPage
 vi.mock("./settings.js", () => ({}));
 
 const source: DesktopConversationSession = {
-	sessionId: "old",
-	sessionPath: "C:/project/old.conversation.jsonl",
+	sessionId: "managed",
+	sessionPath: "C:/project/current.pi/session.sqlite",
 	cwd: "C:/project",
 	listCwd: "C:/project",
 	source: "interactive",
-	handoffAvailable: true,
 };
-const draft = { cwd: source.cwd, sessionPath: "C:/project/new.pi/session.sqlite", text: "可编辑摘录" };
-
-function handoffFixture() {
+function sessionFixture() {
 	const sender = Object.assign(new EventEmitter(), {
 		mainFrame: {},
 		isDestroyed: () => false,
@@ -69,85 +64,35 @@ function handoffFixture() {
 	});
 	const event = { sender, senderFrame: sender.mainFrame };
 	ipc.createSession.mockReset().mockResolvedValue(source);
-	ipc.createHandoff.mockReset().mockResolvedValue(draft);
 	const teardown = registerSessionIpc(sender as unknown as WebContents);
 	onTestFinished(() => {
 		teardown();
 		ipc.handlers.clear();
 	});
 	const open = (sessionPath = source.sessionPath, config = {}) =>
-		ipc.handlers.get("tengen:session:create")!(event, { cwd: source.cwd, sessionPath, ...config }, "conversation");
-	const handoff = (id: unknown = source.sessionId, frame = event.senderFrame) =>
-		ipc.handlers.get("tengen:session:create-handoff")!({ sender, senderFrame: frame }, id);
-	return { open, handoff, sender };
+		ipc.handlers.get("pi-square:session:create")!(event, { cwd: source.cwd, sessionPath, ...config }, "conversation");
+	return { open, event, sender };
 }
 
-it("打开旧会话后按原登记对象续接，只交付可编辑草稿，目标另行打开才订阅", async () => {
-	const { open, handoff } = handoffFixture();
-	expect(await open()).toMatchObject({ sessionId: source.sessionId, handoffAvailable: true });
-	ipc.createHandoff.mockImplementationOnce(async (original, verify) => {
-		expect(original).toBe(source);
-		verify();
-		return draft;
-	});
-	expect(await handoff()).toEqual(draft);
-	expect([...ipc.subscribed]).toEqual([source.sessionId]);
-	ipc.createSession.mockResolvedValueOnce({
-		...source,
-		sessionPath: draft.sessionPath,
-		sessionId: "new",
-		handoffAvailable: undefined,
-	});
-	expect(await open(draft.sessionPath)).not.toHaveProperty("handoffAvailable");
-	expect([...ipc.subscribed]).toEqual([source.sessionId, "new"]);
-	await expect(handoff("new")).rejects.toThrow("Session handoff unavailable");
-});
-
-it("续接拒绝未登记、无能力、非主帧、无效 ID 和等待交互的请求，不调用创建服务", async () => {
-	const { open, handoff } = handoffFixture();
-	await expect(handoff()).rejects.toThrow("Session handoff unavailable");
-	ipc.createSession.mockResolvedValueOnce({ ...source, handoffAvailable: undefined });
+it("不注册旧摘录操作，旧文件或伪造句柄不能通过 IPC 打开索引", async () => {
+	const { open, event } = sessionFixture();
+	expect(ipc.handlers.has("pi-square:session:create-handoff")).toBe(false);
 	expect(await open(source.sessionPath, { handoffAvailable: true })).not.toHaveProperty("handoffAvailable");
-	await expect(handoff()).rejects.toThrow("Session handoff unavailable");
-	await open();
-	await expect(handoff(source.sessionId, {})).rejects.toThrow("Invalid session viewer owner");
-	await expect(handoff(" ")).rejects.toThrow("Invalid sessionId");
-	await expect(handoff({ sessionId: source.sessionId })).rejects.toThrow("Invalid sessionId");
-	const broker = getDesktopPlanReviewBroker();
-	const question = broker.handle({ sessionId: source.sessionId, requestId: "review", plan: "计划" });
-	await expect(handoff()).rejects.toThrow("Session handoff unavailable");
-	expect(ipc.createHandoff.mock.calls).toEqual([]);
-	broker.cancelAll();
-	await question;
-	expect(await handoff()).toEqual(draft);
+	expect(
+		await ipc.handlers.get("pi-square:session:history-open")!(event, "C:/old.conversation.jsonl"),
+	).toBeUndefined();
+	expect(() => ipc.handlers.get("pi-square:session:history-page")!(event, "foreign", 0)).toThrow(/Invalid history/);
+	expect(() => ipc.handlers.get("pi-square:session:history-detail")!(event, "foreign", "tool")).toThrow(
+		/Invalid history/,
+	);
+	await expect(ipc.handlers.get("pi-square:session:viewer-open")!(event, "C:/old.jsonl")).rejects.toThrow(
+		/Unverified/,
+	);
+	await expect(
+		ipc.handlers.get("pi-square:session:viewer-subscribe")!({ ...event, senderFrame: {} }, source.sessionPath),
+	).rejects.toThrow(/owner/);
+	expect([...ipc.subscribed]).toEqual([source.sessionId]);
 });
-
-it.each(["主帧更换", "同 ID 重新登记", "出现待审批"])("续接期间%s，服务复核与最终交付均拒绝", async (change) => {
-	const { open, handoff, sender } = handoffFixture();
-	await open();
-	let finish!: () => void;
-	const gate = new Promise<void>((resolve) => {
-		finish = resolve;
-	});
-	ipc.createHandoff.mockImplementationOnce(async () => {
-		await gate;
-		return draft;
-	});
-	const result = handoff();
-	const verify = ipc.createHandoff.mock.calls[0][1];
-	if (change === "主帧更换") sender.mainFrame = {};
-	else if (change === "同 ID 重新登记") {
-		ipc.createSession.mockResolvedValueOnce({ ...source });
-		await open();
-	} else {
-		void getDesktopPlanReviewBroker().handle({ sessionId: source.sessionId, requestId: "later", plan: "计划" });
-	}
-	const error = change === "主帧更换" ? "Invalid session viewer owner" : "Session handoff unavailable";
-	expect(verify).toThrow(error);
-	finish();
-	await expect(result).rejects.toThrow(error);
-});
-
 it("清空默认会话只委托受保护的目录命令，不得绕过单条删除再递归扫目录", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
 	const start = source.indexOf("ipcMain.handle(CHANNELS.CLEAR_DEFAULT_CONVERSATION");
@@ -204,7 +149,7 @@ it("手动查看审阅结果只允许原窗口主帧，在异步扩展返回后�
 
 it("手动查看后台输出只在原窗口主帧校验会话与任务，异步返回前复核归属", () => {
 	const source = readFileSync(new URL("./session.ts", import.meta.url), "utf8");
-	expect(source).toContain('BACKGROUND_TASK_OUTPUT: "tengen:session:background-task-output"');
+	expect(source).toContain('BACKGROUND_TASK_OUTPUT: "pi-square:session:background-task-output"');
 	const start = source.indexOf("ipcMain.handle(CHANNELS.BACKGROUND_TASK_OUTPUT");
 	expect(start).toBeGreaterThan(0);
 	const handler = source.slice(start, source.indexOf("\n\t});", start));

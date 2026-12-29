@@ -2,11 +2,11 @@ import { type IpcRenderer, webFrame } from "electron";
 import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
-const GET_CHANNEL = "tengen:ui-zoom:get";
-const SET_CHANNEL = "tengen:ui-zoom:set";
-const TITLEBAR_CENTER_CHANNEL = "tengen:ui-zoom:titlebar-center";
-const CHANGED_CHANNEL = "tengen:ui-zoom:changed";
-const HUD_CHANNEL = "tengen:ui-zoom:hud";
+const GET_CHANNEL = "pi-square:ui-zoom:get";
+const SET_CHANNEL = "pi-square:ui-zoom:set";
+const TITLEBAR_CENTER_CHANNEL = "pi-square:ui-zoom:titlebar-center";
+const CHANGED_CHANNEL = "pi-square:ui-zoom:changed";
+const HUD_CHANNEL = "pi-square:ui-zoom:hud";
 
 export function createUiZoomApi(ipc: IpcRenderer): Pick<DesktopApi, "uiZoom"> {
 	return {

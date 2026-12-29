@@ -32,7 +32,7 @@ it("受管查看先绘制再订阅，撤权后不接受迟到首读或旧推送�
 			return events.length === 2 ? first : { history: [] };
 		},
 	};
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	const { result, unmount } = renderHook(() => useViewerSnapshot("session.sqlite"));
 	expect(result.current.loading).toBe(true);
 	expect(events).toEqual([]);
@@ -60,7 +60,7 @@ it("受管查看先绘制再订阅，撤权后不接受迟到首读或旧推送�
 it("订阅回执前收到撤权通知，不再请求首读", async () => {
 	const active = new Set<string>();
 	const reads: string[] = [];
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		session: {
 			async openViewer(path: string) {
 				reads.push(path);

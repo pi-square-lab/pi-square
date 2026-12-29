@@ -1,4 +1,4 @@
-import type { RuntimeSession } from "@tengen/runtime-core";
+import type { RuntimeSession } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type CodingAgentTurnExecutor,

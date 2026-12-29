@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { type Api, getModelReasoningPreset, type Message, type Model } from "@tengen/ai";
-import type { CodingAgentQuestionFunctionRequest } from "@tengen/coding-agent/function-extensions";
+import { type Api, getModelReasoningPreset, type Message, type Model } from "@pi-square/ai";
+import type { CodingAgentQuestionFunctionRequest } from "@pi-square/coding-agent/function-extensions";
 import type {
 	RemoteDeviceStatus,
 	RemoteDiagnosticsSnapshot,
@@ -15,8 +15,8 @@ import type {
 	RemoteSkillOption,
 	RemoteToolEvent,
 	RemoteUploadKind,
-} from "@tengen/remote-control";
-import { REMOTE_MAX_UPLOAD_BYTES, readPromptSubmissionId, sha256Hex } from "@tengen/remote-control";
+} from "@pi-square/remote-control";
+import { REMOTE_MAX_UPLOAD_BYTES, readPromptSubmissionId, sha256Hex } from "@pi-square/remote-control";
 import type {
 	HistoryEntry,
 	PromptAttachmentRef,
@@ -24,8 +24,8 @@ import type {
 	SessionEvent,
 	SessionStateSnapshot,
 	SettingsPatch,
-} from "@tengen/runtime-core";
-import { matchesDurableQuestionReply } from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-core";
+import { matchesDurableQuestionReply } from "@pi-square/runtime-node/durable";
 import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepare.js";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
 import type { MobileApprovalOffer } from "../agent-runtime/durable-approvals.js";
@@ -68,9 +68,11 @@ export interface RemoteMirrorRuntime {
 	getState(sessionId: string): SessionStateSnapshot;
 	subscribe(sessionId: string, handler: (event: SessionEvent) => void): () => void;
 	getMessages(sessionId: string): Message[];
-	getFullHistory(sessionId: string): HistoryEntry[];
-	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] };
-	readDesktopHistory?(path: string): Promise<HistoryEntry[]>;
+	// 共享控制器只公开 RuntimeHost 接口。缺少 Desktop 受管能力时必须关闭对应入口。
+	managedHistorySignal?(sessionId: string): AbortSignal | undefined;
+	activeManagedCwd?(path: string): string | undefined;
+	selectManagedDesktopSession?(cwd: string): (() => Promise<{ id: string }>) | undefined;
+	readDesktopHistory?(path: string): Promise<readonly HistoryEntry[]>;
 	readDesktopHistoryTail?(path: string, limit: number): Promise<readonly HistoryEntry[] | undefined>;
 	getRunningSessionPaths(): string[];
 	onRunningChanged(handler: (sessionPath: string, running: boolean, sessionId?: string) => void): () => void;
@@ -88,9 +90,13 @@ export type RemoteUploadWriter = (
 
 export type RemoteMirrorConversations = Pick<
 	DesktopConversationService,
-	"listSessions" | "openSession" | "createSession" | "promptInteractiveSession"
-> &
-	Partial<Pick<DesktopConversationService, "resolveSessionAccess">>;
+	| "listSessions"
+	| "openSession"
+	| "createSession"
+	| "promptInteractiveSession"
+	| "resolveSessionAccess"
+	| "onTeamClaim"
+>;
 
 export type RemoteMirrorQuestions = Pick<
 	DesktopUserQuestionBroker,
@@ -140,11 +146,12 @@ export interface DesktopRemoteMirrorOptions {
 
 interface SessionHandle {
 	readonly key: string;
-	path: string;
-	cwd: string;
-	projectCwd: string;
+	readonly path: string;
+	readonly cwd: string;
+	readonly projectCwd: string;
 	projectName: string;
-	catalogId?: string;
+	readonly catalogId: string;
+	readonly release: () => void;
 	sessionId?: string;
 }
 
@@ -182,6 +189,14 @@ const UPLOAD_TTL_MS = 30 * 60 * 1000;
 const MAX_PENDING_UPLOADS = 32;
 const MAX_TITLE_LENGTH = 200;
 
+// 仅用于拒绝旧产品和文件入口；通过字面检查并不授予读取权，仍须由桌面目录核实身份。
+function retiredPath(path: string): boolean {
+	return path
+		.replaceAll("\\", "/")
+		.split("/")
+		.some((part) => /^\.?tengen2?(?:data)?(?:[._-]|$)/i.test(part) || /\.jsonl(?:\.|$)/i.test(part) || part === "..");
+}
+
 /**
  * Presents the desktop's conversations to paired phones as a live mirror:
  * the same runtime sessions the desktop window shows, every project's
@@ -199,7 +214,6 @@ export class DesktopRemoteMirror {
 	private readonly uploads = new Map<string, PendingUpload>();
 	private readonly unsubscribes: Array<() => void> = [];
 	private listTimer: ReturnType<typeof setTimeout> | undefined;
-	private summariesCache: { at: number; sessions: RemoteSessionSummary[] } | undefined;
 	private readonly coalesceMs: number;
 	private readonly listRefreshMs: number;
 	private readonly now: () => number;
@@ -249,12 +263,12 @@ export class DesktopRemoteMirror {
 		for (const tracked of this.tracked.values()) this.untrack(tracked, false);
 		this.fileApprovals.clear();
 		this.tracked.clear();
+		for (const handle of this.handles.values()) handle.release();
 		this.handles.clear();
 		this.handlesByPath.clear();
 		this.uploads.clear();
 		if (this.listTimer) clearTimeout(this.listTimer);
 		this.listTimer = undefined;
-		this.summariesCache = undefined;
 	}
 
 	async handleRequest(
@@ -277,15 +291,19 @@ export class DesktopRemoteMirror {
 			}
 			case "session.create": {
 				const payload = asRecord(request.payload);
-				const projectCwd =
-					typeof payload.projectCwd === "string" && payload.projectCwd ? payload.projectCwd : undefined;
-				return { session: await this.createSession(projectCwd) };
+				const { projectCwd } = payload;
+				if (
+					request.sessionId !== undefined ||
+					(request.payload != null && request.payload !== payload) ||
+					Object.keys(payload).some((key) => key !== "projectCwd") ||
+					(projectCwd !== undefined && (typeof projectCwd !== "string" || !projectCwd.trim()))
+				)
+					throw new RemoteOperationError("invalid_frame", "Invalid session creation target");
+				return { session: await this.createSession(projectCwd, currentLink) };
 			}
 			case "session.open": {
 				const handle = this.requireHandle(request.sessionId);
-				if (!handle.path.toLowerCase().endsWith(".jsonl")) return this.openManagedHistory(handle, origin);
-				await this.ensureOpen(handle, true);
-				return { session: await this.summaryFor(handle), state: this.stateFor(handle) };
+				return this.openManagedHistory(handle, origin);
 			}
 			case "session.history": {
 				const handle = this.requireHandle(request.sessionId);
@@ -299,7 +317,7 @@ export class DesktopRemoteMirror {
 				const text = typeof payload.text === "string" ? payload.text : "";
 				if (!text.trim()) throw new RemoteOperationError("invalid_frame", "prompt text is required");
 				const prepared = prepareRemotePrompt(text);
-				if (payload.submissionId !== undefined && !handle.path.toLowerCase().endsWith(".jsonl")) {
+				if (payload.submissionId !== undefined) {
 					const id = readPromptSubmissionId(payload.submissionId);
 					if (!id || payload.attachments !== undefined)
 						throw new RemoteOperationError("invalid_frame", "Invalid text submission");
@@ -334,16 +352,19 @@ export class DesktopRemoteMirror {
 				const payload = asRecord(request.payload);
 				const title = typeof payload.title === "string" ? payload.title.trim().slice(0, MAX_TITLE_LENGTH) : "";
 				if (!title) throw new RemoteOperationError("invalid_frame", "title is required");
+				await this.verifyAccess(handle, "rename");
 				await this.options.sessionCommands.rename(handle.path, title);
 				return { session: await this.summaryFor(handle) };
 			}
 			case "session.pin": {
 				const handle = this.requireHandle(request.sessionId);
+				await this.verifyAccess(handle, "readHistory");
 				this.options.pins.set(handle.path, asRecord(request.payload).pinned === true);
 				return { session: await this.summaryFor(handle) };
 			}
 			case "session.delete": {
 				const handle = this.requireHandle(request.sessionId);
+				await this.verifyAccess(handle, "delete");
 				if (this.isRunning(handle)) {
 					throw new RemoteOperationError("busy", "Finish or stop the current turn before deleting", true);
 				}
@@ -366,25 +387,23 @@ export class DesktopRemoteMirror {
 				)
 					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				const result = readQuestionResult(payload);
-				if (!handle.path.toLowerCase().endsWith(".jsonl")) {
-					// 普通问答可由任一已配对设备回答，但旁观或另一条链路不能延续这次提交。
-					if (!pairingScope || !currentLink?.())
-						throw new RemoteOperationError("unauthorized", "Missing pairing scope");
-					if (
-						!matchesDurableQuestionReply(pending.questions, {
-							cancelled: payload.cancelled,
-							answers: payload.answers,
-						})
-					)
-						throw new RemoteOperationError("invalid_frame", "Answers do not match the pending questions");
-					await this.verifyActiveInteraction(handle, { ...handle });
-					if (!currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
-					if (
-						pending.sessionId !== handle.catalogId ||
-						!this.options.questions.listPendingQuestions().includes(pending)
-					)
-						throw new RemoteOperationError("not_found", "Question request is no longer pending");
-				}
+				// 普通问答可由任一已配对设备回答，但旁观或另一条链路不能延续这次提交。
+				if (!pairingScope || !currentLink?.())
+					throw new RemoteOperationError("unauthorized", "Missing pairing scope");
+				if (
+					!matchesDurableQuestionReply(pending.questions, {
+						cancelled: payload.cancelled,
+						answers: payload.answers,
+					})
+				)
+					throw new RemoteOperationError("invalid_frame", "Answers do not match the pending questions");
+				await this.verifyActiveInteraction(handle);
+				if (!currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
+				if (
+					pending.sessionId !== handle.catalogId ||
+					!this.options.questions.listPendingQuestions().includes(pending)
+				)
+					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				if (!this.options.questions.answer(requestId, result)) {
 					throw new RemoteOperationError("not_found", "Question request is no longer pending");
 				}
@@ -392,6 +411,7 @@ export class DesktopRemoteMirror {
 			}
 			case "session.abort": {
 				const handle = this.requireHandle(request.sessionId);
+				await this.verifyAccess(handle, "readHistory");
 				if (!handle.sessionId || !this.isCurrentHandle(handle, handle.sessionId) || !this.isRunning(handle))
 					throw new RemoteOperationError("not_found", "Session is not attached");
 				await this.options.runtime.abort(handle.sessionId);
@@ -402,11 +422,15 @@ export class DesktopRemoteMirror {
 			case "diagnostics.snapshot":
 				return this.diagnostics();
 			case "file.list":
-				return await this.options.files.list(this.requireHandle(request.sessionId).cwd, request.payload);
 			case "file.stat":
-				return await this.options.files.stat(this.requireHandle(request.sessionId).cwd, request.payload);
-			case "file.read":
-				return await this.options.files.read(this.requireHandle(request.sessionId).cwd, request.payload);
+			case "file.read": {
+				const handle = this.requireHandle(request.sessionId);
+				await this.verifyAccess(handle, "readHistory");
+				const op = request.method === "file.list" ? "list" : request.method === "file.stat" ? "stat" : "read";
+				const result = await this.options.files[op](handle.cwd, request.payload);
+				await this.verifyAccess(handle, "readHistory");
+				return result;
+			}
 			case "tool.result": {
 				const handle = this.requireHandle(request.sessionId);
 				const toolCallId = asRecord(request.payload).toolCallId;
@@ -438,14 +462,14 @@ export class DesktopRemoteMirror {
 	 */
 	private async skillScope(payload: unknown): Promise<string | undefined> {
 		const cwd = asRecord(payload).cwd;
-		if (typeof cwd !== "string" || !cwd.trim()) return undefined;
+		if (typeof cwd !== "string" || !cwd.trim() || retiredPath(cwd)) return undefined;
 		const projects = await this.options.listProjects();
 		return projects.some((project) => project.cwd === cwd) ? cwd : undefined;
 	}
 
 	private async listProjects(): Promise<RemoteProjectSummary[]> {
-		const projects = await this.options.listProjects();
 		const sessions = await this.listSessions();
+		const projects = (await this.options.listProjects()).filter((project) => !retiredPath(project.cwd));
 		const count = (cwd: string): number => sessions.filter((session) => session.projectCwd === cwd).length;
 		return [
 			{
@@ -465,8 +489,6 @@ export class DesktopRemoteMirror {
 
 	private async listSessions(): Promise<RemoteSessionSummary[]> {
 		const generation = this.generation;
-		const cached = this.summariesCache;
-		if (cached && this.now() - cached.at < 1_500) return cached.sessions;
 		const projects = await this.options.listProjects();
 		const roots: RemoteMirrorProject[] = [
 			{ cwd: this.options.conversationCwd, name: this.options.conversationLabel },
@@ -475,9 +497,11 @@ export class DesktopRemoteMirror {
 		const running = new Set(this.options.runtime.getRunningSessionPaths());
 		const waiting = this.pendingQuestionPaths();
 		const pins = this.options.pins.list();
-		const summaries: RemoteSessionSummary[] = [];
+		const summaries = new Map<SessionHandle, RemoteSessionSummary>();
+		const previous = new Set(this.handles.values());
 		for (const root of roots) {
 			if (generation !== this.generation) return [];
+			if (retiredPath(root.cwd)) continue;
 			let entries: DesktopSessionHistoryInfo[];
 			try {
 				entries = await this.options.conversations.listSessions(root.cwd);
@@ -487,18 +511,37 @@ export class DesktopRemoteMirror {
 			}
 			if (generation !== this.generation) return [];
 			for (const entry of entries) {
-				if (!entry.access.readHistory) continue;
-				const handle = this.registerHandle(entry.path, entry.cwd, root);
-				handle.catalogId = entry.id;
-				summaries.push(this.summarize(handle, entry, running, waiting, pins.get(entry.path)));
+				if (!entry.access.readHistory || !entry.id || retiredPath(entry.path) || retiredPath(entry.cwd)) continue;
+				if (
+					entry.cwd !== root.cwd &&
+					!(root.cwd === this.options.conversationCwd && this.options.isConversationCwd(entry.cwd))
+				)
+					continue;
+				try {
+					const access = await this.options.conversations.resolveSessionAccess(entry.cwd, entry.path, entry.id);
+					if (generation !== this.generation) return [];
+					if (!access?.readHistory) continue;
+					const handle = this.registerHandle(entry, root);
+					previous.delete(handle);
+					summaries.set(handle, this.summarize(handle, entry, running, waiting, pins.get(entry.path)));
+				} catch (error) {
+					log.debug("remote catalog entry unavailable", { error: describe(error) });
+				}
 			}
 		}
 		if (generation !== this.generation) return [];
-		summaries.sort((a, b) => b.updatedAt - a.updatedAt);
-		// Pinned sessions stay listed however old they are; the phone keeps them on top.
-		const sessions = summaries.filter((session, index) => index < MAX_LIST || session.pinnedAt !== undefined);
-		this.summariesCache = { at: this.now(), sessions };
-		return sessions;
+		const active = new Set((await this.options.listProjects()).map((project) => project.cwd));
+		if (generation !== this.generation) return [];
+		for (const handle of summaries.keys()) {
+			if (handle.projectCwd !== this.options.conversationCwd && !active.has(handle.projectCwd)) this.forget(handle);
+		}
+		for (const handle of previous) this.forget(handle);
+		// 早先目录中的会话可能在后续项目核验期间已被撤权。
+		return [...summaries]
+			.filter(([handle]) => this.handles.get(handle.key) === handle)
+			.map(([, summary]) => summary)
+			.sort((a, b) => b.updatedAt - a.updatedAt)
+			.filter((session, index) => index < MAX_LIST || session.pinnedAt !== undefined);
 	}
 
 	private summarize(
@@ -523,146 +566,163 @@ export class DesktopRemoteMirror {
 	}
 
 	private async summaryFor(handle: SessionHandle): Promise<RemoteSessionSummary> {
-		this.summariesCache = undefined;
-		const sessions = await this.listSessions();
-		const found = sessions.find((session) => session.id === handle.key);
-		if (found) return found;
-		const state = this.stateFor(handle);
-		return {
-			id: handle.key,
-			projectCwd: handle.projectCwd,
-			projectName: handle.projectName,
-			title: "",
-			updatedAt: this.now(),
-			status: state.status,
-			live: handle.sessionId !== undefined,
-		};
+		return (await this.openManagedHistory(handle)).session;
 	}
 
-	private registerHandle(path: string, cwd: string, root: RemoteMirrorProject): SessionHandle {
+	private registerHandle(entry: DesktopSessionHistoryInfo, root: RemoteMirrorProject): SessionHandle {
+		const { path, cwd, id: catalogId } = entry;
 		const existing = this.handlesByPath.get(path);
 		if (existing) {
-			existing.cwd = cwd;
-			existing.projectCwd = root.cwd;
-			existing.projectName = root.name;
-			return existing;
+			if (existing.catalogId === catalogId && existing.cwd === cwd && existing.projectCwd === root.cwd) {
+				existing.projectName = root.name;
+				return existing;
+			}
+			this.forget(existing);
 		}
+		const lease = this.options.runtime.managedHistorySignal?.(catalogId);
+		if (!lease || lease.aborted) throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		const retire = () => this.forget(handle);
+		const off = this.options.conversations.onTeamClaim(path, retire);
 		const handle: SessionHandle = {
 			key: keyForPath(path),
 			path,
 			cwd,
+			catalogId,
 			projectCwd: root.cwd,
 			projectName: root.name,
+			release() {
+				lease.removeEventListener("abort", retire);
+				off?.();
+			},
 		};
+		lease.addEventListener("abort", retire, { once: true });
 		this.handles.set(handle.key, handle);
 		this.handlesByPath.set(path, handle);
 		return handle;
 	}
 
 	private async handleForPath(path: string): Promise<SessionHandle | undefined> {
-		const known = this.handlesByPath.get(path);
-		if (known) return known;
-		this.summariesCache = undefined;
-		await this.listSessions();
-		return this.handlesByPath.get(path);
+		if (retiredPath(path)) return;
+		let handle = this.handlesByPath.get(path);
+		if (!handle) {
+			await this.listSessions();
+			handle = this.handlesByPath.get(path);
+		}
+		// 目录已签发读取租约，撤权与 Team 接管同步移除句柄。此处只旁观同一个在役写者；
+		// 重新启动离线目录 Worker 会错过在查询期间完成的整轮及其终态。
+		if (!handle || this.options.runtime.activeManagedCwd?.(path) !== handle.cwd) return;
+		return handle;
 	}
 
 	private isRunning(handle: SessionHandle): boolean {
 		if (this.options.runtime.getRunningSessionPaths().includes(handle.path)) return true;
-		return handle.sessionId !== undefined && this.options.runtime.getState(handle.sessionId).isStreaming;
+		return (
+			this.options.runtime.getSessionPath(handle.catalogId) === handle.path &&
+			this.options.runtime.getState(handle.catalogId).isStreaming
+		);
 	}
 
 	/** Drops everything the mirror kept for a session that no longer exists. */
 	private forget(handle: SessionHandle): void {
+		if (this.handles.get(handle.key) !== handle) return;
+		handle.release();
 		const tracked = handle.sessionId ? this.tracked.get(handle.sessionId) : undefined;
 		if (tracked) this.untrack(tracked, true);
 		this.handles.delete(handle.key);
 		this.handlesByPath.delete(handle.path);
 		for (const [id, upload] of this.uploads) if (upload.sessionKey === handle.key) this.uploads.delete(id);
-		this.summariesCache = undefined;
 	}
 
 	private requireHandle(key: string | undefined, expected?: SessionHandle): SessionHandle {
 		const handle = key ? this.handles.get(key) : undefined;
 		if (!handle || (expected && expected !== handle))
+			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		const path = this.options.runtime.getSessionPath(handle.catalogId);
+		if (path !== undefined && path !== handle.path) {
+			this.forget(handle);
 			throw new RemoteOperationError("not_found", "Desktop session was not found");
-		if (handle.sessionId) {
-			const path = this.options.runtime.getSessionPath(handle.sessionId);
-			if (path !== undefined && path !== handle.path) {
-				this.forget(handle);
-				throw new RemoteOperationError("not_found", "Desktop session was not found");
-			}
 		}
 		return handle;
 	}
 
 	// ---- live sessions ----
 
-	private async createSession(projectCwd: string | undefined): Promise<RemoteSessionSummary> {
+	private async createSession(
+		projectCwd: string | undefined,
+		currentLink?: () => boolean,
+	): Promise<RemoteSessionSummary> {
 		const generation = this.generation;
 		const cwd = projectCwd ?? this.options.conversationCwd;
 		const projects = await this.options.listProjects();
 		const root =
-			cwd === this.options.conversationCwd || this.options.isConversationCwd(cwd)
+			cwd === this.options.conversationCwd
 				? { cwd: this.options.conversationCwd, name: this.options.conversationLabel }
 				: projects.find((project) => project.cwd === cwd);
-		if (!root || generation !== this.generation)
+		if (
+			!root ||
+			retiredPath(cwd) ||
+			generation !== this.generation ||
+			!this.options.runtime.selectManagedDesktopSession?.(cwd)
+		)
 			throw new RemoteOperationError("not_found", "Project is not open on the desktop");
+		if (currentLink && !currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
 		const session = await this.options.conversations.createSession(
-			{ cwd },
-			root.cwd === this.options.conversationCwd ? "conversation" : "other",
+			{ cwd, scenario: "project", executionMode: "sandbox" },
+			"conversation",
 			"interactive",
 		);
-		if (generation !== this.generation) throw new RemoteOperationError("not_found", "Session is no longer tracked");
-		const handle = this.registerHandle(session.sessionPath, session.cwd, root);
+		if (
+			generation !== this.generation ||
+			session.listCwd !== cwd ||
+			session.source !== "interactive" ||
+			retiredPath(session.sessionPath)
+		)
+			throw new RemoteOperationError("not_found", "Session is no longer tracked");
+		await this.listSessions();
+		const handle = this.handlesByPath.get(session.sessionPath);
+		if (
+			generation !== this.generation ||
+			!handle ||
+			handle.catalogId !== session.sessionId ||
+			handle.cwd !== session.cwd ||
+			handle.projectCwd !== cwd
+		)
+			throw new RemoteOperationError("not_found", "Session is no longer tracked");
+		await this.verifyAccess(handle, "resume");
+		if (currentLink && !currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
 		this.adopt(handle, session, true);
 		this.scheduleListRefresh();
 		return await this.summaryFor(handle);
 	}
 
-	// 同一路径重连可得到相同的公开键，异步回执仍须属于原句柄与原目录项。
-	private checkHandle(handle: SessionHandle, original: SessionHandle): void {
-		this.requireHandle(original.key, handle);
-		if (
-			handle.path !== original.path ||
-			handle.catalogId !== original.catalogId ||
-			handle.cwd !== original.cwd ||
-			handle.projectCwd !== original.projectCwd
-		)
-			throw new RemoteOperationError("not_found", "Session is no longer tracked");
-	}
-
+	// 路径键可跨重连复用，但授权和异步回执只对最初的句柄实例有效。
 	private async verifyAccess(
 		handle: SessionHandle,
-		original: SessionHandle,
-		purpose: "history" | "prompt",
+		purpose: "readHistory" | "resume" | "rename" | "delete",
 	): Promise<void> {
-		this.checkHandle(handle, original);
-		const { catalogId, path, cwd, projectCwd } = original;
-		if (path.toLowerCase().endsWith(".jsonl")) return;
-		// 归档项目仍可能在桌面历史根中；不能以历史根代替活动项目，交互查权期间项目也可能归档。
-		const active = async () => (await this.options.listProjects()).some((project) => project.cwd === projectCwd);
-		const project = projectCwd !== this.options.conversationCwd;
-		if (!catalogId || (project && !(await active())))
+		const { catalogId, path, cwd, projectCwd } = handle;
+		this.requireHandle(handle.key, handle);
+		const active = async () =>
+			projectCwd === this.options.conversationCwd ||
+			(await this.options.listProjects()).some((project) => project.cwd === projectCwd);
+		if (!(await active())) throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		this.requireHandle(handle.key, handle);
+		const access = await this.options.conversations.resolveSessionAccess(cwd, path, catalogId);
+		if (!access?.readHistory || !access[purpose] || !(await active()))
 			throw new RemoteOperationError("not_found", "Desktop session unavailable");
-		this.checkHandle(handle, original);
-		const access = await this.options.conversations.resolveSessionAccess?.(cwd, path, catalogId);
-		if (!access?.readHistory || (purpose === "prompt" && (!access.resume || (project && !(await active())))))
-			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		this.requireHandle(handle.key, handle);
 	}
 
 	// 两端都先 open 再拉历史。查看只查已授权目录，不执行交互式重开，也不固定旁观订阅。
 	private async openManagedHistory(handle: SessionHandle, origin?: ApprovalOrigin) {
 		const { conversations, runtime } = this.options;
-		const original = { ...handle };
-		const { catalogId, path, cwd, projectCwd } = original;
+		const { catalogId, path, cwd, projectCwd } = handle;
 		const entry = (await conversations.listSessions(projectCwd)).find(
 			(row) => row.id === catalogId && row.path === path && row.cwd === cwd,
 		);
 		if (!catalogId || !entry?.access.readHistory)
 			throw new RemoteOperationError("not_found", "Desktop session was not found");
-		await this.verifyAccess(handle, original, "history");
-		this.checkHandle(handle, original);
+		await this.verifyAccess(handle, "readHistory");
 		const running = new Set(runtime.getRunningSessionPaths());
 		if (running.has(path)) {
 			if (runtime.getSessionPath(catalogId) !== path)
@@ -682,15 +742,7 @@ export class DesktopRemoteMirror {
 	}
 
 	private async ensureOpen(handle: SessionHandle, pinned: boolean): Promise<TrackedSession> {
-		const current = handle.sessionId ? this.tracked.get(handle.sessionId) : undefined;
-		// 运行中自动跟随不等于手机已通过完整交互配置检查。
-		if (current && current.handle === handle && current.pinned) {
-			return current;
-		}
-		const generation = this.generation;
-		const session = await this.options.conversations.openSession(handle.path, undefined, "interactive");
-		if (generation !== this.generation || this.handles.get(handle.key) !== handle)
-			throw new RemoteOperationError("not_found", "Session is no longer tracked");
+		const session = await this.openManagedSession(handle);
 		return this.adopt(handle, session, pinned);
 	}
 
@@ -699,6 +751,12 @@ export class DesktopRemoteMirror {
 		session: Pick<DesktopConversationSession, "sessionId">,
 		pinned: boolean,
 	): TrackedSession {
+		this.requireHandle(handle.key, handle);
+		if (
+			handle.catalogId !== session.sessionId ||
+			this.options.runtime.getSessionPath(session.sessionId) !== handle.path
+		)
+			throw new RemoteOperationError("not_found", "Session is not attached");
 		const existing = this.tracked.get(session.sessionId);
 		if (existing) {
 			if (existing.handle !== handle) throw new RemoteOperationError("not_found", "Session changed during open");
@@ -715,12 +773,20 @@ export class DesktopRemoteMirror {
 			lastUserTimestamp: lastUserTimestamp(this.options.runtime.getMessages(session.sessionId)),
 			pinned,
 		};
-		tracked.unsubscribe = this.options.runtime.subscribe(session.sessionId, (event) =>
-			this.handleRuntimeEvent(tracked, event),
-		);
+		// subscribe 会在返回前同步回放当前轮次；首次事件也必须看到原句柄。
 		handle.sessionId = session.sessionId;
 		this.tracked.set(session.sessionId, tracked);
-		return tracked;
+		try {
+			tracked.unsubscribe = this.options.runtime.subscribe(session.sessionId, (event) =>
+				this.handleRuntimeEvent(tracked, event),
+			);
+			this.requireHandle(handle.key, handle);
+			return tracked;
+		} catch (error) {
+			this.untrack(tracked, true);
+			handle.sessionId = undefined;
+			throw error;
+		}
 	}
 
 	private untrack(tracked: TrackedSession, forget: boolean): void {
@@ -742,9 +808,9 @@ export class DesktopRemoteMirror {
 		if (bytes.byteLength === 0 || bytes.byteLength > REMOTE_MAX_UPLOAD_BYTES) {
 			throw new RemoteOperationError("invalid_frame", "upload is empty or too large");
 		}
-		const original = { ...handle };
+		await this.verifyAccess(handle, "resume");
 		const path = await this.options.saveUpload(handle.key, { kind, name, mimeType, bytes });
-		this.checkHandle(handle, original);
+		await this.verifyAccess(handle, "resume");
 		this.dropStaleUploads();
 		const uploadId = randomUUID();
 		this.uploads.set(uploadId, { sessionKey: handle.key, ref: { kind, path }, at: this.now() });
@@ -813,22 +879,23 @@ export class DesktopRemoteMirror {
 		await this.options.runtime.updateSettings(sessionId, patch);
 	}
 
-	private async openManagedPrompt(
+	private async openManagedSession(
 		handle: SessionHandle,
-		original: SessionHandle,
+		requireLink?: () => void,
 	): Promise<DesktopConversationSession> {
 		// 每轮都经原交互式配置，不能把历史读取权或上轮固定订阅视作本轮执行权。
-		await this.verifyAccess(handle, original, "prompt");
-		this.checkHandle(handle, original);
-		const session = await this.options.conversations.openSession(original.path, undefined, "interactive");
+		await this.verifyAccess(handle, "resume");
+		requireLink?.();
+		const session = await this.options.conversations.openSession(handle.path, undefined, "interactive");
 		if (
-			session.sessionId !== original.catalogId ||
-			session.sessionPath !== original.path ||
-			session.cwd !== original.cwd ||
-			session.listCwd !== original.projectCwd ||
+			session.sessionId !== handle.catalogId ||
+			session.sessionPath !== handle.path ||
+			session.cwd !== handle.cwd ||
+			session.listCwd !== handle.projectCwd ||
 			session.source !== "interactive"
 		)
 			throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		await this.verifyAccess(handle, "resume");
 		return session;
 	}
 
@@ -841,53 +908,40 @@ export class DesktopRemoteMirror {
 		currentLink?: () => boolean,
 		origin?: ApprovalOrigin,
 	): Promise<RemoteResponsePayloads["session.prompt"]> {
-		const original = { ...handle };
-		const managed = !original.path.toLowerCase().endsWith(".jsonl");
 		const requireLink = () => {
-			if (managed && currentLink && !currentLink())
-				throw new RemoteOperationError("unauthorized", "Remote link retired");
+			if (currentLink && !currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
 		};
 		requireLink();
 		if (this.sending.has(handle))
 			throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
 		const attachments = this.takeUploads(handle, uploads);
-		if (managed) this.sending.add(handle);
+		this.sending.add(handle);
 		try {
-			const existing = managed ? undefined : await this.ensureOpen(handle, true);
-			const opened = existing ?? (await this.openManagedPrompt(handle, original));
+			const opened = await this.openManagedSession(handle, requireLink);
 			const { sessionId } = opened;
-			const check = (initial = false) => {
+			const check = () => {
 				requireLink();
-				if (managed) {
-					this.checkHandle(handle, original);
-					if (
-						(handle.sessionId !== undefined && handle.sessionId !== sessionId) ||
-						this.options.runtime.getSessionPath(sessionId) !== original.path
-					)
-						throw new RemoteOperationError("not_found", "Session is no longer tracked");
-				} else if (this.tracked.get(sessionId) !== existing || !this.isCurrentHandle(handle, sessionId)) {
+				this.requireHandle(handle.key, handle);
+				if (this.options.runtime.getSessionPath(sessionId) !== handle.path)
 					throw new RemoteOperationError("not_found", "Session is no longer tracked");
-				}
 				if (
-					(initial || managed) &&
-					(this.options.runtime.getState(sessionId).isStreaming ||
-						(managed && this.options.runtime.getRunningSessionPaths().includes(original.path)))
+					this.options.runtime.getState(sessionId).isStreaming ||
+					this.options.runtime.getRunningSessionPaths().includes(handle.path)
 				)
 					throw new RemoteOperationError("busy", "Desktop session is already processing a turn", true);
 			};
 			// 广播可能等待网络。只有发起本轮的目录项仍有交互权才可继续，最后一次复核后同步派发。
-			if (managed) await this.verifyAccess(handle, original, "prompt");
-			check(true);
-			const keyed = managed && !!prepared.messageId;
+			check();
+			const keyed = !!prepared.messageId;
 			if (!keyed) {
 				await this.emitMessage(handle.key, { kind: "user", text, at: this.now() });
-				if (managed) await this.verifyAccess(handle, original, "prompt");
+				await this.verifyAccess(handle, "resume");
 				check();
 				await this.emitState(handle.key, { status: "running" });
-				if (managed) await this.verifyAccess(handle, original, "prompt");
+				await this.verifyAccess(handle, "resume");
 				check();
 			}
-			const tracked = existing ?? this.adopt(handle, opened, true);
+			const tracked = this.adopt(handle, opened, true);
 			if (!keyed) tracked.pendingUserText = prepared.text;
 			return await this.submitPrompt(tracked, attachments.length ? { ...prepared, attachments } : prepared, origin);
 		} catch (error) {
@@ -896,10 +950,9 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private async verifyActiveInteraction(handle: SessionHandle, original: SessionHandle) {
-		await this.verifyAccess(handle, original, "prompt");
-		this.checkHandle(handle, original);
-		if (!original.catalogId || !this.isCurrentHandle(handle, original.catalogId) || !this.isRunning(handle))
+	private async verifyActiveInteraction(handle: SessionHandle) {
+		await this.verifyAccess(handle, "resume");
+		if (!this.isCurrentHandle(handle, handle.catalogId) || !this.isRunning(handle))
 			throw new RemoteOperationError("not_found", "Session is no longer active");
 	}
 
@@ -912,7 +965,6 @@ export class DesktopRemoteMirror {
 		const { sessionId, handle } = tracked;
 		let unsubscribe: (() => void) | undefined;
 		let release: (() => void) | undefined;
-		const original = { ...handle };
 		const admission =
 			prompt.messageId &&
 			new Promise<void>((resolve) => {
@@ -928,9 +980,7 @@ export class DesktopRemoteMirror {
 								sessionId,
 								event.turnId,
 								origin.pairing,
-								this.fileApprovals.offer(handle.key, origin, () =>
-									this.verifyActiveInteraction(handle, original),
-								),
+								this.fileApprovals.offer(handle.key, origin, () => this.verifyActiveInteraction(handle)),
 							);
 						}
 					}
@@ -967,8 +1017,7 @@ export class DesktopRemoteMirror {
 
 	private async followRunning(handle: SessionHandle) {
 		const id = handle.catalogId;
-		if (id && this.options.runtime.getSessionPath(id) === handle.path) this.adopt(handle, { sessionId: id }, false);
-		else if (handle.path.toLowerCase().endsWith(".jsonl")) await this.ensureOpen(handle, false);
+		if (this.options.runtime.getSessionPath(id) === handle.path) this.adopt(handle, { sessionId: id }, false);
 	}
 
 	private async handleRunningChanged(sessionPath: string, running: boolean, sessionId?: string): Promise<void> {
@@ -1016,6 +1065,10 @@ export class DesktopRemoteMirror {
 	}
 
 	private handleRuntimeEvent(tracked: TrackedSession, event: SessionEvent): void {
+		if (!this.isCurrentHandle(tracked.handle, tracked.sessionId)) {
+			this.forget(tracked.handle);
+			return;
+		}
 		const key = tracked.handle.key;
 		if (event.channel === "assistant") {
 			if (event.type === "text_delta") {
@@ -1107,7 +1160,7 @@ export class DesktopRemoteMirror {
 				if (event.turnId && tracked.turnId && event.turnId !== tracked.turnId) return;
 				this.flush(tracked);
 				const error = { code: String(event.error.code ?? "turn_failed"), message: safeErrorMessage(event.error) };
-				// Kernel 重试可暂扣终态；非轮次错误仍立即报告。
+				// 轮次错误等到终态再报告，避免客户端随后将其误判为成功。
 				if (event.turnId) tracked.failure = error;
 				else void this.emitState(key, { status: "error", error });
 				return;
@@ -1121,11 +1174,7 @@ export class DesktopRemoteMirror {
 				this.handleLifecycle(tracked, event.phase);
 				return;
 			case "session.path_changed":
-				if (event.path && event.path !== tracked.handle.path) {
-					this.handlesByPath.delete(tracked.handle.path);
-					tracked.handle.path = event.path;
-					this.handlesByPath.set(event.path, tracked.handle);
-				}
+				if (event.path !== tracked.handle.path) this.forget(tracked.handle);
 				return;
 			default:
 				return;
@@ -1201,6 +1250,7 @@ export class DesktopRemoteMirror {
 			clearTimeout(tracked.flushTimer);
 			tracked.flushTimer = undefined;
 		}
+		if (!this.isCurrentHandle(tracked.handle, tracked.sessionId)) return;
 		const key = tracked.handle.key;
 		if (tracked.thinkingBuffer) {
 			const text = tracked.thinkingBuffer;
@@ -1219,7 +1269,7 @@ export class DesktopRemoteMirror {
 		const generation = this.generation;
 		this.listTimer = setTimeout(() => {
 			this.listTimer = undefined;
-			this.summariesCache = undefined;
+
 			void this.listSessions()
 				.then((sessions) =>
 					generation === this.generation ? this.options.emit("session.list", { sessions }) : undefined,
@@ -1241,16 +1291,13 @@ export class DesktopRemoteMirror {
 
 	// 推送与补发不像 session.open/history 那样先经过目录授权，不能只相信缓存的句柄。
 	private async canPublishQuestion(handle: SessionHandle, requestId: string) {
-		const original = { ...handle };
 		try {
-			await this.verifyAccess(handle, original, "history");
-			this.checkHandle(handle, original);
+			await this.verifyAccess(handle, "readHistory");
 			return (
-				!!original.catalogId &&
-				this.isCurrentHandle(handle, original.catalogId) &&
+				this.isCurrentHandle(handle, handle.catalogId) &&
 				this.options.questions
 					.listPendingQuestions()
-					.some((item) => item.sessionId === original.catalogId && item.requestId === requestId)
+					.some((item) => item.sessionId === handle.catalogId && item.requestId === requestId)
 			);
 		} catch (error) {
 			log.debug("remote question unavailable", { error: describe(error) });
@@ -1265,8 +1312,7 @@ export class DesktopRemoteMirror {
 				.listPendingQuestions()
 				.some((item) => item.requestId === request.requestId && item.sessionId === request.sessionId);
 		if (!handle || !this.isCurrentHandle(handle, request.sessionId) || !pending()) return;
-		if (!handle.path.toLowerCase().endsWith(".jsonl") && !(await this.canPublishQuestion(handle, request.requestId)))
-			return;
+		if (!(await this.canPublishQuestion(handle, request.requestId))) return;
 		const question = toRemoteQuestion(request);
 		await this.options.emit("session.input", { kind: "question", request: question }, handle.key);
 		if (this.isCurrentHandle(handle, request.sessionId) && pending())
@@ -1290,7 +1336,8 @@ export class DesktopRemoteMirror {
 		const generation = this.generation;
 		const handle = await this.handleForPath(path);
 		if (generation !== this.generation || this.options.runtime.getSessionPath(sessionId) !== path) return;
-		if (handle) handle.sessionId = sessionId;
+		if (!handle || handle.catalogId !== sessionId) return;
+		handle.sessionId = sessionId;
 		return handle;
 	}
 
@@ -1318,7 +1365,11 @@ export class DesktopRemoteMirror {
 				...this.modelFor(handle.sessionId),
 			};
 		if (!handle.sessionId) {
-			return { status: this.options.runtime.getRunningSessionPaths().includes(handle.path) ? "running" : "idle" };
+			const runtime = this.options.runtime;
+			return {
+				status: runtime.getRunningSessionPaths().includes(handle.path) ? "running" : "idle",
+				...this.modelFor(runtime.getSessionPath(handle.catalogId) === handle.path ? handle.catalogId : undefined),
+			};
 		}
 		let snapshot: SessionStateSnapshot | undefined;
 		try {
@@ -1346,48 +1397,21 @@ export class DesktopRemoteMirror {
 		handle: SessionHandle,
 		request?: Record<string, unknown>,
 	): Promise<readonly HistoryEntry[]> {
-		const original = { ...handle };
+		await this.verifyAccess(handle, "readHistory");
 		const { runtime } = this.options;
 		const limit = transcriptPageLimit(request?.limit);
 		const before = typeof request?.before === "string" ? request.before : undefined;
-		const managed = !handle.path.toLowerCase().endsWith(".jsonl");
-		let history: readonly HistoryEntry[] | undefined;
-		if (
-			limit !== undefined &&
-			runtime.readDesktopHistoryTail &&
-			(managed
-				? before === undefined || runtime.readDesktopHistory
-				: before === undefined && !handle.sessionId && !runtime.getRunningSessionPaths().includes(handle.path))
-		) {
-			// A rejected read must propagate. Only a successful but insufficient suffix allows a full read.
+		if (limit !== undefined && runtime.readDesktopHistoryTail) {
+			// 只有读取成功、但尾页不足时，才允许再取受管全量历史。
 			const size = before === undefined ? limit + 1 : MANAGED_HISTORY_TAIL;
 			const tail = await runtime.readDesktopHistoryTail(handle.path, size);
-			this.checkHandle(handle, original);
-			if (tail && canPageTranscriptTail(tail, limit, before)) history = tail;
+			await this.verifyAccess(handle, "readHistory");
+			if (tail && canPageTranscriptTail(tail, limit, before)) return tail;
 		}
-		history ??= await this.readHistory(handle);
-		await this.verifyAccess(handle, original, "history");
-		this.checkHandle(handle, original);
+		if (!runtime.readDesktopHistory) throw new RemoteOperationError("not_found", "Desktop session unavailable");
+		const history = await runtime.readDesktopHistory(handle.path);
+		await this.verifyAccess(handle, "readHistory");
 		return history;
-	}
-
-	private async readHistory(handle: SessionHandle): Promise<HistoryEntry[]> {
-		const { runtime } = this.options;
-		if (!handle.path.toLowerCase().endsWith(".jsonl")) {
-			if (!runtime.readDesktopHistory) throw new RemoteOperationError("not_found", "Desktop session was not found");
-			return runtime.readDesktopHistory(handle.path);
-		}
-		if (handle.sessionId) {
-			try {
-				return runtime.getFullHistory(handle.sessionId);
-			} catch (error) {
-				log.debug("remote history read failed", { error: describe(error) });
-			}
-		}
-		// 异步目录可能读取离线副本；失败不可再将同一路径交给同步 JSONL 读取器。
-		return runtime.readDesktopHistory
-			? runtime.readDesktopHistory(handle.path)
-			: runtime.readSessionHistoryFromFile(handle.path).history;
 	}
 
 	private async emitMessage(key: string, payload: RemoteMessageEvent): Promise<void> {
@@ -1402,12 +1426,7 @@ export class DesktopRemoteMirror {
 		const state = this.withPendingQuestion(key, payload);
 		if (state.pendingQuestion) {
 			const handle = this.handles.get(key);
-			if (
-				!handle ||
-				(!handle.path.toLowerCase().endsWith(".jsonl") &&
-					!(await this.canPublishQuestion(handle, state.pendingQuestion.requestId)))
-			)
-				return;
+			if (!handle || !(await this.canPublishQuestion(handle, state.pendingQuestion.requestId))) return;
 		}
 		await this.options.emit("session.state", state, key);
 	}

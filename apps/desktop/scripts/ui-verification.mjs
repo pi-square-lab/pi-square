@@ -33,7 +33,7 @@ import {
 const desktopRoot = join(import.meta.dirname, "..");
 const repoRoot = realpathSync(join(desktopRoot, "..", ".."));
 const workspaceId = createWorkspaceId(repoRoot);
-const runtimeRoot = join(tmpdir(), "tengen-ui-verification", workspaceId);
+const runtimeRoot = join(tmpdir(), "pi-square-ui-verification", workspaceId);
 const debugCliPath = join(repoRoot, "apps", "cli-host", "src", "debug-cli.ts");
 const currentScriptPath = fileURLToPath(import.meta.url);
 const runtimeCanaryProviderPath = join(desktopRoot, "scripts", "runtime-canary-provider.ts");
@@ -126,7 +126,7 @@ async function inspectCdp(endpoint) {
 			(target) => typeof target.url === "string" && target.url.startsWith("devtools://"),
 		).length;
 		const mainWindow =
-			pages.find((target) => target.title === "Tengen Desktop") ??
+			pages.find((target) => target.title === "pi-square Desktop") ??
 			pages.find((target) => typeof target.url === "string" && target.url.startsWith("http")) ??
 			null;
 		return {
@@ -215,7 +215,7 @@ function createStatusResult(layout, state, uiInfo) {
 		workspaceId,
 		sessionName: layout.sessionName,
 		configDir: layout.configDir,
-		tengenHome: layout.tengenHome,
+		piSquareHome: layout.piSquareHome,
 		userDataDir: layout.userDataDir,
 		artifactDir: layout.artifactDir,
 		logPath: layout.logPath,
@@ -295,11 +295,11 @@ function selectMainWindow(layout, uiInfo) {
 	const mainWindowUrl = uiInfo.mainWindow?.url;
 	const matchingLine = tabListResult.stdout
 		.split(/\r?\n/)
-		.find((line) => line.includes("[Tengen Desktop](") && (!mainWindowUrl || line.includes(mainWindowUrl)));
+		.find((line) => line.includes("[pi-square Desktop](") && (!mainWindowUrl || line.includes(mainWindowUrl)));
 	const index = matchingLine?.match(/^- (\d+):/)?.[1];
-	if (index === undefined) throw new Error("Unable to find the Tengen Desktop renderer tab");
+	if (index === undefined) throw new Error("Unable to find the pi-square Desktop renderer tab");
 	const selectResult = runPlaywright(layout, ["tab-select", index]);
-	if (selectResult.status !== 0) throw new Error("Unable to select the Tengen Desktop renderer tab");
+	if (selectResult.status !== 0) throw new Error("Unable to select the pi-square Desktop renderer tab");
 }
 
 function prepareProfile(layout, sync = false) {
@@ -307,8 +307,8 @@ function prepareProfile(layout, sync = false) {
 	mkdirSync(layout.artifactDir, { recursive: true });
 	if (layout.profile !== "debug") return null;
 	return seedDebugProfile({
-		sourceHome: join(homedir(), ".tengen-dev"),
-		targetHome: layout.tengenHome,
+		sourceHome: join(homedir(), ".pi-square-dev"),
+		targetHome: layout.piSquareHome,
 		workspacePath: repoRoot,
 		sync,
 	});
@@ -367,7 +367,7 @@ async function startDetached(layout, runtimeCanaryEnabled) {
 					profile: layout.profile,
 					workspaceId,
 					sessionName: layout.sessionName,
-					tengenHome: layout.tengenHome,
+					piSquareHome: layout.piSquareHome,
 					artifactDir: layout.artifactDir,
 					logPath: layout.logPath,
 					seed,
@@ -417,7 +417,7 @@ async function startRuntimeCanaryProvider(layout) {
 		}
 		const fixture = JSON.parse(readFileSync(readyFilePath, "utf8"));
 		if (
-			typeof fixture?.tengenHome !== "string" ||
+			typeof fixture?.piSquareHome !== "string" ||
 			typeof fixture.agentDir !== "string" ||
 			typeof fixture.workspace !== "string" ||
 			typeof fixture.requestLogPath !== "string" ||
@@ -494,7 +494,7 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 			const restartRequest = runtimeCanary ? readRuntimeCanaryRestartRequest(runtimeCanary.state) : null;
 			if (!restartRequest) break;
 
-			const endpointRemoved = !existsSync(join(runtimeCanary.state.tengenHome, "action-server.json"));
+			const endpointRemoved = !existsSync(join(runtimeCanary.state.piSquareHome, "action-server.json"));
 			const sessionLocksReleased = restartRequest.sessionPaths.every(
 				(sessionPath) => !existsSync(`${sessionPath}.lock`) && !existsSync(`${sessionPath}.owner.lock`),
 			);
@@ -534,7 +534,7 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 						desktopExitCodes,
 						desktopProcessIds,
 						restartCount,
-						endpointRemoved: !existsSync(join(runtimeCanary.state.tengenHome, "action-server.json")),
+						endpointRemoved: !existsSync(join(runtimeCanary.state.piSquareHome, "action-server.json")),
 						providerStopped,
 					},
 					null,
@@ -587,8 +587,8 @@ async function startDesktopVerificationProcess(layout, runtimeCanary, desktopGen
 		cwd: desktopRoot,
 		env: {
 			...resolveVerificationEnv(layout, state),
-			TENGEN_DEBUG_CDP_PORT: String(cdpPort),
-			TENGEN_DESKTOP_DEV_PORT: String(rendererPort),
+			PI_SQUARE_DEBUG_CDP_PORT: String(cdpPort),
+			PI_SQUARE_DESKTOP_DEV_PORT: String(rendererPort),
 		},
 		stdio: "inherit",
 		windowsHide: true,

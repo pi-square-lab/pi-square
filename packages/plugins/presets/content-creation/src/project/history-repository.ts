@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile, type PluginStorageApi } from "@tengen-agent/plugin-sdk";
+import { readJsonFile, writeJsonFile, type PluginStorageApi } from "@pi-square-lab/plugin-sdk";
 import { isContentProjectFile } from "./persistence";
 import type {
 	ContentHistoryAction,

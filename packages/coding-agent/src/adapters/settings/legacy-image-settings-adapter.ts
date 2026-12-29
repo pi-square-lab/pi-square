@@ -5,10 +5,10 @@ import {
 	RuntimeConfigurationSnapshotCoordinator,
 	type RuntimeConfigurationSnapshotLease,
 	type RuntimeConfigurationSnapshotSource,
-} from "@tengen/runtime-core/configuration";
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core/observation";
-import { runtimeObservationFailure } from "@tengen/runtime-core/observation";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/configuration";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
+import { runtimeObservationFailure } from "@pi-square/runtime-core/observation";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
 import { CODING_AGENT_CONFIGURATION_ISSUE_OBSERVATION } from "../../model-context/image-settings-observations.js";
 import type { CodingAgentLegacyImageSettingsSource } from "../../model-context/image-settings-source.js";
 

@@ -2,7 +2,7 @@
 import type { InstalledPlugin } from "@preload/api";
 import { inputValueAtom } from "@shared/store/atoms";
 import { type RegisteredComposerAction, pluginComposerActionsAtom } from "@shared/store/plugin-atoms";
-import type { PluginComposerActionContext, PluginComposerActionState, PluginPermission } from "@tengen-agent/plugin-sdk";
+import type { PluginComposerActionContext, PluginComposerActionState, PluginPermission } from "@pi-square-lab/plugin-sdk";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider, createStore } from "jotai";

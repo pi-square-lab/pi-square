@@ -95,7 +95,7 @@ async function updateTeamMemberModels(get: Getter, set: Setter, action: ModelAct
 	let refreshRequested = false;
 	try {
 		if (action.kind === "load") {
-			const models = await window.tengen.agentTeams.listMemberModels(teamId);
+			const models = await window.piSquare.agentTeams.listMemberModels(teamId);
 			refreshRequested = get(teamMemberModelsAtom)[teamId]?.refreshRequested === true;
 			set(teamMemberModelsAtom, (states) =>
 				states[teamId]?.generation !== generation
@@ -110,7 +110,7 @@ async function updateTeamMemberModels(get: Getter, set: Setter, action: ModelAct
 			let currentSelection = action.selection;
 			let serverModels: Readonly<Record<string, TeamMemberModelPreference>>;
 			for (;;) {
-				serverModels = await window.tengen.agentTeams.setMemberModel(teamId, currentMemberId, currentSelection);
+				serverModels = await window.piSquare.agentTeams.setMemberModel(teamId, currentMemberId, currentSelection);
 				lastConfirmedModels = serverModels;
 				const latest = get(teamMemberModelsAtom)[teamId];
 				if (latest?.generation !== generation) return;

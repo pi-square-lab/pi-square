@@ -1,3 +1,4 @@
+import type { BackgroundTasksStatusItem } from "@pi-square-lab/theme-ui/chat";
 import {
 	type BackgroundWorkKind,
 	backgroundWorkItemKey,
@@ -13,7 +14,6 @@ import {
 	stopBackgroundWork,
 } from "@shared/lib/background-work";
 import { backgroundTasksBySessionAtom, focusedBackgroundTaskAtom, mcpTasksBySessionAtom } from "@shared/store/atoms";
-import type { BackgroundTasksStatusItem } from "@tengen-agent/theme-ui/chat";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

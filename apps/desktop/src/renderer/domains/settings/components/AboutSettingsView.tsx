@@ -1,5 +1,5 @@
-import { SettingRow, SettingSection, type SettingSectionMeta } from "@tengen-agent/theme-ui/settings";
-import { Button, Switch } from "@tengen-agent/ui";
+import { SettingRow, SettingSection, type SettingSectionMeta } from "@pi-square-lab/theme-ui/settings";
+import { Button, Switch } from "@pi-square-lab/ui";
 import type { JSX, ReactNode } from "react";
 import type { AboutSettingsLabels } from "./useAboutSettingsModel";
 

@@ -8,7 +8,7 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	type StreamFunction,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { modelContextLimit, modelContextPage } from "../durable-protocol/contract.js";
 import type { DurableContext, DurableHandlers, DurableParams } from "../durable-protocol/index.js";
 import { waitForReply } from "../durable-protocol/peer.js";

@@ -4,11 +4,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentVideoPreview } from "../src/node/ContentVideoPreview";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Slider: ({ "aria-label": ariaLabel }: { "aria-label"?: string }) => (
 		<input type="range" aria-label={ariaLabel} />
 	),

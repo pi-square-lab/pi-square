@@ -1,11 +1,11 @@
+import { useVerticalDragSort, type VerticalDragSortResult } from "@pi-square-lab/theme-ui/project/useVerticalDragSort";
 import { reorderManualSessionsAtom, reorderPinnedSessionsAtom } from "@shared/store/atoms";
-import { useVerticalDragSort, type VerticalDragSortResult } from "@tengen-agent/theme-ui/project/useVerticalDragSort";
 import { useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { moveKeyBefore } from "../services/sidebar-session-order";
 
 /** 侧边栏会话拖拽的自定义 MIME，与项目/导航/文件拖拽隔离。 */
-export const SIDEBAR_SESSION_DRAG_MIME = "application/x-tengen-sidebar-session";
+export const SIDEBAR_SESSION_DRAG_MIME = "application/x-pi-square-sidebar-session";
 
 export interface DraggableSidebarSessionRow {
 	readonly key: string;

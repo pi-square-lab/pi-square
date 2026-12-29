@@ -1,4 +1,4 @@
-import { isImageInputRejection, type Message } from "@tengen/ai";
+import { isImageInputRejection, type Message } from "@pi-square/ai";
 import { projectImagesToText } from "../../model-context/image-text-recognition.js";
 import type { CodingAgentImageTextProjection } from "../../model-context/model-call-message-finalizer.js";
 import type {

@@ -1,5 +1,5 @@
 export const SUBAGENT_SETTINGS_CHANNELS = {
-	READ: "tengen:subagents:read",
-	SAVE: "tengen:subagents:save",
-	CHANGED: "tengen:subagents:changed",
+	READ: "pi-square:subagents:read",
+	SAVE: "pi-square:subagents:save",
+	CHANGED: "pi-square:subagents:changed",
 } as const;

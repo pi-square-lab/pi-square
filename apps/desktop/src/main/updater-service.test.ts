@@ -81,7 +81,7 @@ function createAvailableEngine(): FakeUpdateEngine {
 		info: {
 			version: "0.6.0",
 			releaseNote: "Release notes",
-			assetFileName: "Tengen-0.6.0.exe",
+			assetFileName: "pi-square-0.6.0.exe",
 			totalBytes: 1_000,
 		},
 	};
@@ -109,7 +109,7 @@ describe("UpdaterService", () => {
 			currentVersion: "0.5.21",
 			latestVersion: "0.6.0",
 			releaseNote: "Release notes",
-			assetFileName: "Tengen-0.6.0.exe",
+			assetFileName: "pi-square-0.6.0.exe",
 			totalBytes: 1_000,
 		});
 	});
@@ -240,7 +240,7 @@ describe("UpdaterService", () => {
 			downloadedBytes: 500,
 		});
 
-		engine.completeDownload(["C:\\updates\\Tengen-0.6.0.exe"]);
+		engine.completeDownload(["C:\\updates\\pi-square-0.6.0.exe"]);
 		await downloadPromise;
 
 		expect(service.getState()).toMatchObject({
@@ -323,7 +323,7 @@ describe("UpdaterService", () => {
 		expect(engine.cancelCalls).toBe(0);
 		expect(service.getState().phase).toBe("downloading");
 
-		engine.completeDownload(["/Applications/Tengen.app"]);
+		engine.completeDownload(["/Applications/pi-square.app"]);
 		await downloadPromise;
 		expect(service.getState().phase).toBe("ready");
 	});
@@ -352,7 +352,7 @@ describe("UpdaterService", () => {
 		const service = new UpdaterService(engine, "0.5.21", "in-app", translate);
 		await service.check();
 		const downloadPromise = service.startDownload();
-		engine.completeDownload(["C:\\updates\\Tengen-0.6.0.exe"]);
+		engine.completeDownload(["C:\\updates\\pi-square-0.6.0.exe"]);
 		await downloadPromise;
 
 		service.cancel();
@@ -481,7 +481,7 @@ describe("UpdaterService", () => {
 		const engine = createAvailableEngine();
 		const check = vi.spyOn(engine, "checkForUpdates");
 		const resume = createResumeEvents();
-		const releasePageUrl = "https://github.com/example/my-tengen/releases";
+		const releasePageUrl = "https://github.com/example/my-pi-square/releases";
 		const service = new UpdaterService(engine, "0.5.21", "manual", translate, {
 			backgroundCheckMinGapMs: 0,
 			periodicCheckIntervalMs: 100,
@@ -522,14 +522,14 @@ describe("UpdaterService", () => {
 
 	it.each([
 		[{ isPackaged: false, updaterActive: false, hasUpdateSource: false }, "development"],
-		[{ isPackaged: true, updaterActive: true, hasUpdateSource: true }, "in-app"],
+		[{ isPackaged: true, updaterActive: true, hasUpdateSource: true }, "external"],
 		[{ isPackaged: true, updaterActive: false, hasUpdateSource: true }, "external"],
 		[{ isPackaged: true, updaterActive: true, hasUpdateSource: false }, "external"],
 	] as const)("resolves %o to the %s update mode", (input, expected) => {
 		expect(resolveUpdateMode(input)).toBe(expected);
 	});
 
-	// tengen-agent/tengen#110：MSI/ZIP 没带 app-update.yml，启动、周期与手动检查全部 ENOENT，
+	// pi-square-lab/pi-square#110：MSI/ZIP 没带 app-update.yml，启动、周期与手动检查全部 ENOENT，
 	// 界面却显示「连不上更新服务器」。
 	it("tells a package without an update source to update through its install channel instead of failing every check", async () => {
 		const engine = new FakeUpdateEngine();

@@ -1,29 +1,23 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
-import type { SshHelperTarget } from "@tengen/ssh-transport";
+import { lstatSync } from "node:fs";
+import { isAbsolute, join, parse, sep } from "node:path";
+import type { SshHelperTarget } from "@pi-square/ssh-transport";
+import { app } from "electron";
+import { desktopDevelopmentRoot } from "../agent-runtime/durable-entries.js";
 
-/**
- * 远端 helper 二进制在本机的位置。
- *
- * 打包后随应用分发在 `Resources/ssh-helper/<os>-<arch>/`；开发态用
- * `apps/ssh-helper` 里 `make cross-build` 的产物。哪个都没有就返回 undefined——helper 是
- * 可选加速，缺了它远程项目照常走 `ssh exec`，不该因此报错。
- */
-export function resolveSshHelperBinary(
-	target: SshHelperTarget,
-	environment: { readonly resourcesPath?: string; readonly cwd: string; readonly override?: string } = {
-		resourcesPath: (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath,
-		cwd: process.cwd(),
-		override: process.env.TENGEN_SSH_HELPER_DIR,
-	},
-): string | undefined {
-	const relative = join(`${target.os}-${target.arch}`, "tengen-ssh-helper");
-	const candidates = [
-		environment.override ? join(environment.override, relative) : undefined,
-		environment.resourcesPath ? join(environment.resourcesPath, "ssh-helper", relative) : undefined,
-		// dev：主进程的 cwd 是 apps/desktop，也可能是仓库根。
-		resolve(environment.cwd, "../ssh-helper/dist", relative),
-		resolve(environment.cwd, "apps/ssh-helper/dist", relative),
-	];
-	return candidates.find((candidate): candidate is string => candidate !== undefined && existsSync(candidate));
+/** helper 将在远端执行。打包与开发各只有一个可信来源，不从 cwd 或环境补找。 */
+export function resolveSshHelperBinary({ os, arch }: SshHelperTarget): string | undefined {
+	if ((os !== "linux" && os !== "darwin") || (arch !== "amd64" && arch !== "arm64")) return;
+	const base = app.isPackaged ? process.resourcesPath : desktopDevelopmentRoot();
+	if (!base || !isAbsolute(base)) return;
+	const root = app.isPackaged ? join(base, "ssh-helper") : join(base, "..", "ssh-helper", "dist");
+	const path = join(root, `${os}-${arch}`, "pi-square-ssh-helper");
+	let current = parse(path).root;
+	for (const part of path.slice(current.length).split(sep)) {
+		if (/^\.?tengen2?$/i.test(part)) return;
+		current = join(current, part);
+		const stat = lstatSync(current, { throwIfNoEntry: false });
+		if (!stat || stat.isSymbolicLink()) return;
+		if (current === path) return stat.isFile() && stat.nlink === 1 ? path : undefined;
+		if (!stat.isDirectory()) return;
+	}
 }

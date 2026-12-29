@@ -1,2 +1,2 @@
-export type { PageHeaderContentProps } from "@tengen-agent/theme-ui/app-shell";
-export { PageHeaderContent } from "@tengen-agent/theme-ui/app-shell/PageHeaderContent";
+export type { PageHeaderContentProps } from "@pi-square-lab/theme-ui/app-shell";
+export { PageHeaderContent } from "@pi-square-lab/theme-ui/app-shell/PageHeaderContent";

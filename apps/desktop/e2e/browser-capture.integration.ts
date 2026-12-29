@@ -14,7 +14,7 @@ async function run() {
 	});
 	const startedAt = Date.now();
 	const logStep = (msg: string) => console.log(`[+${Date.now() - startedAt}ms] ${msg}`);
-	const profile = await mkdtemp(join(tmpdir(), "tengen-browser-capture-"));
+	const profile = await mkdtemp(join(tmpdir(), "pi-square-browser-capture-"));
 	app.setPath("userData", profile);
 	let owner: BrowserWindow | undefined;
 	let currentZoom = 1;
@@ -203,7 +203,7 @@ async function run() {
 	} finally {
 		host.dispose();
 		owner?.destroy();
-		if (dirname(resolve(profile)) === resolve(tmpdir()) && basename(profile).startsWith("tengen-browser-capture-")) {
+		if (dirname(resolve(profile)) === resolve(tmpdir()) && basename(profile).startsWith("pi-square-browser-capture-")) {
 			await rm(profile, { recursive: true, force: true }).catch(() => undefined);
 		}
 		app.exit(exitCode);

@@ -5,7 +5,7 @@ import {
 	chatDisplayPreferencesAtom,
 	DEFAULT_CHAT_DISPLAY_PREFERENCES,
 } from "@shared/store/atoms";
-import { SettingsSidebarView } from "@tengen-agent/theme-ui/settings";
+import { SettingsSidebarView } from "@pi-square-lab/theme-ui/settings";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore, Provider } from "jotai";

@@ -1,6 +1,6 @@
 import { cn } from "@shared/lib/utils";
-import { StageDialogContent } from "@tengen-agent/theme-ui/shared";
-import { SELECT_TRIGGER_CLASS } from "@tengen-agent/ui";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/shared";
+import { SELECT_TRIGGER_CLASS } from "@pi-square-lab/ui";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useState } from "react";
 import type { AppIconId } from "@/shared/app-icon";

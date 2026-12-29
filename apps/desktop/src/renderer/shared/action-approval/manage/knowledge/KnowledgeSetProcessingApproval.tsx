@@ -1,10 +1,10 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tengen-agent/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@pi-square-lab/ui/select";
 import { useMemo, useState } from "react";
-import { Switch } from "@tengen-agent/ui/switch";
+import { Switch } from "@pi-square-lab/ui/switch";
 import { type ActiveActionApproval, useActionApproval } from "../../useActionApproval";
 import { knowledgeBaseFieldLabel } from "../../approvalCopy";
-import { ApprovalImpactCard, ApprovalSettingGroup, ApprovalSettingRow } from "@tengen-agent/theme-ui/action-approval/ApprovalParts";
+import { ApprovalImpactCard, ApprovalSettingGroup, ApprovalSettingRow } from "@pi-square-lab/theme-ui/action-approval/ApprovalParts";
 import { ApprovalRawFallback } from "../ApprovalParts";
 import { useManageApprovalFrame } from "../useManageApprovalShell";
 

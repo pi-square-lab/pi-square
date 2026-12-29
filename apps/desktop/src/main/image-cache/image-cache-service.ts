@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type {
 	PersistedImageResult,
 	PersistedTextResult,
@@ -31,7 +31,7 @@ export interface ImageCacheDependencies {
 	writeFile: typeof writeFile;
 }
 
-export const imageCacheRoot = join(getTengenHomePath(), "image-cache");
+export const imageCacheRoot = join(getPiSquareHomePath(), "image-cache");
 const DEFAULT_DEPENDENCIES: ImageCacheDependencies = {
 	cacheRoot: imageCacheRoot,
 	mkdir,
@@ -234,7 +234,7 @@ export async function persistPastedText(
 	text: string,
 	dependencies: ImageCacheDependencies = {
 		...DEFAULT_DEPENDENCIES,
-		cacheRoot: join(getTengenHomePath(), "pasted-text"),
+		cacheRoot: join(getPiSquareHomePath(), "pasted-text"),
 	},
 ): Promise<PersistedTextResult | null> {
 	if (typeof sessionId !== "string" || !sessionId || typeof id !== "string" || typeof text !== "string" || !text) {

@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { DEFAULT_PLUGIN_TAB_ICON, PluginTabPickerView } from "@tengen-agent/theme-ui/activity/PluginTabPickerView";
-import type { HiddenTabEntryView } from "@tengen-agent/theme-ui/activity";
+import { DEFAULT_PLUGIN_TAB_ICON, PluginTabPickerView } from "@pi-square-lab/theme-ui/activity/PluginTabPickerView";
+import type { HiddenTabEntryView } from "@pi-square-lab/theme-ui/activity";
 
 export { DEFAULT_PLUGIN_TAB_ICON };
 

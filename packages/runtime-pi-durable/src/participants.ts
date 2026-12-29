@@ -1,5 +1,5 @@
-import type { ConversationDocument, RuntimeDocumentParticipant, SessionEvent } from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, RuntimeDocumentParticipant, SessionEvent } from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import { appendCustomEntry } from "./metadata.js";
 import type { DurableSession } from "./session.js";
 

@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, relative } from "node:path";
 import type { Plugin } from "vite";
 
-export const HOST_THEME_STYLESHEET_ID = "@tengen-agent/plugin-sdk/tailwind-theme.css";
+export const HOST_THEME_STYLESHEET_ID = "@pi-square-lab/plugin-sdk/tailwind-theme.css";
 
 const HOST_THEME_IMPORT = `@import "${HOST_THEME_STYLESHEET_ID}";`;
 const STYLESHEET_IMPORT_PATTERN = /@import\s+(["'])([^"']+)\1\s*;/gu;
@@ -21,7 +21,7 @@ export function injectHostThemeBridge(css: string): string | undefined {
 export function createHostThemeBridgePlugin(): Plugin {
 	let rootDir = "";
 	return {
-		name: "tengen-plugin-host-theme",
+		name: "pi-square-plugin-host-theme",
 		enforce: "pre",
 		configResolved(config) {
 			rootDir = config.root;

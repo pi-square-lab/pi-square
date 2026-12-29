@@ -1,12 +1,14 @@
-import { lstat, mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import type { TeamSessionDocument } from "@tengen/agent-team";
-import { type ConversationDocument, RuntimeHost, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import { resolveConversationFilePath, resolveSessionIdFromPath } from "@tengen/runtime-node/conversation";
-import { createDurableProcesses, operationDigest } from "@tengen/runtime-node/durable";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
+import { type ConversationDocument, RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProcesses, operationDigest } from "@pi-square/runtime-node/durable";
 import { managedDirectoryReader } from "../agent-runtime/managed-directory-reader.js";
+import { managedTeamMembers, type TeamModelAuthority } from "./managed-team-members.js";
 import { TeamOperationQueue } from "./team-operation-queue.js";
-import { readTeamConversationDocument } from "./team-session-file-reader.js";
+
+export function teamCoordinationPath(root: string, id: string) {
+	return join(root, "coordination", `${operationDigest(id)}.pi`, "session.sqlite");
+}
 
 /** 仅由受信组合根装配。一个隔离宿主对应一个已选 Team，不从历史或窗口参数授予新身份。 */
 export function createManagedTeamLedger(options: {
@@ -18,10 +20,11 @@ export function createManagedTeamLedger(options: {
 	sessionId: string;
 	subject: string;
 	signal: AbortSignal;
-	members: RuntimeHostSessionBackend;
+	members: TeamModelAuthority;
+	verify?: () => void;
 	resumeOnly?: boolean;
 }) {
-	const { entries, root, cwd, teamId, workspaceId, sessionId, members, resumeOnly } = options;
+	const { entries, root, cwd, teamId, workspaceId, sessionId, resumeOnly } = options;
 	const lifetime = new AbortController();
 	const signal = AbortSignal.any([options.signal, lifetime.signal]);
 	signal.throwIfAborted();
@@ -36,6 +39,7 @@ export function createManagedTeamLedger(options: {
 	const subject = operationDigest(["team-ledger-v1", options.subject, teamId, workspaceId, cwd]);
 	const binding = { cwd, agentId: "team-coordination", revision: operationDigest([subject, sessionId]) };
 	const scope = { ...binding, family: sessionId, subject };
+	const coordinationPath = teamCoordinationPath(root, sessionId);
 	const reader = managedDirectoryReader(entries, signal);
 	const entry = join(entries, "ledger.mjs");
 	const group = createDurableProcesses({
@@ -52,34 +56,20 @@ export function createManagedTeamLedger(options: {
 	function check(id: string) {
 		signal.throwIfAborted();
 		if (id !== sessionId) throw new Error("Unbound Team ledger");
+		options.verify?.();
+		signal.throwIfAborted();
 	}
-	function memberPath(id: string, path: string) {
-		return (
-			id !== sessionId &&
-			resolveSessionIdFromPath(memberDirectory, path) === id &&
-			resolveConversationFilePath(memberDirectory, id) === path
-		);
-	}
-	async function ensureMemberDirectory() {
-		// 每层核验后再创建下一层，防止在链接指向的目录里创建成员文件。
-		for (const dir of [join(root, "members"), memberDirectory]) {
-			check(sessionId);
-			await mkdir(dir, { recursive: true, mode: 0o700 });
-			if ((await realpath(dir)) !== dir || !(await lstat(dir)).isDirectory())
-				throw new Error("Unbound Team member directory");
-		}
-	}
-	async function readMember(path: string) {
-		check(sessionId);
-		const id = resolveSessionIdFromPath(memberDirectory, path);
-		if (!id || !memberPath(id, path) || (await realpath(path)) !== path) throw new Error("Unbound Team member path");
-		const info = await lstat(path);
-		if (!info.isFile() || info.nlink !== 1) throw new Error("Unbound Team member file");
-		const document = await readTeamConversationDocument(id, path);
-		check(sessionId);
-		if (document.identity.sessionId !== id || document.identity.cwd !== cwd || document.identity.parentSessionPath)
-			throw new Error("Unbound Team member history");
-		return document;
+	const members = managedTeamMembers({
+		entries,
+		cwd,
+		directory: memberDirectory,
+		subject: binding.revision,
+		signal,
+		members: options.members,
+		check: () => check(sessionId),
+	});
+	function checkPath(path: string) {
+		if (path !== coordinationPath) throw new Error("Unbound Team ledger path");
 	}
 	class LedgerRuntime extends RuntimeHost {
 		override close() {
@@ -93,30 +83,12 @@ export function createManagedTeamLedger(options: {
 				check(sessionId);
 				if (request.cwd !== cwd || request.executionMode !== "sandbox") throw new Error("Team scope changed");
 				if (request.agent?.id !== binding.agentId) {
-					// 成员只允许本族成员目录中的既有原生文件。账本路径或身份失败不能交给成员执行器。
-					const path = request.sessionPath;
-					const id = path && resolveSessionIdFromPath(memberDirectory, path);
-					if (!runtime.getSessionPath(sessionId) || request.sessionId || (path && (!id || !memberPath(id, path))))
-						throw new Error("Unbound Team member");
-					if (path) await readMember(path);
-					else await ensureMemberDirectory();
-					check(sessionId);
-					const member = await members.createAssembly({ ...request, sessionDir: memberDirectory });
-					const { sessionId: memberId, sessionPath } = member.lifecycle;
-					if (
-						signal.aborted ||
-						!sessionPath ||
-						!memberPath(memberId, sessionPath) ||
-						member.workspaceView.readWorkingDirectory() !== cwd ||
-						(path && path !== sessionPath)
-					) {
-						await member.lifecycle.dispose();
-						throw new Error("Unbound Team member result");
-					}
-					return member;
+					if (!runtime.getSessionPath(sessionId)) throw new Error("Missing Team ledger writer");
+					return members.createAssembly(request);
 				}
 				if (request.sessionId !== sessionId || (resumeOnly && !request.sessionPath))
 					throw new Error("Unbound Team ledger");
+				if (request.sessionPath !== undefined) checkPath(request.sessionPath);
 				starting ??= group.start();
 				await starting;
 				await reader.drain();
@@ -160,11 +132,11 @@ export function createManagedTeamLedger(options: {
 		teamId,
 		workspaceId,
 		check,
-		readMember,
+		members,
+		coordinationPath,
 		async open(id: string, path?: string) {
 			check(id);
-			if (path !== undefined && (!path || path.trim() !== path || resolve(path) !== path))
-				throw new Error("Invalid Team ledger path");
+			if (path !== undefined) checkPath(path);
 			const current = runtime.getSessionPath(id);
 			if (current && current !== path) throw new Error("Team ledger already attached");
 			if (!current)
@@ -175,25 +147,30 @@ export function createManagedTeamLedger(options: {
 					executionMode: "sandbox",
 					sessionPath: path,
 				});
+			check(id);
 			const sessionPath = runtime.getSessionPath(id);
-			if (!sessionPath || (path !== undefined && path !== sessionPath)) throw new Error("Team ledger path changed");
+			if (sessionPath !== coordinationPath) throw new Error("Team ledger path changed");
 			return { sessionId: id, sessionPath };
 		},
 		async preview(id: string, path: string) {
+			checkPath(path);
 			check(id);
 			const current = runtime.getSessionPath(id);
 			if (current) {
 				if (path !== current) throw new Error("Team ledger path changed");
 				return runtime.readSessionDocument(id);
 			}
-			return reader.read<ConversationDocument>({ kind: "ledger", id, path }, () => ({
+			const document = await reader.read<ConversationDocument>({ kind: "ledger", id, path }, () => ({
 				directory,
 				binding,
 				families: [sessionId],
 			}));
+			check(id);
+			return document;
 		},
 		validate(session: TeamSessionDocument, path: string) {
 			check(session.id);
+			checkPath(path);
 			if (
 				session.teamId !== teamId ||
 				session.cwd !== cwd ||
@@ -205,7 +182,9 @@ export function createManagedTeamLedger(options: {
 				session.coordinationRuntime.sessionPath !== path ||
 				new Set(Object.values(session.memberRuntime).map((item) => item.sessionId)).size !==
 					Object.keys(session.memberRuntime).length ||
-				Object.values(session.memberRuntime).some((item) => !memberPath(item.sessionId, item.sessionPath))
+				Object.values(session.memberRuntime).some(
+					(item) => item.sessionId === sessionId || !members.pathMatches(item.sessionId, item.sessionPath),
+				)
 			)
 				throw new Error("Team ledger state binding changed");
 		},

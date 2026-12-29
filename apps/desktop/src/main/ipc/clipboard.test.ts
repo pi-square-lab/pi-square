@@ -55,14 +55,14 @@ describe("clipboard IPC", () => {
 		const teardown = registerClipboardIpc();
 		mocks.write.mockRejectedValueOnce(new Error("clipboard busy"));
 		await expect(
-			mocks.handlers.get("tengen:clipboard:write-image")?.({}, "data:image/png;base64,AQID"),
+			mocks.handlers.get("pi-square:clipboard:write-image")?.({}, "data:image/png;base64,AQID"),
 		).rejects.toThrow("clipboard busy");
 		teardown();
 	});
 
 	it("validates and forwards the rich user-message clipboard contract", async () => {
 		const teardown = registerClipboardIpc();
-		const handler = mocks.handlers.get("tengen:clipboard:write-user-message");
+		const handler = mocks.handlers.get("pi-square:clipboard:write-user-message");
 		expect(handler).toBeDefined();
 
 		await expect(handler?.({}, { text: "hello", images: ["not-an-image"] })).rejects.toThrow(
@@ -70,19 +70,19 @@ describe("clipboard IPC", () => {
 		);
 		await handler?.({}, { text: "hello", images: [{ kind: "data-url", dataUrl: "data:image/png;base64,AQID" }] });
 		expect(mocks.write).toHaveBeenCalledOnce();
-		await expect(mocks.handlers.get("tengen:clipboard:paste-user-message")?.({}, "session-1")).resolves.toEqual({
+		await expect(mocks.handlers.get("pi-square:clipboard:paste-user-message")?.({}, "session-1")).resolves.toEqual({
 			text: "hello",
 			images: [{ path: "C:/cache/copied.png", format: "png", sizeBytes: 3, width: 1, height: 1 }],
 		});
 		expect(mocks.persistImageCache).toHaveBeenCalledWith("session-1", [
 			expect.objectContaining({ data: "AQID", mimeType: "image/png" }),
 		]);
-		await expect(mocks.handlers.get("tengen:clipboard:paste-user-message")?.({}, "")).rejects.toThrow(
+		await expect(mocks.handlers.get("pi-square:clipboard:paste-user-message")?.({}, "")).rejects.toThrow(
 			"Invalid clipboard image cache session",
 		);
 
 		teardown();
-		expect(mocks.removeHandler).toHaveBeenCalledWith("tengen:clipboard:write-user-message");
-		expect(mocks.removeHandler).toHaveBeenCalledWith("tengen:clipboard:paste-user-message");
+		expect(mocks.removeHandler).toHaveBeenCalledWith("pi-square:clipboard:write-user-message");
+		expect(mocks.removeHandler).toHaveBeenCalledWith("pi-square:clipboard:paste-user-message");
 	});
 });

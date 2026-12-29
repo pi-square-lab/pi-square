@@ -1,4 +1,4 @@
-import { WriteContentView as ThemeWriteContentView } from "@tengen-agent/theme-ui/chat/WriteContentView";
+import { WriteContentView as ThemeWriteContentView } from "@pi-square-lab/theme-ui/chat/WriteContentView";
 import { useTranslation } from "react-i18next";
 import { getStringArg } from "./shared/parse-tool";
 

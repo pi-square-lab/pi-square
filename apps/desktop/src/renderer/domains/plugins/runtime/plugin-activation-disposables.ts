@@ -1,4 +1,4 @@
-import type { Disposable } from "@tengen-agent/plugin-sdk";
+import type { Disposable } from "@pi-square-lab/plugin-sdk";
 
 export function trackActivationDisposable(disposable: Disposable, disposers: Array<() => void>): Disposable {
 	let disposed = false;

@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { AssistantMessage, Usage } from "@tengen/ai";
-import { getModel } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { AssistantMessage, Usage } from "@pi-square/ai";
+import { getModel } from "@pi-square/ai";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";

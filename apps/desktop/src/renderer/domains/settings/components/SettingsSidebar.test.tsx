@@ -2,7 +2,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { SettingsSidebarView } from "@tengen-agent/theme-ui/settings";
+import { SettingsSidebarView } from "@pi-square-lab/theme-ui/settings";
 
 const TABS = [
 	{ key: "general", icon: "icon-[a]", label: "通用设置" },

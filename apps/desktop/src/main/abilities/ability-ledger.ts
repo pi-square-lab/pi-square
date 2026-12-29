@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import type {
 	AbilityInstallMetadata,
 	AbilityInstallOrigin,
@@ -15,8 +15,8 @@ import { ABILITY_LEDGER_SCHEMA_VERSION, migrateAbilityLedgerConfig } from "./abi
  * 能力安装台账（ADR-0049）。
  *
  * 只记录「装了哪些能力、什么版本」，**不改变任何物理安装位置**：
- * skill → `~/.tengen/skills/<slug>`、
- * plugin → `~/.tengen/plugins/<slug>`、mcp → `~/.tengen/agent/mcp.json` 的一个 key。
+ * skill → `~/.pi-square/skills/<slug>`、
+ * plugin → `~/.pi-square/plugins/<slug>`、mcp → `~/.pi-square/agent/mcp.json` 的一个 key。
  * bundle 不进台账（状态由成员派生）。
  *
  * 并发：所有读改写都在**一个同步 tick** 内完成（主进程 JS 单线程 → 不会与其它
@@ -25,10 +25,10 @@ import { ABILITY_LEDGER_SCHEMA_VERSION, migrateAbilityLedgerConfig } from "./abi
  * 本模块刻意不依赖 getAppLogger：它被 mcp-settings-service 等带单测的模块引用，
  * 而 logger 会连带 electron-log/main（node 测试环境下加载不了 electron）。
  */
-const ledgerPath = join(getTengenHomePath(), "abilities.json");
-const skillsBaseDir = join(getTengenHomePath(), "skills");
-const pluginsBaseDir = join(getTengenHomePath(), "plugins");
-const mcpConfigPath = join(getTengenHomePath(), "agent", "mcp.json");
+const ledgerPath = join(getPiSquareHomePath(), "abilities.json");
+const skillsBaseDir = join(getPiSquareHomePath(), "skills");
+const pluginsBaseDir = join(getPiSquareHomePath(), "plugins");
+const mcpConfigPath = join(getPiSquareHomePath(), "agent", "mcp.json");
 
 const LEDGER_TYPES = new Set<string>(["skill", "plugin", "mcp"]);
 

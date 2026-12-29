@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { resolve } from "node:path";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { expect, it, vi } from "vitest";
 import type { DesktopSessionSearchEvent, DesktopSessionSearchRequest } from "../../shared/session-search.js";
 import { mergeSessionSearchResults } from "../../shared/session-search-results.js";
@@ -23,9 +23,8 @@ vi.mock("./session-search-worker-client.js", () => ({
 	},
 }));
 
-function fixture() {
-	const cwd = resolve("project");
-	const path = resolve(cwd, ".tengen/sessions/owner.pi/session.sqlite");
+function fixture(cwd = resolve("project")) {
+	const path = resolve(cwd, ".pi-square/sessions/owner.pi/session.sqlite");
 	const file = resolve(cwd, "plain.jsonl");
 	const access = { readHistory: true, resume: false, delete: false, rename: false };
 	const row = {
@@ -64,7 +63,9 @@ function fixture() {
 		},
 	};
 	deps.runtime.mockReturnValue(runtime);
-	deps.access.mockReturnValue({
+	let currentRecords: object | undefined;
+	const service = {
+		readOnlyRecordsFor: () => currentRecords,
 		async resolveSearchAccess(project: string, target: string, id: string, agentId: string) {
 			return visible &&
 				project === cwd &&
@@ -77,7 +78,8 @@ function fixture() {
 			return () => claims.delete(notify);
 		},
 		isUserSession: async () => true,
-	});
+	};
+	deps.access.mockReturnValue(service);
 	deps.sources.mockResolvedValue([
 		{ cwd, kind: "project", name: "project" },
 		{ cwd: resolve("batch"), kind: "batch", sessions: [row], executionModeByPath: new Map([[path, "sandbox"]]) },
@@ -133,6 +135,7 @@ function fixture() {
 				request.limit,
 			),
 			last: events.at(-1),
+			sources: events[0].sources,
 		};
 	};
 	return {
@@ -145,6 +148,19 @@ function fixture() {
 		sent,
 		lease,
 		claims,
+		batch() {
+			const root = resolve("batch");
+			const records = {
+				root,
+				signal: lease.signal,
+				owns: (value: string) => value === path,
+				list: async () => [{ ...row, bound: true }],
+				read: async (target: string) => runtime.readManagedHistory(target),
+			};
+			currentRecords = records;
+			Object.assign(runtime, { batchRecords: records });
+			return root;
+		},
 		addOlder() {
 			rows.push({
 				...row,
@@ -153,6 +169,9 @@ function fixture() {
 				modifiedAt: 5,
 				name: "other",
 			});
+		},
+		replaceRecords() {
+			currentRecords = {};
 		},
 		hide() {
 			visible = false;
@@ -163,15 +182,42 @@ function fixture() {
 	};
 }
 
-it("混合搜索按时间合并两路已授权结果，文件线程不接收受管路径", async () => {
+it("SSH 筛选保留主机和远端大小写，不匹配同名本地路径", async () => {
+	const f = fixture("ssh://host/srv/App");
+	expect((await f.search({ query: "title", projectCwd: resolve(f.cwd) })).results).toEqual([]);
+	expect((await f.search({ query: "title", projectCwd: f.cwd.toLowerCase() })).results).toEqual([]);
+	expect((await f.search({ query: "title", projectCwd: "ssh://host/srv//App/" })).results[0].sourceCwd).toBe(f.cwd);
+	expect(f.scans).toEqual([f.cwd]);
+});
+
+it.each(["lease", "team", "project", "records"])("批量正文读取期间 %s 失效，已开始的查询也不交付", async (reason) => {
+	const f = fixture();
+	const projectCwd = f.batch();
+	const request = { query: "bar", sourceKind: "batch" as const, projectCwd };
+	const initial = await f.search(request);
+	expect(initial.results).toMatchObject([
+		{ sourceKind: "batch", sourceCwd: projectCwd, session: { cwd: f.cwd, path: f.path } },
+	]);
+	expect(initial.sources?.find(({ kind }) => kind === "batch")).not.toHaveProperty("sessions");
+	f.during(() => {
+		if (reason === "lease") f.lease.abort();
+		if (reason === "team") for (const claim of f.claims) claim();
+		if (reason === "project") f.hide();
+		if (reason === "records") f.replaceRecords();
+	});
+	expect((await f.search(request)).results).toEqual([]);
+	expect(f.reads).toEqual([f.path, f.path]);
+	expect(f.claims.size).toBe(0);
+	expect(f.scans).toEqual([]);
+});
+
+it("只搜索已授权的受管历史，不派发旧文件线程", async () => {
 	const f = fixture();
 	const { results, last } = await f.search({ query: "foo bar", activePaths: [f.file, f.path], limit: 2 });
-	expect(results.map((r) => r.session.path)).toEqual([f.path, f.file]);
+	expect(results.map((r) => r.session.path)).toEqual([f.path]);
 	expect(results[0].match).toMatchObject({ field: "userMessage", entryId: "body" });
-	expect(last?.limited).toBe(true);
-	expect(f.sent[0].request.activePaths).toBeUndefined();
-	expect(f.sent[0].sources.flatMap((s) => s.sessions ?? [])).toEqual([]);
-	expect(f.sent[0].sources.some((s) => s.executionModeByPath?.has(f.path))).toBe(false);
+	expect(last?.limited).toBe(false);
+	expect(f.sent).toEqual([]);
 	expect((await f.search({ query: "foo bar", limit: 1 })).results[0].session.path).toBe(f.path);
 });
 
@@ -187,13 +233,13 @@ it("只列受管活动路径不启动文件搜索；标题与筛选不读正文"
 	expect(f.reads).toEqual([]);
 });
 
-it("纯 JSONL 活动路径跳过受管目录，混合活动路径按原格式分流", async () => {
+it("纯 JSONL 活动路径跳过受管目录，混合活动路径只接受受管记录", async () => {
 	const f = fixture();
 	await f.search({ query: "", activePaths: [f.file] });
 	expect(f.scans).toEqual([]);
 	const mixed = await f.search({ query: "", activePaths: [f.path, f.file] });
 	expect(mixed.results[0].session.path).toBe(f.path);
-	expect(f.sent.map((s) => s.request.activePaths)).toEqual([[f.file], [f.file]]);
+	expect(f.sent).toEqual([]);
 	expect(f.reads).toEqual([]);
 });
 
@@ -209,13 +255,13 @@ it("已授权标题填满窗口后不读取更早正文，不能将未读项计�
 	expect(last).toMatchObject({ limited: true, skipped: 0 });
 });
 
-it("受管读取失败只计跳过，普通文件命中仍可交付", async () => {
+it("受管读取失败只计跳过，不得转投文件搜索", async () => {
 	const f = fixture();
 	f.during(() => {
 		throw new Error("unavailable");
 	});
 	const { results, last } = await f.search({ query: "foo bar" });
-	expect(results.map((r) => r.session.path)).toEqual([f.file]);
+	expect(results.map((r) => r.session.path)).toEqual([]);
 	expect(last).toMatchObject({ done: true, skipped: 1 });
 	expect(f.claims.size).toBe(0);
 });

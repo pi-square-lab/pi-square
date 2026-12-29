@@ -2,10 +2,10 @@ import type {
 	ConversationDocument,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 
-export const ASSISTANT_TURN_TIMING_TYPE = "tengen.assistant_turn_timing";
+export const ASSISTANT_TURN_TIMING_TYPE = "pi-square.assistant_turn_timing";
 
 /** Persists turn timing beside the assistant history it describes. */
 export class AssistantTurnTimingParticipant implements RuntimeDocumentParticipant {

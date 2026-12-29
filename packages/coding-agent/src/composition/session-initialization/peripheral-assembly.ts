@@ -1,18 +1,18 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import {
 	type InitializationRollbackTask,
 	type RuntimeResourceContext,
 	TURN_FILE_CHANGES_EXTENSION_EVENT,
 	TURN_FILE_CHANGES_EXTENSION_ID,
-} from "@tengen/runtime-core";
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
 import type {
 	AgentFeatureDefinition,
 	ModelCallContributionContext,
 	RuntimeCapabilityDefinition,
-} from "@tengen/runtime-core/kernel";
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core/observation";
-import { SessionExtensionComposition, sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/kernel";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
+import { SessionExtensionComposition, sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 import { createAgentConfigurationSessionExtension } from "../../agent-configuration/session-configuration-extension.js";
 import { createCodingAgentBackgroundWorkSessionExtension } from "../../execution/background/background-work-session-extension.js";
 import {

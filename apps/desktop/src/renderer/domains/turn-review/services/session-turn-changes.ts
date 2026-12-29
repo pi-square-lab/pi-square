@@ -1,5 +1,5 @@
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import type { ChatConversationItem } from "@shared/store/atoms";
-import type { TurnFileChangesRecord } from "@tengen/runtime-core";
 
 export interface SessionTurnChangesEntry {
 	/** 1-based ordinal among turns in this session that changed files. */

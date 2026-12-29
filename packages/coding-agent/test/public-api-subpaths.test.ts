@@ -13,7 +13,7 @@ import {
 } from "../src/host/tool-environment/node/index.js";
 import * as root from "../src/index.js";
 import { CODING_AGENT_SDK_HOST_ERROR_CODES, createCodingAgentBootstrap } from "../src/public-api/bootstrap.js";
-import { TENGEN_CLI_GUIDANCE } from "../src/public-api/cli-guidance.js";
+import { PI_SQUARE_CLI_GUIDANCE } from "../src/public-api/cli-guidance.js";
 import { createCodingAgentHtmlExportRuntime } from "../src/public-api/export-html.js";
 import * as extensionApi from "../src/public-api/extensions.js";
 import {
@@ -107,7 +107,7 @@ describe("coding-agent public subpaths", () => {
 		expect(createCodingAgentSessionCapabilityHost).toBeTypeOf("function");
 		expect(createCodingAgentTurnExecutor).toBeTypeOf("function");
 		expect(createCodingAgentSession).toBeTypeOf("function");
-		expect(TENGEN_CLI_GUIDANCE).toContain("tengen action search");
+		expect(PI_SQUARE_CLI_GUIDANCE).toContain("pi-square action search");
 	});
 
 	it("publishes the explicit package export targets", () => {

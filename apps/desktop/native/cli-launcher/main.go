@@ -1,4 +1,4 @@
-// Command tengen is the packaged Desktop `tengen` CLI: a small native launcher
+// Command pi-square is the packaged Desktop `pi-square` CLI: a small native launcher
 // that runs the bundled JavaScript CLI on Electron's embedded Node runtime.
 package main
 
@@ -18,14 +18,14 @@ func main() {
 		node, nodeErr := base64.StdEncoding.DecodeString(devNode)
 		entry, entryErr := base64.StdEncoding.DecodeString(devEntry)
 		if nodeErr != nil || entryErr != nil || len(node) == 0 || len(entry) == 0 {
-			fmt.Fprintln(os.Stderr, "tengen: invalid development launcher configuration")
+			fmt.Fprintln(os.Stderr, "pi-square: invalid development launcher configuration")
 			os.Exit(1)
 		}
-		os.Exit(run(string(node), append([]string{string(entry)}, os.Args[1:]...), os.Environ()))
+		os.Exit(run(string(node), append([]string{string(entry)}, os.Args[1:]...), cleanEnvironment(os.Environ())))
 	}
 	plan, err := resolveLaunchPlan(defaultHost(runtime.GOOS))
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "tengen:", err)
+		fmt.Fprintln(os.Stderr, "pi-square:", err)
 		os.Exit(1)
 	}
 	args := append([]string{plan.entry}, os.Args[1:]...)

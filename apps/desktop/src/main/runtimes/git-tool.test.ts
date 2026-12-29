@@ -63,7 +63,7 @@ function world(platform: NodeJS.Platform, pathValue: string): FakeWorld {
 				binDir: MANAGED_BIN,
 				executablePath: MANAGED_EXE,
 				installDir: join("runtimes", "git", "2.55.0.5"),
-				cacheDir: mkdtempSync(join(tmpdir(), "tengen-git-tool-")),
+				cacheDir: mkdtempSync(join(tmpdir(), "pi-square-git-tool-")),
 			},
 		},
 	};
@@ -71,7 +71,7 @@ function world(platform: NodeJS.Platform, pathValue: string): FakeWorld {
 }
 
 describe("GitToolManager on Windows", () => {
-	it("installs MinGit for Tengen when git is missing and puts it at the end of PATH", async () => {
+	it("installs MinGit for pi-square when git is missing and puts it at the end of PATH", async () => {
 		const w = world("win32", "C:\\Windows\\System32");
 		const manager = new GitToolManager(w.deps);
 

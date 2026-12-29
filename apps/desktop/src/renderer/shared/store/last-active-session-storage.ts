@@ -3,7 +3,7 @@ export interface LastActiveSession {
 	sessionPath: string;
 }
 
-export const LAST_ACTIVE_SESSION_STORAGE_KEY = "tengen-last-active-session";
+export const LAST_ACTIVE_SESSION_STORAGE_KEY = "pi-square-last-active-session";
 
 export function readLastActiveSession(): LastActiveSession | null {
 	try {

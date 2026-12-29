@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { TodoStatusBarView } from "@tengen-agent/theme-ui/chat/TodoStatusBarView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { TodoStatusBarView } from "@pi-square-lab/theme-ui/chat/TodoStatusBarView";
 import { useTranslation } from "react-i18next";
 import type { InputBarTodoModel } from "./types";
 

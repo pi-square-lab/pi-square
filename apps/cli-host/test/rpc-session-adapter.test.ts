@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import type { AssistantMessage } from "@tengen/ai";
+import type { AssistantMessage } from "@pi-square/ai";
 import type {
 	CodingAgentRuntimeComposition,
 	CodingAgentRuntimeToolRegistration,
-} from "@tengen/coding-agent/composition";
-import type { RpcSessionInitialization, RpcSessionState } from "@tengen/coding-agent/rpc";
-import type { RuntimeHostSession, SessionEvent } from "@tengen/runtime-core";
-import { resolveSessionIdFromPath } from "@tengen/runtime-node/conversation";
+} from "@pi-square/coding-agent/composition";
+import type { RpcSessionInitialization, RpcSessionState } from "@pi-square/coding-agent/rpc";
+import type { RuntimeHostSession, SessionEvent } from "@pi-square/runtime-core";
+import { resolveSessionIdFromPath } from "@pi-square/runtime-node/conversation";
 import { describe, expect, test, vi } from "vitest";
 import { type CreateImRpcSessionAdapterOptions, createImRpcSessionAdapter } from "../src/rpc/rpc-session-adapter.js";
 import { RpcSessionEventAdapter } from "../src/rpc/rpc-session-event-adapter.js";

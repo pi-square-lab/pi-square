@@ -1,15 +1,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { ConversationDocument, RuntimeHostSessionAssembly, SessionEvent } from "@tengen/runtime-core";
-import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@tengen/runtime-core";
-import type { ConversationDocumentCommand } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument, RuntimeHostSessionAssembly, SessionEvent } from "@pi-square/runtime-core";
+import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@pi-square/runtime-core";
+import type { ConversationDocumentCommand } from "@pi-square/runtime-core/conversation";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
 	SessionExtensionComposition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import type { DurableSessionExtensions } from "../../src/durable.js";
 
 export const read = defineSessionExtensionEndpoint<void, string | null>("sample", "read");
@@ -50,21 +50,21 @@ if (import.meta.main) {
 	const { serveDurableHost, serveDurableWorker, hostModelHandlers, workerModelStream } = await import(
 		"../../src/durable-session/index.js"
 	);
-	const { createAssistantMessage, createAssistantMessageEventStream } = await import("@tengen/ai");
+	const { createAssistantMessage, createAssistantMessageEventStream } = await import("@pi-square/ai");
 	const {
 		applyConversationDocumentCommand,
 		conversationDocumentEntry,
 		createEmptyConversationDocument,
 		extractConversationEntryText,
-	} = await import("@tengen/runtime-core/conversation");
+	} = await import("@pi-square/runtime-core/conversation");
 	await unregister();
 	const cwd = process.argv[2];
 	const tree = process.argv[3] === "history";
 	const extensions = process.argv[3] === "extensions";
 	const scratch = extensions
-		? join(import.meta.dirname, "../../../../.tmp/tengen2/extensions")
+		? join(import.meta.dirname, "../../../../.tmp/pi-square/extensions")
 		: tree
-			? join(import.meta.dirname, "../../../../.tmp/tengen2/history-proxy")
+			? join(import.meta.dirname, "../../../../.tmp/pi-square/history-proxy")
 			: dirname(import.meta.dirname);
 	if (!cwd || dirname(cwd) !== scratch || !/^\.lease-[\w-]{6}$/.test(basename(cwd)))
 		throw new Error("Expected isolated lease fixture");
@@ -87,7 +87,7 @@ if (import.meta.main) {
 		contextWindow: 2048,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	};
-	if (process.env.TENGEN_DURABLE_ROLE === "host") {
+	if (process.env.PI_SQUARE_DURABLE_ROLE === "host") {
 		let failRelease = process.argv[3] === "host-retry";
 		serveDurableHost(root, {
 			resolveScope,

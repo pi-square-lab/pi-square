@@ -1,5 +1,5 @@
 import { BrowserCaptureDialog } from "@shared/components/BrowserCaptureDialog";
-import { toTengenFileUrl } from "@shared/lib/utils";
+import { toPiSquareFileUrl } from "@shared/lib/utils";
 import { useRef, useState } from "react";
 import type { BrowserCapture } from "../../../../../shared/browser-capture";
 import { MessageThumbnail } from "./MessageThumbnail";
@@ -16,7 +16,7 @@ export function MessageBrowserCapture({ capture }: { capture: BrowserCapture }) 
 		<>
 			<MessageThumbnail
 				openRef={thumbnailRef}
-				src={toTengenFileUrl(capture.imagePath)}
+				src={toPiSquareFileUrl(capture.imagePath)}
 				alt={name}
 				title={capture.note ? `${name}\n${capture.note}` : name}
 				onOpen={() => setOpen(true)}

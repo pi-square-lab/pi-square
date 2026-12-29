@@ -5,8 +5,8 @@ import type {
 	CommandMenuGroupView,
 	CommandMenuItemView,
 	CommandMenuViewProps,
-} from "@tengen-agent/theme-ui/overlays";
-import { CommandMenuView } from "@tengen-agent/theme-ui/overlays";
+} from "@pi-square-lab/theme-ui/overlays";
+import { CommandMenuView } from "@pi-square-lab/theme-ui/overlays";
 import { describe, expect, it, vi } from "vitest";
 
 const labels = {
@@ -150,16 +150,16 @@ describe("CommandMenuView", () => {
 		const groups = [
 			group({
 				items: [
-					item({ id: "p1", title: "tengen-agent", titleHighlights: [{ start: 0, end: 6 }] }),
+					item({ id: "p1", title: "pi-square-agent", titleHighlights: [{ start: 0, end: 6 }] }),
 				],
 			}),
 		];
 		const { baseElement: container } = render(<CommandMenuView {...props({ groups })} />);
 
 		const hits = Array.from(container.querySelectorAll(".text-primary")).map((node) => node.textContent);
-		expect(hits).toContain("tengen");
+		expect(hits).toContain("pi-square");
 		// 拆成多个 span 后可访问名会被插入空格，故按原始文本断言拼接无损。
-		expect(screen.getByRole("option").textContent).toBe("tengen-agent");
+		expect(screen.getByRole("option").textContent).toBe("pi-square-agent");
 	});
 
 	it("lets a long subtitle give way instead of squeezing the title", () => {
@@ -168,8 +168,8 @@ describe("CommandMenuView", () => {
 				items: [
 					item({
 						id: "a1",
-						title: "tengen-testing",
-						subtitle: "为 Tengen 的功能变更、Bug 修复、重构、公共合同和 UI 交互设计、编写或审查测试",
+						title: "pi-square-testing",
+						subtitle: "为 pi-square 的功能变更、Bug 修复、重构、公共合同和 UI 交互设计、编写或审查测试",
 					}),
 				],
 			}),
@@ -224,7 +224,7 @@ describe("CommandMenuView", () => {
 			group({
 				key: "activeSessions",
 				label: "In progress",
-				items: [item({ id: "s1", title: "deploy", status: "waiting", statusLabel: "Waiting", badge: "tengen" })],
+				items: [item({ id: "s1", title: "deploy", status: "waiting", statusLabel: "Waiting", badge: "pi-square" })],
 			}),
 			group({ key: "abilities", label: "Abilities", items: [item({ id: "a1", title: "PDF", badge: "Skill", badgeTone: "accent" })] }),
 		];
@@ -237,7 +237,7 @@ describe("CommandMenuView", () => {
 		expect(within(actions).getByRole("button", { name: /Close/ })).toBeTruthy();
 		const session = screen.getByRole("option", { name: /deploy/ });
 		expect(within(session).getByText("Waiting")).toBeTruthy();
-		expect(within(session).getByText("tengen")).toBeTruthy();
+		expect(within(session).getByText("pi-square")).toBeTruthy();
 		expect(session.querySelector("[data-session-waiting='true']")).not.toBeNull();
 		expect(within(screen.getByRole("option", { name: /PDF/ })).getByText("Skill").className).toContain("text-primary");
 	});

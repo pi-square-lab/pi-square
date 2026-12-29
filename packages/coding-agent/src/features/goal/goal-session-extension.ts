@@ -1,10 +1,10 @@
-import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
-import type { ContinuationPolicyContext } from "@tengen/runtime-core/kernel";
+import type { RuntimeDocumentParticipant } from "@pi-square/runtime-core";
+import type { ContinuationPolicyContext } from "@pi-square/runtime-core/kernel";
 import {
 	defineSessionExtensionService,
 	type SessionExtensionDefinition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentGoalSnapshot } from "./contracts.js";
 import { CODING_AGENT_GOAL_EXTENSION_ID, isCodingAgentGoalStatus } from "./contracts.js";

@@ -1,4 +1,4 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
@@ -11,7 +11,7 @@ import {
 	FOUNDATION_NETWORK_CAPABILITIES,
 	FOUNDATION_STORAGE_CAPABILITIES,
 	parseCapabilityJsonValue,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { persistArtifact } from "../artifacts/artifact-persistence.js";
 import type { ArtifactStore } from "../artifacts/artifact-store.js";
 import type { BrowserAutomationService } from "../browser-automation/index.js";
@@ -56,10 +56,10 @@ import { themeIdFromStorageCapabilityNamespace } from "./integrations/theme-capa
 import { registerDesktopJobProvider } from "./job-provider.js";
 import { toPluginNetworkCapabilityError } from "./plugin-network-error.js";
 
-const FOUNDATION_STORAGE_PROVIDER_OWNER = "tengen.foundation.storage";
-const FOUNDATION_FILESYSTEM_PROVIDER_OWNER = "tengen.foundation.filesystem";
-const FOUNDATION_NETWORK_STORAGE_PROVIDER_OWNER = "tengen.foundation.network-storage";
-const FOUNDATION_ARTIFACT_PROVIDER_OWNER = "tengen.foundation.artifact";
+const FOUNDATION_STORAGE_PROVIDER_OWNER = "pi-square.foundation.storage";
+const FOUNDATION_FILESYSTEM_PROVIDER_OWNER = "pi-square.foundation.filesystem";
+const FOUNDATION_NETWORK_STORAGE_PROVIDER_OWNER = "pi-square.foundation.network-storage";
+const FOUNDATION_ARTIFACT_PROVIDER_OWNER = "pi-square.foundation.artifact";
 
 interface NamespacedStorageBackend {
 	clear(namespace: string): Promise<CapabilityJsonMap>;

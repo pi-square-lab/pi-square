@@ -5,16 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
-	"strings"
 	"sync"
 	"sync/atomic"
 
 	"github.com/creack/pty"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // Interactive terminals are deliberately NOT modelled like proc.*.
@@ -91,8 +89,8 @@ type ptyIDParams struct {
 }
 
 func (m *ptyManager) open(params ptyOpenParams) (any, *protocol.Error) {
-	if params.Cwd == "" {
-		return nil, protocol.Errorf(protocol.CodeInvalid, "cwd is required")
+	if e := requireAbsolute(params.Cwd); e != nil {
+		return nil, e
 	}
 	// cwd 不存在时报错而不是退到 $HOME：那会让用户以为自己在操作项目目录。
 	info, err := os.Stat(params.Cwd)
@@ -112,6 +110,9 @@ func (m *ptyManager) open(params ptyOpenParams) (any, *protocol.Error) {
 	}
 
 	// 登录 shell：只有这样才能拿到用户 profile 注入的 PATH，与 proc.* 的包装脚本一致。
+	if foreignPath(shell) {
+		return nil, protocol.Errorf(protocol.CodeInvalid, "reserved shell path")
+	}
 	cmd := exec.Command(shell, "-l")
 	cmd.Dir = params.Cwd
 	cmd.Env = ptyEnvironment(params.Env, params.Term)
@@ -149,24 +150,11 @@ func clampDimension(value uint16, fallback uint16) uint16 {
 }
 
 func ptyEnvironment(overrides map[string]string, term string) []string {
-	env := map[string]string{}
-	for _, entry := range os.Environ() {
-		if key, value, found := strings.Cut(entry, "="); found {
-			env[key] = value
-		}
-	}
 	if term == "" {
 		term = "xterm-256color"
 	}
 	// 声明真终端与真彩色，否则 ls 不上色、TUI 走降级渲染。
-	env["TERM"] = term
-	env["COLORTERM"] = "truecolor"
-	maps.Copy(env, overrides)
-	result := make([]string, 0, len(env))
-	for key, value := range env {
-		result = append(result, key+"="+value)
-	}
-	return result
+	return childEnvironment(overrides, term)
 }
 
 // enqueue never blocks: a full outbox means dropping the oldest chunk.

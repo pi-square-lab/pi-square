@@ -1,5 +1,5 @@
-import type { AgentProfile } from "@tengen/agent-team";
-import { Button } from "@tengen-agent/ui";
+import type { AgentProfile } from "@pi-square/agent-team";
+import { Button } from "@pi-square-lab/ui";
 import { motion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { AgentConstellation } from "./AgentConstellation";

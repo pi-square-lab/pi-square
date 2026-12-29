@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { TodoState } from "../../../src/features/todo/todo-state.js";
 import {

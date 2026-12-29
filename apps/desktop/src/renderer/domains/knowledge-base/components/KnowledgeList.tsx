@@ -1,7 +1,7 @@
 import {
 	KnowledgeListView,
 	type KnowledgeViewProps as ThemeKnowledgeViewProps,
-} from "@tengen-agent/theme-ui/knowledge";
+} from "@pi-square-lab/theme-ui/knowledge";
 import type { KnowledgeNode, KnowledgeProcessStatus } from "@shared/types/knowledge-base";
 import { useKnowledgeViewLabels } from "./KnowledgeViewShared";
 

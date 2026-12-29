@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
-import { getTengenConfigDirName } from "@tengen/action-rpc";
-import type { SandboxShellGrant } from "@tengen/runtime-core/sandbox";
+import { getPiSquareConfigDirName } from "@pi-square/action-rpc";
+import type { SandboxShellGrant } from "@pi-square/runtime-core/sandbox";
 import { type ResolvedHostToolchain, resolveHostToolchain } from "./toolchain-env.js";
 
 type HostEnvironment = Readonly<Record<string, string | undefined>>;
@@ -58,8 +58,8 @@ export function getWindowsSensitiveDenyRoots(env: HostEnvironment | undefined = 
 			join(homeDir, ".kube"),
 			join(homeDir, ".docker"),
 			appData ? join(appData, "gcloud") : undefined,
-			appData ? join(appData, "Tengen") : undefined,
-			join(homeDir, getTengenConfigDirName(), "agent"),
+			appData ? join(appData, "pi-square") : undefined,
+			join(homeDir, getPiSquareConfigDirName(), "agent"),
 			join(homeDir, ".pi"),
 		]),
 	);
@@ -86,10 +86,10 @@ export function buildWindowsSandboxPolicy(options: WindowsSandboxPolicyOptions):
 		optionalEnvDir(options.env, "PIP_CONFIG_FILE"),
 	]);
 	const actionRpcReadRoots = compactPaths([
-		optionalEnvPath(options.env, "TENGEN_HOME"),
-		optionalEnvDir(options.env, "TENGEN_ACTION_RPC_ENDPOINT_FILE"),
-		optionalEnvDir(options.env, "TENGEN_DESKTOP_EXE"),
-		optionalEnvDir(options.env, "TENGEN_CLI_APP_PATH"),
+		optionalEnvPath(options.env, "PI_SQUARE_HOME"),
+		optionalEnvDir(options.env, "PI_SQUARE_ACTION_RPC_ENDPOINT_FILE"),
+		optionalEnvDir(options.env, "PI_SQUARE_DESKTOP_EXE"),
+		optionalEnvDir(options.env, "PI_SQUARE_CLI_APP_PATH"),
 	]);
 	const packageManagerWriteRoots = compactPaths([
 		optionalEnvPath(options.env, "npm_config_prefix"),
@@ -97,8 +97,8 @@ export function buildWindowsSandboxPolicy(options: WindowsSandboxPolicyOptions):
 		optionalEnvPath(options.env, "npm_config_cache"),
 		optionalEnvPath(options.env, "NPM_CONFIG_CACHE"),
 		optionalEnvPath(options.env, "PIP_CACHE_DIR"),
-		optionalEnvPath(options.env, "TENGEN_MANAGED_PYTHON_SITE_PACKAGES"),
-		optionalEnvPath(options.env, "TENGEN_MANAGED_PYTHON_SCRIPTS"),
+		optionalEnvPath(options.env, "PI_SQUARE_MANAGED_PYTHON_SITE_PACKAGES"),
+		optionalEnvPath(options.env, "PI_SQUARE_MANAGED_PYTHON_SCRIPTS"),
 	]);
 	const toolchain =
 		options.toolchain ??

@@ -1,10 +1,10 @@
 import { z } from "zod";
 
 export const ANNOTATION_CHANNELS = {
-	LIST: "tengen:annotations:list",
-	ASK: "tengen:annotations:ask",
-	CANCEL: "tengen:annotations:cancel",
-	CHANGED: "tengen:annotations:changed",
+	LIST: "pi-square:annotations:list",
+	ASK: "pi-square:annotations:ask",
+	CANCEL: "pi-square:annotations:cancel",
+	CHANGED: "pi-square:annotations:changed",
 } as const;
 
 export const annotationTurnSchema = z.object({

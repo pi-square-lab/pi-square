@@ -2,7 +2,7 @@ import type {
 	PluginFileExplorerEntry,
 	PluginFileIconAssociations,
 	PluginFileIconTheme,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type { ReactNode } from "react";
 
 export function resolveFileIconTheme(

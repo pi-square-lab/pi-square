@@ -94,7 +94,7 @@ export interface AIErrorDetails extends AIRequestDiagnostics {
 	readonly responseValidation?: AIResponseValidationDetails;
 }
 
-const AI_ERROR_MARKER = Symbol.for("tengen.ai.error");
+const AI_ERROR_MARKER = Symbol.for("pi-square.ai.error");
 const SAFE_DIAGNOSTIC_HEADERS = new Set([
 	"content-type",
 	"retry-after",

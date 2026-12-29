@@ -7,7 +7,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	cn,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 
 export interface KnowledgeRenameDialogViewLabels {
 	readonly cancel: string;

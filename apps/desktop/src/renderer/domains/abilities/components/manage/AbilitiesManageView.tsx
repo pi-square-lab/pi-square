@@ -1,6 +1,6 @@
 import type { ManageableSkillInfo } from "@preload/api";
 import { TabBar, type TabBarItem } from "@shared/components/ui/tab-bar";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { motion } from "motion/react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -102,7 +102,7 @@ export function AbilitiesManageView({
 			<input
 				ref={pluginFileInputRef}
 				type="file"
-				accept=".tengenpkg,application/vnd.tengen.plugin+zip,.zip,application/zip"
+				accept=".pisquarepkg,application/vnd.piSquare.plugin+zip,.zip,application/zip"
 				className="hidden"
 				onChange={(event) => {
 					const file = event.target.files?.[0];

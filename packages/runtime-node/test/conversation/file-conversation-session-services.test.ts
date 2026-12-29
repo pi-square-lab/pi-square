@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { appendFile, mkdtemp, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@tengen/runtime-core/kernel";
+import type { MessageAppendedEvent, TurnCompletedEvent, TurnStartedEvent } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	ConversationOwnershipConflictError,
@@ -407,7 +407,7 @@ describe("Greenfield runtime session services", () => {
 });
 
 async function createTemporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-runtime-session-services-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-runtime-session-services-"));
 	temporaryRoots.push(root);
 	return root;
 }

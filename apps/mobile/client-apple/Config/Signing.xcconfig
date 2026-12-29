@@ -1,5 +1,6 @@
-// Shared by every configuration. Signing is personal, so it lives in
-// Local.xcconfig next to this file, which git ignores; copy
-// Local.xcconfig.example to start one. Without it the project still builds
-// for the simulator.
-#include? "Local.xcconfig"
+// 不读取个人签名配置。仅模拟器 Debug 允许本地 ad-hoc 身份，以支持钥匙串测试。
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Manual
+CODE_SIGNING_ALLOWED = NO
+CODE_SIGNING_ALLOWED[sdk=iphonesimulator*][config=Debug] = YES
+CODE_SIGN_IDENTITY[sdk=iphonesimulator*][config=Debug] = -

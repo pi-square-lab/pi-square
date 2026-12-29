@@ -9,7 +9,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 describe("useMcpSettingsModel", () => {
 	it("preserves the managed connection identity and writes parameters to runtime env", async () => {
 		const set = vi.fn(async () => undefined);
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				get: vi.fn(async () => ({
 					mcpServers: {
@@ -30,7 +30,7 @@ describe("useMcpSettingsModel", () => {
 			name: "xiaohongshu",
 			displayName: "Xiaohongshu",
 			description: "",
-			config: { type: "http", url: "${TENGEN_MCP_URL}" },
+			config: { type: "http", url: "${PI_SQUARE_MCP_URL}" },
 			secrets: [{ envKey: "XHS_PROXY", required: false, secret: false }],
 		};
 		const { result } = renderHook(() => useMcpSettingsModel());
@@ -57,7 +57,7 @@ describe("useMcpSettingsModel", () => {
 
 	it("merges servers pasted as standard MCP JSON without removing existing connectors", async () => {
 		const set = vi.fn(async () => undefined);
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				get: vi.fn(async () => ({
 					mcpServers: {
@@ -119,7 +119,7 @@ describe("useMcpSettingsModel", () => {
 		const set = async (config: unknown) => {
 			persisted = config;
 		};
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				get: vi.fn(async () => ({ mcpServers: { existing: { command: "existing-command" } } })),
 				set,
@@ -151,7 +151,7 @@ describe("useMcpSettingsModel", () => {
 		const set = async (config: unknown) => {
 			persisted = config;
 		};
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				get: vi.fn(async () => ({ mcpServers: {} })),
 				set,
@@ -179,7 +179,7 @@ describe("useMcpSettingsModel", () => {
 
 	it("keeps the add dialog open and reports invalid MCP JSON", async () => {
 		const set = vi.fn(async () => undefined);
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				get: vi.fn(async () => ({ mcpServers: {} })),
 				set,

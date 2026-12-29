@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import type { TeamSessionWorkspaceKind } from "@tengen/agent-team";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import type { TeamSessionWorkspaceKind } from "@pi-square/agent-team";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 
-const CATALOG_PATH = resolve(getTengenHomePath(), "conversation-ownership.v1.json");
+const CATALOG_PATH = resolve(getPiSquareHomePath(), "conversation-ownership.v1.json");
 
 export type ConversationOwner = {
 	readonly kind: "agent-team";
@@ -173,8 +173,8 @@ function parseDocument(value: unknown): ConversationOwnershipDocument {
 			const typed = record as unknown as ConversationOwnershipRecord;
 			return {
 				...typed,
-				sessionPath: fromPortableTengenPath(typed.sessionPath),
-				...(typed.cwd !== undefined ? { cwd: fromPortableTengenPath(typed.cwd) } : {}),
+				sessionPath: fromPortablePiSquarePath(typed.sessionPath),
+				...(typed.cwd !== undefined ? { cwd: fromPortablePiSquarePath(typed.cwd) } : {}),
 			};
 		}),
 	};
@@ -183,8 +183,8 @@ function parseDocument(value: unknown): ConversationOwnershipDocument {
 function encodeRecordForDisk(record: ConversationOwnershipRecord): ConversationOwnershipRecord {
 	return {
 		...record,
-		sessionPath: toPortableTengenPath(record.sessionPath),
-		...(record.cwd !== undefined ? { cwd: toPortableTengenPath(record.cwd) } : {}),
+		sessionPath: toPortablePiSquarePath(record.sessionPath),
+		...(record.cwd !== undefined ? { cwd: toPortablePiSquarePath(record.cwd) } : {}),
 	};
 }
 

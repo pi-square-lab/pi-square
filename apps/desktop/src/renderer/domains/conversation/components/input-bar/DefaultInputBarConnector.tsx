@@ -2,9 +2,9 @@ import { InputBarToolbar } from "./InputBarToolbarActions";
 import { InputBarModelAction } from "./InputBarToolbar";
 import { PluginComposerActions } from "./PluginComposerActions";
 import { useBottomPanelPills } from "@domains/bottom-panel/hooks/useBottomPanelPills";
-import { pathBasename, toTengenFileUrl } from "@shared/lib/utils";
+import { pathBasename, toPiSquareFileUrl } from "@shared/lib/utils";
 import { browserCapturesAtom, currentScenarioAtom } from "@shared/store/atoms";
-import type { InputBarContextMenuViewProps } from "@tengen-agent/theme-ui/chat";
+import type { InputBarContextMenuViewProps } from "@pi-square-lab/theme-ui/chat";
 import { useAtomValue } from "jotai";
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -103,7 +103,7 @@ export const DefaultInputBarConnector = memo(function DefaultInputBarConnector(p
 		onSend: handleSend,
 	});
 	const imageAttachments = useMemo(
-		() => draft.imagePaths.map((path, index) => ({ path, name: pathBasename(path), url: toTengenFileUrl(path), label: t("inputBar.capsule.imageBadge", { index: index + 1 }) })),
+		() => draft.imagePaths.map((path, index) => ({ path, name: pathBasename(path), url: toPiSquareFileUrl(path), label: t("inputBar.capsule.imageBadge", { index: index + 1 }) })),
 		[draft.imagePaths, t],
 	);
 	const attachments = useInputBarAttachmentModel({

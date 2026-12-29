@@ -1,6 +1,6 @@
-import type { JsonValue } from "@tengen/action-rpc";
+import type { JsonValue } from "@pi-square/action-rpc";
 
-export type { JsonValue } from "@tengen/action-rpc";
+export type { JsonValue } from "@pi-square/action-rpc";
 
 export interface DebugExample {
 	description: string;

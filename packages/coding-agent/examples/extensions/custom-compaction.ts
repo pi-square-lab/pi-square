@@ -10,12 +10,12 @@
  * which can be cheaper/faster than the main conversation model.
  *
  * Usage:
- *   tengen --extension examples/extensions/custom-compaction.ts
+ *   piSquare --extension examples/extensions/custom-compaction.ts
  */
 
-import { complete } from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
-import { convertToLlm, serializeConversation } from "@tengen/coding-agent";
+import { complete } from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
+import { convertToLlm, serializeConversation } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	api.on("session_before_compact", async (event, ctx) => {

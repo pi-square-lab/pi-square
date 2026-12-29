@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { type Api, type AssistantMessage, AssistantMessageEventStream, type Context, type Model } from "@tengen/ai";
-import { RuntimeHost, type RuntimeSessionExecutionObservation, type SessionEvent } from "@tengen/runtime-core";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
-import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
-import { nodeSandboxGrantStore } from "@tengen/runtime-node/sandbox";
+import { type Api, type AssistantMessage, AssistantMessageEventStream, type Context, type Model } from "@pi-square/ai";
+import { RuntimeHost, type RuntimeSessionExecutionObservation, type SessionEvent } from "@pi-square/runtime-core";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
+import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@pi-square/runtime-node/host";
+import { nodeSandboxGrantStore } from "@pi-square/runtime-node/sandbox";
 import type {
 	CodingAgentRuntimeCompositionOptions,
 	CodingAgentRuntimeSessionOptions,

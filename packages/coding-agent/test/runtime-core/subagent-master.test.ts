@@ -4,8 +4,8 @@ import type {
 	RuntimeCustomEntryInput,
 	SessionConfig,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import type { SubagentChildHandle } from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-core";
+import type { SubagentChildHandle } from "@pi-square/runtime-subagents";
 import { describe, expect, it, vi } from "vitest";
 import { createCodingAgentSubagentChildHandle } from "../../src/composition/subagent/child-handle.js";
 import { CodingAgentSubagentRuntime } from "../../src/composition/subagent/runtime.js";

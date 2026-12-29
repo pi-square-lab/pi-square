@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { SchedulerUpdateApprovalView as ThemeSchedulerUpdateApprovalView } from "@tengen-agent/theme-ui/action-approval/SchedulerUpdateApprovalView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { SchedulerUpdateApprovalView as ThemeSchedulerUpdateApprovalView } from "@pi-square-lab/theme-ui/action-approval/SchedulerUpdateApprovalView";
 import { SchedulerEditApprovalDrawerView } from "./SchedulerEditApprovalDrawerView";
 import type { SchedulerUpdateApprovalModel } from "./useSchedulerUpdateApprovalModel";
 

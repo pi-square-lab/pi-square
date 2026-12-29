@@ -1,12 +1,14 @@
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { PluginContext } from "@tengen-agent/plugin-sdk";
-import { parsePluginManifest } from "@tengen-agent/plugin-sdk/manifest";
+import type { PluginContext } from "@pi-square-lab/plugin-sdk";
+import { parsePluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
 import ts from "@typescript/typescript6";
 import AdmZip from "adm-zip";
 import { build, createServer, type Plugin } from "vite";
-import { activate, lifecycle } from "./durable-plugin-bridge.js";
+import { writeBundledPluginIndex } from "../bundled-plugin-index.js";
+import { discoverSystemPlugins } from "../plugin-catalog.js";
+import { activate } from "./durable-plugin-bridge.js";
 
 // 只接受 preset 原本公开到 ./plugin 的静态入口，不猜目录结构或引入其它包的内部实现。
 async function publicEntry(root: string, remoteName: string) {
@@ -17,7 +19,7 @@ async function publicEntry(root: string, remoteName: string) {
 		if (
 			ts.isCallExpression(node) &&
 			ts.isIdentifier(node.expression) &&
-			node.expression.text === "tengenPluginFederation"
+			node.expression.text === "piSquarePluginFederation"
 		) {
 			const options = node.arguments[0];
 			if (!ts.isObjectLiteralExpression(options)) throw new Error("Expected static federation options");
@@ -60,12 +62,12 @@ async function historyRunner(root: string): Promise<Plugin> {
 }
 
 type PresetId =
-	| "tengen-ui-design"
+	| "pi-square-ui-design"
 	| "image-gen"
 	| "content-creation"
 	| "remotion-renderer"
 	| "preset-agent"
-	| "tengen-actions"
+	| "pi-square-actions"
 	| "git"
 	| "browser"
 	| "scripts"
@@ -85,18 +87,25 @@ export async function preparePreset(id: PresetId) {
 	// 替代浏览器远端资源；插件业务入口、Agent 声明、Prompt、Skill 均来自原包。
 	archive.addFile(manifest.entry, Buffer.from("{}"));
 	for (const style of manifest.styles ?? []) archive.addFile(style, Buffer.alloc(0));
-	for (const dir of ["agent", "locales"])
-		if (existsSync(join(root, dir))) archive.addLocalFolder(join(root, dir), dir);
+	// 与打包器一致，只登记文件，避免把源码树内空的历史目录引入测试包。
+	for (const dir of ["agent", "locales"]) {
+		if (existsSync(join(root, dir)))
+			archive.addLocalFolder(join(root, dir), dir, (name) => !name.endsWith("/") && !name.endsWith("\\"));
+	}
 	if (existsSync(join(root, "icon.png"))) archive.addLocalFile(join(root, "icon.png"));
-	const archiveBytes = archive.toBuffer();
+	function stageSystem(directory: string) {
+		if (manifest.id !== id) throw new Error("Unexpected bundled plugin identity");
+		archive.extractAllTo(join(directory, id), false);
+		writeBundledPluginIndex(directory, [id]);
+	}
 	const server = await createServer({
 		root,
 		configFile: false,
 		envFile: false,
 		logLevel: "silent",
-		plugins: id === "tengen-ui-design" ? [await historyRunner(root)] : [],
+		plugins: id === "pi-square-ui-design" ? [await historyRunner(root)] : [],
 		// 共享 UI 的公开子入口仍是 TSX，不能交由 Node 作为外部 JS 模块直接加载。
-		ssr: { noExternal: ["@tengen-agent/ui", "@tengen-agent/theme-ui"] },
+		ssr: { noExternal: ["@pi-square-lab/ui", "@pi-square-lab/theme-ui"] },
 		optimizeDeps: { noDiscovery: true },
 		server: { middlewareMode: true, hmr: false, watch: null, ws: false },
 	});
@@ -106,26 +115,29 @@ export async function preparePreset(id: PresetId) {
 		return {
 			close: () => server.close(),
 			definition,
-			stageSystem(directory: string) {
-				if (manifest.id !== id) throw new Error("Unexpected bundled plugin identity");
-				archive.extractAllTo(join(directory, id), false);
-			},
+			stageSystem,
 			async activate(context: PluginContext) {
-				const installed = await lifecycle.installArchive(archiveBytes, {
-					enable: true,
-					grantedPermissions: manifest.permissions,
-				});
+				const directory = join(process.resourcesPath, "system-plugins");
+				async function retire() {
+					await rm(join(directory, id), { recursive: true, force: true });
+					writeBundledPluginIndex(directory, []);
+					discoverSystemPlugins(true);
+				}
 				try {
+					stageSystem(directory);
+					const installed = discoverSystemPlugins(true).find((plugin) => plugin.id === id);
+					if (!installed?.enabled || installed.source !== "system" || installed.trustLevel !== "official")
+						throw new Error(`Missing bundled plugin ${id}`);
 					const cleanup = await activate(installed, definition, context);
 					return async () => {
 						try {
 							await cleanup();
 						} finally {
-							lifecycle.uninstall(id);
+							await retire();
 						}
 					};
 				} catch (error) {
-					lifecycle.uninstall(id);
+					await retire();
 					throw error;
 				}
 			},

@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ImageContent, TextContent } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ImageContent, TextContent } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { applyImageBudget, estimateModelMessageRequestBytes } from "../src/model-context/image-budget.js";
 

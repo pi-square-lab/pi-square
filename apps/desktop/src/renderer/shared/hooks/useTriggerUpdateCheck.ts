@@ -32,14 +32,14 @@ export function useTriggerUpdateCheck(): TriggerUpdateCheckModel {
 		if (current.externallyManaged) return;
 		if (current.manualUpdate) {
 			if (current.releasePageUrl) {
-				void window.tengen.shell.openExternal(current.releasePageUrl);
+				void window.piSquare.shell.openExternal(current.releasePageUrl);
 			}
 			return;
 		}
 		store.set(updaterCurrentNotesDialogOpenAtom, false);
 		store.set(updaterRestartDialogOpenAtom, true);
 		if (shouldStartUpdateCheck(current.phase)) {
-			void window.tengen.updater.check();
+			void window.piSquare.updater.check();
 		}
 	}, [store]);
 

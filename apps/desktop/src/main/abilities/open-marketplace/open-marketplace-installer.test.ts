@@ -17,7 +17,7 @@ async function createFixture(version = "1.0.0"): Promise<{
 	snapshotRoot: string;
 	ability: OpenMarketplaceSkillManifest;
 }> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-open-installer-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-open-installer-test-"));
 	temporaryRoots.push(root);
 	const snapshotRoot = join(root, "snapshot");
 	const sourceDir = join(snapshotRoot, "abilities", "skills", "demo-skill");
@@ -29,9 +29,9 @@ async function createFixture(version = "1.0.0"): Promise<{
 	);
 	const manifest = parseMarketplaceManifest({
 		schemaVersion: 1,
-		name: "tengen-open-abilities",
+		name: "pi-square-open-abilities",
 		marketplaceVersion: "2026.07.1",
-		repository: "https://github.com/example/tengen-abilities",
+		repository: "https://github.com/example/pi-square-abilities",
 		minAppVersion: "0.5.11",
 		abilities: [
 			{
@@ -79,9 +79,9 @@ describe("installOpenMarketplaceAbility", () => {
 		const deps = dependencies(fixture.root, manifest);
 		const origin = {
 			kind: "github-marketplace" as const,
-			marketplace: "tengen-open-abilities",
+			marketplace: "pi-square-open-abilities",
 			marketplaceVersion: "2026.07.1",
-			repository: "https://github.com/example/tengen-abilities",
+			repository: "https://github.com/example/pi-square-abilities",
 			ref: "refa/market-v3",
 		};
 
@@ -94,7 +94,7 @@ describe("installOpenMarketplaceAbility", () => {
 		expect(deps.recordInstall).toHaveBeenCalledWith("skill", "demo-skill", "1.0.0", {
 			origin,
 			configVersion: 3,
-			catalogId: "github:https://github.com/example/tengen-abilities:skill:demo-skill",
+			catalogId: "github:https://github.com/example/pi-square-abilities:skill:demo-skill",
 			slug: "demo-skill",
 		});
 		expect(deps.recordEvent).toHaveBeenCalledWith(
@@ -138,9 +138,9 @@ describe("installOpenMarketplaceAbility", () => {
 				fixture.ability,
 				{
 					kind: "github-marketplace",
-					marketplace: "tengen-open-abilities",
+					marketplace: "pi-square-open-abilities",
 					marketplaceVersion: "2026.07.1",
-					repository: "https://github.com/example/tengen-abilities",
+					repository: "https://github.com/example/pi-square-abilities",
 				},
 				deps,
 			),

@@ -1,5 +1,5 @@
-import type { PluginHeaderActionContext, PluginHeaderActionState } from "@tengen-agent/plugin-sdk";
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import type { PluginHeaderActionContext, PluginHeaderActionState } from "@pi-square-lab/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import {
 	Button,
 	ButtonGroup,
@@ -10,7 +10,7 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { resolveDiffScope } from "../git/aiContext";
 import { generateCommitMessage } from "../git/aiMessage";

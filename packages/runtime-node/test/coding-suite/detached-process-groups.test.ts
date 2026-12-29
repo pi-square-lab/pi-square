@@ -57,7 +57,7 @@ function createService(
 }
 
 function createRegistry(sessionId = "session-a") {
-	const directory = mkdtempSync(join(tmpdir(), "tengen-detached-"));
+	const directory = mkdtempSync(join(tmpdir(), "pi-square-detached-"));
 	directories.push(directory);
 	const filePath = join(directory, "detached-processes.v1.json");
 	return { filePath, registry: createNodeDetachedProcessRegistry({ filePath, sessionId }) };
@@ -183,7 +183,7 @@ describe.runIf(posix)("processes a command leaves running", () => {
 
 	it("gives a reattached group the task id the conversation already knows", async () => {
 		const { registry } = createRegistry();
-		const storageRoot = mkdtempSync(join(tmpdir(), "tengen-detached-tasks-"));
+		const storageRoot = mkdtempSync(join(tmpdir(), "pi-square-detached-tasks-"));
 		directories.push(storageRoot);
 		const storage = createNodeBackgroundTaskStorage({ root: storageRoot });
 		const first = createService(registry, storage.forSession("session-a"));

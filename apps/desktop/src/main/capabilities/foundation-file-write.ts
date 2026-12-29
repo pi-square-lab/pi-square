@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
-import { runProviderFileIO, writeManagedLocalFile } from "@tengen/runtime-node/coding";
-import { formatSshProjectUri, parseProjectLocation, SshRemoteCommandError } from "@tengen/ssh-transport";
-import { CAPABILITY_ERROR_CODES, CapabilityError } from "@tengen-agent/capability-sdk";
-import type { FilesystemWriteFileInput } from "@tengen-agent/capability-sdk/foundation";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
+import { runProviderFileIO, writeManagedLocalFile } from "@pi-square/runtime-node/coding";
+import { formatSshProjectUri, parseProjectLocation, SshRemoteCommandError } from "@pi-square/ssh-transport";
+import { CAPABILITY_ERROR_CODES, CapabilityError } from "@pi-square-lab/capability-sdk";
+import type { FilesystemWriteFileInput } from "@pi-square-lab/capability-sdk/foundation";
 import {
 	assertFilesystemPathWithinProject,
 	assertFilesystemRealPathWithinProject,

@@ -1,3 +1,10 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { CommandMenuItemView } from "@pi-square-lab/theme-ui/overlays";
+import type {
+	ManageSessionsMenuItemView,
+	ManageSessionsSplashViewProps,
+	ManageSessionsTabView,
+} from "@pi-square-lab/theme-ui/project";
 import { notifyTeamSessionsChanged } from "@shared/agent-teams/team-session-events";
 import {
 	automationSessionLinksAtom,
@@ -10,13 +17,6 @@ import {
 	sessionDisplayLabel,
 	setSessionPinnedAtom,
 } from "@shared/store/atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { CommandMenuItemView } from "@tengen-agent/theme-ui/overlays";
-import type {
-	ManageSessionsMenuItemView,
-	ManageSessionsSplashViewProps,
-	ManageSessionsTabView,
-} from "@tengen-agent/theme-ui/project";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -185,7 +185,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 			if (!canDeleteSession(session)) return;
 			const run = (): void => {
 				// 会话没了，它留下的标注就是孤儿；与侧栏删除保持一致。
-				void window.tengen.conversationTags.forgetConversations([session.path]);
+				void window.piSquare.conversationTags.forgetConversations([session.path]);
 				panel.actions.deleteSession(session);
 			};
 			const bound = automationLinks.get(session.path);
@@ -336,7 +336,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 				}
 				const tagId = id.slice("tag:".length);
 				const assigned = new Set(conversationTagIds(tags, session.path)).has(tagId);
-				void window.tengen.conversationTags.assign({ sessionPath: session.path, tagId, assigned: !assigned });
+				void window.piSquare.conversationTags.assign({ sessionPath: session.path, tagId, assigned: !assigned });
 				backToList();
 				return;
 			}
@@ -361,7 +361,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 					});
 					return;
 				case "open-in-folder":
-					void window.tengen.shell.showInFolder(session.cwd);
+					void window.piSquare.shell.showInFolder(session.cwd);
 					close();
 					return;
 				case "delete":
@@ -391,7 +391,7 @@ export function useManageSessionsModel(panel: ProjectsPanelModel): ManageSession
 		if (session.kind === "conversation") {
 			panel.actions.renameSession(sessionsCwd, session.path, name);
 		} else {
-			void window.tengen.agentTeams
+			void window.piSquare.agentTeams
 				.renameSession({ id: session.teamSessionId, coordinationSessionPath: session.path }, name)
 				.then(() => notifyTeamSessionsChanged(session.teamId));
 		}

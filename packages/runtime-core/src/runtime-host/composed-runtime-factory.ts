@@ -1,5 +1,5 @@
-import type { StreamFn } from "@tengen/agent-core";
-import type { SimpleStreamOptions } from "@tengen/ai";
+import type { StreamFn } from "@pi-square/agent-core";
+import type { SimpleStreamOptions } from "@pi-square/ai";
 import type { ConversationDocumentStore } from "../conversation/index.js";
 import {
 	AgentCoreTurnEngine,

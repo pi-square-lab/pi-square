@@ -29,7 +29,7 @@ export const packages = {
 	cli: "apps/cli-host",
 };
 const registry = "https://registry.npmjs.org/";
-const repo = "tengen-agent/tengen";
+const repo = "pi-square-lab/pi-square";
 const workflow = `${repo}/.github/workflows/npm-release.yml@refs/heads/main`;
 const directory = resolve(".turbo/npm-release");
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -69,7 +69,7 @@ function targets(value) {
 }
 
 export function inspectArtifact(id, folder = directory) {
-	const name = `@tengen-agent/${id}`;
+	const name = `@pi-square-lab/${id}`;
 	const { version } = manifest(id);
 	const file = `${id}.tgz`;
 	const files = run("tar", ["-tzf", file], folder).trim().split(/\r?\n/u);
@@ -84,7 +84,7 @@ export function inspectArtifact(id, folder = directory) {
 	}
 	for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
 		for (const [dep, spec] of Object.entries(pkg[field] ?? {})) {
-			if (dep.startsWith("@tengen/") || /^(workspace|catalog|link|file):/u.test(spec)) throw new Error(`${name}: 不可发布的依赖 ${dep}@${spec}`);
+			if (dep.startsWith("@pi-square/") || /^(workspace|catalog|link|file):/u.test(spec)) throw new Error(`${name}: 不可发布的依赖 ${dep}@${spec}`);
 		}
 	}
 	const integrity = `sha512-${createHash("sha512").update(readFileSync(join(folder, file))).digest("base64")}`;
@@ -236,7 +236,7 @@ async function main([mode, input]) {
 	else if (JSON.stringify(readJson(planFile)) !== JSON.stringify(plan)) throw new Error("来源提交或制品摘要不一致");
 	const manifests = new Map(
 		Object.keys(packages).map((id) => [
-			`@tengen-agent/${id}`,
+			`@pi-square-lab/${id}`,
 			JSON.parse(run("tar", ["-xOf", `${id}.tgz`, "package/package.json"], directory)),
 		]),
 	);
@@ -271,7 +271,7 @@ async function main([mode, input]) {
 			);
 	}
 	if (mode === "verify") {
-		const root = mkdtempSync(join(tmpdir(), "tengen-public-install-"));
+		const root = mkdtempSync(join(tmpdir(), "pi-square-public-install-"));
 		try {
 			writeFileSync(join(root, "package.json"), '{"private":true}');
 			run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", `--registry=${registry}`, ...items.map((item) => `${item.name}@${item.version}`)], root);
@@ -279,7 +279,7 @@ async function main([mode, input]) {
 			for (const item of items) {
 				if (lock.packages[`node_modules/${item.name}`]?.integrity !== item.integrity) throw new Error(`${item.name}: 安装摘要错误`);
 			}
-			if (ids.includes("cli") && run(process.execPath, ["node_modules/@tengen-agent/cli/dist/cli.mjs", "--version"], root).trim() !== manifest("cli").version) throw new Error("线上 CLI 版本不符");
+			if (ids.includes("cli") && run(process.execPath, ["node_modules/@pi-square-lab/cli/dist/cli.mjs", "--version"], root).trim() !== manifest("cli").version) throw new Error("线上 CLI 版本不符");
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

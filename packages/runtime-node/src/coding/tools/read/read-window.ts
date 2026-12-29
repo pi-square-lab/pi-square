@@ -1,4 +1,4 @@
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import { DEFAULT_MAX_BYTES } from "../../shared/truncation.js";
 import { detectSupportedImageMimeTypeFromBuffer, IMAGE_SNIFF_BYTES } from "./image-mime.js";
 import { hasPdfMagic } from "./pdf-read.js";

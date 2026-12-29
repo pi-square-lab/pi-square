@@ -1,5 +1,5 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import type { PluginModelPickerProps } from "@tengen-agent/plugin-sdk";
+import type { PluginModelPickerProps } from "@pi-square-lab/plugin-sdk";
 import type { JSX } from "react";
 
 /**

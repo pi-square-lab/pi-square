@@ -1,4 +1,4 @@
-import { ScheduleExecutionTabPanelView } from "@tengen-agent/theme-ui/activity";
+import { ScheduleExecutionTabPanelView } from "@pi-square-lab/theme-ui/activity";
 import { useScheduleExecutionTabPanelModel } from "../hooks/useScheduleExecutionTabPanelModel";
 
 interface ScheduleExecutionTabPanelProps {

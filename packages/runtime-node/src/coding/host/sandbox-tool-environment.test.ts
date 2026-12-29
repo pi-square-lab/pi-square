@@ -1,7 +1,7 @@
 import type * as fs from "node:fs";
 import { Writable } from "node:stream";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { NodeSandboxHostOptions } from "../../sandbox/index.js";
 import { createNodeCommandSession } from "../shared/command-session.js";

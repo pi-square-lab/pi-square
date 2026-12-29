@@ -1,7 +1,7 @@
 import { Button } from "@shared/components/ui/button";
 import { Input } from "@shared/components/ui/input";
 import { Switch } from "@shared/components/ui/switch";
-import { cn, INPUT_FILL_CLASS } from "@tengen-agent/ui";
+import { cn, INPUT_FILL_CLASS } from "@pi-square-lab/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSubagentSettings } from "../../../hooks/useSubagentSettings";

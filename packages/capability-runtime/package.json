@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/capability-runtime",
+	"name": "@pi-square/capability-runtime",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -23,7 +23,7 @@
 		"test": "node ../../scripts/quality/run-vitest.mjs --run"
 	},
 	"dependencies": {
-		"@tengen-agent/capability-sdk": "workspace:*"
+		"@pi-square-lab/capability-sdk": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

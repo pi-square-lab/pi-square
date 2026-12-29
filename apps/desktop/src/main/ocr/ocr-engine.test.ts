@@ -30,7 +30,7 @@ it("pins all downloadable OCR assets and matches the ORT runtime bundled through
 		} else {
 			expect(file.sha256).toMatch(/^[a-f0-9]{64}$/);
 			expect(file.urls).toContain(
-				`https://cdn.jsdelivr.net/gh/tengen-agent/tengen-ocr-models@v0.1.0/models/${file.name}`,
+				`https://cdn.jsdelivr.net/gh/pi-square-lab/pi-square-ocr-models@v0.1.0/models/${file.name}`,
 			);
 		}
 	}

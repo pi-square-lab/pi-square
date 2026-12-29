@@ -9,9 +9,9 @@ vi.mock("vite", async (importOriginal) => ({
 
 beforeEach(() => {
 	for (const key of Object.keys(process.env)) {
-		if (key.startsWith("TENGEN_")) vi.stubEnv(key, undefined);
+		if (key.startsWith("PI_SQUARE_")) vi.stubEnv(key, undefined);
 	}
-	vi.stubEnv("TENGEN_SPEECH_INPUT_ENABLED", "false");
+	vi.stubEnv("PI_SQUARE_SPEECH_INPUT_ENABLED", "false");
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -22,38 +22,38 @@ describe("independent marketplace build configuration", () => {
 		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
 		const config = await mainConfig({ command: "build", mode });
 		expect(config.define).toMatchObject({
-			"process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify(""),
-			"process.env.TENGEN_OPEN_MARKETPLACE_REF": "undefined",
-			"process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL": JSON.stringify(""),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify(""),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": "undefined",
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL": JSON.stringify(""),
 		});
 		},
 	);
 
 	it("treats an explicitly blank repository as no default source", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", "   ");
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "   ");
 		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
 		const config = await mainConfig({ command: "build", mode: "production" });
-		expect(config.define?.["process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY"]).toBe(JSON.stringify(""));
+		expect(config.define?.["process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY"]).toBe(JSON.stringify(""));
 	});
 
 	it("leaves a custom distribution ref unset so the runtime can fall back to main", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
 		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
 		const config = await mainConfig({ command: "build", mode: "production" });
 		expect(config.define).toMatchObject({
-			"process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
-			"process.env.TENGEN_OPEN_MARKETPLACE_REF": "undefined",
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": "undefined",
 		});
 	});
 
 	it("preserves explicit distribution overrides", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REF", "stable");
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "example/fork");
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", "stable");
 		if (typeof mainConfig !== "function") throw new Error("Expected a main config factory");
 		const config = await mainConfig({ command: "build", mode: "production" });
 		expect(config.define).toMatchObject({
-			"process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
-			"process.env.TENGEN_OPEN_MARKETPLACE_REF": JSON.stringify("stable"),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY": JSON.stringify("example/fork"),
+			"process.env.PI_SQUARE_OPEN_MARKETPLACE_REF": JSON.stringify("stable"),
 		});
 	});
 });

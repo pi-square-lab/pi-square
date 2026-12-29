@@ -1,6 +1,6 @@
+import type { RuntimeSnapshot } from "@pi-square/runtime-core/kernel";
 import { type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { RuntimeSnapshot } from "@tengen/runtime-core/kernel";
 import { CODING_AGENT_GOAL_STATUSES } from "./contracts.js";
 import { GOAL_START_CONTEXT } from "./goal-feature.js";
 import type { CodingAgentGoalRuntime } from "./goal-runtime.js";

@@ -1,7 +1,7 @@
 {
-	"name": "@tengen-agent/plugin-cli",
+	"name": "@pi-square-lab/plugin-cli",
 	"version": "0.1.1",
-	"description": "Install npm-distributed plugins into Tengen Desktop",
+	"description": "Install npm-distributed plugins into pi-square Desktop",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -12,7 +12,7 @@
 		}
 	},
 	"bin": {
-		"tengen-plugin-cli": "./dist/cli.js"
+		"pi-square-plugin-cli": "./dist/cli.js"
 	},
 	"files": [
 		"dist",
@@ -28,8 +28,8 @@
 	"devDependencies": {
 		"@types/node": "catalog:",
 		"@types/npm-package-arg": "^6.1.4",
-		"@tengen-agent/plugin-sdk": "workspace:*",
-		"@tengen/action-rpc": "workspace:*",
+		"@pi-square-lab/plugin-sdk": "workspace:*",
+		"@pi-square/action-rpc": "workspace:*",
 		"npm-package-arg": "^14.0.0",
 		"tar": "^7.5.22",
 		"typescript": "catalog:",
@@ -46,7 +46,7 @@
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/tengen-agent/tengen.git",
+		"url": "https://github.com/pi-square-lab/pi-square.git",
 		"directory": "packages/plugins/plugin-cli"
 	}
 }

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -35,13 +36,11 @@ async function findFiles(root, fileName, relativeRoot = "") {
 async function isValidLayoutRoot(root, expectedVersion) {
 	try {
 		const manifest = JSON.parse(await readFile(join(root, "current.json"), "utf8"));
-		if (manifest?.version !== expectedVersion) return false;
+		if (manifest?.product !== "pi-square" || manifest.pending || manifest.version !== expectedVersion || existsSync(join(root, "versions", expectedVersion, "resources", "app-update.yml"))) return false;
 		await Promise.all([
-			assertNonEmptyFile(join(root, "Tengen.exe")),
-			assertNonEmptyFile(join(root, "versions", expectedVersion, "Tengen.exe")),
+			assertNonEmptyFile(join(root, "pi-square.exe")),
+			assertNonEmptyFile(join(root, "versions", expectedVersion, "pi-square.exe")),
 			assertNonEmptyFile(join(root, "versions", expectedVersion, "resources", "app.asar")),
-			// 没有它应用内更新每次都会 ENOENT 失败（tengen-agent/tengen#110）。
-			assertNonEmptyFile(join(root, "versions", expectedVersion, "resources", "app-update.yml")),
 		]);
 		return true;
 	} catch {
@@ -105,7 +104,7 @@ export async function verifyWindowsPackages({ releaseDir = defaultReleaseDir } =
 	const zipPath = join(releaseDir, zipFileName);
 	await Promise.all([assertNonEmptyFile(msiPath), assertNonEmptyFile(zipPath)]);
 
-	const extractionRoot = await mkdtemp(join(tmpdir(), "tengen-windows-packages-"));
+	const extractionRoot = await mkdtemp(join(tmpdir(), "pi-square-windows-packages-"));
 	const msiRoot = join(extractionRoot, "msi");
 	const zipRoot = join(extractionRoot, "zip");
 	await Promise.all([mkdir(msiRoot, { recursive: true }), mkdir(zipRoot, { recursive: true })]);

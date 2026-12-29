@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { PluginCommandRunResult } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandRunResult } from "@pi-square-lab/plugin-sdk";
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useGitTabMeta } from "../src/components/useGitTabMeta";

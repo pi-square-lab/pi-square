@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { useCliHome } from "./support/cli-home.js";
 
 const compileScriptPath = fileURLToPath(new URL("../scripts/compile-standalone.mjs", import.meta.url));
 const codingAgentPackageJson = fileURLToPath(new URL("../../../packages/coding-agent/package.json", import.meta.url));
@@ -34,18 +35,19 @@ function runProcess(command: string, args: readonly string[], cwd: string): Prom
 }
 
 /**
- * Desktop 安装包里的 `tengen` 由 Go 启动器用 Electron 自带的 Node 运行这份 bundle，
+ * Desktop 安装包里的 `pi-square` 由 Go 启动器用 Electron 自带的 Node 运行这份 bundle，
  * 布局与 Resources/coding-agent 相同：bundle 在 dist/ 下，上一级是 coding-agent 的 package.json。
  */
-describe("tengen CLI bundle for Electron's Node runtime", () => {
+describe("pi-square CLI bundle for Electron's Node runtime", () => {
 	let root: string;
 	let bundle: string;
 
 	beforeAll(async () => {
-		root = await mkdtemp(join(tmpdir(), "tengen-cli-node-bundle-"));
+		root = await mkdtemp(join(tmpdir(), "pi-square-cli-node-bundle-"));
+		useCliHome(root);
 		await mkdir(join(root, "dist"), { recursive: true });
 		await copyFile(codingAgentPackageJson, join(root, "package.json"));
-		bundle = join(root, "dist", "tengen-cli.mjs");
+		bundle = join(root, "dist", "pi-square-cli.mjs");
 		const build = await runProcess(
 			process.execPath,
 			[compileScriptPath, "--runtime", "node", "--outfile", bundle],
@@ -55,22 +57,23 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 	}, 180_000);
 
 	afterAll(async () => {
+		vi.unstubAllEnvs();
 		await rm(root, { force: true, recursive: true });
 	});
 
 	it("emits one ESM entry and the Photon wasm beside it", async () => {
-		expect((await readdir(join(root, "dist"))).sort()).toEqual(["photon_rs_bg.wasm", "tengen-cli.mjs"]);
+		expect((await readdir(join(root, "dist"))).sort()).toEqual(["photon_rs_bg.wasm", "pi-square-cli.mjs"]);
 	});
 
 	it("runs the top-level, action and version commands on plain Node from any directory", async () => {
 		const elsewhere = tmpdir();
 		const help = await runProcess(process.execPath, [bundle, "--help"], elsewhere);
 		expect(help.code, help.stderr).toBe(0);
-		expect(help.stdout).toContain("tengen action <subcommand> [options]");
+		expect(help.stdout).toContain("pi-square action <subcommand> [options]");
 
 		const action = await runProcess(process.execPath, [bundle, "action", "--help"], elsewhere);
 		expect(action.code, action.stderr).toBe(0);
-		expect(action.stdout).toContain("tengen action search [query]");
+		expect(action.stdout).toContain("pi-square action search [query]");
 
 		const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")) as {
 			version: string;
@@ -104,8 +107,8 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 				execArgv: [],
 				env: {
 					SystemRoot: process.env.SystemRoot,
-					TENGEN_DURABLE_ROLE: name.slice("durable-".length),
-					TENGEN_DURABLE_EPOCH: "1",
+					PI_SQUARE_DURABLE_ROLE: name.slice("durable-".length),
+					PI_SQUARE_DURABLE_EPOCH: "1",
 				},
 				silent: true,
 				timeout: 15_000,
@@ -154,7 +157,11 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 				const child = fork(entry, input, {
 					cwd: root,
 					execArgv: [],
-					env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: childRole, TENGEN_DURABLE_EPOCH: "1" },
+					env: {
+						SystemRoot: process.env.SystemRoot,
+						PI_SQUARE_DURABLE_ROLE: childRole,
+						PI_SQUARE_DURABLE_EPOCH: "1",
+					},
 					silent: true,
 					timeout: 15_000,
 				});
@@ -222,20 +229,27 @@ describe("tengen CLI bundle for Electron's Node runtime", () => {
 		expect(imports).toContain("node:sqlite");
 		expect(imports.filter((name: string) => /^(?:node:)?(?:https?|net|tls|child_process)$/.test(name))).toEqual([]);
 		const directory = await realpath(await mkdtemp(join(root, "sessions-")));
-		const worker = new Worker(entry, {
-			execArgv: [],
-			env: { SystemRoot: process.env.SystemRoot },
-			workerData: {
-				directory,
-				binding: { cwd: directory, agentId: "agent", revision: "test" },
-				families: [],
-				request: { kind: "list", activeFamilyPaths: [], ownershipOnly: false, reportUnavailable: true },
-			},
-		});
-		const [[reply], [code]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
-		expect(code).toBe(0);
-		expect(reply).toEqual({ rows: [], problems: [] });
+		async function query(request: Record<string, unknown>) {
+			const worker = new Worker(entry, {
+				execArgv: [],
+				env: { SystemRoot: process.env.SystemRoot },
+				workerData: {
+					directory,
+					binding: { cwd: directory, agentId: "agent", revision: "test" },
+					families: [],
+					request,
+				},
+			});
+			const [[reply], [code]] = await Promise.all([once(worker, "message"), once(worker, "exit")]);
+			expect(code).toBe(0);
+			return reply;
+		}
+		const list = { kind: "list", activeFamilyPaths: [], ownershipOnly: false, reportUnavailable: true };
+		await expect(query(list)).rejects.toThrow("Unowned Durable root");
 		expect(await readdir(directory)).toEqual([]);
+		expect(await query({ kind: "prepare", create: true })).toBe(true);
+		expect(await query(list)).toEqual({ rows: [], problems: [] });
+		expect(await readdir(directory)).toEqual([".pi-square-root"]);
 	}, 60_000);
 
 	it("rejects obsolete native executable targets", async () => {

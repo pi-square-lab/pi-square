@@ -1,4 +1,4 @@
-import { Type } from "@tengen/ai";
+import { Type } from "@pi-square/ai";
 import { expect, it } from "vitest";
 import type { AgentPluginRuntimeEffect } from "../../src/model-context/index.js";
 import { PluginToolEffectCommits } from "../../src/plugins/runtime/tool-effect-commits.js";

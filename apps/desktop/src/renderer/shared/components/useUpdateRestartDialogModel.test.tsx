@@ -37,7 +37,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	openedUrls.length = 0;
 	updater.getCurrentReleaseNote.mockResolvedValue("## 新增\n\n- A");
-	Object.defineProperty(window, "tengen", { configurable: true, value: { updater, shell } });
+	Object.defineProperty(window, "piSquare", { configurable: true, value: { updater, shell } });
 });
 
 function setup() {
@@ -107,7 +107,7 @@ describe("useUpdateRestartDialogModel", () => {
 			currentVersion: "1.0.0",
 			latestVersion: "1.3.0",
 			releaseNote: "- 1.3",
-			releasePageUrl: "https://github.com/tengen-agent/tengen/releases",
+			releasePageUrl: "https://github.com/pi-square-lab/pi-square/releases",
 			earlierReleaseNotes: [
 				{ version: "1.2.0", note: "- 1.2" },
 				{ version: "1.1.0", note: "- 1.1" },
@@ -150,12 +150,12 @@ describe("useUpdateRestartDialogModel", () => {
 			phase: "error",
 			currentVersion: "1.0.0",
 			error: "boom",
-			releasePageUrl: "https://github.com/deqiying/tengen/releases",
+			releasePageUrl: "https://github.com/deqiying/pi-square/releases",
 		});
 		expect(result.current.model.status).toEqual({ kind: "error", text: "boom" });
 		expect(result.current.model.viewAll?.label).toBe("updateDialog.openReleases");
 		act(() => result.current.model.viewAll?.onClick());
-		expect(openedUrls).toEqual(["https://github.com/deqiying/tengen/releases"]);
+		expect(openedUrls).toEqual(["https://github.com/deqiying/pi-square/releases"]);
 		act(() => result.current.model.primary?.onClick());
 		expect(updater.check).toHaveBeenCalledTimes(1);
 	});
@@ -180,7 +180,7 @@ describe("useUpdateRestartDialogModel", () => {
 		const lastScope = () => useShortcutScope.mock.calls.at(-1)?.[0] as { id: string; active: boolean };
 		expect(lastScope()).toMatchObject({ id: "modal:update-restart", active: true });
 
-		const src = "https://github.com/tengen-agent/tengen/releases/download/v0.6.34/whats-new-zh.webp";
+		const src = "https://github.com/pi-square-lab/pi-square/releases/download/v0.6.34/whats-new-zh.webp";
 		act(() => result.current.model.onOpenImage?.({ src, alt: "本版介绍" }));
 
 		expect(result.current.preview).toEqual({ name: "whats-new-zh.webp", url: src, kind: "image" });

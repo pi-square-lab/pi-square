@@ -9,10 +9,10 @@ afterEach(() => {
 	for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
 function releaseFixture(files = []) {
-	const root = mkdtempSync(join(tmpdir(), "tengen-github-installers-test-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-github-installers-test-"));
 	directories.push(root);
 	mkdirSync(join(root, ".github/release-notes"), { recursive: true });
-	writeFileSync(join(root, ".github/release-notes/v0.5.62.md"), "# Tengen 0.5.62\nRelease body");
+	writeFileSync(join(root, ".github/release-notes/v0.5.62.md"), "# pi-square 0.5.62\nRelease body");
 	const directory = join(root, "installers");
 	mkdirSync(directory);
 	for (const file of files) writeFileSync(join(directory, file), file);
@@ -21,7 +21,7 @@ function releaseFixture(files = []) {
 
 describe("publish GitHub installers", () => {
 	it("creates the desktop release then appends the matching Android APK to the same tag", () => {
-		const fixture = releaseFixture(["Tengen-0.5.62.exe", "Tengen-arm64-v8a.apk", "latest.yml"]);
+		const fixture = releaseFixture(["pi-square-0.5.62.exe", "pi-square-arm64-v8a.apk", "latest.yml"]);
 		const releases = new Map();
 		const github = ([, operation, tag, ...args]) => {
 			if (operation === "view") return releases.has(tag);
@@ -37,11 +37,11 @@ describe("publish GitHub installers", () => {
 		publishGithubInstallers({ ...fixture, platform: "desktop", github });
 		publishGithubInstallers({ ...fixture, platform: "android", github });
 		expect([...releases]).toEqual([
-			["v0.5.62", [join(fixture.directory, "Tengen-0.5.62.exe"), join(fixture.directory, "Tengen-arm64-v8a.apk")]],
+			["v0.5.62", [join(fixture.directory, "pi-square-0.5.62.exe"), join(fixture.directory, "pi-square-arm64-v8a.apk")]],
 		]);
 	});
 	it("recovers when another platform creates the release concurrently", () => {
-		const fixture = releaseFixture(["Tengen-arm64-v8a.apk"]);
+		const fixture = releaseFixture(["pi-square-arm64-v8a.apk"]);
 		let created = false;
 		const github = ([, operation]) => {
 			if (operation === "view") return created;
@@ -52,7 +52,7 @@ describe("publish GitHub installers", () => {
 			return true;
 		};
 		expect(publishGithubInstallers({ ...fixture, platform: "android", github })).toEqual([
-			join(fixture.directory, "Tengen-arm64-v8a.apk"),
+			join(fixture.directory, "pi-square-arm64-v8a.apk"),
 		]);
 	});
 	it("fails clearly when GitHub cannot create or upload the release", () => {
@@ -65,7 +65,7 @@ describe("publish GitHub installers", () => {
 		).toThrow("Could not upload");
 	});
 	it("creates a pre-release when staging GitHub-hosted installers before metadata is ready", () => {
-		const fixture = releaseFixture(["Tengen-0.5.62.exe", "latest.yml"]);
+		const fixture = releaseFixture(["pi-square-0.5.62.exe", "latest.yml"]);
 		const createCalls = [];
 		const github = (args) => {
 			if (args[1] === "view") return false;

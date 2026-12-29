@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import { useId, type JSX, type ReactNode } from "react";
 import type { AbilityShowcaseCanvas } from "@shared/lib/api";
 

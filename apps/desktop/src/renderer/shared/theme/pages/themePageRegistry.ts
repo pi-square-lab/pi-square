@@ -1,6 +1,6 @@
+import { isValidHostedRouteSegment } from "@pi-square-lab/capability-sdk";
+import type { ThemeModule, ThemePageDefinition, ThemePageLayout } from "@pi-square-lab/theme-sdk";
 import { THEME_HOSTED_ROUTE_PATH } from "@shared/hosted-routes/hosted-route-descriptors";
-import { isValidHostedRouteSegment } from "@tengen-agent/capability-sdk";
-import type { ThemeModule, ThemePageDefinition, ThemePageLayout } from "@tengen-agent/theme-sdk";
 
 export const THEME_PAGE_ROUTE_PATH = THEME_HOSTED_ROUTE_PATH;
 

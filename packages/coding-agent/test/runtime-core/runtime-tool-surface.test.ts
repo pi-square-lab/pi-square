@@ -1,5 +1,5 @@
-import type { ModelCallContributionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolBinding, McpRuntimeToolView } from "@tengen/runtime-mcp";
+import type { ModelCallContributionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolBinding, McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import { describe, expect, it } from "vitest";
 import { CodingAgentCompositionResourceRegistry } from "../../src/composition/session-lifecycle/resource-registry.js";
 import { createCodingAgentRuntimeToolSurface } from "../../src/composition/tool-surface/runtime-tool-surface.js";

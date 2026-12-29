@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { NodeScopedTextStorage } from "@tengen/runtime-node/host";
+import { NodeScopedTextStorage } from "@pi-square/runtime-node/host";
 import { CONFIG_DIR_NAME } from "../identity.js";
 import { SettingsRuntime } from "../settings/index.js";
 import { getAgentDir } from "./node-config.js";

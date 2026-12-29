@@ -1,4 +1,4 @@
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
 import { useCallback, useMemo, useState } from "react";
 import type { AgentCapabilityOption } from "../lib/capability-options";
 import {
@@ -69,7 +69,7 @@ export function useAgentCenterModel(copy: AgentLibraryCopy) {
 			const created = await createAgent();
 			if (!created) return undefined;
 			try {
-				const updated = await window.tengen.agentTeams.updateAgent(created.id, {
+				const updated = await window.piSquare.agentTeams.updateAgent(created.id, {
 					expectedRevision: created.revision,
 					name: input.name.trim() || created.name,
 					description: input.description,

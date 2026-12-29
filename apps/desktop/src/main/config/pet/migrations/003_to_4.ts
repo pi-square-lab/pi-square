@@ -1,4 +1,4 @@
-import type { VersionedConfigMigration } from "@tengen/toolkit/versioned-config";
+import type { VersionedConfigMigration } from "@pi-square/toolkit/versioned-config";
 
 export const petConfigMigration003To4: VersionedConfigMigration = {
 	fromVersion: 3,

@@ -2,14 +2,14 @@ import { ipcMain } from "electron";
 import { getDesktopProjectService } from "../projects/project-service-instance.js";
 
 const CHANNELS = {
-	LIST: "tengen:projects:list",
-	CREATE: "tengen:projects:create",
-	OPEN: "tengen:projects:open",
-	RENAME: "tengen:projects:rename",
-	REORDER: "tengen:projects:reorder",
-	ARCHIVE: "tengen:projects:archive",
-	UNARCHIVE: "tengen:projects:unarchive",
-	REMOVE: "tengen:projects:remove",
+	LIST: "pi-square:projects:list",
+	CREATE: "pi-square:projects:create",
+	OPEN: "pi-square:projects:open",
+	RENAME: "pi-square:projects:rename",
+	REORDER: "pi-square:projects:reorder",
+	ARCHIVE: "pi-square:projects:archive",
+	UNARCHIVE: "pi-square:projects:unarchive",
+	REMOVE: "pi-square:projects:remove",
 } as const;
 
 function asString(value: unknown): string {

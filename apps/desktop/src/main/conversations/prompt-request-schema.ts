@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
-import type { PromptRequest } from "@tengen/runtime-core";
-import { isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport";
+import type { PromptRequest } from "@pi-square/runtime-core";
+import { isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport";
 import { z } from "zod";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../shared/browser-capture.js";
 

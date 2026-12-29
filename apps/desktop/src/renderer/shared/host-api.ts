@@ -1,6 +1,6 @@
 import type { DesktopApi } from "@preload/api";
 
-const rawApi = window.tengen;
+const rawApi = window.piSquare;
 const hostAccessToken = rawApi.hostAccess?.claim();
 
 function bindHostAccess(value: unknown, owner?: object): unknown {

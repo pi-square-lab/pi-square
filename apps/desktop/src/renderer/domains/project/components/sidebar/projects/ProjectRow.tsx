@@ -1,5 +1,5 @@
 import type { Project, ProjectType } from "@shared/store/atoms";
-import { ProjectRowView } from "@tengen-agent/theme-ui/project";
+import { ProjectRowView } from "@pi-square-lab/theme-ui/project";
 import { useProjectRowModel } from "../../../hooks/useProjectRowModel";
 
 interface ProjectRowProps {

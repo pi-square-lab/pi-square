@@ -1,4 +1,4 @@
-import type { ModelCallContributionContext } from "@tengen/runtime-core/kernel";
+import type { ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentToolActivation } from "../runtime-contracts/index.js";
 
 export interface CodingAgentToolAvailability {

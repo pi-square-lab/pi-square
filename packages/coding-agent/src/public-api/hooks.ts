@@ -16,7 +16,7 @@ export {
 	type HookEventName,
 	type HookOutputEntry,
 	type HookRunSummary,
-} from "@tengen/ecosystem-adapter";
+} from "@pi-square/ecosystem-adapter";
 export { wrapRuntimeToolsWithEcosystemHooks } from "../adapters/ecosystem/tool-interceptor-adapter.js";
 export {
 	type EcosystemHookAwareTool,

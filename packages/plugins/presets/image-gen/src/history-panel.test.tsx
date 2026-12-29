@@ -6,7 +6,7 @@ import type {
 	PluginContext,
 	PluginImageRef,
 	PluginStorageApi,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,8 +19,8 @@ const activeConversationState: ConversationState = {
 	isStreaming: false,
 };
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tengen-agent/plugin-sdk")>();
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>();
 	return {
 		...actual,
 		useActiveConversation: () => activeConversationState,
@@ -138,7 +138,7 @@ describe("image-gen 侧边栏生图历史会话检测", () => {
 		const encoded = Buffer.from(sessionId, "utf8").toString("base64url");
 		activeConversationState.id = sessionId;
 		activeConversationState.cwd = "E:\\Projects\\Chats";
-		activeConversationState.sessionPath = `C:\\Users\\xiao\\.tengen\\sessions\\${encoded}.conversation.jsonl`;
+		activeConversationState.sessionPath = `C:\\Users\\xiao\\.pi-square\\sessions\\${encoded}.conversation.jsonl`;
 
 		const storage = createMemoryStorage(
 			{
@@ -170,7 +170,7 @@ describe("image-gen 侧边栏生图历史会话检测", () => {
 		const sessionId = "a1b2c3d4-1111-4222-8333-444455556666";
 		const encoded = Buffer.from(sessionId, "utf8").toString("base64url");
 		activeConversationState.id = null;
-		activeConversationState.sessionPath = `/home/user/.tengen/sessions/${encoded}.conversation.jsonl`;
+		activeConversationState.sessionPath = `/home/user/.pi-square/sessions/${encoded}.conversation.jsonl`;
 
 		const storage = createMemoryStorage(
 			{
@@ -201,7 +201,7 @@ describe("image-gen 侧边栏生图历史会话检测", () => {
 	it("兼容旧版明文 UUID 路径，且在真正没有打开会话时保留未检测提示", async () => {
 		const legacyId = "12345678-1234-4123-8123-1234567890ab";
 		activeConversationState.id = null;
-		activeConversationState.sessionPath = `C:\\Users\\xiao\\.tengen\\sessions\\2026-01-01_${legacyId}.jsonl`;
+		activeConversationState.sessionPath = `C:\\Users\\xiao\\.pi-square\\sessions\\2026-01-01_${legacyId}.jsonl`;
 
 		const storage = createMemoryStorage(
 			{

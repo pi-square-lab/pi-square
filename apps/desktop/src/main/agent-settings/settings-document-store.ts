@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAgentDir } from "@tengen/coding-agent/config";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import lockfile from "proper-lockfile";
 
 function getSettingsPath(): string {

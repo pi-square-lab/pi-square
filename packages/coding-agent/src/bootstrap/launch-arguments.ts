@@ -1,6 +1,6 @@
 /** Coding Agent launch arguments shared by CLI bootstrap and Extension flag discovery. */
 
-import type { ThinkingLevel } from "@tengen/agent-core";
+import type { ThinkingLevel } from "@pi-square/agent-core";
 import {
 	CODING_AGENT_BUILT_IN_TOOL_NAMES,
 	type CodingAgentBuiltInToolName,

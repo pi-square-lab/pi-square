@@ -12,14 +12,14 @@ export function usePendingInteractionsSync(): void {
 	const setPendingInteractions = useSetAtom(pendingInteractionPathsAtom);
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.session
+		void window.piSquare.session
 			.listPendingQuestionPaths()
 			.then((snapshot) => {
 				if (cancelled) return;
 				setPendingInteractions(new Map(snapshot.map(({ sessionPath, count }) => [sessionPath, count])));
 			})
 			.catch((error: unknown) => console.warn("[pending-interactions] snapshot failed", error));
-		const unsubscribe = window.tengen.session.onPendingQuestionChanged(({ sessionPath, count }) => {
+		const unsubscribe = window.piSquare.session.onPendingQuestionChanged(({ sessionPath, count }) => {
 			setPendingInteractions((previous) => {
 				const had = previous.get(sessionPath) ?? 0;
 				if (count > 0 ? had === count : had === 0) return previous;

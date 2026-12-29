@@ -1,6 +1,6 @@
-import { type ImageContent, modelsAreEqual, Type } from "@tengen/ai";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition, SessionContextRecord } from "@tengen/runtime-core/kernel";
+import { type ImageContent, modelsAreEqual, Type } from "@pi-square/ai";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition, SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import type {
 	ExtensionActions,
 	ExtensionError,

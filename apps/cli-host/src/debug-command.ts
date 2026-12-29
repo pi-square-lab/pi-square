@@ -1,6 +1,6 @@
 import { writeSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { ActionRpcError, createDebugRpcClient, readActionRpcEndpoint } from "@tengen/action-rpc";
+import { ActionRpcError, createDebugRpcClient, readActionRpcEndpoint } from "@pi-square/action-rpc";
 import { z } from "zod";
 
 const debugErrorCommandSchema = z.object({
@@ -28,18 +28,18 @@ const debugCommandSchema = z.discriminatedUnion("type", [
 type DebugCommand = z.infer<typeof debugCommandSchema>;
 type DebugErrorCommand = z.infer<typeof debugErrorCommandSchema>;
 
-const HELP_TEXT = `Tengen Debug command line interface
+const HELP_TEXT = `pi-square Debug command line interface
 
 Usage:
-  tengen debug search [query] [--category <category>]
-  tengen debug describe <debug-id>
-  tengen debug run <debug-id> [json-input]
-  tengen debug -h
-  tengen debug --help
+  pi-square debug search [query] [--category <category>]
+  pi-square debug describe <debug-id>
+  pi-square debug run <debug-id> [json-input]
+  pi-square debug -h
+  pi-square debug --help
 
 Description:
-  Operate development-only Tengen Debug capabilities through the same local
-  RPC server used by Tengen actions. The development Desktop app must already
+  Operate development-only pi-square Debug capabilities through the same local
+  RPC server used by pi-square actions. The development Desktop app must already
   be running. Packaged builds do not register the Debug runtime.
 
 Progressive discovery:
@@ -49,9 +49,9 @@ Progressive discovery:
   4. run <debug-id> [json-input]  execute the capability
 
 Examples:
-  tengen debug search ""
-  tengen debug describe debug.info
-  tengen debug run debug.info '{}'
+  pi-square debug search ""
+  pi-square debug describe debug.info
+  pi-square debug run debug.info '{}'
 
 Output:
   stdout contains one JSON object:

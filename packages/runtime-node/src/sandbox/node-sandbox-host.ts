@@ -2,8 +2,8 @@ import type {
 	SandboxPermissionRequest,
 	SandboxSessionGrantEntry,
 	SandboxShellGrant,
-} from "@tengen/runtime-core/sandbox";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/sandbox";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import type { NodeSandboxPlatform, NodeSandboxShell } from "./commands/contracts.js";
 import { createLinuxBubblewrapCommandOperations } from "./commands/linux-bubblewrap.js";
 import { createMacosSeatbeltCommandOperations } from "./commands/macos-seatbelt.js";

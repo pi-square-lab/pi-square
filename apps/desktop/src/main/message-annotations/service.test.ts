@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AssistantMessage } from "@tengen/ai";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AnnotationAsk, AnnotationChanged } from "../../shared/message-annotations.js";
 import { annotationContext } from "./context.js";
@@ -47,7 +47,7 @@ describe("message annotation lifecycle", () => {
 	let events: AnnotationChanged[];
 	let request: AnnotationAsk;
 	beforeEach(async () => {
-		directory = await mkdtemp(join(tmpdir(), "tengen-annotations-"));
+		directory = await mkdtemp(join(tmpdir(), "pi-square-annotations-"));
 		path = join(directory, "session.jsonl");
 		await writeFile(path, "main transcript");
 		events = [];

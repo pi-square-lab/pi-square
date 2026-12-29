@@ -2,7 +2,7 @@ import {
 	createNodeCommandExecutor,
 	createNodeResourcePackageHost,
 	nodeTextFileWatchPort,
-} from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/host";
 import type {
 	SessionResourceRuntime,
 	SessionResourceRuntimeOptions,
@@ -17,7 +17,7 @@ import {
 	loadThemeFromContent,
 } from "../../theme/index.js";
 import { createCodingAgentNodeExtensionFactoryLoader } from "../extensions/node-extension-factory-loader.js";
-import { getTengenHomePath, getUserSkillsDir } from "../node-config.js";
+import { getPiSquareHomePath, getUserSkillsDir } from "../node-config.js";
 
 export interface CreateCodingAgentSdkSessionResourceRuntimeOptions
 	extends Omit<
@@ -62,7 +62,7 @@ export function createCodingAgentSdkSessionResourceRuntime(
 		extensionCommandExecutor: createNodeCommandExecutor(),
 		skillLocations: {
 			managedSkillsDir: getUserSkillsDir(),
-			manifestPath: host.resourceAccess.paths.join(getTengenHomePath(), "skills-manifest.json"),
+			manifestPath: host.resourceAccess.paths.join(getPiSquareHomePath(), "skills-manifest.json"),
 		},
 	});
 }

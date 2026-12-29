@@ -1,7 +1,7 @@
 import { type BigIntStats, constants, lstatSync, realpathSync, statSync } from "node:fs";
 import { lstat, open, realpath } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import { isPathInsideRoot } from "../../../sandbox/sandbox-permissions.js";
 import {
 	type NodeWorkspacePathAccess,

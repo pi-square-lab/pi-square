@@ -56,7 +56,7 @@ jobs:
       - name: Resolve packaged smoke matrix
         id: matrix
         env:
-          TENGEN_CLIENT_BUILD_PROFILE: ${{ vars.TENGEN_CLIENT_BUILD_PROFILE }}
+          PI_SQUARE_CLIENT_BUILD_PROFILE: ${{ vars.PI_SQUARE_CLIENT_BUILD_PROFILE }}
         run: node scripts/quality/resolve-client-check-matrix.mjs packaged
 
   smoke:
@@ -87,7 +87,7 @@ jobs:
 
       # This pre-packaging test imports the real CredentialVault, whose Toolkit export points to dist/.
       - name: Build Toolkit for the Git SSH bridge test
-        run: pnpm --filter @tengen/toolkit run build
+        run: pnpm --filter @pi-square/toolkit run build
 
       - name: Test Git SSH authentication bridge
         run: pnpm --dir apps/desktop run test src/main/ssh/git-ssh-transport.test.ts
@@ -106,20 +106,20 @@ jobs:
       - name: Build unpacked Desktop package
         working-directory: apps/desktop
         env:
-          TENGEN_BUILD_ENV: test
-          TENGEN_OPEN_MARKETPLACE_REPOSITORY: tengen-agent/tengen-marketplace
-          TENGEN_SPEECH_INPUT_ENABLED: "false"
-          TENGEN_UPDATE_GITHUB_OWNER: tengen-agent
-          TENGEN_UPDATE_GITHUB_REPO: tengen
-          TENGEN_UPDATE_PROVIDER: github
+          PI_SQUARE_BUILD_ENV: test
+          PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY: pi-square-lab/pi-square-marketplace
+          PI_SQUARE_SPEECH_INPUT_ENABLED: "false"
+          PI_SQUARE_UPDATE_GITHUB_OWNER: pi-square-agent
+          PI_SQUARE_UPDATE_GITHUB_REPO: pi-square
+          PI_SQUARE_UPDATE_PROVIDER: github
         run: pnpm run ${{ matrix.build-command }}
 
       - name: Run packaged Electron smoke and updater E2E
         working-directory: apps/desktop
         env:
-          TENGEN_E2E_PACKAGED: "1"
-          TENGEN_BUILD_ENV: test
-          TENGEN_SPEECH_INPUT_ENABLED: "false"
+          PI_SQUARE_E2E_PACKAGED: "1"
+          PI_SQUARE_BUILD_ENV: test
+          PI_SQUARE_SPEECH_INPUT_ENABLED: "false"
         shell: bash
         run: |
           if [[ "${{ matrix.platform }}" == "Linux" ]]; then

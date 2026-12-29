@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { LiveThinkingView } from "@tengen-agent/theme-ui/chat";
+import { LiveThinkingView } from "@pi-square-lab/theme-ui/chat";
 import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -112,7 +112,7 @@ describe("LiveThinkingView", () => {
 		const viewport = viewportOf(container);
 
 		expect(root?.getAttribute("data-font-scope")).toBe("process");
-		expect(viewport.style.maxHeight).toContain("var(--tengen-font-scale, 1)");
+		expect(viewport.style.maxHeight).toContain("var(--pi-square-font-scale, 1)");
 		expect(viewport.style.maxHeight).toContain("* 3 + 16px");
 	});
 

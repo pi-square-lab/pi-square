@@ -28,7 +28,7 @@ import {
 	FOUNDATION_JOB_CAPABILITIES,
 	FOUNDATION_NETWORK_CAPABILITIES,
 	FOUNDATION_STORAGE_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { PLUGIN_CAPABILITY_PERMISSIONS } from "./types.js";
 
 export function buildPluginCapabilityGrants(

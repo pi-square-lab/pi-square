@@ -1,10 +1,10 @@
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
 import type {
 	ConsecutiveFailureCircuitBreaker,
 	ContextCompactionCommitResult,
 	ContextCompactionFinalizationResult,
 	ContextCompactionRecord,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentCompactionExtensionRuntime,
 	CodingAgentContextRuntimeOptions,

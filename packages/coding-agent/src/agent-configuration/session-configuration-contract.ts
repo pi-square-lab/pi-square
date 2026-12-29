@@ -1,4 +1,4 @@
-import { defineSessionExtensionEndpoint } from "@tengen/runtime-core/session-extensions";
+import { defineSessionExtensionEndpoint } from "@pi-square/runtime-core/session-extensions";
 import type {
 	AgentConfiguration,
 	AgentConfigurationDocument,

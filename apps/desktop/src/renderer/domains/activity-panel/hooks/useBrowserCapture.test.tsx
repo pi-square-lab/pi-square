@@ -4,7 +4,7 @@ import { BrowserCaptureDialog } from "@shared/components/BrowserCaptureDialog";
 import { BrowserCaptureDraftCards } from "@shared/components/BrowserCaptures";
 import { activeInputDraftKeyAtom, browserCapturesAtom, toastsAtom } from "@shared/store/atoms";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { BrowserSelectionView } from "@tengen-agent/theme-ui/activity";
+import { BrowserSelectionView } from "@pi-square-lab/theme-ui/activity";
 import { createStore, getDefaultStore, Provider } from "jotai";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,7 +124,7 @@ function setup(
 		},
 		dialog: { persistImages: async () => [{ path: `C:/capture-${++imageId}.png`, format: "png", sizeBytes: 3 }] },
 	};
-	Object.defineProperty(window, "tengen", { configurable: true, value: api });
+	Object.defineProperty(window, "piSquare", { configurable: true, value: api });
 	render(
 		<Provider store={store}>
 			<Harness />
@@ -163,7 +163,7 @@ describe("browser screenshot workflow", () => {
 		"captures the original hit chain when the selection center hits another element (expanded: %s)",
 		async (expand) => {
 			const store = setup();
-			window.tengen.browserCapture.inspect = async (_target, point) => ({
+			window.piSquare.browserCapture.inspect = async (_target, point) => ({
 				...inspection,
 				elements:
 					point.x === 15 && point.y === 25
@@ -196,9 +196,9 @@ describe("browser screenshot workflow", () => {
 		vi.spyOn(surface, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 600, height: 400 } as DOMRect);
 		fireEvent.pointerMove(surface, { clientX: 15, clientY: 25 });
 		await waitFor(() => expect(screen.getByText("100")).toBeTruthy());
-		const inspect = window.tengen.browserCapture.inspect;
+		const inspect = window.piSquare.browserCapture.inspect;
 		let finishHover: ((value: typeof inspection) => void) | undefined;
-		window.tengen.browserCapture.inspect = () =>
+		window.piSquare.browserCapture.inspect = () =>
 			new Promise((resolve) => {
 				finishHover = resolve;
 			});
@@ -211,7 +211,7 @@ describe("browser screenshot workflow", () => {
 		});
 		expect(screen.getByLabelText("Capture mode").textContent).toBe("region");
 		expect(screen.getByText("200")).toBeTruthy();
-		window.tengen.browserCapture.inspect = inspect;
+		window.piSquare.browserCapture.inspect = inspect;
 		fireEvent.click(screen.getByText("Confirm screenshot"));
 		fireEvent.change(await screen.findByLabelText("Preview note"), { target: { value: "Adjust spacing" } });
 		fireEvent.click(screen.getByText("Add screenshot"));
@@ -226,7 +226,7 @@ describe("browser screenshot workflow", () => {
 	it("exits selection when an older preload has no screenshot bridge instead of leaving a dead overlay", async () => {
 		const frames: FrameRequestCallback[] = [];
 		const store = setup();
-		Object.defineProperty(window, "tengen", { configurable: true, value: { dialog: window.tengen.dialog } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { dialog: window.piSquare.dialog } });
 		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
 			frames.push(callback);
 			return frames.length;
@@ -244,14 +244,14 @@ describe("browser screenshot workflow", () => {
 
 	it("recovers from a synchronous bridge failure and allows selection to be retried", async () => {
 		setup();
-		const inspect = window.tengen.browserCapture.inspect;
-		window.tengen.browserCapture.inspect = () => {
+		const inspect = window.piSquare.browserCapture.inspect;
+		window.piSquare.browserCapture.inspect = () => {
 			throw new Error("Host API access denied");
 		};
 		fireEvent.click(screen.getByText("Select screenshot"));
 		await waitFor(() => expect(screen.getByLabelText("Capture mode").textContent).toBe("idle"));
 		expect(getDefaultStore().get(toastsAtom).map((toast) => toast.message)).toContain("browserCapture.failed");
-		window.tengen.browserCapture.inspect = inspect;
+		window.piSquare.browserCapture.inspect = inspect;
 		fireEvent.click(screen.getByText("Select screenshot"));
 		fireEvent.click(await screen.findByText("Pick Save"));
 		await waitFor(() => expect(screen.getByText("100")).toBeTruthy());
@@ -275,7 +275,7 @@ describe("browser screenshot workflow", () => {
 				inFlight--;
 			}
 		};
-		window.tengen.browserCapture.inspect = inspect;
+		window.piSquare.browserCapture.inspect = inspect;
 		vi.useFakeTimers();
 		const surface = screen.getByRole("application");
 		vi.spyOn(surface, "getBoundingClientRect").mockReturnValue({

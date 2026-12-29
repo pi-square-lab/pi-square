@@ -25,7 +25,7 @@ describe("McpSetupPrompt", () => {
 				}),
 		);
 		const cancelSetupLogin = vi.fn(async () => undefined);
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			mcp: {
 				startSetupLogin,
 				getSetupLoginStatus: vi.fn(async () => ({ state: "unauthenticated" })),

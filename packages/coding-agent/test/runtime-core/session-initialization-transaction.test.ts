@@ -1,10 +1,10 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { RuntimeObservationHub, type RuntimeObservationRecord } from "@tengen/runtime-core";
-import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { ConversationOwnershipManager } from "@tengen/runtime-storage/conversation";
+import type { Api, Model } from "@pi-square/ai";
+import { RuntimeObservationHub, type RuntimeObservationRecord } from "@pi-square/runtime-core";
+import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { ConversationOwnershipManager } from "@pi-square/runtime-storage/conversation";
 import { describe, expect, it, vi } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../../src/adapters/runtime-core/model-runtime-adapter.js";
 import { CODING_AGENT_SESSION_INITIALIZATION_OBSERVATION } from "../../src/composition/contracts/session-initialization-observability.js";

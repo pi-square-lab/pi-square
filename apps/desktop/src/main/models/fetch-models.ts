@@ -1,5 +1,5 @@
-import { isApiVersionPathSegment, resolveEndpointBaseUrl } from "@tengen/ai/protocol";
-import { resolveNodeConfigurationHeaders, resolveNodeConfigurationValue } from "@tengen/runtime-node/host";
+import { isApiVersionPathSegment, resolveEndpointBaseUrl } from "@pi-square/ai/protocol";
+import { resolveNodeConfigurationHeaders, resolveNodeConfigurationValue } from "@pi-square/runtime-node/host";
 import type { FetchedProviderModel } from "../../preload/api-types/models.js";
 import { desktopModelFetch } from "../proxy/proxy-host.js";
 import { enrichFetchedModels } from "./enrich-fetched-models.js";

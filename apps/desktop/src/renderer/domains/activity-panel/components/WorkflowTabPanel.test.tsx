@@ -74,7 +74,7 @@ function setup() {
 		}),
 		openViewer: vi.fn(async (path: string) => snapshot(path)),
 	};
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	function wrapper({ children }: { children: ReactNode }) {
 		return (
 			<I18nextProvider i18n={i18n}>

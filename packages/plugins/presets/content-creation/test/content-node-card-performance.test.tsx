@@ -31,11 +31,11 @@ vi.mock("@xyflow/react", () => ({
 	Position: { Bottom: "bottom", Left: "left", Right: "right", Top: "top" },
 }));
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Button: ({ children, size: _size, variant: _variant, ...props }: MockButtonProps) => (
 		<button {...props}>{children}</button>
 	),

@@ -3,9 +3,13 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
-import { ACTION_RPC_ENDPOINT_FILE_ENV, getActionRpcEndpointFilePath, getTengenConfigDirName } from "@tengen/action-rpc";
-import type { SandboxShellGrant } from "@tengen/runtime-core/sandbox";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import {
+	ACTION_RPC_ENDPOINT_FILE_ENV,
+	getActionRpcEndpointFilePath,
+	getPiSquareConfigDirName,
+} from "@pi-square/action-rpc";
+import type { SandboxShellGrant } from "@pi-square/runtime-core/sandbox";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import { getSandboxShellGrant } from "../sandbox-permissions.js";
 import { existingSessionReadOnlyRoots } from "../session-read-only-roots.js";
 import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
@@ -26,7 +30,7 @@ const MACOS_ENV_WHITELIST = [
 	"LC_ALL",
 	"TERM",
 	...SANDBOX_PACKAGE_MANAGER_ENV_KEYS,
-	"TENGEN_CLI_APP_PATH",
+	"PI_SQUARE_CLI_APP_PATH",
 ] as const;
 
 export interface MacosSeatbeltCommandOptions {
@@ -69,7 +73,7 @@ function findOnPathUnix(binary: string): string | undefined {
 }
 
 export function resolveMacosSandboxExecPath(explicitPath?: string): string {
-	const candidate = explicitPath?.trim() || process.env.TENGEN_MACOS_SANDBOX_EXEC_PATH?.trim();
+	const candidate = explicitPath?.trim() || process.env.PI_SQUARE_MACOS_SANDBOX_EXEC_PATH?.trim();
 	if (candidate) {
 		if (isAbsolute(candidate) && existsSync(candidate)) return candidate;
 		const resolved = findOnPathUnix(candidate);
@@ -99,7 +103,7 @@ function buildPathFilters(kind: "subpath" | "literal", paths: readonly string[])
 	return paths.map((path) => `(${kind} ${JSON.stringify(path)})`).join(" ");
 }
 
-/** 沙箱里的 `tengen action` 要连的本机动作服务：只放行它的 endpoint 文件和那一个端口。 */
+/** 沙箱里的 `pi-square action` 要连的本机动作服务：只放行它的 endpoint 文件和那一个端口。 */
 export interface MacosSandboxActionServer {
 	readonly endpointFile: string;
 	readonly port: number;
@@ -142,7 +146,7 @@ export function buildMacosSandboxProfile(
 		join(homeDir, ".docker"),
 		join(homeDir, ".config", "gcloud"),
 		join(homeDir, "Library", "Keychains"),
-		join(homeDir, getTengenConfigDirName()),
+		join(homeDir, getPiSquareConfigDirName()),
 		join(homeDir, ".pi"),
 	].filter((path) => path !== realCwd && !realCwd.startsWith(`${path}/`));
 	const grantWriteRoots = (grant?.allowWriteRoots ?? []).filter((path) => existsSync(path)).map(normalizeExistingPath);
@@ -172,23 +176,27 @@ export function buildMacosSandboxProfile(
 	].join("\n");
 }
 
-function resolveTengenCliAppPath(env: NodeSandboxEnvironment | undefined): string | undefined {
-	const value = env?.TENGEN_CLI_APP_PATH ?? process.env.TENGEN_CLI_APP_PATH;
+function resolvePiSquareCliAppPath(env: NodeSandboxEnvironment | undefined): string | undefined {
+	const value = env?.PI_SQUARE_CLI_APP_PATH ?? process.env.PI_SQUARE_CLI_APP_PATH;
 	return typeof value === "string" && value.length > 0 && existsSync(value) ? value : undefined;
 }
 
-async function createTengenCliShim(
+async function createPiSquareCliShim(
 	tempRoot: string,
 	env: NodeSandboxEnvironment | undefined,
 ): Promise<string | undefined> {
-	const tengenCliAppPath = resolveTengenCliAppPath(env);
-	if (!tengenCliAppPath) return undefined;
+	const piSquareCliAppPath = resolvePiSquareCliAppPath(env);
+	if (!piSquareCliAppPath) return undefined;
 	const shimDir = join(tempRoot, "bin");
 	await mkdir(shimDir, { recursive: true });
-	await writeFile(join(shimDir, "tengen"), ["#!/usr/bin/env sh", `exec "${tengenCliAppPath}" "$@"`, ""].join("\n"), {
-		encoding: "utf8",
-		mode: 0o755,
-	});
+	await writeFile(
+		join(shimDir, "pi-square"),
+		["#!/usr/bin/env sh", `exec "${piSquareCliAppPath}" "$@"`, ""].join("\n"),
+		{
+			encoding: "utf8",
+			mode: 0o755,
+		},
+	);
 	return shimDir;
 }
 
@@ -196,7 +204,7 @@ export function buildMacosSandboxEnv(
 	cwd: string,
 	tempRoot: string,
 	env: NodeSandboxEnvironment | undefined,
-	tengenShimDir: string | undefined,
+	piSquareShimDir: string | undefined,
 	actionServer: MacosSandboxActionServer | undefined,
 	options?: BuildMacosSandboxEnvOptions,
 ): NodeJS.ProcessEnv {
@@ -215,14 +223,14 @@ export function buildMacosSandboxEnv(
 	for (const key of MACOS_ENV_WHITELIST) {
 		let value: string | undefined;
 		if (key === "PATH") {
-			const withTengen = tengenShimDir
-				? [tengenShimDir, baseEnv.PATH].filter((item): item is string => Boolean(item)).join(":")
+			const withPiSquare = piSquareShimDir
+				? [piSquareShimDir, baseEnv.PATH].filter((item): item is string => Boolean(item)).join(":")
 				: baseEnv.PATH;
 			value = toolchain.mise?.shimsDirExists
-				? appendPathEntryIfMissing(withTengen, toolchain.mise.shimsDir, "darwin")
-				: withTengen;
-		} else if (key === "TENGEN_CLI_APP_PATH") {
-			value = resolveTengenCliAppPath(env);
+				? appendPathEntryIfMissing(withPiSquare, toolchain.mise.shimsDir, "darwin")
+				: withPiSquare;
+		} else if (key === "PI_SQUARE_CLI_APP_PATH") {
+			value = resolvePiSquareCliAppPath(env);
 		} else {
 			value = baseEnv[key];
 		}
@@ -264,10 +272,10 @@ export function createMacosSeatbeltCommandOperations(
 			if (!existsSync(cwd)) throw new Error(`Working directory does not exist: ${cwd}`);
 			// 异步准备期间可能发生会话续接，旧命令不能借用新会话的只读根。
 			const readOnlyRoots = options.readOnlyRoots?.slice();
-			const tempRoot = await mkdtemp(join(tmpdir(), "tengen-macos-sandbox-"));
+			const tempRoot = await mkdtemp(join(tmpdir(), "pi-square-macos-sandbox-"));
 			try {
 				const toolchain = resolveHostToolchain({ platform: "darwin", env, cwd });
-				const [prepared, , tengenShimDir] = await Promise.all([
+				const [prepared, , piSquareShimDir] = await Promise.all([
 					prepareSandboxToolchainState({
 						platform: "darwin",
 						tempRoot,
@@ -276,16 +284,16 @@ export function createMacosSeatbeltCommandOperations(
 						snapshotGitConfig: false,
 					}),
 					mkdir(join(tempRoot, "tmp"), { recursive: true }),
-					createTengenCliShim(tempRoot, env),
+					createPiSquareCliShim(tempRoot, env),
 				]);
 				const profilePath = join(tempRoot, "profile.sb");
-				const actionServer = tengenShimDir ? resolveMacosSandboxActionServer(env) : undefined;
+				const actionServer = piSquareShimDir ? resolveMacosSandboxActionServer(env) : undefined;
 				await writeFile(
 					profilePath,
 					buildMacosSandboxProfile(cwd, tempRoot, getSandboxShellGrant(cwd), actionServer, readOnlyRoots),
 					"utf8",
 				);
-				const sandboxEnv = buildMacosSandboxEnv(cwd, tempRoot, env, tengenShimDir, actionServer, {
+				const sandboxEnv = buildMacosSandboxEnv(cwd, tempRoot, env, piSquareShimDir, actionServer, {
 					toolchain,
 					prepared,
 				});

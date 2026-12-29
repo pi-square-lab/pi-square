@@ -1,12 +1,12 @@
 import { posix } from "node:path";
-import type { NodeResourceAccess } from "@tengen/runtime-node/host";
+import type { NodeResourceAccess } from "@pi-square/runtime-node/host";
 import {
 	formatSshProjectUri,
 	isSshProjectUri,
 	parseProjectLocation,
 	type SshConnection,
 	type SshProjectLocation,
-} from "@tengen/ssh-transport";
+} from "@pi-square/ssh-transport";
 
 /**
  * 按路径归属分发的资源访问端口：`ssh://<hostId>/…` 走远端，其余走本机。

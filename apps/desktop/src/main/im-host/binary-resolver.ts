@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
+import { desktopDevelopmentRoot } from "../agent-runtime/durable-entries.js";
 
 /**
  * Resolve the absolute path to the im-gateway sidecar binary for the
@@ -9,16 +10,7 @@ import { app } from "electron";
  * In packaged builds the binary lives under
  *   <Resources>/im-gateway/im-gateway-<os>-<arch>[.exe]
  *
- * In dev mode (`!app.isPackaged`) we fall back to
- *   <packages>/im-gateway/dist/im-gateway-<os>-<arch>[.exe]
- *
- * The dev path assumes you've run `make cross-build` inside
- * apps/im-gateway/. We resolve relative to `process.cwd()`, which is
- * `apps/desktop` when running via `bun run dev` (the same trick
- * main.ts uses to compute appRoot in dev mode). Going one level up lands
- * in `packages/`. Note: `app.getAppPath()` is unreliable in dev mode
- * because Electron treats the entry script's directory (dist/main) as
- * the app dir, not the directory containing package.json.
+ * 开发态以 Electron 应用目录为准，使用相邻 im-gateway 的构建产物。
  *
  * Throws if the resolved path does not exist on disk so the caller can
  * surface a precise error to the user instead of failing later in spawn.
@@ -58,17 +50,16 @@ export function resolveImGatewayBinary(): ResolvedBinary {
 	if (app.isPackaged) {
 		basePath = join(process.resourcesPath, "im-gateway");
 	} else {
-		// Dev mode: process.cwd() is apps/desktop when launched
-		// via `bun run dev`. Sibling im-gateway holds our dist/.
-		basePath = join(process.cwd(), "..", "im-gateway", "dist");
+		basePath = join(desktopDevelopmentRoot(), "..", "im-gateway", "dist");
 	}
 
 	const fullPath = join(basePath, fileName);
 
-	if (!existsSync(fullPath)) {
+	const info = lstatSync(fullPath, { throwIfNoEntry: false });
+	if (!info?.isFile() || info.nlink !== 1 || realpathSync(fullPath) !== fullPath) {
 		throw new Error(
 			`im-gateway sidecar binary not found at ${fullPath}. ` +
-				`Run 'make cross-build' in apps/im-gateway, or rebuild Tengen.app.`,
+				`Run 'make cross-build' in apps/im-gateway, or rebuild pi-square.app.`,
 		);
 	}
 

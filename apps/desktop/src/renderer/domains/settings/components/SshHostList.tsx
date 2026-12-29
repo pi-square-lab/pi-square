@@ -1,7 +1,7 @@
 import { Button } from "@shared/components/ui/button";
-import type { SshConnectionStatus } from "@tengen/ssh-transport";
-import { settingRowDividerClass } from "@tengen-agent/theme-ui/settings";
-import { cn } from "@tengen-agent/ui";
+import type { SshConnectionStatus } from "@pi-square/ssh-transport";
+import { settingRowDividerClass } from "@pi-square-lab/theme-ui/settings";
+import { cn } from "@pi-square-lab/ui";
 import type { SshHostRowMessage, SshHostsSettingsModel } from "./useSshHostsSettingsModel";
 
 export function SshHostList({ model }: { model: SshHostsSettingsModel }): JSX.Element {

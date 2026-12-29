@@ -9,7 +9,7 @@ import {
 	type GoogleContentSender,
 	type Message,
 	type Model,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CODING_AGENT_GOAL_CREATE,

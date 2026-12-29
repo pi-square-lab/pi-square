@@ -1,5 +1,5 @@
+import type { PluginDefinition } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginDefinition } from "@tengen-agent/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 interface StubRemote {
@@ -45,6 +45,9 @@ function stubFetchableEntry(): void {
 function installedPlugin(id: string, remoteName: string, entryUrl: string): InstalledPlugin {
 	return {
 		id,
+		source: "system",
+		trustLevel: "official",
+		enabled: true,
 		entryUrl,
 		moduleFederation: { remoteName, expose: "./plugin" },
 	} as unknown as InstalledPlugin;
@@ -57,7 +60,33 @@ afterEach(() => {
 });
 
 describe("loadPluginDefinition", () => {
-	it("loads every plugin through its Module Federation remote", async () => {
+	it("拒绝用户包、开发热链、禁用状态、旧协议和错主机，不触发 fetch 或动态执行", async () => {
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (url: string) => {
+			requests.push(url);
+			return Response.json({});
+		});
+		const plugin = installedPlugin("git", "git_plugin", "pi-square-plugin://git/dist/mf-manifest.json");
+		for (const override of [
+			{ source: "user" },
+			{ trustLevel: "community" },
+			{ enabled: false },
+			{ devWatch: { origin: "http://127.0.0.1" } },
+			{ entryUrl: "tengen-plugin://git/dist/mf-manifest.json" },
+			{ entryUrl: "pi-square-plugin://other/dist/mf-manifest.json" },
+			{ entryUrl: "https://git/dist/mf-manifest.json" },
+		]) {
+			await expect(loadPluginDefinition({ ...plugin, ...override } as InstalledPlugin)).rejects.toThrow(
+				/untrusted/i,
+			);
+		}
+		expect(requests).toEqual([]);
+		expect(mocks.remotes).toEqual([]);
+		expect(mocks.loadRemote).not.toHaveBeenCalled();
+	});
+
+	it("loads bundled content even when a development module has the same id", async () => {
+		vi.stubGlobal("__PI_SQUARE_PLUGIN_DEV_MODULES__", new Map([["single-loader", { activate: vi.fn() }]]));
 		const activate = vi.fn<PluginDefinition["activate"]>();
 		mocks.loadRemote.mockResolvedValue({ default: { activate } });
 		const fetchMock = vi.fn().mockResolvedValue(
@@ -70,7 +99,7 @@ describe("loadPluginDefinition", () => {
 		const plugin = installedPlugin(
 			"single-loader",
 			"single_loader",
-			"tengen-plugin://single-loader/dist/mf-manifest.json?v=1",
+			"pi-square-plugin://single-loader/dist/mf-manifest.json?v=1",
 		);
 
 		const definition = await loadPluginDefinition(plugin);
@@ -87,7 +116,7 @@ describe("loadPluginDefinition", () => {
 		const first = installedPlugin(
 			"reload-once",
 			"reload_once",
-			"tengen-plugin://reload-once/dist/mf-manifest.json?v=1",
+			"pi-square-plugin://reload-once/dist/mf-manifest.json?v=1",
 		);
 
 		await loadPluginDefinition(first);
@@ -97,7 +126,7 @@ describe("loadPluginDefinition", () => {
 		const next = installedPlugin(
 			"reload-once",
 			"reload_once",
-			"tengen-plugin://reload-once/dist/mf-manifest.json?v=2",
+			"pi-square-plugin://reload-once/dist/mf-manifest.json?v=2",
 		);
 		await loadPluginDefinition(next);
 

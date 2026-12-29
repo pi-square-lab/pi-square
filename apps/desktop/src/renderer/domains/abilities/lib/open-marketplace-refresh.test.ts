@@ -24,7 +24,7 @@ function archive(includeX: boolean): Response {
 	];
 	const zip = new AdmZip();
 	zip.addFile(
-		"market/.tengen/marketplace.json",
+		"market/.pi-square/marketplace.json",
 		Buffer.from(
 			JSON.stringify({
 				schemaVersion: 1,
@@ -53,11 +53,11 @@ function archive(includeX: boolean): Response {
 }
 
 beforeEach(() => {
-	vi.stubEnv("TENGEN_CLOUD_ENABLED", "true");
-	vi.stubEnv("TENGEN_BUILD_ENV", "development");
-	vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", repository);
-	vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REF", "main");
-	vi.stubEnv("TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
+	vi.stubEnv("PI_SQUARE_CLOUD_ENABLED", "true");
+	vi.stubEnv("PI_SQUARE_BUILD_ENV", "development");
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", repository);
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", "main");
+	vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
 });
 
 afterEach(async () => {
@@ -67,7 +67,7 @@ afterEach(async () => {
 
 describe("Desktop GitHub marketplace refresh", () => {
 	it("loads GitHub sources into an empty cloud catalog and shows newly published MCP cards after refresh", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-marketplace-refresh-test-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-marketplace-refresh-test-"));
 		roots.push(root);
 		const filePath = join(root, "sources.json");
 		await writeFile(filePath, JSON.stringify({ version: 1, sources: [] }));
@@ -122,7 +122,7 @@ describe("Desktop GitHub marketplace refresh", () => {
 
 		offline = true;
 		const fallback = await manager.refresh();
-		expect(fallback.failedSourceIds).toEqual(["tengen-official"]);
+		expect(fallback.failedSourceIds).toEqual(["pi-square-official"]);
 		expect(fallback.abilities.map((ability) => ability.slug)).toEqual(["existing-mcp", "x-api-mcp"]);
 	});
 });

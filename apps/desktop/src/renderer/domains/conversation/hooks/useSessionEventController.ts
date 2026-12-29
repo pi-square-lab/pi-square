@@ -1,6 +1,6 @@
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { activeSessionStreamingAtom, retryProgressAtom } from "@shared/store/atoms";
 import { setTurnStopAtom, turnStopsAtom } from "@shared/store/message-queue-atoms";
-import type { SessionEvent } from "@tengen/runtime-core";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
 import { getChatStreamOwner } from "../services/chat-service";

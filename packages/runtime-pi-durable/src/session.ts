@@ -19,9 +19,9 @@ import {
 	type RuntimeTurnPrompt,
 	type RuntimeTurnPromptOutcome,
 	runtimeError,
-} from "@tengen/runtime-core";
-import { sessionBusyError } from "@tengen/runtime-core/failures";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import { sessionBusyError } from "@pi-square/runtime-core/failures";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { admit, controls, inspectInbox, orderItems, owner, policy, prepare, prepareInternal } from "./admission.js";
 import { installChildren } from "./children/index.js";
 import { Compaction, SummaryDeclined } from "./compaction.js";

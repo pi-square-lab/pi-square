@@ -2,10 +2,10 @@ import { basename } from "node:path";
 import type { BrowserWindow } from "electron";
 
 import type { UpdaterState } from "../preload/api-types/updater.js";
-import type { UpdaterMode } from "./updater-build-config.js";
+import { resolveUpdaterMode, type UpdaterMode } from "./updater-build-config.js";
 import type { UpdateEngine, UpdateEngineDownload, UpdateEngineInfo } from "./updater-engine.js";
 
-const EVENT_CHANNEL = "tengen:updater:state";
+const EVENT_CHANNEL = "pi-square:updater:state";
 const DEFAULT_AUTO_DOWNLOAD_DELAY_MS = 20_000;
 const DEFAULT_AUTO_DOWNLOAD_RETRY_DELAYS_MS = [30_000, 120_000, 600_000];
 const DEFAULT_DOWNLOAD_STALL_TIMEOUT_MS = 120_000;
@@ -30,13 +30,8 @@ export interface UpdateModeInput {
 	hasUpdateSource: boolean;
 }
 
-/**
- * 没有更新源的安装包（0.6.42 之前的 Windows MSI/ZIP 就是这样）每次检查都会因读不到
- * app-update.yml 而失败，按「通过原安装渠道更新」处理：不再反复检查，也不把它报成网络问题。
- */
-export function resolveUpdateMode({ isPackaged, updaterActive, hasUpdateSource }: UpdateModeInput): UpdateMode {
-	if (!isPackaged) return "development";
-	return updaterActive && hasUpdateSource ? "in-app" : "external";
+export function resolveUpdateMode(input: UpdateModeInput): UpdateMode {
+	return resolveUpdaterMode(input);
 }
 
 const NETWORK_ERROR_CODES = new Set([

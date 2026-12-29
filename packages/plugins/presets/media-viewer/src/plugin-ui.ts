@@ -1,4 +1,4 @@
-import type { PluginRegisterShortcutScope } from "@tengen-agent/plugin-sdk";
+import type { PluginRegisterShortcutScope } from "@pi-square-lab/plugin-sdk";
 
 /**
  * Captured in activate for React components (same pattern as notify).

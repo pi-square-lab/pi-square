@@ -1,4 +1,4 @@
-import { ConversationOwnershipConflictError } from "@tengen/runtime-storage";
+import { ConversationOwnershipConflictError } from "@pi-square/runtime-storage";
 import { describe, expect, it } from "vitest";
 import { mapCodingAgentRuntimeSessionCreationError } from "../../src/composition/runtime-host-retry.js";
 

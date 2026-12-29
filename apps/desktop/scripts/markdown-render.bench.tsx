@@ -1,7 +1,7 @@
 import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown";
-import type { MarkdownDefinition } from "@tengen-agent/theme-ui/markdown";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown";
+import type { MarkdownDefinition } from "@pi-square-lab/theme-ui/markdown";
 
 const fixtures = {
 	prose: "A paragraph with **emphasis**, `inline code`, and enough words to represent a long answer.\n\n".repeat(350),

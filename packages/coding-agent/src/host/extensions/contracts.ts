@@ -2,7 +2,7 @@ import type {
 	RuntimeActiveSessionTransition,
 	RuntimeHostSession,
 	RuntimePreparedSessionBinding,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type {
 	ExtensionCommandContextActions,
 	ExtensionError,

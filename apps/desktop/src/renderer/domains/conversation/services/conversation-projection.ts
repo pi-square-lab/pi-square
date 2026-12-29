@@ -1,3 +1,6 @@
+import type { AssistantMessage } from "@pi-square/ai";
+import type { ConversationToolExecutionEvent } from "@pi-square/runtime-core/conversation";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import type { DesktopTeamToolExecutionEvent } from "@preload/api-types/team-conversation-display";
 import {
 	type ConversationMessageEventState,
@@ -5,9 +8,6 @@ import {
 	projectAssistantMessageBlocks,
 } from "@shared/conversation";
 import type { ChatConversationItem } from "@shared/store/atoms";
-import type { AssistantMessage } from "@tengen/ai";
-import type { ConversationToolExecutionEvent } from "@tengen/runtime-core/conversation";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
 import { withToolCallEnded, withToolCallPhase, withToolCallStarted, withToolCallUpdated } from "./chat-service";
 
 export interface ConversationToolExecutionProjection {

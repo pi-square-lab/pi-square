@@ -31,7 +31,7 @@ for (const [name, version] of Object.entries(versionMap).sort()) {
 }
 
 // Verify all versions are the same (lockstep)
-const versions = new Set(Object.entries(versionMap).filter(([name]) => !name.startsWith("@tengen-agent/")).map(([, version]) => version));
+const versions = new Set(Object.entries(versionMap).filter(([name]) => !name.startsWith("@pi-square-lab/")).map(([, version]) => version));
 if (versions.size > 1) {
 	console.error('\n❌ ERROR: Internal package versions differ!');
 	console.error('Expected lockstep versioning. Run one of:');

@@ -1,12 +1,12 @@
-import { StageDialogContent } from "@tengen-agent/theme-ui/shared";
-import { cn } from "@tengen-agent/ui/utils";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/shared";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Dialog } from "radix-ui";
 import { classifyPluginIcon } from "@shared/lib/plugin-icon";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { splitAddressTail } from "./plugin-install-identity";
 
-/** Where a package comes from: `url`/`remote` is a download, `system` ships with Tengen. */
+/** Where a package comes from: `url`/`remote` is a download, `system` ships with pi-square. */
 export const PLUGIN_SOURCE_ICONS = {
 	url: "icon-[solar--link-minimalistic-linear]",
 	remote: "icon-[solar--link-minimalistic-linear]",

@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { McpAppExecutionHost } from "../apps/index.js";
 import { isMcpAppToolVisibleToModel } from "../protocol/index.js";
 import type { McpRuntimeToolBinding, McpRuntimeToolSource, McpRuntimeToolView } from "../runtime-tool-synchronizer.js";

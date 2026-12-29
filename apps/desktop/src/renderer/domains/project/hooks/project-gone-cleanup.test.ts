@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { type ProjectGoneRouteContext, resolveProjectGoneCleanup } from "./project-gone-cleanup";
 
-const PROJECT = "/Users/me/.tengen/workspace/A";
-const DEFAULT_CONVERSATION = "/Users/me/.tengen/conversation";
+const PROJECT = "/Users/me/.pi-square/workspace/A";
+const DEFAULT_CONVERSATION = "/Users/me/.pi-square/conversation";
 
 function context(overrides: Partial<ProjectGoneRouteContext> = {}): ProjectGoneRouteContext {
 	return {
@@ -69,7 +69,7 @@ describe("resolveProjectGoneCleanup", () => {
 		const result = resolveProjectGoneCleanup(
 			PROJECT,
 			[],
-			context({ currentPath: "/new-session/x", routeCwd: "/Users/me/.tengen/workspace/B" }),
+			context({ currentPath: "/new-session/x", routeCwd: "/Users/me/.pi-square/workspace/B" }),
 		);
 
 		expect(result).toEqual({ clearActiveSession: false, navigation: { kind: "stay" } });
@@ -79,7 +79,7 @@ describe("resolveProjectGoneCleanup", () => {
 		const result = resolveProjectGoneCleanup(
 			PROJECT,
 			[],
-			context({ currentPath: "/", activeSessionCwd: "/Users/me/.tengen/workspace/B" }),
+			context({ currentPath: "/", activeSessionCwd: "/Users/me/.pi-square/workspace/B" }),
 		);
 
 		expect(result).toEqual({ clearActiveSession: false, navigation: { kind: "stay" } });

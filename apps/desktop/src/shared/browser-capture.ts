@@ -1,4 +1,4 @@
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { z } from "zod";
 
 export const BROWSER_CAPTURE_CONTEXT = "browser_capture_context";

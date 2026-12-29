@@ -1,22 +1,21 @@
-import { channel } from "node:diagnostics_channel";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import fs, { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
+import { type ConversationDocument, createEmptyConversationDocument } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { FileConversationRepository } from "../src/conversation/index.js";
 import {
 	createDurableLoopback,
 	createDurablePeer,
-	createMixedSessionDirectory,
+	createDurableSessionDirectory,
 	type DurableCatalogRow,
+	type DurableDirectoryOptions,
 	IncompleteSessionOwnershipError,
-	type MixedDirectoryOptions,
 } from "../src/durable.js";
 import { remotePorts } from "../src/durable-session/control.js";
-import { nodeRuntimeQueueSidecarStore } from "../src/host/runtime-host-services.js";
 
 async function setup() {
-	const directory = await mkdtemp(join(import.meta.dirname, ".mixed-"));
+	const directory = await mkdtemp(join(import.meta.dirname, ".directoryHost-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	const cwd = directory;
 	const repo = new FileConversationRepository({ rootDir: directory });
@@ -48,13 +47,6 @@ async function setup() {
 	const options = {
 		cwd,
 		directory,
-		newSessions: "durable" as const,
-		kernel: {
-			async createAssembly() {
-				calls.push("kernel");
-				throw new Error("old unavailable");
-			},
-		},
 		durable: {
 			async createAssembly() {
 				calls.push("durable");
@@ -71,7 +63,7 @@ async function setup() {
 			throw new Error("Never read an active family offline");
 		},
 	};
-	const mixed = createMixedSessionDirectory(options);
+	const directoryHost = createDurableSessionDirectory(options);
 	const request = {
 		sessionId: "native",
 		cwd,
@@ -79,17 +71,16 @@ async function setup() {
 		sessionPath: path,
 		getSessionId: () => undefined,
 	};
-	return { mixed, options, cwd, directory, row, rows, path, request, calls };
+	return { directoryHost, options, cwd, directory, row, rows, path, request, calls };
 }
 
 it("同一目录受信选择仅用于新建；按原身份重开不触发选择或正文预览", async () => {
 	const { options, row, path, request, calls } = await setup();
 	const chosen: string[] = [];
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
-		newSessions: (id) => {
+		requireCreation(id) {
 			chosen.push(id);
-			return id === "special" ? "durable" : "kernel";
 		},
 		listDurable: async (_, query) => {
 			expect(query.ownershipOnly).toBe(true);
@@ -97,15 +88,15 @@ it("同一目录受信选择仅用于新建；按原身份重开不触发选择�
 		},
 	});
 	for (const sessionId of ["special", "other"])
-		await expect(mixed.backend.createAssembly({ ...request, sessionId, sessionPath: undefined })).rejects.toThrow(
-			"unavailable",
-		);
-	expect(await mixed.resolveDurable(row.path)).toEqual(row);
-	expect(await mixed.resolveDurable(path)).toBeUndefined();
-	await expect(mixed.backend.createAssembly({ ...request, sessionPath: row.path, sessionId: row.id })).rejects.toThrow(
-		"new unavailable",
-	);
-	expect(calls).toEqual(["durable", "kernel", "durable"]);
+		await expect(
+			directoryHost.backend.createAssembly({ ...request, sessionId, sessionPath: undefined }),
+		).rejects.toThrow("unavailable");
+	expect(await directoryHost.resolveDurable(row.path)).toEqual(row);
+	expect(await directoryHost.resolveDurable(path)).toBeUndefined();
+	await expect(
+		directoryHost.backend.createAssembly({ ...request, sessionPath: row.path, sessionId: row.id }),
+	).rejects.toThrow("new unavailable");
+	expect(calls).toEqual(["durable", "durable", "durable"]);
 	expect(new Set(chosen)).toEqual(new Set(["special", "other"]));
 });
 
@@ -114,7 +105,7 @@ it.each(["busy", "invalid", "capacity"] as const)(
 	async (reason) => {
 		const { options, row, path, request, calls } = await setup();
 		const problems: string[] = [];
-		const mixed = createMixedSessionDirectory({
+		const directoryHost = createDurableSessionDirectory({
 			...options,
 			onUnavailable: (p) => problems.push(p.reason),
 			listDurable: async (_, query) => {
@@ -122,31 +113,26 @@ it.each(["busy", "invalid", "capacity"] as const)(
 				return [];
 			},
 		});
-		expect((await mixed.catalog.listSessions(request.cwd)).map((r) => r.id)).toEqual(["native"]);
+		expect(await directoryHost.catalog.listSessions(request.cwd)).toEqual([]);
 		expect(problems).toEqual([reason]);
-		expect(await mixed.readHistory(path)).toMatchObject([{ message: { content: "pending" } }]);
-		expect(await mixed.access.resolve(path)).toEqual({
-			readHistory: true,
-			resume: false,
-			rename: false,
-			delete: false,
-		});
-		await expect(mixed.catalog.renameSession(path, "other")).rejects.toThrow("Incomplete");
-		await expect(mixed.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Incomplete");
-		await expect(mixed.resolveDurable(row.path)).rejects.toThrow(IncompleteSessionOwnershipError);
-		await expect(mixed.backend.createAssembly(request)).rejects.toThrow("Incomplete");
+		await expect(directoryHost.readHistory(path)).rejects.toThrow("Unowned");
+		await expect(directoryHost.access.resolve(path)).rejects.toThrow("Unowned");
+		await expect(directoryHost.catalog.renameSession(path, "other")).rejects.toThrow("Incomplete");
+		await expect(directoryHost.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Incomplete");
+		await expect(directoryHost.resolveDurable(row.path)).rejects.toThrow(IncompleteSessionOwnershipError);
+		await expect(directoryHost.backend.createAssembly(request)).rejects.toThrow("Incomplete");
 		await expect(
-			mixed.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: undefined }),
+			directoryHost.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: undefined }),
 		).rejects.toThrow("Incomplete");
 		expect(calls).toEqual([]);
 	},
 );
 
-it("拒绝在 Kernel 规范化后与既有 Durable 行冲突的新建身份", async () => {
+it("拒绝规范化后与既有 Durable 行冲突的新建身份", async () => {
 	const { options, row, request, calls } = await setup();
-	const mixed = createMixedSessionDirectory({ ...options, newSessions: "kernel" });
+	const directoryHost = createDurableSessionDirectory(options);
 	await expect(
-		mixed.backend.createAssembly({ ...request, sessionId: ` ${row.id} `, sessionPath: undefined }),
+		directoryHost.backend.createAssembly({ ...request, sessionId: ` ${row.id} `, sessionPath: undefined }),
 	).rejects.toThrow("Invalid session root or ID");
 	expect(calls).toEqual([]);
 });
@@ -154,21 +140,21 @@ it("拒绝在 Kernel 规范化后与既有 Durable 行冲突的新建身份", as
 it("目录核验期间撤销新建绑定不能退回另一个后端", async () => {
 	const { options, request, calls } = await setup();
 	let enabled = true;
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
-		newSessions: () => (enabled ? "durable" : "kernel"),
+		canAccessDurable: () => enabled,
 		async isDurableFamilyReserved() {
 			enabled = false;
 			return false;
 		},
 	});
 	await expect(
-		mixed.backend.createAssembly({ ...request, sessionId: "other", sessionPath: undefined }),
-	).rejects.toThrow("route changed");
+		directoryHost.backend.createAssembly({ ...request, sessionId: "other", sessionPath: undefined }),
+	).rejects.toThrow("Worker binding unavailable");
 	expect(calls).toEqual([]);
 });
 
-it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", async () => {
+it("并发新建时，两个宿主不能同时发布相同 ID", async () => {
 	const { options, request, calls } = await setup();
 	let entered!: () => void;
 	let finish!: () => void;
@@ -178,7 +164,7 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 	const gate = new Promise<void>((resolve) => {
 		finish = resolve;
 	});
-	const first = createMixedSessionDirectory({
+	const first = createDurableSessionDirectory({
 		...options,
 		durable: {
 			async createAssembly() {
@@ -188,7 +174,7 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 			},
 		},
 	});
-	const second = createMixedSessionDirectory({ ...options, newSessions: "kernel" });
+	const second = createDurableSessionDirectory(options);
 	const input = { ...request, sessionPath: undefined, sessionId: "new" };
 	const opening = first.backend.createAssembly(input);
 	await published;
@@ -202,255 +188,57 @@ it("并发切换新建默认值时，两个宿主不能同时发布相同 ID", a
 	// RPC 失败不能证明另一端未写入；退出后同一身份仍须留给核查，无关身份可继续创建。
 	await expect(second.backend.createAssembly(input)).rejects.toThrow();
 	expect(calls).toEqual([]);
-	await expect(second.backend.createAssembly({ ...input, sessionId: "different" })).rejects.toThrow("old unavailable");
-	expect(calls).toEqual(["kernel"]);
+	await expect(second.backend.createAssembly({ ...input, sessionId: "different" })).rejects.toThrow("new unavailable");
+	expect(calls).toEqual(["durable"]);
 });
 
-it("混合目录按实际文件和分支报告版本快照，重复列表不触发导入，归属不明不报零", async () => {
-	const { options, cwd, directory, row, rows, calls, path } = await setup();
-	const versions = [undefined, 1, 2, 3, 99];
-	const sources = versions.map((version, i) => ({
-		path: join(directory, `private-${i}.jsonl`),
-		text: JSON.stringify({ type: "session", version, id: `private-${i}`, timestamp: new Date(1).toISOString(), cwd }),
-	}));
-	for (const source of sources) await writeFile(source.path, source.text);
-	rows.push({ ...row, id: "branch", path: join(directory, "private.branch"), bound: false });
-	let busy = false;
-	const mixed = createMixedSessionDirectory({
-		...options,
-		onUnavailable: () => {},
-		async listDurable(_, query) {
-			if (!busy) return rows;
-			query.onUnavailable?.({ familyPath: row.familyPath, reason: "busy" });
-			return [];
-		},
-	});
-	const audit = channel("tengen.runtime-node.durable");
-	const events: unknown[] = [];
-	const listener = (record: unknown) => events.push(record);
-	audit.subscribe(listener);
-	onTestFinished(() => {
-		audit.unsubscribe(listener);
-	});
-	const expected = {
-		version: 1,
-		event: "directory_inventory",
-		complete: true,
-		native: 1,
-		legacyV1: 2,
-		legacyV2: 1,
-		legacyV3: 1,
-		legacyOther: 1,
-		durableRoots: 1,
-		durableBranches: 1,
-	};
-	const before = await mixed.catalog.listSessions(cwd);
-	expect(before).toHaveLength(8);
-	expect(await mixed.catalog.listSessions(cwd)).toEqual(before);
-	expect((await mixed.inspectAccess(path)).originalWritable).toBe(true);
-	expect((await mixed.inspectAccess(row.path)).originalWritable).toBe(false);
-	for (const [i, source] of sources.entries()) {
-		const { access, originalWritable } = await mixed.inspectAccess(source.path);
-		expect(originalWritable).toBe(versions[i] !== 99);
-		expect(access).toEqual({ readHistory: true, resume: false, rename: false, delete: false });
-	}
-	expect(events).toEqual([expected, expected]);
-	busy = true;
-	expect(await mixed.catalog.listSessions(cwd)).toHaveLength(6);
-	expect((await mixed.inspectAccess(sources[0].path)).originalWritable).toBe(false);
-	busy = false;
-	rows.push({ ...row, id: "native" });
-	await expect(mixed.catalog.listSessions(cwd)).rejects.toThrow("Conflicting session ownership");
-	const unknown = { version: 1, event: "directory_inventory", complete: false };
-	expect(events).toEqual([expected, expected, unknown, unknown]);
-	for (const source of sources) expect(await readFile(source.path, "utf8")).toBe(source.text);
-	expect(calls).toEqual([]);
-});
-
-it("查权、回看和装配失败不算旧执行器使用；无法表示的旧源只报告分类", async () => {
-	const { mixed, directory, cwd, path, request } = await setup();
-	const sourcePath = join(directory, "unrepresentable.jsonl");
-	const timestamp = new Date(1).toISOString();
-	const source = [
-		{ type: "session", version: 3, id: "private-source", timestamp, cwd },
-		{ type: "future_entry", id: "unknown", parentId: null, timestamp, payload: "private-body" },
-	]
-		.map((row) => JSON.stringify(row))
-		.join("\n");
-	await writeFile(sourcePath, source);
-	const audit = channel("tengen.runtime-node.durable");
-	const events: unknown[] = [];
-	const listener = (record: unknown) => events.push(record);
-	audit.subscribe(listener);
-	onTestFinished(() => {
-		audit.unsubscribe(listener);
-	});
-	expect(await mixed.access.resolve(sourcePath)).toMatchObject({ readHistory: true });
-	expect(await mixed.readHistory(path)).toMatchObject([{ message: { content: "pending" } }]);
-	await expect(mixed.backend.createAssembly(request)).rejects.toThrow("old unavailable");
-	expect(events).toEqual([]);
-	await expect(
-		mixed.migrateLegacy({
-			sourcePath,
-			targetRootDir: directory,
-			targetSessionId: "target",
-			entryNormalizer: (entry) => entry,
-		}),
-	).rejects.toMatchObject({ analysis: { status: "not-representable" } });
-	expect(events).toEqual([{ version: 1, event: "legacy_import", result: "incompatible" }]);
-	expect(await readFile(sourcePath, "utf8")).toBe(source);
-});
-
-it("历史导入与新建争用同一身份，未发布时拒绝另一宿主，发布后只复用原目标", async () => {
-	const { options, mixed, directory, cwd, request, calls, row } = await setup();
-	const sourcePath = join(directory, "source.jsonl");
-	const source = JSON.stringify({
-		type: "session",
-		version: 3,
-		id: "original",
-		timestamp: new Date(1).toISOString(),
-		cwd,
-	});
-	await writeFile(sourcePath, source);
-	const input = {
-		sourcePath,
-		targetRootDir: directory,
-		targetSessionId: "imported",
-		reuseIdenticalTarget: true,
-		entryNormalizer: (entry: Readonly<Record<string, unknown>>) => entry,
-	};
-	const gate = latch();
-	const other = createMixedSessionDirectory({
-		...options,
-		async isDurableFamilyReserved() {
-			await gate.wait();
-			return false;
-		},
-	});
-	const publish = other.migrateLegacy(input);
-	await Promise.race([gate.entered, publish]);
-	const create = () =>
-		mixed.backend.createAssembly({ ...request, sessionId: input.targetSessionId, sessionPath: undefined });
+it("即使旧记录同名且更晚，列举、直读、续问、删除、改名均不探测 JSONL 或队列", async () => {
+	const { cwd, row, directoryHost, path, request, calls } = await setup();
+	const old = join(cwd, "latest.jsonl");
+	await writeFile(
+		old,
+		`${JSON.stringify({ type: "session", version: 3, id: row.id, cwd, timestamp: new Date().toISOString() })}\n`,
+	);
+	const files = [old, path, `${old}.queue`];
+	await writeFile(files[2], "pending");
+	const read = vi.spyOn(fs, "readFile");
+	const open = vi.spyOn(fs, "open");
+	const scan = vi.spyOn(fs, "readdir");
+	const stat = vi.spyOn(fs, "lstat");
+	syncBuiltinESMExports();
 	try {
-		await expect(create()).rejects.toMatchObject({ code: "EEXIST" });
-		await expect(mixed.migrateLegacy(input)).rejects.toMatchObject({ code: "EEXIST" });
+		expect(await directoryHost.catalog.listSessions(cwd)).toEqual([row]);
+		for (const source of files) {
+			expect(await directoryHost.catalog.ownsSession(source)).toBe(false);
+			await expect(directoryHost.readHistory(source)).rejects.toThrow("Unowned");
+			await expect(directoryHost.backend.createAssembly({ ...request, sessionPath: source })).rejects.toThrow(
+				"Unowned",
+			);
+			await expect(directoryHost.catalog.deleteSessionArtifacts(source)).rejects.toThrow();
+			await expect(directoryHost.catalog.renameSession(source, "x")).rejects.toThrow();
+		}
+		expect(calls).toEqual([]);
+		expect(scan.mock.calls.filter(([p]) => p === cwd)).toEqual([]);
+		for (const spy of [read, open, stat])
+			expect(spy.mock.calls.filter(([p]) => files.includes(String(p)))).toEqual([]);
 	} finally {
-		gate.release();
+		vi.restoreAllMocks();
+		syncBuiltinESMExports();
 	}
-	const { targetPath } = await publish;
-	await expect(create()).rejects.toThrow("identity unavailable");
-	expect(await mixed.migrateLegacy(input)).toMatchObject({ created: false, targetPath });
-	await expect(mixed.migrateLegacy({ ...input, targetSessionId: " imported " })).rejects.toThrow(
-		"Invalid session root or ID",
-	);
-	for (const targetSessionId of ["original", row.id])
-		await expect(mixed.migrateLegacy({ ...input, targetSessionId })).rejects.toThrow("identity unavailable");
-	await expect(mixed.migrateLegacy({ ...input, sourcePath: targetPath })).rejects.toThrow("Invalid legacy source");
-	const pending = createMixedSessionDirectory({ ...options, isDurableFamilyReserved: async () => true });
-	await expect(pending.migrateLegacy({ ...input, targetSessionId: "pending" })).rejects.toThrow(
-		"identity unavailable",
-	);
-	expect((await mixed.catalog.listSessions(cwd)).map((item) => item.id).sort()).toEqual([
-		"imported",
-		"native",
-		"original",
-		"pi",
-	]);
-	expect(await readFile(sourcePath, "utf8")).toBe(source);
-	expect(calls).toEqual([]);
+	expect(await readFile(files[2], "utf8")).toBe("pending");
 });
 
-it.each([true, false])("中断 JSONL 和队列原样读取；暂停=%s，不按新默认值重试", async (paused) => {
-	const { mixed, cwd, path, request, calls } = await setup();
-	const queue = {
-		paused,
-		entries: paused
-			? [{ id: "a", attachments: [{ kind: "file", path: "a" }] }, { kind: "context_compaction" }, { id: "b" }]
-			: [],
-	};
-	await nodeRuntimeQueueSidecarStore.write(path, queue);
-	const before = await readFile(path);
-	expect(await mixed.catalog.listProjects()).toEqual([{ cwd, sessionCount: 2 }]);
-	expect(await mixed.readHistory(path)).toMatchObject([{ message: { role: "user", content: "pending" } }]);
-	await expect(mixed.backend.createAssembly(request)).rejects.toThrow("old unavailable");
-	expect(calls).toEqual(["kernel"]);
-	expect(await readFile(path)).toEqual(before);
-	expect(await nodeRuntimeQueueSidecarStore.read(path)).toEqual(queue);
-	await mixed.catalog.renameSession(path, "renamed");
-	expect(await mixed.catalog.listSessions(cwd)).toContainEqual(expect.objectContaining({ path, name: "renamed" }));
-});
-
-it.each([1, 2, 3])("旧版 v%s 便携路径只认当前项目，不能用其他项目的历史续写", async (version) => {
-	const { mixed, directory, cwd, calls } = await setup();
-	vi.stubEnv("TENGEN_HOME", directory);
-	onTestFinished(() => {
-		vi.unstubAllEnvs();
-	});
-	const path = join(directory, "legacy.jsonl");
-	const source = (project: string) =>
-		`${JSON.stringify({ type: "session", version, id: "old", timestamp: new Date(1).toISOString(), cwd: project })}\n`;
-	await writeFile(path, source("$TENGEN_HOME"));
-	expect(await mixed.catalog.listSessions(cwd)).toContainEqual(expect.objectContaining({ id: "old", path, cwd }));
-	await writeFile(path, source("$TENGEN_HOME/other"));
-	await expect(
-		mixed.migrateLegacy({
-			sourcePath: path,
-			targetRootDir: directory,
-			targetSessionId: "imported",
-			entryNormalizer: (entry) => entry,
-		}),
-	).rejects.toThrow("Conflicting session ownership");
-	expect(await readFile(path, "utf8")).toBe(source("$TENGEN_HOME/other"));
-	expect(calls).toEqual([]);
-});
-
-it("旧版嵌套分支保留活动叶，不可重命名、写入或删除", async () => {
-	const { mixed, request, directory, cwd, calls } = await setup();
-	const path = join(directory, "legacy.jsonl");
-	const timestamp = "2026-01-01T00:00:00.000Z";
-	const lines = [
-		{ type: "session", version: 3, id: "legacy", timestamp, cwd },
-		...[
-			["root", null],
-			["first", "root"],
-			["nested", "first"],
-			["other", "root"],
-			["leaf", "first"],
-		].map(([id, parentId]) => ({
-			type: "message",
-			id,
-			parentId,
-			timestamp,
-			message: { role: "user", content: id, timestamp: 1 },
-		})),
-	]
-		.map((value) => JSON.stringify(value))
-		.join("\n");
-	await writeFile(path, lines);
-	expect((await mixed.readHistory(path)).map((row) => (row.type === "message" ? row.entryId : null))).toEqual([
-		"root",
-		"first",
-		"leaf",
-	]);
-	expect(await mixed.access.resolve(path)).toEqual({ readHistory: true, rename: false, resume: false, delete: false });
-	await expect(mixed.catalog.renameSession(path, "changed")).rejects.toThrow();
-	await expect(mixed.catalog.deleteSessionArtifacts(path)).rejects.toThrow();
-	await expect(mixed.backend.createAssembly({ ...request, sessionPath: path, sessionId: "legacy" })).rejects.toThrow();
-	expect(calls).toEqual([]);
-	expect(await readFile(path, "utf8")).toBe(lines);
-});
-
-it("混合目录拒绝未知路径、同 ID、损坏、跨项目和不匹配身份；无后端被试写", async () => {
-	const { mixed, cwd, path, request, calls, rows, row } = await setup();
+it("单后端目录拒绝未知路径、同 ID、损坏、跨项目和不匹配身份；无后端被试写", async () => {
+	const { directoryHost, cwd, path, request, calls, rows, row } = await setup();
 	for (const sessionPath of ["", join(cwd, "unowned"), row.path])
-		await expect(mixed.backend.createAssembly({ ...request, sessionPath })).rejects.toThrow();
-	await expect(mixed.catalog.listSessions(cwd, join(cwd, ".."))).rejects.toThrow();
+		await expect(directoryHost.backend.createAssembly({ ...request, sessionPath })).rejects.toThrow();
+	await expect(directoryHost.catalog.listSessions(cwd, join(cwd, ".."))).rejects.toThrow();
 	rows.push({ ...row, id: "native" });
-	await expect(mixed.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Conflicting");
-	await expect(mixed.backend.createAssembly(request)).rejects.toThrow("Conflicting");
+	await expect(directoryHost.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Conflicting");
+	await expect(directoryHost.backend.createAssembly(request)).rejects.toThrow("Conflicting");
 	rows.pop();
 	await writeFile(path, "{broken");
-	await expect(mixed.catalog.renameSession(path, "changed")).rejects.toThrow();
+	await expect(directoryHost.catalog.renameSession(path, "changed")).rejects.toThrow();
 	expect(await readFile(path, "utf8")).toBe("{broken");
 	expect(calls).toEqual([]);
 });
@@ -530,7 +318,7 @@ async function setupWorker(mode = "root", history?: Pick<ConversationDocument, "
 		control.close();
 	});
 	await control.connect();
-	const group: MixedDirectoryOptions = {
+	const group: DurableDirectoryOptions = {
 		...options,
 		durable: ports.backend,
 		activeFamilies: () => {
@@ -543,33 +331,29 @@ async function setupWorker(mode = "root", history?: Pick<ConversationDocument, "
 			return [row, branch];
 		},
 	};
-	const mixed = createMixedSessionDirectory(group);
-	const reopen = () => mixed.backend.createAssembly({ ...request, sessionId: target.id, sessionPath: target.path });
-	return { group, mixed, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock };
+	const directoryHost = createDurableSessionDirectory(group);
+	const reopen = () =>
+		directoryHost.backend.createAssembly({ ...request, sessionId: target.id, sessionPath: target.path });
+	return { group, directoryHost, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock };
 }
 
 it.each(["root", "branch", "disconnect"])("重开 %s 持锁至 Worker 首帧前，同组目录不争锁也不授权写入", async (mode) => {
-	const { group, mixed, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock } =
+	const { group, directoryHost, row, request, path, cwd, calls, target, worker, firstView, reopen, releaseLock } =
 		await setupWorker(mode);
-	const other = createMixedSessionDirectory({ ...group });
+	const other = createDurableSessionDirectory({ ...group });
 	const opening = reopen();
 	await Promise.race([firstView.entered, opening]);
 	try {
-		expect((await other.catalog.listSessions(cwd)).map((r) => r.id)).toEqual(["native"]);
+		expect(await other.catalog.listSessions(cwd)).toEqual([]);
 		const busy: unknown[] = [];
-		const reporting = createMixedSessionDirectory({ ...group, onUnavailable: (issue) => busy.push(issue) });
+		const reporting = createDurableSessionDirectory({ ...group, onUnavailable: (issue) => busy.push(issue) });
 		expect(await reporting.isOwnershipComplete()).toBe(false);
 		expect(busy).toEqual([{ familyPath: row.familyPath, reason: "busy" }]);
-		expect(await mixed.access.resolve(path)).toMatchObject({
-			readHistory: true,
-			resume: false,
-			rename: false,
-			delete: false,
-		});
+		await expect(directoryHost.access.resolve(path)).rejects.toThrow("Incomplete");
 		await expect(other.backend.createAssembly(request)).rejects.toThrow("Incomplete");
 		await expect(other.catalog.ownsSession(target.path)).rejects.toThrow("Incomplete");
-		await expect(mixed.resolveDurable(target.path, { readOnly: true })).rejects.toThrow("Incomplete");
-		const independent = createMixedSessionDirectory({ ...group, activeFamilies: () => [] });
+		await expect(directoryHost.resolveDurable(target.path, { readOnly: true })).rejects.toThrow("Incomplete");
+		const independent = createDurableSessionDirectory({ ...group, activeFamilies: () => [] });
 		await expect(independent.catalog.listSessions(cwd)).rejects.toThrow("already has a writer");
 		expect(calls).toEqual([]);
 	} finally {
@@ -579,7 +363,7 @@ it.each(["root", "branch", "disconnect"])("重开 %s 持锁至 Worker 首帧前�
 	}
 	if (mode === "disconnect") {
 		await expect(opening).rejects.toThrow();
-		await expect(mixed.catalog.listSessions(cwd)).rejects.toThrow("already has a writer");
+		await expect(directoryHost.catalog.listSessions(cwd)).rejects.toThrow("already has a writer");
 		releaseLock();
 	} else {
 		const assembly = await opening;
@@ -593,7 +377,7 @@ it.each(["root", "branch", "disconnect"])("重开 %s 持锁至 Worker 首帧前�
 it.each([false, true])("旧的同轮查权不能跨越同组重开，首帧已到=%s", async (finished) => {
 	const { group, row, path, cwd, reopen, firstView } = await setupWorker();
 	const listing = latch();
-	const other = createMixedSessionDirectory({
+	const other = createDurableSessionDirectory({
 		...group,
 		async listDurable(dir, query) {
 			const rows = await group.listDurable(dir, query);
@@ -606,7 +390,7 @@ it.each([false, true])("旧的同轮查权不能跨越同组重开，首帧已�
 	const opening = reopen();
 	await Promise.race([firstView.entered, opening]);
 	try {
-		const access = other.access.resolve(path);
+		const access = expect(other.access.resolve(path)).rejects.toThrow("Incomplete");
 		const projects = other.catalog.listProjects();
 		const unknown = join(cwd, "unknown");
 		const checks = Promise.allSettled([
@@ -619,9 +403,9 @@ it.each([false, true])("旧的同轮查权不能跨越同组重开，首帧已�
 			await opening;
 		}
 		listing.release();
-		expect(await access).toEqual({ readHistory: true, resume: false, rename: false, delete: false });
+		await access;
 		expect(await complete).toBe(false);
-		expect(await projects).toEqual([{ cwd, sessionCount: 1 }]);
+		expect(await projects).toEqual([]);
 		for (const result of await checks)
 			expect(result).toMatchObject({
 				status: "rejected",
@@ -639,9 +423,13 @@ it.each(["resume", "resolve", "rename", "delete", "reserve"] as const)("同组�
 	const { group, row, path, request, calls, reopen, firstView } = await setupWorker();
 	const gate = latch();
 	const before = await readFile(path);
-	const other = createMixedSessionDirectory({
+	const other = createDurableSessionDirectory({
 		...group,
-		newSessions: "kernel",
+		durable: {
+			async createAssembly() {
+				throw new Error("new unavailable");
+			},
+		},
 		async listDurable(dir, query) {
 			const rows = await group.listDurable(dir, query);
 			if (action !== "reserve") await gate.wait();
@@ -673,12 +461,12 @@ it.each(["resume", "resolve", "rename", "delete", "reserve"] as const)("同组�
 		firstView.release();
 		await (await opening).lifecycle.dispose();
 	}
-	if (action === "reserve") await expect(actions.reserve()).rejects.toThrow("old unavailable");
+	if (action === "reserve") await expect(actions.reserve()).rejects.toThrow("new unavailable");
 });
 
 it("未通过持久化绑定核验的离线行只能识别归属，不能取得预览、正文或恢复权限", async () => {
 	const { options, row, request, cwd, calls } = await setup();
-	const directory = createMixedSessionDirectory({
+	const directory = createDurableSessionDirectory({
 		...options,
 		canAccessDurable: () => true,
 		listDurable: async () => [{ ...row, bound: false, name: "private", lastMessagePreview: "private" }],
@@ -710,7 +498,7 @@ it("已交锁的族仍受宿主授权约束，离线归属不等于正文和恢�
 	let enabled = true;
 	let reads = 0;
 	const gate = latch();
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...group,
 		canAccessDurable: (id) => id !== row.id || enabled,
 		async listDurable(dir, query) {
@@ -724,29 +512,29 @@ it("已交锁的族仍受宿主授权约束，离线归属不等于正文和恢�
 		},
 	});
 	enabled = false;
-	expect(await mixed.access.resolve(row.path)).toMatchObject({ readHistory: false, resume: false });
+	expect(await directoryHost.access.resolve(row.path)).toMatchObject({ readHistory: false, resume: false });
 	await session.lifecycle.dispose();
 	enabled = true;
-	const access = mixed.access.resolve(row.path);
+	const access = directoryHost.access.resolve(row.path);
 	await Promise.race([access, gate.entered]);
 	enabled = false;
 	gate.release();
 	expect(await access).toEqual({ readHistory: false, resume: false, rename: false, delete: false });
-	expect(await mixed.catalog.ownsSession(row.path)).toBe(true);
-	const identity = await mixed.resolveDurable(row.path, { readOnly: true });
+	expect(await directoryHost.catalog.ownsSession(row.path)).toBe(true);
+	const identity = await directoryHost.resolveDurable(row.path, { readOnly: true });
 	expect(identity).toMatchObject({ id: row.id, path: row.path, familyId: row.id, firstMessage: "" });
 	expect(identity).not.toHaveProperty("name");
 	expect(identity).not.toHaveProperty("lastMessagePreview");
-	expect((await mixed.catalog.listSessions(cwd)).find((item) => item.path === row.path)).toEqual(identity);
-	await expect(mixed.resolveDurable(row.path)).rejects.toThrow();
-	await expect(mixed.readHistory(row.path)).rejects.toThrow();
-	await expect(mixed.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: row.path })).rejects.toThrow(
-		"unavailable",
-	);
+	expect((await directoryHost.catalog.listSessions(cwd)).find((item) => item.path === row.path)).toEqual(identity);
+	await expect(directoryHost.resolveDurable(row.path)).rejects.toThrow();
+	await expect(directoryHost.readHistory(row.path)).rejects.toThrow();
+	await expect(
+		directoryHost.backend.createAssembly({ ...request, sessionId: row.id, sessionPath: row.path }),
+	).rejects.toThrow("unavailable");
 	expect(reads).toBe(0);
-	expect(await mixed.access.resolve(path)).toMatchObject({ resume: true, rename: true });
+	await expect(directoryHost.access.resolve(path)).rejects.toThrow("Unowned");
 	enabled = true;
-	expect(await mixed.readHistory(row.path)).toEqual([]);
+	expect(await directoryHost.readHistory(row.path)).toEqual([]);
 	expect(reads).toBe(1);
 });
 
@@ -754,7 +542,7 @@ it("宿主查权只接收已确认的路径，冲突或等待时撤权均不读�
 	const { options, path, row } = await setup();
 	let allowed = true;
 	let conflict = true;
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
 		canAccessDurable: () => allowed,
 		async verifyDurableRead(candidate) {
@@ -763,21 +551,21 @@ it("宿主查权只接收已确认的路径，冲突或等待时撤权均不读�
 			allowed = false;
 		},
 	});
-	expect((await mixed.inspectAccess(path)).durable).toBeUndefined();
-	await expect(mixed.readHistory(`${row.path}.unknown`)).rejects.toThrow("Unowned");
-	await expect(mixed.inspectAccess(row.path)).rejects.toThrow("Conflicting catalog");
-	await expect(mixed.readHistory(row.path)).rejects.toThrow("Conflicting catalog");
+	await expect(directoryHost.inspectAccess(path)).rejects.toThrow("Unowned");
+	await expect(directoryHost.readHistory(`${row.path}.unknown`)).rejects.toThrow("Unowned");
+	await expect(directoryHost.inspectAccess(row.path)).rejects.toThrow("Conflicting catalog");
+	await expect(directoryHost.readHistory(row.path)).rejects.toThrow("Conflicting catalog");
 	conflict = false;
-	const denied = await mixed.inspectAccess(row.path);
+	const denied = await directoryHost.inspectAccess(row.path);
 	expect(denied.access).toEqual({ readHistory: false, resume: false, rename: false, delete: false });
 	expect(denied.durable).toMatchObject({ id: row.id, firstMessage: "" });
-	await expect(mixed.readHistory(row.path)).rejects.toThrow("unavailable");
+	await expect(directoryHost.readHistory(row.path)).rejects.toThrow("unavailable");
 });
 
 it("宿主核对另一目录期间整次重开，拒绝过期权限和正文，后续按新写者读取", async () => {
 	const { group, row, reopen, firstView } = await setupWorker();
 	const gate = latch();
-	const other = createMixedSessionDirectory({ ...group, verifyDurableRead: () => gate.wait() });
+	const other = createDurableSessionDirectory({ ...group, verifyDurableRead: () => gate.wait() });
 	const pending = Promise.allSettled([other.inspectAccess(row.path), other.readHistory(row.path)]);
 	await Promise.race([gate.entered, pending]);
 	firstView.release();
@@ -796,7 +584,7 @@ it("宿主核对另一目录期间整次重开，拒绝过期权限和正文，�
 it("离线尾页在同组重开后迟到，不交付原快照", async () => {
 	const { group, row, reopen, firstView } = await setupWorker();
 	const gate = latch();
-	const other = createMixedSessionDirectory({
+	const other = createDurableSessionDirectory({
 		...group,
 		async readDurable() {
 			await gate.wait();
@@ -819,16 +607,16 @@ it("离线尾页在同组重开后迟到，不交付原快照", async () => {
 it("受管预览只向离线端索取指定尾页并拒绝越界", async () => {
 	const { options, row } = await setup();
 	const requests: (number | undefined)[] = [];
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
 		async readDurable(_row, tail) {
 			requests.push(tail);
 			return [];
 		},
 	});
-	await expect(mixed.readHistory(row.path, { tail: 40 })).resolves.toEqual([]);
+	await expect(directoryHost.readHistory(row.path, { tail: 40 })).resolves.toEqual([]);
 	expect(requests).toEqual([40]);
-	for (const tail of [0, -1, 129, 1.1]) await expect(mixed.readHistory(row.path, { tail })).rejects.toThrow();
+	for (const tail of [0, -1, 129, 1.1]) await expect(directoryHost.readHistory(row.path, { tail })).rejects.toThrow();
 	expect(requests).toEqual([40]);
 });
 
@@ -836,7 +624,7 @@ it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留"
 	const { options, row, request, calls } = await setup();
 	let allowed = true;
 	const gate = latch();
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
 		canAccessDurable: () => allowed,
 		async readDurable() {
@@ -844,12 +632,13 @@ it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留"
 			return [];
 		},
 	});
-	const read = mixed.readHistory(row.path);
+	const read = directoryHost.readHistory(row.path);
 	await Promise.race([gate.entered, read]);
 	allowed = false;
 	gate.release();
 	await expect(read).rejects.toThrow("unavailable");
-	const create = () => mixed.backend.createAssembly({ ...request, sessionId: "fresh", sessionPath: undefined });
+	const create = () =>
+		directoryHost.backend.createAssembly({ ...request, sessionId: "fresh", sessionPath: undefined });
 	await expect(create()).rejects.toThrow("unavailable");
 	expect(calls).toEqual([]);
 	allowed = true;
@@ -869,11 +658,14 @@ function onlineMessage(n: number, parentId: string | null = n === 0 ? null : `en
 
 it("在线预览五千条单链只投影末页，完整读取与原写者一致", async () => {
 	const entries = Array.from({ length: 5000 }, (_, i) => onlineMessage(i));
-	const { mixed, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: entries.at(-1)!.id });
+	const { directoryHost, row, reopen, firstView } = await setupWorker("root", {
+		entries,
+		activeLeafId: entries.at(-1)!.id,
+	});
 	firstView.release();
 	const session = await reopen();
 	try {
-		const full = await mixed.readHistory(row.path);
+		const full = await directoryHost.readHistory(row.path);
 		expect(full).toHaveLength(5000);
 		const first = session.conversationView!.readDocument().entries[0];
 		if (first.type !== "message") throw new Error("Missing first message");
@@ -885,9 +677,10 @@ it("在线预览五千条单链只投影末页，完整读取与原写者一致"
 				return message;
 			},
 		});
-		for (const tail of [1, 40, 128]) expect(await mixed.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
+		for (const tail of [1, 40, 128])
+			expect(await directoryHost.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
 		expect(accessed).toBe(false);
-		expect(await mixed.readHistory(row.path)).toHaveLength(5000);
+		expect(await directoryHost.readHistory(row.path)).toHaveLength(5000);
 		expect(accessed).toBe(true);
 	} finally {
 		await session.lifecycle.dispose();
@@ -910,15 +703,15 @@ it("在线尾页按可见行计数，视图刷新不能复用旧单链判定", a
 		},
 	];
 	const history = { entries, activeLeafId: "summary" };
-	const { mixed, row, reopen, firstView, group } = await setupWorker("root", history);
+	const { directoryHost, row, reopen, firstView, group } = await setupWorker("root", history);
 	firstView.release();
 	const session = await reopen();
 	try {
 		const writer = group.activeFamilies!()[0];
 		for (const tail of [0, -1, 129, 1.5])
 			expect(() => writer.read(row.id, tail)).toThrow("Invalid Durable history limit");
-		expect(await mixed.readHistory(row.path, { tail: 1 })).toMatchObject([{ type: "compaction" }]);
-		expect(await mixed.readHistory(row.path, { tail: 2 })).toMatchObject([
+		expect(await directoryHost.readHistory(row.path, { tail: 1 })).toMatchObject([{ type: "compaction" }]);
+		expect(await directoryHost.readHistory(row.path, { tail: 2 })).toMatchObject([
 			{ entryId: "entry-1" },
 			{ type: "compaction" },
 		]);
@@ -959,18 +752,19 @@ it("在线尾读遇到分支、隐藏条目和多行错误仍按完整投影计�
 			targetId: "entry-2",
 		},
 	];
-	const { mixed, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: "label" });
+	const { directoryHost, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: "label" });
 	firstView.release();
 	const session = await reopen();
 	try {
-		const full = await mixed.readHistory(row.path);
+		const full = await directoryHost.readHistory(row.path);
 		expect(full).toMatchObject([
 			{ entryId: "entry-0" },
 			{ entryId: "entry-2", branch: { siblings: ["entry-1", "entry-2"] } },
 			{ message: { content: "rejected" } },
 			{ type: "error", message: "failed" },
 		]);
-		for (const tail of [1, 2, 3, 40]) expect(await mixed.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
+		for (const tail of [1, 2, 3, 40])
+			expect(await directoryHost.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
 	} finally {
 		await session.lifecycle.dispose();
 	}
@@ -979,7 +773,7 @@ it("在线尾读遇到分支、隐藏条目和多行错误仍按完整投影计�
 it("只向持锁 Worker 读取活动族；删除同族分支不能影响原会话", async () => {
 	const { row, options, directory } = await setup();
 	const branch = { ...row, id: "fork", path: join(directory, "branch") };
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		...options,
 		activeFamilies: () => [
 			{
@@ -995,7 +789,9 @@ it("只向持锁 Worker 读取活动族；删除同族分支不能影响原会�
 			return [];
 		},
 	});
-	expect(await mixed.readHistory(branch.path)).toEqual([]);
-	await expect(mixed.catalog.deleteSessionArtifacts(branch.path)).rejects.toThrow("Family deletion unavailable");
-	expect(await mixed.catalog.ownsSession(row.path)).toBe(true);
+	expect(await directoryHost.readHistory(branch.path)).toEqual([]);
+	await expect(directoryHost.catalog.deleteSessionArtifacts(branch.path)).rejects.toThrow(
+		"Family deletion unavailable",
+	);
+	expect(await directoryHost.catalog.ownsSession(row.path)).toBe(true);
 });

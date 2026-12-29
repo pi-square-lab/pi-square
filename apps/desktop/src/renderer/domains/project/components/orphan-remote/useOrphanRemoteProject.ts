@@ -1,6 +1,6 @@
+import type { SshHost } from "@pi-square/ssh-transport";
+import { parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import { useSshHosts } from "@shared/hooks/useSshHost";
-import type { SshHost } from "@tengen/ssh-transport";
-import { parseProjectLocation } from "@tengen/ssh-transport/project-uri";
 import { useCallback, useMemo, useState } from "react";
 
 export type OrphanRebindError =
@@ -55,7 +55,7 @@ export function useOrphanRemoteProject(cwd: string | null | undefined): OrphanRe
 		setRebinding(true);
 		setError(null);
 		try {
-			const result = await window.tengen.ssh.rebindHost({ hostId: effectiveSelection, orphanId: remote.hostId });
+			const result = await window.piSquare.ssh.rebindHost({ hostId: effectiveSelection, orphanId: remote.hostId });
 			if (!result.ok) {
 				setError(
 					result.reason === "host-in-use"

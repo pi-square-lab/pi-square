@@ -1,7 +1,7 @@
 import { SkillPromptArea } from "@domains/conversation/components/SkillPromptArea";
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
 import type { SelectedSkill } from "@shared/store/atoms";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

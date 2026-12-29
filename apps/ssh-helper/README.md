@@ -1,6 +1,6 @@
-# tengen-ssh-helper
+# pi-square-ssh-helper
 
-远程项目（ADR-0124）第二阶段的远端 helper：一个静态单文件二进制，由 Desktop 经 SSH 上传到项目所在的主机，通过该 SSH 通道的 stdio 与 Desktop 通信。
+远程项目的远端 helper：一个静态单文件二进制，由 Desktop 经 SSH 上传到项目所在的主机，通过该 SSH 通道的 stdio 与 Desktop 通信。
 
 没有它，远程项目照样可用。两条路径的主要差异如下：
 
@@ -14,9 +14,15 @@
 
 - **零安装、无运行时依赖**：`CGO_ENABLED=0` 静态链接，不要求远端有 Node、glibc 特定版本或任何运行时。Go 模块依赖只有 `github.com/creack/pty`（纯 Go、无 cgo），它负责分配伪终端——各系统的 `grantpt`/`unlockpt` ioctl 差异抄一份进仓库只是把维护成本搬了个位置。
 - **不监听端口、不提权**：以登录用户身份运行，只经 stdio 通信。
-- **没有守护进程**：后台任务的全部状态落在 `~/.cache/tengen/helper/state/tasks/<id>/`（`meta.json`、`output.log`、`exit`）。任何一次之后启动的 helper 进程都能据此列出、续读、终止任务。守护进程会多出一个会崩溃的东西、一个要保护的 socket，以及守护进程与新客户端之间的版本偏差问题。
+- **没有守护进程**：后台任务的全部状态落在 `~/.cache/pi-square/helper/state/tasks/<id>/`（`meta.json`、`output.log`、`exit`）。任何一次之后启动的 helper 进程都能据此列出、续读、终止任务。守护进程会多出一个会崩溃的东西、一个要保护的 socket，以及守护进程与新客户端之间的版本偏差问题。
 - **任务状态固定三态** `live` / `exited` / `unverifiable`。必须同时有合法退出码和原进程组消失的证据才是 `exited`。仅有 wrapper 退出文件、组还在，或者组消失却无退出码时，结果不可核实。不能确认组消失时拒绝删除任务。发送 TERM 和升级 KILL 前复核组长与任务归属（Linux 核验 `/proc` 的日志句柄，Darwin 使用系统 `/bin/ps` 核对 wrapper 与任务退出路径）。wrapper 捕获 TERM 保留身份至清理宽限期结束；用户命令仍按自己的信号处理方式运行。身份探测失败不发送信号。
 - **协议版本是语义化版本号，不是构建哈希**（`internal/protocol`）。安装目录按它命名；按构建哈希命名会让每次应用升级后的新客户端连不上旧版本留下的任务。
+
+## 产品与数据隔离
+
+- 桌面部署时清除 `PI_SQUARE_HELPER_STATE_DIR`，远端状态默认在协议版本目录之外。手动启动时可用此变量指定独立测试状态根。首次使用必须是不存在或空白的私有目录；只接受绝对物理路径，重开复核目录所有者、权限以及绑定设备号、目录编号的 `.pi-square-helper-v1-*` 标记。不可复制标记或导入其他产品任务。
+- 任务 ID 为 `ps` 加 16 个小写十六进制字符。无标记的非空目录、旧格式 ID、链接记录不予接管。`proc.*` 和 `pty.*` 的子进程不继承旧产品专用变量和 helper 状态覆盖。
+- 文件 RPC 与监视器跳过或拒绝 Tengen、tengen2 目录及其链接目标。命令和交互终端仍是登录用户权限，不是防御任意 shell 命令或并发文件系统替换的沙箱。无 helper 的 SSH 路径需由宿主独立校验。
 
 ## 协议
 
@@ -24,7 +30,7 @@
 
 | 方法 | 说明 |
 | --- | --- |
-| `hello` | 握手：协议版本、平台、家目录 |
+| `hello` | 握手：`product: "pi-square"`、`protocolVersion: "1.1.0"`、平台、家目录。仅协议版本相同不代表属于本产品 |
 | `fs.stat` `fs.readDir` `fs.readFile` `fs.realPath` `fs.listRecursive` | 读。`stat` 对不存在的路径返回 `entry: null`，不是错误；`listRecursive` 可带 `names` 只留这些文件名（上限按命中数算），也可带 `includeDirectories` 把目录一并返回（路径以 `/` 结尾，和文件分开计数）。旧版本会忽略不认识的字段、只回文件，客户端要自己再筛一次 |
 | `fs.writeFile` | 原子写，保留权限位、穿透符号链接；`expectedRevision` 不符时返回 `ECONFLICT` |
 | `fs.mkdir` `fs.rename` `fs.remove` `fs.createEntry` | 写。`createEntry` 从不覆盖（`EEXIST`） |
@@ -55,14 +61,14 @@ make test         # go test -race -count=1
 make vet
 make lint         # 需要 golangci-lint：brew install golangci-lint
 make tidy
-make cross-build  # 四个远端平台 → dist/<os>-<arch>/tengen-ssh-helper
+make cross-build  # 四个远端平台 → dist/<os>-<arch>/pi-square-ssh-helper
 make clean        # 清 bin/；dist/ 用 make dist-clean
 ```
 
 根目录的 `pnpm run check` 不覆盖 Go；改动本目录后请运行 `make vet test`。
 
-`cross-build` 的产物是给**开发态**用的：Desktop 会按 `dist/<os>-<arch>/tengen-ssh-helper`
-这个布局找 helper（也可以用 `TENGEN_SSH_HELPER_DIR` 指向别处）。安装包里的那份由
+`cross-build` 的产物是给**开发态**用的：Desktop 会按 `dist/<os>-<arch>/pi-square-ssh-helper`
+这个布局找 helper，不接受工作目录或环境变量提供的替代二进制。安装包里的那份由
 `apps/desktop/scripts/prepare-pack.js` 自己交叉编译，不走本 Makefile——改目标平台列表时
 两处要一起改。
 
@@ -83,12 +89,14 @@ scripts/verify-on-host.sh user@host                    # 复用 ~/.ssh/config �
 scripts/verify-on-host.sh build-01 -p 2222 -i ~/.ssh/id_ed25519
 ```
 
-它按 Tengen 自己的方式部署（同样的目录、权限与 sha256 校验），然后依次验证：握手、写入保留
+它上传到远端独占临时目录并绑定独立状态根，不读取真实任务或替换正式安装。校验 sha256 后依次验证：握手、写入保留
 权限位、以及**断开连接后后台任务是否仍在运行**——最后这条是 helper 存在的全部理由，每一步都
 用一条全新的 SSH 连接发起。全绿就说明这台主机可以作为远程项目使用。
 
-手工调协议时逐行敲 JSON：
+手工调协议时使用新的本地测试目录，逐行敲 JSON：
 
 ```bash
-go run ./cmd/tengen-ssh-helper serve
+mkdir -p bin
+state=$(mktemp -d "$(pwd -P)/bin/manual.XXXXXXXX")
+PI_SQUARE_HELPER_STATE_DIR="$state" go run ./cmd/pi-square-ssh-helper serve
 ```

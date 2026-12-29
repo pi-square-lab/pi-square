@@ -27,7 +27,7 @@ let availableWidth = 180;
 
 beforeEach(() => {
 	navigate.mockClear();
-	localStorage.removeItem("tengen.desktop-spaces.v1");
+	localStorage.removeItem("pi-square.desktop-spaces.v1");
 	vi.stubGlobal("ResizeObserver", class {
 		constructor(private readonly callback: (entries: { contentRect: { width: number } }[]) => void) {}
 		observe() {
@@ -37,7 +37,7 @@ beforeEach(() => {
 		disconnect() {}
 	});
 	const subscribe = () => () => {};
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: {
 			get: async () => ({ projects: [], shortcuts: { bindings: {} } }),
 			set: async () => {},
@@ -50,7 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
-	localStorage.removeItem("tengen.desktop-spaces.v1");
+	localStorage.removeItem("pi-square.desktop-spaces.v1");
 	vi.unstubAllGlobals();
 });
 
@@ -154,7 +154,7 @@ describe("SpaceSwitcher 新建工作空间", () => {
 });
 
 describe("SpaceSwitcher 工作空间状态", () => {
-	const sessionOf = (cwd: string): string => `${cwd}/.tengen/sessions/a.jsonl`;
+	const sessionOf = (cwd: string): string => `${cwd}/.pi-square/sessions/a.jsonl`;
 	/** 让会话能按 cwd 归因到某个空间：会话进 sessionsMap，cwd 登记为该空间的项目。 */
 	const placeSession = (store: ReturnType<typeof createStore>, cwd: string, spaceId: string): string => {
 		const path = sessionOf(cwd);

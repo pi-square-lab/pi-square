@@ -1,6 +1,6 @@
 import type { McpServerConfigData } from "@preload/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@shared/components/ui/dialog";
-import { Button, INPUT_FILL_CLASS, Input } from "@tengen-agent/ui";
+import { Button, INPUT_FILL_CLASS, Input } from "@pi-square-lab/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isRemoteMcpServer } from "@/shared/mcp-server-kind";

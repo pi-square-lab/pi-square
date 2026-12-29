@@ -1,6 +1,6 @@
 import { PassThrough } from "node:stream";
-import type { CodingToolExecutableResolver, ToolProcessSpawner } from "@tengen/runtime-node/coding";
-import { quoteShellArgument, type SshConnection } from "@tengen/ssh-transport";
+import type { CodingToolExecutableResolver, ToolProcessSpawner } from "@pi-square/runtime-node/coding";
+import { quoteShellArgument, type SshConnection } from "@pi-square/ssh-transport";
 
 /**
  * 在远端启动搜索工具用的外部程序（ripgrep / fd）。

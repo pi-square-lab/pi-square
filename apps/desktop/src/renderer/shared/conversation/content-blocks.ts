@@ -1,6 +1,6 @@
+import type { RuntimeFailureDetails } from "@pi-square/runtime-core";
+import type { CardDescriptor } from "@pi-square-lab/plugin-sdk";
 import type { DesktopMcpAppAttachment } from "@preload/api";
-import type { RuntimeFailureDetails } from "@tengen/runtime-core";
-import type { CardDescriptor } from "@tengen-agent/plugin-sdk";
 import type { CodemodeUiDetails } from "./codemode-details";
 import type { ToolSearchUiDetails } from "./tool-search-details";
 

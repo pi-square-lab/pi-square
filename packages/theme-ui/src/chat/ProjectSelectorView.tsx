@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui/button";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Dialog } from "radix-ui";
 import type { JSX, KeyboardEvent } from "react";
 import { StageDialogContent } from "../shared/StageDialogContent";

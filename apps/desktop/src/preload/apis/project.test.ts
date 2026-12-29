@@ -4,7 +4,7 @@ import { createProjectApi } from "./project.js";
 import { createSessionPinsApi } from "./session-pins.js";
 
 describe("sidebar reorder preload IPC contracts", () => {
-	it("forwards project reorder through tengen:projects:reorder", async () => {
+	it("forwards project reorder through pi-square:projects:reorder", async () => {
 		const calls: unknown[][] = [];
 		const ipc = {
 			invoke: async (...args: unknown[]) => {
@@ -16,10 +16,10 @@ describe("sidebar reorder preload IPC contracts", () => {
 
 		await project.reorder(["/work/b", "/work/a"]);
 
-		expect(calls).toEqual([["tengen:projects:reorder", ["/work/b", "/work/a"]]]);
+		expect(calls).toEqual([["pi-square:projects:reorder", ["/work/b", "/work/a"]]]);
 	});
 
-	it("forwards pinned session reorder through tengen:session-pins:reorder", async () => {
+	it("forwards pinned session reorder through pi-square:session-pins:reorder", async () => {
 		const calls: unknown[][] = [];
 		const ipc = {
 			invoke: async (...args: unknown[]) => {
@@ -31,7 +31,7 @@ describe("sidebar reorder preload IPC contracts", () => {
 
 		const snapshot = await sessionPins.reorder(["/s2.jsonl", "/s1.jsonl"]);
 
-		expect(calls).toEqual([["tengen:session-pins:reorder", ["/s2.jsonl", "/s1.jsonl"]]]);
+		expect(calls).toEqual([["pi-square:session-pins:reorder", ["/s2.jsonl", "/s1.jsonl"]]]);
 		expect(snapshot).toEqual({ pins: [{ path: "/s2.jsonl", pinnedAt: 20 }] });
 	});
 });

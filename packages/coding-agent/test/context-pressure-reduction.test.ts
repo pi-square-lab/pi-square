@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ToolResultMessage, UserMessage } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ToolResultMessage, UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { reduceContextByPressure } from "../src/compaction/context-pressure-reduction.js";
 

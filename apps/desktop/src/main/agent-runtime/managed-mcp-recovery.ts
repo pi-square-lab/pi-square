@@ -1,5 +1,5 @@
-import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import type { createDurableProcesses } from "@tengen/runtime-node/durable";
+import type { RuntimeHostSessionBackend } from "@pi-square/runtime-core";
+import type { createDurableProcesses } from "@pi-square/runtime-node/durable";
 import { mainT } from "../i18n/index.js";
 
 export type ConfirmInterruptedTool = (

@@ -1,4 +1,4 @@
-import type { TeamOrchestrationPolicy } from "@tengen/agent-team";
+import type { TeamOrchestrationPolicy } from "@pi-square/agent-team";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const info = vi.fn();

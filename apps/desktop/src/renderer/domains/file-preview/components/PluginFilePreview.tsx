@@ -1,6 +1,6 @@
-import type { PluginFilePreviewContribution } from "@tengen-agent/plugin-sdk";
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import { PluginFilePreviewView } from "@tengen-agent/theme-ui/file-preview/PluginFilePreviewView";
+import type { PluginFilePreviewContribution } from "@pi-square-lab/plugin-sdk";
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import { PluginFilePreviewView } from "@pi-square-lab/theme-ui/file-preview/PluginFilePreviewView";
 import { usePluginFilePreviewModel } from "../hooks/usePluginFilePreviewModel";
 
 /**

@@ -1,7 +1,7 @@
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { activeInputDraftKeyAtom, activeSessionAtom, sessionInputDraftMapAtom } from "@shared/store/atoms";
 import { recordInputFilesAdded, recordInputImagesAdded } from "@shared/lib/app-monitor-events";
-import { isSshProjectUri, SSH_PROJECT_SCHEME } from "@tengen/ssh-transport/project-uri";
+import { isSshProjectUri, SSH_PROJECT_SCHEME } from "@pi-square/ssh-transport/project-uri";
 import { isImagePath, parseInputSegments, segmentsToText } from "@shared/lib/input-tokens";
 import { isLongPastedText, persistPastedText } from "@shared/lib/persist-pasted-text";
 import { useAtomValue, useStore } from "jotai";
@@ -28,7 +28,7 @@ function isReferencedByPath(file: ClipboardDiskFile): boolean {
 }
 
 /**
- * 粘贴图片 → 立即落盘 → 插入行内缩略图 token。Tengen 富消息剪贴板还会
+ * 粘贴图片 → 立即落盘 → 插入行内缩略图 token。pi-square 富消息剪贴板还会
  * 恢复正文并用新落盘路径替换旧图片 token。超长纯文本落盘成 .txt 后按文件
  * token 插入，其余纯文本仍走 Lexical 默认实现。
  */
@@ -55,11 +55,11 @@ export function PasteImagePlugin({
 		};
 		const persistClipboardImages = (clipboardImages: ClipboardImages): void => {
 			const persist =
-				clipboardImages.kind === "tengen-message"
+				clipboardImages.kind === "pi-square-message"
 					? persistBase64Images(clipboardImages.images, effectiveRuntimeId, "paste")
 					: persistImageFiles(clipboardImages.files, effectiveRuntimeId, "paste");
 			void persist.then((paths) => {
-				if (clipboardImages.kind === "tengen-message") {
+				if (clipboardImages.kind === "pi-square-message") {
 					insert(clipboardImages.messageText, paths);
 				} else {
 					insert("", paths);
@@ -110,7 +110,7 @@ export function PasteImagePlugin({
 			PASTE_COMMAND,
 			(event) => {
 				if (!("clipboardData" in event) || !event.clipboardData) return false;
-				const diskFiles = readClipboardDiskFiles(event.clipboardData, (file) => window.tengen.fs?.pathForFile(file) ?? "");
+				const diskFiles = readClipboardDiskFiles(event.clipboardData, (file) => window.piSquare.fs?.pathForFile(file) ?? "");
 				if (diskFiles.some(isReferencedByPath)) {
 					event.preventDefault();
 					pasteDiskFiles(diskFiles);
@@ -119,7 +119,7 @@ export function PasteImagePlugin({
 				const nativeImageFiles = readClipboardImageFiles(event.clipboardData);
 				if (nativeImageFiles.length > 0) {
 					event.preventDefault();
-					void window.tengen.clipboard
+					void window.piSquare.clipboard
 						.pasteUserMessage(effectiveRuntimeId ?? "draft")
 						.catch((error: unknown) => {
 							console.warn("[input-editor] rich clipboard paste failed:", error);
@@ -140,7 +140,7 @@ export function PasteImagePlugin({
 				}
 				const clipboardImages = readClipboardImages(event.clipboardData);
 				const hasImages =
-					clipboardImages.kind === "tengen-message"
+					clipboardImages.kind === "pi-square-message"
 						? clipboardImages.images.length > 0
 						: clipboardImages.files.length > 0;
 				if (hasImages) {

@@ -1,5 +1,5 @@
-import { SkillDefaultIcon, SkillTypeIcon } from "@tengen-agent/theme-ui/skills";
-import { cn } from "@tengen-agent/ui";
+import { SkillDefaultIcon, SkillTypeIcon } from "@pi-square-lab/theme-ui/skills";
+import { cn } from "@pi-square-lab/ui";
 import { useState } from "react";
 import type { AbilityType } from "@shared/lib/api";
 import { ABILITY_TYPE_ICON, isIconifyIcon, isRenderableImageIcon } from "../lib/ability-presentation";

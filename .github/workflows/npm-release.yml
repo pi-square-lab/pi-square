@@ -27,7 +27,7 @@ env:
 
 jobs:
   build:
-    if: github.repository == 'tengen-agent/tengen' && github.ref == 'refs/heads/main'
+    if: github.repository == 'pi-square-lab/pi-square' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     outputs:
@@ -39,7 +39,7 @@ jobs:
       - uses: ./.github/actions/install-pnpm-dependencies
       - name: 构建公开包与 CLI 依赖
         run: |
-          pnpm exec turbo run build --filter=@tengen/cli-host --filter=@tengen-agent/plugin-cli --filter=@tengen-agent/plugin-vite --filter=@tengen-agent/plugin-sdk --filter=@tengen-agent/capability-sdk
+          pnpm exec turbo run build --filter=@pi-square/cli-host --filter=@pi-square-lab/plugin-cli --filter=@pi-square-lab/plugin-vite --filter=@pi-square-lab/plugin-sdk --filter=@pi-square-lab/capability-sdk
           pnpm run check:types:build-surfaces
           pnpm run verify:runtime-contract
           pnpm run verify:artifact:installed
@@ -65,7 +65,8 @@ jobs:
 
   publish:
     needs: build
-    if: inputs.dry_run == false && github.ref == 'refs/heads/main' && github.repository == 'tengen-agent/tengen'
+    # npm 命名空间与发行权限待独立授权；保留候选包校验。
+    if: false && inputs.dry_run == false && github.ref == 'refs/heads/main' && github.repository == 'pi-square-lab/pi-square'
     environment: npm-production
     runs-on: ubuntu-latest
     # 整批共用 15 分钟回验窗口，余量用于检出、下载和保存已受理回执。

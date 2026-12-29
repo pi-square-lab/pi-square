@@ -8,12 +8,12 @@ import {
 	createNodeTemporaryBackgroundCommandOutputStore,
 	type NodeBackgroundTaskStorage,
 	type SpawnBackgroundCommandProcessOptions,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import type {
 	BackgroundCommandService,
 	BackgroundCommandSnapshot,
 	BackgroundCommandStopReason,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import { describe, expect, it } from "vitest";
 import { CodingAgentBackgroundWorkController } from "../../../src/execution/background/work-controller.js";
 import {
@@ -63,7 +63,7 @@ describe("background task Tools", () => {
 
 describe("background task output across clearing and restarts", () => {
 	it("keeps task_output working after the user clears the task and after the app restarts", async () => {
-		const root = mkdtempSync(join(tmpdir(), "tengen-task-output-restart-"));
+		const root = mkdtempSync(join(tmpdir(), "pi-square-task-output-restart-"));
 		try {
 			const storage = createNodeBackgroundTaskStorage({ root });
 			const first = startSessionHost(storage);
@@ -106,7 +106,7 @@ function startSessionHost(storage: NodeBackgroundTaskStorage) {
 	};
 	const service = createBackgroundCommandService({
 		processOperations,
-		outputStore: createNodeTemporaryBackgroundCommandOutputStore("tengen-task-output-test"),
+		outputStore: createNodeTemporaryBackgroundCommandOutputStore("pi-square-task-output-test"),
 		taskStore: storage.forSession("session-1"),
 	});
 	return { processes, service, taskOutput: createTaskOutputToolRegistration({ backgroundService: service }).tool };

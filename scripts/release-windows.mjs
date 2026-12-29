@@ -16,12 +16,12 @@ const pnpmExecutable = process.platform === "win32" ? "pnpm.exe" : "pnpm";
 const requireFromDesktop = createRequire(desktopPackagePath);
 const { parse: parseEnv } = requireFromDesktop("dotenv");
 const stableEnvironmentKeys = [
-	"TENGEN_SERVER_URL",
-	"TENGEN_SITE_URL",
-	"TENGEN_UPDATE_PROVIDER",
-	"TENGEN_UPDATE_URL",
-	"TENGEN_R2_BUCKET",
-	"TENGEN_R2_PREFIX",
+	"PI_SQUARE_SERVER_URL",
+	"PI_SQUARE_SITE_URL",
+	"PI_SQUARE_UPDATE_PROVIDER",
+	"PI_SQUARE_UPDATE_URL",
+	"PI_SQUARE_R2_BUCKET",
+	"PI_SQUARE_R2_PREFIX",
 ];
 
 function usage(exitCode = 1) {
@@ -35,8 +35,8 @@ function usage(exitCode = 1) {
   --skip-publish  构建并校验产物，但不上传 R2
   --yes           跳过 stable 发布前的版本号确认
 
-配置优先级：当前 Shell > ~/.config/tengen/r2-<channel>.env
-            > ~/.config/tengen/r2.env > desktop-app 对应环境文件
+配置优先级：当前 Shell > ~/.config/pi-square/r2-<channel>.env
+            > ~/.config/pi-square/r2.env > desktop-app 对应环境文件
 
 test 读取 apps/desktop/.env.development，且必须显式指定版本；
 stable 的服务器、站点和发布目标强制读取 .env.production，版本只取 package.json。`);
@@ -93,8 +93,8 @@ function loadEnvironment(channel) {
 	const inheritedEnvironment = { ...process.env };
 	const environmentFiles = [
 		join(desktopDir, channel === "stable" ? ".env.production" : ".env.development"),
-		join(homedir(), ".config", "tengen", "r2.env"),
-		join(homedir(), ".config", "tengen", `r2-${channel}.env`),
+		join(homedir(), ".config", "pi-square", "r2.env"),
+		join(homedir(), ".config", "pi-square", `r2-${channel}.env`),
 	];
 	const loadedFiles = [];
 	for (const filePath of environmentFiles) {
@@ -135,13 +135,13 @@ function updateUrlPrefix(value) {
 	try {
 		url = new URL(value);
 	} catch {
-		fail(`TENGEN_UPDATE_URL 不是合法 URL：${value}`);
+		fail(`PI_SQUARE_UPDATE_URL 不是合法 URL：${value}`);
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:") {
-		fail("TENGEN_UPDATE_URL 必须使用 http 或 https");
+		fail("PI_SQUARE_UPDATE_URL 必须使用 http 或 https");
 	}
 	if (url.username || url.password || url.search || url.hash) {
-		fail("TENGEN_UPDATE_URL 不能包含凭据、查询参数或 hash");
+		fail("PI_SQUARE_UPDATE_URL 不能包含凭据、查询参数或 hash");
 	}
 	return decodeURIComponent(url.pathname)
 		.split("/")
@@ -167,7 +167,7 @@ function isGreaterVersion(candidate, current) {
 
 function resolveInnoCompiler() {
 	const candidates = [
-		process.env.TENGEN_INNO_SETUP_COMPILER?.trim(),
+		process.env.PI_SQUARE_INNO_SETUP_COMPILER?.trim(),
 		process.env.LOCALAPPDATA
 			? join(process.env.LOCALAPPDATA, "Programs", "Inno Setup 6", "ISCC.exe")
 			: undefined,
@@ -177,7 +177,7 @@ function resolveInnoCompiler() {
 			: undefined,
 	].filter(Boolean);
 	const compiler = candidates.find((candidate) => existsSync(candidate));
-	if (!compiler) fail("找不到 Inno Setup 6；请安装后重试，或设置 TENGEN_INNO_SETUP_COMPILER");
+	if (!compiler) fail("找不到 Inno Setup 6；请安装后重试，或设置 PI_SQUARE_INNO_SETUP_COMPILER");
 	return compiler;
 }
 
@@ -227,7 +227,7 @@ async function verifyPackagedStableEnvironment(version) {
 	if (!existsSync(appAsarPath)) fail(`找不到待校验的 app.asar：${appAsarPath}`);
 
 	const expectedEnvironment = new Map(
-		["TENGEN_SERVER_URL", "TENGEN_SITE_URL"].map((name) => [name, requireEnvironment(name)]),
+		["PI_SQUARE_SERVER_URL", "PI_SQUARE_SITE_URL"].map((name) => [name, requireEnvironment(name)]),
 	);
 	const developmentEnvironmentPath = join(desktopDir, ".env.development");
 	const developmentEnvironment = existsSync(developmentEnvironmentPath)
@@ -289,23 +289,23 @@ async function main() {
 	}
 	parseVersion(version, "目标");
 
-	process.env.TENGEN_UPDATE_PROVIDER = "generic";
-	process.env.TENGEN_BUILD_ENV = options.channel === "stable" ? "production" : "development";
-	const updateUrl = requireEnvironment("TENGEN_UPDATE_URL");
-	const r2Prefix = normalizePrefix(requireEnvironment("TENGEN_R2_PREFIX"));
+	process.env.PI_SQUARE_UPDATE_PROVIDER = "generic";
+	process.env.PI_SQUARE_BUILD_ENV = options.channel === "stable" ? "production" : "development";
+	const updateUrl = requireEnvironment("PI_SQUARE_UPDATE_URL");
+	const r2Prefix = normalizePrefix(requireEnvironment("PI_SQUARE_R2_PREFIX"));
 	const urlPrefix = updateUrlPrefix(updateUrl);
 	if (r2Prefix !== urlPrefix) {
-		fail(`通道路径不一致：TENGEN_R2_PREFIX=${r2Prefix}，TENGEN_UPDATE_URL path=${urlPrefix}`);
+		fail(`通道路径不一致：PI_SQUARE_R2_PREFIX=${r2Prefix}，PI_SQUARE_UPDATE_URL path=${urlPrefix}`);
 	}
 	if (r2Prefix.split("/").at(-1) !== options.channel) {
-		fail(`TENGEN_R2_PREFIX=${r2Prefix} 的末段不是 ${options.channel}`);
+		fail(`PI_SQUARE_R2_PREFIX=${r2Prefix} 的末段不是 ${options.channel}`);
 	}
 	if (!options.skipPublish) {
 		for (const name of [
-			"TENGEN_R2_ACCOUNT_ID",
-			"TENGEN_R2_ACCESS_KEY_ID",
-			"TENGEN_R2_SECRET_ACCESS_KEY",
-			"TENGEN_R2_BUCKET",
+			"PI_SQUARE_R2_ACCOUNT_ID",
+			"PI_SQUARE_R2_ACCESS_KEY_ID",
+			"PI_SQUARE_R2_SECRET_ACCESS_KEY",
+			"PI_SQUARE_R2_BUCKET",
 		]) {
 			requireEnvironment(name);
 		}
@@ -318,8 +318,8 @@ async function main() {
 	console.log(
 		`    版本       ${version}${version !== packageVersion ? `（package.json 是 ${packageVersion}，QA 覆盖）` : ""}`,
 	);
-	console.log(`    构建环境   ${process.env.TENGEN_BUILD_ENV}`);
-	console.log(`    服务地址   ${process.env.TENGEN_SERVER_URL}`);
+	console.log(`    构建环境   ${process.env.PI_SQUARE_BUILD_ENV}`);
+	console.log(`    服务地址   ${process.env.PI_SQUARE_SERVER_URL}`);
 	console.log(`    Inno       ${innoCompiler}`);
 	console.log(`    线上版本   ${onlineVersion ?? "尚无 Windows 产物"}`);
 	console.log(`    配置文件   ${loadedFiles.length > 0 ? loadedFiles.join("，") : "仅使用当前 Shell"}`);
@@ -336,8 +336,8 @@ async function main() {
 	}
 
 	const childEnvironment = { ...process.env };
-	if (options.channel === "test") childEnvironment.TENGEN_DESKTOP_BUILD_VERSION = version;
-	else delete childEnvironment.TENGEN_DESKTOP_BUILD_VERSION;
+	if (options.channel === "test") childEnvironment.PI_SQUARE_DESKTOP_BUILD_VERSION = version;
+	else delete childEnvironment.PI_SQUARE_DESKTOP_BUILD_VERSION;
 
 	step("清理 desktop-app/release/");
 	await rm(releaseDir, { recursive: true, force: true });

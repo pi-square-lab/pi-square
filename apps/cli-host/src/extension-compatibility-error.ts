@@ -1,5 +1,5 @@
-import type { CodingAgentExtensionCompatibilityAssessment } from "@tengen/coding-agent/bootstrap";
-import type { RpcExtensionIncompatibilityFailure } from "@tengen/coding-agent/rpc";
+import type { CodingAgentExtensionCompatibilityAssessment } from "@pi-square/coding-agent/bootstrap";
+import type { RpcExtensionIncompatibilityFailure } from "@pi-square/coding-agent/rpc";
 
 export class ExtensionCompatibilityError extends Error {
 	readonly errorCode = "extension_incompatible";

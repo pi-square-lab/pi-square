@@ -1,5 +1,5 @@
-import { defineRuntimeAgent, type RuntimeAgentDefinition } from "@tengen/runtime-core";
-import { createDefaultRuntimeCapabilityDefinition } from "@tengen/runtime-core/kernel";
+import { defineRuntimeAgent, type RuntimeAgentDefinition } from "@pi-square/runtime-core";
+import { createDefaultRuntimeCapabilityDefinition } from "@pi-square/runtime-core/kernel";
 
 export interface PromptAgentOptions {
 	readonly id: string;

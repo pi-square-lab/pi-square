@@ -3,7 +3,7 @@ import {
 	FileConversationRuntimeSessionCatalog,
 	resolveConversationFilePath,
 	resolveSessionIdFromPath,
-} from "@tengen/runtime-node/conversation";
+} from "@pi-square/runtime-node/conversation";
 import type {
 	CodingAgentSdkSessionCatalogContext,
 	CodingAgentSdkSessionIdentityRuntime,

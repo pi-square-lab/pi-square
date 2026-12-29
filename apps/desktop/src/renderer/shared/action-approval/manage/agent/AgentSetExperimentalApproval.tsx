@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { ApprovalImpactCard, ApprovalSettingGroup, ApprovalSettingRow } from "@tengen-agent/theme-ui/action-approval/ApprovalParts";
-import { Switch } from "@tengen-agent/ui/switch";
+import { ApprovalImpactCard, ApprovalSettingGroup, ApprovalSettingRow } from "@pi-square-lab/theme-ui/action-approval/ApprovalParts";
+import { Switch } from "@pi-square-lab/ui/switch";
 import { type ActiveActionApproval, useActionApproval } from "../../useActionApproval";
 import {
 	experimentalFieldLabel,

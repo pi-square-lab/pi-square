@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const mockState = vi.hoisted(() => ({ home: "" }));
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => mockState.home }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => mockState.home }));
 
 import {
 	commitPluginStorage,
@@ -15,7 +15,7 @@ import {
 
 describe("plugin storage commits", () => {
 	beforeAll(async () => {
-		mockState.home = await mkdtemp(join(tmpdir(), "tengen-plugin-storage-"));
+		mockState.home = await mkdtemp(join(tmpdir(), "pi-square-plugin-storage-"));
 	});
 
 	afterAll(async () => {

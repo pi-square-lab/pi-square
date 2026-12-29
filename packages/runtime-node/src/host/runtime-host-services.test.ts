@@ -36,7 +36,7 @@ describe("Node RuntimeHost services", () => {
 	});
 
 	async function createTemporaryRoot(): Promise<string> {
-		const root = await mkdtemp(join(tmpdir(), "tengen-runtime-host-services-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-runtime-host-services-"));
 		temporaryRoots.push(root);
 		return root;
 	}

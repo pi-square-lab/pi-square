@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type {
 	CodingAgentPlanReviewRequest,
 	CodingAgentPlanReviewResult,
@@ -6,14 +6,14 @@ import type {
 	CodingAgentQuestionResult,
 	CodingAgentSandboxAuthorizationDecision,
 	CodingAgentSandboxAuthorizationFunctionRequest,
-} from "@tengen/coding-agent/function-extensions";
-import type { ConversationScenario } from "@tengen/coding-agent/profile";
+} from "@pi-square/coding-agent/function-extensions";
+import type { ConversationScenario } from "@pi-square/coding-agent/profile";
 import type {
 	CodingAgentGoalSnapshot,
 	CodingAgentGoalState,
 	CodingAgentPermissionMode,
 	CodingAgentPlanModeState,
-} from "@tengen/coding-agent/session-extensions";
+} from "@pi-square/coding-agent/session-extensions";
 import type {
 	HistoryEntry,
 	ProjectInfo,
@@ -28,7 +28,7 @@ import type {
 	SessionExecutionMode,
 	SessionStateSnapshot,
 	SettingsPatch,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { HistoryWindowPage, HistoryWindowWire, SessionViewerSnapshot } from "../../shared/history-window.js";
 import type { DesktopMcpAppResourceRead, DesktopMcpAppSurface, DesktopMcpAppToolCall } from "../../shared/mcp-app.js";
 import type {
@@ -166,10 +166,7 @@ export interface DesktopSessionApi {
 		cwd?: string;
 		agentProfileId?: string;
 		forkDisabled?: true;
-		handoffAvailable?: true;
 	}>;
-	/** 由主进程根据源会话生成可编辑的续接草稿，不自动打开或发送。 */
-	createHandoff(sessionId: string): Promise<{ sessionPath: string; cwd: string; text: string }>;
 	listProjects(): Promise<ProjectInfo[]>;
 	listSessions(cwd: string): Promise<DesktopSessionHistoryInfo[]>;
 	resolveSessionAccess(cwd: string, sessionPath: string): Promise<RuntimeSessionAccess | undefined>;
@@ -362,7 +359,7 @@ export interface DesktopSessionApi {
 	 */
 	clearDefaultConversation(scope: "conversation" | "claw"): Promise<void>;
 	/**
-	 * 清空默认「对话」或 Claw 的产物，保留各级 .tengen、会话工作目录、Claw 记忆与日志。
+	 * 清空默认「对话」或 Claw 的产物，保留各级 .pi-square、会话工作目录、Claw 记忆与日志。
 	 * 发现工作区占用或目录无法核实时拒绝；已删除的产物不会回滚。
 	 */
 	clearDefaultArtifacts(scope: "conversation" | "claw"): Promise<void>;

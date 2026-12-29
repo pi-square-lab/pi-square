@@ -4,7 +4,7 @@ import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import { getNodeShellCommandPrefix, prependCommandPrefixes, resolveNodeShell } from "../../coding/host/node-shell.js";
 import { getSandboxShellGrant, isPathInsideRoot } from "../sandbox-permissions.js";
 import type { NodeSandboxEnvironment, NodeSandboxShell } from "./contracts.js";
@@ -26,7 +26,7 @@ import {
 	type WindowsSandboxPolicy,
 } from "./windows-policy.js";
 
-const WINDOWS_SANDBOX_HOST_FILENAME = "tengen-windows-sandbox-host.exe";
+const WINDOWS_SANDBOX_HOST_FILENAME = "pi-square-windows-sandbox-host.exe";
 const WINDOWS_SANDBOX_HOST_RELATIVE_DIRS = [
 	"sandbox/windows",
 	"sandbox/bin",
@@ -44,12 +44,12 @@ const ENV_WHITELIST = [
 	...SANDBOX_PACKAGE_MANAGER_ENV_KEYS,
 	"SCOOP",
 	"SCOOP_GLOBAL",
-	"TENGEN_MANAGED_PYTHON_SITE_PACKAGES",
-	"TENGEN_MANAGED_PYTHON_SCRIPTS",
-	"TENGEN_HOME",
-	"TENGEN_ACTION_RPC_ENDPOINT_FILE",
-	"TENGEN_DESKTOP_EXE",
-	"TENGEN_CLI_APP_PATH",
+	"PI_SQUARE_MANAGED_PYTHON_SITE_PACKAGES",
+	"PI_SQUARE_MANAGED_PYTHON_SCRIPTS",
+	"PI_SQUARE_HOME",
+	"PI_SQUARE_ACTION_RPC_ENDPOINT_FILE",
+	"PI_SQUARE_DESKTOP_EXE",
+	"PI_SQUARE_CLI_APP_PATH",
 ] as const;
 
 type WindowsSandboxBackend = "auto" | "elevated" | "unelevated";
@@ -81,7 +81,7 @@ export function resolveWindowsSandboxHostPath(explicitPath?: string): string {
 			resolvePath(rootDir, relativeDir, WINDOWS_SANDBOX_HOST_FILENAME),
 		),
 	);
-	const candidates = [explicitPath, process.env.TENGEN_WINDOWS_SANDBOX_HOST_PATH, ...autoDetectedCandidates].filter(
+	const candidates = [explicitPath, process.env.PI_SQUARE_WINDOWS_SANDBOX_HOST_PATH, ...autoDetectedCandidates].filter(
 		(value): value is string => typeof value === "string" && value.trim().length > 0,
 	);
 
@@ -91,25 +91,25 @@ export function resolveWindowsSandboxHostPath(explicitPath?: string): string {
 
 	const searched = candidates.map((item) => `  - ${item}`).join("\n");
 	throw new Error(
-		`Windows sandbox host not found. Set TENGEN_WINDOWS_SANDBOX_HOST_PATH or place ${WINDOWS_SANDBOX_HOST_FILENAME} in packages/runtime-core/sandbox/bin.` +
+		`Windows sandbox host not found. Set PI_SQUARE_WINDOWS_SANDBOX_HOST_PATH or place ${WINDOWS_SANDBOX_HOST_FILENAME} in packages/runtime-core/sandbox/bin.` +
 			`\nSearched:\n${searched}`,
 	);
 }
 
-function resolveTengenCliAppPath(env: NodeSandboxEnvironment | undefined): string | undefined {
-	const value = env?.TENGEN_CLI_APP_PATH ?? process.env.TENGEN_CLI_APP_PATH;
+function resolvePiSquareCliAppPath(env: NodeSandboxEnvironment | undefined): string | undefined {
+	const value = env?.PI_SQUARE_CLI_APP_PATH ?? process.env.PI_SQUARE_CLI_APP_PATH;
 	return typeof value === "string" && value.length > 0 && existsSync(value) ? value : undefined;
 }
 
-async function createTengenCliShim(
+async function createPiSquareCliShim(
 	tempRoot: string,
 	env: NodeSandboxEnvironment | undefined,
 ): Promise<string | undefined> {
-	const tengenCliAppPath = resolveTengenCliAppPath(env);
-	if (!tengenCliAppPath) return undefined;
+	const piSquareCliAppPath = resolvePiSquareCliAppPath(env);
+	if (!piSquareCliAppPath) return undefined;
 	const shimDir = join(tempRoot, "bin");
 	await mkdir(shimDir, { recursive: true });
-	await copyFile(tengenCliAppPath, join(shimDir, "tengen.exe"));
+	await copyFile(piSquareCliAppPath, join(shimDir, "pi-square.exe"));
 	return shimDir;
 }
 
@@ -125,7 +125,7 @@ function setCaseInsensitiveEnv(
 export function buildWindowsSandboxEnvArgs(
 	sourceEnv: NodeSandboxEnvironment | undefined,
 	tempRoot: string,
-	tengenShimDir: string | undefined,
+	piSquareShimDir: string | undefined,
 	options?: BuildWindowsSandboxEnvOptions,
 ): string[] {
 	const baseEnv = sourceEnv ?? process.env;
@@ -148,14 +148,14 @@ export function buildWindowsSandboxEnvArgs(
 		const rawValue = matched?.value;
 		let value: string | undefined;
 		if (key === "PATH") {
-			const withTengen = tengenShimDir
-				? [tengenShimDir, rawValue].filter((item): item is string => Boolean(item)).join(";")
+			const withPiSquare = piSquareShimDir
+				? [piSquareShimDir, rawValue].filter((item): item is string => Boolean(item)).join(";")
 				: rawValue;
 			value = toolchain.mise?.shimsDirExists
-				? appendPathEntryIfMissing(withTengen, toolchain.mise.shimsDir, "win32")
-				: withTengen;
-		} else if (key === "TENGEN_CLI_APP_PATH") {
-			value = resolveTengenCliAppPath(sourceEnv);
+				? appendPathEntryIfMissing(withPiSquare, toolchain.mise.shimsDir, "win32")
+				: withPiSquare;
+		} else if (key === "PI_SQUARE_CLI_APP_PATH") {
+			value = resolvePiSquareCliAppPath(sourceEnv);
 		} else {
 			value = rawValue;
 		}
@@ -197,7 +197,7 @@ export function buildWindowsSandboxEnvArgs(
 
 	setCaseInsensitiveEnv(envEntries, "TEMP", tempRoot);
 	setCaseInsensitiveEnv(envEntries, "TMP", tempRoot);
-	setCaseInsensitiveEnv(envEntries, "TENGEN_WINDOWS_SANDBOX", "1");
+	setCaseInsensitiveEnv(envEntries, "PI_SQUARE_WINDOWS_SANDBOX", "1");
 
 	const args: string[] = ["--clear-env"];
 	for (const { key, value } of envEntries.values()) {
@@ -207,7 +207,7 @@ export function buildWindowsSandboxEnvArgs(
 }
 
 function resolveWindowsSandboxBackend(): WindowsSandboxBackend {
-	const raw = process.env.TENGEN_WINDOWS_SANDBOX_BACKEND?.trim().toLowerCase();
+	const raw = process.env.PI_SQUARE_WINDOWS_SANDBOX_BACKEND?.trim().toLowerCase();
 	return raw === "auto" || raw === "elevated" || raw === "unelevated" ? raw : "auto";
 }
 
@@ -292,7 +292,7 @@ function isolatedLaunch(cwd: string, tempRoot: string, binding: ReturnType<typeo
 		USERPROFILE: home,
 		APPDATA: join(tempRoot, "appdata", "roaming"),
 		LOCALAPPDATA: join(tempRoot, "appdata", "local"),
-		TENGEN_WINDOWS_SANDBOX: "1",
+		PI_SQUARE_WINDOWS_SANDBOX: "1",
 	};
 	const envArgs = ["--clear-env", ...Object.entries(env).flatMap(([key, value]) => ["--env", `${key}=${value}`])];
 	return { policy, envArgs, env };
@@ -305,7 +305,7 @@ async function normalLaunch(
 	env: NodeSandboxEnvironment | undefined,
 ) {
 	const toolchain = resolveHostToolchain({ platform: "win32", env, cwd });
-	const [prepared, tengenShimDir] = await Promise.all([
+	const [prepared, piSquareShimDir] = await Promise.all([
 		prepareSandboxToolchainState({
 			platform: "win32",
 			tempRoot,
@@ -314,7 +314,7 @@ async function normalLaunch(
 			snapshotMiseConfig: true,
 			snapshotGitConfig: true,
 		}),
-		createTengenCliShim(tempRoot, env),
+		createPiSquareCliShim(tempRoot, env),
 	]);
 	const policy = buildWindowsSandboxPolicy({
 		cwd,
@@ -324,7 +324,7 @@ async function normalLaunch(
 		env,
 		toolchain,
 	});
-	const envArgs = buildWindowsSandboxEnvArgs(env, policy.tempRoot, tengenShimDir, {
+	const envArgs = buildWindowsSandboxEnvArgs(env, policy.tempRoot, piSquareShimDir, {
 		cwd,
 		allowNetwork: policy.allowNetwork,
 		toolchain,
@@ -353,7 +353,7 @@ export function createWindowsSandboxCommandOperations(
 			}
 			const shellCommand: NodeSandboxShell =
 				isolated?.shell ?? (resolveShell ? resolveShell() : resolveNodeShell({ platform: "win32", sandbox: true }));
-			const tempRoot = await mkdtemp(join(isolated?.root ?? tmpdir(), "tengen-windows-sandbox-"));
+			const tempRoot = await mkdtemp(join(isolated?.root ?? tmpdir(), "pi-square-windows-sandbox-"));
 			try {
 				const launch = isolated
 					? isolatedLaunch(cwd, tempRoot, isolated)

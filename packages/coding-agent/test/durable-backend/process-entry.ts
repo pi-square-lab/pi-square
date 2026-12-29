@@ -5,41 +5,41 @@ import {
 	createAssistantMessageEventStream,
 	streamSimpleOpenAIResponses,
 	Type,
-} from "@tengen/ai";
-import { RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import { RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy } from "@pi-square/runtime-core/kernel";
 import {
 	createNodeFileReadSession,
 	createNodeHostSessionCommandEnvironment,
 	createReadTool,
 	writeManagedLocalFile,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import {
 	createDurableApprovalGate,
-	createMixedSessionDirectory,
+	createDurableSessionDirectory,
 	createOperationHost,
 	hostModelHandlers,
 	operationDigest,
 	serveDurableHost,
 	serveDurableWorker,
 	workerModelStream,
-} from "@tengen/runtime-node/durable";
-import { createModelNetwork } from "@tengen/runtime-node/host";
-import { StdioMcpClient } from "@tengen/runtime-node/mcp";
+} from "@pi-square/runtime-node/durable";
+import { createModelNetwork } from "@pi-square/runtime-node/host";
+import { StdioMcpClient } from "@pi-square/runtime-node/mcp";
 import {
 	createDurableSessionBackend,
 	type DurableProductLease,
 	isDurableFamilyReserved,
 	listDurableSessions,
 	readDurableHistory,
-} from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-pi-durable";
 
 export const processEntry = join(import.meta.dirname, "process-entry.ts");
 export function scopeFor(cwd: string) {
 	return { family: "family", subject: "sandbox", revision: "v1", agentId: "agent", cwd };
 }
 const cwd = process.argv[2];
-const role = process.env.TENGEN_DURABLE_ROLE;
+const role = process.env.PI_SQUARE_DURABLE_ROLE;
 const testRoots = [import.meta.dirname, resolve(import.meta.dirname, "../../../../apps/cli-host/test")];
 const desktopRoot = resolve(import.meta.dirname, "../../../../apps/desktop/src/main/agent-runtime");
 if (
@@ -86,18 +86,12 @@ const target = "sample:v1";
 const allowedTargets = new Set(capabilities.values());
 if (role === "reserving-control") {
 	const directory = join(cwd, "sessions");
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		directory,
 		cwd,
-		newSessions: "durable",
 		listDurable: listDurableSessions,
 		isDurableFamilyReserved,
 		readDurable: (row) => readDurableHistory(directory, row.id, row.path),
-		kernel: {
-			async createAssembly() {
-				throw new Error("Unexpected Kernel");
-			},
-		},
 		durable: {
 			async createAssembly() {
 				// 模拟 RPC 到达而 Worker 尚未建立实际库目录，此时强退持有预留的控制进程。
@@ -107,7 +101,7 @@ if (role === "reserving-control") {
 			},
 		},
 	});
-	await mixed.backend.createAssembly({
+	await directoryHost.backend.createAssembly({
 		cwd,
 		sessionId: scope.family,
 		executionMode: "sandbox",
@@ -124,7 +118,7 @@ if (role === "reserving-control") {
 		directory: receipts,
 		epoch: 1,
 		currentEpoch: () => 1,
-		provision: process.env.TENGEN_DURABLE_EPOCH === "1",
+		provision: process.env.PI_SQUARE_DURABLE_EPOCH === "1",
 		authorize: () => false,
 		async execute(): Promise<never> {
 			throw new Error("No dispatch while provisioning");
@@ -172,7 +166,7 @@ if (role === "reserving-control") {
 						try {
 							await client.initialize({
 								protocolVersion: "2025-11-25",
-								clientInfo: { name: "tengen-test", version: "1" },
+								clientInfo: { name: "pi-square-test", version: "1" },
 							});
 							signal.throwIfAborted();
 							if (current !== epoch) throw new Error("Retired MCP binding");

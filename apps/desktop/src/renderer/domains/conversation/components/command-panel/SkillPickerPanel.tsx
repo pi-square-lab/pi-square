@@ -1,6 +1,6 @@
 import type { SkillInfo } from "@preload/api";
-import { ThemeSurface } from "@tengen-agent/theme-ui/appearance/ThemeSurface";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { ThemeSurface } from "@pi-square-lab/theme-ui/appearance/ThemeSurface";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { AnimatePresence, motion } from "motion/react";
 import { useSkillPickerModel } from "../../hooks/useSkillPickerModel";
 import { SkillList } from "./SkillList";

@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/runtime-tools",
+	"name": "@pi-square/runtime-tools",
 	"version": "0.1.0",
-	"description": "Platform-neutral coding tool protocols and catalog logic for Tengen runtimes",
+	"description": "Platform-neutral coding tool protocols and catalog logic for pi-square runtimes",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -25,8 +25,8 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.41",
-		"@tengen/ai": "workspace:*",
-		"@tengen/runtime-core": "workspace:*"
+		"@pi-square/ai": "workspace:*",
+		"@pi-square/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

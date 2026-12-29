@@ -1,4 +1,4 @@
-import type { PluginMediaInputSource } from "@tengen-agent/plugin-sdk";
+import type { PluginMediaInputSource } from "@pi-square-lab/plugin-sdk";
 
 export type ContentGenerationModeId =
 	| "text-to-image"

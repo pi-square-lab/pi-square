@@ -1,7 +1,7 @@
+import { HOSTED_ROUTE_SEGMENT_PATTERN, isValidHostedRouteSegment } from "@pi-square-lab/capability-sdk";
+import type { PluginNavBadge, PluginNavBadgeTone } from "@pi-square-lab/plugin-sdk";
 import { PLUGIN_HOSTED_ROUTE_PATH, pluginHostedRoutePath } from "@shared/hosted-routes/hosted-route-descriptors";
 import type { RegisteredWorkspaceView } from "@shared/store/atoms";
-import { HOSTED_ROUTE_SEGMENT_PATTERN, isValidHostedRouteSegment } from "@tengen-agent/capability-sdk";
-import type { PluginNavBadge, PluginNavBadgeTone } from "@tengen-agent/plugin-sdk";
 import { pluginWorkspaceRoute } from "./plugin-hosted-route-capability.js";
 
 /**

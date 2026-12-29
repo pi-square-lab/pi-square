@@ -1,6 +1,6 @@
-import { cn } from "@tengen-agent/ui/utils";
-import { INPUT_FILL_CLASS } from "@tengen-agent/ui";
-import { MotionSelect } from "@tengen-agent/theme-ui/settings";
+import { cn } from "@pi-square-lab/ui/utils";
+import { INPUT_FILL_CLASS } from "@pi-square-lab/ui";
+import { MotionSelect } from "@pi-square-lab/theme-ui/settings";
 import type { ReactNode } from "react";
 
 /** 分组卡片：与设置页 SettingSection 同款——组标题 + 圆角卡片，卡片内的行以细线分隔。 */

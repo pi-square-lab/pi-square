@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { NodeScopedTextStorage } from "@tengen/runtime-node/host";
+import { NodeScopedTextStorage } from "@pi-square/runtime-node/host";
 import { CONFIG_DIR_NAME } from "../../src/config.js";
 import { SettingsRuntime } from "../../src/settings/index.js";
 

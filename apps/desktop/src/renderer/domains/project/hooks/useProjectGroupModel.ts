@@ -1,3 +1,6 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { SessionListMoreCommand } from "@pi-square-lab/theme-ui/project";
+import { DEFAULT_VISIBLE_SESSIONS } from "@pi-square-lab/theme-ui/project/types";
 import { notifyTeamSessionsChanged } from "@shared/agent-teams/team-session-events";
 import { resolveSessionStatus, type SessionActivity } from "@shared/lib/session-activity-status";
 import { pathBasename } from "@shared/lib/utils";
@@ -16,9 +19,6 @@ import {
 } from "@shared/store/atoms";
 import { attentionSessionPathsAtom } from "@shared/store/attention-sessions-atoms";
 import { pendingInteractionPathsAtom } from "@shared/store/pending-interactions-atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { SessionListMoreCommand } from "@tengen-agent/theme-ui/project";
-import { DEFAULT_VISIBLE_SESSIONS } from "@tengen-agent/theme-ui/project/types";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -312,7 +312,7 @@ export function useProjectGroupModel({
 				onRenameSession(projectCwd, session.path, name);
 				return;
 			}
-			void window.tengen.agentTeams
+			void window.piSquare.agentTeams
 				.renameSession({ id: session.teamSessionId, coordinationSessionPath: session.path }, name)
 				.then(() => {
 					notifyTeamSessionsChanged(session.teamId);

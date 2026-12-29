@@ -1,4 +1,4 @@
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { McpServerForm } from "./McpServerForm";
 import type { McpSettingsModel } from "./useMcpSettingsModel";

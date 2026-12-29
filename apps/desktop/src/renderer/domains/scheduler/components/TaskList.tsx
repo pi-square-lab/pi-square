@@ -1,4 +1,4 @@
-import { TaskListView } from "@tengen-agent/theme-ui/scheduler";
+import { TaskListView } from "@pi-square-lab/theme-ui/scheduler";
 import type { AutomationListFilter } from "../automation-status";
 import { useTaskListModel } from "../hooks/useTaskListModel";
 

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
+import { readStorageHomeId } from "@pi-square/action-rpc";
 import { describe, expect, it } from "vitest";
 import {
 	AgentRpcProcess,
@@ -18,7 +19,10 @@ describe("Agent RPC process test fixture", () => {
 					HOME: "C:\\contaminated-home",
 					PATH: "C:\\tools",
 					SECRET_FROM_PARENT: "must-not-pass-through",
-					TENGEN_HOME: "C:\\contaminated-tengen-home",
+					PI_SQUARE_CODING_AGENT_DIR: join(fixture.root, "unowned-agent"),
+					PI_SQUARE_PACKAGE_DIR: join(fixture.root, "unowned-package"),
+					PI_PACKAGE_DIR: join(fixture.root, "old-package"),
+					PI_SQUARE_HOME: "C:\\contaminated-pi-square-home",
 				},
 				overrides: { TEST_OVERRIDE: "enabled" },
 			});
@@ -33,9 +37,13 @@ describe("Agent RPC process test fixture", () => {
 				PATH: "C:\\tools",
 				TEST_OVERRIDE: "enabled",
 				USERPROFILE: fixture.root,
-				TENGEN_CODING_AGENT_DIR: fixture.agentDir,
-				TENGEN_HOME: join(fixture.root, "home"),
+				PI_SQUARE_HOME: join(fixture.root, "home"),
 			});
+			expect(fixture.agentDir).toBe(join(fixture.home, "agent"));
+			expect(readStorageHomeId(fixture.home)).toBeTruthy();
+			expect(env.PI_SQUARE_CODING_AGENT_DIR).toBeUndefined();
+			expect(env.PI_SQUARE_PACKAGE_DIR).toBeUndefined();
+			expect(env.PI_PACKAGE_DIR).toBeUndefined();
 			expect(env.SECRET_FROM_PARENT).toBeUndefined();
 		} finally {
 			await fixture.dispose();

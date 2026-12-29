@@ -1,10 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ACTION_RPC_ENDPOINT_FILE_ENV } from "@tengen/action-rpc";
+import { ACTION_RPC_ENDPOINT_FILE_ENV, writeActionRpcEndpoint } from "@pi-square/action-rpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseActionCommand, runActionCommand } from "../src/action-command.js";
+import { useCliHome } from "./support/cli-home.js";
 
 async function closedLoopbackPort(): Promise<number> {
 	const server = createServer();
@@ -21,12 +22,13 @@ async function exitCodeOf(args: string[]): Promise<number> {
 	return runActionCommand(command);
 }
 
-describe("tengen action exit codes", () => {
+describe("pi-square action exit codes", () => {
 	let directory: string;
 
 	beforeEach(async () => {
-		directory = await mkdtemp(join(tmpdir(), "tengen-action-cli-"));
-		vi.stubEnv(ACTION_RPC_ENDPOINT_FILE_ENV, join(directory, "action-server.json"));
+		directory = await mkdtemp(join(tmpdir(), "pi-square-action-cli-"));
+		const { home } = useCliHome(directory);
+		vi.stubEnv(ACTION_RPC_ENDPOINT_FILE_ENV, join(home, "action-server.json"));
 	});
 
 	afterEach(async () => {
@@ -45,10 +47,7 @@ describe("tengen action exit codes", () => {
 
 	it("exits 3 when the advertised action server is unreachable", async () => {
 		const port = await closedLoopbackPort();
-		await writeFile(
-			join(directory, "action-server.json"),
-			JSON.stringify({ transport: "http", url: `http://127.0.0.1:${port}`, token: "token" }),
-		);
+		writeActionRpcEndpoint({ transport: "http", url: `http://127.0.0.1:${port}`, token: "token" });
 		await expect(exitCodeOf(["search", "x"])).resolves.toBe(3);
 	});
 });

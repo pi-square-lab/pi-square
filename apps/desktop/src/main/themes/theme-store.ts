@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { app } from "electron";
 import type { DesktopThemePackage, DesktopThemePackageSource } from "../../preload/api-types/themes.js";
 
@@ -28,7 +28,7 @@ function systemThemesBaseDir(): string {
 }
 
 function remoteThemesBaseDir(): string {
-	return join(getTengenHomePath(), "themes");
+	return join(getPiSquareHomePath(), "themes");
 }
 
 function parseManifest(path: string): ThemeManifest {
@@ -49,7 +49,7 @@ function parseManifest(path: string): ThemeManifest {
 }
 
 function toThemeUrl(source: DesktopThemePackageSource, themeId: string, relativePath: string, version: string): string {
-	return `tengen-theme://${source}--${themeId}/${relativePath.replaceAll("\\", "/")}?v=${encodeURIComponent(version)}`;
+	return `pi-square-theme://${source}--${themeId}/${relativePath.replaceAll("\\", "/")}?v=${encodeURIComponent(version)}`;
 }
 
 function toDevelopmentThemeUrl(origin: string, relativePath: string): string {
@@ -67,7 +67,7 @@ function discoverFrom(baseDir: string, source: DesktopThemePackageSource): Deskt
 			if (manifest.id !== entry) continue;
 			const development =
 				!app.isPackaged &&
-				process.env.TENGEN_THEME_DEV_SERVER === "1" &&
+				process.env.PI_SQUARE_THEME_DEV_SERVER === "1" &&
 				source === "builtin" &&
 				manifest.development !== undefined
 					? manifest.development

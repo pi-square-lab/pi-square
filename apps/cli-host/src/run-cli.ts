@@ -3,10 +3,10 @@ import { parseDebugCommand, runDebugCommand } from "./debug-command.js";
 import { type RunAgentCliOptions, runAgentCli } from "./run-agent-cli.js";
 
 const HELP_TEXT = `Usage:
-  tengen [options] [@files...] [messages...]
-  tengen action <subcommand> [options]
-  tengen debug <subcommand> [options]
-  tengen agent [options] [@files...] [messages...]
+  pi-square [options] [messages...]
+  pi-square action <subcommand> [options]
+  pi-square debug <subcommand> [options]
+  pi-square agent [options] [messages...]
 
 Options:
   -h, --help            Show this help text.
@@ -21,9 +21,9 @@ Commands:
   debug run             Run a Debug capability.
   agent                 Run the coding agent explicitly.
 
-Run "tengen agent --help" for coding-agent options.
-Run "tengen action --help" for GUI action options.
-Run "tengen debug --help" for development Debug options.
+Run "pi-square agent --help" for coding-agent options.
+Run "pi-square action --help" for GUI action options.
+Run "pi-square debug --help" for development Debug options.
 `;
 
 function isTopLevelHelp(argv: string[]): boolean {

@@ -1,13 +1,13 @@
+import type { AppshotCardViewLabels } from "@pi-square-lab/theme-ui/chat";
 import { pathBasename } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/atoms";
-import type { AppshotCardViewLabels } from "@tengen-agent/theme-ui/chat";
 import { useSetAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { AppshotCardData } from "../components/AppshotCard";
 
 function mediaUrl(path: string): string {
-	return `tengen-media://local/stream?${new URLSearchParams({ path }).toString()}`;
+	return `pi-square-media://local/stream?${new URLSearchParams({ path }).toString()}`;
 }
 
 export interface AppshotCardModel {

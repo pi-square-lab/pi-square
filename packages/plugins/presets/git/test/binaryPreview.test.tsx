@@ -3,10 +3,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginCommandApi, PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandApi, PluginFsApi } from "@pi-square-lab/plugin-sdk";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { HostFilePreviewProvider } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
-import type { FilePreviewProps } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
+import { HostFilePreviewProvider } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
+import type { FilePreviewProps } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitChanges } from "../src/components/GitChanges";
@@ -14,8 +14,8 @@ import { setFsApi, setGitCommand, setPanelOpener, setPanelResizer } from "../src
 
 let root = "";
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tengen-agent/plugin-sdk")>();
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>();
 	return {
 		...actual,
 		useTranslation: () => ({
@@ -93,7 +93,7 @@ beforeEach(() => {
 	}
 	setPanelResizer(() => {});
 	setPanelOpener(() => {});
-	root = realpathSync(mkdtempSync(join(tmpdir(), "tengen-git-binary-preview-")));
+	root = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-git-binary-preview-")));
 	setGitCommand(fixtureCommand());
 	setFsApi({
 		readBinaryFile: async (path: string) => {

@@ -64,12 +64,12 @@ export function readDurableWorkerInput() {
 
 async function readInput(role: DurableChildRole): Promise<Uint8Array> {
 	const failure = failures[role];
-	const epoch = Number(process.env.TENGEN_DURABLE_EPOCH);
+	const epoch = Number(process.env.PI_SQUARE_DURABLE_EPOCH);
 	if (
 		claimed ||
 		!process.send ||
 		!process.connected ||
-		process.env.TENGEN_DURABLE_ROLE !== role ||
+		process.env.PI_SQUARE_DURABLE_ROLE !== role ||
 		!Number.isSafeInteger(epoch) ||
 		epoch <= 0 ||
 		process.stdin.isTTY ||

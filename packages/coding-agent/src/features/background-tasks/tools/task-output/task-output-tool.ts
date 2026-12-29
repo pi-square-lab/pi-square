@@ -1,6 +1,6 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { BackgroundCommandService, BackgroundCommandStatus } from "@pi-square/runtime-tools";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { BackgroundCommandService, BackgroundCommandStatus } from "@tengen/runtime-tools";
 import stripAnsi from "strip-ansi";
 import { truncateBackgroundTaskOutputTail } from "../../output-truncation.js";
 import { TASK_OUTPUT_TOOL_DESCRIPTION } from "./description.js";

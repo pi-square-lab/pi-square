@@ -1,16 +1,19 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { link, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { link, mkdtemp, stat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { createAgentTeamFixture } from "@tengen/agent-team";
-import { createAssistantMessage, createAssistantMessageEventStream, type Model } from "@tengen/ai";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
-import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import { createAgentTeamFixture } from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
+import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
+import { entries, provider } from "../agent-runtime/managed-model.fixture.js";
+import { ConversationOwnershipCatalog } from "../conversations/conversation-ownership-catalog.js";
 import { createManagedTeamLedger } from "./managed-team-ledger.js";
+import { managedTeamSessions } from "./managed-team-project.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";
 import { publicAssistantMessage } from "./team-public-message.js";
-import { AgentTeamSessionService } from "./team-session-service.js";
+import { AgentTeamSessionService, registerManagedTeamProject } from "./team-session-service.js";
+import { resolveTeamSessionWorkspace } from "./team-workspace.js";
 
 vi.mock("../conversations/resolve-session-config.js", () => ({
 	resolveDesktopSessionConfig() {
@@ -24,76 +27,25 @@ vi.mock("../runtime.js", () => ({ getSharedRuntime: vi.fn() }));
 vi.mock("../ipc/fs.js", () => ({ readDesktopConfig: vi.fn(async () => ({})) }));
 vi.mock("../sandbox/capability.js", () => ({ assertSandboxAvailableForMode: vi.fn(async () => undefined) }));
 
-const model: Model<"openai-responses"> = {
-	id: "offline",
-	provider: "synthetic",
-	name: "Local",
-	api: "openai-responses",
-	baseUrl: "https://offline.invalid",
-	reasoning: false,
-	input: ["text"],
-	contextWindow: 32000,
-	maxTokens: 256,
-	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-};
-let entries: string;
 beforeAll(async () => {
 	registerPresetPluginBlueprints();
-	const scratch = resolve(import.meta.dirname, "../../../../../.tmp/tengen2");
-	await mkdir(scratch, { recursive: true });
-	entries = await realpath(await mkdtemp(join(scratch, "team-")));
-	for (const name of ["ledger", "durable-directory"])
-		await promisify(execFile)(process.execPath, [
-			resolve(import.meta.dirname, "../../../../cli-host/scripts/compile-standalone.mjs"),
-			"--entry",
-			name,
-			"--outfile",
-			join(entries, `${name}.mjs`),
-		]);
+	await promisify(execFile)(process.execPath, [
+		resolve(import.meta.dirname, "../../../../cli-host/scripts/compile-standalone.mjs"),
+		"--entry",
+		"ledger",
+		"--outfile",
+		join(entries, "ledger.mjs"),
+	]);
 }, 60000);
-afterAll(async () => {
-	if (entries) await rm(entries, { recursive: true, force: true, maxRetries: 3 });
-});
-
-async function fixture(
-	options: { hold?: (signal: AbortSignal | undefined) => Promise<void>; failMember?: boolean } = {},
-) {
+async function fixture(options: { failMember?: boolean } = {}) {
 	const document = createAgentTeamFixture();
 	const team = document.teams[0];
 	const id = randomUUID();
 	const root = await mkdtemp(join(entries, "r-"));
 	const workspace = { id: "project:isolated", kind: "project" as const, cwd: root };
-	const requests: string[] = [];
+	const loop = await provider(new Map(), new Map([[1, "合成回复 1"]]));
 	function bind(resumeOnly = false, subject = "local", current = document) {
 		const lease = new AbortController();
-		const pool = new DesktopRuntimeBackendPool({
-			compositionDefaults: {
-				activation: { mode: "explicit", toolNames: [] },
-				initialModel: model,
-				modelRegistry: {
-					refresh() {},
-					getAvailable: () => [model],
-					find: (p, m) => (p === model.provider && m === model.id ? model : undefined),
-					getApiKey: async () => "synthetic",
-					setServerToken() {},
-					loadRemoteModels: async () => undefined,
-				},
-				resolveSystemPromptOptions: () => ({ customPrompt: "只返回合成文本", scenario: "conversation" }),
-				async streamFn(selected, context, request) {
-					await options.hold?.(request?.signal);
-					requests.push(JSON.stringify(context.messages));
-					const stream = createAssistantMessageEventStream();
-					const message = createAssistantMessage({
-						api: selected.api,
-						model: selected.id,
-						provider: selected.provider,
-					});
-					message.content.push({ type: "text", text: `合成回复 ${requests.length}` });
-					queueMicrotask(() => stream.push({ type: "done", reason: "stop", message }));
-					return stream;
-				},
-			},
-		});
 		const ledger = createManagedTeamLedger({
 			entries,
 			root,
@@ -104,20 +56,110 @@ async function fixture(
 			workspaceId: workspace.id,
 			signal: lease.signal,
 			resumeOnly,
-			members: {
-				async createAssembly(request) {
-					if (options.failMember) throw new Error("member initialization failed");
-					return pool.createAssembly({ ...request, agentDir: join(root, "agent") });
-				},
-				dispose: () => pool.dispose(),
-			},
+			members: { model: loop.model, resolveCredential: async () => (options.failMember ? undefined : "isolated") },
 		});
 		onTestFinished(() => ledger.runtime.close());
 		const service = new AgentTeamSessionService({ ledger, readDocument: async () => current });
 		return { ledger, service, lease, runtime: ledger.runtime };
 	}
-	return { id, document, team, workspace, requests, bind };
+	return { id, document, team, workspace, requests: loop.calls, loop, bind };
 }
+it("受信项目创建记录后跨角色接续、停止签发、冷开重提和撤权均只认原授权", async () => {
+	const {
+		id,
+		team,
+		document,
+		workspace: { cwd },
+		loop,
+	} = await fixture();
+	const catalog = new ConversationOwnershipCatalog(join(cwd, "catalog.json"));
+	const service = managedTeamSessions(
+		catalog,
+		(ledger) =>
+			new AgentTeamSessionService({ ledger, ownershipCatalog: catalog, readDocument: async () => document }),
+	);
+	const controller = new AbortController();
+	const pause = new AbortController();
+	const options = {
+		model: loop.model,
+		entries,
+		cwd,
+		root: join(cwd, "teams"),
+		subject: "fixture",
+		signal: controller.signal,
+		verify: () => controller.signal.throwIfAborted(),
+		resolveCredential: async () => "isolated",
+		creationPaused: pause.signal,
+	};
+	await expect(resolveTeamSessionWorkspace(team.id, id)).rejects.toThrow("not registered");
+	const first = registerManagedTeamProject(options);
+	onTestFinished(first.close);
+	expect(() => registerManagedTeamProject(options)).toThrow("already registered");
+	await expect(
+		resolveTeamSessionWorkspace(team.id, id, { kind: "project", path: join(cwd, "foreign") }),
+	).rejects.toThrow();
+	const workspace = await resolveTeamSessionWorkspace(team.id, id);
+	const created = await service.createRecord(team, document, workspace, { sessionId: id });
+	const path = created.coordinationRuntime!.sessionPath;
+	const input = { text: "initial-task", requestId: "once", targetMemberIds: [team.leaderMemberId] };
+	await expect(service.send(id, { ...input, modelKey: "local/unapproved" })).rejects.toThrow("Unbound Team model");
+	await expect(service.send(id, { ...input, attachments: [{ kind: "file", path: "private.txt" }] })).rejects.toThrow(
+		"attachments",
+	);
+	expect(loop.calls).toHaveLength(0);
+	const initial = await service.send(id, input);
+	expect(service.snapshot(initial).messages).toHaveLength(2);
+	const other = team.members.find((member) => member.id !== team.leaderMemberId)!;
+	const followup = { text: "follow-task", requestId: "twice", targetMemberIds: [other.id] };
+	await service.send(id, followup);
+	expect(loop.calls).toHaveLength(2);
+	expect(loop.calls[1]).toContain(other.id);
+	expect(loop.calls[1]).toContain("合成回复 1");
+	expect(loop.calls[1]).toContain("follow-task");
+	expect((await service.listSessions(team.id)).map((item) => item.id)).toEqual([id]);
+	const foreign = randomUUID();
+	const record = (await catalog.listByTeam(team.id)).find((row) => row.owner.role === "coordination")!;
+	await catalog.register([
+		{
+			...record,
+			sessionPath: join(cwd, ".tengen2", "history.jsonl"),
+			owner: { ...record.owner, teamSessionId: foreign },
+		},
+	]);
+	expect((await service.listSessions(team.id)).map((item) => item.id)).toEqual([id]);
+	expect(() => service.subscribe(foreign, () => {})).toThrow("Unbound");
+	await first.close();
+	expect(await service.listSessions(team.id)).toEqual([]);
+	pause.abort();
+	const second = registerManagedTeamProject(options);
+	onTestFinished(second.close);
+	await expect(service.createRecord(team, document, workspace)).rejects.toThrow();
+	await expect(service.readSnapshot(id, join(cwd, ".tengen2", "history.jsonl"))).rejects.toThrow();
+	let release!: () => void;
+	const pending = new Promise<void>((resolvePending) => {
+		release = resolvePending;
+	});
+	vi.spyOn(catalog, "getOwner").mockImplementationOnce(async () => {
+		await pending;
+		return record.owner;
+	});
+	const previous = expect(service.readSnapshot(id, path)).rejects.toThrow("not registered");
+	await second.close();
+	const third = registerManagedTeamProject(options);
+	onTestFinished(third.close);
+	const snapshot = await service.readSnapshot(id, path);
+	release();
+	await previous;
+	await expect(service.displayProjection(created)).rejects.toThrow();
+	await expect(service.displayProjection(snapshot.session)).resolves.toHaveProperty("memberConversations");
+	expect(snapshot.messages).toHaveLength(4);
+	await service.send(id, followup);
+	expect(loop.calls).toHaveLength(2);
+	controller.abort();
+	await expect(service.send(id, input)).rejects.toThrow();
+	expect(await service.listSessions(team.id)).toEqual([]);
+	await third.close();
+}, 60000);
 
 it("成员目录和原文件不接受物理别名", async () => {
 	const { id, team, document, workspace, bind } = await fixture();
@@ -135,28 +177,33 @@ it("成员目录和原文件不接受物理别名", async () => {
 	await expect(other.bind(true).service.read(other.id, created.coordinationRuntime!.sessionPath)).rejects.toThrow();
 }, 60000);
 
-it("成员历史不能借工作区头重定向授权，失败前不调用成员后端", async () => {
-	const { id, team, workspace, document, bind } = await fixture();
+it("成员历史不能借会话头或私有会话路径重定向授权", async () => {
+	const { team, workspace, document, bind } = await fixture();
 	const first = bind();
 	const session = await first.service.create(team, document, workspace);
 	const path = session.memberRuntime[team.leaderMemberId]!.sessionPath;
 	await first.runtime.close();
-	const contents = await readFile(path, "utf8");
-	const newline = contents.indexOf("\n");
-	const header = JSON.parse(contents.slice(0, newline));
-	header.cwd = join(workspace.cwd, "untrusted");
-	await writeFile(path, JSON.stringify(header) + contents.slice(newline));
+	const outside = join(workspace.cwd, ".tengen", "original.jsonl");
 	const restore = bind(true);
-	const open = vi.spyOn(restore.runtime, "createSession");
-	await expect(restore.service.read(id, session.coordinationRuntime!.sessionPath)).rejects.toThrow();
-	expect(open.mock.calls.some(([config]) => config?.sessionPath === path)).toBe(false);
-	await expect(stat(header.cwd)).rejects.toMatchObject({ code: "ENOENT" });
+	const swapped = {
+		...session,
+		memberRuntime: {
+			...session.memberRuntime,
+			[team.leaderMemberId]: { ...session.memberRuntime[team.leaderMemberId]!, sessionPath: outside },
+		},
+	};
+	expect(() => restore.ledger.validate(swapped, session.coordinationRuntime!.sessionPath)).toThrow();
+	expect(() =>
+		restore.ledger.validate({ ...session, cwd: outside }, session.coordinationRuntime!.sessionPath),
+	).toThrow();
+	expect(path).not.toEqual(outside);
+	await expect(stat(outside)).rejects.toMatchObject({ code: "ENOENT" });
 }, 60000);
-
 it("公开失败回复不携带私有推理、签名或原始服务响应，工具轨迹只读", async () => {
 	const { id, bind } = await fixture();
 	const host = bind();
 	const { sessionPath } = await host.ledger.open(id);
+	const model = (await provider(new Map(), new Map())).model;
 	const message = publicAssistantMessage({
 		...createAssistantMessage({ api: model.api, provider: model.provider, model: model.id }, { stopReason: "error" }),
 		content: [
@@ -303,20 +350,8 @@ it.each(["hot", "cold", "removed", "conflict"])(
 );
 
 it("撤权同步取消正在等待的成员，不再投递或发出新请求", async () => {
-	let started!: (signal?: AbortSignal) => void;
-	const began = new Promise<AbortSignal | undefined>((resolve) => {
-		started = resolve;
-	});
-	let release!: () => void;
-	const end = new Promise<void>((resolve) => {
-		release = resolve;
-	});
-	const { id, bind, team, document, workspace } = await fixture({
-		hold: async (signal) => {
-			started(signal);
-			await end;
-		},
-	});
+	const { id, bind, team, document, workspace, loop } = await fixture();
+	loop.held.add(1);
 	const host = bind();
 	await host.service.create(team, document, workspace);
 	const events: string[] = [];
@@ -327,13 +362,13 @@ it("撤权同步取消正在等待的成员，不再投递或发出新请求", a
 			() => "returned",
 			() => "rejected",
 		);
-	const active = await Promise.race([began, done.then(() => undefined)]);
+	await vi.waitFor(() => expect(loop.calls).toHaveLength(1), { timeout: 15000 });
 	const count = events.length;
 	host.lease.abort();
-	release();
 	expect(await done).toBe("rejected");
 	subscription.unsubscribe();
-	expect(active?.aborted).toBe(true);
+	await host.runtime.close();
+	await vi.waitFor(() => expect(loop.disconnected.has(1)).toBe(true));
 	expect(events).toHaveLength(count);
 	await expect(host.service.read(id)).rejects.toThrow();
 }, 60000);
@@ -367,6 +402,9 @@ it("团队消息与成员发布经独立账本，离线预览和只恢复重开�
 	const session = await first.service.create(team, document, workspace);
 	const path = session.coordinationRuntime!.sessionPath;
 	expect(path).toMatch(/session\.sqlite$/);
+	const member = session.memberRuntime[team.leaderMemberId]!;
+	expect(member.sessionPath).toMatch(/session\.sqlite$/);
+	expect(first.runtime.readSessionActiveToolNames(member.sessionId)).toEqual([]);
 	expect(first.runtime.readSessionAvailableModels(id)).toEqual([]);
 	await expect(first.runtime.prompt(id, { text: "禁止执行" })).rejects.toBeDefined();
 	await expect(first.service.setExecutionMode(id, "full-access")).rejects.toThrow(/sandbox/);
@@ -385,6 +423,9 @@ it("团队消息与成员发布经独立账本，离线预览和只恢复重开�
 		},
 	]);
 	expect(requests).toHaveLength(1);
+	expect(requests[0]).toContain("agent_team_member_identity");
+	expect(requests[0]).toContain(team.leaderMemberId);
+	expect(JSON.parse(requests[0]!).tools ?? []).toEqual([]);
 	const other = bind(true);
 	await expect(other.ledger.open(id, path)).rejects.toThrow();
 	await first.service.abort(id);

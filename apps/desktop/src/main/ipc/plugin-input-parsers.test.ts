@@ -27,8 +27,8 @@ describe("plugin agent tool configuration parser", () => {
 
 describe("plugin App Action usage parser", () => {
 	const usage = {
-		target: "Tengen Desktop settings",
-		useWhen: "The user wants to change Tengen settings.",
+		target: "pi-square Desktop settings",
+		useWhen: "The user wants to change pi-square settings.",
 		avoidWhen: "Editing project configuration files.",
 		alternatives: "Edit the project's files instead.",
 	};

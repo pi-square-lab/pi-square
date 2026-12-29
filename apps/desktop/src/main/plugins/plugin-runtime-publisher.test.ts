@@ -1,4 +1,4 @@
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { AgentPluginRuntimePublisher } from "./plugin-runtime-publisher.js";
 

@@ -1,5 +1,5 @@
+import type { RouteErrorPageViewProps } from "@pi-square-lab/theme-ui/overlays";
 import type { ErrorComponentProps } from "@tanstack/react-router";
-import type { RouteErrorPageViewProps } from "@tengen-agent/theme-ui/overlays";
 import { useEffect, useMemo } from "react";
 
 export function useRouteErrorPageModel({

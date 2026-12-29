@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { resolveCodemodeSandboxAssets } from "./agent-runtime/codemode-assets.js";
 
 it("runs scripts in the bundled desktop worker with its staged QuickJS binary", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "tengen-codemode-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-square-codemode-"));
 	const assets = resolveCodemodeSandboxAssets(dir);
 	try {
 		await build({

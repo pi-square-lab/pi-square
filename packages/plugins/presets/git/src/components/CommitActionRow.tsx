@@ -1,4 +1,4 @@
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tengen-agent/ui";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@pi-square-lab/ui";
 import { ChevronIcon, CommitIcon } from "./icons";
 
 export interface CommitActionExtra {
@@ -65,7 +65,7 @@ export function CommitActionRow({
 						<ChevronIcon className="h-3.5 w-3.5" />
 					</button>
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align="end" data-tengen-plugin-root="git">
+				<DropdownMenuContent align="end" data-pi-square-plugin-root="git">
 					{extras.map((extra) => (
 						<DropdownMenuItem key={extra.id} disabled={extra.disabled} onSelect={extra.onSelect}>
 							{extra.label}

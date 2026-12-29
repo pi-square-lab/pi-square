@@ -2,7 +2,7 @@ import type {
 	AgentPluginContinuationContribution,
 	AgentPluginSystemPromptProviderContribution,
 	AgentPluginToolContribution,
-} from "@tengen/coding-agent/plugin-runtime";
+} from "@pi-square/coding-agent/plugin-runtime";
 import type { DesktopPluginAgentHandlerKind } from "./coding-agent-handler-registry.js";
 import type { DesktopPluginHookRegistration, DesktopPluginHookRegistry } from "./coding-agent-hook-registry.js";
 

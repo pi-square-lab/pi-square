@@ -96,7 +96,7 @@ describe("useBrowserPanelModel (host-owned browser connector)", () => {
 				activeTabId: "tab-b",
 			});
 		});
-		Object.defineProperty(window, "tengen", { configurable: true, value: { browser: api } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { browser: api } });
 
 		const store = createStore();
 		store.set(activityPanelOpenAtom, true);
@@ -138,7 +138,7 @@ describe("useBrowserPanelModel (host-owned browser connector)", () => {
 			tabs: [makeTab()],
 			activeTabId: "tab-1",
 		});
-		Object.defineProperty(window, "tengen", { configurable: true, value: { browser: api } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { browser: api } });
 
 		const store = createStore();
 		store.set(activityPanelOpenAtom, true);
@@ -201,7 +201,7 @@ describe("useBrowserPanelModel (host-owned browser connector)", () => {
 					finishNav = resolve;
 				}),
 		);
-		Object.defineProperty(window, "tengen", { configurable: true, value: { browser: api } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { browser: api } });
 
 		const store = createStore();
 		store.set(activityPanelOpenAtom, true);

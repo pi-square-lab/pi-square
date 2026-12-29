@@ -19,7 +19,7 @@ vi.mock("react-i18next", () => ({
 function makeSession(overrides: Partial<SessionInfo> = {}): SessionInfo {
 	return {
 		id: "session-uuid-123",
-		path: "/work/app/.tengen/sessions/session-uuid-123.conversation.jsonl",
+		path: "/work/app/.pi-square/sessions/session-uuid-123.conversation.jsonl",
 		cwd: "/work/app",
 		firstMessage: "hello",
 		modifiedAt: 100,
@@ -35,7 +35,7 @@ function makeTeamSession(overrides: Partial<AgentTeamSessionInfo> = {}): AgentTe
 		teamSessionId: "team-session-456",
 		sessionTitle: "Release Team",
 		memberAvatarUrls: [],
-		path: "/work/app/.tengen/teams/team-session-456.conversation.jsonl",
+		path: "/work/app/.pi-square/teams/team-session-456.conversation.jsonl",
 		cwd: "/work/app",
 		firstMessage: "Release Team",
 		modifiedAt: 200,

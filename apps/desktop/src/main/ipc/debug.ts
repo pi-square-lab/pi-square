@@ -5,9 +5,9 @@ import type { ToolCallRecord } from "../../preload/api.js";
 import { clearDebugDir, listRequestFiles } from "../debug-writer.js";
 
 const CHANNELS = {
-	PARSE_TOOL_CALLS: "tengen:debug:parse-tool-calls",
-	LIST_REQUEST_FILES: "tengen:debug:list-request-files",
-	CLEAR_DEBUG_DIR: "tengen:debug:clear-debug-dir",
+	PARSE_TOOL_CALLS: "pi-square:debug:parse-tool-calls",
+	LIST_REQUEST_FILES: "pi-square:debug:list-request-files",
+	CLEAR_DEBUG_DIR: "pi-square:debug:clear-debug-dir",
 } as const;
 
 /** Size threshold (10MB) above which we use streaming instead of readFileSync */

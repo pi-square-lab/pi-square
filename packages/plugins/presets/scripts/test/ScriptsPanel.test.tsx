@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { __BottomPanelContext, type PluginBottomPanelContextValue } from "@tengen-agent/plugin-sdk";
+import { __BottomPanelContext, type PluginBottomPanelContextValue } from "@pi-square-lab/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScriptsPanel } from "../src/components/ScriptsPanel";
 import { setScriptsFs } from "../src/runtime";
 import type { ScriptsFs } from "../src/scripts/discover";
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tengen-agent/plugin-sdk")>()),
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>()),
 	useTranslation: () => ({
 		locale: "en",
 		t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${JSON.stringify(params)}` : key),

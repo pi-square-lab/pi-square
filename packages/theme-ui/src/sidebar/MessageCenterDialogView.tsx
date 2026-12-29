@@ -1,8 +1,8 @@
 import type { JSX, ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Dialog as DialogPrimitive } from "radix-ui";
-import { Button } from "@tengen-agent/ui/button";
-import { cn, OVERLAY_BACKDROP_CLASS } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn, OVERLAY_BACKDROP_CLASS } from "@pi-square-lab/ui/utils";
 
 export const MESSAGE_CENTER_DIALOG_SPRING = {
 	type: "spring" as const,

@@ -1,19 +1,16 @@
-import { currentProviderTransport, runWithProviderTransport } from "@tengen/ai";
-import { resolveCodingAgentSessionDir } from "@tengen/coding-agent/bootstrap";
-import { getAgentDir } from "@tengen/coding-agent/config";
-import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
-import type { CodingAgentAuthRuntime } from "@tengen/coding-agent/host-services";
-import { RPC_FAILURE_CODES, stringifyRpcStartupFailure } from "@tengen/coding-agent/rpc";
-import { isSessionError, RUNTIME_ERROR_CODES } from "@tengen/runtime-core";
-import { ConversationOwnershipConflictError } from "@tengen/runtime-storage/conversation";
+import { currentProviderTransport, runWithProviderTransport } from "@pi-square/ai";
+import { portableCodingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import type { CodingAgentHtmlExportRuntime } from "@pi-square/coding-agent/export-html";
+import type { CodingAgentAuthRuntime } from "@pi-square/coding-agent/host-services";
+import { RPC_FAILURE_CODES, stringifyRpcStartupFailure } from "@pi-square/coding-agent/rpc";
+import { isSessionError, RUNTIME_ERROR_CODES } from "@pi-square/runtime-core";
+import { ConversationOwnershipConflictError } from "@pi-square/runtime-storage/conversation";
 import { classifyAgentCliIntent } from "./agent-cli-intent.js";
 import { createCliCodingAgentBootstrap } from "./coding-agent-bootstrap.js";
 import { runCodingAgentCliControl } from "./coding-agent-cli-control.js";
-import { createCliResourcePackageRuntime, createCliSettingsRuntime } from "./coding-agent-resource-runtime.js";
 import { ExtensionCompatibilityError } from "./extension-compatibility-error.js";
 import { CliFileInputError } from "./file-processor.js";
 import { createCliNetwork } from "./model-network.js";
-import { createCliRuntimeSessionCatalog } from "./rpc/cli-session-format-compatibility.js";
 import { installRpcStdoutGuard } from "./rpc/rpc-stdout-guard.js";
 import {
 	type PrepareRuntimeHostOptions,
@@ -31,6 +28,7 @@ export interface RunAgentRuntimeCliOptions {
 	/** 仅由嵌入端显式绑定，宿主负责在本次调用结束后释放进程组。 */
 	readonly durable?: NonNullable<PrepareRuntimeHostOptions["durable"]> &
 		Pick<PrepareRuntimeHostOptions, "createSessionId">;
+	readonly durableEntries?: string;
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	/**
 	 * 宿主在 bootstrap 完成、模型解析开始之前注入运行时 API Key。
@@ -62,22 +60,13 @@ async function runInHost(args: readonly string[], options: RunAgentRuntimeCliOpt
 	assertSupportedSessionSelection(args);
 	const intent = classifyAgentCliIntent(args);
 	if (intent === "control") {
+		if (options.durable) throw new Error("Unsupported command for a bound Durable Worker");
 		if (
 			!(await runCodingAgentCliControl([...args], {
-				htmlExporter: options.htmlExporter,
 				createBootstrap: async (controlArgs) => {
 					const controlBootstrap = await createCliCodingAgentBootstrap({ args: controlArgs });
 					await options.injectRuntimeCredentials?.(controlBootstrap.authStorage);
 					return controlBootstrap;
-				},
-				createPackageCommandRuntime: () => {
-					const cwd = process.cwd();
-					const agentDir = getAgentDir();
-					const settings = createCliSettingsRuntime(cwd, agentDir);
-					return {
-						settings,
-						packages: createCliResourcePackageRuntime({ cwd, agentDir, settings }),
-					};
 				},
 			}))
 		) {
@@ -98,12 +87,8 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 	const bootstrap = await createCliCodingAgentBootstrap({ args: [...args] });
 	// 必须早于 prepare*RuntimeHost：模型解析与可用性过滤都会读凭据。
 	await options.injectRuntimeCredentials?.(bootstrap.authStorage);
-	const conversationDir = resolveCodingAgentSessionDir(bootstrap.cwd, bootstrap.parsed.sessionDir);
-	const sessionCatalog = createCliRuntimeSessionCatalog({
-		cwd: bootstrap.cwd,
-		sessionDir: conversationDir,
-		agentDir: bootstrap.agentDir,
-	});
+	const conversationDir =
+		bootstrap.parsed.sessionDir ?? portableCodingAgentSessionShardPath(bootstrap.cwd, bootstrap.agentDir);
 	const imHost = bootstrap.parsed.enableHostBridge === true || bootstrap.parsed.scenario === "im-claw";
 
 	try {
@@ -113,7 +98,7 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 		const host = {
 			bootstrap,
 			conversationDir,
-			sessionCatalog,
+			durableEntries: options.durableEntries ?? import.meta.dirname,
 			htmlExporter: options.htmlExporter,
 			durable: options.durable,
 			createSessionId: options.durable?.createSessionId,
@@ -130,7 +115,7 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 			throw new SessionCompatibilityError(prepared.sessionCompatibility);
 		}
 		if (prepared.kind === "print") await runPrintRuntimeHost(prepared);
-		else if (options.durable?.workerOnly) await runEmbeddedRpcMode(prepared, imHost);
+		else if (options.durable) await runEmbeddedRpcMode(prepared, imHost);
 		else if (imHost) await runImRuntimeHost(prepared);
 		else await runRpcRuntimeHost(prepared);
 	} catch (error) {

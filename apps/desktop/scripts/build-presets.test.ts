@@ -101,8 +101,8 @@ describe("Desktop preset build orchestration", () => {
 	});
 
 	it("bounds preset build concurrency on Windows and non-Windows with env override", () => {
-		// 显式传入 envConcurrency: undefined 时不得泄漏宿主 TENGEN_PRESET_BUILD_CONCURRENCY。
-		vi.stubEnv("TENGEN_PRESET_BUILD_CONCURRENCY", "9");
+		// 显式传入 envConcurrency: undefined 时不得泄漏宿主 PI_SQUARE_PRESET_BUILD_CONCURRENCY。
+		vi.stubEnv("PI_SQUARE_PRESET_BUILD_CONCURRENCY", "9");
 		expect(resolvePresetBuildConcurrency({ platform: "win32", availableParallelism: 4 })).toBe(9);
 		expect(resolvePresetBuildConcurrency({ platform: "win32", availableParallelism: 4, envConcurrency: "" })).toBe(2);
 		expect(resolvePresetBuildConcurrency({ platform: "win32", availableParallelism: 16, envConcurrency: undefined })).toBe(2);

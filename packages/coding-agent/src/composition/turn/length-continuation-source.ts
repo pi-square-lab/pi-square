@@ -1,5 +1,5 @@
-import type { AssistantMessage, UserMessage } from "@tengen/ai";
-import type { ContinuationPolicyContext } from "@tengen/runtime-core/kernel";
+import type { AssistantMessage, UserMessage } from "@pi-square/ai";
+import type { ContinuationPolicyContext } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentContinuationSource } from "../../runtime-contracts/index.js";
 
 export const DEFAULT_CODING_AGENT_LENGTH_CONTINUATION_ATTEMPTS = 3;

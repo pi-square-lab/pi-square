@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import type { PluginAbility } from "../../types";
 import { AbilityOperationStatus } from "../AbilityOperationStatus";

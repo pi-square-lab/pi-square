@@ -14,7 +14,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 const CWD = "C:/project";
-const PROJECT: Project = { cwd: CWD, name: "Tengen", sessionCount: 45, type: "normal" };
+const PROJECT: Project = { cwd: CWD, name: "pi-square", sessionCount: 45, type: "normal" };
 const SESSIONS: SidebarConversationInfo[] = Array.from({ length: 45 }, (_, index) => ({
 	kind: "conversation",
 	id: `s${index}`,

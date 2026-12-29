@@ -1,6 +1,6 @@
 import { memo, type ComponentPropsWithoutRef, type JSX, type ReactNode } from "react";
-import type { HorizontalSliceImageFrameDecoration } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import type { HorizontalSliceImageFrameDecoration } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export interface HorizontalSliceImageFrameProps extends ComponentPropsWithoutRef<"div"> {
 	children: ReactNode;

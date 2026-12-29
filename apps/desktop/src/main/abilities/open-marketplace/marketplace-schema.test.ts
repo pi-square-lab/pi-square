@@ -4,9 +4,9 @@ import { parseMarketplaceManifest } from "./marketplace-schema";
 function validManifest(): Record<string, unknown> {
 	return {
 		schemaVersion: 1,
-		name: "tengen-open-abilities",
+		name: "pi-square-open-abilities",
 		marketplaceVersion: "2026.07.1",
-		repository: "https://github.com/example/tengen-abilities",
+		repository: "https://github.com/example/pi-square-abilities",
 		minAppVersion: "0.5.11",
 		abilities: [
 			{

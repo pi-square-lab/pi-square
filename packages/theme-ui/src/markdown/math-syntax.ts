@@ -4,8 +4,8 @@ import type { Processor } from "unified";
 
 declare module "micromark-util-types" {
 	interface TokenTypeMap {
-		tengenMath: "tengenMath";
-		tengenMathData: "tengenMathData";
+		piSquareMath: "piSquareMath";
+		piSquareMathData: "piSquareMathData";
 	}
 }
 
@@ -24,7 +24,7 @@ const tokenize: Tokenizer = (effects, ok, nok) => {
 	let count = 0;
 	return start;
 	function start(code: number | null) {
-		effects.enter("tengenMath");
+		effects.enter("piSquareMath");
 		effects.consume(code);
 		return delimiter;
 	}
@@ -42,12 +42,12 @@ const tokenize: Tokenizer = (effects, ok, nok) => {
 			effects.exit("lineEnding");
 			return between;
 		}
-		effects.enter("tengenMathData");
+		effects.enter("piSquareMathData");
 		return data(code);
 	}
 	function data(code: number | null): State {
 		if (code === null || isLineEnding(code)) {
-			effects.exit("tengenMathData");
+			effects.exit("piSquareMathData");
 			return between(code);
 		}
 		if (++count > 16_000) return nok(code);
@@ -57,8 +57,8 @@ const tokenize: Tokenizer = (effects, ok, nok) => {
 	function afterBackslash(code: number | null): State {
 		if (code === closing) {
 			effects.consume(code);
-			effects.exit("tengenMathData");
-			effects.exit("tengenMath");
+			effects.exit("piSquareMathData");
+			effects.exit("piSquareMath");
 			return ok;
 		}
 		if (code === 40 || code === 91) return nok(code);
@@ -75,10 +75,10 @@ const tokenize: Tokenizer = (effects, ok, nok) => {
 export function remarkMathAliases(this: Processor) {
 	const data = this.data();
 	data.micromarkExtensions ??= [];
-	data.micromarkExtensions.push({ text: { 92: { name: "tengenMath", tokenize } } });
+	data.micromarkExtensions.push({ text: { 92: { name: "piSquareMath", tokenize } } });
 	const extension: Extension = {
 		enter: {
-			tengenMath(token) {
+			piSquareMath(token) {
 				const raw = this.sliceSerialize(token);
 				this.enter(
 					{
@@ -95,7 +95,7 @@ export function remarkMathAliases(this: Processor) {
 			},
 		},
 		exit: {
-			tengenMath(token) {
+			piSquareMath(token) {
 				this.exit(token);
 			},
 		},

@@ -5,7 +5,7 @@ import {
 	resolveNodeShell,
 	resolveNodeShellCommandPrefix,
 	WINDOWS_POWERSHELL_UTF8_COMMAND_PREFIX,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import { getBinDir, getSettingsPath } from "../node-config.js";
 import { createCodingAgentNodeSettingsRuntime } from "../node-state-services.js";
 

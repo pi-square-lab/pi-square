@@ -1,2 +1,2 @@
-export type { MarqueeRect } from "@tengen-agent/theme-ui/knowledge";
-export { useMarqueeSelection } from "@tengen-agent/theme-ui/knowledge";
+export type { MarqueeRect } from "@pi-square-lab/theme-ui/knowledge";
+export { useMarqueeSelection } from "@pi-square-lab/theme-ui/knowledge";

@@ -1,4 +1,4 @@
-import { type Disposable, type HostedRouteRef, isValidHostedRouteSegment } from "@tengen-agent/capability-sdk";
+import { type Disposable, type HostedRouteRef, isValidHostedRouteSegment } from "@pi-square-lab/capability-sdk";
 
 export interface HostedRouteNamespaceAdapter {
 	path(route: HostedRouteRef): string;

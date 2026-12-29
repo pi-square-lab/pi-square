@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RuntimeConfigurationJsonObject } from "@tengen/runtime-core/configuration";
+import type { RuntimeConfigurationJsonObject } from "@pi-square/runtime-core/configuration";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopRuntimeConfigurationCatalog } from "@preload/api";
 import zh from "../../../../shared/i18n/locales/zh/settings.json";
@@ -59,7 +59,7 @@ function catalog(value: RuntimeConfigurationJsonObject): DesktopRuntimeConfigura
 
 function installBridge(initial: RuntimeConfigurationJsonObject) {
 	const saved: Array<[string, RuntimeConfigurationJsonObject]> = [];
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		runtimeConfiguration: {
 			list: vi.fn(async () => catalog(initial)),
 			set: async (id: string, patch: RuntimeConfigurationJsonObject) => {

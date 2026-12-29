@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { parentPort } from "node:worker_threads";
 import { gzipSync } from "node:zlib";
-import type { TodoItem } from "@tengen/coding-agent/session-extensions";
+import type { TodoItem } from "@pi-square/coding-agent/session-extensions";
 import type {
 	ConversationDocument,
 	HistoryEntry,
 	RuntimeSessionFileHistoryReader,
 	SessionHistoryInfo,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	FileConversationRuntimeSessionFileHistoryReader,
 	readSessionHistoryInfo,
-} from "@tengen/runtime-node/conversation";
+} from "@pi-square/runtime-node/conversation";
 
 import type { HistoryWindowOpen, HistoryWindowPage, HistoryWindowWire } from "../shared/history-window.js";
 import { type HistoryPages, openHistoryPages } from "./conversations/indexed-window.js";
@@ -62,7 +62,7 @@ export async function readViewerHistory({
 		if (native.canRead(path)) {
 			({ history, document } = native.readWithDocument(path));
 		} else {
-			historical ??= (await import("@tengen/runtime-desktop")).createDesktopHistoricalSessionFormat()
+			historical ??= (await import("@pi-square/runtime-desktop")).createDesktopHistoricalSessionFormat()
 				.sessionFileHistoryReader;
 			if (!historical.canRead(path)) throw new Error(`No runtime session history reader supports ${path}`);
 			history = historical.read(path).history;
@@ -77,7 +77,7 @@ export async function readViewerHistory({
 		// 仅用记录类型判断是否懒加载产品模块；活动分支选择和快照校验由 Todo 领域负责。
 		if (document?.entries.some((entry) => entry.type === "custom" && entry.customType === "todo_snapshot")) {
 			try {
-				const { readConversationTodoItems } = await import("@tengen/coding-agent/session-extensions");
+				const { readConversationTodoItems } = await import("@pi-square/coding-agent/session-extensions");
 				const todoItems = readConversationTodoItems(document);
 				if (todoItems.length) return { ...snapshot, todoItems };
 			} catch {

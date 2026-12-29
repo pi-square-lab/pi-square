@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui/button";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn } from "@pi-square-lab/ui/utils";
 import { type FormEvent, type JSX, type ReactNode, useState } from "react";
 
 export type PortForwardViewStatus = "active" | "reconnecting" | "failed";

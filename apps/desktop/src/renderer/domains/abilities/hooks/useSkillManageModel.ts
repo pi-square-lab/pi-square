@@ -53,7 +53,7 @@ export function useSkillManageModel(options: {
 		setLoading(true);
 		setError(null);
 		try {
-			const next = await window.tengen.skills.listManageable(options.selectedProjectCwd);
+			const next = await window.piSquare.skills.listManageable(options.selectedProjectCwd);
 			if (seq !== requestSeqRef.current) return;
 			setSkills(next);
 		} catch (err: unknown) {
@@ -92,12 +92,12 @@ export function useSkillManageModel(options: {
 				if (options.selectedProjectCwd) {
 					// 在项目视图下，拨回与全局默认一致的状态时自动清除显式覆写，保持策略干净。
 					if (nextEnabled === skill.globalEnabled) {
-						await window.tengen.skills.clearProjectOverride(options.selectedProjectCwd, skill.key);
+						await window.piSquare.skills.clearProjectOverride(options.selectedProjectCwd, skill.key);
 					} else {
-						await window.tengen.skills.setProjectOverride(options.selectedProjectCwd, skill.key, nextEnabled);
+						await window.piSquare.skills.setProjectOverride(options.selectedProjectCwd, skill.key, nextEnabled);
 					}
 				} else {
-					await window.tengen.skills.setGlobalEnabled(skill.key, nextEnabled);
+					await window.piSquare.skills.setGlobalEnabled(skill.key, nextEnabled);
 				}
 				await load();
 				await options.onSkillCatalogChanged?.();
@@ -110,7 +110,7 @@ export function useSkillManageModel(options: {
 		async (skill: ManageableSkillInfo) => {
 			if (!options.selectedProjectCwd) return;
 			await withBusy(skill.key, async () => {
-				await window.tengen.skills.clearProjectOverride(options.selectedProjectCwd as string, skill.key);
+				await window.piSquare.skills.clearProjectOverride(options.selectedProjectCwd as string, skill.key);
 				await load();
 				await options.onSkillCatalogChanged?.();
 			});
@@ -122,7 +122,7 @@ export function useSkillManageModel(options: {
 		async (skill: ManageableSkillInfo) => {
 			if (!skill.canUninstall) return;
 			await withBusy(skill.key, async () => {
-				await window.tengen.skills.uninstall(skill.name, "skill");
+				await window.piSquare.skills.uninstall(skill.name, "skill");
 				await load();
 				await options.onSkillCatalogChanged?.();
 			});

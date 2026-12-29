@@ -2,9 +2,9 @@ import {
 	applyConversationDocumentCommand,
 	type ConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core";
-import type { ModelCallContributionContext } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core";
+import type { ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CODING_AGENT_GOAL_CLEAR,

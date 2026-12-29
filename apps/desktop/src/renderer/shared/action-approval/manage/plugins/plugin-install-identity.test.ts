@@ -3,7 +3,7 @@ import { identifyPluginPath, identifyPluginUrl, shortDigest, splitAddressTail } 
 
 describe("安装舞台上的插件名", () => {
 	it("URL 取最后一段文件名，去掉包后缀并拆出版本，副标题是主机", () => {
-		expect(identifyPluginUrl("https://cdn.example.com/plugins/my%20plugin-0.1.0.tengenpkg")).toEqual({
+		expect(identifyPluginUrl("https://cdn.example.com/plugins/my%20plugin-0.1.0.pisquarepkg")).toEqual({
 			name: "my plugin",
 			version: "0.1.0",
 			detail: "cdn.example.com",
@@ -16,7 +16,7 @@ describe("安装舞台上的插件名", () => {
 	});
 
 	it("本地路径取文件名；Windows 路径、结尾斜杠、预发布版本、没有版本都认", () => {
-		expect(identifyPluginPath("/Users/me/dist/approval-demo-0.1.0.tengenpkg")).toEqual({
+		expect(identifyPluginPath("/Users/me/dist/approval-demo-0.1.0.pisquarepkg")).toEqual({
 			name: "approval-demo",
 			version: "0.1.0",
 		});
@@ -28,7 +28,7 @@ describe("安装舞台上的插件名", () => {
 	});
 
 	it("地址在最后一段前切开，文件名单独保留", () => {
-		expect(splitAddressTail("/a/b/c.tengenpkg")).toEqual(["/a/b", "/c.tengenpkg"]);
+		expect(splitAddressTail("/a/b/c.pisquarepkg")).toEqual(["/a/b", "/c.pisquarepkg"]);
 		expect(splitAddressTail("C:\\x\\y.zip")).toEqual(["C:\\x", "\\y.zip"]);
 		expect(splitAddressTail("plain")).toEqual(["", "plain"]);
 	});

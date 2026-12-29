@@ -72,7 +72,7 @@ describe("BrowserPanelView", () => {
 						{
 							tabId: "t2",
 							url: "https://tengen.dev",
-							title: "Tengen",
+							title: "pi-square",
 							isLoading: false,
 							audible: false,
 							audioMuted: false,
@@ -98,7 +98,7 @@ describe("BrowserPanelView", () => {
 			/>,
 		);
 		expect(markup).toContain("Docs");
-		expect(markup).toContain("Tengen");
+		expect(markup).toContain("pi-square");
 		expect(markup).toContain('aria-label="Mute"');
 		expect(markup).toContain('aria-label="New Tab"');
 		expect(markup).toContain('src="data:image/jpeg;base64,ZmFrZQ=="');

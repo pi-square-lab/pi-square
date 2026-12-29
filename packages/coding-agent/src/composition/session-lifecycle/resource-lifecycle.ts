@@ -1,5 +1,5 @@
-import { retireResponsesConnections } from "@tengen/ai";
-import type { EcosystemHookRuntime, SessionEndCause, SessionStartSource } from "@tengen/ecosystem-adapter";
+import { retireResponsesConnections } from "@pi-square/ai";
+import type { EcosystemHookRuntime, SessionEndCause, SessionStartSource } from "@pi-square/ecosystem-adapter";
 import {
 	RetryableCleanup,
 	type RuntimeAgentSessionActivationContext,
@@ -9,8 +9,8 @@ import {
 	type RuntimeSessionMarkerIndex,
 	type RuntimeSessionValueIndex,
 	runtimeObservationFailure,
-} from "@tengen/runtime-core";
-import type { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core";
+import type { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import type { CodingAgentSessionExecutionRuntime } from "../../execution/session/runtime.js";
 import type { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";

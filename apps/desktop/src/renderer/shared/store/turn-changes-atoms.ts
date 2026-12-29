@@ -1,4 +1,4 @@
-import type { TurnFileChangesRecord } from "@tengen/runtime-core";
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { atom } from "jotai";
 import type { TurnReviewFeedback, TurnReviewSessionState, TurnReviewTurnState } from "../../../shared/turn-changes";
 import { activityPanelOpenAtom, activityPanelTabByProjectAtom } from "./activity-atoms";

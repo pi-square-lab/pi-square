@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import type { ChangeCode } from "../git/types";
 
 const CODE_META: Record<ChangeCode, { label: string; color: string; titleKey: string }> = {

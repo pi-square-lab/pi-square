@@ -2,7 +2,7 @@ import type { RuntimeType } from "./paths.js";
 
 export type { RuntimeType };
 
-/** 运行时来源：Tengen 私有安装或复用本机环境。 */
+/** 运行时来源：pi-square 私有安装或复用本机环境。 */
 export type RuntimeSource = "managed" | "system";
 
 /** 单个运行时的对外状态(给 IPC / 设置面板)。 */
@@ -24,7 +24,7 @@ export interface RuntimeStatus {
 export type GitInstallGuide =
 	/** macOS：调起系统的命令行开发者工具安装窗口。 */
 	| { kind: "xcode-clt" }
-	/** Windows：下载 MinGit 到 ~/.tengen/runtimes，只在 Tengen 内生效。 */
+	/** Windows：下载 MinGit 到 ~/.pi-square/runtimes，只在 pi-square 内生效。 */
 	| { kind: "managed-download"; version: string }
 	/** Linux：给出发行版的包管理器命令；识别不出发行版时为 null。 */
 	| { kind: "package-manager"; command: string | null }

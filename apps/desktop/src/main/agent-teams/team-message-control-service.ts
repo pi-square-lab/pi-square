@@ -8,9 +8,9 @@ import {
 	type TeamSessionDocument,
 	type TeamWorkItem,
 	type TeamWorkItemModelOverride,
-} from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { TeamNotificationJournal } from "./team-notification-journal.js";
 

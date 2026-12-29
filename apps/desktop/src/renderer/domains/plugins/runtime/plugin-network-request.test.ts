@@ -1,4 +1,4 @@
-import { parseCapabilityJsonValue } from "@tengen-agent/capability-sdk";
+import { parseCapabilityJsonValue } from "@pi-square-lab/capability-sdk";
 import { describe, expect, it } from "vitest";
 import { normalizePluginNetworkRequest } from "./plugin-network-request";
 

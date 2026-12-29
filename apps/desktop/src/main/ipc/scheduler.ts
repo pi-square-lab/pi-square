@@ -4,18 +4,18 @@ import type { SchedulerService } from "../scheduler/scheduler-service.js";
 import { getRunningTaskIds } from "../scheduler/task-executor.js";
 
 const CHANNELS = {
-	GET_TASKS: "tengen:scheduler:get-tasks",
-	CREATE_TASK: "tengen:scheduler:create-task",
-	UPDATE_TASK: "tengen:scheduler:update-task",
-	DELETE_TASK: "tengen:scheduler:delete-task",
-	TOGGLE_TASK: "tengen:scheduler:toggle-task",
-	DISABLE_TASK: "tengen:scheduler:disable-task",
-	GET_RECORDS: "tengen:scheduler:get-records",
-	GET_RUNNING: "tengen:scheduler:get-running",
-	GET_SESSION_LINKS: "tengen:scheduler:get-session-links",
-	RUN_NOW: "tengen:scheduler:run-now",
-	ABORT: "tengen:scheduler:abort",
-	EVENT: "tengen:scheduler:event",
+	GET_TASKS: "pi-square:scheduler:get-tasks",
+	CREATE_TASK: "pi-square:scheduler:create-task",
+	UPDATE_TASK: "pi-square:scheduler:update-task",
+	DELETE_TASK: "pi-square:scheduler:delete-task",
+	TOGGLE_TASK: "pi-square:scheduler:toggle-task",
+	DISABLE_TASK: "pi-square:scheduler:disable-task",
+	GET_RECORDS: "pi-square:scheduler:get-records",
+	GET_RUNNING: "pi-square:scheduler:get-running",
+	GET_SESSION_LINKS: "pi-square:scheduler:get-session-links",
+	RUN_NOW: "pi-square:scheduler:run-now",
+	ABORT: "pi-square:scheduler:abort",
+	EVENT: "pi-square:scheduler:event",
 } as const;
 
 export type TaskEvent = AutomationTaskEvent;

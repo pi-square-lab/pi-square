@@ -1,5 +1,5 @@
-import { CODING_AGENT_WORK_STOP_ALL } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHost } from "@tengen/runtime-core";
+import { CODING_AGENT_WORK_STOP_ALL } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 
 /**
  * Cascades a user stop into the work a turn spawned but does not own.

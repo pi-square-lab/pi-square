@@ -1,5 +1,5 @@
+import { type Api, isAnthropicMessagesApi, type Model, resolveEndpointBaseUrl } from "@pi-square/ai";
 import { Value } from "@sinclair/typebox/value";
-import { type Api, isAnthropicMessagesApi, type Model, resolveEndpointBaseUrl } from "@tengen/ai";
 import {
 	type CodingAgentConfigurationValueResolver,
 	literalCodingAgentConfigurationValueResolver,

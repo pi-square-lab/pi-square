@@ -1,4 +1,4 @@
-import { ExperimentalBadge } from "@tengen-agent/theme-ui/shared";
+import { ExperimentalBadge } from "@pi-square-lab/theme-ui/shared";
 import { useTranslation } from "react-i18next";
 
 /** Marks codemode as experimental wherever it shows up: entry card, turn card and detail stage. */

@@ -91,7 +91,7 @@ describe("useSpaceNavigation", () => {
 		routed.path = "/";
 		openSessionFnRef.current = null;
 		// 切换只该读内存里已有的项目与会话索引，这里让任何 IPC 调用直接失败。
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			config: {
 				get: () => {
 					throw new Error("config.get should not run when the project list is loaded");
@@ -124,7 +124,7 @@ describe("useSpaceNavigation", () => {
 	it.each(["interactive", "viewer", "unavailable"] as const)("侧栏未加载时按单一路径恢复 %s 会话", async (target) => {
 		const path = `${DEFAULT_CWD}/chat.jsonl`;
 		const reads: Array<{ cwd: string; path?: string }> = [];
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			session: {
 				async resolveSessionAccess(cwd: string, path: string) {
 					reads.push({ cwd, path });

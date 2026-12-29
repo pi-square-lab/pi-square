@@ -1,6 +1,6 @@
+import type { BackgroundTaskViewItem } from "@pi-square-lab/theme-ui/activity";
 import { bashWorkStatusMeta, formatBackgroundWorkDuration, formatBashTaskDuration } from "@shared/lib/background-work";
 import type { BackgroundTask } from "@shared/store/background-tasks-atoms";
-import type { BackgroundTaskViewItem } from "@tengen-agent/theme-ui/activity";
 import type { TFunction } from "i18next";
 
 export const formatDuration = formatBackgroundWorkDuration;

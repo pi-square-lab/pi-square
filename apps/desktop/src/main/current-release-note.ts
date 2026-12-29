@@ -19,7 +19,7 @@ const IMAGE_MIME: Record<string, string> = {
  * （.github/release-notes/images/v<版本>/）里有同名文件时，内嵌成 data URL 直接显示。
  */
 export function inlineStagedReleaseImages(markdown: string, version: string, imagesDir: string): string {
-	const prefix = `https://github.com/tengen-agent/tengen/releases/download/v${version}/`;
+	const prefix = `https://github.com/pi-square-lab/pi-square/releases/download/v${version}/`;
 	return markdown.replace(/\]\((https:\/\/[^\s)]+)\)/g, (match, url: string) => {
 		if (!url.startsWith(prefix)) return match;
 		const name = url.slice(prefix.length);

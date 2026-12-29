@@ -1,1 +1,1 @@
-export { Slider } from "@tengen-agent/ui";
+export { Slider } from "@pi-square-lab/ui";

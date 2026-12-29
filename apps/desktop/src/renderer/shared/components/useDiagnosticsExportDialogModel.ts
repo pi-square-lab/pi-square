@@ -1,13 +1,13 @@
+import type { DiagnosticsExportDialogPhase, DiagnosticsExportDialogViewLabels } from "@pi-square-lab/theme-ui/overlays";
 import { useShortcutScope } from "@shared/shortcuts";
 import { diagnosticsExportDialogOpenAtom } from "@shared/store/atoms";
-import type { DiagnosticsExportDialogPhase, DiagnosticsExportDialogViewLabels } from "@tengen-agent/theme-ui/overlays";
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isMac, isWindows } from "../lib/platform";
 
 /** GitHub 的 Bug 反馈模板：反馈渠道之一，用户也可以私下把诊断包发给开发者。 */
-export const DIAGNOSTICS_ISSUE_URL = "https://github.com/tengen-agent/tengen/issues/new?template=bug-report.yml";
+export const DIAGNOSTICS_ISSUE_URL = "https://github.com/pi-square-lab/pi-square/issues/new?template=bug-report.yml";
 
 export interface DiagnosticsExportDialogModel {
 	readonly visible: boolean;
@@ -45,7 +45,7 @@ export function useDiagnosticsExportDialogModel(): DiagnosticsExportDialogModel 
 		exportingRef.current = true;
 		setPhase("exporting");
 		setErrorMessage(undefined);
-		window.tengen.diagnostics
+		window.piSquare.diagnostics
 			.exportDiagnosticsPackage({ dialogTitle: t("diagnosticsExport.saveDialogTitle") })
 			.then((result) => {
 				if (result.canceled) {
@@ -66,11 +66,11 @@ export function useDiagnosticsExportDialogModel(): DiagnosticsExportDialogModel 
 	}, [t]);
 
 	const onShowInFolder = useCallback(() => {
-		if (savedPath) void window.tengen.shell.showItemInFolder(savedPath);
+		if (savedPath) void window.piSquare.shell.showItemInFolder(savedPath);
 	}, [savedPath]);
 
 	const onOpenIssue = useCallback(() => {
-		void window.tengen.shell.openExternal(DIAGNOSTICS_ISSUE_URL);
+		void window.piSquare.shell.openExternal(DIAGNOSTICS_ISSUE_URL);
 	}, []);
 
 	const onClose = useCallback(() => {

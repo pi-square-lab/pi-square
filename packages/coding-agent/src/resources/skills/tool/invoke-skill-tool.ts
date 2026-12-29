@@ -1,6 +1,6 @@
+import type { RuntimeToolDefinition, RuntimeToolExecutionRequest } from "@pi-square/runtime-core/kernel";
+import { ToolCallDescriptionSchema } from "@pi-square/runtime-tools/coding";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition, RuntimeToolExecutionRequest } from "@tengen/runtime-core/kernel";
-import { ToolCallDescriptionSchema } from "@tengen/runtime-tools/coding";
 import type { Skill } from "../contracts.js";
 import { INVOKE_SKILL_TOOL_DESCRIPTION } from "./description.js";
 

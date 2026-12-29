@@ -25,7 +25,7 @@ export function useBoundAgentParticipants(): readonly ConversationParticipantVie
 			return;
 		}
 		let cancelled = false;
-		void window.tengen.agentTeams
+		void window.piSquare.agentTeams
 			.list()
 			.then((document) => {
 				if (cancelled) return;

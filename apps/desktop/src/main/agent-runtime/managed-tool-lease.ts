@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { Type, validateToolArguments } from "@tengen/ai";
-import { isCodingAgentSessionExecutionToolName, resolveActiveToolNames } from "@tengen/coding-agent/host-services";
+import { Type, validateToolArguments } from "@pi-square/ai";
+import { isCodingAgentSessionExecutionToolName, resolveActiveToolNames } from "@pi-square/coding-agent/host-services";
 import {
 	type AgentPluginHandlerResult,
 	type AgentPluginToolContribution,
 	type AgentPluginToolInvocation,
 	projectPluginToolParameters,
 	stripMdIntroParameter,
-} from "@tengen/coding-agent/plugin-runtime";
-import { InitializationRollbackScope } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolSource } from "@tengen/runtime-mcp";
-import { operationDigest } from "@tengen/runtime-node/durable";
+} from "@pi-square/coding-agent/plugin-runtime";
+import { InitializationRollbackScope } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolSource } from "@pi-square/runtime-mcp";
+import { operationDigest } from "@pi-square/runtime-node/durable";
 import type { DesktopCodingAgentPluginRuntimeSource } from "../plugins/coding-agent-plugin-runtime-source.js";
 import type { PluginAgentContributionService } from "../plugins/plugin-agent-contribution-service.js";
 import type { capturePluginEffectPermissions } from "../plugins/plugin-catalog.js";

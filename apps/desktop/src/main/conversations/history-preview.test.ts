@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import type { IpcRenderer } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSessionApi } from "../../preload/apis/session.js";
@@ -21,13 +21,13 @@ describe("HistoryPreview", () => {
 		const initial = { history: [first], todoItems: [item] };
 		const ipc = Object.assign(new EventEmitter(), {
 			invoke: async (channel: string) =>
-				channel === "tengen:session:viewer-open" ? initial : { subscriptionId: "child" },
+				channel === "pi-square:session:viewer-open" ? initial : { subscriptionId: "child" },
 		});
 		const { session } = createSessionApi(ipc as unknown as IpcRenderer);
 		expect((await session.openViewer("child")).todoItems).toEqual([item]);
 		const updates: unknown[] = [];
 		const stop = await session.subscribeViewer("child", ({ todoItems }) => updates.push(todoItems ?? []));
-		const send = (id: string, data: unknown) => ipc.emit("tengen:session:viewer-event", {}, id, data);
+		const send = (id: string, data: unknown) => ipc.emit("pi-square:session:viewer-event", {}, id, data);
 		send("parent", initial);
 		const done = { ...item, status: "done" };
 		send("child", { history: [first], todoItems: [done] });
@@ -39,12 +39,11 @@ describe("HistoryPreview", () => {
 
 	it("受管尾页不复用为全量历史前缀，换页后丢弃迟到读取", async () => {
 		const preview = new HistoryPreview();
-		const viewer = { open: read };
+
 		const runtime = { readManagedPreview: vi.fn(async () => [last]) };
-		const native = await preview.openSession(runtime, viewer, "session.conversation.jsonl");
-		expect(native.previewId).toBeTruthy();
-		expect(native.history).toEqual([first, last]);
-		const managed = await preview.openSession(runtime, viewer, "session.sqlite");
+		const native = await preview.open(read);
+		await expect(preview.openSession(runtime, "session.conversation.jsonl")).rejects.toThrow();
+		const managed = await preview.openSession(runtime, "session.sqlite");
 		expect(managed).toEqual({ history: [last] });
 		expect(await preview.reconcile(native.previewId, [first, last])).toEqual({ history: [first, last] });
 		let finish!: (value: HistoryEntry[]) => void;
@@ -53,11 +52,11 @@ describe("HistoryPreview", () => {
 				finish = resolve;
 			}),
 		);
-		const old = preview.openSession(runtime, viewer, "session.sqlite");
+		const old = preview.openSession(runtime, "session.sqlite");
 		preview.clear();
 		finish([last]);
 		await expect(old).rejects.toThrow(/expired/i);
-		await expect(preview.openSession({}, viewer, "unbound.sqlite")).rejects.toThrow("Unverified session preview");
+		await expect(preview.openSession({}, "unbound.sqlite")).rejects.toThrow("Unverified session preview");
 	});
 
 	it("sends no duplicate history through preload and consumes the preview once", async () => {
@@ -66,8 +65,8 @@ describe("HistoryPreview", () => {
 			on: vi.fn(),
 			removeListener: vi.fn(),
 			invoke: async (channel: string, _id: string, arg?: string) => {
-				if (channel === "tengen:session:viewer-open") return arg === "preview" ? preview.open(read) : read();
-				if (channel === "tengen:session:attach")
+				if (channel === "pi-square:session:viewer-open") return arg === "preview" ? preview.open(read) : read();
+				if (channel === "pi-square:session:attach")
 					return {
 						subscriptionId: "sub",
 						snapshot: await preview.reconcile(arg, [

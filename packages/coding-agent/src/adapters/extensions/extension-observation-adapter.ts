@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { RuntimeMessageEnvelope, RuntimeSessionExecutionObservation } from "@tengen/runtime-core";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { RuntimeMessageEnvelope, RuntimeSessionExecutionObservation } from "@pi-square/runtime-core";
 import type {
 	AgentEndEvent,
 	AgentStartEvent,

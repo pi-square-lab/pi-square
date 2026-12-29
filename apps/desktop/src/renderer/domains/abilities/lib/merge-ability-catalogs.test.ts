@@ -47,9 +47,9 @@ function openAbility(slug: string, sourceId = "official"): OpenMarketplaceAbilit
 		origin: {
 			kind: "github-marketplace",
 			sourceId,
-			marketplace: "tengen-open-abilities",
+			marketplace: "pi-square-open-abilities",
 			marketplaceVersion: "2026.07.1",
-			repository: "https://github.com/example/tengen-abilities",
+			repository: "https://github.com/example/pi-square-abilities",
 		},
 	};
 }

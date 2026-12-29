@@ -1,5 +1,5 @@
 import { chatDisplayPreferencesAtom } from "@shared/store/atoms";
-import { BashTerminal, stripAnsiText } from "@tengen-agent/theme-ui/chat/BashTerminalCard";
+import { BashTerminal, stripAnsiText } from "@pi-square-lab/theme-ui/chat/BashTerminalCard";
 import { useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
 import { CopyIconButton } from "./shared/CopyIconButton";

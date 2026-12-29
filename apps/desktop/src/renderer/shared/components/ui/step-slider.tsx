@@ -1,1 +1,1 @@
-export { StepSlider } from "@tengen-agent/ui/step-slider";
+export { StepSlider } from "@pi-square-lab/ui/step-slider";

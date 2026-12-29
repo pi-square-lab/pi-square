@@ -1,4 +1,4 @@
-import { RequestHistorySubTabView } from "@tengen-agent/theme-ui/activity/RequestHistorySubTabView";
+import { RequestHistorySubTabView } from "@pi-square-lab/theme-ui/activity/RequestHistorySubTabView";
 import { useRequestHistorySubTabModel } from "../hooks/useRequestHistorySubTabModel";
 
 export function RequestHistorySubTab({ cwd }: { cwd: string }): JSX.Element {

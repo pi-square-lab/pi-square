@@ -1,4 +1,4 @@
-import { type PluginPreviewFile, useTranslation } from "@tengen-agent/plugin-sdk";
+import { type PluginPreviewFile, useTranslation } from "@pi-square-lab/plugin-sdk";
 import type { JSX } from "react";
 import { useEffect, useState } from "react";
 import { versionedUrl } from "./utils";

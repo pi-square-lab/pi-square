@@ -1,4 +1,4 @@
-import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	CODEMODE_DESCRIPTION,

@@ -3,9 +3,9 @@ import {
 	type RuntimeAgentSessionResourcesOptions,
 	RuntimeOwnershipBinding,
 	type RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
-import { selectConversationDocumentModelMessages } from "@tengen/runtime-core/conversation";
-import type { McpRuntimeToolView } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import { selectConversationDocumentModelMessages } from "@pi-square/runtime-core/conversation";
+import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import { CodingAgentRuntimeModelAdapter } from "../adapters/runtime-core/model-runtime-adapter.js";
 import { CodingAgentExtensionToolRuntime } from "../extensions/runtime/extension-tool-runtime.js";
 import { CodingAgentConversationContextOverlay } from "../sessions/projection/conversation-context-overlay.js";
@@ -85,21 +85,29 @@ import {
  */
 export async function createCodingAgentRuntimeComposition(
 	options: CodingAgentRuntimeCompositionOptions,
-	productBackend?: CodingAgentProductBackendFactory,
+	productBackend: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentRuntimeComposition> {
+	if (typeof productBackend !== "function") throw new Error("A managed product backend is required");
 	if (
-		productBackend &&
-		(options.conversationOwnershipManager || options.runtimeHostRetrySettings || options.enableSubagents)
+		options.conversationOwnershipManager ||
+		options.runtimeHostRetrySettings ||
+		options.enableSubagents ||
+		options.streamFn
 	) {
 		throw new Error("The selected product backend owns storage, retries and child execution");
 	}
 	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW, productBackend);
 }
 
+/** 仅供未退役的内部对照装配，不从产品子路径导出。 */
+export function createComparisonComposition(options: CodingAgentRuntimeCompositionOptions) {
+	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW, undefined);
+}
+
 async function createCodingAgentRuntimeCompositionInternal(
 	options: CodingAgentRuntimeCompositionOptions,
 	inheritedMcpView: McpRuntimeToolView,
-	productBackend?: CodingAgentProductBackendFactory,
+	productBackend: CodingAgentProductBackendFactory | undefined,
 ): Promise<CodingAgentRuntimeComposition> {
 	const observationRuntime = createCodingAgentObservationRuntime({
 		publisher: options.observationPublisher,
@@ -133,7 +141,7 @@ async function assembleCodingAgentRuntimeComposition(
 	inheritedMcpView: McpRuntimeToolView,
 	observationRuntime: CodingAgentObservationRuntime,
 	agentRuntimeScope: CodingAgentCompositionAgentRuntimeScope,
-	productBackend?: CodingAgentProductBackendFactory,
+	productBackend: CodingAgentProductBackendFactory | undefined,
 ): Promise<CodingAgentRuntimeComposition> {
 	const observationPublisher = observationRuntime.publisher;
 	const cwd = options.cwd ?? ".";
@@ -202,7 +210,10 @@ async function assembleCodingAgentRuntimeComposition(
 			agentRuntime: agentRuntimeScope.childConfiguration(),
 			observationHub: createChildCodingAgentObservationOptions(options.observationHub, observationRuntime.hub),
 		},
-		createComposition: createCodingAgentRuntimeCompositionInternal,
+		createComposition: (child, view) => {
+			if (productBackend) throw new Error("Managed child execution requires a separate binding");
+			return createCodingAgentRuntimeCompositionInternal(child, view, undefined);
+		},
 	});
 	const assessChildSessionPath = async (conversationDir: string, sessionId: string, sessionPath: string) => {
 		const childPersistence = await options.createConversationPersistence({ conversationDir });

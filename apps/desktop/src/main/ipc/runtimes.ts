@@ -1,19 +1,19 @@
-import { detectShellCandidates, type ShellCandidate } from "@tengen/runtime-node/coding";
+import { detectShellCandidates, type ShellCandidate } from "@pi-square/runtime-node/coding";
 import { ipcMain } from "electron";
 import { getRuntimeManager } from "../runtimes/manager.js";
 import type { RuntimeType } from "../runtimes/types.js";
 import { readCommandShellPath, writeCommandShellPath } from "../terminal/terminal-shell-settings.js";
 
 export const RUNTIMES_CHANNELS = {
-	GET_STATUS: "tengen:runtimes:get-status",
-	REINSTALL: "tengen:runtimes:reinstall",
-	UNINSTALL: "tengen:runtimes:uninstall",
-	CANCEL_INSTALL: "tengen:runtimes:cancel-install",
-	REDETECT: "tengen:runtimes:redetect",
-	INSTALL_GIT: "tengen:runtimes:install-git",
-	LIST_SHELL_CANDIDATES: "tengen:runtimes:list-shell-candidates",
-	GET_SHELL_PATH: "tengen:runtimes:get-shell-path",
-	SET_SHELL_PATH: "tengen:runtimes:set-shell-path",
+	GET_STATUS: "pi-square:runtimes:get-status",
+	REINSTALL: "pi-square:runtimes:reinstall",
+	UNINSTALL: "pi-square:runtimes:uninstall",
+	CANCEL_INSTALL: "pi-square:runtimes:cancel-install",
+	REDETECT: "pi-square:runtimes:redetect",
+	INSTALL_GIT: "pi-square:runtimes:install-git",
+	LIST_SHELL_CANDIDATES: "pi-square:runtimes:list-shell-candidates",
+	GET_SHELL_PATH: "pi-square:runtimes:get-shell-path",
+	SET_SHELL_PATH: "pi-square:runtimes:set-shell-path",
 } as const;
 
 function runtimeType(type: unknown): RuntimeType {

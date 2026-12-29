@@ -5,9 +5,9 @@ import { handleExport, handleImport, ProjectExportError, readProjectMeta } from 
 // ─── Channels ───
 
 export const PROJECT_EXPORT_CHANNELS = {
-	EXPORT: "tengen:project:export",
-	IMPORT: "tengen:project:import",
-	READ_META: "tengen:project:read-meta",
+	EXPORT: "pi-square:project:export",
+	IMPORT: "pi-square:project:import",
+	READ_META: "pi-square:project:read-meta",
 } as const;
 
 // ─── Registration ───

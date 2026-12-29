@@ -1,5 +1,5 @@
 import { showToast } from "@shared/store/toast-atoms";
-import { type CommonHeaderPresetView, ModelsProviderFormView } from "@tengen-agent/theme-ui/settings";
+import { type CommonHeaderPresetView, ModelsProviderFormView } from "@pi-square-lab/theme-ui/settings";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -141,7 +141,7 @@ export function ModelsProviderForm({
 				addCommonHeader: t("addCommonHeader"),
 				importHeadersJson: t("importHeadersJson"),
 				copyHeadersJson: t("copyHeadersJson"),
-				importHeadersJsonPlaceholder: '{"User-Agent": "Tengen", "X-Title": "Tengen"}',
+				importHeadersJsonPlaceholder: '{"User-Agent": "pi-square", "X-Title": "pi-square"}',
 				applyImportJson: t("applyImportJson"),
 				noHeadersHint: t("noHeadersHint"),
 				cancel: t("cancel"),

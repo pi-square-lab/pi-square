@@ -8,7 +8,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	cn,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 
 export interface ImFeishuDialogViewLabels {
 	readonly title: string;

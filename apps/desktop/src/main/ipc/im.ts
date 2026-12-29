@@ -15,49 +15,46 @@ import {
 	type WechatBindEvent,
 	type WhatsappBindEvent,
 } from "../im-host/index.js";
-import type { LegacyDetection } from "../im-host/migration.js";
 import { DEFAULT_IM_CONVERSATION_SESSION_DIR } from "./fs.js";
 
 const CHANNELS = {
-	GET_CONFIG: "tengen:im:get-config",
-	SET_CONFIG: "tengen:im:set-config",
-	GET_STATUS: "tengen:im:get-status",
-	SUBSCRIBE_STATUS: "tengen:im:subscribe-status",
-	UNSUBSCRIBE_STATUS: "tengen:im:unsubscribe-status",
-	STATUS_EVENT: "tengen:im:status-event",
-	LOG_EVENT: "tengen:im:log-event",
-	TEST_CONNECTION: "tengen:im:test-connection",
-	RESTART: "tengen:im:restart",
-	GET_RECENT_LOGS: "tengen:im:get-recent-logs",
-	GET_PATHS: "tengen:im:get-paths",
-	PROBE_AGENT_MODEL: "tengen:im:probe-agent-model",
-	DETECT_LEGACY: "tengen:im:detect-legacy",
-	IMPORT_LEGACY: "tengen:im:import-legacy",
-	WECHAT_START_BIND: "tengen:im:wechat:start-bind",
-	WECHAT_LOGOUT: "tengen:im:wechat:logout",
-	WECHAT_SUBSCRIBE: "tengen:im:wechat:subscribe",
-	WECHAT_UNSUBSCRIBE: "tengen:im:wechat:unsubscribe",
-	WECHAT_BIND_EVENT: "tengen:im:wechat:bind-event",
-	WHATSAPP_START_BIND: "tengen:im:whatsapp:start-bind",
-	WHATSAPP_LOGOUT: "tengen:im:whatsapp:logout",
-	WHATSAPP_SUBSCRIBE: "tengen:im:whatsapp:subscribe",
-	WHATSAPP_UNSUBSCRIBE: "tengen:im:whatsapp:unsubscribe",
-	WHATSAPP_BIND_EVENT: "tengen:im:whatsapp:bind-event",
-	SIGNAL_START_BIND: "tengen:im:signal:start-bind",
-	SIGNAL_LOGOUT: "tengen:im:signal:logout",
-	SIGNAL_SUBSCRIBE: "tengen:im:signal:subscribe",
-	SIGNAL_UNSUBSCRIBE: "tengen:im:signal:unsubscribe",
-	SIGNAL_BIND_EVENT: "tengen:im:signal:bind-event",
-	FEISHU_START_BIND: "tengen:im:feishu:start-bind",
-	FEISHU_SUBSCRIBE: "tengen:im:feishu:subscribe",
-	FEISHU_UNSUBSCRIBE: "tengen:im:feishu:unsubscribe",
-	FEISHU_BIND_EVENT: "tengen:im:feishu:bind-event",
-	CLEAR_CHANNEL: "tengen:im:clear-channel",
-	CLEAR_AUTOMATION_DELIVERY_CHAT: "tengen:im:clear-automation-delivery-chat",
+	GET_CONFIG: "pi-square:im:get-config",
+	SET_CONFIG: "pi-square:im:set-config",
+	GET_STATUS: "pi-square:im:get-status",
+	SUBSCRIBE_STATUS: "pi-square:im:subscribe-status",
+	UNSUBSCRIBE_STATUS: "pi-square:im:unsubscribe-status",
+	STATUS_EVENT: "pi-square:im:status-event",
+	LOG_EVENT: "pi-square:im:log-event",
+	TEST_CONNECTION: "pi-square:im:test-connection",
+	RESTART: "pi-square:im:restart",
+	GET_RECENT_LOGS: "pi-square:im:get-recent-logs",
+	GET_PATHS: "pi-square:im:get-paths",
+	PROBE_AGENT_MODEL: "pi-square:im:probe-agent-model",
+	WECHAT_START_BIND: "pi-square:im:wechat:start-bind",
+	WECHAT_LOGOUT: "pi-square:im:wechat:logout",
+	WECHAT_SUBSCRIBE: "pi-square:im:wechat:subscribe",
+	WECHAT_UNSUBSCRIBE: "pi-square:im:wechat:unsubscribe",
+	WECHAT_BIND_EVENT: "pi-square:im:wechat:bind-event",
+	WHATSAPP_START_BIND: "pi-square:im:whatsapp:start-bind",
+	WHATSAPP_LOGOUT: "pi-square:im:whatsapp:logout",
+	WHATSAPP_SUBSCRIBE: "pi-square:im:whatsapp:subscribe",
+	WHATSAPP_UNSUBSCRIBE: "pi-square:im:whatsapp:unsubscribe",
+	WHATSAPP_BIND_EVENT: "pi-square:im:whatsapp:bind-event",
+	SIGNAL_START_BIND: "pi-square:im:signal:start-bind",
+	SIGNAL_LOGOUT: "pi-square:im:signal:logout",
+	SIGNAL_SUBSCRIBE: "pi-square:im:signal:subscribe",
+	SIGNAL_UNSUBSCRIBE: "pi-square:im:signal:unsubscribe",
+	SIGNAL_BIND_EVENT: "pi-square:im:signal:bind-event",
+	FEISHU_START_BIND: "pi-square:im:feishu:start-bind",
+	FEISHU_SUBSCRIBE: "pi-square:im:feishu:subscribe",
+	FEISHU_UNSUBSCRIBE: "pi-square:im:feishu:unsubscribe",
+	FEISHU_BIND_EVENT: "pi-square:im:feishu:bind-event",
+	CLEAR_CHANNEL: "pi-square:im:clear-channel",
+	CLEAR_AUTOMATION_DELIVERY_CHAT: "pi-square:im:clear-automation-delivery-chat",
 	// Fire-and-forget broadcast: "something in the IM routing table
 	// changed, you may want to refresh." No payload, no subscription
 	// handshake — every webContents that wants it just listens.
-	SESSION_CHANGED: "tengen:im:session-changed",
+	SESSION_CHANGED: "pi-square:im:session-changed",
 } as const;
 
 interface SubscriptionEntry {
@@ -188,14 +185,6 @@ export function registerImIpc(webContents: WebContents): () => void {
 
 	ipcMain.handle(CHANNELS.PROBE_AGENT_MODEL, async (_event, ref: { provider: string; model: string }) => {
 		return host.probeAgentModel(ref);
-	});
-
-	ipcMain.handle(CHANNELS.DETECT_LEGACY, () => {
-		return host.detectLegacy();
-	});
-
-	ipcMain.handle(CHANNELS.IMPORT_LEGACY, async (_event, detection: LegacyDetection) => {
-		return host.importLegacy(detection);
 	});
 
 	// =========================================================================
@@ -358,8 +347,6 @@ export function registerImIpc(webContents: WebContents): () => void {
 		ipcMain.removeHandler(CHANNELS.GET_RECENT_LOGS);
 		ipcMain.removeHandler(CHANNELS.GET_PATHS);
 		ipcMain.removeHandler(CHANNELS.PROBE_AGENT_MODEL);
-		ipcMain.removeHandler(CHANNELS.DETECT_LEGACY);
-		ipcMain.removeHandler(CHANNELS.IMPORT_LEGACY);
 		ipcMain.removeHandler(CHANNELS.WECHAT_START_BIND);
 		ipcMain.removeHandler(CHANNELS.WECHAT_LOGOUT);
 		ipcMain.removeHandler(CHANNELS.WECHAT_SUBSCRIBE);

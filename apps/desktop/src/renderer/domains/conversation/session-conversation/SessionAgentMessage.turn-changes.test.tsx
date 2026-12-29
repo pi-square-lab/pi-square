@@ -8,8 +8,8 @@ import {
 } from "@shared/store/atoms";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createAssistantMessage, type AssistantMessageEvent } from "@tengen/ai";
-import type { SessionEvent, TurnFileChangesRecord } from "@tengen/runtime-core";
+import { createAssistantMessage, type AssistantMessageEvent } from "@pi-square/ai";
+import type { SessionEvent, TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -98,7 +98,7 @@ beforeEach(() => {
 	store = createStore();
 	bindConversationFeed("runtime-1", store);
 	resetTurnReviewHydrationForTest();
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		messageAnnotations: {
 			list: vi.fn().mockResolvedValue([]),
 			onChanged: () => () => {},

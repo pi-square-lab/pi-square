@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import { WEBHOOK_KINDS, type WebhookEndpointPublic, type WebhookKind } from "./types.js";
 
 /**
  * Non-secret webhook endpoint metadata. Stored in plaintext under
- *   ~/.tengen/desktop-app/webhook-config.json
+ *   ~/.pi-square/desktop-app/webhook-config.json
  *
  * Sensitive fields (raw webhook URL, sign secret) live in credential-store.ts;
  * this file only carries identifiers, names, enabled flags, and per-kind
@@ -18,7 +18,7 @@ interface WebhookConfigFile {
 	endpoints: WebhookEndpointPublic[];
 }
 
-const DEFAULT_PATH = join(getTengenHomePath(), "desktop-app", "webhook-config.json");
+const DEFAULT_PATH = join(getPiSquareHomePath(), "desktop-app", "webhook-config.json");
 
 export function defaultWebhookConfigPath(): string {
 	return DEFAULT_PATH;

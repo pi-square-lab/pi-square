@@ -1,27 +1,25 @@
 import { execFile, spawn } from "node:child_process";
-import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import syncFs from "node:fs";
+import fs, { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { runPrintMode } from "@tengen/coding-agent/bootstrap";
-import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@tengen/coding-agent/rpc";
-import type { SessionInputQueueSnapshot } from "@tengen/runtime-core/kernel";
-import { FileConversationRepository, resolveConversationFilePath } from "@tengen/runtime-node/conversation";
-import { createOperationHost, type DurableApproval, operationDigest } from "@tengen/runtime-node/durable";
-import { createNodeLegacySessionHost, nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
-import { listDurableSessions } from "@tengen/runtime-pi-durable";
+import { runPrintMode } from "@pi-square/coding-agent/bootstrap";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { type RpcSessionInitialization, runRpcModeWithCapabilities } from "@pi-square/coding-agent/rpc";
+import { createOperationHost, type DurableApproval, operationDigest } from "@pi-square/runtime-node/durable";
+import { listDurableSessions, prepareDurableDirectory } from "@pi-square/runtime-pi-durable";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
 import { type CliDurableOptions, startCliDurableRuntime, startCliTextRuntime } from "../src/durable/cli-runtime.js";
 import { issueProjectBranch } from "../src/durable/project-family.js";
 import { textBinding } from "../src/durable/text-binding.js";
 import { runCli } from "../src/index.js";
-import { createCliRuntimeSessionCatalog } from "../src/rpc/cli-session-format-compatibility.js";
 import { NodeRpcJsonlTransport } from "../src/rpc/node-rpc-jsonl-transport.js";
 import {
 	prepareImRuntimeHost,
@@ -29,11 +27,9 @@ import {
 	prepareRpcRuntimeHost,
 	type RpcRuntimeHostReady,
 } from "../src/rpc/runtime-host/runtime-host.js";
+import { useCliHome } from "./support/cli-home.js";
 import { legacyRuntimeContract } from "./support/legacy-runtime-contract.js";
-import {
-	LEGACY_EXECUTION_MARKERS,
-	writeLegacyExecutionSessionFixture,
-} from "./support/legacy-session-execution-fixture.js";
+import { writeLegacyExecutionSessionFixture } from "./support/legacy-session-execution-fixture.js";
 
 const entry = resolve(import.meta.dirname, "../../../packages/coding-agent/test/durable-backend/process-entry.ts");
 const hosts = new Set<RpcRuntimeHostReady>();
@@ -57,9 +53,8 @@ afterEach(async () => {
 
 async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https://example.invalid") {
 	cwd = await mkdtemp(join(import.meta.dirname, ".process-"));
-	for (const key of ["HOME", "USERPROFILE", "TENGEN_HOME"]) vi.stubEnv(key, cwd);
-	vi.stubEnv("TENGEN_KNOWLEDGE_DISABLED", "1");
-	const agentDir = join(cwd, "agent");
+	const { agentDir } = useCliHome(cwd);
+	vi.stubEnv("PI_SQUARE_KNOWLEDGE_DISABLED", "1");
 	const conversationDir = join(cwd, "sessions");
 	await mkdir(agentDir);
 	await writeFile(
@@ -84,7 +79,6 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 			},
 		}),
 	);
-	const sessionCatalog = createCliRuntimeSessionCatalog({ cwd, agentDir, sessionDir: conversationDir });
 	const scope = { family: "family", subject: "sandbox", revision: "v1", agentId: "agent", cwd };
 	const binding: CliDurableOptions = {
 		executionMode: "sandbox",
@@ -102,17 +96,12 @@ async function fixture(approve?: CliDurableOptions["approve"], baseUrl = "https:
 		if (baseUrl === "https://example.invalid")
 			bootstrap.authStorage.setRuntimeApiKey(model.provider, "control-only-placeholder");
 		bootstrap.settingsManager.setDefaultModelAndProvider(model.provider, model.id);
-		return { bootstrap, conversationDir, sessionCatalog, createSessionId: () => id };
+		return { bootstrap, conversationDir, createSessionId: () => id };
 	}
-	async function open(
-		args: string[],
-		id: string,
-		newSessions: "kernel" | "durable" = "durable",
-		setup = options(args, id),
-	) {
+	async function open(args: string[], id: string, setup = options(args, id)) {
 		const result = await prepareRpcRuntimeHost({
 			...(await setup),
-			durable: runtime && { runtime, newSessions },
+			durable: runtime && { runtime },
 		});
 		if (result.kind !== "rpc") throw new Error("Expected RPC session");
 		hosts.add(result);
@@ -328,7 +317,7 @@ it("文本运行时拒绝缺失工作区和目录别名，不得先创建路径�
 	);
 	const ambiguous = { file: "one.txt", files: ["two.txt"], provision: true };
 	expect(() => textBinding({ ...output, projectRead: ambiguous })).toThrow();
-	const batch = { ...output, scope: { ...output.scope, cwd: join(cwd, "agent") } };
+	const batch = { ...output, scope: { ...output.scope, cwd: getAgentDir() } };
 	const source = { root: target, file: "one.txt", provision: true };
 	const legacy = textBinding(batch, "batch", undefined, source);
 	const single = textBinding(batch, "batch", undefined, { root: target, files: [source.file], provision: true });
@@ -492,6 +481,109 @@ async function loopback(createOutput: boolean | "attachment" = false) {
 	return { baseUrl: `http://127.0.0.1:${address.port}/v1`, received, waiting, disconnected, count: () => requests };
 }
 
+it("CLI 在签发凭据与启动进程前拒绝旧根及未标识非空根", async () => {
+	const { binding, options } = await fixture();
+	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
+	const issued: string[] = [];
+	const resolveCredential = async () => {
+		issued.push("synthetic-credential");
+		return issued[0];
+	};
+	for (const name of [".tengen", ".tengen2", "foreign"]) {
+		const directory = join(cwd, name, "sessions");
+		await mkdir(directory, { recursive: true });
+		await writeFile(join(directory, "old.jsonl"), "not a conversation");
+		const probe = vi.spyOn(syncFs, "lstatSync");
+		syncBuiltinESMExports();
+		try {
+			await expect(
+				startCliTextRuntime({
+					executionMode: "sandbox",
+					scope: binding.scope,
+					directory,
+					model,
+					leases: new Map([["family", new AbortController().signal]]),
+					entries: join(cwd, "unavailable"),
+					resolveCredential,
+				}),
+			).rejects.toThrow(/root/);
+		} finally {
+			const inspected = probe.mock.calls
+				.map(([item]) => String(item))
+				.filter((item) => item.startsWith(join(cwd, name)));
+			probe.mockRestore();
+			syncBuiltinESMExports();
+			if (name !== "foreign") expect(inspected).toEqual([]);
+		}
+		expect(await readdir(directory)).toEqual(["old.jsonl"]);
+	}
+	expect(issued).toEqual([]);
+});
+
+it("冷开 --continue 只读取 pi-square；同 ID 的更新 JSONL、旧根和队列零访问", async () => {
+	const { baseUrl, received } = await loopback();
+	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
+	const trusted = {
+		executionMode: "sandbox" as const,
+		scope: binding.scope,
+		directory: conversationDir,
+		entries: await compileTextEntries(),
+		model: (await options()).bootstrap.modelRegistry.find("offline", "fixed")!,
+		leases: new Map([["family", new AbortController().signal]]),
+		resolveCredential: async () => "local-model-credential",
+	};
+	await prepareDurableDirectory(conversationDir, true);
+	runtime = await startCliTextRuntime(trusted);
+	const first = await open([], "family");
+	const path = first.session.sessionPath!;
+	await first.capabilities.turn!.prompt("new-only", { source: "rpc" });
+	await first.capabilities.dispose();
+	await runtime.close();
+	const old = join(cwd, ".tengen", "sessions");
+	await mkdir(old, { recursive: true });
+	const files = [
+		join(conversationDir, "latest.jsonl"),
+		join(conversationDir, "family.conversation.jsonl"),
+		join(old, "latest.jsonl"),
+	];
+	for (const file of files) {
+		await writeFile(
+			file,
+			JSON.stringify({ type: "session", version: 3, id: "family", cwd, timestamp: "2099-01-01T00:00:00.000Z" }),
+		);
+		await writeFile(`${file}.queue`, "unsent-only");
+	}
+	const before = await readdir(conversationDir);
+	const read = vi.spyOn(fs, "readFile");
+	const inspect = vi.spyOn(fs, "lstat");
+	const scans = vi.spyOn(fs, "readdir");
+	const handles = vi.spyOn(fs, "open");
+	const writes = vi.spyOn(fs, "writeFile");
+	syncBuiltinESMExports();
+	try {
+		runtime = await startCliTextRuntime({ ...trusted, resumeOnly: true });
+		for (const file of files) await expect(open(["--session", file], "unused")).rejects.toThrow();
+		const restored = await open(["--continue"], "unused");
+		expect(restored.worker).toBe(true);
+		expect(restored.session.sessionPath).toBe(path);
+		await restored.capabilities.turn!.prompt("second-only", { source: "rpc" });
+		await restored.capabilities.dispose();
+	} finally {
+		const accesses = [read, inspect, scans, handles, writes].flatMap((probe) =>
+			probe.mock.calls
+				.map(([p]) => String(p))
+				.filter((p) => p.startsWith(old) || files.some((file) => p.startsWith(file))),
+		);
+		vi.restoreAllMocks();
+		syncBuiltinESMExports();
+		expect(accesses).toEqual([]);
+	}
+	expect(await readdir(conversationDir)).toEqual(before);
+	expect(received).toHaveLength(2);
+	expect(received[1]).toContain("new-only");
+	expect(received[1]).not.toContain("unsent-only");
+}, 45000);
+
 it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继续绕过，重启可重新开放", async () => {
 	const { baseUrl, received } = await loopback();
 	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
@@ -506,16 +598,18 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 	};
 	const paused = { ...trusted, resumeOnly: true as const };
 	await mkdir(conversationDir);
+	await expect(startCliTextRuntime(paused)).rejects.toThrow(/root/);
+	await prepareDurableDirectory(conversationDir, true);
 	runtime = await startCliTextRuntime(paused);
 	const allocated: string[] = [];
 	for (const args of [[], ["--continue"]]) {
-		for (const newSessions of ["durable", "kernel"] as const) {
+		for (const newSessions of ["durable", undefined] as const) {
 			await expect(
 				prepareRpcRuntimeHost({
 					...(await options(args)),
 					durable: { runtime, newSessions },
 					createSessionId: () => {
-						allocated.push(newSessions);
+						allocated.push(newSessions ?? "default");
 						throw new Error("Unexpected allocation");
 					},
 				}),
@@ -523,7 +617,7 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 		}
 	}
 	expect(allocated).toEqual([]);
-	const mixed = runtime.openDirectory(cwd, conversationDir, "durable");
+	const mixed = runtime.openDirectory(cwd, conversationDir);
 	await expect(
 		mixed.workerBackend.createAssembly({
 			cwd,
@@ -533,7 +627,7 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 			getSessionId: () => undefined,
 		}),
 	).rejects.toThrow("CLI session creation paused");
-	expect(await readdir(conversationDir)).toEqual([]);
+	expect(await readdir(conversationDir)).toEqual([".pi-square-root"]);
 	await runtime.close();
 	runtime = await startCliTextRuntime(trusted);
 	const first = await open([], "family");
@@ -542,7 +636,7 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 	await first.capabilities.dispose();
 	await runtime.close();
 	runtime = await startCliTextRuntime(paused);
-	const restored = await open(["--continue"], "unused", "kernel");
+	const restored = await open(["--continue"], "unused");
 	expect(restored.worker).toBe(true);
 	expect(restored.session.sessionPath).toBe(path);
 	expect(JSON.stringify(restored.session.readMessages())).toContain("before-pause");
@@ -551,10 +645,9 @@ it("CLI 仅恢复策略先于 ID 分配，不能用新建路由或空目录继�
 	expect(received[1]).toContain("before-pause");
 	await restored.capabilities.dispose();
 	const old = await writeLegacyExecutionSessionFixture({ conversationDir, root: cwd, workspace: cwd });
-	const imported = await open(["--session", old.sourcePath], "unused");
-	expect(imported.worker).toBe(false);
+	await expect(open(["--session", old.sourcePath], "unused")).rejects.toThrow();
 	expect(await readFile(old.sourcePath, "utf8")).toBe(old.content);
-	await imported.capabilities.dispose();
+
 	await runtime.close();
 	runtime = await startCliTextRuntime(trusted);
 	const next = await open([], "shared-1");
@@ -593,7 +686,7 @@ it("运行中停发覆盖旧目录和未派发的新建，不打断在途审批�
 	runtime = group;
 	const first = await open([], "family");
 	const original = first.session.sessionPath!;
-	const directory = group.openDirectory(cwd, conversationDir, "durable");
+	const directory = group.openDirectory(cwd, conversationDir);
 	const request = { messageId: "write-once", text: "write before pause" };
 	const turn = first.session.prompt(request);
 	try {
@@ -615,8 +708,7 @@ it("运行中停发覆盖旧目录和未派发的新建，不打断在途审批�
 		group.pauseCreation();
 		group.pauseCreation();
 		await expect(opening).rejects.toThrow("CLI session creation paused");
-		for (const route of ["durable", "kernel"] as const)
-			await expect(open([], "shared-1", route)).rejects.toThrow("CLI session creation paused");
+		await expect(open([], "shared-1")).rejects.toThrow("CLI session creation paused");
 		expect(await readdir(conversationDir)).toEqual(entries);
 		expect(received).toHaveLength(1);
 	} finally {
@@ -626,7 +718,7 @@ it("运行中停发覆盖旧目录和未派发的新建，不打断在途审批�
 	expect(receipt.status).toBe("completed");
 	expect(await readFile(join(cwd, "answer.md"), "utf8")).toBe("CLI output");
 	await first.capabilities.dispose();
-	const resumed = await open(["--continue"], "unused", "kernel");
+	const resumed = await open(["--continue"], "unused");
 	expect(resumed.session.sessionPath).toBe(original);
 	expect((await resumed.session.prompt(request)).turnId).toBe(receipt.turnId);
 	expect(received).toHaveLength(2);
@@ -753,7 +845,7 @@ it("受管文本 Print 逐条执行，路径重开以 JSON 输出并复用同一
 	expect(frames.slice(1).map((frame) => frame.type)).toEqual(legacyRuntimeContract.print.coreEventTypes);
 	expect(lines.join("")).toContain("reply-3");
 	expect(lines.join("")).not.toMatch(/local-model-credential|127\.0\.0\.1/);
-	const rpc = await open(["--session", path], "unused", "kernel");
+	const rpc = await open(["--session", path], "unused");
 	expect(rpc.worker).toBe(true);
 	await rpc.capabilities.turn!.prompt("fourth", { source: "rpc" });
 	expect(received[3]).toContain("reply-3");
@@ -788,7 +880,7 @@ it("受管文本 Print 逐条执行，路径重开以 JSON 输出并复用同一
 			JSON.stringify({ directory: binding.directory, scope: binding.scope, entries, model }),
 			path,
 		],
-		{ cwd, env: { ...process.env, TENGEN_CODING_AGENT_DIR: join(cwd, "agent") }, stdio: "pipe", timeout: 25000 },
+		{ cwd, stdio: "pipe", timeout: 25000 },
 	);
 	let stdout = "",
 		stderr = "";
@@ -829,7 +921,7 @@ it("顶层绑定只接受 Worker 会话命令，拒绝指定旧执行器、外�
 	await expect(Reflect.apply(runCli, undefined, [["agent", "--mode", "rpc"], wrong])).rejects.toThrow(
 		"require Durable",
 	);
-	expect(await readdir(binding.directory)).toEqual([]);
+	expect(await readdir(binding.directory)).toEqual([".pi-square-root"]);
 });
 
 it("受信顶层 agent 新建并跨 Print / RPC 重开，只恢复时不分配 ID，IM 只能进入原桥", async () => {
@@ -837,7 +929,7 @@ it("受信顶层 agent 新建并跨 Print / RPC 重开，只恢复时不分配 I
 	const { binding, options } = await fixture(undefined, baseUrl);
 	const entries = await compileTextEntries();
 	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
-	const workspace = join(cwd, "tengen2");
+	const workspace = join(cwd, "pi-square");
 	await mkdir(workspace);
 	const source = (file: string) => JSON.stringify(pathToFileURL(resolve(import.meta.dirname, "../src", file)).href);
 	async function invoke(args: string[], mode: "create" | "resume" | "im", command?: string) {
@@ -886,7 +978,6 @@ it("受信顶层 agent 新建并跨 Print / RPC 重开，只恢复时不分配 I
 			],
 			{
 				cwd: workspace,
-				env: { ...process.env, TENGEN_CODING_AGENT_DIR: join(cwd, "agent") },
 				stdio: "pipe",
 				timeout: 20000,
 			},
@@ -973,7 +1064,7 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	).rejects.toThrow("session ID");
 	leases.set("untrusted", new AbortController().signal);
 	await expect(open([], "untrusted")).rejects.toThrow();
-	expect(await readdir(binding.directory)).toEqual([]);
+	expect(await readdir(binding.directory)).toEqual([".pi-square-root"]);
 	const a = await open([], "family");
 	const revokedPath = a.session.sessionPath!;
 	await a.capabilities.session!.setName("alpha-only-title");
@@ -1000,18 +1091,18 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	expect(b.capabilities.session!.readLastAssistantText()).toBe("reply-4");
 	await a.capabilities.dispose();
 	await b.capabilities.dispose();
-	const directory = runtime.openDirectory(cwd, binding.directory, "kernel");
+	const directory = runtime.openDirectory(cwd, binding.directory);
 	const hidden = (await directory.catalog.listSessions(cwd, binding.directory)).find(
 		(row) => row.path === revokedPath,
 	);
 	expect(hidden).toMatchObject({ id: "family", firstMessage: "" });
 	expect(hidden?.name).toBeUndefined();
 	await expect(directory.resolveDurable(revokedPath)).rejects.toThrow();
-	await expect(open(["--session", revokedPath], "unused", "kernel")).rejects.toThrow();
+	await expect(open(["--session", revokedPath], "unused")).rejects.toThrow();
 	expect(grants).toBe(1);
 	await runtime.close();
 	runtime = await startCliTextRuntime(trusted);
-	const restored = await open(["--session", path], "unused", "kernel");
+	const restored = await open(["--session", path], "unused");
 	expect(restored.capabilities.state!.readMessages()).toHaveLength(4);
 	const input = { messageId: "resume-id", text: "after-restart" };
 	const receipt = await restored.session.prompt(input);
@@ -1034,25 +1125,25 @@ it("受管文本 RPC 保留多轮上下文，撤销静默请求不影响同组�
 	const otherBase = `${model.baseUrl}/other`;
 	runtime = await startCliTextRuntime({ ...trusted, model: { ...model, baseUrl: otherBase } });
 	await expect(open([], "shared-1")).rejects.toThrow("bound text model");
-	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow("Worker binding unavailable");
+	await expect(open(["--session", path], "unused")).rejects.toThrow("Worker binding unavailable");
 	// 控制、Host 同步切换端点后仍应由存储检查拒绝旧历史，不能只测两者不一致。
-	const configFile = join(cwd, "agent", "models.json");
+	const configFile = join(getAgentDir(), "models.json");
 	const original = await readFile(configFile, "utf8");
 	await writeFile(configFile, original.replace(model.baseUrl, otherBase));
 	const changed = await options();
 	expect(changed.bootstrap.modelRegistry.getAll().find((item) => item.provider === "offline")?.baseUrl).toBe(
 		otherBase,
 	);
-	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow(/Worker|failed/i);
+	await expect(open(["--session", path], "unused")).rejects.toThrow(/Worker|failed/i);
 	await runtime.close();
 	await writeFile(configFile, original);
 	runtime = await startCliTextRuntime({ ...trusted, scope: { ...trusted.scope, subject: "another-subject" } });
-	const other = runtime.openDirectory(cwd, binding.directory, "durable");
+	const other = runtime.openDirectory(cwd, binding.directory);
 	const rows = await other.catalog.listSessions(cwd, binding.directory);
 	expect(rows.find((row) => row.path === path)?.firstMessage).toBe("");
 	// 异主体不仅不能由 Worker 打开，离线选路自身也必须拒绝恢复。
 	await expect(other.resolveDurable(path)).rejects.toThrow("Worker binding unavailable");
-	await expect(open(["--session", path], "unused", "kernel")).rejects.toThrow(/Worker|failed/i);
+	await expect(open(["--session", path], "unused")).rejects.toThrow(/Worker|failed/i);
 	expect(count()).toBe(5);
 	await runtime.close();
 	await expect(other.resolveDurable(path)).rejects.toThrow();
@@ -1331,236 +1422,23 @@ it("受信 IM 文本通过真实状态握手、断开后恢复，不开放附件
 	}
 }, 60000);
 
-function pausedQueue(): SessionInputQueueSnapshot {
-	const payload = { text: "unsent-only", attachments: [{ kind: "file", path: "legacy-only.txt" }] };
-	return {
-		paused: true,
-		entries: [
-			{ id: "legacy-pending", behavior: "followUp", input: { request: { displayText: payload.text, payload } } },
-			{ id: "compact", behavior: "followUp", input: { operation: { type: "context.compact" } } },
-		],
-	};
-}
-
-it("混合 RPC 在旧记录导入前排除已占用的 Durable 身份，切换新建策略不串历史和队列", async () => {
-	const { baseUrl, received } = await loopback();
-	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
-	await mkdir(conversationDir, { recursive: true });
-	const legacy = await writeLegacyExecutionSessionFixture({ conversationDir, root: cwd, workspace: cwd });
-	const host = createNodeLegacySessionHost({ defaultCwd: cwd, sessionsDirectory: conversationDir });
-	const target = `legacy-import-${host.digest([await host.canonicalize(legacy.sourcePath), await host.readBytes(legacy.sourcePath)])}`;
-	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
-	const signal = new AbortController().signal;
-	runtime = await startCliTextRuntime({
-		executionMode: "sandbox",
-		directory: conversationDir,
-		scope: { ...binding.scope, family: target },
-		entries: await compileTextEntries(),
-		model,
-		leases: new Map([[target, signal]]),
-		resolveCredential: async () => "local-model-credential",
-	});
-	const first = await open([], target);
-	const path = first.session.sessionPath!;
-	await first.capabilities.turn!.prompt("new-only", { source: "rpc" });
-	await first.capabilities.dispose();
-	const queue = pausedQueue();
-	await nodeRuntimeQueueSidecarStore.write(legacy.sourcePath, queue);
-	await expect(open(["--session", legacy.sourcePath], "unused", "kernel")).rejects.toThrow("identity unavailable");
-	expect((await readdir(conversationDir)).filter((name) => name.endsWith(".conversation.jsonl"))).toEqual([]);
-	expect(await readFile(legacy.sourcePath, "utf8")).toBe(legacy.content);
-	expect(await nodeRuntimeQueueSidecarStore.read(legacy.sourcePath)).toEqual(queue);
-	const reopened = await open(["--session", path], "unused", "kernel");
-	expect(reopened.worker).toBe(true);
-	expect(reopened.session.readQueuedMessages()).toEqual({ steering: [], followUp: [] });
-	await reopened.capabilities.turn!.prompt("second-only", { source: "rpc" });
-	expect(received).toHaveLength(2);
-	expect(received[1]).toContain("new-only");
-	for (const marker of [...Object.values(LEGACY_EXECUTION_MARKERS), "legacy-pending", "legacy-only.txt"])
-		expect(received.join("")).not.toContain(marker);
-}, 60000);
-
-it("混合 RPC 按原格式续问时只使用活动上下文，未完成记录、队列和插件私有数据不进入新族", async () => {
-	const { baseUrl, received } = await loopback();
-	const { binding, open, options, conversationDir } = await fixture(undefined, baseUrl);
-	const repo = new FileConversationRepository({ rootDir: conversationDir });
-	const sessionId = "interrupted";
-	const turnId = "unfinished";
-	await repo.create({ sessionId, cwd, createdAt: 1 });
-	await repo.append(sessionId, 0, [
-		{ type: "turn.started", sessionId, turnId, snapshotId: "previous", timestamp: 2 },
-		{
-			type: "message.appended",
-			sessionId,
-			turnId,
-			timestamp: 3,
-			message: { role: "user", content: "unsettled-input", timestamp: 3 },
-		},
-	]);
-	await repo.close();
-	const interrupted = resolveConversationFilePath(conversationDir, sessionId);
-	const before = await readFile(interrupted, "utf8");
-	const queue = pausedQueue();
-	await nodeRuntimeQueueSidecarStore.write(interrupted, queue);
-	const { sourcePath, content } = await writeLegacyExecutionSessionFixture({
-		conversationDir,
-		root: cwd,
-		workspace: cwd,
-	});
-	const attachments = [{ kind: "file", path: "prior-attachment.txt" }];
-	const timestamp = "2026-01-01T00:00:10.000Z";
-	const source =
-		content +
-		[
-			{
-				type: "custom_message",
-				id: "ref",
-				parentId: "legacy-tail",
-				timestamp,
-				customType: "prompt_attachment_reference",
-				display: false,
-				modelVisible: false,
-				content: "hidden-attachment",
-				details: { attachments },
-			},
-			{
-				type: "custom",
-				id: "private",
-				parentId: "ref",
-				timestamp,
-				customType: "plugin.private",
-				data: { payload: "plugin-private-only" },
-			},
-		]
-			.map((row) => `${JSON.stringify(row)}\n`)
-			.join("");
-	await writeFile(sourcePath, source);
-	const model = (await options()).bootstrap.modelRegistry.find("offline", "fixed")!;
-	runtime = await startCliTextRuntime({
-		executionMode: "sandbox",
-		directory: conversationDir,
-		scope: binding.scope,
-		entries: await compileTextEntries(),
-		model,
-		leases: new Map([["family", new AbortController().signal]]),
-		resolveCredential: async () => "local-model-credential",
-	});
-	const audit = channel("tengen.runtime-node.durable");
-	const usage: unknown[] = [];
-	const listen = (record: unknown) => {
-		if (
-			record &&
-			typeof record === "object" &&
-			"event" in record &&
-			(record.event === "kernel_assembled" || record.event === "legacy_import")
-		)
-			usage.push(record);
-	};
-	audit.subscribe(listen);
-	onTestFinished(() => {
-		audit.unsubscribe(listen);
-	});
-	const args = ["--session", sourcePath];
-	const setup = await options(args);
-	setup.bootstrap.authStorage.setRuntimeApiKey(model.provider, "local-model-credential");
-	const old = await open(args, "unused", "durable", Promise.resolve(setup));
-	expect(old.worker).toBe(false);
-	const imported = old.session.sessionPath;
-	expect(imported).toMatch(/\.conversation\.jsonl$/);
-	expect(old.session.readHistory()).toContainEqual(
-		expect.objectContaining({ type: "prompt_attachments_marker", attachments }),
-	);
-	expect(JSON.stringify(old.session.readHistory())).not.toContain("plugin-private-only");
-	expect(JSON.stringify(old.session.readDocument())).toContain("plugin-private-only");
-	await old.capabilities.turn!.prompt("legacy-follow-up", { source: "rpc" });
-	await old.capabilities.dispose();
-	const markers = LEGACY_EXECUTION_MARKERS;
-	for (const value of [
-		markers.tail,
-		markers.compactionSummary,
-		markers.branchSummary,
-		markers.visibleCustom,
-		markers.visibleBash,
-	])
-		expect(received[0]).toContain(value);
-	for (const value of [markers.pruned, markers.abandonedBranch, markers.hiddenBash, markers.hiddenCustom])
-		expect(received[0]).not.toContain(value);
-	const fresh = await open([], "family");
-	expect(fresh.worker).toBe(true);
-	expect(fresh.session.readHistory()).toEqual([]);
-	await fresh.capabilities.turn!.prompt("clean-session", { source: "rpc" });
-	expect(received).toHaveLength(2);
-	expect(received[1]).toContain("clean-session");
-	for (const value of [...Object.values(markers), "legacy-follow-up", "reply-1"])
-		expect(received[1]).not.toContain(value);
-	expect(received.join("")).not.toMatch(
-		/plugin-private-only|hidden-attachment|prior-attachment\.txt|unsettled-input|legacy-pending|legacy-only\.txt|unsent-only/,
-	);
-	const reopened = await open(args, "unused", "kernel");
-	expect(reopened.session.sessionPath).toBe(imported);
-	expect(reopened.capabilities.session!.readLastAssistantText()).toBe("reply-1");
-	expect(usage).toEqual([
-		{ version: 1, event: "legacy_import", result: "created" },
-		{ version: 1, event: "kernel_assembled", mode: "resume" },
-		{ version: 1, event: "legacy_import", result: "reused" },
-		{ version: 1, event: "kernel_assembled", mode: "resume" },
-	]);
-	expect(await readFile(sourcePath, "utf8")).toBe(source);
-	expect(await readFile(interrupted, "utf8")).toBe(before);
-	expect(await nodeRuntimeQueueSidecarStore.read(interrupted)).toEqual(queue);
-}, 60000);
-
-it("混合 RPC 的扩展命令不能替换已有会话或分配另一格式的身份", async () => {
-	const { binding, open, conversationDir } = await fixture();
-	runtime = await startCliDurableRuntime(binding);
-	const legacy = await writeLegacyExecutionSessionFixture({ conversationDir, root: cwd, workspace: cwd });
-	const extension = join(cwd, "replace.ts");
-	const audit = join(cwd, "actions.json");
-	await writeFile(
-		extension,
-		`import { writeFileSync } from "node:fs";
-	export default function(extension) {
-		extension.registerCommand("replace-session", { handler: async (_, ctx) => {
-			const results = [];
-			for (const action of [() => ctx.switchSession(${JSON.stringify(legacy.sourcePath)}), () => ctx.fork("legacy-tail"), () => ctx.newSession()]) {
-				try { await action(); results.push("accepted"); } catch (error) { results.push(error.message); }
-			}
-			writeFileSync(${JSON.stringify(audit)}, JSON.stringify(results));
-		}});
-	}`,
-	);
-	const opened = await open(["--session", legacy.sourcePath, "--extension", extension], "family");
-	const original = opened.session.sessionPath;
-	const files = await readdir(conversationDir);
-	await opened.capabilities.turn!.prompt("/replace-session", { source: "rpc" });
-	expect(JSON.parse(await readFile(audit, "utf8"))).toEqual(Array(3).fill("Unsupported controlled CLI command"));
-	expect(opened.session.sessionPath).toBe(original);
-	expect(await readdir(conversationDir)).toEqual(files);
-}, 30000);
-
-it("正常 RPC 默认仍是 Kernel，受信混合目录复用原 JSONL 和锁；不接受降权或工具覆盖", async () => {
+it("受信 RPC 只接受受管根，拒绝旧执行器、外部扩展和工具覆盖", async () => {
 	const { binding, open, options, conversationDir } = await fixture();
 	await expect(startCliDurableRuntime({ ...binding, executionMode: "full-access" })).rejects.toThrow("sandbox");
-	const fresh = await open([], "native");
-	expect(fresh.worker).toBe(false);
-	const path = fresh.session.sessionPath!;
-	expect(path).toMatch(/\.conversation\.jsonl$/);
-	await fresh.capabilities.dispose();
 	runtime = await startCliDurableRuntime(binding);
 	await expect(
 		prepareRpcRuntimeHost({ ...(await options()), conversationDir: cwd, durable: { runtime } }),
 	).rejects.toThrow("root mismatch");
-	const restored = await open(["--session", path], "unused");
-	expect(restored.session.sessionId).toBe("native");
-	expect(restored.capabilities.bash).toBeUndefined();
-	await expect(open(["--session", path], "unused")).rejects.toMatchObject({ code: "SESSION_LOCKED" });
-	await restored.capabilities.dispose();
-	const legacy = join(conversationDir, "legacy.jsonl");
-	const source = `${JSON.stringify({ type: "session", version: 3, id: "old", timestamp: "2026-01-01T00:00:00.000Z", cwd })}\n`;
-	await writeFile(legacy, source);
-	const imported = await open(["--session", legacy], "unused");
-	expect(imported.session.sessionId).toMatch(/^legacy-import-/);
-	expect(await readFile(legacy, "utf8")).toBe(source);
+	const legacy = await writeLegacyExecutionSessionFixture({ conversationDir, root: cwd, workspace: cwd });
+	const extension = join(cwd, "replace.ts");
+	const audit = join(cwd, "activated");
+	await writeFile(
+		extension,
+		`import { writeFileSync } from "node:fs";export default function() {writeFileSync(${JSON.stringify(audit)},"loaded") }`,
+	);
+	await expect(open(["--session", legacy.sourcePath, "--extension", extension], "family")).rejects.toThrow();
+	await expect(readFile(audit)).rejects.toMatchObject({ code: "ENOENT" });
+	expect(await readFile(legacy.sourcePath, "utf8")).toBe(legacy.content);
 	await expect(open(["--no-tools"], "family")).rejects.toThrow("Unsupported CLI override");
 	await expect(open(["--enable-host-bridge"], "family")).rejects.toThrow("plain RPC");
 	await expect(
@@ -1579,7 +1457,7 @@ it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批�
 	vi.spyOn((await setup).bootstrap.settingsManager, "getMcpDebug").mockImplementation(() => {
 		throw new Error("Unexpected Kernel MCP initialization");
 	});
-	const first = await open([], "family", "durable", setup);
+	const first = await open([], "family", setup);
 	expect(first.worker).toBe(true);
 	expect(first).not.toHaveProperty("runtime");
 	expect(first.observations.snapshot().closed).toBe(false);
@@ -1604,7 +1482,7 @@ it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批�
 	expect(first.observations.snapshot().closed).toBe(true);
 	const second = await open([], "shared-1");
 	runtime.pauseCreation();
-	await expect(open([], "unallocated", "kernel")).rejects.toThrow("CLI session creation paused");
+	await expect(open([], "unallocated")).rejects.toThrow("CLI session creation paused");
 	await second.capabilities.turn!.prompt("publish_sample", { source: "rpc" });
 	expect(await readFile(join(cwd, "published"), "utf8")).toBe("committed");
 	expect(approvals).toEqual(["family:sample:v1", "shared-1:file:fixed:v1"]);
@@ -1615,12 +1493,12 @@ it("受信普通 RPC 复用进程，裁决绑定原族，拒绝无效果，批�
 	expect(JSON.stringify(messages)).toContain("published");
 	expect(JSON.stringify(messages)).not.toMatch(/control-only-placeholder|host-only-value/);
 	await second.capabilities.dispose();
-	const latest = await open(["--continue"], "unused", "kernel");
+	const latest = await open(["--continue"], "unused");
 	expect(latest.session.sessionId).toBe("shared-1");
 	expect(latest.session.readName()).toBe("verified");
 	expect(latest.capabilities.state!.readMessages()).toEqual(messages);
 	await latest.capabilities.dispose();
-	const original = await open(["--session", path], "unused", "kernel");
+	const original = await open(["--session", path], "unused");
 	expect(original.session.sessionId).toBe("family");
 	expect(JSON.stringify(original.capabilities.state!.readMessages())).not.toContain("publish_sample");
 	expect((await readFile(join(cwd, "effects"), "utf8")).trim().split("\n")).toHaveLength(1);

@@ -5,7 +5,7 @@ import { GitHeaderPanel } from "../src/components/HeaderStatusAction";
 import { setHeaderRepoCwd } from "../src/git/headerStatus";
 import { setGitCommand, setPanelOpener, setUiApi } from "../src/git/runtime";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key), locale: "en" }),
 	readJsonFile: async () => null,
 	writeJsonFile: async () => {},

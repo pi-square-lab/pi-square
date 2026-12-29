@@ -1,10 +1,10 @@
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { TeamSessionWorkspaceKind, TeamSessionWorkspaceSelection } from "@tengen/agent-team";
-import { readDesktopConfig } from "../config/desktop-config-store.js";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { TeamSessionWorkspaceKind, TeamSessionWorkspaceSelection } from "@pi-square/agent-team";
 import { sameProjectPath } from "../projects/project-path.js";
 import { readAgentTeamStorageIndex, teamSessionWorkspacePath, teamWorkspacePath } from "./agent-team-storage-layout.js";
+import { selectedTeamWorkspace } from "./managed-team-project.js";
 
 export interface TeamSessionWorkspace {
 	readonly kind: TeamSessionWorkspaceKind;
@@ -21,7 +21,7 @@ export interface TeamWorkspaceDependencies {
 }
 
 /** Legacy Team-owned workspace retained for existing session and storage migration compatibility. */
-export async function resolveTeamWorkspacePath(teamId: string, rootDirectory = getTengenHomePath()): Promise<string> {
+export async function resolveTeamWorkspacePath(teamId: string, rootDirectory = getPiSquareHomePath()): Promise<string> {
 	const root = join(rootDirectory, "agent-teams");
 	const index = await readAgentTeamStorageIndex(root);
 	const directory = index.teams[teamId];
@@ -32,7 +32,7 @@ export async function resolveTeamWorkspacePath(teamId: string, rootDirectory = g
 export async function createTeamSessionWorkspace(
 	teamId: string,
 	sessionId: string,
-	rootDirectory = getTengenHomePath(),
+	rootDirectory = getPiSquareHomePath(),
 ): Promise<Pick<TeamSessionWorkspace, "id" | "cwd">> {
 	const root = join(rootDirectory, "agent-teams");
 	const index = await readAgentTeamStorageIndex(root);
@@ -47,7 +47,7 @@ export async function removeTeamSessionWorkspace(
 	teamId: string,
 	sessionId: string,
 	cwd: string,
-	rootDirectory = getTengenHomePath(),
+	rootDirectory = getPiSquareHomePath(),
 ): Promise<void> {
 	const root = join(rootDirectory, "agent-teams");
 	const index = await readAgentTeamStorageIndex(root);
@@ -58,18 +58,19 @@ export async function removeTeamSessionWorkspace(
 	await rm(dedicatedPath, { recursive: true, force: true });
 }
 
-const defaultDependencies: TeamWorkspaceDependencies = {
-	createSessionWorkspace: createTeamSessionWorkspace,
-	listProjectPaths: async () => (await readDesktopConfig()).projects.map((project) => project.path),
-};
-
 /** Resolves the immutable workspace captured by a newly created Team session. */
 export async function resolveTeamSessionWorkspace(
 	teamId: string,
 	sessionId: string,
 	selection?: TeamSessionWorkspaceSelection,
-	dependencies: TeamWorkspaceDependencies = defaultDependencies,
+	dependencies?: TeamWorkspaceDependencies,
 ): Promise<TeamSessionWorkspace> {
+	if (!dependencies) {
+		const workspace = selectedTeamWorkspace();
+		if (selection && (selection.kind !== "project" || selection.path !== workspace.cwd))
+			throw new Error("Selected Team workspace project is unavailable");
+		return workspace;
+	}
 	if (!selection) {
 		return { kind: "session", ...(await dependencies.createSessionWorkspace(teamId, sessionId)) };
 	}

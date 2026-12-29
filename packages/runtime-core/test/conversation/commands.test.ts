@@ -1,4 +1,4 @@
-import type { AssistantMessage, Message, UserMessage } from "@tengen/ai";
+import type { AssistantMessage, Message, UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	applyConversationDocumentCommand,

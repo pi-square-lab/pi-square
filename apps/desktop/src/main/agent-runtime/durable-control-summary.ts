@@ -1,10 +1,10 @@
 import { channel } from "node:diagnostics_channel";
-import type { MixedDirectoryOptions } from "@tengen/runtime-node/durable";
+import type { DurableDirectoryOptions } from "@pi-square/runtime-node/durable";
 
-const audit = channel("tengen.runtime-node.durable");
+const audit = channel("pi-square.runtime-node.durable");
 
 // 物理路径仅用于混合目录判断归属，不写入诊断。
-export const reportDirectoryProblem: NonNullable<MixedDirectoryOptions["onUnavailable"]> = ({ reason }) => {
+export const reportDirectoryProblem: NonNullable<DurableDirectoryOptions["onUnavailable"]> = ({ reason }) => {
 	audit.publish({ version: 1, event: "directory_unavailable", reason });
 };
 

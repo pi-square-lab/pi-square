@@ -2,5 +2,5 @@ export type {
 	SchedulerActionApprovalDialogViewDetail,
 	SchedulerActionApprovalDialogViewLabels,
 	SchedulerActionApprovalDialogViewProps,
-} from "@tengen-agent/theme-ui/action-approval";
-export { SchedulerActionApprovalDialogView } from "@tengen-agent/theme-ui/action-approval/SchedulerActionApprovalDialogView";
+} from "@pi-square-lab/theme-ui/action-approval";
+export { SchedulerActionApprovalDialogView } from "@pi-square-lab/theme-ui/action-approval/SchedulerActionApprovalDialogView";

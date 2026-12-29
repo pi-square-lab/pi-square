@@ -5,7 +5,7 @@ import { delimiter, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { spawnCrossPlatformCommand } from "./command-launcher.js";
 
-const testRoot = await mkdtemp(join(tmpdir(), "tengen-command-launcher-"));
+const testRoot = await mkdtemp(join(tmpdir(), "pi-square-command-launcher-"));
 afterAll(() => rm(testRoot, { recursive: true, force: true }));
 
 describe("plugin command launcher", () => {

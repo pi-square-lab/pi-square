@@ -1,13 +1,13 @@
-import type { ImageContent, UserMessage } from "@tengen/ai";
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter/hooks";
-import type { PromptAttachmentRef, PromptRequest } from "@tengen/runtime-core";
+import type { ImageContent, UserMessage } from "@pi-square/ai";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter/hooks";
+import type { PromptAttachmentRef, PromptRequest } from "@pi-square/runtime-core";
 import type {
 	RuntimeInputRequestPreparationContext,
 	RuntimeInputRequestPreparationResult,
 	RuntimeSnapshotAcquireContext,
 	SessionContextRecord,
 	SessionInput,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { InputEventResult, InputSource } from "../extensions/index.js";
 import {
 	type AgentPluginPromptContext,

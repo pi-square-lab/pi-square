@@ -17,7 +17,7 @@ const isMac = process.platform === "darwin";
 const appRoot = app.isPackaged ? app.getAppPath() : process.cwd();
 const resDir = app.isPackaged ? appRoot : join(appRoot, "dist");
 const buildDir = app.isPackaged ? join(process.resourcesPath, "build") : join(appRoot, "build");
-const devServerUrl = process.env.TENGEN_DESKTOP_DEV_URL;
+const devServerUrl = process.env.PI_SQUARE_DESKTOP_DEV_URL;
 const RESIZE_OBSERVER_DELIVERY_WARNING = "ResizeObserver loop completed with undelivered notifications.";
 const DEFAULT_WINDOW_SIZE = { width: 1280, height: 800 };
 const MIN_WINDOW_SIZE = { width: 380, height: 600 };
@@ -217,8 +217,8 @@ export async function loadMainWindow(win: BrowserWindow): Promise<void> {
 			await win.loadFile(rendererPath);
 		}
 		windowLog.info("main-renderer-ready", { durationMs: Date.now() - startedAt });
-		// E2E (TENGEN_E2E=1): skip auto DevTools so extra windows do not steal WebdriverIO focus.
-		if (app.isPackaged || process.env.TENGEN_E2E === "1" || win.isDestroyed()) return;
+		// E2E (PI_SQUARE_E2E=1): skip auto DevTools so extra windows do not steal WebdriverIO focus.
+		if (app.isPackaged || process.env.PI_SQUARE_E2E === "1" || win.isDestroyed()) return;
 		win.webContents.openDevTools({ mode: "detach", activate: true });
 		windowLog.info("open-devtools", { opened: win.webContents.isDevToolsOpened() });
 	} catch (error) {

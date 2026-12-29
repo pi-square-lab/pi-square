@@ -1,4 +1,4 @@
-import { RetryableCleanup } from "@tengen/runtime-core";
+import { RetryableCleanup } from "@pi-square/runtime-core";
 import type { CodingAgentCompositionResourceRegistry } from "./resource-registry.js";
 
 export interface CodingAgentCompositionShutdownOptions {

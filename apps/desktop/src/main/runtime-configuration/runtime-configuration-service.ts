@@ -9,15 +9,15 @@ import {
 	type ResolvedCompactionSettings,
 	type ToolDisclosureMode,
 	toToolDisclosureMode,
-} from "@tengen/coding-agent/settings";
+} from "@pi-square/coding-agent/settings";
 import {
 	projectRuntimeConfigurationCatalog,
 	RuntimeConfigurationCenter,
 	type RuntimeConfigurationJsonObject,
 	type RuntimeConfigurationJsonValue,
-} from "@tengen/runtime-core/configuration";
-import { CODING_IMAGE_CONFIGURATION, TENGEN_OCR_CONFIGURATION } from "@tengen/runtime-tools";
-import type { OcrProviderDescriptor } from "@tengen-agent/capability-sdk";
+} from "@pi-square/runtime-core/configuration";
+import { CODING_IMAGE_CONFIGURATION, PI_SQUARE_OCR_CONFIGURATION } from "@pi-square/runtime-tools";
+import type { OcrProviderDescriptor } from "@pi-square-lab/capability-sdk";
 import type {
 	DesktopRuntimeConfigurationCatalog,
 	DesktopRuntimeConfigurationConsumer,
@@ -67,7 +67,7 @@ export class DesktopRuntimeConfigurationService {
 							Object.freeze({
 								...entry,
 								descriptor:
-									entry.configurationId === TENGEN_OCR_CONFIGURATION.id
+									entry.configurationId === PI_SQUARE_OCR_CONFIGURATION.id
 										? enrichOcrDescriptor(entry.descriptor, this.dependencies.listOcrProviders?.() ?? [])
 										: entry.descriptor,
 								consumers: Object.freeze(resolveConsumers(entry.configurationId)),
@@ -143,7 +143,7 @@ export class DesktopRuntimeConfigurationService {
 			configurationId !== CODING_AGENT_TOOLS_CONFIGURATION.id &&
 			configurationId !== CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id &&
 			configurationId !== CODING_IMAGE_CONFIGURATION.id &&
-			configurationId !== TENGEN_OCR_CONFIGURATION.id
+			configurationId !== PI_SQUARE_OCR_CONFIGURATION.id
 		) {
 			throw new Error(`Runtime Configuration is not editable: ${configurationId}`);
 		}
@@ -197,7 +197,7 @@ export class DesktopRuntimeConfigurationService {
 			});
 			this.center.definitions.upsert({
 				source: BUILTIN_DEFINITION_SOURCE,
-				definition: TENGEN_OCR_CONFIGURATION,
+				definition: PI_SQUARE_OCR_CONFIGURATION,
 			});
 			this.builtinPublished = true;
 		}
@@ -217,7 +217,7 @@ export class DesktopRuntimeConfigurationService {
 		const images = settings.images;
 		if (isRecord(images)) values[CODING_IMAGE_CONFIGURATION.id] = toJsonObject(images);
 		const ocr = settings.ocr;
-		if (isRecord(ocr)) values[TENGEN_OCR_CONFIGURATION.id] = toJsonObject(ocr);
+		if (isRecord(ocr)) values[PI_SQUARE_OCR_CONFIGURATION.id] = toJsonObject(ocr);
 		const revision = hashJson(values);
 		this.center.layers.replaceSource({ id: DESKTOP_LAYER_SOURCE_ID, revision }, [
 			{
@@ -317,7 +317,7 @@ function resolveConsumers(configurationId: string): DesktopRuntimeConfigurationC
 	if (configurationId === CODING_AGENT_EXPERIMENTAL_CONFIGURATION.id) {
 		return [{ kind: "runtime", id: "codemode", support: "native" }];
 	}
-	if (configurationId === TENGEN_OCR_CONFIGURATION.id) {
+	if (configurationId === PI_SQUARE_OCR_CONFIGURATION.id) {
 		return [
 			{ kind: "runtime", id: "model-input-image-ocr", support: "native" },
 			{ kind: "runtime", id: "plugin-ocr", support: "native" },

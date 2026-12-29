@@ -2,7 +2,7 @@ import { constants } from "node:fs";
 import { lstat, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { RuntimeToolExecutionError, type RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError, type RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import { DesktopCommandAbortedError, type DesktopCommandPort } from "../../shared/desktop-command.js";
 import { parseOcrDesktopResponse, parseOcrJsonDocument } from "../../shared/ocr-document.js";
 import { DEFAULT_MAX_BYTES, formatSize } from "../../shared/truncation.js";
@@ -37,7 +37,7 @@ const PDF_RENDER_DPI = 150;
 const PDF_READ_TIMEOUT_MS = 10 * 60 * 1000;
 const PDF_MAGIC = "%PDF-";
 
-export const PDF_DESKTOP_MISSING_MESSAGE = "Reading PDF files requires Tengen Desktop, which was not found.";
+export const PDF_DESKTOP_MISSING_MESSAGE = "Reading PDF files requires pi-square Desktop, which was not found.";
 
 export interface PdfPageSelection {
 	readonly first: number;
@@ -99,7 +99,7 @@ export function parsePdfPages(pages: string | undefined): PdfPageSelection {
 }
 
 /**
- * Reads the requested pages through Tengen Desktop: pages with a text layer come back as text,
+ * Reads the requested pages through pi-square Desktop: pages with a text layer come back as text,
  * the rest are rendered to PNG files inside `workDir`. No OCR happens here; scanned pages reach
  * the model as images and are projected to text later when the model cannot view images.
  */
@@ -158,7 +158,7 @@ async function extractPdfPages(
 	);
 	const totalPages = document.meta.totalPages;
 	if (typeof totalPages !== "number") {
-		throw pdfError("Failed to read PDF: Tengen Desktop did not report the page count.", "read_pdf_failed");
+		throw pdfError("Failed to read PDF: pi-square Desktop did not report the page count.", "read_pdf_failed");
 	}
 	const pages: PdfPageContent[] = [];
 	for (const page of [...document.pages].sort((a, b) => a.page - b.page)) {
@@ -195,7 +195,7 @@ export async function readPdf(
 	const selection = parsePdfPages(pages);
 	if (!options.desktop) throw pdfError(PDF_DESKTOP_MISSING_MESSAGE, "read_pdf_desktop_missing");
 	signal.throwIfAborted();
-	const workDir = await mkdtemp(join(options.tempDirectory ?? tmpdir(), "tengen-read-pdf-"));
+	const workDir = await mkdtemp(join(options.tempDirectory ?? tmpdir(), "pi-square-read-pdf-"));
 	try {
 		const canonicalDir = await realpath(workDir);
 		const read = await extractPdfPages(options.desktop, pdfBytes, selection, canonicalDir, signal);

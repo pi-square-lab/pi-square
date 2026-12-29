@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ContentModelDescriptor } from "../src/generation/types";
 import { ContentVideoReferenceInput } from "../src/node/ContentVideoReferenceInput";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 

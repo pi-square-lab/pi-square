@@ -34,9 +34,9 @@ export async function resumeSessionAfterFailure(
 ): Promise<void> {
 	const batchTask = findBatchTaskForSession(store.get(batchProjectsAtom), runtimeId);
 	if (batchTask) {
-		await window.tengen.batchTasks.resumeTaskAfterFailure(batchTask.projectId, batchTask.taskId);
+		await window.piSquare.batchTasks.resumeTaskAfterFailure(batchTask.projectId, batchTask.taskId);
 	} else {
-		await window.tengen.session.resumeAfterFailure(runtimeId);
+		await window.piSquare.session.resumeAfterFailure(runtimeId);
 	}
 }
 

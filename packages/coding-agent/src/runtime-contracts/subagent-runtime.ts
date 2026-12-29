@@ -1,4 +1,4 @@
-import type { SubagentSpawnRequest } from "@tengen/runtime-subagents";
+import type { SubagentSpawnRequest } from "@pi-square/runtime-subagents";
 import type { CodingAgentSubagentSnapshot } from "../public-api/sdk/subagent-contract.js";
 
 export type {

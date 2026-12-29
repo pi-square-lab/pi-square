@@ -1,5 +1,5 @@
 import type { DesktopActionApprovalRequest } from "@preload/api.js";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { useTranslation } from "react-i18next";
 import {
 	SETTINGS_SECTIONS,

@@ -1,4 +1,4 @@
-# @tengen/ssh-transport
+# @pi-square/ssh-transport
 
 远程项目的 SSH 传输层：主机模型、连接复用、远端命令执行与文件操作。
 
@@ -7,7 +7,7 @@
 ## 边界
 
 本包**只**负责「把一条命令或一次文件读写送到远端并把结果带回来」。它不知道项目、
-会话、Agent 或 Electron 的存在，也不做任何本地文件 I/O。
+会话、Agent 或 Electron 的存在。部署 helper 时只读取受信宿主选定的本机随包文件。
 
 ## 关键约定
 
@@ -33,6 +33,12 @@
 
 `RemoteProjectNotSupportedError` 用于让「静默回退到本地」变成可见崩溃——本机很可能
 存在同名路径，本地执行会对着完全不同的仓库给出看起来成功的答案。
+
+### helper 部署和身份
+
+`resolveBinary` 由受信宿主固定随包路径，不能从项目、工作目录或环境中选择。传输层拒绝旧产品路径、祖先链接、非普通文件和多重硬链接，并在读取前复核文件描述符。远端仅向 `~/.cache/pi-square/helper/1.1.0/pi-square-ssh-helper` 独占发布；目录与文件须属当前用户且不可由组或其他用户写入。已有程序只在摘要等于本次随包内容时复用；遇其他文件、目录项、链接或不同内容不覆盖、不清理。同协议的不同构建不能自动替换，需另行核实原安装。
+
+预检、安装和启动均使用非登录脚本，固定系统校验工具路径，清除继承的 `PI_SQUARE_HELPER_STATE_DIR`。临时文件确认 SHA-256 后才能发布，启动前重新核对路径、物理身份和摘要。Linux 经已验文件描述符执行，macOS 使用当前已检查目录内的相对路径；不提供针对恶意同账号并发改写或失陷主机的原子执行保证。程序与 Go 独立管理的 `state` 目录互不覆盖。握手只接受 `product: "pi-square"` 且 `protocolVersion: "1.1.0"`，失败或超时不向该通道派发业务操作。
 
 ### helper 文件读取与取消
 
@@ -85,7 +91,7 @@ base64（GNU 的 `-d` 与 BSD 的 `-D` 不兼容）。
 ### 传输选系统 OpenSSH
 
 `~/.ssh/config` 的 Include、Match、ProxyJump、ProxyCommand、IdentityAgent、FIDO 安全
-密钥、GSSAPI 全部由它原生支持。用户只要 `ssh host` 能连上，Tengen 就能连上。
+密钥、GSSAPI 全部由它原生支持。用户只要 `ssh host` 能连上，pi-square 就能连上。
 
 `StrictHostKeyChecking` 保持 OpenSSH 默认的 `ask`：首次连接和主机密钥变更必须由用户
 确认，`no` 会让中间人攻击静默通过，`accept-new` 则跳过首次确认。
@@ -95,7 +101,7 @@ base64（GNU 的 `-d` 与 BSD 的 `-D` 不兼容）。
 命令引用、URI 往返和失败分类是本包的核心风险，各有定向测试：
 
 ```bash
-pnpm --filter @tengen/ssh-transport run test
+pnpm --filter @pi-square/ssh-transport run test
 ```
 
 包内 `test` 脚本走仓库统一的 Vitest 入口，变更影响选择也依赖它。

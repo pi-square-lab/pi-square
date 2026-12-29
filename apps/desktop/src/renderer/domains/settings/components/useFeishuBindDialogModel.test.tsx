@@ -36,7 +36,7 @@ function installFeishuStub(): FeishuStub {
 			for (const handler of handlers) handler(event);
 		},
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			im: {

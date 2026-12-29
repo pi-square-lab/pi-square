@@ -1,12 +1,12 @@
-import type { AssistantMessage, ToolResultMessage } from "@tengen/ai";
+import type { AssistantMessage, ToolResultMessage } from "@pi-square/ai";
 import type {
 	RuntimeExecutionObservationEvent,
 	RuntimeMessageEnvelope,
 	RuntimeSessionExecutionObservation,
 	RuntimeSessionExecutionObservationStream,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 
 type Listener = Parameters<RuntimeSessionExecutionObservationStream["subscribe"]>[0];
 

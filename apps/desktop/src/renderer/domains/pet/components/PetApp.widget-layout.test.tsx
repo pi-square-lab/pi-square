@@ -25,13 +25,13 @@ describe("PetApp widget layout", () => {
 		cleanup();
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
-		delete window.tengenPet;
+		delete window.piSquarePet;
 	});
 
 	function installPetBridge() {
 		const events: string[] = [];
 		let handler: ((command: PetCommand) => void) | undefined;
-		window.tengenPet = {
+		window.piSquarePet = {
 			onCommand: (listener) => {
 				handler = listener;
 				return () => {

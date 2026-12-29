@@ -1,4 +1,4 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
+import type { ThinkingLevel } from "@pi-square/agent-core";
 import {
 	type Api,
 	type Model,
@@ -6,7 +6,7 @@ import {
 	providerAuthenticationError,
 	providerModelNotFoundError,
 	resolveModelThinkingLevel,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeTurnCredentialBinding,

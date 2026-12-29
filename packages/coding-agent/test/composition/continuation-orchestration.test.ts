@@ -10,9 +10,9 @@ import {
 	EventStream,
 	type Message,
 	type Model,
-} from "@tengen/ai";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
-import type { RuntimeSnapshotAcquireContext } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import type { RuntimeSnapshotAcquireContext } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CompactionPreparation } from "../../src/compaction/index.js";
 import type { CodingAgentRuntimeComposition } from "../../src/composition/index.js";

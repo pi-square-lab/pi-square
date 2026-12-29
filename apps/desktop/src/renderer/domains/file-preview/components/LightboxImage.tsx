@@ -1,5 +1,5 @@
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import { LightboxImageView } from "@tengen-agent/theme-ui/file-preview/LightboxImageView";
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import { LightboxImageView } from "@pi-square-lab/theme-ui/file-preview/LightboxImageView";
 import { useImageSrc, useLightboxImageModel } from "../hooks/useLightboxImageModel";
 
 export { useImageSrc };

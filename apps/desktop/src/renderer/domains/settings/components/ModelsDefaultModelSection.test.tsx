@@ -5,7 +5,7 @@ import { ModelsDefaultModelSection } from "./ModelsDefaultModelSection";
 import type { ModelsSettingsModel } from "./useModelsSettingsModel";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("@tengen-agent/theme-ui/settings", () => ({
+vi.mock("@pi-square-lab/theme-ui/settings", () => ({
 	SettingSection: ({ children }: { children: React.ReactNode }) => <section>{children}</section>,
 	SettingRow: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));

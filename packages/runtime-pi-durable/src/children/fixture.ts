@@ -4,8 +4,8 @@ import {
 	createAssistantMessageEventStream,
 	type Model,
 	type StreamFunction,
-} from "@tengen/ai";
-import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
+} from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import { createDurableSessionBackend } from "../index.js";
 import type { DurableChildPolicy } from "./contracts.js";
 

@@ -2,9 +2,9 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, posix, resolve as resolvePath } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { SandboxShellGrant } from "@tengen/runtime-core/sandbox";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { SandboxShellGrant } from "@pi-square/runtime-core/sandbox";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import { findUnixExecutableOnPath, resolveLinuxBubblewrapPath } from "../executables.js";
 import { getSandboxShellGrant } from "../sandbox-permissions.js";
 import { existingSessionReadOnlyRoots } from "../session-read-only-roots.js";
@@ -24,17 +24,17 @@ const LINUX_ENV_WHITELIST = [
 	"LC_ALL",
 	"TERM",
 	...SANDBOX_PACKAGE_MANAGER_ENV_KEYS,
-	"TENGEN_HOME",
-	"TENGEN_ACTION_RPC_ENDPOINT_FILE",
-	"TENGEN_DESKTOP_EXE",
-	"TENGEN_CLI_APP_PATH",
+	"PI_SQUARE_HOME",
+	"PI_SQUARE_ACTION_RPC_ENDPOINT_FILE",
+	"PI_SQUARE_DESKTOP_EXE",
+	"PI_SQUARE_CLI_APP_PATH",
 ] as const;
-const SANDBOX_HOME = "/tmp/tengen-home";
-const SANDBOX_XDG_ROOT = "/tmp/tengen-xdg";
-const SANDBOX_NPM_CACHE = "/tmp/tengen-npm-cache";
-const SANDBOX_MISE_CACHE = "/tmp/tengen-mise-cache";
-const SANDBOX_MISE_STATE = "/tmp/tengen-mise-state";
-const SANDBOX_BIN_DIR = "/tengen-bin";
+const SANDBOX_HOME = "/tmp/pi-square-home";
+const SANDBOX_XDG_ROOT = "/tmp/pi-square-xdg";
+const SANDBOX_NPM_CACHE = "/tmp/pi-square-npm-cache";
+const SANDBOX_MISE_CACHE = "/tmp/pi-square-mise-cache";
+const SANDBOX_MISE_STATE = "/tmp/pi-square-mise-state";
+const SANDBOX_BIN_DIR = "/pi-square-bin";
 const STANDARD_READ_ONLY_ROOTS = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc"] as const;
 
 export interface LinuxBubblewrapCommandOptions {
@@ -141,11 +141,11 @@ function collectEnvReadOnlyMounts(
 		existingDir(env?.NPM_CONFIG_CACHE ?? process.env.NPM_CONFIG_CACHE, fileExists),
 		existingDir(env?.PIP_CACHE_DIR ?? process.env.PIP_CACHE_DIR, fileExists),
 	].filter((path): path is string => path !== undefined);
-	const tengenHome = env?.TENGEN_HOME ?? process.env.TENGEN_HOME;
+	const piSquareHome = env?.PI_SQUARE_HOME ?? process.env.PI_SQUARE_HOME;
 	const endpointFile =
-		env?.TENGEN_ACTION_RPC_ENDPOINT_FILE ??
-		process.env.TENGEN_ACTION_RPC_ENDPOINT_FILE ??
-		(tengenHome ? posix.join(tengenHome, "action-server.json") : undefined);
+		env?.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE ??
+		process.env.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE ??
+		(piSquareHome ? posix.join(piSquareHome, "action-server.json") : undefined);
 	const files = [
 		env?.npm_config_userconfig ?? process.env.npm_config_userconfig,
 		env?.NPM_CONFIG_USERCONFIG ?? process.env.NPM_CONFIG_USERCONFIG,
@@ -158,54 +158,58 @@ function collectEnvReadOnlyMounts(
 	return { dirs, files };
 }
 
-function readConfiguredTengenPaths(env: NodeSandboxEnvironment | undefined): {
-	readonly tengenAppPath?: string;
-	readonly tengenCliAppPath?: string;
+function readConfiguredPiSquarePaths(env: NodeSandboxEnvironment | undefined): {
+	readonly piSquareAppPath?: string;
+	readonly piSquareCliAppPath?: string;
 } {
-	const configPath = join(env?.TENGEN_HOME ?? getTengenHomePath(), "desktop-config.json");
+	const configPath = join(env?.PI_SQUARE_HOME ?? getPiSquareHomePath(), "desktop-config.json");
 	try {
 		const parsed = JSON.parse(readFileSync(configPath, "utf-8")) as {
-			tengenAppPath?: unknown;
-			tengenCliAppPath?: unknown;
+			piSquareAppPath?: unknown;
+			piSquareCliAppPath?: unknown;
 		};
 		return {
-			tengenAppPath: typeof parsed.tengenAppPath === "string" ? parsed.tengenAppPath : undefined,
-			tengenCliAppPath: typeof parsed.tengenCliAppPath === "string" ? parsed.tengenCliAppPath : undefined,
+			piSquareAppPath: typeof parsed.piSquareAppPath === "string" ? parsed.piSquareAppPath : undefined,
+			piSquareCliAppPath: typeof parsed.piSquareCliAppPath === "string" ? parsed.piSquareCliAppPath : undefined,
 		};
 	} catch {
 		return {};
 	}
 }
 
-function resolveTengenDesktopExe(
+function resolvePiSquareDesktopExe(
 	env: NodeSandboxEnvironment | undefined,
 	fileExists: (path: string) => boolean,
 ): string | undefined {
 	return existingFile(
-		env?.TENGEN_DESKTOP_EXE ?? process.env.TENGEN_DESKTOP_EXE ?? readConfiguredTengenPaths(env).tengenAppPath,
+		env?.PI_SQUARE_DESKTOP_EXE ??
+			process.env.PI_SQUARE_DESKTOP_EXE ??
+			readConfiguredPiSquarePaths(env).piSquareAppPath,
 		fileExists,
 	);
 }
 
-function resolveTengenCliAppPath(
+function resolvePiSquareCliAppPath(
 	env: NodeSandboxEnvironment | undefined,
 	fileExists: (path: string) => boolean,
 ): string | undefined {
 	return existingFile(
-		env?.TENGEN_CLI_APP_PATH ?? process.env.TENGEN_CLI_APP_PATH ?? readConfiguredTengenPaths(env).tengenCliAppPath,
+		env?.PI_SQUARE_CLI_APP_PATH ??
+			process.env.PI_SQUARE_CLI_APP_PATH ??
+			readConfiguredPiSquarePaths(env).piSquareCliAppPath,
 		fileExists,
 	);
 }
 
-function createTengenCliShim(
+function createPiSquareCliShim(
 	env: NodeSandboxEnvironment | undefined,
 ): { readonly hostDir: string; readonly hostPath: string } | undefined {
-	const tengenCliAppPath = resolveTengenCliAppPath(env, existsSync);
-	if (!tengenCliAppPath) return undefined;
-	const hostDir = mkdtempSync(join(tmpdir(), "tengen-linux-sandbox-bin-"));
-	const hostPath = join(hostDir, "tengen");
+	const piSquareCliAppPath = resolvePiSquareCliAppPath(env, existsSync);
+	if (!piSquareCliAppPath) return undefined;
+	const hostDir = mkdtempSync(join(tmpdir(), "pi-square-linux-sandbox-bin-"));
+	const hostPath = join(hostDir, "pi-square");
 	try {
-		writeFileSync(hostPath, ["#!/usr/bin/env sh", `exec "${tengenCliAppPath}" "$@"`, ""].join("\n"), "utf8");
+		writeFileSync(hostPath, ["#!/usr/bin/env sh", `exec "${piSquareCliAppPath}" "$@"`, ""].join("\n"), "utf8");
 		chmodSync(hostPath, 0o755);
 		return { hostDir, hostPath };
 	} catch (error) {
@@ -228,7 +232,7 @@ export function buildLinuxSandboxArgs(
 	shell: NodeSandboxShell,
 	env: NodeSandboxEnvironment | undefined,
 	grant: SandboxShellGrant | undefined,
-	tengenCliShimPath: string | undefined,
+	piSquareCliShimPath: string | undefined,
 	options?: BuildLinuxSandboxArgsOptions,
 ): string[] {
 	const fileExists = options?.fileExists ?? existsSync;
@@ -258,10 +262,10 @@ export function buildLinuxSandboxArgs(
 	const toolchainReadDirs = toolchain.readRoots
 		.map((root) => existingDir(root, fileExists))
 		.filter((root): root is string => root !== undefined);
-	const tengenDesktopExe = resolveTengenDesktopExe(env, fileExists);
-	const tengenCliAppPath = resolveTengenCliAppPath(env, fileExists);
-	const tengenDesktopExeDir = tengenDesktopExe ? posix.resolve(tengenDesktopExe, "..") : undefined;
-	const tengenCliAppDir = tengenCliAppPath ? posix.resolve(tengenCliAppPath, "..") : undefined;
+	const piSquareDesktopExe = resolvePiSquareDesktopExe(env, fileExists);
+	const piSquareCliAppPath = resolvePiSquareCliAppPath(env, fileExists);
+	const piSquareDesktopExeDir = piSquareDesktopExe ? posix.resolve(piSquareDesktopExe, "..") : undefined;
+	const piSquareCliAppDir = piSquareCliAppPath ? posix.resolve(piSquareCliAppPath, "..") : undefined;
 	for (const root of Array.from(
 		new Set([...collectPathDirs(env, fileExists), ...readOnlyMounts.dirs, ...toolchainReadDirs]),
 	)) {
@@ -279,7 +283,7 @@ export function buildLinuxSandboxArgs(
 	args.push("--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp");
 	appendParentDirs(args, cwd, new Set());
 	args.push("--bind", cwd, cwd);
-	for (const root of [tengenDesktopExeDir, tengenCliAppDir]) {
+	for (const root of [piSquareDesktopExeDir, piSquareCliAppDir]) {
 		if (!root || mountedRoots.has(root)) continue;
 		appendParentDirs(args, root, createdDirs);
 		args.push("--ro-bind", root, root);
@@ -292,8 +296,8 @@ export function buildLinuxSandboxArgs(
 		args.push("--ro-bind", normalizedRoot, normalizedRoot);
 		mountedRoots.add(normalizedRoot);
 	}
-	if (tengenCliShimPath)
-		args.push("--dir", SANDBOX_BIN_DIR, "--ro-bind", tengenCliShimPath, `${SANDBOX_BIN_DIR}/tengen`);
+	if (piSquareCliShimPath)
+		args.push("--dir", SANDBOX_BIN_DIR, "--ro-bind", piSquareCliShimPath, `${SANDBOX_BIN_DIR}/pi-square`);
 	for (const root of grant?.allowWriteRoots ?? []) {
 		const normalizedRoot = posix.resolve(root);
 		if (!fileExists(normalizedRoot) || mountedRoots.has(normalizedRoot)) continue;
@@ -325,22 +329,22 @@ export function buildLinuxSandboxArgs(
 		}
 	}
 
-	const withTengenPath = tengenCliShimPath
+	const withPiSquarePath = piSquareCliShimPath
 		? [SANDBOX_BIN_DIR, baseEnv.PATH].filter((value): value is string => Boolean(value)).join(":")
 		: baseEnv.PATH;
 	const pathValue = toolchain.mise?.shimsDirExists
-		? appendPathEntryIfMissing(withTengenPath, toolchain.mise.shimsDir, "linux")
-		: withTengenPath;
+		? appendPathEntryIfMissing(withPiSquarePath, toolchain.mise.shimsDir, "linux")
+		: withPiSquarePath;
 
 	const envMap = new Map<string, string>();
 	for (const key of LINUX_ENV_WHITELIST) {
 		const value =
 			key === "PATH"
 				? pathValue
-				: key === "TENGEN_DESKTOP_EXE"
-					? tengenDesktopExe
-					: key === "TENGEN_CLI_APP_PATH"
-						? tengenCliAppPath
+				: key === "PI_SQUARE_DESKTOP_EXE"
+					? piSquareDesktopExe
+					: key === "PI_SQUARE_CLI_APP_PATH"
+						? piSquareCliAppPath
 						: baseEnv[key];
 		if (typeof value === "string" && value.length > 0) envMap.set(key, value);
 	}
@@ -385,7 +389,7 @@ export function createLinuxBubblewrapCommandOperations(
 			signal?.throwIfAborted();
 			if (!existsSync(cwd)) throw new Error(`Working directory does not exist: ${cwd}`);
 			const readOnlyRoots = existingSessionReadOnlyRoots(options.readOnlyRoots);
-			const tengenCliShim = createTengenCliShim(env);
+			const piSquareCliShim = createPiSquareCliShim(env);
 			try {
 				const args = buildLinuxSandboxArgs(
 					command,
@@ -393,7 +397,7 @@ export function createLinuxBubblewrapCommandOperations(
 					shell,
 					env,
 					getSandboxShellGrant(cwd),
-					tengenCliShim?.hostPath,
+					piSquareCliShim?.hostPath,
 					{ readOnlyRoots },
 				);
 				return await new Promise<{ exitCode: number | null }>((resolve, reject) => {
@@ -432,7 +436,7 @@ export function createLinuxBubblewrapCommandOperations(
 					});
 				});
 			} finally {
-				if (tengenCliShim) removeShim(tengenCliShim.hostDir);
+				if (piSquareCliShim) removeShim(piSquareCliShim.hostDir);
 			}
 		},
 	};

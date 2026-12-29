@@ -1,4 +1,4 @@
-import { defineRuntimeObservation } from "@tengen/runtime-core/observation";
+import { defineRuntimeObservation } from "@pi-square/runtime-core/observation";
 import type { AgentConfigurationFailureCode } from "./configuration-schema.js";
 
 export interface AgentConfigurationObservation {

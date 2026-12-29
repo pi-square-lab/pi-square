@@ -18,8 +18,8 @@ import {
 	type TaskId,
 	type Tx,
 } from "@earendil-works/pi-durable";
-import type { SimpleStreamOptions, StreamFunction } from "@tengen/ai";
-import type { RuntimeTurnModelBinding } from "@tengen/runtime-core/kernel";
+import type { SimpleStreamOptions, StreamFunction } from "@pi-square/ai";
+import type { RuntimeTurnModelBinding } from "@pi-square/runtime-core/kernel";
 import type { DurableHostBinding } from "../ports.js";
 import {
 	type ChildNotice,

@@ -8,7 +8,7 @@
  * - 存储里的顶栏超过上限（上限调小、手改存储）时，多出来的从末尾起溢出到收纳最前面。
  */
 
-import type { PluginHeaderActionSurface } from "@tengen-agent/plugin-sdk";
+import type { PluginHeaderActionSurface } from "@pi-square-lab/plugin-sdk";
 
 export const MAX_TOP_ACTIONS = 7;
 

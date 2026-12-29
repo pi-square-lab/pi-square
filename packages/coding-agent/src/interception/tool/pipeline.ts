@@ -1,12 +1,12 @@
-import { Value } from "@sinclair/typebox/value";
-import { Type, validateToolArguments } from "@tengen/ai";
+import { Type, validateToolArguments } from "@pi-square/ai";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
 	RuntimeToolResult,
 	ToolPolicy,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { Value } from "@sinclair/typebox/value";
 import type { ContributionRegistration, DynamicContributionCatalog } from "../contribution-catalog.js";
 import type { CodingAgentToolInterceptor, ToolInterceptionAfterResult, ToolInterceptionContext } from "./contracts.js";
 

@@ -3,22 +3,22 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createNodeBackgroundTaskStorage } from "@tengen/runtime-node/coding";
+import { createNodeBackgroundTaskStorage } from "@pi-square/runtime-node/coding";
 import {
 	createDurableIpc,
 	createDurablePeer,
 	createOperationHost,
 	type OperationOutcome,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import {
 	HELPER_PROTOCOL_VERSION,
 	SshConnection,
 	type SshHost,
 	type SshProcessRunner,
 	WslConnection,
-} from "@tengen/ssh-transport";
-import { unwrapLoginShellCommand } from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport";
+import { unwrapLoginShellCommand } from "@pi-square/ssh-transport/testing";
 import { expect, it, onTestFinished } from "vitest";
 import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";
 
@@ -31,7 +31,7 @@ const ok = (text = "") => ({ exitCode: 0, stdout: Buffer.from(text), stderr: "",
 
 // 子进程只认识逻辑操作键；命令、目录及远端连接始终留在宿主。
 const client = `
-import { createDurableIpc, createDurablePeer } from "@tengen/runtime-node/durable";
+import { createDurableIpc, createDurablePeer } from "@pi-square/runtime-node/durable";
 const { binding, key, input, action } = JSON.parse(process.argv[1]);
 const worker = createDurablePeer({ ...binding, role: "worker", peer: "host", transport: createDurableIpc(process) });
 try {
@@ -184,7 +184,8 @@ function helperFixture(finishedBeforeStop = false) {
 					write(bytes) {
 						const { id, method, params } = JSON.parse(Buffer.from(bytes).toString("utf8"));
 						const reply = (result: unknown) => onStdout(Buffer.from(`${JSON.stringify({ id, result })}\n`));
-						if (method === "hello") return reply({ protocolVersion: HELPER_PROTOCOL_VERSION });
+						if (method === "hello")
+							return reply({ product: "pi-square", protocolVersion: HELPER_PROTOCOL_VERSION });
 						methods.push(method);
 						if (method === "proc.spawn") return reply(task);
 						if (params.id !== task.id) throw new Error("Wrong remote task");

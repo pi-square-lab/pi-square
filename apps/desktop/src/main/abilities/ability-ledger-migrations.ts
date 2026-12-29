@@ -1,4 +1,4 @@
-import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@tengen/toolkit/versioned-config";
+import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@pi-square/toolkit/versioned-config";
 
 export const ABILITY_LEDGER_SCHEMA_VERSION = 2;
 

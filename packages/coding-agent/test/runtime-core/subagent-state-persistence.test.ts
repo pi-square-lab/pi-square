@@ -2,8 +2,8 @@ import type {
 	ConversationDocument,
 	RuntimeCustomEntryInput,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
-import type { SubagentStatus } from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-core";
+import type { SubagentStatus } from "@pi-square/runtime-subagents";
 import { describe, expect, it, vi } from "vitest";
 import {
 	CODING_AGENT_SUBAGENT_STATE_CUSTOM_TYPE,

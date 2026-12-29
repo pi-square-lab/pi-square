@@ -1,13 +1,13 @@
-import { createAgentTeamFixture, type TeamRosterSnapshot, type TeamSessionDocument } from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
+import { createAgentTeamFixture, type TeamRosterSnapshot, type TeamSessionDocument } from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
 import type {
 	ConversationDocument,
 	HistoryEntry,
 	RuntimeHost,
 	SessionConfig,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TeamMemberModelPreference } from "../../shared/agent-team-member-model.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";

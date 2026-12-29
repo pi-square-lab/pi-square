@@ -1,6 +1,6 @@
 import { useTriggerUpdateCheck } from "@shared/hooks/useTriggerUpdateCheck";
 import { aboutDialogOpenAtom } from "@shared/store/atoms";
-import { SidebarTopBar as ThemeSidebarTopBar } from "@tengen-agent/theme-ui/sidebar/SidebarTopBar";
+import { SidebarTopBar as ThemeSidebarTopBar } from "@pi-square-lab/theme-ui/sidebar/SidebarTopBar";
 import { useSetAtom } from "jotai";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";

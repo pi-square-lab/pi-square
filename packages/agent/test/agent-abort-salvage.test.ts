@@ -1,4 +1,4 @@
-import { type AssistantMessage, LanguageModelStream } from "@tengen/ai";
+import { type AssistantMessage, LanguageModelStream } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { runAgentTurn } from "../src/engine/run-agent-turn.js";
 import type { AgentTurnRequest } from "../src/engine/types.js";

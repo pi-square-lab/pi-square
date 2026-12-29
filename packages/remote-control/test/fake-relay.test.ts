@@ -57,7 +57,7 @@ describe("FakeRelay", () => {
 
 it("模拟 Relay 在真实 WebSocket 上配对、转发密文、响应心跳并通知离线", async () => {
 	const child = spawn(process.execPath, ["--import", "tsx", "scripts/fake-relay-server.ts"], {
-		env: { ...process.env, TENGEN_FAKE_RELAY_PORT: "0" },
+		env: { ...process.env, PI_SQUARE_FAKE_RELAY_PORT: "0" },
 		stdio: ["ignore", "pipe", "inherit"],
 	});
 	const lines = createInterface({ input: child.stdout });
@@ -66,10 +66,16 @@ it("模拟 Relay 在真实 WebSocket 上配对、转发密文、响应心跳并�
 		const [line] = await once(lines, "line");
 		const base = String(line).split(" ").at(-1) ?? "";
 		expect(await (await fetch(`${base}/health`)).json()).toEqual({ ok: true, rooms: 0 });
+		const endpoint = `${base.replace("http:", "ws:")}/v2/relay/room`;
+		const legacy = new WebSocket(`${endpoint}/mobile`, "tengen.remote.v2");
+		clients.push(legacy);
+		await expect(once(legacy, "open")).rejects.toThrow("Unexpected server response: 400");
+		expect(await (await fetch(`${base}/health`)).json()).toEqual({ ok: true, rooms: 0 });
 		const connect = async (role: string) => {
-			const socket = new WebSocket(`${base.replace("http:", "ws:")}/v2/relay/room/${role}`);
+			const socket = new WebSocket(`${endpoint}/${role}`, ["pi-square.remote.v2", "pi-square.pairing.synthetic"]);
 			clients.push(socket);
 			await once(socket, "open");
+			expect(socket.protocol).toBe("pi-square.remote.v2");
 			socket.send(
 				JSON.stringify({
 					type: "hello",

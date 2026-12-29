@@ -2,9 +2,9 @@
 
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { parsePluginManifest } from "@tengen-agent/plugin-sdk/manifest";
-import { startTengenPluginDevServer } from "./dev-server.js";
-import { createTengenPluginPackage } from "./pack.js";
+import { parsePluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
+import { startPiSquarePluginDevServer } from "./dev-server.js";
+import { createPiSquarePluginPackage } from "./pack.js";
 
 type CliCommand = "dev" | "pack" | "validate";
 
@@ -16,7 +16,7 @@ interface CliOptions {
 function parseCliOptions(argv: string[]): CliOptions {
 	const command = argv[0];
 	if (command !== "dev" && command !== "pack" && command !== "validate") {
-		throw new Error("Usage: tengen-plugin <dev|validate|pack> [--root <plugin-directory>]");
+		throw new Error("Usage: pi-square-plugin <dev|validate|pack> [--root <plugin-directory>]");
 	}
 	let rootDir = process.cwd();
 	for (let index = 1; index < argv.length; index += 1) {
@@ -35,7 +35,7 @@ function writeEvent(event: object): void {
 }
 
 async function runDevServer(rootDir: string): Promise<void> {
-	const devServer = await startTengenPluginDevServer(rootDir, writeEvent);
+	const devServer = await startPiSquarePluginDevServer(rootDir, writeEvent);
 	await new Promise<void>((resolvePromise) => {
 		let closing = false;
 		const close = () => {
@@ -65,14 +65,14 @@ async function validateManifest(rootDir: string): Promise<void> {
 async function packPlugin(rootDir: string): Promise<void> {
 	const raw: unknown = JSON.parse(await readFile(resolve(rootDir, "plugin.json"), "utf8"));
 	const manifest = parsePluginManifest(raw);
-	const result = await createTengenPluginPackage({ rootDir });
+	const result = await createPiSquarePluginPackage({ rootDir });
 	process.stdout.write(
 		`${JSON.stringify({
 			ok: true,
 			id: manifest.id,
 			version: manifest.version,
 			packagePath: result.outputPath,
-			// Compatibility for workbench scripts built before .tengenpkg became the public format.
+			// Compatibility for workbench scripts built before .pisquarepkg became the public format.
 			zipPath: result.outputPath,
 			files: result.files.map((file) => file.archivePath),
 		})}\n`,

@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import type { ConversationDocument, RuntimeHostSession } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { ConversationDocument, RuntimeHostSession } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type { ExtensionRunner } from "../../../src/extensions/index.js";
 import { CodingAgentBranchNavigationHost } from "../../../src/host/session-history/branch-navigation-host.js";

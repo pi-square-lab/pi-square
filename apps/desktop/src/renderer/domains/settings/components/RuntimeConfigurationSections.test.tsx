@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RuntimeConfigurationJsonObject, RuntimeConfigurationJsonValue } from "@tengen/runtime-core/configuration";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+import type { RuntimeConfigurationJsonObject, RuntimeConfigurationJsonValue } from "@pi-square/runtime-core/configuration";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DesktopRuntimeConfigurationCatalog } from "@preload/api";
 import { IMAGE_NUMERIC_PRESETS } from "./image-numeric-presets";
@@ -93,7 +93,7 @@ describe("Agent 设置的上下文压缩配置", () => {
 		const set = vi.fn(async (_configurationId: string, patch: Record<string, unknown>) =>
 			catalog({ ...compactionValue, ...patch }),
 		);
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			runtimeConfiguration: {
 				list: vi.fn(async () => catalog()),
 				set,
@@ -208,7 +208,7 @@ function installImageConfiguration(value: RuntimeConfigurationJsonObject = CODIN
 		current = mergePatch(current, patch);
 		return imageCatalog(current);
 	});
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		runtimeConfiguration: {
 			list: vi.fn(async () => imageCatalog(current)),
 			set,
@@ -304,7 +304,7 @@ describe("Agent 设置的工具加载配置", () => {
 			saved.push([id, patch]);
 			return toolsCatalog(patch);
 		};
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			runtimeConfiguration: {
 				list: vi.fn(async () => toolsCatalog({ loadOnDemand: true })),
 				set,
@@ -351,7 +351,7 @@ describe("实验性功能配置的归属", () => {
 		return { ...base, entries: [...base.entries, experimentalEntry(codemode)] };
 	};
 	const installBridge = (set = vi.fn(async () => mixedCatalog("prefer"))) => {
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			runtimeConfiguration: {
 				list: vi.fn(async () => mixedCatalog()),
 				set,

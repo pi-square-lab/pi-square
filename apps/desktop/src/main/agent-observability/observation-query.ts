@@ -1,4 +1,4 @@
-import { traceIdentifier, traceObject } from "@tengen/runtime-telemetry";
+import { traceIdentifier, traceObject } from "@pi-square/runtime-telemetry";
 import type { AgentObservationQuery } from "./contracts.js";
 
 export function parseAgentObservationQuery(input: unknown): AgentObservationQuery {

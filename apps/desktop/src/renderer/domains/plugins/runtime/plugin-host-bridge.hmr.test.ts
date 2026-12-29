@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const RUNTIME_STATE_KEY = "__tengenPluginHostBridgeRuntimeState_v2";
+const RUNTIME_STATE_KEY = "__piSquarePluginHostBridgeRuntimeState_v2";
 
 vi.mock("./PluginModelPicker", () => ({
 	PluginModelPicker: () => null,
@@ -52,7 +52,7 @@ describe("plugin host bridge HMR lifecycle", () => {
 			plugins[`respond${kind}`] = async (id: string, result: unknown) => {
 				receipts.push({ id, result });
 			};
-			vi.stubGlobal("window", { tengen: { plugins } });
+			vi.stubGlobal("window", { piSquare: { plugins } });
 			const bridge = await import("./plugin-host-bridge.js");
 			bridge.installPluginHostBridge();
 			let attempts = 0;
@@ -131,7 +131,7 @@ describe("plugin host bridge HMR lifecycle", () => {
 			respondOcrProvider,
 		};
 		vi.stubGlobal("window", {
-			tengen: {
+			piSquare: {
 				plugins,
 				session: { subscribe: async () => () => undefined },
 			},

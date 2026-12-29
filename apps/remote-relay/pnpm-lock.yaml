@@ -194,10 +194,10 @@ importers:
       '@noble/hashes':
         specifier: 1.8.0
         version: 1.8.0
-      '@tengen/remote-control':
+      '@pi-square/remote-control':
         specifier: file:../../packages/remote-control
         version: file:../../packages/remote-control
-      '@tengen/remote-desktop':
+      '@pi-square/remote-desktop':
         specifier: file:../../packages/remote-desktop
         version: file:../../packages/remote-desktop
     devDependencies:
@@ -635,6 +635,12 @@ packages:
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
 
+  '@pi-square/remote-control@file:../../packages/remote-control':
+    resolution: {directory: ../../packages/remote-control, type: directory}
+
+  '@pi-square/remote-desktop@file:../../packages/remote-desktop':
+    resolution: {directory: ../../packages/remote-desktop, type: directory}
+
   '@poppinss/colors@4.1.6':
     resolution: {integrity: sha512-H9xkIdFswbS8n1d6vmRd8+c10t2Qe+rZITbbDHHkQixH5+2x1FDGmi/0K+WgWiqQFKPSlIYB7jlH6Kpfn6Fleg==}
 
@@ -754,12 +760,6 @@ packages:
 
   '@speed-highlight/core@1.2.24':
     resolution: {integrity: sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw==}
-
-  '@tengen/remote-control@file:../../packages/remote-control':
-    resolution: {directory: ../../packages/remote-control, type: directory}
-
-  '@tengen/remote-desktop@file:../../packages/remote-desktop':
-    resolution: {directory: ../../packages/remote-desktop, type: directory}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1690,6 +1690,14 @@ snapshots:
 
   '@oxc-project/types@0.161.0': {}
 
+  '@pi-square/remote-control@file:../../packages/remote-control':
+    dependencies:
+      '@noble/ciphers': 1.3.0
+      '@noble/curves': 1.9.7
+      '@noble/hashes': 1.8.0
+
+  '@pi-square/remote-desktop@file:../../packages/remote-desktop': {}
+
   '@poppinss/colors@4.1.6':
     dependencies:
       kleur: 4.1.5
@@ -1757,14 +1765,6 @@ snapshots:
   '@sindresorhus/is@7.2.0': {}
 
   '@speed-highlight/core@1.2.24': {}
-
-  '@tengen/remote-control@file:../../packages/remote-control':
-    dependencies:
-      '@noble/ciphers': 1.3.0
-      '@noble/curves': 1.9.7
-      '@noble/hashes': 1.8.0
-
-  '@tengen/remote-desktop@file:../../packages/remote-desktop': {}
 
   '@types/chai@5.2.3':
     dependencies:

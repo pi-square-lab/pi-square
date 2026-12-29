@@ -120,8 +120,7 @@ function sameActiveSession(left: ActiveSession | null, right: ActiveSession): bo
 		left.parentSessionPath === right.parentSessionPath &&
 		left.parentEntryId === right.parentEntryId &&
 		left.agentProfileId === right.agentProfileId &&
-		left.forkDisabled === right.forkDisabled &&
-		left.handoffAvailable === right.handoffAvailable
+		left.forkDisabled === right.forkDisabled
 	);
 }
 
@@ -367,7 +366,7 @@ export function useSessionOpener(): SessionOpenerController {
 						historyWindow = await tryHistoryWindow(sessionPath);
 						if (historyWindow || myOpenToken !== getOpenSessionToken()) return undefined;
 					}
-					return window.tengen.session.openViewer(sessionPath, "preview");
+					return window.piSquare.session.openViewer(sessionPath, "preview");
 				};
 				previewPresentation = openPreview()
 					.then(async (snapshot) => {
@@ -423,7 +422,7 @@ export function useSessionOpener(): SessionOpenerController {
 			const isBatchProject = batchProjectsRef.current.some((project) => project.id === cwd);
 			const projectType = getProjects().find((project) => project.cwd === cwd)?.type;
 			const sessionKind = isBatchSession || isBatchProject || projectType === "batch" ? "other" : "conversation";
-			// 对话场景显式下发（不依赖 sessionKind，避免改 kind 牵动 TENGEN_CLI/子目录等行为）：
+			// 对话场景显式下发（不依赖 sessionKind，避免改 kind 牵动 PI_SQUARE_CLI/子目录等行为）：
 			// 批量 → batch（与 batch-task-executor 一致），默认「对话」项目 → conversation，
 			// 其余交互式项目 → project。此前普通项目被 sessionKind="conversation" 误标成
 			// "conversation"，导致 scope_use:["project"] 的工具/插件插槽永不命中。
@@ -438,11 +437,11 @@ export function useSessionOpener(): SessionOpenerController {
 				projectType,
 			});
 			const newSessionModel = isExistingSessionOpen ? undefined : options?.newSessionModel;
-			let createResult: Awaited<ReturnType<typeof window.tengen.session.create>> | undefined;
+			let createResult: Awaited<ReturnType<typeof window.piSquare.session.create>> | undefined;
 			try {
 				perfSendMark("session-create-start", interactionId);
 				markSessionSwitch("session-create-start");
-				createResult = await window.tengen.session.create(
+				createResult = await window.piSquare.session.create(
 					{
 						cwd,
 						sessionPath,
@@ -458,7 +457,7 @@ export function useSessionOpener(): SessionOpenerController {
 				// 目标首轮走 continue，不会像 prompt 那样绑定模型。先配置再发布会话，避免首轮用到默认值。
 				if (newSessionModel && myOpenToken === getOpenSessionToken()) {
 					const { modelKey, reasoning } = newSessionModel;
-					await window.tengen.session.updateSettings(createResult.sessionId, {
+					await window.piSquare.session.updateSettings(createResult.sessionId, {
 						modelKey,
 						...(reasoning ? { thinkingLevel: reasoning } : {}),
 					});
@@ -470,7 +469,7 @@ export function useSessionOpener(): SessionOpenerController {
 					return;
 				}
 				if (createResult) {
-					void window.tengen.session.dispose(createResult.sessionId).catch((disposeError) => {
+					void window.piSquare.session.dispose(createResult.sessionId).catch((disposeError) => {
 						console.warn("[useSessionOpener] failed to dispose unconfigured session", disposeError);
 					});
 				}
@@ -485,7 +484,7 @@ export function useSessionOpener(): SessionOpenerController {
 				setChatStreamOwner(null);
 				clearOwnPendingTransition();
 				const diagnostics = isNoAvailableModelError(message)
-					? await window.tengen?.models?.getDiagnostics?.().catch(() => null)
+					? await window.piSquare?.models?.getDiagnostics?.().catch(() => null)
 					: null;
 				if (myOpenToken !== getOpenSessionToken()) return;
 				const notifyOpenFailure = () =>
@@ -556,7 +555,6 @@ export function useSessionOpener(): SessionOpenerController {
 				runtimeId: sessionId,
 				...(createResult.agentProfileId ? { agentProfileId: createResult.agentProfileId } : {}),
 				...(createResult.forkDisabled && { forkDisabled: true }),
-				...(createResult.handoffAvailable && { handoffAvailable: true }),
 			};
 			// Existing-session UI already follows pendingSessionOpen and the history read from its file.
 			// Keep Runtime identity out of presentation state until getState can commit the
@@ -572,7 +570,7 @@ export function useSessionOpener(): SessionOpenerController {
 			let resolvedSessionPath: string;
 			try {
 				resolvedSessionPath =
-					canonicalSessionPath || (await window.tengen.session.getSessionPath(sessionId)) || sessionPath || "";
+					canonicalSessionPath || (await window.piSquare.session.getSessionPath(sessionId)) || sessionPath || "";
 			} catch (error) {
 				failSessionHydration("path", error);
 				return;
@@ -679,7 +677,7 @@ export function useSessionOpener(): SessionOpenerController {
 				markSessionSwitch("session-subscribe-start");
 				let unsubscribeFn: () => void;
 				try {
-					unsubscribeFn = await window.tengen.session.attach(
+					unsubscribeFn = await window.piSquare.session.attach(
 						sessionId,
 						{
 							onSnapshot: applyAttachSnapshot,
@@ -739,7 +737,7 @@ export function useSessionOpener(): SessionOpenerController {
 			// session is interactive; the history read from its file already owns the first screen.
 			perfSendMark("session-state-load-start", interactionId);
 			markSessionSwitch("session-hydration-start");
-			const statePromise = window.tengen.session.getState(sessionId);
+			const statePromise = window.piSquare.session.getState(sessionId);
 			let state: Awaited<typeof statePromise>;
 			try {
 				state = await statePromise;
@@ -769,7 +767,7 @@ export function useSessionOpener(): SessionOpenerController {
 			if (sessionPath === undefined && !newSessionModel) {
 				const desired = selectedModelRef.current;
 				if (desired && desired !== backendModelKey) {
-					void window.tengen.session.updateSettings(sessionId, { modelKey: desired });
+					void window.piSquare.session.updateSettings(sessionId, { modelKey: desired });
 				}
 			}
 
@@ -817,7 +815,7 @@ export function useSessionOpener(): SessionOpenerController {
 			const queueStore = getDefaultStore();
 			const queueAtRead = queueStore.get(messageQueueBySessionAtom);
 			const stopAtRead = queueStore.get(turnStopsAtom).get(sessionId);
-			void window.tengen.session
+			void window.piSquare.session
 				.getQueueState(sessionId)
 				.then((state) => {
 					if (myOpenToken !== getOpenSessionToken() || activeSessionRef.current?.runtimeId !== sessionId) return;

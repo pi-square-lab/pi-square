@@ -26,7 +26,7 @@ export function useTitlebarAnchor(layoutKey: string): void {
 			const center = measureTitlebarCenter(document);
 			if (center === undefined || center === last) return;
 			last = center;
-			window.tengen.uiZoom.reportTitlebarCenter(center);
+			window.piSquare.uiZoom.reportTitlebarCenter(center);
 		};
 		const schedule = () => {
 			if (frame === null) frame = requestAnimationFrame(report);

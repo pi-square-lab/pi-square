@@ -1,4 +1,4 @@
-import type { PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import plugin from "../src/index";
 import { getPluginContext } from "../src/runtime";

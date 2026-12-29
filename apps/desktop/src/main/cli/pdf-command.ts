@@ -29,16 +29,16 @@ export interface PdfCliResponse {
 	};
 }
 
-const HELP_TEXT = `Tengen PDF command line interface
+const HELP_TEXT = `pi-square PDF command line interface
 
 Usage:
-  Tengen.exe --html-to-pdf <input.html> --output <output.pdf> [options]
-  Tengen.exe pdf html-to-pdf <input.html> --output <output.pdf> [options]
-  Tengen.exe pdf -h
-  Tengen.exe pdf --help
+  pi-square.exe --html-to-pdf <input.html> --output <output.pdf> [options]
+  pi-square.exe pdf html-to-pdf <input.html> --output <output.pdf> [options]
+  pi-square.exe pdf -h
+  pi-square.exe pdf --help
 
 Description:
-  Convert an HTML file to PDF using Tengen Desktop's bundled Electron Chromium
+  Convert an HTML file to PDF using pi-square Desktop's bundled Electron Chromium
   renderer. This does not require Google Chrome or Microsoft Edge to be
   installed on the user machine.
 

@@ -6,8 +6,8 @@ import {
 	resolveSpeechButtonVisible,
 	speechButtonVisibilityAtom,
 } from "@shared/store/atoms";
-import { SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
-import { Switch } from "@tengen-agent/ui";
+import { SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
+import { Switch } from "@pi-square-lab/ui";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { isSpeechInputBuildEnabled } from "@/shared/feature-flags";

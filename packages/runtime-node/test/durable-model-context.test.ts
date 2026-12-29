@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { Type } from "@sinclair/typebox";
 import {
 	type Api,
 	type Context,
@@ -10,7 +9,8 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	streamSimple,
-} from "@tengen/ai";
+} from "@pi-square/ai";
+import { Type } from "@sinclair/typebox";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	createDurableLoopback,

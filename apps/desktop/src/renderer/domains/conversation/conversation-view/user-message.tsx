@@ -1,7 +1,7 @@
 import type { ConversationUserMessageViewModel } from "@shared/conversation";
-import { MessageLayout } from "@tengen-agent/theme-ui/chat/MessageLayoutView";
-import { UserMessage as UserMessagePrimitive } from "@tengen-agent/theme-ui/chat/UserMessageView";
-import { UserMessageContextMenuView } from "@tengen-agent/theme-ui/chat/UserMessageContextMenuView";
+import { MessageLayout } from "@pi-square-lab/theme-ui/chat/MessageLayoutView";
+import { UserMessage as UserMessagePrimitive } from "@pi-square-lab/theme-ui/chat/UserMessageView";
+import { UserMessageContextMenuView } from "@pi-square-lab/theme-ui/chat/UserMessageContextMenuView";
 import {
 	createContext,
 	type ReactNode,

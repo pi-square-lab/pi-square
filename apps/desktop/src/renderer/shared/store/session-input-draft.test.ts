@@ -70,7 +70,7 @@ it("restores text and the pending appshot independently across workspaces with t
 	const work = newSessionInputDraftKey(cwd, "work");
 	const attachment = {
 		id: "capture",
-		appName: "Tengen",
+		appName: "pi-square",
 		windowTitle: "Work",
 		documentPath: null,
 		imagePath: "/tmp/capture.png",

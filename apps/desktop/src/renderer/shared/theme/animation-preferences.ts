@@ -9,7 +9,7 @@ export interface AnimationPreferences {
 	readonly pauseWhenUnfocused: boolean;
 }
 
-export const ANIMATION_PREFERENCES_STORAGE_KEY = "tengen-animation-preferences";
+export const ANIMATION_PREFERENCES_STORAGE_KEY = "pi-square-animation-preferences";
 
 export const DEFAULT_ANIMATION_PREFERENCES: AnimationPreferences = {
 	pauseWhenUnfocused: false,

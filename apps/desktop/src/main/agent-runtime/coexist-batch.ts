@@ -6,9 +6,9 @@ import {
 	type CliTextOptions,
 	projectInputs,
 	projectOutputs,
-} from "@tengen/cli-host/durable/text-binding";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { type DurableCatalogRow, operationDigest } from "@tengen/runtime-node/durable";
+} from "@pi-square/cli-host/durable/text-binding";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { type DurableCatalogRow, operationDigest } from "@pi-square/runtime-node/durable";
 import { type BrowserWindow, dialog } from "electron";
 import { type BatchRuntime, batchSessionBinding } from "../batch-tasks/batch-task-executor.js";
 import { type BatchProject, type BatchTask, getProject } from "../batch-tasks/batch-task-storage.js";
@@ -47,7 +47,7 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 	};
 	check();
 	const initial = await getProject(root);
-	const parent = join(root, ".tengen", "sessions");
+	const parent = join(root, ".pi-square", "sessions");
 	if (
 		!initial ||
 		initial.executionMode !== "sandbox" ||
@@ -196,14 +196,21 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 			basename(path) === "session.sqlite"
 		);
 	}
+	async function currentProject() {
+		check();
+		const current = await getProject(root);
+		check();
+		if (!current || !isDeepStrictEqual(snapshot, plan(current))) refused();
+		return current;
+	}
 	async function source(path: string) {
 		check();
 		if (!owns(path)) refused();
 		const directory = dirname(dirname(path));
 		const id = basename(directory);
 		const original = tasks.get(id);
-		const current = await getProject(root);
-		const task = current?.tasks.find((t) => t.id === id);
+		const current = await currentProject();
+		const task = current.tasks.find((t) => t.id === id);
 		if (
 			!original ||
 			!task ||
@@ -233,6 +240,8 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 			(row) =>
 				row.bound === true &&
 				row.id === row.familyId &&
+				row.id === bound().families[0] &&
+				row.agentId === "coding-agent" &&
 				row.path === path &&
 				row.familyPath === path &&
 				row.cwd === bound().binding.cwd,
@@ -247,6 +256,20 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 		check();
 		return history;
 	}
-	return { route, owns, lookup, read, signal, drain: reader.drain };
+	async function list(): Promise<readonly DurableCatalogRow[]> {
+		const project = await currentProject();
+		const rows: DurableCatalogRow[] = [];
+		// 不枚举任务目录。仅使用原计划登记的路径，串行查验，避免竞争读取槽。
+		for (const task of project.tasks) {
+			if (!task.sessionPath || task.status === "running") continue;
+			const row = await lookup(task.sessionPath);
+			if (row && row.id === task.id) rows.push({ ...row, name: task.name });
+		}
+		const latest = await currentProject();
+		return rows.filter((row) =>
+			latest.tasks.some((task) => task.id === row.id && task.sessionPath === row.path && task.sessionId === row.id),
+		);
+	}
+	return { root, list, route, owns, lookup, read, signal, drain: reader.drain };
 }
 export type CoexistBatch = NonNullable<Awaited<ReturnType<typeof chooseCoexistBatch>>>;

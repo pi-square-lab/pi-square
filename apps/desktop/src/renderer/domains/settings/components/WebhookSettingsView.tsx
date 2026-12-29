@@ -1,4 +1,4 @@
-import { SettingsPageShellView, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { SettingsPageShellView, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
 import { WebhookEditorDialog } from "./WebhookEditorDialog";

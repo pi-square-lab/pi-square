@@ -12,6 +12,8 @@ import type { SidebarNavItemButton } from "@domains/project/components/sidebar/S
 import type { SidebarNavigationProps } from "@domains/project/components/sidebar/SidebarNavigation";
 import type { SettingsMenuTrigger } from "@domains/project/components/sidebar/settings-menu/SettingsMenuTrigger";
 import type { SidebarRegionProps } from "@domains/project/components/sidebar/types";
+import type { NewSessionHeroProps } from "@pi-square-lab/theme-ui";
+import type { ModelSelectorView } from "@pi-square-lab/theme-ui/chat";
 import type { AppearanceApprovalDrawerView } from "@shared/action-approval/appearance/AppearanceApprovalDrawerView";
 import type { BatchTasksApprovalFrameView } from "@shared/action-approval/batch-tasks/BatchTasksApprovalFrameView";
 import type { GenericActionApprovalView } from "@shared/action-approval/GenericActionApprovalView";
@@ -30,11 +32,9 @@ import type { WindowControlButton, WindowControlsComponentProps } from "@shared/
 import type { DrawerCard } from "@shared/components/DrawerCard";
 import type { UpdateRestartDialogView } from "@shared/components/UpdateRestartDialogView";
 import type { ConfirmDialogView } from "@shared/components/ui/ConfirmDialogView";
-import type { NewSessionHeroProps } from "@tengen-agent/theme-ui";
-import type { ModelSelectorView } from "@tengen-agent/theme-ui/chat";
 import type { ComponentType } from "react";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeRegionRegistry {
 		readonly "app.pageHeader"?: ComponentType<PageHeaderRegionProps>;
 		readonly sidebar?: ComponentType<SidebarRegionProps>;

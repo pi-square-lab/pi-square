@@ -1,4 +1,4 @@
-import { isPluginApiCompatible } from "@tengen-agent/plugin-sdk/manifest";
+import { isPluginApiCompatible } from "@pi-square-lab/plugin-sdk/manifest";
 import { compareAppVersions, isAppVersionCompatible } from "./marketplace-compatibility.js";
 import type { MarketplaceAbilityManifest } from "./marketplace-schema.js";
 

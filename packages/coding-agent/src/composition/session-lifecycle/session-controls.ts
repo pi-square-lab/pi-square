@@ -1,4 +1,4 @@
-import type { ConversationDocument, RuntimeMessageEnvelope, RuntimeSessionValueIndex } from "@tengen/runtime-core";
+import type { ConversationDocument, RuntimeMessageEnvelope, RuntimeSessionValueIndex } from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeAgentIdentity, CodingAgentRuntimeSessionControls } from "../contracts/index.js";
 import type { CodingAgentSessionHookController, CodingAgentSessionResourceIndexes } from "./resource-lifecycle.js";
 

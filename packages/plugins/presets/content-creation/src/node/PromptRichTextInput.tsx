@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button, Popover, PopoverAnchor, PopoverContent } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button, Popover, PopoverAnchor, PopoverContent } from "@pi-square-lab/ui";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import {
 	PromptOptimizationControl,

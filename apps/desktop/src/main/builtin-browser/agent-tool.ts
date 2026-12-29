@@ -1,6 +1,6 @@
-import { Type } from "@tengen/ai";
-import type { CodingAgentRuntimeCompositionOptions } from "@tengen/coding-agent/composition";
-import type { RegisteredTool, ToolDefinition } from "@tengen/coding-agent/extensions";
+import { Type } from "@pi-square/ai";
+import type { CodingAgentRuntimeCompositionOptions } from "@pi-square/coding-agent/composition";
+import type { RegisteredTool, ToolDefinition } from "@pi-square/coding-agent/extensions";
 import type { BuiltinBrowserHost } from "./browser-host.js";
 
 type ExtensionToolSource = NonNullable<CodingAgentRuntimeCompositionOptions["extensionTools"]>[number];
@@ -73,7 +73,7 @@ export function createBuiltinBrowserAgentTool(
 		name: BUILTIN_BROWSER_TOOL_NAME,
 		label: "Built-in Browser",
 		description: [
-			"Inspect and interact with Tengen Desktop's embedded side-panel browser via CDP.",
+			"Inspect and interact with pi-square Desktop's embedded side-panel browser via CDP.",
 			"Operations target this session's connected built-in browser tab even when the side panel is collapsed or another workspace is active.",
 			"Use action='navigate' with url or a workspace-relative HTML path first if no tab is connected.",
 			"Then use snapshot (AXTree with eN uids), screenshot, click/fill by uid, evaluate, console, or allowlisted cdp.",

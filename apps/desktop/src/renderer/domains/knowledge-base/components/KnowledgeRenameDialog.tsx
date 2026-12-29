@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { KnowledgeRenameDialogView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeRenameDialogView } from "@pi-square-lab/theme-ui/knowledge";
 
 interface KnowledgeRenameDialogProps {
 	title: string;

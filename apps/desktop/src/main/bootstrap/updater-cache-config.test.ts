@@ -14,7 +14,7 @@ import {
 const tempDirs: string[] = [];
 
 function createTempDir(): string {
-	const dir = mkdtempSync(join(tmpdir(), "tengen-updater-cache-config-"));
+	const dir = mkdtempSync(join(tmpdir(), "pi-square-updater-cache-config-"));
 	tempDirs.push(dir);
 	return dir;
 }
@@ -61,7 +61,7 @@ function createFakeElectronModule(userDataDir = "/user-data"): FakeElectronModul
 		app: {
 			whenReady: () => Promise.resolve(),
 			getVersion: () => "0.1.6",
-			getName: () => "Tengen",
+			getName: () => "pi-square",
 			isPackaged: true,
 			getAppPath: () => "/app",
 			getPath: () => userDataDir,
@@ -103,21 +103,21 @@ afterEach(() => {
 });
 
 describe("updater-cache-config", () => {
-	it("resolves electron-updater baseCachePath without double-nesting tengen-updater", () => {
-		expect(resolveElectronUpdaterBaseCachePath("C:\\Users\\a\\AppData\\Local\\tengen-updater")).toBe(
+	it("resolves electron-updater baseCachePath without double-nesting pi-square-updater", () => {
+		expect(resolveElectronUpdaterBaseCachePath("C:\\Users\\a\\AppData\\Local\\pi-square-updater")).toBe(
 			"C:\\Users\\a\\AppData\\Local",
 		);
-		expect(resolveEffectiveElectronUpdaterCacheDir("C:\\Users\\a\\AppData\\Local\\tengen-updater")).toBe(
-			join("C:\\Users\\a\\AppData\\Local", "tengen-updater"),
+		expect(resolveEffectiveElectronUpdaterCacheDir("C:\\Users\\a\\AppData\\Local\\pi-square-updater")).toBe(
+			join("C:\\Users\\a\\AppData\\Local", "pi-square-updater"),
 		);
-		expect(resolveElectronUpdaterBaseCachePath("D:\\TengenData\\updates\\cache")).toBe(
-			"D:\\TengenData\\updates\\cache",
+		expect(resolveElectronUpdaterBaseCachePath("D:\\PiSquareData\\updates\\cache")).toBe(
+			"D:\\PiSquareData\\updates\\cache",
 		);
-		expect(resolveEffectiveElectronUpdaterCacheDir("D:\\TengenData\\updates\\cache")).toBe(
-			join("D:\\TengenData\\updates\\cache", "tengen-updater"),
+		expect(resolveEffectiveElectronUpdaterCacheDir("D:\\PiSquareData\\updates\\cache")).toBe(
+			join("D:\\PiSquareData\\updates\\cache", "pi-square-updater"),
 		);
-		expect(resolveElectronUpdaterBaseCachePath("/home/a/.tengen/updates/tengen-updater")).toBe(
-			"/home/a/.tengen/updates",
+		expect(resolveElectronUpdaterBaseCachePath("/home/a/.pi-square/updates/pi-square-updater")).toBe(
+			"/home/a/.pi-square/updates",
 		);
 	});
 
@@ -139,16 +139,16 @@ describe("updater-cache-config", () => {
 
 			await withFakeElectronModule(fakeElectron, () => {
 				const updater = createConfiguredElectronUpdater({
-					targetCacheDir: "/tmp/tengen-data/updates/tengen-updater",
+					targetCacheDir: "/tmp/pi-square-data/updates/pi-square-updater",
 					platform,
 					resourcesPath: resourcesDir,
 				});
 				const inspected = updater as unknown as InspectableUpdater;
 
 				expect(updater).toBeInstanceOf(ExpectedClass);
-				expect(inspected.app.baseCachePath).toBe("/tmp/tengen-data/updates");
+				expect(inspected.app.baseCachePath).toBe("/tmp/pi-square-data/updates");
 				expect(inspected.app.version).toBe("0.1.6");
-				expect(inspected.app.name).toBe("Tengen");
+				expect(inspected.app.name).toBe("pi-square");
 				expect(inspected.app.isPackaged).toBe(true);
 				expect(inspected.httpExecutor).not.toBeNull();
 				expect(typeof inspected.httpExecutor?.request).toBe("function");
@@ -163,7 +163,7 @@ describe("updater-cache-config", () => {
 		const updateConfigPath = join(sandbox, "app-update.yml");
 		writeFileSync(
 			updateConfigPath,
-			"provider: github\nowner: tengen-agent\nrepo: tengen\nupdaterCacheDirName: tengen-updater\n",
+			"provider: github\nowner: pi-square-agent\nrepo: piSquare\nupdaterCacheDirName: pi-square-updater\n",
 			"utf8",
 		);
 
@@ -173,7 +173,7 @@ describe("updater-cache-config", () => {
 				platform: "win32",
 			}) as unknown as InspectableUpdater;
 
-			updater.setFeedURL({ provider: "github", owner: "tengen-agent", repo: "tengen" });
+			updater.setFeedURL({ provider: "github", owner: "pi-square-agent", repo: "pi-square" });
 			const githubProvider = await updater.clientPromise;
 			expect(githubProvider?.executor).toBe(updater.httpExecutor);
 
@@ -190,7 +190,7 @@ describe("updater-cache-config", () => {
 	it("preserves ElectronHttpExecutor proxy login forwarding from the native constructor", async () => {
 		await withFakeElectronModule(createFakeElectronModule(), () => {
 			const updater = createConfiguredElectronUpdater({
-				targetCacheDir: "/tmp/tengen-data/updates/cache",
+				targetCacheDir: "/tmp/pi-square-data/updates/cache",
 				platform: "win32",
 			});
 			const received: Array<{ authInfo: unknown; callback: unknown }> = [];

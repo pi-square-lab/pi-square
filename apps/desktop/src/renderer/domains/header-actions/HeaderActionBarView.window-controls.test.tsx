@@ -2,9 +2,9 @@
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PageHeaderModel, WindowControlsModel } from "@tengen-agent/theme-sdk/app-shell";
-import { DefaultWindowControls, PageHeaderContent } from "@tengen-agent/theme-ui/app-shell";
-import { type HeaderActionBarLabels, HeaderActionBarView } from "@tengen-agent/theme-ui/chat";
+import type { PageHeaderModel, WindowControlsModel } from "@pi-square-lab/theme-sdk/app-shell";
+import { DefaultWindowControls, PageHeaderContent } from "@pi-square-lab/theme-ui/app-shell";
+import { type HeaderActionBarLabels, HeaderActionBarView } from "@pi-square-lab/theme-ui/chat";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 

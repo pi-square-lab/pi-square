@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("node:fs/promises", () => ({ readFile: mocks.readFile }));
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => "C:/test-tengen" }));
-vi.mock("@tengen/toolkit/atomic-write", () => ({ atomicWriteJSON: mocks.atomicWriteJSON }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => "C:/test-pi-square" }));
+vi.mock("@pi-square/toolkit/atomic-write", () => ({ atomicWriteJSON: mocks.atomicWriteJSON }));
 vi.mock("electron", () => ({
 	net: { fetch: async () => Response.error() },
 	BrowserWindow: {
@@ -123,7 +123,7 @@ describe("preset catalog background refresh", () => {
 		expect(refreshed.catalogSource).toBe("live");
 		expect(mocks.fetch).toHaveBeenCalledTimes(1);
 		expect(mocks.send).toHaveBeenCalledOnce();
-		expect(mocks.send).toHaveBeenCalledWith("tengen:models:presets-updated");
+		expect(mocks.send).toHaveBeenCalledWith("pi-square:models:presets-updated");
 	});
 });
 

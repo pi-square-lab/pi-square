@@ -1,5 +1,5 @@
-import { SchedulerEditApprovalDrawerView as ThemeSchedulerEditApprovalDrawerView } from "@tengen-agent/theme-ui/action-approval/SchedulerEditApprovalDrawerView";
-import type { SchedulerEditApprovalDrawerViewLabels, SchedulerEditApprovalDrawerViewProps as ThemeProps } from "@tengen-agent/theme-ui/action-approval";
+import { SchedulerEditApprovalDrawerView as ThemeSchedulerEditApprovalDrawerView } from "@pi-square-lab/theme-ui/action-approval/SchedulerEditApprovalDrawerView";
+import type { SchedulerEditApprovalDrawerViewLabels, SchedulerEditApprovalDrawerViewProps as ThemeProps } from "@pi-square-lab/theme-ui/action-approval";
 import {
 	canSubmitSchedulerApproval,
 	SchedulerApprovalFields,

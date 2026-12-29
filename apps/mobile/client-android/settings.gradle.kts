@@ -1,4 +1,4 @@
-rootProject.name = "tengen-mobile"
+rootProject.name = "pi-square-mobile"
 
 pluginManagement {
     repositories {

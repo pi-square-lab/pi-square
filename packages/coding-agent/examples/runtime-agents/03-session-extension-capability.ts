@@ -1,10 +1,9 @@
-import { type Static, Type } from "@sinclair/typebox";
-import { defineRuntimeAgent, type RuntimeAgentDefinition, RuntimeHost } from "@tengen/runtime-core";
+import { defineRuntimeAgent, type RuntimeAgentDefinition, RuntimeHost } from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	createDefaultRuntimeCapabilityDefinition,
 	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
@@ -12,7 +11,8 @@ import {
 	defineSessionExtensionSignal,
 	type SessionExtensionDefinition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
+import { type Static, Type } from "@sinclair/typebox";
 import { acquirePreview, executeTextTool } from "./support/preview.js";
 
 const REVIEW_NOTES_EXTENSION_ID = "example.review-notes";

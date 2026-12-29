@@ -1,20 +1,15 @@
-import { TENGEN_CLI_GUIDANCE } from "@tengen/coding-agent/cli-guidance";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import type { AgentConfigurationSelection, ConversationScenario } from "@tengen/coding-agent/profile";
+import { PI_SQUARE_CLI_GUIDANCE } from "@pi-square/coding-agent/cli-guidance";
+import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agent/composition";
+import type { AgentConfigurationSelection, ConversationScenario } from "@pi-square/coding-agent/profile";
 import type {
 	CodingAgentPinnedModelContextBinder,
 	CodingAgentRuntimeToolRegistration,
-} from "@tengen/coding-agent/runtime";
-import type { SessionConfig } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/runtime";
+import type { SessionConfig } from "@pi-square/runtime-core";
 import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
 import { type DesktopAgentMode, LEGACY_SESSION_AGENT_MODE, readSessionAgentMode } from "./session-agent-mode-store.js";
-import {
-	ensureConversationSubCwd,
-	ensureSessionWorkingCwd,
-	readSessionCwdFromHeader,
-	resolveSessionDirForCwd,
-} from "./session-paths.js";
+import { ensureConversationSubCwd, ensureSessionWorkingCwd, resolveSessionDirForCwd } from "./session-paths.js";
 
 /** automation：定时自动化在无人值守时发起的会话/轮次（ADR-0127）。 */
 export type DesktopConversationSource = "interactive" | "debug" | "automation";
@@ -75,14 +70,13 @@ export async function resolveDesktopSessionConfig(
 	profile?: "managed-text",
 	managedMode?: DesktopAgentMode,
 ): Promise<ResolvedDesktopSessionConfig> {
+	if (config?.sessionPath?.toLowerCase().endsWith(".jsonl")) throw new Error("Unverified session path");
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
 	const injectedSessionDir = config?.sessionDir ?? resolveSessionDirForCwd(requestedCwd);
-	// 受管路径由目录验明，不以 JSONL 方式在 Main 打开 Worker 的数据库。
-	const cwdFromExistingHeader = config?.sessionPath?.toLowerCase().endsWith(".jsonl")
-		? await readSessionCwdFromHeader(config.sessionPath)
-		: undefined;
-	const effectiveCwd = cwdFromExistingHeader ?? (await ensureConversationSubCwd(requestedCwd)) ?? requestedCwd;
+	const effectiveCwd = config?.sessionPath
+		? requestedCwd
+		: ((await ensureConversationSubCwd(requestedCwd)) ?? requestedCwd);
 	await ensureSessionWorkingCwd(effectiveCwd);
 	if (effectiveCwd !== requestedCwd) {
 		allowProjectRoot(effectiveCwd);
@@ -95,10 +89,10 @@ export async function resolveDesktopSessionConfig(
 	const includeAgentSkills =
 		config?.includeAgentSkills ?? (profile !== "managed-text" && desktopConfig.experimental?.agentSkills !== false);
 	const appendSystemPrompt =
-		isConversation && profile !== "managed-text" && desktopConfig.experimental?.tengenCli === true
+		isConversation && profile !== "managed-text" && desktopConfig.experimental?.piSquareCli === true
 			? config?.appendSystemPrompt
-				? `${config.appendSystemPrompt}\n\n${TENGEN_CLI_GUIDANCE}`
-				: TENGEN_CLI_GUIDANCE
+				? `${config.appendSystemPrompt}\n\n${PI_SQUARE_CLI_GUIDANCE}`
+				: PI_SQUARE_CLI_GUIDANCE
 			: config?.appendSystemPrompt;
 	const agentMode = await resolveSessionAgentMode(
 		config?.sessionPath,

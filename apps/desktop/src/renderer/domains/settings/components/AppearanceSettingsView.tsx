@@ -1,6 +1,6 @@
 import { Button } from "@shared/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
-import { SELECT_TRIGGER_CLASS, Switch } from "@tengen-agent/ui";
+import { SELECT_TRIGGER_CLASS, Switch } from "@pi-square-lab/ui";
 import { StepSlider } from "@shared/components/ui/step-slider";
 import { PixelMarioBlocks } from "@shared/components/mario/PixelMarioBlocks";
 import { cn } from "@shared/lib/utils";
@@ -16,7 +16,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { SettingsAiAssist } from "../ai-assist";
 import themeLock from "../assets/theme-lock.webp";
 import { SETTINGS_SECTION } from "../registry";
-import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { MotionSelect, SettingHeading, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import { AppIconPicker } from "./AppIconPicker";
 import { ChatAppearanceSettings } from "./ChatAppearanceSettings";
 import type {
@@ -155,7 +155,7 @@ function UiFontSizePopover({ model }: { model: AppearanceSettingsModel }): JSX.E
 					</div>
 					<div
 						className="rounded-lg border border-border/50 bg-muted/25 px-3 py-2 text-[14px] leading-[1.6] text-foreground"
-						style={{ "--tengen-font-scale": String(previewSize / defaultSize) } as CSSProperties}
+						style={{ "--pi-square-font-scale": String(previewSize / defaultSize) } as CSSProperties}
 					>
 						{model.labels.uiFontSizePreview}
 					</div>
@@ -237,7 +237,7 @@ function ProcessFontSizePopover({ model }: { model: AppearanceSettingsModel }): 
 					<div
 						data-font-scope="process"
 						className="space-y-1 rounded-lg border border-border/50 bg-muted/25 px-3 py-2"
-						style={{ "--tengen-font-scale": String(previewSize / PROCESS_FONT_SIZE_BASE) } as CSSProperties}
+						style={{ "--pi-square-font-scale": String(previewSize / PROCESS_FONT_SIZE_BASE) } as CSSProperties}
 					>
 						<div className="truncate text-[12px] leading-[1.6] text-muted-foreground/80">
 							{model.labels.processFontSizeThinkingPreview}

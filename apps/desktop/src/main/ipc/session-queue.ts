@@ -1,15 +1,15 @@
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { ipcMain } from "electron";
 
 const CHANNELS = {
-	QUEUE_STATE: "tengen:session:queue-state",
-	QUEUE_CONTEXT_COMPACTION: "tengen:session:queue-context-compaction",
-	QUEUE_REMOVE: "tengen:session:queue-remove",
-	QUEUE_RECALL: "tengen:session:queue-recall",
-	QUEUE_REORDER: "tengen:session:queue-reorder",
-	QUEUE_SEND_NOW: "tengen:session:queue-send-now",
-	QUEUE_RESUME: "tengen:session:queue-resume",
-	QUEUE_CLEAR: "tengen:session:queue-clear",
+	QUEUE_STATE: "pi-square:session:queue-state",
+	QUEUE_CONTEXT_COMPACTION: "pi-square:session:queue-context-compaction",
+	QUEUE_REMOVE: "pi-square:session:queue-remove",
+	QUEUE_RECALL: "pi-square:session:queue-recall",
+	QUEUE_REORDER: "pi-square:session:queue-reorder",
+	QUEUE_SEND_NOW: "pi-square:session:queue-send-now",
+	QUEUE_RESUME: "pi-square:session:queue-resume",
+	QUEUE_CLEAR: "pi-square:session:queue-clear",
 } as const;
 
 function assertNonEmptyString(value: unknown, fieldName: string): asserts value is string {

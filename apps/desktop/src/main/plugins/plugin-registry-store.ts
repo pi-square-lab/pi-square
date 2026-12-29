@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parsePluginSubagents, validatePluginId } from "@tengen-agent/plugin-sdk/manifest";
+import { parsePluginSubagents, validatePluginId } from "@pi-square-lab/plugin-sdk/manifest";
 import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
 import { effectivePluginCommands, effectivePluginPermissions } from "./plugin-permission-policy.js";
 
@@ -72,17 +72,40 @@ export class PluginRegistryStore {
 export class SystemPluginPreferenceStore {
 	constructor(private readonly path: string) {}
 
+	private checkedFile() {
+		const current = lstatSync(this.path, { throwIfNoEntry: false });
+		if (current && (!current.isFile() || current.nlink !== 1)) throw new Error("Untrusted plugin preference file");
+		return current;
+	}
+
 	read(): SystemPluginPreferences {
-		if (!existsSync(this.path)) return {};
-		try {
-			return JSON.parse(readFileSync(this.path, "utf-8")) as SystemPluginPreferences;
-		} catch {
-			return {};
+		if (!this.checkedFile()) return {};
+		const value: unknown = JSON.parse(readFileSync(this.path, "utf-8"));
+		if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid plugin preferences");
+		const result: SystemPluginPreferences = Object.create(null);
+		for (const [id, item] of Object.entries(value)) {
+			validatePluginId(id);
+			if (
+				!item ||
+				typeof item.enabled !== "boolean" ||
+				(item.disabledCommands !== undefined &&
+					(!Array.isArray(item.disabledCommands) ||
+						!item.disabledCommands.every((name: unknown) => typeof name === "string")))
+			)
+				throw new Error("Invalid plugin preference entry");
+			result[id] = {
+				enabled: item.enabled,
+				...(item.disabledCommands && { disabledCommands: item.disabledCommands }),
+			};
 		}
+		return result;
 	}
 
 	write(preferences: SystemPluginPreferences): void {
 		mkdirSync(dirname(this.path), { recursive: true });
-		writeFileSync(this.path, JSON.stringify(preferences, null, 2), "utf-8");
+		writeFileSync(this.path, JSON.stringify(preferences, null, 2), {
+			encoding: "utf-8",
+			flag: this.checkedFile() ? "w" : "wx",
+		});
 	}
 }

@@ -14,15 +14,15 @@ export function createReleaseArtifacts(version, { root = process.cwd(), execute 
 	mkdirSync(releaseDir, { recursive: true });
 
 	// 只打包最终 CLI 清单，不将私有工作区引用或上次构建的原生二进制带入发行目录。
-	execute("pnpm exec turbo run build --filter=@tengen/cli-host", { cwd: root });
+	execute("pnpm exec turbo run build --filter=@pi-square/cli-host", { cwd: root });
 	execute("pnpm --dir apps/cli-host run build:npm", { cwd: root });
 	const packOutput = execute(`npm pack ./apps/cli-host/dist/npm --json --pack-destination releases/v${version}`, {
 		cwd: root,
 		silent: true,
 	});
 	const [artifact] = JSON.parse(packOutput);
-	if (artifact?.name !== "@tengen-agent/cli" || artifact.version !== version || !artifact.filename) {
-		throw new Error(`Expected @tengen-agent/cli@${version} npm artifact`);
+	if (artifact?.name !== "@pi-square-lab/cli" || artifact.version !== version || !artifact.filename) {
+		throw new Error(`Expected @pi-square-lab/cli@${version} npm artifact`);
 	}
 	const packageArtifact = artifact.filename;
 
@@ -37,13 +37,13 @@ export function createReleaseArtifacts(version, { root = process.cwd(), execute 
 		"## Install from package artifact",
 		"```bash",
 		`npm install -g ./${packageArtifact}`,
-		"tengen --version",
+		"pi-square --version",
 		"```",
 		"",
 		"## Install from registry",
 		"```bash",
-		`npm install -g @tengen-agent/cli@${version}`,
-		"tengen --version",
+		`npm install -g @pi-square-lab/cli@${version}`,
+		"pi-square --version",
 		"```",
 		"",
 	];

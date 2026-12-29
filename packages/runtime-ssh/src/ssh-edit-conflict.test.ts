@@ -9,13 +9,13 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import {
 	buildSshHelperForTests,
 	createLoopbackSshConnection,
 	createLoopbackTempDir,
 	toLoopbackRemotePath,
-} from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport/testing";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createSshEditOperations, createSshWriteOperations } from "./ssh-file-operations.js";
 import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";
@@ -23,7 +23,7 @@ import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";
 const helperBinary = buildSshHelperForTests();
 
 function mutationFixture() {
-	const dir = createLoopbackTempDir("tengen-ssh-mutation-");
+	const dir = createLoopbackTempDir("pi-square-ssh-mutation-");
 	const file = join(dir, "sample 'notes'.txt");
 	const protectedFile = join(dir, "protected.txt");
 	writeFileSync(file, "old");
@@ -114,7 +114,7 @@ it("远端写入按实际对象复核策略，合法链接保持原样，可创�
 }, 15_000);
 
 it("write 不能覆盖读后变化的文件，也不能覆盖探测后才创建的文件", async () => {
-	const dir = createLoopbackTempDir("tengen-write-revision-");
+	const dir = createLoopbackTempDir("pi-square-write-revision-");
 	const file = join(dir, "result.txt");
 	const remote = toLoopbackRemotePath(file);
 	const write = createSshWriteOperations(createLoopbackSshConnection());
@@ -129,7 +129,7 @@ it("write 不能覆盖读后变化的文件，也不能覆盖探测后才创建�
 });
 
 it("没有 helper 时也拒绝过期编辑，重读后才允许修改", async () => {
-	const dir = createLoopbackTempDir("tengen-edit-revision-");
+	const dir = createLoopbackTempDir("pi-square-edit-revision-");
 	const file = join(dir, "sample 'notes'.txt");
 	const remote = toLoopbackRemotePath(file);
 	writeFileSync(file, "first");
@@ -151,7 +151,7 @@ describe.skipIf(!helperBinary)("远端 edit 的并发保护（由 helper 在远�
 	};
 
 	it("读与写之间文件被别人改了：拒绝覆盖，并让模型重新读", async () => {
-		const dir = createLoopbackTempDir("tengen-edit-conflict-");
+		const dir = createLoopbackTempDir("pi-square-edit-conflict-");
 		const file = join(dir, "config.ts");
 		writeFileSync(file, "export const port = 3000;\n");
 		const operations = createSshEditOperations(await connect());
@@ -172,7 +172,7 @@ describe.skipIf(!helperBinary)("远端 edit 的并发保护（由 helper 在远�
 	});
 
 	it("没有外人插手时，edit 工具连续改同一个文件不受影响", async () => {
-		const dir = createLoopbackTempDir("tengen-edit-conflict-");
+		const dir = createLoopbackTempDir("pi-square-edit-conflict-");
 		writeFileSync(join(dir, "main.ts"), "const a = 1;\nconst b = 2;\n");
 		const environment = createSshCodingToolEnvironment({
 			connection: await connect(),

@@ -1,5 +1,5 @@
-import { createNodeCommandExecutor, createNodeResourcePackageHost } from "@tengen/runtime-node/host";
-import { getAgentDir, getTengenHomePath, getUserSkillsDir } from "../../src/config.js";
+import { createNodeCommandExecutor, createNodeResourcePackageHost } from "@pi-square/runtime-node/host";
+import { getAgentDir, getPiSquareHomePath, getUserSkillsDir } from "../../src/config.js";
 import { createCodingAgentNodeExtensionFactoryLoader } from "../../src/host/extensions/node-extension-factory-loader.js";
 import { createCodingAgentNodeSettingsRuntime } from "../../src/host/node-state-services.js";
 import { loadThemeFromContent } from "../../src/modes/interactive/theme/theme.js";
@@ -107,7 +107,7 @@ export function createTestSessionResourceRuntime(
 		extensionCommandExecutor: options.extensionCommandExecutor ?? createNodeCommandExecutor(),
 		skillLocations: options.skillLocations ?? {
 			managedSkillsDir: getUserSkillsDir(),
-			manifestPath: resourceAccess.paths.join(getTengenHomePath(), "skills-manifest.json"),
+			manifestPath: resourceAccess.paths.join(getPiSquareHomePath(), "skills-manifest.json"),
 		},
 	});
 }

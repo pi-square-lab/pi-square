@@ -1,4 +1,4 @@
-import type { AgentModelCallLifecycle, StreamFn } from "@tengen/agent-core";
+import type { AgentModelCallLifecycle, StreamFn } from "@pi-square/agent-core";
 import {
 	type Api,
 	type AssistantMessage,
@@ -7,7 +7,7 @@ import {
 	type Message,
 	type Model,
 	streamSimple,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import {
 	buildContextCompositionReport,
 	completeContextCompositionReport,

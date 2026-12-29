@@ -1,6 +1,6 @@
+import type { SkillPromptAreaViewProps } from "@pi-square-lab/theme-ui/chat";
 import type { SkillInfo } from "@preload/api";
 import type { SelectedSkill } from "@shared/store/atoms";
-import type { SkillPromptAreaViewProps } from "@tengen-agent/theme-ui/chat";
 import {
 	type ChangeEvent,
 	type KeyboardEvent,
@@ -70,7 +70,7 @@ export function useSkillPromptAreaModel({
 	}, [slashOpen]);
 
 	useEffect(() => {
-		void window.tengen.skills.list(cwd).then(setInstalledSkills);
+		void window.piSquare.skills.list(cwd).then(setInstalledSkills);
 	}, [cwd]);
 
 	const skillMissing = useMemo(() => {

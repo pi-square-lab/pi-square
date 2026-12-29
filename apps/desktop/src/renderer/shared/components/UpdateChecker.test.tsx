@@ -38,7 +38,7 @@ async function openSettings(initialState: UpdaterState | Promise<UpdaterState>, 
 		listener?.(result);
 		return result;
 	});
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: { get: async () => ({ notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES }) },
 		models: { get: async () => ({ providers: {} }) },
 		updater: {
@@ -67,7 +67,7 @@ async function openSettings(initialState: UpdaterState | Promise<UpdaterState>, 
 	return { check, openedPages, user: userEvent.setup() };
 }
 
-const releasePageUrl = "https://github.com/example/my-tengen/releases";
+const releasePageUrl = "https://github.com/example/my-pi-square/releases";
 
 const labels = {
 	check: "检查更新",
@@ -100,7 +100,7 @@ describe("UpdateCheckerAction", () => {
 		await i18n.init({ lng: "en", resources: { en: { settings } } });
 		const store = createStore();
 		store.set(updaterStateAtom, { currentVersion: "1.0.0", phase: "idle", externallyManaged: true, releasePageUrl });
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			config: { get: async () => ({ notificationPreferences: DEFAULT_NOTIFICATION_PREFERENCES }) },
 			models: { get: async () => ({ providers: {} }) },
 		});

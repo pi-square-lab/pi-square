@@ -3,7 +3,7 @@ import {
 	getImageProtocolAdapter,
 	type ImageProtocolGenerateContext,
 	isImageGenerationProtocol,
-} from "@tengen/runtime-node/image-generation";
+} from "@pi-square/runtime-node/image-generation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const context = {

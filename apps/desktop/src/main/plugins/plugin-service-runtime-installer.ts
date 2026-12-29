@@ -6,7 +6,7 @@ import type {
 	PluginServiceArtifactPayload,
 	PluginServiceProviderManifest,
 	PluginServiceRuntimeKind,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import AdmZip from "adm-zip";
 import { x as extractTar, t as listTar } from "tar";
 

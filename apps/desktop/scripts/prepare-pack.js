@@ -9,7 +9,6 @@ import { validateDesktopBuildEnvironment } from "./desktop-build-environment.mjs
 import {
 	DESKTOP_BUILD_OUTPUTS,
 	findMissingMainOutputs,
-	TENGEN_PLUGIN_FILE_ASSOCIATION,
 } from "./desktop-packaging-layout.mjs";
 import { stageDurableEntries } from "./durable-package.mjs";
 import { LINUX_PACKAGE_METADATA, LINUX_RELEASE_TARGETS } from "./linux-packaging-contract.mjs";
@@ -30,7 +29,7 @@ import { stageSystemSkills } from "./stage-system-skills.mjs";
 import { stageSystemThemesFromArchives } from "./stage-system-themes.mjs";
 import { stageWindowsSandboxBinaries } from "./windows-sandbox-packaging.mjs";
 
-// 从 .env.<mode>/.env 注入构建期变量（如 TENGEN_TENANT），命令行内联优先。
+// 从 .env.<mode>/.env 注入构建期变量（如 PI_SQUARE_TENANT），命令行内联优先。
 const buildEnvMode = loadBuildEnv();
 const buildEnvironment = validateDesktopBuildEnvironment({ env: process.env, mode: buildEnvMode });
 const updatePublishConfig = buildEnvironment.updateConfig;
@@ -38,12 +37,8 @@ const pluginSelection = buildEnvironment.pluginSelection;
 const macSigning = buildEnvironment.macSigning;
 
 const projectRoot = join(import.meta.dirname, "..");
-const buildStageDir = join(tmpdir(), "tengen-desktop-build");
-const macPackaging = resolveMacPackagingConfig(
-	macSigning,
-	updatePublishConfig,
-	join(buildStageDir, "build", "修复已损坏.app"),
-);
+const buildStageDir = join(tmpdir(), "pi-square-desktop-build");
+const macPackaging = resolveMacPackagingConfig(macSigning, updatePublishConfig);
 const imGatewayDir = join(projectRoot, "..", "im-gateway");
 const imGatewayDistDir = join(imGatewayDir, "dist");
 const codingAgentDir = join(projectRoot, "..", "..", "packages", "coding-agent");
@@ -52,12 +47,12 @@ const runtimeCoreWindowsSandboxDir = join(projectRoot, "..", "..", "packages", "
 const runtimeCoreSandboxDir = join(projectRoot, "..", "..", "packages", "runtime-core", "sandbox", "linux");
 const cliLauncherSourceDir = join(projectRoot, "native", "cli-launcher");
 const cliAppCompileTargets = {
-	"darwin-arm64": { platformTag: "darwin-arm64", goos: "darwin", goarch: "arm64", binaryName: "tengen" },
-	"darwin-x64": { platformTag: "darwin-x64", goos: "darwin", goarch: "amd64", binaryName: "tengen" },
-	"linux-arm64": { platformTag: "linux-arm64", goos: "linux", goarch: "arm64", binaryName: "tengen" },
-	"linux-x64": { platformTag: "linux-x64", goos: "linux", goarch: "amd64", binaryName: "tengen" },
-	"win32-arm64": { platformTag: "win32-arm64", goos: "windows", goarch: "arm64", binaryName: "tengen.exe" },
-	"win32-x64": { platformTag: "win32-x64", goos: "windows", goarch: "amd64", binaryName: "tengen.exe" },
+	"darwin-arm64": { platformTag: "darwin-arm64", goos: "darwin", goarch: "arm64", binaryName: "pi-square" },
+	"darwin-x64": { platformTag: "darwin-x64", goos: "darwin", goarch: "amd64", binaryName: "pi-square" },
+	"linux-arm64": { platformTag: "linux-arm64", goos: "linux", goarch: "arm64", binaryName: "pi-square" },
+	"linux-x64": { platformTag: "linux-x64", goos: "linux", goarch: "amd64", binaryName: "pi-square" },
+	"win32-arm64": { platformTag: "win32-arm64", goos: "windows", goarch: "arm64", binaryName: "pi-square.exe" },
+	"win32-x64": { platformTag: "win32-x64", goos: "windows", goarch: "amd64", binaryName: "pi-square.exe" },
 };
 const imGatewayTargetByPlatformTag = {
 	"darwin-arm64": { arch: "arm64", os: "darwin" },
@@ -74,9 +69,9 @@ const electronPkgPath = require.resolve("electron/package.json");
 const electronVersion = JSON.parse(readFileSync(electronPkgPath, "utf8")).version;
 
 // 正式发布以 apps/desktop/package.json 为唯一真源。本地更新闭环测试可用
-// TENGEN_DESKTOP_BUILD_VERSION 生成更高版本产物，不修改源码版本或创建 tag。
+// PI_SQUARE_DESKTOP_BUILD_VERSION 生成更高版本产物，不修改源码版本或创建 tag。
 const { version: packageVersion, desktopName } = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
-const buildVersionOverride = process.env.TENGEN_DESKTOP_BUILD_VERSION?.trim();
+const buildVersionOverride = process.env.PI_SQUARE_DESKTOP_BUILD_VERSION?.trim();
 const appVersion = buildVersionOverride || packageVersion;
 if (!/^\d+\.\d+\.\d+$/.test(appVersion)) {
 	throw new Error(`[prepare-pack] invalid desktop version: ${appVersion}`);
@@ -88,7 +83,7 @@ const releaseInfo =
 	appVersion === packageVersion ? resolveReleaseInfo(join(projectRoot, "CHANGELOG.md"), appVersion) : undefined;
 
 function resolveCliAppCompileTargets() {
-	const rawTargets = process.env.TENGEN_CLI_TARGET_PLATFORMS ?? process.env.TENGEN_VENDOR_PLATFORM;
+	const rawTargets = process.env.PI_SQUARE_CLI_TARGET_PLATFORMS ?? process.env.PI_SQUARE_VENDOR_PLATFORM;
 	const platformTags =
 		typeof rawTargets === "string" && rawTargets.trim().length > 0
 			? rawTargets
@@ -154,22 +149,10 @@ console.log(
 		? `[prepare-pack] speech input enabled for ${speechInputBuildConfig.platformTags.join(", ")} (engine and model installed on demand)`
 		: speechInputBuildConfig.configuredEnabled
 			? `[prepare-pack] speech input skipped for ${speechInputBuildConfig.platformTags.join(", ")}`
-			: "[prepare-pack] speech input disabled by TENGEN_SPEECH_INPUT_ENABLED=false",
+			: "[prepare-pack] speech input disabled by PI_SQUARE_SPEECH_INPUT_ENABLED=false",
 );
 
-// 签名配置已经由统一构建环境检查解析；这里仅负责把结果映射到 builder 配置。
-if (macSigning.mode === "unsigned") {
-	console.log("[prepare-pack] macOS 签名凭据未配置，产出未签名包");
-} else if (macSigning.mode === "adhoc") {
-	console.log("[prepare-pack] macOS ad-hoc 签名，产出仅可手动更新的 DMG");
-} else if (macSigning.notarize) {
-	console.log(`[prepare-pack] macOS 签名与公证已启用（team=${macSigning.teamId}）`);
-} else {
-	console.warn(
-		`[prepare-pack] macOS 已签名但跳过公证（team=${macSigning.teamId}，TENGEN_SKIP_NOTARIZE=1）——` +
-			"仅供本地更新闭环，产物不可分发",
-	);
-}
+console.log("[prepare-pack] unsigned pi-square QA only; publishing disabled");
 
 function resolveSandboxResourceFilters() {
 	const filters = new Set();
@@ -264,7 +247,7 @@ function assertTerminalPtyBinaryStaged() {
 assertTerminalPtyBinaryStaged();
 
 function assertPackagedMainHasNoWorkspaceImports(mainOutputDir) {
-	const workspaceImportPattern = /^\s*import(?:\s+.+\s+from)?\s+["']@tengen\//;
+	const workspaceImportPattern = /^\s*import(?:\s+.+\s+from)?\s+["']@pi-square\//;
 	const invalidImports = [];
 	for (const fileName of readdirSync(mainOutputDir)) {
 		if (!fileName.endsWith(".js")) continue;
@@ -275,8 +258,8 @@ function assertPackagedMainHasNoWorkspaceImports(mainOutputDir) {
 	}
 	if (invalidImports.length > 0) {
 		throw new Error(
-			"[prepare-pack] desktop main output contains external @tengen workspace imports. " +
-				"Rebuild main with TENGEN_BUILD_ENV=production before packaging:\n" +
+			"[prepare-pack] desktop main output contains external @pi-square workspace imports. " +
+				"Rebuild main with PI_SQUARE_BUILD_ENV=production before packaging:\n" +
 				invalidImports.join("\n"),
 		);
 	}
@@ -301,9 +284,9 @@ mkdirSync(buildStageDir, { recursive: true });
 // externalized runtime deps must be declared here even though we copy them
 // manually below.
 const appPkg = {
-	name: "tengen",
+	name: "pi-square",
 	version: appVersion,
-	description: "Tengen Desktop App",
+	description: "pi-square Desktop App",
 	author: LINUX_PACKAGE_METADATA.author,
 	homepage: LINUX_PACKAGE_METADATA.homepage,
 	license: LINUX_PACKAGE_METADATA.license,
@@ -323,11 +306,11 @@ for (const { source, target } of DESKTOP_BUILD_OUTPUTS) {
 
 // macOS DMG: 生成背景图（写入 repo build/，下面 cpSync 会一并带到 staging）。
 // 仅 darwin host 跑；非 darwin 上即使存在 mac target，也不会真正出 dmg。
-// 未签名构建保留修复助手；ad-hoc 和 Developer ID 都使用两图标版式。
+// QA 构建不提供绕过平台信任检查的工具。
 if (process.platform === "darwin") {
 	execFileSync(
 		"node",
-		[join(import.meta.dirname, "generate-dmg-background.js"), ...(macPackaging.includeRepairHelper ? [] : ["--two-icons"])],
+		[join(import.meta.dirname, "generate-dmg-background.js"), "--two-icons"],
 		{ stdio: "inherit" },
 	);
 }
@@ -335,16 +318,7 @@ if (process.platform === "darwin") {
 // Copy icons
 cpSync(join(projectRoot, "build"), join(buildStageDir, "build"), { recursive: true });
 
-// macOS DMG: 只为未签名布局生成「修复已损坏.app」，由 dmg.contents 引用。
-if (process.platform === "darwin" && macPackaging.includeRepairHelper) {
-	execFileSync(
-		"node",
-		[join(import.meta.dirname, "build-mac-repair-helper.js"), join(buildStageDir, "build")],
-		{ stdio: "inherit" },
-	);
-}
-
-// macOS appshot: swiftc 编译 "Tengen Computer Use.app" 直接落到 staging appshot/，
+// macOS appshot: swiftc 编译 "pi-square Computer Use.app" 直接落到 staging appshot/，
 // 由 resolveExtraResources 带进 Resources/appshot/（filter "**/*" 递归带入
 // .app bundle 内部结构）。仅 darwin host 可编译。
 if (process.platform === "darwin") {
@@ -447,13 +421,13 @@ const stagedSshHelperDir = join(buildStageDir, "ssh-helper");
 rmSync(stagedSshHelperDir, { recursive: true, force: true });
 for (const target of SSH_HELPER_TARGETS) {
 	const outputDir = join(stagedSshHelperDir, `${target.os}-${target.arch}`);
-	const outputPath = join(outputDir, "tengen-ssh-helper");
+	const outputPath = join(outputDir, "pi-square-ssh-helper");
 	mkdirSync(outputDir, { recursive: true });
 	console.log(`  -> ${outputPath}`);
 	try {
 		execFileSync(
 			process.platform === "win32" ? "go.exe" : "go",
-			["build", "-trimpath", "-ldflags", "-s -w", "-o", outputPath, "./cmd/tengen-ssh-helper"],
+			["build", "-trimpath", "-ldflags", "-s -w", "-o", outputPath, "./cmd/pi-square-ssh-helper"],
 			{
 				cwd: sshHelperDir,
 				env: { ...process.env, CGO_ENABLED: "0", GOARCH: target.arch, GOOS: target.os },
@@ -475,10 +449,10 @@ for (const target of SSH_HELPER_TARGETS) {
 // coding-agent runtime assets (extraResources)
 // =============================================================================
 //
-// The bundled main-*.js (Vite output) contains `@tengen/coding-agent`'s JS
+// The bundled main-*.js (Vite output) contains `@pi-square/coding-agent`'s JS
 // but not its on-disk package tree. Stage the full dist plus metadata into
 // Resources/coding-agent/. macOS/Linux agent-rpc-command.ts uses it as
-// TENGEN_PACKAGE_DIR for assets; Windows additionally runs a bundled
+// PI_SQUARE_PACKAGE_DIR for assets; Windows additionally runs a bundled
 // cli-app Runtime Selector via ELECTRON_RUN_AS_NODE because GUI Electron
 // stdio is not reliable for RPC.
 const stagedCodingAgentDir = join(buildStageDir, "coding-agent");
@@ -519,28 +493,28 @@ if (!existsSync(bundledAgentRpcCli)) {
 }
 
 // =============================================================================
-// tengen CLI app (extraResources)
+// pi-square CLI app (extraResources)
 // =============================================================================
 //
-// The agent-facing `tengen` command is @tengen/cli-host, not the desktop
-// executable. Desktop writes ~/.tengen/agent/bin/tengen as a stable shim to
-// Resources/cli-app/bin/<platform>/tengen[.exe].
+// The agent-facing `pi-square` command is @pi-square/cli-host, not the desktop
+// executable. Desktop writes ~/.pi-square/agent/bin/pi-square as a stable shim to
+// Resources/cli-app/bin/<platform>/pi-square[.exe].
 //
 // That binary is a ~2 MB Go launcher (native/cli-launcher) that runs the
-// bundled CLI in Resources/coding-agent/dist/tengen-cli.mjs with Electron's own
+// bundled CLI in Resources/coding-agent/dist/pi-square-cli.mjs with Electron's own
 // Node (ELECTRON_RUN_AS_NODE=1). Do not ship a second JavaScript runtime.
 const stagedCliAppDir = join(buildStageDir, "cli-app");
 rmSync(stagedCliAppDir, { recursive: true, force: true });
 mkdirSync(stagedCliAppDir, { recursive: true });
 cpSync(join(cliAppDir, "package.json"), join(stagedCliAppDir, "package.json"));
-const bundledTengenCli = join(stagedCodingAgentDir, "dist", "tengen-cli.mjs");
-console.log(`[prepare-pack] bundling tengen CLI for Electron's Node -> ${bundledTengenCli}`);
-execFileSync(process.execPath, [cliCompiler, "--outfile", bundledTengenCli], {
+const bundledPiSquareCli = join(stagedCodingAgentDir, "dist", "pi-square-cli.mjs");
+console.log(`[prepare-pack] bundling pi-square CLI for Electron's Node -> ${bundledPiSquareCli}`);
+execFileSync(process.execPath, [cliCompiler, "--outfile", bundledPiSquareCli], {
 	cwd: projectRoot,
 	stdio: "inherit",
 });
-for (const required of [bundledTengenCli, join(stagedCodingAgentDir, "dist", "photon_rs_bg.wasm")]) {
-	if (!existsSync(required)) throw new Error(`[prepare-pack] bundled tengen CLI asset missing after stage: ${required}`);
+for (const required of [bundledPiSquareCli, join(stagedCodingAgentDir, "dist", "photon_rs_bg.wasm")]) {
+	if (!existsSync(required)) throw new Error(`[prepare-pack] bundled pi-square CLI asset missing after stage: ${required}`);
 }
 for (const target of resolveCliAppCompileTargets()) {
 	const stagedCliAppBinDir = join(stagedCliAppDir, "bin", target.platformTag);
@@ -548,7 +522,7 @@ for (const target of resolveCliAppCompileTargets()) {
 	const [platform, arch] = target.platformTag.split("-");
 	buildGitSshLauncher(stagedCliAppBinDir, platform, arch);
 	mkdirSync(stagedCliAppBinDir, { recursive: true });
-	console.log(`[prepare-pack] building tengen CLI launcher (${target.platformTag}) -> ${stagedCliAppBinary}`);
+	console.log(`[prepare-pack] building pi-square CLI launcher (${target.platformTag}) -> ${stagedCliAppBinary}`);
 	execFileSync(
 		process.platform === "win32" ? "go.exe" : "go",
 		["build", "-trimpath", "-ldflags", "-s -w", "-o", stagedCliAppBinary, "."],
@@ -559,7 +533,7 @@ for (const target of resolveCliAppCompileTargets()) {
 		},
 	);
 	if (!existsSync(stagedCliAppBinary)) {
-		throw new Error(`[prepare-pack] tengen CLI launcher missing after stage: ${stagedCliAppBinary}`);
+		throw new Error(`[prepare-pack] pi-square CLI launcher missing after stage: ${stagedCliAppBinary}`);
 	}
 	try {
 		chmodSync(stagedCliAppBinary, 0o755);
@@ -600,14 +574,14 @@ if (existsSync(runtimeCoreSandboxDir)) {
 }
 
 // Node.js / Python 不再随包内置（ADR-0165）：默认包不 stage vendor 目录，应用启动也不
-// seed、不下载。TENGEN_VENDOR_PLATFORM 仍是目标平台标签之一，继续供 CLI、IM gateway、
+// seed、不下载。PI_SQUARE_VENDOR_PLATFORM 仍是目标平台标签之一，继续供 CLI、IM gateway、
 // 原生依赖与语音能力的目标解析使用（见 resolvePlatformTagsFromEnv），构建矩阵不变。
 
 // =============================================================================
 // 系统插件（extraResources）—— ADR-0024
 // =============================================================================
 //
-// build:presets 已为每个 preset 生成 release/<id>-<version>.tengenpkg。打包阶段只消费
+// build:presets 已为每个 preset 生成 release/<id>-<version>.pisquarepkg。打包阶段只消费
 // zip 制品，校验后解压到 Resources/system-plugins/<id>/，不读取源码 dist。
 // 按 profile + 租户筛选打包进 App 的系统插件。
 console.log(
@@ -693,7 +667,7 @@ function resolveExtraResources() {
 			filter: sandboxFilters,
 		});
 	}
-	// "Tengen Computer Use.app" 仅 darwin 目标需要，且仅 darwin host 能编译（见上方 staging）。
+	// "pi-square Computer Use.app" 仅 darwin 目标需要，且仅 darwin host 能编译（见上方 staging）。
 	if (resolvePlatformFamilies().has("darwin") && process.platform === "darwin") {
 		extraResources.push({
 			from: "appshot",
@@ -711,9 +685,9 @@ assertDefaultPackageExtraResources(extraResources);
 
 // Write electron-builder config
 const builderConfig = {
-	appId: "com.tengen.desktop",
-	productName: "Tengen",
-	executableName: "Tengen",
+	appId: "dev.pi-square.desktop",
+	productName: "pi-square",
+	executableName: "pi-square",
 	afterPack: join(projectRoot, "scripts", "after-pack.mjs"),
 	electronVersion,
 	electronLanguages: ["zh-CN", "en-US"],
@@ -722,10 +696,10 @@ const builderConfig = {
 	...(releaseInfo ? { releaseInfo } : {}),
 	files: ["**/*", ...extraResources.map(({ from }) => `!${from}/**/*`)],
 	protocols: {
-		name: "Tengen",
-		schemes: ["tengen"],
+		name: "pi-square",
+		schemes: ["pi-square"],
 	},
-	fileAssociations: [TENGEN_PLUGIN_FILE_ASSOCIATION],
+	fileAssociations: [],
 	mac: {
 		...macPackaging.mac,
 		category: "public.app-category.productivity",
@@ -735,7 +709,7 @@ const builderConfig = {
 		// 用户的本地模型（Ollama / LM Studio / vLLM 等）通常监听在局域网
 		// 明文 HTTP（http://192.168.x.x:port）。macOS 14+ 的 TCC 与 ATS 默认
 		// 会静默拦截这种请求，表现为 Finder 双击启动后随机出现 "Connection
-		// error."，而从终端启动 Tengen 时 launchd context 不同会偶发放行。
+		// error."，而从终端启动 pi-square 时 launchd context 不同会偶发放行。
 		// 三个 key 缺一不可：
 		//   - NSAppTransportSecurity.NSAllowsLocalNetworking：放开局域网明文 HTTP
 		//   - NSLocalNetworkUsageDescription：macOS 14+ 触发本地网络权限弹窗
@@ -745,7 +719,7 @@ const builderConfig = {
 				NSAllowsLocalNetworking: true,
 			},
 			NSLocalNetworkUsageDescription:
-				"Tengen 需要访问本地网络以连接你在局域网内运行的 AI 模型服务（如 Ollama、LM Studio、vLLM 等）。",
+				"pi-square 需要访问本地网络以连接你在局域网内运行的 AI 模型服务（如 Ollama、LM Studio、vLLM 等）。",
 			NSBonjourServices: ["_http._tcp", "_https._tcp"],
 		},
 	},
@@ -760,6 +734,7 @@ const builderConfig = {
 		iconSize: 100,
 		iconTextSize: 12,
 	},
+	msi: { upgradeCode: "7F2AB559-086C-4C5B-9C41-2456ED39BCC8", perMachine: false, runAfterFinish: false },
 	win: {
 		target: ["dir"],
 		artifactName: "${productName}-${version}-win-${arch}.${ext}",
@@ -769,7 +744,7 @@ const builderConfig = {
 		target: LINUX_RELEASE_TARGETS,
 		syncDesktopName: true,
 		category: "Utility",
-		description: "Tengen AI agent desktop application",
+		description: "pi-square AI agent desktop application",
 		icon: "build/icon.png",
 		maintainer: LINUX_PACKAGE_METADATA.maintainer,
 		synopsis: "AI agent desktop application",

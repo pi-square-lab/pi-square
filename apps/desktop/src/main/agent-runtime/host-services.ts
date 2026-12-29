@@ -1,21 +1,21 @@
 // Shared Desktop host services used by the production Agent Runtime composition.
 
 import { join } from "node:path";
-import { getAgentDir } from "@tengen/coding-agent/config";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 import {
 	AuthStorage,
 	type CodingAgentAuthRuntime,
 	type CodingAgentModelRuntime,
 	createCodingAgentModelRuntime,
 	SettingsRuntime,
-} from "@tengen/coding-agent/host-services";
-import { resolveProjectSettingsPath } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/host-services";
+import { resolveProjectSettingsPath } from "@pi-square/runtime-desktop";
 import {
 	NodeScopedTextStorage,
 	NodeTransactionalTextStorage,
 	nodeConfigurationValueResolver,
 	nodeSyncTextFileSource,
-} from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/host";
 import { getAppLogger } from "../logger.js";
 import { migrateDesktopModelTransport } from "../models/legacy-model-transport.js";
 import { getDesktopModelCredentialStore, type ModelCredentialStore } from "../models/model-credential-store.js";

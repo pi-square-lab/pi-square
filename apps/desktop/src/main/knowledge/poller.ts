@@ -2,20 +2,13 @@
  * 知识库后台惰性加工轮询器。
  *
  * 每 N 分钟（设置可配）跑一轮：工程侧算 raws diff + 处理 moved/孤儿标记，
- * 若有 added/changed/待回收孤儿，则起一个加工 agent 会话（落在
- * processing_records 特殊项目，可在 sidebar 回看），完成后工程侧 n+1 回收孤儿。
- *
- * 攒批：不追求实时，整批变更交给一个会话；同一时刻只跑一轮。
+ * 新增或变更的原文只交给显式授权的受管加工轮。每批独占会话族，整轮共用写页器；
+ * 同一时刻只跑一轮。未授权时仅提供无需模型的维护。
  */
 
-import { randomUUID } from "node:crypto";
-import { mkdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import * as knowledge from "@tengen/runtime-knowledge";
+import * as knowledge from "@pi-square/runtime-knowledge";
 import { BrowserWindow } from "electron";
 import { AsyncTask, SimpleIntervalJob, ToadScheduler } from "toad-scheduler";
-import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import {
 	recordKnowledgeBaseProcessingResult,
 	recordKnowledgeBaseProcessingRound,
@@ -27,13 +20,12 @@ import { getAppLogger } from "../logger.js";
 import { getKnowledgeRoot } from "./knowledge-layout.js";
 import { KnowledgeRoundController } from "./knowledge-round-controller.js";
 import type { KnowledgeAuthority } from "./managed-round.js";
-import { createDesktopKnowledgeProcessingSessionFactory } from "./processing-session-factory.js";
 import { beginRound, endRound, unlockRaws } from "./raws-lock.js";
 
 /** 加工中状态：广播给渲染层（顶栏「正在建立索引…」徽标）。 */
-export const KB_PROCESSING_CHANGED_CHANNEL = "tengen:kb:processing-changed";
+export const KB_PROCESSING_CHANGED_CHANNEL = "pi-square:kb:processing-changed";
 /** 文件加工态可能已变（每批加工完缓存重建后）：渲染层据此重取文件列表状态。 */
-export const KB_STATUSES_CHANGED_CHANNEL = "tengen:kb:statuses-changed";
+export const KB_STATUSES_CHANGED_CHANNEL = "pi-square:kb:statuses-changed";
 
 function broadcast(channel: string, payload?: unknown): void {
 	for (const win of BrowserWindow.getAllWindows()) {
@@ -42,9 +34,6 @@ function broadcast(channel: string, payload?: unknown): void {
 }
 
 const log = getAppLogger("kb-poller");
-const knowledgeProcessingSessionFactory = createDesktopKnowledgeProcessingSessionFactory({
-	getModelRegistry: getOrCreateSharedModelRuntime,
-});
 
 /** 上报重建时被排除的坏页（frontmatter 非法/缺失）——否则其源文件永远静默显示未加工。 */
 function logDamagedPages(result: knowledge.RebuildResult): void {
@@ -56,7 +45,6 @@ function logDamagedPages(result: knowledge.RebuildResult): void {
 }
 
 const roundController = new KnowledgeRoundController({
-	sessionFactory: knowledgeProcessingSessionFactory,
 	getKnowledgeRoot,
 	sessionCwd: KB_PROCESSING_CWD,
 	sessionDir: KB_PROCESSING_SESSION_DIR,
@@ -73,14 +61,6 @@ const roundController = new KnowledgeRoundController({
 		begin: (root) => beginRound(root),
 		end: (root) => endRound(root),
 	},
-	temporaryDirectory: {
-		async create() {
-			const directory = join(tmpdir(), `tengen-kb-${randomUUID()}`);
-			await mkdir(directory, { recursive: true });
-			return directory;
-		},
-		remove: (path) => rm(path, { recursive: true, force: true }),
-	},
 	logger: log,
 });
 
@@ -90,12 +70,13 @@ export function isKnowledgeProcessing(): boolean {
 
 const scheduler = new ToadScheduler();
 const JOB_ID = "kb-poller";
-let scheduled = false;
+let scheduled: AbortSignal | undefined;
+let generation = 0;
 let shuttingDown = false;
 let shutdownPromise: Promise<void> | undefined;
 
 /**
- * 立即中止正在进行的加工轮（若有）：对所有活动会话调 abort()，并等待该轮真正收尾
+ * 立即中止正在进行的加工轮（若有）：通知受管宿主取消，并等待该轮真正收尾
  * （running 归位、缓存对账完成）。无轮在跑则立即返回。用于关闭知识库开关、清空 wiki 等
  * 需要「马上停下后台加工」的场景。
  */
@@ -132,8 +113,7 @@ export async function runKnowledgeMaintenance<T>(fn: (root: string) => Promise<T
 }
 
 /**
- * 重试加工失败（已隔离）的文件：清除全部失败/隔离记录（解除隔离），再立即起一轮加工。
- * 清除走维护互斥（会中止在跑的轮并独占执行），随后的加工轮按常规调度。
+ * 仅在这一轮忽略失败隔离；原账要等受管轮次正常完成、按实际写入结果对账。
  */
 export async function retryFailedKnowledge(
 	modelKey?: string,
@@ -147,23 +127,26 @@ export async function retryFailedKnowledge(
 
 function unschedule(): void {
 	if (scheduled) {
+		scheduled.removeEventListener("abort", unschedule);
 		scheduler.removeById(JOB_ID);
-		scheduled = false;
+		scheduled = undefined;
 	}
 }
 
 /** 据当前配置（重新）调度轮询器。配置变化或启动时调用。 */
 export async function reloadKnowledgePoller(managed?: KnowledgeAuthority): Promise<void> {
 	if (shuttingDown) return;
+	const current = ++generation;
 	unschedule();
 	// 自愈：清除上次进程崩溃可能残留的 raws 只读锁。
 	// 仅当无加工轮进行时才清——进行中那一轮的锁是「活动锁」不是残留，
 	// 误清会丢掉防 agent 污染 raws 的 OS 兜底（如用户正加工时保存了知识库设置）。
 	if (!roundController.isRunning()) await unlockRaws().catch(() => {});
 	const config = await readDesktopConfig();
+	if (generation !== current) return;
 	const kb = config.knowledgeBase;
 	// 总开关：关闭时置 env 标志，coding-agent 据此对 agent 屏蔽知识库检索工具。
-	process.env.TENGEN_KNOWLEDGE_DISABLED = kb?.enabled === false ? "1" : "";
+	process.env.PI_SQUARE_KNOWLEDGE_DISABLED = kb?.enabled === false ? "1" : "";
 	if (!kb?.enabled) {
 		// 关闭知识库总开关：立即中止正在进行的加工轮，杜绝后台继续读原文/写 wiki。
 		await abortKnowledgeRound();
@@ -181,9 +164,10 @@ export async function reloadKnowledgePoller(managed?: KnowledgeAuthority): Promi
 			.then(logDamagedPages)
 			.catch((err) => log.warn(`self-heal rebuild failed: ${err instanceof Error ? err.message : String(err)}`));
 	}
+	if (generation !== current) return;
 	// OCR 并发经环境变量传给 coding-agent 的全局 OCR 闸（惰性初始化，首次 OCR 调用时读取）。
 	// 改 ocrConcurrency 后需重启 app 才生效。手动「马上整理」也读它，故不论是否自动都先设好。
-	process.env.TENGEN_KB_OCR_CONCURRENCY = String(kb.ocrConcurrency ?? 1);
+	process.env.PI_SQUARE_KB_OCR_CONCURRENCY = String(kb.ocrConcurrency ?? 1);
 	const minutes = kb.pollIntervalMinutes ?? 5;
 	// 0/未设视作「永不自动加工」：保持知识库启用（检索工具、手动整理仍可用），仅不调度后台轮询。
 	if (minutes <= 0) {
@@ -196,6 +180,10 @@ export async function reloadKnowledgePoller(managed?: KnowledgeAuthority): Promi
 		log.info("knowledge auto-processing disabled (no processing model configured)");
 		return;
 	}
+	if (!managed || managed.signal.aborted) {
+		log.info("knowledge auto-processing disabled (no active authority)");
+		return;
+	}
 	const agentConcurrency = kb.agentConcurrency ?? 3;
 	const reasoningLevel = kb.processingModelReasoningLevel;
 	const task = new AsyncTask(
@@ -206,11 +194,13 @@ export async function reloadKnowledgePoller(managed?: KnowledgeAuthority): Promi
 		(err: Error) => log.error(`knowledge round failed: ${err.message}`),
 	);
 	scheduler.addSimpleIntervalJob(new SimpleIntervalJob({ minutes, runImmediately: false }, task, { id: JOB_ID }));
-	scheduled = true;
+	scheduled = managed.signal;
+	scheduled.addEventListener("abort", unschedule, { once: true });
 	log.info(`knowledge poller scheduled every ${minutes} min`);
 }
 
 export function stopKnowledgePoller(): void {
+	generation++;
 	unschedule();
 	scheduler.stop();
 }

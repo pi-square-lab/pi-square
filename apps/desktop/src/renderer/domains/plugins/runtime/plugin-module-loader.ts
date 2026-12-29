@@ -3,44 +3,19 @@ import {
 	type ModuleFederation,
 	type ModuleFederationRuntimePlugin,
 } from "@module-federation/enhanced/runtime";
+import type { PluginDefinition } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginDefinition } from "@tengen-agent/plugin-sdk";
 import { extractPluginReloadToken, normalizePluginModule } from "./plugin-module-contract";
 import { createPluginRuntimeShared } from "./plugin-shared-modules";
 
 let moduleFederationHost: ModuleFederation | undefined;
 const registeredRemotes = new Map<string, { entry: string }>();
 const remoteReloadTokens = new Map<string, string>();
-const pluginDevRuntimePromises = new Map<string, Promise<void>>();
-
-interface PluginDevModuleGlobal {
-	__TENGEN_PLUGIN_DEV_MODULES__?: Map<string, unknown>;
-}
-
-async function ensurePluginDevRuntime(plugin: InstalledPlugin): Promise<void> {
-	const origin = plugin.devWatch?.origin;
-	if (!origin) return;
-	let pending = pluginDevRuntimePromises.get(origin);
-	if (!pending) {
-		pending = import(/* @vite-ignore */ `${origin}/@tengen-plugin-dev-preamble`)
-			.then(() => undefined)
-			.catch((error: unknown) => {
-				pluginDevRuntimePromises.delete(origin);
-				throw error;
-			});
-		pluginDevRuntimePromises.set(origin, pending);
-	}
-	await pending;
-}
-
-function getLatestPluginDevModule(pluginId: string): unknown {
-	return (globalThis as typeof globalThis & PluginDevModuleGlobal).__TENGEN_PLUGIN_DEV_MODULES__?.get(pluginId);
-}
 
 /** Propagates the manifest reload token to the federation remote entry URL. */
 function createReloadBustPlugin(): ModuleFederationRuntimePlugin {
 	return {
-		name: "tengen-reload-bust",
+		name: "pi-square-reload-bust",
 		afterResolve(args) {
 			const token = remoteReloadTokens.get(args.remoteInfo.name);
 			if (token && args.remoteInfo.entry && !args.remoteInfo.entry.includes("reloadBust=")) {
@@ -54,7 +29,7 @@ function createReloadBustPlugin(): ModuleFederationRuntimePlugin {
 
 function getModuleFederationHost(): ModuleFederation {
 	moduleFederationHost ??= createInstance({
-		name: "tengen_plugin_host",
+		name: "pi_square_plugin_host",
 		remotes: [],
 		shared: createPluginRuntimeShared(),
 		shareStrategy: "loaded-first",
@@ -92,7 +67,6 @@ export function createPluginFederationRemote(plugin: InstalledPlugin): { name: s
 
 async function loadPluginModule(plugin: InstalledPlugin): Promise<unknown> {
 	const moduleFederation = plugin.moduleFederation;
-	await ensurePluginDevRuntime(plugin);
 	const host = getModuleFederationHost();
 	const remote = createPluginFederationRemote(plugin);
 	const reloadToken = extractPluginReloadToken(plugin.entryUrl);
@@ -108,10 +82,24 @@ async function loadPluginModule(plugin: InstalledPlugin): Promise<unknown> {
 	if (loaded == null) {
 		throw new Error(`Module Federation remote returned null: ${moduleFederation.remoteName}/${expose}`);
 	}
-	return getLatestPluginDevModule(plugin.id) ?? loaded;
+	return loaded;
 }
 
 export async function loadPluginDefinition(plugin: InstalledPlugin): Promise<PluginDefinition> {
+	const entry = URL.parse(plugin.entryUrl);
+	if (
+		plugin.source !== "system" ||
+		plugin.trustLevel !== "official" ||
+		!plugin.enabled ||
+		plugin.devWatch ||
+		entry?.protocol !== "pi-square-plugin:" ||
+		entry.host !== plugin.id ||
+		entry.username ||
+		entry.password ||
+		entry.port ||
+		entry.hash
+	)
+		throw new Error("Untrusted plugin entry");
 	await assertPluginEntryFetchable(plugin);
 	return normalizePluginModule(await loadPluginModule(plugin));
 }

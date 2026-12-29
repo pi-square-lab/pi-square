@@ -1,5 +1,5 @@
-import type { RuntimeSessionCoreAssembly } from "@tengen/runtime-core";
-import { createEmptyConversationDocument } from "@tengen/runtime-core/conversation";
+import type { RuntimeSessionCoreAssembly } from "@pi-square/runtime-core";
+import { createEmptyConversationDocument } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { createCodingAgentExtensionSessionView } from "../../../src/adapters/extensions/runtime-session-view-adapter.js";
 

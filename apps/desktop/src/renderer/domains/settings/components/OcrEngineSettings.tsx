@@ -5,7 +5,7 @@ import {
 	formatPackSize,
 } from "@shared/components/DownloadablePackControls";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
-import { SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -31,7 +31,7 @@ function useOcrEngine(): {
 
 	useEffect(() => {
 		let initialStateIsCurrent = true;
-		const api = window.tengen.ocrEngine;
+		const api = window.piSquare.ocrEngine;
 		const unsubscribe = api.onStateChange((next) => {
 			initialStateIsCurrent = false;
 			setState(next);
@@ -56,7 +56,7 @@ function useOcrEngine(): {
 		setActionFailed(false);
 		void operation().then(setState, () => {
 			setActionFailed(true);
-			void window.tengen.ocrEngine.getState().then(setState, () => undefined);
+			void window.piSquare.ocrEngine.getState().then(setState, () => undefined);
 		});
 	};
 
@@ -72,15 +72,15 @@ function useOcrEngine(): {
 			void waitForCommittedPaint({ signal: controller.signal }).then(() => {
 				if (controller.signal.aborted) return;
 				pendingStart.current = null;
-				run(() => window.tengen.ocrEngine.install());
+				run(() => window.piSquare.ocrEngine.install());
 			});
 		},
 		cancel: () => {
 			pendingStart.current?.abort();
 			pendingStart.current = null;
-			run(() => window.tengen.ocrEngine.cancelInstall());
+			run(() => window.piSquare.ocrEngine.cancelInstall());
 		},
-		remove: () => run(() => window.tengen.ocrEngine.remove()),
+		remove: () => run(() => window.piSquare.ocrEngine.remove()),
 	};
 }
 

@@ -1,9 +1,9 @@
-import { type Static, Type } from "@sinclair/typebox";
 import type {
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
 	RuntimeToolResult,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { type Static, Type } from "@sinclair/typebox";
 
 export const CommandToolInputSchema = Type.Object({
 	description: Type.Optional(

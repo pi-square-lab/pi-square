@@ -1,6 +1,6 @@
-import { ArchivedProjectsSettingsView as ThemeArchivedProjectsSettingsView } from "@tengen-agent/theme-ui/settings";
-import { chromeButtonGroupVariant } from "@tengen-agent/theme-ui/shared";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { ArchivedProjectsSettingsView as ThemeArchivedProjectsSettingsView } from "@pi-square-lab/theme-ui/settings";
+import { chromeButtonGroupVariant } from "@pi-square-lab/theme-ui/shared";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { useCallback, useState } from "react";
 import { SETTINGS_SECTION } from "../registry";
 import type { ArchivedProjectsSettingsModel } from "./useArchivedProjectsSettingsModel";

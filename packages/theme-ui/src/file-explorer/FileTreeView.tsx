@@ -245,7 +245,7 @@ export function FileTreeView({
 
 	function handleRootDragOver(event: DragEvent): void {
 		const types = Array.from(event.dataTransfer.types);
-		const internal = types.includes("application/tengen-path");
+		const internal = types.includes("application/pi-square-path");
 		if (!internal && !types.includes("Files")) return;
 		event.preventDefault();
 		event.dataTransfer.dropEffect = internal ? "move" : "copy";
@@ -260,7 +260,7 @@ export function FileTreeView({
 	function handleRootDrop(event: DragEvent): void {
 		setRootDragOver(false);
 		event.preventDefault();
-		const sourceRaw = event.dataTransfer.getData("application/tengen-path");
+		const sourceRaw = event.dataTransfer.getData("application/pi-square-path");
 		if (sourceRaw) {
 			const paths = parseInternalDragPaths(sourceRaw);
 			if (paths.length > 0) onFileMove(paths, rootDir);

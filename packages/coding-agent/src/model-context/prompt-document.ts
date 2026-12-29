@@ -1,6 +1,6 @@
 /** Structured system-prompt document and deterministic mutation/rendering operations. */
 
-import type { PromptCacheSystemPromptBlockSpan } from "@tengen/ai";
+import type { PromptCacheSystemPromptBlockSpan } from "@pi-square/ai";
 import type {
 	SystemPromptBlock,
 	SystemPromptBlockType,

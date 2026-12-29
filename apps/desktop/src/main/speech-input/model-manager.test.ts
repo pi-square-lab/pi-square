@@ -55,7 +55,7 @@ afterEach(async () => {
 });
 
 async function createModelRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-speech-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-speech-test-"));
 	temporaryRoots.push(root);
 	return join(root, "speech-models");
 }

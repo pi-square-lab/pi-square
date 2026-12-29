@@ -1,4 +1,4 @@
-import type { PluginActivationCleanup } from "@tengen-agent/plugin-sdk";
+import type { PluginActivationCleanup } from "@pi-square-lab/plugin-sdk";
 
 /** Captures cleanup ownership for one loadPlugin() activation. */
 export class PluginActivationCleanupController {

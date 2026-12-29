@@ -1,13 +1,13 @@
 import { dirname } from "node:path";
-import type { StreamFunction } from "@tengen/ai";
+import type { StreamFunction } from "@pi-square/ai";
 import {
 	mapRuntimeSessionObservationEvent,
 	type RuntimeResourceContext,
 	type RuntimeResources,
 	type RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { createDurableSessionBackend } from "./backend.js";
 import { type ManualChildren, manualPolicy } from "./children/manual.js";
 import type { DurableForkDirectory } from "./fork.js";

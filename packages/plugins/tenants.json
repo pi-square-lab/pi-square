@@ -4,9 +4,9 @@
   "profiles": {
     "development": {
       "common": [
-        "tengen-actions",
+        "pi-square-actions",
         "preset-agent",
-        "tengen-ui-design",
+        "pi-square-ui-design",
         "image-gen",
         "media-viewer",
         "office-viewer",
@@ -20,9 +20,9 @@
     },
     "production": {
       "common": [
-        "tengen-actions",
+        "pi-square-actions",
         "preset-agent",
-        "tengen-ui-design",
+        "pi-square-ui-design",
         "image-gen",
         "media-viewer",
         "office-viewer",

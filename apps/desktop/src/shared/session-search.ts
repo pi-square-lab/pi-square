@@ -1,4 +1,4 @@
-import type { SessionExecutionMode } from "@tengen/runtime-core";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
 import type { DesktopSessionHistoryInfo } from "./session-access.js";
 
 export type DesktopSessionSearchSourceKind = "conversation" | "claw" | "project" | "batch";
@@ -54,7 +54,7 @@ export interface DesktopSessionSearchEvent {
 }
 
 export const SESSION_SEARCH_CHANNELS = {
-	start: "tengen:session:search-sessions",
-	cancel: "tengen:session:cancel-search",
-	event: "tengen:session:search-sessions-event",
+	start: "pi-square:session:search-sessions",
+	cancel: "pi-square:session:cancel-search",
+	event: "pi-square:session:search-sessions-event",
 } as const;

@@ -1,4 +1,4 @@
-import type { Usage } from "@tengen/ai/protocol";
+import type { Usage } from "@pi-square/ai/protocol";
 import { createContext } from "react";
 
 const NO_USAGES: readonly Usage[] = [];

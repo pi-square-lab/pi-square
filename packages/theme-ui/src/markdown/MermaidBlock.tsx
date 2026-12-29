@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import type { MouseEvent } from "react";
 import { memo, useEffect, useState } from "react";
 import { CodeBlock } from "./CodeBlock";

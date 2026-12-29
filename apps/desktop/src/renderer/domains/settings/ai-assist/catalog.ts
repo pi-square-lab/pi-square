@@ -1,5 +1,5 @@
 /**
- * Surfaces that offer the “Let Tengen configure for you” entry.
+ * Surfaces that offer the “Let pi-square configure for you” entry.
  * Includes settings tabs and main feature pages (knowledge base, batch tasks, automation).
  */
 export type SettingsAiAssistTabId =

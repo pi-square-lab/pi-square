@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { useEffect, type JSX, type ReactNode } from "react";
-import { cn, OVERLAY_BACKDROP_CLASS } from "@tengen-agent/ui/utils";
+import { cn, OVERLAY_BACKDROP_CLASS } from "@pi-square-lab/ui/utils";
 
 export interface ConfirmDeleteDialogViewLabels {
 	title: string;

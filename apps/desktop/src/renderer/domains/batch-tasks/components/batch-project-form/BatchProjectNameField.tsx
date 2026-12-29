@@ -1,1 +1,1 @@
-export { BatchProjectNameFieldView as BatchProjectNameField } from "@tengen-agent/theme-ui/batch-tasks/BatchProjectNameFieldView";
+export { BatchProjectNameFieldView as BatchProjectNameField } from "@pi-square-lab/theme-ui/batch-tasks/BatchProjectNameFieldView";

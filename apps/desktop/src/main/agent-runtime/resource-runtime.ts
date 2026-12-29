@@ -3,32 +3,32 @@ import { join } from "node:path";
 import type {
 	CodingAgentPromptRuntimeSourceContext,
 	CodingAgentPromptRuntimeSources,
-} from "@tengen/coding-agent/composition";
-import { getAgentDir, getTengenHomePath, getUserSkillsDir } from "@tengen/coding-agent/config";
+} from "@pi-square/coding-agent/composition";
+import { getAgentDir, getPiSquareHomePath, getUserSkillsDir } from "@pi-square/coding-agent/config";
 import {
 	configureThemeRuntime,
 	detectColorMode,
 	detectTerminalBackground,
 	loadThemeFromContent,
-} from "@tengen/coding-agent/extensions";
-import { createCodingAgentNodeExtensionFactoryLoader } from "@tengen/coding-agent/host-services";
+} from "@pi-square/coding-agent/extensions";
+import { createCodingAgentNodeExtensionFactoryLoader } from "@pi-square/coding-agent/host-services";
 import {
 	createResourcePackageRuntime,
 	createSessionResourceRuntime,
 	type ResourceSettingsPort,
 	type SessionResourceRuntime,
 	type SessionResourceRuntimeOptions,
-} from "@tengen/coding-agent/resources";
-import { createSettingsRuntimeFromStorage, type SettingsRuntime } from "@tengen/coding-agent/settings";
-import { createProjectResourceAccess, resolveProjectSettingsPath } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/resources";
+import { createSettingsRuntimeFromStorage, type SettingsRuntime } from "@pi-square/coding-agent/settings";
+import { createProjectResourceAccess, resolveProjectSettingsPath } from "@pi-square/runtime-desktop";
 import {
 	createNodeCommandExecutor,
 	createNodeResourcePackageHost,
 	createNodeResourcePackageLocationFacts,
 	NodeScopedTextStorage,
 	nodeTextFileWatchPort,
-} from "@tengen/runtime-node/host";
-import { isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/host";
+import { isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport";
 import { getBuiltinSkillsDir } from "../builtin-skills.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
 import { npmGlobalPrefixDir } from "../runtimes/paths.js";
@@ -100,7 +100,7 @@ export function createDesktopSessionResourceRuntime(
 		commands: {
 			async run(command: string, args: string[], options?: { cwd?: string }) {
 				if (command === "npm") await getRuntimeManager().getExecutable("node");
-				// Only Tengen's resource package install uses a private prefix. Project and shell npm keep their own config.
+				// Only pi-square's resource package install uses a private prefix. Project and shell npm keep their own config.
 				return nodeHost.commands.run(
 					command,
 					command === "npm" && args.includes("-g") ? ["--prefix", privatePrefix, ...args] : args,
@@ -126,7 +126,7 @@ export function createDesktopSessionResourceRuntime(
 		extensionCommandExecutor: createNodeCommandExecutor(),
 		skillLocations: {
 			managedSkillsDir: getUserSkillsDir(),
-			manifestPath: host.resourceAccess.paths.join(getTengenHomePath(), "skills-manifest.json"),
+			manifestPath: host.resourceAccess.paths.join(getPiSquareHomePath(), "skills-manifest.json"),
 			policyPath: getSkillPolicyPath(),
 			projectPolicyKey: options.scope === "global" ? undefined : normalizeSkillPolicyProjectKey(options.cwd),
 			builtinSkillsDir: getBuiltinSkillsDir(),

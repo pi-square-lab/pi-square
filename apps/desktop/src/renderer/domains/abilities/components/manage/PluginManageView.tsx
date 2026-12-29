@@ -1,5 +1,5 @@
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
-import { Button, cn, INPUT_FILL_CLASS, Input } from "@tengen-agent/ui";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
+import { Button, cn, INPUT_FILL_CLASS, Input } from "@pi-square-lab/ui";
 import { Switch } from "@shared/components/ui/switch";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,5 +1,5 @@
 import type { BatchProject } from "@shared/store/atoms";
-import { BatchQueueStatusView } from "@tengen-agent/theme-ui/project/BatchQueueStatusView";
+import { BatchQueueStatusView } from "@pi-square-lab/theme-ui/project/BatchQueueStatusView";
 import { useBatchQueueStatusModel } from "../hooks/useBatchQueueStatusModel";
 
 interface BatchQueueStatusProps {

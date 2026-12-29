@@ -1,4 +1,7 @@
-import type { CodingAgentRuntimeComposition, CodingAgentRuntimeSessionOptions } from "@tengen/coding-agent/composition";
+import type {
+	CodingAgentRuntimeComposition,
+	CodingAgentRuntimeSessionOptions,
+} from "@pi-square/coding-agent/composition";
 import {
 	type CodingAgentRuntimeExtensionInitialization,
 	type CodingAgentRuntimeExtensionSessionHost,
@@ -8,7 +11,7 @@ import {
 	type CodingAgentTurnRetrySettings,
 	createCodingAgentTurnExecutor,
 	createCodingAgentTurnRetryController,
-} from "@tengen/coding-agent/runtime";
+} from "@pi-square/coding-agent/runtime";
 import {
 	RetryableCleanup,
 	type RuntimeActiveSessionHost,
@@ -16,8 +19,8 @@ import {
 	type RuntimeHostSession,
 	type RuntimeSessionExecutionObservation,
 	type SessionEvent,
-} from "@tengen/runtime-core";
-import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import type { ManagedMcpRuntimeToolSource } from "@pi-square/runtime-mcp";
 
 export interface CliCodingAgentProcessSessionHostOptions {
 	readonly runtime: CodingAgentRuntimeComposition;

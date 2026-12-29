@@ -1,5 +1,5 @@
-import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@tengen/runtime-core";
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import { createRuntimeSessionExtensionHost, mapRuntimeSessionObservationEvent } from "@pi-square/runtime-core";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { expect, it, onTestFinished } from "vitest";
 import { registerProjectControlOwner } from "../../src/composition/session-lifecycle/managed-project-controls.js";
 import { createCodingAgentBackgroundWorkSessionExtension } from "../../src/execution/background/background-work-session-extension.js";

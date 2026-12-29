@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { InstalledPlugin, PluginManifest } from "../../preload/api-types/plugins.js";
-import { findTengenPluginPackagePath, PluginPackageOpenService } from "./plugin-package-open-service.js";
+import { findPiSquarePluginPackagePath, PluginPackageOpenService } from "./plugin-package-open-service.js";
 
 const manifest: PluginManifest = {
 	id: "demo",
@@ -34,16 +34,16 @@ function harness(confirm = true) {
 describe("PluginPackageOpenService", () => {
 	it("queues a startup package and installs it only after Desktop is ready", async () => {
 		const { dependencies, service } = harness();
-		expect(service.enqueue("C:/Downloads/demo.TENGENPKG")).toBe(true);
+		expect(service.enqueue("C:/Downloads/demo.PISQUAREPKG")).toBe(true);
 		await service.waitForIdle();
 		expect(dependencies.inspect).not.toHaveBeenCalled();
 
 		service.markReady();
 		await service.waitForIdle();
 
-		expect(dependencies.inspect).toHaveBeenCalledWith("C:/Downloads/demo.TENGENPKG");
-		expect(dependencies.confirm).toHaveBeenCalledWith("C:/Downloads/demo.TENGENPKG", manifest);
-		expect(dependencies.install).toHaveBeenCalledWith("C:/Downloads/demo.TENGENPKG", manifest);
+		expect(dependencies.inspect).toHaveBeenCalledWith("C:/Downloads/demo.PISQUAREPKG");
+		expect(dependencies.confirm).toHaveBeenCalledWith("C:/Downloads/demo.PISQUAREPKG", manifest);
+		expect(dependencies.install).toHaveBeenCalledWith("C:/Downloads/demo.PISQUAREPKG", manifest);
 		expect(dependencies.notifyInstalled).toHaveBeenCalledWith(installed);
 		expect(dependencies.revealApp).toHaveBeenCalledOnce();
 	});
@@ -51,7 +51,7 @@ describe("PluginPackageOpenService", () => {
 	it("does not install when the user cancels the package confirmation", async () => {
 		const { dependencies, service } = harness(false);
 		service.markReady();
-		service.enqueue("C:/Downloads/demo.tengenpkg");
+		service.enqueue("C:/Downloads/demo.pisquarepkg");
 		await service.waitForIdle();
 
 		expect(dependencies.install).not.toHaveBeenCalled();
@@ -62,38 +62,38 @@ describe("PluginPackageOpenService", () => {
 		const { dependencies, service } = harness();
 		dependencies.inspect.mockRejectedValueOnce(new Error("invalid package"));
 		service.markReady();
-		service.enqueue("C:/Downloads/broken.tengenpkg");
-		service.enqueue("C:/Downloads/demo.tengenpkg");
+		service.enqueue("C:/Downloads/broken.pisquarepkg");
+		service.enqueue("C:/Downloads/demo.pisquarepkg");
 		await service.waitForIdle();
 
 		expect(dependencies.notifyError).toHaveBeenCalledWith(
-			"C:/Downloads/broken.tengenpkg",
+			"C:/Downloads/broken.pisquarepkg",
 			expect.objectContaining({ message: "invalid package" }),
 			undefined,
 		);
-		expect(dependencies.install).toHaveBeenCalledWith("C:/Downloads/demo.tengenpkg", manifest);
+		expect(dependencies.install).toHaveBeenCalledWith("C:/Downloads/demo.pisquarepkg", manifest);
 	});
 
 	it("keeps the inspected identity when package installation fails", async () => {
 		const { dependencies, service } = harness();
 		dependencies.install.mockRejectedValueOnce(new Error("copy failed"));
 		service.markReady();
-		service.enqueue("C:/Downloads/demo.tengenpkg");
+		service.enqueue("C:/Downloads/demo.pisquarepkg");
 		await service.waitForIdle();
 
 		expect(dependencies.notifyError).toHaveBeenCalledWith(
-			"C:/Downloads/demo.tengenpkg",
+			"C:/Downloads/demo.pisquarepkg",
 			expect.objectContaining({ message: "copy failed" }),
 			manifest,
 		);
 	});
 });
 
-describe("findTengenPluginPackagePath", () => {
+describe("findPiSquarePluginPackagePath", () => {
 	it("recognizes only the dedicated package extension", () => {
-		expect(findTengenPluginPackagePath(["electron.exe", "app.js", "C:/Downloads/demo.tengenpkg"])).toBe(
-			"C:/Downloads/demo.tengenpkg",
+		expect(findPiSquarePluginPackagePath(["electron.exe", "app.js", "C:/Downloads/demo.pisquarepkg"])).toBe(
+			"C:/Downloads/demo.pisquarepkg",
 		);
-		expect(findTengenPluginPackagePath(["electron.exe", "C:/Downloads/demo.zip"])).toBeUndefined();
+		expect(findPiSquarePluginPackagePath(["electron.exe", "C:/Downloads/demo.zip"])).toBeUndefined();
 	});
 });

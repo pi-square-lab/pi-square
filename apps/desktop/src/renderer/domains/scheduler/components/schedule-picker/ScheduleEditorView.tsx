@@ -1,5 +1,5 @@
-import { cn } from "@tengen-agent/ui/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
+import { cn } from "@pi-square-lab/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {

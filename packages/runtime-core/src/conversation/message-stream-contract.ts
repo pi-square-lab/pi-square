@@ -1,5 +1,5 @@
-import type { ToolPhase } from "@tengen/agent-core";
-import type { AssistantMessageEvent } from "@tengen/ai";
+import type { ToolPhase } from "@pi-square/agent-core";
+import type { AssistantMessageEvent } from "@pi-square/ai";
 import type { RuntimeToolResult } from "../kernel/contracts.js";
 import type { ConversationAgentAuthorReference } from "./message-contract.js";
 

@@ -41,8 +41,8 @@ describe("ability lifecycle log", () => {
 			abilityId: "demo-plugin",
 			version: "1.2.3",
 			installMode: "marketplace" as const,
-			artifactKind: "tengenpkg" as const,
-			artifactName: "demo-plugin-1.2.3.tengenpkg",
+			artifactKind: "pisquarepkg" as const,
+			artifactName: "demo-plugin-1.2.3.pisquarepkg",
 			marketplaceSourceId: "official",
 			marketplaceRepository: "https://github.com/example/market",
 			marketplaceRef: "refa/market-v3",
@@ -67,7 +67,7 @@ describe("ability lifecycle log", () => {
 			expect.objectContaining({
 				abilityId: "demo-plugin",
 				installMode: "marketplace",
-				artifactKind: "tengenpkg",
+				artifactKind: "pisquarepkg",
 				marketplaceRef: "refa/market-v3",
 			}),
 		);
@@ -80,7 +80,7 @@ describe("ability lifecycle log", () => {
 				abilityType: "plugin",
 				abilityId: "demo-plugin",
 				installMode: "marketplace",
-				artifactKind: "tengenpkg",
+				artifactKind: "pisquarepkg",
 			},
 			failure,
 		);

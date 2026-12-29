@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 
 export const input = { text: "Check the private operation receipt", messageId: "probe-input" };
 export const target = "offline-probe/v1";
@@ -33,7 +33,12 @@ export function probeScope(id: string) {
 
 // 不接受目录、连接参数或模型配置。仅允许本次自检创建并标记、由当前 IPC 父进程持有的专属目录。
 export function childScope(role: "host" | "worker") {
-	if (!process.connected || !process.send || process.env.TENGEN_DURABLE_ROLE !== role || process.argv.length !== 3) {
+	if (
+		!process.connected ||
+		!process.send ||
+		process.env.PI_SQUARE_DURABLE_ROLE !== role ||
+		process.argv.length !== 3
+	) {
 		throw new Error("Expected private probe IPC");
 	}
 	const scope = probeScope(process.argv[2]);

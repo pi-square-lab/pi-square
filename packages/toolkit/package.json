@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/toolkit",
+	"name": "@pi-square/toolkit",
 	"version": "0.1.0",
-	"description": "Shared Node utilities for the Tengen monorepo (config, fs helpers, …).",
+	"description": "Shared Node utilities for the pi-square monorepo (config, fs helpers, …).",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -32,7 +32,8 @@
 	],
 	"scripts": {
 		"clean": "shx rm -rf dist",
-		"build": "tsc -p tsconfig.build.json"
+		"build": "tsc -p tsconfig.build.json",
+		"test": "node ../../scripts/quality/run-vitest.mjs --run"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

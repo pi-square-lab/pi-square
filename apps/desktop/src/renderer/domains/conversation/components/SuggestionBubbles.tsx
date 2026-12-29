@@ -1,4 +1,4 @@
-import { SuggestionBubblesView } from "@tengen-agent/theme-ui/chat";
+import { SuggestionBubblesView } from "@pi-square-lab/theme-ui/chat";
 import { useSuggestionBubblesModel } from "../hooks/useSuggestionBubblesModel";
 
 interface SuggestionBubblesProps {

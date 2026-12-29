@@ -105,7 +105,7 @@ function McpUpsertApprovalContent({ approval }: { approval: ActiveActionApproval
 		// 回填读的是全局配置；项目安装若同名会被错误预填，项目请求自带完整参数，不需要回填。
 		if (!input?.name || isProjectScope) return;
 		let cancelled = false;
-		void window.tengen.mcp
+		void window.piSquare.mcp
 			.get()
 			.then((config) => {
 				if (cancelled) return;

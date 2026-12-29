@@ -2,7 +2,7 @@ import {
 	type ModelTransportPreference,
 	supportsFineGrainedToolStreaming,
 	supportsModelTransportPreference,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 
 export const RETIRED_CODEX_API = "openai-codex-responses";
 

@@ -1,4 +1,4 @@
-import { InMemoryRuntimeSessionValueIndex } from "@tengen/runtime-core";
+import { InMemoryRuntimeSessionValueIndex } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type CodingAgentExtensionToolHostPort,

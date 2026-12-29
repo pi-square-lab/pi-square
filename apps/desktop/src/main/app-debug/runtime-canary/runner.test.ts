@@ -24,7 +24,7 @@ const continueOperationId = "00000000-0000-4000-8000-000000000003";
 const questionOperationId = "00000000-0000-4000-8000-000000000004";
 const interactionId = "00000000-0000-4000-8000-000000000005";
 const cwd = "C:/runtime-canary/workspace";
-const sessionPath = `${cwd}/.tengen/sessions/session.jsonl`;
+const sessionPath = `${cwd}/.pi-square/sessions/session.jsonl`;
 
 describe("Runtime Canary runner", () => {
 	it("requires both the specific failed action and its own 500 processing turn before the no-page scan", () => {
@@ -38,7 +38,7 @@ describe("Runtime Canary runner", () => {
 				error: {
 					code: "PLUGIN_ACTION_FAILED",
 					message:
-						"Error invoking remote method 'tengen:plugins:capabilities:knowledge:processing:scan': CapabilityError: rejected",
+						"Error invoking remote method 'pi-square:plugins:capabilities:knowledge:processing:scan': CapabilityError: rejected",
 				},
 			}),
 		};

@@ -3,7 +3,7 @@ import { useRef, type JSX, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import "./command-menu.css";
-import { cn, GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@tengen-agent/ui/utils";
+import { cn, GLASS_PANEL_CLASS, OVERLAY_BACKDROP_CLASS } from "@pi-square-lab/ui/utils";
 
 /**
  * 居中偏上的 Splash 面板外壳：遮罩 + 入场动效 + 高光边 + 主题 surface 槽位。

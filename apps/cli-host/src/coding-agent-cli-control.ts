@@ -1,17 +1,10 @@
-import { type CodingAgentBootstrap, prepareCodingAgentPipedStdin } from "@tengen/coding-agent/bootstrap";
-import { VERSION } from "@tengen/coding-agent/config";
-import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
-import chalk from "chalk";
+import type { CodingAgentBootstrap } from "@pi-square/coding-agent/bootstrap";
+import { VERSION } from "@pi-square/coding-agent/config";
 import { printAgentHelp } from "./agent-help.js";
-import { createCliCodingAgentHtmlExportRuntime } from "./html-export-runtime.js";
 import { listModels } from "./model-list-output.js";
-import { type CodingAgentPackageCommandRuntime, runPackageCommand } from "./package-command.js";
-import { readPipedStdin } from "./piped-stdin.js";
 
 export interface CodingAgentCliControlOptions {
-	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	readonly createBootstrap?: (args: string[]) => Promise<CodingAgentBootstrap>;
-	readonly createPackageCommandRuntime?: () => CodingAgentPackageCommandRuntime;
 }
 
 /** Route process-level CLI commands that do not create an Agent Session. */
@@ -20,7 +13,8 @@ export async function runCodingAgentCliControl(
 	options: CodingAgentCliControlOptions = {},
 ): Promise<boolean> {
 	applyOfflineMode(args);
-	if (await runPackageCommand(args, options.createPackageCommandRuntime)) return true;
+	if (args.includes("--export") || ["list", "install", "update", "remove"].includes(args[0]))
+		throw new Error("External packages and legacy session export are unavailable in the Durable CLI");
 	if (args.includes("--version") || args.includes("-v")) {
 		console.log(VERSION);
 		process.exit(0);
@@ -29,41 +23,17 @@ export async function runCodingAgentCliControl(
 		printAgentHelp();
 		process.exit(0);
 	}
-	if (!requiresBootstrap(args)) return false;
+	if (!args.includes("--list-models")) return false;
 	if (!options.createBootstrap) {
 		throw new Error("CLI control requires a host-provided Coding Agent bootstrap factory");
 	}
-	return runCodingAgentCliControlWithBootstrap(await options.createBootstrap(args), options);
-}
-
-async function runCodingAgentCliControlWithBootstrap(
-	bootstrap: CodingAgentBootstrap,
-	options: CodingAgentCliControlOptions,
-): Promise<boolean> {
-	const { parsed, modelRegistry } = bootstrap;
+	const { parsed, modelRegistry } = await options.createBootstrap(args);
 	if (parsed.listModels !== undefined) {
 		const searchPattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
 		await listModels(modelRegistry, searchPattern);
 		process.exit(0);
 	}
-	if (!parsed.export) return false;
-
-	if (parsed.mode !== "rpc") await prepareCodingAgentPipedStdin(parsed, readPipedStdin);
-	try {
-		const outputPath = parsed.messages.length > 0 ? parsed.messages[0] : undefined;
-		const exporter = options.htmlExporter ?? createCliCodingAgentHtmlExportRuntime();
-		const result = await exporter.exportLegacySession(parsed.export, outputPath);
-		console.log(`Exported to: ${result}`);
-		process.exit(0);
-	} catch (error: unknown) {
-		const message = error instanceof Error ? error.message : "Failed to export session";
-		console.error(chalk.red(`Error: ${message}`));
-		process.exit(1);
-	}
-}
-
-function requiresBootstrap(args: readonly string[]): boolean {
-	return args.includes("--list-models") || args.includes("--export");
+	return false;
 }
 
 function applyOfflineMode(args: readonly string[]): void {

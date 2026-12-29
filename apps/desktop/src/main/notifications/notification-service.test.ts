@@ -126,7 +126,7 @@ describe("Dock attention badge", () => {
 		expect(mocks.dock.label).toBe("2");
 		expect(mocks.dock.bounces).toBe(0);
 
-		// 用户切回 Tengen 并打开 a。
+		// 用户切回 pi-square 并打开 a。
 		mocks.isFocused.mockReturnValue(true);
 		svc.handleMainWindowFocused();
 		svc.setForegroundSessionPath("a.jsonl");

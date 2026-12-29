@@ -1,5 +1,5 @@
-import { AnchorEditsFallbackView, DiffPreviewView, EditTextFallbackView } from "@tengen-agent/theme-ui/chat/EditDiffView";
-import type { AnchorEditItemView, DiffLineView } from "@tengen-agent/theme-ui/chat";
+import { AnchorEditsFallbackView, DiffPreviewView, EditTextFallbackView } from "@pi-square-lab/theme-ui/chat/EditDiffView";
+import type { AnchorEditItemView, DiffLineView } from "@pi-square-lab/theme-ui/chat";
 import { useTranslation } from "react-i18next";
 import { formatSignedCount } from "./shared/format";
 import { parseDiff } from "./shared/parse-diff";

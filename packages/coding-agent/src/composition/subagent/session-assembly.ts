@@ -1,15 +1,15 @@
-import type { Message } from "@tengen/ai";
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
+import type { Message } from "@pi-square/ai";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
 import {
 	type RuntimeActiveSession,
 	type RuntimeObservationPublisher,
 	type RuntimeResourceContext,
 	runtimeObservationFailure,
 	type SessionConfig,
-} from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
-import type { McpRuntimeToolView } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
+import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import type {
 	SubagentChildHandle,
 	SubagentLifecycle,
@@ -17,7 +17,7 @@ import type {
 	SubagentSpawnRequest,
 	SubagentTypeDefinition,
 	SubagentTypeRegistryLike,
-} from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-subagents";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentRuntimeToolRegistration, CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 import {

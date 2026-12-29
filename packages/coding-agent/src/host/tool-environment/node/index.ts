@@ -1,7 +1,7 @@
 /**
  * Stable Node host surface for Runtime Tools composition roots.
  * Internal file layout under host/tool-environment may change; import from
- * `@tengen/coding-agent/host` instead of deep file paths.
+ * `@pi-square/coding-agent/host` instead of deep file paths.
  */
 
 export {

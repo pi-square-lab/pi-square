@@ -1,5 +1,5 @@
-import { InputField } from "@tengen-agent/theme-ui/settings";
-import { Button } from "@tengen-agent/ui";
+import { InputField } from "@pi-square-lab/theme-ui/settings";
+import { Button } from "@pi-square-lab/ui";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { existingSecretValues } from "../../../settings/mcp/builtin-mcp-presets";
@@ -58,7 +58,7 @@ export function McpAbilitySettingsView({
 		setClearing(true);
 		setError(undefined);
 		try {
-			await window.tengen.mcp.clearSetupLogin(item.serverName);
+			await window.piSquare.mcp.clearSetupLogin(item.serverName);
 			setConfirmClear(false);
 			status?.retry();
 			model.refresh();

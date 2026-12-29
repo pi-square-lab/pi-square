@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,201 +9,84 @@ import (
 	"strings"
 )
 
-// 只有独立的 Windows 共存测试构建在链接时指定 tengen2.exe。
-var executableName = "Tengen.exe"
+const executableName = "pi-square.exe"
 
-const (
-	bootstrapDirName  = "Tengen"
-	bootstrapFileName = "home-pointer.json"
-)
-
-var versionPattern = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
+var versionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$`)
 
 type versionPointer struct {
-	Version         string `json:"version"`
-	PreviousVersion string `json:"previousVersion,omitempty"`
-	Pending         bool   `json:"pending,omitempty"`
+	Product string `json:"product"`
+	Version string `json:"version"`
+	Pending bool   `json:"pending"`
 }
 
-type bootstrapPointer struct {
-	SchemaVersion        int    `json:"schemaVersion"`
-	TengenHome           string `json:"tengenHome,omitempty"`
-	UpdateDirsFollowHome *bool  `json:"updateDirsFollowHome,omitempty"`
-	UpdateStoreRoot      string `json:"updateStoreRoot,omitempty"`
-}
-
-func isValidVersion(version string) bool {
-	return version != "." && version != ".." && versionPattern.MatchString(version)
-}
-
-func readPointer(path string) (versionPointer, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return versionPointer{}, err
+func ordinaryPath(path string, directory bool) bool {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 {
+		return false
 	}
-	var pointer versionPointer
-	if err := json.Unmarshal(data, &pointer); err != nil {
-		return versionPointer{}, err
+	if directory {
+		return info.IsDir()
 	}
-	if !isValidVersion(pointer.Version) {
-		return versionPointer{}, errors.New("invalid version pointer")
-	}
-	if pointer.PreviousVersion != "" && !isValidVersion(pointer.PreviousVersion) {
-		return versionPointer{}, errors.New("invalid previous version pointer")
-	}
-	return pointer, nil
+	return info.Mode().IsRegular()
 }
 
-func executableForVersion(root string, version string) string {
-	return filepath.Join(root, "versions", version, executableName)
-}
-
-func existingExecutable(root string, version string) string {
-	if !isValidVersion(version) {
+// QA 不信任后台更新仓，也不解析用户引导指针。版本只能由本安装产生。
+func launchTarget(installRoot string) string {
+	path := filepath.Join(installRoot, "current.json")
+	if !ordinaryPath(installRoot, true) || !ordinaryPath(path, false) {
 		return ""
 	}
-	target := executableForVersion(root, version)
-	info, err := os.Stat(target)
-	if err != nil || info.IsDir() {
+	data, err := os.ReadFile(path)
+	var pointer versionPointer
+	if err != nil || json.Unmarshal(data, &pointer) != nil || pointer.Product != "pi-square" || pointer.Pending ||
+		len(pointer.Version) > 64 || !versionPattern.MatchString(pointer.Version) {
+		return ""
+	}
+	versions := filepath.Join(installRoot, "versions")
+	version := filepath.Join(versions, pointer.Version)
+	target := filepath.Join(version, executableName)
+	if !ordinaryPath(versions, true) || !ordinaryPath(version, true) || !ordinaryPath(target, false) {
 		return ""
 	}
 	return target
 }
 
-func writePointer(path string, pointer versionPointer) {
-	data, err := json.Marshal(pointer)
-	if err != nil {
-		return
-	}
-	_ = os.MkdirAll(filepath.Dir(path), 0o755)
-	_ = os.WriteFile(path, append(data, '\n'), 0o644)
-}
-
-func resolveStoreRootFromBootstrapDir(bootstrapDir string) string {
-	if strings.TrimSpace(bootstrapDir) == "" {
-		return ""
-	}
-	data, err := os.ReadFile(filepath.Join(bootstrapDir, bootstrapFileName))
-	if err != nil {
-		return ""
-	}
-	var pointer bootstrapPointer
-	if json.Unmarshal(data, &pointer) != nil || pointer.SchemaVersion != 1 {
-		return ""
-	}
-	followHome := pointer.UpdateDirsFollowHome
-	if followHome != nil && !*followHome {
-		if explicit := strings.TrimSpace(pointer.UpdateStoreRoot); explicit != "" {
-			return explicit
+func launchEnvironment(base []string) []string {
+	env := make([]string, 0, len(base))
+	for _, item := range base {
+		key, _, _ := strings.Cut(item, "=")
+		key = strings.ToUpper(key)
+		if !strings.HasPrefix(key, "TENGEN_") && !strings.HasPrefix(key, "TENGEN2_") {
+			env = append(env, item)
 		}
 	}
-	if (followHome != nil && *followHome) || strings.TrimSpace(pointer.TengenHome) != "" {
-		if home := strings.TrimSpace(pointer.TengenHome); home != "" {
-			return filepath.Join(home, "updates", "store")
-		}
-	}
-	if explicit := strings.TrimSpace(pointer.UpdateStoreRoot); explicit != "" {
-		return explicit
-	}
-	return ""
-}
-
-func resolveFromStoreRoot(storeRoot string) string {
-	if strings.TrimSpace(storeRoot) == "" {
-		return ""
-	}
-	pointerPath := filepath.Join(storeRoot, "current.json")
-	if pointer, err := readPointer(pointerPath); err == nil {
-		if pointer.Pending {
-			if previous := existingExecutable(storeRoot, pointer.PreviousVersion); previous != "" {
-				writePointer(pointerPath, versionPointer{Version: pointer.PreviousVersion})
-				return previous
-			}
-			_ = os.Remove(pointerPath)
-		} else if target := existingExecutable(storeRoot, pointer.Version); target != "" {
-			return target
-		}
-	}
-	return ""
-}
-
-func resolveLaunchTarget(installRoot string, localRoot string, extraStoreRoots ...string) string {
-	seen := make(map[string]struct{}, len(extraStoreRoots)+1)
-	candidates := make([]string, 0, len(extraStoreRoots)+1)
-	for _, root := range extraStoreRoots {
-		trimmed := strings.TrimSpace(root)
-		if trimmed == "" {
-			continue
-		}
-		cleaned := filepath.Clean(trimmed)
-		if _, dup := seen[cleaned]; dup {
-			continue
-		}
-		seen[cleaned] = struct{}{}
-		candidates = append(candidates, cleaned)
-	}
-	if trimmed := strings.TrimSpace(localRoot); trimmed != "" {
-		cleaned := filepath.Clean(trimmed)
-		if _, dup := seen[cleaned]; !dup {
-			candidates = append(candidates, cleaned)
-		}
-	}
-
-	for _, storeRoot := range candidates {
-		if target := resolveFromStoreRoot(storeRoot); target != "" {
-			return target
-		}
-	}
-
-	bundledPointer, err := readPointer(filepath.Join(installRoot, "current.json"))
-	if err != nil {
-		return ""
-	}
-	return existingExecutable(installRoot, bundledPointer.Version)
-}
-
-func startDetached(target string, args []string) error {
-	command := exec.Command(target, args...)
-	command.Dir = filepath.Dir(target)
-	// Do NOT set HideWindow / STARTF_USESHOWWINDOW+SW_HIDE.
-	// That overrides the child GUI process's first ShowWindow and leaves the
-	// Electron main window with WS_VISIBLE cleared (tray-only, no UI).
-	// Launcher itself is built with -H=windowsgui so no console flashes.
-	if err := command.Start(); err != nil {
-		return err
-	}
-	return command.Process.Release()
-}
-
-func launchTarget(installRoot string) string {
-	if executableName == "tengen2.exe" {
-		// 正式版的 pending 指针读取本身就可能触发回退，测试版不能探测这些目录。
-		return resolveLaunchTarget(installRoot, filepath.Join(installRoot, "tengen2-updates"))
-	}
-	localAppData, err := os.UserCacheDir()
-	if err != nil {
-		return ""
-	}
-	localRoot := filepath.Join(localAppData, "Tengen")
-	var configuredStoreRoot string
-	if strings.TrimSpace(os.Getenv("TENGEN_CONFIG_DIR")) == "" || strings.TrimSpace(os.Getenv("TENGEN_HOME")) != "" {
-		if explicitBootstrap := strings.TrimSpace(os.Getenv("TENGEN_BOOTSTRAP_CONFIG_DIR")); explicitBootstrap != "" {
-			configuredStoreRoot = resolveStoreRootFromBootstrapDir(explicitBootstrap)
-		} else if userConfigDir, cfgErr := os.UserConfigDir(); cfgErr == nil {
-			configuredStoreRoot = resolveStoreRootFromBootstrapDir(filepath.Join(userConfigDir, bootstrapDirName))
-		}
-	}
-	return resolveLaunchTarget(installRoot, localRoot, configuredStoreRoot)
+	return env
 }
 
 func main() {
 	launcherPath, err := os.Executable()
-	if err != nil {
-		return
+	if err != nil || !strings.EqualFold(filepath.Base(launcherPath), executableName) {
+		os.Exit(1)
 	}
 	target := launchTarget(filepath.Dir(launcherPath))
 	if target == "" {
-		return
+		os.Exit(1)
 	}
-	_ = startDetached(target, os.Args[1:])
+	// Chromium 可能在 JS 引导之前处理这些选项。
+	for _, arg := range os.Args[1:] {
+		key, _, _ := strings.Cut(strings.ToLower(strings.TrimLeft(arg, "-/")), "=")
+		if key == "user-data-dir" || key == "disk-cache-dir" || key == "profile-directory" {
+			os.Exit(1)
+		}
+	}
+	command := exec.Command(target, os.Args[1:]...)
+	command.Dir = filepath.Dir(target)
+	command.Env = launchEnvironment(os.Environ())
+	// Launcher is built with -H=windowsgui. SW_HIDE would also hide the first Electron window.
+	if err := command.Start(); err != nil {
+		os.Exit(1)
+	}
+	if err := command.Process.Release(); err != nil {
+		os.Exit(1)
+	}
 }

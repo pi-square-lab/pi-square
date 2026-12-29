@@ -11,7 +11,7 @@ import {
 
 declare global {
 	interface Window {
-		__tengenOcr: OcrBridge;
+		__piSquareOcr: OcrBridge;
 	}
 }
 
@@ -179,7 +179,7 @@ async function recognizeCanvas(
 
 async function runImagePipeline(payload: OcrImageStartPayload): Promise<void> {
 	const { sessionId, images } = payload;
-	const bridge = window.__tengenOcr;
+	const bridge = window.__piSquareOcr;
 	try {
 		const pages: OcrPageResult[] = [];
 		for (let index = 0; index < images.length; index += 1) {
@@ -244,7 +244,7 @@ function canvasToPngBytes(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
 
 async function runPdfPipeline(payload: OcrPdfStartPayload): Promise<void> {
 	const { sessionId, pdfBytes, pages, dpi, preferTextLayer, textLayerMinChars, renderScanned } = payload;
-	const bridge = window.__tengenOcr;
+	const bridge = window.__piSquareOcr;
 	try {
 		log(`loading PDF (${pdfBytes.byteLength} bytes)`);
 		// pdfjs takes ownership of the buffer when transfer is true; we cannot
@@ -358,9 +358,9 @@ function main(): void {
 		log("missing sessionId");
 		return;
 	}
-	const bridge = window.__tengenOcr;
+	const bridge = window.__piSquareOcr;
 	if (!bridge) {
-		log("__tengenOcr bridge not exposed by preload");
+		log("__piSquareOcr bridge not exposed by preload");
 		return;
 	}
 	bridge.onStart((payload) => {

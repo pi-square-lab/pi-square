@@ -1,7 +1,7 @@
 import { AsyncResource } from "node:async_hooks";
 import * as readline from "node:readline";
 import type { Readable, Writable } from "node:stream";
-import type { RpcFrameTransport } from "@tengen/coding-agent/rpc";
+import type { RpcFrameTransport } from "@pi-square/coding-agent/rpc";
 
 export class NodeRpcJsonlTransport implements RpcFrameTransport {
 	private reader: readline.Interface | undefined;

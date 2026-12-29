@@ -225,17 +225,17 @@ describe("自定义 shell", () => {
 });
 
 describe("createTerminalEnvironment", () => {
-	it("剔除 Tengen 内部变量与 askpass 注入", () => {
+	it("剔除 pi-square 内部变量与 askpass 注入", () => {
 		const env = createTerminalEnvironment({
 			PATH: "/usr/bin",
-			TENGEN_CONFIG_DIR: "/tmp/.tengen",
+			PI_SQUARE_CONFIG_DIR: "/tmp/.pi-square",
 			ELECTRON_RUN_AS_NODE: "1",
 			NODE_OPTIONS: "--import tsx",
 			SSH_ASKPASS: "/tmp/askpass",
 		});
 
 		expect(env.PATH).toBe("/usr/bin");
-		expect(env.TENGEN_CONFIG_DIR).toBeUndefined();
+		expect(env.PI_SQUARE_CONFIG_DIR).toBeUndefined();
 		expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
 		expect(env.NODE_OPTIONS).toBeUndefined();
 		expect(env.SSH_ASKPASS).toBeUndefined();

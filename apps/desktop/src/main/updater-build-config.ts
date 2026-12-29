@@ -1,29 +1,18 @@
 export type UpdaterMode = "in-app" | "external" | "development" | "manual";
 
+/** QA 不信任包内 feed、环境变量或 E2E 覆盖，不能用它们授予安装权限。 */
 export function resolveUpdaterMode({
 	isPackaged,
-	platform,
-	macSigningMode,
-	isUpdaterActive,
-	hasUpdateSource = true,
 }: {
 	isPackaged: boolean;
-	platform: NodeJS.Platform;
-	macSigningMode: string | undefined;
-	isUpdaterActive: () => boolean;
+	platform?: NodeJS.Platform;
+	macSigningMode?: string;
+	isUpdaterActive?: () => boolean;
 	hasUpdateSource?: boolean;
 }): UpdaterMode {
-	if (!isPackaged) return "development";
-	if (platform === "darwin" && macSigningMode === "adhoc") return "manual";
-	return isUpdaterActive() && hasUpdateSource ? "in-app" : "external";
+	return isPackaged ? "external" : "development";
 }
 
-function releasePageSegment(value: string | undefined, fallback: string): string {
-	const segment = value?.trim();
-	return segment && /^[A-Za-z0-9_.-]+$/.test(segment) && segment !== "." && segment !== ".." ? segment : fallback;
-}
-
-/** The browser destination is independent from the installer's feed provider. */
-export function resolveReleasePageUrl(owner?: string, repo?: string): string {
-	return `https://github.com/${releasePageSegment(owner, "tengen-agent")}/${releasePageSegment(repo, "tengen")}/releases`;
+export function resolveReleasePageUrl(_owner?: string, _repo?: string): undefined {
+	return undefined;
 }

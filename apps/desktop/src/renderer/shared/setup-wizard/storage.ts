@@ -1,10 +1,10 @@
 /** First-run setup wizard completion — show once, skip/finish both write this. */
-export const SETUP_WIZARD_STORAGE_KEY = "tengen-setup-wizard-completed";
+export const SETUP_WIZARD_STORAGE_KEY = "pi-square-setup-wizard-completed";
 
-export const SETUP_WIZARD_COMPLETED_EVENT = "tengen-setup-wizard-completed";
+export const SETUP_WIZARD_COMPLETED_EVENT = "pi-square-setup-wizard-completed";
 
 /** Re-open the setup wizard from Settings (does not clear the completed flag). */
-export const SETUP_WIZARD_OPEN_EVENT = "tengen-setup-wizard-open";
+export const SETUP_WIZARD_OPEN_EVENT = "pi-square-setup-wizard-open";
 
 /**
  * Signals that the user already used the app before this wizard shipped.
@@ -12,9 +12,9 @@ export const SETUP_WIZARD_OPEN_EVENT = "tengen-setup-wizard-open";
  * Keys must only appear after real prior usage (not set on brand-new first launch).
  */
 const PRIOR_USAGE_STORAGE_KEYS = [
-	"tengen.tour.sidebar.completed",
-	"tengen.tour.capabilities.completed",
-	"tengen-last-active-session",
+	"pi-square.tour.sidebar.completed",
+	"pi-square.tour.capabilities.completed",
+	"pi-square-last-active-session",
 ] as const;
 
 function hasPriorAppUsage(): boolean {

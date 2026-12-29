@@ -1,7 +1,7 @@
 import type {
 	CodingAgentPlanReviewRequest,
 	CodingAgentPlanReviewResult,
-} from "@tengen/coding-agent/function-extensions";
+} from "@pi-square/coding-agent/function-extensions";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlanReviewPanelLabels } from "../components/plan-review-panel/types";
@@ -21,7 +21,7 @@ export function usePlanReviewPanelModel(pending: CodingAgentPlanReviewRequest): 
 	const { t } = useTranslation("chat");
 	const respond = useCallback(
 		(result: CodingAgentPlanReviewResult) => {
-			void window.tengen.session.respondToPlanReview(pending.requestId, result).catch((error: unknown) => {
+			void window.piSquare.session.respondToPlanReview(pending.requestId, result).catch((error: unknown) => {
 				console.error("[PlanReviewPanel] failed to send the review decision:", error);
 			});
 		},

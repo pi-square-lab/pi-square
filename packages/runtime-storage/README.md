@@ -1,8 +1,8 @@
-# @tengen/runtime-storage
+# @pi-square/runtime-storage
 
 Platform-neutral conversation storage contracts, errors, and persisted record schemas.
 
-The package deliberately contains no filesystem, process, database, Electron, or browser I/O. Platform runtimes implement these contracts. The shared Node implementation is published by `@tengen/runtime-node` and selected by `@tengen/runtime-desktop` or other Node hosts.
+The package deliberately contains no filesystem, process, database, Electron, or browser I/O. Platform runtimes implement these contracts. The shared Node implementation is published by `@pi-square/runtime-node` and selected by `@pi-square/runtime-desktop` or other Node hosts.
 
 ## Main Exports
 

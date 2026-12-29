@@ -1,4 +1,4 @@
-import type { AssistantMessage, AssistantMessageEventStream } from "@tengen/ai";
+import type { AssistantMessage, AssistantMessageEventStream } from "@pi-square/ai";
 
 /**
  * A summary stream may stay quiet this long before it counts as stuck. Slow output is fine: only

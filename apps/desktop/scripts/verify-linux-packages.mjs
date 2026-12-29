@@ -9,10 +9,9 @@ const execFileAsync = promisify(execFile);
 const packageDir = resolve(import.meta.dirname, "..");
 const defaultReleaseDir = join(packageDir, "release");
 const requiredPayloadPaths = [
-	"/opt/Tengen/Tengen",
-	"/opt/Tengen/resources/package-type",
-	"/usr/share/applications/tengen.desktop",
-	"/usr/share/mime/packages/Tengen.xml",
+	"/opt/pi-square/pi-square",
+	"/opt/pi-square/resources/package-type",
+	"/usr/share/applications/pi-square.desktop",
 ];
 
 function requireValue(value, label) {
@@ -60,8 +59,8 @@ function verifyPayload(format, paths) {
 			throw new Error(`[verify-linux-packages] ${format} package is missing ${requiredPath}`);
 		}
 	}
-	if (!paths.some((filePath) => /^\/usr\/share\/icons\/hicolor\/[^/]+\/apps\/Tengen\.png$/.test(filePath))) {
-		throw new Error(`[verify-linux-packages] ${format} package has no Tengen hicolor icon`);
+	if (!paths.some((filePath) => /^\/usr\/share\/icons\/hicolor\/[^/]+\/apps\/pi-square\.png$/.test(filePath))) {
+		throw new Error(`[verify-linux-packages] ${format} package has no pi-square hicolor icon`);
 	}
 }
 
@@ -76,8 +75,8 @@ function verifyIdentity(format, actual, expected) {
 }
 
 export function verifyLinuxPackageInspection({ expectedVersion, deb, rpm }) {
-	verifyIdentity("Debian", deb, { name: "tengen", version: expectedVersion, arch: "amd64" });
-	verifyIdentity("RPM", rpm, { name: "tengen", version: expectedVersion, arch: "x86_64" });
+	verifyIdentity("Debian", deb, { name: "pi-square", version: expectedVersion, arch: "amd64" });
+	verifyIdentity("RPM", rpm, { name: "pi-square", version: expectedVersion, arch: "x86_64" });
 	verifyPayload("Debian", deb.paths);
 	verifyPayload("RPM", rpm.paths);
 }

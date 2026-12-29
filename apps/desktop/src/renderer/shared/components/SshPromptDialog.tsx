@@ -1,6 +1,6 @@
 import type { SshPromptRequestEvent } from "@/shared/ssh-prompt-ipc";
 import { Button } from "@shared/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tengen-agent/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pi-square-lab/ui/dialog";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,10 +8,10 @@ import { useTranslation } from "react-i18next";
 export function SshPromptDialog(): JSX.Element | null {
 	const [requests, setRequests] = useState<readonly SshPromptRequestEvent[]>([]);
 	useEffect(() => {
-		const offRequest = window.tengen.ssh.onPromptRequest((event) => {
+		const offRequest = window.piSquare.ssh.onPromptRequest((event) => {
 			setRequests((current) => [...current, event]);
 		});
-		const offCancel = window.tengen.ssh.onPromptCancelled((id) => {
+		const offCancel = window.piSquare.ssh.onPromptCancelled((id) => {
 			setRequests((current) => current.filter((request) => request.id !== id));
 		});
 		return () => {
@@ -37,7 +37,7 @@ function SshPromptForm({ request, dismiss }: { request: SshPromptRequestEvent; d
 	const operation = request.gitOperation ? t(`gitSsh.operations.${request.gitOperation}`) : undefined;
 	const respond = (ok: boolean): void => {
 		if (ok && !isConfirm && value.length === 0) return;
-		window.tengen.ssh.respondToPrompt({
+		window.piSquare.ssh.respondToPrompt({
 			id: request.id,
 			ok,
 			...(ok && !isConfirm ? { value } : {}),

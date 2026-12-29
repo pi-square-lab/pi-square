@@ -204,7 +204,7 @@ export function readSpaces(value: unknown): SpaceState {
 
 const storage = createJSONStorage<unknown>();
 export const spacesAtom = atomWithStorage<SpaceState>(
-	"tengen.desktop-spaces.v1",
+	"pi-square.desktop-spaces.v1",
 	INITIAL_SPACES,
 	{
 		getItem: (key, initial) => readSpaces(storage.getItem(key, initial)),

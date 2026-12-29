@@ -52,7 +52,7 @@ const REPORT: UsageReport = {
 };
 
 function mockReport(getUsageReport: () => Promise<UsageReport>): void {
-	(window as unknown as { tengen: unknown }).tengen = { appMonitor: { getUsageReport } };
+	(window as unknown as { piSquare: unknown }).piSquare = { appMonitor: { getUsageReport } };
 }
 
 function renderPage() {

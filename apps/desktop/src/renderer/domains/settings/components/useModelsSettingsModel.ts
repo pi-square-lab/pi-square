@@ -1,3 +1,4 @@
+import { type AnthropicThinkingProtocol, isAnthropicMessagesApi } from "@pi-square/ai/protocol";
 import type {
 	FetchedProviderModel,
 	ImageGenerationProtocol,
@@ -7,7 +8,6 @@ import type {
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
 import { localModelsConfigAtom, modelCatalog } from "@shared/store/model-catalog";
 import { showToast } from "@shared/store/toast-atoms";
-import { type AnthropicThinkingProtocol, isAnthropicMessagesApi } from "@tengen/ai/protocol";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -183,7 +183,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 	const [diagnostics, setDiagnostics] = useState<ModelsDiagnosticsSnapshot | null>(null);
 
 	const refreshDiagnostics = useCallback(async () => {
-		const getDiagnostics = window.tengen?.models?.getDiagnostics;
+		const getDiagnostics = window.piSquare?.models?.getDiagnostics;
 		if (!getDiagnostics) return;
 		try {
 			setDiagnostics(await getDiagnostics());
@@ -195,7 +195,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 	useEffect(() => {
 		void modelCatalog.revalidate();
 		void refreshDiagnostics();
-		const unsubscribe = window.tengen?.models?.onChanged?.(() => {
+		const unsubscribe = window.piSquare?.models?.onChanged?.(() => {
 			void refreshDiagnostics();
 		});
 		return () => {
@@ -207,7 +207,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 		async (newConfig: ModelsConfigData) => {
 			setSaving(true);
 			try {
-				await window.tengen.models.set(newConfig);
+				await window.piSquare.models.set(newConfig);
 				// 刚写过盘，必须绕开 TTL 重新读回主进程规范化后的结果。
 				await modelCatalog.revalidate({ force: true });
 				await refreshDiagnostics();
@@ -380,7 +380,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 	const handleCopyProviderApiKey = useCallback(
 		async (name: string): Promise<void> => {
 			try {
-				const copied = await window.tengen.models.copyApiKey(name);
+				const copied = await window.piSquare.models.copyApiKey(name);
 				showToast({
 					variant: copied ? "success" : "error",
 					message: t(copied ? "apiKeyCopied" : "apiKeyCopyFailed"),
@@ -514,7 +514,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 			// 新会话优先读本地记住的选择；设了默认就一并同步，否则改完不生效。
 			if (next) {
 				try {
-					localStorage.setItem("tengen-selected-model", next);
+					localStorage.setItem("pi-square-selected-model", next);
 				} catch {
 					// ignore persistence errors (private mode / quota)
 				}
@@ -545,7 +545,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 		const patch = (next: Partial<FetchedModelsState>): void =>
 			setFetchedModels((prev) => (prev?.provider === providerName ? { ...prev, ...next } : prev));
 		try {
-			const result = await window.tengen.models.fetchProviderModels(providerName);
+			const result = await window.piSquare.models.fetchProviderModels(providerName);
 			patch({ status: result.error ? "error" : "ready", models: result.models, error: result.error });
 		} catch (err) {
 			patch({ status: "error", models: [], error: err instanceof Error ? err.message : String(err) });
@@ -587,7 +587,7 @@ export function useModelsSettingsModel(): ModelsSettingsModel {
 			patchTest({ status: "testing" });
 			try {
 				// 复用既有的「测试连通」语义：只判 baseUrl 可达，不发真实推理请求。
-				const result = await window.tengen.models.probe({ provider, model: modelId });
+				const result = await window.piSquare.models.probe({ provider, model: modelId });
 				patchTest({ status: result.ok ? "ok" : "fail", message: result.ok ? result.message : result.error });
 			} catch (err) {
 				patchTest({ status: "fail", message: err instanceof Error ? err.message : String(err) });

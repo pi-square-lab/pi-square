@@ -23,9 +23,9 @@ if (typeof process !== "undefined" && (process.versions?.node || process.version
 	});
 }
 
-const CLIENT_ID = typeof process !== "undefined" ? (process.env.TENGEN_GOOGLE_GEMINI_CLI_OAUTH_CLIENT_ID ?? "") : "";
+const CLIENT_ID = typeof process !== "undefined" ? (process.env.PI_SQUARE_GOOGLE_GEMINI_CLI_OAUTH_CLIENT_ID ?? "") : "";
 const CLIENT_SECRET =
-	typeof process !== "undefined" ? (process.env.TENGEN_GOOGLE_GEMINI_CLI_OAUTH_CLIENT_SECRET ?? "") : "";
+	typeof process !== "undefined" ? (process.env.PI_SQUARE_GOOGLE_GEMINI_CLI_OAUTH_CLIENT_SECRET ?? "") : "";
 const REDIRECT_URI = "http://localhost:8085/oauth2callback";
 const SCOPES = [
 	"https://www.googleapis.com/auth/cloud-platform",

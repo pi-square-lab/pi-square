@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { useMcpToolsModel } from "../../hooks/useMcpToolsModel";
 import type { AbilitiesModel, McpAbility } from "../../types";

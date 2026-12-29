@@ -11,7 +11,7 @@ vi.mock("./editor/inputEditorHandle", async () => ({
 	focusInputEditor,
 }));
 
-Object.defineProperty(window, "tengen", {
+Object.defineProperty(window, "piSquare", {
 	configurable: true,
 	value: {
 		config: {

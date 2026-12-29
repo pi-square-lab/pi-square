@@ -1,4 +1,4 @@
-import type { PluginDefinition } from "@tengen-agent/plugin-sdk";
+import type { PluginDefinition } from "@pi-square-lab/plugin-sdk";
 
 interface PluginModule {
 	default?: PluginDefinition;

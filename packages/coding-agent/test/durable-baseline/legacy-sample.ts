@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { Api, AssistantMessage, Model } from "@tengen/ai";
-import { createAssistantMessageEventStream } from "@tengen/ai";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { FileConversationRuntimeSessionFileHistoryReader } from "@tengen/runtime-node/conversation";
+import type { Api, AssistantMessage, Model } from "@pi-square/ai";
+import { createAssistantMessageEventStream } from "@pi-square/ai";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { FileConversationRuntimeSessionFileHistoryReader } from "@pi-square/runtime-node/conversation";
 import { createCodingAgentRuntimeHostSessionConfig } from "../../src/composition/runtime-host-session-config.js";
 import { createCodingAgentRuntimeComposition } from "../fixtures/conversation-persistence.js";
 

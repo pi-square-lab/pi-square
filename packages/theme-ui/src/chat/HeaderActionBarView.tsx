@@ -16,10 +16,10 @@ import {
 	Popover,
 	PopoverContent,
 	PopoverTrigger,
-} from "@tengen-agent/ui";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { SessionTopItem, SessionTopMenuItems, type SessionTopMenuItem } from "@tengen-agent/ui/session-top-item";
-import { cn } from "@tengen-agent/ui/utils";
+} from "@pi-square-lab/ui";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { SessionTopItem, SessionTopMenuItems, type SessionTopMenuItem } from "@pi-square-lab/ui/session-top-item";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useHeaderCrowded } from "../app-shell/header-crowding";
 import { useClaimPageHeaderTrailing } from "../app-shell/page-header-trailing";
 import { partitionHeaderActionsForNarrow } from "./header-action-narrow";

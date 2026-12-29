@@ -171,19 +171,19 @@ function classify(abs, text, deferrals) {
 		return { status: "non_goal", rel, lines };
 	}
 	// Host design-system chrome (Dialog/Button implementations) — not business views.
-	// Migration target is @tengen-agent/ui when primitives land, not theme-ui business domains.
+	// Migration target is @pi-square-lab/ui when primitives land, not theme-ui business domains.
 	if (/\/shared\/components\/ui\//.test(rel)) {
 		return {
 			status: "permanent_desktop",
 			rel,
 			lines,
-			reason: "host design-system primitive implementation (chrome); leave until @tengen-agent/ui",
+			reason: "host design-system primitive implementation (chrome); leave until @pi-square-lab/ui",
 		};
 	}
 
-	const hasTheme = /@tengen\/theme-ui/.test(text);
+	const hasTheme = /@pi-square\/theme-ui/.test(text);
 	const hasAtom = /useAtom|from ["']jotai|store\/atoms/.test(text);
-	const hasIpc = /window\.tengen/.test(text);
+	const hasIpc = /window\.pi-square/.test(text);
 	const hasRouter = /@tanstack\/react-router|useNavigate|useParams|useMatches\b/.test(text);
 	const hasI18n = /react-i18next|useTranslation/.test(text);
 	const hasHostUi = hasValueHostUi(text);
@@ -211,7 +211,7 @@ function classify(abs, text, deferrals) {
 	}
 
 	const isThinReexport =
-		hasTheme && lines <= 45 && !dataHeavy && (/^export \{/.test(text.trim()) || /from ["']@tengen\/theme-ui/.test(text));
+		hasTheme && lines <= 45 && !dataHeavy && (/^export \{/.test(text.trim()) || /from ["']@pi-square\/theme-ui/.test(text));
 	const isAdapter =
 		hasTheme &&
 		lines <= 70 &&
@@ -339,7 +339,7 @@ for (const [p, d] of Object.entries(deferrals)) {
 	if (d.kind === "permanent_desktop") {
 		const dataHeavy =
 			/useAtom|from ["']jotai|store\/atoms/.test(text) ||
-			/window\.tengen/.test(text) ||
+			/window\.pi-square/.test(text) ||
 			/@tanstack\/react-router|useNavigate|useParams|useMatches\b/.test(text);
 		const jsx = hasJsx(text);
 		const lines = text.split("\n").length;

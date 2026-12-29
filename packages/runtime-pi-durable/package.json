@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/runtime-pi-durable",
+	"name": "@pi-square/runtime-pi-durable",
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
@@ -18,8 +18,8 @@
 		"@earendil-works/pi-ai": "1.10.0",
 		"@earendil-works/pi-durable": "1.10.0",
 		"@earendil-works/pi-schema": "1.10.0",
-		"@tengen/ai": "workspace:*",
-		"@tengen/runtime-core": "workspace:*"
+		"@pi-square/ai": "workspace:*",
+		"@pi-square/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

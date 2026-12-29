@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useState } from "react";
 import type { ContentAsset } from "../project/types";
 import { ContentAssetThumbnail } from "./ContentAssetThumbnail";

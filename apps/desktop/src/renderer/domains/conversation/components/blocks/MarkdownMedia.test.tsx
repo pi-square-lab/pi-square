@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown";
-import { MarkdownPreviewView } from "@tengen-agent/theme-ui/activity";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown";
+import { MarkdownPreviewView } from "@pi-square-lab/theme-ui/activity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownHostFixture } from "./markdown-host.fixture";
 

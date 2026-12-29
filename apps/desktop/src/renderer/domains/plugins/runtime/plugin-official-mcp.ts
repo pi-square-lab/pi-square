@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialMcpApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["mcp"] {
-	const mcp = window.tengen.plugins.internalCapabilities.mcp;
+	const mcp = window.piSquare.plugins.internalCapabilities.mcp;
 	return {
 		list: async (target) => {
 			assertOfficial();

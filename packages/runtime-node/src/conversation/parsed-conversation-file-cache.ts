@@ -1,13 +1,13 @@
 import type { Stats } from "node:fs";
 import { appendFile, readFile, stat } from "node:fs/promises";
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
 import {
 	type ConversationDocumentOperationRecord,
 	type ConversationEventRecord,
 	isConversationDocumentOperationRecord,
 	type NormalizedReadConversationEventRecord,
 	readConversationEventRecord,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 import {
 	documentFromFile,
 	extendDocumentWithRecords,

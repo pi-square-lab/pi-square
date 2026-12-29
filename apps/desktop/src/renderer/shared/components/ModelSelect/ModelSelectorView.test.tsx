@@ -8,7 +8,7 @@ import {
 	type ModelSelectorOptionView,
 	type ModelSelectorProviderGroup,
 	ModelSelectorView,
-} from "@tengen-agent/theme-ui/chat/ModelSelectorView";
+} from "@pi-square-lab/theme-ui/chat/ModelSelectorView";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const labels: ModelSelectorLabels = {

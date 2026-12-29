@@ -1,10 +1,10 @@
 import type { IpcRenderer } from "electron";
 import type { DesktopApi } from "../api.js";
 
-const RECORD_EVENT_CHANNEL = "tengen:app-monitor:record-event";
-const GET_ACHIEVEMENT_USAGE_CHANNEL = "tengen:app-monitor:get-achievement-usage";
-const GET_PROMPT_REF_USAGE_CHANNEL = "tengen:app-monitor:get-prompt-ref-usage";
-const GET_USAGE_REPORT_CHANNEL = "tengen:app-monitor:get-usage-report";
+const RECORD_EVENT_CHANNEL = "pi-square:app-monitor:record-event";
+const GET_ACHIEVEMENT_USAGE_CHANNEL = "pi-square:app-monitor:get-achievement-usage";
+const GET_PROMPT_REF_USAGE_CHANNEL = "pi-square:app-monitor:get-prompt-ref-usage";
+const GET_USAGE_REPORT_CHANNEL = "pi-square:app-monitor:get-usage-report";
 
 export function createAppMonitorApi(ipc: IpcRenderer): Pick<DesktopApi, "appMonitor"> {
 	return {

@@ -1,4 +1,4 @@
-import type { ProjectInfo, RuntimeSessionCatalog, SessionHistoryInfo } from "@tengen/runtime-core";
+import type { ProjectInfo, RuntimeSessionCatalog, SessionHistoryInfo } from "@pi-square/runtime-core";
 import type { CodingAgentSessionEntry } from "../contracts/session-entry.js";
 import { parseCodingAgentLegacySessionDocument } from "./document.js";
 import { isLegacySessionHeader } from "./header-reader.js";

@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import type { RuntimeHost, SessionHistoryInfo } from "@tengen/runtime-core";
+import type { RuntimeHost, SessionHistoryInfo } from "@pi-square/runtime-core";
+import { normalizeProjectCwd } from "@pi-square/ssh-transport";
 import type {
 	DesktopSessionSearchMatch,
 	DesktopSessionSearchRequest,
@@ -13,8 +14,17 @@ import type { SessionSearchSource } from "./session-search-service.js";
 import { extractSearchMessages, matchSearchMessage, normalizeSearchText } from "./session-search-text.js";
 
 type SearchRuntime = RuntimeHost &
-	Partial<Pick<DesktopRuntimeHost, "listManagedSearchSessions" | "managedHistorySignal" | "readManagedHistory">>;
-type Access = Pick<DesktopConversationService, "resolveSearchAccess" | "onTeamClaim">;
+	Partial<
+		Pick<
+			DesktopRuntimeHost,
+			| "listManagedSearchSessions"
+			| "managedHistorySignal"
+			| "readManagedHistory"
+			| "batchRecords"
+			| "knowledgeRecords"
+		>
+	>;
+type Access = Pick<DesktopConversationService, "resolveSearchAccess" | "onTeamClaim" | "readOnlyRecordsFor">;
 
 /** 受管正文不经过文件 Worker、mtime 缓存或恢复入口，只保留当前检查的一条历史。 */
 export async function searchManagedSessions(
@@ -26,18 +36,34 @@ export async function searchManagedSessions(
 	emit: (result: DesktopSessionSearchResult) => void,
 	canEnter: (row: SessionHistoryInfo) => boolean = () => true,
 ) {
-	if (!runtime.listManagedSearchSessions || (request.sourceKind && request.sourceKind !== "project")) return 0;
+	const project = request.projectCwd && normalizeProjectCwd(request.projectCwd, resolve);
 	const query = normalizeSearchText(request.query);
 	const active = new Set(request.activePaths?.filter((path) => !path.toLowerCase().endsWith(".jsonl")));
 	if (!query && !active.size) return 0;
 	let skipped = 0;
 	for (const source of sources) {
-		if (source.kind !== "project" || (request.projectCwd && resolve(source.cwd) !== resolve(request.projectCwd)))
-			continue;
+		if (source.kind !== "project" && source.kind !== "batch") continue;
+		if (request.sourceKind && source.kind !== request.sourceKind) continue;
+		if (project && normalizeProjectCwd(source.cwd, resolve) !== project) continue;
 		signal.throwIfAborted();
+		const batch = source.kind === "batch";
+		const records = batch
+			? runtime.batchRecords
+			: runtime.knowledgeRecords?.cwd === source.cwd
+				? runtime.knowledgeRecords
+				: undefined;
+		if (batch && records?.root !== source.cwd) continue;
+		if (records?.signal.aborted) continue;
 		let rows: readonly SessionHistoryInfo[];
 		try {
-			rows = await runtime.listManagedSearchSessions(source.cwd);
+			if (records) {
+				const listed = await records.list();
+				if (records.signal.aborted) continue;
+				rows = listed.filter((row) => row.bound === true && row.path === row.familyPath && row.id === row.familyId);
+			} else {
+				if (!runtime.listManagedSearchSessions) continue;
+				rows = await runtime.listManagedSearchSessions(source.cwd);
+			}
 		} catch (error) {
 			if (signal.aborted) throw error;
 			skipped++;
@@ -50,7 +76,7 @@ export async function searchManagedSessions(
 			if (
 				!id ||
 				!agentId ||
-				cwd !== source.cwd ||
+				(!batch && cwd !== source.cwd) ||
 				path.toLowerCase().endsWith(".jsonl") ||
 				(!query && !active.has(path)) ||
 				(request.modifiedFrom !== undefined && !(modifiedAt >= request.modifiedFrom)) ||
@@ -62,21 +88,22 @@ export async function searchManagedSessions(
 				claimed = true;
 			});
 			try {
-				const lease = runtime.managedHistorySignal?.(id);
+				if (records && !records.owns(path)) continue;
+				const lease = records ? records.signal : runtime.managedHistorySignal?.(id);
 				if (!lease) continue;
 				const retired = () => signal.aborted || claimed || lease.aborted;
+				const current = () => !retired() && conversations.readOnlyRecordsFor(path) === records;
 				if (retired()) continue;
-				const check = () => conversations.resolveSearchAccess(cwd, path, id, agentId);
+				const check = () => conversations.resolveSearchAccess(cwd, path, id, agentId, records);
 				let access = await check();
-				if (retired() || !access?.readHistory) continue;
+				if (!access?.readHistory || !current()) continue;
 				const title = name?.trim() ?? "";
 				let match: DesktopSessionSearchMatch | undefined;
 				if (!query || normalizeSearchText(title).includes(query)) {
 					match = { field: "title", snippet: query ? createSearchSnippet(title, query) : title };
 				} else {
-					// 文件命中可能在查权期间填满全局窗口；按当前时间顺序重新判断。
 					if (!canEnter(row)) break;
-					const history = await runtime.readManagedHistory?.(path);
+					const history = records ? await records.read(path, id, false) : await runtime.readManagedHistory?.(path);
 					if (!history || retired()) continue;
 					for (let i = 0; i < history.length && !retired(); i += 64) {
 						match = matchSearchMessage(extractSearchMessages(history.slice(i, i + 64)), query);
@@ -86,7 +113,7 @@ export async function searchManagedSessions(
 					if (!match || retired()) continue;
 					access = await check();
 				}
-				if (!access?.readHistory || retired()) continue;
+				if (!access?.readHistory || !current()) continue;
 				// 不把内部族路径、修订和最后一条消息附加给搜索结果。
 				emit({
 					session: {
@@ -100,8 +127,8 @@ export async function searchManagedSessions(
 						firstMessage: row.firstMessage.slice(0, 200),
 						access,
 					},
-					sourceKind: "project",
-					sourceCwd: cwd,
+					sourceKind: source.kind,
+					sourceCwd: source.cwd,
 					sourceName: source.name,
 					match,
 				});
@@ -113,5 +140,7 @@ export async function searchManagedSessions(
 			}
 		}
 	}
+	// 即便在最后一项的异步读取中取消，也不向上层返回正常完成。
+	signal.throwIfAborted();
 	return skipped;
 }

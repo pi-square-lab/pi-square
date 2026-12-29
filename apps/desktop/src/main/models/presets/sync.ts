@@ -31,7 +31,7 @@ export interface PresetProviderInfo {
 	api: string;
 	baseUrl: string;
 	icon: string;
-	/** 由外部程序接入并管理(如 Magpie),Tengen 里只展示,不能启用。 */
+	/** 由外部程序接入并管理(如 Magpie),pi-square 里只展示,不能启用。 */
 	managedBy?: "magpie";
 	/** 公共目录里该家的模型(免 key 可见)。填 key 后由账号实际可用的 /models 结果取代。 */
 	catalogModels: ModelDefinition[];
@@ -121,7 +121,7 @@ async function refreshCatalogInBackground(): Promise<void> {
 	const catalog = await ensureCatalog();
 	if (!catalog || catalog === before) return;
 	for (const win of BrowserWindow.getAllWindows()) {
-		if (!win.isDestroyed()) win.webContents.send("tengen:models:presets-updated");
+		if (!win.isDestroyed()) win.webContents.send("pi-square:models:presets-updated");
 	}
 }
 

@@ -1,11 +1,11 @@
-import type { PromptRequest, RuntimePromptAdapter } from "@tengen/runtime-core";
+import type { PromptRequest, RuntimePromptAdapter } from "@pi-square/runtime-core";
 import type {
 	RuntimeInputRequestPreparationContext,
 	RuntimeInputRequestPreparationResult,
 	RuntimeInputRequestPreparer,
 	RuntimeSnapshotAcquireContext,
 	SessionInputRequest,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	DefaultCodingAgentPromptRequestRuntime,
 	type DefaultCodingAgentPromptRequestRuntimeOptions,

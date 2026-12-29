@@ -2,10 +2,10 @@ import type { ConversationParticipantViewModel, ConversationUserMessageViewModel
 import { toTokenPath } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/atoms";
-import { Message } from "@tengen-agent/theme-ui/chat/MessageView";
-import { MessageLayout } from "@tengen-agent/theme-ui/chat/MessageLayoutView";
-import { MessageVisual } from "@tengen-agent/theme-ui/chat/MessageVisualView";
-import { SettingsAssistBadgeView, UserMessage as UserMessagePrimitive } from "@tengen-agent/theme-ui/chat/UserMessageView";
+import { Message } from "@pi-square-lab/theme-ui/chat/MessageView";
+import { MessageLayout } from "@pi-square-lab/theme-ui/chat/MessageLayoutView";
+import { MessageVisual } from "@pi-square-lab/theme-ui/chat/MessageVisualView";
+import { SettingsAssistBadgeView, UserMessage as UserMessagePrimitive } from "@pi-square-lab/theme-ui/chat/UserMessageView";
 import { useSetAtom } from "jotai";
 import { createContext, memo, useContext, useMemo, useState } from "react";
 import type { MouseEventHandler, ReactNode } from "react";

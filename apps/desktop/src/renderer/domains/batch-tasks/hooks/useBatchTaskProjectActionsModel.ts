@@ -1,5 +1,5 @@
+import type { BatchTaskProjectActionsLabels } from "@pi-square-lab/theme-ui/batch-tasks";
 import type { BatchProject } from "@shared/store/atoms";
-import type { BatchTaskProjectActionsLabels } from "@tengen-agent/theme-ui/batch-tasks";
 import { useBatchTaskListLabels } from "./useBatchTaskListLabels";
 
 export interface BatchTaskProjectActionsModel {

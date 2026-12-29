@@ -1,9 +1,9 @@
-import { RuntimeAgentRuntime, type RuntimeAgentSessionDefinition } from "@tengen/runtime-core";
+import { RuntimeAgentRuntime, type RuntimeAgentSessionDefinition } from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	PassthroughContextStrategy,
 	type RuntimeCapabilityDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	createCodingAgentRuntimeDefinition,

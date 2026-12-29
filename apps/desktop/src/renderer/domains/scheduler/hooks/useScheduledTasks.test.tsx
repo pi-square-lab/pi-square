@@ -32,7 +32,7 @@ describe("useScheduledTasks", () => {
 				return unsubscribe;
 			}),
 		};
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { scheduler } as unknown as DesktopApi,
 		});

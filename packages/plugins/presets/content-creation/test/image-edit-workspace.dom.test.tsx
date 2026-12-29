@@ -5,11 +5,11 @@ import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageEditWorkspace } from "../src/image-edit/ImageEditWorkspace";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Button: ({ children, ...props }: ComponentProps<"button">) => <button {...props}>{children}</button>,
 }));
 

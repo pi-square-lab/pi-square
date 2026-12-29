@@ -1,4 +1,4 @@
-import type { ImageContent } from "@tengen/ai";
+import type { ImageContent } from "@pi-square/ai";
 
 /** 图片文字识别结果；`text` 可为空串，表示识别成功但没有文字。 */
 export type ImageTextRecognition =

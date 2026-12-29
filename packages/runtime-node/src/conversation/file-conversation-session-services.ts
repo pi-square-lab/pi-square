@@ -7,13 +7,13 @@ import type {
 	RuntimeSessionCatalog,
 	RuntimeSessionFileHistoryReader,
 	SessionHistoryInfo,
-} from "@tengen/runtime-core";
-import { type ConversationDocument, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core";
+import { type ConversationDocument, projectConversationDocumentHistory } from "@pi-square/runtime-core/conversation";
 import {
 	type ConversationOwnershipManager,
 	isConversationFileHeader,
 	type ReadConversationFileHeader,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 import {
 	documentFromFile,
 	encodeConversationSessionId,

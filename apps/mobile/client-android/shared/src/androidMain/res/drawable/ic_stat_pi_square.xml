@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 单色 π² 通知标记。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2,8H17V11H14V17Q14,19 16,19H17V22H16Q11,22 11,17V11H8V16Q8,20 5,22L3,20Q5,18 5,16V11H2ZM15,4Q15,1 18.5,1Q22,1 22,4Q22,5.5 20,7L18,8.5H22V11H15V8.5L18.5,5.5Q19.5,4.8 19.5,4Q19.5,3.3 18.5,3.3Q17.5,3.3 17.5,4.5H15Z" />
+</vector>

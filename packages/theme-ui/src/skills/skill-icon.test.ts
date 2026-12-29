@@ -10,13 +10,13 @@ describe("isImageSkillIcon", () => {
 		expect(isImageSkillIcon("data:image/png;base64,abc")).toBe(true);
 	});
 
-	test("接受开源市场的 tengen-file 本地图标 URL", () => {
+	test("接受开源市场的 pi-square-file 本地图标 URL", () => {
 		expect(
 			isImageSkillIcon(
-				"tengen-file://local/C:/Users/x/.tengen/open-marketplaces/src/snapshots/2026.07.1/abilities/skills/demo/icon.svg?v=2026.07.1",
+				"pi-square-file://local/C:/Users/x/.pi-square/open-marketplaces/src/snapshots/2026.07.1/abilities/skills/demo/icon.svg?v=2026.07.1",
 			),
 		).toBe(true);
-		expect(isImageSkillIcon("tengen-file://local/home/u/.tengen/icon.png")).toBe(true);
+		expect(isImageSkillIcon("pi-square-file://local/home/u/.pi-square/icon.png")).toBe(true);
 	});
 
 	test("拒绝 Solar 预设、空串与未识别值", () => {

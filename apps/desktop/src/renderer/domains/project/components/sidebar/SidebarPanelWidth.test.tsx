@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import { SidebarPanel } from "@tengen-agent/theme-ui/sidebar";
+import { SidebarPanel } from "@pi-square-lab/theme-ui/sidebar";
 import { describe, expect, it } from "vitest";
 
 /**

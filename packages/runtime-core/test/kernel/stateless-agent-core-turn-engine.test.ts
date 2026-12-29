@@ -9,7 +9,7 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	type UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
 	AgentCoreTurnEngine,

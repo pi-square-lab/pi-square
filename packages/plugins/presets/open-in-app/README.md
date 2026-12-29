@@ -1,6 +1,6 @@
 # 从外部应用打开（open-in-app）
 
-随 Tengen Desktop 发布的系统插件，也是声明式 `registerHeaderAction`（`useAction` hook）的官方示例。
+随 pi-square Desktop 发布的系统插件，也是声明式 `registerHeaderAction`（`useAction` hook）的官方示例。
 
 会话页顶栏的统一按钮组里多一格（用户可以把它收纳或拖到别的位置），点开是下拉菜单，把当前项目目录交给：
 
@@ -15,7 +15,7 @@
 权限：`ui.slot.header-action`、`agent.command.run`（只声明了 `open` 一个命令，用户可在插件设置里关掉），要求 Plugin API `^2.9.0`。
 
 ```bash
-pnpm run build   # 生成 dist/ 与 release/open-in-app-<version>.tengenpkg
+pnpm run build   # 生成 dist/ 与 release/open-in-app-<version>.pisquarepkg
 pnpm run test
 pnpm run check
 ```

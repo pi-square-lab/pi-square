@@ -1,6 +1,6 @@
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { createConversationUserMessage } from "@shared/conversation";
 import { type InputSegment, segmentsToText } from "@shared/lib/input-tokens";
-import type { HistoryEntry } from "@tengen/runtime-core";
 import { describe, expect, it } from "vitest";
 import { browserCaptureSchema } from "../../../../../shared/browser-capture";
 import { fullHistoryToChat } from "../../services/chat-service";

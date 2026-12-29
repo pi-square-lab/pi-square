@@ -9,7 +9,7 @@ import {
 	EventStream,
 	type Message,
 	type Model,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CompactionSettings } from "../../src/compaction/index.js";
 import type { CodingAgentRuntimeModelSource } from "../../src/public-api/host-services.js";

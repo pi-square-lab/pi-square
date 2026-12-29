@@ -89,17 +89,17 @@ func awaitExit(t *testing.T, c *client, id string, timeout time.Duration) ptyExi
 }
 
 func TestPtyEchoesCommandOutput(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	cwd := t.TempDir()
 	id := openPty(t, c, cwd)
 
-	writePty(t, c, id, "printf 'tengen-pty-ok\\n'\n")
+	writePty(t, c, id, "printf 'pi-square-pty-ok\\n'\n")
 
-	awaitOutput(t, c, id, "tengen-pty-ok", 20*time.Second)
+	awaitOutput(t, c, id, "pi-square-pty-ok", 20*time.Second)
 }
 
 func TestPtyRunsInRequestedDirectory(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	cwd := t.TempDir()
 	id := openPty(t, c, cwd)
 
@@ -115,7 +115,7 @@ func lastSegment(path string) string {
 }
 
 func TestPtyResizePropagatesWindowSize(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	id := openPty(t, c, t.TempDir())
 	// 先确认 shell 已经能应答，再改尺寸，避免 stty 跑在 shell 起来之前。
 	writePty(t, c, id, "printf 'ready\\n'\n")
@@ -129,7 +129,7 @@ func TestPtyResizePropagatesWindowSize(t *testing.T) {
 }
 
 func TestPtyOpenRejectsMissingDirectoryInsteadOfFallingBackHome(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 
 	response := c.call("pty.open", map[string]any{"cwd": "/definitely/not/here", "cols": 80, "rows": 24}, nil)
 
@@ -142,7 +142,7 @@ func TestPtyOpenRejectsMissingDirectoryInsteadOfFallingBackHome(t *testing.T) {
 }
 
 func TestPtyCloseEndsTheSessionAndReportsExit(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	id := openPty(t, c, t.TempDir())
 	writePty(t, c, id, "printf 'ready\\n'\n")
 	awaitOutput(t, c, id, "ready", 20*time.Second)
@@ -160,7 +160,7 @@ func TestPtyCloseEndsTheSessionAndReportsExit(t *testing.T) {
 }
 
 func TestPtyExitIsReportedWhenTheShellExitsOnItsOwn(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	id := openPty(t, c, t.TempDir())
 
 	writePty(t, c, id, "exit 3\n")
@@ -172,7 +172,7 @@ func TestPtyExitIsReportedWhenTheShellExitsOnItsOwn(t *testing.T) {
 }
 
 func TestPtyWriteRejectsUnknownSessionAndBadPayload(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	id := openPty(t, c, t.TempDir())
 
 	unknown := c.call("pty.write", map[string]any{"id": "pty-nope", "dataB64": encode("x")}, nil)
@@ -192,7 +192,7 @@ func TestPtyWriteRejectsUnknownSessionAndBadPayload(t *testing.T) {
 // 不是 helper 的问题。这里模拟的是真实客户端——一直在收通知——同时要求普通请求
 // 仍能及时返回，而不是排在刷屏输出后面。
 func TestPtyFloodKeepsOtherRequestsResponsive(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	id := openPty(t, c, t.TempDir())
 
 	// 真实客户端会一直收通知；不读的话连 hello 的回复也挤不出管道。
@@ -201,7 +201,7 @@ func TestPtyFloodKeepsOtherRequestsResponsive(t *testing.T) {
 		}
 	}()
 
-	writePty(t, c, id, "yes tengen-flood\n")
+	writePty(t, c, id, "yes pi-square-flood\n")
 
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {

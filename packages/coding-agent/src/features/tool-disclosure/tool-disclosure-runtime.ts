@@ -2,9 +2,9 @@ import type {
 	ConversationDocument,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolDescriptor } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolDescriptor } from "@pi-square/runtime-mcp";
 import type { CodingAgentToolDisclosurePort } from "../../runtime-contracts/tool-disclosure.js";
 import type { CodingAgentToolActivation } from "../../runtime-contracts/tool-runtime.js";
 import { isAlwaysLoaded } from "../../tool-policy/disclosure/always-loaded-tools.js";

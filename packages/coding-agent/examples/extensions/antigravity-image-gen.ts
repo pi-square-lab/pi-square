@@ -11,8 +11,8 @@
  *
  * Save modes (tool param, env var, or config file):
  *   save=none     - Don't save to disk (default)
- *   save=project  - Save to <repo>/.tengen/generated-images/
- *   save=global   - Save to ~/.tengen/agent/generated-images/
+ *   save=project  - Save to <repo>/.pi-square/generated-images/
+ *   save=global   - Save to ~/.pi-square/agent/generated-images/
  *   save=custom   - Save to saveDir param or PI_IMAGE_SAVE_DIR
  *
  * Environment variables:
@@ -20,8 +20,8 @@
  *   PI_IMAGE_SAVE_DIR   - Directory for custom save mode
  *
  * Config files (project overrides global):
- *   ~/.tengen/agent/extensions/antigravity-image-gen.json
- *   <repo>/.tengen/extensions/antigravity-image-gen.json
+ *   ~/.pi-square/agent/extensions/antigravity-image-gen.json
+ *   <repo>/.pi-square/extensions/antigravity-image-gen.json
  *   Example: { "save": "global" }
  */
 
@@ -30,9 +30,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { StringEnum } from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 import { type Static, Type } from "@sinclair/typebox";
-import { StringEnum } from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
 
 const PROVIDER = "google-antigravity";
 
@@ -182,8 +182,10 @@ function readConfigFile(path: string): ExtensionConfig {
 }
 
 function loadConfig(cwd: string): ExtensionConfig {
-	const globalConfig = readConfigFile(join(homedir(), ".tengen", "agent", "extensions", "antigravity-image-gen.json"));
-	const projectConfig = readConfigFile(join(cwd, ".tengen", "extensions", "antigravity-image-gen.json"));
+	const globalConfig = readConfigFile(
+		join(homedir(), ".pi-square", "agent", "extensions", "antigravity-image-gen.json"),
+	);
+	const projectConfig = readConfigFile(join(cwd, ".pi-square", "extensions", "antigravity-image-gen.json"));
 	return { ...globalConfig, ...projectConfig };
 }
 
@@ -198,11 +200,11 @@ function resolveSaveConfig(params: ToolParams, cwd: string): SaveConfig {
 	}
 
 	if (mode === "project") {
-		return { mode, outputDir: join(cwd, ".tengen", "generated-images") };
+		return { mode, outputDir: join(cwd, ".pi-square", "generated-images") };
 	}
 
 	if (mode === "global") {
-		return { mode, outputDir: join(homedir(), ".tengen", "agent", "generated-images") };
+		return { mode, outputDir: join(homedir(), ".pi-square", "agent", "generated-images") };
 	}
 
 	if (mode === "custom") {

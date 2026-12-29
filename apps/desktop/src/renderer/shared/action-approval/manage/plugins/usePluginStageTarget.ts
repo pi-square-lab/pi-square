@@ -28,7 +28,7 @@ export function usePluginStageTarget(id: string | undefined): PluginStageTarget 
 	useEffect(() => {
 		if (!id) return;
 		let cancelled = false;
-		void window.tengen.plugins
+		void window.piSquare.plugins
 			.list()
 			.then((items) => {
 				if (!cancelled) setPlugin(items.find((item) => item.id === id) ?? null);

@@ -1,5 +1,5 @@
-import { defaultEndpointVersionSegment } from "@tengen/ai/protocol";
-import { Switch } from "@tengen-agent/ui";
+import { defaultEndpointVersionSegment } from "@pi-square/ai/protocol";
+import { Switch } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { endpointRequestPreview } from "./model-api-options";
 

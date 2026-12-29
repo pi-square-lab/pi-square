@@ -15,7 +15,7 @@ import {
 	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
 	selectConversationDocumentModelMessages,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import {
 	type AppendResult,
 	type ContinueConversationInput,
@@ -28,8 +28,8 @@ import {
 	FailInterruptedTurnRecoveryPolicy,
 	type StoredConversation,
 	type StoredSessionEvent,
-} from "@tengen/runtime-core/kernel";
-import { CONVERSATION_STORAGE_ERROR_CODES, ConversationStorageError } from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-core/kernel";
+import { CONVERSATION_STORAGE_ERROR_CODES, ConversationStorageError } from "@pi-square/runtime-storage/conversation";
 
 /**
  * 进程内 Conversation 仓储。

@@ -1,24 +1,16 @@
-import type {
-	CodingAgentHost,
-	CreateCodingAgentHostOptions,
-	CreateCodingAgentSessionOptions,
-	CreateCodingAgentSessionResult,
-} from "../public-api/sdk/index.js";
+import type { CreateCodingAgentSessionResult } from "../public-api/sdk/index.js";
 
 export interface CodingAgentHostSessionLifecycle {
 	readonly onClosed: () => void;
 }
 
-export type CodingAgentHostSessionFactory = (
-	options: CreateCodingAgentSessionOptions,
+type SessionFactory<Options> = (
+	options: Options,
 	lifecycle: CodingAgentHostSessionLifecycle,
 ) => Promise<CreateCodingAgentSessionResult>;
 
-export function createCodingAgentHostFromSessionFactory(
-	options: CreateCodingAgentHostOptions,
-	createSession: CodingAgentHostSessionFactory,
-): CodingAgentHost {
-	return new CodingAgentProductSessionOwner(options, createSession);
+export function createCodingAgentHostFromSessionFactory<Options>(createSession: SessionFactory<Options>) {
+	return new CodingAgentProductSessionOwner(createSession);
 }
 
 /**
@@ -27,28 +19,22 @@ export function createCodingAgentHostFromSessionFactory(
  * 每个成员 Session 可以拥有不同 cwd、Tool/MCP/Extension Source、存储与模型资源，因而内部是隔离的
  * Coding Agent Composition + RuntimeHost。真正承载多个平级主 Agent 的进程级根始终是 runtime-core RuntimeHost。
  */
-class CodingAgentProductSessionOwner implements CodingAgentHost {
+class CodingAgentProductSessionOwner<Options> {
 	private readonly sessions = new Set<CreateCodingAgentSessionResult["session"]>();
 	private readonly pendingCreations = new Set<Promise<CreateCodingAgentSessionResult>>();
 	private closePromise: Promise<void> | undefined;
 	private acceptingSessions = true;
 
-	constructor(
-		private readonly options: CreateCodingAgentHostOptions,
-		private readonly sessionFactory: CodingAgentHostSessionFactory,
-	) {}
+	constructor(private readonly sessionFactory: SessionFactory<Options>) {}
 
-	async createSession(options: CreateCodingAgentSessionOptions = {}): Promise<CreateCodingAgentSessionResult> {
+	async createSession(options: Options): Promise<CreateCodingAgentSessionResult> {
 		if (!this.acceptingSessions) throw new Error("CodingAgentHost is closing or closed");
 		let trackedSession: CreateCodingAgentSessionResult["session"] | undefined;
-		const operation = this.sessionFactory(
-			{ ...this.options.sessionDefaults, ...options },
-			{
-				onClosed: () => {
-					if (trackedSession) this.sessions.delete(trackedSession);
-				},
+		const operation = this.sessionFactory(options, {
+			onClosed: () => {
+				if (trackedSession) this.sessions.delete(trackedSession);
 			},
-		).then((result) => {
+		}).then((result) => {
 			trackedSession = result.session;
 			this.sessions.add(result.session);
 			return result;

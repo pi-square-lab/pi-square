@@ -1,7 +1,7 @@
-import type { PluginAiApi, PluginPermissionApi } from "@tengen-agent/plugin-sdk";
+import type { PluginAiApi, PluginPermissionApi } from "@pi-square-lab/plugin-sdk";
 
 export function createPluginAiApi(permissions: PluginPermissionApi, capabilitySessionId: string): PluginAiApi {
-	const ai = window.tengen.plugins.internalCapabilities.ai;
+	const ai = window.piSquare.plugins.internalCapabilities.ai;
 	return {
 		listModels: () => {
 			permissions.require("ai.models.list");

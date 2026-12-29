@@ -11,11 +11,11 @@ import {
 describe("IM domain capabilities", () => {
 	it("uses one stable id per IM operation", () => {
 		expect(Object.values(DOMAIN_IM_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}im.status.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}im.log.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}im.enabled.set`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}im.restart`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}im.agent-model.set`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}im.status.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}im.log.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}im.enabled.set`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}im.restart`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}im.agent-model.set`,
 		]);
 	});
 

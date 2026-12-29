@@ -21,9 +21,9 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 	Tooltip,
-} from "@tengen-agent/ui";
-import { SessionTopMenuItems } from "@tengen-agent/ui/session-top-item";
-import { cn } from "@tengen-agent/ui/utils";
+} from "@pi-square-lab/ui";
+import { SessionTopMenuItems } from "@pi-square-lab/ui/session-top-item";
+import { cn } from "@pi-square-lab/ui/utils";
 import { composerActionRowWidth, fitComposerActions } from "./composer-action-fit";
 import type { HeaderActionBarItem } from "./HeaderActionBarView";
 import { headerActionToneBadgeClass } from "./HeaderActionBarView";

@@ -5,7 +5,7 @@ import type {
 	PluginOfficialApi,
 	PluginStorageApi,
 	PluginUiApi,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type { GitTabProbe } from "./tab-visibility";
 
 /**
@@ -41,7 +41,7 @@ interface GitRuntime {
 	gitTabProbeListeners: Set<() => void>;
 }
 
-const KEY = "__tengenGitPluginRuntime__";
+const KEY = "__piSquareGitPluginRuntime__";
 
 function runtime(): GitRuntime {
 	const g = globalThis as Record<string, unknown>;

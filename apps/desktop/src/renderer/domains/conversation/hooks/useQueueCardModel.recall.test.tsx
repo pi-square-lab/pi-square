@@ -22,7 +22,7 @@ import {
 } from "@shared/store/atoms";
 import { applyQueueSnapshotAtom, messageQueueBySessionAtom } from "@shared/store/message-queue-atoms";
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import type { RuntimeRecalledQueuedMessage } from "@tengen/runtime-core";
+import type { RuntimeRecalledQueuedMessage } from "@pi-square/runtime-core";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -36,7 +36,7 @@ vi.mock("@shared/store/model-catalog", () => ({ modelCatalog: { revalidate: vi.f
 initI18n();
 void i18n.changeLanguage("zh");
 
-function stubTengenSession(overrides: Partial<Record<string, unknown>> = {}) {
+function stubPiSquareSession(overrides: Partial<Record<string, unknown>> = {}) {
 	const session = {
 		removeQueuedMessage: vi.fn(async () => true),
 		recallQueuedMessage: vi.fn(async (): Promise<RuntimeRecalledQueuedMessage | null> => null),
@@ -44,7 +44,7 @@ function stubTengenSession(overrides: Partial<Record<string, unknown>> = {}) {
 		resumeQueue: vi.fn(async () => undefined),
 		...overrides,
 	};
-	(window as unknown as { tengen?: { session: Record<string, unknown> } }).tengen = { session };
+	(window as unknown as { piSquare?: { session: Record<string, unknown> } }).piSquare = { session };
 	return session;
 }
 
@@ -145,7 +145,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		store.set(reasoningByModelAtom, { "test/new": "low", "test/old": "low" });
 		store.set(applyQueueSnapshotAtom, "session-1", { paused: true, entries: [{ id: "q", behavior: "followUp", displayText: "queued" }] });
 		let finish!: (message: RuntimeRecalledQueuedMessage) => void;
-		stubTengenSession({ recallQueuedMessage: () => new Promise<RuntimeRecalledQueuedMessage>((resolve) => { finish = resolve; }) });
+		stubPiSquareSession({ recallQueuedMessage: () => new Promise<RuntimeRecalledQueuedMessage>((resolve) => { finish = resolve; }) });
 		const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
 		const { result } = renderHook(() => useModelSelectorModel(), { wrapper });
 		render(<QueueCard runtimeId="session-1" onSendNow={vi.fn()} />, { wrapper });
@@ -200,7 +200,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			store,
 		);
 		const recalledCalls: Array<[string, string]> = [];
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: async (sessionId: string, itemId: string) => {
 				recalledCalls.push([sessionId, itemId]);
 				return {
@@ -259,7 +259,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			dispatchConversationFeed({ type: "feed.bound", runtimeId }, store);
 			dispatchConversationFeed({ type: "user.queued", runtimeId, message: createConversationUserMessage({ id: "original", text, attachments }) }, store);
 		}
-		stubTengenSession({ recallQueuedMessage: async () => ({ id: "q", text, messageId: "original", attachments }) });
+		stubPiSquareSession({ recallQueuedMessage: async () => ({ id: "q", text, messageId: "original", attachments }) });
 		render(<Provider store={store}><QueueCard runtimeId={runtimeId} onSendNow={vi.fn()} /></Provider>);
 		fireEvent.click(screen.getByRole("button", { name: "撤回修改" }));
 		await waitFor(() => expect(store.get(focusInputRequestAtom)).toBe(1));
@@ -279,7 +279,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 				],
 			]),
 		);
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: vi.fn(async () => ({
 				id: "q-restored",
 				text: ATTACHMENT_ONLY_PROMPT_TEXT,
@@ -321,7 +321,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			new Map([["session-1", [{ id: "q-1", behavior: "followUp", kind: "message", displayText: "排队旧消息" }]]]),
 		);
 		const recalledCalls: Array<[string, string]> = [];
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: async (sessionId: string, itemId: string) => {
 				recalledCalls.push([sessionId, itemId]);
 				return { id: itemId, text: "排队旧消息" };
@@ -358,7 +358,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			messageQueueBySessionAtom,
 			new Map([["session-1", [{ id: "q-gone", behavior: "followUp", kind: "message", displayText: "已消费" }]]]),
 		);
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: vi.fn(async () => null),
 		});
 
@@ -378,7 +378,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 
 		// 切换会话后不污染新会话输入框，但把撤回内容（含无路径 token 的内联附图）保存到原会话草稿桶。
 		let resolveRecall: ((value: RuntimeRecalledQueuedMessage | null) => void) | undefined;
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: vi.fn(
 				() =>
 					new Promise<RuntimeRecalledQueuedMessage | null>((resolve) => {
@@ -430,7 +430,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			["a", [{ id: "q", behavior: "followUp", kind: "message", displayText: "已排队" }]],
 		]));
 		let finish!: (message: RuntimeRecalledQueuedMessage) => void;
-		stubTengenSession({ recallQueuedMessage: () => new Promise<RuntimeRecalledQueuedMessage>((resolve) => { finish = resolve; }) });
+		stubPiSquareSession({ recallQueuedMessage: () => new Promise<RuntimeRecalledQueuedMessage>((resolve) => { finish = resolve; }) });
 		render(<Provider store={store}><QueueCard runtimeId="a" onSendNow={vi.fn()} /></Provider>);
 		fireEvent.click(screen.getByRole("button", { name: "撤回修改" }));
 		store.set(sessionInputDraftMapAtom, { [key]: { text: "切走前的新输入", appshot: null } });
@@ -455,7 +455,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			new Map([["session-1", [{ id: "q-new-page", behavior: "followUp", kind: "message", displayText: "原会话消息" }]]]),
 		);
 		let resolveRecall: ((value: RuntimeRecalledQueuedMessage | null) => void) | undefined;
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: () =>
 				new Promise<RuntimeRecalledQueuedMessage | null>((resolve) => {
 					resolveRecall = resolve;
@@ -490,7 +490,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		);
 		let resolveRecall: ((value: RuntimeRecalledQueuedMessage | null) => void) | undefined;
 		const removedIds: string[] = [];
-		stubTengenSession({
+		stubPiSquareSession({
 			removeQueuedMessage: async (_sessionId: string, itemId: string) => {
 				removedIds.push(itemId);
 				return true;
@@ -574,7 +574,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 			new Map([["session-1", [{ id: "q-confirm", behavior: "followUp", kind: "message", displayText: "确认覆盖消息" }]]]),
 		);
 		let resolveRecall: ((value: RuntimeRecalledQueuedMessage | null) => void) | undefined;
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: () =>
 				new Promise<RuntimeRecalledQueuedMessage | null>((resolve) => {
 					resolveRecall = resolve;
@@ -647,7 +647,7 @@ describe("QueueCard 立即发送与撤回修改用户流程", () => {
 		);
 		const requestedIds: string[] = [];
 		let resolveFirst: ((value: RuntimeRecalledQueuedMessage | null) => void) | undefined;
-		stubTengenSession({
+		stubPiSquareSession({
 			recallQueuedMessage: (_sessionId: string, itemId: string) => {
 				requestedIds.push(itemId);
 				return new Promise<RuntimeRecalledQueuedMessage | null>((resolve) => {

@@ -1,25 +1,20 @@
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model } from "@tengen/ai";
-import type { CodingAgentSandboxAuthorizationDecision } from "@tengen/coding-agent/function-extensions";
-import { CODING_AGENT_PERMISSION_MODE_SET } from "@tengen/coding-agent/session-extensions";
+import type { CodingAgentSandboxAuthorizationDecision } from "@pi-square/coding-agent/function-extensions";
+import { CODING_AGENT_PERMISSION_MODE_SET } from "@pi-square/coding-agent/session-extensions";
 import {
-	createDesktopHistoricalSessionFormat,
-	createDesktopHistoricalSessionPathResolver,
-	DesktopRuntimeBackendPool,
-} from "@tengen/runtime-desktop";
-import { FileConversationRepository, resolveConversationFilePath } from "@tengen/runtime-node/conversation";
-import { createDurableProcesses, createMixedSessionDirectory, operationDigest } from "@tengen/runtime-node/durable";
-import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
+	createDurableProcesses,
+	createDurableSessionDirectory,
+	operationDigest,
+} from "@pi-square/runtime-node/durable";
 import type { WebContents } from "electron";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { bindSandboxAuthorizationPage } from "../conversations/sandbox-authorization-page.js";
-import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import {
 	createSessionSubscriptions,
 	readDesktopPlanState,
@@ -27,43 +22,8 @@ import {
 } from "../conversations/session-hydration.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import { collectDurableControlSummary } from "./durable-control-summary.js";
-
-function kernel() {
-	const model: Model<Api> = {
-		id: "recorded",
-		provider: "test",
-		api: "openai-responses",
-		name: "Recorded",
-		baseUrl: "https://example.invalid",
-		input: ["text"],
-		reasoning: false,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-		maxTokens: 1024,
-		contextWindow: 32000,
-	};
-	return new DesktopRuntimeBackendPool({
-		compositionDefaults: {
-			activation: { mode: "explicit", toolNames: [] },
-			initialModel: model,
-			modelRegistry: {
-				refresh() {},
-				getAvailable: () => [model],
-				find: () => model,
-				getApiKey: async () => "test",
-				setServerToken() {},
-				loadRemoteModels: async () => undefined,
-			},
-			resolveSystemPromptOptions: () => ({ customPrompt: "Test", scenario: "conversation" }),
-			streamFn() {
-				const stream = createAssistantMessageEventStream();
-				const message = createAssistantMessage({ api: model.api, provider: model.provider, model: model.id });
-				message.content = [{ type: "text", text: "old route" }];
-				stream.push({ type: "done", reason: "stop", message });
-				return stream;
-			},
-		},
-	});
-}
+import { managedDirectoryReader } from "./managed-directory-reader.js";
+import { entries } from "./managed-model.fixture.js";
 
 function page() {
 	const contents = Object.assign(new EventEmitter(), {
@@ -110,14 +70,11 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 	};
 	let processes!: ReturnType<typeof createDurableProcesses>;
 	const runtime = new DesktopRuntimeHost({
-		createSessionBackend: kernel,
-		resolveSessionPath: createDesktopHistoricalSessionPathResolver(
-			createDesktopHistoricalSessionFormat().sessionCatalog,
-		),
-		sessionAccessResolver: {
-			async resolve(path) {
-				if (path.endsWith(".jsonl")) return { readHistory: true, resume: true, rename: true, delete: true };
-			},
+		createSessionBackend() {
+			throw new Error("Kernel must not be constructed");
+		},
+		resolveSessionPath: async () => {
+			throw new Error("Legacy path must not be inspected");
 		},
 		getDefaultExecutionMode: () => {
 			change?.("mode", () => {
@@ -127,11 +84,21 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 		},
 		decoratePromptRequest: async (_id, input) => input,
 		durable: {
+			historySignal: () => new AbortController().signal,
 			cwd,
 			directory,
 			// 只撤销 Desktop 主控的认领，保持独立 Host 物理能力未变，验证旧页面无法依赖下游兜底。
 			resolveScope: (id) => (revoked ? undefined : resolveScope(id)),
-			createDirectory: createMixedSessionDirectory,
+			createDirectory: createDurableSessionDirectory,
+			async prepareDirectory(create) {
+				const reader = managedDirectoryReader(entries, new AbortController().signal);
+				const ready = await reader.read<boolean>({ kind: "prepare", create }, () => ({
+					directory,
+					binding: { cwd, agentId: scope.agentId, revision: scope.revision },
+					families: [scope.family],
+				}));
+				expect(ready).toBe(true);
+			},
 			connect(interactions) {
 				processes = createDurableProcesses({ host: entry, worker: entry, scope, resolveScope, interactions });
 				return processes;
@@ -192,124 +159,25 @@ async function setup(change?: (phase: "mode" | "reservation", revoke: () => void
 	};
 }
 
-it("混合目录不完整时保留原生及旧版 JSONL 读取，完整时沿用原导入权限", async () => {
-	const { runtime, cwd, directory, damage } = await setup();
-	const native = new FileConversationRepository({ rootDir: directory });
-	await native.create({ sessionId: "native", createdAt: 1, cwd });
-	const path = native.resolveConversationPath("native");
-	await native.close();
-	const legacy = join(directory, "legacy.jsonl");
-	await writeFile(
-		legacy,
-		JSON.stringify({ type: "session", version: 3, id: "legacy", timestamp: "2026-01-01T00:00:00.000Z", cwd }),
-	);
-	for (const target of [path, legacy])
-		expect(await runtime.resolveSessionAccess(target)).toEqual({
-			readHistory: true,
-			resume: true,
-			rename: true,
-			delete: true,
-		});
-	damage();
-	for (const target of [path, legacy])
-		expect(await runtime.resolveSessionAccess(target)).toEqual({
-			readHistory: true,
-			resume: false,
-			rename: false,
-			delete: false,
-		});
-});
-
-it.each(["source", "target"])("受管历史拒绝目录别名绕过预留：%s", async (alias) => {
-	const { runtime, cwd, directory, reserved } = await setup();
-	const link = join(cwd, "alias");
-	await symlink(directory, link, "junction");
-	const sessionPath = join(alias === "source" ? link : cwd, "old.jsonl");
-	const source = JSON.stringify({ type: "session", version: 3, id: "old", timestamp: new Date(1).toISOString(), cwd });
-	await writeFile(sessionPath, source);
-	const host = createNodeLegacySessionHost({ defaultCwd: cwd, sessionsDirectory: directory });
-	reserved.add(
-		`legacy-import-${host.digest([await host.canonicalize(sessionPath), await host.readBytes(sessionPath)])}`,
-	);
-	const files = await readdir(directory);
-	await expect(
-		runtime.createSession({
-			cwd,
-			sessionPath,
-			sessionDir: alias === "target" ? link : undefined,
-			agentDir: join(cwd, "agent"),
-		}),
-	).rejects.toThrow("Invalid Desktop session directory");
-	expect(await readdir(directory)).toEqual(files);
-	expect(await readFile(sessionPath, "utf8")).toBe(source);
-});
-
-it("旧记录的恢复目标也要核对预留，释放后可复用、续问并按原格式分叉", async () => {
-	const { runtime, directory, cwd, config, reserved, processes } = await setup();
-	vi.stubEnv("TENGEN_HOME", cwd);
-	onTestFinished(() => {
-		vi.unstubAllEnvs();
-	});
-	const sessionPath = join(directory, "history.jsonl");
-	const timestamp = new Date(1).toISOString();
-	const source = [
-		{ type: "session", version: 3, id: "legacy", timestamp, cwd: "$TENGEN_HOME" },
-		{
-			type: "message",
-			id: "first",
-			parentId: null,
-			timestamp,
-			message: { role: "user", content: "previous", timestamp: 1 },
-		},
-	]
-		.map((item) => JSON.stringify(item))
-		.join("\n");
-	await writeFile(sessionPath, source);
-	const host = createNodeLegacySessionHost({ defaultCwd: cwd, sessionsDirectory: directory });
-	const primary = `legacy-import-${host.digest([await host.canonicalize(sessionPath), await host.readBytes(sessionPath)])}`;
-	const repo = new FileConversationRepository({ rootDir: directory });
-	await repo.create({ sessionId: primary, createdAt: 2, cwd });
-	await repo.close();
-	const finish = collectDurableControlSummary();
-	onTestFinished(() => {
-		finish();
-	});
-	const primaryPath = resolveConversationFilePath(directory, primary);
-	const before = await readFile(primaryPath, "utf8");
-	const recovery = `${primary}-recovery`;
-	const target = resolveConversationFilePath(directory, recovery);
-	const open = () => runtime.createConversation({ ...config, sessionPath, agentDir: join(cwd, "agent") });
-	reserved.add(recovery);
-	await expect(open()).rejects.toThrow("identity unavailable");
-	await expect(readFile(target)).rejects.toMatchObject({ code: "ENOENT" });
-	reserved.clear();
-	const old = await open();
-	expect(old.sessionPath).toBe(target);
-	await old.prompt("follow-up");
-	expect((await open()).sessionId).toBe(old.sessionId);
-	const { path } = await old.forkSession("first");
-	expect(path).toMatch(/\.conversation\.jsonl$/);
-	const [header, seed] = (await readFile(path, "utf8")).split("\n");
-	expect(JSON.parse(seed).sourceSessionPath).toBe(JSON.parse(header).parentSessionPath);
-	expect(JSON.parse(seed).sourceSessionPath).toMatch(/^\$TENGEN_HOME\/sessions\//);
-	const fork = await runtime.createConversation({ ...config, sessionPath: path, agentDir: join(cwd, "agent") });
-	expect(JSON.stringify(fork.readHistory())).toContain("previous");
-	expect(JSON.stringify(fork.readHistory())).not.toContain("follow-up");
-	expect(JSON.stringify(old.readHistory())).toContain("old route");
-	expect(finish()).toMatchObject({
-		kernelCreated: 0,
-		kernelResumed: 2,
-		legacyImported: 1,
-		legacyReused: 1,
-		legacyIncompatible: 0,
-		created: 0,
-		resumed: 0,
-	});
-	expect(await readFile(primaryPath, "utf8")).toBe(before);
-	expect(await readFile(sessionPath, "utf8")).toBe(source);
+it.each([".tengen", ".tengen2", "sessions"])("旧目录、同目录 JSONL 及其别名不可重开、列表或预览：%s", async (name) => {
+	const { runtime, cwd, config, directory, processes } = await setup();
+	const source = join(cwd, name);
+	await mkdir(source, { recursive: true });
+	const alias = join(cwd, "alias");
+	await symlink(source, alias, "junction");
+	for (const file of ["latest.jsonl", "native.conversation.jsonl"]) {
+		const path = join(source, file);
+		await writeFile(path, "not a session");
+		for (const target of [path, join(alias, file)]) {
+			await expect(runtime.resolveSessionAccess(target)).rejects.toThrow("Unowned");
+			await expect(runtime.readDesktopHistory(target)).rejects.toThrow("Unowned");
+			await expect(runtime.createSession({ ...config, sessionPath: target })).rejects.toThrow("Unowned");
+		}
+		expect(await readFile(path, "utf8")).toBe("not a session");
+	}
+	expect(await runtime.listSessions(cwd, directory)).toEqual([]);
 	expect(processes.current("worker")).toBeUndefined();
-}, 15000);
-
+});
 it("普通请求与同名受管重入不可换路或跳过 Agent 校验", async () => {
 	const { runtime, config, restore, processes } = await setup(undefined, true);
 	const untrusted = {
@@ -320,7 +188,7 @@ it("普通请求与同名受管重入不可换路或跳过 Agent 校验", async 
 	const first = runtime.createSession(untrusted);
 	restore();
 	await expect(runtime.createSession({ ...config, sessionId: "family" })).rejects.toThrow("pending");
-	await expect(first).rejects.toThrow("changed");
+	await expect(first).rejects.toThrow("Untrusted");
 	expect(processes.current("worker")).toBeUndefined();
 	await expect(runtime.createSession(untrusted)).rejects.toThrow("Unsupported Desktop session binding");
 	expect((await runtime.createSession({ ...config, sessionId: "family" })).sessionId).toBe("family");
@@ -388,15 +256,6 @@ it("目录只读时查看器先订阅再打开受管历史，原写者继续时�
 	const expected = session.readHistory();
 	expect(await runtime.readDesktopHistory(path)).toEqual(expected);
 	const errors: unknown[] = [];
-	const files = new SessionHistoryViewer(
-		(error) => errors.push(error),
-		() => {
-			throw new Error("Unexpected JSONL reader");
-		},
-		() => {
-			throw new Error("Unexpected file watcher");
-		},
-	);
 	const viewer = new DesktopSessionViewer(
 		runtime,
 		{
@@ -405,11 +264,7 @@ it("目录只读时查看器先订阅再打开受管历史，原写者继续时�
 					return runtime.resolveSessionAccess(path);
 			},
 			onTeamClaim: () => undefined,
-			async isUserSession() {
-				throw new Error("Unexpected JSONL access");
-			},
 		},
-		files,
 		(error) => errors.push(error),
 	);
 	await expect.soft(viewer.open(path)).resolves.toEqual({ history: expected });
@@ -423,17 +278,6 @@ it("目录只读时查看器先订阅再打开受管历史，原写者继续时�
 	expect(processes.activeFamilies()).toHaveLength(1);
 	expect(errors).toEqual([]);
 }, 30000);
-
-it("本地会话通过异步扩展入口开启和关闭计划模式", async () => {
-	const { runtime, cwd, config } = await setup();
-	const { sessionId } = await runtime.createConversation({ ...config, agentDir: join(cwd, "agent") });
-	for (const permissionMode of ["plan", "default"] as const) {
-		await expect(
-			runtime.invokeSessionExtension(sessionId, CODING_AGENT_PERMISSION_MODE_SET, { permissionMode }),
-		).resolves.toEqual({ permissionMode });
-		await expect(readDesktopPlanState(runtime, sessionId)).resolves.toEqual({ permissionMode });
-	}
-});
 
 it("受管会话无需本地扩展也可订阅、附着、读取状态、发送并重载历史", async () => {
 	const { runtime, config } = await setup();
@@ -476,20 +320,15 @@ it("受管会话无需本地扩展也可订阅、附着、读取状态、发送�
 	subscriptions.unsubscribe(again.subscriptionId);
 }, 30000);
 
-it("原 Kernel 与两个受管会话共享 Desktop；重载拒绝旧审批，新文档只批准原目标一次", async () => {
+it("两个受管会话共享 Desktop；未授权不转投 Kernel，重载拒绝旧审批，新文档只批准原目标一次", async () => {
 	const { runtime, cwd, directory, config, processes } = await setup();
 	const finish = collectDurableControlSummary();
 	onTestFinished(() => {
 		finish();
 	});
-	const old = await runtime.createConversation({
-		...config,
-		agentDir: join(cwd, "agent"),
-		executionMode: "full-access",
-	});
-	expect(old.sessionPath).toMatch(/\.conversation\.jsonl$/);
-	await old.prompt("kernel");
-	expect(JSON.stringify(old.readHistory())).toContain("old route");
+	await expect(
+		runtime.createConversation({ ...config, agentDir: join(cwd, "agent"), executionMode: "full-access" }),
+	).rejects.toThrow("Untrusted");
 	await expect(
 		runtime.createSession({ ...config, sessionId: "family", executionMode: "full-access" }),
 	).rejects.toThrow("Unsupported Durable execution mode");
@@ -497,7 +336,7 @@ it("原 Kernel 与两个受管会话共享 Desktop；重载拒绝旧审批，新
 	const first = await runtime.createConversation({ ...config, sessionId: "family" });
 	const worker = processes.current("worker")!.child.pid;
 	const second = await runtime.createConversation({ ...config, sessionId: "shared-0" });
-	expect(finish()).toMatchObject({ kernelCreated: 1, kernelResumed: 0, created: 2, resumed: 0 });
+	expect(finish()).toMatchObject({ kernelCreated: 0, kernelResumed: 0, created: 2, resumed: 0 });
 	expect(first.sessionPath).toMatch(/session\.sqlite$/);
 	expect(processes.current("worker")?.child.pid).toBe(worker);
 	await expect(

@@ -1,43 +1,50 @@
 import { lstatSync, mkdirSync } from "node:fs";
-import { join, win32 } from "node:path";
+import { join, resolve, win32 } from "node:path";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { App } from "electron";
-import { isDesktopCliInvocation } from "./cli-detection.js";
+import { APP_RUNTIME_NAME, DESKTOP_APP_ID } from "../../shared/app-identity.js";
+import { resolveCliUserDataDirName } from "./cli-detection.js";
 
-// 两端必须一致。不能仅凭用户环境变量或把正式程序改名就改变其系统集成行为。
+// 受管项目入口也核对双层 Windows 安装中实际运行的内层程序，不能仅改文件名。
 export function isWindowsCoexistBuild(packaged: boolean, platform: string, name: string, executable: string) {
 	if (!packaged || platform !== "win32") return false;
-	const testName = name.toLowerCase() === "tengen2";
-	const testExe = win32.basename(executable).toLowerCase() === "tengen2.exe";
-	if (testName !== testExe) throw new Error("Mismatched Windows test identity");
-	return testName;
+	if (name !== APP_RUNTIME_NAME || win32.basename(executable).toLowerCase() !== `${APP_RUNTIME_NAME}.exe`)
+		throw new Error("Mismatched Windows application identity");
+	return true;
 }
 
 export function configureWindowsCoexist(
-	app: Pick<App, "setPath" | "getPath" | "setAppUserModelId">,
+	app: Pick<App, "setPath" | "setAppUserModelId" | "name" | "isPackaged">,
 	env: NodeJS.ProcessEnv,
 	argv: readonly string[],
+	platform: NodeJS.Platform = process.platform,
+	executable = process.execPath,
 ) {
-	// 共存版不发布 CLI，也不允许经 OCR/PDF 子命令换回正式版临时 profile。
-	if (isDesktopCliInvocation(argv)) throw new Error("Desktop CLI unavailable in Windows coexist build");
-	const root = join(app.getPath("appData"), "tengen2");
-	const home = join(root, "home");
-	const profile = join(root, "profile");
-	const bootstrap = join(root, "bootstrap");
-	const local = join(root, "local");
-	for (const dir of [root, home, profile, bootstrap, local, join(home, "agent")]) {
-		mkdirSync(dir, { recursive: true });
-		if (!lstatSync(dir).isDirectory()) throw new Error("Unexpected Windows coexist directory link");
+	for (const key of Object.keys(env)) if (/^TENGEN2?_/i.test(key)) delete env[key];
+	isWindowsCoexistBuild(app.isPackaged, platform, app.name, executable);
+	if (app.isPackaged && app.name !== APP_RUNTIME_NAME) throw new Error("Mismatched packaged application identity");
+	app.name = APP_RUNTIME_NAME;
+	if (platform === "win32") app.setAppUserModelId(DESKTOP_APP_ID);
+
+	// 必须由 action-rpc 在空目录上首次登记或核实已有归属，不能提前创建 profile。
+	const home = getPiSquareHomePath({ env });
+	// 默认和指针启动不伪造显式覆盖。需要固定根的子进程由宿主分别传入。
+	const cliProfile = resolveCliUserDataDirName(argv);
+	const profile = join(home, cliProfile ?? "electron-user-data");
+	const configured = env.PI_SQUARE_DESKTOP_USER_DATA_DIR?.trim();
+	if (configured && resolve(configured) !== join(home, "electron-user-data"))
+		throw new Error("Untrusted desktop profile override");
+	for (const arg of argv) {
+		if (
+			/^(?:--?|\/)(?:user-data-dir|disk-cache-dir|profile-directory)(?:=|$)/i.test(arg) &&
+			arg !== `--user-data-dir=${profile}`
+		)
+			throw new Error("Untrusted Chromium profile override");
 	}
-	// 避免继承启动它的正式实例的 RPC、Agent、更新 E2E 及远程连接覆盖。
-	for (const key of Object.keys(env)) if (/^TENGEN_/i.test(key)) delete env[key];
-	// 空引导指针时，更新缓存和版本仓会使用 LOCALAPPDATA，不能把正式缓存登记为旧目录。
-	env.LOCALAPPDATA = local;
-	env.TENGEN_HOME = home;
-	env.TENGEN_CONFIG_DIR = ".tengen2";
-	env.TENGEN_BOOTSTRAP_CONFIG_DIR = bootstrap;
-	env.TENGEN_CODING_AGENT_DIR = join(home, "agent");
-	env.TENGEN_DESKTOP_USER_DATA_DIR = profile;
+	const current = lstatSync(profile, { throwIfNoEntry: false });
+	if (!current) mkdirSync(profile, { mode: 0o700, recursive: true });
+	if (!lstatSync(profile).isDirectory()) throw new Error("Unexpected desktop profile directory link");
 	app.setPath("userData", profile);
 	app.setPath("sessionData", profile);
-	app.setAppUserModelId("com.tengen2.desktop");
+	return { home, isCliMode: cliProfile !== null };
 }

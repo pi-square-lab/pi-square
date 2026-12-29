@@ -1,4 +1,4 @@
-import { getApiProviders, registerBuiltInApiProviders } from "@tengen/ai";
+import { getApiProviders, registerBuiltInApiProviders } from "@pi-square/ai";
 import { createInstance } from "i18next";
 import { expect, it } from "vitest";
 import settingsEn from "@/shared/i18n/locales/en/settings.json";
@@ -73,7 +73,7 @@ it("端点偏好只保留当前协议适用的字段，请求预览与运行时�
 	expect(endpointRequestPreview("anthropic-messages", "https://gw.example.com")).toBeUndefined();
 });
 
-it("offers the built-in @tengen/ai APIs plus dedicated image-only endpoint APIs", () => {
+it("offers the built-in @pi-square/ai APIs plus dedicated image-only endpoint APIs", () => {
 	registerBuiltInApiProviders();
 	const expected = [...getApiProviders().map((provider) => provider.api), ...IMAGE_ONLY_MODEL_APIS].sort();
 	expect(

@@ -1,4 +1,4 @@
-import { Type } from "@tengen/ai";
+import { Type } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { agentLoopContinue } from "../src/agent-loop.js";
 import type { AgentContext, AgentEvent, AgentLoopConfig, AgentTool } from "../src/types.js";

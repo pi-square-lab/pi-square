@@ -3,7 +3,7 @@ import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import type { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { McpBrowserOAuthSession } from "@tengen/runtime-mcp/auth";
+import type { McpBrowserOAuthSession } from "@pi-square/runtime-mcp/auth";
 import type { McpClientInfo } from "../protocol/index.js";
 import { createMcpSdkTransport, type McpHttpSdkTransportKind } from "../transports/http/sdk-session-adapter.js";
 

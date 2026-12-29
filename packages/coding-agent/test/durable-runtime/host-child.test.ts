@@ -1,7 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
-import { clearSessionGrants, listSessionGrants } from "@tengen/runtime-node/sandbox";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
+import { clearSessionGrants, listSessionGrants } from "@pi-square/runtime-node/sandbox";
 import { expect, it, onTestFinished } from "vitest";
 import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";

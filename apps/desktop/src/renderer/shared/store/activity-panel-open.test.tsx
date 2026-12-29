@@ -9,7 +9,7 @@ import { ACTIVITY_PANEL_OPEN_STORAGE_KEY, activityPanelOpenAtom } from "./activi
 
 /**
  * 模拟重启：展开态在模块加载时就从 localStorage 读回，所以重新导入一份模块、
- * 用全新的 store 读取，才等价于「重开 Tengen 后的第一帧」。
+ * 用全新的 store 读取，才等价于「重开 pi-square 后的第一帧」。
  */
 async function restart(): Promise<boolean> {
 	vi.resetModules();

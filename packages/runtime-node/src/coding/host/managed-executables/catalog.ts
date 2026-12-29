@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { CodingToolExecutable } from "@tengen/runtime-tools";
+import type { CodingToolExecutable } from "@pi-square/runtime-tools";
 
 export interface CodingToolReleaseConfig {
 	readonly name: string;

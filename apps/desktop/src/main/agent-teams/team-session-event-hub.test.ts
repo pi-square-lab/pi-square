@@ -1,6 +1,6 @@
-import type { TeamSessionDocument } from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
-import type { RuntimeHost, RuntimeSessionExecutionObservation, SessionEvent } from "@tengen/runtime-core";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
+import type { RuntimeHost, RuntimeSessionExecutionObservation, SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type { DesktopTeamSessionStreamEvent } from "../../preload/api-types/team-conversation-display.js";
 import { TeamSessionEventHub } from "./team-session-event-hub.js";

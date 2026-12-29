@@ -96,14 +96,14 @@ const trPlugin: PluginTextResolver = (_pluginId, raw, catalog) => {
 
 function installedPlugin(overrides?: Partial<InstalledPlugin>): InstalledPlugin {
 	return {
-		id: "cowart-tengen",
+		id: "cowart-pi-square",
 		name: "%plugin.name%",
 		description: "%plugin.description%",
 		version: "0.1.7",
 		activeVersion: "0.1.7",
 		pluginApiVersion: "^2.0.0",
-		entryUrl: "tengen-plugin://cowart-tengen/mf-manifest.json",
-		moduleFederation: { remoteName: "cowart_tengen", expose: "./plugin" },
+		entryUrl: "pi-square-plugin://cowart-pi-square/mf-manifest.json",
+		moduleFederation: { remoteName: "cowart_pi-square", expose: "./plugin" },
 		styleUrls: [],
 		permissions: [],
 		grantedPermissions: [],
@@ -140,9 +140,9 @@ describe("buildPluginAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "tengen-open-abilities",
+				marketplace: "pi-square-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 		};
 
@@ -160,9 +160,9 @@ describe("buildSkillAbilities", () => {
 			slug: "open-skill",
 			origin: {
 				kind: "github-marketplace" as const,
-				marketplace: "tengen-open-abilities",
+				marketplace: "pi-square-open-abilities",
 				marketplaceVersion: "2026.07.1",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 		};
 
@@ -225,7 +225,7 @@ describe("buildSkillAbilities", () => {
 		expect(items.map((item) => [item.slug, item.skillProvenance])).toEqual([
 			["explicit-sdk", { kind: "provided", providerType: "sdk", providerId: "dynamic" }],
 			["plugin-legacy", { kind: "provided", providerType: "plugin", providerId: "design" }],
-			["builtin", { kind: "builtin", providerId: "tengen" }],
+			["builtin", { kind: "builtin", providerId: "pi-square" }],
 			["user", { kind: "native", scope: "user" }],
 		]);
 	});
@@ -237,13 +237,13 @@ describe("buildSkillAbilities", () => {
 				localSkills: [
 					{ name: "internal", description: "Internal", source: "plugin", type: "skill" },
 					{
-						name: "tengen-ui-design",
+						name: "pi-square-ui-design",
 						description: "Internal description",
 						source: "plugin",
 						type: "skill",
 						presentation: {
 							defaultVisibility: "visible",
-							displayName: "Tengen 设计",
+							displayName: "pi-square 设计",
 							displayDescription: "设计产品界面",
 						},
 					},
@@ -253,8 +253,8 @@ describe("buildSkillAbilities", () => {
 
 		expect(items).toHaveLength(1);
 		expect(items[0]).toMatchObject({
-			slug: "tengen-ui-design",
-			title: "Tengen 设计",
+			slug: "pi-square-ui-design",
+			title: "pi-square 设计",
 			description: "设计产品界面",
 		});
 	});
@@ -285,23 +285,23 @@ describe("buildSkillAbilities", () => {
 						description: "",
 						source: "builtin",
 						type: "skill",
-						icon: "tengen-file://local/system-skills/create-skill/assets/icon.svg",
+						icon: "pi-square-file://local/system-skills/create-skill/assets/icon.svg",
 					},
 				],
 			}),
 		);
 
-		expect(item?.icon).toBe("tengen-file://local/system-skills/create-skill/assets/icon.svg");
+		expect(item?.icon).toBe("pi-square-file://local/system-skills/create-skill/assets/icon.svg");
 	});
 
 	it("uses host plugin icon for plugin-contributed skills", () => {
-		const pluginIcon = "tengen-plugin://tengen-ui-design/versions/0.1.0/icon.png?v=0.1.0";
+		const pluginIcon = "pi-square-plugin://pi-square-ui-design/versions/0.1.0/icon.png?v=0.1.0";
 		const items = buildSkillAbilities(
 			[],
 			createState({
 				localSkills: [
 					{
-						name: "tengen-ui-design",
+						name: "pi-square-ui-design",
 						description: "",
 						source: "plugin",
 						type: "skill",
@@ -389,9 +389,9 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "tengen-open-abilities",
+				marketplace: "pi-square-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 		};
 
@@ -459,15 +459,15 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "official",
-				marketplace: "tengen-open-abilities",
+				marketplace: "pi-square-open-abilities",
 				marketplaceVersion: "2026.09.1",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 			catalogSource: {
 				kind: "github" as const,
 				id: "official",
 				name: "official",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 		} as unknown as MarketAbility;
 		const installed = {
@@ -587,15 +587,15 @@ describe("buildMcpAbilities", () => {
 			origin: {
 				kind: "github-marketplace" as const,
 				sourceId: "test-source",
-				marketplace: "tengen-open-abilities",
+				marketplace: "pi-square-open-abilities",
 				marketplaceVersion: "2026.07.3",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 			catalogSource: {
 				kind: "github" as const,
 				id: "test-source",
 				name: "Test source",
-				repository: "https://github.com/example/tengen-abilities",
+				repository: "https://github.com/example/pi-square-abilities",
 			},
 		};
 		const state = createState({

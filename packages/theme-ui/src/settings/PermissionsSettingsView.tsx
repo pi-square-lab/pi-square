@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
 export type PermissionStatusView = "granted" | "denied" | "unknown";

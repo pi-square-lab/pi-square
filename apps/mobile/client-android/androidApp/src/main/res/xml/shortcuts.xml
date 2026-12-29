@@ -7,9 +7,9 @@
         android:icon="@drawable/ic_shortcut_new_session"
         android:shortcutShortLabel="@string/shortcut_new_session">
         <intent
-            android:action="org.tengen.android.action.NEW_SESSION"
-            android:targetClass="org.tengen.android.MainActivity"
-            android:targetPackage="org.tengen.android" />
+            android:action="dev.pi_square.mobile.action.NEW_SESSION"
+            android:targetClass="dev.pi_square.mobile.MainActivity"
+            android:targetPackage="dev.pi_square.mobile" />
     </shortcut>
     <shortcut
         android:shortcutId="task_board"
@@ -17,9 +17,9 @@
         android:icon="@drawable/ic_shortcut_task_board"
         android:shortcutShortLabel="@string/shortcut_task_board">
         <intent
-            android:action="org.tengen.android.action.TASK_BOARD"
-            android:targetClass="org.tengen.android.MainActivity"
-            android:targetPackage="org.tengen.android" />
+            android:action="dev.pi_square.mobile.action.TASK_BOARD"
+            android:targetClass="dev.pi_square.mobile.MainActivity"
+            android:targetPackage="dev.pi_square.mobile" />
     </shortcut>
     <shortcut
         android:shortcutId="remote_control"
@@ -27,8 +27,8 @@
         android:icon="@drawable/ic_shortcut_remote_control"
         android:shortcutShortLabel="@string/shortcut_remote_control">
         <intent
-            android:action="org.tengen.android.action.REMOTE_CONTROL"
-            android:targetClass="org.tengen.android.MainActivity"
-            android:targetPackage="org.tengen.android" />
+            android:action="dev.pi_square.mobile.action.REMOTE_CONTROL"
+            android:targetClass="dev.pi_square.mobile.MainActivity"
+            android:targetPackage="dev.pi_square.mobile" />
     </shortcut>
 </shortcuts>

@@ -17,7 +17,7 @@ export interface FontSizePreferences {
 	readonly processFontSize: ProcessFontSize;
 }
 
-export const FONT_SIZE_STORAGE_KEY = "tengen-font-size-preferences";
+export const FONT_SIZE_STORAGE_KEY = "pi-square-font-size-preferences";
 
 export const DEFAULT_FONT_SIZE_PREFERENCES: FontSizePreferences = {
 	uiFontSize: UI_FONT_SIZE_DEFAULT,

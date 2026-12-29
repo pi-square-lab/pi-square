@@ -30,7 +30,7 @@ describe("plan mode toggle", () => {
 		store.set(activeSessionAtom, null);
 		store.set(draftPlanModeAtom, false);
 		store.set(planModeStateBySessionAtom, {});
-		Object.defineProperty(window, "tengen", { configurable: true, value: { session: { setPermissionMode } } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { session: { setPermissionMode } } });
 	});
 	afterEach(cleanup);
 

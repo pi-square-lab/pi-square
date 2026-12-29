@@ -11,7 +11,7 @@ import {
 	conversationDocumentEntry,
 	extractConversationEntryText,
 	resolveConversationUserTurnTip,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import { controls, inspectInbox, owner } from "./admission.js";
 import { isRound } from "./children/contracts.js";
 import { historyKind, selectedTurnTip } from "./history-tree.js";

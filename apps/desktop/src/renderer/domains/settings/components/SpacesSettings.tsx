@@ -5,8 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { defaultConversationCwdAtom } from "@shared/store/atoms";
 import { forgetSpace, MAIN_SPACE, MAIN_SPACE_ICON, reorderSpace, spaceEditorAtom, spacesAtom } from "@shared/store/spaces";
 import type { Space } from "@shared/store/spaces";
-import { SpacesSettingsView } from "@tengen-agent/theme-ui/settings";
-import { Button } from "@tengen-agent/ui/button";
+import { SpacesSettingsView } from "@pi-square-lab/theme-ui/settings";
+import { Button } from "@pi-square-lab/ui/button";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -94,9 +94,9 @@ function RemoveSpaceDialog({ space, onClose }: { space: Space; onClose: () => vo
 				setContents(latest);
 				const working = await runningSpaceConversations(latest);
 				if (working.length > 0) { setRunning(working); return; }
-				for (const session of latest.sessions) await window.tengen.session.delete(session.path);
+				for (const session of latest.sessions) await window.piSquare.session.delete(session.path);
 				for (const session of latest.teamSessions) await deleteSpaceTeamSession(session);
-				for (const project of latest.projects) await window.tengen.project.remove(project.path);
+				for (const project of latest.projects) await window.piSquare.project.remove(project.path);
 			}
 			store.set(spacesAtom, (state) => forgetSpace(state, space.id));
 			onClose();

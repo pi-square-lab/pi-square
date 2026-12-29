@@ -1,4 +1,4 @@
-import { AI_ERROR_CODES, type Api, type Context, type Model } from "@tengen/ai";
+import { AI_ERROR_CODES, type Api, type Context, type Model } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	createUnavailableModel,

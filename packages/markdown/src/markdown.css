@@ -1,32 +1,32 @@
 /**
  * 博客正文排版。所有颜色走 shadcn 主题变量（--foreground / --muted-foreground / --border / --primary /
  * --muted / --card），admin 与 site 各自的亮/暗主题都能直接继承，不在这里写死任何具体色值。
- * 全部选择器都挂在 .tengen-markdown 下，避免污染宿主页面。
+ * 全部选择器都挂在 .pi-square-markdown 下，避免污染宿主页面。
  */
 
-.tengen-markdown {
+.pi-square-markdown {
 	color: var(--foreground);
 	font-size: 1rem;
 	line-height: 1.75;
 	overflow-wrap: break-word;
 }
 
-.tengen-markdown > *:first-child {
+.pi-square-markdown > *:first-child {
 	margin-top: 0;
 }
 
-.tengen-markdown > *:last-child {
+.pi-square-markdown > *:last-child {
 	margin-bottom: 0;
 }
 
 /* ── 标题 ── */
 
-.tengen-markdown h1,
-.tengen-markdown h2,
-.tengen-markdown h3,
-.tengen-markdown h4,
-.tengen-markdown h5,
-.tengen-markdown h6 {
+.pi-square-markdown h1,
+.pi-square-markdown h2,
+.pi-square-markdown h3,
+.pi-square-markdown h4,
+.pi-square-markdown h5,
+.pi-square-markdown h6 {
 	margin: 2em 0 0.75em;
 	font-weight: 600;
 	line-height: 1.3;
@@ -34,41 +34,41 @@
 	scroll-margin-top: 6rem;
 }
 
-.tengen-markdown h1 {
+.pi-square-markdown h1 {
 	font-size: 1.875em;
 }
 
-.tengen-markdown h2 {
+.pi-square-markdown h2 {
 	font-size: 1.5em;
 	padding-bottom: 0.3em;
 	border-bottom: 1px solid var(--border);
 }
 
-.tengen-markdown h3 {
+.pi-square-markdown h3 {
 	font-size: 1.25em;
 }
 
-.tengen-markdown h4 {
+.pi-square-markdown h4 {
 	font-size: 1.05em;
 }
 
-.tengen-markdown h5,
-.tengen-markdown h6 {
+.pi-square-markdown h5,
+.pi-square-markdown h6 {
 	font-size: 1em;
 	color: var(--muted-foreground);
 }
 
 /* ── 段落与行内 ── */
 
-.tengen-markdown p {
+.pi-square-markdown p {
 	margin: 1.15em 0;
 }
 
-.tengen-markdown strong {
+.pi-square-markdown strong {
 	font-weight: 600;
 }
 
-.tengen-markdown a {
+.pi-square-markdown a {
 	color: var(--primary);
 	text-decoration: underline;
 	text-underline-offset: 0.2em;
@@ -76,11 +76,11 @@
 	transition: text-decoration-color 150ms ease;
 }
 
-.tengen-markdown a:hover {
+.pi-square-markdown a:hover {
 	text-decoration-color: var(--primary);
 }
 
-.tengen-markdown hr {
+.pi-square-markdown hr {
 	margin: 2.5em 0;
 	border: 0;
 	border-top: 1px solid var(--border);
@@ -88,36 +88,36 @@
 
 /* ── 列表 ── */
 
-.tengen-markdown ul,
-.tengen-markdown ol {
+.pi-square-markdown ul,
+.pi-square-markdown ol {
 	margin: 1.15em 0;
 	padding-left: 1.5em;
 }
 
-.tengen-markdown ul {
+.pi-square-markdown ul {
 	list-style: disc;
 }
 
-.tengen-markdown ol {
+.pi-square-markdown ol {
 	list-style: decimal;
 }
 
-.tengen-markdown li {
+.pi-square-markdown li {
 	margin: 0.4em 0;
 }
 
-.tengen-markdown li > ul,
-.tengen-markdown li > ol {
+.pi-square-markdown li > ul,
+.pi-square-markdown li > ol {
 	margin: 0.4em 0;
 }
 
 /* GFM 任务列表：去掉项目符号，复选框与文字基线对齐 */
-.tengen-markdown li:has(> input[type="checkbox"]) {
+.pi-square-markdown li:has(> input[type="checkbox"]) {
 	list-style: none;
 	margin-left: -1.35em;
 }
 
-.tengen-markdown li > input[type="checkbox"] {
+.pi-square-markdown li > input[type="checkbox"] {
 	margin-right: 0.5em;
 	vertical-align: middle;
 	accent-color: var(--primary);
@@ -125,37 +125,37 @@
 
 /* ── 引用 ── */
 
-.tengen-markdown blockquote {
+.pi-square-markdown blockquote {
 	margin: 1.5em 0;
 	padding: 0.25em 0 0.25em 1.15em;
 	border-left: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
 	color: var(--muted-foreground);
 }
 
-.tengen-markdown blockquote > *:first-child {
+.pi-square-markdown blockquote > *:first-child {
 	margin-top: 0;
 }
 
-.tengen-markdown blockquote > *:last-child {
+.pi-square-markdown blockquote > *:last-child {
 	margin-bottom: 0;
 }
 
 /* ── 代码 ── */
 
-.tengen-markdown code {
+.pi-square-markdown code {
 	font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 	font-size: 0.875em;
 }
 
 /* 行内代码（pre 里的块级代码在下面单独覆写） */
-.tengen-markdown :not(pre) > code {
+.pi-square-markdown :not(pre) > code {
 	padding: 0.15em 0.4em;
 	border-radius: 0.35em;
 	background: color-mix(in srgb, var(--muted-foreground) 16%, transparent);
 	word-break: break-word;
 }
 
-.tengen-markdown pre {
+.pi-square-markdown pre {
 	margin: 1.5em 0;
 	padding: 1em 1.15em;
 	border: 1px solid var(--border);
@@ -165,7 +165,7 @@
 	line-height: 1.6;
 }
 
-.tengen-markdown pre > code {
+.pi-square-markdown pre > code {
 	display: block;
 	padding: 0;
 	background: none;
@@ -174,38 +174,38 @@
 
 /* ── 表格 ── */
 
-.tengen-markdown-table-scroll {
+.pi-square-markdown-table-scroll {
 	margin: 1.5em 0;
 	overflow-x: auto;
 	border: 1px solid var(--border);
 	border-radius: 0.75em;
 }
 
-.tengen-markdown table {
+.pi-square-markdown table {
 	width: 100%;
 	border-collapse: collapse;
 	font-size: 0.925em;
 }
 
-.tengen-markdown th,
-.tengen-markdown td {
+.pi-square-markdown th,
+.pi-square-markdown td {
 	padding: 0.6em 0.9em;
 	text-align: left;
 	border-bottom: 1px solid var(--border);
 }
 
-.tengen-markdown tr:last-child > td {
+.pi-square-markdown tr:last-child > td {
 	border-bottom: 0;
 }
 
-.tengen-markdown thead th {
+.pi-square-markdown thead th {
 	background: color-mix(in srgb, var(--muted-foreground) 10%, transparent);
 	font-weight: 600;
 }
 
 /* ── 图片 ── */
 
-.tengen-markdown img {
+.pi-square-markdown img {
 	display: block;
 	max-width: 100%;
 	height: auto;
@@ -219,58 +219,58 @@
  * （那些文件写死背景色，会和上面的 pre 背景打架）。
  */
 
-.tengen-markdown .hljs-comment,
-.tengen-markdown .hljs-quote {
+.pi-square-markdown .hljs-comment,
+.pi-square-markdown .hljs-quote {
 	color: color-mix(in srgb, var(--muted-foreground) 85%, transparent);
 	font-style: italic;
 }
 
-.tengen-markdown .hljs-keyword,
-.tengen-markdown .hljs-selector-tag,
-.tengen-markdown .hljs-literal,
-.tengen-markdown .hljs-doctag {
+.pi-square-markdown .hljs-keyword,
+.pi-square-markdown .hljs-selector-tag,
+.pi-square-markdown .hljs-literal,
+.pi-square-markdown .hljs-doctag {
 	color: oklch(0.62 0.18 305);
 }
 
-.tengen-markdown .hljs-string,
-.tengen-markdown .hljs-regexp,
-.tengen-markdown .hljs-addition {
+.pi-square-markdown .hljs-string,
+.pi-square-markdown .hljs-regexp,
+.pi-square-markdown .hljs-addition {
 	color: oklch(0.6 0.15 150);
 }
 
-.tengen-markdown .hljs-number,
-.tengen-markdown .hljs-symbol,
-.tengen-markdown .hljs-bullet {
+.pi-square-markdown .hljs-number,
+.pi-square-markdown .hljs-symbol,
+.pi-square-markdown .hljs-bullet {
 	color: oklch(0.65 0.16 45);
 }
 
-.tengen-markdown .hljs-title,
-.tengen-markdown .hljs-section,
-.tengen-markdown .hljs-name {
+.pi-square-markdown .hljs-title,
+.pi-square-markdown .hljs-section,
+.pi-square-markdown .hljs-name {
 	color: oklch(0.62 0.16 250);
 }
 
-.tengen-markdown .hljs-attr,
-.tengen-markdown .hljs-attribute,
-.tengen-markdown .hljs-variable,
-.tengen-markdown .hljs-template-variable {
+.pi-square-markdown .hljs-attr,
+.pi-square-markdown .hljs-attribute,
+.pi-square-markdown .hljs-variable,
+.pi-square-markdown .hljs-template-variable {
 	color: oklch(0.65 0.14 200);
 }
 
-.tengen-markdown .hljs-type,
-.tengen-markdown .hljs-built_in,
-.tengen-markdown .hljs-class .hljs-title {
+.pi-square-markdown .hljs-type,
+.pi-square-markdown .hljs-built_in,
+.pi-square-markdown .hljs-class .hljs-title {
 	color: oklch(0.68 0.14 85);
 }
 
-.tengen-markdown .hljs-deletion {
+.pi-square-markdown .hljs-deletion {
 	color: oklch(0.6 0.18 25);
 }
 
-.tengen-markdown .hljs-emphasis {
+.pi-square-markdown .hljs-emphasis {
 	font-style: italic;
 }
 
-.tengen-markdown .hljs-strong {
+.pi-square-markdown .hljs-strong {
 	font-weight: 600;
 }

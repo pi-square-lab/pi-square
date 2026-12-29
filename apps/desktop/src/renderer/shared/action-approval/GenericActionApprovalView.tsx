@@ -2,5 +2,5 @@ export type {
 	GenericActionApprovalField,
 	GenericActionApprovalViewLabels,
 	GenericActionApprovalViewProps,
-} from "@tengen-agent/theme-ui/action-approval";
-export { GenericActionApprovalView } from "@tengen-agent/theme-ui/action-approval/GenericActionApprovalView";
+} from "@pi-square-lab/theme-ui/action-approval";
+export { GenericActionApprovalView } from "@pi-square-lab/theme-ui/action-approval/GenericActionApprovalView";

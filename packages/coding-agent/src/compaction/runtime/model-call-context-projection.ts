@@ -1,7 +1,7 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message } from "@tengen/ai";
-import type { RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import type { ModelCallContextTransformationInput } from "@tengen/runtime-core/kernel";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message } from "@pi-square/ai";
+import type { RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import type { ModelCallContextTransformationInput } from "@pi-square/runtime-core/kernel";
 import { convertToLlm, createCustomMessage } from "../../model-context/index.js";
 import type { CodingAgentContextRuntimeOptions, CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
 import { estimateContextTokens, microcompact, reduceContextByPressure } from "../index.js";

@@ -1,10 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { RequestFileInfo } from "../preload/api.js";
 
-const DEBUG_BASE = join(getTengenHomePath(), "debug");
+const DEBUG_BASE = join(getPiSquareHomePath(), "debug");
 
 export function getDebugBasePath(): string {
 	return DEBUG_BASE;

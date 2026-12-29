@@ -1,4 +1,4 @@
-import { StorageSettingsView } from "@tengen-agent/theme-ui/settings";
+import { StorageSettingsView } from "@pi-square-lab/theme-ui/settings";
 import { useStorageSettingsModel } from "./useStorageSettingsModel";
 
 export function StorageSettings(): JSX.Element {

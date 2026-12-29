@@ -1,4 +1,4 @@
-import type { AssistantMessage, UserMessage } from "@tengen/ai";
+import type { AssistantMessage, UserMessage } from "@pi-square/ai";
 import type { PromptAttachmentRef } from "../contracts.js";
 
 /** Stable reference to a user who authored a Conversation message. */

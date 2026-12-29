@@ -1,6 +1,6 @@
 import { Button } from "@shared/components/ui/button";
 import { cn } from "@shared/lib/utils";
-import { SettingRow } from "@tengen-agent/theme-ui/settings";
+import { SettingRow } from "@pi-square-lab/theme-ui/settings";
 import { Fragment } from "react";
 import type { EnvironmentRuntimeCardModel, EnvironmentSettingsModel } from "./useEnvironmentSettingsModel";
 

@@ -1,4 +1,4 @@
-import { isAnthropicMessagesApi } from "@tengen/ai/protocol";
+import { isAnthropicMessagesApi } from "@pi-square/ai/protocol";
 import type { ModelsConfigData } from "../preload/api-types/models.js";
 
 type ModelDefinition = NonNullable<ModelsConfigData["providers"][string]["models"]>[number];

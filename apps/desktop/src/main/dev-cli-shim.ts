@@ -1,18 +1,17 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, chmod, copyFile, mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { access, chmod, copyFile, lstat, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { getAgentDir } from "@tengen/coding-agent/config";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 
 const execFileAsync = promisify(execFile);
 
 const DEV_CLI_DIR = ".desktop-dev";
-const LAUNCHER_SOURCE_NAME = "tengen-dev-cli-launcher.mjs";
-const LAUNCHER_BINARY_BASE_NAME = "tengen-dev-cli-launcher";
-const TENGEN_CLI_BINARY_BASE_NAME = "tengen-cli-app";
-const TENGEN_COMMAND_NAMES = process.platform === "win32" ? ["tengen.exe"] : ["tengen"];
-const WINDOWS_LEGACY_TENGEN_COMMAND_NAMES = ["tengen.cmd", "tengen"];
+const LAUNCHER_SOURCE_NAME = "pi-square-dev-cli-launcher.mjs";
+const LAUNCHER_BINARY_BASE_NAME = "pi-square-dev-cli-launcher";
+const PI_SQUARE_CLI_BINARY_BASE_NAME = "pi-square-cli-app";
+const PI_SQUARE_COMMAND_NAMES = process.platform === "win32" ? ["pi-square.exe"] : ["pi-square"];
 
 interface DevCliShimOptions {
 	appRoot: string;
@@ -20,7 +19,7 @@ interface DevCliShimOptions {
 	mainEntryPath: string;
 }
 
-interface DevTengenCliShimOptions {
+interface DevPiSquareCliShimOptions {
 	appRoot: string;
 	cliAppRoot: string;
 }
@@ -106,8 +105,8 @@ function getLauncherBinaryName(): string {
 	return process.platform === "win32" ? `${LAUNCHER_BINARY_BASE_NAME}.exe` : LAUNCHER_BINARY_BASE_NAME;
 }
 
-function getTengenCliBinaryName(): string {
-	return process.platform === "win32" ? `${TENGEN_CLI_BINARY_BASE_NAME}.exe` : TENGEN_CLI_BINARY_BASE_NAME;
+function getPiSquareCliBinaryName(): string {
+	return process.platform === "win32" ? `${PI_SQUARE_CLI_BINARY_BASE_NAME}.exe` : PI_SQUARE_CLI_BINARY_BASE_NAME;
 }
 
 async function buildDevLauncher(appRoot: string, entry: string, binaryPath: string): Promise<string> {
@@ -141,12 +140,7 @@ interface SignatureDependencies {
 	readonly exec?: (file: string, args: readonly string[]) => Promise<unknown>;
 }
 
-/**
- * Apple Silicon 会直接终止签名无效的 Mach-O 文件（退出码 137，无任何输出）。
- * 开发构建不需要正式签名，ad-hoc 重签即可运行。已经有效的签名不动，只在校验失败时重签。
- *
- * @returns 是否重新签了名
- */
+/** QA 允许验证已有签名，但不能在本机自动签名。 */
 export async function ensureMacosAdHocSignature(
 	binaryPath: string,
 	dependencies: SignatureDependencies = {},
@@ -156,19 +150,9 @@ export async function ensureMacosAdHocSignature(
 	try {
 		await exec("codesign", ["--verify", binaryPath]);
 		return false;
-	} catch {
-		// 签名无效（或没有签名）：下面重签。
-	}
-	try {
-		await exec("codesign", ["--force", "--sign", "-", binaryPath]);
 	} catch (error) {
-		throw new Error(
-			`Dev CLI binary has an invalid macOS signature and re-signing failed: ${binaryPath}: ${
-				error instanceof Error ? error.message : String(error)
-			}`,
-		);
+		throw new Error(`Dev CLI signature invalid; signing is not authorized: ${binaryPath}`, { cause: error });
 	}
-	return true;
 }
 
 async function assertExecutable(path: string): Promise<void> {
@@ -188,10 +172,10 @@ export async function ensureDevCliShim(options: DevCliShimOptions): Promise<stri
 	return buildDevLauncher(options.appRoot, sourcePath, binaryPath);
 }
 
-export async function ensureDevTengenCliShim(options: DevTengenCliShimOptions): Promise<string> {
+export async function ensureDevPiSquareCliShim(options: DevPiSquareCliShimOptions): Promise<string> {
 	const shimDir = join(options.appRoot, DEV_CLI_DIR, getCurrentPlatformArchId());
-	const binaryPath = join(shimDir, getTengenCliBinaryName());
-	const entry = join(shimDir, "tengen-cli.mjs");
+	const binaryPath = join(shimDir, getPiSquareCliBinaryName());
+	const entry = join(shimDir, "pi-square-cli.mjs");
 	await mkdir(shimDir, { recursive: true });
 	// 其他工作区也参与 CLI 构建，不能只比较 cli-host 自身的时间戳。
 	const compileScriptPath = join(options.cliAppRoot, "scripts", "compile-standalone.mjs");
@@ -202,42 +186,43 @@ export async function ensureDevTengenCliShim(options: DevTengenCliShimOptions): 
 	return buildDevLauncher(options.appRoot, entry, binaryPath);
 }
 
-function createTengenCommandShim(tengenCliAppPath: string): string {
+function createPiSquareCommandShim(piSquareCliAppPath: string): string {
 	if (process.platform === "win32") {
-		return ["@echo off", `"${tengenCliAppPath}" %*`, ""].join("\r\n");
+		return ["@echo off", `"${piSquareCliAppPath}" %*`, ""].join("\r\n");
 	}
 
-	return ["#!/usr/bin/env sh", `exec "${tengenCliAppPath}" "$@"`, ""].join("\n");
+	return ["#!/usr/bin/env sh", `exec "${piSquareCliAppPath}" "$@"`, ""].join("\n");
 }
 
-async function removeLegacyWindowsCommandShims(binDir: string): Promise<void> {
-	if (process.platform !== "win32") return;
-	await Promise.all(
-		WINDOWS_LEGACY_TENGEN_COMMAND_NAMES.map(async (name) => {
-			try {
-				await unlink(join(binDir, name));
-			} catch {
-				// Missing legacy shim is fine.
-			}
-		}),
-	);
+async function assertShimDestination(path: string): Promise<void> {
+	const entry = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "ENOENT") throw error;
+		return undefined;
+	});
+	if (entry && (!entry.isFile() || entry.nlink !== 1)) throw new Error("Unexpected CLI shim file link");
 }
 
-export async function ensureTengenCommandShim(tengenCliAppPath: string): Promise<string> {
-	await assertExecutable(tengenCliAppPath);
+export async function ensurePiSquareCommandShim(piSquareCliAppPath: string): Promise<string> {
+	await assertExecutable(piSquareCliAppPath);
 	const binDir = join(getAgentDir(), "bin");
 	await mkdir(binDir, { recursive: true });
-	await removeLegacyWindowsCommandShims(binDir);
-	const shimPaths = TENGEN_COMMAND_NAMES.map((name) => join(binDir, name));
+	if (!(await lstat(binDir)).isDirectory()) throw new Error("Unexpected CLI shim directory link");
+	const shimPaths = PI_SQUARE_COMMAND_NAMES.map((name) => join(binDir, name));
+	for (const path of shimPaths) {
+		await assertShimDestination(path);
+		if (process.platform === "win32") await assertShimDestination(`${path}.target`);
+	}
 	await Promise.all(
 		shimPaths.map((shimPath) =>
 			process.platform === "win32" && shimPath.endsWith(".exe")
-				? copyFileIfChanged(tengenCliAppPath, shimPath)
-				: writeFileIfChanged(shimPath, createTengenCommandShim(tengenCliAppPath)),
+				? copyFileIfChanged(piSquareCliAppPath, shimPath)
+				: writeFileIfChanged(shimPath, createPiSquareCommandShim(piSquareCliAppPath)),
 		),
 	);
 	for (const shimPath of shimPaths) {
-		if (process.platform !== "win32") {
+		if (process.platform === "win32") {
+			await writeFileIfChanged(`${shimPath}.target`, piSquareCliAppPath);
+		} else {
 			await access(shimPath, constants.F_OK);
 			await chmod(shimPath, 0o755);
 		}

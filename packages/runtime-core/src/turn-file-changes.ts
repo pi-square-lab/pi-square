@@ -1,5 +1,5 @@
-export const TURN_FILE_CHANGES_CUSTOM_TYPE = "tengen.turn_file_changes";
-export const TURN_FILE_CHANGE_STATE_CUSTOM_TYPE = "tengen.turn_file_change_state";
+export const TURN_FILE_CHANGES_CUSTOM_TYPE = "pi-square.turn_file_changes";
+export const TURN_FILE_CHANGE_STATE_CUSTOM_TYPE = "pi-square.turn_file_change_state";
 
 /** Extension observation id pushed via `session.extension` when a turn commits file changes. */
 export const TURN_FILE_CHANGES_EXTENSION_ID = "turn_file_changes";

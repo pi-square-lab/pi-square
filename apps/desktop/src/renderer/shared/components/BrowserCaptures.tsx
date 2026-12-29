@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { BrowserCaptureDialog } from "./BrowserCaptureDialog";
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
 import { useTranslation } from "react-i18next";
-import { toTengenFileUrl } from "@shared/lib/utils";
+import { toPiSquareFileUrl } from "@shared/lib/utils";
 import { browserCapturesAtom } from "@shared/store/atoms";
 
 export function BrowserCaptureDraftCards() {
@@ -44,7 +44,7 @@ function DraftThumbnail({
 		<>
 			<AttachmentThumbnail
 				name={capture.title || capture.url}
-				src={toTengenFileUrl(capture.imagePath)}
+				src={toPiSquareFileUrl(capture.imagePath)}
 				badge={<span className="icon-[mdi--web] size-3" />}
 				removeLabel={removeLabel}
 				openRef={thumbnailRef}

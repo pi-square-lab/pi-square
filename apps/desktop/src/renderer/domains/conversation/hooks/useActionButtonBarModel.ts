@@ -1,5 +1,5 @@
+import type { ActionButtonBarItem } from "@pi-square-lab/theme-ui/chat";
 import { actionButtonHandlersAtom, visibleActionButtonsAtom } from "@shared/store/atoms";
-import type { ActionButtonBarItem } from "@tengen-agent/theme-ui/chat";
 import { useAtomValue } from "jotai";
 import { useCallback } from "react";
 

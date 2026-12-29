@@ -23,10 +23,10 @@ describe("buildSkillTokenMetaMap", () => {
 
 	it("展示名只改变 token 文案，不改变稳定键", () => {
 		const map = buildSkillTokenMetaMap(
-			[{ ...publishAbility, presentation: { displayName: "Tengen 设计" } }],
+			[{ ...publishAbility, presentation: { displayName: "pi-square 设计" } }],
 			new Map(),
 		);
-		expect(map.get("skill:publish-ability")?.label).toBe("Tengen 设计");
+		expect(map.get("skill:publish-ability")?.label).toBe("pi-square 设计");
 	});
 
 	it("内置 skill 的图标走 renderer 静态资源", () => {
@@ -38,27 +38,27 @@ describe("buildSkillTokenMetaMap", () => {
 	});
 
 	it("插件 skill 用列表自带的宿主插件 icon", () => {
-		const icon = "tengen-plugin://tengen-ui-design/versions/0.1.0/icon.png?v=0.1.0";
+		const icon = "pi-square-plugin://pi-square-ui-design/versions/0.1.0/icon.png?v=0.1.0";
 		const map = buildSkillTokenMetaMap(
-			[{ name: "tengen-ui-design", description: "", source: "plugin", type: "skill", icon }],
+			[{ name: "pi-square-ui-design", description: "", source: "plugin", type: "skill", icon }],
 			new Map(),
 		);
-		expect(map.get("skill:tengen-ui-design")).toEqual({ label: "tengen-ui-design", icon });
+		expect(map.get("skill:pi-square-ui-design")).toEqual({ label: "pi-square-ui-design", icon });
 	});
 
 	it("本地 Skill 或 Provider 图标优先于市场目录，避免离线恢复后换图", () => {
 		const map = buildSkillTokenMetaMap(
 			[
 				{
-					name: "tengen-ui-design",
+					name: "pi-square-ui-design",
 					description: "",
 					source: "plugin",
 					type: "skill",
-					icon: "tengen-plugin://tengen-ui-design/icon.png",
+					icon: "pi-square-plugin://pi-square-ui-design/icon.png",
 				},
 			],
-			new Map([["skill:tengen-ui-design", "solar:layers-bold"]]),
+			new Map([["skill:pi-square-ui-design", "solar:layers-bold"]]),
 		);
-		expect(map.get("skill:tengen-ui-design")?.icon).toBe("tengen-plugin://tengen-ui-design/icon.png");
+		expect(map.get("skill:pi-square-ui-design")?.icon).toBe("pi-square-plugin://pi-square-ui-design/icon.png");
 	});
 });

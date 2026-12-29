@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { applyInitialUserBubbleAppearance } from "./user-bubble-appearance";
 
-const STORAGE_KEY = "tengen-user-bubble-appearance";
+const STORAGE_KEY = "pi-square-user-bubble-appearance";
 const root = document.documentElement;
 
 function reset(): void {

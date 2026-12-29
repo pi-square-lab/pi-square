@@ -18,10 +18,10 @@ describe("canonical executable ownership", () => {
 		const codingAgent = readPackageManifest("../../../packages/coding-agent/package.json");
 
 		expect(cliApp.bin).toEqual({
-			tengen: "dist/cli.js",
-			"tengen-agent": "dist/agent-cli.js",
-			"tengen-cli-app": "dist/cli.js",
-			"tengen-agent-rpc": "dist/agent-rpc-cli.js",
+			"pi-square": "dist/cli.js",
+			"pi-square-agent": "dist/agent-cli.js",
+			"pi-square-cli-app": "dist/cli.js",
+			"pi-square-agent-rpc": "dist/agent-rpc-cli.js",
 		});
 		expect(codingAgent.bin).toBeUndefined();
 	});

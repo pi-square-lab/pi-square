@@ -10,9 +10,9 @@ describe("storage usage domain capabilities", () => {
 	it("publishes stable ids in the domain catalog", () => {
 		const ids = DOMAIN_CAPABILITY_CATALOG.map((entry) => entry.id);
 		expect(ids.filter((id) => id.includes("storage-usage"))).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}storage-usage.scan`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}storage-usage.last-scan.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}storage-usage.clean`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}storage-usage.scan`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}storage-usage.last-scan.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}storage-usage.clean`,
 		]);
 	});
 

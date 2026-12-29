@@ -49,7 +49,7 @@ function buildTrayMenu(): Electron.Menu {
 			toggleItem,
 			{ type: "separator" },
 			{
-				label: mainT("tray.quitTengen"),
+				label: mainT("tray.quitPiSquare"),
 				click: () => {
 					(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
 					if (tray) {
@@ -141,7 +141,7 @@ export function createTray(): void {
 
 	tray = new Tray(trayIcon);
 	log.info("Created successfully");
-	tray.setToolTip("Tengen");
+	tray.setToolTip("pi-square");
 	tray.setContextMenu(buildTrayMenu());
 
 	if (isWindows) {

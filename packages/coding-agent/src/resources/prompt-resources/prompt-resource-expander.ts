@@ -1,4 +1,4 @@
-import type { PromptResourceRef } from "@tengen/runtime-core";
+import type { PromptResourceRef } from "@pi-square/runtime-core";
 import type { Skill } from "../skills/contracts.js";
 import { createSkillHookContribution, readSkillInvocationDocument } from "../skills/skill-document.js";
 import type { PromptResourceExpansion, PromptResourceExpansionDependencies } from "./contracts.js";

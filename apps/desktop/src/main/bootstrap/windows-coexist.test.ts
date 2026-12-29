@@ -1,79 +1,87 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readTengenBootstrapPointer, resolveUpdateCacheDir, resolveWindowsUpdateStoreRoot } from "@tengen/action-rpc";
+import { getPiSquareHomeEnvOverride, getPiSquareHomePath, writePiSquareBootstrapPointer } from "@pi-square/action-rpc";
 import { expect, it, onTestFinished } from "vitest";
-import { updateCacheDirConfig } from "../storage/home-migration-service.js";
+import { getStorageLocationOverview, updateCacheDirConfig } from "../storage/home-migration-service.js";
 import { configureWindowsCoexist, isWindowsCoexistBuild } from "./windows-coexist.js";
 
-it("仅打包的 Windows 测试身份允许共存，不能仅改文件名或元数据", () => {
-	expect(isWindowsCoexistBuild(true, "win32", "Tengen", "C:\\App\\Tengen.exe")).toBe(false);
-	expect(isWindowsCoexistBuild(false, "win32", "tengen2", "electron.exe")).toBe(false);
-	expect(isWindowsCoexistBuild(true, "darwin", "Tengen", "Tengen")).toBe(false);
-	expect(isWindowsCoexistBuild(true, "win32", "tengen2", "C:\\App\\tengen2.exe")).toBe(true);
-	expect(() => isWindowsCoexistBuild(true, "win32", "Tengen", "tengen2.exe")).toThrow(/identity/);
-	expect(() => isWindowsCoexistBuild(true, "win32", "tengen2", "Tengen.exe")).toThrow(/identity/);
-});
-
-it("共存版拒绝复用正式临时 profile 或跳转到其他目录", () => {
-	const parent = mkdtempSync(join(import.meta.dirname, ".profile-"));
+function fixture() {
+	const parent = mkdtempSync(join(tmpdir(), "pi-square-profile-"));
 	onTestFinished(() => rmSync(parent, { recursive: true, force: true }));
-	const app = { getPath: () => parent, setPath() {}, setAppUserModelId() {} };
-	for (const command of ["--ocr-pdf", "--html-to-pdf", "pdf", "ocr", "--agent-rpc"])
-		expect(() => configureWindowsCoexist(app, {}, ["tengen2.exe", command])).toThrow(/CLI unavailable/);
-	mkdirSync(join(parent, "original"));
-	symlinkSync(join(parent, "original"), join(parent, "tengen2"), "junction");
-	expect(() => configureWindowsCoexist(app, {}, ["tengen2.exe"])).toThrow(/directory link/);
-});
-
-it("共存启动时不继承原引导目录、用户状态、更新源或远控与 CLI 覆盖", () => {
-	const parent = mkdtempSync(join(import.meta.dirname, ".profile-"));
-	onTestFinished(() => rmSync(parent, { recursive: true, force: true }));
-	const env = {
-		LOCALAPPDATA: join(parent, "existing-local"),
-		TENGEN_HOME: "other",
-		TENGEN_BOOTSTRAP_CONFIG_DIR: "other",
+	const home = join(parent, ".pi-square");
+	const old = join(parent, ".tengen");
+	mkdirSync(old);
+	const env: NodeJS.ProcessEnv = {
+		PI_SQUARE_HOME: home,
+		PI_SQUARE_BOOTSTRAP_CONFIG_DIR: join(parent, "bootstrap"),
+		TENGEN_HOME: old,
 		TENGEN_E2E_UPDATE_URL: "other",
-		TENGEN_CLI_APP_PATH: "other",
-		TENGEN_ACTION_RPC_ENDPOINT_FILE: "other",
-		TENGEN_REMOTE_DESKTOP_SIGNALING_URL: "other",
-		PATH: "original",
+		TENGEN_CLI_APP_PATH: old,
+		TENGEN_ACTION_RPC_ENDPOINT_FILE: old,
 	};
 	const paths: Record<string, string> = {};
-	let id = "";
-	configureWindowsCoexist(
-		{
-			getPath: () => parent,
-			setPath(key, path) {
-				paths[key] = path;
-			},
-			setAppUserModelId(value) {
-				id = value;
-			},
+	const app = {
+		name: "pi-square",
+		isPackaged: true,
+		id: "",
+		setPath(key: string, path: string) {
+			paths[key] = path;
 		},
-		env,
-		["tengen2.exe", "--tengen2-smoke"],
-	);
-	const root = join(parent, "tengen2");
-	expect(paths).toEqual({ userData: join(root, "profile"), sessionData: join(root, "profile") });
-	expect(id).toBe("com.tengen2.desktop");
-	const options = { env, platform: "win32" as const };
-	const tengenHome = join(root, "home");
-	const cache = resolveUpdateCacheDir(tengenHome, options);
-	const store = resolveWindowsUpdateStoreRoot(tengenHome, options);
-	expect(cache).toBe(join(root, "local", "tengen-updater"));
-	expect(store).toBe(join(root, "local", "Tengen"));
-	mkdirSync(cache, { recursive: true });
-	updateCacheDirConfig({ followHome: true }, { tengenHome, bootstrapOptions: options });
-	expect(resolveUpdateCacheDir(tengenHome, options)).toBe(join(tengenHome, "updates", "cache"));
-	expect(readTengenBootstrapPointer(options)?.legacyCleanupItems).toMatchObject([{ path: cache }]);
-	expect(JSON.stringify(readTengenBootstrapPointer(options))).not.toContain("existing-local");
-	expect(env).toEqual({
-		LOCALAPPDATA: join(root, "local"),
-		PATH: "original",
-		TENGEN_HOME: join(root, "home"),
-		TENGEN_CONFIG_DIR: ".tengen2",
-		TENGEN_BOOTSTRAP_CONFIG_DIR: join(root, "bootstrap"),
-		TENGEN_CODING_AGENT_DIR: join(root, "home", "agent"),
-		TENGEN_DESKTOP_USER_DATA_DIR: join(root, "profile"),
-	});
+		setAppUserModelId(value: string) {
+			this.id = value;
+		},
+	};
+	const boot = (...args: string[]) =>
+		configureWindowsCoexist(app, env, ["pi-square.exe", ...args], "win32", "pi-square.exe");
+	return { app, paths, home, old, env, boot };
+}
+
+it("refuses mismatched Windows executables and previous product identities", () => {
+	expect(isWindowsCoexistBuild(false, "win32", "Electron", "electron.exe")).toBe(false);
+	expect(isWindowsCoexistBuild(true, "win32", "pi-square", "C:\\App\\pi-square.exe")).toBe(true);
+	for (const name of ["Tengen", "tengen2"]) {
+		expect(() => isWindowsCoexistBuild(true, "win32", name, `${name}.exe`)).toThrow(/identity/);
+		expect(() => isWindowsCoexistBuild(true, "win32", "pi-square", `${name}.exe`)).toThrow(/identity/);
+	}
+});
+
+it("initializes an empty home before creating the profile and reopens only that home", () => {
+	const { home, boot, app, paths, env } = fixture();
+	const profile = join(home, "electron-user-data");
+	expect(boot().home).toBe(home);
+	expect(existsSync(join(home, ".pi-square-owner.json"))).toBe(true);
+	expect(boot().home).toBe(home);
+	expect(paths).toEqual({ userData: profile, sessionData: profile });
+	expect(app.id).toBe("dev.pi-square.desktop");
+	expect(Object.keys(env).filter((key) => /^TENGEN/i.test(key))).toEqual([]);
+});
+
+it("指针启动保留当前用户的缓存选择，不制造环境覆盖", () => {
+	const { home, boot, paths, env } = fixture();
+	delete env.PI_SQUARE_HOME;
+	const bootstrapOptions = { env };
+	writePiSquareBootstrapPointer({ piSquareHome: home }, bootstrapOptions);
+	expect(boot().home).toBe(home);
+	expect(getPiSquareHomeEnvOverride(env)).toBeUndefined();
+	const deps = { piSquareHome: home, userDataDir: paths.userData, bootstrapOptions };
+	const cache = join(home, "..", "cache");
+	updateCacheDirConfig({ followHome: false, customDir: cache }, deps);
+	expect(getStorageLocationOverview(deps)).toMatchObject({ updateCacheDir: cache, updateDirsFollowHome: false });
+	expect(boot().home).toBe(home);
+	expect(getStorageLocationOverview(deps).updateCacheDir).toBe(cache);
+});
+
+it("refuses Chromium overrides and a junction before opening a profile", () => {
+	const { env, home, old, boot, paths } = fixture();
+	for (const option of [`--user-data-dir=${old}`, "--user-data-dir", `--disk-cache-dir=${old}`]) {
+		expect(() => boot(option)).toThrow(/profile override/);
+	}
+	env.PI_SQUARE_DESKTOP_USER_DATA_DIR = old;
+	expect(() => boot()).toThrow(/profile override/);
+	delete env.PI_SQUARE_DESKTOP_USER_DATA_DIR;
+	getPiSquareHomePath({ env });
+	symlinkSync(old, join(home, "electron-user-data"), "junction");
+	expect(() => boot()).toThrow(/directory link/);
+	expect(paths).toEqual({});
 });

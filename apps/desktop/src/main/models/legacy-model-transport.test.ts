@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ dir: "", warnings: [] as string[] }));
-vi.mock("@tengen/coding-agent/config", () => ({ getAgentDir: () => state.dir }));
+vi.mock("@pi-square/coding-agent/config", () => ({ getAgentDir: () => state.dir }));
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ warn: (message: string) => state.warnings.push(message) }) }));
 
 import { migrateDesktopModelTransport } from "./legacy-model-transport.js";

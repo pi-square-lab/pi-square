@@ -1,4 +1,4 @@
-import type { RuntimeSessionCatalog } from "@tengen/runtime-core";
+import type { RuntimeSessionCatalog } from "@pi-square/runtime-core";
 import type { CodingAgentConversationPersistenceFactory } from "../../composition/contracts/index.js";
 import type { CodingAgentProductBackendFactory } from "../../composition/turn/product-backend.js";
 import type { CodingAgentSessionStorageTarget } from "../../public-api/sdk/sdk-create-contract.js";
@@ -26,7 +26,12 @@ export interface CreateCodingAgentProductSessionOptions {
 }
 
 /** 受信嵌入入口不装配 Node 零配置宿主的重试、直接 Bash、JSONL 初始化或默认目录。 */
-export async function createCodingAgentProductSession(options: CreateCodingAgentProductSessionOptions) {
+export async function createCodingAgentProductSession(
+	options: CreateCodingAgentProductSessionOptions,
+	onSessionClosed?: () => void,
+) {
+	if (!options?.product || !options.storage || !options.composition || !options.directory?.catalog)
+		throw new Error("A complete SDK product binding is required");
 	const { product, directory, composition, storage } = options;
 	const { createBackend, createConversationPersistence } = product;
 	if (typeof createBackend !== "function" || typeof createConversationPersistence !== "function") {
@@ -36,8 +41,10 @@ export async function createCodingAgentProductSession(options: CreateCodingAgent
 	const { conversationDir } = storage;
 	if (!conversationDir?.trim() || !composition.cwd.trim()) throw new Error("Missing SDK product root");
 	const resolveSessionId = (root: string, path: string) => {
+		if (!path || path.trim() !== path || path.toLowerCase().endsWith(".jsonl"))
+			throw new Error("Invalid SDK product session path");
 		const id = directory.resolveSessionId(root, path);
-		if (!id || !path || path.trim() !== path || directory.resolveSessionPath(root, id) !== path) {
+		if (!id || directory.resolveSessionPath(root, id) !== path) {
 			throw new Error("Invalid SDK product session path");
 		}
 		return id;
@@ -71,12 +78,17 @@ export async function createCodingAgentProductSession(options: CreateCodingAgent
 		{
 			storage,
 			identityRuntime,
+			onSessionClosed,
 			composition,
 			transitionLifecycle: {
 				async before({ kind, targetSessionPath }) {
 					// 在打断旧轮前预核所有权；打开时仍复核，不能把预检查当作租约。
 					if (kind === "resume") {
-						if (!targetSessionPath || !(await directory.catalog.ownsSession(targetSessionPath)))
+						if (
+							!targetSessionPath ||
+							targetSessionPath.toLowerCase().endsWith(".jsonl") ||
+							!(await directory.catalog.ownsSession(targetSessionPath))
+						)
 							throw new Error("Invalid SDK product session path");
 						resolveSessionId(conversationDir, targetSessionPath);
 					}

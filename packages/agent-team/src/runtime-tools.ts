@@ -1,5 +1,5 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import type { TeamRosterSnapshot } from "./collaboration.js";
 
 const TeamListMembersInputSchema = Type.Object({}, { additionalProperties: false });

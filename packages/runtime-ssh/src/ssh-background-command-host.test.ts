@@ -2,7 +2,7 @@ import {
 	buildSshHelperForTests,
 	createLoopbackSshConnection,
 	createLoopbackTempDir,
-} from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport/testing";
 import { describe, expect, it, vi } from "vitest";
 import { createSshBackgroundCommandHost } from "./ssh-background-command-host.js";
 
@@ -14,7 +14,7 @@ function start(connection: ReturnType<typeof createLoopbackSshConnection>, comma
 	const onError = vi.fn();
 	const process = createSshBackgroundCommandHost(connection).processOperations.spawn({
 		command,
-		cwd: createLoopbackTempDir("tengen-remote-task-"),
+		cwd: createLoopbackTempDir("pi-square-remote-task-"),
 		env: {},
 		onOutput: (text) => output.push(text),
 		onExit,

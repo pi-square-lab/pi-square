@@ -1,15 +1,15 @@
 /**
  * Input Transform Example - demonstrates the `input` event for intercepting user input.
  *
- * Start tengen with this extension:
- *   tengen -e ./examples/extensions/input-transform.ts
+ * Start piSquare with this extension:
+ *   piSquare -e ./examples/extensions/input-transform.ts
  *
  * Then type these inside the agent:
  *   ?quick What is TypeScript?  → "Respond briefly: What is TypeScript?"
  *   ping                        → "pong" (instant, no LLM)
  *   time                        → current time (instant, no LLM)
  */
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	api.on("input", async (event, ctx) => {

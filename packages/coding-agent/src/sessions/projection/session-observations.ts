@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { AssistantMessage } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { AssistantMessage } from "@pi-square/ai";
 
 export interface SessionStats {
 	sessionFile: string | undefined;

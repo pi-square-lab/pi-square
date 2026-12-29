@@ -15,12 +15,12 @@ export const CAPABILITY_PREFIXES = {
 	ROOT: "cap.",
 	FOUNDATION: "cap.foundation.",
 	DOMAIN: "cap.domain.",
-	TENGEN_FOUNDATION: "cap.foundation.tengen.",
-	TENGEN_DOMAIN: "cap.domain.tengen.",
+	PI_SQUARE_FOUNDATION: "cap.foundation.pi-square.",
+	PI_SQUARE_DOMAIN: "cap.domain.pi-square.",
 } as const;
 
 export const CAPABILITY_PUBLISHERS = {
-	TENGEN: "tengen",
+	PI_SQUARE: "pi-square",
 } as const;
 
 export const CAPABILITY_ERROR_CODES = {

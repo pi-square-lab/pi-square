@@ -1,4 +1,4 @@
-import { migrateVersionedConfig } from "@tengen/toolkit/versioned-config";
+import { migrateVersionedConfig } from "@pi-square/toolkit/versioned-config";
 import { Minimatch } from "minimatch";
 
 export interface FileExplorerPreferences {
@@ -8,7 +8,7 @@ export interface FileExplorerPreferences {
 	iconTheme: string;
 }
 
-export const FILE_EXPLORER_PREFERENCES_KEY = "tengen-file-explorer";
+export const FILE_EXPLORER_PREFERENCES_KEY = "pi-square-file-explorer";
 export const DEFAULT_FILE_EXPLORER_PREFERENCES: FileExplorerPreferences = {
 	schemaVersion: 1,
 	showHidden: true,

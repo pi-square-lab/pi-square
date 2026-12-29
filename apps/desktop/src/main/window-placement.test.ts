@@ -92,7 +92,7 @@ vi.mock("./devtools-policy.js", () => ({ isDevToolsAllowed: () => false }));
 vi.mock("./i18n/index.js", () => ({ mainT: (key: string) => key }));
 vi.mock("./ipc/fs.js", () => ({ allowProjectRoot() {} }));
 vi.mock("./logger.js", () => ({ getAppLogger: () => ({ info() {}, debug() {}, warn() {}, error() {} }) }));
-vi.mock("./media-protocol.js", () => ({ MEDIA_PROTOCOL_SCHEME: "tengen-media" }));
+vi.mock("./media-protocol.js", () => ({ MEDIA_PROTOCOL_SCHEME: "pi-square-media" }));
 vi.mock("./pet-config-store.js", async () => {
 	const { DEFAULT_PET_CONFIG } = await import("../shared/pet-config.js");
 	return { readPetConfigSync: () => ({ ...DEFAULT_PET_CONFIG, enabled: true }) };

@@ -2,7 +2,7 @@ import {
 	createNodeHostBashExecutor,
 	getNodeShellCommandPrefix,
 	type NodeHostBashExecutor,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import type { HostBashExecutor } from "./contracts.js";
 import { getShellConfig, getShellEnv } from "./shell-runtime.js";
 

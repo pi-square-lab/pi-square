@@ -75,7 +75,7 @@ export interface McpReferenceableServer {
 }
 
 export interface ProjectMcpConfigSnapshot {
-	/** 项目 `.tengen/mcp.json`（可写）。 */
+	/** 项目 `.pi-square/mcp.json`（可写）。 */
 	config: McpConfigData;
 	/** 项目根 `.mcp.json` 兼容文件（只读，ADR-0152/0153）。 */
 	compat: McpConfigData;
@@ -94,13 +94,13 @@ export interface DesktopMcpApi {
 	listReferenceable(cwd?: string): Promise<McpReferenceableServer[]>;
 	get(): Promise<McpConfigData>;
 	set(config: McpConfigData): Promise<void>;
-	/** 读取指定项目的 `.tengen/mcp.json` 与只读 `.mcp.json`。 */
+	/** 读取指定项目的 `.pi-square/mcp.json` 与只读 `.mcp.json`。 */
 	getProject(cwd: string): Promise<ProjectMcpConfigSnapshot>;
-	/** 整体写入指定项目的 `.tengen/mcp.json`（仅本机项目可写）。 */
+	/** 整体写入指定项目的 `.pi-square/mcp.json`（仅本机项目可写）。 */
 	setProject(cwd: string, config: McpConfigData): Promise<void>;
 	/**
 	 * 对 type:http 的远程 MCP 发起浏览器 OAuth 授权（通用机制，不限 Notion）。
-	 * 成功后 token 写入 ~/.tengen/agent/mcp-auth/<name>.json。
+	 * 成功后 token 写入 ~/.pi-square/agent/mcp-auth/<name>.json。
 	 * `url` 可选：首次添加时尚未写入 mcp.json，可直接传远程 MCP 地址。
 	 * `oauthClientId` 可选：不支持 DCR 的服务（如 GitHub）首次授权时透传预注册 client_id。
 	 * `oauthDeviceFlow`/`oauthScopes` 可选：首次授权时透传设备码流开关与请求 scopes。

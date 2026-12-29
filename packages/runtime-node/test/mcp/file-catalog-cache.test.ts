@@ -34,7 +34,7 @@ describe("FileMcpServerCatalogCache", () => {
 	});
 
 	async function createCache() {
-		const root = await mkdtemp(join(tmpdir(), "tengen-mcp-catalog-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-mcp-catalog-"));
 		directories.push(root);
 		const directory = join(root, "cache", "mcp-catalog");
 		return { directory, cache: new FileMcpServerCatalogCache({ directory }) };

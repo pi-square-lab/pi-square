@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import type { McpCacheableResult, McpJsonObject } from "@tengen/runtime-mcp/protocol";
-import { isMcpCacheableResult } from "@tengen/runtime-mcp/protocol";
+import type { McpCacheableResult, McpJsonObject } from "@pi-square/runtime-mcp/protocol";
+import { isMcpCacheableResult } from "@pi-square/runtime-mcp/protocol";
 
 interface CacheEntry {
 	readonly expiresAt: number;

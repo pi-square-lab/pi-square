@@ -7,7 +7,7 @@ import {
 } from "@shared/conversation/codemode-runs";
 import { SyntaxHighlightedCode } from "@shared/components/SyntaxHighlightedCode";
 import { resolvedThemeAtom } from "@shared/store/atoms";
-import { ScrollFade, StageDialogContent } from "@tengen-agent/theme-ui/shared";
+import { ScrollFade, StageDialogContent } from "@pi-square-lab/theme-ui/shared";
 import { useAtomValue } from "jotai";
 import { Dialog } from "radix-ui";
 import type { ReactNode } from "react";

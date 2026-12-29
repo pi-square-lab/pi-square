@@ -94,7 +94,7 @@ export function useBrowserCapture(target: BrowserCaptureTargetContext) {
 			return;
 		}
 		void Promise.resolve()
-			.then(() => window.tengen.browserCapture.inspect(activeTarget, { x: request.x, y: request.y }))
+			.then(() => window.piSquare.browserCapture.inspect(activeTarget, { x: request.x, y: request.y }))
 			.then((result) => {
 				if (token !== generation.current || sequence !== query.current) return;
 				setInspection(result);
@@ -170,13 +170,13 @@ export function useBrowserCapture(target: BrowserCaptureTargetContext) {
 			requestAnimationFrame(() => {
 				const currentTarget = targetRef.current;
 				if (!currentTarget || token !== generation.current) return;
-				if (!window.tengen?.browserCapture?.inspect) {
+				if (!window.piSquare?.browserCapture?.inspect) {
 					cancel();
 					showToast({ variant: "error", message: t("browserCapture.restartRequired") });
 					return;
 				}
-				if (window.tengen?.browser?.captureSnapshot) {
-					void window.tengen.browser
+				if (window.piSquare?.browser?.captureSnapshot) {
+					void window.piSquare.browser
 						.captureSnapshot(currentTarget.workspaceId, currentTarget.tabId)
 						.then((frame) => {
 							if (token === generation.current && frame) setFrozenFrame(frame);
@@ -184,7 +184,7 @@ export function useBrowserCapture(target: BrowserCaptureTargetContext) {
 						.catch(() => undefined);
 				}
 				void Promise.resolve()
-					.then(() => window.tengen.browserCapture.inspect(currentTarget, { x: 0, y: 0 }))
+					.then(() => window.piSquare.browserCapture.inspect(currentTarget, { x: 0, y: 0 }))
 					.then((result) => {
 						if (token === generation.current) setInspection({ ...result, elements: [] });
 					})
@@ -219,11 +219,11 @@ export function useBrowserCapture(target: BrowserCaptureTargetContext) {
 		const token = generation.current;
 		const owner = ownerRef.current;
 		try {
-			const captured = await window.tengen.browserCapture.capture(activeTarget, inspection.url);
+			const captured = await window.piSquare.browserCapture.capture(activeTarget, inspection.url);
 			const framed = await frameBrowserScreenshot(captured.data, rect, inspection.viewport);
 			if (token !== generation.current || owner !== ownerRef.current) return;
 			const id = crypto.randomUUID();
-			const images = await window.tengen.dialog.persistImages("browser-capture", [
+			const images = await window.piSquare.dialog.persistImages("browser-capture", [
 				{ id, data: framed.data, mimeType: "image/png" },
 			]);
 			if (token !== generation.current || owner !== ownerRef.current) return;
@@ -290,7 +290,7 @@ export function useBrowserCapture(target: BrowserCaptureTargetContext) {
 			clearPendingInspection();
 			setLocked(false);
 			setInspection((value) => (value ? { ...value, elements: [] } : value));
-			void window.tengen.browserCapture
+			void window.piSquare.browserCapture
 				.scroll(activeTarget, { x, y, point })
 				.then((frame) => {
 					if (token === generation.current && frame) {

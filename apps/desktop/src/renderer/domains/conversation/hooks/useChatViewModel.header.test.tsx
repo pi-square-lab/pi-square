@@ -22,8 +22,8 @@ vi.mock("react-i18next", () => {
 const { useChatViewModel } = await import("./useChatViewModel.js");
 const atoms = await import("@shared/store/atoms");
 
-function stubTengenWindow(): void {
-	Object.defineProperty(window, "tengen", {
+function stubPiSquareWindow(): void {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			terminal: { capabilities: async () => ({ localPty: true }) },
@@ -46,7 +46,7 @@ function makeActiveSession(extra: Record<string, unknown> = {}) {
 
 describe("useChatViewModel 引用稳定性", () => {
 	beforeEach(() => {
-		stubTengenWindow();
+		stubPiSquareWindow();
 		const store = getDefaultStore();
 		resetConversationFeed(store);
 		bindConversationFeed("rt-1", store);

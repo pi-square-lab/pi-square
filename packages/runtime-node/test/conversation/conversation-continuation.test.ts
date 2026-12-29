@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AssistantMessage, Message, UserMessage } from "@tengen/ai";
+import type { AssistantMessage, Message, UserMessage } from "@pi-square/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FailInterruptedTurnRecoveryPolicy } from "../../../runtime-core/src/kernel/index.js";
 import { CONVERSATION_STORAGE_ERROR_CODES, FileConversationRepository } from "../../src/conversation/index.js";
@@ -16,7 +16,7 @@ afterEach(async () => {
 describe("FileConversationRepository continuation", () => {
 	it.each([false, true])("压缩续接、完成同一轮并冷重开，数据根内=%s", async (portable) => {
 		const { repository, rootDir } = await createRepository();
-		vi.stubEnv("TENGEN_HOME", portable ? rootDir : join(rootDir, "separate-home"));
+		vi.stubEnv("PI_SQUARE_HOME", portable ? rootDir : join(rootDir, "separate-home"));
 		await seedCompactedTurn(repository);
 
 		const transition = await repository.continueConversation({
@@ -55,7 +55,7 @@ describe("FileConversationRepository continuation", () => {
 			.slice(0, 2)
 			.map((line) => JSON.parse(line));
 		expect(seed.sourceSessionPath).toBe(header.parentSessionPath);
-		if (portable) expect(seed.sourceSessionPath).toMatch(/^\$TENGEN_HOME\//);
+		if (portable) expect(seed.sourceSessionPath).toMatch(/^\$PI_SQUARE_HOME\//);
 		else expect(seed.sourceSessionPath).toBe(transition.sourceSessionPath);
 		expect(target.version).toBe(1);
 		expect(target.events).toEqual([transition.continuedEvent]);
@@ -95,7 +95,7 @@ describe("FileConversationRepository continuation", () => {
 
 	it("旧版便携头与绝对路径种子只在同一父路径和切点时可读，读取不改源", async () => {
 		const { repository, rootDir } = await createRepository();
-		vi.stubEnv("TENGEN_HOME", rootDir);
+		vi.stubEnv("PI_SQUARE_HOME", rootDir);
 		await seedCompactedTurn(repository);
 		const transition = await repository.continueConversation({
 			sourceSessionId: "source-session",
@@ -157,7 +157,7 @@ async function createRepository(): Promise<{
 	readonly repository: FileConversationRepository;
 	readonly rootDir: string;
 }> {
-	const rootDir = await mkdtemp(join(tmpdir(), "tengen-conversation-continuation-"));
+	const rootDir = await mkdtemp(join(tmpdir(), "pi-square-conversation-continuation-"));
 	temporaryRoots.push(rootDir);
 	return { repository: new FileConversationRepository({ rootDir }), rootDir };
 }

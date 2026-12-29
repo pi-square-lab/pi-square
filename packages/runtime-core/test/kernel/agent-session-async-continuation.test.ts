@@ -7,7 +7,7 @@ import {
 	type ToolCall,
 	Type,
 	type UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
 	AgentCoreTurnEngine,
@@ -242,9 +242,9 @@ describe("AgentSession asynchronous continuation", () => {
 			"message.appended:user",
 			"message.appended:assistant",
 			"message.appended:toolResult",
-			"context.appended:tengen.tool_timing",
+			"context.appended:pi-square.tool_timing",
 			"message.appended:toolResult",
-			"context.appended:tengen.tool_timing",
+			"context.appended:pi-square.tool_timing",
 			"context.appended:task-notification",
 			"message.appended:assistant",
 			"turn.completed",
@@ -465,7 +465,7 @@ describe("AgentSession asynchronous continuation", () => {
 		expect(stored.events.filter((event) => event.type === "context.appended")).toMatchObject([
 			{
 				record: {
-					type: "tengen.tool_timing",
+					type: "pi-square.tool_timing",
 					modelVisible: false,
 					display: false,
 					metadata: { toolCallId: "call-1" },

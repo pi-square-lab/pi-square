@@ -1,4 +1,4 @@
-import type { PluginCodingAgentHookEventName } from "@tengen-agent/plugin-sdk";
+import type { PluginCodingAgentHookEventName } from "@pi-square-lab/plugin-sdk";
 
 export interface DesktopPluginHookRegistration {
 	readonly id: string;

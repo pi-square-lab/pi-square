@@ -1,4 +1,4 @@
-import type { PluginFsApi, PluginStorageApi } from "@tengen-agent/plugin-sdk";
+import type { PluginFsApi, PluginStorageApi } from "@pi-square-lab/plugin-sdk";
 import type { ContentAsset } from "../project/types";
 import { joinContentPath } from "../shared/path";
 

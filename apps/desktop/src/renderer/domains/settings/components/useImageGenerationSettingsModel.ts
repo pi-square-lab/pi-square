@@ -1,5 +1,5 @@
+import type { MediaProviderDescriptor } from "@pi-square-lab/capability-sdk";
 import { openSettingsModal } from "@shared/store/atoms";
-import type { MediaProviderDescriptor } from "@tengen-agent/capability-sdk";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
@@ -122,8 +122,8 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 		setLoading(true);
 		try {
 			const [nextProviders, config] = await Promise.all([
-				window.tengen.media.listProviders(),
-				window.tengen.config.get(),
+				window.piSquare.media.listProviders(),
+				window.piSquare.config.get(),
 			]);
 			setProviders(nextProviders);
 			setTextToImageProviderId(config.imageGeneration?.textToImageProviderId ?? undefined);
@@ -137,8 +137,8 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 
 	useEffect(() => {
 		void load();
-		const unsubMedia = window.tengen.plugins.onMediaProvidersChanged(() => void load());
-		const unsubModels = window.tengen.models?.onChanged?.(() => void load());
+		const unsubMedia = window.piSquare.plugins.onMediaProvidersChanged(() => void load());
+		const unsubModels = window.piSquare.models?.onChanged?.(() => void load());
 		return () => {
 			unsubMedia();
 			unsubModels?.();
@@ -162,7 +162,7 @@ export function useImageGenerationSettingsModel(): ImageGenerationSettingsModel 
 					? { textToImageProviderId: providerId, textToImageModelId: modelId }
 					: { imageToImageProviderId: providerId, imageToImageModelId: modelId };
 			try {
-				await window.tengen.config.set({ imageGeneration: patch });
+				await window.piSquare.config.set({ imageGeneration: patch });
 				recordSettingsUsage({
 					tab: "agent",
 					action: providerId ? "selected" : "reset",

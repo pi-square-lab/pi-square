@@ -1,5 +1,5 @@
-import type { ConversationDocumentStore } from "@tengen/runtime-core/conversation";
-import type { ConversationContinuationStore, ConversationRepository } from "@tengen/runtime-core/kernel";
+import type { ConversationDocumentStore } from "@pi-square/runtime-core/conversation";
+import type { ConversationContinuationStore, ConversationRepository } from "@pi-square/runtime-core/kernel";
 
 export type CodingAgentConversationSessionPathAssessment = "valid" | "path-mismatch" | "missing" | "not-file";
 

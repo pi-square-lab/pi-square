@@ -1,4 +1,4 @@
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { Reorder, useDragControls } from "motion/react";
 import type { JSX } from "react";
 

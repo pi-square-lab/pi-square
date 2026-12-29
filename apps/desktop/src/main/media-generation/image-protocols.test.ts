@@ -1,4 +1,4 @@
-import type { ImageGenerationProtocol } from "@tengen/runtime-node/image-generation";
+import type { ImageGenerationProtocol } from "@pi-square/runtime-node/image-generation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JobManager } from "../jobs/job-manager.js";
 import { MediaArtifactStore } from "./media-artifact-store.js";

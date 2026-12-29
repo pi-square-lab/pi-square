@@ -79,16 +79,16 @@ describe("model domain capabilities", () => {
 
 	it("uses one stable id per model operation", () => {
 		expect(Object.values(DOMAIN_MODEL_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.config.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.provider.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.probe`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.key.validate`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.default.set`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.provider.upsert`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.provider.remove`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.owned-providers.replace`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}model.owned-providers.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.config.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.provider.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.probe`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.key.validate`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.default.set`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.provider.upsert`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.provider.remove`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.owned-providers.replace`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}model.owned-providers.list`,
 		]);
 	});
 

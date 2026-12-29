@@ -47,12 +47,12 @@ function createPiApi(
 		events: undefined,
 		on(event, handler): void {
 			if (!SUPPORTED_PI_EVENTS.has(event)) {
-				throw unsupported(`event:${event}`, `Pi event '${event}' has no equivalent settled Tengen fact`);
+				throw unsupported(`event:${event}`, `Pi event '${event}' has no equivalent settled pi-square fact`);
 			}
 			recordFeature({
 				feature: `event:${event}`,
 				status: "host-dependent",
-				detail: "Payload uses the native Tengen event pipeline; handler context is limited to the shared subset",
+				detail: "Payload uses the native pi-square event pipeline; handler context is limited to the shared subset",
 			});
 			const register = api.on as unknown as (
 				eventType: string,
@@ -91,7 +91,7 @@ function createPiApi(
 		registerProvider(name): void {
 			throw unsupported(
 				`provider:${name}`,
-				`Pi provider '${name}' is disabled until Tengen provider ownership and unregister semantics are available`,
+				`Pi provider '${name}' is disabled until pi-square provider ownership and unregister semantics are available`,
 			);
 		},
 	};

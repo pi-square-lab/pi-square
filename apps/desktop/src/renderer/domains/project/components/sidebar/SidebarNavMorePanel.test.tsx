@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { SidebarNavItem } from "@tengen-agent/theme-sdk/sidebar";
-import { SidebarNavMorePanel } from "@tengen-agent/theme-ui/sidebar/SidebarNavMorePanel";
+import type { SidebarNavItem } from "@pi-square-lab/theme-sdk/sidebar";
+import { SidebarNavMorePanel } from "@pi-square-lab/theme-ui/sidebar/SidebarNavMorePanel";
 import { afterEach, describe, expect, it } from "vitest";
 
 afterEach(cleanup);

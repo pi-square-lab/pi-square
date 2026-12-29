@@ -2,15 +2,15 @@ import { join } from "node:path";
 import type {
 	CodingAgentPromptRuntimeSourceContext,
 	CodingAgentPromptRuntimeSources,
-} from "@tengen/coding-agent/composition";
-import { CONFIG_DIR_NAME, getAgentDir, getTengenHomePath, getUserSkillsDir } from "@tengen/coding-agent/config";
+} from "@pi-square/coding-agent/composition";
+import { CONFIG_DIR_NAME, getAgentDir, getPiSquareHomePath, getUserSkillsDir } from "@pi-square/coding-agent/config";
 import {
 	configureThemeRuntime,
 	detectColorMode,
 	detectTerminalBackground,
 	loadThemeFromContent,
-} from "@tengen/coding-agent/extensions";
-import { createCodingAgentNodeExtensionFactoryLoader } from "@tengen/coding-agent/host-services";
+} from "@pi-square/coding-agent/extensions";
+import { createCodingAgentNodeExtensionFactoryLoader } from "@pi-square/coding-agent/host-services";
 import {
 	createResourcePackageRuntime,
 	createSessionResourceRuntime,
@@ -18,14 +18,14 @@ import {
 	type ResourceSettingsPort,
 	type SessionResourceRuntime,
 	type SessionResourceRuntimeOptions,
-} from "@tengen/coding-agent/resources";
-import { createSettingsRuntimeFromStorage, type SettingsRuntime } from "@tengen/coding-agent/settings";
+} from "@pi-square/coding-agent/resources";
+import { createSettingsRuntimeFromStorage, type SettingsRuntime } from "@pi-square/coding-agent/settings";
 import {
 	createNodeCommandExecutor,
 	createNodeResourcePackageHost,
 	NodeScopedTextStorage,
 	nodeTextFileWatchPort,
-} from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/host";
 
 export interface CliResourceRuntimeScope {
 	readonly cwd: string;
@@ -97,7 +97,7 @@ export function createCliSessionResourceRuntime(
 		extensionCommandExecutor: createNodeCommandExecutor(),
 		skillLocations: {
 			managedSkillsDir: getUserSkillsDir(),
-			manifestPath: host.resourceAccess.paths.join(getTengenHomePath(), "skills-manifest.json"),
+			manifestPath: host.resourceAccess.paths.join(getPiSquareHomePath(), "skills-manifest.json"),
 		},
 	});
 }

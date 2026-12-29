@@ -1,4 +1,4 @@
-import type { CapabilityBinding, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { CapabilityBinding, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import {
 	CODING_TOOL_AVAILABILITY_ERROR_CODES,
 	CodingToolAvailabilityError,

@@ -6,7 +6,7 @@ export {
 	type ConversationOwnershipManager,
 	ConversationStorageError,
 	type ConversationStorageErrorCode,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 export { resolveSessionIdFromPath } from "./conversation-file-path.js";
 export {
 	FileConversationOwnershipManager,

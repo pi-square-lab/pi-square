@@ -1,6 +1,6 @@
 // 走子路径而不是 file-preview 入口：入口会连带编辑器等整套预览视图进首屏。
-import { HostFilePreviewProvider } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
-import type { FilePreviewProps, HostFilePreviewRenderer } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
+import { HostFilePreviewProvider } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
+import type { FilePreviewProps, HostFilePreviewRenderer } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
 import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 

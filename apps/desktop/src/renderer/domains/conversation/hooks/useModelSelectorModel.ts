@@ -1,3 +1,4 @@
+import type { ModelSelectorViewProps } from "@pi-square-lab/theme-ui/chat";
 import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
 import type { ModelOption } from "@shared/components/ModelSelect/useModelOptions";
 import { isValidReasoningLevel, useModelPickerModel } from "@shared/components/ModelSelect/useModelPickerModel";
@@ -9,7 +10,6 @@ import {
 	SELECTED_MODEL_STORAGE_KEY,
 	selectedModelAtom,
 } from "@shared/store/atoms";
-import type { ModelSelectorViewProps } from "@tengen-agent/theme-ui/chat";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo } from "react";
 
@@ -67,7 +67,7 @@ export function useModelSelectorModel({
 			setSelectedModel(key);
 			persistSelectedModel(key);
 			if (!scope && updateActiveSession && activeSession?.runtimeId) {
-				void window.tengen.session.updateSettings(activeSession.runtimeId, { modelKey: key });
+				void window.piSquare.session.updateSettings(activeSession.runtimeId, { modelKey: key });
 			}
 		},
 		[setSelectedModel, setRecalledModel, activeSession, updateActiveSession, scope],

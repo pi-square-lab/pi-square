@@ -2,9 +2,9 @@ import type {
 	ConversationDocument,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
-import type { SubagentDeliveryMarker } from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
+import type { SubagentDeliveryMarker } from "@pi-square/runtime-subagents";
 import { z } from "zod";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 import { createLocalSubagentId } from "./local-id.js";

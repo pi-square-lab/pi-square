@@ -1,7 +1,7 @@
-import type { AgentEvent } from "@tengen/agent-core";
-import type { TodoItem } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeContextCompactionResult, RuntimeFailure } from "@tengen/runtime-core";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+import type { AgentEvent } from "@pi-square/agent-core";
+import type { TodoItem } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeContextCompactionResult, RuntimeFailure } from "@pi-square/runtime-core";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { CodingAgentSubagentSnapshot } from "./subagent-contract.js";
 
 export type CodingAgentRetryEvent =

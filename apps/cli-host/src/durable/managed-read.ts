@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { createReadTool, type NodeFileReadSession, type NodePreparedRead } from "@tengen/runtime-node/coding";
-import type { DurableProcessScope, OperationIdentity, OperationOutcome } from "@tengen/runtime-node/durable";
+import { createReadTool, type NodeFileReadSession, type NodePreparedRead } from "@pi-square/runtime-node/coding";
+import type { DurableProcessScope, OperationIdentity, OperationOutcome } from "@pi-square/runtime-node/durable";
 
 export function managedRead(
 	files: NodeFileReadSession,

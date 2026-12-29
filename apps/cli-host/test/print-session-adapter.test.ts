@@ -6,9 +6,9 @@ import {
 	CODING_AGENT_TODO_OBSERVATION,
 	type CodingAgentSubagentSnapshot,
 	type TodoItem,
-} from "@tengen/coding-agent/session-extensions";
-import type { SessionEvent } from "@tengen/runtime-core";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/coding-agent/session-extensions";
+import type { SessionEvent } from "@pi-square/runtime-core";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it } from "vitest";
 import { mapSupplementalSessionEvent } from "../src/print-session-adapter.js";
 

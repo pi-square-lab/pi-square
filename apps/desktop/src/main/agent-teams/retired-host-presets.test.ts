@@ -1,4 +1,4 @@
-import type { AgentTeamDocument } from "@tengen/agent-team";
+import type { AgentTeamDocument } from "@pi-square/agent-team";
 import { describe, expect, it } from "vitest";
 import { dropRetiredHostPresets } from "./retired-host-presets.js";
 

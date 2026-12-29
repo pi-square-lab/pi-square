@@ -8,10 +8,10 @@ import {
 	type TeamMessageRoutingRecord,
 	type TeamSessionDocument,
 	type TeamWorkItem,
-} from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
-import type { ConversationDocument } from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
+import type { ConversationDocument } from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 
 export interface TeamLegacySessionMigrationPort {
 	readDocument(sessionId: string): ConversationDocument;

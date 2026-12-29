@@ -3,8 +3,8 @@ import {
 	CODING_AGENT_COMPACTION_CONFIGURATION_ID,
 	CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
 	CODING_AGENT_TOOLS_CONFIGURATION_ID,
-} from "@tengen/coding-agent/settings";
-import { CODING_IMAGE_CONFIGURATION_ID, TENGEN_OCR_CONFIGURATION_ID } from "@tengen/runtime-tools";
+} from "@pi-square/coding-agent/settings";
+import { CODING_IMAGE_CONFIGURATION_ID, PI_SQUARE_OCR_CONFIGURATION_ID } from "@pi-square/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
 import {
 	DesktopRuntimeConfigurationService,
@@ -40,7 +40,7 @@ describe("DesktopRuntimeConfigurationService", () => {
 			CODING_AGENT_EXPERIMENTAL_CONFIGURATION_ID,
 			CODING_IMAGE_CONFIGURATION_ID,
 			CODING_AGENT_TOOLS_CONFIGURATION_ID,
-			TENGEN_OCR_CONFIGURATION_ID,
+			PI_SQUARE_OCR_CONFIGURATION_ID,
 		]);
 		expect(
 			catalog.entries.find(({ configurationId }) => configurationId === CODING_IMAGE_CONFIGURATION_ID)?.consumers,
@@ -160,7 +160,7 @@ describe("DesktopRuntimeConfigurationService", () => {
 
 	it("persists OCR configuration independently and preserves its local default", async () => {
 		const harness = createHarness();
-		await harness.service.set(TENGEN_OCR_CONFIGURATION_ID, { cacheResults: false });
+		await harness.service.set(PI_SQUARE_OCR_CONFIGURATION_ID, { cacheResults: false });
 		expect(harness.readAgentSettings().ocr).toEqual({
 			defaultProviderId: "desktop-app:ppocrv5",
 			remoteProviderPolicy: "ask",
@@ -168,7 +168,7 @@ describe("DesktopRuntimeConfigurationService", () => {
 			defaultOutput: "text",
 		});
 		await expect(
-			harness.service.set(TENGEN_OCR_CONFIGURATION_ID, { remoteProviderPolicy: "sometimes" }),
+			harness.service.set(PI_SQUARE_OCR_CONFIGURATION_ID, { remoteProviderPolicy: "sometimes" }),
 		).rejects.toThrow("remote provider policy");
 		await harness.service.close();
 	});

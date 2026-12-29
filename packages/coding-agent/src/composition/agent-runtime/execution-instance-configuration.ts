@@ -2,7 +2,7 @@ import type {
 	RuntimeAgentSessionPlan,
 	RuntimeAgentSessionPreparationContext,
 	RuntimeResourceContext,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
 
 export interface CodingAgentExecutionSessionRequest {

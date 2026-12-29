@@ -1,4 +1,4 @@
-import type { AssistantSessionEvent, SessionEvent } from "@tengen/runtime-core";
+import type { AssistantSessionEvent, SessionEvent } from "@pi-square/runtime-core";
 
 type ToolCallDeltaEvent = Extract<AssistantSessionEvent, { type: "toolcall_delta" }>;
 

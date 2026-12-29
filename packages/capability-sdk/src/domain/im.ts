@@ -140,7 +140,7 @@ const imAgentModelSettingInputSchema = defineCapabilityInputSchema(imAgentModelS
 
 export const DOMAIN_IM_CAPABILITIES = {
 	GET_STATUS: defineCapability<Record<string, never>, ImStatusSnapshot>({
-		id: "cap.domain.tengen.im.status.get",
+		id: "cap.domain.pi-square.im.status.get",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -148,7 +148,7 @@ export const DOMAIN_IM_CAPABILITIES = {
 		output: imStatusSnapshotOutputSchema,
 	}),
 	LIST_LOGS: defineCapability<ImLogListInput, ImLogEntry[]>({
-		id: "cap.domain.tengen.im.log.list",
+		id: "cap.domain.pi-square.im.log.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -156,7 +156,7 @@ export const DOMAIN_IM_CAPABILITIES = {
 		output: imLogsOutputSchema,
 	}),
 	SET_ENABLED: defineCapability<ImEnabledInput, ImRuntimeStatus>({
-		id: "cap.domain.tengen.im.enabled.set",
+		id: "cap.domain.pi-square.im.enabled.set",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -164,7 +164,7 @@ export const DOMAIN_IM_CAPABILITIES = {
 		output: imRuntimeStatusOutputSchema,
 	}),
 	RESTART: defineCapability<Record<string, never>, ImRuntimeStatus>({
-		id: "cap.domain.tengen.im.restart",
+		id: "cap.domain.pi-square.im.restart",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -172,7 +172,7 @@ export const DOMAIN_IM_CAPABILITIES = {
 		output: imRuntimeStatusOutputSchema,
 	}),
 	SET_AGENT_MODEL: defineCapability<ImAgentModelSettingInput, ImRuntimeStatus>({
-		id: "cap.domain.tengen.im.agent-model.set",
+		id: "cap.domain.pi-square.im.agent-model.set",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

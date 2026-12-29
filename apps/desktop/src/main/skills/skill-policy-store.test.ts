@@ -19,15 +19,15 @@ describe("skill-policy-store", () => {
 	});
 
 	async function createPolicyPath(): Promise<string> {
-		const dir = await mkdtemp(join(tmpdir(), "tengen-skill-policy-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-square-skill-policy-"));
 		dirs.push(dir);
 		return join(dir, "skill-policies.json");
 	}
 
 	it("normalizes local paths, default conversation sub-cwds and ssh project uris", () => {
-		const defaultCwd = "D:\\Users\\me\\.tengen\\conversation";
+		const defaultCwd = "D:\\Users\\me\\.pi-square\\conversation";
 		expect(
-			normalizeSkillPolicyProjectKey("D:\\Users\\me\\.tengen\\conversation\\sess-123", {
+			normalizeSkillPolicyProjectKey("D:\\Users\\me\\.pi-square\\conversation\\sess-123", {
 				defaultConversationCwd: defaultCwd,
 				platform: "win32",
 			}),

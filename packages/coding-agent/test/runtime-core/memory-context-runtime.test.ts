@@ -1,16 +1,16 @@
-import type { Api, AssistantMessage, Message, Model, UserMessage } from "@tengen/ai";
+import type { Api, AssistantMessage, Message, Model, UserMessage } from "@pi-square/ai";
 import {
 	applyStoredEventToConversationDocument,
 	type ConversationDocument,
 	createEmptyConversationDocument,
 	createSeededConversationDocument,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import type {
 	ContextCompactionRecord,
 	ContextPreparationInput,
 	ConversationContinuationResult,
 	PreparedContext,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import type { CompactionSettings } from "../../src/compaction/index.js";
 import { DefaultCodingAgentContextRuntime } from "../../src/compaction/runtime/index.js";

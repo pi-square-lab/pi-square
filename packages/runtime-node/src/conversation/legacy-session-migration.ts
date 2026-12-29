@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
 import {
 	CONVERSATION_SCHEMA_VERSION,
 	CONVERSATION_STORAGE_ERROR_CODES,
@@ -9,7 +9,7 @@ import {
 	type ConversationImportSeedRecord,
 	ConversationStorageError,
 	isConversationImportSeedRecord,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 import {
 	documentFromFile,
 	encodeConversationSessionId,

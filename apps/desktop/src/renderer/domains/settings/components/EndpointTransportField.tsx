@@ -1,6 +1,6 @@
-import { supportsFineGrainedToolStreaming, supportsModelTransportPreference } from "@tengen/ai/protocol";
-import { MotionSelect } from "@tengen-agent/theme-ui/settings";
-import { Switch } from "@tengen-agent/ui";
+import { supportsFineGrainedToolStreaming, supportsModelTransportPreference } from "@pi-square/ai/protocol";
+import { MotionSelect } from "@pi-square-lab/theme-ui/settings";
+import { Switch } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import type { EndpointPreferences } from "./model-api-options";
 

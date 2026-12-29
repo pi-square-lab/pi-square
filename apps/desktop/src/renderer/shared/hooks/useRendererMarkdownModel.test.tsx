@@ -54,7 +54,7 @@ afterEach(cleanup);
 describe("useRendererMarkdownModel link routing", () => {
 	beforeEach(() => {
 		openedExternally.length = 0;
-		Object.defineProperty(window, "tengen", { configurable: true, value: { shell: { openExternal } } });
+		Object.defineProperty(window, "piSquare", { configurable: true, value: { shell: { openExternal } } });
 	});
 
 	it("opens in the workspace browser by default and in the system browser as the alternate", () => {
@@ -66,7 +66,7 @@ describe("useRendererMarkdownModel link routing", () => {
 		expect(openedExternally).toEqual(["https://example.test/b"]);
 	});
 
-	it("opens in the system browser when the user prefers it, and in Tengen as the alternate", () => {
+	it("opens in the system browser when the user prefers it, and in pi-square as the alternate", () => {
 		const { store, onOpenUrl } = setup("system");
 		onOpenUrl("https://example.test/a");
 		expect(openedExternally).toEqual(["https://example.test/a"]);
@@ -85,7 +85,7 @@ describe("useRendererMarkdownModel link routing", () => {
 
 describe("图片生成物点击浮窗放大预览", () => {
 	beforeEach(() => {
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				fs: {

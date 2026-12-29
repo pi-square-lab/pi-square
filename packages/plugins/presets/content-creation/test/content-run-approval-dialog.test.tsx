@@ -14,7 +14,7 @@ const runtimeCalls = vi.hoisted(() => ({
 	subscribeProject: vi.fn(() => () => undefined),
 }));
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -27,7 +27,7 @@ interface MockButtonProps extends ComponentProps<"button"> {
 	variant?: string;
 }
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Dialog: ({ open, children }: MockDialogProps) => (open ? <div>{children}</div> : null),
 	DialogContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 	DialogDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,

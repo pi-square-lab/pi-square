@@ -5,7 +5,7 @@ import type {
 	NotificationsSettingInput,
 	SandboxCapabilitySnapshot,
 	WorkspaceSettingInput,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import {
 	type DesktopConfig,
 	type DesktopConfigUpdater,

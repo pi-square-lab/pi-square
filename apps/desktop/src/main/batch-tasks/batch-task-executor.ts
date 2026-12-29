@@ -1,8 +1,8 @@
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { AssistantMessage, Message, StopReason } from "@tengen/ai";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import type { RuntimeHost, RuntimeTurnPromptOutcome, SessionExecutionMode } from "@tengen/runtime-core";
+import type { AssistantMessage, Message, StopReason } from "@pi-square/ai";
+import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agent/composition";
+import type { RuntimeHost, RuntimeTurnPromptOutcome, SessionExecutionMode } from "@pi-square/runtime-core";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { monitorRuntimeSession, recordBatchRunStarted } from "../app-monitor/app-monitor-service.js";
 import { resolveExecutionMode } from "../execution-mode.js";
@@ -598,7 +598,7 @@ async function runTaskInner(job: PendingJob, active: ActiveJob, abortController:
 			if (cancelled()) return;
 			runtime = active.owned;
 		} else runtime = job.runtime;
-		const parent = join(project.id, ".tengen", "sessions");
+		const parent = join(project.id, ".pi-square", "sessions");
 		const sessionDir = runtime.resolveBatchDirectory?.(task.id, task.cwd, parent) ?? parent;
 		if (active.owned && (sessionDir === parent || (isResume && !isManagedBatchSessionPath(sessionPath))))
 			throw new Error("Invalid batch session binding");

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { BrowserSelectionView } from "@tengen-agent/theme-ui/activity";
+import { BrowserSelectionView } from "@pi-square-lab/theme-ui/activity";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 

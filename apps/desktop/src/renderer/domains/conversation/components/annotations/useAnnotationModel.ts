@@ -33,7 +33,7 @@ export function useAnnotationModel(session: ActiveSession) {
 		try {
 			await waitForCommittedPaint({ signal: unmountController.current?.signal });
 			if (!alive.current) return;
-			const loaded = await window.tengen.messageAnnotations.list(session.runtimeId);
+			const loaded = await window.piSquare.messageAnnotations.list(session.runtimeId);
 			if (alive.current)
 				setNotes((current) =>
 					revision.current === startRevision
@@ -50,7 +50,7 @@ export function useAnnotationModel(session: ActiveSession) {
 		alive.current = true;
 		const controller = new AbortController();
 		unmountController.current = controller;
-		const unsubscribe = window.tengen.messageAnnotations.onChanged((event) => {
+		const unsubscribe = window.piSquare.messageAnnotations.onChanged((event) => {
 			if (event.sessionPath === session.sessionPath) upsert(event.annotation);
 		});
 		void reload();
@@ -79,7 +79,7 @@ export function useAnnotationModel(session: ActiveSession) {
 			await waitForCommittedPaint({ signal: unmountController.current?.signal });
 			if (!alive.current || operation.cancelled) return;
 			operation.started = true;
-			const result = await window.tengen.messageAnnotations.ask(session.runtimeId, {
+			const result = await window.piSquare.messageAnnotations.ask(session.runtimeId, {
 				id: captured.id,
 				entryId: captured.entryId,
 				quote: captured.quote,
@@ -106,7 +106,7 @@ export function useAnnotationModel(session: ActiveSession) {
 			return;
 		}
 		try {
-			await window.tengen.messageAnnotations.cancel(session.runtimeId, target.id);
+			await window.piSquare.messageAnnotations.cancel(session.runtimeId, target.id);
 		} catch {
 			if (alive.current) setError(true);
 		}

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ProviderCallObservation } from "@tengen/ai/testing";
+import type { ProviderCallObservation } from "@pi-square/ai/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApplicationCacheService } from "../cache/application-cache-service.js";
 import { createDesktopProviderObservationRuntime, NdjsonProviderObservationSink } from "./provider-observation.js";
@@ -16,10 +16,12 @@ describe("Desktop provider observation runtime", () => {
 	it("is disabled outside UI verification and without an explicit run id", () => {
 		expect(
 			createDesktopProviderObservationRuntime({
-				environment: { TENGEN_PROVIDER_OBSERVATION_RUN_ID: "experiment-1" },
+				environment: { PI_SQUARE_PROVIDER_OBSERVATION_RUN_ID: "experiment-1" },
 			}),
 		).toBeUndefined();
-		expect(createDesktopProviderObservationRuntime({ environment: { TENGEN_UI_VERIFICATION: "1" } })).toBeUndefined();
+		expect(
+			createDesktopProviderObservationRuntime({ environment: { PI_SQUARE_UI_VERIFICATION: "1" } }),
+		).toBeUndefined();
 	});
 
 	it("creates an isolated trace path and validates capture configuration", async () => {
@@ -28,9 +30,9 @@ describe("Desktop provider observation runtime", () => {
 		const runtime = createDesktopProviderObservationRuntime({
 			cacheService,
 			environment: {
-				TENGEN_UI_VERIFICATION: "1",
-				TENGEN_PROVIDER_OBSERVATION_RUN_ID: "cache-run_1",
-				TENGEN_PROVIDER_OBSERVATION_CAPTURE: "payload",
+				PI_SQUARE_UI_VERIFICATION: "1",
+				PI_SQUARE_PROVIDER_OBSERVATION_RUN_ID: "cache-run_1",
+				PI_SQUARE_PROVIDER_OBSERVATION_CAPTURE: "payload",
 			},
 		});
 
@@ -40,11 +42,11 @@ describe("Desktop provider observation runtime", () => {
 			createDesktopProviderObservationRuntime({
 				cacheService,
 				environment: {
-					TENGEN_UI_VERIFICATION: "1",
-					TENGEN_PROVIDER_OBSERVATION_RUN_ID: "invalid/path",
+					PI_SQUARE_UI_VERIFICATION: "1",
+					PI_SQUARE_PROVIDER_OBSERVATION_RUN_ID: "invalid/path",
 				},
 			}),
-		).toThrow("TENGEN_PROVIDER_OBSERVATION_RUN_ID");
+		).toThrow("PI_SQUARE_PROVIDER_OBSERVATION_RUN_ID");
 	});
 
 	it("serializes concurrent observations as complete NDJSON records", async () => {
@@ -66,7 +68,7 @@ describe("Desktop provider observation runtime", () => {
 });
 
 async function createTemporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-provider-observation-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-provider-observation-test-"));
 	temporaryRoots.push(root);
 	return root;
 }

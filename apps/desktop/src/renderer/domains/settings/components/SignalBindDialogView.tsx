@@ -1,5 +1,5 @@
-import { QrBindDialogView } from "@tengen-agent/theme-ui/settings";
-import { Button } from "@tengen-agent/ui";
+import { QrBindDialogView } from "@pi-square-lab/theme-ui/settings";
+import { Button } from "@pi-square-lab/ui";
 import { ImChannelGuideButton } from "./ImChannelGuideButton";
 import type { SignalBindDialogModel } from "./useSignalBindDialogModel";
 

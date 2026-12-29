@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialStorageUsageApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["storageUsage"] {
-	const storageUsage = window.tengen.plugins.internalCapabilities.storageUsage;
+	const storageUsage = window.piSquare.plugins.internalCapabilities.storageUsage;
 	return {
 		scan: async () => {
 			assertOfficial();

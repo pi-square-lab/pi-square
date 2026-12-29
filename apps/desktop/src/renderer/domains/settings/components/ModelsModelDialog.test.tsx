@@ -39,7 +39,7 @@ function mockModelsApi(
 	const set = vi.fn(async (next: ModelsConfigData) => {
 		saved.push(next);
 	});
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		models: {
 			set,
 			lookupModelMetadata: vi.fn(async () => (overrides.lookupMeta === undefined ? CATALOG_META : overrides.lookupMeta)),

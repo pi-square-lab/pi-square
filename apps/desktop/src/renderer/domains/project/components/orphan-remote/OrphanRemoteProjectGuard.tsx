@@ -1,5 +1,5 @@
 import { openSettingsModal } from "@shared/store/atoms";
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { type OrphanRemoteProject, useOrphanRemoteProject } from "./useOrphanRemoteProject";

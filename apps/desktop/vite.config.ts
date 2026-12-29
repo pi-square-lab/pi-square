@@ -13,7 +13,7 @@ function hostApiAccessTransform(): Plugin {
 	const rendererRoot = path.resolve(import.meta.dirname, "src/renderer").replaceAll("\\", "/");
 	const hostApiModule = `${rendererRoot}/shared/host-api.ts`;
 	return {
-		name: "tengen-host-api-access",
+		name: "pi-square-host-api-access",
 		enforce: "pre",
 		transform(code, id) {
 			const cleanId = id.split("?", 1)[0]?.replaceAll("\\", "/");
@@ -27,7 +27,7 @@ function hostApiAccessTransform(): Plugin {
 			const visit = (node: ts.Node): void => {
 				if (
 					ts.isPropertyAccessExpression(node) &&
-					node.name.text === "tengen" &&
+					node.name.text === "pi-square" &&
 					ts.isIdentifier(node.expression) &&
 					node.expression.text === "window"
 				) {
@@ -40,10 +40,10 @@ function hostApiAccessTransform(): Plugin {
 
 			let transformed = code;
 			for (const replacement of replacements.sort((left, right) => right.start - left.start)) {
-				transformed = `${transformed.slice(0, replacement.start)}__tengenHostApi${transformed.slice(replacement.end)}`;
+				transformed = `${transformed.slice(0, replacement.start)}__piSquareHostApi${transformed.slice(replacement.end)}`;
 			}
 			return {
-				code: `import { hostApi as __tengenHostApi } from "@shared/host-api";\n${transformed}`,
+				code: `import { hostApi as __piSquareHostApi } from "@shared/host-api";\n${transformed}`,
 				map: null,
 			};
 		},
@@ -51,27 +51,27 @@ function hostApiAccessTransform(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-	const env = loadEnv(mode, process.cwd(), "TENGEN_");
+	const env = loadEnv(mode, process.cwd(), "PI_SQUARE_");
 	for (const [key, value] of Object.entries(process.env)) {
-		if (key.startsWith("TENGEN_") && value !== undefined) env[key] = value;
+		if (key.startsWith("PI_SQUARE_") && value !== undefined) env[key] = value;
 	}
 	const speechInputBuildConfig = resolveSpeechInputBuildConfig({ env });
-	const rawDevServerPort = process.env.TENGEN_DESKTOP_DEV_PORT ?? env.TENGEN_DESKTOP_DEV_PORT ?? "3020";
+	const rawDevServerPort = process.env.PI_SQUARE_DESKTOP_DEV_PORT ?? env.PI_SQUARE_DESKTOP_DEV_PORT ?? "3020";
 	const devServerPort = Number(rawDevServerPort);
 	if (!Number.isInteger(devServerPort) || devServerPort < 1 || devServerPort > 65_535) {
-		throw new Error(`Invalid TENGEN_DESKTOP_DEV_PORT: ${rawDevServerPort}`);
+		throw new Error(`Invalid PI_SQUARE_DESKTOP_DEV_PORT: ${rawDevServerPort}`);
 	}
-	// 外观「界面主题」区段：默认隐藏；TENGEN_SHOW_UI_THEME=true 时展示（shell > .env）
-	const showUiTheme = process.env.TENGEN_SHOW_UI_THEME ?? env.TENGEN_SHOW_UI_THEME ?? "";
+	// 外观「界面主题」区段：默认隐藏；PI_SQUARE_SHOW_UI_THEME=true 时展示（shell > .env）
+	const showUiTheme = process.env.PI_SQUARE_SHOW_UI_THEME ?? env.PI_SQUARE_SHOW_UI_THEME ?? "";
 
 	return {
 		oxc: { target: "chrome156" },
 		define: {
-			"process.env.TENGEN_SHOW_UI_THEME": JSON.stringify(showUiTheme),
-			// 云服务构建期开关：默认 false（lite）；只有 TENGEN_CLOUD_ENABLED=true 才产出完全体。
+			"process.env.PI_SQUARE_SHOW_UI_THEME": JSON.stringify(showUiTheme),
+			// 云服务构建期开关：默认 false（lite）；只有 PI_SQUARE_CLOUD_ENABLED=true 才产出完全体。
 			// cloud 分支经常量折叠被整体裁掉（含动态 import 的 chunk）。
-			"process.env.TENGEN_CLOUD_ENABLED": JSON.stringify(
-				(process.env.TENGEN_CLOUD_ENABLED ?? env.TENGEN_CLOUD_ENABLED) === "true" ? "true" : "false",
+			"process.env.PI_SQUARE_CLOUD_ENABLED": JSON.stringify(
+				(process.env.PI_SQUARE_CLOUD_ENABLED ?? env.PI_SQUARE_CLOUD_ENABLED) === "true" ? "true" : "false",
 			),
 			[`process.env.${SPEECH_INPUT_ENABLED_ENV}`]: JSON.stringify(String(speechInputBuildConfig.enabled)),
 		},
@@ -88,7 +88,7 @@ export default defineConfig(({ mode }) => {
 				"@shared": path.resolve(import.meta.dirname, "./src/renderer/shared"),
 				"@domains": path.resolve(import.meta.dirname, "./src/renderer/domains"),
 				"@cloud": path.resolve(import.meta.dirname, "./src/renderer/cloud"),
-				"@tengen/remote-desktop": path.resolve(import.meta.dirname, "../../packages/remote-desktop/src/index.ts"),
+				"@pi-square/remote-desktop": path.resolve(import.meta.dirname, "../../packages/remote-desktop/src/index.ts"),
 				"@": path.resolve(import.meta.dirname, "./src"),
 			},
 		},

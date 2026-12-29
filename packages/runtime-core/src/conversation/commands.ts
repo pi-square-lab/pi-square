@@ -1,4 +1,4 @@
-import type { Message, UserMessage } from "@tengen/ai";
+import type { Message, UserMessage } from "@pi-square/ai";
 import type { ConversationDocument, ConversationDocumentEntry } from "./document.js";
 import type { ConversationMessageRecord } from "./message-contract.js";
 

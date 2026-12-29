@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLoopbackSshConnection, formatLoopbackProjectUri } from "@tengen/ssh-transport/testing";
+import { createLoopbackSshConnection, formatLoopbackProjectUri } from "@pi-square/ssh-transport/testing";
 import { describe, expect, it, vi } from "vitest";
 
 const connection = createLoopbackSshConnection();
@@ -11,7 +11,7 @@ vi.mock("../ssh/ssh-runtime.js", () => ({ getSshConnection: () => connection }))
 const { runRemotePluginCommand } = await import("./remote-command-runner.js");
 
 function createRemoteRepository(): string {
-	const root = realpathSync(mkdtempSync(join(tmpdir(), "tengen-remote-repo-")));
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-remote-repo-")));
 	execFileSync("git", ["init", "-q"], { cwd: root });
 	writeFileSync(join(root, "it's new.txt"), "x");
 	return root;
@@ -48,11 +48,12 @@ describe("插件命令在远程项目所在的机器上执行", () => {
 	});
 
 	it("非零退出照常返回，由插件自己检查退出码", async () => {
-		const root = realpathSync(mkdtempSync(join(tmpdir(), "tengen-remote-plain-")));
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-remote-plain-")));
 		const result = await runRemotePluginCommand({
 			...limits,
 			file: "git",
-			args: ["rev-parse", "--is-inside-work-tree"],
+			// 合成 TEMP 可能位于宿主仓库中，禁止 Git 向上寻找外部仓库。
+			args: ["--git-dir=.git", "rev-parse", "--is-inside-work-tree"],
 			cwd: formatLoopbackProjectUri("build-01", root),
 		});
 		expect(result.exitCode).not.toBe(0);
@@ -63,11 +64,11 @@ describe("插件命令在远程项目所在的机器上执行", () => {
 		await expect(
 			runRemotePluginCommand({
 				...limits,
-				file: "tengen-no-such-command",
+				file: "pi-square-no-such-command",
 				args: [],
 				cwd: formatLoopbackProjectUri("build-01", root),
 			}),
-		).rejects.toThrow(/Command failed to start: tengen-no-such-command \(ENOENT/);
+		).rejects.toThrow(/Command failed to start: pi-square-no-such-command \(ENOENT/);
 	});
 
 	it("要求 base64 时交回远端文件的原始字节", async () => {
@@ -91,9 +92,9 @@ describe("插件命令在远程项目所在的机器上执行", () => {
 		const root = createRemoteRepository();
 		const result = await runRemotePluginCommand({
 			...limits,
-			env: { TENGEN_PLUGIN_FLAG: "on" },
+			env: { PI_SQUARE_PLUGIN_FLAG: "on" },
 			file: "sh",
-			args: ["-c", 'printf %s "$TENGEN_PLUGIN_FLAG"'],
+			args: ["-c", 'printf %s "$PI_SQUARE_PLUGIN_FLAG"'],
 			cwd: formatLoopbackProjectUri("build-01", root),
 		});
 		expect(result.stdout).toBe("on");

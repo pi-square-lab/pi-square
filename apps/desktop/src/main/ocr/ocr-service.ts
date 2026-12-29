@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import {
 	DEFAULT_OCR_PROVIDER_ID,
 	type OcrRemoteProviderPolicy,
-	TENGEN_OCR_CONFIGURATION,
-	type TengenOcrConfiguration,
-} from "@tengen/runtime-tools";
+	PI_SQUARE_OCR_CONFIGURATION,
+	type PiSquareOcrConfiguration,
+} from "@pi-square/runtime-tools";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
@@ -13,7 +13,7 @@ import {
 	type OcrProviderInput,
 	type OcrRequest,
 	type OcrResult,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { OcrProviderContext, OcrProviderRegistry } from "./ocr-provider-registry.js";
 
 export interface OcrServiceInputResolver {
@@ -39,12 +39,12 @@ export class OcrService {
 		return this.options.registry.listProviders();
 	}
 
-	readConfiguration(): TengenOcrConfiguration {
+	readConfiguration(): PiSquareOcrConfiguration {
 		const persisted = this.options.readConfiguration();
 		const value = isRecord(persisted)
-			? mergeConfiguration(TENGEN_OCR_CONFIGURATION.defaultValue, persisted)
-			: TENGEN_OCR_CONFIGURATION.defaultValue;
-		return TENGEN_OCR_CONFIGURATION.codec.decode(value);
+			? mergeConfiguration(PI_SQUARE_OCR_CONFIGURATION.defaultValue, persisted)
+			: PI_SQUARE_OCR_CONFIGURATION.defaultValue;
+		return PI_SQUARE_OCR_CONFIGURATION.codec.decode(value);
 	}
 
 	async recognize(request: OcrRequest, options: OcrServiceCallOptions): Promise<OcrResult> {
@@ -134,7 +134,7 @@ function validateResult(result: OcrResult, providerId: string, inputs: readonly 
 	return result;
 }
 
-function mergeConfiguration(base: TengenOcrConfiguration, patch: Record<string, unknown>): Record<string, unknown> {
+function mergeConfiguration(base: PiSquareOcrConfiguration, patch: Record<string, unknown>): Record<string, unknown> {
 	return { ...base, ...patch };
 }
 

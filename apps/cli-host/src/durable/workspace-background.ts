@@ -10,7 +10,7 @@ import {
 	type OperationOutcome,
 	type OperationResult,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 
 type State = DurableParams<"command.changed">;
 type Job = { state: State; stop: AbortController; done?: Promise<void>; output?: string };

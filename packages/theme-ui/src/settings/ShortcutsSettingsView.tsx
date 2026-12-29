@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
 export interface ShortcutActionRowView {

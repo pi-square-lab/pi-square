@@ -1,6 +1,6 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { BatchTasksApprovalFrameView } from "@tengen-agent/theme-ui/action-approval/BatchTasksApprovalFrameView";
-import { BatchTasksTaskApprovalView as ThemeBatchTasksTaskApprovalView } from "@tengen-agent/theme-ui/action-approval/BatchTasksTaskApprovalView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { BatchTasksApprovalFrameView } from "@pi-square-lab/theme-ui/action-approval/BatchTasksApprovalFrameView";
+import { BatchTasksTaskApprovalView as ThemeBatchTasksTaskApprovalView } from "@pi-square-lab/theme-ui/action-approval/BatchTasksTaskApprovalView";
 import type { BatchTasksTaskApprovalModel } from "./useBatchTasksTaskApprovalModel";
 
 export function BatchTasksTaskApprovalView(model: BatchTasksTaskApprovalModel): JSX.Element {

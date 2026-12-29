@@ -4,8 +4,8 @@ import type {
 	CodingAgentQuestionResult,
 	CodingAgentSandboxAuthorizationDecision,
 	CodingAgentSandboxAuthorizationFunctionRequest,
-} from "@tengen/coding-agent/function-extensions";
-import { DEFAULT_PERSONA_ID, PERSONAS } from "@tengen/coding-agent/profile";
+} from "@pi-square/coding-agent/function-extensions";
+import { DEFAULT_PERSONA_ID, PERSONAS } from "@pi-square/coding-agent/profile";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
 	CODING_AGENT_BACKGROUND_TASK_OUTPUT,
@@ -17,10 +17,10 @@ import {
 	CODING_AGENT_SUBAGENT_RESULT,
 	CODING_AGENT_TODO_CLEAR,
 	isCodingAgentPermissionMode,
-} from "@tengen/coding-agent/session-extensions";
-import type { SessionEvent, SessionExecutionMode, SettingsPatch } from "@tengen/runtime-core";
-import { assertProjectSupportsExecutionMode } from "@tengen/runtime-desktop";
-import { isMcpJsonValue, type McpJsonObject } from "@tengen/runtime-mcp";
+} from "@pi-square/coding-agent/session-extensions";
+import type { SessionEvent, SessionExecutionMode, SettingsPatch } from "@pi-square/runtime-core";
+import { assertProjectSupportsExecutionMode } from "@pi-square/runtime-desktop";
+import { isMcpJsonValue, type McpJsonObject } from "@pi-square/runtime-mcp";
 import { BrowserWindow, ipcMain, type WebContents } from "electron";
 import type { DesktopMcpAppResourceRead, DesktopMcpAppToolCall } from "../../shared/mcp-app.js";
 import type { DesktopMcpElicitationResponse, DesktopMcpElicitationValue } from "../../shared/mcp-interaction.js";
@@ -55,17 +55,15 @@ import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { bindSandboxAuthorizationPage } from "../conversations/sandbox-authorization-page.js";
-import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import {
 	createSessionSubscriptions,
 	readDesktopPlanState,
 	readDesktopSessionState,
 } from "../conversations/session-hydration.js";
-import { readSessionCwdFromHeader, runningSessionCwd } from "../conversations/session-paths.js";
+import { runningSessionCwd } from "../conversations/session-paths.js";
 import { listRuntimeSessionProjects, listSessionHistory } from "../conversations/session-query-service.js";
 import { slimSessionEventForIpc } from "../conversations/slim-session-event-for-ipc.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
-import { sameHistoryVersion } from "../conversations/window-attachment.js";
 import { type DebugRequestData, writeDebugRequest } from "../debug-writer.js";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
@@ -76,9 +74,9 @@ import { forgetDeletedSessionAttention, notify } from "../notifications/index.js
 import { SessionTurnNotificationController } from "../notifications/session-turn-notification-controller.js";
 import { PetSessionPresentationController } from "../pet/pet-session-presentation-controller.js";
 import { sendPetCommandToWindow } from "../pet-window.js";
-import { listPlugins, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
+import { pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import { summarizeAgentPluginRuntimeConfig } from "../plugins/plugin-runtime-config-builder.js";
-import { getSharedRuntime } from "../runtime.js";
+import { getSharedRuntime, resolveSharedManagedSession } from "../runtime.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { notifyAutomationSessionsDeleted } from "../scheduler/session-deletion.js";
 import {
@@ -101,107 +99,106 @@ const sessionLog = getAppLogger("session");
 const pluginLog = getAppLogger("plugin");
 
 const CHANNELS = {
-	CREATE: "tengen:session:create",
-	CREATE_HANDOFF: "tengen:session:create-handoff",
-	LIST_PROJECTS: "tengen:session:list-projects",
-	LIST_SESSIONS: "tengen:session:list-sessions",
-	RESOLVE_ACCESS: "tengen:session:resolve-access",
-	SESSIONS_CHANGED: "tengen:session:sessions-changed",
-	PROMPT: "tengen:session:prompt",
-	CONTINUE: "tengen:session:continue",
-	RESUME_AFTER_FAILURE: "tengen:session:resume-after-failure",
-	REQUEST_STOP_AT_CHECKPOINT: "tengen:session:request-stop-at-checkpoint",
-	ABORT: "tengen:session:abort",
-	CLEAR_TODOS: "tengen:session:clear-todos",
-	SUBSCRIBE: "tengen:session:subscribe",
-	ATTACH: "tengen:session:attach",
-	UNSUBSCRIBE: "tengen:session:unsubscribe",
-	UPDATE_SETTINGS: "tengen:session:update-settings",
-	SET_EXECUTION_MODE: "tengen:session:set-execution-mode",
-	SET_GLOBAL_EXECUTION_MODE: "tengen:session:set-global-execution-mode",
+	CREATE: "pi-square:session:create",
+	LIST_PROJECTS: "pi-square:session:list-projects",
+	LIST_SESSIONS: "pi-square:session:list-sessions",
+	RESOLVE_ACCESS: "pi-square:session:resolve-access",
+	SESSIONS_CHANGED: "pi-square:session:sessions-changed",
+	PROMPT: "pi-square:session:prompt",
+	CONTINUE: "pi-square:session:continue",
+	RESUME_AFTER_FAILURE: "pi-square:session:resume-after-failure",
+	REQUEST_STOP_AT_CHECKPOINT: "pi-square:session:request-stop-at-checkpoint",
+	ABORT: "pi-square:session:abort",
+	CLEAR_TODOS: "pi-square:session:clear-todos",
+	SUBSCRIBE: "pi-square:session:subscribe",
+	ATTACH: "pi-square:session:attach",
+	UNSUBSCRIBE: "pi-square:session:unsubscribe",
+	UPDATE_SETTINGS: "pi-square:session:update-settings",
+	SET_EXECUTION_MODE: "pi-square:session:set-execution-mode",
+	SET_GLOBAL_EXECUTION_MODE: "pi-square:session:set-global-execution-mode",
 	/** 设置「新会话默认工作模式」。不影响任何已存在会话：mode 在会话创建时固化。 */
-	SET_GLOBAL_AGENT_MODE: "tengen:session:set-global-agent-mode",
+	SET_GLOBAL_AGENT_MODE: "pi-square:session:set-global-agent-mode",
 	/** 默认工作模式已变更；仅用于各窗口新会话页 toggle 的显示同步，不改变任何活跃会话的行为。 */
-	AGENT_MODE_CHANGED: "tengen:session:agent-mode-changed",
-	GET_STATE: "tengen:session:get-state",
-	GET_MESSAGES: "tengen:session:get-messages",
-	DELETE: "tengen:session:delete",
-	RENAME: "tengen:session:rename",
-	AUTO_TITLE: "tengen:session:auto-title",
-	NEXT_PROMPT_SUGGESTIONS: "tengen:session:next-prompt-suggestions",
-	DISPOSE: "tengen:session:dispose",
-	GET_FULL_HISTORY: "tengen:session:get-full-history",
-	NAVIGATE_FOR_EDIT: "tengen:session:navigate-for-edit",
-	SWITCH_BRANCH: "tengen:session:switch-branch",
-	DELETE_MESSAGE: "tengen:session:delete-message",
-	REPLACE_LAST_USER_MESSAGE: "tengen:session:replace-last-user-message",
-	FORK_SESSION: "tengen:session:fork-session",
-	GET_SESSION_PATH: "tengen:session:get-session-path",
-	SET_GLOBAL_THINKING: "tengen:session:set-global-thinking-level",
-	GET_GLOBAL_THINKING: "tengen:session:get-global-thinking-level",
-	GET_PERSONAS: "tengen:session:get-personas",
-	GET_AGENT_MODES: "tengen:session:get-agent-modes",
-	GET_PERSONALIZATION: "tengen:session:get-personalization",
-	SET_PERSONALIZATION: "tengen:session:set-personalization",
-	EVENT: "tengen:session:event",
-	QUESTION_REQUEST: "tengen:session:question-request",
-	QUESTION_LIST_PENDING: "tengen:session:question-list-pending",
-	QUESTION_RESOLVED: "tengen:session:question-resolved",
-	QUESTION_RESPONSE: "tengen:session:question-response",
-	PLAN_MODE_GET_STATE: "tengen:session:plan-mode-get-state",
-	PLAN_MODE_SET_PERMISSION_MODE: "tengen:session:plan-mode-set-permission-mode",
-	GOAL_GET_STATE: "tengen:session:goal-get-state",
-	GOAL_START: "tengen:session:goal-start",
-	GOAL_PAUSE: "tengen:session:goal-pause",
-	GOAL_RESUME: "tengen:session:goal-resume",
-	GOAL_CLEAR: "tengen:session:goal-clear",
-	PLAN_REVIEW_REQUEST: "tengen:session:plan-review-request",
-	PLAN_REVIEW_LIST_PENDING: "tengen:session:plan-review-list-pending",
-	PLAN_REVIEW_RESOLVED: "tengen:session:plan-review-resolved",
-	PLAN_REVIEW_RESPONSE: "tengen:session:plan-review-response",
-	MCP_ELICITATION_REQUEST: "tengen:session:mcp-elicitation-request",
-	MCP_ELICITATION_LIST_PENDING: "tengen:session:mcp-elicitation-list-pending",
-	MCP_ELICITATION_RESOLVED: "tengen:session:mcp-elicitation-resolved",
-	MCP_ELICITATION_RESPONSE: "tengen:session:mcp-elicitation-response",
-	MCP_TASKS_CHANGED: "tengen:session:mcp-tasks-changed",
-	MCP_TASKS_LIST: "tengen:session:mcp-tasks-list",
-	MCP_TASKS_CANCEL: "tengen:session:mcp-tasks-cancel",
-	MCP_TASKS_CLEAR_FINISHED: "tengen:session:mcp-tasks-clear-finished",
-	MCP_APP_SURFACE_GET: "tengen:session:mcp-app-surface-get",
-	MCP_APP_CALL_TOOL: "tengen:session:mcp-app-call-tool",
-	MCP_APP_READ_RESOURCE: "tengen:session:mcp-app-read-resource",
-	MCP_APP_RELEASE: "tengen:session:mcp-app-release",
-	SANDBOX_GRANT_REQUEST: "tengen:session:sandbox-grant-request",
-	SANDBOX_GRANT_RESOLVED: "tengen:session:sandbox-grant-resolved",
-	SANDBOX_GRANT_RESPONSE: "tengen:session:sandbox-grant-response",
-	SANDBOX_GRANTS_LIST: "tengen:session:sandbox-grants-list",
-	SANDBOX_GRANTS_REVOKE: "tengen:session:sandbox-grants-revoke",
-	SANDBOX_GRANTS_REVOKE_ALL: "tengen:session:sandbox-grants-revoke-all",
-	BACKGROUND_TASKS_CLEAR_FINISHED: "tengen:session:background-tasks-clear-finished",
-	BACKGROUND_TASKS_KILL: "tengen:session:background-tasks-kill",
-	BACKGROUND_TASK_OUTPUT: "tengen:session:background-task-output",
-	SUBAGENT_INTERRUPT: "tengen:session:subagent-interrupt",
-	SUBAGENT_RESULT: "tengen:session:subagent-result",
-	LIST_RUNNING: "tengen:session:list-running",
+	AGENT_MODE_CHANGED: "pi-square:session:agent-mode-changed",
+	GET_STATE: "pi-square:session:get-state",
+	GET_MESSAGES: "pi-square:session:get-messages",
+	DELETE: "pi-square:session:delete",
+	RENAME: "pi-square:session:rename",
+	AUTO_TITLE: "pi-square:session:auto-title",
+	NEXT_PROMPT_SUGGESTIONS: "pi-square:session:next-prompt-suggestions",
+	DISPOSE: "pi-square:session:dispose",
+	GET_FULL_HISTORY: "pi-square:session:get-full-history",
+	NAVIGATE_FOR_EDIT: "pi-square:session:navigate-for-edit",
+	SWITCH_BRANCH: "pi-square:session:switch-branch",
+	DELETE_MESSAGE: "pi-square:session:delete-message",
+	REPLACE_LAST_USER_MESSAGE: "pi-square:session:replace-last-user-message",
+	FORK_SESSION: "pi-square:session:fork-session",
+	GET_SESSION_PATH: "pi-square:session:get-session-path",
+	SET_GLOBAL_THINKING: "pi-square:session:set-global-thinking-level",
+	GET_GLOBAL_THINKING: "pi-square:session:get-global-thinking-level",
+	GET_PERSONAS: "pi-square:session:get-personas",
+	GET_AGENT_MODES: "pi-square:session:get-agent-modes",
+	GET_PERSONALIZATION: "pi-square:session:get-personalization",
+	SET_PERSONALIZATION: "pi-square:session:set-personalization",
+	EVENT: "pi-square:session:event",
+	QUESTION_REQUEST: "pi-square:session:question-request",
+	QUESTION_LIST_PENDING: "pi-square:session:question-list-pending",
+	QUESTION_RESOLVED: "pi-square:session:question-resolved",
+	QUESTION_RESPONSE: "pi-square:session:question-response",
+	PLAN_MODE_GET_STATE: "pi-square:session:plan-mode-get-state",
+	PLAN_MODE_SET_PERMISSION_MODE: "pi-square:session:plan-mode-set-permission-mode",
+	GOAL_GET_STATE: "pi-square:session:goal-get-state",
+	GOAL_START: "pi-square:session:goal-start",
+	GOAL_PAUSE: "pi-square:session:goal-pause",
+	GOAL_RESUME: "pi-square:session:goal-resume",
+	GOAL_CLEAR: "pi-square:session:goal-clear",
+	PLAN_REVIEW_REQUEST: "pi-square:session:plan-review-request",
+	PLAN_REVIEW_LIST_PENDING: "pi-square:session:plan-review-list-pending",
+	PLAN_REVIEW_RESOLVED: "pi-square:session:plan-review-resolved",
+	PLAN_REVIEW_RESPONSE: "pi-square:session:plan-review-response",
+	MCP_ELICITATION_REQUEST: "pi-square:session:mcp-elicitation-request",
+	MCP_ELICITATION_LIST_PENDING: "pi-square:session:mcp-elicitation-list-pending",
+	MCP_ELICITATION_RESOLVED: "pi-square:session:mcp-elicitation-resolved",
+	MCP_ELICITATION_RESPONSE: "pi-square:session:mcp-elicitation-response",
+	MCP_TASKS_CHANGED: "pi-square:session:mcp-tasks-changed",
+	MCP_TASKS_LIST: "pi-square:session:mcp-tasks-list",
+	MCP_TASKS_CANCEL: "pi-square:session:mcp-tasks-cancel",
+	MCP_TASKS_CLEAR_FINISHED: "pi-square:session:mcp-tasks-clear-finished",
+	MCP_APP_SURFACE_GET: "pi-square:session:mcp-app-surface-get",
+	MCP_APP_CALL_TOOL: "pi-square:session:mcp-app-call-tool",
+	MCP_APP_READ_RESOURCE: "pi-square:session:mcp-app-read-resource",
+	MCP_APP_RELEASE: "pi-square:session:mcp-app-release",
+	SANDBOX_GRANT_REQUEST: "pi-square:session:sandbox-grant-request",
+	SANDBOX_GRANT_RESOLVED: "pi-square:session:sandbox-grant-resolved",
+	SANDBOX_GRANT_RESPONSE: "pi-square:session:sandbox-grant-response",
+	SANDBOX_GRANTS_LIST: "pi-square:session:sandbox-grants-list",
+	SANDBOX_GRANTS_REVOKE: "pi-square:session:sandbox-grants-revoke",
+	SANDBOX_GRANTS_REVOKE_ALL: "pi-square:session:sandbox-grants-revoke-all",
+	BACKGROUND_TASKS_CLEAR_FINISHED: "pi-square:session:background-tasks-clear-finished",
+	BACKGROUND_TASKS_KILL: "pi-square:session:background-tasks-kill",
+	BACKGROUND_TASK_OUTPUT: "pi-square:session:background-task-output",
+	SUBAGENT_INTERRUPT: "pi-square:session:subagent-interrupt",
+	SUBAGENT_RESULT: "pi-square:session:subagent-result",
+	LIST_RUNNING: "pi-square:session:list-running",
 	/** 有会话在跑的项目 cwd 列表；会话路径无法反推项目，见处理器上的说明。 */
-	LIST_RUNNING_CWDS: "tengen:session:list-running-cwds",
-	RUNNING_CHANGED: "tengen:session:running-changed",
+	LIST_RUNNING_CWDS: "pi-square:session:list-running-cwds",
+	RUNNING_CHANGED: "pi-square:session:running-changed",
 	// 某 session 是否有待用户处理的交互（提问 / 计划审批 / MCP 询问 / 沙箱授权）；
 	// 广播给所有窗口。
-	PENDING_QUESTION_CHANGED: "tengen:session:pending-question-changed",
+	PENDING_QUESTION_CHANGED: "pi-square:session:pending-question-changed",
 	/** 仍在等用户处理的会话快照；窗口重载后用它收敛，事件只带增量。 */
-	PENDING_QUESTION_LIST: "tengen:session:pending-question-list",
-	CLEAR_DEFAULT_CONVERSATION: "tengen:session:clear-default-conversation",
-	CLEAR_DEFAULT_ARTIFACTS: "tengen:session:clear-default-artifacts",
+	PENDING_QUESTION_LIST: "pi-square:session:pending-question-list",
+	CLEAR_DEFAULT_CONVERSATION: "pi-square:session:clear-default-conversation",
+	CLEAR_DEFAULT_ARTIFACTS: "pi-square:session:clear-default-artifacts",
 	// JSONL 文件窗口与按会话归属分流的只读查看器。
-	HISTORY_OPEN: "tengen:session:history-open",
-	HISTORY_PAGE: "tengen:session:history-page",
-	HISTORY_CLOSE: "tengen:session:history-close",
-	HISTORY_DETAIL: "tengen:session:history-detail",
-	VIEWER_OPEN: "tengen:session:viewer-open",
-	VIEWER_SUBSCRIBE: "tengen:session:viewer-subscribe",
-	VIEWER_UNSUBSCRIBE: "tengen:session:viewer-unsubscribe",
-	VIEWER_EVENT: "tengen:session:viewer-event",
+	HISTORY_OPEN: "pi-square:session:history-open",
+	HISTORY_PAGE: "pi-square:session:history-page",
+	HISTORY_CLOSE: "pi-square:session:history-close",
+	HISTORY_DETAIL: "pi-square:session:history-detail",
+	VIEWER_OPEN: "pi-square:session:viewer-open",
+	VIEWER_SUBSCRIBE: "pi-square:session:viewer-subscribe",
+	VIEWER_UNSUBSCRIBE: "pi-square:session:viewer-unsubscribe",
+	VIEWER_EVENT: "pi-square:session:viewer-event",
 } as const;
 
 /** 向所有存活窗口广播一个事件。 */
@@ -350,6 +347,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		}
 	};
 	const sessionCommands = createDesktopSessionCommands({
+		resolveManagedSession: (path) => resolveSharedManagedSession(path),
 		runtime,
 		onSessionsDeleted: handleSessionsDeleted,
 		forgetAnnotations: forgetMessageAnnotations,
@@ -638,7 +636,6 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 				// 渲染层据此在消息列表上展示该 Agent 的头像与昵称。
 				...(result.agentProfileId ? { agentProfileId: result.agentProfileId } : {}),
 				...(result.forkDisabled && { forkDisabled: true }),
-				...(result.handoffAvailable && { handoffAvailable: true }),
 			};
 		},
 	);
@@ -663,21 +660,6 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (event.sender !== webContents || webContents.isDestroyed() || event.senderFrame !== webContents.mainFrame)
 			throw new Error("Invalid session viewer owner");
 	};
-	ipcMain.handle(CHANNELS.CREATE_HANDOFF, async (event, sessionId: unknown) => {
-		assertViewerOwner(event);
-		assertNonEmptyString(sessionId, "sessionId");
-		const source = interactiveSessions.get(sessionId);
-		if (source?.handoffAvailable !== true) throw new Error("Session handoff unavailable");
-		const verify = (): void => {
-			assertViewerOwner(event);
-			if (interactiveSessions.get(sessionId) !== source || pendingInteractions.countOf(source.sessionPath) > 0)
-				throw new Error("Session handoff unavailable");
-		};
-		verify();
-		const handoff = await conversationService.createHandoff(source, verify);
-		verify();
-		return handoff;
-	});
 	ipcMain.handle(SESSION_SEARCH_CHANNELS.start, (event, requestId: unknown, request: unknown) => {
 		assertViewerOwner(event);
 		desktopSessionSearch.start(event.sender, requestId, request);
@@ -755,13 +737,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.SET_EXECUTION_MODE, async (_event, sessionId: unknown, mode: unknown) => {
 		assertNonEmptyString(sessionId, "sessionId");
 		assertExecutionMode(mode);
-		const sessionPath = runtime.getSessionPath(sessionId);
-		const sessionCwd =
-			sessionPath && !sessionPath.toLowerCase().endsWith(".jsonl")
-				? runtime.readSessionWorkingDirectory(sessionId)
-				: sessionPath
-					? await readSessionCwdFromHeader(sessionPath)
-					: undefined;
+		const sessionCwd = runtime.readSessionWorkingDirectory(sessionId);
 		assertProjectSupportsExecutionMode(sessionCwd, mode as SessionExecutionMode);
 		await assertSandboxAvailableForMode(mode as SessionExecutionMode, resolveDefaultExecutionMode);
 		await runtime.setExecutionMode(sessionId, mode as SessionExecutionMode);
@@ -955,7 +931,7 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	 *
 	 * 为什么不让调用方拿 LIST_RUNNING 的路径自己反推：会话文件默认落在
 	 * `<agentDir>/sessions/--编码后的 cwd--/` 下，而那个编码把 `/`、`\`、`:` 全压成 `-`
-	 * 且不可逆，`my-project` 与 `my/project` 会撞进同一个分片；`<cwd>/.tengen/sessions`
+	 * 且不可逆，`my-project` 与 `my/project` 会撞进同一个分片；`<cwd>/.pi-square/sessions`
 	 * 等布局也同时存在。JSONL 读会话头，受管会话只取原写者核实的工作区。
 	 */
 	ipcMain.handle(CHANNELS.LIST_RUNNING_CWDS, async () => {
@@ -1236,13 +1212,11 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	const onViewerError = (error: unknown) => {
 		sessionLog.warn("viewer update failed", error instanceof Error ? error.name : "unknown error");
 	};
-	const files = new SessionHistoryViewer(onViewerError);
-	const viewer = new DesktopSessionViewer(runtime, conversationService, files, onViewerError);
+	const viewer = new DesktopSessionViewer(runtime, conversationService, onViewerError);
 	const subscriptions = createSessionSubscriptions({
 		runtime,
 		forwardSessionEvents,
 		preview,
-		viewer: files,
 		send(subscriptionId, event) {
 			if (!webContents.isDestroyed()) webContents.send(CHANNELS.EVENT, subscriptionId, event);
 		},
@@ -1295,44 +1269,23 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 		if (event.sender !== webContents) throw new Error("Invalid history window owner");
 		assertNonEmptyString(path, "path");
 		if (runtimeId !== undefined) assertNonEmptyString(runtimeId, "runtimeId");
-		const source = resolve(path);
-		if (runtimeId && runtime.getSessionPath(runtimeId) !== source) return;
-		if (
-			listPlugins().some(
-				(plugin) =>
-					plugin.source !== "system" &&
-					plugin.enabled &&
-					plugin.grantedPermissions.includes("agent.session.read") &&
-					plugin.permissions.includes("agent.session.read"),
-			)
-		)
-			return;
-		const opened = await files.openWindow(source);
-		if (!opened || !runtimeId) return opened;
-		try {
-			if (sameHistoryVersion(opened.version, runtime.getHistoryWindowVersion(runtimeId))) return opened;
-		} catch (error) {
-			files.closeWindow(opened.handleId);
-			throw error;
-		}
-		files.closeWindow(opened.handleId);
+		// Durable 没有 JSONL 索引句柄。显式不提供窗口，Renderer 随后走受管预览与订阅快照。
 		return undefined;
 	});
 	ipcMain.handle(CHANNELS.HISTORY_PAGE, (event, handleId: unknown, page: unknown) => {
 		if (event.sender !== webContents || typeof page !== "number") throw new Error("Invalid history page request");
 		assertNonEmptyString(handleId, "handleId");
-		return files.readPage(handleId, page);
+		throw new Error("Invalid history page");
 	});
 	ipcMain.handle(CHANNELS.HISTORY_DETAIL, (event, handleId: unknown, toolCallId: unknown) => {
 		if (event.sender !== webContents) throw new Error("Invalid history detail owner");
 		assertNonEmptyString(handleId, "handleId");
 		assertNonEmptyString(toolCallId, "toolCallId");
-		return files.readToolText(handleId, toolCallId);
+		throw new Error("Invalid history detail");
 	});
 	ipcMain.handle(CHANNELS.HISTORY_CLOSE, (event, handleId: unknown) => {
 		if (event.sender !== webContents) throw new Error("Invalid history window owner");
 		assertNonEmptyString(handleId, "handleId");
-		files.closeWindow(handleId);
 	});
 
 	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (event, path: unknown, mode?: unknown) => {

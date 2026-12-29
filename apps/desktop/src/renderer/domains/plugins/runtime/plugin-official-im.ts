@@ -1,8 +1,8 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialImApi(assertOfficial: () => void, capabilitySessionId: string): PluginOfficialApi["im"] {
-	const im = window.tengen.plugins.internalCapabilities.im;
-	const models = window.tengen.plugins.internalCapabilities.models;
+	const im = window.piSquare.plugins.internalCapabilities.im;
+	const models = window.piSquare.plugins.internalCapabilities.models;
 	return {
 		getStatus: async () => {
 			assertOfficial();
@@ -30,8 +30,8 @@ export function createOfficialImApi(assertOfficial: () => void, capabilitySessio
 		},
 		setFeishuConfig: async (input) => {
 			assertOfficial();
-			const current = await window.tengen.im.getConfig();
-			const result = await window.tengen.im.setConfig({
+			const current = await window.piSquare.im.getConfig();
+			const result = await window.piSquare.im.setConfig({
 				enabled: input.enabled ?? current.enabled,
 				transport: "feishu",
 				feishu: {

@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { JSX } from "react";
 
 export const SIDEBAR_SECTION_TRIGGER_CLASS =

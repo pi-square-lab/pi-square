@@ -1,5 +1,5 @@
 export type {
 	ManageActionApprovalFrameViewLabels,
 	ManageActionApprovalFrameViewProps,
-} from "@tengen-agent/theme-ui/action-approval";
-export { ManageActionApprovalFrameView } from "@tengen-agent/theme-ui/action-approval/ManageActionApprovalFrameView";
+} from "@pi-square-lab/theme-ui/action-approval";
+export { ManageActionApprovalFrameView } from "@pi-square-lab/theme-ui/action-approval/ManageActionApprovalFrameView";

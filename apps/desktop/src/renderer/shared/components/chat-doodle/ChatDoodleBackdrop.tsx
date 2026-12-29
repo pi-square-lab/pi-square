@@ -1,4 +1,4 @@
-import { NEW_SESSION_TEXTURE_MASK } from "@tengen-agent/theme-ui/chat/NewSessionBackground";
+import { NEW_SESSION_TEXTURE_MASK } from "@pi-square-lab/theme-ui/chat/NewSessionBackground";
 import { type JSX, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
 
 /**

@@ -1,11 +1,14 @@
-import { createNodeConfigurationValueResolver, type NodeConfigurationValueResolver } from "@tengen/runtime-node/host";
+import {
+	createNodeConfigurationValueResolver,
+	type NodeConfigurationValueResolver,
+} from "@pi-square/runtime-node/host";
 import {
 	type CustomImageFetch,
 	DEFAULT_IMAGE_GENERATION_PROTOCOL,
 	type ImageGenerationProtocol,
 	isImageGenerationProtocol,
-} from "@tengen/runtime-node/image-generation";
-import type { Disposable } from "@tengen-agent/capability-sdk";
+} from "@pi-square/runtime-node/image-generation";
+import type { Disposable } from "@pi-square-lab/capability-sdk";
 import { getAppLogger } from "../logger.js";
 import type { ModelCredentialStore } from "../models/model-credential-store.js";
 import {

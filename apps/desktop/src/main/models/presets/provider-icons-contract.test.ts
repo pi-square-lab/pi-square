@@ -1,4 +1,4 @@
-import { PROVIDER_ICONS } from "@tengen-agent/theme-ui/shared";
+import { PROVIDER_ICONS } from "@pi-square-lab/theme-ui/shared";
 import { describe, expect, it } from "vitest";
 import { PRESET_PROVIDERS } from "./catalog";
 

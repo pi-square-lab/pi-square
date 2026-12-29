@@ -1,11 +1,11 @@
-import { type TSchema, Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
-import type { RuntimeSessionExtensionHost, RuntimeSessionObservationEvent } from "@tengen/runtime-core";
+import type { RuntimeSessionExtensionHost, RuntimeSessionObservationEvent } from "@pi-square/runtime-core";
 import {
 	type SessionExtensionEndpointToken,
 	type SessionExtensionServiceResolver,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
+import { type TSchema, Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import { CODING_AGENT_SUBAGENTS_READ } from "../../execution/background/background-work-session-extension-contract.js";
 import { CODING_AGENT_GOAL_RUNTIME } from "../../features/goal/goal-session-extension.js";
 import {

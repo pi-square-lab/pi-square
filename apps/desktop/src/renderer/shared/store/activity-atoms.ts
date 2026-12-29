@@ -3,7 +3,7 @@ import { atom, type Getter, type Setter } from "jotai";
 import { atomWithStorage, createJSONStorage } from "jotai/utils";
 
 /** 活动面板展开态的持久化 key。 */
-export const ACTIVITY_PANEL_OPEN_STORAGE_KEY = "tengen-activity-panel-open";
+export const ACTIVITY_PANEL_OPEN_STORAGE_KEY = "pi-square-activity-panel-open";
 const activityPanelOpenStorage = createJSONStorage<boolean>();
 
 /**
@@ -60,9 +60,9 @@ export const ACTIVITY_PANEL_MIN_CHAT_AREA = 384;
 export const ACTIVITY_PANEL_PREVIEW_MIN_WIDTH = 520;
 
 /** 改版前的单一宽度记录。只在首次读取时迁移一次，之后不再写。 */
-export const ACTIVITY_PANEL_WIDTH_STORAGE_KEY = "tengen-activity-panel-width";
+export const ACTIVITY_PANEL_WIDTH_STORAGE_KEY = "pi-square-activity-panel-width";
 /** 按标签卡区分的「用户拖出的宽度」。 */
-export const ACTIVITY_PANEL_WIDTHS_STORAGE_KEY = "tengen-activity-panel-widths.v1";
+export const ACTIVITY_PANEL_WIDTHS_STORAGE_KEY = "pi-square-activity-panel-widths.v1";
 
 /** 当前窗口宽度下，活动面板的最大宽度。 */
 export function activityPanelMaxWidth(windowWidth: number): number {
@@ -412,7 +412,7 @@ function createPersistedCwdStringListAtom(storageKey: string) {
 	);
 }
 
-export const ATTACHED_PLUGIN_TABS_STORAGE_KEY = "tengen-activity-plugin-tabs";
+export const ATTACHED_PLUGIN_TABS_STORAGE_KEY = "pi-square-activity-plugin-tabs";
 
 /**
  * 活动面板插件 tab 的 attach 记录：会话 cwd → ["pluginId:tabId"]（见 ADR-0026）。
@@ -421,7 +421,7 @@ export const ATTACHED_PLUGIN_TABS_STORAGE_KEY = "tengen-activity-plugin-tabs";
  */
 export const attachedPluginTabsAtom = createPersistedCwdStringListAtom(ATTACHED_PLUGIN_TABS_STORAGE_KEY);
 
-export const HIDDEN_ACTIVITY_TABS_STORAGE_KEY = "tengen-activity-hidden-tabs";
+export const HIDDEN_ACTIVITY_TABS_STORAGE_KEY = "pi-square-activity-hidden-tabs";
 
 /**
  * 用户手动隐藏（收回到"+"下拉）的活动面板 tab：会话 cwd → [tabKey]。
@@ -430,7 +430,7 @@ export const HIDDEN_ACTIVITY_TABS_STORAGE_KEY = "tengen-activity-hidden-tabs";
  */
 export const hiddenActivityTabsAtom = createPersistedCwdStringListAtom(HIDDEN_ACTIVITY_TABS_STORAGE_KEY);
 
-export const ACTIVITY_TAB_ORDER_STORAGE_KEY = "tengen-activity-tab-order";
+export const ACTIVITY_TAB_ORDER_STORAGE_KEY = "pi-square-activity-tab-order";
 
 /**
  * 活动面板 tab 的用户拖拽排序：会话 cwd → [tabKey...]。

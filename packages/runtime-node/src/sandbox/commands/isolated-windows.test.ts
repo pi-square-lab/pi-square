@@ -17,7 +17,7 @@ vi.mock("node:child_process", async (original) => ({
 }));
 
 async function fixture() {
-	const base = resolve(import.meta.dirname, "../../../../../.tmp/tengen2/isolated");
+	const base = resolve(import.meta.dirname, "../../../../../.tmp/pi-square/isolated");
 	await mkdir(base, { recursive: true });
 	const root = await realpath(await mkdtemp(join(base, "mock-")));
 	onTestFinished(async () => {
@@ -31,14 +31,14 @@ async function fixture() {
 		binaries = join(root, "bin"),
 		system = join(root, "Windows");
 	await Promise.all([cwd, temp, binaries, system].map((dir) => mkdir(dir)));
-	const helper = join(binaries, "tengen-windows-sandbox-host.exe");
+	const helper = join(binaries, "pi-square-windows-sandbox-host.exe");
 	const executable = join(binaries, "pwsh.exe");
 	await Promise.all([helper, executable].map((file) => writeFile(file, "mock")));
 	if (process.platform !== "win32") vi.stubGlobal("process", Object.create(process, { platform: { value: "win32" } }));
 	vi.stubEnv("SystemRoot", system);
-	vi.stubEnv("TENGEN_WINDOWS_SANDBOX_HOST_PATH", helper);
-	vi.stubEnv("TENGEN_WINDOWS_SANDBOX_BACKEND", "unelevated");
-	vi.stubEnv("TENGEN_CLI_APP_PATH", helper);
+	vi.stubEnv("PI_SQUARE_WINDOWS_SANDBOX_HOST_PATH", helper);
+	vi.stubEnv("PI_SQUARE_WINDOWS_SANDBOX_BACKEND", "unelevated");
+	vi.stubEnv("PI_SQUARE_CLI_APP_PATH", helper);
 	vi.stubEnv("NPM_CONFIG_CACHE", join(root, "outside-cache"));
 	vi.stubEnv("HTTPS_PROXY", "synthetic-proxy");
 	// 缺失系统临时环境时，只允许显式的组私有目录。
@@ -88,7 +88,7 @@ it("仅受信 Windows 路径可声明隔离证明，每次调用使用私有临�
 		expect(values("--codex-home")).toEqual([join(temp, "sandbox-state")]);
 		const [scratch] = values("--temp-root");
 		roots.add(scratch);
-		expect(scratch.startsWith(join(temp, "tengen-windows-sandbox-"))).toBe(true);
+		expect(scratch.startsWith(join(temp, "pi-square-windows-sandbox-"))).toBe(true);
 		expect(values("--write-root")).toEqual([cwd, scratch]);
 		expect(values("--read-root")).toEqual([cwd, scratch, join(system, "System32"), dirname(executable)]);
 		expect(values("--deny-read-path").length).toBeGreaterThan(0);
@@ -111,7 +111,7 @@ it("仅受信 Windows 路径可声明隔离证明，每次调用使用私有临�
 			TMPDIR: scratch,
 		});
 		expect(JSON.stringify(launch)).not.toMatch(
-			/host-path|proxy-input|synthetic-proxy|host-scoop|outside-cache|outside-prefix|MISE_|GIT_CONFIG_|TENGEN_CLI_APP_PATH/,
+			/host-path|proxy-input|synthetic-proxy|host-scoop|outside-cache|outside-prefix|MISE_|GIT_CONFIG_|PI_SQUARE_CLI_APP_PATH/,
 		);
 		expect(args.slice(args.indexOf("--"))).toEqual([
 			"--",

@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 import { isValidThinkingLevel } from "./model-selection-defaults.js";
 
 export interface ParsedModelResult {

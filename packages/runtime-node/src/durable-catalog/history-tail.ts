@@ -1,5 +1,5 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
-import { iterateConversationHistory, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core";
+import { iterateConversationHistory, projectConversationDocumentHistory } from "@pi-square/runtime-core/conversation";
 
 export function checkHistoryTail(tail: number) {
 	if (!Number.isSafeInteger(tail) || tail < 1 || tail > 128) throw new Error("Invalid Durable history limit");

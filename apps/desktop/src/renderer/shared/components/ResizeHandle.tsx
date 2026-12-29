@@ -1,2 +1,2 @@
-export type { ResizeHandleProps } from "@tengen-agent/theme-ui/layout";
-export { ResizeHandle } from "@tengen-agent/theme-ui/layout";
+export type { ResizeHandleProps } from "@pi-square-lab/theme-ui/layout";
+export { ResizeHandle } from "@pi-square-lab/theme-ui/layout";

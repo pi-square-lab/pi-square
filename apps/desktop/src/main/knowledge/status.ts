@@ -11,7 +11,7 @@
  */
 
 import { join } from "node:path";
-import * as knowledge from "@tengen/runtime-knowledge";
+import * as knowledge from "@pi-square/runtime-knowledge";
 import { getKnowledgeRoot } from "./knowledge-layout.js";
 
 export type KnowledgeProcessStatus = "processed" | "stale" | "failed" | "unprocessed";
@@ -37,7 +37,7 @@ export async function getKnowledgeFileStatuses(): Promise<Record<string, Knowled
 		if (page.orphaned_at !== null) continue;
 		live.set(page.source_path, { hash: page.source_hash, wikiPath: join(knowledge.wikiDir(root), page.path) });
 	}
-	// 已隔离的 source_path 集合：命中即「失败」（优先于其它态）。隔离按 source_path 记账，
+	// 只对尚未产出本版页面的文件展示隔离。写页后中断时失败账仍保留，不应遮蔽实际成功页。
 	// 且仅当该路径内容（hash）未变时生效——内容一变即视为可重试，不再算失败。
 	const currentRaws = new Map(raws.map((r) => [r.source_path, r.source_hash]));
 	const quarantined = knowledge.quarantinedPaths(failures, currentRaws);
@@ -45,7 +45,7 @@ export async function getKnowledgeFileStatuses(): Promise<Record<string, Knowled
 	const result: Record<string, KnowledgeFileStatus> = {};
 	for (const raw of raws) {
 		const page = live.get(raw.source_path);
-		if (quarantined.has(raw.source_path)) {
+		if (quarantined.has(raw.source_path) && page?.hash !== raw.source_hash) {
 			// 失败文件可能仍有旧 wiki 页（stale 后重加工反复失败被隔离），保留 wikiPath 供查看。
 			result[raw.source_path] = { status: "failed", wikiPath: page?.wikiPath };
 		} else if (!page) {

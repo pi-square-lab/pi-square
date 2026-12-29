@@ -2,10 +2,10 @@ import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import { useModelOptions } from "@shared/components/ModelSelect/useModelOptions";
 import { useTeamMemberModels } from "@shared/agent-teams/useTeamMemberModels";
 import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
-import { DEFAULT_TEAM_AUTOMATIC_RETRIES } from "@tengen/agent-team";
-import type { AgentProfile, TeamDefinition, TeamMemberAssignment } from "@tengen/agent-team";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
-import { DetailDrawer, DetailDrawerEnter } from "@tengen-agent/theme-ui/overlays";
+import { DEFAULT_TEAM_AUTOMATIC_RETRIES } from "@pi-square/agent-team";
+import type { AgentProfile, TeamDefinition, TeamMemberAssignment } from "@pi-square/agent-team";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
+import { DetailDrawer, DetailDrawerEnter } from "@pi-square-lab/theme-ui/overlays";
 import {
 	Button,
 	Dialog,
@@ -21,7 +21,7 @@ import {
 	SelectValue,
 	Switch,
 	cn,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";

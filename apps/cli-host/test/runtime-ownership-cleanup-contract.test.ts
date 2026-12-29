@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import type { ConversationOwnershipManager } from "@tengen/runtime-storage/conversation";
+import type { Api, Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import type { ConversationOwnershipManager } from "@pi-square/runtime-storage/conversation";
 import { describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 

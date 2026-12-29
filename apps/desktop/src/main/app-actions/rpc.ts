@@ -1,4 +1,4 @@
-import { ActionRpcError, type ActionRpcRuntime } from "@tengen/action-rpc";
+import { ActionRpcError, type ActionRpcRuntime } from "@pi-square/action-rpc";
 import { getAppLogger } from "../logger.js";
 import type { AppActionRuntime } from "./runtime.js";
 import { ActionError, type JsonValue } from "./types.js";
@@ -21,13 +21,13 @@ async function toActionRpcResult<T>(operation: () => Promise<T> | T): Promise<T>
  * In-process callers (the agent's action tool) get a declined approval back as an ordinary
  * `status: "rejected"` result whose message tells the model to stop. Over RPC the callers are CLIs
  * that only treat errors as failure, so a rejection that arrives as success reads as "done"
- * (`tengen-plugin-cli add` printed "Plugin installed." after the user clicked Reject).
+ * (`pi-square-plugin-cli add` printed "Plugin installed." after the user clicked Reject).
  */
 function failIfRejected(result: JsonValue): JsonValue {
 	if (typeof result !== "object" || result === null || Array.isArray(result) || result.status !== "rejected") {
 		return result;
 	}
-	const message = typeof result.message === "string" ? result.message : "The user rejected this action in Tengen.";
+	const message = typeof result.message === "string" ? result.message : "The user rejected this action in pi-square.";
 	throw new ActionRpcError("ACTION_REJECTED", message, {
 		...(typeof result.actionId === "string" ? { actionId: result.actionId } : {}),
 	});

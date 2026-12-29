@@ -1,5 +1,5 @@
-import { createAssistantMessage } from "@tengen/ai";
-import { type HistoryEntry, type PromptRequest, RuntimeHost } from "@tengen/runtime-core";
+import { createAssistantMessage } from "@pi-square/ai";
+import { type HistoryEntry, type PromptRequest, RuntimeHost } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 

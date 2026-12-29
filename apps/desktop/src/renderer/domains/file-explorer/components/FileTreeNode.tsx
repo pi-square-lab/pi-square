@@ -1,6 +1,6 @@
 import type { FsEntry } from "@shared/store/atoms";
-import type { FileExplorerDragEntry, FileExplorerSelectOptions } from "@tengen-agent/theme-ui/file-explorer";
-import { FileTreeNodeView } from "@tengen-agent/theme-ui/file-explorer";
+import type { FileExplorerDragEntry, FileExplorerSelectOptions } from "@pi-square-lab/theme-ui/file-explorer";
+import { FileTreeNodeView } from "@pi-square-lab/theme-ui/file-explorer";
 import { useFileTreeNodeModel } from "../hooks/useFileTreeNodeModel";
 
 interface FileTreeNodeProps {

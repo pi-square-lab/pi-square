@@ -1,4 +1,4 @@
-import type { AgentFeatureDefinition } from "@tengen/runtime-core/kernel";
+import type { AgentFeatureDefinition } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentRuntimeToolRegistration } from "../runtime-contracts/index.js";
 
 export function createCodingAgentMemoryRuntimeFeature(

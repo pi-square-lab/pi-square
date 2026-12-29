@@ -11,11 +11,11 @@ import {
 	spacesAtom,
 } from "@shared/store/spaces";
 import type { SpaceIcon } from "@shared/store/spaces";
-import { Button } from "@tengen-agent/ui/button";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { Button } from "@pi-square-lab/ui/button";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { openSettingsModal } from "@shared/store/atoms";
-import { RunningPulseDot, WaitingPulseBadge } from "@tengen-agent/theme-ui/sidebar";
-import { TengenKbd } from "@tengen-agent/theme-ui/shared";
+import { RunningPulseDot, WaitingPulseBadge } from "@pi-square-lab/theme-ui/sidebar";
+import { PiSquareKbd } from "@pi-square-lab/theme-ui/shared";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -99,11 +99,11 @@ export function SpaceSwitcher(): JSX.Element {
 						title={titledSpaceName(space.name, space.id)}
 						icon={<SpaceGlyphWithStatus spaceId={space.id} icon={space.icon} />}
 						draggable
-						onDragStart={(event) => event.dataTransfer.setData("application/x-tengen-space", space.id)}
+						onDragStart={(event) => event.dataTransfer.setData("application/x-pi-square-space", space.id)}
 						onDragOver={(event) => event.preventDefault()}
 						onDrop={(event) => {
 							event.preventDefault();
-							const source = event.dataTransfer.getData("application/x-tengen-space");
+							const source = event.dataTransfer.getData("application/x-pi-square-space");
 							setSpaces((current) => reorderSpace(current, source, space.id));
 						}}
 						onClick={() => void switchSpace(space.id)}
@@ -143,7 +143,7 @@ export function SpaceSwitcher(): JSX.Element {
 										>
 											<SpaceGlyphWithStatus spaceId={space.id} icon={space.icon} />
 											<span className="truncate">{space.name}</span>
-											{shortcut && <TengenKbd keys={shortcut} size="xs" className="ml-auto" />}
+											{shortcut && <PiSquareKbd keys={shortcut} size="xs" className="ml-auto" />}
 										</button>
 									);
 								})}

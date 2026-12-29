@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { type JSX, useState } from "react";
 import type { RunnableScript, ScriptProject, ScriptSource } from "../scripts/model";
 

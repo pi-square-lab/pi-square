@@ -14,12 +14,12 @@ test("compares semantic desktop versions", () => {
 });
 
 test("uses stable release artifact names for baseline installation", () => {
-	const stableArtifactPattern = /^Tengen-0\.5\.46(?:-win-x64\.exe|-mac\.zip|-arm64-mac\.zip|\.AppImage)$/;
+	const stableArtifactPattern = /^pi-square-0\.5\.46(?:-win-x64\.exe|-mac\.zip|-arm64-mac\.zip|\.AppImage)$/;
 	for (const artifactName of [
-		"Tengen-0.5.46-win-x64.exe",
-		"Tengen-0.5.46-mac.zip",
-		"Tengen-0.5.46-arm64-mac.zip",
-		"Tengen-0.5.46.AppImage",
+		"pi-square-0.5.46-win-x64.exe",
+		"pi-square-0.5.46-mac.zip",
+		"pi-square-0.5.46-arm64-mac.zip",
+		"pi-square-0.5.46.AppImage",
 	]) {
 		assert.match(artifactName, stableArtifactPattern);
 	}

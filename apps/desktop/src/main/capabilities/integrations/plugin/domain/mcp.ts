@@ -3,7 +3,7 @@ import {
 	type McpServerDetail,
 	type McpServerSummary,
 	type McpTarget,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
 export const pluginMcpMethods = {

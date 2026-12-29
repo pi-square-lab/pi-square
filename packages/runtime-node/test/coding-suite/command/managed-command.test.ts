@@ -199,7 +199,7 @@ it.each(["identity", "root", "disposed", "cancelled"])("禁止未授权的前台
 it("前台与后台共用一次授权和资源预算，重开查历史不重启，审计不含命令与身份", async () => {
 	const { run, service, open, cwd, switchSession } = fixture();
 	const audit: unknown[] = [];
-	const bus = channel("tengen.runtime-node.command");
+	const bus = channel("pi-square.runtime-node.command");
 	const collect = (value: unknown) => audit.push(value);
 	bus.subscribe(collect);
 	onTestFinished(() => {

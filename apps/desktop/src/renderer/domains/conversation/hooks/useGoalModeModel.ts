@@ -1,3 +1,4 @@
+import type { CodingAgentGoalState } from "@pi-square/coding-agent/session-extensions";
 import {
 	activeInputDraftKeyAtom,
 	activeSessionAtom,
@@ -7,7 +8,6 @@ import {
 	recordSentInputAndClearDraft,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import type { CodingAgentGoalState } from "@tengen/coding-agent/session-extensions";
 import { getDefaultStore, useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -75,7 +75,7 @@ export function useGoalModeModel(startNewSessionGoal?: StartNewSessionGoal): Goa
 		async (objective: string): Promise<boolean> => {
 			if (busyRef.current) return false;
 			if (runtimeId) {
-				return run(() => window.tengen.session.startGoal(runtimeId, objective));
+				return run(() => window.piSquare.session.startGoal(runtimeId, objective));
 			}
 			if (!startNewSessionGoal) return false;
 			busyRef.current = true;
@@ -121,15 +121,15 @@ export function useGoalModeModel(startNewSessionGoal?: StartNewSessionGoal): Goa
 		[composing, start],
 	);
 	const pause = useCallback(
-		() => (state ? run(() => window.tengen.session.pauseGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
+		() => (state ? run(() => window.piSquare.session.pauseGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
 		[run, runtimeId, state],
 	);
 	const resume = useCallback(
-		() => (state ? run(() => window.tengen.session.resumeGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
+		() => (state ? run(() => window.piSquare.session.resumeGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
 		[run, runtimeId, state],
 	);
 	const clear = useCallback(
-		() => (state ? run(() => window.tengen.session.clearGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
+		() => (state ? run(() => window.piSquare.session.clearGoal(runtimeId!, state.goalId)) : Promise.resolve(false)),
 		[run, runtimeId, state],
 	);
 	const setComposing = useCallback(

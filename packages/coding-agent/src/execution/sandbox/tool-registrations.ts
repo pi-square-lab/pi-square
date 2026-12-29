@@ -1,5 +1,5 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { CodingToolRegistration } from "@pi-square/runtime-tools";
 import type { CodingAgentSandboxEnvironment } from "../../composition/contracts/session-execution-environment.js";
 import type { CodingAgentSandboxAuthorizationPort } from "./authorization-contract.js";
 import { createSandboxToolRegistrations, type SandboxRuntimeToolOptions, wrapWorkspaceGuard } from "./tool-utils.js";

@@ -1,6 +1,6 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { SegmentedControl } from "@tengen-agent/theme-ui/plugin-ui";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@pi-square-lab/ui";
 import { useMemo } from "react";
 import type { BranchRef, GraphScope, GraphSelection } from "../../git/types";
 import { BranchIcon } from "../icons";

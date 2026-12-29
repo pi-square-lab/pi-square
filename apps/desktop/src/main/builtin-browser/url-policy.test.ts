@@ -17,7 +17,7 @@ import {
 const tempDirs: string[] = [];
 
 function createTempDir(): string {
-	const dir = mkdtempSync(join(tmpdir(), "tengen-url-policy-"));
+	const dir = mkdtempSync(join(tmpdir(), "pi-square-url-policy-"));
 	tempDirs.push(dir);
 	return dir;
 }

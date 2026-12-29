@@ -31,19 +31,19 @@ const suites = [
 ];
 
 
-const artifactRoot = await mkdtemp(join(tmpdir(), "tengen-agent-host-acceptance-"));
-const bundlePath = join(artifactRoot, "tengen.mjs");
+const artifactRoot = await mkdtemp(join(tmpdir(), "pi-square-agent-host-acceptance-"));
+const bundlePath = join(artifactRoot, "pi-square.mjs");
 try {
 	await run(
-		"Tengen CLI Bundle",
+		"pi-square CLI Bundle",
 		process.execPath,
 		[compileScript, "--runtime", "node", "--outfile", bundlePath],
 		repositoryRoot,
 	);
 	await run("IM Gateway and real Agent suite", "go", ["test", "./...", "-count=1"], imGatewayDir, {
-		TENGEN_TEST_AGENT_BIN: process.execPath,
-		TENGEN_TEST_AGENT_BUNDLE: bundlePath,
-		TENGEN_TEST_PACKAGE_DIR: packageDir,
+		PI_SQUARE_TEST_AGENT_BIN: process.execPath,
+		PI_SQUARE_TEST_AGENT_BUNDLE: bundlePath,
+		PI_SQUARE_TEST_PACKAGE_DIR: packageDir,
 	});
 } finally {
 	await rm(artifactRoot, { force: true, recursive: true });

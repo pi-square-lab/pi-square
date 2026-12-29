@@ -16,7 +16,7 @@ const signal = new AbortController().signal;
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 
 it("新建并编辑含特殊字符的文件，原字节变化或同内容换文件后均拒绝覆盖", async () => {
-	const dir = createLoopbackTempDir("tengen-mutation-");
+	const dir = createLoopbackTempDir("pi-square-mutation-");
 	const file = join(dir, "sub", "a 'quoted' $file.txt");
 	const path = toLoopbackRemotePath(file);
 	const connection = createLoopbackSshConnection();
@@ -43,7 +43,7 @@ it("新建并编辑含特殊字符的文件，原字节变化或同内容换文�
 }, 15000);
 
 it("建目录后重新核对原始锚点，拒绝同名目录替换", async () => {
-	const dir = join(createLoopbackTempDir("tengen-anchor-"), "parent");
+	const dir = join(createLoopbackTempDir("pi-square-anchor-"), "parent");
 	mkdirSync(dir);
 	const file = join(dir, "sub", "file");
 	const connection = createLoopbackSshConnection();
@@ -94,9 +94,9 @@ it("非登录探测不跨连接，取消和撤权不派发，写入断连不重�
 			throw new Error("revoked");
 		}),
 	).rejects.toThrow("revoked");
-	expect(calls.filter((cmd) => cmd.includes(".tengen-tmp-"))).toHaveLength(0);
+	expect(calls.filter((cmd) => cmd.includes(".pi-square-tmp-"))).toHaveLength(0);
 	await expect(connection.commitMutation(target, content, digest("old"), signal, () => {})).rejects.toMatchObject({
 		verdict: "unverifiable",
 	});
-	expect(calls.filter((cmd) => cmd.includes(".tengen-tmp-"))).toHaveLength(1);
+	expect(calls.filter((cmd) => cmd.includes(".pi-square-tmp-"))).toHaveLength(1);
 });

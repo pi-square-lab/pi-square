@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui";
+import { Button, ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui";
 import type { FormEvent, JSX, ReactNode, Ref } from "react";
 
 export interface BrowserPanelLabels {

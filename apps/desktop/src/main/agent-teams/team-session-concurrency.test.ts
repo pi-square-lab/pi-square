@@ -12,9 +12,9 @@ import {
 	type TeamMessageDelivery,
 	type TeamSessionDocument,
 	type TeamWorkItem,
-} from "@tengen/agent-team";
-import { createAssistantMessage, providerModelNotFoundError } from "@tengen/ai";
-import type { CodingAgentPinnedModelContext } from "@tengen/coding-agent/runtime";
+} from "@pi-square/agent-team";
+import { createAssistantMessage, providerModelNotFoundError } from "@pi-square/ai";
+import type { CodingAgentPinnedModelContext } from "@pi-square/coding-agent/runtime";
 import {
 	type ConversationDocument,
 	createEmptyConversationDocument,
@@ -22,10 +22,10 @@ import {
 	type RuntimeHost,
 	type RuntimeObservationContext,
 	type RuntimeSessionContextDeliveryMode,
-} from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core/observation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DesktopCodingAgentSessionConfig } from "../conversations/resolve-session-config.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";

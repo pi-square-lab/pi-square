@@ -56,10 +56,10 @@ describe("shell 候选探测", () => {
 		expect(candidates.map((candidate) => candidate.path)).toEqual([GIT_BASH]);
 	});
 
-	it("同一路径不重复出现：TENGEN_BASH 与反推指向同一个文件时只列一次", () => {
+	it("同一路径不重复出现：PI_SQUARE_BASH 与反推指向同一个文件时只列一次", () => {
 		const candidates = detectShellCandidates({
 			platform: "win32",
-			env: { TENGEN_BASH: GIT_BASH },
+			env: { PI_SQUARE_BASH: GIT_BASH },
 			fileExists: exists(GIT_BASH),
 			findExecutable: found([["git.exe", GIT_EXE]]),
 			run: runVersion({}),

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { conversationFeedAtom } from "@shared/store/chat-atoms";
-import type { HistoryEntry } from "@tengen/runtime-core";
 import { createStore } from "jotai";
 import { expect, it, vi } from "vitest";
 import type { HistoryWindowOpen, HistoryWindowPage } from "../../../../shared/history-window";

@@ -4,62 +4,62 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	resolve: {
 		alias: {
-			"@tengen/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
-			"@tengen/runtime-node/conversation/legacy": fileURLToPath(
+			"@pi-square/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/conversation/legacy": fileURLToPath(
 				new URL("./src/conversation/legacy.ts", import.meta.url),
 			),
-			"@tengen/runtime-node/host": fileURLToPath(new URL("./src/host/index.ts", import.meta.url)),
-			"@tengen/runtime-node/image-generation": fileURLToPath(new URL("./src/image-generation/index.ts", import.meta.url)),
-			"@tengen/runtime-node/sandbox": fileURLToPath(new URL("./src/sandbox/index.ts", import.meta.url)),
-			"@tengen/runtime-node/coding": fileURLToPath(new URL("./src/coding/index.ts", import.meta.url)),
-			"@tengen/runtime-node/mcp": fileURLToPath(new URL("./src/mcp/index.ts", import.meta.url)),
-			"@tengen/runtime-node/conversation": fileURLToPath(
+			"@pi-square/runtime-node/host": fileURLToPath(new URL("./src/host/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/image-generation": fileURLToPath(new URL("./src/image-generation/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/sandbox": fileURLToPath(new URL("./src/sandbox/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/coding": fileURLToPath(new URL("./src/coding/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/mcp": fileURLToPath(new URL("./src/mcp/index.ts", import.meta.url)),
+			"@pi-square/runtime-node/conversation": fileURLToPath(
 				new URL("./src/conversation/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-node": fileURLToPath(new URL("./src/index.ts", import.meta.url)),
-			"@tengen/runtime-mcp/auth": fileURLToPath(new URL("../runtime-mcp/src/auth/index.ts", import.meta.url)),
-			"@tengen/runtime-mcp/client": fileURLToPath(
+			"@pi-square/runtime-node": fileURLToPath(new URL("./src/index.ts", import.meta.url)),
+			"@pi-square/runtime-mcp/auth": fileURLToPath(new URL("../runtime-mcp/src/auth/index.ts", import.meta.url)),
+			"@pi-square/runtime-mcp/client": fileURLToPath(
 				new URL("../runtime-mcp/src/client/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-mcp/config": fileURLToPath(
+			"@pi-square/runtime-mcp/config": fileURLToPath(
 				new URL("../runtime-mcp/src/config/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-mcp/protocol": fileURLToPath(
+			"@pi-square/runtime-mcp/protocol": fileURLToPath(
 				new URL("../runtime-mcp/src/protocol/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-mcp": fileURLToPath(new URL("../runtime-mcp/src/index.ts", import.meta.url)),
-			"@tengen/runtime-storage/conversation": fileURLToPath(
+			"@pi-square/runtime-mcp": fileURLToPath(new URL("../runtime-mcp/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-storage/conversation": fileURLToPath(
 				new URL("../runtime-storage/src/conversation/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-storage": fileURLToPath(new URL("../runtime-storage/src/index.ts", import.meta.url)),
-			"@tengen/runtime-tools/coding": fileURLToPath(
+			"@pi-square/runtime-storage": fileURLToPath(new URL("../runtime-storage/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-tools/coding": fileURLToPath(
 				new URL("../runtime-tools/src/coding/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-tools": fileURLToPath(new URL("../runtime-tools/src/index.ts", import.meta.url)),
-			"@tengen/runtime-knowledge": fileURLToPath(
+			"@pi-square/runtime-tools": fileURLToPath(new URL("../runtime-tools/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-knowledge": fileURLToPath(
 				new URL("../runtime-knowledge/src/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-subagents": fileURLToPath(
+			"@pi-square/runtime-subagents": fileURLToPath(
 				new URL("../runtime-subagents/src/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/configuration": fileURLToPath(
+			"@pi-square/runtime-core/configuration": fileURLToPath(
 				new URL("../runtime-core/src/configuration/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/observation": fileURLToPath(
+			"@pi-square/runtime-core/observation": fileURLToPath(
 				new URL("../runtime-core/src/observation/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/conversation": fileURLToPath(
+			"@pi-square/runtime-core/conversation": fileURLToPath(
 				new URL("../runtime-core/src/conversation/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/failures": fileURLToPath(new URL("../runtime-core/src/failures.ts", import.meta.url)),
-			"@tengen/runtime-core/kernel": fileURLToPath(new URL("../runtime-core/src/kernel/index.ts", import.meta.url)),
-			"@tengen/runtime-core/sandbox": fileURLToPath(
+			"@pi-square/runtime-core/failures": fileURLToPath(new URL("../runtime-core/src/failures.ts", import.meta.url)),
+			"@pi-square/runtime-core/kernel": fileURLToPath(new URL("../runtime-core/src/kernel/index.ts", import.meta.url)),
+			"@pi-square/runtime-core/sandbox": fileURLToPath(
 				new URL("../runtime-core/src/sandbox/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/session-extensions": fileURLToPath(
+			"@pi-square/runtime-core/session-extensions": fileURLToPath(
 				new URL("../runtime-core/src/session-extensions/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
 		},
 	},
 	test: {

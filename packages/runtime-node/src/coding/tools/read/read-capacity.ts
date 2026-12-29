@@ -1,4 +1,4 @@
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import { HostCapacity } from "../../shared/host-capacity.js";
 
 export class ReadCapacity extends HostCapacity {

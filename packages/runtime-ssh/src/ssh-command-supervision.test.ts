@@ -1,4 +1,4 @@
-import { type SshConnection, SshHelperClosedError } from "@tengen/ssh-transport";
+import { type SshConnection, SshHelperClosedError } from "@pi-square/ssh-transport";
 import { afterEach, expect, it, vi } from "vitest";
 import { createSshBackgroundCommandHost } from "./ssh-background-command-host.js";
 import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";

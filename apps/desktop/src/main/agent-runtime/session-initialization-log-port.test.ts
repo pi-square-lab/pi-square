@@ -1,8 +1,8 @@
 import {
 	CODING_AGENT_SESSION_INITIALIZATION_OBSERVATION,
 	type CodingAgentSessionInitializationObservation,
-} from "@tengen/coding-agent/composition";
-import { defineRuntimeObservation, type RuntimeObservationRecord } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/composition";
+import { defineRuntimeObservation, type RuntimeObservationRecord } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { createSessionInitializationLogPort } from "./session-initialization-log-port.js";
 

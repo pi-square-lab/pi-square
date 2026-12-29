@@ -1,6 +1,6 @@
-import type { PluginTranslate } from "@tengen-agent/plugin-sdk";
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+import type { PluginTranslate } from "@pi-square-lab/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useState } from "react";
 import { graphLog } from "../git/log";
 import { parseLog } from "../git/parseLog";

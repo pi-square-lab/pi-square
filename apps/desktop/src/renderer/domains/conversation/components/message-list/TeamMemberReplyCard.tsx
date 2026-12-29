@@ -1,5 +1,5 @@
 import type { ChatTimelineEventViewModel } from "@shared/store/atoms";
-import { TeamMemberReplyCardView } from "@tengen-agent/theme-ui/chat/TeamMemberReplyCardView";
+import { TeamMemberReplyCardView } from "@pi-square-lab/theme-ui/chat/TeamMemberReplyCardView";
 import { useTranslation } from "react-i18next";
 import { ThinkingMarkdown } from "../blocks/ThinkingBlock";
 import { formatTurnDuration } from "./turnDuration";

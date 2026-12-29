@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, cn } from "@tengen-agent/ui";
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
+import { Button, cn } from "@pi-square-lab/ui";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
 import { getMcpAuthorization, setMcpAuthorization } from "./mcp-authorization-header";
-import { CheckboxField, InputField, TextareaField } from "@tengen-agent/theme-ui/settings";
+import { CheckboxField, InputField, TextareaField } from "@pi-square-lab/theme-ui/settings";
 import { isMcpFormValid, type McpServerFormState, type McpTransportType } from "./useMcpSettingsModel";
 
 export function McpServerForm({

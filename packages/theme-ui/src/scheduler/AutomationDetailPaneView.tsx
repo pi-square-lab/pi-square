@@ -1,4 +1,4 @@
-import { ButtonGroup, ButtonGroupItem, cn } from "@tengen-agent/ui";
+import { ButtonGroup, ButtonGroupItem, cn } from "@pi-square-lab/ui";
 import type { JSX, ReactNode } from "react";
 
 export type AutomationDetailStatusTone = "active" | "running" | "paused" | "suspended" | "done" | "draft";

@@ -86,11 +86,11 @@ describe("skill activation policy", () => {
 		const files = new Map<string, string>([
 			["/home/.agents/skills/design/SKILL.md", skillDocument("design")],
 			["/home/.agents/skills/git-ops/SKILL.md", skillDocument("git-ops")],
-			["/tengen/skills/market-one/SKILL.md", skillDocument("market-one")],
+			["/pi-square/skills/market-one/SKILL.md", skillDocument("market-one")],
 			["/builtin/visualize/SKILL.md", skillDocument("visualize")],
-			["/tengen/skills-manifest.json", JSON.stringify({ "market-one": { enabled: false } })],
+			["/pi-square/skills-manifest.json", JSON.stringify({ "market-one": { enabled: false } })],
 			[
-				"/tengen/skill-policies.json",
+				"/pi-square/skill-policies.json",
 				JSON.stringify({
 					schemaVersion: 1,
 					global: {
@@ -111,18 +111,18 @@ describe("skill activation policy", () => {
 		const commonOptions = {
 			resourceAccess,
 			cwd: "/work/app-a",
-			agentDir: "/tengen/agent",
+			agentDir: "/pi-square/agent",
 			includeDefaults: false,
 			includeAgentSkills: true,
-			skillPaths: ["/tengen/skills", "/builtin/visualize"],
+			skillPaths: ["/pi-square/skills", "/builtin/visualize"],
 		};
 
 		const appA = await loadSkillResources(
 			commonOptions,
 			{
-				managedSkillsDir: "/tengen/skills",
-				manifestPath: "/tengen/skills-manifest.json",
-				policyPath: "/tengen/skill-policies.json",
+				managedSkillsDir: "/pi-square/skills",
+				manifestPath: "/pi-square/skills-manifest.json",
+				policyPath: "/pi-square/skill-policies.json",
 				projectPolicyKey: "/work/app-a",
 				builtinSkillsDir: "/builtin",
 			},
@@ -133,9 +133,9 @@ describe("skill activation policy", () => {
 		const appB = await loadSkillResources(
 			{ ...commonOptions, cwd: "/work/app-b" },
 			{
-				managedSkillsDir: "/tengen/skills",
-				manifestPath: "/tengen/skills-manifest.json",
-				policyPath: "/tengen/skill-policies.json",
+				managedSkillsDir: "/pi-square/skills",
+				manifestPath: "/pi-square/skills-manifest.json",
+				policyPath: "/pi-square/skill-policies.json",
 				projectPolicyKey: "/work/app-b",
 				builtinSkillsDir: "/builtin",
 			},
@@ -146,9 +146,9 @@ describe("skill activation policy", () => {
 		const manageable = await loadSkillResources(
 			{ ...commonOptions, includeDisabledSkills: true },
 			{
-				managedSkillsDir: "/tengen/skills",
-				manifestPath: "/tengen/skills-manifest.json",
-				policyPath: "/tengen/skill-policies.json",
+				managedSkillsDir: "/pi-square/skills",
+				manifestPath: "/pi-square/skills-manifest.json",
+				policyPath: "/pi-square/skill-policies.json",
 				projectPolicyKey: "/work/app-a",
 				builtinSkillsDir: "/builtin",
 			},
@@ -165,18 +165,18 @@ describe("skill activation policy", () => {
 	it("changes skills fingerprint when skill-policies.json changes", async () => {
 		const files = new Map<string, string>([
 			["/home/.agents/skills/design/SKILL.md", skillDocument("design")],
-			["/tengen/skill-policies.json", JSON.stringify({ schemaVersion: 1, global: {}, projects: {} })],
+			["/pi-square/skill-policies.json", JSON.stringify({ schemaVersion: 1, global: {}, projects: {} })],
 		]);
 		const resourceAccess = createMemoryResourceAccess(files);
 		const first = await computeSkillsFingerprint(resourceAccess, [], {
 			projectCwd: "/work/app-a",
 			includeAgentSkills: true,
-			manifestPath: "/tengen/skills-manifest.json",
-			policyPath: "/tengen/skill-policies.json",
+			manifestPath: "/pi-square/skills-manifest.json",
+			policyPath: "/pi-square/skill-policies.json",
 		});
 
 		files.set(
-			"/tengen/skill-policies.json",
+			"/pi-square/skill-policies.json",
 			JSON.stringify({
 				schemaVersion: 1,
 				global: { "agents-user:design": false },
@@ -186,8 +186,8 @@ describe("skill activation policy", () => {
 		const second = await computeSkillsFingerprint(resourceAccess, [], {
 			projectCwd: "/work/app-a",
 			includeAgentSkills: true,
-			manifestPath: "/tengen/skills-manifest.json",
-			policyPath: "/tengen/skill-policies.json",
+			manifestPath: "/pi-square/skills-manifest.json",
+			policyPath: "/pi-square/skill-policies.json",
 		});
 
 		expect(second).not.toBe(first);

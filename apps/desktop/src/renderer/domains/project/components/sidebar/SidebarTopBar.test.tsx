@@ -36,7 +36,7 @@ const openedUrls: string[] = [];
 vi.stubGlobal(
 	"window",
 	Object.assign(globalThis.window, {
-		tengen: {
+		piSquare: {
 			updater: {
 				check: async () => {
 					checkCalls.push(1);
@@ -106,7 +106,7 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 		const user = userEvent.setup();
 		const { store } = await renderSidebarWithAbout();
 
-		const trigger = screen.getByRole("button", { name: /Tengen/i });
+		const trigger = screen.getByRole("button", { name: /pi-square/i });
 		expect(trigger.className).toContain("no-drag");
 		await user.click(trigger);
 
@@ -129,7 +129,7 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 			currentVersion: "0.6.55",
 		});
 
-		await user.click(screen.getByRole("button", { name: /Tengen/i }));
+		await user.click(screen.getByRole("button", { name: /pi-square/i }));
 		await user.click(await screen.findByRole("menuitem", { name: projectZh.sidebar.brandMenu.checkUpdates }));
 
 		expect(store.get(updaterRestartDialogOpenAtom)).toBe(true);
@@ -142,13 +142,13 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 			phase: "idle",
 			currentVersion: "0.6.55",
 			manualUpdate: true,
-			releasePageUrl: "https://github.com/deqiying/tengen/releases",
+			releasePageUrl: "https://github.com/deqiying/pi-square/releases",
 		});
 
-		await user.click(screen.getByRole("button", { name: /Tengen/i }));
+		await user.click(screen.getByRole("button", { name: /pi-square/i }));
 		await user.click(await screen.findByRole("menuitem", { name: projectZh.sidebar.brandMenu.checkUpdates }));
 
-		expect(openedUrls).toEqual(["https://github.com/deqiying/tengen/releases"]);
+		expect(openedUrls).toEqual(["https://github.com/deqiying/pi-square/releases"]);
 		expect(store.get(updaterRestartDialogOpenAtom)).toBe(false);
 		expect(checkCalls).toHaveLength(0);
 	});
@@ -157,7 +157,7 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 		const user = userEvent.setup();
 		const { store, container } = await renderSidebarWithAbout();
 
-		await user.click(screen.getByRole("button", { name: /Tengen/i }));
+		await user.click(screen.getByRole("button", { name: /pi-square/i }));
 		await user.click(await screen.findByRole("menuitem", { name: projectZh.sidebar.brandMenu.about }));
 
 		expect(store.get(aboutDialogOpenAtom)).toBe(true);
@@ -169,12 +169,12 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 		expect(document.body.contains(dialog)).toBe(true);
 
 		const about = within(dialog);
-		expect(about.getByText("Tengen")).toBeTruthy();
+		expect(about.getByText("pi-square")).toBeTruthy();
 		expect(about.getByText("v0.6.55")).toBeTruthy();
 		expect(about.getByText(ABOUT_REPOSITORY_DISPLAY)).toBeTruthy();
 		expect(about.getByText("Apache-2.0")).toBeTruthy();
 		// 不展示官网与文档。
-		expect(about.queryByText(/tengen\.dev/i)).toBeNull();
+		expect(about.queryByText(/pi-square\.dev/i)).toBeNull();
 
 		await user.click(screen.getByRole("button", { name: commonZh.aboutDialog.copyVersion }));
 		await waitFor(async () => {
@@ -199,7 +199,7 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 		const user = userEvent.setup();
 		const { store } = await renderSidebarWithAbout();
 
-		await user.click(screen.getByRole("button", { name: /Tengen/i }));
+		await user.click(screen.getByRole("button", { name: /pi-square/i }));
 		await user.click(await screen.findByRole("menuitem", { name: projectZh.sidebar.brandMenu.about }));
 		await user.click(await screen.findByRole("button", { name: commonZh.aboutDialog.viewReleaseNotes }));
 
@@ -208,7 +208,7 @@ describe("SidebarTopBar 品牌菜单与关于项目弹窗", () => {
 
 		// 再次打开关于弹窗，点击底部的「检查更新」。
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		await user.click(screen.getByRole("button", { name: "Tengen" }));
+		await user.click(screen.getByRole("button", { name: "pi-square" }));
 		await user.click(await screen.findByRole("menuitem", { name: projectZh.sidebar.brandMenu.about }));
 		await user.click(await screen.findByRole("button", { name: commonZh.aboutDialog.checkUpdates }));
 

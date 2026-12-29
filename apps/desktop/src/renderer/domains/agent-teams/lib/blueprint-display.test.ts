@@ -1,4 +1,4 @@
-import type { AgentBlueprint } from "@tengen/agent-team";
+import type { AgentBlueprint } from "@pi-square/agent-team";
 import { describe, expect, it } from "vitest";
 import { agentBlueprintLabel, resourceProviderName } from "./blueprint-display";
 

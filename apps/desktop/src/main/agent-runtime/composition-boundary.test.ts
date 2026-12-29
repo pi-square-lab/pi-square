@@ -4,11 +4,8 @@ import { describe, expect, it } from "vitest";
 const productionSources = {
 	composition: readSource("./composition.ts"),
 	hostServices: readSource("./host-services.ts"),
-	knowledgeFactory: readSource("../knowledge/processing-session-factory.ts"),
-	historicalImportBackend: readSource(
-		"../../../../../packages/runtime-desktop/src/historical-session-import-backend.ts",
-	),
-	historicalSessionFormat: readSource("../../../../../packages/runtime-desktop/src/historical-session-format.ts"),
+	managed: readSource("./managed-project.ts"),
+	knowledge: readSource("../knowledge/knowledge-round-controller.ts"),
 	poller: readSource("../knowledge/poller.ts"),
 	runtimeEntry: readSource("../runtime.ts"),
 };
@@ -16,54 +13,41 @@ const productionSources = {
 describe("Desktop Runtime composition boundary", () => {
 	it("keeps deprecated coding-agent subpaths out of the production composition", () => {
 		for (const [name, source] of Object.entries(productionSources)) {
-			expect(source, name).not.toContain("@tengen/coding-agent/legacy/");
-			expect(source, name).not.toContain("@tengen/coding-agent/runtime-host");
+			expect(source, name).not.toContain("@pi-square/coding-agent/legacy/");
+			expect(source, name).not.toContain("@pi-square/coding-agent/runtime-host");
 		}
 	});
 
-	it("keeps Legacy format migration without a production execution backend", () => {
-		expect(productionSources.historicalSessionFormat).not.toContain("LegacyCodingAgentSessionBackend");
-		expect(productionSources.historicalSessionFormat).toContain("createCodingAgentHistoricalSessionCatalog");
-		expect(productionSources.historicalSessionFormat).toContain(
-			"createCodingAgentHistoricalSessionFileHistoryReader",
-		);
-		expect(productionSources.historicalSessionFormat).not.toContain("LegacyRuntimeSessionCatalog");
-		expect(productionSources.historicalSessionFormat).not.toContain("LegacyRuntimeSessionFileHistoryReader");
-		expect(productionSources.composition).not.toContain("LegacyCodingAgentSessionBackend");
-		expect(productionSources.composition).not.toContain("createDesktopLegacyExecutionCompatibility");
-		expect(productionSources.composition).toContain("DesktopHistoricalSessionImportBackend");
-		expect(productionSources.composition).toContain("createDesktopHistoricalSessionFormat");
-		expect(productionSources.composition).toContain("createCodingAgentSharedModelController");
-		expect(productionSources.historicalImportBackend).not.toContain("LegacyCodingAgentSessionBackend");
-		expect(productionSources.historicalImportBackend).toContain("migrateCodingAgentHistoricalSession");
-		expect(productionSources.knowledgeFactory).not.toContain("createLegacyKnowledgeProcessingSessionFactory");
+	it("rejects unbound execution without a file catalog or secondary backend", () => {
+		const { composition, managed } = productionSources;
+		expect(composition).not.toMatch(/HistoricalSession|LegacyExecution|DesktopRuntimeBackendPool/);
+		expect(composition).toContain("sessionBackend: { createAssembly: unavailable }");
+		expect(composition).toContain("resolveSessionPath: unavailable");
+		expect(composition).toContain("createCodingAgentSharedModelController");
+		expect(managed).toContain("createDurableProcesses(");
 	});
 
-	// 工作模式注册表归 desktop 所有（ADR-0071 修订）：coding-agent 只保留 core.mode 槽位，
-	// 正文必须由生产 composition 注入。漏接这一行不会有类型错误，模式提示词会静默消失，
-	// 所以在装配源码层面钉死。
-	it("injects the Desktop-owned mode prompt resolver into the production composition", () => {
-		expect(productionSources.composition).toContain("resolveModePrompt: getModePrompt");
-		expect(productionSources.composition).toContain('from "../agent-modes/index.js"');
+	it("does not give knowledge polling an implicit model session", () => {
+		for (const source of [productionSources.poller, productionSources.knowledge]) {
+			expect(source).not.toMatch(
+				/processing-session-factory|KnowledgeProcessingSessionFactory|sessionFactory\.create/,
+			);
+		}
+		expect(productionSources.knowledge).toContain("runManagedKnowledgeRound");
 	});
 
-	it("binds persisted context compaction settings into Turn admission", () => {
-		expect(productionSources.composition).toContain(
-			"resolveCompactionSettings: () => runtimeConfiguration.readCompactionSettings()",
-		);
+	it("binds mode prompts, compaction and disclosure in the managed project", () => {
+		const { managed } = productionSources;
+		expect(managed).toContain('getModePrompt("work")');
+		expect(managed).toContain('getModePrompt("coding")');
+		expect(managed).toContain("getDesktopRuntimeConfigurationService().readCompactionSettings()");
+		expect(managed).toContain("getDesktopRuntimeConfigurationService().readToolDisclosureMode()");
 	});
 
-	it("binds the persisted tool loading switch into Turn admission", () => {
-		expect(productionSources.composition).toContain(
-			"resolveToolDisclosure: () => runtimeConfiguration.readToolDisclosureMode()",
-		);
-	});
-
-	it("binds the persisted codemode switch and sandbox assets into every session composition", () => {
-		expect(productionSources.composition).toContain(
-			"resolveCodemodeLevel: () => runtimeConfiguration.readCodemodeLevel()",
-		);
-		expect(productionSources.composition).toContain("codemodeSandboxAssets: resolveCodemodeSandboxAssets()");
+	it("does not grant the legacy in-process codemode sandbox to a managed session", () => {
+		for (const source of [productionSources.composition, productionSources.managed]) {
+			expect(source).not.toContain("resolveCodemodeSandboxAssets()");
+		}
 	});
 
 	it("keeps the Runtime entry limited to singleton lifecycle ownership", () => {

@@ -45,7 +45,7 @@ export {
 	CODING_AGENT_SDK_HOST_ERROR_CODES,
 	CodingAgentSdkHostError,
 	type CodingAgentSdkHostErrorCode,
-} from "../host/sdk-session/index.js";
+} from "../host/sdk-session/contracts.js";
 export { type PrintModeOptions, runPrintMode } from "../modes/print-mode.js";
 export type { PrintExtensionError, PrintSessionCapabilities } from "../modes/print-session-capabilities.js";
 export type { CodingAgentPrintOutputPort } from "../runtime-contracts/print-output.js";

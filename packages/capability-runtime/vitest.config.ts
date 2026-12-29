@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	resolve: {
 		alias: {
-			"@tengen-agent/capability-sdk": fileURLToPath(new URL("../capability-sdk/src/index.ts", import.meta.url)),
+			"@pi-square-lab/capability-sdk": fileURLToPath(new URL("../capability-sdk/src/index.ts", import.meta.url)),
 		},
 	},
 	test: {

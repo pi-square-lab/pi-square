@@ -9,16 +9,16 @@ import { createElectronDockBadgeHost, type DockAttentionKind, DockAttentionTrack
 import { decideNotificationDelivery } from "./notification-policy.js";
 
 /** 渲染端→主进程：上报聊天页当前所在 session（离开聊天页传 null）。 */
-export const NOTIFICATION_SET_FOREGROUND_CHANNEL = "tengen:notification:set-foreground-session";
+export const NOTIFICATION_SET_FOREGROUND_CHANNEL = "pi-square:notification:set-foreground-session";
 /** 需要用户回来看的会话集合（与 Dock 角标同一份）：invoke 取快照，事件推送变化。 */
-export const NOTIFICATION_LIST_ATTENTION_CHANNEL = "tengen:notification:list-attention-sessions";
+export const NOTIFICATION_LIST_ATTENTION_CHANNEL = "pi-square:notification:list-attention-sessions";
 /** 渲染端→主进程：把一批会话标为已读（启动器「全部已读」）。 */
-export const NOTIFICATION_MARK_SEEN_CHANNEL = "tengen:notification:mark-sessions-seen";
-export const NOTIFICATION_ATTENTION_CHANGED_CHANNEL = "tengen:notification:attention-sessions-changed";
+export const NOTIFICATION_MARK_SEEN_CHANNEL = "pi-square:notification:mark-sessions-seen";
+export const NOTIFICATION_ATTENTION_CHANGED_CHANNEL = "pi-square:notification:attention-sessions-changed";
 /** 主进程→渲染端：用户点击系统通知后下发的路由意图。 */
-export const NOTIFICATION_NAVIGATE_CHANNEL = "tengen:notification:navigate";
+export const NOTIFICATION_NAVIGATE_CHANNEL = "pi-square:notification:navigate";
 /** 主进程→渲染端：播放经过策略判定的内置提示音。 */
-export const NOTIFICATION_SOUND_CHANNEL = "tengen:notification:sound";
+export const NOTIFICATION_SOUND_CHANNEL = "pi-square:notification:sound";
 
 /**
  * 系统通知的判别联合（见 CONTEXT.md「通知类型」）。横向扩充新类型时，

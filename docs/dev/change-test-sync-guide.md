@@ -2,7 +2,7 @@
 
 本规范用于在日常开发、功能迭代与代码重构中**提前对齐 `quality` CI 门禁要求**，避免代码已实现却因漏改测试、遗漏显式测试映射、缺少包级测试入口或跨平台差异导致 `quality` 流水线失败。
 
-底层门禁机制与脚本清单见 [质量门禁（Quality Gates）](./quality-gates.md)；测试设计与分层方法见 [`.agents/skills/tengen-testing/SKILL.md`](../../.agents/skills/tengen-testing/SKILL.md)。
+底层门禁机制与脚本清单见 [质量门禁（Quality Gates）](./quality-gates.md)；测试设计与分层方法见 [`.agents/skills/pi-square-testing/SKILL.md`](../../.agents/skills/pi-square-testing/SKILL.md)。
 
 ---
 
@@ -27,7 +27,7 @@
 | **2. 修改跨包共享视图或纯类型合同**（如 `packages/theme-ui`、`packages/ui`、`contracts.ts`） | Vitest `related` 只在**当前包内**追依赖图；若该视图的测试写在 `apps/desktop` 等宿主包中，原包执行 `vitest related --passWithNoTests=false` 会报 `No affected test files found` | 优先在当前包补充组件/单元测试；若行为由宿主组件测试以公开入口真实覆盖，则在 `EXPLICIT_SOURCE_TESTS` 中登记窄范围的宿主测试映射 |
 | **3. 修改或新增缺少定向测试入口的 workspace 包** | `test:changed` 要求被触及的源码所在包在 `package.json#scripts.test` 中声明统一 Vitest 入口，否则直接报 `<pkg> has no targeted test entry point` | 在该包 `package.json` 补齐 `"test": "node <相对路径>/scripts/quality/run-vitest.mjs --run"`（禁止裸 `vitest` 或 `pnpm exec vitest`），并确保包内相关测试实际跑通 |
 | **4. 变更既有行为、输出格式或公开合同** | 上游改动会令同包或下游包的旧断言失效（尤其是长期未触达的包） | 同步更新或补充回归测试，并运行 `test:impact` / `test:changed` 确认所有关联测试在本地通过，而不是只跑自己新建的单测文件 |
-| **5. 涉及路径、子进程、Shell 或环境变量** | `affected unit tests` 同时在 `ubuntu-latest` 和 `windows-latest` 运行且 `fail-fast: true`，任一平台失败都会取消整组任务 | 避免假设 POSIX 路径或 `/bin/sh` 始终存在；Windows 盘符路径（如 `C:\...`）不得直接交给 POSIX `path.isAbsolute`/`path.resolve` 误判为相对路径；SSH 回环测试统一复用 `@tengen/ssh-transport/testing` 的 `toLoopbackRemotePath`，确实仅适用于 POSIX 宿主的断言需显式使用 `it.runIf(process.platform !== "win32")` 并写明原因 |
+| **5. 涉及路径、子进程、Shell 或环境变量** | `affected unit tests` 同时在 `ubuntu-latest` 和 `windows-latest` 运行且 `fail-fast: true`，任一平台失败都会取消整组任务 | 避免假设 POSIX 路径或 `/bin/sh` 始终存在；Windows 盘符路径（如 `C:\...`）不得直接交给 POSIX `path.isAbsolute`/`path.resolve` 误判为相对路径；SSH 回环测试统一复用 `@pi-square/ssh-transport/testing` 的 `toLoopbackRemotePath`，确实仅适用于 POSIX 宿主的断言需显式使用 `it.runIf(process.platform !== "win32")` 并写明原因 |
 
 ---
 

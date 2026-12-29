@@ -1,13 +1,13 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
 	type Disposable,
 	DOMAIN_MCP_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { getDesktopMcpSettingsService } from "../mcp/mcp-settings-service.js";
 
-const DOMAIN_MCP_PROVIDER_OWNER = "tengen.domain.mcp";
+const DOMAIN_MCP_PROVIDER_OWNER = "pi-square.domain.mcp";
 
 function assertNotAborted(signal: AbortSignal): void {
 	if (signal.aborted) {

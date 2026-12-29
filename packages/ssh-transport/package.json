@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/ssh-transport",
+	"name": "@pi-square/ssh-transport",
 	"version": "0.1.0",
-	"description": "SSH transport for remote Tengen projects: host model, connection reuse, remote exec and file operations.",
+	"description": "SSH transport for remote pi-square projects: host model, connection reuse, remote exec and file operations.",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",

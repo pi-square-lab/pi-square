@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { JSX, ReactNode } from "react";
 import { SIDEBAR_SECTION_TRIGGER_CLASS, SidebarSectionTriggerLabel } from "../sidebar/SidebarSectionTriggerLabel";
 

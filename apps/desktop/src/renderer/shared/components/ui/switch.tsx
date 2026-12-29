@@ -1,1 +1,1 @@
-export { Switch } from "@tengen-agent/ui/switch";
+export { Switch } from "@pi-square-lab/ui/switch";

@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@tengen-agent/ui/drawer";
+import { Button } from "@pi-square-lab/ui/button";
+import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from "@pi-square-lab/ui/drawer";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
 export interface AppearanceApprovalDrawerViewLabels {

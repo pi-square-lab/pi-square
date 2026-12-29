@@ -146,7 +146,7 @@ beforeEach(() => {
 	store.set(activeSessionAtom, { runtimeId: RUNTIME_ID, sessionPath: SESSION_PATH, cwd: "/repo" });
 	session = { resumeAfterFailure: vi.fn(replyWith("Session resumed")) };
 	batchTasks = { resumeTaskAfterFailure: vi.fn(replyWith("Batch task resumed")) };
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		session,
 		batchTasks,
 		messageAnnotations: { list: vi.fn().mockResolvedValue([]), onChanged: () => () => {} },

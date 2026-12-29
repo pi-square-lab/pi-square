@@ -1,9 +1,9 @@
 import { Button } from "@shared/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
 import { formatUsdCost } from "@shared/lib/format-cost";
-import { ScrollFade } from "@tengen-agent/theme-ui/shared";
-import { cn, FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
-import { aggregatePromptCacheUsage, type Usage } from "@tengen/ai/protocol";
+import { ScrollFade } from "@pi-square-lab/theme-ui/shared";
+import { cn, FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
+import { aggregatePromptCacheUsage, type Usage } from "@pi-square/ai/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 

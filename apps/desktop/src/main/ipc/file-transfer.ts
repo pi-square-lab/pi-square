@@ -19,11 +19,11 @@ const PLAN_TTL_MS = 2 * 60 * 1000;
 const MAX_TRANSFER_ITEMS = 100;
 
 const CHANNELS = {
-	PREPARE_DROP: "tengen:file-transfer:prepare-drop",
-	COMMIT_DROP: "tengen:file-transfer:commit-drop",
-	CANCEL_DROP: "tengen:file-transfer:cancel-drop",
-	START_DRAG: "tengen:file-transfer:start-drag",
-	CACHE_DRAG_ICON: "tengen:file-transfer:cache-drag-icon",
+	PREPARE_DROP: "pi-square:file-transfer:prepare-drop",
+	COMMIT_DROP: "pi-square:file-transfer:commit-drop",
+	CANCEL_DROP: "pi-square:file-transfer:cancel-drop",
+	START_DRAG: "pi-square:file-transfer:start-drag",
+	CACHE_DRAG_ICON: "pi-square:file-transfer:cache-drag-icon",
 } as const;
 
 interface StoredTransferPlan {

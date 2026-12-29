@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ContentGeneratorComposer } from "./ContentGeneratorComposer";
 import { ContentPromptEditor } from "./ContentPromptEditor";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({
 		t: (key: string) => key,
 	}),
@@ -17,7 +17,7 @@ interface MockButtonProps extends ComponentProps<"button"> {
 	variant?: string;
 }
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Button: ({ children, size: _size, variant: _variant, ...props }: MockButtonProps) => (
 		<button {...props}>{children}</button>
 	),
@@ -100,7 +100,7 @@ describe("node editor interaction boundary", () => {
 							kind: "image",
 							name: "Mood board",
 							mimeType: "image/png",
-							previewUrl: "tengen-media://mood",
+							previewUrl: "pi-square-media://mood",
 							createdAt: "2026-01-01T00:00:00.000Z",
 						},
 					},
@@ -122,9 +122,9 @@ describe("node editor interaction boundary", () => {
 
 		expect(screen.getByTestId("popover-content")).toBeTruthy();
 		const optionPreview = screen.getByRole("img", { name: "Mood board" });
-		expect(optionPreview.getAttribute("src")).toBe("tengen-media://mood");
+		expect(optionPreview.getAttribute("src")).toBe("pi-square-media://mood");
 		fireEvent.click(screen.getByText("Mood board"));
-		expect(editor.querySelector("img")?.getAttribute("src")).toBe("tengen-media://mood");
+		expect(editor.querySelector("img")?.getAttribute("src")).toBe("pi-square-media://mood");
 	});
 
 	it("preserves an active prompt draft across stale parent refreshes", () => {
@@ -219,7 +219,7 @@ describe("node editor interaction boundary", () => {
 							kind: "image",
 							name: "Mood board",
 							mimeType: "image/png",
-							previewUrl: "tengen-media://mood",
+							previewUrl: "pi-square-media://mood",
 							createdAt: "2026-01-01T00:00:00.000Z",
 						},
 					},
@@ -262,7 +262,7 @@ describe("node editor interaction boundary", () => {
 		expect(screen.getByText("Storyboard prompt")).toBeTruthy();
 		expect(screen.getByText("Mood board")).toBeTruthy();
 		fireEvent.click(screen.getByText("Mood board"));
-		expect(editor.querySelector("img")?.getAttribute("src")).toBe("tengen-media://mood");
+		expect(editor.querySelector("img")?.getAttribute("src")).toBe("pi-square-media://mood");
 		expect(onUpdate).toHaveBeenCalledWith(
 			expect.objectContaining({
 				inputs: expect.arrayContaining([

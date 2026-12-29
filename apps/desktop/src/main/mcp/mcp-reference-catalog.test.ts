@@ -14,12 +14,12 @@ describe("listReferenceableMcpServers", () => {
 	});
 
 	async function fixture() {
-		const root = await mkdtemp(join(tmpdir(), "tengen-mcp-reference-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-mcp-reference-"));
 		directories.push(root);
 		const agentDir = join(root, "agent");
 		const project = join(root, "project");
 		await mkdir(agentDir, { recursive: true });
-		await mkdir(join(project, ".tengen"), { recursive: true });
+		await mkdir(join(project, ".pi-square"), { recursive: true });
 		await writeFile(
 			join(agentDir, "mcp.json"),
 			JSON.stringify({
@@ -31,7 +31,7 @@ describe("listReferenceableMcpServers", () => {
 			}),
 		);
 		await writeFile(
-			join(project, ".tengen", "mcp.json"),
+			join(project, ".pi-square", "mcp.json"),
 			JSON.stringify({ mcpServers: { docs: { command: "project-docs" }, local: { command: "local-mcp" } } }),
 		);
 		await writeFile(
@@ -46,11 +46,11 @@ describe("listReferenceableMcpServers", () => {
 
 		const servers = listReferenceableMcpServers({
 			source: createSessionMcpConfigSource(agentDir, project),
-			builtinNames: ["tengen"],
+			builtinNames: ["pi-square"],
 		});
 
 		expect(servers.map(({ name, origin, disabled }) => ({ name, origin, disabled }))).toEqual([
-			{ name: "tengen", origin: "builtin", disabled: false },
+			{ name: "pi-square", origin: "builtin", disabled: false },
 			{ name: "docs", origin: "project", disabled: false },
 			{ name: "github", origin: "global", disabled: false },
 			{ name: "off", origin: "global", disabled: true },

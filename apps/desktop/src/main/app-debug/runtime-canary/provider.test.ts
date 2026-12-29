@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { completeSimple } from "@tengen/ai";
-import { AuthStorage, createCodingAgentModelRuntime } from "@tengen/coding-agent/host-services";
-import { nodeSyncTextFileSource } from "@tengen/runtime-node/host";
+import { completeSimple } from "@pi-square/ai";
+import { AuthStorage, createCodingAgentModelRuntime } from "@pi-square/coding-agent/host-services";
+import { nodeSyncTextFileSource } from "@pi-square/runtime-node/host";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -33,7 +33,7 @@ describe("Runtime Canary Provider", () => {
 	});
 
 	it("completes the first turn through the runtime-resolved local Responses endpoint", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "tengen-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 		const models = createCodingAgentModelRuntime(AuthStorage.inMemory(), {
 			builtInModels: [],
@@ -53,7 +53,7 @@ describe("Runtime Canary Provider", () => {
 	});
 
 	it("loads a deferred MCP tool before calling it and only completes on the paired echo result", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "tengen-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 		const url = provider.fixture.providerBaseUrl;
 		const prompt = { role: "user", content: [{ type: "input_text", text: RUNTIME_CANARY_MCP_PROMPT }] };
@@ -96,7 +96,7 @@ describe("Runtime Canary Provider", () => {
 	});
 
 	it("seeds isolated Desktop state and serves text and question responses", async () => {
-		rootDir = await mkdtemp(join(tmpdir(), "tengen-runtime-canary-provider-"));
+		rootDir = await mkdtemp(join(tmpdir(), "pi-square-runtime-canary-provider-"));
 		provider = await startRuntimeCanaryProvider(rootDir);
 
 		expect(existsSync(join(provider.fixture.agentDir, "models.json"))).toBe(true);
@@ -112,7 +112,7 @@ describe("Runtime Canary Provider", () => {
 			await readFile(join(provider.fixture.knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH), "utf8"),
 		).toBe("Runtime Canary Knowledge Source");
 		const desktopConfig = JSON.parse(
-			await readFile(join(provider.fixture.tengenHome, "desktop-config.json"), "utf8"),
+			await readFile(join(provider.fixture.piSquareHome, "desktop-config.json"), "utf8"),
 		) as {
 			projects: Array<{ path: string }>;
 			knowledgeBase: { enabled: boolean; pollIntervalMinutes: number; processingModelKey: string };

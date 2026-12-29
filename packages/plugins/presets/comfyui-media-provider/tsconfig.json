@@ -7,8 +7,8 @@
 		"skipLibCheck": true,
 		"moduleResolution": "bundler",
 		"paths": {
-			"@tengen-agent/plugin-sdk": ["../../plugin-sdk/src/index.ts"],
-			"@tengen-agent/plugin-sdk/*": ["../../plugin-sdk/src/*"]
+			"@pi-square-lab/plugin-sdk": ["../../plugin-sdk/src/index.ts"],
+			"@pi-square-lab/plugin-sdk/*": ["../../plugin-sdk/src/*"]
 		},
 		"isolatedModules": true,
 		"jsx": "react-jsx",

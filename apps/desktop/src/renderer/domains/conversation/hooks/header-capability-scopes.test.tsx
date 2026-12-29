@@ -10,7 +10,7 @@ import {
 	mcpTasksBySessionAtom,
 	subagentsBySessionAtom,
 } from "@shared/store/atoms";
-import type { RuntimeSandboxGrantInfo } from "@tengen/runtime-core";
+import type { RuntimeSandboxGrantInfo } from "@pi-square/runtime-core";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,7 @@ beforeEach(() => {
 	recordedActions.clearedBg = [];
 	recordedActions.clearedMcp = [];
 	Object.assign(window, {
-		tengen: {
+		piSquare: {
 			session: {
 				listSandboxGrants: vi.fn(async (runtimeId: string) => [grant(runtimeId, `grant-${runtimeId}`, Date.now())]),
 				revokeSandboxGrant: vi.fn(async () => {}),
@@ -196,18 +196,18 @@ describe("header & input-bar capability scopes", () => {
 		await waitFor(() => expect(result.current?.count).toBe(2));
 		act(() => result.current?.onRevoke("runtime-b:grant-runtime-b"));
 		await waitFor(() =>
-			expect(window.tengen.session.revokeSandboxGrant).toHaveBeenCalledWith("runtime-b", "grant-runtime-b"),
+			expect(window.piSquare.session.revokeSandboxGrant).toHaveBeenCalledWith("runtime-b", "grant-runtime-b"),
 		);
 
 		act(() => result.current?.onRevokeAll());
-		await waitFor(() => expect(window.tengen.session.revokeAllSandboxGrants).toHaveBeenCalledTimes(2));
-		expect(window.tengen.session.revokeAllSandboxGrants).toHaveBeenCalledWith("runtime-a");
-		expect(window.tengen.session.revokeAllSandboxGrants).toHaveBeenCalledWith("runtime-b");
+		await waitFor(() => expect(window.piSquare.session.revokeAllSandboxGrants).toHaveBeenCalledTimes(2));
+		expect(window.piSquare.session.revokeAllSandboxGrants).toHaveBeenCalledWith("runtime-a");
+		expect(window.piSquare.session.revokeAllSandboxGrants).toHaveBeenCalledWith("runtime-b");
 		unmount();
 	});
 
 	it("keeps grants from healthy Runtimes when another Runtime is unavailable", async () => {
-		vi.mocked(window.tengen.session.listSandboxGrants).mockImplementation(async (runtimeId) => {
+		vi.mocked(window.piSquare.session.listSandboxGrants).mockImplementation(async (runtimeId) => {
 			if (runtimeId === "runtime-a") throw new Error("runtime unavailable");
 			return [grant(runtimeId, `grant-${runtimeId}`, Date.now())];
 		});

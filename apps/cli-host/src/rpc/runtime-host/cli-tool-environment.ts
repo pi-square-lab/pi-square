@@ -6,10 +6,10 @@ import {
 	createCodingAgentEditPathPolicy,
 	createCodingAgentSessionCommandEnvironment,
 	createCodingAgentWritePathPolicy,
-} from "@tengen/coding-agent/composition";
-import { CONFIG_DIR_NAME, getKnowledgeDir, getUserSkillsDir } from "@tengen/coding-agent/config";
-import { CODING_AGENT_READ_TOOL_OPTIONS } from "@tengen/coding-agent/host";
-import type { SettingsRuntime } from "@tengen/coding-agent/settings";
+} from "@pi-square/coding-agent/composition";
+import { CONFIG_DIR_NAME, getKnowledgeDir, getUserSkillsDir } from "@pi-square/coding-agent/config";
+import { CODING_AGENT_READ_TOOL_OPTIONS } from "@pi-square/coding-agent/host";
+import type { SettingsRuntime } from "@pi-square/coding-agent/settings";
 import {
 	createNodeFileReadSession,
 	createNodeFileToolRegistrations,
@@ -20,8 +20,8 @@ import {
 	createNodeShellEnvironment,
 	resolveNodeShell,
 	resolveNodeShellCommandPrefix,
-} from "@tengen/runtime-node/coding";
-import { clearSessionGrants } from "@tengen/runtime-node/sandbox";
+} from "@pi-square/runtime-node/coding";
+import { clearSessionGrants } from "@pi-square/runtime-node/sandbox";
 import { createCliBackgroundTaskStorage, resolveCliSessionReadOnlyRoots } from "../cli-session-artifacts.js";
 
 export interface CliCodingAgentToolEnvironmentOptions {

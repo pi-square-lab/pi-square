@@ -9,12 +9,12 @@ import {
 	EventStream,
 	type Message,
 	type Model,
-} from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { CODING_AGENT_SUBAGENTS_READ } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeActiveSession } from "@tengen/runtime-core";
-import { resolveNodeCommandToolName, resolveNodeShell } from "@tengen/runtime-node/coding";
+} from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import { CODING_AGENT_SUBAGENTS_READ } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeActiveSession } from "@pi-square/runtime-core";
+import { resolveNodeCommandToolName, resolveNodeShell } from "@pi-square/runtime-node/coding";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 

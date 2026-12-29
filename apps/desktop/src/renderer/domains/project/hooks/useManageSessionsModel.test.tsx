@@ -25,7 +25,7 @@ const assign = vi.fn();
 vi.stubGlobal(
 	"window",
 	Object.assign(globalThis.window, {
-		tengen: { conversationTags: { forgetConversations, assign }, shell: { showInFolder: vi.fn() } },
+		piSquare: { conversationTags: { forgetConversations, assign }, shell: { showInFolder: vi.fn() } },
 	}),
 );
 

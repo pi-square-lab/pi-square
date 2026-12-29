@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { ActionRpcError, createActionRpcClient, readActionRpcEndpoint } from "@tengen/action-rpc";
+import { ActionRpcError, createActionRpcClient, readActionRpcEndpoint } from "@pi-square/action-rpc";
 import { readLatestNpmVersion, resolveNpmPluginArchive, type ResolvedNpmPluginArchive } from "./npm-package.js";
 import { AGENTS_GUIDE_REVISION, readAgentsGuideRevision } from "./agents-template.js";
 import { initHubRepository, initPluginProject, refreshAgentsGuide } from "./init.js";
@@ -67,32 +67,32 @@ export interface PluginCommandDependencies {
 
 export type PluginAddCommandDependencies = PluginCommandDependencies;
 
-const HELP_TEXT = `Tengen plugin manager
+const HELP_TEXT = `pi-square plugin manager
 
 Usage:
-  tengen-plugin-cli add <npm-package|package-path|http-url> [--json]
-  tengen-plugin-cli reload <plugin-id> [--json]
-  tengen-plugin-cli docs [--check-latest] [--json]
-  tengen-plugin-cli init --id <plugin-id> [--name <display>] [dir] [--json]
-  tengen-plugin-cli init --refresh-guide [dir] [--dry-run] [--force] [--json]
-  tengen-plugin-cli init hub --name <slug> --repository <url> --min-app-version <x.y.z> [dir]
-  tengen-plugin-cli watch [dir] [--stop] [--json]
-  tengen-plugin-cli uninstall [plugin-id] [--json]
-  tengen-plugin-cli sync [--check] [--json]
+  pi-square-plugin-cli add <npm-package|package-path|http-url> [--json]
+  pi-square-plugin-cli reload <plugin-id> [--json]
+  pi-square-plugin-cli docs [--check-latest] [--json]
+  pi-square-plugin-cli init --id <plugin-id> [--name <display>] [dir] [--json]
+  pi-square-plugin-cli init --refresh-guide [dir] [--dry-run] [--force] [--json]
+  pi-square-plugin-cli init hub --name <slug> --repository <url> --min-app-version <x.y.z> [dir]
+  pi-square-plugin-cli watch [dir] [--stop] [--json]
+  pi-square-plugin-cli uninstall [plugin-id] [--json]
+  pi-square-plugin-cli sync [--check] [--json]
 
 Examples:
-  npx @tengen-agent/plugin-cli add @example/tengen-plugin-demo
-  npx @tengen-agent/plugin-cli add @example/tengen-plugin-demo@1.2.0
-  npx @tengen-agent/plugin-cli add .                      # 当前插件工程（先 pack）
-  npx @tengen-agent/plugin-cli add ./release/demo-1.2.0.tengenpkg
-  npx @tengen-agent/plugin-cli reload demo
-  npx @tengen-agent/plugin-cli docs
-  npx @tengen-agent/plugin-cli init --id my-plugin --name "My Plugin"
-  npx @tengen-agent/plugin-cli init hub --name my-market --repository https://github.com/me/my-market --min-app-version 0.6.35
-  npx @tengen-agent/plugin-cli watch          # 让宿主改从工程目录加载，改完即生效
-  npx @tengen-agent/plugin-cli uninstall      # 卸载当前插件工程对应的插件
-  npx @tengen-agent/plugin-cli sync           # 在市场仓库根对账 .tengen/marketplace.json
-  npx @tengen-agent/plugin-cli sync --check   # 只报不写，给 CI 用
+  npx @pi-square-lab/plugin-cli add @example/pi-square-plugin-demo
+  npx @pi-square-lab/plugin-cli add @example/pi-square-plugin-demo@1.2.0
+  npx @pi-square-lab/plugin-cli add .                      # 当前插件工程（先 pack）
+  npx @pi-square-lab/plugin-cli add ./release/demo-1.2.0.pisquarepkg
+  npx @pi-square-lab/plugin-cli reload demo
+  npx @pi-square-lab/plugin-cli docs
+  npx @pi-square-lab/plugin-cli init --id my-plugin --name "My Plugin"
+  npx @pi-square-lab/plugin-cli init hub --name my-market --repository https://github.com/me/my-market --min-app-version 0.6.35
+  npx @pi-square-lab/plugin-cli watch          # 让宿主改从工程目录加载，改完即生效
+  npx @pi-square-lab/plugin-cli uninstall      # 卸载当前插件工程对应的插件
+  npx @pi-square-lab/plugin-cli sync           # 在市场仓库根对账 .pi-square/marketplace.json
+  npx @pi-square-lab/plugin-cli sync --check   # 只报不写，给 CI 用
 `;
 
 function formatParseError(error: unknown): string {
@@ -230,7 +230,7 @@ function parseInitHubCommand(argv: string[]): PluginInitCommand {
 	if (typeof minAppVersion !== "string" || minAppVersion.length === 0) {
 		return {
 			type: "error",
-			message: "Missing --min-app-version <x.y.z> (the oldest Tengen Desktop version your abilities support)",
+			message: "Missing --min-app-version <x.y.z> (the oldest pi-square Desktop version your abilities support)",
 		};
 	}
 	const [targetDir, unexpected] = parsed.positionals;
@@ -319,7 +319,7 @@ const defaultDependencies: PluginCommandDependencies = {
 	runAction: defaultRunAction,
 	writeStdout: (value) => process.stdout.write(value),
 	writeStderr: (value) => process.stderr.write(value),
-	readLatestSdkVersion: () => readLatestNpmVersion("@tengen-agent/plugin-sdk"),
+	readLatestSdkVersion: () => readLatestNpmVersion("@pi-square-lab/plugin-sdk"),
 };
 
 function isHttpUrl(source: string): boolean {
@@ -333,7 +333,7 @@ function isHttpUrl(source: string): boolean {
 
 function isLocalPackage(source: string): boolean {
 	const lower = source.toLowerCase();
-	if (lower.endsWith(".tengenpkg") || lower.endsWith(".zip")) return true;
+	if (lower.endsWith(".pisquarepkg") || lower.endsWith(".zip")) return true;
 	const path = resolve(source);
 	// 目录不是压缩包：它是一个插件工程，走 resolveProjectArchive 先找它打出来的产物。
 	return existsSync(path) && !statSync(path).isDirectory();
@@ -347,8 +347,8 @@ function isDirectorySource(source: string): boolean {
 /**
  * 把「装当前这个工程」翻译成一个具体的归档路径。
  *
- * 这条路径是给 `install:tengen` 这类脚本用的：作者（或 Agent）在插件目录里跑一条命令就
- * 装进 Tengen，不必记住产物叫什么名字。找不到产物时给出该跑的那条命令，而不是报一个
+ * 这条路径是给 `install:pi-square` 这类脚本用的：作者（或 Agent）在插件目录里跑一条命令就
+ * 装进 pi-square，不必记住产物叫什么名字。找不到产物时给出该跑的那条命令，而不是报一个
  * 「文件不存在」让人自己猜。
  */
 function resolveProjectArchive(source: string): { archivePath: string; project: PluginProject } {
@@ -358,15 +358,15 @@ function resolveProjectArchive(source: string): { archivePath: string; project: 
 		const hub = findPluginHub(from);
 		if (hub) {
 			throw new Error(
-				`${from} indexes plugins but is not one itself. Run this from a plugin directory, or pass its path: tengen-plugin-cli add ./path/to/plugin`,
+				`${from} indexes plugins but is not one itself. Run this from a plugin directory, or pass its path: pi-square-plugin-cli add ./path/to/plugin`,
 			);
 		}
 		throw new Error(`No plugin.json found in ${from} or any parent directory.`);
 	}
-	const archivePath = join(project.root, "release", `${project.pluginId}-${project.version}.tengenpkg`);
+	const archivePath = join(project.root, "release", `${project.pluginId}-${project.version}.pisquarepkg`);
 	if (!existsSync(archivePath)) {
 		throw new Error(
-			`Packaged archive not found: ${archivePath}\nBuild it first: npm run build && npx tengen-plugin pack`,
+			`Packaged archive not found: ${archivePath}\nBuild it first: npm run build && npx pi-square-plugin pack`,
 		);
 	}
 	return { archivePath, project };
@@ -392,7 +392,7 @@ function npmInstallInput(resolved: ResolvedNpmPluginArchive): Record<string, unk
 		enable: true,
 		source: "npm",
 		expectedSha256: resolved.expectedSha256,
-		expectedId: resolved.packageManifest.tengen.pluginId,
+		expectedId: resolved.packageManifest.piSquare.pluginId,
 		expectedVersion: resolved.packageManifest.version,
 		npm: {
 			packageName: resolved.packageManifest.name,
@@ -404,7 +404,7 @@ function npmInstallInput(resolved: ResolvedNpmPluginArchive): Record<string, unk
 }
 
 /**
- * Tengen answers a declined approval with an ordinary result (`status: "rejected"`), not an error,
+ * pi-square answers a declined approval with an ordinary result (`status: "rejected"`), not an error,
  * because agents calling the action directly read its message. A CLI must not report that as done:
  * it fails with a non-zero exit so a script or agent stops instead of assuming the change landed.
  */
@@ -413,7 +413,7 @@ async function runManageAction(dependencies: PluginCommandDependencies, input: R
 	if (typeof result === "object" && result !== null && (result as { status?: unknown }).status === "rejected") {
 		throw new ActionRpcError(
 			"ACTION_REJECTED",
-			"Rejected: the user declined this request in Tengen, so nothing was changed. Do not retry it; ask the user what to do next.",
+			"Rejected: the user declined this request in pi-square, so nothing was changed. Do not retry it; ask the user what to do next.",
 		);
 	}
 	return result;
@@ -430,7 +430,7 @@ function resultSummary(result: unknown): string {
 	const id = typeof plugin.id === "string" ? plugin.id : "plugin";
 	const version = typeof plugin.version === "string" ? `@${plugin.version}` : "";
 	const pending = typeof plugin.pendingVersion === "string"
-		? ` Update ${plugin.pendingVersion} is pending reload. Run \`tengen-plugin-cli reload ${id}\` to apply it.`
+		? ` Update ${plugin.pendingVersion} is pending reload. Run \`pi-square-plugin-cli reload ${id}\` to apply it.`
 		: "";
 	return `Installed ${id}${version}.${pending}\n`;
 }
@@ -582,7 +582,7 @@ async function runDocsCommand(
 		const inHubRoot = findPluginHub(cwd) !== undefined && findPluginProject(cwd) === undefined;
 		const message = inHubRoot
 			? "Plugin manual not found at the hub root. cd into an ability directory (abilities/plugins/<slug>), then run npm install.\n"
-			: "Plugin manual not found. Install the SDK first: npm i -D @tengen-agent/plugin-sdk\n";
+			: "Plugin manual not found. Install the SDK first: npm i -D @pi-square-lab/plugin-sdk\n";
 		if (command.json) {
 			dependencies.writeStdout(
 				`${JSON.stringify({ ok: false, error: { code: "MANUAL_NOT_FOUND", message: message.trim() } })}\n`,
@@ -621,7 +621,7 @@ async function runDocsCommand(
 					? {
 							root: hub.root,
 							manifestPath: hub.manifestPath,
-							syncHint: "After changing version/permissions, run `tengen-plugin-cli sync` at the repository root.",
+							syncHint: "After changing version/permissions, run `pi-square-plugin-cli sync` at the repository root.",
 						}
 					: undefined,
 			})}\n`,
@@ -629,22 +629,22 @@ async function runDocsCommand(
 		return 0;
 	}
 	const lines = [
-		`Plugin manual (@tengen-agent/plugin-sdk${sdkVersion ? `@${sdkVersion}` : ""}):`,
+		`Plugin manual (@pi-square-lab/plugin-sdk${sdkVersion ? `@${sdkVersion}` : ""}):`,
 		`  ${manualDir}`,
 		`Start here: ${join(manualDir, "README.md")}`,
 	];
 	if (project) lines.push(`Current plugin: ${project.pluginId} (${project.root})`);
 	if (hostVersion === undefined) {
 		lines.push(
-			"Could not read the running Tengen's Plugin API version (Tengen is not running, or is older than this check). Treat any API the manual marks with a Plugin API version as possibly unavailable.",
+			"Could not read the running pi-square's Plugin API version (pi-square is not running, or is older than this check). Treat any API the manual marks with a Plugin API version as possibly unavailable.",
 		);
 	} else {
 		lines.push(
-			`Running Tengen supports Plugin API ${hostVersion}. APIs the manual marks above ${hostVersion} are unavailable there.`,
+			`Running pi-square supports Plugin API ${hostVersion}. APIs the manual marks above ${hostVersion} are unavailable there.`,
 		);
 		if (hostCompatible === false && project?.pluginApiVersion !== undefined) {
 			lines.push(
-				`This plugin requires Plugin API ${project.pluginApiVersion}, newer than the running Tengen (${hostVersion}): ask the user to update Tengen, or avoid those APIs and lower pluginApiVersion.`,
+				`This plugin requires Plugin API ${project.pluginApiVersion}, newer than the running pi-square (${hostVersion}): ask the user to update pi-square, or avoid those APIs and lower pluginApiVersion.`,
 			);
 		}
 	}
@@ -672,16 +672,16 @@ async function runDocsCommand(
 	if (hub) {
 		lines.push(`Marketplace index: ${hub.manifestPath}`);
 		// Agent 几乎一定会先跑 docs，所以这是告诉它「索引要对账」的最佳时机。
-		lines.push("After changing version/permissions, run `tengen-plugin-cli sync` at the repository root.");
+		lines.push("After changing version/permissions, run `pi-square-plugin-cli sync` at the repository root.");
 	}
 	dependencies.writeStdout(`${lines.join("\n")}\n`);
 	return 0;
 }
 
 /**
- * 问正在运行的 Tengen 它支持哪一档 Plugin API。
+ * 问正在运行的 pi-square 它支持哪一档 Plugin API。
  *
- * 任何失败都当作「不知道」：Tengen 没开、没有端点文件、或宿主比这个检查更旧而拒绝未知的
+ * 任何失败都当作「不知道」：pi-square 没开、没有端点文件、或宿主比这个检查更旧而拒绝未知的
  * `host` 操作。`docs` 不能因为这条附加信息而失败。
  */
 async function readHostApiVersion(dependencies: PluginCommandDependencies): Promise<string | undefined> {
@@ -713,10 +713,10 @@ function isApiRangeSatisfied(hostVersion: string, range: string): boolean {
  * 版本一致。代价是它不会自己变新，所以「怎么变新」必须由 CLI 每次说一遍：`npx` 默认取最新的
  * CLI，它的输出是这条链路上唯一不会过期的位置。
  */
-const SDK_REFRESH_COMMAND = "npm i -D @tengen-agent/plugin-sdk@latest && npx tengen-plugin-cli docs";
+const SDK_REFRESH_COMMAND = "npm i -D @pi-square-lab/plugin-sdk@latest && npx pi-square-plugin-cli docs";
 
 /** 刷新说明书的命令。与手册各刷各的：一个随 SDK 走，一个随 CLI 走。 */
-const GUIDE_REFRESH_COMMAND = "npx @tengen-agent/plugin-cli init --refresh-guide";
+const GUIDE_REFRESH_COMMAND = "npx @pi-square-lab/plugin-cli init --refresh-guide";
 
 export interface AgentsGuideStatus {
 	/** 本工程有没有 AGENTS.md。 */
@@ -797,7 +797,7 @@ function runRefreshGuideCommand(
 		}
 		dependencies.writeStdout(
 			result.written
-				? `Rewrote ${result.file}\nNext: npx tengen-plugin-cli docs --check-latest\n`
+				? `Rewrote ${result.file}\nNext: npx pi-square-plugin-cli docs --check-latest\n`
 				// dry-run 把正文直接吐到 stdout，人工合并时可以重定向成文件再 diff。
 				: `${result.content}`,
 		);
@@ -832,8 +832,8 @@ function runInitCommand(
 				? `${JSON.stringify({ ok: true, ...result })}\n`
 				: [
 						`Created ${result.pluginId} at ${result.root}`,
-						"Next: npm install && npm run install:tengen",
-						"The agent brief is in AGENTS.md; after npm install, run `npx tengen-plugin-cli docs` for the manual.",
+						"Next: npm install && npm run install:pi-square",
+						"The agent brief is in AGENTS.md; after npm install, run `npx pi-square-plugin-cli docs` for the manual.",
 					]
 						.filter(Boolean)
 						.join("\n")
@@ -885,7 +885,7 @@ async function runWatchCommand(
 				? `${JSON.stringify({ ok: true, result })}\n`
 				: command.stop
 					? `Stopped hot reload for ${project.pluginId}.\n`
-					: `Hot reload on for ${project.pluginId}. Tengen now loads it from ${project.root}.\n`,
+					: `Hot reload on for ${project.pluginId}. pi-square now loads it from ${project.root}.\n`,
 		);
 		return 0;
 	} catch (error) {
@@ -919,7 +919,7 @@ async function runUninstallCommand(
 			const project = findPluginProject(cwd);
 			if (!project) {
 				throw new Error(
-					`No plugin.json found in ${cwd} or any parent directory. Pass the id: tengen-plugin-cli uninstall <plugin-id>`,
+					`No plugin.json found in ${cwd} or any parent directory. Pass the id: pi-square-plugin-cli uninstall <plugin-id>`,
 				);
 			}
 			pluginId = project.pluginId;
@@ -944,7 +944,7 @@ async function runUninstallCommand(
 }
 
 /**
- * 对账能力市场索引。定位靠向上找 `.tengen/marketplace.json`，因此在仓库任何位置都能跑。
+ * 对账能力市场索引。定位靠向上找 `.pi-square/marketplace.json`，因此在仓库任何位置都能跑。
  *
  * `--check` 只报不写并以非零退出，给 CI 用：索引漂移的三种后果里，两种不在作者机器上复现，
  * 一种压根不报错，光靠人自觉看不住。
@@ -956,7 +956,7 @@ function runSyncCommand(
 	const cwd = dependencies.cwd?.() ?? process.cwd();
 	const hub = findPluginHub(cwd);
 	if (!hub) {
-		const message = `No .tengen/marketplace.json found in ${cwd} or any parent directory. sync is for marketplace repositories.\n`;
+		const message = `No .pi-square/marketplace.json found in ${cwd} or any parent directory. sync is for marketplace repositories.\n`;
 		if (command.json) {
 			dependencies.writeStdout(`${JSON.stringify({ ok: false, error: { code: "HUB_NOT_FOUND", message: message.trim() } })}\n`);
 		} else {
@@ -1002,7 +1002,7 @@ function formatSyncReport(result: ReturnType<typeof syncMarketplaceIndex>, check
 		for (const dir of result.unlisted) lines.push(`  ${dir}`);
 	}
 	if (lines.length === 0) return "Index is in sync.\n";
-	if (check && result.changes.length > 0) lines.push("Run `tengen-plugin-cli sync` to apply.");
+	if (check && result.changes.length > 0) lines.push("Run `pi-square-plugin-cli sync` to apply.");
 	return `${lines.join("\n")}\n`;
 }
 
@@ -1024,8 +1024,8 @@ function runInitHubCommand(
 				? `${JSON.stringify({ ok: true, ...result })}\n`
 				: [
 						`Created marketplace ${result.name} at ${result.root}`,
-						"Add an ability: npx @tengen-agent/plugin-cli init --id <slug> --name \"<Display>\" abilities/plugins/<slug>",
-						"Then list it in .tengen/marketplace.json and run: npx @tengen-agent/plugin-cli sync",
+						"Add an ability: npx @pi-square-lab/plugin-cli init --id <slug> --name \"<Display>\" abilities/plugins/<slug>",
+						"Then list it in .pi-square/marketplace.json and run: npx @pi-square-lab/plugin-cli sync",
 						"The working agreement for agents is in AGENTS.md.",
 					].join("\n") + "\n",
 		);

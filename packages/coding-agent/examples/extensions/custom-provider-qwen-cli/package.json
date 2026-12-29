@@ -1,5 +1,5 @@
 {
-	"name": "tengen-extension-custom-provider-qwen-cli",
+	"name": "pi-square-extension-custom-provider-qwen-cli",
 	"private": true,
 	"version": "0.1.0",
 	"type": "module",

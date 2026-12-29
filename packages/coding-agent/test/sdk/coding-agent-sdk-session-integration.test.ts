@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, AssistantMessage, AssistantMessageEvent, Model } from "@tengen/ai";
-import { EventStream } from "@tengen/ai";
-import { RuntimeHost } from "@tengen/runtime-core";
+import type { Api, AssistantMessage, AssistantMessageEvent, Model } from "@pi-square/ai";
+import { EventStream } from "@pi-square/ai";
+import { RuntimeHost } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../../src/adapters/runtime-core/model-runtime-adapter.js";
 import type { CodingAgentRuntimeComposition } from "../../src/composition/contracts/index.js";
@@ -11,7 +11,7 @@ import { nodeCodingAgentSdkSessionIdentityRuntime } from "../../src/host/sdk-ses
 import { bindCodingAgentSdkSessionRuntime } from "../../src/host/sdk-session/runtime-binding.js";
 import {
 	type CodingAgentSdkSessionFactoryOptions,
-	createCodingAgentSdkSession as createSdkSession,
+	createComparisonSdkSession as createSdkSession,
 } from "../../src/host/sdk-session/runtime-factory.js";
 import { CodingAgentSdkSessionAdapter } from "../../src/host/sdk-session/session-adapter.js";
 import { CodingAgentSdkSessionCapabilityHost } from "../../src/host/sdk-session/session-capability-host.js";

@@ -1,7 +1,10 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { InstalledPlugin, PluginManifest } from "../../preload/api-types/plugins.js";
+import { writeBundledPluginIndex } from "./bundled-plugin-index.js";
+import { discoverSystemPlugins, listPlugins, resolvePluginFilePath } from "./plugin-catalog.js";
+import { startPluginDevWatch } from "./plugin-dev-watch.js";
 
 const testPaths = vi.hoisted(() => {
 	const root = `${process.cwd()}/.tmp-plugin-dev-link-${process.pid}`;
@@ -12,24 +15,19 @@ const testPaths = vi.hoisted(() => {
 	};
 });
 
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => testPaths.home }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => testPaths.home }));
 vi.mock("electron", () => ({
-	app: { isPackaged: true, resourcesPath: testPaths.resources },
+	app: { isPackaged: false, getAppPath: () => join(testPaths.resources, "dist", "main") },
 	webContents: { getAllWebContents: () => [] },
 }));
 vi.mock("../credentials/desktop-credential-vault.js", () => ({ getDesktopCredentialVault: () => ({}) }));
 vi.mock("../logger.js", () => ({
 	getAppLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
-
-import { discoverSystemPlugins, listPlugins, pluginDevLinkService } from "./plugin-catalog.js";
-
 const SYSTEM_PLUGIN_ID = "system-dev-test";
 const ARCHIVE_PLUGIN_ID = "archive-dev-test";
 const REMOTE_PLUGIN_ID = "remote-dev-test";
 const EPHEMERAL_PLUGIN_ID = "ephemeral-dev-test";
-const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
-
 function createManifest(id: string, name: string): PluginManifest {
 	return {
 		id,
@@ -50,7 +48,7 @@ function createInstalledPlugin(id: string, source: "archive" | "remote"): Instal
 		version: "1.0.0",
 		activeVersion: "1.0.0",
 		pluginApiVersion: "^2.0.0",
-		entryUrl: `tengen-plugin://${id}/versions/1.0.0/dist/mf-manifest.json`,
+		entryUrl: `pi-square-plugin://${id}/versions/1.0.0/dist/mf-manifest.json`,
 		moduleFederation: { remoteName: id.replaceAll("-", "_"), expose: "./plugin" },
 		styleUrls: [],
 		permissions: ["ui.slot.global"],
@@ -76,15 +74,11 @@ async function writePluginProject(directory: string, manifest: PluginManifest): 
 	await writeFile(join(directory, "plugin.json"), JSON.stringify(manifest));
 	await writeFile(join(directory, "dist", "mf-manifest.json"), "{}");
 }
-
+const directory = join(testPaths.resources, ".artifacts", "system-plugins");
 beforeAll(async () => {
-	Object.defineProperty(process, "resourcesPath", { configurable: true, value: testPaths.resources });
 	await rm(testPaths.root, { recursive: true, force: true });
 	await mkdir(testPaths.home, { recursive: true });
-	await writePluginProject(
-		join(testPaths.resources, "system-plugins", SYSTEM_PLUGIN_ID),
-		createManifest(SYSTEM_PLUGIN_ID, "System installed"),
-	);
+	await writePluginProject(join(directory, SYSTEM_PLUGIN_ID), createManifest(SYSTEM_PLUGIN_ID, "System installed"));
 	await writeFile(
 		join(testPaths.home, "plugins-manifest.json"),
 		JSON.stringify({
@@ -99,127 +93,27 @@ beforeAll(async () => {
 	] as const) {
 		await writePluginProject(join(testPaths.root, "projects", id), createManifest(id, name));
 	}
+	writeBundledPluginIndex(directory, [SYSTEM_PLUGIN_ID]);
 	discoverSystemPlugins(true);
 });
 
 afterAll(async () => {
-	for (const id of [SYSTEM_PLUGIN_ID, ARCHIVE_PLUGIN_ID, REMOTE_PLUGIN_ID, EPHEMERAL_PLUGIN_ID])
-		pluginDevLinkService.clear(id);
 	await rm(testPaths.root, { recursive: true, force: true });
-	if (originalResourcesPath) Object.defineProperty(process, "resourcesPath", originalResourcesPath);
-	else Reflect.deleteProperty(process, "resourcesPath");
 });
-
-afterEach(() => {
+it("开发启动只加载 staging，用户同名开发链接和未安装工程均不能覆盖", async () => {
 	for (const id of [SYSTEM_PLUGIN_ID, ARCHIVE_PLUGIN_ID, REMOTE_PLUGIN_ID, EPHEMERAL_PLUGIN_ID])
-		pluginDevLinkService.clear(id);
-});
-
-describe("plugin development links", () => {
-	it.each([
-		{ id: SYSTEM_PLUGIN_ID, source: "system", trustLevel: "official" },
-		{ id: ARCHIVE_PLUGIN_ID, source: "archive", trustLevel: "local" },
-		{ id: REMOTE_PLUGIN_ID, source: "remote", trustLevel: "community" },
-	] as const)(
-		"keeps the stable $source snapshot active until the development server is ready",
-		({ id, source, trustLevel }) => {
-			const projectDir = join(testPaths.root, "projects", id);
-			const linked = pluginDevLinkService.set(id, projectDir);
-
-			expect(linked).toMatchObject({
-				id,
-				source,
-				trustLevel,
-				devWatch: { projectDir, status: "starting" },
-			});
-			expect(linked.rootPath).not.toBe(projectDir);
-			expect(listPlugins().find((plugin) => plugin.id === id)).toMatchObject({
-				source,
-				trustLevel,
-				devWatch: { projectDir, status: "starting" },
-			});
+		await expect(startPluginDevWatch(id, join(testPaths.root, "projects", id))).rejects.toThrow(/bundled/);
+	expect(listPlugins()).toMatchObject([
+		{
+			id: SYSTEM_PLUGIN_ID,
+			name: "System installed",
+			source: "system",
+			trustLevel: "official",
+			rootPath: join(directory, SYSTEM_PLUGIN_ID),
 		},
+	]);
+	expect(listPlugins()[0]).not.toHaveProperty("devWatch");
+	expect(resolvePluginFilePath(SYSTEM_PLUGIN_ID, "dist/mf-manifest.json")).toBe(
+		join(directory, SYSTEM_PLUGIN_ID, "dist/mf-manifest.json"),
 	);
-
-	it("atomically activates a ready server and rolls back to the stable system plugin when it exits", () => {
-		const projectDir = join(testPaths.root, "projects", SYSTEM_PLUGIN_ID);
-		pluginDevLinkService.set(SYSTEM_PLUGIN_ID, projectDir);
-
-		const running = pluginDevLinkService.setServer(
-			SYSTEM_PLUGIN_ID,
-			"http://127.0.0.1:4100/mf-manifest.json",
-			"http://127.0.0.1:4100",
-		);
-		expect(running).toMatchObject({
-			name: "System development",
-			rootPath: projectDir,
-			entryUrl: "http://127.0.0.1:4100/mf-manifest.json",
-			devWatch: { status: "running" },
-		});
-
-		const fallback = pluginDevLinkService.deactivate(SYSTEM_PLUGIN_ID, "server exited");
-		expect(fallback).toMatchObject({
-			name: "System installed",
-			devWatch: { status: "error", error: "server exited" },
-		});
-		expect(fallback?.rootPath).not.toBe(projectDir);
-	});
-
-	it("refreshes and clears a system plugin development overlay without changing its identity", async () => {
-		const projectDir = join(testPaths.root, "projects", SYSTEM_PLUGIN_ID);
-		pluginDevLinkService.set(SYSTEM_PLUGIN_ID, projectDir);
-		pluginDevLinkService.setServer(
-			SYSTEM_PLUGIN_ID,
-			"http://127.0.0.1:4100/mf-manifest.json",
-			"http://127.0.0.1:4100",
-		);
-		const manifest = createManifest(SYSTEM_PLUGIN_ID, "System refreshed");
-		manifest.version = "1.1.0";
-		await writePluginProject(projectDir, manifest);
-
-		expect(pluginDevLinkService.refresh(SYSTEM_PLUGIN_ID)).toMatchObject({
-			name: "System refreshed",
-			version: "1.1.0",
-			source: "system",
-			trustLevel: "official",
-			devWatch: { status: "running" },
-		});
-
-		pluginDevLinkService.clear(SYSTEM_PLUGIN_ID);
-		const restored = listPlugins().find((plugin) => plugin.id === SYSTEM_PLUGIN_ID);
-		expect(restored).toMatchObject({
-			name: "System installed",
-			version: "1.0.0",
-			source: "system",
-			trustLevel: "official",
-		});
-		expect(restored).not.toHaveProperty("devWatch");
-	});
-
-	it("registers an explicitly selected uninstalled plugin only for the development session", async () => {
-		const projectDir = join(testPaths.root, "projects", EPHEMERAL_PLUGIN_ID);
-		await writePluginProject(projectDir, createManifest(EPHEMERAL_PLUGIN_ID, "Ephemeral development"));
-
-		const linked = pluginDevLinkService.set(EPHEMERAL_PLUGIN_ID, projectDir, { allowUninstalled: true });
-
-		expect(linked).toMatchObject({
-			id: EPHEMERAL_PLUGIN_ID,
-			source: "archive",
-			trustLevel: "local",
-			enabled: false,
-			devWatch: { projectDir, status: "starting" },
-		});
-		expect(listPlugins().some((plugin) => plugin.id === EPHEMERAL_PLUGIN_ID)).toBe(true);
-
-		expect(
-			pluginDevLinkService.setServer(
-				EPHEMERAL_PLUGIN_ID,
-				"http://127.0.0.1:4200/mf-manifest.json",
-				"http://127.0.0.1:4200",
-			),
-		).toMatchObject({ enabled: true, rootPath: projectDir, devWatch: { status: "running" } });
-
-		pluginDevLinkService.clear(EPHEMERAL_PLUGIN_ID);
-		expect(listPlugins().some((plugin) => plugin.id === EPHEMERAL_PLUGIN_ID)).toBe(false);
-	});
 });

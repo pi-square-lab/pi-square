@@ -1,5 +1,5 @@
+import type { DebugSubTab } from "@pi-square-lab/theme-ui/activity";
 import { debugSubTabAtom } from "@shared/store/atoms";
-import type { DebugSubTab } from "@tengen-agent/theme-ui/activity";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 

@@ -1,4 +1,4 @@
-import type { HookDispatchOutcome } from "@tengen/ecosystem-adapter/hooks";
+import type { HookDispatchOutcome } from "@pi-square/ecosystem-adapter/hooks";
 import { describe, expect, it } from "vitest";
 import { runCompactionHook } from "../../../src/compaction/runtime/compaction-hook-limit.js";
 

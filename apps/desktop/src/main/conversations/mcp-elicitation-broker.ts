@@ -4,8 +4,8 @@ import type {
 	McpElicitationField,
 	McpElicitationResult,
 	McpInteractionContext,
-} from "@tengen/runtime-mcp/protocol";
-import { isMcpElicitationCreateParams } from "@tengen/runtime-mcp/protocol";
+} from "@pi-square/runtime-mcp/protocol";
+import { isMcpElicitationCreateParams } from "@pi-square/runtime-mcp/protocol";
 import type {
 	DesktopMcpElicitationField,
 	DesktopMcpElicitationRequest,

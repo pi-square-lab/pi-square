@@ -1,4 +1,4 @@
-import { type SubagentTypeDefinition, SubagentTypeRegistry } from "@tengen/runtime-subagents";
+import { type SubagentTypeDefinition, SubagentTypeRegistry } from "@pi-square/runtime-subagents";
 import type { CodingAgentSubagentProfile } from "../contracts/index.js";
 
 export type { CodingAgentSubagentProfile } from "../contracts/index.js";

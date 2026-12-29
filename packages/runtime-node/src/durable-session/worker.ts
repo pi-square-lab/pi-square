@@ -1,12 +1,12 @@
-import { getModelReasoningPreset } from "@tengen/ai";
+import { getModelReasoningPreset } from "@pi-square/ai";
 import type {
 	ConversationDocument,
 	RuntimeContextSummaryResult,
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionBackend,
 	RuntimeSessionContextController,
-} from "@tengen/runtime-core";
-import { KERNEL_ERROR_CODES, KernelError, sessionBusyError } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import { KERNEL_ERROR_CODES, KernelError, sessionBusyError } from "@pi-square/runtime-core/kernel";
 import { projectHistoryTail } from "../durable-catalog/history-tail.js";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
 import { captureExtensions, checked, type DurableSessionExtensions, internalStarter } from "./extensions.js";

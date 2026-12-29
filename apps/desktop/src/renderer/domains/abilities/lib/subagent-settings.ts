@@ -1,5 +1,5 @@
+import type { SubagentDefinition, SubagentSettings } from "@pi-square/coding-agent/session-extensions";
 import type { DesktopSubagentCatalog } from "@preload/api";
-import type { SubagentDefinition, SubagentSettings } from "@tengen/coding-agent/session-extensions";
 
 export type SubagentCatalog = DesktopSubagentCatalog;
 export type SubagentSource = "builtin" | "custom" | "plugin";

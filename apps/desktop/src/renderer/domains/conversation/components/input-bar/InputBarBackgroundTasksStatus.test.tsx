@@ -5,7 +5,7 @@ import {
 	backgroundTasksBySessionAtom,
 	focusedBackgroundTaskAtom,
 } from "@shared/store/atoms";
-import { BackgroundTasksTabPanelView } from "@tengen-agent/theme-ui/activity/BackgroundTasksTabPanelView";
+import { BackgroundTasksTabPanelView } from "@pi-square-lab/theme-ui/activity/BackgroundTasksTabPanelView";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore, Provider, useAtomValue } from "jotai";
@@ -129,7 +129,7 @@ describe("InputBarBackgroundTasksStatus", () => {
 		);
 
 		Object.assign(window, {
-			tengen: {
+			piSquare: {
 				session: {
 					killBackgroundTask: async (rid: string, id: string) => {
 						stopped.push(`${rid}:${id}`);

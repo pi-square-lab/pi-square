@@ -3,8 +3,8 @@ import type {
 	RuntimeAgentInstancePreparationContext,
 	RuntimeAgentSessionDefinition,
 	RuntimeAgentSessionPreparationContext,
-} from "@tengen/runtime-core";
-import type { InstructionBlock } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { InstructionBlock } from "@pi-square/runtime-core/kernel";
 
 export const DEFAULT_CODING_AGENT_RUNTIME_ID = "coding-agent";
 

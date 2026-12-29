@@ -1,5 +1,5 @@
-import { providerAuthenticationError } from "@tengen/ai";
-import type { ContextSummaryInput, ContextSummaryResult } from "@tengen/runtime-core/kernel";
+import { providerAuthenticationError } from "@pi-square/ai";
+import type { ContextSummaryInput, ContextSummaryResult } from "@pi-square/runtime-core/kernel";
 import { createCustomMessage } from "../../model-context/index.js";
 import type { CodingAgentContextRuntimeOptions } from "../../runtime-contracts/index.js";
 import { type CompactionPreparation, type CompactionSettings, estimateContextTokens } from "../index.js";

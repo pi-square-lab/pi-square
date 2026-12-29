@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import type { JSX } from "react";
 import {
 	forwardRef,

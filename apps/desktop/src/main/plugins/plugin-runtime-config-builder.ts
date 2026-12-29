@@ -6,8 +6,8 @@ import type {
 	McpServerContribution,
 	SystemPromptBlock,
 	SystemPromptOperation,
-} from "@tengen/coding-agent/plugin-runtime";
-import { parsePluginMcpServerConfig } from "@tengen-agent/plugin-sdk/manifest";
+} from "@pi-square/coding-agent/plugin-runtime";
+import { parsePluginMcpServerConfig } from "@pi-square-lab/plugin-sdk/manifest";
 import type { InstalledPlugin, PluginMcpServerConfig, PluginPermission } from "../../preload/api-types/plugins.js";
 import type { PluginAgentContributionRegistry } from "./plugin-agent-contribution-registry.js";
 import { arePluginCliProvidersReady } from "./plugin-cli-provider-readiness.js";

@@ -21,14 +21,14 @@ export function usePetWidgetLayout({
 				const content = measurePetContentSize(shellEl.getBoundingClientRect());
 				if (!samePetContentSize(lastContentRef.current, content)) {
 					lastContentRef.current = content;
-					void window.tengenPet?.setContentSize(content);
+					void window.piSquarePet?.setContentSize(content);
 				}
 			}
 
 			const videoHitbox = videoEl ? clientRectToHitbox(videoEl.getBoundingClientRect(), viewport) : undefined;
 			if (!samePetHitbox(lastHitboxRef.current, videoHitbox)) {
 				lastHitboxRef.current = videoHitbox;
-				void window.tengenPet?.setVideoHitbox(videoHitbox);
+				void window.piSquarePet?.setVideoHitbox(videoHitbox);
 			}
 		};
 
@@ -42,7 +42,7 @@ export function usePetWidgetLayout({
 			window.removeEventListener("resize", report);
 			lastHitboxRef.current = undefined;
 			lastContentRef.current = undefined;
-			void window.tengenPet?.setVideoHitbox(undefined);
+			void window.piSquarePet?.setVideoHitbox(undefined);
 		};
 	}, [shellRef, videoRef]);
 }

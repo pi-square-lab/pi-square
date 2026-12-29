@@ -17,7 +17,7 @@ const MAX_NAME_LENGTH = 64;
 const MAX_DESCRIPTION_LENGTH = 1024;
 
 function provenanceForSource(source: string): SkillProvenance {
-	if (source === "builtin") return { kind: "builtin", providerId: "tengen" };
+	if (source === "builtin") return { kind: "builtin", providerId: "pi-square" };
 	if (source.startsWith("sdk:")) return { kind: "provided", providerType: "sdk", providerId: source.slice(4) };
 	if (source.startsWith("plugin:")) return { kind: "provided", providerType: "plugin", providerId: source.slice(7) };
 	if (source.startsWith("runtime:")) return { kind: "provided", providerType: "runtime", providerId: source.slice(8) };

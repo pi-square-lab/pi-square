@@ -1,5 +1,5 @@
 {
-	"$comment": "Tengen 私有运行时的固定下载清单。系统运行时优先；私有版本仅用户显式安装。SHA-256 取自 Node.js SHASUMS256.txt 与 python-build-standalone GitHub release asset digest。",
+	"$comment": "pi-square 私有运行时的固定下载清单。系统运行时优先；私有版本仅用户显式安装。SHA-256 取自 Node.js SHASUMS256.txt 与 python-build-standalone GitHub release asset digest。",
 	"node": {
 		"version": "24.24.0",
 		"sources": [

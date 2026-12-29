@@ -3,13 +3,13 @@ import { rm as rmPhysicalFallback, statSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, join, win32 } from "node:path";
-import { getTengenHomePath, resolveWindowsUpdateStoreRoot } from "@tengen/action-rpc";
+import { getPiSquareHomePath, resolveWindowsUpdateStoreRoot } from "@pi-square/action-rpc";
 import type { ProgressInfo, UpdateInfo } from "builder-util-runtime";
 import { CancellationError } from "builder-util-runtime";
 import type { ResolvedUpdateFileInfo } from "electron-updater";
 
 const VERSION_PATTERN = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
-const WINDOWS_EXECUTABLE_NAME = "Tengen.exe";
+const WINDOWS_EXECUTABLE_NAME = "pi-square.exe";
 const INSTALL_COMPLETE_FILE_NAME = ".install-complete";
 const PROGRESS_POLL_INTERVAL_MS = 250;
 const INSTALL_VISIBILITY_TIMEOUT_MS = 30_000;
@@ -164,9 +164,9 @@ export function buildInnoUpdateArguments(storeRoot: string, progressPath: string
 		"/NOCLOSEAPPLICATIONS",
 		"/NORESTARTAPPLICATIONS",
 		"/SP-",
-		"/TENGENUPDATE=true",
-		`/TENGENSTOREROOT=${storeRoot}`,
-		`/TENGENPROGRESS=${progressPath}`,
+		"/PI_SQUAREUPDATE=true",
+		`/PI_SQUARESTOREROOT=${storeRoot}`,
+		`/PI_SQUAREPROGRESS=${progressPath}`,
 		`/LOG=${logPath}`,
 	];
 }
@@ -304,9 +304,9 @@ export function isVersionedWindowsExecutable(executablePath: string, version: st
 export function resolveInnoUpdateStoreRoot(localAppData?: string): string {
 	if (localAppData !== undefined) {
 		if (!localAppData) throw new Error("LOCALAPPDATA is unavailable");
-		return win32.resolve(localAppData, "Tengen");
+		return win32.resolve(localAppData, "pi-square");
 	}
-	const resolved = resolveWindowsUpdateStoreRoot(getTengenHomePath(), { platform: "win32" });
+	const resolved = resolveWindowsUpdateStoreRoot(getPiSquareHomePath(), { platform: "win32" });
 	if (!resolved) throw new Error("LOCALAPPDATA is unavailable");
 	return win32.resolve(resolved);
 }

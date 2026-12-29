@@ -1,5 +1,5 @@
-import { SELECT_TRIGGER_CLASS } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui/utils";
+import { SELECT_TRIGGER_CLASS } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { ComponentPropsWithoutRef } from "react";
 import { forwardRef } from "react";
 import { ProviderIcon } from "../shared/provider-icon";

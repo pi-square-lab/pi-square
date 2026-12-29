@@ -1,7 +1,7 @@
 import type {
 	CodingAgentQuestionFunctionRequest,
 	CodingAgentQuestionResult,
-} from "@tengen/coding-agent/function-extensions";
+} from "@pi-square/coding-agent/function-extensions";
 
 export type UserQuestionHandler = (
 	request: CodingAgentQuestionFunctionRequest,

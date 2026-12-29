@@ -1,4 +1,4 @@
-import { type RuntimeActiveSession, RuntimeActiveSessionHost } from "@tengen/runtime-core";
+import { type RuntimeActiveSession, RuntimeActiveSessionHost } from "@pi-square/runtime-core";
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
 import type { CodingAgentActiveSessionHostOptions } from "./active-session-transition-contracts.js";
 

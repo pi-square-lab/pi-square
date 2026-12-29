@@ -1,4 +1,4 @@
-import type { RuntimeSessionCatalog, SessionHistoryInfo } from "@tengen/runtime-core";
+import type { RuntimeSessionCatalog, SessionHistoryInfo } from "@pi-square/runtime-core";
 
 export interface ResolveImSessionPathOptions {
 	readonly explicitSessionPath?: string;

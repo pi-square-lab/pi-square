@@ -1,5 +1,5 @@
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { RuntimeToolResultArtifactStore } from "@tengen/runtime-tools";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { RuntimeToolResultArtifactStore } from "@pi-square/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createCodingAgentCodingToolResultPolicy } from "../src/tool-results/result-policy.js";
 

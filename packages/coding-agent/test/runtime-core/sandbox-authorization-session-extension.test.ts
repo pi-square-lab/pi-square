@@ -1,5 +1,8 @@
-import type { SandboxPermissionRequest } from "@tengen/runtime-core/sandbox";
-import { SessionExtensionComposition, SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
+import type { SandboxPermissionRequest } from "@pi-square/runtime-core/sandbox";
+import {
+	SessionExtensionComposition,
+	SessionExtensionFunctionRegistry,
+} from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodingAgentSessionExecutionEnvironmentContext } from "../../src/composition/contracts/session-execution-environment.js";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";

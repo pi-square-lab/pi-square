@@ -11,9 +11,11 @@ describe("resolveDesktopRemoteDesktopHostPaths", () => {
 	});
 
 	it("uses dist for development", () => {
-		expect(resolveDesktopRemoteDesktopHostPaths({ appRoot: "C:/tengen/apps/desktop", isPackaged: false })).toEqual({
-			preloadPath: join("C:/tengen/apps/desktop", "dist", "preload", "remote-desktop.js"),
-			pagePath: join("C:/tengen/apps/desktop", "dist", "renderer", "remote-desktop-host.html"),
-		});
+		expect(resolveDesktopRemoteDesktopHostPaths({ appRoot: "C:/pi-square/apps/desktop", isPackaged: false })).toEqual(
+			{
+				preloadPath: join("C:/pi-square/apps/desktop", "dist", "preload", "remote-desktop.js"),
+				pagePath: join("C:/pi-square/apps/desktop", "dist", "renderer", "remote-desktop-host.html"),
+			},
+		);
 	});
 });

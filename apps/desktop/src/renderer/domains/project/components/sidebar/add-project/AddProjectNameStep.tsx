@@ -1,4 +1,4 @@
-import { SplashFooter, SplashInputHeader, SplashNotice } from "@tengen-agent/theme-ui/overlays/SplashParts";
+import { SplashFooter, SplashInputHeader, SplashNotice } from "@pi-square-lab/theme-ui/overlays/SplashParts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useEscapeKey } from "./useEscapeKey";

@@ -1,4 +1,4 @@
-import { streamSimple } from "@tengen/ai";
+import { streamSimple } from "@pi-square/ai";
 import { app } from "electron";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import { getDesktopProviderObservationRuntime } from "../agent-runtime/provider-observation.js";

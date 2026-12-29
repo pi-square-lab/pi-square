@@ -1,52 +1,17 @@
-import { dirname, join } from "node:path";
-import {
-	getTengenHomePath,
-	readTengenBootstrapPointer,
-	resolveUpdateCacheDir,
-	resolveWindowsUpdateStoreRoot,
-	writePendingHomeMigration,
-} from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { app, ipcMain } from "electron";
-import type { HomeMigrationStartRequest, UpdateCacheDirConfigRequest } from "../../shared/storage.js";
-import { runQuitCleanup } from "../quit-cleanup.js";
-import {
-	cleanLegacyItemById,
-	dismissLastMigrationReport,
-	dismissLegacyItemById,
-	getStorageLocationOverview,
-	preflightHomeMigration,
-	updateCacheDirConfig,
-} from "../storage/home-migration-service.js";
+import type { UpdateCacheDirConfigRequest } from "../../shared/storage.js";
+import { getStorageLocationOverview, updateCacheDirConfig } from "../storage/home-migration-service.js";
 import { getDesktopStorageService } from "../storage/host.js";
 
 const STORAGE_CHANNELS = {
-	SCAN: "tengen:storage:scan",
-	GET_LAST_SCAN: "tengen:storage:get-last-scan",
-	CLEAN: "tengen:storage:clean",
-	TRASH_OWNER: "tengen:storage:trash-owner",
-	GET_LOCATION_OVERVIEW: "tengen:storage:get-location-overview",
-	PREFLIGHT_MIGRATION: "tengen:storage:preflight-migration",
-	START_MIGRATION: "tengen:storage:start-migration",
-	SET_UPDATE_CACHE_DIR: "tengen:storage:set-update-cache-dir",
-	CLEAN_LEGACY_ITEM: "tengen:storage:clean-legacy-item",
-	DISMISS_LEGACY_ITEM: "tengen:storage:dismiss-legacy-item",
-	DISMISS_MIGRATION_REPORT: "tengen:storage:dismiss-migration-report",
+	SCAN: "pi-square:storage:scan",
+	GET_LAST_SCAN: "pi-square:storage:get-last-scan",
+	CLEAN: "pi-square:storage:clean",
+	TRASH_OWNER: "pi-square:storage:trash-owner",
+	GET_LOCATION_OVERVIEW: "pi-square:storage:get-location-overview",
+	SET_UPDATE_CACHE_DIR: "pi-square:storage:set-update-cache-dir",
 } as const;
-
-function resolveInstallDirectory(): string | undefined {
-	if (!app.isPackaged) return undefined;
-	return dirname(app.getPath("exe"));
-}
-
-function migrationInputs() {
-	const currentHome = getTengenHomePath();
-	const userData = app.isPackaged ? app.getPath("userData") : undefined;
-	return {
-		currentHome,
-		installDir: resolveInstallDirectory(),
-		legacyUserDataDir: userData !== join(currentHome, "electron-user-data") ? userData : undefined,
-	};
-}
 
 export function registerStorageIpc(): () => void {
 	ipcMain.handle(STORAGE_CHANNELS.SCAN, () => getDesktopStorageService().scan());
@@ -63,76 +28,26 @@ export function registerStorageIpc(): () => void {
 	});
 	ipcMain.handle(STORAGE_CHANNELS.GET_LOCATION_OVERVIEW, () =>
 		getStorageLocationOverview({
-			tengenHome: getTengenHomePath(),
+			piSquareHome: getPiSquareHomePath(),
 			userDataDir: app.getPath("userData"),
 		}),
 	);
-	ipcMain.handle(STORAGE_CHANNELS.PREFLIGHT_MIGRATION, (_event, targetPath: unknown) => {
-		if (typeof targetPath !== "string") throw new Error("Invalid migration target path");
-		return preflightHomeMigration(targetPath, migrationInputs());
-	});
-	ipcMain.handle(STORAGE_CHANNELS.START_MIGRATION, async (_event, payload: unknown) => {
-		if (typeof payload !== "object" || payload === null) throw new Error("Invalid migration request");
-		const request = payload as Partial<HomeMigrationStartRequest>;
-		if (
-			typeof request.targetPath !== "string" ||
-			(request.mode !== "copy-and-switch" && request.mode !== "switch-existing")
-		) {
-			throw new Error("Invalid migration request");
-		}
-		const inputs = migrationInputs();
-		const preflight = await preflightHomeMigration(request.targetPath, inputs);
-		if (!preflight.ok || preflight.hasExistingTengenData !== (request.mode === "switch-existing")) {
-			throw new Error(`Migration preflight failed: ${preflight.reason ?? "target-changed"}`);
-		}
-		const pointer = readTengenBootstrapPointer();
-		const updateDirsFollowHome = pointer?.updateDirsFollowHome ?? true;
-		writePendingHomeMigration({
-			fromHome: inputs.currentHome,
-			toHome: preflight.targetPath,
-			mode: request.mode,
-			updateDirsFollowHome,
-			legacyUserDataDir: inputs.legacyUserDataDir,
-		});
-		(app as typeof app & { isQuitting?: boolean }).isQuitting = true;
-		await runQuitCleanup();
-		app.relaunch({ args: process.argv.slice(1) });
-		app.exit(0);
-	});
 	ipcMain.handle(STORAGE_CHANNELS.SET_UPDATE_CACHE_DIR, (_event, payload: unknown) => {
 		if (typeof payload !== "object" || payload === null) throw new Error("Invalid update cache dir request");
 		const request = payload as Partial<UpdateCacheDirConfigRequest>;
 		if (typeof request.followHome !== "boolean") throw new Error("Invalid update cache dir request");
-		const tengenHome = getTengenHomePath();
+		const piSquareHome = getPiSquareHomePath();
 		updateCacheDirConfig(
 			{
 				followHome: request.followHome,
 				customDir: typeof request.customDir === "string" ? request.customDir : undefined,
 			},
-			{ tengenHome },
+			{ piSquareHome },
 		);
 		return getStorageLocationOverview({
-			tengenHome,
+			piSquareHome,
 			userDataDir: app.getPath("userData"),
 		});
-	});
-	ipcMain.handle(STORAGE_CHANNELS.CLEAN_LEGACY_ITEM, (_event, id: unknown) => {
-		if (typeof id !== "string" || !id.trim()) throw new Error("Invalid legacy cleanup item id");
-		const activeHome = getTengenHomePath();
-		return cleanLegacyItemById(id, {
-			activeHome,
-			activeUserDataDir: app.getPath("userData"),
-			activeUpdateCacheDir: resolveUpdateCacheDir(activeHome),
-			activeUpdateStoreRoot: process.platform === "win32" ? resolveWindowsUpdateStoreRoot(activeHome) : undefined,
-			installDir: resolveInstallDirectory(),
-		});
-	});
-	ipcMain.handle(STORAGE_CHANNELS.DISMISS_LEGACY_ITEM, (_event, id: unknown) => {
-		if (typeof id !== "string" || !id.trim()) throw new Error("Invalid legacy cleanup item id");
-		dismissLegacyItemById(id);
-	});
-	ipcMain.handle(STORAGE_CHANNELS.DISMISS_MIGRATION_REPORT, () => {
-		dismissLastMigrationReport(getTengenHomePath());
 	});
 	return () => {
 		for (const channel of Object.values(STORAGE_CHANNELS)) ipcMain.removeHandler(channel);

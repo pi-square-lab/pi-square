@@ -1,6 +1,6 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { ProjectRowViewProps } from "@pi-square-lab/theme-ui/project";
 import type { Project, ProjectType } from "@shared/store/atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { ProjectRowViewProps } from "@tengen-agent/theme-ui/project";
 
 interface Args {
 	badge?: string;

@@ -1,11 +1,11 @@
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { createNodeResourceAccess } from "@tengen/runtime-node/host";
+import { createNodeResourceAccess } from "@pi-square/runtime-node/host";
 import {
 	createLoopbackSshConnection,
 	createLoopbackTempDir,
 	formatLoopbackProjectUri,
-} from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport/testing";
 import { describe, expect, it } from "vitest";
 import { createProjectResourceAccess } from "./project-resource-access.js";
 
@@ -51,7 +51,9 @@ describe("路径运算认得远程项目的 URI", () => {
 	});
 
 	it("resolve 遇到后面的本机绝对路径时以它为准，与 path.resolve 同义", () => {
-		expect(paths.resolve("ssh://h1/srv/app", "/Users/me/.tengen/skills")).toBe(resolve("/Users/me/.tengen/skills"));
+		expect(paths.resolve("ssh://h1/srv/app", "/Users/me/.pi-square/skills")).toBe(
+			resolve("/Users/me/.pi-square/skills"),
+		);
 	});
 
 	it("本机路径原样沿用本机语义", () => {
@@ -62,7 +64,7 @@ describe("路径运算认得远程项目的 URI", () => {
 
 describe("文件读取按路径归属分发（远端经回环 SSH）", () => {
 	function createRemoteProject(): string {
-		const root = createLoopbackTempDir("tengen-remote-resources-");
+		const root = createLoopbackTempDir("pi-square-remote-resources-");
 		mkdirSync(join(root, ".agents/skills/deploy"), { recursive: true });
 		writeFileSync(join(root, "AGENTS.md"), "# 远端项目规则\n");
 		writeFileSync(join(root, ".agents/skills/deploy/SKILL.md"), "---\nname: deploy\n---\n");

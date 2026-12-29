@@ -22,8 +22,8 @@ export const MCP_SCOPES = {
 const mcpScopeType = Type.Union([Type.Literal(MCP_SCOPES.GLOBAL), Type.Literal(MCP_SCOPES.PROJECT)]);
 
 /**
- * 配置落在哪一层。不传 `scope` 与 `cwd` 时只操作全局（`~/.tengen/agent/mcp.json`）；
- * `scope: "project"` 必须同时给出项目根 `cwd`，写入 `<cwd>/.tengen/mcp.json`。
+ * 配置落在哪一层。不传 `scope` 与 `cwd` 时只操作全局（`~/.pi-square/agent/mcp.json`）；
+ * `scope: "project"` 必须同时给出项目根 `cwd`，写入 `<cwd>/.pi-square/mcp.json`。
  */
 const mcpTargetFields = {
 	scope: Type.Optional(mcpScopeType),
@@ -48,7 +48,7 @@ const mcpServerSummaryType = Type.Object(
 		command: Type.Optional(Type.String()),
 		url: Type.Optional(Type.String()),
 		scope: Type.Optional(mcpScopeType),
-		/** 来自 Tengen 不改写的外部文件（项目根 `.mcp.json`）。 */
+		/** 来自 pi-square 不改写的外部文件（项目根 `.mcp.json`）。 */
 		readOnly: Type.Optional(Type.Boolean()),
 	},
 	{ additionalProperties: false },
@@ -161,7 +161,7 @@ const mcpNoOutputSchema = defineCapabilityNoOutputSchema();
 
 export const DOMAIN_MCP_CAPABILITIES = {
 	LIST_SERVERS: defineCapability<McpListInput, McpServerSummary[]>({
-		id: "cap.domain.tengen.mcp.server.list",
+		id: "cap.domain.pi-square.mcp.server.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -169,7 +169,7 @@ export const DOMAIN_MCP_CAPABILITIES = {
 		output: mcpServerListOutputSchema,
 	}),
 	GET_SERVER: defineCapability<McpServerNameInput, McpServerDetail>({
-		id: "cap.domain.tengen.mcp.server.get",
+		id: "cap.domain.pi-square.mcp.server.get",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -177,7 +177,7 @@ export const DOMAIN_MCP_CAPABILITIES = {
 		output: mcpServerDetailOutputSchema,
 	}),
 	UPSERT_SERVER: defineCapability<McpServerUpsertInput, McpServerDetail>({
-		id: "cap.domain.tengen.mcp.server.upsert",
+		id: "cap.domain.pi-square.mcp.server.upsert",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -185,7 +185,7 @@ export const DOMAIN_MCP_CAPABILITIES = {
 		output: mcpServerDetailOutputSchema,
 	}),
 	SET_SERVER_ENABLED: defineCapability<McpServerSetEnabledInput, undefined>({
-		id: "cap.domain.tengen.mcp.server.set-enabled",
+		id: "cap.domain.pi-square.mcp.server.set-enabled",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -193,7 +193,7 @@ export const DOMAIN_MCP_CAPABILITIES = {
 		output: mcpNoOutputSchema,
 	}),
 	REMOVE_SERVER: defineCapability<McpServerNameInput, undefined>({
-		id: "cap.domain.tengen.mcp.server.remove",
+		id: "cap.domain.pi-square.mcp.server.remove",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

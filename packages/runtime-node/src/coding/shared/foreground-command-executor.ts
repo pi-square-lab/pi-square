@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 
-export type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+export type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 
 import {
 	type CommandExecutionContextOptions,

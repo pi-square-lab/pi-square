@@ -1,4 +1,4 @@
-import { SshTransportError } from "@tengen/ssh-transport";
+import { SshTransportError } from "@pi-square/ssh-transport";
 import { getSshConnection, getSshConnectionManager } from "./ssh-runtime.js";
 
 export interface SshHostProbeResult {
@@ -40,10 +40,10 @@ export async function probeSshHost(hostId: string, signal?: AbortSignal): Promis
 		const result = await connection.exec(
 			[
 				// 模板串里写 `\${`：普通字符串里的 `${` 会被 lint 当成写漏的模板插值。
-				`echo "tengen-shell=\${SHELL:-}"`,
-				`echo "tengen-home=\${HOME:-}"`,
-				'echo "tengen-git=$(command -v git >/dev/null 2>&1 && echo yes || echo no)"',
-				'echo "tengen-rg=$(command -v rg >/dev/null 2>&1 && echo yes || echo no)"',
+				`echo "pi-square-shell=\${SHELL:-}"`,
+				`echo "pi-square-home=\${HOME:-}"`,
+				'echo "pi-square-git=$(command -v git >/dev/null 2>&1 && echo yes || echo no)"',
+				'echo "pi-square-rg=$(command -v rg >/dev/null 2>&1 && echo yes || echo no)"',
 			].join("; "),
 			{ signal, timeoutMs: 30_000 },
 		);
@@ -53,10 +53,10 @@ export async function probeSshHost(hostId: string, signal?: AbortSignal): Promis
 			ok: true,
 			os: platform.os,
 			arch: platform.arch,
-			shell: readField(output, "tengen-shell"),
-			homeDirectory: readField(output, "tengen-home"),
-			hasGit: readField(output, "tengen-git") === "yes",
-			hasRipgrep: readField(output, "tengen-rg") === "yes",
+			shell: readField(output, "pi-square-shell"),
+			homeDirectory: readField(output, "pi-square-home"),
+			hasGit: readField(output, "pi-square-git") === "yes",
+			hasRipgrep: readField(output, "pi-square-rg") === "yes",
 			error: "",
 		};
 	} catch (error) {

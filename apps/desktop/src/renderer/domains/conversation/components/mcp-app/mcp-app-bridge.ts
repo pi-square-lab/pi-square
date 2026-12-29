@@ -99,7 +99,7 @@ export class DesktopMcpAppBridge {
 						...(this.options.surface.capabilities.serverTools ? { serverTools: {} } : {}),
 						serverResources: {},
 					},
-					hostInfo: { name: "Tengen Desktop", version: "1" },
+					hostInfo: { name: "pi-square Desktop", version: "1" },
 					hostContext: {
 						displayMode: "inline",
 						availableDisplayModes: ["inline"],
@@ -112,11 +112,11 @@ export class DesktopMcpAppBridge {
 				return {};
 			case "tools/call": {
 				const call = readToolCall(params);
-				return await window.tengen.session.callMcpAppTool({ surfaceId: this.options.surface.id, ...call });
+				return await window.piSquare.session.callMcpAppTool({ surfaceId: this.options.surface.id, ...call });
 			}
 			case "resources/read": {
 				const uri = readResourceUri(params);
-				return await window.tengen.session.readMcpAppResource({ surfaceId: this.options.surface.id, uri });
+				return await window.piSquare.session.readMcpAppResource({ surfaceId: this.options.surface.id, uri });
 			}
 			case "ui/request-display-mode":
 				assertInlineDisplayMode(params);

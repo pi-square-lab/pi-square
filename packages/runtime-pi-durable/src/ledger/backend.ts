@@ -3,11 +3,15 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson } from "@earendil-works/chord/json";
 import { createSession, type Session } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import type { ConversationDocument, RuntimeHostSessionAssembly, RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type {
+	ConversationDocument,
+	RuntimeHostSessionAssembly,
+	RuntimeHostSessionBackend,
+} from "@pi-square/runtime-core";
 import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import {
 	type Append,
 	appendKind,

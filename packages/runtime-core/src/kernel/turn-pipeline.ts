@@ -1,4 +1,4 @@
-import type { Message, StopReason } from "@tengen/ai";
+import type { Message, StopReason } from "@pi-square/ai";
 import type { ConversationDocument, ConversationDocumentReader } from "../conversation/document.js";
 import type { RuntimeFailure } from "../failure-contract.js";
 import { runtimeFailureFromAIErrorDetails } from "../failure-projection.js";

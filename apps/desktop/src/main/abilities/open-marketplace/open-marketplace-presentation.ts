@@ -149,7 +149,7 @@ export function createLocalPresentationAssetUrl(absolutePath: string, assetRevis
 		.map((segment) => encodeURIComponent(segment))
 		.join("/");
 	const prefix = pathname.startsWith("/") ? "" : "/";
-	return `tengen-file://local${prefix}${pathname}?v=${encodeURIComponent(assetRevision)}`;
+	return `pi-square-file://local${prefix}${pathname}?v=${encodeURIComponent(assetRevision)}`;
 }
 
 export function resolvePresentationImageReference(

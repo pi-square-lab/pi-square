@@ -51,7 +51,7 @@ export function buildRemoteCommand(command: string, options: RemoteCommandOption
 	// 两层分开构造，才能各自断言。
 	const script = quoteShellArgument(buildRemoteScript(command, options));
 	if (options.processToken === undefined) {
-		return `/bin/sh -c ${quoteShellArgument(`${SELECT_LOGIN_SHELL}; exec "$l" -l -c "$1"`)} tengen ${script}`;
+		return `/bin/sh -c ${quoteShellArgument(`${SELECT_LOGIN_SHELL}; exec "$l" -l -c "$1"`)} piSquare ${script}`;
 	}
 	assertProcessToken(options.processToken);
 	const launcher = [
@@ -72,7 +72,7 @@ export function buildRemoteCommand(command: string, options: RemoteCommandOption
 		`rm -f -- "$f"`,
 		"exit $s",
 	].join("\n");
-	return `/bin/sh -c ${quoteShellArgument(launcher)} tengen ${script}`;
+	return `/bin/sh -c ${quoteShellArgument(launcher)} piSquare ${script}`;
 }
 
 /**
@@ -238,6 +238,83 @@ export function buildListDirectoryCommand(remotePath: string, flavor: RemoteStat
 
 export const REMOTE_REVISION_CONFLICT = 73;
 
+/** 只允许在用户自己的版本目录发布，不把探测或校验失败解释成文件不存在。 */
+export function buildHelperCommand(
+	home: string,
+	version: string,
+	flavor: RemoteStatFlavor,
+	digest: string,
+	phase: "inspect" | "install" | "serve",
+): string {
+	if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{64}$/.test(digest)) throw new Error("Invalid helper identity");
+	const missing = phase === "inspect" ? "printf missing; exit 0" : "exit 1";
+	const stat = flavor === "gnu" ? "stat -c '%u:%h:%a:%d:%i'" : "stat -f '%u:%l:%Lp:%d:%i'";
+	const parts = home.slice(1).split("/").map(quoteShellArgument).join(" ");
+	// 分层 chdir 后只用相对路径。预检、独占安装和启动是独立通道，每次都重新核对完整路径。
+	const enter = `set -eu
+	PATH=/usr/bin:/bin; export PATH
+	unset CDPATH PI_SQUARE_HELPER_STATE_DIR
+	umask 077
+	home=${quoteShellArgument(home)}
+	[ "$HOME" = "$home" ] || exit 1
+	base=
+	for dir in ${parts}; do
+		base="$base/$dir"
+		[ ! -L "$base" ] && [ -d "$base" ] || exit 1
+	done
+	cd -P "$home"
+	[ "$(pwd -P)" = "$home" ] || exit 1
+	owner=$(id -u)
+	check_dir() {
+		info=$(${stat} .)
+		case "$info" in "$owner":*:7[0145][0145]:*) ;; *) exit 1 ;; esac
+	}
+	check_dir
+	for dir in .cache pi-square helper ${version}; do
+		[ ! -L "$dir" ] || exit 1
+		if [ ! -e "$dir" ]; then ${phase === "install" ? 'mkdir "$dir"' : missing}; fi
+		[ -d "$dir" ] && [ ! -L "$dir" ] || exit 1
+		cd -P "$dir"
+		check_dir
+	done
+	[ "$(pwd -P)" = "$home/.cache/pi-square/helper/${version}" ] || exit 1
+	[ -r . ] && [ -x . ] || exit 1
+	p=pi-square-ssh-helper
+	for entry in * .[!.]* ..?*; do
+		[ ! -L "$entry" ] && { [ ! -e "$entry" ] || [ "$entry" = "$p" ]; } || exit 1
+	done
+	checksum() {
+		if command -v sha256sum >/dev/null; then sum=$(sha256sum); else sum=$(shasum -a 256); fi
+		[ "\${sum%% *}" = '${digest}' ] || exit 1
+	}`;
+	// 只在同目录私有临时文件上设置权限。link(1) 不像 ln 那样将目标目录当作容器。
+	const install =
+		phase === "install"
+			? `
+	[ ! -e "$p" ] && [ ! -L "$p" ] || exit 1
+	tmp=$(mktemp .pi-square-upload-XXXXXXXX)
+	trap 'rm -f "$tmp"' EXIT
+	cat > "$tmp"
+	checksum < "$tmp"
+	chmod 700 "$tmp"
+	link "$tmp" "$p"
+	rm "$tmp"
+	trap - EXIT`
+			: "";
+	// Linux 通过已验描述符启动，路径被替换也不能选中其他文件；BSD 复核当前目录中的物理身份。
+	const start = flavor === "gnu" ? "exec /dev/fd/3 serve" : 'exec "./$p" serve';
+	return `${enter}${install}
+	[ ! -L "$p" ] || exit 1
+	if [ ! -e "$p" ]; then ${missing}; fi
+	[ -f "$p" ] && [ -x "$p" ] || exit 1
+	identity=$(${stat} "$p")
+	case "$identity" in "$owner":1:7[0145][0145]:* | "$owner":1:5[0145][0145]:*) ;; *) exit 1 ;; esac
+	exec 3< "$p"
+	checksum <&3
+	[ ! -L "$p" ] && [ "$(${stat} "$p")" = "$identity" ] || exit 1
+	${phase === "serve" ? start : `printf %s '${digest}'`}`;
+}
+
 // helper 的 stat 不含设备号和 inode。建目录后最近存在的祖先会改变，因此另传原锚点核对身份。
 export function buildMutationTargetCommand(path: string, flavor: RemoteStatFlavor, originalAnchor?: string): string {
 	const probe = `p=$1
@@ -251,7 +328,7 @@ printf '\\0%s\\0' "$p"
 item=\${3:-$p}
 if [ "$2" = bsd ]; then stat -L -f '%d:%i' "$item"; else stat -L -c '%d:%i' "$item"; fi || exit ${REMOTE_REVISION_CONFLICT}
 readlink -f -- "$p" 2>/dev/null || realpath "$p" || exit ${REMOTE_REVISION_CONFLICT}`;
-	return ["/bin/sh", "-c", probe, "tengen-mutation-target", path, flavor, originalAnchor ?? ""]
+	return ["/bin/sh", "-c", probe, "pi-square-mutation-target", path, flavor, originalAnchor ?? ""]
 		.map(quoteShellArgument)
 		.join(" ");
 }

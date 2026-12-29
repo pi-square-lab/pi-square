@@ -1,7 +1,11 @@
+import {
+	getSkillDisplayDescription,
+	getSkillDisplayName,
+	isSkillVisibleOnSurface,
+} from "@pi-square-lab/capability-sdk";
+import { resolvePluginText } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin, InstalledSkill, McpConfigData, SkillInfo } from "@preload/api";
 import { builtinSkillIconUrl } from "@shared/lib/builtin-skill-icons";
-import { getSkillDisplayDescription, getSkillDisplayName, isSkillVisibleOnSurface } from "@tengen-agent/capability-sdk";
-import { resolvePluginText } from "@tengen-agent/plugin-sdk";
 import { resolveMcpIcon } from "../../settings/mcp/builtin-mcp-presets";
 
 export type AgentCapabilityKind = "skill" | "mcp" | "plugin";

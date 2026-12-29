@@ -1,6 +1,6 @@
-import { useActivityTab, useTranslation } from "@tengen-agent/plugin-sdk";
-import { SegmentedControl } from "@tengen-agent/theme-ui/plugin-ui";
-import { Button } from "@tengen-agent/ui";
+import { useActivityTab, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Button } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { countChanges, parseStatus } from "../git/parseStatus";
 import { initRepo, resolveRepoRoot, statusPorcelain } from "../git/run";

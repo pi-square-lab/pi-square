@@ -198,7 +198,7 @@ const skillNoOutputSchema = defineCapabilityNoOutputSchema();
 
 export const DOMAIN_SKILL_CAPABILITIES = {
 	LIST: defineCapability<SkillListInput, SkillInfo[]>({
-		id: "cap.domain.tengen.skill.list",
+		id: "cap.domain.pi-square.skill.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -206,7 +206,7 @@ export const DOMAIN_SKILL_CAPABILITIES = {
 		output: skillListOutputSchema,
 	}),
 	LIST_INSTALLED: defineCapability<Record<string, never>, Record<string, InstalledSkill>>({
-		id: "cap.domain.tengen.skill.installed.list",
+		id: "cap.domain.pi-square.skill.installed.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -214,7 +214,7 @@ export const DOMAIN_SKILL_CAPABILITIES = {
 		output: installedSkillsOutputSchema,
 	}),
 	SET_ENABLED: defineCapability<SkillSetEnabledInput, SkillSetEnabledResult>({
-		id: "cap.domain.tengen.skill.installed.set-enabled",
+		id: "cap.domain.pi-square.skill.installed.set-enabled",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -222,7 +222,7 @@ export const DOMAIN_SKILL_CAPABILITIES = {
 		output: skillSetEnabledOutputSchema,
 	}),
 	UNINSTALL: defineCapability<SkillUninstallInput, undefined>({
-		id: "cap.domain.tengen.skill.installed.uninstall",
+		id: "cap.domain.pi-square.skill.installed.uninstall",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

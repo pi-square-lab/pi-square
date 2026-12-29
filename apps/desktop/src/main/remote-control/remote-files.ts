@@ -1,6 +1,6 @@
-import type { RemoteFileChunk, RemoteFileEntry, RemoteFileInfo } from "@tengen/remote-control";
-import { REMOTE_FILE_CHUNK_BYTES, REMOTE_MAX_FILE_BYTES } from "@tengen/remote-control";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
+import type { RemoteFileChunk, RemoteFileEntry, RemoteFileInfo } from "@pi-square/remote-control";
+import { REMOTE_FILE_CHUNK_BYTES, REMOTE_MAX_FILE_BYTES } from "@pi-square/remote-control";
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
 import type { FsEntry } from "../../preload/fs-types.js";
 import type { PreviewFileSource } from "../filesystem/preview-file-source.js";
 import { RemoteOperationError } from "./remote-error-mapping.js";

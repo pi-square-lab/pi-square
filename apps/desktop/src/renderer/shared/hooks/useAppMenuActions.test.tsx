@@ -19,7 +19,7 @@ let checkCount = 0;
 vi.stubGlobal(
 	"window",
 	Object.assign(globalThis.window, {
-		tengen: {
+		piSquare: {
 			appLifecycle: {
 				onMenuAction: (handler: (action: AppMenuAction) => void) => {
 					registeredHandler = handler;

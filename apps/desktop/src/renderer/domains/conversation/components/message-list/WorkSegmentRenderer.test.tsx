@@ -3,7 +3,7 @@ import { Provider, createStore } from "jotai";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
-import type * as ThemeChat from "@tengen-agent/theme-ui/chat";
+import type * as ThemeChat from "@pi-square-lab/theme-ui/chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
@@ -29,7 +29,7 @@ vi.mock("react-i18next", () => ({
 	}),
 }));
 
-vi.mock("@tengen-agent/theme-ui/chat/ProgressGroupView", async (importOriginal) => {
+vi.mock("@pi-square-lab/theme-ui/chat/ProgressGroupView", async (importOriginal) => {
 	const original = await importOriginal<typeof ThemeChat>();
 	return {
 	...original,
@@ -509,7 +509,7 @@ describe("WorkSegmentRenderer live activity", () => {
 					tool("read", {
 						toolCallId: "read-abs",
 						status: "success",
-						args: { path: "E:/Projects/tengen/resources/responses/responses.d.ts" },
+						args: { path: "E:/Projects/pi-square/resources/responses/responses.d.ts" },
 					}),
 				],
 				{ closed: true, summary: "确认 SDK 定义" },
@@ -523,7 +523,7 @@ describe("WorkSegmentRenderer live activity", () => {
 
 		await user.hover(fileNameEl);
 		const tooltip = await screen.findByRole("tooltip");
-		expect(tooltip.textContent).toBe("E:/Projects/tengen/resources/responses/responses.d.ts");
+		expect(tooltip.textContent).toBe("E:/Projects/pi-square/resources/responses/responses.d.ts");
 	});
 
 	it("导出模式下文件操作行回退为原生 title 属性保存完整路径", () => {
@@ -533,7 +533,7 @@ describe("WorkSegmentRenderer live activity", () => {
 					tool("read", {
 						toolCallId: "read-export",
 						status: "success",
-						args: { path: "E:/Projects/tengen/providers/events.ts" },
+						args: { path: "E:/Projects/pi-square/providers/events.ts" },
 					}),
 				],
 				{ closed: true, summary: "导出测试" },
@@ -543,7 +543,7 @@ describe("WorkSegmentRenderer live activity", () => {
 		);
 
 		const fileNameEl = screen.getByText("events.ts");
-		expect(fileNameEl.getAttribute("title")).toBe("E:/Projects/tengen/providers/events.ts");
+		expect(fileNameEl.getAttribute("title")).toBe("E:/Projects/pi-square/providers/events.ts");
 	});
 
 	it("子过程标题行像总过程一样使用图标+数字统计工具/命令/思考，并展示 Skill 与 MCP 胶囊而非笼统的「N 次操作」", () => {
@@ -670,6 +670,6 @@ describe("WorkSegmentRenderer live activity", () => {
 	});
 });
 
-vi.mock("@tengen-agent/theme-ui/chat/LiveThinkingView", () => import("@tengen-agent/theme-ui/chat/ProgressGroupView"));
+vi.mock("@pi-square-lab/theme-ui/chat/LiveThinkingView", () => import("@pi-square-lab/theme-ui/chat/ProgressGroupView"));
 
-vi.mock("@tengen-agent/theme-ui/chat/MessageBlockSegmentsView", () => import("@tengen-agent/theme-ui/chat/ProgressGroupView"));
+vi.mock("@pi-square-lab/theme-ui/chat/MessageBlockSegmentsView", () => import("@pi-square-lab/theme-ui/chat/ProgressGroupView"));

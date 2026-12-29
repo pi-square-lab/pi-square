@@ -102,7 +102,7 @@ describe("application menu template", () => {
 		const aboutItem = submenu[0];
 		const checkUpdatesItem = submenu[1];
 		expect(aboutItem?.role).toBeUndefined();
-		expect(aboutItem?.label).toBe("关于 Tengen");
+		expect(aboutItem?.label).toBe("关于 pi-square");
 		expect(checkUpdatesItem?.label).toBe("检查更新…");
 
 		aboutItem?.click?.({} as Electron.MenuItem, undefined, {} as Electron.KeyboardEvent);
@@ -193,8 +193,8 @@ describe("macOS 退出确认", () => {
 
 		expect(dialog.showMessageBox).toHaveBeenCalledWith({
 			type: "none",
-			title: "退出 Tengen？",
-			message: "退出 Tengen？",
+			title: "退出 pi-square？",
+			message: "退出 pi-square？",
 			detail: "已保存的对话会保留，正在运行的任务将停止。",
 			buttons: ["退出", "取消"],
 			defaultId: 0,
@@ -234,7 +234,7 @@ describe("macOS 退出确认", () => {
 		await requestQuit();
 		expect(dialog.showMessageBox).toHaveBeenCalledWith(
 			expect.objectContaining({
-				message: "Quit Tengen?",
+				message: "Quit pi-square?",
 				detail: "Saved conversations will be here when you return. Running tasks will stop.",
 				buttons: ["Quit", "Cancel"],
 			}),

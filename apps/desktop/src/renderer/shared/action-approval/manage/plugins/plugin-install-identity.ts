@@ -1,13 +1,13 @@
 /** What the install stage headlines: a readable name for the package, plus where it comes from. */
 export interface PluginInstallIdentity {
 	name: string;
-	/** Read off the file name, e.g. `git-0.8.0.tengenpkg`; npm requests carry their own. */
+	/** Read off the file name, e.g. `git-0.8.0.pisquarepkg`; npm requests carry their own. */
 	version?: string;
 	/** Host for a URL. */
 	detail?: string;
 }
 
-const PACKAGE_SUFFIX = /\.(tengenpkg|zip|tgz|tar\.gz)$/i;
+const PACKAGE_SUFFIX = /\.(pisquarepkg|zip|tgz|tar\.gz)$/i;
 const TRAILING_VERSION = /^(.+?)[-_@]v?(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)$/;
 
 function decodeSegment(segment: string): string {

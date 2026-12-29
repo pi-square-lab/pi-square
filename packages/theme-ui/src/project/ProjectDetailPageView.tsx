@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, ButtonGroupItem, cn } from "@tengen-agent/ui";
+import { Button, ButtonGroup, ButtonGroupItem, cn } from "@pi-square-lab/ui";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type JSX, type ReactNode, type RefObject } from "react";
 import { MarkdownPreviewView } from "../activity/MarkdownPreviewView";
@@ -487,7 +487,7 @@ export function ProjectDetailPageView({
 														content={content}
 														theme={theme}
 														className="!px-0 !pt-1 !pb-4"
-														onOpenExternal={(href) => window.tengen?.shell?.openExternal?.(href)}
+														onOpenExternal={(href) => window.piSquare?.shell?.openExternal?.(href)}
 													/>
 												</div>
 											) : (

@@ -1,7 +1,7 @@
-import type { ThemeSurfaceConfig } from "@tengen-agent/theme-sdk";
+import type { ThemeSurfaceConfig } from "@pi-square-lab/theme-sdk";
 import type { ComponentType } from "react";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "app.mainContentBackground"?: ComponentType;
 	}

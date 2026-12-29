@@ -7,7 +7,7 @@
  * Usage: /session-name [name] - set or show session name
  */
 
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	api.registerCommand("session-name", {

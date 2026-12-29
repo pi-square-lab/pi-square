@@ -48,25 +48,14 @@ async function fixture() {
 	}
 	function host(durable: ReturnType<typeof project>) {
 		const runtime = new DesktopRuntimeHost({
-			sessionCatalog: {
-				async ownsSession() {
+			durable: {
+				...durable,
+				async listDurable(root, options) {
+					const rows = await durable.listDurable(root, options);
 					if (revokeDuringMerge) a.abort();
-					return false;
-				},
-				async listProjects() {
-					return [];
-				},
-				async listSessions() {
-					return [];
-				},
-				async renameSession() {
-					throw new Error("Unexpected rename");
-				},
-				async deleteSessionArtifacts() {
-					throw new Error("Unexpected delete");
+					return rows;
 				},
 			},
-			durable,
 			sessionBackend: {
 				async createAssembly() {
 					throw new Error("Unexpected Kernel");
@@ -211,26 +200,21 @@ it("Desktop 受管预览分页走原绑定，在线复用唯一写者，离线�
 	const path = session.sessionPath!;
 	for (let n = 0; n < 22; n++) expect((await session.prompt(`message-${n}`)).status).toBe("completed");
 	const preview = new HistoryPreview();
-	const viewer = {
-		async open(): Promise<never> {
-			throw new Error("Unexpected JSONL reader");
-		},
-	};
-	const online = await preview.openSession(runtime, viewer, path);
+	const online = await preview.openSession(runtime, path);
 	expect(online.history).toHaveLength(40);
 	expect(online.history[0]).toMatchObject({ message: { role: "user", content: [{ text: "message-2" }] } });
 	expect(online.history.at(-1)).toMatchObject({ message: { role: "assistant", content: [{ text: "result-22" }] } });
 	expect(online.previewId).toBeUndefined();
 	await runtime.close();
 	const other = open("other");
-	await expect(preview.openSession(other, viewer, path)).rejects.toThrow(/unverified|unavailable/i);
+	await expect(preview.openSession(other, path)).rejects.toThrow(/unverified|unavailable/i);
 	await other.close();
 	const restored = open();
-	const offline = await preview.openSession(restored, viewer, path);
+	const offline = await preview.openSession(restored, path);
 	expect(offline.history).toEqual(online.history);
 	expect(await restored.readDesktopHistory(path)).toHaveLength(44);
 	revokeDuringMerge();
-	await expect(preview.openSession(restored, viewer, path)).rejects.toThrow(/unverified|unavailable/i);
+	await expect(preview.openSession(restored, path)).rejects.toThrow(/unverified|unavailable/i);
 }, 60000);
 
 // 直接观察真实线程从创建到退出的重叠，不依赖复制耗时或碰巧出现 SQLITE_BUSY。
@@ -274,19 +258,14 @@ it("同目录两族快速切换：A 尾页、同族历史与 B 目录不能并�
 		},
 	});
 	const preview = new HistoryPreview();
-	const viewer = {
-		async open(): Promise<never> {
-			throw new Error("Unexpected JSONL reader");
-		},
-	};
 	const readers = observeReaders();
-	const previous = preview.openSession(runtime, viewer, a.path);
+	const previous = preview.openSession(runtime, a.path);
 	await Promise.race([previous, reading]);
 	const results = await Promise.allSettled([
 		previous,
 		list(),
 		source.readDurable(a),
-		preview.openSession(runtime, viewer, b.path),
+		preview.openSession(runtime, b.path),
 	]);
 	expect(readers.peak).toBe(1);
 	await expect(previous).rejects.toThrow("Session preview expired");
@@ -407,7 +386,7 @@ it("受管项目分别批准读与新建；跨代重提不补写，竞争或改�
 	expect(approvals).toHaveLength(4);
 }, 60000);
 
-it("精确路径查询等待原生目录时撤权，不再交付活动会话预览", async () => {
+it("精确路径查询等待受管目录时撤权，不再交付活动会话预览", async () => {
 	const { config, open, revokeDuringMerge } = await fixture();
 	const runtime = open("user", true);
 	const session = await runtime.createConversation({ ...config, sessionId: "family" });

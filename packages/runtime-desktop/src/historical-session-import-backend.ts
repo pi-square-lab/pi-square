@@ -4,14 +4,14 @@ import {
 	type CodingAgentHistoricalSessionMigrationHost,
 	type CodingAgentHistoricalSessionMigrationIncompatible,
 	migrateCodingAgentHistoricalSession,
-} from "@tengen/coding-agent/historical-sessions";
+} from "@pi-square/coding-agent/historical-sessions";
 import type {
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionBackend,
 	RuntimeSessionCatalog,
 	RuntimeSessionCreateRequest,
 	RuntimeSessionPathResolveRequest,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { createDesktopHistoricalSessionHost } from "./historical-session-host.js";
 
 export class DesktopHistoricalSessionImportError extends Error {

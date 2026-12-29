@@ -1,6 +1,6 @@
 import type { BatchTaskListActions } from "../hooks/useBatchTaskListModel";
 import type { BatchProject } from "@shared/store/batch-tasks-atoms";
-import { BatchTaskListView as ThemeBatchTaskListView } from "@tengen-agent/theme-ui/batch-tasks";
+import { BatchTaskListView as ThemeBatchTaskListView } from "@pi-square-lab/theme-ui/batch-tasks";
 import { BatchTaskProjectBlock } from "./batch-task-list/BatchTaskProjectBlock";
 
 interface BatchTaskListViewProps {

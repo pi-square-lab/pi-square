@@ -23,7 +23,7 @@ function historyWithTiming(details: unknown) {
 		id: "timing-1",
 		parentId: "result-1",
 		timestamp,
-		customType: "tengen.tool_timing",
+		customType: "pi-square.tool_timing",
 		modelVisible: false,
 		display: false,
 		content: "",

@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, KnownProvider, Model } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, KnownProvider, Model } from "@pi-square/ai";
 import type { CodingAgentModelCatalogView } from "../model-contracts.js";
 import { parseModelPattern } from "./model-pattern.js";
 import type { ScopedModel } from "./model-scope.js";

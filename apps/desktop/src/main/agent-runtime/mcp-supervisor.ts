@@ -1,21 +1,21 @@
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CONFIG_DIR_NAME, VERSION } from "@tengen/coding-agent/config";
-import type { McpServerConfig } from "@tengen/runtime-mcp";
+import { CONFIG_DIR_NAME, VERSION } from "@pi-square/coding-agent/config";
+import type { McpServerConfig } from "@pi-square/runtime-mcp";
 import {
 	EMPTY_MCP_CONFIG_SOURCE,
 	MCP_APP_CLIENT_CAPABILITY,
 	MCP_APPS_EXTENSION_ID,
 	type McpServerInteractionHandlers,
 	type McpServerSupervisor,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
 import {
 	createMcpClient,
 	createNodeMcpSupervisor,
 	FileMcpConfigSource,
 	FileMcpServerCatalogCache,
-} from "@tengen/runtime-node/mcp";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/mcp";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import { ensureOpenMarketplaceManagedMcpRuntime } from "../abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
 import { getApplicationCacheService } from "../cache/application-cache-service.js";
 import { getDesktopMcpElicitationBroker } from "../conversations/mcp-elicitation-broker.js";

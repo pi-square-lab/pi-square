@@ -44,13 +44,13 @@ import {
 import { getPetWindow } from "../pet-window.js";
 
 const CHANNELS = {
-	GET_CONFIG: "tengen:pet:get-config",
-	SET_CONFIG: "tengen:pet:set-config",
-	SHOW: "tengen:pet:show",
-	HIDE: "tengen:pet:hide",
-	SET_ACTION: "tengen:pet:set-action",
-	GET_DECORATIONS: "tengen:pet:get-decorations",
-	GET_ACTION_VIDEOS: "tengen:pet:get-action-videos",
+	GET_CONFIG: "pi-square:pet:get-config",
+	SET_CONFIG: "pi-square:pet:set-config",
+	SHOW: "pi-square:pet:show",
+	HIDE: "pi-square:pet:hide",
+	SET_ACTION: "pi-square:pet:set-action",
+	GET_DECORATIONS: "pi-square:pet:get-decorations",
+	GET_ACTION_VIDEOS: "pi-square:pet:get-action-videos",
 } as const;
 
 const PET_RESIZE_CORNERS = new Set<PetResizeCorner>(["top-left", "top-right", "bottom-left", "bottom-right"]);

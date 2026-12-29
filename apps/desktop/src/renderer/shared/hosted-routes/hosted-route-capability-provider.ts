@@ -1,5 +1,5 @@
-import { bindCapability } from "@tengen/capability-runtime";
-import { type Disposable, DOMAIN_NAVIGATION_CAPABILITIES } from "@tengen-agent/capability-sdk";
+import { bindCapability } from "@pi-square/capability-runtime";
+import { type Disposable, DOMAIN_NAVIGATION_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import type { RendererCapabilityHost } from "../capabilities/renderer-capability-host.js";
 import type { HostedRouteService } from "./hosted-route-service.js";
 

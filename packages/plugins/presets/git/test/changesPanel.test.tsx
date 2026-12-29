@@ -5,7 +5,7 @@ import { GitChanges } from "../src/components/GitChanges";
 import { setGitCommand } from "../src/git/runtime";
 import type { StatusGroups } from "../src/git/types";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key, locale: "en" }),
 }));
 

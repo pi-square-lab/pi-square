@@ -9,7 +9,7 @@ import {
 	type InlineTokenAnnotation,
 	type InlineTokenPiece,
 	type InlineTokenSupport,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";
 import { useAtomValue } from "jotai";
 import { memo, useMemo } from "react";
 

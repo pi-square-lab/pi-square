@@ -1,7 +1,7 @@
 import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createLoopbackSshConnection, formatLoopbackProjectUri } from "@tengen/ssh-transport/testing";
+import { createLoopbackSshConnection, formatLoopbackProjectUri } from "@pi-square/ssh-transport/testing";
 import { describe, expect, it, vi } from "vitest";
 
 const connection = createLoopbackSshConnection("build-01");
@@ -19,6 +19,8 @@ vi.mock("./plugin-catalog.js", () => ({
 		{
 			id: "demo",
 			enabled: true,
+			source: "system",
+			trustLevel: "official",
 			permissions: ["agent.command.spawn"],
 			grantedPermissions: ["agent.command.spawn"],
 			declaredCommands: ["sh", "npm", process.execPath],
@@ -32,7 +34,7 @@ const { getPluginCommandSpawnStatus, spawnPluginCommand, stopPluginCommandSpawn 
 );
 
 function createRemoteProject(): { dir: string; uri: string } {
-	const dir = realpathSync(mkdtempSync(join(tmpdir(), "tengen-remote-spawn-")));
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-remote-spawn-")));
 	return { dir, uri: formatLoopbackProjectUri("build-01", dir) };
 }
 
@@ -109,7 +111,7 @@ describe("插件的长驻进程与远程项目", () => {
 	});
 
 	it("本地项目照旧，并且报得出真实进程号", async () => {
-		const dir = realpathSync(mkdtempSync(join(tmpdir(), "tengen-local-spawn-")));
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-local-spawn-")));
 		const started = await spawnPluginCommand("demo", process.execPath, ["-e", "process.stdout.write('local')"], {
 			cwd: dir,
 		});

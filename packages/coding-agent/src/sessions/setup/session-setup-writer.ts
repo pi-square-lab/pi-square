@@ -1,5 +1,5 @@
-import type { AgentMessage, ToolPhase } from "@tengen/agent-core";
-import type { ImageContent, TextContent } from "@tengen/ai";
+import type { AgentMessage, ToolPhase } from "@pi-square/agent-core";
+import type { ImageContent, TextContent } from "@pi-square/ai";
 import type { ExtensionSessionWriter } from "../../extensions/index.js";
 import {
 	CODING_AGENT_SESSION_VIEW_VERSION,

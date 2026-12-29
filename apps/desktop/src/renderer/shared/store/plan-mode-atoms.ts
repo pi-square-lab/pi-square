@@ -1,5 +1,5 @@
-import type { CodingAgentPlanReviewRequest } from "@tengen/coding-agent/function-extensions";
-import type { CodingAgentPlanModeState } from "@tengen/coding-agent/session-extensions";
+import type { CodingAgentPlanReviewRequest } from "@pi-square/coding-agent/function-extensions";
+import type { CodingAgentPlanModeState } from "@pi-square/coding-agent/session-extensions";
 import { atom } from "jotai";
 
 /**

@@ -1,6 +1,6 @@
 import { RendererMarkdownContent } from "@shared/components/RendererMarkdownContent";
-import { ThinkingBlock } from "@tengen-agent/theme-ui/chat/ThinkingBlockView";
-import { liveThinkingMarkdownDefinition, thinkingMarkdownDefinition } from "@tengen-agent/theme-ui/markdown";
+import { ThinkingBlock } from "@pi-square-lab/theme-ui/chat/ThinkingBlockView";
+import { liveThinkingMarkdownDefinition, thinkingMarkdownDefinition } from "@pi-square-lab/theme-ui/markdown";
 import { memo, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useExpansion } from "../message-list/expansionStore";

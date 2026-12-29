@@ -103,7 +103,7 @@ describe("activity panel tabs driven by live session state", () => {
 		vi.stubGlobal(
 			"window",
 			Object.assign(globalThis.window, {
-				tengen: {
+				piSquare: {
 					ssh: { listPortForwards: async () => [], onPortForwardsChanged: () => () => {} },
 				},
 			}),

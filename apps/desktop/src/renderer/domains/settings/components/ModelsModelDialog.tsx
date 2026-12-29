@@ -5,7 +5,7 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@shared/lib/utils";
@@ -46,7 +46,7 @@ export function ModelsModelDialog({ model }: { model: ModelsSettingsModel }): JS
 		if (!modelId || feedback?.status === "testing") return;
 		setFeedback({ status: "testing" });
 		try {
-			const result = await window.tengen.models.probe({ provider: providerName, model: modelId });
+			const result = await window.piSquare.models.probe({ provider: providerName, model: modelId });
 			setFeedback(
 				result.ok
 					? { status: "ok", message: result.message ?? t("testOk") }
@@ -61,7 +61,7 @@ export function ModelsModelDialog({ model }: { model: ModelsSettingsModel }): JS
 		if (!modelId || feedback?.status === "syncing") return;
 		setFeedback({ status: "syncing" });
 		try {
-			const meta = await window.tengen.models.lookupModelMetadata(modelId);
+			const meta = await window.piSquare.models.lookupModelMetadata(modelId);
 			if (!meta) {
 				setFeedback({ status: "not-found", message: t("syncCatalogNotFound") });
 				return;

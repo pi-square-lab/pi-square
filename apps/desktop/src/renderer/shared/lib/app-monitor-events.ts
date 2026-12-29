@@ -73,9 +73,9 @@ export function recordInputContextUsed(input: InputContextUsageInput): void {
 	});
 }
 
-function recordEvent(event: Parameters<typeof window.tengen.appMonitor.recordEvent>[0]): void {
+function recordEvent(event: Parameters<typeof window.piSquare.appMonitor.recordEvent>[0]): void {
 	try {
-		window.tengen.appMonitor.recordEvent(event);
+		window.piSquare.appMonitor.recordEvent(event);
 	} catch {
 		// Monitoring is best-effort and must not affect input behavior.
 	}

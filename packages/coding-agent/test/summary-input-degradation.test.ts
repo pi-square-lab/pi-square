@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { AssistantMessage, ToolResultMessage, UserMessage } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { AssistantMessage, ToolResultMessage, UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { createCompactionSummaryInputCandidates } from "../src/compaction/summary-input-degradation.js";
 

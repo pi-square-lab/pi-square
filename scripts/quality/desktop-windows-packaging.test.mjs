@@ -36,11 +36,9 @@ function runNodePackagingTests() {
 }
 
 it(
-	"runs the Node contracts for Windows Inno + WebView2 installer packaging, package verification and branding",
+	"验证独立 Windows QA 外壳、合成载荷、安装目录保护及品牌资源",
 	async () => {
-		// On a cold Windows CI runner, the real-binary test compiles the Go WebView2
-		// installer shell (fetching Go modules / toolchain on first run), which exceeds
-		// Vitest's 5s default timeout.
+		// 冷缓存下编译无第三方依赖的 Go 外壳和假载荷也可能超过默认超时。
 		const result = await runNodePackagingTests();
 		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
 	},

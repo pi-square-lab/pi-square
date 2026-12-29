@@ -21,7 +21,7 @@ describe("public failures entry", () => {
 			types: "./dist/failures.d.ts",
 			import: "./dist/failures.js",
 		});
-		expect(portableSources.join("\n")).not.toContain("@tengen/ai");
+		expect(portableSources.join("\n")).not.toContain("@pi-square/ai");
 		expect(
 			readRuntimeFailure({
 				code: "MCP_RELOAD_FAILED",

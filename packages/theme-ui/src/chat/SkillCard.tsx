@@ -1,7 +1,7 @@
 import { forwardRef, type ComponentPropsWithoutRef, type JSX } from "react";
 import { motion } from "motion/react";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import type { NewSessionSkillItem } from "./NewSession";
 

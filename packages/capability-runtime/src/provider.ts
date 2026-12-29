@@ -3,7 +3,7 @@ import type {
 	CapabilityExecutionContext,
 	CapabilityHandler,
 	CapabilityToken,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export interface CapabilityProviderBinding {
 	readonly token: AnyCapabilityToken;

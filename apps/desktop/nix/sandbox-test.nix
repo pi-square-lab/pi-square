@@ -6,39 +6,39 @@
   nodejs,
   runCommand,
   testers,
-  tengen,
+  pi-square,
   writeShellScriptBin,
   writeText,
   zip,
 }:
 
 let
-  dependencies = builtins.genList (i: builtins.toFile "tengen-test-data-${toString i}" "data") 3000;
-  manifest = builtins.toFile "tengen-test-manifest" (
+  dependencies = builtins.genList (i: builtins.toFile "pi-square-test-data-${toString i}" "data") 3000;
+  manifest = builtins.toFile "pi-square-test-manifest" (
     builtins.concatStringsSep "\n" dependencies + "\n"
   );
-  manifestLink = runCommand "tengen-test-manifest-link" { } ''ln -s ${manifest} "$out"'';
+  manifestLink = runCommand "pi-square-test-manifest-link" { } ''ln -s ${manifest} "$out"'';
   largeTool = writeShellScriptBin "check-tool-data" ''
     manifest=$(readlink ${manifestLink}) || exit 1
     while IFS= read -r file; do
       [[ -r $file ]] || exit 1
     done < "$manifest"
   '';
-  linkedTool = runCommand "tengen-test-linked-tool" { } ''
+  linkedTool = runCommand "pi-square-test-linked-tool" { } ''
     mkdir -p "$out/bin"
     ln -s ${largeTool}/bin/check-tool-data "$out/bin/check-tool-data"
   '';
 
   # Electron's Node mode has no app object for the desktop capability probe.
   electron = writeText "electron.mjs" "export const app = { isPackaged: true };";
-  runner = runCommand "tengen-sandbox-test.mjs" { nativeBuildInputs = [ esbuild ]; } ''
+  runner = runCommand "pi-square-sandbox-test.mjs" { nativeBuildInputs = [ esbuild ]; } ''
     cd ${../src/main/sandbox}
     esbuild --bundle --platform=node --format=esm --alias:electron=${electron} \
-      --alias:@tengen/runtime-node=${../../../packages/runtime-node/src} \
-      --alias:@tengen/action-rpc=${../../../packages/action-rpc/src/endpoint-file.ts} \
+      --alias:@pi-square/runtime-node=${../../../packages/runtime-node/src} \
+      --alias:@pi-square/action-rpc=${../../../packages/action-rpc/src/endpoint-file.ts} \
       --outfile="$out" <<'JS'
     import { assertSandboxAvailableForMode } from "./capability.ts";
-    import { createLinuxBubblewrapCommandOperations, runWithSandboxShellGrant } from "@tengen/runtime-node/sandbox";
+    import { createLinuxBubblewrapCommandOperations, runWithSandboxShellGrant } from "@pi-square/runtime-node/sandbox";
 
     await assertSandboxAvailableForMode("sandbox", async () => "sandbox");
     const shell = createLinuxBubblewrapCommandOperations({
@@ -58,16 +58,16 @@ let
   '';
 in
 testers.runNixOSTest {
-  name = "tengen-agent-sandbox";
+  name = "pi-square-agent-sandbox";
   nodes.machine = {
     nix.settings.experimental-features = [ "nix-command" ];
     users.users.alice = {
       isNormalUser = true;
       packages = [ hello ];
     };
-    networking.hosts."127.0.0.1" = [ "tengen-sandbox.test" ];
+    networking.hosts."127.0.0.1" = [ "pi-square-sandbox.test" ];
     time.timeZone = "Asia/Singapore";
-    environment.etc."tengen-test-host-only".text = "host fixture";
+    environment.etc."pi-square-test-host-only".text = "host fixture";
     virtualisation.additionalPaths = [
       linkedTool
       nodejs
@@ -75,7 +75,7 @@ testers.runNixOSTest {
     environment.systemPackages = [
       gitMinimal
       glib.bin
-      tengen
+      pi-square
       zip
     ];
   };
@@ -87,23 +87,23 @@ testers.runNixOSTest {
         return "su - alice -c " + shlex.quote(command)
 
     def sandbox(command, *write_roots, path=""):
-        args = shlex.join(["tengen", "${runner}", command, path, *write_roots])
+        args = shlex.join(["pi-square", "${runner}", command, path, *write_roots])
         return as_user(f"cd workspace && ELECTRON_RUN_AS_NODE=1 {args}")
 
     machine.wait_for_unit("multi-user.target")
-    desktop_entry = "desktop-profile/share/applications/tengen.desktop"
+    desktop_entry = "desktop-profile/share/applications/pi-square.desktop"
     machine.succeed(as_user(
-        "nix profile add --offline --profile desktop-profile ${tengen} "
-        "&& test -x desktop-profile/bin/tengen "
-        f"&& grep -Fx 'StartupWMClass=tengen' {desktop_entry} "
-        f"&& grep -Fx 'Icon=Tengen' {desktop_entry} "
-        "&& test -r desktop-profile/share/icons/hicolor/256x256/apps/Tengen.png"
+        "nix profile add --offline --profile desktop-profile ${pi-square} "
+        "&& test -x desktop-profile/bin/pi-square "
+        f"&& grep -Fx 'StartupWMClass=pi-square' {desktop_entry} "
+        f"&& grep -Fx 'Icon=pi-square' {desktop_entry} "
+        "&& test -r desktop-profile/share/icons/hicolor/256x256/apps/pi-square.png"
     ))
     machine.succeed(as_user(
-        "touch package.json && zip -q plugin.tengenpkg package.json "
-        "&& gio info -a standard::content-type plugin.tengenpkg | grep -F 'application/vnd.tengen.plugin+zip' "
-        "&& gio mime application/vnd.tengen.plugin+zip | grep -F 'tengen.desktop' "
-        "&& gio mime x-scheme-handler/tengen | grep -F 'tengen.desktop'"
+        "touch package.json && zip -q plugin.pisquarepkg package.json "
+        "&& gio info -a standard::content-type plugin.pisquarepkg | grep -F 'application/vnd.piSquare.plugin+zip' "
+        "&& gio mime application/vnd.piSquare.plugin+zip | grep -F 'pi-square.desktop' "
+        "&& gio mime x-scheme-handler/pi-square | grep -F 'pi-square.desktop'"
     ))
     machine.succeed(as_user(
         "mkdir workspace sibling && echo original > sibling/marker "
@@ -119,15 +119,15 @@ testers.runNixOSTest {
         "&& ln -s ${linkedTool}/bin/check-tool-data 'tool links/check-tool-data'"
     ))
     machine.succeed(sandbox(
-        "check-tool-data && test -r ${tengen}/share/applications/tengen.desktop "
-        "&& test ! -e ${tengen}/bin/tengen && test ! -w /nix/store "
+        "check-tool-data && test -r ${pi-square}/share/applications/pi-square.desktop "
+        "&& test ! -e ${pi-square}/bin/pi-square && test ! -w /nix/store "
         "&& test ! -e /etc/profiles/per-user/alice/bin/hello",
-        "${tengen}/share/applications",
+        "${pi-square}/share/applications",
         path="/home/alice/tool links:/usr/bin",
     ))
     machine.succeed(sandbox(
-        "getent hosts tengen-sandbox.test && test -r /etc/resolv.conf "
-        "&& test ! -e /.host-etc/tengen-test-host-only"
+        "getent hosts pi-square-sandbox.test && test -r /etc/resolv.conf "
+        "&& test ! -e /.host-etc/pi-square-test-host-only"
     ))
     user_context = "id -un && grep -E '^Cap(Eff|Amb):' /proc/self/status"
     assert machine.succeed(sandbox(user_context)).strip() == machine.succeed(as_user(user_context)).strip()

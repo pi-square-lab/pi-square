@@ -4,8 +4,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../../../.." && pwd)"
-info="$(mktemp -t tengen-interop).json"
-log="$(mktemp -t tengen-interop-log)"
+info="$(mktemp -t pi-square-interop).json"
+log="$(mktemp -t pi-square-interop-log)"
 pnpm -C "$here/../../../.." exec tsx "$here/interop-desktop.ts" "$info" >"$log" 2>&1 &
 harness=$!
 trap 'kill $harness 2>/dev/null || true; rm -f "$info"' EXIT
@@ -15,5 +15,5 @@ for _ in $(seq 1 100); do
 	sleep 0.1
 done
 [[ -s "$info" ]] || { echo "interop harness did not start"; cat "$log"; exit 1; }
-cd "$root/apps/mobile/client-apple/TengenKit"
-TENGEN_INTEROP_FILE="$info" swift test --no-parallel --build-system swiftbuild --filter InteropTests
+cd "$root/apps/mobile/client-apple/PiSquareKit"
+PI_SQUARE_INTEROP_FILE="$info" swift test --no-parallel --build-system swiftbuild --filter InteropTests

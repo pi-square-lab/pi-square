@@ -10,10 +10,10 @@ export function useTeamMemberModels(teamId: string, enabled = true) {
 	useEffect(() => {
 		if (!enabled) return;
 		void reload();
-		const unsubscribeConfiguration = window.tengen.agentTeams.onChanged(() => {
+		const unsubscribeConfiguration = window.piSquare.agentTeams.onChanged(() => {
 			void reload();
 		});
-		const unsubscribeModels = window.tengen.agentTeams.onMemberModelsChanged((changedTeamId) => {
+		const unsubscribeModels = window.piSquare.agentTeams.onMemberModelsChanged((changedTeamId) => {
 			if (changedTeamId === teamId) void reload();
 		});
 		return () => {

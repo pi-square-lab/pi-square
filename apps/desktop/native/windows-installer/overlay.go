@@ -22,7 +22,7 @@ const (
 // Constructed dynamically so the literal magic sequence never appears verbatim
 // inside the executable's own PE sections.
 func overlayMagic() []byte {
-	return append([]byte("TENGEN_INNO_"), []byte("OVL1")...)
+	return append([]byte("PI_SQ_INNO__"), []byte("OVL1")...)
 }
 
 // OverlayHeader sits immediately before the raw embedded Inno Setup payload in
@@ -81,39 +81,26 @@ func FindOverlay(r io.ReaderAt, fileSize int64) (OverlayHeader, error) {
 		return OverlayHeader{}, fmt.Errorf("read PE overlay region: %w", err)
 	}
 
-	magic := overlayMagic()
-	searchFrom := 0
-	for {
-		idx := bytes.Index(window[searchFrom:], magic)
-		if idx < 0 {
-			return OverlayHeader{}, errors.New("installer payload magic not found in PE overlay")
-		}
-		candidate := searchFrom + idx
-		if candidate+overlayHeaderSize > len(window) {
-			return OverlayHeader{}, errors.New("installer payload header is incomplete")
-		}
-
-		headerBytes := window[candidate : candidate+overlayHeaderSize]
-		version := binary.LittleEndian.Uint32(headerBytes[16:20])
-		payloadSize := binary.LittleEndian.Uint64(headerBytes[24:32])
-		headerOffset := sectionsEnd + int64(candidate)
-		payloadOffset := headerOffset + overlayHeaderSize
-
-		if version == overlayFormatVersion &&
-			payloadSize > 0 &&
-			payloadSize <= uint64(fileSize-payloadOffset) {
-			var digest [32]byte
-			copy(digest[:], headerBytes[32:64])
-			return OverlayHeader{
-				HeaderOffset:  headerOffset,
-				PayloadOffset: payloadOffset,
-				PayloadSize:   int64(payloadSize),
-				PayloadSHA256: digest,
-			}, nil
-		}
-
-		searchFrom = candidate + 1
+	// 仅允许 PE 对齐所需的零填充。不能跳过其他安装器的头，去其载荷中继续找本产品魔数。
+	window = bytes.TrimLeft(window, "\x00")
+	if len(window) < overlayHeaderSize || !bytes.HasPrefix(window, overlayMagic()) {
+		return OverlayHeader{}, errors.New("invalid pi-square installer overlay")
 	}
+	if binary.LittleEndian.Uint32(window[16:20]) != overlayFormatVersion || binary.LittleEndian.Uint32(window[20:24]) != 0 {
+		return OverlayHeader{}, errors.New("unsupported installer overlay format")
+	}
+	headerOffset := sectionsEnd + scanLimit - int64(len(window))
+	payloadOffset := headerOffset + overlayHeaderSize
+	payloadSize := binary.LittleEndian.Uint64(window[24:32])
+	if payloadSize == 0 || payloadSize > uint64(fileSize-payloadOffset) {
+		return OverlayHeader{}, errors.New("invalid installer payload size")
+	}
+	return OverlayHeader{
+		HeaderOffset:  headerOffset,
+		PayloadOffset: payloadOffset,
+		PayloadSize:   int64(payloadSize),
+		PayloadSHA256: [32]byte(window[32:64]),
+	}, nil
 }
 
 // EncodeOverlayHeader serializes a 64-byte header matching FindOverlay.
@@ -145,7 +132,7 @@ func ExtractPayload(exePath string, destPath string, onProgress func(written, to
 		return err
 	}
 
-	dest, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o700)
+	dest, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o700)
 	if err != nil {
 		return fmt.Errorf("create extracted payload: %w", err)
 	}

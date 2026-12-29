@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import { atomicWriteFileAsync } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import { atomicWriteFileAsync } from "@pi-square/toolkit/atomic-write";
 import type { AutomationSessionLink, ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 import { type LegacyMigrationContext, type LegacyScheduledTask, migrateLegacyTask } from "./automation-migration.js";
 
 export type { ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 
-const CONFIG_DIR = getTengenHomePath();
+const CONFIG_DIR = getPiSquareHomePath();
 const TASKS_FILE = join(CONFIG_DIR, "automations.json");
 const LEGACY_TASKS_FILE = join(CONFIG_DIR, "scheduled-tasks.json");
 const LEGACY_BACKUP_FILE = `${LEGACY_TASKS_FILE}.v1.bak`;
@@ -80,12 +80,12 @@ function decodeTaskPaths(task: ScheduledTask): ScheduledTask {
 		task.runTarget.mode === "same-session"
 			? {
 					...task.runTarget,
-					projectCwd: fromPortableTengenPath(task.runTarget.projectCwd),
-					sessionPath: task.runTarget.sessionPath ? fromPortableTengenPath(task.runTarget.sessionPath) : null,
+					projectCwd: fromPortablePiSquarePath(task.runTarget.projectCwd),
+					sessionPath: task.runTarget.sessionPath ? fromPortablePiSquarePath(task.runTarget.sessionPath) : null,
 				}
 			: {
 					...task.runTarget,
-					projectCwd: fromPortableTengenPath(task.runTarget.projectCwd),
+					projectCwd: fromPortablePiSquarePath(task.runTarget.projectCwd),
 				};
 	return { ...task, runTarget };
 }
@@ -95,22 +95,22 @@ function encodeTaskPaths(task: ScheduledTask): ScheduledTask {
 		task.runTarget.mode === "same-session"
 			? {
 					...task.runTarget,
-					projectCwd: toPortableTengenPath(task.runTarget.projectCwd),
-					sessionPath: task.runTarget.sessionPath ? toPortableTengenPath(task.runTarget.sessionPath) : null,
+					projectCwd: toPortablePiSquarePath(task.runTarget.projectCwd),
+					sessionPath: task.runTarget.sessionPath ? toPortablePiSquarePath(task.runTarget.sessionPath) : null,
 				}
 			: {
 					...task.runTarget,
-					projectCwd: toPortableTengenPath(task.runTarget.projectCwd),
+					projectCwd: toPortablePiSquarePath(task.runTarget.projectCwd),
 				};
 	return { ...task, runTarget };
 }
 
 function decodeRecordPaths(record: TaskExecutionRecord): TaskExecutionRecord {
-	return record.sessionPath ? { ...record, sessionPath: fromPortableTengenPath(record.sessionPath) } : record;
+	return record.sessionPath ? { ...record, sessionPath: fromPortablePiSquarePath(record.sessionPath) } : record;
 }
 
 function encodeRecordPaths(record: TaskExecutionRecord): TaskExecutionRecord {
-	return record.sessionPath ? { ...record, sessionPath: toPortableTengenPath(record.sessionPath) } : record;
+	return record.sessionPath ? { ...record, sessionPath: toPortablePiSquarePath(record.sessionPath) } : record;
 }
 
 export async function loadTasks(): Promise<ScheduledTask[]> {

@@ -6,8 +6,8 @@ import {
 	type ImageContent,
 	type Message,
 	type Model,
-} from "@tengen/ai";
-import type { ContextPreparationInput, RuntimeSessionObservationEvent } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import type { ContextPreparationInput, RuntimeSessionObservationEvent } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { CodingAgentImageRequestFailureRecovery } from "../src/compaction/runtime/image-request-failure-recovery.js";
 import { DefaultCodingAgentContextRuntime } from "../src/compaction/runtime/index.js";

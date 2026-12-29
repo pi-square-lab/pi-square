@@ -1,4 +1,4 @@
-import { ActionButtonBarView } from "@tengen-agent/theme-ui/chat/ActionButtonBarView";
+import { ActionButtonBarView } from "@pi-square-lab/theme-ui/chat/ActionButtonBarView";
 import { memo } from "react";
 import { useActionButtonBarModel } from "../hooks/useActionButtonBarModel";
 

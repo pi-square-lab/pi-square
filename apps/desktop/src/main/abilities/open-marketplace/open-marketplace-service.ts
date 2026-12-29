@@ -12,6 +12,7 @@ import type {
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
 import { getApplicationCacheService } from "../../cache/application-cache-service.js";
 import { getAppLogger } from "../../logger.js";
+import { rejectExternalPlugin } from "../../plugins/external-plugin-policy.js";
 import { PLUGIN_API_VERSION } from "../../plugins/plugin-api-version.js";
 import { loadMarketplaceCatalog } from "./marketplace-catalog.js";
 import { isAppVersionCompatible, isValidAppVersion } from "./marketplace-compatibility.js";
@@ -94,7 +95,6 @@ type InstallAbility = (
 	snapshotRoot: string,
 	ability: MarketplaceManifest["abilities"][number],
 	origin: GitHubMarketplaceOrigin,
-	accessToken?: string,
 ) => Promise<void>;
 type PrepareMcpAbility = (
 	snapshotRoot: string,
@@ -192,7 +192,7 @@ function normalizeArchiveEntryPath(value: string): string {
 function marketplaceManifestUrl(repository: string, ref: string): string {
 	const parsed = new URL(repository);
 	const encodedRef = ref.split("/").map(encodeURIComponent).join("/");
-	return `${parsed.origin}${parsed.pathname}/raw/refs/heads/${encodedRef}/.tengen/marketplace.json`;
+	return `${parsed.origin}${parsed.pathname}/raw/refs/heads/${encodedRef}/.pi-square/marketplace.json`;
 }
 
 function githubRepositoryCoordinates(repository: string): { owner: string; repository: string } {
@@ -205,7 +205,7 @@ function githubRepositoryCoordinates(repository: string): { owner: string; repos
 
 function githubManifestUrl(repository: string, ref: string): string {
 	const coordinates = githubRepositoryCoordinates(repository);
-	return `https://api.github.com/repos/${coordinates.owner}/${coordinates.repository}/contents/.tengen/marketplace.json?ref=${encodeURIComponent(ref)}`;
+	return `https://api.github.com/repos/${coordinates.owner}/${coordinates.repository}/contents/.pi-square/marketplace.json?ref=${encodeURIComponent(ref)}`;
 }
 
 function githubZipballUrl(repository: string, ref: string): string {
@@ -214,7 +214,7 @@ function githubZipballUrl(repository: string, ref: string): string {
 }
 
 function githubHeaders(accept: string): Record<string, string> {
-	return { Accept: accept, "User-Agent": "Tengen-Desktop" };
+	return { Accept: accept, "User-Agent": "pi-square-Desktop" };
 }
 
 function githubApiHeaders(accept: string, token: string): Record<string, string> {
@@ -315,15 +315,15 @@ export class OpenMarketplaceService {
 		const marketplaceCache = getApplicationCacheService().namespace("marketplace");
 		this.sourceId = options.sourceId ?? DEFAULT_MARKETPLACE_SOURCE_ID;
 		this.rootDir = options.rootDir ?? marketplaceCache.path(this.sourceId);
-		this.sourceRef = options.sourceRef ?? process.env.TENGEN_OPEN_MARKETPLACE_REF ?? "main";
-		const configuredRepository = options.repository ?? process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY;
+		this.sourceRef = options.sourceRef ?? process.env.PI_SQUARE_OPEN_MARKETPLACE_REF ?? "main";
+		const configuredRepository = options.repository ?? process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY;
 		if (!configuredRepository?.trim()) {
 			throw new Error("Open marketplace repository is not configured");
 		}
 		this.repository = configuredRepository.trim().replace(/\/$/, "");
 		this.archiveUrl =
 			options.archiveUrl ??
-			(options.repository ? undefined : process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || undefined) ??
+			(options.repository ? undefined : process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || undefined) ??
 			`${this.repository}/archive/refs/heads/${this.sourceRef.split("/").map(encodeURIComponent).join("/")}.zip`;
 		if (!isValidAppVersion(options.appVersion)) {
 			throw new Error(`Invalid desktop app version: ${options.appVersion}`);
@@ -417,6 +417,7 @@ export class OpenMarketplaceService {
 	}
 
 	async install(type: "skill" | "plugin", slug: string): Promise<void> {
+		if (type === "plugin") return rejectExternalPlugin();
 		await this.ensureSnapshotFresh();
 		const active = await this.readActiveMarketplace();
 		if (!active) throw new Error("No validated open marketplace snapshot is available");
@@ -425,19 +426,14 @@ export class OpenMarketplaceService {
 		const installAbility =
 			this.installAbilityOverride ??
 			(await import("./open-marketplace-production.js")).installOpenMarketplaceAbilityInDesktop;
-		await installAbility(
-			active.snapshotRoot,
-			ability,
-			{
-				kind: "github-marketplace",
-				sourceId: this.sourceId,
-				marketplace: active.manifest.name,
-				marketplaceVersion: active.manifest.marketplaceVersion,
-				repository: active.manifest.repository,
-				ref: this.sourceRef,
-			},
-			this.getAccessToken(),
-		);
+		await installAbility(active.snapshotRoot, ability, {
+			kind: "github-marketplace",
+			sourceId: this.sourceId,
+			marketplace: active.manifest.name,
+			marketplaceVersion: active.manifest.marketplaceVersion,
+			repository: active.manifest.repository,
+			ref: this.sourceRef,
+		});
 	}
 
 	async prepareMcp(
@@ -518,7 +514,7 @@ export class OpenMarketplaceService {
 		if (!state || !this.matchesCurrentSource(state)) return null;
 		const snapshotRoot = join(this.snapshotsDir, state.marketplaceVersion);
 		try {
-			const raw: unknown = JSON.parse(await readFile(join(snapshotRoot, ".tengen", "marketplace.json"), "utf-8"));
+			const raw: unknown = JSON.parse(await readFile(join(snapshotRoot, ".pi-square", "marketplace.json"), "utf-8"));
 			const manifest = parseMarketplaceManifest(raw);
 			if (manifest.marketplaceVersion !== state.marketplaceVersion) return null;
 			this.assertManifestCompatible(manifest);
@@ -854,13 +850,13 @@ export class OpenMarketplaceService {
 	}
 
 	private async locateMarketplaceRoot(unpackedDir: string): Promise<string> {
-		if (existsSync(join(unpackedDir, ".tengen", "marketplace.json"))) return unpackedDir;
+		if (existsSync(join(unpackedDir, ".pi-square", "marketplace.json"))) return unpackedDir;
 		const entries = await readdir(unpackedDir, { withFileTypes: true });
 		const candidates = entries
 			.filter((entry) => entry.isDirectory())
 			.map((entry) => join(unpackedDir, entry.name))
-			.filter((dir) => existsSync(join(dir, ".tengen", "marketplace.json")));
-		if (candidates.length !== 1) throw new Error("Archive must contain exactly one .tengen/marketplace.json");
+			.filter((dir) => existsSync(join(dir, ".pi-square", "marketplace.json")));
+		if (candidates.length !== 1) throw new Error("Archive must contain exactly one .pi-square/marketplace.json");
 		return candidates[0];
 	}
 
@@ -886,7 +882,7 @@ export class OpenMarketplaceService {
 			await this.extractArchive(buffer, unpackedDir);
 			const marketplaceRoot = await this.locateMarketplaceRoot(unpackedDir);
 			const manifestRaw: unknown = JSON.parse(
-				await readFile(join(marketplaceRoot, ".tengen", "marketplace.json"), "utf-8"),
+				await readFile(join(marketplaceRoot, ".pi-square", "marketplace.json"), "utf-8"),
 			);
 			const manifest = parseMarketplaceManifest(manifestRaw);
 			this.assertManifestCompatible(manifest);

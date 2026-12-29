@@ -1,4 +1,4 @@
-import type { CodingAgentBootstrap } from "@tengen/coding-agent/bootstrap";
+import type { CodingAgentBootstrap } from "@pi-square/coding-agent/bootstrap";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runAgentRuntimeCli } from "../src/agent-runtime-selection.js";
 
@@ -10,7 +10,7 @@ const runtimeMocks = vi.hoisted(() => ({
 	runRpc: vi.fn<() => Promise<void>>(),
 }));
 
-vi.mock("@tengen/coding-agent/bootstrap", () => ({
+vi.mock("@pi-square/coding-agent/bootstrap", () => ({
 	resolveCodingAgentSessionDir: () => "C:/test/conversations",
 }));
 
@@ -85,7 +85,7 @@ describe("Session incompatibility policy", () => {
 			errorCode: "session_version_unsupported",
 			phase: "startup",
 			recoverability: "user_action",
-			error: "Historical session cannot be imported safely",
+			error: "Session does not belong to the authorized Durable directory",
 			sessionPath: sessionCompatibility.sourcePath,
 			sourceVersion: 4,
 			issueCode: "invalid-header",

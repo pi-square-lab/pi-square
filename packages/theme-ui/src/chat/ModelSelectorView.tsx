@@ -8,9 +8,9 @@ import type {
 } from "react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
-import { cn, FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@tengen-agent/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
+import { cn, FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@pi-square-lab/ui/dropdown-menu";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { MultiplierTag } from "../shared/MultiplierTag";
 import { getProviderIcon, ProviderIcon } from "../shared/provider-icon";
@@ -23,7 +23,7 @@ export type { ModelSelectorTriggerVariant } from "./ModelSelectorTrigger";
  * 外加云端/默认/视觉徽章。只有一个供应商且没有收藏功能时不出现第一栏。
  *
  * 纯展示——模型从哪来、选中后写到哪、文案怎么翻译，全部由调用方通过 props 决定。
- * 宿主的输入栏用它，插件（看板等）经 `@tengen-agent/theme-ui/plugin-ui` 用的也是同一个，
+ * 宿主的输入栏用它，插件（看板等）经 `@pi-square-lab/theme-ui/plugin-ui` 用的也是同一个，
  * 两边因此不会长成两副样子。
  */
 
@@ -226,7 +226,7 @@ export interface ModelSelectorViewProps {
 
 const MODEL_ITEM_SELECTOR = "[data-model-key]";
 
-/** 紧凑行：覆盖 @tengen-agent/ui 默认的 px-3 py-2 text-[13px]，让模型多时列表不至于过长。 */
+/** 紧凑行：覆盖 @pi-square-lab/ui 默认的 px-3 py-2 text-[13px]，让模型多时列表不至于过长。 */
 const COMPACT_ITEM_CLASS = "gap-1.5 rounded-md px-2 py-1 text-xs";
 const COMPACT_LABEL_CLASS = "px-2 pb-0.5 pt-1 text-[10px]";
 /** 分组头的固定高度：虚拟列表按它算位置，不逐行测量。 */

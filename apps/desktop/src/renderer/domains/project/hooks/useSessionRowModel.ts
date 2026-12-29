@@ -1,6 +1,6 @@
+import type { SessionRowViewProps } from "@pi-square-lab/theme-ui/project";
 import type { SessionInfo } from "@shared/store/atoms";
 import { sessionDisplayLabel } from "@shared/store/atoms";
-import type { SessionRowViewProps } from "@tengen-agent/theme-ui/project";
 import { useTranslation } from "react-i18next";
 
 interface Args {

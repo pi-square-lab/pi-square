@@ -1,5 +1,5 @@
-import { AskUserQuestionView as ThemeAskUserQuestionView } from "@tengen-agent/theme-ui/chat/AskUserQuestionView";
-import type { AskUserQuestionItem } from "@tengen-agent/theme-ui/chat";
+import { AskUserQuestionView as ThemeAskUserQuestionView } from "@pi-square-lab/theme-ui/chat/AskUserQuestionView";
+import type { AskUserQuestionItem } from "@pi-square-lab/theme-ui/chat";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 

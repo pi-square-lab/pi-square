@@ -1,4 +1,4 @@
-import { PermissionsSettingsView as ThemePermissionsSettingsView } from "@tengen-agent/theme-ui/settings";
+import { PermissionsSettingsView as ThemePermissionsSettingsView } from "@pi-square-lab/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
 import type { PermissionsSettingsModel } from "./usePermissionsSettingsModel";
 

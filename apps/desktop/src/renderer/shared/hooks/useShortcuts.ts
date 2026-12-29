@@ -31,7 +31,7 @@ export function useGlobalShortcuts(handler: ShortcutHandler): {
 
 	useEffect(() => {
 		void loadShortcutBindings().then(setCustomShortcuts);
-		const unsubscribe = window.tengen.config.onShortcutsChanged((event) => {
+		const unsubscribe = window.piSquare.config.onShortcutsChanged((event) => {
 			setCustomShortcuts(event.bindings ?? {});
 		});
 		return unsubscribe;
@@ -97,7 +97,7 @@ export function useEffectiveShortcut(actionId: Parameters<typeof getEffectiveSho
 		void loadShortcutBindings().then((bindings) => {
 			if (mounted) setCustomShortcuts(bindings);
 		});
-		const unsubscribe = window.tengen.config.onShortcutsChanged?.((event) => {
+		const unsubscribe = window.piSquare.config.onShortcutsChanged?.((event) => {
 			setCustomShortcuts(event.bindings ?? {});
 		});
 		return () => {

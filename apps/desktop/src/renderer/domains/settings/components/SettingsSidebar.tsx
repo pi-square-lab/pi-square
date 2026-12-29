@@ -1,4 +1,4 @@
-import { SettingsSidebarView } from "@tengen-agent/theme-ui/settings";
+import { SettingsSidebarView } from "@pi-square-lab/theme-ui/settings";
 import { prefetchSettingsTab } from "./settings-tab-loaders";
 import type { ActiveSettingsTab, SettingsPageModel } from "./types";
 

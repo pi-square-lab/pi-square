@@ -1,12 +1,12 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import {
 	InitializationRollbackScope,
 	type RuntimeAgentSessionPlan,
 	type RuntimeAgentSessionPreparationContext,
 	type RuntimeObservationPublisher,
 	type RuntimeResourceContext,
-} from "@tengen/runtime-core";
-import type { ModelCallContributionContext } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentRuntimeModelAdapter } from "../../adapters/runtime-core/model-runtime-adapter.js";
 import { selectAgentPlugins, validateAgentResourceSelection } from "../../agent-configuration/resource-selection.js";
 import { AGENT_SESSION_CONFIGURATION } from "../../agent-configuration/session-configuration-extension.js";

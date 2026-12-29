@@ -229,7 +229,7 @@ describe("buildInstalledAbilityEntries", () => {
 			{ name: "commit", alias: "Commit helper", description: "Write commits", source: "market", type: "skill" },
 			{ name: "story", description: "", source: "builtin", type: "skill" },
 		];
-		const plugins = [{ id: "tengen.git", name: "Git" }] as unknown as InstalledPlugin[];
+		const plugins = [{ id: "pi-square.git", name: "Git" }] as unknown as InstalledPlugin[];
 		const entries = buildInstalledAbilityEntries({ skills, plugins }, labels);
 
 		expect(entries.map((entry) => entry.title)).toEqual(["Commit helper", "story", "Git"]);
@@ -246,13 +246,13 @@ describe("buildInstalledAbilityEntries", () => {
 		const skills: SkillInfo[] = [
 			{ name: "internal", description: "Hidden", source: "plugin", type: "skill" },
 			{
-				name: "tengen-ui-design",
+				name: "pi-square-ui-design",
 				description: "Internal",
 				source: "plugin",
 				type: "skill",
 				presentation: {
 					defaultVisibility: "visible",
-					displayName: "Tengen 设计",
+					displayName: "pi-square 设计",
 					displayDescription: "设计产品界面",
 				},
 			},
@@ -261,8 +261,8 @@ describe("buildInstalledAbilityEntries", () => {
 		const entries = buildInstalledAbilityEntries({ skills, plugins: [] }, labels);
 		expect(entries).toHaveLength(1);
 		expect(entries[0]).toMatchObject({
-			id: "ability:skill:tengen-ui-design",
-			title: "Tengen 设计",
+			id: "ability:skill:pi-square-ui-design",
+			title: "pi-square 设计",
 			subtitle: "设计产品界面",
 		});
 	});

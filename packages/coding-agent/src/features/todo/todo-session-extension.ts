@@ -1,10 +1,10 @@
-import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
+import type { RuntimeDocumentParticipant } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionService,
 	defineSessionExtensionSignal,
 	type SessionExtensionDefinition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import {
 	type CodingAgentRuntimeToolRegistration,
 	type CodingAgentToolActivation,

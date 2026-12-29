@@ -1,4 +1,4 @@
-import { CompactionBoundaryView, DelegationNoticeView } from "@tengen-agent/theme-ui/chat/MessageBoundaryViews";
+import { CompactionBoundaryView, DelegationNoticeView } from "@pi-square-lab/theme-ui/chat/MessageBoundaryViews";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 

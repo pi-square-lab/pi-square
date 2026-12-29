@@ -4,11 +4,11 @@ export const LINUX_RELEASE_EXTENSIONS = Object.freeze([".AppImage", ".deb", ".rp
 
 export const LINUX_PACKAGE_METADATA = Object.freeze({
 	author: Object.freeze({
-		name: "Tengen",
-		email: "tengen-agent@users.noreply.github.com",
+		name: "pi-square",
+		email: "pi-square-lab@users.noreply.github.com",
 	}),
-	homepage: "https://github.com/tengen-agent/tengen",
+	homepage: "https://github.com/pi-square-lab/pi-square",
 	license: "Apache-2.0",
-	maintainer: "Tengen <tengen-agent@users.noreply.github.com>",
-	vendor: "Tengen",
+	maintainer: "pi-square <pi-square-lab@users.noreply.github.com>",
+	vendor: "pi-square",
 });

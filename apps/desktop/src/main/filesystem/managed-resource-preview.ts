@@ -1,5 +1,5 @@
 import { isAbsolute, relative, sep } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { cachedImagePreviewMime } from "../image-cache/image-cache-service.js";
 import { pluginBlobPreviewMime } from "../plugins/plugin-storage-service.js";
 import { openManagedPreviewFile } from "./managed-preview-file.js";
@@ -15,7 +15,7 @@ function directoryMatches(actual: string | undefined, expected: string): boolean
 
 /** Only unrecognized resources can fall back to the ordinary project/home preview policy. */
 export async function openManagedResourcePreview(path: string, transport: PreviewTransport) {
-	const rel = relative(getTengenHomePath(), path);
+	const rel = relative(getPiSquareHomePath(), path);
 	if (isAbsolute(rel) || rel.startsWith(`..${sep}`)) return undefined;
 	const parts = rel.split(sep);
 	const [root, owner, name, blob] = parts;

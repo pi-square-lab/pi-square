@@ -1,6 +1,6 @@
-import { CONFIG_DIR_NAME, VERSION } from "@tengen/coding-agent/config";
-import { EMPTY_MCP_CONFIG_SOURCE, type McpServerSupervisor } from "@tengen/runtime-mcp";
-import { createNodeMcpSupervisor } from "@tengen/runtime-node/mcp";
+import { CONFIG_DIR_NAME, VERSION } from "@pi-square/coding-agent/config";
+import { EMPTY_MCP_CONFIG_SOURCE, type McpServerSupervisor } from "@pi-square/runtime-mcp";
+import { createNodeMcpSupervisor } from "@pi-square/runtime-node/mcp";
 
 export interface CliMcpSupervisorOptions {
 	readonly projectRoot: string;

@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { SshConnection, type SshHost } from "@tengen/ssh-transport";
+import { SshConnection, type SshHost } from "@pi-square/ssh-transport";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { createDesktopCodingAgentSessionExecutionEnvironment } from "./coding-agent-tool-environment.js";
 import { resolveDesktopSessionReadOnlyRoots } from "./result-artifact-runtime.js";
@@ -14,7 +14,7 @@ afterEach(() => {
 async function fixture(confirmLocalRead?: (path: string, signal: AbortSignal) => Promise<boolean>) {
 	const home = await mkdtemp(join(import.meta.dirname, ".remote-local-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
-	vi.stubEnv("TENGEN_HOME", home);
+	vi.stubEnv("PI_SQUARE_HOME", home);
 	const agentDir = join(home, "agent");
 	let current = "one";
 	const remote: string[] = [];

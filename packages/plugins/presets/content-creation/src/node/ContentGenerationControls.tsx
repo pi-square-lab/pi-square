@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import {
 	Button,
 	DropdownMenu,
@@ -6,7 +6,7 @@ import {
 	DropdownMenuRadioGroup,
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useCallback, useRef, useState } from "react";
 import type { ContentModelDescriptor } from "../generation/types";
 import type { ContentNodeData, ContentNodeKind } from "../project/types";
@@ -142,7 +142,7 @@ function ContentOptionMenu({ value, label, options, onValueChange }: ContentOpti
 			{open ? (
 				<DropdownMenuContent
 					ref={contentRef}
-					data-tengen-plugin-root="content-creation"
+					data-pi-square-plugin-root="content-creation"
 					align="start"
 					className="z-[100] min-w-36 p-1"
 				>

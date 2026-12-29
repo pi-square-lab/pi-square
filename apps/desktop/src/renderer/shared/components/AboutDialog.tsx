@@ -1,4 +1,4 @@
-import { AboutDialogView } from "@tengen-agent/theme-ui/overlays";
+import { AboutDialogView } from "@pi-square-lab/theme-ui/overlays";
 import { createPortal } from "react-dom";
 import { useAboutDialogModel } from "./useAboutDialogModel";
 

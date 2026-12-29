@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { MotionSelect } from "./MotionSelect";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 import { NotificationSettingsView, type NotificationSettingsViewProps } from "./NotificationSettingsView";
@@ -63,7 +63,7 @@ export interface GeneralSettingsViewProps {
 }
 
 /**
- * Settings general page layout. Host chrome uses `@tengen-agent/ui` primitives (not desktop components/ui).
+ * Settings general page layout. Host chrome uses `@pi-square-lab/ui` primitives (not desktop components/ui).
  *
  * Grouped into 3 sections:
  * - basics: workspace, sandbox, link target, terminal shell, setup guide

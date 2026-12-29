@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
-import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@tengen-agent/capability-sdk/foundation";
+import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@pi-square-lab/capability-sdk/foundation";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createEditTool,
@@ -213,7 +213,7 @@ it("同会话读写共用配额，饱和后取消不创建目录，释放后可�
 
 it("只允许可信会话在受管写能力中提交，诊断不含原文和路径", async () => {
 	const { session, file, host } = await setup();
-	const bus = channel("tengen.runtime-node.file-write");
+	const bus = channel("pi-square.runtime-node.file-write");
 	const audit: unknown[] = [];
 	const collect = (event: unknown) => audit.push(event);
 	bus.subscribe(collect);

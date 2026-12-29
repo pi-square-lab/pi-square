@@ -9,22 +9,22 @@ import { ipcMain } from "electron";
 import { getKnowledgeService } from "./knowledge-service.js";
 
 const CHANNELS = {
-	SCAN_NOW: "tengen:kb:scan-now",
-	RETRY_FAILED: "tengen:kb:retry-failed",
-	RELOAD: "tengen:kb:reload",
-	IS_PROCESSING: "tengen:kb:is-processing",
-	LIST: "tengen:kb:list",
-	LIST_DIR: "tengen:kb:list-dir",
-	STATUSES: "tengen:kb:statuses",
-	ADD_FILES: "tengen:kb:add-files",
-	DELETE_ENTRY: "tengen:kb:delete-entry",
-	RENAME_ENTRY: "tengen:kb:rename-entry",
-	CREATE: "tengen:kb:create",
-	DELETE: "tengen:kb:delete",
-	RENAME: "tengen:kb:rename",
-	CLEAR_WIKI: "tengen:kb:clear-wiki",
-	CLEAR_RECORDS: "tengen:kb:clear-records",
-	DELETE_WIKI: "tengen:kb:delete-wiki",
+	SCAN_NOW: "pi-square:kb:scan-now",
+	RETRY_FAILED: "pi-square:kb:retry-failed",
+	RELOAD: "pi-square:kb:reload",
+	IS_PROCESSING: "pi-square:kb:is-processing",
+	LIST: "pi-square:kb:list",
+	LIST_DIR: "pi-square:kb:list-dir",
+	STATUSES: "pi-square:kb:statuses",
+	ADD_FILES: "pi-square:kb:add-files",
+	DELETE_ENTRY: "pi-square:kb:delete-entry",
+	RENAME_ENTRY: "pi-square:kb:rename-entry",
+	CREATE: "pi-square:kb:create",
+	DELETE: "pi-square:kb:delete",
+	RENAME: "pi-square:kb:rename",
+	CLEAR_WIKI: "pi-square:kb:clear-wiki",
+	CLEAR_RECORDS: "pi-square:kb:clear-records",
+	DELETE_WIKI: "pi-square:kb:delete-wiki",
 } as const;
 
 export function registerKnowledgeIpc(): void {

@@ -1,9 +1,9 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { createDurableIpc, createDurablePeer } from "@tengen/runtime-node/durable";
-import { createDurableSessionBackend } from "@tengen/runtime-pi-durable";
+import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableIpc, createDurablePeer } from "@pi-square/runtime-node/durable";
+import { createDurableSessionBackend } from "@pi-square/runtime-pi-durable";
 import type { AgentPluginToolContribution } from "../../src/model-context/index.js";
 import { model, operationProduct } from "./operation-product.js";
 

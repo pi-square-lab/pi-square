@@ -5,8 +5,8 @@ import {
 	perfMessageScrollRecordRenderedItems,
 } from "@shared/lib/perf-message-scroll";
 import type { ChatConversationItem } from "@shared/store/chat-atoms";
-import { MessageFeed } from "@tengen-agent/theme-ui/chat/MessageFeedView";
-import { MessageFeedLayout } from "@tengen-agent/theme-ui/chat/MessageFeedLayoutView";
+import { MessageFeed } from "@pi-square-lab/theme-ui/chat/MessageFeedView";
+import { MessageFeedLayout } from "@pi-square-lab/theme-ui/chat/MessageFeedLayoutView";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo } from "react";
 import type { ListItem } from "react-virtuoso";
 import type { MessageListModel } from "../components/message-list/types";

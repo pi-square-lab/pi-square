@@ -1,14 +1,14 @@
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
+import { pluginBlueprintId } from "@pi-square/agent-team";
 import type { RegisteredNewSessionContext } from "@shared/store/plugin-atoms";
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
-import { pluginBlueprintId } from "@tengen/agent-team";
 import { describe, expect, it } from "vitest";
 import { resolveNewSessionContexts } from "./new-session-context-activation";
 
 function contribution(overrides: Partial<RegisteredNewSessionContext> = {}): RegisteredNewSessionContext {
 	return {
-		pluginId: "tengen-ui-design",
-		pluginName: "Tengen 设计",
-		contextId: "tengen-ui-design:design-resources",
+		pluginId: "pi-square-ui-design",
+		pluginName: "pi-square 设计",
+		contextId: "pi-square-ui-design:design-resources",
 		label: "设计资源",
 		activateWhen: { agents: ["designer"] },
 		width: "input",
@@ -53,7 +53,7 @@ function team(memberProfileIds: readonly string[]): TeamDefinition {
 	};
 }
 
-const DESIGNER_BLUEPRINT = pluginBlueprintId("tengen-ui-design", "designer");
+const DESIGNER_BLUEPRINT = pluginBlueprintId("pi-square-ui-design", "designer");
 
 describe("new session context activation", () => {
 	it("activates when the selected agent is one the plugin contributed", () => {
@@ -115,13 +115,13 @@ describe("new session context activation", () => {
 
 	it("activates on a mentioned skill and reports which ones matched", () => {
 		const active = resolveNewSessionContexts({
-			contributions: [contribution({ activateWhen: { skills: ["tengen-ui-design"] } })],
-			mentionedSkills: ["tengen-ui-design", "something-else"],
+			contributions: [contribution({ activateWhen: { skills: ["pi-square-ui-design"] } })],
+			mentionedSkills: ["pi-square-ui-design", "something-else"],
 		});
 
 		expect(active).toHaveLength(1);
 		expect(active[0]?.strength).toBe("mention");
-		expect(active[0]?.mentionedSkills).toEqual(["tengen-ui-design"]);
+		expect(active[0]?.mentionedSkills).toEqual(["pi-square-ui-design"]);
 	});
 
 	it("orders the selected target's plugin ahead of a merely mentioned one", () => {
@@ -139,20 +139,23 @@ describe("new session context activation", () => {
 		});
 
 		expect(active.map((entry) => entry.contribution.contextId)).toEqual([
-			"tengen-ui-design:design-resources",
+			"pi-square-ui-design:design-resources",
 			"another-plugin:notes",
 		]);
 	});
 
 	it("keeps one plugin's several tabs adjacent and in registration order", () => {
-		const first = contribution({ contextId: "tengen-ui-design:a", order: 0 });
-		const second = contribution({ contextId: "tengen-ui-design:b", order: 1 });
+		const first = contribution({ contextId: "pi-square-ui-design:a", order: 0 });
+		const second = contribution({ contextId: "pi-square-ui-design:b", order: 1 });
 
 		const active = resolveNewSessionContexts({
 			contributions: [second, first],
 			targetAgent: agent(DESIGNER_BLUEPRINT),
 		});
 
-		expect(active.map((entry) => entry.contribution.contextId)).toEqual(["tengen-ui-design:a", "tengen-ui-design:b"]);
+		expect(active.map((entry) => entry.contribution.contextId)).toEqual([
+			"pi-square-ui-design:a",
+			"pi-square-ui-design:b",
+		]);
 	});
 });

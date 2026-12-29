@@ -50,7 +50,7 @@ export async function loadProjectContextFiles(
 	const files: Array<{ path: string; content: string }> = [];
 	const seen = new Set<string>();
 	const resolvedAgentDir = access.paths.resolve(agentDir);
-	// 用户级规范优先读 agentDir（默认 ~/.tengen/agent）；未找到时再回退 ~/.agents。
+	// 用户级规范优先读 agentDir（默认 ~/.pi-square/agent）；未找到时再回退 ~/.agents。
 	// 若 agentDir 已有 AGENTS.md 但读取失败，不再静默回退到另一份规范。
 	const primaryGlobal = await loadInstructionFileFromDir(access, resolvedAgentDir, signal);
 	if (primaryGlobal.found) {

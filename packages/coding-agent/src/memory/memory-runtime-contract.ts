@@ -1,10 +1,10 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, AssistantMessage, Model } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, AssistantMessage, Model } from "@pi-square/ai";
 import type {
 	ContextCompactionRecord,
 	ConversationContinuationDirective,
 	TurnObserver,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { CompactionPreparation, CompactionSettings } from "../compaction/index.js";
 import type { CodingAgentRuntimeToolRegistration } from "../runtime-contracts/index.js";
 import type { MemoryTextStorage } from "./memory-storage.js";

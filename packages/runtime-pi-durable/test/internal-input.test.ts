@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createAssistantMessageEventStream } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import { createAssistantMessageEventStream } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { listDurableSessions, readDurableHistory, readDurableHistoryWindow } from "../src/index.js";
 import { openQueue, reply, type Scenario, sessionId } from "./queue-fixture.js";

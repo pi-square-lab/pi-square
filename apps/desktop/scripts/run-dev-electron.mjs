@@ -3,16 +3,15 @@ import { Socket } from "node:net";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import electronPath from "electron";
 import { resolveSystemPluginSelection } from "./stage-system-plugins.mjs";
 
 const projectRoot = join(import.meta.dirname, "..");
 
 function resolveRendererPort() {
-	const rawPort = process.env.TENGEN_DESKTOP_DEV_PORT ?? "3020";
+	const rawPort = process.env.PI_SQUARE_DESKTOP_DEV_PORT ?? "3020";
 	const port = Number(rawPort);
 	if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-		throw new Error(`Invalid TENGEN_DESKTOP_DEV_PORT: ${rawPort}`);
+		throw new Error(`Invalid PI_SQUARE_DESKTOP_DEV_PORT: ${rawPort}`);
 	}
 	return port;
 }
@@ -53,10 +52,10 @@ function canConnect(port) {
 }
 
 export function resolveDevLaunchEnvironment(environment = process.env, homeDirectory = homedir()) {
-	const verificationEnabled = environment.TENGEN_UI_VERIFICATION === "1";
+	const verificationEnabled = environment.PI_SQUARE_UI_VERIFICATION === "1";
 	const configDir =
-		environment.TENGEN_CONFIG_DIR?.trim() || (verificationEnabled ? ".tengen-ui-verify" : ".tengen-dev");
-	const configuredUserDataDir = environment.TENGEN_DESKTOP_USER_DATA_DIR?.trim();
+		environment.PI_SQUARE_CONFIG_DIR?.trim() || (verificationEnabled ? ".pi-square-ui-verify" : ".pi-square-dev");
+	const configuredUserDataDir = environment.PI_SQUARE_DESKTOP_USER_DATA_DIR?.trim();
 	const userDataDir = configuredUserDataDir
 		? resolve(configuredUserDataDir)
 		: join(homeDirectory, configDir, "electron-user-data");
@@ -67,19 +66,17 @@ export function resolveDevPluginIds(
 	environment = process.env,
 	tenantResolver = resolveSystemPluginSelection,
 ) {
-	if (Object.hasOwn(environment, "TENGEN_PLUGIN_DEV")) {
-		return environment.TENGEN_PLUGIN_DEV ?? "";
+	if (Object.hasOwn(environment, "PI_SQUARE_PLUGIN_DEV")) {
+		return environment.PI_SQUARE_PLUGIN_DEV ?? "";
 	}
-	const tenant = tenantResolver(environment.TENGEN_TENANT, "development");
+	const tenant = tenantResolver(environment.PI_SQUARE_TENANT, "development");
 	return tenant.pluginIds ? Array.from(tenant.pluginIds).sort().join(",") : "";
 }
 
 export function resolveDevProcessEnvironment(environment = process.env) {
 	return {
-		...environment,
-		// Keep local action/plugin iteration frictionless without weakening packaged builds.
-		// Set to "0" when manually testing the approval flow in development.
-		TENGEN_DEV_AUTO_APPROVE_ACTIONS: environment.TENGEN_DEV_AUTO_APPROVE_ACTIONS ?? "1",
+		...Object.fromEntries(Object.entries(environment).filter(([key]) => !/^TENGEN2?_/i.test(key))),
+		PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: environment.PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS ?? "0",
 	};
 }
 
@@ -88,25 +85,26 @@ async function main() {
 	const rendererUrl = `http://127.0.0.1:${rendererPort}`;
 	await waitForRendererPort(rendererPort);
 
-	const { configDir, userDataDir } = resolveDevLaunchEnvironment();
+	const { default: electronPath } = await import("electron");
+	const { configDir } = resolveDevLaunchEnvironment();
 	const pluginIds = resolveDevPluginIds();
 	const electronArgs = [];
-	if (process.env.TENGEN_UI_VERIFICATION === "1") {
-		if (process.env.TENGEN_DESKTOP_RUNTIME_CANARY === "1") {
+	if (process.env.PI_SQUARE_UI_VERIFICATION === "1") {
+		if (process.env.PI_SQUARE_DESKTOP_RUNTIME_CANARY === "1") {
 			electronArgs.push("--disable-gpu");
 			electronArgs.push("--no-sandbox");
 		}
 	}
-	electronArgs.push(`--user-data-dir=${userDataDir}`);
+	// Do not create Chromium state before the main entry validates and claims the root.
 	electronArgs.push(join(projectRoot, "dist", "main", "index.js"));
 
 	const electronProcess = spawn(electronPath, electronArgs, {
 		cwd: projectRoot,
 		env: {
 			...resolveDevProcessEnvironment(),
-			TENGEN_CONFIG_DIR: configDir,
-			TENGEN_DESKTOP_DEV_URL: rendererUrl,
-			TENGEN_PLUGIN_DEV: pluginIds,
+			PI_SQUARE_CONFIG_DIR: configDir,
+			PI_SQUARE_DESKTOP_DEV_URL: rendererUrl,
+			PI_SQUARE_PLUGIN_DEV: pluginIds,
 		},
 		stdio: "inherit",
 	});

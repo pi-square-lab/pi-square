@@ -1,5 +1,5 @@
-import type { ConversationDocumentStore } from "@tengen/runtime-core/conversation";
-import type { ConversationContinuationStore, ConversationRepository } from "@tengen/runtime-core/kernel";
+import type { ConversationDocumentStore } from "@pi-square/runtime-core/conversation";
+import type { ConversationContinuationStore, ConversationRepository } from "@pi-square/runtime-core/kernel";
 import { FileConversationRepository } from "./file-conversation-repository.js";
 import { InMemoryConversationRepository } from "./in-memory-conversation-repository.js";
 

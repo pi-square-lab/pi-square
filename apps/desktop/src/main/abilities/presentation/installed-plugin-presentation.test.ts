@@ -18,7 +18,7 @@ function plugin(rootPath: string, overrides: Partial<InstalledPlugin> = {}): Ins
 		version: "1.2.3",
 		activeVersion: "1.2.3",
 		pluginApiVersion: "^2.0.0",
-		entryUrl: "tengen-plugin://feishu/versions/1.2.3/mf-manifest.json",
+		entryUrl: "pi-square-plugin://feishu/versions/1.2.3/mf-manifest.json",
 		moduleFederation: { remoteName: "feishu", expose: "./plugin" },
 		styleUrls: [],
 		permissions: [],
@@ -41,7 +41,7 @@ function plugin(rootPath: string, overrides: Partial<InstalledPlugin> = {}): Ins
 }
 
 async function createPluginPackage(icon?: string): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-plugin-presentation-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-plugin-presentation-test-"));
 	temporaryRoots.push(root);
 	if (icon) {
 		await mkdir(join(root, "assets"));
@@ -65,7 +65,7 @@ describe("installed plugin presentation", () => {
 		const presentation = loadInstalledPluginPackagePresentation(installed);
 
 		expect(resolveInstalledPluginPresentationIcon(installed, presentation)).toBe(
-			"tengen-plugin://feishu/versions/1.2.3/assets/icon.png?v=1.2.3",
+			"pi-square-plugin://feishu/versions/1.2.3/assets/icon.png?v=1.2.3",
 		);
 	});
 

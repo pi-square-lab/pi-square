@@ -2,7 +2,7 @@ import type {
 	PluginNetworkApi,
 	PluginNetworkRequest,
 	PluginNetworkResponse,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type { ContentSettingsReader } from "../src/settings/content-settings";
 import type { ContentProviderGenerationContext } from "../src/generation/types";
 

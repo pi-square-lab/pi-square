@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 
 const defaultIconPath = join(import.meta.dirname, "..", "build", "icon.ico");
-const expectedProductName = "Tengen";
+const expectedProductName = "pi-square";
 
 function iconBytes(item) {
 	return Buffer.from(item.isIcon() ? item.generate() : item.bin);
@@ -32,13 +32,13 @@ export async function verifyWindowsExecutableBranding(executablePath, iconPath =
 		actualIcons.length !== expectedIcons.length ||
 		actualIcons.some((icon, index) => !icon.equals(expectedIcons[index]))
 	) {
-		throw new Error(`[windows-executable-branding] ${executablePath} does not use the Tengen icon`);
+		throw new Error(`[windows-executable-branding] ${executablePath} does not use the pi-square icon`);
 	}
 }
 
 // The launcher and the versioned application are both visible to users: shortcuts use
 // the former, the taskbar and Task Manager use the latter.
 export async function verifyWindowsLayoutBranding(layoutRoot, version) {
-	await verifyWindowsExecutableBranding(join(layoutRoot, "Tengen.exe"));
-	await verifyWindowsExecutableBranding(join(layoutRoot, "versions", version, "Tengen.exe"));
+	await verifyWindowsExecutableBranding(join(layoutRoot, "pi-square.exe"));
+	await verifyWindowsExecutableBranding(join(layoutRoot, "versions", version, "pi-square.exe"));
 }

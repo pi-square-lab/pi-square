@@ -1,6 +1,6 @@
-import { getModelReasoningPreset } from "@tengen/ai";
-import type { SessionConfig, SessionExecutionMode } from "@tengen/runtime-core";
-import type { SubagentTypeDefinition } from "@tengen/runtime-subagents";
+import { getModelReasoningPreset } from "@pi-square/ai";
+import type { SessionConfig, SessionExecutionMode } from "@pi-square/runtime-core";
+import type { SubagentTypeDefinition } from "@pi-square/runtime-subagents";
 import { SUBAGENT_RULES } from "../../runtime-contracts/subagent-builtin-instructions.js";
 import type {
 	SubagentCatalog,

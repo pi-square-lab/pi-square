@@ -1,21 +1,22 @@
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import {
 	RUNTIME_HOST_LIFECYCLE_OBSERVATION,
 	type RuntimeHostLifecycleObservation,
 	type RuntimeObservationRecord,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodingAgentHostFromSessionFactory } from "../../src/host/coding-agent-host.js";
-import {
-	AuthStorage,
-	createCodingAgentHostWithServices,
-	createCodingAgentModelRuntime,
-	SettingsRuntime,
-} from "../../src/public-api/host-services.js";
-import type { CodingAgentHost, CodingAgentSession, CreateCodingAgentSessionResult } from "../../src/public-api/sdk.js";
+import { createCodingAgentSessionFromPublicOptions } from "../../src/host/sdk-session/session-host.js";
+import { AuthStorage, createCodingAgentModelRuntime, SettingsRuntime } from "../../src/public-api/host-services.js";
+import type {
+	CodingAgentHost,
+	CodingAgentSession,
+	CreateCodingAgentSessionOptions,
+	CreateCodingAgentSessionResult,
+} from "../../src/public-api/sdk/index.js";
 
 describe("Coding Agent Host", () => {
-	const hosts: CodingAgentHost[] = [];
+	const hosts: Pick<CodingAgentHost, "close">[] = [];
 
 	afterEach(async () => {
 		await Promise.allSettled(hosts.map((host) => host.close()));
@@ -24,7 +25,7 @@ describe("Coding Agent Host", () => {
 	it("waits for an admitted Session creation and then closes the created Session", async () => {
 		let finishCreation: ((result: CreateCodingAgentSessionResult) => void) | undefined;
 		const closeSession = vi.fn(async () => undefined);
-		const host = createCodingAgentHostFromSessionFactory({}, async () => {
+		const host = createCodingAgentHostFromSessionFactory<void>(async () => {
 			return new Promise<CreateCodingAgentSessionResult>((resolve) => {
 				finishCreation = resolve;
 			});
@@ -48,7 +49,7 @@ describe("Coding Agent Host", () => {
 			.mockRejectedValueOnce(new Error("close failed"))
 			.mockResolvedValueOnce(undefined);
 		let created = 0;
-		const host = createCodingAgentHostFromSessionFactory({}, async (_options, lifecycle) => {
+		const host = createCodingAgentHostFromSessionFactory<void>(async (_options, lifecycle) => {
 			created += 1;
 			const close = created === 1 ? firstClose : secondClose;
 			return {
@@ -78,18 +79,19 @@ describe("Coding Agent Host", () => {
 		const modelRuntime = createCodingAgentModelRuntime(authStorage);
 		const settingsManager = SettingsRuntime.inMemory();
 		settingsManager.setDefaultThinkingLevel("high");
-		const host = createCodingAgentHostWithServices({
-			authStorage,
-			modelRuntime,
-			settings: settingsManager,
-			sessionDefaults: {
-				model: MODEL,
-				activeTools: [],
-				enableMcp: false,
-				enableSubagents: false,
-				includeAgentSkills: false,
-			},
-		});
+		const host = createCodingAgentHostFromSessionFactory<CreateCodingAgentSessionOptions>((options, lifecycle) =>
+			createCodingAgentSessionFromPublicOptions(
+				{
+					model: MODEL,
+					activeTools: [],
+					enableMcp: false,
+					enableSubagents: false,
+					includeAgentSkills: false,
+					...options,
+				},
+				{ authStorage, modelRegistry: modelRuntime, settingsManager, onSessionClosed: lifecycle.onClosed },
+			),
+		);
 		hosts.push(host);
 
 		const first = await host.createSession({

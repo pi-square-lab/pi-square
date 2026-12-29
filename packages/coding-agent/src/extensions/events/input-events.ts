@@ -1,4 +1,4 @@
-import type { ImageContent } from "@tengen/ai";
+import type { ImageContent } from "@pi-square/ai";
 import type { BashOperations, BashResult } from "../infrastructure.js";
 
 /** Fired when user executes a bash command via ! or !! prefix */

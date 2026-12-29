@@ -1,4 +1,4 @@
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopRuntimeController } from "./runtime-controller.js";
 

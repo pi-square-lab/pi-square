@@ -1,4 +1,4 @@
-import type { TeamSessionDocument } from "@tengen/agent-team";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
 import type {
 	ConversationOwnershipCatalogPort,
 	ConversationOwnershipRecord,

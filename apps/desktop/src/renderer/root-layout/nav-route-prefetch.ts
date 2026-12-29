@@ -1,4 +1,4 @@
-import type { SidebarNavItem } from "@tengen-agent/theme-sdk/sidebar";
+import type { SidebarNavItem } from "@pi-square-lab/theme-sdk/sidebar";
 import {
 	loadAbilitiesPage,
 	loadAgentCenterPage,

@@ -1,11 +1,11 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { MessageAppendedEvent } from "@tengen/runtime-core/kernel";
+import type { MessageAppendedEvent } from "@pi-square/runtime-core/kernel";
 import {
 	FileConversationRepository,
 	FileConversationRuntimeSessionFileHistoryReader,
 	openIndexedHistory,
-} from "@tengen/runtime-node/conversation";
+} from "@pi-square/runtime-node/conversation";
 import { expect, it } from "vitest";
 import { openHistoryPages, planHistoryPages } from "./indexed-window";
 

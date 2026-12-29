@@ -10,7 +10,7 @@ import {
 	type CapabilityId,
 	type CapabilityInvokeOptions,
 	type CapabilityToken,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { type CapabilityConstraintEvaluator, namespaceConstraintEvaluator } from "./constraints.js";
 import type { CapabilityHub } from "./hub.js";
 

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // watcher reports changes to the directories the file tree has open.
@@ -96,12 +96,18 @@ func (w *watcher) scan() {
 }
 
 func fingerprint(path string) (string, error) {
+	if err := checkPath(path, true); err != nil {
+		return "", err
+	}
 	items, err := os.ReadDir(path)
 	if err != nil {
 		return "", err
 	}
 	lines := make([]string, 0, len(items))
 	for _, item := range items {
+		if foreignRoot.MatchString(item.Name()) {
+			continue
+		}
 		info, err := item.Info()
 		if err != nil {
 			continue

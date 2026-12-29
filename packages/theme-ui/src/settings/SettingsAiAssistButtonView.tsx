@@ -1,5 +1,5 @@
 import { forwardRef, type JSX } from "react";
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 
 export interface SettingsAiAssistButtonViewProps {
 	readonly label: string;

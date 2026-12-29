@@ -1,5 +1,5 @@
-import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@tengen/ecosystem-adapter/hooks";
-import type { RuntimeToolDefinition, ToolPolicy } from "@tengen/runtime-core/kernel";
+import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@pi-square/ecosystem-adapter/hooks";
+import type { RuntimeToolDefinition, ToolPolicy } from "@pi-square/runtime-core/kernel";
 import type { EcosystemHookAwareRuntimeTool } from "../../extensions/runtime/ecosystem-hook-tool-wrapper.js";
 import { DynamicContributionCatalog } from "../../interception/contribution-catalog.js";
 import {

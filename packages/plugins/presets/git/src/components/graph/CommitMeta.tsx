@@ -1,6 +1,6 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Markdown } from "@tengen-agent/theme-ui/plugin-ui";
-import { Button } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Markdown } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Button } from "@pi-square-lab/ui";
 import type { CommitNode } from "../../git/types";
 import { CopyIcon } from "../icons";
 

@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, type JSX, type ReactNode } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { CommandMenuRow } from "../overlays/CommandMenuRow";
 import type { CommandMenuItemView } from "../overlays/command-menu-types";
 import { SplashPanel } from "../overlays/SplashPanel";

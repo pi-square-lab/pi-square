@@ -28,7 +28,7 @@ function readManifest(relativePath: string): Manifest {
 
 // pnpm pack 负责把 workspace: 和 catalog: 转换为外部 npm 用户实际安装的版本。
 function packedManifest(relativePath: string): Manifest {
-	const destination = mkdtempSync(join(tmpdir(), "tengen-plugin-pack-"));
+	const destination = mkdtempSync(join(tmpdir(), "pi-square-plugin-pack-"));
 	try {
 		const filename = join(destination, "package.tgz");
 		execFileSync("pnpm", ["pack", "--out", filename], { cwd: join(repoRoot, relativePath) });

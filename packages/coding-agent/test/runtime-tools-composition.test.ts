@@ -1,5 +1,5 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { resolveNodeCommandToolName } from "@tengen/runtime-node/coding";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { resolveNodeCommandToolName } from "@pi-square/runtime-node/coding";
 import { describe, expect, it, vi } from "vitest";
 import { createCodingToolsRuntimeComposition } from "../src/composition/tool-surface/runtime-tools-composition.js";
 import { getShellConfig } from "../src/host/command-execution/shell-runtime.js";

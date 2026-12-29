@@ -1,5 +1,5 @@
 import { access, readFile, stat } from "node:fs/promises";
-import type { ImageContent } from "@tengen/ai";
+import type { ImageContent } from "@pi-square/ai";
 import {
 	detectSupportedImageMimeTypeFromFile,
 	formatDimensionNote,
@@ -7,7 +7,7 @@ import {
 	isImageResizeFailure,
 	resizeImageBuffer,
 	resolveExistingPath,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import chalk from "chalk";
 
 export interface ProcessedCliFiles {

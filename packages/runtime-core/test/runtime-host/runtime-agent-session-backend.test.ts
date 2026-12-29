@@ -1,4 +1,4 @@
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import { type RuntimeAgentDefinition, RuntimeAgentRuntime } from "../../src/agents/index.js";
 import type { RuntimeSessionAgentSelection } from "../../src/contracts.js";

@@ -1,5 +1,5 @@
-import type { RuntimeHostSessionBackend, RuntimeObservationRecord } from "@tengen/runtime-core";
-import { RUNTIME_HOST_LIFECYCLE_OBSERVATION, RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHostSessionBackend, RuntimeObservationRecord } from "@pi-square/runtime-core";
+import { RUNTIME_HOST_LIFECYCLE_OBSERVATION, RuntimeHost } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 
 describe("RuntimeHost Agent runtime ownership", () => {

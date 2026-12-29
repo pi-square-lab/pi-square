@@ -14,11 +14,11 @@ export function useRunningSessionsSync(): void {
 	const setRunningSessionPaths = useSetAtom(runningSessionPathsAtom);
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.session.listRunning().then((paths) => {
+		void window.piSquare.session.listRunning().then((paths) => {
 			if (cancelled) return;
 			setRunningSessionPaths(new Set(paths));
 		});
-		const unsubscribe = window.tengen.session.onRunningChanged(({ sessionPath, running }) => {
+		const unsubscribe = window.piSquare.session.onRunningChanged(({ sessionPath, running }) => {
 			setRunningSessionPaths((prev: Set<string>) => {
 				const had = prev.has(sessionPath);
 				if (running && had) return prev;

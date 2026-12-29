@@ -16,8 +16,8 @@ import type {
 	UpdateAgentProfileInput,
 	UpdateTeamInput,
 	UpdateTeamSessionModelSettingsInput,
-} from "@tengen/agent-team";
-import type { SessionExecutionMode } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
 import type { TeamMemberModelPreference, TeamMemberModelSelection } from "../../shared/agent-team-member-model.js";
 import type { DesktopTeamSidebarConversation } from "../../shared/sidebar-conversation.js";
 import type { DesktopTeamSessionSnapshot, DesktopTeamSessionStreamEvent } from "./team-conversation-display.js";

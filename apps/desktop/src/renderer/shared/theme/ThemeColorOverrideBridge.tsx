@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-import { useThemeAppearance } from "@tengen-agent/theme-sdk/appearance";
+import { useThemeAppearance } from "@pi-square-lab/theme-sdk/appearance";
 import { useThemeActions } from "../hooks/useTheme";
 import { applyStoredTheme, setThemeColorOverrides } from "./apply";
 

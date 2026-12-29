@@ -1,11 +1,11 @@
-import * as bundledTypebox from "@sinclair/typebox";
-import * as bundledAgentCore from "@tengen/agent-core";
-import * as bundledAi from "@tengen/ai";
+import * as bundledAgentCore from "@pi-square/agent-core";
+import * as bundledAi from "@pi-square/ai";
 import {
 	createNodeDynamicModuleLoader,
 	nodeFileUrlToPath,
 	resolveNodeModuleSpecifier,
-} from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/host";
+import * as bundledTypebox from "@sinclair/typebox";
 import * as piTypebox from "typebox";
 import * as piCompile from "typebox/compile";
 import * as piValue from "typebox/value";
@@ -16,10 +16,10 @@ import { isCliBundle } from "../node-config.js";
 
 const NATIVE_VIRTUAL_MODULES: Readonly<Record<string, unknown>> = {
 	"@sinclair/typebox": bundledTypebox,
-	"@tengen/agent-core": bundledAgentCore,
-	"@tengen/ai": bundledAi,
-	"@tengen/coding-agent": bundledCodingAgent,
-	"@tengen/coding-agent/extensions": bundledCodingAgent,
+	"@pi-square/agent-core": bundledAgentCore,
+	"@pi-square/ai": bundledAi,
+	"@pi-square/coding-agent": bundledCodingAgent,
+	"@pi-square/coding-agent/extensions": bundledCodingAgent,
 };
 
 const piCodingAgentFacade = Object.freeze({
@@ -79,9 +79,9 @@ function resolveAliases(): Readonly<Record<string, string>> {
 	const typeboxEntry = resolveNodeModuleSpecifier("@sinclair/typebox", import.meta.url);
 	const typeboxRoot = typeboxEntry.replace(/[\\/]build[\\/]cjs[\\/]index\.js$/, "");
 	aliases = {
-		"@tengen/coding-agent": packageIndex,
-		"@tengen/agent-core": resolveNodeModuleSpecifier("@tengen/agent-core", import.meta.url),
-		"@tengen/ai": resolveNodeModuleSpecifier("@tengen/ai", import.meta.url),
+		"@pi-square/coding-agent": packageIndex,
+		"@pi-square/agent-core": resolveNodeModuleSpecifier("@pi-square/agent-core", import.meta.url),
+		"@pi-square/ai": resolveNodeModuleSpecifier("@pi-square/ai", import.meta.url),
 		"@sinclair/typebox": typeboxRoot,
 	};
 	return aliases;

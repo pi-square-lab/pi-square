@@ -9,7 +9,7 @@ const check = process.argv.includes("--check");
 
 const jsonContent = `${JSON.stringify(
 	{
-		generatedFrom: "@tengen-agent/capability-sdk Capability Tokens",
+		generatedFrom: "@pi-square-lab/capability-sdk Capability Tokens",
 		foundation: FOUNDATION_CAPABILITY_CATALOG,
 		domain: DOMAIN_CAPABILITY_CATALOG,
 	},

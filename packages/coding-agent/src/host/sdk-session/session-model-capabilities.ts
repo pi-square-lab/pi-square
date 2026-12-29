@@ -1,6 +1,6 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import { type Api, getModelReasoningPreset, type Model, modelsAreEqual } from "@tengen/ai";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import { type Api, getModelReasoningPreset, type Model, modelsAreEqual } from "@pi-square/ai";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import type { CodingAgentModelCycleResult, CodingAgentScopedModel } from "../../public-api/sdk/sdk-session-contract.js";
 import type { CodingAgentSdkSessionCapabilitySettings } from "./session-capability-options.js";
 

@@ -1,4 +1,4 @@
-import type { TextBlockViewProps } from "@tengen-agent/theme-ui/chat";
+import type { TextBlockViewProps } from "@pi-square-lab/theme-ui/chat";
 
 export type RendererMarkdownModel = Pick<
 	TextBlockViewProps,

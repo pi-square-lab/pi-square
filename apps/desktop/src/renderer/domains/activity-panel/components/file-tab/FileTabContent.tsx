@@ -1,6 +1,6 @@
 import { FilesPanel } from "@domains/file-explorer/components/FilesPanel";
 import { FilePreviewView } from "@domains/file-preview/components/FilePreviewView";
-import { FileTabContentView } from "@tengen-agent/theme-ui/activity/FileTabContentView";
+import { FileTabContentView } from "@pi-square-lab/theme-ui/activity/FileTabContentView";
 import { useFileTabContentModel } from "../../hooks/useFileTabContentModel";
 
 interface FileTabContentProps {

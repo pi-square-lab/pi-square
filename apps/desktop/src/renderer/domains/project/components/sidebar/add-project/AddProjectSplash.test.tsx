@@ -17,7 +17,7 @@ const cancelClone = vi.fn(async () => undefined);
 beforeEach(() => {
 	clone.mockReset();
 	cancelClone.mockClear();
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		project: {
 			list: vi.fn(async () => ({ workspacePath: "/work", projects: [], archivedProjects: [] })),
 			clone,
@@ -185,8 +185,8 @@ describe("AddProjectSplash", () => {
 		const choose = view.getByText("gitCloneDialog.choose");
 		fireEvent.click(choose);
 		await waitFor(() => expect(view.getByText("/picked")).toBeTruthy());
-		const selectFolder = (window as unknown as { tengen: { dialog: { selectFolder: ReturnType<typeof vi.fn> } } })
-			.tengen.dialog.selectFolder;
+		const selectFolder = (window as unknown as { piSquare: { dialog: { selectFolder: ReturnType<typeof vi.fn> } } })
+			.piSquare.dialog.selectFolder;
 		// 若回车又打开了选目录，存放目录会变成 /elsewhere。
 		selectFolder.mockResolvedValue("/elsewhere");
 

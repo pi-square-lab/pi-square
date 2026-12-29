@@ -1,2 +1,2 @@
-export type { MacKeyId, MacKeyboardPreviewProps } from "@tengen-agent/theme-ui/shared";
-export { MacKeyboardPreview } from "@tengen-agent/theme-ui/shared";
+export type { MacKeyId, MacKeyboardPreviewProps } from "@pi-square-lab/theme-ui/shared";
+export { MacKeyboardPreview } from "@pi-square-lab/theme-ui/shared";

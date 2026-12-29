@@ -1,4 +1,4 @@
-import { ActionRpcError, type DebugRpcRuntime } from "@tengen/action-rpc";
+import { ActionRpcError, type DebugRpcRuntime } from "@pi-square/action-rpc";
 import { getAppLogger } from "../logger.js";
 import type { AppDebugRuntime } from "./runtime.js";
 import { DebugError, type JsonValue } from "./types.js";

@@ -1,24 +1,24 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TENGEN_HOME_ENV } from "@tengen/action-rpc";
-import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+import { PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
+import type { RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/** Store paths are resolved at module load, so each case resets modules under its own TENGEN_HOME. */
+/** Store paths are resolved at module load, so each case resets modules under its own PI_SQUARE_HOME. */
 let home = "";
 let previousHome: string | undefined;
 
 beforeEach(async () => {
-	previousHome = process.env[TENGEN_HOME_ENV];
-	home = await mkdtemp(join(tmpdir(), "tengen-usage-report-"));
-	process.env[TENGEN_HOME_ENV] = home;
+	previousHome = process.env[PI_SQUARE_HOME_ENV];
+	home = await mkdtemp(join(tmpdir(), "pi-square-usage-report-"));
+	process.env[PI_SQUARE_HOME_ENV] = home;
 	vi.resetModules();
 });
 
 afterEach(async () => {
-	if (previousHome === undefined) delete process.env[TENGEN_HOME_ENV];
-	else process.env[TENGEN_HOME_ENV] = previousHome;
+	if (previousHome === undefined) delete process.env[PI_SQUARE_HOME_ENV];
+	else process.env[PI_SQUARE_HOME_ENV] = previousHome;
 	await rm(home, { recursive: true, force: true });
 });
 

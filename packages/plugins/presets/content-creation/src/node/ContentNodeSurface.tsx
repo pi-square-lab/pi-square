@@ -1,5 +1,5 @@
-import { type PluginMediaErrorCode, useTranslation } from "@tengen-agent/plugin-sdk";
-import { Spin } from "@tengen-agent/ui";
+import { type PluginMediaErrorCode, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Spin } from "@pi-square-lab/ui";
 import { memo } from "react";
 import type {
 	ContentAsset,

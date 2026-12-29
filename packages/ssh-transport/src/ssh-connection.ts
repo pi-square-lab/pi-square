@@ -4,7 +4,7 @@ import { posix } from "node:path";
 import { parseRemoteDirectoryListing, type RemoteDirectoryEntry } from "./directory-listing.js";
 import { SshOperationAbortedError, SshRemoteCommandError, SshTransportError } from "./errors.js";
 import { type SshHelperClient, SshHelperClosedError, SshHelperError } from "./helper-client.js";
-import { type ConnectSshHelperOptions, connectSshHelper } from "./helper-deployment.js";
+import { type ConnectSshHelperOptions, connectSshHelper, runHelperDeployment } from "./helper-deployment.js";
 import {
 	isSshTransportFailureExitCode,
 	type SshProcessChannel,
@@ -260,7 +260,7 @@ export class SshConnection {
 		// 给的 timeout 是按「这条命令该跑多久」定的——几十秒——会在用户还在输密码时
 		// 把 ssh 杀掉。探测结果有缓存，之后的调用不会多一次往返。
 		await this.probePlatform(options.signal);
-		const processToken = `tengen-exec-${randomBytes(8).toString("hex")}`;
+		const processToken = `pi-square-exec-${randomBytes(8).toString("hex")}`;
 		// 取消与超时都收到这里统一处理，因为两者要做同一件事：**立刻**去远端把进程组杀掉。
 		// 没有 pty，掐掉本地 ssh 并不会让远端进程结束；而等本地 ssh 自己退出再去杀也不行——
 		// 远端进程还攥着通道的 stdout，本地 ssh 可能就一直等在那里。
@@ -544,7 +544,7 @@ export class SshConnection {
 			this.assertNotAborted(signal);
 			const command = buildWriteFileCommand(
 				remotePath,
-				`.tengen-tmp-${randomBytes(8).toString("hex")}`,
+				`.pi-square-tmp-${randomBytes(8).toString("hex")}`,
 				expectedRevision,
 				content.byteLength,
 			);
@@ -690,6 +690,17 @@ export class SshConnection {
 		const result = await this.run(buildRealPathCommand(remotePath), { signal });
 		const resolved = decode(result.stdout).trim();
 		return result.exitCode === 0 && resolved.startsWith("/") ? resolved : remotePath;
+	}
+
+	/** 部署走非登录通道，与用户命令、在役 helper 分离。 */
+	async [runHelperDeployment](command: string, stdin?: Uint8Array): Promise<string> {
+		const chunks: Uint8Array[] = [];
+		const result = await this.runChecked(command, {
+			stdin,
+			timeoutMs: FIRST_COMMAND_TIMEOUT_MS,
+			onStdout: (chunk) => chunks.push(chunk),
+		});
+		return decode(chunks.length ? Buffer.concat(chunks) : result.stdout);
 	}
 
 	/**

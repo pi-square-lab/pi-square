@@ -3,15 +3,15 @@ import type {
 	RuntimeResourceContext,
 	RuntimeSessionExecutionController,
 	SessionExecutionMode,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type {
 	AgentFeatureDefinition,
 	AgentSession,
 	CapabilityBinding,
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
-} from "@tengen/runtime-core/kernel";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/kernel";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 import {
 	type BackgroundCommandService,
 	CODING_TOOL_AVAILABILITY_ERROR_CODES,
@@ -22,7 +22,7 @@ import {
 	GenerationalCodingToolCatalog,
 	guardCodingToolRegistration,
 	InMemoryCodingToolRegistry,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import type { CodingAgentSessionExecutionEnvironment } from "../../composition/contracts/session-execution-environment.js";
 import {
 	createTaskOutputToolRegistration,
@@ -210,7 +210,7 @@ export class CodingAgentSessionExecutionRuntime {
 
 	/**
 	 * 组合层的只读工具（ls/glob/grep/find/tree）不归本运行时注册，但沙箱模式下必须与 read
-	 * 同一守卫，否则可绕过拒绝列表（tengen-agent/tengen#112）。平台没有 sandbox 后端时
+	 * 同一守卫，否则可绕过拒绝列表（pi-square-lab/pi-square#112）。平台没有 sandbox 后端时
 	 * read 本身也不可用，这里同样拒绝。
 	 */
 	async executeReadOnlyTool<TInput extends object>(

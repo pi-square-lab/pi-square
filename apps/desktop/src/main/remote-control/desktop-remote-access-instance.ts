@@ -15,7 +15,7 @@ import { mainT } from "../i18n/index.js";
 import { forgetMessageAnnotations } from "../message-annotations/host.js";
 import { notify } from "../notifications/index.js";
 import { getDesktopProjectService } from "../projects/project-service-instance.js";
-import { getSharedRuntime } from "../runtime.js";
+import { getSharedRuntime, resolveSharedManagedSession } from "../runtime.js";
 import { notifyAutomationSessionsDeleted } from "../scheduler/session-deletion.js";
 import { getDesktopSkillService } from "../skills/skill-service.js";
 import { desktopDeviceId, desktopDisplayName, desktopHardware, formatOsLabel } from "./desktop-host-info.js";
@@ -97,6 +97,7 @@ export function getDesktopRemoteAccessManager(
 					path,
 				}),
 				sessionCommands: createDesktopSessionCommands({
+					resolveManagedSession: resolveSharedManagedSession,
 					runtime: getSharedRuntime(),
 					onSessionsDeleted: notifyAutomationSessionsDeleted,
 					forgetAnnotations: forgetMessageAnnotations,

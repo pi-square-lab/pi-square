@@ -13,7 +13,7 @@ export function UiZoomHud(): JSX.Element {
 
 	useEffect(() => {
 		let timer: ReturnType<typeof setTimeout> | undefined;
-		const off = window.tengen.uiZoom.onShortcutZoom((value) => {
+		const off = window.piSquare.uiZoom.onShortcutZoom((value) => {
 			setFactor(value);
 			setVisible(true);
 			clearTimeout(timer);

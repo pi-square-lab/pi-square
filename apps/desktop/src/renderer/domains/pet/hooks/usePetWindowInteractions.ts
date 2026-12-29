@@ -40,7 +40,7 @@ export function usePetWindowInteractions({
 		clickReady.current = false;
 		firstClickValid.current = false;
 		if (actionId) {
-			void window.tengenPet?.resizeVideoByWheel(actionId, event.deltaY);
+			void window.piSquarePet?.resizeVideoByWheel(actionId, event.deltaY);
 		}
 	};
 
@@ -51,7 +51,7 @@ export function usePetWindowInteractions({
 		const isDouble = event.detail === 2 && firstClickValid.current;
 		firstClickValid.current = event.detail === 1;
 		if (!firstClickValid.current && !isDouble) return;
-		void window.tengenPet?.reportClick(isDouble ? "double-click" : "single-click").catch((error) => {
+		void window.piSquarePet?.reportClick(isDouble ? "double-click" : "single-click").catch((error) => {
 			console.error("Failed to report desktop pet click", error);
 		});
 	};
@@ -66,7 +66,7 @@ export function usePetWindowInteractions({
 		event.preventDefault();
 		const { currentTarget: target, pointerId, screenX, screenY } = event;
 		target.setPointerCapture(pointerId);
-		const bridge = window.tengenPet;
+		const bridge = window.piSquarePet;
 		void bridge?.setMousePassthrough(false);
 		// 按下即记录原点，越过阈值才移动，避免丢失拖动的第一段位移。
 		// 主进程只有一份移动会话，快速连击时不能让上一次 end 清掉下一次 begin。
@@ -130,10 +130,10 @@ export function usePetWindowInteractions({
 		handleClick,
 		handlePointerDown,
 		handlePointerLeave: () => {
-			if (!activePress.current) void window.tengenPet?.setMousePassthrough(true);
+			if (!activePress.current) void window.piSquarePet?.setMousePassthrough(true);
 		},
 		handlePointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
-			void window.tengenPet?.setMousePassthrough(
+			void window.piSquarePet?.setMousePassthrough(
 				!activePress.current && !isPointOverVideo(event.clientX, event.clientY),
 			);
 		},

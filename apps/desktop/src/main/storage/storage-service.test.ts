@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import fs, { existsSync } from "node:fs";
+import fsp, { mkdir, mkdtemp, readFile, realpath, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StorageCandidate } from "../../shared/storage.js";
 import type { ProcessUsage } from "./process-usage.js";
 import { scanStorage } from "./storage-scanner.js";
@@ -28,21 +29,21 @@ async function write(path: string, size = 10, ageDays = 60): Promise<void> {
 	await utimes(target, at, at);
 }
 
-async function writeSession(name: string, cwd: string, ageDays: number): Promise<string> {
-	const path = `conversation/.tengen/sessions/${name}.jsonl`;
-	await write(path, 1, ageDays);
-	await writeFile(join(home, path), cwd);
-	const at = new Date(NOW - ageDays * DAY);
-	await utimes(join(home, path), at, at);
-	return join(home, path);
+const sessions = new Map<string, { cwd: string; sessionPath: string; updatedAt: number }>();
+function sessionFile(name: string) {
+	return join(home, "agent", "sessions", `${name}.pi`, "session.sqlite");
+}
+function trackSession(name: string, cwd: string, ageDays: number) {
+	const sessionPath = sessionFile(name);
+	sessions.set(sessionPath, { cwd, sessionPath, updatedAt: NOW - ageDays * DAY });
 }
 
-function createService(protectedRoots: string[] = [], afterTrash?: () => void): StorageService {
+function createService(protectedRoots: string[] = [], afterTrash?: () => void, root = home): StorageService {
 	return new StorageService({
-		home,
-		appDataDir: join(home, "electron-user-data"),
-		conversationSessionDir: join(home, "conversation/.tengen/sessions"),
-		readSessionCwd: (path) => readFile(path, "utf8").catch(() => undefined),
+		home: root,
+		appDataDir: join(root, "electron-user-data"),
+		listManagedSessions: async () => [...sessions.values()],
+		activeManagedCwd: (path) => sessions.get(path)?.cwd,
 		runningSessionPaths: () => running,
 		protectedSessionRoots: () => protectedRoots,
 		readProcessUsage: async () => processes,
@@ -61,8 +62,10 @@ function createService(protectedRoots: string[] = [], afterTrash?: () => void): 
 }
 
 beforeEach(async () => {
-	home = await realpath(await mkdtemp(join(tmpdir(), "tengen-storage-")));
-	outside = await realpath(await mkdtemp(join(tmpdir(), "tengen-outside-")));
+	home = await realpath(await mkdtemp(join(import.meta.dirname, ".storage-root-")));
+	outside = await realpath(await mkdtemp(join(import.meta.dirname, ".storage-outside-")));
+	getPiSquareHomePath({ env: { PI_SQUARE_HOME: home } });
+	sessions.clear();
 	running = [];
 	processes = { commands: ["/usr/bin/other"], cwds: ["/"] };
 	trashed = [];
@@ -73,12 +76,12 @@ beforeEach(async () => {
 	await write("conversation/idle/package-lock.json");
 	await write("conversation/idle/report.md");
 	await write("conversation/idle/node_modules/a/index.js", 3 * MB, 0);
-	await writeSession("idle", join(home, "conversation/idle"), 60);
+	trackSession("idle", join(home, "conversation/idle"), 60);
 
 	await write("conversation/recent/package.json");
 	await write("conversation/recent/package-lock.json");
 	await write("conversation/recent/node_modules/a/index.js", 2 * MB);
-	await writeSession("recent", join(home, "conversation/recent"), 1);
+	trackSession("recent", join(home, "conversation/recent"), 1);
 
 	await write("workspace/app/package.json");
 	await write("workspace/app/dist/bundle.js", 2 * MB);
@@ -94,10 +97,10 @@ beforeEach(async () => {
 	await writeFile(join(home, "runtimes/.npm-cache/_npx/abc/package.json"), '{"dependencies":{"@acme/mcp":"1"}}');
 	await write("runtimes/.npm-global/bin/agent-browser", 2 * MB);
 	await write("electron-user-data/Cache/data", MB);
-	await write("plugin-data/tengen-ui-design/design-engine/0.4.0/package.json");
-	await write("plugin-data/tengen-ui-design/design-engine/0.4.0/package-lock.json");
-	await write("plugin-data/tengen-ui-design/design-engine/0.4.0/node_modules/vite/index.js", 2 * MB);
-	await write("plugin-data/tengen-ui-design/.storage/objects/a.bin", 2 * MB);
+	await write("plugin-data/pi-square-ui-design/design-engine/0.4.0/package.json");
+	await write("plugin-data/pi-square-ui-design/design-engine/0.4.0/package-lock.json");
+	await write("plugin-data/pi-square-ui-design/design-engine/0.4.0/node_modules/vite/index.js", 2 * MB);
+	await write("plugin-data/pi-square-ui-design/.storage/objects/a.bin", 2 * MB);
 	await write("knowledges/raws/book.pdf", 2 * MB);
 	await write("agent/auth.json");
 });
@@ -111,6 +114,43 @@ const byPath = (candidates: readonly StorageCandidate[], path: string) =>
 	candidates.find((candidate) => candidate.path === path);
 
 describe("存储扫描", () => {
+	it("不扫描旧用户目录、旧会话或通向外部存储的缓存链接，不能随父项目删除", async () => {
+		const legacy = join(home, "workspace/app/.tengen2");
+		await write("workspace/app/.tengen2/sessions/private.jsonl");
+		await write("conversation/.tengen/sessions/old.jsonl");
+		await write(".storage-cleanup/old-cache/artifact");
+		await write("desktop-app/last-migration-report.json");
+		await writeFile(join(outside, "data"), "foreign");
+		await symlink(outside, join(home, "runtimes/.pip-cache"), "junction");
+		const scans = [
+			vi.spyOn(fs, "readdirSync"),
+			vi.spyOn(fs, "lstatSync"),
+			vi.spyOn(fsp, "readdir"),
+			vi.spyOn(fsp, "readFile"),
+			vi.spyOn(fsp, "stat"),
+		];
+		syncBuiltinESMExports();
+		try {
+			expect(() => createService([], undefined, legacy)).toThrow(/storage path/);
+			const service = createService();
+			const result = await service.scan();
+			expect(byPath(result.candidates, "runtimes/.pip-cache")).toBeUndefined();
+			expect(await service.trashOwner("workspace/app")).toBe("not-allowed");
+			expect(trashed).toEqual([]);
+			const paths = scans.flatMap((spy) => spy.mock.calls.map(([path]) => String(path)));
+			for (const protectedPath of [
+				legacy,
+				join(home, "conversation/.tengen"),
+				join(home, ".storage-cleanup"),
+				join(home, "desktop-app/last-migration-report.json"),
+			]) {
+				expect(paths.filter((path) => path.startsWith(protectedPath))).toEqual([]);
+			}
+		} finally {
+			vi.restoreAllMocks();
+			syncBuiltinESMExports();
+		}
+	});
 	it("只把可清理的目录列为条目，用户数据、登录态、插件数据和运行时都不出现", async () => {
 		const scan = await createService().scan();
 		expect(scan.candidates.map((candidate) => [candidate.path, candidate.tier, candidate.disposal]).sort()).toEqual([
@@ -167,6 +207,84 @@ describe("存储扫描", () => {
 });
 
 describe("受管目录占用", () => {
+	it("扫描后父目录变成链接，不能再探测其子项或删除链接目标", async () => {
+		const service = createService();
+		const target = "runtimes/.npm-cache/_cacache";
+		const candidate = byPath((await service.scan()).candidates, target)!;
+		await fsp.rename(join(home, "runtimes"), join(outside, "original"));
+		await symlink(join(outside, "original"), join(home, "runtimes"), "junction");
+		const probe = vi.spyOn(fsp, "lstat");
+		syncBuiltinESMExports();
+		try {
+			expect((await service.clean([candidate.id], "settings")).items[0]).toMatchObject({
+				ok: false,
+				reason: "changed",
+			});
+			expect(probe.mock.calls.map(([path]) => path)).not.toContain(join(home, target));
+		} finally {
+			vi.restoreAllMocks();
+			syncBuiltinESMExports();
+		}
+	});
+
+	it("Electron 默认会话会一起清理两类缓存，任一缓存混入其他产品存储时不能清空另一类", async () => {
+		const service = createService();
+		const target = "electron-user-data/Cache";
+		const candidate = byPath((await service.scan()).candidates, target)!;
+		await write("electron-user-data/Code Cache/.tengen2/private");
+		expect((await service.clean([candidate.id], "settings")).items[0]).toMatchObject({
+			ok: false,
+			reason: "changed",
+		});
+		expect(appCacheClears).toBe(0);
+	});
+
+	it("受管会话已不可核实，不能按旧时间戳清理，即使本地文件仍显示闲置", async () => {
+		const service = createService();
+		const path = "conversation/idle/node_modules";
+		const candidate = byPath((await service.scan()).candidates, path)!;
+		expect(candidate.tier).toBe("manual");
+		sessions.clear();
+		expect((await service.clean([candidate.id], "settings")).items[0]).toMatchObject({
+			ok: false,
+			reason: "changed",
+		});
+		expect(byPath((await service.scan()).candidates, path)?.tier).toBe("review");
+		expect(existsSync(join(home, path))).toBe(true);
+	});
+
+	it("扫描后同名根重新登记不能复用旧候选或清理新根", async () => {
+		const service = createService();
+		const { candidates } = await service.scan();
+		await fsp.rename(home, join(outside, "original"));
+		getPiSquareHomePath({ env: { PI_SQUARE_HOME: home } });
+		await write("runtimes/.npm-cache/_cacache/blob", 4 * MB);
+		await expect(
+			service.clean(
+				candidates.map((item) => item.id),
+				"settings",
+			),
+		).rejects.toThrow("Changed");
+		await expect(service.trashOwner("workspace/app")).rejects.toThrow("Changed");
+		await expect(service.scan()).rejects.toThrow("Changed");
+		expect(existsSync(join(home, "runtimes/.npm-cache/_cacache/blob"))).toBe(true);
+	});
+
+	it("扫描不能顺带回收原产品的暂存，已选缓存出现旧根后也不能清理", async () => {
+		const service = createService();
+		const cached = "runtimes/.npm-cache/_cacache";
+		const old = ".storage-cleanup/.tengen/private.jsonl";
+		await write(old);
+		const candidate = byPath((await service.scan()).candidates, cached)!;
+		expect(existsSync(join(home, old))).toBe(true);
+		await write(`${cached}/.tengen2/keep`);
+		expect((await service.clean([candidate.id], "settings")).items[0]).toMatchObject({
+			ok: false,
+			reason: "changed",
+		});
+		expect(byPath((await service.scan()).candidates, cached)).toBeUndefined();
+		expect(existsSync(join(home, cached, ".tengen2/keep"))).toBe(true);
+	});
 	it("扫描后存在无法确认工作区的运行会话，不能删除项目或其产物，缓存仍按原策略", async () => {
 		const service = createService();
 		const target = "workspace/app/dist";
@@ -217,6 +335,11 @@ describe("删除整个项目", () => {
 
 	it.each([
 		"nested/.tengen/sessions/task/session.sqlite",
+		".tengen/sessions/native.conversation.jsonl",
+		".pi-square/sessions/.pi-square-root",
+		".pi-square-owner.json",
+		"store/.pi-square-root",
+		"unknown.conversation.jsonl",
 		`store/${"f".repeat(64)}.pi/session.sqlite`,
 		"nested/.TENGEN/sessions/.creating-id/marker",
 		`.tengen/batch/records/${"a".repeat(64)}.pi/session.sqlite`,
@@ -257,9 +380,7 @@ describe("删除整个项目", () => {
 		expect(result.items).toMatchObject([{ ok: true }, { ok: false, reason: "running-session" }]);
 		expect(existsSync(join(home, paths[1]))).toBe(true);
 	});
-	it("移到废纸篓并留下记录，之后的结果里不再出现", async () => {
-		await write("workspace/app/.tengen/sessions/native.conversation.jsonl");
-		await write("workspace/app/.tengen/sessions/agent-modes.json");
+	it("无会话的项目移到废纸篓并留下记录，之后的结果里不再出现", async () => {
 		const service = createService();
 		await service.scan();
 		expect(await service.trashOwner("workspace/app")).toBeNull();
@@ -278,7 +399,7 @@ describe("删除整个项目", () => {
 		expect(await service.trashOwner("im-gateway/conversation/chat")).toBe("not-allowed");
 		processes?.cwds.push(join(home, "workspace/app/out"));
 		expect(await service.trashOwner("workspace/app")).toBe("in-use");
-		running.push(join(home, "conversation/.tengen/sessions/idle.jsonl"));
+		running.push(sessionFile("idle"));
 		expect(await service.trashOwner("conversation/idle")).toBe("running-session");
 		await rm(join(home, "workspace/py"), { recursive: true });
 		await symlink(outside, join(home, "workspace/py"), "junction");
@@ -343,7 +464,7 @@ describe("清理", () => {
 		[
 			"扫描后会话开始运行",
 			"conversation/idle/node_modules",
-			() => running.push(join(home, "conversation/.tengen/sessions/idle.jsonl")),
+			() => running.push(sessionFile("idle")),
 			"running-session",
 		],
 		[
@@ -375,7 +496,7 @@ describe("清理", () => {
 		[
 			"有会话在运行时清界面缓存会掐断模型请求",
 			"electron-user-data/Cache",
-			() => running.push(join(home, "conversation/.tengen/sessions/recent.jsonl")),
+			() => running.push(sessionFile("recent")),
 			"running-session",
 		],
 	])("%s时不清理", async (_name, path, arrange, reason) => {
@@ -399,7 +520,7 @@ describe("清理", () => {
 		const { candidates } = await service.scan();
 		const id = (path: string) => byPath(candidates, path)?.id ?? "";
 
-		await writeSession("idle", join(home, "conversation/idle"), 0);
+		trackSession("idle", join(home, "conversation/idle"), 0);
 		expect((await service.clean([id("conversation/idle/node_modules")], "settings")).items[0]?.reason).toBe(
 			"changed",
 		);

@@ -2,7 +2,7 @@ import {
 	type BatchProject,
 	type BatchTaskCommandResult,
 	DOMAIN_BATCH_TASK_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
 export const pluginBatchTaskMethods = {

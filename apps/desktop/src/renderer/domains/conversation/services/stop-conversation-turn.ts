@@ -12,7 +12,7 @@ export async function stopConversationTurn(): Promise<void> {
 	const turnId = feed.runtimeId === runtimeId ? feed.activeTurnId : null;
 	if (!runtimeId || !turnId) {
 		abortPendingSessionSends();
-		if (runtimeId) await window.tengen.session.abort(runtimeId);
+		if (runtimeId) await window.piSquare.session.abort(runtimeId);
 		return;
 	}
 
@@ -25,10 +25,10 @@ export async function stopConversationTurn(): Promise<void> {
 	const stillPending = () => store.get(turnStopsAtom).get(runtimeId) === intent;
 	try {
 		if (force) {
-			await window.tengen.session.abort(runtimeId, turnId);
+			await window.piSquare.session.abort(runtimeId, turnId);
 			return;
 		}
-		const result = await window.tengen.session.requestStopAtCheckpoint(runtimeId, turnId);
+		const result = await window.piSquare.session.requestStopAtCheckpoint(runtimeId, turnId);
 		if (!stillPending()) return;
 		const accepted = result === "requested" || result === "already_requested";
 		store.set(setTurnStopAtom, runtimeId, accepted ? { turnId, phase: "waiting" } : undefined);

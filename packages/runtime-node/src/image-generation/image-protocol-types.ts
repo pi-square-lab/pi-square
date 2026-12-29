@@ -6,7 +6,7 @@ import type {
 	MediaImageInputFidelity,
 	MediaImageOutputFormat,
 	MediaImageQuality,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export const IMAGE_GENERATION_PROTOCOLS = ["openai-images", "google-gemini", "openai-responses"] as const;
 

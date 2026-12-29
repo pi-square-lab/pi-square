@@ -1,5 +1,5 @@
 import type { SessionInfo } from "@shared/store/atoms";
-import { SessionRowView } from "@tengen-agent/theme-ui/project";
+import { SessionRowView } from "@pi-square-lab/theme-ui/project";
 import { useSessionRowModel } from "../../../hooks/useSessionRowModel";
 
 interface SessionRowProps {

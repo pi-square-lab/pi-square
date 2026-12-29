@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, render, screen } from "@testing-library/react";
-import type { Usage } from "@tengen/ai";
+import type { Usage } from "@pi-square/ai";
 import { createConversationAgentMessage, createConversationUserMessage } from "@shared/conversation";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, Fragment, type ReactNode, useEffect } from "react";

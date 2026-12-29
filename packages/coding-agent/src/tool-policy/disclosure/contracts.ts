@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 
 /** `progressive` sends only the always-loaded tools in full; `full` sends every eligible tool. */
 export type ToolDisclosureMode = "progressive" | "full";

@@ -1,4 +1,4 @@
-import type { SshConnection } from "@tengen/ssh-transport";
+import type { SshConnection } from "@pi-square/ssh-transport";
 
 export type DesktopSshConnectionResolver = (hostId: string) => SshConnection;
 

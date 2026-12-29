@@ -1,6 +1,6 @@
-import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@tengen/runtime-core";
-import { selectConversationDocumentEntries } from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPermissionMode, CodingAgentPlanModeState, CodingAgentPlanStatus } from "./contracts.js";
 import { PLAN_MODE_SNAPSHOT_TYPE, parsePlanModeSnapshot } from "./plan-mode-snapshot.js";
 

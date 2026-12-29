@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import type { SidebarNavItemButton } from "./SidebarNavItemButton";
 import type { SidebarNavigationProps } from "./SidebarNavigation";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "sidebar.navItem"?: typeof SidebarNavItemButton;
 		readonly "sidebar.navigation"?: ComponentType<SidebarNavigationProps>;
@@ -19,7 +19,7 @@ export type {
 	SidebarNavItem,
 	SidebarProps,
 	SidebarRegionProps,
-} from "@tengen-agent/theme-sdk/sidebar";
+} from "@pi-square-lab/theme-sdk/sidebar";
 export type { AddProjectMenuTriggerViewProps } from "./AddProjectMenuTriggerView";
 export { AddProjectMenuTriggerView } from "./AddProjectMenuTriggerView";
 export type {

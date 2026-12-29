@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import { getAgentDir } from "@tengen/coding-agent/config";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 import {
 	defaultSubagentSettings,
 	parseSubagentSettings,
 	type SubagentSettings,
-} from "@tengen/coding-agent/session-extensions";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
-import { createVersionedJsonConfigStore } from "@tengen/toolkit/config-store";
+} from "@pi-square/coding-agent/session-extensions";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import { createVersionedJsonConfigStore } from "@pi-square/toolkit/config-store";
 
 const writes = new Map<string, Promise<void>>();
 

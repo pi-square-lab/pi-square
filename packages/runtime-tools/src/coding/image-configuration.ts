@@ -1,7 +1,7 @@
 import type {
 	RuntimeConfigurationDefinition,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 
 export const CODING_IMAGE_CONFIGURATION_ID = "coding.images";
 

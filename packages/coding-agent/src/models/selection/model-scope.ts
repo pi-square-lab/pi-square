@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import { modelsAreEqual } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import { modelsAreEqual } from "@pi-square/ai";
 import chalk from "chalk";
 import { minimatch } from "minimatch";
 import type { CodingAgentModelCatalogView } from "../model-contracts.js";

@@ -6,9 +6,9 @@ const dir = await vi.hoisted(async () => {
 	const { mkdtemp } = await import("node:fs/promises");
 	const { tmpdir } = await import("node:os");
 	const { join } = await import("node:path");
-	return mkdtemp(join(tmpdir(), "tengen-model-config-"));
+	return mkdtemp(join(tmpdir(), "pi-square-model-config-"));
 });
-vi.mock("@tengen/coding-agent/config", () => ({ getAgentDir: () => dir }));
+vi.mock("@pi-square/coding-agent/config", () => ({ getAgentDir: () => dir }));
 afterAll(() => rm(dir, { recursive: true, force: true }));
 
 it("isolates unreadable provider shapes without losing the original values on a sibling edit", async () => {

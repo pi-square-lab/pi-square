@@ -34,10 +34,10 @@ Desktop diagnostics()
 涉及的主要源码：
 
 - `apps/desktop/src/main/remote-control/desktop-conversation-remote-operations.ts`
-- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/tengen/android/domain/remote/link/DesktopLink.kt`
-- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/tengen/android/domain/work/DesktopMirror.kt`
-- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/tengen/android/domain/device/DesktopGateway.kt`
-- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/tengen/android/ui/connect/ConnectScreens.kt`
+- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/pi-square/android/domain/remote/link/DesktopLink.kt`
+- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/pi-square/android/domain/work/DesktopMirror.kt`
+- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/pi-square/android/domain/device/DesktopGateway.kt`
+- `apps/mobile/client-android/shared/src/commonMain/kotlin/org/pi-square/android/ui/connect/ConnectScreens.kt`
 
 `DesktopDevice.viewerUrl` 是 WebRTC viewer 地址，含配对凭据，只用于桌面预览，不能出现在系统信息卡片中。连接时长由 `onlineSinceEpochMs` 在界面按秒计算。
 
@@ -158,12 +158,12 @@ Set-Location apps/mobile/client-android
 
 ```powershell
 $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-$apk = "C:\develop\yiyun\tengen\tengen\apps\kotlin\androidApp\build\outputs\apk\debug\androidApp-debug.apk"
+$apk = "C:\develop\yiyun\pi-square\pi-square\apps\kotlin\androidApp\build\outputs\apk\debug\androidApp-debug.apk"
 
 & $adb devices
 & $adb install -r $apk
-& $adb shell am force-stop org.tengen.android
-& $adb shell monkey -p org.tengen.android -c android.intent.category.LAUNCHER 1
+& $adb shell am force-stop org.piSquare.android
+& $adb shell monkey -p org.piSquare.android -c android.intent.category.LAUNCHER 1
 ```
 
 `install -r` 保留 SharedPreferences 与配对记录。重启 APP 后桌面镜像会用保存的配对自动重连，短暂显示“正在连接”属正常；只有解除配对或电脑端撤销后才需要重新扫码。
@@ -173,12 +173,12 @@ $apk = "C:\develop\yiyun\tengen\tengen\apps\kotlin\androidApp\build\outputs\apk\
 使用临时目录，避免把真实桌面内容留在仓库：
 
 ```powershell
-$probeDir = Join-Path $env:TEMP "tengen-mobile-probe"
+$probeDir = Join-Path $env:TEMP "pi-square-mobile-probe"
 New-Item -ItemType Directory -Force $probeDir | Out-Null
 
 & $adb exec-out screencap -p > (Join-Path $probeDir "device-detail.png")
-& $adb shell uiautomator dump /sdcard/tengen-device-detail.xml
-& $adb pull /sdcard/tengen-device-detail.xml (Join-Path $probeDir "device-detail.xml")
+& $adb shell uiautomator dump /sdcard/pi-square-device-detail.xml
+& $adb pull /sdcard/pi-square-device-detail.xml (Join-Path $probeDir "device-detail.xml")
 ```
 
 只提取验收字段，不把完整 XML 输出到终端：
@@ -225,7 +225,7 @@ rg -n "osLabel|totalmem|cpus" apps/desktop/dist/main -g '*.js'
 
 ```powershell
 Get-CimInstance Win32_Process |
-  Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match 'tengen' } |
+  Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match 'pi-square' } |
   Select-Object ProcessId, ParentProcessId, CommandLine
 ```
 

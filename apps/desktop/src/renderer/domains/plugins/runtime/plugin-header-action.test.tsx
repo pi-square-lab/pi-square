@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { InstalledPlugin } from "@preload/api";
 import { pluginHeaderActionsAtom } from "@shared/store/plugin-atoms";
-import type { PluginPermission } from "@tengen-agent/plugin-sdk";
+import type { PluginPermission } from "@pi-square-lab/plugin-sdk";
 import { Provider, createStore } from "jotai";
 import { act, useContext } from "react";
 import { createRoot } from "react-dom/client";

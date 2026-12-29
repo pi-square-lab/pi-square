@@ -101,8 +101,8 @@ describe("AppActionRuntime logging", () => {
 
 describe("development approval policy", () => {
 	it("does not invoke the approval broker for a write action in dev", async () => {
-		vi.stubEnv("TENGEN_CONFIG_DIR", ".tengen-dev");
-		vi.stubEnv("TENGEN_DEV_AUTO_APPROVE_ACTIONS", "1");
+		vi.stubEnv("PI_SQUARE_CONFIG_DIR", ".pi-square-dev");
+		vi.stubEnv("PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS", "1");
 		const approvalRequester = { request: vi.fn(async () => ({ approved: false })) };
 		const run = vi.fn(async () => ({ status: "ok" as const }));
 		try {
@@ -128,13 +128,13 @@ describe("development approval policy", () => {
 		expect(
 			shouldBypassActionApproval(
 				{ source: "local-server" },
-				{ TENGEN_CONFIG_DIR: ".tengen-dev", TENGEN_DEV_AUTO_APPROVE_ACTIONS: "1" },
+				{ PI_SQUARE_CONFIG_DIR: ".pi-square-dev", PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: "1" },
 			),
 		).toBe(true);
 		expect(
 			shouldBypassActionApproval(
 				{ source: "local-server" },
-				{ TENGEN_CONFIG_DIR: ".tengen-dev", TENGEN_DEV_AUTO_APPROVE_ACTIONS: "0" },
+				{ PI_SQUARE_CONFIG_DIR: ".pi-square-dev", PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: "0" },
 			),
 		).toBe(false);
 	});
@@ -143,13 +143,13 @@ describe("development approval policy", () => {
 		expect(
 			shouldBypassActionApproval(
 				{ source: "local-server" },
-				{ TENGEN_CONFIG_DIR: ".tengen", TENGEN_DEV_AUTO_APPROVE_ACTIONS: "1" },
+				{ PI_SQUARE_CONFIG_DIR: ".pi-square", PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: "1" },
 			),
 		).toBe(false);
 		expect(
 			shouldBypassActionApproval(
 				{ source: "internal" },
-				{ TENGEN_CONFIG_DIR: ".tengen-dev", TENGEN_DEV_AUTO_APPROVE_ACTIONS: "1" },
+				{ PI_SQUARE_CONFIG_DIR: ".pi-square-dev", PI_SQUARE_DEV_AUTO_APPROVE_ACTIONS: "1" },
 			),
 		).toBe(false);
 	});

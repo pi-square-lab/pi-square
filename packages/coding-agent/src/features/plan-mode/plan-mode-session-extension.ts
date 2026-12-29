@@ -1,11 +1,11 @@
-import type { RuntimeDocumentParticipant } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeDocumentParticipant } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import {
 	defineSessionExtensionService,
 	optionalSessionExtensionFunction,
 	type SessionExtensionDefinition,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import type { ConversationScenario } from "../../profiles/index.js";
 import { CODING_AGENT_MODEL_TOOL_ORDER } from "../../tool-policy/model-tool-order.js";
 import {

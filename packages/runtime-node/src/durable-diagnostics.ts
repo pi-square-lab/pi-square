@@ -2,7 +2,7 @@ import { channel } from "node:diagnostics_channel";
 import type { DurableErrorCode, DurableRole } from "./durable-protocol/contract.js";
 import type { DurableChildRole } from "./durable-supervisor/types.js";
 
-const audit = channel("tengen.runtime-node.durable");
+const audit = channel("pi-square.runtime-node.durable");
 
 type Slot = { index: number; epoch: number };
 type Open = Slot & { mode: "create" | "resume" };

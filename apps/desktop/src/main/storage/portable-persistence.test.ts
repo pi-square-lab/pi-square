@@ -1,16 +1,15 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codingAgentSessionShardPath, portableCodingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
-import { afterEach, describe, expect, it } from "vitest";
+import { codingAgentSessionShardPath, portableCodingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { ConversationOwnershipCatalog } from "../conversations/conversation-ownership-catalog.js";
 import {
 	addConversationTag,
 	assignConversationTag,
 	listConversationTags,
 } from "../conversations/conversation-tags-store.js";
-import { readDesktopSessionHeader } from "../conversations/session-paths.js";
+
 import { listSessionPins, pinSession } from "../conversations/session-pins-store.js";
 import { loadImState, saveImState } from "../im-host/state-store.js";
 import { PluginRegistryStore } from "../plugins/plugin-registry-store.js";
@@ -33,35 +32,35 @@ function fileSpaceIo(filePath: string): SpaceStoreFileIo {
 	};
 }
 
-const tempDirs: string[] = [];
-const originalTengenHome = process.env.TENGEN_HOME;
-
-function createTempDir(): string {
-	const dir = mkdtempSync(join(tmpdir(), "tengen-portable-persistence-"));
-	tempDirs.push(dir);
-	return dir;
-}
-
-afterEach(() => {
-	if (originalTengenHome === undefined) delete process.env.TENGEN_HOME;
-	else process.env.TENGEN_HOME = originalTengenHome;
-	while (tempDirs.length > 0) {
-		const dir = tempDirs.pop();
-		if (dir) rmSync(dir, { recursive: true, force: true });
-	}
+// 多个存储在模块载入时计算默认路径；须在静态导入之前绑定空白合成根。
+const suiteRoot = await vi.hoisted(async () => {
+	const fs = await import("node:fs");
+	const path = await import("node:path");
+	const root = fs.mkdtempSync(path.join(import.meta.dirname, ".storage-portable-"));
+	vi.stubEnv("PI_SQUARE_HOME", path.join(root, "default"));
+	return root;
 });
 
-describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", () => {
-	it("persists managed paths with $TENGEN_HOME token and resolves them to the new home after migration", async () => {
+afterAll(() => {
+	vi.unstubAllEnvs();
+	rmSync(suiteRoot, { recursive: true, force: true });
+});
+
+function createTempDir(): string {
+	return mkdtempSync(join(suiteRoot, "sample-"));
+}
+
+describe("PI_SQUARE_HOME 元数据往返", () => {
+	it("用独立的 $PI_SQUARE_HOME 令牌往返解析受管元数据，不打开会话文件", async () => {
 		const sandbox = createTempDir();
 		const homeA = join(sandbox, "home-a");
 		const homeB = join(sandbox, "home-b");
 		mkdirSync(homeA, { recursive: true });
 		mkdirSync(homeB, { recursive: true });
-		process.env.TENGEN_HOME = homeA;
+		vi.stubEnv("PI_SQUARE_HOME", homeA);
 
-		const managedSessionA = join(homeA, "conversation", ".tengen", "sessions", "s1.jsonl");
-		const managedSessionB = join(homeB, "conversation", ".tengen", "sessions", "s1.jsonl");
+		const managedSessionA = join(homeA, "conversation", ".pi-square", "sessions", "s1.pi/session.sqlite");
+		const managedSessionB = join(homeB, "conversation", ".pi-square", "sessions", "s1.pi/session.sqlite");
 		const managedProjectA = join(homeA, "workspace", "demo");
 		const managedProjectB = join(homeB, "workspace", "demo");
 		const externalProject = join(sandbox, "external-repo");
@@ -75,19 +74,23 @@ describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", (
 			conversations: { [managedSessionA]: "work" },
 		});
 		const rawSpaceText = readFileSync(spacePath, "utf8");
-		expect(rawSpaceText).toContain("$TENGEN_HOME/workspace/demo");
-		expect(rawSpaceText).toContain("$TENGEN_HOME/conversation/.tengen/sessions/s1.jsonl");
+		expect(rawSpaceText).toContain("$PI_SQUARE_HOME/workspace/demo");
+		expect(rawSpaceText).toContain("$PI_SQUARE_HOME/conversation/.pi-square/sessions/s1.pi/session.sqlite");
 
 		// 2. Session pins
 		const pinsPath = join(sandbox, "session-pins.json");
 		pinSession({ path: managedSessionA, pinned: true }, pinsPath);
-		expect(readFileSync(pinsPath, "utf8")).toContain("$TENGEN_HOME/conversation/.tengen/sessions/s1.jsonl");
+		expect(readFileSync(pinsPath, "utf8")).toContain(
+			"$PI_SQUARE_HOME/conversation/.pi-square/sessions/s1.pi/session.sqlite",
+		);
 
 		// 3. Conversation tags
 		const tagsPath = join(sandbox, "conversation-tags.json");
 		addConversationTag({ id: "tag-1", name: "Important", color: "#3b82f6" }, tagsPath);
 		assignConversationTag({ sessionPath: managedSessionA, tagId: "tag-1", assigned: true }, tagsPath);
-		expect(readFileSync(tagsPath, "utf8")).toContain("$TENGEN_HOME/conversation/.tengen/sessions/s1.jsonl");
+		expect(readFileSync(tagsPath, "utf8")).toContain(
+			"$PI_SQUARE_HOME/conversation/.pi-square/sessions/s1.pi/session.sqlite",
+		);
 
 		// 4. Ownership catalog
 		const ownershipPath = join(sandbox, "ownership.v1.json");
@@ -102,7 +105,7 @@ describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", (
 				owner: { kind: "agent-team", teamId: "t1", teamSessionId: "ts1", role: "coordination" },
 			},
 		]);
-		expect(readFileSync(ownershipPath, "utf8")).toContain("$TENGEN_HOME/workspace/demo");
+		expect(readFileSync(ownershipPath, "utf8")).toContain("$PI_SQUARE_HOME/workspace/demo");
 
 		// 5. IM state
 		const imStatePath = join(sandbox, "im-state.json");
@@ -119,18 +122,12 @@ describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", (
 			},
 			imStatePath,
 		);
-		expect(readFileSync(imStatePath, "utf8")).toContain("$TENGEN_HOME/conversation/.tengen/sessions/s1.jsonl");
-
-		// 6. Session header with $TENGEN_HOME cwd
-		const sessionFile = join(sandbox, "session-header.jsonl");
-		writeFileSync(
-			sessionFile,
-			`${JSON.stringify({ type: "session", cwd: "$TENGEN_HOME/conversation/sub-1" })}\n`,
-			"utf8",
+		expect(readFileSync(imStatePath, "utf8")).toContain(
+			"$PI_SQUARE_HOME/conversation/.pi-square/sessions/s1.pi/session.sqlite",
 		);
 
-		// Simulate switching TENGEN_HOME to homeB
-		process.env.TENGEN_HOME = homeB;
+		// 只检查路径令牌的编码、展开；不移动任何物理会话、根或标记。
+		vi.stubEnv("PI_SQUARE_HOME", homeB);
 
 		const spaceStoreB = new SpaceStore({ io: fileSpaceIo(spacePath) });
 		const spaceSnapB = await spaceStoreB.read();
@@ -157,9 +154,6 @@ describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", (
 
 		const imStateB = loadImState(imStatePath);
 		expect(imStateB.sessions[0]?.sessionPath).toBe(managedSessionB);
-
-		const headerB = await readDesktopSessionHeader(sessionFile);
-		expect(headerB?.cwd).toBe(join(homeB, "conversation", "sub-1"));
 	});
 
 	it("omits redundant rootPath when writing plugins-manifest.json and derives it on read", () => {
@@ -198,13 +192,13 @@ describe("Phase 2 portable persistence round-trip across TENGEN_HOME changes", (
 		expect(loaded.demo?.rootPath).toBe(join(pluginsDir, "demo", "versions", "1.0.0"));
 	});
 
-	it("uses portable shard name for managed workspace cwd and falls back to legacy shard when present", () => {
+	it("受管工作区的分片使用独立产品令牌", () => {
 		const sandbox = createTempDir();
 		const agentDir = join(sandbox, "agent");
 		const managedCwd = join(sandbox, "workspace", "my-project");
 
 		const portable = portableCodingAgentSessionShardPath(managedCwd, agentDir);
-		expect(portable).toContain("$TENGEN_HOME");
+		expect(portable).toContain("$PI_SQUARE_HOME");
 		expect(codingAgentSessionShardPath(managedCwd, agentDir)).toBe(portable);
 	});
 });

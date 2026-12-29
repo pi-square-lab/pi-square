@@ -109,7 +109,7 @@ describe("toolCallDurationMs", () => {
 
 describe("formatFileName & resolveToolAbsolutePath", () => {
 	it("extracts filename with extension for Windows and POSIX paths and preserves roots", () => {
-		expect(formatFileName("E:\\Projects\\tengen\\resources\\responses\\responses.d.ts")).toBe("responses.d.ts");
+		expect(formatFileName("E:\\Projects\\pi-square\\resources\\responses\\responses.d.ts")).toBe("responses.d.ts");
 		expect(formatFileName("/Users/dev/app/src/providers/openai-responses/events.ts")).toBe("events.ts");
 		expect(formatFileName("poster.png")).toBe("poster.png");
 		expect(formatFileName(".")).toBe(".");
@@ -120,9 +120,9 @@ describe("formatFileName & resolveToolAbsolutePath", () => {
 		expect(
 			resolveToolAbsolutePath(
 				"packages/ai/src/providers/openai-responses/adapter.ts",
-				"E:\\Projects\\TypeScript\\tengen",
+				"E:\\Projects\\TypeScript\\pi-square",
 			),
-		).toBe("E:/Projects/TypeScript/tengen/packages/ai/src/providers/openai-responses/adapter.ts");
+		).toBe("E:/Projects/TypeScript/pi-square/packages/ai/src/providers/openai-responses/adapter.ts");
 		expect(resolveToolAbsolutePath("src/a.ts", "ssh://devbox/srv/app")).toBe("/srv/app/src/a.ts");
 		expect(resolveToolAbsolutePath("https://example.com/a/b/c", "/repo")).toBe("https://example.com/a/b/c");
 		expect(resolveToolAbsolutePath("src/a.ts", null)).toBe("src/a.ts");
@@ -154,28 +154,28 @@ describe("toolLabel", () => {
 					path: "node_modules/openai/resources/responses/responses.d.ts",
 				}),
 				true,
-				"E:/Projects/TypeScript/tengen",
+				"E:/Projects/TypeScript/pi-square",
 			),
 		).toEqual({
 			name: "读取",
 			detail: "responses.d.ts",
-			detailTitle: "E:/Projects/TypeScript/tengen/node_modules/openai/resources/responses/responses.d.ts",
+			detailTitle: "E:/Projects/TypeScript/pi-square/node_modules/openai/resources/responses/responses.d.ts",
 		});
 
 		const editBlock: ToolCallBlock = {
 			...block("edit", { file_path: "packages/ai/src/providers/openai-responses/adapter.ts" }),
 			uiDetails: { firstChangedLine: 42 },
 		};
-		expect(toolLabel(editBlock, true, "/workspace/tengen")).toEqual({
+		expect(toolLabel(editBlock, true, "/workspace/pi-square")).toEqual({
 			name: "修改",
 			detail: "adapter.ts:42",
-			detailTitle: "/workspace/tengen/packages/ai/src/providers/openai-responses/adapter.ts",
+			detailTitle: "/workspace/pi-square/packages/ai/src/providers/openai-responses/adapter.ts",
 		});
 
-		expect(toolLabel(block("write", { path: "E:\\Projects\\tengen\\notes\\summary.md" }), false)).toEqual({
+		expect(toolLabel(block("write", { path: "E:\\Projects\\pi-square\\notes\\summary.md" }), false)).toEqual({
 			name: "write",
 			detail: "summary.md",
-			detailTitle: "E:/Projects/tengen/notes/summary.md",
+			detailTitle: "E:/Projects/pi-square/notes/summary.md",
 		});
 	});
 

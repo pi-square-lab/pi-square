@@ -3,7 +3,7 @@ import { summarizeReleaseNotes } from "./release-notes-format.mjs";
 import { checkReleaseLockfile, evaluatePreflight } from "./release-preflight.mjs";
 
 const NOTES = [
-	"# Tengen 0.5.70",
+	"# pi-square 0.5.70",
 	"<!-- release-status: unreleased -->",
 	"",
 	"## English",
@@ -28,7 +28,7 @@ const NOTES = [
 	"",
 	"- 第三件事。",
 	"",
-	"**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v0.5.69...v0.5.70",
+	"**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v0.5.69...v0.5.70",
 	"",
 ].join("\n");
 
@@ -52,7 +52,7 @@ const facts = (overrides = {}) => ({
 	dirty: "",
 	head: "abc1234 chore(release): 合并 dev 发布 v0.5.70",
 	commitCount: 12,
-	pluginChanges: ["tengen-ui-design 0.7.6 → 0.7.8"],
+	pluginChanges: ["pi-square-ui-design 0.7.6 → 0.7.8"],
 	...overrides,
 });
 
@@ -63,7 +63,7 @@ describe("release preflight", () => {
 		expect(warnings).toEqual([]);
 		expect(summary.join("\n")).toContain("将发布 v0.5.70（修订号升级，上一个版本 v0.5.69）");
 		expect(summary.join("\n")).toContain("中文 3 条（新增 2 / 修复 1）/ English 3 条");
-		expect(summary.join("\n")).toContain("tengen-ui-design 0.7.6 → 0.7.8");
+		expect(summary.join("\n")).toContain("pi-square-ui-design 0.7.6 → 0.7.8");
 	});
 
 	// desktop-release 对版本号不符的 tag 只会静默跳过，这一项必须在推 tag 前拦住。
@@ -79,10 +79,10 @@ describe("release preflight", () => {
 
 	it("blocks a tag that does not match the package or notes", () => {
 		const { problems } = evaluatePreflight(
-			facts({ packageVersion: "0.5.69", notes: NOTES.replace("# Tengen 0.5.70", "# Tengen 0.5.69") }),
+			facts({ packageVersion: "0.5.69", notes: NOTES.replace("# pi-square 0.5.70", "# pi-square 0.5.69") }),
 		);
 		expect(problems.join("\n")).toMatch(/package\.json 是 0\.5\.69.*静默跳过/);
-		expect(problems.join("\n")).toMatch(/标题是「# Tengen 0\.5\.69」/);
+		expect(problems.join("\n")).toMatch(/标题是「# pi-square 0\.5\.69」/);
 	});
 
 	it("blocks a version that was already released anywhere", () => {
@@ -116,7 +116,7 @@ describe("release preflight", () => {
 	});
 
 	it("requires release notes with entries and no placeholders", () => {
-		const empty = "# Tengen 0.5.70\n<!-- release-status: unreleased -->\n";
+		const empty = "# pi-square 0.5.70\n<!-- release-status: unreleased -->\n";
 		expect(evaluatePreflight(facts({ notes: empty })).problems.join()).toMatch(/没有任何条目/);
 		expect(evaluatePreflight(facts({ notes: `${NOTES}- TODO 补一条\n` })).problems.join()).toMatch(/占位文字/);
 		for (const marker of ["（占位）", "[占位]", "占位文字：链接"])
@@ -132,9 +132,9 @@ describe("release preflight", () => {
 
 	// 发布说明是 Release 正文，单语或旧结构不能直接发出去。
 	it("requires the bilingual structure and a Full Changelog footer", () => {
-		const singleLanguage = "# Tengen 0.5.70\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n";
+		const singleLanguage = "# pi-square 0.5.70\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n";
 		expect(evaluatePreflight(facts({ notes: singleLanguage })).problems.join()).toMatch(/## English/);
-		const withoutFooter = NOTES.replace("**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v0.5.69...v0.5.70", "");
+		const withoutFooter = NOTES.replace("**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v0.5.69...v0.5.70", "");
 		expect(evaluatePreflight(facts({ notes: withoutFooter })).problems.join()).toMatch(/Full Changelog/);
 		const wrongStart = NOTES.replace("compare/v0.5.69...", "compare/v0.5.68...");
 		expect(evaluatePreflight(facts({ notes: wrongStart })).problems.join()).toMatch(/起点应是上一版 v0\.5\.69/);

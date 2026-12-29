@@ -1,6 +1,6 @@
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, ImageContent, Model, TextContent } from "@pi-square/ai";
 import type { TSchema } from "@sinclair/typebox";
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, ImageContent, Model, TextContent } from "@tengen/ai";
 import type { CustomMessage } from "../model-context/index.js";
 import type { Theme } from "../theme/index.js";
 import type { ExtensionCommandContext, ExtensionContext } from "./context-contracts.js";

@@ -1,4 +1,4 @@
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 import "@xyflow/react/dist/style.css";
 import "./styles/index.css";
 import { ContentRunApprovalDialog } from "./plugin/ContentRunApprovalDialog";

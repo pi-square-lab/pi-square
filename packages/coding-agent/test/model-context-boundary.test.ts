@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@tengen/agent-core";
+import type { AgentMessage } from "@pi-square/agent-core";
 import { describe, expect, it } from "vitest";
 import {
 	applySystemPromptOperations,

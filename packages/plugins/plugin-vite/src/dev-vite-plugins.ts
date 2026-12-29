@@ -1,17 +1,17 @@
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { parsePluginManifest } from "@tengen-agent/plugin-sdk/manifest";
+import { parsePluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
 import type { HMRPayload, Plugin, PluginOption, ResolvedConfig } from "vite";
-import { emitTengenPluginDevEvent } from "./dev-events.js";
+import { emitPiSquarePluginDevEvent } from "./dev-events.js";
 
-export const TENGEN_PLUGIN_DEV_ENTRY_ID = "virtual:tengen-plugin-dev-entry";
+export const PI_SQUARE_PLUGIN_DEV_ENTRY_ID = "virtual:pi-square-plugin-dev-entry";
 
-const RESOLVED_DEV_ENTRY_ID = `\0${TENGEN_PLUGIN_DEV_ENTRY_ID}`;
-const DEV_PREAMBLE_PATH = "/@tengen-plugin-dev-preamble";
+const RESOLVED_DEV_ENTRY_ID = `\0${PI_SQUARE_PLUGIN_DEV_ENTRY_ID}`;
+const DEV_PREAMBLE_PATH = "/@pi-square-plugin-dev-preamble";
 
-export function isTengenPluginDevServer(): boolean {
-	return process.env.TENGEN_PLUGIN_DEV_SERVER === "1";
+export function isPiSquarePluginDevServer(): boolean {
+	return process.env.PI_SQUARE_PLUGIN_DEV_SERVER === "1";
 }
 
 function readPluginId(config: ResolvedConfig): string {
@@ -23,21 +23,21 @@ function createDevEntryPlugin(entry: string): Plugin {
 	let pluginId = "";
 	let entryUrl = "";
 	return {
-		name: "tengen-plugin-dev-entry",
+		name: "pi-square-plugin-dev-entry",
 		apply: "serve",
 		configResolved(config) {
 			pluginId = readPluginId(config);
 			entryUrl = `/${relative(config.root, resolve(config.root, entry)).replaceAll("\\", "/")}`;
 		},
 		resolveId(id) {
-			return id === TENGEN_PLUGIN_DEV_ENTRY_ID ? RESOLVED_DEV_ENTRY_ID : undefined;
+			return id === PI_SQUARE_PLUGIN_DEV_ENTRY_ID ? RESOLVED_DEV_ENTRY_ID : undefined;
 		},
 		load(id) {
 			if (id !== RESOLVED_DEV_ENTRY_ID) return;
 			return `
 import * as pluginModule from ${JSON.stringify(entryUrl)};
 
-const moduleStore = globalThis.__TENGEN_PLUGIN_DEV_MODULES__ ??= new Map();
+const moduleStore = globalThis.__PI_SQUARE_PLUGIN_DEV_MODULES__ ??= new Map();
 moduleStore.set(${JSON.stringify(pluginId)}, pluginModule);
 
 export * from ${JSON.stringify(entryUrl)};
@@ -47,16 +47,16 @@ if (import.meta.hot) {
   import.meta.hot.accept(${JSON.stringify(entryUrl)}, (nextModule) => {
     if (!nextModule) return;
     moduleStore.set(${JSON.stringify(pluginId)}, nextModule);
-    import.meta.hot.send("tengen:plugin-lifecycle-reload", {
+    import.meta.hot.send("pi-square:plugin-lifecycle-reload", {
       pluginId: ${JSON.stringify(pluginId)},
       reason: "entry",
 	  path: ${JSON.stringify(entryUrl)},
     });
   });
-  import.meta.hot.on("tengen:plugin-full-reload", async (reload) => {
-    const nextModule = await import(${JSON.stringify(`${entryUrl}?tengen-reload=`)} + Date.now());
+  import.meta.hot.on("pi-square:plugin-full-reload", async (reload) => {
+    const nextModule = await import(${JSON.stringify(`${entryUrl}?pi-square-reload=`)} + Date.now());
     moduleStore.set(${JSON.stringify(pluginId)}, nextModule);
-    import.meta.hot.send("tengen:plugin-lifecycle-reload", {
+    import.meta.hot.send("pi-square:plugin-lifecycle-reload", {
       pluginId: ${JSON.stringify(pluginId)},
       reason: "full-reload",
 	  path: reload?.path,
@@ -72,7 +72,7 @@ if (import.meta.hot) {
 function createDevRuntimePlugin(): Plugin {
 	let pluginId = "";
 	return {
-		name: "tengen-plugin-dev-runtime",
+		name: "pi-square-plugin-dev-runtime",
 		apply: "serve",
 		configResolved(config) {
 			pluginId = readPluginId(config);
@@ -94,14 +94,14 @@ window.__vite_plugin_react_preamble_installed__ = true;
 `);
 			});
 
-			server.ws.on("tengen:plugin-lifecycle-reload", (data) => {
+			server.ws.on("pi-square:plugin-lifecycle-reload", (data) => {
 				const reason =
 					typeof data === "object" && data !== null && "reason" in data && data.reason === "full-reload"
 						? "full-reload"
 						: "entry";
 				const path = readOptionalString(data, "path");
 				const triggeredBy = readOptionalString(data, "triggeredBy");
-				emitTengenPluginDevEvent({
+				emitPiSquarePluginDevEvent({
 					type: "update",
 					pluginId,
 					reason,
@@ -116,7 +116,7 @@ window.__vite_plugin_react_preamble_installed__ = true;
 					if (payloadOrEvent.type === "full-reload") {
 						send({
 							type: "custom",
-							event: "tengen:plugin-full-reload",
+							event: "pi-square:plugin-full-reload",
 							data: {
 								path: readOptionalString(payloadOrEvent, "path"),
 								triggeredBy: readOptionalString(payloadOrEvent, "triggeredBy"),
@@ -130,7 +130,7 @@ window.__vite_plugin_react_preamble_installed__ = true;
 							typeof error === "object" && error !== null && "message" in error
 								? String(error.message)
 								: String(error);
-						emitTengenPluginDevEvent({ type: "error", pluginId, message });
+						emitPiSquarePluginDevEvent({ type: "error", pluginId, message });
 					}
 				}
 				if (typeof payloadOrEvent === "string") {
@@ -149,6 +149,6 @@ function readOptionalString(value: unknown, key: string): string | undefined {
 	return typeof candidate === "string" && candidate.length > 0 ? candidate : undefined;
 }
 
-export function createTengenPluginDevPlugins(entry: string): PluginOption[] {
+export function createPiSquarePluginDevPlugins(entry: string): PluginOption[] {
 	return [react(), createDevEntryPlugin(entry), createDevRuntimePlugin()];
 }

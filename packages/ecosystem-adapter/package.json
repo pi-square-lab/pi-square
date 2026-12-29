@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/ecosystem-adapter",
+	"name": "@pi-square/ecosystem-adapter",
 	"version": "0.1.0",
 	"description": "Compatibility adapters for external agent ecosystems",
 	"type": "module",
@@ -34,7 +34,7 @@
 		"test": "node ../../scripts/quality/run-vitest.mjs --run"
 	},
 	"dependencies": {
-		"@tengen/runtime-node": "workspace:*",
+		"@pi-square/runtime-node": "workspace:*",
 		"zod": "^4.4.3"
 	},
 	"devDependencies": {

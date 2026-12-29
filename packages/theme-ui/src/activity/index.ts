@@ -1,6 +1,6 @@
 import type { ActivityPanelFrame } from "./ActivityPanelFrame";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "activity.panelFrame"?: typeof ActivityPanelFrame;
 	}

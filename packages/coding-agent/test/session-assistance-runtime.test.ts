@@ -1,12 +1,12 @@
-import type { StreamFn } from "@tengen/agent-core";
+import type { StreamFn } from "@pi-square/agent-core";
 import {
 	type Api,
 	type AssistantMessage,
 	createAssistantMessage,
 	createAssistantMessageEventStream,
 	type Model,
-} from "@tengen/ai";
-import type { RuntimeSessionModelView } from "@tengen/runtime-core";
+} from "@pi-square/ai";
+import type { RuntimeSessionModelView } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	CodingAgentSessionAssistanceRuntime,

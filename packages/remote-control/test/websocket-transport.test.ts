@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	buildProtocols,
 	MANUAL_PAIRING_PROTOCOL,
 	PAIRING_PROTOCOL_PREFIX,
 	PEER_HASH_PROTOCOL_PREFIX,
@@ -63,6 +64,27 @@ describe("WebSocketRemoteTransport", () => {
 		expect(frames).toEqual(["peer_status"]);
 		await transport.close("peer is not paired");
 		expect(closes).toEqual([{ code: REMOTE_CLOSE_CODE_REJECTED, reason: "peer is not paired" }]);
+	});
+
+	it("offers only pi-square credentials and never extracts old credentials", () => {
+		expect(buildProtocols({ pairingSecret: "synthetic", peerCredentialHash: "hash" })).toEqual([
+			"pi-square.remote.v2",
+			"pi-square.pairing.synthetic",
+			"pi-square.peer.hash",
+		]);
+		expect(buildProtocols({ manual: true })).toEqual(["pi-square.remote.v2", "pi-square.manual"]);
+		for (const product of ["tengen", "tengen2"]) {
+			const old = [`${product}.pairing.secret`, `${product}.manual`, `${product}.peer.hash`];
+			for (const remote of [false, true]) {
+				const protocol = remote ? "pi-square.remote.v2" : `${product}.remote.v2`;
+				expect(parseOfferedProtocols([protocol, ...old])).toEqual({
+					remote,
+					pairingSecret: undefined,
+					manual: false,
+					peerCredentialHash: undefined,
+				});
+			}
+		}
 	});
 
 	it("parses the offered protocols on the accepting side", () => {

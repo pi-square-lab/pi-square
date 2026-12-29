@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import { memo, useEffect, useState } from "react";
 import { useMarkdownHost } from "./host";
 import { useImageActions } from "./image-actions";

@@ -7,7 +7,7 @@ import {
 	runAgentTurn,
 	type StreamFn,
 	salvageTextToolCalls,
-} from "@tengen/agent-core";
+} from "@pi-square/agent-core";
 import {
 	type AIErrorDetails,
 	type Api,
@@ -21,7 +21,7 @@ import {
 	type Tool,
 	Type,
 	validateToolArguments,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type { ToolGenerationTiming } from "../contracts.js";
 import type { RuntimeFailure } from "../failure-contract.js";
 import { runtimeFailureFromAIErrorDetails } from "../failure-projection.js";

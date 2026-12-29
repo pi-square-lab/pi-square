@@ -16,7 +16,7 @@ const OPTIMISTIC: TerminalCapabilities = { localPty: true };
 async function loadCapabilities(): Promise<TerminalCapabilities> {
 	if (cached) return cached;
 	if (!inFlight) {
-		inFlight = window.tengen.terminal
+		inFlight = window.piSquare.terminal
 			.capabilities()
 			.then((result) => {
 				cached = result;

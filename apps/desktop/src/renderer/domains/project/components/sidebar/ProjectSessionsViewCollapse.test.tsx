@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { ProjectSessionsView } from "@tengen-agent/theme-ui/project";
+import { ProjectSessionsView } from "@pi-square-lab/theme-ui/project";
 import { describe, expect, it } from "vitest";
 
 const SESSIONS = [{ key: "s1" }, { key: "s2" }];

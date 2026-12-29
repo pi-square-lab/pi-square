@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { PluginAgentToolRegistration, PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginAgentToolRegistration, PluginContext } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import plugin from "../src/index";
 import { ContentCreationPluginRuntime } from "../src/plugin/runtime";

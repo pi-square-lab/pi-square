@@ -1,5 +1,5 @@
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 import { conversationBucketCwd, type ProjectType } from "@shared/store/project-atoms";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
 
 export interface ConversationScenarioInput {
 	/** 会话使用的 cwd：新会话页传选中的项目根，其它调用方传实际会话 cwd。 */

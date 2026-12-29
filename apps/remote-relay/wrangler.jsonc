@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "tengen-remote-relay",
+	"name": "pi-square-remote-relay",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-03-10",
 	"workers_dev": true,

@@ -1,4 +1,4 @@
-import { WebhookTestApprovalView as ThemeView } from "@tengen-agent/theme-ui/action-approval/WebhookTestApprovalView";
+import { WebhookTestApprovalView as ThemeView } from "@pi-square-lab/theme-ui/action-approval/WebhookTestApprovalView";
 import { useTranslation } from "react-i18next";
 import { ManageActionApprovalFrameView } from "../ManageActionApprovalFrameView";
 import type { WebhookTestApprovalModel } from "./useWebhookTestApprovalModel";

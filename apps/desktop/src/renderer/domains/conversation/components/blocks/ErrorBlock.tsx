@@ -1,5 +1,5 @@
 import { openSettingsModal, type ErrorBlock } from "@shared/store/atoms";
-import { ErrorBlockView as ThemeErrorBlockView } from "@tengen-agent/theme-ui/chat/MessageBlockSegmentsView";
+import { ErrorBlockView as ThemeErrorBlockView } from "@pi-square-lab/theme-ui/chat/MessageBlockSegmentsView";
 import { useTranslation } from "react-i18next";
 import { useFailureRecoveryEntry } from "../../conversation-view/failure-recovery";
 import type { ChatErrorKind } from "../../services/classifyChatError";

@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { BatchTasksExecutionApprovalView as ThemeBatchTasksExecutionApprovalView } from "@tengen-agent/theme-ui/action-approval/BatchTasksExecutionApprovalView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { BatchTasksExecutionApprovalView as ThemeBatchTasksExecutionApprovalView } from "@pi-square-lab/theme-ui/action-approval/BatchTasksExecutionApprovalView";
 import { BatchTasksApprovalFrameView } from "./BatchTasksApprovalFrameView";
 import type { BatchTasksExecutionApprovalModel } from "./useBatchTasksExecutionApprovalModel";
 

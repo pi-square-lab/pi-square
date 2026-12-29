@@ -35,7 +35,7 @@ export function useAddProjectMenuModel(): {
 	const handleImport = async (): Promise<void> => {
 		setOpen(false);
 		const spaceId = store.get(spacesAtom).selected;
-		const result = await window.tengen.project.import();
+		const result = await window.piSquare.project.import();
 		if (!result) return;
 		if ("error" in result) {
 			setConfirm({

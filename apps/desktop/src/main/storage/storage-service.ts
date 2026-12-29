@@ -1,7 +1,8 @@
-import { readdir, realpath, stat } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { readStorageHomeId } from "@pi-square/action-rpc";
 import type { StorageCleanFailure, StorageCleanResult, StorageScan } from "../../shared/storage.js";
 import type { ProcessUsage } from "./process-usage.js";
 import {
@@ -28,8 +29,8 @@ export interface StorageServiceDependencies {
 	home: string;
 	/** Electron 会话数据目录的绝对路径。 */
 	appDataDir: string;
-	conversationSessionDir: string;
-	readSessionCwd(sessionPath: string): Promise<string | undefined>;
+	listManagedSessions(): Promise<StorageScanInput["sessions"]>;
+	activeManagedCwd(sessionPath: string): string | undefined;
 	runningSessionPaths(): string[];
 	protectedSessionRoots(): readonly string[];
 	readProcessUsage(): Promise<ProcessUsage | null>;
@@ -40,14 +41,20 @@ export interface StorageServiceDependencies {
 	now?(): number;
 }
 
-type SessionActivity = StorageScanInput["sessions"];
-
 export class StorageService {
 	private lastScan?: StorageScan;
 	private scanning?: Promise<StorageScan>;
 	private queue: Promise<unknown> = Promise.resolve();
 
-	constructor(private readonly deps: StorageServiceDependencies) {}
+	private readonly homeId: string;
+
+	constructor(private readonly deps: StorageServiceDependencies) {
+		this.homeId = readStorageHomeId(deps.home);
+	}
+
+	private verifyHome = () => {
+		if (readStorageHomeId(this.deps.home) !== this.homeId) throw new Error("Changed pi-square storage root");
+	};
 
 	/** 并发请求共用同一次扫描；与清理互斥，避免量到删了一半的目录。 */
 	scan(): Promise<StorageScan> {
@@ -58,6 +65,7 @@ export class StorageService {
 	}
 
 	getLastScan(): StorageScan | null {
+		this.verifyHome();
 		if (!this.lastScan || this.now() - this.lastScan.scannedAt > SCAN_VALID_MS) return null;
 		return this.lastScan;
 	}
@@ -66,10 +74,11 @@ export class StorageService {
 		return this.exclusive(async () => {
 			const scan = this.getLastScan();
 			if (!scan) throw new StorageScanRequiredError();
-			const sessions = await this.readSessions();
+			const sessions = await this.deps.listManagedSessions();
 			const result = await cleanStorage(ids, scan.candidates, origin, {
 				currentUsage: await this.readUsage(),
 				home: this.deps.home,
+				verifyHome: this.verifyHome,
 				clearAppCache: this.deps.clearAppCache,
 				trash: this.deps.trash,
 				onError: this.deps.onError,
@@ -99,6 +108,7 @@ export class StorageService {
 				{
 					currentUsage: await this.readUsage(),
 					home: this.deps.home,
+					verifyHome: this.verifyHome,
 					trash: this.deps.trash,
 					onError: this.deps.onError,
 					now: () => this.now(),
@@ -119,16 +129,22 @@ export class StorageService {
 	}
 
 	private async performScan(): Promise<StorageScan> {
-		await purgeStagedStorage(this.deps.home).catch((error: unknown) => this.deps.onError(this.deps.home, error));
+		this.verifyHome();
+		this.lastScan = undefined;
+		await purgeStagedStorage(this.deps.home, this.verifyHome).catch((error: unknown) =>
+			this.deps.onError(this.deps.home, error),
+		);
 		const appDataDir = relative(this.deps.home, this.deps.appDataDir);
 		const insideHome = appDataDir !== "" && !appDataDir.startsWith("..") && !isAbsolute(appDataDir);
 		const scan = await (this.deps.runScan ?? runScanWorker)({
 			home: this.deps.home,
 			now: this.now(),
-			sessions: await this.readSessions(),
+			homeId: this.homeId,
+			sessions: await this.deps.listManagedSessions(),
 			appDataDir: insideHome ? appDataDir.replaceAll("\\", "/") : undefined,
 		});
 		const currentUsage = await this.readUsage();
+		this.verifyHome();
 		const homes = [...new Set([this.deps.home, await realpath(this.deps.home)])];
 		const usage = currentUsage();
 		this.lastScan = {
@@ -144,9 +160,7 @@ export class StorageService {
 	private async readUsage(): Promise<() => StorageUsageSnapshot> {
 		const processes = await this.deps.readProcessUsage();
 		const running = this.deps.runningSessionPaths();
-		const cwds = new Map(
-			await Promise.all(running.map(async (path) => [path, await this.deps.readSessionCwd(path)] as const)),
-		);
+		const cwds = new Map(running.map((path) => [path, this.deps.activeManagedCwd(path)]));
 		// 同一次清理复用慢速进程采样和已读的工作区；新出现的路径一律按未核实处理。
 		return () => {
 			const paths = this.deps.runningSessionPaths();
@@ -158,22 +172,6 @@ export class StorageService {
 				processes,
 			};
 		};
-	}
-
-	private async readSessions(): Promise<SessionActivity> {
-		const dir = this.deps.conversationSessionDir;
-		const names = await readdir(dir).catch(() => [] as string[]);
-		const sessions: SessionActivity = [];
-		for (const name of names) {
-			if (!name.endsWith(".jsonl")) continue;
-			const sessionPath = join(dir, name);
-			const [cwd, info] = await Promise.all([
-				this.deps.readSessionCwd(sessionPath),
-				stat(sessionPath).catch(() => null),
-			]);
-			if (cwd && info) sessions.push({ cwd, sessionPath, updatedAt: info.mtimeMs });
-		}
-		return sessions;
 	}
 
 	private exclusive<T>(task: () => Promise<T>): Promise<T> {

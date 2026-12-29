@@ -5,11 +5,11 @@ import {
 	type KnowledgePlan,
 	knowledgeHistoryRevision,
 	knowledgeVersion,
-} from "@tengen/cli-host/durable/text-binding";
-import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { processingRecordsCwd } from "@tengen/runtime-knowledge";
-import type { DurableCatalogRow } from "@tengen/runtime-node/durable";
+} from "@pi-square/cli-host/durable/text-binding";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@pi-square/coding-agent/composition";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { processingRecordsCwd } from "@pi-square/runtime-knowledge";
+import type { DurableCatalogRow } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
 import { managedDirectoryReader } from "../agent-runtime/managed-directory-reader.js";
 import { getAppLogger } from "../logger.js";
@@ -43,7 +43,7 @@ export function createKnowledgeRecords(
 	const { entries, signal, subject, verify } = options;
 	const model = structuredClone(options.model);
 	const cwd = processingRecordsCwd(options.root);
-	const root = join(cwd, ".tengen", "sessions");
+	const root = join(cwd, ".pi-square", "sessions");
 	const reader = managedDirectoryReader(entries, signal);
 	function check() {
 		signal.throwIfAborted();

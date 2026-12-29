@@ -1,13 +1,13 @@
-# `tengen-windows-sandbox-host.exe` 使用说明（中文）
+# `pi-square-windows-sandbox-host.exe` 使用说明（中文）
 
-`tengen-windows-sandbox-host.exe` 是 Windows 沙盒能力的推荐独立 CLI 入口。
+`pi-square-windows-sandbox-host.exe` 是 Windows 沙盒能力的推荐独立 CLI 入口。
 它会调用 `run_windows_sandbox_capture_elevated(...)`，并直接转发子进程
 `stdout/stderr`。
 
 ## 命令格式
 
 ```text
-tengen-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]
+pi-square-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]
 ```
 
 ## 常用示例
@@ -15,22 +15,22 @@ tengen-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]
 1. 工作区可写策略：
 
 ```powershell
-.\tengen-windows-sandbox-host.exe --backend auto --policy workspace-write -- cmd /c "echo HOST_OK"
-.\tengen-windows-sandbox-host.exe --backend unelevated --policy workspace-write -- cmd /c "echo HOST_OK"
-.\tengen-windows-sandbox-host.exe --backend elevated --policy workspace-write -- cmd /c "echo HOST_OK"
-.\tengen-windows-sandbox-host.exe --policy workspace-write -- cmd /c "echo HOST_OK"
+.\pi-square-windows-sandbox-host.exe --backend auto --policy workspace-write -- cmd /c "echo HOST_OK"
+.\pi-square-windows-sandbox-host.exe --backend unelevated --policy workspace-write -- cmd /c "echo HOST_OK"
+.\pi-square-windows-sandbox-host.exe --backend elevated --policy workspace-write -- cmd /c "echo HOST_OK"
+.\pi-square-windows-sandbox-host.exe --policy workspace-write -- cmd /c "echo HOST_OK"
 ```
 
 2. 清空继承环境并显式设置 `PATH`：
 
 ```powershell
-.\tengen-windows-sandbox-host.exe --clear-env --env PATH=C:\Windows\System32 -- cmd /c ver
+.\pi-square-windows-sandbox-host.exe --clear-env --env PATH=C:\Windows\System32 -- cmd /c ver
 ```
 
 3. 传入 JSON 策略：
 
 ```powershell
-.\tengen-windows-sandbox-host.exe --policy-cwd C:\work --policy "{\"type\":\"read-only\"}" -- powershell -NoProfile -Command Get-ChildItem
+.\pi-square-windows-sandbox-host.exe --policy-cwd C:\work --policy "{\"type\":\"read-only\"}" -- powershell -NoProfile -Command Get-ChildItem
 ```
 
 ## 参数详解
@@ -154,7 +154,7 @@ tengen-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]
 
 ## 解析规则
 
-- 所有 `tengen-windows-sandbox-host` 自身参数必须放在 `--` 之前。
+- 所有 `pi-square-windows-sandbox-host` 自身参数必须放在 `--` 之前。
 - `--` 之后的所有内容都按“子命令+子命令参数”原样处理。
 - 未知参数会立即报错。
 - 没有给出子命令会报错：`missing command. Use -- <COMMAND> [ARGS...]`。

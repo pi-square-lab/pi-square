@@ -2,7 +2,7 @@ import type {
 	PluginCommandSpawnHandle,
 	PluginCommandSpawnOptions,
 	PluginContext,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildStudioArgs, startRemotionStudio, stopAllRemotionStudios } from "../src/studio/studio-manager";
 

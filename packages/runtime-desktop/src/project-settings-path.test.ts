@@ -3,21 +3,21 @@ import { describe, expect, it } from "vitest";
 import { resolveProjectSettingsPath } from "./project-settings-path.js";
 
 describe("项目级设置的落点", () => {
-	it("本地项目仍在项目自己的 .tengen 下", () => {
-		expect(resolveProjectSettingsPath("/work/app", "/home/me/.tengen/agent")).toBe(
-			join("/work/app", ".tengen", "settings.json"),
+	it("本地项目仍在项目自己的 .pi-square 下", () => {
+		expect(resolveProjectSettingsPath("/work/app", "/home/me/.pi-square/agent")).toBe(
+			join("/work/app", ".pi-square", "settings.json"),
 		);
 	});
 
 	it("远程项目落在本机 agent 目录里，不会在进程 cwd 下拼出一棵 ssh: 目录", () => {
-		const path = resolveProjectSettingsPath("ssh://h1/srv/app", "/home/me/.tengen/agent");
+		const path = resolveProjectSettingsPath("ssh://h1/srv/app", "/home/me/.pi-square/agent");
 		expect(isAbsolute(path)).toBe(true);
-		expect(path.startsWith(join("/home/me/.tengen/agent", "remote-projects"))).toBe(true);
+		expect(path.startsWith(join("/home/me/.pi-square/agent", "remote-projects"))).toBe(true);
 		expect(path).not.toContain("ssh:");
 	});
 
 	it("同一个远程项目写法不同也落到同一份，不同项目互不相干", () => {
-		const agentDir = "/home/me/.tengen/agent";
+		const agentDir = "/home/me/.pi-square/agent";
 		expect(resolveProjectSettingsPath("ssh://h1/srv/app/", agentDir)).toBe(
 			resolveProjectSettingsPath("ssh://h1/srv//app", agentDir),
 		);

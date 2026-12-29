@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
+import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
 import {
 	createDurableApprovalGate,
 	createDurablePageOperationHost,
@@ -11,8 +11,8 @@ import {
 	serveDurableWorker,
 	waitForDurablePageOperation,
 	workerModelStream,
-} from "@tengen/runtime-node/durable";
-import { createDurableSessionBackend } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { createDurableSessionBackend } from "@pi-square/runtime-pi-durable";
 import { register } from "tsx/esm/api";
 import type { AgentPluginToolContribution } from "../../src/model-context/index.js";
 
@@ -42,11 +42,11 @@ const model = {
 	maxTokens: 1024,
 };
 const name = "render_remotion_video";
-if (process.env.TENGEN_DURABLE_ROLE === "host") {
+if (process.env.PI_SQUARE_DURABLE_ROLE === "host") {
 	const authorized = (key: { target: string; digest: string; callId: string }) =>
 		key.target === target && key.digest === digest && key.callId === "render-call";
 	const approvals = createDurableApprovalGate((owner, item) => owner.revision === revision && authorized(item));
-	let provision = process.env.TENGEN_DURABLE_EPOCH === "1";
+	let provision = process.env.PI_SQUARE_DURABLE_EPOCH === "1";
 	serveDurableHost(scope, {
 		...approvals,
 		attach(epoch, control, worker) {
@@ -130,7 +130,7 @@ if (process.env.TENGEN_DURABLE_ROLE === "host") {
 		},
 		async dispose() {},
 	});
-} else if (process.env.TENGEN_DURABLE_ROLE === "worker") {
+} else if (process.env.PI_SQUARE_DURABLE_ROLE === "worker") {
 	// 测试进程不继承父 execArgv；只加载固定的产品夹具，声明从 Worker 专用管道读取。
 	register();
 	const { operationProduct } = await import("./operation-product.js");

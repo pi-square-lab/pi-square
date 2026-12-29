@@ -1,6 +1,6 @@
+import type { MarkdownLabels } from "@pi-square-lab/theme-ui/markdown";
 import { isMac, isWindows } from "@shared/lib/platform";
 import { linkOpenTargetAtom } from "@shared/store/atoms";
-import type { MarkdownLabels } from "@tengen-agent/theme-ui/markdown";
 import { useAtomValue } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,9 +22,10 @@ export function useMarkdownLabels(): MarkdownLabels {
 			},
 			// 第一项永远是当前默认方式，第二项是另一种，跟随「链接打开方式」设置互换。
 			urlLink: {
-				open: linkOpenTarget === "system" ? t("markdown.openLinkInSystemBrowser") : t("markdown.openLinkInTengen"),
+				open:
+					linkOpenTarget === "system" ? t("markdown.openLinkInSystemBrowser") : t("markdown.openLinkInPiSquare"),
 				openAlternate:
-					linkOpenTarget === "system" ? t("markdown.openLinkInTengen") : t("markdown.openLinkInSystemBrowser"),
+					linkOpenTarget === "system" ? t("markdown.openLinkInPiSquare") : t("markdown.openLinkInSystemBrowser"),
 				copy: t("markdown.copyLink"),
 			},
 			rich: {

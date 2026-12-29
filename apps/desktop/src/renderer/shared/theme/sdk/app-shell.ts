@@ -5,10 +5,10 @@ import type {
 	PageHeaderWindowActions,
 	WindowControlButton,
 	WindowControlsComponentProps,
-} from "@tengen-agent/theme-ui/app-shell";
+} from "@pi-square-lab/theme-ui/app-shell";
 import type { ComponentType } from "react";
 
-export { usePageHeaderModel, useWindowControlsModel } from "@tengen-agent/theme-sdk/app-shell";
+export { usePageHeaderModel, useWindowControlsModel } from "@pi-square-lab/theme-sdk/app-shell";
 export type {
 	DefaultPageHeaderProps,
 	PageHeaderActionGroupProps,
@@ -28,7 +28,7 @@ export type {
 	WindowControlsComponentProps,
 	WindowControlsModel,
 	WindowControlsProps,
-} from "@tengen-agent/theme-ui/app-shell";
+} from "@pi-square-lab/theme-ui/app-shell";
 export {
 	DefaultPageHeader,
 	DefaultWindowControls,
@@ -39,9 +39,9 @@ export {
 	PageHeaderTitle,
 	PageHeaderWindowActions,
 	WindowControlButton,
-} from "@tengen-agent/theme-ui/app-shell";
+} from "@pi-square-lab/theme-ui/app-shell";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "app.pageHeaderContent"?: ComponentType<PageHeaderContentProps>;
 		readonly "app.pageHeaderSidebarTrigger"?: typeof PageHeaderSidebarTrigger;

@@ -1,7 +1,7 @@
-import { ProviderIcon } from "@tengen-agent/theme-ui/shared";
+import { ProviderIcon } from "@pi-square-lab/theme-ui/shared";
 import { type DragEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Switch, cn } from "@tengen-agent/ui";
+import { Button, Switch, cn } from "@pi-square-lab/ui";
 import { confirmDialogAtom } from "@shared/store/atoms";
 import { useSetAtom } from "jotai";
 import { apiLabel, REMOVED_CODEX_API } from "./model-api-options";
@@ -10,7 +10,7 @@ import type { ModelsSettingsModel } from "./useModelsSettingsModel";
 /** 展开面板每次展示的模型数量；超出部分收进「查看更多」。 */
 export const MODEL_PAGE_SIZE = 10;
 
-const CUSTOM_MODEL_DRAG_MIME = "application/x-tengen-custom-model-reorder";
+const CUSTOM_MODEL_DRAG_MIME = "application/x-pi-square-custom-model-reorder";
 
 /** baseUrl 去掉协议与末尾斜杠，meta 行里只留主机与路径，降噪。 */
 function displayHost(baseUrl: string | undefined): string {

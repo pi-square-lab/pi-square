@@ -59,7 +59,7 @@ describe("MarketplaceSourcesDialog", () => {
 	it("官方内置来源不可停用也不可删除，自定义来源仍可管理", async () => {
 		const user = userEvent.setup();
 		renderDialog([
-			source({ id: "tengen-official", name: "Tengen Official", builtin: true }),
+			source({ id: "pi-square-official", name: "pi-square Official", builtin: true }),
 			source({ name: "my-abilities" }),
 		]);
 
@@ -135,14 +135,14 @@ describe("MarketplaceSourcesDialog", () => {
 		await user.click(screen.getByText("abilities:sources.actions.add"));
 		await user.type(
 			screen.getByPlaceholderText("abilities:sources.form.repositoryPlaceholder"),
-			"tengen-agent/tengen-marketplace",
+			"pi-square-lab/pi-square-marketplace",
 		);
 		await user.type(screen.getByPlaceholderText("abilities:sources.form.credentialPlaceholder"), "github-token");
 		await user.click(screen.getByText("abilities:sources.form.submitAdd"));
 
 		await waitFor(() =>
 			expect(onAdd).toHaveBeenCalledWith({
-				repository: "tengen-agent/tengen-marketplace",
+				repository: "pi-square-lab/pi-square-marketplace",
 				ref: "main",
 				credential: "github-token",
 		}),

@@ -1,4 +1,4 @@
-import type { MarkdownHost } from "@tengen-agent/theme-ui/markdown";
+import type { MarkdownHost } from "@pi-square-lab/theme-ui/markdown";
 import { vi } from "vitest";
 
 export function createMarkdownHostFixture() {

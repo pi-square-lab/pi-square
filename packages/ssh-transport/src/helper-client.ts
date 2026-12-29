@@ -4,8 +4,7 @@ import type { SshProcessChannel } from "./process-runner.js";
  * 与远端 helper（`apps/ssh-helper`）对话的客户端。
  *
  * 协议是行分隔 JSON：请求 `{id, method, params}`，响应 `{id, result | error}`，通知没有 `id`。
- * 协议版本是语义化版本号而不是构建哈希（ADR-0124）：远端可能还留着旧版本 helper 起的
- * 任务，新客户端必须仍能连上去接管它们。
+ * 同一协议号可能也被旧产品使用，必须同时核实产品和协议。
  */
 export const HELPER_PROTOCOL_VERSION = "1.1.0";
 
@@ -31,6 +30,7 @@ export class SshHelperClosedError extends Error {
 }
 
 export interface SshHelperHello {
+	readonly product: "pi-square";
 	readonly protocolVersion: string;
 	readonly os: string;
 	readonly arch: string;
@@ -151,6 +151,7 @@ export class SshHelperClient {
 			// 登录横幅之类混进 stdout 的杂讯：不是协议帧，丢掉即可。
 			return;
 		}
+		if (!message || typeof message !== "object") return;
 		if (typeof message.id === "number") {
 			const pending = this.pending.get(message.id);
 			if (!pending) return;
@@ -178,8 +179,7 @@ export class SshHelperClient {
 	}
 }
 
-/** 主版本一致即可互通：次版本只增不改，客户端忽略不认识的东西。 */
+/** 不接受同主版本但合同未经确认的服务端。 */
 export function isCompatibleHelperVersion(remoteVersion: string, localVersion = HELPER_PROTOCOL_VERSION): boolean {
-	const major = (version: string): string => version.split(".")[0] ?? "";
-	return major(remoteVersion) !== "" && major(remoteVersion) === major(localVersion);
+	return typeof remoteVersion === "string" && /^\d+\.\d+\.\d+$/.test(remoteVersion) && remoteVersion === localVersion;
 }

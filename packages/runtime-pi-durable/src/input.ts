@@ -1,7 +1,7 @@
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { UserInput } from "@earendil-works/pi-durable";
-import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { RuntimeTurnPrompt } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 
 function object(value: unknown): value is Record<string, unknown> {
 	return Boolean(value) && typeof value === "object" && !Array.isArray(value);

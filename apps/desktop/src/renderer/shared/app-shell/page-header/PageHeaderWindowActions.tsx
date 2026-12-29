@@ -1,2 +1,2 @@
-export type { PageHeaderWindowActionsProps } from "@tengen-agent/theme-ui/app-shell";
-export { PageHeaderWindowActions } from "@tengen-agent/theme-ui/app-shell/PageHeaderWindowActions";
+export type { PageHeaderWindowActionsProps } from "@pi-square-lab/theme-ui/app-shell";
+export { PageHeaderWindowActions } from "@pi-square-lab/theme-ui/app-shell/PageHeaderWindowActions";

@@ -1,4 +1,4 @@
-import type { SubagentDefinition, SubagentSettings } from "@tengen/coding-agent/session-extensions";
+import type { SubagentDefinition, SubagentSettings } from "@pi-square/coding-agent/session-extensions";
 
 export interface DesktopSubagentCatalog {
 	settings: SubagentSettings;

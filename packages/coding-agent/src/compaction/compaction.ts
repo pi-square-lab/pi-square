@@ -5,10 +5,10 @@
  * and after compaction the session is reloaded.
  */
 
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, Model, SimpleStreamOptions, UserMessage } from "@tengen/ai";
-import { normalizeAssistantMessageError, streamSimple } from "@tengen/ai";
-import type { ModelCallSideRequest } from "@tengen/runtime-core/kernel";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, Model, SimpleStreamOptions, UserMessage } from "@pi-square/ai";
+import { normalizeAssistantMessageError, streamSimple } from "@pi-square/ai";
+import type { ModelCallSideRequest } from "@pi-square/runtime-core/kernel";
 import {
 	convertToLlm,
 	createBranchSummaryMessage,

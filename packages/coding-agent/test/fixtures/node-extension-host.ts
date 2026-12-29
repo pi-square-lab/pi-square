@@ -1,4 +1,4 @@
-import { createNodeCommandExecutor, createNodeResourceAccess } from "@tengen/runtime-node/host";
+import { createNodeCommandExecutor, createNodeResourceAccess } from "@pi-square/runtime-node/host";
 import type { EventBus, LoadExtensionsResult } from "../../src/extensions/index.js";
 import {
 	discoverAndLoadExtensions as discoverWithHost,

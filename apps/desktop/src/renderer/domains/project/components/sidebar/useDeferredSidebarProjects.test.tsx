@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { SIDEBAR_DOCK_ANIMATION_MS } from "@tengen-agent/theme-ui/layout";
+import { SIDEBAR_DOCK_ANIMATION_MS } from "@pi-square-lab/theme-ui/layout";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**

@@ -1,4 +1,4 @@
-import { type PluginFilePreviewProps, useTranslation } from "@tengen-agent/plugin-sdk";
+import { type PluginFilePreviewProps, useTranslation } from "@pi-square-lab/plugin-sdk";
 import * as pdfjsLib from "pdfjs-dist";
 import workerSource from "pdfjs-dist/build/pdf.worker.min.mjs?raw";
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";

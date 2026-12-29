@@ -3,8 +3,8 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
-import { ACTION_RPC_ENDPOINT_FILE_ENV, TENGEN_HOME_ENV } from "@tengen/action-rpc";
-import { parseWikiPage } from "@tengen/runtime-knowledge";
+import { ACTION_RPC_ENDPOINT_FILE_ENV, PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
+import { parseWikiPage } from "@pi-square/runtime-knowledge";
 import { z } from "zod";
 import {
 	RUNTIME_CANARY_BATCH_PROMPT,
@@ -125,21 +125,21 @@ const knowledgeMonitorSchema = z.object({ knowledgeBase: runtimeCanaryKnowledgeC
 try {
 	const statePath = readArgument("--state-file");
 	const state = runtimeCanaryHostStateSchema.parse(JSON.parse(await readFile(statePath, "utf8")));
-	const endpointFilePath = join(state.runtimeCanary.tengenHome, "action-server.json");
+	const endpointFilePath = join(state.runtimeCanary.piSquareHome, "action-server.json");
 	await waitFor(
 		() => existsSync(state.runtimeCanary.installedCliPath),
 		30_000,
-		"Timed out waiting for Desktop to install the standalone Tengen CLI",
+		"Timed out waiting for Desktop to install the standalone pi-square CLI",
 	);
 	if (!isOutside(repoRoot, state.runtimeCanary.installedCliPath)) {
 		throw new Error(`Runtime Canary CLI must be installed outside the repository: ${state.runtimeCanary.installedCliPath}`);
 	}
 	const invokeDebug: RuntimeCanaryDebugInvoker = async (debugId, input) =>
-		await runTengenDebug(
+		await runPiSquareDebug(
 			state.runtimeCanary.installedCliPath,
 			state.runtimeCanary.workspace,
 			endpointFilePath,
-			state.runtimeCanary.tengenHome,
+			state.runtimeCanary.piSquareHome,
 			debugId,
 			input,
 		);
@@ -238,11 +238,11 @@ try {
 	await rm(pendingRawPath, { force: true });
 
 	const restartedInvokeDebug: RuntimeCanaryDebugInvoker = async (debugId, input) =>
-		await runTengenDebug(
+		await runPiSquareDebug(
 			activeRestartedState.runtimeCanary.installedCliPath,
 			activeRestartedState.runtimeCanary.workspace,
 			endpointFilePath,
-			activeRestartedState.runtimeCanary.tengenHome,
+			activeRestartedState.runtimeCanary.piSquareHome,
 			debugId,
 			input,
 		);
@@ -372,7 +372,7 @@ try {
 		throw new Error("Restarted Runtime Canary prompts were not persisted to the conversation");
 	}
 	const monitor = knowledgeMonitorSchema.parse(
-		JSON.parse(await readFile(join(state.runtimeCanary.tengenHome, "app-monitor", "summary.json"), "utf8")),
+		JSON.parse(await readFile(join(state.runtimeCanary.piSquareHome, "app-monitor", "summary.json"), "utf8")),
 	);
 	const knowledgeContract = runtimeCanaryKnowledgeContractSchema.parse({
 		scans: {
@@ -444,11 +444,11 @@ async function waitForKnowledgeActionProvider(
 ): Promise<void> {
 	await waitFor(
 		async () => {
-			const result = await runTengenAction(
+			const result = await runPiSquareAction(
 				state.runtimeCanary.installedCliPath,
 				state.runtimeCanary.workspace,
 				endpointFilePath,
-				state.runtimeCanary.tengenHome,
+				state.runtimeCanary.piSquareHome,
 				["search", "knowledge"],
 			);
 			return result.code === 0 && result.stdout.includes("knowledge.manage");
@@ -462,11 +462,11 @@ async function startApprovedKnowledgeScan(
 	state: RuntimeCanaryHostState,
 	endpointFilePath: string,
 ): Promise<{ readonly result: Promise<ProcessResult> }> {
-	const result = runTengenAction(
+	const result = runPiSquareAction(
 		state.runtimeCanary.installedCliPath,
 		state.runtimeCanary.workspace,
 		endpointFilePath,
-		state.runtimeCanary.tengenHome,
+		state.runtimeCanary.piSquareHome,
 		["run", "knowledge.manage", JSON.stringify({ operation: "scan-now" })],
 	);
 	await approveNextKnowledgeAction(state.cdpPort);
@@ -519,7 +519,7 @@ async function evaluateRenderer<T>(cdpPort: number, expression: string, schema: 
 			candidate.type === "page" && candidate.webSocketDebuggerUrl !== undefined && isMainRendererUrl(candidate.url),
 	);
 	const targetWebSocketUrl = target?.webSocketDebuggerUrl;
-	if (!targetWebSocketUrl) throw new Error("Tengen main Renderer CDP target was not found");
+	if (!targetWebSocketUrl) throw new Error("pi-square main Renderer CDP target was not found");
 
 	return await new Promise<T>((resolve, reject) => {
 		const requestId = 1;
@@ -588,7 +588,7 @@ function isMainRendererUrl(url: string): boolean {
 function parseSuccessfulKnowledgeScan(result: ProcessResult): z.infer<typeof knowledgeScanResultSchema> {
 	if (result.code !== 0) {
 		throw new Error(
-			`Tengen Knowledge Action failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+			`pi-square Knowledge Action failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
 		);
 	}
 	const envelope = actionCliSuccessSchema.parse(JSON.parse(result.stdout));
@@ -605,17 +605,17 @@ function normalizeKnowledgeScan(
 	return { operation: result.operation, skipped: false };
 }
 
-async function runTengenAction(
+async function runPiSquareAction(
 	installedCliPath: string,
 	cwd: string,
 	endpointFilePath: string,
-	tengenHome: string,
+	piSquareHome: string,
 	args: string[],
 ): Promise<ProcessResult> {
 	return await runProcess(installedCliPath, ["action", ...args], cwd, {
 		...process.env,
 		[ACTION_RPC_ENDPOINT_FILE_ENV]: endpointFilePath,
-		[TENGEN_HOME_ENV]: tengenHome,
+		[PI_SQUARE_HOME_ENV]: piSquareHome,
 	});
 }
 
@@ -724,7 +724,7 @@ async function readNewKnowledgeRecord(root: string, previous: readonly string[])
 }
 
 async function listKnowledgeSessionPaths(knowledgeRoot: string): Promise<string[]> {
-	const sessionDirectory = join(knowledgeRoot, "processing_records", ".tengen", "sessions");
+	const sessionDirectory = join(knowledgeRoot, "processing_records", ".pi-square", "sessions");
 	if (!existsSync(sessionDirectory)) return [];
 	const entries = await readdir(sessionDirectory, { withFileTypes: true });
 	return entries
@@ -742,26 +742,26 @@ async function readJsonFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
 	return schema.parse(JSON.parse(await readFile(path, "utf8")));
 }
 
-async function runTengenDebug(
+async function runPiSquareDebug(
 	installedCliPath: string,
 	cwd: string,
 	endpointFilePath: string,
-	tengenHome: string,
+	piSquareHome: string,
 	debugId: string,
 	input: unknown,
 ): Promise<unknown> {
 	const result = await runProcess(installedCliPath, ["debug", "run", debugId, JSON.stringify(input)], cwd, {
 		...process.env,
 		[ACTION_RPC_ENDPOINT_FILE_ENV]: endpointFilePath,
-		[TENGEN_HOME_ENV]: tengenHome,
+		[PI_SQUARE_HOME_ENV]: piSquareHome,
 	});
 	if (result.code !== 0) {
 		throw new Error(
-			`Tengen CLI failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+			`pi-square CLI failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
 		);
 	}
 	const parsed = JSON.parse(result.stdout) as { ok?: unknown; result?: unknown };
-	if (parsed.ok !== true) throw new Error(`Tengen CLI returned an unsuccessful response: ${result.stdout}`);
+	if (parsed.ok !== true) throw new Error(`pi-square CLI returned an unsuccessful response: ${result.stdout}`);
 	return parsed.result;
 }
 

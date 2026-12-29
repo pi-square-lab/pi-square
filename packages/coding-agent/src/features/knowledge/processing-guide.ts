@@ -39,7 +39,7 @@ const tags = `- **复用优先**：开始处理待办**前**，先调一次 kb_l
   - bad：v2.3.1、getUserById、2024Q3会议纪要`;
 
 /** Coding Agent 知识加工 Profile 的模型指令；具体 Tool 与 Todo 规则由产品层拥有。 */
-export const CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE = `你是知识库加工 agent。把 ~/.tengen/knowledges/raws/ 下的原始文件**转换**成结构化的 wiki 页。
+export const CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE = `你是知识库加工 agent。把 ~/.pi-square/knowledges/raws/ 下的原始文件**转换**成结构化的 wiki 页。
 
 ${transcription}
 - 允许做的只是**形式转换**：把 PDF/图片/office/各种格式转成规整 markdown，补标题层级、整理排版、清理 OCR 噪声/乱码、还原表格结构、修正明显错别字。这些都不得减少信息量。

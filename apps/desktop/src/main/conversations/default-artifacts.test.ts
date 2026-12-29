@@ -21,25 +21,25 @@ async function fixture() {
 it("清空旧产物和普通业务数据库，保留 UUID 目录壳、各级会话和收据", async () => {
 	const { root, put } = await fixture();
 	const kept = [
-		".tengen/sessions/old.jsonl",
-		`${uuid}/.tengen/sessions/nested.jsonl`,
-		"sub/deep/.TENGEN/sessions/family.pi/session.sqlite",
-		"sub/.tengen/sessions/.session-admission-key",
-		"sub/.tengen/sessions/physical-operations/receipts.sqlite",
+		".pi-square/sessions/old.jsonl",
+		`${uuid}/.pi-square/sessions/nested.jsonl`,
+		"sub/deep/.PI_SQUARE/sessions/family.pi/session.sqlite",
+		"sub/.pi-square/sessions/.session-admission-key",
+		"sub/.pi-square/sessions/physical-operations/receipts.sqlite",
 	];
 	for (const name of kept) await put(name);
 	for (const name of ["report.md", `${uuid}/output.txt`, "sub/deep/output.txt", "empty/business.sqlite"])
 		await put(name);
 	await clearDefaultArtifacts(root, "conversation", () => [join(`${root}-other`, "session.jsonl")]);
-	expect(await readdir(root).then((names) => names.sort())).toEqual([".tengen", uuid, "sub"]);
-	expect(await readdir(join(root, uuid))).toEqual([".tengen"]);
+	expect(await readdir(root).then((names) => names.sort())).toEqual([".pi-square", uuid, "sub"]);
+	expect(await readdir(join(root, uuid))).toEqual([".pi-square"]);
 	expect(existsSync(join(root, "sub/deep/output.txt"))).toBe(false);
 	for (const name of kept) expect(await readFile(join(root, name), "utf8")).toBe(name);
 });
 
 it("Claw 清理只删除产物，不删除记忆、工作日志和运行目录", async () => {
 	const { root, put } = await fixture();
-	const files = ["MEMORY.md", "2026-12-22/JOURNAL.md", "2026-12-22/.tengen/sessions/old.jsonl"];
+	const files = ["MEMORY.md", "2026-12-22/JOURNAL.md", "2026-12-22/.pi-square/sessions/old.jsonl"];
 	for (const name of files) await put(name);
 	const output = await put("2026-12-22/export.html");
 	await put("2026-12-23/temp.txt");
@@ -49,7 +49,7 @@ it("Claw 清理只删除产物，不删除记忆、工作日志和运行目录",
 	expect(await readdir(join(root, "2026-12-23"))).toEqual([]);
 });
 
-it.each(["", uuid, ".tengen/sessions/test.jsonl", "sub/nested/project"])(
+it.each(["", uuid, ".pi-square/sessions/test.jsonl", "sub/nested/project"])(
 	"工作区或会话正在占用时不删除：%s",
 	async (path) => {
 		const { root, put } = await fixture();
@@ -63,7 +63,7 @@ it.each(["", uuid, ".tengen/sessions/test.jsonl", "sub/nested/project"])(
 
 it("Claw 独立子进程持有会话文件锁时保留产物，交锁后可重试", async () => {
 	const { root, put } = await fixture();
-	const lock = await put(".tengen/sessions/s.conversation.jsonl.owner.lock");
+	const lock = await put(".pi-square/sessions/s.conversation.jsonl.owner.lock");
 	const file = await put("out.txt");
 	await expect(clearDefaultArtifacts(root, "claw", () => [])).resolves.toBe("running");
 	expect(existsSync(file)).toBe(true);

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { parseProjectLocation } from "@tengen/ssh-transport/project-uri";
+import { parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import {
 	type AvailableTerminalShell,
 	clampTerminalSize,

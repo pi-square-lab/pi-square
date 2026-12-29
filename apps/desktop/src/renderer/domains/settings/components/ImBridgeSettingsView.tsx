@@ -1,13 +1,12 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { Button, Switch, cn } from "@tengen-agent/ui";
-import { ImChannelIconView, SettingHeading, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { Button, Switch, cn } from "@pi-square-lab/ui";
+import { ImChannelIconView, SettingHeading, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import { useTranslation } from "react-i18next";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
 import { ImChannelCard } from "./ImChannelCard";
 import { FeishuBindDialog } from "./FeishuBindDialog";
 import { ImFeishuDialog } from "./ImFeishuDialog";
-import { ImLegacyImportBanner } from "./ImLegacyImportBanner";
 import { ImLogDrawer } from "./ImLogDrawer";
 import { ImStatusBadge } from "./ImStatusBadge";
 import {
@@ -45,7 +44,7 @@ export function ImBridgeSettingsView({ model }: { model: ImBridgeSettingsModel }
 	if (!config) {
 		return (
 			<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-4">
-				<h1 className="mb-6 text-[20px] font-bold text-foreground">Tengen Claw</h1>
+				<h1 className="mb-6 text-[20px] font-bold text-foreground">pi-square Claw</h1>
 				<div className="text-[13px] text-muted-foreground">{t("loadFailed")}</div>
 			</div>
 		);
@@ -97,18 +96,9 @@ export function ImBridgeSettingsView({ model }: { model: ImBridgeSettingsModel }
 	return (
 		<div className="mx-auto w-full max-w-[680px] px-8 pt-2 pb-4">
 			<div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-				<h1 className="text-[20px] font-bold text-foreground">Tengen Claw</h1>
+				<h1 className="text-[20px] font-bold text-foreground">pi-square Claw</h1>
 				<SettingsAiAssist tabId="im" />
 			</div>
-
-			{model.legacy?.hasLegacyData && (
-				<ImLegacyImportBanner
-					legacy={model.legacy}
-					importing={model.importing}
-					onImport={model.onImportLegacy}
-					onSkip={model.onSkipLegacy}
-				/>
-			)}
 
 			{feedback && (
 				<div

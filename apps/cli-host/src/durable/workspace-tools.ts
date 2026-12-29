@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
-import { Type } from "@tengen/ai";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { operationDigest } from "@tengen/runtime-node/durable";
+import { Type } from "@pi-square/ai";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { operationDigest } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
 
 // 审批和重开都要绑定到原目录对象，而不只校验同名路径。

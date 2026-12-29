@@ -22,7 +22,7 @@ const revealedPaths: string[] = [];
 vi.stubGlobal(
 	"window",
 	Object.assign(globalThis.window, {
-		tengen: {
+		piSquare: {
 			diagnostics: {
 				exportDiagnosticsPackage: (options: unknown) => {
 					exportCalls.push(options);
@@ -58,18 +58,18 @@ describe("导出诊断包弹窗", () => {
 	});
 
 	it("保存成功后显示保存位置，并能在文件夹中找到它", async () => {
-		nextExport = async () => ({ canceled: false, zipPath: "/Users/me/Desktop/tengen-diagnostics.zip" });
+		nextExport = async () => ({ canceled: false, zipPath: "/Users/me/Desktop/pi-square-diagnostics.zip" });
 		const { result } = renderOpenDialog();
 		expect(result.current.visible).toBe(true);
 		expect(result.current.phase).toBe("idle");
 
 		act(() => result.current.onExport());
 		await waitFor(() => expect(result.current.phase).toBe("done"));
-		expect(result.current.savedFileName).toBe("/Users/me/Desktop/tengen-diagnostics.zip");
+		expect(result.current.savedFileName).toBe("/Users/me/Desktop/pi-square-diagnostics.zip");
 		expect(exportCalls).toEqual([{ dialogTitle: "diagnosticsExport.saveDialogTitle" }]);
 
 		act(() => result.current.onShowInFolder());
-		expect(revealedPaths).toEqual(["/Users/me/Desktop/tengen-diagnostics.zip"]);
+		expect(revealedPaths).toEqual(["/Users/me/Desktop/pi-square-diagnostics.zip"]);
 	});
 
 	it("在保存对话框里取消时回到初始状态，不算失败", async () => {
@@ -112,7 +112,7 @@ describe("导出诊断包弹窗", () => {
 		const { result } = renderOpenDialog();
 		act(() => result.current.onOpenIssue());
 		expect(openedUrls).toEqual([DIAGNOSTICS_ISSUE_URL]);
-		expect(DIAGNOSTICS_ISSUE_URL).toContain("github.com/tengen-agent/tengen/issues/new");
+		expect(DIAGNOSTICS_ISSUE_URL).toContain("github.com/pi-square-lab/pi-square/issues/new");
 	});
 
 	it("关掉后重新打开从头开始", async () => {

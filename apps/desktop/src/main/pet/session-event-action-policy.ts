@@ -1,6 +1,6 @@
-import { readCodingAgentBackgroundTasksObservation } from "@tengen/coding-agent/session-extensions";
-import type { SessionEvent } from "@tengen/runtime-core";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+import { readCodingAgentBackgroundTasksObservation } from "@pi-square/coding-agent/session-extensions";
+import type { SessionEvent } from "@pi-square/runtime-core";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import { getPetActionsByGroup, type PetActionGroupId, type PetActionId } from "../../shared/pet-actions.js";
 import type { PetActivityState } from "../../shared/pet-ipc.js";
 

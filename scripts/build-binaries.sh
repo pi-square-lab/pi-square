@@ -10,4 +10,4 @@ fi
 if [[ $# -eq 0 ]]; then
 	pnpm install --frozen-lockfile
 fi
-pnpm --filter @tengen/cli-host run pack:npm
+pnpm --filter @pi-square/cli-host run pack:npm

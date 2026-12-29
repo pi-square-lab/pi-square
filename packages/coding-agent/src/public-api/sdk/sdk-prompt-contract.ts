@@ -1,5 +1,5 @@
-import type { ImageContent } from "@tengen/ai";
-import type { PromptAttachmentRef, PromptResourceRef } from "@tengen/runtime-core";
+import type { ImageContent } from "@pi-square/ai";
+import type { PromptAttachmentRef, PromptResourceRef } from "@pi-square/runtime-core";
 
 export type CodingAgentPromptInputSource = "interactive" | "rpc" | "extension";
 

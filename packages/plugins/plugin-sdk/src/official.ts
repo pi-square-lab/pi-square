@@ -14,7 +14,7 @@ export type PluginOfficialGeneralSettingsUpdate =
 	| { operation: "set-workspace"; path: string };
 
 export interface PluginOfficialExperimentalSettings {
-	tengenCli: boolean;
+	piSquareCli: boolean;
 	promptPrediction: boolean;
 	agentSkills: boolean;
 }
@@ -49,7 +49,7 @@ export interface PluginOfficialDownloadItem {
 
 export interface PluginOfficialStorageScan {
 	scannedAt: number;
-	/** Tengen 数据目录的绝对路径；其余 path 都相对它。 */
+	/** pi-square 数据目录的绝对路径；其余 path 都相对它。 */
 	home: string;
 	totalBytes: number;
 	groups: { id: string; bytes: number }[];
@@ -180,8 +180,8 @@ export interface PluginOfficialImLog {
 }
 
 /**
- * MCP 配置落点。省略时只操作全局 `~/.tengen/agent/mcp.json`；
- * `scope: "project"` 必须同时给出项目根 `cwd`，读写 `<cwd>/.tengen/mcp.json`。
+ * MCP 配置落点。省略时只操作全局 `~/.pi-square/agent/mcp.json`；
+ * `scope: "project"` 必须同时给出项目根 `cwd`，读写 `<cwd>/.pi-square/mcp.json`。
  * 只给 `cwd` 时读操作会把项目一并纳入，写操作仍默认全局。
  */
 export interface PluginOfficialMcpTarget {
@@ -197,7 +197,7 @@ export interface PluginOfficialMcpServerSummary {
 	url?: string;
 	/** 仅在传了 `scope` 或 `cwd` 时返回。 */
 	scope?: "global" | "project";
-	/** 来自项目根 `.mcp.json`：Tengen 只读取，不会改写。 */
+	/** 来自项目根 `.mcp.json`：pi-square 只读取，不会改写。 */
 	readOnly?: boolean;
 }
 
@@ -343,7 +343,7 @@ export interface PluginOfficialProviderSummary {
 	/** 图标 symbol；配合 `ProviderIcon` 解析为内置图标，无则不画图标。 */
 	icon?: string;
 	/**
-	 * true = 来自登录后服务端下发的远程目录（如 Tengen Go），凭据是账号登录态而非本地
+	 * true = 来自登录后服务端下发的远程目录（如 pi-square Go），凭据是账号登录态而非本地
 	 * API Key，因此不会出现在本地模型配置里，也不可用 `upsertProvider` / `removeProvider` 改。
 	 */
 	remote?: boolean;
@@ -616,7 +616,7 @@ export interface PluginOfficialApi {
 	models: {
 		/**
 		 * 用户当前可选的全部模型：本地配置的 provider **加上**登录后服务端下发的远程目录
-		 * （Tengen Go 等，`remote: true`）。同一个 `provider/modelId` 以本地为准。
+		 * （pi-square Go 等，`remote: true`）。同一个 `provider/modelId` 以本地为准。
 		 * 与宿主输入栏模型选择器同一口径。
 		 */
 		list(): Promise<{ defaultModel: string | null; providers: PluginOfficialProviderSummary[] }>;
@@ -645,7 +645,7 @@ export interface PluginOfficialApi {
 		remove(path: string): Promise<void>;
 	};
 	plugins: {
-		/** 正在运行的 Tengen 宿主支持的 Plugin API 版本（semver，如 `2.16.0`）。 */
+		/** 正在运行的 pi-square 宿主支持的 Plugin API 版本（semver，如 `2.16.0`）。 */
 		hostApiVersion(): Promise<string>;
 		list(): Promise<PluginOfficialPluginSummary[]>;
 		get(id: string): Promise<PluginOfficialPluginSummary>;

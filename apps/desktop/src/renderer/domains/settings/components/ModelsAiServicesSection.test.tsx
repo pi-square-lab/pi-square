@@ -97,7 +97,7 @@ function renderWithStore(initialConfig: ModelsConfigData) {
 		catalogSource: "live" as const,
 	}));
 
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		models: {
 			set,
 			listPresets,
@@ -388,7 +388,7 @@ describe("ModelsAiServicesSection", () => {
 		const { savedConfigs } = renderWithStore({ providers: {
 			claude: { source: "template", api: "anthropic-messages", models: [{ id: "test", reasoning: true }] },
 		} });
-		vi.spyOn(window.tengen.models, "set").mockRejectedValueOnce(new Error("write failed"));
+		vi.spyOn(window.piSquare.models, "set").mockRejectedValueOnce(new Error("write failed"));
 		fireEvent.click(await screen.findByText("Claude"));
 		const select = await screen.findByRole("button", { name: "protocol:test" });
 		fireEvent.click(select);
@@ -402,7 +402,7 @@ describe("ModelsAiServicesSection", () => {
 		const { savedConfigs } = renderWithStore({ providers: {
 			openai: { source: "template", api: "openai-responses", transportPreference: "sse", models: [] },
 		} });
-		vi.spyOn(window.tengen.models, "set").mockRejectedValueOnce(new Error("write failed"));
+		vi.spyOn(window.piSquare.models, "set").mockRejectedValueOnce(new Error("write failed"));
 		fireEvent.click(await screen.findByText("OpenAI"));
 		const preference = await screen.findByRole("button", { name: "modelSettings.transportLabel" });
 		fireEvent.click(preference);

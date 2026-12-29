@@ -1,4 +1,4 @@
-import type { SubagentSelection } from "@tengen/coding-agent/session-extensions";
+import type { SubagentSelection } from "@pi-square/coding-agent/session-extensions";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

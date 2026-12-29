@@ -1,4 +1,4 @@
-import { ReadImageView as ThemeReadImageView } from "@tengen-agent/theme-ui/chat/ReadImageView";
+import { ReadImageView as ThemeReadImageView } from "@pi-square-lab/theme-ui/chat/ReadImageView";
 import {
 	useReadImageViewModel,
 	type ToolImagePreviewLike,

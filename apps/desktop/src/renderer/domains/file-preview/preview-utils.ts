@@ -1,5 +1,5 @@
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import { getExtension } from "@tengen-agent/theme-ui/file-preview/types";
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import { getExtension } from "@pi-square-lab/theme-ui/file-preview/types";
 
 const TEXT_EXTENSIONS = new Set([
 	"md",

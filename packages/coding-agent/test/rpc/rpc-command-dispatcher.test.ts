@@ -330,8 +330,13 @@ describe("RPC command dispatcher", () => {
 		const exit = vi.fn();
 
 		void runRpcModeWithCapabilities(session, createRpcModeOptions(input, output, exit));
-		input.write('{"id":"background-prompt","type":"prompt","message":"hold"}\n');
-		await vi.waitFor(() => expect(required(session.turn).prompt).toHaveBeenCalledOnce());
+		input.write('{"id":"background-prompt","type":"prompt","message":"hold","messageId":"im:delivery-1"}\n');
+		await vi.waitFor(() =>
+			expect(required(session.turn).prompt).toHaveBeenCalledWith(
+				"hold",
+				expect.objectContaining({ messageId: "im:delivery-1", source: "rpc" }),
+			),
+		);
 		input.end();
 		await vi.waitFor(() => expect(session.dispose).toHaveBeenCalledOnce());
 		expect(exit).not.toHaveBeenCalled();

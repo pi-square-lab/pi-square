@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserSession, BrowserSessionProfile, BrowserSource } from "@tengen-agent/capability-sdk";
+import type { BrowserSession, BrowserSessionProfile, BrowserSource } from "@pi-square-lab/capability-sdk";
 import type { BrowserSessionRecord, BrowserSessionResources } from "./contracts.js";
 import { BrowserAutomationError } from "./contracts.js";
 
@@ -21,7 +21,7 @@ export class BrowserSessionRegistry {
 		sessionId?: string;
 	}): BrowserSessionRecord {
 		const session: BrowserSession = {
-			id: input.sessionId ?? `tengen-${randomUUID()}`,
+			id: input.sessionId ?? `pi-square-${randomUUID()}`,
 			source: input.source,
 			profile: input.profile,
 			headed: input.headed,

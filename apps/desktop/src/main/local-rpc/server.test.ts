@@ -1,6 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readActionRpcEndpoint } from "@pi-square/action-rpc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startDesktopLocalRpcServer } from "./server.js";
 
@@ -24,19 +25,20 @@ afterEach(async () => {
 
 describe("Desktop local RPC endpoint lifecycle", () => {
 	it("publishes complete endpoint documents and does not remove a newer server endpoint", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-local-rpc-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-local-rpc-"));
 		const endpointFilePath = join(root, "action-server.json");
 		try {
 			const first = await startDesktopLocalRpcServer(runtime, { endpointFilePath });
 			openServers.push(first);
-			expect(JSON.parse(await readFile(endpointFilePath, "utf8"))).toEqual(first.endpoint);
+			const options = { env: { PI_SQUARE_HOME: root } };
+			expect(await readActionRpcEndpoint(options)).toEqual(first.endpoint);
 
 			const second = await startDesktopLocalRpcServer(runtime, { endpointFilePath });
 			openServers.push(second);
-			expect(JSON.parse(await readFile(endpointFilePath, "utf8"))).toEqual(second.endpoint);
+			expect(await readActionRpcEndpoint(options)).toEqual(second.endpoint);
 
 			await first.close();
-			expect(JSON.parse(await readFile(endpointFilePath, "utf8"))).toEqual(second.endpoint);
+			expect(await readActionRpcEndpoint(options)).toEqual(second.endpoint);
 
 			await second.close();
 			openServers.splice(openServers.indexOf(second), 1);

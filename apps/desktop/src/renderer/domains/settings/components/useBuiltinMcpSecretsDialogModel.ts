@@ -131,7 +131,7 @@ export function useBuiltinMcpSecretsDialogModel({
 				setValues((current) => ({ ...current, [envKey]: value }));
 			},
 			onOpenHelp: (url: string) => {
-				void window.tengen.shell.openExternal(url);
+				void window.piSquare.shell.openExternal(url);
 			},
 			open,
 			primaryHelpUrl: resolvePrimaryHelpUrl(preset),

@@ -54,7 +54,7 @@ function claudeSettingsWithHooks(command: string): string {
 }
 
 describe("buildDefaultHookConfigLayers", () => {
-	it("includes only Tengen-nested .codex/.claude paths with profile ownership", () => {
+	it("includes only pi-square-nested .codex/.claude paths with profile ownership", () => {
 		const home = "C:/fake-home";
 		const cwd = "C:/projects/demo";
 		const layers = buildDefaultHookConfigLayers({
@@ -65,11 +65,11 @@ describe("buildDefaultHookConfigLayers", () => {
 
 		const paths = layers.flatMap((layer) => (layer.sources ?? []).map((s) => s.path.replace(/\\/g, "/")));
 		expect(paths).toEqual([
-			"C:/fake-home/.tengen/.codex/hooks.json",
-			"C:/fake-home/.tengen/.claude/settings.json",
-			"C:/projects/demo/.tengen/.codex/hooks.json",
-			"C:/projects/demo/.tengen/.claude/settings.json",
-			"C:/projects/demo/.tengen/.claude/settings.local.json",
+			"C:/fake-home/.pi-square/.codex/hooks.json",
+			"C:/fake-home/.pi-square/.claude/settings.json",
+			"C:/projects/demo/.pi-square/.codex/hooks.json",
+			"C:/projects/demo/.pi-square/.claude/settings.json",
+			"C:/projects/demo/.pi-square/.claude/settings.local.json",
 		]);
 
 		const byProfile = layers.flatMap((layer) =>
@@ -87,67 +87,67 @@ describe("buildDefaultHookConfigLayers", () => {
 		).toBe(true);
 
 		// Never top-level official homes
-		expect(paths.some((p) => p.includes("/fake-home/.codex/") && !p.includes("/.tengen/"))).toBe(false);
-		expect(paths.some((p) => p.includes("/fake-home/.claude/") && !p.includes("/.tengen/"))).toBe(false);
-		expect(paths.some((p) => p.includes("/demo/.codex/") && !p.includes("/.tengen/"))).toBe(false);
-		expect(paths.some((p) => p.includes("/demo/.claude/") && !p.includes("/.tengen/"))).toBe(false);
+		expect(paths.some((p) => p.includes("/fake-home/.codex/") && !p.includes("/.pi-square/"))).toBe(false);
+		expect(paths.some((p) => p.includes("/fake-home/.claude/") && !p.includes("/.pi-square/"))).toBe(false);
+		expect(paths.some((p) => p.includes("/demo/.codex/") && !p.includes("/.pi-square/"))).toBe(false);
+		expect(paths.some((p) => p.includes("/demo/.claude/") && !p.includes("/.pi-square/"))).toBe(false);
 	});
 
-	it("honors explicit tengenHome", () => {
+	it("honors explicit piSquareHome", () => {
 		const layers = buildDefaultHookConfigLayers({
 			cwd: "/p",
-			tengenHome: "/custom/tengen",
+			piSquareHome: "/custom/pi-square",
 			env: {},
 		});
 		const paths = layers.flatMap((l) => (l.sources ?? []).map((s) => s.path.replace(/\\/g, "/")));
-		expect(paths).toContain("/custom/tengen/.codex/hooks.json");
-		expect(paths).toContain("/custom/tengen/.claude/settings.json");
-		expect(paths).not.toContain("/home/u/.tengen/.codex/hooks.json");
+		expect(paths).toContain("/custom/pi-square/.codex/hooks.json");
+		expect(paths).toContain("/custom/pi-square/.claude/settings.json");
+		expect(paths).not.toContain("/home/u/.pi-square/.codex/hooks.json");
 	});
 });
 
 describe("source ownership filters", () => {
-	it("classifies .codex/.claude paths with or without .tengen nesting", () => {
-		expect(isCodexOwnedSource({ path: "/home/u/.tengen/.codex/hooks.json" })).toBe(true);
-		expect(isCodexOwnedSource({ path: "/repo/.tengen/.codex/hooks.json" })).toBe(true);
+	it("classifies .codex/.claude paths with or without .pi-square nesting", () => {
+		expect(isCodexOwnedSource({ path: "/home/u/.pi-square/.codex/hooks.json" })).toBe(true);
+		expect(isCodexOwnedSource({ path: "/repo/.pi-square/.codex/hooks.json" })).toBe(true);
 		expect(isCodexOwnedSource({ path: "/home/u/.codex/hooks.json" })).toBe(true);
 		expect(isCodexOwnedSource({ path: "/repo/.codex/hooks.json" })).toBe(true);
-		expect(isCodexOwnedSource({ path: "/repo/.tengen/hooks.json" })).toBe(false);
-		expect(isCodexOwnedSource({ path: "/home/u/.tengen/.claude/settings.json" })).toBe(false);
+		expect(isCodexOwnedSource({ path: "/repo/.pi-square/hooks.json" })).toBe(false);
+		expect(isCodexOwnedSource({ path: "/home/u/.pi-square/.claude/settings.json" })).toBe(false);
 		expect(isCodexOwnedSource({ path: "/plugin/hooks/hooks.json" })).toBe(false);
 
-		expect(isClaudeOwnedSource({ path: "/home/u/.tengen/.claude/settings.json" })).toBe(true);
-		expect(isClaudeOwnedSource({ path: "/repo/.tengen/.claude/settings.local.json" })).toBe(true);
+		expect(isClaudeOwnedSource({ path: "/home/u/.pi-square/.claude/settings.json" })).toBe(true);
+		expect(isClaudeOwnedSource({ path: "/repo/.pi-square/.claude/settings.local.json" })).toBe(true);
 		expect(isClaudeOwnedSource({ path: "/home/u/.claude/settings.json" })).toBe(true);
 		expect(isClaudeOwnedSource({ path: "/repo/.claude/settings.local.json" })).toBe(true);
-		expect(isClaudeOwnedSource({ path: "/repo/.tengen/claude-hooks.json" })).toBe(false);
-		expect(isClaudeOwnedSource({ path: "/home/u/.tengen/.codex/hooks.json" })).toBe(false);
+		expect(isClaudeOwnedSource({ path: "/repo/.pi-square/claude-hooks.json" })).toBe(false);
+		expect(isClaudeOwnedSource({ path: "/home/u/.pi-square/.codex/hooks.json" })).toBe(false);
 	});
 });
 
-describe("tengen-nested path discovery", () => {
-	it("loads Codex handlers from .tengen/.codex and ignores top-level official + Claude", async () => {
-		const home = await makeTempDir("tengen-codex-home-");
-		const project = await makeTempDir("tengen-codex-proj-");
-		const tengenHome = join(home, ".tengen");
+describe("pi-square-nested path discovery", () => {
+	it("loads Codex handlers from .pi-square/.codex and ignores top-level official + Claude", async () => {
+		const home = await makeTempDir("pi-square-codex-home-");
+		const project = await makeTempDir("pi-square-codex-proj-");
+		const piSquareHome = join(home, ".pi-square");
 
-		await mkdir(join(tengenHome, ".codex"), { recursive: true });
-		await mkdir(join(project, ".tengen", ".codex"), { recursive: true });
+		await mkdir(join(piSquareHome, ".codex"), { recursive: true });
+		await mkdir(join(project, ".pi-square", ".codex"), { recursive: true });
 		// Top-level official + Claude must be ignored by default layers
 		await mkdir(join(home, ".codex"), { recursive: true });
 		await mkdir(join(project, ".codex"), { recursive: true });
-		await mkdir(join(project, ".tengen", ".claude"), { recursive: true });
+		await mkdir(join(project, ".pi-square", ".claude"), { recursive: true });
 
-		await writeFile(join(tengenHome, ".codex", "hooks.json"), sessionStartHooks("echo codex-user"), "utf8");
+		await writeFile(join(piSquareHome, ".codex", "hooks.json"), sessionStartHooks("echo codex-user"), "utf8");
 		await writeFile(
-			join(project, ".tengen", ".codex", "hooks.json"),
+			join(project, ".pi-square", ".codex", "hooks.json"),
 			sessionStartHooks("echo codex-project"),
 			"utf8",
 		);
 		await writeFile(join(home, ".codex", "hooks.json"), sessionStartHooks("echo official-user"), "utf8");
 		await writeFile(join(project, ".codex", "hooks.json"), sessionStartHooks("echo official-project"), "utf8");
 		await writeFile(
-			join(project, ".tengen", ".claude", "settings.json"),
+			join(project, ".pi-square", ".claude", "settings.json"),
 			claudeSettingsWithHooks("echo claude-only"),
 			"utf8",
 		);
@@ -162,29 +162,29 @@ describe("tengen-nested path discovery", () => {
 		expect(result.handlers.map((h) => h.command)).toEqual(["echo codex-user", "echo codex-project"]);
 	});
 
-	it("loads Claude handlers from .tengen/.claude settings including extra keys", async () => {
-		const home = await makeTempDir("tengen-claude-home-");
-		const project = await makeTempDir("tengen-claude-proj-");
-		const tengenHome = join(home, ".tengen");
+	it("loads Claude handlers from .pi-square/.claude settings including extra keys", async () => {
+		const home = await makeTempDir("pi-square-claude-home-");
+		const project = await makeTempDir("pi-square-claude-proj-");
+		const piSquareHome = join(home, ".pi-square");
 
-		await mkdir(join(tengenHome, ".claude"), { recursive: true });
-		await mkdir(join(project, ".tengen", ".claude"), { recursive: true });
+		await mkdir(join(piSquareHome, ".claude"), { recursive: true });
+		await mkdir(join(project, ".pi-square", ".claude"), { recursive: true });
 		await mkdir(join(home, ".claude"), { recursive: true });
 		await mkdir(join(project, ".claude"), { recursive: true });
-		await mkdir(join(project, ".tengen", ".codex"), { recursive: true });
+		await mkdir(join(project, ".pi-square", ".codex"), { recursive: true });
 
 		await writeFile(
-			join(tengenHome, ".claude", "settings.json"),
+			join(piSquareHome, ".claude", "settings.json"),
 			claudeSettingsWithHooks("echo claude-user"),
 			"utf8",
 		);
 		await writeFile(
-			join(project, ".tengen", ".claude", "settings.json"),
+			join(project, ".pi-square", ".claude", "settings.json"),
 			claudeSettingsWithHooks("echo claude-project"),
 			"utf8",
 		);
 		await writeFile(
-			join(project, ".tengen", ".claude", "settings.local.json"),
+			join(project, ".pi-square", ".claude", "settings.local.json"),
 			claudeSettingsWithHooks("echo claude-local"),
 			"utf8",
 		);
@@ -194,7 +194,11 @@ describe("tengen-nested path discovery", () => {
 			claudeSettingsWithHooks("echo official-project"),
 			"utf8",
 		);
-		await writeFile(join(project, ".tengen", ".codex", "hooks.json"), sessionStartHooks("echo codex-only"), "utf8");
+		await writeFile(
+			join(project, ".pi-square", ".codex", "hooks.json"),
+			sessionStartHooks("echo codex-only"),
+			"utf8",
+		);
 
 		const layers = buildDefaultHookConfigLayers({
 			cwd: project,

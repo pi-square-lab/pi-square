@@ -1,16 +1,16 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
-import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import { isSshProjectUri, normalizeProjectCwd } from "@pi-square/ssh-transport";
 
 /**
  * 项目级 settings.json 的落点。
  *
- * 本地项目放在项目自己的 `.tengen/` 下。远程项目放在本机 agent 目录下按项目 URI 分片的
+ * 本地项目放在项目自己的 `.pi-square/` 下。远程项目放在本机 agent 目录下按项目 URI 分片的
  * 影子目录里：设置存储是同步读写加文件锁，做不到跨网络；而直接 `join(cwd, …)` 会把 URI
  * 拼成相对路径 `ssh:/host/…`，一次写入就在进程 cwd 下建出一棵 `ssh:` 目录。
  *
- * 取舍：远端仓库里签入的 `.tengen/settings.json` 不会被读取，远程项目的项目级设置只存在
+ * 取舍：远端仓库里签入的 `.pi-square/settings.json` 不会被读取，远程项目的项目级设置只存在
  * 于这台机器上。
  */
 export function resolveProjectSettingsPath(cwd: string, agentDir: string): string {

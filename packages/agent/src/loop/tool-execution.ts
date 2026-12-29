@@ -1,5 +1,5 @@
+import { type AssistantMessage, type EventStream, type ToolResultMessage, validateToolArguments } from "@pi-square/ai";
 import type { TSchema } from "@sinclair/typebox";
-import { type AssistantMessage, type EventStream, type ToolResultMessage, validateToolArguments } from "@tengen/ai";
 import {
 	DEFAULT_MAX_PARALLEL_TOOL_CALLS,
 	partitionToolCallWaves,

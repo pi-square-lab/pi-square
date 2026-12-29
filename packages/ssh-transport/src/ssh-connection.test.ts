@@ -131,7 +131,7 @@ describe("远端文件读写", () => {
 		await connection.writeFile("/srv/a.txt", encode("hello"));
 		const remoteCommand = commandOf(calls[0]);
 		expect(remoteCommand).toBe(
-			buildWriteFileCommand("/srv/a.txt", remoteCommand.match(/\.tengen-tmp-[a-z0-9]+/)?.[0] ?? "", undefined, 5),
+			buildWriteFileCommand("/srv/a.txt", remoteCommand.match(/\.pi-square-tmp-[a-z0-9]+/)?.[0] ?? "", undefined, 5),
 		);
 		expect(calls[0].stdin).toEqual(encode("hello"));
 	});
@@ -229,7 +229,7 @@ describe("helper 文件操作", () => {
 					return {
 						write(bytes) {
 							const frame = JSON.parse(new TextDecoder().decode(bytes));
-							if (frame.method === "hello") reply(frame.id, { protocolVersion: "1.1.0" });
+							if (frame.method === "hello") reply(frame.id, { product: "pi-square", protocolVersion: "1.1.0" });
 							else if (frame.method === "pty.open") reply(frame.id, { id: "terminal" });
 							else if (frame.method === "pty.close") reply(frame.id, {});
 							else {
@@ -631,7 +631,7 @@ describe("失败分类（ADR-0124 执行边界）", () => {
 		expect(error).toBeInstanceOf(SshOperationAbortedError);
 		expect((error as SshOperationAbortedError).reason).toBe("aborted");
 		const commands = calls.map((call) => commandOf(call));
-		const token = commands[1].match(/tengen-exec-[0-9a-f]+/)?.[0] ?? "";
+		const token = commands[1].match(/pi-square-exec-[0-9a-f]+/)?.[0] ?? "";
 		expect(commands[2]).toBe(buildKillCommand(token));
 	});
 
@@ -708,7 +708,7 @@ describe("用户命令执行", () => {
 		});
 		// 引用语义由 remote-command 的测试守住，这里只证明 cwd 确实被透传下去。
 		const userCommand = calls.map((call) => commandOf(call)).at(-1);
-		const processToken = userCommand?.match(/tengen-exec-[0-9a-f]+/)?.[0];
+		const processToken = userCommand?.match(/pi-square-exec-[0-9a-f]+/)?.[0];
 		expect(userCommand).toBe(buildRemoteCommand("npm test", { cwd: "/srv/app", processToken }));
 	});
 });
@@ -717,10 +717,10 @@ describe("远端端口与进程", () => {
 	it("ssh exec 路径下多问一次 ps 补上启动时间，22 照样列出但标成敏感", async () => {
 		const { connection, calls } = connect((command) => {
 			if (command.startsWith("uname")) return ok("Linux\nx86_64\n");
-			if (command.includes("@tengen-listeners")) {
+			if (command.includes("@pi-square-listeners")) {
 				return ok(
 					[
-						"@tengen-listeners ss",
+						"@pi-square-listeners ss",
 						'LISTEN 0 511 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=1234,fd=23))',
 						'LISTEN 0 128 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=800,fd=3))',
 					].join("\n"),
@@ -743,8 +743,10 @@ describe("远端端口与进程", () => {
 	it("ps 失败只是少了时间，扫描本身照常返回", async () => {
 		const { connection } = connect((command) => {
 			if (command.startsWith("uname")) return ok("Linux\nx86_64\n");
-			if (command.includes("@tengen-listeners")) {
-				return ok('@tengen-listeners ss\nLISTEN 0 511 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=1234,fd=23))\n');
+			if (command.includes("@pi-square-listeners")) {
+				return ok(
+					'@pi-square-listeners ss\nLISTEN 0 511 127.0.0.1:3000 0.0.0.0:* users:(("node",pid=1234,fd=23))\n',
+				);
 			}
 			return { exitCode: 127, stdout: encode(""), stderr: "ps: not found", aborted: false };
 		});

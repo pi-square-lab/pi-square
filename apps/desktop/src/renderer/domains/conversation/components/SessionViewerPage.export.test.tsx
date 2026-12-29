@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { i18n, initI18n } from "@shared/i18n";
 import { activeSessionAtom, chatMessagesAtom, pageHeaderRightSlotAtom, pendingSessionOpenAtom } from "@shared/store/atoms";
-import { createAssistantMessage } from "@tengen/ai";
+import { createAssistantMessage } from "@pi-square/ai";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createStore, Provider, useAtomValue } from "jotai";
@@ -69,7 +69,7 @@ function fixture(count = 1) {
 	Object.defineProperty(document, "fonts", { configurable: true, value: { ready } });
 	vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
 	vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		abilities: { listOpenMarketplaces: async () => ({ abilities: [] }) },
 		skills: { list: async () => [] },
 		window: { isAlwaysOnTop: async () => false },

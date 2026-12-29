@@ -1,16 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
-import { buildDefaultHookConfigLayers } from "@tengen/ecosystem-adapter";
+import { buildDefaultHookConfigLayers } from "@pi-square/ecosystem-adapter";
 import {
 	SessionExtensionFunctionRegistry,
 	type SessionExtensionFunctionSource,
-} from "@tengen/runtime-core/session-extensions";
-import { createMcpToolResultPolicy, EMPTY_MCP_CONFIG_SOURCE, type McpServerSupervisor } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core/session-extensions";
+import { createMcpToolResultPolicy, EMPTY_MCP_CONFIG_SOURCE, type McpServerSupervisor } from "@pi-square/runtime-mcp";
 import {
 	getNodeImageTextRecognizer,
 	nodeModelInputImageProcessor,
 	nodeWorkspaceFactsFileSource,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import {
 	createLoopbackSessionAffinityStream,
 	createNodeHtmlExportFileAdapters,
@@ -20,9 +20,9 @@ import {
 	NodeTransactionalTextStorage,
 	nodeConfigurationValueResolver,
 	nodeSyncTextFileSource,
-} from "@tengen/runtime-node/host";
-import { createNodeMcpSupervisor } from "@tengen/runtime-node/mcp";
-import { createLangfuseRuntimeTracerFromEnv } from "@tengen/runtime-telemetry/langfuse";
+} from "@pi-square/runtime-node/host";
+import { createNodeMcpSupervisor } from "@pi-square/runtime-node/mcp";
+import { createLangfuseRuntimeTracerFromEnv } from "@pi-square/runtime-telemetry/langfuse";
 import { createCodingAgentCompactionExtensionRuntime } from "../../adapters/extensions/compaction-extension-adapter.js";
 import { createCodingAgentAuthRuntime } from "../../auth/index.js";
 import { createCodingAgentMemoryRolloverRuntime } from "../../composition/memory-runtime.js";
@@ -40,7 +40,7 @@ import { CodingAgentSdkExtensionTransitionAdapter } from "../coding-agent-sdk-ex
 import { CodingAgentSdkResourceSourceAdapter } from "../coding-agent-sdk-resource-source-adapter.js";
 import { resolveCodingAgentSessionDir } from "../coding-agent-session-storage.js";
 import { createCodingAgentExtensionEventHost } from "../extensions/event-host.js";
-import { getAgentDir, getExportTemplateDir, getKnowledgeDir, getTengenHomePath, VERSION } from "../node-config.js";
+import { getAgentDir, getExportTemplateDir, getKnowledgeDir, getPiSquareHomePath, VERSION } from "../node-config.js";
 import { createCodingAgentNodeSettingsRuntime } from "../node-state-services.js";
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../tool-environment/node/node-session-execution-environment.js";
 import { createCodingAgentNodeToolEnvironment } from "../tool-environment/node/node-tool-environment.js";
@@ -49,7 +49,7 @@ import { adaptPublicCodingAgentSdkCustomTools, resolvePublicSdkActiveToolNames }
 import { resolveSdkInitialModel } from "./initial-model.js";
 import { nodeCodingAgentSdkSessionIdentityRuntime } from "./node-session-identity-runtime.js";
 import { createCodingAgentSdkSessionResourceRuntime } from "./resource-runtime.js";
-import { type CodingAgentSdkOwnedResource, createCodingAgentSdkSession } from "./runtime-factory.js";
+import { type CodingAgentSdkOwnedResource, createComparisonSdkSession } from "./runtime-factory.js";
 import {
 	createCodingAgentSdkActiveSessionCapabilityHostFactory,
 	createCodingAgentSdkSessionCapabilityHostFactory,
@@ -68,7 +68,7 @@ export async function createNodeCodingAgentSdkSessionComposition(
 			skillSources: options.skillSources,
 			extensionSources: options.extensionSources,
 		});
-		return await createCodingAgentSdkSessionComposition(
+		return await createComparisonSdkSessionComposition(
 			options,
 			hostContext,
 			resourceSourceAdapter,
@@ -86,7 +86,7 @@ export async function createNodeCodingAgentSdkSessionComposition(
 	}
 }
 
-async function createCodingAgentSdkSessionComposition(
+async function createComparisonSdkSessionComposition(
 	options: CreateCodingAgentSessionOptions,
 	hostContext: CodingAgentSdkPublicHostContext,
 	resourceSourceAdapter?: CodingAgentSdkResourceSourceAdapter,
@@ -178,7 +178,7 @@ async function createCodingAgentSdkSessionComposition(
 							description: template.description,
 							content: template.content,
 							source: "sdk",
-							filePath: template.filePath ?? join(cwd, ".tengen", "sdk-prompts", `${template.name}.md`),
+							filePath: template.filePath ?? join(cwd, ".pi-square", "sdk-prompts", `${template.name}.md`),
 						})),
 					],
 				})
@@ -241,7 +241,7 @@ async function createCodingAgentSdkSessionComposition(
 		},
 	};
 
-	const created = await createCodingAgentSdkSession({
+	const created = await createComparisonSdkSession({
 		storage,
 		identityRuntime: hostContext.identityRuntime ?? nodeCodingAgentSdkSessionIdentityRuntime,
 		sessionArtifactCleaner: resultArtifacts.cleaner,
@@ -250,9 +250,11 @@ async function createCodingAgentSdkSessionComposition(
 			createToolEnvironment: createCodingAgentNodeToolEnvironment,
 			createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
 			codingToolResultPolicy: createCodingAgentCodingToolResultPolicy({ artifactStore: resultArtifacts.coding }),
-			ocrMaxConcurrent: resolvePositiveInteger(process.env.TENGEN_KB_OCR_CONCURRENCY),
+			ocrMaxConcurrent: resolvePositiveInteger(process.env.PI_SQUARE_KB_OCR_CONCURRENCY),
 			knowledgeRuntime:
-				process.env.TENGEN_KNOWLEDGE_DISABLED === "1" ? undefined : createNodeKnowledgeRuntime(getKnowledgeDir()),
+				process.env.PI_SQUARE_KNOWLEDGE_DISABLED === "1"
+					? undefined
+					: createNodeKnowledgeRuntime(getKnowledgeDir()),
 			createMemoryRolloverRuntime: (memoryOptions) => {
 				const memoryFile = memoryOptions.memoryFile ?? join(memoryOptions.cwd, "MEMORY.md");
 				return createCodingAgentMemoryRolloverRuntime({
@@ -274,7 +276,7 @@ async function createCodingAgentSdkSessionComposition(
 			agentDir,
 			scenario: options.scenario,
 			activation,
-			hookConfigLayers: buildDefaultHookConfigLayers({ cwd, tengenHome: getTengenHomePath() }),
+			hookConfigLayers: buildDefaultHookConfigLayers({ cwd, piSquareHome: getPiSquareHomePath() }),
 			additionalHookAdapterFactories: options.additionalHookAdapterFactories,
 			enableSubagents: options.enableSubagents,
 			createSubagentId: randomUUID,
@@ -286,7 +288,7 @@ async function createCodingAgentSdkSessionComposition(
 			tracing: {
 				captureContent: true,
 				detail: "standard",
-				traceName: options.tracingTraceName ?? process.env.TENGEN_TRACING_TRACE_NAME ?? "coding-agent run",
+				traceName: options.tracingTraceName ?? process.env.PI_SQUARE_TRACING_TRACE_NAME ?? "coding-agent run",
 				metadata: {
 					...options.tracingMetadata,
 					app: "coding-agent",

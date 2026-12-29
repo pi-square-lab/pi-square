@@ -6,8 +6,8 @@ import type {
 	CapabilityId,
 	CapabilityInvokeOptions,
 	CapabilityToken,
-} from "@tengen-agent/capability-sdk";
-import { DOMAIN_AI_CAPABILITIES } from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
+import { DOMAIN_AI_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import { capabilityOutputFor } from "./capability-outputs.js";
 
 export class RecordingAccessFactory implements CapabilityAccessSessionFactory {

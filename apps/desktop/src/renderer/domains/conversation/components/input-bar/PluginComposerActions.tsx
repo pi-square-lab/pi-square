@@ -1,8 +1,8 @@
 import { type JSX, memo, useCallback, useMemo } from "react";
 import { atom, useAtomValue, useStore } from "jotai";
 import { useTranslation } from "react-i18next";
-import type { PluginComposerActionContext, PluginComposerActionSurface } from "@tengen-agent/plugin-sdk";
-import { ComposerActionRowView } from "@tengen-agent/theme-ui/chat/ComposerActionRowView";
+import type { PluginComposerActionContext, PluginComposerActionSurface } from "@pi-square-lab/plugin-sdk";
+import { ComposerActionRowView } from "@pi-square-lab/theme-ui/chat/ComposerActionRowView";
 import {
 	PluginActionProbeHost,
 	type ProbedPluginAction,

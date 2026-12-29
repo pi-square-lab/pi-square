@@ -6,12 +6,12 @@ import {
 	type McpServerInteractionHandlers,
 	McpServerSupervisor,
 	type RuntimeMcpClientFactory,
-} from "@tengen/runtime-mcp";
-import type { McpConfigSource } from "@tengen/runtime-mcp/config";
+} from "@pi-square/runtime-mcp";
+import type { McpConfigSource } from "@pi-square/runtime-mcp/config";
 import {
 	buildBuiltinMcpServers,
 	FileMcpOAuthStateStore,
-	loadTengenCredentials,
+	loadAgentMcpCredentials,
 	McpOAuthProvider,
 } from "./auth/index.js";
 import { createMcpClient } from "./client/index.js";
@@ -50,7 +50,7 @@ export function createNodeMcpSupervisor(options: NodeMcpSupervisorOptions): Node
 		options.configSource ??
 		new FileMcpConfigSource({
 			globalConfigPath: join(options.agentDir, "mcp.json"),
-			projectConfigPath: join(options.projectRoot, options.projectConfigDirectoryName ?? ".tengen", "mcp.json"),
+			projectConfigPath: join(options.projectRoot, options.projectConfigDirectoryName ?? ".pi-square", "mcp.json"),
 			compatProjectConfigPath: join(options.projectRoot, ".mcp.json"),
 			projectRoot: options.projectRoot,
 			onDiagnostic: options.onDiagnostic,
@@ -63,7 +63,7 @@ export function createNodeMcpSupervisor(options: NodeMcpSupervisorOptions): Node
 				? {}
 				: buildBuiltinMcpServers({
 						clientVersion: options.clientVersion,
-						loadCredentials: () => loadTengenCredentials(options.agentDir),
+						loadCredentials: () => loadAgentMcpCredentials(options.agentDir),
 					}),
 		configSource,
 		clientFactory: (name, config, clientOptions) =>
@@ -77,13 +77,13 @@ export function createNodeMcpSupervisor(options: NodeMcpSupervisorOptions): Node
 						redirectUri: oauthStore.load(serverName)?.redirectUri ?? PLACEHOLDER_REDIRECT_URI,
 						onRedirect: () => undefined,
 						store: oauthStore,
-						clientName: options.oauthClientName ?? "Tengen",
+						clientName: options.oauthClientName ?? "pi-square",
 						clientId: httpConfig.oauthClientId,
 					});
 				},
 			}),
 		protocolVersion: MCP_PROTOCOL_VERSION,
-		clientInfo: { name: options.clientName ?? "tengen", version: options.clientVersion },
+		clientInfo: { name: options.clientName ?? "pi-square", version: options.clientVersion },
 		enabled: options.enabled,
 		debug: options.debug,
 		onDiagnostic: options.onDiagnostic,

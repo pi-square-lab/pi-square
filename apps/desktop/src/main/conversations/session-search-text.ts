@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import type { DesktopSessionSearchMatch } from "../../shared/session-search.js";
 import { createSearchSnippet, normalizeSearchText } from "../../shared/session-search-text.js";
 

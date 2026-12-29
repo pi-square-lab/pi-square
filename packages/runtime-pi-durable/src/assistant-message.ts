@@ -1,5 +1,5 @@
 import type { AssistantMessage as PiMessage } from "@earendil-works/pi-ai";
-import { AI_ERROR_CODES, type AssistantMessage } from "@tengen/ai/protocol";
+import { AI_ERROR_CODES, type AssistantMessage } from "@pi-square/ai/protocol";
 
 export function assistantMessage(value: PiMessage): AssistantMessage {
 	const { stopReason, content, usage, model, api, provider, timestamp } = value;

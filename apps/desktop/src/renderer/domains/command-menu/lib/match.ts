@@ -1,4 +1,4 @@
-import type { CommandMenuHighlightRange } from "@tengen-agent/theme-ui/overlays";
+import type { CommandMenuHighlightRange } from "@pi-square-lab/theme-ui/overlays";
 import { findSearchTextRanges, normalizeSearchText } from "@/shared/session-search-text";
 
 /**

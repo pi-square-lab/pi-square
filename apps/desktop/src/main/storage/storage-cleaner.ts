@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat, mkdir, readdir, realpath, rename, rm } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname, join, sep } from "node:path";
 import {
 	STORAGE_IDLE_DAYS,
@@ -11,7 +11,13 @@ import {
 } from "../../shared/storage.js";
 import { hasProtectedSessionStorage } from "../conversations/session-directory-protection.js";
 import type { ProcessUsage } from "./process-usage.js";
-import { BUILD_MANIFESTS, DEPENDENCY_LOCKFILES, hasSensitiveName, STORAGE_STAGING_DIR } from "./storage-rules.js";
+import {
+	APP_CACHE_DIRS,
+	BUILD_MANIFESTS,
+	DEPENDENCY_LOCKFILES,
+	hasSensitiveName,
+	STORAGE_STAGING_DIR,
+} from "./storage-rules.js";
 
 const CLEANUP_LOG = "storage-cleanup-log.jsonl";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,6 +37,7 @@ export type StorageCleanOrigin = "settings" | "agent";
 
 export interface StorageCleanerDependencies {
 	home: string;
+	verifyHome(): void;
 	clearAppCache(): Promise<void>;
 	currentUsage(): StorageUsageSnapshot;
 	trash(path: string): Promise<void>;
@@ -85,8 +92,9 @@ export async function cleanStorage(
 	origin: StorageCleanOrigin,
 	deps: StorageCleanerDependencies,
 ): Promise<StorageCleanResult> {
-	const realHome = await realpath(deps.home);
-	const homes = [...new Set([deps.home, realHome])];
+	deps.verifyHome();
+	const realHome = deps.home;
+	const homes = [realHome];
 	const byId = new Map(candidates.map((candidate) => [candidate.id, candidate]));
 	const items: StorageCleanItemResult[] = [];
 	let appCacheCleared = false;
@@ -109,13 +117,19 @@ export async function cleanStorage(
 				candidate.kind !== "app-cache" && candidate.disposal === "delete"
 					? join(realHome, STORAGE_STAGING_DIR, randomUUID())
 					: undefined;
-			if (staged) await mkdir(dirname(staged), { recursive: true });
+			deps.verifyHome();
+			if (staged) {
+				await mkdir(dirname(staged), { recursive: true });
+				if (!(await isRealDirectory(realHome, STORAGE_STAGING_DIR)))
+					throw new Error("Invalid pi-square cleanup staging");
+			}
 			// 前一项的回收或本项的目录检查期间，新的写者可能已经占槽。
 			const blocked = findBlockReason(candidate, homes, deps.currentUsage());
 			if (blocked) {
 				items.push({ ...base, ok: false, reason: blocked });
 				continue;
 			}
+			deps.verifyHome();
 			if (candidate.kind === "app-cache") {
 				// 这两个目录正被 Chromium 打开着，只能请它自己清。
 				if (!appCacheCleared) await deps.clearAppCache();
@@ -127,8 +141,8 @@ export async function cleanStorage(
 				);
 			} else await deps.trash(target);
 			items.push({ ...base, ok: true });
-			await appendFile(
-				join(realHome, CLEANUP_LOG),
+			await appendLog(
+				deps,
 				`${JSON.stringify({
 					at: new Date(deps.now()).toISOString(),
 					origin,
@@ -152,44 +166,68 @@ export async function cleanStorage(
 /** 把整个对话目录或项目移到废纸篓；只接受扫描列出的路径，删除前同样核对占用与符号链接。 */
 export async function trashStorageOwner(
 	owner: { path: string; bytes: number },
-	deps: Pick<StorageCleanerDependencies, "home" | "trash" | "now" | "onError" | "currentUsage">,
+	deps: Pick<StorageCleanerDependencies, "home" | "trash" | "now" | "onError" | "currentUsage" | "verifyHome">,
 ): Promise<StorageCleanFailure | null> {
-	const realHome = await realpath(deps.home);
-	const homes = [...new Set([deps.home, realHome])];
+	deps.verifyHome();
+	const realHome = deps.home;
+	const homes = [realHome];
 	const subject = { kind: "build-output" as const, owner: owner.path, path: owner.path, evidence: [] };
 	const blocked = findBlockReason(subject, homes, deps.currentUsage());
 	if (blocked) return blocked;
 	const target = join(realHome, owner.path);
-	if (!(await isRealDirectory(target))) return "changed";
+	if (!(await isRealDirectory(realHome, owner.path))) return "changed";
 	try {
-		if (await hasProtectedSessionStorage(target)) return "not-allowed";
+		if (await hasProtectedSessionStorage(target, "artifacts")) return "not-allowed";
 		const latest = findBlockReason(subject, homes, deps.currentUsage());
 		if (latest) return latest;
+		deps.verifyHome();
 		await deps.trash(target);
 	} catch (error) {
 		deps.onError(owner.path, error);
 		return "failed";
 	}
 	const entry = { at: new Date(deps.now()).toISOString(), origin: "settings", ...owner, disposal: "trash" };
-	await appendFile(join(realHome, CLEANUP_LOG), `${JSON.stringify(entry)}\n`).catch((error: unknown) =>
-		deps.onError(CLEANUP_LOG, error),
-	);
+	await appendLog(deps, `${JSON.stringify(entry)}\n`).catch((error: unknown) => deps.onError(CLEANUP_LOG, error));
 	return null;
 }
 
-/** 自身是目录，且任何一级父目录都不是符号链接。 */
-async function isRealDirectory(target: string): Promise<boolean> {
+/** 必须先核实父目录，直接 lstat 子项或 realpath 会穿过已经换成链接的祖先。 */
+async function isRealDirectory(home: string, path: string): Promise<boolean> {
 	try {
-		const parent = dirname(target);
-		return (await lstat(target)).isDirectory() && (await realpath(parent)) === parent;
+		let current = home;
+		for (const part of path.split("/")) {
+			if (!part || part === "." || part === ".." || part.includes("\\")) return false;
+			current = join(current, part);
+			if (!(await lstat(current)).isDirectory()) return false;
+		}
+		return true;
 	} catch {
 		return false;
 	}
 }
 
-/** 清掉上次中途退出留下的残余。 */
-export async function purgeStagedStorage(home: string): Promise<void> {
-	await rm(join(home, STORAGE_STAGING_DIR), { recursive: true, force: true });
+async function appendLog(deps: Pick<StorageCleanerDependencies, "home" | "verifyHome">, entry: string) {
+	deps.verifyHome();
+	const path = join(deps.home, CLEANUP_LOG);
+	const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "ENOENT") throw error;
+	});
+	if (info && (!info.isFile() || info.nlink !== 1)) throw new Error("Invalid pi-square cleanup log");
+	await appendFile(path, entry, { flag: info ? "a" : "ax", mode: 0o600 });
+}
+
+/** 仅回收本产品专属暂存目录的单个清理槽，不能递归删除未知目录或受管存储。 */
+export async function purgeStagedStorage(home: string, verifyHome: () => void): Promise<void> {
+	const staging = join(home, STORAGE_STAGING_DIR);
+	if (!(await isRealDirectory(home, STORAGE_STAGING_DIR))) return;
+	for (const entry of await readdir(staging, { withFileTypes: true })) {
+		if (!entry.isDirectory() || !/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(entry.name))
+			continue;
+		const path = join(staging, entry.name);
+		if (await hasProtectedSessionStorage(path, "artifacts")) continue;
+		verifyHome();
+		await rm(path, { recursive: true, force: true });
+	}
 }
 
 async function refuse(
@@ -205,9 +243,8 @@ async function refuse(
 	if (blocked) return blocked;
 	if (origin === "settings" && candidate.owner) {
 		const updatedAt = deps.sessionUpdatedAt(join(deps.home, candidate.owner));
-		if (updatedAt !== null && deps.now() - updatedAt < STORAGE_IDLE_DAYS * DAY_MS) return "changed";
+		if (updatedAt === null || deps.now() - updatedAt < STORAGE_IDLE_DAYS * DAY_MS) return "changed";
 	}
-	if (candidate.kind === "app-cache") return undefined;
 	return (await isUnchanged(candidate, realHome)) ? undefined : "changed";
 }
 
@@ -216,8 +253,14 @@ async function isUnchanged(candidate: StorageCandidate, realHome: string): Promi
 	const target = join(realHome, candidate.path);
 	const parent = dirname(target);
 	try {
-		if (!(await isRealDirectory(target))) return false;
-		if (candidate.owner && (await hasProtectedSessionStorage(target, "artifacts"))) return false;
+		if (!(await isRealDirectory(realHome, candidate.path))) return false;
+		if (candidate.kind === "app-cache") {
+			for (const name of APP_CACHE_DIRS) {
+				if (await hasProtectedSessionStorage(join(parent, name), "artifacts")) return false;
+			}
+			return true;
+		}
+		if (await hasProtectedSessionStorage(target, "artifacts")) return false;
 		if (candidate.kind === "python-venv") return (await lstat(join(target, "pyvenv.cfg"))).isFile();
 		if (candidate.kind !== "dependencies" && candidate.kind !== "build-output") return true;
 		const siblings = new Set(await readdir(parent));

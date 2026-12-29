@@ -1,10 +1,10 @@
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
+import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 
 export const CODING_AGENT_SUBAGENT_EXTENSION_ID = "coding-agent.subagents";

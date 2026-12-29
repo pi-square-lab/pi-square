@@ -105,7 +105,7 @@ describe("GitHub Actions release and promotion inputs", () => {
 		[{ INPUT_ARTIFACTS_ONLY: "true", INPUT_CHANNEL: "stable" }, /explicit release channel/],
 		[{ INPUT_PUBLISH_MACOS_ADHOC: "true", INPUT_RELEASE_TARGET: "r2" }, /only to GitHub/],
 		[{ INPUT_ARTIFACTS_ONLY: "enable" }, /artifacts_only must be true, false/],
-		[{ VAR_CLIENT_BUILD_PROFILE: "typo" }, /TENGEN_CLIENT_BUILD_PROFILE/],
+		[{ VAR_CLIENT_BUILD_PROFILE: "typo" }, /PI_SQUARE_CLIENT_BUILD_PROFILE/],
 		[{ INPUT_TENANT: "name\nshould_publish=true" }, /tenant must not contain line breaks/],
 	])("rejects incompatible or unsafe GitHub inputs %j before writing outputs", (env, error) => {
 		const result = workflowOutput(env);
@@ -159,7 +159,7 @@ describe("resolveDesktopReleaseConfig", () => {
 			updateProvider: "github",
 		});
 		expect(toGithubEnv(resolveDesktopReleaseConfig({ eventName: "push", refType: "tag", vars: {} }))).not.toContain(
-			"TENGEN_OPEN_MARKETPLACE_REF=",
+			"PI_SQUARE_OPEN_MARKETPLACE_REF=",
 		);
 	});
 
@@ -167,29 +167,29 @@ describe("resolveDesktopReleaseConfig", () => {
 		const fromVars = resolveDesktopReleaseConfig({
 			eventName: "push",
 			refType: "tag",
-			vars: { TENGEN_OPEN_MARKETPLACE_REF: "marketplace-v3" },
+			vars: { PI_SQUARE_OPEN_MARKETPLACE_REF: "marketplace-v3" },
 		});
 		expect(fromVars.marketplaceRef).toBe("marketplace-v3");
 		expect(toGithubOutput(fromVars)).toContain("marketplace_ref=marketplace-v3");
-		expect(toGithubEnv(fromVars)).toContain("TENGEN_OPEN_MARKETPLACE_REF=marketplace-v3");
+		expect(toGithubEnv(fromVars)).toContain("PI_SQUARE_OPEN_MARKETPLACE_REF=marketplace-v3");
 		expect(resolveDesktopReleaseConfig({
-			vars: { TENGEN_OPEN_MARKETPLACE_REF: "main" },
+			vars: { PI_SQUARE_OPEN_MARKETPLACE_REF: "main" },
 			inputs: { marketplace_ref: "marketplace-v3" },
 		}).marketplaceRef).toBe("marketplace-v3");
 		expect(resolveDesktopReleaseConfig({
 			eventName: "push",
-			vars: { TENGEN_OPEN_MARKETPLACE_REF: "main" },
+			vars: { PI_SQUARE_OPEN_MARKETPLACE_REF: "main" },
 			inputs: { marketplace_ref: "marketplace-v3" },
 		}).marketplaceRef).toBe("main");
 	});
 
 	it.each(["github", "r2"])("uses only explicit marketplace configuration for %s releases", (releaseTarget) => {
-		const vars = { TENGEN_RELEASE_TARGET: releaseTarget };
+		const vars = { PI_SQUARE_RELEASE_TARGET: releaseTarget };
 		expect(resolveDesktopReleaseConfig({ vars }).marketplaceRepository).toBe("");
-		const configured = { ...vars, TENGEN_OPEN_MARKETPLACE_REPOSITORY: "example/catalog" };
+		const configured = { ...vars, PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY: "example/catalog" };
 		const fromVars = resolveDesktopReleaseConfig({ vars: configured });
 		expect(fromVars.marketplaceRepository).toBe("example/catalog");
-		expect(toGithubEnv(fromVars)).toContain("TENGEN_OPEN_MARKETPLACE_REPOSITORY=example/catalog");
+		expect(toGithubEnv(fromVars)).toContain("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY=example/catalog");
 		expect(resolveDesktopReleaseConfig({
 			vars: configured,
 			inputs: { marketplace_repository: "example/override" },
@@ -206,8 +206,8 @@ describe("resolveDesktopReleaseConfig", () => {
 			eventName: "push",
 			inputs: { channel: "test" },
 			vars: {
-				TENGEN_RELEASE_TARGET: "r2",
-				TENGEN_UPDATE_URL: "https://releases.example.com/desktop/stable",
+				PI_SQUARE_RELEASE_TARGET: "r2",
+				PI_SQUARE_UPDATE_URL: "https://releases.example.com/desktop/stable",
 			},
 		});
 		expect(config).toMatchObject({
@@ -226,8 +226,8 @@ describe("resolveDesktopReleaseConfig", () => {
 				release_target: "r2",
 			},
 			vars: {
-				TENGEN_R2_PREFIX: "desktop/stable",
-				TENGEN_UPDATE_URL: "https://releases.example.com/desktop/stable",
+				PI_SQUARE_R2_PREFIX: "desktop/stable",
+				PI_SQUARE_UPDATE_URL: "https://releases.example.com/desktop/stable",
 			},
 		});
 		expect(config.channel).toBe("test");
@@ -262,10 +262,10 @@ describe("resolveDesktopReleaseConfig", () => {
 			eventName: "workflow_dispatch",
 			inputs: { channel: "test", release_target: "r2" },
 			vars: {
-				TENGEN_R2_PREFIX: "desktop/stable",
-				TENGEN_R2_PREFIX_TEST: "desktop/nightly",
-				TENGEN_UPDATE_URL: "https://releases.example.com/desktop/stable",
-				TENGEN_UPDATE_URL_TEST: "https://releases.example.com/desktop/nightly",
+				PI_SQUARE_R2_PREFIX: "desktop/stable",
+				PI_SQUARE_R2_PREFIX_TEST: "desktop/nightly",
+				PI_SQUARE_UPDATE_URL: "https://releases.example.com/desktop/stable",
+				PI_SQUARE_UPDATE_URL_TEST: "https://releases.example.com/desktop/nightly",
 			},
 		});
 		expect(config.updateUrl).toBe("https://releases.example.com/desktop/nightly");
@@ -279,8 +279,8 @@ describe("resolveDesktopReleaseConfig", () => {
 			vars: {},
 		});
 		expect(config.buildVersion).toBe("0.5.47");
-		expect(toGithubEnv(config)).toContain("TENGEN_DESKTOP_BUILD_VERSION=0.5.47");
-		expect(toGithubEnv(config)).toContain("TENGEN_RELEASE_PUBLISH=true");
+		expect(toGithubEnv(config)).toContain("PI_SQUARE_DESKTOP_BUILD_VERSION=0.5.47");
+		expect(toGithubEnv(config)).toContain("PI_SQUARE_RELEASE_PUBLISH=true");
 		expect(toGithubOutput(config)).toContain("build_version=0.5.47");
 	});
 
@@ -307,8 +307,8 @@ describe("resolveDesktopReleaseConfig", () => {
 			resolveDesktopReleaseConfig({
 				eventName: "push",
 				vars: {
-					TENGEN_RELEASE_CHANNEL: "test",
-					TENGEN_RELEASE_TARGET: "r2",
+					PI_SQUARE_RELEASE_CHANNEL: "test",
+					PI_SQUARE_RELEASE_TARGET: "r2",
 				},
 			}),
 		).toThrow(/only available through workflow_dispatch/);
@@ -319,8 +319,8 @@ describe("resolveDesktopReleaseConfig", () => {
 			eventName: "workflow_dispatch",
 			inputs: { release_target: "r2" },
 			vars: {
-				TENGEN_R2_PREFIX: "desktop/stable",
-				TENGEN_UPDATE_URL: "https://releases.example.com/desktop/stable",
+				PI_SQUARE_R2_PREFIX: "desktop/stable",
+				PI_SQUARE_UPDATE_URL: "https://releases.example.com/desktop/stable",
 			},
 		});
 		expect(config).toMatchObject({
@@ -336,13 +336,13 @@ describe("resolveDesktopReleaseConfig", () => {
 				eventName: "workflow_dispatch",
 				inputs: { release_target: "r2" },
 				vars: {
-					TENGEN_UPDATE_URL: "https://releases.example.com/desktop/stable",
+					PI_SQUARE_UPDATE_URL: "https://releases.example.com/desktop/stable",
 				},
 			}),
 		);
-		expect(env).toContain("TENGEN_UPDATE_PROVIDER=github");
-		expect(env).toContain("TENGEN_UPDATE_URL=https://releases.example.com/desktop/stable");
-		expect(env).not.toContain("TENGEN_TENANT=");
+		expect(env).toContain("PI_SQUARE_UPDATE_PROVIDER=github");
+		expect(env).toContain("PI_SQUARE_UPDATE_URL=https://releases.example.com/desktop/stable");
+		expect(env).not.toContain("PI_SQUARE_TENANT=");
 	});
 
 	it("writes GitHub output lines for the workflow", () => {

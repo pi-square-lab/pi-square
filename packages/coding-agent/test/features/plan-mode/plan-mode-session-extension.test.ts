@@ -2,9 +2,12 @@ import {
 	applyConversationDocumentCommand,
 	type ConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core";
-import type { ModelCallContribution, ModelCallContributionContext } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition, SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core";
+import type { ModelCallContribution, ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
+import {
+	SessionExtensionComposition,
+	SessionExtensionFunctionRegistry,
+} from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CODING_AGENT_PERMISSION_MODE_SET,

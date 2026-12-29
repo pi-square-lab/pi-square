@@ -1,4 +1,4 @@
-import type { ConfigRecord } from "@tengen/toolkit/versioned-config";
+import type { ConfigRecord } from "@pi-square/toolkit/versioned-config";
 import { isContentProjectRuntime, isGenerationJob } from "./persistence";
 import {
 	CONTENT_CREATION_RUNTIME_SCHEMA_VERSION,

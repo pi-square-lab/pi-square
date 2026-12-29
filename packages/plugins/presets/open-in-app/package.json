@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/plugin-open-in-app",
+	"name": "@pi-square/plugin-open-in-app",
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
@@ -15,8 +15,8 @@
 		"@types/node": "catalog:",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
-		"@tengen-agent/plugin-sdk": "workspace:*",
-		"@tengen-agent/plugin-vite": "workspace:*",
+		"@pi-square-lab/plugin-sdk": "workspace:*",
+		"@pi-square-lab/plugin-vite": "workspace:*",
 		"jsdom": "26.1.0",
 		"react": "catalog:",
 		"react-dom": "catalog:",

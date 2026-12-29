@@ -74,7 +74,7 @@ export function useAppshotSettingsModel(): AppshotSettingsModel {
 	const [snapshot, setSnapshot] = useState<PermissionsSnapshot | null>(null);
 
 	useEffect(() => {
-		void window.tengen.config.get().then((config) => {
+		void window.piSquare.config.get().then((config) => {
 			const appshot = config.appshot;
 			const enabled = appshot?.enabled === true;
 			const gesture = normalizeGesture(appshot?.gesture);
@@ -84,7 +84,7 @@ export function useAppshotSettingsModel(): AppshotSettingsModel {
 
 	const refreshPermissions = useCallback(async () => {
 		try {
-			setSnapshot(await window.tengen.permissions.checkAll());
+			setSnapshot(await window.piSquare.permissions.checkAll());
 		} catch (err) {
 			console.warn("[AppshotSettings] permissions check failed", err);
 		}
@@ -98,16 +98,16 @@ export function useAppshotSettingsModel(): AppshotSettingsModel {
 	}, [refreshPermissions]);
 
 	const openOnboarding = useCallback(() => {
-		void window.tengen.appshot.openOnboarding();
+		void window.piSquare.appshot.openOnboarding();
 	}, []);
 
 	const handleChange = useCallback(
 		async (next: AppshotSelectValue) => {
 			setValue(next);
-			await window.tengen.config.set(
+			await window.piSquare.config.set(
 				next === "none" ? { appshot: { enabled: false } } : { appshot: { enabled: true, gesture: next } },
 			);
-			await window.tengen.appshot.reloadGesture();
+			await window.piSquare.appshot.reloadGesture();
 			recordSettingsUsage({
 				tab: "appshot",
 				action: next === "none" ? "disabled" : "changed",
@@ -115,7 +115,7 @@ export function useAppshotSettingsModel(): AppshotSettingsModel {
 				value: next,
 			});
 			if (next !== "none") {
-				const nextSnapshot = await window.tengen.permissions.checkAll().catch(() => null);
+				const nextSnapshot = await window.piSquare.permissions.checkAll().catch(() => null);
 				setSnapshot(nextSnapshot);
 				if (
 					nextSnapshot &&

@@ -17,7 +17,7 @@ interface FakeDesktop extends DesktopCommandPort {
 	readonly calls: string[][];
 }
 
-/** Stands in for `Tengen.exe --ocr-pdf ... --render-scanned`: pages in `scanned` become PNG files. */
+/** Stands in for `pi-square.exe --ocr-pdf ... --render-scanned`: pages in `scanned` become PNG files. */
 function createFakeDesktop(options: {
 	totalPages: number;
 	scanned?: readonly number[];
@@ -29,7 +29,7 @@ function createFakeDesktop(options: {
 	const calls: string[][] = [];
 	return {
 		calls,
-		locate: options.locate ?? (async () => ({ path: "/fake/Tengen" })),
+		locate: options.locate ?? (async () => ({ path: "/fake/pi-square" })),
 		async run(_executable, args, runOptions): Promise<DesktopCommandResult> {
 			calls.push([...args]);
 			await options.onRun?.(runOptions.signal);
@@ -222,7 +222,7 @@ describe("read PDF branch", () => {
 			const foreign = join(dir, "unrelated.png");
 			await writeFile(foreign, PNG_BYTES);
 			const desktop: DesktopCommandPort = {
-				locate: async () => ({ path: "/fake/Tengen" }),
+				locate: async () => ({ path: "/fake/pi-square" }),
 				async run(_executable, args) {
 					const output = kind === "output" ? join(dir, "other.json") : args[args.indexOf("--output") + 1];
 					const pages = args[args.indexOf("--render-scanned") + 1];
@@ -280,14 +280,14 @@ describe("read PDF branch", () => {
 		await expect(run(createTool(undefined), { path: txt, pages: "1" })).rejects.toThrow("only applies to PDF");
 	});
 
-	it("explains that Tengen Desktop is required when it cannot be located or is not injected", async () => {
+	it("explains that pi-square Desktop is required when it cannot be located or is not injected", async () => {
 		const missing = createFakeDesktop({
 			totalPages: 1,
 			locate: async () => {
-				throw new Error("Tengen Desktop executable not found.");
+				throw new Error("pi-square Desktop executable not found.");
 			},
 		});
-		const message = "Reading PDF files requires Tengen Desktop, which was not found.";
+		const message = "Reading PDF files requires pi-square Desktop, which was not found.";
 		await expect(run(createTool(missing), {})).rejects.toThrow(message);
 		await expect(run(createTool(undefined), {})).rejects.toThrow(message);
 		expect(readdirSync(tempRoot)).toEqual([]);

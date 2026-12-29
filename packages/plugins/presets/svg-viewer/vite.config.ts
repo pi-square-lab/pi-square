@@ -1,11 +1,11 @@
 import tailwindcss from "@tailwindcss/vite";
-import { tengenPluginFederation } from "@tengen-agent/plugin-vite";
+import { piSquarePluginFederation } from "@pi-square-lab/plugin-vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		tengenPluginFederation({
+		piSquarePluginFederation({
 			name: "svg_viewer",
 			entry: "./src/index.tsx",
 			hostUi: true,

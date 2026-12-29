@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import type { RemoteQuestionRequest } from "@tengen/remote-control";
+import type { RemoteQuestionRequest } from "@pi-square/remote-control";
 import type { MobileApprovalOffer } from "../agent-runtime/durable-approvals.js";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";

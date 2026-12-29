@@ -1,6 +1,6 @@
+import { type ConversationDocument, selectConversationDocumentEntries } from "@pi-square/runtime-core/conversation";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { type ConversationDocument, selectConversationDocumentEntries } from "@tengen/runtime-core/conversation";
 import type { TodoItem, TodoSnapshot } from "./contracts.js";
 import { CodingAgentTodoItemSchema } from "./todo-session-extension-contract.js";
 

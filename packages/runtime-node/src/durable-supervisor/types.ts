@@ -18,7 +18,7 @@ export interface DurableChild {
 
 export interface DurableChildEntry {
 	readonly entry: string | URL;
-	/** 只允许可信的启动参数，不传凭证。子进程另可读取 TENGEN_DURABLE_ROLE 和 TENGEN_DURABLE_EPOCH。 */
+	/** 只允许可信的启动参数，不传凭证。子进程另可读取 PI_SQUARE_DURABLE_ROLE 和 PI_SQUARE_DURABLE_EPOCH。 */
 	args?(epoch: number): readonly string[];
 }
 

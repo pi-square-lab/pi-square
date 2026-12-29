@@ -3,7 +3,7 @@ import { createStore } from "jotai";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseSidebarSessionView, sidebarSessionViewAtom } from "./project-atoms";
 
-const STORAGE_KEY = "tengen-sidebar-session-view";
+const STORAGE_KEY = "pi-square-sidebar-session-view";
 
 afterEach(() => localStorage.removeItem(STORAGE_KEY));
 

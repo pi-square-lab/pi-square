@@ -38,7 +38,7 @@ function renderEditDialog(initialConfig: ModelsConfigData, editProviderName: str
 	store.set(localModelsConfigAtom, initialConfig);
 
 	const savedConfigs: ModelsConfigData[] = [];
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		models: {
 			set: async (next: ModelsConfigData) => {
 				savedConfigs.push(next);
@@ -217,7 +217,7 @@ describe("ModelsProviderDialog key-value headers editor", () => {
 		await user.click(await screen.findByRole("menuitem", { name: /User-Agent/ }));
 
 		expect((within(dialog).getByDisplayValue("User-Agent") as HTMLInputElement).value).toBe("User-Agent");
-		expect((within(dialog).getByDisplayValue("Tengen") as HTMLInputElement).value).toBe("Tengen");
+		expect((within(dialog).getByDisplayValue("pi-square") as HTMLInputElement).value).toBe("pi-square");
 
 		// 再次选择 User-Agent 不会重复新增一行。
 		await user.click(within(dialog).getByRole("button", { name: "addCommonHeader" }));
@@ -226,7 +226,7 @@ describe("ModelsProviderDialog key-value headers editor", () => {
 
 		fireEvent.click(within(dialog).getByRole("button", { name: "save" }));
 		await waitFor(() => expect(savedConfigs).toHaveLength(1));
-		expect(savedConfigs[0]?.providers.Load?.headers).toEqual({ "User-Agent": "Tengen" });
+		expect(savedConfigs[0]?.providers.Load?.headers).toEqual({ "User-Agent": "pi-square" });
 	});
 
 	it("imports headers from JSON with validation and copies current headers as JSON", async () => {
@@ -262,7 +262,7 @@ describe("ModelsProviderDialog key-value headers editor", () => {
 		expect(within(dialog).getByText("headersJsonInvalid")).toBeTruthy();
 
 		fireEvent.change(jsonInput, {
-			target: { value: '{"User-Agent": "pi (win32)", "X-Title": "Tengen"}' },
+			target: { value: '{"User-Agent": "pi (win32)", "X-Title": "pi-square"}' },
 		});
 		fireEvent.click(within(dialog).getByRole("button", { name: "applyImportJson" }));
 
@@ -274,14 +274,14 @@ describe("ModelsProviderDialog key-value headers editor", () => {
 		await waitFor(() => expect(copiedTexts).toHaveLength(1));
 		expect(JSON.parse(copiedTexts[0] ?? "{}")).toEqual({
 			"User-Agent": "pi (win32)",
-			"X-Title": "Tengen",
+			"X-Title": "pi-square",
 		});
 
 		fireEvent.click(within(dialog).getByRole("button", { name: "save" }));
 		await waitFor(() => expect(savedConfigs).toHaveLength(1));
 		expect(savedConfigs[0]?.providers.Load?.headers).toEqual({
 			"User-Agent": "pi (win32)",
-			"X-Title": "Tengen",
+			"X-Title": "pi-square",
 		});
 	});
 

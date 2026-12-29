@@ -31,7 +31,7 @@ describe("resource path host contract", () => {
 	});
 
 	it("keeps Skill parent-directory pattern semantics", () => {
-		const baseDir = "/workspace/.tengen/skills";
+		const baseDir = "/workspace/.pi-square/skills";
 		const alpha = `${baseDir}/alpha/SKILL.md`;
 		const beta = `${baseDir}/beta/SKILL.md`;
 
@@ -44,7 +44,7 @@ describe("resource path host contract", () => {
 
 	it("attributes metadata using the injected workspace path semantics", () => {
 		const index = new ResourceMetadataIndex(paths, "/workspace/project", "/agent");
-		index.addDefault("/workspace/project/.tengen/skills/review/SKILL.md");
+		index.addDefault("/workspace/project/.pi-square/skills/review/SKILL.md");
 		index.addDefault("/agent/prompts/review.md");
 		index.apply(
 			[
@@ -56,7 +56,7 @@ describe("resource path host contract", () => {
 			["/workspace/project/extensions/custom/prompts/review.md"],
 		);
 
-		expect(index.get().get("/workspace/project/.tengen/skills/review/SKILL.md")).toMatchObject({
+		expect(index.get().get("/workspace/project/.pi-square/skills/review/SKILL.md")).toMatchObject({
 			scope: "project",
 		});
 		expect(index.get().get("/agent/prompts/review.md")).toMatchObject({ scope: "user" });

@@ -5,12 +5,12 @@ import {
 	isTeamLegacyEventsMigrationRecord,
 	isTeamWorkItem,
 	type TeamSessionDocument,
-} from "@tengen/agent-team";
+} from "@pi-square/agent-team";
 import {
 	applyConversationDocumentCommand,
 	type ConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import {
 	ensureTeamConversationBinding,

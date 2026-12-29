@@ -5,9 +5,9 @@ describe("coding tool executable resolver", () => {
 	it("prefers a managed binary over PATH", async () => {
 		const commandLookups: string[] = [];
 		const resolver = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:/tengen/bin",
+			binDirectory: "C:/pi-square/bin",
 			platform: "win32",
-			fileExists: (path) => path.replace(/\\/g, "/") === "C:/tengen/bin/rg.exe",
+			fileExists: (path) => path.replace(/\\/g, "/") === "C:/pi-square/bin/rg.exe",
 			commandExists: (command) => {
 				commandLookups.push(command);
 				return true;
@@ -15,14 +15,14 @@ describe("coding tool executable resolver", () => {
 		});
 
 		const resolved = await resolver.resolve("rg");
-		expect(resolved?.replace(/\\/g, "/")).toBe("C:/tengen/bin/rg.exe");
+		expect(resolved?.replace(/\\/g, "/")).toBe("C:/pi-square/bin/rg.exe");
 		expect(commandLookups).toEqual([]);
 	});
 
 	it("falls back to a PATH command when no managed binary exists", async () => {
 		const commandLookups: string[] = [];
 		const resolver = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:/tengen/bin",
+			binDirectory: "C:/pi-square/bin",
 			platform: "win32",
 			fileExists: () => false,
 			commandExists: (command) => {
@@ -37,7 +37,7 @@ describe("coding tool executable resolver", () => {
 
 	it("returns undefined when neither managed binary nor PATH command exists", async () => {
 		const resolver = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:/tengen/bin",
+			binDirectory: "C:/pi-square/bin",
 			fileExists: () => false,
 			commandExists: () => false,
 		});
@@ -50,14 +50,14 @@ describe("coding tool executable resolver", () => {
 		let managedAvailable = true;
 		let pathAvailable = true;
 		const resolver = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:/tengen/bin",
+			binDirectory: "C:/pi-square/bin",
 			platform: "win32",
 			fileExists: () => managedAvailable,
 			commandExists: () => pathAvailable,
 		});
 
 		const managedPath = await resolver.resolve("rg");
-		expect(managedPath?.replace(/\\/g, "/")).toBe("C:/tengen/bin/rg.exe");
+		expect(managedPath?.replace(/\\/g, "/")).toBe("C:/pi-square/bin/rg.exe");
 		managedAvailable = false;
 		await expect(resolver.resolve("rg")).resolves.toBe("rg");
 		pathAvailable = false;
@@ -70,7 +70,7 @@ describe("coding tool executable resolver", () => {
 		const existing = new Set([shimFd, realFd]);
 		const probed: string[] = [];
 		const resolver = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:\\tengen\\bin",
+			binDirectory: "C:\\pi-square\\bin",
 			platform: "win32",
 			env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims;C:\\mise\\fd\\latest" },
 			fileExists: (path) => existing.has(path),
@@ -84,7 +84,7 @@ describe("coding tool executable resolver", () => {
 		expect(probed).toEqual([realFd]);
 
 		const brokenShimOnly = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:\\tengen\\bin",
+			binDirectory: "C:\\pi-square\\bin",
 			platform: "win32",
 			env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims" },
 			fileExists: (path) => path === shimFd,
@@ -93,7 +93,7 @@ describe("coding tool executable resolver", () => {
 		await expect(brokenShimOnly.resolve("fd")).resolves.toBeUndefined();
 
 		const workingShimOnly = createLocalCodingToolExecutableResolver({
-			binDirectory: "C:\\tengen\\bin",
+			binDirectory: "C:\\pi-square\\bin",
 			platform: "win32",
 			env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims" },
 			fileExists: (path) => path === shimFd,

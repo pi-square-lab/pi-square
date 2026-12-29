@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
+import type { AssistantMessage } from "@pi-square/ai";
 import { createConversationUserMessage } from "@shared/conversation";
 import type { ChatConversationItem, ErrorBlock } from "@shared/store/chat-atoms";
 import { type ConversationFeedState, createConversationFeedState } from "@shared/store/chat-atoms";
-import type { AssistantMessage } from "@tengen/ai";
 import { describe, expect, it } from "vitest";
 import { fullHistoryToChat, historyToChat, toChatErrorDetails } from "./chat-service";
 import { type ConversationFeedAction, reduceConversationFeed } from "./conversation-feed";

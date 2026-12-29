@@ -1,4 +1,4 @@
-import { SegmentShell, ToolCallGroupView } from "@tengen-agent/theme-ui/chat/MessageBlockSegmentsView";
+import { SegmentShell, ToolCallGroupView } from "@pi-square-lab/theme-ui/chat/MessageBlockSegmentsView";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { CompactionBlockView } from "../blocks/CompactionBlock";

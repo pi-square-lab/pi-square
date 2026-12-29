@@ -1,4 +1,4 @@
-import { ActionRpcError } from "@tengen/action-rpc";
+import { ActionRpcError } from "@pi-square/action-rpc";
 import { describe, expect, it, vi } from "vitest";
 import { createActionRpcRuntime } from "./rpc.js";
 import type { AppActionRuntime } from "./runtime.js";

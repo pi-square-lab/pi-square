@@ -28,7 +28,7 @@ describe("Coding Agent durable architecture rules", () => {
 		const state = createState([
 			{
 				path: `${SOURCE_ROOT}/composition/contracts/sample.ts`,
-				text: 'import type { RuntimeSession } from "@tengen/runtime-core";',
+				text: 'import type { RuntimeSession } from "@pi-square/runtime-core";',
 			},
 			{
 				path: `${SOURCE_ROOT}/memory/runtime.ts`,
@@ -44,7 +44,7 @@ describe("Coding Agent durable architecture rules", () => {
 			},
 			{
 				path: "apps/cli-host/src/runtime.ts",
-				text: 'import { createCodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";',
+				text: 'import { createCodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";',
 			},
 		]);
 		expect(findCodingAgentArchitectureViolations(state)).toEqual([]);
@@ -88,7 +88,7 @@ describe("Coding Agent durable architecture rules", () => {
 			},
 			{
 				path: `${SOURCE_ROOT}/sessions/legacy/reader.ts`,
-				text: 'import { readLegacy } from "@tengen/runtime-node/sessions";',
+				text: 'import { readLegacy } from "@pi-square/runtime-node/sessions";',
 			},
 		]);
 		const violations = findCodingAgentArchitectureViolations(state);
@@ -122,11 +122,11 @@ describe("Coding Agent durable architecture rules", () => {
 			[
 				{
 					path: "apps/cli-host/src/public.ts",
-					text: 'import { value } from "@tengen/coding-agent/public/foo";',
+					text: 'import { value } from "@pi-square/coding-agent/public/foo";',
 				},
 				{
 					path: "apps/cli-host/src/private.ts",
-					text: 'import { value } from "@tengen/coding-agent/src/private";',
+					text: 'import { value } from "@pi-square/coding-agent/src/private";',
 				},
 			],
 			{
@@ -140,6 +140,20 @@ describe("Coding Agent durable architecture rules", () => {
 		const violations = findCodingAgentArchitectureViolations(state);
 		expect(violations).toHaveLength(1);
 		expect(violations[0]).toContain("non-public Coding Agent subpath");
+	});
+
+	it("limits the comparison fixture to workspace tests without exposing a package entry", () => {
+		const text = 'import { createComparisonComposition } from "#test/coding-agent-comparison";';
+		const state = createState([
+			{ path: "apps/desktop/src/main/runtime.test.ts", text },
+			{ path: "apps/cli-host/test/fixtures/runtime.ts", text },
+			{ path: "apps/desktop/src/main/runtime.ts", text },
+			{ path: "packages/coding-agent/src/host/loader.ts", text: 'void import("#test/coding-agent-comparison");' },
+		]);
+		expect(findCodingAgentArchitectureViolations(state)).toEqual([
+			expect.stringContaining("apps/desktop/src/main/runtime.ts:1: test-only"),
+			expect.stringContaining("packages/coding-agent/src/host/loader.ts:1: test-only"),
+		]);
 	});
 
 	it("uses syntax edges instead of matching import-like comments", () => {

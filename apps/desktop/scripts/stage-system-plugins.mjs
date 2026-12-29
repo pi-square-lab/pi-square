@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
 import AdmZip from "adm-zip";
+import { writeBundledPluginIndex } from "../src/main/plugins/bundled-plugin-index.ts";
 
 const desktopAppDir = join(import.meta.dirname, "..");
 export const presetsDir = join(desktopAppDir, "..", "..", "packages", "plugins", "presets");
@@ -8,39 +9,24 @@ export const tenantsConfigPath = join(desktopAppDir, "..", "..", "packages", "pl
 export const devSystemPluginsDir = join(desktopAppDir, ".artifacts", "system-plugins");
 
 // 解析当前构建/开发使用的租户与系统插件 profile，返回应打包的插件 id 集合。
-// 租户由 TENGEN_TENANT 指定，profile 由 TENGEN_SYSTEM_PLUGIN_PROFILE 指定；
+// 租户由 PI_SQUARE_TENANT 指定，profile 由 PI_SQUARE_SYSTEM_PLUGIN_PROFILE 指定；
 // 两者缺省时分别取 tenants.json 的 default / defaultProfile。
-// 无 tenants.json 时返回 pluginIds=null，表示不过滤（打包全部 preset），保持向后兼容。
+// 缺失或损坏的打包清单不能变成全目录授权。
 export function resolveSystemPluginSelection(explicitTenant, explicitProfile) {
-	const requestedTenant = explicitTenant ?? process.env.TENGEN_TENANT ?? undefined;
-	const requestedProfile =
-		explicitProfile ?? process.env.TENGEN_SYSTEM_PLUGIN_PROFILE ?? undefined;
-
-	let config = null;
-	try {
-		config = JSON.parse(readFileSync(tenantsConfigPath, "utf8"));
-	} catch {
-		config = null;
+	const config = JSON.parse(readFileSync(tenantsConfigPath, "utf8"));
+	const profile = explicitProfile ?? process.env.PI_SQUARE_SYSTEM_PLUGIN_PROFILE ?? config.defaultProfile;
+	if (typeof profile !== "string" || !config.profiles || !Object.hasOwn(config.profiles, profile)) {
+		throw new Error(`未知系统插件 profile：${profile}`);
 	}
-	if (config === null || typeof config !== "object" || typeof config.profiles !== "object") {
-		if (requestedTenant || requestedProfile) {
-			throw new Error(
-				`指定了系统插件租户/profile，但缺少有效的 tenants.json：${tenantsConfigPath}`,
-			);
-		}
-		return { name: null, profile: null, pluginIds: null };
-	}
-
-	const profile = requestedProfile ?? config.defaultProfile ?? "development";
 	const profileTenants = config.profiles[profile];
 	if (profileTenants === null || typeof profileTenants !== "object" || Array.isArray(profileTenants)) {
 		const known = Object.keys(config.profiles).join(", ") || "(空)";
 		throw new Error(`未知系统插件 profile：${profile}；tenants.json 已定义：${known}`);
 	}
 
-	const name = requestedTenant ?? config.default ?? "common";
-	const list = profileTenants[name];
-	if (!Array.isArray(list)) {
+	const name = explicitTenant ?? process.env.PI_SQUARE_TENANT ?? config.default;
+	const list = typeof name === "string" && Object.hasOwn(profileTenants, name) ? profileTenants[name] : undefined;
+	if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length || list.some((id) => typeof id !== "string" || !/^[a-z0-9][a-z0-9.-]*$/.test(id))) {
 		const known = Object.keys(profileTenants).join(", ") || "(空)";
 		throw new Error(`profile ${profile} 中的未知租户：${name}；tenants.json 已定义：${known}`);
 	}
@@ -118,13 +104,10 @@ export function isSystemPluginStaged(targetDir, pluginId) {
 }
 
 export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-plugins", options = {}) {
-	const selectedPluginIds =
-		options.pluginIds === undefined ? undefined : new Set(options.pluginIds);
-	// preserveTarget 模式下应保留的插件集合（通常为当前租户的全部插件）。
-	// 不传则保留全部 preset；不在该集合内的已 staging 插件会被清理（如切换租户后）。
-	const keepPluginIds =
-		options.keepPluginIds === undefined ? undefined : new Set(options.keepPluginIds);
+	const selectedPluginIds = new Set(options.pluginIds ?? resolveSystemPluginSelection().pluginIds);
+	const keepPluginIds = new Set(options.keepPluginIds ?? selectedPluginIds);
 	const preserveTarget = options.preserveTarget === true;
+	if (!keepPluginIds.size || [...selectedPluginIds].some((name) => !keepPluginIds.has(name))) throw new Error("Invalid bundled plugin selection");
 
 	if (!preserveTarget) {
 		rmSync(targetDir, { recursive: true, force: true });
@@ -132,8 +115,7 @@ export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-pl
 	mkdirSync(targetDir, { recursive: true });
 
 	if (!existsSync(presetsDir)) {
-		console.warn(`[${logPrefix}] 无 presets 目录，跳过：${presetsDir}`);
-		return 0;
+		throw new Error(`[${logPrefix}] 缺少 presets 目录：${presetsDir}`);
 	}
 
 	const presetNames = new Set(
@@ -146,7 +128,7 @@ export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-pl
 		for (const name of readdirSync(targetDir)) {
 			const target = join(targetDir, name);
 			if (!statSync(target).isDirectory()) continue;
-			const keep = presetNames.has(name) && (keepPluginIds === undefined || keepPluginIds.has(name));
+			const keep = presetNames.has(name) && keepPluginIds.has(name);
 			if (!keep) {
 				rmSync(target, { recursive: true, force: true });
 				console.log(`[${logPrefix}] removed stale ${name}`);
@@ -156,7 +138,7 @@ export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-pl
 
 	let count = 0;
 	for (const name of presetNames) {
-		if (selectedPluginIds && !selectedPluginIds.has(name)) continue;
+		if (!selectedPluginIds.has(name)) continue;
 
 		const pluginDir = join(presetsDir, name);
 		const sourceManifestPath = join(pluginDir, "plugin.json");
@@ -166,7 +148,7 @@ export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-pl
 			throw new Error(`[${logPrefix}] preset 目录名与插件 id 不一致：${name} != ${sourceManifest.id}`);
 		}
 
-		const archivePath = join(pluginDir, "release", `${sourceManifest.id}-${sourceManifest.version}.tengenpkg`);
+		const archivePath = join(pluginDir, "release", `${sourceManifest.id}-${sourceManifest.version}.pisquarepkg`);
 		if (!existsSync(archivePath)) {
 			throw new Error(`[${logPrefix}] 缺少插件归档：${archivePath}；请先运行 build:presets`);
 		}
@@ -187,6 +169,8 @@ export function stageSystemPluginsFromArchives(targetDir, logPrefix = "system-pl
 		console.log(`[${logPrefix}] staged ${sourceManifest.id}@${sourceManifest.version} <- ${archivePath}`);
 	}
 
+	if (count !== selectedPluginIds.size) throw new Error("Missing bundled plugin archive");
+	writeBundledPluginIndex(targetDir, keepPluginIds);
 	console.log(`[${logPrefix}] 完成，本次 staging ${count} 个系统插件`);
 	return count;
 }

@@ -1,10 +1,10 @@
-import type { EcosystemHookContributionSource, EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
+import type { EcosystemHookContributionSource, EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
 import type {
 	AgentFeatureDefinition,
 	ModelCallContributionProvider,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPromptResourceSource } from "../../runtime-contracts/prompt-runtime.js";
 import type { CodingAgentToolDisclosurePort } from "../../runtime-contracts/tool-disclosure.js";
 import { CODING_AGENT_MODEL_TOOL_ORDER } from "../../tool-policy/model-tool-order.js";

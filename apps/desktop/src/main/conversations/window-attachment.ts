@@ -1,4 +1,4 @@
-import type { HistoryWindowVersion, RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+import type { HistoryWindowVersion, RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import type { SessionHistoryViewer } from "./session-history-viewer.js";
 
 export function sameHistoryVersion(expected: HistoryWindowVersion, actual?: HistoryWindowVersion): boolean {

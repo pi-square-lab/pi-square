@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import {
 	type AutomationSessionLink,
 	type AutomationTaskCreateRequest,

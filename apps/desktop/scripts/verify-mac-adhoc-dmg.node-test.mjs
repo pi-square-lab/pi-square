@@ -14,20 +14,20 @@ function fixture(testContext, {
 	busy = false,
 	signature = "Signature=adhoc",
 } = {}) {
-	const cwd = mkdtempSync(join(tmpdir(), "tengen-adhoc-test-"));
+	const cwd = mkdtempSync(join(tmpdir(), "pi-square-adhoc-test-"));
 	testContext.after(() => rmSync(cwd, { recursive: true, force: true }));
 	const release = join(cwd, "release");
 	mkdirSync(release);
-	const dmg = join(release, `Tengen test-${arch}.dmg`);
+	const dmg = join(release, `pi-square test-${arch}.dmg`);
 	writeFileSync(dmg, "test image");
 
 	const volume = join(cwd, "volume");
-	const app = join(volume, "Tengen.app");
+	const app = join(volume, "pi-square.app");
 	const resources = join(app, "Contents", "Resources");
 	for (const path of [
-		join(app, "Contents", "MacOS", "Tengen"),
-		join(app, "Contents", "Frameworks", "Tengen Helper.app", "Contents", "MacOS", "Tengen Helper"),
-		join(resources, "appshot", "Tengen Computer Use.app", "Contents", "MacOS", "Tengen Computer Use"),
+		join(app, "Contents", "MacOS", "pi-square"),
+		join(app, "Contents", "Frameworks", "pi-square Helper.app", "Contents", "MacOS", "pi-square Helper"),
+		join(resources, "appshot", "pi-square Computer Use.app", "Contents", "MacOS", "pi-square Computer Use"),
 	]) {
 		mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, "fake Mach-O", { mode: 0o755 });
@@ -78,11 +78,11 @@ for (const arch of ["arm64", "x64"]) {
 		assert.equal(verify(), dmg);
 		assert.deepEqual(calls[0], ["hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount(), dmg]);
 		const appPath = calls[1].at(-1);
-		assert.equal(basename(appPath), "Tengen.app");
+		assert.equal(basename(appPath), "pi-square.app");
 		assert.deepEqual(calls[1], ["codesign", "--verify", "--deep", "--strict", "--verbose=2", appPath]);
 		assert.deepEqual(calls[2], ["codesign", "-dv", "--verbose=4", appPath]);
 		const checkedBinaries = calls.filter(([name]) => name === "lipo").map((call) => basename(call.at(-1)));
-		assert.deepEqual(checkedBinaries, ["Tengen", "Tengen Helper", "Tengen Computer Use"]);
+		assert.deepEqual(checkedBinaries, ["pi-square", "pi-square Helper", "pi-square Computer Use"]);
 		assert.deepEqual(calls.at(-1), ["hdiutil", "detach", mount()]);
 		assert.equal(existsSync(mount()), false);
 	});
@@ -91,10 +91,10 @@ for (const arch of ["arm64", "x64"]) {
 test("rejects missing and ambiguous DMGs before attaching an image", (t) => {
 	const { calls, dmg, release, verify } = fixture(t);
 	assert.throws(() => verify(["--arch", "universal"]), /--arch <arm64\|x64>/);
-	writeFileSync(join(release, "Tengen-previous.dmg"), "old image");
+	writeFileSync(join(release, "pi-square-previous.dmg"), "old image");
 	assert.throws(() => verify(), /Expected exactly one DMG file/);
 	renameSync(dmg, `${dmg}.bak`);
-	renameSync(join(release, "Tengen-previous.dmg"), join(release, "Tengen-previous.bak"));
+	renameSync(join(release, "pi-square-previous.dmg"), join(release, "pi-square-previous.bak"));
 	assert.throws(() => verify(), /found: none/);
 	assert.deepEqual(calls, []);
 });
@@ -122,7 +122,7 @@ for (const { describe, options, arrange, error } of [
 	{ describe: "a non-ad-hoc signature", options: { signature: "Authority=Developer ID Application" }, error: /Signature=adhoc/ },
 	{ describe: "an App built for the wrong architecture", options: { architecture: "x86_64" }, error: /expected architecture arm64, found x86_64/ },
 	{ describe: "an embedded updater configuration", arrange: ({ resources }) => writeFileSync(join(resources, "app-update.yml"), "provider: github"), error: /must not contain Contents\/Resources\/app-update.yml/ },
-	{ describe: "an extra repair helper in the DMG layout", arrange: ({ volume }) => mkdirSync(join(volume, "修复已损坏.app")), error: /contain only Tengen.app and an \/Applications shortcut/ },
+	{ describe: "an extra repair helper in the DMG layout", arrange: ({ volume }) => mkdirSync(join(volume, "修复已损坏.app")), error: /contain only pi-square.app and an \/Applications shortcut/ },
 	{ describe: "a bundled Node.js / Python vendor directory", arrange: ({ resources }) => mkdirSync(join(resources, "vendor", "node"), { recursive: true }), error: /must not contain Contents\/Resources\/vendor/ },
 	{ describe: "a bundled speech model directory", arrange: ({ resources }) => mkdirSync(join(resources, "speech-models"), { recursive: true }), error: /must not contain Contents\/Resources\/speech-models/ },
 ]) {

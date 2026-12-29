@@ -12,10 +12,10 @@ export function useKnowledgeProcessingBadgeModel(): KnowledgeProcessingBadgeMode
 
 	useEffect(() => {
 		let alive = true;
-		void window.tengen.knowledge.isProcessing().then((v) => {
+		void window.piSquare.knowledge.isProcessing().then((v) => {
 			if (alive) setProcessing(v);
 		});
-		const off = window.tengen.knowledge.onProcessingChanged((v) => setProcessing(v));
+		const off = window.piSquare.knowledge.onProcessingChanged((v) => setProcessing(v));
 		return () => {
 			alive = false;
 			off();

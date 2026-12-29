@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Message, Model } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Message, Model } from "@pi-square/ai";
 import { RuntimeAgentRuntime } from "../agents/index.js";
 import type {
 	HistoryEntry,

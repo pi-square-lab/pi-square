@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ImageContent, TextContent, ToolResultMessage, UserMessage } from "@tengen/ai";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ImageContent, TextContent, ToolResultMessage, UserMessage } from "@pi-square/ai";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
 
 const IMAGE_OMITTED_PLACEHOLDER = "[earlier image omitted to conserve memory]";
 export const DEFAULT_IMAGE_REQUEST_HIGH_WATERMARK_BYTES =

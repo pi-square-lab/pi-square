@@ -1,4 +1,4 @@
-import type { PluginBrowserApi, PluginBrowserRuntimeStatus } from "@tengen-agent/plugin-sdk";
+import type { PluginBrowserApi, PluginBrowserRuntimeStatus } from "@pi-square-lab/plugin-sdk";
 
 /**
  * 面板状态控制器。安装、版本校验和进程生命周期都归宿主 Foundation Capability；

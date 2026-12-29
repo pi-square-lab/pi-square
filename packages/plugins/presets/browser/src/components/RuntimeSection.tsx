@@ -1,6 +1,6 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
-import { Button, cn } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import type { JSX } from "react";
 import { MINIMUM_AGENT_BROWSER_VERSION, type RuntimeStatus } from "../runtime/runtime-controller";
 

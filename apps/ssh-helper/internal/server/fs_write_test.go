@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 func conditionalWrite(t *testing.T, path string) writeFileParams {

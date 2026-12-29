@@ -1,4 +1,4 @@
-import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@tengen/runtime-core";
+import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@pi-square/runtime-core";
 import { CODING_AGENT_COMPACTION_PREFIRE_OBSERVATION } from "../../runtime-contracts/context-observability.js";
 import type { CodingAgentSessionEntry as SessionEntry } from "../../sessions/index.js";
 import { type CompactionPreparation, type CompactionResult, fingerprintCompactionPrefix } from "../index.js";

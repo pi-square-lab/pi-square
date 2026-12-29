@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { PluginPermission } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
 import {
 	activeSessionAtom,
@@ -11,7 +13,6 @@ import {
 	resetActivityPanelWidthAtom,
 	setActivityPanelWidthTabAtom,
 } from "@shared/store/atoms";
-import type { PluginPermission } from "@tengen-agent/plugin-sdk";
 import { getDefaultStore } from "jotai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginLocalContributions } from "./plugin-local-contributions";

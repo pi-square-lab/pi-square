@@ -1,8 +1,8 @@
-# @tengen/coding-agent
+# @pi-square/coding-agent
 
 运行要求：Node.js 24 或更高版本。
 
-Tengen Coding Agent 的能力、策略与稳定 API 语义层。
+pi-square Coding Agent 的能力、策略与稳定 API 语义层。
 
 会话独占 Agent Instance，并支持[配置模板、会话覆盖与版本恢复](./docs/agent-configuration.md)。
 
@@ -19,16 +19,16 @@ IM、Compaction 与工具策略。平台 Runtime 负责选择环境实现并完�
 CLI / Desktop / IM
         |
         v
-@tengen/coding-agent       Coding Agent Feature、策略与 API 语义
+@pi-square/coding-agent       Coding Agent Feature、策略与 API 语义
         |
-        +--> @tengen/runtime-core       Kernel、Turn、事件与 Port
-        +--> @tengen/runtime-tools      工具协议与动态工具目录
-        +--> @tengen/runtime-storage    Conversation 持久化协议
-        +--> @tengen/runtime-mcp        MCP 协议、Port 与状态协调
-        +--> @tengen/runtime-knowledge  知识库能力
-        +--> @tengen/runtime-subagents  子 Agent 能力
-        +--> @tengen/runtime-telemetry  观测能力
-        +--> @tengen/ai                 模型与 Provider 协议
+        +--> @pi-square/runtime-core       Kernel、Turn、事件与 Port
+        +--> @pi-square/runtime-tools      工具协议与动态工具目录
+        +--> @pi-square/runtime-storage    Conversation 持久化协议
+        +--> @pi-square/runtime-mcp        MCP 协议、Port 与状态协调
+        +--> @pi-square/runtime-knowledge  知识库能力
+        +--> @pi-square/runtime-subagents  子 Agent 能力
+        +--> @pi-square/runtime-telemetry  观测能力
+        +--> @pi-square/ai                 模型与 Provider 协议
 ```
 
 依赖方向按职责分层：应用和平台 Runtime 组合 `coding-agent` 与具体环境实现。`coding-agent` 依赖
@@ -36,10 +36,10 @@ Runtime Kernel 和协议，不应选择 `runtime-node` 默认实现；`runtime-c
 不得反向依赖 `coding-agent`。
 
 `adapters/` 只保留合同防腐映射，产品域通过窄 Port 使用环境能力。`host/` 中的 Node 实现仅保留两类明确边界：
-公开 SDK 的零配置兼容根，以及供应用复用的 Host 适配器；它们不属于产品策略，也不能被新的产品能力依赖。
+受管 SDK 的资源装配，以及供应用复用的 Host 适配器。旧零配置装配只用于隔离对照，不是 SDK 入口。
 CLI、Desktop 和 Runtime Node 的最终组合根负责选择 MCP Supervisor、文件、进程、资源和配置实现。
 
-公开 `CodingAgentHost` 是 SDK 兼容的“隔离产品 Session 所有权组”，不是另一套多主 Agent Host。真正的 Agent
+公开 `CodingAgentHost` 是 SDK 的隔离会话所有权组，每次创建必须显式传入[受管绑定](docs/sdk.md)。真正的 Agent
 Registry、Backend admission 和 Conversation Session 生命周期根只有 `runtime-core` 的 `RuntimeHost`；名称相似对象的
 完整边界见[《Coding Agent 与多主 Agent 基座》](./docs/runtime-agent-base.md#名称相似但职责不同的对象)。
 
@@ -54,12 +54,12 @@ Registry、Backend admission 和 Conversation Session 生命周期根只有 `run
 
 ## 本包不拥有
 
-- 模型 Provider 的协议与流式响应实现，属于 `@tengen/ai`
-- Agent Kernel、Turn 和通用 Port，属于 `@tengen/runtime-core`
-- 工具注册、Catalog、激活与绑定协议属于 `@tengen/runtime-tools`
-- `read`、`write`、`edit`、`bash` 等 Node 工具实现属于 `@tengen/runtime-node`
-- Conversation Repository 协议属于 `@tengen/runtime-storage`，Node 文件/内存实现属于 `@tengen/runtime-node`
-- MCP 协议、Port 和通用生命周期状态机属于 `@tengen/runtime-mcp`；Node transport、文件与 OAuth 实现属于 `@tengen/runtime-node`
+- 模型 Provider 的协议与流式响应实现，属于 `@pi-square/ai`
+- Agent Kernel、Turn 和通用 Port，属于 `@pi-square/runtime-core`
+- 工具注册、Catalog、激活与绑定协议属于 `@pi-square/runtime-tools`
+- `read`、`write`、`edit`、`bash` 等 Node 工具实现属于 `@pi-square/runtime-node`
+- Conversation Repository 协议属于 `@pi-square/runtime-storage`，Node 文件/内存实现属于 `@pi-square/runtime-node`
+- MCP 协议、Port 和通用生命周期状态机属于 `@pi-square/runtime-mcp`；Node transport、文件与 OAuth 实现属于 `@pi-square/runtime-node`
 - Desktop UI、CLI 进程入口或 IM 传输协议，分别属于对应应用包
 - 最终平台 Composition Root 与 Node 文件、进程、网络、锁和动态模块加载实现
 
@@ -137,31 +137,31 @@ Prompt、Tool、MCP 与 Extension；Conversation continuation 会同步重绑基
 
 包根仅保留稳定 Extension API。其他能力使用显式子路径：
 
-- `@tengen/coding-agent/composition`：Coding Agent Feature、策略组合、生产
+- `@pi-square/coding-agent/composition`：Coding Agent Feature、策略组合、生产
   `createCodingAgentExecutionRuntimeDefinition()` 与低层 `createCodingAgentRuntimeDefinition()` Adapter；平台实现由宿主
   注入。Definition Adapter 在产品层把 Prompt Profile 消解为普通 Instruction，Tool、MCP、模型和 Session Extension 由
   完整 Session assembler 提供，Runtime Registry 不接收 Profile 字段
-- `@tengen/coding-agent/composition` 还导出 `createKnowledgeProcessingTools(todoItems, runtime)`。每批单独创建，返回 `todo`（`scene` 锁定）、`kb_write_page` 和 `kb_list_available_tags`。Worker 传 `undefined` 只取声明并调用 `validateInput`，三者都不可执行；Host 传入 `CodingAgentKnowledgeRuntime` 后，`execute` 也按原 TypeBox Schema 拒绝类型不符和额外字段。模型参数校验不替代 Host 对来源、写权限和操作收据的核验。
-  受管文本批次的 Host 和 Worker 共用 `CODING_AGENT_KNOWLEDGE_TEXT_GUIDE`，读取由 Host 另外提供 `kb_read_source`，只接受提示中指定的绝对路径。未产页不得报告成功。普通加工仍用 `CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE`。
-- `@tengen/coding-agent/model-context`：工作区事实等产品上下文规则；文件访问由宿主注入
-- `@tengen/coding-agent/bootstrap`：平台无关的启动编排；Settings、Auth、Model 与 Resource 实现由宿主注入
-- `@tengen/coding-agent/runtime`：Runtime 产品入口
-- `@tengen/coding-agent/sdk`：嵌入式会话 API
-- `@tengen/coding-agent/rpc`：平台无关的 RPC Frame、命令分发、桥接和会话能力合同；传输、进程退出与请求 ID
-  由宿主注入。CLI 的 Node JSONL 适配位于 `@tengen/cli-host`，不属于协议核心
-- `@tengen/coding-agent/extensions`：扩展合同
-- `@tengen/coding-agent/host`：Node Tool Host 兼容入口，不得作为新产品能力依赖
-- `@tengen/coding-agent/resources`：Skill、提示词等资源入口。`captureStaticSkillPrompt(skill)` 只接受产品已选定、已物化的单份 Skill，返回只读 `{ name, injection }`，不做发现或授权。空正文、声明错名、解析失败或带 Hook 的文档均拒绝，不回退普通文字。`captureSkillPrompt(skill)` 复用同一校验和正文投影，另返回该版原始 Hook `contribution`（无声明时为 `undefined`）；它不执行或批准任何 Hook。宿主必须显式处理贡献，不支持时拒绝。
-- `@tengen/coding-agent/model-context`：`CodingAgentPromptRequestAdapter` 将显式资源引用交给绑定的解析器；`skill_expansion` 只对模型可见，不改写用户消息。受管装配仍须校验所选资源及版本。
-- `@tengen/coding-agent/hooks` 的 `wrapRuntimeToolsWithEcosystemHooks` 复用产品拦截链，接受前置、后置、失败及附加上下文四个方法。可选的 `ToolPolicy` 仅用于改参后的再次校验，不能替代宿主对最终目标与参数的审批。
-- `captureSkillPrompt` also returns the trimmed `body` without location, header or frontmatter. `selectSkillTools` matches that body against the supplied built-in names. `createTurnToolDisclosure` in `@tengen/coding-agent/model-context` returns the index instructions, a search tool and a frame composer for a fixed, preselected catalog. Create one per turn. `createManagedToolDisclosure` keeps a turn-local ledger for a single plugin or MCP catalog. Its `project(hidden)` returns the current index and listed definitions, grouping by source type without adding owner names. A search cannot preload hidden names. Loading does not execute a tool, grant permission, or change the regular session activation ledger.
-- `@tengen/coding-agent/settings`：设置入口
-- `@tengen/coding-agent/historical-sessions`：历史会话读取
+- `@pi-square/coding-agent/composition` 还导出 `createKnowledgeProcessingTools(todoItems, runtime)`。每批单独创建，返回 `todo`（`scene` 锁定）、`kb_write_page` 和 `kb_list_available_tags`。Worker 传 `undefined` 只取声明并调用 `validateInput`，三者都不可执行；Host 传入 `CodingAgentKnowledgeRuntime` 后，`execute` 也按原 TypeBox Schema 拒绝类型不符和额外字段。模型参数校验不替代 Host 对来源、写权限和操作收据的核验。
+  受管文本批次的 Host 和 Worker 共用 `CODING_AGENT_KNOWLEDGE_TEXT_GUIDE`，读取由 Host 另外提供 `kb_read_source`，只接受提示中指定的绝对路径。未产页不得报告成功。未绑定不得回退旧加工工厂。
+- `@pi-square/coding-agent/model-context`：工作区事实等产品上下文规则；文件访问由宿主注入
+- `@pi-square/coding-agent/bootstrap`：平台无关的启动编排；Settings、Auth、Model 与 Resource 实现由宿主注入
+- `@pi-square/coding-agent/runtime`：Runtime 产品入口
+- `@pi-square/coding-agent/sdk`：嵌入式会话 API
+- `@pi-square/coding-agent/rpc`：平台无关的 RPC Frame、命令分发、桥接和会话能力合同；传输、进程退出与请求 ID
+  由宿主注入。CLI 的 Node JSONL 适配位于 `@pi-square/cli-host`，不属于协议核心
+- `@pi-square/coding-agent/extensions`：扩展合同
+- `@pi-square/coding-agent/host`：Node Tool Host 兼容入口，不得作为新产品能力依赖
+- `@pi-square/coding-agent/resources`：Skill、提示词等资源入口。`captureStaticSkillPrompt(skill)` 只接受产品已选定、已物化的单份 Skill，返回只读 `{ name, injection }`，不做发现或授权。空正文、声明错名、解析失败或带 Hook 的文档均拒绝，不回退普通文字。`captureSkillPrompt(skill)` 复用同一校验和正文投影，另返回该版原始 Hook `contribution`（无声明时为 `undefined`）；它不执行或批准任何 Hook。宿主必须显式处理贡献，不支持时拒绝。
+- `@pi-square/coding-agent/model-context`：`CodingAgentPromptRequestAdapter` 将显式资源引用交给绑定的解析器；`skill_expansion` 只对模型可见，不改写用户消息。受管装配仍须校验所选资源及版本。
+- `@pi-square/coding-agent/hooks` 的 `wrapRuntimeToolsWithEcosystemHooks` 复用产品拦截链，接受前置、后置、失败及附加上下文四个方法。可选的 `ToolPolicy` 仅用于改参后的再次校验，不能替代宿主对最终目标与参数的审批。
+- `captureSkillPrompt` also returns the trimmed `body` without location, header or frontmatter. `selectSkillTools` matches that body against the supplied built-in names. `createTurnToolDisclosure` in `@pi-square/coding-agent/model-context` returns the index instructions, a search tool and a frame composer for a fixed, preselected catalog. Create one per turn. `createManagedToolDisclosure` keeps a turn-local ledger for a single plugin or MCP catalog. Its `project(hidden)` returns the current index and listed definitions, grouping by source type without adding owner names. A search cannot preload hidden names. Loading does not execute a tool, grant permission, or change the regular session activation ledger.
+- `@pi-square/coding-agent/settings`：设置入口
+- `@pi-square/coding-agent/historical-sessions`：历史会话读取
 
 应用不得深度导入 `src/` 或未导出的内部文件。新增公开入口前，应先确认它是跨包稳定合同，
 而不是某个组合实现的便利函数。
 
-`@tengen/coding-agent/config` 保留为历史 Node 配置门面。产品常量位于无副作用的内部 `identity.ts`，
+`@pi-square/coding-agent/config` 保留为历史 Node 配置门面。产品常量位于无副作用的内部 `identity.ts`，
 Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-config.ts`；产品域不得直接导入配置门面。
 
 ## 功能兼容原则
@@ -179,19 +179,19 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 ## 受管项目控制
 
-`@tengen/coding-agent/plugin-runtime` 导出 `applySystemPromptOperations` 和 `SystemPromptDraft`，让宿主在隔离的插件草稿中复用与产品相同的顺序和冲突规则。该函数返回新草稿，不负责授予权限。宿主须先核验来源、作用域与目标块，再检查输出预算和提交凭据。
+`@pi-square/coding-agent/plugin-runtime` 导出 `applySystemPromptOperations` 和 `SystemPromptDraft`，让宿主在隔离的插件草稿中复用与产品相同的顺序和冲突规则。该函数返回新草稿，不负责授予权限。宿主须先核验来源、作用域与目标块，再检查输出预算和提交凭据。
 
 `projectControlContract(children, planMode)` 由两端按已核验族版本选择；`planMode` 表示可使用计划功能，不是当前开关状态。新项目的 v4 控制面在 v2/v3 基础上增加异步 Plan 读写与观察，原 `CodingAgentPlanModeRuntime` 仍是唯一状态源。切换等待快照提交，挂起审批不得在面板外切换。`planModeVisibility: "project-read"` 仅用于已登记项目文件读取的模型可见性，不替代逐次执行授权。
 
 产品组合根通过 `bindCodingAgentProjectControls` 复用原 Todo、Goal 服务、工具和快照参与者。任务清单通过原工具与读取、清除端点共用单一状态；显式清除等待提交。独立宿主仅把已授权端点与观察声明交给私有连接，不从端点字符串反射调用。创建或手动恢复目标在快照提交后才能取得本次内部启动身份。冷重开、分叉和编辑跳回历史活动目标时只恢复暂停的进度；不能从旧快照取得续跑权限。内部输入已有模型正文，不叠加旧无输入 Continue 的触发器；每次自然停止复核进展与预算。未启用此范围的原会话不改变同步调用语义。见[内部输入决策](../../docs/adr/durable-agent-host-core.md)。
 
-`@tengen/coding-agent/session-extensions` 的 `CODING_AGENT_PROJECT_CONTROLS` 保留 v2。另行授权子代理的项目使用 `CODING_AGENT_CHILD_PROJECT_CONTROLS`（`project-controls-v7-children`，带计划功能使用 `project-controls-v7-plan-children`），控制端与 Worker 必须配套升级。执行者向 `bindCodingAgentProjectControls(host, children)` 提供当前分支视图 `read()`、单项中止 `stop(ids)` 和手动查询 `result(id)`。`settled()` 报告包括隐藏任务在内的全部任务是否结束。缺少该报告、报告为否或可见项仍在运行时不能交锁；空列表不算终态证明。
+`@pi-square/coding-agent/session-extensions` 的 `CODING_AGENT_PROJECT_CONTROLS` 保留 v2。另行授权子代理的项目使用 `CODING_AGENT_CHILD_PROJECT_CONTROLS`（`project-controls-v7-children`，带计划功能使用 `project-controls-v7-plan-children`），控制端与 Worker 必须配套升级。执行者向 `bindCodingAgentProjectControls(host, children)` 提供当前分支视图 `read()`、单项中止 `stop(ids)` 和手动查询 `result(id)`。`settled()` 报告包括隐藏任务在内的全部任务是否结束。缺少该报告、报告为否或可见项仍在运行时不能交锁；空列表不算终态证明。
 
 读取与 `childObservation()` 复用原子代理令牌，重开时明确回放空列表；`agentType` 按批准结果区分 `reviewer`、`analyst` 和 `planner`。状态仅含摘要及已知用量等，不传结果正文或会话文件。`usage` 来自原生助手回执，空计数不是结算证明。`resultCount` 只计已成功的轮次，追加失败仍可读取前一次成功结果。只对 `manualResult: true` 的任务经 `CODING_AGENT_SUBAGENT_RESULT` 和 `{ target }` 查询正文。父轮停止不级联中止子任务，关闭会话由执行者负责。
 
 ## 独立宿主的命令准备
 
-`@tengen/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。
+`@pi-square/coding-agent/host` 的 `prepareCodingAgentSandboxCommand` 复用 S1 守卫，要求宿主注入受信平台工具集。按最终工作目录、命令和 1–45 秒前台超时逐次确认，许可不可重复使用。启动前检查撤权；启动后使用本次执行的信号，不受审批时钟影响。它不负责平台初始化、网络隔离或物理收据。共存版要求独立的 Windows 隔离证明，见[受管授权决策](../../docs/adr/durable-turn-authorization.md)。
 
 受管后台命令的状态由本机控制端通过原 `tasks.changed` 观察发布，只有 `manualOutput: true` 的已知终态可经 `CODING_AGENT_BACKGROUND_TASK_OUTPUT` 按任务 ID 手动取回。观察不带命令输出或日志路径，`unconfirmed` 不可当作已停止。此入口不注册通用后台服务、不向模型注入消息，也不授予 Worker 查询能力。
 

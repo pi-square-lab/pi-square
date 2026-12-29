@@ -1,5 +1,5 @@
+import { AI_ERROR_CODES } from "@pi-square/ai/protocol";
 import type { SubagentTask } from "@shared/store/atoms";
-import { AI_ERROR_CODES } from "@tengen/ai/protocol";
 import type { TFunction } from "i18next";
 import { redactSensitiveText } from "../../../shared/text-redaction";
 import { formatBackgroundWorkDuration } from "./background-work";

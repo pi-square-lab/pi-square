@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import type { AssistantMessage, Usage } from "@pi-square/ai";
+import type { HistoryEntry, SessionEvent } from "@pi-square/runtime-core";
 import { createConversationFeedState } from "@shared/store/chat-atoms";
-import type { AssistantMessage, Usage } from "@tengen/ai";
-import type { HistoryEntry, SessionEvent } from "@tengen/runtime-core";
 import { describe, expect, it } from "vitest";
 import { fullHistoryToChat, historyToChat } from "./chat-service";
 import { reduceConversationFeed } from "./conversation-feed";

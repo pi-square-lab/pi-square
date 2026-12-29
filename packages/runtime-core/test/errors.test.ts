@@ -1,4 +1,4 @@
-import { AI_ERROR_CODES, AIError } from "@tengen/ai";
+import { AI_ERROR_CODES, AIError } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { isSessionError, runtimeError } from "../src/errors.js";
 import { runtimeFailureFromAIErrorDetails, runtimeFailureFromError } from "../src/failure-projection.js";

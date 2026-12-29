@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProxyConfig } from "@tengen/ai";
+import type { ProxyConfig } from "@pi-square/ai";
 import { DesktopRuntimeHost } from "../../agent-runtime/desktop-runtime-host.js";
 import { createManagedDesktopProject } from "../../agent-runtime/managed-project.js";
 import type { ApplicationCacheNamespace } from "../../cache/application-cache-service.js";

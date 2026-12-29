@@ -2,7 +2,7 @@ import {
 	type CapabilityBinding,
 	type RuntimeToolDefinition,
 	RuntimeToolExecutionError,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { CodingToolCatalog, CodingToolCatalogEntry } from "./coding-tool-catalog.js";
 
 export const CODING_TOOL_AVAILABILITY_ERROR_CODES = {

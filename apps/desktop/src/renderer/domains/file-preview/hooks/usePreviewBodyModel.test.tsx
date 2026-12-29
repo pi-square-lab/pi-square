@@ -30,7 +30,7 @@ describe("usePreviewBodyModel", () => {
 	beforeEach(() => {
 		readFile = vi.fn();
 		readTextPreviewFile = vi.fn();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				fs: {

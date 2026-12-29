@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
+import { parseCapabilityJsonValue } from "@pi-square-lab/capability-sdk";
+import type { PluginNetworkResponse } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import { parseCapabilityJsonValue } from "@tengen-agent/capability-sdk";
-import type { PluginNetworkResponse } from "@tengen-agent/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPluginNetworkApi } from "./plugin-network-api";
 
@@ -20,7 +20,7 @@ const plugin = {
 describe("plugin network API", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { plugins: { networkRequest } },
 		});

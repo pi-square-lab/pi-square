@@ -1,14 +1,14 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
 	type Disposable,
 	FOUNDATION_BROWSER_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { BrowserAutomationService } from "../browser-automation/browser-automation-service.js";
 import { BrowserAutomationError } from "../browser-automation/contracts.js";
 
-const BROWSER_PROVIDER_OWNER = "tengen.foundation.browser";
+const BROWSER_PROVIDER_OWNER = "pi-square.foundation.browser";
 
 export type BrowserCapabilityService = Pick<
 	BrowserAutomationService,

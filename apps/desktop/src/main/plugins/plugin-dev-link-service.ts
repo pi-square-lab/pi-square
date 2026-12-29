@@ -5,7 +5,7 @@ import {
 	parsePluginManifest,
 	validatePluginId,
 	validatePluginRelativePath,
-} from "@tengen-agent/plugin-sdk/manifest";
+} from "@pi-square-lab/plugin-sdk/manifest";
 import type {
 	InstalledPlugin,
 	PluginDevWatchState,
@@ -260,5 +260,5 @@ export class PluginDevLinkService {
 
 function toDevPluginUrl(pluginId: string, relativePath: string, token: string): string {
 	const normalized = validatePluginRelativePath(relativePath, "path");
-	return `tengen-plugin://${pluginId}/${normalized}?v=dev&reload=${token}`;
+	return `pi-square-plugin://${pluginId}/${normalized}?v=dev&reload=${token}`;
 }

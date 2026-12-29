@@ -1,4 +1,4 @@
-import type { AgentBlueprint } from "@tengen/agent-team";
+import type { AgentBlueprint } from "@pi-square/agent-team";
 import type { PluginPresetDeclarations } from "./plugin-agent-preset-reconcile.js";
 import type { PluginAgentPreset, PluginTeamPreset } from "./plugin-agent-presets.js";
 

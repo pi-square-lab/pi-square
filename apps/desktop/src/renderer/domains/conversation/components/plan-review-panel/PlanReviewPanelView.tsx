@@ -1,6 +1,6 @@
 import { Textarea } from "@shared/components/ui/textarea";
-import { ThemeSurface } from "@tengen-agent/theme-ui/appearance/ThemeSurface";
-import { Button } from "@tengen-agent/ui/button";
+import { ThemeSurface } from "@pi-square-lab/theme-ui/appearance/ThemeSurface";
+import { Button } from "@pi-square-lab/ui/button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { composePlanFeedback, type PlanSegment, splitPlanIntoSegments } from "../../services/plan-review";
 import { MarkdownContent } from "../blocks/TextBlock";

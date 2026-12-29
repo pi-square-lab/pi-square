@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import type { PluginPermission } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginPermission } from "@tengen-agent/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 
 const snapshot = { supported: true, sessionId: "runtime-1", phase: "idle", call: null, turn: null };

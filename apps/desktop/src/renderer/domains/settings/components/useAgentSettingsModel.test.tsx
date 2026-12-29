@@ -8,12 +8,12 @@ import { useAgentSettingsModel } from "./useAgentSettingsModel";
 initI18n();
 
 /** 假配置存储：set 合并进 saved，断言最终落盘的内容。 */
-function installTengen(config: Record<string, unknown>) {
+function installPiSquare(config: Record<string, unknown>) {
 	const saved: Record<string, unknown> = {};
 	const set = async (patch: Record<string, unknown>) => {
 		Object.assign(saved, patch);
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			session: {
@@ -29,7 +29,7 @@ function installTengen(config: Record<string, unknown>) {
 
 describe("在输入框中引用 MCP", () => {
 	it("缺省关闭，打开后写入顶层 inputMcpReferences 而不是 experimental", async () => {
-		const { saved } = installTengen({});
+		const { saved } = installPiSquare({});
 		const { result } = renderHook(() => useAgentSettingsModel());
 		await waitFor(() => expect(result.current.labels.inputMcpReferences).toBeTruthy());
 		expect(result.current.inputMcpReferencesEnabled).toBe(false);
@@ -41,7 +41,7 @@ describe("在输入框中引用 MCP", () => {
 	});
 
 	it("读出已保存的开启状态", async () => {
-		installTengen({ inputMcpReferences: true });
+		installPiSquare({ inputMcpReferences: true });
 		const { result } = renderHook(() => useAgentSettingsModel());
 		await waitFor(() => expect(result.current.inputMcpReferencesEnabled).toBe(true));
 	});

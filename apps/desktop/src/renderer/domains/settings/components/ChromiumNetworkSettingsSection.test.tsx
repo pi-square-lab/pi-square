@@ -26,7 +26,7 @@ const initial: ChromiumHttp3Settings = {
 
 function renderSection(getChromiumHttp3: () => Promise<ChromiumHttp3Settings>) {
 	const setChromiumHttp3 = vi.fn(async (enabled: boolean) => ({ ...initial, enabled, restartRequired: enabled }));
-	vi.stubGlobal("tengen", { settings: { getChromiumHttp3, setChromiumHttp3 } });
+	vi.stubGlobal("piSquare", { settings: { getChromiumHttp3, setChromiumHttp3 } });
 	render(<Subject />);
 	const toggle = screen.getByRole("switch", { name: "chromiumNetwork.http3Label" });
 	return { toggle, setChromiumHttp3, user: userEvent.setup() };

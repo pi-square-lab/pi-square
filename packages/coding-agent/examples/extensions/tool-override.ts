@@ -17,18 +17,18 @@
  * is used automatically (syntax highlighting, line numbers, truncation warnings).
  *
  * Usage:
- *   tengen -e ./tool-override.ts
+ *   piSquare -e ./tool-override.ts
  */
 
+import type { TextContent } from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 import { Type } from "@sinclair/typebox";
-import type { TextContent } from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
 import { appendFileSync, constants, readFileSync } from "fs";
 import { access, readFile } from "fs/promises";
 import { homedir } from "os";
 import { join, resolve } from "path";
 
-const LOG_FILE = join(homedir(), ".tengen", "agent", "read-access.log");
+const LOG_FILE = join(homedir(), ".pi-square", "agent", "read-access.log");
 
 // Paths that are blocked from reading
 const BLOCKED_PATTERNS = [

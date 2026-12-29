@@ -6,14 +6,7 @@
 
 ### [sdk/](sdk/)
 
-通过 `@tengen/coding-agent/sdk` 做嵌入式集成。覆盖模型、提示词、工具、扩展、会话目录等。
-
-运行：
-
-```bash
-cd packages/coding-agent
-pnpm exec tsx examples/sdk/01-minimal.ts
-```
+示例只导出函数，不在导入时运行。由受信宿主提供完整绑定后再调用，覆盖发送与重提、工具事件观察、目录查询和冷重开。不能直接运行脚本来取得默认模型、用户凭据或执行权限。
 
 详见 [sdk/README.md](sdk/README.md) 与 [docs/sdk.md](../docs/sdk.md)。
 

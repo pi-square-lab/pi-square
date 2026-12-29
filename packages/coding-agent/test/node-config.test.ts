@@ -1,6 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
 	ENV_AGENT_DIR,
 	ENV_PACKAGE_DIR,
@@ -37,8 +39,8 @@ describe("Coding Agent Node config compatibility facade", () => {
 	});
 
 	it("degrades to an unknown version when the manifest belongs to a host bundle", () => {
-		// Electron 打包后 walk-up 命中 app.asar/package.json（name: "tengen"）。
-		expect(resolveCodingAgentVersion({ name: "tengen", version: "0.5.42" })).toBe("0.0.0");
+		// Electron 打包后 walk-up 命中 app.asar/package.json（name: "pi-square"）。
+		expect(resolveCodingAgentVersion({ name: "pi-square", version: "0.5.42" })).toBe("0.0.0");
 		expect(resolveCodingAgentVersion(undefined)).toBe("0.0.0");
 		expect(resolveCodingAgentVersion({ name: PACKAGE_NAME })).toBe("0.0.0");
 	});
@@ -47,10 +49,23 @@ describe("Coding Agent Node config compatibility facade", () => {
 		expect(resolveCodingAgentVersion({ name: PACKAGE_NAME, version: "1.2.3" })).toBe("1.2.3");
 	});
 
-	it("honors the explicit Agent directory override", () => {
-		process.env[ENV_AGENT_DIR] = "C:/isolated/tengen-agent";
-
-		expect(getAgentDir()).toBe("C:/isolated/tengen-agent");
+	it("ignores untrusted Agent and upstream package overrides and rejects a linked Agent directory", () => {
+		const root = mkdtempSync(join(tmpdir(), "pi-square-node-config-"));
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+			rmSync(root, { recursive: true, force: true });
+		});
+		const home = join(root, "current");
+		const old = join(root, ".tengen");
+		mkdirSync(old);
+		vi.stubEnv("PI_SQUARE_HOME", home);
+		vi.stubEnv(ENV_AGENT_DIR, old);
+		vi.stubEnv(ENV_PACKAGE_DIR, undefined);
+		vi.stubEnv("PI_PACKAGE_DIR", old);
+		expect(getAgentDir()).toBe(join(home, "agent"));
+		expect(getPackageDir()).not.toBe(old);
+		symlinkSync(old, join(home, "agent"), "junction");
+		expect(() => getAgentDir()).toThrow(/directory/i);
 	});
 });
 

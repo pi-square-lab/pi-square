@@ -8,7 +8,7 @@ import type {
 	RuntimePreparedSessionBinding,
 	RuntimeSessionSeedInitializer,
 	RuntimeSessionSeedTarget,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 
 export type CodingAgentSessionTransition<TSession extends RuntimeActiveSession = RuntimeActiveSession> =
 	RuntimeActiveSessionTransition<TSession>;

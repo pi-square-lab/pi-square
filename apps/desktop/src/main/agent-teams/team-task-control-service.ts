@@ -12,9 +12,9 @@ import type {
 	TeamWaitTasksResult,
 	TeamWorkItem,
 	TeamWorkItemModelOverride,
-} from "@tengen/agent-team";
-import { canAutomaticallyRecoverTeamTask, matchesTeamExternalConditionChange } from "@tengen/agent-team";
-import type { ConversationDocument } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import { canAutomaticallyRecoverTeamTask, matchesTeamExternalConditionChange } from "@pi-square/agent-team";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 import { getAppLogger } from "../logger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import type { TeamMemberScheduler } from "./team-member-scheduler.js";

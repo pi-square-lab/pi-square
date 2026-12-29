@@ -1,5 +1,5 @@
-import type { ConversationDocument, ConversationDocumentStore } from "@tengen/runtime-core/conversation";
-import type { ConversationContinuationStore, ConversationRepository } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, ConversationDocumentStore } from "@pi-square/runtime-core/conversation";
+import type { ConversationContinuationStore, ConversationRepository } from "@pi-square/runtime-core/kernel";
 import type { ConversationOwnershipHolder } from "./errors.js";
 
 /** Platform-neutral ownership lease held for a conversation lifetime. */
@@ -31,7 +31,7 @@ export type {
 	ConversationDocumentForkResult,
 	ConversationDocumentReader,
 	ConversationDocumentStore,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 export type {
 	AppendResult,
 	ContinueConversationInput,
@@ -43,4 +43,4 @@ export type {
 	CreateConversationInput,
 	StoredConversation,
 	StoredSessionEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";

@@ -1,8 +1,8 @@
 /**
- * @tengen-agent/plugin-sdk public surface.
+ * @pi-square-lab/plugin-sdk public surface.
  *
  * Implementation is split by domain under `src/*.ts`; this barrel re-exports
- * the stable package API. Prefer importing from `@tengen-agent/plugin-sdk` rather
+ * the stable package API. Prefer importing from `@pi-square-lab/plugin-sdk` rather
  * than deep paths.
  */
 

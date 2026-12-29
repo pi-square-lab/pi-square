@@ -1,5 +1,5 @@
-import { useActivityTab, useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button, Spin } from "@tengen-agent/ui";
+import { useActivityTab, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button, Spin } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useState, type JSX } from "react";
 import { getPluginContext } from "../runtime";
 import "./style.css";

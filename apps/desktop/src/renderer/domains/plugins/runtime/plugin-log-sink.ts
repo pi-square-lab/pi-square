@@ -1,4 +1,4 @@
-import { __setPluginLogSink, type PluginLogEntry } from "@tengen-agent/plugin-sdk";
+import { __setPluginLogSink, type PluginLogEntry } from "@pi-square-lab/plugin-sdk";
 import { redactSensitiveText } from "../../../../shared/text-redaction.js";
 
 const MAX_MESSAGE_LENGTH = 4_096;

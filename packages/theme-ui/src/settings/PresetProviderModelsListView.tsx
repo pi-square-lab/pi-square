@@ -1,8 +1,8 @@
-import { Button, Input, cn } from "@tengen-agent/ui";
+import { Button, Input, cn } from "@pi-square-lab/ui";
 import { type DragEvent, type JSX, useState } from "react";
 import { MotionSelect, type MotionSelectProps } from "./MotionSelect";
 
-const PRESET_MODEL_DRAG_MIME = "application/x-tengen-preset-model-reorder";
+const PRESET_MODEL_DRAG_MIME = "application/x-pi-square-preset-model-reorder";
 
 /** 单个模型的连通性测试结果。 */
 export interface PresetProviderModelTestView {

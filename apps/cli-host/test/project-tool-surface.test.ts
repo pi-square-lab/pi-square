@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type Context, Type } from "@tengen/ai";
+import { type Context, Type } from "@pi-square/ai";
 import { expect, it } from "vitest";
 import {
 	type ProjectToolCatalog,

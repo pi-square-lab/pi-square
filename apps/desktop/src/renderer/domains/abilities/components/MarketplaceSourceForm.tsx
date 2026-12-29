@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 

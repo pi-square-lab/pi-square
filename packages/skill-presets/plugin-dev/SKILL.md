@@ -1,15 +1,15 @@
 ---
 name: plugin-dev
-description: 创建、修改或调试 Tengen 桌面插件。用户说「做个插件 / 写个 Tengen 插件 / 改一下我的插件 / plugin.json / 插件装上没效果、调试插件」，或要在空目录里从零起一个插件工程时使用。不用于安装别人已发布的插件（那是 install-ability）或创作 Skill（那是 create-skill）。
+description: 创建、修改或调试 pi-square 桌面插件。用户说「做个插件 / 写个 pi-square 插件 / 改一下我的插件 / plugin.json / 插件装上没效果、调试插件」，或要在空目录里从零起一个插件工程时使用。不用于安装别人已发布的插件（那是 install-ability）或创作 Skill（那是 create-skill）。
 metadata:
   version: 1.0.0
-  author: Tengen
+  author: pi-square
   category: 开发
 ---
 
-# 制作 Tengen 插件
+# 制作 pi-square 插件
 
-插件手册随插件工程自己的 `@tengen-agent/plugin-sdk` 发布，与工程实际编译的 SDK 版本一致。本 skill 不复述手册，只负责把你带到手册面前，并把插件装进本机。**没读过手册就写 SDK API，一律禁止**：凭记忆写出的调用很容易装上却不能用。
+插件手册随插件工程自己的 `@pi-square-lab/plugin-sdk` 发布，与工程实际编译的 SDK 版本一致。本 skill 不复述手册，只负责把你带到手册面前，并把插件装进本机。**没读过手册就写 SDK API，一律禁止**：凭记忆写出的调用很容易装上却不能用。
 
 ## 1. 工程里已有 AGENTS.md
 
@@ -30,7 +30,7 @@ metadata:
 然后：
 
 ```bash
-npx -y @tengen-agent/plugin-cli@latest init --id <id> --name "<name>" <dir>
+npx -y @pi-square-lab/plugin-cli@latest init --id <id> --name "<name>" <dir>
 cd <dir> && npm install
 ```
 
@@ -41,10 +41,10 @@ cd <dir> && npm install
 在工程目录里：
 
 ```bash
-npx -y @tengen-agent/plugin-cli@latest docs --check-latest
+npx -y @pi-square-lab/plugin-cli@latest docs --check-latest
 ```
 
-用 `@latest` 是为了即使工程钉了旧 CLI，也跑最新逻辑。输出会给出 `manualDir`（手册目录）。若报告手册落后（`Manual is behind`），照它打印的命令升级 `@tengen-agent/plugin-sdk`，再重跑一遍 `docs`。不要硬编码 `node_modules` 路径。
+用 `@latest` 是为了即使工程钉了旧 CLI，也跑最新逻辑。输出会给出 `manualDir`（手册目录）。若报告手册落后（`Manual is behind`），照它打印的命令升级 `@pi-square-lab/plugin-sdk`，再重跑一遍 `docs`。不要硬编码 `node_modules` 路径。
 
 先读 `{manualDir}/README.md`，再只读所选扩展点对应的章节，不要通读：
 
@@ -65,22 +65,22 @@ npx -y @tengen-agent/plugin-cli@latest docs --check-latest
 
 ## 4. 宿主兼容
 
-手册会用 `Plugin API ^x.y.z` 标出较新的接口，而用户的 Tengen 可能比手册旧。`npx tengen-plugin-cli docs` 会打印正在运行的 Tengen 支持的 Plugin API 版本：手册标注高于它的接口不要用，除非用户同意先升级 Tengen。
+手册会用 `Plugin API ^x.y.z` 标出较新的接口，而用户的 pi-square 可能比手册旧。`npx pi-square-plugin-cli docs` 会打印正在运行的 pi-square 支持的 Plugin API 版本：手册标注高于它的接口不要用，除非用户同意先升级 pi-square。
 
-`docs` 若说读不到宿主版本（Tengen 没开，或比这个检查更旧），就退回老办法：用到某个接口时把 `plugin.json` 的 `pluginApiVersion` 提到它的下限；安装若报宿主不兼容，说明 Tengen 太旧，告诉用户升级，不要绕开。
+`docs` 若说读不到宿主版本（pi-square 没开，或比这个检查更旧），就退回老办法：用到某个接口时把 `plugin.json` 的 `pluginApiVersion` 提到它的下限；安装若报宿主不兼容，说明 pi-square 太旧，告诉用户升级，不要绕开。
 
 ## 5. 安装与迭代
 
 ```bash
-npm run install:tengen      # 构建、打包、tengen-plugin-cli add .
-npx tengen-plugin-cli watch # 热更新；--stop 结束
+npm run install:pi-square      # 构建、打包、pi-square-plugin-cli add .
+npx pi-square-plugin-cli watch # 热更新；--stop 结束
 ```
 
-- `install:tengen` 会让宿主弹一次确认，列出权限，这是预期行为，让用户确认即可。
-- 改了权限或命令后，重跑 `install:tengen`，让用户批准新增权限；只改代码靠 `watch` 热更新即可。
-- 覆盖升级会挂成待应用版本，用 `npx tengen-plugin-cli reload <id>` 应用；卸载用 `npx tengen-plugin-cli uninstall`。
-- 退出码 `3` 是连不上宿主：让用户确认 Tengen 桌面端在运行，不要反复重试。
-- 严禁手改 `~/.tengen/plugins/` 下的任何文件，它由宿主维护。
+- `install:pi-square` 会让宿主弹一次确认，列出权限，这是预期行为，让用户确认即可。
+- 改了权限或命令后，重跑 `install:pi-square`，让用户批准新增权限；只改代码靠 `watch` 热更新即可。
+- 覆盖升级会挂成待应用版本，用 `npx pi-square-plugin-cli reload <id>` 应用；卸载用 `npx pi-square-plugin-cli uninstall`。
+- 退出码 `3` 是连不上宿主：让用户确认 pi-square 桌面端在运行，不要反复重试。
+- 严禁手改 `~/.pi-square/plugins/` 下的任何文件，它由宿主维护。
 
 ## 6. 交付前自检
 

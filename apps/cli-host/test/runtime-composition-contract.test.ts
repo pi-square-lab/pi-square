@@ -1,24 +1,24 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentKnowledgeRuntime, CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentKnowledgeRuntime, CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
 import {
 	CODING_AGENT_SESSION_AGENT_MODE_SET,
 	CODING_AGENT_SESSION_PROFILE_STATE_READ,
 	CODING_AGENT_SUBAGENTS_READ,
 	CODING_AGENT_TODO_READ,
-} from "@tengen/coding-agent/session-extensions";
+} from "@pi-square/coding-agent/session-extensions";
 import {
 	createMcpServerRuntimeToolSource,
 	type McpClientHandle,
 	type McpRuntimeToolSource,
 	type McpTool,
-} from "@tengen/runtime-mcp";
-import { resolveNodeCommandToolName, resolveNodeShell } from "@tengen/runtime-node/coding";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+} from "@pi-square/runtime-mcp";
+import { resolveNodeCommandToolName, resolveNodeShell } from "@pi-square/runtime-node/coding";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCliPromptRuntimeSources } from "../src/coding-agent-resource-runtime.js";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
@@ -27,12 +27,6 @@ const GOAL_CONTROL_TOOLS = ["get_goal", "create_goal", "update_goal"];
 describe("Runtime composition contract", () => {
 	const temporaryDirectories: string[] = [];
 	const compositions: CodingAgentRuntimeComposition[] = [];
-	beforeEach(async () => {
-		const directory = await createTemporaryDirectory("runtime-test-home-");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
-		vi.stubEnv("USERPROFILE", directory);
-	});
 
 	afterEach(async () => {
 		for (const composition of compositions.splice(0).reverse()) {
@@ -41,7 +35,6 @@ describe("Runtime composition contract", () => {
 		for (const directory of temporaryDirectories.splice(0).reverse()) {
 			await rm(directory, { recursive: true, force: true });
 		}
-		vi.unstubAllEnvs();
 	});
 
 	it("runs prompt, real read tool, persistence, resume and continue through the parallel backend", async () => {
@@ -328,7 +321,6 @@ describe("Runtime composition contract", () => {
 
 	it("creates a real Resource and Settings prompt runtime for each Runtime session", async () => {
 		const conversations = await createTemporaryDirectory("runtime-real-prompt-");
-		const agentDir = await createTemporaryDirectory("runtime-agent-dir-");
 		const firstWorkspace = await createTemporaryDirectory("runtime-first-workspace-");
 		const secondWorkspace = await createTemporaryDirectory("runtime-second-workspace-");
 		await writeFile(join(firstWorkspace, "AGENTS.md"), "First session repository instruction", "utf8");
@@ -339,7 +331,6 @@ describe("Runtime composition contract", () => {
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
 			initialThinkingLevel: "off",
-			agentDir,
 			createPromptRuntimeSources: createCliPromptRuntimeSources,
 			activation: { mode: "explicit", toolNames: [] },
 			streamFn: (_model, context) => {

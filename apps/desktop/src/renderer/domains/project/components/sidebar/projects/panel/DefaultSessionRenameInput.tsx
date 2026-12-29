@@ -1,5 +1,5 @@
 import type { SessionInfo } from "@shared/store/atoms";
-import { SessionRenameInputView } from "@tengen-agent/theme-ui/project";
+import { SessionRenameInputView } from "@pi-square-lab/theme-ui/project";
 import { useDefaultSessionRenameModel } from "../../../../hooks/useInlineSessionRenameModel";
 
 interface DefaultSessionRenameInputProps {

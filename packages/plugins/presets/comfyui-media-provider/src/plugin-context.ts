@@ -1,4 +1,4 @@
-import type { PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 
 /**
  * activate() 拿到的 ctx 存这里：工作区配置页是零 props 组件，拿不到 ctx，

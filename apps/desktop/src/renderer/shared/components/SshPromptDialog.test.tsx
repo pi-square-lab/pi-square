@@ -16,7 +16,7 @@ it("does not overwrite a typed passphrase when a second request arrives; sends o
 	let requestListener: ((event: SshPromptRequestEvent) => void) | undefined;
 	let cancelListener: ((id: string) => void) | undefined;
 	const replies: SshPromptResponse[] = [];
-	vi.stubGlobal("tengen", { ssh: {
+	vi.stubGlobal("piSquare", { ssh: {
 		onPromptRequest: (listener: typeof requestListener) => { requestListener = listener; return () => undefined; },
 		onPromptCancelled: (listener: typeof cancelListener) => { cancelListener = listener; return () => undefined; },
 		respondToPrompt: (response: SshPromptResponse) => replies.push(response),

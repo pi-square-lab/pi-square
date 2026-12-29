@@ -21,11 +21,11 @@ import {
 	recordAppMonitorUserActivity,
 } from "../app-monitor/app-monitor-service.js";
 
-const USER_ACTIVITY_CHANNEL = "tengen:app-monitor:user-activity";
-const RECORD_EVENT_CHANNEL = "tengen:app-monitor:record-event";
-const GET_ACHIEVEMENT_USAGE_CHANNEL = "tengen:app-monitor:get-achievement-usage";
-const GET_PROMPT_REF_USAGE_CHANNEL = "tengen:app-monitor:get-prompt-ref-usage";
-const GET_USAGE_REPORT_CHANNEL = "tengen:app-monitor:get-usage-report";
+const USER_ACTIVITY_CHANNEL = "pi-square:app-monitor:user-activity";
+const RECORD_EVENT_CHANNEL = "pi-square:app-monitor:record-event";
+const GET_ACHIEVEMENT_USAGE_CHANNEL = "pi-square:app-monitor:get-achievement-usage";
+const GET_PROMPT_REF_USAGE_CHANNEL = "pi-square:app-monitor:get-prompt-ref-usage";
+const GET_USAGE_REPORT_CHANNEL = "pi-square:app-monitor:get-usage-report";
 
 const INPUT_ATTACHMENT_SOURCES = new Set<AppMonitorInputAttachmentSource>([
 	"at-panel",

@@ -1,5 +1,5 @@
+import type { ToolCallDiffStatsProps } from "@pi-square-lab/theme-ui/chat/ToolCallBlockView";
 import type { ToolCallBlock, ToolCallDiffStats } from "@shared/store/atoms";
-import type { ToolCallDiffStatsProps } from "@tengen-agent/theme-ui/chat/ToolCallBlockView";
 import { diffLines } from "diff";
 import type { TFunction } from "i18next";
 import { parseDiff } from "./parse-diff";

@@ -22,7 +22,7 @@ afterEach(() => {
 it("loads the requested page, accepts input, then prefetches another route after paint and idle", async () => {
 	vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
 	const reportPaint = vi.fn();
-	vi.stubGlobal("tengen", { appLifecycle: { reportRendererContentPainted: reportPaint } });
+	vi.stubGlobal("piSquare", { appLifecycle: { reportRendererContentPainted: reportPaint } });
 	const frames: FrameRequestCallback[] = [];
 	const idle: IdleRequestCallback[] = [];
 	vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => frames.push(callback));

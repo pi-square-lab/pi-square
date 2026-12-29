@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { formatSshProjectUri, isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport/project-uri";
+import { formatSshProjectUri, isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import { RemoteOperationError } from "./remote-error-mapping.js";
 
 /**
@@ -172,8 +172,18 @@ const HOME_SECRETS = [
 	"Library/Cookies",
 ];
 
-/** Under `~/.tengen` only these hold things the phone should see: session workspaces, uploads, knowledge. */
-const TENGEN_READABLE = new Set(["conversation", "workspace", "im-gateway", "knowledges", "remote-uploads"]);
+/** Under `~/.pi-square` only these hold things the phone should see: session workspaces, uploads, knowledge. */
+const PI_SQUARE_READABLE = new Set(["conversation", "workspace", "knowledges", "remote-uploads"]);
+
+function isPrivateSegment(part: string): boolean {
+	const name = part.toLowerCase().replace(/[. ]+$/, "");
+	return (
+		SECRET_DIRECTORIES.has(name) ||
+		/^\.?tengen2?(?:data)?(?:[._-]|$)/.test(name) ||
+		/^\.pi-square-(?:root|owner\.json)$/.test(name) ||
+		/^[a-f0-9]{64}\.pi$/.test(name)
+	);
+}
 
 function segments(value: string): string[] {
 	return value.split(/[\\/]+/).filter(Boolean);
@@ -188,14 +198,24 @@ export function isBlockedForPhone(target: string, context: Pick<RemotePathContex
 	if (isSshProjectUri(target)) {
 		const location = parseProjectLocation(target);
 		const parts = location.kind === "ssh" ? segments(location.remotePath) : segments(target);
-		return parts.some((part) => SECRET_DIRECTORIES.has(part));
+		return parts.some((part) => isPrivateSegment(part) || /^\.pi-square(?:[._-]|$)/i.test(part));
 	}
 	const { home, path } = context;
-	if (segments(target).some((part) => SECRET_DIRECTORIES.has(part))) return true;
-	if (!isWithin(path, home, target)) return false;
+	const parts = segments(target);
+	if (parts.some(isPrivateSegment)) return true;
+	const product = parts.findIndex((part) => /^\.pi-square(?:[._-]|$)/i.test(part));
+	if (!isWithin(path, home, target)) return product !== -1;
 	const rel = segments(path.relative(home, target));
+	if (
+		product !== -1 &&
+		(rel[0] !== ".pi-square" || rel.slice(1).some((part) => /^\.pi-square(?:[._-]|$)/i.test(part)))
+	)
+		return true;
 	const relText = rel.join("/");
 	if (HOME_SECRETS.some((secret) => relText === secret || relText.startsWith(`${secret}/`))) return true;
-	if (rel[0] === ".tengen") return rel.length < 2 || !TENGEN_READABLE.has(rel[1] ?? "");
+	if (rel[0] === ".pi-square") {
+		if (rel[1] === "im-gateway") return rel[2] !== "conversation";
+		return rel.length < 2 || !PI_SQUARE_READABLE.has(rel[1] ?? "");
+	}
 	return false;
 }

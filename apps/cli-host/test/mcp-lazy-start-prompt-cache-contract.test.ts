@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
 import {
 	createMcpServerRuntimeToolSource,
 	type McpClientHandle,
@@ -15,8 +15,8 @@ import {
 	McpServerSupervisor,
 	type McpTool,
 	type RuntimeMcpClientFactory,
-} from "@tengen/runtime-mcp";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+} from "@pi-square/runtime-mcp";
+import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 /**
@@ -29,20 +29,12 @@ describe("MCP lazy start keeps the model request prefix stable", () => {
 	const compositions: CodingAgentRuntimeComposition[] = [];
 	const supervisors: McpServerSupervisor[] = [];
 
-	beforeEach(async () => {
-		const directory = await createTemporaryDirectory("lazy-mcp-home-");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
-		vi.stubEnv("USERPROFILE", directory);
-	});
-
 	afterEach(async () => {
 		for (const composition of compositions.splice(0).reverse()) await composition.dispose();
 		for (const supervisor of supervisors.splice(0)) await supervisor.shutdown();
 		for (const directory of temporaryDirectories.splice(0).reverse()) {
 			await rm(directory, { recursive: true, force: true });
 		}
-		vi.unstubAllEnvs();
 	});
 
 	it("sends the same system prompt and tools before and after a model tool call starts the server", async () => {

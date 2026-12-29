@@ -2,16 +2,13 @@ import type {
 	CodingAgentBootstrap,
 	CodingAgentExtensionCompatibilityAssessment,
 	PrintModeOptions,
-} from "@tengen/coding-agent/bootstrap";
-import type {
-	CodingAgentRuntimeComposition,
-	CodingAgentRuntimeCompositionOptions,
-} from "@tengen/coding-agent/composition";
-import type { CodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
-import type { CodingAgentHistoricalSessionMigrationIncompatible } from "@tengen/coding-agent/historical-sessions";
-import type { RpcSessionCapabilities } from "@tengen/coding-agent/rpc";
-import type { RuntimeHostSession, RuntimeObservationHubView, RuntimeSessionCatalog } from "@tengen/runtime-core";
-import type { FileConversationOwnershipManagerOptions } from "@tengen/runtime-node/conversation";
+} from "@pi-square/coding-agent/bootstrap";
+import type { CodingAgentRuntimeCompositionOptions } from "@pi-square/coding-agent/composition";
+import type { CodingAgentHtmlExportRuntime } from "@pi-square/coding-agent/export-html";
+import type { CodingAgentHistoricalSessionMigrationIncompatible } from "@pi-square/coding-agent/historical-sessions";
+import type { RpcSessionCapabilities } from "@pi-square/coding-agent/rpc";
+import type { RuntimeHostSession, RuntimeObservationHubView, RuntimeSessionCatalog } from "@pi-square/runtime-core";
+import type { FileConversationOwnershipManagerOptions } from "@pi-square/runtime-node/conversation";
 import type { CreateCliCodingAgentBootstrapOptions } from "../../coding-agent-bootstrap.js";
 import type { CliDurableRuntime } from "../../durable/cli-runtime.js";
 import type { CliPrintSessionAdapter } from "../../print-session-adapter.js";
@@ -30,9 +27,7 @@ export interface RpcRuntimeHostSessionIncompatible {
 	readonly sessionCompatibility: CodingAgentHistoricalSessionMigrationIncompatible;
 }
 
-type RuntimeOwner =
-	| { readonly worker: false; readonly runtime: CodingAgentRuntimeComposition }
-	| { readonly worker: true; readonly runtime?: never };
+type RuntimeOwner = { readonly worker: true };
 
 export type RpcRuntimeHostReady = {
 	readonly kind: "rpc";
@@ -64,11 +59,13 @@ export type PrintRuntimeHostPreparation =
 export interface PrepareRuntimeHostOptions {
 	readonly bootstrap: CodingAgentBootstrap;
 	readonly conversationDir: string;
-	readonly sessionCatalog: RuntimeSessionCatalog;
+	/** 受信宿主指定随包进程入口；不接受 argv 或环境覆盖。 */
+	readonly durableEntries?: string;
+	readonly sessionCatalog?: RuntimeSessionCatalog;
 	/** 仅由嵌入宿主持有，不从 argv、设置或 RPC 帧构造。 */
 	readonly durable?: {
 		readonly runtime: CliDurableRuntime;
-		readonly newSessions?: "kernel" | "durable";
+		readonly newSessions?: "durable";
 		readonly workerOnly?: true;
 	};
 	readonly htmlExporter?: CodingAgentHtmlExportRuntime;

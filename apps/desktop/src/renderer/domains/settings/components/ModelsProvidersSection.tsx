@@ -1,6 +1,6 @@
-import { supportsFineGrainedToolStreaming, supportsModelTransportPreference } from "@tengen/ai/protocol";
-import { ModelsProvidersSectionView } from "@tengen-agent/theme-ui/settings";
-import { cn } from "@tengen-agent/ui";
+import { supportsFineGrainedToolStreaming, supportsModelTransportPreference } from "@pi-square/ai/protocol";
+import { ModelsProvidersSectionView } from "@pi-square-lab/theme-ui/settings";
+import { cn } from "@pi-square-lab/ui";
 import { type DragEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
@@ -13,7 +13,7 @@ import { PresetProviderRow } from "./PresetProviderRow";
 import type { ModelsSettingsModel } from "./useModelsSettingsModel";
 import type { PresetProviderRow as PresetProviderRowModel, PresetProvidersSectionModel } from "./usePresetProvidersSectionModel";
 
-const PROVIDER_DRAG_MIME = "application/x-tengen-provider-reorder";
+const PROVIDER_DRAG_MIME = "application/x-pi-square-provider-reorder";
 
 type ConfiguredEntry =
 	| { kind: "preset"; id: string; row: PresetProviderRowModel }

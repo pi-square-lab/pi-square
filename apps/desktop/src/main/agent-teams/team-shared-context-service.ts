@@ -14,11 +14,11 @@ import {
 	type TeamSessionDocument,
 	type TeamSharedContextCheckpoint,
 	type TeamSharedHistoryQuery,
-} from "@tengen/agent-team";
-import type { RuntimeHost } from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import { runtimeObservationFailure } from "@tengen/runtime-core/observation";
+} from "@pi-square/agent-team";
+import type { RuntimeHost } from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import { runtimeObservationFailure } from "@pi-square/runtime-core/observation";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { TeamOperationQueue } from "./team-operation-queue.js";
 import type { TeamSessionStateRepository } from "./team-session-state-repository.js";

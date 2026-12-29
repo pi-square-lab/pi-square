@@ -13,7 +13,7 @@ import (
 	"strings"
 	"syscall"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // Entry describes one filesystem object. Kind never follows symlinks unless the
@@ -60,13 +60,6 @@ func mapFsError(err error) *protocol.Error {
 	}
 }
 
-func requireAbsolute(path string) *protocol.Error {
-	if !filepath.IsAbs(path) {
-		return protocol.Errorf(protocol.CodeInvalid, "path must be absolute: "+path)
-	}
-	return nil
-}
-
 type statParams struct {
 	Path           string `json:"path"`
 	FollowSymlinks bool   `json:"followSymlinks"`
@@ -111,6 +104,9 @@ func fsReadDir(p pathParams) (any, *protocol.Error) {
 	}
 	entries := make([]Entry, 0, len(items))
 	for _, item := range items {
+		if foreignRoot.MatchString(item.Name()) {
+			continue
+		}
 		info, err := item.Info()
 		if err != nil {
 			continue // Raced with a delete; the entry is simply gone.
@@ -249,7 +245,7 @@ func stageFileWrite(p writeFileParams, data []byte) (*stagedFileWrite, *protocol
 		}
 	}
 	// Same directory, so the rename stays on one filesystem and is atomic.
-	temp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".tengen-tmp-*")
+	temp, err := os.CreateTemp(filepath.Dir(target), "."+filepath.Base(target)+".pi-square-tmp-*")
 	if err != nil {
 		return nil, mapFsError(err)
 	}
@@ -315,6 +311,14 @@ func (w *stagedFileWrite) checkRevision() *protocol.Error {
 }
 
 func (w *stagedFileWrite) publish() *protocol.Error {
+	// 不沿已改指旧目录的父路径清理临时文件。
+	if e := requireAbsolute(filepath.Dir(w.tempPath)); e != nil {
+		return e
+	}
+	if checkPath(w.target, true) != nil || checkPath(w.path, true) != nil {
+		_ = os.Remove(w.tempPath)
+		return writeTargetError(nil)
+	}
 	if w.expectedRevision != "" {
 		if e := w.checkRevision(); e != nil {
 			_ = os.Remove(w.tempPath)
@@ -350,6 +354,9 @@ func fsRename(p renameParams) (any, *protocol.Error) {
 	if e := requireAbsolute(p.To); e != nil {
 		return nil, e
 	}
+	if e := checkRemovableTree(p.From); e != nil {
+		return nil, e
+	}
 	if err := os.Rename(p.From, p.To); err != nil {
 		return nil, mapFsError(err)
 	}
@@ -362,6 +369,9 @@ func fsRemove(p pathParams) (any, *protocol.Error) {
 	}
 	if filepath.Clean(p.Path) == string(filepath.Separator) {
 		return nil, protocol.Errorf(protocol.CodeInvalid, "refusing to remove the root directory")
+	}
+	if e := checkRemovableTree(p.Path); e != nil {
+		return nil, e
 	}
 	if err := os.RemoveAll(p.Path); err != nil {
 		return nil, mapFsError(err)
@@ -466,7 +476,7 @@ func fsListRecursive(p listRecursiveParams) (any, *protocol.Error) {
 			return nil
 		}
 		name := entry.Name()
-		hidden := !p.IncludeHiddenEntries && strings.HasPrefix(name, ".")
+		hidden := foreignRoot.MatchString(name) || (!p.IncludeHiddenEntries && strings.HasPrefix(name, "."))
 		if entry.IsDir() {
 			if _, skip := ignored[name]; skip || hidden {
 				return filepath.SkipDir

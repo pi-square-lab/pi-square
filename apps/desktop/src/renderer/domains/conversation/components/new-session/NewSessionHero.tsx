@@ -1,11 +1,11 @@
 import { motion } from "motion/react";
 import { cn } from "@shared/lib/utils";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import type {
 	NewSessionHeroIdentity,
 	NewSessionHeroProps,
-} from "@tengen-agent/theme-ui";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat/AgentAvatarView";
+} from "@pi-square-lab/theme-ui";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat/AgentAvatarView";
 import { type CSSProperties, useRef } from "react";
 import { easeOut } from "./constants";
 import "./NewSessionHero.css";

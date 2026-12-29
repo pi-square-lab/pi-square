@@ -1,6 +1,6 @@
+import type { BatchQueueStatusViewProps, BatchQueueTaskItemView } from "@pi-square-lab/theme-ui/project";
 import type { BatchProject, BatchTask } from "@shared/store/atoms";
 import { batchQueuedTaskIdsAtom, confirmDialogAtom, openSessionFnRef } from "@shared/store/atoms";
-import type { BatchQueueStatusViewProps, BatchQueueTaskItemView } from "@tengen-agent/theme-ui/project";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useMemo, useState } from "react";
 import { useBatchTasks } from "../../batch-tasks/hooks/useBatchTasks";

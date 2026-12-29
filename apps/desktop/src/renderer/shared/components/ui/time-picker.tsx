@@ -1,2 +1,2 @@
-export type { TimePickerProps } from "@tengen-agent/theme-ui/shared";
-export { TimePicker } from "@tengen-agent/theme-ui/shared";
+export type { TimePickerProps } from "@pi-square-lab/theme-ui/shared";
+export { TimePicker } from "@pi-square-lab/theme-ui/shared";

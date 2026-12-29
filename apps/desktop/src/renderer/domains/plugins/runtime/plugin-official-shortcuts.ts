@@ -1,11 +1,11 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 import { CUSTOMIZABLE_SHORTCUT_ACTIONS } from "../../../../shared/shortcuts";
 
 export function createOfficialShortcutsApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["shortcuts"] {
-	const shortcuts = window.tengen.plugins.internalCapabilities.shortcuts;
+	const shortcuts = window.piSquare.plugins.internalCapabilities.shortcuts;
 	return {
 		listAvailableActions: () => {
 			assertOfficial();

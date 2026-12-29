@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import type { JSX, ReactNode } from "react";
 
 export interface ProjectsPanelEmptyStateLabels {

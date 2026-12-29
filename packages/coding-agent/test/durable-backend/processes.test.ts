@@ -3,15 +3,16 @@ import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
-import { createDurableProcesses, createMixedSessionDirectory } from "@tengen/runtime-node/durable";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
+import { createDurableProcesses, createDurableSessionDirectory } from "@pi-square/runtime-node/durable";
 import {
 	isDurableFamilyReserved,
 	listDurableSessions,
+	prepareDurableDirectory,
 	readDurableHistory,
 	verifyDurableFamilyBackup,
-} from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-pi-durable";
 import { expect, it, onTestFinished } from "vitest";
 import { processEntry, scopeFor } from "./process-entry.js";
 import { sampleProcesses } from "./process-sample.js";
@@ -220,7 +221,7 @@ it("控制端配置的目录与 Worker 存储不符时禁止在另一根创建�
 			getSessionId: () => "family",
 		}),
 	).rejects.toThrow();
-	expect(await isDurableFamilyReserved(join(f.cwd, "sessions"), "family")).toBe(false);
+	await expect(isDurableFamilyReserved(join(f.cwd, "sessions"), "family")).rejects.toMatchObject({ code: "ENOENT" });
 }, 30000);
 
 it("关闭失败不能提前交锁，重试成功后可在同一进程再次打开", async () => {
@@ -410,10 +411,10 @@ it.each(["worker", "host"] as const)(
 it("控制进程在派发到 Worker 后强退，同 ID 不能由回退实例重新创建", async () => {
 	const cwd = await mkdtemp(join(import.meta.dirname, ".process-"));
 	const directory = join(cwd, "sessions");
-	await mkdir(directory);
+	await prepareDurableDirectory(directory, true);
 	const child = fork(processEntry, [cwd], {
 		execArgv: [],
-		env: { SystemRoot: process.env.SystemRoot, TENGEN_DURABLE_ROLE: "reserving-control" },
+		env: { SystemRoot: process.env.SystemRoot, PI_SQUARE_DURABLE_ROLE: "reserving-control" },
 		silent: true,
 	});
 	const exit = once(child, "exit");
@@ -429,75 +430,78 @@ it("控制进程在派发到 Worker 后强退，同 ID 不能由回退实例重�
 			throw new Error("Duplicate creation");
 		},
 	};
-	const mixed = createMixedSessionDirectory({
+	const directoryHost = createDurableSessionDirectory({
 		directory,
 		cwd,
-		newSessions: "kernel",
+
 		listDurable: listDurableSessions,
 		isDurableFamilyReserved,
 		readDurable: (row) => readDurableHistory(directory, row.id, row.path),
 		durable: backend,
-		kernel: backend,
 	});
 	const input = { sessionId: "family", cwd, executionMode: "sandbox" as const, getSessionId: () => "family" };
 	expect((await once(child, "message", { signal: AbortSignal.timeout(10000) }))[0]).toBe("dispatched");
-	await expect(mixed.backend.createAssembly(input)).rejects.toMatchObject({ code: "EEXIST" });
+	await expect(directoryHost.backend.createAssembly(input)).rejects.toMatchObject({ code: "EEXIST" });
 	child.kill("SIGKILL");
 	await exit;
-	await expect(mixed.backend.createAssembly(input)).rejects.toMatchObject({ code: "EEXIST" });
+	await expect(directoryHost.backend.createAssembly(input)).rejects.toMatchObject({ code: "EEXIST" });
 	expect(calls).toEqual([]);
-	expect(await mixed.catalog.listSessions(cwd)).toEqual([]);
+	expect(await directoryHost.catalog.listSessions(cwd)).toEqual([]);
 }, 20000);
 
-it("回退新建默认值不改变历史归属；混合目录离线读取、整库还原验证均不调用模型", async () => {
+it("停止新建不改变历史归属；产品目录离线读取、整库还原验证均不调用模型", async () => {
 	const { cwd, group, read } = await fixture();
 	const directory = join(cwd, "sessions");
-	await mkdir(directory);
+	await prepareDurableDirectory(directory, true);
 	const repo = new FileConversationRepository({ rootDir: directory });
 	await repo.create({ sessionId: "native", createdAt: 1, cwd });
 	const native = repo.resolveConversationPath("native");
 	await repo.close();
 	const old = await readFile(native);
 	const selected: string[] = [];
-	function mixed(newSessions: "kernel" | "durable") {
-		return createMixedSessionDirectory({
+	function directoryHost(paused = false) {
+		return createDurableSessionDirectory({
 			directory,
 			cwd,
-			newSessions,
+			requireCreation(id) {
+				if (paused) {
+					selected.push(id);
+					throw new Error("creation paused");
+				}
+			},
 			durable: group.backend,
 			activeFamilies: group.activeFamilies,
-			kernel: {
-				async createAssembly(request) {
-					selected.push(request.sessionId!);
-					throw new Error("Kernel unavailable");
-				},
-			},
 			listDurable: listDurableSessions,
 			isDurableFamilyReserved,
 			readDurable: (row) => readDurableHistory(directory, row.id, row.path),
 		});
 	}
 	const input = { cwd, sessionId: "family", executionMode: "sandbox" as const };
-	const first = new RuntimeHost({ sessionBackend: mixed("durable").backend });
+	const first = new RuntimeHost({ sessionBackend: directoryHost().backend });
 	const path = await (async () => {
 		try {
 			const session = await first.createConversation(input);
 			await session.prompt({ messageId: "one", text: "first" });
-			const live = mixed("kernel");
+			const live = directoryHost(true);
 			expect(await live.readHistory(session.sessionPath!)).toEqual(session.readHistory());
 			expect(await live.resolveDurable(session.sessionPath!)).toMatchObject({ id: "family", familyId: "family" });
-			expect((await live.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family", "native"]);
+			expect((await live.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family"]);
 			return session.sessionPath!;
 		} finally {
 			await first.close();
 		}
 	})();
-	const previous = mixed("kernel");
-	expect((await previous.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family", "native"]);
+	const previous = directoryHost(true);
+	expect((await previous.catalog.listSessions(cwd)).map((row) => row.id).sort()).toEqual(["family"]);
 	expect(await previous.readHistory(path)).toHaveLength(2);
-	const checks = await Promise.all([native, path, native, path].map((file) => previous.access.resolve(file)));
-	expect(checks.map((c) => c?.resume)).toEqual([true, true, true, true]);
-	expect(await previous.readHistory(native)).toEqual([]);
+	const checks = await Promise.allSettled([native, path, native, path].map((file) => previous.access.resolve(file)));
+	expect(checks.map((c) => (c.status === "fulfilled" ? c.value?.resume : c.status))).toEqual([
+		"rejected",
+		true,
+		"rejected",
+		true,
+	]);
+	await expect(previous.readHistory(native)).rejects.toThrow("Unowned");
 	await verifyDurableFamilyBackup(directory, "family", path);
 	expect(await read("calls")).toBe("user\n");
 	await group.restart("worker");
@@ -513,7 +517,7 @@ it("回退新建默认值不改变历史归属；混合目录离线读取、整�
 	expect(selected).toEqual([]);
 	await expect(
 		previous.backend.createAssembly({ ...input, sessionId: "another", getSessionId: () => undefined }),
-	).rejects.toThrow("Kernel unavailable");
+	).rejects.toThrow("creation paused");
 	expect(selected).toEqual(["another"]);
 	expect(await readFile(native)).toEqual(old);
 	expect(await read("calls")).toBe("user\nuser\n");

@@ -3,9 +3,9 @@ import type { AppIconId } from "../../shared/app-icon.js";
 import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
-const GET_CHANNEL = "tengen:app-icon:get";
-const SET_CHANNEL = "tengen:app-icon:set";
-const CHANGED_CHANNEL = "tengen:app-icon:changed";
+const GET_CHANNEL = "pi-square:app-icon:get";
+const SET_CHANNEL = "pi-square:app-icon:set";
+const CHANGED_CHANNEL = "pi-square:app-icon:changed";
 
 export function createAppIconApi(ipc: IpcRenderer): Pick<DesktopApi, "appIcon"> {
 	return {

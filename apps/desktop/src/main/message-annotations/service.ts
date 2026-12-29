@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import type {
 	AnnotationAsk,
 	AnnotationChanged,

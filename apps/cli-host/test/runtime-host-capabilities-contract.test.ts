@@ -1,20 +1,23 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
 import {
 	type CodingAgentRuntimeComposition,
 	createCodingAgentRuntimeHostSessionConfig,
-} from "@tengen/coding-agent/composition";
-import { CODING_AGENT_ASK_USER_QUESTION_FUNCTION } from "@tengen/coding-agent/function-extensions";
-import type { CodingAgentPluginRuntimeSource, CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
+} from "@pi-square/coding-agent/composition";
+import { CODING_AGENT_ASK_USER_QUESTION_FUNCTION } from "@pi-square/coding-agent/function-extensions";
+import type {
+	CodingAgentPluginRuntimeSource,
+	CodingAgentRuntimeModelSource,
+} from "@pi-square/coding-agent/host-services";
 import type {
 	AgentPluginContinuationInvocation,
 	AgentPluginSystemPromptInvocation,
 	AgentPluginToolInvocation,
-} from "@tengen/coding-agent/plugin-runtime";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/coding-agent/plugin-runtime";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createCodingAgentRuntimeComposition,

@@ -1,5 +1,5 @@
 import type { BatchTask } from "@shared/store/atoms";
-import { BatchTaskGridView } from "@tengen-agent/theme-ui/batch-tasks";
+import { BatchTaskGridView } from "@pi-square-lab/theme-ui/batch-tasks";
 import { useMemo } from "react";
 import { useBatchTaskGridModel } from "../../hooks/useBatchTaskGridModel";
 import type { TaskCallbacks } from "./types";

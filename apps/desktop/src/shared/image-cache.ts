@@ -1,5 +1,5 @@
-export const PERSIST_IMAGE_FILES_CHANNEL = "tengen:dialog:persist-image-files";
-export const PERSIST_PASTED_TEXT_CHANNEL = "tengen:dialog:persist-pasted-text";
+export const PERSIST_IMAGE_FILES_CHANNEL = "pi-square:dialog:persist-image-files";
+export const PERSIST_PASTED_TEXT_CHANNEL = "pi-square:dialog:persist-pasted-text";
 
 export interface PersistImageInput {
 	/** Stable id used as the on-disk file name. */

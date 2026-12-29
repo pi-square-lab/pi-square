@@ -2,7 +2,7 @@ import { SETUP_WIZARD_STORAGE_KEY } from "../src/renderer/shared/setup-wizard/st
 import en from "../src/shared/i18n/locales/en/common.json" with { type: "json" };
 import zh from "../src/shared/i18n/locales/zh/common.json" with { type: "json" };
 
-const packaged = process.env.TENGEN_E2E_PACKAGED === "1";
+const packaged = process.env.PI_SQUARE_E2E_PACKAGED === "1";
 const UPDATE_TIMEOUT_MS = 60_000;
 
 async function focusMainRenderer(): Promise<void> {
@@ -31,7 +31,7 @@ async function waitForUpdaterPhase(
 	});
 }
 
-describe("Tengen Desktop packaged updater", () => {
+describe("pi-square Desktop packaged updater", () => {
 	(packaged ? it : it.skip)("checks the configured update feed through the settings UI", async () => {
 		await focusMainRenderer();
 		const currentVersion = await browser.electron.execute((electron) => electron.app.getVersion());

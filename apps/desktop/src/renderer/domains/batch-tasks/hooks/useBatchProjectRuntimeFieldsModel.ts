@@ -1,5 +1,5 @@
+import type { BatchProjectRuntimeFieldsLabels } from "@pi-square-lab/theme-ui/batch-tasks";
 import type { SessionExecutionMode } from "@shared/store/atoms";
-import type { BatchProjectRuntimeFieldsLabels } from "@tengen-agent/theme-ui/batch-tasks";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { normalizeConcurrency, normalizeTimeout } from "../utils/batchProjectFormData";

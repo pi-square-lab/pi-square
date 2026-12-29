@@ -1,5 +1,5 @@
-import { createAssistantMessage, type Message } from "@tengen/ai";
-import type { RemoteEventName, RemoteRequest } from "@tengen/remote-control";
+import { createAssistantMessage, type Message } from "@pi-square/ai";
+import type { RemoteEventName, RemoteRequest } from "@pi-square/remote-control";
 import type {
 	HistoryEntry,
 	PromptAttachmentRef,
@@ -7,7 +7,7 @@ import type {
 	SessionEvent,
 	SessionStateSnapshot,
 	SettingsPatch,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it, onTestFinished } from "vitest";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
 import type { DesktopConversationSession } from "../conversations/desktop-conversation-service.js";
@@ -22,11 +22,11 @@ interface Emitted {
 	readonly sessionId?: string;
 }
 
-const CONVERSATION_CWD = "/home/me/.tengen/conversation";
+const CONVERSATION_CWD = "/home/me/.pi-square/conversation";
 const PROJECT_CWD = "/home/me/project";
-const CONVERSATION_PATH = `${CONVERSATION_CWD}/.tengen/sessions/chat.jsonl`;
-const PROJECT_PATH = `${PROJECT_CWD}/.tengen/sessions/work.jsonl`;
-const MANAGED_PATH = `${PROJECT_CWD}/.tengen/sessions/work/conversation.sqlite`;
+const CONVERSATION_PATH = `${CONVERSATION_CWD}/.pi-square/sessions/${"a".repeat(64)}.pi/session.sqlite`;
+const PROJECT_PATH = `${PROJECT_CWD}/.pi-square/sessions/${"b".repeat(64)}.pi/session.sqlite`;
+const MANAGED_PATH = `${PROJECT_CWD}/.pi-square/sessions/${"c".repeat(64)}.pi/session.sqlite`;
 
 class FakeRuntime implements RemoteMirrorRuntime {
 	readonly handlers = new Map<string, Set<(event: SessionEvent) => void>>();
@@ -37,6 +37,21 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	readonly aborted: string[] = [];
 	readonly running = new Set<string>();
 	readonly settings: Array<{ sessionId: string; patch: SettingsPatch }> = [];
+	readonly lease = new AbortController();
+	readonly reads: string[] = [];
+	allowCreate = true;
+	activeManagedCwd?: (path: string) => string | undefined;
+	selectManagedDesktopSession() {
+		return this.allowCreate ? async () => ({ id: "rt-new" }) : undefined;
+	}
+	managedHistorySignal() {
+		return this.lease.signal;
+	}
+	async readDesktopHistory(path: string) {
+		this.reads.push(path);
+		for (const [id, current] of this.paths) if (current === path) return this.getFullHistory(id);
+		throw new Error("Unexpected history path");
+	}
 	model = { provider: "anthropic", id: "claude-fable-5-1", name: "Claude Fable 5.1" };
 	thinkingLevel = "off";
 
@@ -54,6 +69,8 @@ class FakeRuntime implements RemoteMirrorRuntime {
 		};
 	}
 	subscribe(sessionId: string, handler: (event: SessionEvent) => void): () => void {
+		// RuntimeHost 在返回取消函数前同步回放 created 及当前模型事件。
+		handler({ sessionId, type: "session.lifecycle", phase: "created" } as SessionEvent);
 		const set = this.handlers.get(sessionId) ?? new Set();
 		set.add(handler);
 		this.handlers.set(sessionId, set);
@@ -68,8 +85,8 @@ class FakeRuntime implements RemoteMirrorRuntime {
 	getFullHistory(sessionId: string): HistoryEntry[] {
 		return this.getMessages(sessionId).map((message) => ({ type: "message", message }) as HistoryEntry);
 	}
-	readSessionHistoryFromFile(): { history: HistoryEntry[] } {
-		return { history: [] };
+	readSessionHistoryFromFile(): never {
+		throw new Error("Unexpected legacy history read");
 	}
 	getRunningSessionPaths(): string[] {
 		return [...this.running];
@@ -160,20 +177,24 @@ function harness({
 		...(managed ? [[MANAGED_PATH, "work"] as const] : []),
 	]);
 	for (const [path, id] of sessionIds) runtime.paths.set(id, path);
+	const extraRows: DesktopSessionHistoryInfo[] = [];
+	const opened: string[] = [];
+	const created: string[] = [];
+	const claims = new Map<string, () => void>();
 	const names = new Map<string, string>();
 	const deleted = new Set<string>();
 	const pins = new Map<string, number>();
 	const pinListeners = new Set<() => void>();
 	const catalogListeners = new Set<() => void>();
 	const entries = (cwd: string): DesktopSessionHistoryInfo[] =>
-		listedEntries(cwd)
+		[...listedEntries(cwd), ...extraRows.filter((row) => row.cwd === cwd)]
 			.filter((entry) => !deleted.has(entry.path))
 			.map((entry) => (names.has(entry.path) ? { ...entry, name: names.get(entry.path) } : entry));
 	const listedEntries = (cwd: string): DesktopSessionHistoryInfo[] =>
 		cwd === CONVERSATION_CWD
 			? [
 					{
-						id: "chat",
+						id: "rt-chat",
 						path: CONVERSATION_PATH,
 						// Each conversation session runs in its own workspace under the root (ADR-0007).
 						cwd: `${CONVERSATION_CWD}/chat`,
@@ -187,7 +208,7 @@ function harness({
 			: cwd === PROJECT_CWD
 				? [
 						{
-							id: managed?.id ?? "work",
+							id: managed ? (managed.id ?? "work") : "rt-work",
 							path: managed ? MANAGED_PATH : PROJECT_PATH,
 							cwd: PROJECT_CWD,
 							firstMessage: "修复登录页 bug",
@@ -199,10 +220,20 @@ function harness({
 	const open = async (path: string): Promise<DesktopConversationSession> => ({
 		sessionId: sessionIds.get(path) ?? "rt-new",
 		sessionPath: path,
-		cwd: path.startsWith(PROJECT_CWD) ? PROJECT_CWD : CONVERSATION_CWD,
+		cwd:
+			path === CONVERSATION_PATH
+				? `${CONVERSATION_CWD}/chat`
+				: path.startsWith(PROJECT_CWD)
+					? PROJECT_CWD
+					: CONVERSATION_CWD,
 		listCwd: path.startsWith(PROJECT_CWD) ? PROJECT_CWD : CONVERSATION_CWD,
 		source: "interactive",
 	});
+	runtime.activeManagedCwd = (path) => {
+		if (!runtime.running.has(path) || runtime.lease.signal.aborted || deleted.has(path)) return;
+		if (path === MANAGED_PATH && (!managed?.readHistory || managed.activeProject === false)) return;
+		return [...entries(PROJECT_CWD), ...entries(CONVERSATION_CWD)].find((entry) => entry.path === path)?.cwd;
+	};
 	const skillScopes: Array<string | undefined> = [];
 	const fileCalls: Array<{ method: string; cwd: string; payload: unknown }> = [];
 	const mirror = new DesktopRemoteMirror({
@@ -212,13 +243,22 @@ function harness({
 				await beforeList?.(cwd);
 				return entries(cwd);
 			},
+			onTeamClaim: (path, listener) => {
+				claims.set(path, listener);
+				return () => claims.delete(path);
+			},
 			resolveSessionAccess: async (cwd, path, id) => {
-				await managed?.onAccess?.();
-				return managed && cwd === PROJECT_CWD && path === MANAGED_PATH && id === (managed.id ?? "work")
-					? { readHistory: managed.readHistory, resume: managed.resume === true, rename: false, delete: false }
-					: undefined;
+				if (managed && path === MANAGED_PATH) {
+					await managed.onAccess?.();
+					return cwd === PROJECT_CWD && id === (managed.id ?? "work")
+						? { readHistory: managed.readHistory, resume: managed.resume === true, rename: false, delete: false }
+						: undefined;
+				}
+				if (sessionIds.get(path) !== id || deleted.has(path)) return;
+				return { readHistory: true, resume: true, rename: true, delete: true };
 			},
 			openSession: async (path, mode, source) => {
+				opened.push(path);
 				const session = await open(path);
 				if (managed && path === MANAGED_PATH) {
 					expect([mode, source]).toEqual([undefined, "interactive"]);
@@ -226,10 +266,22 @@ function harness({
 				}
 				return session;
 			},
-			createSession: async (config) => {
+			createSession: async (config, kind, source) => {
+				const cwd = config?.cwd ?? CONVERSATION_CWD;
+				created.push(cwd);
 				await beforeCreate?.();
-				const path = `${config?.cwd ?? CONVERSATION_CWD}/.tengen/sessions/new.jsonl`;
+				expect([config?.scenario, kind, source]).toEqual(["project", "conversation", "interactive"]);
+				const path = `${cwd}/.pi-square/sessions/${"d".repeat(64)}.pi/session.sqlite`;
+				sessionIds.set(path, "rt-new");
 				runtime.paths.set("rt-new", path);
+				extraRows.push({
+					id: "rt-new",
+					path,
+					cwd,
+					firstMessage: "",
+					modifiedAt: 300,
+					access: { readHistory: true, resume: true, rename: false, delete: false },
+				});
 				return open(path);
 			},
 			promptInteractiveSession: async (sessionId, prompt) => {
@@ -301,11 +353,15 @@ function harness({
 		listRefreshMs: 5,
 	});
 	const request = (method: RemoteRequest["method"], payload?: unknown, sessionId?: string) =>
-		mirror.handleRequest({ type: "request", requestId: "r", method, payload, sessionId });
+		mirror.handleRequest({ type: "request", requestId: "r", method, payload, sessionId }, () => true, "paired-phone");
 	const changeCatalog = () => {
 		for (const listener of catalogListeners) listener();
 	};
 	return {
+		extraRows,
+		opened,
+		created,
+		claims,
 		runtime,
 		broker,
 		emitted,
@@ -427,6 +483,180 @@ async function managedHistory(live = false, length = 140) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 15));
 
 describe("DesktopRemoteMirror", () => {
+	it("旧根、JSONL 与未核实路径不能进入目录、运行订阅或被猜键重开", async () => {
+		const h = harness();
+		onTestFinished(() => h.mirror.stop());
+		const paths = [
+			"/home/me/.tengen/sessions/old.jsonl",
+			"/home/me/.TENGEN2/old.sqlite",
+			`${PROJECT_CWD}/history.JSONL`,
+			PROJECT_PATH.replace(".pi-square", ".tengen"),
+			PROJECT_PATH.replace(".pi-square", ".tengen2"),
+			PROJECT_PATH.replace(".pi-square", "unregistered"),
+		];
+		for (const [index, path] of paths.entries()) {
+			const id = `foreign-${index}`;
+			h.extraRows.push({
+				id,
+				path,
+				cwd: PROJECT_CWD,
+				firstMessage: "private",
+				modifiedAt: 500,
+				access: { readHistory: true, resume: true, rename: true, delete: true },
+			});
+			h.runtime.paths.set(id, path);
+			h.runtime.running.add(path);
+		}
+		await h.mirror.start();
+		expect(JSON.stringify(await h.request("session.list"))).not.toContain("private");
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+		for (const path of paths) {
+			for (const method of ["session.open", "session.history", "session.prompt", "file.list", "model.list"] as const)
+				await expect(h.request(method, { text: "no" }, keyForPath(path))).rejects.toMatchObject({
+					code: "not_found",
+				});
+		}
+		expect([h.opened, h.prompts, h.runtime.reads, h.fileCalls]).toEqual([[], [], [], []]);
+	});
+
+	it("撤销读取后立即清除摘要，拒绝旧键读写和自动接入", async () => {
+		const h = await managedPrompt();
+		h.managed.readHistory = false;
+		expect(JSON.stringify(await h.request("session.list"))).not.toContain(h.key);
+		h.runtime.setRunning(MANAGED_PATH, "work", true);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+		for (const method of [
+			"session.history",
+			"session.prompt",
+			"session.configure",
+			"file.read",
+			"session.pin",
+			"session.delete",
+			"session.rename",
+			"session.abort",
+		] as const)
+			await expect(
+				h.request(method, { text: "blocked", title: "blocked", thinkingLevel: "off" }, h.key),
+			).rejects.toMatchObject({ code: "not_found" });
+		expect([h.opened, h.runtime.reads, h.fileCalls, h.prompts]).toEqual([[], [], [], []]);
+	});
+
+	it("目录尚未刷新时失去读取权，不自动旁观已知路径的新轮次", async () => {
+		const h = await managedPrompt();
+		h.managed.readHistory = false;
+		h.runtime.messages.set("work", [{ role: "user", timestamp: 42, content: "private" }]);
+		h.runtime.setRunning(MANAGED_PATH, "work", true);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+		expect(h.emitted).toEqual([]);
+	});
+
+	it("不能借指定会话文件的新建请求回退到默认工作区", async () => {
+		const h = harness();
+		onTestFinished(() => h.mirror.stop());
+		await h.mirror.start();
+		for (const payload of [{ sessionPath: "/old/a.jsonl" }, { projectCwd: 42 }, { projectCwd: "" }]) {
+			await expect(h.request("session.create", payload)).rejects.toMatchObject({ code: "invalid_frame" });
+		}
+		expect(h.created).toEqual([]);
+	});
+
+	it.each([false, true])("手机链路失效时不认领创建回执（创建已开始：%s）", async (inFlight) => {
+		let online = inFlight;
+		const h = harness({
+			beforeCreate: async () => {
+				online = false;
+			},
+		});
+		onTestFinished(() => h.mirror.stop());
+		await h.mirror.start();
+		await expect(
+			h.mirror.handleRequest(
+				{ type: "request", requestId: "frame", method: "session.create", payload: { projectCwd: PROJECT_CWD } },
+				() => online,
+			),
+		).rejects.toMatchObject({ code: "unauthorized" });
+		expect(h.created).toEqual(inFlight ? [PROJECT_CWD] : []);
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+	});
+
+	it("手机查权期间断连不能再触发交互打开", async () => {
+		const h = await managedPrompt();
+		let online = true;
+		h.managed.onAccess = async () => {
+			online = false;
+		};
+		await expect(
+			h.mirror.handleRequest(
+				{
+					type: "request",
+					requestId: "frame",
+					method: "session.prompt",
+					sessionId: h.key,
+					payload: { text: "old" },
+				},
+				() => online,
+			),
+		).rejects.toMatchObject({ code: "unauthorized" });
+		expect([h.opened, h.prompts, h.emitted]).toEqual([[], [], []]);
+	});
+
+	it("目录查询中归档项目，不公布正在消失的目录项", async () => {
+		const managed: ManagedFixture = {
+			readHistory: true,
+			onAccess: async () => {
+				managed.activeProject = false;
+			},
+		};
+		const h = harness({ managed });
+		onTestFinished(() => h.mirror.stop());
+		await h.mirror.start();
+		expect(JSON.stringify(await h.request("session.list"))).not.toContain(keyForPath(MANAGED_PATH));
+		await expect(h.request("session.open", {}, keyForPath(MANAGED_PATH))).rejects.toMatchObject({
+			code: "not_found",
+		});
+	});
+
+	it("已授权项目按原目录创建，使用同一会话键重开、发问及读回", async () => {
+		const h = harness();
+		onTestFinished(() => h.mirror.stop());
+		await h.mirror.start();
+		const { session } = (await h.request("session.create", { projectCwd: PROJECT_CWD })) as {
+			session: { id: string; projectCwd: string };
+		};
+		expect(session.projectCwd).toBe(PROJECT_CWD);
+		const path = h.runtime.paths.get("rt-new")!;
+		expect(session.id).toBe(keyForPath(path));
+		await h.request("session.open", {}, session.id);
+		expect(h.opened).toEqual([]);
+		await h.request("session.prompt", { text: "new" }, session.id);
+		expect(h.prompts).toEqual([{ sessionId: "rt-new", text: "new" }]);
+		h.runtime.messages.set("rt-new", [{ role: "user", timestamp: 1, content: "new" }]);
+		expect(await h.request("session.history", {}, session.id)).toMatchObject({ entries: [{ text: "new" }] });
+	});
+
+	it("未授权的项目和对话子目录不能触发新建", async () => {
+		const h = harness();
+		h.runtime.allowCreate = false;
+		for (const projectCwd of [PROJECT_CWD, CONVERSATION_CWD, `${CONVERSATION_CWD}/.tengen`, "/home/me/.tengen2"])
+			await expect(h.request("session.create", { projectCwd })).rejects.toMatchObject({ code: "not_found" });
+		expect(h.created).toEqual([]);
+	});
+
+	it.each(["撤权", "Team 接管", "换路径"])("%s 时取消实时订阅，不转发缓存中的流式正文", async (change) => {
+		const h = await managedPrompt();
+		await h.send("hello");
+		h.emitted.length = 0;
+		h.runtime.emit("work", { channel: "assistant", type: "text_delta", delta: "private" } as never);
+		if (change === "撤权") h.runtime.lease.abort();
+		else if (change === "Team 接管") h.claims.get(MANAGED_PATH)?.();
+		else h.runtime.emit("work", { type: "session.path_changed", path: "/home/me/.tengen/other.jsonl" });
+		h.runtime.emit("work", { type: "session.lifecycle", phase: "agent_end" });
+		expect(h.mirror.diagnostics().liveSessionCount).toBe(0);
+		expect(h.emitted).toEqual([]);
+		await expect(h.request("session.history", {}, h.key)).rejects.toMatchObject({ code: "not_found" });
+	});
 	it("lists sessions across the conversation root and every project with opaque ids", async () => {
 		const { mirror, request, runtime } = harness();
 		await mirror.start();
@@ -795,16 +1025,19 @@ describe("DesktopRemoteMirror", () => {
 				message: i % 2 ? { role: "user", content: `question ${i}`, timestamp: i } : answer,
 			}),
 		);
-		let useTail = true;
+		let live = false;
+		let allowFullRead = false;
 		const limits: number[] = [];
 		Object.assign(runtime, {
 			async readDesktopHistoryTail(path: string, limit: number) {
-				if (!useTail || path !== CONVERSATION_PATH) throw new Error("Unexpected tail read");
+				if (path !== CONVERSATION_PATH) throw new Error("Unexpected tail read");
+				if (live) return runtime.getFullHistory("rt-chat");
 				limits.push(limit);
 				return history.slice(-limit);
 			},
 			async readDesktopHistory() {
-				if (useTail) throw new Error("Unexpected full read");
+				if (!allowFullRead) throw new Error("Unexpected full read");
+				if (live) return runtime.getFullHistory("rt-chat");
 				return history;
 			},
 		});
@@ -828,7 +1061,7 @@ describe("DesktopRemoteMirror", () => {
 			const capped = (await request("session.history", { limit: 500 }, key)) as { entries: unknown[] };
 			expect(capped.entries).toHaveLength(120);
 			expect(limits).toEqual([4, 2, 121]);
-			useTail = false;
+			allowFullRead = true;
 			expect(await request("session.history", { limit: 2, before: "entry-123" }, key)).toMatchObject({
 				entries: [{ id: "entry-121" }, { id: "entry-122" }],
 				hasMore: true,
@@ -848,11 +1081,13 @@ describe("DesktopRemoteMirror", () => {
 			});
 			runtime.running.clear();
 			await request("session.open", undefined, key);
+			live = true;
 			runtime.messages.set("rt-chat", [{ role: "user", content: "live", timestamp: 10 }]);
 			expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
 				entries: [{ text: "live" }],
 				hasMore: false,
 			});
+			live = false;
 			runtime.getFullHistory = () => {
 				throw new Error("Disposed handle");
 			};
@@ -1132,6 +1367,18 @@ describe("DesktopRemoteMirror", () => {
 			throw new Error("Unexpected interactive open");
 		};
 		await expect(h.send("read-only")).rejects.toMatchObject({ code: "not_found" });
+		for (const method of [
+			"model.list",
+			"session.configure",
+			"session.upload",
+			"session.rename",
+			"session.delete",
+		] as const) {
+			await expect(
+				h.request(method, { title: "changed", thinkingLevel: "low", kind: "file", data: "YQ==" }, h.key),
+			).rejects.toMatchObject({ code: "not_found" });
+		}
+		expect([h.opened, h.uploads, h.runtime.settings]).toEqual([[], [], []]);
 		h.runtime.setRunning(MANAGED_PATH, "work", false);
 		h.runtime.emit("work", { type: "session.lifecycle", phase: "agent_end", turnId: "desktop" });
 		await Promise.resolve();
@@ -1351,7 +1598,7 @@ describe("DesktopRemoteMirror", () => {
 
 	it("问题广播时断连，重连后不推送上一代等待提示，仍可按原问题回答", async () => {
 		let interrupted = false;
-		const { mirror, request, broker, emitted } = harness({
+		const { mirror, request, broker, emitted, runtime } = harness({
 			onEmit(name) {
 				if (name !== "session.input" || interrupted) return;
 				interrupted = true;
@@ -1362,6 +1609,7 @@ describe("DesktopRemoteMirror", () => {
 		await mirror.start();
 		await request("session.list");
 		broker.setInteractiveHandler(() => new Promise(() => undefined));
+		runtime.running.add(PROJECT_PATH);
 		const pending = broker.handle({
 			requestId: "q-live",
 			sessionId: "rt-work",
@@ -1625,7 +1873,8 @@ describe("DesktopRemoteMirror", () => {
 	});
 
 	it("只允许原会话回答其待处理问题，错误路径不消耗问题", async () => {
-		const { mirror, request, broker } = harness();
+		const { mirror, request, broker, runtime } = harness();
+		runtime.running.add(PROJECT_PATH);
 		await mirror.start();
 		await request("session.list");
 		broker.setInteractiveHandler(() => new Promise(() => undefined));
@@ -1649,11 +1898,12 @@ describe("DesktopRemoteMirror", () => {
 		}
 	});
 
-	it("原 JSONL 固定订阅不能把中止和失败改报成功，下一轮仍正常结束", async () => {
+	it("受管会话固定订阅不能把中止和失败改报成功，下一轮仍正常结束", async () => {
 		const { mirror, request, runtime, emitted } = harness();
 		await mirror.start();
 		await request("session.list");
-		await request("session.open", undefined, keyForPath(PROJECT_PATH));
+		await request("session.prompt", { text: "accepted" }, keyForPath(PROJECT_PATH));
+		emitted.length = 0;
 		for (const turnId of ["cancel", "failure", "success"]) {
 			runtime.emit("rt-work", { type: "session.lifecycle", phase: "agent_start", turnId });
 			if (turnId === "cancel") runtime.emit("rt-work", { type: "session.lifecycle", phase: "aborted", turnId });
@@ -1710,7 +1960,8 @@ describe("DesktopRemoteMirror", () => {
 		const { mirror, request, runtime, emitted } = harness();
 		await mirror.start();
 		await request("session.list");
-		await request("session.open", undefined, keyForPath(CONVERSATION_PATH));
+		await request("session.prompt", { text: "start" }, keyForPath(CONVERSATION_PATH));
+		expect(mirror.diagnostics().liveSessionCount).toBe(1);
 		mirror.stop();
 		emitted.length = 0;
 		runtime.emit("rt-chat", { channel: "assistant", type: "text_delta", contentIndex: 0, delta: "late" } as never);

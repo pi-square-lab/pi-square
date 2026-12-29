@@ -14,9 +14,9 @@ vi.mock("../../logger", () => ({ getAppLogger: () => marketplaceLog }));
 
 const temporaryRoots: string[] = [];
 const APP_VERSION = "0.5.11";
-const originalRepository = process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY;
-const originalRef = process.env.TENGEN_OPEN_MARKETPLACE_REF;
-const originalArchiveUrl = process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+const originalRepository = process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY;
+const originalRef = process.env.PI_SQUARE_OPEN_MARKETPLACE_REF;
+const originalArchiveUrl = process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 
 function restoreEnvironment(name: string, value: string | undefined): void {
 	if (value === undefined) delete process.env[name];
@@ -24,7 +24,7 @@ function restoreEnvironment(name: string, value: string | undefined): void {
 }
 
 async function temporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-open-marketplace-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-open-marketplace-test-"));
 	temporaryRoots.push(root);
 	return root;
 }
@@ -44,9 +44,9 @@ function archive(options?: {
 	const description = options?.description ?? "Demo ability";
 	const manifest = {
 		schemaVersion: 1,
-		name: "tengen-open-abilities",
+		name: "pi-square-open-abilities",
 		marketplaceVersion,
-		repository: "https://github.com/example/tengen-abilities",
+		repository: "https://github.com/example/pi-square-abilities",
 		minAppVersion: options?.minAppVersion ?? APP_VERSION,
 		abilities: [
 			{
@@ -65,14 +65,14 @@ function archive(options?: {
 		],
 	};
 	const zip = new AdmZip();
-	zip.addFile("tengen-abilities-main/.tengen/marketplace.json", Buffer.from(JSON.stringify(manifest)));
+	zip.addFile("pi-square-abilities-main/.pi-square/marketplace.json", Buffer.from(JSON.stringify(manifest)));
 	zip.addFile(
-		"tengen-abilities-main/abilities/skills/demo-skill/SKILL.md",
+		"pi-square-abilities-main/abilities/skills/demo-skill/SKILL.md",
 		Buffer.from(`---\nname: demo-skill\ndescription: Demo ability\nversion: ${packageVersion}\n---\n\n# Demo\n`),
 	);
 	if (options?.withPresentation) {
 		zip.addFile(
-			"tengen-abilities-main/abilities/skills/demo-skill/ability.json",
+			"pi-square-abilities-main/abilities/skills/demo-skill/ability.json",
 			Buffer.from(
 				JSON.stringify({
 					schemaVersion: 1,
@@ -85,7 +85,7 @@ function archive(options?: {
 			),
 		);
 		zip.addFile(
-			"tengen-abilities-main/abilities/skills/demo-skill/icon.svg",
+			"pi-square-abilities-main/abilities/skills/demo-skill/icon.svg",
 			Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
 		);
 	}
@@ -96,9 +96,9 @@ function pluginBundleArchive(pluginId = "demo-plugin", bundleVersion?: string): 
 	const bundlePath = "abilities/bundles/starter-bundle";
 	const manifest = {
 		schemaVersion: 1,
-		name: "tengen-open-abilities",
+		name: "pi-square-open-abilities",
 		marketplaceVersion: "2026.07.3",
-		repository: "https://github.com/example/tengen-abilities",
+		repository: "https://github.com/example/pi-square-abilities",
 		minAppVersion: APP_VERSION,
 		abilities: [
 			{
@@ -144,21 +144,21 @@ function pluginBundleArchive(pluginId = "demo-plugin", bundleVersion?: string): 
 		commands: ["git"],
 	};
 	const zip = new AdmZip();
-	zip.addFile("tengen-abilities-main/.tengen/marketplace.json", Buffer.from(JSON.stringify(manifest)));
+	zip.addFile("pi-square-abilities-main/.pi-square/marketplace.json", Buffer.from(JSON.stringify(manifest)));
 	zip.addFile(
-		"tengen-abilities-main/abilities/plugins/demo-plugin/plugin.json",
+		"pi-square-abilities-main/abilities/plugins/demo-plugin/plugin.json",
 		Buffer.from(JSON.stringify(pluginManifest)),
 	);
 	zip.addFile(
-		"tengen-abilities-main/abilities/plugins/demo-plugin/dist/index.js",
+		"pi-square-abilities-main/abilities/plugins/demo-plugin/dist/index.js",
 		Buffer.from("export default {};\n"),
 	);
 	if (bundleVersion) {
 		const descriptor = { schemaVersion: 1, type: "bundle", slug: "starter-bundle", version: bundleVersion };
-		zip.addFile(`tengen-abilities-main/${bundlePath}/ability.json`, Buffer.from(JSON.stringify(descriptor)));
+		zip.addFile(`pi-square-abilities-main/${bundlePath}/ability.json`, Buffer.from(JSON.stringify(descriptor)));
 	}
 	zip.addFile(
-		"tengen-abilities-main/abilities/mcp/context7/mcp.json",
+		"pi-square-abilities-main/abilities/mcp/context7/mcp.json",
 		Buffer.from(
 			JSON.stringify({
 				schemaVersion: 1,
@@ -188,9 +188,9 @@ function versionedPluginArchive(bundleOnly = false): Buffer {
 	];
 	const manifest = {
 		schemaVersion: 3,
-		name: "tengen-open-abilities",
+		name: "pi-square-open-abilities",
 		marketplaceVersion: "2026.09.18-2",
-		repository: "https://github.com/example/tengen-abilities",
+		repository: "https://github.com/example/pi-square-abilities",
 		minAppVersion: "0.5.57",
 		abilities: [
 			...(!bundleOnly
@@ -223,11 +223,11 @@ function versionedPluginArchive(bundleOnly = false): Buffer {
 		],
 	};
 	const zip = new AdmZip();
-	zip.addFile("tengen-abilities-main/.tengen/marketplace.json", Buffer.from(JSON.stringify(manifest)));
-	zip.addFile("tengen-abilities-main/abilities/plugins/demo-plugin/README.md", Buffer.from("Demo"));
+	zip.addFile("pi-square-abilities-main/.pi-square/marketplace.json", Buffer.from(JSON.stringify(manifest)));
+	zip.addFile("pi-square-abilities-main/abilities/plugins/demo-plugin/README.md", Buffer.from("Demo"));
 	if (bundleOnly)
 		zip.addFile(
-			"tengen-abilities-main/abilities/plugins/demo-plugin/ability.json",
+			"pi-square-abilities-main/abilities/plugins/demo-plugin/ability.json",
 			Buffer.from(
 				JSON.stringify({
 					schemaVersion: 1,
@@ -290,7 +290,7 @@ function streamingResponse(
 }
 
 function manifestResponse(buffer: Buffer): Response {
-	const entry = new AdmZip(buffer).getEntry("tengen-abilities-main/.tengen/marketplace.json");
+	const entry = new AdmZip(buffer).getEntry("pi-square-abilities-main/.pi-square/marketplace.json");
 	if (!entry) throw new Error("Marketplace manifest fixture is missing");
 	const body = entry.getData();
 	return new Response(new Uint8Array(body), {
@@ -300,7 +300,7 @@ function manifestResponse(buffer: Buffer): Response {
 }
 
 function githubManifestResponse(buffer: Buffer): Response {
-	const entry = new AdmZip(buffer).getEntry("tengen-abilities-main/.tengen/marketplace.json");
+	const entry = new AdmZip(buffer).getEntry("pi-square-abilities-main/.pi-square/marketplace.json");
 	if (!entry) throw new Error("Marketplace manifest fixture is missing");
 	const content = entry.getData().toString("base64");
 	const body = JSON.stringify({ content, encoding: "base64" });
@@ -312,20 +312,20 @@ function githubManifestResponse(buffer: Buffer): Response {
 
 beforeEach(() => {
 	marketplaceLog.error.mockClear();
-	process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/tengen-abilities";
-	process.env.TENGEN_OPEN_MARKETPLACE_REF = "main";
-	delete process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+	process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/pi-square-abilities";
+	process.env.PI_SQUARE_OPEN_MARKETPLACE_REF = "main";
+	delete process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 });
 
 afterEach(async () => {
 	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_REPOSITORY", originalRepository);
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_REF", originalRef);
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL", originalArchiveUrl);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", originalRepository);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_REF", originalRef);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", originalArchiveUrl);
 });
 
 describe("OpenMarketplaceService", () => {
-	it("lists and installs the compatible plugin release from a catalog without committed build output", async () => {
+	it("lists but refuses to install the compatible plugin release from a catalog without committed build output", async () => {
 		const source = versionedPluginArchive();
 		const installed: string[] = [];
 		for (const [appVersion, hostApiVersion, expected] of [
@@ -348,9 +348,9 @@ describe("OpenMarketplaceService", () => {
 			expect(snapshot.abilities.find((ability) => ability.slug === "starter")?.config.members?.[0]?.version).toBe(
 				expected,
 			);
-			await service.install("plugin", "demo-plugin");
+			await expect(service.install("plugin", "demo-plugin")).rejects.toThrow(/Only bundled/);
 		}
-		expect(installed).toEqual(["1.0.0", "1.2.0"]);
+		expect(installed).toEqual([]);
 	});
 	it("resolves a bundle-only plugin from the same versioned artifact contract", async () => {
 		const rootDir = await temporaryRoot();
@@ -385,7 +385,7 @@ describe("OpenMarketplaceService", () => {
 		const snapshot = await service.refresh();
 		expect(snapshot.error).toBeUndefined();
 		expect(fetchArchive).toHaveBeenCalledWith(
-			"https://api.github.com/repos/example/tengen-abilities/zipball/main",
+			"https://api.github.com/repos/example/pi-square-abilities/zipball/main",
 			expect.anything(),
 		);
 	});
@@ -415,7 +415,7 @@ describe("OpenMarketplaceService", () => {
 		expect(snapshot.marketplaceVersion).toBe("2026.07.1");
 		await vi.waitFor(() => expect(fetchManifest).toHaveBeenCalledOnce());
 		expect(fetchManifest).toHaveBeenCalledWith(
-			"https://api.github.com/repos/example/tengen-abilities/contents/.tengen/marketplace.json?ref=main",
+			"https://api.github.com/repos/example/pi-square-abilities/contents/.pi-square/marketplace.json?ref=main",
 			expect.objectContaining({ redirect: "follow" }),
 		);
 	});
@@ -477,9 +477,9 @@ describe("OpenMarketplaceService", () => {
 								},
 				}),
 			);
-			zip.addFile("tengen-abilities-main/abilities/skills/demo-skill/README.md", Buffer.from("English detail"));
+			zip.addFile("pi-square-abilities-main/abilities/skills/demo-skill/README.md", Buffer.from("English detail"));
 			zip.addFile(
-				"tengen-abilities-main/abilities/skills/demo-skill/detail.zh.json",
+				"pi-square-abilities-main/abilities/skills/demo-skill/detail.zh.json",
 				Buffer.from(JSON.stringify({ schemaVersion: 1, blocks })),
 			);
 			const options = { appVersion: APP_VERSION, rootDir, fetchArchive: async () => response(zip.toBuffer()) };
@@ -601,7 +601,7 @@ describe("OpenMarketplaceService", () => {
 		expect(prepareMcpAbility).toHaveBeenCalledOnce();
 		expect(prepareMcpAbility.mock.calls[0]?.[0]).toContain(join("snapshots", "2026.07.3"));
 		expect(prepareMcpAbility.mock.calls[0]?.[1]).toMatchObject({ type: "mcp", slug: "context7" });
-		expect(prepareMcpAbility.mock.calls[0]?.[2]).toBe("tengen-official");
+		expect(prepareMcpAbility.mock.calls[0]?.[2]).toBe("pi-square-official");
 	});
 
 	it("validates and activates a GitHub repository snapshot", async () => {
@@ -616,12 +616,12 @@ describe("OpenMarketplaceService", () => {
 		const snapshot = await service.refresh();
 
 		expect(snapshot.error).toBeUndefined();
-		expect(snapshot.sourceId).toBe("tengen-official");
+		expect(snapshot.sourceId).toBe("pi-square-official");
 		expect(snapshot.marketplaceVersion).toBe("2026.07.1");
 		expect(snapshot.abilities[0]).toMatchObject({
 			slug: "demo-skill",
 			configVersion: 2,
-			origin: { kind: "github-marketplace", marketplace: "tengen-open-abilities", ref: "main" },
+			origin: { kind: "github-marketplace", marketplace: "pi-square-open-abilities", ref: "main" },
 		});
 		const stored = await readFile(
 			join(rootDir, "snapshots", "2026.07.1", "abilities", "skills", "demo-skill", "SKILL.md"),
@@ -631,7 +631,7 @@ describe("OpenMarketplaceService", () => {
 		const state: unknown = JSON.parse(await readFile(join(rootDir, "state.json"), "utf-8"));
 		expect(state).toMatchObject({
 			schemaVersion: 1,
-			sourceId: "tengen-official",
+			sourceId: "pi-square-official",
 			ref: "main",
 			marketplaceVersion: "2026.07.1",
 		});
@@ -650,7 +650,7 @@ describe("OpenMarketplaceService", () => {
 		for (const [index, version] of ["2026.07.1", "2026.07.2", "2026.07.3"].entries()) {
 			const historicalDir = join(rootDir, "snapshots", version);
 			await cp(activeDir, historicalDir, { recursive: true });
-			const manifestPath = join(historicalDir, ".tengen", "marketplace.json");
+			const manifestPath = join(historicalDir, ".pi-square", "marketplace.json");
 			const manifest = JSON.parse(await readFile(manifestPath, "utf-8")) as Record<string, unknown>;
 			await writeFile(manifestPath, JSON.stringify({ ...manifest, marketplaceVersion: version }));
 			const age = new Date(Date.now() - [96, 12, 6][index]! * 60 * 60 * 1000);
@@ -795,7 +795,7 @@ describe("OpenMarketplaceService", () => {
 			slug: "context7",
 			configVersion: 3,
 			config: { mcp: { type: "http", url: "https://mcp.context7.com/mcp" } },
-			origin: { kind: "github-marketplace", sourceId: "tengen-official" },
+			origin: { kind: "github-marketplace", sourceId: "pi-square-official" },
 		});
 		expect(bundle?.config.members).toEqual([
 			{
@@ -816,9 +816,8 @@ describe("OpenMarketplaceService", () => {
 			},
 		]);
 
-		await service.install("plugin", "demo-plugin");
-		expect(installAbility).toHaveBeenCalledOnce();
-		expect(installAbility.mock.calls[0]?.[1]).toMatchObject({ type: "plugin", slug: "demo-plugin" });
+		await expect(service.install("plugin", "demo-plugin")).rejects.toThrow(/Only bundled/);
+		expect(installAbility).not.toHaveBeenCalled();
 	}, 10_000);
 
 	it("rejects a plugin package whose manifest identity does not match", async () => {
@@ -836,8 +835,8 @@ describe("OpenMarketplaceService", () => {
 		expect(marketplaceLog.error).toHaveBeenCalledWith(
 			"marketplace sync failed",
 			expect.objectContaining({
-				sourceId: "tengen-official",
-				repository: "https://github.com/example/tengen-abilities",
+				sourceId: "pi-square-official",
+				repository: "https://github.com/example/pi-square-abilities",
 				ref: "main",
 				operation: "refresh",
 				errorCode: "sync-failed",
@@ -854,7 +853,7 @@ describe("OpenMarketplaceService", () => {
 		const zip = new AdmZip(versionedPluginArchive(true));
 		const descriptor = { schemaVersion: 1, type: "plugin", slug, version, name: "Demo Plugin" };
 		zip.updateFile(
-			"tengen-abilities-main/abilities/plugins/demo-plugin/ability.json",
+			"pi-square-abilities-main/abilities/plugins/demo-plugin/ability.json",
 			Buffer.from(JSON.stringify(descriptor)),
 		);
 		const service = new OpenMarketplaceService({
@@ -1017,7 +1016,7 @@ describe("OpenMarketplaceService", () => {
 		expect(snapshot.error).toBeUndefined();
 		await vi.waitFor(() => expect(fetchManifest).toHaveBeenCalledOnce());
 		expect(fetchManifest).toHaveBeenCalledWith(
-			"https://github.com/example/tengen-abilities/raw/refs/heads/main/.tengen/marketplace.json",
+			"https://github.com/example/pi-square-abilities/raw/refs/heads/main/.pi-square/marketplace.json",
 			expect.objectContaining({ redirect: "follow" }),
 		);
 		expect(fetchArchive).not.toHaveBeenCalled();
@@ -1098,7 +1097,7 @@ describe("OpenMarketplaceService", () => {
 
 		const empty = await service.listCached();
 
-		expect(empty).toMatchObject({ sourceId: "tengen-official", abilities: [], stale: true });
+		expect(empty).toMatchObject({ sourceId: "pi-square-official", abilities: [], stale: true });
 		expect(fetchArchive).not.toHaveBeenCalled();
 	});
 

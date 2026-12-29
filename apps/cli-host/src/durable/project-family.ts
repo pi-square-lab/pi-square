@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { DurableProcessScope } from "@tengen/runtime-node/durable";
+import type { DurableProcessScope } from "@pi-square/runtime-node/durable";
 
 type Project = Omit<DurableProcessScope, "family">;
 

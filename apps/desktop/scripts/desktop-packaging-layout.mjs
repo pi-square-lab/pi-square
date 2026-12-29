@@ -26,14 +26,6 @@ export function findMissingMainOutputs(mainOutputDir) {
 	return DESKTOP_MAIN_REQUIRED_OUTPUTS.filter((fileName) => !existsSync(join(mainOutputDir, fileName)));
 }
 
-export const TENGEN_PLUGIN_FILE_ASSOCIATION = Object.freeze({
-	ext: "tengenpkg",
-	name: "Tengen Plugin Package",
-	description: "Installable Tengen plugin package",
-	mimeType: "application/vnd.tengen.plugin+zip",
-	role: "Editor",
-});
-
 export const DESKTOP_REQUIRED_SOURCE_FILES = Object.freeze([
 	"src/main/main.ts",
 	"src/main/codemode-worker.ts",

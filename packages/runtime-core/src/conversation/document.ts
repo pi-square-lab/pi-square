@@ -1,5 +1,5 @@
-import type { ToolPhase } from "@tengen/agent-core";
-import type { AssistantMessage, UserMessage } from "@tengen/ai";
+import type { ToolPhase } from "@pi-square/agent-core";
+import type { AssistantMessage, UserMessage } from "@pi-square/ai";
 import type { PromptAttachmentRef } from "../contracts.js";
 import type { ContextCompactionRecord, StoredSessionEvent } from "../kernel/contracts.js";
 import type { RuntimeMessageOrigin } from "../runtime-execution-observation.js";

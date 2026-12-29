@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile } from "@tengen-agent/plugin-sdk";
+import { readJsonFile, writeJsonFile } from "@pi-square-lab/plugin-sdk";
 import { getStorageApi, settingsListeners } from "./runtime";
 
 /** Plugin-private settings file (global to the plugin, not per project). */

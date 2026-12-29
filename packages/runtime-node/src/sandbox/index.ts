@@ -4,7 +4,7 @@ export type {
 	SandboxPermissionRequest,
 	SandboxSessionGrantEntry,
 	SandboxShellGrant,
-} from "@tengen/runtime-core/sandbox";
+} from "@pi-square/runtime-core/sandbox";
 export type {
 	NodeSandboxEnvironment,
 	NodeSandboxPlatform,

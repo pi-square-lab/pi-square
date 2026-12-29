@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 
 export interface MemoryFactExtractionInput {
 	readonly currentEntries: readonly string[];

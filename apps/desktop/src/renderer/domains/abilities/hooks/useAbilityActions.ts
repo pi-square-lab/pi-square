@@ -107,11 +107,11 @@ export function useAbilityActions({
 
 	const reloadPluginAndConfirm = useCallback(async (item: PluginAbility): Promise<void> => {
 		try {
-			await window.tengen.plugins.reload(item.slug);
+			await window.piSquare.plugins.reload(item.slug);
 			return;
 		} catch (error: unknown) {
 			if (!isPluginLifecycleAbortError(error)) throw error;
-			const installed = await window.tengen.plugins.listAll?.();
+			const installed = await window.piSquare.plugins.listAll?.();
 			const current = installed?.find((plugin) => plugin.id === item.slug);
 			const expectedVersion = item.pendingVersion ?? item.localVersion ?? item.version;
 			if (!current || (current.pendingVersion && current.pendingVersion !== expectedVersion)) throw error;
@@ -179,7 +179,7 @@ export function useAbilityActions({
 			if (item.type !== "skill") return "skipped";
 			if (item.origin?.kind === "github-marketplace") {
 				if (!item.installed) setOperation?.("checkingSource");
-				await window.tengen.abilities.installOpenAbility(item.type, item.slug, item.origin.sourceId);
+				await window.piSquare.abilities.installOpenAbility(item.type, item.slug, item.origin.sourceId);
 				setOperation?.("installing");
 				return "installed";
 			}
@@ -191,7 +191,7 @@ export function useAbilityActions({
 
 	const finishPluginInstall = useCallback(async (item: PluginAbility): Promise<void> => {
 		if (item.installed) {
-			const installedPlugin = (await window.tengen.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
+			const installedPlugin = (await window.piSquare.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
 			if (installedPlugin) {
 				const permissionChanges = changeSet(item.permissions, installedPlugin.permissions);
 				const commandChanges = changeSet(item.commands, installedPlugin.declaredCommands);
@@ -225,7 +225,7 @@ export function useAbilityActions({
 			});
 			return;
 		}
-		const installedPlugin = (await window.tengen.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
+		const installedPlugin = (await window.piSquare.plugins.listAll?.())?.find((plugin) => plugin.id === item.slug);
 		if (installedPlugin) {
 			setPendingPluginSetup({
 				...item,
@@ -245,7 +245,7 @@ export function useAbilityActions({
 		async (item: PluginAbility, setOperation?: (next: AbilityOperation) => void): Promise<InstallOutcome> => {
 			if (item.origin?.kind === "github-marketplace") {
 				if (!item.installed) setOperation?.("checkingSource");
-				await window.tengen.abilities.installOpenAbility("plugin", item.slug, item.origin.sourceId);
+				await window.piSquare.abilities.installOpenAbility("plugin", item.slug, item.origin.sourceId);
 				setOperation?.("installing");
 				await finishPluginInstall(item);
 				return "installed";
@@ -284,12 +284,12 @@ export function useAbilityActions({
 			let preparedServer: McpServerConfigData | undefined;
 			if (item.origin?.kind === "github-marketplace") {
 				const unsubscribe =
-					window.tengen.abilities.onMcpRuntimeProgress?.((progress: OpenMarketplaceMcpRuntimeProgress) => {
+					window.piSquare.abilities.onMcpRuntimeProgress?.((progress: OpenMarketplaceMcpRuntimeProgress) => {
 						if (progress.sourceId !== item.origin?.sourceId || progress.slug !== item.slug) return;
 						setOperation?.("installing", progress);
 					}) ?? (() => undefined);
 				try {
-					preparedServer = await window.tengen.abilities.prepareOpenMcpAbility(item.slug, item.origin.sourceId);
+					preparedServer = await window.piSquare.abilities.prepareOpenMcpAbility(item.slug, item.origin.sourceId);
 				} finally {
 					unsubscribe();
 				}
@@ -342,14 +342,14 @@ export function useAbilityActions({
 	const uninstallOne = useCallback(
 		async (item: AbilityItem): Promise<void> => {
 			if (item.type === "plugin") {
-				await window.tengen.plugins.uninstall(item.slug);
+				await window.piSquare.plugins.uninstall(item.slug);
 			} else if (item.type === "mcp") {
 				await mcp.onDeleteServer(item.serverName);
 				if (item.origin?.kind === "github-marketplace") {
-					await window.tengen.abilities.removeOpenMcpRuntime(item.slug, item.origin.sourceId);
+					await window.piSquare.abilities.removeOpenMcpRuntime(item.slug, item.origin.sourceId);
 				}
 			} else if (item.type === "skill") {
-				await window.tengen.skills.uninstall(item.slug, item.type);
+				await window.piSquare.skills.uninstall(item.slug, item.type);
 			} else {
 				return;
 			}
@@ -412,7 +412,7 @@ export function useAbilityActions({
 	const toggleOne = useCallback(
 		async (item: AbilityItem): Promise<void> => {
 			if (item.type === "plugin") {
-				await window.tengen.plugins.setEnabled(item.slug, !item.enabled);
+				await window.piSquare.plugins.setEnabled(item.slug, !item.enabled);
 				return;
 			}
 			if (item.type === "mcp") {
@@ -420,7 +420,7 @@ export function useAbilityActions({
 				return;
 			}
 			if (item.type === "skill") {
-				await window.tengen.skills.toggle(item.slug);
+				await window.piSquare.skills.toggle(item.slug);
 			}
 		},
 		[mcp],
@@ -449,8 +449,8 @@ export function useAbilityActions({
 	const setPluginPermission = useCallback(
 		(item: PluginAbility, permission: PluginPermission, granted: boolean) => {
 			run(`${item.id}:permission:${permission}`, "saving", async () => {
-				if (granted) await window.tengen.plugins.grantPermissions(item.slug, [permission]);
-				else await window.tengen.plugins.revokePermissions(item.slug, [permission]);
+				if (granted) await window.piSquare.plugins.grantPermissions(item.slug, [permission]);
+				else await window.piSquare.plugins.revokePermissions(item.slug, [permission]);
 			});
 		},
 		[run],
@@ -463,7 +463,7 @@ export function useAbilityActions({
 		) => {
 			return run(`${item.id}:setup`, "applyingSetup", async (setOperation) => {
 				setOperation("activating");
-				await window.tengen.plugins.applySetup(item.slug, next);
+				await window.piSquare.plugins.applySetup(item.slug, next);
 				if (item.setupMode === "update" && item.pendingVersion) {
 					await reloadPluginAndConfirm(item);
 				}
@@ -475,8 +475,8 @@ export function useAbilityActions({
 	const setPluginCommand = useCallback(
 		(item: PluginAbility, command: string, granted: boolean) => {
 			run(`${item.id}:command:${command}`, "saving", async () => {
-				if (granted) await window.tengen.plugins.grantCommands(item.slug, [command]);
-				else await window.tengen.plugins.revokeCommands(item.slug, [command]);
+				if (granted) await window.piSquare.plugins.grantCommands(item.slug, [command]);
+				else await window.piSquare.plugins.revokeCommands(item.slug, [command]);
 			});
 		},
 		[run],
@@ -504,7 +504,7 @@ export function useAbilityActions({
 			setError(null);
 			void file
 				.arrayBuffer()
-				.then((buffer) => window.tengen.skills.importCustom(buffer))
+				.then((buffer) => window.piSquare.skills.importCustom(buffer))
 				.catch((err: unknown) => setError(errorMessage(err)))
 				.finally(() => {
 					setImporting(false);
@@ -520,7 +520,7 @@ export function useAbilityActions({
 			setError(null);
 			void file
 				.arrayBuffer()
-				.then((buffer) => window.tengen.plugins.installFromArchive(buffer, { source: "archive" }))
+				.then((buffer) => window.piSquare.plugins.installFromArchive(buffer, { source: "archive" }))
 				.then((plugin) => {
 					setPermissionPromptSlug(plugin.id);
 				})

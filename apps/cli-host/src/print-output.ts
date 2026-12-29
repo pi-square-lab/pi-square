@@ -1,4 +1,4 @@
-import type { CodingAgentPrintOutputPort } from "@tengen/coding-agent/bootstrap";
+import type { CodingAgentPrintOutputPort } from "@pi-square/coding-agent/bootstrap";
 
 /** Node process transport for the platform-neutral Print mode. */
 export const nodePrintOutput: CodingAgentPrintOutputPort = {

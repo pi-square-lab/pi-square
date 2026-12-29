@@ -26,7 +26,7 @@ async function renderGeneralSettings({ availableShells, configuredShell }: Rende
 	const savedHttp3: boolean[] = [];
 	const events: unknown[] = [];
 	const initial = { enabled: false, enabledAtLaunch: false, restartRequired: false, disabledByCommandLine: false };
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		appMonitor: { recordEvent: (event: unknown) => events.push(event) },
 		settings: {
 			getChromiumHttp3: async () => initial,

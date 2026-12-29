@@ -1,4 +1,4 @@
-import type { PluginNetworkRequest } from "@tengen-agent/plugin-sdk";
+import type { PluginNetworkRequest } from "@pi-square-lab/plugin-sdk";
 
 /** Keep the renderer-to-Capability payload JSON-compatible across Electron IPC. */
 export function normalizePluginNetworkRequest(request: PluginNetworkRequest): PluginNetworkRequest {

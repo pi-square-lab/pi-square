@@ -1,4 +1,4 @@
-import type { RuntimeSessionExecutionObservation } from "@tengen/runtime-core";
+import type { RuntimeSessionExecutionObservation } from "@pi-square/runtime-core";
 import {
 	CodingAgentExtensionObservationAdapter,
 	type CodingAgentObservedExtensionEvent,

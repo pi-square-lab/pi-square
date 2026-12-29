@@ -4,7 +4,7 @@ import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { isJsonValue } from "@earendil-works/chord/json";
 import type { ConversationId, Cursor, EntryId, EntryRecord, Session, Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { AI_ERROR_CODES, type AssistantMessage, isAIErrorDetails } from "@tengen/ai/protocol";
+import { AI_ERROR_CODES, type AssistantMessage, isAIErrorDetails } from "@pi-square/ai/protocol";
 import {
 	applyConversationDocumentCommand,
 	type ConversationDocument,
@@ -12,7 +12,7 @@ import {
 	type ConversationMessageRecord,
 	createEmptyConversationDocument,
 	isConversationMessageRecord,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import { acquireFamily } from "../storage/lease.js";
 
 export interface DurableLedgerOptions {

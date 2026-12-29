@@ -1,4 +1,4 @@
-import { KnowledgeBaseSwitcherView as ThemeKnowledgeBaseSwitcherView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeBaseSwitcherView as ThemeKnowledgeBaseSwitcherView } from "@pi-square-lab/theme-ui/knowledge";
 import type { KnowledgeBaseSwitcherModel } from "../hooks/useKnowledgeBaseSwitcherModel";
 import { KnowledgeRenameDialog } from "./KnowledgeRenameDialog";
 

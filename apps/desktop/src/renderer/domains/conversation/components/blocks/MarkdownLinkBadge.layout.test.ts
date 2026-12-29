@@ -12,7 +12,7 @@ it("keeps Markdown link badges aligned with their text in Chromium", async () =>
 			env: {
 				...process.env,
 				NODE_ENV: "production",
-				TENGEN_TEST_BROWSER: process.env.TENGEN_TEST_BROWSER || "chrome",
+				PI_SQUARE_TEST_BROWSER: process.env.PI_SQUARE_TEST_BROWSER || "chrome",
 			},
 			timeout: 65_000,
 		});

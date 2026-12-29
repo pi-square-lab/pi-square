@@ -29,7 +29,7 @@ export const LIMITS = {
  * 配图托管在 GitHub Release 附件里，不进仓库也不进安装包；地址由 tag 与文件名决定，
  * 写说明时就能定下来，发版后再上传。应用里加载不出来时整张图隐藏，正文照常可读。
  */
-export const RELEASE_IMAGE_BASE = "https://github.com/tengen-agent/tengen/releases/download";
+export const RELEASE_IMAGE_BASE = "https://github.com/pi-square-lab/pi-square/releases/download";
 export const RELEASE_IMAGE_NAME = /^[A-Za-z0-9][\w.-]*\.(?:webp|png|jpe?g|gif|avif)$/i;
 
 /** 单独成行的图片：`![说明](地址)`，或外面再包一层链接 `[![说明](地址)](链接)`。 */
@@ -120,7 +120,7 @@ export function parseReleaseNotes(text) {
 		if (title) {
 			if (!language) {
 				parsed.title = title[1].trim();
-				parsed.version = /^Tengen (\d+\.\d+\.\d+)$/.exec(parsed.title)?.[1] ?? null;
+				parsed.version = /^pi-square (\d+\.\d+\.\d+)$/.exec(parsed.title)?.[1] ?? null;
 			}
 			continue;
 		}
@@ -267,7 +267,7 @@ export function validateReleaseNotes(text, { version, previousTag } = {}) {
 
 	if (!parsed.footerUrl) {
 		problems.push(
-			"文末缺一行 `**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v<上一版>...v<版本>`：这是维护者查看全部改动的入口",
+			"文末缺一行 `**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v<上一版>...v<版本>`：这是维护者查看全部改动的入口",
 		);
 	} else {
 		if (version) {
@@ -311,8 +311,8 @@ export function summarizeReleaseNotes(text) {
 	return `${zhText}/ English ${parsed.languages.en.total} 条${imageCount > 0 ? `，配图 ${imageCount} 张` : ""}`;
 }
 
-const COMPARE_BASE = "https://github.com/tengen-agent/tengen/compare";
-const COMMITS_BASE = "https://github.com/tengen-agent/tengen/commits";
+const COMPARE_BASE = "https://github.com/pi-square-lab/pi-square/compare";
+const COMMITS_BASE = "https://github.com/pi-square-lab/pi-square/commits";
 
 /** 开新版本时的空骨架：结构给全，条目留空，靠发版前的门禁逼着补。 */
 export function releaseNoteTemplate({ version, previousVersion = null }) {
@@ -320,7 +320,7 @@ export function releaseNoteTemplate({ version, previousVersion = null }) {
 		? `**Full Changelog**: ${COMPARE_BASE}/v${previousVersion}...v${version}`
 		: `**Full Changelog**: ${COMMITS_BASE}/v${version}`;
 	return [
-		`# Tengen ${version}`,
+		`# pi-square ${version}`,
 		"<!-- release-status: unreleased -->",
 		"",
 		"## English",

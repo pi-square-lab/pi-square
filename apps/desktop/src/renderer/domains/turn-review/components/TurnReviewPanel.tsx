@@ -6,9 +6,9 @@ import {
 	turnReviewSelectionAtom,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { FilePreview } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
-import type { TurnFileChangeItem } from "@tengen/runtime-core";
+import { FilePreview } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
+import type { TurnFileChangeItem } from "@pi-square/runtime-core";
 import { useAtom, useSetAtom } from "jotai";
 import { type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,7 +27,7 @@ import { TurnPatchView } from "./TurnPatchView";
 
 const DIFF_MIN_WIDTH = 560;
 const LIST_DEFAULT_WIDTH = 260;
-const DIFF_STYLE_STORAGE_KEY = "tengen-turn-review-diff-style";
+const DIFF_STYLE_STORAGE_KEY = "pi-square-turn-review-diff-style";
 
 interface CommentRange {
 	readonly side: TurnReviewSide;
@@ -236,7 +236,7 @@ function ReviewDiffPane({
 		setResult(null);
 		setError(null);
 		setDraft(null);
-		window.tengen.turnChanges
+		window.piSquare.turnChanges
 			.getFileDiff({ sessionPath, turnId, path: file.path, item: file })
 			.then((res) => {
 				if (alive) setResult(res);

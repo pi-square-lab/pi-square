@@ -1,4 +1,4 @@
-import type { AssistantMessage, AssistantMessageEvent } from "@tengen/ai";
+import type { AssistantMessage, AssistantMessageEvent } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import type { SessionEvent } from "../contracts.js";
 import type { RuntimeHostQueueSidecar } from "./runtime-host-queue-sidecar.js";

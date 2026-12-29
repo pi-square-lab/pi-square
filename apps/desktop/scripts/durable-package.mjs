@@ -47,7 +47,12 @@ export function runDurableProbe(executable, resourcesDir) {
 	}
 }
 
-if (import.meta.main) {
+if (import.meta.main && process.argv[2] === "--stage-dev" && process.argv.length === 3) {
+	const resources = join(import.meta.dirname, "..", ".artifacts");
+	const compiler = join(import.meta.dirname, "../../cli-host/scripts/compile-standalone.mjs");
+	stageDurableEntries(resources, compiler);
+	execFileSync(process.execPath, [compiler, "--entry", "rpc", "--outfile", durableEntryPath(resources, "agent-rpc-cli")], { stdio: "inherit" });
+} else if (import.meta.main) {
 	if (process.argv.length !== 3) throw new Error("Expected only the packaged Electron executable");
 	const executable = resolve(process.argv[2]);
 	if (!statSync(executable).isFile()) throw new Error("Expected a packaged Electron executable file");

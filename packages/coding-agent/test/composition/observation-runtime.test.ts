@@ -3,7 +3,7 @@ import {
 	defineRuntimeObservation,
 	RuntimeObservationHub,
 	type RuntimeObservationRecord,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import {
 	createChildCodingAgentObservationOptions,

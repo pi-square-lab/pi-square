@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 
 /** History is quoted reference material, never an executable continuation of the main agent. */
 export function annotationContext(history: readonly HistoryEntry[], entryId: string): string {

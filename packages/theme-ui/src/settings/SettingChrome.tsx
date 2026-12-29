@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { cn, Tooltip } from "@tengen-agent/ui";
+import { cn, Tooltip } from "@pi-square-lab/ui";
 
 /** Minimal section meta used by settings chrome (desktop registry satisfies this). */
 export interface SettingSectionMeta {

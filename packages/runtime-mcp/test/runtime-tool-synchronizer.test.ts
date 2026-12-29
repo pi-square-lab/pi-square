@@ -1,5 +1,5 @@
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createMcpRuntimeToolSynchronizer,

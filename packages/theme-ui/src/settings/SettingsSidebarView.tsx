@@ -1,5 +1,5 @@
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 
 export interface SettingsSidebarTabItem {
 	readonly beta?: boolean;

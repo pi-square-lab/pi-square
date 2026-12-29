@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PresetList } from "../src/PresetList";
 import type { OptimizePreset } from "../src/settings";
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tengen-agent/plugin-sdk")>()),
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>()),
 	useTranslation: () => ({ t: (key: string) => key, locale: "en" }),
 }));
 

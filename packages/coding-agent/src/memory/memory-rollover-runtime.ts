@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@tengen/ai";
-import type { ContextCompactionRecord, StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { ContextCompactionRecord, StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import { renderMemoryForPrompt } from "../model-context/index.js";
 import type { CodingAgentRuntimeToolRegistration } from "../runtime-contracts/index.js";
 import { AiMemoryFactExtractor } from "./ai-memory-fact-extractor.js";

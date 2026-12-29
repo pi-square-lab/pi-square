@@ -321,7 +321,7 @@ export function useProjectsPanelModel({
 		(session: SidebarConversationInfo) => {
 			if (session.kind === "agent-team") {
 				const wasActive = activeTeamSessionId === session.teamSessionId;
-				void window.tengen.agentTeams
+				void window.piSquare.agentTeams
 					.deleteSession({ id: session.teamSessionId, coordinationSessionPath: session.path })
 					.then(() => {
 						notifyTeamSessionsChanged(session.teamId);
@@ -465,12 +465,12 @@ export function useProjectsPanelModel({
 					const paths = allSessions.filter(
 						(session) => spaceOf(current, { kind: "conversation", key: session.path }) === spaceId,
 					);
-					const running = new Set(await window.tengen.session.listRunning());
+					const running = new Set(await window.piSquare.session.listRunning());
 					if (paths.some(({ path }) => running.has(path))) return;
 					if (spaceId === MAIN_SPACE && Object.keys(current.conversations).length === 0) {
-						await window.tengen.session.clearDefaultConversation("conversation");
+						await window.piSquare.session.clearDefaultConversation("conversation");
 					} else {
-						for (const session of paths) await window.tengen.session.delete(session.path);
+						for (const session of paths) await window.piSquare.session.delete(session.path);
 					}
 					const removedPaths = new Set(paths.map((session) => session.path));
 					removePinnedSessions(removedPaths);
@@ -513,7 +513,7 @@ export function useProjectsPanelModel({
 				confirmLabel: t("sidebar.dialogs.clearConfirm"),
 				variant: "danger",
 				onConfirm: async () => {
-					await window.tengen.session.clearDefaultConversation("claw");
+					await window.piSquare.session.clearDefaultConversation("claw");
 					const removedPaths = new Set(imSessions.map((session) => session.path));
 					removePinnedSessions(removedPaths);
 					pruneManualSessionOrder({ sessionPaths: removedPaths });

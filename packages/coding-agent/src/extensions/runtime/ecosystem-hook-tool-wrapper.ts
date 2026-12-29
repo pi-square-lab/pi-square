@@ -1,7 +1,7 @@
+import type { AgentTool } from "@pi-square/agent-core";
+import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@pi-square/ecosystem-adapter/hooks";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { TSchema } from "@sinclair/typebox";
-import type { AgentTool } from "@tengen/agent-core";
-import type { EcosystemHookRuntime, EcosystemToolDescriptor } from "@tengen/ecosystem-adapter/hooks";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 
 export type EcosystemHookAwareTool = AgentTool & { ecosystemHook?: EcosystemToolDescriptor };
 export type EcosystemHookAwareRuntimeTool = RuntimeToolDefinition & {

@@ -11,7 +11,7 @@ import type {
 	StopReason,
 	TextContent,
 	UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type {
 	ContextCompositionReport,
 	ContextCompositionSectionInput,

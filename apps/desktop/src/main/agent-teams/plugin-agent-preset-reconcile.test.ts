@@ -1,5 +1,5 @@
-import type { AgentBlueprint, AgentTeamDocument, TeamDefinition } from "@tengen/agent-team";
-import { createAgentTeamFixture, parseAgentTeamDocument, pluginBlueprintId } from "@tengen/agent-team";
+import type { AgentBlueprint, AgentTeamDocument, TeamDefinition } from "@pi-square/agent-team";
+import { createAgentTeamFixture, parseAgentTeamDocument, pluginBlueprintId } from "@pi-square/agent-team";
 import { describe, expect, it } from "vitest";
 import {
 	type PluginPresetDeclarations,
@@ -9,7 +9,7 @@ import {
 } from "./plugin-agent-preset-reconcile.js";
 import type { PluginAgentPreset, PluginTeamPreset } from "./plugin-agent-presets.js";
 
-const PLUGIN_ID = "tengen-ui-design";
+const PLUGIN_ID = "pi-square-ui-design";
 const BLUEPRINT_ID = pluginBlueprintId(PLUGIN_ID, "designer");
 const PROVIDER_ID = "preset-agent";
 const DEVELOPER_BLUEPRINT = pluginBlueprintId(PROVIDER_ID, "developer");

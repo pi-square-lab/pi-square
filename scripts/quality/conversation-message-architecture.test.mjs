@@ -92,7 +92,7 @@ describe("Conversation message architecture guard", () => {
 				},
 				{
 					path: "packages/agent-team/src/example.ts",
-					text: 'import { createSubagent } from "@tengen/runtime-subagents";',
+					text: 'import { createSubagent } from "@pi-square/runtime-subagents";',
 				},
 			]),
 		).toEqual([

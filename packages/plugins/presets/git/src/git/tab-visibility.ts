@@ -1,4 +1,4 @@
-import type { PluginCommandApi, PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandApi, PluginFsApi } from "@pi-square-lab/plugin-sdk";
 import { getFsApi, getGitCommand, peekGitTabProbe, publishGitTabProbe } from "./runtime";
 
 /** 活动面板标签卡 id（与 registerActivityTab 的 contribution id 一致）。 */

@@ -1,8 +1,8 @@
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
-import type { AgentBlueprint, AgentProfile, AgentProfileUpdateImpact } from "@tengen/agent-team";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
-import { DetailDrawer, DetailDrawerEnter } from "@tengen-agent/theme-ui/overlays";
-import { Button, cn } from "@tengen-agent/ui";
+import type { AgentBlueprint, AgentProfile, AgentProfileUpdateImpact } from "@pi-square/agent-team";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
+import { DetailDrawer, DetailDrawerEnter } from "@pi-square-lab/theme-ui/overlays";
+import { Button, cn } from "@pi-square-lab/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentProfileEditInput } from "../hooks/useAgentLibraryModel";

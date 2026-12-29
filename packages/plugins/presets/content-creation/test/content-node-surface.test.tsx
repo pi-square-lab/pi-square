@@ -2,11 +2,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ContentNodeSurface } from "../src/node/ContentNodeSurface";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ locale: "en", t: (key: string) => key }),
 }));
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	Spin: ({ label }: { label?: string }) => <span data-testid="spin">{label}</span>,
 	Slider: ({ "aria-label": ariaLabel }: { "aria-label"?: string }) => <span data-slider aria-label={ariaLabel} />,
 }));

@@ -26,7 +26,7 @@ export function useChromiumNetworkSettingsModel(): ChromiumNetworkSettingsModel 
 
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.settings
+		void window.piSquare.settings
 			.getChromiumHttp3()
 			.then((saved) => {
 				if (!cancelled) setSettings(saved);
@@ -45,7 +45,7 @@ export function useChromiumNetworkSettingsModel(): ChromiumNetworkSettingsModel 
 			if (disabled || enabled === settings?.enabled) return;
 			setPending(enabled);
 			try {
-				const saved = await window.tengen.settings.setChromiumHttp3(enabled);
+				const saved = await window.piSquare.settings.setChromiumHttp3(enabled);
 				setSettings(saved);
 				recordSettingsUsage({ tab: "general", action: "changed", target: "http3", value: String(saved.enabled) });
 			} catch {

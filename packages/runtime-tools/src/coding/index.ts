@@ -63,9 +63,9 @@ export {
 	DEFAULT_OCR_PROVIDER_ID,
 	type OcrDefaultOutput,
 	type OcrRemoteProviderPolicy,
-	TENGEN_OCR_CONFIGURATION,
-	TENGEN_OCR_CONFIGURATION_ID,
-	type TengenOcrConfiguration,
+	PI_SQUARE_OCR_CONFIGURATION,
+	PI_SQUARE_OCR_CONFIGURATION_ID,
+	type PiSquareOcrConfiguration,
 } from "./ocr-configuration.js";
 export { TOOL_CALL_DESCRIPTION_TEXT, ToolCallDescriptionSchema } from "./tool-call-description.js";
 export {

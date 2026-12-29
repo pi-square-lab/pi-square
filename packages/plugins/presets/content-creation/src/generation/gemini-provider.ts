@@ -1,4 +1,4 @@
-import type { PluginNetworkApi } from "@tengen-agent/plugin-sdk";
+import type { PluginNetworkApi } from "@pi-square-lab/plugin-sdk";
 import type { ContentSettingsReader } from "../settings/content-settings";
 import {
 	delay,

@@ -1,5 +1,5 @@
-import type { RuntimeResourceContext } from "@tengen/runtime-core";
-import type { InMemoryCodingToolRegistry } from "@tengen/runtime-tools";
+import type { RuntimeResourceContext } from "@pi-square/runtime-core";
+import type { InMemoryCodingToolRegistry } from "@pi-square/runtime-tools";
 import type { CodingAgentSandboxAuthorizationPort } from "../../execution/sandbox/authorization-contract.js";
 import { confirmSandboxPermission } from "../../execution/sandbox/permission-policy.js";
 import { CodingAgentSessionExecutionRuntime } from "../../execution/session/runtime.js";

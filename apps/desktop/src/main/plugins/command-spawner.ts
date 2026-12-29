@@ -1,10 +1,11 @@
 import { createServer } from "node:net";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import { webContents } from "electron";
-import type { InstalledPlugin, PluginCommandSpawnStatus } from "../../preload/api-types/plugins.js";
+import type { PluginCommandSpawnStatus } from "../../preload/api-types/plugins.js";
 import { PLUGIN_EXECUTION_CHANNELS } from "../../shared/plugin-ipc.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins } from "./plugin-catalog.js";
+import { requireBundledCommand } from "./plugin-permission-policy.js";
 import { prepareLocalRuntimeCommand } from "./runtime-command.js";
 import { allocateRemotePort, forwardRemotePort, type SpawnedProcess, startProcess } from "./spawned-process.js";
 
@@ -37,10 +38,6 @@ interface SpawnRecord {
 
 const records = new Map<string, SpawnRecord>();
 let counter = 0;
-
-function hasGrantedPermission(plugin: InstalledPlugin, permission: "agent.command.spawn"): boolean {
-	return plugin.permissions.includes(permission) && plugin.grantedPermissions.includes(permission);
-}
 
 function sanitizeArgs(args: unknown): string[] {
 	if (args === undefined) return [];
@@ -141,16 +138,7 @@ export async function spawnPluginCommand(
 	}
 	const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
 	if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
-	if (!plugin.enabled) throw new Error(`Plugin disabled: ${pluginId}`);
-	if (!hasGrantedPermission(plugin, "agent.command.spawn")) {
-		throw new Error("Plugin permission denied: agent.command.spawn");
-	}
-	if (!plugin.declaredCommands.includes(file)) {
-		throw new Error(`Command not declared: ${file}`);
-	}
-	if (!plugin.grantedCommandNames.includes(file)) {
-		throw new Error(`Command disabled by user: ${file}`);
-	}
+	requireBundledCommand(plugin, file, "agent.command.spawn");
 	const alive = [...records.values()].filter((record) => record.pluginId === pluginId && record.exit === undefined);
 	if (alive.length >= MAX_SPAWNS_PER_PLUGIN) {
 		throw new Error(`Too many running commands for plugin ${pluginId} (max ${MAX_SPAWNS_PER_PLUGIN})`);

@@ -2,7 +2,7 @@ import { createRootRoute, createRoute, createRouter, createHashHistory, redirect
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { InitialRoutePaint } from "./root-layout/InitialRoutePaint";
 import { lazyRoutePage } from "./root-layout/lazy-route-page";
-import { RouteContentLoadingView } from "@tengen-agent/theme-ui/app/RouteContentLoadingView";
+import { RouteContentLoadingView } from "@pi-square-lab/theme-ui/app/RouteContentLoadingView";
 import { RootLayout } from "./App";
 import {
 	loadAbilitiesManagePage,

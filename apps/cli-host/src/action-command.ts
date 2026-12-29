@@ -1,6 +1,6 @@
 import { writeSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { ActionRpcError, createActionRpcClient, readActionRpcEndpoint } from "@tengen/action-rpc";
+import { ActionRpcError, createActionRpcClient, readActionRpcEndpoint } from "@pi-square/action-rpc";
 import { z } from "zod";
 
 const actionErrorCommandSchema = z.object({
@@ -48,17 +48,17 @@ type ActionSubcommandDefinition = {
 	run: (client: ActionRpcClient, command: ActionCommand) => Promise<unknown> | unknown;
 };
 
-const HELP_TEXT = `Tengen action command line interface
+const HELP_TEXT = `pi-square action command line interface
 
 Usage:
-  tengen action search [query] [--domain <domain>]
-  tengen action describe <action-id>
-  tengen action run <action-id> [json-input]
-  tengen action -h
-  tengen action --help
+  pi-square action search [query] [--domain <domain>]
+  pi-square action describe <action-id>
+  pi-square action run <action-id> [json-input]
+  pi-square action -h
+  pi-square action --help
 
 Description:
-  Operate the running Tengen Desktop app through its local action RPC.
+  Operate the running pi-square Desktop app through its local action RPC.
   The GUI must already be running. Do not guess action ids or parameters
   from memory; discover them at runtime.
 
@@ -76,12 +76,12 @@ Capability areas (high-level only; live catalog comes from search):
   batch-tasks, scheduler, knowledge, plugins, im, webhook, downloads, updater
 
 Examples:
-  tengen action search ""
-  tengen action search "model"
-  tengen action search "定时" --domain scheduler
-  tengen action describe models.query
-  tengen action run models.query '{"operation":"help"}'
-  tengen action run models.query '{"operation":"list"}'
+  pi-square action search ""
+  pi-square action search "model"
+  pi-square action search "定时" --domain scheduler
+  pi-square action describe models.query
+  pi-square action run models.query '{"operation":"help"}'
+  pi-square action run models.query '{"operation":"list"}'
 
 JSON input:
   In PowerShell and POSIX shells, wrap the JSON argument in single quotes.

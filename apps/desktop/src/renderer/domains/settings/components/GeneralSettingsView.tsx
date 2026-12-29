@@ -1,5 +1,5 @@
 import { NOTIFICATION_SOUND_WAVEFORMS } from "@shared/audio/notification-sound-waveforms";
-import { GeneralSettingsView as ThemeGeneralSettingsView } from "@tengen-agent/theme-ui/settings";
+import { GeneralSettingsView as ThemeGeneralSettingsView } from "@pi-square-lab/theme-ui/settings";
 import { BUILTIN_NOTIFICATION_SOUND_IDS, isBuiltinNotificationSoundId } from "@/shared/notification-preferences";
 import { SETTINGS_SECTION } from "../registry";
 import { ChromiumNetworkSettingsSection } from "./ChromiumNetworkSettingsSection";

@@ -4,9 +4,9 @@ import { resolveUpdateFeedBase, verifyUpdateFeed } from "./verify-update-feed.mj
 
 const version = "0.5.46";
 const metadata = {
-	"latest.yml": `version: ${version}\npath: Tengen-Setup-${version}.exe\nfiles:\n  - url: Tengen-Setup-${version}.exe\n`,
-	"latest-mac.yml": `version: ${version}\nfiles:\n  - url: Tengen-${version}.zip\n    sha512: test\n`,
-	"latest-linux.yml": `version: ${version}\npath: Tengen-${version}.AppImage\nfiles:\n  - url: Tengen-${version}.AppImage\n`,
+	"latest.yml": `version: ${version}\npath: pi-square-Setup-${version}.exe\nfiles:\n  - url: pi-square-Setup-${version}.exe\n`,
+	"latest-mac.yml": `version: ${version}\nfiles:\n  - url: pi-square-${version}.zip\n    sha512: test\n`,
+	"latest-linux.yml": `version: ${version}\npath: pi-square-${version}.AppImage\nfiles:\n  - url: pi-square-${version}.AppImage\n`,
 };
 
 function createFetch() {
@@ -25,34 +25,34 @@ function createFetch() {
 test("resolves provider-specific public feed bases", () => {
 	assert.equal(
 		resolveUpdateFeedBase({
-			env: { TENGEN_UPDATE_PROVIDER: "generic", TENGEN_UPDATE_URL: "https://updates.example.com/desktop/stable" },
+			env: { PI_SQUARE_UPDATE_PROVIDER: "generic", PI_SQUARE_UPDATE_URL: "https://updates.example.com/desktop/stable" },
 			version,
 		}),
 		"https://updates.example.com/desktop/stable/",
 	);
 	assert.equal(
 		resolveUpdateFeedBase({
-			env: { TENGEN_UPDATE_PROVIDER: "github", TENGEN_UPDATE_GITHUB_OWNER: "tengen-agent", TENGEN_UPDATE_GITHUB_REPO: "tengen" },
+			env: { PI_SQUARE_UPDATE_PROVIDER: "github", PI_SQUARE_UPDATE_GITHUB_OWNER: "example", PI_SQUARE_UPDATE_GITHUB_REPO: "desktop" },
 			version,
 		}),
-		"https://github.com/tengen-agent/tengen/releases/download/v0.5.46/",
+		"https://github.com/example/desktop/releases/download/v0.5.46/",
 	);
 });
 
 test("accepts a Git tag version with the leading v", () => {
 	assert.equal(
 		resolveUpdateFeedBase({
-			env: { TENGEN_UPDATE_PROVIDER: "github", TENGEN_UPDATE_GITHUB_OWNER: "tengen-agent", TENGEN_UPDATE_GITHUB_REPO: "tengen" },
+			env: { PI_SQUARE_UPDATE_PROVIDER: "github", PI_SQUARE_UPDATE_GITHUB_OWNER: "example", PI_SQUARE_UPDATE_GITHUB_REPO: "desktop" },
 		version: "v0.5.46",
 		}),
-		"https://github.com/tengen-agent/tengen/releases/download/v0.5.46/",
+		"https://github.com/example/desktop/releases/download/v0.5.46/",
 	);
 });
 
 test("verifies all platform metadata and referenced artifacts", async () => {
 	const fake = createFetch();
 	const result = await verifyUpdateFeed({
-		env: { TENGEN_UPDATE_PROVIDER: "generic", TENGEN_UPDATE_URL: "https://updates.example.com/desktop/stable" },
+		env: { PI_SQUARE_UPDATE_PROVIDER: "generic", PI_SQUARE_UPDATE_URL: "https://updates.example.com/desktop/stable" },
 		version,
 		fetchImpl: fake.fetchImpl,
 		retryDelayMs: 0,
@@ -70,7 +70,7 @@ test("falls back to a ranged GET when a CDN rejects HEAD", async () => {
 		return fake.fetchImpl(url, init);
 	};
 	await verifyUpdateFeed({
-		env: { TENGEN_UPDATE_PROVIDER: "generic", TENGEN_UPDATE_URL: "https://updates.example.com/desktop/stable" },
+		env: { PI_SQUARE_UPDATE_PROVIDER: "generic", PI_SQUARE_UPDATE_URL: "https://updates.example.com/desktop/stable" },
 		version,
 		metadataFiles: ["latest-linux.yml"],
 		fetchImpl,
@@ -81,9 +81,9 @@ test("falls back to a ranged GET when a CDN rejects HEAD", async () => {
 
 test("rejects a feed that serves a different release version", async () => {
 	const fake = createFetch();
-	assert.rejects(
+	await assert.rejects(
 		verifyUpdateFeed({
-			env: { TENGEN_UPDATE_PROVIDER: "generic", TENGEN_UPDATE_URL: "https://updates.example.com/desktop/stable" },
+			env: { PI_SQUARE_UPDATE_PROVIDER: "generic", PI_SQUARE_UPDATE_URL: "https://updates.example.com/desktop/stable" },
 			version: "0.5.47",
 			metadataFiles: ["latest.yml"],
 			fetchImpl: fake.fetchImpl,

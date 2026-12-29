@@ -1,4 +1,4 @@
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
 
 const AVATAR_DIRECTORY = "./agent-team-avatars";
 

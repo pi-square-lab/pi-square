@@ -1,4 +1,4 @@
-import { WebhookDeleteApprovalView as ThemeView } from "@tengen-agent/theme-ui/action-approval/WebhookDeleteApprovalView";
+import { WebhookDeleteApprovalView as ThemeView } from "@pi-square-lab/theme-ui/action-approval/WebhookDeleteApprovalView";
 import { useTranslation } from "react-i18next";
 import { ManageActionApprovalFrameView } from "../ManageActionApprovalFrameView";
 import type { WebhookDeleteApprovalModel } from "./useWebhookDeleteApprovalModel";

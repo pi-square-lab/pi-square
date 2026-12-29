@@ -14,12 +14,12 @@ describe("project MCP config files", () => {
 	});
 
 	async function createProject(): Promise<string> {
-		const root = await mkdtemp(join(tmpdir(), "tengen-mcp-project-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-mcp-project-"));
 		directories.push(root);
 		return root;
 	}
 
-	it("round-trips a project install through <root>/.tengen/mcp.json", async () => {
+	it("round-trips a project install through <root>/.pi-square/mcp.json", async () => {
 		const cwd = await createProject();
 
 		await writeMcpConfig(
@@ -27,7 +27,7 @@ describe("project MCP config files", () => {
 			{ scope: "project", cwd },
 		);
 
-		const onDisk = JSON.parse(await readFile(join(cwd, ".tengen", "mcp.json"), "utf8"));
+		const onDisk = JSON.parse(await readFile(join(cwd, ".pi-square", "mcp.json"), "utf8"));
 		expect(onDisk).toEqual({ mcpServers: { docs: { command: "npx", args: ["-y", "docs-mcp"] } } });
 		await expect(readMcpConfig({ scope: "project", cwd })).resolves.toEqual(onDisk);
 	});
@@ -54,7 +54,7 @@ describe("project MCP config files", () => {
 		);
 	});
 
-	it("reads only .mcp.json entries Tengen understands and keeps variable references unexpanded", async () => {
+	it("reads only .mcp.json entries pi-square understands and keeps variable references unexpanded", async () => {
 		const cwd = await createProject();
 		await writeFile(
 			join(cwd, ".mcp.json"),
@@ -66,9 +66,9 @@ describe("project MCP config files", () => {
 				},
 			}),
 		);
-		await mkdir(join(cwd, ".tengen"), { recursive: true });
+		await mkdir(join(cwd, ".pi-square"), { recursive: true });
 		await writeFile(
-			join(cwd, ".tengen", "mcp.json"),
+			join(cwd, ".pi-square", "mcp.json"),
 			JSON.stringify({ mcpServers: { native: { command: "native" } } }),
 		);
 

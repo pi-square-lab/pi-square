@@ -12,6 +12,7 @@ import type {
 import type { McpServerConfigData } from "../../../preload/api-types/mcp.js";
 import { getApplicationCacheService } from "../../cache/application-cache-service.js";
 import { getAppLogger } from "../../logger.js";
+import { rejectExternalPlugin } from "../../plugins/external-plugin-policy.js";
 import {
 	type GitHubMarketplaceCredentialStore,
 	getGitHubMarketplaceCredentialStore,
@@ -163,6 +164,7 @@ export class OpenMarketplaceManager {
 	}
 
 	async install(type: "skill" | "plugin", slug: string, sourceId = DEFAULT_MARKETPLACE_SOURCE_ID): Promise<void> {
+		if (type === "plugin") return rejectExternalPlugin();
 		const source = this.requireSource(sourceId);
 		if (!source.enabled) throw new Error(`Marketplace source is disabled: ${sourceId}`);
 		await this.workerFor(source).install(type, slug);

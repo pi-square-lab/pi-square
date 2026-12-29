@@ -5,8 +5,8 @@ import {
 	type RuntimeResourceContext,
 	type RuntimeResources,
 	type RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
-import type { RuntimeSnapshotAcquireContext, RuntimeSnapshotProvider } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { RuntimeSnapshotAcquireContext, RuntimeSnapshotProvider } from "@pi-square/runtime-core/kernel";
 import { acquireProductTurn } from "./acquire-product-turn.js";
 
 type TurnSources = Parameters<typeof acquireProductTurn>[1];

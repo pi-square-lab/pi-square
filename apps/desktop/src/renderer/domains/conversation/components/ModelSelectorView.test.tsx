@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { ModelSelectorView, type ModelSelectorViewProps } from "@tengen-agent/theme-ui/chat";
-import { DetailDrawer } from "@tengen-agent/theme-ui/overlays";
+import { ModelSelectorView, type ModelSelectorViewProps } from "@pi-square-lab/theme-ui/chat";
+import { DetailDrawer } from "@pi-square-lab/theme-ui/overlays";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 class ResizeObserverStub {

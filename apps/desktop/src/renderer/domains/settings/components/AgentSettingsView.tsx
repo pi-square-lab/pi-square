@@ -9,12 +9,12 @@ import {
 	DialogTitle,
 	DialogTrigger,
 	TEXTAREA_FILL_CLASS,
-} from "@tengen-agent/ui";
-import { Switch } from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
+import { Switch } from "@pi-square-lab/ui";
 import { useMemo, useState } from "react";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import type { AgentSettingsModel } from "./useAgentSettingsModel";
 import { RuntimeConfigurationSections } from "./RuntimeConfigurationSections";
 import type { RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
@@ -144,7 +144,7 @@ export function AgentSettingsView({
 						title={model.labels.appOp}
 						description={model.labels.appOpDescription}
 					>
-						<Switch checked={model.tengenCliEnabled} onCheckedChange={model.actions.toggleTengenCli} />
+						<Switch checked={model.piSquareCliEnabled} onCheckedChange={model.actions.togglePiSquareCli} />
 					</SettingRow>
 					<SettingRow
 						title={model.labels.agentSkill}

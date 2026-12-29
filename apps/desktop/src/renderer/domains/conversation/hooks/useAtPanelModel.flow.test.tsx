@@ -24,7 +24,7 @@ function installFs() {
 		{ name: "src", path: `${cwd}/src`, relPath: "src", isDirectory: true },
 		{ name: "a.ts", path: `${cwd}/src/a.ts`, relPath: "src/a.ts" },
 	]);
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: { fs: { readDir, listFilesRecursive } },
 	});
@@ -121,7 +121,7 @@ describe("useAtPanelModel directory citation", () => {
 					resolveFiles = resolve;
 				}),
 		);
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				fs: {

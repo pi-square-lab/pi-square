@@ -1,9 +1,9 @@
-import { Value } from "@sinclair/typebox/value";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionEndpoint,
 	defineSessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
+import { Value } from "@sinclair/typebox/value";
 import {
 	CODING_AGENT_PLAN_MODE_EXTENSION_ID,
 	type CodingAgentPermissionMode,

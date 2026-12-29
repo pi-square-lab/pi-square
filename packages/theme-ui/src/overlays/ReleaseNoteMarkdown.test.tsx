@@ -8,9 +8,9 @@ function renderNote(note: string): string {
 
 describe("ReleaseNoteMarkdown", () => {
 	it("opens web links in a new window so the host hands them to the system browser", () => {
-		const html = renderNote("See [the issue](https://github.com/tengen-agent/tengen/issues/8).");
+		const html = renderNote("See [the issue](https://github.com/pi-square-lab/pi-square/issues/8).");
 
-		expect(html).toContain('href="https://github.com/tengen-agent/tengen/issues/8"');
+		expect(html).toContain('href="https://github.com/pi-square-lab/pi-square/issues/8"');
 		expect(html).toContain('target="_blank"');
 		expect(html).toContain('rel="noopener noreferrer"');
 	});
@@ -23,7 +23,7 @@ describe("ReleaseNoteMarkdown", () => {
 	});
 
 	it("keeps a release image hidden until it loads, so a failed load shows nothing", () => {
-		const url = "https://github.com/tengen-agent/tengen/releases/download/v0.6.34/whats-new-zh.webp";
+		const url = "https://github.com/pi-square-lab/pi-square/releases/download/v0.6.34/whats-new-zh.webp";
 		const html = renderNote(`![本版介绍](${url})\n\n- 一条`);
 
 		expect(html).toContain(`src="${url}"`);

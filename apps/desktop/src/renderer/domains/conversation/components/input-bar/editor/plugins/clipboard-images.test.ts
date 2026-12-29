@@ -15,11 +15,11 @@ function clipboardData(options: {
 }
 
 describe("readClipboardImages", () => {
-	it("reads every image from a marked Tengen message and ignores the duplicated native first image", () => {
+	it("reads every image from a marked pi-square message and ignores the duplicated native first image", () => {
 		const duplicatedNativeFile = new File([new Uint8Array([9])], "native.png", { type: "image/png" });
 		const result = readClipboardImages(
 			clipboardData({
-				html: `<div data-tengen-user-message="1"><img data-tengen-clipboard-image src="data:image/png;base64,AQID"><img data-tengen-clipboard-image src="data:image/png;base64,BAUG"></div>`,
+				html: `<div data-pi-square-user-message="1"><img data-pi-square-clipboard-image src="data:image/png;base64,AQID"><img data-pi-square-clipboard-image src="data:image/png;base64,BAUG"></div>`,
 				text: "message text",
 				items: [
 					{
@@ -32,7 +32,7 @@ describe("readClipboardImages", () => {
 		);
 
 		expect(result).toEqual({
-			kind: "tengen-message",
+			kind: "pi-square-message",
 			messageText: "message text",
 			images: [
 				{ data: "AQID", mimeType: "image/png", name: "copied-image-1.png" },
@@ -59,19 +59,19 @@ describe("readClipboardImages", () => {
 		expect(result).toEqual({ kind: "files", files: [file] });
 	});
 
-	it("keeps Tengen image payloads encoded instead of allocating decoded Files", () => {
+	it("keeps pi-square image payloads encoded instead of allocating decoded Files", () => {
 		const atobSpy = vi.spyOn(globalThis, "atob");
 		const payload = "A".repeat(1_000_000);
 
 		const result = readClipboardImages(
 			clipboardData({
-				html: `<div data-tengen-user-message="1"><img data-tengen-clipboard-image="" src="data:image/png;base64,${payload}" alt=""></div>`,
+				html: `<div data-pi-square-user-message="1"><img data-pi-square-clipboard-image="" src="data:image/png;base64,${payload}" alt=""></div>`,
 				text: "large image",
 			}),
 		);
 
-		expect(result.kind).toBe("tengen-message");
-		if (result.kind === "tengen-message") expect(result.images[0]?.data).toBe(payload);
+		expect(result.kind).toBe("pi-square-message");
+		if (result.kind === "pi-square-message") expect(result.images[0]?.data).toBe(payload);
 		expect(atobSpy).not.toHaveBeenCalled();
 	});
 });

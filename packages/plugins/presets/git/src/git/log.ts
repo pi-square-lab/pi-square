@@ -1,4 +1,4 @@
-import type { PluginCommandRunResult } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandRunResult } from "@pi-square-lab/plugin-sdk";
 import { getGitCommand } from "./runtime";
 import type { BranchRef, ChangeEntry, GraphScope, GraphSelection } from "./types";
 

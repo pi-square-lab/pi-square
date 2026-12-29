@@ -1,10 +1,10 @@
 import {
 	CODING_AGENT_ASK_USER_QUESTION_FUNCTION,
 	CODING_AGENT_PLAN_REVIEW_FUNCTION,
-} from "@tengen/coding-agent/function-extensions";
-import type { InitializationRollbackScope } from "@tengen/runtime-core";
-import type { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
-import type { DurableHandlers, DurableParams, DurablePeer } from "@tengen/runtime-node/durable";
+} from "@pi-square/coding-agent/function-extensions";
+import type { InitializationRollbackScope } from "@pi-square/runtime-core";
+import type { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
+import type { DurableHandlers, DurableParams, DurablePeer } from "@pi-square/runtime-node/durable";
 
 // 审批与提问使用同一挂接的单个等待槽，取消按种类及 ID 关联，不能撤销其他轮次的面板。
 export function interactionRelay(control: DurablePeer, revision: string): DurableHandlers {

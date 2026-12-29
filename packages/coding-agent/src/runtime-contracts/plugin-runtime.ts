@@ -3,8 +3,8 @@ import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolSnapshot, McpRuntimeToolView } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolSnapshot, McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import type {
 	AgentPluginContinuationInvoker,
 	AgentPluginRuntimeConfig,

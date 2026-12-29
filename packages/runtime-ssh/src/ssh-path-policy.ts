@@ -1,5 +1,5 @@
-import type { EditPathPolicy, WritePathPolicy } from "@tengen/runtime-node/coding";
-import { normalizeRemotePath } from "@tengen/ssh-transport";
+import type { EditPathPolicy, WritePathPolicy } from "@pi-square/runtime-node/coding";
+import { normalizeRemotePath } from "@pi-square/ssh-transport";
 
 /**
  * 远端路径的写入策略。
@@ -11,7 +11,7 @@ import { normalizeRemotePath } from "@tengen/ssh-transport";
  * 路径比较也不能用 `node:path`：本机可能是 Windows，而远端路径永远是 POSIX 的。
  * `resolve()` 会把它们拼成反斜杠形式，前缀判断随即失效。
  */
-const PROTECTED_SUBDIRECTORIES = [".tengen/skills", ".agents/skills"];
+const PROTECTED_SUBDIRECTORIES = [".pi-square/skills", ".agents/skills"];
 
 export function createSshPathPolicies(remoteCwd: string): {
 	editPathPolicy: EditPathPolicy;
@@ -23,7 +23,7 @@ export function createSshPathPolicies(remoteCwd: string): {
 		const target = normalizeRemotePath(absolutePath);
 		for (const protectedRoot of protectedRoots) {
 			if (target === protectedRoot || target.startsWith(`${protectedRoot}/`)) {
-				return `${protectedRoot} is managed by Tengen and is read-only.`;
+				return `${protectedRoot} is managed by pi-square and is read-only.`;
 			}
 		}
 		return undefined;

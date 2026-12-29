@@ -3,11 +3,11 @@ import type {
 	RuntimeHostSessionAssembly,
 	RuntimeSessionExtensionHost,
 	RuntimeSessionObservationEvent,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type {
 	SessionExtensionEndpointToken,
 	SessionExtensionObservationToken,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import type { DurableJson } from "../durable-protocol/index.js";
 import { dto, record, type Scope } from "./wire.js";
 

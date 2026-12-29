@@ -10,21 +10,21 @@
 		"build": {
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!README*", "!CHANGELOG*"],
-			"env": ["NODE_ENV", "TENGEN_PLUGIN_DEV_WATCH", "TENGEN_PLUGIN_DOCS_SRC", "VETD_SRC"],
+			"env": ["NODE_ENV", "PI_SQUARE_PLUGIN_DEV_WATCH", "PI_SQUARE_PLUGIN_DOCS_SRC", "VETD_SRC"],
 			"outputs": ["dist/**", "release/**", ".next/**", "!.next/cache/**"]
 		},
-		"@tengen-agent/plugin-sdk#build": {
+		"@pi-square-lab/plugin-sdk#build": {
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/plugin/**", "!test/**", "!tests/**", "!README*", "!CHANGELOG*"],
-			"env": ["NODE_ENV", "TENGEN_PLUGIN_DEV_WATCH", "TENGEN_PLUGIN_DOCS_SRC", "VETD_SRC"],
+			"env": ["NODE_ENV", "PI_SQUARE_PLUGIN_DEV_WATCH", "PI_SQUARE_PLUGIN_DOCS_SRC", "VETD_SRC"],
 			"outputs": ["dist/**", "release/**", ".next/**", "!.next/cache/**"]
 		},
-		"@tengen/desktop#build": {
-			"dependsOn": ["^build", "@tengen-agent/plugin-vite#build"],
+		"@pi-square/desktop#build": {
+			"dependsOn": ["^build", "@pi-square-lab/plugin-vite#build"],
 			"cache": false,
-			"env": ["NODE_ENV", "TENGEN_*", "VETD_*"]
+			"env": ["NODE_ENV", "PI_SQUARE_*", "VETD_*"]
 		},
-		"@tengen/docs-site#build": {
+		"@pi-square/docs-site#build": {
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!README*", "!CHANGELOG*"],
 			"env": ["DOCS_SITE_URL", "NODE_ENV"],
@@ -32,7 +32,7 @@
 		},
 		"dev": {
 			"cache": false,
-			"env": ["TENGEN_*", "VETD_*", "DOCS_SITE_URL", "NODE_ENV"],
+			"env": ["PI_SQUARE_*", "VETD_*", "DOCS_SITE_URL", "NODE_ENV"],
 			"persistent": true
 		}
 	}

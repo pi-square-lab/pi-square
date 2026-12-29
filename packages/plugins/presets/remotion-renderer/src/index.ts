@@ -1,4 +1,4 @@
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 import { stopRemotionServer } from "./engine/engine-manager";
 import { createRemotionProvider } from "./provider/remotion-provider";
 import { setPluginContext } from "./runtime";

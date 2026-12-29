@@ -1,5 +1,5 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
-import { type Disposable, DOMAIN_MEDIA_CAPABILITIES } from "@tengen-agent/capability-sdk";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
+import { type Disposable, DOMAIN_MEDIA_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import type { ArtifactStore } from "../artifacts/artifact-store.js";
 import type { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
@@ -11,7 +11,7 @@ import { getDesktopModelCredentialStore } from "../models/model-credential-store
 import { getDesktopModelSettingsService, onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { desktopModelFetch } from "../proxy/proxy-host.js";
 
-const DOMAIN_MEDIA_PROVIDER_OWNER = "tengen.domain.media";
+const DOMAIN_MEDIA_PROVIDER_OWNER = "pi-square.domain.media";
 const log = getAppLogger("media-generation");
 
 export interface DesktopMediaRuntime {

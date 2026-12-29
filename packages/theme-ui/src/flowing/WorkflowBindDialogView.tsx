@@ -7,7 +7,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 
 export interface WorkflowBindStageView {
 	readonly name: string;

@@ -1,7 +1,7 @@
 import {
 	PetActionGalleryView,
 	PetSettingsView as ThemePetSettingsView,
-} from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/theme-ui/settings";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
 import type { PetSettingsModel } from "./usePetSettingsModel";

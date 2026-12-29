@@ -1,4 +1,4 @@
-import { NEW_SESSION_TEXTURE_MASK, NewSessionAmbientGlow } from "@tengen-agent/theme-ui/chat/NewSessionBackground";
+import { NEW_SESSION_TEXTURE_MASK, NewSessionAmbientGlow } from "@pi-square-lab/theme-ui/chat/NewSessionBackground";
 
 /**
  * 涟漪：一层同心圆环铺满整页，纹理之一。

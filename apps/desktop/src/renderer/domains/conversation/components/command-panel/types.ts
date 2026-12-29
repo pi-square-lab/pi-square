@@ -1,5 +1,5 @@
+import type { ContextRingViewProps } from "@pi-square-lab/theme-ui/chat";
 import type { SkillInfo } from "@preload/api";
-import type { ContextRingViewProps } from "@tengen-agent/theme-ui/chat";
 import type { ConnectorGridItem } from "../../hooks/useConnectorGrid";
 import type { ConnectorTokenInput } from "../input-bar/editor/inputEditorHandle";
 

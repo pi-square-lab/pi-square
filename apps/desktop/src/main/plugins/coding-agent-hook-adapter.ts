@@ -5,9 +5,9 @@ import type {
 	HookDispatchOutcome,
 	HookOutputEntry,
 	HookRunSummary,
-} from "@tengen/coding-agent/hooks";
-import { aggregateHookDispatchOutcomes, emptyHookDispatchOutcome } from "@tengen/coding-agent/hooks";
-import type { PluginCodingAgentHookEvent, PluginCodingAgentHookEventName } from "@tengen-agent/plugin-sdk";
+} from "@pi-square/coding-agent/hooks";
+import { aggregateHookDispatchOutcomes, emptyHookDispatchOutcome } from "@pi-square/coding-agent/hooks";
+import type { PluginCodingAgentHookEvent, PluginCodingAgentHookEventName } from "@pi-square-lab/plugin-sdk";
 import { invokeDesktopPluginHook } from "./coding-agent-hook-invocation.js";
 import {
 	type DesktopPluginHookBinding,

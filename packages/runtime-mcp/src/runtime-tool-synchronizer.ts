@@ -1,5 +1,5 @@
-import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { MCP_RUNTIME_OBSERVATION } from "./observations.js";
 
 export interface McpRuntimeToolBinding {

@@ -10,7 +10,8 @@ import {
 	type DurableApproval,
 	type DurableParams,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
+import { prepareDurableDirectory } from "@pi-square/runtime-pi-durable";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
 import { managedWorkspace } from "../src/durable/managed-files.js";
 import { textModel } from "../src/durable/text-binding.js";
@@ -21,6 +22,7 @@ import {
 	workspaceIdentity,
 	workspaceTools,
 } from "../src/durable/workspace-tools.js";
+import { useCliHome } from "./support/cli-home.js";
 
 // 根入口会使用外置的 Node ESM，包内入口则使用源码。两者都必须在载入平台实现前拦截，绝不委托系统启动进程。
 const platform = vi.hoisted(() => {
@@ -82,7 +84,7 @@ afterAll(() => platform.restore());
 
 const input = { command: "mock-foreground", timeout: 12 };
 async function fixture() {
-	const base = resolve(import.meta.dirname, "../../../.tmp/tengen2/command-mock");
+	const base = resolve(import.meta.dirname, "../../../.tmp/pi-square/command-mock");
 	await mkdir(base, { recursive: true });
 	const root = await realpath(await mkdtemp(join(base, "case-")));
 	onTestFinished(async () => {
@@ -100,21 +102,22 @@ async function fixture() {
 	const system = join(root, "Windows");
 	const home = join(root, "home");
 	await Promise.all([cwd, directory, temp, bin, system, home].map((path) => mkdir(path)));
+	await prepareDurableDirectory(directory, true);
 	const command = {
-		windowsSandboxHostPath: join(bin, "tengen-windows-sandbox-host.exe"),
+		windowsSandboxHostPath: join(bin, "pi-square-windows-sandbox-host.exe"),
 		shellPath: join(bin, "pwsh.exe"),
 	};
-	const setup = join(bin, "tengen-windows-sandbox-setup.exe");
+	const setup = join(bin, "pi-square-windows-sandbox-setup.exe");
 	await Promise.all(
-		[command.windowsSandboxHostPath, command.shellPath, setup, join(bin, "tengen-command-runner.exe")].map((file) =>
-			writeFile(file, "mock"),
+		[command.windowsSandboxHostPath, command.shellPath, setup, join(bin, "pi-square-command-runner.exe")].map(
+			(file) => writeFile(file, "mock"),
 		),
 	);
 	vi.stubGlobal("process", Object.create(process, { connected: { value: true }, send: { value: vi.fn() } }));
-	for (const key of ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TENGEN_HOME"]) vi.stubEnv(key, home);
-	vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(home, "agent"));
+	useCliHome(home);
+	for (const key of ["APPDATA", "LOCALAPPDATA"]) vi.stubEnv(key, home);
 	vi.stubEnv("SystemRoot", system);
-	vi.stubEnv("TENGEN_DURABLE_ROLE", "host");
+	vi.stubEnv("PI_SQUARE_DURABLE_ROLE", "host");
 	for (const key of ["TMPDIR", "TEMP", "TMP"]) vi.stubEnv(key, temp);
 	const scope = { cwd, family: "family", agentId: "agent", subject: "test", revision: "r1" };
 	const binding = {

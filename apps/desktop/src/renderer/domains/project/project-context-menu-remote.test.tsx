@@ -2,7 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { ProjectContextMenuView, type ProjectContextMenuViewProps } from "@tengen-agent/theme-ui/project";
+import { ProjectContextMenuView, type ProjectContextMenuViewProps } from "@pi-square-lab/theme-ui/project";
 
 const noop = (): void => {};
 const props: ProjectContextMenuViewProps = {

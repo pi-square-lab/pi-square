@@ -1,8 +1,8 @@
-import { SendButton as ThemeSendButton } from "@tengen-agent/theme-ui/chat/SendButton";
-import type { SendButtonProps as ThemeSendButtonProps } from "@tengen-agent/theme-ui/chat";
+import { SendButton as ThemeSendButton } from "@pi-square-lab/theme-ui/chat/SendButton";
+import type { SendButtonProps as ThemeSendButtonProps } from "@pi-square-lab/theme-ui/chat";
 import { useTranslation } from "react-i18next";
 
-export type { SendButtonLabels } from "@tengen-agent/theme-ui/chat";
+export type { SendButtonLabels } from "@pi-square-lab/theme-ui/chat";
 
 type HostSendButtonProps = Omit<ThemeSendButtonProps, "labels">;
 

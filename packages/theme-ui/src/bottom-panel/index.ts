@@ -1,6 +1,6 @@
-import type { ThemeSurfaceConfig } from "@tengen-agent/theme-sdk";
+import type { ThemeSurfaceConfig } from "@pi-square-lab/theme-sdk";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeSurfaceRegistry {
 		readonly "bottomPanel.panel"?: ThemeSurfaceConfig;
 	}

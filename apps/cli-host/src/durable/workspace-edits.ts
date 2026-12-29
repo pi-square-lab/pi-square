@@ -1,8 +1,8 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
-import { createLocalMutationHost, type NodeFileReadSession } from "@tengen/runtime-node/coding";
-import type { DurableProcessScope, OperationOutcome } from "@tengen/runtime-node/durable";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
+import { createLocalMutationHost, type NodeFileReadSession } from "@pi-square/runtime-node/coding";
+import type { DurableProcessScope, OperationOutcome } from "@pi-square/runtime-node/durable";
 import { managedRead } from "./managed-read.js";
 
 function revision(path: string) {

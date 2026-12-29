@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tengen-agent/ui/dialog";
-import { Input } from "@tengen-agent/ui/input";
+import { Button } from "@pi-square-lab/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pi-square-lab/ui/dialog";
+import { Input } from "@pi-square-lab/ui/input";
 
 export interface NewProjectDialogViewLabels {
 	readonly title: string;

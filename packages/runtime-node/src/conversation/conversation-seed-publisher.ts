@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { toPortableTengenPath } from "@tengen/action-rpc";
-import type { ConversationDocument, ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
+import { toPortablePiSquarePath } from "@pi-square/action-rpc";
+import type { ConversationDocument, ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import {
 	CONVERSATION_SCHEMA_VERSION,
 	CONVERSATION_STORAGE_ERROR_CODES,
@@ -11,7 +11,7 @@ import {
 	type ConversationSeedRecord,
 	ConversationStorageError,
 	isConversationSeedRecord,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 import {
 	documentFromFile,
 	encodeConversationSessionId,
@@ -125,9 +125,9 @@ function createConversationSeedPublication(options: ConversationSeedPublicationO
 		sessionId: options.targetSessionId,
 		createdAt: options.createdAt,
 		...(options.agentId !== undefined ? { agentId: options.agentId } : {}),
-		...(options.cwd !== undefined ? { cwd: toPortableTengenPath(options.cwd) } : {}),
+		...(options.cwd !== undefined ? { cwd: toPortablePiSquarePath(options.cwd) } : {}),
 		...(options.parentSessionPath !== undefined
-			? { parentSessionPath: toPortableTengenPath(options.parentSessionPath) }
+			? { parentSessionPath: toPortablePiSquarePath(options.parentSessionPath) }
 			: {}),
 		...(options.parentEntryId !== undefined ? { parentEntryId: options.parentEntryId } : {}),
 	};

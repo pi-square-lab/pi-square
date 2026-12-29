@@ -1,7 +1,7 @@
 import { BatchProjectFormFields } from "@domains/batch-tasks/components/BatchProjectFormFields";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { BatchTasksApprovalFrameView } from "@tengen-agent/theme-ui/action-approval/BatchTasksApprovalFrameView";
-import { Drawer, DrawerContent } from "@tengen-agent/ui/drawer";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { BatchTasksApprovalFrameView } from "@pi-square-lab/theme-ui/action-approval/BatchTasksApprovalFrameView";
+import { Drawer, DrawerContent } from "@pi-square-lab/ui/drawer";
 import type { BatchTasksProjectApprovalModel } from "./useBatchTasksProjectApprovalModel";
 
 function ValueRow({ label, value }: { label: string; value: string | number }): JSX.Element {

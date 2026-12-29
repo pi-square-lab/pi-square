@@ -1,5 +1,5 @@
 import { Button } from "@shared/components/ui/button";
-import { StageDialogContent } from "@tengen-agent/theme-ui/shared";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/shared";
 import { showToast } from "@shared/store/toast-atoms";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useRef, useState } from "react";
@@ -60,7 +60,7 @@ export function UsageTicketDialog({
 			link.download = ticket.fileName;
 			link.click();
 		}, labels.saved);
-	const copy = () => exportImage((dataUrl) => window.tengen.clipboard.writeImage(dataUrl), labels.copied);
+	const copy = () => exportImage((dataUrl) => window.piSquare.clipboard.writeImage(dataUrl), labels.copied);
 
 	return (
 		<DialogPrimitive.Root>

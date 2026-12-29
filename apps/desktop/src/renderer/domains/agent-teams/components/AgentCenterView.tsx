@@ -1,5 +1,5 @@
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
-import { Button } from "@tengen-agent/ui";
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
+import { Button } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentCenterModel } from "../hooks/useAgentCenterModel";

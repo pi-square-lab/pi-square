@@ -1,12 +1,12 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, AssistantMessage, Message, Model } from "@tengen/ai";
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter/hooks";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, AssistantMessage, Message, Model } from "@pi-square/ai";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter/hooks";
 import type {
 	ContextCompositionReport,
 	RuntimeDocumentParticipant,
 	RuntimeObservationPublisher,
 	SessionNoticeCode,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type {
 	ContextCompositionPublisher,
 	ContextStrategy,
@@ -17,7 +17,7 @@ import type {
 	RuntimeSnapshotAcquireContext,
 	SessionContextRecord,
 	TurnObserver,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	CompactionGenerationContext,
 	CompactionPreparation,

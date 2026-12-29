@@ -1,6 +1,6 @@
 import { extname, isAbsolute, join, relative, resolve } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import { protocol } from "electron";
 import { MEDIA_PROTOCOL_SCHEME } from "./bootstrap/privileged-schemes.js";
 
@@ -58,7 +58,7 @@ const MEDIA_MIME: Record<string, string> = {
 	pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 const MIME_TYPE_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
-const PLUGIN_DATA_ROOT = resolve(join(getTengenHomePath(), "plugin-data"));
+const PLUGIN_DATA_ROOT = resolve(join(getPiSquareHomePath(), "plugin-data"));
 
 function isPluginDataPath(path: string): boolean {
 	const relation = relative(PLUGIN_DATA_ROOT, resolve(path));

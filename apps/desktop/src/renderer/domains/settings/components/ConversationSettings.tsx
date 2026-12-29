@@ -4,9 +4,9 @@ import {
 	type ChatSendKey,
 	type ProcessDisplayMode,
 } from "@shared/store/atoms";
-import { SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
-import { SegmentedControl, type SegmentedControlItem } from "@tengen-agent/theme-ui/shared";
-import { Switch } from "@tengen-agent/ui";
+import { SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
+import { SegmentedControl, type SegmentedControlItem } from "@pi-square-lab/theme-ui/shared";
+import { Switch } from "@pi-square-lab/ui";
 import { useAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,8 +1,8 @@
 import { channel } from "node:diagnostics_channel";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { type AssistantMessage, type Context, createAssistantMessageEventStream, type ToolCall } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import { type AssistantMessage, type Context, createAssistantMessageEventStream, type ToolCall } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
@@ -59,7 +59,7 @@ it("RuntimeHost 流式请求受管 read，已提交事件与离线、重开历�
 	const file = join(run.workspace, "sample.txt");
 	await writeFile(file, "first\noriginal\nlast");
 	const audit: unknown[] = [];
-	const bus = channel("tengen.runtime-node.file-read");
+	const bus = channel("pi-square.runtime-node.file-read");
 	const collect = (event: unknown) => audit.push(event);
 	bus.subscribe(collect);
 	onTestFinished(() => {

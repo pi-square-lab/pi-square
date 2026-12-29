@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { realpath, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual, promisify } from "node:util";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { createDurableProcesses } from "@tengen/runtime-node/durable";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProcesses } from "@pi-square/runtime-node/durable";
 import type { ApplicationCacheNamespace } from "../../cache/application-cache-service.js";
 import { DebugError } from "../types.js";
 

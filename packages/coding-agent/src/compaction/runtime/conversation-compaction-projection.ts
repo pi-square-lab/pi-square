@@ -5,15 +5,15 @@ import {
 	type Message,
 	type Model,
 	type UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import {
 	applyStoredEventToConversationDocument,
 	type ConversationDocument,
 	type ConversationDocumentEntry,
 	selectConversationDocumentEntries,
 	selectConversationDocumentModelMessages,
-} from "@tengen/runtime-core/conversation";
-import type { ContextCompactionRecord, ContextPreparationInput } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/conversation";
+import type { ContextCompactionRecord, ContextPreparationInput } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
 import type { CodingAgentSessionEntry as SessionEntry } from "../../sessions/index.js";
 import { restoreCodingAgentSessionAgentMessageEntry } from "../../sessions/index.js";

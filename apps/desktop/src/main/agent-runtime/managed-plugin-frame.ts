@@ -5,9 +5,9 @@ import type {
 	AgentPluginToolContribution,
 	SystemPromptDraft,
 	SystemPromptOperation,
-} from "@tengen/coding-agent/plugin-runtime";
-import { applySystemPromptOperations } from "@tengen/coding-agent/plugin-runtime";
-import { type DurableReply, isDurableToolFrame, operationDigest } from "@tengen/runtime-node/durable";
+} from "@pi-square/coding-agent/plugin-runtime";
+import { applySystemPromptOperations } from "@pi-square/coding-agent/plugin-runtime";
+import { type DurableReply, isDurableToolFrame, operationDigest } from "@pi-square/runtime-node/durable";
 import { assertEffectPermission } from "../plugins/system-prompt-operations.js";
 import type { ManagedToolLeaseOptions } from "./managed-tool-lease.js";
 

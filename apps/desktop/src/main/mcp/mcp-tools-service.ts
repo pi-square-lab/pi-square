@@ -1,7 +1,7 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { MCP_DEFAULT_PROTOCOL_VERSION, type McpClientHandle, type McpServerConfig } from "@tengen/runtime-mcp";
-import { createMcpClient, FileMcpOAuthStateStore, McpOAuthProvider } from "@tengen/runtime-node/mcp";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { MCP_DEFAULT_PROTOCOL_VERSION, type McpClientHandle, type McpServerConfig } from "@pi-square/runtime-mcp";
+import { createMcpClient, FileMcpOAuthStateStore, McpOAuthProvider } from "@pi-square/runtime-node/mcp";
 import type { McpAvailableTool, McpReferenceableServer } from "../../preload/api-types/mcp.js";
 import { ensureOpenMarketplaceManagedMcpRuntime } from "../abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
 import {
@@ -40,7 +40,7 @@ export class McpToolsService {
 			const initialized = await client.initialize({
 				protocolVersion: MCP_DEFAULT_PROTOCOL_VERSION,
 				capabilities: {},
-				clientInfo: { name: "tengen-tools-preview", version: "1.0.0" },
+				clientInfo: { name: "pi-square-tools-preview", version: "1.0.0" },
 			});
 			if (!initialized.capabilities?.tools) return [];
 			const tools = new Map<string, McpAvailableTool>();
@@ -62,7 +62,7 @@ export class McpToolsService {
 
 let service: McpToolsService | undefined;
 export function getDesktopMcpToolsService(): McpToolsService {
-	const agentDir = join(getTengenHomePath(), "agent");
+	const agentDir = join(getPiSquareHomePath(), "agent");
 	service ??= new McpToolsService({
 		loadServer: async (name, cwd) => {
 			await readMcpConfig();
@@ -94,7 +94,7 @@ export function getDesktopMcpToolsService(): McpToolsService {
 								redirectUri: store.load(serverName)?.redirectUri ?? "http://127.0.0.1/callback",
 								onRedirect: () => undefined,
 								store,
-								clientName: "Tengen",
+								clientName: "pi-square",
 								clientId: httpConfig.oauthClientId,
 							})
 						: undefined,
@@ -105,7 +105,7 @@ export function getDesktopMcpToolsService(): McpToolsService {
 }
 
 export async function listDesktopReferenceableMcpServers(cwd: string | undefined): Promise<McpReferenceableServer[]> {
-	const agentDir = join(getTengenHomePath(), "agent");
+	const agentDir = join(getPiSquareHomePath(), "agent");
 	await readMcpConfig();
 	return listReferenceableMcpServers({
 		source: createSessionMcpConfigSource(agentDir, cwd),

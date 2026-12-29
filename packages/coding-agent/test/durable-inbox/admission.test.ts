@@ -42,7 +42,7 @@ it("等待方断连后重提只执行一次；Pi 原生 requestId 即使正文�
 
 // 只存摘要；requestId 到 Submission 的映射仍由 Pi 持有。实验输入限定为纯文本。
 const receipt = defineDocFamily<{ digest: string }, null>({
-	kind: "tengen.test.request",
+	kind: "pi-square.test.request",
 	family: true,
 	version: 1,
 	scope: "conversation",

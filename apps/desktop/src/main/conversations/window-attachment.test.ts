@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import type { Worker } from "node:worker_threads";
-import type { HistoryWindowVersion, RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+import type { HistoryWindowVersion, RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import type { HistoryWindowOpen } from "../../shared/history-window.js";
 import { SessionHistoryViewer } from "./session-history-viewer.js";

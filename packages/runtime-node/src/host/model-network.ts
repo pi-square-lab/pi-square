@@ -7,7 +7,7 @@ import {
 	resolveProxyConfig,
 	retireResponsesConnections,
 	shouldBypassProxy,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type { Dispatcher, RequestInit as UndiciRequestInit } from "undici";
 
 // 只投影已知分类，不把任意 SDK 错误文本、请求 URL 或代理口令写入日志。

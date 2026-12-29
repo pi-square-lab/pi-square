@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
-import type { SandboxShellGrant } from "@tengen/runtime-core/sandbox";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import type { SandboxShellGrant } from "@pi-square/runtime-core/sandbox";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildWindowsSandboxEnvArgs } from "./commands/windows-host.js";
 import { buildWindowsSandboxPolicy } from "./commands/windows-policy.js";
@@ -83,7 +83,7 @@ describe("Node sandbox host", () => {
 		const exec = () =>
 			host.commandOperations.exec("true", import.meta.dirname, {
 				onData: () => {},
-				env: { PATH: "", TENGEN_HOME: import.meta.dirname, TENGEN_CLI_APP_PATH: "" },
+				env: { PATH: "", PI_SQUARE_HOME: import.meta.dirname, PI_SQUARE_CLI_APP_PATH: "" },
 			});
 		const first = exec();
 		session = "B";
@@ -149,7 +149,7 @@ describe("Node sandbox host", () => {
 	});
 
 	it("selects configured, bundled and system Bubblewrap without an external which command", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-sandbox-binaries-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-sandbox-binaries-"));
 		const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
 		try {
 			const bin = join(root, "bin");
@@ -160,12 +160,12 @@ describe("Node sandbox host", () => {
 			await writeFile(system, "", { mode: 0o755 });
 			await writeFile(bundledPath, "", { mode: 0o755 });
 			vi.stubEnv("PATH", [root, bin].join(delimiter));
-			vi.stubEnv("TENGEN_LINUX_BWRAP_PATH", "");
+			vi.stubEnv("PI_SQUARE_LINUX_BWRAP_PATH", "");
 
 			expect(resolveLinuxBubblewrapPath()).toBe(system);
 			expect(findLinuxBubblewrapBinary({ bundledPath })).toEqual({ path: bundledPath, backend: "bundled-bwrap" });
 
-			vi.stubEnv("TENGEN_LINUX_BWRAP_PATH", "bwrap");
+			vi.stubEnv("PI_SQUARE_LINUX_BWRAP_PATH", "bwrap");
 			expect(findLinuxBubblewrapBinary({ bundledPath })).toEqual({ path: system, backend: "system-bwrap" });
 			vi.stubEnv("PATH", bin);
 			expect(resolveLinuxBubblewrapPath("./bundled")).toBe(bundledPath);
@@ -178,8 +178,8 @@ describe("Node sandbox host", () => {
 	});
 
 	it("resolves workspace boundaries and propagates shell grants through the Node context", async () => {
-		const workspace = await mkdtemp(join(tmpdir(), "tengen-node-sandbox-workspace-"));
-		const outside = await mkdtemp(join(tmpdir(), "tengen-node-sandbox-outside-"));
+		const workspace = await mkdtemp(join(tmpdir(), "pi-square-node-sandbox-workspace-"));
+		const outside = await mkdtemp(join(tmpdir(), "pi-square-node-sandbox-outside-"));
 		try {
 			const host = createNodeSandboxHost({ platform: "win32", commandOperations: createOperations() });
 			if (!host) throw new Error("Missing Node sandbox host");
@@ -214,7 +214,7 @@ describe("Node sandbox host", () => {
 		expect(policy.allowNetwork).toBe(false);
 		expect(policy.allowReadRoots).toEqual(expect.arrayContaining([cwd, tempRoot, grantRoot]));
 		expect(policy.allowWriteRoots).toEqual(expect.arrayContaining([cwd, tempRoot, grantRoot]));
-		expect(policy.denyReadRoots).toContain(resolve("C:/Users/test/AppData/Roaming/Tengen"));
+		expect(policy.denyReadRoots).toContain(resolve("C:/Users/test/AppData/Roaming/pi-square"));
 		expect(policy.denyWriteRoots).toEqual(policy.denyReadRoots);
 		expect(policy.allowReadRoots).toContain(
 			dirname(resolve("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")),
@@ -277,7 +277,7 @@ describe("Node sandbox host", () => {
 		expect(policy.allowWriteRoots).not.toContain(resolve(scoopShims));
 		expect(policy.allowWriteRoots).not.toContain(resolve(scoopApps));
 		expect(policy.allowWriteRoots).not.toContain(resolve(scoopMiseRoot));
-		expect(policy.denyReadRoots).toContain(resolve(join(appData, "Tengen")));
+		expect(policy.denyReadRoots).toContain(resolve(join(appData, "pi-square")));
 
 		// 即使未安装 mise，仅配置 Scoop 时也应只读放行 scoop/shims 与 scoop/apps。
 		const scoopOnlyPolicy = buildWindowsSandboxPolicy({

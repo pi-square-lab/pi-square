@@ -328,7 +328,7 @@ it("同一次响应不能既成功又携带错误，也不能把原始诊断泄�
 });
 
 function diagnostics() {
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	const records: unknown[] = [];
 	const listen = (record: unknown) => records.push(record);
 	audit.subscribe(listen);

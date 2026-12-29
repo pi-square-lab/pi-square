@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
-import type { ConversationDocument, ConversationDocumentReader } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument, ConversationDocumentReader } from "@pi-square/runtime-core/conversation";
 import {
 	type LegacySessionDocumentSource,
 	parseLegacySessionDocument,
 	parseLegacySessionDocumentSource,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 
 export interface LegacySessionDocumentReaderOptions {
 	readonly resolvePath: (sessionId: string) => string;

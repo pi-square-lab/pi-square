@@ -4,9 +4,8 @@ import type {
 	TeamSessionDocument,
 	TeamSessionSnapshot,
 	TeamWorkItem,
-} from "@tengen/agent-team";
-import type { ConversationDocument, RuntimeHost } from "@tengen/runtime-core";
-import { projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import type { ConversationDocument, HistoryEntry, RuntimeHost } from "@pi-square/runtime-core";
 import type { DesktopTeamConversationDisplay } from "../../preload/api-types/team-conversation-display.js";
 import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
@@ -26,6 +25,11 @@ export class TeamSessionDisplayService {
 		private readonly runtime: () => RuntimeHost,
 		private readonly collaborationStore: TeamCollaborationStore,
 		private readonly ledger?: ManagedTeamLedger,
+		private readonly previewMember?: (
+			session: TeamSessionDocument,
+			id: string,
+			path: string,
+		) => Promise<readonly HistoryEntry[]>,
 	) {}
 
 	snapshot(session: TeamSessionDocument, coordinationDocument?: ConversationDocument): TeamSessionSnapshot {
@@ -97,7 +101,7 @@ export class TeamSessionDisplayService {
 				runtime.getSessionPath(runtimeSessionId) === sessionPath
 					? runtime.getFullHistory(runtimeSessionId)
 					: this.ledger
-						? projectConversationDocumentHistory(await this.ledger.readMember(sessionPath))
+						? this.previewMember!(session, runtimeSessionId, sessionPath)
 						: readTeamConversationHistory(runtimeSessionId, sessionPath),
 			...(orderedMemberStates.length > 0
 				? {

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { KnowledgeContentsPanelView as ThemeKnowledgeContentsPanelView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeContentsPanelView as ThemeKnowledgeContentsPanelView } from "@pi-square-lab/theme-ui/knowledge";
 import type { useKnowledgeContentsModel } from "../hooks/useKnowledgeContentsModel";
 import { KnowledgeBreadcrumb } from "./KnowledgeBreadcrumb";
 import { KnowledgeContextMenu } from "./KnowledgeContextMenu";

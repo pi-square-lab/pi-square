@@ -1,4 +1,4 @@
-import type { ContextCompositionReport } from "@tengen/runtime-core";
+import type { ContextCompositionReport } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import {
 	buildContextRingBarSegments,

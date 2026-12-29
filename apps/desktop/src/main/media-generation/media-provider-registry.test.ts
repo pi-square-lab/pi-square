@@ -1,4 +1,8 @@
-import { DOMAIN_MEDIA_CAPABILITIES, MEDIA_PROTOCOL_VERSION, type MediaProviderJob } from "@tengen-agent/capability-sdk";
+import {
+	DOMAIN_MEDIA_CAPABILITIES,
+	MEDIA_PROTOCOL_VERSION,
+	type MediaProviderJob,
+} from "@pi-square-lab/capability-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { JobManager } from "../jobs/job-manager.js";
 import { MediaProviderRegistry } from "./media-provider-registry.js";

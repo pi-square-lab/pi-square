@@ -1,4 +1,4 @@
-import type { ConversationDocument, ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument, ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import type { ExtensionSessionSetup } from "../../extensions/index.js";
 import type {
 	CodingAgentSessionSeedInitializer,

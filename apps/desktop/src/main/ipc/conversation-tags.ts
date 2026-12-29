@@ -11,12 +11,12 @@ import {
 } from "../conversations/conversation-tags-store.js";
 
 const CHANNELS = {
-	LIST: "tengen:conversation-tags:list",
-	CREATE: "tengen:conversation-tags:create",
-	UPDATE: "tengen:conversation-tags:update",
-	DELETE: "tengen:conversation-tags:delete",
-	ASSIGN: "tengen:conversation-tags:assign",
-	FORGET: "tengen:conversation-tags:forget",
+	LIST: "pi-square:conversation-tags:list",
+	CREATE: "pi-square:conversation-tags:create",
+	UPDATE: "pi-square:conversation-tags:update",
+	DELETE: "pi-square:conversation-tags:delete",
+	ASSIGN: "pi-square:conversation-tags:assign",
+	FORGET: "pi-square:conversation-tags:forget",
 } as const;
 
 function asString(value: unknown): string {

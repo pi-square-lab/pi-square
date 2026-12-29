@@ -12,11 +12,11 @@ function toolkitSourceAlias(): Plugin {
 	return {
 		name: "toolkit-source-alias",
 		resolveId(source) {
-			if (source === "@tengen/toolkit") {
+			if (source === "@pi-square/toolkit") {
 				return resolve(process.cwd(), "../../packages/toolkit/src/index.ts");
 			}
-			if (source.startsWith("@tengen/toolkit/")) {
-				return resolve(process.cwd(), `../../packages/toolkit/src/${source.slice("@tengen/toolkit/".length)}.ts`);
+			if (source.startsWith("@pi-square/toolkit/")) {
+				return resolve(process.cwd(), `../../packages/toolkit/src/${source.slice("@pi-square/toolkit/".length)}.ts`);
 			}
 			return null;
 		},
@@ -38,45 +38,41 @@ function codemodeWasmAsset(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-	// 允许通过 TENGEN_BUILD_ENV 覆盖构建模式，方便 dist:*:test 等组合脚本从外层注入，
+	// 允许通过 PI_SQUARE_BUILD_ENV 覆盖构建模式，方便 dist:*:test 等组合脚本从外层注入，
 	// 而不必给每个平台/格式的脚本都复刻一遍。
 	// 默认值：vite build 命令的 mode（不指定时为 production）。
-	const effectiveMode = process.env.TENGEN_BUILD_ENV || mode;
-	const env = loadEnv(effectiveMode, process.cwd(), "TENGEN_");
+	const effectiveMode = process.env.PI_SQUARE_BUILD_ENV || mode;
+	const env = loadEnv(effectiveMode, process.cwd(), "PI_SQUARE_");
 	for (const [key, value] of Object.entries(process.env)) {
-		if (key.startsWith("TENGEN_") && value !== undefined) env[key] = value;
+		if (key.startsWith("PI_SQUARE_") && value !== undefined) env[key] = value;
 	}
 	const speechInputBuildConfig = resolveSpeechInputBuildConfig({ env });
 	const developmentWorkspacePackages =
 		effectiveMode === "development"
-			? [/^@tengen\/(?:action-rpc|ai|coding-agent|remote-control|runtime-core)(?:\/|$)/]
+			? [/^@pi-square\/(?:action-rpc|ai|coding-agent|remote-control|runtime-core)(?:\/|$)/]
 			: [];
-	const sourcemapEnabled = (process.env.TENGEN_MAIN_SOURCEMAP ?? env.TENGEN_MAIN_SOURCEMAP) === "true";
+	const sourcemapEnabled = (process.env.PI_SQUARE_MAIN_SOURCEMAP ?? env.PI_SQUARE_MAIN_SOURCEMAP) === "true";
 
 	console.log(
 		`[vite.main.config] mode=${effectiveMode}, speechInput=${speechInputBuildConfig.enabled}`,
 	);
 
-	// 将 .env.<mode> 中的 TENGEN_* 变量内联到构建产物
+	// 不把用户根、凭据、签名或发布变量随主进程固化。仅内联构建时开关。
 	const define: Record<string, string> = {};
-	for (const [key, value] of Object.entries(env)) {
-		define[`process.env.${key}`] = JSON.stringify(value);
+	for (const key of ["PI_SQUARE_BUILD_ENV", "PI_SQUARE_TENANT", "PI_SQUARE_SHOW_UI_THEME"]) {
+		if (env[key] !== undefined) define[`process.env.${key}`] = JSON.stringify(env[key]);
 	}
 	define[`process.env.${SPEECH_INPUT_ENABLED_ENV}`] = JSON.stringify(String(speechInputBuildConfig.enabled));
-	// 发行坐标和签名模式始终固化（包括缺省），不会继承用户启动应用时的同名变量。
-	for (const key of ["TENGEN_UPDATE_GITHUB_OWNER", "TENGEN_UPDATE_GITHUB_REPO", "TENGEN_MAC_SIGNING_MODE"]) {
-		define[`process.env.${key}`] = JSON.stringify(env[key]?.trim() || "");
-	}
-	// 固化发行配置，防止打包后意外继承启动环境；空仓库由运行时解析为 Tengen 官方源。
-	define["process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY"] = JSON.stringify(
-		env.TENGEN_OPEN_MARKETPLACE_REPOSITORY?.trim() || "",
+	// 仅在构建时显式登记市场来源；空配置不能从运行环境或仓库名推导。
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY"] = JSON.stringify(
+		env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY?.trim() || "",
 	);
-	// 未配置 ref 时保留“缺省”语义：官方仓库由运行时选择 gh-pages，发行方 fork 仍回退 main。
-	define["process.env.TENGEN_OPEN_MARKETPLACE_REF"] = env.TENGEN_OPEN_MARKETPLACE_REF?.trim()
-		? JSON.stringify(env.TENGEN_OPEN_MARKETPLACE_REF.trim())
+	// 显式配置的市场未指定分支时使用 main。
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_REF"] = env.PI_SQUARE_OPEN_MARKETPLACE_REF?.trim()
+		? JSON.stringify(env.PI_SQUARE_OPEN_MARKETPLACE_REF.trim())
 		: "undefined";
-	define["process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL"] = JSON.stringify(
-		env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || "",
+	define["process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL"] = JSON.stringify(
+		env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL?.trim() || "",
 	);
 
 	return {
@@ -85,7 +81,7 @@ export default defineConfig(({ mode }) => {
 		resolve: {
 			alias: [
 				{
-					find: /^@tengen\/remote-desktop$/,
+					find: /^@pi-square\/remote-desktop$/,
 					replacement: resolve(process.cwd(), "../../packages/remote-desktop/src/index.ts"),
 				},
 				{ find: "x11", replacement: resolve(process.cwd(), "src/main/shims/x11.ts") },
@@ -102,8 +98,6 @@ export default defineConfig(({ mode }) => {
 					// uiohook 宿主 worker 线程独立入口：与 index.js 同目录输出，
 					// 运行时由 uiohook-gestures.ts 按同目录路径拼接后交给 new Worker()。
 					"uiohook-worker": resolve(process.cwd(), "src/main/uiohook-worker.ts"),
-					"session-search-worker": resolve(process.cwd(), "src/main/session-search-worker.ts"),
-					"session-history-worker": resolve(process.cwd(), "src/main/session-history-worker.ts"),
 					"storage-scan-worker": resolve(process.cwd(), "src/main/storage-scan-worker.ts"),
 					"png-encode-worker": resolve(process.cwd(), "src/main/png-encode-worker.ts"),
 					"codemode-worker": resolve(process.cwd(), "src/main/codemode-worker.ts"),

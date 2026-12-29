@@ -1,6 +1,6 @@
-import * as projection from "@tengen/runtime-core/conversation";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
-import type { ConversationDocumentOperationRecord } from "@tengen/runtime-storage/conversation";
+import * as projection from "@pi-square/runtime-core/conversation";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
+import type { ConversationDocumentOperationRecord } from "@pi-square/runtime-storage/conversation";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type ConversationBodyRecord,

@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import { afterEach, describe, expect, it } from "vitest";
 import { createCliPromptRuntimeSources } from "../src/coding-agent-resource-runtime.js";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
@@ -19,19 +19,11 @@ describe("invoking a plugin skill loads the plugin's tools", () => {
 	const temporaryDirectories: string[] = [];
 	const compositions: CodingAgentRuntimeComposition[] = [];
 
-	beforeEach(async () => {
-		const directory = await createTemporaryDirectory("skill-activation-home-");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
-		vi.stubEnv("USERPROFILE", directory);
-	});
-
 	afterEach(async () => {
 		for (const composition of compositions.splice(0).reverse()) await composition.dispose();
 		for (const directory of temporaryDirectories.splice(0).reverse()) {
 			await rm(directory, { recursive: true, force: true });
 		}
-		vi.unstubAllEnvs();
 	});
 
 	it("lists the plugin's eligible tools on the call after invoke_skill", async () => {
@@ -107,7 +99,6 @@ describe("invoking a plugin skill loads the plugin's tools", () => {
 		const responses: AssistantMessage[] = [];
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir: join(root, "conversations"),
-			agentDir: join(root, "agent"),
 			cwd: workspace,
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,

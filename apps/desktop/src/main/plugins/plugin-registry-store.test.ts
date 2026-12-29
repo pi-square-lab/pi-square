@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,7 +13,7 @@ function plugin(overrides: Partial<InstalledPlugin> = {}): InstalledPlugin {
 		activeVersion: "1.0.0",
 		pluginApiVersion: "^2.0.0",
 		moduleFederation: { remoteName: "registry_test", expose: "./plugin" },
-		entryUrl: "tengen-plugin://demo/index.js",
+		entryUrl: "pi-square-plugin://demo/index.js",
 		styleUrls: [],
 		permissions: ["ui.slot.global", "agent.command.run"],
 		grantedPermissions: ["ui.slot.global", "agent.command.run"],
@@ -79,6 +79,19 @@ describe("PluginRegistryStore", () => {
 });
 
 describe("SystemPluginPreferenceStore", () => {
+	it("拒绝通过硬链接复用或覆盖旧偏好", () => {
+		withDirectory((directory) => {
+			const old = join(directory, "old.json");
+			const path = join(directory, "system-plugin-prefs.json");
+			const saved = JSON.stringify({ git: { enabled: false } });
+			writeFileSync(old, saved);
+			linkSync(old, path);
+			const store = new SystemPluginPreferenceStore(path);
+			expect(() => store.read()).toThrow(/preference/);
+			expect(() => store.write({})).toThrow(/preference/);
+			expect(readFileSync(old, "utf8")).toBe(saved);
+		});
+	});
 	it("round-trips preferences independently from the user registry", () => {
 		withDirectory((directory) => {
 			const path = join(directory, "system-plugin-prefs.json");
@@ -91,7 +104,7 @@ describe("SystemPluginPreferenceStore", () => {
 });
 
 function withDirectory(run: (directory: string) => void): void {
-	const directory = mkdtempSync(join(tmpdir(), "tengen-plugin-registry-"));
+	const directory = mkdtempSync(join(tmpdir(), "pi-square-plugin-registry-"));
 	try {
 		run(directory);
 	} finally {

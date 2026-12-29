@@ -54,7 +54,7 @@ function select(runtimeId: string, activeTurnId: string | null) {
 beforeEach(() => {
 	vi.clearAllMocks();
 	request = new AbortController();
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	store.set(inputValueAtom, "");
 	select("a", "turn-a");
 });

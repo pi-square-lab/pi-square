@@ -17,7 +17,7 @@ describe("persistImageFiles", () => {
 	beforeEach(() => {
 		mocks.persistImageFiles.mockReset();
 		mocks.recordInputImagesAdded.mockClear();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { dialog: { persistImageFiles: mocks.persistImageFiles } },
 		});

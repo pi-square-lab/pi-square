@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 async function cachePath(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-download-stats-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-download-stats-"));
 	roots.push(root);
 	return join(root, "official", "download-stats.json");
 }

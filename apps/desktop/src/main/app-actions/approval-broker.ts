@@ -12,8 +12,8 @@ import {
 
 const log = getAppLogger("action-approval");
 
-const ACTION_APPROVAL_REQUEST_CHANNEL = "tengen:action-approval:request";
-const ACTION_APPROVAL_TIMEOUT_CHANNEL = "tengen:action-approval:timeout";
+const ACTION_APPROVAL_REQUEST_CHANNEL = "pi-square:action-approval:request";
+const ACTION_APPROVAL_TIMEOUT_CHANNEL = "pi-square:action-approval:timeout";
 const DEFAULT_APPROVAL_TIMEOUT_MS = 2 * 60 * 1000;
 
 export interface DesktopActionApprovalRequest extends ActionApprovalRequest {
@@ -45,7 +45,7 @@ export class ActionApprovalBroker implements ActionApprovalRequester {
 	request(request: ActionApprovalRequest, signal?: AbortSignal): Promise<ActionApprovalDecision> {
 		if (this.webContents.isDestroyed()) {
 			log.warn("request: webContents destroyed", { actionId: request.actionId });
-			return Promise.reject(new ActionError("ACTION_APPROVAL_UNAVAILABLE", "Tengen Desktop 授权界面不可用。"));
+			return Promise.reject(new ActionError("ACTION_APPROVAL_UNAVAILABLE", "pi-square Desktop 授权界面不可用。"));
 		}
 
 		const approvalId = randomUUID();
@@ -72,7 +72,9 @@ export class ActionApprovalBroker implements ActionApprovalRequester {
 			};
 			const onAbort = (): void => {
 				log.warn("request: aborted by signal", { approvalId, actionId: request.actionId });
-				cancel(new ActionError("ACTION_CANCELLED", "Tengen action 请求已取消。", { actionId: request.actionId }));
+				cancel(
+					new ActionError("ACTION_CANCELLED", "pi-square action 请求已取消。", { actionId: request.actionId }),
+				);
 			};
 			const timeout = setTimeout(() => {
 				log.warn("request: approval timeout", {
@@ -86,7 +88,7 @@ export class ActionApprovalBroker implements ActionApprovalRequester {
 				cancel(
 					new ActionError(
 						"ACTION_APPROVAL_TIMEOUT",
-						"等待用户授权 Tengen action 超时。可能用户并不在线，你需要询问用户发生了什么情况",
+						"等待用户授权 pi-square action 超时。可能用户并不在线，你需要询问用户发生了什么情况",
 						{
 							actionId: request.actionId,
 						},
@@ -141,7 +143,7 @@ export class ActionApprovalBroker implements ActionApprovalRequester {
 			log.warn("cancelAll: cancelling pending approvals", { count });
 		}
 		for (const pending of this.pending.values()) {
-			pending.cancel(new ActionError("ACTION_CANCELLED", "Tengen Desktop 授权请求已取消。"));
+			pending.cancel(new ActionError("ACTION_CANCELLED", "pi-square Desktop 授权请求已取消。"));
 		}
 		this.pending.clear();
 	}

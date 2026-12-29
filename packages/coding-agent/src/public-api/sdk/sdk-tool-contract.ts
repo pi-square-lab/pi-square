@@ -1,7 +1,7 @@
+import type { AgentToolResult, AgentToolUpdateCallback } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeContextCompactionResult, RuntimeSessionContextUsage } from "@pi-square/runtime-core";
 import type { Static, TSchema } from "@sinclair/typebox";
-import type { AgentToolResult, AgentToolUpdateCallback } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeContextCompactionResult, RuntimeSessionContextUsage } from "@tengen/runtime-core";
 import type { ConversationScenario } from "./sdk-scenario-contract.js";
 
 export interface CodingAgentToolUiDialogOptions {

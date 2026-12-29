@@ -1,6 +1,6 @@
-import { CodemodeSettingsSectionView, SettingsPageShellView } from "@tengen-agent/theme-ui/settings";
+import { CodemodeSettingsSectionView, SettingsPageShellView } from "@pi-square-lab/theme-ui/settings";
 import { useTranslation } from "react-i18next";
-import type { CodemodeLevel } from "@tengen/coding-agent/settings";
+import type { CodemodeLevel } from "@pi-square/coding-agent/settings";
 import { RuntimeConfigurationSections } from "./RuntimeConfigurationSections";
 import { useRuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { SETTINGS_SECTION } from "../registry";

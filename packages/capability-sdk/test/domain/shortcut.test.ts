@@ -9,10 +9,10 @@ import {
 describe("shortcut domain capabilities", () => {
 	it("uses one stable id per shortcut operation", () => {
 		expect(Object.values(DOMAIN_SHORTCUT_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}shortcut.settings.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}shortcut.binding.set`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}shortcut.binding.reset`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}shortcut.binding.reset-all`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}shortcut.settings.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}shortcut.binding.set`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}shortcut.binding.reset`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}shortcut.binding.reset-all`,
 		]);
 	});
 

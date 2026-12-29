@@ -1,4 +1,4 @@
-import type { PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginFsApi } from "@pi-square-lab/plugin-sdk";
 
 const ENTRY_POINT_CANDIDATES = [
 	"src/index.ts",

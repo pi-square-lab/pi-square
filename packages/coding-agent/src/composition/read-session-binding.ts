@@ -1,10 +1,10 @@
-import { InitializationRollbackScope, type RuntimeSessionCreateRequest } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import { InitializationRollbackScope, type RuntimeSessionCreateRequest } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import {
 	SessionExtensionComposition,
 	type SessionExtensionFunctionSource,
-} from "@tengen/runtime-core/session-extensions";
-import type { InMemoryCodingToolRegistry } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/session-extensions";
+import type { InMemoryCodingToolRegistry } from "@pi-square/runtime-tools";
 import {
 	CODING_AGENT_SANDBOX_AUTHORIZATION_RUNTIME,
 	createCodingAgentSandboxAuthorizationSessionExtension,

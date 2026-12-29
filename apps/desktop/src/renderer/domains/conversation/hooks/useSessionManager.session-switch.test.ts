@@ -208,7 +208,7 @@ it("切回仍在执行的会话时保留尚未进入历史快照的乐观用户�
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -286,7 +286,7 @@ it.each(["manual", "threshold"] as const)("压缩期间切走再切回，只有�
 	const sessionId = "runtime-first";
 	const inTurn = reason === "threshold";
 	const base = { schemaVersion: 1, channel: "runtime", sessionId, source: "runtime-core", timestamp: 1 } as const;
-	type AttachHandlers = Parameters<typeof window.tengen.session.attach>[1];
+	type AttachHandlers = Parameters<typeof window.piSquare.session.attach>[1];
 	let emit: AttachHandlers["onEvent"];
 	const session = {
 		create: async ({ sessionPath }: { sessionPath: string }) => ({
@@ -331,7 +331,7 @@ it.each(["manual", "threshold"] as const)("压缩期间切走再切回，只有�
 			return vi.fn();
 		},
 	};
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	store.set(activeSessionAtom, { cwd, runtimeId: sessionId, sessionPath: firstSessionPath });
 	store.set(isCompactingAtom, true);
 	function Probe() {
@@ -408,7 +408,7 @@ it("新会话先导航并完成一帧绘制，再创建 runtime，同时保留�
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -478,7 +478,10 @@ async function submitNewGoal(level: string | undefined, modelKey: string | null 
 			return { cwd, sessionId: "runtime-goal", sessionPath: firstCanonicalPath };
 		},
 		subscribe: async () => vi.fn(),
-		updateSettings: async (sessionId: string, patch: Parameters<typeof window.tengen.session.updateSettings>[1]) => {
+		updateSettings: async (
+			sessionId: string,
+			patch: Parameters<typeof window.piSquare.session.updateSettings>[1],
+		) => {
 			events.push({ sessionId, ...patch });
 			const failure = await settings.promise;
 			if (failure) throw failure;
@@ -493,7 +496,7 @@ async function submitNewGoal(level: string | undefined, modelKey: string | null 
 		getQueueState: async () => ({ paused: false, entries: [] }),
 		prompt: async () => events.push("prompt"),
 	});
-	vi.stubGlobal("tengen", { session });
+	vi.stubGlobal("piSquare", { session });
 	let startGoal: ReturnType<typeof useNewSessionSend>["startGoal"];
 	function Probe() {
 		const { openSession, sendMessage } = useSessionManager();
@@ -601,7 +604,7 @@ it.each(["full", "confirmed", "appended", "window"] as const)(
 			readHistoryPage: async () => ({ page: 0, history: userHistory("older question", "first-entry") }),
 			closeHistoryWindow: async () => undefined,
 			attach: vi.fn(
-				async (_id: string, handlers: Parameters<typeof window.tengen.session.attach>[1], previewId?: string) => {
+				async (_id: string, handlers: Parameters<typeof window.piSquare.session.attach>[1], previewId?: string) => {
 					if (mode === "window") handlers.onSnapshot({ history: [], confirmedWindow: previewId });
 					else if (mode === "full")
 						handlers.onSnapshot({ history: userHistory("second preview", "second-preview") });
@@ -627,7 +630,7 @@ it.each(["full", "confirmed", "appended", "window"] as const)(
 			subscribe: vi.fn(async () => vi.fn()),
 			updateSettings: vi.fn(async () => undefined),
 		};
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				batchTasks: { resumeTaskWithText: vi.fn() },
@@ -776,7 +779,7 @@ it("会话恢复期间立即接受发送并在订阅就绪后派发到目标 Run
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -838,113 +841,11 @@ it("会话恢复期间立即接受发送并在订阅就绪后派发到目标 Run
 	await sending;
 });
 
-it.each(["就绪后", "预览期间", "预览改选"])(
-	"旧会话续接先呈现可编辑摘录，%s显式发送只提交修改过的纯文本",
-	async (when) => {
-		const atoms = await import("@shared/store/atoms");
-		const { useSessionManager } = await import("./useSessionManager");
-		const { useSessionHandoff } = await import("./useSessionHandoff");
-		const store = getDefaultStore();
-		const frames: FrameRequestCallback[] = [];
-		const target = `${cwd}/.tengen/sessions/new.pi/session.sqlite`;
-		const text = "摘录\n用户： @/work/report.txt @skill:review @mcp:tool /plan\n";
-		const starts: string[] = [];
-		const prompts: unknown[][] = [];
-		const opened: string[] = [];
-		const session = withSessionAttach({
-			create: async ({ sessionPath }: { sessionPath: string }) => {
-				opened.push(sessionPath);
-				return sessionPath === firstSessionPath
-					? { cwd, sessionId: "old", sessionPath: firstCanonicalPath, handoffAvailable: true }
-					: { cwd, sessionId: "new", sessionPath: target };
-			},
-			createHandoff: async (id: string) => {
-				starts.push(id);
-				return { cwd, sessionPath: target, text };
-			},
-			openViewer: async () => ({ history: [] }),
-			getState: async (id: string) => ({
-				model: { provider: "test", id },
-				executionMode: "sandbox",
-				activeToolNames: [],
-				scenario: "project",
-			}),
-			getQueueState: async () => ({ paused: false, entries: [] }),
-			subscribe: async () => vi.fn(),
-			prompt: async (...args: unknown[]) => {
-				prompts.push(args);
-			},
-		});
-		vi.stubGlobal("tengen", { session });
-		let handoff: ReturnType<typeof useSessionHandoff>;
-		function Probe() {
-			manager = useSessionManager();
-			handoff = useSessionHandoff();
-			return null;
-		}
-		await act(async () => {
-			root = createRoot(container as HTMLDivElement);
-			root.render(createElement(Probe));
-		});
-		await act(async () => manager?.openSession(cwd, firstSessionPath));
-		expect(store.get(atoms.activeSessionAtom)?.handoffAvailable).toBe(true);
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
-		act(() => {
-			atoms.applySessionInputDraft({ text: "旧草稿 @/work/old.txt", appshot: null });
-			if (handoff?.behavior.type === "click") handoff.behavior.onClick();
-		});
-		act(() => {
-			store.get(atoms.confirmDialogAtom)!.onConfirm(false);
-			store.set(atoms.confirmDialogAtom, null);
-		});
-		expect(handoff?.disabled).toBe(true);
-		expect(starts).toEqual([]);
-		const paint = () =>
-			act(async () => {
-				frames.shift()?.(0);
-				frames.shift()?.(16);
-			});
-		await paint();
-		expect(starts).toEqual(["old"]);
-		expect(opened).toEqual([firstSessionPath]);
-		expect(store.get(atoms.activeInputDraftKeyAtom)).toBe(target);
-		expect(store.get(atoms.inputValueAtom)).toBe(text);
-		const edited = `${text}继续分析`;
-		act(() =>
-			atoms.applySessionInputDraft({ text: edited, segments: [{ kind: "text", text: edited }], appshot: null }),
-		);
-		expect(prompts).toEqual([]);
-		let sending: Promise<unknown> | undefined;
-		if (when !== "就绪后") {
-			await act(async () => {
-				if (when === "预览改选") store.set(atoms.selectedModelAtom, "test/chosen");
-				sending = manager?.sendMessage();
-			});
-		}
-		expect(prompts).toEqual([]);
-		await paint();
-		expect(opened).toEqual([firstSessionPath, target]);
-		expect(handoff).toBeUndefined();
-		await act(async () => {
-			await (sending ?? manager?.sendMessage());
-		});
-		const selection = when === "预览期间" ? {} : { modelKey: when === "预览改选" ? "test/chosen" : "test/new" };
-		expect(prompts).toEqual([
-			[
-				"new",
-				{ text: edited, ...selection, messageId: expect.any(String), streamingBehavior: "followUp" },
-				undefined,
-			],
-		]);
-		expect(atoms.loadSessionInputDraft(firstCanonicalPath).text).toBe("旧草稿 @/work/old.txt");
-	},
-);
-
 it("从任务列表打开受管批量记录时只进入查看器，不向共享宿主申请写者", async () => {
 	const { activeSessionAtom, batchProjectsAtom } = await import("@shared/store/atoms");
 	const { useSessionManager } = await import("./useSessionManager");
 	const store = getDefaultStore();
-	const sessionPath = `${cwd}/.tengen/sessions/batch-task-1/${"a".repeat(64)}.pi/session.sqlite`;
+	const sessionPath = `${cwd}/.pi-square/sessions/batch-task-1/${"a".repeat(64)}.pi/session.sqlite`;
 	const task = {
 		id: "batch-task-1",
 		name: "报告",
@@ -967,7 +868,7 @@ it("从任务列表打开受管批量记录时只进入查看器，不向共享�
 	mocks.navigate.mockImplementationOnce(async (route) => {
 		window.history.replaceState(null, "", `#${route.to.replace("$path", route.params?.path ?? "")}`);
 	});
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			session: { create, openViewer: async () => ({ history: [] }) },
@@ -996,7 +897,7 @@ it("已有会话创建失败时退出加载态并保留可诊断错误", { timeo
 	const { useSessionManager } = await import("./useSessionManager");
 	const store = getDefaultStore();
 	const failure = new Error("restore failed");
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -1066,7 +967,7 @@ it("只读历史预览失败时回退到 Runtime 历史水合", { timeout: 10_00
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -1140,7 +1041,7 @@ it("新会话首发不等整轮 prompt 跑完就回填会话状态", { timeout: 
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -1201,7 +1102,7 @@ it("新会话首发被拒后退回原草稿并仅提示一次拒绝原因", asyn
 	const frames: FrameRequestCallback[] = [];
 	vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
 	const reason = "New sessions paused";
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		session: {
 			async create() {
 				throw new Error(reason);
@@ -1289,7 +1190,7 @@ it.each(["成功", "失败", "诊断"])("新会话切走后迟到的%s结果不�
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },

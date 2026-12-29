@@ -1,8 +1,8 @@
-import { type ContextUsageData, contextUsageAtom, isCompactingAtom } from "@shared/store/atoms";
 import {
 	CIRCUMFERENCE as CONTEXT_RING_CIRCUMFERENCE,
 	type ContextRingHint,
-} from "@tengen-agent/theme-ui/chat/ContextRingView";
+} from "@pi-square-lab/theme-ui/chat/ContextRingView";
+import { type ContextUsageData, contextUsageAtom, isCompactingAtom } from "@shared/store/atoms";
 import { useAtomValue } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";

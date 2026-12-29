@@ -4,11 +4,11 @@ import type { ComponentProps, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * radix 的浮层原语在 jsdom 下依赖大量布局 API，仓库既有做法是把 `@tengen-agent/ui` 换成
+ * radix 的浮层原语在 jsdom 下依赖大量布局 API，仓库既有做法是把 `@pi-square-lab/ui` 换成
  * 结构等价的轻量实现（见 content-creation/test/canvas-project-menu.dom.test.tsx），
  * 这里沿用同一策略：菜单树的渲染与回调路由是被测对象，定位行为交给 radix。
  */
-vi.mock("@tengen-agent/ui/dropdown-menu", () => ({
+vi.mock("@pi-square-lab/ui/dropdown-menu", () => ({
 	DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 	DropdownMenuTrigger: () => null,
 	DropdownMenuContent: ({ children }: { children: ReactNode }) => <div role="menu">{children}</div>,
@@ -27,7 +27,7 @@ vi.mock("@tengen-agent/ui/dropdown-menu", () => ({
 	DropdownMenuSubContent: ({ children }: { children: ReactNode }) => <div role="menu">{children}</div>,
 }));
 
-const { SessionContextMenuView } = await import("@tengen-agent/theme-ui/project");
+const { SessionContextMenuView } = await import("@pi-square-lab/theme-ui/project");
 
 interface MockMenuItemProps extends Omit<ComponentProps<"button">, "onSelect"> {
 	onSelect?: (event: Event) => void;

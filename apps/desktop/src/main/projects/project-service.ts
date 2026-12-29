@@ -1,4 +1,4 @@
-import { parseProjectLocation } from "@tengen/ssh-transport";
+import { parseProjectLocation } from "@pi-square/ssh-transport";
 import type { DesktopConfig, DesktopConfigUpdater, ProjectEntry } from "../config/desktop-config-store.js";
 import { sameProjectPath } from "./project-path.js";
 

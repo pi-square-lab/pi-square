@@ -1,3 +1,4 @@
+import type { BackgroundWorkViewItem } from "@pi-square-lab/theme-ui/activity";
 import type { DesktopMcpTask } from "@preload/api";
 import {
 	type BackgroundWorkKind,
@@ -9,7 +10,6 @@ import {
 	stopBackgroundWork,
 } from "@shared/lib/background-work";
 import { backgroundTasksBySessionAtom, focusedBackgroundTaskAtom, mcpTasksBySessionAtom } from "@shared/store/atoms";
-import type { BackgroundWorkViewItem } from "@tengen-agent/theme-ui/activity";
 import type { TFunction } from "i18next";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -88,7 +88,7 @@ export function useBackgroundTasksTabPanelModel(): BackgroundTasksTabPanelModel 
 				// 不同运行时可能使用同一个任务 ID；卡片卸载或切换后不复用已读取的正文。
 				item.outputAction = {
 					key: JSON.stringify([runtimeId, task.id]),
-					read: () => window.tengen.session.readBackgroundTaskOutput(runtimeId, task.id),
+					read: () => window.piSquare.session.readBackgroundTaskOutput(runtimeId, task.id),
 					readLabel: t("activityPanel.backgroundTasks.readOutput"),
 					loadingLabel: t("activityPanel.backgroundTasks.readingOutput"),
 					failedLabel: t("activityPanel.backgroundTasks.outputUnavailable"),

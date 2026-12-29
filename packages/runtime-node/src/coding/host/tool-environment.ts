@@ -1,5 +1,5 @@
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
-import type { CodingToolFileMutationListener } from "@tengen/runtime-tools";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
+import type { CodingToolFileMutationListener } from "@pi-square/runtime-tools";
 import { createNodeCodingToolEnvironment, type NodeCodingToolEnvironment } from "../node-tool-environment.js";
 import type { BackgroundCommandService } from "../shared/background-command-service.js";
 import type { CommandToolExecutor } from "../shared/command-tool.js";

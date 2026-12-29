@@ -1,4 +1,4 @@
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopCodingAgentPluginRuntimeSource } from "./coding-agent-plugin-runtime-source.js";
 
@@ -10,7 +10,7 @@ describe("DesktopCodingAgentPluginRuntimeSource", () => {
 		const build = vi.fn((): AgentPluginRuntimeConfig => configuration("initial"));
 		const source = new DesktopCodingAgentPluginRuntimeSource({
 			build,
-			additionalSkillPaths: ["C:/tengen/builtin-skills"],
+			additionalSkillPaths: ["C:/pi-square/builtin-skills"],
 			handlerLeaseProvider: { bindForTurn: () => ({ release() {} }) },
 		});
 		const listener = vi.fn();
@@ -18,7 +18,7 @@ describe("DesktopCodingAgentPluginRuntimeSource", () => {
 
 		expect(source.readAgentPlugins()?.skillPathContributions).toEqual([
 			{ pluginId: "initial", paths: ["C:/plugins/initial"] },
-			{ pluginId: "desktop:builtin-skills", paths: ["C:/tengen/builtin-skills"] },
+			{ pluginId: "desktop:builtin-skills", paths: ["C:/pi-square/builtin-skills"] },
 		]);
 		expect(source.readAgentPlugins()?.skillPathContributions).toHaveLength(2);
 		expect(build).toHaveBeenCalledOnce();
@@ -58,7 +58,7 @@ describe("DesktopCodingAgentPluginRuntimeSource", () => {
 	});
 
 	it("refreshes built-in Skill paths when a new preset appears after startup", () => {
-		let paths = ["C:/tengen/builtin-skills/create-skill"];
+		let paths = ["C:/pi-square/builtin-skills/create-skill"];
 		const source = new DesktopCodingAgentPluginRuntimeSource({
 			build: () => configuration("initial"),
 			additionalSkillPaths: paths,
@@ -69,7 +69,7 @@ describe("DesktopCodingAgentPluginRuntimeSource", () => {
 		source.subscribe(listener);
 		expect(source.readAgentPlugins()?.skillPathContributions?.at(-1)?.paths).toEqual(paths);
 
-		paths = ["C:/tengen/builtin-skills/create-skill", "C:/tengen/builtin-skills/install-ability"];
+		paths = ["C:/pi-square/builtin-skills/create-skill", "C:/pi-square/builtin-skills/install-ability"];
 		expect(source.readAgentPlugins()?.skillPathContributions?.at(-1)?.paths).toEqual(paths);
 		expect(listener).toHaveBeenCalledOnce();
 	});

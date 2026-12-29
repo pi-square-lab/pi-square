@@ -1,4 +1,4 @@
-import type { TurnFileChangeItem } from "@tengen/runtime-core";
+import type { TurnFileChangeItem } from "@pi-square/runtime-core";
 import type { TurnReviewComment, TurnReviewSide } from "../../../../shared/turn-changes";
 
 const EXCERPT_MAX_LINES = 12;

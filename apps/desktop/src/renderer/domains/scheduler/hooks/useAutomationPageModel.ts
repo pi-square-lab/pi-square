@@ -68,10 +68,10 @@ export function useAutomationPageModel(): AutomationPageModel {
 	}, [setHeaderTitleHidden]);
 
 	useEffect(() => {
-		void window.tengen.scheduler.getRunningTaskIds().then((ids) => {
+		void window.piSquare.scheduler.getRunningTaskIds().then((ids) => {
 			setRunningTaskIds(new Set(ids));
 		});
-		return window.tengen.scheduler.onTaskEvent((event) => {
+		return window.piSquare.scheduler.onTaskEvent((event) => {
 			if (event.type === "tasks.changed") return;
 			setRunningTaskIds((prev) => {
 				const next = new Set(prev);

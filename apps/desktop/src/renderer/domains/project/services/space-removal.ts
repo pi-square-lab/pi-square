@@ -6,9 +6,9 @@ import type { DesktopTeamSidebarConversation } from "@/shared/sidebar-conversati
 
 export async function readSpaceRemoval(state: ExtractAtomValue<typeof spacesAtom>, id: string, cwd: string) {
 	const [config, sessions, teams] = await Promise.all([
-		window.tengen.config.get(),
-		cwd ? window.tengen.session.listSessions(cwd) : Promise.resolve([]),
-		window.tengen.agentTeams.listSidebarConversations(),
+		window.piSquare.config.get(),
+		cwd ? window.piSquare.session.listSessions(cwd) : Promise.resolve([]),
+		window.piSquare.agentTeams.listSidebarConversations(),
 	]);
 	const projectInSpace = (project: { path: string }) => spaceOf(state, { kind: "project", key: project.path }) === id;
 	const teamSessions = teams.filter(
@@ -31,11 +31,11 @@ export type SpaceRemovalContents = Awaited<ReturnType<typeof readSpaceRemoval>>;
 
 export async function runningSpaceConversations(contents: SpaceRemovalContents): Promise<string[]> {
 	const [paths, teams] = await Promise.all([
-		window.tengen.session.listRunning(),
+		window.piSquare.session.listRunning(),
 		Promise.all(
 			contents.teamSessions.map(async (session) => ({
 				session,
-				snapshot: await window.tengen.agentTeams.getSession({
+				snapshot: await window.piSquare.agentTeams.getSession({
 					id: session.teamSessionId,
 					coordinationSessionPath: session.coordinationSessionPath,
 				}),
@@ -57,7 +57,7 @@ export async function runningSpaceConversations(contents: SpaceRemovalContents):
 }
 
 export async function deleteSpaceTeamSession(session: DesktopTeamSidebarConversation): Promise<void> {
-	await window.tengen.agentTeams.deleteSession(
+	await window.piSquare.agentTeams.deleteSession(
 		{
 			id: session.teamSessionId,
 			coordinationSessionPath: session.coordinationSessionPath,

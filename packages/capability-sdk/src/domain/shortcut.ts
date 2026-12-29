@@ -67,7 +67,7 @@ const shortcutActionInputSchema = defineCapabilityInputSchema(shortcutActionInpu
 const shortcutBindingResetOutputSchema = defineCapabilityOutputSchema(shortcutBindingResetResultType, { clean: true });
 export const DOMAIN_SHORTCUT_CAPABILITIES = {
 	GET_SETTINGS: defineCapability<Record<string, never>, ShortcutSettings>({
-		id: "cap.domain.tengen.shortcut.settings.get",
+		id: "cap.domain.pi-square.shortcut.settings.get",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -75,7 +75,7 @@ export const DOMAIN_SHORTCUT_CAPABILITIES = {
 		output: shortcutSettingsOutputSchema,
 	}),
 	SET_BINDING: defineCapability<ShortcutBindingInput, ShortcutBindingsResult>({
-		id: "cap.domain.tengen.shortcut.binding.set",
+		id: "cap.domain.pi-square.shortcut.binding.set",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -83,7 +83,7 @@ export const DOMAIN_SHORTCUT_CAPABILITIES = {
 		output: shortcutBindingsOutputSchema,
 	}),
 	RESET_BINDING: defineCapability<ShortcutActionInput, ShortcutBindingResetResult>({
-		id: "cap.domain.tengen.shortcut.binding.reset",
+		id: "cap.domain.pi-square.shortcut.binding.reset",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -91,7 +91,7 @@ export const DOMAIN_SHORTCUT_CAPABILITIES = {
 		output: shortcutBindingResetOutputSchema,
 	}),
 	RESET_ALL_BINDINGS: defineCapability<Record<string, never>, ShortcutBindingsResult>({
-		id: "cap.domain.tengen.shortcut.binding.reset-all",
+		id: "cap.domain.pi-square.shortcut.binding.reset-all",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

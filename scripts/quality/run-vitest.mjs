@@ -28,7 +28,7 @@ function versionOf(command) {
 }
 
 function candidateNodeCommands() {
-	if (process.env.TENGEN_TEST_NODE) return [process.env.TENGEN_TEST_NODE];
+	if (process.env.PI_SQUARE_TEST_NODE) return [process.env.PI_SQUARE_TEST_NODE];
 	const candidates = ["node"];
 	if (process.platform === "win32") {
 		if (process.env.ProgramFiles) candidates.push(join(process.env.ProgramFiles, "nodejs", "node.exe"));
@@ -46,7 +46,7 @@ function findNode() {
 	}
 	throw new Error(
 		`Vitest requires Node.js ${requiredNode}. Run mise install and mise exec -- pnpm run test, ` +
-			"or set TENGEN_TEST_NODE to the absolute path of the matching node executable.",
+			"or set PI_SQUARE_TEST_NODE to the absolute path of the matching node executable.",
 	);
 }
 

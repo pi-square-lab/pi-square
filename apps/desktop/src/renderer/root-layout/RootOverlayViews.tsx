@@ -21,7 +21,7 @@ import { MagpieHandoverDialog } from "../shared/components/MagpieHandoverDialog"
 import { UpdateRestartDialog } from "../shared/components/UpdateRestartDialog";
 import { Toaster } from "../shared/components/ui/Toaster";
 import { ConfirmDialog } from "../shared/components/ui/confirm-dialog";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 
 export function RootOverlayViews(): JSX.Element {
 	const ThemedConfirmDialog = useThemeComponent("root.confirmDialog", ConfirmDialog);

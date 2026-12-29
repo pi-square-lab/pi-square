@@ -7,10 +7,10 @@ export function ActionApprovalCenter(): null {
 	const autoReject = useSetAtom(autoRejectActionApprovalAtom);
 
 	useEffect(() => {
-		const disposeRequest = window.tengen.actionApproval.onRequest((request) => {
+		const disposeRequest = window.piSquare.actionApproval.onRequest((request) => {
 			enqueue(request);
 		});
-		const disposeTimeout = window.tengen.actionApproval.onTimeout((event) => {
+		const disposeTimeout = window.piSquare.actionApproval.onTimeout((event) => {
 			autoReject(event.approvalId);
 		});
 		return () => {

@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { WritePageRequest, WritePageResult } from "@tengen/runtime-knowledge";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { WritePageRequest, WritePageResult } from "@pi-square/runtime-knowledge";
 
 export {
 	CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE,

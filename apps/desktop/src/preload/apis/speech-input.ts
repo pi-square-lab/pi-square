@@ -3,16 +3,16 @@ import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
 export const SPEECH_INPUT_CHANNELS = {
-	GET_STATUS: "tengen:speech-input:get-status",
-	START: "tengen:speech-input:start",
-	AUDIO: "tengen:speech-input:audio",
-	STOP: "tengen:speech-input:stop",
-	CANCEL: "tengen:speech-input:cancel",
-	GET_MODEL_STATE: "tengen:speech-input:get-model-state",
-	INSTALL_MODEL: "tengen:speech-input:install-model",
-	CANCEL_MODEL_INSTALL: "tengen:speech-input:cancel-model-install",
-	REMOVE_MODEL: "tengen:speech-input:remove-model",
-	EVENT: "tengen:speech-input:event",
+	GET_STATUS: "pi-square:speech-input:get-status",
+	START: "pi-square:speech-input:start",
+	AUDIO: "pi-square:speech-input:audio",
+	STOP: "pi-square:speech-input:stop",
+	CANCEL: "pi-square:speech-input:cancel",
+	GET_MODEL_STATE: "pi-square:speech-input:get-model-state",
+	INSTALL_MODEL: "pi-square:speech-input:install-model",
+	CANCEL_MODEL_INSTALL: "pi-square:speech-input:cancel-model-install",
+	REMOVE_MODEL: "pi-square:speech-input:remove-model",
+	EVENT: "pi-square:speech-input:event",
 } as const;
 
 export function createSpeechInputApi(ipc: IpcRenderer): Pick<DesktopApi, "speechInput"> {

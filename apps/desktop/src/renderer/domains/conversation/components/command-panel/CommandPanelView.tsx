@@ -1,7 +1,7 @@
-import { ThemeSurface } from "@tengen-agent/theme-ui/appearance/ThemeSurface";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tengen-agent/ui/dropdown-menu";
-import { ContextRingView } from "@tengen-agent/theme-ui/chat/ContextRingView";
+import { ThemeSurface } from "@pi-square-lab/theme-ui/appearance/ThemeSurface";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@pi-square-lab/ui/dropdown-menu";
+import { ContextRingView } from "@pi-square-lab/theme-ui/chat/ContextRingView";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import { ConnectorGrid } from "./ConnectorGrid";

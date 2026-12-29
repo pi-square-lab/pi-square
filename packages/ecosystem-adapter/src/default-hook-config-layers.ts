@@ -5,25 +5,25 @@ import { LATEST_CODEX_HOOK_PROFILE_ID } from "./codex/hooks/latest/profile.js";
 import type { HookConfigLayer, HookConfigSource } from "./hooks/types.js";
 
 /** Project / user config directory basename (brand default). */
-export const TENGEN_HOOK_CONFIG_DIR_NAME = ".tengen";
+export const PI_SQUARE_HOOK_CONFIG_DIR_NAME = ".pi-square";
 
 export interface BuildDefaultHookConfigLayersOptions {
 	/** Session project working directory. */
 	cwd: string;
 	/**
-	 * Tengen user data root.
-	 * Default: `~/.tengen` (HOME / USERPROFILE / os.homedir()).
-	 * Coding Agent should pass `getTengenHomePath()` so `TENGEN_HOME` applies.
+	 * pi-square user data root.
+	 * Default: `~/.pi-square` (HOME / USERPROFILE / os.homedir()).
+	 * Coding Agent should pass `getPiSquareHomePath()` so `PI_SQUARE_HOME` applies.
 	 */
-	tengenHome?: string;
+	piSquareHome?: string;
 	/**
-	 * Project config directory name under cwd. Default: `.tengen`.
+	 * Project config directory name under cwd. Default: `.pi-square`.
 	 * Override only for tests or non-standard layouts.
 	 */
 	configDirName?: string;
 	/**
 	 * Override home directory (tests). Default: HOME / USERPROFILE / os.homedir().
-	 * Used only when `tengenHome` is omitted.
+	 * Used only when `piSquareHome` is omitted.
 	 */
 	homeDir?: string;
 	/** Environment for HOME resolution. Default process.env. */
@@ -31,17 +31,17 @@ export interface BuildDefaultHookConfigLayersOptions {
 }
 
 /**
- * Build host config layers for ecosystem hook discovery under Tengen paths only.
+ * Build host config layers for ecosystem hook discovery under pi-square paths only.
  *
- * Mirrors official Codex/Claude directory layout **inside** Tengen roots:
+ * Mirrors official Codex/Claude directory layout **inside** pi-square roots:
  *
  * 1. User:
- *    - `<tengenHome>/.codex/hooks.json`
- *    - `<tengenHome>/.claude/settings.json`
+ *    - `<piSquareHome>/.codex/hooks.json`
+ *    - `<piSquareHome>/.claude/settings.json`
  * 2. Project:
- *    - `<cwd>/.tengen/.codex/hooks.json`
- *    - `<cwd>/.tengen/.claude/settings.json`
- *    - `<cwd>/.tengen/.claude/settings.local.json`
+ *    - `<cwd>/.pi-square/.codex/hooks.json`
+ *    - `<cwd>/.pi-square/.claude/settings.json`
+ *    - `<cwd>/.pi-square/.claude/settings.local.json`
  *
  * Does **not** read top-level official homes (`~/.codex`, `~/.claude`, project
  * `.codex` / `.claude` at cwd root). Hosts that need those must pass explicit layers.
@@ -54,38 +54,38 @@ export interface BuildDefaultHookConfigLayersOptions {
 export function buildDefaultHookConfigLayers(options: BuildDefaultHookConfigLayersOptions): HookConfigLayer[] {
 	const env = options.env ?? process.env;
 	const homeDir = options.homeDir ?? resolveHomeDir(env);
-	const tengenHome = options.tengenHome ?? join(homeDir, TENGEN_HOOK_CONFIG_DIR_NAME);
-	const configDirName = options.configDirName ?? TENGEN_HOOK_CONFIG_DIR_NAME;
-	const projectTengenDir = join(options.cwd, configDirName);
+	const piSquareHome = options.piSquareHome ?? join(homeDir, PI_SQUARE_HOOK_CONFIG_DIR_NAME);
+	const configDirName = options.configDirName ?? PI_SQUARE_HOOK_CONFIG_DIR_NAME;
+	const projectPiSquareDir = join(options.cwd, configDirName);
 
-	const userCodexDir = join(tengenHome, ".codex");
-	const userClaudeDir = join(tengenHome, ".claude");
-	const projectCodexDir = join(projectTengenDir, ".codex");
-	const projectClaudeDir = join(projectTengenDir, ".claude");
+	const userCodexDir = join(piSquareHome, ".codex");
+	const userClaudeDir = join(piSquareHome, ".claude");
+	const projectCodexDir = join(projectPiSquareDir, ".codex");
+	const projectClaudeDir = join(projectPiSquareDir, ".claude");
 
 	return [
 		{
 			directory: userCodexDir,
 			enabled: true,
-			label: "tengen-user-codex",
+			label: "pi-square-user-codex",
 			sources: [codexSource(join(userCodexDir, "hooks.json"))],
 		},
 		{
 			directory: userClaudeDir,
 			enabled: true,
-			label: "tengen-user-claude",
+			label: "pi-square-user-claude",
 			sources: [claudeSource(join(userClaudeDir, "settings.json"))],
 		},
 		{
 			directory: projectCodexDir,
 			enabled: true,
-			label: "tengen-project-codex",
+			label: "pi-square-project-codex",
 			sources: [codexSource(join(projectCodexDir, "hooks.json"))],
 		},
 		{
 			directory: projectClaudeDir,
 			enabled: true,
-			label: "tengen-project-claude",
+			label: "pi-square-project-claude",
 			sources: [
 				claudeSource(join(projectClaudeDir, "settings.json")),
 				claudeSource(join(projectClaudeDir, "settings.local.json")),

@@ -1,5 +1,5 @@
 import type { SkillInfo } from "@preload/api";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { useCommandPanelModel } from "../../hooks/useCommandPanelModel";
 import type { ConnectorTokenInput } from "../input-bar/editor/inputEditorHandle";
 import type { InputActionBarModel } from "../useInputActionBarModel";

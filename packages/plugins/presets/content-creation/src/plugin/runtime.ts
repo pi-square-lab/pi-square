@@ -2,8 +2,8 @@ import type {
 	PluginContext,
 	PluginPromptAttachment,
 	PluginRegisterShortcutScope,
-} from "@tengen-agent/plugin-sdk";
-import { readJsonFile, writeJsonFile } from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import { readJsonFile, writeJsonFile } from "@pi-square-lab/plugin-sdk";
 import { ContentCreationAgentService } from "../agent/service";
 import { ContentAssetPreviewResolver } from "../generation/asset-preview-resolver";
 import { ContentAssetImportService } from "../generation/asset-import-service";

@@ -1,5 +1,5 @@
-import type { SidebarNavItem } from "@tengen-agent/theme-sdk/sidebar";
-import { cn } from "@tengen-agent/ui/utils";
+import type { SidebarNavItem } from "@pi-square-lab/theme-sdk/sidebar";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { JSX } from "react";
 
 export interface SidebarNavIconProps {

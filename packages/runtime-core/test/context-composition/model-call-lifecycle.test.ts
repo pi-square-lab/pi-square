@@ -1,5 +1,5 @@
-import type { AgentModelCallLifecycle } from "@tengen/agent-core";
-import type { AssistantMessage, Context, Model } from "@tengen/ai";
+import type { AgentModelCallLifecycle } from "@pi-square/agent-core";
+import type { AssistantMessage, Context, Model } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import type { ContextCompositionReport } from "../../src/context-composition/index.js";
 import {

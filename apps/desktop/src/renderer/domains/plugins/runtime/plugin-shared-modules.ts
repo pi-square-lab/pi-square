@@ -1,7 +1,7 @@
 import type { ModuleFederation } from "@module-federation/enhanced/runtime";
-import * as pluginSdk from "@tengen-agent/plugin-sdk";
-import * as themeUiPlugin from "@tengen-agent/theme-ui/plugin-ui";
-import * as tengenUi from "@tengen-agent/ui";
+import * as pluginSdk from "@pi-square-lab/plugin-sdk";
+import * as themeUiPlugin from "@pi-square-lab/theme-ui/plugin-ui";
+import * as piSquareUi from "@pi-square-lab/ui";
 import * as React from "react";
 import * as jsxDevRuntime from "react/jsx-dev-runtime";
 import * as jsxRuntime from "react/jsx-runtime";
@@ -16,7 +16,7 @@ export interface PluginSharedModule {
 }
 
 export const pluginSharedModules = {
-	"@tengen-agent/plugin-sdk": {
+	"@pi-square-lab/plugin-sdk": {
 		module: pluginSdk,
 		version: "1.0.0",
 		singleton: true,
@@ -24,30 +24,30 @@ export const pluginSharedModules = {
 	},
 	// Host design-system primitives (Button/Dialog/…). Plugins may import optionally;
 	// runtime is host singleton so they match App chrome. Not a frozen public API.
-	"@tengen-agent/ui": {
-		module: tengenUi,
+	"@pi-square-lab/ui": {
+		module: piSquareUi,
 		version: "0.0.1",
 		singleton: true,
 		requiredVersion: false,
 	},
-	// 兼容别名：这个包 0.1.0 之前叫 @tengen/ui。名字就是 MF 的共享键，市场上按旧名构建的
+	// 兼容别名：这个包 0.1.0 之前叫 @pi-square/ui。名字就是 MF 的共享键，市场上按旧名构建的
 	// 插件在它们的 remoteEntry 里声明的仍是旧名——只提供新名会让它们在共享域里落空，
 	// 退回自己打包的那一份，于是宿主与插件各持一份组件实例。指向同一个 module 即可。
-	"@tengen/ui": {
-		module: tengenUi,
+	"@pi-square/ui": {
+		module: piSquareUi,
 		version: "0.0.1",
 		singleton: true,
 		requiredVersion: false,
 	},
 	// 宿主成品 UI 组件（模型选择器等）。清单有意收窄，见 theme-ui/src/plugin-ui。
-	"@tengen-agent/theme-ui/plugin-ui": {
+	"@pi-square-lab/theme-ui/plugin-ui": {
 		module: themeUiPlugin,
 		version: "0.0.1",
 		singleton: true,
 		requiredVersion: false,
 	},
-	// 兼容别名，理由同上：这个包 0.1.0 之前叫 @tengen/theme-ui。
-	"@tengen/theme-ui/plugin-ui": {
+	// 兼容别名，理由同上：这个包 0.1.0 之前叫 @pi-square/theme-ui。
+	"@pi-square/theme-ui/plugin-ui": {
 		module: themeUiPlugin,
 		version: "0.0.1",
 		singleton: true,
@@ -117,6 +117,6 @@ export const pluginHostShimModules = {
 	jsxRuntime,
 	jsxDevRuntime,
 	pluginSdk,
-	tengenUi,
+	piSquareUi,
 	themeUiPlugin,
 };

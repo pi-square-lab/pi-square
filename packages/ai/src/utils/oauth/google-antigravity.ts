@@ -23,9 +23,10 @@ if (typeof process !== "undefined" && (process.versions?.node || process.version
 	});
 }
 
-const CLIENT_ID = typeof process !== "undefined" ? (process.env.TENGEN_GOOGLE_ANTIGRAVITY_OAUTH_CLIENT_ID ?? "") : "";
+const CLIENT_ID =
+	typeof process !== "undefined" ? (process.env.PI_SQUARE_GOOGLE_ANTIGRAVITY_OAUTH_CLIENT_ID ?? "") : "";
 const CLIENT_SECRET =
-	typeof process !== "undefined" ? (process.env.TENGEN_GOOGLE_ANTIGRAVITY_OAUTH_CLIENT_SECRET ?? "") : "";
+	typeof process !== "undefined" ? (process.env.PI_SQUARE_GOOGLE_ANTIGRAVITY_OAUTH_CLIENT_SECRET ?? "") : "";
 const REDIRECT_URI = "http://localhost:51121/oauth-callback";
 
 // Antigravity requires additional scopes

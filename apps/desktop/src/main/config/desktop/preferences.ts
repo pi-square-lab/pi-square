@@ -1,6 +1,6 @@
 import { join } from "node:path";
 
-/** 供 pre-ready 启动与配置存储共用，不能在模块加载时提前解析 TENGEN_HOME。 */
+/** 供 pre-ready 启动与配置存储共用，不能在模块加载时提前解析 PI_SQUARE_HOME。 */
 export function desktopConfigPath(home: string): string {
 	return join(home, "desktop-config.json");
 }

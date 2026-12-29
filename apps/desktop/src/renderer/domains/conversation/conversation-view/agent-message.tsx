@@ -7,18 +7,18 @@ import {
 	type ChatAgentMessageViewModel,
 	type ChatToolCallPresentationViewModel,
 } from "@shared/store/atoms";
-import type { Usage } from "@tengen/ai/protocol";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { ThemeSurface } from "@tengen-agent/theme-ui/appearance/ThemeSurface";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat/AgentAvatarView";
+import type { Usage } from "@pi-square/ai/protocol";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { ThemeSurface } from "@pi-square-lab/theme-ui/appearance/ThemeSurface";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat/AgentAvatarView";
 import {
 	AssistantMessage as AssistantMessagePrimitive,
 	type AssistantMessageFoldChip,
 	type AssistantMessageFoldMetric,
-} from "@tengen-agent/theme-ui/chat/AssistantMessageView";
-import { Message } from "@tengen-agent/theme-ui/chat/MessageView";
-import { MessageLayout } from "@tengen-agent/theme-ui/chat/MessageLayoutView";
-import type { ToolCallDiffStatsProps } from "@tengen-agent/theme-ui/chat/ToolCallBlockView";
+} from "@pi-square-lab/theme-ui/chat/AssistantMessageView";
+import { Message } from "@pi-square-lab/theme-ui/chat/MessageView";
+import { MessageLayout } from "@pi-square-lab/theme-ui/chat/MessageLayoutView";
+import type { ToolCallDiffStatsProps } from "@pi-square-lab/theme-ui/chat/ToolCallBlockView";
 import { useAtomValue } from "jotai";
 import { createContext, type ReactNode, useCallback, useContext, useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -348,7 +348,7 @@ function AgentMessageHeader() {
 					<BotAvatar active={model.isCurrentlyStreaming} />
 				)}
 			</MessageLayout.HeaderLeading>
-			<Message.Author>{participant?.name ?? "Tengen"}</Message.Author>
+			<Message.Author>{participant?.name ?? "pi-square"}</Message.Author>
 			{message.timestamp ? <Message.Meta>{formatTime(message.timestamp)}</Message.Meta> : null}
 			{showHeaderDuration ? (
 				<>

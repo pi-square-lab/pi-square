@@ -1,15 +1,15 @@
-import type { RemoteDesktopSignal } from "@tengen/remote-desktop";
+import type { RemoteDesktopSignal } from "@pi-square/remote-desktop";
 import {
 	REMOTE_DESKTOP_ICE_SERVERS,
 	RemoteDesktopHost,
 	SCREEN_TARGET_FPS,
 	WebSocketRemoteDesktopSignaling,
 	watchScreenStream,
-} from "@tengen/remote-desktop";
+} from "@pi-square/remote-desktop";
 
 declare global {
 	interface Window {
-		tengenRemoteDesktop?: {
+		piSquareRemoteDesktop?: {
 			onInput(message: unknown): void;
 			onControlOpen(): void;
 			onControlMessage(message: string): void;
@@ -134,14 +134,14 @@ host = new RemoteDesktopHost(
 		},
 	},
 	sendSignal,
-	(message) => window.tengenRemoteDesktop?.onInput(message),
+	(message) => window.piSquareRemoteDesktop?.onInput(message),
 	{
-		onOpen: () => window.tengenRemoteDesktop?.onControlOpen(),
-		onMessage: (message) => window.tengenRemoteDesktop?.onControlMessage(message),
-		onClose: (reason) => window.tengenRemoteDesktop?.onControlClose(reason),
+		onOpen: () => window.piSquareRemoteDesktop?.onControlOpen(),
+		onMessage: (message) => window.piSquareRemoteDesktop?.onControlMessage(message),
+		onClose: (reason) => window.piSquareRemoteDesktop?.onControlClose(reason),
 	},
 );
-const removeControlListener = window.tengenRemoteDesktop?.onControlSend((message) => {
+const removeControlListener = window.piSquareRemoteDesktop?.onControlSend((message) => {
 	try {
 		host?.sendControl(message);
 	} catch (error) {
@@ -183,7 +183,7 @@ const setScreen = async (active: boolean): Promise<boolean> => {
 	return true;
 };
 const removeScreenListener = onDemand
-	? window.tengenRemoteDesktop?.onScreen(({ id, active }) => {
+	? window.piSquareRemoteDesktop?.onScreen(({ id, active }) => {
 			screenQueue = screenQueue.then(async () => {
 				let streaming = false;
 				try {
@@ -191,7 +191,7 @@ const removeScreenListener = onDemand
 				} catch (error) {
 					console.warn("remote desktop screen capture failed", error);
 				}
-				window.tengenRemoteDesktop?.screenResult(id, streaming);
+				window.piSquareRemoteDesktop?.screenResult(id, streaming);
 			});
 		})
 	: undefined;
@@ -204,7 +204,7 @@ window.addEventListener(
 	},
 	{ once: true },
 );
-if (onDemand) window.tengenRemoteDesktop?.screenReady();
+if (onDemand) window.piSquareRemoteDesktop?.screenReady();
 
 /** The main process only sees console text, so fields go in as JSON. */
 function line(message: string, fields?: unknown): string {

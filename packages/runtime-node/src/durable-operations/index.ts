@@ -32,7 +32,7 @@ export interface OperationHostOptions {
 // 只保存活的物理控制句柄；跨连接共享，进程重启后不以句柄缺失推断未执行。
 const handles = new Map<string, AbortController>();
 
-const diagnostic = channel("tengen.runtime-node.operation");
+const diagnostic = channel("pi-square.runtime-node.operation");
 
 // 只有审批与只读查询可以提前停止等待。执行与实际停止请求仍要等待物理回执。
 async function untilRetired<T>(signal: AbortSignal, request: () => Promise<T>): Promise<T | undefined> {

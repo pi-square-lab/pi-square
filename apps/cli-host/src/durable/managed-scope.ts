@@ -7,7 +7,12 @@ const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 // 仅由 Desktop Debug 的私有 fork 创建。路径和模型标识不是授权凭据，真实端点只由 Host 获取。
 export function managedScope(role: "worker" | "host") {
-	if (!process.connected || !process.send || process.env.TENGEN_DURABLE_ROLE !== role || process.argv.length !== 7) {
+	if (
+		!process.connected ||
+		!process.send ||
+		process.env.PI_SQUARE_DURABLE_ROLE !== role ||
+		process.argv.length !== 7
+	) {
 		throw new Error("Expected private managed IPC");
 	}
 	const [cwd, family, revision, provider, modelId] = process.argv.slice(2);

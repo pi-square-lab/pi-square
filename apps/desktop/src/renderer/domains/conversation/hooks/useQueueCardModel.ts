@@ -1,3 +1,4 @@
+import type { QueueCardItem, QueueCardPausedBanner, QueueCardViewLabels } from "@pi-square-lab/theme-ui/chat";
 import {
 	activeInputDraftKeyAtom,
 	activeSessionAtom,
@@ -18,7 +19,6 @@ import {
 	stashedRecalledBySessionAtom,
 	turnStopsAtom,
 } from "@shared/store/message-queue-atoms";
-import type { QueueCardItem, QueueCardPausedBanner, QueueCardViewLabels } from "@tengen-agent/theme-ui/chat";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,7 +120,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 			if (fullItems.length > 0) {
 				const kernelIds = new Set(fullItems.map((item) => item.id));
 				const kernelOrderedIds = orderedIds.filter((id) => kernelIds.has(id));
-				void window.tengen.session.reorderQueuedMessages(runtimeId, kernelOrderedIds).catch((err) => {
+				void window.piSquare.session.reorderQueuedMessages(runtimeId, kernelOrderedIds).catch((err) => {
 					console.warn("[useQueueCardModel] reorder failed", err);
 				});
 			}
@@ -139,7 +139,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 				setStashedForSession({ runtimeId, items: stashedItems.filter((item) => item.id !== id) });
 				return;
 			}
-			void window.tengen.session.removeQueuedMessage(runtimeId, id).catch((err) => {
+			void window.piSquare.session.removeQueuedMessage(runtimeId, id).catch((err) => {
 				console.warn("[useQueueCardModel] remove failed", err);
 			});
 		},
@@ -168,7 +168,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 			const beforeSnapshot = composerDraftSnapshot(store);
 			recallingRef.current = true;
 			try {
-				const recalled = await window.tengen.session.recallQueuedMessage(runtimeId, id);
+				const recalled = await window.piSquare.session.recallQueuedMessage(runtimeId, id);
 				if (!recalled) return;
 				const latestQueue = getQueueForSession(store.get(messageQueueBySessionAtom), runtimeId);
 				setQueue({ runtimeId, items: latestQueue.filter((item) => item.id !== id) });
@@ -288,7 +288,7 @@ export function useQueueCardModel(runtimeId: string): QueueCardModel {
 						label: t("inputBar.drawer.queuePaused"),
 						resumeLabel: t("inputBar.drawer.queueResume"),
 						onResume: () => {
-							void window.tengen.session.resumeQueue(runtimeId).catch((err) => {
+							void window.piSquare.session.resumeQueue(runtimeId).catch((err) => {
 								console.warn("[useQueueCardModel] resumeQueue failed", err);
 							});
 						},

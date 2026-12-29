@@ -1,6 +1,6 @@
 # SVG Viewer Plugin
 
-A trusted Tengen **system plugin** (ADR-0024) that previews `.svg` files in the
+A trusted pi-square **system plugin** (ADR-0024) that previews `.svg` files in the
 activity panel file preview, demonstrating the **file preview slot**
 (`ui.slot.file-preview`).
 
@@ -26,7 +26,7 @@ Install dependencies from the monorepo root, then build from this directory:
 cd ../../../..
 pnpm install
 cd packages/plugins/presets/svg-viewer
-pnpm run build   # writes dist/ and release/svg-viewer-<version>.tengenpkg
+pnpm run build   # writes dist/ and release/svg-viewer-<version>.pisquarepkg
 ```
 
 Desktop development and packaging consume the generated zip. Run

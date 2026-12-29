@@ -14,5 +14,5 @@
 	"permissions": ["ui.slot.header-action", "agent.command.run"],
 	"commands": ["open"],
 	"description": "%plugin.description%",
-	"author": "Tengen"
+	"author": "pi-square"
 }

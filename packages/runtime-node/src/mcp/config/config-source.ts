@@ -1,1 +1,1 @@
-export * from "@tengen/runtime-mcp/config";
+export * from "@pi-square/runtime-mcp/config";

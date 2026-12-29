@@ -15,7 +15,7 @@ import type {
 	BrowserSnapshot,
 	BrowserSnapshotInput,
 	BrowserTextContent,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { assertAllowedBrowserUrl, assertReturnedPageAllowed } from "./browser-policy.js";
 import { browserResourceRef } from "./browser-profile-registry.js";
 import { BrowserSessionRegistry } from "./browser-session-registry.js";
@@ -131,7 +131,7 @@ export class BrowserAutomationService {
 			}
 			await this.reclaimPersistedProfileSessions(input.namespace, profile, source, input.headed ?? true);
 		}
-		const sessionId = `tengen-${randomUUID()}`;
+		const sessionId = `pi-square-${randomUUID()}`;
 		const resources = await this.profiles.prepareSession({
 			namespace: input.namespace,
 			sessionId,

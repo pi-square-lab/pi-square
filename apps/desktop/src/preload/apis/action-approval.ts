@@ -3,9 +3,9 @@ import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
 const CHANNELS = {
-	REQUEST: "tengen:action-approval:request",
-	RESPONSE: "tengen:action-approval:response",
-	TIMEOUT: "tengen:action-approval:timeout",
+	REQUEST: "pi-square:action-approval:request",
+	RESPONSE: "pi-square:action-approval:response",
+	TIMEOUT: "pi-square:action-approval:timeout",
 } as const;
 
 export function createActionApprovalApi(ipc: IpcRenderer): Pick<DesktopApi, "actionApproval"> {

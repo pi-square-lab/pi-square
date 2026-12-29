@@ -89,7 +89,7 @@ export function useChatExportHostModel({
 				if (!root || cancelled) return;
 				const html = await buildChatHtmlDocument(root, title);
 				if (cancelled) return;
-				await window.tengen.dialog.saveHtml(safeFileName(title), html);
+				await window.piSquare.dialog.saveHtml(safeFileName(title), html);
 			} catch (error) {
 				if (!cancelled) exportFailed(error);
 			} finally {

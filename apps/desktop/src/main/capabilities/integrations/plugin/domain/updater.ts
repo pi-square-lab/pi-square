@@ -1,4 +1,4 @@
-import { DOMAIN_UPDATER_CAPABILITIES, type UpdaterState } from "@tengen-agent/capability-sdk";
+import { DOMAIN_UPDATER_CAPABILITIES, type UpdaterState } from "@pi-square-lab/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
 export const pluginUpdaterMethods = {

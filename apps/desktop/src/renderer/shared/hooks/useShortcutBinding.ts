@@ -23,7 +23,7 @@ export function useShortcutBindings(): ShortcutBindings {
 		void loadShortcutBindings().then((loaded) => {
 			if (alive) setBindings(loaded);
 		});
-		const unsubscribe = window.tengen.config.onShortcutsChanged((event) => {
+		const unsubscribe = window.piSquare.config.onShortcutsChanged((event) => {
 			setBindings(event.bindings ?? {});
 		});
 		return () => {

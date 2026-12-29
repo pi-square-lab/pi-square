@@ -53,8 +53,8 @@ const groups: PetActionGalleryViewProps["groups"] = [
 		id: "resting",
 		label: "休息",
 		actions: [
-			{ id: "sleep", label: "睡觉", description: "趴着睡", videoUrl: "tengen-media://sleep.webm" },
-			{ id: "tea", label: "喝茶", description: "慢慢喝", videoUrl: "tengen-media://tea.webm" },
+			{ id: "sleep", label: "睡觉", description: "趴着睡", videoUrl: "pi-square-media://sleep.webm" },
+			{ id: "tea", label: "喝茶", description: "慢慢喝", videoUrl: "pi-square-media://tea.webm" },
 		],
 	},
 	{
@@ -95,7 +95,7 @@ describe("桌宠动作画廊", () => {
 		expect(container.querySelectorAll("button[aria-pressed]")).toHaveLength(3);
 		expect(container.querySelectorAll('button[aria-label^="播放"]')).toHaveLength(1);
 		expect(container.querySelectorAll("video")).toHaveLength(1);
-		expect(video()?.getAttribute("src")).toBe("tengen-media://sleep.webm");
+		expect(video()?.getAttribute("src")).toBe("pi-square-media://sleep.webm");
 		expect(video()?.dataset.everPlayed).toBeUndefined();
 	});
 
@@ -105,7 +105,7 @@ describe("桌宠动作画廊", () => {
 		act(() => chip("喝茶").focus());
 		act(() => vi.advanceTimersByTime(200));
 
-		expect(video()?.getAttribute("src")).toBe("tengen-media://tea.webm");
+		expect(video()?.getAttribute("src")).toBe("pi-square-media://tea.webm");
 		expect(container.textContent).toContain("慢慢喝");
 		expect(video()?.dataset.playback).toBe("playing");
 
@@ -121,7 +121,7 @@ describe("桌宠动作画廊", () => {
 		act(() => chip("喝茶").blur());
 		act(() => vi.advanceTimersByTime(200));
 
-		expect(video()?.getAttribute("src")).toBe("tengen-media://sleep.webm");
+		expect(video()?.getAttribute("src")).toBe("pi-square-media://sleep.webm");
 		act(() => playButton().click());
 		expect(played).toEqual(["sleep"]);
 	});
@@ -145,7 +145,7 @@ describe("桌宠动作画廊", () => {
 
 		act(() => chip("喝茶").click());
 
-		expect(video()?.getAttribute("src")).toBe("tengen-media://tea.webm");
+		expect(video()?.getAttribute("src")).toBe("pi-square-media://tea.webm");
 		expect(video()?.dataset.everPlayed).toBeUndefined();
 	});
 

@@ -48,7 +48,7 @@ class UndecryptableCryptography implements CredentialCryptography {
 }
 
 function createTemporaryDirectory(): string {
-	const directory = mkdtempSync(join(tmpdir(), "tengen-model-credential-store-"));
+	const directory = mkdtempSync(join(tmpdir(), "pi-square-model-credential-store-"));
 	temporaryDirectories.push(directory);
 	return directory;
 }

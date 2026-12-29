@@ -12,9 +12,9 @@ export interface ShortcutActionDef {
 	scope: "app" | "editor";
 }
 
-export const FILE_EDITOR_SAVE_EVENT = "tengen:file-editor-save";
+export const FILE_EDITOR_SAVE_EVENT = "pi-square:file-editor-save";
 /** 「打开模型选择」快捷键触发后由根布局广播；输入栏里的模型选择器收到就切换开合。 */
-export const OPEN_MODEL_SELECTOR_EVENT = "tengen:open-model-selector";
+export const OPEN_MODEL_SELECTOR_EVENT = "pi-square:open-model-selector";
 
 /** 切换工作空间固定为 Ctrl+1~9，不进设置页、不接受自定义；冲突检测仍会把它们算上。 */
 export const SPACE_SHORTCUT_ACTIONS = ([1, 2, 3, 4, 5, 6, 7, 8, 9] as const).map(

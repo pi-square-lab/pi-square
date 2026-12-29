@@ -27,15 +27,18 @@ import {
 	type TeamSharedHistoryPort,
 	type TeamTaskControlPort,
 	type UpdateTeamSessionModelSettingsInput,
-} from "@tengen/agent-team";
-import type { CodingAgentRuntimeToolRegistration } from "@tengen/coding-agent/runtime";
-import { CODING_AGENT_SESSION_TITLE_GENERATE } from "@tengen/coding-agent/session-extensions";
-import type { ConversationDocument, RuntimeHost, SessionExecutionMode } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { CodingAgentRuntimeToolRegistration } from "@pi-square/coding-agent/runtime";
+import { CODING_AGENT_SESSION_TITLE_GENERATE } from "@pi-square/coding-agent/session-extensions";
+import type { ConversationDocument, RuntimeHost, SessionExecutionMode } from "@pi-square/runtime-core";
 import type {
 	DesktopTeamConversationDisplay,
 	DesktopTeamSessionStreamEvent,
 } from "../../preload/api-types/team-conversation-display.js";
-import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
+import { managedTeamSessions } from "./managed-team-project.js";
+
+export { type ManagedTeamProjectOptions, registerManagedTeamProject } from "./managed-team-project.js";
+
 import {
 	type ConversationOwnershipCatalogPort,
 	conversationOwnershipCatalog,
@@ -48,7 +51,6 @@ import { agentTeamExtensionHost } from "./agent-team-extension-host.js";
 import { agentTeamStore } from "./agent-team-store.js";
 import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import { type TeamCollaborationState, TeamCollaborationStore } from "./team-collaboration-store.js";
-import { agentTeamExternalConditionChanges } from "./team-external-condition-channel.js";
 import {
 	ensureTeamConversationBinding,
 	migrateLegacyTeamSessionEvents,
@@ -56,7 +58,7 @@ import {
 } from "./team-legacy-session-migration.js";
 import { TeamMemberAttemptRunner } from "./team-member-attempt-runner.js";
 import type { AvailableModelDescriptor } from "./team-member-model-policy.js";
-import { type TeamMemberModelPreference, teamMemberModelPreferences } from "./team-member-model-preferences.js";
+import type { TeamMemberModelPreference } from "./team-member-model-preferences.js";
 import { ensureLegacyAgentTeamOwnershipCatalog } from "./team-ownership-backfill.js";
 import { TeamPublicationWorkflow } from "./team-publication-workflow.js";
 import { TeamRuntimeManager } from "./team-runtime-manager.js";
@@ -156,7 +158,9 @@ export class AgentTeamSessionService {
 					this.getRuntime().appendSessionMetadataEntry(sessionId, customType, data),
 			},
 			async (session) =>
-				(await this.readDocument()).teams.find((team) => team.id === session.teamId)?.maxAutomaticRetries,
+				this.ledger
+					? 0
+					: (await this.readDocument()).teams.find((team) => team.id === session.teamId)?.maxAutomaticRetries,
 		);
 		this.sessionState = new TeamSessionStateRepository({
 			runtime: () => this.getRuntime(),
@@ -166,8 +170,10 @@ export class AgentTeamSessionService {
 			() => this.getRuntime(),
 			this.collaborationStore,
 			this.ledger,
+			async (session, id, path) => this.runtimeManager.previewMember(session, await this.readDocument(), id, path),
 		);
 		this.eventHub = new TeamSessionEventHub({
+			textOnly: !!this.ledger,
 			runtime: () => this.getRuntime(),
 			getSession: (sessionId) => this.sessionState.get(sessionId),
 			observe: (session) => this.observations(session),
@@ -748,7 +754,13 @@ export class AgentTeamSessionService {
 			leaderWarming,
 			...others.map((member) => this.warmMemberRuntime(sessionId, member, team, document)),
 		]);
-		const failed = results.some((result) => result.status === "rejected");
+		const errors = results.filter((result) => result.status === "rejected");
+		if (this.ledger && errors.length)
+			throw new AggregateError(
+				errors.map((item) => item.reason),
+				"Team member preparation failed",
+			);
+		const failed = errors.length > 0;
 		await this.sessionState.coordinateLoaded(sessionId, async (session) => {
 			const next: TeamSessionDocument = {
 				...session,
@@ -860,6 +872,7 @@ export class AgentTeamSessionService {
 	}
 
 	async updateModelSettings(id: string, settings: UpdateTeamSessionModelSettingsInput): Promise<TeamSessionDocument> {
+		this.ledger?.members.checkModel(settings.modelKey, settings.reasoning);
 		return this.coordinate(id, async (session) => {
 			const next: TeamSessionDocument = {
 				...session,
@@ -1086,6 +1099,8 @@ export class AgentTeamSessionService {
 	}
 
 	async send(sessionId: string, input: SendTeamMessageInput): Promise<TeamSessionDocument> {
+		this.ledger?.members.checkModel(input.modelKey, input.reasoning);
+		if (this.ledger && input.attachments?.length) throw new Error("Team attachments unavailable");
 		const startedAt = Date.now();
 		// A newly created Team exposes its coordination Conversation before member
 		// Runtimes finish warming. Admission must wait for that preparation instead
@@ -1336,15 +1351,16 @@ export class AgentTeamSessionService {
 	}
 }
 
-export const agentTeamSessionService = new AgentTeamSessionService({
-	extensions: agentTeamExtensionHost,
-	readDocument: () => agentTeamStore.read(),
-	readMemberModelPreference: (teamId, memberId) => teamMemberModelPreferences.get(teamId, memberId),
-	listMemberModelPreferences: (team) => teamMemberModelPreferences.list(team),
-	readAvailableModels: () => getOrCreateSharedModelRuntime().getAvailable(),
-	ownershipCatalog: conversationOwnershipCatalog,
-	externalConditionChanges: agentTeamExternalConditionChanges,
-});
+export const agentTeamSessionService = managedTeamSessions(
+	conversationOwnershipCatalog,
+	(ledger) =>
+		new AgentTeamSessionService({
+			ledger,
+			extensions: agentTeamExtensionHost,
+			readDocument: () => agentTeamStore.read(),
+			ownershipCatalog: conversationOwnershipCatalog,
+		}),
+);
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);

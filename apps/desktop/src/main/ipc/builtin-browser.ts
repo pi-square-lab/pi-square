@@ -8,7 +8,7 @@ import {
 } from "../../shared/builtin-browser.js";
 import type { BuiltinBrowserHost } from "../builtin-browser/browser-host.js";
 
-export const BUILTIN_BROWSER_EVENT_CHANNEL = "tengen:builtin-browser:event";
+export const BUILTIN_BROWSER_EVENT_CHANNEL = "pi-square:builtin-browser:event";
 
 const workspaceIdSchema = z.string().min(1);
 const tabTargetSchema = z.object({
@@ -30,65 +30,65 @@ function assertTrustedSender(owner: WebContents, event: Electron.IpcMainInvokeEv
 
 export function registerBuiltinBrowserIpc(owner: WebContents, host: BuiltinBrowserHost): () => void {
 	const channels = [
-		"tengen:builtin-browser:list-tabs",
-		"tengen:builtin-browser:create-tab",
-		"tengen:builtin-browser:close-tab",
-		"tengen:builtin-browser:select-tab",
-		"tengen:builtin-browser:navigate",
-		"tengen:builtin-browser:action",
-		"tengen:builtin-browser:set-audio-muted",
-		"tengen:builtin-browser:open-external",
-		"tengen:builtin-browser:set-presentation",
-		"tengen:builtin-browser:hide-presentation",
-		"tengen:builtin-browser:capture-snapshot",
+		"pi-square:builtin-browser:list-tabs",
+		"pi-square:builtin-browser:create-tab",
+		"pi-square:builtin-browser:close-tab",
+		"pi-square:builtin-browser:select-tab",
+		"pi-square:builtin-browser:navigate",
+		"pi-square:builtin-browser:action",
+		"pi-square:builtin-browser:set-audio-muted",
+		"pi-square:builtin-browser:open-external",
+		"pi-square:builtin-browser:set-presentation",
+		"pi-square:builtin-browser:hide-presentation",
+		"pi-square:builtin-browser:capture-snapshot",
 	] as const;
 
-	ipcMain.handle("tengen:builtin-browser:list-tabs", (event, workspaceId: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:list-tabs", (event, workspaceId: unknown) => {
 		assertTrustedSender(owner, event);
 		return host.listTabs(workspaceIdSchema.parse(workspaceId));
 	});
-	ipcMain.handle("tengen:builtin-browser:create-tab", (event, input: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:create-tab", (event, input: unknown) => {
 		assertTrustedSender(owner, event);
 		return host.createTab(browserCreateTabInputSchema.parse(input));
 	});
-	ipcMain.handle("tengen:builtin-browser:close-tab", (event, target: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:close-tab", (event, target: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId } = tabTargetSchema.parse(target);
 		return host.closeTab(workspaceId, tabId);
 	});
-	ipcMain.handle("tengen:builtin-browser:select-tab", (event, target: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:select-tab", (event, target: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId } = tabTargetSchema.parse(target);
 		return host.selectTab(workspaceId, tabId);
 	});
-	ipcMain.handle("tengen:builtin-browser:navigate", (event, input: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:navigate", (event, input: unknown) => {
 		assertTrustedSender(owner, event);
 		return host.navigate(browserNavigateInputSchema.parse(input));
 	});
-	ipcMain.handle("tengen:builtin-browser:action", (event, input: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:action", (event, input: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId, action } = tabActionSchema.parse(input);
 		host.action(workspaceId, tabId, action);
 	});
-	ipcMain.handle("tengen:builtin-browser:set-audio-muted", (event, input: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:set-audio-muted", (event, input: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId, muted } = tabMuteSchema.parse(input);
 		return host.setAudioMuted(workspaceId, tabId, muted);
 	});
-	ipcMain.handle("tengen:builtin-browser:open-external", (event, target: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:open-external", (event, target: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId } = tabTargetSchema.parse(target);
 		host.openExternal(workspaceId, tabId);
 	});
-	ipcMain.handle("tengen:builtin-browser:set-presentation", (event, input: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:set-presentation", (event, input: unknown) => {
 		assertTrustedSender(owner, event);
 		host.setPresentation(browserPresentationInputSchema.parse(input));
 	});
-	ipcMain.handle("tengen:builtin-browser:hide-presentation", (event) => {
+	ipcMain.handle("pi-square:builtin-browser:hide-presentation", (event) => {
 		assertTrustedSender(owner, event);
 		host.hidePresentation();
 	});
-	ipcMain.handle("tengen:builtin-browser:capture-snapshot", (event, target: unknown) => {
+	ipcMain.handle("pi-square:builtin-browser:capture-snapshot", (event, target: unknown) => {
 		assertTrustedSender(owner, event);
 		const { workspaceId, tabId } = tabTargetSchema.parse(target);
 		return host.captureFrozenFrame(workspaceId, tabId, "jpeg");

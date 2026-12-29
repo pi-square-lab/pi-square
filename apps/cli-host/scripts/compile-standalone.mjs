@@ -27,7 +27,7 @@ const temporaryRoot = await mkdtemp(join(cliRoot, ".standalone-entry-"));
 const outputs = {};
 try {
 	const entry = {};
-	const names = npmDir ? ["cli", "agent", "rpc", "durable-probe", "durable-host", "durable-worker"] : [values.entry ?? "cli"];
+	const names = npmDir ? ["cli", "agent", "rpc", "text-host", "text-worker", "durable-probe", "durable-host", "durable-worker"] : [values.entry ?? "cli"];
 	for (const name of names) {
 		const source = createStandaloneEntry(name);
 		entry[name] = join(temporaryRoot, `${name}.mjs`);
@@ -48,7 +48,7 @@ try {
 		shims: true,
 		deps: { alwaysBundle: [/.*/] },
 		define: {
-			TENGEN_COMPILED_PACKAGE_METADATA: JSON.stringify({
+			PI_SQUARE_COMPILED_PACKAGE_METADATA: JSON.stringify({
 				name: agent.name,
 				version,
 				piConfig: agent.piConfig?.name ? { name: agent.piConfig.name } : undefined,
@@ -85,16 +85,16 @@ try {
 
 async function writeNpmPackage(directory) {
 	const bin = {
-		tengen: "dist/cli.mjs",
-		"tengen-agent": "dist/agent.mjs",
-		"tengen-cli-app": "dist/cli.mjs",
-		"tengen-agent-rpc": "dist/rpc.mjs",
+		"pi-square": "dist/cli.mjs",
+		"pi-square-agent": "dist/agent.mjs",
+		"pi-square-cli-app": "dist/cli.mjs",
+		"pi-square-agent-rpc": "dist/rpc.mjs",
 	};
 	const manifest = {
-		name: "@tengen-agent/cli",
+		name: "@pi-square-lab/cli",
 		publishConfig: { access: "public", registry: "https://registry.npmjs.org/" },
 		version,
-		repository: { type: "git", url: "git+https://github.com/tengen-agent/tengen.git", directory: "apps/cli-host" },
+		repository: { type: "git", url: "git+https://github.com/pi-square-lab/pi-square.git", directory: "apps/cli-host" },
 		license: "Apache-2.0",
 		type: "module",
 		engines: { node: ">=24" },

@@ -5,9 +5,9 @@ import {
 	TURN_FILE_CHANGES_CUSTOM_TYPE,
 	type TurnFileChangeItem,
 	type TurnFileChangesRecord,
-} from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
-import type { CodingToolFileMutation } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
+import type { CodingToolFileMutation } from "@pi-square/runtime-tools";
 import * as Diff from "diff";
 import type { TurnFileSnapshotStore } from "../../composition/contracts/runtime-composition-options.js";
 

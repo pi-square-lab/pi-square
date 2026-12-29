@@ -49,7 +49,7 @@ it("shows progress before downloading and supports cancel, retry after failure, 
 			return () => { listeners.delete(handler); };
 		},
 	} satisfies DesktopOcrEngineApi;
-	vi.stubGlobal("tengen", { ocrEngine: api });
+	vi.stubGlobal("piSquare", { ocrEngine: api });
 	const user = userEvent.setup();
 	render(<OcrEngineSettings />);
 	const installButton = await screen.findByRole("button", { name: "ocrEngine.actions.download" });

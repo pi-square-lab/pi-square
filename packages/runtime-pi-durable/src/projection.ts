@@ -14,14 +14,14 @@ import {
 	type SubmissionRecord,
 	UserEntry,
 } from "@earendil-works/pi-durable";
-import type { Message } from "@tengen/ai";
-import type { RuntimeTurnPrompt, RuntimeTurnPromptOutcome } from "@tengen/runtime-core";
+import type { Message } from "@pi-square/ai";
+import type { RuntimeTurnPrompt, RuntimeTurnPromptOutcome } from "@pi-square/runtime-core";
 import {
 	type ConversationDocument,
 	type ConversationDocumentEntry,
 	type ConversationDocumentIdentity,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import { controls, internalKind, internalPrefix, owner } from "./admission.js";
 import { assistantMessage } from "./assistant-message.js";
 import { master } from "./children/contracts.js";

@@ -6,13 +6,13 @@ import { createPluginFederationRemote } from "./plugin-module-loader";
 function installedPlugin(id: string, remoteName: string): InstalledPlugin {
 	return {
 		id,
-		entryUrl: `tengen-plugin://${id}/dist/mf-manifest.json`,
+		entryUrl: `pi-square-plugin://${id}/dist/mf-manifest.json`,
 		moduleFederation: { remoteName, expose: "./plugin" },
 	} as unknown as InstalledPlugin;
 }
 
 function createHost() {
-	return createInstance({ name: "tengen-plugin-host-test", remotes: [], shared: {} });
+	return createInstance({ name: "pi-square-plugin-host-test", remotes: [], shared: {} });
 }
 
 describe("plugin remotes registered with the real federation runtime", () => {

@@ -1,6 +1,6 @@
+import type { ThemePageDefinition } from "@pi-square-lab/theme-sdk";
+import type { ThemePagesModel } from "@pi-square-lab/theme-sdk/pages";
 import { themeHostedRoutePath } from "@shared/hosted-routes/hosted-route-descriptors";
-import type { ThemePageDefinition } from "@tengen-agent/theme-sdk";
-import type { ThemePagesModel } from "@tengen-agent/theme-sdk/pages";
 import { themePageRoute } from "./theme-hosted-route-capability.js";
 import { isValidThemePageId, resolveThemePageTitle } from "./themePageRegistry.js";
 

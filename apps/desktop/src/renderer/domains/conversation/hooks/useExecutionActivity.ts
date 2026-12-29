@@ -1,5 +1,5 @@
+import type { ExecutionIconKind } from "@pi-square-lab/theme-ui/chat/ExecutionIcon";
 import type { ContentBlock, ToolCallBlock } from "@shared/store/atoms";
-import type { ExecutionIconKind } from "@tengen-agent/theme-ui/chat/ExecutionIcon";
 import { useLayoutEffect, useRef } from "react";
 import { getShellExecutionKind, toolIcon } from "../components/blocks/tool-views/shared/parse-tool";
 import { PROGRESS_TOOL_NAME } from "../components/message-list/messageBlockModel";

@@ -52,7 +52,7 @@ const EXPLICIT_LOCKFILE_DEPENDENCY_TESTS = new Map([
 	["ai:canvas", ["scripts/quality/mise-toolchain.test.mjs"]],
 	// 这些插件只在根 vite.config.ts 中启用 hostUi，常规源码导入扫描不包含该配置。
 	...["image-gen", "media-viewer", "office-viewer", "svg-viewer"].map((preset) => [
-		`presets/${preset}:@tengen-agent/plugin-vite`,
+		`presets/${preset}:@pi-square-lab/plugin-vite`,
 		["packages/plugins/plugin-vite/test/build-shared-react.test.ts"],
 	]),
 	// remote-desktop 仅在独立 Chromium E2E 脚本中加载 Electron，不属于 Vitest 入口。
@@ -115,6 +115,17 @@ const REPOSITORY_CONTRACT_TESTS = new Map([
 		"windows-coexist.mjs",
 	].map((script) => [`apps/desktop/scripts/${script}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	["apps/desktop/build/installer.iss", [DESKTOP_WINDOWS_PACKAGING_TEST]],
+	...[
+		"cli.go",
+		"go.sum",
+		"migrate_windows.go",
+		"migrate_windows_test.go",
+		"ui/icon.png",
+		"ui/index.html",
+		"ui_assets.go",
+		"ui_other.go",
+		"ui_windows.go",
+	].map((name) => [`apps/desktop/native/windows-installer/${name}`, [DESKTOP_WINDOWS_PACKAGING_TEST]]),
 	...[
 		"after-pack.mjs",
 		"build-resource-filters.mjs",
@@ -217,6 +228,90 @@ const SSH_PROMPT_BROKER_TEST = "src/main/ssh/ssh-prompt-broker.test.ts";
 const SSH_PROMPT_DIALOG_TEST = "src/renderer/shared/components/SshPromptDialog.test.tsx";
 const SSH_SETTINGS_TEST = "src/renderer/domains/settings/components/useSshHostsSettingsModel.test.tsx";
 const EXPLICIT_SOURCE_TESTS = new Map([
+	...[
+		"02-custom-model",
+		"03-custom-prompt",
+		"04-skills",
+		"06-extensions",
+		"07-context-files",
+		"08-prompt-templates",
+		"09-api-keys-and-oauth",
+		"10-settings",
+	].map((name) => [
+		`packages/coding-agent/examples/sdk/${name}.ts`,
+		{
+			workspaceKey: "coding-agent",
+			tests: ["test/sdk/sdk-example-retirement-gate.test.ts", "test/durable-backend/sdk-session.test.ts"],
+		},
+	]),
+	...["processing-session-factory.ts", "processing-session-factory.test.ts"].map((name) => [
+		`apps/desktop/src/main/knowledge/${name}`,
+		desktopTests(
+			"src/main/knowledge/managed-round.test.ts",
+			"src/main/knowledge/poller.test.ts",
+			"src/main/agent-runtime/composition-boundary.test.ts",
+		),
+	]),
+	// 分离时移除迁移入口，改名后的测试仍须覆盖原路径的删除。
+	...["session-handoff.ts", "session-handoff.test.ts"].map((name) => [
+		`apps/desktop/src/main/conversations/${name}`,
+		desktopTests("src/main/ipc/session.test.ts", "src/main/conversations/desktop-conversation-service.test.ts"),
+	]),
+	...["useSessionHandoff.tsx", "useSessionHandoff.test.tsx"].map((name) => [
+		`apps/desktop/src/renderer/domains/conversation/hooks/${name}`,
+		desktopTests(
+			"src/preload/apis/session.test.ts",
+			"src/renderer/domains/conversation/hooks/useSessionManager.session-switch.test.ts",
+		),
+	]),
+	...["cold-migration-runner.ts", "legacy-userdata-migration.ts", "legacy-userdata-migration.test.ts"].map((file) => [
+		`apps/desktop/src/main/bootstrap/${file}`,
+		desktopTests("src/main/entry.test.ts", "src/main/ipc/storage.test.ts"),
+	]),
+	[
+		"apps/desktop/src/main/storage/portable-data-migrator.ts",
+		desktopTests("src/main/storage/home-migration-service.test.ts", "src/main/storage/portable-persistence.test.ts"),
+	],
+	...[
+		"apps/desktop/src/main/im-host/migration.ts",
+		"apps/desktop/src/renderer/domains/settings/components/ImLegacyImportBanner.tsx",
+	].map((file) => [
+		file,
+		desktopTests(
+			"src/renderer/domains/settings/components/useImBridgeSettingsModel.test.tsx",
+			"src/preload/index.test.ts",
+		),
+	]),
+	...[
+		"apps/desktop/build/icon.icon/Assets/tengen.png",
+		"apps/desktop/src/renderer/shared/assets/tengen-avatar.webp",
+		"apps/docs-site/public/images/tengen-app-icon.webp",
+	].map((file) => [file, desktopTests("src/shared/app-identity.test.ts")]),
+	...[
+		"packages/coding-agent/test/tengen-credentials.test.ts",
+		"packages/runtime-node/src/mcp/auth/tengen-credentials.ts",
+	].map((file) => [file, { workspaceKey: "coding-agent", tests: ["test/pi-square-credentials.test.ts"] }]),
+	...[
+		"packages/runtime-node/src/coding/host/tengen-desktop-command-port.ts",
+		"packages/runtime-node/test/coding-suite/tengen-desktop-command-port.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-node", tests: ["test/coding-suite/pi-square-desktop-command-port.test.ts"] },
+	]),
+	...["TengenKbd.tsx", "TengenKbd.test.tsx"].map((name) => [
+		`packages/theme-ui/src/shared/${name}`,
+		{ workspaceKey: "theme-ui", tests: ["src/shared/PiSquareKbd.test.tsx"] },
+	]),
+	...[
+		"custom-provider-anthropic/index.ts",
+		"custom-provider-gitlab-duo/index.ts",
+		"custom-provider-gitlab-duo/test.ts",
+		"custom-provider-qwen-cli/index.ts",
+		"with-deps/index.ts",
+	].map((name) => [
+		`packages/coding-agent/examples/extensions/${name}`,
+		{ workspaceKey: "coding-agent", tests: ["test/examples/extension-identity.test.ts"] },
+	]),
 	// Worker 通过 fork 加载；test/ 内的装配夹具会被归类为直接测试，本身没有可执行用例。
 	[
 		"packages/runtime-node/test/support/durable-lease-child.ts",
@@ -689,7 +784,7 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/theme-ui/src/settings/ModelsFetchedModelsDrawerView.tsx",
 		desktopTests("src/renderer/domains/settings/components/ModelsFetchedModelsDrawer.test.tsx"),
 	],
-	// 设置包 barrel 新增的导出由这个桌面测试从 `@tengen-agent/theme-ui/settings` 消费。
+	// 设置包 barrel 新增的导出由这个桌面测试从 `@pi-square-lab/theme-ui/settings` 消费。
 	[
 		"packages/theme-ui/src/settings/index.ts",
 		desktopTests("src/renderer/domains/settings/components/ModelsFetchedModelsDrawer.test.tsx"),

@@ -1,7 +1,7 @@
 import type {
 	CodingAgentSandboxAuthorizationDecision,
 	CodingAgentSandboxAuthorizationFunctionRequest,
-} from "@tengen/coding-agent/function-extensions";
+} from "@pi-square/coding-agent/function-extensions";
 
 export type SandboxAuthorizationHandler = (
 	request: CodingAgentSandboxAuthorizationFunctionRequest,

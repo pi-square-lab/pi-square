@@ -1,4 +1,4 @@
-import { ProjectsPanelMenusView } from "@tengen-agent/theme-ui/project/ProjectsPanelMenusView";
+import { ProjectsPanelMenusView } from "@pi-square-lab/theme-ui/project/ProjectsPanelMenusView";
 import { ConversationTagEditorDialog } from "../../../ConversationTagEditorDialog";
 import { ManageSessionsSplash } from "../../../ManageSessionsSplash";
 import { useProjectsPanelMenusModel } from "../../../../hooks/useProjectsPanelMenusModel";

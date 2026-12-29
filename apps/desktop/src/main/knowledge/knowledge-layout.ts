@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 
 export function getKnowledgeRoot(): string {
-	return join(getTengenHomePath(), "knowledges");
+	return join(getPiSquareHomePath(), "knowledges");
 }

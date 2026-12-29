@@ -20,7 +20,7 @@ const captured = vi.hoisted(() => ({
 	composer: undefined as PluginComposerActionsProps | undefined,
 }));
 
-Object.defineProperty(window, "tengen", {
+Object.defineProperty(window, "piSquare", {
 	configurable: true,
 	value: {
 		config: { get: vi.fn(async () => ({})) },
@@ -66,7 +66,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 beforeEach(() => {
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: { config: { get: vi.fn(async () => ({})) } },
 	});

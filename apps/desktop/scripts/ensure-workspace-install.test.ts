@@ -13,7 +13,7 @@ describe("Desktop dev workspace install check", () => {
 	let repoRoot: string;
 
 	beforeEach(() => {
-		repoRoot = mkdtempSync(join(tmpdir(), "tengen-install-"));
+		repoRoot = mkdtempSync(join(tmpdir(), "pi-square-install-"));
 		writeFileSync(
 			join(repoRoot, "pnpm-workspace.yaml"),
 			JSON.stringify({ packages: ["apps/desktop", "packages/presets/*"] }),

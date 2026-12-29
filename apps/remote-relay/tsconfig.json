@@ -6,11 +6,11 @@
 		"moduleResolution": "Bundler",
 		"types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
 		"paths": {
-			"@tengen/remote-control": ["../../packages/remote-control/src/index.ts"],
-			"@tengen/remote-control/*": ["../../packages/remote-control/src/*"],
-			"@tengen/remote-desktop": ["../../packages/remote-desktop/src/index.ts"],
-			"@tengen/remote-desktop/protocol": ["../../packages/remote-desktop/src/protocol-entry.ts"],
-			"@tengen/remote-desktop/*": ["../../packages/remote-desktop/src/*"],
+			"@pi-square/remote-control": ["../../packages/remote-control/src/index.ts"],
+			"@pi-square/remote-control/*": ["../../packages/remote-control/src/*"],
+			"@pi-square/remote-desktop": ["../../packages/remote-desktop/src/index.ts"],
+			"@pi-square/remote-desktop/protocol": ["../../packages/remote-desktop/src/protocol-entry.ts"],
+			"@pi-square/remote-desktop/*": ["../../packages/remote-desktop/src/*"],
 			"@noble/*": ["./node_modules/@noble/*"]
 		}
 	},

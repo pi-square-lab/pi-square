@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { discoverMcp, type McpGrant, mcpEndpoint } from "@tengen/cli-host/durable/text-binding";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
+import { discoverMcp, type McpGrant, mcpEndpoint } from "@pi-square/cli-host/durable/text-binding";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
 import { type BrowserWindow, dialog } from "electron";
 import { mainT } from "../i18n/index.js";
 import { validateMcpConfig } from "../mcp-config-validation.js";

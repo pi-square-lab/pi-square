@@ -1,9 +1,9 @@
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
-import type { AgentBlueprint, AgentProfile } from "@tengen/agent-team";
+import type { AgentBlueprint, AgentProfile } from "@pi-square/agent-team";
 import { agentUnavailableReason, type BlueprintDisplayPlugin } from "../lib/blueprint-display";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
 
 export interface AgentCardProps {
 	readonly agent: AgentProfile;

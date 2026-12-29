@@ -7,7 +7,7 @@ import { CanvasProjectMenu } from "../src/canvas/CanvasProjectMenu";
 import type { ContentModelDescriptor } from "../src/generation/types";
 import { createContentProject } from "../src/project/types";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({
 		t: (key: string, values?: { count?: number }) =>
 			values?.count === undefined ? key : `${key}:${values.count}`,
@@ -21,7 +21,7 @@ interface DropdownState {
 
 const DropdownContext = createContext<DropdownState | null>(null);
 
-vi.mock("@tengen-agent/ui", () => ({
+vi.mock("@pi-square-lab/ui", () => ({
 	DropdownMenu: ({ children }: { children: ReactNode }) => {
 		const [open, setOpen] = useState(false);
 		return <DropdownContext.Provider value={{ open, setOpen }}>{children}</DropdownContext.Provider>;

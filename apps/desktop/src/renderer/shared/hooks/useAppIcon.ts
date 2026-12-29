@@ -10,10 +10,10 @@ export function useAppIcon(): { iconId: AppIconId; setIcon: (id: AppIconId) => v
 
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.appIcon.get().then((value) => {
+		void window.piSquare.appIcon.get().then((value) => {
 			if (!cancelled) setIconId(normalizeAppIconId(value));
 		});
-		const off = window.tengen.appIcon.onChanged((value) => setIconId(normalizeAppIconId(value)));
+		const off = window.piSquare.appIcon.onChanged((value) => setIconId(normalizeAppIconId(value)));
 		return () => {
 			cancelled = true;
 			off();
@@ -22,7 +22,7 @@ export function useAppIcon(): { iconId: AppIconId; setIcon: (id: AppIconId) => v
 
 	const setIcon = useCallback((id: AppIconId) => {
 		setIconId(id);
-		void window.tengen.appIcon.set(id);
+		void window.piSquare.appIcon.set(id);
 	}, []);
 
 	return { iconId, setIcon };

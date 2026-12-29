@@ -1,3 +1,4 @@
+import type { PromptAttachmentRef } from "@pi-square/runtime-core";
 import { createConversationUserMessage } from "@shared/conversation";
 import { deriveAttachments, prepareInputPrompt, toTokenPath } from "@shared/lib/input-tokens";
 import { perfSendMark } from "@shared/lib/perf-send";
@@ -17,7 +18,6 @@ import {
 	recalledModelAtom,
 	type StagedSendInput,
 } from "@shared/store/atoms";
-import type { PromptAttachmentRef } from "@tengen/runtime-core";
 import { atom, getDefaultStore } from "jotai";
 import { isUserImageFile, nextId } from "./chat-service";
 import { dispatchConversationFeed, resetConversationFeed } from "./conversation-feed-store";

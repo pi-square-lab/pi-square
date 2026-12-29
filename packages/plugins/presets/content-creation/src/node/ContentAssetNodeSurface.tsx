@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import type { AssetKind, ContentAsset } from "../project/types";
 import { ContentAssetThumbnail } from "./ContentAssetThumbnail";
 import { NodeKindIcon } from "./NodeKindIcon";

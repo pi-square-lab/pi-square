@@ -1,6 +1,6 @@
-import { cn } from "@tengen-agent/ui";
-import { resolvePluginText } from "@tengen-agent/plugin-sdk";
-import { isSkillVisibleOnSurface, resolveSkillProviderPresentation } from "@tengen-agent/capability-sdk";
+import { cn } from "@pi-square-lab/ui";
+import { resolvePluginText } from "@pi-square-lab/plugin-sdk";
+import { isSkillVisibleOnSurface, resolveSkillProviderPresentation } from "@pi-square-lab/capability-sdk";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AbilityContributedMcp, AbilityContributedSkill, AbilityType } from "@shared/lib/api";

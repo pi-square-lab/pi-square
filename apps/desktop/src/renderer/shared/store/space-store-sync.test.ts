@@ -12,9 +12,9 @@ const LOCAL: SpaceState = {
 	...INITIAL_SPACES,
 	spaces: [{ id: "product", name: "Product", icon }],
 	selected: "product",
-	projects: { "/work/tengen-agent": "product" },
+	projects: { "/work/pi-square-agent": "product" },
 	conversations: {},
-	locations: { product: { kind: "project", cwd: "/work/tengen-agent" } },
+	locations: { product: { kind: "project", cwd: "/work/pi-square-agent" } },
 };
 
 const CLIENT: SharedSpaceData = {
@@ -22,7 +22,7 @@ const CLIENT: SharedSpaceData = {
 		{ id: "product", name: "Product", icon },
 		{ id: "client", name: "Client", icon, siblingProjects: false },
 	],
-	projects: { "/work/tengen-agent": "product", "/work/client": "client" },
+	projects: { "/work/pi-square-agent": "product", "/work/client": "client" },
 	conversations: {},
 };
 
@@ -133,13 +133,13 @@ describe("startup handshake (seamless upgrade)", () => {
 		await completeHandshake(ctx);
 		expect(ctx.store.get(spacesAtom)).toEqual(LOCAL);
 		expect(ctx.saveCalls).toEqual([]);
-		expect(ctx.storage.values.get("tengen.desktop-spaces.source-id")).toBe("source-1");
-		expect(ctx.storage.values.get("tengen.desktop-spaces.synced.v1")).toBeTruthy();
+		expect(ctx.storage.values.get("pi-square.desktop-spaces.source-id")).toBe("source-1");
+		expect(ctx.storage.values.get("pi-square.desktop-spaces.synced.v1")).toBeTruthy();
 		ctx.stop();
 	});
 
 	it("reuses the persisted source id", () => {
-		const ctx = setup({ storage: memoryStorage({ "tengen.desktop-spaces.source-id": "existing" }) });
+		const ctx = setup({ storage: memoryStorage({ "pi-square.desktop-spaces.source-id": "existing" }) });
 		expect(ctx.syncCalls[0]?.request.sourceId).toBe("existing");
 		ctx.stop();
 	});

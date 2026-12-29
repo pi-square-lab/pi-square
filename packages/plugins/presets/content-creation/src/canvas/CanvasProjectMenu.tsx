@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -6,7 +6,7 @@ import {
 	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { type ComponentProps, type ReactNode, useMemo } from "react";
 import type { ContentModelDescriptor } from "../generation/types";
 import type { ContentProjectDocument } from "../project/types";

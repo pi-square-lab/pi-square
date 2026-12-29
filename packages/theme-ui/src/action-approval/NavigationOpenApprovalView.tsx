@@ -1,6 +1,6 @@
 import { useState, type JSX } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tengen-agent/ui/dialog";
+import { Button } from "@pi-square-lab/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pi-square-lab/ui/dialog";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
 export interface NavigationOpenApprovalField {

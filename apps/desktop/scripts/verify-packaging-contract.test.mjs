@@ -60,7 +60,7 @@ describe("Desktop packaging contract", () => {
 				build: "pnpm run build:main",
 				"build:main": "vp build",
 				"prepare:speech-models": "node scripts/fetch-speech-models.mjs",
-				"prepare:speech-models:dev": "cross-env TENGEN_BUILD_ENV=development node scripts/fetch-speech-models.mjs",
+				"prepare:speech-models:dev": "cross-env PI_SQUARE_BUILD_ENV=development node scripts/fetch-speech-models.mjs",
 				"verify:speech-host": "electron scripts/verify-speech-input-host.cjs",
 			}),
 		).toEqual([]);

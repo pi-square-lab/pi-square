@@ -29,7 +29,7 @@ describe("tag conversation filter", () => {
 		store.set(defaultConversationFilterAtom, tagConversationFilter("t1"));
 		expect(
 			parseDefaultConversationFilter(
-				JSON.parse(localStorage.getItem("tengen-default-conversation-filter") as string),
+				JSON.parse(localStorage.getItem("pi-square-default-conversation-filter") as string),
 			),
 		).toBe("tag:t1");
 	});

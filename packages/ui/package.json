@@ -1,5 +1,5 @@
 {
-	"name": "@tengen-agent/ui",
+	"name": "@pi-square-lab/ui",
 	"version": "0.1.1",
 	"type": "module",
 	"main": "./src/index.ts",
@@ -110,7 +110,7 @@
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/tengen-agent/tengen.git",
+		"url": "https://github.com/pi-square-lab/pi-square.git",
 		"directory": "packages/ui"
 	}
 }

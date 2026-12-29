@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import type { CodingAgentBootstrap } from "@tengen/coding-agent/bootstrap";
+import type { Api, Model } from "@pi-square/ai";
+import type { CodingAgentBootstrap } from "@pi-square/coding-agent/bootstrap";
 import { describe, expect, it, vi } from "vitest";
 import { listModels } from "../src/model-list-output.js";
 

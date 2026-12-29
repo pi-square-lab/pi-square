@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/plugin-content-creation",
+	"name": "@pi-square/plugin-content-creation",
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
@@ -10,7 +10,7 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.41",
-		"@tengen/toolkit": "workspace:*",
+		"@pi-square/toolkit": "workspace:*",
 		"@xyflow/react": "^12.10.2"
 	},
 	"devDependencies": {
@@ -21,10 +21,10 @@
 		"@types/node": "catalog:",
 		"@types/react": "catalog:",
 		"@types/react-dom": "catalog:",
-		"@tengen/ai": "workspace:*",
-		"@tengen-agent/plugin-sdk": "workspace:*",
-		"@tengen-agent/plugin-vite": "workspace:*",
-		"@tengen-agent/ui": "workspace:*",
+		"@pi-square/ai": "workspace:*",
+		"@pi-square-lab/plugin-sdk": "workspace:*",
+		"@pi-square-lab/plugin-vite": "workspace:*",
+		"@pi-square-lab/ui": "workspace:*",
 		"jsdom": "26.1.0",
 		"react": "catalog:",
 		"react-dom": "catalog:",

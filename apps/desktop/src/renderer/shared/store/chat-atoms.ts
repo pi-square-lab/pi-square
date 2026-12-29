@@ -1,3 +1,4 @@
+import type { ContextCompactionEligibility, ContextCompositionReport } from "@pi-square/runtime-core";
 import type { DesktopMcpElicitationRequest } from "@preload/api";
 import type {
 	AppshotAttachment,
@@ -9,7 +10,6 @@ import type {
 	PendingQuestion,
 } from "@shared/conversation";
 import type { InputSegment } from "@shared/lib/input-tokens";
-import type { ContextCompactionEligibility, ContextCompositionReport } from "@tengen/runtime-core";
 import { atom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import type { BrowserCapture } from "../../../shared/browser-capture";
@@ -94,8 +94,6 @@ export interface ActiveSession {
 	runtimeId: string;
 	/** 本次挂接不允许独立分叉，不影响同一会话内的编辑和版本切换。 */
 	forkDisabled?: true;
-	/** 仅本机窗口恢复可续接的旧会话时由主进程返回。 */
-	handoffAvailable?: true;
 	/** Parent session jsonl path when this session was forked. */
 	parentSessionPath?: string;
 	/** User entry id in the parent session this fork was created from. */
@@ -282,8 +280,6 @@ export const activeSessionPathAtom = selectAtom(activeSessionAtom, (session) => 
 export const activeSessionForkEnabledAtom = selectAtom(activeSessionAtom, (session) => !session?.forkDisabled);
 export const pendingSessionCreationAtom = atom<PendingSessionCreation | null>(null);
 export const pendingSessionOpenAtom = atom<PendingSessionOpen | null>(null);
-/** 只在续接目标打开期间识别尚未被其设置替换的原模型，不随草稿保存。 */
-export const openingHandoffAtom = atom<{ sessionPath: string; sourceModel: string | null } | null>(null);
 /** 已接受发送、但新会话/runtime 尚未准备好的 UI 过渡态。 */
 export const pendingSessionSendAtom = atom<{ messageId: string; interactionId: string } | null>(null);
 
@@ -336,7 +332,7 @@ export const isConversationBusyAtom = atom<boolean>(
 	(get) => get(isStreamingAtom) || get(pendingSessionSendAtom) !== null,
 );
 function getStoredExecutionMode(): SessionExecutionMode {
-	return localStorage.getItem("tengen-session-execution-mode") === "sandbox" ? "sandbox" : "full-access";
+	return localStorage.getItem("pi-square-session-execution-mode") === "sandbox" ? "sandbox" : "full-access";
 }
 
 export const sessionExecutionModeAtom = atom<SessionExecutionMode>(getStoredExecutionMode());
@@ -410,12 +406,12 @@ export const promptSuggestionDismissedAtom = atom<Record<string, readonly string
 
 /**
  * 输入预测「生成中」状态，按会话 runtimeId 索引。生成调用在飞时为 true，
- * 用于在该会话末条 assistant 消息的操作栏右侧显示「Tengen 正在预测…」闪光提示。
+ * 用于在该会话末条 assistant 消息的操作栏右侧显示「pi-square 正在预测…」闪光提示。
  */
 export const promptPredictingAtom = atom<Record<string, boolean>>({});
 
 /** 新会话全局模型偏好（localStorage）；已有会话仍以 session settings 为准 pull 覆盖。 */
-export const SELECTED_MODEL_STORAGE_KEY = "tengen-selected-model";
+export const SELECTED_MODEL_STORAGE_KEY = "pi-square-selected-model";
 
 /**
  * 当前选中模型，格式 "provider/modelId"。
@@ -430,7 +426,7 @@ export const selectedModelAtom = atom<string | null>(
  * Per-model reasoning level memory: maps modelKey ("provider/modelId") → chosen level value.
  * Persisted to localStorage so each model remembers its last-chosen level across sessions/restart.
  */
-const REASONING_BY_MODEL_KEY = "tengen-reasoning-by-model";
+const REASONING_BY_MODEL_KEY = "pi-square-reasoning-by-model";
 function loadReasoningByModel(): Record<string, string> {
 	try {
 		const raw = localStorage.getItem(REASONING_BY_MODEL_KEY);
@@ -456,7 +452,7 @@ export const reasoningByModelAtom = atom(
  * 收藏的模型 key（"provider/modelId"），按收藏先后排列。
  * 存 localStorage，仅本机生效；所有已挂载的模型选择器共用同一份，收藏后立刻同步。
  */
-const FAVORITE_MODELS_KEY = "tengen-favorite-models";
+const FAVORITE_MODELS_KEY = "pi-square-favorite-models";
 function loadFavoriteModels(): string[] {
 	try {
 		const raw = localStorage.getItem(FAVORITE_MODELS_KEY);

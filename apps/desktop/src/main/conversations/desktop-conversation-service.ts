@@ -1,8 +1,7 @@
-import { lstat, stat } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { dirname, extname, isAbsolute, resolve } from "node:path";
-import type { AgentTeamDocument } from "@tengen/agent-team";
-import { legacyCodingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
-import { CODING_AGENT_SESSION_TITLE_GENERATE } from "@tengen/coding-agent/session-extensions";
+import type { AgentTeamDocument } from "@pi-square/agent-team";
+import { CODING_AGENT_SESSION_TITLE_GENERATE } from "@pi-square/coding-agent/session-extensions";
 import {
 	isSessionError,
 	type PromptRequest,
@@ -14,16 +13,15 @@ import {
 	type RuntimeTurnPromptOutcome,
 	runtimeFailureFromAIErrorDetails,
 	type SessionEvent,
-} from "@tengen/runtime-core";
-import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@tengen/runtime-desktop";
-import { IncompleteSessionOwnershipError } from "@tengen/runtime-node/durable";
-import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-core";
+import { resolveProjectExecutionMode, sanitizeRuntimeErrorMessage } from "@pi-square/runtime-desktop";
+import { IncompleteSessionOwnershipError } from "@pi-square/runtime-node/durable";
+import { isSshProjectUri, normalizeProjectCwd } from "@pi-square/ssh-transport";
 import { type DesktopSessionHistoryInfo, UNAVAILABLE_RUNTIME_SESSION_ACCESS } from "../../shared/session-access.js";
 import { DEFAULT_AGENT_MODE } from "../agent-modes/index.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { agentTeamStore } from "../agent-teams/agent-team-store.js";
-import { ensureLegacyAgentTeamOwnershipCatalog } from "../agent-teams/team-ownership-backfill.js";
-import { monitorRuntimeSession, stopMonitoringRuntimeSession } from "../app-monitor/app-monitor-service.js";
+import { monitorRuntimeSession } from "../app-monitor/app-monitor-service.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { mainT } from "../i18n/index.js";
 import { allowProjectRoot, readDesktopConfig } from "../ipc/fs.js";
@@ -47,17 +45,11 @@ import { recordSessionAgentMode } from "./session-agent-mode-store.js";
 import { type ResolvedSessionAgentProfile, resolveSessionAgentProfile } from "./session-agent-profile.js";
 import { resolveDesktopRuntimeSessionRoots } from "./session-catalog-roots.js";
 import { DesktopSessionCreationTrace } from "./session-creation-trace.js";
-import { checkHandoffIdle, conversationExcerpt } from "./session-handoff.js";
-import {
-	isConversationCwd,
-	readDesktopSessionHeader,
-	resolveSessionDirForCwd,
-	resolveSessionListCwd,
-} from "./session-paths.js";
-import { sameHistoryVersion } from "./window-attachment.js";
+import { isConversationCwd, resolveSessionDirForCwd, resolveSessionListCwd } from "./session-paths.js";
 
 const log = getAppLogger("conversation-service");
 const historyOnly = { ...UNAVAILABLE_RUNTIME_SESSION_ACCESS, readHistory: true };
+type ReadOnlyRecords = DesktopRuntimeHost["batchRecords" | "knowledgeRecords"];
 
 export type DesktopConversationErrorCode =
 	| "INVALID_SESSION_PATH"
@@ -94,7 +86,6 @@ export interface DesktopConversationSession {
 	agentProfileId?: string;
 	/** 仅展示限制；最终准入仍由会话后端负责。 */
 	forkDisabled?: true;
-	handoffAvailable?: true;
 }
 
 export interface DesktopConversationTurnResult {
@@ -153,7 +144,6 @@ function findLastAssistantMessage(
 
 export class DesktopConversationService {
 	private readonly autoTitleScheduledSessions = new Set<string>();
-	private readonly handoffs = new Set<string>();
 
 	constructor(
 		private readonly runtime: RuntimeHost &
@@ -164,7 +154,6 @@ export class DesktopConversationService {
 					| "resolveManagedSession"
 					| "selectManagedDesktopSession"
 					| "managedInteractionPolicy"
-					| "managedHandoffBinding"
 					| "knowledgeRecords"
 					| "batchRecords"
 				>
@@ -179,13 +168,11 @@ export class DesktopConversationService {
 	/**
 	 * 解析本次会话生效的 Agent 绑定。
 	 * - 新建：取渲染层传入的 agentProfileId；Agent 已被删则报错要求重选。
-	 * - 恢复：取会话目录旁挂的记录；Agent 已被删则**降级为普通对话**而不是报错，
-	 *   否则绑定过已删 Agent 的历史会话将永远打不开，用户连记录都读不到。
+	 * - 恢复：绑定的 Agent 已删除时拒绝执行，绝不以普通身份继续原任务。
 	 */
 	private async resolveBoundAgentProfile(
 		config: DesktopCodingAgentSessionConfig | undefined,
 	): Promise<ResolvedSessionAgentProfile | undefined> {
-		const isResume = Boolean(config?.sessionPath);
 		const agentProfileId =
 			config?.agentProfileId ??
 			(config?.sessionPath ? await readSessionAgentBinding(config.sessionPath) : undefined);
@@ -195,16 +182,9 @@ export class DesktopConversationService {
 			readDocument: this.readAgentTeamDocument,
 		});
 		if (resolved) return resolved;
-		if (!isResume || (config?.sessionPath && (await this.runtime.resolveManagedSession?.(config.sessionPath)))) {
-			throw new DesktopConversationError("AGENT_PROFILE_UNAVAILABLE", "The selected Agent is no longer available.", {
-				agentProfileId,
-			});
-		}
-		log.warn("bound agent profile is gone; falling back to a plain conversation", {
+		throw new DesktopConversationError("AGENT_PROFILE_UNAVAILABLE", "The selected Agent is no longer available.", {
 			agentProfileId,
-			sessionPath: config?.sessionPath,
 		});
-		return undefined;
 	}
 
 	subscribe(sessionId: string, handler: (event: SessionEvent) => void): () => void {
@@ -221,7 +201,16 @@ export class DesktopConversationService {
 		const trace = new DesktopSessionCreationTrace(log, traceContext?.interactionId);
 		let releaseSelection: (() => void) | undefined;
 		try {
-			if (config?.sessionPath && isAbsolute(config.sessionPath)) {
+			// 先核实受管目录，再查 Team、模式和 Agent 旁挂；不可由外部路径触发历史头读取。
+			if (config?.sessionPath !== undefined) {
+				const path = config.sessionPath;
+				if (
+					!isAbsolute(path) ||
+					resolve(path) !== path ||
+					path.toLowerCase().endsWith(".jsonl") ||
+					!(await this.runtime.resolveManagedSession?.(path))
+				)
+					throw new DesktopConversationError("INVALID_SESSION_PATH", "Unowned desktop session path");
 				const absolutePath = resolve(config.sessionPath);
 				await this.ensureOwnershipReady?.();
 				const owner = await this.ownershipCatalog?.getOwner?.(absolutePath);
@@ -359,12 +348,6 @@ export class DesktopConversationService {
 				source,
 				...(agentProfile ? { agentProfileId: agentProfile.agentProfileId } : {}),
 				...(policy?.forkDisabled && { forkDisabled: true as const }),
-				...(source === "interactive" &&
-					kind === "conversation" &&
-					resolvedConfig.scenario === "project" &&
-					!agentProfile &&
-					sessionPath.endsWith(".conversation.jsonl") &&
-					this.runtime.managedHandoffBinding?.(resolvedConfig.cwd) && { handoffAvailable: true as const }),
 			};
 			trace.complete({ sessionId: result.sessionId, kind, source });
 			return session;
@@ -382,80 +365,6 @@ export class DesktopConversationService {
 			throw error;
 		} finally {
 			releaseSelection?.();
-		}
-	}
-
-	/** 创建空目标，摘录只返回给发起窗口。旧写者和新会话不共享树、队列或授权。 */
-	async createHandoff(source: DesktopConversationSession, verify: () => void) {
-		const { sessionId: id, sessionPath, cwd } = source;
-		const verifyProject = this.runtime.managedHandoffBinding?.(cwd);
-		const unavailable = () => new Error(mainT("runtime.handoffUnavailable"));
-		if (
-			!verifyProject ||
-			this.handoffs.has(id) ||
-			!source.handoffAvailable ||
-			source.source !== "interactive" ||
-			source.profile?.scenario !== "project" ||
-			source.agentProfileId ||
-			!sessionPath.endsWith(".conversation.jsonl")
-		)
-			throw unavailable();
-		let claimed = false;
-		const version = this.runtime.getHistoryWindowVersion(id);
-		if (!version) throw unavailable();
-		const check = () => {
-			verify();
-			verifyProject();
-			if (
-				claimed ||
-				this.runtime.getSessionPath(id) !== sessionPath ||
-				this.runtime.readSessionWorkingDirectory(id) !== cwd ||
-				!sameHistoryVersion(version, this.runtime.getHistoryWindowVersion(id))
-			)
-				throw unavailable();
-			checkHandoffIdle(this.runtime, id, sessionPath);
-		};
-		const unsubscribe = this.onTeamClaim(sessionPath, () => {
-			claimed = true;
-		});
-		this.handoffs.add(id);
-		try {
-			check();
-			const access = await this.checkSessionAccess(cwd, sessionPath);
-			if (!access?.readHistory || !access.resume || (await readSessionAgentBinding(sessionPath)))
-				throw unavailable();
-			check();
-			const document = this.runtime.readSessionDocument(id);
-			if (document.identity.cwd !== cwd) throw unavailable();
-			const text = conversationExcerpt(document);
-			if (!text) throw unavailable();
-			const target = await this.createSession(
-				{ cwd, scenario: "project", executionMode: "sandbox" },
-				"conversation",
-				"interactive",
-			);
-			try {
-				if (
-					target.cwd !== cwd ||
-					!this.runtime.managedInteractionPolicy?.(target.sessionId) ||
-					this.runtime.getFullHistory(target.sessionId).length
-				)
-					throw unavailable();
-			} finally {
-				// 目标由窗口按原路径正式打开。窗口中途切走也不能遗留未登记的写者。
-				try {
-					stopMonitoringRuntimeSession(target.sessionId);
-				} finally {
-					await this.runtime.disposeSession(target.sessionId);
-				}
-			}
-			if (claimed || !(await this.isUserSession(sessionPath)) || !(await this.isUserSession(target.sessionPath)))
-				throw unavailable();
-			check();
-			return { sessionPath: target.sessionPath, cwd, text };
-		} finally {
-			unsubscribe?.();
-			this.handoffs.delete(id);
 		}
 	}
 
@@ -477,9 +386,8 @@ export class DesktopConversationService {
 			isAbsolute(sessionPath) && extname(sessionPath).toLowerCase() !== ".jsonl"
 				? await this.runtime.resolveManagedSession?.(sessionPath)
 				: undefined;
-		if (!isAbsolute(sessionPath) || (!managed && extname(sessionPath).toLowerCase() !== ".jsonl")) {
-			throw new DesktopConversationError("INVALID_SESSION_PATH", "sessionPath must be an absolute .jsonl path.");
-		}
+		if (!managed || managed.path !== sessionPath || resolve(sessionPath) !== sessionPath)
+			throw new DesktopConversationError("INVALID_SESSION_PATH", "Unowned desktop session path");
 		const absolutePath = resolve(sessionPath);
 		await this.ensureOwnershipReady?.();
 		const owner = await this.ownershipCatalog?.getOwner?.(absolutePath);
@@ -490,22 +398,7 @@ export class DesktopConversationService {
 				teamSessionId: owner.teamSessionId,
 			});
 		}
-		try {
-			const file = await stat(managed?.familyPath ?? absolutePath);
-			if (!file.isFile()) {
-				throw new DesktopConversationError("SESSION_NOT_FOUND", "Session path is not a file.", {
-					sessionPath: absolutePath,
-				});
-			}
-		} catch (error) {
-			if (error instanceof DesktopConversationError) throw error;
-			throw new DesktopConversationError("SESSION_NOT_FOUND", "Session file does not exist.", {
-				sessionPath: absolutePath,
-			});
-		}
-		const access = managed
-			? await this.resolveSessionAccess(managed.cwd, absolutePath)
-			: await this.runtime.resolveSessionAccess(absolutePath);
+		const access = await this.resolveSessionAccess(managed.cwd, absolutePath);
 		if (!access) {
 			throw new DesktopConversationError("INVALID_SESSION_PATH", "Session path is not owned by this runtime.", {
 				sessionPath: absolutePath,
@@ -516,25 +409,15 @@ export class DesktopConversationService {
 				sessionPath: absolutePath,
 			});
 		}
-		const header = managed ?? (await readDesktopSessionHeader(absolutePath));
-		if (!header) {
-			throw new DesktopConversationError(
-				"INVALID_SESSION_PATH",
-				"Session file has no valid Tengen session header.",
-				{
-					sessionPath: absolutePath,
-				},
-			);
-		}
 		return this.createSession(
 			{
-				cwd: header.cwd,
-				...(managed?.agentId && { sessionId: managed.id, agent: { id: managed.agentId } }),
-				...(managed && source === "automation" && { includeAgentSkills: false }),
+				cwd: managed.cwd,
+				...(managed.agentId && { sessionId: managed.id, agent: { id: managed.agentId } }),
+				...(source === "automation" && { includeAgentSkills: false }),
 				sessionPath: absolutePath,
 				executionMode,
 			},
-			isConversationCwd(header.cwd) ? "conversation" : "other",
+			isConversationCwd(managed.cwd) ? "conversation" : "other",
 			source,
 		);
 	}
@@ -599,12 +482,19 @@ export class DesktopConversationService {
 		return access;
 	}
 
-	/** 检索不登记文件访问根，必须仍是已注册且未归档的同一项目和 Agent。 */
-	async resolveSearchAccess(cwd: string, path: string, id: string, agentId: string) {
-		const registered = () => readConfigSync().projects.some((project) => project.path === cwd);
-		if (!registered()) return;
-		const access = await this.checkSessionAccess(cwd, path, id, agentId);
-		return registered() ? access : undefined;
+	/** 搜索不授予文件访问根；批量按项目根核验登记，知识目录只认当前宿主授权。 */
+	async resolveSearchAccess(cwd: string, path: string, id: string, agentId: string, records?: ReadOnlyRecords) {
+		const current = () => {
+			if (records?.signal.aborted || records !== this.readOnlyRecordsFor(path)) return false;
+			if (records && records === this.knowledgeRecords) return true;
+			const root = records?.root ?? cwd;
+			return readConfigSync().projects.some((project) => normalizeProjectCwd(project.path, resolve) === root);
+		};
+		if (!current()) return;
+		const access = await this.checkSessionAccess(cwd, path, id, agentId, records);
+		// 目录 lookup 或普通项目查权期间可能发生无通知接管。先异步复核用户归属，再同步确认目录和登记仍未变。
+		if (!access?.readHistory || !(await this.isUserSession(path))) return;
+		return current() ? access : undefined;
 	}
 
 	readOnlyRecordsFor(path: string) {
@@ -622,13 +512,16 @@ export class DesktopConversationService {
 		sessionPath: string,
 		expectedManagedId?: string,
 		expectedAgentId?: string,
+		expectedRecords?: ReadOnlyRecords,
 	): Promise<RuntimeSessionAccess | undefined> {
 		if ((!isSshProjectUri(cwd) && !isAbsolute(cwd)) || !isAbsolute(sessionPath)) return;
 		const project = normalizeProjectCwd(cwd, resolve);
 		const path = resolve(sessionPath);
+		if (path !== sessionPath || path.toLowerCase().endsWith(".jsonl")) return;
 		const records = this.readOnlyRecordsFor(path);
+		if (expectedAgentId !== undefined && records !== expectedRecords) return;
 		if (records) {
-			if (path !== sessionPath || expectedAgentId !== undefined || !(await this.isUserSession(path))) return;
+			if (records.signal.aborted || !(await this.isUserSession(path))) return;
 			const knowledge = this.knowledgeRecords;
 			if (
 				knowledge &&
@@ -637,34 +530,31 @@ export class DesktopConversationService {
 			)
 				return;
 			const row = await records.lookup(path);
-			return row && row.cwd === project && (expectedManagedId === undefined || expectedManagedId === row.id)
+			return row &&
+				!records.signal.aborted &&
+				row.path === path &&
+				row.cwd === project &&
+				(expectedManagedId === undefined || expectedManagedId === row.id) &&
+				(expectedAgentId === undefined || (row.agentId === expectedAgentId && row.bound === true))
 				? historyOnly
 				: undefined;
 		}
-		const managed = !path.endsWith(".jsonl") ? await this.runtime.resolveManagedSession?.(sessionPath) : undefined;
+		const managed = await this.runtime.resolveManagedSession?.(sessionPath);
+		if (!managed || managed.path !== path || managed.cwd !== project || !managed.agentId) return;
 		if (expectedManagedId !== undefined && (managed?.id !== expectedManagedId || managed.path !== path)) return;
 		if (expectedAgentId !== undefined && managed?.agentId !== expectedAgentId) return;
-		if (!path.endsWith(".jsonl") && (!managed || managed.cwd !== project || !managed.agentId)) return;
-		const directory = managed ? dirname(dirname(managed.familyPath)) : dirname(path);
+		const directory = dirname(dirname(managed.familyPath));
 		const roots = resolveDesktopRuntimeSessionRoots().filter(
 			(root) => normalizeProjectCwd(root.cwd, resolve) === project,
 		);
 		if (!roots.length) return;
-		const explicit = resolveSessionDirForCwd(project);
-		// 旧格式目录按绝对 cwd 编码，可能与当前便携分片并存；固定目录的会话不探测全局分片。
+		const explicit = isSshProjectUri(project) ? undefined : resolveSessionDirForCwd(project);
 		const registered = explicit
 			? resolve(explicit) === directory
 			: roots.some((root) => resolve(root.sessionDir) === directory);
-		if (
-			!registered &&
-			(managed ||
-				explicit ||
-				path.endsWith(".conversation.jsonl") ||
-				directory !== resolve(legacyCodingAgentSessionShardPath(project)))
-		)
-			return;
+		if (!registered) return;
 		try {
-			if (!(await lstat(directory)).isDirectory() || !(await lstat(managed?.familyPath ?? path)).isFile()) return;
+			if (!(await lstat(directory)).isDirectory() || !(await lstat(managed.familyPath)).isFile()) return;
 		} catch (error) {
 			if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ENOTDIR")) return;
 			throw error;
@@ -691,10 +581,11 @@ export class DesktopConversationService {
 			throw new DesktopConversationError("INVALID_SESSION_PATH", "cwd must be an absolute path.");
 		}
 		const absoluteCwd = normalizeProjectCwd(cwd, resolve);
-		allowProjectRoot(absoluteCwd);
 		await this.ensureOwnershipReady?.();
 		const directory = resolveSessionDirForCwd(absoluteCwd);
-		const catalogSessions = await this.runtime.listSessions(absoluteCwd, directory);
+		const catalogSessions = (await this.runtime.listSessions(absoluteCwd, directory)).filter(
+			(row) => !row.path.toLowerCase().endsWith(".jsonl"),
+		);
 		const records = this.knowledgeRecords;
 		const managed =
 			records && absoluteCwd === records.cwd && directory === records.root && !records.signal.aborted
@@ -921,9 +812,7 @@ let sharedService: DesktopConversationService | undefined;
 
 export function getDesktopConversationService(): DesktopConversationService {
 	if (!sharedService) {
-		sharedService = new DesktopConversationService(getSharedRuntime(), conversationOwnershipCatalog, () =>
-			ensureLegacyAgentTeamOwnershipCatalog(),
-		);
+		sharedService = new DesktopConversationService(getSharedRuntime(), conversationOwnershipCatalog);
 	}
 	return sharedService;
 }

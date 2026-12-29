@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { AppearancePickerApprovalView as ThemeAppearancePickerApprovalView } from "@tengen-agent/theme-ui/action-approval/AppearancePickerApprovalView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { AppearancePickerApprovalView as ThemeAppearancePickerApprovalView } from "@pi-square-lab/theme-ui/action-approval/AppearancePickerApprovalView";
 import { AppearanceActionPicker } from "./AppearanceActionPicker";
 import { AppearanceApprovalDrawerView } from "./AppearanceApprovalDrawerView";
 import type { AppearancePickerApprovalModel } from "./useAppearancePickerApprovalModel";

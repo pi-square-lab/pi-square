@@ -120,7 +120,7 @@ describe("FileConversationOwnershipManager", () => {
 });
 
 async function temporaryConversationPath(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-conversation-owner-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-conversation-owner-"));
 	temporaryRoots.push(root);
 	return join(root, "session.conversation.jsonl");
 }

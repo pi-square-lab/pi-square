@@ -9,7 +9,7 @@ describe("installed package root resolution", () => {
 	let fixtureRoot: string;
 
 	beforeEach(() => {
-		fixtureRoot = mkdtempSync(join(tmpdir(), "tengen-installed-package-"));
+		fixtureRoot = mkdtempSync(join(tmpdir(), "pi-square-installed-package-"));
 	});
 
 	afterEach(() => {

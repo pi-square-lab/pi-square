@@ -80,7 +80,7 @@ beforeEach(() => {
 			disconnect() {}
 		},
 	);
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			skills: { list: async () => [] },
@@ -132,7 +132,7 @@ describe("message extension workflows", () => {
 		store.set(activeSessionAtom, null);
 		store.set(pendingSessionOpenAtom, { cwd: session.cwd, sessionPath: session.sessionPath, interactionId: "open" });
 		store.set(pendingSessionSendAtom, { messageId: "pending", interactionId: "send" });
-		Object.assign(window.tengen.session, {
+		Object.assign(window.piSquare.session, {
 			async abort(id: string) {
 				stops.push(id);
 				store.set(activeSessionStreamingAtom, false);
@@ -165,7 +165,7 @@ describe("message extension workflows", () => {
 	it("confirms a streaming fork against the old runtime without aborting or clearing the new composer", async () => {
 		let onStopped: ((payload: { sessionId: string; running: boolean }) => void) | undefined;
 		const abort = vi.fn(async (runtimeId: string) => onStopped?.({ sessionId: runtimeId, running: false }));
-		Object.assign(window.tengen.session, {
+		Object.assign(window.piSquare.session, {
 			abort,
 			onRunningChanged: (listener: typeof onStopped) => {
 				onStopped = listener;
@@ -286,7 +286,7 @@ describe("message extension workflows", () => {
 		openSessionFnRef.current = async (cwd, path) => {
 			opened.push({ cwd, path });
 		};
-		Object.assign(window.tengen.session, {
+		Object.assign(window.piSquare.session, {
 			abort,
 			forkSession: async (runtimeId: string, entryId: string) => {
 				timeline.push(`fork:${runtimeId}:${entryId}`);

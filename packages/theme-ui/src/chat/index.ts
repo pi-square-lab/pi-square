@@ -7,7 +7,7 @@ import type { NewSessionGuidingWordsProps, NewSessionHeroProps, NewSessionSkillB
 import type { SkillCard } from "./SkillCard";
 import type { TodoStatusBarView } from "./TodoStatusBarView";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "chat.backgroundTasksStatusBar"?: typeof BackgroundTasksStatusBarView;
 		readonly "chat.inputBarBackground"?: typeof InputBarBackground;

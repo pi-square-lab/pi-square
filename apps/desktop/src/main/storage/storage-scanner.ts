@@ -1,5 +1,6 @@
 import { type Dirent, lstatSync, readdirSync, readFileSync, type Stats } from "node:fs";
 import { join } from "node:path";
+import { readStorageHomeId } from "@pi-square/action-rpc";
 import {
 	STORAGE_GROUP_IDS,
 	STORAGE_IDLE_DAYS,
@@ -12,6 +13,7 @@ import {
 } from "../../shared/storage.js";
 import { isSessionStorageEntry } from "../conversations/session-directory-protection.js";
 import {
+	APP_CACHE_DIRS,
 	BUILD_MANIFESTS,
 	BUILD_OUTPUT_NAMES,
 	DEPENDENCY_LOCKFILES,
@@ -25,6 +27,7 @@ import {
  */
 export interface StorageScanInput {
 	home: string;
+	homeId: string;
 	now: number;
 	/** 对话目录绝对路径 → 会话文件与最近写入时间。 */
 	sessions: { cwd: string; sessionPath: string; updatedAt: number }[];
@@ -67,6 +70,7 @@ interface OwnerWalk {
 }
 
 export function scanStorage(input: StorageScanInput): StorageScan {
+	if (readStorageHomeId(input.home) !== input.homeId) throw new Error("Changed pi-square scan root");
 	const seenLinks = new Set<string>();
 	const groups = new Map<StorageGroupId, number>(STORAGE_GROUP_IDS.map((id) => [id, 0]));
 	const candidates: StorageCandidate[] = [];
@@ -94,7 +98,13 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		const pending = [path];
 		for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
 			for (const entry of entriesOf(abs(current))) {
-				if (onSessionStorage && isSessionStorageEntry(entry.name)) onSessionStorage();
+				if (
+					isSessionStorageEntry(entry.name) ||
+					(current === "desktop-app" && entry.name === "last-migration-report.json")
+				) {
+					onSessionStorage?.();
+					continue;
+				}
 				const child = `${current}/${entry.name}`;
 				if (entry.isDirectory()) pending.push(child);
 				else {
@@ -115,7 +125,10 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 
 	function containsSensitive(path: string): boolean {
 		return entriesOf(abs(path)).some(
-			(entry) => hasSensitiveName(entry.name) || (entry.isDirectory() && containsSensitive(`${path}/${entry.name}`)),
+			(entry) =>
+				isSessionStorageEntry(entry.name) ||
+				hasSensitiveName(entry.name) ||
+				(entry.isDirectory() && containsSensitive(`${path}/${entry.name}`)),
 		);
 	}
 
@@ -125,6 +138,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		const entries = entriesOf(abs(path));
 		const names = new Set(entries.map((entry) => entry.name));
 		for (const entry of entries) {
+			if (isSessionStorageEntry(entry.name)) continue;
 			const child = `${path}/${entry.name}`;
 			if (!entry.isDirectory()) {
 				const stat = statOf(abs(child));
@@ -135,8 +149,8 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 				if (entry.name !== ".DS_Store") owner.newestFileAt = Math.max(owner.newestFileAt, stat.mtimeMs);
 				continue;
 			}
-			// 版本库与会话数据只计体积，里面永远不产生候选。
-			if (entry.name === ".git" || isSessionStorageEntry(entry.name)) {
+			// 版本库只计体积，受管存储与其他产品的目录不进入扫描。
+			if (entry.name === ".git") {
 				const size = measure(child);
 				bytes += size;
 				if (size > 0) nodes.push({ name: entry.name, bytes: size, directory: true });
@@ -224,14 +238,11 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 	function scanOwners(root: string, group: "conversations" | "projects"): number {
 		let bytes = 0;
 		for (const entry of entriesOf(abs(root))) {
+			if (isSessionStorageEntry(entry.name)) continue;
 			const path = `${root}/${entry.name}`;
 			if (!entry.isDirectory()) {
 				const stat = statOf(abs(path));
 				if (stat) bytes += fileBytes(stat);
-				continue;
-			}
-			if (isSessionStorageEntry(entry.name)) {
-				bytes += measure(path);
 				continue;
 			}
 			const owner: OwnerWalk = { path, group, newestFileAt: 0, candidates: [] };
@@ -247,6 +258,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 				const idle = lastActiveAt !== null && input.now - lastActiveAt >= STORAGE_IDLE_DAYS * DAY_MS;
 				if (
 					root === "conversation" &&
+					session &&
 					candidate.kind === "dependencies" &&
 					candidate.disposal === "delete" &&
 					idle
@@ -259,9 +271,24 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		return bytes;
 	}
 
+	// 直达缓存的路径没有经过上面的逐层遍历，必须独立防止中间目录被换成链接。
+	function cacheDirectory(path: string) {
+		let current = input.home;
+		for (const part of path.split("/")) {
+			if (!part || part === "." || part === ".." || part.includes("\\") || isSessionStorageEntry(part)) return false;
+			current = join(current, part);
+			if (!statOf(current)?.isDirectory()) return false;
+		}
+		return true;
+	}
+
 	function scanCacheDir(path: string, kind: StorageCandidateKind, group: StorageGroupId): void {
-		const bytes = measure(path);
-		if (bytes === 0) return;
+		if (!cacheDirectory(path)) return;
+		let protectedStorage = false;
+		const bytes = measure(path, () => {
+			protectedStorage = true;
+		});
+		if (protectedStorage || bytes === 0) return;
 		addCandidate(candidates, {
 			kind,
 			group,
@@ -276,11 +303,15 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 
 	function scanNpxPackages(): void {
 		const root = "runtimes/.npm-cache/_npx";
+		if (!cacheDirectory(root)) return;
 		for (const entry of entriesOf(abs(root))) {
-			if (!entry.isDirectory()) continue;
+			if (!entry.isDirectory() || isSessionStorageEntry(entry.name)) continue;
 			const path = `${root}/${entry.name}`;
-			const bytes = measure(path);
-			if (bytes < MIN_REVIEW_BYTES) continue;
+			let protectedStorage = false;
+			const bytes = measure(path, () => {
+				protectedStorage = true;
+			});
+			if (protectedStorage || bytes < MIN_REVIEW_BYTES) continue;
 			addCandidate(candidates, {
 				kind: "npx-package",
 				group: "runtimes",
@@ -298,7 +329,14 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 	let totalBytes = 0;
 	for (const entry of entriesOf(input.home)) {
 		// 上次清理中断留下的残余由清理流程回收，不计入用户看到的数字。
-		if (entry.name === STORAGE_STAGING_DIR) continue;
+		if (
+			entry.name === STORAGE_STAGING_DIR ||
+			entry.name === ".storage-cleanup" ||
+			entry.name === "home-pointer.json" ||
+			entry.name === "pending-migration.json" ||
+			isSessionStorageEntry(entry.name)
+		)
+			continue;
 		const group = TOP_LEVEL_GROUPS[entry.name] ?? "other";
 		let bytes = 0;
 		if (!entry.isDirectory()) {
@@ -308,6 +346,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		else if (entry.name === "workspace") bytes = scanOwners("workspace", "projects");
 		else if (entry.name === "im-gateway") {
 			for (const child of entriesOf(abs(entry.name))) {
+				if (isSessionStorageEntry(child.name)) continue;
 				const path = `${entry.name}/${child.name}`;
 				if (child.name === "conversation" && child.isDirectory()) bytes += scanOwners(path, "conversations");
 				else if (child.isDirectory()) bytes += measure(path);
@@ -327,8 +366,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 	scanCacheDir("runtimes/.npm-cache/_prebuilds", "npm-cache", "runtimes");
 	scanCacheDir("runtimes/.pip-cache", "pip-cache", "runtimes");
 	if (input.appDataDir) {
-		scanCacheDir(`${input.appDataDir}/Cache`, "app-cache", "app");
-		scanCacheDir(`${input.appDataDir}/Code Cache`, "app-cache", "app");
+		for (const name of APP_CACHE_DIRS) scanCacheDir(`${input.appDataDir}/${name}`, "app-cache", "app");
 	}
 	scanNpxPackages();
 
@@ -381,7 +419,10 @@ function statOf(path: string): Stats | undefined {
 
 function readNpxPackageNames(path: string): string[] {
 	try {
-		const manifest = JSON.parse(readFileSync(join(path, "package.json"), "utf8")) as { dependencies?: unknown };
+		const file = join(path, "package.json");
+		const info = statOf(file);
+		if (!info?.isFile() || info.nlink !== 1) return [];
+		const manifest = JSON.parse(readFileSync(file, "utf8")) as { dependencies?: unknown };
 		return manifest.dependencies && typeof manifest.dependencies === "object"
 			? Object.keys(manifest.dependencies)
 			: [];

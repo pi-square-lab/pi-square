@@ -1,6 +1,6 @@
 import type { JSX } from "react";
-import type { SidebarNavBadge, SidebarNavBadgeTone } from "@tengen-agent/theme-sdk/sidebar";
-import { cn } from "@tengen-agent/ui/utils";
+import type { SidebarNavBadge, SidebarNavBadgeTone } from "@pi-square-lab/theme-sdk/sidebar";
+import { cn } from "@pi-square-lab/ui/utils";
 import { navBadgeText } from "./nav-badge-text";
 
 /**

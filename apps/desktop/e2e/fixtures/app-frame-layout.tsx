@@ -1,7 +1,7 @@
-import { AppFrame } from "@tengen-agent/theme-ui/layout/AppFrame";
-import { MainContentFrame } from "@tengen-agent/theme-ui/layout/MainContentFrame";
-import { SidebarDock } from "@tengen-agent/theme-ui/layout/SidebarDock";
-import { SidebarPanel } from "@tengen-agent/theme-ui/sidebar";
+import { AppFrame } from "@pi-square-lab/theme-ui/layout/AppFrame";
+import { MainContentFrame } from "@pi-square-lab/theme-ui/layout/MainContentFrame";
+import { SidebarDock } from "@pi-square-lab/theme-ui/layout/SidebarDock";
+import { SidebarPanel } from "@pi-square-lab/theme-ui/sidebar";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import "../../src/renderer/styles.css";

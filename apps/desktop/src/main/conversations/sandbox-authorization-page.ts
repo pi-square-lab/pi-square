@@ -1,4 +1,4 @@
-import type { CodingAgentSandboxAuthorizationDecision } from "@tengen/coding-agent/function-extensions";
+import type { CodingAgentSandboxAuthorizationDecision } from "@pi-square/coding-agent/function-extensions";
 import type { IpcMainInvokeEvent, WebContents } from "electron";
 import type { DesktopSandboxAuthorizationBroker, SandboxAuthorizationHandler } from "./sandbox-authorization-broker.js";
 

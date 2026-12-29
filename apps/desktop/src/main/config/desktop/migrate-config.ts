@@ -1,4 +1,4 @@
-import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@tengen/toolkit/versioned-config";
+import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@pi-square/toolkit/versioned-config";
 import { migrateDesktopConfigV1ToV2 } from "./migrations/001_to_2.js";
 import { migrateDesktopConfigV2ToV3 } from "./migrations/002_to_3.js";
 

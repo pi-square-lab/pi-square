@@ -45,7 +45,7 @@ function DownloadsCancelApprovalContent({ approval }: { approval: ActiveActionAp
 	useEffect(() => {
 		if (!input?.id) return;
 		let cancelled = false;
-		void window.tengen.downloads
+		void window.piSquare.downloads
 			.list()
 			.then((items) => {
 				if (cancelled) return;

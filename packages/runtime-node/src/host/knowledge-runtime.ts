@@ -9,7 +9,7 @@ import {
 	type WritePageResult,
 	wikiDir,
 	writeKnowledgePage,
-} from "@tengen/runtime-knowledge";
+} from "@pi-square/runtime-knowledge";
 
 export interface NodeKnowledgePage extends FilteredPage {
 	readonly absolutePath: string;

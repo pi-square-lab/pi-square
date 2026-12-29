@@ -32,7 +32,7 @@ function installImStub(): { current: ImBridgeConfig; payloads: ImSetConfigPayloa
 		current: baseConfig(),
 		payloads: [],
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			im: {
@@ -50,7 +50,6 @@ function installImStub(): { current: ImBridgeConfig; payloads: ImSetConfigPayloa
 					return { ok: true as const, mode: "plaintext" as const };
 				},
 				subscribeStatus: async () => () => {},
-				detectLegacy: async () => ({ hasLegacyData: false }),
 			},
 		},
 	});

@@ -8,10 +8,10 @@
 		"noEmit": true,
 		"types": ["react"],
 		"paths": {
-			"@tengen-agent/theme-sdk": ["../theme-sdk/src/index.ts"],
-			"@tengen-agent/theme-sdk/*": ["../theme-sdk/src/*"],
-			"@tengen-agent/ui": ["../ui/src/index.ts"],
-			"@tengen-agent/ui/*": ["../ui/src/*"]
+			"@pi-square-lab/theme-sdk": ["../theme-sdk/src/index.ts"],
+			"@pi-square-lab/theme-sdk/*": ["../theme-sdk/src/*"],
+			"@pi-square-lab/ui": ["../ui/src/index.ts"],
+			"@pi-square-lab/ui/*": ["../ui/src/*"]
 		}
 	},
 	"include": ["src/**/*.ts", "src/**/*.tsx"],

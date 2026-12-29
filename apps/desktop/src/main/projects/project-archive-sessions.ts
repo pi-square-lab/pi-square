@@ -7,7 +7,7 @@ export function isPortableProjectEntry(path: string, directory: boolean, read: (
 	const parts = posix.normalize(path.replaceAll("\\", "/")).toLowerCase().split("/").filter(Boolean);
 	if (parts.some(isManagedStorageMarker)) return false;
 	for (let index = 0; index < parts.length; index++) {
-		if (parts[index] !== ".tengen") continue;
+		if (parts[index] !== ".pi-square") continue;
 		if (parts[index + 1] === "task-states.json" && index + 2 === parts.length && !directory)
 			return portableTaskStates(read());
 		if (parts[index + 1] !== "sessions") continue;

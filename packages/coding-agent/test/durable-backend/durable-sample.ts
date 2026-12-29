@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
-import { type AssistantMessage, createAssistantMessageEventStream } from "@tengen/ai";
+import { type AssistantMessage, createAssistantMessageEventStream } from "@pi-square/ai";
 import { isolatedHost, model } from "./isolated-host.js";
 
 const turns = 10;

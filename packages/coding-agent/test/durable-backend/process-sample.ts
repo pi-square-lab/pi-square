@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { createDurableProcesses } from "@tengen/runtime-node/durable";
-import { readDurableHistory } from "@tengen/runtime-pi-durable";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProcesses } from "@pi-square/runtime-node/durable";
+import { readDurableHistory } from "@pi-square/runtime-pi-durable";
 import { processEntry, scopeFor } from "./process-entry.js";
 
 export async function sampleProcesses() {

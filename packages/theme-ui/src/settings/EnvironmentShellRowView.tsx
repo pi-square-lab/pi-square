@@ -1,8 +1,8 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import type { JSX } from "react";
 import { SettingRow } from "./SettingChrome";
 
-/** 一个可选的命令 shell。与 `@tengen/runtime-node` 的 `ShellCandidate` 同形，但不依赖它。 */
+/** 一个可选的命令 shell。与 `@pi-square/runtime-node` 的 `ShellCandidate` 同形，但不依赖它。 */
 export interface EnvironmentShellCandidateView {
 	readonly path: string;
 	readonly name: string;

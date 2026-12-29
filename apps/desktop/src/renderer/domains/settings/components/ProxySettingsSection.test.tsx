@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 「通用设置 → 网络代理」的完整使用流程：开代理 → 填地址 → 按服务商排除。
- * 从连接层的 hook 进入，跑真实的 view，只把 `window.tengen` 这层真外部边界换掉。
+ * 从连接层的 hook 进入，跑真实的 view，只把 `window.piSquare` 这层真外部边界换掉。
  */
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -26,7 +26,7 @@ function isOn(element: HTMLElement): boolean {
 	return element.getAttribute("aria-checked") === "true";
 }
 
-function installTengen(options: { proxyEnabled?: boolean } = {}): {
+function installPiSquare(options: { proxyEnabled?: boolean } = {}): {
 	configSet: ReturnType<typeof vi.fn>;
 	modelsSet: ReturnType<typeof vi.fn>;
 } {
@@ -51,7 +51,7 @@ function installTengen(options: { proxyEnabled?: boolean } = {}): {
 			},
 		},
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			config: {
@@ -75,12 +75,12 @@ function installTengen(options: { proxyEnabled?: boolean } = {}): {
 
 afterEach(() => {
 	cleanup();
-	Reflect.deleteProperty(window, "tengen");
+	Reflect.deleteProperty(window, "piSquare");
 });
 
 describe("网络代理设置", () => {
 	it("默认关闭，关闭时不展示地址与服务商开关", async () => {
-		installTengen();
+		installPiSquare();
 
 		render(<Harness />);
 
@@ -91,7 +91,7 @@ describe("网络代理设置", () => {
 	});
 
 	it("用户开启代理后立即保存，并展开地址与逐服务商开关", async () => {
-		const { configSet } = installTengen();
+		const { configSet } = installPiSquare();
 		const user = userEvent.setup();
 		render(<Harness />);
 		await waitFor(() => expect(switchByName("proxy.enableTitle")).toBeTruthy());
@@ -105,7 +105,7 @@ describe("网络代理设置", () => {
 	});
 
 	it("输入代理地址时先跟手显示，停止输入后才落盘一次", async () => {
-		const { configSet } = installTengen({ proxyEnabled: true });
+		const { configSet } = installPiSquare({ proxyEnabled: true });
 		const user = userEvent.setup();
 		render(<Harness />);
 		const host = (await screen.findByRole("textbox", { name: "proxy.hostTitle" })) as HTMLInputElement;
@@ -118,7 +118,7 @@ describe("网络代理设置", () => {
 	});
 
 	it("用户可以把个别服务商排除出代理", async () => {
-		const { modelsSet } = installTengen({ proxyEnabled: true });
+		const { modelsSet } = installPiSquare({ proxyEnabled: true });
 		const user = userEvent.setup();
 		render(<Harness />);
 		await waitFor(() => expect(switchByName("DeepSeek")).toBeTruthy());
@@ -138,7 +138,7 @@ describe("网络代理设置", () => {
 	});
 
 	it.each(["Google", "Bedrock"])("%s 可单独排除代理", async (name) => {
-		const { modelsSet } = installTengen({ proxyEnabled: true });
+		const { modelsSet } = installPiSquare({ proxyEnabled: true });
 		const user = userEvent.setup();
 		render(<Harness />);
 		await user.click(await screen.findByRole("switch", { name }));
@@ -149,7 +149,7 @@ describe("网络代理设置", () => {
 	});
 
 	it("上游在本机的服务商显示为始终直连、开关只读，并说明原因", async () => {
-		installTengen({ proxyEnabled: true });
+		installPiSquare({ proxyEnabled: true });
 		render(<Harness />);
 
 		await waitFor(() => expect(switchByName("CLIProxyAPI")).toBeTruthy());
@@ -160,7 +160,7 @@ describe("网络代理设置", () => {
 	});
 
 	it("地址填不全时提示请求会失败，而不是让用户以为改走了直连", async () => {
-		installTengen({ proxyEnabled: true });
+		installPiSquare({ proxyEnabled: true });
 		render(<Harness />);
 
 		const alert = await screen.findByRole("alert");

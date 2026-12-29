@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 import { useInputBarInteractionSource } from "@domains/conversation/components/input-bar/useInputBarSources";
-import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@tengen/coding-agent/function-extensions";
+import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@pi-square/coding-agent/function-extensions";
 import { act, renderHook } from "@testing-library/react";
 import type { IpcRenderer } from "electron";
 import { createStore, Provider } from "jotai";
@@ -22,7 +22,7 @@ function fixture(early = false) {
 			responses.push(args);
 		},
 	});
-	vi.stubGlobal("tengen", createSessionApi(ipc as unknown as IpcRenderer));
+	vi.stubGlobal("piSquare", createSessionApi(ipc as unknown as IpcRenderer));
 	const listeners = () => ipc.eventNames().map((name) => [name, ipc.listenerCount(name)]);
 	const baseline = listeners();
 	if (early) {
@@ -51,12 +51,12 @@ function fixture(early = false) {
 			sensitive,
 		};
 		act(() => {
-			ipc.emit("tengen:session:sandbox-grant-request", {}, grant);
+			ipc.emit("pi-square:session:sandbox-grant-request", {}, grant);
 		});
 	}
 	function resolve(requestId: string, sessionId: string) {
 		act(() => {
-			ipc.emit("tengen:session:sandbox-grant-resolved", {}, { requestId, sessionId });
+			ipc.emit("pi-square:session:sandbox-grant-resolved", {}, { requestId, sessionId });
 		});
 	}
 	return { request, resolve, result, responses, unmount, listeners, baseline };
@@ -85,8 +85,8 @@ it("当前审批取消后显示下一会话，已失效的排队项跳过，旧�
 	act(() => result.current?.onAllowSession?.());
 	expect(result.current).toBeNull();
 	expect(responses).toEqual([
-		["tengen:session:sandbox-grant-response", "c", "allow_once"],
-		["tengen:session:sandbox-grant-response", "d", "allow_session"],
+		["pi-square:session:sandbox-grant-response", "c", "allow_once"],
+		["pi-square:session:sandbox-grant-response", "d", "allow_session"],
 	]);
 });
 
@@ -96,7 +96,7 @@ it("挂载时展示本页先到且仍未决的审批，允许一次仅回应原�
 	expect(result.current?.onAllowSession).toBeUndefined();
 	act(() => result.current?.onConfirm());
 	resolve("early", "two");
-	expect(responses).toEqual([["tengen:session:sandbox-grant-response", "early", "allow_once"]]);
+	expect(responses).toEqual([["pi-square:session:sandbox-grant-response", "early", "allow_once"]]);
 	expect(result.current).toBeNull();
 });
 
@@ -107,7 +107,7 @@ it("唯一审批失效时关闭提示，卸载时释放界面订阅，保留当�
 	expect(result.current).toBeNull();
 	request("new", "one");
 	act(() => result.current?.onCancel());
-	expect(responses).toEqual([["tengen:session:sandbox-grant-response", "new", "deny"]]);
+	expect(responses).toEqual([["pi-square:session:sandbox-grant-response", "new", "deny"]]);
 	expect(result.current).toBeNull();
 	unmount();
 	expect(listeners()).toEqual(baseline);

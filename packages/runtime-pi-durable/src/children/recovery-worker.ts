@@ -1,6 +1,6 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createAssistantMessageEventStream } from "@tengen/ai";
+import { createAssistantMessageEventStream } from "@pi-square/ai";
 import { fixture, input, item, reply } from "./fixture.js";
 
 const [directory, stage] = process.argv.slice(2);

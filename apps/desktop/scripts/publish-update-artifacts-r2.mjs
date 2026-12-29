@@ -1,3 +1,4 @@
+import { rejectUpdatePublishing } from "./resolve-update-publish-config.mjs";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
@@ -32,10 +33,10 @@ export function normalizePrefix(rawPrefix) {
 function normalizeUrlPrefix(rawUrl) {
 	const url = new URL(rawUrl);
 	if (url.protocol !== "https:" && url.protocol !== "http:") {
-		throw new Error("[publish-updates-r2] TENGEN_UPDATE_URL must use http or https");
+		throw new Error("[publish-updates-r2] PI_SQUARE_UPDATE_URL must use http or https");
 	}
 	if (url.username || url.password || url.search || url.hash) {
-		throw new Error("[publish-updates-r2] TENGEN_UPDATE_URL must not contain credentials, query, or hash");
+		throw new Error("[publish-updates-r2] PI_SQUARE_UPDATE_URL must not contain credentials, query, or hash");
 	}
 	return decodeURIComponent(url.pathname)
 		.split("/")
@@ -48,7 +49,7 @@ export function validatePublishTarget({ prefix, updateUrl, releaseVersion, packa
 	const urlPrefix = normalizeUrlPrefix(updateUrl);
 	if (urlPrefix !== prefix) {
 		throw new Error(
-			`[publish-updates-r2] TENGEN_UPDATE_URL path "${urlPrefix}" does not match TENGEN_R2_PREFIX "${prefix}"`,
+			`[publish-updates-r2] PI_SQUARE_UPDATE_URL path "${urlPrefix}" does not match PI_SQUARE_R2_PREFIX "${prefix}"`,
 		);
 	}
 	if (prefix.split("/").at(-1) === "stable" && releaseVersion !== packageVersion) {
@@ -270,12 +271,13 @@ async function verifyPublicFiles(baseUrl, fileNames) {
 }
 
 export async function main({ stageMetadata = process.argv.includes("--stage-metadata") } = {}) {
-	const accountId = requireEnv("TENGEN_R2_ACCOUNT_ID");
-	const accessKeyId = requireEnv("TENGEN_R2_ACCESS_KEY_ID");
-	const secretAccessKey = requireEnv("TENGEN_R2_SECRET_ACCESS_KEY");
-	const bucket = requireEnv("TENGEN_R2_BUCKET");
-	const prefix = normalizePrefix(process.env.TENGEN_R2_PREFIX ?? "desktop/stable");
-	const updateUrl = requireEnv("TENGEN_UPDATE_URL");
+	rejectUpdatePublishing();
+	const accountId = requireEnv("PI_SQUARE_R2_ACCOUNT_ID");
+	const accessKeyId = requireEnv("PI_SQUARE_R2_ACCESS_KEY_ID");
+	const secretAccessKey = requireEnv("PI_SQUARE_R2_SECRET_ACCESS_KEY");
+	const bucket = requireEnv("PI_SQUARE_R2_BUCKET");
+	const prefix = normalizePrefix(process.env.PI_SQUARE_R2_PREFIX ?? "desktop/stable");
+	const updateUrl = requireEnv("PI_SQUARE_UPDATE_URL");
 	const releaseVersion = await readReleaseVersion();
 	const packageVersion = JSON.parse(await readFile(join(projectRoot, "package.json"), "utf8")).version;
 	validatePublishTarget({ prefix, updateUrl, releaseVersion, packageVersion });

@@ -1,4 +1,4 @@
-import { CLAUDE_CODE_HOOK_PROFILE_ID, type EcosystemHookContributionSource } from "@tengen/ecosystem-adapter";
+import { CLAUDE_CODE_HOOK_PROFILE_ID, type EcosystemHookContributionSource } from "@pi-square/ecosystem-adapter";
 import { parseFrontmatter } from "../shared/frontmatter.js";
 import type { Skill, SkillFrontmatter } from "./index.js";
 

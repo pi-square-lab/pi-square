@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type {
 	CodingAgentQuestionFunctionRequest,
 	CodingAgentQuestionResult,
-} from "@tengen/coding-agent/function-extensions";
-import type { PromptRequest } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/function-extensions";
+import type { PromptRequest } from "@pi-square/runtime-core";
 import {
 	DesktopConversationError,
 	type DesktopConversationService,

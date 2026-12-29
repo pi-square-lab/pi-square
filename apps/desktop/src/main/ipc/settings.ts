@@ -38,18 +38,18 @@ export function registerSettingsIpc(): () => void {
 		});
 	}
 
-	ipcMain.handle("tengen:settings:get-chromium-http3", () => getChromiumHttp3Settings());
+	ipcMain.handle("pi-square:settings:get-chromium-http3", () => getChromiumHttp3Settings());
 
-	ipcMain.handle("tengen:settings:set-chromium-http3", (_event, value: unknown) => setChromiumHttp3(value));
+	ipcMain.handle("pi-square:settings:set-chromium-http3", (_event, value: unknown) => setChromiumHttp3(value));
 
 	// 预设服务商目录内置在客户端(见 ADR-0050);模型清单取自 models.dev 公共目录,免 key 可见。
-	ipcMain.handle("tengen:models:list-presets", async () => {
+	ipcMain.handle("pi-square:models:list-presets", async () => {
 		return listPresetProviders();
 	});
 
 	// 手动刷新某预设服务商的模型列表:只拉不写,由渲染层连同 key 一起落盘。
 	ipcMain.handle(
-		"tengen:models:refresh-preset-models",
+		"pi-square:models:refresh-preset-models",
 		async (_event, providerId: unknown, apiKey: unknown, baseUrl: unknown) => {
 			if (typeof providerId !== "string" || !providerId.trim()) {
 				return { models: [], error: { code: "unknown-provider", params: { provider: String(providerId) } } };
@@ -63,7 +63,7 @@ export function registerSettingsIpc(): () => void {
 	);
 
 	// 手动刷新公共目录:清掉失败冷却强制重拉,错误原样回给渲染层。
-	ipcMain.handle("tengen:models:refresh-preset-catalog", async () => {
+	ipcMain.handle("pi-square:models:refresh-preset-catalog", async () => {
 		return refreshPresetCatalog();
 	});
 
@@ -72,19 +72,19 @@ export function registerSettingsIpc(): () => void {
 	const stopPresetAutoSync = startPresetModelsAutoSync();
 	// Magpie 这类外部程序会直接改 models.json，盯住它，免得要重启才看得到。
 	const stopModelsConfigWatcher = startModelsConfigWatcher();
-	// Magpie 改为在其 Agents 页接入:旧版在 Tengen 里启用的条目升级后删掉,界面加载好后领取提示弹一次。
+	// Magpie 改为在其 Agents 页接入:旧版在 pi-square 里启用的条目升级后删掉,界面加载好后领取提示弹一次。
 	startLegacyMagpieMigration();
-	ipcMain.handle("tengen:models:take-magpie-handover-notice", () => takeMagpieHandoverNotice());
+	ipcMain.handle("pi-square:models:take-magpie-handover-notice", () => takeMagpieHandoverNotice());
 
 	return () => {
 		stopPresetAutoSync();
 		stopModelsConfigWatcher();
-		ipcMain.removeHandler("tengen:settings:get-server-url");
-		ipcMain.removeHandler("tengen:models:list-presets");
-		ipcMain.removeHandler("tengen:models:take-magpie-handover-notice");
-		ipcMain.removeHandler("tengen:models:refresh-preset-catalog");
-		ipcMain.removeHandler("tengen:models:refresh-preset-models");
-		ipcMain.removeHandler("tengen:settings:get-chromium-http3");
-		ipcMain.removeHandler("tengen:settings:set-chromium-http3");
+		ipcMain.removeHandler("pi-square:settings:get-server-url");
+		ipcMain.removeHandler("pi-square:models:list-presets");
+		ipcMain.removeHandler("pi-square:models:take-magpie-handover-notice");
+		ipcMain.removeHandler("pi-square:models:refresh-preset-catalog");
+		ipcMain.removeHandler("pi-square:models:refresh-preset-models");
+		ipcMain.removeHandler("pi-square:settings:get-chromium-http3");
+		ipcMain.removeHandler("pi-square:settings:set-chromium-http3");
 	};
 }

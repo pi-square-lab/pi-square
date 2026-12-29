@@ -1,7 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve as resolvePath } from "node:path";
-import { type AssistantMessage, type AssistantMessageEvent, EventStream, type Message, type Model } from "@tengen/ai";
+import {
+	type AssistantMessage,
+	type AssistantMessageEvent,
+	EventStream,
+	type Message,
+	type Model,
+} from "@pi-square/ai";
 import {
 	AgentCoreTurnEngine,
 	FeatureCompiler,
@@ -12,20 +18,20 @@ import {
 	resolveModelCallFrame,
 	StaticRuntimeSnapshotProvider,
 	type TurnEngineEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	createFindToolRegistration,
 	createGlobToolRegistration,
 	createGrepToolRegistration,
 	createLsToolRegistration,
 	createReadToolRegistration,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import {
 	type CodingToolCatalog,
 	type CodingToolRegistration,
 	createCodingToolsFeature,
 	InMemoryCodingToolRegistry,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import { describe, expect, it } from "vitest";
 import { TASK_OUTPUT_TOOL_REQUIRES, TASK_OUTPUT_TOOL_SCOPES } from "../../src/features/background-tasks/index.js";
 import {

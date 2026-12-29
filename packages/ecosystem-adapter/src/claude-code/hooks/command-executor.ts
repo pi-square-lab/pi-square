@@ -1,5 +1,5 @@
 import { extname, isAbsolute, resolve } from "node:path";
-import { findGitBash } from "@tengen/runtime-node/coding";
+import { findGitBash } from "@pi-square/runtime-node/coding";
 import { NodeHookCommandExecutor } from "../../hooks/node-command-executor.js";
 import type { HookCommandExecutionRequest, HookCommandExecutor, HookCommandResult } from "../../hooks/types.js";
 
@@ -25,7 +25,7 @@ export class ClaudeHookCommandExecutor implements HookCommandExecutor {
 		if (needsBash) {
 			if (!this.bashExecutor) {
 				return runtimeFailure(
-					"Claude hook requires Bash to run shell scripts; Bash was not found (install Git Bash or set TENGEN_BASH)",
+					"Claude hook requires Bash to run shell scripts; Bash was not found (install Git Bash or set PI_SQUARE_BASH)",
 				);
 			}
 			// Ensure the script path is absolute when possible so bash -lc can find it after cd.

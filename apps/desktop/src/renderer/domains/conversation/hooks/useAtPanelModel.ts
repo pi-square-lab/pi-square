@@ -147,7 +147,7 @@ export function useAtPanelModel({
 		}
 		let cancelled = false;
 		setLoading(true);
-		void window.tengen.fs.readDir(directory).then(
+		void window.piSquare.fs.readDir(directory).then(
 			(result) => {
 				if (cancelled) return;
 				const visible = result.filter((e) => !HIDDEN.has(e.name) && !e.name.startsWith("."));
@@ -182,7 +182,7 @@ export function useAtPanelModel({
 		}
 		let cancelled = false;
 		setSearchingFiles(true);
-		void window.tengen.fs.listFilesRecursive(directory, { includeDirectories: true }).then(
+		void window.piSquare.fs.listFilesRecursive(directory, { includeDirectories: true }).then(
 			(files) => {
 				if (cancelled) return;
 				setAllFiles(files);

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
-import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@tengen-agent/ui";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@pi-square-lab/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StageDialogContent } from "./StageDialogContent";
 
-/** Uses the `@tengen-agent/ui` Dialog parts, the same combination plugins are told to use. */
+/** Uses the `@pi-square-lab/ui` Dialog parts, the same combination plugins are told to use. */
 describe("StageDialogContent", () => {
 	let root: Root;
 	let host: HTMLDivElement;

@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@tengen/agent-core";
+import type { AgentMessage } from "@pi-square/agent-core";
 
 /** Index of the oldest real user message among the latest N user turns. */
 export function findRecentUserTurnBoundary(messages: readonly AgentMessage[], protectedTurns: number): number {

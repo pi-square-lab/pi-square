@@ -1,4 +1,4 @@
-import type { BrowserRuntimeInstallInput, BrowserRuntimeStatus } from "@tengen-agent/capability-sdk";
+import type { BrowserRuntimeInstallInput, BrowserRuntimeStatus } from "@pi-square-lab/capability-sdk";
 import type { BrowserProcessRunner } from "./browser-process-runner.js";
 import type { BrowserAutomationLogger } from "./contracts.js";
 

@@ -27,7 +27,7 @@ function Harness() {
 it("adds an HTTP MCP, reopens it, and keeps the key and manual headers synchronized", async () => {
 	const user = userEvent.setup();
 	const set = vi.fn(async () => undefined);
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		mcp: { get: async () => ({ mcpServers: {} }), set, authStatus: async () => ({}) },
 	};
 	render(<Harness />);
@@ -63,7 +63,7 @@ it("adds an HTTP MCP, reopens it, and keeps the key and manual headers synchroni
 it("toggles supportsParallelToolCalls in advanced options and preserves it when reopening", async () => {
 	const user = userEvent.setup();
 	const set = vi.fn(async () => undefined);
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		mcp: { get: async () => ({ mcpServers: {} }), set, authStatus: async () => ({}) },
 	};
 	render(<Harness />);

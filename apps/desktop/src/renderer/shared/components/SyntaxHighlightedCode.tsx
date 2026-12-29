@@ -1,2 +1,2 @@
-export type { SyntaxHighlightedCodeProps } from "@tengen-agent/theme-ui/shared";
-export { SyntaxHighlightedCode } from "@tengen-agent/theme-ui/shared";
+export type { SyntaxHighlightedCodeProps } from "@pi-square-lab/theme-ui/shared";
+export { SyntaxHighlightedCode } from "@pi-square-lab/theme-ui/shared";

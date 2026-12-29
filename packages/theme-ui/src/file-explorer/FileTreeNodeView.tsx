@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useEffect, useRef, useState, type JSX } from "react";
 import { FILE_TREE_NODE_DROP_CLASS, isDragLeavingElement } from "./drag-target";
 import { getFileIcon } from "./fileIcons";
@@ -10,7 +10,7 @@ import type {
 	FileExplorerSelectOptions,
 } from "./types";
 
-const DRAG_MIME = "application/tengen-path";
+const DRAG_MIME = "application/pi-square-path";
 const DECORATION_COLORS = {
 	foreground: "text-foreground",
 	muted: "text-muted-foreground",

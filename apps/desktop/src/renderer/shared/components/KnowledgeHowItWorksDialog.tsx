@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { KnowledgeHowItWorksDialogView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeHowItWorksDialogView } from "@pi-square-lab/theme-ui/knowledge";
 
 interface KnowledgeHowItWorksDialogProps {
 	open: boolean;

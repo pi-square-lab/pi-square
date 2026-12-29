@@ -109,7 +109,7 @@ export function useProjectActions() {
 			const activeLoad = sessionLoadPromises.get(cwd);
 			if (activeLoad) return activeLoad;
 			setSessionLoadingCwds((prev) => new Set(prev).add(cwd));
-			const readSessions = () => window.tengen.session.listSessions(cwd);
+			const readSessions = () => window.piSquare.session.listSessions(cwd);
 			const read = afterPaint ? waitForCommittedPaint().then(readSessions) : readSessions();
 			const loadPromise = read
 				.then((sessions: SessionInfo[]) =>
@@ -157,7 +157,7 @@ export function useProjectActions() {
 	useEffect(() => {
 		if (!imSubscribed) {
 			imSubscribed = true;
-			window.tengen.im.onSessionChanged(() => {
+			window.piSquare.im.onSessionChanged(() => {
 				// Claw 会话写在独立的 IM cwd 下（ADR-0005），fs watcher 监听的也是它；
 				// 桌面「对话」cwd 不会被 sidecar 写，但保留刷新以兼容历史路径。
 				const imCwd = store.get(defaultImConversationCwdAtom);
@@ -168,7 +168,7 @@ export function useProjectActions() {
 		}
 		if (!sessionListSubscribed) {
 			sessionListSubscribed = true;
-			window.tengen.session.onSessionsChanged(({ cwd, sessionPath, session }) => {
+			window.piSquare.session.onSessionsChanged(({ cwd, sessionPath, session }) => {
 				if (session && isUsableFirstMessage(session.firstMessage)) {
 					setSessionsMap((prev) => {
 						const sessions = prev.get(cwd) ?? [];
@@ -207,13 +207,13 @@ export function useProjectActions() {
 	const refreshProjects = useCallback(async () => {
 		try {
 			// Read project list from app-specific config file (not shared with CLI)
-			const config = await window.tengen.config.get();
+			const config = await window.piSquare.config.get();
 			const entries = config.projects.map((entry) => ({ cwd: entry.path, name: entry.name, sessionCount: 0 }));
 
 			// Read meta.json for each project in parallel to determine type
 			const metaResults = await Promise.all(
 				entries.map(async (entry) => {
-					const meta = await window.tengen.project.readMeta(entry.cwd);
+					const meta = await window.piSquare.project.readMeta(entry.cwd);
 					const rawType = meta?.type as string | undefined;
 					const type: ProjectType = rawType === "batch" ? rawType : "normal";
 					return { ...entry, type };
@@ -259,7 +259,7 @@ export function useProjectActions() {
 	useEffect(() => {
 		if (projectsChangedSubscribed) return;
 		projectsChangedSubscribed = true;
-		window.tengen.config.onProjectsChanged(() => {
+		window.piSquare.config.onProjectsChanged(() => {
 			void refreshProjectsRef.current();
 		});
 		// 同上：刻意不退订，订阅与 renderer 同寿命。
@@ -269,7 +269,7 @@ export function useProjectActions() {
 	const createProject = useCallback(
 		async (name: string): Promise<string> => {
 			const spaceId = store.get(spacesAtom).selected;
-			const entry = await window.tengen.project.create({ name });
+			const entry = await window.piSquare.project.create({ name });
 			store.set(spacesAtom, (state) => assignSpace(state, { kind: "project", key: entry.path }, spaceId));
 			await refreshProjects();
 			setExpandedProjects((prev) => new Set([...prev, entry.path]));
@@ -289,9 +289,9 @@ export function useProjectActions() {
 			path: string,
 			{ spaceId = store.get(spacesAtom).selected, name }: { spaceId?: string; name?: string } = {},
 		): Promise<string> => {
-			const config = await window.tengen.config.get();
+			const config = await window.piSquare.config.get();
 			// name 缺省时主进程回退到目录名；已登记过的路径不改名，沿用原来的名字。
-			const entry = await window.tengen.project.open({ path, name });
+			const entry = await window.piSquare.project.open({ path, name });
 			const resolvedPath = entry.path;
 			const existing = [...config.projects, ...config.archivedProjects].some(
 				(project) => project.path === resolvedPath,
@@ -311,7 +311,7 @@ export function useProjectActions() {
 	/** Open an existing directory and register it */
 	const openProject = useCallback(async () => {
 		const spaceId = store.get(spacesAtom).selected;
-		const cwd = await window.tengen.dialog.selectFolder();
+		const cwd = await window.piSquare.dialog.selectFolder();
 		if (!cwd) return null;
 		return openProjectPath(cwd, { spaceId });
 	}, [openProjectPath, store]);
@@ -351,7 +351,7 @@ export function useProjectActions() {
 		async (cwd: string) => {
 			// 默认「对话」项目不允许从列表中移除。
 			if (cwd === store.get(defaultConversationCwdAtom)) return;
-			await window.tengen.project.remove(cwd);
+			await window.piSquare.project.remove(cwd);
 			pruneManualSessionOrder({ scopeKeys: [`project:${cwd}`] });
 			await refreshProjects();
 		},
@@ -409,7 +409,7 @@ export function useProjectActions() {
 			});
 
 			try {
-				await window.tengen.project?.reorder?.(requested);
+				await window.piSquare.project?.reorder?.(requested);
 			} catch {
 				// 落盘失败时从主进程重读校正，不让界面停在脏顺序。
 				await refreshProjects();
@@ -421,7 +421,7 @@ export function useProjectActions() {
 	const archiveProject = useCallback(
 		async (cwd: string) => {
 			if (cwd === store.get(defaultConversationCwdAtom)) return;
-			await window.tengen.project.archive(cwd);
+			await window.piSquare.project.archive(cwd);
 			await refreshProjects();
 		},
 		[refreshProjects, store],
@@ -429,19 +429,19 @@ export function useProjectActions() {
 
 	const unarchiveProject = useCallback(
 		async (cwd: string) => {
-			await window.tengen.project.unarchive(cwd);
+			await window.piSquare.project.unarchive(cwd);
 			await refreshProjects();
 		},
 		[refreshProjects],
 	);
 
 	const deleteArchivedProject = useCallback(async (cwd: string) => {
-		await window.tengen.project.remove(cwd);
+		await window.piSquare.project.remove(cwd);
 	}, []);
 
 	const deleteSession = useCallback(
 		async (_cwd: string, sessionPath: string) => {
-			await window.tengen.session.delete(sessionPath);
+			await window.piSquare.session.delete(sessionPath);
 			removePinnedSessions([sessionPath]);
 			pruneManualSessionOrder({ sessionPaths: [sessionPath] });
 			// 自动化的执行记录与绑定关系由主进程在删除会话时一并处理；这里只驱动
@@ -527,7 +527,7 @@ export function useProjectActions() {
 
 	const renameSession = useCallback(
 		async (cwd: string, sessionPath: string, name: string) => {
-			await window.tengen.session.rename(sessionPath, name);
+			await window.piSquare.session.rename(sessionPath, name);
 			applyLocalRename(cwd, sessionPath, name);
 		},
 		[applyLocalRename],

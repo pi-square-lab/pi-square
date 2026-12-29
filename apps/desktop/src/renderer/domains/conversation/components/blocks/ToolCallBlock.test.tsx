@@ -23,7 +23,7 @@ function renderInWorkspace(
 	block: ToolCallBlock,
 	options: { cwd?: string; aliased?: boolean; exportMode?: boolean } = {},
 ) {
-	const cwd = options.cwd ?? "E:\\Projects\\TypeScript\\tengen";
+	const cwd = options.cwd ?? "E:\\Projects\\TypeScript\\pi-square";
 	const feed = createConversationFeed({
 		key: "session-1",
 		items: atom([]),
@@ -206,7 +206,7 @@ describe("ToolCallBlockView file path display and absolute path tooltip", () => 
 		await user.hover(fileName);
 		const tooltip = await screen.findByRole("tooltip");
 		expect(tooltip.textContent).toBe(
-			"E:/Projects/TypeScript/tengen/packages/ai/src/providers/openai-responses/events.ts",
+			"E:/Projects/TypeScript/pi-square/packages/ai/src/providers/openai-responses/events.ts",
 		);
 
 		await user.click(fileName);
@@ -232,7 +232,7 @@ describe("ToolCallBlockView file path display and absolute path tooltip", () => 
 		await user.hover(secondaryFile);
 		const tooltip = await screen.findByRole("tooltip");
 		expect(tooltip.textContent).toBe(
-			"E:/Projects/TypeScript/tengen/packages/ai/src/providers/openai-responses/adapter.ts",
+			"E:/Projects/TypeScript/pi-square/packages/ai/src/providers/openai-responses/adapter.ts",
 		);
 	});
 
@@ -251,7 +251,7 @@ describe("ToolCallBlockView file path display and absolute path tooltip", () => 
 
 		const fileName = screen.getByText("events.ts");
 		expect(fileName.getAttribute("title")).toBe(
-			"E:/Projects/TypeScript/tengen/packages/ai/src/providers/openai-responses/events.ts",
+			"E:/Projects/TypeScript/pi-square/packages/ai/src/providers/openai-responses/events.ts",
 		);
 	});
 
@@ -273,7 +273,7 @@ describe("ToolCallBlockView file path display and absolute path tooltip", () => 
 		expect(added.className).toContain("text-emerald-400");
 		expect(removed.className).toContain("text-destructive");
 
-		const cwd = "E:\\Projects\\TypeScript\\tengen";
+		const cwd = "E:\\Projects\\TypeScript\\pi-square";
 		const feed = createConversationFeed({
 			key: "session-1",
 			items: atom([]),

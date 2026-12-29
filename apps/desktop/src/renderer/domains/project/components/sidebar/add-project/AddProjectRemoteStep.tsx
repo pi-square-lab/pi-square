@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui/button";
-import { SplashFooter, SplashTitleHeader } from "@tengen-agent/theme-ui/overlays/SplashParts";
+import { Button } from "@pi-square-lab/ui/button";
+import { SplashFooter, SplashTitleHeader } from "@pi-square-lab/theme-ui/overlays/SplashParts";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AddProjectNameStep } from "./AddProjectNameStep";

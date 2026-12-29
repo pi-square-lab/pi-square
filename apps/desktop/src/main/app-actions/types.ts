@@ -1,7 +1,7 @@
-import type { ActionRpcErrorBody, JsonValue } from "@tengen/action-rpc";
-import type { PluginAppActionUsage } from "@tengen-agent/plugin-sdk";
+import type { ActionRpcErrorBody, JsonValue } from "@pi-square/action-rpc";
+import type { PluginAppActionUsage } from "@pi-square-lab/plugin-sdk";
 
-export type { JsonValue } from "@tengen/action-rpc";
+export type { JsonValue } from "@pi-square/action-rpc";
 
 export type ActionAvailability = "headless" | "gui-main" | "gui-renderer";
 

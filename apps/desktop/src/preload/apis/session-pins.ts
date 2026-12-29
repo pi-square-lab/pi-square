@@ -3,11 +3,11 @@ import { SESSION_PINS_CHANGED_CHANNEL, type SessionPinsSnapshot } from "../../sh
 import type { DesktopApi } from "../api.js";
 
 const CHANNELS = {
-	LIST: "tengen:session-pins:list",
-	SET: "tengen:session-pins:set",
-	REORDER: "tengen:session-pins:reorder",
-	FORGET: "tengen:session-pins:forget",
-	IMPORT: "tengen:session-pins:import",
+	LIST: "pi-square:session-pins:list",
+	SET: "pi-square:session-pins:set",
+	REORDER: "pi-square:session-pins:reorder",
+	FORGET: "pi-square:session-pins:forget",
+	IMPORT: "pi-square:session-pins:import",
 } as const;
 
 export function createSessionPinsApi(ipc: IpcRenderer): Pick<DesktopApi, "sessionPins"> {

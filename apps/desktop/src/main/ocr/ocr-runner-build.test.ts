@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 it("builds the OCR runner offline with a PDF worker, but no downloadable engine files", async () => {
-	const root = await mkdtemp(join(tmpdir(), "tengen-ocr-build-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-ocr-build-"));
 	const desktop = fileURLToPath(new URL("../../../", import.meta.url));
 	const vp = fileURLToPath(import.meta.resolve("vite-plus/bin"));
 	try {

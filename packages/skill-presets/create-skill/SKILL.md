@@ -1,11 +1,11 @@
 ---
 name: create-skill
-description: Create or update Tengen-compatible Agent Skills. Use when the user asks to create a skill, add a SKILL.md workflow, register a skill in skills-manifest.json, package a skill in a Tengen plugin, or add a built-in Tengen skill preset.
+description: Create or update pi-square-compatible Agent Skills. Use when the user asks to create a skill, add a SKILL.md workflow, register a skill in skills-manifest.json, package a skill in a pi-square plugin, or add a built-in pi-square skill preset.
 ---
 
-# Create a Tengen Skill
+# Create a pi-square Skill
 
-Create focused Agent Skills that Tengen can execute and display. Treat the Skill files and their registration metadata as one change.
+Create focused Agent Skills that pi-square can execute and display. Treat the Skill files and their registration metadata as one change.
 
 ## Choose the target
 
@@ -13,16 +13,16 @@ Infer the target from the request. If it is ambiguous, ask the user to choose be
 
 | Target | Skill directory | Required registration |
 | --- | --- | --- |
-| Global Tengen product skill | `~/.tengen/skills/<skill-name>/` | Update `~/.tengen/skills-manifest.json`. |
-| Project skill | `<project-root>/.tengen/skills/<skill-name>/` | No global manifest entry; project discovery is directory-based. |
+| Global pi-square product skill | `~/.pi-square/skills/<skill-name>/` | Update `~/.pi-square/skills-manifest.json`. |
+| Project skill | `<project-root>/.pi-square/skills/<skill-name>/` | No global manifest entry; project discovery is directory-based. |
 | Plugin skill | `<plugin-root>/agent/skills/<skill-name>/` | Update `plugin.json` under `agent.skillPaths`. |
-| Built-in Desktop skill | `<tengen-mono>/packages/skill-presets/<skill-name>/` | Update `<tengen-mono>/packages/skill-presets/skills-manifest.json`. |
+| Built-in Desktop skill | `<pi-square-mono>/packages/skill-presets/<skill-name>/` | Update `<pi-square-mono>/packages/skill-presets/skills-manifest.json`. |
 
-Do not place a global product Skill only in `~/.tengen/agent/skills`; that directory is Agent-compatible but does not provide the Tengen product registration metadata required by the Skills UI.
+Do not place a global product Skill only in `~/.pi-square/agent/skills`; that directory is Agent-compatible but does not provide the pi-square product registration metadata required by the Skills UI.
 
 ## Understand the directory protection
 
-Skill roots — `~/.tengen/skills`, `~/.tengen/agent/skills`, `<project-root>/.tengen/skills`, and the `.agents/skills` equivalents — are read-only so that generated artifacts never land in them. Creating a new `<root>/<skill-name>/` directory is exempt: once this session authors that directory, every file inside it stays writable for the rest of the session.
+Skill roots — `~/.pi-square/skills`, `~/.pi-square/agent/skills`, `<project-root>/.pi-square/skills`, and the `.agents/skills` equivalents — are read-only so that generated artifacts never land in them. Creating a new `<root>/<skill-name>/` directory is exempt: once this session authors that directory, every file inside it stays writable for the rest of the session.
 
 An already-installed Skill stays read-only. `write` and `edit` reject its files, and a shell command that touches them returns a warning to move the output out. To change one, edit the source it was installed from — the plugin, the repository preset, or the project directory — or ask the user to uninstall it first. Never work around the rejection with shell redirection.
 
@@ -48,9 +48,9 @@ description: Describe what the Skill does and the user requests that should trig
 Concise workflow instructions.
 ```
 
-## Register a global Tengen Skill
+## Register a global pi-square Skill
 
-Read the full `~/.tengen/skills-manifest.json` before editing it. The file is a root-level JSON object keyed by Skill name. Preserve every existing entry and add or update only the target Skill.
+Read the full `~/.pi-square/skills-manifest.json` before editing it. The file is a root-level JSON object keyed by Skill name. Preserve every existing entry and add or update only the target Skill.
 
 Use an entry shaped like this:
 

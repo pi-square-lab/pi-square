@@ -1,13 +1,13 @@
-import type { PluginHeaderActionSurface } from "@tengen-agent/plugin-sdk";
+import type { PluginHeaderActionSurface } from "@pi-square-lab/plugin-sdk";
 import { atom } from "jotai";
 import type { HeaderLayout } from "./layout";
 
 /**
- * 本机存储键约定：`tengen-header-action-layout` 属于会话页（沿用旧键，用户已有布局不丢），
+ * 本机存储键约定：`pi-square-header-action-layout` 属于会话页（沿用旧键，用户已有布局不丢），
  * 其余页面加后缀。布局按页面隔离——在会话里排好的顺序不该决定新会话页长什么样。
  */
 export function headerActionLayoutStorageKey(surface: PluginHeaderActionSurface): string {
-	return surface === "conversation" ? "tengen-header-action-layout" : `tengen-header-action-layout:${surface}`;
+	return surface === "conversation" ? "pi-square-header-action-layout" : `pi-square-header-action-layout:${surface}`;
 }
 
 export function parseHeaderLayout(raw: string | null): HeaderLayout | null {

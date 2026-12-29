@@ -1,5 +1,5 @@
-import { ModelPicker, useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui";
+import { ModelPicker, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui";
 import { useState } from "react";
 
 export interface PromptOptimizationControlProps {
@@ -42,7 +42,7 @@ export function PromptOptimizationControl({
 				</Button>
 			</PopoverTrigger>
 			<PopoverContent
-				data-tengen-plugin-root="content-creation"
+				data-pi-square-plugin-root="content-creation"
 				align="end"
 				side="bottom"
 				className="w-72"

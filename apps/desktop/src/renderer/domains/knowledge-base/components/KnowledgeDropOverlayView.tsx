@@ -1,2 +1,2 @@
-export type { KnowledgeDropOverlayViewProps } from "@tengen-agent/theme-ui/overlays";
-export { KnowledgeDropOverlayView } from "@tengen-agent/theme-ui/overlays/KnowledgeDropOverlayView";
+export type { KnowledgeDropOverlayViewProps } from "@pi-square-lab/theme-ui/overlays";
+export { KnowledgeDropOverlayView } from "@pi-square-lab/theme-ui/overlays/KnowledgeDropOverlayView";

@@ -2,7 +2,7 @@ import type {
 	ShortcutBindingResetResult,
 	ShortcutBindingsResult,
 	ShortcutSettings,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { BrowserWindow } from "electron";
 import {
 	findShortcutBindingConflict,

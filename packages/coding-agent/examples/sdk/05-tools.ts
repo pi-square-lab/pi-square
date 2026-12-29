@@ -1,40 +1,25 @@
-/**
- * Tools Configuration
- *
- * Use built-in tool sets or individual tools.
- *
- * The stable SDK accepts built-in tool names and resolves every tool against
- * the Session cwd inside the product composition.
- */
+import { type CreateCodingAgentSessionOptions, createCodingAgentHost } from "@pi-square/coding-agent/sdk";
 
-import { createCodingAgentSession } from "@tengen/coding-agent/sdk";
-
-// Read-only mode (no edit/write)
-await createCodingAgentSession({
-	activeTools: ["read", "grep", "glob", "find", "ls", "dir_tree"],
-	storage: { kind: "memory" },
-});
-console.log("Read-only session created");
-
-// Custom built-in tool selection
-await createCodingAgentSession({
-	activeTools: ["read", "bash", "grep"],
-	storage: { kind: "memory" },
-});
-console.log("Custom tools session created");
-
-// Tool implementations resolve paths against this cwd.
-const customCwd = "/path/to/project";
-await createCodingAgentSession({
-	cwd: customCwd,
-	storage: { kind: "memory" },
-});
-console.log("Custom cwd session created");
-
-// Or pick specific built-ins for the custom cwd.
-await createCodingAgentSession({
-	cwd: customCwd,
-	activeTools: ["read", "bash", "grep"],
-	storage: { kind: "memory" },
-});
-console.log("Specific tools with custom cwd session created");
+/** 只观察宿主已授权的工具，不把参数和执行结果转发到日志。 */
+export async function observeTools(
+	options: CreateCodingAgentSessionOptions,
+	text: string,
+	messageId: string,
+	report: (callId: string, name: string, phase: "started" | "completed" | "failed") => void,
+) {
+	const host = createCodingAgentHost();
+	try {
+		const { session } = await host.createSession(options);
+		session.subscribe((event) => {
+			if (event.type === "tool_execution_start") {
+				report(event.toolCallId, event.toolName, "started");
+			} else if (event.type === "tool_execution_end") {
+				report(event.toolCallId, event.toolName, event.isError ? "failed" : "completed");
+			}
+		});
+		await session.prompt(text, { messageId });
+	} finally {
+		// Host 拥有它创建的会话；创建或提交失败也要等待清理。
+		await host.close();
+	}
+}

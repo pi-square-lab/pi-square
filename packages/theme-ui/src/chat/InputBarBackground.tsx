@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react";
 
 export interface InputBarBackgroundProps extends Omit<ComponentPropsWithoutRef<"div">, "children"> {

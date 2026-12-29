@@ -1,4 +1,4 @@
-import { SessionDropZoneView } from "@tengen-agent/theme-ui/chat";
+import { SessionDropZoneView } from "@pi-square-lab/theme-ui/chat";
 import { useSessionDropZoneModel } from "../hooks/useSessionDropZoneModel";
 
 interface SessionDropZoneProps {

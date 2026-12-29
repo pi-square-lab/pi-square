@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { ABILITY_TYPE_ICON, ABILITY_TYPE_LABEL_KEY } from "../lib/ability-presentation";
 import type { AbilityItem } from "../types";

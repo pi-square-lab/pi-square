@@ -1,5 +1,5 @@
 {
-	"appName": "Tengen",
+	"appName": "pi-square",
 	"actions": {
 		"cancel": "取消",
 		"confirm": "确认",
@@ -386,8 +386,8 @@
 			"experimentalSectionTitle": "实验功能",
 			"experimentalSectionDescription": "以下开关与设置 → Agent 配置中的实验项一致，可在确认前调整。",
 			"experimentalFields": {
-				"tengenCli": "命令行工具 Tengen CLI",
-				"tengenCliDesc": "允许在终端通过 Tengen CLI 调用本机能力",
+				"piSquareCli": "命令行工具 pi-square CLI",
+				"piSquareCliDesc": "允许在终端通过 pi-square CLI 调用本机能力",
 				"promptPrediction": "输入预测",
 				"promptPredictionDesc": "输入时预估可能的后续内容，可能消耗少量额度",
 				"agentSkills": "Agent 技能扩展",
@@ -547,7 +547,7 @@
 				},
 				"summaries": {
 					"reload": "重新加载插件，让它读入最新的文件。",
-					"uninstall": "插件会从 Tengen 移除，它提供的界面和能力随之消失。",
+					"uninstall": "插件会从 pi-square 移除，它提供的界面和能力随之消失。",
 					"devWatch": "插件改从工程目录加载，源码改动后自动生效；关闭热更新后恢复从安装目录加载。",
 					"devWatchStop": "停止监听工程目录，插件恢复从安装目录加载。"
 				},
@@ -688,12 +688,12 @@
 		"storage": {
 			"ops": {
 				"clean": {
-					"title": "清理 Tengen 存储",
-					"summary": "只清理你勾选的内容。大小、路径和恢复方式由 Tengen 应用核对。",
+					"title": "清理 pi-square 存储",
+					"summary": "只清理你勾选的内容。大小、路径和恢复方式由 pi-square 应用核对。",
 					"confirm": "清理所选",
 					"badge": "存储",
 					"selected": "已选 {{count}} 项：直接删除 {{deleted}}，移到废纸篓 {{trashed}}。",
-					"outdated": "扫描结果已过期，无法核对这些内容。请拒绝，并让 Tengen 重新扫描。"
+					"outdated": "扫描结果已过期，无法核对这些内容。请拒绝，并让 pi-square 重新扫描。"
 				}
 			},
 			"kinds": {
@@ -1048,7 +1048,7 @@
 			"title": "授予权限",
 			"subtitle": "授权后可使用截图、自动化与系统通知等能力；均可稍后在设置中完成",
 			"systemSection": "系统权限",
-			"computerUseTitle": "Tengen Computer Use",
+			"computerUseTitle": "pi-square Computer Use",
 			"computerUseDesc": "独立辅助程序负责前台窗口捕获，需单独完成辅助功能与屏幕录制授权",
 			"optionalHint": "权限均为可选，可随时在「设置 › 权限」中调整"
 		},
@@ -1065,7 +1065,7 @@
 			"signedInFallback": "用户"
 		},
 		"welcome": {
-			"title": "欢迎使用 Tengen",
+			"title": "欢迎使用 pi-square",
 			"subtitle": "你的桌面 AI 编程助手已就绪，从一次对话开始吧",
 			"highlights": {
 				"chat": {
@@ -1078,7 +1078,7 @@
 				},
 				"automation": {
 					"title": "自动化",
-					"desc": "定时任务与批量作业，把重复工作交给 Tengen"
+					"desc": "定时任务与批量作业，把重复工作交给 pi-square"
 				}
 			}
 		}
@@ -1137,15 +1137,15 @@
 		"downloadingTitle": "正在下载 {{version}}",
 		"downloading": "已下载 {{progress}}%，可关闭窗口，下载会在后台继续",
 		"readyTitle": "{{version}} 已准备好",
-		"readyMessage": "新版本 {{latestVersion}} 已下载完成（当前 {{currentVersion}}）。重启 Tengen 以应用更新。",
+		"readyMessage": "新版本 {{latestVersion}} 已下载完成（当前 {{currentVersion}}）。重启 pi-square 以应用更新。",
 		"installingTitle": "正在安装更新",
 		"errorTitle": "检查更新失败",
 		"errorFallback": "暂时无法连接更新服务器，请稍后再试。",
-		"currentTitle": "Tengen {{version}} 版本介绍",
+		"currentTitle": "pi-square {{version}} 版本介绍",
 		"currentSubtitle": "这一版带来了什么",
 		"currentEmpty": "暂无这个版本的介绍。",
 		"earlierTitle": "更早的版本",
-		"versionHeading": "Tengen {{version}}",
+		"versionHeading": "pi-square {{version}}",
 		"viewAll": "查看全部更新记录",
 		"openReleases": "前往 GitHub 下载",
 		"updateNow": "立即更新"
@@ -1153,11 +1153,11 @@
 	"magpieHandover": {
 		"eyebrow": "接入方式已更新",
 		"title": "Magpie 的模型改在 Magpie 里接入",
-		"description": "之前在 Tengen 设置里启用的 Magpie 已移除。今后由 Magpie 统一管理：在 Magpie 里打开 Tengen，模型自动出现在这里；关掉即移除。",
-		"stepInstall": "在 Magpie 的插件页搜索并安装 Tengen 官方插件",
-		"stepConnect": "到 Magpie 的 Agents 页打开 Tengen",
-		"stepUse": "回到 Tengen，在模型选择器里选择 Magpie 的模型，无需重启",
-		"pluginPublisher": "发布者 tengen-agent",
+		"description": "之前在 pi-square 设置里启用的 Magpie 已移除。今后由 Magpie 统一管理：在 Magpie 里打开 pi-square，模型自动出现在这里；关掉即移除。",
+		"stepInstall": "在 Magpie 的插件页搜索并安装 pi-square 官方插件",
+		"stepConnect": "到 Magpie 的 Agents 页打开 pi-square",
+		"stepUse": "回到 pi-square，在模型选择器里选择 Magpie 的模型，无需重启",
+		"pluginPublisher": "发布者 pi-square-agent",
 		"copy": "复制插件名",
 		"copied": "已复制",
 		"defaultModelCleared": "你的默认模型原本是 Magpie 的模型，接入后需要重新选一次。",
@@ -1166,18 +1166,18 @@
 		"guide": "查看插件说明",
 		"close": "关闭",
 		"guideEyebrow": "Magpie 接入指南",
-		"guideTitle": "在 Magpie 里接入 Tengen",
-		"guideDescription": "Magpie 的模型由 Magpie 统一管理：在 Magpie 里打开 Tengen，模型自动出现在这里；关掉即移除。Tengen 这里只展示接入状态。"
+		"guideTitle": "在 Magpie 里接入 pi-square",
+		"guideDescription": "Magpie 的模型由 Magpie 统一管理：在 Magpie 里打开 pi-square，模型自动出现在这里；关掉即移除。pi-square 这里只展示接入状态。"
 	},
 	"diagnosticsExport": {
 		"eyebrow": "反馈问题",
 		"title": "导出诊断包",
 		"description": "遇到问题时，把诊断包发给开发者，能更快找到原因。",
-		"noCollection": "Tengen 不会收集你的任何数据，也不会自动上传诊断包。只有你自己把它发出去，别人才看得到。",
+		"noCollection": "pi-square 不会收集你的任何数据，也不会自动上传诊断包。只有你自己把它发出去，别人才看得到。",
 		"contentsTitle": "诊断包里有什么",
 		"contentsLogs": "最近的应用日志文件",
 		"contentsRecentLogs": "本次运行期间内存里的最近日志",
-		"contentsSystem": "系统信息：Tengen 版本、操作系统、处理器架构和界面语言",
+		"contentsSystem": "系统信息：pi-square 版本、操作系统、处理器架构和界面语言",
 		"privacyNote": "注意：诊断包里可能有项目路径、文件名和报错内容，请酌情发送。",
 		"stepsTitle": "怎么反馈",
 		"stepExport": "点下面的按钮，选好位置保存诊断包",
@@ -1195,7 +1195,7 @@
 		"saveDialogTitle": "保存诊断包"
 	},
 	"aboutDialog": {
-		"title": "关于 Tengen",
+		"title": "关于 pi-square",
 		"tagline": "面向真实工作的开源桌面 AI Agent — 本地优先、可扩展，由你掌控。",
 		"close": "关闭",
 		"copyVersion": "复制版本号",

@@ -54,7 +54,7 @@ describe("theme startup", () => {
 		};
 		federation.createInstance.mockReturnValue({ registerRemotes: vi.fn(), loadRemote: federation.loadRemote });
 		federation.loadRemote.mockResolvedValue({ default: { meta: { id: "test-theme", name: "Test", version: "1" } } });
-		vi.stubGlobal("tengen", { themes: { list: vi.fn().mockResolvedValue([themePackage]) } });
+		vi.stubGlobal("piSquare", { themes: { list: vi.fn().mockResolvedValue([themePackage]) } });
 		render(
 			<ThemeRuntimeProvider>
 				<ThemeControls />
@@ -70,12 +70,12 @@ describe("theme startup", () => {
 		expect(federation.loadRemote).toHaveBeenCalledWith("test_theme/theme", { from: "runtime" });
 		await act(async () => fireEvent.click(screen.getByRole("button", { name: "Use default" })));
 		await screen.findByText("default:ready");
-		expect(localStorage.getItem("tengen-ui-theme")).toBe("default");
+		expect(localStorage.getItem("pi-square-ui-theme")).toBe("default");
 	}, 30_000);
 
 	it("recovers a missing saved theme without importing a remote runtime", async () => {
-		localStorage.setItem("tengen-ui-theme", "missing");
-		vi.stubGlobal("tengen", { themes: { list: vi.fn().mockResolvedValue([]) } });
+		localStorage.setItem("pi-square-ui-theme", "missing");
+		vi.stubGlobal("piSquare", { themes: { list: vi.fn().mockResolvedValue([]) } });
 		render(
 			<ThemeRuntimeProvider>
 				<ThemeControls />
@@ -83,6 +83,6 @@ describe("theme startup", () => {
 		);
 		await waitFor(() => expect(screen.getByText("default:error")).toBeTruthy());
 		expect(federation.createInstance).not.toHaveBeenCalled();
-		expect(localStorage.getItem("tengen-ui-theme")).toBe("default");
+		expect(localStorage.getItem("pi-square-ui-theme")).toBe("default");
 	});
 });

@@ -1,8 +1,8 @@
 import * as fs from "node:fs/promises";
 import { join } from "node:path";
-import { CapabilityAccessController, CapabilityHub } from "@tengen/capability-runtime";
-import { type SshMutationTarget, SshRemoteCommandError } from "@tengen/ssh-transport";
-import { CAPABILITY_ERROR_CODES } from "@tengen-agent/capability-sdk";
+import { CapabilityAccessController, CapabilityHub } from "@pi-square/capability-runtime";
+import { type SshMutationTarget, SshRemoteCommandError } from "@pi-square/ssh-transport";
+import { CAPABILITY_ERROR_CODES } from "@pi-square-lab/capability-sdk";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { ArtifactStore } from "../artifacts/artifact-store.js";
 import { getBrowserAutomationService } from "../browser-automation/index.js";

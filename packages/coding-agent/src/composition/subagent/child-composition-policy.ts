@@ -1,5 +1,5 @@
-import { RetryableCleanup, RuntimeHost } from "@tengen/runtime-core";
-import type { McpRuntimeToolView } from "@tengen/runtime-mcp";
+import { RetryableCleanup, RuntimeHost } from "@pi-square/runtime-core";
+import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import type { CodingAgentPromptResourceSource } from "../../runtime-contracts/index.js";
 import type {
 	CodingAgentRuntimeComposition,

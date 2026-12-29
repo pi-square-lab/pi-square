@@ -1,6 +1,6 @@
 import { type JSX, type ReactNode, createElement, memo, useCallback, useLayoutEffect, useRef } from "react";
 import { type PrimitiveAtom, useSetAtom } from "jotai";
-import type { HeaderActionBarItem } from "@tengen-agent/theme-ui/chat";
+import type { HeaderActionBarItem } from "@pi-square-lab/theme-ui/chat";
 import { HeaderSlot } from "../components/WorkspaceViewHeaderSlot";
 import { type NormalizedPluginAction, normalizePluginAction, pluginActionSignature } from "./normalize";
 

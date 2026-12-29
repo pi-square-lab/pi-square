@@ -1,94 +1,29 @@
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { getTengenHomePath, readPendingHomeMigration, TENGEN_HOME_ENV } from "@tengen/action-rpc";
 import { app, protocol } from "electron";
 import { configureChromiumHttp3 } from "./bootstrap/chromium-http3.js";
-import { resolveCliUserDataDirName } from "./bootstrap/cli-detection.js";
-import {
-	migrateLegacyUserDataIfNeeded,
-	shouldRedirectPackagedUserData,
-} from "./bootstrap/legacy-userdata-migration.js";
 import { registerDesktopPrivilegedSchemes } from "./bootstrap/privileged-schemes.js";
-import { configureWindowsCoexist, isWindowsCoexistBuild } from "./bootstrap/windows-coexist.js";
+import { configureWindowsCoexist } from "./bootstrap/windows-coexist.js";
 import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 
-function applyEarlyPreReadySwitches(options: {
-	readonly isCliMode: boolean;
-	readonly cliUserDataDir: string | null;
-	readonly tengenHome: string;
-}): void {
+/** 所有 pre-ready 操作在第一次 await 之前完成，业务模块不得先于身份与数据根校验。 */
+async function bootstrapDesktopMain(): Promise<void> {
+	const { home, isCliMode } = configureWindowsCoexist(app, process.env, process.argv);
+	registerDesktopPrivilegedSchemes(protocol);
 	configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions.chrome ?? "");
-
-	if (options.isCliMode && options.cliUserDataDir) {
-		app.setPath("userData", join(tmpdir(), options.cliUserDataDir));
+	if (isCliMode) {
 		app.commandLine.appendSwitch("disable-gpu");
 		app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
 		app.commandLine.appendSwitch("disk-cache-size", "0");
 		if (process.platform === "linux") {
+			// 嵌套的无头 CLI 不渲染外部页面，避免 Chromium 沙盒在子进程中等待握手。
 			app.commandLine.appendSwitch("no-sandbox");
 			app.commandLine.appendSwitch("disable-dev-shm-usage");
 		}
 		process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true";
 	} else {
 		app.commandLine.appendSwitch("js-flags", "--max-old-space-size=4096");
-		if (
-			shouldRedirectPackagedUserData({
-				isCliMode: false,
-				isPackaged: app.isPackaged,
-				argv: process.argv,
-				env: process.env,
-			})
-		) {
-			const legacyUserDataDir = app.getPath("userData");
-			const targetUserDataDir = join(options.tengenHome, "electron-user-data");
-			try {
-				migrateLegacyUserDataIfNeeded({
-					legacyUserDataDir,
-					targetUserDataDir,
-				});
-			} catch (error) {
-				// 自动迁移失败不阻塞启动，保留原路径与错误日志供诊断。
-				console.error("[bootstrap] failed to migrate legacy userData:", error);
-			}
-			app.setPath("userData", targetUserDataDir);
-		}
 	}
-
-	configureChromiumHttp3(app.commandLine, options.tengenHome, options.isCliMode);
-}
-
-/**
- * 两阶段主进程启动入口（零业务 store 静态导入）：
- * 1. 先同步解析最终 `TENGEN_HOME`（env > home-pointer.json > ~/.tengen）并注入 `process.env.TENGEN_HOME`；
- * 2. 同步检测挂起的冷迁移任务，若有则先同步切换临时 `userData` 再异步执行冷迁移并重启；
- * 3. 在首个 `await` 之前同步完成全部 Electron pre-ready 注册（`protocol.registerSchemesAsPrivileged`、
- *    `app.setPath("userData", ...)` 与 Chromium 命令行开关），避免异步 `import("./main.js")` 期间
- *    Electron 进入 ready 导致 `registerSchemesAsPrivileged` 抛错崩溃或开关失效；
- * 4. 最后动态导入 `./main.js`，确保 40+ 个模块顶层的 `getTengenHomePath()` 与 `app.requestSingleInstanceLock()`
- *    全部基于最终目录生效。
- */
-function bootstrapDesktopMain(): Promise<void> {
-	const coexist = isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
-	if (coexist) configureWindowsCoexist(app, process.env, process.argv);
-	const cliUserDataDir = resolveCliUserDataDirName(process.argv, process.pid);
-	const isCliMode = cliUserDataDir !== null;
-	const tengenHome = getTengenHomePath();
-	process.env[TENGEN_HOME_ENV] = tengenHome;
-
-	if (!isCliMode && !coexist) {
-		const pendingMigration = readPendingHomeMigration();
-		if (pendingMigration) {
-			app.setPath("userData", join(tmpdir(), `tengen-cold-migration-${process.pid}`));
-			return import("./bootstrap/cold-migration-runner.js").then(({ runPendingColdMigration }) =>
-				runPendingColdMigration(pendingMigration),
-			);
-		}
-	}
-
-	registerDesktopPrivilegedSchemes(protocol);
-	applyEarlyPreReadySwitches({ isCliMode, cliUserDataDir, tengenHome });
-
-	return import("./main.js").then(() => undefined);
+	configureChromiumHttp3(app.commandLine, home, isCliMode);
+	await import("./main.js");
 }
 
 void bootstrapDesktopMain().catch((error: unknown) => {

@@ -9,9 +9,9 @@ import type {
 	McpToolResultOffloadDetails,
 	RuntimeMcpClientFactory,
 	RuntimeMcpClientFactoryOptions,
-} from "@tengen/runtime-mcp";
-import { createMcpToolResultPolicy, DEFAULT_MCP_MAX_INLINE_RESULT_BYTES } from "@tengen/runtime-mcp";
-import { createNodeMcpSupervisor, NodeMcpToolResultArtifactStore } from "@tengen/runtime-node/mcp";
+} from "@pi-square/runtime-mcp";
+import { createMcpToolResultPolicy, DEFAULT_MCP_MAX_INLINE_RESULT_BYTES } from "@pi-square/runtime-mcp";
+import { createNodeMcpSupervisor, NodeMcpToolResultArtifactStore } from "@pi-square/runtime-node/mcp";
 import { describe, expect, it, vi } from "vitest";
 import type { EcosystemHookAwareRuntimeTool } from "../src/adapters/ecosystem/tool-interceptor-adapter.js";
 import { createCodingAgentMcpRuntimeToolSource } from "../src/mcp/runtime/tool-source.js";
@@ -76,7 +76,7 @@ describe("Coding Agent native MCP runtime source", () => {
 	});
 
 	it("uses an explicitly injected Host file policy for large results", async () => {
-		const agentDir = await mkdtemp(join(tmpdir(), "tengen-native-mcp-"));
+		const agentDir = await mkdtemp(join(tmpdir(), "pi-square-native-mcp-"));
 		const source = new StaticConfigSource({ search: { command: "search" } });
 		const originalText = `start-${"x".repeat(DEFAULT_MCP_MAX_INLINE_RESULT_BYTES)}-end`;
 		const client = new FakeClient(originalText);

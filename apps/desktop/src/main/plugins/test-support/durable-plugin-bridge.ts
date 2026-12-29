@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { PluginContext, PluginDefinition } from "@tengen-agent/plugin-sdk";
+import type { PluginContext, PluginDefinition } from "@pi-square-lab/plugin-sdk";
 import type { WebContents } from "electron";
 import type {
 	DesktopPluginsApi,
@@ -135,14 +135,14 @@ export function connectRenderer() {
 		onOcrProviderRequest: idle,
 		onOcrProviderCancel: idle,
 	} satisfies Partial<DesktopPluginsApi>;
-	Object.defineProperty(window, "tengen", { configurable: true, value: { plugins } });
+	Object.defineProperty(window, "piSquare", { configurable: true, value: { plugins } });
 	installPluginHostBridge();
 	renderer.markReady();
 	return () => {
 		unsubscribe();
 		page.dispose();
 		contents.removeAllListeners();
-		Reflect.deleteProperty(window, "tengen");
+		Reflect.deleteProperty(window, "piSquare");
 	};
 }
 

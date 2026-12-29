@@ -115,8 +115,8 @@ describe("Desktop release workflow contracts", () => {
 		const steps = promote.jobs.promote.steps;
 		const resolve = steps.find((step) => step.name === "Resolve R2 update target");
 		expect(resolve.env.INPUT_RELEASE_TARGET).toBe("r2");
-		expect(resolve.env.VAR_RELEASE_CHANNEL).toBe("$" + "{{ vars.TENGEN_RELEASE_CHANNEL }}");
-		expect(resolve.env.VAR_CLIENT_BUILD_PROFILE).toBe("$" + "{{ vars.TENGEN_CLIENT_BUILD_PROFILE }}");
+		expect(resolve.env.VAR_RELEASE_CHANNEL).toBe("$" + "{{ vars.PI_SQUARE_RELEASE_CHANNEL }}");
+		expect(resolve.env.VAR_CLIENT_BUILD_PROFILE).toBe("$" + "{{ vars.PI_SQUARE_CLIENT_BUILD_PROFILE }}");
 		expect(resolve.run).toContain("resolve-desktop-release-config.mjs --promotion-output");
 		expect(resolve.run).toContain("resolve-desktop-release-config.mjs --export-env");
 		const run = steps.find((step) => step.name === "Promote staged update metadata");
@@ -189,9 +189,9 @@ describe("Desktop release workflow contracts", () => {
 		const steps = jobs.build.steps;
 		const index = (name) => steps.findIndex((step) => step.name === name);
 		const build = steps[index("Build desktop installers")];
-		expect(build.env.TENGEN_MAC_SIGNING_MODE).toBe("$" + "{{ matrix.macSigningMode }}");
-		expect(build.env.TENGEN_UPDATE_GITHUB_OWNER).toBe("$" + "{{ github.repository_owner }}");
-		expect(build.env.TENGEN_UPDATE_GITHUB_REPO).toBe("$" + "{{ github.event.repository.name }}");
+		expect(build.env.PI_SQUARE_MAC_SIGNING_MODE).toBe("$" + "{{ matrix.macSigningMode }}");
+		expect(build.env.PI_SQUARE_UPDATE_GITHUB_OWNER).toBe("$" + "{{ github.repository_owner }}");
+		expect(build.env.PI_SQUARE_UPDATE_GITHUB_REPO).toBe("$" + "{{ github.event.repository.name }}");
 		expect(steps.find((step) => step.uses === "actions/checkout@v4").with["persist-credentials"]).toBe(false);
 		for (const name of [
 			"Configure macOS signing and notarization",
@@ -219,7 +219,7 @@ describe("Desktop release workflow contracts", () => {
 		expect(upload).toBeLessThan(github);
 		expect(steps[verify].run).toContain(`node scripts/verify-mac-adhoc-dmg.mjs --arch "\${MAC_ARCH}"`);
 		expect(steps[verify]["working-directory"]).toBe("apps/desktop");
-		expect(steps[upload].with.path).toMatch(/^apps\/desktop\/release\/Tengen-.*-macos-.*\.dmg$/);
+		expect(steps[upload].with.path).toMatch(/^apps\/desktop\/release\/pi-square-.*-macos-.*\.dmg$/);
 		expect(steps[upload].with["if-no-files-found"]).toBe("error");
 
 		const publishJob = jobs["publish-macos-adhoc"];
@@ -254,8 +254,8 @@ describe("Desktop release workflow contracts", () => {
 		const sandboxSteps = actionSteps("prepare-windows-sandbox");
 		expect(sandboxSteps).toHaveLength(1);
 		const [download] = sandboxSteps;
-		expect(download.env.SANDBOX_REPOSITORY).toBe("tengen-agent/tengen-sandbox");
-		expect(download.env.SANDBOX_TAG).toMatch(/^tengen-sandbox-v\d+\.\d+\.\d+$/);
+		expect(download.env.SANDBOX_REPOSITORY).toBe("pi-square-lab/pi-square-sandbox");
+		expect(download.env.SANDBOX_TAG).toMatch(/^pi-square-sandbox-v\d+\.\d+\.\d+$/);
 		expect(download.env.SANDBOX_COMMIT).toMatch(/^[0-9a-f]{40}$/);
 		expect(download.env.SANDBOX_ARCHIVE_SHA256).toMatch(/^[0-9a-f]{64}$/);
 		expect(download.run).toContain("SHA-256 mismatch");
@@ -388,7 +388,7 @@ describe("Desktop release workflow contracts", () => {
 			{ runner: "macos-26", macArch: "arm64", command: "dist:mac:arm64" },
 			{ runner: "macos-26-intel", macArch: "x64", command: "dist:mac:x64" },
 		]);
-		expect(workflow).not.toContain("tengen-mac");
+		expect(workflow).not.toContain("pi-square-mac");
 	});
 
 	it("allows enough wall clock for signing and notarizing both macOS architectures", () => {
@@ -415,7 +415,21 @@ describe("Desktop release workflow contracts", () => {
 		expect(gate.if).toBe("needs.prepare.outputs.should-publish == 'true'");
 	});
 
-	it("builds Android with its own version and publishes the APK to the matching desktop release", () => {
+	it("分离期禁止发行、推广、真实升级及 npm 发布，不向执行器签发生产权限", () => {
+		const readJobs = (name) =>
+			parse(readFileSync(join(import.meta.dirname, `../../.github/workflows/${name}.yml`), "utf8")).jobs;
+		for (const job of [jobs.prepare, readJobs("desktop-promote").promote, parse(upgradeWorkflow).jobs.upgrade]) {
+			expect(job.if).toBe("$" + "{{ false }}");
+		}
+		expect(readJobs("npm-release").publish.if).toMatch(/^false && /);
+		for (const [key, job] of Object.entries(jobs)) {
+			if (key === "prepare") continue;
+			expect([job.needs].flat()).toContain("prepare");
+			if (job.if.includes("always()")) expect(job.if).toContain("needs.prepare.result == 'success'");
+		}
+	});
+
+	it("Android 只允许未签名 QA，保留停用的独立发行配置合同", () => {
 		const android = jobs.android;
 		expect(android.needs).toEqual(["prepare", "quality"]);
 		expect(android.if).toBe(
@@ -428,20 +442,20 @@ describe("Desktop release workflow contracts", () => {
 		const prepare = steps[index("Prepare Android release signing")];
 		expect(prepare.env).not.toHaveProperty("RELEASE_VERSION");
 		for (const name of [
-			"TENGEN_ANDROID_KEYSTORE_BASE64",
-			"TENGEN_ANDROID_KEYSTORE_PASSWORD",
-			"TENGEN_ANDROID_KEY_ALIAS",
-			"TENGEN_ANDROID_KEY_PASSWORD",
+			"PI_SQUARE_ANDROID_KEYSTORE_BASE64",
+			"PI_SQUARE_ANDROID_KEYSTORE_PASSWORD",
+			"PI_SQUARE_ANDROID_KEY_ALIAS",
+			"PI_SQUARE_ANDROID_KEY_PASSWORD",
 		]) {
 			expect(prepare.env[name]).toBe(`${"$"}{{ secrets.${name} }}`);
 		}
 		expect(steps.find((step) => step.uses === "gradle/actions/setup-gradle@v4").with["cache-disabled"]).toBe(true);
 		expect(steps[index("Test Android host logic")].run).toContain(":shared:testAndroidHostTest");
 		expect(steps[index("Build signed Android release APK")].run).toContain(
-			"-PtengenSplitApks=true :androidApp:assembleRelease",
+			"-PpiSquareSplitApks=true :androidApp:assembleRelease",
 		);
 		expect(steps[index("Verify and name signed Android APK")].run).toContain('apksigner" verify');
-		expect(steps[index("Upload signed Android APK")].with.path).toBe("$" + "{{ env.TENGEN_ANDROID_APK_PATH }}");
+		expect(steps[index("Upload signed Android APK")].with.path).toBe("$" + "{{ env.PI_SQUARE_ANDROID_APK_PATH }}");
 		const publish = steps[index("Add Android APK to GitHub Release")];
 		expect(publish.env.RELEASE_VERSION).toBe("$" + "{{ needs.prepare.outputs.release-version }}");
 		expect(publish.run).toContain("publish-github-installers.mjs --platform android");
@@ -453,17 +467,19 @@ describe("Desktop release workflow contracts", () => {
 			join(import.meta.dirname, "../../apps/mobile/client-android/androidApp/build.gradle.kts"),
 			"utf8",
 		);
-		expect(gradle).toContain('signingConfig = signingConfigs.getByName("release")');
-		expect(gradle).toContain('it.name == "preReleaseBuild"');
-		expect(gradle).toContain("dependsOn(validateTengenReleaseSigning)");
-		expect(gradle).toContain('providers.gradleProperty("tengenAndroidVersionName")');
-		expect(gradle).toContain('providers.gradleProperty("tengenAndroidVersionCode")');
-		expect(gradle).toContain('include(providers.gradleProperty("tengenAndroidAbi").get())');
+		expect(gradle).toContain('applicationId = "dev.pi_square.mobile"');
+		expect(gradle).toMatch(/debug\s*\{[^}]*signingConfig = null/);
+		expect(gradle).toMatch(/release\s*\{[^}]*signingConfig = null/);
+		expect(gradle).not.toMatch(/signingConfigs|storePassword|keyPassword/);
+		expect(gradle).toContain('beforeVariants(selector().withBuildType("release")) { it.enable = false }');
+		expect(gradle).toContain('providers.gradleProperty("piSquareAndroidVersionName")');
+		expect(gradle).toContain('providers.gradleProperty("piSquareAndroidVersionCode")');
+		expect(gradle).toContain('include(providers.gradleProperty("piSquareAndroidAbi").get())');
 		expect(
 			readFileSync(join(import.meta.dirname, "../../apps/mobile/client-android/gradle.properties"), "utf8"),
-		).toMatch(/^tengenAndroidAbi=arm64-v8a\r?$/m);
-		expect(gradle).toContain('providers.gradleProperty("tengenSplitApks").orElse("false")');
-		expect(gradle).not.toContain("TENGEN_ANDROID_VERSION_NAME");
+		).toMatch(/^piSquareAndroidAbi=arm64-v8a\r?$/m);
+		expect(gradle).toContain('providers.gradleProperty("piSquareSplitApks").orElse("false")');
+		expect(gradle).not.toContain("PI_SQUARE_ANDROID_VERSION_NAME");
 	});
 
 	it("provides an isolated test-channel workflow for real install and restart upgrades", () => {

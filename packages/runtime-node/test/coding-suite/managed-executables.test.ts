@@ -32,7 +32,7 @@ describe("managed coding-tool executables", () => {
 	it("adapts custom resolution and preserves unavailable tools", async () => {
 		const calls: string[] = [];
 		const resolver = createManagedCodingToolExecutableResolver({
-			toolsDirectory: "C:/tengen/bin",
+			toolsDirectory: "C:/pi-square/bin",
 			resolveExecutable: async (tool, silent) => {
 				calls.push(`${tool}:${silent}`);
 				return tool === "rg" ? "rg-path" : undefined;
@@ -77,12 +77,12 @@ describe("managed coding-tool executables", () => {
 	it("prefers working host executables (direct binary, then verified shim) before managed fallbacks and caches probes", async () => {
 		const shimFd = "C:\\Users\\xiao\\AppData\\Local\\mise\\shims\\fd.exe";
 		const realFd = "C:\\mise\\fd\\latest\\fd.exe";
-		const managedFd = join("C:\\tengen\\bin", "fd.exe");
+		const managedFd = join("C:\\pi-square\\bin", "fd.exe");
 
 		// 宿主 PATH 仅有可用的 mise/Scoop shim 时直接复用宿主工具，不触发联网下载。
 		expect(
 			findPreferredManagedCodingToolPath("fd", {
-				toolsDirectory: "C:\\tengen\\bin",
+				toolsDirectory: "C:\\pi-square\\bin",
 				platform: "win32",
 				env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims" },
 				fileExists: (path) => path === shimFd || path === managedFd,
@@ -93,7 +93,7 @@ describe("managed coding-tool executables", () => {
 		// 宿主 PATH 同时存在直连二进制与 shim 时，优先非 shim 真实二进制。
 		expect(
 			findPreferredManagedCodingToolPath("fd", {
-				toolsDirectory: "C:\\tengen\\bin",
+				toolsDirectory: "C:\\pi-square\\bin",
 				platform: "win32",
 				env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims;C:\\mise\\fd\\latest" },
 				fileExists: (path) => path === shimFd || path === realFd,
@@ -104,7 +104,7 @@ describe("managed coding-tool executables", () => {
 		// 宿主 shim 探针失败（退出码非 0）时，回退到已存在的托管目录二进制；托管目录也不存在则返回 null 以便下载。
 		expect(
 			findPreferredManagedCodingToolPath("fd", {
-				toolsDirectory: "C:\\tengen\\bin",
+				toolsDirectory: "C:\\pi-square\\bin",
 				platform: "win32",
 				env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims" },
 				fileExists: (path) => path === shimFd || path === managedFd,
@@ -113,7 +113,7 @@ describe("managed coding-tool executables", () => {
 		).toBe(managedFd);
 		expect(
 			findPreferredManagedCodingToolPath("fd", {
-				toolsDirectory: "C:\\tengen\\bin",
+				toolsDirectory: "C:\\pi-square\\bin",
 				platform: "win32",
 				env: { Path: "C:\\Users\\xiao\\AppData\\Local\\mise\\shims" },
 				fileExists: (path) => path === shimFd,
@@ -143,7 +143,7 @@ describe("managed coding-tool executables", () => {
 		const existing = new Set([shimFd, realFd]);
 		let probes = 0;
 		const resolver = createManagedCodingToolExecutableResolver({
-			toolsDirectory: "C:\\tengen\\bin",
+			toolsDirectory: "C:\\pi-square\\bin",
 			platform: "win32",
 			env,
 			fileExists: (path) => existing.has(path),
@@ -172,7 +172,7 @@ describe("managed coding-tool executables", () => {
 			version,
 			platform,
 			architecture,
-			toolsDirectory: "C:/tengen/bin",
+			toolsDirectory: "C:/pi-square/bin",
 		});
 		expect(plan?.assetName).toBe(asset);
 		expect(plan?.binaryFileName).toBe(binary);
@@ -186,7 +186,7 @@ describe("managed coding-tool executables", () => {
 				version: "14.1.0",
 				platform: "freebsd",
 				architecture: "x64",
-				toolsDirectory: "C:/tengen/bin",
+				toolsDirectory: "C:/pi-square/bin",
 			}),
 		).toBeUndefined();
 	});
@@ -200,10 +200,10 @@ describe("managed coding-tool executables", () => {
 			version: platform === "win32" ? "14.1.0" : "1.0.0",
 			platform,
 			architecture: "x64",
-			toolsDirectory: "C:/tengen/bin",
+			toolsDirectory: "C:/pi-square/bin",
 		});
 		if (!plan || !plan.assetName.endsWith(extension)) throw new Error("expected matching plan");
-		const extractDirectory = "C:/tengen/extract";
+		const extractDirectory = "C:/pi-square/extract";
 		const binary = join(extractDirectory, plan.binaryFileName);
 		const calls: string[] = [];
 		const operations: CodingToolArchiveOperations = {
@@ -236,7 +236,7 @@ describe("managed coding-tool executables", () => {
 			version: "14.1.0",
 			platform: "linux",
 			architecture: "x64",
-			toolsDirectory: "C:/tengen/bin",
+			toolsDirectory: "C:/pi-square/bin",
 		});
 		if (!plan) throw new Error("expected plan");
 		const cleanup: string[] = [];

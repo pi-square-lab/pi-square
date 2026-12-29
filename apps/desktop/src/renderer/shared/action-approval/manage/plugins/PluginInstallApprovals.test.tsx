@@ -39,7 +39,7 @@ const confirm = (key: string) => screen.getByRole("button", { name: `manageAppro
 
 describe("从 URL 安装插件的舞台", () => {
 	beforeEach(() => {
-		input = { operation: "install-from-url", url: "https://cdn.example.com/p/demo-1.0.0.tengenpkg" };
+		input = { operation: "install-from-url", url: "https://cdn.example.com/p/demo-1.0.0.pisquarepkg" };
 	});
 
 	it("以文件名做标题、拆出版本、主机做副标题，点笔改地址后提交改过的地址", async () => {
@@ -48,15 +48,15 @@ describe("从 URL 安装插件的舞台", () => {
 		expect(screen.getByText("demo")).toBeTruthy();
 		expect(screen.getByText("v1.0.0")).toBeTruthy();
 		expect(screen.getByText("cdn.example.com")).toBeTruthy();
-		expect(screen.getByText("/demo-1.0.0.tengenpkg")).toBeTruthy();
+		expect(screen.getByText("/demo-1.0.0.pisquarepkg")).toBeTruthy();
 
 		const field = await edit("manageApproval.fields.url");
 		await userEvent.clear(field);
-		await userEvent.type(field, " https://mirror.example.org/other.tengenpkg ");
+		await userEvent.type(field, " https://mirror.example.org/other.pisquarepkg ");
 		expect(screen.getByText("other")).toBeTruthy();
 		await userEvent.click(confirm("install-from-url"));
 		expect(approved).toEqual([
-			{ operation: "install-from-url", url: "https://mirror.example.org/other.tengenpkg", approvalUi: "plugins.install-from-url" },
+			{ operation: "install-from-url", url: "https://mirror.example.org/other.pisquarepkg", approvalUi: "plugins.install-from-url" },
 		]);
 	});
 
@@ -79,7 +79,7 @@ describe("从 URL 安装插件的舞台", () => {
 
 describe("从本地或 npm 安装插件的舞台", () => {
 	it("本地包：路径可改，确认时保留宿主校验字段", async () => {
-		input = { operation: "install-from-path", path: "/dist/git-0.8.0.tengenpkg", expectedSha256: "f".repeat(64) };
+		input = { operation: "install-from-path", path: "/dist/git-0.8.0.pisquarepkg", expectedSha256: "f".repeat(64) };
 		render(<PluginsInstallFromPathApproval />);
 		expect(screen.getByText("git")).toBeTruthy();
 		expect(screen.getByText("v0.8.0")).toBeTruthy();
@@ -87,12 +87,12 @@ describe("从本地或 npm 安装插件的舞台", () => {
 
 		const field = await edit("manageApproval.fields.path");
 		await userEvent.clear(field);
-		await userEvent.type(field, "/dist/git-0.8.1.tengenpkg");
+		await userEvent.type(field, "/dist/git-0.8.1.pisquarepkg");
 		await userEvent.click(confirm("install-from-path"));
 		expect(approved).toEqual([
 			{
 				operation: "install-from-path",
-				path: "/dist/git-0.8.1.tengenpkg",
+				path: "/dist/git-0.8.1.pisquarepkg",
 				expectedSha256: "f".repeat(64),
 				enable: true,
 				approvalUi: "plugins.install-from-path",
@@ -103,17 +103,17 @@ describe("从本地或 npm 安装插件的舞台", () => {
 	it("npm 包：显示包名、版本与插件 ID，不给改路径", async () => {
 		input = {
 			operation: "install-from-path",
-			path: "/tmp/x.tengenpkg",
+			path: "/tmp/x.pisquarepkg",
 			source: "npm",
 			expectedSha256: "a".repeat(64),
-			expectedId: "tengen.git",
+			expectedId: "pi-square.git",
 			expectedVersion: "0.8.0",
-			npm: { packageName: "@tengen-agent/plugin-git", requestedSpec: "latest", resolvedVersion: "0.8.0" },
+			npm: { packageName: "@pi-square-lab/plugin-git", requestedSpec: "latest", resolvedVersion: "0.8.0" },
 		};
 		render(<PluginsInstallFromPathApproval />);
-		expect(screen.getByText("@tengen-agent/plugin-git")).toBeTruthy();
+		expect(screen.getByText("@pi-square-lab/plugin-git")).toBeTruthy();
 		expect(screen.getByText("v0.8.0")).toBeTruthy();
-		expect(screen.getByText("tengen.git")).toBeTruthy();
+		expect(screen.getByText("pi-square.git")).toBeTruthy();
 		expect(screen.getByText("latest")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "manageApproval.plugins.stage.edit" })).toBeNull();
 		await userEvent.click(confirm("install-from-npm"));

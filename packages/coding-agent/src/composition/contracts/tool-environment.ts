@@ -1,5 +1,5 @@
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
-import type { BackgroundCommandService, CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
+import type { BackgroundCommandService, CodingToolRegistration } from "@pi-square/runtime-tools";
 import type { ConversationScenario } from "../../profiles/index.js";
 
 export interface CodingAgentToolEnvironmentContext {

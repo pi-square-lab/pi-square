@@ -1,3 +1,4 @@
+import type { InlineTokenAnnotation } from "@pi-square-lab/theme-ui/chat";
 import { type ConversationUserMessageViewModel, userAuthoredText } from "@shared/conversation";
 import {
 	connectorTokenValue,
@@ -7,9 +8,8 @@ import {
 	serializeInputSegments,
 	toTokenPath,
 } from "@shared/lib/input-tokens";
-import { pathBasename, toTengenFileUrl } from "@shared/lib/utils";
+import { pathBasename, toPiSquareFileUrl } from "@shared/lib/utils";
 import type { FilePreviewItem } from "@shared/store/atoms";
-import type { InlineTokenAnnotation } from "@tengen-agent/theme-ui/chat";
 import { isSystemAttachmentPath, isUserImageFile, parseUserPrefixes } from "../../services/chat-service";
 import type { AppshotCardData } from "../AppshotCard";
 
@@ -22,7 +22,7 @@ function isAppshotPath(path: string): boolean {
 }
 
 export function userMessagePreviewSource(item: FilePreviewItem): string {
-	if (item.path) return toTengenFileUrl(item.path);
+	if (item.path) return toPiSquareFileUrl(item.path);
 	return item.url ?? "";
 }
 
@@ -111,8 +111,8 @@ export function projectUserMessage(message: ConversationUserMessageViewModel): U
 			];
 	const copyImageSources = [
 		...imageItems.map(userMessagePreviewSource).filter((source) => source.length > 0),
-		...(appshot?.imagePath ? [toTengenFileUrl(appshot.imagePath)] : []),
-		...(message.browserCaptures ?? []).map((capture) => toTengenFileUrl(capture.imagePath)),
+		...(appshot?.imagePath ? [toPiSquareFileUrl(appshot.imagePath)] : []),
+		...(message.browserCaptures ?? []).map((capture) => toPiSquareFileUrl(capture.imagePath)),
 	];
 
 	return {

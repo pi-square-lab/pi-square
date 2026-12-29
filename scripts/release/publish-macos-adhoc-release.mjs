@@ -7,14 +7,14 @@ const ARCHES = ["arm64", "x64"];
 const PRERELEASE_NOTES = [
 	"Self-use macOS build: ad-hoc signed, not notarized, manual installation only.",
 	"",
-	"Choose the arm64 DMG for Apple silicon or the x64 DMG for Intel. Open the DMG and drag Tengen to Applications.",
+	"Choose the arm64 DMG for Apple silicon or the x64 DMG for Intel. Open the DMG and drag pi-square to Applications.",
 	"These builds do not receive automatic updates; download a new DMG to update them manually.",
 ].join("\n");
 
 function assetName(version, arch) {
 	if (!/^\d+\.\d+\.\d+$/.test(version ?? "")) throw new Error("RELEASE_VERSION must be a desktop version such as 0.6.41.");
 	if (!ARCHES.includes(arch)) throw new Error("MAC_ARCH must be arm64 or x64.");
-	return `Tengen-${version}-macos-${arch}.dmg`;
+	return `pi-square-${version}-macos-${arch}.dmg`;
 }
 
 // Only run after the signature verifier has established the app's actual architecture.
@@ -63,7 +63,7 @@ export function publishMacosAdhocRelease({ directory, version, sha, runId, repos
 	}
 	if (!github([
 		"release", "create", tag, ...assets, "--repo", repository, "--verify-tag", "--prerelease", "--latest=false",
-		"--title", `Tengen ${version} — macOS ad-hoc (ARM64 & Intel x64)`, "--notes", PRERELEASE_NOTES,
+		"--title", `pi-square ${version} — macOS ad-hoc (ARM64 & Intel x64)`, "--notes", PRERELEASE_NOTES,
 	])) {
 		throw new Error(`Could not publish ${tag}. Inspect the tag and any draft; a new dispatch uses a new tag.`);
 	}

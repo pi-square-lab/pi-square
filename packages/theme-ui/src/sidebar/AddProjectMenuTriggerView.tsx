@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import { forwardRef, type ComponentPropsWithoutRef, type JSX } from "react";
 import { SidebarSectionActionButton } from "./SidebarSectionActionButton";
 

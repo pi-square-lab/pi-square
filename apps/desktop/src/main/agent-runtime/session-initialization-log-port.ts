@@ -1,8 +1,8 @@
 import {
 	CODING_AGENT_SESSION_INITIALIZATION_OBSERVATION,
 	type CodingAgentSessionInitializationObservation,
-} from "@tengen/coding-agent/composition";
-import type { RuntimeObservationPort, RuntimeObservationRecord } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/composition";
+import type { RuntimeObservationPort, RuntimeObservationRecord } from "@pi-square/runtime-core";
 
 interface SessionInitializationLogger {
 	info(message: string, fields: Record<string, unknown>): void;

@@ -1,8 +1,8 @@
-# @tengen/agent-core
+# @pi-square/agent-core
 
 运行要求：Node.js 24 或更高版本。
 
-Stateful agent with tool execution and event streaming. Built on `@tengen/ai`.
+Stateful agent with tool execution and event streaming. Built on `@pi-square/ai`.
 
 ## Package Boundary
 
@@ -27,14 +27,14 @@ Stateful agent with tool execution and event streaming. Built on `@tengen/ai`.
 ## Installation
 
 ```bash
-npm install @tengen/agent-core
+npm install @pi-square/agent-core
 ```
 
 ## Quick Start
 
 ```typescript
-import { Agent } from "@tengen/agent-core";
-import { getModel } from "@tengen/ai";
+import { Agent } from "@pi-square/agent-core";
+import { getModel } from "@pi-square/ai";
 
 const agent = new Agent({
   initialState: {
@@ -321,7 +321,7 @@ Follow-up messages are checked only when there are no more tool calls and no ste
 Extend `AgentMessage` via declaration merging:
 
 ```typescript
-declare module "@tengen/agent-core" {
+declare module "@pi-square/agent-core" {
   interface CustomAgentMessages {
     notification: { role: "notification"; text: string; timestamp: number };
   }
@@ -393,7 +393,7 @@ Thrown errors are caught by the agent and reported to the LLM as tool errors wit
 For browser apps that proxy through a backend:
 
 ```typescript
-import { Agent, streamProxy } from "@tengen/agent-core";
+import { Agent, streamProxy } from "@pi-square/agent-core";
 
 const agent = new Agent({
   streamFn: (model, context, options) =>
@@ -410,7 +410,7 @@ const agent = new Agent({
 For direct control without the Agent class:
 
 ```typescript
-import { agentLoop, agentLoopContinue } from "@tengen/agent-core";
+import { agentLoop, agentLoopContinue } from "@pi-square/agent-core";
 
 const context: AgentContext = {
   systemPrompt: "You are helpful.",

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc";
+import { fromPortablePiSquarePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
 import {
 	applyConversationDocumentCommand,
 	applyStoredEventToConversationDocument,
@@ -20,7 +20,7 @@ import {
 	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
 	selectConversationDocumentModelMessages,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import {
 	type AppendResult,
 	type ContinueConversationInput,
@@ -33,7 +33,7 @@ import {
 	FailInterruptedTurnRecoveryPolicy,
 	type StoredConversation,
 	type StoredSessionEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	CONVERSATION_SCHEMA_VERSION,
 	CONVERSATION_STORAGE_ERROR_CODES,
@@ -46,7 +46,7 @@ import {
 	isConversationContinuationSeedRecord,
 	isConversationDocumentCommand,
 	isConversationSnapshot,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 import {
 	conversationFromFile,
 	createDocumentEntryReference,
@@ -96,7 +96,7 @@ export class FileConversationRepository
 				sessionId: input.sessionId,
 				createdAt: input.createdAt,
 				...(input.agentId ? { agentId: input.agentId } : {}),
-				...(input.cwd ? { cwd: toPortableTengenPath(input.cwd) } : {}),
+				...(input.cwd ? { cwd: toPortablePiSquarePath(input.cwd) } : {}),
 			};
 			const path = this.conversationPath(input.sessionId);
 			try {
@@ -248,9 +248,9 @@ export class FileConversationRepository
 					createdAt: input.timestamp,
 					agentId: sourceFile.header.agentId,
 					cwd: sourceFile.header.cwd
-						? toPortableTengenPath(fromPortableTengenPath(sourceFile.header.cwd))
+						? toPortablePiSquarePath(fromPortablePiSquarePath(sourceFile.header.cwd))
 						: undefined,
-					parentSessionPath: toPortableTengenPath(sourceSessionPath),
+					parentSessionPath: toPortablePiSquarePath(sourceSessionPath),
 					parentEntryId: carried.sourceEntryId,
 				};
 				const seedCandidate: unknown = {
@@ -309,7 +309,7 @@ export class FileConversationRepository
 						sessionId,
 						createdAt: input.timestamp,
 						agentId: header.agentId,
-						cwd: header.cwd ? fromPortableTengenPath(header.cwd) : undefined,
+						cwd: header.cwd ? fromPortablePiSquarePath(header.cwd) : undefined,
 						parentSessionPath: sourceSessionPath,
 						parentEntryId: carried.sourceEntryId,
 					},
@@ -540,9 +540,9 @@ export class FileConversationRepository
 			agentId: file.header.schemaVersion === CONVERSATION_SCHEMA_VERSION ? file.header.agentId : undefined,
 			cwd:
 				file.header.schemaVersion === CONVERSATION_SCHEMA_VERSION && file.header.cwd
-					? toPortableTengenPath(fromPortableTengenPath(file.header.cwd))
+					? toPortablePiSquarePath(fromPortablePiSquarePath(file.header.cwd))
 					: undefined,
-			parentSessionPath: toPortableTengenPath(sourceSessionPath),
+			parentSessionPath: toPortablePiSquarePath(sourceSessionPath),
 			parentEntryId: entryId,
 		};
 		const sourceSeed = file.seed ?? file.continuationSeed ?? file.importSeed;
@@ -609,7 +609,7 @@ export class FileConversationRepository
 			sessionId: newSessionId,
 			createdAt: header.createdAt,
 			agentId: header.agentId,
-			cwd: header.cwd ? fromPortableTengenPath(header.cwd) : undefined,
+			cwd: header.cwd ? fromPortablePiSquarePath(header.cwd) : undefined,
 			parentSessionPath: sourceSessionPath,
 			parentEntryId: header.parentEntryId,
 		};

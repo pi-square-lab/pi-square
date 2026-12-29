@@ -1,4 +1,4 @@
-import type { SessionExtensionDefinition } from "@tengen/runtime-core/session-extensions";
+import type { SessionExtensionDefinition } from "@pi-square/runtime-core/session-extensions";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentSessionConfigurationState } from "./configuration-state.js";
 import {

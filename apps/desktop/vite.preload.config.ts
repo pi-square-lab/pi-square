@@ -9,9 +9,9 @@ const preloadEntries = {
 } as const;
 
 export default defineConfig((): UserConfig => {
-	const entryName = process.env.TENGEN_PRELOAD_ENTRY;
+	const entryName = process.env.PI_SQUARE_PRELOAD_ENTRY;
 	if (!entryName || !(entryName in preloadEntries)) {
-		throw new Error(`Invalid TENGEN_PRELOAD_ENTRY: ${entryName ?? "missing"}`);
+		throw new Error(`Invalid PI_SQUARE_PRELOAD_ENTRY: ${entryName ?? "missing"}`);
 	}
 	const preloadEntryName = entryName as keyof typeof preloadEntries;
 	return {

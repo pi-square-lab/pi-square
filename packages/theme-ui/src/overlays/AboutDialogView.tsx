@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui";
-import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui";
+import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@pi-square-lab/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import { type JSX, useRef } from "react";
 

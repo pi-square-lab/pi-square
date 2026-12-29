@@ -138,7 +138,7 @@ export function useCommandPanelModel({
 		removeInputTrigger();
 		onClose();
 		focusInputEditor();
-		void window.tengen.session.queueContextCompaction(activeSession.runtimeId).catch((error) => {
+		void window.piSquare.session.queueContextCompaction(activeSession.runtimeId).catch((error) => {
 			console.warn("[useCommandPanelModel] queue context compaction failed", error);
 			showToast({
 				variant: "error",

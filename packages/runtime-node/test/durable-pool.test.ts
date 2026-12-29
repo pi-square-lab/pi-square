@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { RuntimeHost } from "@tengen/runtime-core";
+import { RuntimeHost } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableProcesses, type DurableChild } from "../src/durable.js";
 import { leaseEntry, scopeFor } from "./support/durable-lease-child.js";
@@ -44,7 +44,7 @@ function fixture(workerCount = 2, withLease = true, mode = "pool") {
 }
 function captureDiagnostics() {
 	const records: unknown[] = [];
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	const listen = (entry: unknown) => records.push(entry);
 	audit.subscribe(listen);
 	onTestFinished(() => {

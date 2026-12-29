@@ -1,4 +1,4 @@
-import type { AgentAbilitySelection } from "@tengen/agent-team";
+import type { AgentAbilitySelection } from "@pi-square/agent-team";
 import type { AgentCapabilityOption } from "./capability-options";
 
 export type AgentAbilityKey = "skills" | "mcpServers" | "plugins";

@@ -1,5 +1,5 @@
+import type { Disposable, PluginContext, PluginPermission } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { Disposable, PluginContext, PluginPermission } from "@tengen-agent/plugin-sdk";
 import { logPluginRuntimeWarn } from "./plugin-runtime-log";
 
 export const noopDisposable: Disposable = { dispose: () => {} };

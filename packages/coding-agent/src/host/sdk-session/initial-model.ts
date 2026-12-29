@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 import { type CodingAgentModelRuntime, DEFAULT_THINKING_LEVEL, findInitialModel } from "../../models/index.js";
 import type { CreateCodingAgentSessionOptions } from "../../public-api/sdk/index.js";
 import type { SettingsRuntime } from "../../settings/index.js";

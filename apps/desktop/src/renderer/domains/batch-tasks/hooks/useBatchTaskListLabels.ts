@@ -3,7 +3,7 @@ import type {
 	BatchTaskGridLabels,
 	BatchTaskProjectActionsLabels,
 	BatchTaskProjectHeaderLabels,
-} from "@tengen-agent/theme-ui/batch-tasks";
+} from "@pi-square-lab/theme-ui/batch-tasks";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 

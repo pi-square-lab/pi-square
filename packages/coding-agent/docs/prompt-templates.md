@@ -4,8 +4,8 @@ Markdown 片段，以 `/文件名` 展开为完整提示。
 
 ## 位置
 
-- 全局：`~/.tengen/agent/prompts/*.md`
-- 项目：`<cwd>/.tengen/prompts/*.md`
+- 全局：`~/.pi-square/agent/prompts/*.md`
+- 项目：`<cwd>/.pi-square/prompts/*.md`
 - 包 / settings `prompts` / CLI `--prompt-template`
 - `--no-prompt-templates` 关闭发现
 

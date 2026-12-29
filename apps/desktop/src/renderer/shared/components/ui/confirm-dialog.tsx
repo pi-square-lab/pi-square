@@ -1,4 +1,4 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { createPortal } from "react-dom";
 import { useConfirmDialogModel } from "../../hooks/useConfirmDialogModel";
 import { ConfirmDialogView } from "./ConfirmDialogView";

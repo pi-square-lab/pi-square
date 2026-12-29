@@ -4,10 +4,10 @@
  * Demonstrates the `model_select` hook which fires when the model changes
  * via /model command, Ctrl+P cycling, or session restore.
  *
- * Usage: tengen -e ./model-status.ts
+ * Usage: piSquare -e ./model-status.ts
  */
 
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function (api: ExtensionAPI) {
 	api.on("model_select", async (event, ctx) => {

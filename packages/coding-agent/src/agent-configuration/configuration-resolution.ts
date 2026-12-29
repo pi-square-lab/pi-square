@@ -1,5 +1,5 @@
-import type { RuntimeConfigurationSnapshotLease } from "@tengen/runtime-core/configuration";
-import { RuntimeConfigurationRegistry, RuntimeConfigurationResolver } from "@tengen/runtime-core/configuration";
+import type { RuntimeConfigurationSnapshotLease } from "@pi-square/runtime-core/configuration";
+import { RuntimeConfigurationRegistry, RuntimeConfigurationResolver } from "@pi-square/runtime-core/configuration";
 import {
 	AGENT_CONFIGURATION_DEFINITION,
 	type AgentConfigurationDocument,

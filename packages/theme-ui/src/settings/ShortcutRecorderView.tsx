@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { cn } from "@tengen-agent/ui/utils";
-import { TengenKbd } from "../shared/TengenKbd";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn } from "@pi-square-lab/ui/utils";
+import { PiSquareKbd } from "../shared/PiSquareKbd";
 
 export interface ShortcutRecorderViewProps {
 	readonly value: string;
@@ -87,7 +87,7 @@ export function ShortcutRecorderView({
 				{recording ? (
 					<span className="text-[12px]">{placeholder}</span>
 				) : displayedShortcut ? (
-					<TengenKbd keys={displayedShortcut} size="sm" />
+					<PiSquareKbd keys={displayedShortcut} size="sm" />
 				) : (
 					<span className="text-[12px] text-muted-foreground">—</span>
 				)}

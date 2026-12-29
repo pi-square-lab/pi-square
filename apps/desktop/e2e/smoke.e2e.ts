@@ -1,11 +1,11 @@
 /**
  * Desktop Electron batch-1 smoke: boot contract / config isolation / main-process mock probe.
  * Does not cover product UI. Requires dist/ artifacts, or release/*-unpacked when
- * TENGEN_E2E_PACKAGED=1.
+ * PI_SQUARE_E2E_PACKAGED=1.
  */
 
-const EXPECTED_CONFIG_DIR = process.env.TENGEN_CONFIG_DIR ?? ".tengen-e2e";
-const EXPECTED_TENGEN_HOME = process.env.TENGEN_HOME;
+const EXPECTED_CONFIG_DIR = process.env.PI_SQUARE_CONFIG_DIR ?? ".pi-square-e2e";
+const EXPECTED_PI_SQUARE_HOME = process.env.PI_SQUARE_HOME;
 
 function normalizePath(p: string): string {
 	return p.replaceAll("\\", "/").replace(/\/+$/, "").toLowerCase();
@@ -24,7 +24,7 @@ async function waitForRendererReady(): Promise<void> {
 	);
 }
 
-describe("Tengen Desktop smoke — boot contract", () => {
+describe("pi-square Desktop smoke — boot contract", () => {
 	it("main process is ready and has at least one live window", async () => {
 		const snapshot = await browser.electron.execute((electron) => {
 			const windows = electron.BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
@@ -39,8 +39,8 @@ describe("Tengen Desktop smoke — boot contract", () => {
 
 		expect(snapshot.ready).toBe(true);
 		expect(snapshot.name.length).toBeGreaterThan(0);
-		if (process.platform === "linux" && process.env.TENGEN_E2E_PACKAGED === "1") {
-			expect(snapshot.desktopName).toBe("tengen.desktop");
+		if (process.platform === "linux" && process.env.PI_SQUARE_E2E_PACKAGED === "1") {
+			expect(snapshot.desktopName).toBe("pi-square.desktop");
 		}
 		expect(snapshot.version.length).toBeGreaterThan(0);
 		expect(snapshot.windowCount).toBeGreaterThanOrEqual(1);
@@ -95,24 +95,24 @@ describe("Tengen Desktop smoke — boot contract", () => {
 	});
 });
 
-describe("Tengen Desktop smoke — config isolation", () => {
+describe("pi-square Desktop smoke — config isolation", () => {
 	it("E2E env vars are injected into the main process", async () => {
 		const env = await browser.electron.execute(() => {
 			return {
-				tengenE2e: process.env.TENGEN_E2E,
-				configDir: process.env.TENGEN_CONFIG_DIR,
-				tengenHome: process.env.TENGEN_HOME,
+				piSquareE2e: process.env.PI_SQUARE_E2E,
+				configDir: process.env.PI_SQUARE_CONFIG_DIR,
+				piSquareHome: process.env.PI_SQUARE_HOME,
 			};
 		});
 
-		expect(env.tengenE2e).toBe("1");
+		expect(env.piSquareE2e).toBe("1");
 		expect(env.configDir).toBe(EXPECTED_CONFIG_DIR);
-		expect(env.tengenHome).toBeTruthy();
-		if (EXPECTED_TENGEN_HOME) {
-			expect(normalizePath(env.tengenHome ?? "")).toBe(normalizePath(EXPECTED_TENGEN_HOME));
+		expect(env.piSquareHome).toBeTruthy();
+		if (EXPECTED_PI_SQUARE_HOME) {
+			expect(normalizePath(env.piSquareHome ?? "")).toBe(normalizePath(EXPECTED_PI_SQUARE_HOME));
 		} else {
 			// Without an explicit override, home must still use the isolated config dir name.
-			expect(normalizePath(env.tengenHome ?? "")).toContain(normalizePath(EXPECTED_CONFIG_DIR));
+			expect(normalizePath(env.piSquareHome ?? "")).toContain(normalizePath(EXPECTED_CONFIG_DIR));
 		}
 	});
 
@@ -123,10 +123,10 @@ describe("Tengen Desktop smoke — config isolation", () => {
 	});
 });
 
-describe("Tengen Desktop smoke — main-process mock probe", () => {
+describe("pi-square Desktop smoke — main-process mock probe", () => {
 	it("can mock dialog.showOpenDialogSync and intercept the call", async () => {
 		const mockShowOpenDialog = await browser.electron.mock("dialog", "showOpenDialogSync");
-		await mockShowOpenDialog.mockReturnValue(["tengen-e2e-selection"]);
+		await mockShowOpenDialog.mockReturnValue(["pi-square-e2e-selection"]);
 
 		await browser.electron.execute((electron) => {
 			// Call tracking is the contract here. Do not also serialize the mocked array

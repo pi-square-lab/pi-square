@@ -1,4 +1,4 @@
-/** ~/.tengen 存储概览与清理的跨进程合同。 */
+/** ~/.pi-square 存储概览与清理的跨进程合同。 */
 
 /** 体积归属；`candidates` 里可手动清理的部分已从所属分组扣除，所有数字相加等于总量。 */
 export const STORAGE_GROUP_IDS = [
@@ -22,7 +22,7 @@ export type StorageCandidateKind =
 	| "python-venv"
 	| "build-output";
 
-/** manual：规则就能判定，设置页可直接清；review：要结合上下文判断，只经 Tengen 提议、用户审批后清理。 */
+/** manual：规则就能判定，设置页可直接清；review：要结合上下文判断，只经 pi-square 提议、用户审批后清理。 */
 export type StorageCandidateTier = "manual" | "review";
 
 /** delete：可还原，直接删；trash：不保证能还原，只进系统废纸篓。 */
@@ -35,7 +35,7 @@ export interface StorageCandidate {
 	id: string;
 	kind: StorageCandidateKind;
 	group: StorageGroupId;
-	/** 相对 Tengen 数据目录，统一用 `/` 分隔。 */
+	/** 相对 pi-square 数据目录，统一用 `/` 分隔。 */
 	path: string;
 	/** 所属对话或项目目录；缓存类没有。 */
 	owner?: string;
@@ -45,7 +45,7 @@ export interface StorageCandidate {
 	disposal: StorageDisposal;
 	/** 能还原时的命令；null 表示没有需要用户执行的命令。 */
 	restoreCommand: string | null;
-	/** 宿主看到的事实，供 Tengen 判断。 */
+	/** 宿主看到的事实，供 pi-square 判断。 */
 	evidence: string[];
 	blocked?: StorageBlockReason;
 }
@@ -105,76 +105,16 @@ export interface StorageCleanResult {
 /** 设置页直接清理的对话依赖至少要闲置这么久。 */
 export const STORAGE_IDLE_DAYS = 14;
 
-export type StorageLegacyCleanupKind = "tengen-home" | "legacy-user-data" | "update-cache" | "update-store";
-
-export interface StorageLegacyCleanupItem {
-	readonly id: string;
-	readonly kind: StorageLegacyCleanupKind;
-	readonly path: string;
-	readonly bytes: number;
-	readonly migratedAt: string;
-}
-
-export interface HomeMigrationReport {
-	readonly status: "success" | "failed";
-	readonly fromHome: string;
-	readonly toHome: string;
-	readonly mode: "copy-and-switch" | "switch-existing";
-	readonly completedAt: string;
-	readonly copiedBytes: number;
-	readonly copiedFiles: number;
-	readonly error?: string;
-	/** 迁移后检测到可能需要重建的 Python venv 相对路径。 */
-	readonly pythonVenvWarnings: readonly string[];
-	/** 迁移后检测到仍引用旧路径的 MCP 服务名。 */
-	readonly mcpConfigWarnings: readonly string[];
-}
-
 export interface StorageLocationOverview {
-	readonly tengenHome: string;
-	readonly envOverride?: "TENGEN_HOME" | "TENGEN_CONFIG_DIR";
+	readonly piSquareHome: string;
+	readonly envOverride?: "PI_SQUARE_HOME" | "PI_SQUARE_CONFIG_DIR";
 	readonly userDataDir: string;
 	readonly updateCacheDir: string;
 	readonly updateStoreRoot?: string;
 	readonly updateDirsFollowHome: boolean;
-	readonly legacyCleanupItems: readonly StorageLegacyCleanupItem[];
-	readonly lastMigrationReport: HomeMigrationReport | null;
-}
-
-export type HomeMigrationPreflightReason =
-	| "env-override"
-	| "invalid-path"
-	| "drive-root"
-	| "same-path"
-	| "nested-path"
-	| "overlaps-install-dir"
-	| "not-writable"
-	| "insufficient-space"
-	| "managed-storage"
-	| "target-not-empty";
-
-export interface HomeMigrationPreflight {
-	readonly ok: boolean;
-	readonly targetPath: string;
-	readonly requiredBytes: number;
-	readonly availableBytes: number;
-	readonly hasExistingTengenData: boolean;
-	readonly reason?: HomeMigrationPreflightReason;
-}
-
-export interface HomeMigrationStartRequest {
-	readonly targetPath: string;
-	readonly mode: "copy-and-switch" | "switch-existing";
 }
 
 export interface UpdateCacheDirConfigRequest {
 	readonly followHome: boolean;
 	readonly customDir?: string;
-}
-
-export interface LegacyCleanupExecutionResult {
-	readonly ok: boolean;
-	readonly id: string;
-	readonly freedBytes: number;
-	readonly error?: string;
 }

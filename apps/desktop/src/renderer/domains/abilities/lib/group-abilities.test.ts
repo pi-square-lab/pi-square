@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	ABILITY_CATEGORY_CONNECTORS,
-	ABILITY_CATEGORY_TENGEN_BUILTIN,
+	ABILITY_CATEGORY_PI_SQUARE_BUILTIN,
 	ABILITY_CATEGORY_UNCATEGORIZED,
 	type SkillAbility,
 } from "../types";
@@ -67,7 +67,7 @@ describe("groupAbilities", () => {
 		expect(groups.map((group) => group.category)).toEqual([
 			ABILITY_CATEGORY_CONNECTORS,
 			"General",
-			ABILITY_CATEGORY_TENGEN_BUILTIN,
+			ABILITY_CATEGORY_PI_SQUARE_BUILTIN,
 			ABILITY_CATEGORY_UNCATEGORIZED,
 		]);
 		expect(groups[2]?.items.map((item) => item.slug)).toEqual(["builtin-skill"]);
@@ -85,7 +85,7 @@ describe("groupAbilities", () => {
 			ability("market-skill", { category: "Design" }),
 		]);
 
-		expect(groups.map((group) => group.category)).toEqual(["Design", ABILITY_CATEGORY_TENGEN_BUILTIN]);
+		expect(groups.map((group) => group.category)).toEqual(["Design", ABILITY_CATEGORY_PI_SQUARE_BUILTIN]);
 		expect(groups[0]?.items.map((item) => item.slug)).toEqual(["market-skill"]);
 	});
 

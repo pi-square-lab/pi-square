@@ -47,7 +47,7 @@ export function useSettingsAiAssist(tabId: SettingsAiAssistTabId): SettingsAiAss
 		async (originFromClick?: DOMRect | null) => {
 			if (!entry) return;
 			const cwd = defaultConversationCwd?.trim() ?? "";
-			if (!cwd || !window.tengen?.session?.create || !window.tengen?.session?.prompt) {
+			if (!cwd || !window.piSquare?.session?.create || !window.piSquare?.session?.prompt) {
 				setSubmitError(i18n.t("settings:aiAssist.error.noWorkspace"));
 				return;
 			}
@@ -72,7 +72,7 @@ export function useSettingsAiAssist(tabId: SettingsAiAssistTabId): SettingsAiAss
 			// 在后台创建独立会话并发送 prompt，不改写前台 activeSessionAtom，
 			// 避免弹窗背后的主会话页被 AI 辅助会话突然顶替。
 			enqueueSettingsAssistJob(async () => {
-				const created = await window.tengen.session.create({ cwd }, "conversation");
+				const created = await window.piSquare.session.create({ cwd }, "conversation");
 				const sessionPath = created.sessionPath?.trim() || "";
 				jobSessionPath = sessionPath || undefined;
 				if (sessionPath) {
@@ -94,7 +94,7 @@ export function useSettingsAiAssist(tabId: SettingsAiAssistTabId): SettingsAiAss
 						return next;
 					});
 				}
-				await window.tengen.session.prompt(created.sessionId, {
+				await window.piSquare.session.prompt(created.sessionId, {
 					text: displayText,
 					metadata: {
 						settingsAssistInstruction: agentInstruction,

@@ -26,7 +26,7 @@ import { ProjectsPanel } from "./ProjectsPanel";
 
 const DEFAULT_CWD = "/test/conversations";
 const IM_CWD = "/test/im-conversations";
-const VIEW_STORAGE_KEY = "tengen-sidebar-session-view";
+const VIEW_STORAGE_KEY = "pi-square-sidebar-session-view";
 
 const i18n = createInstance();
 await i18n.init({ lng: "en", fallbackLng: "en", resources: { en: { project } } });
@@ -202,7 +202,7 @@ beforeEach(() => {
 		},
 	);
 	const subscribe = () => () => {};
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		agentTeams: { listSidebarConversations: async () => [] },
 		batchTasks: { onTaskEvent: subscribe },
 		config: {

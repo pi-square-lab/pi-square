@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { BatchProjectFoldersFieldView } from "@tengen-agent/theme-ui/batch-tasks/BatchProjectFoldersFieldView";
+import { BatchProjectFoldersFieldView } from "@pi-square-lab/theme-ui/batch-tasks/BatchProjectFoldersFieldView";
 
 export function BatchProjectFoldersField({
 	emptyText,

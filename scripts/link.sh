@@ -4,6 +4,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 pnpm install --frozen-lockfile
-pnpm --filter @tengen/cli-host run build:npm
+pnpm --filter @pi-square/cli-host run build:npm
 cd apps/cli-host/dist/npm
 npm link --ignore-scripts --no-audit --no-fund

@@ -7,8 +7,8 @@ import type {
 	RuntimeSessionCatalog,
 	RuntimeSessionExecutionObservation,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import { createConversationSeedDraft } from "@tengen/runtime-node/conversation";
+} from "@pi-square/runtime-core";
+import { createConversationSeedDraft } from "@pi-square/runtime-node/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CodingAgentActiveSessionHost,

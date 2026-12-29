@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {
 	NotificationSettingsView,
 	type NotificationSettingsViewProps,
-} from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/theme-ui/settings";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

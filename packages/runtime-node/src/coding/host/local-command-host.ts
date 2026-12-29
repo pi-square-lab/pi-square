@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers";
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
 import type {
 	BackgroundCommandHost,
 	BackgroundCommandProcessOperations,
@@ -273,4 +273,4 @@ function createBackgroundProcessOperations(
 	};
 }
 
-const localBackgroundCommandOutputStore = createNodeTemporaryBackgroundCommandOutputStore("tengen-task");
+const localBackgroundCommandOutputStore = createNodeTemporaryBackgroundCommandOutputStore("pi-square-task");

@@ -40,7 +40,7 @@ export function useProjectMcpModel(projectCwd?: string): ProjectMcpModel {
 		setLoading(true);
 		setError(null);
 		try {
-			const next = await window.tengen.mcp.getProject(projectCwd);
+			const next = await window.piSquare.mcp.getProject(projectCwd);
 			if (seq !== requestSeqRef.current) return;
 			setSnapshot(next);
 		} catch (err: unknown) {
@@ -61,7 +61,7 @@ export function useProjectMcpModel(projectCwd?: string): ProjectMcpModel {
 			setSaving(true);
 			setError(null);
 			try {
-				await window.tengen.mcp.setProject(projectCwd, nextConfig);
+				await window.piSquare.mcp.setProject(projectCwd, nextConfig);
 				setSnapshot((current) => ({ ...current, config: nextConfig }));
 			} catch (err: unknown) {
 				setError(err instanceof Error ? err.message : String(err));

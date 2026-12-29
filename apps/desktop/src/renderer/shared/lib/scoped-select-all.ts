@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 const OWN_SELECTION =
-	"textarea, select, [contenteditable=true], [role=textbox], .cm-editor, .monaco-editor, [data-terminal-surface], [data-tengen-plugin-root], webview, iframe";
+	"textarea, select, [contenteditable=true], [role=textbox], .cm-editor, .monaco-editor, [data-terminal-surface], [data-pi-square-plugin-root], webview, iframe";
 const TEXT_INPUT_TYPES = new Set(["text", "search", "url", "tel", "email", "password", "number"]);
 
 function hasOwnSelection(element: Element | null): boolean {
@@ -35,7 +35,7 @@ export function useSelectCurrentContent(): (event: KeyboardEvent) => void {
 		const target = lastTarget.current?.deref();
 		if (
 			hasOwnSelection(document.activeElement) ||
-			(target?.isConnected && target.closest("[data-tengen-plugin-root]"))
+			(target?.isConnected && target.closest("[data-pi-square-plugin-root]"))
 		)
 			return;
 		event.preventDefault();

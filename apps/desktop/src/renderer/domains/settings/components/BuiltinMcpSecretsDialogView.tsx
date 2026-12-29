@@ -2,7 +2,7 @@ import {
 	BuiltinMcpSecretsDialogView as ThemeBuiltinMcpSecretsDialogView,
 	type BuiltinMcpSecretsDialogViewLabels,
 	type BuiltinMcpSecretsDialogViewProps as ThemeProps,
-} from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/theme-ui/settings";
 import type { BuiltinMcpSecretsDialogModel } from "./useBuiltinMcpSecretsDialogModel";
 
 export type { BuiltinMcpSecretsDialogViewLabels };

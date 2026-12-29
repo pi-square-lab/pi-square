@@ -2,7 +2,7 @@ import { watch } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import type { SessionHistoryInfo } from "@tengen/runtime-core";
+import type { SessionHistoryInfo } from "@pi-square/runtime-core";
 import type {
 	HistoryWindowOpen,
 	HistoryWindowPage,

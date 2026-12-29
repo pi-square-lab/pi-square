@@ -28,6 +28,6 @@ func run(electron string, args []string, env []string) int {
 	if errors.As(err, &exitError) {
 		return exitError.ExitCode()
 	}
-	fmt.Fprintln(os.Stderr, "tengen:", err)
+	fmt.Fprintln(os.Stderr, "pi-square:", err)
 	return 1
 }

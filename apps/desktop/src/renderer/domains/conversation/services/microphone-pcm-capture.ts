@@ -27,7 +27,7 @@ export class MicrophonePcmCapture {
 			}
 			await this.context.audioWorklet.addModule(pcmCaptureWorkletUrl);
 			this.source = this.context.createMediaStreamSource(this.stream);
-			this.worklet = new AudioWorkletNode(this.context, "tengen-pcm-capture", {
+			this.worklet = new AudioWorkletNode(this.context, "pi-square-pcm-capture", {
 				numberOfInputs: 1,
 				numberOfOutputs: 1,
 				outputChannelCount: [1],

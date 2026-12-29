@@ -45,7 +45,7 @@ interface MockProcess {
 
 const initializeParams = {
 	protocolVersion: "2025-11-25",
-	clientInfo: { name: "tengen-test", version: "1" },
+	clientInfo: { name: "pi-square-test", version: "1" },
 };
 
 describe("StdioMcpClient protocol-era behavior", () => {

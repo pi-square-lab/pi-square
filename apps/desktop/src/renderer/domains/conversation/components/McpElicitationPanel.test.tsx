@@ -19,7 +19,7 @@ describe("McpElicitationPanel", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		getDefaultStore().set(pendingMcpElicitationsAtom, {});
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				session: { respondToMcpElicitation },
@@ -44,13 +44,13 @@ describe("McpElicitationPanel", () => {
 		getDefaultStore().set(pendingMcpElicitationsAtom, { "session-1": request });
 		render(<McpElicitationPanel request={request} />);
 
-		await user.type(screen.getByRole("textbox", { name: "Name" }), "Tengen");
+		await user.type(screen.getByRole("textbox", { name: "Name" }), "pi-square");
 		await user.click(screen.getByRole("button", { name: "mcpElicitation.submit" }));
 
 		await waitFor(() =>
 			expect(respondToMcpElicitation).toHaveBeenCalledWith("request-1", {
 				action: "accept",
-				content: { name: "Tengen" },
+				content: { name: "pi-square" },
 			}),
 		);
 		expect(getDefaultStore().get(pendingMcpElicitationsAtom)).toEqual({});

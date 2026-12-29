@@ -16,8 +16,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { createRegistry, defineExtension, defineTool, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import type { AIErrorDetails, Api, AssistantMessage, Context, Model, StreamFunction, ToolCall } from "@tengen/ai";
-import { AI_ERROR_CODES, createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
+import type { AIErrorDetails, Api, AssistantMessage, Context, Model, StreamFunction, ToolCall } from "@pi-square/ai";
+import { AI_ERROR_CODES, createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
 import { expect, it } from "vitest";
 
 const identity = { provider: "isolated", model: "recorded", api: "openai-responses" } as const;
@@ -74,7 +74,7 @@ function response(message: AssistantMessage, failure = message.failure): PiMessa
 		...(failure && {
 			errorMessage: failure.code,
 			diagnostics: [
-				{ type: "tengen.failure", timestamp, details: { code: failure.code, retryable: failure.retryable } },
+				{ type: "pi-square.failure", timestamp, details: { code: failure.code, retryable: failure.retryable } },
 			],
 		}),
 	};
@@ -199,7 +199,7 @@ async function open(source: StreamFunction, effects: string[]) {
 	}
 }
 
-it("Models 经受控 Tengen 流提交工具结果、累计缓存用量并单独请求摘要", async () => {
+it("Models 经受控 pi-square 流提交工具结果、累计缓存用量并单独请求摘要", async () => {
 	const effects: string[] = [];
 	const requests: Context[] = [];
 	const { root, harness } = await open((_, context) => {
@@ -269,7 +269,7 @@ it("失败按不可重试错误结算，持久记录仅包含白名单诊断", a
 		expect(JSON.stringify(entries)).not.toContain("private-body");
 		expect(entries.items.find((e) => e.kind === "pi.assistant")?.model?.[0]).toMatchObject({
 			stopReason: "error",
-			diagnostics: [{ type: "tengen.failure", details: { code: failure.code, retryable: false } }],
+			diagnostics: [{ type: "pi-square.failure", details: { code: failure.code, retryable: false } }],
 		});
 		expect(calls).toBe(1);
 	} finally {
@@ -293,7 +293,7 @@ it("同步抛错不会把供应商原文写进提交、任务和历史", async (
 		expect(entries.items.find((e) => e.kind === "pi.assistant")?.model?.[0]).toMatchObject({
 			stopReason: "error",
 			diagnostics: [
-				{ type: "tengen.failure", details: { code: AI_ERROR_CODES.STREAM_PROTOCOL_FAILED, retryable: false } },
+				{ type: "pi-square.failure", details: { code: AI_ERROR_CODES.STREAM_PROTOCOL_FAILED, retryable: false } },
 			],
 		});
 	} finally {
@@ -301,7 +301,7 @@ it("同步抛错不会把供应商原文写进提交、任务和历史", async (
 	}
 });
 
-it("中止活动生成会把取消送达 Tengen Provider，不会重新请求或执行工具", async () => {
+it("中止活动生成会把取消送达 pi-square Provider，不会重新请求或执行工具", async () => {
 	let started!: () => void;
 	const active = new Promise<void>((resolve) => {
 		started = resolve;

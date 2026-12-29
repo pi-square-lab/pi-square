@@ -1,5 +1,5 @@
-import type { ConversationDocument, PromptRequest } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, PromptRequest } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import {
 	listSiblingProjects,
 	type ProjectRegistryEntry,

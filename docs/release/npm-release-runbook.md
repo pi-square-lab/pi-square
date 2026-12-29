@@ -1,6 +1,6 @@
 # npm 公开包发布
 
-`@tengen-agent` 的八个包在此仓库维护。正式上传只走 [npm-release](../../.github/workflows/npm-release.yml)，不递归发布整个工作区，不创建 Desktop 标签。内部 CLI Host 保持 private，它的版本同时写入 [独立 npm 制品和桌面内置 CLI](../../apps/cli-host/scripts/compile-standalone.mjs)，不再跟随 Coding Agent 的版本。
+`@pi-square-lab` 的八个包在此仓库维护。正式上传只走 [npm-release](../../.github/workflows/npm-release.yml)，不递归发布整个工作区，不创建 Desktop 标签。内部 CLI Host 保持 private，它的版本同时写入 [独立 npm 制品和桌面内置 CLI](../../apps/cli-host/scripts/compile-standalone.mjs)，不再跟随 Coding Agent 的版本。
 
 ## 准备
 
@@ -8,12 +8,12 @@
 - `pnpm install --frozen-lockfile`，运行质量门禁和变更测试；公共插件合同变更同步 SDK 手册及脚手架。按下列命令检查所有包。仅需本地 CLI 归档时用 `pnpm run release:cli:pack`，该命令不会提交、打标签或上传。
 
 ```bash
-pnpm exec turbo run build --filter=@tengen/cli-host --filter=@tengen-agent/plugin-cli --filter=@tengen-agent/plugin-vite --filter=@tengen-agent/plugin-sdk --filter=@tengen-agent/capability-sdk
+pnpm exec turbo run build --filter=@pi-square/cli-host --filter=@pi-square-lab/plugin-cli --filter=@pi-square-lab/plugin-vite --filter=@pi-square-lab/plugin-sdk --filter=@pi-square-lab/capability-sdk
 pnpm run npm:prepare
 pnpm run npm:smoke
 ```
 
-- 仅使用 GitHub 托管的 Runner。`npm-production` 的部署规则仅允许 `main` 分支。各包的 npm Trusted Publisher 应为 `tengen-agent/tengen`、`npm-release.yml`、`npm-production`，允许直接发布。不要设置长期 npm 令牌。新关系须在两天内首次成功发布，过期则由维护者检查并重新配置，不绕过保护。参阅 [npm 官方文档](https://docs.npmjs.com/trusted-publishers/)。
+- 仅使用 GitHub 托管的 Runner。`npm-production` 的部署规则仅允许 `main` 分支。各包的 npm Trusted Publisher 应为 `pi-square-lab/pi-square`、`npm-release.yml`、`npm-production`，允许直接发布。不要设置长期 npm 令牌。新关系须在两天内首次成功发布，过期则由维护者检查并重新配置，不绕过保护。参阅 [npm 官方文档](https://docs.npmjs.com/trusted-publishers/)。
 
 ## 正式流程
 

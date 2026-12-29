@@ -1,2 +1,2 @@
-export type { InputBarBackgroundProps } from "@tengen-agent/theme-ui/chat";
-export { InputBarBackground } from "@tengen-agent/theme-ui/chat/InputBarBackground";
+export type { InputBarBackgroundProps } from "@pi-square-lab/theme-ui/chat";
+export { InputBarBackground } from "@pi-square-lab/theme-ui/chat/InputBarBackground";

@@ -1,5 +1,7 @@
 import { EventEmitter } from "node:events";
+import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const spawnCalls: Array<{ command: string; args: string[]; options: Record<string, unknown> }> = [];
@@ -30,6 +32,12 @@ const { SidecarManager } = await import("./sidecar-manager.js");
 function baseConfig() {
 	return {
 		binaryPath: "/tmp/im-gateway",
+		codingAgent: {
+			bin: process.execPath,
+			packageDir: join(import.meta.dirname, "coding-agent"),
+			runAsNode: true as const,
+			prefixArgs: ["agent-rpc-cli.mjs", "--scenario", "im-claw"],
+		},
 		conversationCwd: "/tmp/conversation",
 		state: [],
 		discord: { botToken: "tok" },
@@ -37,6 +45,7 @@ function baseConfig() {
 }
 
 afterEach(() => {
+	vi.unstubAllEnvs();
 	spawnCalls.length = 0;
 });
 
@@ -59,14 +68,22 @@ describe("sidecar 进程的代理环境", () => {
 		await manager.stop();
 	});
 
-	it("仍然继承父进程环境，不是只给代理变量", async () => {
-		process.env.TENGEN_PROXY_ENV_PROBE = "inherited";
+	it("pins the host and excludes inherited credentials and executable overrides", async () => {
+		vi.stubEnv("PI_SQUARE_IM_DESKTOP_BIN", "foreign");
+		vi.stubEnv("TENGEN_HOME", "foreign");
+		vi.stubEnv("NODE_OPTIONS", "foreign");
+		vi.stubEnv("OPENAI_API_KEY", "synthetic");
 		const manager = new SidecarManager({ readyTimeoutMs: 5_000, shutdownGraceMs: 50, backoffMs: [10] });
-		await manager.start(() => ({ ...baseConfig(), proxyEnv: { HTTPS_PROXY: "http://127.0.0.1:7890" } }));
-
+		await manager.start(() => ({
+			...baseConfig(),
+			proxyEnv: { PI_SQUARE_IM_DESKTOP_PACKAGE_DIR: "foreign", PI_SQUARE_HOME: "foreign", NODE_PATH: "foreign" },
+		}));
 		const env = spawnCalls.at(-1)?.options.env as NodeJS.ProcessEnv;
-		expect(env.TENGEN_PROXY_ENV_PROBE).toBe("inherited");
-		delete process.env.TENGEN_PROXY_ENV_PROBE;
+		expect(env.PI_SQUARE_IM_DESKTOP_BIN).toBe(process.execPath);
+		expect(env.PI_SQUARE_IM_DESKTOP_PACKAGE_DIR).toBe(baseConfig().codingAgent.packageDir);
+		expect(env.PI_SQUARE_HOME).toBe(getPiSquareHomePath());
+		for (const key of ["TENGEN_HOME", "NODE_PATH", "NODE_OPTIONS", "OPENAI_API_KEY"])
+			expect(env[key]).toBeUndefined();
 		await manager.stop();
 	});
 

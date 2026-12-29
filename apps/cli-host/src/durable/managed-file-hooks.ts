@@ -1,11 +1,11 @@
-import { wrapRuntimeToolsWithEcosystemHooks } from "@tengen/coding-agent/hooks";
+import { wrapRuntimeToolsWithEcosystemHooks } from "@pi-square/coding-agent/hooks";
 import {
 	claudeCodeHookProfile,
 	emptyHookDispatchOutcome,
 	type HookRequest,
 	mapToolToClaude,
-} from "@tengen/ecosystem-adapter";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ecosystem-adapter";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import {
 	createOperationHost,
 	type DurableProcessScope,
@@ -13,7 +13,7 @@ import {
 	type OperationIdentity,
 	type OperationOutcome,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { runManagedHook } from "./managed-submit-hook.js";
 import { type FileHookGrant, fileHookVersion, projectTools, type textScope } from "./text-binding.js";
 

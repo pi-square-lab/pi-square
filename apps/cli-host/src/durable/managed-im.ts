@@ -6,8 +6,8 @@ import {
 	type HostConnection,
 	type OperationIdentity,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
-import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { isDurableFamilyReserved } from "@pi-square/runtime-pi-durable";
 import type { textScope } from "./text-binding.js";
 
 export async function managedIm(binding: ReturnType<typeof textScope>, provision: boolean) {

@@ -1,28 +1,32 @@
-import type { StreamFunction } from "@tengen/ai";
+import type { StreamFunction } from "@pi-square/ai";
 import {
 	type CodingAgentRuntimeComposition,
 	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionSelection,
-} from "@tengen/coding-agent/composition";
+} from "@pi-square/coding-agent/composition";
 import {
 	ASK_USER_QUESTION_TOOL_DESCRIPTION,
 	AskUserQuestionToolInputSchema,
 	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME as ask,
-} from "@tengen/coding-agent/function-extensions";
-import { isCodingAgentSessionExecutionToolName } from "@tengen/coding-agent/host-services";
-import { CodingAgentPromptRequestAdapter } from "@tengen/coding-agent/model-context";
-import { bindCodingAgentProjectControls } from "@tengen/coding-agent/session-extensions";
-import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeToolDefinition, type ToolPolicy } from "@tengen/runtime-core/kernel";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
-import { createBackgroundCommandService } from "@tengen/runtime-node/coding";
+} from "@pi-square/coding-agent/function-extensions";
+import { isCodingAgentSessionExecutionToolName } from "@pi-square/coding-agent/host-services";
+import { CodingAgentPromptRequestAdapter } from "@pi-square/coding-agent/model-context";
+import { bindCodingAgentProjectControls } from "@pi-square/coding-agent/session-extensions";
+import { InitializationRollbackScope, type RuntimeHostSessionBackend } from "@pi-square/runtime-core";
+import {
+	PassthroughContextStrategy,
+	type RuntimeToolDefinition,
+	type ToolPolicy,
+} from "@pi-square/runtime-core/kernel";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
+import { createBackgroundCommandService } from "@pi-square/runtime-node/coding";
 import {
 	type DurableParams,
 	type DurablePeer,
 	type DurableProcessScope,
 	type DurableReply,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import {
 	createDurableProductRuntime,
 	type DurableForkDirectory,
@@ -31,7 +35,7 @@ import {
 	type ManualChildRow,
 	type ManualChildren,
 	manualTeamTool,
-} from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-pi-durable";
 import { z } from "zod";
 import { childInstructions } from "./managed-children.js";
 import { managedSummary } from "./managed-summary.js";

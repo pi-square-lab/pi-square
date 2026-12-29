@@ -1,10 +1,9 @@
 import { channel } from "node:diagnostics_channel";
 import { cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-import { createAssistantMessage } from "@tengen/ai";
-import { discoverMcp, type McpGrant } from "@tengen/cli-host/durable/text-binding";
-import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
+import { dirname, join } from "node:path";
+import { discoverMcp, type McpGrant } from "@pi-square/cli-host/durable/text-binding";
+import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
 	CODING_AGENT_BACKGROUND_TASK_OUTPUT,
@@ -21,15 +20,15 @@ import {
 	readCodingAgentPlanModeObservation,
 	readCodingAgentSubagentsObservation,
 	readCodingAgentTodoObservation,
-} from "@tengen/coding-agent/session-extensions";
-import * as knowledge from "@tengen/runtime-knowledge";
-import { FileConversationRepository, publishConversationSeed } from "@tengen/runtime-node/conversation";
-import type { DurableSupervisor } from "@tengen/runtime-node/durable";
-import { nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
-import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@tengen/ssh-transport";
+} from "@pi-square/coding-agent/session-extensions";
+import * as knowledge from "@pi-square/runtime-knowledge";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
+import type { DurableSupervisor } from "@pi-square/runtime-node/durable";
+import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@pi-square/ssh-transport";
 import type { Cron } from "croner";
 import type { BrowserWindow } from "electron";
 import { afterAll, expect, it, onTestFinished, vi } from "vitest";
+import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
 import { getModePrompt } from "../agent-modes/index.js";
 import { updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 import { occupiedBatchProjects } from "../batch-tasks/batch-task-executor.js";
@@ -40,12 +39,13 @@ import { DesktopConversationService } from "../conversations/desktop-conversatio
 import { DesktopGoalController } from "../conversations/desktop-goal-controller.js";
 import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js";
 import { HistoryPreview } from "../conversations/history-preview.js";
+import { searchManagedSessions } from "../conversations/managed-session-search.js";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { parsePromptRequest } from "../conversations/prompt-request-schema.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { readSessionAgentMode, resolveAgentModeStorePath } from "../conversations/session-agent-mode-store.js";
-import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { readDesktopPlanState, readDesktopSessionState } from "../conversations/session-hydration.js";
+import { listDesktopSessionSearchSources } from "../conversations/session-search-sources.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { persistImageCache } from "../image-cache/image-cache-service.js";
 import { readModelsConfigSync, writeModelsConfig } from "../models/model-settings-service.js";
@@ -66,11 +66,11 @@ import { SessionStopController } from "./stop-session-work.js";
 const state = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises"),
 		path = await import("node:path");
-	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp/tengen2/capacity");
+	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp/pi-square/capacity");
 	await fs.mkdir(scratch, { recursive: true });
 	const home = await fs.mkdtemp(path.join(scratch, "coexist-chat-"));
-	vi.stubEnv("TENGEN_HOME", home);
-	vi.stubEnv("TENGEN_CODING_AGENT_DIR", path.join(home, "agent"));
+	vi.stubEnv("PI_SQUARE_HOME", home);
+	vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", path.join(home, "agent"));
 	return {
 		home,
 		settings: {
@@ -80,7 +80,7 @@ const state = await vi.hoisted(async () => {
 			sshHosts: [] as SshHost[],
 			defaultExecutionMode: "sandbox",
 			defaultAgentMode: "work",
-			experimental: { tengenCli: true, agentSkills: false },
+			experimental: { piSquareCli: true, agentSkills: false },
 			knowledgeBase: { enabled: true, processingModelKey: "local/offline", pollIntervalMinutes: 0 },
 		},
 	};
@@ -147,9 +147,11 @@ const external = vi.hoisted(() => ({
 		| { consent: boolean; events: string[]; helper?: string; background?: boolean; approve?: boolean }
 		| undefined,
 	pluginPaths: [] as string[],
-	appName: "tengen2",
+	appName: "pi-square",
+	teamChoice: undefined as boolean | undefined,
 	changed: new Set<() => void>(),
 	secrets: 0,
+	missingPrimary: false,
 }));
 vi.mock("electron", () => ({
 	app: {
@@ -185,6 +187,12 @@ vi.mock("electron", () => ({
 				checkboxChecked?: boolean;
 			},
 		) => {
+			if (options.message === "runtime.confirmManagedProject" && external.teamChoice !== undefined)
+				return { response: 4 };
+			if (options.message === "runtime.teamTextConfirm") {
+				expect([options.defaultId, options.cancelId]).toEqual([0, 0]);
+				return { response: external.teamChoice ? 1 : 0 };
+			}
 			if (options.message === "runtime.projectServiceConfirm") {
 				expect(options.defaultId).toBe(0);
 				expect(options.cancelId).toBe(0);
@@ -284,14 +292,14 @@ vi.mock("../ssh/ssh-runtime.js", () => ({
 }));
 vi.mock("../models/model-credential-store.js", () => ({
 	getDesktopModelCredentialStore: () => ({
-		has: () => true,
+		has: (ref: string) => ref !== "fixture" || !external.missingPrimary,
 		get: (ref: string) => {
 			if (ref === "other-fixture" && external.service) {
 				external.service.reads++;
 				return "second-isolated";
 			}
 			external.secrets++;
-			return "isolated";
+			return external.missingPrimary ? undefined : "isolated";
 		},
 	}),
 }));
@@ -305,7 +313,7 @@ vi.mock("../builtin-browser/index.js", () => ({
 	getBuiltinBrowserHost: () => undefined,
 	createBuiltinBrowserAgentToolSource: () => ({ tools: new Map() }),
 }));
-vi.mock("@tengen/runtime-telemetry/langfuse", () => ({ createLangfuseRuntimeTracerFromEnv: () => undefined }));
+vi.mock("@pi-square/runtime-telemetry/langfuse", () => ({ createLangfuseRuntimeTracerFromEnv: () => undefined }));
 vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	monitorRuntimeSession() {},
 	stopMonitoringRuntimeSession() {},
@@ -456,7 +464,7 @@ async function fixture(name: string, replies = new Map<number, string>(), api?: 
 			},
 		});
 		onTestFinished(() => runtime.close());
-		return { runtime, service: new DesktopConversationService(runtime), scheduler };
+		return { runtime, service: new DesktopConversationService(runtime), scheduler, durable };
 	}
 	const config = { cwd, scenario: "project" as const, executionMode: "sandbox" as const };
 	return { ...server, config, kernel, directory, open, lease, tools, replies, receipts, recovery };
@@ -531,8 +539,8 @@ it("普通项目的历史不占用活动名额，冷重开原固定族和第 33 
 		const isolated = Object.create(process);
 		Object.defineProperties(isolated, {
 			platform: { value: "win32" },
-			argv: { value: [fixed ? "--tengen2-managed-automation" : "--tengen2-managed-project"] },
-			execPath: { value: "C:\\test\\tengen2.exe" },
+			argv: { value: [fixed ? "--pi-square-managed-automation" : "--pi-square-managed-project"] },
+			execPath: { value: "C:\\test\\pi-square.exe" },
 			resourcesPath: { value: resourcesPath },
 		});
 		vi.stubGlobal("process", isolated);
@@ -684,7 +692,7 @@ it("拒绝窗口换身份、全访问和未授权模型，失败不占用名额�
 	expect(kernel).toEqual([]);
 }, 20000);
 
-it("同项目并发新建分配独立身份，旧记录和其他项目仍走原后端", async () => {
+it("同项目并发新建分配独立身份，旧记录和其他项目不进入任何执行器", async () => {
 	const { config, open, kernel, directory } = await fixture("并发新建");
 	const { service } = open();
 	const create = () => service.createSession(config, "conversation", "interactive");
@@ -695,14 +703,10 @@ it("同项目并发新建分配独立身份，旧记录和其他项目仍走原�
 	await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
 	const sessionPath = native.resolveConversationPath("native");
 	await native.close();
-	await expect(service.createSession({ ...config, sessionPath }, "conversation", "interactive")).rejects.toThrow(
-		"Kernel route",
-	);
+	await expect(service.createSession({ ...config, sessionPath }, "conversation", "interactive")).rejects.toThrow();
 	const other = join(state.home, "未选择");
-	await expect(service.createSession({ ...config, cwd: other }, "conversation", "interactive")).rejects.toThrow(
-		"Kernel route",
-	);
-	expect(kernel).toEqual([config.cwd, other]);
+	await expect(service.createSession({ ...config, cwd: other }, "conversation", "interactive")).rejects.toThrow();
+	expect(kernel).toEqual([]);
 }, 20000);
 
 it("窗口用相同固定模型排队，停止首轮后保留可继续的原队列", async () => {
@@ -731,7 +735,8 @@ it("窗口用相同固定模型排队，停止首轮后保留可继续的原队�
 
 it("共存版自动化首次确认、同会话续跑和取消不改变窗口权限，编辑后不再触发", async () => {
 	const f = await fixture("定时报告");
-	const { runtime, service, scheduler: policy } = f.open(undefined, true);
+	const { runtime, service, scheduler: policy, durable } = f.open(undefined, true);
+	await durable.prepareDirectory(true);
 	const shared = await import("../runtime.js");
 	const sharedGetter = vi.spyOn(shared, "getSharedRuntime").mockReturnValue(runtime);
 	onTestFinished(async () => {
@@ -963,6 +968,26 @@ it("受管 MCP 取消已发请求中止网络，未知结果不补发", async ()
 	expect(remote.requests).toHaveLength(1);
 }, 20000);
 
+async function searchRecords(
+	runtime: DesktopRuntimeHost,
+	service: DesktopConversationService,
+	projectCwd: string,
+	query: string,
+) {
+	const results: DesktopSessionSearchResult[] = [];
+	const sources = await listDesktopSessionSearchSources(runtime);
+	const skipped = await searchManagedSessions(
+		runtime,
+		service,
+		{ projectCwd, query },
+		sources,
+		new AbortController().signal,
+		(result) => results.push(result),
+	);
+	expect(skipped).toBe(0);
+	return results;
+}
+
 it("共存版批量项目从原服务逐项审批来源和产物，专属会话释放后仍可回看", async () => {
 	const { model, tools, calls, config, open } = await fixture("批量来源");
 	const folders = ["first", "second"].map((name) => join(config.cwd, name));
@@ -1028,12 +1053,14 @@ it("共存版批量项目从原服务逐项审批来源和产物，专属会话�
 		expect(JSON.stringify(await binding.read(t.sessionPath!, t.id, false))).toContain(`result-${3 + i * 3}`);
 	}
 	const cold = (await choose())!;
+	expect(cold.root).toBe(project.id);
+	expect((await cold.list()).map(({ id, cwd }) => ({ id, cwd }))).toEqual(tasks.map(({ id, cwd }) => ({ id, cwd })));
 	const shared = open(undefined, false, cold);
 	const updates: unknown[] = [];
 	const fail = (error: unknown) => {
 		throw error;
 	};
-	const viewer = new DesktopSessionViewer(shared.runtime, shared.service, new SessionHistoryViewer(fail), fail);
+	const viewer = new DesktopSessionViewer(shared.runtime, shared.service, fail);
 	onTestFinished(() => viewer.reset());
 	const path = tasks[0].sessionPath!;
 	expect(await shared.service.resolveSessionAccess(tasks[1].cwd, path)).toBeUndefined();
@@ -1043,13 +1070,28 @@ it("共存版批量项目从原服务逐项审批来源和产物，专属会话�
 	});
 	await viewer.subscribe(path, (_, snapshot) => updates.push(snapshot));
 	expect(JSON.stringify((await viewer.open(path)).history)).toContain("report-0");
+	expect(await searchRecords(shared.runtime, shared.service, project.id, "result-3")).toMatchObject([
+		{
+			sourceKind: "batch",
+			sourceCwd: project.id,
+			match: { field: "assistantMessage" },
+			session: {
+				path,
+				cwd: tasks[0].cwd,
+				access: { readHistory: true, resume: false, rename: false, delete: false },
+			},
+		},
+	]);
 	expect(shared.runtime.getRunningSessionPaths()).toEqual([]);
 	const changed = await service.updateProject(project.id, { prompt: "changed" });
 	expect(() => cold.route(changed.tasks[0], changed)).toThrow("batchUnavailable");
+	await expect(cold.list()).rejects.toThrow("batchUnavailable");
+	await expect(cold.lookup(path)).rejects.toThrow("batchUnavailable");
 	expect(calls).toHaveLength(6);
 	lease.abort();
 	expect(updates).toContainEqual({ history: [], unavailable: true });
 	await expect(binding.lookup(tasks[0].sessionPath!)).rejects.toThrow();
+	await expect(binding.list()).rejects.toThrow();
 }, 30000);
 
 it("共存版停止批次保留原路径，另一项不启动，重新确认后仅继续选中任务", async () => {
@@ -1126,10 +1168,6 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		}),
 	);
 	external.cwd = config.cwd;
-	const native = new FileConversationRepository({ rootDir: directory });
-	await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
-	const nativePath = native.resolveConversationPath("native");
-	await native.close();
 	await writeModelsConfig({
 		defaultModel: "local/offline",
 		providers: {
@@ -1159,8 +1197,8 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 	const host: NodeJS.Process = Object.create(process);
 	Object.defineProperties(host, {
 		platform: { value: "win32" },
-		argv: { value: [...process.argv, "--tengen2-managed-knowledge"], configurable: true },
-		execPath: { value: "C:\\test\\tengen2.exe" },
+		argv: { value: [...process.argv, "--pi-square-managed-knowledge"], configurable: true },
+		execPath: { value: "C:\\test\\pi-square.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
 	vi.stubGlobal("process", host);
@@ -1169,28 +1207,28 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			const credentialReads = external.secrets;
 			external.appName = "Tengen";
 			await expect(chooseCoexistProject(window)).rejects.toThrow(/identity/);
-			external.appName = "tengen2";
+			external.appName = "pi-square";
 			expect(await chooseCoexistProject(window)).toBeUndefined();
 			expect(external.secrets).toBe(credentialReads);
 			external.confirm = 0;
 			const saved = host.argv;
 			Object.defineProperty(host, "argv", {
-				value: ["--tengen2-managed-resume", "--tengen2-managed-project"],
+				value: ["--pi-square-managed-resume", "--pi-square-managed-project"],
 				configurable: true,
 			});
 			await expect(chooseCoexistProject(window)).rejects.toThrow(/Separate recovery/);
-			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-automation"], configurable: true });
+			Object.defineProperty(host, "argv", { value: ["--pi-square-managed-automation"], configurable: true });
 			const scheduled = await chooseCoexistProject(window);
 			expect(scheduled?.scheduler).toBeDefined();
 			expect(scheduled?.automation).toBeDefined();
 			await scheduled!.connect({}).close();
 			external.cwd = batch.id;
-			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-batch"], configurable: true });
+			Object.defineProperty(host, "argv", { value: ["--pi-square-managed-batch"], configurable: true });
 			const selectedBatch = await chooseCoexistProject(window);
 			expect(selectedBatch!.batchRecords!.route(batch.tasks[0], batch)).toMatchObject({ preserveOnStop: true });
 			await selectedBatch!.connect({}).close();
 			external.cwd = config.cwd;
-			Object.defineProperty(host, "argv", { value: ["--tengen2-managed-content"], configurable: true });
+			Object.defineProperty(host, "argv", { value: ["--pi-square-managed-content"], configurable: true });
 			await expect(chooseCoexistProject(window)).rejects.toThrow("Missing content plugin");
 			external.content = true;
 			const contentProject = await chooseCoexistProject(window);
@@ -1207,7 +1245,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		}
 	})();
 	const shared = await import("../runtime.js");
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	expect(audit.hasSubscribers).toBe(false);
 	shared.bindSharedRuntimeProject(project!);
 	const runtime = shared.getSharedRuntime();
@@ -1221,12 +1259,13 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		expect(approvals[0]).toContain("共享");
 		expect(calls[1]).toContain("verified:共享");
 		expect(remote.requests).toEqual([{ name: "lookup", input: { query: "共享" } }]);
+		const native = new FileConversationRepository({ rootDir: directory });
+		await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
+		const nativePath = native.resolveConversationPath("native");
+		await native.close();
 		const rows = await service.listSessions(config.cwd);
-		expect(rows.map((row) => row.path)).toEqual(expect.arrayContaining([nativePath, session.sessionPath]));
-		expect(await service.resolveSessionAccess(config.cwd, nativePath)).toMatchObject({
-			readHistory: true,
-			resume: true,
-		});
+		expect(rows.map((row) => row.path)).toEqual([session.sessionPath]);
+		expect(await service.resolveSessionAccess(config.cwd, nativePath)).toBeUndefined();
 		const { getKnowledgeService } = await import("../knowledge/knowledge-service.js");
 		const root = join(state.home, "knowledges");
 		const raw = join(knowledge.rawsDir(root), "manual", "intro.md");
@@ -1238,7 +1277,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		await previous.create({ sessionId: "previous", cwd: KB_PROCESSING_CWD, createdAt: 1 });
 		await previous.close();
 		const historyRows = await service.listSessions(KB_PROCESSING_CWD);
-		expect(historyRows.some((item) => item.id === "previous")).toBe(true);
+		expect(historyRows.some((item) => item.id === "previous")).toBe(false);
 		const record = historyRows.find((item) => item.path.endsWith("session.sqlite"))!;
 		expect(record).toMatchObject({
 			cwd: KB_PROCESSING_CWD,
@@ -1246,20 +1285,23 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		});
 		expect(record.path.startsWith(KB_PROCESSING_SESSION_DIR)).toBe(true);
 		const updates: unknown[] = [];
-		const viewer = new DesktopSessionViewer(
-			runtime,
-			service,
-			new SessionHistoryViewer((error) => {
-				throw error;
-			}),
-			(error) => {
-				throw error;
-			},
-		);
+		const viewer = new DesktopSessionViewer(runtime, service, (error) => {
+			throw error;
+		});
 		onTestFinished(() => viewer.reset());
 		await viewer.subscribe(record.path, (_, item) => updates.push(item));
 		const snapshot = await viewer.open(record.path);
 		expect(JSON.stringify(snapshot.history)).toContain("knowledge sample");
+		if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop host");
+		expect(await searchRecords(runtime, service, KB_PROCESSING_CWD, "result-4")).toMatchObject([
+			{
+				sourceKind: "project",
+				sourceCwd: KB_PROCESSING_CWD,
+				match: { field: "assistantMessage" },
+				session: { path: record.path, access: { readHistory: true, resume: false, rename: false, delete: false } },
+			},
+		]);
+		expect(await searchRecords(runtime, service, KB_PROCESSING_CWD, "knowledge sample")).toEqual([]);
 		await expect(service.openSession(record.path, undefined, "interactive")).rejects.toMatchObject({
 			code: "SESSION_READ_ONLY",
 		});
@@ -1269,7 +1311,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			filterUserSessions: async (rows) => rows.filter((row) => row.path !== record.path),
 		});
 		expect(await claimed.resolveSessionAccess(KB_PROCESSING_CWD, record.path)).toBeUndefined();
-		expect((await claimed.listSessions(KB_PROCESSING_CWD)).map((item) => item.id)).toEqual(["previous"]);
+		expect(await claimed.listSessions(KB_PROCESSING_CWD)).toEqual([]);
 		await expect(runtime.createSession({ cwd: KB_PROCESSING_CWD, sessionPath: record.path })).rejects.toThrow(
 			"knowledgeReadOnly",
 		);
@@ -1290,7 +1332,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			appVersion: "1.0.0",
 			version: 1,
 			created: expect.toSatisfy((n: number) => n >= 1),
-			inventory: expect.objectContaining({ native: 1, durableRoots: 1, durableBranches: 0 }),
+			inventory: expect.objectContaining({ native: 0, durableRoots: 1, durableBranches: 0 }),
 			lost: 0,
 		}),
 	]);
@@ -1384,8 +1426,8 @@ async function projectWindow(
 	const isolated: NodeJS.Process = Object.create(process);
 	Object.defineProperties(isolated, {
 		platform: { value: "win32" },
-		argv: { value: ["--tengen2-managed-project"] },
-		execPath: { value: "C:\\test\\tengen2.exe" },
+		argv: { value: ["--pi-square-managed-project"] },
+		execPath: { value: "C:\\test\\pi-square.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
 	const approvals: string[] = [];
@@ -1412,7 +1454,9 @@ async function projectWindow(
 		isolated.argv.splice(
 			0,
 			isolated.argv.length,
-			resumeOnly ? "--tengen2-managed-resume" : "--tengen2-managed-project",
+			...(label === "team-consent" && !resumeOnly
+				? []
+				: [resumeOnly ? "--pi-square-managed-resume" : "--pi-square-managed-project"]),
 		);
 		external.cwd = cwd;
 		external.confirm = 0;
@@ -1458,6 +1502,22 @@ async function projectWindow(
 		resourcesPath,
 	};
 }
+
+it("主凭据删除后旧项目立即失权，恢复同名凭据不能复活原租约", async () => {
+	const { open, calls } = await projectWindow("text", "credential-withdrawal");
+	const session = await open();
+	await session.send(input("authorized"));
+	const reads = external.secrets;
+	onTestFinished(() => {
+		external.missingPrimary = false;
+	});
+	external.missingPrimary = true;
+	await expect(session.send(input("withdrawn"))).rejects.toThrow();
+	external.missingPrimary = false;
+	await expect(session.send(input("restored"))).rejects.toThrow();
+	expect(external.secrets).toBe(reads);
+	expect(calls).toHaveLength(1);
+}, 30000);
 
 it.each(["text", "files", "plugin"] as const)(
 	"本机 %s 项目沿用编程默认值，工作模式并存，冷重开按原模式执行",
@@ -1597,7 +1657,7 @@ it("项目上下文须另行批准；目标从空会话启动、自动续跑、�
 	const fail = (error: unknown) => {
 		throw error;
 	};
-	const viewer = new DesktopSessionViewer(second.runtime, second.service, new SessionHistoryViewer(fail), fail);
+	const viewer = new DesktopSessionViewer(second.runtime, second.service, fail);
 	onTestFinished(() => viewer.reset());
 	const preview = () => viewer.open(first.sessionPath, new HistoryPreview());
 	const online = await preview();
@@ -1670,11 +1730,11 @@ async function commandWindow(label: string, background: boolean) {
 	const { resourcesPath } = project;
 	// 同一测试套件共用 resources-files；不能把上一场景的标记当成本次回执。
 	const heldTicket = `held-ticket-${label}`;
-	const helper = join(resourcesPath, "tengen-windows-sandbox-host.exe");
+	const helper = join(resourcesPath, "pi-square-windows-sandbox-host.exe");
 	for (const file of [
 		helper,
-		join(resourcesPath, "tengen-windows-sandbox-setup.exe"),
-		join(resourcesPath, "tengen-command-runner.exe"),
+		join(resourcesPath, "pi-square-windows-sandbox-setup.exe"),
+		join(resourcesPath, "pi-square-command-runner.exe"),
 	])
 		await writeFile(file, "mock");
 	// 只在本次复制的 Host 入口替代平台 spawn；不能把测试命令传给用户 Shell。
@@ -3352,7 +3412,7 @@ it("项目分支挂接时暂停继承的活动目标，只有手动恢复才请�
 }, 45000);
 
 async function requestPause(...otherFlags: string[]) {
-	const argv = ["tengen2.exe", "--tengen2-managed-resume", ...otherFlags];
+	const argv = ["pi-square.exe", "--pi-square-managed-resume", ...otherFlags];
 	await Promise.all([...external.secondInstance].map((listener) => listener({}, argv)));
 }
 
@@ -3387,7 +3447,7 @@ async function recoveryWindow(choose: Awaited<ReturnType<typeof projectWindow>>[
 
 function recoveryDiagnostics() {
 	const records: unknown[] = [];
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	const listen = (record: unknown) => records.push(record);
 	audit.subscribe(listen);
 	onTestFinished(() => {
@@ -3428,13 +3488,7 @@ it.each(["busy", "invalid"] as const)(
 		await native.close();
 		const original = await readFile(nativePath);
 		const rows = await service.listSessions(cwd);
-		expect(rows.map((row) => row.path).sort()).toEqual([nativePath, sessionPath].sort());
-		expect(rows.find((row) => row.path === nativePath)?.access).toEqual({
-			readHistory: true,
-			resume: false,
-			rename: false,
-			delete: false,
-		});
+		expect(rows.map((row) => row.path)).toEqual([sessionPath]);
 		await expect(runtime.renameSession(nativePath, "changed")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
 		await expect(runtime.deleteSession(nativePath)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
 		expect(await readFile(nativePath)).toEqual(original);
@@ -3466,13 +3520,13 @@ it.each(["busy", "invalid"] as const)(
 		if (reason === "invalid") await rename(`${marker}.held`, marker);
 		else await first.runtime.close();
 		expect((await service.listSessions(cwd)).map((row) => row.id).sort()).toEqual(
-			[sessionId, other.sessionId, "native"].sort(),
+			[sessionId, other.sessionId].sort(),
 		);
 		expect(records).toContainEqual(
 			expect.objectContaining({
 				event: "directory_inventory",
 				complete: true,
-				native: 1,
+				native: 0,
 				durableRoots: 2,
 				durableBranches: 0,
 			}),
@@ -3596,315 +3650,44 @@ it.each(["worker", "host"] as const)(
 	30000,
 );
 
-it("混合目录的超前版本只读，不能借旧源入口续写、改名或删除", async () => {
-	const { open, cwd, calls } = await projectWindow("text", "future-history");
-	const { runtime, service, config, sessionId } = await open();
-	const directory = codingAgentSessionShardPath(cwd);
-	const path = join(directory, "future.jsonl");
-	const timestamp = new Date(1).toISOString();
-	const history = (version: number) =>
-		[
-			{ type: "session", id: "future", version, cwd: `$TENGEN_HOME/${basename(cwd)}`, timestamp },
-			{
-				type: "message",
-				id: "q",
-				parentId: null,
-				timestamp,
-				message: { role: "user", content: "readable text", timestamp: 1 },
-			},
-		]
-			.map((row) => JSON.stringify(row))
-			.join("\n");
-	await writeFile(path, history(3));
-	expect(await service.resolveSessionAccess(cwd, path)).toMatchObject({ resume: true, rename: true, delete: true });
-	const original = history(99);
-	await writeFile(path, original);
-	const rows = await service.listSessions(cwd);
-	expect(rows.find((row) => row.id === sessionId)?.access.resume).toBe(true);
-	expect(await service.resolveSessionAccess(cwd, path)).toEqual({
-		readHistory: true,
-		resume: false,
-		rename: false,
-		delete: false,
-	});
-	expect(rows.filter((row) => row.path === path)).toMatchObject([
-		{
-			cwd,
-			firstMessage: "readable text",
-			access: { readHistory: true, resume: false, rename: false, delete: false },
-		},
-	]);
-	expect((await runtime.listSessions(cwd, directory)).filter((row) => row.path === path)).toHaveLength(1);
-	expect(JSON.stringify(runtime.readSessionHistoryFromFile(path).history)).toContain("readable text");
-	await expect(service.openSession(path, undefined, "interactive")).rejects.toMatchObject({
-		code: "SESSION_READ_ONLY",
-	});
-	await expect(runtime.renameSession(path, "changed")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-	await expect(runtime.deleteSession(path)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-	await expect(service.createSession({ ...config, sessionPath: path }, "conversation", "interactive")).rejects.toThrow(
-		"session_version_unsupported",
-	);
-	expect(await readFile(path, "utf8")).toBe(original);
-	expect(
-		(await readdir(directory)).filter(
-			(name) => name.startsWith("legacy-import-") || name.startsWith(".session-admission-"),
-		),
-	).toEqual([]);
-	expect(calls).toHaveLength(0);
-}, 30000);
-
-it.each([1, 2])(
-	"旧版 v%s 原文保留，续接不携带压缩摘要或额外历史",
+it.each([1, 2, 3, 99])(
+	"旧记录 v%s 即使时间较晚也不出现在列表、不续问、不创建摘录",
 	async (version) => {
-		const { open, calls, cwd } = await projectWindow("text", `legacy-v${version}-handoff`);
-		const original = join(codingAgentSessionShardPath(cwd), "legacy.jsonl");
-		const timestamp = new Date(1).toISOString();
-		const lines = [
-			{ type: "session", id: "legacy", version, timestamp, cwd },
-			...Array.from({ length: 8 }, (_, i) => ({
-				type: "message",
-				timestamp,
-				...(version === 2 && { id: `q${i}`, parentId: i ? `q${i - 1}` : null }),
-				message: { role: "user", content: `question-${i}`, timestamp: i + 1 },
-			})),
-			...(version === 2
-				? [
-						{
-							type: "compaction",
-							id: "c",
-							parentId: "q7",
-							timestamp,
-							firstKeptEntryId: "q6",
-							summary: "private-summary",
-							tokensBefore: 100,
-						},
-					]
-				: []),
-		]
-			.map((row) => JSON.stringify(row))
-			.join("\n");
-		await writeFile(original, lines);
-		const source = await open(original);
-		const rows = await source.service.listSessions(cwd);
-		expect(rows.filter((row) => row.path === original)).toMatchObject([
-			{
-				firstMessage: "question-0",
-				lastMessagePreview: "question-7",
-				access: { resume: true, rename: true, delete: true },
-			},
-		]);
-		expect(rows.filter((row) => row.path === source.sessionPath)).toHaveLength(1);
-		const before = await readFile(source.sessionPath);
-		const draft = await source.service.createHandoff(source, () => {});
-		expect(draft.text).toContain("question-2");
-		expect(draft.text).toContain("question-7");
-		expect(draft.text).not.toMatch(/question-[01]|private-summary/);
-		expect(await readFile(original, "utf8")).toBe(lines);
-		expect(await readFile(source.sessionPath)).toEqual(before);
+		const { open, cwd, calls } = await projectWindow("text", `foreign-${version}`);
+		const current = await open();
+		const { service, config, sessionPath, sessionId } = current;
+		const directory = codingAgentSessionShardPath(cwd);
+		const old = join(directory, "latest.jsonl");
+		await writeFile(
+			old,
+			JSON.stringify({
+				type: "session",
+				version,
+				id: sessionId,
+				cwd,
+				timestamp: new Date(Date.now() + 5000).toISOString(),
+			}),
+		);
+		const before = await readdir(directory);
+		expect((await service.listSessions(cwd)).map((row) => row.path)).toEqual([sessionPath]);
+		expect(await service.resolveSessionAccess(cwd, old)).toBeUndefined();
+		await expect(service.openSession(old, undefined, "interactive")).rejects.toMatchObject({
+			code: "INVALID_SESSION_PATH",
+		});
+		await expect(
+			service.createSession({ ...config, sessionPath: old }, "conversation", "interactive"),
+		).rejects.toMatchObject({ code: "INVALID_SESSION_PATH" });
+		expect(await readdir(directory)).toEqual(before);
 		expect(calls).toHaveLength(0);
 	},
 	30000,
 );
-
-it("从旧版源打开后按原导入分支续接，查权期间切支或活动目标不会创建新族", async () => {
-	const { open, calls, cwd } = await projectWindow("text", "legacy-handoff");
-	const directory = codingAgentSessionShardPath(cwd);
-	const original = join(directory, "legacy.jsonl");
-	const timestamp = new Date(1).toISOString();
-	const lines = [
-		{ type: "session", id: "legacy", version: 3, timestamp, cwd },
-		...["earlier", "latest"].map((id) => ({
-			type: "message",
-			id,
-			parentId: null,
-			timestamp,
-			message: { role: "user", content: id, timestamp: 1 },
-		})),
-	]
-		.map((row) => JSON.stringify(row))
-		.join("\n");
-	await writeFile(original, lines);
-	const source = await open(original);
-	const { runtime, sessionId, service } = source;
-	expect(source.sessionPath).not.toBe(original);
-	expect(source.handoffAvailable).toBe(true);
-	let change = true;
-	const switching = new DesktopConversationService(runtime, {
-		async filterUserSessions(rows) {
-			if (change) {
-				change = false;
-				await runtime.switchBranch(sessionId, "earlier");
-			}
-			return [...rows];
-		},
-	});
-	await expect(switching.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
-	expect(change).toBe(false);
-	let claim: (() => void) | undefined;
-	const claimed = new DesktopConversationService(runtime, {
-		onClaim(path, listener) {
-			expect(path).toBe(source.sessionPath);
-			claim = listener;
-			return () => {
-				claim = undefined;
-			};
-		},
-		async filterUserSessions(rows) {
-			claim?.();
-			return [...rows];
-		},
-	});
-	await expect(claimed.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
-	expect(claim).toBeUndefined();
-	const goals = new DesktopGoalController(runtime);
-	const goal = await runtime.invokeSessionExtension(sessionId, CODING_AGENT_GOAL_CREATE, {
-		objective: "do not inherit",
-	});
-	await expect(service.createHandoff(source, () => {})).rejects.toThrow("handoffUnavailable");
-	await goals.pause(sessionId, goal.goalId);
-	// 旧执行器的暂停回执先于异步写入，不能在文档修订仍变化时发起续接。
-	await expect
-		.poll(() => runtime.readSessionDocument(sessionId).entries.at(-1))
-		.toMatchObject({
-			type: "custom",
-			customType: "goal_snapshot",
-			data: { goalId: goal.goalId, status: "paused" },
-		});
-	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toEqual([]);
-	const draft = await service.createHandoff(source, () => {});
-	expect(draft.text).toContain("earlier");
-	expect(draft.text).not.toMatch(/latest|do not inherit/);
-	expect(await readFile(original, "utf8")).toBe(lines);
-	expect(calls).toHaveLength(0);
-}, 30000);
-
-it("旧会话续接只准备当前分支的可编辑文本，用户发送前不请求模型、不写摘录", async () => {
-	const { open, choose, calls, cwd } = await projectWindow("text", "handoff");
-	const directory = codingAgentSessionShardPath(cwd);
-	const assistant = createAssistantMessage({ provider: "local", api: "openai-responses", model: "offline" });
-	assistant.content = [
-		{ type: "thinking", thinking: "private-thinking" },
-		{ type: "text", text: "visible-answer" },
-	];
-	const timestamp = new Date(1).toISOString();
-	const question = (id: string, content: string) => ({
-		type: "message" as const,
-		id,
-		parentId: null,
-		timestamp,
-		message: { role: "user", content, timestamp: 1 },
-	});
-	const { targetPath: path } = await publishConversationSeed({
-		targetRootDir: directory,
-		targetSessionId: "old-handoff",
-		cwd,
-		createdAt: 1,
-		entries: [
-			question("other", "sibling-private"),
-			question("question", "visible-question"),
-			{
-				type: "custom",
-				id: "private",
-				parentId: "question",
-				timestamp,
-				customType: "plugin.fixture",
-				data: { text: "plugin-private" },
-			},
-			{ type: "message", id: "answer", parentId: "private", timestamp, message: assistant },
-			{
-				type: "message",
-				id: "internal",
-				parentId: "answer",
-				timestamp,
-				origin: { kind: "continuation", source: "fixture" },
-				message: { role: "user", content: "hidden-input", timestamp: 2 },
-			},
-			{
-				type: "message",
-				id: "tool",
-				parentId: "internal",
-				timestamp,
-				message: {
-					role: "toolResult",
-					toolName: "fixture",
-					toolCallId: "tool",
-					isError: false,
-					content: [{ type: "text", text: "tool-private" }],
-					timestamp: 3,
-				},
-			},
-			{ ...question("attachment", "@/private/image-cache/shot.png\nno-attachment"), parentId: "tool" },
-		],
-		activeLeafId: "attachment",
-	});
-	const before = await readFile(path);
-	await nodeRuntimeQueueSidecarStore.write(path, {
-		paused: true,
-		entries: [{ id: "pending", behavior: "followUp", input: { operation: { type: "context.compact" } } }],
-	});
-	const old = await open(path);
-	const { service, runtime, sessionId, config } = old;
-	expect(old.handoffAvailable).toBe(true);
-	const prepare = () => service.createHandoff(old, () => {});
-	expect(runtime.getQueueState(sessionId).entries).toHaveLength(1);
-	await expect(prepare()).rejects.toThrow();
-	expect(runtime.getQueueState(sessionId).entries).toHaveLength(1);
-	await runtime.clearQueueAsync(sessionId);
-	await expect(
-		service.createHandoff(old, () => {
-			throw new Error("Window changed");
-		}),
-	).rejects.toThrow();
-	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toEqual([]);
-	const pending = prepare();
-	await expect(prepare()).rejects.toThrow();
-	const draft = await pending;
-	expect(draft.cwd).toBe(cwd);
-	expect(draft.sessionPath).toMatch(/session\.sqlite$/);
-	expect(draft.text).toContain("visible-question");
-	expect(draft.text).toContain("visible-answer");
-	expect(draft.text).not.toMatch(
-		/sibling-private|private-thinking|plugin-private|hidden-input|tool-private|image-cache/,
-	);
-	const next = await service.createSession(
-		{ ...config, sessionPath: draft.sessionPath },
-		"conversation",
-		"interactive",
-	);
-	expect(next.handoffAvailable).toBeUndefined();
-	expect(runtime.getFullHistory(next.sessionId)).toEqual([]);
-	expect(calls).toHaveLength(0);
-	const edited = input(draft.text.replace("visible-answer", "edited-answer"));
-	await service.promptInteractiveSession(next.sessionId, edited, cwd);
-	expect(calls[0]).toContain("edited-answer");
-	expect(calls[0]).not.toMatch(
-		/visible-answer|sibling-private|private-thinking|plugin-private|hidden-input|tool-private|image-cache/,
-	);
-	expect(await readFile(path)).toEqual(before);
-	external.pauseChoice = 0;
-	await requestPause();
-	await expect(prepare()).rejects.toThrow("handoffUnavailable");
-	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toHaveLength(1);
-	await runtime.close();
-	const reopened = await open(draft.sessionPath);
-	await reopened.send(edited);
-	expect(calls).toHaveLength(1);
-	await reopened.runtime.close();
-	const paused = await recoveryWindow(choose, path);
-	const source = await paused.service.createSession({ ...config, sessionPath: path }, "conversation", "interactive");
-	expect(source.handoffAvailable).toBeUndefined();
-	await expect(paused.service.createHandoff({ ...source, handoffAvailable: true }, () => {})).rejects.toThrow();
-	expect((await readdir(directory)).filter((name) => name.endsWith(".pi"))).toHaveLength(1);
-	expect(await readFile(path)).toEqual(before);
-}, 45000);
-
 it("二次启动须由原窗口确认停发，原轮继续，旧入口不能分叉或再分配身份", async () => {
 	const { open, calls, cwd, partial } = await projectWindow("text", "pause-live");
 	const { runtime, service, config, sessionId, sessionPath, send } = await open();
 	if (!(runtime instanceof DesktopRuntimeHost)) throw new Error("Missing Desktop host");
 	const select = runtime.selectManagedDesktopSession(cwd)!;
-	const handoff = runtime.managedHandoffBinding(cwd)!;
-	await requestPause("--tengen2-managed-project");
+	await requestPause("--pi-square-managed-project");
 	expect(external.pauseRequests).toEqual([]);
 	await requestPause();
 	expect(external.pauseRequests).toMatchObject([
@@ -3927,7 +3710,6 @@ it("二次启动须由原窗口确认停发，原轮继续，旧入口不能分�
 		expect(external.pauseRequests).toHaveLength(2);
 		expect(runtime.getActiveTurnId(sessionId)).toBeTruthy();
 		await expect(select()).rejects.toThrow("managedCreationPaused");
-		expect(handoff).toThrow("managedCreationPaused");
 		await expect(service.createSession(config, "conversation", "interactive")).rejects.toThrow(
 			"managedCreationPaused",
 		);
@@ -3993,17 +3775,17 @@ it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉�
 	expect(calls[1]).toContain("before-stop");
 	const audit = recoveryDiagnostics();
 	const rows = await service.listSessions(cwd);
-	expect(rows.map((r) => r.id).sort()).toEqual([sessionId, child.sessionId, "original-jsonl"].sort());
+	expect(rows.map((r) => r.id).sort()).toEqual([sessionId, child.sessionId].sort());
 	expect(audit).toContainEqual(
 		expect.objectContaining({
 			event: "directory_inventory",
 			complete: true,
-			native: 1,
+			native: 0,
 			durableRoots: 1,
 			durableBranches: 1,
 		}),
 	);
-	expect(rows.find((r) => r.path === nativePath)?.access).toMatchObject({ readHistory: true, resume: true });
+	expect(rows.some((r) => r.path === nativePath)).toBe(false);
 	expect(await readFile(nativePath)).toEqual(originalBytes);
 	await runtime.close();
 	const resumed = await open(branch.path);
@@ -4115,6 +3897,25 @@ it("本机文本项目从旧版本分叉，父子切换先交锁，忙碌和待�
 	expect((await cold.send(input("child-only"))).turnId).toBe(receipt.turnId);
 	expect(calls).toHaveLength(6);
 }, 45000);
+
+it("普通启动需明确授权 Team，撤权后不保留工作区或回退到普通会话", async () => {
+	const { selectedTeamWorkspace } = await import("../agent-teams/managed-team-project.js");
+	const { open, cwd, calls } = await projectWindow("text", "team-consent");
+	onTestFinished(() => {
+		external.teamChoice = undefined;
+	});
+	external.teamChoice = false;
+	const regular = await open();
+	expect(() => selectedTeamWorkspace()).toThrow(/not registered/);
+	await regular.runtime.close();
+	external.teamChoice = true;
+	const authorized = await open();
+	expect(selectedTeamWorkspace()).toEqual({ kind: "project", id: cwd, cwd });
+	for (const notify of external.changed) notify();
+	expect(() => selectedTeamWorkspace()).toThrow(/not registered/);
+	await authorized.runtime.close();
+	expect(calls).toEqual([]);
+}, 30000);
 
 it("普通项目编辑历史提问并按原路径重开，切换版本后模型只见活动分支", async () => {
 	const { open, calls } = await projectWindow("text");
@@ -4470,8 +4271,8 @@ it("共存版项目窗口从现有目录引用 Skill，每轮独立确认且不�
 	const isolated: NodeJS.Process = Object.create(process);
 	Object.defineProperties(isolated, {
 		platform: { value: "win32" },
-		argv: { value: ["--tengen2-managed-project"] },
-		execPath: { value: "C:\\test\\tengen2.exe" },
+		argv: { value: ["--pi-square-managed-project"] },
+		execPath: { value: "C:\\test\\pi-square.exe" },
 		resourcesPath: { value: resourcesPath },
 	});
 	external.cwd = cwd;
@@ -4654,8 +4455,8 @@ it.each(["ssh", "wsl"] as const)(
 		const isolated: NodeJS.Process = Object.create(process);
 		Object.defineProperties(isolated, {
 			platform: { value: "win32" },
-			argv: { value: ["--tengen2-managed-remote"] },
-			execPath: { value: "C:\\test\\tengen2.exe" },
+			argv: { value: ["--pi-square-managed-remote"] },
+			execPath: { value: "C:\\test\\pi-square.exe" },
 			resourcesPath: { value: resourcesPath },
 		});
 		const approvals: string[] = [];

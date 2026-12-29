@@ -1,14 +1,14 @@
 import { join } from "node:path";
-import { createCodingAgentCodingToolResultPolicy } from "@tengen/coding-agent/composition";
-import { createMcpToolResultPolicy, type McpToolResultPolicy } from "@tengen/runtime-mcp";
-import { createNodeBackgroundTaskStorage, type NodeBackgroundTaskStorage } from "@tengen/runtime-node/coding";
+import { createCodingAgentCodingToolResultPolicy } from "@pi-square/coding-agent/composition";
+import { createMcpToolResultPolicy, type McpToolResultPolicy } from "@pi-square/runtime-mcp";
+import { createNodeBackgroundTaskStorage, type NodeBackgroundTaskStorage } from "@pi-square/runtime-node/coding";
 import {
 	CompositeNodeSessionArtifactCleaner,
 	createNodeResultArtifactStorage,
 	type NodeSessionArtifactStore,
 	resolveSessionArtifactDirectory,
-} from "@tengen/runtime-node/host";
-import type { CodingToolResultPolicy } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-node/host";
+import type { CodingToolResultPolicy } from "@pi-square/runtime-tools";
 
 /** agentDir 下按会话分目录的产物根目录；删除会话时这些目录里属于它的子目录一并删除。 */
 const TOOL_RESULTS_DIRECTORY = "tool-results";

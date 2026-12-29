@@ -9,7 +9,7 @@ import {
 	type SubmissionId,
 	type SubmissionRecord,
 } from "@earendil-works/pi-durable";
-import type { RuntimeSessionQueueController, RuntimeSessionQueueStateView } from "@tengen/runtime-core";
+import type { RuntimeSessionQueueController, RuntimeSessionQueueStateView } from "@pi-square/runtime-core";
 import { controls, type Intent, orderItems } from "./admission.js";
 import type { SessionEvents } from "./events.js";
 import { type InputModes, unsupported } from "./ports.js";

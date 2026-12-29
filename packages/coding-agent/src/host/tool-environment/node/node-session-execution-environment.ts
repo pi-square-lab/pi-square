@@ -3,8 +3,8 @@ import {
 	createNodeFileToolRegistrations,
 	createNodeHostSessionCommandEnvironment,
 	createNodeSandboxCodingToolEnvironment,
-} from "@tengen/runtime-node/coding";
-import { clearSessionGrants } from "@tengen/runtime-node/sandbox";
+} from "@pi-square/runtime-node/coding";
+import { clearSessionGrants } from "@pi-square/runtime-node/sandbox";
 import type {
 	CodingAgentSessionExecutionEnvironment,
 	CodingAgentSessionExecutionEnvironmentContext,

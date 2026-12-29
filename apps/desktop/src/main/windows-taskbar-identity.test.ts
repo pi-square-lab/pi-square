@@ -8,8 +8,8 @@ vi.mock("./logger.js", () => ({ getAppLogger: () => ({ info: vi.fn(), warn: vi.f
 import { planShortcutRepair, resolveWindowsLauncher, WINDOWS_APP_USER_MODEL_ID } from "./windows-taskbar-identity";
 
 const localAppData = "C:\\Users\\me\\AppData\\Local";
-const defaultLauncher = `${localAppData}\\Programs\\Tengen\\Tengen.exe`;
-const storeExecutable = `${localAppData}\\Tengen\\versions\\0.6.39\\Tengen.exe`;
+const defaultLauncher = `${localAppData}\\Programs\\pi-square\\pi-square.exe`;
+const storeExecutable = `${localAppData}\\pi-square\\versions\\0.6.39\\pi-square.exe`;
 const existing =
 	(...paths: string[]) =>
 	(path: string) =>
@@ -18,14 +18,14 @@ const existing =
 describe("resolveWindowsLauncher", () => {
 	it("首次安装后运行：用安装目录里的启动器", () => {
 		const launcher = resolveWindowsLauncher(
-			{ execPath: `${localAppData}\\Programs\\Tengen\\versions\\0.6.39\\Tengen.exe`, localAppData },
+			{ execPath: `${localAppData}\\Programs\\pi-square\\versions\\0.6.39\\pi-square.exe`, localAppData },
 			existing(defaultLauncher),
 		);
 		expect(launcher?.path).toBe(defaultLauncher);
 	});
 
 	it("后台更新后运行：从开始菜单找回用户自选的安装目录", () => {
-		const custom = "D:\\软件\\Tengen\\Tengen.exe";
+		const custom = "D:\\软件\\pi-square\\pi-square.exe";
 		const launcher = resolveWindowsLauncher(
 			{ execPath: storeExecutable, localAppData, startMenuTarget: custom },
 			existing(custom),
@@ -54,7 +54,7 @@ describe("planShortcutRepair", () => {
 
 	it("固定到旧版本目录的快捷方式改指启动器，修正后不再重复改写", () => {
 		const repaired = planShortcutRepair(
-			{ target: `${localAppData.toLowerCase()}\\tengen\\versions\\0.6.30\\tengen.exe` },
+			{ target: `${localAppData.toLowerCase()}\\pi-square\\versions\\0.6.30\\pi-square.exe` },
 			installed,
 		);
 		expect(repaired).toMatchObject({
@@ -72,18 +72,18 @@ describe("planShortcutRepair", () => {
 	});
 
 	it("不碰其它程序的快捷方式", () => {
-		expect(planShortcutRepair({ target: "C:\\Other\\versions\\1.0.0\\Tengen.exe" }, installed)).toBeUndefined();
+		expect(planShortcutRepair({ target: "C:\\Other\\versions\\1.0.0\\pi-square.exe" }, installed)).toBeUndefined();
 		expect(planShortcutRepair({ target: "C:\\Windows\\explorer.exe" }, installed)).toBeUndefined();
 		expect(planShortcutRepair({ target: "" }, installed)).toBeUndefined();
 	});
 
 	it("ZIP 解压运行的副本不接管安装版的快捷方式", () => {
 		const portable = resolveWindowsLauncher(
-			{ execPath: "E:\\Tengen\\versions\\0.6.39\\Tengen.exe", localAppData },
-			existing("E:\\Tengen\\Tengen.exe", defaultLauncher),
+			{ execPath: "E:\\pi-square\\versions\\0.6.39\\pi-square.exe", localAppData },
+			existing("E:\\pi-square\\pi-square.exe", defaultLauncher),
 		);
 		if (!portable) throw new Error("launcher expected");
-		expect(portable.path).toBe("E:\\Tengen\\Tengen.exe");
+		expect(portable.path).toBe("E:\\pi-square\\pi-square.exe");
 		expect(planShortcutRepair({ target: storeExecutable }, portable)).toBeUndefined();
 	});
 });

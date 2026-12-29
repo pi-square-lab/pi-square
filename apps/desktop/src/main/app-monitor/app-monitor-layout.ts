@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 
 const MONTH_KEY_PATTERN = /^\d{4}-\d{2}$/;
 
 export function appMonitorRootPath(): string {
-	return join(getTengenHomePath(), "app-monitor");
+	return join(getPiSquareHomePath(), "app-monitor");
 }
 
 export function appMonitorSummaryPath(): string {

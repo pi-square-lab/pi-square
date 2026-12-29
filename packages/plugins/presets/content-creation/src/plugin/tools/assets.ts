@@ -1,4 +1,4 @@
-import type { PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 import type { ContentLocalAssetService } from "../../generation/local-asset-service";
 import {
 	CONTENT_PROJECT_DIR_PROPERTY,

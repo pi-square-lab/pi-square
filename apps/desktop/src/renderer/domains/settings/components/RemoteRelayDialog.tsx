@@ -1,6 +1,6 @@
 import type { RemoteRelayTestResult } from "@preload/api-types/remote-pairing";
 import { Input } from "@shared/components/ui/input";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 

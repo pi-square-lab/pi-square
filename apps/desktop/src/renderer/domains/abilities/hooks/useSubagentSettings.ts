@@ -1,5 +1,5 @@
+import type { SubagentSettings } from "@pi-square/coding-agent/session-extensions";
 import { waitForCommittedPaint } from "@shared/lib/committed-paint";
-import type { SubagentSettings } from "@tengen/coding-agent/session-extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SubagentCatalog } from "../lib/subagent-settings";
 
@@ -22,7 +22,7 @@ export function useSubagentSettings() {
 		const request = ++version.current;
 		setLoading(true);
 		try {
-			const next = await window.tengen.subagents.read();
+			const next = await window.piSquare.subagents.read();
 			if (version.current !== request) return;
 			setCatalog(next);
 			setError(undefined);
@@ -38,7 +38,7 @@ export function useSubagentSettings() {
 		let unsubscribe: (() => void) | undefined;
 		void waitForCommittedPaint({ signal: controller.signal }).then(() => {
 			if (controller.signal.aborted) return;
-			unsubscribe = window.tengen.subagents.onChanged(() => void reload());
+			unsubscribe = window.piSquare.subagents.onChanged(() => void reload());
 			void reload();
 		});
 		return () => {
@@ -54,7 +54,7 @@ export function useSubagentSettings() {
 		setSaving(true);
 		const request = ++version.current;
 		try {
-			const next = await window.tengen.subagents.save(settings.revision, settings);
+			const next = await window.piSquare.subagents.save(settings.revision, settings);
 			if (request !== version.current) return false;
 			setCatalog({ ...catalog, settings: next });
 			setError(undefined);

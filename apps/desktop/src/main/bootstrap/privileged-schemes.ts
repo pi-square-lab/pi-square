@@ -10,11 +10,11 @@ import { FILE_PROTOCOL_SCHEME } from "../../shared/file-protocol.js";
  * 且整个进程仅调用一次；若放到动态 `await import("./main.js")` 之后，Chromium 可能
  * 已在异步加载期间完成 ready 初始化，导致打包版启动立即抛出致命错误并退出。
  */
-export const MEDIA_PROTOCOL_SCHEME = "tengen-media";
+export const MEDIA_PROTOCOL_SCHEME = "pi-square-media";
 
 export const PLUGIN_PROTOCOL_PRIVILEGES: CustomScheme[] = [
 	{
-		scheme: "tengen-plugin",
+		scheme: "pi-square-plugin",
 		privileges: {
 			standard: true,
 			secure: true,
@@ -23,7 +23,7 @@ export const PLUGIN_PROTOCOL_PRIVILEGES: CustomScheme[] = [
 		},
 	},
 	{
-		scheme: "tengen-host",
+		scheme: "pi-square-host",
 		privileges: {
 			standard: true,
 			secure: true,
@@ -34,7 +34,7 @@ export const PLUGIN_PROTOCOL_PRIVILEGES: CustomScheme[] = [
 ];
 
 export const THEME_PROTOCOL_PRIVILEGE: CustomScheme = {
-	scheme: "tengen-theme",
+	scheme: "pi-square-theme",
 	privileges: {
 		standard: true,
 		secure: true,

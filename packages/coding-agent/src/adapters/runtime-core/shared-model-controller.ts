@@ -1,4 +1,4 @@
-import type { RuntimeSharedModelController } from "@tengen/runtime-core";
+import type { RuntimeSharedModelController } from "@pi-square/runtime-core";
 
 export interface CodingAgentSharedModelSource {
 	setServerToken(token: string | undefined): void;

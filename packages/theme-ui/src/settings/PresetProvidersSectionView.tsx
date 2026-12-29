@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import { SettingSection, type SettingSectionMeta } from "./SettingChrome";
 
 export interface PresetProvidersSectionViewLabels {

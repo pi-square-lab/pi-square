@@ -1,5 +1,5 @@
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { runFileMigrations } from "@tengen/toolkit/file-migrations";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { runFileMigrations } from "@pi-square/toolkit/file-migrations";
 import type { getAppLogger } from "../../logger.js";
 import { appMonitorFileMigration000To1 } from "./000_to_1.js";
 import { appMonitorFileMigration001To2 } from "./001_to_2.js";
@@ -10,7 +10,7 @@ export async function runAppMonitorFileMigrations(logger: ReturnType<typeof getA
 	const result = await runFileMigrations({
 		logger,
 		migrations: APP_MONITOR_FILE_MIGRATIONS,
-		root: getTengenHomePath(),
+		root: getPiSquareHomePath(),
 		statePath: "app-monitor/.migrations.json",
 	});
 	if (result.applied.length > 0) {

@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
-import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import { createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy, type RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableSessionBackend, type DurableOperations } from "../src/index.js";
 

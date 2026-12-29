@@ -51,18 +51,18 @@ const toolsByServer: Record<string, { name: string; description?: string }[]> = 
 };
 
 /** 记录面板经 IPC 发出的 MCP 查询，用来断言读了什么、读了几次。 */
-function installTengen(flag: boolean) {
+function installPiSquare(flag: boolean) {
 	const requests: string[] = [];
 	const listTools = async (server: string, scope?: string) => {
 		requests.push(`tools ${server} @ ${scope}`);
-		if (server === "docs") throw new Error("Error invoking remote method 'tengen:mcp:list-tools': Error: spawn ENOENT");
+		if (server === "docs") throw new Error("Error invoking remote method 'pi-square:mcp:list-tools': Error: spawn ENOENT");
 		return toolsByServer[server] ?? [];
 	};
 	const listReferenceable = async (scope?: string) => {
 		requests.push(`servers @ ${scope}`);
 		return servers;
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			config: { get: async () => ({ inputMcpReferences: flag }) },
@@ -117,7 +117,7 @@ beforeEach(() => {
 
 describe("斜杠面板引用 MCP", () => {
 	it("设置关闭时面板保持原样：只有连接器宫格与 skills，不读 MCP 列表", async () => {
-		const { requests } = installTengen(false);
+		const { requests } = installPiSquare(false);
 		renderPanel();
 
 		expect(await screen.findByText("Slack 宫格")).toBeTruthy();
@@ -127,7 +127,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("打开后 MCP 列表取代宫格，排在 skills 前，项目里的服务带标签，禁用的不列", async () => {
-		const { requests } = installTengen(true);
+		const { requests } = installPiSquare(true);
 		renderPanel();
 
 		expect(await screen.findByText("github")).toBeTruthy();
@@ -143,7 +143,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("Enter 下钻：第一行引用整个服务，工具行引用 服务/工具，工具列表只取一次", async () => {
-		const { requests } = installTengen(true);
+		const { requests } = installPiSquare(true);
 		const { inserted, panel } = renderPanel();
 		await screen.findByText("github");
 
@@ -174,7 +174,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("下钻后继续输入的字只过滤工具；关掉面板再打开回到顶层", async () => {
-		installTengen(true);
+		installPiSquare(true);
 		const { rerender } = renderPanel("/");
 		await screen.findByText("github");
 		press("Enter");
@@ -191,7 +191,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("顶层过滤词按名字匹配 MCP 行", async () => {
-		installTengen(true);
+		installPiSquare(true);
 		renderPanel("/git");
 
 		expect(await screen.findByText("github")).toBeTruthy();
@@ -199,7 +199,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("取工具失败时显示原因，服务本身仍可引用", async () => {
-		installTengen(true);
+		installPiSquare(true);
 		const { inserted } = renderPanel();
 		fireEvent.click(await screen.findByTitle("docs"));
 
@@ -210,7 +210,7 @@ describe("斜杠面板引用 MCP", () => {
 	});
 
 	it("已知只有一个工具的服务不再显示箭头，选中直接引用整个服务", async () => {
-		installTengen(true);
+		installPiSquare(true);
 		const { inserted } = renderPanel();
 		fireEvent.click(await screen.findByTitle("single"));
 		expect(await screen.findByText("only_tool")).toBeTruthy();

@@ -3,9 +3,9 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { CONFIG_DIR_NAME, getAgentDir, getChangelogPath, getDocsPath } from "@tengen/coding-agent/config";
-import { migrateLegacyModelTransport } from "@tengen/coding-agent/host-services";
-import { NodeScopedTextStorage } from "@tengen/runtime-node/host";
+import { CONFIG_DIR_NAME, getAgentDir, getChangelogPath, getDocsPath } from "@pi-square/coding-agent/config";
+import { migrateLegacyModelTransport } from "@pi-square/coding-agent/host-services";
+import { NodeScopedTextStorage } from "@pi-square/runtime-node/host";
 import chalk from "chalk";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "fs";
 import { dirname, join } from "path";

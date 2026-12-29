@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	resolve: {
 		alias: {
-			"@tengen-agent/plugin-sdk/manifest": fileURLToPath(
+			"@pi-square-lab/plugin-sdk/manifest": fileURLToPath(
 				new URL("../plugin-sdk/src/manifest.ts", import.meta.url),
 			),
 		},

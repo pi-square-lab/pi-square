@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { createTengenPluginPackage } from "../src/pack.js";
+import { createPiSquarePluginPackage } from "../src/pack.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -41,13 +41,13 @@ async function createFederationFixture(options: FederationFixtureOptions): Promi
 	return rootDir;
 }
 
-describe("createTengenPluginPackage", () => {
+describe("createPiSquarePluginPackage", () => {
 	it("packages the federation manifest and remote entry", async () => {
 		const rootDir = await createFederationFixture({ id: "pack-test", version: "0.1.0" });
 		await mkdir(join(rootDir, "locales"), { recursive: true });
 		await writeFile(join(rootDir, "locales", "en.json"), JSON.stringify({ title: "Test" }));
 
-		const result = await createTengenPluginPackage({ rootDir });
+		const result = await createPiSquarePluginPackage({ rootDir });
 
 		expect(result.files.map((file) => file.archivePath)).toEqual([
 			"dist/mf-manifest.json",
@@ -55,7 +55,7 @@ describe("createTengenPluginPackage", () => {
 			"locales/en.json",
 			"plugin.json",
 		]);
-		expect(result.outputPath).toBe(join(rootDir, "release", "pack-test-0.1.0.tengenpkg"));
+		expect(result.outputPath).toBe(join(rootDir, "release", "pack-test-0.1.0.pisquarepkg"));
 	});
 
 	it("packages ability details and presentation files", async () => {
@@ -73,7 +73,7 @@ describe("createTengenPluginPackage", () => {
 			}),
 		);
 
-		const result = await createTengenPluginPackage({ rootDir });
+		const result = await createPiSquarePluginPackage({ rootDir });
 
 		expect(result.files.map((file) => file.archivePath)).toEqual([
 			"ability.json",
@@ -89,20 +89,20 @@ describe("createTengenPluginPackage", () => {
 		await writeFile(
 			join(rootDir, "package.json"),
 			JSON.stringify({
-				name: "@example/tengen-plugin-npm-pack-test",
+				name: "@example/pi-square-plugin-npm-pack-test",
 				version: "0.2.0",
-				tengen: {
+				piSquare: {
 					schemaVersion: 1,
 					type: "desktop-plugin",
 					pluginId: "npm-pack-test",
-					archive: "release/tengen-plugin.tengenpkg",
+					archive: "release/pi-square-plugin.pisquarepkg",
 				},
 			}),
 		);
 
-		const result = await createTengenPluginPackage({ rootDir, npmArchive: true });
+		const result = await createPiSquarePluginPackage({ rootDir, npmArchive: true });
 
-		expect(result.npmOutputPath).toBe(join(rootDir, "release", "tengen-plugin.tengenpkg"));
+		expect(result.npmOutputPath).toBe(join(rootDir, "release", "pi-square-plugin.pisquarepkg"));
 		expect(await readFile(result.npmOutputPath!)).toEqual(await readFile(result.outputPath));
 	});
 
@@ -113,16 +113,16 @@ describe("createTengenPluginPackage", () => {
 			JSON.stringify({
 				name: "@example/identity-test",
 				version: "1.0.1",
-				tengen: {
+				piSquare: {
 					schemaVersion: 1,
 					type: "desktop-plugin",
 					pluginId: "identity-test",
-					archive: "release/tengen-plugin.tengenpkg",
+					archive: "release/pi-square-plugin.pisquarepkg",
 				},
 			}),
 		);
 
-		await expect(createTengenPluginPackage({ rootDir, npmArchive: true })).rejects.toThrow(
+		await expect(createPiSquarePluginPackage({ rootDir, npmArchive: true })).rejects.toThrow(
 			"must match plugin version",
 		);
 	});
@@ -136,7 +136,7 @@ describe("createTengenPluginPackage", () => {
 				'export function activate(ctx) { ctx.agent.registerSystemPromptProvider({ handler: () => [{ type: "setToolEnabled", toolName: "write", enabled: false }] }); }\n',
 		});
 
-		await expect(createTengenPluginPackage({ rootDir })).rejects.toThrow('requires "agent.tools.control"');
-		await expect(readFile(join(rootDir, "release", "permission-test-1.0.0.tengenpkg"))).rejects.toThrow();
+		await expect(createPiSquarePluginPackage({ rootDir })).rejects.toThrow('requires "agent.tools.control"');
+		await expect(readFile(join(rootDir, "release", "permission-test-1.0.0.pisquarepkg"))).rejects.toThrow();
 	});
 });

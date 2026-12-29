@@ -7,8 +7,8 @@ import type {
 	McpResourcesListResult,
 	McpToolCallResult,
 	McpToolsListResult,
-} from "@tengen/runtime-mcp";
-import { McpTaskCreatedError, McpTaskExecutionCoordinator } from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
+import { McpTaskCreatedError, McpTaskExecutionCoordinator } from "@pi-square/runtime-mcp";
 import { describe, expect, it } from "vitest";
 import { DesktopMcpAppRegistry } from "./mcp-app-registry.js";
 

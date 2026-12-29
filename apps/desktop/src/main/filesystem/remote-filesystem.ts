@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { formatSshProjectUri, normalizeRemotePath, parseProjectLocation } from "@tengen/ssh-transport";
+import { formatSshProjectUri, normalizeRemotePath, parseProjectLocation } from "@pi-square/ssh-transport";
 import {
 	FILE_EXPLORER_ENTRY_EXISTS_ERROR,
 	getFileExplorerEntryNameIssue,

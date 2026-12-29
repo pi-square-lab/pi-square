@@ -3,7 +3,7 @@ import {
 	canonicalizeAssistantEvents,
 	canonicalizeAssistantMessage,
 	canonicalizeJsonValue,
-} from "@tengen/ai/testkit";
+} from "@pi-square/ai/testkit";
 import type { AgentEvent, AgentMessage } from "../../src/types.js";
 
 export interface CanonicalAgentRun {

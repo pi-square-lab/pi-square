@@ -6,19 +6,19 @@ import {
 	type Message,
 	type Model,
 	type UserMessage,
-} from "@tengen/ai";
-import type { HookDispatchOutcome } from "@tengen/ecosystem-adapter/hooks";
+} from "@pi-square/ai";
+import type { HookDispatchOutcome } from "@pi-square/ecosystem-adapter/hooks";
 import {
 	applyStoredEventToConversationDocument,
 	type ConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core/conversation";
+} from "@pi-square/runtime-core/conversation";
 import type {
 	ContextPreparationInput,
 	ModelCallSideRequest,
 	RuntimeSessionObservationEvent,
 	StoredSessionEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import type { CompactionPreparation, CompactionResult, CompactionSettings } from "../../src/compaction/index.js";
 import { toActiveCompactionSessionEntries } from "../../src/compaction/runtime/conversation-compaction-projection.js";

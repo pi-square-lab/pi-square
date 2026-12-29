@@ -3,8 +3,8 @@ import {
 	createTeamSharedContextGeneration,
 	type TeamContextProjectionReceipt,
 	type TeamPublicationOperationRecord,
-} from "@tengen/agent-team";
-import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import { type ConversationDocument, createEmptyConversationDocument } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { buildTeamMemberPinnedContext, restoreTeamMemberPinnedContext } from "./team-member-context.js";
 

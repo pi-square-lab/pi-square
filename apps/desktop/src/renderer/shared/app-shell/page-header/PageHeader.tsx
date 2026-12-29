@@ -1,10 +1,10 @@
-import { useThemeRegion } from "@tengen-agent/theme-sdk";
-import { usePageHeaderModel } from "@tengen-agent/theme-sdk/app-shell";
-import { DefaultPageHeader } from "@tengen-agent/theme-ui/app-shell/DefaultPageHeader";
+import { useThemeRegion } from "@pi-square-lab/theme-sdk";
+import { usePageHeaderModel } from "@pi-square-lab/theme-sdk/app-shell";
+import { DefaultPageHeader } from "@pi-square-lab/theme-ui/app-shell/DefaultPageHeader";
 import { WindowControls } from "@shared/app-shell/window-controls";
 import type { PageHeaderProps } from "./types";
 
-export { DefaultPageHeader } from "@tengen-agent/theme-ui/app-shell/DefaultPageHeader";
+export { DefaultPageHeader } from "@pi-square-lab/theme-ui/app-shell/DefaultPageHeader";
 
 export function PageHeader(props: PageHeaderProps): JSX.Element {
 	const model = usePageHeaderModel(props);

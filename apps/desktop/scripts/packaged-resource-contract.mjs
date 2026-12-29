@@ -2,8 +2,8 @@
  * 默认安装包的资源合同（ADR-0164 / ADR-0175 语音模型与引擎按需安装、ADR-0176 OCR 引擎按需安装、
  * ADR-0165 Node.js / Python 本机优先）。
  *
- * 默认包只携带可启动的 Tengen，不携带语音模型数据与 Sherpa-ONNX 语音引擎、OCR 的 onnxruntime-web
- * wasm 与 ONNX 模型，也不携带 Node.js / Python 解释器归档或解压目录。它们由用户按需安装到 Tengen 用户目录。
+ * 默认包只携带可启动的 pi-square，不携带语音模型数据与 Sherpa-ONNX 语音引擎、OCR 的 onnxruntime-web
+ * wasm 与 ONNX 模型，也不携带 Node.js / Python 解释器归档或解压目录。它们由用户按需安装到 pi-square 用户目录。
  * 这里同时服务两层检查：
  * 1. prepare-pack 写 electron-builder 配置前，拒绝把这些目录登记为 extraResources；
  * 2. electron-builder afterPack 阶段检查真实产物布局，确认禁用目录与按需原生依赖都不存在。
@@ -122,9 +122,9 @@ function findOnDemandOcrAssets(resourcesDir, header) {
 	return [...files].sort().map((file) => `package must not contain ${file}; the OCR engine is installed on demand`);
 }
 
-/** `tengen` CLI 是 Go 启动器 + Electron-as-Node 运行的 bundle；超过这个体积说明又嵌进了一份 JS 运行时。 */
+/** `pi-square` CLI 是 Go 启动器 + Electron-as-Node 运行的 bundle；超过这个体积说明又嵌进了一份 JS 运行时。 */
 export const CLI_LAUNCHER_MAX_BYTES = 16 * 1024 * 1024;
-export const CLI_BUNDLE_RELATIVE_PATH = "coding-agent/dist/tengen-cli.mjs";
+export const CLI_BUNDLE_RELATIVE_PATH = "coding-agent/dist/pi-square-cli.mjs";
 export const DURABLE_ENTRIES = Object.freeze(["durable-worker", "durable-host", "durable-probe", "text-host", "text-worker", "durable-directory", "ledger"]);
 
 export function durableEntryPath(resourcesDir, entry) {
@@ -139,12 +139,12 @@ export function findMissingDurableEntries(resourcesDir) {
 }
 
 export function cliLauncherRelativePath(platformTag) {
-	return `cli-app/bin/${platformTag}/${platformTag.startsWith("win32-") ? "tengen.exe" : "tengen"}`;
+	return `cli-app/bin/${platformTag}/${platformTag.startsWith("win32-") ? "pi-square.exe" : "pi-square"}`;
 }
 
 export function gitSshResourcePaths(platformTag) {
 	const directory = `cli-app/bin/${platformTag}`;
-	return [`${directory}/${platformTag.startsWith("win32-") ? "tengen-git-ssh.exe" : "tengen-git-ssh"}`, `${directory}/git-ssh-client.cjs`];
+	return [`${directory}/${platformTag.startsWith("win32-") ? "pi-square-git-ssh.exe" : "pi-square-git-ssh"}`, `${directory}/git-ssh-client.cjs`];
 }
 
 function findCliLauncherViolations(resourcesDir, platformTag) {
@@ -152,14 +152,14 @@ function findCliLauncherViolations(resourcesDir, platformTag) {
 	const launcher = cliLauncherRelativePath(platformTag);
 	const launcherPath = join(resourcesDir, ...launcher.split("/"));
 	if (!existsSync(launcherPath) || !statSync(launcherPath).isFile()) {
-		violations.push(`${platformTag} package is missing the tengen CLI launcher Resources/${launcher}`);
+		violations.push(`${platformTag} package is missing the pi-square CLI launcher Resources/${launcher}`);
 	} else if (statSync(launcherPath).size > CLI_LAUNCHER_MAX_BYTES) {
 		violations.push(
-			`Resources/${launcher} is ${statSync(launcherPath).size} bytes; the tengen CLI must run on Electron's Node instead of embedding a JavaScript runtime`,
+			`Resources/${launcher} is ${statSync(launcherPath).size} bytes; the pi-square CLI must run on Electron's Node instead of embedding a JavaScript runtime`,
 		);
 	}
 	if (!existsSync(join(resourcesDir, ...CLI_BUNDLE_RELATIVE_PATH.split("/")))) {
-		violations.push(`${platformTag} package is missing the bundled tengen CLI Resources/${CLI_BUNDLE_RELATIVE_PATH}`);
+		violations.push(`${platformTag} package is missing the bundled pi-square CLI Resources/${CLI_BUNDLE_RELATIVE_PATH}`);
 	}
 	for (const resource of gitSshResourcePaths(platformTag)) {
 		const path = join(resourcesDir, ...resource.split("/"));
@@ -188,7 +188,7 @@ function findForeignPrebuilds(resourcesDir, platformTag) {
 
 /**
  * 检查已打包产物的 Resources 目录。传入 `platformTag` 时同时检查原生依赖没有混入其他平台的
- * 预编译二进制，以及 `tengen` CLI 的启动器与 bundle。
+ * 预编译二进制，以及 `pi-square` CLI 的启动器与 bundle。
  */
 export function findPackagedResourceViolations({ resourcesDir, platformTag }) {
 	const violations = [];

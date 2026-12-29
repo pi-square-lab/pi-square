@@ -1,4 +1,4 @@
-import type { RuntimeSessionQueueStateView } from "@tengen/runtime-core";
+import type { RuntimeSessionQueueStateView } from "@pi-square/runtime-core";
 import { atom } from "jotai";
 import type { BrowserCapture } from "../../../shared/browser-capture";
 import type { InputSegment } from "../lib/input-tokens";

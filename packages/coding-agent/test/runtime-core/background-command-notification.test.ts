@@ -1,4 +1,4 @@
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import { describe, expect, it } from "vitest";
 import { readCodingAgentBackgroundTasksObservation } from "../../src/execution/background/background-work-session-extension-contract.js";
 import { buildCodingAgentBackgroundCommandNotification } from "../../src/execution/background/notification.js";

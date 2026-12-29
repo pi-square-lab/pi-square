@@ -1,1 +1,1 @@
-export { RunningPulseDot } from "@tengen-agent/theme-ui/sidebar";
+export { RunningPulseDot } from "@pi-square-lab/theme-ui/sidebar";

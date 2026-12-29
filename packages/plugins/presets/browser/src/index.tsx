@@ -1,4 +1,4 @@
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 import type { JSX } from "react";
 import { BrowserConsole, type BrowserConsolePorts } from "./components/BrowserConsole";
 import { BrowserRuntimeController } from "./runtime/runtime-controller";

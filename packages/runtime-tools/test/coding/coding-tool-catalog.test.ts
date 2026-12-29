@@ -1,5 +1,5 @@
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core";
-import type { RuntimeSnapshotAcquireContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core";
+import type { RuntimeSnapshotAcquireContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	CODING_TOOL_AVAILABILITY_ERROR_CODES,

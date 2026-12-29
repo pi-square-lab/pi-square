@@ -25,14 +25,14 @@ const pet = {
 	}),
 	getDecorations: vi.fn(async () => []),
 	getActionVideos: vi.fn(async () => [
-		{ id: "stoat_sleep_lie_on_cushion", found: true, url: "tengen-media://sleep.webm" },
+		{ id: "stoat_sleep_lie_on_cushion", found: true, url: "pi-square-media://sleep.webm" },
 		{ id: "stoat_skip_rope_jump", found: false },
 	]),
 };
 
 vi.stubGlobal(
 	"window",
-	Object.assign(globalThis.window, { tengen: { pet, appMonitor: { recordEvent: vi.fn() } } }),
+	Object.assign(globalThis.window, { piSquare: { pet, appMonitor: { recordEvent: vi.fn() } } }),
 );
 
 async function renderModel() {
@@ -43,7 +43,7 @@ async function renderModel() {
 	return view;
 }
 
-describe("Tengen Vivi 设置模型", () => {
+describe("pi-square Vivi 设置模型", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		desktop.savedPatches = [];
@@ -100,7 +100,7 @@ describe("Tengen Vivi 设置模型", () => {
 		expect(result.current.actionGroups.map((group) => group.id)).toEqual(["idle", "working", "resting", "feedback"]);
 		expect(actions).toHaveLength(8);
 		expect(actions.find((action) => action.id === "stoat_sleep_lie_on_cushion")?.videoUrl).toBe(
-			"tengen-media://sleep.webm",
+			"pi-square-media://sleep.webm",
 		);
 		expect(actions.find((action) => action.id === "stoat_skip_rope_jump")?.videoUrl).toBeUndefined();
 	});

@@ -1,4 +1,4 @@
-import { AddProjectMenuTriggerView } from "@tengen-agent/theme-ui/sidebar/AddProjectMenuTriggerView";
+import { AddProjectMenuTriggerView } from "@pi-square-lab/theme-ui/sidebar/AddProjectMenuTriggerView";
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { AddProjectMenuProps } from "./types";

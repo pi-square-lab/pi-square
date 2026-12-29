@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * 设置 → 应用环境：
- * - 运行时：显示实际生效的 Node.js / Python（来源、版本、路径），可为 Tengen 安装、修复、取消、卸载私有版，并能重新检测。
+ * - 运行时：显示实际生效的 Node.js / Python（来源、版本、路径），可为 pi-square 安装、修复、取消、卸载私有版，并能重新检测。
  * - 开发工具 → Git：没装 Git 时按平台给出安装引导，装好或重新检测后显示版本。
  */
 import { confirmDialogAtom } from "@shared/store/atoms";
@@ -48,8 +48,8 @@ type RuntimeStatus = {
 
 const RECOMMENDED: Record<RuntimeKind, string> = { node: "24.24.0", python: "3.13.12" };
 const PRIVATE_PATH: Record<RuntimeKind, string> = {
-	node: "/home/.tengen/runtimes/node/24.24.0/bin/node",
-	python: "/home/.tengen/runtimes/python/3.13.12/bin/python3",
+	node: "/home/.pi-square/runtimes/node/24.24.0/bin/node",
+	python: "/home/.pi-square/runtimes/python/3.13.12/bin/python3",
 };
 
 function missing(type: RuntimeKind): RuntimeStatus {
@@ -121,7 +121,7 @@ function mockHost(initial: { node?: RuntimeStatus; python?: RuntimeStatus; git?:
 		},
 		shell: { openExternal: vi.fn(async () => undefined) },
 	};
-	(window as unknown as { tengen: unknown }).tengen = api;
+	(window as unknown as { piSquare: unknown }).piSquare = api;
 	return { api, state };
 }
 
@@ -229,7 +229,7 @@ describe("EnvironmentSettings · runtimes", () => {
 		expect(python.getByText("ready · 3.13.12 · environmentRuntime.sourceManaged")).toBeTruthy();
 	});
 
-	it("system Node.js becomes incompatible: checking again switches to the Tengen private copy", async () => {
+	it("system Node.js becomes incompatible: checking again switches to the pi-square private copy", async () => {
 		const user = userEvent.setup();
 		const { state } = mockHost({
 			node: { ...systemNode, managedVersion: RECOMMENDED.node },
@@ -337,7 +337,7 @@ describe("EnvironmentSettings · Git", () => {
 		expect(screen.queryByRole("button", { name: "environmentGit.installXcode" })).toBeNull();
 	});
 
-	it("Windows: installs MinGit for Tengen and marks it as Tengen-only", async () => {
+	it("Windows: installs MinGit for pi-square and marks it as pi-square-only", async () => {
 		const user = userEvent.setup();
 		const { api } = mockHost({
 			git: { available: false, install: { kind: "managed-download", version: "2.55.0.5" } },

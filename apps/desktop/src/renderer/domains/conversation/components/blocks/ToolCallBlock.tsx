@@ -4,7 +4,7 @@ import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import { toCodemodeRun } from "@shared/conversation/codemode-runs";
 import { subagentFailureDetail } from "@shared/lib/subagent-presentation";
 import type { ToolCallBlock } from "@shared/store/atoms";
-import { ToolCall } from "@tengen-agent/theme-ui/chat/ToolCallBlockView";
+import { ToolCall } from "@pi-square-lab/theme-ui/chat/ToolCallBlockView";
 import { Component, type ErrorInfo, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PluginI18nBoundary } from "../../../plugins/runtime/plugin-i18n";
@@ -382,7 +382,7 @@ function StreamingToolOutput({ text }: { text: string }) {
 					{t("bashTerminalCard.outputTitle")}
 				</span>
 				<span className="conversation-detail-badge rounded-full bg-primary/10 text-primary">
-					<span className="tengen-live-dot h-1.5 w-1.5 rounded-full bg-primary/80" aria-hidden="true" />
+					<span className="pi-square-live-dot h-1.5 w-1.5 rounded-full bg-primary/80" aria-hidden="true" />
 					{t("bashTerminalCard.outputLiveBadge")}
 				</span>
 			</div>

@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { type JSX, useState } from "react";
-import { cn, FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
+import { cn, FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import {
 	selectTodoStatusSummary,

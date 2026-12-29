@@ -2,7 +2,7 @@ import type {
 	AgentFeatureDefinition,
 	ContextProvider,
 	ModelCallContributionProvider,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { GOAL_INSTRUCTION_ID, GOAL_START_PROMPT, renderGoalInstructions } from "./goal-instructions.js";
 import type { CodingAgentGoalRuntime } from "./goal-runtime.js";
 import { createGoalTools } from "./tools.js";

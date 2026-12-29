@@ -1,4 +1,4 @@
-import type { Message, TextContent } from "@tengen/ai";
+import type { Message, TextContent } from "@pi-square/ai";
 import type { QueueChangedEvent, SessionEvent } from "../contracts.js";
 import { runtimeError } from "../errors.js";
 import type { RuntimeFailure } from "../failure-contract.js";

@@ -12,8 +12,8 @@ import {
 	type Tool,
 	type ToolCall,
 	type Usage,
-} from "@tengen/ai";
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+} from "@pi-square/ai";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	type AiChatInput,
 	type AiChatMessage,
@@ -23,11 +23,11 @@ import {
 	CapabilityError,
 	type Disposable,
 	DOMAIN_AI_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import { getDesktopModelSettingsService } from "../models/model-settings-host.js";
 
-const DOMAIN_AI_PROVIDER_OWNER = "tengen.domain.ai";
+const DOMAIN_AI_PROVIDER_OWNER = "pi-square.domain.ai";
 
 function assertNotAborted(signal: AbortSignal): void {
 	if (signal.aborted) {

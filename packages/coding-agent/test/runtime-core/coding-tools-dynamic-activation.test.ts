@@ -1,5 +1,5 @@
-import type { ModelCallContributionContext } from "@tengen/runtime-core/kernel";
-import { createCodingToolsFeature, InMemoryCodingToolRegistry } from "@tengen/runtime-tools";
+import type { ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
+import { createCodingToolsFeature, InMemoryCodingToolRegistry } from "@pi-square/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
 import { createCurrentTimeToolRegistration } from "../../src/features/current-time/index.js";
 import {

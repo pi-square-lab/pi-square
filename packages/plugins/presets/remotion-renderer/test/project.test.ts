@@ -1,4 +1,4 @@
-import type { PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginFsApi } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import { inspectRemotionProject, resolveRemotionCliBin } from "../src/studio/project";
 

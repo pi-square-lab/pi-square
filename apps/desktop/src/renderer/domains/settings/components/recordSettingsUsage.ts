@@ -7,7 +7,7 @@ export function recordSettingsUsage(input: {
 	value?: string;
 }): void {
 	try {
-		window.tengen.appMonitor.recordEvent({
+		window.piSquare.appMonitor.recordEvent({
 			type: "settings.changed",
 			tab: input.tab,
 			action: input.action,

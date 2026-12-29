@@ -25,7 +25,7 @@ export function useSessionSearch(open: boolean, request: DesktopSessionSearchReq
 		if (!open) return;
 		const timer = window.setTimeout(
 			() => {
-				cancel = window.tengen.session.searchSessions(
+				cancel = window.piSquare.session.searchSessions(
 					{ query: query.trim(), sourceKind, projectCwd, modifiedFrom, modifiedBefore, limit, activePaths },
 					(event) => {
 						if (!active) return;

@@ -1,3 +1,4 @@
+import type { LauncherSettingsViewProps } from "@pi-square-lab/theme-ui/settings";
 import { eventToShortcut } from "@shared/lib/platform";
 import {
 	getEffectiveShortcut,
@@ -6,7 +7,6 @@ import {
 	saveShortcutBindings,
 } from "@shared/lib/shortcuts";
 import { commandMenuOpenAtom } from "@shared/store/atoms";
-import type { LauncherSettingsViewProps } from "@tengen-agent/theme-ui/settings";
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -33,7 +33,7 @@ export function useLauncherSettingsModel(): LauncherSettingsModel {
 		void loadShortcutBindings().then((next) => {
 			if (active) setBindings(next);
 		});
-		const unsubscribe = window.tengen.config.onShortcutsChanged((event) => {
+		const unsubscribe = window.piSquare.config.onShortcutsChanged((event) => {
 			setBindings(event.bindings ?? {});
 		});
 		return () => {

@@ -1,9 +1,9 @@
-import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
-import type { ContentBlock, ToolCallBlock } from "@shared/store/atoms";
 import type {
 	AssistantMessageFoldChip,
 	AssistantMessageFoldMetric,
-} from "@tengen-agent/theme-ui/chat/AssistantMessageView";
+} from "@pi-square-lab/theme-ui/chat/AssistantMessageView";
+import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
+import type { ContentBlock, ToolCallBlock } from "@shared/store/atoms";
 import type { TFunction } from "i18next";
 import { getToolCallDiffStats, type ToolDiffDisplay } from "../blocks/tool-views/shared/tool-diff-stats";
 import { isSubagentDispatchBlock, PROGRESS_TOOL_NAME } from "./messageBlockModel";

@@ -1,6 +1,6 @@
 import { join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { OCR_ENGINE_MISSING_CODE } from "../../shared/ocr-runner-protocol.js";
 import {
 	type AssetPack,
@@ -13,7 +13,7 @@ import { getAppLogger } from "../logger.js";
 import ocrEngineManifest from "./engine-manifest.json";
 
 /** 已发布 OCR 引擎目录内的安装记录。 */
-export const OCR_ENGINE_INSTALL_RECORD = ".tengen-ocr-engine.json";
+export const OCR_ENGINE_INSTALL_RECORD = ".pi-square-ocr-engine.json";
 
 export interface OcrEngineDefinition extends AssetPack {
 	/** onnxruntime-web 的 wasm 与 JS 胶水必须和打进 OCR runner 的 JS 版本一致。 */
@@ -30,9 +30,9 @@ export const PP_OCRV5_ENGINE: OcrEngineDefinition = {
 	files: ocrEngineManifest.files,
 };
 
-/** 安装在 Tengen 用户目录，与应用版本无关；升级应用后同 ID 引擎直接复用。 */
+/** 安装在 pi-square 用户目录，与应用版本无关；升级应用后同 ID 引擎直接复用。 */
 export function resolveOcrEngineRoot(): string {
-	return join(getTengenHomePath(), "ocr-engine");
+	return join(getPiSquareHomePath(), "ocr-engine");
 }
 
 export interface OcrEngineManagerOptions {

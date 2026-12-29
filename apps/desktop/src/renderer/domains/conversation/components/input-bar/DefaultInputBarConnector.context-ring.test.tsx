@@ -14,7 +14,7 @@ vi.mock("@domains/bottom-panel/hooks/useBottomPanelPills", () => ({
 	useBottomPanelPills: () => [],
 }));
 
-vi.mock("@tengen-agent/theme-ui/chat/MessageInputView", () => ({
+vi.mock("@pi-square-lab/theme-ui/chat/MessageInputView", () => ({
 	MessageInput: {
 		ToolbarLeading: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 		ToolbarTrailing: ({ children }: { children: ReactNode }) => <div>{children}</div>,

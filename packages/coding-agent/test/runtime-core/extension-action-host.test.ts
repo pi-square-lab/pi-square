@@ -1,6 +1,6 @@
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeHostSession, RuntimeSessionContextDeliveryController } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeHostSession, RuntimeSessionContextDeliveryController } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import { CodingAgentExtensionActionHost } from "../../src/host/extensions/action-host.js";
 

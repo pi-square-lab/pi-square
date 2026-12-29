@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialBatchTasksApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["batchTasks"] {
-	const batchTasks = window.tengen.plugins.internalCapabilities.batchTasks;
+	const batchTasks = window.piSquare.plugins.internalCapabilities.batchTasks;
 	return {
 		listProjects: async () => {
 			assertOfficial();

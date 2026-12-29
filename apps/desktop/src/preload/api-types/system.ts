@@ -16,7 +16,7 @@ export interface DesktopClipboardApi {
 	writeImage(dataUrl: string): Promise<void>;
 	/** Atomically writes plain text, rich HTML, and the first native image. */
 	writeUserMessage(request: UserMessageClipboardWriteRequest): Promise<void>;
-	/** Persists a Tengen-authored rich message directly from the native clipboard. */
+	/** Persists a pi-square-authored rich message directly from the native clipboard. */
 	pasteUserMessage(sessionId: string): Promise<UserMessageClipboardPasteResult | null>;
 }
 
@@ -65,7 +65,7 @@ export interface DesktopPermissionsApi {
 	openPane(kind: PermissionKind): Promise<void>;
 }
 
-/** 本机发现和 Tengen 私有安装（环境设置页）。 */
+/** 本机发现和 pi-square 私有安装（环境设置页）。 */
 export interface DesktopRuntimesApi {
 	getStatus(): Promise<RuntimesStatus>;
 	/** 显式安装或修复推荐版本，不影响本机环境。 */

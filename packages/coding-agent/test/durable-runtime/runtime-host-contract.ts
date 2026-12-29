@@ -1,6 +1,6 @@
+import type { AIErrorDetails, ToolCall } from "@pi-square/ai";
+import { emptyHookDispatchOutcome } from "@pi-square/ecosystem-adapter/hooks";
 import { Type } from "@sinclair/typebox";
-import type { AIErrorDetails, ToolCall } from "@tengen/ai";
-import { emptyHookDispatchOutcome } from "@tengen/ecosystem-adapter/hooks";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
 import { defaultSubagentSettings } from "../../src/runtime-contracts/subagent-catalog.js";

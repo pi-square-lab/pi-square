@@ -9,9 +9,9 @@ import { WORKSPACE_PACKAGES } from "./test-impact-workspaces.mjs";
 
 const REQUIRED_GLOBAL_DEPENDENCIES = ["tsconfig.base.json", ".env", ".env.*"];
 const REQUIRED_BUILD_INPUTS = ["$TURBO_DEFAULT$", "!test/**", "!tests/**", "!README*", "!CHANGELOG*"];
-const REQUIRED_BUILD_ENV = ["NODE_ENV", "TENGEN_PLUGIN_DEV_WATCH", "TENGEN_PLUGIN_DOCS_SRC", "VETD_SRC"];
+const REQUIRED_BUILD_ENV = ["NODE_ENV", "PI_SQUARE_PLUGIN_DEV_WATCH", "PI_SQUARE_PLUGIN_DOCS_SRC", "VETD_SRC"];
 const REQUIRED_BUILD_OUTPUTS = ["dist/**", "release/**", ".next/**", "!.next/cache/**"];
-const REQUIRED_DESKTOP_BUILD_ENV = ["NODE_ENV", "TENGEN_*", "VETD_*"];
+const REQUIRED_DESKTOP_BUILD_ENV = ["NODE_ENV", "PI_SQUARE_*", "VETD_*"];
 const REQUIRED_DOCS_BUILD_ENV = ["DOCS_SITE_URL", "NODE_ENV"];
 
 function missingValues(actual, required) {
@@ -29,9 +29,9 @@ export function findTurboConfigurationProblems({
 }) {
 	const problems = [];
 	const build = turboConfig.tasks?.build ?? {};
-	const desktopBuild = turboConfig.tasks?.["@tengen/desktop#build"] ?? {};
-	const docsBuild = turboConfig.tasks?.["@tengen/docs-site#build"] ?? {};
-	const sdkBuild = turboConfig.tasks?.["@tengen-agent/plugin-sdk#build"] ?? {};
+	const desktopBuild = turboConfig.tasks?.["@pi-square/desktop#build"] ?? {};
+	const docsBuild = turboConfig.tasks?.["@pi-square/docs-site#build"] ?? {};
+	const sdkBuild = turboConfig.tasks?.["@pi-square-lab/plugin-sdk#build"] ?? {};
 
 	for (const value of missingValues(turboConfig.globalDependencies, REQUIRED_GLOBAL_DEPENDENCIES)) {
 		problems.push(`turbo globalDependencies 缺少 ${value}`);
@@ -69,8 +69,8 @@ export function findTurboConfigurationProblems({
 	if (desktopBuild.cache !== false) {
 		problems.push("Desktop 完整 build 必须保持 cache: false");
 	}
-	if (!desktopBuild.dependsOn?.includes("@tengen-agent/plugin-vite#build")) {
-		problems.push("Desktop build 必须显式依赖 @tengen-agent/plugin-vite#build");
+	if (!desktopBuild.dependsOn?.includes("@pi-square-lab/plugin-vite#build")) {
+		problems.push("Desktop build 必须显式依赖 @pi-square-lab/plugin-vite#build");
 	}
 	if (turboConfig.remoteCache?.enabled !== false) {
 		problems.push("Remote Cache 在完成跨平台与凭证验收前必须保持关闭");
@@ -107,7 +107,7 @@ export function findTurboConfigurationProblems({
 	if (!desktopManifest.scripts?.build?.includes("build:presets:prebuilt")) {
 		problems.push("Desktop build 必须复用 Turbo 已构建的 plugin tooling");
 	}
-	if (!desktopManifest.scripts?.["build:presets:prebuilt"]?.includes("TENGEN_SKIP_PLUGIN_TOOLING_BUILD=1")) {
+	if (!desktopManifest.scripts?.["build:presets:prebuilt"]?.includes("PI_SQUARE_SKIP_PLUGIN_TOOLING_BUILD=1")) {
 		problems.push("Desktop 缺少 prebuilt preset 构建入口");
 	}
 

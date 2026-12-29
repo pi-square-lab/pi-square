@@ -1,4 +1,4 @@
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ASSISTANT_TURN_TIMING_TYPE,

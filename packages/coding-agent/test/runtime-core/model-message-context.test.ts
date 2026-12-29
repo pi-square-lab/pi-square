@@ -1,9 +1,9 @@
-import type { AssistantMessage, Message, UserMessage } from "@tengen/ai";
+import type { AssistantMessage, Message, UserMessage } from "@pi-square/ai";
 import {
 	applyStoredEventToConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core/conversation";
-import type { ModelCallMessageFinalizationInput } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/conversation";
+import type { ModelCallMessageFinalizationInput } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { CodingAgentModelCallMessageFinalizer } from "../../src/model-context/model-call-message-finalizer.js";
 import { CodingAgentConversationContextProjector } from "../../src/sessions/projection/conversation-context-projector.js";

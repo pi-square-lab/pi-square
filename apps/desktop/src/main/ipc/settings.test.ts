@@ -21,8 +21,8 @@ vi.mock("../models/model-settings-host.js", () => ({ startModelsConfigWatcher: (
 vi.mock("../models/magpie-handover.js", () => ({ startLegacyMagpieMigration: vi.fn() }));
 
 it("通过设置桥接保存 HTTP/3 只更新桌面配置，注销后不再接受调用", async () => {
-	const home = await mkdtemp(join(tmpdir(), "tengen-http3-ipc-"));
-	vi.stubEnv("TENGEN_HOME", home);
+	const home = await mkdtemp(join(tmpdir(), "pi-square-http3-ipc-"));
+	vi.stubEnv("PI_SQUARE_HOME", home);
 	try {
 		vi.resetModules();
 		const { configureChromiumHttp3 } = await import("../bootstrap/chromium-http3.js");

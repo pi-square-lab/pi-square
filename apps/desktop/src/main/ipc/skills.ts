@@ -3,7 +3,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync 
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import AdmZip from "adm-zip";
 import { ipcMain } from "electron";
 import { recordAbilityInstall } from "../abilities/ability-ledger.js";
@@ -25,7 +25,7 @@ function assertNonEmptyString(value: unknown, fieldName: string): asserts value 
 	}
 }
 
-const tmpBaseDir = join(getTengenHomePath(), "tmp");
+const tmpBaseDir = join(getPiSquareHomePath(), "tmp");
 
 function findShallowestSkillMd(rootDir: string): string | null {
 	const holder: { best: { path: string; depth: number } | null } = { best: null };
@@ -65,9 +65,9 @@ export function registerSkillsIpc(): () => void {
 		allowProjectRoot(root);
 	}
 
-	ipcMain.handle("tengen:skills:list", async (_event, cwd: unknown) => {
+	ipcMain.handle("pi-square:skills:list", async (_event, cwd: unknown) => {
 		const resolvedCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd : undefined;
-		// Plugin skill packages live under system-plugins / ~/.tengen/plugins; allow
+		// Plugin skill packages live under system-plugins / ~/.pi-square/plugins; allow
 		// roots so slash/detail previews can read SKILL.md via fs IPC if needed.
 		const pluginSkillPaths =
 			pluginAgentContributionService.buildRuntimeConfig()?.skillPathContributions?.flatMap((c) => c.paths) ?? [];
@@ -81,7 +81,7 @@ export function registerSkillsIpc(): () => void {
 		return skills.list(resolvedCwd);
 	});
 
-	ipcMain.handle("tengen:skills:list-manageable", async (_event, cwd: unknown) => {
+	ipcMain.handle("pi-square:skills:list-manageable", async (_event, cwd: unknown) => {
 		const resolvedCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd : undefined;
 		if (resolvedCwd) {
 			try {
@@ -102,14 +102,14 @@ export function registerSkillsIpc(): () => void {
 		return skills.listManageable(resolvedCwd);
 	});
 
-	ipcMain.handle("tengen:skills:set-global-enabled", async (_event, skillKey: unknown, enabled: unknown) => {
+	ipcMain.handle("pi-square:skills:set-global-enabled", async (_event, skillKey: unknown, enabled: unknown) => {
 		assertNonEmptyString(skillKey, "skillKey");
 		if (typeof enabled !== "boolean") throw new Error("Invalid enabled");
 		return skills.setGlobalEnabled(skillKey.trim(), enabled);
 	});
 
 	ipcMain.handle(
-		"tengen:skills:set-project-override",
+		"pi-square:skills:set-project-override",
 		async (_event, cwd: unknown, skillKey: unknown, enabled: unknown) => {
 			assertNonEmptyString(cwd, "cwd");
 			assertNonEmptyString(skillKey, "skillKey");
@@ -118,70 +118,73 @@ export function registerSkillsIpc(): () => void {
 		},
 	);
 
-	ipcMain.handle("tengen:skills:clear-project-override", async (_event, cwd: unknown, skillKey: unknown) => {
+	ipcMain.handle("pi-square:skills:clear-project-override", async (_event, cwd: unknown, skillKey: unknown) => {
 		assertNonEmptyString(cwd, "cwd");
 		assertNonEmptyString(skillKey, "skillKey");
 		return skills.clearProjectOverride(cwd.trim(), skillKey.trim());
 	});
 
 	/**
-	 * 官方能力市场已随 tengen 服务端下线（ADR-0156）。插件 SDK 的
+	 * 官方能力市场已随 piSquare 服务端下线（ADR-0156）。插件 SDK 的
 	 * `skills.installFromMarket` 仍保留在合同里，这里显式报错而不是静默失败，
 	 * 让调用方知道该改用 GitHub 开放市场。
 	 */
-	ipcMain.handle("tengen:skills:install-from-market-slug", async (_event, _type: unknown, slug: unknown) => {
+	ipcMain.handle("pi-square:skills:install-from-market-slug", async (_event, _type: unknown, slug: unknown) => {
 		assertNonEmptyString(slug, "slug");
-		throw new Error("Tengen 官方能力市场已下线，请使用 GitHub 开放市场");
+		throw new Error("pi-square 官方能力市场已下线，请使用 GitHub 开放市场");
 	});
 
-	ipcMain.handle("tengen:skills:uninstall", async (_event, name: unknown) => {
+	ipcMain.handle("pi-square:skills:uninstall", async (_event, name: unknown) => {
 		assertNonEmptyString(name, "name");
 		await skills.uninstall(name);
 	});
 
-	ipcMain.handle("tengen:skills:toggle", async (_event, name: unknown) => {
+	ipcMain.handle("pi-square:skills:toggle", async (_event, name: unknown) => {
 		assertNonEmptyString(name, "name");
 		return skills.toggle(name);
 	});
 
-	ipcMain.handle("tengen:skills:get-market-manifest", async () => {
+	ipcMain.handle("pi-square:skills:get-market-manifest", async () => {
 		return skills.getManifest();
 	});
 
-	ipcMain.handle("tengen:skills:get-skill-md-path", async (_event, name: unknown, _type: unknown, cwd?: unknown) => {
-		assertNonEmptyString(name, "name");
-		const resolvedCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd.trim() : undefined;
-		if (resolvedCwd) {
-			const projectSkillMd = join(resolvedCwd, ".tengen", "skills", name, "SKILL.md");
-			if (existsSync(projectSkillMd)) {
-				allowProjectRoot(resolvedCwd);
-				return projectSkillMd;
+	ipcMain.handle(
+		"pi-square:skills:get-skill-md-path",
+		async (_event, name: unknown, _type: unknown, cwd?: unknown) => {
+			assertNonEmptyString(name, "name");
+			const resolvedCwd = typeof cwd === "string" && cwd.trim().length > 0 ? cwd.trim() : undefined;
+			if (resolvedCwd) {
+				const projectSkillMd = join(resolvedCwd, ".pi-square", "skills", name, "SKILL.md");
+				if (existsSync(projectSkillMd)) {
+					allowProjectRoot(resolvedCwd);
+					return projectSkillMd;
+				}
+				const projectAgentSkillMd = join(resolvedCwd, ".agents", "skills", name, "SKILL.md");
+				if (existsSync(projectAgentSkillMd)) {
+					allowProjectRoot(resolvedCwd);
+					return projectAgentSkillMd;
+				}
 			}
-			const projectAgentSkillMd = join(resolvedCwd, ".agents", "skills", name, "SKILL.md");
-			if (existsSync(projectAgentSkillMd)) {
-				allowProjectRoot(resolvedCwd);
-				return projectAgentSkillMd;
+			const skillMd = join(getSkillBaseDir(), name, "SKILL.md");
+			if (existsSync(skillMd)) {
+				return skillMd;
 			}
-		}
-		const skillMd = join(getSkillBaseDir(), name, "SKILL.md");
-		if (existsSync(skillMd)) {
-			return skillMd;
-		}
-		// 通用 Agent Skill（只读）预览：回退到全局 ~/.agents/skills/<name>/SKILL.md。
-		const agentSkillMd = join(homedir(), ".agents", "skills", name, "SKILL.md");
-		if (existsSync(agentSkillMd)) {
-			return agentSkillMd;
-		}
-		for (const builtinSkillDir of getBuiltinSkillPaths()) {
-			const builtinSkillMd = join(builtinSkillDir, "SKILL.md");
-			if (builtinSkillDir.endsWith(`${sep}${name}`) && existsSync(builtinSkillMd)) {
-				return builtinSkillMd;
+			// 通用 Agent Skill（只读）预览：回退到全局 ~/.agents/skills/<name>/SKILL.md。
+			const agentSkillMd = join(homedir(), ".agents", "skills", name, "SKILL.md");
+			if (existsSync(agentSkillMd)) {
+				return agentSkillMd;
 			}
-		}
-		throw new Error(`SKILL.md 不存在：${skillMd}`);
-	});
+			for (const builtinSkillDir of getBuiltinSkillPaths()) {
+				const builtinSkillMd = join(builtinSkillDir, "SKILL.md");
+				if (builtinSkillDir.endsWith(`${sep}${name}`) && existsSync(builtinSkillMd)) {
+					return builtinSkillMd;
+				}
+			}
+			throw new Error(`SKILL.md 不存在：${skillMd}`);
+		},
+	);
 
-	ipcMain.handle("tengen:skills:import-custom", async (_event, archiveBuffer: unknown) => {
+	ipcMain.handle("pi-square:skills:import-custom", async (_event, archiveBuffer: unknown) => {
 		if (!(archiveBuffer instanceof ArrayBuffer) && !Buffer.isBuffer(archiveBuffer)) {
 			throw new Error("Invalid archive buffer");
 		}
@@ -271,17 +274,17 @@ export function registerSkillsIpc(): () => void {
 	});
 
 	return () => {
-		ipcMain.removeHandler("tengen:skills:list");
-		ipcMain.removeHandler("tengen:skills:list-manageable");
-		ipcMain.removeHandler("tengen:skills:set-global-enabled");
-		ipcMain.removeHandler("tengen:skills:set-project-override");
-		ipcMain.removeHandler("tengen:skills:clear-project-override");
-		ipcMain.removeHandler("tengen:skills:install-from-market");
-		ipcMain.removeHandler("tengen:skills:install-from-market-slug");
-		ipcMain.removeHandler("tengen:skills:uninstall");
-		ipcMain.removeHandler("tengen:skills:toggle");
-		ipcMain.removeHandler("tengen:skills:get-market-manifest");
-		ipcMain.removeHandler("tengen:skills:get-skill-md-path");
-		ipcMain.removeHandler("tengen:skills:import-custom");
+		ipcMain.removeHandler("pi-square:skills:list");
+		ipcMain.removeHandler("pi-square:skills:list-manageable");
+		ipcMain.removeHandler("pi-square:skills:set-global-enabled");
+		ipcMain.removeHandler("pi-square:skills:set-project-override");
+		ipcMain.removeHandler("pi-square:skills:clear-project-override");
+		ipcMain.removeHandler("pi-square:skills:install-from-market");
+		ipcMain.removeHandler("pi-square:skills:install-from-market-slug");
+		ipcMain.removeHandler("pi-square:skills:uninstall");
+		ipcMain.removeHandler("pi-square:skills:toggle");
+		ipcMain.removeHandler("pi-square:skills:get-market-manifest");
+		ipcMain.removeHandler("pi-square:skills:get-skill-md-path");
+		ipcMain.removeHandler("pi-square:skills:import-custom");
 	};
 }

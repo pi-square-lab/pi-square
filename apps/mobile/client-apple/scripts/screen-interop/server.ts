@@ -1,7 +1,7 @@
 /** Local, ephemeral v2 control/signaling fixture for the iPhone video test. */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RemoteTransport, RemoteTransportHandlers } from "@tengen/remote-control";
+import type { RemoteTransport, RemoteTransportHandlers } from "@pi-square/remote-control";
 import {
 	buildPairingUri,
 	encodeRemoteFrame,
@@ -13,8 +13,8 @@ import {
 	RemoteEventJournal,
 	randomToken,
 	toBase64Url,
-} from "@tengen/remote-control";
-import { decodeRemoteDesktopSignal } from "@tengen/remote-desktop";
+} from "@pi-square/remote-control";
+import { decodeRemoteDesktopSignal } from "@pi-square/remote-desktop";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -105,7 +105,7 @@ server.on("upgrade", (request, stream, head) => {
 	if (url.pathname === `/v2/desktop/${pairingId}/viewer`) role = "viewer";
 	if (!role) return stream.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
 	const protocols = request.headers["sec-websocket-protocol"]?.split(",").map((value) => value.trim()) ?? [];
-	if (role !== "host" && !protocols.includes(`tengen.pairing.${secret}`))
+	if (role !== "host" && !protocols.includes(`pi-square.pairing.${secret}`))
 		return stream.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
 	const data: SocketData = { role };
 	sockets.handleUpgrade(request, stream, head, (ws) => {

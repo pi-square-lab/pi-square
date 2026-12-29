@@ -1,4 +1,4 @@
-import { createAgentTeamFixture } from "@tengen/agent-team";
+import { createAgentTeamFixture } from "@pi-square/agent-team";
 import { describe, expect, it, vi } from "vitest";
 import { listTeamSidebarConversations } from "./team-sidebar-conversation-projection.js";
 
@@ -13,7 +13,7 @@ describe("listTeamSidebarConversations", () => {
 		if (!team) throw new Error("missing Team fixture");
 		const result = await listTeamSidebarConversations({
 			readDocument: async () => document,
-			listProjectPaths: async () => ["C:/Projects/Tengen"],
+			listProjectPaths: async () => ["C:/Projects/pi-square"],
 			listSessions: async () => [
 				{
 					id: "project-session",
@@ -22,8 +22,8 @@ describe("listTeamSidebarConversations", () => {
 					createdAt: 1,
 					updatedAt: 3,
 					workspaceKind: "project",
-					workspaceId: "c:/projects/tengen/",
-					cwd: "c:/projects/tengen/",
+					workspaceId: "c:/projects/pi-square/",
+					cwd: "c:/projects/pi-square/",
 				},
 				{
 					id: "session-workspace",
@@ -52,9 +52,9 @@ describe("listTeamSidebarConversations", () => {
 			expect.objectContaining({
 				teamId: team.id,
 				teamSessionId: "project-session",
-				cwd: "c:/projects/tengen/",
+				cwd: "c:/projects/pi-square/",
 				sessionTitle: "Project work",
-				placement: { kind: "project", projectPath: "C:/Projects/Tengen" },
+				placement: { kind: "project", projectPath: "C:/Projects/pi-square" },
 				memberAvatarUrls: expect.any(Array),
 			}),
 			expect.objectContaining({

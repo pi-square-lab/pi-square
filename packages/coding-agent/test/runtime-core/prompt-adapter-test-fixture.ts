@@ -1,5 +1,5 @@
-import type { PromptRequest } from "@tengen/runtime-core";
-import type { RuntimeInputRequestPreparationResult, SessionInput } from "@tengen/runtime-core/kernel";
+import type { PromptRequest } from "@pi-square/runtime-core";
+import type { RuntimeInputRequestPreparationResult, SessionInput } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPromptRequestAdapter } from "../../src/adapters/runtime-core/prompt-request-adapter.js";
 
 export interface PromptAdapterTestContext {

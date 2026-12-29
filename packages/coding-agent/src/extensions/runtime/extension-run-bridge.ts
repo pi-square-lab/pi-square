@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ImageContent } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ImageContent } from "@pi-square/ai";
 import type {
 	AgentRunPreparationContext,
 	AgentRunPreparationResult,
@@ -7,7 +7,7 @@ import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
 	SessionInput,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { CodingAgentToolInterceptor } from "../../interception/tool/contracts.js";
 import type { CodingAgentExtensionRunnerPort } from "../../runtime-contracts/index.js";
 import type { InputEventResult, InputSource } from "../index.js";

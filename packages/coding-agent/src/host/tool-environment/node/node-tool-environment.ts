@@ -3,7 +3,7 @@ import {
 	type CommandToolExecutor,
 	createNodeHostCodingToolEnvironment,
 	type ResolveCodingToolExecutable,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import type {
 	CodingAgentToolEnvironment,
 	CodingAgentToolEnvironmentContext,

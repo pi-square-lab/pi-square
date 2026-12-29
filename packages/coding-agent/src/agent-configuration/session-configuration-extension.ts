@@ -1,6 +1,6 @@
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core/observation";
-import type { SessionExtensionDefinition } from "@tengen/runtime-core/session-extensions";
-import { defineSessionExtensionService } from "@tengen/runtime-core/session-extensions";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
+import type { SessionExtensionDefinition } from "@pi-square/runtime-core/session-extensions";
+import { defineSessionExtensionService } from "@pi-square/runtime-core/session-extensions";
 import type { AgentConfigurationSelection } from "./configuration-schema.js";
 import { AgentSessionConfiguration } from "./session-configuration.js";
 import {

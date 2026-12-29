@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from "react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { ReleaseNoteMarkdown } from "./ReleaseNoteMarkdown";
 
 export interface UpdateCheckerViewLabels {

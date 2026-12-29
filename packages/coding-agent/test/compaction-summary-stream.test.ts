@@ -1,4 +1,4 @@
-import type { AgentMessage } from "@tengen/agent-core";
+import type { AgentMessage } from "@pi-square/agent-core";
 import {
 	type Api,
 	type AssistantMessage,
@@ -6,8 +6,8 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	type streamSimple,
-} from "@tengen/ai";
-import type { ModelCallSideRequest } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import type { ModelCallSideRequest } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	type CompactionPreparation,

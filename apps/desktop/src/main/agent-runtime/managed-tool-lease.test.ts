@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
-import type { AgentPluginToolContribution, AgentPluginToolInvocation } from "@tengen/coding-agent/plugin-runtime";
-import { createMcpServerRuntimeToolSource, type McpClientHandle, type McpServerBinding } from "@tengen/runtime-mcp";
+import type { AgentPluginToolContribution, AgentPluginToolInvocation } from "@pi-square/coding-agent/plugin-runtime";
+import { createMcpServerRuntimeToolSource, type McpClientHandle, type McpServerBinding } from "@pi-square/runtime-mcp";
 import { expect, it, onTestFinished } from "vitest";
 import { DesktopPluginAgentHandlerRegistry } from "../plugins/coding-agent-handler-registry.js";
 import {
@@ -11,7 +11,7 @@ import {
 } from "./managed-tool-lease.js";
 import { DesktopMcpResourceManager } from "./mcp-resource-manager.js";
 
-const cwd = resolve(import.meta.dirname, "../../../../../.tmp/tengen2/dynamic");
+const cwd = resolve(import.meta.dirname, "../../../../../.tmp/pi-square/dynamic");
 const parameters = () => ({
 	type: "object" as const,
 	properties: { item: { type: "string" } },

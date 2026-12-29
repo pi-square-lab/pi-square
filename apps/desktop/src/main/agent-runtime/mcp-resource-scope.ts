@@ -1,4 +1,4 @@
-import type { McpServerConfig } from "@tengen/runtime-mcp";
+import type { McpServerConfig } from "@pi-square/runtime-mcp";
 
 export type DesktopMcpResourceScope = "application" | "workspace";
 export type DesktopMcpConfigOrigin = "global" | "project";

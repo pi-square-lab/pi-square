@@ -1,28 +1,28 @@
-import { mkdir, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
-import type { ImHostBridge } from "@tengen/coding-agent/rpc";
-import type { RuntimeHostSessionBackend, SessionExecutionMode } from "@tengen/runtime-core";
+import type { ImHostBridge } from "@pi-square/coding-agent/rpc";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
 import {
 	createDurableProcesses,
-	createMixedSessionDirectory,
+	createDurableSessionDirectory,
 	type DurableApproval,
 	type DurableContext,
 	type DurableProcessScope,
 	durableOwnershipRow,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import {
 	isDurableFamilyReserved,
 	listBoundDurableSessions,
-	listDurableSessions,
+	prepareDurableDirectory,
 	readBoundDurableHistory,
-	readDurableHistory,
-} from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-pi-durable";
+import { assertCliStorageRoot } from "../storage-root.js";
 import { type ImAttachment, imDelivery } from "./im-delivery.js";
 import { type CliTextOptions, textBinding } from "./text-binding.js";
 
 export interface CliDurableOptions {
 	readonly executionMode: SessionExecutionMode;
-	/** 本次进程组仅接受已有会话；不影响持久化修订或原格式历史导入。 */
+	/** 本次进程组仅接受已登记根内的已有会话。 */
 	readonly resumeOnly?: true;
 	readonly directory: string;
 	readonly scope: DurableProcessScope;
@@ -34,11 +34,25 @@ export interface CliDurableOptions {
 }
 
 export type CliDurableRuntime = Awaited<ReturnType<typeof startCliDurableRuntime>>;
-export type CliMixedDirectory = ReturnType<CliDurableRuntime["openDirectory"]>;
+export type CliDurableDirectory = ReturnType<CliDurableRuntime["openDirectory"]>;
 
 /** 仅受信嵌入宿主调用；进程组跨 RPC 会话复用，须在释放全部会话后由调用者关闭。 */
 export async function startCliDurableRuntime(options: CliDurableOptions) {
+	assertCliStorageRoot(options.directory);
 	return launch(options);
+}
+
+export function bindCliText(
+	options: CliTextOptions & { readonly imText?: true },
+	delivery?: ReturnType<typeof imDelivery>,
+) {
+	return textBinding({
+		...options,
+		imDelivery: delivery,
+		scope: options.imText
+			? { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) }
+			: options.scope,
+	});
 }
 
 /** 固定的文本能力装配，不从 RPC 请求中选取可执行入口、端点或凭据。 */
@@ -60,17 +74,12 @@ export async function startCliTextRuntime(
 		throw new Error("Unsupported IM file capabilities");
 	if (options.imAttachment !== undefined && (!options.imText || typeof options.approve !== "function"))
 		throw new Error("IM attachment requires trusted approval");
+	if (options.imAttachment) assertCliStorageRoot(directory);
 	const delivery =
 		options.imAttachment !== undefined
 			? imDelivery(options.imAttachment, directory, options.scope.family)
 			: undefined;
-	const text = textBinding({
-		...options,
-		imDelivery: delivery,
-		scope: options.imText
-			? { ...options.scope, revision: JSON.stringify(["im-text", options.scope.revision]) }
-			: options.scope,
-	});
+	const text = bindCliText(options, delivery);
 	return launch(
 		{
 			executionMode,
@@ -177,9 +186,8 @@ async function launch(
 			if (!signal.aborted) console.warn("CLI approval delivery failed");
 		}
 	}
-	if (!resumeOnly) await mkdir(directory, { recursive: true, mode: 0o700 });
-	if ((text || resumeOnly) && ((await realpath(directory)) !== directory || (await realpath(scope.cwd)) !== scope.cwd))
-		throw new Error("Invalid text session directory");
+	if ((await realpath(scope.cwd)) !== scope.cwd) throw new Error("Invalid text session directory");
+	await prepareDurableDirectory(directory, !creationPaused);
 	await processes.start();
 	return {
 		executionMode,
@@ -193,52 +201,42 @@ async function launch(
 			for (const pending of approvals.values()) pending.abort();
 			return processes.close();
 		},
-		openDirectory(cwd: string, sessionDir: string, newSessions: "kernel" | "durable") {
+		openDirectory(cwd: string, sessionDir: string) {
 			if (!processes.current("host") || !processes.workerStatus().some((slot) => slot.ready))
 				throw new Error("CLI process group unavailable");
 			if (cwd !== scope.cwd || sessionDir !== directory) throw new Error("CLI session root mismatch");
-			// 选路在模型解析之前，Kernel 则由正常的 CLI Composition 稍后创建。每个 Host 只绑定一次。
-			let kernel: RuntimeHostSessionBackend | undefined;
-			const mixed = createMixedSessionDirectory({
+			const sessions = createDurableSessionDirectory({
 				directory,
 				cwd,
-				newSessions: () => {
-					requireCreation();
-					return newSessions;
-				},
-				kernel: {
-					createAssembly(request) {
-						if (!kernel) throw new Error("Missing CLI Kernel");
-						return kernel.createAssembly(request);
-					},
-				},
+				requireCreation,
 				durable: processes.backend,
 				activeFamilies: processes.activeFamilies,
-				canAccessDurable: text
-					? (id) =>
-							!!processes.current("host") &&
-							text.canAccessDurable(id) &&
-							!!processes.current("worker", processes.workerIndex(id))
-					: undefined,
-				// CLI 仍只交付归属与排序时间。脱敏不能抹掉存储在同一副本核实的异绑定标记。
-				listDurable: text
-					? async (dir, options) =>
-							(await listBoundDurableSessions(dir, scope, options)).map((row) => ({
-								...durableOwnershipRow(row),
-								bound: row.bound,
-							}))
-					: listDurableSessions,
+				canAccessDurable(id) {
+					const grant = resolveScope ? resolveScope(id) : scope;
+					return (
+						grant?.family === id &&
+						grant.cwd === cwd &&
+						grant.agentId === scope.agentId &&
+						grant.subject === scope.subject &&
+						grant.revision === scope.revision &&
+						(!text || text.canAccessDurable(id)) &&
+						!!processes.current("host") &&
+						!!processes.current("worker", processes.workerIndex(id))
+					);
+				},
+				// 只在同一静止副本上核验和排序；不向控制端交付离线正文。
+				listDurable: async (dir, options) =>
+					(await listBoundDurableSessions(dir, scope, options)).map((row) => ({
+						...durableOwnershipRow(row),
+						bound: row.bound,
+					})),
 				isDurableFamilyReserved,
-				readDurable: (row) =>
-					text
-						? readBoundDurableHistory(directory, row.id, row.path, scope)
-						: readDurableHistory(directory, row.id, row.path),
+				readDurable: (row) => readBoundDurableHistory(directory, row.id, row.path, scope),
 			});
 			return {
-				catalog: mixed.catalog,
+				catalog: sessions.catalog,
 				requireCreation,
-				// 受管入口保留混合目录的归属与预留校验，但不为取得路由而装配旧执行器。
-				workerBackend: mixed.backend,
+				workerBackend: sessions.backend,
 				matchesModel: text?.matches,
 				captureImBridge: delivery
 					? () => {
@@ -251,13 +249,7 @@ async function launch(
 						}
 					: undefined,
 				imText,
-				resolveDurable: mixed.resolveDurable,
-				migrateLegacy: mixed.migrateLegacy,
-				bind(backend: RuntimeHostSessionBackend) {
-					if (kernel) throw new Error("CLI Kernel already bound");
-					kernel = backend;
-					return mixed.backend;
-				},
+				resolveDurable: sessions.resolveDurable,
 			};
 		},
 	};

@@ -1,10 +1,10 @@
-# @tengen/runtime-core
+# @pi-square/runtime-core
 
 Runtime contracts and host integration for Agent sessions.
 
 The root entry exposes the production `RuntimeHost`, the Kernel-backed Runtime
 Session implementation, and stable host contracts. Kernel primitives remain
-available through the explicit `@tengen/runtime-core/kernel` entry.
+available through the explicit `@pi-square/runtime-core/kernel` entry.
 
 `runtime-core` and the `runtime-storage`, `runtime-tools` and `runtime-mcp`
 protocol packages form the portable Runtime boundary. Concrete filesystem,
@@ -31,7 +31,7 @@ composition is Node-oriented and is not part of this portable boundary.
   listener isolation, transition cleanup and owned-resource shutdown failures
 - acquire/release Runtime Snapshot lifecycle with atomic Feature-topology switching
 - per-model-call prompt and tool materialization through Model Call Contribution Providers
-- `AgentCoreTurnEngine` adapter for the `@tengen/agent-core` model and tool loop
+- `AgentCoreTurnEngine` adapter for the `@pi-square/agent-core` model and tool loop
 - session-owned steering/follow-up queues with configurable consumption modes
 - Kernel-backed Runtime Session for prompt/continue/abort, mapped events and repository-backed state
 - synchronous Runtime message/state projection with genuine lifecycle, workspace and core session ports
@@ -111,7 +111,7 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 
 ### 历史投影
 
-`@tengen/runtime-core/conversation` 的 `iterateConversationHistory(document, order)` 逐行提供 `{ source, row }`。默认顺序与 `projectConversationDocumentHistory` 相同；`descending` 从活动叶倒读，可在尾页取满后停止。一个来源可以没有可见行，或同时产生拒绝的用户消息与错误。分支选项仍根据完整文档计算，隐藏输入不计入可见行。
+`@pi-square/runtime-core/conversation` 的 `iterateConversationHistory(document, order)` 逐行提供 `{ source, row }`。默认顺序与 `projectConversationDocumentHistory` 相同；`descending` 从活动叶倒读，可在尾页取满后停止。一个来源可以没有可见行，或同时产生拒绝的用户消息与错误。分支选项仍根据完整文档计算，隐藏输入不计入可见行。
 
 结构化用户行在同一条 `HistoryEntry` 上保留可选 `messageId` 和 `attachments`。`entryId` 仍用于切支与编辑；消息身份用于对账，附件只表示路径而非访问授权。读取时优先使用本行附件（含空数组），缺失时仍可消费旧的 `prompt_attachments_marker`。
 
@@ -138,8 +138,8 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 - `RuntimeHost`
 - `RuntimeHost.agents` for the built-in `RuntimeAgentRuntime`, Definition Registry, Instance/Session routing, revision leases and Source synchronization
 - `RuntimeHost.agentBackends` and `RuntimeHost.installAgent()` for transactional dynamic admission of heterogeneous main-Agent Backends
-- `@tengen/runtime-core/configuration` for configuration Definition/Source revisions, ordered Host layers, validation codecs and immutable resolved snapshots
-- `@tengen/runtime-core/observation` for domain-owned tokens, scoped publishers, lossless Publisher-to-Port forwarding,
+- `@pi-square/runtime-core/configuration` for configuration Definition/Source revisions, ordered Host layers, validation codecs and immutable resolved snapshots
+- `@pi-square/runtime-core/observation` for domain-owned tokens, scoped publishers, lossless Publisher-to-Port forwarding,
   hierarchical/dynamic Hub routing, safe Session projection and arbitrary telemetry adapters
 - `RuntimeHostSessionBackend` and `KernelRuntimeSessionBackend` for composition-root session creation
 - `RuntimeAgentSessionAssemblyBackend` and `RuntimeAgentInstancePool` for the standard multi-main-Agent Host path,
@@ -166,14 +166,14 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
   products still own document projection, token estimation and compaction algorithms
 - `RuntimeSessionProjection` for synchronous Conversation Document and host state projection
 - `RuntimeModelRuntime` and `RuntimeModel` for shared Controller/View/State/Turn model state
-- `@tengen/runtime-core/conversation` for the tree-shaped history read model, reader port and host history projection
-- `@tengen/runtime-core/failures`：提供浏览器可用的结构化错误合同、边界读取器和原 `sessionBusyError` 工厂，不加载执行引擎
+- `@pi-square/runtime-core/conversation` for the tree-shaped history read model, reader port and host history projection
+- `@pi-square/runtime-core/failures`：提供浏览器可用的结构化错误合同、边界读取器和原 `sessionBusyError` 工厂，不加载执行引擎
 - `resumeAgentSession` and `ConversationRecoveryPolicy` for recovery without model or tool replay
 - `RuntimeSessionObservationEvent` and Kernel-to-`SessionEvent` adapters, including provider/model cache observability on `usage.update`
 - generation and agent tracing projections for prompt-cache hit rate, write rate, and observation coverage
 - session event and state contracts from `src/contracts.ts`
 - shared runtime error helpers
-- `@tengen/runtime-core/kernel` for the new `AgentSession`, `TurnPipeline`,
+- `@pi-square/runtime-core/kernel` for the new `AgentSession`, `TurnPipeline`,
   `RuntimeCapabilityDefinition`, `FeatureCompiler`, `RuntimeCapabilityComposition`,
   `AtomicRuntimeSnapshotProvider`, `AgentCoreTurnEngine`, `createDefaultRuntimeCapabilityDefinition()` and Port contracts
 
@@ -196,7 +196,7 @@ const conversation = await runtime.createConversation({ cwd });
 for await (const event of conversation.stream("Summarize this project")) {
   if (event.channel !== "assistant") continue;
 
-  // The normalized @tengen/ai AssistantMessageEvent stays at the top level.
+  // The normalized @pi-square/ai AssistantMessageEvent stays at the top level.
   // Runtime adds metadata but does not remap its type or payload fields.
   if (event.type === "text_delta") process.stdout.write(event.delta);
 }
@@ -225,9 +225,9 @@ only cancels the waiting request; after admission it cancels the admitted Turn.
 [`examples/multi-agent`](./examples/multi-agent/)。
 
 ```ts
-import { RuntimeHost } from "@tengen/runtime-core";
-import { defineRuntimeAgent } from "@tengen/runtime-core/agents";
-import { createDefaultRuntimeCapabilityDefinition } from "@tengen/runtime-core/kernel";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { defineRuntimeAgent } from "@pi-square/runtime-core/agents";
+import { createDefaultRuntimeCapabilityDefinition } from "@pi-square/runtime-core/kernel";
 
 const reviewer = defineRuntimeAgent({
   id: "reviewer",

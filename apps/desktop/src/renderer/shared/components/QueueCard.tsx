@@ -1,4 +1,4 @@
-import { QueueCardView } from "@tengen-agent/theme-ui/chat/QueueCardView";
+import { QueueCardView } from "@pi-square-lab/theme-ui/chat/QueueCardView";
 import { useQueueCardModel } from "@domains/conversation/hooks/useQueueCardModel";
 
 interface QueueCardProps {

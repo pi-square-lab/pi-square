@@ -1,4 +1,4 @@
-export const SPEECH_INPUT_ENABLED_ENV = "TENGEN_SPEECH_INPUT_ENABLED";
+export const SPEECH_INPUT_ENABLED_ENV = "PI_SQUARE_SPEECH_INPUT_ENABLED";
 
 export function resolveSpeechInputTargetTags(
 	env = process.env,
@@ -6,7 +6,7 @@ export function resolveSpeechInputTargetTags(
 	arch = process.arch,
 ) {
 	const configured =
-		env.TENGEN_IM_GATEWAY_TARGET_PLATFORMS ?? env.TENGEN_CLI_TARGET_PLATFORMS ?? env.TENGEN_VENDOR_PLATFORM;
+		env.PI_SQUARE_IM_GATEWAY_TARGET_PLATFORMS ?? env.PI_SQUARE_CLI_TARGET_PLATFORMS ?? env.PI_SQUARE_VENDOR_PLATFORM;
 	return typeof configured === "string" && configured.trim().length > 0
 		? configured
 				.split(",")

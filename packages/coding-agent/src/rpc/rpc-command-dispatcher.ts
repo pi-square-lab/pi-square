@@ -64,6 +64,7 @@ export function createRpcCommandDispatcher(
 					.prompt(command.message, {
 						images: command.images,
 						streamingBehavior: command.streamingBehavior,
+						...(command.messageId !== undefined && { messageId: command.messageId }),
 						source: "rpc",
 					})
 					.catch((error: unknown) =>

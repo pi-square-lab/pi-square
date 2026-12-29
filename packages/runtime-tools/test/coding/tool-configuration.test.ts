@@ -1,16 +1,16 @@
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core";
 import {
 	type RuntimeConfigurationDefinition,
 	type RuntimeConfigurationJsonObject,
 	type RuntimeConfigurationLayerSnapshot,
 	RuntimeConfigurationRegistry,
 	RuntimeConfigurationResolver,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	CODING_TOOL_CONFIGURATION_ERROR_CODES,

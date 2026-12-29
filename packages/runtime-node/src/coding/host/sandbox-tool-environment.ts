@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
-import type { CodingToolFileMutationListener, CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
+import type { CodingToolFileMutationListener, CodingToolRegistration } from "@pi-square/runtime-tools";
 import { createNodeSandboxHost, type NodeSandboxHost, type NodeSandboxHostOptions } from "../../sandbox/index.js";
 import { resolveSupportedPlatform } from "../../sandbox/node-sandbox-host.js";
 import type { NodeCommandSession } from "../shared/command-session.js";
@@ -13,8 +13,8 @@ import { createShellToolRegistration } from "../tools/shell/index.js";
 import { createTreePreparation } from "../tools/tree/tree-access.js";
 import { createWriteToolRegistration, type WritePathPolicy } from "../tools/write/index.js";
 import { getNodeShellCommandPrefix, resolveNodeCommandToolName } from "./node-shell.js";
+import { getNodePiSquareDesktopCommandPort } from "./pi-square-desktop-command-port.js";
 import { bindSandboxCommand } from "./sandbox-command.js";
-import { getNodeTengenDesktopCommandPort } from "./tengen-desktop-command-port.js";
 
 export interface NodeSandboxCodingToolEnvironmentOptions extends NodeSandboxHostOptions {
 	readonly readSession?: NodeFileReadSession;
@@ -86,7 +86,7 @@ export function createNodeSandboxCodingToolEnvironment(
 		read: createReadToolRegistration(options.cwd, {
 			...options.readOptions,
 			...options.readSession?.sandbox,
-			desktop: getNodeTengenDesktopCommandPort(),
+			desktop: getNodePiSquareDesktopCommandPort(),
 			configurationSource: options.configurationSource,
 		}),
 		write: createWriteToolRegistration(options.cwd, {

@@ -6,7 +6,7 @@ import {
 	type OpenAICompletionsCompat,
 	type OpenAIResponsesCompat,
 	resolveEndpointBaseUrl,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import {
 	type CodingAgentConfigurationValueResolver,
 	literalCodingAgentConfigurationValueResolver,

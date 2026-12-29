@@ -1,4 +1,4 @@
-import { selectTodoStatusSummary, type TodoStatusItem } from "@tengen-agent/theme-ui/chat";
+import { selectTodoStatusSummary, type TodoStatusItem } from "@pi-square-lab/theme-ui/chat";
 import { describe, expect, it } from "vitest";
 
 function items(...statuses: TodoStatusItem["status"][]): TodoStatusItem[] {

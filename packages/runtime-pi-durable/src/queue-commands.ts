@@ -1,5 +1,5 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
-import type { RuntimeSessionQueueCommands } from "@tengen/runtime-core";
+import type { RuntimeSessionQueueCommands } from "@pi-square/runtime-core";
 import { checkQueueBytes, inspectInbox } from "./admission.js";
 import { createControl, type DurableControl } from "./queue-control.js";
 import type { DurableSession } from "./session.js";

@@ -1,6 +1,6 @@
 import { preloadHighlighter } from "@pierre/diffs";
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findEntry } from "../git/gitStatus";
 import { resizePanel } from "../git/runtime";

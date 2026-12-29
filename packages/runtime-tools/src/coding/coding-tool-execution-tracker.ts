@@ -1,4 +1,4 @@
-import type { CapabilityBinding } from "@tengen/runtime-core/kernel";
+import type { CapabilityBinding } from "@pi-square/runtime-core/kernel";
 
 export class CodingToolExecutionTracker {
 	// 目录已把按值查到的 binding 还原为原对象。持有它的会话仍须看到硬撤销，

@@ -1,6 +1,6 @@
 // 走子路径而不是 markdown 入口：入口会连带 MarkdownContent，把整个渲染栈拉进首屏。
-import { HostMarkdownProvider } from "@tengen-agent/theme-ui/markdown/host-markdown";
-import type { HostMarkdownRenderer, MarkdownProps } from "@tengen-agent/theme-ui/markdown/host-markdown";
+import { HostMarkdownProvider } from "@pi-square-lab/theme-ui/markdown/host-markdown";
+import type { HostMarkdownRenderer, MarkdownProps } from "@pi-square-lab/theme-ui/markdown/host-markdown";
 import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 

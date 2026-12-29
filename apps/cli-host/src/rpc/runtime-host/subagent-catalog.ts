@@ -3,8 +3,8 @@ import {
 	defaultSubagentSettings,
 	parseSubagentSettings,
 	type SubagentCatalog,
-} from "@tengen/coding-agent/session-extensions";
-import { nodeSyncTextFileSource } from "@tengen/runtime-node/host";
+} from "@pi-square/coding-agent/session-extensions";
+import { nodeSyncTextFileSource } from "@pi-square/runtime-node/host";
 
 /** 普通 RPC 只读取宿主目录下的配置；CLI 没有 Desktop 的插件职责目录。 */
 export function readCliSubagentCatalog(agentDir: string): SubagentCatalog {

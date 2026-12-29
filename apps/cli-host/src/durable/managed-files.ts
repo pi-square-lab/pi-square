@@ -1,7 +1,7 @@
 import { lstatSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
-import { createNodeFileReadSession, writeManagedLocalFile } from "@tengen/runtime-node/coding";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
+import { createNodeFileReadSession, writeManagedLocalFile } from "@pi-square/runtime-node/coding";
 import {
 	createDurableApprovalGate,
 	createOperationHost,
@@ -11,9 +11,9 @@ import {
 	type OperationHostOptions,
 	type OperationIdentity,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
-import { isDeniedSandboxPath, isPathInsideRoot } from "@tengen/runtime-node/sandbox";
-import { isDurableFamilyReserved } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { isDeniedSandboxPath, isPathInsideRoot } from "@pi-square/runtime-node/sandbox";
+import { isDurableFamilyReserved } from "@pi-square/runtime-pi-durable";
 import { managedFileHooks } from "./managed-file-hooks.js";
 import { managedRead } from "./managed-read.js";
 import type { managedTurn } from "./managed-turn.js";

@@ -25,5 +25,5 @@
 	],
 	"commands": ["git"],
 	"description": "%plugin.description%",
-	"author": "Tengen"
+	"author": "pi-square"
 }

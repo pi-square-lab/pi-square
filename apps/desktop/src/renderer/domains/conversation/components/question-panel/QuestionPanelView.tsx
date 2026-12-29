@@ -1,6 +1,6 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 
-import { ThemeSurface } from "@tengen-agent/theme-ui/appearance/ThemeSurface";
+import { ThemeSurface } from "@pi-square-lab/theme-ui/appearance/ThemeSurface";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { QuestionItem, QuestionPanelViewProps } from "./types";

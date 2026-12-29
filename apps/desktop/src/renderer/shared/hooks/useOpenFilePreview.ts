@@ -1,3 +1,4 @@
+import { getExtension, IMAGE_EXTENSIONS } from "@pi-square-lab/theme-ui/file-preview/types";
 import { useNarrowScreen } from "@shared/hooks/useNarrowScreen";
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import { isSubPath, pathBasename } from "@shared/lib/utils";
@@ -8,7 +9,6 @@ import {
 	filePreviewAtom,
 	openInlineFilePreviewAtom,
 } from "@shared/store/atoms";
-import { getExtension, IMAGE_EXTENSIONS } from "@tengen-agent/theme-ui/file-preview/types";
 import { useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { useCallback } from "react";

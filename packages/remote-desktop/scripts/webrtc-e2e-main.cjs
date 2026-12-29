@@ -3,11 +3,11 @@ const { basename, join, resolve, sep } = require("node:path");
 const { mkdtempSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 
-const RESULT_PREFIX = "TENGEN_E2E_RESULT:";
-const profile = mkdtempSync(join(tmpdir(), "tengen-webrtc-e2e-"));
+const RESULT_PREFIX = "PI_SQUARE_E2E_RESULT:";
+const profile = mkdtempSync(join(tmpdir(), "pi-square-webrtc-e2e-"));
 app.setPath("userData", profile);
 app.on("quit", () => {
-	if (!resolve(profile).startsWith(`${resolve(tmpdir())}${sep}`) || !basename(profile).startsWith("tengen-webrtc-e2e-")) return;
+	if (!resolve(profile).startsWith(`${resolve(tmpdir())}${sep}`) || !basename(profile).startsWith("pi-square-webrtc-e2e-")) return;
 	try { rmSync(profile, { recursive: true, force: true }); } catch { /* Chromium may retain handles until process exit. */ }
 });
 const timeout = setTimeout(() => finish({ ok: false, error: "Electron WebRTC E2E timed out" }), 40_000);

@@ -1,5 +1,5 @@
-import type { Message, UserMessage } from "@tengen/ai";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { Message, UserMessage } from "@pi-square/ai";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
 
 /** Validates the host boundary before a pinned prefix can affect model input. */

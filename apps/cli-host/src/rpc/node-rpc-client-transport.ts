@@ -5,13 +5,13 @@ import {
 	RpcClientError,
 	type RpcClientTransport,
 	type RpcClientTransportHandlers,
-} from "@tengen/coding-agent/rpc";
+} from "@pi-square/coding-agent/rpc";
 
 const RPC_CLIENT_STARTUP_SETTLE_MS = 100;
 const RPC_CLIENT_STOP_GRACE_MS = 1_000;
 
 export interface NodeRpcClientTransportOptions {
-	/** Path to a JavaScript CLI entry point. Defaults to the installed `tengen-agent-rpc` executable. */
+	/** Path to a JavaScript CLI entry point. Defaults to the installed `pi-square-agent-rpc` executable. */
 	readonly cliPath?: string;
 	readonly cwd?: string;
 	readonly env?: Readonly<Record<string, string>>;
@@ -29,7 +29,7 @@ export function resolveRpcClientProcessLaunch(
 	cliPath: string | undefined,
 	args: readonly string[],
 ): RpcClientProcessLaunch {
-	return cliPath ? { command: "node", args: [cliPath, ...args] } : { command: "tengen-agent-rpc", args: [...args] };
+	return cliPath ? { command: "node", args: [cliPath, ...args] } : { command: "pi-square-agent-rpc", args: [...args] };
 }
 
 export class NodeRpcClientTransport implements RpcClientTransport {

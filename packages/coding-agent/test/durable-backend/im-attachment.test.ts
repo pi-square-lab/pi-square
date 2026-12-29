@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createNodeFileInspectionOperations } from "@tengen/runtime-node/coding";
-import { createOperationHost, type OperationResult, operationDigest } from "@tengen/runtime-node/durable";
+import { createNodeFileInspectionOperations } from "@pi-square/runtime-node/coding";
+import { createOperationHost, type OperationResult, operationDigest } from "@pi-square/runtime-node/durable";
 import { expect, it, onTestFinished } from "vitest";
 import { createImSendAttachmentTool } from "../../src/features/im-send-attachment/index.js";
 import { runRpcModeWithCapabilities } from "../../src/rpc/rpc-mode.js";

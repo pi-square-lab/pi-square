@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { createRuntimeSessionCompactionLogger } from "./session-compaction-logger.js";
 

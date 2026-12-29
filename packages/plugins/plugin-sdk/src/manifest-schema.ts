@@ -1,5 +1,5 @@
 import { Type, type Static } from "@sinclair/typebox";
-import { SkillSurfaceVisibilitySchema, SkillVisibilitySchema } from "@tengen-agent/capability-sdk";
+import { SkillSurfaceVisibilitySchema, SkillVisibilitySchema } from "@pi-square-lab/capability-sdk";
 import { PLUGIN_PERMISSIONS } from "./permissions.js";
 
 const NON_WHITESPACE_PATTERN = "\\S";
@@ -462,7 +462,7 @@ export const PluginManifestSchema = Type.Object(
 	{
 		$id: "PluginManifest",
 		additionalProperties: true,
-		description: "Tengen desktop plugin manifest (plugin.json).",
+		description: "pi-square desktop plugin manifest (plugin.json).",
 	},
 );
 

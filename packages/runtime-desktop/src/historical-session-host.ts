@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { getAgentDir } from "@tengen/coding-agent/config";
-import { createNodeLegacySessionHost } from "@tengen/runtime-node/host";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { createNodeLegacySessionHost } from "@pi-square/runtime-node/host";
 
 export function createDesktopHistoricalSessionHost(defaultCwd = process.cwd()) {
 	return createNodeLegacySessionHost({

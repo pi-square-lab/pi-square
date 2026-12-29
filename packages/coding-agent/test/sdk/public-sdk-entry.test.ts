@@ -1,17 +1,17 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import { afterEach, describe, expect, it } from "vitest";
+import { createCodingAgentSessionCatalogFromPublicOptions as createCodingAgentSessionCatalog } from "../../src/host/coding-agent-sdk-session-catalog.js";
+import { createCodingAgentSessionFromPublicOptions as createCodingAgentSession } from "../../src/host/sdk-session/session-host.js";
 import {
 	CODING_AGENT_SESSION_CREATE_ERROR_CODES,
 	CodingAgentSessionCreateError,
 	type CreateCodingAgentSessionOptions,
-	createCodingAgentSession,
-	createCodingAgentSessionCatalog,
-} from "../../src/public-api/sdk.js";
+} from "../../src/public-api/sdk/index.js";
 
-describe("public Coding Agent SDK entry", () => {
+describe("isolated Node SDK comparison (not a public entry)", () => {
 	const temporaryDirectories: string[] = [];
 	const sessions: Array<{ close(): Promise<void> }> = [];
 

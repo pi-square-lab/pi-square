@@ -16,6 +16,7 @@ function commandSchema<T extends string>(type: T, properties: Record<string, TSc
 
 const rpcCommandSchemas = {
 	prompt: commandSchema("prompt", {
+		messageId: Type.Optional(Type.String({ minLength: 1, maxLength: 256, pattern: "^[!-~]+$" })),
 		message: Type.String(),
 		images: ImagesProperty,
 		streamingBehavior: Type.Optional(Type.Union([Type.Literal("steer"), Type.Literal("followUp")])),

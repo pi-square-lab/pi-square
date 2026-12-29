@@ -6,9 +6,9 @@ import {
 	type TeamContextImportRecord,
 	type TeamPublicationOperationRecord,
 	type TeamSharedContextCheckpoint,
-} from "@tengen/agent-team";
-import type { CodingAgentPinnedModelContext } from "@tengen/coding-agent/runtime";
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import type { CodingAgentPinnedModelContext } from "@pi-square/coding-agent/runtime";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
 import type { TeamCollaborationState } from "./team-collaboration-store.js";
 
 /** Owns the Team-to-Coding Agent adapter, without changing either Conversation. */

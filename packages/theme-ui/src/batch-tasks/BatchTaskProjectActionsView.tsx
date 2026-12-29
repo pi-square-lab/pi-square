@@ -1,4 +1,4 @@
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui";
 import type { JSX } from "react";
 import type { BatchProjectCountsView, BatchTaskProjectActionsLabels } from "./types";
 

@@ -1,5 +1,5 @@
-import type { RuntimeSessionAgentSelection, SessionConfig } from "@tengen/runtime-core";
-import { RuntimeHost, RuntimeHostSession } from "@tengen/runtime-core";
+import type { RuntimeSessionAgentSelection, SessionConfig } from "@pi-square/runtime-core";
+import { RuntimeHost, RuntimeHostSession } from "@pi-square/runtime-core";
 import type { ConversationScenario } from "../profiles/index.js";
 import type {
 	CodingAgentRuntimeAgentReference,

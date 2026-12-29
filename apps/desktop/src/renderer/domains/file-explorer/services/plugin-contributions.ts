@@ -1,14 +1,14 @@
+import type {
+	PluginFileExplorerDecoration,
+	PluginFileExplorerEntry,
+	PluginFileExplorerWhen,
+} from "@pi-square-lab/plugin-sdk";
 import { isSubPath, pathDirname } from "@shared/lib/utils";
 import type {
 	RegisteredFileExplorerContextMenuAction,
 	RegisteredFileExplorerDecorationProvider,
 	RegisteredFileExplorerToolbarAction,
 } from "@shared/store/atoms";
-import type {
-	PluginFileExplorerDecoration,
-	PluginFileExplorerEntry,
-	PluginFileExplorerWhen,
-} from "@tengen-agent/plugin-sdk";
 import { validateFileExplorerDecoration } from "../../plugins/runtime/plugin-file-explorer-validation";
 
 function extensionOf(name: string): string {

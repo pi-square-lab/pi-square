@@ -1,5 +1,5 @@
-import { CapabilityRegistry } from "@tengen/capability-runtime";
-import { CAPABILITY_LAYERS } from "@tengen-agent/capability-sdk";
+import { CapabilityRegistry } from "@pi-square/capability-runtime";
+import { CAPABILITY_LAYERS } from "@pi-square-lab/capability-sdk";
 import { expect, it, vi } from "vitest";
 import { ArtifactStore } from "../artifacts/artifact-store.js";
 import { JobManager } from "../jobs/job-manager.js";

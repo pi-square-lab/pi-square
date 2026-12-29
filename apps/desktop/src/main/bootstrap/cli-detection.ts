@@ -12,18 +12,18 @@ export function isDesktopCliInvocation(argv: readonly string[]): boolean {
  * 供 entry.ts 在 app ready 之前同步设置 `app.setPath("userData", ...)`。
  */
 export function resolveCliUserDataDirName(argv: readonly string[], pid = process.pid): string | null {
-	if (argv.includes("--ocr-pdf") || argv.includes("--ocr-img")) return "tengen-ocr-cli";
-	if (argv.includes("--html-to-pdf")) return "tengen-pdf-cli";
+	if (argv.includes("--ocr-pdf") || argv.includes("--ocr-img")) return "pi-square-ocr-cli";
+	if (argv.includes("--html-to-pdf")) return "pi-square-pdf-cli";
 
 	for (let index = 1; index < argv.length; index += 1) {
 		const token = argv[index];
 		if (!token) continue;
-		if (token === "ocr") return "tengen-ocr-cli";
-		if (token === "action") return `tengen-action-cli-${pid}`;
-		if (token === "pdf") return "tengen-pdf-cli";
+		if (token === "ocr") return "pi-square-ocr-cli";
+		if (token === "action") return `pi-square-action-cli-${pid}`;
+		if (token === "pdf") return "pi-square-pdf-cli";
 	}
 
-	if (argv.includes("-h") || argv.includes("--help")) return `tengen-help-cli-${pid}`;
-	if (argv.includes("--agent-rpc")) return `tengen-agent-rpc-${pid}`;
+	if (argv.includes("-h") || argv.includes("--help")) return `pi-square-help-cli-${pid}`;
+	if (argv.includes("--agent-rpc")) return `pi-square-agent-rpc-${pid}`;
 	return null;
 }

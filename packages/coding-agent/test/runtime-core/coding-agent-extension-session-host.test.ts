@@ -1,4 +1,4 @@
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type {
 	CodingAgentRuntimeExtensionEventHost,

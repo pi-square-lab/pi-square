@@ -1,5 +1,5 @@
 import { writeSync } from "node:fs";
-import { ActionRpcError, createActionRpcClient } from "@tengen/action-rpc";
+import { ActionRpcError, createActionRpcClient } from "@pi-square/action-rpc";
 import { readLocalRpcServerEndpoint } from "../local-rpc/endpoint-file.js";
 
 export type ActionCliCommand =
@@ -18,20 +18,20 @@ interface ActionCliResponse {
 	};
 }
 
-const HELP_TEXT = `Tengen action command line interface
+const HELP_TEXT = `pi-square action command line interface
 
 Usage:
-  Tengen.exe action search [query] [--domain <domain>]
-  Tengen.exe action describe <action-id>
-  Tengen.exe action run <action-id> [json-input]
-  Tengen.exe action -h
-  Tengen.exe action --help
+  pi-square.exe action search [query] [--domain <domain>]
+  pi-square.exe action describe <action-id>
+  pi-square.exe action run <action-id> [json-input]
+  pi-square.exe action -h
+  pi-square.exe action --help
 
 Description:
-  Operate the running Tengen Desktop app through its local action RPC.
+  Operate the running pi-square Desktop app through its local action RPC.
   The GUI must already be running. Do not guess action ids or parameters
   from memory; discover them at runtime.
-  Built-in actions operate Tengen Desktop itself; plugin-provided actions
+  Built-in actions operate pi-square Desktop itself; plugin-provided actions
   may own other resources, as declared in their usage. Developing a website,
   creating a React project, installing framework plugins, or implementing
   application cron jobs belongs to that project's tools, not App Actions.
@@ -54,10 +54,10 @@ Capability areas (high-level only; live catalog comes from search):
   batch-tasks, scheduler, knowledge, plugins, im, webhook, downloads, updater
 
 Examples:
-  Tengen.exe action search ""
-  Tengen.exe action search "model"
-  Tengen.exe action describe models.query
-  Tengen.exe action run models.query "{\\"operation\\":\\"help\\"}"
+  pi-square.exe action search ""
+  pi-square.exe action search "model"
+  pi-square.exe action describe models.query
+  pi-square.exe action run models.query "{\\"operation\\":\\"help\\"}"
 
 JSON input:
   In PowerShell and POSIX shells, wrap the JSON argument in single quotes.

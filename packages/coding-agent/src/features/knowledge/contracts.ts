@@ -1,4 +1,4 @@
-import type { FilteredPage, TagCount, TagQuery, WritePageRequest, WritePageResult } from "@tengen/runtime-knowledge";
+import type { FilteredPage, TagCount, TagQuery, WritePageRequest, WritePageResult } from "@pi-square/runtime-knowledge";
 
 export interface CodingAgentKnowledgePage extends FilteredPage {
 	readonly absolutePath: string;

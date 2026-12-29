@@ -1,4 +1,4 @@
-import type { RuntimeSessionEventStream, SessionEvent } from "@tengen/runtime-core";
+import type { RuntimeSessionEventStream, SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { DeferredRuntimeErrorEventStream } from "../../src/host/runtime-host/session-retry.js";
 

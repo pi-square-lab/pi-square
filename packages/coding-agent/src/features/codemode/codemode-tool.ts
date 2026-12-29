@@ -6,14 +6,14 @@ import {
 	loadQuickJSWasm,
 } from "@earendil-works/pi-codemode";
 import { DISCOVERY_GLOBALS, type DiscoveryCatalog, discover } from "@earendil-works/pi-codemode/discovery";
-import { type Static, Type } from "@sinclair/typebox";
-import { type ImageContent, type TextContent, validateToolArguments } from "@tengen/ai";
+import { type ImageContent, type TextContent, validateToolArguments } from "@pi-square/ai";
 import type {
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
 	RuntimeToolResult,
 	ToolPolicy,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { type Static, Type } from "@sinclair/typebox";
 import { estimateTokens } from "../../compaction/token-policy.js";
 import { CODING_AGENT_MODEL_TOOL_ORDER } from "../../tool-policy/model-tool-order.js";
 import { renderCodemodeResult } from "./codemode-result.js";

@@ -1,6 +1,6 @@
-import { SettingsPageShellView, SettingSection } from "@tengen-agent/theme-ui/settings";
-import { Button } from "@tengen-agent/ui";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { SettingsPageShellView, SettingSection } from "@pi-square-lab/theme-ui/settings";
+import { Button } from "@pi-square-lab/ui";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { SETTINGS_SECTION } from "../registry";
 import { SshHostDialog } from "./SshHostDialog";
 import { SshHostList } from "./SshHostList";

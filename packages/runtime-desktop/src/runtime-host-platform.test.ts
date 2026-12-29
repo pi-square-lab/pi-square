@@ -16,7 +16,7 @@ let previousCwd: string;
 
 beforeEach(() => {
 	previousCwd = process.cwd();
-	workingDirectory = mkdtempSync(join(tmpdir(), "tengen-host-platform-"));
+	workingDirectory = mkdtempSync(join(tmpdir(), "pi-square-host-platform-"));
 	// 相对路径是相对进程 cwd 建的，所以必须真的切进去才能观察到症状。
 	process.chdir(workingDirectory);
 });

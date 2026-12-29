@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import type { SettingSectionMeta } from "./SettingChrome";
 import { SettingHeading } from "./SettingChrome";
 

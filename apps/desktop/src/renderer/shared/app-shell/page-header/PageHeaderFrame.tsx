@@ -1,2 +1,2 @@
-export type { PageHeaderFrameProps } from "@tengen-agent/theme-ui/app-shell";
-export { PageHeaderFrame } from "@tengen-agent/theme-ui/app-shell/PageHeaderFrame";
+export type { PageHeaderFrameProps } from "@pi-square-lab/theme-ui/app-shell";
+export { PageHeaderFrame } from "@pi-square-lab/theme-ui/app-shell/PageHeaderFrame";

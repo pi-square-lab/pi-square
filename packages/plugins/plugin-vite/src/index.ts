@@ -1,43 +1,43 @@
 import { federation, type ModuleFederationOptions } from "@module-federation/vite";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { parsePluginManifest } from "@tengen-agent/plugin-sdk/manifest";
+import { parsePluginManifest } from "@pi-square-lab/plugin-sdk/manifest";
 import type { Plugin, PluginOption } from "vite";
 import {
-	createTengenPluginDevPlugins,
-	isTengenPluginDevServer,
-	TENGEN_PLUGIN_DEV_ENTRY_ID,
+	createPiSquarePluginDevPlugins,
+	isPiSquarePluginDevServer,
+	PI_SQUARE_PLUGIN_DEV_ENTRY_ID,
 } from "./dev-vite-plugins.js";
 import { createPluginBuildWarningFilter } from "./build-warning-filter.js";
 import { createHostThemeBridgePlugin } from "./host-theme.js";
-import { type CreateTengenPluginPackageOptions, createTengenPluginPackage } from "./pack.js";
+import { type CreatePiSquarePluginPackageOptions, createPiSquarePluginPackage } from "./pack.js";
 import { assertPluginPermissionContract } from "./permission-contract.js";
 import { createPluginStyleScopePlugin } from "./style-scope.js";
 import { createPluginLoggerBindingPlugin } from "./plugin-logger.js";
 
-const SHARED_REACT_COMMONJS_BRIDGE_ID = "virtual:tengen-plugin-shared-react-commonjs";
+const SHARED_REACT_COMMONJS_BRIDGE_ID = "virtual:pi-square-plugin-shared-react-commonjs";
 const RESOLVED_SHARED_REACT_COMMONJS_BRIDGE_ID = `\0${SHARED_REACT_COMMONJS_BRIDGE_ID}`;
 const STATIC_REACT_REQUIRE_PATTERN = /\brequire\s*\(\s*(["'])react\1\s*\)/gu;
 
-export interface TengenPluginPackageOptions extends Omit<CreateTengenPluginPackageOptions, "rootDir" | "distDir"> {
+export interface PiSquarePluginPackageOptions extends Omit<CreatePiSquarePluginPackageOptions, "rootDir" | "distDir"> {
 	enabled?: boolean;
 }
 
-export interface TengenPluginFederationOptions {
+export interface PiSquarePluginFederationOptions {
 	name: string;
 	expose?: string;
 	entry?: string;
 	manifestFileName?: string;
 	remoteEntryFileName?: string;
-	/** Share the host design-system primitives exposed by `@tengen-agent/ui`. */
+	/** Share the host design-system primitives exposed by `@pi-square-lab/ui`. */
 	hostUi?: boolean;
-	/** Share the narrow host UI contract exposed by `@tengen-agent/theme-ui/plugin-ui`. */
+	/** Share the narrow host UI contract exposed by `@pi-square-lab/theme-ui/plugin-ui`. */
 	hostThemeUi?: boolean;
 	shared?: ModuleFederationOptions["shared"];
-	package?: boolean | TengenPluginPackageOptions;
+	package?: boolean | PiSquarePluginPackageOptions;
 }
 
-export function createTengenPluginFederationConfig(options: TengenPluginFederationOptions): ModuleFederationOptions {
+export function createPiSquarePluginFederationConfig(options: PiSquarePluginFederationOptions): ModuleFederationOptions {
 	const expose = options.expose ?? "./plugin";
 	const entry = options.entry ?? "./src/index.tsx";
 	return {
@@ -51,7 +51,7 @@ export function createTengenPluginFederationConfig(options: TengenPluginFederati
 		},
 		dts: false,
 		shared: {
-			"@tengen-agent/plugin-sdk": {
+			"@pi-square-lab/plugin-sdk": {
 				singleton: true,
 				import: false,
 				requiredVersion: "*",
@@ -75,7 +75,7 @@ export function createTengenPluginFederationConfig(options: TengenPluginFederati
 			...(options.hostUi
 				? {
 						// Host design-system primitives; runtime provided by desktop-app share scope.
-						"@tengen-agent/ui": {
+						"@pi-square-lab/ui": {
 							singleton: true,
 							import: false,
 							requiredVersion: "*",
@@ -85,7 +85,7 @@ export function createTengenPluginFederationConfig(options: TengenPluginFederati
 			...(options.hostThemeUi
 				? {
 						// Host-built UI components (model selector, …); opt in to keep unrelated plugins decoupled.
-						"@tengen-agent/theme-ui/plugin-ui": {
+						"@pi-square-lab/theme-ui/plugin-ui": {
 							singleton: true,
 							import: false,
 							requiredVersion: "*",
@@ -97,9 +97,9 @@ export function createTengenPluginFederationConfig(options: TengenPluginFederati
 	};
 }
 
-function createBuildDefaultsPlugin(entry: string, options: Pick<TengenPluginFederationOptions, "hostUi">): Plugin {
+function createBuildDefaultsPlugin(entry: string, options: Pick<PiSquarePluginFederationOptions, "hostUi">): Plugin {
 	return {
-		name: "tengen-plugin-build-defaults",
+		name: "pi-square-plugin-build-defaults",
 		apply: "build",
 		config() {
 			return {
@@ -111,18 +111,18 @@ function createBuildDefaultsPlugin(entry: string, options: Pick<TengenPluginFede
 					assetsInlineLimit: 32 * 1024,
 					rollupOptions: {
 						input: entry,
-						// Host-provided singletons (see desktop-app plugin-shared-modules + tengen-host protocol).
+						// Host-provided singletons (see desktop-app plugin-shared-modules + pi-square-host protocol).
 						external: [
-							"@tengen-agent/plugin-sdk",
+							"@pi-square-lab/plugin-sdk",
 							...(options.hostUi
 								? [
-										"@tengen-agent/ui",
+										"@pi-square-lab/ui",
 										// 旧源码名仍映射到宿主；已构建的旧 remote 则由 Desktop share scope 兼容。
-										"@tengen/ui",
+										"@pi-square/ui",
 									]
 								: []),
-							"@tengen-agent/theme-ui/plugin-ui",
-							"@tengen/theme-ui/plugin-ui",
+							"@pi-square-lab/theme-ui/plugin-ui",
+							"@pi-square/theme-ui/plugin-ui",
 						],
 						output: {
 							assetFileNames(assetInfo) {
@@ -131,11 +131,11 @@ function createBuildDefaultsPlugin(entry: string, options: Pick<TengenPluginFede
 									: "assets/[name]-[hash][extname]";
 							},
 							paths: {
-								"@tengen-agent/plugin-sdk": "tengen-host://plugin-sdk",
-								"@tengen-agent/ui": "tengen-host://ui",
-								"@tengen/ui": "tengen-host://ui",
-								"@tengen-agent/theme-ui/plugin-ui": "tengen-host://theme-ui-plugin",
-								"@tengen/theme-ui/plugin-ui": "tengen-host://theme-ui-plugin",
+								"@pi-square-lab/plugin-sdk": "pi-square-host://plugin-sdk",
+								"@pi-square-lab/ui": "pi-square-host://ui",
+								"@pi-square/ui": "pi-square-host://ui",
+								"@pi-square-lab/theme-ui/plugin-ui": "pi-square-host://theme-ui-plugin",
+								"@pi-square/theme-ui/plugin-ui": "pi-square-host://theme-ui-plugin",
 							},
 						},
 					},
@@ -150,7 +150,7 @@ function createBuildDefaultsPlugin(entry: string, options: Pick<TengenPluginFede
 // bindings stable when dependencies such as use-sync-external-store are bundled.
 function createSharedReactCommonJsBridgePlugin(): Plugin {
 	return {
-		name: "tengen-plugin-shared-react-commonjs-bridge",
+		name: "pi-square-plugin-shared-react-commonjs-bridge",
 		apply: "build",
 		enforce: "pre",
 		transform(code) {
@@ -175,13 +175,13 @@ export default React;
 	};
 }
 
-function createPackagePlugin(options: TengenPluginPackageOptions): Plugin {
+function createPackagePlugin(options: PiSquarePluginPackageOptions): Plugin {
 	let rootDir = "";
 	let distDir = "";
 	let buildFailed = false;
 
 	return {
-		name: "tengen-plugin-package",
+		name: "pi-square-plugin-package",
 		apply: "build",
 		buildStart() {
 			buildFailed = false;
@@ -197,12 +197,12 @@ function createPackagePlugin(options: TengenPluginPackageOptions): Plugin {
 			if (options.enabled === false || buildFailed) {
 				return;
 			}
-			const result = await createTengenPluginPackage({
+			const result = await createPiSquarePluginPackage({
 				...options,
 				rootDir,
 				distDir,
 			});
-			console.log(`[tengen-plugin-vite] Wrote ${result.outputPath} with ${result.files.length} runtime files`);
+			console.log(`[pi-square-plugin-vite] Wrote ${result.outputPath} with ${result.files.length} runtime files`);
 		},
 	};
 }
@@ -210,7 +210,7 @@ function createPackagePlugin(options: TengenPluginPackageOptions): Plugin {
 function createPermissionContractPlugin(): Plugin {
 	let rootDir = "";
 	return {
-		name: "tengen-plugin-permission-contract",
+		name: "pi-square-plugin-permission-contract",
 		apply: "build",
 		configResolved(config) {
 			rootDir = config.root;
@@ -229,28 +229,28 @@ function createPermissionContractPlugin(): Plugin {
 	};
 }
 
-export function tengenPluginFederation(options: TengenPluginFederationOptions): PluginOption[] {
+export function piSquarePluginFederation(options: PiSquarePluginFederationOptions): PluginOption[] {
 	const packageOptions = typeof options.package === "object" ? options.package : {};
 	const entry = options.entry ?? "./src/index.tsx";
-	const devServer = isTengenPluginDevServer();
+	const devServer = isPiSquarePluginDevServer();
 	const plugins: PluginOption[] = [
 		createPluginBuildWarningFilter(),
 		createHostThemeBridgePlugin(),
 		createPluginLoggerBindingPlugin(),
-		...(devServer ? createTengenPluginDevPlugins(entry) : []),
+		...(devServer ? createPiSquarePluginDevPlugins(entry) : []),
 		createBuildDefaultsPlugin(entry, options),
 		createSharedReactCommonJsBridgePlugin(),
 		...federation({
-			...createTengenPluginFederationConfig(options),
+			...createPiSquarePluginFederationConfig(options),
 			exposes: {
-				[options.expose ?? "./plugin"]: devServer ? TENGEN_PLUGIN_DEV_ENTRY_ID : entry,
+				[options.expose ?? "./plugin"]: devServer ? PI_SQUARE_PLUGIN_DEV_ENTRY_ID : entry,
 			},
 		}),
 		createPluginStyleScopePlugin(),
 		createPermissionContractPlugin(),
 	];
 	// 兼容旧宿主的 build-watch 流程：增量构建时不重复打 zip。
-	if (options.package !== false && process.env.TENGEN_PLUGIN_DEV_WATCH !== "1") {
+	if (options.package !== false && process.env.PI_SQUARE_PLUGIN_DEV_WATCH !== "1") {
 		plugins.push(createPackagePlugin(packageOptions));
 	}
 	return plugins;

@@ -2,7 +2,7 @@ import {
 	applyConversationDocumentCommand,
 	type ConversationDocument,
 	createEmptyConversationDocument,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { CodingAgentTodoRuntime } from "../../../src/features/todo/todo-runtime.js";
 import { createCodingAgentTodoRuntimeToolRegistration } from "../../../src/features/todo/todo-tool-feature.js";

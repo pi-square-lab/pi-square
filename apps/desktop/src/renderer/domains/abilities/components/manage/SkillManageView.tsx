@@ -1,8 +1,8 @@
 import type { ManageableSkillInfo } from "@preload/api";
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
-import { Button, cn, INPUT_FILL_CLASS, Input } from "@tengen-agent/ui";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
+import { Button, cn, INPUT_FILL_CLASS, Input } from "@pi-square-lab/ui";
 import { Switch } from "@shared/components/ui/switch";
-import { getSkillDisplayDescription, getSkillDisplayName } from "@tengen-agent/capability-sdk";
+import { getSkillDisplayDescription, getSkillDisplayName } from "@pi-square-lab/capability-sdk";
 import { useTranslation } from "react-i18next";
 import type { SkillManageModel } from "../../hooks/useSkillManageModel";
 import type { SkillManageGroupId, SkillManageScopeFilter } from "../../lib/skill-manage-groups";
@@ -19,9 +19,9 @@ export interface SkillManageViewProps {
 }
 
 const GROUP_PATH_HINT: Partial<Record<SkillManageGroupId, string>> = {
-	managed: "~/.tengen/skills",
+	managed: "~/.pi-square/skills",
 	"agents-user": "~/.agents/skills",
-	user: "~/.tengen/agent/skills",
+	user: "~/.pi-square/agent/skills",
 };
 
 export function SkillManageView({

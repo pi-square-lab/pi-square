@@ -6,7 +6,7 @@ import {
 	DialogContent,
 	DialogDescription,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { InputField } from "./SettingsFormFields";
 import { McpDefaultIcon } from "./McpDefaultIcon";
 

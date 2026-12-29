@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import { RuntimeToolProjectionPipeline, type RuntimeToolProjector } from "@tengen/runtime-tools";
+import type { Api, Model } from "@pi-square/ai";
+import { RuntimeToolProjectionPipeline, type RuntimeToolProjector } from "@pi-square/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
 import {
 	CodingAgentRuntimeModelAdapter,

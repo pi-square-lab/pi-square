@@ -1,7 +1,7 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message } from "@tengen/ai";
-import type { RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import type { ConversationDocument, ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message } from "@pi-square/ai";
+import type { RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import type { ConversationDocument, ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import {
 	COMPACTION_SUMMARY_PREFIX,

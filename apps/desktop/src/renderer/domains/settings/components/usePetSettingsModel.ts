@@ -3,7 +3,7 @@ import type {
 	PetActionGroupView,
 	PetSettingsViewProps,
 	PetSizeControlView,
-} from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/theme-ui/settings";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { PetActionVideo, PetDecoration } from "../../../../preload/api-types/pet";
@@ -82,17 +82,17 @@ export function usePetSettingsModel(): PetSettingsModel {
 	useEffect(() => {
 		let disposed = false;
 		let receivedConfigEvent = false;
-		const unsubscribe = window.tengen.pet.onConfigChanged((next) => {
+		const unsubscribe = window.piSquare.pet.onConfigChanged((next) => {
 			receivedConfigEvent = true;
 			if (!disposed) setConfig(next);
 		});
-		void window.tengen.pet.getConfig().then((next) => {
+		void window.piSquare.pet.getConfig().then((next) => {
 			if (!disposed && !receivedConfigEvent) setConfig(next);
 		});
-		void window.tengen.pet.getDecorations().then((next) => {
+		void window.piSquare.pet.getDecorations().then((next) => {
 			if (!disposed) setDecorations(next);
 		});
-		void window.tengen.pet.getActionVideos().then((next) => {
+		void window.piSquare.pet.getActionVideos().then((next) => {
 			if (!disposed) setActionVideos(next);
 		});
 		return () => {
@@ -104,13 +104,13 @@ export function usePetSettingsModel(): PetSettingsModel {
 
 	const persist = useCallback(async (patch: Partial<PetConfig>) => {
 		setConfig((current) => ({ ...current, ...patch }));
-		const next = await window.tengen.pet.setConfig(patch);
+		const next = await window.piSquare.pet.setConfig(patch);
 		setConfig(next);
 	}, []);
 
 	const handleEnabled = useCallback((checked: boolean) => {
 		setConfig((current) => ({ ...current, enabled: checked }));
-		const request = checked ? window.tengen.pet.show() : window.tengen.pet.hide();
+		const request = checked ? window.piSquare.pet.show() : window.piSquare.pet.hide();
 		void request.then(setConfig);
 		recordSettingsUsage({ tab: "pet", action: checked ? "enabled" : "disabled", target: "pet-window" });
 	}, []);
@@ -137,7 +137,7 @@ export function usePetSettingsModel(): PetSettingsModel {
 		setPendingMode(mode);
 		setModeSaveFailed(false);
 		try {
-			const next = await window.tengen.pet.setConfig({ openMainWindowMode: mode });
+			const next = await window.piSquare.pet.setConfig({ openMainWindowMode: mode });
 			setConfig(next);
 			recordSettingsUsage({ tab: "pet", action: "changed", target: "open-main-window-mode", value: mode });
 		} catch (error) {
@@ -170,7 +170,7 @@ export function usePetSettingsModel(): PetSettingsModel {
 	);
 
 	const handlePlayAction = useCallback((actionId: string) => {
-		void window.tengen.pet.setAction(actionId);
+		void window.piSquare.pet.setAction(actionId);
 		recordSettingsUsage({ tab: "pet", action: "selected", target: "action", value: actionId });
 	}, []);
 

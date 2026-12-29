@@ -1,1 +1,1 @@
-export { WindowControlButton } from "@tengen-agent/theme-ui/app-shell/WindowControlButton";
+export { WindowControlButton } from "@pi-square-lab/theme-ui/app-shell/WindowControlButton";

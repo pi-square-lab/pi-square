@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/remote-desktop",
+	"name": "@pi-square/remote-desktop",
 	"version": "0.1.0",
-	"description": "WebRTC screen and remote input contracts for Tengen",
+	"description": "WebRTC screen and remote input contracts for pi-square",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",

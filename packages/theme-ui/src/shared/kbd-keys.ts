@@ -1,5 +1,5 @@
 /**
- * TengenKbd 的键位解析：把快捷键串或键位 token 解析成各平台的显示文案。
+ * PiSquareKbd 的键位解析：把快捷键串或键位 token 解析成各平台的显示文案。
  *
  * 约定：
  * - 快捷键串用 "+" 连接（"mod+shift+k"），token 大小写不敏感，多单词写法按去空格匹配
@@ -11,10 +11,10 @@
  *   键盘印字不随界面语言翻译，故这里不接 i18n。
  */
 
-export type TengenKbdPlatform = "mac" | "windows" | "linux";
+export type PiSquareKbdPlatform = "mac" | "windows" | "linux";
 
 /** 单项键位：token 字符串按平台解析；对象按平台直接给出文案。 */
-export type TengenKbdKey = string | Partial<Record<TengenKbdPlatform, string>>;
+export type PiSquareKbdKey = string | Partial<Record<PiSquareKbdPlatform, string>>;
 
 type LabelTable = Record<string, string>;
 
@@ -117,7 +117,7 @@ const LINUX_LABELS: LabelTable = {
 	win: "Super",
 };
 
-const KEY_LABELS: Record<TengenKbdPlatform, LabelTable> = {
+const KEY_LABELS: Record<PiSquareKbdPlatform, LabelTable> = {
 	mac: MAC_LABELS,
 	windows: WINDOWS_LABELS,
 	linux: LINUX_LABELS,
@@ -179,14 +179,14 @@ const SPOKEN_WINDOWS: LabelTable = {
 	del: "Delete",
 };
 
-const SPOKEN_LABELS: Record<TengenKbdPlatform, LabelTable> = {
+const SPOKEN_LABELS: Record<PiSquareKbdPlatform, LabelTable> = {
 	mac: withMod(SPOKEN_MAC, "Command"),
 	windows: withMod(SPOKEN_WINDOWS, "Control"),
 	linux: withMod({ ...SPOKEN_WINDOWS, cmd: "Super", command: "Super", meta: "Super", win: "Super" }, "Control"),
 };
 
 /** 当前窗口所在平台；只在宿主确实拿不到平台信息时回落到 windows。 */
-export function detectKbdPlatform(): TengenKbdPlatform {
+export function detectKbdPlatform(): PiSquareKbdPlatform {
 	if (typeof navigator === "undefined") return "windows";
 	const platform = navigator.platform?.toUpperCase() ?? "";
 	if (platform.includes("MAC")) return "mac";
@@ -203,7 +203,7 @@ function normalizeToken(token: string): string {
 }
 
 /** 把快捷键串拆成键位；数组输入原样返回（保留分系统对象）。 */
-export function splitKbdKeys(keys: string | readonly TengenKbdKey[]): TengenKbdKey[] {
+export function splitKbdKeys(keys: string | readonly PiSquareKbdKey[]): PiSquareKbdKey[] {
 	if (typeof keys !== "string") return [...keys];
 	const trimmed = keys.trim();
 	if (!trimmed) return [];
@@ -214,7 +214,7 @@ export function splitKbdKeys(keys: string | readonly TengenKbdKey[]): TengenKbdK
 }
 
 /** 解析单个键位的显示文案。未知 token 原样返回，避免静默吞掉按键。 */
-export function resolveKbdKey(key: TengenKbdKey, platform: TengenKbdPlatform = detectKbdPlatform()): string {
+export function resolveKbdKey(key: PiSquareKbdKey, platform: PiSquareKbdPlatform = detectKbdPlatform()): string {
 	if (typeof key !== "string") {
 		return key[platform] ?? key.windows ?? key.mac ?? key.linux ?? "";
 	}
@@ -229,16 +229,16 @@ export function resolveKbdKey(key: TengenKbdKey, platform: TengenKbdPlatform = d
 
 /** 解析整串快捷键的显示文案（逐键）。 */
 export function resolveKbdKeys(
-	keys: string | readonly TengenKbdKey[],
-	platform: TengenKbdPlatform = detectKbdPlatform(),
+	keys: string | readonly PiSquareKbdKey[],
+	platform: PiSquareKbdPlatform = detectKbdPlatform(),
 ): string[] {
 	return splitKbdKeys(keys).map((key) => resolveKbdKey(key, platform));
 }
 
 /** 逐键的读屏文案（键帽符号本身读不出含义）。 */
 export function describeKbdKeys(
-	keys: string | readonly TengenKbdKey[],
-	platform: TengenKbdPlatform = detectKbdPlatform(),
+	keys: string | readonly PiSquareKbdKey[],
+	platform: PiSquareKbdPlatform = detectKbdPlatform(),
 ): string {
 	const spoken = splitKbdKeys(keys).map((key) => {
 		if (typeof key !== "string") return resolveKbdKey(key, platform);

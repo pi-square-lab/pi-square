@@ -1,4 +1,4 @@
-import { ShortcutRecorderView } from "@tengen-agent/theme-ui/settings/ShortcutRecorderView";
+import { ShortcutRecorderView } from "@pi-square-lab/theme-ui/settings/ShortcutRecorderView";
 import { eventToShortcut } from "@shared/lib/platform";
 
 export function ShortcutRecorder({

@@ -6,14 +6,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { build } from "vite";
 import type { Rollup } from "vite";
 import { isIgnorableThirdPartyClientDirective } from "../src/build-warning-filter.js";
-import { tengenPluginFederation } from "../src/index.js";
+import { piSquarePluginFederation } from "../src/index.js";
 
 const temporaryDirectories: string[] = [];
 const originalFederationTestOverride = process.env.MFE_VITE_NO_TEST_ENV_CHECK;
 const mediaViewerRequire = createRequire(
 	fileURLToPath(new URL("../../presets/media-viewer/package.json", import.meta.url)),
 );
-const tengenUiRoot = fileURLToPath(new URL("../../../ui", import.meta.url));
+const piSquareUiRoot = fileURLToPath(new URL("../../../ui", import.meta.url));
 
 beforeEach(() => {
 	process.env.MFE_VITE_NO_TEST_ENV_CHECK = "true";
@@ -68,7 +68,7 @@ describe("plugin build warning filter", () => {
 						},
 					},
 				},
-				plugins: tengenPluginFederation({
+				plugins: piSquarePluginFederation({
 					name: "warning_filter_fixture",
 					entry: "./src/index.js",
 					package: false,
@@ -89,12 +89,12 @@ async function createDirectiveFixture(): Promise<string> {
 	await Promise.all([
 		mkdir(join(rootDir, "src"), { recursive: true }),
 		mkdir(join(rootDir, "node_modules", "framer-motion", "dist", "es"), { recursive: true }),
-		mkdir(join(rootDir, "node_modules", "@tengen"), { recursive: true }),
+		mkdir(join(rootDir, "node_modules", "@pi-square"), { recursive: true }),
 	]);
 	await Promise.all([
 		symlinkPackage(mediaViewerRequire.resolve("react/package.json"), join(rootDir, "node_modules", "react")),
 		symlinkPackage(mediaViewerRequire.resolve("react-dom/package.json"), join(rootDir, "node_modules", "react-dom")),
-		symlink(tengenUiRoot, join(rootDir, "node_modules", "@tengen", "ui"), "junction"),
+		symlink(piSquareUiRoot, join(rootDir, "node_modules", "@pi-square", "ui"), "junction"),
 		writeFile(join(rootDir, "package.json"), JSON.stringify({ private: true, type: "module" })),
 		writeFile(
 			join(rootDir, "plugin.json"),

@@ -35,7 +35,7 @@ afterEach(async () => {
 });
 
 async function makeTempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "tengen-claude-hooks-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-square-claude-hooks-"));
 	tempDirs.push(dir);
 	return dir;
 }
@@ -553,7 +553,7 @@ process.stdin.on("end", () => {
 		expect(second).toEqual([]);
 	});
 
-	it("SessionEnd maps Tengen cause to Claude reason for matcher and stdin", async () => {
+	it("SessionEnd maps pi-square cause to Claude reason for matcher and stdin", async () => {
 		const { root, claudeDir } = await writeHookProject({
 			"session-end.cjs": `
 let data = "";

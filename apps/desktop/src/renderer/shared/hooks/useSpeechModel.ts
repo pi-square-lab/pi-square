@@ -33,10 +33,10 @@ export function useSpeechModel(enabled: boolean): SpeechModelController {
 	useEffect(() => {
 		if (!enabled) return;
 		let active = true;
-		const unsubscribe = window.tengen.speechInput.onEvent((event) => {
+		const unsubscribe = window.piSquare.speechInput.onEvent((event) => {
 			if (active && event.type === "model") setState(event.state);
 		});
-		void window.tengen.speechInput.getModelState().then(
+		void window.piSquare.speechInput.getModelState().then(
 			(next) => {
 				if (active) setState(next);
 			},
@@ -55,7 +55,7 @@ export function useSpeechModel(enabled: boolean): SpeechModelController {
 		void operation().then(setState, () => {
 			setActionFailed(true);
 			// 请求失败时撤销乐观状态，以主进程的实际状态为准。
-			void window.tengen.speechInput.getModelState().then(setState, () => undefined);
+			void window.piSquare.speechInput.getModelState().then(setState, () => undefined);
 		});
 	}, []);
 
@@ -63,15 +63,15 @@ export function useSpeechModel(enabled: boolean): SpeechModelController {
 		if (!enabled) return;
 		// 先呈现「下载中」，不等待主进程开始网络请求；进度随后由 model 事件补齐。
 		setState((current) => (current ? downloadingFrom(current) : current));
-		run(() => window.tengen.speechInput.installModel());
+		run(() => window.piSquare.speechInput.installModel());
 	}, [enabled, run]);
 
 	const cancel = useCallback((): void => {
-		if (enabled) run(() => window.tengen.speechInput.cancelModelInstall());
+		if (enabled) run(() => window.piSquare.speechInput.cancelModelInstall());
 	}, [enabled, run]);
 
 	const remove = useCallback((): void => {
-		if (enabled) run(() => window.tengen.speechInput.removeModel());
+		if (enabled) run(() => window.piSquare.speechInput.removeModel());
 	}, [enabled, run]);
 
 	return { state, actionFailed, install, cancel, remove };

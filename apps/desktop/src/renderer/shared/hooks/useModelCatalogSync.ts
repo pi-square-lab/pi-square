@@ -17,7 +17,7 @@ export function useModelCatalogSync(): void {
 			if (document.visibilityState === "visible") revalidate();
 		};
 		revalidate();
-		const disposeModelChanged = window.tengen.models.onChanged?.(() => {
+		const disposeModelChanged = window.piSquare.models.onChanged?.(() => {
 			void modelCatalog.revalidate({ force: true });
 		});
 		window.addEventListener("focus", revalidate);

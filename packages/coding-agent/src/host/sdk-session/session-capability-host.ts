@@ -1,6 +1,6 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
-import type { PromptRequest, RuntimeSessionInputQueueMode } from "@tengen/runtime-core";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { PromptRequest, RuntimeSessionInputQueueMode } from "@pi-square/runtime-core";
 import {
 	CODING_AGENT_BACKGROUND_TASK_KILL,
 	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,

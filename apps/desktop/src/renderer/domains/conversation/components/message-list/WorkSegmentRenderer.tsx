@@ -5,10 +5,10 @@ import {
 	pluginAgentToolLabelsAtom,
 	pluginI18nByIdAtom,
 } from "@shared/store/atoms";
-import { ProcessSummaryChips, ProcessSummaryMetrics } from "@tengen-agent/theme-ui/chat/AssistantMessageView";
-import { SegmentShell } from "@tengen-agent/theme-ui/chat/MessageBlockSegmentsView";
-import { ProgressGroup } from "@tengen-agent/theme-ui/chat/ProgressGroupView";
-import { ToolCall, ToolCallDiffStats } from "@tengen-agent/theme-ui/chat/ToolCallBlockView";
+import { ProcessSummaryChips, ProcessSummaryMetrics } from "@pi-square-lab/theme-ui/chat/AssistantMessageView";
+import { SegmentShell } from "@pi-square-lab/theme-ui/chat/MessageBlockSegmentsView";
+import { ProgressGroup } from "@pi-square-lab/theme-ui/chat/ProgressGroupView";
+import { ToolCall, ToolCallDiffStats } from "@pi-square-lab/theme-ui/chat/ToolCallBlockView";
 import { useAtomValue } from "jotai";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";

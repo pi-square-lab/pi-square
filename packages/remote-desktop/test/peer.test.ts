@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { REMOTE_DESKTOP_ICE_SERVERS, RemoteDesktopHost } from "../src/index.js";
+import { REMOTE_DESKTOP_ICE_SERVERS, RemoteDesktopHost, RemoteDesktopViewer } from "../src/index.js";
 
 describe("remote desktop ICE servers", () => {
 	it("uses STUN only, and no server a proxy would carry", () => {
@@ -9,6 +9,33 @@ describe("remote desktop ICE servers", () => {
 		expect(REMOTE_DESKTOP_ICE_SERVERS.some((server) => server.credential !== undefined)).toBe(false);
 		expect(urls.filter((url) => /google|cloudflare/.test(url))).toEqual([]);
 	});
+});
+
+it("rejects old input channels before admitting one pi-square viewer channel", async () => {
+	const { connection } = fakePeerConnection();
+	const viewer = new RemoteDesktopViewer(
+		{ sessionId: "pairing_0123456789abcdefghijklmnop", createPeerConnection: () => connection },
+		() => undefined,
+		() => undefined,
+	);
+	const offer = (label: string) => {
+		const sent: unknown[] = [];
+		const channel = connection.createDataChannel(label);
+		Object.defineProperty(channel, "label", { value: label });
+		channel.close = () => Object.defineProperty(channel, "readyState", { value: "closed" });
+		Object.defineProperty(channel, "readyState", { value: "open", configurable: true });
+		channel.send = (text: unknown) => sent.push(JSON.parse(String(text)));
+		connection.ondatachannel?.({ channel } as RTCDataChannelEvent);
+		return { channel, sent };
+	};
+	for (const name of ["tengen-input-v1", "tengen2-input-v1"]) expect(offer(name).channel.readyState).toBe("closed");
+	const current = offer("pi-square-input-v1");
+	current.channel.onopen?.(new Event("open"));
+	expect(offer("pi-square-input-v1").channel.readyState).toBe("closed");
+	await viewer.sendInput({ type: "heartbeat", sentAt: 42 });
+	expect(current.sent).toEqual([{ type: "heartbeat", sentAt: 42, sequence: 1 }]);
+	viewer.close();
+	expect(current.channel.readyState).toBe("closed");
 });
 
 describe("remote desktop host negotiation", () => {
@@ -208,9 +235,9 @@ describe("remote desktop host negotiation", () => {
 		);
 
 		await host.start(fakeStream(), { waitForPeerReady: true });
-		expect(peer.createDataChannel).toHaveBeenNthCalledWith(1, "tengen-input-v1", { ordered: true });
-		expect(peer.createDataChannel).toHaveBeenNthCalledWith(2, "tengen-control-v2", { ordered: true });
-		expect(peer.createDataChannel).toHaveBeenNthCalledWith(3, "tengen-view-v1", { ordered: true });
+		expect(peer.createDataChannel).toHaveBeenNthCalledWith(1, "pi-square-input-v1", { ordered: true });
+		expect(peer.createDataChannel).toHaveBeenNthCalledWith(2, "pi-square-control-v2", { ordered: true });
+		expect(peer.createDataChannel).toHaveBeenNthCalledWith(3, "pi-square-view-v1", { ordered: true });
 		const control = peer.channels[1];
 		control.onopen?.(new Event("open"));
 		expect(opened).toHaveBeenCalledOnce();

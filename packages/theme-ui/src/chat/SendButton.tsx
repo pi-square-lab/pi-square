@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type JSX } from "react";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import "./send-button.css";
 

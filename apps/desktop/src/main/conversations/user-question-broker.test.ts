@@ -1,4 +1,4 @@
-import type { CodingAgentQuestionFunctionRequest } from "@tengen/coding-agent/function-extensions";
+import type { CodingAgentQuestionFunctionRequest } from "@pi-square/coding-agent/function-extensions";
 import { describe, expect, it } from "vitest";
 import { DesktopUserQuestionBroker } from "./user-question-broker.js";
 

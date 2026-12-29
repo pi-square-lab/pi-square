@@ -1,4 +1,4 @@
-import type { StreamFn } from "@tengen/agent-core";
+import type { StreamFn } from "@pi-square/agent-core";
 import {
 	type Api,
 	getModelLowestReasoningLevel,
@@ -10,9 +10,9 @@ import {
 	type Tool,
 	type ToolCall,
 	Type,
-} from "@tengen/ai";
-import type { RuntimeSessionModelView } from "@tengen/runtime-core";
-import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@tengen/runtime-core/observation";
+} from "@pi-square/ai";
+import type { RuntimeSessionModelView } from "@pi-square/runtime-core";
+import { type RuntimeObservationPublisher, runtimeObservationFailure } from "@pi-square/runtime-core/observation";
 import { CODING_AGENT_SESSION_ASSISTANCE_OBSERVATION } from "../../runtime-contracts/session-assistance-observability.js";
 import type {
 	CodingAgentSessionAssistanceOperation,

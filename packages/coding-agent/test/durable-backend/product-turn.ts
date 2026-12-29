@@ -6,22 +6,22 @@ import {
 	createAssistantMessageEventStream,
 	type ToolCall,
 	Type,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import {
 	type EcosystemHookAdapter,
 	type EcosystemHookEvent,
 	EcosystemHookRuntime,
 	emptyHookDispatchOutcome,
 	type HookDispatchOutcome,
-} from "@tengen/ecosystem-adapter/hooks";
-import type { RuntimeModel } from "@tengen/runtime-core";
+} from "@pi-square/ecosystem-adapter/hooks";
+import type { RuntimeModel } from "@pi-square/runtime-core";
 import {
 	FeatureCompiler,
 	RandomIdGenerator,
 	RuntimeCapabilityComposition,
 	type ToolPolicy,
-} from "@tengen/runtime-core/kernel";
-import type { DurableOperations, DurableProduct } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-core/kernel";
+import type { DurableOperations, DurableProduct } from "@pi-square/runtime-pi-durable";
 import { onTestFinished } from "vitest";
 import { AgentSessionConfiguration } from "../../src/agent-configuration/session-configuration.js";
 import { createDefaultCodingAgentContextRuntime } from "../../src/compaction/runtime/context-runtime.js";

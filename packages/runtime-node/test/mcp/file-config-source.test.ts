@@ -278,7 +278,7 @@ describe("FileMcpConfigSource", () => {
 		return {
 			root,
 			globalConfigPath: join(root, "agent", "mcp.json"),
-			projectConfigPath: join(root, "project", ".tengen", "mcp.json"),
+			projectConfigPath: join(root, "project", ".pi-square", "mcp.json"),
 			compatProjectConfigPath: join(root, "project", ".mcp.json"),
 		};
 	}

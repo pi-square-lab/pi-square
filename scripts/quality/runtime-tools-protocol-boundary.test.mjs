@@ -17,7 +17,7 @@ describe("runtime-tools protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-tools/src/coding/default-tool.ts",
-				'import { createReadTool } from "@tengen/runtime-node/coding";',
+				'import { createReadTool } from "@pi-square/runtime-node/coding";',
 			),
 		).toContainEqual(expect.stringContaining("runtime-tools protocol must not import platform implementation"));
 	});
@@ -26,7 +26,7 @@ describe("runtime-tools protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-tools/src/coding/tool-registration.ts",
-				'import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";',
+				'import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";',
 			),
 		).toEqual([]);
 	});

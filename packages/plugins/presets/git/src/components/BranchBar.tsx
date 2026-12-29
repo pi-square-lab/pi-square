@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import {
 	Button,
 	Dialog,
@@ -15,7 +15,7 @@ import {
 	SelectLabel,
 	SelectTrigger,
 	SelectValue,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useCallback, useEffect, useState } from "react";
 import { listBranches } from "../git/log";
 import { checkoutBranch, createBranch, currentBranch } from "../git/run";
@@ -162,7 +162,7 @@ export function BranchBar({ root }: { root: string }): JSX.Element {
 			</Select>
 
 			<Dialog open={creating} onOpenChange={(open) => !open && setCreating(false)}>
-				<DialogContent data-tengen-plugin-root="git" className="max-w-sm">
+				<DialogContent data-pi-square-plugin-root="git" className="max-w-sm">
 					<DialogHeader>
 						<DialogTitle>{t("branch.createTitle")}</DialogTitle>
 						<DialogDescription>{t("branch.createDescription")}</DialogDescription>

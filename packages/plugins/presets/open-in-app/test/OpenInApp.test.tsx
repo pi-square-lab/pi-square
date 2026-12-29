@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const conversation = { cwd: "/Users/me/project" as string | null };
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useActiveConversation: () => conversation,
 	useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-import type { PluginHeaderActionState } from "@tengen-agent/plugin-sdk";
+import type { PluginHeaderActionState } from "@pi-square-lab/plugin-sdk";
 import { releaseHostApis, setHostApis, useOpenInAppAction } from "../src/OpenInApp";
 
 function createCommand(installed: string[]) {

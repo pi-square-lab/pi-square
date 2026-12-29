@@ -218,7 +218,7 @@ export function useUsageSettingsModel(): UsageSettingsModel {
 		await waitForCommittedPaint();
 		if (request !== requestRef.current) return;
 		try {
-			const next = await window.tengen.appMonitor.getUsageReport();
+			const next = await window.piSquare.appMonitor.getUsageReport();
 			if (request !== requestRef.current) return;
 			setReport(next);
 			setStatus("ready");
@@ -533,7 +533,7 @@ export function useUsageSettingsModel(): UsageSettingsModel {
 			toLabel: t(single ? "usage.ticket.total" : "usage.ticket.to"),
 			total: { big: formatters.tokens(summary.tokens), sub: "TOKEN" },
 			corners: [
-				"Tengen",
+				"pi-square",
 				single ? (isToday ? t("usage.presets.today") : formatters.fullDay(span.start)) : rangeLabel,
 				formatters.fullDay(report.today),
 				"#TOKENPASS",
@@ -577,7 +577,7 @@ export function useUsageSettingsModel(): UsageSettingsModel {
 			},
 			serial: `VT-${span.end.replaceAll("-", "")}-${serialTokens}`,
 			footer: t("usage.ticket.footer"),
-			fileName: `tengen-usage-${span.start}_${span.end}.png`,
+			fileName: `pi-square-usage-${span.start}_${span.end}.png`,
 		};
 	}, [formatters, rangeLabel, report, seriesLabel, summary, t]);
 

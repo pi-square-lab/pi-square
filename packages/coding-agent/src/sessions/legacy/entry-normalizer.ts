@@ -1,5 +1,5 @@
+import type { AgentMessage } from "@pi-square/agent-core";
 import { Value } from "@sinclair/typebox/value";
-import type { AgentMessage } from "@tengen/agent-core";
 import {
 	CODING_AGENT_EXTENDED_MESSAGE_CONTEXT_TYPE,
 	CodingAgentExtendedMessageSchema,

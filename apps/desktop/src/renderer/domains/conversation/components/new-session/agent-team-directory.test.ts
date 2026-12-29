@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { AgentTeamDocument } from "@tengen/agent-team";
+import type { AgentTeamDocument } from "@pi-square/agent-team";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	cachedAgentTeamDocument,
@@ -15,7 +15,7 @@ function document(revision: number): AgentTeamDocument {
 
 function installApi(list: () => Promise<AgentTeamDocument>): { notifyChanged: () => void } {
 	const listeners = new Set<() => void>();
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			agentTeams: {

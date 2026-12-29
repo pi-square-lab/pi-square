@@ -254,7 +254,7 @@ export function createLoopbackSshConnection(
 	} = {},
 ): SshConnection {
 	const { loginShell = "/bin/sh", ...connectionOptions } = options;
-	const directory = createLoopbackTempDir("tengen-loopback-ssh-");
+	const directory = createLoopbackTempDir("pi-square-loopback-ssh-");
 	// 「远端」有自己的家目录：helper 会往 ~/.cache 里装东西，不能装进开发者真实的家目录。
 	const home = join(directory, "home");
 	mkdirSync(home);
@@ -321,7 +321,7 @@ export function resolveSshHelperBuildOutcome(
 		(typeof result.stderr === "string" ? result.stderr : result.stderr?.toString("utf8"))?.trim() ||
 		result.error?.message ||
 		`exit code ${result.status ?? "unknown"}`;
-	throw new Error(`Failed to build tengen-ssh-helper for tests: ${detail}`);
+	throw new Error(`Failed to build pi-square-ssh-helper for tests: ${detail}`);
 }
 
 /**
@@ -336,9 +336,9 @@ export function buildSshHelperForTests(): string | undefined {
 		return builtHelper;
 	}
 	const source = resolve(dirname(fileURLToPath(import.meta.url)), "../../../apps/ssh-helper");
-	const buildDir = createLoopbackTempDir("tengen-helper-build-");
-	const output = join(buildDir, "tengen-ssh-helper");
-	const result = spawnSync("go", ["build", "-o", output, "./cmd/tengen-ssh-helper"], {
+	const buildDir = createLoopbackTempDir("pi-square-helper-build-");
+	const output = join(buildDir, "pi-square-ssh-helper");
+	const result = spawnSync("go", ["build", "-o", output, "./cmd/pi-square-ssh-helper"], {
 		cwd: source,
 		env: { ...process.env, CGO_ENABLED: "0" },
 		encoding: "utf8",

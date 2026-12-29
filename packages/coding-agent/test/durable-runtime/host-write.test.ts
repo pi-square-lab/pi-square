@@ -1,8 +1,8 @@
 import { channel } from "node:diagnostics_channel";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
 import { Type } from "@sinclair/typebox";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
 import { expect, it, onTestFinished } from "vitest";
 import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
@@ -312,7 +312,7 @@ it("用户批准新文件后只授予该目标，编辑另行确认，关闭重�
 	});
 	onTestFinished(() => run.close());
 	const file = join(run.workspace, path);
-	const bus = channel("tengen.runtime-node.file-write");
+	const bus = channel("pi-square.runtime-node.file-write");
 	const audit: unknown[] = [];
 	const collect = (event: unknown) => audit.push(event);
 	bus.subscribe(collect);

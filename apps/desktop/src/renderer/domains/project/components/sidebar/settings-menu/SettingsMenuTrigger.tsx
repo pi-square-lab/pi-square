@@ -1,6 +1,6 @@
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { useTranslation } from "react-i18next";
-import { SettingsMenuTriggerView } from "@tengen-agent/theme-ui/sidebar/SettingsMenuTriggerView";
+import { SettingsMenuTriggerView } from "@pi-square-lab/theme-ui/sidebar/SettingsMenuTriggerView";
 import type { SettingsMenuModel } from "./types";
 
 export interface SettingsMenuTriggerProps extends ComponentPropsWithoutRef<"button"> {

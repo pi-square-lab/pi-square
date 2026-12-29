@@ -1,4 +1,4 @@
-import type { BackgroundCommandService, BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+import type { BackgroundCommandService, BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { CodingAgentSubagentSnapshot } from "../../runtime-contracts/index.js";
 
 export interface CodingAgentSubagentWorkRuntime {

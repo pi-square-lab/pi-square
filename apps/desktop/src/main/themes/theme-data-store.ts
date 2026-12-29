@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import {
 	assertThemeStorageWritable,
 	isThemeStorageJson,
@@ -24,7 +24,7 @@ const memoryCache = new Map<string, Record<string, ThemeStorageJson>>();
 const writeQueues = new Map<string, Promise<void>>();
 
 function themesDataRoot(): string {
-	return join(getTengenHomePath(), "desktop-app", "themes");
+	return join(getPiSquareHomePath(), "desktop-app", "themes");
 }
 
 function themeDir(themeId: string): string {

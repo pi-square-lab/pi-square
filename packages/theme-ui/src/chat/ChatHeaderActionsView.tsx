@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 
 export function ChatHeaderExportAction({
 	disabled,

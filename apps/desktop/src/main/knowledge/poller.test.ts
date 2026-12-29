@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
 	run: vi.fn(async () => ({ skipped: false })),
 	schedulerStop: vi.fn(),
 	unlockRaws: vi.fn(async () => {}),
-	createSessionFactory: vi.fn((_options: unknown) => ({ create: vi.fn() })),
+	controllers: [] as unknown[],
 }));
 
 vi.mock("electron", () => ({
@@ -31,13 +31,9 @@ vi.mock("../app-monitor/app-monitor-service.js", () => ({
 	recordKnowledgeBaseSnapshot: vi.fn(),
 }));
 
-vi.mock("../agent-runtime/host-services.js", () => ({
-	getOrCreateSharedModelRuntime: vi.fn(),
-}));
-
 vi.mock("../ipc/fs.js", () => ({
 	KB_PROCESSING_CWD: "C:/knowledge/processing",
-	KB_PROCESSING_SESSION_DIR: "C:/knowledge/processing/.tengen/sessions",
+	KB_PROCESSING_SESSION_DIR: "C:/knowledge/processing/.pi-square/sessions",
 	readDesktopConfig: vi.fn(async () => ({ knowledgeBase: { enabled: false } })),
 }));
 
@@ -51,6 +47,9 @@ vi.mock("../logger.js", () => ({
 
 vi.mock("./knowledge-round-controller.js", () => ({
 	KnowledgeRoundController: class {
+		constructor(options: unknown) {
+			mocks.controllers.push(options);
+		}
 		abort = mocks.abort;
 		isProcessing(): boolean {
 			return false;
@@ -74,10 +73,6 @@ vi.mock("./knowledge-round-controller.js", () => ({
 	},
 }));
 
-vi.mock("./processing-session-factory.js", () => ({
-	createDesktopKnowledgeProcessingSessionFactory: mocks.createSessionFactory,
-}));
-
 vi.mock("./raws-lock.js", () => ({
 	beginRound: vi.fn(async () => {}),
 	endRound: vi.fn(async () => {}),
@@ -86,17 +81,14 @@ vi.mock("./raws-lock.js", () => ({
 
 import { runKnowledgeRound, shutdownKnowledgePoller } from "./poller.js";
 
-const knowledgeFactoryOptions = mocks.createSessionFactory.mock.calls[0]?.[0];
-
 describe("Knowledge Poller shutdown", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it("uses the shared model service for Knowledge processing", () => {
-		expect(knowledgeFactoryOptions).toEqual({
-			getModelRegistry: expect.any(Function),
-		});
+	it("轮询器初始化不装配旧内核或旧文件会话工厂", () => {
+		expect(mocks.controllers).toHaveLength(1);
+		expect(mocks.controllers[0]).not.toHaveProperty("sessionFactory");
 	});
 
 	it("stops scheduling once, waits for the active round, and unlocks raws idempotently", async () => {

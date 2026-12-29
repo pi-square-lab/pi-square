@@ -1,7 +1,7 @@
 import type { JSX } from "react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import { SettingHeading, type SettingSectionMeta } from "./SettingChrome";
-import { OVERLAY_BACKDROP_CLASS } from "@tengen-agent/ui/utils";
+import { OVERLAY_BACKDROP_CLASS } from "@pi-square-lab/ui/utils";
 
 export interface ImLogEventView {
 	readonly time: string;

@@ -1,12 +1,15 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentPluginRuntimeSource, CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { CODING_AGENT_PERMISSION_MODE_SET } from "@tengen/coding-agent/session-extensions";
-import { createMcpServerRuntimeToolSource, type McpClientHandle, type McpTool } from "@tengen/runtime-mcp";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type {
+	CodingAgentPluginRuntimeSource,
+	CodingAgentRuntimeModelSource,
+} from "@pi-square/coding-agent/host-services";
+import { CODING_AGENT_PERMISSION_MODE_SET } from "@pi-square/coding-agent/session-extensions";
+import { createMcpServerRuntimeToolSource, type McpClientHandle, type McpTool } from "@pi-square/runtime-mcp";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 /**
@@ -18,19 +21,11 @@ describe("progressive tool disclosure keeps the model request prefix stable", ()
 	const temporaryDirectories: string[] = [];
 	const compositions: CodingAgentRuntimeComposition[] = [];
 
-	beforeEach(async () => {
-		const directory = await createTemporaryDirectory("tool-disclosure-home-");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
-		vi.stubEnv("USERPROFILE", directory);
-	});
-
 	afterEach(async () => {
 		for (const composition of compositions.splice(0).reverse()) await composition.dispose();
 		for (const directory of temporaryDirectories.splice(0).reverse()) {
 			await rm(directory, { recursive: true, force: true });
 		}
-		vi.unstubAllEnvs();
 	});
 
 	it("appends a tool loaded by tool_search and keeps the system prompt byte-equal", async () => {

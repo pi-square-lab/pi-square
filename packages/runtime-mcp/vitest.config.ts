@@ -4,10 +4,10 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	resolve: {
 		alias: {
-			"@tengen/runtime-core/kernel": fileURLToPath(
+			"@pi-square/runtime-core/kernel": fileURLToPath(
 				new URL("../runtime-core/src/kernel/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
 		},
 	},
 	test: {

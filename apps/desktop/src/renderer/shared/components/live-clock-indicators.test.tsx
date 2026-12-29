@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { AssistantMessage, todoLabelSheenClassName } from "@tengen-agent/theme-ui/chat";
-import { ThinkingBlock } from "@tengen-agent/theme-ui/chat/ThinkingBlockView";
-import { ActivityStatusDot } from "@tengen-agent/theme-ui/shared";
+import { AssistantMessage, todoLabelSheenClassName } from "@pi-square-lab/theme-ui/chat";
+import { ThinkingBlock } from "@pi-square-lab/theme-ui/chat/ThinkingBlockView";
+import { ActivityStatusDot } from "@pi-square-lab/theme-ui/shared";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { LIVE_ANIMATION_SELECTORS } from "../lib/live-animations";
@@ -18,7 +18,7 @@ describe("in-progress indicators are matched by the live-animation registry", ()
 	it("streaming status dot", () => {
 		const { container } = render(<AssistantMessage.StreamingStatus label="working" />);
 		const dot = container.querySelector(LIVE_SELECTOR);
-		expect(dot?.className).toContain("tengen-live-dot");
+		expect(dot?.className).toContain("pi-square-live-dot");
 		expect(dot?.getAttribute("style")).toBeNull();
 	});
 

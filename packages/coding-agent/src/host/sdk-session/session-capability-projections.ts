@@ -1,6 +1,6 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { AssistantMessage } from "@tengen/ai";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentSessionStats, CodingAgentToolInfo } from "../../public-api/sdk/sdk-session-contract.js";
 
 export function toSdkToolInfo(tools: ReadonlyMap<string, RuntimeToolDefinition>): CodingAgentToolInfo[] {

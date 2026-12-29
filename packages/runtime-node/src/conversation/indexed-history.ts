@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { BigIntStats } from "node:fs";
 import { type FileHandle, lstat, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { isConversationFileHeader } from "@pi-square/runtime-storage/conversation";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { isConversationFileHeader } from "@tengen/runtime-storage/conversation";
 import {
 	documentFromFile,
 	parseAppendedConversationRecords,

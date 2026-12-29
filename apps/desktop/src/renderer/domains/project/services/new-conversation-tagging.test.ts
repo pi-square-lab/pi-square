@@ -4,13 +4,13 @@ import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyActiveTagFilterToNewConversation } from "./new-conversation-tagging";
 
-const SESSION_PATH = "/home/user/.tengen/desktop-app/conversation/new.jsonl";
+const SESSION_PATH = "/home/user/.pi-square/desktop-app/conversation/new.jsonl";
 
 const assign = vi.fn(async () => ({ tags: [], assignments: {} }));
 
 beforeEach(() => {
 	assign.mockClear();
-	Object.assign(window, { tengen: { conversationTags: { assign } } });
+	Object.assign(window, { piSquare: { conversationTags: { assign } } });
 });
 
 afterEach(() => {

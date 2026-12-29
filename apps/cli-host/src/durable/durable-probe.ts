@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { createDurableProcesses } from "@tengen/runtime-node/durable";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProcesses } from "@pi-square/runtime-node/durable";
 import { answer, input, probeScope, receipt } from "./scope.js";
 
 export async function run(entry: string) {

@@ -26,13 +26,13 @@ if (typeof ortPackage !== "object" || !ortPackage || !("version" in ortPackage) 
 // Only the pdf.js worker ships with the app (./pdf/pdf.worker.min.mjs), so
 // reading PDF text layers and rendering pages works without the OCR engine.
 // onnxruntime-web's wasm and the PP-OCRv5 models are installed on demand into
-// the Tengen user directory (ADR-0176) and passed to the runner as a URL.
+// the pi-square user directory (ADR-0176) and passed to the runner as a URL.
 // We hand-roll a tiny copy plugin (instead of vite-plugin-static-copy)
 // because the latter preserves absolute source paths under `dest/` when
 // given absolute src globs, which scatters files into deep directories.
 function copyOcrRunnerAssets(): Plugin {
 	return {
-		name: "tengen-ocr-runner-copy-assets",
+		name: "pi-square-ocr-runner-copy-assets",
 		apply: "build",
 		generateBundle(_options, bundle) {
 			// onnxruntime-web references its wasm via `new URL(..., import.meta.url)`;

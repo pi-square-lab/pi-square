@@ -6,15 +6,15 @@ import {
 	createNodeTemporaryBackgroundCommandOutputStore,
 	createTerminalOutputStreamNormalizer,
 	type SpawnBackgroundCommandProcessOptions,
-} from "@tengen/runtime-node/coding";
-import { type SshConnection, type SshHelperClient, SshHelperClosedError } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/coding";
+import { type SshConnection, type SshHelperClient, SshHelperClosedError } from "@pi-square/ssh-transport";
 
 /**
  * 远端后台任务（dev server、watcher 等）。
  *
  * 输出落在**本地**：它已经跨过 SSH 到了本机，再往远端写一份只是多一次往返，而且读取还要
  * 再跨一次。前台命令写本机临时文件；给了 `taskStore` 时，后台任务的输出和快照写进本机的
- * 持久任务存储，Tengen 重启后仍能按原任务 id 读取。
+ * 持久任务存储，pi-square 重启后仍能按原任务 id 读取。
  *
  * helper 托管的远端任务独立于连接存活；没有 helper 时，只能跟踪本次 SSH 通道的生命周期。
  */
@@ -406,4 +406,4 @@ function toStringRecord(env: NodeJS.ProcessEnv): Record<string, string> {
 	return result;
 }
 
-const localBackgroundCommandOutputStore = createNodeTemporaryBackgroundCommandOutputStore("tengen-remote-task");
+const localBackgroundCommandOutputStore = createNodeTemporaryBackgroundCommandOutputStore("pi-square-remote-task");

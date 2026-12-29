@@ -1,4 +1,4 @@
-import type { ConversationMessage, PluginAiApi, PluginAiCompleteRequest } from "@tengen-agent/plugin-sdk";
+import type { ConversationMessage, PluginAiApi, PluginAiCompleteRequest } from "@pi-square-lab/plugin-sdk";
 
 const SYSTEM_PROMPT = [
 	"You rewrite a user's draft message to an AI coding assistant so the assistant can act on it well.",

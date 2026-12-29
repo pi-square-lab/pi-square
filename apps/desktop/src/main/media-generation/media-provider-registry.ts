@@ -11,7 +11,7 @@ import type {
 	MediaProviderDescriptor,
 	MediaProviderJob,
 	MediaSubmitInput,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { JobManager, ManagedJobUpdate } from "../jobs/job-manager.js";
 
 const MODE_KIND: Record<MediaGenerationMode, MediaKind> = {

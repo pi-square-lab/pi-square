@@ -1,5 +1,5 @@
-import type { Message } from "@tengen/ai";
-import { type SubagentTypeDefinition, SubagentTypeRegistry } from "@tengen/runtime-subagents";
+import type { Message } from "@pi-square/ai";
+import { type SubagentTypeDefinition, SubagentTypeRegistry } from "@pi-square/runtime-subagents";
 import type { CodingAgentSubagentSnapshot, CodingAgentWorkflowDispatchRequest } from "../../runtime-contracts/index.js";
 import { resolveSubagentDefinitions, type SubagentDefinition } from "../../runtime-contracts/subagent-catalog.js";
 import type { CodingAgentSubagentProfile } from "../contracts/index.js";

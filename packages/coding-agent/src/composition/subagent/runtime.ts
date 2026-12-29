@@ -1,15 +1,15 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type {
 	ConversationDocument,
 	RuntimeDocumentParticipant,
 	RuntimeDocumentParticipantContext,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type {
 	AgentFeature,
 	AgentFeatureDefinition,
 	RuntimeToolDefinition,
 	StoredSessionEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	isValidTaskName,
 	type SubagentChildHandle,
@@ -20,7 +20,7 @@ import {
 	type SubagentTypeDefinition,
 	type SubagentTypeRegistryLike,
 	taskPath,
-} from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-subagents";
 import type { CodingAgentSubagentWorkRuntime } from "../../execution/background/work-controller.js";
 import type {
 	CodingAgentSubagentSnapshot,

@@ -1,4 +1,4 @@
-import { resolveSkillProviderPresentation, type SkillProviderPresentation } from "@tengen-agent/capability-sdk";
+import { resolveSkillProviderPresentation, type SkillProviderPresentation } from "@pi-square-lab/capability-sdk";
 import type { SkillPresentation } from "../../preload/api-types/skills.js";
 
 export interface SkillPathContribution {

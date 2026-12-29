@@ -2,7 +2,7 @@ import { type ModelOption, ModelSelect } from "@shared/components/ModelSelect";
 import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
 import { Button } from "@shared/components/ui/button";
 import { Switch } from "@shared/components/ui/switch";
-import type { SubagentDefinition } from "@tengen/coding-agent/session-extensions";
+import type { SubagentDefinition } from "@pi-square/coding-agent/session-extensions";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 

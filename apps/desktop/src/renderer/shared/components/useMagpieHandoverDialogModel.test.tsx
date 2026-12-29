@@ -29,7 +29,7 @@ const writeText = async (text: string) => {
 
 vi.stubGlobal(
 	"window",
-	Object.assign(globalThis.window, { tengen: { models: { takeMagpieHandoverNotice }, shell: { openExternal } } }),
+	Object.assign(globalThis.window, { piSquare: { models: { takeMagpieHandoverNotice }, shell: { openExternal } } }),
 );
 Object.defineProperty(globalThis.navigator, "clipboard", { value: { writeText }, configurable: true });
 
@@ -85,7 +85,7 @@ describe("Magpie 接入方式变化提示", () => {
 		expect(result.current.copied).toBe(true);
 
 		result.current.onOpenGuide();
-		expect(openedUrls).toEqual(["https://github.com/tengen-agent/magpie-tengen#readme"]);
+		expect(openedUrls).toEqual(["https://github.com/pi-square-lab/magpie-pi-square#readme"]);
 	});
 
 	it("从设置打开时是接入指南:不提移除,也没有默认模型提示", async () => {

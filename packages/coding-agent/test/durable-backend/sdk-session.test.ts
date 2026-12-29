@@ -1,20 +1,32 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { type Context, createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
-import { RuntimeAgentRuntime } from "@tengen/runtime-core";
-import { createDurableProductRuntime, durableFamilyPath, listBoundDurableSessions } from "@tengen/runtime-pi-durable";
+import { type Context, createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
+import { RuntimeAgentRuntime } from "@pi-square/runtime-core";
+import {
+	createDurableProductRuntime,
+	durableFamilyPath,
+	listBoundDurableSessions,
+} from "@pi-square/runtime-pi-durable";
 import { expect, it, onTestFinished } from "vitest";
+import { runPrompt } from "../../examples/sdk/01-minimal.js";
+import { observeTools } from "../../examples/sdk/05-tools.js";
+import { resumeSession, sessionCatalog } from "../../examples/sdk/11-sessions.js";
 import { publishCodingAgentExecutionRuntimeDefinition } from "../../src/composition/index.js";
 import {
 	type CreateCodingAgentProductSessionOptions,
-	createCodingAgentNodeSessionExecutionEnvironment,
 	createCodingAgentProductSession,
 } from "../../src/public-api/host-services.js";
-import type { CodingAgentSessionEvent } from "../../src/public-api/sdk.js";
+import {
+	type CodingAgentSessionEvent,
+	createCodingAgentHost,
+	createCodingAgentSession,
+	createCodingAgentSessionCatalog,
+} from "../../src/public-api/sdk.js";
 import { model } from "./isolated-host.js";
+import { textEnvironment } from "./text-environment.js";
 
 async function fixture(lookup = false, contextGrant?: AbortSignal) {
-	const cwd = await mkdtemp(join(import.meta.dirname, ".tengen2-product-sdk-"));
+	const cwd = await mkdtemp(join(import.meta.dirname, ".pi-square-product-sdk-"));
 	onTestFinished(() => rm(cwd, { recursive: true, force: true }));
 	const root = join(cwd, "sessions");
 	const runtime = new RuntimeAgentRuntime();
@@ -128,13 +140,14 @@ async function fixture(lookup = false, contextGrant?: AbortSignal) {
 							},
 						}),
 				createToolEnvironment: () => ({ registrations: [], dispose() {} }),
-				createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
+				createSessionExecutionEnvironment: textEnvironment,
 				resolveSystemPromptOptions: () => ({ customPrompt: "SDK product instructions", scenario: "cli" }),
 			},
 		};
 	}
 	async function open(path?: string, revision?: string) {
-		const { session } = await createCodingAgentProductSession(options(path, revision));
+		const { session, diagnostics } = await createCodingAgentSession(options(path, revision));
+		expect(diagnostics).toEqual([]);
 		onTestFinished(() => session.close());
 		return session;
 	}
@@ -154,6 +167,72 @@ async function fixture(lookup = false, contextGrant?: AbortSignal) {
 		},
 	};
 }
+
+it("随包示例经授权执行一次工具，重开和同键重提不再执行", async () => {
+	const { options, actions, frames } = await fixture(true);
+	const events: string[] = [];
+	const initial = options();
+	await observeTools(initial, "books", "once", (_, name, phase) => events.push(`${name}:${phase}`));
+	expect(events).toEqual(["lookup:started", "lookup:completed"]);
+	const row = await sessionCatalog(initial).findRecent();
+	if (!row) throw new Error("Missing authorized session");
+	const restored = await resumeSession(options(row.path));
+	expect(restored).toMatchObject({ sessionId: row.id, lastAssistantText: "answer-2" });
+	expect(await runPrompt(options(row.path), "books", "once", () => {})).toEqual(restored);
+	expect(actions).toHaveLength(1);
+	expect(frames).toHaveLength(2);
+});
+
+it("公开 SDK 未绑定时不读取旧目录或创建后备执行器", async () => {
+	const { cwd, root, options, frames, runtime } = await fixture();
+	const input = { ...options(), product: undefined };
+	await expect(Reflect.apply(createCodingAgentSession, undefined, [input])).rejects.toThrow(/binding/);
+	expect(() => Reflect.apply(createCodingAgentSessionCatalog, undefined, [{ cwd, conversationDir: root }])).toThrow(
+		/directory/,
+	);
+	expect(frames).toEqual([]);
+	expect(runtime.snapshot().instances).toEqual([]);
+});
+
+it("目录不返回已经撤权的行及无法反查的父路径", async () => {
+	const { cwd, root, directory, grants } = await fixture();
+	grants.add("child");
+	const path = durableFamilyPath(root, "child");
+	const alias = join(root, "other");
+	const lookup = directory.resolveSessionId;
+	directory.resolveSessionId = (dir, value) => (value === alias ? "parent" : lookup(dir, value));
+	directory.catalog.listSessions = async () => [
+		{
+			id: "child",
+			path,
+			cwd,
+			modifiedAt: 1,
+			firstMessage: "visible",
+			parentSessionPath: alias,
+			parentEntryId: "private",
+		},
+	];
+	const catalog = createCodingAgentSessionCatalog({ cwd, conversationDir: root, directory });
+	expect(await catalog.list()).toEqual([{ id: "child", path, cwd, modifiedAt: 1, firstMessage: "visible" }]);
+	directory.catalog.ownsSession = async () => false;
+	expect(await catalog.list()).toEqual([]);
+});
+
+it("公开宿主关闭时归还当前写者，目录撤权立即影响离线查询", async () => {
+	const { cwd, root, options, directory, grants, runtime } = await fixture();
+	const host = createCodingAgentHost();
+	onTestFinished(() => host.close());
+	const { session } = await host.createSession(options());
+	await session.prompt("host");
+	const id = session.sessionId;
+	await host.close();
+	expect(runtime.snapshot().instances).toEqual([]);
+	await expect(host.createSession(options())).rejects.toThrow(/closed/);
+	const catalog = createCodingAgentSessionCatalog({ cwd, conversationDir: root, directory });
+	expect(await catalog.findRecent()).toMatchObject({ id });
+	grants.clear();
+	expect(await catalog.list()).toEqual([]);
+});
 
 it("SDK 在同一门面新建、切回、冷重开，保留提交且原键不重发", async () => {
 	const { open, root, cwd, frames, runtime, directory } = await fixture();

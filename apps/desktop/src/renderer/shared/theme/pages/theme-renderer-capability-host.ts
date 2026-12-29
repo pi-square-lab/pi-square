@@ -1,5 +1,5 @@
+import type { CapabilityAccessSessionFactory } from "@pi-square-lab/capability-sdk";
 import { rendererCapabilityHost } from "@shared/capabilities/renderer-capability-host";
-import type { CapabilityAccessSessionFactory } from "@tengen-agent/capability-sdk";
 import {
 	createThemeRendererHostedRouteSession,
 	type ThemeRendererHostedRouteSession,

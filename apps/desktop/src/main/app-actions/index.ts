@@ -7,7 +7,7 @@ export interface AppActionSystem {
 	runtime: AppActionRuntime;
 }
 
-const REQUIRED_ACTION_PROVIDER_PREFIXES = ["plugin:tengen-actions:"] as const;
+const REQUIRED_ACTION_PROVIDER_PREFIXES = ["plugin:pi-square-actions:"] as const;
 
 /**
  * 创建空的 App Action 运行时。

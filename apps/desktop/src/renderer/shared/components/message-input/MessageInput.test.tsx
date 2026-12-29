@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
-import { MessageInput } from "@tengen-agent/theme-ui/chat";
+import { MessageInput } from "@pi-square-lab/theme-ui/chat";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tengen-agent/theme-sdk/appearance", () => ({ useThemeSurface: () => undefined }));
+vi.mock("@pi-square-lab/theme-sdk/appearance", () => ({ useThemeSurface: () => undefined }));
 
 afterEach(cleanup);
 
@@ -77,7 +77,7 @@ describe("MessageInput compound primitives", () => {
 		);
 
 		const surface = screen.getByTestId("surface");
-		expect(surface.getAttribute("data-tengen-drop-scope")).toBe("input");
+		expect(surface.getAttribute("data-pi-square-drop-scope")).toBe("input");
 		expect(surface.className).toContain("input-card");
 		// 静态描边保留，但深浅两色都压到半透明，不再用满强度的 border-border。
 		const tokens = surface.className.split(" ");

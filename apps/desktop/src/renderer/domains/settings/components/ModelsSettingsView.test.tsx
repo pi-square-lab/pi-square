@@ -6,7 +6,7 @@ import type { ModelsSettingsModel } from "./useModelsSettingsModel";
 
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("../ai-assist", () => ({ SettingsAiAssist: () => null }));
-vi.mock("@tengen-agent/theme-ui/settings", () => ({
+vi.mock("@pi-square-lab/theme-ui/settings", () => ({
 	SettingsPageShellView: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));
 vi.mock("./ModelsDefaultModelSection", () => ({

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
-import type { Usage } from "@tengen/ai";
+import { FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
+import type { Usage } from "@pi-square/ai";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";

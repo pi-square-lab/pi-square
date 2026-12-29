@@ -5,21 +5,21 @@ import {
 	loadSkillsFromDir,
 	type ResourceDiagnostic,
 	type Skill,
-} from "@tengen/coding-agent/resources";
+} from "@pi-square/coding-agent/resources";
 import {
 	defineRuntimeAgent,
 	type RuntimeAgentDefinition,
 	type RuntimeAgentSessionPlan,
 	RuntimeHost,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	createDefaultRuntimeCapabilityDefinition,
 	type ModelCallContribution,
 	type ModelCallContributionProvider,
 	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
-import { createNodeResourceAccess } from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-core/kernel";
+import { createNodeResourceAccess } from "@pi-square/runtime-node/host";
 import { acquirePreview, executeTextTool } from "./support/preview.js";
 
 const resourceAccess = createNodeResourceAccess();

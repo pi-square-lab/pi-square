@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { memo } from "react";
 import type { ContentNodeKind, ContentNodeStatus } from "../project/types";
 import { NodeKindIcon } from "./NodeKindIcon";

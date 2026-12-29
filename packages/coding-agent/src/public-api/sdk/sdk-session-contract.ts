@@ -1,13 +1,13 @@
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { Api, ImageContent, Model, TextContent } from "@tengen/ai";
-import type { TodoItem } from "@tengen/coding-agent/session-extensions";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, ImageContent, Model, TextContent } from "@pi-square/ai";
+import type { TodoItem } from "@pi-square/coding-agent/session-extensions";
 import type {
 	RuntimeContextCompactionResult,
 	RuntimeSessionContextUsage,
 	RuntimeSessionInputQueueMode,
 	RuntimeSessionState,
-} from "@tengen/runtime-core";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { CodingAgentSessionEventListener } from "./sdk-event-contract.js";
 import type { AgentPluginRuntimeConfig } from "./sdk-plugin-contract.js";
 import type { CodingAgentPromptOptions } from "./sdk-prompt-contract.js";
@@ -252,5 +252,5 @@ export interface CodingAgentActiveSessionCapabilities {
 	getUserMessagesForForking(): readonly { readonly entryId: string; readonly text: string }[];
 }
 
-/** `@tengen/coding-agent/sdk` 返回的稳定活动会话门面。 */
+/** `@pi-square/coding-agent/sdk` 返回的稳定活动会话门面。 */
 export type CodingAgentSession = CodingAgentFixedSession & CodingAgentActiveSessionCapabilities;

@@ -1,4 +1,4 @@
-export const USER_ACTIVITY_CHANNEL = "tengen:app-monitor:user-activity";
+export const USER_ACTIVITY_CHANNEL = "pi-square:app-monitor:user-activity";
 export const USER_ACTIVITY_THROTTLE_MS = 15_000;
 
 export interface UserActivityReporter {

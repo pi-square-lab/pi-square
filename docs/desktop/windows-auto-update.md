@@ -1,13 +1,13 @@
 # Windows 自动更新、R2 发版与排障
 
-本文记录 Tengen Desktop Windows 自动更新从服务端发版迁移到 R2/GitHub Releases 的最终方案、实现细节、完整验证流程，以及开发期间遇到的问题。它是当前 Windows 更新链路的维护手册。
+本文记录 pi-square Desktop Windows 自动更新从服务端发版迁移到 R2/GitHub Releases 的最终方案、实现细节、完整验证流程，以及开发期间遇到的问题。它是当前 Windows 更新链路的维护手册。
 
 ## 1. 当前结论
 
 Windows 当前采用以下组合：
 
 - `electron-updater`：检查 `latest.yml`、版本比较、SHA-512 校验、blockmap 差分下载和下载缓存。
-- Go + WebView2 自定义安装外壳 + Inno Setup 内核：单个 EXE 产物（PE overlay 未压缩追加 Inno 安装包，保留 blockmap 差分复用与 Authenticode 签名兼容）。首次/手动安装呈现自定义 WebView2 界面（缺少 WebView2 Runtime 时自动回退到 Inno 原生向导）；后台更新（`/TENGENUPDATE=true`）与静默参数直接零 UI 透传给内嵌 Inno 展开到独立版本目录。
+- Go + WebView2 自定义安装外壳 + Inno Setup 内核：单个 EXE 产物（PE overlay 未压缩追加 Inno 安装包，保留 blockmap 差分复用与 Authenticode 签名兼容）。首次/手动安装呈现自定义 WebView2 界面（缺少 WebView2 Runtime 时自动回退到 Inno 原生向导）；后台更新（`/PI_SQUAREUPDATE=true`）与静默参数直接零 UI 透传给内嵌 Inno 展开到独立版本目录。
 - 稳定启动器：从版本指针选择当前版本，并在新版本首次启动失败时回退。
 - R2 + Cloudflare 自定义域名：官方版本的静态更新源。
 - GitHub Releases：开源版本可选更新源。
@@ -22,7 +22,7 @@ Windows 只需要发布一个 EXE 安装包及其 blockmap，不需要为了自�
 
 ### 2.1 已实现
 
-- 更新目标源不与 Tengen 平台绑定。
+- 更新目标源不与 pi-square 平台绑定。
 - R2 与 GitHub Releases 使用相同的客户端更新状态机。
 - Windows 安装与后台更新统一使用 Inno Setup EXE。
 - 后台更新不显示安装向导，不修改卸载注册信息，也不强制关闭正在运行的旧版本。
@@ -42,7 +42,7 @@ Windows 只需要发布一个 EXE 安装包及其 blockmap，不需要为了自�
 
 ## 3. 更新源拓扑
 
-| 构建用途 | `TENGEN_UPDATE_PROVIDER` | 更新源 | 建议地址 |
+| 构建用途 | `PI_SQUARE_UPDATE_PROVIDER` | 更新源 | 建议地址 |
 |---|---|---|---|
 | 官方稳定版 | `generic` | R2 + Cloudflare CDN | `https://releases.tengen.dev/desktop/stable` |
 | 本地闭环测试 | `generic` | R2 独立前缀 | `https://releases.tengen.dev/desktop/test` |
@@ -55,12 +55,12 @@ R2 推荐对象布局：
 desktop/
   stable/
     latest.yml
-    Tengen-<version>-win-x64.exe
-    Tengen-<version>-win-x64.exe.blockmap
+    pi-square-<version>-win-x64.exe
+    pi-square-<version>-win-x64.exe.blockmap
   test/
     latest.yml
-    Tengen-<version>-win-x64.exe
-    Tengen-<version>-win-x64.exe.blockmap
+    pi-square-<version>-win-x64.exe
+    pi-square-<version>-win-x64.exe.blockmap
 ```
 
 `stable` 和 `test` 必须同时在客户端 URL、R2 前缀和 Cloudflare 路由上保持一致，不能只改其中一个。
@@ -72,11 +72,11 @@ desktop/
 默认安装目录：
 
 ```text
-%LOCALAPPDATA%\Programs\Tengen\
-  Tengen.exe                         # Go 稳定启动器
+%LOCALAPPDATA%\Programs\pi-square\
+  pi-square.exe                         # Go 稳定启动器
   current.json                      # 安装包内置版本指针
   versions\<bundled-version>\       # 随安装包携带的 Electron 应用
-    Tengen.exe
+    pi-square.exe
     resources\app.asar
 ```
 
@@ -85,7 +85,7 @@ desktop/
 ### 4.2 后台更新目录
 
 ```text
-%LOCALAPPDATA%\Tengen\
+%LOCALAPPDATA%\pi-square\
   current.json                      # 后台更新的活动版本指针
   versions\<version>\               # 后台准备的新版本
   installer\<version-pid-time>\     # Inno 临时进度与失败日志
@@ -106,7 +106,7 @@ desktop/
 ### 4.3 差分下载缓存
 
 ```text
-%LOCALAPPDATA%\tengen-updater\
+%LOCALAPPDATA%\pi-square-updater\
   installer.exe                     # 当前版本安装包基线
   current.blockmap                  # electron-updater 管理的基线 blockmap
 ```
@@ -125,8 +125,8 @@ desktop/
   -> 20 秒后自动下载（也可手动触发）
   -> electron-updater 校验并差分重建完整 EXE
   -> 提升 EXE 为下一次差分基线
-  -> Inno 静默展开到 %LOCALAPPDATA%\Tengen\versions\<new>
-  -> 校验 Tengen.exe、resources/app.asar、.install-complete
+  -> Inno 静默展开到 %LOCALAPPDATA%\pi-square\versions\<new>
+  -> 校验 pi-square.exe、resources/app.asar、.install-complete
   -> 状态变为 ready，提示更新并重启
   -> 写 current.json（pending=true）
   -> 直接启动新版本 EXE，退出旧版本
@@ -160,8 +160,8 @@ Windows 自定义流程把进度划分为：
 
 点击“更新并重启”不会再次运行安装程序。此时完整版本目录已经准备好，激活动作只做三件事：
 
-1. 原子写入 `%LOCALAPPDATA%\Tengen\current.json`，记录新旧版本并设 `pending=true`。
-2. 使用 `app.relaunch({ execPath: <new Tengen.exe> })` 启动新版本。
+1. 原子写入 `%LOCALAPPDATA%\pi-square\current.json`，记录新旧版本并设 `pending=true`。
+2. 使用 `app.relaunch({ execPath: <new pi-square.exe> })` 启动新版本。
 3. 退出旧版本。
 
 如果新版本在健康确认前退出，用户下次从桌面快捷方式启动时，稳定启动器读取到 pending 并回退上一版本。
@@ -169,17 +169,17 @@ Windows 自定义流程把进度划分为：
 ### 5.4 旧版本清理
 
 - 新版本健康后只保留当前版本和 `previousVersion`。
-- 更早的 `%LOCALAPPDATA%\Tengen\versions\*` 会被物理删除。
+- 更早的 `%LOCALAPPDATA%\pi-square\versions\*` 会被物理删除。
 - 手动重新安装会删除后台活动指针，优先回到安装包内置版本；遗留的后台版本目录可能要到下一次成功更新后才被清理。
 - 正常卸载会删除后台版本目录、安装临时目录和活动指针。
-- `%LOCALAPPDATA%\tengen-updater` 当前不在 Inno 的卸载清理列表中，卸载后可能残留一个安装包缓存；这是已知清理边界。
+- `%LOCALAPPDATA%\pi-square-updater` 当前不在 Inno 的卸载清理列表中，卸载后可能残留一个安装包缓存；这是已知清理边界。
 
 ## 6. 为什么使用 EXE，而不是 ZIP
 
 Windows 发布 EXE 的原因：
 
 - 用户首次安装、手动修复安装和自动更新只维护一种产物。
-- Inno 能注册卸载项、快捷方式和 `tengen://` 协议。
+- Inno 能注册卸载项、快捷方式和 `pi-square://` 协议。
 - 后台模式可以使用同一 EXE 静默写入指定版本目录。
 - electron-updater 可以对 EXE 生成外置 blockmap，并不要求必须使用 ZIP。
 - 代码签名接入后也只需要签名同一个安装产物。
@@ -198,41 +198,41 @@ Windows 发布 EXE 的原因：
 构建期变量写在已忽略的 `apps/desktop/.env.development`：
 
 ```dotenv
-TENGEN_UPDATE_PROVIDER=generic
-TENGEN_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_UPDATE_PROVIDER=generic
+PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
 ```
 
-构建脚本默认 `TENGEN_BUILD_ENV=development`，`prepare-pack.js` 显式调用 `loadBuildEnv()` 读取 `.env.development`；Shell 中显式设置的变量优先级更高。未设置 `TENGEN_UPDATE_PROVIDER` 时默认使用 `generic`，更新地址默认为 `https://releases.tengen.dev/desktop/stable`，因此会生成 `app-update.yml`。打包不支持无更新源配置；`TENGEN_UPDATE_PROVIDER=none` 会在构建期直接失败。
+构建脚本默认 `PI_SQUARE_BUILD_ENV=development`，`prepare-pack.js` 显式调用 `loadBuildEnv()` 读取 `.env.development`；Shell 中显式设置的变量优先级更高。未设置 `PI_SQUARE_UPDATE_PROVIDER` 时默认使用 `generic`，更新地址默认为 `https://releases.tengen.dev/desktop/stable`，因此会生成 `app-update.yml`。打包不支持无更新源配置；`PI_SQUARE_UPDATE_PROVIDER=none` 会在构建期直接失败。
 
 直接调用底层发布命令时，发布期变量必须写在 Shell 里：
 
 ```bash
-export TENGEN_R2_ACCOUNT_ID=<account-id>
-export TENGEN_R2_ACCESS_KEY_ID=<access-key-id>
-export TENGEN_R2_SECRET_ACCESS_KEY=<secret-access-key>
-export TENGEN_R2_BUCKET=tengen-releases
-export TENGEN_R2_PREFIX=desktop/test
-export TENGEN_UPDATE_URL=https://releases.tengen.dev/desktop/test
+export PI_SQUARE_R2_ACCOUNT_ID=<account-id>
+export PI_SQUARE_R2_ACCESS_KEY_ID=<access-key-id>
+export PI_SQUARE_R2_SECRET_ACCESS_KEY=<secret-access-key>
+export PI_SQUARE_R2_BUCKET=pi-square-releases
+export PI_SQUARE_R2_PREFIX=desktop/test
+export PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
 ```
 
-原因：`publish-update-artifacts-r2.mjs` 直接读 `process.env`，不调用 `loadBuildEnv()`；而 `publish:updates:r2` 是 `bun run` 拉起 `node` 子进程，Bun 的 dotenv 自动加载只作用于 Bun 运行时自身的进程，不会传给它 spawn 的 node。凭据缺失时报 `[publish-updates-r2] missing TENGEN_R2_ACCOUNT_ID`。
+原因：`publish-update-artifacts-r2.mjs` 直接读 `process.env`，不调用 `loadBuildEnv()`；而 `publish:updates:r2` 是 `bun run` 拉起 `node` 子进程，Bun 的 dotenv 自动加载只作用于 Bun 运行时自身的进程，不会传给它 spawn 的 node。凭据缺失时报 `[publish-updates-r2] missing PI_SQUARE_R2_ACCOUNT_ID`。
 
 推荐使用仓库的一键脚本，它会读取频道配置并把变量显式传给构建和发布子进程：
 
 - `test` 基础配置读取已忽略的 `apps/desktop/.env.development`，兼容现有本地配置。
 - `stable` 基础配置读取 `apps/desktop/.env.production`（本地文件，不纳入版本控制；内容参考 [build-modes.md](./build-modes.md)）。
-- 两个频道都可从 `~/.config/tengen/r2.env` 补充共用 R2 凭据，再由 `~/.config/tengen/r2-test.env` 或 `r2-stable.env` 覆盖频道配置。
+- 两个频道都可从 `~/.config/pi-square/r2.env` 补充共用 R2 凭据，再由 `~/.config/pi-square/r2-test.env` 或 `r2-stable.env` 覆盖频道配置。
 - 当前 Shell 中显式设置的变量通常优先级最高；但 stable 的服务器、站点、更新 provider/URL、R2 bucket/prefix 始终以 `.env.production` 为准，不能被 `--env-file=.env.development` 覆盖。
 
 频道私有文件示例：
 
 ```dotenv
-TENGEN_R2_ACCOUNT_ID=<account-id>
-TENGEN_R2_ACCESS_KEY_ID=<access-key-id>
-TENGEN_R2_SECRET_ACCESS_KEY=<secret-access-key>
-TENGEN_R2_BUCKET=tengen-releases
-TENGEN_R2_PREFIX=desktop/test
-TENGEN_UPDATE_URL=https://releases.tengen.dev/desktop/test
+PI_SQUARE_R2_ACCOUNT_ID=<account-id>
+PI_SQUARE_R2_ACCESS_KEY_ID=<access-key-id>
+PI_SQUARE_R2_SECRET_ACCESS_KEY=<secret-access-key>
+PI_SQUARE_R2_BUCKET=pi-square-releases
+PI_SQUARE_R2_PREFIX=desktop/test
+PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/test
 ```
 
 R2 Token 只授予目标 Bucket 的对象读写权限。凭据只供发布脚本访问 R2 S3 API，不会写入桌面安装包；安装包只包含公开更新 URL。
@@ -266,14 +266,14 @@ bun scripts/release-windows.mjs stable --skip-publish
 bun scripts/release-windows.mjs stable --yes
 ```
 
-`test` 会设置 `TENGEN_BUILD_ENV=development` 并通过 `TENGEN_DESKTOP_BUILD_VERSION` 覆盖版本；`stable` 会设置 `TENGEN_BUILD_ENV=production`，同时清除外部遗留的版本覆盖值，并用 `.env.production` 强制覆盖服务器、站点和发布目标。Inno 构建完成后还会扫描最终 `app.asar`：必须包含生产服务器/站点地址，且不得包含 `.env.development` 中不同的地址，否则在 R2 上传前终止。
+`test` 会设置 `PI_SQUARE_BUILD_ENV=development` 并通过 `PI_SQUARE_DESKTOP_BUILD_VERSION` 覆盖版本；`stable` 会设置 `PI_SQUARE_BUILD_ENV=production`，同时清除外部遗留的版本覆盖值，并用 `.env.production` 强制覆盖服务器、站点和发布目标。Inno 构建完成后还会扫描最终 `app.asar`：必须包含生产服务器/站点地址，且不得包含 `.env.development` 中不同的地址，否则在 R2 上传前终止。
 
 ### 7.3 手动构建一个更高的测试版本
 
 测试版本可以通过环境变量覆盖，不修改 `package.json`，也不创建 Git tag：
 
 ```powershell
-$env:TENGEN_DESKTOP_BUILD_VERSION = "0.5.57"
+$env:PI_SQUARE_DESKTOP_BUILD_VERSION = "0.5.57"
 bun run --cwd apps/desktop dist:win
 ```
 
@@ -287,9 +287,9 @@ Windows 构建产物：
 
 ```text
 apps/desktop/release/
-  Tengen-0.5.57-win-x64.exe
-  Tengen-0.5.57-win-x64.exe.blockmap
-  Tengen-0.5.57-win-x64.exe.files.json
+  pi-square-0.5.57-win-x64.exe
+  pi-square-0.5.57-win-x64.exe.blockmap
+  pi-square-0.5.57-win-x64.exe.files.json
   latest.yml
 ```
 
@@ -305,7 +305,7 @@ bun run --cwd apps/desktop publish:updates:r2
 
 1. 在临时目录以后台模式运行刚构建的 Inno EXE。
 2. 对照 `.files.json` 验证文件数量和每个文件大小。
-3. 验证 `Tengen.exe`、`resources/app.asar` 和 `.install-complete`。
+3. 验证 `pi-square.exe`、`resources/app.asar` 和 `.install-complete`。
 4. 解析 `latest*.yml`，只选择清单实际引用的产物。
 5. 对大文件使用 16 MiB multipart、4 路并发上传。
 6. 通过公开更新域名 HEAD 验证安装包和 blockmap。
@@ -323,7 +323,7 @@ bun run --cwd apps/desktop publish:updates:r2
 ### 7.5 客户端验证
 
 1. 安装并启动一个更低版本的 test 构建。
-2. 确认进程实际路径是该版本的 `Tengen.exe`。
+2. 确认进程实际路径是该版本的 `pi-square.exe`。
 3. 上传更高版本后，在旧客户端点击检查更新，或等待启动检查。
 4. 观察网络阶段、Inno 本地准备阶段以及 ready 弹窗。
 5. 点击更新并重启。
@@ -333,16 +333,16 @@ bun run --cwd apps/desktop publish:updates:r2
 PowerShell 检查示例：
 
 ```powershell
-Get-Content "$env:LOCALAPPDATA\Tengen\current.json"
-Get-ChildItem "$env:LOCALAPPDATA\Tengen\versions"
-Get-CimInstance Win32_Process -Filter "Name = 'Tengen.exe'" |
+Get-Content "$env:LOCALAPPDATA\pi-square\current.json"
+Get-ChildItem "$env:LOCALAPPDATA\pi-square\versions"
+Get-CimInstance Win32_Process -Filter "Name = 'pi-square.exe'" |
   Select-Object ProcessId, ExecutablePath
 ```
 
 成功标准：
 
 - `current.json.version` 是新版本且 `pending=false`。
-- 运行进程来自 `%LOCALAPPDATA%\Tengen\versions\<new>\Tengen.exe`。
+- 运行进程来自 `%LOCALAPPDATA%\pi-square\versions\<new>\pi-square.exe`。
 - 版本目录只保留新版本和上一版本。
 - 主进程日志出现 `differential cache baseline promoted` 和 `downloaded Windows version is ready`。
 - 下一次小版本更新的实际下载量显著小于完整 EXE。
@@ -367,8 +367,8 @@ CDN 命中可减少 R2 Class B 读取；回源未命中仍会产生 R2 操作。
 差分下载要求自定义域名对 EXE 支持标准字节范围请求。应返回 `206 Partial Content` 和正确的 `Content-Range`。
 
 ```powershell
-curl.exe -I "https://releases.tengen.dev/desktop/test/Tengen-<version>-win-x64.exe"
-curl.exe -r 0-1023 -o NUL -D - "https://releases.tengen.dev/desktop/test/Tengen-<version>-win-x64.exe"
+curl.exe -I "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
+curl.exe -r 0-1023 -o NUL -D - "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
 ```
 
 第二条响应应为 206。当前 `generic` provider 设置了 `useMultipleRangeRequest=true`：electron-updater 先把相邻变化块合并为下载区间，再把最多 1000 个差分任务中的远程区间放进一个 multipart Range 请求，避免跨地域链路逐个串行请求。
@@ -376,7 +376,7 @@ curl.exe -r 0-1023 -o NUL -D - "https://releases.tengen.dev/desktop/test/Tengen-
 还必须验证多区间响应：
 
 ```powershell
-curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.tengen.dev/desktop/test/Tengen-<version>-win-x64.exe"
+curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.tengen.dev/desktop/test/pi-square-<version>-win-x64.exe"
 ```
 
 响应必须是 `206 Partial Content`，且 `Content-Type` 包含 `multipart/byteranges; boundary=...`。只支持单区间 206 不足以启用 multipart Range。
@@ -396,26 +396,26 @@ curl.exe -H "Range: bytes=0-9,100-109" -o NUL -D - "https://releases.tengen.dev/
 
 ### 9.1 R2 stable
 
-正式版本以 `apps/desktop/package.json` 为版本真源，不使用 `TENGEN_DESKTOP_BUILD_VERSION` 覆盖。配置：
+正式版本以 `apps/desktop/package.json` 为版本真源，不使用 `PI_SQUARE_DESKTOP_BUILD_VERSION` 覆盖。配置：
 
 ```text
-TENGEN_UPDATE_PROVIDER=generic
-TENGEN_UPDATE_URL=https://releases.tengen.dev/desktop/stable
-TENGEN_R2_PREFIX=desktop/stable
+PI_SQUARE_UPDATE_PROVIDER=generic
+PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/stable
+PI_SQUARE_R2_PREFIX=desktop/stable
 ```
 
 必须先在 test 完成真实的“旧安装版 → CDN → 新版本 → 重启”闭环，再发布 stable。不要用 stable 通道迭代更新功能。
 
-test 与 stable 是两个独立版本序列：`TENGEN_DESKTOP_BUILD_VERSION` 只用于 test 客户端之间的版本比较，不决定正式版从哪个数字开始。正式版只要求高于 stable 通道已经发布的版本，并始终与 `apps/desktop/package.json` 一致。
+test 与 stable 是两个独立版本序列：`PI_SQUARE_DESKTOP_BUILD_VERSION` 只用于 test 客户端之间的版本比较，不决定正式版从哪个数字开始。正式版只要求高于 stable 通道已经发布的版本，并始终与 `apps/desktop/package.json` 一致。
 
 ### 9.2 GitHub Releases
 
 开源包构建配置：
 
 ```text
-TENGEN_UPDATE_PROVIDER=github
-TENGEN_UPDATE_GITHUB_OWNER=<owner>
-TENGEN_UPDATE_GITHUB_REPO=<repository>
+PI_SQUARE_UPDATE_PROVIDER=github
+PI_SQUARE_UPDATE_GITHUB_OWNER=<owner>
+PI_SQUARE_UPDATE_GITHUB_REPO=<repository>
 ```
 
 公开 Release 的客户端读取不需要 GitHub Token。桌面端使用标准 `v<version>` tag；tag 属于 desktop 发版，不应使用 coding-agent 专用 tag 语义。
@@ -460,7 +460,7 @@ const { autoUpdater } = electronUpdater;
 
 **原因**：早期流程把“下载完成”和“安装完成”混在一起，重启阶段仍执行普通安装器；普通模式会展示安装范围、下一步等向导。
 
-**修复**：Inno 新增 `/TENGENUPDATE=true` 后台模式，下载阶段就静默准备新版本目录；重启阶段只切换指针。
+**修复**：Inno 新增 `/PI_SQUAREUPDATE=true` 后台模式，下载阶段就静默准备新版本目录；重启阶段只切换指针。
 
 ### 10.3 没有向导，但重启仍很慢
 
@@ -472,9 +472,9 @@ const { autoUpdater } = electronUpdater;
 
 **原因**：这是旧的“覆盖/卸载当前安装目录”模型与正在运行的文件、旧 NSIS/Inno 安装状态冲突的典型表现，不是 R2 下载问题。
 
-**修复**：后台更新不再卸载或覆盖当前安装目录，而是写入 `%LOCALAPPDATA%\Tengen\versions\<new>`；后台 Inno 设置 `Uninstallable=no`、不创建卸载注册项。
+**修复**：后台更新不再卸载或覆盖当前安装目录，而是写入 `%LOCALAPPDATA%\pi-square\versions\<new>`；后台 Inno 设置 `Uninstallable=no`、不创建卸载注册项。
 
-如果手动执行修复安装仍遇到该提示，应完全退出 Tengen（包括托盘和子进程）后重试。不要把手动修复安装当作正常自动更新步骤。
+如果手动执行修复安装仍遇到该提示，应完全退出 pi-square（包括托盘和子进程）后重试。不要把手动修复安装当作正常自动更新步骤。
 
 ### 10.5 下载停在 90% 或 95%
 
@@ -492,7 +492,7 @@ const { autoUpdater } = electronUpdater;
 
 ready 弹窗只会在以下三项同时存在后出现：
 
-- `<version>\Tengen.exe`
+- `<version>\pi-square.exe`
 - `<version>\resources\app.asar`
 - `<version>\.install-complete`
 
@@ -511,8 +511,8 @@ ready 弹窗只会在以下三项同时存在后出现：
 
 先区分三个阶段：
 
-1. `%LOCALAPPDATA%\Tengen\current.json` 没有写成新版本：激活动作没有完成，检查主进程的 `install failed`。
-2. 指针已更新但没有新版本进程：检查新版本 `Tengen.exe` 是否存在、启动日志和缺失模块错误。
+1. `%LOCALAPPDATA%\pi-square\current.json` 没有写成新版本：激活动作没有完成，检查主进程的 `install failed`。
+2. 指针已更新但没有新版本进程：检查新版本 `pi-square.exe` 是否存在、启动日志和缺失模块错误。
 3. 新版本进程存在但没有窗口：按下一节检查启动器的隐藏窗口问题。
 
 如果用户在后台准备期间主动关闭应用，这是允许的边界情况。detached Inno 可能继续完成版本目录，但本次进程不会再弹 ready 对话框或写活动指针；重新启动旧版本并再次检查/下载时，客户端会复用已经完整的目标版本目录。
@@ -533,7 +533,7 @@ ready 弹窗只会在以下三项同时存在后出现：
 
 - `prepare-pack.js` 显式 staging `electron-updater`、`builder-util-runtime` 等 external 依赖及其生产依赖闭包。
 - coding-agent runtime、agent-rpc CLI 和 cli-host 作为资源进入安装包。
-- 打包前扫描 `dist/main`，若仍有 `@tengen/*` workspace import 会直接失败。
+- 打包前扫描 `dist/main`，若仍有 `@pi-square/*` workspace import 会直接失败。
 - R2 发布前 Inno 预检会把版本目录全部展开并按 manifest 校验文件数量与大小。
 
 新增/调整 Vite external 时必须同步检查 `prepare-pack.js` 的 staging 列表，不能只让开发模式通过。
@@ -544,7 +544,7 @@ ready 弹窗只会在以下三项同时存在后出现：
 
 1. 新版本是否严格高于客户端版本。
 2. 客户端安装包内 `app-update.yml` 是否指向 test，而不是 stable/GitHub。
-3. `TENGEN_UPDATE_URL` path 是否与 `TENGEN_R2_PREFIX` 一致。
+3. `PI_SQUARE_UPDATE_URL` path 是否与 `PI_SQUARE_R2_PREFIX` 一致。
 4. 公网 `latest.yml` 是否已经是新版本。
 5. Cloudflare 是否缓存了旧 `latest.yml`。
 6. `latest.yml` 引用的文件名、大小、SHA-512 是否对应当前 EXE。
@@ -568,8 +568,8 @@ ready 弹窗只会在以下三项同时存在后出现：
 测试链路必须同时使用：
 
 ```text
-TENGEN_UPDATE_URL=.../desktop/test
-TENGEN_R2_PREFIX=desktop/test
+PI_SQUARE_UPDATE_URL=.../desktop/test
+PI_SQUARE_R2_PREFIX=desktop/test
 ```
 
 当前发布脚本会校验 URL path 与 R2 prefix，并拒绝把版本覆盖值上传到最后一段为 `stable` 的前缀。旧对象无需为每次测试手动删除；版本化文件保留有助于追溯，清理应使用独立生命周期策略。
@@ -588,8 +588,8 @@ TENGEN_R2_PREFIX=desktop/test
 
 有两个独立原因：
 
-1. electron-builder 在 `afterPack` 之后才给根目录 `Tengen.exe` 写图标与版本信息，而此时它已是启动器，`versions/<版本>/Tengen.exe` 仍是 Electron 原样。`windows-version-layout.mjs` 现在会给版本目录内的主程序补写，`build-inno-installer.mjs` 在打包时校验两个 exe 的产品名与图标。
-2. 从运行中的窗口固定，默认会固定到带版本号的主程序。`windows-taskbar-identity.ts` 为进程、窗口和快捷方式设置同一个 AppUserModelID，并让固定项指向稳定启动器；启动时会修正任务栏、开始菜单和桌面上已有的 Tengen 快捷方式。
+1. electron-builder 在 `afterPack` 之后才给根目录 `pi-square.exe` 写图标与版本信息，而此时它已是启动器，`versions/<版本>/pi-square.exe` 仍是 Electron 原样。`windows-version-layout.mjs` 现在会给版本目录内的主程序补写，`build-inno-installer.mjs` 在打包时校验两个 exe 的产品名与图标。
+2. 从运行中的窗口固定，默认会固定到带版本号的主程序。`windows-taskbar-identity.ts` 为进程、窗口和快捷方式设置同一个 AppUserModelID，并让固定项指向稳定启动器；启动时会修正任务栏、开始菜单和桌面上已有的 pi-square 快捷方式。
 
 AppUserModelID 在 `prepare-pack.js`、`installer.iss` 与 `windows-taskbar-identity.ts` 三处必须一致，由单元测试校验。
 
@@ -619,7 +619,7 @@ AppUserModelID 在 `prepare-pack.js`、`installer.iss` 与 `windows-taskbar-iden
 ### 12.1 应用日志
 
 ```text
-~/.tengen/desktop-app/logs/main/YYYY-MM-DD.log
+~/.pi-square/desktop-app/logs/main/YYYY-MM-DD.log
 ```
 
 重点搜索：
@@ -641,7 +641,7 @@ install failed
 ### 12.2 Inno 失败日志
 
 ```text
-%LOCALAPPDATA%\Tengen\installer\<version-pid-time>\install.log
+%LOCALAPPDATA%\pi-square\installer\<version-pid-time>\install.log
 ```
 
 成功时工作目录会异步删除；失败时刻意保留。重点检查：
@@ -655,11 +655,11 @@ install failed
 
 1. 记录客户端版本、`latest.yml` 版本和更新源 URL。
 2. 记录 `current.json`，不要先手工修改。
-3. 检查正在运行的 `Tengen.exe`/安装器路径。
+3. 检查正在运行的 `pi-square.exe`/安装器路径。
 4. 检查版本目录是否完整。
 5. 查看主进程日志中最后一个 updater 阶段。
 6. 如果 Inno 失败，保存对应 `install.log`。
-7. 检查 `%LOCALAPPDATA%\tengen-updater\installer.exe` 的时间和大小。
+7. 检查 `%LOCALAPPDATA%\pi-square-updater\installer.exe` 的时间和大小。
 8. 验证 CDN HEAD、Range 206 和 `latest.yml` 缓存。
 9. 最后再决定重试、手动修复安装或发布更高修复版本。
 
@@ -674,7 +674,7 @@ install failed
 - [ ] 更新 provider/URL 写入目标包。
 - [ ] EXE、blockmap、files manifest、`latest.yml` 属于同一版本。
 - [ ] Inno 本地预检通过，文件数量和大小一致。
-- [ ] 最终包不含未解析的 `@tengen/*` workspace import。
+- [ ] 最终包不含未解析的 `@pi-square/*` workspace import。
 
 ### R2/Cloudflare
 
@@ -717,7 +717,7 @@ install failed
 | `apps/desktop/src/main/inno-windows-update.ts` | Inno 后台安装、物理文件校验、激活指针、健康确认和旧版本清理 |
 | `apps/desktop/native/windows-launcher/main.go` | 稳定入口、版本选择和 pending 回退 |
 | `apps/desktop/native/windows-installer/` | Go + WebView2 自定义安装外壳、PE overlay 提取校验、后台静默更新透传与无 WebView2 降级回退 |
-| `apps/desktop/build/installer.iss` | Inno 普通/后台模式、Tengen 专属 AppId、版本目录写入、进度文件和外层 EXE 缓存播种 |
+| `apps/desktop/build/installer.iss` | Inno 普通/后台模式、pi-square 专属 AppId、版本目录写入、进度文件和外层 EXE 缓存播种 |
 | `apps/desktop/scripts/windows-installer-shell.mjs` | 编译、注入图标/版本信息并封装 WebView2 外壳与 Inno PE overlay |
 | `apps/desktop/scripts/windows-version-layout.mjs` | 把 electron-builder 目录转换为稳定启动器 + 版本目录布局 |
 | `apps/desktop/scripts/windows-executable-branding.mjs` | 校验启动器与主程序的产品名和图标 |

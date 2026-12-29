@@ -59,7 +59,7 @@
 
 **写入位置**：`.github/release-notes/v<版本号>.md`，一个版本一个文件。版本号以 `apps/desktop/package.json` 的 `version` 字段为准。该文件会被 `desktop-release` 流水线直接用作 GitHub Release 正文，也是应用内「本版本功能」的内容，读者是用户。结构、内容规则与门禁命令只在 `.github/release-notes/README.md` 维护一份。
 
-**为什么不在开发期写**：逐 commit 追加只能得到流水账，无法合并同类、按用户看到的区域归组、把内部术语换成用户语言。发布说明在**发版当天一次成稿**，由 `tengen-release` skill 带人完成。
+**为什么不在开发期写**：逐 commit 追加只能得到流水账，无法合并同类、按用户看到的区域归组、把内部术语换成用户语言。发布说明在**发版当天一次成稿**，由 `pi-square-release` skill 带人完成。
 
 **强制触发条件**：以下任意一项完成后，必须在同一次任务内把用户可见的变化写进 commit 正文或 PR 的「What users will see」，严禁只留 `fix: 修一下` 这类标题：
 
@@ -75,10 +75,10 @@
 
 - 用户看不出差别的内部改动（重构、测试、依赖升级、开发文档）不写进用户说明，也不需要单独立条。
 - 站在用户视角描述影响与代价，严禁复述 diff 或罗列函数名。
-- 关联 PR 或 issue 统一使用 `owner/repo#123` 格式（如 `tengen-agent/tengen#8`）。
+- 关联 PR 或 issue 统一使用 `owner/repo#123` 格式（如 `pi-square-lab/pi-square#8`）。
 - 已发布版本的说明文件严禁修改；`apps/desktop/CHANGELOG.md` 自 0.5.58 起冻结，不再追加。
 - **动笔前先看状态标记**：标题下一行的 `<!-- release-status: ... -->` 是 `unreleased` 才能写；是 `released` 或没有标记（按已发布处理）就停下，问用户是否开下一个版本。`node scripts/release/release-notes.mjs --status` 可直接查。
-- 发版、开下一个版本、改这一版的版本号，一律走 `tengen-release` skill。
+- 发版、开下一个版本、改这一版的版本号，一律走 `pi-square-release` skill。
 
 **违规后果警告**：
 
@@ -107,4 +107,4 @@
 移动端（`apps/mobile/client-apple`、`apps/mobile/client-android`）与桌面端同等对待，具体规则见 `AGENTS.md`「TypeScript 与 UI」「测试与验证」：
 
 1. **i18n**：新增或修改任何用户可见文案，必须同时写英文与简体中文，跟随系统语言；严禁在视图里写死中文或英文字面量。iOS 在 `L10n` 加键、在 `Localizable.xcstrings` 加两种译文。
-2. **测试**：iOS 的验证只做两件事：模拟器构建通过，`(cd TengenKit && swift test --no-parallel)` 全绿，然后即可提交；可测的逻辑放进 `TengenKit` 并配单元测试。界面效果由用户在真机上验收。`TengenUITests` / `scripts/ui-test.sh` 不是任务的必做项，除非用户要求，否则不要运行，也不必为界面改动维护它。
+2. **测试**：iOS 的验证只做两件事：模拟器构建通过，`(cd PiSquareKit && swift test --no-parallel)` 全绿，然后即可提交；可测的逻辑放进 `PiSquareKit` 并配单元测试。界面效果由用户在真机上验收。`PiSquareUITests` / `scripts/ui-test.sh` 不是任务的必做项，除非用户要求，否则不要运行，也不必为界面改动维护它。

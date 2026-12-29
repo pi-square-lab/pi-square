@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { app } from "electron";
 
-const WINDOWS_SANDBOX_HOST_FILENAME = "tengen-windows-sandbox-host.exe";
+const WINDOWS_SANDBOX_HOST_FILENAME = "pi-square-windows-sandbox-host.exe";
 
 export type WindowsSandboxBackend = "bundled-host" | "configured-host";
 
@@ -20,7 +20,7 @@ function resolveBundledWindowsSandboxHostPath(): string {
 }
 
 export function resolveWindowsSandboxHostBinary(): ResolvedWindowsSandboxHostBinary | undefined {
-	const explicitPath = process.env.TENGEN_WINDOWS_SANDBOX_HOST_PATH?.trim();
+	const explicitPath = process.env.PI_SQUARE_WINDOWS_SANDBOX_HOST_PATH?.trim();
 
 	if (explicitPath) {
 		if (!existsSync(explicitPath)) {

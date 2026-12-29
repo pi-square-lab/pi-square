@@ -1,5 +1,5 @@
 import { type ChildProcess, execFile } from "node:child_process";
-import type { PluginCliProviderManifest, PluginCliProviderStatus } from "@tengen-agent/plugin-sdk";
+import type { PluginCliProviderManifest, PluginCliProviderStatus } from "@pi-square-lab/plugin-sdk";
 import { webContents } from "electron";
 import type {
 	PluginCommandRunOptions,

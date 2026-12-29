@@ -1,5 +1,5 @@
 {
-	"name": "@tengen-agent/plugin-sdk",
+	"name": "@pi-square-lab/plugin-sdk",
 	"version": "0.1.2",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -36,7 +36,7 @@
 		"prepack": "node scripts/bundle-docs.mjs"
 	},
 	"dependencies": {
-		"@tengen-agent/capability-sdk": "workspace:^",
+		"@pi-square-lab/capability-sdk": "workspace:^",
 		"@sinclair/typebox": "^0.34.41"
 	},
 	"peerDependencies": {
@@ -58,7 +58,7 @@
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/tengen-agent/tengen.git",
+		"url": "https://github.com/pi-square-lab/pi-square.git",
 		"directory": "packages/plugins/plugin-sdk"
 	}
 }

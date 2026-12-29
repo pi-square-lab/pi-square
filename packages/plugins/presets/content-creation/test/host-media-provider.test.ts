@@ -3,7 +3,7 @@ import type {
 	PluginMediaApi,
 	PluginMediaJob,
 	PluginMediaProviderDescriptor,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { HostMediaProvider } from "../src/generation/host-media-provider";
 

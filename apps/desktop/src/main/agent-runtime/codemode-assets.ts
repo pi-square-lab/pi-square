@@ -1,6 +1,6 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { CodemodeSandboxAssets } from "@tengen/coding-agent/codemode";
+import type { CodemodeSandboxAssets } from "@pi-square/coding-agent/codemode";
 
 const HOST_DIR = dirname(fileURLToPath(import.meta.url));
 

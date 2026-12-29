@@ -1,7 +1,8 @@
-import type { RuntimeHost } from "@tengen/runtime-core";
-import { DesktopRuntimeController, type DesktopRuntimeHealth } from "@tengen/runtime-desktop";
+import type { RuntimeHost } from "@pi-square/runtime-core";
+import { DesktopRuntimeController, type DesktopRuntimeHealth } from "@pi-square/runtime-desktop";
 import { app } from "electron";
 import { createDesktopRuntimeComposition } from "./agent-runtime/composition.js";
+import type { DesktopRuntimeHost } from "./agent-runtime/desktop-runtime-host.js";
 import { collectDurableControlSummary } from "./agent-runtime/durable-control-summary.js";
 import type { DesktopDurableProject } from "./agent-runtime/durable-project.js";
 import { getAppLogger } from "./logger.js";
@@ -28,6 +29,12 @@ export function getSharedRuntimeHealth(): DesktopRuntimeHealth {
 
 export function getSharedRuntime(): RuntimeHost {
 	return desktopRuntime.get();
+}
+
+/** 删除和改名只认当前宿主已核实的目录项，不从调用者给定的路径反推工作区。 */
+export async function resolveSharedManagedSession(path: string) {
+	const runtime: RuntimeHost & Partial<Pick<DesktopRuntimeHost, "resolveManagedSession">> = getSharedRuntime();
+	return runtime.resolveManagedSession?.(path);
 }
 
 export function beginSharedRuntimeShutdown(): void {

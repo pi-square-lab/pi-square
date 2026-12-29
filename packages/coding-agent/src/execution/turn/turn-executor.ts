@@ -1,4 +1,4 @@
-import { readRuntimeFailure } from "@tengen/runtime-core";
+import { readRuntimeFailure } from "@pi-square/runtime-core";
 import { isRetryableRuntimeError } from "../failure-classification.js";
 import type {
 	CodingAgentTurnExecutor,

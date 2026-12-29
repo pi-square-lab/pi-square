@@ -35,7 +35,7 @@ export function usePlanModeModel(): PlanModeModel {
 				return;
 			}
 			try {
-				const state = await window.tengen.session.setPermissionMode(runtimeId, next ? "plan" : "default");
+				const state = await window.piSquare.session.setPermissionMode(runtimeId, next ? "plan" : "default");
 				setStates((prev) => ({ ...prev, [runtimeId]: state }));
 			} catch (error) {
 				console.error("[PlanMode] failed to switch permission mode:", error);

@@ -1,6 +1,6 @@
-import { ModelPicker, useTranslation } from "@tengen-agent/plugin-sdk";
-import { SegmentedControl, SettingRow, SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
-import { Stepper, Switch, TEXTAREA_FILL_CLASS, cn } from "@tengen-agent/ui";
+import { ModelPicker, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SegmentedControl, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Stepper, Switch, TEXTAREA_FILL_CLASS, cn } from "@pi-square-lab/ui";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { PresetList } from "./PresetList";
 import {

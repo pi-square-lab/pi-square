@@ -1,4 +1,4 @@
-import type { AssistantMessage, Context, LanguageModelStreamEvent, ModelStreamResponse } from "@tengen/ai";
+import type { AssistantMessage, Context, LanguageModelStreamEvent, ModelStreamResponse } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { withPromptCacheDiagnostics } from "../../src/kernel/model-call-diagnostics.js";
 

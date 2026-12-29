@@ -5,9 +5,9 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
-import { JsonConfigInputView } from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/ui";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
+import { JsonConfigInputView } from "@pi-square-lab/theme-ui/settings";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";

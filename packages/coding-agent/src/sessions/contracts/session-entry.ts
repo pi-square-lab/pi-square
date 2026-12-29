@@ -1,5 +1,5 @@
-import type { AgentMessage, ToolPhase } from "@tengen/agent-core";
-import type { ImageContent, TextContent } from "@tengen/ai";
+import type { AgentMessage, ToolPhase } from "@pi-square/agent-core";
+import type { ImageContent, TextContent } from "@pi-square/ai";
 
 /** Extension-facing compatibility version; native persistence has its own schema version. */
 export const CODING_AGENT_SESSION_VIEW_VERSION = 3;

@@ -13,7 +13,7 @@ function git(cwd, args) {
 
 function writeDesktopPackage(repo, version) {
 	mkdirSync(join(repo, "apps/desktop"), { recursive: true });
-	writeFileSync(join(repo, "apps/desktop/package.json"), JSON.stringify({ name: "@tengen-agent/desktop", version }));
+	writeFileSync(join(repo, "apps/desktop/package.json"), JSON.stringify({ name: "@pi-square-lab/desktop", version }));
 }
 
 function shallowCheckoutTag(root, remote, tagName, name) {
@@ -76,7 +76,7 @@ describe("resolve-desktop-release-scope CLI with shallow tag checkouts", () => {
 	let work = "";
 
 	beforeAll(() => {
-		root = mkdtempSync(join(tmpdir(), "tengen-release-scope-test-"));
+		root = mkdtempSync(join(tmpdir(), "pi-square-release-scope-test-"));
 		const remote = join(root, "origin.git");
 		work = join(root, "work");
 		mkdirSync(remote);

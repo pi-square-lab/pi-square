@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { type FileHandle, mkdir, open } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { fromPortableTengenPath } from "@tengen/action-rpc";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import {
 	DEFAULT_CONVERSATION_CWD,
@@ -12,13 +11,6 @@ import {
 	KB_PROCESSING_CWD,
 	KB_PROCESSING_SESSION_DIR,
 } from "../config/desktop-config-store.js";
-
-const SESSION_HEADER_READ_BYTES = 64 * 1024;
-
-export interface DesktopSessionHeader {
-	type: "session";
-	cwd: string;
-}
 
 export function resolveSessionDirForCwd(cwd: string | undefined): string | undefined {
 	if (!cwd) return undefined;
@@ -71,51 +63,12 @@ export async function ensureSessionWorkingCwd(cwd: string | undefined): Promise<
 	await mkdir(cwd, { recursive: true });
 }
 
-export async function readDesktopSessionHeader(sessionPath: string): Promise<DesktopSessionHeader | undefined> {
-	if (!sessionPath.toLowerCase().endsWith(".jsonl")) return undefined;
-	let handle: FileHandle | undefined;
-	try {
-		handle = await open(sessionPath, "r");
-		const buffer = Buffer.alloc(SESSION_HEADER_READ_BYTES);
-		const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-		const text = buffer.toString("utf8", 0, bytesRead);
-		const newline = text.indexOf("\n");
-		if (newline === -1 && bytesRead === buffer.length) return undefined;
-		const firstLine = newline === -1 ? text : text.slice(0, newline);
-		if (!firstLine) return undefined;
-		const header = JSON.parse(firstLine) as {
-			type?: unknown;
-			recordType?: unknown;
-			cwd?: unknown;
-		};
-		const supportedHeader = header.type === "session" || header.recordType === "conversation.header";
-		const resolvedCwd = typeof header.cwd === "string" ? fromPortableTengenPath(header.cwd) : "";
-		// 远程会话的 cwd 是 `ssh://…`，同样是完整标识；便携路径 `$TENGEN_HOME/...` 先展开再判绝对路径。
-		if (
-			!supportedHeader ||
-			resolvedCwd.trim().length === 0 ||
-			!(isAbsolute(resolvedCwd) || isSshProjectUri(resolvedCwd))
-		) {
-			return undefined;
-		}
-		return { type: "session", cwd: resolvedCwd };
-	} catch {
-		return undefined;
-	} finally {
-		await handle?.close();
-	}
-}
-
 export async function runningSessionCwd(
 	runtime: Pick<DesktopRuntimeHost, "getRunningSessionPaths"> & Partial<Pick<DesktopRuntimeHost, "activeManagedCwd">>,
 	path: string,
 ): Promise<string | undefined> {
-	if (path.toLowerCase().endsWith(".jsonl")) return readSessionCwdFromHeader(path);
+	if (path.toLowerCase().endsWith(".jsonl")) return;
 	return runtime.getRunningSessionPaths().includes(path) ? runtime.activeManagedCwd?.(path) : undefined;
-}
-
-export async function readSessionCwdFromHeader(sessionPath: string): Promise<string | undefined> {
-	return (await readDesktopSessionHeader(sessionPath))?.cwd;
 }
 
 /** 会话工作区目录名由 {@link ensureConversationSubCwd} 以 randomUUID() 生成。 */

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TeamDefinition } from "@tengen/agent-team";
+import type { TeamDefinition } from "@pi-square/agent-team";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	resolveTeamMemberModel,
@@ -30,7 +30,7 @@ const team: TeamDefinition = {
 
 describe("Team member model preferences", () => {
 	it("persists a user override independently of the team definition and restores inheritance", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-team-model-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
 		temporary.push(root);
 		const path = join(root, "member-model-preferences.json");
 		const store = new TeamMemberModelPreferences(path);
@@ -45,7 +45,7 @@ describe("Team member model preferences", () => {
 	});
 
 	it("does not apply a saved model when a plugin replaces the member's agent", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-team-model-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
 		temporary.push(root);
 		const store = new TeamMemberModelPreferences(join(root, "models.json"));
 		await store.set(team, "member", { modelKey: "provider/model-a" });
@@ -64,7 +64,7 @@ describe("Team member model preferences", () => {
 	});
 
 	it("rejects unknown members and malformed model keys", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-team-model-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
 		temporary.push(root);
 		const store = new TeamMemberModelPreferences(join(root, "models.json"));
 		await expect(store.set(team, "missing", { modelKey: "p/m" })).rejects.toThrow("Team member not found");
@@ -73,7 +73,7 @@ describe("Team member model preferences", () => {
 	});
 
 	it("persists leaderControl without a fixed fallback model, deduplicates keys, and preserves keys when toggled off", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-team-model-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-team-model-"));
 		temporary.push(root);
 		const path = join(root, "member-model-preferences.json");
 		const store = new TeamMemberModelPreferences(path);

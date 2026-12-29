@@ -1,4 +1,4 @@
-import { splitStableMarkdownBlocks } from "@tengen-agent/theme-ui/markdown";
+import { splitStableMarkdownBlocks } from "@pi-square-lab/theme-ui/markdown";
 import { describe, expect, it } from "vitest";
 
 describe("splitStableMarkdownBlocks", () => {

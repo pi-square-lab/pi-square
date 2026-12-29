@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import type { McpConfigSource } from "@tengen/runtime-mcp/config";
+import type { McpConfigSource } from "@pi-square/runtime-mcp/config";
 import type { McpConfig, McpServerConfig } from "../protocol/index.js";
 import { isHttpServerConfig } from "../protocol/index.js";
 import { parseMcpConfig } from "./schemas.js";
@@ -90,7 +90,7 @@ export class FileMcpConfigSource implements McpConfigSource {
 		}
 	}
 
-	/** 外部文件不受 Tengen 控制：整体或单个 server 无法识别时跳过并给出诊断，不能拖垮其余 MCP 配置。 */
+	/** 外部文件不受 pi-square 控制：整体或单个 server 无法识别时跳过并给出诊断，不能拖垮其余 MCP 配置。 */
 	private loadCompatProjectConfig(): McpConfig | null {
 		const path = this.options.compatProjectConfigPath;
 		if (!path || !existsSync(path)) return null;

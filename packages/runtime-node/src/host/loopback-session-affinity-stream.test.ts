@@ -1,4 +1,4 @@
-import { createAssistantMessageEventStream, type Model, type SimpleStreamFunction } from "@tengen/ai";
+import { createAssistantMessageEventStream, type Model, type SimpleStreamFunction } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import { createLoopbackSessionAffinityStream } from "./loopback-session-affinity-stream.js";
 

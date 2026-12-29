@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
-import { migrateLegacyModelTransport } from "@tengen/coding-agent/host-services";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { migrateLegacyModelTransport } from "@pi-square/coding-agent/host-services";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import lockfile from "proper-lockfile";
 import { readAgentSettingsDocument, updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 import { getAppLogger } from "../logger.js";

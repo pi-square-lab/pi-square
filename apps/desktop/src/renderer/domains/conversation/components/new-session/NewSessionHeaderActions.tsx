@@ -1,5 +1,5 @@
-import type { HeaderActionBarItem } from "@tengen-agent/theme-ui/chat";
-import { ChatHeaderActions } from "@tengen-agent/theme-ui/chat/ChatHeaderActionsView";
+import type { HeaderActionBarItem } from "@pi-square-lab/theme-ui/chat";
+import { ChatHeaderActions } from "@pi-square-lab/theme-ui/chat/ChatHeaderActionsView";
 import { ConversationHeaderActions } from "@domains/header-actions/ConversationHeaderActions";
 
 interface NewSessionHeaderActionsProps {

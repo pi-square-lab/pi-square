@@ -1,13 +1,13 @@
 import { MAIN_SPACE, selectedSpaceAtom } from "@shared/store/spaces";
 import { motion, useReducedMotion } from "motion/react";
 import { sidebarProjectsOpenAtom } from "@shared/store/atoms";
-import { ProjectsLoadingView } from "@tengen-agent/theme-ui/project/ProjectsLoadingView";
-import { ProjectsPanelView } from "@tengen-agent/theme-ui/project/ProjectsPanelView";
+import { ProjectsLoadingView } from "@pi-square-lab/theme-ui/project/ProjectsLoadingView";
+import { ProjectsPanelView } from "@pi-square-lab/theme-ui/project/ProjectsPanelView";
 import {
 	SidebarProjectDisclosureContent,
 	SidebarProjectDisclosureTrigger,
-} from "@tengen-agent/theme-ui/project/SidebarProjectDisclosure";
-import { cn } from "@tengen-agent/ui/utils";
+} from "@pi-square-lab/theme-ui/project/SidebarProjectDisclosure";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useAtom, useAtomValue } from "jotai";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -47,7 +47,7 @@ export function ProjectsPanel(props: ProjectsPanelProps): JSX.Element {
 		!model.defaultSessionsLoading &&
 		model.defaultSessions.length === 0 &&
 		model.defaultConversationFilter === "conversation";
-	// 「添加项目」必须始终可达（tengen-agent/tengen#94）：引导卡片不在时，
+	// 「添加项目」必须始终可达（pi-square-lab/pi-square#94）：引导卡片不在时，
 	// 没有项目也要露出带「+」的项目区标题。
 	const showAddProjectHeader = !showStartCard && !model.defaultSessionsLoading;
 	// 平铺时项目会话已并入「对话」列表，项目区整体收起，「添加项目」改挂在「对话」标题行。

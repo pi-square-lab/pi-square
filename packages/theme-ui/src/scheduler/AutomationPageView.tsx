@@ -1,4 +1,4 @@
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import type { JSX, ReactNode } from "react";
 import { SegmentedControl } from "../shared/SegmentedControl";
 

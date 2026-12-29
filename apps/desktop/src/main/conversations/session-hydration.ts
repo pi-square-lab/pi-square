@@ -7,10 +7,10 @@ import {
 	CODING_AGENT_SUBAGENTS_OBSERVATION,
 	CODING_AGENT_SUBAGENTS_READ,
 	type CodingAgentPlanModeState,
-} from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
-import { isUnavailableModel } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
+import { isUnavailableModel } from "@pi-square/runtime-desktop";
 import type { HistoryPreview } from "./history-preview.js";
 import type { ResolvedDesktopSessionConfig } from "./resolve-session-config.js";
 import type { SessionHistoryViewer } from "./session-history-viewer.js";
@@ -53,7 +53,7 @@ export function createSessionSubscriptions({
 	forwardSessionEvents(sessionId: string, subscriptionId: string): Forwarder;
 	send(subscriptionId: string, event: SessionEvent): void;
 	preview: HistoryPreview;
-	viewer: Pick<SessionHistoryViewer, "windowVersion">;
+	viewer?: Pick<SessionHistoryViewer, "windowVersion">;
 }) {
 	const subscriptionMap = new Map<string, () => void>();
 	// 注册表只在变化时才推送。分别判断可用端点；端点已注册但读取失败仍须让订阅失败。
@@ -136,7 +136,7 @@ export function createSessionSubscriptions({
 	function attach(sessionId: string, previewId?: unknown) {
 		return open(sessionId, (listener) => {
 			const attachment =
-				attachWindowIfCurrent(runtime, viewer, sessionId, previewId, listener) ??
+				(viewer ? attachWindowIfCurrent(runtime, viewer, sessionId, previewId, listener) : undefined) ??
 				runtime.attach(sessionId, listener);
 			return {
 				unsubscribe: attachment.unsubscribe,

@@ -1,12 +1,12 @@
-import { type AssistantMessage, type AssistantMessageEvent, createAssistantMessage } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import { type AssistantMessage, type AssistantMessageEvent, createAssistantMessage } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 
 /**
  * Shared stub for renderer IPC. `text_delta` / `thinking_delta` consumers only
  * read `delta`; structured-clone of the growing `partial` is the hot-path cost.
  */
 export const SLIM_ASSISTANT_PARTIAL: AssistantMessage = Object.freeze(
-	createAssistantMessage({ api: "openai-completions", provider: "tengen-ipc", model: "slim" }, { timestamp: 0 }),
+	createAssistantMessage({ api: "openai-completions", provider: "pi-square-ipc", model: "slim" }, { timestamp: 0 }),
 );
 
 type ToolCallStreamEvent = Extract<

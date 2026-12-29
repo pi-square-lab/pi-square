@@ -1,7 +1,7 @@
-import type { Message } from "@tengen/ai";
-import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@tengen/runtime-core";
-import { selectConversationDocumentEntries } from "@tengen/runtime-core/conversation";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { Message } from "@pi-square/ai";
+import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core/conversation";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentGoalSnapshot,
 	CodingAgentGoalState,

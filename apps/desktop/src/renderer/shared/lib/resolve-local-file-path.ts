@@ -1,5 +1,5 @@
+import { formatSshProjectUri, isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import { isSubPath, pathJoin, pathNormalize } from "@shared/lib/utils";
-import { formatSshProjectUri, isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport/project-uri";
 
 function isAbsoluteLocalPath(path: string): boolean {
 	const normalized = pathNormalize(path);

@@ -1,5 +1,5 @@
-import { getModelReasoningPreset, streamSimpleOpenAIResponses } from "@tengen/ai";
-import { RuntimeModel } from "@tengen/runtime-core";
+import { getModelReasoningPreset, streamSimpleOpenAIResponses } from "@pi-square/ai";
+import { RuntimeModel } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { loadLocalModelConfig } from "../src/models/configuration/local-model-config.js";
 import { applyProviderAndModelOverrides } from "../src/models/configuration/model-merge.js";

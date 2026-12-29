@@ -1,6 +1,6 @@
-import type { PluginMediaErrorCode } from "@tengen-agent/plugin-sdk";
+import type { PluginMediaErrorCode } from "@pi-square-lab/plugin-sdk";
 
-export const CONTENT_CREATION_FORMAT = "tengen.content-workflow" as const;
+export const CONTENT_CREATION_FORMAT = "pi-square.content-workflow" as const;
 export const CONTENT_CREATION_SCHEMA_VERSION = 6 as const;
 export const CONTENT_CREATION_RUNTIME_SCHEMA_VERSION = 1 as const;
 

@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface, type Interface } from "node:readline";
-import { fileURLToPath } from "node:url";
 import { inject } from "vitest";
 import type { AgentRpcExecutable } from "./agent-rpc-executable.js";
+import { registerCliHome } from "./cli-home.js";
 
 export type { AgentRpcExecutable } from "./agent-rpc-executable.js";
 
@@ -17,6 +17,7 @@ declare module "vitest" {
 
 export interface AgentRpcFixture {
 	readonly root: string;
+	readonly home: string;
 	readonly agentDir: string;
 	readonly workspace: string;
 	readonly conversationDir: string;
@@ -54,7 +55,6 @@ interface FrameWaiter {
 	readonly timeout: ReturnType<typeof setTimeout>;
 }
 
-const repositoryRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 const DEFAULT_PROCESS_READY_TIMEOUT_MS = 15_000;
 const PASSTHROUGH_ENV_KEYS = [
 	"ComSpec",
@@ -78,10 +78,11 @@ export async function acquireAgentRpcExecutable(): Promise<AgentRpcExecutable> {
 }
 
 export async function createAgentRpcFixture(options: CreateAgentRpcFixtureOptions = {}): Promise<AgentRpcFixture> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-agent-rpc-fixture-"));
+	// Windows 下默认分片会再次编码完整工作区路径，还需为 SQLite 旁挂文件留空间。
+	const root = await mkdtemp(join(tmpdir(), "rpc-"));
 	const fixture = {
 		root,
-		agentDir: join(root, "agent"),
+		...registerCliHome(root),
 		workspace: join(root, "workspace"),
 		conversationDir: join(root, "conversations"),
 	};
@@ -91,7 +92,6 @@ export async function createAgentRpcFixture(options: CreateAgentRpcFixtureOption
 		mkdir(fixture.conversationDir, { recursive: true }),
 		mkdir(join(fixture.root, "app-data"), { recursive: true }),
 		mkdir(join(fixture.root, "local-app-data"), { recursive: true }),
-		mkdir(join(fixture.root, "home"), { recursive: true }),
 	]);
 	await Promise.all([
 		writeFile(
@@ -125,7 +125,8 @@ export async function createAgentRpcFixture(options: CreateAgentRpcFixtureOption
 	]);
 	return {
 		...fixture,
-		dispose: () => rm(root, { force: true, recursive: true }),
+		// RpcClient 关闭直接子进程后，独立 Worker 仍可能短暂持有 SQLite WAL。
+		dispose: () => rm(root, { force: true, recursive: true, maxRetries: 5 }),
 	};
 }
 
@@ -183,16 +184,14 @@ export function createAgentRpcProcessEnv(
 	}
 	return {
 		...env,
+		...options.overrides,
 		APPDATA: join(fixture.root, "app-data"),
 		CI: "1",
 		HOME: fixture.root,
 		LOCALAPPDATA: join(fixture.root, "local-app-data"),
 		NO_COLOR: "1",
 		USERPROFILE: fixture.root,
-		TENGEN_CODING_AGENT_DIR: fixture.agentDir,
-		TENGEN_HOME: join(fixture.root, "home"),
-		TENGEN_PACKAGE_DIR: join(repositoryRoot, "packages", "coding-agent"),
-		...options.overrides,
+		PI_SQUARE_HOME: fixture.home,
 	};
 }
 

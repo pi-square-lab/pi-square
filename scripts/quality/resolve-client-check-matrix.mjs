@@ -22,6 +22,6 @@ function resolveMatrix(kind, profile) {
 	throw new Error(`Unknown client check matrix ${JSON.stringify(kind)}; expected packaged or upgrade`);
 }
 
-const profile = resolveClientBuildProfile(process.env.TENGEN_CLIENT_BUILD_PROFILE);
+const profile = resolveClientBuildProfile(process.env.PI_SQUARE_CLIENT_BUILD_PROFILE);
 const matrix = resolveMatrix(process.argv[2], profile);
 appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify(matrix)}\n`);

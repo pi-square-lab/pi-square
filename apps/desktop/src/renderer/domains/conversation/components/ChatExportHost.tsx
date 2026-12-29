@@ -1,6 +1,6 @@
 import type { ChatConversationItem } from "@shared/store/atoms";
 import type { ConversationParticipantViewModel } from "@shared/conversation";
-import { ChatExportHostView } from "@tengen-agent/theme-ui/chat";
+import { ChatExportHostView } from "@pi-square-lab/theme-ui/chat";
 import { useChatExportHostModel } from "../hooks/useChatExportHostModel";
 import { ExportMessageList } from "./message-list/MessageItem";
 

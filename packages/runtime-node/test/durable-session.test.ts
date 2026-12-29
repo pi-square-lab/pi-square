@@ -1,11 +1,11 @@
-import { type Api, createAssistantMessageEventStream, type Model } from "@tengen/ai";
+import { type Api, createAssistantMessageEventStream, type Model } from "@pi-square/ai";
 import {
 	type ConversationDocument,
 	createEmptyConversationDocument,
 	RuntimeModel,
 	type RuntimeSessionContextController,
 	type SessionEvent,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDurableApprovalGate,

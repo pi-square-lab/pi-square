@@ -1,9 +1,9 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { useWindowControlsModel } from "@tengen-agent/theme-sdk/app-shell";
-import { DefaultWindowControls } from "@tengen-agent/theme-ui/app-shell/DefaultWindowControls";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { useWindowControlsModel } from "@pi-square-lab/theme-sdk/app-shell";
+import { DefaultWindowControls } from "@pi-square-lab/theme-ui/app-shell/DefaultWindowControls";
 import type { WindowControlsProps } from "./types";
 
-export { DefaultWindowControls } from "@tengen-agent/theme-ui/app-shell/DefaultWindowControls";
+export { DefaultWindowControls } from "@pi-square-lab/theme-ui/app-shell/DefaultWindowControls";
 
 export function WindowControls(props: WindowControlsProps): JSX.Element {
 	const model = useWindowControlsModel();

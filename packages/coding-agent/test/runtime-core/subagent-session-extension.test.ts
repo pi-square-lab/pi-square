@@ -1,4 +1,4 @@
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it, vi } from "vitest";
 import type { CodingAgentSubagentRuntime } from "../../src/composition/subagent/runtime.js";
 import {

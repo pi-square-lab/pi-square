@@ -19,7 +19,7 @@
 		"removeWithProjects": "移除工作空间以及项目",
 		"removeTitle": "移除「{{name}}」？",
 		"removeDescription": "仅移除工作空间时，其中的项目和对话会移回主工作空间。",
-		"removalImpact": "从 Tengen 移除 {{projects}} 个项目，删除 {{sessions}} 条独立会话及其专属工作目录。项目文件和项目内会话会保留，{{archived}} 个归档项目将移到主工作空间。",
+		"removalImpact": "从 pi-square 移除 {{projects}} 个项目，删除 {{sessions}} 条独立会话及其专属工作目录。项目文件和项目内会话会保留，{{archived}} 个归档项目将移到主工作空间。",
 		"confirmName": "请输入「{{name}}」确认",
 		"running": "请停止以下会话，或等待它们结束后再移除工作空间。",
 		"error": "操作未完成，可以重试。",
@@ -232,7 +232,7 @@
 			"newProject": "在工作目录下创建一个空的项目文件夹，适合从零开始。",
 			"openProject": "把电脑上已有的文件夹直接登记成项目，文件留在原处，不复制。",
 			"addFromRemoteHost": "浏览已登记的 SSH 远程主机，把上面的目录作为项目，文件仍在远程。",
-			"importProject": "导入别人或另一台电脑导出的 Tengen 项目压缩包，连同会话一起还原。",
+			"importProject": "导入别人或另一台电脑导出的 pi-square 项目压缩包，连同会话一起还原。",
 			"cloneFromGit": "输入仓库地址，把代码克隆到本机并作为项目打开。"
 		},
 		"back": "返回",
@@ -388,7 +388,7 @@
 	},
 	"exportDialog": {
 		"title": "导出项目",
-		"message": "确定要导出项目「{{name}}」吗？\n\n将打包当前项目目录下的所有文件，包括 .tengen/sessions 历史、batch 任务工作目录与状态。文件锁（*.lock）会被排除。",
+		"message": "确定要导出项目「{{name}}」吗？\n\n将打包当前项目目录下的所有文件，包括 .pi-square/sessions 历史、batch 任务工作目录与状态。文件锁（*.lock）会被排除。",
 		"confirm": "导出",
 		"failedTitle": "导出失败",
 		"failedConfirm": "好的"
@@ -449,7 +449,7 @@
 			},
 			"skills": {
 				"title": "能力入口",
-				"description": "点这里打开能力页，安装技能与连接器，让 Tengen 具备更多专业能力。"
+				"description": "点这里打开能力页，安装技能与连接器，让 pi-square 具备更多专业能力。"
 			}
 		}
 	},

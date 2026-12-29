@@ -8,7 +8,7 @@ import {
 	type PluginMediaJob,
 	type PluginMediaProviderDescriptor,
 	type PluginMediaInput,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type {
 	ContentGenerationMode,
 	ContentGenerationRequest,
@@ -306,7 +306,7 @@ function createModelEntries(provider: PluginMediaProviderDescriptor): HostMediaM
 					modelId: outputKinds.length === 1 ? provider.id : `${provider.id}:${outputKind}`,
 					displayName:
 						provider.displayName ??
-						(provider.id === "desktop-app:tengen" && outputKind === "image" ? "Tengen Image" : provider.id),
+						(provider.id === "desktop-app:pi-square" && outputKind === "image" ? "pi-square Image" : provider.id),
 					outputKind,
 					modes,
 					aspectRatios: unique(capabilities.flatMap((capability) => capability.aspectRatios ?? [])),

@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CodingAgentRuntimeComposition } from "../../src/composition/index.js";
 import type { AgentPluginRuntimeConfig } from "../../src/model-context/plugin-runtime.js";

@@ -4,7 +4,13 @@ import { hkdf } from "@noble/hashes/hkdf";
 import { sha256 } from "@noble/hashes/sha2";
 import { randomBytes as nobleRandomBytes } from "@noble/hashes/utils";
 import { decodeSessionFrame, RemoteProtocolError } from "./protocol.js";
-import type { RemoteIdentityKeyPair, RemoteRole, RemoteSealed, RemoteSessionFrame } from "./types.js";
+import {
+	REMOTE_PROTOCOL_VERSION,
+	type RemoteIdentityKeyPair,
+	type RemoteRole,
+	type RemoteSealed,
+	type RemoteSessionFrame,
+} from "./types.js";
 
 /**
  * End-to-end encryption for the remote protocol.
@@ -19,7 +25,8 @@ import type { RemoteIdentityKeyPair, RemoteRole, RemoteSealed, RemoteSessionFram
 
 const NONCE_LENGTH = 24;
 const KEY_LENGTH = 32;
-const HKDF_INFO_PREFIX = "tengen-remote-v2";
+// 控制帧与配对校验码必须使用同一产品和版本域，更新时不得单独回退其中一项。
+export const REMOTE_SESSION_DOMAIN = `pi-square-remote-v${REMOTE_PROTOCOL_VERSION}`;
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -67,7 +74,7 @@ export function deriveSessionKeys(input: DeriveSessionKeysInput): RemoteSessionK
 			? [input.identity.publicKey, input.peerIdentityKey, input.ephemeral.publicKey, input.peerEphemeralKey]
 			: [input.peerIdentityKey, input.identity.publicKey, input.peerEphemeralKey, input.ephemeral.publicKey]),
 	);
-	const material = hkdf(sha256, ikm, salt, textEncoder.encode(`${HKDF_INFO_PREFIX}/session`), KEY_LENGTH * 2);
+	const material = hkdf(sha256, ikm, salt, textEncoder.encode(`${REMOTE_SESSION_DOMAIN}/session`), KEY_LENGTH * 2);
 	const mobileToDesktop = material.slice(0, KEY_LENGTH);
 	const desktopToMobile = material.slice(KEY_LENGTH);
 	return mobileFirst
@@ -115,7 +122,7 @@ export function openFrame(key: Uint8Array, sealed: RemoteSealed, associatedData:
 export function verificationCode(identityKeyA: Uint8Array, identityKeyB: Uint8Array): string {
 	const [first, second] =
 		compareBytes(identityKeyA, identityKeyB) <= 0 ? [identityKeyA, identityKeyB] : [identityKeyB, identityKeyA];
-	const digest = hkdf(sha256, concat(first, second), undefined, textEncoder.encode(`${HKDF_INFO_PREFIX}/sas`), 4);
+	const digest = hkdf(sha256, concat(first, second), undefined, textEncoder.encode(`${REMOTE_SESSION_DOMAIN}/sas`), 4);
 	const value = ((digest[0]! << 24) | (digest[1]! << 16) | (digest[2]! << 8) | digest[3]!) >>> 0;
 	return String(value % 1_000_000).padStart(6, "0");
 }

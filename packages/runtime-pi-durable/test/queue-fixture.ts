@@ -5,13 +5,13 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	Type,
-} from "@tengen/ai";
-import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
+} from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import {
 	PassthroughContextStrategy,
 	type RuntimeSnapshot,
 	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import {
 	createDurableSessionBackend,
 	type DurableControl,

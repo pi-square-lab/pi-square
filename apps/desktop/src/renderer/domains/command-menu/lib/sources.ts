@@ -1,3 +1,8 @@
+import {
+	getSkillDisplayDescription,
+	getSkillDisplayName,
+	isSkillVisibleOnSurface,
+} from "@pi-square-lab/capability-sdk";
 import type { InstalledPlugin, SkillInfo } from "@preload/api";
 import {
 	resolveSessionStatus,
@@ -7,7 +12,6 @@ import {
 import { pathBasename } from "@shared/lib/utils";
 import type { Project, RegisteredWorkspaceView } from "@shared/store/atoms";
 import { sessionDisplayLabel } from "@shared/store/atoms";
-import { getSkillDisplayDescription, getSkillDisplayName, isSkillVisibleOnSurface } from "@tengen-agent/capability-sdk";
 import { resolveDesktopSessionOpenTarget } from "@/shared/session-access";
 import type { DesktopSessionSearchResult } from "@/shared/session-search";
 import {

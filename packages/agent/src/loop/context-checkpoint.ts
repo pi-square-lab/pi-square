@@ -1,4 +1,4 @@
-import type { AssistantMessage, EventStream } from "@tengen/ai";
+import type { AssistantMessage, EventStream } from "@pi-square/ai";
 import type { AgentContextCheckpointReason, AgentContextCheckpointResult, AgentEvent, AgentMessage } from "../types.js";
 
 export class AgentContextCheckpointFailure extends Error {

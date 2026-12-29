@@ -1,5 +1,5 @@
-import type { TeamSessionDocument } from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import { projectTeamConversationDisplay } from "./team-conversation-display.js";
 

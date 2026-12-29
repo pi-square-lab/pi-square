@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { getProviderIcon, isMonochromeProviderIcon } from "./icons";
 
 export { PROVIDER_ICONS, getProviderIcon } from "./icons";

@@ -1,4 +1,4 @@
-import { KnowledgeHistoryPanelView } from "@tengen-agent/theme-ui/activity/KnowledgeHistoryPanelView";
+import { KnowledgeHistoryPanelView } from "@pi-square-lab/theme-ui/activity/KnowledgeHistoryPanelView";
 import { useKnowledgeHistoryPanelModel } from "../hooks/useKnowledgeHistoryPanelModel";
 
 /**

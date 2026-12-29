@@ -1,4 +1,4 @@
-import { defineRuntimeObservation, type RuntimeAssemblyOperation } from "@tengen/runtime-core";
+import { defineRuntimeObservation, type RuntimeAssemblyOperation } from "@pi-square/runtime-core";
 
 export type CodingAgentSessionInitializationStage =
 	| "ownership"

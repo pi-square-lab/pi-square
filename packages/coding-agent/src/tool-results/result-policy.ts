@@ -1,10 +1,10 @@
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import type {
 	CodingToolResultContext,
 	CodingToolResultPolicy,
 	RuntimeToolResultArtifact,
 	RuntimeToolResultArtifactStore,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 
 export const DEFAULT_CODING_AGENT_MAX_INLINE_TOOL_RESULT_BYTES = 50 * 1024;
 const utf8Encoder = new TextEncoder();

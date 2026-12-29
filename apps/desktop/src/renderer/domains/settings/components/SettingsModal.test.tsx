@@ -11,7 +11,7 @@ import {
 	updaterRestartDialogOpenAtom,
 } from "@shared/store/atoms";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { ShortcutRecorderView } from "@tengen-agent/theme-ui/settings/ShortcutRecorderView";
+import { ShortcutRecorderView } from "@pi-square-lab/theme-ui/settings/ShortcutRecorderView";
 import { getDefaultStore } from "jotai";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";

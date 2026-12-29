@@ -1,4 +1,4 @@
-# @tengen/ai
+# @pi-square/ai
 
 Unified LLM API with automatic model discovery, provider configuration, token and cost tracking, and simple context persistence and hand-off to other models mid-session.
 
@@ -94,15 +94,15 @@ Unified LLM API with automatic model discovery, provider configuration, token an
 Requires Node.js 24 or newer.
 
 ```bash
-npm install @tengen/ai
+npm install @pi-square/ai
 ```
 
-TypeBox exports are re-exported from `@tengen/ai`: `Type`, `Static`, and `TSchema`.
+TypeBox exports are re-exported from `@pi-square/ai`: `Type`, `Static`, and `TSchema`.
 
 ## Quick Start
 
 ```typescript
-import { Type, getModel, stream, complete, Context, Tool, StringEnum } from '@tengen/ai';
+import { Type, getModel, stream, complete, Context, Tool, StringEnum } from '@pi-square/ai';
 
 // Fully typed with auto-complete support for both providers and models
 const model = getModel('openai', 'gpt-4o-mini');
@@ -238,7 +238,7 @@ Provider adapters normalize prompt-cache accounting into three disjoint token bu
 Use the shared projections instead of reimplementing denominators or treating unavailable calls as misses:
 
 ```typescript
-import { aggregatePromptCacheUsage, calculatePromptCacheMetrics } from '@tengen/ai';
+import { aggregatePromptCacheUsage, calculatePromptCacheMetrics } from '@pi-square/ai';
 
 const metrics = calculatePromptCacheMetrics(response.usage);
 console.log(metrics.tokenHitRate); // null when cache reads are unavailable
@@ -261,7 +261,7 @@ Tools enable LLMs to interact with external systems. This library uses TypeBox s
 ### Defining Tools
 
 ```typescript
-import { Type, Tool, StringEnum } from '@tengen/ai';
+import { Type, Tool, StringEnum } from '@pi-square/ai';
 
 // Define tool parameters with TypeBox
 const weatherTool: Tool = {
@@ -389,7 +389,7 @@ Validation failures are instances of `ToolArgumentsValidationError`. Its `issues
 When implementing your own tool execution loop with `stream()` or `complete()`, use `validateToolCall` to validate arguments before passing them to your tools:
 
 ```typescript
-import { stream, validateToolCall, Tool } from '@tengen/ai';
+import { stream, validateToolCall, Tool } from '@pi-square/ai';
 
 const tools: Tool[] = [weatherTool, calculatorTool];
 const s = stream(model, { messages, tools });
@@ -443,7 +443,7 @@ Models with vision capabilities can process images. You can check if a model sup
 
 ```typescript
 import { readFileSync } from 'fs';
-import { getModel, complete } from '@tengen/ai';
+import { getModel, complete } from '@pi-square/ai';
 
 const model = getModel('openai', 'gpt-4o-mini');
 
@@ -480,7 +480,7 @@ Many models support thinking/reasoning capabilities where they can show their in
 ### Unified Interface (streamSimple/completeSimple)
 
 ```typescript
-import { getModel, streamSimple, completeSimple } from '@tengen/ai';
+import { getModel, streamSimple, completeSimple } from '@pi-square/ai';
 
 // Many models across providers support thinking/reasoning
 const model = getModel('anthropic', 'claude-sonnet-4-20250514');
@@ -518,7 +518,7 @@ for (const block of response.content) {
 For fine-grained control, use the provider-specific options:
 
 ```typescript
-import { getModel, complete } from '@tengen/ai';
+import { getModel, complete } from '@pi-square/ai';
 
 // OpenAI Reasoning (o1, o3, gpt-5)
 const openaiModel = getModel('openai', 'gpt-5-mini');
@@ -615,7 +615,7 @@ if (message.stopReason === 'error' || message.stopReason === 'aborted') {
 The abort signal allows you to cancel in-progress requests. Aborted requests have `stopReason === 'aborted'`:
 
 ```typescript
-import { getModel, stream } from '@tengen/ai';
+import { getModel, stream } from '@pi-square/ai';
 
 const model = getModel('openai', 'gpt-4o-mini');
 const controller = new AbortController();
@@ -712,7 +712,7 @@ A **provider** offers models through a specific API. For example:
 ### Querying Providers and Models
 
 ```typescript
-import { getProviders, getModels, getModel } from '@tengen/ai';
+import { getProviders, getModels, getModel } from '@pi-square/ai';
 
 // Get all available providers
 const providers = getProviders();
@@ -738,7 +738,7 @@ console.log(`Using ${model.name} via ${model.api} API`);
 You can create custom models for local inference servers or custom endpoints:
 
 ```typescript
-import { Model, stream } from '@tengen/ai';
+import { Model, stream } from '@pi-square/ai';
 
 // Example: Ollama using OpenAI-compatible API
 const ollamaModel: Model<'openai-completions'> = {
@@ -834,7 +834,7 @@ If `compat` is not set, the library falls back to URL-based detection. If `compa
 Models are typed by their API, which keeps the model metadata accurate. Provider-specific option types are enforced when you call the provider functions directly. The generic `stream` and `complete` functions accept `StreamOptions` with additional provider fields.
 
 ```typescript
-import { streamAnthropic, type AnthropicOptions } from '@tengen/ai';
+import { streamAnthropic, type AnthropicOptions } from '@pi-square/ai';
 
 // TypeScript knows this is an Anthropic model
 const claude = getModel('anthropic', 'claude-sonnet-4-20250514');
@@ -863,7 +863,7 @@ When messages from one provider are sent to a different provider, the library au
 ### Example: Multi-Provider Conversation
 
 ```typescript
-import { getModel, complete, Context } from '@tengen/ai';
+import { getModel, complete, Context } from '@pi-square/ai';
 
 // Start with Claude
 const claude = getModel('anthropic', 'claude-sonnet-4-20250514');
@@ -908,7 +908,7 @@ This enables flexible workflows where you can:
 The `Context` object can be easily serialized and deserialized using standard JSON methods, making it simple to persist conversations, implement chat history, or transfer contexts between services:
 
 ```typescript
-import { Context, getModel, complete } from '@tengen/ai';
+import { Context, getModel, complete } from '@pi-square/ai';
 
 // Create and use a context
 const context: Context = {
@@ -945,7 +945,7 @@ const continuation = await complete(newModel, restored);
 The library supports browser environments. You must pass the API key explicitly since environment variables are not available in browsers:
 
 ```typescript
-import { getModel, complete } from '@tengen/ai';
+import { getModel, complete } from '@pi-square/ai';
 
 // API key must be passed explicitly in browser
 const model = getModel('anthropic', 'claude-3-5-haiku-20241022');
@@ -1019,7 +1019,7 @@ This only affects direct API calls to `api.anthropic.com` and `api.openai.com`. 
 ### Checking Environment Variables
 
 ```typescript
-import { getEnvApiKey } from '@tengen/ai';
+import { getEnvApiKey } from '@pi-square/ai';
 
 // Check if an API key is set in environment variables
 const key = getEnvApiKey('openai');  // checks OPENAI_API_KEY
@@ -1058,7 +1058,7 @@ export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account.json"
 ```
 
 ```typescript
-import { getModel, complete } from '@tengen/ai';
+import { getModel, complete } from '@pi-square/ai';
 
 (async () => {
   const model = getModel('google-vertex', 'gemini-2.5-flash');
@@ -1079,9 +1079,9 @@ Official docs: [Application Default Credentials](https://cloud.google.com/docs/a
 The quickest way to authenticate:
 
 ```bash
-npx @tengen/ai login              # interactive provider selection
-npx @tengen/ai login anthropic    # login to specific provider
-npx @tengen/ai list               # list available providers
+npx @pi-square/ai login              # interactive provider selection
+npx @pi-square/ai login anthropic    # login to specific provider
+npx @pi-square/ai list               # list available providers
 ```
 
 Credentials are saved to `auth.json` in the current directory.
@@ -1105,13 +1105,13 @@ import {
   // Types
   type OAuthProvider,  // 'anthropic' | 'github-copilot' | 'google-gemini-cli' | 'google-antigravity'
   type OAuthCredentials,
-} from '@tengen/ai';
+} from '@pi-square/ai';
 ```
 
 ### Login Flow Example
 
 ```typescript
-import { loginGitHubCopilot } from '@tengen/ai';
+import { loginGitHubCopilot } from '@pi-square/ai';
 import { writeFileSync } from 'fs';
 
 const credentials = await loginGitHubCopilot({
@@ -1135,7 +1135,7 @@ writeFileSync('auth.json', JSON.stringify(auth, null, 2));
 Use `getOAuthApiKey()` to get an API key, automatically refreshing if expired:
 
 ```typescript
-import { getModel, complete, getOAuthApiKey } from '@tengen/ai';
+import { getModel, complete, getOAuthApiKey } from '@pi-square/ai';
 import { readFileSync, writeFileSync } from 'fs';
 
 // Load your stored credentials
@@ -1158,7 +1158,7 @@ const response = await complete(model, {
 
 ### Provider Notes
 
-**宿主传输**：导入 `@tengen/ai` 不再写入全局 dispatcher。独立嵌入方如依赖环境代理，需在 Node 宿主创建 `createModelNetwork`（`@tengen/runtime-node/host`），通过 `runWithProviderTransport(network, callback)` 包住请求和流消费，在宿主关闭时 `await network.dispose()`。若输入流早于宿主创建，请将事件回调绑定到注册时的异步上下文。未装配时沿用 SDK 原生传输。旧 `setProviderFetchResolver` 仅作为兼容入口。
+**宿主传输**：导入 `@pi-square/ai` 不再写入全局 dispatcher。独立嵌入方如依赖环境代理，需在 Node 宿主创建 `createModelNetwork`（`@pi-square/runtime-node/host`），通过 `runWithProviderTransport(network, callback)` 包住请求和流消费，在宿主关闭时 `await network.dispose()`。若输入流早于宿主创建，请将事件回调绑定到注册时的异步上下文。未装配时沿用 SDK 原生传输。旧 `setProviderFetchResolver` 仅作为兼容入口。
 
 调用方显式 `fetch` 优先，但没有等价路由的自定义传输不得绕开强制代理或改用 WebSocket。Gemini 与 Vertex 使用 SDK 的 `HttpOptions.fetch`；Bedrock 不接受任意 fetch，由受管 SDK 路由按实际请求目标分流。云厂商自身的凭据发现不属于模型出网合同。参见[模型网络 ADR](../../docs/adr/model-network-runtime.md)。
 
@@ -1166,7 +1166,7 @@ const response = await complete(model, {
 
 **Anthropic Messages**: In Desktop model settings, **Fine-grained tool streaming** is on by default for Anthropic Messages endpoints. The endpoint resolver sets `fineGrainedToolStreaming` on matching models. When true, the adapter sends `eager_input_streaming: true` on tool definitions. Turn it off if an endpoint rejects that field. Ordinary SSE and thinking settings are independent. Partial arguments are for preview, not execution.
 
-**Endpoint version path**: `resolveEndpointBaseUrl(api, baseUrl, autoVersionPath)` (exported from `@tengen/ai/protocol`) computes the base URL a model actually uses. For OpenAI-style APIs (`openai-completions`, `openai-responses` and their vendor variants) it appends `/v1`, and for `google-generative-ai` it appends `/v1beta`, only when no path segment is already a version such as `v1`, `v4` or `v1beta`. `autoVersionPath` defaults to `true`. Pass `false` to use the URL exactly as written, for services that serve `/chat/completions`, `/responses` or `/models/...` at the root. Anthropic Messages and other APIs are returned unchanged. The Coding Agent applies this to `models.json` endpoints based on each model's effective API.
+**Endpoint version path**: `resolveEndpointBaseUrl(api, baseUrl, autoVersionPath)` (exported from `@pi-square/ai/protocol`) computes the base URL a model actually uses. For OpenAI-style APIs (`openai-completions`, `openai-responses` and their vendor variants) it appends `/v1`, and for `google-generative-ai` it appends `/v1beta`, only when no path segment is already a version such as `v1`, `v4` or `v1beta`. `autoVersionPath` defaults to `true`. Pass `false` to use the URL exactly as written, for services that serve `/chat/completions`, `/responses` or `/models/...` at the root. Anthropic Messages and other APIs are returned unchanged. The Coding Agent applies this to `models.json` endpoints based on each model's effective API.
 
 **OpenAI Responses**: Use the OpenAI SDK for SSE (default) and WebSocket. Set `transportPreference` on a Responses endpoint to `prefer-websocket` (fallback only before sending) or `sse`, or omit it to inherit the protocol default. The low-level `transport` option overrides this preference. Idle connections expire after five minutes. The standalone `openai-codex-responses` endpoint is retired; configure a standard Responses endpoint with its own API key. Never reuse a ChatGPT OAuth token as an API key.
 

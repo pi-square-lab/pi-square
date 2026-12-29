@@ -1,8 +1,8 @@
 import type { JSX } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { WindowControlsComponentProps } from "@tengen-agent/theme-sdk/app-shell";
-import { ButtonGroup, useInButtonGroup } from "@tengen-agent/ui/button-group";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { WindowControlsComponentProps } from "@pi-square-lab/theme-sdk/app-shell";
+import { ButtonGroup, useInButtonGroup } from "@pi-square-lab/ui/button-group";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { WindowControlButton } from "./WindowControlButton";
 

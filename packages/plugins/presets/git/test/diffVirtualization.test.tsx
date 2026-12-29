@@ -5,7 +5,7 @@ import { DiffPane } from "../src/components/DiffPane";
 import { setGitCommand } from "../src/git/runtime";
 import type { ChangeEntry } from "../src/git/types";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key, locale: "en" }),
 }));
 

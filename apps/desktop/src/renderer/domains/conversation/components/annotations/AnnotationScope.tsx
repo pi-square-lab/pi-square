@@ -14,8 +14,8 @@ import {
 	AnnotationHistoryView,
 	AnnotationQuoteView,
 	AnnotationTurnView,
-} from "@tengen-agent/theme-ui/chat";
-import { ScrollFade, StageDialogContent } from "@tengen-agent/theme-ui/shared";
+} from "@pi-square-lab/theme-ui/chat";
+import { ScrollFade, StageDialogContent } from "@pi-square-lab/theme-ui/shared";
 import { useAnnotationModel } from "./useAnnotationModel";
 import type { MessageAnnotation } from "../../../../../shared/message-annotations";
 

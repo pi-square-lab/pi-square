@@ -3,14 +3,14 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
 import AdmZip from "adm-zip";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { getPluginsBaseDir, listPlugins } from "../../plugins/plugin-catalog";
+import { listPlugins } from "../../plugins/plugin-catalog";
 import { parseMarketplaceManifest } from "./marketplace-schema";
 import { OpenMarketplaceService } from "./open-marketplace-service";
 
 const testPaths = vi.hoisted(() => {
-	const root = `${process.env.TEMP ?? process.cwd()}/tengen-marketplace-candidate-${process.pid}-${Math.random().toString(36).slice(2)}`;
-	const previousHome = process.env.TENGEN_HOME;
-	if (process.env.TENGEN_MARKETPLACE_CANDIDATE_ROOT) process.env.TENGEN_HOME = `${root}/home`;
+	const root = `${process.env.TEMP ?? process.cwd()}/pi-square-marketplace-candidate-${process.pid}-${Math.random().toString(36).slice(2)}`;
+	const previousHome = process.env.PI_SQUARE_HOME;
+	if (process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT) process.env.PI_SQUARE_HOME = `${root}/home`;
 	return { root, home: `${root}/home`, resources: `${root}/resources`, previousHome };
 });
 
@@ -30,7 +30,7 @@ vi.mock("../../logger", () => ({
 	getAppLogger: () => ({ debug: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() }),
 }));
 
-const candidateRoot = process.env.TENGEN_MARKETPLACE_CANDIDATE_ROOT;
+const candidateRoot = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ROOT;
 const isolatedRoot = testPaths.root;
 const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
 
@@ -45,8 +45,8 @@ afterAll(async () => {
 	vi.unstubAllGlobals();
 	if (originalResourcesPath) Object.defineProperty(process, "resourcesPath", originalResourcesPath);
 	else Reflect.deleteProperty(process, "resourcesPath");
-	if (testPaths.previousHome === undefined) delete process.env.TENGEN_HOME;
-	else process.env.TENGEN_HOME = testPaths.previousHome;
+	if (testPaths.previousHome === undefined) delete process.env.PI_SQUARE_HOME;
+	else process.env.PI_SQUARE_HOME = testPaths.previousHome;
 	const temporaryBase = resolve(process.env.TEMP ?? process.cwd());
 	const relativeRoot = relative(temporaryBase, resolve(isolatedRoot));
 	if (!relativeRoot || relativeRoot === ".." || relativeRoot.startsWith(`..${sep}`)) {
@@ -57,7 +57,7 @@ afterAll(async () => {
 
 const manifest = candidateRoot
 	? parseMarketplaceManifest(
-			JSON.parse(readFileSync(join(candidateRoot, ".tengen", "marketplace.json"), "utf8")) as unknown,
+			JSON.parse(readFileSync(join(candidateRoot, ".pi-square", "marketplace.json"), "utf8")) as unknown,
 		)
 	: undefined;
 function distributionFiles(directory: string, prefix = ""): string[] {
@@ -69,11 +69,11 @@ function distributionFiles(directory: string, prefix = ""): string[] {
 	});
 }
 const entries = candidateRoot ? distributionFiles(candidateRoot) : [];
-const artifactsRoot = process.env.TENGEN_MARKETPLACE_CANDIDATE_ARTIFACTS;
+const artifactsRoot = process.env.PI_SQUARE_MARKETPLACE_CANDIDATE_ARTIFACTS;
 const sourceArchive = new AdmZip();
 for (const path of entries) {
 	sourceArchive.addFile(
-		`tengen-marketplace-candidate/${path.replaceAll("\\", "/")}`,
+		`pi-square-marketplace-candidate/${path.replaceAll("\\", "/")}`,
 		readFileSync(join(candidateRoot!, path)),
 	);
 }
@@ -85,7 +85,7 @@ const response = (bytes: Buffer): Response =>
 	});
 
 it.skipIf(!candidateRoot)(
-	"syncs the actual candidate and installs every plugin release through Desktop",
+	"rejects all external candidate plugins without changing the bundled catalog",
 	async () => {
 		if (!candidateRoot || !manifest) throw new Error("Marketplace candidate is missing");
 		vi.stubGlobal("fetch", async (url: URL) => {
@@ -114,15 +114,10 @@ it.skipIf(!candidateRoot)(
 		expect(snapshot.abilities.map((ability) => ability.slug).sort()).toEqual([...expectedSlugs].sort());
 		const plugins = snapshot.abilities.filter((ability) => ability.type === "plugin");
 		expect(plugins.length).toBeGreaterThan(0);
-		for (const plugin of plugins) await service.install("plugin", plugin.slug);
-		const installed = listPlugins().filter((plugin) => plugins.some((ability) => ability.slug === plugin.id));
-		expect(installed.map((plugin) => plugin.id).sort()).toEqual(plugins.map((plugin) => plugin.slug).sort());
-		for (const plugin of installed) {
-			expect(plugin.activeVersion).toBe(plugins.find((ability) => ability.slug === plugin.id)?.version);
-			expect(plugin.enabled).toBe(false);
-			expect(plugin.grantedPermissions).toEqual([]);
-			expect(plugin.rootPath.startsWith(getPluginsBaseDir())).toBe(true);
-		}
+		const before = listPlugins();
+		for (const plugin of plugins)
+			await expect(service.install("plugin", plugin.slug)).rejects.toThrow(/Only bundled/);
+		expect(listPlugins()).toEqual(before);
 	},
 	30_000,
 );

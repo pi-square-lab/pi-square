@@ -13,7 +13,7 @@ const desktopSecret = randomBytes(32).toString("base64url");
 const mobileSecret = randomBytes(32).toString("base64url");
 
 console.info(`Desktop URL:   ${websocketBase}/v2/relay/${pairingId}/desktop`);
-console.info(`Desktop protocols: tengen.remote.v2, tengen.pairing.${desktopSecret}, tengen.peer.${sha256Hex(mobileSecret)}`);
+console.info(`Desktop protocols: piSquare.remote.v2, piSquare.pairing.${desktopSecret}, piSquare.peer.${sha256Hex(mobileSecret)}`);
 console.info(`Mobile URL:    ${websocketBase}/v2/relay/${pairingId}/mobile`);
-console.info(`Mobile protocols:  tengen.remote.v2, tengen.pairing.${mobileSecret}`);
+console.info(`Mobile protocols:  piSquare.remote.v2, piSquare.pairing.${mobileSecret}`);
 console.info("The desktop must connect first; the relay stores only SHA-256 hashes of both secrets.");

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react";
-import { Markdown } from "@tengen-agent/theme-ui/plugin-ui";
+import { Markdown } from "@pi-square-lab/theme-ui/plugin-ui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PluginMarkdownProvider } from "./PluginMarkdownProvider";
 

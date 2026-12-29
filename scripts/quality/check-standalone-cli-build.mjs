@@ -70,7 +70,7 @@ export async function checkStandaloneCliBuild(rootPath = repositoryRoot) {
 	if (
 		!manifest.scripts["build:npm"]?.includes("scripts/compile-standalone.mjs --package") ||
 		!manifest.scripts["pack:npm"]?.includes("run build:npm") ||
-		!distributor.includes("@tengen/cli-host run pack:npm")
+		!distributor.includes("@pi-square/cli-host run pack:npm")
 	) {
 		violations.push(`npm CLI 产物必须通过 ${canonicalCompilerPath} 构建`);
 	}

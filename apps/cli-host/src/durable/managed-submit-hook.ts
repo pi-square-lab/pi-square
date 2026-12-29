@@ -1,4 +1,4 @@
-import { claudeCodeHookProfile, type HookRequest, NodeHookCommandExecutor } from "@tengen/ecosystem-adapter";
+import { claudeCodeHookProfile, type HookRequest, NodeHookCommandExecutor } from "@pi-square/ecosystem-adapter";
 import {
 	createOperationHost,
 	type DurableHandlers,
@@ -6,7 +6,7 @@ import {
 	type DurablePeer,
 	type DurableProcessScope,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { z } from "zod";
 import { boundFileDigest, submitArgs, submitGrant, type textScope } from "./text-binding.js";
 

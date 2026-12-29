@@ -1,10 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 
-const CONFIG_PATH = join(getTengenHomePath(), "desktop-config.json");
-const DEFAULT_WORKSPACE_PATH = join(getTengenHomePath(), "workspace");
+const CONFIG_PATH = join(getPiSquareHomePath(), "desktop-config.json");
+const DEFAULT_WORKSPACE_PATH = join(getPiSquareHomePath(), "workspace");
 
 function expandTilde(p: string): string {
 	if (p.startsWith("~/") || p === "~") {

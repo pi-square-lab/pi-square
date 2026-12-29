@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
-import { createConversationSeedDraft } from "@tengen/runtime-node/conversation";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import { createConversationSeedDraft } from "@pi-square/runtime-node/conversation";
 import {
 	type CodingAgentHtmlExportRuntime,
 	createToolHtmlRenderer,

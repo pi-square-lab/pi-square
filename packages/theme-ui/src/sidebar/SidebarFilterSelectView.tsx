@@ -1,6 +1,6 @@
 import { Fragment, useState, type JSX } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
-import { cn } from "@tengen-agent/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
+import { cn } from "@pi-square-lab/ui/utils";
 import { SIDEBAR_SECTION_TRIGGER_CLASS, SidebarSectionTriggerLabel } from "./SidebarSectionTriggerLabel";
 
 export interface SidebarFilterSelectOption {

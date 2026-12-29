@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 import { SettingSection, settingRowDividerClass, type SettingSectionMeta } from "./SettingChrome";
 
 export interface SpacesFeatureView {
@@ -106,11 +106,11 @@ export function SpacesSettingsView({
 						key={space.id}
 						className={cn("flex items-center gap-2 px-4 py-3", settingRowDividerClass)}
 						draggable
-						onDragStart={(event) => event.dataTransfer.setData("application/x-tengen-space", space.id)}
+						onDragStart={(event) => event.dataTransfer.setData("application/x-pi-square-space", space.id)}
 						onDragOver={(event) => event.preventDefault()}
 						onDrop={(event) => {
 							event.preventDefault();
-							onReorder(event.dataTransfer.getData("application/x-tengen-space"), space.id);
+							onReorder(event.dataTransfer.getData("application/x-pi-square-space"), space.id);
 						}}
 					>
 						<span

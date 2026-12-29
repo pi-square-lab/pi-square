@@ -1,4 +1,4 @@
-import type { ConversationAuthorReference } from "@tengen/runtime-core/conversation";
+import type { ConversationAuthorReference } from "@pi-square/runtime-core/conversation";
 import type { TeamSharedContextRecord } from "./contracts.js";
 import type { TeamContextProjectionPolicy } from "./extensions.js";
 

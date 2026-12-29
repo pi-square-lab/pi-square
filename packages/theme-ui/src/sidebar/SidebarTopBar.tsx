@@ -3,8 +3,8 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui/dropdown-menu";
-import { cn } from "@tengen-agent/ui/utils";
+} from "@pi-square-lab/ui/dropdown-menu";
+import { cn } from "@pi-square-lab/ui/utils";
 import type { JSX, ReactNode } from "react";
 import { isMac } from "../utils/platform";
 
@@ -84,7 +84,7 @@ export function SidebarTopBar({
 									className="no-drag -ml-1.5 inline-flex h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-[13px] font-semibold text-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-1 focus-visible:ring-ring data-[state=open]:bg-accent"
 								>
 									{brandIcon}
-									<span className="truncate">Tengen</span>
+									<span className="truncate">pi-square</span>
 									<span
 										aria-hidden
 										className="icon-[solar--alt-arrow-down-linear] h-3 w-3 shrink-0 text-muted-foreground"
@@ -105,7 +105,7 @@ export function SidebarTopBar({
 					) : (
 						<>
 							{brandIcon}
-							<span className="truncate text-[13px] font-semibold text-foreground">Tengen</span>
+							<span className="truncate text-[13px] font-semibold text-foreground">pi-square</span>
 						</>
 					)}
 					{brandTrailing}

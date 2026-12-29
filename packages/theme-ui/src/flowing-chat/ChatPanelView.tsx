@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import type { JSX, ReactNode, Ref, UIEventHandler } from "react";
 
 export interface ChatPanelViewLabels {

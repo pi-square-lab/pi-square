@@ -1,5 +1,5 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { BackgroundTasksStatusBarView } from "@tengen-agent/theme-ui/chat/BackgroundTasksStatusBarView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { BackgroundTasksStatusBarView } from "@pi-square-lab/theme-ui/chat/BackgroundTasksStatusBarView";
 import { useTranslation } from "react-i18next";
 import type { InputBarBackgroundTasksModel } from "./types";
 

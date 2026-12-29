@@ -8,7 +8,7 @@ import {
 
 describe("public SDK contract", () => {
 	it("exposes only stable Session and capability-oriented RPC factories", () => {
-		const factory: (options?: CreateCodingAgentSessionOptions) => Promise<CreateCodingAgentSessionResult> =
+		const factory: (options: CreateCodingAgentSessionOptions) => Promise<CreateCodingAgentSessionResult> =
 			createCodingAgentSession;
 
 		expect(factory).toBe(createCodingAgentSession);

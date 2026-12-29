@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { CompactionTask, hook, type TaskId } from "@earendil-works/pi-durable";
-import type { RuntimeContextSummaryRequest, RuntimeSessionContextController } from "@tengen/runtime-core";
-import type { ContextCompactionRecord, ManualContextCompactionInput } from "@tengen/runtime-core/kernel";
+import type { RuntimeContextSummaryRequest, RuntimeSessionContextController } from "@pi-square/runtime-core";
+import type { ContextCompactionRecord, ManualContextCompactionInput } from "@pi-square/runtime-core/kernel";
 import { controls, inspectInbox } from "./admission.js";
 import { unsupported } from "./ports.js";
 import { reconcileBarrier } from "./recovery.js";

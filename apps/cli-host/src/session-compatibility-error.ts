@@ -1,8 +1,8 @@
 import type {
 	CodingAgentHistoricalSessionIncompatibilityCode,
 	CodingAgentHistoricalSessionMigrationIncompatible,
-} from "@tengen/coding-agent/historical-sessions";
-import type { RpcSessionIncompatibilityFailure } from "@tengen/coding-agent/rpc";
+} from "@pi-square/coding-agent/historical-sessions";
+import type { RpcSessionIncompatibilityFailure } from "@pi-square/coding-agent/rpc";
 
 export class SessionCompatibilityError extends Error {
 	readonly errorCode: CodingAgentHistoricalSessionIncompatibilityCode;
@@ -12,7 +12,7 @@ export class SessionCompatibilityError extends Error {
 	readonly issueCount: number | undefined;
 
 	constructor(result: CodingAgentHistoricalSessionMigrationIncompatible) {
-		super("Historical session cannot be imported safely");
+		super("Session does not belong to the authorized Durable directory");
 		this.name = "SessionCompatibilityError";
 		this.errorCode = result.errorCode;
 		this.sessionPath = result.sourcePath;

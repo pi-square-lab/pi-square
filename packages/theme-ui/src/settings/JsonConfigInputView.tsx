@@ -27,7 +27,7 @@ const jsonConfigInputTheme = EditorView.theme({
 		height: "100%",
 		color: "var(--foreground)",
 		backgroundColor: "transparent",
-		fontSize: "calc(13px * var(--tengen-font-scale, 1))",
+		fontSize: "calc(13px * var(--pi-square-font-scale, 1))",
 	},
 	"&.cm-focused": {
 		outline: "none",

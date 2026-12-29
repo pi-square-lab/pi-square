@@ -158,7 +158,7 @@ export function useRemotePairingSettingsModel(): RemotePairingSettingsModel {
 	useEffect(() => {
 		let cancelled = false;
 		// The desktop pushes every change: a phone coming or going, an invite or approval appearing.
-		const unsubscribe = window.tengen.remotePairing.onStateChanged((next) => {
+		const unsubscribe = window.piSquare.remotePairing.onStateChanged((next) => {
 			if (cancelled) return;
 			setState(next);
 			setFailure((current) => (current === "load" ? undefined : current));
@@ -166,11 +166,11 @@ export function useRemotePairingSettingsModel(): RemotePairingSettingsModel {
 
 		const initialize = async (): Promise<void> => {
 			try {
-				const current = await window.tengen.remotePairing.getState();
+				const current = await window.piSquare.remotePairing.getState();
 				if (cancelled) return;
 				setState(current);
 				if (current.invite || !current.vaultAvailable) return;
-				const next = await window.tengen.remotePairing.createInvite();
+				const next = await window.piSquare.remotePairing.createInvite();
 				if (!cancelled) apply(next);
 			} catch {
 				if (!cancelled) setFailure("create");
@@ -232,7 +232,7 @@ export function useRemotePairingSettingsModel(): RemotePairingSettingsModel {
 	// phone or was refreshed is replaced at once. A failure stops it until the person retries.
 	const needsInvite = !initializing && !busy && !failure && !state.invite && state.vaultAvailable;
 	useEffect(() => {
-		if (needsInvite) void run(() => window.tengen.remotePairing.createInvite(), "create");
+		if (needsInvite) void run(() => window.piSquare.remotePairing.createInvite(), "create");
 	}, [needsInvite, run]);
 
 	const labels = useMemo<RemotePairingSettingsModel["labels"]>(
@@ -310,25 +310,26 @@ export function useRemotePairingSettingsModel(): RemotePairingSettingsModel {
 
 	const actions = useMemo<RemotePairingSettingsModel["actions"]>(
 		() => ({
-			approve: (id, allow) => void run(() => window.tengen.remotePairing.approve(id, allow)),
+			approve: (id, allow) => void run(() => window.piSquare.remotePairing.approve(id, allow)),
 			cancelInvite: () => {
 				renewedFromRef.current = inviteIdRef.current ?? "";
 				setRenewing(true);
-				void run(() => window.tengen.remotePairing.cancelInvite());
+				void run(() => window.piSquare.remotePairing.cancelInvite());
 			},
-			createInvite: () => void run(() => window.tengen.remotePairing.createInvite(), "create"),
-			revokeDevice: (id) => void run(() => window.tengen.remotePairing.revokeDevice(id)),
-			setCloudEnabled: (enabled) => void run(() => window.tengen.remotePairing.setCloudEnabled(enabled)),
-			setDesktopControl: (id, enabled) => void run(() => window.tengen.remotePairing.setDesktopControl(id, enabled)),
+			createInvite: () => void run(() => window.piSquare.remotePairing.createInvite(), "create"),
+			revokeDevice: (id) => void run(() => window.piSquare.remotePairing.revokeDevice(id)),
+			setCloudEnabled: (enabled) => void run(() => window.piSquare.remotePairing.setCloudEnabled(enabled)),
+			setDesktopControl: (id, enabled) =>
+				void run(() => window.piSquare.remotePairing.setDesktopControl(id, enabled)),
 			setRelay: async (url) => {
 				try {
-					apply(await window.tengen.remotePairing.setRelay(url));
+					apply(await window.piSquare.remotePairing.setRelay(url));
 					return true;
 				} catch {
 					return false;
 				}
 			},
-			testRelay: (url) => window.tengen.remotePairing.testRelay(url).catch(() => "unreachable" as const),
+			testRelay: (url) => window.piSquare.remotePairing.testRelay(url).catch(() => "unreachable" as const),
 		}),
 		[apply, run],
 	);

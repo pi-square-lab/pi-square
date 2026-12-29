@@ -11,11 +11,11 @@ export function resolvePluginDevCliPath(projectDir: string): string {
 	const resolvedProjectDir = resolve(projectDir);
 	const projectRequire = createRequire(join(resolvedProjectDir, "package.json"));
 	try {
-		return projectRequire.resolve("@tengen-agent/plugin-vite/cli");
+		return projectRequire.resolve("@pi-square-lab/plugin-vite/cli");
 	} catch (error) {
 		if (moduleErrorCode(error) === "ERR_PACKAGE_PATH_NOT_EXPORTED") {
 			throw new Error(
-				`The installed plugin-vite does not expose its development CLI; update @tengen-agent/plugin-vite in ${resolvedProjectDir}`,
+				`The installed plugin-vite does not expose its development CLI; update @pi-square-lab/plugin-vite in ${resolvedProjectDir}`,
 				{ cause: error },
 			);
 		}

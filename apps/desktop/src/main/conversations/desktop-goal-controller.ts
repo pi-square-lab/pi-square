@@ -5,8 +5,8 @@ import {
 	CODING_AGENT_GOAL_UPDATE,
 	type CodingAgentGoalSnapshot,
 	type CodingAgentGoalState,
-} from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHost } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 
 type GoalRuntimeHost = Pick<
 	RuntimeHost,

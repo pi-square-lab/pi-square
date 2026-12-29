@@ -1,3 +1,18 @@
+import {
+	isCodingAgentMcpReloadStarted,
+	readCodingAgentBackgroundTasksObservation,
+	readCodingAgentGoalObservation,
+	readCodingAgentMcpReloadFinished,
+	readCodingAgentPlanModeObservation,
+	readCodingAgentSubagentsObservation,
+	readCodingAgentTodoObservation,
+} from "@pi-square/coding-agent/session-extensions";
+import type { SessionEvent } from "@pi-square/runtime-core";
+import {
+	parseTurnFileChangesData,
+	TURN_FILE_CHANGES_EXTENSION_EVENT,
+	TURN_FILE_CHANGES_EXTENSION_ID,
+} from "@pi-square/runtime-core/turn-file-changes";
 import { i18n } from "@shared/i18n";
 import {
 	activeToolNamesAtom,
@@ -23,21 +38,6 @@ import {
 	messageQueueBySessionAtom,
 } from "@shared/store/message-queue-atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import {
-	isCodingAgentMcpReloadStarted,
-	readCodingAgentBackgroundTasksObservation,
-	readCodingAgentGoalObservation,
-	readCodingAgentMcpReloadFinished,
-	readCodingAgentPlanModeObservation,
-	readCodingAgentSubagentsObservation,
-	readCodingAgentTodoObservation,
-} from "@tengen/coding-agent/session-extensions";
-import type { SessionEvent } from "@tengen/runtime-core";
-import {
-	parseTurnFileChangesData,
-	TURN_FILE_CHANGES_EXTENSION_EVENT,
-	TURN_FILE_CHANGES_EXTENSION_ID,
-} from "@tengen/runtime-core/turn-file-changes";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { type MutableRefObject, useCallback } from "react";
 import { toChatErrorDetails, turnStatsCache } from "../services/chat-service";

@@ -1,4 +1,4 @@
-import type { PluginActivityTabContribution, PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginActivityTabContribution, PluginContext } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it, vi } from "vitest";
 
 const runtime = vi.hoisted(() => ({ publishPromptAttachment: vi.fn(), dispose: vi.fn() }));

@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import { assertPathReadableForPreview } from "./filesystem-service.js";
 import { openManagedResourcePreview, type PreviewTransport } from "./managed-resource-preview.js";
 import { openRemoteMediaSource } from "./remote-filesystem.js";

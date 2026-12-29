@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 import { getColoredFileIcon } from "./coloredFileIcons";
 
 export interface KnowledgePendingFileRowView {

@@ -1,4 +1,4 @@
-import type { SubagentSnapshot } from "@tengen/runtime-subagents";
+import type { SubagentSnapshot } from "@pi-square/runtime-subagents";
 import type {
 	CodingAgentSubagentSnapshot,
 	CodingAgentSubagentTodoProgress,

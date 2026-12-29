@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import {
 	Button,
 	Dialog,
@@ -7,7 +7,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ContentPreparedRun } from "../agent/service";
 import type { ContentCreationPluginRuntime } from "./runtime";
@@ -55,7 +55,7 @@ export function ContentRunApprovalDialog({ runtime }: { runtime: ContentCreation
 
 	return (
 		<Dialog open={Boolean(runId && run)} onOpenChange={(open) => !open && close()}>
-			<DialogContent data-tengen-plugin-root="content-creation" className="max-w-lg">
+			<DialogContent data-pi-square-plugin-root="content-creation" className="max-w-lg">
 				<DialogHeader>
 					<DialogTitle>{t("runApproval.title")}</DialogTitle>
 					<DialogDescription>{t("runApproval.description")}</DialogDescription>

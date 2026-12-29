@@ -11,7 +11,7 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 
 describe("执行模式选择器", () => {
 	beforeEach(() => {
-		(window as unknown as { tengen: unknown }).tengen = {
+		(window as unknown as { piSquare: unknown }).piSquare = {
 			config: { get: vi.fn(async () => ({ sandbox: { status: "available" } })) },
 		};
 	});

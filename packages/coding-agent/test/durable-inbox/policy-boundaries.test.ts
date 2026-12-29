@@ -115,7 +115,7 @@ it("显式继续可以处理独立上下文，但不能同时取走暂停中的�
 });
 
 const barrierBinding = defineDoc<{ task?: TaskId; revision: number }>({
-	kind: "tengen.test.barrier",
+	kind: "pi-square.test.barrier",
 	version: 1,
 	scope: "conversation",
 	history: "latest",

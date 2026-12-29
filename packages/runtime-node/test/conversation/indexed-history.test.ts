@@ -15,8 +15,8 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import type { ToolResultMessage } from "@tengen/ai";
-import type { MessageAppendedEvent } from "@tengen/runtime-core/kernel";
+import type { ToolResultMessage } from "@pi-square/ai";
+import type { MessageAppendedEvent } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	FileConversationRepository,
@@ -351,7 +351,7 @@ describe("indexed history", () => {
 				turnId: "turn-1",
 				timestamp: 4,
 				record: {
-					type: "tengen.tool_timing",
+					type: "pi-square.tool_timing",
 					content: "",
 					display: false,
 					modelVisible: false,

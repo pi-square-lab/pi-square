@@ -1,2 +1,2 @@
-export type { InputBarCapsuleLabels, InputBarCapsuleProps } from "@tengen-agent/theme-ui/chat";
-export { InputBarCapsule } from "@tengen-agent/theme-ui/chat";
+export type { InputBarCapsuleLabels, InputBarCapsuleProps } from "@pi-square-lab/theme-ui/chat";
+export { InputBarCapsule } from "@pi-square-lab/theme-ui/chat";

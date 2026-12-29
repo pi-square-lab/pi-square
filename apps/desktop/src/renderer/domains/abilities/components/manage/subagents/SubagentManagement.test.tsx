@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { i18n, initI18n } from "@shared/i18n";
-import type { SubagentDefinition, SubagentSettings } from "@tengen/coding-agent/session-extensions";
+import type { SubagentDefinition, SubagentSettings } from "@pi-square/coding-agent/session-extensions";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
@@ -75,7 +75,7 @@ function fixture() {
 			};
 		},
 	};
-	vi.stubGlobal("tengen", { subagents: api });
+	vi.stubGlobal("piSquare", { subagents: api });
 	const user = userEvent.setup();
 	const mount = () =>
 		render(

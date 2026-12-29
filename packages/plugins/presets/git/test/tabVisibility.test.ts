@@ -1,4 +1,4 @@
-import type { PluginCommandApi, PluginCommandRunResult, PluginFsApi } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandApi, PluginCommandRunResult, PluginFsApi } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invalidateGitTabProbe, onGitTabProbeChange, peekGitTabProbe, setFsApi, setGitCommand } from "../src/git/runtime";
 import { ensureGitTabProbe, isGitAvailable, isInsideGitWorkTree, probeGitTab } from "../src/git/tab-visibility";

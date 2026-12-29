@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 import { useRef, type JSX, type ReactNode } from "react";
 import { ProjectRowView, type ProjectRowViewProps } from "./ProjectRowView";
 import { ProjectSessionsView, type ProjectSessionsViewProps } from "./ProjectSessionsView";

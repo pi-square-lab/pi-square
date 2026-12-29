@@ -1,4 +1,4 @@
-import { MessageInput } from "@tengen-agent/theme-ui/chat/MessageInputView";
+import { MessageInput } from "@pi-square-lab/theme-ui/chat/MessageInputView";
 import { type ReactNode, useMemo } from "react";
 import { ModelSelectorFooterProvider, type ModelSelectorFooterValue } from "../model-selector-footer";
 import { InputBarMention } from "./InputBarMention";

@@ -3,7 +3,7 @@ import { type RunAgentRuntimeCliOptions, runAgentRuntimeCli } from "./agent-runt
 import { installRpcStdoutGuard } from "./rpc/rpc-stdout-guard.js";
 
 export type RunAgentCliOptions = Pick<RunAgentRuntimeCliOptions, "htmlExporter"> & {
-	/** 顶层只允许受信宿主显式绑定 Worker；混合目录的旧格式执行仍走专用装配入口。 */
+	/** 嵌入端可复用预授权进程组；未提供时由随包入口创建单族文本 Worker。 */
 	readonly durable?: Pick<NonNullable<RunAgentRuntimeCliOptions["durable"]>, "runtime" | "createSessionId"> & {
 		readonly newSessions?: "durable";
 	};
@@ -30,7 +30,11 @@ function boundArguments(args: readonly string[]) {
 		)
 			continue;
 		const value = normalized[index + 1];
-		if (["--session-dir", "--session", "--scenario"].includes(arg) && value?.trim() && !value.startsWith("-"))
+		if (
+			["--session-dir", "--session", "--scenario", "--cwd"].includes(arg) &&
+			value?.trim() &&
+			!value.startsWith("-")
+		)
 			continue;
 		if (arg === "--mode" && ["text", "json", "rpc"].includes(value)) continue;
 		throw new Error("Unsupported argument for a bound Durable Worker");

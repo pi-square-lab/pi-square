@@ -1,7 +1,7 @@
 import { CAPABILITY_PREFIXES } from "./contracts.js";
 
-/** Stable prefix for Tengen-owned domain capabilities. Prefixes are never authorization rules. */
-export const TENGEN_DOMAIN_CAPABILITY_PREFIX = CAPABILITY_PREFIXES.TENGEN_DOMAIN;
+/** Stable prefix for pi-square-owned domain capabilities. Prefixes are never authorization rules. */
+export const PI_SQUARE_DOMAIN_CAPABILITY_PREFIX = CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN;
 
 export {
 	type AgentExperimentalSettings,

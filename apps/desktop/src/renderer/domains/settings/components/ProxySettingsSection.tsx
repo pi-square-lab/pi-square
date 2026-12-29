@@ -1,4 +1,4 @@
-import { ProxySettingsSectionView } from "@tengen-agent/theme-ui/settings";
+import { ProxySettingsSectionView } from "@pi-square-lab/theme-ui/settings";
 import { SETTINGS_SECTION } from "../registry";
 import type { ProxySettingsModel } from "./useProxySettingsModel";
 

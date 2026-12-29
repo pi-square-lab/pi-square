@@ -1,8 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RuntimeTraceRecord } from "@tengen/runtime-telemetry";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import type { RuntimeTraceRecord } from "@pi-square/runtime-telemetry";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalAgentObservationRepository } from "./local-observation-repository.js";
 

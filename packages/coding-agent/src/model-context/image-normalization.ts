@@ -1,5 +1,5 @@
-import type { ImageContent, Message, TextContent } from "@tengen/ai";
-import type { CodingImageResizeConfiguration } from "@tengen/runtime-tools";
+import type { ImageContent, Message, TextContent } from "@pi-square/ai";
+import type { CodingImageResizeConfiguration } from "@pi-square/runtime-tools";
 
 export interface ModelInputImage {
 	readonly data: string;

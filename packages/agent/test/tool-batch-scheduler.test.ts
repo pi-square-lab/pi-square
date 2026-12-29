@@ -1,11 +1,11 @@
-import { Type } from "@sinclair/typebox";
 import {
 	type AssistantMessage,
 	LanguageModelStream,
 	type Message,
 	type ModelStreamResponse,
 	type ToolCall,
-} from "@tengen/ai";
+} from "@pi-square/ai";
+import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
 import { agentLoop } from "../src/agent-loop.js";
 import { runAgentTurn } from "../src/engine/run-agent-turn.js";

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseTengenNpmPluginPackage } from "@tengen-agent/plugin-sdk/npm-package";
+import { parsePiSquareNpmPluginPackage } from "@pi-square-lab/plugin-sdk/npm-package";
 import npa from "npm-package-arg";
 import { x as extractTar } from "tar";
 
@@ -25,7 +25,7 @@ export interface ResolvedNpmPluginArchive {
 export interface NpmPluginPackageManifest {
 	name: string;
 	version: string;
-	tengen: {
+	piSquare: {
 		schemaVersion: 1;
 		type: "desktop-plugin";
 		pluginId: string;
@@ -172,7 +172,7 @@ export async function resolveNpmPluginArchive(
 	pack: NpmPackRunner = runNpmPack,
 ): Promise<ResolvedNpmPluginArchive> {
 	const requestedPackageName = registryPackageName(packageSpec);
-	const temporaryRoot = await mkdtemp(join(tmpdir(), "tengen-plugin-add-"));
+	const temporaryRoot = await mkdtemp(join(tmpdir(), "pi-square-plugin-add-"));
 	const cleanup = () => rm(temporaryRoot, { recursive: true, force: true });
 	try {
 		const packed = await pack(packageSpec, temporaryRoot);
@@ -184,16 +184,16 @@ export async function resolveNpmPluginArchive(
 		}
 
 		const packageJsonPath = await extractRegularFile(tarballPath, temporaryRoot, "package.json");
-		const packageManifest = parseTengenNpmPluginPackage(JSON.parse(await readFile(packageJsonPath, "utf8")) as unknown);
+		const packageManifest = parsePiSquareNpmPluginPackage(JSON.parse(await readFile(packageJsonPath, "utf8")) as unknown);
 		if (packageManifest.name !== requestedPackageName) {
 			throw new Error(
 				`npm package name mismatch: requested ${requestedPackageName}, received ${packageManifest.name}`,
 			);
 		}
-		const archivePath = await extractRegularFile(tarballPath, temporaryRoot, packageManifest.tengen.archive);
+		const archivePath = await extractRegularFile(tarballPath, temporaryRoot, packageManifest.piSquare.archive);
 		const archive = await readFile(archivePath);
 		if (archive.length > MAX_PLUGIN_ARCHIVE_BYTES) {
-			throw new Error("Tengen plugin archive exceeds the 512 MB limit");
+			throw new Error("pi-square plugin archive exceeds the 512 MB limit");
 		}
 
 		return {

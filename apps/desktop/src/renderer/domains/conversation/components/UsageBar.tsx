@@ -1,4 +1,4 @@
-import { UsageBarView } from "@tengen-agent/theme-ui/chat";
+import { UsageBarView } from "@pi-square-lab/theme-ui/chat";
 import { useUsageBarModel } from "../hooks/useUsageBarModel";
 
 export function UsageBar(): JSX.Element | null {

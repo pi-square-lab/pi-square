@@ -1,4 +1,4 @@
-import type { ImageContent } from "@tengen/ai";
+import type { ImageContent } from "@pi-square/ai";
 import type {
 	RuntimeActiveSession,
 	RuntimeFailure,
@@ -7,7 +7,7 @@ import type {
 	RuntimeTurnRetryController,
 	RuntimeTurnRetryEvent,
 	RuntimeTurnRetrySettings,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 
 export type CodingAgentTurnRetrySettings = RuntimeTurnRetrySettings;
 

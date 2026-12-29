@@ -1,5 +1,5 @@
+import type { AgentBlueprint, AgentTeamDocument } from "@pi-square/agent-team";
 import { i18n } from "@shared/i18n";
-import type { AgentBlueprint, AgentTeamDocument } from "@tengen/agent-team";
 import type { BlueprintDisplayPlugin } from "../lib/blueprint-display";
 import { type AgentCapabilityOption, buildAgentCapabilityOptions } from "../lib/capability-options";
 
@@ -13,12 +13,12 @@ export interface AgentTeamConfigurationResources {
 
 export async function loadAgentTeamConfigurationResources(): Promise<AgentTeamConfigurationResources> {
 	const [document, blueprints, skills, skillManifest, mcpConfig, plugins] = await Promise.all([
-		window.tengen.agentTeams.list(),
-		window.tengen.agentTeams.listBlueprints(),
-		window.tengen.skills.list(),
-		window.tengen.skills.getMarketManifest(),
-		window.tengen.mcp.get(),
-		window.tengen.plugins.listAll(),
+		window.piSquare.agentTeams.list(),
+		window.piSquare.agentTeams.listBlueprints(),
+		window.piSquare.skills.list(),
+		window.piSquare.skills.getMarketManifest(),
+		window.piSquare.mcp.get(),
+		window.piSquare.plugins.listAll(),
 	]);
 	return {
 		document,

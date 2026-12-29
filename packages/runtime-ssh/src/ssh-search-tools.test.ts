@@ -1,16 +1,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import {
 	createLoopbackSshConnection,
 	createLoopbackTempDir,
 	toLoopbackRemotePath,
-} from "@tengen/ssh-transport/testing";
+} from "@pi-square/ssh-transport/testing";
 import { describe, expect, it } from "vitest";
 import { createSshCodingToolEnvironment } from "./ssh-tool-environment.js";
 
 function createProject(): string {
-	const root = createLoopbackTempDir("tengen-remote-project-");
+	const root = createLoopbackTempDir("pi-square-remote-project-");
 	mkdirSync(join(root, "src/it's here"), { recursive: true });
 	writeFileSync(join(root, "src/server.ts"), "const port = 3000;\nexport const cost = '$HOME';\n");
 	writeFileSync(join(root, "src/it's here/notes.md"), "port forwarding\n");

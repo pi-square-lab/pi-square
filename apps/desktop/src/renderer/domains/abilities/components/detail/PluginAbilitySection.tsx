@@ -1,4 +1,4 @@
-import { Switch } from "@tengen-agent/ui";
+import { Switch } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { PLUGIN_PERMISSION_LABEL_KEYS, pluginSourceLabelKey } from "../../lib/plugin-permission-labels";
 import type { AbilitiesModel, PluginAbility } from "../../types";

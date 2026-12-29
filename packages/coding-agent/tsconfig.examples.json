@@ -3,9 +3,9 @@
 	"compilerOptions": {
 		"noEmit": true,
 		"paths": {
-			"@tengen/coding-agent": ["./src/index.ts"],
-			"@tengen/coding-agent/hooks": ["./src/public-api/hooks.ts"],
-			"@tengen/ai": ["../ai/src/index.ts"],
+			"@pi-square/coding-agent": ["./src/index.ts"],
+			"@pi-square/coding-agent/hooks": ["./src/public-api/hooks.ts"],
+			"@pi-square/ai": ["../ai/src/index.ts"],
 			"@sinclair/typebox": ["../../node_modules/@sinclair/typebox"]
 		},
 		"skipLibCheck": true

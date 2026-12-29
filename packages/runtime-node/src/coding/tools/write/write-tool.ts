@@ -1,6 +1,6 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { CodingToolFileMutationListener } from "@pi-square/runtime-tools";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { CodingToolFileMutationListener } from "@tengen/runtime-tools";
 import { computeWriteLineStats, emitFileMutation } from "../../shared/file-mutation.js";
 import { createLocalMutationHost } from "../../shared/local-file-mutation.js";
 import {

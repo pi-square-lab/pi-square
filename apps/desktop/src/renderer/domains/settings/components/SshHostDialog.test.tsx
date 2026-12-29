@@ -28,7 +28,7 @@ function setup() {
 			return [{ name: "Ubuntu", internal: false }, { name: "docker-desktop", internal: true }];
 		},
 	};
-	vi.stubGlobal("tengen", { ssh });
+	vi.stubGlobal("piSquare", { ssh });
 	render(<DialogHarness />);
 	return { created, listingState, user: userEvent.setup() };
 }

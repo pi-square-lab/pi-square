@@ -1,5 +1,5 @@
-import type { Model } from "@tengen/ai";
-import type { CodingAgentModelRuntime } from "@tengen/coding-agent/host-services";
+import type { Model } from "@pi-square/ai";
+import type { CodingAgentModelRuntime } from "@pi-square/coding-agent/host-services";
 import { waitForSignal } from "./wait-for-signal.js";
 
 export interface ProviderModelListDependencies {

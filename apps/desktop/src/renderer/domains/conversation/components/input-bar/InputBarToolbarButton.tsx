@@ -1,2 +1,2 @@
-export type { InputBarToolbarButtonProps } from "@tengen-agent/theme-ui/chat";
-export { InputBarToolbarButton } from "@tengen-agent/theme-ui/chat/InputBarToolbarButton";
+export type { InputBarToolbarButtonProps } from "@pi-square-lab/theme-ui/chat";
+export { InputBarToolbarButton } from "@pi-square-lab/theme-ui/chat/InputBarToolbarButton";

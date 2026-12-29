@@ -12,7 +12,7 @@ afterEach(async () => {
 });
 
 async function stateDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "tengen-relaunch-marker-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-square-relaunch-marker-"));
 	roots.push(dir);
 	return dir;
 }
@@ -32,7 +32,7 @@ describe("update relaunch marker", () => {
 	});
 
 	it("never throws on an unwritable state dir", async () => {
-		expect(() => markPendingUpdateRelaunch("/nonexistent/tengen-state")).not.toThrow();
-		expect(consumePendingUpdateRelaunch("/nonexistent/tengen-state")).toBe(false);
+		expect(() => markPendingUpdateRelaunch("/nonexistent/pi-square-state")).not.toThrow();
+		expect(consumePendingUpdateRelaunch("/nonexistent/pi-square-state")).toBe(false);
 	});
 });

@@ -1,11 +1,11 @@
 import { createReadStream } from "node:fs";
 import { extname } from "node:path";
-import { type Static, Type } from "@sinclair/typebox";
 import {
 	type RuntimeToolDefinition,
 	RuntimeToolExecutionError,
 	type RuntimeToolResult,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { type Static, Type } from "@sinclair/typebox";
 import type { DesktopCommandPort } from "../../shared/desktop-command.js";
 import { renderNumberedLines } from "../../shared/numbered-lines.js";
 import { localToolPathHost, resolveReadPath, type ToolPathHost } from "../../shared/path-resolution.js";
@@ -104,7 +104,7 @@ export interface ReadToolOptions {
 	readonly binaryContentHint?: (extension: string) => string | undefined;
 	/** 路径在哪台机器上解析；缺省为本机。远端项目必须换掉，见 {@link ToolPathHost}。 */
 	readonly pathHost?: ToolPathHost;
-	/** Tengen Desktop 命令端口；读 PDF 时用它抽文字层并把扫描页渲染成图片。缺省则 PDF 报“需要 Tengen Desktop”。 */
+	/** pi-square Desktop 命令端口；读 PDF 时用它抽文字层并把扫描页渲染成图片。缺省则 PDF 报“需要 pi-square Desktop”。 */
 	readonly desktop?: DesktopCommandPort;
 	/** 读 PDF 的临时目录根；缺省为系统临时目录。 */
 	readonly pdfTempDirectory?: string;

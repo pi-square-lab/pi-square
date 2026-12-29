@@ -1,5 +1,5 @@
+import { getSkillDisplayDescription, getSkillDisplayName } from "@pi-square-lab/capability-sdk";
 import type { ManageableSkillInfo, ManageableSkillScope } from "@preload/api";
-import { getSkillDisplayDescription, getSkillDisplayName } from "@tengen-agent/capability-sdk";
 
 export type SkillManageScopeFilter = "all" | "global" | "project";
 

@@ -9,7 +9,7 @@ import type { QuestionPanelLabels, QuestionPanelViewProps } from "./types";
 afterEach(cleanup);
 
 const labels: QuestionPanelLabels = {
-	title: "Tengen needs your choice",
+	title: "pi-square needs your choice",
 	questionTabLabel: (number) => `Question ${number}`,
 	keyboardHint: "↑↓ Navigate · Space select",
 	cancel: "Cancel",
@@ -60,7 +60,7 @@ describe("QuestionPanelView collapse", () => {
 		await user.click(screen.getByRole("button", { name: "Collapse panel" }));
 
 		// 折叠后仍能看到进度与当前问题，背后内容不再被整块挡住。
-		expect(screen.getByText("Tengen needs your choice")).toBeTruthy();
+		expect(screen.getByText("pi-square needs your choice")).toBeTruthy();
 		expect(screen.getByText(/1\/2/)).toBeTruthy();
 		expect(screen.getByRole("button", { name: "Expand panel" }).getAttribute("aria-expanded")).toBe("false");
 		await waitFor(() => expect(screen.queryByRole("button", { name: /^Panel/ })).toBeNull());
@@ -98,7 +98,7 @@ describe("QuestionPanelView collapse", () => {
 		await user.click(screen.getByRole("button", { name: "Collapse panel" }));
 
 		// 面板收起时容器仍持有键盘焦点，方向键/空格不能再改选项。
-		const container = screen.getByText("Tengen needs your choice").closest("[tabindex='-1']") as HTMLElement;
+		const container = screen.getByText("pi-square needs your choice").closest("[tabindex='-1']") as HTMLElement;
 		container.focus();
 		fireEvent.keyDown(container, { key: " " });
 		fireEvent.keyDown(container, { key: "ArrowDown" });

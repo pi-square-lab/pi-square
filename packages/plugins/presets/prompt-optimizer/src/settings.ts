@@ -1,4 +1,4 @@
-import { readJsonFile, writeJsonFile } from "@tengen-agent/plugin-sdk";
+import { readJsonFile, writeJsonFile } from "@pi-square-lab/plugin-sdk";
 import { runtime } from "./runtime";
 
 const SETTINGS_PATH = "settings.json";

@@ -1,4 +1,4 @@
-import type { HistoryEntry, RuntimeSessionFileHistoryReader } from "@tengen/runtime-core";
+import type { HistoryEntry, RuntimeSessionFileHistoryReader } from "@pi-square/runtime-core";
 import { branchFromFileEntries, entriesToHistory } from "../projection/session-history.js";
 import { parseCodingAgentLegacySessionDocument } from "./document.js";
 import { isLegacySessionHeader } from "./header-reader.js";

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { McpTaskExecutionSnapshot, McpTaskExecutionStore } from "@tengen/runtime-mcp";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { McpTaskExecutionSnapshot, McpTaskExecutionStore } from "@pi-square/runtime-mcp";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import type { DesktopMcpTask, DesktopMcpTasksChangedEvent } from "../../shared/mcp-task.js";
 
 const STORE_VERSION = 1;
@@ -32,7 +32,7 @@ export class DesktopMcpTaskRegistry implements McpTaskExecutionStore {
 	private writeQueue = Promise.resolve();
 
 	constructor(options: DesktopMcpTaskRegistryOptions = {}) {
-		this.filePath = options.filePath ?? join(getTengenHomePath(), "desktop-app", "mcp-tasks.json");
+		this.filePath = options.filePath ?? join(getPiSquareHomePath(), "desktop-app", "mcp-tasks.json");
 		this.now = options.now ?? Date.now;
 		this.ready = this.load();
 	}

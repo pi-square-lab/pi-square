@@ -1,9 +1,9 @@
+import type { TeamDefinition, TeamSessionDocument } from "@pi-square/agent-team";
+import { createAssistantMessage } from "@pi-square/ai";
 import type {
 	DesktopTeamSessionSnapshot,
 	DesktopTeamSessionStreamEvent,
 } from "@preload/api-types/team-conversation-display";
-import type { TeamDefinition, TeamSessionDocument } from "@tengen/agent-team";
-import { createAssistantMessage } from "@tengen/ai";
 import { describe, expect, it } from "vitest";
 import {
 	adoptTeamSessionSnapshot,
@@ -25,7 +25,7 @@ const session: TeamSessionDocument = {
 	name: "Team",
 	cwd: "C:/workspace",
 	leaderMemberId: "leader",
-	memberHandles: { leader: "tengen" },
+	memberHandles: { leader: "pi-square" },
 	createdAt: 1,
 	updatedAt: 1,
 	events: [],
@@ -34,8 +34,8 @@ const session: TeamSessionDocument = {
 const member: TeamMemberViewModel = {
 	id: "leader",
 	kind: "agent",
-	name: "Tengen",
-	handle: "tengen",
+	name: "pi-square",
+	handle: "pi-square",
 	blueprintId: "leader",
 	selected: false,
 	status: "idle",
@@ -50,7 +50,7 @@ const team: TeamDefinition = {
 	members: [
 		{
 			id: "leader",
-			handle: "tengen",
+			handle: "pi-square",
 			binding: { kind: "reference", agentProfileId: "missing-profile" },
 		},
 	],
@@ -275,7 +275,7 @@ describe("team chat stream state", () => {
 		const reconciled = placeTeamErrorInTimeline(
 			items,
 			{
-				message: "Error invoking remote method 'tengen:agent-teams:send-message': Error: Internal Server Error",
+				message: "Error invoking remote method 'pi-square:agent-teams:send-message': Error: Internal Server Error",
 				turnId: "failed-request",
 				authorId: "leader",
 			},
@@ -1241,14 +1241,14 @@ describe("team chat stream state", () => {
 		const sharedSnapshot = snapshot({
 			messages: [
 				userMessage("unaddressed", "request-1", "team only", 1),
-				userMessage("leader-direct", "request-2", "@tengen direct", 2),
+				userMessage("leader-direct", "request-2", "@pi-square direct", 2),
 				userMessage("research-direct", "request-3", "@research direct", 3),
 			],
 			userMessageAnnotations: [
 				{
 					messageEntryId: "leader-direct",
 					participantIds: ["leader"],
-					mentions: [{ participantId: "leader", handle: "tengen", start: 0, end: 6 }],
+					mentions: [{ participantId: "leader", handle: "pi-square", start: 0, end: 6 }],
 				},
 				{
 					messageEntryId: "research-direct",
@@ -1432,7 +1432,7 @@ describe("team chat stream state", () => {
 	it("projects user, delegation, and member output into the shared timeline order", () => {
 		const items = projectTeamConversationTimeline({
 			snapshot: snapshot({
-				session: { ...session, memberHandles: { leader: "tengen", reviewer: "reviewer" } },
+				session: { ...session, memberHandles: { leader: "pi-square", reviewer: "reviewer" } },
 				messages: [
 					userMessage("user-event", "request", "Review the launch plan", 1),
 					agentMessage("member-event", "request", "reviewer", "Launch risks found", 3),

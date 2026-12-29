@@ -9,7 +9,7 @@ import { historySourceOf } from "./history-window-view";
 
 /** 历史读取按打开令牌隔离。过期页只释放自己的句柄，不触发其他会话的回退。 */
 export async function tryHistoryWindow(path: string, runtimeId?: string): Promise<HistoryWindowController | undefined> {
-	const session = window.tengen.session;
+	const session = window.piSquare.session;
 	if (!session.openHistoryWindow || !path.endsWith(".conversation.jsonl")) return;
 	const token = getOpenSessionToken();
 	const store = getDefaultStore();
@@ -86,5 +86,5 @@ export async function readDurableItems(runtimeId: string) {
 		const indexed = await tryHistoryWindow(active.sessionPath, runtimeId);
 		if (indexed) return indexed.items();
 	}
-	return fullHistoryToChat(await window.tengen.session.getFullHistory(runtimeId));
+	return fullHistoryToChat(await window.piSquare.session.getFullHistory(runtimeId));
 }

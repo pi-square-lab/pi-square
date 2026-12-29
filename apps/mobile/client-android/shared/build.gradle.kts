@@ -10,7 +10,7 @@ plugins {
 
 kotlin {
     android {
-        namespace = "org.tengen.android.shared"
+        namespace = "dev.pi_square.mobile.shared"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
 
@@ -91,7 +91,7 @@ kotlin {
 }
 
 compose.resources {
-    packageOfResClass = "org.tengen.android.resources"
+    packageOfResClass = "dev.pi_square.mobile.resources"
 }
 
 dependencies {

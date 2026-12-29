@@ -1,5 +1,5 @@
-import type { ConversationDocument, RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import { selectConversationDocumentEntries } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument, RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core/conversation";
 import type { CodingAgentPinnedModelContext } from "../../runtime-contracts/index.js";
 
 /** Uses the same entry projection for model calls and summary generation. */

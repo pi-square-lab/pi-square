@@ -1,6 +1,6 @@
 import { cn } from "@shared/lib/utils";
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
-import type { FilePreviewProps } from "@tengen-agent/theme-ui/file-preview/host-file-preview";
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
+import type { FilePreviewProps } from "@pi-square-lab/theme-ui/file-preview/host-file-preview";
 import { useEffect, useMemo, useState } from "react";
 import { PreviewBody } from "./PreviewContent";
 import { PreviewErrorBoundary } from "./PreviewErrorBoundary";
@@ -30,7 +30,7 @@ function useObjectUrl(data: FilePreviewProps["data"]): string | null {
 /**
  * A file's bytes shown in place by the same previewer the file panel uses:
  * plugin-registered formats (documents, sheets, PDF, images …), text, or the
- * "cannot preview" state. Backs `FilePreview` from `@tengen-agent/theme-ui/plugin-ui`.
+ * "cannot preview" state. Backs `FilePreview` from `@pi-square-lab/theme-ui/plugin-ui`.
  */
 export function EmbeddedFilePreview({ name, data, className }: FilePreviewProps): JSX.Element {
 	const url = useObjectUrl(data);
@@ -39,7 +39,7 @@ export function EmbeddedFilePreview({ name, data, className }: FilePreviewProps)
 		[name, url, data],
 	);
 	return (
-		<div className={cn("flex h-full min-h-0 flex-col", className)} data-tengen-embedded-file-preview>
+		<div className={cn("flex h-full min-h-0 flex-col", className)} data-pi-square-embedded-file-preview>
 			{item ? (
 				<PreviewErrorBoundary resetKey={item}>
 					<PreviewBody item={item} />

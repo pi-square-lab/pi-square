@@ -5,13 +5,13 @@ describe("plugin skill provenance", () => {
 	it("retains the plugin id and icon for a contributed skill path", () => {
 		const sources = buildPluginSkillSources(
 			[{ pluginId: "content-creation", paths: ["C:\\plugins\\content\\skills\\"] }],
-			new Map([["content-creation", "tengen-plugin://content/icon.png"]]),
+			new Map([["content-creation", "pi-square-plugin://content/icon.png"]]),
 		);
 
 		expect(findPluginSkillSource("C:/plugins/content/skills/campaign/SKILL.md", sources)).toEqual({
 			pluginId: "content-creation",
 			root: "C:/plugins/content/skills",
-			icon: "tengen-plugin://content/icon.png",
+			icon: "pi-square-plugin://content/icon.png",
 		});
 	});
 
@@ -38,7 +38,7 @@ describe("plugin skill provenance", () => {
 						defaultVisibility: "hidden",
 						surfaces: { abilityCatalog: "visible" },
 						skills: {
-							"tengen-ui-design": {
+							"pi-square-ui-design": {
 								defaultVisibility: "visible",
 								surfaces: { commandPalette: "hidden" },
 								displayName: "%skill.name%",
@@ -53,13 +53,13 @@ describe("plugin skill provenance", () => {
 		if (!source) return;
 
 		expect(
-			resolvePluginSkillPresentation(source, "tengen-ui-design", (raw) =>
-				raw.replace("%skill.name%", "Tengen 设计"),
+			resolvePluginSkillPresentation(source, "pi-square-ui-design", (raw) =>
+				raw.replace("%skill.name%", "pi-square 设计"),
 			),
 		).toEqual({
 			defaultVisibility: "visible",
 			surfaces: { abilityCatalog: "visible", commandPalette: "hidden" },
-			displayName: "Tengen 设计",
+			displayName: "pi-square 设计",
 		});
 	});
 });

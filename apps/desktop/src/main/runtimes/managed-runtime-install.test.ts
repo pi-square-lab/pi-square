@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { downloadVerifiedRuntimeArchive } from "./managed-runtime-install.js";
 
 it("rejects tampered archives and accepts the same payload only with its pinned hash", async () => {
-	const root = await mkdtemp(join(tmpdir(), "tengen-managed-download-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-managed-download-"));
 	try {
 		const body = "runtime archive fixture";
 		const url = `data:application/octet-stream,${encodeURIComponent(body)}`;

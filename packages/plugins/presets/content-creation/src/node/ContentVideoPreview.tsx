@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Slider } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Slider } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 interface ContentVideoPreviewProps {

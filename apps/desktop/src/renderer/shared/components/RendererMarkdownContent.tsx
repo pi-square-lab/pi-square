@@ -1,6 +1,6 @@
 import { useRendererMarkdownModel } from "@shared/hooks/useRendererMarkdownModel";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown/MarkdownContent";
-import type { InlineTokenSupport, MarkdownDefinition } from "@tengen-agent/theme-ui/markdown";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown/MarkdownContent";
+import type { InlineTokenSupport, MarkdownDefinition } from "@pi-square-lab/theme-ui/markdown";
 import { memo } from "react";
 import { useRendererMarkdownScope } from "./RendererMarkdownScope";
 

@@ -1,5 +1,5 @@
-import { validateToolArguments, type Tool } from "@tengen/ai";
-import type { PluginAgentToolRegistration, PluginContext } from "@tengen-agent/plugin-sdk";
+import { validateToolArguments, type Tool } from "@pi-square/ai";
+import type { PluginAgentToolRegistration, PluginContext } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ContentGenerationPromptPlanError } from "../src/agent/generation-prompt-plan";
 import { parseContentAgentOperations } from "../src/agent/operations";
@@ -61,7 +61,7 @@ describe("content creation progressive tool surface", () => {
 		graph: { nodes: [{ id: "prompt" }, { id: "image" }], edges: [{ id: "edge" }] },
 	}));
 	const inspect = vi.fn<ContentCreationAgentService["inspect"]>(async (_cwd: string) => ({
-		format: "tengen.content-creation/project",
+		format: "pi-square.content-creation/project",
 		schemaVersion: 6,
 		projectId: "project",
 		revision: 2,

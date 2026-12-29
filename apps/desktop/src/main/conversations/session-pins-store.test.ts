@@ -16,7 +16,7 @@ import {
 const roots: string[] = [];
 
 function tempFile(): string {
-	const root = mkdtempSync(join(tmpdir(), "tengen-pins-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-pins-"));
 	roots.push(root);
 	resetSessionPinsCache();
 	return join(root, "session-pins.json");

@@ -9,8 +9,8 @@ const projectRoot = join(import.meta.dirname, "..");
 const runtimeCoreLinuxSandboxDir = join(projectRoot, "..", "..", "packages", "runtime-core", "sandbox", "linux");
 const supportedArchs = new Set(["x64", "arm64"]);
 
-const bubblewrapVersion = process.env.TENGEN_BWRAP_VERSION?.trim() || "0.11.0";
-const targetArchs = (process.env.TENGEN_BWRAP_TARGET_ARCHS?.trim() || process.arch)
+const bubblewrapVersion = process.env.PI_SQUARE_BWRAP_VERSION?.trim() || "0.11.0";
+const targetArchs = (process.env.PI_SQUARE_BWRAP_TARGET_ARCHS?.trim() || process.arch)
 	.split(",")
 	.map((value) => value.trim())
 	.filter(Boolean);
@@ -103,7 +103,7 @@ async function buildForCurrentArch(arch) {
 		return;
 	}
 
-	const workDir = join(tmpdir(), `tengen-bwrap-${bubblewrapVersion}-${arch}`);
+	const workDir = join(tmpdir(), `pi-square-bwrap-${bubblewrapVersion}-${arch}`);
 	const archivePath = join(workDir, `bubblewrap-${bubblewrapVersion}.tar.xz`);
 	const sourceDir = join(workDir, `bubblewrap-${bubblewrapVersion}`);
 	const buildDir = join(sourceDir, "_builddir");
@@ -136,8 +136,8 @@ async function buildForCurrentArch(arch) {
 }
 
 async function main() {
-	if (process.env.TENGEN_SKIP_BWRAP_BUILD === "true") {
-		console.log("[prepare-bwrap] skipped via TENGEN_SKIP_BWRAP_BUILD=true");
+	if (process.env.PI_SQUARE_SKIP_BWRAP_BUILD === "true") {
+		console.log("[prepare-bwrap] skipped via PI_SQUARE_SKIP_BWRAP_BUILD=true");
 		return;
 	}
 

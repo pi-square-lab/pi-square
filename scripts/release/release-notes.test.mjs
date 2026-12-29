@@ -17,8 +17,8 @@ import {
 
 const roots = [];
 
-function fixtureRoot(version, notesVersions = [], body = (v) => `# Tengen ${v}\n`) {
-	const root = mkdtempSync(join(tmpdir(), "tengen-release-notes-"));
+function fixtureRoot(version, notesVersions = [], body = (v) => `# pi-square ${v}\n`) {
+	const root = mkdtempSync(join(tmpdir(), "pi-square-release-notes-"));
 	roots.push(root);
 	mkdirSync(join(root, "apps/desktop"), { recursive: true });
 	writeFileSync(join(root, "apps/desktop/package.json"), JSON.stringify({ version }));
@@ -66,7 +66,7 @@ describe("release notes addressing", () => {
 
 describe("release notes finalisation gate", () => {
 	const READY = [
-		"# Tengen 0.5.70",
+		"# pi-square 0.5.70",
 		"<!-- release-status: unreleased -->",
 		"",
 		"## English",
@@ -81,7 +81,7 @@ describe("release notes finalisation gate", () => {
 		"",
 		"- 新的键帽组件。",
 		"",
-		"**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v0.5.69...v0.5.70",
+		"**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v0.5.69...v0.5.70",
 		"",
 	].join("\n");
 
@@ -91,7 +91,7 @@ describe("release notes finalisation gate", () => {
 
 	// 定稿门禁就是流水线 quality 阶段跑的同一个函数：这里失败，发版会拦在签名之前。
 	it("explains what is still missing in a single-language note", () => {
-		const root = fixtureRoot("0.5.70", ["0.5.70"], () => "# Tengen 0.5.70\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n");
+		const root = fixtureRoot("0.5.70", ["0.5.70"], () => "# pi-square 0.5.70\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n");
 		expect(() => checkReleaseNotes("0.5.70", root)).toThrow(/发布说明还没定稿/);
 		expect(() => checkReleaseNotes("0.5.70", root)).toThrow(/## English/);
 	});
@@ -103,22 +103,22 @@ describe("release notes finalisation gate", () => {
 });
 
 describe("release status marker", () => {
-	const unreleased = (v) => `# Tengen ${v}\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n`;
+	const unreleased = (v) => `# pi-square ${v}\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n`;
 
 	it("reads the three states", () => {
-		expect(parseReleaseStatus("# Tengen 0.5.70\n<!-- release-status: unreleased -->\n")).toEqual({ state: "unreleased", date: null });
-		expect(parseReleaseStatus("# Tengen 0.5.69\n<!-- release-status: released 2026-10-29 -->\n")).toEqual({
+		expect(parseReleaseStatus("# pi-square 0.5.70\n<!-- release-status: unreleased -->\n")).toEqual({ state: "unreleased", date: null });
+		expect(parseReleaseStatus("# pi-square 0.5.69\n<!-- release-status: released 2026-10-29 -->\n")).toEqual({
 			state: "released",
 			date: "2026-10-29",
 		});
-		expect(parseReleaseStatus("# Tengen 0.5.60\n")).toEqual({ state: "unmarked", date: null });
+		expect(parseReleaseStatus("# pi-square 0.5.60\n")).toEqual({ state: "unmarked", date: null });
 	});
 
 	// 旧文件没有标记：当作已发布，宁可拦住发版，也不让人往已发布的说明里续写。
 	it("refuses to release a version that is released or unmarked", () => {
 		const unmarked = fixtureRoot("0.5.60", ["0.5.60"]);
 		expect(() => requireUnreleasedNotes("0.5.60", unmarked)).toThrow(/没有 release-status 标记/);
-		const released = fixtureRoot("0.5.69", ["0.5.69"], (v) => `# Tengen ${v}\n<!-- release-status: released 2026-10-29 -->\n`);
+		const released = fixtureRoot("0.5.69", ["0.5.69"], (v) => `# pi-square ${v}\n<!-- release-status: released 2026-10-29 -->\n`);
 		expect(() => requireUnreleasedNotes("0.5.69", released)).toThrow(/已于 2026-10-29 发布/);
 	});
 
@@ -134,9 +134,9 @@ describe("release status marker", () => {
 });
 
 describe("release note images", () => {
-	const url = (name) => `https://github.com/tengen-agent/tengen/releases/download/v0.6.34/${name}`;
+	const url = (name) => `https://github.com/pi-square-lab/pi-square/releases/download/v0.6.34/${name}`;
 	const withImages = (names) => (v) =>
-		[`# Tengen ${v}`, "<!-- release-status: unreleased -->", "", "## 中文", "", ...names.map((n) => `![介绍](${url(n)})`), ""].join("\n");
+		[`# pi-square ${v}`, "<!-- release-status: unreleased -->", "", "## 中文", "", ...names.map((n) => `![介绍](${url(n)})`), ""].join("\n");
 	const stage = (root, name, bytes) => {
 		mkdirSync(join(root, ".github/release-notes/images/v0.6.34"), { recursive: true });
 		writeFileSync(join(root, ".github/release-notes/images/v0.6.34", name), Buffer.alloc(bytes));

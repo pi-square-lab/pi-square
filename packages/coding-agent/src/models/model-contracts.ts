@@ -7,9 +7,9 @@ import type {
 	OAuthCredentials,
 	OAuthProviderInterface,
 	SimpleStreamOptions,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 
-declare module "@tengen/ai" {
+declare module "@pi-square/ai" {
 	// biome-ignore lint/correctness/noUnusedVariables: 模块增强的类型参数名必须与原声明一致
 	interface Model<TApi extends Api> {
 		modelId?: string;

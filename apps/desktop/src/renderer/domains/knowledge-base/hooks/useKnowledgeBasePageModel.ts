@@ -64,17 +64,17 @@ export function useKnowledgeBasePageModel() {
 
 	const enableKnowledgeBase = useCallback(() => {
 		void (async () => {
-			await window.tengen.config.set({ knowledgeBase: { enabled: true } });
-			await window.tengen.knowledge.reload();
+			await window.piSquare.config.set({ knowledgeBase: { enabled: true } });
+			await window.piSquare.knowledge.reload();
 			setKnowledgeBaseEnabled(true);
 		})();
 	}, [setKnowledgeBaseEnabled]);
 
 	const openProcessingRecords = useCallback(() => {
 		void (async () => {
-			const config = await window.tengen.config.get();
+			const config = await window.piSquare.config.get();
 			const cwd = config.knowledgeProcessingCwd;
-			const list = cwd ? ((await window.tengen.session.listSessions(cwd)) as SessionInfo[]) : [];
+			const list = cwd ? ((await window.piSquare.session.listSessions(cwd)) as SessionInfo[]) : [];
 			if (list.length === 0) {
 				confirm({
 					title: t("settings:kbPageRecordsEmptyTitle"),
@@ -123,11 +123,11 @@ export function useKnowledgeBasePageModel() {
 			try {
 				let kbId = targetId;
 				if (!kbId) {
-					await window.tengen.knowledge.create(name);
+					await window.piSquare.knowledge.create(name);
 					kbId = name;
 				}
 				if (sourcePaths.length > 0) {
-					await window.tengen.knowledge.addFiles(kbId, sourcePaths, false);
+					await window.piSquare.knowledge.addFiles(kbId, sourcePaths, false);
 				}
 				await refresh();
 				setActiveId(kbId);
@@ -142,7 +142,7 @@ export function useKnowledgeBasePageModel() {
 		async (newName: string) => {
 			if (!activeBase) return;
 			try {
-				await window.tengen.knowledge.rename(activeBase.id, newName);
+				await window.piSquare.knowledge.rename(activeBase.id, newName);
 				await refresh();
 				setActiveId(newName);
 			} catch (err) {
@@ -156,7 +156,7 @@ export function useKnowledgeBasePageModel() {
 		if (!activeBase) return;
 		const remaining = knowledgeBases.filter((base) => base.id !== activeBase.id);
 		try {
-			await window.tengen.knowledge.delete(activeBase.id);
+			await window.piSquare.knowledge.delete(activeBase.id);
 			setActiveId(remaining[0]?.id ?? null);
 			await refresh();
 		} catch (err) {

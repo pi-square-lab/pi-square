@@ -10,10 +10,10 @@ import {
 	userBubbleAppearanceAtom,
 } from "@shared/theme/user-bubble-appearance";
 import type { UserBubbleColor } from "@shared/theme/user-bubble-appearance";
-import { ColorSwatchPicker } from "@tengen-agent/ui";
-import { Message } from "@tengen-agent/theme-ui/chat/MessageView";
-import { MessageVisual } from "@tengen-agent/theme-ui/chat/MessageVisualView";
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { ColorSwatchPicker } from "@pi-square-lab/ui";
+import { Message } from "@pi-square-lab/theme-ui/chat/MessageView";
+import { MessageVisual } from "@pi-square-lab/theme-ui/chat/MessageVisualView";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";

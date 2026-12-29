@@ -8,8 +8,8 @@
 		"moduleResolution": "bundler",
 		"jsx": "react-jsx",
 		"paths": {
-			"@tengen-agent/plugin-sdk": ["../../plugin-sdk/src/index.ts"],
-			"@tengen-agent/plugin-sdk/*": ["../../plugin-sdk/src/*"]
+			"@pi-square-lab/plugin-sdk": ["../../plugin-sdk/src/index.ts"],
+			"@pi-square-lab/plugin-sdk/*": ["../../plugin-sdk/src/*"]
 		},
 		"isolatedModules": true,
 		"noEmit": true,

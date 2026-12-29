@@ -5,7 +5,7 @@ import {
 	type RemoteFrame,
 	type RemoteTransport,
 	type RemoteTransportHandlers,
-} from "@tengen/remote-control";
+} from "@pi-square/remote-control";
 
 export interface RendererDataChannelPort {
 	send(message: string): void;

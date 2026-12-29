@@ -17,7 +17,7 @@ describe("runtime-mcp protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-mcp/src/client/default-client.ts",
-				'import { createMcpClient } from "@tengen/runtime-node/mcp";',
+				'import { createMcpClient } from "@pi-square/runtime-node/mcp";',
 			),
 		).toContainEqual(expect.stringContaining("runtime-mcp protocol must not import platform implementation"));
 	});
@@ -26,7 +26,7 @@ describe("runtime-mcp protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"packages/runtime-mcp/src/client/client-factory.ts",
-				'import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";\nimport type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";',
+				'import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";\nimport type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";',
 			),
 		).toEqual([]);
 	});
@@ -35,13 +35,13 @@ describe("runtime-mcp protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/chat.ts",
-				'import { selectMcpMediaCandidates } from "@tengen/runtime-mcp";',
+				'import { selectMcpMediaCandidates } from "@pi-square/runtime-mcp";',
 			),
-		).toContainEqual(expect.stringContaining("must import MCP runtime values from @tengen/runtime-mcp/browser"));
+		).toContainEqual(expect.stringContaining("must import MCP runtime values from @pi-square/runtime-mcp/browser"));
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/chat.ts",
-				'import { selectMcpMediaCandidates } from "@tengen/runtime-mcp/browser";',
+				'import { selectMcpMediaCandidates } from "@pi-square/runtime-mcp/browser";',
 			),
 		).toEqual([]);
 	});
@@ -50,13 +50,13 @@ describe("runtime-mcp protocol boundary", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/chat.ts",
-				'import type { McpToolCallResult } from "@tengen/runtime-mcp";',
+				'import type { McpToolCallResult } from "@pi-square/runtime-mcp";',
 			),
 		).toEqual([]);
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/chat.ts",
-				'import { type McpToolCallResult } from "@tengen/runtime-mcp/protocol";',
+				'import { type McpToolCallResult } from "@pi-square/runtime-mcp/protocol";',
 			),
 		).toEqual([]);
 	});

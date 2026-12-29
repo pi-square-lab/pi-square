@@ -8,7 +8,7 @@ import type {
 	PluginMediaProviderHandlerContext,
 	PluginMediaProviderJob,
 	PluginMediaProviderRegistration,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import AdmZip from "adm-zip";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { operationFixture } from "../../../../../packages/coding-agent/test/durable-backend/operation-host.js";
@@ -21,6 +21,7 @@ import { entries, provider } from "../agent-runtime/managed-model.fixture.js";
 import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
 import { buildPluginAgentPresets } from "../agent-teams/plugin-agent-presets.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
+import { writeBundledPluginIndex } from "./bundled-plugin-index.js";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
 import * as catalog from "./plugin-catalog.js";
 import { capturePluginEffectPermissions, pluginAgentContributionService } from "./plugin-catalog.js";
@@ -35,13 +36,34 @@ const paths = vi.hoisted(() => {
 		.resolve(import.meta.dirname, "../../../../..", `.m2-${crypto.randomUUID()}`);
 	return { root, home: `${root}/home`, resources: `${root}/resources` };
 });
+// 没有安装系统沙箱服务。沿用实际沙箱策略和工具，只在系统命令边界强制拒绝，防止调用外部程序。
+const attemptedCommands = vi.hoisted((): string[] => []);
+vi.mock(import("@pi-square/runtime-node/coding"), async (original) => {
+	const api = await original();
+	return {
+		...api,
+		createNodeSandboxCodingToolEnvironment: (options) =>
+			api.createNodeSandboxCodingToolEnvironment({
+				...options,
+				commandOperations: {
+					async exec(command) {
+						attemptedCommands.push(command);
+						throw new Error("Unexpected OS command in plugin workflow");
+					},
+				},
+			}),
+	};
+});
 vi.mock("../builtin-skills.js", () => ({ getBuiltinSkillPaths: () => [] }));
 vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
-vi.mock(import("@tengen/action-rpc"), async (original) => ({
+vi.mock(import("@pi-square/action-rpc"), async (original) => ({
 	...(await original()),
-	getTengenHomePath: () => paths.home,
+	getPiSquareHomePath: () => paths.home,
 }));
-vi.mock("electron", () => ({ app: { isPackaged: true }, webContents: { getAllWebContents: () => [] } }));
+vi.mock("electron", () => ({
+	app: { isPackaged: true, getAppPath: () => paths.resources },
+	webContents: { getAllWebContents: () => [] },
+}));
 vi.mock("../abilities/ability-ledger.js", () => ({ recordAbilityInstall: vi.fn(), removeAbilityLedgerEntry: vi.fn() }));
 vi.mock("../credentials/desktop-credential-vault.js", () => ({ getDesktopCredentialVault: () => ({}) }));
 vi.mock("../logger.js", () => ({
@@ -73,6 +95,7 @@ beforeAll(async () => {
 	release = connectRenderer();
 });
 afterEach(() => {
+	expect(attemptedCommands).toEqual([]);
 	expect(lifecycle.list().map(({ id }) => id)).toEqual([]);
 });
 afterAll(async () => {
@@ -98,7 +121,7 @@ function usePreset(id: Parameters<typeof preparePreset>[0]) {
 }
 
 const surfaces = {
-	"tengen-actions": ["read:navigation.query", "write:storage.manage"],
+	"pi-square-actions": ["read:navigation.query", "write:storage.manage"],
 	"preset-agent": [],
 	git: ["tab:changes", "header:status", "view:settings"],
 	browser: ["view:console"],
@@ -115,7 +138,7 @@ it("实际随包清单的系统插件激活后提供入口、预设和动作，�
 	const tenants = JSON.parse(
 		await readFile(join(import.meta.dirname, "../../../../../packages/plugins/tenants.json"), "utf8"),
 	);
-	const expected = [...ids, "tengen-ui-design", "image-gen"].sort();
+	const expected = [...ids, "pi-square-ui-design", "image-gen"].sort();
 	for (const profile of [tenants.profiles.production, tenants.profiles.development]) {
 		expect([...profile.common].sort()).toEqual(expected);
 	}
@@ -176,6 +199,7 @@ it("实际随包清单的系统插件激活后提供入口、预设和动作，�
 		} finally {
 			await preset.close();
 			await rm(join(directory, id), { recursive: true, force: true });
+			writeBundledPluginIndex(directory, []);
 			catalog.discoverSystemPlugins(true);
 		}
 		expect(catalog.isSystemPluginId(id)).toBe(false);
@@ -183,7 +207,8 @@ it("实际随包清单的系统插件激活后提供入口、预设和动作，�
 }, 90000);
 
 async function load(plugin: InstalledPlugin): Promise<PluginDefinition> {
-	const { default: definition } = await import(pathToFileURL(join(plugin.rootPath, "dist/plugin.mjs")).href);
+	const entry = catalog.resolvePluginFilePath(plugin.id, "dist/plugin.mjs");
+	const { default: definition } = await import(`${pathToFileURL(entry).href}?v=${plugin.version}`);
 	if (!definition || typeof definition.activate !== "function") throw new Error("Plugin activation unavailable");
 	return definition;
 }
@@ -245,8 +270,8 @@ function managedPluginProject(
 	return { runtime, approvals, retire };
 }
 
-describe("tengen-ui-design", { concurrent: false }, () => {
-	const activatePreset = usePreset("tengen-ui-design");
+describe("pi-square-ui-design", { concurrent: false }, () => {
+	const activatePreset = usePreset("pi-square-ui-design");
 	async function activateDesign(commits: unknown[] = []) {
 		const files = new Map<string, string>();
 		return activatePreset(designContext(files, commits));
@@ -307,8 +332,7 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 		);
 		const commits: unknown[] = [];
 		const cleanup = await activateDesign(commits);
-		// 原包以隔离归档安装，仅替代系统清单的来源判定。
-		const system = vi.spyOn(catalog, "isSystemPluginId").mockImplementation((id) => id === "tengen-ui-design");
+		expect(catalog.isSystemPluginId("pi-square-ui-design")).toBe(true);
 		let allowHistory = true;
 		const { runtime, approvals, retire } = managedPluginProject(
 			"design",
@@ -328,7 +352,7 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			expect(names(0)).toContain("tool_search");
 			expect(names(0)).not.toContain("vetd_create");
 			expect(calls[0]).toContain("## Plugin\\n");
-			expect(calls[0]).not.toContain("## Plugin tengen-ui-design");
+			expect(calls[0]).not.toContain("## Plugin pi-square-ui-design");
 			expect(calls[0]).not.toContain("vetd_status");
 			expect(names(1)).toContain("vetd_create");
 			expect(calls[2]).toContain("vetd_status");
@@ -351,11 +375,11 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			await runtime.prompt(sessionId, { text: "拒绝保存", messageId: "denied" });
 			expect(approvals.filter((key) => key === "runtime.projectDesignHistory")).toHaveLength(3);
 			expect(commits).toHaveLength(3);
-			system.mockReturnValue(false);
+			const system = vi.spyOn(catalog, "isSystemPluginId").mockReturnValue(false);
 			await runtime.prompt(sessionId, { text: "只读原包", messageId: "external" });
 			expect(approvals.filter((key) => key === "runtime.projectDesignHistory")).toHaveLength(3);
 			expect(commits).toHaveLength(3);
-			system.mockReturnValue(true);
+			system.mockRestore();
 			allowHistory = true;
 			const index = calls.length + 1;
 			partial.set(index, () => {
@@ -378,7 +402,7 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 			await runtime.close();
 			expect(commits).toHaveLength(4);
 		} finally {
-			system.mockRestore();
+			vi.restoreAllMocks();
 			retire();
 			await runtime.close();
 			await cleanup();
@@ -404,7 +428,7 @@ describe("tengen-ui-design", { concurrent: false }, () => {
 		for (const generation of [0, 1, 2]) {
 			if (generation === 2) files.clear();
 			// 每次使用新的 Vite 模块图，不能从插件模块的 presence 缓存复用上一代开关。
-			const preset = await preparePreset("tengen-ui-design");
+			const preset = await preparePreset("pi-square-ui-design");
 			try {
 				const cleanup = await preset.activate(designContext(files, commits));
 				const host = managedPluginProject(
@@ -523,7 +547,7 @@ describe("image-gen", { concurrent: false }, () => {
 					list: async (directory: string) => [...records.keys()].filter((key) => key.startsWith(`${directory}/`)),
 					getBlobRef: async (id: string) => ({
 						id,
-						url: `tengen-media://local/${id}`,
+						url: `pi-square-media://local/${id}`,
 						mimeType: artifact.mimeType,
 					}),
 				},
@@ -531,7 +555,7 @@ describe("image-gen", { concurrent: false }, () => {
 					persist: async () => ({
 						type: "plugin-blob",
 						blobId: `image-${submitted.length}`,
-						url: `tengen-media://local/image-${submitted.length}`,
+						url: `pi-square-media://local/image-${submitted.length}`,
 						mimeType: artifact.mimeType,
 					}),
 					release: async ({ id }: { id: string }) => temporary.delete(id),
@@ -539,7 +563,7 @@ describe("image-gen", { concurrent: false }, () => {
 				media: {
 					listProviders: async () => [
 						{
-							id: "desktop-app:tengen",
+							id: "desktop-app:pi-square",
 							ownerId: "desktop-app",
 							protocolVersion: 2,
 							capabilities: [
@@ -1078,8 +1102,9 @@ describe("remotion-renderer", { concurrent: false }, () => {
 	});
 });
 
-it("从已安装插件加载工具，换代后执行新版，撤权及禁用后拒绝旧调用", { concurrent: false }, async () => {
-	const id = "external-session";
+it("仅从当次受信包加载工具，换代后执行新版，禁用后拒绝旧调用", { concurrent: false }, async () => {
+	const id = "session-fixture";
+	const directory = join(paths.resources, "system-plugins");
 	const permissions: PluginPermission[] = ["agent.tools.register", "agent.toolHandler.execute", "fs.write"];
 	const install = (version: string) => {
 		const manifest: PluginManifest = {
@@ -1101,11 +1126,11 @@ it("从已安装插件加载工具，换代后执行新版，撤权及禁用后�
 			async handler({host}){await host.fs.writeFile("note.txt","${version}");return {saved:"${version}"};}});
 		}}`),
 		);
-		return lifecycle.installArchive(archive.toBuffer(), {
-			source: "archive",
-			enable: true,
-			grantedPermissions: permissions,
-		});
+		archive.extractAllTo(join(directory, id), true);
+		writeBundledPluginIndex(directory, [id]);
+		const installed = catalog.discoverSystemPlugins(true).find((p) => p.id === id);
+		if (!installed?.enabled) throw new Error("Missing bundled fixture");
+		return installed;
 	};
 	const writes: string[] = [];
 	const context = {
@@ -1114,8 +1139,8 @@ it("从已安装插件加载工具，换代后执行新版，撤权及禁用后�
 				writes.push(content);
 				if (writes.length === 3) {
 					// 物理写入完成、handler 尚未回执：旧调用不能借新权限交付。
-					lifecycle.revokePermissions(id, ["agent.toolHandler.execute"]);
-					lifecycle.grantPermissions(id, ["agent.toolHandler.execute"]);
+					lifecycle.setEnabled(id, false);
+					lifecycle.setEnabled(id, true);
 				}
 			},
 		},
@@ -1166,7 +1191,8 @@ it("从已安装插件加载工具，换代后执行新版，撤权及禁用后�
 		lifecycle.setEnabled(id, false);
 		await run.session.prompt({ text: "disabled" });
 		expect(run.requests[6].tools?.map((t) => t.name)).not.toContain("external_save");
-		lifecycle.setEnabled(id, true);
+		const restored = lifecycle.setEnabled(id, true);
+		cleanups.push(await activate(restored, await load(restored), context));
 		const late = { text: "revoke during execution", messageId: "late" };
 		await run.session.prompt(late);
 		expect(run.requests[7].tools?.map((t) => t.name)).toContain("external_save");
@@ -1181,6 +1207,8 @@ it("从已安装插件加载工具，换代后执行新版，撤权及禁用后�
 		expect(writes).toEqual(["1.0.0", "2.0.0", "2.0.0"]);
 	} finally {
 		for (const cleanup of cleanups.reverse()) await cleanup();
-		lifecycle.uninstall(id);
+		await rm(join(directory, id), { recursive: true, force: true });
+		writeBundledPluginIndex(directory, []);
+		catalog.discoverSystemPlugins(true);
 	}
 });

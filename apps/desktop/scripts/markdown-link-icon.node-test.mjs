@@ -19,7 +19,7 @@ const { chromium } = playwrightRequire("playwright");
  * 同时验证文件标签不会撑高正文行距。jsdom 没有真实布局，使用隔离的浏览器测量。
  */
 test("Conversation badges match within prose and tool cards without expanding text lines", { timeout: 60_000 }, async () => {
-	const directory = await mkdtemp(join(buildCache, ".tengen-markdown-link-icon-"));
+	const directory = await mkdtemp(join(buildCache, ".pi-square-markdown-link-icon-"));
 	let server;
 	let browser;
 	try {
@@ -64,7 +64,7 @@ test("Conversation badges match within prose and tool cards without expanding te
 			}
 		});
 		await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-		browser = await chromium.launch({ headless: true, channel: process.env.TENGEN_TEST_BROWSER || undefined });
+		browser = await chromium.launch({ headless: true, channel: process.env.PI_SQUARE_TEST_BROWSER || undefined });
 		const page = await browser.newPage();
 		await page.route("**/*", (route) =>
 			new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort(),
@@ -234,7 +234,7 @@ test("Conversation badges match within prose and tool cards without expanding te
 		await browser?.close();
 		if (server) await new Promise((resolve) => server.close(resolve));
 		assert.equal(dirname(directory), buildCache);
-		assert.ok(basename(directory).startsWith(".tengen-markdown-link-icon-"));
+		assert.ok(basename(directory).startsWith(".pi-square-markdown-link-icon-"));
 		await rm(directory, { recursive: true, force: true });
 	}
 });

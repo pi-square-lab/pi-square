@@ -1,12 +1,12 @@
 import { execFile } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { readTengenBootstrapPointer, writePendingHomeMigration, writeTengenBootstrapPointer } from "@tengen/action-rpc";
-import { loadSkillsFromDir, type Skill } from "@tengen/coding-agent/resources";
+import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { loadSkillsFromDir, type Skill } from "@pi-square/coding-agent/resources";
 import {
 	FakeTransport,
 	generateIdentityKeyPair,
@@ -20,10 +20,10 @@ import {
 	readTranscriptEntries,
 	sha256Hex,
 	toBase64Url,
-} from "@tengen/remote-control";
-import type { DurableChild, DurableSupervisor } from "@tengen/runtime-node/durable";
-import { createNodeResourceAccess } from "@tengen/runtime-node/host";
-import * as atomic from "@tengen/toolkit/atomic-write";
+} from "@pi-square/remote-control";
+import type { DurableChild, DurableSupervisor } from "@pi-square/runtime-node/durable";
+import { createNodeResourceAccess } from "@pi-square/runtime-node/host";
+import * as atomic from "@pi-square/toolkit/atomic-write";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import type { DesktopSessionSearchResult } from "../../shared/session-search.js";
 import {
@@ -45,14 +45,12 @@ import { DesktopSessionViewer } from "../conversations/desktop-session-viewer.js
 import { HistoryPreview } from "../conversations/history-preview.js";
 import { searchManagedSessions } from "../conversations/managed-session-search.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
-import { SessionHistoryViewer } from "../conversations/session-history-viewer.js";
 import { runningSessionCwd } from "../conversations/session-paths.js";
 import { DesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 import { DesktopRemoteDeviceHub } from "../remote-control/desktop-remote-device-hub.js";
 import { DesktopRemoteMirror } from "../remote-control/desktop-remote-mirror.js";
 import { toRemoteError } from "../remote-control/remote-error-mapping.js";
 import { SchedulerService } from "../scheduler/scheduler-service.js";
-import { executeColdHomeMigration } from "../storage/home-migration-service.js";
 import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
 import type { AutomationAuthority } from "./durable-automation.js";
 import { createManagedDesktopProject } from "./managed-project.js";
@@ -65,7 +63,7 @@ const root = await vi.hoisted(async () => {
 	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp");
 	await fs.mkdir(scratch, { recursive: true });
 	const root = await fs.mkdtemp(path.join(scratch, "consumers-"));
-	vi.stubEnv("TENGEN_HOME", path.join(root, "home"));
+	vi.stubEnv("PI_SQUARE_HOME", path.join(root, "home"));
 	return root;
 });
 const settings = vi.hoisted(() => ({
@@ -387,7 +385,7 @@ async function batchFixture({
 		modelKey: "local/offline",
 	});
 	const task = project.tasks[0];
-	const directory = join(project.id, ".tengen", "sessions");
+	const directory = join(project.id, ".pi-square", "sessions");
 	const open = (skill?: Skill, selected?: readonly string[], source?: readonly string[]) => {
 		runtime = f.open(task.cwd, directory, task, skill, selected, source);
 		return runtime;
@@ -399,7 +397,7 @@ async function batchFixture({
 		}),
 	);
 	async function state() {
-		const raw = await readFile(join(project.id, ".tengen", "task-states.json"), "utf8").catch((error: unknown) => {
+		const raw = await readFile(join(project.id, ".pi-square", "task-states.json"), "utf8").catch((error: unknown) => {
 			if (error instanceof Error && "code" in error && error.code === "ENOENT") return "";
 			throw error;
 		});
@@ -436,7 +434,7 @@ async function skillFixture(createFile = false, progressiveTools?: true) {
 		progressiveTools,
 	);
 	const cwd = f.workspace;
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = f.open(cwd, directory);
@@ -545,7 +543,7 @@ it("only whole tool names in the bound Skill body activate managed files, not th
 it("managed keyword search exposes only the requested file capability and rechecks consent", async () => {
 	const f = await fixture(true, undefined, "notes.txt", undefined, new Set(["family"]), undefined, undefined, true);
 	const cwd = f.workspace;
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	await writeFile(join(cwd, "notes.txt"), "sample-notes-only");
 	const runtime = f.open(cwd, directory);
@@ -607,7 +605,7 @@ async function fileHookFixture(before: string, after: string, allow: boolean | "
 	});
 	const cwd = f.workspace;
 	const output = join(cwd, "answer.txt");
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const runtime = f.open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
@@ -753,7 +751,7 @@ it("受管工具 Hook 读取后拦截隐藏原文，未指定的新建仍走独�
 		});`,
 	});
 	const cwd = f.workspace;
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	await writeFile(join(cwd, "notes.txt"), "sensitive-note");
 	const runtime = f.open(cwd, directory);
@@ -801,7 +799,7 @@ async function submitFixture(createFile = false, probePort?: number) {
 		program,
 	});
 	const cwd = f.workspace;
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const runtime = f.open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
@@ -1097,7 +1095,7 @@ it("受管交互 Skill 在桌面审批时撤销原族，迟到的同意不能写
 
 it("受管交互 Skill 未装配不能调用，普通文本仍可发送", async () => {
 	const { workspace: cwd, open, calls } = await fixture(false, undefined, undefined, undefined, new Set(["family"]));
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const runtime = open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
@@ -1814,7 +1812,7 @@ async function groupFixture(files = false, dedicated = false) {
 		artifactPatterns: files ? ["answer.txt"] : undefined,
 	});
 	function directory(task: BatchTask) {
-		return join(project.id, ".tengen", "sessions", task.id);
+		return join(project.id, ".pi-square", "sessions", task.id);
 	}
 	if (!dedicated)
 		for (const task of project.tasks) {
@@ -1842,7 +1840,7 @@ it.each(["deleteTask", "deleteAllTasks", "retryTask", "runTask"] as const)(
 		await writeFile(join(directory(task), "reserved"), "reserved");
 		const marker = join(task.cwd, "protected.txt");
 		await writeFile(marker, "original");
-		const shared = f.open(f.workspace, join(f.workspace, ".tengen", "sessions"));
+		const shared = f.open(f.workspace, join(f.workspace, ".pi-square", "sessions"));
 		const service = new BatchTaskService(() => shared);
 		if (action === "runTask") {
 			await service.runTask(project.id, task.id);
@@ -2105,7 +2103,7 @@ it("任务专属根不能指向兄弟任务，回执目录不应在拒绝后创�
 		executionMode: "sandbox",
 	});
 	const [task] = project.tasks;
-	const wrong = join(project.id, ".tengen", "sessions", "sibling");
+	const wrong = join(project.id, ".pi-square", "sessions", "sibling");
 	runtime = f.open(task.cwd, wrong, task);
 	await service.runTask(project.id, task.id);
 	await expect
@@ -2348,7 +2346,7 @@ it.each(["deleteProject", "resetProject", "deleteTask", "deleteAllTasks", "retry
 	async (action) => {
 		const { service, project, task, open, calls } = await batchFixture();
 		open();
-		const store = join(task.cwd, "child", ".tengen", "sessions", "unknown.pi");
+		const store = join(task.cwd, "child", ".pi-square", "sessions", "unknown.pi");
 		await mkdir(store, { recursive: true });
 		const marker = join(store, "writer.lock");
 		await writeFile(marker, "kept");
@@ -2384,7 +2382,7 @@ it("受管完成状态原子写失败不能先发成功；失败回执保留会�
 	onTestFinished(getDesktopSandboxAuthorizationBroker().setInteractiveHandler(async () => "allow_once"));
 	const runtime = open();
 	const write = atomic.atomicWriteJSONAsync;
-	const target = join(project.id, ".tengen", "task-states.json");
+	const target = join(project.id, ".pi-square", "task-states.json");
 	const writer = vi.spyOn(atomic, "atomicWriteJSONAsync").mockImplementation(async (path, value) => {
 		if (path === target && (value as Record<string, BatchTaskState>)[task.id]?.status === "completed")
 			throw new Error("terminal write failed");
@@ -2405,7 +2403,7 @@ it("受管首次原子写失败不派发，后续失败状态仍能提交原会�
 	const { service, project, task, open, calls, state, events } = await batchFixture();
 	const runtime = open();
 	const write = atomic.atomicWriteJSONAsync;
-	const target = join(project.id, ".tengen", "task-states.json");
+	const target = join(project.id, ".pi-square", "task-states.json");
 	let fail = true;
 	const writer = vi.spyOn(atomic, "atomicWriteJSONAsync").mockImplementation(async (path, value) => {
 		if (fail && path === target) {
@@ -2430,7 +2428,7 @@ it("受管首次派发和暂停回执前已在磁盘保存同一身份", async (
 	const { service, project, task, open, calls, pauseStream } = await batchFixture();
 	const runtime = open();
 	const snapshots: unknown[] = [];
-	const file = join(project.id, ".tengen", "task-states.json");
+	const file = join(project.id, ".pi-square", "task-states.json");
 	onTestFinished(
 		subscribeBatchTaskEvents((event) => {
 			if (event.taskId === task.id && (event.type === "task.started" || event.type === "task.paused"))
@@ -2478,7 +2476,7 @@ it.each([
 
 it("单条长输入保持原轮次，冷重开不重复派发，排队撤回和清空不丢原文", async () => {
 	const { workspace: cwd, open, calls, pauseStream } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const first = open(cwd, directory);
 	const config = { cwd, executionMode: "sandbox" as const };
@@ -2531,7 +2529,7 @@ it("单条长输入保持原轮次，冷重开不重复派发，排队撤回和�
 
 it("受管队列并发越过累计上限时不改原队列，仍能跨帧清空并复用被拒的键", async () => {
 	const { workspace: cwd, open, calls, pauseStream } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const runtime = open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, executionMode: "sandbox", sessionId: "family" });
@@ -2559,19 +2557,13 @@ it("受管队列并发越过累计上限时不改原队列，仍能跨帧清空�
 	}
 }, 30000);
 
-it("冷迁移不能将受管会话普通复制后切换指针，原路径仍可恢复和重提", async () => {
+it("未签认的普通副本不能接管会话，原路径仍可恢复和重提", async () => {
 	const { workspace, open, calls } = await fixture();
 	const fromHome = join(workspace, "source");
 	const toHome = join(workspace, "destination");
 	const cwd = join(fromHome, "workspace", "sample");
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
-	const bootstrapOptions = { env: { TENGEN_BOOTSTRAP_CONFIG_DIR: join(workspace, "bootstrap") } };
-	writeTengenBootstrapPointer({ tengenHome: fromHome }, bootstrapOptions);
-	const pending = writePendingHomeMigration(
-		{ fromHome, toHome, mode: "copy-and-switch", updateDirsFollowHome: true },
-		bootstrapOptions,
-	);
 	const runtime = open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
 	const path = session.sessionPath!;
@@ -2580,10 +2572,10 @@ it("冷迁移不能将受管会话普通复制后切换指针，原路径仍可�
 	expect(original.status).toBe("completed");
 	await runtime.close();
 	const before = await readFile(path);
-	const report = await executeColdHomeMigration(pending, { bootstrapOptions });
-	expect(report).toMatchObject({ status: "failed", error: "managed-storage" });
-	expect(readTengenBootstrapPointer(bootstrapOptions)?.tengenHome).toBe(fromHome);
-	expect(existsSync(join(toHome, "workspace"))).toBe(false);
+	await cp(fromHome, toHome, { recursive: true });
+	const other = join(toHome, "workspace", "sample");
+	const target = join(other, ".pi-square", "sessions");
+	await expect(open(other, target).listSessions(other, target)).rejects.toThrow("Desktop directory read failed");
 	expect((await readFile(path)).equals(before)).toBe(true);
 	const next = open(cwd, directory);
 	const restored = await next.createConversation({ cwd, sessionPath: path, executionMode: "sandbox" });
@@ -2591,7 +2583,7 @@ it("冷迁移不能将受管会话普通复制后切换指针，原路径仍可�
 	expect(calls).toHaveLength(1);
 }, 30000);
 
-it.each([".tengen/sessions", "separate-store"])(
+it.each([".pi-square/sessions", "separate-store"])(
 	"清空默认产物保留嵌套受管库 %s，交锁后原路径仍可续问",
 	async (store) => {
 		const { workspace, open, calls } = await fixture();
@@ -2626,7 +2618,7 @@ it.each([".tengen/sessions", "separate-store"])(
 
 it("受管会话运行时解析原工作区，空闲与撤权都不代表写者已交锁", async () => {
 	const { workspace: cwd, open, calls, pauseStream, lease } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = join(cwd, ".pi-square", "sessions");
 	await mkdir(directory, { recursive: true });
 	const runtime = open(cwd, directory);
 	const session = await runtime.createConversation({ cwd, sessionId: "family", executionMode: "sandbox" });
@@ -2653,7 +2645,7 @@ it("受管会话运行时解析原工作区，空闲与撤权都不代表写者�
 
 it("受管检索在线与离线都能命中尾页之前正文，不启动写者、不授权文件或交付 Team 历史", async () => {
 	const { workspace: cwd, open, calls, live, lease } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const owners = new ConversationOwnershipCatalog(join(cwd, "owners.json"));
@@ -2715,7 +2707,7 @@ it("受管检索在线与离线都能命中尾页之前正文，不启动写者�
 
 it("桌面查看器离线不启写者，原会话重新运行后更新，转交 Team 或硬撤权立即清空", async () => {
 	const { workspace: cwd, open, calls, live, lease, directoryReads } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const first = open(cwd, directory);
@@ -2729,7 +2721,7 @@ it("桌面查看器离线不启写者，原会话重新运行后更新，转交 
 	const conversations = new conversationServices.DesktopConversationService(runtime, owners);
 	const errors: unknown[] = [];
 	const fail = (error: unknown) => errors.push(error);
-	const viewer = new DesktopSessionViewer(runtime, conversations, new SessionHistoryViewer(fail), fail);
+	const viewer = new DesktopSessionViewer(runtime, conversations, fail);
 	onTestFinished(() => viewer.reset());
 	const updates: unknown[] = [];
 	const beforeClear = await readFile(path);
@@ -2833,7 +2825,7 @@ function mirrorFor(runtime: DesktopRuntimeHost, cwd: string, hub?: DesktopRemote
 
 it("受管项目退出手机目录或转交 Team 后，旧键不能继续打开和交付历史", async () => {
 	const { workspace: cwd, open, calls } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -2866,7 +2858,7 @@ it("受管项目退出手机目录或转交 Team 后，旧键不能继续打开�
 
 it("手机打开受管历史后收到桌面正常和失败终态各一次，随后释放旁观订阅", async () => {
 	const { workspace: cwd, open, calls, failures } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -2974,7 +2966,7 @@ function mobileLink(runtime: DesktopRuntimeHost, cwd: string, mobileIdentity = g
 it("手机按显式交互授权发起受管文本，桌面批准文件后手机读回并续问，撤权后不再发送", async () => {
 	const families = new Set(["family"]);
 	const { workspace: cwd, open, calls, lease } = await fixture(true, undefined, undefined, undefined, families);
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3039,7 +3031,7 @@ it.each(["allow", "deny", "desktop", "disconnect", "revoke"] as const)(
 				signal: authority.signal,
 			},
 		);
-		const directory = join(cwd, ".tengen", "sessions");
+		const directory = codingAgentSessionShardPath(cwd);
 		await mkdir(directory, { recursive: true });
 		settings.projects.push({ path: cwd, name: "sample" });
 		const runtime = open(cwd, directory);
@@ -3144,7 +3136,7 @@ it("普通配对手机没有受托设备身份时不能审批，仍由桌面完�
 			signal: new AbortController().signal,
 		},
 	);
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3181,7 +3173,7 @@ it("手机重连和冷重开按原草稿取回提交，不重复广播、推理�
 		calls,
 		lease,
 	} = await fixture(true, undefined, undefined, undefined, new Set(["family"]));
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3253,7 +3245,7 @@ it("手机重连和冷重开按原草稿取回提交，不重复广播、推理�
 
 it("手机断开期间桌面批准一次，重连取回工具结果，冷重提不补写", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3313,7 +3305,7 @@ it("手机断开期间桌面批准一次，重连取回工具结果，冷重提�
 
 it("手机重连后中止桌面审批等待，迟到的允许不执行写入", async () => {
 	const { workspace: cwd, open, calls } = await fixture(true);
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3383,7 +3375,7 @@ it("手机重连后中止桌面审批等待，迟到的允许不执行写入", a
 
 it("手机先连接再旁观桌面任务，不得复用旁观订阅打开交互会话", async () => {
 	const { workspace: cwd, open, calls, pauseStream } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3417,7 +3409,7 @@ it("手机先连接再旁观桌面任务，不得复用旁观订阅打开交互�
 
 it("手机在桌面推理中途接入和重连，旁观不授予交互权，中止只作用于在途轮次", async () => {
 	const { workspace: cwd, open, calls, pauseStream } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const runtime = open(cwd, directory);
@@ -3466,7 +3458,7 @@ it("手机在桌面推理中途接入和重连，旁观不授予交互权，中�
 
 it("手机从活动会话和离线目录连续回看三页，前三页不请求全读且保留相同游标", async () => {
 	const { workspace: cwd, open, calls } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const owner = open(cwd, directory);
@@ -3514,7 +3506,7 @@ it("手机从活动会话和离线目录连续回看三页，前三页不请求�
 
 it("手机离线首屏只取授权尾页，原游标可回看，撤权不降级到全量读取", async () => {
 	const { workspace: cwd, open, lease } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const first = open(cwd, directory);
@@ -3563,7 +3555,7 @@ async function automationFixture(createFile = false, authorizeCreate = createFil
 			: undefined,
 	);
 	const cwd = f.workspace;
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "automation" });
 	const runtime = f.open(cwd, directory);
@@ -3784,7 +3776,7 @@ it("受管自动化首次绑定、新建产物与原会话续跑只授予单轮�
 
 it("镜像读取隔离历史、跟踪桌面新轮次并中止，重开和 Scheduler 拒绝均不重复派发", async () => {
 	const { workspace: cwd, calls, open, pauseStream, lease } = await fixture();
-	const directory = join(cwd, ".tengen", "sessions");
+	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
 	settings.projects.push({ path: cwd, name: "sample" });
 	const first = open(cwd, directory);

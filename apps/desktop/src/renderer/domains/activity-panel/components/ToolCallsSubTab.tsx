@@ -1,4 +1,4 @@
-import { ToolCallsSubTabView } from "@tengen-agent/theme-ui/activity/ToolCallsSubTabView";
+import { ToolCallsSubTabView } from "@pi-square-lab/theme-ui/activity/ToolCallsSubTabView";
 import { useToolCallsSubTabModel } from "../hooks/useToolCallsSubTabModel";
 
 export function ToolCallsSubTab({ cwd: _cwd }: { cwd: string }): JSX.Element {

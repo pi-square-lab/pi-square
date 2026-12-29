@@ -1,4 +1,4 @@
-import { type AssistantMessage, AssistantMessageEventStream, type Model, type UserMessage } from "@tengen/ai";
+import { type AssistantMessage, AssistantMessageEventStream, type Model, type UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	AgentCoreTurnEngine,

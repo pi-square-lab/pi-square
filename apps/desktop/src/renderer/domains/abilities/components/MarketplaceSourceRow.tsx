@@ -1,5 +1,5 @@
 import type { MarketplaceSource, OpenMarketplaceSourceSnapshot } from "@preload/api";
-import { Button, Switch } from "@tengen-agent/ui";
+import { Button, Switch } from "@pi-square-lab/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 

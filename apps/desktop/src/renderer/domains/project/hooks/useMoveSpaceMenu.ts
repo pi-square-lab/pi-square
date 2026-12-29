@@ -1,7 +1,7 @@
+import type { ContextMenuNode } from "@pi-square-lab/theme-ui/shared";
 import type { SpaceItem } from "@shared/store/spaces";
 import { MAIN_SPACE, spaceEditorAtom, spaceOf, spacesAtom } from "@shared/store/spaces";
 import { useLocation } from "@tanstack/react-router";
-import type { ContextMenuNode } from "@tengen-agent/theme-ui/shared";
 import { useStore } from "jotai";
 import { useTranslation } from "react-i18next";
 import { moveSpaceItem } from "./useSpaceNavigation";

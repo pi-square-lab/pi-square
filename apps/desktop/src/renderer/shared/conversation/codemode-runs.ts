@@ -1,4 +1,4 @@
-import type { CodemodeCallRecord, CodemodeToolDetails } from "@tengen/coding-agent/codemode";
+import type { CodemodeCallRecord, CodemodeToolDetails } from "@pi-square/coding-agent/codemode";
 import { CODEMODE_TOOL } from "./codemode-details";
 import type { ContentBlock, ToolCallBlock } from "./content-blocks";
 

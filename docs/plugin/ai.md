@@ -1,6 +1,6 @@
 # AI 文本能力
 
-`ctx.ai` 让插件调用用户已经在 Tengen 中配置的文本模型。模型发现、默认模型解析、API Key 与登录凭据注入、实际请求都由 Desktop 主进程负责；插件只能看到脱敏后的模型描述与完成结果。
+`ctx.ai` 让插件调用用户已经在 pi-square 中配置的文本模型。模型发现、默认模型解析、API Key 与登录凭据注入、实际请求都由 Desktop 主进程负责；插件只能看到脱敏后的模型描述与完成结果。
 
 ## 权限
 
@@ -11,10 +11,10 @@
 
 ## 让用户选模型：`ModelPicker`
 
-`@tengen-agent/plugin-sdk` 导出的 `ModelPicker` 就是会话输入栏右下角那个模型选择器，由宿主渲染：模型清单（本地配置 + 登录后的云端目录）、服务商分栏、收藏、搜索、模型详情、推理档位以及主题定制都和宿主其它地方一致，宿主改了这里跟着变。插件只给受控的 `value` / `onChange`，决定选中的 `modelKey` 存到哪。
+`@pi-square-lab/plugin-sdk` 导出的 `ModelPicker` 就是会话输入栏右下角那个模型选择器，由宿主渲染：模型清单（本地配置 + 登录后的云端目录）、服务商分栏、收藏、搜索、模型详情、推理档位以及主题定制都和宿主其它地方一致，宿主改了这里跟着变。插件只给受控的 `value` / `onChange`，决定选中的 `modelKey` 存到哪。
 
 ```tsx
-import { ModelPicker } from "@tengen-agent/plugin-sdk";
+import { ModelPicker } from "@pi-square-lab/plugin-sdk";
 
 function ModelField({ value, onChange }: { value: string | null; onChange(key: string | null): void }) {
   return (

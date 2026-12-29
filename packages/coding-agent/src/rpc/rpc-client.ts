@@ -4,8 +4,8 @@
  * Provides a typed API over an injected RPC transport.
  */
 
-import type { AgentEvent, AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { ImageContent } from "@tengen/ai";
+import type { AgentEvent, AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { ImageContent } from "@pi-square/ai";
 import { RpcClientError, rpcClientErrorFromResponse } from "./rpc-client-error.js";
 import { RPC_FAILURE_CODES } from "./rpc-failure.js";
 import type {

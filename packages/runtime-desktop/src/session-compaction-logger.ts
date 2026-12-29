@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { sanitizeRuntimeErrorMessage } from "./session-error-logger.js";
 
 type RuntimeSessionCompactionEvent = Extract<SessionEvent, { readonly type: "compaction.start" | "compaction.end" }>;

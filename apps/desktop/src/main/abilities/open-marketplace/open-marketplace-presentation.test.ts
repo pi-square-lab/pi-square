@@ -11,7 +11,7 @@ async function createFixture(): Promise<{
 	root: string;
 	ability: ReturnType<typeof parseMarketplaceManifest>["abilities"][number];
 }> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-open-presentation-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-open-presentation-test-"));
 	temporaryRoots.push(root);
 	await mkdir(join(root, "assets"), { recursive: true });
 	const manifest = parseMarketplaceManifest({
@@ -113,15 +113,15 @@ describe("loadOpenMarketplacePresentation", () => {
 
 		const presentation = loadOpenMarketplacePresentation(root, ability, "2026.07.8");
 
-		expect(presentation?.icon).toMatch(/^tengen-file:\/\/local\/.+\?v=2026\.07\.8$/);
+		expect(presentation?.icon).toMatch(/^pi-square-file:\/\/local\/.+\?v=2026\.07\.8$/);
 		expect(presentation?.detail.blocks).toHaveLength(11);
 		expect(presentation?.detail.blocks?.[0]).toMatchObject({
 			type: "hero",
-			image: expect.stringContaining("tengen-file://local/"),
+			image: expect.stringContaining("pi-square-file://local/"),
 		});
 		expect(presentation?.detail.blocks?.[1]).toMatchObject({
 			type: "feature-grid",
-			items: [{ icon: expect.stringContaining("tengen-file://local/") }],
+			items: [{ icon: expect.stringContaining("pi-square-file://local/") }],
 		});
 		expect(presentation?.detail.blocks?.[3]).toMatchObject({
 			type: "showcase",
@@ -135,7 +135,7 @@ describe("loadOpenMarketplacePresentation", () => {
 		});
 		expect(presentation?.detail.blocks?.[5]).toMatchObject({
 			type: "gallery",
-			items: [{ src: expect.stringContaining("tengen-file://local/") }],
+			items: [{ src: expect.stringContaining("pi-square-file://local/") }],
 		});
 		expect(presentation?.detail.blocks?.[6]).toEqual({ type: "stats", items: [{ value: "3", label: "Steps" }] });
 		expect(presentation?.detail.blocks?.[7]).toEqual({

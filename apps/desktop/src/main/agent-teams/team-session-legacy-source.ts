@@ -1,10 +1,10 @@
 import type { Dirent } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { parseTeamSessionDocument, type TeamSessionDocument } from "@tengen/agent-team";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { parseTeamSessionDocument, type TeamSessionDocument } from "@pi-square/agent-team";
 
-export const LEGACY_TEAM_SESSION_ROOT = join(getTengenHomePath(), "desktop-app", "agent-teams", "sessions");
+export const LEGACY_TEAM_SESSION_ROOT = join(getPiSquareHomePath(), "desktop-app", "agent-teams", "sessions");
 
 export interface LegacyTeamSessionSource {
 	list?(): Promise<readonly TeamSessionDocument[]>;

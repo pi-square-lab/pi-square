@@ -14,7 +14,7 @@ async function clickPet(clickCount: number) {
 			const slot = document.querySelector('[data-testid="pet-video-slot"]');
 			const bounds = slot.getBoundingClientRect();
 			window.petClickDone = new Promise((resolve) => {
-				window.addEventListener('click', () => window.tengenPet.setMousePassthrough(false).then(() => resolve(true)), { once: true });
+				window.addEventListener('click', () => window.piSquarePet.setMousePassthrough(false).then(() => resolve(true)), { once: true });
 			});
 			return { x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + bounds.height / 2) };
 		})()`);

@@ -1,6 +1,6 @@
-import { ExecutionIcon } from "@tengen-agent/theme-ui/chat/ExecutionIcon";
+import { ExecutionIcon } from "@pi-square-lab/theme-ui/chat/ExecutionIcon";
 import { compactCallArgument } from "@shared/conversation/codemode-runs";
-import type { CodemodeCallRecord } from "@tengen/coding-agent/codemode";
+import type { CodemodeCallRecord } from "@pi-square/coding-agent/codemode";
 import { useTranslation } from "react-i18next";
 import { formatDurationCompact } from "./format";
 import { parseMcpTool, toolIcon, toolLabel } from "./parse-tool";

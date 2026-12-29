@@ -1,6 +1,6 @@
-import type { AssistantMessage } from "@tengen/ai";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { type RuntimeFailure, readRuntimeFailure } from "@tengen/runtime-core/failures";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { type RuntimeFailure, readRuntimeFailure } from "@pi-square/runtime-core/failures";
 
 /** Read only this attempt's durable outcome, including turns whose host call returns void. */
 export function findTeamAttemptFailure(

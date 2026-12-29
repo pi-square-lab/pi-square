@@ -1,6 +1,6 @@
 import type { ConversationUserMessageViewModel } from "@shared/conversation";
-import { MessageLayout } from "@tengen-agent/theme-ui/chat/MessageLayoutView";
-import { UserMessageContextMenuView } from "@tengen-agent/theme-ui/chat/UserMessageContextMenuView";
+import { MessageLayout } from "@pi-square-lab/theme-ui/chat/MessageLayoutView";
+import { UserMessageContextMenuView } from "@pi-square-lab/theme-ui/chat/UserMessageContextMenuView";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useUserMessageContextMenu, useUserMessageCopyAction } from "../../hooks/useUserMessageActions";

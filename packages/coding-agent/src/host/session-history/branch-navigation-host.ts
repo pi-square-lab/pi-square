@@ -1,5 +1,5 @@
-import { providerAuthenticationError } from "@tengen/ai";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import { providerAuthenticationError } from "@pi-square/ai";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import { createCodingAgentExtensionSessionViewFromSource } from "../../adapters/extensions/runtime-session-view-adapter.js";
 import { collectEntriesForBranchSummary, generateBranchSummary } from "../../compaction/index.js";
 import type { SessionBeforeTreeResult, TreePreparation } from "../../extensions/index.js";

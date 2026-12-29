@@ -6,7 +6,7 @@ import type {
 	PluginAiCompleteRequest,
 	PluginAiStreamOptions,
 	PluginComposerDraftApi,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cancelOptimize, confirmPreset, getFlowState, startOptimize } from "../src/flow";
 import { OptimizeStage } from "../src/OptimizeStage";
@@ -15,8 +15,8 @@ import { setRuntime } from "../src/runtime";
 import { useOptimizeAction } from "../src/useOptimizeAction";
 import { type OptimizerSettings, defaultSettings, parseSettings } from "../src/settings";
 
-vi.mock("@tengen-agent/plugin-sdk", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tengen-agent/plugin-sdk")>();
+vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@pi-square-lab/plugin-sdk")>();
 	return {
 		...actual,
 		useTranslation: () => ({

@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { KnownProvider } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { KnownProvider } from "@pi-square/ai";
 
 export const DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
 

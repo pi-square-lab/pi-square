@@ -11,7 +11,6 @@ import { resolvePnpmCommand } from "../../../scripts/quality/lib.mjs";
 import { loadBuildEnv } from "./load-build-env.mjs";
 import {
 	devSystemPluginsDir,
-	isSystemPluginStaged,
 	presetsDir,
 	resolveSystemPluginSelection,
 	stageSystemPluginsFromArchives,
@@ -40,7 +39,7 @@ export function resolvePresetBuildConcurrency(options = {}) {
 	// 仅在调用方省略 `envConcurrency` 键时读取宿主环境变量；显式传入 `undefined` 不得被宿主覆盖。
 	const envConcurrency = Object.hasOwn(options, "envConcurrency")
 		? options.envConcurrency
-		: process.env.TENGEN_PRESET_BUILD_CONCURRENCY;
+		: process.env.PI_SQUARE_PRESET_BUILD_CONCURRENCY;
 	if (envConcurrency !== undefined && envConcurrency !== "") {
 		const parsed = Number.parseInt(String(envConcurrency), 10);
 		if (Number.isFinite(parsed) && parsed >= 1) return parsed;
@@ -213,37 +212,21 @@ export function runPresetPnpm(args, cwd, label, signal) {
 }
 
 async function main() {
-	// 在读取 TENGEN_TENANT 等构建期变量前，从 .env.<mode>/.env 注入（命令行内联优先）。
+	// 在读取 PI_SQUARE_TENANT 等构建期变量前，从 .env.<mode>/.env 注入（命令行内联优先）。
 	loadBuildEnv();
-
-	if (!existsSync(presetsDir)) {
-		console.log(`[build-presets] 无 presets 目录，跳过：${presetsDir}`);
-		return;
-	}
 
 	const allEntries = (await readdir(presetsDir, { withFileTypes: true }))
 		.filter((entry) => entry.isDirectory() && existsSync(join(presetsDir, entry.name, "package.json")))
 		.map((entry) => entry.name)
 		.sort();
 
-	if (allEntries.length === 0) {
-		console.log("[build-presets] presets 目录为空，跳过");
-		return;
-	}
-
 	// 按 profile + 租户筛选要构建/staging 的插件。
 	const selection = resolveSystemPluginSelection();
-	const entries = selection.pluginIds
-		? allEntries.filter((name) => selection.pluginIds.has(name))
-		: allEntries;
+	const entries = [...selection.pluginIds];
+	if (entries.some((name) => !allEntries.includes(name))) throw new Error("Missing declared system plugin");
 	console.log(
 		`[build-presets] profile=${selection.profile ?? "(未配置)"}，租户=${selection.name ?? "(未配置)"}，构建 ${entries.length}/${allEntries.length} 个插件：${entries.join(", ") || "(无)"}`,
 	);
-
-	if (entries.length === 0) {
-		console.log("[build-presets] 当前租户无匹配插件，跳过");
-		return;
-	}
 
 	const cache = await readCache();
 	const installHash = await hashFiles([join(monorepoRoot, "package.json"), join(monorepoRoot, "pnpm-lock.yaml"), join(monorepoRoot, "pnpm-workspace.yaml")]);
@@ -268,7 +251,7 @@ async function main() {
 		await writeCache(cache);
 	}
 
-	if (process.env.TENGEN_SKIP_PLUGIN_TOOLING_BUILD === "1") {
+	if (process.env.PI_SQUARE_SKIP_PLUGIN_TOOLING_BUILD === "1") {
 		console.log("[build-presets] 插件工具包已由 workspace 前置构建完成，跳过");
 	} else {
 		for (const name of ["plugin-sdk", "plugin-vite", "plugin-cli"]) {
@@ -290,7 +273,7 @@ async function main() {
 		const hash = await hashPlugin(name, sharedBuildHash, siblingWorkspacePackages);
 		nextPresetHashes[name] = hash;
 		const manifest = JSON.parse(await readFile(join(presetsDir, name, "plugin.json"), "utf8"));
-		const archivePath = join(presetsDir, name, "release", `${manifest.id}-${manifest.version}.tengenpkg`);
+		const archivePath = join(presetsDir, name, "release", `${manifest.id}-${manifest.version}.pisquarepkg`);
 		if (cache.presets?.[name] !== hash || !existsSync(archivePath)) {
 			changedEntries.push(name);
 		} else {
@@ -304,18 +287,8 @@ async function main() {
 		resolvePresetBuildConcurrency(),
 	);
 
-	const pluginsToStage = new Set(changedEntries);
-	for (const name of entries) {
-		if (!isSystemPluginStaged(devSystemPluginsDir, name)) {
-			pluginsToStage.add(name);
-		}
-	}
-
-	stageSystemPluginsFromArchives(devSystemPluginsDir, "build-presets", {
-		pluginIds: pluginsToStage,
-		keepPluginIds: entries,
-		preserveTarget: true,
-	});
+	// 可复用编译归档，但不得把上轮解包目录中的内容重新登记为可信资源。
+	stageSystemPluginsFromArchives(devSystemPluginsDir, "build-presets", { pluginIds: entries });
 
 	// 仅更新本租户插件的缓存哈希，保留其他租户已缓存的条目，避免切换租户时全量重建。
 	cache.presets = { ...cache.presets, ...nextPresetHashes };

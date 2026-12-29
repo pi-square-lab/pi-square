@@ -1,4 +1,4 @@
-import type { CodingAgentGoalState } from "@tengen/coding-agent/session-extensions";
+import type { CodingAgentGoalState } from "@pi-square/coding-agent/session-extensions";
 
 export interface StartedSessionGoal {
 	readonly sessionId: string;

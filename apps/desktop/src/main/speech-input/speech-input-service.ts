@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { utilityProcess } from "electron";
 import type { SpeechInputEvent, SpeechInputStatus, SpeechModelState } from "../../preload/api-types/speech-input.js";
 import { isSpeechInputBuildEnabled } from "../../shared/feature-flags.js";
@@ -66,9 +66,9 @@ export interface SpeechModelAccess {
 	dispose(): void;
 }
 
-/** 已安装模型位于 Tengen 用户数据目录，不写应用目录或临时缓存；应用升级后同 ID 模型可直接复用。 */
+/** 已安装模型位于 pi-square 用户数据目录，不写应用目录或临时缓存；应用升级后同 ID 模型可直接复用。 */
 export function resolveSpeechModelRoot(): string {
-	return join(getTengenHomePath(), "speech-models");
+	return join(getPiSquareHomePath(), "speech-models");
 }
 
 export class SpeechInputService {
@@ -96,7 +96,7 @@ export class SpeechInputService {
 					fileURLToPath(new URL(/* @vite-ignore */ "./speech-input-host.js", import.meta.url)),
 					[],
 					{
-						serviceName: "tengen-speech-input-host",
+						serviceName: "pi-square-speech-input-host",
 						stdio: ["ignore", "pipe", "pipe"],
 					},
 				));

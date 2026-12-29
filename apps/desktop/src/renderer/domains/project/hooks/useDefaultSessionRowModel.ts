@@ -1,6 +1,6 @@
+import type { DefaultSessionRowViewProps } from "@pi-square-lab/theme-ui/project";
 import type { DefaultConversationFilter, SessionInfo } from "@shared/store/atoms";
 import { sessionDisplayLabel } from "@shared/store/atoms";
-import type { DefaultSessionRowViewProps } from "@tengen-agent/theme-ui/project";
 import { useTranslation } from "react-i18next";
 
 interface Args {

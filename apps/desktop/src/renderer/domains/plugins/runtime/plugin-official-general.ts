@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialGeneralApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["general"] {
-	const generalSettings = window.tengen.plugins.internalCapabilities.generalSettings;
+	const generalSettings = window.piSquare.plugins.internalCapabilities.generalSettings;
 	return {
 		getSettings: async () => {
 			assertOfficial();

@@ -2,14 +2,14 @@ import type { IpcRenderer } from "electron";
 import type { DesktopApi } from "../api.js";
 
 const WEBHOOK_CHANNELS = {
-	LIST: "tengen:webhook:list",
-	LIST_PROVIDERS: "tengen:webhook:list-providers",
-	CREATE: "tengen:webhook:create",
-	UPDATE: "tengen:webhook:update",
-	DELETE: "tengen:webhook:delete",
-	TOGGLE: "tengen:webhook:toggle",
-	TEST: "tengen:webhook:test",
-	SEND: "tengen:webhook:send",
+	LIST: "pi-square:webhook:list",
+	LIST_PROVIDERS: "pi-square:webhook:list-providers",
+	CREATE: "pi-square:webhook:create",
+	UPDATE: "pi-square:webhook:update",
+	DELETE: "pi-square:webhook:delete",
+	TOGGLE: "pi-square:webhook:toggle",
+	TEST: "pi-square:webhook:test",
+	SEND: "pi-square:webhook:send",
 } as const;
 
 export function createWebhookApi(ipc: IpcRenderer): Pick<DesktopApi, "webhook"> {

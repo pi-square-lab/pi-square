@@ -1,15 +1,15 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message, TextContent } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message, TextContent } from "@pi-square/ai";
 import type {
 	RuntimeConfigurationSnapshotLease,
 	RuntimeConfigurationSnapshotSource,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import type {
 	ModelCallMessageFinalizationInput,
 	ModelCallMessageFinalizer,
 	RuntimeSnapshotAcquireContext,
-} from "@tengen/runtime-core/kernel";
-import { CODING_IMAGE_CONFIGURATION, type CodingImageConfiguration } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/kernel";
+import { CODING_IMAGE_CONFIGURATION, type CodingImageConfiguration } from "@pi-square/runtime-tools";
 import { applyImageBudget } from "./image-budget.js";
 import {
 	type ModelInputImageProcessor,

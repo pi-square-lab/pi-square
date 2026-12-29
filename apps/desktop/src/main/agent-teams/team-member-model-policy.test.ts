@@ -1,4 +1,4 @@
-import type { TeamDefinition } from "@tengen/agent-team";
+import type { TeamDefinition } from "@pi-square/agent-team";
 import { describe, expect, it } from "vitest";
 import type { TeamMemberModelPreference } from "../../shared/agent-team-member-model.js";
 import {

@@ -1,10 +1,10 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import { resolvePluginText } from "@pi-square-lab/plugin-sdk";
+import type { ExecutionIconKind } from "@pi-square-lab/theme-ui/chat/ExecutionIcon";
 import { CODEMODE_TOOL } from "@shared/conversation/codemode-details";
 import { toCodemodeRun } from "@shared/conversation/codemode-runs";
 import { i18n } from "@shared/i18n";
 import { languageAtom, pluginAgentToolLabelsAtom, pluginI18nByIdAtom, type ToolCallBlock } from "@shared/store/atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import { resolvePluginText } from "@tengen-agent/plugin-sdk";
-import type { ExecutionIconKind } from "@tengen-agent/theme-ui/chat/ExecutionIcon";
 import { getDefaultStore } from "jotai";
 import { formatFileName, resolveToolAbsolutePath, shortenPath } from "./format";
 
@@ -210,7 +210,7 @@ export function toolIcon(name: string, options?: { readonly isBackground?: boole
 			return "icon-[solar--chat-round-line-linear]";
 		case "im_send_attachment":
 			return "icon-[solar--file-send-linear]";
-		case "easy_use_tengenApp":
+		case "easy_use_pi-squareApp":
 			return "icon-[solar--widget-linear]";
 		case "kb_write_page":
 			return "icon-[solar--book-2-linear]";
@@ -368,7 +368,7 @@ export function toolLabel(block: ToolCallBlock, aliased = false, cwd?: string | 
 				typeof first.header === "string" ? first.header : typeof first.question === "string" ? first.question : "";
 			detail = questions.length > 1 ? `${head} +${questions.length - 1}` : head;
 		}
-	} else if (name === "easy_use_tengenApp") {
+	} else if (name === "easy_use_pi-squareApp") {
 		const actionId = args.actionId;
 		if (typeof actionId === "string") detail = actionId;
 	} else if (name === "kb_write_page") {

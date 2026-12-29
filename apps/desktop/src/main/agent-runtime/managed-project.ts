@@ -12,23 +12,23 @@ import {
 	mcpName,
 	submitArgs,
 	workspaceApproval,
-} from "@tengen/cli-host/durable/text-binding";
+} from "@pi-square/cli-host/durable/text-binding";
 import {
 	CODING_AGENT_KNOWLEDGE_TEXT_GUIDE,
 	createCodingAgentRuntimeSessionSelection,
-} from "@tengen/coding-agent/composition";
-import { getCompactThreshold, selectSkillTools } from "@tengen/coding-agent/model-context";
-import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@tengen/coding-agent/resources";
-import { projectControlContract } from "@tengen/coding-agent/session-extensions";
-import { sha256Hex } from "@tengen/remote-control";
-import type { SessionConfig } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/composition";
+import { getCompactThreshold, selectSkillTools } from "@pi-square/coding-agent/model-context";
+import { captureSkillPrompt, captureStaticSkillPrompt, type Skill } from "@pi-square/coding-agent/resources";
+import { projectControlContract } from "@pi-square/coding-agent/session-extensions";
+import { sha256Hex } from "@pi-square/remote-control";
+import type { SessionConfig } from "@pi-square/runtime-core";
 import {
 	createDurableProcesses,
-	createMixedSessionDirectory,
+	createDurableSessionDirectory,
 	type DurableCatalogRow,
 	type DurableHandlers,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { getModePrompt } from "../agent-modes/index.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
@@ -441,7 +441,11 @@ export function createManagedDesktopProject(
 				resolvedTarget: join(batch?.source ? batch.sourcePath : cwd, input.file),
 			};
 		},
-		createDirectory: createMixedSessionDirectory,
+		createDirectory: createDurableSessionDirectory,
+		async prepareDirectory(create) {
+			if ((await read<boolean>({ kind: "prepare", create })) !== true)
+				throw new Error("Unverified Desktop session directory");
+		},
 		onUnavailable: desktopText?.projectFamilies ? reportDirectoryProblem : undefined,
 		async listDurable(_, { activeFamilyPaths, ownershipOnly, onUnavailable }) {
 			const request = { kind: "list", activeFamilyPaths: [...activeFamilyPaths], ownershipOnly };

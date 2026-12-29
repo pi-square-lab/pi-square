@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import {
 	reorderSessionPins as applySessionPinsReorder,
 	emptySessionPins,
@@ -14,14 +14,14 @@ import {
 } from "../../shared/session-pins.js";
 
 /**
- * 会话置顶仓库：~/.tengen/desktop-app/session-pins.json 的单一写者。
+ * 会话置顶仓库：~/.pi-square/desktop-app/session-pins.json 的单一写者。
  *
  * 侧边栏和配对的手机都经由这里读写，所以两边看到同一份置顶。启动读一次进
  * 内存，之后所有变更改内存再原子落盘；写入同步、中间没有 await，「读-改-写」
  * 不存在交错窗口。
  */
 
-const DEFAULT_PATH = join(getTengenHomePath(), "desktop-app", "session-pins.json");
+const DEFAULT_PATH = join(getPiSquareHomePath(), "desktop-app", "session-pins.json");
 
 let cache: SessionPins | null = null;
 let cachePath = DEFAULT_PATH;
@@ -30,7 +30,7 @@ const listeners = new Set<(pins: SessionPins) => void>();
 function decodePinsFromDisk(pins: Map<string, number>): Map<string, number> {
 	const decoded = new Map<string, number>();
 	for (const [path, pinnedAt] of pins) {
-		const resolved = fromPortableTengenPath(path);
+		const resolved = fromPortablePiSquarePath(path);
 		const existing = decoded.get(resolved) ?? 0;
 		if (pinnedAt >= existing) decoded.set(resolved, pinnedAt);
 	}
@@ -40,7 +40,7 @@ function decodePinsFromDisk(pins: Map<string, number>): Map<string, number> {
 function encodePinsForDisk(pins: SessionPins): SessionPins {
 	const encoded = new Map<string, number>();
 	for (const [path, pinnedAt] of pins) {
-		encoded.set(toPortableTengenPath(path), pinnedAt);
+		encoded.set(toPortablePiSquarePath(path), pinnedAt);
 	}
 	return encoded;
 }

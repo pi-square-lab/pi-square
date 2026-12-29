@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { createVersionedJsonConfigStore } from "@tengen/toolkit/config-store";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { createVersionedJsonConfigStore } from "@pi-square/toolkit/config-store";
 import { normalizePetConfig, type PetConfig } from "../shared/pet-config.js";
 import { migratePetConfig } from "./config/pet/migrate-config.js";
 import { getAppLogger } from "./logger.js";
 import { broadcastPetConfigChanged } from "./pet/pet-config-events.js";
 
-const PET_CONFIG_PATH = join(getTengenHomePath(), "pet-config.json");
+const PET_CONFIG_PATH = join(getPiSquareHomePath(), "pet-config.json");
 const log = getAppLogger("pet-config");
 
 const petConfigStore = createVersionedJsonConfigStore<PetConfig>({

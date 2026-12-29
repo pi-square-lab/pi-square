@@ -1,6 +1,6 @@
 import { useState, type JSX, type ReactNode } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
-import { cn } from "@tengen-agent/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export const DEFAULT_PLUGIN_TAB_ICON = "icon-[solar--widget-5-linear]";
 

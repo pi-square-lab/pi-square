@@ -1,4 +1,4 @@
-import type { MediaImageQuality } from "@tengen-agent/capability-sdk";
+import type { MediaImageQuality } from "@pi-square-lab/capability-sdk";
 import type {
 	ImageProtocolAdapter,
 	ImageProtocolGenerateContext,

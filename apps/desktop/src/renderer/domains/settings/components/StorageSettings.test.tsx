@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** 设置 → 存储空间：看到占用构成 → 确认后清理；让 Tengen 清理会跳到新会话页并预填请求。 */
+/** 设置 → 存储空间：看到占用构成 → 确认后清理；让 pi-square 清理会跳到新会话页并预填请求。 */
 import type { StorageScan } from "@preload/api";
 import {
 	closeSettingsModal,
@@ -50,7 +50,7 @@ const GB = 1024 ** 3;
 const base = { lastActiveAt: null, disposal: "delete", restoreCommand: null } as const;
 const scan: StorageScan = {
 	scannedAt: 1,
-	home: "/home/.tengen",
+	home: "/home/.pi-square",
 	totalBytes: 17 * GB,
 	groups: [
 		{ id: "knowledge", bytes: 10 * GB },
@@ -109,11 +109,11 @@ beforeEach(() => {
 	deleted.length = 0;
 	store.set(runningSessionPathsAtom, new Set<string>());
 	models.options = [{ key: "a/b" }];
-	store.set(defaultConversationCwdAtom, "/home/.tengen/conversation");
+	store.set(defaultConversationCwdAtom, "/home/.pi-square/conversation");
 	store.set(confirmDialogAtom, null);
 	store.set(activeSessionAtom, null);
 	store.set(sessionInputDraftMapAtom, {});
-	(window as unknown as { tengen: unknown }).tengen = {
+	(window as unknown as { piSquare: unknown }).piSquare = {
 		storage: { ...storage },
 		session: { listSessions: async () => [{ path: "/s/x.jsonl", name: "行业调研", firstMessage: "" }] },
 		conversationTags: { forgetConversations: async () => undefined },
@@ -189,9 +189,9 @@ describe("存储空间设置页", () => {
 		expect(await screen.findByRole("button", { name: "storage.reveal 行业调研" })).toBeTruthy();
 	});
 
-	it("让 Tengen 清理：跳到新会话页并预填请求，不发送；原有草稿保留，重复点击不重复填", async () => {
+	it("让 pi-square 清理：跳到新会话页并预填请求，不发送；原有草稿保留，重复点击不重复填", async () => {
 		const user = userEvent.setup();
-		const cwd = "/home/.tengen/conversation";
+		const cwd = "/home/.pi-square/conversation";
 		const draft = () => loadSessionInputDraft(newSessionInputDraftKey(cwd)).text;
 		const sent: unknown[] = [];
 		sendMessageFnRef.current = async (...args) => void sent.push(args);
@@ -217,106 +217,16 @@ describe("存储空间设置页", () => {
 		expect(store.get(settingsModalAtom)).toMatchObject({ open: true, tab: "models" });
 	});
 
-	it("受管目录预检不发起迁移，失败报告和旧目录拒删显示保留原因", async () => {
-		const user = userEvent.setup();
-		Object.assign(window.tengen.storage, {
-			getLocationOverview: async () => ({
-				tengenHome: "/current",
-				updateCacheDir: "/updates",
-				updateDirsFollowHome: true,
-				legacyCleanupItems: [{ id: "record", kind: "tengen-home", path: "/previous", bytes: GB }],
-				lastMigrationReport: {
-					status: "failed",
-					error: "managed-storage",
-					pythonVenvWarnings: [],
-					mcpConfigWarnings: [],
-				},
-			}),
-			preflightMigration: async () => ({ ok: false, reason: "managed-storage", requiredBytes: 0, availableBytes: 0 }),
-			cleanLegacyItem: async () => ({ ok: false, error: "managed-storage", freedBytes: 0 }),
-		});
-		Object.assign(window.tengen, { dialog: { selectFolder: async () => "/next" } });
-		render(<StorageSettings />);
-		await screen.findByText("/previous");
-		const reason = "storage.location.preflightError.managed-storage";
-		expect(screen.getByText(`storage.location.reportFailed ${reason}`)).toBeTruthy();
-		await user.click(screen.getAllByRole("button", { name: "storage.location.change" })[0]!);
-		expect(await screen.findByText((text) => text.startsWith(reason))).toBeTruthy();
-		expect(store.get(confirmDialogAtom)).toBeNull();
-		await user.click(screen.getByRole("button", { name: "storage.location.legacyClean" }));
-		await act(async () => store.get(confirmDialogAtom)?.onConfirm(false));
-		expect(await screen.findByText(`storage.location.legacyCleanFailed ${reason}`)).toBeTruthy();
-		expect(screen.getByText("/previous")).toBeTruthy();
-	});
-
-	it("存储位置：支持发起冷迁移确认，并在迁移后按需清理旧目录残留", async () => {
-		const user = userEvent.setup();
-		const startedMigrations: unknown[] = [];
-		const cleanedLegacyIds: string[] = [];
-		let legacyItems = [
-			{
-				id: "legacy-home-1",
-				kind: "tengen-home" as const,
-				path: "C:\\Users\\demo\\.tengen",
-				bytes: 2 * GB,
-				migratedAt: "2026-12-11T10:00:00.000Z",
-			},
-		];
-
-		Object.assign(window.tengen.storage, {
-			getLocationOverview: async () => ({
-				tengenHome: "D:\\TengenData",
-				userDataDir: "D:\\TengenData\\electron-user-data",
-				updateCacheDir: "D:\\TengenData\\updates\\cache",
-				updateDirsFollowHome: true,
-				legacyCleanupItems: legacyItems,
-				lastMigrationReport: null,
-			}),
-			preflightMigration: async (targetPath: string) => ({
-				ok: true,
-				targetPath,
-				requiredBytes: 1 * GB,
-				availableBytes: 50 * GB,
-				hasExistingTengenData: false,
-			}),
-			startMigration: async (request: unknown) => {
-				startedMigrations.push(request);
-			},
-			cleanLegacyItem: async (id: string) => {
-				cleanedLegacyIds.push(id);
-				legacyItems = [];
-				return { ok: true, id, freedBytes: 2 * GB };
-			},
-			dismissLegacyItem: async () => {},
-			dismissMigrationReport: async () => {},
-			setUpdateCacheDir: async () => ({
-				tengenHome: "D:\\TengenData",
-				userDataDir: "D:\\TengenData\\electron-user-data",
-				updateCacheDir: "D:\\TengenData\\updates\\cache",
-				updateDirsFollowHome: true,
-				legacyCleanupItems: legacyItems,
-				lastMigrationReport: null,
-			}),
-		});
-		Object.assign(window.tengen, {
-			dialog: { selectFolder: async () => "E:\\TengenNext" },
-		});
-
-		render(<StorageSettings />);
-		expect(await screen.findByText("D:\\TengenData")).toBeTruthy();
-		expect(screen.getByText("C:\\Users\\demo\\.tengen")).toBeTruthy();
-
-		// 1. Trigger migration -> confirms -> calls startMigration
-		const changeButtons = screen.getAllByRole("button", { name: "storage.location.change" });
-		await user.click(changeButtons[0]!);
-		await waitFor(() => expect(store.get(confirmDialogAtom)?.title).toBe("storage.location.migrateConfirmTitle"));
-		await act(async () => store.get(confirmDialogAtom)?.onConfirm(false));
-		expect(startedMigrations).toEqual([{ targetPath: "E:\\TengenNext", mode: "copy-and-switch" }]);
-
-		// 2. Clean leftover legacy folder -> confirms -> calls cleanLegacyItem
-		await user.click(screen.getByRole("button", { name: "storage.location.legacyClean" }));
-		await waitFor(() => expect(store.get(confirmDialogAtom)?.variant).toBe("danger"));
-		await act(async () => store.get(confirmDialogAtom)?.onConfirm(false));
-		expect(cleanedLegacyIds).toEqual(["legacy-home-1"]);
-	});
+it("只展示当前数据根，显式环境下不能改写缓存或迁移和清理旧目录",async()=>{
+		const revealed: string[] = [];
+		Object.assign(window.piSquare.shell, { showItemInFolder: async (path: string) => { revealed.push(path); } });
+Object.assign(window.piSquare.storage,{getLocationOverview:async()=>({piSquareHome:"/current",updateCacheDir:"/updates",updateDirsFollowHome:true,envOverride:"PI_SQUARE_HOME"})});
+const user=userEvent.setup();render(<StorageSettings/>);
+expect(await screen.findByText("/current")).toBeTruthy();
+expect(screen.queryByRole("button",{name:"storage.location.legacyClean"})).toBeNull();
+const change=screen.getByRole("button",{name:"storage.location.change"});
+expect(change.hasAttribute("disabled")).toBe(true);
+await user.click(screen.getByRole("button",{name:"storage.location.open"}));
+		expect(revealed).toEqual(["/current"]);
+});
 });

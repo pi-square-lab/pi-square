@@ -1,5 +1,5 @@
-import { cn } from "@tengen-agent/ui/utils";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@tengen-agent/ui/dropdown-menu";
+import { cn } from "@pi-square-lab/ui/utils";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@pi-square-lab/ui/dropdown-menu";
 import type { JSX } from "react";
 
 /**

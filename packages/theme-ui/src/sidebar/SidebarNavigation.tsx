@@ -1,8 +1,8 @@
 import { useMemo, type JSX, type RefCallback } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { NavIndicatorBounds, SidebarNavItem } from "@tengen-agent/theme-sdk/sidebar";
-import { cn } from "@tengen-agent/ui/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { NavIndicatorBounds, SidebarNavItem } from "@pi-square-lab/theme-sdk/sidebar";
+import { cn } from "@pi-square-lab/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { SidebarNavBadgeView } from "./SidebarNavBadgeView";
 import { SidebarNavIcon } from "./SidebarNavIcon";

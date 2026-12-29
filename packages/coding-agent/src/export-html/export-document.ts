@@ -1,5 +1,5 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
-import type { ConversationDocumentEntry } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core";
+import type { ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import { CODING_AGENT_SESSION_VIEW_VERSION } from "../sessions/index.js";
 import type {
 	HtmlExportOptions,

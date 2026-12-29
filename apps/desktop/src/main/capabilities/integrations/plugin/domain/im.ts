@@ -3,7 +3,7 @@ import {
 	type ImLogEntry,
 	type ImRuntimeStatus,
 	type ImStatusSnapshot,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { parseImAgentModelKey } from "../helpers.js";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 

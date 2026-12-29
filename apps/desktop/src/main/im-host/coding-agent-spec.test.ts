@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { app } from "electron";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 // 形参必须显式声明：断言要读第二个参数（runAgentRuntimeCli 的 options）。
@@ -14,7 +16,7 @@ vi.mock("electron", () => ({
 	},
 }));
 
-vi.mock("@tengen/cli-host", () => ({
+vi.mock("@pi-square/cli-host", () => ({
 	runAgentRuntimeCli: runtimeSelector,
 }));
 
@@ -22,7 +24,7 @@ import { runAgentRpcCommand } from "../cli/agent-rpc-command.js";
 import { buildCodingAgentSpec } from "./coding-agent-spec.js";
 
 const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
-const originalPackageDir = process.env.TENGEN_PACKAGE_DIR;
+const originalPackageDir = process.env.PI_SQUARE_PACKAGE_DIR;
 
 function normalizePathSeparators(value: string): string {
 	return value.replaceAll("\\", "/");
@@ -37,9 +39,9 @@ afterEach(() => {
 		Reflect.deleteProperty(process, "resourcesPath");
 	}
 	if (originalPackageDir === undefined) {
-		delete process.env.TENGEN_PACKAGE_DIR;
+		delete process.env.PI_SQUARE_PACKAGE_DIR;
 	} else {
-		process.env.TENGEN_PACKAGE_DIR = originalPackageDir;
+		process.env.PI_SQUARE_PACKAGE_DIR = originalPackageDir;
 	}
 });
 
@@ -69,6 +71,38 @@ describe("IM coding-agent invocation", () => {
 		expect(spec.prefixArgs).not.toContain("--agent-runtime");
 	});
 
+	test("development uses the staged RPC bundle independently of the working directory", () => {
+		const base = resolve("isolated-desktop");
+		vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+		const original = app.isPackaged;
+		try {
+			Object.assign(app, { isPackaged: false });
+			vi.spyOn(app, "getAppPath").mockReturnValue(join(base, "dist", "main"));
+			const packageDir = join(base, ".artifacts", "coding-agent");
+			expect(
+				buildCodingAgentSpec({ agentModel: { provider: "local", model: "fixture", reasoningLevel: "off" } }),
+			).toEqual({
+				bin: process.execPath,
+				packageDir,
+				runAsNode: true,
+				prefixArgs: [
+					join(packageDir, "dist", "agent-rpc-cli.mjs"),
+					"--provider",
+					"local",
+					"--model",
+					"fixture",
+					"--thinking",
+					"off",
+					"--scenario",
+					"im-claw",
+				],
+			});
+		} finally {
+			Object.assign(app, { isPackaged: original });
+			vi.unstubAllGlobals();
+		}
+	});
+
 	test("routes the Electron discriminator through the single CLI Runtime host", async () => {
 		Object.defineProperty(process, "resourcesPath", {
 			configurable: true,
@@ -76,7 +110,10 @@ describe("IM coding-agent invocation", () => {
 		});
 
 		await expect(runAgentRpcCommand(["--mode", "rpc"])).resolves.toBe(0);
-		expect(runtimeSelector).toHaveBeenCalledWith(["--mode", "rpc"], expect.anything());
+		expect(runtimeSelector).toHaveBeenCalledWith(
+			["--mode", "rpc"],
+			expect.objectContaining({ durableEntries: join(process.resourcesPath, "coding-agent", "dist") }),
+		);
 	});
 
 	test("即使凭据装配不可用也照常把子进程拉起来", async () => {

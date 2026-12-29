@@ -9,7 +9,7 @@ import { getModelsConfigPath } from "./model-settings-service.js";
  * network / DNS / TLS failures.
  *
  * Resolves the provider from local models.json (LAN servers like Ollama / vLLM).
- * The remote provider catalogue went away with the Tengen server (ADR-0156).
+ * The remote provider catalogue went away with the pi-square server (ADR-0156).
  *
  * Use the provider's inference route, without copying its credentials or URL path.
  *

@@ -2,7 +2,6 @@ import type {
 	ImAgentModelRef,
 	ImBridgeConfig,
 	ImBridgeStatus,
-	ImLegacyDetection,
 	ImLogEvent,
 	ImSetConfigPayload,
 	ImTransportSelector,
@@ -81,8 +80,6 @@ export interface ImBridgeSettingsModel {
 	testResult: string | null;
 	logsOpen: boolean;
 	logs: ImLogEvent[];
-	legacy: ImLegacyDetection | null;
-	importing: boolean;
 	probing: boolean;
 	probeResult: ProbeResult | null;
 	setFeishuDialogOpen: (open: boolean) => void;
@@ -93,8 +90,6 @@ export interface ImBridgeSettingsModel {
 	setShowSecret: React.Dispatch<React.SetStateAction<boolean>>;
 	setLogsOpen: (open: boolean) => void;
 	updateFeishuField: <K extends keyof FeishuFormState>(key: K, value: FeishuFormState[K]) => void;
-	onImportLegacy: () => Promise<void>;
-	onSkipLegacy: () => void;
 	onPickModel: (next: ImAgentModelRef | null) => Promise<void>;
 	onProbeModel: () => Promise<void>;
 	onToggleEnabled: (enabled: boolean) => Promise<void>;
@@ -142,8 +137,6 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 	const [testResult, setTestResult] = useState<string | null>(null);
 	const [logsOpen, setLogsOpen] = useState(false);
 	const [logs, setLogs] = useState<ImLogEvent[]>([]);
-	const [legacy, setLegacy] = useState<ImLegacyDetection | null>(null);
-	const [importing, setImporting] = useState(false);
 	const [probing, setProbing] = useState(false);
 	const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
 	const unsubRef = useRef<(() => void) | null>(null);
@@ -151,13 +144,13 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 	useEffect(() => {
 		let cancelled = false;
 		(async () => {
-			const loadedConfig = await window.tengen.im.getConfig();
+			const loadedConfig = await window.piSquare.im.getConfig();
 			if (cancelled) return;
 			setConfig(loadedConfig);
 			setFeishuForm(feishuFormFromConfig(loadedConfig));
 			setChannelForm(channelFormFromConfig(loadedConfig, loadedConfig.transport));
 
-			const unsub = await window.tengen.im.subscribeStatus(
+			const unsub = await window.piSquare.im.subscribeStatus(
 				(snap) => setStatus(snap),
 				(log) => setLogs((prev) => [log, ...prev].slice(0, 500)),
 			);
@@ -166,15 +159,6 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 				return;
 			}
 			unsubRef.current = unsub;
-
-			try {
-				const detected = await window.tengen.im.detectLegacy();
-				if (!cancelled && detected.hasLegacyData) {
-					setLegacy(detected);
-				}
-			} catch {
-				// best effort; non-fatal
-			}
 		})();
 
 		return () => {
@@ -198,30 +182,12 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 	}, []);
 
 	const refreshConfig = useCallback(async () => {
-		const refreshed = await window.tengen.im.getConfig();
+		const refreshed = await window.piSquare.im.getConfig();
 		setConfig(refreshed);
 		setFeishuForm(feishuFormFromConfig(refreshed));
 		setChannelForm(channelFormFromConfig(refreshed, refreshed.transport));
 		return refreshed;
 	}, []);
-
-	const handleImportLegacy = useCallback(async () => {
-		if (!legacy || importing) return;
-		setImporting(true);
-		try {
-			const result = await window.tengen.im.importLegacy(legacy);
-			if (result.ok) {
-				await refreshConfig();
-				setLegacy(null);
-				setSaveOk(t("imbImportOk"));
-				recordSettingsUsage({ tab: "im", action: "imported", target: "legacy-config" });
-			} else {
-				setSaveError(result.error ?? t("imbImportFail"));
-			}
-		} finally {
-			setImporting(false);
-		}
-	}, [importing, legacy, refreshConfig, t]);
 
 	const handlePickModel = useCallback(
 		async (next: ImAgentModelRef | null) => {
@@ -231,7 +197,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			setSaveOk(null);
 			setProbeResult(null);
 			try {
-				const result = await window.tengen.im.setConfig({
+				const result = await window.piSquare.im.setConfig({
 					enabled: config.enabled,
 					transport: config.transport,
 					agentModel: next,
@@ -258,7 +224,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setProbing(true);
 		setProbeResult(null);
 		try {
-			const result = await window.tengen.im.probeAgentModel(config.agentModel);
+			const result = await window.piSquare.im.probeAgentModel(config.agentModel);
 			setProbeResult({
 				ok: result.ok,
 				msg: result.ok ? (result.message ?? t("testOk")) : (result.error ?? t("testUnknown")),
@@ -298,7 +264,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 					feishu:
 						config.transport === "feishu" ? feishuFormToPayload(config, feishuForm, enabled).feishu : undefined,
 				};
-				const result = await window.tengen.im.setConfig(payload);
+				const result = await window.piSquare.im.setConfig(payload);
 				if (!result.ok) {
 					setSaveError(result.error ?? t("saveFailed"));
 				} else {
@@ -320,7 +286,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			setSaveError(null);
 			setSaveOk(null);
 			try {
-				const result = await window.tengen.im.setConfig({
+				const result = await window.piSquare.im.setConfig({
 					enabled: config.enabled,
 					transport: next,
 				});
@@ -344,7 +310,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		if (!ok) return;
 		setSaving(true);
 		try {
-			const result = await window.tengen.im.wechat.logout();
+			const result = await window.piSquare.im.wechat.logout();
 			if (!result.ok) {
 				setSaveError(result.error ?? t("unbindError"));
 				return;
@@ -363,7 +329,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setSaveError(null);
 		setSaveOk(null);
 		try {
-			const result = await window.tengen.im.setConfig(feishuFormToPayload(config, feishuForm, config.enabled));
+			const result = await window.piSquare.im.setConfig(feishuFormToPayload(config, feishuForm, config.enabled));
 			if (!result.ok) {
 				setSaveError(result.error ?? t("saveFailed"));
 				return;
@@ -383,7 +349,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setTesting(true);
 		setTestResult(null);
 		try {
-			const result = await window.tengen.im.testConnection({
+			const result = await window.piSquare.im.testConnection({
 				appId: feishuForm.appId.trim(),
 				appSecret: feishuForm.appSecret,
 				verificationToken: config.feishu.verificationToken || undefined,
@@ -398,7 +364,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 	}, [config, feishuForm, testing, t]);
 
 	const handleOpenLogs = useCallback(async () => {
-		const initial = await window.tengen.im.getRecentLogs();
+		const initial = await window.piSquare.im.getRecentLogs();
 		setLogs(initial);
 		setLogsOpen(true);
 	}, []);
@@ -418,7 +384,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setSaveError(null);
 		setSaveOk(null);
 		if (!config.feishu.appId && (config.transport !== "feishu" || !config.enabled)) {
-			void window.tengen.im.setConfig({ enabled: true, transport: "feishu" });
+			void window.piSquare.im.setConfig({ enabled: true, transport: "feishu" });
 		}
 		setFeishuBindDialogOpen(true);
 	}, [config]);
@@ -452,7 +418,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setChannelError(null);
 		setChannelMessage(null);
 		try {
-			const result = await window.tengen.im.setConfig(
+			const result = await window.piSquare.im.setConfig(
 				channelFormToPayload(config, channelDialogTransport, channelForm),
 			);
 			if (!result.ok) {
@@ -472,7 +438,9 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setChannelError(null);
 		setChannelMessage(null);
 		try {
-			const result = await window.tengen.im.testConnection(channelTestPayload(channelDialogTransport, channelForm));
+			const result = await window.piSquare.im.testConnection(
+				channelTestPayload(channelDialogTransport, channelForm),
+			);
 			if (result.ok) setChannelMessage(result.message ?? t("testPass"));
 			else setChannelError(result.error ?? t("testFail"));
 		} finally {
@@ -485,7 +453,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setChannelBusy(true);
 		setChannelError(null);
 		try {
-			const result = await window.tengen.im.whatsapp.startBind();
+			const result = await window.piSquare.im.whatsapp.startBind();
 			if (!result.ok) setChannelError(result.error ?? t("bindFailed"));
 			else setChannelMessage(t("bindStarted"));
 		} finally {
@@ -497,7 +465,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		if (channelDialogTransport !== "whatsapp" || channelBusy) return;
 		setChannelBusy(true);
 		try {
-			const result = await window.tengen.im.whatsapp.logout();
+			const result = await window.piSquare.im.whatsapp.logout();
 			if (!result.ok) setChannelError(result.error ?? t("unbindError"));
 			else await refreshConfig();
 		} finally {
@@ -517,7 +485,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 			setSaveError(null);
 			setSaveOk(null);
 			try {
-				const result = await window.tengen.im.clearChannel(transport);
+				const result = await window.piSquare.im.clearChannel(transport);
 				if (!result.ok) {
 					setSaveError(result.error ?? t("clearChannelFailed"));
 					return;
@@ -537,7 +505,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		if (!window.confirm(t("unbindConfirm"))) return;
 		setSaving(true);
 		try {
-			const result = await window.tengen.im.signal.logout();
+			const result = await window.piSquare.im.signal.logout();
 			if (!result.ok) {
 				setSaveError(result.error ?? t("unbindError"));
 				return;
@@ -558,7 +526,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setSaveError(null);
 		setSaveOk(null);
 		if (!config.signal.bound && (config.transport !== "signal" || !config.enabled)) {
-			void window.tengen.im.setConfig({ enabled: true, transport: "signal" });
+			void window.piSquare.im.setConfig({ enabled: true, transport: "signal" });
 		}
 		setSignalDialogOpen(true);
 	}, [config]);
@@ -568,7 +536,7 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setSaveError(null);
 		setSaveOk(null);
 		if (!config.wechat.bound && (config.transport !== "wechat" || !config.enabled)) {
-			void window.tengen.im.setConfig({ enabled: true, transport: "wechat" });
+			void window.piSquare.im.setConfig({ enabled: true, transport: "wechat" });
 		}
 		setWechatDialogOpen(true);
 	}, [config]);
@@ -613,8 +581,6 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		testResult,
 		logsOpen,
 		logs,
-		legacy,
-		importing,
 		probing,
 		probeResult,
 		setFeishuDialogOpen,
@@ -625,8 +591,6 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		setShowSecret,
 		setLogsOpen,
 		updateFeishuField,
-		onImportLegacy: handleImportLegacy,
-		onSkipLegacy: () => setLegacy(null),
 		onPickModel: handlePickModel,
 		onProbeModel: handleProbeModel,
 		onToggleEnabled: handleToggleEnabled,
@@ -642,10 +606,10 @@ export function useImBridgeSettingsModel(): ImBridgeSettingsModel {
 		onSaveFeishu: handleSaveFeishu,
 		onTestFeishu: handleTestFeishu,
 		onRestart: async () => {
-			await window.tengen.im.restart();
+			await window.piSquare.im.restart();
 		},
 		onClearAutomationDeliveryChat: async () => {
-			await window.tengen.im.clearAutomationDeliveryChat();
+			await window.piSquare.im.clearAutomationDeliveryChat();
 		},
 		onOpenLogs: handleOpenLogs,
 		onWechatConfirmedRefresh: () => {

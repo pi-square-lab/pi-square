@@ -1,5 +1,5 @@
-import { type EcosystemHookEvent, EcosystemHookRuntime, type HookRunSummary } from "@tengen/coding-agent/hooks";
-import { PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES } from "@tengen-agent/plugin-sdk";
+import { type EcosystemHookEvent, EcosystemHookRuntime, type HookRunSummary } from "@pi-square/coding-agent/hooks";
+import { PLUGIN_CODING_AGENT_HOOK_EVENT_NAMES } from "@pi-square-lab/plugin-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDesktopPluginHookAdapterFactory } from "./coding-agent-hook-adapter.js";
 import { setDesktopPluginHookInvoker } from "./coding-agent-hook-invocation.js";

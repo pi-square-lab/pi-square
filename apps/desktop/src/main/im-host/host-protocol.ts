@@ -1,5 +1,5 @@
 /**
- * TypeScript counterpart of tengen-im-gateway/internal/hostproto.
+ * TypeScript counterpart of pi-square-im-gateway/internal/hostproto.
  *
  * Defines the NDJSON frames exchanged with the im-gateway sidecar over its
  * stdin/stdout pipes. Frames flowing parent → child are written to the
@@ -87,8 +87,8 @@ export interface FeishuConfig {
  *   - `enabled`: tells the sidecar to select wechat as the active transport
  *   - `statePath`: absolute path to the persistent credentials JSON,
  *     letting the parent override the wechat package's default
- *     `~/.tengen/im-gateway/wechat.json` so the file lives next to other
- *     desktop-app tengen data.
+ *     `~/.pi-square/im-gateway/wechat.json` so the file lives next to other
+ *     desktop-app piSquare data.
  */
 export interface WechatConfig {
 	enabled: boolean;
@@ -198,38 +198,18 @@ export interface SessionStateEntry {
  * but the parent should never rely on that.
  *
  * `conversationCwd` is the absolute cwd shared by all IM sessions
- * (`DEFAULT_IM_CONVERSATION_CWD`, `~/.tengen/im-gateway/conversation`). It
+ * (`DEFAULT_IM_CONVERSATION_CWD`, `~/.pi-square/im-gateway/conversation`). It
  * is physically separate from desktop-app's "对话" cwd (ADR-0005) so the
  * two sides don't share sessions or generated artifacts.
  */
 /**
- * Overrides how the sidecar invokes the coding-agent subprocess. When
- * omitted, the sidecar falls back to `tengen` on PATH — only valid in dev
- * where workspace linking puts it there. Production must populate this so
- * the sidecar can spawn the packaged Tengen.app executable (which detects
- * `--agent-rpc` in argv and short-circuits into coding-agent's main).
- *
- * Final argv: [bin, ...prefixArgs, "--mode", "rpc", "--cwd", <cwd>, ...].
+ * Desktop 必须提供与父进程独立传入的宿主身份一致的随包入口。工作区由网关固定。
  */
 export interface CodingAgentSpec {
 	bin: string;
-	prefixArgs?: string[];
-	/**
-	 * When true, the sidecar sets `ELECTRON_RUN_AS_NODE=1` before spawning
-	 * `bin`. Windows packaged builds need this because the GUI Electron
-	 * executable closes stdio too early for the RPC protocol.
-	 */
-	runAsNode?: boolean;
-	/**
-	 * Forwarded to the spawned coding-agent subprocess as
-	 * `TENGEN_PACKAGE_DIR`. The agent's `getPackageDir()` falls back to
-	 * walking up `__dirname` to find `package.json`, which lands on the
-	 * host bundle's tree once coding-agent is Vite-bundled into Electron's
-	 * main process. Setting this explicitly points at the staged
-	 * `coding-agent/` directory (resources in prod, workspace in dev) so
-	 * `getThemesDir()` / `getExportTemplateDir()` resolve correctly.
-	 */
-	packageDir?: string;
+	prefixArgs: string[];
+	runAsNode: true;
+	packageDir: string;
 }
 
 export interface InitFrame {

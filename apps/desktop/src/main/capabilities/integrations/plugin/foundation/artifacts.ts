@@ -1,4 +1,4 @@
-import { FOUNDATION_ARTIFACT_CAPABILITIES, type PersistedArtifact } from "@tengen-agent/capability-sdk";
+import { FOUNDATION_ARTIFACT_CAPABILITIES, type PersistedArtifact } from "@pi-square-lab/capability-sdk";
 import { PLUGIN_CAPABILITY_PERMISSIONS, type PluginCapabilitySessionAccess } from "../types.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {

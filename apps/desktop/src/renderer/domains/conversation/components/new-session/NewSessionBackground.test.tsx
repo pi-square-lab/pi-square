@@ -9,8 +9,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // 只替掉网格那个组件，遮罩常量走真值：涂鸦那档要复用它。
-vi.mock("@tengen-agent/theme-ui/chat/NewSessionBackground", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@tengen-agent/theme-ui/chat/NewSessionBackground")>()),
+vi.mock("@pi-square-lab/theme-ui/chat/NewSessionBackground", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@pi-square-lab/theme-ui/chat/NewSessionBackground")>()),
 	NewSessionBackground: () => <div data-testid="grid" />,
 }));
 
@@ -26,7 +26,7 @@ vi.mock("@shared/components/chat-doodle/DoodleTexture", () => ({
 	DoodleTexture: () => <div data-testid="doodle" />,
 }));
 
-const STORAGE_KEY = "tengen-new-session-texture";
+const STORAGE_KEY = "pi-square-new-session-texture";
 
 /** atom 的初值在模块加载时就从 localStorage 读走了，所以每次都要先写值再重新 import。 */
 async function renderBackground(stored: string | null) {

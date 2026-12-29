@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import {
 	type ConversationTagsSnapshot,
 	type CreateConversationTagInput,
@@ -16,13 +16,13 @@ import {
 } from "../../shared/conversation-tags.js";
 
 /**
- * 会话标签仓库：~/.tengen/desktop-app/conversation-tags.json 的单一写者。
+ * 会话标签仓库：~/.pi-square/desktop-app/conversation-tags.json 的单一写者。
  *
  * 启动读一次进内存，之后所有变更改内存再原子落盘，永不重新读盘——
  * 写入是同步的且中间没有 await，因此「读-改-写」不存在交错窗口。
  */
 
-const DEFAULT_PATH = join(getTengenHomePath(), "desktop-app", "conversation-tags.json");
+const DEFAULT_PATH = join(getPiSquareHomePath(), "desktop-app", "conversation-tags.json");
 
 export function defaultConversationTagsPath(): string {
 	return DEFAULT_PATH;
@@ -47,7 +47,7 @@ function read(filePath: string): ConversationTagsSnapshot {
 	if (!existsSync(filePath)) return emptyConversationTags();
 	try {
 		const parsed = parseConversationTagsFile(JSON.parse(readFileSync(filePath, "utf-8")) as unknown);
-		return transformAssignments(parsed, (path) => fromPortableTengenPath(path));
+		return transformAssignments(parsed, (path) => fromPortablePiSquarePath(path));
 	} catch {
 		return emptyConversationTags();
 	}
@@ -68,7 +68,7 @@ function commit(filePath: string, next: ConversationTagsSnapshot): ConversationT
 	try {
 		atomicWriteJSON(
 			filePath,
-			serializeConversationTags(transformAssignments(next, (path) => toPortableTengenPath(path))),
+			serializeConversationTags(transformAssignments(next, (path) => toPortablePiSquarePath(path))),
 		);
 	} catch {
 		// 落盘失败时保留内存态，避免界面回滚到旧值；下一次变更会重试写入。

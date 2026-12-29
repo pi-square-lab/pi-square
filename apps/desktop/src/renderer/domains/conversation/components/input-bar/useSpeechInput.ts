@@ -39,7 +39,7 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 	useEffect(() => {
 		if (!speechEnabled) return;
 		let active = true;
-		const unsubscribe = window.tengen.speechInput.onEvent((event) => {
+		const unsubscribe = window.piSquare.speechInput.onEvent((event) => {
 			if (!active) return;
 			if (event.type === "status") {
 				setStatus(event.status);
@@ -62,14 +62,14 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 				setStatus((current) => ({ ...current, phase: "error", errorCode: event.code }));
 			}
 		});
-		void window.tengen.speechInput.getStatus().then((next) => {
+		void window.piSquare.speechInput.getStatus().then((next) => {
 			if (active) setStatus(next);
 		});
 		return () => {
 			active = false;
 			unsubscribe();
 			void captureRef.current?.stop();
-			if (sessionIdRef.current) void window.tengen.speechInput.cancel(sessionIdRef.current);
+			if (sessionIdRef.current) void window.piSquare.speechInput.cancel(sessionIdRef.current);
 			clearSpeechText();
 		};
 	}, [speechEnabled]);
@@ -80,7 +80,7 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 		const capture = captureRef.current;
 		captureRef.current = null;
 		await capture?.stop();
-		if (sessionId) await window.tengen.speechInput.stop(sessionId);
+		if (sessionId) await window.piSquare.speechInput.stop(sessionId);
 		clearSpeechText();
 	}, []);
 
@@ -100,7 +100,7 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 			}
 			let readyStatus = status;
 			if (status.phase === "error") {
-				readyStatus = await window.tengen.speechInput.getStatus();
+				readyStatus = await window.piSquare.speechInput.getStatus();
 				setStatus(readyStatus);
 				if (needsModelDownload(readyStatus)) {
 					setPromptOpen(true);
@@ -109,16 +109,16 @@ export function useSpeechInput(enabled: boolean): SpeechInputModel {
 			}
 			if (readyStatus.phase !== "ready") return;
 
-			const { sessionId } = await window.tengen.speechInput.start();
+			const { sessionId } = await window.piSquare.speechInput.start();
 			sessionIdRef.current = sessionId;
 			const capture = new MicrophonePcmCapture();
 			captureRef.current = capture;
 			try {
-				await capture.start((samples) => window.tengen.speechInput.pushAudio(sessionId, samples));
+				await capture.start((samples) => window.piSquare.speechInput.pushAudio(sessionId, samples));
 			} catch {
 				captureRef.current = null;
 				sessionIdRef.current = null;
-				await window.tengen.speechInput.cancel(sessionId);
+				await window.piSquare.speechInput.cancel(sessionId);
 				setStatus((current) => ({
 					...current,
 					phase: "error",

@@ -3,9 +3,9 @@ import type {
 	TeamMemberModelControlDescriptor,
 	TeamSelectableModelDescriptor,
 	TeamWorkItemModelOverride,
-} from "@tengen/agent-team";
-import type { Api, Model } from "@tengen/ai";
-import { getModelReasoningInfo } from "@tengen/ai/reasoning-presets";
+} from "@pi-square/agent-team";
+import type { Api, Model } from "@pi-square/ai";
+import { getModelReasoningInfo } from "@pi-square/ai/reasoning-presets";
 import { hasActiveLeaderModelControl, type TeamMemberModelPreference } from "../../shared/agent-team-member-model.js";
 
 export type AvailableModelDescriptor = Pick<

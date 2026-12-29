@@ -1,4 +1,4 @@
-import { DOMAIN_DOWNLOAD_CAPABILITIES, type DownloadItem } from "@tengen-agent/capability-sdk";
+import { DOMAIN_DOWNLOAD_CAPABILITIES, type DownloadItem } from "@pi-square-lab/capability-sdk";
 import type { PluginCapabilitySessionAccess } from "../types.js";
 
 export const pluginDownloadMethods = {

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { Context } from "@tengen/ai";
+import type { Context } from "@pi-square/ai";
 import { expect, it } from "vitest";
 import { block, call, productSession } from "./product-turn.js";
 

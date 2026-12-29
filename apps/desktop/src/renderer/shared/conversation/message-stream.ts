@@ -1,5 +1,5 @@
-import type { AssistantMessage, AssistantMessageEvent } from "@tengen/ai";
-import type { ConversationAgentMessageEvent } from "@tengen/runtime-core/conversation";
+import type { AssistantMessage, AssistantMessageEvent } from "@pi-square/ai";
+import type { ConversationAgentMessageEvent } from "@pi-square/runtime-core/conversation";
 import type { ContentBlock, ToolCallBlock } from "./content-blocks";
 import { createConversationAgentMessage } from "./message-factories";
 import type { ConversationAgentMessageViewModel } from "./types";

@@ -63,7 +63,7 @@ vi.mock("../mcp/mcp-reference-catalog.js", () => ({
 	loadBuiltinMcpServers: () => ({}),
 	listReferenceableMcpServers: ({ source }: { source: string }) => [
 		{
-			name: source === process.env.TENGEN_CODING_AGENT_DIR ? "docs" : "wrong-scope",
+			name: source === process.env.PI_SQUARE_CODING_AGENT_DIR ? "docs" : "wrong-scope",
 			config: { headers: { auth: "private-key" } },
 		},
 		{ name: "disabled", disabled: true },
@@ -90,7 +90,7 @@ const api = createSubagentsApi(
 
 beforeEach(async () => {
 	directory = await mkdtemp(join(process.cwd(), ".subagent-ipc-"));
-	vi.stubEnv("TENGEN_CODING_AGENT_DIR", directory);
+	vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", directory);
 	fixture.enabled = true;
 	teardown = registerSubagentsIpc(owner as unknown as WebContents);
 });

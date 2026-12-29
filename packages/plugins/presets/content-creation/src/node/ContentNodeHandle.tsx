@@ -1,5 +1,5 @@
 import { Handle, Position } from "@xyflow/react";
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import {
 	CONTENT_FLOW_LEFT_ACTION_HANDLE_ID,
 	CONTENT_FLOW_RIGHT_ACTION_HANDLE_ID,

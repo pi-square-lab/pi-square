@@ -56,7 +56,7 @@ function Content({ approval }: { approval: ActiveActionApproval }): JSX.Element 
 
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.im
+		void window.piSquare.im
 			.getConfig()
 			.then((config) => {
 				if (cancelled) return;

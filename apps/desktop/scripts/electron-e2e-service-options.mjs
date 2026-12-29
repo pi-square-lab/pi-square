@@ -13,7 +13,7 @@ export function resolveElectronE2eServiceOptions({ platform = process.platform, 
 }
 
 export function resolveElectronE2eSpecRetryOptions({
-	packaged = process.env.TENGEN_E2E_PACKAGED === "1",
+	packaged = process.env.PI_SQUARE_E2E_PACKAGED === "1",
 } = {}) {
 	const retries = packaged ? 1 : 0;
 	return {

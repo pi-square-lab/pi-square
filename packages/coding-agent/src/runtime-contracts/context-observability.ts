@@ -1,4 +1,4 @@
-import { defineRuntimeObservation, type RuntimeObservationFailure } from "@tengen/runtime-core";
+import { defineRuntimeObservation, type RuntimeObservationFailure } from "@pi-square/runtime-core";
 
 export interface CodingAgentCompactionPrefireObservation {
 	readonly phase: "cached" | "failed" | "cancelled";

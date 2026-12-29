@@ -3,7 +3,7 @@ import type {
 	CodemodeCallRecord,
 	CodemodeTokenEstimate,
 	CodemodeToolDetails,
-} from "@tengen/coding-agent/codemode";
+} from "@pi-square/coding-agent/codemode";
 
 /** The renderer keeps the tool name as a literal; the type check pins it to the coding-agent constant. */
 export const CODEMODE_TOOL: typeof CODEMODE_TOOL_NAME = "codemode";

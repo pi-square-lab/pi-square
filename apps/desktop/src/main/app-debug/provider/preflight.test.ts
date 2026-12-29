@@ -4,7 +4,7 @@ import {
 	AssistantMessageEventStream,
 	type Model,
 	type SimpleStreamFunction,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import { createProviderDebugDefinitions } from "./definitions.js";
 import { type ProviderPreflightDependencies, type ProviderPreflightError, runProviderPreflight } from "./preflight.js";

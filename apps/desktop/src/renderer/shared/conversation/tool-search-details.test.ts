@@ -10,7 +10,7 @@ describe("parseToolSearchDetails", () => {
 					{
 						name: "vetd_create",
 						summary: "Create a design",
-						origin: { kind: "plugin", pluginId: "tengen-ui-design" },
+						origin: { kind: "plugin", pluginId: "pi-square-ui-design" },
 					},
 					{ name: "vetd_status", summary: "Read status" },
 					{ summary: "dropped: no name" },

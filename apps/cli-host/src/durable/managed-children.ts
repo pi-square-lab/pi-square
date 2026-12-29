@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { type Context, createAssistantMessage, type SimpleStreamOptions, type StreamFunction } from "@tengen/ai";
-import type { DurableHandlers, DurableParams, DurablePeer, hostModelHandlers } from "@tengen/runtime-node/durable";
-import { manualTeamTool } from "@tengen/runtime-pi-durable";
+import { type Context, createAssistantMessage, type SimpleStreamOptions, type StreamFunction } from "@pi-square/ai";
+import type { DurableHandlers, DurableParams, DurablePeer, hostModelHandlers } from "@pi-square/runtime-node/durable";
+import { manualTeamTool } from "@pi-square/runtime-pi-durable";
 
 export const childInstructions = {
 	reviewer:

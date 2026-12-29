@@ -4,8 +4,8 @@ import {
 	type TeamMemberTurnAttempt,
 	type TeamSessionDocument,
 	type TeamWorkItem,
-} from "@tengen/agent-team";
-import type { RuntimeHost } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import type { TeamSessionEventHub } from "./team-session-event-hub.js";

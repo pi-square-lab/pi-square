@@ -1,5 +1,5 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import { type Api, type Model, resolveModelThinkingLevel } from "@tengen/ai";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import { type Api, type Model, resolveModelThinkingLevel } from "@pi-square/ai";
 import type { CodingAgentAuthRuntime } from "../auth/index.js";
 import {
 	type CodingAgentExtensionRequirements,

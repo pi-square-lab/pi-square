@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type ConversationId, defineDoc, type TaskId, type Tx } from "@earendil-works/pi-durable";
-import type { Context, Message, UserMessage } from "@tengen/ai";
-import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
+import type { Context, Message, UserMessage } from "@pi-square/ai";
+import type { RuntimeTurnPrompt } from "@pi-square/runtime-core";
 import {
 	type AgentRunPreparationResult,
 	composeModelCallSystemPrompt,
@@ -17,7 +17,7 @@ import {
 	resolveModelCallFrame,
 	type SessionContextRecord,
 	type SessionInput,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 
 import type { DurableOperations } from "./operation.js";
 

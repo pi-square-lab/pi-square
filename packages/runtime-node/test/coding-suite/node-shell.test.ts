@@ -38,10 +38,10 @@ describe("Node shell runtime", () => {
 		expect(() =>
 			resolveNodeShell({
 				customShellPath: "C:/missing/bash.exe",
-				settingsPath: "C:/tengen/settings.json",
+				settingsPath: "C:/pi-square/settings.json",
 				fileExists: () => false,
 			}),
-		).toThrow("Please update shellPath in C:/tengen/settings.json");
+		).toThrow("Please update shellPath in C:/pi-square/settings.json");
 	});
 
 	it("prefers Git Bash on Windows while filtering WSL/WindowsApps stubs and avoiding shims when a real install exists", () => {
@@ -185,7 +185,7 @@ describe("Node shell runtime", () => {
 	});
 
 	it("prepends the managed bin directory exactly once", () => {
-		const binDirectory = process.platform === "win32" ? "C:/tengen/bin" : "/tengen/bin";
+		const binDirectory = process.platform === "win32" ? "C:/pi-square/bin" : "/pi-square/bin";
 		const initialPath =
 			process.platform === "win32"
 				? ["C:/Windows", "C:/tools"].join(delimiter)

@@ -1,6 +1,6 @@
+import type { KnowledgeDropOverlayViewProps } from "@pi-square-lab/theme-ui/overlays";
 import { knowledgeImportDraftAtom } from "@shared/store/atoms";
 import { useMatches, useNavigate } from "@tanstack/react-router";
-import type { KnowledgeDropOverlayViewProps } from "@tengen-agent/theme-ui/overlays";
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +11,7 @@ function hasExternalFiles(event: DragEvent): boolean {
 
 function toSourcePaths(dataTransfer: DataTransfer): string[] {
 	return Array.from(dataTransfer.files)
-		.map((file) => window.tengen.fs.pathForFile(file))
+		.map((file) => window.piSquare.fs.pathForFile(file))
 		.filter(Boolean);
 }
 

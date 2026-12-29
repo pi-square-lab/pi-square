@@ -11,7 +11,7 @@
 
 ## 主进程 sourcemap
 
-`vite.main.config.ts` 只在 `TENGEN_BUILD_ENV=development` 或 Vite mode 为 `development` 时生成 sourcemap。
+`vite.main.config.ts` 只在 `PI_SQUARE_BUILD_ENV=development` 或 Vite mode 为 `development` 时生成 sourcemap。
 
 原因：
 
@@ -30,7 +30,7 @@
 
 onnxruntime-web 的 `ort-wasm-simd-threaded.jsep.{mjs,wasm}` 与 PP-OCRv5 模型（`ppocrv5_det.onnx`、
 `ppocrv5_rec.onnx`、`ppocrv5_dict.txt`）不随包分发（ADR-0176）。用户在「设置 → 环境 → OCR 引擎」下载后，
-它们安装在 `~/.tengen/ocr-engine/<id>/`，主进程把该目录的 file:// URL 随 start 消息传给 runner。来源、长度与
+它们安装在 `~/.pi-square/ocr-engine/<id>/`，主进程把该目录的 file:// URL 随 start 消息传给 runner。来源、长度与
 SHA-256 由 `src/main/ocr/engine-manifest.json` 维护。
 
 维护要求：
@@ -47,9 +47,9 @@ SHA-256 由 `src/main/ocr/engine-manifest.json` 维护。
 
 目标平台来源优先级：
 
-1. `TENGEN_IM_GATEWAY_TARGET_PLATFORMS`
-2. `TENGEN_CLI_TARGET_PLATFORMS`
-3. `TENGEN_VENDOR_PLATFORM`
+1. `PI_SQUARE_IM_GATEWAY_TARGET_PLATFORMS`
+2. `PI_SQUARE_CLI_TARGET_PLATFORMS`
+3. `PI_SQUARE_VENDOR_PLATFORM`
 4. 当前构建宿主平台 `${process.platform}-${process.arch}`
 
 原因：
@@ -59,8 +59,8 @@ SHA-256 由 `src/main/ocr/engine-manifest.json` 维护。
 
 影响：
 
-- `dist:win` 等脚本已经设置 `TENGEN_VENDOR_PLATFORM` 和 `TENGEN_CLI_TARGET_PLATFORMS`，因此会只打包目标平台 sidecar。
-- 如需一次构建多个平台的 sidecar，可显式设置 `TENGEN_IM_GATEWAY_TARGET_PLATFORMS=win32-x64,linux-x64`。
+- `dist:win` 等脚本已经设置 `PI_SQUARE_VENDOR_PLATFORM` 和 `PI_SQUARE_CLI_TARGET_PLATFORMS`，因此会只打包目标平台 sidecar。
+- 如需一次构建多个平台的 sidecar，可显式设置 `PI_SQUARE_IM_GATEWAY_TARGET_PLATFORMS=win32-x64,linux-x64`。
 
 ## Electron locales
 
@@ -84,20 +84,20 @@ SHA-256 由 `src/main/ocr/engine-manifest.json` 维护。
 
 ## Windows 语音输入构建开关
 
-`TENGEN_SPEECH_INPUT_ENABLED` 是严格的构建期开关，只接受 `true` 或 `false`，未设置时默认启用。
+`PI_SQUARE_SPEECH_INPUT_ENABLED` 是严格的构建期开关，只接受 `true` 或 `false`，未设置时默认启用。
 它与目标平台共同决定语音能力：只有开关启用且目标包含 `win32-x64` 时才编入语音引擎。
 `build` / `pack` / `dist` 及纯 Node 构建脚本默认统一读取 `.env.production`；开发启动器显式读取
-`.env.development`，`dist:*:test` 的 `TENGEN_BUILD_ENV=test` 仍优先读取 `.env.test`。Shell 中直接设置的
+`.env.development`，`dist:*:test` 的 `PI_SQUARE_BUILD_ENV=test` 仍优先读取 `.env.test`。Shell 中直接设置的
 变量优先级最高。
 
 语音模型不随任何默认包分发（ADR-0164）。启用时，Windows x64 包只携带 Sherpa-ONNX 原生依赖、识别宿主
-与麦克风入口；模型由用户在应用内确认后下载到 Tengen 用户目录。`build`、`prepare-pack.js` 与发布 CI
+与麦克风入口；模型由用户在应用内确认后下载到 pi-square 用户目录。`build`、`prepare-pack.js` 与发布 CI
 不读取模型 manifest，不下载、不复制模型，也没有 `speech-models` extraResources。
 
 关闭版 Windows 包示例：
 
 ```powershell
-$env:TENGEN_SPEECH_INPUT_ENABLED="false"
+$env:PI_SQUARE_SPEECH_INPUT_ENABLED="false"
 pnpm run dist:win
 ```
 
@@ -128,8 +128,8 @@ pnpm run dist:win
   `package` / `pack` / `prepare:desktop-pack` 及其递归调用的 `pnpm run` 脚本不运行模型或 vendor 准备脚本，
   并检查 `prepare-pack.js` 接入了上述两层检查。
 
-`TENGEN_VENDOR_PLATFORM` 仍是目标平台标签之一（见上方 IM gateway 优先级），继续供 CLI、IM gateway、原生依赖
-与语音能力的目标解析使用；它不再触发 Node.js / Python 归档下载。`TENGEN_SKIP_VENDOR` 已无作用。
+`PI_SQUARE_VENDOR_PLATFORM` 仍是目标平台标签之一（见上方 IM gateway 优先级），继续供 CLI、IM gateway、原生依赖
+与语音能力的目标解析使用；它不再触发 Node.js / Python 归档下载。`PI_SQUARE_SKIP_VENDOR` 已无作用。
 
 ### Durable 安装目录离线烟测
 
@@ -140,9 +140,9 @@ pnpm run dist:win
 在仓库根目录执行，下例三个命令按本机平台任选其一，替换为本次构建的实际安装路径：
 
 ```bash
-node apps/desktop/scripts/durable-package.mjs "<安装目录>/versions/<版本>/Tengen.exe"
-node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen.app/Contents/MacOS/Tengen"
-node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen"
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/versions/<版本>/pi-square.exe"
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/pi-square.app/Contents/MacOS/pi-square"
+node apps/desktop/scripts/durable-package.mjs "<安装目录>/pi-square"
 ```
 
 唯一参数是制品中的 Electron 可执行文件，Windows 不使用外层启动器。脚本设置 `ELECTRON_RUN_AS_NODE=1`，
@@ -150,42 +150,42 @@ node apps/desktop/scripts/durable-package.mjs "<安装目录>/Tengen"
 受控模型和 Host 收据验证一次操作及四条已提交消息，Worker 正常关闭和异常退出后均须从 SQLite 重开并读回。
 退出码必须是 0 且标准输出须为 `{"status":"reopened","messages":4,"operation":"verified"}`，不以文件存在替代运行验证。
 
-### Windows x64：本机并行验收版 tengen2
+### Windows x64：本机并行验收版 pi-square
 
-本入口只生成 **未签名的本机 QA MSI**，不发布、不自动安装，不改正式版的名称、证书、版本和升级族。`tengen2` 是独立产品身份，不是 Authenticode 签名。不要向用户分发，不得把正式安装器、旧 MSI 或重命名的 ZIP 当成共存制品。
+本入口只生成 **未签名的本机 QA MSI**，不发布、不自动安装，不改正式版的名称、证书、版本和升级族。`pi-square` 是独立产品身份，不是 Authenticode 签名。不要向用户分发，不得把正式安装器、旧 MSI 或重命名的 ZIP 当成共存制品。
 
 在干净的 Windows 构建环境中从仓库根运行以下 PowerShell 命令。`prepare:desktop-pack` 会重建 Desktop 与网关的 `dist`，如有需要保留的输出先另行保护。构建与打包必须使用同一个空白临时根，不要继承运行中产品的 Home、CLI、远控或账号配置。示例中的版本仅用于测试。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-Get-ChildItem Env: | Where-Object Name -Match '^(TENGEN_|CSC_|WIN_CSC_)' | Remove-Item
+Get-ChildItem Env: | Where-Object Name -Match '^(PI_SQUARE_|CSC_|WIN_CSC_)' | Remove-Item
 $env:TEMP = $env:TMP = $env:TMPDIR = (New-Item -Type Directory -Path (Join-Path $PWD ('.tmp/qa-' + [guid]::NewGuid().ToString('N')) ) -Force).FullName
-$env:TENGEN_BUILD_ENV = 'test'
-$env:TENGEN_VENDOR_PLATFORM = $env:TENGEN_CLI_TARGET_PLATFORMS = 'win32-x64'
+$env:PI_SQUARE_BUILD_ENV = 'test'
+$env:PI_SQUARE_VENDOR_PLATFORM = $env:PI_SQUARE_CLI_TARGET_PLATFORMS = 'win32-x64'
 pnpm -C apps/desktop run prepare:desktop-pack
 if ($LASTEXITCODE) { throw 'prepare failed' }
 node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 ```
 
-打包脚本只写 `dist/tengen2/<版本>/`，拒绝覆盖已有目录。WiX 对长路径有限制，使用短检出路径。两代共用 `com.tengen2.desktop` 及专用 MSI UpgradeCode，产品码应不同。安装前只读查验 MSI 的产品、升级族、当前用户安装属性和系统集成表，确认无现存测试版、目录链接及冲突，保存正式版只读基线。仅在明确获准的设备、空白测试目录和普通用户权限下操作，不允许关闭其他程序、提权、自动重启或接管已有配置。卸载只针对本轮核验过的测试产品码。
+打包脚本只写 `dist/pi-square/<版本>/`，拒绝覆盖已有目录。WiX 对长路径有限制，使用短检出路径。两代共用 `com.pi-square.desktop` 及专用 MSI UpgradeCode，产品码应不同。安装前只读查验 MSI 的产品、升级族、当前用户安装属性和系统集成表，确认无现存测试版、目录链接及冲突，保存正式版只读基线。仅在明确获准的设备、空白测试目录和普通用户权限下操作，不允许关闭其他程序、提权、自动重启或接管已有配置。卸载只针对本轮核验过的测试产品码。
 
-- 稳定启动器与版本程序均为 `tengen2.exe`，只检查安装根下的 `tengen2-updates` 和随包指针。测试版不注册正式协议或插件包关联，不创建或修复快捷方式，不分发正式 CLI 启动器，不启动自动更新、远控恢复或本地 RPC。测试包仍保留 Host、Worker、目录和离线探针。与正式发布包不是同一验收对象。
-- GUI 使用 Windows `appData` 下的 `tengen2` 专用目录，使用全新临时用户树时预建 `AppData/Roaming`、`AppData/Local`。可用 `--tengen2-smoke` 触发一次正常窗口启动，等待 `profile/smoke-<pid>-<时间>.json` 新回执并退出；需验证实际版本、PID 以及 `boot` 和 `content` 均为 `painted`。无回执、超时或进程残留不算成功。
-- 离线自检将上文命令的 Windows 内层文件名替换为 `tengen2.exe`。工作目录应为独立短路径；100 个字符的临时根有回归覆盖，不保证任意深目录。原测试版隔离数据需单独核验归属后回收，不能通过删除正式目录来恢复。
+- 稳定启动器与版本程序均为 `pi-square.exe`，只检查安装根下的 `pi-square-updates` 和随包指针。测试版不注册正式协议或插件包关联，不创建或修复快捷方式，不分发正式 CLI 启动器，不启动自动更新、远控恢复或本地 RPC。测试包仍保留 Host、Worker、目录和离线探针。与正式发布包不是同一验收对象。
+- GUI 使用 Windows `appData` 下的 `pi-square` 专用目录，使用全新临时用户树时预建 `AppData/Roaming`、`AppData/Local`。可用 `--pi-square-smoke` 触发一次正常窗口启动，等待 `profile/smoke-<pid>-<时间>.json` 新回执并退出；需验证实际版本、PID 以及 `boot` 和 `content` 均为 `painted`。无回执、超时或进程残留不算成功。
+- 离线自检将上文命令的 Windows 内层文件名替换为 `pi-square.exe`。工作目录应为独立短路径；100 个字符的临时根有回归覆盖，不保证任意深目录。原测试版隔离数据需单独核验归属后回收，不能通过删除正式目录来恢复。
 
 #### 用原项目窗口试用受管会话
 
-仅限包含此改动的新共存构建。先普通启动 `tengen2`，添加一个本机项目，选择编程或工作模式和沙盒。本机普通、文件及逐轮工具项目可使用 `openai-responses`、`openai-completions` 或 `openai-completions-deepseek`，专项仅接受 `openai-responses`。本机项目默认模型及同服务、同 API 的备选模型可使用各自的推理档位，消息入队及重开后仍按提交档位运行。单独预选 MCP 和各专项仍限非推理模型。授权清单中包含推理模型时不开放后台子代理。默认模型须已启用并在本机保险库保存密钥，显式设置正数最大输出额度且小于上下文窗口，不使用自定义请求头或 WebSocket。模型服务须用 HTTPS，本机回环测试也可使用 `http://127.0.0.1`。使用真实模型可能产生费用。
+仅限包含此改动的新共存构建。先普通启动 `pi-square`，添加一个本机项目，选择编程或工作模式和沙盒。本机普通、文件及逐轮工具项目可使用 `openai-responses`、`openai-completions` 或 `openai-completions-deepseek`，专项仅接受 `openai-responses`。本机项目默认模型及同服务、同 API 的备选模型可使用各自的推理档位，消息入队及重开后仍按提交档位运行。单独预选 MCP 和各专项仍限非推理模型。授权清单中包含推理模型时不开放后台子代理。默认模型须已启用并在本机保险库保存密钥，显式设置正数最大输出额度且小于上下文窗口，不使用自定义请求头或 WebSocket。模型服务须用 HTTPS，本机回环测试也可使用 `http://127.0.0.1`。使用真实模型可能产生费用。
 
 选择非推理范围时，若本机还配置了协议和代理策略相同、凭据独立的可用模型，可单独批准其中一个作为第二项服务。默认只使用原服务。切换后会向选定服务发送当前分支历史、已批准的材料和工具结果，含另一服务的回复。两个服务不互相代发；重开请选择相同范围。跨服务范围不启用后台子代理。
 
-完全退出测试版，再从其安装目录执行 `tengen2.exe --tengen2-managed-project`。选择刚才的项目，核对目录、模型和服务地址后确认。取消会退出测试版。用原项目窗口新建、排队、停止或从侧栏重开。本机普通、文件和逐轮工具项目可在输入框选择单个静态 Skill，并在发送时确认本轮材料；也可手动压缩会话。受管配置不符不会改走普通会话。改变模型配置后须退出重选。
+完全退出测试版，再从其安装目录执行 `pi-square.exe --pi-square-managed-project`。选择刚才的项目，核对目录、模型和服务地址后确认。取消会退出测试版。用原项目窗口新建、排队、停止或从侧栏重开。本机普通、文件和逐轮工具项目可在输入框选择单个静态 Skill，并在发送时确认本轮材料；也可手动压缩会话。受管配置不符不会改走普通会话。改变模型配置后须退出重选。
 
 **把旧对话摘录到新会话**：在已选入的本机项目中，从侧栏打开原格式会话。等原任务结束并处理待发消息后，从会话顶栏「更多」选择「摘录到新受管会话」。确认后，在新沙盒会话的输入框里检查、删改当前分支最近最多 6 条可用文本，再手动发送。每条最多保留 2000 个 UTF-16 码元，截短处有标记。附件和资源引用、工具记录、私有思考及授权不会随摘录转移。未发送的草稿只保留在当前窗口内存中，刷新或重启会丢失。原历史仍从原路径打开。这不是分叉或迁移；固定专项、远程项目、绑定 Agent 的会话和仅恢复模式不提供此入口。
 
-**运行中暂停新建**：本机项目已按上述方式打开后，再单独运行 `tengen2.exe --tengen2-managed-resume`，在原窗口核对项目并选择「暂停新建」。默认保持现状，未确认不生效。暂停后不能新建受管会话、分叉或从旧会话准备新的续接草稿。已有窗口的按钮可能仍显示，操作以主进程检查为准。已有会话、已派发的创建请求、当前任务和审批继续；这不是紧急停止或撤权。仅适用于本机受管项目，不影响其他项目或专项入口。恢复新建须完全退出并按原方式重新启动。
+**运行中暂停新建**：本机项目已按上述方式打开后，再单独运行 `pi-square.exe --pi-square-managed-resume`，在原窗口核对项目并选择「暂停新建」。默认保持现状，未确认不生效。暂停后不能新建受管会话、分叉或从旧会话准备新的续接草稿。已有窗口的按钮可能仍显示，操作以主进程检查为准。已有会话、已派发的创建请求、当前任务和审批继续；这不是紧急停止或撤权。仅适用于本机受管项目，不影响其他项目或专项入口。恢复新建须完全退出并按原方式重新启动。
 
-**仅恢复已有受管会话**：完全退出后单独运行 `tengen2.exe --tengen2-managed-resume`，不要叠加其他受管参数。选择原本机项目并重新确认相同模型和工具范围，从侧栏打开原会话或已有分支。此时可续问，待发消息须手动恢复；不能新建受管会话、分叉或初始化工具收据库。若恢复被阻断，先核对历史与原操作结果，不要重发。原有 JSONL 仍走原后端。需要重新开放时退出，再按上一段正常启用。这是本次启动的限制，不是全局开关或只读模式。
+**仅恢复已有受管会话**：完全退出后单独运行 `pi-square.exe --pi-square-managed-resume`，不要叠加其他受管参数。选择原本机项目并重新确认相同模型和工具范围，从侧栏打开原会话或已有分支。此时可续问，待发消息须手动恢复；不能新建受管会话、分叉或初始化工具收据库。若恢复被阻断，先核对历史与原操作结果，不要重发。原有 JSONL 仍走原后端。需要重新开放时退出，再按上一段正常启用。这是本次启动的限制，不是全局开关或只读模式。
 
 **工具已结束但会话中断**：本机项目文件操作、前台命令在记录结果前被中止时，若原宿主已确认成功或失败，续问或继续队列会在原窗口逐项显示项目、工具、操作 ID 和终态。请核对项目变更，即使失败也可能已写入部分内容。默认保持暂停；确认不会重复执行、补写工具结果或把原输出发给模型。插件、MCP、后台受理票据与未知结果不能按此方式解锁。
 
@@ -245,7 +245,7 @@ node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 
 #### 从项目窗口查询 SSH 或 WSL 目录
 
-先在共存版登记 SSH 主机或 WSL 发行版及其项目（不选文件系统根目录），按上文配置默认模型。完全退出后单独运行 `tengen2.exe --tengen2-managed-remote`，从已登记的项目中选一个，核对主机目标、目录与模型服务。仅首次使用受管工具时勾选创建操作记录库。不要与其他受管入口叠加。
+先在共存版登记 SSH 主机或 WSL 发行版及其项目（不选文件系统根目录），按上文配置默认模型。完全退出后单独运行 `pi-square.exe --pi-square-managed-remote`，从已登记的项目中选一个，核对主机目标、目录与模型服务。仅首次使用受管工具时勾选创建操作记录库。不要与其他受管入口叠加。
 
 从原项目窗口用工作模式询问「列出项目顶层的文件和文件夹」。受管会话显示「目录只读」，每次批准后最多给模型 64 个非隐藏顶层文件和目录的名称与类型。没有文件正文、写入、任意命令或路径参数。远端不受本机沙盒保护，连接仍使用原有认证，SSH 可能准备原辅助程序。历史和操作记录保存在本机。
 
@@ -253,7 +253,7 @@ node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 
 #### 从项目窗口查询内容画布
 
-在独立测试版安装并启用你信任的 `content-creation` 插件，保留原工具注册、执行和项目访问权限，不用开发热更新链接。完全退出后运行 `tengen2.exe --tengen2-managed-content`，选择已登记的本机项目，确认模型、安装位置和插件版本。仅在项目尚未开通过受管工具时勾选创建操作记录库；重开或已有受管工具记录库时不要勾选。此入口与批量任务、自动化和本机 MCP 分开。
+在独立测试版安装并启用你信任的 `content-creation` 插件，保留原工具注册、执行和项目访问权限，不用开发热更新链接。完全退出后运行 `pi-square.exe --pi-square-managed-content`，选择已登记的本机项目，确认模型、安装位置和插件版本。仅在项目尚未开通过受管工具时勾选创建操作记录库；重开或已有受管工具记录库时不要勾选。此入口与批量任务、自动化和本机 MCP 分开。
 
 待插件激活后，在工作模式的沙盒会话中询问「请查询当前内容画布的节点数和就绪情况」。每次查询都要在原审批抽屉确认。加载旧版项目时原插件可能迁移画布文件。只把修订、数量和就绪状态送给模型，不开放编辑、生成或切换目录。配置变化或未决操作阻止继续时，先核对原安装和操作记录，不要删除记录库。退出后不带参数启动可恢复普通入口。
 
@@ -261,19 +261,19 @@ node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 
 先在测试版新建批量项目并保留为未运行状态。选沙盒、使用上文默认模型，关闭 Skill 和外发通知。支持 1–32 项任务、并发 1–4、任务提示最多 2048 个字符。各来源必须是项目之外的本机目录；只列顶层非隐藏的 Markdown 和纯文本文件，按文件名排序，每项最多 8 份。产物栏可留空或按顺序填写最多 8 个明确的顶层 `.md`、`.txt` 文件名，不填通配符。
 
-完全退出后运行 `tengen2.exe --tengen2-managed-batch`，选择已登记的**批量项目根目录**，不是某项来源。核对任务配置、模型地址和来源清单后，从原批量页面启动。每项读取和新建都须单独批准；只新建，不覆盖。调用真实模型可能收费。本次只接管所选批次，不同时启用 MCP 或自动化，也不会把其他批次交给普通运行时。
+完全退出后运行 `pi-square.exe --pi-square-managed-batch`，选择已登记的**批量项目根目录**，不是某项来源。核对任务配置、模型地址和来源清单后，从原批量页面启动。每项读取和新建都须单独批准；只新建，不覆盖。调用真实模型可能收费。本次只接管所选批次，不同时启用 MCP 或自动化，也不会把其他批次交给普通运行时。
 
 停止会撤下排队项，已启动的任务保留原会话和已有产物。待原进程交锁后，点击任务记录只读回看；继续执行从批量页面发起。原路径、来源清单、工作目录或模型不匹配时不要重置或删除目录，恢复原配置并重新启动确认。旧 JSONL 批次仍用普通入口处理。
 
 #### 从自动化页面运行受管任务
 
-完全退出后用 `tengen2.exe --tengen2-managed-automation` 启动，选择上述本机项目。此入口不同时启用 MCP。打开原自动化页面，新建或选择该项目的文本任务，使用相同模型、关闭推理和外发通知。可每次新建或沿用受管会话；新建占用项目的 32 个名额之一。任务名最多 128 个字符，正文最多 2048 个字符。间隔任务按整分钟保存，范围为 1 分钟到 7 天。
+完全退出后用 `pi-square.exe --pi-square-managed-automation` 启动，选择上述本机项目。此入口不同时启用 MCP。打开原自动化页面，新建或选择该项目的文本任务，使用相同模型、关闭推理和外发通知。可每次新建或沿用受管会话；新建占用项目的 32 个名额之一。任务名最多 128 个字符，正文最多 2048 个字符。间隔任务按整分钟保存，范围为 1 分钟到 7 天。
 
 点「立即运行」，在原生确认框核对项目、模型、服务、会话、计划和正文。默认只批准这一次。仅当任务已启用、另行勾选按计划执行且本次成功，才会在本次启动期间自动触发。旧任务的启用状态本身不代表授权。改动配置、重启或修改模型设置后须重新确认。不会代发 Webhook 或 Claw 消息，也不会把拒绝的任务交给原运行时。真实模型调用可能收费。
 
 #### 从知识库回看受管加工记录
 
-先在测试版启用知识库，将加工模型设为与项目相同的默认模型，关闭推理。只想手动试用时，把自动加工设为「永不」。完全退出后运行 `tengen2.exe --tengen2-managed-project --tengen2-managed-knowledge`。核对项目后还要单独确认知识库根、加工模型和端点。该授权包括设置中启用的自动轮询，调用真实模型可能收费。普通项目授权本身不包含知识加工。
+先在测试版启用知识库，将加工模型设为与项目相同的默认模型，关闭推理。只想手动试用时，把自动加工设为「永不」。完全退出后运行 `pi-square.exe --pi-square-managed-project --pi-square-managed-knowledge`。核对项目后还要单独确认知识库根、加工模型和端点。该授权包括设置中启用的自动轮询，调用真实模型可能收费。普通项目授权本身不包含知识加工。
 
 用知识库的「立即整理」或「重试」加工本机 Markdown、纯文本，然后进入「加工记录」。新记录与原 JSONL 一同列出，已释放写者的受管记录只读，不能继续、改名或删除。重新启动需再次确认相同绑定。没有只读索引的早期实验轮次、正在写入或无法核实的记录不会显示。不要删除目录中的数据库、收据或索引。
 
@@ -309,7 +309,7 @@ node apps/desktop/scripts/windows-coexist.mjs 0.1.14
 
 - `coding-agent` 的 `.d.ts` 是类型声明，不是源 `.ts`；当前仅排除 sourcemap。若要进一步删 README/CHANGELOG 或 `.d.ts`，需确认 CLI 帮助、更新提示、扩展开发体验不依赖这些文件。
 
-Node.js / Python 已不随包分发；用户为 Tengen 安装的私有版本使用上游完整归档（含 npm、`ensurepip`、`venv`），
+Node.js / Python 已不随包分发；用户为 pi-square 安装的私有版本使用上游完整归档（含 npm、`ensurepip`、`venv`），
 不在安装后裁剪，详见 [`docs/managed-runtimes.md`](../../../docs/managed-runtimes.md)。
 
 ## 变更原则
@@ -335,10 +335,10 @@ pnpm -C apps/desktop run build:main
 
 所有 `dist:*` / `pack:*` 命令都会先执行 `pnpm run validate:pack-env`，而且检查发生在清理旧产物、准备原生依赖和编译之前。`prepare-pack.js` 还会复用同一校验器做第二道防线。检查覆盖：
 
-- 不再接受 `TENGEN_SERVER_URL` / `TENGEN_SITE_URL`：tengen 服务端已下线（ADR-0156），配置这些变量会直接报错；
-- 两种版本均注册内置 Tengen 官方 GitHub Marketplace；发行方可通过环境变量替换仓库与 ref，配置必须通过 GitHub URL 校验；
+- 不再接受 `PI_SQUARE_SERVER_URL` / `PI_SQUARE_SITE_URL`：pi-square 服务端已下线（ADR-0156），配置这些变量会直接报错；
+- 两种版本均注册内置 pi-square 官方 GitHub Marketplace；发行方可通过环境变量替换仓库与 ref，配置必须通过 GitHub URL 校验；
 - Windows、macOS、Linux 目标标签、语音开关、生产插件租户；
-- 不再接受 `TENGEN_POSTHOG_*` / `TENGEN_SENTRY_*`：这两项接入已移除，残留配置会直接报错；
+- 不再接受 `PI_SQUARE_POSTHOG_*` / `PI_SQUARE_SENTRY_*`：这两项接入已移除，残留配置会直接报错；
 - macOS 签名、公证与强制验签变量组合。
 
 开源版在三种宿主系统上统一执行：
@@ -349,7 +349,7 @@ pnpm run dist:opensource
 pnpm run dist:opensource --target dir
 ```
 
-该入口读取 `.env.opensource`，固定使用 GitHub provider，并为客户端更新仓库提供默认值；fork 可在文件或 shell 中覆盖更新 owner、repo。能力 Marketplace 未配置 `TENGEN_OPEN_MARKETPLACE_REPOSITORY` 时内置 Tengen 官方源并读取 `gh-pages` 分发；fork 可用该变量替换成自己的仓库，未显式配置 ref 时仍默认读取 `main`。
+该入口读取 `.env.opensource`，固定使用 GitHub provider，并为客户端更新仓库提供默认值；fork 可在文件或 shell 中覆盖更新 owner、repo。能力 Marketplace 未配置 `PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY` 时内置 pi-square 官方源并读取 `gh-pages` 分发；fork 可用该变量替换成自己的仓库，未显式配置 ref 时仍默认读取 `main`。
 
 需要只生成某一种 Linux 格式时，在 `apps/desktop` 使用独立的 `package:*` 入口；不带格式的入口一次生成正式发布使用的 AppImage、DEB 和 RPM：
 
@@ -383,10 +383,10 @@ Windows ARM64 用 `pnpm run package:win:arm64`，同样一次生成 Inno、MSI �
 
 客户端统一使用 `electron-updater`，更新源由打包时的环境变量决定，与目标操作系统无关：
 
-- `TENGEN_UPDATE_PROVIDER=generic`：R2、自建对象存储或任意静态 HTTP/CDN。
-- `TENGEN_UPDATE_PROVIDER=github`：公开 GitHub Releases。
-- 未设置 `TENGEN_UPDATE_PROVIDER`：默认使用 stable 更新源 `https://releases.tengen.dev/desktop/stable`。
-- `TENGEN_UPDATE_PROVIDER=none`：不受支持，打包时直接失败；所有可打包产物都必须有更新源配置。
+- `PI_SQUARE_UPDATE_PROVIDER=generic`：R2、自建对象存储或任意静态 HTTP/CDN。
+- `PI_SQUARE_UPDATE_PROVIDER=github`：公开 GitHub Releases。
+- 未设置 `PI_SQUARE_UPDATE_PROVIDER`：默认使用 stable 更新源 `https://releases.tengen.dev/desktop/stable`。
+- `PI_SQUARE_UPDATE_PROVIDER=none`：不受支持，打包时直接失败；所有可打包产物都必须有更新源配置。
 
 发布 workflow 的最后一步会执行 `node scripts/verify-update-feed.mjs`：它读取三平台 metadata，确认版本与本次发布版本一致，并对每个引用的安装包执行公开可读性检查。CDN 不支持 HEAD 时会回退到 Range GET。只有不发布的手动构建跳过公开 feed 检查；手动 `test` / `stable` 发布与 tag 发布一样会在上传后执行该检查。
 
@@ -400,8 +400,8 @@ https://releases.tengen.dev/desktop/stable
 
 完整的安装、重启和版本切换验证应使用独立的 `test` 通道，不要覆盖 stable。通过 `desktop-release` 的
 `workflow_dispatch` 选择 `release_target=r2`、`channel=test`，并为升级候选填写递增的 `build_version`
-（例如当前 test 为 `0.5.46` 时填写 `0.5.47`）。配置会自动切换到 `TENGEN_R2_PREFIX_TEST` /
-`TENGEN_UPDATE_URL_TEST`，并使用 `desktop-test` Environment；`build_version` 在 stable/default 通道会被拒绝。
+（例如当前 test 为 `0.5.46` 时填写 `0.5.47`）。配置会自动切换到 `PI_SQUARE_R2_PREFIX_TEST` /
+`PI_SQUARE_UPDATE_URL_TEST`，并使用 `desktop-test` Environment；`build_version` 在 stable/default 通道会被拒绝。
 
 建议先发布一个 test 基线版本，再发布更高的 test 候选版本。随后运行仓库的 `desktop-upgrade-e2e` Action，填写
 `baseline_version` 和 `candidate_version`；Action 会在 Windows、macOS、Linux runner 上下载并安装基线包，启动真实
@@ -422,7 +422,7 @@ electron-builder 会随各平台产物生成更新清单：
 pnpm run publish:updates:r2
 ```
 
-发布前会按当前目录中的平台清单执行门禁：Windows 在 Windows 上校验 Inno 版本，并分别解包 MSI/ZIP 检查启动器、`current.json` 与版本目录；macOS 校验 `latest-mac.yml`、ZIP、大小、SHA-512 和 blockmap；Linux 普通校验命令兼容只生成 AppImage 的开发/PR 构建，正式发布命令还要求清单同时引用 AppImage、DEB 和 RPM，并检查两个原生包的名称、版本、架构、可执行文件、desktop entry、图标与 `package-type`。在 macOS 正式签名构建中还应设置 `TENGEN_REQUIRE_MAC_SIGNATURE=1`，此时会解压 ZIP 并执行 `codesign`、`spctl` 与 `stapler` 校验。也可以单独执行：
+发布前会按当前目录中的平台清单执行门禁：Windows 在 Windows 上校验 Inno 版本，并分别解包 MSI/ZIP 检查启动器、`current.json` 与版本目录；macOS 校验 `latest-mac.yml`、ZIP、大小、SHA-512 和 blockmap；Linux 普通校验命令兼容只生成 AppImage 的开发/PR 构建，正式发布命令还要求清单同时引用 AppImage、DEB 和 RPM，并检查两个原生包的名称、版本、架构、可执行文件、desktop entry、图标与 `package-type`。在 macOS 正式签名构建中还应设置 `PI_SQUARE_REQUIRE_MAC_SIGNATURE=1`，此时会解压 ZIP 并执行 `codesign`、`spctl` 与 `stapler` 校验。也可以单独执行：
 
 ```bash
 pnpm run verify:updates:windows
@@ -439,19 +439,19 @@ Windows 的运行时安装与 MSI/ZIP 解包校验只能在 Windows 执行；R2 
 上传脚本要求通过 CI Secret 注入：
 
 ```text
-TENGEN_R2_ACCOUNT_ID
-TENGEN_R2_ACCESS_KEY_ID
-TENGEN_R2_SECRET_ACCESS_KEY
-TENGEN_R2_BUCKET
-TENGEN_R2_PREFIX=desktop/stable
-TENGEN_UPDATE_URL=https://releases.tengen.dev/desktop/stable
+PI_SQUARE_R2_ACCOUNT_ID
+PI_SQUARE_R2_ACCESS_KEY_ID
+PI_SQUARE_R2_SECRET_ACCESS_KEY
+PI_SQUARE_R2_BUCKET
+PI_SQUARE_R2_PREFIX=desktop/stable
+PI_SQUARE_UPDATE_URL=https://releases.tengen.dev/desktop/stable
 ```
 
 脚本解析 `latest*.yml`，发布清单引用的版本化安装包、对应 blockmap，以及与清单版本精确匹配的 Windows MSI/ZIP 补充制品；大文件使用 16 MiB S3 multipart 分片。上传前会读取公开通道的现有清单，拒绝用更低版本覆盖；安装包经公开域名验证可读后才覆盖 `latest*.yml`，避免客户端读到尚未完整发布的版本。R2 自定义域名应对安装包启用长期缓存；`latest*.yml` 保持短缓存，不要被 Cache Everything 规则强制长缓存。
 
 ### 发布到 GitHub Releases
 
-开源构建使用专用入口。仓库工作流默认将 GitHub Releases 与开源版配对；官方仓库设置 `TENGEN_RELEASE_TARGET=r2` 后切到商业版与 R2：
+开源构建使用专用入口。仓库工作流默认将 GitHub Releases 与开源版配对；官方仓库设置 `PI_SQUARE_RELEASE_TARGET=r2` 后切到商业版与 R2：
 
 ```bash
 pnpm run dist:opensource

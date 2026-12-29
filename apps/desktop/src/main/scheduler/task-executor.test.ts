@@ -1,8 +1,8 @@
-import type { RuntimeHost, RuntimeTurnPromptOutcome } from "@tengen/runtime-core";
+import type { RuntimeHost, RuntimeTurnPromptOutcome } from "@pi-square/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScheduledTask, TaskExecutionRecord } from "../../shared/automation.js";
 
-const CONVERSATION_CWD = "C:/home/.tengen/conversation";
+const CONVERSATION_CWD = "C:/home/.pi-square/conversation";
 const PROJECT_CWD = "C:/workspace/project";
 
 const mocks = vi.hoisted(() => ({

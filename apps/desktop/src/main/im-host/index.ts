@@ -46,7 +46,6 @@ import type {
 	WhatsappUnboundEvent,
 } from "./host-protocol.js";
 import { LogBuffer } from "./log-buffer.js";
-import { archiveLegacyFiles, detectLegacyImGateway, type LegacyDetection } from "./migration.js";
 import { electronProxyResolver, resolveSidecarProxyEnv } from "./proxy-env.js";
 import { type AutomationDeliveryFailure, type SidecarConfig, SidecarManager } from "./sidecar-manager.js";
 import { detectSignalCli } from "./signal-cli-locator.js";
@@ -778,7 +777,7 @@ export class ImHost {
 
 	/**
 	 * Drop the linked Signal device. When the sidecar is running on
-	 * signal it also clears the Tengen-owned signal-cli data; otherwise
+	 * signal it also clears the pi-square-owned signal-cli data; otherwise
 	 * only the cached flag is wiped so the UI updates.
 	 */
 	async signalLogout(): Promise<{ ok: boolean; error?: string }> {
@@ -1159,41 +1158,6 @@ export class ImHost {
 		};
 	}
 
-	/**
-	 * Detect legacy im-gateway data on disk. Returns a description that
-	 * the renderer can use to render an import wizard. Idempotent (no
-	 * mutation), safe to call multiple times.
-	 */
-	detectLegacy(): LegacyDetection {
-		// Don't surface a wizard if the user already has new-format
-		// credentials — this is a "fresh install upgrade" scenario.
-		if (this.hasRequiredCredentials()) {
-			return { hasLegacyData: false };
-		}
-		return detectLegacyImGateway();
-	}
-
-	/**
-	 * Apply a legacy detection result: copy the parsed feishu credentials
-	 * into the new credential store and rename the old files to .bak.
-	 */
-	async importLegacy(detection: LegacyDetection): Promise<{ ok: boolean; error?: string }> {
-		if (!detection.parsed?.feishu?.appId || !detection.parsed.feishu.appSecret) {
-			return { ok: false, error: "旧配置中未找到 App ID / App Secret" };
-		}
-		const result = await this.setConfig({
-			enabled: false,
-			feishu: {
-				appId: detection.parsed.feishu.appId,
-				appSecret: detection.parsed.feishu.appSecret,
-				baseUrl: detection.parsed.feishu.baseUrl,
-			},
-		});
-		if (!result.ok) return { ok: false, error: result.error };
-		archiveLegacyFiles(detection);
-		return { ok: true };
-	}
-
 	// =========================================================================
 	// internals
 	// =========================================================================
@@ -1259,7 +1223,7 @@ export class ImHost {
 	/**
 	 * Signal slot. With no endpoint configured the sidecar runs signal-cli
 	 * itself, so we hand it the executable we resolved (a launched .app has
-	 * a minimal PATH, and the sidecar inherits it) plus a Tengen-owned
+	 * a minimal PATH, and the sidecar inherits it) plus a pi-square-owned
 	 * config directory that an unbind may safely clear.
 	 */
 	private buildSignalConfig(): SignalConfig {

@@ -4,12 +4,12 @@ import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
 const NOTIFICATION_CHANNELS = {
-	SET_FOREGROUND: "tengen:notification:set-foreground-session",
-	NAVIGATE: "tengen:notification:navigate",
-	SOUND: "tengen:notification:sound",
-	LIST_ATTENTION: "tengen:notification:list-attention-sessions",
-	MARK_SEEN: "tengen:notification:mark-sessions-seen",
-	ATTENTION_CHANGED: "tengen:notification:attention-sessions-changed",
+	SET_FOREGROUND: "pi-square:notification:set-foreground-session",
+	NAVIGATE: "pi-square:notification:navigate",
+	SOUND: "pi-square:notification:sound",
+	LIST_ATTENTION: "pi-square:notification:list-attention-sessions",
+	MARK_SEEN: "pi-square:notification:mark-sessions-seen",
+	ATTENTION_CHANGED: "pi-square:notification:attention-sessions-changed",
 } as const;
 
 export function createNotificationApi(ipc: IpcRenderer): Pick<DesktopApi, "notification"> {

@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import type { CodingAgentRuntimeComposition } from "../../../src/composition/index.js";
 import { CodingAgentTodoRuntime } from "../../../src/features/todo/todo-runtime.js";

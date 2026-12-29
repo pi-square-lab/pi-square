@@ -4,6 +4,7 @@ import {
 	FakeRelay,
 	FakeTransport,
 	generateIdentityKeyPair,
+	identityKeyPairFromSecret,
 	RemoteConnection,
 	RemoteEventJournal,
 	toBase64Url,
@@ -74,6 +75,46 @@ function collect(connection: RemoteConnection) {
 }
 
 describe("RemoteConnection over a direct link (LAN)", () => {
+	it("authenticates and delivers the sealed event fixed by the iOS and Android vectors", async () => {
+		// 与移动端固定夹具一致的合成输入，不依赖真实配对或动态生成的期望密文。
+		const bytes = (seed: number) => Uint8Array.from({ length: 32 }, (_, i) => (seed * 31 + i * 7) & 0xff);
+		const { mobileTransport, desktopTransport } = directPair();
+		const phone = new RemoteConnection(mobileTransport, {
+			role: "mobile",
+			deviceId: "phone",
+			deviceName: "Phone",
+			capabilities,
+			identity: identityKeyPairFromSecret(bytes(1)),
+			expectedPeerIdentityKey: identityKeyPairFromSecret(bytes(3)).publicKey,
+			connectionId: "vector",
+			randomBytes: (length) => (length === 32 ? bytes(2) : crypto.getRandomValues(new Uint8Array(length))),
+		});
+		const events = collect(phone);
+		await desktopTransport.connect({ onFrame: () => undefined, onClose: () => undefined });
+		await phone.connect();
+		await desktopTransport.send({
+			type: "hello_ack",
+			protocolVersion: 2,
+			connectionId: "vector",
+			peerDeviceId: "desktop",
+			peerIdentityKey: toBase64Url(identityKeyPairFromSecret(bytes(3)).publicKey),
+			peerEphemeralKey: toBase64Url(identityKeyPairFromSecret(bytes(4)).publicKey),
+		});
+		expect(phone.getSnapshot().verificationCode).toBe("921344");
+		expect(events.map((event) => event.type)).not.toContain("peer-authenticated");
+		await desktopTransport.send({
+			type: "sealed",
+			nonce: "ZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7",
+			ciphertext:
+				"CdN5MeZ-3kODcR7NzNVr4GGbpxX-sPqp31eiC_4EOOqo5iaeAmYi9djS3ntLbdizrSmy6hmGw6PxP9tvqDlfzuEy3LPc_UJuTOPbo3nvfcXX7JdgiDmP01Q2480BHVlWYB4bL-IJeTie7PsyNVbfRAhqzxLhcsrcx0yfXMDBzpnEmLKX8p1_u8Bf_iYGFhaYSBgYuGst7luuov8xXZkM1aVS",
+		});
+		expect(events.slice(-2)).toMatchObject([
+			{ type: "peer-authenticated" },
+			{ type: "remote-event", event: { sequence: 1, sessionId: "s1", payload: { text: "你好 world" } } },
+		]);
+		await phone.close();
+	});
+
 	it("completes the handshake for a pinned peer and seals traffic both ways", async () => {
 		const { mobileTransport, desktopTransport } = directPair();
 		const mobileIdentity = generateIdentityKeyPair();

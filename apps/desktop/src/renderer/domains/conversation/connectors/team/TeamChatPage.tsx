@@ -4,7 +4,7 @@ import {
 	pageHeaderTitleAtom,
 	persistCurrentSessionInputDraft,
 } from "@shared/store/atoms";
-import { ChatHeaderActions } from "@tengen-agent/theme-ui/chat";
+import { ChatHeaderActions } from "@pi-square-lab/theme-ui/chat";
 import { useNavigate, useParams } from "@tanstack/react-router";
 import { useAtom, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";

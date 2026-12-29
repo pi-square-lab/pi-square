@@ -1,12 +1,12 @@
+import type { MagpieHandoverDialogViewLabels } from "@pi-square-lab/theme-ui/overlays";
 import { magpieHandoverDialogAtom } from "@shared/store/magpie-handover-atoms";
-import type { MagpieHandoverDialogViewLabels } from "@tengen-agent/theme-ui/overlays";
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 /** 官方插件的包名:用户在 Magpie 插件页按它搜索。 */
-export const MAGPIE_PLUGIN_NAME = "magpie-tengen";
-const MAGPIE_PLUGIN_GUIDE_URL = "https://github.com/tengen-agent/magpie-tengen#readme";
+export const MAGPIE_PLUGIN_NAME = "magpie-pi-square";
+const MAGPIE_PLUGIN_GUIDE_URL = "https://github.com/pi-square-lab/magpie-pi-square#readme";
 const COPIED_RESET_MS = 1600;
 
 export interface MagpieHandoverDialogModel {
@@ -22,7 +22,7 @@ export interface MagpieHandoverDialogModel {
 
 /**
  * Magpie 接入说明弹窗。两种打开方式共用一个视图:
- * - 升级后首次启动:主进程删掉了旧版在 Tengen 里启用的 Magpie,这里领取那次提示并弹出;只给一次,窗口重新加载不会再弹。
+ * - 升级后首次启动:主进程删掉了旧版在 pi-square 里启用的 Magpie,这里领取那次提示并弹出;只给一次,窗口重新加载不会再弹。
  * - 设置里 Magpie 一行的「接入说明」按钮:只讲怎么接入,不提移除,也没有默认模型的提示。
  */
 export function useMagpieHandoverDialogModel(): MagpieHandoverDialogModel {
@@ -33,7 +33,7 @@ export function useMagpieHandoverDialogModel(): MagpieHandoverDialogModel {
 
 	useEffect(() => {
 		let cancelled = false;
-		window.tengen.models
+		window.piSquare.models
 			.takeMagpieHandoverNotice()
 			.then((next) => {
 				if (!cancelled && next) {
@@ -65,7 +65,7 @@ export function useMagpieHandoverDialogModel(): MagpieHandoverDialogModel {
 	}, []);
 
 	const onOpenGuide = useCallback(() => {
-		void window.tengen.shell.openExternal(MAGPIE_PLUGIN_GUIDE_URL);
+		void window.piSquare.shell.openExternal(MAGPIE_PLUGIN_GUIDE_URL);
 	}, []);
 
 	const onClose = useCallback(() => setState(null), [setState]);

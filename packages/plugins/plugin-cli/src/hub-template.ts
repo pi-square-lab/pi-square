@@ -3,7 +3,7 @@ import { AGENTS_GUIDE_REVISION } from "./agents-template.js";
 /**
  * 能力市场仓库的骨架。
  *
- * 手写一个合规的 hub 成本不低：`.tengen/marketplace.json` 的必填字段、目录约定、以及那几条
+ * 手写一个合规的 hub 成本不低：`.pi-square/marketplace.json` 的必填字段、目录约定、以及那几条
  * 只在别人机器上复现的发布约束，都得先读一遍文档才知道。这里把它变成一条命令。
  *
  * 仓库级 `AGENTS.md` 是关键的一半：落在仓库根的 Agent 需要知道「能力目录才是开发单位、
@@ -11,23 +11,23 @@ import { AGENTS_GUIDE_REVISION } from "./agents-template.js";
  */
 
 export function renderHubAgentsGuide(input: { name: string }): string {
-	return `<!-- tengen-guide-revision: ${AGENTS_GUIDE_REVISION} -->
+	return `<!-- pi-square-guide-revision: ${AGENTS_GUIDE_REVISION} -->
 # ${input.name}
 
-Tengen 能力市场仓库。本仓库索引若干**能力**（plugin / mcp / skill / bundle），
+pi-square 能力市场仓库。本仓库索引若干**能力**（plugin / mcp / skill / bundle），
 每个能力是 \`abilities/\` 下的一个自包含目录。
 
 ## 开发时站在能力目录里，不是站在这里
 
-> 仓库根没有 \`node_modules\`，所以在根上执行时用全名 \`@tengen-agent/plugin-cli\`；进了能力目录、
-> \`npm install\` 之后，裸命令 \`tengen-plugin-cli\` 才在 \`node_modules/.bin\` 里。
+> 仓库根没有 \`node_modules\`，所以在根上执行时用全名 \`@pi-square-lab/plugin-cli\`；进了能力目录、
+> \`npm install\` 之后，裸命令 \`pi-square-plugin-cli\` 才在 \`node_modules/.bin\` 里。
 
 \`\`\`bash
 cd abilities/plugins/<slug>      # ← 开发单位是这个目录
 npm install
-npx tengen-plugin-cli docs --check-latest   # 手册（随该目录装的 SDK 版本；顺带查是否落后）
-npm run install:tengen            # 装进正在运行的 Tengen
-npx tengen-plugin-cli watch       # 热更新
+npx pi-square-plugin-cli docs --check-latest   # 手册（随该目录装的 SDK 版本；顺带查是否落后）
+npm run install:pi-square            # 装进正在运行的 pi-square
+npx pi-square-plugin-cli watch       # 热更新
 \`\`\`
 
 每个插件目录自带 \`AGENTS.md\`，里面有该读哪些手册、以及不可违反的几条。**先 \`cd\` 进去再动手**：
@@ -39,7 +39,7 @@ npx tengen-plugin-cli watch       # 热更新
 新建一个插件：
 
 \`\`\`bash
-npx @tengen-agent/plugin-cli init --id <slug> --name "<Display Name>" abilities/plugins/<slug>
+npx @pi-square-lab/plugin-cli init --id <slug> --name "<Display Name>" abilities/plugins/<slug>
 \`\`\`
 
 它只创建目录，**不会**动索引——新能力什么时候上架是人的决定。想好了再按下面的方式登记。
@@ -49,8 +49,8 @@ npx @tengen-agent/plugin-cli init --id <slug> --name "<Display Name>" abilities/
 改完能力后：
 
 \`\`\`bash
-npx @tengen-agent/plugin-cli sync          # 对账并回填，看输出
-npx @tengen-agent/plugin-cli sync --check  # 只报不写，非零退出（CI 用）
+npx @pi-square-lab/plugin-cli sync          # 对账并回填，看输出
+npx @pi-square-lab/plugin-cli sync --check  # 只报不写，非零退出（CI 用）
 \`\`\`
 
 \`sync\` 到底做什么，分三档看清楚——它不是万能的：
@@ -84,7 +84,7 @@ npx @tengen-agent/plugin-cli sync --check  # 只报不写，非零退出（CI �
 ## 发布
 
 1. 改能力 → 在能力目录里 build
-2. 回仓库根 \`npx @tengen-agent/plugin-cli sync\`
+2. 回仓库根 \`npx @pi-square-lab/plugin-cli sync\`
 3. 提交并推送；客户端在 \`marketplaceVersion\` 变化时拉新快照
 `;
 }
@@ -106,20 +106,20 @@ jobs:
         with:
           node-version: 22
       # 索引与能力包漂移的后果有两种不在作者机器上复现、一种压根不报错，所以在这里拦。
-      - run: npx --yes @tengen-agent/plugin-cli sync --check
+      - run: npx --yes @pi-square-lab/plugin-cli sync --check
 `;
 }
 
 export function renderHubReadme(input: { name: string; repository: string }): string {
 	return `# ${input.name}
 
-A Tengen ability marketplace. Add it in Tengen Desktop under **能力市场 → 添加来源**:
+A pi-square ability marketplace. Add it in pi-square Desktop under **能力市场 → 添加来源**:
 
 \`\`\`
 ${input.repository}
 \`\`\`
 
-Abilities live under \`abilities/\`. The index is \`.tengen/marketplace.json\`; its derived fields are
-maintained by \`npx @tengen-agent/plugin-cli sync\`. See \`AGENTS.md\` for the working agreement.
+Abilities live under \`abilities/\`. The index is \`.pi-square/marketplace.json\`; its derived fields are
+maintained by \`npx @pi-square-lab/plugin-cli sync\`. See \`AGENTS.md\` for the working agreement.
 `;
 }

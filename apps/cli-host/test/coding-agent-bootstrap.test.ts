@@ -1,15 +1,17 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_SERVER_URL } from "@tengen/coding-agent/config";
-import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_SERVER_URL } from "@pi-square/coding-agent/config";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
+import { useCliHome } from "./support/cli-home.js";
 
 const temporaryDirectories: string[] = [];
 const originalOffline = process.env.PI_OFFLINE;
 const originalSkipVersionCheck = process.env.PI_SKIP_VERSION_CHECK;
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		temporaryDirectories.splice(0).map((directory) => rm(directory, { force: true, recursive: true })),
 	);
@@ -22,7 +24,10 @@ describe("CLI Coding Agent bootstrap", () => {
 		const root = await mkdtemp(join(tmpdir(), "cli-coding-agent-bootstrap-"));
 		temporaryDirectories.push(root);
 		const cwd = join(root, "workspace");
-		const agentDir = join(root, "agent-state");
+		const { agentDir } = useCliHome(root);
+		vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", join(root, "ignored-agent"));
+		vi.stubEnv("PI_PACKAGE_DIR", join(root, "ignored-package"));
+		vi.stubEnv("PI_SQUARE_PACKAGE_DIR", join(root, "ignored-product-package"));
 		await Promise.all([mkdir(cwd, { recursive: true }), mkdir(agentDir, { recursive: true })]);
 		await writeFile(
 			join(agentDir, "models.json"),
@@ -60,18 +65,25 @@ describe("CLI Coding Agent bootstrap", () => {
 				"--no-themes",
 			],
 			cwd,
-			agentDir,
 		});
 
 		expect(bootstrap).toMatchObject({ cwd, agentDir, parsed: { model: "test/plain-model" } });
 		expect(process.env.PI_OFFLINE).toBe("1");
 		expect(process.env.PI_SKIP_VERSION_CHECK).toBe("1");
 		expect(bootstrap.settingsManager.getServerUrl()).toBe(DEFAULT_SERVER_URL);
-		expect(bootstrap.modelRegistry.find("test", "plain-model")?.transportPreference).toBe("prefer-websocket");
+		expect(bootstrap.modelRegistry.find("test", "plain-model")).toMatchObject({
+			api: "openai-responses",
+			id: "plain-model",
+		});
+		expect(bootstrap.modelRegistry.find("test", "plain-model")?.transportPreference).toBeUndefined();
 		expect(bootstrap.resourceLoader.getSkills()).toEqual({ skills: [], diagnostics: [] });
 		const persistedSettings: unknown = JSON.parse(await readFile(join(agentDir, "settings.json"), "utf8"));
 		expect(persistedSettings).toMatchObject({ serverUrl: DEFAULT_SERVER_URL });
-		expect(persistedSettings).not.toHaveProperty("transport");
+		expect(persistedSettings).toMatchObject({ transport: "auto" });
+		expect(bootstrap.resourceLoader.getExtensions().extensions).toEqual([]);
+		await expect(
+			createCliCodingAgentBootstrap({ args: ["--extension", join(root, "legacy.ts")], cwd, agentDir }),
+		).rejects.toThrow(/External resources/);
 	});
 });
 

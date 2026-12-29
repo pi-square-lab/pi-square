@@ -1,3 +1,6 @@
+import { parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { RemoteSessionBadgeView } from "@pi-square-lab/theme-ui/chat";
 import { useSshHost } from "@shared/hooks/useSshHost";
 import {
 	activeSessionCwdAtom,
@@ -27,9 +30,6 @@ import {
 	sessionsMapAtom,
 	syncHardIsolationContributionModes,
 } from "@shared/store/atoms";
-import { parseProjectLocation } from "@tengen/ssh-transport/project-uri";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { RemoteSessionBadgeView } from "@tengen-agent/theme-ui/chat";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { selectAtom } from "jotai/utils";
 import { createElement, useCallback, useEffect, useMemo, useRef } from "react";

@@ -149,7 +149,7 @@ describe("useSpeechInput", () => {
 				return () => listeners.delete(handler);
 			},
 		};
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { speechInput } as unknown as DesktopApi,
 		});

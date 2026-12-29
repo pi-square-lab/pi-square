@@ -14,7 +14,6 @@ vi.mock("./ImFeishuDialog", () => ({ ImFeishuDialog: () => null }));
 vi.mock("./ImChannelConfigDialog", () => ({ ImChannelConfigDialog: () => null }));
 vi.mock("./WechatBindDialog", () => ({ WechatBindDialog: () => null }));
 vi.mock("./ImLogDrawer", () => ({ ImLogDrawer: () => null }));
-vi.mock("./ImLegacyImportBanner", () => ({ ImLegacyImportBanner: () => null }));
 
 const { ImBridgeSettingsView } = await import("./ImBridgeSettingsView.js");
 const { IM_CHANNELS } = await import("./im-channel-catalog.js");
@@ -71,8 +70,6 @@ function model(overrides: Partial<Model> = {}): Model {
 		testResult: null,
 		logsOpen: false,
 		logs: [],
-		legacy: null,
-		importing: false,
 		probing: false,
 		probeResult: null,
 		setFeishuDialogOpen: vi.fn(),
@@ -80,8 +77,6 @@ function model(overrides: Partial<Model> = {}): Model {
 		setShowSecret: vi.fn(),
 		setLogsOpen: vi.fn(),
 		updateFeishuField: vi.fn(),
-		onImportLegacy: vi.fn(),
-		onSkipLegacy: vi.fn(),
 		onPickModel: vi.fn(),
 		onProbeModel: vi.fn(),
 		onToggleEnabled: vi.fn(),

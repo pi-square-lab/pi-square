@@ -1,6 +1,6 @@
-const packaged = process.env.TENGEN_E2E_PACKAGED === "1";
+const packaged = process.env.PI_SQUARE_E2E_PACKAGED === "1";
 
-describe("Tengen Desktop packaged resources", () => {
+describe("pi-square Desktop packaged resources", () => {
 	(packaged ? it : it.skip)("loads the remote desktop host entry from the packaged layout", async () => {
 		const result = await browser.electron.execute(async (electron) => {
 			const appRoot = electron.app.getAppPath();

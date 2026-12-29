@@ -4,16 +4,15 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarketplaceSource } from "../../../preload/api-types/abilities";
 import { MarketplaceSourceStore } from "./marketplace-source-store";
-import { OFFICIAL_MARKETPLACE_REF, OFFICIAL_MARKETPLACE_REPOSITORY } from "./official-marketplace-source";
 
 const temporaryRoots: string[] = [];
-const originalRepository = process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY;
-const originalRef = process.env.TENGEN_OPEN_MARKETPLACE_REF;
-const originalArchiveUrl = process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
-const originalCloudEnabled = process.env.TENGEN_CLOUD_ENABLED;
+const originalRepository = process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY;
+const originalRef = process.env.PI_SQUARE_OPEN_MARKETPLACE_REF;
+const originalArchiveUrl = process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
+const originalCloudEnabled = process.env.PI_SQUARE_CLOUD_ENABLED;
 
 beforeEach(() => {
-	vi.stubEnv("TENGEN_BUILD_ENV", "development");
+	vi.stubEnv("PI_SQUARE_BUILD_ENV", "development");
 });
 
 function restoreEnvironment(name: string, value: string | undefined): void {
@@ -22,7 +21,7 @@ function restoreEnvironment(name: string, value: string | undefined): void {
 }
 
 async function temporaryFile(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-marketplace-sources-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-marketplace-sources-test-"));
 	temporaryRoots.push(root);
 	return join(root, "sources.json");
 }
@@ -47,18 +46,18 @@ function builtinSource(): MarketplaceSource {
 afterEach(async () => {
 	await Promise.all(temporaryRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 	vi.unstubAllEnvs();
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_REPOSITORY", originalRepository);
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_REF", originalRef);
-	restoreEnvironment("TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL", originalArchiveUrl);
-	restoreEnvironment("TENGEN_CLOUD_ENABLED", originalCloudEnabled);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", originalRepository);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_REF", originalRef);
+	restoreEnvironment("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", originalArchiveUrl);
+	restoreEnvironment("PI_SQUARE_CLOUD_ENABLED", originalCloudEnabled);
 });
 
 describe("MarketplaceSourceStore", () => {
 	it("creates a GitHub source in cloud builds without an extra flag", async () => {
-		process.env.TENGEN_CLOUD_ENABLED = "true";
-		process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
-		delete process.env.TENGEN_OPEN_MARKETPLACE_REF;
-		delete process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+		process.env.PI_SQUARE_CLOUD_ENABLED = "true";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
+		delete process.env.PI_SQUARE_OPEN_MARKETPLACE_REF;
+		delete process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 
 		expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
 			{ repository: "https://github.com/example/environment-market" },
@@ -66,14 +65,14 @@ describe("MarketplaceSourceStore", () => {
 	});
 
 	it("derives the GitHub archive URL in cloud development", async () => {
-		process.env.TENGEN_CLOUD_ENABLED = "true";
-		process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
-		process.env.TENGEN_OPEN_MARKETPLACE_REF = "main";
-		delete process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+		process.env.PI_SQUARE_CLOUD_ENABLED = "true";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REF = "main";
+		delete process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 
 		expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
 			{
-				id: "tengen-official",
+				id: "pi-square-official",
 				repository: "https://github.com/example/environment-market",
 				archiveUrl: "https://github.com/example/environment-market/archive/refs/heads/main.zip",
 			},
@@ -81,55 +80,42 @@ describe("MarketplaceSourceStore", () => {
 	});
 
 	it.each(["production", "test", "opensource"])("keeps GitHub sources independent in %s mode", async (mode) => {
-		vi.stubEnv("TENGEN_BUILD_ENV", mode);
-		process.env.TENGEN_CLOUD_ENABLED = "true";
-		process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "example/environment-market";
+		vi.stubEnv("PI_SQUARE_BUILD_ENV", mode);
+		process.env.PI_SQUARE_CLOUD_ENABLED = "true";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "example/environment-market";
 
 		expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toHaveLength(1);
 	});
 
 	it("upgrades an empty cloud catalog and preserves user switches across editions", async () => {
-		process.env.TENGEN_CLOUD_ENABLED = "true";
-		process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "example/environment-market";
-		delete process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+		process.env.PI_SQUARE_CLOUD_ENABLED = "true";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "example/environment-market";
+		delete process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 		const filePath = await temporaryFile();
 		await writeFile(filePath, JSON.stringify({ version: 1, sources: [] }));
 
 		const enabled = new MarketplaceSourceStore({ filePath });
 		expect(enabled.list()).toHaveLength(1);
-		enabled.update("tengen-official", { autoUpdate: false });
-		process.env.TENGEN_CLOUD_ENABLED = "false";
+		enabled.update("pi-square-official", { autoUpdate: false });
+		process.env.PI_SQUARE_CLOUD_ENABLED = "false";
 		expect(new MarketplaceSourceStore({ filePath }).list()).toMatchObject([
-			{ id: "tengen-official", enabled: true, autoUpdate: false },
+			{ id: "pi-square-official", enabled: true, autoUpdate: false },
 		]);
 	});
 
-	it.each(["true", "false"])(
-		"registers the Tengen official gh-pages distribution without configuration with cloud=%s",
-		async (cloud) => {
-			vi.stubEnv("TENGEN_CLOUD_ENABLED", cloud);
-			vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REF", undefined);
-			vi.stubEnv("TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
-			for (const repository of [undefined, "", "   "]) {
-				vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", repository);
-				expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
-					{
-						id: "tengen-official",
-						name: "Tengen Official",
-						repository: OFFICIAL_MARKETPLACE_REPOSITORY,
-						ref: OFFICIAL_MARKETPLACE_REF,
-						archiveUrl: `${OFFICIAL_MARKETPLACE_REPOSITORY}/archive/refs/heads/${OFFICIAL_MARKETPLACE_REF}.zip`,
-						builtin: true,
-						enabled: true,
-					},
-				]);
-			}
-		},
-	);
+	it.each(["true", "false"])("does not invent an official marketplace when unconfigured, cloud=%s", async (cloud) => {
+		vi.stubEnv("PI_SQUARE_CLOUD_ENABLED", cloud);
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", undefined);
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
+		for (const repository of [undefined, "", "   "]) {
+			vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", repository);
+			expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toEqual([]);
+		}
+	});
 
 	it("keeps main as the fallback for a custom distribution repository", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", "example/community-market");
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REF", undefined);
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", "example/community-market");
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REF", undefined);
 		expect(new MarketplaceSourceStore({ filePath: await temporaryFile() }).list()).toMatchObject([
 			{
 				repository: "https://github.com/example/community-market",
@@ -139,73 +125,29 @@ describe("MarketplaceSourceStore", () => {
 		]);
 	});
 
-	it("migrates the persisted built-in source from main to the official gh-pages distribution", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", undefined);
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REF", undefined);
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL", undefined);
-		const filePath = await temporaryFile();
-		await writeFile(
-			filePath,
-			JSON.stringify({
-				version: 1,
-				sources: [
-					{
-						...builtinSource(),
-						id: "tengen-official",
-						name: "Tengen Official",
-						repository: OFFICIAL_MARKETPLACE_REPOSITORY,
-						archiveUrl: `${OFFICIAL_MARKETPLACE_REPOSITORY}/archive/refs/heads/main.zip`,
-						ref: "main",
-						autoUpdate: false,
-					},
-				],
-			}),
-		);
-
-		const store = new MarketplaceSourceStore({ filePath });
-
-		expect(store.list()).toMatchObject([
-			{
-				id: "tengen-official",
-				repository: OFFICIAL_MARKETPLACE_REPOSITORY,
-				ref: OFFICIAL_MARKETPLACE_REF,
-				archiveUrl: `${OFFICIAL_MARKETPLACE_REPOSITORY}/archive/refs/heads/${OFFICIAL_MARKETPLACE_REF}.zip`,
-				autoUpdate: false,
-			},
-		]);
-		expect(JSON.parse(await readFile(filePath, "utf-8"))).toMatchObject({
-			sources: [{ id: "tengen-official", ref: OFFICIAL_MARKETPLACE_REF, autoUpdate: false }],
-		});
-	});
-
-	it("keeps persisted sources when a later distribution registers the official default", async () => {
-		vi.stubEnv("TENGEN_OPEN_MARKETPLACE_REPOSITORY", undefined);
-		vi.stubEnv("TENGEN_CLOUD_ENABLED", "true");
+	it("does not re-enable an unconfigured distribution source or remove manual sources", async () => {
+		vi.stubEnv("PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY", undefined);
 		const filePath = await temporaryFile();
 		const previous = new MarketplaceSourceStore({ filePath, defaultSources: [builtinSource()] });
 		previous.update("official", { autoUpdate: false });
 		const custom = previous.add({ repository: "example/community", ref: "stable" });
-		const sources = new MarketplaceSourceStore({ filePath }).list();
-		expect(sources).toHaveLength(3);
-		expect(sources[0]).toMatchObject({ id: "official", enabled: true, autoUpdate: false });
-		expect(sources.find((source) => source.id === "tengen-official")).toMatchObject({
-			repository: OFFICIAL_MARKETPLACE_REPOSITORY,
-			builtin: true,
-			enabled: true,
-		});
-		expect(sources.find((source) => source.id === custom.id)).toEqual(custom);
+		const before = await readFile(filePath, "utf8");
+		expect(new MarketplaceSourceStore({ filePath }).list()).toEqual([custom]);
+		expect(await readFile(filePath, "utf8")).toBe(before);
+		new MarketplaceSourceStore({ filePath }).update(custom.id, { autoUpdate: false });
+		expect(previous.list()).toContainEqual(expect.objectContaining({ id: "official", autoUpdate: false }));
 	});
 
 	it("creates the built-in source entirely from environment configuration", async () => {
-		delete process.env.TENGEN_CLOUD_ENABLED;
-		process.env.TENGEN_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
-		process.env.TENGEN_OPEN_MARKETPLACE_REF = "testing/v2";
-		delete process.env.TENGEN_OPEN_MARKETPLACE_ARCHIVE_URL;
+		delete process.env.PI_SQUARE_CLOUD_ENABLED;
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY = "https://github.com/example/environment-market";
+		process.env.PI_SQUARE_OPEN_MARKETPLACE_REF = "testing/v2";
+		delete process.env.PI_SQUARE_OPEN_MARKETPLACE_ARCHIVE_URL;
 		const store = new MarketplaceSourceStore({ filePath: await temporaryFile() });
 
 		expect(store.list()).toMatchObject([
 			{
-				id: "tengen-official",
+				id: "pi-square-official",
 				repository: "https://github.com/example/environment-market",
 				ref: "testing/v2",
 				archiveUrl: "https://github.com/example/environment-market/archive/refs/heads/testing/v2.zip",
@@ -252,9 +194,10 @@ describe("MarketplaceSourceStore", () => {
 		const custom = first.add({ repository: "example/new-default" });
 		const updatedDefault = { ...builtinSource(), repository: custom.repository, archiveUrl: custom.archiveUrl };
 		const sources = new MarketplaceSourceStore({ filePath, defaultSources: [updatedDefault] }).list();
-		expect(sources).toHaveLength(2);
-		expect(sources.find((item) => item.id === custom.id)).toEqual(custom);
-		expect(sources.find((item) => item.id === "official")).toMatchObject({ repository: builtinSource().repository });
+		expect(sources).toEqual([custom]);
+		expect(first.list().find((item) => item.id === "official")).toMatchObject({
+			repository: builtinSource().repository,
+		});
 	});
 
 	it("normalizes, updates and removes a custom GitHub source", async () => {

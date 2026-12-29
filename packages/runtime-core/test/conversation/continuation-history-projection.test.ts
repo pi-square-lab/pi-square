@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	applyStoredEventToConversationDocument,

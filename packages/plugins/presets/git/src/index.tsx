@@ -1,4 +1,4 @@
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 import "./style.css";
 import { GitPanel } from "./components/GitPanel";
 import { GitSettingsView } from "./components/GitSettingsView";

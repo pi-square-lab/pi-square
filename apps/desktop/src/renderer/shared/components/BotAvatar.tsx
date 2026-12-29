@@ -1,1 +1,1 @@
-export { BotAvatar } from "@tengen-agent/theme-ui/shared/BotAvatar";
+export { BotAvatar } from "@pi-square-lab/theme-ui/shared/BotAvatar";

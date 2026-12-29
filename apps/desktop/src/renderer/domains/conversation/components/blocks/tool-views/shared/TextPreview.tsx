@@ -1,7 +1,7 @@
 import {
 	TextPreview as ThemeTextPreview,
 	type TextPreviewProps as ThemeTextPreviewProps,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";
 import { useTranslation } from "react-i18next";
 
 type HostTextPreviewProps = Omit<ThemeTextPreviewProps, "labels">;

@@ -2,10 +2,10 @@ import { Button } from "@shared/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@shared/components/ui/popover";
 import { formatUsdCost } from "@shared/lib/format-cost";
 import { chatDisplayPreferencesAtom, chatMessagesAtom } from "@shared/store/atoms";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat/AgentAvatarView";
-import { ContextRingView } from "@tengen-agent/theme-ui/chat/ContextRingView";
-import { ScrollFade } from "@tengen-agent/theme-ui/shared";
-import { cn, FROSTED_SURFACE_CLASS } from "@tengen-agent/ui/utils";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat/AgentAvatarView";
+import { ContextRingView } from "@pi-square-lab/theme-ui/chat/ContextRingView";
+import { ScrollFade } from "@pi-square-lab/theme-ui/shared";
+import { cn, FROSTED_SURFACE_CLASS } from "@pi-square-lab/ui/utils";
 import { useAtomValue } from "jotai";
 import {
 	type ComponentProps,

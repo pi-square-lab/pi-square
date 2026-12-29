@@ -1,1 +1,1 @@
-export { Calendar, CalendarDayButton } from "@tengen-agent/ui";
+export { Calendar, CalendarDayButton } from "@pi-square-lab/ui";

@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type { RuntimeMessageEnvelope } from "../runtime-execution-observation.js";
 
 export function toRuntimeMessageEnvelope(message: Message): RuntimeMessageEnvelope {

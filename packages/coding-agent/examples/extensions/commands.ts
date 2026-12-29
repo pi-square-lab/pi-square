@@ -5,12 +5,12 @@
  * that lists all available slash commands in the current session.
  *
  * Usage:
- * 1. Copy this file to ~/.tengen/agent/extensions/ or your project's .tengen/extensions/
+ * 1. Copy this file to ~/.pi-square/agent/extensions/ or your project's .pi-square/extensions/
  * 2. Use /commands to see available commands
  * 3. Use /commands extensions to filter by source
  */
 
-import type { ExtensionAPI, SlashCommandInfo } from "@tengen/coding-agent";
+import type { ExtensionAPI, SlashCommandInfo } from "@pi-square/coding-agent";
 
 export default function commandsExtension(api: ExtensionAPI) {
 	api.registerCommand("commands", {

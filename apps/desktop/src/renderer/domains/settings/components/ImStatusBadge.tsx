@@ -1,4 +1,4 @@
-import { ImStatusBadgeView, type ImStatusBadgeStatus } from "@tengen-agent/theme-ui/settings";
+import { ImStatusBadgeView, type ImStatusBadgeStatus } from "@pi-square-lab/theme-ui/settings";
 import type { ImTransportStatus } from "@preload/api";
 import { useTranslation } from "react-i18next";
 

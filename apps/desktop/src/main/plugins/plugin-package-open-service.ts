@@ -1,13 +1,13 @@
 import { extname } from "node:path";
 import type { InstalledPlugin, PluginManifest } from "../../preload/api-types/plugins.js";
-import { TENGEN_PLUGIN_PACKAGE_EXTENSION } from "./plugin-package.js";
+import { PI_SQUARE_PLUGIN_PACKAGE_EXTENSION } from "./plugin-package.js";
 
-export function isTengenPluginPackagePath(filePath: string): boolean {
-	return extname(filePath).toLowerCase() === TENGEN_PLUGIN_PACKAGE_EXTENSION;
+export function isPiSquarePluginPackagePath(filePath: string): boolean {
+	return extname(filePath).toLowerCase() === PI_SQUARE_PLUGIN_PACKAGE_EXTENSION;
 }
 
-export function findTengenPluginPackagePath(argv: readonly string[]): string | undefined {
-	return argv.find(isTengenPluginPackagePath);
+export function findPiSquarePluginPackagePath(argv: readonly string[]): string | undefined {
+	return argv.find(isPiSquarePluginPackagePath);
 }
 
 export interface PluginPackageOpenDependencies {
@@ -28,14 +28,14 @@ export class PluginPackageOpenService {
 	constructor(private readonly dependencies: PluginPackageOpenDependencies) {}
 
 	enqueue(filePath: string): boolean {
-		if (!isTengenPluginPackagePath(filePath)) return false;
+		if (!isPiSquarePluginPackagePath(filePath)) return false;
 		this.pending.push(filePath);
 		this.flush();
 		return true;
 	}
 
 	enqueueFromArgv(argv: readonly string[]): boolean {
-		const filePath = findTengenPluginPackagePath(argv);
+		const filePath = findPiSquarePluginPackagePath(argv);
 		return filePath ? this.enqueue(filePath) : false;
 	}
 

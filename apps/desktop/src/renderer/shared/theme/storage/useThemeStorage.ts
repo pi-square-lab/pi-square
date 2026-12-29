@@ -1,5 +1,5 @@
-import { useThemeModule } from "@tengen-agent/theme-sdk";
-import type { ThemeStorage } from "@tengen-agent/theme-sdk/storage";
+import { useThemeModule } from "@pi-square-lab/theme-sdk";
+import type { ThemeStorage } from "@pi-square-lab/theme-sdk/storage";
 import { useMemo, useSyncExternalStore } from "react";
 import { createThemeStorage, getThemeStorageRevision } from "./themeStorageClient";
 

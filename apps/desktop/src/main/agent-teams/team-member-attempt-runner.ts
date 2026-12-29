@@ -10,17 +10,19 @@ import {
 	type TeamSessionDocument,
 	type TeamWorkItem,
 	teamMemberResultMessageId,
-} from "@tengen/agent-team";
-import { type AssistantMessage, isAIError } from "@tengen/ai";
+	teamUserMessageId,
+} from "@pi-square/agent-team";
+import { type AssistantMessage, isAIError } from "@pi-square/ai";
 import {
 	type HistoryEntry,
 	type PromptAttachmentRef,
 	type RuntimeHost,
 	readRuntimeFailure,
 	runtimeFailureFromError,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { getAppLogger } from "../logger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
+import { restoreTeamMemberPinnedContext } from "./team-member-context.js";
 import { findTeamAttemptFailure, findTeamAttemptResult, isTeamAttemptFinalResult } from "./team-member-result.js";
 import type { TeamMemberTurnRequest } from "./team-member-turn-request.js";
 import { TeamNotificationJournal, undeliveredTeamNotifications } from "./team-notification-journal.js";
@@ -279,7 +281,8 @@ export class TeamMemberAttemptRunner {
 		});
 		try {
 			this.options.eventHub.attach(configuredSession);
-			if (input.modelKey || input.reasoning) {
+			const managed = this.options.runtimeManager.managed;
+			if (!managed && (input.modelKey || input.reasoning)) {
 				await this.options.runtime().updateSettings(runtimeState.sessionId, {
 					...(input.modelKey ? { modelKey: input.modelKey } : {}),
 					...(input.reasoning ? { thinkingLevel: input.reasoning } : {}),
@@ -294,7 +297,51 @@ export class TeamMemberAttemptRunner {
 					),
 				this.options.runtime().readSessionDocument(runtimeState.sessionId),
 			);
-			if (continuationContext.length) {
+			if (managed) {
+				if (
+					mode !== "initial" ||
+					continuationContext.length ||
+					attachments?.length ||
+					!runtimeState.sharedCheckpointId
+				)
+					throw new Error("Unsupported Team member admission");
+				const runtime = this.options.runtime();
+				const state = this.options.collaborationStore.read(configuredSession);
+				const pinned = restoreTeamMemberPinnedContext({
+					memberId,
+					participantConversationId: runtimeState.sessionId,
+					checkpointId: runtimeState.sharedCheckpointId,
+					coordinationConversationId: session.id,
+					state,
+					memberDocument: runtime.readSessionDocument(runtimeState.sessionId),
+				});
+				// 文本 Worker 保存所有已接收的用户帧，只注入当前成员尚未见过的公开来源。
+				const seen = new Set(session.memberRuntime[memberId]?.deliveredEventIds);
+				seen.add(teamUserMessageId(session.id, requestId));
+				for (const p of state.publications)
+					if (p.sourceParticipantConversationId === runtimeState.sessionId && p.publicMessageEntryId)
+						seen.add(p.publicMessageEntryId);
+				const records = pinned.records.filter(
+					({ metadata }) =>
+						!metadata ||
+						typeof metadata !== "object" ||
+						!("sourceEntryId" in metadata) ||
+						!seen.has(String(metadata.sourceEntryId)),
+				);
+				promptOutcome = await runtime.promptWhenAvailable(
+					runtimeState.sessionId,
+					{
+						messageId: resultMessageId,
+						text: JSON.stringify({
+							checkpoint: runtimeState.sharedCheckpointId,
+							projection: pinned.id,
+							records,
+							task: promptText,
+						}),
+					},
+					signal,
+				);
+			} else if (continuationContext.length) {
 				signal?.addEventListener("abort", abortTarget, { once: true });
 				// Resolves after the Runtime continuation turn that consumes these records.
 				await this.options
@@ -420,7 +467,7 @@ export class TeamMemberAttemptRunner {
 				elapsedMs: Date.now() - runtimeCallStartedAt,
 				error: errorMessage(error),
 			});
-			if (recoverable && !promptFailure)
+			if (!this.options.runtimeManager.managed && recoverable && !promptFailure)
 				return this.options.sessionState.get(configuredSession.id) ?? configuredSession;
 			throw error;
 		} finally {

@@ -51,7 +51,7 @@ export const SessionDropZoneView = forwardRef<HTMLDivElement, SessionDropZoneVie
 	return (
 		<div
 			ref={forwardedRef}
-			data-tengen-drop-scope="input"
+			data-pi-square-drop-scope="input"
 			className={className}
 			style={style}
 			onDragEnter={onDragEnter}

@@ -11,8 +11,8 @@ import {
 	type ReadToolOptions,
 	type WriteOperations,
 	type WritePathPolicy,
-} from "@tengen/runtime-node/coding";
-import type { SshConnection } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/coding";
+import type { SshConnection } from "@pi-square/ssh-transport";
 import { bindSshMutation } from "./ssh-mutation-target.js";
 
 /**
@@ -37,7 +37,7 @@ export interface SshReadOperationsOptions {
 	 * 日志。宿主把它们的**本机路径**交给模型，模型再用 read 去读——项目在远端时，这条
 	 * 路径在远端要么不存在，要么碰巧是另一份无关的文件。落在这些目录下的路径因此改读本机。
 	 *
-	 * 只影响 read。写入与命令始终作用在远端：这些目录由 Tengen 管理，模型不该往里写。
+	 * 只影响 read。写入与命令始终作用在远端：这些目录由 pi-square 管理，模型不该往里写。
 	 */
 	readonly localReadRoots?: readonly string[];
 	/** 区分本机路径的路由不代表授权；宿主决定能否交付这一个文件。 */

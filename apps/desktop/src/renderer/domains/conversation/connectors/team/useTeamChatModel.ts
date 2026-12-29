@@ -1,3 +1,6 @@
+import type { AgentTeamDocument, TeamSessionListItem } from "@pi-square/agent-team";
+import type { PromptAttachmentRef, SessionExecutionMode } from "@pi-square/runtime-core";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 import type {
 	DesktopTeamSessionSnapshot,
 	DesktopTeamSessionStreamEvent,
@@ -27,9 +30,6 @@ import {
 	teamSessionDraftMapAtom,
 } from "@shared/store/atoms";
 import { createActivityWorkspace } from "@shared/workspace/activity-workspace";
-import type { AgentTeamDocument, TeamSessionListItem } from "@tengen/agent-team";
-import type { PromptAttachmentRef, SessionExecutionMode } from "@tengen/runtime-core";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
 import { useAtom, useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useTranslation } from "react-i18next";
@@ -335,7 +335,7 @@ export function useTeamChatModel(
 			if (!session) return;
 			setError(undefined);
 			try {
-				const next = await window.tengen.agentTeams.updateModelSettings(session.id, {
+				const next = await window.piSquare.agentTeams.updateModelSettings(session.id, {
 					modelKey,
 					...(reasoning ? { reasoning } : {}),
 				});
@@ -387,7 +387,7 @@ export function useTeamChatModel(
 			if (wait <= 0) flushStreams();
 			else streamsFlushTimer = window.setTimeout(flushStreams, wait);
 		};
-		const subscription = window.tengen.agentTeams.subscribe(session.id, (event) => {
+		const subscription = window.piSquare.agentTeams.subscribe(session.id, (event) => {
 			const eventSessionId =
 				event.type === "session-snapshot" || event.type === "session-updated"
 					? event.teamSessionId
@@ -505,7 +505,7 @@ export function useTeamChatModel(
 		async (mode: SessionExecutionMode) => {
 			if (!session) return;
 			try {
-				const next = await window.tengen.agentTeams.setExecutionMode(session.id, mode);
+				const next = await window.piSquare.agentTeams.setExecutionMode(session.id, mode);
 				setSnapshot(next);
 			} catch (cause) {
 				setError({ message: errorMessage(cause) });
@@ -634,12 +634,12 @@ export function useTeamChatModel(
 	);
 	const selectFiles = useCallback(async () => {
 		if (!session && !createNewSession && !preferredSessionId) return;
-		const paths = await window.tengen.dialog.selectFiles(session?.cwd || undefined);
+		const paths = await window.piSquare.dialog.selectFiles(session?.cwd || undefined);
 		addAttachments(paths.map(toFileAttachment));
 	}, [addAttachments, createNewSession, preferredSessionId, session]);
 	const selectImages = useCallback(async () => {
 		if (!session && !createNewSession && !preferredSessionId) return;
-		const selected = await window.tengen.dialog.selectImages();
+		const selected = await window.piSquare.dialog.selectImages();
 		const paths = await persistBase64Images(selected, session?.id ?? null, "image-dialog");
 		addAttachments(paths.map(toImageAttachment));
 	}, [addAttachments, createNewSession, preferredSessionId, session]);
@@ -778,7 +778,7 @@ export function useTeamChatModel(
 				// 落进会话：否则“未配置会话取全局默认”的兜底会写入可能已失效的全局模型，而
 				// 委派任务不带 modelKey、只认 session.modelSettings。
 				if (activeHandoff?.modelKey && loaded && !loaded.snapshot.session.modelSettings) {
-					const snapshot = await window.tengen.agentTeams.updateModelSettings(loaded.snapshot.session.id, {
+					const snapshot = await window.piSquare.agentTeams.updateModelSettings(loaded.snapshot.session.id, {
 						modelKey: activeHandoff.modelKey,
 						...(activeHandoff.reasoning ? { reasoning: activeHandoff.reasoning } : {}),
 					});
@@ -813,7 +813,7 @@ export function useTeamChatModel(
 					requestId,
 					fromNewSessionElapsedMs: activeHandoff ? Date.now() - activeHandoff.timestamp : undefined,
 				});
-				const next = await window.tengen.agentTeams.sendMessage(readySession.id, {
+				const next = await window.piSquare.agentTeams.sendMessage(readySession.id, {
 					requestId,
 					text,
 					memberMentions: sentMemberMentions,
@@ -938,7 +938,7 @@ export function useTeamChatModel(
 		setStatus("ready");
 		if (!target) return;
 		try {
-			await window.tengen.agentTeams.abort(target.id);
+			await window.piSquare.agentTeams.abort(target.id);
 		} catch (cause) {
 			if (request) cancelledRequests.current.delete(request.requestId);
 			setError({ message: errorMessage(cause) });

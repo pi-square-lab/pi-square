@@ -1,17 +1,17 @@
-// Tengen Computer Use 授权引导窗主进程 <-> 渲染进程 IPC 契约。
+// pi-square Computer Use 授权引导窗主进程 <-> 渲染进程 IPC 契约。
 // 通道字符串以此文件为唯一来源；preload 实现文件（preload/onboarding.ts）内必须
 // 内联字面量，不 import 本文件（原因见 preload/apis/appshot.ts 头注释）。
 
 export const ONBOARDING_CHANNELS = {
 	// onboarding renderer → main invoke
-	CHECK_PERMISSIONS: "tengen:onboarding:check-permissions", // 查 helper 权限 → {accessibility, screenRecording}
-	REQUEST_PERMISSIONS: "tengen:onboarding:request-permissions", // 弹系统授权 → 同上
-	OPEN_PANE: "tengen:permissions:open-pane", // 复用现成，传 "accessibility"|"screen-recording"
-	START_DRAG: "tengen:onboarding:start-drag", // 拖 helper.app 到系统设置；main 侧 event.sender.startDrag({file, icon})
-	CLOSE: "tengen:onboarding:close",
+	CHECK_PERMISSIONS: "pi-square:onboarding:check-permissions", // 查 helper 权限 → {accessibility, screenRecording}
+	REQUEST_PERMISSIONS: "pi-square:onboarding:request-permissions", // 弹系统授权 → 同上
+	OPEN_PANE: "pi-square:permissions:open-pane", // 复用现成，传 "accessibility"|"screen-recording"
+	START_DRAG: "pi-square:onboarding:start-drag", // 拖 helper.app 到系统设置；main 侧 event.sender.startDrag({file, icon})
+	CLOSE: "pi-square:onboarding:close",
 	// main → onboarding renderer event
-	PERMISSIONS_UPDATED: "tengen:onboarding:permissions-updated",
-	DRAG_ERROR: "tengen:onboarding:drag-error", // helper.app 缺失/startDrag 抛异常时通知渲染进程展示反馈
+	PERMISSIONS_UPDATED: "pi-square:onboarding:permissions-updated",
+	DRAG_ERROR: "pi-square:onboarding:drag-error", // helper.app 缺失/startDrag 抛异常时通知渲染进程展示反馈
 } as const;
 
 export interface HelperPermissions {
@@ -21,7 +21,7 @@ export interface HelperPermissions {
 
 export type OnboardingPaneKind = "accessibility" | "screen-recording";
 
-// preload bridge（window.tengenOnboarding）。preload 实现只 type-import 本接口
+// preload bridge（window.piSquareOnboarding）。preload 实现只 type-import 本接口
 // （值仍走内联字面量，见文件头注释）。
 export interface OnboardingBridge {
 	// App 语言真相源（desktop-config），preload 求值期同步 sendSync 取得。

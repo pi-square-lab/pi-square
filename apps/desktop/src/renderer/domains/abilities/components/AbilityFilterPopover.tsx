@@ -1,5 +1,5 @@
 import type { AbilityType } from "@shared/lib/api";
-import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui";
+import { Button, cn, Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { type AbilityFilter, type AbilityProvenanceFilter, EMPTY_ABILITY_FILTER } from "../types";
 

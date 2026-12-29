@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { createNodeCommandSession, createNodeSandboxCodingToolEnvironment } from "@pi-square/runtime-node/coding";
+import { clearSessionGrants, listSessionGrants } from "@pi-square/runtime-node/sandbox";
 import { Type } from "@sinclair/typebox";
-import { createNodeCommandSession, createNodeSandboxCodingToolEnvironment } from "@tengen/runtime-node/coding";
-import { clearSessionGrants, listSessionGrants } from "@tengen/runtime-node/sandbox";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createCodingAgentSandboxTools } from "../../src/execution/sandbox/tool-registrations.js";
 import {
@@ -13,7 +13,7 @@ import {
 import { assistant, createBaselineSession } from "./baseline-session.js";
 
 async function foreground() {
-	const root = resolve(import.meta.dirname, "../../../../.tmp/tengen2/command");
+	const root = resolve(import.meta.dirname, "../../../../.tmp/pi-square/command");
 	await mkdir(root, { recursive: true });
 	const cwd = await realpath(await mkdtemp(join(root, "workspace-")));
 	onTestFinished(() => rm(cwd, { recursive: true, force: true }));

@@ -10,7 +10,7 @@ import { focusInputEditor, insertFileToken, insertImageToken, removeImageToken }
 import { persistBase64Images } from "./editor/persistImages";
 
 async function readFileSize(path: string): Promise<number | undefined> {
-	const stat = await window.tengen.fs.stat(path).catch(() => null);
+	const stat = await window.piSquare.fs.stat(path).catch(() => null);
 	return stat && stat.size > 0 ? stat.size : undefined;
 }
 
@@ -40,7 +40,7 @@ export function useInputBarAttachmentModel({
 	const setCaptures = useSetAtom(browserCapturesAtom);
 	const handleSelectImages = useCallback(async () => {
 		if (!hasSession) return;
-		const selected = await window.tengen.dialog.selectImages();
+		const selected = await window.piSquare.dialog.selectImages();
 		const paths = await persistBase64Images(selected, activeRuntimeId ?? null, "image-dialog");
 		for (const path of paths) insertImageToken(path);
 		focusInputEditor();
@@ -48,7 +48,7 @@ export function useInputBarAttachmentModel({
 
 	const handleSelectFiles = useCallback(async () => {
 		if (!hasSession) return;
-		const paths = await window.tengen.dialog.selectFiles(effectiveCwd || undefined);
+		const paths = await window.piSquare.dialog.selectFiles(effectiveCwd || undefined);
 		const additions: Array<{ path: string; name: string; isDirectory: false; sizeBytes?: number }> = [];
 		for (const path of paths) {
 			if (isImagePath(path)) insertImageToken(path);

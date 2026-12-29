@@ -1,4 +1,4 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { useTranslation } from "react-i18next";
 import { SchedulerActionApprovalDialogView } from "./SchedulerActionApprovalDialogView";
 import { useActionApproval } from "../useActionApproval";

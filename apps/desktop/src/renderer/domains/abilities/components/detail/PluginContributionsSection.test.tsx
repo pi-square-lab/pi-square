@@ -39,7 +39,7 @@ describe("PluginContributionsSection", () => {
 									skills: {
 										"public-skill": {
 											defaultVisibility: "visible",
-											displayName: "Tengen 设计",
+											displayName: "pi-square 设计",
 										},
 									},
 								},
@@ -62,7 +62,7 @@ describe("PluginContributionsSection", () => {
 			/>,
 		);
 
-		expect(screen.getByText("Tengen 设计")).toBeTruthy();
+		expect(screen.getByText("pi-square 设计")).toBeTruthy();
 		expect(screen.queryByText("internal-skill")).toBeNull();
 	});
 

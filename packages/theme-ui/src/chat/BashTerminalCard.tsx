@@ -125,7 +125,7 @@ export function BashTerminalStatusDot(): JSX.Element {
 				failed
 					? "bg-destructive/80"
 					: pending
-						? "tengen-live-dot bg-primary/70"
+						? "pi-square-live-dot bg-primary/70"
 						: "bg-emerald-400/80"
 			}`}
 		/>
@@ -290,7 +290,7 @@ export function BashTerminalResult({ children }: { readonly children?: ReactNode
 					<span className="text-[11px] font-medium text-muted-foreground/75">{outputTitle}</span>
 					<span className="text-[11px] tabular-nums text-muted-foreground/50">· {linesLabel}</span>
 					<span className="conversation-detail-badge rounded-full bg-primary/10 text-primary">
-						<span className="tengen-live-dot h-1.5 w-1.5 rounded-full bg-primary/80" aria-hidden="true" />
+						<span className="pi-square-live-dot h-1.5 w-1.5 rounded-full bg-primary/80" aria-hidden="true" />
 						{liveBadge}
 					</span>
 					{children ? <div className="ml-auto flex shrink-0 items-center gap-1">{children}</div> : null}

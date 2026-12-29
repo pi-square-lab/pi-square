@@ -1,4 +1,4 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { ExecutionModeSelectorView } from "./execution-mode-selector/ExecutionModeSelectorView";
 import type { ExecutionModeSelectorViewProps } from "./execution-mode-selector/types";
 

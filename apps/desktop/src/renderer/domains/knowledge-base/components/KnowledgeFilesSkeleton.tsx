@@ -1,1 +1,1 @@
-export { KnowledgeFilesSkeleton } from "@tengen-agent/theme-ui/knowledge";
+export { KnowledgeFilesSkeleton } from "@pi-square-lab/theme-ui/knowledge";

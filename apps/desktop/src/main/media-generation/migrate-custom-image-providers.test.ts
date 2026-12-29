@@ -78,7 +78,7 @@ describe("migrateLegacyCustomImageProviders", () => {
 	let modelsService: ModelSettingsService;
 
 	beforeEach(() => {
-		directory = mkdtempSync(join(tmpdir(), "tengen-migrate-img-"));
+		directory = mkdtempSync(join(tmpdir(), "pi-square-migrate-img-"));
 		storePath = join(directory, "custom-image-providers.json");
 		vault = new MemoryVault();
 		modelCredentials = new MemoryModelCredentials();

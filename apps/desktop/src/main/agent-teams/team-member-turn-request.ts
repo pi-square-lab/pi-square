@@ -1,6 +1,6 @@
-import type { TeamMemberTurnAttemptMode, TeamWorkItemModelOverride } from "@tengen/agent-team";
-import type { PromptAttachmentRef } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { TeamMemberTurnAttemptMode, TeamWorkItemModelOverride } from "@pi-square/agent-team";
+import type { PromptAttachmentRef } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 
 export interface TeamMemberTurnRequest {
 	readonly teamSessionId: string;

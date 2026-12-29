@@ -1,12 +1,12 @@
-import type { ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
-import type { EcosystemHookAdapterFactory } from "@tengen/ecosystem-adapter";
+import type { ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { EcosystemHookAdapterFactory } from "@pi-square/ecosystem-adapter";
 import type {
 	RuntimeObservationHubIssue,
 	RuntimeObservationPort,
 	RuntimeObservationRouteOptions,
-} from "@tengen/runtime-core";
-import type { RuntimeTracer } from "@tengen/runtime-telemetry";
+} from "@pi-square/runtime-core";
+import type { RuntimeTracer } from "@pi-square/runtime-telemetry";
 import type {
 	AgentPluginContinuationInvoker,
 	AgentPluginRuntimeConfig,

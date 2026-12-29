@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { graphLog, listBranches } from "../../git/log";
 import { parseLog } from "../../git/parseLog";

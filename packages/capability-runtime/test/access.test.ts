@@ -6,7 +6,7 @@ import {
 	type FilesystemReadFileResult,
 	FOUNDATION_FILESYSTEM_CAPABILITIES,
 	FOUNDATION_STORAGE_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { describe, expect, it } from "vitest";
 import { type CapabilityAccessAuditEvent, CapabilityAccessController } from "../src/access.js";
 import { CapabilityHub } from "../src/hub.js";

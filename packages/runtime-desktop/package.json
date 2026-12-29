@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/runtime-desktop",
+	"name": "@pi-square/runtime-desktop",
 	"version": "0.1.0",
-	"description": "Desktop platform runtime composition and host adapters for Tengen agents",
+	"description": "Desktop platform runtime composition and host adapters for pi-square agents",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -22,15 +22,15 @@
 		"prepublishOnly": "pnpm run clean && pnpm run build"
 	},
 	"dependencies": {
-		"@tengen/runtime-ssh": "workspace:*",
-		"@tengen/ssh-transport": "workspace:*",
-		"@tengen/ai": "workspace:*",
-		"@tengen/coding-agent": "workspace:*",
-		"@tengen/runtime-core": "workspace:*",
-		"@tengen/runtime-mcp": "workspace:*",
-		"@tengen/runtime-node": "workspace:*",
-		"@tengen/runtime-storage": "workspace:*",
-		"@tengen/runtime-tools": "workspace:*"
+		"@pi-square/runtime-ssh": "workspace:*",
+		"@pi-square/ssh-transport": "workspace:*",
+		"@pi-square/ai": "workspace:*",
+		"@pi-square/coding-agent": "workspace:*",
+		"@pi-square/runtime-core": "workspace:*",
+		"@pi-square/runtime-mcp": "workspace:*",
+		"@pi-square/runtime-node": "workspace:*",
+		"@pi-square/runtime-storage": "workspace:*",
+		"@pi-square/runtime-tools": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

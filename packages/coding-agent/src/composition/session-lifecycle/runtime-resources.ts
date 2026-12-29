@@ -1,8 +1,8 @@
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeResources } from "@tengen/runtime-core";
-import { createRuntimeSessionExtensionHost } from "@tengen/runtime-core";
-import type { ConversationContinuationResult } from "@tengen/runtime-core/kernel";
-import type { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeResources } from "@pi-square/runtime-core";
+import { createRuntimeSessionExtensionHost } from "@pi-square/runtime-core";
+import type { ConversationContinuationResult } from "@pi-square/runtime-core/kernel";
+import type { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { CODING_AGENT_BACKGROUND_WORK_RUNTIME_OWNER } from "../../execution/background/background-work-session-extension.js";
 import { CodingAgentBackgroundWorkController } from "../../execution/background/work-controller.js";
 import type { CodingAgentSessionExecutionRuntime } from "../../execution/session/runtime.js";

@@ -3,14 +3,14 @@ import { randomUUID } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve as resolvePath } from "node:path";
-import { getTengenConfigDirName } from "@tengen/action-rpc";
-import type { RuntimeSandboxGrantStore } from "@tengen/runtime-core";
+import { getPiSquareConfigDirName } from "@pi-square/action-rpc";
+import type { RuntimeSandboxGrantStore } from "@pi-square/runtime-core";
 import type {
 	SandboxPermissionCapability,
 	SandboxPermissionRequest,
 	SandboxSessionGrantEntry,
 	SandboxShellGrant,
-} from "@tengen/runtime-core/sandbox";
+} from "@pi-square/runtime-core/sandbox";
 
 interface SandboxShellGrantContext {
 	cwd: string;
@@ -211,7 +211,7 @@ export function getSandboxDenyRoots(): string[] {
 		join(homeDir, ".gnupg"),
 		join(homeDir, ".kube"),
 		join(homeDir, ".docker"),
-		join(homeDir, getTengenConfigDirName(), "agent"),
+		join(homeDir, getPiSquareConfigDirName(), "agent"),
 		join(homeDir, ".pi"),
 	];
 	if (process.platform === "darwin") {
@@ -219,7 +219,7 @@ export function getSandboxDenyRoots(): string[] {
 	}
 	if (process.platform === "win32") {
 		const appData = process.env.APPDATA;
-		if (appData) roots.push(join(appData, "gcloud"), join(appData, "Tengen"));
+		if (appData) roots.push(join(appData, "gcloud"), join(appData, "pi-square"));
 	}
 	return Array.from(new Set(roots.map((root) => resolvePath(root))));
 }

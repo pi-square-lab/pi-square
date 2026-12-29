@@ -1,4 +1,5 @@
 import { decodeRouteValue, rememberSpaceLocation, useSpaceNavigation } from "@domains/project/hooks/useSpaceNavigation";
+import type { CodingAgentPlanReviewRequest } from "@pi-square/coding-agent/function-extensions";
 import type {
 	DesktopMcpElicitationRequest,
 	DesktopMcpTask,
@@ -7,7 +8,6 @@ import type {
 } from "@preload/api";
 import { MAIN_SPACE, spacesAtom } from "@shared/store/spaces";
 import { useMatches, useNavigate } from "@tanstack/react-router";
-import type { CodingAgentPlanReviewRequest } from "@tengen/coding-agent/function-extensions";
 import { getDefaultStore, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FILE_EDITOR_SAVE_EVENT, OPEN_MODEL_SELECTOR_EVENT, SPACE_SHORTCUT_ACTIONS } from "@/shared/shortcuts";
@@ -146,7 +146,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 			const teamId = decodeRouteValue(rawTeam);
 			const sessionId = decodeRouteValue(rawSession);
 			let cancelled = false;
-			void window.tengen.agentTeams
+			void window.piSquare.agentTeams
 				.listSessions(teamId)
 				.then((sessions) => {
 					const session = sessions.find(({ id }) => id === sessionId);
@@ -260,13 +260,13 @@ export function useRootLayoutModel(): RootLayoutModel {
 	// 同一时机记一次「最近打开」：命令面板据此把打开过的会话排在前面。
 	useEffect(() => {
 		const sessionPath = currentPath === "/" ? activeSession?.sessionPath || null : null;
-		void window.tengen.notification.setForegroundSession(sessionPath);
+		void window.piSquare.notification.setForegroundSession(sessionPath);
 		if (sessionPath) recordRecentSessionVisit(sessionPath);
 	}, [currentPath, activeSession, recordRecentSessionVisit]);
 
 	// 点击系统通知 → 主进程已前台化窗口，这里把对应 session 打开并路由到聊天页。
 	useEffect(() => {
-		return window.tengen.notification.onNavigate((payload) => {
+		return window.piSquare.notification.onNavigate((payload) => {
 			if (payload.type === "agent-turn-complete" || payload.type === "agent-question-pending") {
 				closeSettingsModal();
 				void openSession(payload.cwd, payload.sessionPath);
@@ -280,7 +280,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 
 	useEffect(
 		() =>
-			window.tengen.notification.onSound(({ soundId, volume }) => {
+			window.piSquare.notification.onSound(({ soundId, volume }) => {
 				void playNotificationSound(soundId, volume);
 			}),
 		[],
@@ -288,7 +288,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 
 	useEffect(() => {
 		const store = getDefaultStore();
-		const unsubCaptured = window.tengen.appshot.onCaptured((payload) => {
+		const unsubCaptured = window.piSquare.appshot.onCaptured((payload) => {
 			store.set(appshotAttachmentAtom, {
 				id: payload.id,
 				appName: payload.appName,
@@ -307,7 +307,7 @@ export function useRootLayoutModel(): RootLayoutModel {
 			}
 			store.set(focusInputRequestAtom, (previous) => previous + 1);
 		});
-		const unsubCaptureError = window.tengen.appshot.onCaptureError((payload) => {
+		const unsubCaptureError = window.piSquare.appshot.onCaptureError((payload) => {
 			const message =
 				payload.reason === "self-capture"
 					? i18n.t("chat:appshot.errorSelfCapture")
@@ -322,15 +322,15 @@ export function useRootLayoutModel(): RootLayoutModel {
 		};
 	}, [currentPath, defaultConversationCwd, navigate]);
 
-	// 工作空间的事实源在主进程的 ~/.tengen（ADR-0160）；本地 localStorage 只作首帧缓存与降级兼容。
+	// 工作空间的事实源在主进程的 ~/.pi-square（ADR-0160）；本地 localStorage 只作首帧缓存与降级兼容。
 	useEffect(
 		() =>
 			startSpaceStoreSync(
 				getDefaultStore(),
 				{
-					sync: (request) => window.tengen.project.syncSpaces(request),
-					save: (data) => window.tengen.project.saveSpaces(data),
-					onChanged: (handler) => window.tengen.project.onSpacesChanged(handler),
+					sync: (request) => window.piSquare.project.syncSpaces(request),
+					save: (data) => window.piSquare.project.saveSpaces(data),
+					onChanged: (handler) => window.piSquare.project.onSpacesChanged(handler),
 				},
 				{ onError: (error) => console.warn("[RootLayout] sync workspace store failed", error) },
 			),
@@ -343,9 +343,9 @@ export function useRootLayoutModel(): RootLayoutModel {
 		() =>
 			syncPendingInteractions<DesktopUserQuestionRequest>(
 				{
-					onRequest: (handler) => window.tengen.session.onQuestionRequest(handler),
-					onResolved: (handler) => window.tengen.session.onQuestionResolved(handler),
-					listPending: () => window.tengen.session.listPendingQuestions(),
+					onRequest: (handler) => window.piSquare.session.onQuestionRequest(handler),
+					onResolved: (handler) => window.piSquare.session.onQuestionResolved(handler),
+					listPending: () => window.piSquare.session.listPendingQuestions(),
 				},
 				setPendingQuestions,
 				(error) => console.warn("[RootLayout] sync pending questions failed", error),
@@ -358,9 +358,9 @@ export function useRootLayoutModel(): RootLayoutModel {
 		() =>
 			syncPendingInteractions<DesktopMcpElicitationRequest>(
 				{
-					onRequest: (handler) => window.tengen.session.onMcpElicitationRequest(handler),
-					onResolved: (handler) => window.tengen.session.onMcpElicitationResolved(handler),
-					listPending: () => window.tengen.session.listPendingMcpElicitations(),
+					onRequest: (handler) => window.piSquare.session.onMcpElicitationRequest(handler),
+					onResolved: (handler) => window.piSquare.session.onMcpElicitationResolved(handler),
+					listPending: () => window.piSquare.session.listPendingMcpElicitations(),
 				},
 				setPendingMcpElicitations,
 				(error) => console.warn("[RootLayout] sync pending MCP elicitations failed", error),
@@ -373,9 +373,9 @@ export function useRootLayoutModel(): RootLayoutModel {
 		() =>
 			syncPendingInteractions<CodingAgentPlanReviewRequest>(
 				{
-					onRequest: (handler) => window.tengen.session.onPlanReviewRequest(handler),
-					onResolved: (handler) => window.tengen.session.onPlanReviewResolved(handler),
-					listPending: () => window.tengen.session.listPendingPlanReviews(),
+					onRequest: (handler) => window.piSquare.session.onPlanReviewRequest(handler),
+					onResolved: (handler) => window.piSquare.session.onPlanReviewResolved(handler),
+					listPending: () => window.piSquare.session.listPendingPlanReviews(),
 				},
 				setPendingPlanReviews,
 				(error) => console.warn("[RootLayout] sync pending plan reviews failed", error),
@@ -391,10 +391,10 @@ export function useRootLayoutModel(): RootLayoutModel {
 			latest = tasks;
 			setMcpTasks(groupMcpTasksBySession(tasks));
 		};
-		const unsubscribe = window.tengen.session.onMcpTasksChanged((event: DesktopMcpTasksChangedEvent) => {
+		const unsubscribe = window.piSquare.session.onMcpTasksChanged((event: DesktopMcpTasksChangedEvent) => {
 			if (active) apply(event.tasks);
 		});
-		void window.tengen.session
+		void window.piSquare.session
 			.listMcpTasks()
 			.then((snapshot) => {
 				if (active && latest === undefined) apply(snapshot);
@@ -416,12 +416,12 @@ export function useRootLayoutModel(): RootLayoutModel {
 		// 会话与自动化的归属由主进程按执行记录与任务配置算出；任务或记录变化后整体重拉，
 		// 保证会话组、换绑后的旧会话、被删除的会话都与主进程一致。
 		const refreshLinks = (): void => {
-			void window.tengen.scheduler.getSessionLinks().then((links) => {
+			void window.piSquare.scheduler.getSessionLinks().then((links) => {
 				setAutomationSessionLinks(new Map(links.map((link) => [link.sessionPath, link])));
 			});
 		};
 		refreshLinks();
-		return window.tengen.scheduler.onTaskEvent((event) => {
+		return window.piSquare.scheduler.onTaskEvent((event) => {
 			if (event.type !== "task.started") {
 				refreshLinks();
 				return;

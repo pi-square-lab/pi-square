@@ -1,5 +1,5 @@
 import type { JSX, ReactNode } from "react";
-import { ButtonGroup, ButtonGroupItem, cn } from "@tengen-agent/ui";
+import { ButtonGroup, ButtonGroupItem, cn } from "@pi-square-lab/ui";
 import { SettingSection, settingRowDividerClass, type SettingSectionMeta } from "./SettingChrome";
 
 export interface ArchivedProjectRowView {

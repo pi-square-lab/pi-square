@@ -1,4 +1,4 @@
-import { runFileMigrations } from "@tengen/toolkit/file-migrations";
+import { runFileMigrations } from "@pi-square/toolkit/file-migrations";
 import type { getAppLogger } from "../../logger.js";
 import { splitThemeStorageDataJsonMigration } from "./001_split_data_json.js";
 

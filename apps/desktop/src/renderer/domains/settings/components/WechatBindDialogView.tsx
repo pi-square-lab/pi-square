@@ -1,4 +1,4 @@
-import { WechatBindDialogView as ThemeWechatBindDialogView } from "@tengen-agent/theme-ui/settings";
+import { WechatBindDialogView as ThemeWechatBindDialogView } from "@pi-square-lab/theme-ui/settings";
 import { ImChannelGuideButton } from "./ImChannelGuideButton";
 import type { WechatBindDialogModel } from "./useWechatBindDialogModel";
 

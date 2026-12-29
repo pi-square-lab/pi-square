@@ -16,7 +16,7 @@ import {
 } from "./url-policy.js";
 
 /** 所有工作空间的内置浏览器共享持久化 partition，登录态跨工作空间复用。 */
-export const BUILTIN_BROWSER_PARTITION = "persist:tengen-browser";
+export const BUILTIN_BROWSER_PARTITION = "persist:pi-square-browser";
 const LIVE_RELOAD_DEBOUNCE_MS = 250;
 const DEFAULT_NAVIGATE_TIMEOUT_MS = 15_000;
 

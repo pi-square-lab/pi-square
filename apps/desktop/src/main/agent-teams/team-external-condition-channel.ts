@@ -1,4 +1,4 @@
-import type { TeamExternalConditionChange } from "@tengen/agent-team";
+import type { TeamExternalConditionChange } from "@pi-square/agent-team";
 
 export interface TeamExternalConditionChangeChannel {
 	publish(change: TeamExternalConditionChange): void;

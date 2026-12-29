@@ -1,6 +1,6 @@
+import type { SessionRenameInputViewProps } from "@pi-square-lab/theme-ui/project";
 import type { SessionInfo } from "@shared/store/atoms";
 import { sessionDisplayLabel } from "@shared/store/atoms";
-import type { SessionRenameInputViewProps } from "@tengen-agent/theme-ui/project";
 import { useCallback } from "react";
 
 interface Args {

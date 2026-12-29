@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { PageHeaderRegionProps } from "@tengen-agent/theme-sdk/app-shell";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { PageHeaderRegionProps } from "@pi-square-lab/theme-sdk/app-shell";
 import { PageHeaderContent } from "./PageHeaderContent";
 import { PageHeaderFrame } from "./PageHeaderFrame";
 

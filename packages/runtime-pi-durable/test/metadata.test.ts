@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { CompactionEntry } from "@earendil-works/pi-durable";
-import { type Context, Type } from "@tengen/ai";
-import { type RuntimeDocumentParticipantContext, RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
+import { type Context, Type } from "@pi-square/ai";
+import { type RuntimeDocumentParticipantContext, RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { createDurableSessionBackend, readDurableHistory, readDurableHistoryWindow } from "../src/index.js";
 import { openQueue, reply, sessionId } from "./queue-fixture.js";
@@ -157,7 +157,7 @@ it("参与者 ID 在 Fork 与离线窗口恢复，关停只结算原参与者写
 										await writer.appendCustomEntry({
 											entryId: `assistant-turn-timing:${event.turnId}`,
 											timestamp,
-											customType: "tengen.assistant_turn_timing",
+											customType: "pi-square.assistant_turn_timing",
 											data: { startedAt: 100, endedAt: 300, durationMs: 200 },
 										});
 									},

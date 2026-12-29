@@ -1,4 +1,4 @@
-import type { PluginManifest, PluginPermission } from "@tengen-agent/plugin-sdk/manifest";
+import type { PluginManifest, PluginPermission } from "@pi-square-lab/plugin-sdk/manifest";
 
 export interface PluginRuntimeChunk {
 	fileName: string;

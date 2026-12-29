@@ -16,10 +16,10 @@ importers:
 const roots = [];
 
 function repo(version, notes) {
-	const root = mkdtempSync(join(tmpdir(), "tengen-release-version-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-release-version-"));
 	roots.push(root);
 	mkdirSync(join(root, "apps/desktop"), { recursive: true });
-	writeFileSync(join(root, "apps/desktop/package.json"), `${JSON.stringify({ name: "@tengen/desktop", version }, null, "\t")}\n`);
+	writeFileSync(join(root, "apps/desktop/package.json"), `${JSON.stringify({ name: "@pi-square/desktop", version }, null, "\t")}\n`);
 	writeFileSync(join(root, "pnpm-lock.yaml"), LOCK);
 	mkdirSync(join(root, ".github/release-notes"), { recursive: true });
 	writeFileSync(join(root, ".github/release-notes", `v${version}.md`), notes);
@@ -27,8 +27,8 @@ function repo(version, notes) {
 }
 
 const read = (root, path) => readFileSync(join(root, path), "utf8");
-const released = (v) => `# Tengen ${v}\n<!-- release-status: released 2026-10-29 -->\n\n## 新增\n\n- 旧条目\n`;
-const unreleased = (v) => `# Tengen ${v}\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 正在做的\n`;
+const released = (v) => `# pi-square ${v}\n<!-- release-status: released 2026-10-29 -->\n\n## 新增\n\n- 旧条目\n`;
+const unreleased = (v) => `# pi-square ${v}\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 正在做的\n`;
 
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -70,7 +70,7 @@ describe("start the next version", () => {
 		expect(read(root, "pnpm-lock.yaml")).toBe(LOCK);
 		// 骨架给结构和 Full Changelog，条目留到发版日写；空骨架过不了定稿门禁。
 		const notes = read(root, ".github/release-notes/v0.5.70.md");
-		expect(notes).toMatch(/^# Tengen 0\.5\.70\n<!-- release-status: unreleased -->/);
+		expect(notes).toMatch(/^# pi-square 0\.5\.70\n<!-- release-status: unreleased -->/);
 		expect(notes).toContain("## English");
 		expect(notes).toContain("## 中文");
 		expect(notes).toContain("compare/v0.5.69...v0.5.70");
@@ -80,7 +80,7 @@ describe("start the next version", () => {
 	it("updates the Full Changelog footer when the version changes", () => {
 		const root = repo(
 			"0.5.70",
-			`# Tengen 0.5.70\n<!-- release-status: unreleased -->\n\n## English\n\n### New\n\n- A thing.\n\n## 中文\n\n### 新增\n\n- 一件事。\n\n**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v0.5.69...v0.5.70\n`,
+			`# pi-square 0.5.70\n<!-- release-status: unreleased -->\n\n## English\n\n### New\n\n- A thing.\n\n## 中文\n\n### 新增\n\n- 一件事。\n\n**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v0.5.69...v0.5.70\n`,
 		);
 		retarget({ root, version: "0.6.0", latestReleased: "0.5.69" });
 		const notes = read(root, ".github/release-notes/v0.6.0.md");
@@ -114,14 +114,14 @@ describe("retarget the version in development", () => {
 		expect(result).toMatchObject({ from: "0.5.70", version: "0.6.0", bump: "minor" });
 		expect(existsSync(join(root, ".github/release-notes/v0.5.70.md"))).toBe(false);
 		const notes = read(root, ".github/release-notes/v0.6.0.md");
-		expect(notes).toMatch(/^# Tengen 0\.6\.0\n<!-- release-status: unreleased -->/);
+		expect(notes).toMatch(/^# pi-square 0\.6\.0\n<!-- release-status: unreleased -->/);
 		expect(notes).toContain("- 正在做的");
 		expect(JSON.parse(read(root, "apps/desktop/package.json")).version).toBe("0.6.0");
 		expect(read(root, "pnpm-lock.yaml")).toBe(LOCK);
 	});
 
 	it("moves image addresses and the staged image folder along with the version", () => {
-		const image = "![介绍](https://github.com/tengen-agent/tengen/releases/download/v0.5.70/whats-new-zh.webp)";
+		const image = "![介绍](https://github.com/pi-square-lab/pi-square/releases/download/v0.5.70/whats-new-zh.webp)";
 		const root = repo("0.5.70", `${unreleased("0.5.70")}\n${image}\n`);
 		mkdirSync(join(root, ".github/release-notes/images/v0.5.70"), { recursive: true });
 		writeFileSync(join(root, ".github/release-notes/images/v0.5.70/whats-new-zh.webp"), "x");

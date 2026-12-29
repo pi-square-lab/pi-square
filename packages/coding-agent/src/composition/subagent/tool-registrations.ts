@@ -1,4 +1,4 @@
-import type { SubagentCoordinatorPort } from "@tengen/runtime-subagents";
+import type { SubagentCoordinatorPort } from "@pi-square/runtime-subagents";
 import type { CodingAgentWorkflowDispatcherPort } from "../../runtime-contracts/index.js";
 import {
 	CODING_AGENT_MODEL_TOOL_ORDER,
@@ -14,7 +14,7 @@ import {
 	createWaitAgentToolRegistration,
 } from "./tools/index.js";
 
-/** 组装 Coding Agent 工具顺序；协议归 @tengen/runtime-tools，Node 实现归 @tengen/runtime-node。 */
+/** 组装 Coding Agent 工具顺序；协议归 @pi-square/runtime-tools，Node 实现归 @pi-square/runtime-node。 */
 export function createCodingAgentSubagentRuntimeToolRegistrations(
 	getCoordinator: () => SubagentCoordinatorPort | undefined,
 	getWorkflowDispatcher: () => CodingAgentWorkflowDispatcherPort | undefined,

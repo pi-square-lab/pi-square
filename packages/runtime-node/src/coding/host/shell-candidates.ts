@@ -45,7 +45,7 @@ function displayName(path: string, kind: NodeShellKind): string {
  * 顺序就是推荐顺序：pwsh 7 → Windows PowerShell → Git Bash → cmd。Git Bash 排在 cmd 前面
  * 是因为一旦用户装了它，通常就是想要 POSIX 语法；而 cmd 是最后的兜底，几乎永远存在。
  *
- * 同一路径只出现一次（例如 `TENGEN_BASH` 与 `where git` 反推可能指向同一个 bash.exe）。
+ * 同一路径只出现一次（例如 `PI_SQUARE_BASH` 与 `where git` 反推可能指向同一个 bash.exe）。
  */
 export function detectShellCandidates(options: DetectShellCandidatesOptions = {}): ShellCandidate[] {
 	const platform = options.platform ?? process.platform;

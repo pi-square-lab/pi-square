@@ -11,7 +11,7 @@ function legacy(overrides: Partial<LegacyScheduledTask> = {}): LegacyScheduledTa
 		cron: "0 9 * * *",
 		isOnce: false,
 		enabled: true,
-		cwd: "C:/home/.tengen/workspace",
+		cwd: "C:/home/.pi-square/workspace",
 		executionMode: "sandbox",
 		createdAt: 1,
 		updatedAt: 2,
@@ -47,14 +47,14 @@ describe("legacy automation migration", () => {
 	it("keeps unknown cwd tasks in the conversation and turns the skill into an inline token", () => {
 		const migrated = migrateLegacyTask(
 			legacy({ skill: { name: "daily report", type: "skill" }, modelKey: "anthropic/opus" }),
-			{ conversationCwd: "C:/home/.tengen/conversation", isKnownProject: () => false, now: NOW },
+			{ conversationCwd: "C:/home/.pi-square/conversation", isKnownProject: () => false, now: NOW },
 		);
 		expect(migrated).toEqual({
 			id: "legacy",
 			name: "Legacy",
 			prompt: '@skill:"daily report" do it',
 			schedule: { kind: "daily", hour: 9, minute: 0 },
-			runTarget: { mode: "new-session", projectCwd: "C:/home/.tengen/conversation" },
+			runTarget: { mode: "new-session", projectCwd: "C:/home/.pi-square/conversation" },
 			model: { key: "anthropic/opus" },
 			enabled: true,
 			createdAt: 1,
@@ -66,7 +66,7 @@ describe("legacy automation migration", () => {
 
 	it("targets a known project and disables one-time tasks whose moment already passed", () => {
 		const migrated = migrateLegacyTask(legacy({ cwd: "C:/repo", cron: "0 9 1 1 *", isOnce: true }), {
-			conversationCwd: "C:/home/.tengen/conversation",
+			conversationCwd: "C:/home/.pi-square/conversation",
 			isKnownProject: (cwd) => cwd === "C:/repo",
 			now: NOW,
 		});
@@ -75,7 +75,7 @@ describe("legacy automation migration", () => {
 		expect(migrated.enabled).toBe(true);
 
 		const disabled = migrateLegacyTask(legacy({ cron: "0 9 1 1 *", isOnce: true, enabled: false }), {
-			conversationCwd: "C:/home/.tengen/conversation",
+			conversationCwd: "C:/home/.pi-square/conversation",
 			isKnownProject: () => false,
 			now: NOW,
 		});

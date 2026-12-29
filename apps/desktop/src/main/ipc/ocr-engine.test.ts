@@ -28,7 +28,7 @@ vi.mock("electron", () => ({
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ warn: vi.fn() }) }));
 
 it("enables built-in OCR after an explicit settings download and disables it after removal", async () => {
-	const root = await mkdtemp(join(tmpdir(), "tengen-ocr-ipc-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-ocr-ipc-"));
 	const bytes = Buffer.from("verified engine fixture");
 	const name = "engine.wasm";
 	const url = "https://example.test/engine.wasm";

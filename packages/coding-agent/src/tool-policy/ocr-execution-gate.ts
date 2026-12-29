@@ -1,4 +1,4 @@
-import { type AsyncExecutionGate, createAsyncExecutionGate } from "@tengen/runtime-tools";
+import { type AsyncExecutionGate, createAsyncExecutionGate } from "@pi-square/runtime-tools";
 
 let sharedOcrExecutionGate: AsyncExecutionGate | undefined;
 

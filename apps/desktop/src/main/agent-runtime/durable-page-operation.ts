@@ -4,7 +4,7 @@ import type {
 	DurableProcessScope,
 	DurableReply,
 	OperationIdentity,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { type DesktopApprovalBinding, desktopDurableApprovals } from "./durable-approvals.js";
 

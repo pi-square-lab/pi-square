@@ -1,9 +1,9 @@
-import { Type } from "@sinclair/typebox";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { Type } from "@sinclair/typebox";
 import { describe, expect, it } from "vitest";
 import type {
 	Extension,

@@ -1,4 +1,4 @@
-import { cn, OVERLAY_BACKDROP_CLASS } from "@tengen-agent/ui/utils";
+import { cn, OVERLAY_BACKDROP_CLASS } from "@pi-square-lab/ui/utils";
 import { AnimatePresence, motion } from "motion/react";
 import {
 	createContext,

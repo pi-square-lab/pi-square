@@ -1,4 +1,4 @@
-import { defineSessionExtensionEndpoint } from "@tengen/runtime-core/session-extensions";
+import { defineSessionExtensionEndpoint } from "@pi-square/runtime-core/session-extensions";
 
 export const CODING_AGENT_SESSION_ASSISTANCE_EXTENSION_ID = "coding-agent.session-assistance";
 

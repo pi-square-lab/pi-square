@@ -8,7 +8,7 @@ import {
 	type RuntimeHostSessionBackend,
 	type RuntimeSessionCatalog,
 	type RuntimeSessionCreateRequest,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDesktopHistoricalSessionFormat } from "./historical-session-format.js";
 import {
@@ -173,7 +173,7 @@ describe("Desktop historical session import", () => {
 });
 
 async function createFixture(content: string): Promise<{ sourcePath: string; targetRootDir: string }> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-desktop-historical-import-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-desktop-historical-import-"));
 	temporaryRoots.add(root);
 	const sourcePath = join(root, "historical.jsonl");
 	const targetRootDir = join(root, "conversations");

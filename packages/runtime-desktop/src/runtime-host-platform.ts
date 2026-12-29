@@ -1,7 +1,11 @@
-import type { RuntimeHostPathServices, RuntimeQueueSidecarStore, RuntimeSandboxGrantStore } from "@tengen/runtime-core";
-import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@tengen/runtime-node/host";
-import { nodeSandboxGrantStore } from "@tengen/runtime-node/sandbox";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import type {
+	RuntimeHostPathServices,
+	RuntimeQueueSidecarStore,
+	RuntimeSandboxGrantStore,
+} from "@pi-square/runtime-core";
+import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@pi-square/runtime-node/host";
+import { nodeSandboxGrantStore } from "@pi-square/runtime-node/sandbox";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 
 /**
  * 在本机建目录之前先挡掉远程项目的 cwd。

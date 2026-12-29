@@ -5,9 +5,9 @@
  * a summary of the branch being left so context isn't lost.
  */
 
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
-import { completeSimple, normalizeAssistantMessageError } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
+import { completeSimple, normalizeAssistantMessageError } from "@pi-square/ai";
 import {
 	convertToLlm,
 	createBranchSummaryMessage,

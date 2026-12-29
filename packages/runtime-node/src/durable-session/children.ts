@@ -1,4 +1,4 @@
-import type { RuntimeHostSessionBackend } from "@tengen/runtime-core";
+import type { RuntimeHostSessionBackend } from "@pi-square/runtime-core";
 import {
 	createDurablePeer,
 	type DurableHandlers,
@@ -45,8 +45,8 @@ function serve(
 	bind: (scope: Scope, epoch: number, childEpoch: number, lease: number, pipes: Pipes) => () => Promise<void>,
 	dispose?: () => Promise<void>,
 ) {
-	const childEpoch = Number(process.env.TENGEN_DURABLE_EPOCH);
-	if (role !== process.env.TENGEN_DURABLE_ROLE || !Number.isSafeInteger(childEpoch) || childEpoch <= 0)
+	const childEpoch = Number(process.env.PI_SQUARE_DURABLE_EPOCH);
+	if (role !== process.env.PI_SQUARE_DURABLE_ROLE || !Number.isSafeInteger(childEpoch) || childEpoch <= 0)
 		throw new Error("Invalid child role");
 	const pipe = channel(process);
 	const sessions = new Map<number, { family: string; epoch: number; release(): Promise<void> }>();

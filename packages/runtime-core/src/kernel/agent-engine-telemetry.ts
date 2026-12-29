@@ -1,4 +1,4 @@
-import type { AgentExecutionEvent, AgentRunResult } from "@tengen/agent-core";
+import type { AgentExecutionEvent, AgentRunResult } from "@pi-square/agent-core";
 import {
 	type Api,
 	type AssistantMessage,
@@ -8,7 +8,7 @@ import {
 	type Message,
 	type Model,
 	type SimpleStreamOptions,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type { RuntimeObservationPublisher } from "../observation/contracts.js";
 import { RUNTIME_EXECUTION_TRACE } from "../observation/execution-trace.js";
 import { runtimeObservationFailure } from "../observation/observation.js";

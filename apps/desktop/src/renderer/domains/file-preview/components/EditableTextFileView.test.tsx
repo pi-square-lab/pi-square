@@ -14,7 +14,7 @@ import { EditableTextFileView } from "./EditableTextFileView";
 import { RENDERED_PREVIEW_SIZE_LIMIT } from "./TextPreviewRenderer";
 
 function mockFile(content: string): void {
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			fs: {

@@ -11,13 +11,13 @@ import {
 describe("provider-headers", () => {
 	it("converts between header records and rows while trimming and skipping blank keys", () => {
 		const rows = [
-			...headersRecordToRows({ "User-Agent": "Tengen", "X-Title": "App" }),
+			...headersRecordToRows({ "User-Agent": "pi-square", "X-Title": "App" }),
 			createHeaderRow("   ", "ignored"),
 			createHeaderRow(" X-Custom ", " value "),
 		];
 
 		expect(rowsToHeadersRecord(rows)).toEqual({
-			"User-Agent": "Tengen",
+			"User-Agent": "pi-square",
 			"X-Title": "App",
 			"X-Custom": "value",
 		});
@@ -26,20 +26,20 @@ describe("provider-headers", () => {
 
 	it("adds preset headers without duplicating existing keys and reuses empty rows", () => {
 		const withEmpty = [createHeaderRow("", "")];
-		const afterFirst = addPresetHeaderRow(withEmpty, { key: "User-Agent", defaultValue: "Tengen" });
+		const afterFirst = addPresetHeaderRow(withEmpty, { key: "User-Agent", defaultValue: "pi-square" });
 		expect(afterFirst).toHaveLength(1);
-		expect(afterFirst[0]).toMatchObject({ key: "User-Agent", value: "Tengen" });
+		expect(afterFirst[0]).toMatchObject({ key: "User-Agent", value: "pi-square" });
 
 		// 已存在同名且有值时不覆盖也不重复新增。
 		const customUa = afterFirst.map((row) => ({ ...row, value: "Custom-UA" }));
-		const afterDuplicate = addPresetHeaderRow(customUa, { key: "user-agent", defaultValue: "Tengen" });
+		const afterDuplicate = addPresetHeaderRow(customUa, { key: "user-agent", defaultValue: "pi-square" });
 		expect(afterDuplicate).toHaveLength(1);
 		expect(afterDuplicate[0]?.value).toBe("Custom-UA");
 
 		// 已存在同名但值为空时自动补上预设默认值。
 		const emptyVal = [{ ...afterFirst[0]!, value: "" }];
-		const afterFill = addPresetHeaderRow(emptyVal, { key: "User-Agent", defaultValue: "Tengen" });
-		expect(afterFill[0]?.value).toBe("Tengen");
+		const afterFill = addPresetHeaderRow(emptyVal, { key: "User-Agent", defaultValue: "pi-square" });
+		expect(afterFill[0]?.value).toBe("pi-square");
 	});
 
 	it("imports and merges JSON headers while rejecting invalid shapes", () => {
@@ -50,18 +50,18 @@ describe("provider-headers", () => {
 		expect(mergeHeadersFromJson([], "{}")).toEqual({ ok: false, reason: "empty" });
 
 		const existing = [createHeaderRow("user-agent", "old"), createHeaderRow("", "")];
-		const merged = mergeHeadersFromJson(existing, '{"User-Agent": "Tengen", "X-Title": "MyApp", "X-Count": 2}');
+		const merged = mergeHeadersFromJson(existing, '{"User-Agent": "pi-square", "X-Title": "MyApp", "X-Count": 2}');
 		expect(merged.ok).toBe(true);
 		if (!merged.ok) return;
 		expect(rowsToHeadersRecord(merged.rows)).toEqual({
-			"User-Agent": "Tengen",
+			"User-Agent": "pi-square",
 			"X-Title": "MyApp",
 			"X-Count": "2",
 		});
 	});
 
 	it("serializes configured headers to formatted JSON", () => {
-		const json = serializeHeadersJson([createHeaderRow("User-Agent", "Tengen"), createHeaderRow("", "skip")]);
-		expect(JSON.parse(json)).toEqual({ "User-Agent": "Tengen" });
+		const json = serializeHeadersJson([createHeaderRow("User-Agent", "pi-square"), createHeaderRow("", "skip")]);
+		expect(JSON.parse(json)).toEqual({ "User-Agent": "pi-square" });
 	});
 });

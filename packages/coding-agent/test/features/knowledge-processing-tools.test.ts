@@ -1,4 +1,4 @@
-import { ToolCallDescriptionSchema } from "@tengen/runtime-tools/coding";
+import { ToolCallDescriptionSchema } from "@pi-square/runtime-tools/coding";
 import { describe, expect, it } from "vitest";
 import {
 	CODING_AGENT_KNOWLEDGE_PROCESSING_GUIDE,

@@ -1,5 +1,5 @@
 import type { CodemodeResult } from "@earendil-works/pi-codemode";
-import type { ImageContent, TextContent } from "@tengen/ai";
+import type { ImageContent, TextContent } from "@pi-square/ai";
 
 /** Model-facing text beyond this is cut; the script is told to filter inside instead. */
 export const CODEMODE_MAX_RESULT_CHARS = 100_000;

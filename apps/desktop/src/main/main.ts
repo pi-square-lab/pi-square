@@ -1,8 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getTengenHomePath, TENGEN_HOME_ENV } from "@tengen/action-rpc";
-import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, protocol, session, shell } from "electron";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { app, type BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from "electron";
 import { APP_RUNTIME_NAME } from "../shared/app-identity.js";
 import { stopAllOpenMarketplaceMcpRuntimes } from "./abilities/open-marketplace/open-marketplace-mcp-runtime-host.js";
 import type { CoexistAutomation } from "./agent-runtime/coexist-automation.js";
@@ -20,7 +19,6 @@ import { installApplicationMenu } from "./app-menu.js";
 import { initializeAppMonitor, shutdownAppMonitor } from "./app-monitor/app-monitor-service.js";
 import { shutdownBatchTaskExecutor } from "./batch-tasks/batch-task-executor.js";
 import { initializeDesktopBatchTaskService } from "./batch-tasks/batch-task-service.js";
-import { registerDesktopPrivilegedSchemes } from "./bootstrap/privileged-schemes.js";
 import { isWindowsCoexistBuild } from "./bootstrap/windows-coexist.js";
 import { shutdownBrowserAutomationService } from "./browser-automation/index.js";
 import { disposeBuiltinBrowserHost, peekBuiltinBrowserHost } from "./builtin-browser/index.js";
@@ -30,7 +28,7 @@ import { parseHelpCliCommand, runHelpCliCommand } from "./cli/help-command.js";
 import { parseOcrCliCommand, runOcrCliCommand } from "./cli/ocr-command.js";
 import { parsePdfCliCommand, runPdfCliCommand } from "./cli/pdf-command.js";
 import { shutdownApiKeyClipboard } from "./clipboard/api-key-clipboard.js";
-import { ensureDevCliShim, ensureDevTengenCliShim, ensureTengenCommandShim } from "./dev-cli-shim.js";
+import { ensureDevCliShim, ensureDevPiSquareCliShim, ensurePiSquareCommandShim } from "./dev-cli-shim.js";
 import { getDiagnosticsLogPath, installMainDiagnostics, registerLocalNetworkAccess } from "./diagnostics.js";
 import { registerFileProtocolHandler } from "./file-protocol.js";
 import { fixPath } from "./fix-path.js";
@@ -38,7 +36,7 @@ import { initAppLanguage, mainT } from "./i18n/index.js";
 import { getImHost } from "./im-host/index.js";
 import { registerAppIconIpc } from "./ipc/app-icon.js";
 import { syncAppshotGesture } from "./ipc/appshot.js";
-import { persistTengenCliPaths } from "./ipc/fs.js";
+import { persistPiSquareCliPaths } from "./ipc/fs.js";
 import { registerI18nIpc } from "./ipc/i18n.js";
 import {
 	type IpcTeardown,
@@ -50,7 +48,7 @@ import {
 import { disposeAllTerminals } from "./ipc/terminal.js";
 import { registerUiZoomIpc } from "./ipc/ui-zoom.js";
 import { registerKnowledgeIpc } from "./knowledge/ipc.js";
-import { reloadKnowledgePoller, shutdownKnowledgePoller } from "./knowledge/poller.js";
+import { shutdownKnowledgePoller } from "./knowledge/poller.js";
 import { getLocalRpcServerEndpointFilePath } from "./local-rpc/endpoint-file.js";
 import { type DesktopLocalRpcServerHandle, startDesktopLocalRpcServer } from "./local-rpc/server.js";
 import { getAppLogger } from "./logger.js";
@@ -61,10 +59,6 @@ import { initializePetWindow } from "./pet-window.js";
 import { stopAllPluginSpawns } from "./plugins/command-spawner.js";
 import { PluginActionService } from "./plugins/plugin-action-service.js";
 import { discoverSystemPlugins } from "./plugins/plugin-catalog.js";
-import { startConfiguredPluginDevWatches } from "./plugins/plugin-dev-bootstrap.js";
-import { stopAllPluginDevWatches } from "./plugins/plugin-dev-watch.js";
-import { migrateLegacyPluginSettings } from "./plugins/plugin-legacy-settings-migration.js";
-import { createDesktopPluginPackageOpenService } from "./plugins/plugin-package-open.js";
 import { registerPluginProtocols } from "./plugins/plugin-protocol.js";
 import { refreshDesktopProxy, shutdownDesktopProxy } from "./proxy/proxy-host.js";
 import { isQuitCleanupStarted, runQuitCleanup, setQuitCleanup } from "./quit-cleanup.js";
@@ -76,7 +70,6 @@ import {
 	startDesktopRemoteDesktopHost,
 	stopDesktopRemoteDesktopHost,
 } from "./remote-control/desktop-remote-desktop-host.js";
-import { configureRemoteVideoEncoding } from "./remote-control/remote-video-encoding.js";
 import { startRendererAfterSessionPreparation } from "./renderer-startup.js";
 import {
 	beginSharedRuntimeShutdown,
@@ -98,8 +91,7 @@ import {
 	setHideToTrayOnClose,
 } from "./tray-manager.js";
 import { stopAllUiohookConsumers } from "./uiohook-gestures.js";
-import { consumePendingUpdateRelaunch } from "./update-relaunch-marker.js";
-import { getAppVersion, runUpgradeE2e, updaterService } from "./updater.js";
+import { getAppVersion, updaterService } from "./updater.js";
 import {
 	createWindow,
 	getMainWindow,
@@ -111,20 +103,15 @@ import {
 import { flushWindowPlacement } from "./window-placement.js";
 import { initWindowsTaskbarIdentity } from "./windows-taskbar-identity.js";
 
-configureRemoteVideoEncoding(app.commandLine, process.platform, process.versions.chrome ?? "");
-
 // 启动早期修复 GUI 进程的 PATH(补回 homebrew 等登录 shell 路径),必须先于
 // RuntimeManager.applyEnv() 与 coding-agent 的 bash 执行。详见 fix-path.ts。
 fixPath();
 
-const PROTOCOL = "tengen";
-// registerSchemesAsPrivileged 整个进程只能调用一次且须在 ready 前：
-// 正常启动已由 entry.ts 在首个 await 前同步注册；此处幂等兜底直接启动 main.ts 的场景。
-registerDesktopPrivilegedSchemes(protocol);
+const PROTOCOL = APP_RUNTIME_NAME;
 const isMac = process.platform === "darwin";
 const appRoot = app.isPackaged ? app.getAppPath() : process.cwd();
 const devMainEntryPath = join(appRoot, "dist/main/index.js");
-const packagedCliBinaryName = process.platform === "win32" ? "tengen.exe" : "tengen";
+const packagedCliBinaryName = process.platform === "win32" ? "pi-square.exe" : "pi-square";
 const packagedCliPlatformTag = `${process.platform}-${process.arch}`;
 const packagedCliAppPath = join(process.resourcesPath, "cli-app", "bin", packagedCliPlatformTag, packagedCliBinaryName);
 // Command-specific parsers run before the top-level help parser so commands
@@ -137,7 +124,7 @@ const helpCliCommand =
 		? parseHelpCliCommand(process.argv)
 		: null;
 // `--agent-rpc` is the IM sidecar's discriminator: when present we
-// short-circuit into @tengen/coding-agent's main and skip every UI/IPC
+// short-circuit into @pi-square/coding-agent's main and skip every UI/IPC
 // bring-up below. See cli/agent-rpc-command.ts for the full rationale.
 const agentRpcArgs =
 	pdfCliCommand === null && ocrCliCommand === null && actionCliCommand === null && helpCliCommand === null
@@ -149,15 +136,6 @@ const isCliMode =
 	actionCliCommand !== null ||
 	helpCliCommand !== null ||
 	agentRpcArgs !== null;
-
-// 给 V8 老生代一个明确上限：超过会抛 `RangeError: Invalid string length` /
-// JS heap out of memory，能被 uncaughtException 接到并落盘栈；否则任 RSS 自然
-// 膨胀，最终被 Linux OOM Killer SIGKILL，进程静默消失、连一行日志都来不及写。
-// 4096MB 是当前桌面端图片/PDF/批量任务工作集的经验上限，未来如果常驻数据更大
-// 再上调；CLI 模式跑短任务，沿用默认值即可。
-if (!isCliMode) {
-	app.commandLine.appendSwitch("js-flags", "--max-old-space-size=4096");
-}
 
 // agent-rpc mode talks to its parent over stdout via the coding-agent
 // RPC protocol (NDJSON). Two console-related hazards we have to defuse:
@@ -198,51 +176,13 @@ const DEFAULT_REMOTE_RELAY_BASE_URL: string | undefined = undefined;
 const rendererCdp = configureRendererCdp({
 	isCliMode,
 	isPackaged: app.isPackaged,
-	devServerUrl: process.env.TENGEN_DESKTOP_DEV_URL,
-	portValue: process.env.TENGEN_DEBUG_CDP_PORT,
+	devServerUrl: process.env.PI_SQUARE_DESKTOP_DEV_URL,
+	portValue: process.env.PI_SQUARE_DEBUG_CDP_PORT,
 });
-process.env[TENGEN_HOME_ENV] = getTengenHomePath();
-
-if (isCliMode) {
-	const cliUserDataDir =
-		ocrCliCommand !== null
-			? "tengen-ocr-cli"
-			: pdfCliCommand !== null
-				? "tengen-pdf-cli"
-				: actionCliCommand !== null
-					? `tengen-action-cli-${process.pid}`
-					: helpCliCommand !== null
-						? `tengen-help-cli-${process.pid}`
-						: `tengen-agent-rpc-${process.pid}`;
-	app.setPath("userData", join(tmpdir(), cliUserDataDir));
-	app.commandLine.appendSwitch("disable-gpu");
-	app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
-	app.commandLine.appendSwitch("disk-cache-size", "0");
-	// Linux: the CLI/agent-rpc child is a headless Electron spawned from
-	// within the parent Electron (im-gateway → coding-agent-spec bin =
-	// process.execPath + --agent-rpc). Chromium's setuid/namespace sandbox
-	// frequently fails to initialize for such a nested spawn (no suid
-	// chrome-sandbox, restricted unprivileged user namespaces), and
-	// `app.whenReady()` then never resolves — the IM host sees a 10s
-	// "handshake timed out" with no child stderr because runAgentRpcCommand
-	// runs inside whenReady(). The child renders no untrusted web content,
-	// so disabling the sandbox here is safe. `disable-dev-shm-usage` avoids
-	// the related /dev/shm-too-small hang on minimal Linux setups.
-	if (process.platform === "linux") {
-		app.commandLine.appendSwitch("no-sandbox");
-		app.commandLine.appendSwitch("disable-dev-shm-usage");
-	}
-	// CLI mode is agent-driven: keep stderr clean of Electron's dev-time
-	// security advisories so callers can rely on stderr being structured
-	// NDJSON progress + errors only.
-	process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = "true";
-}
-
-// app 名字必须在任何 safeStorage 调用之前固定，且开发态与打包版取同一个值：
-// safeStorage 按 app 名字定位主密钥，名字分叉会让两侧各持一把密钥，
-// 共享 ~/.tengen 时表现为凭据"丢失"并互相覆盖（见 shared/app-identity.ts）。
-const coexist = isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
-if (!coexist) app.name = APP_RUNTIME_NAME;
+// Windows 上的专项验证沿用受限的启动路径；普通启动不接受旧产品的共存参数。
+const coexist =
+	isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath) &&
+	process.argv.some((arg) => arg === "--pi-square-smoke" || arg.startsWith("--pi-square-managed-"));
 
 let ipcTeardown: IpcTeardown | undefined;
 let teardownSchedulerIpc: (() => void) | undefined;
@@ -257,7 +197,7 @@ function ensureAppMonitorInitialized(): Promise<void> {
 
 function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 	const sendWindowMaximizedChanged = () => {
-		mainWindow.webContents.send("tengen:window:maximized-changed", mainWindow.isMaximized());
+		mainWindow.webContents.send("pi-square:window:maximized-changed", mainWindow.isMaximized());
 	};
 	mainWindow.on("maximize", sendWindowMaximizedChanged);
 	mainWindow.on("unmaximize", sendWindowMaximizedChanged);
@@ -299,7 +239,7 @@ function attachMainWindowLifecycle(mainWindow: BrowserWindow): void {
 	});
 }
 
-// Register the tengen:// protocol for pairing invites and other deep links
+// Register the pi-square:// protocol for pairing invites and other deep links
 // Windows dev mode: must pass electron.exe path and app entry as args,
 // otherwise the URL gets interpreted as a module path.
 if (!isCliMode && !coexist) {
@@ -313,11 +253,11 @@ if (!isCliMode && !coexist) {
 const windowsTaskbarIdentity = isCliMode || coexist ? undefined : initWindowsTaskbarIdentity();
 
 /**
- * 深链入口（`tengen://pair/...` 等）：不解析具体路由，只负责把应用窗口叫回前台。
+ * 深链入口（`pi-square://pair/...` 等）：不解析具体路由，只负责把应用窗口叫回前台。
  * OAuth 回调曾经也走这里，随云服务下线一并移除（ADR-0156）。
  */
 function receiveProtocolUrl(rawUrl: string): void {
-	void rawUrl;
+	if (!rawUrl.startsWith(`${PROTOCOL}://`)) return;
 	const mainWindow = getMainWindow();
 	if (mainWindow) {
 		if (mainWindow.isMinimized()) mainWindow.restore();
@@ -335,16 +275,6 @@ app.on("open-url", (event, url) => {
 
 // Windows/Linux: second instance passes URL via argv
 const gotSingleLock = isCliMode ? true : app.requestSingleInstanceLock();
-const pluginPackageOpenService = isCliMode || coexist ? undefined : createDesktopPluginPackageOpenService();
-pluginPackageOpenService?.enqueueFromArgv(process.argv);
-
-// macOS Finder sends associated files through open-file. The service queues
-// startup events until language, window, and plugin infrastructure are ready.
-app.on("open-file", (event, filePath) => {
-	if (!pluginPackageOpenService?.enqueue(filePath)) return;
-	event.preventDefault();
-});
-
 if (!gotSingleLock) {
 	app.exit(0);
 } else {
@@ -353,7 +283,6 @@ if (!gotSingleLock) {
 		if (protocolUrl) {
 			receiveProtocolUrl(protocolUrl);
 		}
-		pluginPackageOpenService?.enqueueFromArgv(argv);
 		showMainWindow();
 	});
 	app.whenReady().then(async () => {
@@ -416,7 +345,7 @@ if (!gotSingleLock) {
 		const appLifecycle = registerAppLifecycleIpc();
 
 		// 必须放在 whenReady 之后：早于 ready 调用时主进程 bundle identity
-		// 尚未在 launchd/TCC 子系统注册，syscall 关联不到 com.tengen.desktop，
+		// 尚未在 launchd/TCC 子系统注册，syscall 关联不到 dev.pi-square.desktop，
 		// 探针白发。
 		registerLocalNetworkAccess();
 
@@ -447,16 +376,16 @@ if (!gotSingleLock) {
 				return win;
 			},
 		});
-		const remoteDesktopTarget = process.env.TENGEN_REMOTE_DESKTOP_SIGNALING_URL;
-		const remoteDesktopToken = process.env.TENGEN_REMOTE_DESKTOP_PAIRING_TOKEN;
+		const remoteDesktopTarget = process.env.PI_SQUARE_REMOTE_DESKTOP_SIGNALING_URL;
+		const remoteDesktopToken = process.env.PI_SQUARE_REMOTE_DESKTOP_PAIRING_TOKEN;
 		if (remoteDesktopTarget && remoteDesktopToken) {
 			void startDesktopRemoteDesktopHost({
 				signalingUrl: remoteDesktopTarget,
 				pairingToken: remoteDesktopToken,
-				inputEnabled: process.env.TENGEN_REMOTE_DESKTOP_INPUT_ENABLED === "true",
+				inputEnabled: process.env.PI_SQUARE_REMOTE_DESKTOP_INPUT_ENABLED === "true",
 				appRoot,
 				isPackaged: app.isPackaged,
-				devServerUrl: process.env.TENGEN_DESKTOP_DEV_URL,
+				devServerUrl: process.env.PI_SQUARE_DESKTOP_DEV_URL,
 			}).catch((error: unknown) => {
 				mainLog.error("remote desktop host failed to start", error);
 			});
@@ -465,11 +394,6 @@ if (!gotSingleLock) {
 		const rendererContentPaintPromise = appLifecycle.waitForRendererContentPaint();
 		void rendererBootPaintPromise.then((result) => {
 			if (mainWindow.isDestroyed()) return;
-			// 被安装器重启时应用不是活动应用（ShipIt 以守护进程身份拉起），
-			// 窗口 show() 出不来，用户以为没重启。仅这一种情况主动抢焦点。
-			if (consumePendingUpdateRelaunch(getTengenHomePath()) && isMac) {
-				app.focus({ steal: true });
-			}
 			// Windows: first ShowWindow may be swallowed by STARTUPINFO SW_HIDE
 			// from an older version launcher; revealMainWindow double-shows on win32.
 			revealMainWindow(mainWindow);
@@ -481,9 +405,6 @@ if (!gotSingleLock) {
 
 		// 提前发现系统插件（ADR-0024）：填充 id 集合供协议解析，staging 不完整时早告警。
 		discoverSystemPlugins();
-
-		// 旧 contributes.settings 值搬进插件私有存储（ADR-0105）；只在首次启动做一次。
-		void migrateLegacyPluginSettings(mainLog);
 
 		const initializeSandbox = async (): Promise<void> => {
 			const sandboxProbeStartedAt = Date.now();
@@ -497,14 +418,14 @@ if (!gotSingleLock) {
 		if (!app.isPackaged) {
 			const appVersion = getAppVersion();
 			app.setAboutPanelOptions({
-				applicationName: "Tengen",
+				applicationName: "pi-square",
 				applicationVersion: appVersion,
 				version: "",
 			});
 		}
 
 		// Theme IPC
-		ipcMain.handle("tengen:theme:set", (_event, mode: string) => {
+		ipcMain.handle("pi-square:theme:set", (_event, mode: string) => {
 			nativeTheme.themeSource = mode as "system" | "light" | "dark";
 			const mainWindow = getMainWindow();
 			const isDark = mode === "dark" || (mode === "system" && nativeTheme.shouldUseDarkColors);
@@ -514,7 +435,7 @@ if (!gotSingleLock) {
 			}
 		});
 
-		ipcMain.handle("tengen:theme:get-native", () => {
+		ipcMain.handle("pi-square:theme:get-native", () => {
 			return {
 				source: nativeTheme.themeSource,
 				shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
@@ -528,29 +449,29 @@ if (!gotSingleLock) {
 				if (!isMac) {
 					mainWindow.setBackgroundColor(nativeTheme.shouldUseDarkColors ? "#161616" : "#f5f5f7");
 				}
-				mainWindow.webContents.send("tengen:theme:native-changed", {
+				mainWindow.webContents.send("pi-square:theme:native-changed", {
 					shouldUseDarkColors: nativeTheme.shouldUseDarkColors,
 				});
 			}
 		});
 
-		ipcMain.handle("tengen:shell:show-in-folder", async (_event, fullPath: string) => {
+		ipcMain.handle("pi-square:shell:show-in-folder", async (_event, fullPath: string) => {
 			await shell.openPath(fullPath);
 		});
 
-		ipcMain.handle("tengen:shell:show-item-in-folder", (_event, fullPath: string) => {
+		ipcMain.handle("pi-square:shell:show-item-in-folder", (_event, fullPath: string) => {
 			shell.showItemInFolder(fullPath);
 		});
 
-		ipcMain.handle("tengen:shell:open-external", async (_event, url: string) => {
+		ipcMain.handle("pi-square:shell:open-external", async (_event, url: string) => {
 			await openExternalUrl(url);
 		});
 
-		ipcMain.handle("tengen:window:minimize", () => {
+		ipcMain.handle("pi-square:window:minimize", () => {
 			getMainWindow()?.minimize();
 		});
 
-		ipcMain.handle("tengen:window:maximize", () => {
+		ipcMain.handle("pi-square:window:maximize", () => {
 			const mainWindow = getMainWindow();
 			if (mainWindow?.isMaximized()) {
 				mainWindow.unmaximize();
@@ -559,15 +480,15 @@ if (!gotSingleLock) {
 			}
 		});
 
-		ipcMain.handle("tengen:window:close", () => {
+		ipcMain.handle("pi-square:window:close", () => {
 			getMainWindow()?.close();
 		});
 
-		ipcMain.handle("tengen:window:is-maximized", () => {
+		ipcMain.handle("pi-square:window:is-maximized", () => {
 			return getMainWindow()?.isMaximized() ?? false;
 		});
 
-		ipcMain.handle("tengen:window:toggle-always-on-top", () => {
+		ipcMain.handle("pi-square:window:toggle-always-on-top", () => {
 			const mainWindow = getMainWindow();
 			if (!mainWindow) return false;
 			const next = !mainWindow.isAlwaysOnTop();
@@ -575,7 +496,7 @@ if (!gotSingleLock) {
 			return next;
 		});
 
-		ipcMain.handle("tengen:window:is-always-on-top", () => {
+		ipcMain.handle("pi-square:window:is-always-on-top", () => {
 			return getMainWindow()?.isAlwaysOnTop() ?? false;
 		});
 
@@ -583,7 +504,7 @@ if (!gotSingleLock) {
 		// 供「移动UI预览」插件导出渲染图：iframe 内容跨源，渲染端画不出来，
 		// 只能由 Chromium 合成器整体截屏。返回保存路径，取消返回 null。
 		ipcMain.handle(
-			"tengen:window:capture-region",
+			"pi-square:window:capture-region",
 			async (
 				event,
 				rect: { x: number; y: number; width: number; height: number },
@@ -607,15 +528,15 @@ if (!gotSingleLock) {
 			},
 		);
 
-		ipcMain.handle("tengen:tray:set-quit-behavior", (_event, hideToTray: boolean) => {
+		ipcMain.handle("pi-square:tray:set-quit-behavior", (_event, hideToTray: boolean) => {
 			setHideToTrayOnClose(hideToTray);
 		});
 
-		ipcMain.handle("tengen:tray:get-quit-behavior", () => {
+		ipcMain.handle("pi-square:tray:get-quit-behavior", () => {
 			return getHideToTrayOnClose();
 		});
 
-		ipcMain.handle("tengen:tray:set-tooltip", (_event, tooltip: string) => {
+		ipcMain.handle("pi-square:tray:set-tooltip", (_event, tooltip: string) => {
 			getTray()?.setToolTip(tooltip);
 		});
 
@@ -627,17 +548,17 @@ if (!gotSingleLock) {
 		if (process.platform === "darwin") applyAppIcon();
 
 		// 默认「对话」项目目录：保证一直存在。
-		// 顺带把 in-tree session 目录（<cwd>/.tengen/sessions）也建好，
+		// 顺带把 in-tree session 目录（<cwd>/.pi-square/sessions）也建好，
 		// 让默认项目走与批量项目一致的会话布局，避免设备相关的编码路径。
 		try {
-			await mkdir(join(getTengenHomePath(), "conversation", ".tengen", "sessions"), { recursive: true });
+			await mkdir(join(getPiSquareHomePath(), "conversation", ".pi-square", "sessions"), { recursive: true });
 		} catch (err) {
 			mainLog.error("failed to ensure default conversation dir", err);
 		}
 		// im-gateway 独立 cwd（ADR-0005）：跟桌面「对话」物理分家。先把空目录建好，
 		// 这样 sidecar 启动前 desktop 的 Claw tab 也能正常 listSessions（拿到空列表）。
 		try {
-			await mkdir(join(getTengenHomePath(), "im-gateway", "conversation", ".tengen", "sessions"), {
+			await mkdir(join(getPiSquareHomePath(), "im-gateway", "conversation", ".pi-square", "sessions"), {
 				recursive: true,
 			});
 		} catch (err) {
@@ -658,28 +579,28 @@ if (!gotSingleLock) {
 			}
 
 			try {
-				let tengenAppPath: string;
-				let tengenCliPath: string;
+				let piSquareAppPath: string;
+				let piSquareCliPath: string;
 				if (app.isPackaged) {
-					tengenAppPath = process.execPath;
-					tengenCliPath = packagedCliAppPath;
+					piSquareAppPath = process.execPath;
+					piSquareCliPath = packagedCliAppPath;
 				} else {
-					tengenAppPath = await ensureDevCliShim({
+					piSquareAppPath = await ensureDevCliShim({
 						appRoot,
 						electronPath: process.execPath,
 						mainEntryPath: devMainEntryPath,
 					});
-					tengenCliPath = await ensureDevTengenCliShim({
+					piSquareCliPath = await ensureDevPiSquareCliShim({
 						appRoot,
 						cliAppRoot: join(appRoot, "..", "cli-host"),
 					});
 				}
-				process.env.TENGEN_DESKTOP_EXE = tengenAppPath;
-				process.env.TENGEN_CLI_APP_PATH = tengenCliPath;
-				await ensureTengenCommandShim(tengenCliPath);
-				await persistTengenCliPaths({ tengenAppPath, tengenCliAppPath: tengenCliPath });
+				process.env.PI_SQUARE_DESKTOP_EXE = piSquareAppPath;
+				process.env.PI_SQUARE_CLI_APP_PATH = piSquareCliPath;
+				await ensurePiSquareCommandShim(piSquareCliPath);
+				await persistPiSquareCliPaths({ piSquareAppPath, piSquareCliAppPath: piSquareCliPath });
 			} catch (err) {
-				mainLog.error("failed to install tengen CLI paths", err);
+				mainLog.error("failed to install pi-square CLI paths", err);
 			}
 		};
 
@@ -687,42 +608,34 @@ if (!gotSingleLock) {
 		let managedKnowledge = false;
 		let managedScheduler: CoexistAutomation | undefined;
 		let managedBatch: CoexistBatch | undefined;
-		if (
-			coexist &&
-			(process.argv.includes("--tengen2-managed-project") ||
-				process.argv.includes("--tengen2-managed-resume") ||
-				process.argv.includes("--tengen2-managed-knowledge") ||
-				process.argv.includes("--tengen2-managed-remote") ||
-				process.argv.includes("--tengen2-managed-automation") ||
-				process.argv.includes("--tengen2-managed-content") ||
-				process.argv.includes("--tengen2-managed-batch"))
-		) {
+		if (!process.argv.includes("--pi-square-smoke")) {
 			await rendererBootPaintPromise;
 			if (mainWindow.isDestroyed()) return;
 			try {
 				const { chooseCoexistProject } = await import("./agent-runtime/coexist-project.js");
 				const project = await chooseCoexistProject(mainWindow);
-				if (!project) return app.quit();
-				bindSharedRuntimeProject(project);
-				managedKnowledge = !!project.knowledgeRecords;
-				managedScheduler = project.scheduler;
-				managedBatch = project.batchRecords;
-				getSharedRuntime();
+				if (project) {
+					bindSharedRuntimeProject(project);
+					managedKnowledge = !!project.knowledgeRecords;
+					managedScheduler = project.scheduler;
+					managedBatch = project.batchRecords;
+					getSharedRuntime();
+				} else if (coexist) return app.quit();
 			} catch (error) {
 				mainLog.warn("Managed Desktop initialization refused", error instanceof Error ? error.name : "unknown");
 				dialog.showErrorBox(
 					mainT("runtime.selectManagedProject"),
 					mainT(
-						process.argv.includes("--tengen2-managed-batch")
+						process.argv.includes("--pi-square-managed-batch")
 							? "runtime.batchUnavailable"
-							: process.argv.includes("--tengen2-managed-content")
+							: process.argv.includes("--pi-square-managed-content")
 								? "runtime.contentUnavailable"
-								: process.argv.includes("--tengen2-managed-remote")
+								: process.argv.includes("--pi-square-managed-remote")
 									? "runtime.remoteUnavailable"
 									: "runtime.managedProjectUnavailable",
 					),
 				);
-				return app.quit();
+				if (coexist) return app.quit();
 			}
 		}
 		const actionApprovalBroker = new ActionApprovalBroker(mainWindow.webContents);
@@ -731,7 +644,7 @@ if (!gotSingleLock) {
 		// 本身不作为 appLifecycle ready 的门闩。
 		const batchTaskReadyPromise = batchTaskService.initialize();
 		const schedulerService = initializeDesktopSchedulerService(createDesktopSchedulerDependencies(getSharedRuntime));
-		if (managedScheduler && !process.argv.includes("--tengen2-smoke")) {
+		if (managedScheduler && !process.argv.includes("--pi-square-smoke")) {
 			try {
 				await initScheduler(managedScheduler.scheduled);
 				if (mainWindow.isDestroyed()) return;
@@ -747,8 +660,8 @@ if (!gotSingleLock) {
 		// 手机接入：这里只构造，不开端口、不连中继。restore() 读到已配对设备才会
 		// 真正启动，没有手机时桌面端零负担。
 		const remoteAccessManager = getDesktopRemoteAccessManager(
-			process.env.TENGEN_REMOTE_RELAY_BASE_URL?.trim() || DEFAULT_REMOTE_RELAY_BASE_URL,
-			process.env.TENGEN_REMOTE_DESKTOP_SIGNALING_URL && process.env.TENGEN_REMOTE_DESKTOP_PAIRING_TOKEN
+			process.env.PI_SQUARE_REMOTE_RELAY_BASE_URL?.trim() || DEFAULT_REMOTE_RELAY_BASE_URL,
+			process.env.PI_SQUARE_REMOTE_DESKTOP_SIGNALING_URL && process.env.PI_SQUARE_REMOTE_DESKTOP_PAIRING_TOKEN
 				? undefined
 				: {
 						start: ({ relayBaseUrl, pairingId, desktopSecret, screenOnDemand }) =>
@@ -759,7 +672,7 @@ if (!gotSingleLock) {
 								screenOnDemand,
 								appRoot,
 								isPackaged: app.isPackaged,
-								devServerUrl: process.env.TENGEN_DESKTOP_DEV_URL,
+								devServerUrl: process.env.PI_SQUARE_DESKTOP_DEV_URL,
 							}),
 					},
 			{
@@ -781,7 +694,7 @@ if (!gotSingleLock) {
 		appLifecycle.markReady();
 		// 共存验收使用原窗口和 IPC，但不发布 CLI/RPC、恢复远控、注册全局手势或启动更新。
 		if (coexist) {
-			if (managedKnowledge && !process.argv.includes("--tengen2-smoke")) {
+			if (managedKnowledge && !process.argv.includes("--pi-square-smoke")) {
 				void rendererContentPaintPromise
 					.then(async () => {
 						if (!mainWindow.isDestroyed())
@@ -791,7 +704,7 @@ if (!gotSingleLock) {
 						mainLog.error("Managed knowledge startup failed", error instanceof Error ? error.name : "unknown"),
 					);
 			}
-			if (process.argv.includes("--tengen2-smoke")) {
+			if (process.argv.includes("--pi-square-smoke")) {
 				try {
 					const boot = await rendererBootPaintPromise;
 					const content = await rendererContentPaintPromise;
@@ -806,33 +719,9 @@ if (!gotSingleLock) {
 			}
 			return;
 		}
-		pluginPackageOpenService?.markReady();
 		void remoteAccessManager.restore().catch((error: unknown) => {
 			mainLog.error("remote access restore failed", error);
 		});
-		if (!app.isPackaged) {
-			void startConfiguredPluginDevWatches(appRoot)
-				.then(({ ready, failures }) => {
-					if (ready.length > 0) {
-						mainLog.info("plugin development sessions ready", {
-							plugins: ready.map((project) => project.id),
-						});
-					}
-					if (failures.length > 0) {
-						mainLog.error("some configured plugin development sessions failed", {
-							failures: failures.map(({ project, error }) => ({
-								pluginId: project.id,
-								projectDir: project.projectDir,
-								error: error.message,
-							})),
-						});
-					}
-				})
-				.catch((error: unknown) => {
-					mainLog.error("failed to start configured plugin development sessions", error);
-				});
-		}
-
 		app.on("activate", () => {
 			showMainWindow();
 		});
@@ -906,11 +795,10 @@ if (!gotSingleLock) {
 				// 启动 Updater：绑定主窗口并在打包环境后台检查一次
 				updaterService.setMainWindow(mainWindow);
 				void updaterService.onAppReady();
-				void runUpgradeE2e();
 
-				void reloadKnowledgePoller().catch((err) => {
-					mainLog.error("failed to start knowledge poller:", err);
-				});
+				void import("./knowledge/knowledge-service.js")
+					.then(({ getKnowledgeService }) => getKnowledgeService().reload())
+					.catch((err: unknown) => mainLog.error("failed to start knowledge poller:", err));
 
 				// Bootstrap IM bridge subsystem (im-gateway sidecar). Errors during
 				// bootstrap are non-fatal — IM is an opt-in feature and the rest of
@@ -965,7 +853,6 @@ setQuitCleanup(async () => {
 	const uiohookShutdown = stopAllUiohookConsumers();
 
 	// 停掉插件开发会话和插件命令拉起的长驻进程。
-	stopAllPluginDevWatches();
 	stopAllPluginSpawns();
 
 	// 终端里跑着的东西同样是我们拉起来的进程，退出时必须收掉：不收的话用户看到应用关了、

@@ -1,4 +1,4 @@
-import { SettingsAiAssistButtonView } from "@tengen-agent/theme-ui/settings";
+import { SettingsAiAssistButtonView } from "@pi-square-lab/theme-ui/settings";
 import { useTranslation } from "react-i18next";
 
 export interface SettingsAiAssistButtonProps {

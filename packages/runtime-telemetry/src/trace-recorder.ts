@@ -1,4 +1,4 @@
-import type { RuntimeObservationPort, RuntimeObservationRecord } from "@tengen/runtime-core/observation";
+import type { RuntimeObservationPort, RuntimeObservationRecord } from "@pi-square/runtime-core/observation";
 import type {
 	RuntimeObservation,
 	RuntimeObservationStartOptions,

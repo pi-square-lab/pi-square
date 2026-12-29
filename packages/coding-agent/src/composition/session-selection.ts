@@ -1,4 +1,4 @@
-import type { RuntimeSessionCreateRequest } from "@tengen/runtime-core";
+import type { RuntimeSessionCreateRequest } from "@pi-square/runtime-core";
 import { type ConversationScenario, DEFAULT_SCENARIO } from "../profiles/index.js";
 import { type CodingAgentRuntimeSessionOptions, requireCodingAgentRuntimeSessionOptions } from "./contracts/index.js";
 

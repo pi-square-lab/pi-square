@@ -3,11 +3,11 @@ import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installSharedDependencies } from "../fixtures/shared-dependencies.js";
-import { startTengenPluginDevServer, type TengenPluginDevServer } from "../src/dev-server.js";
-import type { TengenPluginDevEvent } from "../src/dev-events.js";
+import { startPiSquarePluginDevServer, type PiSquarePluginDevServer } from "../src/dev-server.js";
+import type { PiSquarePluginDevEvent } from "../src/dev-events.js";
 
 const temporaryDirectories: string[] = [];
-const runningServers: TengenPluginDevServer[] = [];
+const runningServers: PiSquarePluginDevServer[] = [];
 const originalFederationTestOverride = process.env.MFE_VITE_NO_TEST_ENV_CHECK;
 
 beforeEach(() => {
@@ -61,9 +61,9 @@ export default { activate() { void rawTheme; } };
 	);
 	await writeFile(
 		join(rootDir, "vite.config.ts"),
-		`import { tengenPluginFederation } from ${JSON.stringify(pluginViteEntryPath)};
+		`import { piSquarePluginFederation } from ${JSON.stringify(pluginViteEntryPath)};
 export default {
-  plugins: [tengenPluginFederation({ name: "dev_server_test", entry: "./src/index.tsx" })],
+  plugins: [piSquarePluginFederation({ name: "dev_server_test", entry: "./src/index.tsx" })],
   esbuild: { jsx: "automatic", jsxImportSource: "react" },
 };
 `,
@@ -71,11 +71,11 @@ export default {
 	return rootDir;
 }
 
-describe("startTengenPluginDevServer", () => {
+describe("startPiSquarePluginDevServer", () => {
 	it("serves the MF manifest, React preamble, HMR entry and scoped CSS", async () => {
 		const rootDir = await createPluginProject();
-		const events: TengenPluginDevEvent[] = [];
-		const server = await startTengenPluginDevServer(rootDir, (event) => events.push(event));
+		const events: PiSquarePluginDevEvent[] = [];
+		const server = await startPiSquarePluginDevServer(rootDir, (event) => events.push(event));
 		runningServers.push(server);
 
 		expect(server.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
@@ -89,9 +89,9 @@ describe("startTengenPluginDevServer", () => {
 
 		const [manifest, preamble, virtualEntry, virtualLogger, pluginEntry, cssModule, rawCssModule] = await Promise.all([
 			fetch(server.entryUrl),
-			fetch(`${server.origin}/@tengen-plugin-dev-preamble`),
-			fetch(`${server.origin}/@id/__x00__virtual:tengen-plugin-dev-entry`),
-			fetch(`${server.origin}/@id/__x00__virtual:tengen-plugin-logger`),
+			fetch(`${server.origin}/@pi-square-plugin-dev-preamble`),
+			fetch(`${server.origin}/@id/__x00__virtual:pi-square-plugin-dev-entry`),
+			fetch(`${server.origin}/@id/__x00__virtual:pi-square-plugin-logger`),
 			fetch(`${server.origin}/src/index.tsx`),
 			fetch(`${server.origin}/src/style.css`),
 			fetch(`${server.origin}/src/theme.css?raw`),
@@ -103,7 +103,7 @@ describe("startTengenPluginDevServer", () => {
 		const virtualEntryText = await virtualEntry.text();
 		expect(virtualEntry.status).toBe(200);
 		expect(virtualEntry.headers.get("content-type")).toContain("javascript");
-		expect(virtualEntryText).toContain("__TENGEN_PLUGIN_DEV_MODULES__");
+		expect(virtualEntryText).toContain("__PI_SQUARE_PLUGIN_DEV_MODULES__");
 		expect(virtualEntryText).toContain("triggeredBy");
 		const virtualLoggerText = await virtualLogger.text();
 		expect(virtualLogger.status).toBe(200);
@@ -117,7 +117,7 @@ describe("startTengenPluginDevServer", () => {
 		expect(runtime.status).toBe(200);
 		expect(await runtime.text()).toContain("jsxDEV");
 		const cssText = await cssModule.text();
-		expect(cssText).toContain("@scope ([data-tengen-plugin-root=dev-server-test])");
+		expect(cssText).toContain("@scope ([data-pi-square-plugin-root=dev-server-test])");
 		expect(cssText).toContain("__vite__updateStyle");
 		expect(rawCssModule.status).toBe(200);
 		const rawCssText = await rawCssModule.text();
@@ -128,8 +128,8 @@ describe("startTengenPluginDevServer", () => {
 
 	it("emits a targeted resource update when a locale changes", async () => {
 		const rootDir = await createPluginProject();
-		const events: TengenPluginDevEvent[] = [];
-		const server = await startTengenPluginDevServer(rootDir, (event) => events.push(event));
+		const events: PiSquarePluginDevEvent[] = [];
+		const server = await startPiSquarePluginDevServer(rootDir, (event) => events.push(event));
 		runningServers.push(server);
 
 		await writeFile(join(rootDir, "locales", "en.json"), JSON.stringify({ title: "Updated" }));
@@ -151,9 +151,9 @@ describe("startTengenPluginDevServer", () => {
 			entrySource: `import "./broken.ts";\nexport default { activate() {} };\n`,
 			additionalFiles: { "src/broken.ts": "export const broken = ;\n" },
 		});
-		const events: TengenPluginDevEvent[] = [];
+		const events: PiSquarePluginDevEvent[] = [];
 
-		await expect(startTengenPluginDevServer(rootDir, (event) => events.push(event))).rejects.toThrow(
+		await expect(startPiSquarePluginDevServer(rootDir, (event) => events.push(event))).rejects.toThrow(
 			/Plugin development module failed to transform .*broken\.ts/u,
 		);
 		expect(events).not.toContainEqual(expect.objectContaining({ type: "ready" }));

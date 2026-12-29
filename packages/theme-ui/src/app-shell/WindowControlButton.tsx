@@ -1,7 +1,7 @@
 import { forwardRef, type JSX } from "react";
-import type { WindowControlButtonProps, WindowControlKind } from "@tengen-agent/theme-sdk/app-shell";
-import { ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { cn } from "@tengen-agent/ui/utils";
+import type { WindowControlButtonProps, WindowControlKind } from "@pi-square-lab/theme-sdk/app-shell";
+import { ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { cn } from "@pi-square-lab/ui/utils";
 
 /** 与界面其余图标同为 Solar 线性；形状沿用 Windows 的约定：横线、方框、叠放的两个方框、叉。 */
 const WINDOW_CONTROL_ICONS: Record<WindowControlKind, string> = {

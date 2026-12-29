@@ -13,7 +13,7 @@ import type { ComponentType } from "react";
 
 export type ChatBackgroundId = "doodle" | "none";
 
-export const CHAT_BACKGROUND_STORAGE_KEY = "tengen-chat-background";
+export const CHAT_BACKGROUND_STORAGE_KEY = "pi-square-chat-background";
 
 export const DEFAULT_CHAT_BACKGROUND_ID: ChatBackgroundId = "doodle";
 

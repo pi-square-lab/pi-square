@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import type { StreamFunction } from "@tengen/ai";
-import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@tengen/coding-agent/composition";
-import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@tengen/coding-agent/model-context";
-import { projectControlContract } from "@tengen/coding-agent/session-extensions";
-import { type PromptResourceRef, RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
+import type { StreamFunction } from "@pi-square/ai";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@pi-square/coding-agent/composition";
+import { CodingAgentPromptRequestAdapter, createTurnToolDisclosure } from "@pi-square/coding-agent/model-context";
+import { projectControlContract } from "@pi-square/coding-agent/session-extensions";
+import { type PromptResourceRef, RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy, type RuntimeInputRequestPreparer } from "@pi-square/runtime-core/kernel";
 import {
 	type DurablePeer,
 	type DurableReply,
@@ -13,12 +13,12 @@ import {
 	serveDurableWorker,
 	waitForDurablePageOperation,
 	workerModelStream,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import {
 	createDurableSessionBackend,
 	type DurableOperations,
 	type DurableProductLease,
-} from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-pi-durable";
 import { z } from "zod";
 import { knowledgeTools } from "./managed-knowledge.js";
 import { managedScope } from "./managed-scope.js";
@@ -332,7 +332,7 @@ export function createManagedWorker(
 				});
 			const runtime = new RuntimeModel({
 				initialModel: model,
-				initialThinkingLevel: "off",
+				initialThinkingLevel: model.defaultReasoningLevel ?? "off",
 				// 仅满足 Backend 的不透明绑定合同，Host 按原租约独立检查授权并解析密钥。
 				credentials: { resolve: async () => scope.subject, refreshAuth: async () => undefined },
 				catalog: {

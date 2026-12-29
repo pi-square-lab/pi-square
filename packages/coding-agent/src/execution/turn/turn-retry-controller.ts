@@ -1,4 +1,4 @@
-import { ConfigurableRuntimeTurnRetryPolicy, RuntimeTurnRetryCoordinator } from "@tengen/runtime-core";
+import { ConfigurableRuntimeTurnRetryPolicy, RuntimeTurnRetryCoordinator } from "@pi-square/runtime-core";
 import type { CodingAgentTurnRetryController, CodingAgentTurnRetryControllerOptions } from "./contracts.js";
 
 /** @deprecated Use RuntimeTurnRetryCoordinator for new integrations. */

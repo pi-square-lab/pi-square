@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
-import type { RuntimeModel } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
+import type { RuntimeModel } from "@pi-square/runtime-core";
 import {
 	type AgentFeatureDefinition,
 	type ConversationContextProjector,
@@ -13,7 +13,7 @@ import {
 	RandomIdGenerator,
 	RuntimeCapabilityComposition,
 	type RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentSessionConfiguration } from "../../src/agent-configuration/session-configuration.js";
 import { createCodingToolsRuntimeComposition } from "../../src/composition/tool-surface/runtime-tools-composition.js";
@@ -137,7 +137,7 @@ describe("Coding Agent Turn Capability session assembly", () => {
 		const workspace = join(root, "workspace");
 		const agentDir = join(root, "agent");
 		const skillName = "assembly-skill";
-		const skillDir = join(workspace, ".tengen", "skills", skillName);
+		const skillDir = join(workspace, ".pi-square", "skills", skillName);
 		mkdirSync(skillDir, { recursive: true });
 		writeFileSync(
 			join(skillDir, "SKILL.md"),
@@ -604,8 +604,8 @@ function isolatedDirectory(prefix: string): string {
 	const root = mkdtempSync(join(tmpdir(), prefix));
 	writeFileSync(join(root, ".git"), "");
 	vi.stubEnv("USERPROFILE", root);
-	vi.stubEnv("TENGEN_HOME", join(root, "home"));
-	vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(root, "agent"));
+	vi.stubEnv("PI_SQUARE_HOME", join(root, "home"));
+	vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", join(root, "agent"));
 	return root;
 }
 

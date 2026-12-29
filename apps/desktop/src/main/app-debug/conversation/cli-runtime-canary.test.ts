@@ -2,18 +2,19 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ActionRpcRuntime } from "@tengen/action-rpc";
-import { ACTION_RPC_ENDPOINT_FILE_ENV } from "@tengen/action-rpc";
-import type { Api, Model } from "@tengen/ai";
-import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
-import { ENV_AGENT_DIR } from "@tengen/coding-agent/config";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { CatalogRoutedRuntimeSessionAccessResolver, RuntimeHost, type SessionEvent } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool, DesktopRuntimeSessionCatalog } from "@tengen/runtime-desktop";
+import type { ActionRpcRuntime } from "@pi-square/action-rpc";
+import { ACTION_RPC_ENDPOINT_FILE_ENV } from "@pi-square/action-rpc";
+import type { Api, Model } from "@pi-square/ai";
+import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { ENV_AGENT_DIR } from "@pi-square/coding-agent/config";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import { CatalogRoutedRuntimeSessionAccessResolver, RuntimeHost, type SessionEvent } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool, DesktopRuntimeSessionCatalog } from "@pi-square/runtime-desktop";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import {
 	type OpenAiResponsesTestServer,
 	startOpenAiResponsesTestServer,
@@ -42,12 +43,12 @@ vi.mock("../../app-monitor/app-monitor-service.js", () => ({
 
 vi.mock("../../ipc/fs.js", () => ({
 	allowProjectRoot: () => undefined,
-	DEFAULT_CONVERSATION_CWD: "C:/tengen/conversation",
-	DEFAULT_CONVERSATION_SESSION_DIR: "C:/tengen/conversation/.tengen/sessions",
-	DEFAULT_IM_CONVERSATION_CWD: "C:/tengen/im",
-	DEFAULT_IM_CONVERSATION_SESSION_DIR: "C:/tengen/im/.tengen/sessions",
-	KB_PROCESSING_CWD: "C:/tengen/knowledge",
-	KB_PROCESSING_SESSION_DIR: "C:/tengen/knowledge/.tengen/sessions",
+	DEFAULT_CONVERSATION_CWD: "C:/pi-square/conversation",
+	DEFAULT_CONVERSATION_SESSION_DIR: "C:/pi-square/conversation/.pi-square/sessions",
+	DEFAULT_IM_CONVERSATION_CWD: "C:/pi-square/im",
+	DEFAULT_IM_CONVERSATION_SESSION_DIR: "C:/pi-square/im/.pi-square/sessions",
+	KB_PROCESSING_CWD: "C:/pi-square/knowledge",
+	KB_PROCESSING_SESSION_DIR: "C:/pi-square/knowledge/.pi-square/sessions",
 	readDesktopConfig: async () => ({
 		defaultAgentMode: "work",
 		defaultExecutionMode: "full-access",
@@ -142,7 +143,7 @@ interface CliResult {
 	readonly stderr: string;
 }
 
-describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOUT_MS }, () => {
+describe("pi-square CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOUT_MS }, () => {
 	const directories: string[] = [];
 	const originalAgentDir = process.env[ENV_AGENT_DIR];
 	let provider: OpenAiResponsesTestServer | undefined;
@@ -167,10 +168,10 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 	}, INTEGRATION_TEST_TIMEOUT_MS);
 
 	it("creates, continues, manually and automatically compacts, and lists persistent conversations", async () => {
-		const root = await temporaryDirectory("tengen-desktop-cli-canary-");
+		const root = await temporaryDirectory("pi-square-desktop-cli-canary-");
 		const workspace = join(root, "workspace");
 		const agentDir = join(root, "agent");
-		const endpointFilePath = join(root, "action-server.json");
+		const endpointFilePath = join(root, "home", "action-server.json");
 		await mkdir(workspace);
 		await mkdir(agentDir);
 		process.env[ENV_AGENT_DIR] = agentDir;
@@ -205,6 +206,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 			maxTokens: 500,
 		};
 		pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(model),
 				initialModel: model,
@@ -221,7 +223,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		const sessionCatalog = new DesktopRuntimeSessionCatalog({
 			resolveRoots: () => [
 				{ cwd: workspace, sessionDir: codingAgentSessionShardPath(workspace) },
-				{ cwd: workspace, sessionDir: join(workspace, ".tengen", "sessions") },
+				{ cwd: workspace, sessionDir: join(workspace, ".pi-square", "sessions") },
 			],
 		});
 		const observedCompactions: Array<
@@ -258,7 +260,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		expect(existsSync(endpointFilePath)).toBe(true);
 
 		const createResponse = completedCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.create", {
+			await runPiSquareDebug(endpointFilePath, "conversation.create", {
 				cwd: workspace,
 				prompt: firstPrompt,
 				executionMode: "full-access",
@@ -274,7 +276,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		expect(existsSync(createResponse.result.sessionPath)).toBe(true);
 
 		const continueResponse = completedCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.continue", {
+			await runPiSquareDebug(endpointFilePath, "conversation.continue", {
 				sessionPath: createResponse.result.sessionPath,
 				prompt: secondPrompt,
 				executionMode: "full-access",
@@ -290,7 +292,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		});
 
 		const compactResponse = compactCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.compact", {
+			await runPiSquareDebug(endpointFilePath, "conversation.compact", {
 				sessionPath: createResponse.result.sessionPath,
 				executionMode: "full-access",
 				customInstructions: "Preserve canary decisions",
@@ -313,7 +315,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		expect(compactResponse.result.summaryChars).toBe(persistedCompaction.summary.length);
 
 		const automaticResponse = completedCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.create", {
+			await runPiSquareDebug(endpointFilePath, "conversation.create", {
 				cwd: workspace,
 				prompt: automaticCompactionPrompt,
 				executionMode: "full-access",
@@ -329,7 +331,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		expect(observedCompactions.filter((event) => event.sessionId === automaticResponse.result.sessionId)).toEqual([]);
 
 		const automaticContinuationResponse = completedCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.continue", {
+			await runPiSquareDebug(endpointFilePath, "conversation.continue", {
 				sessionPath: automaticResponse.result.sessionPath,
 				prompt: automaticCompactionContinuation,
 				executionMode: "full-access",
@@ -370,7 +372,7 @@ describe("Tengen CLI Desktop Runtime canary", { timeout: INTEGRATION_TEST_TIMEOU
 		expect(persistedAutomaticCompaction.summary).toContain(compactionSummary);
 
 		const listResponse = listCliResponseSchema.parse(
-			await runTengenDebug(endpointFilePath, "conversation.list", { cwd: workspace, limit: 20 }),
+			await runPiSquareDebug(endpointFilePath, "conversation.list", { cwd: workspace, limit: 20 }),
 		);
 		expect(listResponse.result).toContainEqual(
 			expect.objectContaining({
@@ -448,14 +450,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-async function runTengenDebug(endpointFilePath: string, debugId: string, input: unknown): Promise<unknown> {
+async function runPiSquareDebug(endpointFilePath: string, debugId: string, input: unknown): Promise<unknown> {
 	const result = await runCli(["debug", "run", debugId, JSON.stringify(input)], {
 		...process.env,
+		PI_SQUARE_HOME: dirname(endpointFilePath),
 		[ACTION_RPC_ENDPOINT_FILE_ENV]: endpointFilePath,
 	});
 	if (result.code !== 0) {
 		throw new Error(
-			`Tengen CLI failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+			`pi-square CLI failed with code ${result.code}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
 		);
 	}
 	return JSON.parse(result.stdout) as unknown;
@@ -482,7 +485,7 @@ async function runCli(args: readonly string[], env: NodeJS.ProcessEnv): Promise<
 		child.once("error", reject);
 		child.once("exit", (code, signal) => {
 			if (signal) {
-				reject(new Error(`Tengen CLI exited with signal ${signal}\nstderr:\n${stderr}`));
+				reject(new Error(`pi-square CLI exited with signal ${signal}\nstderr:\n${stderr}`));
 				return;
 			}
 			resolve({ code: code ?? 1, stdout: stdout.trim(), stderr: stderr.trim() });

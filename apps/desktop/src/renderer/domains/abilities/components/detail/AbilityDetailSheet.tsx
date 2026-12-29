@@ -1,4 +1,4 @@
-import { DetailDrawer } from "@tengen-agent/theme-ui/overlays";
+import { DetailDrawer } from "@pi-square-lab/theme-ui/overlays";
 import { lazy, Suspense, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { AbilitiesModel } from "../../types";

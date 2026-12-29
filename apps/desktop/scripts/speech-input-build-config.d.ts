@@ -1,4 +1,4 @@
-export const SPEECH_INPUT_ENABLED_ENV: "TENGEN_SPEECH_INPUT_ENABLED";
+export const SPEECH_INPUT_ENABLED_ENV: "PI_SQUARE_SPEECH_INPUT_ENABLED";
 
 export interface SpeechInputBuildConfig {
 	configuredEnabled: boolean;

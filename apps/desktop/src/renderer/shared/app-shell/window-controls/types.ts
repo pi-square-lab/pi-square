@@ -5,4 +5,4 @@ export type {
 	WindowControlsComponentProps,
 	WindowControlsModel,
 	WindowControlsProps,
-} from "@tengen-agent/theme-sdk/app-shell";
+} from "@pi-square-lab/theme-sdk/app-shell";

@@ -1,11 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import { CODING_AGENT_TODO_CLEAR, CODING_AGENT_TODO_READ } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import { CODING_AGENT_TODO_CLEAR, CODING_AGENT_TODO_READ } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 

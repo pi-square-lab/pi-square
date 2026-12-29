@@ -10,7 +10,7 @@ import { atom } from "jotai";
 export const SPEECH_BUTTON_VISIBILITIES = ["auto", "show", "hide"] as const;
 export type SpeechButtonVisibility = (typeof SPEECH_BUTTON_VISIBILITIES)[number];
 
-export const SPEECH_BUTTON_VISIBILITY_STORAGE_KEY = "tengen-speech-button-visibility";
+export const SPEECH_BUTTON_VISIBILITY_STORAGE_KEY = "pi-square-speech-button-visibility";
 export const DEFAULT_SPEECH_BUTTON_VISIBILITY: SpeechButtonVisibility = "auto";
 
 export function isSpeechButtonVisibility(value: unknown): value is SpeechButtonVisibility {

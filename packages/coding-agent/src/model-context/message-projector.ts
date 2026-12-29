@@ -1,7 +1,7 @@
 /** Deterministic projection from Coding Agent messages to provider-facing LLM messages. */
 
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message } from "@pi-square/ai";
 import {
 	type BashExecutionMessage,
 	BRANCH_SUMMARY_PREFIX,

@@ -1,5 +1,5 @@
-import type { UserMessage } from "@tengen/ai";
-import type { ContinuationPolicyContext } from "@tengen/runtime-core/kernel";
+import type { UserMessage } from "@pi-square/ai";
+import type { ContinuationPolicyContext } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentContinuationSource } from "../../runtime-contracts/index.js";
 import type { TodoContinuationState } from "./contracts.js";
 import { buildTodoContinuationMessages } from "./todo-continuation.js";

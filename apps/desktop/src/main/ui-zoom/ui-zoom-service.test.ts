@@ -103,7 +103,7 @@ describe("ui zoom service", () => {
 		await expect(setUiZoomFactor(9)).resolves.toBe(1.5);
 
 		expect(contents.setZoomFactor).toHaveBeenCalledWith(1.5);
-		expect(send).toHaveBeenCalledWith("tengen:ui-zoom:changed", 1.5);
+		expect(send).toHaveBeenCalledWith("pi-square:ui-zoom:changed", 1.5);
 		expect(updateDesktopConfig).toHaveBeenCalledTimes(1);
 	});
 
@@ -130,16 +130,16 @@ describe("ui zoom service", () => {
 		attachUiZoom(fakeContents() as never);
 
 		await setUiZoomFactor(1.25); // 滑块走这里
-		expect(mainSend).not.toHaveBeenCalledWith("tengen:ui-zoom:hud", expect.anything());
+		expect(mainSend).not.toHaveBeenCalledWith("pi-square:ui-zoom:hud", expect.anything());
 
 		await stepUiZoom(1);
-		expect(mainSend).toHaveBeenLastCalledWith("tengen:ui-zoom:hud", 1.5);
+		expect(mainSend).toHaveBeenLastCalledWith("pi-square:ui-zoom:hud", 1.5);
 
 		mainSend.mockClear();
 		await stepUiZoom(1); // 已是最大档，比例没变
-		expect(mainSend).toHaveBeenCalledWith("tengen:ui-zoom:hud", 1.5);
+		expect(mainSend).toHaveBeenCalledWith("pi-square:ui-zoom:hud", 1.5);
 
 		await resetUiZoom();
-		expect(mainSend).toHaveBeenLastCalledWith("tengen:ui-zoom:hud", 1);
+		expect(mainSend).toHaveBeenLastCalledWith("pi-square:ui-zoom:hud", 1);
 	});
 });

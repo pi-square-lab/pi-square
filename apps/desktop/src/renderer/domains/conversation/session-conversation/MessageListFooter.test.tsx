@@ -2,7 +2,7 @@
 import { Provider, createStore } from "jotai";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import type * as ThemeChat from "@tengen-agent/theme-ui/chat";
+import type * as ThemeChat from "@pi-square-lab/theme-ui/chat";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-i18next", () => ({
@@ -19,7 +19,7 @@ vi.mock("react-i18next", () => ({
 	}),
 }));
 
-vi.mock("@tengen-agent/theme-ui/chat", async (importOriginal) => ({
+vi.mock("@pi-square-lab/theme-ui/chat", async (importOriginal) => ({
 	...(await importOriginal<typeof ThemeChat>()),
 	MessageListFooter: {
 		Root: ({ children }: { children: ReactNode }) => <div>{children}</div>,

@@ -6,7 +6,7 @@ import {
 	isAIError,
 	type Message,
 	toProtocolAssistantMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import { validateAgentRunLimits } from "./limits.js";
 import { executeRuntimeToolCalls } from "./tool-executor.js";
 import type {

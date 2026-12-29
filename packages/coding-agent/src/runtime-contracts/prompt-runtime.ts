@@ -1,11 +1,11 @@
-import type { EcosystemHookContributionSource } from "@tengen/ecosystem-adapter";
-import type { PromptRequest, PromptResourceRef } from "@tengen/runtime-core";
+import type { EcosystemHookContributionSource } from "@pi-square/ecosystem-adapter";
+import type { PromptRequest, PromptResourceRef } from "@pi-square/runtime-core";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeInputRequestPreparationContext,
 	RuntimeInputRequestPreparationResult,
 	RuntimeSnapshotAcquireContext,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type { CodingAgentLegacyImageSettingsSource } from "../model-context/image-settings-source.js";
 import type { BuildSystemPromptOptions, PersonalizationSettingsSource } from "../model-context/index.js";
 import type { SessionResourceRuntime } from "../resources/index.js";

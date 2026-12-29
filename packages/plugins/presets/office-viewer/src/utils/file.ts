@@ -1,4 +1,4 @@
-import type { PluginPreviewFile } from "@tengen-agent/plugin-sdk";
+import type { PluginPreviewFile } from "@pi-square-lab/plugin-sdk";
 
 export async function fetchFileBytes(file: PluginPreviewFile): Promise<ArrayBuffer> {
 	const url = file.getUrl();

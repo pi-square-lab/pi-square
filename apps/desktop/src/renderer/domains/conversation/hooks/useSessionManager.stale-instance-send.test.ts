@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import type { PromptRequest } from "@tengen/runtime-core";
+import type { PromptRequest } from "@pi-square/runtime-core";
 import { getDefaultStore } from "jotai";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -140,7 +140,7 @@ it("陈旧实例的 sendMessage 仍应发给当前激活会话，而不是该实
 		subscribe: vi.fn(async () => vi.fn()),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },

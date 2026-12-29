@@ -46,7 +46,7 @@ export function publishGithubInstallers({
 			"--notes-file",
 			join(root, notes),
 			"--title",
-			`Tengen ${version}`,
+			`pi-square ${version}`,
 			"--target",
 			sha,
 			...(prerelease ? ["--prerelease"] : []),

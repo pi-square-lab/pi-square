@@ -1,7 +1,23 @@
+import type * as FileSystem from "node:fs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const legacyAccesses = vi.hoisted(() => [] as string[]);
+vi.mock("node:fs", async (importOriginal) => {
+	const fs = await importOriginal<typeof FileSystem>();
+	const observed = { ...fs };
+	for (const key of ["existsSync", "readFileSync", "readdirSync", "cpSync", "mkdirSync", "writeFileSync"] as const) {
+		Object.defineProperty(observed, key, {
+			value: (...args: unknown[]) => {
+				if (String(args[0]).includes("legacy-user-data")) legacyAccesses.push(key);
+				return Reflect.apply(fs[key], fs, args);
+			},
+		});
+	}
+	return observed;
+});
 
 const state = {
 	appReady: false,
@@ -13,8 +29,8 @@ const state = {
 	mainImported: false,
 	coldMigrationRan: false,
 	pendingMigration: null as unknown,
-	tengenHome: "",
-	isPackaged: true,
+	piSquareHome: "",
+	isPackaged: false,
 	legacyUserDataDir: "",
 };
 
@@ -28,16 +44,17 @@ function resetState(root: string): void {
 	state.mainImported = false;
 	state.coldMigrationRan = false;
 	state.pendingMigration = null;
-	state.tengenHome = join(root, "tengen-home");
-	state.isPackaged = true;
+	state.piSquareHome = join(root, ".pi-square");
+	state.isPackaged = false;
 	state.legacyUserDataDir = join(root, "legacy-user-data");
-	mkdirSync(state.tengenHome, { recursive: true });
+	mkdirSync(state.piSquareHome, { recursive: true });
 	mkdirSync(state.legacyUserDataDir, { recursive: true });
 }
 
 vi.mock("electron", () => ({
 	app: {
-		name: "tengen",
+		name: "Electron",
+		setAppUserModelId() {},
 		get isPackaged() {
 			return state.isPackaged;
 		},
@@ -74,19 +91,19 @@ vi.mock("electron", () => ({
 	},
 }));
 
-vi.mock("@tengen/action-rpc", () => ({
-	TENGEN_HOME_ENV: "TENGEN_HOME",
+vi.mock("@pi-square/action-rpc", () => ({
+	PI_SQUARE_HOME_ENV: "PI_SQUARE_HOME",
 	BOOTSTRAP_PROTECTED_FILES: ["home-pointer.json", "pending-migration.json"],
-	getTengenHomePath: () => {
+	getPiSquareHomePath: () => {
 		// Simulate Electron emitting app `ready` as soon as entry.ts yields at its first await.
 		queueMicrotask(() => {
 			state.appReady = true;
 		});
-		return state.tengenHome;
+		return state.piSquareHome;
 	},
 	readPendingHomeMigration: () => state.pendingMigration,
-	readTengenBootstrapPointer: () => null,
-	writeTengenBootstrapPointer: () => undefined,
+	readPiSquareBootstrapPointer: () => null,
+	writePiSquareBootstrapPointer: () => undefined,
 }));
 
 vi.mock("./bootstrap/cold-migration-runner.js", () => ({
@@ -100,46 +117,53 @@ vi.mock("./bootstrap/cold-migration-runner.js", () => ({
 	},
 }));
 
-vi.mock("./main.js", async () => {
-	// Real Electron fires `ready` while top-level async dynamic imports settle.
-	state.appReady = true;
-	state.mainImported = true;
-	const { protocol } = await import("electron");
-	const { registerDesktopPrivilegedSchemes } = await import("./bootstrap/privileged-schemes.js").catch(() => ({
-		registerDesktopPrivilegedSchemes: undefined,
-	}));
-	if (registerDesktopPrivilegedSchemes) {
-		registerDesktopPrivilegedSchemes(protocol);
-	} else {
-		// Reproduces the legacy v0.1.1 behavior where main.ts called
-		// protocol.registerSchemesAsPrivileged directly after async import.
-		protocol.registerSchemesAsPrivileged([{ scheme: "tengen-asset" }]);
-	}
-	return {};
-});
-
 describe("desktop main entry pre-ready bootstrap order", () => {
 	let tempRoot: string;
-	const originalEnvHome = process.env.TENGEN_HOME;
+	const originalEnvHome = process.env.PI_SQUARE_HOME;
 
 	beforeEach(() => {
 		vi.resetModules();
-		tempRoot = mkdtempSync(join(tmpdir(), "tengen-entry-test-"));
+		tempRoot = mkdtempSync(join(tmpdir(), "pi-square-entry-test-"));
 		resetState(tempRoot);
+		vi.doMock("./main.js", async () => {
+			state.appReady = true;
+			const { protocol } = await import("electron");
+			const { registerDesktopPrivilegedSchemes } = await import("./bootstrap/privileged-schemes.js");
+			registerDesktopPrivilegedSchemes(protocol);
+			state.mainImported = true;
+			return {};
+		});
 	});
 
 	afterEach(() => {
-		if (originalEnvHome === undefined) delete process.env.TENGEN_HOME;
-		else process.env.TENGEN_HOME = originalEnvHome;
+		if (originalEnvHome === undefined) delete process.env.PI_SQUARE_HOME;
+		else process.env.PI_SQUARE_HOME = originalEnvHome;
 		rmSync(tempRoot, { recursive: true, force: true });
 	});
 
+	it("never probes or migrates a prior profile and clears prior environment before loading business modules", async () => {
+		writeFileSync(join(state.legacyUserDataDir, "Preferences"), "synthetic");
+		vi.stubEnv("TENGEN_BOOTSTRAP_CONFIG_DIR", state.legacyUserDataDir);
+		vi.stubEnv("TENGEN_HOME", state.legacyUserDataDir);
+		legacyAccesses.length = 0;
+		try {
+			await import("./entry.js");
+			await vi.waitFor(() => expect(state.mainImported).toBe(true));
+			expect(legacyAccesses).toEqual([]);
+			expect(process.env.TENGEN_BOOTSTRAP_CONFIG_DIR).toBeUndefined();
+			expect(process.env.TENGEN_HOME).toBeUndefined();
+			expect(process.env.PI_SQUARE_HOME).toBe(originalEnvHome);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("registers privileged schemes, redirects userData, and sets switches synchronously before app becomes ready", async () => {
-		writeFileSync(join(state.tengenHome, "desktop-app-marker.txt"), "ok", "utf8");
+		writeFileSync(join(state.piSquareHome, "desktop-app-marker.txt"), "ok", "utf8");
 
 		await import("./entry.js");
 		// Wait for the floating bootstrap promise in entry.ts to settle.
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await vi.waitFor(() => expect(state.mainImported).toBe(true));
 
 		expect(state.exitCodes).toEqual([]);
 		expect(state.mainImported).toBe(true);
@@ -148,7 +172,12 @@ describe("desktop main entry pre-ready bootstrap order", () => {
 		expect(state.setPathCalls).toEqual([
 			{
 				name: "userData",
-				path: join(state.tengenHome, "electron-user-data"),
+				path: join(state.piSquareHome, "electron-user-data"),
+				beforeReady: true,
+			},
+			{
+				name: "sessionData",
+				path: join(state.piSquareHome, "electron-user-data"),
 				beforeReady: true,
 			},
 		]);
@@ -162,17 +191,22 @@ describe("desktop main entry pre-ready bootstrap order", () => {
 		[{ modelHttp3: true, chromiumHttp3: false }, false],
 		[{ modelHttp3: true, chromiumHttp3: "invalid" }, false],
 	] as const)("reads the real desktop preference %j before ready", async (config, enabled) => {
-		writeFileSync(join(state.tengenHome, "desktop-config.json"), JSON.stringify(config));
+		writeFileSync(join(state.piSquareHome, "desktop-config.json"), JSON.stringify(config));
 		await import("./entry.js");
+		await vi.waitFor(() => expect(state.mainImported).toBe(true));
 		expect(state.switches.has("disable-quic")).toBe(!enabled);
 	});
 
 	it("disables QUIC for the RPC process regardless of browser preference", async () => {
-		writeFileSync(join(state.tengenHome, "desktop-config.json"), JSON.stringify({ chromiumHttp3: true }));
+		writeFileSync(join(state.piSquareHome, "desktop-config.json"), JSON.stringify({ chromiumHttp3: true }));
 		const argv = process.argv;
 		try {
 			process.argv = [...argv, "--agent-rpc"];
 			await import("./entry.js");
+			await vi.waitFor(() => expect(state.mainImported).toBe(true));
+			expect(state.setPathCalls.map(({ path }) => path)).toEqual(
+				Array(2).fill(join(state.piSquareHome, `pi-square-agent-rpc-${process.pid}`)),
+			);
 			expect(state.commandLineSwitches).toContainEqual(
 				expect.objectContaining({ name: "disable-quic", beforeReady: true }),
 			);
@@ -181,22 +215,22 @@ describe("desktop main entry pre-ready bootstrap order", () => {
 		}
 	});
 
-	it("handles pending cold migration without registering desktop schemes or importing main.ts", async () => {
+	it("ignores pending migration instead of accessing historical data", async () => {
 		state.pendingMigration = {
 			schemaVersion: 1,
-			sourceHome: state.tengenHome,
+			sourceHome: state.piSquareHome,
 			targetHome: join(tempRoot, "target-home"),
 		};
 
 		await import("./entry.js");
-		await new Promise((resolve) => setTimeout(resolve, 20));
+		await vi.waitFor(() => expect(state.mainImported).toBe(true));
 
 		expect(state.exitCodes).toEqual([]);
-		expect(state.coldMigrationRan).toBe(true);
-		expect(state.mainImported).toBe(false);
-		expect(state.registeredSchemesCalls).toHaveLength(0);
-		expect(state.setPathCalls).toHaveLength(1);
+		expect(state.coldMigrationRan).toBe(false);
+		expect(state.mainImported).toBe(true);
+		expect(state.registeredSchemesCalls).toHaveLength(1);
+		expect(state.setPathCalls).toHaveLength(2);
 		expect(state.setPathCalls[0]?.beforeReady).toBe(true);
-		expect(state.setPathCalls[0]?.path).toContain("tengen-cold-migration-");
+		expect(state.setPathCalls[0]?.path).toBe(join(state.piSquareHome, "electron-user-data"));
 	});
 });

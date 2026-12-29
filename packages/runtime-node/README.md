@@ -1,22 +1,22 @@
-# @tengen/runtime-node
+# @pi-square/runtime-node
 
 运行要求：Node.js 24 或更高版本。
 
-Tengen Runtime 协议的共享 Node.js 实现层。
+pi-square Runtime 协议的共享 Node.js 实现层。
 
 本包拥有文件系统、进程、锁、本地持久化及 Node Coding Tool 的具体行为，可由 Desktop、CLI
 和服务端 Node Host 复用。产品或平台 Composition Root 负责选择和配置适配器；协议包不包含 Node I/O。
 
 主要入口：
 
-- `@tengen/runtime-node/conversation`：文件/内存 Repository、租约、原子发布、会话服务与 Legacy 迁移。
+- `@pi-square/runtime-node/conversation`：文件/内存 Repository、租约、原子发布、会话服务与 Legacy 迁移。
   分叉和压缩续接在数据根内共用便携父路径，文档和回执仍返回绝对路径。旧版只便携化头时，按当前数据根还原后与种子逐字匹配且切点一致才可读；不会改写源文件或猜测旧根。混合目录对 Legacy 的 `cwd` 展开后仍要求与受信项目一致。见[便携历史回归](../../docs/agent/durable-runtime/11-m4.md#m4-c-便携历史重开)。
   `openIndexedHistory(path, cacheDir)` 为原生 v2 文件提供活动分支的只读记录定位；不支持的格式或操作返回 `undefined`，I/O 错误由调用方处理。`read(start, endExclusive)` 按记录序号取半开区间，默认拒绝源文件变化。展示端可指定 `deferToolText` 先跳过标记的工具大正文，之后不带该选项读取原记录；`allowAppendedSuffix` 只允许继续读取经校验的旧边界内数据，不包含新增记录。追加校验检查文件身份、头尾样本和实际读取记录的摘要，不证明所有未访问字节未变。`removeIndexedHistory(path, cacheDir)` 仅删除派生索引。缓存含用户问题摘要，须使用私有缓存目录，详见[索引与双向窗口 ADR](../../docs/adr/desktop-indexed-history.md)。
-- `@tengen/runtime-node/coding`：具体 Coding Tool、Schema、模型描述、文件/命令/PDF/OCR 实现与 Node Host 原语
-- `@tengen/runtime-node/mcp`：文件配置与凭证、stdio/HTTP Client、MCP SDK/OAuth 和 Device Flow 实现
-- `@tengen/runtime-node/host`：资源、Knowledge、结果制品、通用文本文件等 Node Host 适配器及模型网络。`createModelNetwork` 为每个宿主快照创建独立的 undici 连接池；传入 `runWithProviderTransport`，退出时 `await network.dispose()`。切换配置先发布新实例，再退役旧实例，不能等待在途流结束才发布。
-- `@tengen/runtime-node/durable`：隔离装配的[私有通道和受管操作收据](../../docs/agent/durable-runtime/05-operation-protocol.md)及 [Host / Worker 监督](../../docs/agent/durable-runtime/06-process-topology.md)。独立入口依赖 `node:sqlite`，不自动启动服务。
-- `@tengen/runtime-node/image-generation`：OpenAI Images、OpenAI Responses 和 Google Gemini 生图协议。
+- `@pi-square/runtime-node/coding`：具体 Coding Tool、Schema、模型描述、文件/命令/PDF/OCR 实现与 Node Host 原语
+- `@pi-square/runtime-node/mcp`：文件配置与凭证、stdio/HTTP Client、MCP SDK/OAuth 和 Device Flow 实现
+- `@pi-square/runtime-node/host`：资源、Knowledge、结果制品、通用文本文件等 Node Host 适配器及模型网络。`createModelNetwork` 为每个宿主快照创建独立的 undici 连接池；传入 `runWithProviderTransport`，退出时 `await network.dispose()`。切换配置先发布新实例，再退役旧实例，不能等待在途流结束才发布。
+- `@pi-square/runtime-node/durable`：隔离装配的[私有通道和受管操作收据](../../docs/agent/durable-runtime/05-operation-protocol.md)及 [Host / Worker 监督](../../docs/agent/durable-runtime/06-process-topology.md)。独立入口依赖 `node:sqlite`，不自动启动服务。
+- `@pi-square/runtime-node/image-generation`：OpenAI Images、OpenAI Responses 和 Google Gemini 生图协议。
   宿主使用 `isImageGenerationProtocol` 校验协议名，调用 `getImageProtocolAdapter(protocol).generate(context)`，
   注入 `fetchImpl`、`signal`、已解析的图片和请求凭据。结果为 Base64 图片与 MIME 类型或 `MediaFailure`；
   网络、解析和取消异常向调用方传播。宿主负责端点校验、凭据管理、异常脱敏与产物存储。
@@ -25,11 +25,11 @@ Tengen Runtime 协议的共享 Node.js 实现层。
 
 ### 本机知识加工轮
 
-`@tengen/runtime-node/host` 的 `await createNodeKnowledgeRound(root)` 只供显式授权的本机文本加工使用。传入已有 `raws/` 与 `wiki/` 的规范绝对根，每轮所有批次共用一份实例；不改变默认 `createNodeKnowledgeRuntime`。宿主从原 diff 提供 `NodeKnowledgeSource`（`source`、`source_path`、`source_hash`，更新时另有 `id` 和 `oldHash`），不能把工具参数当作授权。`read` 只接受绑定的 `.txt` / `.md` 绝对路径，按沙箱整文件上限核对原字节，再按 `offset` / `limit` 返回原工具读窗。
+`@pi-square/runtime-node/host` 的 `await createNodeKnowledgeRound(root)` 只供显式授权的本机文本加工使用。传入已有 `raws/` 与 `wiki/` 的规范绝对根，每轮所有批次共用一份实例；不改变默认 `createNodeKnowledgeRuntime`。宿主从原 diff 提供 `NodeKnowledgeSource`（`source`、`source_path`、`source_hash`，更新时另有 `id` 和 `oldHash`），不能把工具参数当作授权。`read` 只接受绑定的 `.txt` / `.md` 绝对路径，按沙箱整文件上限核对原字节，再按 `offset` / `limit` 返回原工具读窗。
 
 `write` 串行复核来源、旧页和撤权，更新保留原路径。新页允许语义子目录；仅遇到已登记的合法同名页才在同目录尝试 `-2`、`-3` 等空闲路径。`error instanceof NodeKnowledgeWriteRejected` 表示本次在派发前被拒绝；其他异常不能证明写入未发生，须核实实际页面，不自动重发。派发前检查不是对外部并发写者的原子比较交换，调用者仍须保证该轮独占写页。索引继续由原加工流程重建。
 
-`@tengen/runtime-node/durable-ownership` 的 `ownershipRow` 是 `@tengen/runtime-node/durable` 中 `durableOwnershipRow` 的同一实现，供只读线程裁掉未授权行的标题和正文，不加载进程监督与模型传输。它不负责裁决访问权限。
+`@pi-square/runtime-node/durable-ownership` 的 `ownershipRow` 是 `@pi-square/runtime-node/durable` 中 `durableOwnershipRow` 的同一实现，供只读线程裁掉未授权行的标题和正文，不加载进程监督与模型传输。它不负责裁决访问权限。
 
 ### 隔离 Operation 的使用边界
 
@@ -55,7 +55,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 ### 私有进程监督
 
-`createDurableSupervisor` 仅接收可信绝对入口和非敏感启动参数，不继承父进程的 `execArgv`、标准输入输出或整套环境。`start()` 先启动 Host 再启动 Worker，`connect` 必须等待 S4 握手，使用该代的 `signal` 绑定连接。子进程通过 `TENGEN_DURABLE_ROLE` 和 `TENGEN_DURABLE_EPOCH` 识别角色和代次，不能从请求负载认领身份。进程隔离不是 OS 沙箱。
+`createDurableSupervisor` 仅接收可信绝对入口和非敏感启动参数，不继承父进程的 `execArgv`、标准输入输出或整套环境。`start()` 先启动 Host 再启动 Worker，`connect` 必须等待 S4 握手，使用该代的 `signal` 绑定连接。子进程通过 `PI_SQUARE_DURABLE_ROLE` 和 `PI_SQUARE_DURABLE_EPOCH` 识别角色和代次，不能从请求负载认领身份。进程隔离不是 OS 沙箱。
 
 `createDurableProcesses` 和 `createDurableSupervisor` 分别接受可选 `hostInput(epoch, signal)` 与 `workerInput(epoch, signal)`，均返回 `Promise<Uint8Array>`。默认忽略 stdin；只为显式启用的角色创建独占匿名管道，每代每进程仅向自己的管道写入一次 1–65536 字节后关闭。Worker 不继承 Host 输入或凭据，Host 不接收 Worker 的提示词或私有启动参数。每个回调交付独占的新缓冲，监督器写后或失败时清零，拒绝跨代和跨角色重复交付重叠的缓冲。不要把内容放进启动参数、环境、日志或通用 IPC 帧。子端按角色仅一次 `await readDurableHostInput()` 或 `await readDurableWorkerInput()`，验证业务内容并清零接收缓冲，再调用对应的 `serveDurableHost` 或 `serveDurableWorker`。取数和握手共用期限，失联、取消、超限或输入失败按启动失败回滚，不自动重发。单槽换代不刷新其他进程的输入。
 
@@ -71,7 +71,7 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 `catalog.listSessions` 对匹配项目报告一次 `directory_inventory`。归属完整时 `complete: true`，`native` 统计原生 JSONL，`legacyV1`（含缺省版本）、`legacyV2`、`legacyV3` 和 `legacyOther` 复用现有 Legacy 解析结果；`durableRoots` 与 `durableBranches` 区分根和逻辑分支。未授权但可确认归属的记录也计入。列表读取失败或归属不完整仅报 `complete: false`；查权和新建路径不报告。数字只代表这次混合目录扫描，非累计量或兼容性结论。
 
-可在受信进程内通过 `node:diagnostics_channel` 订阅 `tengen.runtime-node.durable`，结束时取消订阅。只发送[固定 v1 字段](src/durable-diagnostics.ts)，不跨 IPC 汇集，不持久化明细。`ready` 是单个角色握手就绪；`lost` 是就绪后意外失联，不包括主动排空或受 Host 牵连的退休，不代表已退出。`restart` 按实际消耗的重启预算计数，`circuit_open` 为预算耗尽后的拒绝次数。
+可在受信进程内通过 `node:diagnostics_channel` 订阅 `pi-square.runtime-node.durable`，结束时取消订阅。只发送[固定 v1 字段](src/durable-diagnostics.ts)，不跨 IPC 汇集，不持久化明细。`ready` 是单个角色握手就绪；`lost` 是就绪后意外失联，不包括主动排空或受 Host 牵连的退休，不代表已退出。`restart` 按实际消耗的重启预算计数，`circuit_open` 为预算耗尽后的拒绝次数。
 
 `opened` / `open_blocked` 区分新建与按路径重开。记录挂接时的队列长度和暂停状态，同库占用为 `occupied`，组满为 `capacity`，`failed` 不推断底层失败原因。`receipt_pending` 是查到待核回执的次数，同一操作可能多次出现；`receipt_confirmed` 只说明已按原键确认。`stream_gap`、`event_dropped` 和 `reply_dropped` 分别表示控制端要求重取快照、忽略旧订阅或重复事件、忽略过期或不匹配的回执。不得用统计值替代实际写锁、退出证明或效果收据。
 
@@ -155,7 +155,7 @@ Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isola
 
 ### 受管会话命令
 
-`createNodeHostSessionCommandEnvironment` 为同一个会话的前台、后台和沙箱提供 `commandSession`。入口为注册的 `bash` / `shell`，不是向后台服务直接传一组 `env` 和 `cwd`。宿主用 `FOUNDATION_COMMAND_CAPABILITIES.RUN` 授权最终命令与工作目录；未提供会话身份的独立目录也使用宿主生成的独占主体。沙箱命令仅前台，须在平台完成准备后、实际 `spawn` 前调用 `beforeSpawn` 复核许可。诊断通道 `tengen.runtime-node.command` 不含命令、路径、环境或许可材料。
+`createNodeHostSessionCommandEnvironment` 为同一个会话的前台、后台和沙箱提供 `commandSession`。入口为注册的 `bash` / `shell`，不是向后台服务直接传一组 `env` 和 `cwd`。宿主用 `FOUNDATION_COMMAND_CAPABILITIES.RUN` 授权最终命令与工作目录；未提供会话身份的独立目录也使用宿主生成的独占主体。沙箱命令仅前台，须在平台完成准备后、实际 `spawn` 前调用 `beforeSpawn` 复核许可。诊断通道 `pi-square.runtime-node.command` 不含命令、路径、环境或许可材料。
 
 每个宿主进程最多运行 16 个受管命令，每个会话环境最多 4 个。最多再排队 64 / 8 个，满额或排队满 10 秒返回 `command_busy`；排队可取消。文件 I/O 使用同一调度算法但独立计数。软等待默认 45 秒，提升不重新启动；显式前台硬超时不提升，显式后台按原合同忽略 `timeout`。进程槽随接管组移交而非随工具返回释放；重新接管时先计入已有组。进程组身份或终止回执无法核实时不推断成功。以上限制不是跨进程、操作系统进程总数或日志磁盘大小上限。
 
@@ -167,7 +167,7 @@ Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isola
 
 `writeManagedLocalFile({ ..., createOnly: true })` 只允许新建。捕获或复核发现目标叶子已占用（包括目录、链接和悬空链接），或独占发布时被抢先创建，均报 `file_revision_conflict`（`retryable: false`），不读取原文件内容、不覆盖。省略 `createOnly` 保留原覆盖行为。`authorize` 应按规范绝对路径复核授权，撤权时抛错或中止 `signal`。未确认的 I/O 异常原样抛出；不能由目标存在推断成功，也不能据此自动重发。
 
-新建使用独占发布；覆盖在同目录暂存，复核父目录、目标身份、原字节与暂存文件后再替换。`file_revision_conflict` 不自动重试，须重新读取；多硬链接或无法核实身份的目标拒绝写入。发布前校验不是与任意外部写者之间的原子比较交换。`tengen.runtime-node.file-write` 只记录匿名主体、能力 ID、判定、类别和耗时。
+新建使用独占发布；覆盖在同目录暂存，复核父目录、目标身份、原字节与暂存文件后再替换。`file_revision_conflict` 不自动重试，须重新读取；多硬链接或无法核实身份的目标拒绝写入。发布前校验不是与任意外部写者之间的原子比较交换。`pi-square.runtime-node.file-write` 只记录匿名主体、能力 ID、判定、类别和耗时。
 
 `runtime-node` 不拥有 Agent Turn/Session Kernel，也不拥有 Electron IPC、Desktop 生命周期、UI 或产品策略。平台无关编排属于 `runtime-core`，Desktop 生命周期和平台装配属于 `runtime-desktop`。当前
 `coding-agent` 的 Node 宿主显式选择本包实现；非 Node 宿主不得依赖本包。

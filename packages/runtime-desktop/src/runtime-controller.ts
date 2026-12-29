@@ -1,4 +1,4 @@
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { type DesktopRuntimeHealth, DesktopRuntimeLifecycle } from "./lifecycle.js";
 
 export interface DesktopRuntimeComposition {

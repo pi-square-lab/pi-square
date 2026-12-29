@@ -1,7 +1,4 @@
 import type {
-	HomeMigrationPreflight,
-	HomeMigrationStartRequest,
-	LegacyCleanupExecutionResult,
 	StorageCleanFailure,
 	StorageCleanResult,
 	StorageLocationOverview,
@@ -10,13 +7,8 @@ import type {
 } from "../../shared/storage.js";
 
 export type {
-	HomeMigrationPreflight,
-	HomeMigrationReport,
-	HomeMigrationStartRequest,
-	LegacyCleanupExecutionResult,
 	StorageCandidate,
 	StorageCleanResult,
-	StorageLegacyCleanupItem,
 	StorageLocationOverview,
 	StorageNode,
 	StorageScan,
@@ -24,7 +16,7 @@ export type {
 } from "../../shared/storage.js";
 
 export interface DesktopStorageApi {
-	/** 完整扫描 Tengen 数据目录，通常需要数秒到十几秒。 */
+	/** 完整扫描 pi-square 数据目录，通常需要数秒到十几秒。 */
 	scan(): Promise<StorageScan>;
 	/** 最近一次仍然有效的扫描；没有时为 null。 */
 	getLastScan(): Promise<StorageScan | null>;
@@ -34,16 +26,6 @@ export interface DesktopStorageApi {
 	trashOwner(path: string): Promise<StorageCleanFailure | null>;
 	/** 当前数据目录、更新缓存目录、待清理旧目录与上次迁移报告。 */
 	getLocationOverview(): Promise<StorageLocationOverview>;
-	/** 迁移预检。普通复制不能搬运受管存储；切换已有目录不复制源文件。 */
-	preflightMigration(targetPath: string): Promise<HomeMigrationPreflight>;
-	/** 写入冷迁移计划并重启进入迁移流程（不删除原目录）。 */
-	startMigration(request: HomeMigrationStartRequest): Promise<void>;
 	/** 配置更新下载缓存目录（跟随数据目录或自定义）。 */
 	setUpdateCacheDir(request: UpdateCacheDirConfigRequest): Promise<StorageLocationOverview>;
-	/** 按白名单 ID 复核后清理旧目录；含受管存储或无法核实时保留原位置及登记。 */
-	cleanLegacyItem(id: string): Promise<LegacyCleanupExecutionResult>;
-	/** 忽略某条残留旧目录提示（保留磁盘文件）。 */
-	dismissLegacyItem(id: string): Promise<void>;
-	/** 关闭最近一次迁移结果提示。 */
-	dismissMigrationReport(): Promise<void>;
 }

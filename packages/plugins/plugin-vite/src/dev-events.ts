@@ -1,9 +1,9 @@
-export const TENGEN_PLUGIN_DEV_PROTOCOL_VERSION = 1;
+export const PI_SQUARE_PLUGIN_DEV_PROTOCOL_VERSION = 1;
 
-export type TengenPluginDevEvent =
+export type PiSquarePluginDevEvent =
 	| {
 			type: "ready";
-			protocolVersion: typeof TENGEN_PLUGIN_DEV_PROTOCOL_VERSION;
+			protocolVersion: typeof PI_SQUARE_PLUGIN_DEV_PROTOCOL_VERSION;
 			pluginId: string;
 			entryUrl: string;
 			origin: string;
@@ -21,14 +21,14 @@ export type TengenPluginDevEvent =
 			message: string;
 		};
 
-type TengenPluginDevEventListener = (event: TengenPluginDevEvent) => void;
+type PiSquarePluginDevEventListener = (event: PiSquarePluginDevEvent) => void;
 
-let listener: TengenPluginDevEventListener | undefined;
+let listener: PiSquarePluginDevEventListener | undefined;
 
-export function setTengenPluginDevEventListener(nextListener: TengenPluginDevEventListener | undefined): void {
+export function setPiSquarePluginDevEventListener(nextListener: PiSquarePluginDevEventListener | undefined): void {
 	listener = nextListener;
 }
 
-export function emitTengenPluginDevEvent(event: TengenPluginDevEvent): void {
+export function emitPiSquarePluginDevEvent(event: PiSquarePluginDevEvent): void {
 	listener?.(event);
 }

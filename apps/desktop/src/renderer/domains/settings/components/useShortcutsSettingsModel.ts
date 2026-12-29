@@ -36,7 +36,7 @@ export function useShortcutsSettingsModel(): ShortcutsSettingsModel {
 
 	useEffect(() => {
 		void loadShortcutBindings().then(setCustomShortcuts);
-		const unsubShortcuts = window.tengen.config.onShortcutsChanged((event) => {
+		const unsubShortcuts = window.piSquare.config.onShortcutsChanged((event) => {
 			setCustomShortcuts(event.bindings ?? {});
 		});
 		return unsubShortcuts;

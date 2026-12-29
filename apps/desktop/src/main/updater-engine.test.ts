@@ -81,8 +81,8 @@ describe("ElectronUpdaterEngine", () => {
 		const order: string[] = [];
 		const updateInfo: UpdateInfo = {
 			version: "1.2.3",
-			files: [{ url: "Tengen-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-1.2.3-win-x64.exe",
+			files: [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-1.2.3-win-x64.exe",
 			sha512: "installer",
 			releaseDate: new Date().toISOString(),
 		};
@@ -94,7 +94,7 @@ describe("ElectronUpdaterEngine", () => {
 			downloadedUpdateHelper: null,
 		} as unknown as AppUpdater;
 		const innoUpdate = {
-			select: vi.fn().mockReturnValue({ assetFileName: "Tengen-1.2.3-win-x64.exe", totalBytes: 42 }),
+			select: vi.fn().mockReturnValue({ assetFileName: "pi-square-1.2.3-win-x64.exe", totalBytes: 42 }),
 			prepareDownloadedInstaller: vi.fn(),
 			activate: vi.fn(() => {
 				order.push("activate");
@@ -134,7 +134,7 @@ describe("ElectronUpdaterEngine", () => {
 		const updater = {
 			on: vi.fn(),
 			off: vi.fn(),
-			downloadUpdate: vi.fn().mockResolvedValue(["/tmp/Tengen.zip"]),
+			downloadUpdate: vi.fn().mockResolvedValue(["/tmp/pi-square.zip"]),
 		} as unknown as AppUpdater;
 		const engine = new ElectronUpdaterEngine(updater, undefined, nativeMacUpdateEvents);
 		const onStaging = vi.fn();
@@ -155,7 +155,7 @@ describe("ElectronUpdaterEngine", () => {
 		expect(completed).toBe(false);
 		updateDownloadedListener?.();
 
-		await expect(download.promise).resolves.toEqual(["/tmp/Tengen.zip"]);
+		await expect(download.promise).resolves.toEqual(["/tmp/pi-square.zip"]);
 		expect(completed).toBe(true);
 	});
 
@@ -173,7 +173,7 @@ describe("ElectronUpdaterEngine", () => {
 		const updater = {
 			on: vi.fn(),
 			off: vi.fn(),
-			downloadUpdate: vi.fn().mockResolvedValue(["/tmp/Tengen.zip"]),
+			downloadUpdate: vi.fn().mockResolvedValue(["/tmp/pi-square.zip"]),
 		} as unknown as AppUpdater;
 		const engine = new ElectronUpdaterEngine(updater, undefined, nativeMacUpdateEvents);
 		const download = engine.downloadUpdate(vi.fn());
@@ -190,7 +190,7 @@ describe("ElectronUpdaterEngine", () => {
 			path: "x",
 			sha512: "x",
 			releaseDate: new Date().toISOString(),
-			releaseNotes: "<h1>Tengen 1.2.3</h1><h2>新增</h2><ul><li>功能 A</li></ul>",
+			releaseNotes: "<h1>pi-square 1.2.3</h1><h2>新增</h2><ul><li>功能 A</li></ul>",
 		} as unknown as UpdateInfo;
 		const updater = {
 			on: vi.fn(),
@@ -204,7 +204,7 @@ describe("ElectronUpdaterEngine", () => {
 	it("跨多个版本更新时最新一版作正文，更早的各版单独列出", async () => {
 		const bilingual = (version: string, en: string, zh: string) =>
 			[
-				`<h1>Tengen ${version}</h1>`,
+				`<h1>pi-square ${version}</h1>`,
 				`<h2>English</h2><h3>New</h3><ul><li>${en}</li></ul>`,
 				`<h2>中文</h2><h3>新增</h3><ul><li>${zh}</li></ul>`,
 			].join("");
@@ -243,7 +243,7 @@ describe("ElectronUpdaterEngine", () => {
 			path: "x",
 			sha512: "x",
 			releaseDate: new Date().toISOString(),
-			releaseNotes: [{ version: "0.6.25", note: "<h1>Tengen 0.6.25</h1><h2>新增</h2><ul><li>功能 A</li></ul>" }],
+			releaseNotes: [{ version: "0.6.25", note: "<h1>pi-square 0.6.25</h1><h2>新增</h2><ul><li>功能 A</li></ul>" }],
 		} as unknown as UpdateInfo;
 		const updater = {
 			on: vi.fn(),
@@ -263,7 +263,7 @@ describe("ElectronUpdaterEngine", () => {
 			sha512: "x",
 			releaseDate: new Date().toISOString(),
 			releaseNotes: [
-				"<h1>Tengen 1.2.3</h1>",
+				"<h1>pi-square 1.2.3</h1>",
 				"<h2>English</h2><h3>New</h3><ul><li>A keycap component.</li></ul>",
 				"<h2>中文</h2><h3>新增</h3><ul><li>新的键帽组件。</li></ul>",
 			].join(""),
@@ -296,22 +296,22 @@ describe("ElectronUpdaterEngine", () => {
 	it("passes provider-resolved asset URLs to the Inno updater", async () => {
 		const updateInfo: UpdateInfo = {
 			version: "1.2.3",
-			files: [{ url: "Tengen-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-1.2.3-win-x64.exe",
+			files: [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-1.2.3-win-x64.exe",
 			sha512: "installer",
 			releaseDate: new Date().toISOString(),
 		};
 		const resolvedFiles: Array<ResolvedUpdateFileInfo> = [
 			{
-				url: new URL("https://releases.example.com/Tengen-1.2.3-win-x64.exe"),
+				url: new URL("https://releases.example.com/pi-square-1.2.3-win-x64.exe"),
 				info: updateInfo.files[0],
 			},
 		];
 		const select = vi.fn().mockReturnValue({
-			assetFileName: "Tengen-1.2.3-win-x64.exe",
+			assetFileName: "pi-square-1.2.3-win-x64.exe",
 			totalBytes: 42,
 		});
-		const prepareDownloadedInstaller = vi.fn().mockResolvedValue(["C:\\staged\\Tengen.exe"]);
+		const prepareDownloadedInstaller = vi.fn().mockResolvedValue(["C:\\staged\\pi-square.exe"]);
 		const activate = vi.fn();
 		const updater = {
 			on: vi.fn(),
@@ -320,7 +320,7 @@ describe("ElectronUpdaterEngine", () => {
 				isUpdateAvailable: true,
 				updateInfo,
 			}),
-			downloadUpdate: vi.fn().mockResolvedValue(["C:\\pending\\Tengen-1.2.3-win-x64.exe"]),
+			downloadUpdate: vi.fn().mockResolvedValue(["C:\\pending\\pi-square-1.2.3-win-x64.exe"]),
 			updateInfoAndProvider: {
 				provider: {
 					resolveFiles: vi.fn().mockReturnValue(resolvedFiles),
@@ -340,15 +340,15 @@ describe("ElectronUpdaterEngine", () => {
 			info: {
 				version: "1.2.3",
 				releaseNote: undefined,
-				assetFileName: "Tengen-1.2.3-win-x64.exe",
+				assetFileName: "pi-square-1.2.3-win-x64.exe",
 				totalBytes: 42,
 			},
 		});
 		expect(select).toHaveBeenCalledWith(updateInfo, resolvedFiles);
 
-		await expect(engine.downloadUpdate(vi.fn()).promise).resolves.toEqual(["C:\\staged\\Tengen.exe"]);
+		await expect(engine.downloadUpdate(vi.fn()).promise).resolves.toEqual(["C:\\staged\\pi-square.exe"]);
 		expect(prepareDownloadedInstaller).toHaveBeenCalledWith(
-			"C:\\pending\\Tengen-1.2.3-win-x64.exe",
+			"C:\\pending\\pi-square-1.2.3-win-x64.exe",
 			expect.any(Function),
 			expect.any(AbortSignal),
 		);
@@ -359,8 +359,8 @@ describe("ElectronUpdaterEngine", () => {
 	it("reports Inno preparation failures instead of launching the installer UI", async () => {
 		const updateInfo: UpdateInfo = {
 			version: "1.2.3",
-			files: [{ url: "Tengen-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-1.2.3-win-x64.exe",
+			files: [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-1.2.3-win-x64.exe",
 			sha512: "installer",
 			releaseDate: new Date().toISOString(),
 		};
@@ -373,12 +373,12 @@ describe("ElectronUpdaterEngine", () => {
 				isUpdateAvailable: true,
 				updateInfo,
 			}),
-			downloadUpdate: vi.fn().mockResolvedValue(["C:\\pending\\Tengen-1.2.3-win-x64.exe"]),
+			downloadUpdate: vi.fn().mockResolvedValue(["C:\\pending\\pi-square-1.2.3-win-x64.exe"]),
 			updateInfoAndProvider: {
 				provider: {
 					resolveFiles: vi.fn().mockReturnValue([
 						{
-							url: new URL("https://releases.example.com/Tengen-1.2.3-win-x64.exe"),
+							url: new URL("https://releases.example.com/pi-square-1.2.3-win-x64.exe"),
 							info: updateInfo.files[0],
 						},
 					]),
@@ -388,7 +388,7 @@ describe("ElectronUpdaterEngine", () => {
 		} as unknown as AppUpdater;
 		const innoUpdate = {
 			select: vi.fn().mockReturnValue({
-				assetFileName: "Tengen-1.2.3-win-x64.exe",
+				assetFileName: "pi-square-1.2.3-win-x64.exe",
 				totalBytes: 42,
 			}),
 			prepareDownloadedInstaller: vi.fn().mockRejectedValue(new Error("incomplete Inno version")),
@@ -402,17 +402,17 @@ describe("ElectronUpdaterEngine", () => {
 	});
 
 	it("promotes the differential cache baseline before running Inno Setup", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-updater-engine-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-updater-engine-"));
 		temporaryRoots.push(root);
 		const cacheDir = join(root, "cache");
-		const installerPath = join(cacheDir, "pending", "Tengen-1.2.3-win-x64.exe");
+		const installerPath = join(cacheDir, "pending", "pi-square-1.2.3-win-x64.exe");
 		await mkdir(join(cacheDir, "pending"), { recursive: true });
 		await writeFile(installerPath, "new installer");
 		await writeFile(join(cacheDir, CURRENT_APP_INSTALLER_FILE_NAME), "old installer");
 		const updateInfo: UpdateInfo = {
 			version: "1.2.3",
-			files: [{ url: "Tengen-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-1.2.3-win-x64.exe",
+			files: [{ url: "pi-square-1.2.3-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-1.2.3-win-x64.exe",
 			sha512: "installer",
 			releaseDate: new Date().toISOString(),
 		};
@@ -432,7 +432,7 @@ describe("ElectronUpdaterEngine", () => {
 				provider: {
 					resolveFiles: vi.fn().mockReturnValue([
 						{
-							url: new URL("https://releases.example.com/Tengen-1.2.3-win-x64.exe"),
+							url: new URL("https://releases.example.com/pi-square-1.2.3-win-x64.exe"),
 							info: updateInfo.files[0],
 						},
 					]),
@@ -442,7 +442,7 @@ describe("ElectronUpdaterEngine", () => {
 		} as unknown as AppUpdater;
 		const innoUpdate = {
 			select: vi.fn().mockReturnValue({
-				assetFileName: "Tengen-1.2.3-win-x64.exe",
+				assetFileName: "pi-square-1.2.3-win-x64.exe",
 				totalBytes: 42,
 			}),
 			prepareDownloadedInstaller,
@@ -459,14 +459,16 @@ describe("ElectronUpdaterEngine", () => {
 		const updateInfo = {
 			version: "0.6.48",
 			platforms: ["win32-x64"],
-			files: [{ url: "Tengen-0.6.48-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-0.6.48-win-x64.exe",
+			files: [{ url: "pi-square-0.6.48-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-0.6.48-win-x64.exe",
 			sha512: "hash",
 			releaseDate: new Date().toISOString(),
 		} as unknown as UpdateInfo;
 		const resolvedFiles: Array<ResolvedUpdateFileInfo> = [
 			{
-				url: new URL("https://github.com/deqiying/tengen/releases/download/v0.6.48/Tengen-0.6.48-win-x64.exe"),
+				url: new URL(
+					"https://github.com/deqiying/pi-square/releases/download/v0.6.48/pi-square-0.6.48-win-x64.exe",
+				),
 				info: updateInfo.files[0],
 			},
 		];
@@ -482,7 +484,7 @@ describe("ElectronUpdaterEngine", () => {
 		const innoUpdate = {
 			select: (info: UpdateInfo) => {
 				selectedFor.push(info.version);
-				return { assetFileName: "Tengen-0.6.48-win-x64.exe", totalBytes: 42 };
+				return { assetFileName: "pi-square-0.6.48-win-x64.exe", totalBytes: 42 };
 			},
 			prepareDownloadedInstaller: vi.fn(),
 			activate: vi.fn(),
@@ -505,7 +507,7 @@ describe("ElectronUpdaterEngine", () => {
 			hasUpdate: true,
 			info: {
 				version: "0.6.48",
-				assetFileName: "Tengen-0.6.48-win-x64.exe",
+				assetFileName: "pi-square-0.6.48-win-x64.exe",
 				totalBytes: 42,
 			},
 		});
@@ -515,8 +517,8 @@ describe("ElectronUpdaterEngine", () => {
 	it("rejects mismatched architectures even when legacy latest.yml omits platforms", async () => {
 		const updateInfo: UpdateInfo = {
 			version: "0.6.48",
-			files: [{ url: "Tengen-0.6.48-win-x64.exe", sha512: "hash", size: 42 }],
-			path: "Tengen-0.6.48-win-x64.exe",
+			files: [{ url: "pi-square-0.6.48-win-x64.exe", sha512: "hash", size: 42 }],
+			path: "pi-square-0.6.48-win-x64.exe",
 			sha512: "hash",
 			releaseDate: new Date().toISOString(),
 		};
@@ -529,7 +531,7 @@ describe("ElectronUpdaterEngine", () => {
 					resolveFiles: vi.fn().mockReturnValue([
 						{
 							url: new URL(
-								"https://github.com/deqiying/tengen/releases/download/v0.6.48/Tengen-0.6.48-win-x64.exe",
+								"https://github.com/deqiying/pi-square/releases/download/v0.6.48/pi-square-0.6.48-win-x64.exe",
 							),
 							info: updateInfo.files[0],
 						},

@@ -3,11 +3,11 @@ import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
 export const OCR_ENGINE_CHANNELS = {
-	GET_STATE: "tengen:ocr-engine:get-state",
-	INSTALL: "tengen:ocr-engine:install",
-	CANCEL_INSTALL: "tengen:ocr-engine:cancel-install",
-	REMOVE: "tengen:ocr-engine:remove",
-	STATE_CHANGED: "tengen:ocr-engine:state-changed",
+	GET_STATE: "pi-square:ocr-engine:get-state",
+	INSTALL: "pi-square:ocr-engine:install",
+	CANCEL_INSTALL: "pi-square:ocr-engine:cancel-install",
+	REMOVE: "pi-square:ocr-engine:remove",
+	STATE_CHANGED: "pi-square:ocr-engine:state-changed",
 } as const;
 
 export function createOcrEngineApi(ipc: IpcRenderer): Pick<DesktopApi, "ocrEngine"> {

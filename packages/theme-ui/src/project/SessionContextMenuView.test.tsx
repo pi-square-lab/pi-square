@@ -7,7 +7,7 @@ interface MockMenuItemProps extends Omit<ComponentProps<"button">, "onSelect"> {
 	onSelect?: (event: Event) => void;
 }
 
-vi.mock("@tengen-agent/ui/dropdown-menu", () => ({
+vi.mock("@pi-square-lab/ui/dropdown-menu", () => ({
 	DropdownMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 	DropdownMenuTrigger: () => null,
 	DropdownMenuContent: ({ children }: { children: ReactNode }) => <div role="menu">{children}</div>,

@@ -1,6 +1,6 @@
 import { isWindows } from "@shared/lib/platform";
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@tengen-agent/ui";
-import { SegmentedControl } from "@tengen-agent/theme-ui/shared";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
+import { SegmentedControl } from "@pi-square-lab/theme-ui/shared";
 import { useState } from "react";
 import { InputField } from "./SettingsFormFields";
 import { composeTarget, splitTarget, type SshHostsSettingsModel } from "./useSshHostsSettingsModel";

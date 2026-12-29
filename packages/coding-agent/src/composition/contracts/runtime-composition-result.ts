@@ -1,7 +1,7 @@
-import type { SessionEndCause, SessionStartSource } from "@tengen/ecosystem-adapter";
-import type { RuntimeHostSessionBackend, RuntimeObservationHubView } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import type { CodingToolRegistry } from "@tengen/runtime-tools";
+import type { SessionEndCause, SessionStartSource } from "@pi-square/ecosystem-adapter";
+import type { RuntimeHostSessionBackend, RuntimeObservationHubView } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import type { CodingToolRegistry } from "@pi-square/runtime-tools";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type {
 	CodingAgentExtensionEventBinding,

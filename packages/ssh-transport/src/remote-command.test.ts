@@ -44,7 +44,7 @@ function loopbackShell(): string {
 }
 
 const shell = loopbackShell();
-const home = realpathSync(mkdtempSync(join(tmpdir(), "tengen-remote-command-")));
+const home = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-remote-command-")));
 afterAll(() => rmSync(home, { force: true, recursive: true }));
 const shellEnv = { ...process.env, HOME: toLoopbackRemotePath(home), SHELL: "/bin/sh", BASH_ENV: "", ENV: "" };
 function run(command: string, env: NodeJS.ProcessEnv = {}) {
@@ -123,7 +123,7 @@ describe("wrapForLoginShell（经各种登录 shell 解释一遍）", () => {
 	});
 
 	it.skipIf(!existsSync("/bin/csh"))("登录 shell 为 csh 时，用户命令改由 /bin/sh -l 执行，POSIX 语法照常生效", () => {
-		const dir = realpathSync(mkdtempSync(join(home, "tengen-csh-")));
+		const dir = realpathSync(mkdtempSync(join(home, "pi-square-csh-")));
 		const command = buildRemoteCommand('echo "$FOO $(pwd)" 2>&1; exit 3', { cwd: dir, env: { FOO: "x" } });
 		const result = spawnSync("/bin/csh", ["-c", wrapForLoginShell(command)], {
 			encoding: "utf8",
@@ -144,7 +144,7 @@ describe("buildRemoteCommand（在真实 /bin/sh 上执行）", () => {
 	// 在正确的目录里、由登录 shell 执行，退出码原样回来。
 
 	it("走账号的登录 shell，让 nvm、pyenv 这类只改 profile 的 PATH 生效", () => {
-		const dir = mkdtempSync(join(home, "tengen-shell-"));
+		const dir = mkdtempSync(join(home, "pi-square-shell-"));
 		const fakeShell = join(dir, "fake-shell");
 		writeFileSync(fakeShell, '#!/bin/sh\nprintf "%s|" "$@"\n');
 		chmodSync(fakeShell, 0o755);
@@ -155,7 +155,7 @@ describe("buildRemoteCommand（在真实 /bin/sh 上执行）", () => {
 
 	it("cd 与用户命令作为一个整体执行，&& 不会落到外层", () => {
 		// 直接把 `cd x && cmd` 摊在 -c 外面，cmd 就跑在了家目录而不是项目里。
-		const dir = mkdtempSync(join(home, "tengen it's-"));
+		const dir = mkdtempSync(join(home, "pi-square it's-"));
 		const cwd = toLoopbackRemotePath(dir);
 		const result = run(buildRemoteCommand("pwd; exit 3", { cwd }));
 		expect(result.stdout.trim()).toBe(cwd);
@@ -163,8 +163,8 @@ describe("buildRemoteCommand（在真实 /bin/sh 上执行）", () => {
 	});
 
 	it("带 processToken 时退出码照旧，结束后不留记号文件", () => {
-		const tmp = mkdtempSync(join(home, "tengen-token-"));
-		const result = run(buildRemoteCommand("exit 7", { processToken: "tengen-exec-t1" }), {
+		const tmp = mkdtempSync(join(home, "pi-square-token-"));
+		const result = run(buildRemoteCommand("exit 7", { processToken: "pi-square-exec-t1" }), {
 			SHELL: "/bin/sh",
 			TMPDIR: toLoopbackRemotePath(tmp),
 		});
@@ -197,8 +197,8 @@ describe("buildKillCommand（在真实 /bin/sh 上执行）", () => {
 
 	if (windows) {
 		it.each(["group", "single"])("Windows 回环：记录并核对 %s 的终止目标和记号清理", (mode) => {
-			const tmp = mkdtempSync(join(home, "tengen-kill-"));
-			const token = "tengen-exec-test";
+			const tmp = mkdtempSync(join(home, "pi-square-kill-"));
+			const token = "pi-square-exec-test";
 			// 模拟 ps 返回当前进程自身为组长，或外部进程为组长。
 			writeFileSync(join(tmp, "ps"), mode === "group" ? '#!/bin/sh\necho "$4"\n' : "#!/bin/sh\necho $$\n");
 			const capture = buildRemoteCommand(`cat "$TMPDIR/${token}"`, { processToken: token });
@@ -218,7 +218,7 @@ describe("buildKillCommand（在真实 /bin/sh 上执行）", () => {
 		});
 	} else {
 		it("连同派生的子进程一起杀掉——只杀领头进程会把 dev server 留成孤儿", async () => {
-			const tmp = mkdtempSync(join(home, "tengen-kill-"));
+			const tmp = mkdtempSync(join(home, "pi-square-kill-"));
 			const env = { ...shellEnv, TMPDIR: tmp };
 			const marker = join(tmp, "child.pid");
 			// detached 让它自成一个会话，与 sshd 为无 pty 会话做的 setsid() 同构。
@@ -227,7 +227,7 @@ describe("buildKillCommand（在真实 /bin/sh 上执行）", () => {
 				[
 					"-c",
 					buildRemoteCommand(`sh -c 'echo $$ > ${marker}; sleep 60' & sleep 60`, {
-						processToken: "tengen-exec-k1",
+						processToken: "pi-square-exec-k1",
 					}),
 				],
 				{ env, detached: true, stdio: "ignore" },
@@ -236,7 +236,7 @@ describe("buildKillCommand（在真实 /bin/sh 上执行）", () => {
 			await vi.waitFor(() => expect(existsSync(marker) && readFileSync(marker, "utf8").trim()).toBeTruthy());
 			const grandchildPid = Number(readFileSync(marker, "utf8").trim());
 
-			execFileSync("/bin/sh", ["-c", buildKillCommand("tengen-exec-k1")], { env });
+			execFileSync("/bin/sh", ["-c", buildKillCommand("pi-square-exec-k1")], { env });
 
 			await exited;
 			await vi.waitFor(() => expect(() => process.kill(grandchildPid, 0)).toThrow());
@@ -246,28 +246,28 @@ describe("buildKillCommand（在真实 /bin/sh 上执行）", () => {
 		it("命令不在自己的会话里时只记单个进程，绝不整组终止——那个组里还有别人", async () => {
 			// 回归：没有 setsid 的环境下，记到的进程组是启动者的组；整组 TERM 会把同组的其它进程
 			// （这里就是测试运行器自己）一并杀掉。
-			const tmp = mkdtempSync(join(home, "tengen-kill-"));
+			const tmp = mkdtempSync(join(home, "pi-square-kill-"));
 			const env = { ...shellEnv, TMPDIR: tmp };
-			const child = spawn("/bin/sh", ["-c", buildRemoteCommand("sleep 60", { processToken: "tengen-exec-k2" })], {
+			const child = spawn("/bin/sh", ["-c", buildRemoteCommand("sleep 60", { processToken: "pi-square-exec-k2" })], {
 				env,
 				stdio: "ignore",
 			});
 			const exited = new Promise<void>((resolve) => child.on("exit", () => resolve()));
-			await vi.waitFor(() => expect(existsSync(join(tmp, "tengen-exec-k2"))).toBe(true));
-			expect(readFileSync(join(tmp, "tengen-exec-k2"), "utf8")).toMatch(/^p\d+$/);
+			await vi.waitFor(() => expect(existsSync(join(tmp, "pi-square-exec-k2"))).toBe(true));
+			expect(readFileSync(join(tmp, "pi-square-exec-k2"), "utf8")).toMatch(/^p\d+$/);
 
-			execFileSync("/bin/sh", ["-c", buildKillCommand("tengen-exec-k2")], { env });
+			execFileSync("/bin/sh", ["-c", buildKillCommand("pi-square-exec-k2")], { env });
 
 			await exited; // 走到这里说明被杀的只是那条命令，而不是我们自己。
 		});
 	}
 
 	it("记号文件不存在或内容不是进程号时什么都不做", () => {
-		const tmp = mkdtempSync(join(home, "tengen-kill-"));
-		expect(signalRequests(tmp, "tengen-exec-none")).toBe("");
+		const tmp = mkdtempSync(join(home, "pi-square-kill-"));
+		expect(signalRequests(tmp, "pi-square-exec-none")).toBe("");
 		// `kill -- -1` 会杀掉该用户的全部进程，必须被挡在外面。
-		writeFileSync(join(tmp, "tengen-exec-bad"), "g1");
-		expect(signalRequests(tmp, "tengen-exec-bad")).toBe("");
+		writeFileSync(join(tmp, "pi-square-exec-bad"), "g1");
+		expect(signalRequests(tmp, "pi-square-exec-bad")).toBe("");
 	});
 });
 
@@ -318,17 +318,17 @@ describe("buildWriteFileCommand（在真实 /bin/sh 上执行）", () => {
 	// 这段脚本的正确性取决于 shell 的真实语义（截断是否保留 mode、mv 对符号链接做什么），
 	// 断言字符串证明不了任何事，所以直接在本机 sh 上跑。
 	function write(target: string, content: string): void {
-		execFileSync(shell, ["-c", buildWriteFileCommand(toLoopbackRemotePath(target), ".tengen-tmp-test")], {
+		execFileSync(shell, ["-c", buildWriteFileCommand(toLoopbackRemotePath(target), ".pi-square-tmp-test")], {
 			input: content,
 			env: shellEnv,
 		});
 	}
 
 	it("stdin 提前结束不得发布截断文件，也不留临时文件", () => {
-		const dir = mkdtempSync(join(home, "tengen-write-"));
+		const dir = mkdtempSync(join(home, "pi-square-write-"));
 		const target = join(dir, "important.txt");
 		writeFileSync(target, "unchanged");
-		const command = buildWriteFileCommand(toLoopbackRemotePath(target), ".tengen-tmp-test", undefined, 10);
+		const command = buildWriteFileCommand(toLoopbackRemotePath(target), ".pi-square-tmp-test", undefined, 10);
 		const result = spawnSync(shell, ["-c", command], { input: "short", env: shellEnv });
 		expect(readFileSync(target, "utf8")).toBe("unchanged");
 		expect(result.status).toBe(1);
@@ -336,14 +336,14 @@ describe("buildWriteFileCommand（在真实 /bin/sh 上执行）", () => {
 	});
 
 	it("新文件直接落盘，不留临时文件", () => {
-		const dir = mkdtempSync(join(home, "tengen-write-"));
+		const dir = mkdtempSync(join(home, "pi-square-write-"));
 		write(join(dir, "a b'c.txt"), "hello");
 		expect(readFileSync(join(dir, "a b'c.txt"), "utf8")).toBe("hello");
 		expect(readdirSync(dir)).toEqual(["a b'c.txt"]);
 	});
 
 	it("覆盖可执行脚本后仍然可执行", () => {
-		const dir = mkdtempSync(join(home, "tengen-write-"));
+		const dir = mkdtempSync(join(home, "pi-square-write-"));
 		const script = join(dir, "run.sh");
 		writeFileSync(script, "#!/bin/sh\necho old\n");
 		chmodSync(script, 0o755);
@@ -359,7 +359,7 @@ describe("buildWriteFileCommand（在真实 /bin/sh 上执行）", () => {
 	});
 
 	it("写符号链接时改的是它指向的文件，链接本身保持为链接", () => {
-		const dir = mkdtempSync(join(home, "tengen-write-"));
+		const dir = mkdtempSync(join(home, "pi-square-write-"));
 		const real = join(dir, "real.txt");
 		const link = join(dir, "link.txt");
 		writeFileSync(real, "old");
@@ -370,7 +370,7 @@ describe("buildWriteFileCommand（在真实 /bin/sh 上执行）", () => {
 	});
 
 	it("目录不存在时失败，且不留下临时文件", () => {
-		const dir = mkdtempSync(join(home, "tengen-write-"));
+		const dir = mkdtempSync(join(home, "pi-square-write-"));
 		expect(() => write(join(dir, "missing", "a.txt"), "x")).toThrow();
 		expect(readdirSync(dir)).toEqual([]);
 	});
@@ -403,7 +403,7 @@ describe("stat 与目录列举（在真实 shell 上执行并解析）", () => {
 	const run = (command: string): string => execFileSync(shell, ["-c", command], { encoding: "utf8", env: shellEnv });
 
 	it("本机这一家的 stat 输出能被解析成条目", () => {
-		const dir = mkdtempSync(join(home, "tengen-stat-"));
+		const dir = mkdtempSync(join(home, "pi-square-stat-"));
 		writeFileSync(join(dir, "a b.txt"), "hello");
 		mkdirSync(join(dir, "src"));
 
@@ -422,7 +422,7 @@ describe("stat 与目录列举（在真实 shell 上执行并解析）", () => {
 
 describe("文件树操作（在真实 shell 上执行）", () => {
 	it("独占创建：新建成功，目标已存在时用约定的退出码拒绝且不动原文件", () => {
-		const dir = mkdtempSync(join(home, "tengen-create-"));
+		const dir = mkdtempSync(join(home, "pi-square-create-"));
 		const remote = toLoopbackRemotePath(dir);
 		expect(run(buildCreateEntryCommand(`${remote}/it's new.txt`, "file")).status).toBe(0);
 		expect(readFileSync(join(dir, "it's new.txt"), "utf8")).toBe("");
@@ -436,7 +436,7 @@ describe("文件树操作（在真实 shell 上执行）", () => {
 	});
 
 	it("递归列举跳过点开头的条目与忽略目录，且不会因为起点是 . 而把整棵树剪掉", () => {
-		const dir = mkdtempSync(join(home, "tengen-walk-"));
+		const dir = mkdtempSync(join(home, "pi-square-walk-"));
 		for (const sub of ["src/deep", "node_modules/pkg", ".git"]) mkdirSync(join(dir, sub), { recursive: true });
 		writeFileSync(join(dir, "README.md"), "");
 		writeFileSync(join(dir, "src/deep/a b.ts"), "");
@@ -452,7 +452,7 @@ describe("文件树操作（在真实 shell 上执行）", () => {
 	});
 
 	it("递归列举到达上限就停", () => {
-		const dir = mkdtempSync(join(home, "tengen-walk-"));
+		const dir = mkdtempSync(join(home, "pi-square-walk-"));
 		for (let index = 0; index < 5; index++) writeFileSync(join(dir, `f${index}.txt`), "");
 		const command = buildListFilesRecursiveCommand(toLoopbackRemotePath(dir), {
 			ignoredDirectoryNames: [],
@@ -462,7 +462,7 @@ describe("文件树操作（在真实 shell 上执行）", () => {
 	});
 
 	it("按文件名筛选时上限只算命中项，忽略目录里的同名文件不会混进来", () => {
-		const dir = mkdtempSync(join(home, "tengen-walk-"));
+		const dir = mkdtempSync(join(home, "pi-square-walk-"));
 		for (const sub of ["a/src", "b", "node_modules/x"]) mkdirSync(join(dir, sub), { recursive: true });
 		for (let index = 0; index < 5; index++) writeFileSync(join(dir, `a/src/f${index}.ts`), "");
 		writeFileSync(join(dir, "a/package.json"), "");
@@ -478,7 +478,7 @@ describe("文件树操作（在真实 shell 上执行）", () => {
 	});
 
 	it("要求目录时分开列出目录和文件，忽略目录和点文件仍然不出现", () => {
-		const dir = mkdtempSync(join(home, "tengen-walk-"));
+		const dir = mkdtempSync(join(home, "pi-square-walk-"));
 		for (const sub of ["src/deep", "empty", "node_modules/pkg", ".git"])
 			mkdirSync(join(dir, sub), { recursive: true });
 		writeFileSync(join(dir, "README.md"), "");

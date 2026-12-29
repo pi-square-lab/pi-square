@@ -1,8 +1,8 @@
 import { ModelSettingsButton } from "./ModelSettingsButton";
 import { useShortcutBinding } from "@shared/hooks/useShortcutBinding";
 import { shortcutParts } from "@shared/lib/platform";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { ModelSelectorView } from "@tengen-agent/theme-ui/chat/ModelSelectorView";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { ModelSelectorView } from "@pi-square-lab/theme-ui/chat/ModelSelectorView";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { OPEN_MODEL_SELECTOR_EVENT } from "@/shared/shortcuts";

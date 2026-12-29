@@ -7,26 +7,26 @@
 	"tray": {
 		"showWindow": "显示窗口",
 		"hideWindow": "隐藏窗口",
-		"quitTengen": "退出 Tengen",
+		"quitPiSquare": "退出 pi-square",
 		"quit": "退出",
 		"hideToTray": "隐藏到托盘"
 	},
 	"quitConfirmation": {
-		"title": "退出 Tengen？",
+		"title": "退出 pi-square？",
 		"detail": "已保存的对话会保留，正在运行的任务将停止。",
 		"quit": "退出",
 		"cancel": "取消"
 	},
 	"menu": {
 		"app": {
-			"title": "Tengen",
-			"about": "关于 Tengen",
+			"title": "pi-square",
+			"about": "关于 pi-square",
 			"checkUpdates": "检查更新…",
 			"services": "服务",
-			"hide": "隐藏 Tengen",
+			"hide": "隐藏 pi-square",
 			"hideOthers": "隐藏其他",
 			"unhide": "全部显示",
-			"quit": "退出 Tengen"
+			"quit": "退出 pi-square"
 		},
 		"edit": {
 			"title": "编辑",
@@ -67,9 +67,9 @@
 		"remotePairingRequestTitle": "有手机请求配对",
 		"remotePairingRequest": "{{device}} 想连接这台电脑，验证码 {{code}}。点击核对并放行。",
 		"remoteScreenPermissionTitle": "手机想看这台电脑的屏幕",
-		"remoteScreenPermissionScreen": "{{device}} 打开了远程桌面，但 Tengen 还没有「屏幕录制」权限，手机上看不到画面。点击前往授权，授权后重启 Tengen。",
-		"remoteScreenPermissionInput": "{{device}} 能看到画面，但 Tengen 还没有「辅助功能」权限，手机上的点按和键盘不会生效。点击前往授权。",
-		"remoteScreenPermissionBoth": "{{device}} 打开了远程桌面，但 Tengen 还没有「屏幕录制」和「辅助功能」权限。点击前往授权，授权后重启 Tengen。"
+		"remoteScreenPermissionScreen": "{{device}} 打开了远程桌面，但 pi-square 还没有「屏幕录制」权限，手机上看不到画面。点击前往授权，授权后重启 pi-square。",
+		"remoteScreenPermissionInput": "{{device}} 能看到画面，但 pi-square 还没有「辅助功能」权限，手机上的点按和键盘不会生效。点击前往授权。",
+		"remoteScreenPermissionBoth": "{{device}} 打开了远程桌面，但 pi-square 还没有「屏幕录制」和「辅助功能」权限。点击前往授权，授权后重启 pi-square。"
 	},
 	"remote": {
 		"conversationProject": "对话",
@@ -83,9 +83,9 @@
 		"openDevTools": "打开桌宠开发者工具"
 	},
 	"pluginPackage": {
-		"confirmTitle": "安装 Tengen 插件",
+		"confirmTitle": "安装 pi-square 插件",
 		"confirmMessage": "安装并启用 {{name}} {{version}}？",
-		"confirmDetail": "文件：{{file}}\n插件 ID：{{id}}\n版本：{{version}}\n\n将授予的权限：\n{{permissions}}\n\n将启用的命令：\n{{commands}}\n\n插件代码会在 Tengen 中运行，请只安装你信任的文件。",
+		"confirmDetail": "文件：{{file}}\n插件 ID：{{id}}\n版本：{{version}}\n\n将授予的权限：\n{{permissions}}\n\n将启用的命令：\n{{commands}}\n\n插件代码会在 pi-square 中运行，请只安装你信任的文件。",
 		"none": "无",
 		"install": "安装并启用",
 		"cancel": "取消",
@@ -93,13 +93,13 @@
 		"installedTitle": "插件安装完成",
 		"installedMessage": "{{name}} {{version}} 已安装并启用。",
 		"failedTitle": "无法安装插件",
-		"failedMessage": "{{file}} 不是有效的 Tengen 插件包，或与当前版本不兼容。"
+		"failedMessage": "{{file}} 不是有效的 pi-square 插件包，或与当前版本不兼容。"
 	},
 	"mcpOAuth": {
 		"authorizationSuccessful": "授权成功",
 		"authorizationFailed": "授权失败",
-		"returnToTengen": "你可以关闭此窗口并返回 Tengen。",
-		"closeAndRetry": "你可以关闭此窗口并返回 Tengen 重试。",
+		"returnToPiSquare": "你可以关闭此窗口并返回 pi-square。",
+		"closeAndRetry": "你可以关闭此窗口并返回 pi-square 重试。",
 		"missingAuthorizationCode": "缺少授权码",
 		"callbackAlreadySettled": "OAuth 回调已经结束",
 		"callbackTimedOut": "等待浏览器 OAuth 授权超时",
@@ -109,7 +109,7 @@
 		"enterDeviceCode": "请在 GitHub 页面输入此代码，然后点击授权。",
 		"copyCode": "复制代码",
 		"openGitHub": "打开 GitHub 进行授权",
-		"closeAfterAuthorization": "在 Tengen 中完成授权后即可关闭此窗口。",
+		"closeAfterAuthorization": "在 pi-square 中完成授权后即可关闭此窗口。",
 		"deviceFlowDisabled": "设备码请求失败（422）。请在 OAuth 或 GitHub App 设置中启用 Device Flow：{{details}}"
 	},
 	"updater": {
@@ -141,7 +141,7 @@
 		"unsupported": "当前仅支持导出普通项目和批量项目。",
 		"saveTitle": "导出项目",
 		"openTitle": "导入项目",
-		"format": "Tengen 项目压缩包",
+		"format": "pi-square 项目压缩包",
 		"extractFailed": "解压失败：{{message}}",
 		"exportUnavailable": "项目包含受管会话或无法核实的会话数据，不能导出为普通项目 ZIP。原项目已保留。",
 		"importUnavailable": "此 ZIP 包含受管会话或无法核实的会话数据，不能作为普通项目导入。请在原项目中继续使用。"
@@ -153,9 +153,14 @@
 		"incomplete": "部分会话受保护或未能删除。请刷新列表查看保留的会话。"
 	},
 	"runtime": {
-		"selectManagedProject": "选择已添加到 tengen2 的本机项目",
+		"selectManagedProject": "选择已添加到 pi-square 的本机项目",
 		"confirmManagedProject": "本次启动为这个项目使用受管文本会话？",
-		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本机项目可在沙盒内选择编程或工作模式；单独预选的本机 MCP 工具和自动化等专项仍用工作模式。模式不授予工具权限。普通本机项目的粘贴图片保存在本机，模型只收到文件名，不能看到图片内容。发送消息时，模型会收到对应模式指令、会话文本和历史，可能产生费用。所选或默认推理档位可能影响费用，工具轮的推理记录只回传给原模型。默认不开启文件工具、插件或后台任务。原有 JSONL 会话仍使用原运行时。",
+		"managedProjectScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本机项目可在沙盒内选择编程或工作模式；单独预选的本机 MCP 工具和自动化等专项仍用工作模式。模式不授予工具权限。普通本机项目的粘贴图片保存在本机，模型只收到文件名，不能看到图片内容。发送消息时，模型会收到对应模式指令、会话文本和历史，可能产生费用。所选或默认推理档位可能影响费用，工具轮的推理记录只回传给原模型。默认不开启文件工具、插件或后台任务。不读取旧产品的会话。",
+		"teamTextChoice": "同时启用团队文本会话",
+		"teamTextConfirm": "允许团队成员使用这个项目和模型？",
+		"teamTextScope": "项目：{{cwd}}\n模型：{{model}}\n服务：{{endpoint}}\n\n本次启动期间，团队成员可将角色、任务和共享记录发送到该模型，可能产生多次请求和费用。成员不能调用工具、读取项目文件或使用其他模型。",
+		"teamTextAllow": "允许团队文本会话",
+		"teamTextDecline": "只用普通会话",
 		"projectContextConfirm": "为这个项目启用产品上下文和目标模式？",
 		"projectDesignHistory": "允许内置设计插件为本轮保存版本？\n项目：{{cwd}}\n标题：{{title}}\n\n插件会收到上面的提问首行片段，先保存项目中现有的设计改动，并在本轮正常结束时保存新改动。拒绝不影响对话。",
 		"projectEffectsConfirm": "允许插件调整本轮指令和工具？",
@@ -186,7 +191,7 @@
 		"projectDefaultOnly": "仅默认模型",
 		"useManagedProject": "启用受管会话",
 		"cancelManagedProject": "退出测试版",
-		"managedProjectUnavailable": "未启用受管项目。请先正常启动 tengen2，添加本机项目，选择使用本地保存密钥的 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持非推理 Responses），再退出并重试。",
+		"managedProjectUnavailable": "未启用受管项目。请先正常启动 pi-square，添加本机项目，选择使用本地保存密钥的 Responses、OpenAI Completions 或 DeepSeek 默认模型（专项仅支持非推理 Responses），再退出并重试。",
 		"pauseCreationConfirm": "暂停为这个项目新建受管会话？",
 		"pauseCreationDetail": "项目：{{cwd}}\n\n暂停后，不能新建受管会话、分叉或从旧会话创建续接草稿。已有会话可以继续，已发出的创建请求、当前任务和审批不受影响。要重新开放，请退出并按正常方式重启测试版。",
 		"pauseCreation": "暂停新建",
@@ -285,6 +290,6 @@
 		"managedSkillAllow": "仅本轮发送",
 		"managedSkillRejected": "仅本机普通受管项目支持从输入框选择一项静态 Skill。请在空闲时发送，不要附加其他材料。",
 		"managedModelRejected": "请使用启动时确认的模型和该模型支持的推理档位。若已修改配置，请重启测试版。",
-		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 Tengen 后再试。"
+		"noAvailableModel": "当前没有可用模型，这个对话暂时无法继续。请在设置里添加模型服务商，或在 Magpie 里接入 pi-square 后再试。"
 	}
 }

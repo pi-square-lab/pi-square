@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { useState } from "react";
 import { GitIcon } from "./icons";
 

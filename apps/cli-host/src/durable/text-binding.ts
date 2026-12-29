@@ -2,20 +2,19 @@ import { createHash } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { type Api, type Context, getModelReasoningPreset, type Model, type ProxyConfig, Type } from "@tengen/ai";
+import { type Api, type Context, getModelReasoningPreset, type Model, type ProxyConfig, Type } from "@pi-square/ai";
 import {
 	buildSystemPromptDraft,
 	compileSystemPromptDraft,
 	createTurnToolDisclosure,
-} from "@tengen/coding-agent/model-context";
-import { isGoalInstruction, renderPlanModeInstructions } from "@tengen/coding-agent/session-extensions";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { DurableProcessScope, DurableReply } from "@tengen/runtime-node/durable";
+} from "@pi-square/coding-agent/model-context";
+import { isGoalInstruction, renderPlanModeInstructions } from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { DurableProcessScope, DurableReply } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
+import { assertCliStorageRoot } from "../storage-root.js";
 import { type KnowledgePlan, knowledgeNames, knowledgePlan, knowledgeVersion } from "./knowledge-plan.js";
-
 import { declareMcp, type McpGrant, mcpDeclaration, mcpGrant, mcpName } from "./mcp-binding.js";
-
 import { issueProjectFamily, projectBranch, projectFamily } from "./project-family.js";
 import { projectReasoning, reasoningPolicy, replayableThought, replayableToolSignature } from "./project-reasoning.js";
 import type { ProjectToolSurface } from "./project-tool-surface.js";
@@ -292,6 +291,7 @@ const descriptor = z
 		agentId: id,
 		revision: id,
 		families: z.array(id).min(1).max(32),
+		cliText: z.literal(true).optional(),
 		desktopText: z.literal(true).optional(),
 		projectFamilies: z.literal(true).optional(),
 		productForks: z.literal(true).optional(),
@@ -371,8 +371,18 @@ const descriptor = z
 					!d.additionalModels?.some((m) => m.reasoning) &&
 					!d.service.model.reasoning &&
 					(!!d.completionApi || !d.service.model.compat))) &&
-			(!d.completionApi || !!d.projectFamilies) &&
-			((!d.reasoning && !d.additionalModels?.some((m) => m.reasoning)) || !!d.projectFamilies) &&
+			(!d.cliText ||
+				(d.families.length === 1 &&
+					!d.desktopText &&
+					!d.instructionDigest &&
+					!d.knowledgeDigest &&
+					!d.additionalModels &&
+					!d.imTarget &&
+					!d.dynamic &&
+					!d.createTargets.length &&
+					!d.readTargets.length)) &&
+			(!d.completionApi || !!d.projectFamilies || !!d.cliText) &&
+			((!d.reasoning && !d.additionalModels?.some((m) => m.reasoning)) || !!d.projectFamilies || !!d.cliText) &&
 			(!!d.completionApi || (!d.compat && !d.additionalModels?.some((m) => m.compat))) &&
 			(!d.additionalModels ||
 				((d.projectFamilies || d.workspaceDigest) &&
@@ -456,6 +466,7 @@ export function knowledgeHistoryRevision(subject: string, roundId: string, model
 
 export function textBinding(
 	options: CliTextOptions & {
+		readonly cliText?: true;
 		readonly toolHooks?: FileHookGrant;
 		readonly desktopInstructions?: string;
 		readonly codingInstructions?: string;
@@ -483,6 +494,7 @@ export function textBinding(
 	submit?: z.infer<typeof submitGrant>,
 	knowledge?: { plan: KnowledgePlan; guide: string },
 ) {
+	assertCliStorageRoot(options.directory);
 	const { scope, model, resolveCredential, useProxy, desktopInstructions } = options;
 	if (
 		desktopInstructions !== undefined &&
@@ -577,10 +589,11 @@ export function textBinding(
 		!scope.subject.trim() ||
 		!scope.revision.trim() ||
 		!isAbsolute(options.entries) ||
-		!isTextModel(model, !!options.projectFamilies) ||
+		!isTextModel(model, !!options.projectFamilies || !!options.cliText) ||
 		((reasoning || additionalModels?.some((m) => m.reasoning)) &&
 			(options.verificationHeaders || options.productContext?.manualChildren)) ||
-		(model.api !== "openai-responses" && (!options.projectFamilies || options.verificationHeaders))
+		(model.api !== "openai-responses" &&
+			((!options.projectFamilies && !options.cliText) || options.verificationHeaders))
 	)
 		throw new Error("Invalid text session binding");
 	const parsed = knowledge && knowledgePlan.safeParse(knowledge.plan);
@@ -728,6 +741,7 @@ export function textBinding(
 		agentId: scope.agentId,
 		revision,
 		families: [scope.family, ...[...leases.keys()].filter((id) => id !== scope.family)],
+		cliText: options.cliText,
 		desktopText: desktopInstructions ? true : undefined,
 		projectFamilies: options.projectFamilies,
 		autoCompaction: options.autoCompaction,
@@ -996,10 +1010,11 @@ function project(d: z.infer<typeof descriptor>) {
 }
 
 export function textScope(role: "host" | "worker") {
-	if (!process.send || !process.connected || process.env.TENGEN_DURABLE_ROLE !== role || process.argv.length !== 3)
+	if (!process.send || !process.connected || process.env.PI_SQUARE_DURABLE_ROLE !== role || process.argv.length !== 3)
 		throw new Error("Expected private text IPC");
 	try {
 		const d = descriptor.parse(JSON.parse(process.argv[2]));
+		assertCliStorageRoot(d.directory);
 		if (!d.remoteTarget) assertDirectory(d.cwd);
 		assertDirectory(d.directory);
 		if (d.batchDigest && !d.instructionDigest) throw new Error("Missing batch instructions");

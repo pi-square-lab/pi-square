@@ -1,4 +1,4 @@
-import { defineSessionExtensionEndpoint } from "@tengen/runtime-core/session-extensions";
+import { defineSessionExtensionEndpoint } from "@pi-square/runtime-core/session-extensions";
 import type { ConversationScenario } from "../../profiles/index.js";
 
 export const CODING_AGENT_SESSION_PROFILE_STATE_EXTENSION_ID = "coding-agent.session-profile-state";

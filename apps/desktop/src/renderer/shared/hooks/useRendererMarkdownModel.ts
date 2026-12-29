@@ -2,6 +2,8 @@ import { activeSessionCwdAtom, useOpenFilePreview } from "./useOpenFilePreview";
 
 export { isImageFileName } from "./useOpenFilePreview";
 
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import { getFileIcon } from "@pi-square-lab/theme-ui/shared/fileIcons";
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import type { RendererMarkdownModel } from "@shared/models/renderer-markdown-model";
 import {
@@ -11,8 +13,6 @@ import {
 	resolveLinkOpenTarget,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import { getFileIcon } from "@tengen-agent/theme-ui/shared/fileIcons";
 import { atom, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -42,12 +42,12 @@ export function useRendererMarkdownModel(
 		(path: string) => {
 			const resolved = resolveLocalFilePath(path, cwd);
 			// showItemInFolder 遇到不存在的路径会静默无反应，先确认文件还在。
-			void window.tengen.fs
+			void window.piSquare.fs
 				.stat(resolved)
 				.catch(() => null)
 				.then((stat) => {
 					if (stat) {
-						void window.tengen.shell.showItemInFolder(resolved);
+						void window.piSquare.shell.showItemInFolder(resolved);
 						return;
 					}
 					showToast({ variant: "warning", message: t("markdown.fileMissing", { path: resolved }) });
@@ -65,7 +65,7 @@ export function useRendererMarkdownModel(
 				openUrlInWorkspace({ workspaceId, url });
 				return;
 			}
-			void window.tengen.shell.openExternal(url).catch((error: unknown) => {
+			void window.piSquare.shell.openExternal(url).catch((error: unknown) => {
 				console.warn("[markdown] open external link failed", error);
 			});
 		},

@@ -1,3 +1,9 @@
+import type {
+	FileExplorerCreatingEntry,
+	FileExplorerDragEntry,
+	FileExplorerSelectOptions,
+	FileTreeViewProps,
+} from "@pi-square-lab/theme-ui/file-explorer";
 import {
 	type FsEntry,
 	fileExplorerPreferencesAtom,
@@ -6,12 +12,6 @@ import {
 	renamingPathAtom,
 	resolvedThemeAtom,
 } from "@shared/store/atoms";
-import type {
-	FileExplorerCreatingEntry,
-	FileExplorerDragEntry,
-	FileExplorerSelectOptions,
-	FileTreeViewProps,
-} from "@tengen-agent/theme-ui/file-explorer";
 import { useAtom, useAtomValue } from "jotai";
 import { createElement, type KeyboardEvent, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";

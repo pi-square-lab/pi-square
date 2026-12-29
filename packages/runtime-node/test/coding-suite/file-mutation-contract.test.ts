@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CodingToolFileMutation } from "@tengen/runtime-tools";
+import type { CodingToolFileMutation } from "@pi-square/runtime-tools";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createEditTool, createWriteTool } from "../../src/coding/index.js";
 
@@ -22,8 +22,8 @@ describe("edit and write file-mutation observer contract", () => {
 	let outside: string;
 
 	beforeEach(() => {
-		workspace = mkdtempSync(join(tmpdir(), "tengen-mut-ws-"));
-		outside = mkdtempSync(join(tmpdir(), "tengen-mut-out-"));
+		workspace = mkdtempSync(join(tmpdir(), "pi-square-mut-ws-"));
+		outside = mkdtempSync(join(tmpdir(), "pi-square-mut-out-"));
 	});
 
 	afterEach(() => {

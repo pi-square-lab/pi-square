@@ -4,7 +4,7 @@ import {
 	type RuntimeAgentDefinition,
 	type RuntimeAgentSessionDefinition,
 	type RuntimeAgentSessionPreparationContext,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { DEFAULT_CODING_AGENT_RUNTIME_ID } from "../runtime-agent-definition.js";
 import {
 	requireCodingAgentExecutionRuntimeInstanceConfiguration,

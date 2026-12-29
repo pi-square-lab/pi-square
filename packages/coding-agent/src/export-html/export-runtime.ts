@@ -1,4 +1,4 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 import { APP_NAME } from "../identity.js";
 import type {
 	CodingAgentHtmlExportRuntime,

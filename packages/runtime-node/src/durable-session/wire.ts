@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import type {
 	ConversationDocument,
 	RuntimeContextCompactionState,
@@ -7,7 +7,7 @@ import type {
 	RuntimeSessionQueueStateView,
 	RuntimeSessionState,
 	RuntimeTurnPrompt,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { DurableCatalogRow } from "../durable-catalog/index.js";
 import type { createDurablePeer, DurableJson, DurableParams, DurableReply } from "../durable-protocol/index.js";
 

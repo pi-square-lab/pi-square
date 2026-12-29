@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui";
 import type { ReactNode } from "react";
 import { useCallback, useRef, useState } from "react";
 import { resolveSupportedModelOption } from "../generation/model-options";
@@ -76,7 +76,7 @@ export function ContentVideoGenerationSettings({
 			{open ? (
 				<PopoverContent
 					ref={contentRef}
-					data-tengen-plugin-root="content-creation"
+					data-pi-square-plugin-root="content-creation"
 					align="start"
 					side="top"
 					sideOffset={10}

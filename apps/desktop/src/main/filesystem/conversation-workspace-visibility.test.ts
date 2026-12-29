@@ -4,20 +4,20 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * DEFAULT_CONVERSATION_CWD 在模块加载时由 TENGEN_HOME 派生，因此本文件不做静态导入：
- * 先把 TENGEN_HOME 指到临时目录，再动态加载被测模块，让「对话」根落在可控位置。
+ * DEFAULT_CONVERSATION_CWD 在模块加载时由 PI_SQUARE_HOME 派生，因此本文件不做静态导入：
+ * 先把 PI_SQUARE_HOME 指到临时目录，再动态加载被测模块，让「对话」根落在可控位置。
  */
 describe("「对话」根目录下会话工作区的列举可见性", () => {
 	const uuidDirName = "0c558d85-6603-4e52-81a4-ba686d57a3e4";
-	let tengenHome = "";
+	let piSquareHome = "";
 	let conversationRoot = "";
 	let service: typeof import("./filesystem-service.js");
-	let previousTengenHome: string | undefined;
+	let previousPiSquareHome: string | undefined;
 
 	beforeAll(async () => {
-		tengenHome = await mkdtemp(join(tmpdir(), "tengen-conv-visibility-"));
-		previousTengenHome = process.env.TENGEN_HOME;
-		process.env.TENGEN_HOME = tengenHome;
+		piSquareHome = await mkdtemp(join(tmpdir(), "pi-square-conv-visibility-"));
+		previousPiSquareHome = process.env.PI_SQUARE_HOME;
+		process.env.PI_SQUARE_HOME = piSquareHome;
 		vi.resetModules();
 		service = await import("./filesystem-service.js");
 		const config = await import("../config/desktop-config-store.js");
@@ -32,13 +32,13 @@ describe("「对话」根目录下会话工作区的列举可见性", () => {
 	});
 
 	afterAll(async () => {
-		if (previousTengenHome === undefined) {
-			delete process.env.TENGEN_HOME;
+		if (previousPiSquareHome === undefined) {
+			delete process.env.PI_SQUARE_HOME;
 		} else {
-			process.env.TENGEN_HOME = previousTengenHome;
+			process.env.PI_SQUARE_HOME = previousPiSquareHome;
 		}
 		vi.resetModules();
-		if (tengenHome) await rm(tengenHome, { recursive: true, force: true });
+		if (piSquareHome) await rm(piSquareHome, { recursive: true, force: true });
 	});
 
 	it("列举「对话」根时隐藏 uuid 工作区目录，老产物保持可见", async () => {

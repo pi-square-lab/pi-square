@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@tengen/coding-agent/function-extensions";
+import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@pi-square/coding-agent/function-extensions";
 import type {
 	DurableApproval,
 	DurableContext,
 	DurableHandlers,
 	DurableProcessScope,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 
 export type MobileApprovalOffer = (

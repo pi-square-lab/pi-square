@@ -9,7 +9,8 @@ const PACKAGE_ROOT = "packages/coding-agent";
 const ROOT_ENTRY = `${SOURCE_ROOT}/index.ts`;
 const COMPOSITION_ENTRY = `${SOURCE_ROOT}/composition/index.ts`;
 const HISTORICAL_ROOT = `${SOURCE_ROOT}/sessions/legacy`;
-const PACKAGE_SPECIFIER = "@tengen/coding-agent";
+const PACKAGE_SPECIFIER = "@pi-square/coding-agent";
+const COMPARISON_FIXTURE = "#test/coding-agent-comparison";
 
 const DOMAIN_ROOTS = Object.freeze([
 	`${SOURCE_ROOT}/execution/`,
@@ -32,7 +33,7 @@ const COMPOSITION_PUBLIC_SOURCE_ROOTS = Object.freeze([
 	`${SOURCE_ROOT}/sessions/setup/`,
 	`${SOURCE_ROOT}/tool-results/`,
 ]);
-const COMPOSITION_PUBLIC_EXTERNAL_SOURCES = new Set(["@tengen/runtime-storage/conversation"]);
+const COMPOSITION_PUBLIC_EXTERNAL_SOURCES = new Set(["@pi-square/runtime-storage/conversation"]);
 
 export function collectCodingAgentArchitectureState({ files, packageJson }) {
 	const normalizedFiles = files.map((file) => ({ ...file, path: normalizePath(file.path) }));
@@ -53,8 +54,15 @@ export function findCodingAgentArchitectureViolations(state) {
 	for (const edge of state.edges) {
 		const target = resolveSourceTarget(edge.path, edge.specifier);
 		if (
+			edge.specifier === COMPARISON_FIXTURE &&
+			edge.path.split("/")[2] !== "test" &&
+			!/\.test\.[cm]?[jt]sx?$/u.test(edge.path)
+		) {
+			violations.push(`${edge.path}:${edge.line}: test-only comparison fixture cannot enter production`);
+		}
+		if (
 			isAdapterPath(edge.path) &&
-			(edge.specifier.startsWith("node:") || edge.specifier.startsWith("@tengen/runtime-node"))
+			(edge.specifier.startsWith("node:") || edge.specifier.startsWith("@pi-square/runtime-node"))
 		) {
 			violations.push(
 				`${edge.path}:${edge.line}: Adapter must consume platform-neutral facts, not a Node implementation`,
@@ -81,7 +89,7 @@ export function findCodingAgentArchitectureViolations(state) {
 		}
 		if (
 			edge.path.startsWith(`${HISTORICAL_ROOT}/`) &&
-			(edge.specifier.startsWith("node:") || edge.specifier.startsWith("@tengen/runtime-node"))
+			(edge.specifier.startsWith("node:") || edge.specifier.startsWith("@pi-square/runtime-node"))
 		) {
 			violations.push(
 				`${edge.path}:${edge.line}: historical format policy must consume host-provided file operations`,
@@ -266,7 +274,11 @@ function readCurrentInput() {
 		)
 		.filter((path) => !normalizePath(path).includes("/node_modules/") && !normalizePath(path).includes("/dist/"))
 		.map((path) => ({ path: rel(path), text: readText(path) }))
-		.filter((file) => !file.path.startsWith(`${PACKAGE_ROOT}/`) && file.text.includes("@tengen/coding-agent"));
+		.filter(
+			(file) =>
+				!file.path.startsWith(`${PACKAGE_ROOT}/`) &&
+				(file.text.includes(PACKAGE_SPECIFIER) || file.text.includes(COMPARISON_FIXTURE)),
+		);
 	return { files: [...codingAgentFiles, ...consumerFiles], packageJson: JSON.parse(readText(packagePath)) };
 }
 

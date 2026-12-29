@@ -22,8 +22,8 @@ interface TaskStatus {
 // apps/ssh-helper 仅面向 POSIX 远端（使用 syscall.SysProcAttr.Setsid / syscall.Kill），Windows 上无法编成本机回环二进制。
 describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实二进制，经回环 SSH）", () => {
 	beforeAll(() => {
-		helperBinary = join(mkdtempSync(join(tmpdir(), "tengen-helper-build-")), "tengen-ssh-helper");
-		execFileSync("go", ["build", "-o", helperBinary, "./cmd/tengen-ssh-helper"], {
+		helperBinary = join(realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-build-"))), "pi-square-ssh-helper");
+		execFileSync("go", ["build", "-o", helperBinary, "./cmd/pi-square-ssh-helper"], {
 			cwd: helperSource,
 			env: { ...process.env, CGO_ENABLED: "0" },
 		});
@@ -47,6 +47,7 @@ describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实�
 
 		// 断言常量而不是字面量：协议版本每次升级都改一遍测试，只会让人顺手改掉不看。
 		await expect(helper.call("hello")).resolves.toMatchObject({
+			product: "pi-square",
 			protocolVersion: HELPER_PROTOCOL_VERSION,
 		});
 		expect(diagnostics.filter((line) => line.includes("installed helper"))).toHaveLength(1);
@@ -59,7 +60,7 @@ describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实�
 	});
 
 	it("带修订号的写入一次往返完成编辑，且不覆盖别人刚做的修改", async () => {
-		const dir = realpathSync(mkdtempSync(join(tmpdir(), "tengen-helper-fs-")));
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-fs-")));
 		const file = join(dir, "run.sh");
 		writeFileSync(file, "echo old\n", { mode: 0o755 });
 		const helper = await requireHelper(connect());
@@ -87,7 +88,7 @@ describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实�
 	});
 
 	it("订阅的目录有变化时推送通知", async () => {
-		const dir = realpathSync(mkdtempSync(join(tmpdir(), "tengen-helper-watch-")));
+		const dir = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-watch-")));
 		const helper = await requireHelper(connect());
 		const changed = vi.fn();
 		helper.on("watch.changed", changed);
@@ -99,7 +100,7 @@ describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实�
 	});
 
 	it("后台任务在连接断开后继续跑，重连后能接管并读回完整输出", async () => {
-		const cwd = realpathSync(mkdtempSync(join(tmpdir(), "tengen-helper-task-")));
+		const cwd = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-task-")));
 		const connection = connect();
 		const first = await requireHelper(connection);
 		const started = await first.call<TaskStatus>("proc.spawn", {
@@ -139,7 +140,7 @@ describe.skipIf(!hasGo || process.platform === "win32")("远端 helper（真实�
 		await expect(withoutBuild.helper()).resolves.toBeUndefined();
 		expect(noBuild.join("\n")).toContain("using ssh exec");
 
-		const garbage = join(mkdtempSync(join(tmpdir(), "tengen-helper-bad-")), "tengen-ssh-helper");
+		const garbage = join(realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-bad-"))), "pi-square-ssh-helper");
 		writeFileSync(garbage, "#!/bin/sh\necho not json\n");
 		const broken = createLoopbackSshConnection("loopback", {
 			helper: { resolveBinary: () => garbage, handshakeTimeoutMs: 1500 },

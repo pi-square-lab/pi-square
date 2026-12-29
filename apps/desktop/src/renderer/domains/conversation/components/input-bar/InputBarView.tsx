@@ -1,11 +1,11 @@
 import { PerfSendProfiler } from "@shared/lib/perf-send";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { MessageInput } from "@tengen-agent/theme-ui/chat/MessageInputView";
-import { InputBarContextMenuView } from "@tengen-agent/theme-ui/chat/InputBarContextMenuView";
-import { InputBarPlaceholder } from "@tengen-agent/theme-ui/chat/InputBarPlaceholder";
-import { BottomPanelPillsView } from "@tengen-agent/theme-ui/bottom-panel/BottomPanelView";
-import { useDelayedUnmount } from "@tengen-agent/theme-ui/shared/useDelayedUnmount";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { MessageInput } from "@pi-square-lab/theme-ui/chat/MessageInputView";
+import { InputBarContextMenuView } from "@pi-square-lab/theme-ui/chat/InputBarContextMenuView";
+import { InputBarPlaceholder } from "@pi-square-lab/theme-ui/chat/InputBarPlaceholder";
+import { BottomPanelPillsView } from "@pi-square-lab/theme-ui/bottom-panel/BottomPanelView";
+import { useDelayedUnmount } from "@pi-square-lab/theme-ui/shared/useDelayedUnmount";
 import { AnimatePresence, motion } from "motion/react";
 import { createPortal } from "react-dom";
 import { ActionButtonBar } from "../ActionButtonBar";

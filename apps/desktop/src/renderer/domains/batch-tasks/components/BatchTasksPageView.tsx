@@ -1,6 +1,6 @@
 import type { BatchProject } from "@shared/store/batch-tasks-atoms";
-import type { BatchTasksPageLabels, BatchTasksPageStatsView } from "@tengen-agent/theme-ui/batch-tasks";
-import { BatchTasksPageView as ThemeBatchTasksPageView } from "@tengen-agent/theme-ui/batch-tasks";
+import type { BatchTasksPageLabels, BatchTasksPageStatsView } from "@pi-square-lab/theme-ui/batch-tasks";
+import { BatchTasksPageView as ThemeBatchTasksPageView } from "@pi-square-lab/theme-ui/batch-tasks";
 import { SettingsAiAssist } from "../../settings/ai-assist";
 import { BatchProjectDialog } from "./BatchProjectDialog";
 import { BatchTaskList } from "./BatchTaskList";

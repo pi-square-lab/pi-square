@@ -5,14 +5,14 @@ import {
 	type MediaArtifact,
 	type MediaInput,
 	type MediaProviderJob,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type {
 	PluginMediaInputUploadRequest,
 	PluginMediaProviderJob,
 	PluginMediaProviderSubmitRequest,
 	PluginMediaTransferResponse,
 	PluginPermission,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import type { WebContents } from "electron";
 import type {
 	InstalledPlugin,

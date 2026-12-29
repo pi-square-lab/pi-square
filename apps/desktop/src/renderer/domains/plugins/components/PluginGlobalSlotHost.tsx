@@ -36,7 +36,7 @@ import {
 import type { PluginsChangedEvent } from "@preload/api";
 import { getDefaultStore, useSetAtom } from "jotai";
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
-import type { PluginGlobalSlotContribution } from "@tengen-agent/plugin-sdk";
+import type { PluginGlobalSlotContribution } from "@pi-square-lab/plugin-sdk";
 import { markPluginHostLoading, markPluginHostReady } from "../runtime/plugin-events";
 import { disposePlugins } from "../runtime/plugin-disposal";
 import { installPluginHostBridge } from "../runtime/plugin-host-bridge";
@@ -101,7 +101,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			reloadPlugins();
 		};
 		// Main process install/enable/reload (Action / CLI) → re-load remotes.
-		const unsubMain = window.tengen.plugins.onPluginsChanged(requestMainReload);
+		const unsubMain = window.piSquare.plugins.onPluginsChanged(requestMainReload);
 		return unsubMain;
 	}, [reloadPlugins]);
 
@@ -121,7 +121,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			markPluginHostLoading();
 
 			const previousPlugins = loadedPluginsRef.current;
-			const loadedPlugins = await window.tengen.plugins
+			const loadedPlugins = await window.piSquare.plugins
 				.list()
 				.then((installedPlugins) =>
 					loadPluginSnapshot(
@@ -160,7 +160,7 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 			loadedPluginsRef.current = loadedPlugins;
 			setPlugins(loadedPlugins);
 			try {
-				await window.tengen.plugins.reportAgentContributionHostReady();
+				await window.piSquare.plugins.reportAgentContributionHostReady();
 			} catch (error) {
 				logPluginRuntimeError("host readiness report failed", { stage: "report-ready" }, error);
 			} finally {
@@ -481,13 +481,13 @@ export function PluginGlobalSlotHost(): JSX.Element | null {
 	if (slots.length === 0) return null;
 
 	return (
-		<div className="contents tengen-plugin-host">
+		<div className="contents pi-square-plugin-host">
 			{slots.map((slot) => {
 				const SlotComponent = slot.component;
 				const pluginId = slot.id.slice(0, slot.id.indexOf(":"));
 				return (
 					<PluginSlotErrorBoundary key={slot.id} pluginSlotId={slot.id}>
-						<div className="contents tengen-plugin" data-tengen-plugin-slot={slot.id}>
+						<div className="contents pi-square-plugin" data-pi-square-plugin-slot={slot.id}>
 							<PluginI18nBoundary pluginId={pluginId}>
 								<SlotComponent />
 							</PluginI18nBoundary>

@@ -1,7 +1,7 @@
+import { isConversationMessageRecord } from "@pi-square/runtime-core/conversation";
+import { ConversationDocumentCommandSchema } from "@pi-square/runtime-storage/conversation";
 import { type Static, type TProperties, type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import { isConversationMessageRecord } from "@tengen/runtime-core/conversation";
-import { ConversationDocumentCommandSchema } from "@tengen/runtime-storage/conversation";
 
 export type DurableJson = null | boolean | string | number | DurableJson[] | { [key: string]: DurableJson };
 export type DurableRole = "control" | "worker" | "host";

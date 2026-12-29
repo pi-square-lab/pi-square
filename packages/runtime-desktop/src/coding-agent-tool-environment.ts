@@ -7,16 +7,16 @@ import {
 	createCodingAgentEditPathPolicy,
 	createCodingAgentSessionCommandEnvironment,
 	createCodingAgentWritePathPolicy,
-} from "@tengen/coding-agent/composition";
+} from "@pi-square/coding-agent/composition";
 import {
 	CONFIG_DIR_NAME,
 	getAgentDir,
 	getKnowledgeDir,
-	getTengenHomePath,
+	getPiSquareHomePath,
 	getUserSkillsDir,
-} from "@tengen/coding-agent/config";
-import { CODING_AGENT_READ_TOOL_OPTIONS } from "@tengen/coding-agent/host";
-import { SettingsRuntime } from "@tengen/coding-agent/settings";
+} from "@pi-square/coding-agent/config";
+import { CODING_AGENT_READ_TOOL_OPTIONS } from "@pi-square/coding-agent/host";
+import { SettingsRuntime } from "@pi-square/coding-agent/settings";
 import {
 	createNodeDetachedProcessRegistry,
 	createNodeFileReadSession,
@@ -28,11 +28,11 @@ import {
 	createNodeShellEnvironment,
 	resolveNodeShell,
 	resolveNodeShellCommandPrefix,
-} from "@tengen/runtime-node/coding";
-import { NodeScopedTextStorage, resolveSessionArtifactDirectory } from "@tengen/runtime-node/host";
-import { clearSessionGrants, isDeniedSandboxPath, isPathInsideRoot } from "@tengen/runtime-node/sandbox";
-import { createSshCodingToolEnvironment, createSshPathPolicies } from "@tengen/runtime-ssh";
-import { parseProjectLocation } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/coding";
+import { NodeScopedTextStorage, resolveSessionArtifactDirectory } from "@pi-square/runtime-node/host";
+import { clearSessionGrants, isDeniedSandboxPath, isPathInsideRoot } from "@pi-square/runtime-node/sandbox";
+import { createSshCodingToolEnvironment, createSshPathPolicies } from "@pi-square/runtime-ssh";
+import { parseProjectLocation } from "@pi-square/ssh-transport";
 import { resolveProjectSettingsPath } from "./project-settings-path.js";
 import { createDesktopBackgroundTaskStorage, resolveDesktopSessionReadOnlyRoots } from "./result-artifact-runtime.js";
 import { resolveDesktopSshConnection } from "./ssh-connection-resolver.js";
@@ -122,13 +122,13 @@ export const createDesktopCodingAgentSessionExecutionEnvironment: CodingAgentSes
 			return createCodingAgentSessionCommandEnvironment(context.readSessionId?.() ?? context.sessionId, context.env);
 		},
 		protectedDirectories: host.protectedCommandDirectories,
-		// 命令留在后台的进程（`&`、`nohup`）被收编成后台任务；记在 Tengen 主目录里，重开这个会话还能看到、能停止。
+		// 命令留在后台的进程（`&`、`nohup`）被收编成后台任务；记在 pi-square 主目录里，重开这个会话还能看到、能停止。
 		detachedProcessRegistry: createNodeDetachedProcessRegistry({
-			filePath: join(getTengenHomePath(), DETACHED_PROCESSES_FILE),
+			filePath: join(getPiSquareHomePath(), DETACHED_PROCESSES_FILE),
 			readSessionId: context.readSessionId,
 			sessionId: context.sessionId,
 		}),
-		// 后台任务的输出与快照记在 agentDir 里，重开 Tengen 后继续对话，模型仍能按原任务 id 读取。
+		// 后台任务的输出与快照记在 agentDir 里，重开 pi-square 后继续对话，模型仍能按原任务 id 读取。
 		taskStore: createDesktopBackgroundTaskStorage(host.agentDir).forSession(context.sessionId, context.readSessionId),
 	});
 	const readSession = createNodeFileReadSession(context);
@@ -232,7 +232,7 @@ function createDesktopNodeToolHost(cwd: string, configuredAgentDir?: string) {
 
 // 旧消息保存的是绝对路径，仍须认出本机地址；路由命中不代表整个目录可读。
 function remoteLocalReads(configuredAgentDir?: string, context?: CodingAgentSessionExecutionEnvironmentContext) {
-	const home = getTengenHomePath();
+	const home = getPiSquareHomePath();
 	const agent = configuredAgentDir ?? getAgentDir();
 	const temp = tmpdir();
 	const resources = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath;

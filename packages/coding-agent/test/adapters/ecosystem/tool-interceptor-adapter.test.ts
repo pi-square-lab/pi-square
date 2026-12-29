@@ -1,13 +1,13 @@
-import { type TSchema, Type } from "@sinclair/typebox";
-import type { AgentTool } from "@tengen/agent-core";
+import type { AgentTool } from "@pi-square/agent-core";
 import {
 	type EcosystemHookAdapter,
 	type EcosystemHookEvent,
 	EcosystemHookRuntime,
 	emptyHookDispatchOutcome,
 	type HookDispatchOutcome,
-} from "@tengen/ecosystem-adapter/hooks";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ecosystem-adapter/hooks";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { type TSchema, Type } from "@sinclair/typebox";
 import { describe, expect, it, vi } from "vitest";
 import type { EcosystemHookAwareRuntimeTool } from "../../../src/adapters/ecosystem/tool-interceptor-adapter.js";
 import {

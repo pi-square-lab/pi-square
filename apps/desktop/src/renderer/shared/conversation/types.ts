@@ -1,6 +1,6 @@
+import type { Usage } from "@pi-square/ai";
+import type { PromptAttachmentRef, PromptResourceRef, TurnFileChangesRecord } from "@pi-square/runtime-core";
 import type { InputSegment } from "@shared/lib/input-tokens";
-import type { Usage } from "@tengen/ai";
-import type { PromptAttachmentRef, PromptResourceRef, TurnFileChangesRecord } from "@tengen/runtime-core";
 import type { BrowserCapture } from "../../../shared/browser-capture";
 import type { ContentBlock } from "./content-blocks";
 

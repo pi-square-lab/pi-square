@@ -1,9 +1,9 @@
-import type { Api, Message, Model } from "@tengen/ai";
+import type { Api, Message, Model } from "@pi-square/ai";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import {
 	type AgentPluginRuntimeConfig,

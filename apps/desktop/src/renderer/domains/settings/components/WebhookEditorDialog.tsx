@@ -1,11 +1,11 @@
-import { WebhookEndpointListView } from "@tengen-agent/theme-ui/settings";
+import { WebhookEndpointListView } from "@pi-square-lab/theme-ui/settings";
 import { Button, Dialog,
 	DialogContent,
 	DialogDescription,
 	DialogFooter,
 	DialogHeader,
-	DialogTitle, } from "@tengen-agent/ui";
-import { Switch } from "@tengen-agent/ui";
+	DialogTitle, } from "@pi-square-lab/ui";
+import { Switch } from "@pi-square-lab/ui";
 import { cn } from "@shared/lib/utils";
 import { useState } from "react";
 import type { WebhookFormState, WebhookSettingsModel } from "./useWebhookSettingsModel";

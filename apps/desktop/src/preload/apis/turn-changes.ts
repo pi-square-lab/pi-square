@@ -3,10 +3,10 @@ import { TURN_CHANGES_STATE_UPDATED_CHANNEL, type TurnChangesStateUpdatedEvent }
 import type { DesktopApi } from "../api.js";
 
 const CHANNELS = {
-	GET_SESSION_STATE: "tengen:turn-changes:get-session-state",
-	GET_FILE_DIFF: "tengen:turn-changes:get-file-diff",
-	APPLY_FILES: "tengen:turn-changes:apply-files",
-	SAVE_FEEDBACK: "tengen:turn-changes:save-feedback",
+	GET_SESSION_STATE: "pi-square:turn-changes:get-session-state",
+	GET_FILE_DIFF: "pi-square:turn-changes:get-file-diff",
+	APPLY_FILES: "pi-square:turn-changes:apply-files",
+	SAVE_FEEDBACK: "pi-square:turn-changes:save-feedback",
 } as const;
 
 export function createTurnChangesApi(ipc: IpcRenderer): Pick<DesktopApi, "turnChanges"> {

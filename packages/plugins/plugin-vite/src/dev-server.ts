@@ -6,19 +6,19 @@ import {
 	listPluginManifestResources,
 	parsePluginManifest,
 	type PluginManifest,
-} from "@tengen-agent/plugin-sdk/manifest";
+} from "@pi-square-lab/plugin-sdk/manifest";
 import { watch } from "chokidar";
 import { createServer, isCSSRequest, type ViteDevServer } from "vite";
-import { TENGEN_PLUGIN_DEV_ENTRY_ID } from "./dev-vite-plugins.js";
+import { PI_SQUARE_PLUGIN_DEV_ENTRY_ID } from "./dev-vite-plugins.js";
 import {
-	emitTengenPluginDevEvent,
-	setTengenPluginDevEventListener,
-	type TengenPluginDevEvent,
-	TENGEN_PLUGIN_DEV_PROTOCOL_VERSION,
+	emitPiSquarePluginDevEvent,
+	setPiSquarePluginDevEventListener,
+	type PiSquarePluginDevEvent,
+	PI_SQUARE_PLUGIN_DEV_PROTOCOL_VERSION,
 } from "./dev-events.js";
 import { hasOpaqueResourceQuery } from "./request-query.js";
 
-export interface TengenPluginDevServer {
+export interface PiSquarePluginDevServer {
 	pluginId: string;
 	entryUrl: string;
 	origin: string;
@@ -26,8 +26,8 @@ export interface TengenPluginDevServer {
 }
 
 function debugDevServer(message: string): void {
-	if (process.env.TENGEN_PLUGIN_DEV_DEBUG === "1") {
-		process.stderr.write(`[tengen-plugin dev] ${message}\n`);
+	if (process.env.PI_SQUARE_PLUGIN_DEV_DEBUG === "1") {
+		process.stderr.write(`[pi-square-plugin dev] ${message}\n`);
 	}
 }
 
@@ -103,8 +103,8 @@ function resolveViteConfigFile(rootDir: string): string | undefined {
 }
 
 function assertDevPluginsConfigured(server: ViteDevServer): void {
-	if (!server.config.plugins.some((plugin) => plugin.name === "tengen-plugin-dev-runtime")) {
-		throw new Error("Vite config must include tengenPluginFederation() to enable the plugin development runtime");
+	if (!server.config.plugins.some((plugin) => plugin.name === "pi-square-plugin-dev-runtime")) {
+		throw new Error("Vite config must include piSquarePluginFederation() to enable the plugin development runtime");
 	}
 }
 
@@ -118,7 +118,7 @@ async function assertDevEntryAvailable(entryUrl: string): Promise<void> {
 
 async function assertDevModuleGraphAvailable(server: ViteDevServer, rootDir: string): Promise<void> {
 	const environment = server.environments.client;
-	const pendingUrls = [TENGEN_PLUGIN_DEV_ENTRY_ID];
+	const pendingUrls = [PI_SQUARE_PLUGIN_DEV_ENTRY_ID];
 	const transformedUrls = new Set<string>();
 	while (pendingUrls.length > 0) {
 		const moduleUrl = pendingUrls.pop();
@@ -149,12 +149,12 @@ async function assertDevModuleGraphAvailable(server: ViteDevServer, rootDir: str
 	debugDevServer(`transformed ${transformedUrls.size} plugin modules`);
 }
 
-export async function startTengenPluginDevServer(
+export async function startPiSquarePluginDevServer(
 	rootDir: string,
-	onEvent: (event: TengenPluginDevEvent) => void,
-): Promise<TengenPluginDevServer> {
-	process.env.TENGEN_PLUGIN_DEV_SERVER = "1";
-	setTengenPluginDevEventListener(onEvent);
+	onEvent: (event: PiSquarePluginDevEvent) => void,
+): Promise<PiSquarePluginDevServer> {
+	process.env.PI_SQUARE_PLUGIN_DEV_SERVER = "1";
+	setPiSquarePluginDevEventListener(onEvent);
 
 	let manifest = await readManifest(rootDir);
 	let watchedResourceRoots = await collectWatchedResourceRoots(rootDir, manifest);
@@ -180,7 +180,7 @@ export async function startTengenPluginDevServer(
 	let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 	const resourceWatcher = watch(watchedResourceRoots, { ignoreInitial: true });
 	resourceWatcher.on("error", (error) => {
-		emitTengenPluginDevEvent({
+		emitPiSquarePluginDevEvent({
 			type: "error",
 			pluginId: manifest.id,
 			message: error instanceof Error ? error.message : String(error),
@@ -201,14 +201,14 @@ export async function startTengenPluginDevServer(
 						resourceWatcher.add(nextWatchedResourceRoots);
 						watchedResourceRoots = nextWatchedResourceRoots;
 					}
-					emitTengenPluginDevEvent({
+					emitPiSquarePluginDevEvent({
 						type: "update",
 						pluginId: manifest.id,
 						reason: "resource",
 						path: relative(rootDir, absolutePath).replaceAll("\\", "/"),
 					});
 				} catch (error) {
-					emitTengenPluginDevEvent({
+					emitPiSquarePluginDevEvent({
 						type: "error",
 						pluginId: manifest.id,
 						message: error instanceof Error ? error.message : String(error),
@@ -234,13 +234,13 @@ export async function startTengenPluginDevServer(
 		debugDevServer("plugin entry ready");
 	} catch (error) {
 		if (refreshTimer) clearTimeout(refreshTimer);
-		setTengenPluginDevEventListener(undefined);
+		setPiSquarePluginDevEventListener(undefined);
 		await Promise.all([resourceWatcher.close(), server.close()]);
 		throw error;
 	}
-	const readyEvent: TengenPluginDevEvent = {
+	const readyEvent: PiSquarePluginDevEvent = {
 		type: "ready",
-		protocolVersion: TENGEN_PLUGIN_DEV_PROTOCOL_VERSION,
+		protocolVersion: PI_SQUARE_PLUGIN_DEV_PROTOCOL_VERSION,
 		pluginId: manifest.id,
 		entryUrl,
 		origin,
@@ -253,7 +253,7 @@ export async function startTengenPluginDevServer(
 		origin,
 		async close() {
 			if (refreshTimer) clearTimeout(refreshTimer);
-			setTengenPluginDevEventListener(undefined);
+			setPiSquarePluginDevEventListener(undefined);
 			await Promise.all([resourceWatcher.close(), server.close()]);
 		},
 	};

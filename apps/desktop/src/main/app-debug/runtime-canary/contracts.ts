@@ -136,7 +136,7 @@ export const runtimeCanaryConsumersSchema = z
 
 export const runtimeCanaryFixtureSchema = z
 	.object({
-		tengenHome: z.string().min(1),
+		piSquareHome: z.string().min(1),
 		agentDir: z.string().min(1),
 		workspace: z.string().min(1),
 		providerBaseUrl: z.url(),

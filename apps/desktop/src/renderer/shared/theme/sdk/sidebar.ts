@@ -21,4 +21,4 @@ export type {
 	SidebarProps,
 	SidebarRegionProps,
 } from "@domains/project/components/sidebar/types";
-export { useSidebarModel } from "@tengen-agent/theme-sdk/sidebar";
+export { useSidebarModel } from "@pi-square-lab/theme-sdk/sidebar";

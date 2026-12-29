@@ -1,5 +1,5 @@
-import type { ForegroundCommandOperations } from "@tengen/runtime-tools";
-import { type SshConnection, SshOperationAbortedError } from "@tengen/ssh-transport";
+import type { ForegroundCommandOperations } from "@pi-square/runtime-tools";
+import { type SshConnection, SshOperationAbortedError } from "@pi-square/ssh-transport";
 
 /**
  * Agent 的 bash 工具在远端执行。

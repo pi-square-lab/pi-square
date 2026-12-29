@@ -1,12 +1,12 @@
 import type {
 	AgentObservationLevel as RuntimeObservationLevel,
 	AgentTracer as RuntimeTracer,
-} from "@tengen/agent-core";
+} from "@pi-square/agent-core";
 import type {
 	RuntimeObservationLevel as HubObservationLevel,
 	RuntimeObservationPort,
 	RuntimeObservationRecord,
-} from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core/observation";
 import type { RuntimeLogger } from "./logger.js";
 
 export interface RuntimeObservationLoggerPortOptions {

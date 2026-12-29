@@ -4,7 +4,7 @@ import {
 	type PluginHeaderActionState,
 	useActiveConversation,
 	useTranslation,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { useEffect, useMemo, useState } from "react";
 import { buildOpenArgs, buildProbeArgs, EXTERNAL_APPS, type ExternalApp, isMacPlatform, isOpenableCwd } from "./apps";
 

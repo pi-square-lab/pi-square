@@ -1,4 +1,7 @@
-import type { ConversationAgentMessageRecord, ConversationUserMessageRecord } from "@tengen/runtime-core/conversation";
+import type {
+	ConversationAgentMessageRecord,
+	ConversationUserMessageRecord,
+} from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
 import { formatTeamSharedContext, projectPublicTeamContext } from "../src/public-context.js";
 

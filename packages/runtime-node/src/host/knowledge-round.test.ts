@@ -1,6 +1,6 @@
 import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ensureKnowledgeDirs, hashContent, rawsDir, scanWikiPages, wikiDir } from "@tengen/runtime-knowledge";
+import { ensureKnowledgeDirs, hashContent, rawsDir, scanWikiPages, wikiDir } from "@pi-square/runtime-knowledge";
 import { expect, it, onTestFinished } from "vitest";
 import { createNodeKnowledgeRound, NodeKnowledgeWriteRejected } from "./index.js";
 

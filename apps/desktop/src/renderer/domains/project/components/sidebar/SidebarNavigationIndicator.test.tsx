@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from "@testing-library/react";
-import { SidebarNavigation } from "@tengen-agent/theme-ui/sidebar";
-import type { SidebarNavItem } from "@tengen-agent/theme-sdk/sidebar";
+import { SidebarNavigation } from "@pi-square-lab/theme-ui/sidebar";
+import type { SidebarNavItem } from "@pi-square-lab/theme-sdk/sidebar";
 import { describe, expect, it, vi } from "vitest";
 
 /**

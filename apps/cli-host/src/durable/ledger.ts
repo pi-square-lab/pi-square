@@ -4,8 +4,8 @@ import {
 	readDurableWorkerInput,
 	serveDurableHost,
 	serveDurableWorker,
-} from "@tengen/runtime-node/durable";
-import { createDurableLedgerBackend } from "@tengen/runtime-pi-durable";
+} from "@pi-square/runtime-node/durable";
+import { createDurableLedgerBackend } from "@pi-square/runtime-pi-durable";
 import { z } from "zod";
 
 const path = z
@@ -22,7 +22,7 @@ const scopeSchema = z.strictObject({
 
 /** 同一独立入口只接受监督器签发的角色。无模型、工具、宿主操作或用户命令入口。 */
 export async function run() {
-	const role = process.env.TENGEN_DURABLE_ROLE;
+	const role = process.env.PI_SQUARE_DURABLE_ROLE;
 	if (!process.connected || process.argv.length !== 2 || (role !== "host" && role !== "worker"))
 		throw new Error("Expected private ledger IPC");
 	const bytes = await (role === "host" ? readDurableHostInput() : readDurableWorkerInput());

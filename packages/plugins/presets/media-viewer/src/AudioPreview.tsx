@@ -1,5 +1,5 @@
-import { type PluginAudioMetadata, type PluginPreviewFile, useTranslation } from "@tengen-agent/plugin-sdk";
-import { Slider } from "@tengen-agent/ui";
+import { type PluginAudioMetadata, type PluginPreviewFile, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Slider } from "@pi-square-lab/ui";
 import { motion } from "motion/react";
 import type { JSX } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";

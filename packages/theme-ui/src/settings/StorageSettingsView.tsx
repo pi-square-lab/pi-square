@@ -1,5 +1,5 @@
-import { Button } from "@tengen-agent/ui/button";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn } from "@pi-square-lab/ui/utils";
 import { type JSX, type ReactNode, useId, useState } from "react";
 import { formatFileSize } from "../knowledge/types";
 import { SegmentedControl } from "../shared/SegmentedControl";
@@ -56,20 +56,6 @@ export interface StorageSettingsViewLabels extends StorageExplorerLabels {
 	readonly sections: { readonly overview: string; readonly clean: string; readonly largest: string };
 }
 
-export interface StorageLegacyCleanupItemView {
-	readonly id: string;
-	readonly kindLabel: string;
-	readonly path: string;
-	readonly bytes: number;
-	readonly busy: boolean;
-}
-
-export interface StorageMigrationReportView {
-	readonly status: "success" | "failed";
-	readonly summary: string;
-	readonly warnings: readonly string[];
-}
-
 export interface StorageLocationSectionView {
 	readonly title: string;
 	readonly dataDirLabel: string;
@@ -82,20 +68,9 @@ export interface StorageLocationSectionView {
 	readonly updateCachePath: string;
 	readonly followHomeLabel: string;
 	readonly followHome: boolean;
-	readonly legacyTitle: string;
-	readonly legacyCleanLabel: string;
-	readonly legacyDismissLabel: string;
-	readonly legacyItems: readonly StorageLegacyCleanupItemView[];
-	readonly migrationReport: StorageMigrationReportView | null;
-	readonly dismissReportLabel: string;
 	readonly onOpenDataDir: () => void;
-	readonly onChangeDataDir: () => void;
 	readonly onToggleUpdateFollowHome: (follow: boolean) => void;
 	readonly onChangeUpdateCacheDir: () => void;
-	readonly onOpenLegacyItem: (path: string) => void;
-	readonly onCleanLegacyItem: (id: string) => void;
-	readonly onDismissLegacyItem: (id: string) => void;
-	readonly onDismissMigrationReport: () => void;
 }
 
 export interface StorageSettingsViewProps {
@@ -112,7 +87,7 @@ export interface StorageSettingsViewProps {
 		readonly shares: readonly StorageShareView[];
 	} | null;
 	readonly cleanActions: readonly StorageCleanActionView[];
-	/** 需要 Tengen 判断才能清理的体积说明；没有时不显示。 */
+	/** 需要 pi-square 判断才能清理的体积说明；没有时不显示。 */
 	readonly assistPotential: string | null;
 	readonly explorer: StorageExplorerProps["explorer"];
 	readonly scanning: boolean;
@@ -244,32 +219,6 @@ function StorageLocationSection({ location }: { readonly location: StorageLocati
 		<section aria-label={location.title} className="mt-8 space-y-3">
 			<h2 className="text-[15px] font-semibold text-foreground">{location.title}</h2>
 
-			{location.migrationReport && (
-				<div
-					role={location.migrationReport.status === "failed" ? "alert" : "status"}
-					className={cn(
-						"rounded-xl border p-3.5 text-[12px]",
-						location.migrationReport.status === "failed"
-							? "border-destructive/40 bg-destructive/10 text-destructive"
-							: "border-border/50 bg-card/40 text-foreground",
-					)}
-				>
-					<div className="flex items-start justify-between gap-3">
-						<div className="min-w-0 space-y-1">
-							<p className="font-medium">{location.migrationReport.summary}</p>
-							{location.migrationReport.warnings.map((warning) => (
-								<p key={warning} className="text-muted-foreground">
-									{warning}
-								</p>
-							))}
-						</div>
-						<Button variant="ghost" size="sm" onClick={location.onDismissMigrationReport}>
-							{location.dismissReportLabel}
-						</Button>
-					</div>
-				</div>
-			)}
-
 			<div className="divide-y divide-border/50 rounded-xl border border-border/50 bg-card/40">
 				<div className="flex items-center justify-between gap-4 px-4 py-3">
 					<div className="min-w-0 flex-1">
@@ -284,14 +233,6 @@ function StorageLocationSection({ location }: { readonly location: StorageLocati
 					<div className="flex shrink-0 items-center gap-2">
 						<Button variant="ghost" size="sm" onClick={location.onOpenDataDir}>
 							{location.openLabel}
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={Boolean(location.envOverrideNotice) || location.changing}
-							onClick={location.onChangeDataDir}
-						>
-							{location.changeLabel}
 						</Button>
 					</div>
 				</div>
@@ -326,47 +267,6 @@ function StorageLocationSection({ location }: { readonly location: StorageLocati
 				</div>
 			</div>
 
-			{location.legacyItems.length > 0 && (
-				<div className="rounded-xl border border-border/50 bg-card/40 p-4">
-					<div className="text-[13px] font-medium text-foreground">{location.legacyTitle}</div>
-					<ul className="mt-3 divide-y divide-border/40">
-						{location.legacyItems.map((item) => (
-							<li key={item.id} className="flex items-center justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
-								<div className="min-w-0 flex-1">
-									<div className="flex items-center gap-2 text-[12px]">
-										<span className="font-medium text-foreground">{item.kindLabel}</span>
-										<span className="text-muted-foreground tabular-nums">{formatFileSize(item.bytes)}</span>
-									</div>
-									<div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={item.path}>
-										{item.path}
-									</div>
-								</div>
-								<div className="flex shrink-0 items-center gap-1.5">
-									<Button variant="ghost" size="sm" disabled={item.busy} onClick={() => location.onOpenLegacyItem(item.path)}>
-										{location.openLabel}
-									</Button>
-									<Button
-										variant="ghost"
-										size="sm"
-										disabled={item.busy}
-										onClick={() => location.onDismissLegacyItem(item.id)}
-									>
-										{location.legacyDismissLabel}
-									</Button>
-									<Button
-										variant="destructive"
-										size="sm"
-										disabled={item.busy}
-										onClick={() => location.onCleanLegacyItem(item.id)}
-									>
-										{location.legacyCleanLabel}
-									</Button>
-								</div>
-							</li>
-						))}
-					</ul>
-				</div>
-			)}
 		</section>
 	);
 }

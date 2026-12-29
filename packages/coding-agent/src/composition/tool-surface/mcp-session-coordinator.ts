@@ -1,11 +1,11 @@
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core";
 import {
 	type RuntimeResourceContext,
 	type RuntimeSessionMarkerIndex,
 	type RuntimeSessionValueIndex,
 	runtimeFailureFromError,
-} from "@tengen/runtime-core";
-import { sessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core";
+import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 import {
 	createMcpRuntimeToolSynchronizer,
 	type McpRuntimeToolDescriptor,
@@ -13,7 +13,7 @@ import {
 	type McpRuntimeToolSnapshot,
 	type McpRuntimeToolSource,
 	type McpRuntimeToolView,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
 import type { CodingAgentPluginMcpRuntime } from "../../runtime-contracts/index.js";
 import { CODING_AGENT_MCP_RELOAD_FINISHED, CODING_AGENT_MCP_RELOAD_STARTED } from "./mcp-session-extension-contract.js";
 

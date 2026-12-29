@@ -1,12 +1,12 @@
 import type { ImageGenerationProtocol } from "@preload/api.js";
-import { isAnthropicMessagesApi } from "@tengen/ai/protocol";
-import { getReasoningPreset } from "@tengen/ai/reasoning-presets";
+import { isAnthropicMessagesApi } from "@pi-square/ai/protocol";
+import { getReasoningPreset } from "@pi-square/ai/reasoning-presets";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { cn } from "@shared/lib/utils";
 import { CheckboxField } from "./McpSettings";
-import { InputField, MotionSelect, SelectField } from "@tengen-agent/theme-ui/settings";
+import { InputField, MotionSelect, SelectField } from "@pi-square-lab/theme-ui/settings";
 import { CONTEXT_WINDOW_PICKS, MAX_OUTPUT_PICKS, NumberQuickPicks } from "./NumberQuickPicks";
 import { moveReasoningLevel } from "./reasoning-levels";
 import {
@@ -211,7 +211,7 @@ export function ModelsModelForm({
 }
 
 /** 拖拽载荷的自定义 MIME，避免与文件、会话等拖拽串台。 */
-const REASONING_LEVEL_DRAG_MIME = "application/x-tengen-reasoning-level";
+const REASONING_LEVEL_DRAG_MIME = "application/x-pi-square-reasoning-level";
 
 /** 插入指示线：不可见时也占一行高度，避免落点切换时列表跳动。 */
 function DropLine({ visible }: { visible: boolean }): JSX.Element {

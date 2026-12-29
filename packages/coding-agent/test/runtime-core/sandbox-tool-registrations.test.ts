@@ -5,26 +5,26 @@ import {
 	RuntimeConfigurationCenter,
 	RuntimeConfigurationSnapshotCoordinator,
 	type RuntimeConfigurationSnapshotSource,
-} from "@tengen/runtime-core/configuration";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/configuration";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import type {
 	SandboxPermissionDecision,
 	SandboxPermissionRequest,
 	SandboxShellGrant,
-} from "@tengen/runtime-core/sandbox";
+} from "@pi-square/runtime-core/sandbox";
 import {
 	type CodingToolRegistration,
 	createNodeFileReadSession,
 	createNodeSandboxCodingToolEnvironment,
 	type ForegroundCommandOperations,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import {
 	clearSessionGrants,
 	getSandboxShellGrant,
 	type NodeSandboxPlatform,
 	setSandboxSessionReadRootResolver,
-} from "@tengen/runtime-node/sandbox";
-import { CODING_IMAGE_CONFIGURATION, InMemoryCodingToolRegistry } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-node/sandbox";
+import { CODING_IMAGE_CONFIGURATION, InMemoryCodingToolRegistry } from "@pi-square/runtime-tools";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { CodingAgentSandboxAuthorizationPort } from "../../src/execution/sandbox/authorization-contract.js";
 import { createCodingAgentSandboxTools } from "../../src/execution/sandbox/tool-registrations.js";
@@ -50,7 +50,7 @@ describe("Coding Agent sandbox tool registrations", () => {
 		{ platform: "darwin" as const, commandToolName: "bash" },
 		{ platform: "win32" as const, commandToolName: "shell" },
 	])("assembles native tool registrations for $platform", async ({ platform, commandToolName }) => {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sandbox-tools-"));
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sandbox-tools-"));
 		try {
 			const registrations = createRegistrations({ cwd, platform, decision: "deny" });
 			const declarations = declareCodingAgentPlatformTools(registrations);
@@ -77,8 +77,8 @@ describe("Coding Agent sandbox tool registrations", () => {
 	});
 
 	it("routes outside-workspace read grants through the product authorization port and caches session grants", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sandbox-workspace-"));
-		const outsideRoot = await mkdtemp(join(tmpdir(), "tengen-sandbox-outside-"));
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sandbox-workspace-"));
+		const outsideRoot = await mkdtemp(join(tmpdir(), "pi-square-sandbox-outside-"));
 		const outsidePath = join(outsideRoot, "outside.txt");
 		await writeFile(outsidePath, "outside content", "utf8");
 		const prompts: RecordedAuthorizationRequest[] = [];
@@ -170,8 +170,8 @@ describe("Coding Agent sandbox tool registrations", () => {
 	});
 
 	it("preserves the existing outside-workspace denial error", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sandbox-deny-workspace-"));
-		const outsideRoot = await mkdtemp(join(tmpdir(), "tengen-sandbox-deny-outside-"));
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sandbox-deny-workspace-"));
+		const outsideRoot = await mkdtemp(join(tmpdir(), "pi-square-sandbox-deny-outside-"));
 		try {
 			const readTool = requireTool(
 				createRegistrations({
@@ -193,8 +193,8 @@ describe("Coding Agent sandbox tool registrations", () => {
 	});
 
 	it("applies an outside-write grant while forwarding command timeout, signal and output", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sandbox-shell-"));
-		const outsidePath = join(dirname(tmpdir()), `tengen-sandbox-contract-${Date.now()}`, "result.txt").replaceAll(
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sandbox-shell-"));
+		const outsidePath = join(dirname(tmpdir()), `pi-square-sandbox-contract-${Date.now()}`, "result.txt").replaceAll(
 			"\\",
 			"/",
 		);
@@ -259,9 +259,9 @@ describe("session read roots (sibling projects, ADR-0159)", () => {
 	}
 
 	async function setup(withReadSession = false) {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sibling-cwd-"));
-		const sibling = await mkdtemp(join(tmpdir(), "tengen-sibling-project-"));
-		const outside = await mkdtemp(join(tmpdir(), "tengen-sibling-outside-"));
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sibling-cwd-"));
+		const sibling = await mkdtemp(join(tmpdir(), "pi-square-sibling-project-"));
+		const outside = await mkdtemp(join(tmpdir(), "pi-square-sibling-outside-"));
 		await mkdir(join(sibling, "docs"), { recursive: true });
 		await writeFile(join(sibling, "docs", "guide.md"), "sibling guide", "utf8");
 		await writeFile(join(outside, "secret.txt"), "outside secret", "utf8");
@@ -491,8 +491,8 @@ describe("session read roots (sibling projects, ADR-0159)", () => {
 	});
 
 	it("preserves supportsParallelToolCalls across sandbox wrappers and deduplicates concurrent session grants", async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "tengen-sandbox-concurrent-workspace-"));
-		const outsideRoot = await mkdtemp(join(tmpdir(), "tengen-sandbox-concurrent-outside-"));
+		const cwd = await mkdtemp(join(tmpdir(), "pi-square-sandbox-concurrent-workspace-"));
+		const outsideRoot = await mkdtemp(join(tmpdir(), "pi-square-sandbox-concurrent-outside-"));
 		const outsidePath = join(outsideRoot, "shared.txt");
 		await writeFile(outsidePath, "concurrent-content", "utf8");
 		let promptCalls = 0;
@@ -612,12 +612,12 @@ function createRegistrations(options: CreateRegistrationsOptions): readonly Codi
 	return sandboxTools.registrations;
 }
 
-describe("sandbox guard for read-only tools (tengen-agent/tengen#112)", () => {
+describe("sandbox guard for read-only tools (pi-square-lab/pi-square#112)", () => {
 	let home: string;
 	let cwd: string;
 
 	beforeEach(async () => {
-		home = await realpath(await mkdtemp(join(tmpdir(), "tengen-sandbox-home-")));
+		home = await realpath(await mkdtemp(join(tmpdir(), "pi-square-sandbox-home-")));
 		cwd = join(home, "project");
 		await mkdir(join(home, ".ssh"), { recursive: true });
 		await writeFile(join(home, ".ssh", "known_hosts"), "secret", "utf8");
@@ -680,7 +680,7 @@ describe("sandbox guard for read-only tools (tengen-agent/tengen#112)", () => {
 	});
 
 	it("asks for file.read before a read-only tool leaves the workspace", async () => {
-		const outside = await mkdtemp(join(tmpdir(), "tengen-sandbox-ls-outside-"));
+		const outside = await mkdtemp(join(tmpdir(), "pi-square-sandbox-ls-outside-"));
 		try {
 			const fake = guardFakeTool("ls", cwd, "deny");
 
@@ -702,9 +702,9 @@ describe("session artifact directories (tool results, background task logs)", ()
 	let otherSessionLogs: string;
 
 	beforeEach(async () => {
-		home = await realpath(await mkdtemp(join(tmpdir(), "tengen-sandbox-artifacts-")));
+		home = await realpath(await mkdtemp(join(tmpdir(), "pi-square-sandbox-artifacts-")));
 		cwd = join(home, "project");
-		const agentDir = join(home, ".tengen", "agent");
+		const agentDir = join(home, ".pi-square", "agent");
 		sessionLogs = join(agentDir, "background-tasks", "session-a");
 		otherSessionLogs = join(agentDir, "background-tasks", "session-b");
 		await mkdir(cwd, { recursive: true });
@@ -733,7 +733,7 @@ describe("session artifact directories (tool results, background task logs)", ()
 		});
 	}
 
-	it("reads the current session's task log inside the denied Tengen directory without asking", async () => {
+	it("reads the current session's task log inside the denied pi-square directory without asking", async () => {
 		const prompts: RecordedAuthorizationRequest[] = [];
 		const result = await requireTool(registrationsFor(prompts), "read").execute(
 			createRequest("sandbox-read-session", { path: join(sessionLogs, "b1.log") }),
@@ -752,7 +752,7 @@ describe("session artifact directories (tool results, background task logs)", ()
 
 	it.each([
 		{ name: "another session's log", path: () => join(otherSessionLogs, "b1.log") },
-		{ name: "credentials next to it", path: () => join(home, ".tengen", "agent", "auth.json") },
+		{ name: "credentials next to it", path: () => join(home, ".pi-square", "agent", "auth.json") },
 	])("still denies $name", async ({ path }) => {
 		const prompts: RecordedAuthorizationRequest[] = [];
 		await expect(
@@ -773,7 +773,7 @@ describe("session artifact directories (tool results, background task logs)", ()
 	});
 
 	it("does not follow a symlink in the artifact directory to credentials", async () => {
-		await symlink(join(home, ".tengen", "agent", "auth.json"), join(sessionLogs, "escape.log"));
+		await symlink(join(home, ".pi-square", "agent", "auth.json"), join(sessionLogs, "escape.log"));
 		const prompts: RecordedAuthorizationRequest[] = [];
 		await expect(
 			requireTool(registrationsFor(prompts), "read").execute(

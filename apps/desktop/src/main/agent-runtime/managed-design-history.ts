@@ -1,11 +1,11 @@
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { createDesktopPluginHookAdapterFactory } from "../plugins/coding-agent-hook-adapter.js";
 import { isSystemPluginId, pluginAgentContributionService } from "../plugins/plugin-catalog.js";
 import type { ConfirmOperation } from "./managed-tool-bridge.js";
 
-const design = "tengen-ui-design";
+const design = "pi-square-ui-design";
 const log = getAppLogger("agent-runtime");
 
 /** 挂接只持有通知租约；不从历史重放设计提交，也不把通知结果当作续跑请求。 */

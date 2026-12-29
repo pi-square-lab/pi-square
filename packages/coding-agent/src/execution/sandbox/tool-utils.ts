@@ -1,7 +1,7 @@
 import { dirname, isAbsolute } from "node:path";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { SandboxPermissionRequest, SandboxSessionGrantEntry } from "@tengen/runtime-core/sandbox";
-import type { CodingToolRegistration } from "@tengen/runtime-tools";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { SandboxPermissionRequest, SandboxSessionGrantEntry } from "@pi-square/runtime-core/sandbox";
+import type { CodingToolRegistration } from "@pi-square/runtime-tools";
 import type { CodingAgentSandboxToolSet } from "../../composition/contracts/session-execution-environment.js";
 import { isHostFileMutation } from "../../tool-policy/platform-tool-declarations.js";
 import type { CodingAgentSandboxAuthorizationPort } from "./authorization-contract.js";

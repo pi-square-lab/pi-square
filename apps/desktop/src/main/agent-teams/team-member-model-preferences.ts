@@ -1,8 +1,8 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { TeamDefinition } from "@tengen/agent-team";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { TeamDefinition } from "@pi-square/agent-team";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { z } from "zod";
 import {
 	normalizeTeamMemberModelSelection,
@@ -72,7 +72,7 @@ export class TeamMemberModelPreferences {
 	private loading: Promise<z.infer<typeof DocumentSchema>> | undefined;
 	private mutationTail: Promise<unknown> = Promise.resolve();
 
-	constructor(private readonly path = join(getTengenHomePath(), "agent-teams", "member-model-preferences.json")) {}
+	constructor(private readonly path = join(getPiSquareHomePath(), "agent-teams", "member-model-preferences.json")) {}
 
 	async list(team: TeamDefinition): Promise<Readonly<Record<string, TeamMemberModelPreference>>> {
 		const document = await this.read();

@@ -162,7 +162,7 @@ const aiChatOutputSchema = defineCapabilityOutputSchema(aiChatResultType, { clea
 
 export const DOMAIN_AI_CAPABILITIES = {
 	LIST_MODELS: defineCapability<Record<string, never>, AiModelListResult>({
-		id: "cap.domain.tengen.ai.models.list",
+		id: "cap.domain.pi-square.ai.models.list",
 		kind: "query",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -170,7 +170,7 @@ export const DOMAIN_AI_CAPABILITIES = {
 		output: aiModelListOutputSchema,
 	}),
 	COMPLETE: defineCapability<AiCompleteInput, AiCompleteResult, AiCompleteEvent>({
-		id: "cap.domain.tengen.ai.complete",
+		id: "cap.domain.pi-square.ai.complete",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,
@@ -179,7 +179,7 @@ export const DOMAIN_AI_CAPABILITIES = {
 		event: aiCompleteEventSchema,
 	}),
 	CHAT: defineCapability<AiChatInput, AiChatResult>({
-		id: "cap.domain.tengen.ai.chat",
+		id: "cap.domain.pi-square.ai.chat",
 		kind: "command",
 		layer: CAPABILITY_LAYERS.DOMAIN,
 		version: 1,

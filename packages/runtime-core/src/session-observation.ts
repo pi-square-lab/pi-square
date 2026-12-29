@@ -1,5 +1,5 @@
-import type { ToolPhase } from "@tengen/agent-core";
-import type { AssistantMessageEvent, CacheUsageReporting } from "@tengen/ai";
+import type { ToolPhase } from "@pi-square/agent-core";
+import type { AssistantMessageEvent, CacheUsageReporting } from "@pi-square/ai";
 import type { RuntimeEventSource, SessionError, SessionNoticeCode, ToolGenerationTiming } from "./contracts.js";
 import type { RuntimeFailure } from "./failure-contract.js";
 import type { SessionExtensionObservation } from "./session-extensions/contracts.js";

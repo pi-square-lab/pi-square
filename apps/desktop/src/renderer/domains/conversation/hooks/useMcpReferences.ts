@@ -27,12 +27,12 @@ export function useMcpReferenceServers(open: boolean, cwd: string | undefined): 
 		if (!open) return;
 		let cancelled = false;
 		void (async () => {
-			const config = await window.tengen.config.get();
+			const config = await window.piSquare.config.get();
 			if (config.inputMcpReferences !== true) {
 				if (!cancelled) setState(DISABLED);
 				return;
 			}
-			const entries = await window.tengen.mcp.listReferenceable(cwd);
+			const entries = await window.piSquare.mcp.listReferenceable(cwd);
 			if (!cancelled) {
 				setState({ enabled: true, servers: toMcpReferenceServers(entries, (key: BuiltinMcpLabelKey) => t(key)) });
 			}

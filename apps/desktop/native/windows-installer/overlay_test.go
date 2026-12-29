@@ -69,7 +69,7 @@ func TestFindOverlayAndExtractPayload_AuthenticodeSafe(t *testing.T) {
 	combined.Write(fakeAuthenticodeCert)
 
 	dir := t.TempDir()
-	outerPath := filepath.Join(dir, "Tengen-0.1.1-win-x64.exe")
+	outerPath := filepath.Join(dir, "pi-square-0.1.1-win-x64.exe")
 	extractedPath := filepath.Join(dir, "inner.exe")
 	if err := os.WriteFile(outerPath, combined.Bytes(), 0o600); err != nil {
 		t.Fatalf("write outer exe: %v", err)
@@ -124,6 +124,54 @@ func TestExtractPayload_RejectsTamperedPayload(t *testing.T) {
 	}
 	if _, err := os.Stat(extractedPath); !os.IsNotExist(err) {
 		t.Fatalf("expected tampered extracted file to be cleaned up")
+	}
+}
+
+func TestExtractPayloadRefusesExistingTarget(t *testing.T) {
+	dir := t.TempDir()
+	outer, _ := syntheticShell(t, dir, "PI_SQ_INNO__OVL1")
+	target := filepath.Join(dir, "inner.exe")
+	original := []byte("existing file")
+	if err := os.WriteFile(target, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ExtractPayload(outer, target, nil); err == nil {
+		t.Error("extraction unexpectedly replaced an existing file")
+	}
+	if got, err := os.ReadFile(target); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("existing file changed: %q, %v", got, err)
+	}
+}
+
+func TestFindOverlayRejectsForeignHeaderBeforeValidPayload(t *testing.T) {
+	payload := []byte("synthetic payload")
+	header := EncodeOverlayHeader(uint64(len(payload)), sha256.Sum256(payload))
+	foreign := bytes.Clone(header)
+	copy(foreign, "TENGEN_INNO_OVL1")
+	mixed := bytes.Join([][]byte{buildMinimalPE(), foreign, payload, header, payload}, nil)
+	if _, err := FindOverlay(bytes.NewReader(mixed), int64(len(mixed))); err == nil {
+		t.Fatal("accepted a pi-square payload appended to another installer")
+	}
+}
+
+func TestFindOverlayRejectsInvalidHeader(t *testing.T) {
+	payload := []byte("synthetic payload")
+	for _, field := range []struct {
+		name   string
+		offset int
+		value  byte
+	}{
+		{"version", 16, 2},
+		{"reserved", 20, 1},
+		{"empty", 24, 0},
+		{"truncated", 24, byte(len(payload) + 1)},
+	} {
+		header := EncodeOverlayHeader(uint64(len(payload)), sha256.Sum256(payload))
+		header[field.offset] = field.value
+		image := bytes.Join([][]byte{buildMinimalPE(), header, payload}, nil)
+		if _, err := FindOverlay(bytes.NewReader(image), int64(len(image))); err == nil {
+			t.Errorf("accepted invalid %s field", field.name)
+		}
 	}
 }
 

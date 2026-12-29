@@ -29,14 +29,14 @@ export function findRuntimeCodingAgentIndependenceViolations(input) {
 	const violations = [];
 	for (const manifest of input.manifests) {
 		for (const section of DEPENDENCY_SECTIONS) {
-			if (manifest.content[section]?.["@tengen/coding-agent"] === undefined) continue;
-			violations.push(`${manifest.path}: ${section} must not declare @tengen/coding-agent`);
+			if (manifest.content[section]?.["@pi-square/coding-agent"] === undefined) continue;
+			violations.push(`${manifest.path}: ${section} must not declare @pi-square/coding-agent`);
 		}
 	}
 	for (const file of input.files) {
 		for (const [index, line] of file.text.split(/\r?\n/u).entries()) {
-			if (line.includes("@tengen/coding-agent")) {
-				violations.push(`${file.path}:${index + 1}: Runtime package file depends on @tengen/coding-agent`);
+			if (line.includes("@pi-square/coding-agent")) {
+				violations.push(`${file.path}:${index + 1}: Runtime package file depends on @pi-square/coding-agent`);
 			}
 		}
 	}

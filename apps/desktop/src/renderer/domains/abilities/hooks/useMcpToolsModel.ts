@@ -22,7 +22,7 @@ export function useMcpToolsModel(serverName: string, enabled: boolean, revision:
 			void waitForCommittedPaint().then(async () => {
 				if (!active) return;
 				try {
-					const tools = await window.tengen.mcp.listTools(serverName);
+					const tools = await window.piSquare.mcp.listTools(serverName);
 					if (active) setState({ tools, phase: "ready" });
 				} catch (reason) {
 					const error = reason instanceof Error ? reason.message : typeof reason === "string" ? reason : undefined;

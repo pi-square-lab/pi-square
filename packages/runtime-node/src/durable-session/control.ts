@@ -5,14 +5,14 @@ import type {
 	RuntimeHostSessionBackend,
 	RuntimeSessionInputQueueMode,
 	SessionEvent,
-} from "@tengen/runtime-core";
-import { mapRuntimeSessionObservationEvent, type RuntimeSessionExtensionHost } from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
+import { mapRuntimeSessionObservationEvent, type RuntimeSessionExtensionHost } from "@pi-square/runtime-core";
 import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
-} from "@tengen/runtime-core/conversation";
-import { sessionBusyError } from "@tengen/runtime-core/kernel";
-import type { SessionExtensionEndpointToken } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/conversation";
+import { sessionBusyError } from "@pi-square/runtime-core/kernel";
+import type { SessionExtensionEndpointToken } from "@pi-square/runtime-core/session-extensions";
 import { checkHistoryTail, projectHistoryTail } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
 import {

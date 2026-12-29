@@ -1,4 +1,4 @@
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import { type Theme, theme } from "../../../theme/index.js";
 import type {
 	CompactOptions,

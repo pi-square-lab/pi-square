@@ -8,8 +8,8 @@ import {
 	conversationFeedAtom,
 	createConversationFeedState,
 } from "@shared/store/atoms";
-import type { AssistantMessage } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { getDefaultStore } from "jotai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setChatStreamOwner } from "../services/chat-service";
@@ -31,7 +31,7 @@ describe("conversation request preparation", () => {
 		setChatStreamOwner("session-1");
 		store.set(conversationFeedAtom, createConversationFeedState("session-1"));
 		store.set(activeSessionStreamingAtom, false);
-		vi.stubGlobal("tengen", {
+		vi.stubGlobal("piSquare", {
 			session: { getFullHistory: () => new Promise(() => undefined) },
 			config: { get: async () => ({ experimental: { promptPrediction: false } }) },
 		});

@@ -9,8 +9,8 @@ import {
 	type CodingAgentPluginConfigurationObservation,
 	type CodingAgentSessionAssistanceObservation,
 	type CodingAgentSubagentIssueObservation,
-} from "@tengen/coding-agent/composition";
-import type { RuntimeObservationPort, RuntimeObservationRecord } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/composition";
+import type { RuntimeObservationPort, RuntimeObservationRecord } from "@pi-square/runtime-core";
 
 interface CodingAgentObservationLogger {
 	info(message: string, fields: Record<string, unknown>): void;

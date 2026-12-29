@@ -1,6 +1,6 @@
 import { Button } from "@shared/components/ui/button";
 import { openTurnReviewAtom } from "@shared/store/atoms";
-import type { TurnFileChangesRecord } from "@tengen/runtime-core";
+import type { TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { useSetAtom } from "jotai";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";

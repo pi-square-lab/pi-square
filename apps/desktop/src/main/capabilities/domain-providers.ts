@@ -1,4 +1,4 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
 import {
 	CAPABILITY_ERROR_CODES,
 	CapabilityError,
@@ -18,7 +18,7 @@ import {
 	DOMAIN_STORAGE_USAGE_CAPABILITIES,
 	DOMAIN_UPDATER_CAPABILITIES,
 	DOMAIN_WEBHOOK_CAPABILITIES,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import type { ScheduledTask } from "../../shared/automation.js";
 import type { StorageScan } from "../../shared/storage.js";
 import { getDesktopAgentSettingsService } from "../agent-settings/agent-settings-service.js";
@@ -45,21 +45,21 @@ import { registerDesktopMediaProviders } from "./media-providers.js";
 import { registerDesktopModelProviders } from "./model-providers.js";
 import { getDesktopOcrService, registerDesktopOcrProviders } from "./ocr-providers.js";
 
-const DOMAIN_BATCH_TASK_PROVIDER_OWNER = "tengen.domain.batch-task";
-const DOMAIN_AGENT_SETTINGS_PROVIDER_OWNER = "tengen.domain.agent-settings";
-const DOMAIN_GENERAL_SETTINGS_PROVIDER_OWNER = "tengen.domain.general-settings";
-const DOMAIN_IM_PROVIDER_OWNER = "tengen.domain.im";
-const DOMAIN_PROJECT_PROVIDER_OWNER = "tengen.domain.project";
-const DOMAIN_SESSION_PROVIDER_OWNER = "tengen.domain.session";
-const DOMAIN_SKILL_PROVIDER_OWNER = "tengen.domain.skill";
-const DOMAIN_SHORTCUT_PROVIDER_OWNER = "tengen.domain.shortcut";
-const DOMAIN_DOWNLOAD_PROVIDER_OWNER = "tengen.domain.download";
-const DOMAIN_STORAGE_USAGE_PROVIDER_OWNER = "tengen.domain.storage-usage";
-const DOMAIN_UPDATER_PROVIDER_OWNER = "tengen.domain.updater";
-const DOMAIN_KNOWLEDGE_PROVIDER_OWNER = "tengen.domain.knowledge";
-const DOMAIN_SCHEDULER_PROVIDER_OWNER = "tengen.domain.scheduler";
-const DOMAIN_WEBHOOK_PROVIDER_OWNER = "tengen.domain.webhook";
-const DOMAIN_OCR_PROVIDER_OWNER = "tengen.domain.ocr";
+const DOMAIN_BATCH_TASK_PROVIDER_OWNER = "pi-square.domain.batch-task";
+const DOMAIN_AGENT_SETTINGS_PROVIDER_OWNER = "pi-square.domain.agent-settings";
+const DOMAIN_GENERAL_SETTINGS_PROVIDER_OWNER = "pi-square.domain.general-settings";
+const DOMAIN_IM_PROVIDER_OWNER = "pi-square.domain.im";
+const DOMAIN_PROJECT_PROVIDER_OWNER = "pi-square.domain.project";
+const DOMAIN_SESSION_PROVIDER_OWNER = "pi-square.domain.session";
+const DOMAIN_SKILL_PROVIDER_OWNER = "pi-square.domain.skill";
+const DOMAIN_SHORTCUT_PROVIDER_OWNER = "pi-square.domain.shortcut";
+const DOMAIN_DOWNLOAD_PROVIDER_OWNER = "pi-square.domain.download";
+const DOMAIN_STORAGE_USAGE_PROVIDER_OWNER = "pi-square.domain.storage-usage";
+const DOMAIN_UPDATER_PROVIDER_OWNER = "pi-square.domain.updater";
+const DOMAIN_KNOWLEDGE_PROVIDER_OWNER = "pi-square.domain.knowledge";
+const DOMAIN_SCHEDULER_PROVIDER_OWNER = "pi-square.domain.scheduler";
+const DOMAIN_WEBHOOK_PROVIDER_OWNER = "pi-square.domain.webhook";
+const DOMAIN_OCR_PROVIDER_OWNER = "pi-square.domain.ocr";
 
 /** 目录树只给设置页用，不放进插件和模型能拿到的结果。 */
 function withoutExplorer({ explorer: _explorer, ...scan }: StorageScan): Omit<StorageScan, "explorer"> {

@@ -1,9 +1,9 @@
-import type { RuntimeSessionExecutionObservation } from "@tengen/runtime-core";
+import type { RuntimeSessionExecutionObservation } from "@pi-square/runtime-core";
 import {
 	defineRuntimeObservation,
 	type RuntimeObservationFailure,
 	type RuntimeObservationPublisher,
-} from "@tengen/runtime-core/observation";
+} from "@pi-square/runtime-core/observation";
 
 export interface TeamObservationCorrelation {
 	readonly teamId: string;

@@ -1,14 +1,14 @@
-@layer tengen-plugins, theme, base, components, utilities;
+@layer pi-square-plugins, theme, base, components, utilities;
 
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@tengen-agent/theme-ui/styles.css";
+@import "@pi-square-lab/theme-ui/styles.css";
 @plugin "@iconify/tailwind4";
 
 /* Scan official theme UI package so utilities / iconify classes in migrated
    components (e.g. window minimize/maximize icons) are generated. */
 @source "../../../../packages/theme-ui/src/**/*.{ts,tsx}";
-/* Host design-system primitives live in @tengen-agent/ui; re-exports under
+/* Host design-system primitives live in @pi-square-lab/ui; re-exports under
    desktop-app no longer contain className literals for Tailwind to see. */
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 
@@ -28,7 +28,7 @@
 @source inline("icon-[solar--widget-2-linear]");
 
 @custom-variant dark (&:is([data-mode="dark"] *));
-/* Radix sets data-state="open"|"closed"; @tengen-agent/ui uses data-open:/data-closed: utilities. */
+/* Radix sets data-state="open"|"closed"; @pi-square-lab/ui uses data-open:/data-closed: utilities. */
 @custom-variant data-open (&:is([data-state="open"]));
 @custom-variant data-closed (&:is([data-state="closed"]));
 
@@ -255,7 +255,7 @@
 	input,
 	textarea,
 	[contenteditable="true"],
-	[data-tengen-plugin-root],
+	[data-pi-square-plugin-root],
 	[data-terminal-surface],
 	.markdown-body,
 	[data-message-visual="outgoingbubble"],
@@ -278,7 +278,7 @@
 	}
 
 	/* 界面里的图片和链接不能被拖出半透明残影；显式 draggable 的照常可拖。 */
-	:is(img, a):not([draggable="true"], [draggable="true"] *, [data-tengen-plugin-root] *) {
+	:is(img, a):not([draggable="true"], [draggable="true"] *, [data-pi-square-plugin-root] *) {
 		-webkit-user-drag: none;
 	}
 }
@@ -344,9 +344,9 @@
 	-moz-osx-font-smoothing: grayscale;
 
 	/* 字号缩放基准：--ui-font-scale 由 renderer/shared/theme/font-size.ts 同步写入。
-	   各字号工具类消费 --tengen-font-scale，使局部作用域可独立覆写（如执行过程思考/工具输出）。 */
+	   各字号工具类消费 --pi-square-font-scale，使局部作用域可独立覆写（如执行过程思考/工具输出）。 */
 	--ui-font-scale: 1;
-	--tengen-font-scale: var(--ui-font-scale, 1);
+	--pi-square-font-scale: var(--ui-font-scale, 1);
 
 	/* 一律使用系统原生光标。 */
 	--cursor-default: default;
@@ -711,7 +711,7 @@ textarea:disabled,
 	--sidebar-vibrancy-tint: 35%;
 }
 
-/* 有弹出层蒙层（.overlay-backdrop，见 @tengen-agent/ui 的 OVERLAY_BACKDROP_CLASS）时把侧边栏换成实色。
+/* 有弹出层蒙层（.overlay-backdrop，见 @pi-square-lab/ui 的 OVERLAY_BACKDROP_CLASS）时把侧边栏换成实色。
    侧边栏半透明是为了透出原生毛玻璃，但 backdrop-filter 模糊出的结果同样半透明，
    盖不住底下仍然清晰的文字，会出现「主内容糊了、侧边栏字还是清楚的」。换成实色后蒙层
    才能把整块都模糊掉。进入时不过渡（蒙层自己在淡入）；退出时按上面的 240ms 淡回半透明。 */
@@ -1135,7 +1135,7 @@ a {
    radix 在 overlay/content 上写 data-state="open"|"closed"，关闭时 Presence
    会等动画结束再卸载，因此出场动画也能完整播放。content 的 to 态保持
    translate(-50%,-50%) 与 Tailwind 的居中类一致，动画结束后无跳动。 */
-@keyframes tengen-dialog-overlay-in {
+@keyframes pi-square-dialog-overlay-in {
 	from {
 		opacity: 0;
 	}
@@ -1144,7 +1144,7 @@ a {
 	}
 }
 
-@keyframes tengen-dialog-overlay-out {
+@keyframes pi-square-dialog-overlay-out {
 	from {
 		opacity: 1;
 	}
@@ -1153,7 +1153,7 @@ a {
 	}
 }
 
-@keyframes tengen-dialog-content-in {
+@keyframes pi-square-dialog-content-in {
 	from {
 		opacity: 0;
 		transform: translate(-50%, -50%) scale(0.96);
@@ -1164,7 +1164,7 @@ a {
 	}
 }
 
-@keyframes tengen-dialog-content-out {
+@keyframes pi-square-dialog-content-out {
 	from {
 		opacity: 1;
 		transform: translate(-50%, -50%) scale(1);
@@ -1176,11 +1176,11 @@ a {
 }
 
 [data-slot="dialog-overlay"][data-state="open"] {
-	animation: tengen-dialog-overlay-in 200ms ease-out;
+	animation: pi-square-dialog-overlay-in 200ms ease-out;
 }
 
 [data-slot="dialog-overlay"][data-state="closed"] {
-	animation: tengen-dialog-overlay-out 150ms ease-in;
+	animation: pi-square-dialog-overlay-out 150ms ease-in;
 }
 
 /* ─── 首次启动引导：步骤/按钮入场 ───
@@ -1207,7 +1207,7 @@ a {
 }
 
 /*
-  Safety net for DialogContent width after primitives moved to @tengen-agent/ui.
+  Safety net for DialogContent width after primitives moved to @pi-square-lab/ui.
   Utility max-w-* / sm:max-w-* (utilities layer) still override this when present.
   Without a cap, only w-full may apply and dialogs span nearly the full viewport.
 */
@@ -1219,16 +1219,16 @@ a {
 }
 
 [data-slot="dialog-content"][data-state="open"] {
-	animation: tengen-dialog-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	animation: pi-square-dialog-content-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-slot="dialog-content"][data-state="closed"] {
-	animation: tengen-dialog-content-out 150ms ease-in;
+	animation: pi-square-dialog-content-out 150ms ease-in;
 }
 
 /* Full-screen dialog stages (e.g. the usage ticket maker): same timing as dialog-content, but the
    element fills the viewport, so it scales in place instead of from a translate(-50%, -50%) centre. */
-@keyframes tengen-dialog-stage-in {
+@keyframes pi-square-dialog-stage-in {
 	from {
 		opacity: 0;
 		transform: scale(0.96);
@@ -1239,7 +1239,7 @@ a {
 	}
 }
 
-@keyframes tengen-dialog-stage-out {
+@keyframes pi-square-dialog-stage-out {
 	from {
 		opacity: 1;
 		transform: scale(1);
@@ -1251,11 +1251,11 @@ a {
 }
 
 [data-slot="dialog-stage"][data-state="open"] {
-	animation: tengen-dialog-stage-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
+	animation: pi-square-dialog-stage-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-slot="dialog-stage"][data-state="closed"] {
-	animation: tengen-dialog-stage-out 150ms ease-in;
+	animation: pi-square-dialog-stage-out 150ms ease-in;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1399,13 +1399,13 @@ a {
    执行过程（思考 / 工具调用与输出）在未单独设置时自然继承 --ui-font-scale；
    用户单独设置 --process-font-scale 后，仅该子树改用独立倍率。 */
 [data-font-scope="process"] {
-	--tengen-font-scale: var(--process-font-scale, var(--ui-font-scale, 1));
+	--pi-square-font-scale: var(--process-font-scale, var(--ui-font-scale, 1));
 }
 
 [data-font-scope="ui"] {
-	--tengen-font-scale: var(--ui-font-scale, 1);
+	--pi-square-font-scale: var(--ui-font-scale, 1);
 }
 
 [data-font-scope="fixed"] {
-	--tengen-font-scale: 1;
+	--pi-square-font-scale: 1;
 }

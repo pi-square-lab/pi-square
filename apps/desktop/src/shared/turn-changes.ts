@@ -1,6 +1,6 @@
-import type { TurnFileChangeItem } from "@tengen/runtime-core";
+import type { TurnFileChangeItem } from "@pi-square/runtime-core";
 
-export const TURN_CHANGES_STATE_UPDATED_CHANNEL = "tengen:turn-changes:state-updated";
+export const TURN_CHANGES_STATE_UPDATED_CHANNEL = "pi-square:turn-changes:state-updated";
 
 export type TurnReviewSide = "additions" | "deletions";
 

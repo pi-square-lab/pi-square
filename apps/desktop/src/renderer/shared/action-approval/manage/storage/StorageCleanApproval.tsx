@@ -1,4 +1,4 @@
-import { StorageCleanListView } from "@tengen-agent/theme-ui/action-approval";
+import { StorageCleanListView } from "@pi-square-lab/theme-ui/action-approval";
 import { type ActiveActionApproval, useActionApproval } from "../../useActionApproval";
 import { ApprovalRawFallback } from "../ApprovalParts";
 import { useManageApprovalFrame } from "../useManageApprovalShell";

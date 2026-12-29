@@ -6,7 +6,7 @@ import {
 	projectsAtom,
 } from "@shared/store/atoms";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAbilitiesModel } from "../hooks/useAbilitiesModel";

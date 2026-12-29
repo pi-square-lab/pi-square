@@ -1,4 +1,4 @@
-import type { PluginNetworkRequest, PluginNetworkResponse } from "@tengen-agent/plugin-sdk";
+import type { PluginNetworkRequest, PluginNetworkResponse } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
 
 const DEFAULT_TIMEOUT_MS = 120_000;

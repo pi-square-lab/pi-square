@@ -1,6 +1,6 @@
-import { runtimeObservationFailure } from "@tengen/runtime-core";
-import type { AgentSession } from "@tengen/runtime-core/kernel";
-import type { RuntimeObservationPublisher } from "@tengen/runtime-core/observation";
+import { runtimeObservationFailure } from "@pi-square/runtime-core";
+import type { AgentSession } from "@pi-square/runtime-core/kernel";
+import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
 import type { CodingAgentSessionConfigurationState } from "../../host/session-configuration/configuration-state.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 import { CODING_AGENT_PLUGIN_CONFIGURATION_OBSERVATION } from "../../runtime-contracts/plugin-configuration-observability.js";

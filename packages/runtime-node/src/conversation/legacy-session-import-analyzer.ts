@@ -8,4 +8,4 @@ export {
 	type LegacySessionImportIssueCode,
 	type RepresentableLegacySessionImportAnalysis,
 	type UnrepresentableLegacySessionImportAnalysis,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";

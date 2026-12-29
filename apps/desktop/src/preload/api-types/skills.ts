@@ -1,4 +1,4 @@
-import type { SkillPresentation, SkillPresentationSurface, SkillVisibility } from "@tengen-agent/capability-sdk";
+import type { SkillPresentation, SkillPresentationSurface, SkillVisibility } from "@pi-square-lab/capability-sdk";
 
 export type { SkillPresentation, SkillPresentationSurface, SkillVisibility };
 
@@ -102,7 +102,7 @@ export interface ManageableSkillInfo extends SkillInfo {
 export interface DesktopSkillsApi {
 	/**
 	 * 列出可调用资源。
-	 * @param cwd 当前会话/项目 cwd，用于发现项目级 `<cwd>/.agents/skills` 与 `<cwd>/.tengen/skills`；省略则仅列全局来源。
+	 * @param cwd 当前会话/项目 cwd，用于发现项目级 `<cwd>/.agents/skills` 与 `<cwd>/.pi-square/skills`；省略则仅列全局来源。
 	 */
 	list(cwd?: string): Promise<SkillInfo[]>;
 	/**
@@ -121,7 +121,7 @@ export interface DesktopSkillsApi {
 	/** 清除指定项目的显式技能开关覆写，恢复跟随全局默认。 */
 	clearProjectOverride(cwd: string, skillKey: string): Promise<{ key: string; cwd: string }>;
 	/**
-	 * 官方能力市场已随 tengen 服务端下线（ADR-0156），调用会直接报错。
+	 * 官方能力市场已随 piSquare 服务端下线（ADR-0156），调用会直接报错。
 	 * 合同保留是因为插件 SDK 的 `skills.installFromMarket` 仍是公开 API。
 	 */
 	installFromMarketSlug(type: "skill", slug: string): Promise<SkillMarketInstallResult>;

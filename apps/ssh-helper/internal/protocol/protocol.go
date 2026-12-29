@@ -1,4 +1,4 @@
-// Package protocol defines the wire format spoken between the Tengen desktop
+// Package protocol defines the wire format spoken between the pi-square desktop
 // app and the helper running on a remote project host.
 //
 // Framing is newline-delimited JSON over the SSH channel's stdio. Binary
@@ -19,6 +19,9 @@ import "encoding/json"
 // answers ENOSYS and the client falls back to `ssh -tt`, the same capability
 // probe net.listeners already relies on.
 const Version = "1.1.0"
+
+// Product is checked independently of the wire version; other products may share the same major.
+const Product = "pi-square"
 
 // Request is a client-to-helper call. ID is echoed in the matching Response.
 type Request struct {

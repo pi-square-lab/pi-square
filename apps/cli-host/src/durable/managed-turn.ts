@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { DurableHandlers, DurableParams, DurablePeer, OperationIdentity } from "@tengen/runtime-node/durable";
+import type { DurableHandlers, DurableParams, DurablePeer, OperationIdentity } from "@pi-square/runtime-node/durable";
 
 import type { SubmitPort } from "./managed-submit-hook.js";
 

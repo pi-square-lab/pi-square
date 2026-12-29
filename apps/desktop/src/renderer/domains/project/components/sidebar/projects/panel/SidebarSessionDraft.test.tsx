@@ -21,14 +21,14 @@ import { DefaultSessionList } from "./DefaultSessionList";
 const i18n = createInstance();
 await i18n.init({ lng: "zh", fallbackLng: "zh", resources: { zh: { project: projectZh } } });
 
-const PROJECT_CWD = "/workspace/tengen";
+const PROJECT_CWD = "/workspace/pi-square";
 const SESSION_A: SidebarConversationInfo = {
 	kind: "conversation",
 	id: "session-a",
 	path: `${PROJECT_CWD}/session-a.jsonl`,
 	cwd: PROJECT_CWD,
-	name: "Tengen Release via Gh",
-	firstMessage: "Tengen Release via Gh",
+	name: "pi-square Release via Gh",
+	firstMessage: "pi-square Release via Gh",
 	modifiedAt: 20,
 };
 const SESSION_B: SidebarConversationInfo = {
@@ -54,7 +54,7 @@ const TEAM_SESSION: SidebarConversationInfo = {
 };
 const PROJECT: Project = {
 	cwd: PROJECT_CWD,
-	name: "tengen",
+	name: "pi-square",
 	type: "normal",
 	sessionCount: 3,
 };
@@ -103,7 +103,7 @@ describe("Sidebar session draft indicator user flows", () => {
 		switchSessionInputDraftScope(SESSION_A.path);
 		store.set(inputValueAtom, "发布说明草稿");
 		const view = render(renderGroup(SESSION_A.path));
-		const rowA = () => view.getByRole("button", { name: /Tengen Release via Gh/ });
+		const rowA = () => view.getByRole("button", { name: /pi-square Release via Gh/ });
 		const rowB = () => view.getByRole("button", { name: /GitHub Actions Workflow Fix/ });
 		expect(within(rowA()).queryByRole("img", { name: "草稿" })).toBeNull();
 		expect(within(rowB()).queryByRole("img", { name: "草稿" })).toBeNull();
@@ -156,7 +156,7 @@ describe("Sidebar session draft indicator user flows", () => {
 		switchSessionInputDraftScope(SESSION_A.path);
 		store.set(inputValueAtom, "稍后再发的追问");
 		const view = render(renderList(SESSION_A.path));
-		const rowA = () => view.getByRole("button", { name: /Tengen Release via Gh/ });
+		const rowA = () => view.getByRole("button", { name: /pi-square Release via Gh/ });
 		const rowTeam = () => view.getByRole("button", { name: /Release Review Team/ });
 
 		act(() => {

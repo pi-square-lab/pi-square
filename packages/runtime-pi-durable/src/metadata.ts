@@ -1,6 +1,6 @@
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
-import type { RuntimeCustomEntryInput } from "@tengen/runtime-core";
+import type { RuntimeCustomEntryInput } from "@pi-square/runtime-core";
 import type { Projection } from "./projection.js";
 import type { DurableSession } from "./session.js";
 

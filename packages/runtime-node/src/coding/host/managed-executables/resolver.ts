@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { arch, platform } from "node:os";
 import { join } from "node:path";
-import type { CodingToolExecutable, CodingToolExecutableResolver } from "@tengen/runtime-tools";
+import type { CodingToolExecutable, CodingToolExecutableResolver } from "@pi-square/runtime-tools";
 import { findExecutablesOnPath, isShimExecutablePath, probeExecutableVersion } from "../executable-resolver.js";
 import { defaultCodingToolArchiveOperations, installCodingToolArchive } from "./archive-installer.js";
 import { createCodingToolDownloadPlan, getCodingToolReleaseConfig } from "./catalog.js";
@@ -125,7 +125,7 @@ export interface ManagedCodingToolPathLookupOptions {
  * 宿主机优先查找可用的 `rg`/`fd`：
  * 1. 宿主 PATH 上通过探针校验的非 shim 二进制；
  * 2. 宿主 PATH 上通过探针校验的 shim（如 mise/Scoop shim），避免已有宿主工具仍联网下载；
- * 3. Tengen 托管目录中已存在的二进制作为兜底。
+ * 3. pi-square 托管目录中已存在的二进制作为兜底。
  */
 export function findPreferredManagedCodingToolPath(
 	tool: CodingToolExecutable,

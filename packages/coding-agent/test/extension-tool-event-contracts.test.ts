@@ -16,7 +16,7 @@ import type {
 	TreeToolInput as NodeTreeToolInput,
 	TruncationResult as NodeTruncationResult,
 	WriteToolInput as NodeWriteToolInput,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import { describe, expectTypeOf, it } from "vitest";
 import type {
 	BashToolDetails as ExtensionBashToolDetails,

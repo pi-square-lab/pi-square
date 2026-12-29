@@ -15,7 +15,7 @@ export interface SpeechModelManagerOptions {
 	platform?: NodeJS.Platform;
 	arch?: string;
 	enabled?: boolean;
-	/** 用户数据目录下的模型根目录，例如 `~/.tengen/speech-models`。 */
+	/** 用户数据目录下的模型根目录，例如 `~/.pi-square/speech-models`。 */
 	modelRoot: string;
 	/** 用户数据目录下的引擎根目录；缺省为模型根目录的同级 `speech-engine`。 */
 	engineRoot?: string;

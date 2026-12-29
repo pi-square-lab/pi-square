@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ImageContent } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ImageContent } from "@pi-square/ai";
 
 export interface PrintExtensionError {
 	readonly extensionPath: string;

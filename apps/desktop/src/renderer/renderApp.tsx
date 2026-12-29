@@ -1,5 +1,5 @@
 import { RouterProvider } from "@tanstack/react-router";
-import { ThemeHostProvider } from "@tengen-agent/theme-sdk";
+import { ThemeHostProvider } from "@pi-square-lab/theme-sdk";
 import { StrictMode } from "react";
 import type { Root } from "react-dom/client";
 import { I18nextProvider } from "react-i18next";

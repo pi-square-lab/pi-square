@@ -1,23 +1,6 @@
 import { placeholderTools } from "@domains/conversation/services/history-window-view";
-import { useSidebarState } from "@shared/app-shell/sidebar-state";
-import type { ChatConversationItem } from "@shared/store/atoms";
-import {
-	activeSessionAtom,
-	activeSessionCwdAtom,
-	activeSessionPathAtom,
-	activeSessionRuntimeIdAtom,
-	chatMessagesAtom,
-	inputValueAtom,
-	isStreamingAtom,
-	languageAtom,
-	openSessionFnRef,
-	pluginConversationOverrideAtom,
-	promptAttachmentAtom,
-	selectedModelAtom,
-	sessionExecutionModeAtom,
-} from "@shared/store/atoms";
-import type { Message } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { Message } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import type {
 	ConversationEvent,
 	ConversationMessage,
@@ -45,8 +28,25 @@ import type {
 	PluginPromptAttachment,
 	PluginSystemPromptProviderHandler,
 	SendPromptResult,
-} from "@tengen-agent/plugin-sdk";
-import { __setPluginHostBridge, PluginAppActionError } from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import { __setPluginHostBridge, PluginAppActionError } from "@pi-square-lab/plugin-sdk";
+import { useSidebarState } from "@shared/app-shell/sidebar-state";
+import type { ChatConversationItem } from "@shared/store/atoms";
+import {
+	activeSessionAtom,
+	activeSessionCwdAtom,
+	activeSessionPathAtom,
+	activeSessionRuntimeIdAtom,
+	chatMessagesAtom,
+	inputValueAtom,
+	isStreamingAtom,
+	languageAtom,
+	openSessionFnRef,
+	pluginConversationOverrideAtom,
+	promptAttachmentAtom,
+	selectedModelAtom,
+	sessionExecutionModeAtom,
+} from "@shared/store/atoms";
 import { getDefaultStore, useAtomValue } from "jotai";
 import { useMemo, useSyncExternalStore } from "react";
 import { PluginModelPicker } from "./PluginModelPicker";
@@ -110,7 +110,7 @@ type Listener = (event: ConversationEvent) => void;
 const listeners = runtimeState.conversationListeners;
 
 // 生成指标与事件桥同源（同一个 session.subscribe），单独挂一个全局键，HMR 重新求值模块时不丢读数。
-const GENERATION_METRICS_KEY = "__tengenPluginGenerationMetricsHub_v1";
+const GENERATION_METRICS_KEY = "__piSquarePluginGenerationMetricsHub_v1";
 const generationMetrics: GenerationMetricsHub = (() => {
 	const holder = globalThis as unknown as Record<string, GenerationMetricsHub | undefined>;
 	holder[GENERATION_METRICS_KEY] ??= new GenerationMetricsHub();
@@ -265,7 +265,7 @@ function startTranslator(): void {
 		emit({ type: "conversation-changed", conversation: snapshot() });
 		generationMetrics.setActiveSession(runtimeId);
 		if (!runtimeId) return;
-		void window.tengen.session
+		void window.piSquare.session
 			.subscribe(runtimeId, (event) => {
 				generationMetrics.handle(runtimeId, event);
 				translate(event);
@@ -291,10 +291,10 @@ async function invokeAgentHandler<T>(invoke: () => T | Promise<T>): Promise<T> {
 function startToolRequestListener(): void {
 	if (runtimeState.listenerStarted.toolRequest) return;
 	runtimeState.listenerStarted.toolRequest = true;
-	window.tengen.plugins.onAgentToolRequest((request) => {
+	window.piSquare.plugins.onAgentToolRequest((request) => {
 		const entry = agentToolHandlers.get(handlerKey(request.pluginId, request.handlerId, request.activationId));
 		if (!entry) {
-			void window.tengen.plugins.respondAgentTool(request.requestId, {
+			void window.piSquare.plugins.respondAgentTool(request.requestId, {
 				error: `Plugin tool handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -325,12 +325,12 @@ function startToolRequestListener(): void {
 			}),
 		).then(
 			(value) =>
-				window.tengen.plugins.respondAgentTool(request.requestId, {
+				window.piSquare.plugins.respondAgentTool(request.requestId, {
 					value,
 					effects: execution.effects,
 				}),
 			(error: unknown) =>
-				window.tengen.plugins.respondAgentTool(request.requestId, {
+				window.piSquare.plugins.respondAgentTool(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				}),
 		);
@@ -340,10 +340,10 @@ function startToolRequestListener(): void {
 function startHookRequestListener(): void {
 	if (runtimeState.listenerStarted.hookRequest) return;
 	runtimeState.listenerStarted.hookRequest = true;
-	window.tengen.plugins.onAgentHookRequest((request) => {
+	window.piSquare.plugins.onAgentHookRequest((request) => {
 		const entry = agentHookHandlers.get(handlerKey(request.pluginId, request.handlerId, request.activationId));
 		if (!entry) {
-			void window.tengen.plugins.respondAgentHook(request.requestId, {
+			void window.piSquare.plugins.respondAgentHook(request.requestId, {
 				error: `Plugin hook handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -361,11 +361,11 @@ function startHookRequestListener(): void {
 			}),
 		).then(
 			(value) =>
-				window.tengen.plugins.respondAgentHook(request.requestId, {
+				window.piSquare.plugins.respondAgentHook(request.requestId, {
 					value,
 				}),
 			(error: unknown) =>
-				window.tengen.plugins.respondAgentHook(request.requestId, {
+				window.piSquare.plugins.respondAgentHook(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				}),
 		);
@@ -375,7 +375,7 @@ function startHookRequestListener(): void {
 function startHookReleaseListener(): void {
 	if (runtimeState.listenerStarted.hookRelease) return;
 	runtimeState.listenerStarted.hookRelease = true;
-	window.tengen.plugins.onAgentHandlerReleased((event) => {
+	window.piSquare.plugins.onAgentHandlerReleased((event) => {
 		const key = handlerKey(event.pluginId, event.handlerId, event.activationId);
 		if (event.kind === "tool") releaseHandler(agentToolHandlers, key, event.activationId);
 		else if (event.kind === "hook") releaseHandler(agentHookHandlers, key, event.activationId);
@@ -398,11 +398,11 @@ function releaseHandler<T extends { activationId?: string }>(
 function startAppActionRequestListener(): void {
 	if (runtimeState.listenerStarted.appActionRequest) return;
 	runtimeState.listenerStarted.appActionRequest = true;
-	window.tengen.plugins.onAppActionRequest((request) => {
+	window.piSquare.plugins.onAppActionRequest((request) => {
 		const key = handlerKey(request.pluginId, request.handlerId);
 		const entry = appActionHandlers.get(key);
 		if (!entry) {
-			void window.tengen.plugins.respondAppAction(request.requestId, {
+			void window.piSquare.plugins.respondAppAction(request.requestId, {
 				error: `Plugin action handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -429,13 +429,13 @@ function startAppActionRequestListener(): void {
 		void Promise.resolve(invocation).then(
 			(value) => {
 				appActionInvocations.delete(request.requestId);
-				return window.tengen.plugins.respondAppAction(request.requestId, {
+				return window.piSquare.plugins.respondAppAction(request.requestId, {
 					value: request.phase === "assert-ready" ? null : value,
 				});
 			},
 			(error: unknown) => {
 				appActionInvocations.delete(request.requestId);
-				return window.tengen.plugins.respondAppAction(request.requestId, {
+				return window.piSquare.plugins.respondAppAction(request.requestId, {
 					error:
 						error instanceof PluginAppActionError
 							? { code: error.code, message: error.message, details: error.details }
@@ -446,7 +446,7 @@ function startAppActionRequestListener(): void {
 			},
 		);
 	});
-	window.tengen.plugins.onAppActionCancel(({ requestId }) => {
+	window.piSquare.plugins.onAppActionCancel(({ requestId }) => {
 		const invocation = appActionInvocations.get(requestId);
 		if (!invocation) return;
 		appActionInvocations.delete(requestId);
@@ -457,10 +457,10 @@ function startAppActionRequestListener(): void {
 function startContinuationRequestListener(): void {
 	if (runtimeState.listenerStarted.continuationRequest) return;
 	runtimeState.listenerStarted.continuationRequest = true;
-	window.tengen.plugins.onContinuationRequest((request) => {
+	window.piSquare.plugins.onContinuationRequest((request) => {
 		const entry = continuationHandlers.get(handlerKey(request.pluginId, request.handlerId, request.activationId));
 		if (!entry) {
-			void window.tengen.plugins.respondContinuation(request.requestId, {
+			void window.piSquare.plugins.respondContinuation(request.requestId, {
 				error: `Plugin continuation handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -486,12 +486,12 @@ function startContinuationRequestListener(): void {
 			}),
 		).then(
 			(value) =>
-				window.tengen.plugins.respondContinuation(request.requestId, {
+				window.piSquare.plugins.respondContinuation(request.requestId, {
 					value,
 					effects: execution.effects,
 				}),
 			(error: unknown) =>
-				window.tengen.plugins.respondContinuation(request.requestId, {
+				window.piSquare.plugins.respondContinuation(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				}),
 		);
@@ -501,10 +501,10 @@ function startContinuationRequestListener(): void {
 function startSystemPromptRequestListener(): void {
 	if (runtimeState.listenerStarted.systemPromptRequest) return;
 	runtimeState.listenerStarted.systemPromptRequest = true;
-	window.tengen.plugins.onSystemPromptRequest((request) => {
+	window.piSquare.plugins.onSystemPromptRequest((request) => {
 		const entry = systemPromptHandlers.get(handlerKey(request.pluginId, request.handlerId, request.activationId));
 		if (!entry) {
-			void window.tengen.plugins.respondSystemPrompt(request.requestId, {
+			void window.piSquare.plugins.respondSystemPrompt(request.requestId, {
 				error: `Plugin system prompt handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -534,13 +534,13 @@ function startSystemPromptRequestListener(): void {
 		).then(
 			(value) => {
 				if (Array.isArray(value)) execution.effects.push(...value);
-				return window.tengen.plugins.respondSystemPrompt(request.requestId, {
+				return window.piSquare.plugins.respondSystemPrompt(request.requestId, {
 					value: execution.effects,
 					effects: [],
 				});
 			},
 			(error: unknown) =>
-				window.tengen.plugins.respondSystemPrompt(request.requestId, {
+				window.piSquare.plugins.respondSystemPrompt(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				}),
 		);
@@ -550,21 +550,21 @@ function startSystemPromptRequestListener(): void {
 function startMediaProviderRequestListener(): void {
 	if (runtimeState.listenerStarted.mediaProviderRequest) return;
 	runtimeState.listenerStarted.mediaProviderRequest = true;
-	window.tengen.plugins.onMediaProviderRequest((request) => {
+	window.piSquare.plugins.onMediaProviderRequest((request) => {
 		const registration = mediaProviderHandlers.get(handlerKey(request.pluginId, request.handlerId));
 		if (!registration) {
-			void window.tengen.plugins.respondMediaProvider(request.requestId, {
+			void window.piSquare.plugins.respondMediaProvider(request.requestId, {
 				error: `Plugin media provider handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
 		}
 		const context = {
 			invocationId: request.requestId,
-			readInput: (inputId: string) => window.tengen.plugins.readMediaProviderInput(request.requestId, inputId),
+			readInput: (inputId: string) => window.piSquare.plugins.readMediaProviderInput(request.requestId, inputId),
 			uploadInput: <T = unknown>(
 				inputId: string,
-				input: Parameters<typeof window.tengen.plugins.uploadMediaProviderInput>[2],
-			) => window.tengen.plugins.uploadMediaProviderInput<T>(request.requestId, inputId, input),
+				input: Parameters<typeof window.piSquare.plugins.uploadMediaProviderInput>[2],
+			) => window.piSquare.plugins.uploadMediaProviderInput<T>(request.requestId, inputId, input),
 		};
 		let invocation: Promise<PluginMediaProviderJob> | undefined;
 		if (request.operation === "submit") {
@@ -575,15 +575,15 @@ function startMediaProviderRequestListener(): void {
 			invocation = registration.cancelJob?.((request.input as { jobId: string }).jobId, context);
 		}
 		if (!invocation) {
-			void window.tengen.plugins.respondMediaProvider(request.requestId, {
+			void window.piSquare.plugins.respondMediaProvider(request.requestId, {
 				error: `Plugin media provider operation is unsupported: ${request.operation}`,
 			});
 			return;
 		}
 		void Promise.resolve(invocation).then(
-			(value) => window.tengen.plugins.respondMediaProvider(request.requestId, { value }),
+			(value) => window.piSquare.plugins.respondMediaProvider(request.requestId, { value }),
 			(error: unknown) =>
-				window.tengen.plugins.respondMediaProvider(request.requestId, {
+				window.piSquare.plugins.respondMediaProvider(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				}),
 		);
@@ -593,10 +593,10 @@ function startMediaProviderRequestListener(): void {
 function startOcrProviderRequestListener(): void {
 	if (runtimeState.listenerStarted.ocrProviderRequest) return;
 	runtimeState.listenerStarted.ocrProviderRequest = true;
-	window.tengen.plugins.onOcrProviderRequest((request) => {
+	window.piSquare.plugins.onOcrProviderRequest((request) => {
 		const registration = ocrProviderHandlers.get(handlerKey(request.pluginId, request.handlerId));
 		if (!registration) {
-			void window.tengen.plugins.respondOcrProvider(request.requestId, {
+			void window.piSquare.plugins.respondOcrProvider(request.requestId, {
 				error: `Plugin OCR provider handler not found: ${request.pluginId}/${request.handlerId}`,
 			});
 			return;
@@ -606,28 +606,28 @@ function startOcrProviderRequestListener(): void {
 		const context = {
 			signal: controller.signal,
 			invocationId: request.requestId,
-			getInputUrl: (inputId: string) => window.tengen.plugins.getOcrProviderInputUrl(request.requestId, inputId),
+			getInputUrl: (inputId: string) => window.piSquare.plugins.getOcrProviderInputUrl(request.requestId, inputId),
 			uploadInput: <T = unknown>(
 				inputId: string,
-				input: Parameters<typeof window.tengen.plugins.uploadOcrProviderInput>[2],
-			) => window.tengen.plugins.uploadOcrProviderInput<T>(request.requestId, inputId, input),
+				input: Parameters<typeof window.piSquare.plugins.uploadOcrProviderInput>[2],
+			) => window.piSquare.plugins.uploadOcrProviderInput<T>(request.requestId, inputId, input),
 			reportProgress: (event: OcrProgress) =>
-				void window.tengen.plugins.reportOcrProviderProgress(request.requestId, event),
+				void window.piSquare.plugins.reportOcrProviderProgress(request.requestId, event),
 		};
 		void Promise.resolve(registration.recognize(request.input, context)).then(
 			(value: OcrProviderResult) => {
 				ocrProviderInvocations.delete(request.requestId);
-				return window.tengen.plugins.respondOcrProvider(request.requestId, { value });
+				return window.piSquare.plugins.respondOcrProvider(request.requestId, { value });
 			},
 			(error: unknown) => {
 				ocrProviderInvocations.delete(request.requestId);
-				return window.tengen.plugins.respondOcrProvider(request.requestId, {
+				return window.piSquare.plugins.respondOcrProvider(request.requestId, {
 					error: error instanceof Error ? error.message : String(error),
 				});
 			},
 		);
 	});
-	window.tengen.plugins.onOcrProviderCancel(({ requestId }) => ocrProviderInvocations.get(requestId)?.abort());
+	window.piSquare.plugins.onOcrProviderCancel(({ requestId }) => ocrProviderInvocations.get(requestId)?.abort());
 }
 
 export function registerPluginAgentToolHandler(options: {
@@ -786,7 +786,7 @@ const conversation: PluginConversationApi = {
 	},
 	abort: async (): Promise<void> => {
 		const active = store.get(activeSessionAtom);
-		if (active?.runtimeId) await window.tengen.session.abort(active.runtimeId);
+		if (active?.runtimeId) await window.piSquare.session.abort(active.runtimeId);
 	},
 	getMessages: (options?: { readonly limit?: number }): ConversationMessage[] => {
 		// 团队会话挂着时读团队自己的对话流：此时 chatMessagesAtom 是之前那个单智能体会话的。

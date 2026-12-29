@@ -1,11 +1,11 @@
-import type { AtPanelClassNames } from "@tengen-agent/theme-ui/chat";
+import type { AtPanelClassNames } from "@pi-square-lab/theme-ui/chat";
 
 export type {
 	AtPanelClassNames,
 	AtPanelEntryModel,
 	AtPanelLabels,
 	AtPanelViewProps,
-} from "@tengen-agent/theme-ui/chat";
+} from "@pi-square-lab/theme-ui/chat";
 
 /** A caller supplied candidate shown alongside file results in the shared @ panel. */
 export interface AtPanelItem {

@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { InMemoryRuntimeSessionValueIndex, type RuntimeSessionObservationEvent } from "@tengen/runtime-core";
-import type { AgentSession, ModelCallContributionContext, SessionContextRecord } from "@tengen/runtime-core/kernel";
+import { InMemoryRuntimeSessionValueIndex, type RuntimeSessionObservationEvent } from "@pi-square/runtime-core";
+import type { AgentSession, ModelCallContributionContext, SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import {
 	createNodeFileToolRegistrations,
 	createNodeHostSessionCommandEnvironment,
@@ -11,9 +11,9 @@ import {
 	createTreeToolRegistration,
 	type ForegroundCommandOperations,
 	resolveNodeCommandToolName,
-} from "@tengen/runtime-node/coding";
-import { clearSessionGrants, listSessionGrants } from "@tengen/runtime-node/sandbox";
-import type { CodingToolCatalogEntry } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-node/coding";
+import { clearSessionGrants, listSessionGrants } from "@pi-square/runtime-node/sandbox";
+import type { CodingToolCatalogEntry } from "@pi-square/runtime-tools";
 import { describe, expect, it, vi } from "vitest";
 import { routeReadOnlyToolsThroughExecutionRuntime } from "../../src/composition/tool-surface/runtime-tool-surface.js";
 import type { CodingAgentSandboxAuthorizationPort } from "../../src/execution/sandbox/authorization-contract.js";
@@ -136,8 +136,8 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 		}
 	});
 
-	it("guards composition-level read-only tools only while the session is sandboxed (tengen-agent/tengen#112)", async () => {
-		const home = await realpath(await mkdtemp(join(tmpdir(), "tengen-runtime-home-")));
+	it("guards composition-level read-only tools only while the session is sandboxed (pi-square-lab/pi-square#112)", async () => {
+		const home = await realpath(await mkdtemp(join(tmpdir(), "pi-square-runtime-home-")));
 		await mkdir(join(home, ".ssh"));
 		vi.stubEnv("HOME", home);
 		vi.stubEnv("USERPROFILE", home);

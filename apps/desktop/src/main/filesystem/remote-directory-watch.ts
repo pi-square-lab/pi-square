@@ -1,4 +1,4 @@
-import { parseProjectLocation, type RemoteDirectoryEntry } from "@tengen/ssh-transport";
+import { parseProjectLocation, type RemoteDirectoryEntry } from "@pi-square/ssh-transport";
 import { getSshConnection } from "../ssh/ssh-runtime.js";
 import { assertRemotePathWithinProject } from "./remote-filesystem.js";
 

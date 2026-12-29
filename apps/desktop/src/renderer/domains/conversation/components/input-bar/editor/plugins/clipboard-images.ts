@@ -1,4 +1,4 @@
-import { extractTengenUserMessageClipboardImages } from "@/shared/clipboard";
+import { extractPiSquareUserMessageClipboardImages } from "@/shared/clipboard";
 import type { Base64Image } from "../persistImages";
 
 interface ClipboardDataLike {
@@ -6,17 +6,17 @@ interface ClipboardDataLike {
 	getData(format: string): string;
 }
 
-export interface TengenMessageClipboardImages {
-	kind: "tengen-message";
+export interface PiSquareMessageClipboardImages {
+	kind: "pi-square-message";
 	images: Base64Image[];
 	messageText: string;
 }
 
-export type ClipboardImages = TengenMessageClipboardImages | { kind: "files"; files: File[] };
+export type ClipboardImages = PiSquareMessageClipboardImages | { kind: "files"; files: File[] };
 
-export function readTengenMessageClipboardImages(html: string, text: string): TengenMessageClipboardImages | null {
-	const images = extractTengenUserMessageClipboardImages(html);
-	return images.length > 0 ? { kind: "tengen-message", images, messageText: text } : null;
+export function readPiSquareMessageClipboardImages(html: string, text: string): PiSquareMessageClipboardImages | null {
+	const images = extractPiSquareUserMessageClipboardImages(html);
+	return images.length > 0 ? { kind: "pi-square-message", images, messageText: text } : null;
 }
 
 export function readClipboardImageFiles(clipboardData: Pick<ClipboardDataLike, "items">): File[] {
@@ -29,7 +29,7 @@ export function readClipboardImageFiles(clipboardData: Pick<ClipboardDataLike, "
 export function readClipboardImages(clipboardData: ClipboardDataLike): ClipboardImages {
 	// The native clipboard also exposes the first image as a file. Prefer the marked
 	// HTML entry so a multi-image message does not duplicate that first image.
-	const richMessage = readTengenMessageClipboardImages(
+	const richMessage = readPiSquareMessageClipboardImages(
 		clipboardData.getData("text/html"),
 		clipboardData.getData("text/plain"),
 	);

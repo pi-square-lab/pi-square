@@ -2,7 +2,7 @@ import {
 	AddAiServiceDialogView,
 	type AddAiServicePresetOption,
 	type AddAiServiceSelectedPreset,
-} from "@tengen-agent/theme-ui/settings";
+} from "@pi-square-lab/theme-ui/settings";
 import { EndpointTransportField } from "./EndpointTransportField";
 import { apiLabel, type EndpointPreferences, endpointPreferences } from "./model-api-options";
 import { useEffect, useMemo, useState } from "react";

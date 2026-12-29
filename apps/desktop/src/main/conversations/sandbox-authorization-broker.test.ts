@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@tengen/coding-agent/function-extensions";
+import type { CodingAgentSandboxAuthorizationFunctionRequest } from "@pi-square/coding-agent/function-extensions";
 import type { WebContents } from "electron";
 import { expect, it } from "vitest";
 import { DesktopSandboxAuthorizationBroker } from "./sandbox-authorization-broker.js";

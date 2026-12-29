@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createDurableLoopback, createDurablePeer, operationDigest } from "@tengen/runtime-node/durable";
+import { createDurableLoopback, createDurablePeer, operationDigest } from "@pi-square/runtime-node/durable";
 import { expect, it, onTestFinished } from "vitest";
 import { managedSubmitHook } from "../src/durable/managed-submit-hook.js";
 import { managedTurn } from "../src/durable/managed-turn.js";

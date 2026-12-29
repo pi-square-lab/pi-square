@@ -1,4 +1,4 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
 import { AnimatePresence, motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 

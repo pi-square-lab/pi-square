@@ -60,7 +60,7 @@ describe("user-message actions Runtime readiness", () => {
 		const store = getDefaultStore();
 		const forkSession = vi.fn(async () => ({ path: "C:/sessions/fork.jsonl" }));
 		const openSession = vi.fn(async () => undefined);
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { session: { forkSession } },
 		});
@@ -109,7 +109,7 @@ describe("user-message actions Runtime readiness", () => {
 		let resume!: () => void;
 		const gate = new Promise<void>((resolve) => { resume = resolve; });
 		const reads: string[] = [];
-		vi.stubGlobal("tengen", { session: {
+		vi.stubGlobal("piSquare", { session: {
 			async switchBranch(_runtimeId: string, id: string) { selected = id; },
 			async getFullHistory() {
 				const entryId = selected;

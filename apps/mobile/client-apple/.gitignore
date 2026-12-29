@@ -1,10 +1,12 @@
 build/
-TengenKit/.build/
-TengenKit/.swiftpm/
-TengenRTC/.build/
-TengenRTC/.swiftpm/
-*.xcodeproj/xcuserdata/
-*.xcodeproj/project.xcworkspace/xcuserdata/
+PiSquareKit/.build/
+PiSquareKit/.swiftpm/
+PiSquareRTC/.build/
+PiSquareRTC/.swiftpm/
+# 只维护 XcodeGen 工程定义，不分发旧工程或签名设置。
+*.xcodeproj/
+PiSquare/Resources/Info.plist
+PiSquareWidgets/Info.plist
 DerivedData/
 .DS_Store
 Config/Local.xcconfig

@@ -1,4 +1,4 @@
-import type { StreamFunction } from "@tengen/ai";
+import type { StreamFunction } from "@pi-square/ai";
 import type {
 	ConversationDocument,
 	RuntimeHostSessionAssembly,
@@ -6,12 +6,12 @@ import type {
 	RuntimeResources,
 	RuntimeSessionCreateRequest,
 	RuntimeSessionInputQueueMode,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	projectConversationDocumentHistory,
 	selectConversationDocumentMessages,
-} from "@tengen/runtime-core/conversation";
-import type { RuntimeToolDefinition, SessionContextRecord } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/conversation";
+import type { RuntimeToolDefinition, SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import type { DurableChildPolicy } from "./children/index.js";
 import { type DurableForkDirectory, forkSession } from "./fork.js";
 import { historyCommands } from "./history-tree.js";

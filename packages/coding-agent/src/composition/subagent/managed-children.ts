@@ -1,10 +1,10 @@
-import { Type } from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
 import {
 	defineSessionExtensionObservation,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
-import { emptyUsage, taskPath } from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-core/session-extensions";
+import { emptyUsage, taskPath } from "@pi-square/runtime-subagents";
+import { Type } from "@sinclair/typebox";
+import { Value } from "@sinclair/typebox/value";
 import {
 	CODING_AGENT_SUBAGENT_INTERRUPT,
 	CODING_AGENT_SUBAGENTS_READ,

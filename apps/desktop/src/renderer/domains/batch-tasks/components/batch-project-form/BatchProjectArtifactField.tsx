@@ -1,4 +1,4 @@
-import { BatchProjectArtifactFieldView } from "@tengen-agent/theme-ui/batch-tasks/BatchProjectArtifactFieldView";
+import { BatchProjectArtifactFieldView } from "@pi-square-lab/theme-ui/batch-tasks/BatchProjectArtifactFieldView";
 import { useTranslation } from "react-i18next";
 import { compactLines } from "../../utils/batchProjectFormData";
 

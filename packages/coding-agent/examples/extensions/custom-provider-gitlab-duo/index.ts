@@ -5,7 +5,7 @@
  * Delegates to pi-ai's built-in Anthropic and OpenAI streaming implementations.
  *
  * Usage:
- *   tengen -e ./packages/coding-agent/examples/extensions/custom-provider-gitlab-duo
+ *   piSquare -e ./packages/coding-agent/examples/extensions/custom-provider-gitlab-duo
  *   # Then /login gitlab-duo, or set GITLAB_TOKEN=glpat-...
  */
 
@@ -20,8 +20,8 @@ import {
 	type SimpleStreamOptions,
 	streamSimpleAnthropic,
 	streamSimpleOpenAIResponses,
-} from "@tengen/ai";
-import type { ExtensionAPI } from "@tengen/coding-agent";
+} from "@pi-square/ai";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 // =============================================================================
 // Constants

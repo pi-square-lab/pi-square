@@ -1,5 +1,5 @@
-import type { TeamSessionDocument } from "@tengen/agent-team";
-import { type ConversationDocument, createEmptyConversationDocument } from "@tengen/runtime-core";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
+import { type ConversationDocument, createEmptyConversationDocument } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { TeamNotificationJournal, undeliveredTeamNotifications } from "./team-notification-journal.js";

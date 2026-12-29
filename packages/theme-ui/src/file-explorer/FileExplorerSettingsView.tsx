@@ -1,7 +1,7 @@
-import { Button } from "@tengen-agent/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@tengen-agent/ui/select";
-import { Switch } from "@tengen-agent/ui/switch";
+import { Button } from "@pi-square-lab/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@pi-square-lab/ui/select";
+import { Switch } from "@pi-square-lab/ui/switch";
 import { useId, type JSX } from "react";
 
 export interface FileExplorerSettingsViewProps {

@@ -1,5 +1,5 @@
-import { useBottomPanel, useTranslation } from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+import { useBottomPanel, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { type JSX, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getScriptsFs } from "../runtime";
 import { discoverScripts } from "../scripts/discover";

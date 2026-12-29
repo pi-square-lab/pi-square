@@ -1,5 +1,5 @@
 import type { BatchTask } from "@shared/store/atoms";
-import { BatchTaskCardView } from "@tengen-agent/theme-ui/batch-tasks";
+import { BatchTaskCardView } from "@pi-square-lab/theme-ui/batch-tasks";
 import { memo } from "react";
 import { useBatchTaskCardModel } from "../../hooks/useBatchTaskCardModel";
 import type { TaskCallbacks } from "./types";

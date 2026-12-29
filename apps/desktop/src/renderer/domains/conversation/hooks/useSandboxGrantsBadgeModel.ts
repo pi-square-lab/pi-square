@@ -1,5 +1,5 @@
-import type { RuntimeSandboxGrantInfo } from "@tengen/runtime-core";
-import type { SandboxGrantsBadgeViewLabels, SandboxGrantViewItem } from "@tengen-agent/theme-ui/chat";
+import type { RuntimeSandboxGrantInfo } from "@pi-square/runtime-core";
+import type { SandboxGrantsBadgeViewLabels, SandboxGrantViewItem } from "@pi-square-lab/theme-ui/chat";
 import type { TFunction } from "i18next";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,7 +66,7 @@ export function useSandboxGrantsBadgeModel(runtimeIds: readonly string[]): Sandb
 			const results = await Promise.allSettled(
 				runtimeIds.map(async (runtimeId) => ({
 					runtimeId,
-					grants: await window.tengen.session.listSandboxGrants(runtimeId),
+					grants: await window.piSquare.session.listSandboxGrants(runtimeId),
 				})),
 			);
 			setGrants(
@@ -106,14 +106,14 @@ export function useSandboxGrantsBadgeModel(runtimeIds: readonly string[]): Sandb
 		async (scopedGrantId: string) => {
 			const scopedGrant = grants.find(({ runtimeId, grant }) => `${runtimeId}:${grant.id}` === scopedGrantId);
 			if (!scopedGrant) return;
-			await window.tengen.session.revokeSandboxGrant(scopedGrant.runtimeId, scopedGrant.grant.id);
+			await window.piSquare.session.revokeSandboxGrant(scopedGrant.runtimeId, scopedGrant.grant.id);
 			await refresh();
 		},
 		[grants, refresh],
 	);
 
 	const handleRevokeAll = useCallback(async () => {
-		await Promise.all(runtimeIds.map((runtimeId) => window.tengen.session.revokeAllSandboxGrants(runtimeId)));
+		await Promise.all(runtimeIds.map((runtimeId) => window.piSquare.session.revokeAllSandboxGrants(runtimeId)));
 		await refresh();
 	}, [runtimeIds, refresh]);
 

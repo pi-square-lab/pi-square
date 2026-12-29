@@ -1,4 +1,4 @@
-export const REMOTION_DOCUMENT_MIME_TYPE = "application/vnd.tengen.remotion-project+json";
+export const REMOTION_DOCUMENT_MIME_TYPE = "application/vnd.piSquare.remotion-project+json";
 
 export interface RemotionRenderDocument {
 	schemaVersion: 1;

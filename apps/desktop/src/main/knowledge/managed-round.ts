@@ -6,13 +6,14 @@ import {
 	type KnowledgePlan,
 	knowledgeNames,
 	knowledgeTarget,
-} from "@tengen/cli-host/durable/text-binding";
-import type { KnowledgeProcessingUsage } from "@tengen/coding-agent/composition";
-import { buildProcessingPrompt, processingRecordsCwd, type RawsDiff } from "@tengen/runtime-knowledge";
-import { operationDigest } from "@tengen/runtime-node/durable";
-import { createAsyncExecutionGate } from "@tengen/runtime-tools";
+} from "@pi-square/cli-host/durable/text-binding";
+import type { KnowledgeProcessingUsage } from "@pi-square/coding-agent/composition";
+import { buildProcessingPrompt, processingRecordsCwd, type RawsDiff } from "@pi-square/runtime-knowledge";
+import { operationDigest } from "@pi-square/runtime-node/durable";
+import { createAsyncExecutionGate } from "@pi-square/runtime-tools";
 import { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import { createManagedDesktopProject } from "../agent-runtime/managed-project.js";
+import { mainT } from "../i18n/index.js";
 import { publishKnowledgeRecord } from "./managed-records.js";
 
 /** 仅主进程签发；知识设置、模型正文和历史均不能配置能力。 */
@@ -20,6 +21,7 @@ export interface KnowledgeAuthority
 	extends Pick<CliTextOptions, "entries" | "model" | "resolveCredential" | "proxy" | "useProxy"> {
 	readonly root: string;
 	readonly subject: string;
+	readonly signal: AbortSignal;
 	readonly authorize: (plan: Readonly<KnowledgePlan>, modelKey: string) => AbortSignal | undefined;
 }
 
@@ -44,13 +46,13 @@ export async function runManagedKnowledgeRound(
 	if (
 		root !== authority.root ||
 		cwd !== processingRecordsCwd(root) ||
-		sessionDir !== join(cwd, ".tengen", "sessions") ||
+		sessionDir !== join(cwd, ".pi-square", "sessions") ||
 		(await realpath(root)) !== root ||
 		(await realpath(cwd)) !== cwd ||
 		modelKey !== `${model.provider}/${model.id}` ||
 		(options.reasoningLevel !== undefined && options.reasoningLevel !== "off")
 	)
-		throw new Error("Unsupported managed knowledge selection");
+		throw new Error(mainT("runtime.knowledgeUnavailable"));
 	const prompts = batches.map((batch) => buildProcessingPrompt(batch, root));
 	const plan: KnowledgePlan = {
 		root,
@@ -73,10 +75,13 @@ export async function runManagedKnowledgeRound(
 			],
 		})),
 	};
-	if (signal.aborted) return;
+	if (signal.aborted) return authority.signal;
+	authority.signal.throwIfAborted();
 	const grant = authority.authorize(structuredClone(plan), modelKey);
-	if (!(grant instanceof AbortSignal) || grant.aborted) throw new Error("Knowledge round not authorized");
-	const lifetime = AbortSignal.any([signal, grant]);
+	if (!(grant instanceof AbortSignal) || grant.aborted) throw new Error(mainT("runtime.knowledgeUnavailable"));
+	const lease = AbortSignal.any([authority.signal, grant]);
+	lease.throwIfAborted();
+	const lifetime = AbortSignal.any([signal, lease]);
 	const roundId = plan.batches[0].family;
 	// 单轮独立目录，首次创建即为开通依据。旧收据与未确认的记录不因后续轮次而复用。
 	const directory = join(sessionDir, roundId);
@@ -90,7 +95,7 @@ export async function runManagedKnowledgeRound(
 		directory,
 		executionMode: "sandbox",
 		scope: { cwd, subject, revision: roundId, agentId: "coding-agent", family: roundId },
-		leases: new Map(plan.batches.map(({ family }) => [family, grant])),
+		leases: new Map(plan.batches.map(({ family }) => [family, lease])),
 		knowledge: {
 			plan,
 			verify(item, ctx) {
@@ -119,6 +124,9 @@ export async function runManagedKnowledgeRound(
 	await mkdir(sessionDir, { recursive: true, mode: 0o700 });
 	if ((await realpath(sessionDir)) !== sessionDir) throw new Error("Invalid knowledge storage root");
 	await mkdir(directory, { mode: 0o700 });
+	lease.throwIfAborted();
+	await durable.prepareDirectory(true);
+	lease.throwIfAborted();
 	await publishKnowledgeRecord(directory, plan);
 	const runtime = new DesktopRuntimeHost({
 		durable,
@@ -182,7 +190,7 @@ export async function runManagedKnowledgeRound(
 				if (!signal.aborted) throw error;
 			}
 		});
-		grant.throwIfAborted();
+		lease.throwIfAborted();
 	} catch (error) {
 		failure = { error };
 	}
@@ -199,4 +207,7 @@ export async function runManagedKnowledgeRound(
 		throw new AggregateError(errors, "Knowledge session teardown interrupted");
 	}
 	if (failure) throw failure.error;
+	// 写者退出后，批次租约仍需覆盖控制器解锁、收尾与失败账写入。
+	lease.throwIfAborted();
+	return lease;
 }

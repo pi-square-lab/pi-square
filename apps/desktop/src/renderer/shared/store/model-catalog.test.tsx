@@ -28,7 +28,7 @@ beforeEach(() => {
 	vi.setSystemTime(new Date("2026-08-20T00:00:00Z"));
 	currentConfig = localCatalog("qwen-old");
 	getCount = 0;
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		writable: true,
 		value: {

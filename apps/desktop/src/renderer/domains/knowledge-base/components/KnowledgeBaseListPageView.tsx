@@ -1,7 +1,7 @@
-import { KnowledgeBreadcrumbView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeBreadcrumbView } from "@pi-square-lab/theme-ui/knowledge";
 import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "motion/react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 
 import { cn } from "@shared/lib/utils";
 import { SettingsAiAssist } from "../../settings/ai-assist";

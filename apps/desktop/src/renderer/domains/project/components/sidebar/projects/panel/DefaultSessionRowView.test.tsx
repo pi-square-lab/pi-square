@@ -5,7 +5,7 @@ import {
 	DefaultSessionRowView,
 	type DefaultSessionRowViewProps,
 	SessionRowView,
-} from "@tengen-agent/theme-ui/project";
+} from "@pi-square-lab/theme-ui/project";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);

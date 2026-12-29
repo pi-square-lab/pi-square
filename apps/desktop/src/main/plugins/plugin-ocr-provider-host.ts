@@ -1,7 +1,7 @@
 import type { openAsBlob } from "node:fs";
 import { basename } from "node:path";
-import type { OcrProviderInput, OcrResult } from "@tengen-agent/capability-sdk";
-import type { OcrTransferResponse, OcrUploadRequest, PluginPermission } from "@tengen-agent/plugin-sdk";
+import type { OcrProviderInput, OcrResult } from "@pi-square-lab/capability-sdk";
+import type { OcrTransferResponse, OcrUploadRequest, PluginPermission } from "@pi-square-lab/plugin-sdk";
 import type { WebContents } from "electron";
 import type {
 	InstalledPlugin,
@@ -145,7 +145,7 @@ export class PluginOcrProviderHost {
 		const path = await invocation.context.getInputPath(requireString(inputIdValue, "OCR input id"));
 		const token = createEphemeralMediaToken(path, "application/octet-stream");
 		invocation.tokens.add(token);
-		return `tengen-media://local/stream?token=${token}`;
+		return `pi-square-media://local/stream?token=${token}`;
 	}
 
 	async uploadInput(

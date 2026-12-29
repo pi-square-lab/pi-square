@@ -46,7 +46,7 @@ export function useConnectorGrid(open: boolean, prefetch = false): ConnectorGrid
 	useEffect(() => {
 		if (!open && !prefetch) return;
 		let cancelled = false;
-		void window.tengen.mcp
+		void window.piSquare.mcp
 			.get()
 			.then((config) => {
 				if (!cancelled) setServers(config.mcpServers ?? {});

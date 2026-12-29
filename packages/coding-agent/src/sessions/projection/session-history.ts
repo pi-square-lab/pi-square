@@ -1,4 +1,4 @@
-import type { Message, TextContent } from "@tengen/ai";
+import type { Message, TextContent } from "@pi-square/ai";
 import {
 	type AssistantTurnTiming,
 	type HistoryEntry,
@@ -9,7 +9,7 @@ import {
 	parseTurnFileChangesData,
 	TURN_FILE_CHANGE_STATE_CUSTOM_TYPE,
 	TURN_FILE_CHANGES_CUSTOM_TYPE,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	PROMPT_ATTACHMENT_CONTEXT_TYPE,
 	PROMPT_ATTACHMENT_REFERENCE_TYPE,

@@ -4,12 +4,12 @@
 
 ## 样式隔离：正常写 Tailwind 或 CSS
 
-使用 `@tengen-agent/plugin-vite` 构建时，插件 CSS 会自动包进以
-`[data-tengen-plugin-root="<id>"]` 为根的原生 `@scope`，`:root` / `:host` 会自动映射为
+使用 `@pi-square-lab/plugin-vite` 构建时，插件 CSS 会自动包进以
+`[data-pi-square-plugin-root="<id>"]` 为根的原生 `@scope`，`:root` / `:host` 会自动映射为
 `:scope`。
 插件作者不需要手写插件 id 前缀或 cascade layer，可以正常使用 Tailwind，也可以编写业务 CSS。
 
-宿主加载插件 CSS 时还会统一放入低优先级 `tengen-plugins` layer，兼容旧版构建产物，
+宿主加载插件 CSS 时还会统一放入低优先级 `pi-square-plugins` layer，兼容旧版构建产物，
 避免插件样式覆盖 Desktop。插件仍与宿主共享同一 document，不要依赖修改 `body`、`html`
 或宿主私有 class；这些选择器在新版构建中不会匹配到插件根以外的元素。
 
@@ -30,8 +30,8 @@
 ```
 
 - Vite 配 `@tailwindcss/vite`；入口 `import "./style.css"` 一次即可。
-- `tengenPluginFederation` 会在 Tailwind 编译前自动注入
-  `@tengen-agent/plugin-sdk/tailwind-theme.css` 的纯 Token 契约；插件不需要导入
+- `piSquarePluginFederation` 会在 Tailwind 编译前自动注入
+  `@pi-square-lab/plugin-sdk/tailwind-theme.css` 的纯 Token 契约；插件不需要导入
   Desktop CSS、SDK 主题 CSS，也不需要重复声明 `@theme`。
 - `plugin.json`：`"styles": ["dist/style.css"]`。
 - 如不需要 preflight，也可以继续只导入 `theme.css` + `utilities.css` 以减小产物。
@@ -139,24 +139,24 @@ function Icon() {
 
 ## React 是宿主单例
 
-`react` / `react-dom` 运行时由**宿主作为共享单例**提供，不打进你的 bundle（`tengenPluginFederation` 已设 `singleton + import:false`）。因此：
+`react` / `react-dom` 运行时由**宿主作为共享单例**提供，不打进你的 bundle（`piSquarePluginFederation` 已设 `singleton + import:false`）。因此：
 
 - 你的插件与宿主用**同一个 React**，hook、context、状态都跨得过去（这正是 `useActiveConversation` 等能工作的前提）。
 - `package.json` 里的 `react` 只用于类型与本地构建，别试图 bundle 一份自己的 React。
-- `@tengen-agent/plugin-sdk` 同样 external，运行时由宿主提供。
+- `@pi-square-lab/plugin-sdk` 同样 external，运行时由宿主提供。
 
-## 可选：`@tengen-agent/ui` 宿主 primitives
+## 可选：`@pi-square-lab/ui` 宿主 primitives
 
 插件**可以**直接使用宿主的设计系统 primitives，与 App chrome 对齐：
 
 ```tsx
-import { Button, Switch, Slider, Dialog, DialogContent, cn } from "@tengen-agent/ui";
+import { Button, Switch, Slider, Dialog, DialogContent, cn } from "@pi-square-lab/ui";
 ```
 
 同时在 Vite 配置中显式开启宿主 UI 共享：
 
 ```ts
-tengenPluginFederation({
+piSquarePluginFederation({
   name: "my_plugin",
   hostUi: true,
 });
@@ -166,22 +166,22 @@ tengenPluginFederation({
 
 | 项 | 说明 |
 | --- | --- |
-| 运行时 | 由宿主单例提供（MF share + `tengen-host://ui`），**不要**打进插件 bundle |
-| 构建 | `hostUi: true` 会把 `@tengen-agent/ui` 设为 `shared.singleton + import:false`，并 rollup external |
-| `package.json` | 仅作类型 / 本地 tsc：`devDependencies` 里 `@tengen-agent/ui`（仓库内 `workspace:*`，仓库外按发布版本） |
+| 运行时 | 由宿主单例提供（MF share + `pi-square-host://ui`），**不要**打进插件 bundle |
+| 构建 | `hostUi: true` 会把 `@pi-square-lab/ui` 设为 `shared.singleton + import:false`，并 rollup external |
+| `package.json` | 仅作类型 / 本地 tsc：`devDependencies` 里 `@pi-square-lab/ui`（仓库内 `workspace:*`，仓库外按发布版本） |
 | 样式 | 组件 class 走宿主全局 token / Tailwind；插件 scoped CSS **管不到** Dialog 等 portal 到 `document.body` 的浮层（浮层依赖宿主已加载的全局样式，这是预期行为） |
-| 宿主版本 | 需要宿主提供 `tengen-host://ui` shim：desktop **>= 0.5.31**，且 `@tengen-agent/plugin-vite` **>= 0.0.5**。旧宿主上 import `@tengen-agent/ui` 会在加载插件时解析失败（模块找不到，整个插件不激活）——若你的插件要兼容更早的 App，就别用这条通道，自写 JSX + 语义 class |
+| 宿主版本 | 需要宿主提供 `pi-square-host://ui` shim：desktop **>= 0.5.31**，且 `@pi-square-lab/plugin-vite` **>= 0.0.5**。旧宿主上 import `@pi-square-lab/ui` 会在加载插件时解析失败（模块找不到，整个插件不激活）——若你的插件要兼容更早的 App，就别用这条通道，自写 JSX + 语义 class |
 | 稳定性 | **半稳定、可选**。宿主会尽量不无故破坏，但不对跨 App 大版本做 semver 承诺；props / 导出变更时官方插件随 monorepo 同改 |
-| 不在此列 | `@tengen-agent/theme-ui/plugin-ui` 是独立的按需共享合同，见下节；不要从其它 `@tengen-agent/theme-ui/*` 入口导入宿主业务 View |
+| 不在此列 | `@pi-square-lab/theme-ui/plugin-ui` 是独立的按需共享合同，见下节；不要从其它 `@pi-square-lab/theme-ui/*` 入口导入宿主业务 View |
 
-默认路径仍是：自写 JSX + 语义 class（`bg-background` / `text-foreground`…）。`@tengen-agent/ui` 适合按钮、开关、对话框等控件统一，不是强制。未导入它的插件不要开启 `hostUi`，也不要声明该依赖。
+默认路径仍是：自写 JSX + 语义 class（`bg-background` / `text-foreground`…）。`@pi-square-lab/ui` 适合按钮、开关、对话框等控件统一，不是强制。未导入它的插件不要开启 `hostUi`，也不要声明该依赖。
 
 ### 可用组件速查
 
 | 组件 | 用途 |
 | --- | --- |
 | `Button` | 按钮。`variant`：`default` / `primary` / `outline` / `secondary` / `ghost` / `destructive` / `link`，以及 **`field`**（设置页里设置项右侧的操作按钮：muted 底、无边框、12px，与下拉 / 输入框同皮）；`size`：`xs` / `sm` / `default` / `lg` / `icon-xs` / `icon-sm` / `icon` / `icon-lg` |
-| `ButtonGroup` + `ButtonGroupItem` | **按钮组**：半透明胶囊里并排若干操作按钮，用于悬浮在内容之上的工具条（如页头右上角）。胶囊外缘用内阴影做出玻璃边：只在深色里上沿亮、下沿淡并带投影；浅色没有投影和高亮。没有跟随指针的高光。`ButtonGroup` 属性：`shape`（`"pill"` 胶囊，默认 / `"square"` 圆角方形）、`variant`（`"glass"` 默认 / `"flat"` 只留半透明底，不加阴影和模糊 / `"ghost"` 不画容器底和分隔线；需要 Desktop 0.6.23+ 与 `@tengen-agent/ui` `^0.1.2`）、`blur`（背景模糊，只对 `glass` 生效，默认开；贴在纯色背景上可关）。`ButtonGroupItem` 属性：`icon`、`label`（不传即纯图标按钮，须配 `title` / `aria-label`）、`badge`（数字计数，超过 99 显示 `99+`；`true` 为小红点；也可传节点）、`active`（选中态，同时设 `aria-pressed`），其余同原生 `button`。选中项两侧的分隔线会自动隐藏 |
+| `ButtonGroup` + `ButtonGroupItem` | **按钮组**：半透明胶囊里并排若干操作按钮，用于悬浮在内容之上的工具条（如页头右上角）。胶囊外缘用内阴影做出玻璃边：只在深色里上沿亮、下沿淡并带投影；浅色没有投影和高亮。没有跟随指针的高光。`ButtonGroup` 属性：`shape`（`"pill"` 胶囊，默认 / `"square"` 圆角方形）、`variant`（`"glass"` 默认 / `"flat"` 只留半透明底，不加阴影和模糊 / `"ghost"` 不画容器底和分隔线；需要 Desktop 0.6.23+ 与 `@pi-square-lab/ui` `^0.1.2`）、`blur`（背景模糊，只对 `glass` 生效，默认开；贴在纯色背景上可关）。`ButtonGroupItem` 属性：`icon`、`label`（不传即纯图标按钮，须配 `title` / `aria-label`）、`badge`（数字计数，超过 99 显示 `99+`；`true` 为小红点；也可传节点）、`active`（选中态，同时设 `aria-pressed`），其余同原生 `button`。选中项两侧的分隔线会自动隐藏 |
 | `SessionTopItem` / `SessionTopGroup` | 宿主内部用的顶栏按钮：`ButtonGroupItem` 外观，点击向下弹出气泡（`popoverContent`）或下拉菜单（`menuItems`）。插件**不用**它来做顶栏动作——`registerHeaderAction` 是声明式的，宿主统一渲染并管理收纳与排序，详见 [ui-slots](./ui-slots.md#会话页顶栏动作-registerheaderaction)；它仍可用于你自己页面里的同款按钮 |
 | `DropdownMenu*` | 菜单（`DropdownMenuTrigger` / `Content` / `Item` / `Separator` / `RadioGroup` / `Sub` …） |
 | `Select*`、`SELECT_TRIGGER_CLASS`、`SELECT_PANEL_CLASS` | 下拉选择（Radix）；后两个常量是设置页下拉的触发器 / 面板皮肤，自拼触发器时用 |
@@ -192,7 +192,7 @@ tengenPluginFederation({
 | `Stepper` | **数字步进器**：`− 数值 +` 三段式，用于设置页里改秒数、端口、并发数这类离散数值。`value` / `onValueChange` 受控；`min` / `max` / `step` 决定范围与网格（以 `min` 或缺省 0 为原点取整），`precision` 控制显示小数位（缺省按 `step` 推断，所以 `step={0.1}` 不会显示成 `0.30000000000000004`）；`suffix` 显示单位（`"s"` / `"px"` / `"%"`），不参与编辑。数值可直接点进去改，回车或失焦提交、Esc 撤销，非法输入按撤销处理而不是静默吞成 0；按住加减号会连续变化（450ms 后每 90ms 一步）。到达 `min` / `max` 时对应按钮 disabled，用户能看见「到头了」。按钮的无障碍名由 `labels` 传入（缺省英文 `Increase` / `Decrease`），**中文界面请自己传本地化文案** |
 
 ```tsx
-import { Button, ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui";
+import { Button, ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui";
 
 function Toolbar({ unread, panelOpen, onRun, onTogglePanel }: Props) {
   return (
@@ -208,24 +208,24 @@ function Toolbar({ unread, panelOpen, onRun, onTogglePanel }: Props) {
 <Button variant="field" onClick={onExport}>导出</Button>
 ```
 
-顶层不要对 `@tengen-agent/ui` 做立即求值（与 React 相同，见上文「MF 顶层 JSX 陷阱」）——在组件函数内使用即可。
+顶层不要对 `@pi-square-lab/ui` 做立即求值（与 React 相同，见上文「MF 顶层 JSX 陷阱」）——在组件函数内使用即可。
 
-## 按需：`@tengen-agent/theme-ui/plugin-ui` 宿主成品 UI
+## 按需：`@pi-square-lab/theme-ui/plugin-ui` 宿主成品 UI
 
-少量经过明确审核的宿主成品组件（模型选择器视图、`MotionSelect`、`SettingSection` / `SettingRow` / `SettingHeading`、供应商图标等）会从窄入口 `@tengen-agent/theme-ui/plugin-ui` 开放。
+少量经过明确审核的宿主成品组件（模型选择器视图、`MotionSelect`、`SettingSection` / `SettingRow` / `SettingHeading`、供应商图标等）会从窄入口 `@pi-square-lab/theme-ui/plugin-ui` 开放。
 它不是默认共享依赖；只有实际使用这些组件的插件才应开启：
 
 ```ts
-tengenPluginFederation({
+piSquarePluginFederation({
   name: "my_plugin",
   hostThemeUi: true,
 });
 ```
 
-同时在 `devDependencies` 声明基础包 `@tengen-agent/theme-ui`（仓库内使用
+同时在 `devDependencies` 声明基础包 `@pi-square-lab/theme-ui`（仓库内使用
 `workspace:*`）。`hostThemeUi` 只让运行时从宿主共享域取组件，不会把 Theme UI
 打进插件 bundle。不要为了消除构建警告给未使用该入口的插件增加依赖；也不要把
-`@tengen-agent/theme-ui` 的其它业务入口当作插件公共 API。
+`@pi-square-lab/theme-ui` 的其它业务入口当作插件公共 API。
 
 ### 宿主成品组件
 
@@ -234,22 +234,22 @@ tengenPluginFederation({
 
 | 组件 | 用途 |
 | --- | --- |
-| `MotionSelect` | 设置页下拉：`value` / `onValueChange` / `options`（`{ value, label, disabled?, title? }`）/ `placeholder` / `disabled` / `triggerClassName`。面板宽度随选项内容撑开，有轻量淡入；视觉与 `@tengen-agent/ui` 的 `Select` 一致，但关闭后触发器文案不会丢 |
+| `MotionSelect` | 设置页下拉：`value` / `onValueChange` / `options`（`{ value, label, disabled?, title? }`）/ `placeholder` / `disabled` / `triggerClassName`。面板宽度随选项内容撑开，有轻量淡入；视觉与 `@pi-square-lab/ui` 的 `Select` 一致，但关闭后触发器文案不会丢 |
 | `SettingSection` | 设置分组卡片：可选标题 / 说明 + 圆角边框容器。`section` 传 `{ id, title? }`，`id` 用作锚点 |
 | `SettingRow` | 分组卡片里的一行设置项卡片：左侧 `title` / `description`，右侧放控件（`children`）；`border={false}` 去掉底部分隔线（最后一行） |
 | `SettingHeading` | 与分组同款的 15px 小节标题。**必填 `section={{ id, title? }}`**（与 `SettingSection` 同形）：只传 `title` 会在渲染期读 `section.id` 而抛错 |
-| `SegmentedControl` | **分段控件**：并排若干互斥选项，选中项垫一枚圆角胶囊、切换时滑动过去（弹簧动画），与宿主设置页、能力页同一套。`items` 传 `{ key, label, icon?, count?, badge? }[]`（`count` 是跟在标题后的灰字计数，0 不显示；`badge` 是红色未读徽标）、`value` / `onChange` 受控，泛型推断 `key` 联合类型；`className` 加在容器上，`suppressLayoutAnimation` 在容器尺寸动画期间关掉指示器滑动以免抖动。需要 Desktop 0.6.21+ 与 `@tengen-agent/theme-ui` `^0.2.0` |
-| `StageDialogContent` | **全屏舞台浮层**：没有卡片，内容直接放在模糊背景上，点空白处或按 Esc 关闭，与宿主「制作小票」「应用图标」同一套，适合海报、大图这类单件展示。`artwork` 是主体；`children` 可选，是右侧 240px 的说明列；`closeLabel` 可选，传入后窗口右上角出现圆形关闭按钮（已避开 Windows 窗口控制按钮），文字用作提示与读屏名称，**请传本地化文案**；`toolbar` 可选，是关闭按钮左侧的一排圆形图标入口（`{ key, icon, label, onClick }[]`，`icon` 是 iconify 类名，Desktop 0.6.42+）；`onOpenAutoFocus` / `onCloseAutoFocus` 控制焦点。需要 Desktop 0.6.39+ 与 `@tengen-agent/theme-ui` `^0.2.1`，用法见[下文](#全屏舞台浮层-stagedialogcontent) |
-| `StageChoiceCard` | **舞台选择卡**：新会话页选项目、选智能体同款，深一档底色，悬停变亮，选中时隔一圈底色描一道蓝边。`selected` 必填，`highlighted` 表示键盘停在这一项；`role` 取 `"option"`（缺省，放进 `role="listbox"`）或 `"radio"`（放进 `role="radiogroup"`）；其余属性透传给 `<button>`，排版写在 `className` 里。蓝边画在卡片外 4px，滚动容器要留出余量（如 `p-1.5`）。需要 Desktop 0.6.42+ 与 `@tengen-agent/theme-ui` `^0.2.2` |
-| `ScrollFade` | **渐隐滚动容器**：还有内容时对应边缘渐隐，不显示滚动条。`edges` 取 `"bottom"`（缺省）或 `"both"`，`fadeSize` 是渐隐高度（px）。需要 Desktop 0.6.42+ 与 `@tengen-agent/theme-ui` `^0.2.2` |
-| `Markdown` | **宿主 Markdown 渲染器**：`<Markdown text={...} />`，规则与聊天区一致，用法见[下文](#markdown-宿主的-markdown-渲染器)。需要 Desktop 0.6.46+ 与 `@tengen-agent/theme-ui` `^0.2.3` |
-| `FileIcon` | **文件类型图标**：`<FileIcon name="报告.docx" />`，与文件面板同一套彩色图标，按扩展名和常见文件名（`package.json`、`Dockerfile` 等）取；`name` 可以是带目录的路径，`directory` 取目录图标，缺省 14px，`className` 改尺寸。图标样式由宿主提供，插件不必自带图标集。需要 Desktop 0.6.46+ 与 `@tengen-agent/theme-ui` `^0.2.3` |
-| `FilePreview` | **内嵌文件预览**：`<FilePreview name="报告.docx" data={bytes} />`，与文件面板同一套预览器，用法见[下文](#filepreview-内嵌文件预览)。需要 Desktop 0.6.46+ 与 `@tengen-agent/theme-ui` `^0.2.3` |
-| `TengenKbd` | **快捷键键帽**：`keys` 传快捷键串（`"mod+shift+k"`）或键位数组，渲染成一组浮雕键帽，与设置页快捷键、应用快照的键盘预览同一套质感。`mod` 在 macOS 显示 ⌘、Windows 显示 Ctrl；`ctrl` 始终是物理 Control 键（mac 上 ⌃）；需要完全分系统时把该项写成 `{ mac, windows, linux }`。另有 `size`（`xs` 默认 / `sm`）、`separator`（键之间显示 `+`）、`platform`（强制平台，缺省按窗口判断）。键帽整体带读屏文案（「⌘ K」读作「Command K」） |
+| `SegmentedControl` | **分段控件**：并排若干互斥选项，选中项垫一枚圆角胶囊、切换时滑动过去（弹簧动画），与宿主设置页、能力页同一套。`items` 传 `{ key, label, icon?, count?, badge? }[]`（`count` 是跟在标题后的灰字计数，0 不显示；`badge` 是红色未读徽标）、`value` / `onChange` 受控，泛型推断 `key` 联合类型；`className` 加在容器上，`suppressLayoutAnimation` 在容器尺寸动画期间关掉指示器滑动以免抖动。需要 Desktop 0.6.21+ 与 `@pi-square-lab/theme-ui` `^0.2.0` |
+| `StageDialogContent` | **全屏舞台浮层**：没有卡片，内容直接放在模糊背景上，点空白处或按 Esc 关闭，与宿主「制作小票」「应用图标」同一套，适合海报、大图这类单件展示。`artwork` 是主体；`children` 可选，是右侧 240px 的说明列；`closeLabel` 可选，传入后窗口右上角出现圆形关闭按钮（已避开 Windows 窗口控制按钮），文字用作提示与读屏名称，**请传本地化文案**；`toolbar` 可选，是关闭按钮左侧的一排圆形图标入口（`{ key, icon, label, onClick }[]`，`icon` 是 iconify 类名，Desktop 0.6.42+）；`onOpenAutoFocus` / `onCloseAutoFocus` 控制焦点。需要 Desktop 0.6.39+ 与 `@pi-square-lab/theme-ui` `^0.2.1`，用法见[下文](#全屏舞台浮层-stagedialogcontent) |
+| `StageChoiceCard` | **舞台选择卡**：新会话页选项目、选智能体同款，深一档底色，悬停变亮，选中时隔一圈底色描一道蓝边。`selected` 必填，`highlighted` 表示键盘停在这一项；`role` 取 `"option"`（缺省，放进 `role="listbox"`）或 `"radio"`（放进 `role="radiogroup"`）；其余属性透传给 `<button>`，排版写在 `className` 里。蓝边画在卡片外 4px，滚动容器要留出余量（如 `p-1.5`）。需要 Desktop 0.6.42+ 与 `@pi-square-lab/theme-ui` `^0.2.2` |
+| `ScrollFade` | **渐隐滚动容器**：还有内容时对应边缘渐隐，不显示滚动条。`edges` 取 `"bottom"`（缺省）或 `"both"`，`fadeSize` 是渐隐高度（px）。需要 Desktop 0.6.42+ 与 `@pi-square-lab/theme-ui` `^0.2.2` |
+| `Markdown` | **宿主 Markdown 渲染器**：`<Markdown text={...} />`，规则与聊天区一致，用法见[下文](#markdown-宿主的-markdown-渲染器)。需要 Desktop 0.6.46+ 与 `@pi-square-lab/theme-ui` `^0.2.3` |
+| `FileIcon` | **文件类型图标**：`<FileIcon name="报告.docx" />`，与文件面板同一套彩色图标，按扩展名和常见文件名（`package.json`、`Dockerfile` 等）取；`name` 可以是带目录的路径，`directory` 取目录图标，缺省 14px，`className` 改尺寸。图标样式由宿主提供，插件不必自带图标集。需要 Desktop 0.6.46+ 与 `@pi-square-lab/theme-ui` `^0.2.3` |
+| `FilePreview` | **内嵌文件预览**：`<FilePreview name="报告.docx" data={bytes} />`，与文件面板同一套预览器，用法见[下文](#filepreview-内嵌文件预览)。需要 Desktop 0.6.46+ 与 `@pi-square-lab/theme-ui` `^0.2.3` |
+| `PiSquareKbd` | **快捷键键帽**：`keys` 传快捷键串（`"mod+shift+k"`）或键位数组，渲染成一组浮雕键帽，与设置页快捷键、应用快照的键盘预览同一套质感。`mod` 在 macOS 显示 ⌘、Windows 显示 Ctrl；`ctrl` 始终是物理 Control 键（mac 上 ⌃）；需要完全分系统时把该项写成 `{ mac, windows, linux }`。另有 `size`（`xs` 默认 / `sm`）、`separator`（键之间显示 `+`）、`platform`（强制平台，缺省按窗口判断）。键帽整体带读屏文案（「⌘ K」读作「Command K」） |
 
 ```tsx
-import { Button } from "@tengen-agent/ui";
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
+import { Button } from "@pi-square-lab/ui";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
 
 <SettingSection section={{ id: "my-plugin-general", title: "常规" }}>
   <SettingRow title="输出格式" description="导出时使用的默认格式">
@@ -270,18 +270,18 @@ import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui
 
 ### 全屏舞台浮层 StageDialogContent
 
-它只是浮层内容，外层用 `@tengen-agent/ui` 的 `Dialog`，所以 `hostUi` 与 `hostThemeUi` 都要开启：
+它只是浮层内容，外层用 `@pi-square-lab/ui` 的 `Dialog`，所以 `hostUi` 与 `hostThemeUi` 都要开启：
 
 ```tsx
-import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@tengen-agent/ui";
-import { StageDialogContent } from "@tengen-agent/theme-ui/plugin-ui";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@pi-square-lab/ui";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/plugin-ui";
 
 <Dialog>
   <DialogTrigger>查看海报</DialogTrigger>
   <StageDialogContent
     closeLabel="关闭"
     artwork={
-      <div data-tengen-plugin-root="my-plugin">
+      <div data-pi-square-plugin-root="my-plugin">
         <img className="max-h-[75vh] rounded-xl" src={posterUrl} alt="海报" />
       </div>
     }
@@ -295,7 +295,7 @@ import { StageDialogContent } from "@tengen-agent/theme-ui/plugin-ui";
 - **不要自己打包 `radix-ui` 来写外层 Dialog**：两份 radix 的上下文不通，打开时会直接报错。
 - 必须有 `DialogTitle`，也建议有 `DialogDescription`；不想显示就加 `className="sr-only"`，放进 `artwork` 里。
 - 浮层渲染在 `document.body` 下，插件 CSS 默认管不到。`artwork` 和 `children` 里用到插件自己的样式时，
-  各包一层 `data-tengen-plugin-root="<插件 id>"`。
+  各包一层 `data-pi-square-plugin-root="<插件 id>"`。
   **类名写在这层的里面，不要写在它自己身上**：插件 CSS 编译成 `@scope`，只匹配根节点里面的元素，
   根节点自己的 `w-*`、`flex` 等不会生效，宽度会跟着内容忽宽忽窄。
 - 它盖住整个窗口，只在用户主动点击后打开，不要自动弹出。
@@ -309,7 +309,7 @@ import { StageDialogContent } from "@tengen-agent/theme-ui/plugin-ui";
 要渲染 Markdown 时不必再自带 `react-markdown`：`Markdown` 用宿主聊天区同一个渲染器，代码高亮、公式、Mermaid、文件徽标和链接处理都与聊天区一致，主题也随宿主。
 
 ```tsx
-import { Markdown } from "@tengen-agent/theme-ui/plugin-ui";
+import { Markdown } from "@pi-square-lab/theme-ui/plugin-ui";
 
 <Markdown text={commit.message} className="text-xs" />
 ```
@@ -331,7 +331,7 @@ import { Markdown } from "@tengen-agent/theme-ui/plugin-ui";
 要在插件自己的界面里显示一个文件（改动前后的文档、附件、生成的图片），不必自己实现各格式的预览：`FilePreview` 用的就是文件面板那一套，按扩展名交给宿主已注册的预览（Word、Excel、PowerPoint、PDF、图片、音视频等由对应的预览插件负责），文本按宿主的代码高亮显示，都不支持时显示宿主的「无法预览」。
 
 ```tsx
-import { FilePreview } from "@tengen-agent/theme-ui/plugin-ui";
+import { FilePreview } from "@pi-square-lab/theme-ui/plugin-ui";
 
 const { data } = await ctx.fs.readBinaryFile(path); // base64
 const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
@@ -352,17 +352,17 @@ const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
 - 宿主尚未接入预览器的环境（例如插件自己的单元测试）里，它只显示文件名，不会抛错。
 
 只是要让用户选一个模型时，不要用这里的 `ModelSelectorView` 自己拼数据，直接用
-`@tengen-agent/plugin-sdk` 的 `ModelPicker`（见 [ai](./ai.md#让用户选模型modelpicker)）：
+`@pi-square-lab/plugin-sdk` 的 `ModelPicker`（见 [ai](./ai.md#让用户选模型modelpicker)）：
 数据和行为都由宿主提供，与输入栏的模型选择器完全一致，也不需要开启 `hostThemeUi`。
 `ModelSelectorView` 只留给需要完全自定义清单的场景。
 
 ## 缓存刷新
 
-插件 bundle 经 `tengen-plugin://` 协议加载，**Chromium 会缓存 `remoteEntry.js`**——你改了代码重装，**重启 App 也未必清掉旧缓存**，表现为「改动不生效」。
+插件 bundle 经 `pi-square-plugin://` 协议加载，**Chromium 会缓存 `remoteEntry.js`**——你改了代码重装，**重启 App 也未必清掉旧缓存**，表现为「改动不生效」。
 
 可靠的强刷办法：**把 `plugin.json` 的 `version` 往上 bump**，宿主当作新版本重新拉取。配合在设置页 `reload(id)`（或重开 App）。调试期每次有效改动都建议 bump 一下 patch 版本。
 
-**开发期更省事的做法：热更新（`npx tengen-plugin-cli watch`）**。对已安装过一次的插件开启后，宿主把该插件 dev 链接到工程目录并常驻 `tengen-plugin dev`：React / CSS 走 HMR，清单与 agent 等资源定向重载，无需 bump / 重打 zip / 手动 reload。`watch --stop`（或重启 App）后回落安装目录。dev 会话内新增的普通权限仅在内存中放行；要在关闭热更新或重启后保留，仍需重新应用插件。
+**开发期更省事的做法：热更新（`npx pi-square-plugin-cli watch`）**。对已安装过一次的插件开启后，宿主把该插件 dev 链接到工程目录并常驻 `pi-square-plugin dev`：React / CSS 走 HMR，清单与 agent 等资源定向重载，无需 bump / 重打 zip / 手动 reload。`watch --stop`（或重启 App）后回落安装目录。dev 会话内新增的普通权限仅在内存中放行；要在关闭热更新或重启后保留，仍需重新应用插件。
 
 ## 清理副作用
 

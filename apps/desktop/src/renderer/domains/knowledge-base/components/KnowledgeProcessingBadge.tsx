@@ -1,4 +1,4 @@
-import { KnowledgeProcessingBadgeView } from "@tengen-agent/theme-ui/knowledge";
+import { KnowledgeProcessingBadgeView } from "@pi-square-lab/theme-ui/knowledge";
 import { useKnowledgeProcessingBadgeModel } from "../hooks/useKnowledgeProcessingBadgeModel";
 
 /**

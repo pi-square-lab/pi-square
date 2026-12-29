@@ -25,7 +25,7 @@ async function createRepository(): Promise<{
 	readonly repository: FileConversationRepository;
 	readonly rootDir: string;
 }> {
-	const rootDir = await mkdtemp(join(tmpdir(), "tengen-turn-recovery-"));
+	const rootDir = await mkdtemp(join(tmpdir(), "pi-square-turn-recovery-"));
 	temporaryRoots.push(rootDir);
 	return {
 		repository: new FileConversationRepository({ rootDir }),

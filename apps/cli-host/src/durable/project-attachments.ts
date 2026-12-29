@@ -1,6 +1,6 @@
 import { isAbsolute, join, relative, sep } from "node:path";
-import type { UserMessage } from "@tengen/ai";
-import type { RuntimeInputRequestPreparer } from "@tengen/runtime-core/kernel";
+import type { UserMessage } from "@pi-square/ai";
+import type { RuntimeInputRequestPreparer } from "@pi-square/runtime-core/kernel";
 import { z } from "zod";
 import { workspacePath } from "./workspace-tools.js";
 

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { TaskExecutionRecord } from "../../shared/automation.js";
 
 const disk = vi.hoisted(() => ({ home: "", refusal: undefined as string | undefined }));
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => disk.home }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => disk.home }));
 vi.mock("node:fs/promises", async (load) => {
 	const fs = await load<typeof Fs>();
 	return {

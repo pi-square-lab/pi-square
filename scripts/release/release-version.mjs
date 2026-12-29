@@ -120,7 +120,7 @@ export function retarget({ root = repositoryRoot, version, latestReleased, allow
 	const toPath = releaseNotesPath(version);
 	if (existsSync(join(root, toPath))) throw new Error(`${toPath} 已存在`);
 	const text = readFileSync(join(root, fromPath), "utf8")
-		.replace(/^# Tengen .+$/m, `# Tengen ${version}`)
+		.replace(/^# pi-square .+$/m, `# pi-square ${version}`)
 		.replace(/^(\*\*Full Changelog\*\*: \S*\.\.\.)v\d+\.\d+\.\d+\s*$/m, `$1v${version}`)
 		// 配图地址按 tag 定址，跟着版本号一起改；本地暂存的图片目录也一起改名。
 		.replaceAll(`/releases/download/v${current}/`, `/releases/download/v${version}/`);

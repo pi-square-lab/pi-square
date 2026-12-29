@@ -14,7 +14,7 @@ const i18n = createInstance();
 await i18n.init({ lng: "en", fallbackLng: "en", resources: { en: { common } } });
 
 beforeEach(() => {
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: {
 			get: async () => ({ shortcuts: { bindings: {} } }),
 			onShortcutsChanged: () => () => {},

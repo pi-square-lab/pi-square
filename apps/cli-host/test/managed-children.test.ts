@@ -1,6 +1,6 @@
-import { type Context, createAssistantMessage, createAssistantMessageEventStream, Type } from "@tengen/ai";
-import { createDurableLoopback, createDurablePeer, type DurableParams } from "@tengen/runtime-node/durable";
-import { manualTeamTool } from "@tengen/runtime-pi-durable";
+import { type Context, createAssistantMessage, createAssistantMessageEventStream, Type } from "@pi-square/ai";
+import { createDurableLoopback, createDurablePeer, type DurableParams } from "@pi-square/runtime-node/durable";
+import { manualTeamTool } from "@pi-square/runtime-pi-durable";
 import { expect, it, onTestFinished } from "vitest";
 import { assertChildTool, childInstructions, managedChildren } from "../src/durable/managed-children.js";
 import { textModel } from "../src/durable/text-binding.js";

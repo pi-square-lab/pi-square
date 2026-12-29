@@ -1,6 +1,6 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { TypeGuard } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import {
 	type CodingAgentKnowledgeRuntime,
 	createCodingAgentKnowledgeListTagsToolRegistration,

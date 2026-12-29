@@ -42,10 +42,9 @@ export class WebSocketRemoteDesktopSignaling {
 	async connect(handlers: RemoteDesktopSignalingHandlers): Promise<void> {
 		this.handlers = handlers;
 		const { url, token } = splitTarget(this.target);
-		const socket = this.createSocket(
-			url,
-			token ? [REMOTE_DESKTOP_WEBSOCKET_PROTOCOL, `tengen.pairing.${token}`] : undefined,
-		);
+		const protocols = [REMOTE_DESKTOP_WEBSOCKET_PROTOCOL];
+		if (token) protocols.push(`pi-square.pairing.${token}`);
+		const socket = this.createSocket(url, protocols);
 		this.socket = socket;
 		socket.onmessage = (event) => {
 			if (this.socket !== socket) return;

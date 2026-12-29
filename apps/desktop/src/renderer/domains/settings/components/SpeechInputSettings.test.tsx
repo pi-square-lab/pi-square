@@ -82,7 +82,7 @@ describe("SpeechInputSettings", () => {
 		getDefaultStore().set(speechButtonVisibilityAtom, DEFAULT_SPEECH_BUTTON_VISIBILITY);
 		flags.speechEnabled = true;
 		fake = createFakeSpeechInput();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { speechInput: fake.api } as unknown as DesktopApi,
 		});

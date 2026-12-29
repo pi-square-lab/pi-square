@@ -6,8 +6,8 @@ import type {
 	TeamMemberAssignment,
 	UpdateTeamInput,
 	UpdateTeamMemberInput,
-} from "@tengen/agent-team";
-import { DEFAULT_TEAM_AUTOMATIC_RETRIES, isTeamRetryLimit } from "@tengen/agent-team";
+} from "@pi-square/agent-team";
+import { DEFAULT_TEAM_AUTOMATIC_RETRIES, isTeamRetryLimit } from "@pi-square/agent-team";
 
 /**
  * 「拉拢」编队时的草稿。它只按 Agent 身份记录阵容，成员绑定与 leader 归属

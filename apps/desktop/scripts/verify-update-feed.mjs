@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { pathToFileURL } from "node:url";
-import { resolveUpdatePublishConfig } from "./resolve-update-publish-config.mjs";
+import { rejectUpdatePublishing } from "./resolve-update-publish-config.mjs";
 
 export const DESKTOP_UPDATE_METADATA_FILES = Object.freeze([
 	"latest.yml",
@@ -13,16 +13,23 @@ export const DESKTOP_UPDATE_METADATA_FILES = Object.freeze([
 function requireReleaseVersion(version) {
 	const value = version?.trim().replace(/^v/, "");
 	if (!value || !/^\d+\.\d+\.\d+$/.test(value)) {
-		throw new Error("[verify-update-feed] TENGEN_DESKTOP_RELEASE_VERSION must be a semantic version");
+		throw new Error("[verify-update-feed] PI_SQUARE_DESKTOP_RELEASE_VERSION must be a semantic version");
 	}
 	return value;
 }
 
 export function resolveUpdateFeedBase({ env = process.env, version } = {}) {
 	const releaseVersion = requireReleaseVersion(version);
-	const config = resolveUpdatePublishConfig(env);
-	if (config.provider === "generic") return `${config.url.replace(/\/+$/, "")}/`;
-	return `https://github.com/${config.owner}/${config.repo}/releases/download/v${releaseVersion}/`;
+	const provider = env.PI_SQUARE_UPDATE_PROVIDER;
+	if (provider === "generic") {
+		const url = new URL(env.PI_SQUARE_UPDATE_URL);
+		if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) rejectUpdatePublishing();
+		return `${url.href.replace(/\/+$/, "")}/`;
+	}
+	const owner = env.PI_SQUARE_UPDATE_GITHUB_OWNER;
+	const repo = env.PI_SQUARE_UPDATE_GITHUB_REPO;
+	if (provider !== "github" || ![owner, repo].every((segment) => segment && /^[A-Za-z0-9_-]+$/.test(segment))) rejectUpdatePublishing();
+	return `https://github.com/${owner}/${repo}/releases/download/v${releaseVersion}/`;
 }
 
 function delay(milliseconds) {
@@ -86,12 +93,13 @@ export async function verifyUpdateFeed({
 	env = process.env,
 	version,
 	metadataFiles = DESKTOP_UPDATE_METADATA_FILES,
-	fetchImpl = fetch,
+	fetchImpl,
 	attempts = 4,
 	retryDelayMs = 1000,
 	timeoutMs = 15000,
 } = {}) {
 	const releaseVersion = requireReleaseVersion(version);
+	if (typeof fetchImpl !== "function" || fetchImpl === fetch) rejectUpdatePublishing();
 	const baseUrl = resolveUpdateFeedBase({ env, version: releaseVersion });
 	const requestOptions = { fetchImpl, attempts, retryDelayMs, timeoutMs };
 	const verifiedArtifacts = [];
@@ -130,14 +138,14 @@ function isExecutedDirectly() {
 if (isExecutedDirectly()) {
 	const localMetadataPath = join(import.meta.dirname, "../release/latest.yml");
 	const resolveDirectVersion = async () => {
-		const configured = process.env.TENGEN_DESKTOP_RELEASE_VERSION?.trim();
+		const configured = process.env.PI_SQUARE_DESKTOP_RELEASE_VERSION?.trim();
 		if (configured) return configured;
 		try {
 			const document = parse(await readFile(localMetadataPath, "utf8"));
 			return document?.version;
 		} catch (error) {
 			throw new Error(
-				"[verify-update-feed] set TENGEN_DESKTOP_RELEASE_VERSION or provide release/latest.yml",
+				"[verify-update-feed] set PI_SQUARE_DESKTOP_RELEASE_VERSION or provide release/latest.yml",
 				{ cause: error },
 			);
 		}

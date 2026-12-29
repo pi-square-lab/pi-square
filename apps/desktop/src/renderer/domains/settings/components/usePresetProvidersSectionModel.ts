@@ -1,13 +1,13 @@
-import type { ModelsConfigData, PresetError, PresetProviderInfo } from "@preload/api.js";
-import { confirmDialogAtom } from "@shared/store/atoms";
-import { magpieHandoverDialogAtom } from "@shared/store/magpie-handover-atoms";
-import { showToast } from "@shared/store/toast-atoms";
 import {
 	type AnthropicThinkingProtocol,
 	isAnthropicMessagesApi,
 	supportsFineGrainedToolStreaming,
 	supportsModelTransportPreference,
-} from "@tengen/ai/protocol";
+} from "@pi-square/ai/protocol";
+import type { ModelsConfigData, PresetError, PresetProviderInfo } from "@preload/api.js";
+import { confirmDialogAtom } from "@shared/store/atoms";
+import { magpieHandoverDialogAtom } from "@shared/store/magpie-handover-atoms";
+import { showToast } from "@shared/store/toast-atoms";
 import type { TFunction } from "i18next";
 import { useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -156,7 +156,7 @@ export function usePresetProvidersSectionModel({
 		setLoading(true);
 		setError(null);
 		try {
-			const result = await window.tengen.models.listPresets();
+			const result = await window.piSquare.models.listPresets();
 			setPresets(result.providers);
 			// 公共目录连缓存都没有时把原因摆出来,别让用户对着 0 个模型猜。
 			if (result.catalogError) {
@@ -179,7 +179,7 @@ export function usePresetProvidersSectionModel({
 	useEffect(() => {
 		void load();
 		// 目录是后台刷新的:拉到新数据后重新列一遍,不必让用户手动重试。
-		return window.tengen.models.onPresetsUpdated(() => void load());
+		return window.piSquare.models.onPresetsUpdated(() => void load());
 	}, [load]);
 
 	const rows = useMemo(() => {
@@ -214,7 +214,7 @@ export function usePresetProvidersSectionModel({
 		}));
 
 		return [...presetRows, ...orphaned].map((row) => {
-			// 外部管理的以它写进来的条目为准,其余以 Tengen 采纳的预设为准。
+			// 外部管理的以它写进来的条目为准,其余以 pi-square 采纳的预设为准。
 			const adopted = config.providers[row.id]?.source === (row.managedBy ?? "template");
 			return {
 				...row,
@@ -256,7 +256,7 @@ export function usePresetProvidersSectionModel({
 	const copyApiKey = useCallback(
 		async (row: PresetProviderRow): Promise<void> => {
 			try {
-				const copied = await window.tengen.models.copyApiKey(row.id);
+				const copied = await window.piSquare.models.copyApiKey(row.id);
 				showToast({
 					variant: copied ? "success" : "error",
 					message: t(copied ? "apiKeyCopied" : "apiKeyCopyFailed"),
@@ -457,7 +457,7 @@ export function usePresetProvidersSectionModel({
 	const refreshCatalog = useCallback(async (): Promise<void> => {
 		setRefreshingCatalog(true);
 		try {
-			const result = await window.tengen.models.refreshPresetCatalog();
+			const result = await window.piSquare.models.refreshPresetCatalog();
 			if (result.ok) {
 				console.info(
 					`[preset-providers] models.dev 目录已更新，共 ${result.modelCount} 个模型（${result.elapsedMs}ms）`,
@@ -624,7 +624,7 @@ async function refreshModels(
 	baseUrl?: string,
 ): Promise<{ models: NonNullable<ProviderEntry["models"]>; error?: PresetError }> {
 	try {
-		return await window.tengen.models.refreshPresetModels(providerId, apiKey, baseUrl);
+		return await window.piSquare.models.refreshPresetModels(providerId, apiKey, baseUrl);
 	} catch (err) {
 		return { models: [], error: { code: "network", detail: err instanceof Error ? err.message : String(err) } };
 	}

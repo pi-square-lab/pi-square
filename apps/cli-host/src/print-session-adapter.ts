@@ -1,17 +1,17 @@
-import type { PrintExtensionError, PrintSessionCapabilities } from "@tengen/coding-agent/bootstrap";
+import type { PrintExtensionError, PrintSessionCapabilities } from "@pi-square/coding-agent/bootstrap";
 import {
 	type CodingAgentTurnExecutor,
 	createCodingAgentRuntimeExtensionObservationAdapter,
 	projectCodingAgentRuntimeMessages,
-} from "@tengen/coding-agent/runtime";
+} from "@pi-square/coding-agent/runtime";
 import {
 	isCodingAgentMcpReloadStarted,
 	readCodingAgentBackgroundTasksObservation,
 	readCodingAgentMcpReloadFinished,
 	readCodingAgentSubagentsObservation,
 	readCodingAgentTodoObservation,
-} from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHostSession, RuntimeSessionExecutionObservation, SessionEvent } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHostSession, RuntimeSessionExecutionObservation, SessionEvent } from "@pi-square/runtime-core";
 
 import { RpcSessionEventAdapter } from "./rpc/rpc-session-event-adapter.js";
 

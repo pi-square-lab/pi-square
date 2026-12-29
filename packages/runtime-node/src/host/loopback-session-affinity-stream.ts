@@ -1,4 +1,4 @@
-import { type SimpleStreamFunction, type SimpleStreamOptions, streamSimple } from "@tengen/ai";
+import { type SimpleStreamFunction, type SimpleStreamOptions, streamSimple } from "@pi-square/ai";
 
 const SESSION_AFFINITY_HEADER = "X-Session-ID";
 

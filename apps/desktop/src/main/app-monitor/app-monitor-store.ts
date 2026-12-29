@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
-import { createVersionedJsonConfigStore, type VersionedJsonConfigStore } from "@tengen/toolkit/config-store";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import { createVersionedJsonConfigStore, type VersionedJsonConfigStore } from "@pi-square/toolkit/config-store";
 import { migrateAppMonitorData } from "../config/app-monitor/migrate-config.js";
 import { migrateAppMonitorMonthData } from "../config/app-monitor/migrate-month-data.js";
 import { getAppLogger } from "../logger.js";

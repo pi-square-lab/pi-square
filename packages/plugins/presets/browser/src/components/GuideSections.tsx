@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
 import { Children, Fragment, isValidElement, type JSX, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 /**

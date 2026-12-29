@@ -2,9 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { stringify } from "yaml";
 
-const VERSION_PATTERN = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
+const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
 // builder-util Arch enum: ia32=0, x64=1, arm64=3.
 const ELECTRON_ARCH_BY_BUILDER_ARCH = {
 	0: "ia32",
@@ -33,34 +32,19 @@ export function windowsAppUpdateConfigPath(appOutDir, version) {
 	return join(appOutDir, "versions", version, "resources", "app-update.yml");
 }
 
-function firstPublishConfig(publish) {
-	const config = Array.isArray(publish) ? publish[0] : publish;
-	return config && typeof config === "object" ? config : undefined;
-}
-
-// electron-builder 只给 NSIS/AppX 写 app-update.yml。Inno、MSI、ZIP 都从 afterPack 之后的
-// 同一份目录打包，所以在这里写进版本目录，三种 Windows 安装包才都能应用内更新。
 export async function writeAppUpdateConfig(appOutDir, version, publishConfig) {
-	const appUpdateConfigPath = windowsAppUpdateConfigPath(appOutDir, version);
-	if (publishConfig) {
-		await writeFile(
-			appUpdateConfigPath,
-			stringify({ ...publishConfig, updaterCacheDirName: "tengen-updater" }),
-			"utf8",
-		);
-		return;
-	}
-	await rm(appUpdateConfigPath, { force: true });
+	if (publishConfig != null) throw new Error("pi-square update channel is not authorized");
+	await rm(windowsAppUpdateConfigPath(appOutDir, version), { force: true });
 }
 
 export function validateLayoutVersion(version) {
-	if (!VERSION_PATTERN.test(version) || version === "." || version === "..") {
+	if (typeof version !== "string" || version.length > 64 || !VERSION_PATTERN.test(version)) {
 		throw new Error(`[windows-version-layout] invalid version: ${version}`);
 	}
 	return version;
 }
 
-export async function createWindowsVersionLayout(appOutDir, version, launcherPath, coexist = false) {
+export async function createWindowsVersionLayout(appOutDir, version, launcherPath) {
 	validateLayoutVersion(version);
 	const entries = await readdir(appOutDir);
 	const versionsDir = join(appOutDir, "versions");
@@ -68,24 +52,24 @@ export async function createWindowsVersionLayout(appOutDir, version, launcherPat
 	await mkdir(versionDir, { recursive: true });
 
 	for (const entry of entries) {
-		if (entry === "versions" || entry === "TengenLauncher.exe") continue;
+		if (entry === "versions" || entry === "pi-square-launcher.exe") continue;
 		await renameWithRetry(join(appOutDir, entry), join(versionDir, entry));
 	}
-	await renameWithRetry(launcherPath, join(appOutDir, coexist ? "tengen2.exe" : "Tengen.exe"));
+	await renameWithRetry(launcherPath, join(appOutDir, "pi-square.exe"));
 	// NSIS adds elevate.exe after afterPack, so its destination directory must
 	// remain present even though the Electron resources live under versions/.
 	await mkdir(join(appOutDir, "resources"), { recursive: true });
-	await writeFile(join(appOutDir, "current.json"), `${JSON.stringify({ version })}\n`, "utf8");
+	await writeFile(join(appOutDir, "current.json"), `${JSON.stringify({ product: "pi-square", version })}\n`, "utf8");
 }
 
-export function buildWindowsLauncher({ arch, outputPath, sourceDir, coexist = false }) {
+export function buildWindowsLauncher({ arch, outputPath, sourceDir }) {
 	const goArch = GO_ARCH_BY_ELECTRON_ARCH[arch];
 	if (!goArch) throw new Error(`[windows-version-layout] unsupported architecture: ${arch}`);
 	execFileSync(process.platform === "win32" ? "go.exe" : "go", [
 		"build",
 		"-trimpath",
 		"-ldflags",
-		coexist ? "-H=windowsgui -s -w -X main.executableName=tengen2.exe" : "-H=windowsgui -s -w",
+		"-H=windowsgui -s -w",
 		"-o",
 		outputPath,
 		"main.go",
@@ -101,32 +85,30 @@ export function buildWindowsLauncher({ arch, outputPath, sourceDir, coexist = fa
 	});
 }
 
-// electron-builder writes the icon and version info into <appOutDir>/Tengen.exe after
+// electron-builder writes the icon and version info into <appOutDir>/pi-square.exe after
 // afterPack, which by then is the launcher. The real Electron executable has to be
 // branded here or it ships as "Electron" with the Electron icon. Run this after the
 // move: the edit cache is keyed by path, so sharing the root path would let the
 // launcher be replaced by the cached Electron executable.
-export async function brandVersionedExecutable(context, version, coexist = false) {
+export async function brandVersionedExecutable(context, version) {
 	const { packager } = context;
 	await packager.signAndEditResources(
-		join(context.appOutDir, "versions", version, coexist ? "tengen2.exe" : "Tengen.exe"),
+		join(context.appOutDir, "versions", version, "pi-square.exe"),
 		context.arch,
 		context.outDir,
-		coexist ? "tengen2" : "Tengen",
+		"pi-square",
 		packager.platformSpecificBuildOptions.requestedExecutionLevel,
 	);
 }
 
 export async function applyWindowsVersionLayout(context, launcherPath) {
 	const version = validateLayoutVersion(context.packager.appInfo.version);
-	const coexist = context.packager.appInfo.id === "com.tengen2.desktop";
-	if (coexist && (context.packager.appInfo.productFilename !== "tengen2" || context.packager.config.publish !== null))
-		throw new Error("Invalid Windows coexist configuration");
-	// 标准资源已由 afterPack 校验。共存版不能分发会回读正式配置并启动 Tengen.exe 的 CLI。
-	if (coexist) await rm(join(context.appOutDir, "resources", "cli-app", "bin", "win32-x64", "tengen.exe"));
-	await createWindowsVersionLayout(context.appOutDir, version, launcherPath, coexist);
-	await writeAppUpdateConfig(context.appOutDir, version, firstPublishConfig(context.packager.config?.publish));
-	await brandVersionedExecutable(context, version, coexist);
+	const { appInfo, config } = context.packager;
+	if (appInfo.id !== "dev.pi-square.desktop" || appInfo.productFilename !== "pi-square" || config.publish !== null)
+		throw new Error("Invalid pi-square Windows QA configuration");
+	await createWindowsVersionLayout(context.appOutDir, version, launcherPath);
+	await writeAppUpdateConfig(context.appOutDir, version, config.publish);
+	await brandVersionedExecutable(context, version);
 	return version;
 }
 
@@ -134,10 +116,9 @@ export default async function windowsVersionLayout(context) {
 	if (context.electronPlatformName !== "win32") return;
 	const arch = ELECTRON_ARCH_BY_BUILDER_ARCH[context.arch];
 	if (!arch) throw new Error(`[windows-version-layout] unsupported builder architecture: ${context.arch}`);
-	const launcherPath = join(context.appOutDir, "TengenLauncher.exe");
+	const launcherPath = join(context.appOutDir, "pi-square-launcher.exe");
 	const sourceDir = join(import.meta.dirname, "..", "native", "windows-launcher");
-	const coexist = context.packager.appInfo.id === "com.tengen2.desktop";
-	buildWindowsLauncher({ arch, outputPath: launcherPath, sourceDir, coexist });
+	buildWindowsLauncher({ arch, outputPath: launcherPath, sourceDir });
 	const version = await applyWindowsVersionLayout(context, launcherPath);
 	console.log(`[windows-version-layout] staged version ${version} (${arch})`);
 }

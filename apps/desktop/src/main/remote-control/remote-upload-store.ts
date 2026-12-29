@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { RemoteUploadKind } from "@tengen/remote-control";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { RemoteUploadKind } from "@pi-square/remote-control";
 
 const UPLOAD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_NAME_CHARS = 80;
@@ -26,7 +26,7 @@ export interface RemoteUploadStoreDependencies {
 }
 
 const DEFAULT_DEPENDENCIES: RemoteUploadStoreDependencies = {
-	root: join(getTengenHomePath(), "remote-uploads"),
+	root: join(getPiSquareHomePath(), "remote-uploads"),
 	mkdir,
 	readdir,
 	rm,

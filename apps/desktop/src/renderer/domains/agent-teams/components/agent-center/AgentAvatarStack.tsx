@@ -1,6 +1,6 @@
-import type { AgentProfile } from "@tengen/agent-team";
+import type { AgentProfile } from "@pi-square/agent-team";
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
 
 export interface AgentAvatarStackProps {
 	readonly agents: readonly AgentProfile[];

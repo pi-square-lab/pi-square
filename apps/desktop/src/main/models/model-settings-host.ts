@@ -1,4 +1,4 @@
-import { retireResponsesConnections } from "@tengen/ai";
+import { retireResponsesConnections } from "@pi-square/ai";
 import { refreshSharedModelRuntime, syncSharedModelRuntimeCredentials } from "../agent-runtime/host-services.js";
 import { agentTeamExternalConditionChanges } from "../agent-teams/team-external-condition-channel.js";
 import { getAppLogger } from "../logger.js";
@@ -60,7 +60,7 @@ export function getDesktopModelSettingsService(): ModelSettingsService {
 }
 
 /**
- * 监听 models.json 被应用外的程序改动（如 Magpie 在 Agents 页接入或断开 Tengen），
+ * 监听 models.json 被应用外的程序改动（如 Magpie 在 Agents 页接入或断开 pi-square），
  * 让运行时与设置页、模型选择器不重启就跟上。返回停止监听的函数。
  */
 export function startModelsConfigWatcher(): () => void {

@@ -1,6 +1,6 @@
-import type { Message } from "@tengen/ai";
-import type { SessionConfig, SessionExecutionMode } from "@tengen/runtime-core";
-import type { SessionExtensionFunctionSource } from "@tengen/runtime-core/session-extensions";
+import type { Message } from "@pi-square/ai";
+import type { SessionConfig, SessionExecutionMode } from "@pi-square/runtime-core";
+import type { SessionExtensionFunctionSource } from "@pi-square/runtime-core/session-extensions";
 import {
 	type AgentConfigurationSelection,
 	parseAgentConfigurationSelection,

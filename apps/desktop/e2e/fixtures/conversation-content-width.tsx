@@ -1,6 +1,6 @@
-import { MessageFeed } from "@tengen-agent/theme-ui/chat/MessageFeedView";
-import { MessageFeedLayout } from "@tengen-agent/theme-ui/chat/MessageFeedLayoutView";
-import { MessageListFooter, SuggestionBubblesView } from "@tengen-agent/theme-ui/chat";
+import { MessageFeed } from "@pi-square-lab/theme-ui/chat/MessageFeedView";
+import { MessageFeedLayout } from "@pi-square-lab/theme-ui/chat/MessageFeedLayoutView";
+import { MessageListFooter, SuggestionBubblesView } from "@pi-square-lab/theme-ui/chat";
 import { createInstance } from "i18next";
 import { useContext, useState } from "react";
 import { createRoot } from "react-dom/client";

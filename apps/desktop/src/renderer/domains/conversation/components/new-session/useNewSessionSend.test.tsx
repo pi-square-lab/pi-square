@@ -358,7 +358,7 @@ describe("useNewSessionSend", () => {
 				updatedAt: "t",
 			};
 		});
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { session: { startGoal } },
 		});

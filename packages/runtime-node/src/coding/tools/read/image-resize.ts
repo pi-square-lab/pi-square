@@ -1,4 +1,4 @@
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
 import { loadPhoton } from "./photon.js";
 
 let warnedNoPhoton = false;

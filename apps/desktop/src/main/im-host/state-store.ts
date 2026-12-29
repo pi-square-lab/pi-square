@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fromPortableTengenPath, getTengenHomePath, toPortableTengenPath } from "@tengen/action-rpc";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import { type ImTransportSelector, isImTransportSelector } from "./channels.js";
 import type { DeliveryChatEvent, SessionStateEntry } from "./host-protocol.js";
 
@@ -11,7 +11,7 @@ import type { DeliveryChatEvent, SessionStateEntry } from "./host-protocol.js";
  * apply them here and atomically rewrite the file. On sidecar (re)start we
  * read this file and replay the snapshot via the init frame.
  *
- * Path: ~/.tengen/desktop-app/im-state.json
+ * Path: ~/.pi-square/desktop-app/im-state.json
  *
  * Schema v3: keyed by (userId, chatId). v3 supersedes v2 in everything but
  * version number — ADR-0005 split im-gateway's cwd from the desktop "对话"
@@ -40,7 +40,7 @@ export interface AutomationDeliveryChat {
 }
 
 const STATE_VERSION = 3;
-const DEFAULT_PATH = join(getTengenHomePath(), "desktop-app", "im-state.json");
+const DEFAULT_PATH = join(getPiSquareHomePath(), "desktop-app", "im-state.json");
 
 export function defaultImStatePath(): string {
 	return DEFAULT_PATH;
@@ -63,7 +63,7 @@ export function loadImState(filePath = DEFAULT_PATH): ImStateFile {
 			sessions: Array.isArray(parsed.sessions)
 				? (parsed.sessions as SessionStateEntry[]).map((entry) => ({
 						...entry,
-						sessionPath: entry.sessionPath ? fromPortableTengenPath(entry.sessionPath) : entry.sessionPath,
+						sessionPath: entry.sessionPath ? fromPortablePiSquarePath(entry.sessionPath) : entry.sessionPath,
 					}))
 				: [],
 			deliveryChats: parseDeliveryChats(parsed.deliveryChats),
@@ -78,7 +78,7 @@ export function saveImState(state: ImStateFile, filePath = DEFAULT_PATH): void {
 		...state,
 		sessions: state.sessions.map((entry) => ({
 			...entry,
-			sessionPath: entry.sessionPath ? toPortableTengenPath(entry.sessionPath) : entry.sessionPath,
+			sessionPath: entry.sessionPath ? toPortablePiSquarePath(entry.sessionPath) : entry.sessionPath,
 		})),
 	});
 }

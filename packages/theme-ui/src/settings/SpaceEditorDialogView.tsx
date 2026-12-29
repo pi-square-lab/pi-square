@@ -9,7 +9,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Switch,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import spaceEditorIllustrationUrl from "./assets/space-editor-illustration.webp";
 import { InputField } from "./SettingsFormFields";
 

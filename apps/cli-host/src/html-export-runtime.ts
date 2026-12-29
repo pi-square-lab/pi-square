@@ -1,7 +1,7 @@
-import { getExportTemplateDir } from "@tengen/coding-agent/config";
-import { createCodingAgentHtmlExportRuntime } from "@tengen/coding-agent/export-html";
-import { parseCodingAgentHistoricalSessionDocument } from "@tengen/coding-agent/historical-sessions";
-import { createNodeHtmlExportFileAdapters, nodeSyncTextFileSource } from "@tengen/runtime-node/host";
+import { getExportTemplateDir } from "@pi-square/coding-agent/config";
+import { createCodingAgentHtmlExportRuntime } from "@pi-square/coding-agent/export-html";
+import { parseCodingAgentHistoricalSessionDocument } from "@pi-square/coding-agent/historical-sessions";
+import { createNodeHtmlExportFileAdapters, nodeSyncTextFileSource } from "@pi-square/runtime-node/host";
 
 export function createCliCodingAgentHtmlExportRuntime() {
 	return createCodingAgentHtmlExportRuntime(

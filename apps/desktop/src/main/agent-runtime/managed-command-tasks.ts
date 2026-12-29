@@ -4,25 +4,25 @@ import {
 	CODING_AGENT_BACKGROUND_TASKS_CLEAR_FINISHED,
 	CODING_AGENT_BACKGROUND_TASKS_OBSERVATION,
 	CODING_AGENT_BACKGROUND_TASKS_READ,
-} from "@tengen/coding-agent/session-extensions";
+} from "@pi-square/coding-agent/session-extensions";
 import {
 	mapRuntimeSessionObservationEvent,
 	type RuntimeHostSessionAssembly,
 	type RuntimeHostSessionBackend,
 	type RuntimeSessionExtensionHost,
 	type SessionEvent,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	type SessionExtensionEndpointToken,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import {
 	type createDurableProcesses,
 	type DurableHandlers,
 	type DurableParams,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-node/durable";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 
 type Task = DurableParams<"command.changed">;
 type Group = Pick<ReturnType<typeof createDurableProcesses>, "hostConnection" | "commandTask">;

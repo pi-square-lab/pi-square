@@ -1,4 +1,4 @@
-import type { UpdateCheckerViewProps } from "@tengen-agent/theme-ui/overlays";
+import type { UpdateCheckerViewProps } from "@pi-square-lab/theme-ui/overlays";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -54,7 +54,7 @@ export function useUpdateCheckerModel(): UpdateCheckerViewProps {
 							// 结果（检查中 / 已是最新 / 新版本 / 出错）都在更新对话框里展示。
 							openRestartDialog(true);
 							setBusy(true);
-							void window.tengen.updater.check().finally(() => setBusy(false));
+							void window.piSquare.updater.check().finally(() => setBusy(false));
 						}
 					: undefined,
 			onViewCurrent: () => openCurrentNotes(true),
@@ -62,12 +62,12 @@ export function useUpdateCheckerModel(): UpdateCheckerViewProps {
 				state.manualUpdate && releasePageUrl
 					? {
 							label: t("updaterViewReleases"),
-							onClick: () => void window.tengen.shell.openExternal(releasePageUrl),
+							onClick: () => void window.piSquare.shell.openExternal(releasePageUrl),
 						}
 					: undefined,
 			onPrimary: () => {
 				if (state.phase === "available") {
-					void window.tengen.updater.download();
+					void window.piSquare.updater.download();
 					return;
 				}
 				if (state.phase === "ready") {

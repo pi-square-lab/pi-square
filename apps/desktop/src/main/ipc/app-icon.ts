@@ -3,8 +3,8 @@
 import { ipcMain } from "electron";
 import { getAppIconId, setAppIconId } from "../app-icon/app-icon-service.js";
 
-export const APP_ICON_GET_CHANNEL = "tengen:app-icon:get";
-export const APP_ICON_SET_CHANNEL = "tengen:app-icon:set";
+export const APP_ICON_GET_CHANNEL = "pi-square:app-icon:get";
+export const APP_ICON_SET_CHANNEL = "pi-square:app-icon:set";
 
 export function registerAppIconIpc(): () => void {
 	ipcMain.handle(APP_ICON_GET_CHANNEL, () => getAppIconId());

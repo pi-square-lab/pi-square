@@ -1,8 +1,8 @@
 import { type JSX, type ReactNode, useCallback, useMemo } from "react";
 import { type PrimitiveAtom, atom, useAtom, useAtomValue } from "jotai";
 import { useTranslation } from "react-i18next";
-import type { PluginHeaderActionContext, PluginHeaderActionSurface } from "@tengen-agent/plugin-sdk";
-import { type HeaderActionBarItem, HeaderActionBarView, type HeaderActionZone } from "@tengen-agent/theme-ui/chat";
+import type { PluginHeaderActionContext, PluginHeaderActionSurface } from "@pi-square-lab/plugin-sdk";
+import { type HeaderActionBarItem, HeaderActionBarView, type HeaderActionZone } from "@pi-square-lab/theme-ui/chat";
 import { PluginActionProbeHost, type PublishedPluginActions } from "@domains/plugins/actions/PluginActionProbes";
 import { type RegisteredHeaderAction, pluginHeaderActionsAtom } from "@shared/store/plugin-atoms";
 import { DEFAULT_TOP_ACTIONS_BY_SURFACE, MAX_TOP_ACTIONS, moveHeaderAction, resolveHeaderLayout } from "./layout";

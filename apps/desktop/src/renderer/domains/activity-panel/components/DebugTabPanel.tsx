@@ -1,4 +1,4 @@
-import { DebugTabPanelView } from "@tengen-agent/theme-ui/activity/DebugTabPanelView";
+import { DebugTabPanelView } from "@pi-square-lab/theme-ui/activity/DebugTabPanelView";
 import { useDebugTabPanelModel } from "../hooks/useDebugTabPanelModel";
 import { ToolCallsSubTab } from "./ToolCallsSubTab";
 import { RequestHistorySubTab } from "./RequestHistorySubTab";

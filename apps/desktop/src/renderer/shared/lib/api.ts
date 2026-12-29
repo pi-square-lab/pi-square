@@ -1,11 +1,12 @@
 /**
  * 能力市场与 MCP 的展示类型。
  *
- * tengen 服务端已下线（ADR-0156），这里不再有 HTTP 客户端；能力目录只来自
+ * piSquare 服务端已下线（ADR-0156），这里不再有 HTTP 客户端；能力目录只来自
  * 本地安装状态与 GitHub 开放市场。类型保留是因为能力域页面仍以它们描述条目。
  */
+
+import type { SkillPresentation } from "@pi-square-lab/capability-sdk";
 import type { McpServerConfigData } from "@preload/api";
-import type { SkillPresentation } from "@tengen-agent/capability-sdk";
 
 export type AbilityType = "skill" | "mcp" | "plugin" | "bundle";
 /** bundle 不允许嵌套，成员集合恒为一层。 */
@@ -25,7 +26,7 @@ export interface AbilityMember {
 
 /** raw.config：客户端运行时读，按 type 取不同字段。 */
 export interface AbilityConfig {
-	/** type=mcp：原样写入 `~/.tengen/agent/mcp.json` 的配置块。 */
+	/** type=mcp：原样写入 `~/.pi-square/agent/mcp.json` 的配置块。 */
 	mcp?: Record<string, unknown>;
 	/** type=plugin：以 zip 内 plugin.json 为准，admin 不可改。 */
 	api_version?: string;

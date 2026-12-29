@@ -30,7 +30,7 @@
 		"fileMissing": "File not found: {{path}}",
 		"openFile": "Open",
 		"revealInFinder": "Reveal in Finder",
-		"openLinkInTengen": "Open in Tengen",
+		"openLinkInPiSquare": "Open in pi-square",
 		"openLinkInSystemBrowser": "Open in system browser",
 		"copyLink": "Copy link",
 		"revealInExplorer": "Show in Explorer",
@@ -90,7 +90,7 @@
 			"stop": "Stop",
 			"statusExited": "Exited",
 			"detachedBadge": "Detached",
-			"detachedHint": "Processes still running after their command finished (process group {{processGroupId}}). They keep running when Tengen quits; come back to this conversation to stop them."
+			"detachedHint": "Processes still running after their command finished (process group {{processGroupId}}). They keep running when pi-square quits; come back to this conversation to stop them."
 		},
 		"mcpTasks": {
 			"statusWorking": "Working",
@@ -341,7 +341,7 @@
 		"close": "Close"
 	},
 	"appshot": {
-		"errorSelfCapture": "Appshot skipped: the frontmost window is Tengen itself",
+		"errorSelfCapture": "Appshot skipped: the frontmost window is pi-square itself",
 		"errorNoPermission": "Appshot capture failed: Screen Recording and Accessibility permissions are missing. Grant them in Settings › Permissions",
 		"errorHelperFailed": "Appshot capture failed, please try again"
 	},
@@ -352,7 +352,7 @@
 	"mcpElicitation": {
 		"title": "MCP information request",
 		"source": "From {{server}}",
-		"urlNotice": "Tengen opens this address in your system browser only after you confirm.",
+		"urlNotice": "pi-square opens this address in your system browser only after you confirm.",
 		"decline": "Decline",
 		"openAndContinue": "Open and continue",
 		"submit": "Submit",
@@ -478,7 +478,7 @@
 		"write": "Write"
 	},
 	"chatExport": {
-		"defaultSessionName": "Tengen Session"
+		"defaultSessionName": "pi-square Session"
 	},
 	"contentWidth": {
 		"leftHandle": "Resize conversation content (left)",
@@ -495,7 +495,7 @@
 			"cancel": "Cancel",
 			"failed": "Couldn’t open the draft. Check that this project allows new sessions and the original has text to copy, no queued messages and no work in progress."
 		},
-		"defaultSessionTitle": "Tengen Session",
+		"defaultSessionTitle": "pi-square Session",
 		"bottomPanelButton": {
 			"closed": "Open bottom panel",
 			"open": "Close bottom panel"
@@ -708,13 +708,13 @@
 		},
 		"placeholder": {
 			"defaults": [
-				"Ask Tengen, use / for skills, @ to reference files",
+				"Ask pi-square, use / for skills, @ to reference files",
 				"Describe the task, press ⏎ to send",
 				"Paste a screenshot or @ a file to get started"
 			],
 			"noSession": "Select or create a session to start",
 			"suggestion": "Tab ⇥  {{suggestion}}",
-			"thinking": "Tengen is thinking…"
+			"thinking": "pi-square is thinking…"
 		},
 		"mention": {
 			"trigger": "Mention members",
@@ -850,7 +850,7 @@
 			"etcSuffix": ", etc."
 		},
 		"assistantMessage": {
-			"predicting": "Tengen is predicting…",
+			"predicting": "pi-square is predicting…",
 			"processing": "Processing…",
 			"waiting": "Waiting for model response",
 			"preparing": "Preparing request",
@@ -943,12 +943,12 @@
 		},
 		"retryIndicator": "Reconnecting ({{attempt}}/{{maxAttempts}})",
 		"retryReason": "Last request failed: {{reason}}",
-		"modelImageInputUnsupported": "{{model}} does not actually accept image input, so Tengen switched to text recognition and kept going. Turn off \"Vision\" for this model in Model settings.",
+		"modelImageInputUnsupported": "{{model}} does not actually accept image input, so pi-square switched to text recognition and kept going. Turn off \"Vision\" for this model in Model settings.",
 		"dismissNotice": "Dismiss",
 		"streamingPhrases": [
-			"Tengen is replying…",
+			"pi-square is replying…",
 			"Please hold on…",
-			"Tengen is working hard…"
+			"pi-square is working hard…"
 		],
 		"copyButton": {
 			"copied": "Copied",
@@ -1067,7 +1067,7 @@
 			"label": "Not delivered: the request failed. Click to send again",
 			"resending": "Sending again…",
 			"confirmTitle": "Send this message again?",
-			"confirmBody": "The request for this message failed before any reply. Tengen will request a reply to it again; the message itself is not duplicated.",
+			"confirmBody": "The request for this message failed before any reply. pi-square will request a reply to it again; the message itself is not duplicated.",
 			"confirm": "Send again"
 		},
 		"forkOrigin": {
@@ -1186,7 +1186,7 @@
 			"sendFeedback": "Send feedback",
 			"sendFeedbackWithComments": "Send feedback ({{count}})",
 			"stepCommentPlaceholder": "How should this step change…",
-			"subtitle": "Tengen starts working from this plan once you approve it. Nothing is changed before that.",
+			"subtitle": "pi-square starts working from this plan once you approve it. Nothing is changed before that.",
 			"title": "A plan is waiting for your approval"
 		},
 		"switchFailed": "Couldn't switch plan mode",
@@ -1227,7 +1227,7 @@
 		"nextButton": "Next",
 		"questionTabLabel": "Question {{number}}",
 		"submitButton": "Submit",
-		"title": "Tengen needs your choice"
+		"title": "pi-square needs your choice"
 	},
 	"sandboxGrantsBadge": {
 		"revoke": "Revoke",
@@ -1245,7 +1245,7 @@
 	},
 	"sessionOpenFailed": {
 		"title": "Couldn't open the conversation",
-		"noModel": "No model is available. Add a model provider in Settings, or connect Tengen in Magpie.",
+		"noModel": "No model is available. Add a model provider in Settings, or connect pi-square in Magpie.",
 		"openModelSettings": "Set up models",
 		"invalidModelConfig": "Configured model providers have invalid settings, so no model is available: {{reason}}",
 		"allProvidersDisabled": "All configured model providers are currently disabled. Enable one in Settings or add a new provider."
@@ -1325,7 +1325,7 @@
 			"unavailable": "This session is unavailable. Reopen it to check access."
 		},
 		"export": {
-			"defaultTitle": "Tengen Session"
+			"defaultTitle": "pi-square Session"
 		},
 		"exportButton": {
 			"title": "Export full session as HTML"
@@ -1423,7 +1423,7 @@
 			"current_time": "Current time",
 			"dir_tree": "Directory tree",
 			"dispatch_workflows": "Dispatch workflows",
-			"easy_use_tengenApp": "Use app",
+			"easy_use_pi-squareApp": "Use app",
 			"edit": "Edit",
 			"find": "Find files",
 			"followup_task": "Follow-up task",
@@ -1465,7 +1465,7 @@
 	},
 	"mcpApp": {
 		"externalAccess": "This MCP App declares access to {{count}} external domain(s)",
-		"permissionsDenied": "This MCP App requested device permissions; Tengen has not granted them",
+		"permissionsDenied": "This MCP App requested device permissions; pi-square has not granted them",
 		"title": "MCP App"
 	},
 	"usageBar": {

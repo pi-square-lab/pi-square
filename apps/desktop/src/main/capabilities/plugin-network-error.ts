@@ -1,4 +1,4 @@
-import { CAPABILITY_ERROR_CODES, CapabilityError } from "@tengen-agent/capability-sdk";
+import { CAPABILITY_ERROR_CODES, CapabilityError } from "@pi-square-lab/capability-sdk";
 import { PluginNetworkError } from "../plugins/plugin-network-service.js";
 
 export function toPluginNetworkCapabilityError(error: unknown): CapabilityError {

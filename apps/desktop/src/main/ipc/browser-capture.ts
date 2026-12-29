@@ -5,7 +5,7 @@ export function registerBrowserCaptureIpc(owner: WebContents, host: BrowserCaptu
 	const service = new BrowserCaptureService(host);
 	const channels = ["inspect", "capture", "scroll"] as const;
 	for (const action of channels) {
-		ipcMain.handle(`tengen:browser-capture:${action}`, (event, target: unknown, input: unknown) => {
+		ipcMain.handle(`pi-square:browser-capture:${action}`, (event, target: unknown, input: unknown) => {
 			if (event.sender !== owner || event.senderFrame !== owner.mainFrame) {
 				throw new Error("Untrusted browser capture caller");
 			}
@@ -13,6 +13,6 @@ export function registerBrowserCaptureIpc(owner: WebContents, host: BrowserCaptu
 		});
 	}
 	return () => {
-		for (const action of channels) ipcMain.removeHandler(`tengen:browser-capture:${action}`);
+		for (const action of channels) ipcMain.removeHandler(`pi-square:browser-capture:${action}`);
 	};
 }

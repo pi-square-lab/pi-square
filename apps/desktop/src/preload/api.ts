@@ -159,6 +159,6 @@ export interface DesktopApi {
 
 declare global {
 	interface Window {
-		tengen: DesktopApi;
+		piSquare: DesktopApi;
 	}
 }

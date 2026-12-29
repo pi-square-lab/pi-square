@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { RuntimeToolExecutionRequest, RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolExecutionRequest, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import {
 	createKnowledgePageWriter,
 	hashContent,
@@ -12,8 +12,8 @@ import {
 	type WritePageRequest,
 	type WritePageResult,
 	wikiDir,
-} from "@tengen/runtime-knowledge";
-import { createAsyncExecutionGate } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-knowledge";
+import { createAsyncExecutionGate } from "@pi-square/runtime-tools";
 import { createNodeFileReadSession } from "../coding/tools/read/file-read-session.js";
 import { detectSupportedImageMimeTypeFromBuffer, IMAGE_SNIFF_BYTES } from "../coding/tools/read/image-mime.js";
 import { hasPdfMagic } from "../coding/tools/read/pdf-read.js";

@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { AssistantMessage, Usage } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { AssistantMessage, Usage } from "@pi-square/ai";
 import { COMPACTION_SUMMARY_PREFIX } from "../model-context/message-types.js";
 import type { CompactionHistoryEntry, CompactionSettings } from "./contracts.js";
 

@@ -2,8 +2,8 @@ import {
 	PresetProviderModelsListView,
 	type PresetProviderModelTestView,
 	type PresetProviderModelsListViewLabels,
-} from "@tengen-agent/theme-ui/settings";
-import { isAnthropicMessagesApi } from "@tengen/ai/protocol";
+} from "@pi-square-lab/theme-ui/settings";
+import { isAnthropicMessagesApi } from "@pi-square/ai/protocol";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { thinkingProtocolSelect } from "./model-api-options";
@@ -38,7 +38,7 @@ export function PresetProviderModelsList({
 			const patch = (test: PresetProviderModelTestView): void => setTests((prev) => ({ ...prev, [modelId]: test }));
 			patch({ status: "testing" });
 			try {
-				const result = await window.tengen.models.probe({ provider: providerId, model: modelId });
+				const result = await window.piSquare.models.probe({ provider: providerId, model: modelId });
 				patch({ status: result.ok ? "ok" : "fail", message: result.ok ? result.message : result.error });
 			} catch (err) {
 				patch({ status: "fail", message: err instanceof Error ? err.message : String(err) });

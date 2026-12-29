@@ -1,8 +1,8 @@
 import type { JSX, ReactNode } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { Dialog, DialogContent } from "@tengen-agent/ui/dialog";
-import { Drawer, DrawerContent } from "@tengen-agent/ui/drawer";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { Dialog, DialogContent } from "@pi-square-lab/ui/dialog";
+import { Drawer, DrawerContent } from "@pi-square-lab/ui/drawer";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
 /**

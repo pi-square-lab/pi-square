@@ -1,9 +1,9 @@
-import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { createMcpRuntimeTool, type IMcpClient, type McpTool } from "@tengen/runtime-mcp";
+import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { createMcpRuntimeTool, type IMcpClient, type McpTool } from "@pi-square/runtime-mcp";
 import { describe, expect, it } from "vitest";
 import { createCodingAgentToolProjectionPipeline } from "../src/tool-policy/tool-projection-policy.js";
 
-// tengen-agent/tengen#109: what FastMCP emits for
+// pi-square-lab/pi-square#109: what FastMCP emits for
 // `read_note(path: str, section: str | None = None, limit: int | None = None)`.
 const READ_NOTE: McpTool = {
 	name: "read_note",

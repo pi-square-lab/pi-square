@@ -1,5 +1,5 @@
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
-import type { TurnObserver } from "@tengen/runtime-core/kernel";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
+import type { TurnObserver } from "@pi-square/runtime-core/kernel";
 
 export function createEcosystemHookTurnObserver(
 	hookRuntime: Pick<EcosystemHookRuntime, "finishCurrentTurn">,

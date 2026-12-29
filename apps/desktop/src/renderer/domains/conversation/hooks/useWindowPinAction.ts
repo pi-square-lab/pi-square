@@ -10,11 +10,11 @@ export function useWindowPinAction(): WindowPinAction {
 	const [pinned, setPinned] = useState(false);
 
 	useEffect(() => {
-		void window.tengen.window.isAlwaysOnTop().then(setPinned);
+		void window.piSquare.window.isAlwaysOnTop().then(setPinned);
 	}, []);
 
 	const toggle = useCallback(async () => {
-		setPinned(await window.tengen.window.toggleAlwaysOnTop());
+		setPinned(await window.piSquare.window.toggleAlwaysOnTop());
 	}, []);
 
 	return useMemo(() => ({ pinned, toggle }), [pinned, toggle]);

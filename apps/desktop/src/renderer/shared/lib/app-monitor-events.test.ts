@@ -8,7 +8,7 @@ describe("app monitor image events", () => {
 
 	beforeEach(() => {
 		recordEvent.mockClear();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { appMonitor: { recordEvent } },
 		});

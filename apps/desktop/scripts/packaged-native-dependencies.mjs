@@ -42,7 +42,7 @@ const DEFINITIONS = [
 
 /**
  * 改为按需下载、不得再随安装包分发的原生依赖（产物检查见 packaged-resource-contract）。
- * Sherpa-ONNX 语音引擎由用户在应用内安装到 Tengen 用户目录（ADR-0175）。
+ * Sherpa-ONNX 语音引擎由用户在应用内安装到 pi-square 用户目录（ADR-0175）。
  */
 export const ON_DEMAND_NATIVE_DEPENDENCIES = Object.freeze(["sherpa-onnx-win-x64"]);
 

@@ -1,4 +1,4 @@
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 
 /**
  * A mounted working surface owns long-lived UI state independently from a

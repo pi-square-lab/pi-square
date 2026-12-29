@@ -1,4 +1,4 @@
-import type { ThemeStorage, ThemeStorageStatus, ThemeStorageValue } from "@tengen-agent/theme-sdk/storage";
+import type { ThemeStorage, ThemeStorageStatus, ThemeStorageValue } from "@pi-square-lab/theme-sdk/storage";
 import {
 	assertThemeStorageWritable,
 	isThemeStorageJson,
@@ -40,7 +40,7 @@ function getOrCreate(themeId: string): CacheEntry {
 function ensureChangeSubscription(): void {
 	if (changeSubscriptionStarted) return;
 	changeSubscriptionStarted = true;
-	window.tengen.themes.storage.onChanged((event) => {
+	window.piSquare.themes.storage.onChanged((event) => {
 		if (!isValidThemeStorageThemeId(event.themeId)) return;
 		const entry = getOrCreate(event.themeId);
 		entry.data = event.data;
@@ -63,7 +63,7 @@ function ensureLoaded(themeId: string): CacheEntry {
 
 	entry.status = "loading";
 	const loadStartedAt = entry.revision;
-	entry.loadPromise = window.tengen.themes.storage
+	entry.loadPromise = window.piSquare.themes.storage
 		.getAll(themeId)
 		.then((data) => {
 			const current = getOrCreate(themeId);
@@ -150,7 +150,7 @@ export function createThemeStorage(themeId: string): ThemeStorage {
 				return;
 			}
 			applyLocalData(themeId, next);
-			void window.tengen.themes.storage.set(themeId, key, value).then(
+			void window.piSquare.themes.storage.set(themeId, key, value).then(
 				(data) => applyLocalData(themeId, data),
 				(error) => {
 					console.error(
@@ -168,7 +168,7 @@ export function createThemeStorage(themeId: string): ThemeStorage {
 			const next = { ...entry.data };
 			delete next[key];
 			applyLocalData(themeId, next);
-			void window.tengen.themes.storage.remove(themeId, key).then(
+			void window.piSquare.themes.storage.remove(themeId, key).then(
 				(data) => applyLocalData(themeId, data),
 				(error) => {
 					console.error(
@@ -183,7 +183,7 @@ export function createThemeStorage(themeId: string): ThemeStorage {
 			const entry = ensureLoaded(themeId);
 			const previous = entry.data;
 			applyLocalData(themeId, {});
-			void window.tengen.themes.storage.clear(themeId).then(
+			void window.piSquare.themes.storage.clear(themeId).then(
 				(data) => applyLocalData(themeId, data),
 				(error) => {
 					console.error(

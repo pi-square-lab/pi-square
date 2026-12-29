@@ -1,16 +1,16 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { join } from "node:path";
-import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, createKnowledgeProcessingTools } from "@tengen/coding-agent/composition";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { ReadToolInputSchema } from "@tengen/runtime-node/coding";
+import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE, createKnowledgeProcessingTools } from "@pi-square/coding-agent/composition";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { ReadToolInputSchema } from "@pi-square/runtime-node/coding";
 import {
 	createOperationHost,
 	type DurablePeer,
 	type DurableProcessScope,
 	type HostConnection,
 	type OperationIdentity,
-} from "@tengen/runtime-node/durable";
-import { createNodeKnowledgeRound, NodeKnowledgeWriteRejected } from "@tengen/runtime-node/host";
+} from "@pi-square/runtime-node/durable";
+import { createNodeKnowledgeRound, NodeKnowledgeWriteRejected } from "@pi-square/runtime-node/host";
 import { z } from "zod";
 import { type KnowledgePlan, knowledgeTarget, knowledgeVersion } from "./knowledge-plan.js";
 import type { managedTurn } from "./managed-turn.js";

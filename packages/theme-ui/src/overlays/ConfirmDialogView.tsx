@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { JSX, RefObject } from "react";
 import { ThemeSurface } from "../appearance/ThemeSurface";
-import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@tengen-agent/ui/utils";
+import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@pi-square-lab/ui/utils";
 
 export interface ConfirmDialogViewState {
 	readonly cancelLabel?: string;

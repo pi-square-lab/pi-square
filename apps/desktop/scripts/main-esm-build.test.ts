@@ -4,8 +4,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
+it("excludes legacy file search and history workers from production entries", () => {
+	const inspect = `
+		import { resolveConfig } from "vite";
+		const config = await resolveConfig({ configFile: "vite.main.config.ts" }, "build", "production");
+		console.log(JSON.stringify(config.build.lib.entry));
+	`;
+	const result = execFileSync(process.execPath, ["--input-type=module", "-e", inspect], {
+		cwd: join(import.meta.dirname, ".."), encoding: "utf8",
+	});
+	const entries: Record<string, string> = JSON.parse(result.trim().split("\n").at(-1)!);
+	expect(entries.index).toMatch(/entry\.ts$/);
+	expect(entries["storage-scan-worker"]).toMatch(/storage-scan-worker\.ts$/);
+	expect(Object.values(entries).filter((path) => /session-(search|history)-worker/.test(path))).toEqual([]);
+});
+
 it("loads CommonJS dependencies requiring Node builtins in the desktop ESM bundle", () => {
-	const root = mkdtempSync(join(tmpdir(), "tengen-main-esm-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-main-esm-"));
 	try {
 		// extract-zip 在主进程初始化阶段同步加载 fs。浏览器平台的 require shim 能构建，但加载时就会失败。
 		writeFileSync(join(root, "dependency.cjs"), 'module.exports = require("fs").readFileSync;');

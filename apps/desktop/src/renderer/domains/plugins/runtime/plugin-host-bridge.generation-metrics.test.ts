@@ -1,9 +1,9 @@
-import type { SessionEvent } from "@tengen/runtime-core";
-import type { GenerationMetricsSnapshot } from "@tengen-agent/plugin-sdk";
+import type { SessionEvent } from "@pi-square/runtime-core";
+import type { GenerationMetricsSnapshot } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const RUNTIME_STATE_KEY = "__tengenPluginHostBridgeRuntimeState_v2";
-const METRICS_KEY = "__tengenPluginGenerationMetricsHub_v1";
+const RUNTIME_STATE_KEY = "__piSquarePluginHostBridgeRuntimeState_v2";
+const METRICS_KEY = "__piSquarePluginGenerationMetricsHub_v1";
 
 // 事件桥读的是 jotai 默认 store，测试要用同一批 atom 实例才写得进去。
 const atoms = await vi.hoisted(async () => {
@@ -38,7 +38,7 @@ beforeEach(() => {
 	delete holder[RUNTIME_STATE_KEY];
 	delete holder[METRICS_KEY];
 	vi.stubGlobal("window", {
-		tengen: {
+		piSquare: {
 			plugins: {
 				onAgentToolRequest: () => () => undefined,
 				onAgentHookRequest: () => () => undefined,

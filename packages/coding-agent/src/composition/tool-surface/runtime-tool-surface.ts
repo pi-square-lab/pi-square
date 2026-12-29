@@ -1,8 +1,8 @@
-import type { RuntimeObservationPublisher, RuntimeSessionValueIndex } from "@tengen/runtime-core";
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
-import type { ModelCallContributionContext } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolSource, McpRuntimeToolView } from "@tengen/runtime-mcp";
-import type { CodingToolResultPolicy } from "@tengen/runtime-tools";
+import type { RuntimeObservationPublisher, RuntimeSessionValueIndex } from "@pi-square/runtime-core";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
+import type { ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolSource, McpRuntimeToolView } from "@pi-square/runtime-mcp";
+import type { CodingToolResultPolicy } from "@pi-square/runtime-tools";
 import { isCompositionReadOnlyTool } from "../../execution/sandbox/tool-utils.js";
 import {
 	type CodingAgentSessionExecutionRuntime,

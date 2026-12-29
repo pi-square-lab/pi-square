@@ -1,5 +1,5 @@
-import { RuntimeHost } from "@tengen/runtime-core";
-import { resolveModelCallFrame } from "@tengen/runtime-core/kernel";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { resolveModelCallFrame } from "@pi-square/runtime-core/kernel";
 import { createPromptAgent } from "./prompt-agent.js";
 
 export interface PeerAgentsExampleResult {

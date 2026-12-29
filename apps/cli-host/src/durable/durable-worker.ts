@@ -1,9 +1,9 @@
 import { join } from "node:path";
-import { Type } from "@tengen/ai";
-import { RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
-import { operationDigest, serveDurableWorker, workerModelStream } from "@tengen/runtime-node/durable";
-import { createDurableSessionBackend } from "@tengen/runtime-pi-durable";
+import { Type } from "@pi-square/ai";
+import { RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy } from "@pi-square/runtime-core/kernel";
+import { operationDigest, serveDurableWorker, workerModelStream } from "@pi-square/runtime-node/durable";
+import { createDurableSessionBackend } from "@pi-square/runtime-pi-durable";
 import { childScope, model, target } from "./scope.js";
 
 export function run() {

@@ -1,3 +1,4 @@
+import { rejectUpdatePublishing } from "./resolve-update-publish-config.mjs";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -35,9 +36,9 @@ async function runInstaller(installerPath, storeRoot, version) {
 		"/NOCLOSEAPPLICATIONS",
 		"/NORESTARTAPPLICATIONS",
 		"/SP-",
-		"/TENGENUPDATE=true",
-		`/TENGENSTOREROOT=${storeRoot}`,
-		`/TENGENPROGRESS=${progressPath}`,
+		"/PI_SQUARE_UPDATE=true",
+		`/PI_SQUARE_STOREROOT=${storeRoot}`,
+		`/PI_SQUARE_PROGRESS=${progressPath}`,
 		`/LOG=${logPath}`,
 	];
 	await new Promise((resolve, reject) => {
@@ -58,6 +59,7 @@ async function runInstaller(installerPath, storeRoot, version) {
 }
 
 export async function verifyInnoUpdate({ installerPath, verificationManifestPath, version, localAppData }) {
+	rejectUpdatePublishing();
 	if (process.platform !== "win32") {
 		throw new Error("[verify-inno-update] Windows is required to verify an Inno Setup artifact");
 	}
@@ -67,7 +69,7 @@ export async function verifyInnoUpdate({ installerPath, verificationManifestPath
 	try {
 		await runInstaller(installerPath, storeRoot, version);
 		await Promise.all([
-			assertFile(join(installedVersionDir, "Tengen.exe")),
+			assertFile(join(installedVersionDir, "pi-square.exe")),
 			assertFile(join(installedVersionDir, "resources", "app.asar")),
 			assertFile(join(installedVersionDir, ".install-complete")),
 		]);
@@ -117,6 +119,7 @@ function referencedInstaller(document) {
 }
 
 export async function main() {
+	rejectUpdatePublishing();
 	const document = parse(await readFile(join(releaseDir, "latest.yml"), "utf8"));
 	if (typeof document?.version !== "string" || !/^\d+\.\d+\.\d+$/.test(document.version)) {
 		throw new Error("[verify-inno-update] latest.yml has an invalid version");

@@ -84,7 +84,7 @@ export function useSchedulerUpdateApprovalModel(): SchedulerUpdateApprovalModel 
 			return;
 		}
 		let cancelled = false;
-		void window.tengen.scheduler
+		void window.piSquare.scheduler
 			.getTasks()
 			.then((listed) => {
 				if (cancelled) return;

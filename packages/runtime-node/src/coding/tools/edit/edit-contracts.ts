@@ -1,4 +1,4 @@
-import type { CodingToolFileMutationListener } from "@tengen/runtime-tools";
+import type { CodingToolFileMutationListener } from "@pi-square/runtime-tools";
 import type { ToolPathHost } from "../../shared/path-resolution.js";
 export interface EditToolDetails {
 	readonly diff: string;

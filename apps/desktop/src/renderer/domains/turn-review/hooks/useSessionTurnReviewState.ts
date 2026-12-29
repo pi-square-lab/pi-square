@@ -1,3 +1,4 @@
+import type { TurnFileChangeItem } from "@pi-square/runtime-core";
 import {
 	activeSessionAtom,
 	chatMessagesAtom,
@@ -8,7 +9,6 @@ import {
 	updateTurnReviewTurnStateAtom,
 } from "@shared/store/atoms";
 import { showToast } from "@shared/store/toast-atoms";
-import type { TurnFileChangeItem } from "@tengen/runtime-core";
 import { useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,9 +50,9 @@ export function useTurnReviewState(
 	const updateTurnState = useSetAtom(updateTurnReviewTurnStateAtom);
 
 	useEffect(() => {
-		if (globalSubscribed || typeof window === "undefined" || !window.tengen?.turnChanges?.onStateUpdated) return;
+		if (globalSubscribed || typeof window === "undefined" || !window.piSquare?.turnChanges?.onStateUpdated) return;
 		globalSubscribed = true;
-		window.tengen.turnChanges.onStateUpdated((event) => {
+		window.piSquare.turnChanges.onStateUpdated((event) => {
 			updateTurnState({
 				sessionPath: event.sessionPath,
 				turnId: event.turnId,
@@ -66,9 +66,9 @@ export function useTurnReviewState(
 
 	useEffect(() => {
 		if (!sessionPath || hydratedSessionPaths.has(sessionPath)) return;
-		if (typeof window === "undefined" || !window.tengen?.turnChanges?.getSessionState) return;
+		if (typeof window === "undefined" || !window.piSquare?.turnChanges?.getSessionState) return;
 		hydratedSessionPaths.add(sessionPath);
-		void window.tengen.turnChanges
+		void window.piSquare.turnChanges
 			.getSessionState(sessionPath)
 			.then((state) => setSessionState({ sessionPath, state }))
 			.catch(() => {
@@ -103,7 +103,7 @@ export function useTurnFileActions(input: {
 			if (!input.sessionPath || !input.cwd || paths.length === 0) return;
 			setBusy(true);
 			try {
-				const result = await window.tengen.turnChanges.applyFiles({
+				const result = await window.piSquare.turnChanges.applyFiles({
 					sessionPath: input.sessionPath,
 					cwd: input.cwd,
 					turnId: input.turnId,
@@ -167,7 +167,7 @@ export function useTurnReviewFeedbackActions(sessionPath: string | null, turnId:
 				turnId,
 				state: { revertedPaths: current.revertedPaths, feedback: nextFeedback },
 			});
-			void window.tengen?.turnChanges?.saveFeedback({
+			void window.piSquare?.turnChanges?.saveFeedback({
 				sessionPath,
 				turnId,
 				feedback: nextFeedback,

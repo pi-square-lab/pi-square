@@ -1,6 +1,6 @@
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import { type Api, type AssistantMessage, getModelReasoningPreset, type Model } from "@tengen/ai";
-import type { ConversationDocument } from "@tengen/runtime-core";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import { type Api, type AssistantMessage, getModelReasoningPreset, type Model } from "@pi-square/ai";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 import type { CodingAgentHtmlExportRuntime } from "../export-html/index.js";
 import { projectCodingAgentMessages } from "../sessions/projection/conversation-context-projector.js";
 import type { SessionStats } from "./rpc-types.js";

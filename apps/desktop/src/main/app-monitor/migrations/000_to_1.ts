@@ -1,4 +1,4 @@
-import type { FileMigration } from "@tengen/toolkit/file-migrations";
+import type { FileMigration } from "@pi-square/toolkit/file-migrations";
 
 const LEGACY_PATH = "app-monitor.json";
 const SUMMARY_PATH = "app-monitor/summary.json";

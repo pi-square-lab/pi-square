@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { DesktopRuntimeSessionCatalog } from "@tengen/runtime-desktop";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import { DesktopRuntimeSessionCatalog } from "@pi-square/runtime-desktop";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApplicationCacheService } from "../cache/application-cache-service.js";
 import { DesktopSessionSummaryCache } from "./session-summary-cache.js";
@@ -11,7 +11,7 @@ let service: ApplicationCacheService;
 
 beforeEach(async () => {
 	root = await mkdtemp(join(import.meta.dirname, ".summary-cache-"));
-	vi.stubEnv("TENGEN_HOME", root);
+	vi.stubEnv("PI_SQUARE_HOME", root);
 	service = new ApplicationCacheService(join(root, "cache"));
 });
 

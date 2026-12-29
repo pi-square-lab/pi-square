@@ -1,4 +1,4 @@
-import { McpTaskExecutionCoordinator } from "@tengen/runtime-mcp";
+import { McpTaskExecutionCoordinator } from "@pi-square/runtime-mcp";
 import { getAppLogger } from "../logger.js";
 import { DesktopMcpTaskRegistry } from "./mcp-task-registry.js";
 

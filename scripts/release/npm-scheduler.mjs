@@ -1,13 +1,13 @@
 // 脚手架把 SDK 和 Vite 工具写入新项目，它们不会出现在 CLI 自身的运行依赖里。
-const scaffold = ["@tengen-agent/plugin-sdk", "@tengen-agent/plugin-vite"];
+const scaffold = ["@pi-square-lab/plugin-sdk", "@pi-square-lab/plugin-vite"];
 
 export function dependencyGraph(manifests) {
 	const graph = new Map();
 	for (const [name, manifest] of manifests) {
-		const dependencies = new Set(name === "@tengen-agent/plugin-cli" ? scaffold : []);
+		const dependencies = new Set(name === "@pi-square-lab/plugin-cli" ? scaffold : []);
 		for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
 			for (const dep of Object.keys(manifest[field] ?? {})) {
-				if (dep.startsWith("@tengen-agent/")) dependencies.add(dep);
+				if (dep.startsWith("@pi-square-lab/")) dependencies.add(dep);
 			}
 		}
 		graph.set(name, [...dependencies]);

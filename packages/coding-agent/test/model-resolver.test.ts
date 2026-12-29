@@ -1,4 +1,4 @@
-import type { Model } from "@tengen/ai";
+import type { Model } from "@pi-square/ai";
 import { describe, expect, test } from "vitest";
 import {
 	DEFAULT_MODEL_PER_PROVIDER as defaultModelPerProvider,

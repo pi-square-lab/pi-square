@@ -1,4 +1,4 @@
-import type { TeamTaskSnapshot, TeamWaitTasksResult } from "@tengen/agent-team";
+import type { TeamTaskSnapshot, TeamWaitTasksResult } from "@pi-square/agent-team";
 
 /** Installs the listener before reading to close the completion/admission race. */
 export function waitForTeamTasks(input: {

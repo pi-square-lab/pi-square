@@ -2,8 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
-import { createAssistantMessage } from "@tengen/ai";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
+import { createAssistantMessage } from "@pi-square/ai";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { build } from "vite";
 import { describe, expect, it } from "vitest";
 import type { DesktopSessionSearchEvent, DesktopSessionSearchRequest } from "../../shared/session-search.js";
@@ -34,7 +34,7 @@ describe("session search worker boundary", () => {
 					},
 					outDir: join(temporary, "bundle"),
 					minify: false,
-					rollupOptions: { external: [/^node:/, /^@tengen\//] },
+					rollupOptions: { external: [/^node:/, /^@pi-square\//] },
 				},
 			});
 			const sessionDir = join(temporary, "sessions");
@@ -170,7 +170,7 @@ describe("session search worker boundary", () => {
 			).toBe(mergeSessionSearchResults([], replies, 1)[0].session.path);
 			expect(await readFile(legacyPath, "utf8")).toBe(original);
 			const config = await readFile(fileURLToPath(new URL("../../../vite.main.config.ts", import.meta.url)), "utf8");
-			expect(config).toContain(
+			expect(config).not.toContain(
 				'"session-search-worker": resolve(process.cwd(), "src/main/session-search-worker.ts")',
 			);
 		} finally {

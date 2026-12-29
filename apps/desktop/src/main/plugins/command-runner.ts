@@ -1,11 +1,7 @@
 import type { ChildProcess } from "node:child_process";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import type { WebContents } from "electron";
-import type {
-	InstalledPlugin,
-	PluginCommandRunOptions,
-	PluginCommandRunResult,
-} from "../../preload/api-types/plugins.js";
+import type { PluginCommandRunOptions, PluginCommandRunResult } from "../../preload/api-types/plugins.js";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { getRuntimeManager } from "../runtimes/manager.js";
@@ -14,6 +10,7 @@ import { gitNetworkOperation, prepareGitSshOperation } from "../ssh/git-ssh-oper
 import { createPluginCommandEnvironment } from "./command-environment.js";
 import { spawnCrossPlatformCommand } from "./command-launcher.js";
 import { listPlugins } from "./plugin-catalog.js";
+import { requireBundledCommand } from "./plugin-permission-policy.js";
 import { runRemotePluginCommand } from "./remote-command-runner.js";
 import { prepareLocalRuntimeCommand } from "./runtime-command.js";
 
@@ -22,10 +19,6 @@ const commandLog = getAppLogger("plugin");
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 120_000;
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024; // 10MB stdout/stderr cap
-
-function hasGrantedPermission(plugin: InstalledPlugin, permission: "agent.command.run"): boolean {
-	return plugin.permissions.includes(permission) && plugin.grantedPermissions.includes(permission);
-}
 
 function clampTimeout(value: unknown): number {
 	if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return DEFAULT_TIMEOUT_MS;
@@ -82,16 +75,7 @@ export async function runPluginCommand(
 	}
 	const plugin = listPlugins().find((candidate) => candidate.id === pluginId);
 	if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
-	if (!plugin.enabled) throw new Error(`Plugin disabled: ${pluginId}`);
-	if (!hasGrantedPermission(plugin, "agent.command.run")) {
-		throw new Error("Plugin permission denied: agent.command.run");
-	}
-	if (!plugin.declaredCommands.includes(file)) {
-		throw new Error(`Command not declared: ${file}`);
-	}
-	if (!plugin.grantedCommandNames.includes(file)) {
-		throw new Error(`Command disabled by user: ${file}`);
-	}
+	requireBundledCommand(plugin, file, "agent.command.run");
 
 	const normalizedArgs = sanitizeArgs(args);
 	const env = sanitizeEnv(options?.env);

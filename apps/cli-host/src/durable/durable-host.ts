@@ -1,12 +1,12 @@
 import { join } from "node:path";
-import { createAssistantMessage, createAssistantMessageEventStream } from "@tengen/ai";
+import { createAssistantMessage, createAssistantMessageEventStream } from "@pi-square/ai";
 import {
 	createOperationHost,
 	hostModelHandlers,
 	type OperationIdentity,
 	operationDigest,
 	serveDurableHost,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { answer, childScope, input, model, receipt, target } from "./scope.js";
 
 export function run() {

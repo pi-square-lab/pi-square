@@ -1,6 +1,6 @@
 import type { JSX, ReactNode, RefCallback } from "react";
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { ResizeHandle } from "../layout/ResizeHandle";
 

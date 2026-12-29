@@ -246,10 +246,12 @@ describe("受管模型验收", () => {
 			expect(() => definition.validateInput({ modelKey: "DS/deepseek-flash", [name]: "blocked" })).toThrow();
 	});
 	it("不接受请求里的 URL、凭据和提示词，只允许隔离 Debug 实例", () => {
-		const env = { TENGEN_CONFIG_DIR: ".tengen-ui-debug-abc12345", TENGEN_UI_VERIFICATION: "1" };
+		const env = { PI_SQUARE_CONFIG_DIR: ".pi-square-ui-debug-abc12345", PI_SQUARE_UI_VERIFICATION: "1" };
 		expect(isManagedDebugProfile(false, env)).toBe(true);
 		expect(isManagedDebugProfile(true, env)).toBe(false);
-		expect(isManagedDebugProfile(false, { ...env, TENGEN_CONFIG_DIR: ".tengen-ui-fresh-abc12345" })).toBe(false);
+		expect(isManagedDebugProfile(false, { ...env, PI_SQUARE_CONFIG_DIR: ".pi-square-ui-fresh-abc12345" })).toBe(
+			false,
+		);
 		expect(isManagedDebugProfile(false, {})).toBe(false);
 		const definition = createManagedDefinition({
 			cache: new ApplicationCacheService(root).namespace("model-probe"),

@@ -6,7 +6,7 @@ import {
 	DialogFooter,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AbilityItem, BundleAbility } from "../../types";

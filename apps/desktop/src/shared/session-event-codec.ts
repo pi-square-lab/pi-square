@@ -1,5 +1,5 @@
-import type { AssistantMessageEvent } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { AssistantMessageEvent } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 
 type RuntimeSessionEventType = Exclude<SessionEvent, { readonly channel: "assistant" }>["type"];
 

@@ -5,8 +5,8 @@
  * Responses and events are emitted as JSON lines on stdout.
  */
 
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { ImageContent, Model } from "@tengen/ai";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { ImageContent, Model } from "@pi-square/ai";
 import type { CompactionResult } from "../compaction/index.js";
 import type { RpcFailureMetadata } from "./rpc-failure.js";
 import type { RpcStartupFailure } from "./rpc-startup-failure.js";
@@ -44,7 +44,14 @@ export interface RpcBashResult {
 
 export type RpcCommand =
 	// Prompting
-	| { id?: string; type: "prompt"; message: string; images?: ImageContent[]; streamingBehavior?: "steer" | "followUp" }
+	| {
+			id?: string;
+			type: "prompt";
+			message: string;
+			messageId?: string;
+			images?: ImageContent[];
+			streamingBehavior?: "steer" | "followUp";
+	  }
 	| { id?: string; type: "steer"; message: string; images?: ImageContent[] }
 	| { id?: string; type: "follow_up"; message: string; images?: ImageContent[] }
 	| { id?: string; type: "abort" }

@@ -1,7 +1,7 @@
-import type { ToolPhase } from "@tengen/agent-core";
+import type { ToolPhase } from "@pi-square/agent-core";
 import type { ToolGenerationTiming } from "./contracts.js";
 
-export const TOOL_TIMING_TYPE = "tengen.tool_timing";
+export const TOOL_TIMING_TYPE = "pi-square.tool_timing";
 
 export interface ToolResultTiming extends ToolGenerationTiming {
 	readonly toolCallId: string;

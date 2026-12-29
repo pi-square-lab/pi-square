@@ -1,5 +1,5 @@
-import type { AgentLoopConfig, StreamFn } from "@tengen/agent-core";
-import type { Api, Model, SimpleStreamOptions } from "@tengen/ai";
+import type { AgentLoopConfig, StreamFn } from "@pi-square/agent-core";
+import type { Api, Model, SimpleStreamOptions } from "@pi-square/ai";
 
 export interface AgentCoreTurnEngineOptions {
 	/** Compatibility fallback; production Runtime should bind the model per turn. */

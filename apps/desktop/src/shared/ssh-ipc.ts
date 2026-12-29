@@ -1,4 +1,4 @@
-import type { SshConnectionStatus } from "@tengen/ssh-transport";
+import type { SshConnectionStatus } from "@pi-square/ssh-transport";
 
 /**
  * SSH 主机相关的跨进程广播。
@@ -9,11 +9,11 @@ import type { SshConnectionStatus } from "@tengen/ssh-transport";
  */
 export const SSH_CHANNELS = {
 	/** main → renderer：无载荷，通知「主机列表已变，去重读」。 */
-	HOSTS_CHANGED: "tengen:ssh:hosts-changed",
+	HOSTS_CHANGED: "pi-square:ssh:hosts-changed",
 	/** main → renderer：单台主机的连接状态变化。 */
-	HOST_STATUS: "tengen:ssh:host-status",
+	HOST_STATUS: "pi-square:ssh:host-status",
 	/** main → renderer：无载荷，通知「端口转发清单已变，去重读」。 */
-	PORT_FORWARDS_CHANGED: "tengen:ssh:port-forwards-changed",
+	PORT_FORWARDS_CHANGED: "pi-square:ssh:port-forwards-changed",
 } as const;
 
 export interface SshHostStatusEvent {

@@ -27,7 +27,7 @@ const sessionPins = {
 beforeEach(() => {
 	vi.clearAllMocks();
 	localStorage.clear();
-	Object.defineProperty(window, "tengen", { configurable: true, value: { sessionPins } });
+	Object.defineProperty(window, "piSquare", { configurable: true, value: { sessionPins } });
 });
 
 describe("sidebar session pins", () => {
@@ -58,7 +58,7 @@ describe("sidebar session pins", () => {
 
 	it("reads and clears the pins an older version kept in localStorage", () => {
 		localStorage.setItem(
-			"tengen-sidebar-session-pins",
+			"pi-square-sidebar-session-pins",
 			JSON.stringify({ schemaVersion: 1, pins: [{ path: "old", pinnedAt: 7 }] }),
 		);
 		expect([...takeLegacySidebarSessionPins()]).toEqual([["old", 7]]);

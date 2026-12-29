@@ -1,6 +1,6 @@
 import { createInstance, type ModuleFederation } from "@module-federation/enhanced/runtime";
+import type { ThemeModule } from "@pi-square-lab/theme-sdk";
 import type { DesktopThemePackage } from "@preload/api";
-import type { ThemeModule } from "@tengen-agent/theme-sdk";
 import { createThemeRuntimeShared } from "./themeSharedModules";
 
 interface ThemeModuleExports {
@@ -27,7 +27,7 @@ function cacheKey(theme: DesktopThemePackage): string {
 
 function getHost(): ModuleFederation {
 	host ??= createInstance({
-		name: "tengen_theme_host",
+		name: "pi_square_theme_host",
 		remotes: [],
 		shared: createThemeRuntimeShared(),
 		shareStrategy: "loaded-first",

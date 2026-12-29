@@ -11,15 +11,15 @@ import {
 describe("scheduler domain capabilities", () => {
 	it("uses one stable id per scheduler operation", () => {
 		expect(Object.values(DOMAIN_SCHEDULER_CAPABILITIES).map((capability) => capability.id)).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.get`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.history.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.create`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.update`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.delete`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.set-enabled`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.run`,
-			`${CAPABILITY_PREFIXES.TENGEN_DOMAIN}scheduler.task.abort`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.get`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.history.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.create`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.update`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.delete`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.set-enabled`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.run`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_DOMAIN}scheduler.task.abort`,
 		]);
 	});
 

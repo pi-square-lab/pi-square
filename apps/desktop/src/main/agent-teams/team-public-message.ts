@@ -1,4 +1,4 @@
-import type { AssistantMessage } from "@tengen/ai";
+import type { AssistantMessage } from "@pi-square/ai";
 
 /** Public Team history may contain text and tool calls, never private reasoning. */
 export function publicAssistantMessage(message: AssistantMessage): AssistantMessage {

@@ -1,4 +1,4 @@
-import type { RuntimeSessionAccess, SessionHistoryInfo } from "@tengen/runtime-core";
+import type { RuntimeSessionAccess, SessionHistoryInfo } from "@pi-square/runtime-core";
 
 export interface DesktopSessionHistoryInfo extends SessionHistoryInfo {
 	readonly access: RuntimeSessionAccess;

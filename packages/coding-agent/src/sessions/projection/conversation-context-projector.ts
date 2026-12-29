@@ -1,7 +1,7 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message } from "@tengen/ai";
-import type { ConversationDocument, RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import type { ConversationContextProjector } from "@tengen/runtime-core/kernel";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message } from "@pi-square/ai";
+import type { ConversationDocument, RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import type { ConversationContextProjector } from "@pi-square/runtime-core/kernel";
 import { convertToLlm } from "../../model-context/index.js";
 import type {
 	CodingAgentCustomMessageEntry as CustomMessageEntry,

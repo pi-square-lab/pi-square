@@ -1,16 +1,16 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TENGEN_HOME_ENV } from "@tengen/action-rpc";
+import { PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 let home: string;
 let file: string;
 
 beforeEach(async () => {
-	home = await mkdtemp(join(tmpdir(), "tengen-http3-"));
+	home = await mkdtemp(join(tmpdir(), "pi-square-http3-"));
 	file = join(home, "desktop-config.json");
-	vi.stubEnv(TENGEN_HOME_ENV, home);
+	vi.stubEnv(PI_SQUARE_HOME_ENV, home);
 });
 
 afterEach(async () => {

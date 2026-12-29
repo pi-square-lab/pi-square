@@ -10,7 +10,7 @@ import type {
 	PluginMediaArtifact,
 	PluginMediaApi,
 	PluginMediaJob,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ImageRepository } from "./image-repository";
 import { registerImageTools, selectImageProvider } from "./image-tools";
@@ -97,7 +97,7 @@ describe("image generation media tools", () => {
 		getImageGeneration.mockResolvedValue({});
 		listProviders.mockResolvedValue([
 			{
-				id: "desktop-app:tengen",
+				id: "desktop-app:pi-square",
 				ownerId: "desktop-app",
 				protocolVersion: 2,
 				capabilities: [
@@ -149,14 +149,14 @@ describe("image generation media tools", () => {
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-1",
-			url: "tengen-media://local/blob-1",
+			url: "pi-square-media://local/blob-1",
 			mimeType: "image/png",
 			sizeBytes: 128,
 		});
 		const image: PluginImageRef = {
 			id: "blob-1",
 			rootId: "blob-1",
-			url: "tengen-media://local/blob-1",
+			url: "pi-square-media://local/blob-1",
 			mimeType: "image/png",
 		};
 		persist.mockResolvedValue(image);
@@ -166,7 +166,7 @@ describe("image generation media tools", () => {
 		).resolves.toMatchObject({ ok: true, images: [image] });
 		expect(submit).toHaveBeenCalledWith({
 			operation: "generate",
-			providerId: "desktop-app:tengen",
+			providerId: "desktop-app:pi-square",
 			kind: "image",
 			mode: "text-to-image",
 			prompt: "draw a fox",
@@ -178,8 +178,8 @@ describe("image generation media tools", () => {
 		expect(persistArtifact).toHaveBeenCalledWith(artifact, { type: "plugin-blob" });
 		expect(releaseArtifact).toHaveBeenCalledWith(artifact);
 		expect(persist).toHaveBeenCalledWith(
-			{ id: "blob-1", url: "tengen-media://local/blob-1", mimeType: "image/png" },
-			{ providerId: "desktop-app:tengen", sessionId: "session-1" },
+			{ id: "blob-1", url: "pi-square-media://local/blob-1", mimeType: "image/png" },
+			{ providerId: "desktop-app:pi-square", sessionId: "session-1" },
 		);
 		// 带上触发会话，后台会话生成完不会在用户正在看的会话里打开面板。
 		expect(activityPanels).toEqual(new Map([["session-1", { tabId: "history", cwd: "/work/project" }]]));
@@ -229,7 +229,7 @@ describe("image generation media tools", () => {
 		});
 		listProviders.mockResolvedValue([
 			{
-				id: "desktop-app:tengen",
+				id: "desktop-app:pi-square",
 				ownerId: "desktop-app",
 				protocolVersion: 2,
 				capabilities: [{
@@ -254,14 +254,14 @@ describe("image generation media tools", () => {
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-preferred",
-			url: "tengen-media://local/blob-preferred",
+			url: "pi-square-media://local/blob-preferred",
 			mimeType: "image/png",
 			sizeBytes: 32,
 		});
 		persist.mockResolvedValue({
 			id: "blob-preferred",
 			rootId: "blob-preferred",
-			url: "tengen-media://local/blob-preferred",
+			url: "pi-square-media://local/blob-preferred",
 			mimeType: "image/png",
 			providerId: "remote:images",
 		});
@@ -300,14 +300,14 @@ describe("image generation media tools", () => {
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-3",
-			url: "tengen-media://local/blob-3",
+			url: "pi-square-media://local/blob-3",
 			mimeType: "image/webp",
 			sizeBytes: 96,
 		});
 		persist.mockResolvedValue({
 			id: "blob-3",
 			rootId: "blob-3",
-			url: "tengen-media://local/blob-3",
+			url: "pi-square-media://local/blob-3",
 			mimeType: "image/webp",
 		});
 
@@ -340,14 +340,14 @@ describe("image generation media tools", () => {
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-opts",
-			url: "tengen-media://local/blob-opts",
+			url: "pi-square-media://local/blob-opts",
 			mimeType: "image/webp",
 			sizeBytes: 80,
 		});
 		persist.mockResolvedValue({
 			id: "blob-opts",
 			rootId: "blob-opts",
-			url: "tengen-media://local/blob-opts",
+			url: "pi-square-media://local/blob-opts",
 			mimeType: "image/webp",
 		});
 
@@ -365,7 +365,7 @@ describe("image generation media tools", () => {
 		expect(submitted).toEqual([
 			{
 				operation: "generate",
-				providerId: "desktop-app:tengen",
+				providerId: "desktop-app:pi-square",
 				kind: "image",
 				mode: "text-to-image",
 				prompt: "transparent sticker of a cat",
@@ -391,21 +391,21 @@ describe("image generation media tools", () => {
 		read.mockImplementation(async (id: string) => ({
 			id,
 			rootId: `root-${id}`,
-			url: `tengen-media://local/${id}`,
+			url: `pi-square-media://local/${id}`,
 			mimeType: "image/png",
 		}));
 		lineage.mockResolvedValue([
 			{
 				id: "img-1",
 				rootId: "root-img-1",
-				url: "tengen-media://local/img-1",
+				url: "pi-square-media://local/img-1",
 				mimeType: "image/png",
 			},
 		]);
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-multi",
-			url: "tengen-media://local/blob-multi",
+			url: "pi-square-media://local/blob-multi",
 			mimeType: "image/png",
 			sizeBytes: 120,
 		});
@@ -414,7 +414,7 @@ describe("image generation media tools", () => {
 			return {
 				id: "blob-multi",
 				rootId: "root-img-1",
-				url: "tengen-media://local/blob-multi",
+				url: "pi-square-media://local/blob-multi",
 				mimeType: "image/png",
 			};
 		});
@@ -435,7 +435,7 @@ describe("image generation media tools", () => {
 		expect(submitted).toEqual([
 			{
 				operation: "generate",
-				providerId: "desktop-app:tengen",
+				providerId: "desktop-app:pi-square",
 				kind: "image",
 				mode: "image-to-image",
 				prompt: "blend subject onto scene",
@@ -470,7 +470,7 @@ describe("image generation media tools", () => {
 describe("selectImageProvider", () => {
 	const providers = [
 		{
-			id: "desktop-app:tengen",
+			id: "desktop-app:pi-square",
 			ownerId: "desktop-app",
 			protocolVersion: 2 as const,
 			capabilities: [{ operation: "generate" as const, kind: "image" as const, modes: ["text-to-image" as const] }],
@@ -494,7 +494,7 @@ describe("selectImageProvider", () => {
 	});
 
 	it("keeps the built-in provider as the automatic default", () => {
-		expect(selectImageProvider(providers, "text-to-image").id).toBe("desktop-app:tengen");
+		expect(selectImageProvider(providers, "text-to-image").id).toBe("desktop-app:pi-square");
 	});
 });
 

@@ -8,9 +8,9 @@ import {
 	perfMessageScrollRecordTotalHeight,
 } from "@shared/lib/perf-message-scroll";
 import type { ChatConversationItem } from "@shared/store/chat-atoms";
-import type { Usage } from "@tengen/ai/protocol";
-import { MessageFeed } from "@tengen-agent/theme-ui/chat/MessageFeedView";
-import { MessageFeedLayout } from "@tengen-agent/theme-ui/chat/MessageFeedLayoutView";
+import type { Usage } from "@pi-square/ai/protocol";
+import { MessageFeed } from "@pi-square-lab/theme-ui/chat/MessageFeedView";
+import { MessageFeedLayout } from "@pi-square-lab/theme-ui/chat/MessageFeedLayoutView";
 import { Component, memo, type ReactNode, type RefObject, useCallback, useContext, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { ListItem, ListRange, SizeFunction } from "react-virtuoso";

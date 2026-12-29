@@ -1,6 +1,6 @@
 import { resolveReasoning } from "@shared/components/ModelSelect/resolveReasoning";
 import type { ModelOption } from "@shared/components/ModelSelect/useModelOptions";
-import { cn, Input } from "@tengen-agent/ui";
+import { cn, Input } from "@pi-square-lab/ui";
 import { type JSX, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 

@@ -6,7 +6,7 @@ import { useProjectInstruction } from "./useProjectDetailPageModel";
 const readFile = vi.fn();
 const writeFile = vi.fn();
 
-Object.defineProperty(window, "tengen", {
+Object.defineProperty(window, "piSquare", {
 	configurable: true,
 	value: { fs: { readFile, writeFile } },
 });

@@ -14,9 +14,9 @@ import {
 } from "./publish-update-artifacts-r2.mjs";
 
 test("contentTypeFor publishes native package formats with package media types", () => {
-	assert.equal(contentTypeFor("tengen_1.2.3_amd64.deb"), "application/vnd.debian.binary-package");
-	assert.equal(contentTypeFor("tengen-1.2.3.x86_64.rpm"), "application/x-rpm");
-	assert.equal(contentTypeFor("Tengen-1.2.3-win-x64.msi"), "application/x-msi");
+	assert.equal(contentTypeFor("pi_square_1.2.3_amd64.deb"), "application/vnd.debian.binary-package");
+	assert.equal(contentTypeFor("pi-square-1.2.3.x86_64.rpm"), "application/x-rpm");
+	assert.equal(contentTypeFor("pi-square-1.2.3-win-x64.msi"), "application/x-msi");
 });
 
 test("stagedMetadataPrefix keeps pending metadata out of the live update directory", () => {
@@ -25,26 +25,26 @@ test("stagedMetadataPrefix keeps pending metadata out of the live update directo
 });
 
 test("collectArtifacts uploads updater files and matching Windows supplements before metadata", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-r2-publish-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-r2-publish-"));
 	try {
 		await Promise.all([
 			writeFile(
 				join(directory, "latest.yml"),
-				"version: 1.2.3\nfiles:\n  - url: Tengen%20Setup%201.2.3.exe\npath: Tengen Setup 1.2.3.exe\n",
+				"version: 1.2.3\nfiles:\n  - url: pi-square%20Setup%201.2.3.exe\npath: pi-square Setup 1.2.3.exe\n",
 			),
-			writeFile(join(directory, "Tengen Setup 1.2.3.exe"), "installer"),
-			writeFile(join(directory, "Tengen Setup 1.2.3.exe.blockmap"), "blockmap"),
-			writeFile(join(directory, "Tengen-1.2.3-win-x64.msi"), "msi"),
-			writeFile(join(directory, "Tengen-1.2.3-win-x64.zip"), "zip"),
-			writeFile(join(directory, "Tengen Setup 1.2.2.exe"), "stale"),
-			writeFile(join(directory, "Tengen-1.2.2-win-x64.msi"), "stale"),
+			writeFile(join(directory, "pi-square Setup 1.2.3.exe"), "installer"),
+			writeFile(join(directory, "pi-square Setup 1.2.3.exe.blockmap"), "blockmap"),
+			writeFile(join(directory, "pi-square-1.2.3-win-x64.msi"), "msi"),
+			writeFile(join(directory, "pi-square-1.2.3-win-x64.zip"), "zip"),
+			writeFile(join(directory, "pi-square Setup 1.2.2.exe"), "stale"),
+			writeFile(join(directory, "pi-square-1.2.2-win-x64.msi"), "stale"),
 		]);
 
 		assert.deepEqual(await collectArtifacts(directory), [
-			"Tengen Setup 1.2.3.exe",
-			"Tengen Setup 1.2.3.exe.blockmap",
-			"Tengen-1.2.3-win-x64.msi",
-			"Tengen-1.2.3-win-x64.zip",
+			"pi-square Setup 1.2.3.exe",
+			"pi-square Setup 1.2.3.exe.blockmap",
+			"pi-square-1.2.3-win-x64.msi",
+			"pi-square-1.2.3-win-x64.zip",
 			"latest.yml",
 		]);
 	} finally {
@@ -53,7 +53,7 @@ test("collectArtifacts uploads updater files and matching Windows supplements be
 });
 
 test("collectArtifacts uploads the deb and rpm packages listed in Linux metadata", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-r2-publish-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-r2-publish-"));
 	try {
 		await Promise.all([
 			writeFile(
@@ -61,22 +61,22 @@ test("collectArtifacts uploads the deb and rpm packages listed in Linux metadata
 				[
 					"version: 1.2.3",
 					"files:",
-					"  - url: Tengen-1.2.3.AppImage",
-					"  - url: tengen_1.2.3_amd64.deb",
-					"  - url: tengen-1.2.3.x86_64.rpm",
-					"path: Tengen-1.2.3.AppImage",
+					"  - url: pi-square-1.2.3.AppImage",
+					"  - url: pi_square_1.2.3_amd64.deb",
+					"  - url: pi-square-1.2.3.x86_64.rpm",
+					"path: pi-square-1.2.3.AppImage",
 					"",
 				].join("\n"),
 			),
-			writeFile(join(directory, "Tengen-1.2.3.AppImage"), "appimage"),
-			writeFile(join(directory, "tengen_1.2.3_amd64.deb"), "deb"),
-			writeFile(join(directory, "tengen-1.2.3.x86_64.rpm"), "rpm"),
+			writeFile(join(directory, "pi-square-1.2.3.AppImage"), "appimage"),
+			writeFile(join(directory, "pi_square_1.2.3_amd64.deb"), "deb"),
+			writeFile(join(directory, "pi-square-1.2.3.x86_64.rpm"), "rpm"),
 		]);
 
 		assert.deepEqual(await collectArtifacts(directory), [
-			"Tengen-1.2.3.AppImage",
-			"tengen-1.2.3.x86_64.rpm",
-			"tengen_1.2.3_amd64.deb",
+			"pi-square-1.2.3.AppImage",
+			"pi-square-1.2.3.x86_64.rpm",
+			"pi_square_1.2.3_amd64.deb",
 			"latest-linux.yml",
 		]);
 	} finally {
@@ -85,9 +85,9 @@ test("collectArtifacts uploads the deb and rpm packages listed in Linux metadata
 });
 
 test("collectArtifacts rejects metadata that points to a missing artifact", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-r2-publish-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-r2-publish-"));
 	try {
-		await writeFile(join(directory, "latest-linux-arm64.yml"), "version: 1.2.3\npath: Tengen-1.2.3.AppImage\n");
+		await writeFile(join(directory, "latest-linux-arm64.yml"), "version: 1.2.3\npath: pi-square-1.2.3.AppImage\n");
 		await assert.rejects(() => collectArtifacts(directory), /references missing artifact/);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
@@ -95,7 +95,7 @@ test("collectArtifacts rejects metadata that points to a missing artifact", asyn
 });
 
 test("readReleaseVersion requires all updater metadata to use one valid version", async () => {
-	const directory = await mkdtemp(join(tmpdir(), "tengen-r2-publish-"));
+	const directory = await mkdtemp(join(tmpdir(), "pi-square-r2-publish-"));
 	try {
 		await Promise.all([
 			writeFile(join(directory, "latest.yml"), "version: 1.2.3\n"),

@@ -1,9 +1,9 @@
-import { tengenPluginFederation } from "@tengen-agent/plugin-vite";
+import { piSquarePluginFederation } from "@pi-square-lab/plugin-vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [
-		tengenPluginFederation({
+		piSquarePluginFederation({
 			name: "preset_agent",
 			entry: "./src/index.tsx",
 		}),

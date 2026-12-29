@@ -1,20 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import {
 	EMPTY_SKILL_ACTIVATION_POLICY,
 	parseSkillActivationPolicy,
 	SKILL_ACTIVATION_POLICY_SCHEMA_VERSION,
 	type SkillActivationPolicy,
-} from "@tengen/coding-agent/resources";
-import { isSshProjectUri, normalizeProjectCwd } from "@tengen/ssh-transport";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+} from "@pi-square/coding-agent/resources";
+import { isSshProjectUri, normalizeProjectCwd } from "@pi-square/ssh-transport";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import { DEFAULT_CONVERSATION_CWD } from "../config/desktop-config-store.js";
 
 const SKILL_POLICY_FILE_NAME = "skill-policies.json";
 
 export function getSkillPolicyPath(): string {
-	return join(getTengenHomePath(), SKILL_POLICY_FILE_NAME);
+	return join(getPiSquareHomePath(), SKILL_POLICY_FILE_NAME);
 }
 
 function normalizeLocalPath(input: string, platform: NodeJS.Platform = process.platform): string {

@@ -2,8 +2,8 @@
 
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { HeaderActionBarItem, HeaderActionBarLabels } from "@tengen-agent/theme-ui/chat";
-import { HeaderActionBarView } from "@tengen-agent/theme-ui/chat";
+import type { HeaderActionBarItem, HeaderActionBarLabels } from "@pi-square-lab/theme-ui/chat";
+import { HeaderActionBarView } from "@pi-square-lab/theme-ui/chat";
 import { describe, expect, it, vi } from "vitest";
 
 const labels: HeaderActionBarLabels = {

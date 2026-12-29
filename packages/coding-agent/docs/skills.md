@@ -4,12 +4,12 @@
 
 ## 发现位置
 
-- 用户：`~/.tengen/skills/`、`~/.tengen/agent/skills/`、`~/.agents/skills/`
-- 项目：`<cwd>/.tengen/skills/`、`<cwd>/.agents/skills/`。通用目录沿祖先扫描到 Git 根，无 Git 仓库时扫描到文件系统根。
+- 用户：`~/.pi-square/skills/`、`~/.pi-square/agent/skills/`、`~/.agents/skills/`
+- 项目：`<cwd>/.pi-square/skills/`、`<cwd>/.agents/skills/`。通用目录沿祖先扫描到 Git 根，无 Git 仓库时扫描到文件系统根。
 - 包 / settings `skills` / CLI `--skill`
 - `--no-skills` 关闭发现（显式 `--skill` 仍加载）
 
-Tengen 专属目录支持根目录的 `.md` 文件和子目录中的 `SKILL.md`。通用目录只发现子目录中的 `SKILL.md`，同名时已启用的 Tengen 专属技能优先。
+pi-square 专属目录支持根目录的 `.md` 文件和子目录中的 `SKILL.md`。通用目录只发现子目录中的 `SKILL.md`，同名时已启用的 pi-square 专属技能优先。
 
 桌面端在「Agent 配置 → 扩展功能 → 适配通用 Agent Skill」控制通用目录的自动发现。全局通用技能以只读条目显示在「能力 → 个人」，项目通用技能从对应会话的技能选择器使用。
 
@@ -35,11 +35,11 @@ description: 一句话说明何时使用
 - 可选：`disable-model-invocation`。`agent_mode` 已废弃（ADR-0071）：容忍存在但无任何运行时语义，不排序、不过滤，请不要在新 Skill 里写它。
 - 安全：Skill 可指示执行任意操作，安装前审查内容。
 
-Desktop 产品界面允许 Skill 在 namespaced metadata 中显式声明图标；这是 Tengen 的呈现扩展，不改变 Agent Skills 的加载、身份或调用语义。值可以是 `solar:*` 图标名、HTTPS URL，或相对于 Skill 目录的 `.avif`、`.gif`、`.ico`、`.jpeg`、`.jpg`、`.png`、`.svg`、`.webp` 文件：
+Desktop 产品界面允许 Skill 在 namespaced metadata 中显式声明图标；这是 pi-square 的呈现扩展，不改变 Agent Skills 的加载、身份或调用语义。值可以是 `solar:*` 图标名、HTTPS URL，或相对于 Skill 目录的 `.avif`、`.gif`、`.ico`、`.jpeg`、`.jpg`、`.png`、`.svg`、`.webp` 文件：
 
 ```yaml
 metadata:
-  tengen:
+  pi-square:
     presentation:
       icon: assets/icon.svg
 ```

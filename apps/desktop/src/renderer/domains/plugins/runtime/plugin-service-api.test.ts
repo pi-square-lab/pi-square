@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
+import type { PluginServiceStatus } from "@pi-square-lab/plugin-sdk";
 import type { InstalledPlugin } from "@preload/api";
-import type { PluginServiceStatus } from "@tengen-agent/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPluginServiceApi } from "./plugin-service-api";
 
@@ -22,7 +22,7 @@ const plugin = {
 describe("plugin service API activation lifecycle", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: { plugins: { getServiceStatus } },
 		});

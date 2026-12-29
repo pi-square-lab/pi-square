@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { ConfirmDialogView } from "@tengen-agent/theme-ui/overlays/ConfirmDialogView";
+import { ConfirmDialogView } from "@pi-square-lab/theme-ui/overlays/ConfirmDialogView";
 import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

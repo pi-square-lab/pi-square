@@ -1,7 +1,7 @@
 import { InputBarToolbar } from "../../components/input-bar/InputBarToolbarActions";
 import { TeamModelSelector } from "./TeamModelSelector";
 import { type InputSegment, isImagePath, parseInputSegments } from "@shared/lib/input-tokens";
-import { pathBasename, toTengenFileUrl } from "@shared/lib/utils";
+import { pathBasename, toPiSquareFileUrl } from "@shared/lib/utils";
 import { filePreviewAtom } from "@shared/store/file-preview-atoms";
 import { pluginConversationOverrideAtom, promptAttachmentAtom } from "@shared/store/atoms";
 import { useAtom, useSetAtom } from "jotai";
@@ -36,7 +36,7 @@ import { useExecutionModeSelectorModel } from "../../hooks/useExecutionModeSelec
 import type { TeamAttachmentViewModel, TeamChatActions, TeamComposerViewModel } from "./teamChatModel";
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
 
-const TENGEN_PATH_MIME = "application/tengen-path";
+const PI_SQUARE_PATH_MIME = "application/pi-square-path";
 
 function attachmentFromPath(path: string): TeamAttachmentViewModel {
 	return {
@@ -284,7 +284,7 @@ export function TeamComposerConnector({
 				.map((attachment, index) => ({
 					path: attachment.path,
 					name: attachment.name,
-					url: toTengenFileUrl(attachment.path),
+					url: toPiSquareFileUrl(attachment.path),
 					label: t("inputBar.capsule.imageBadge", { index: index + 1 }),
 				})),
 		[model.attachments, t],
@@ -293,7 +293,7 @@ export function TeamComposerConnector({
 
 	const detectDragKind = useCallback((event: DragEvent): "files" | "internal" | null => {
 		const types = Array.from(event.dataTransfer.types);
-		if (types.includes(TENGEN_PATH_MIME)) return "internal";
+		if (types.includes(PI_SQUARE_PATH_MIME)) return "internal";
 		if (types.includes("Files")) return "files";
 		return null;
 	}, []);
@@ -324,12 +324,12 @@ export function TeamComposerConnector({
 		event.preventDefault();
 		event.stopPropagation();
 		if (kind === "internal") {
-			const path = event.dataTransfer.getData(TENGEN_PATH_MIME);
+			const path = event.dataTransfer.getData(PI_SQUARE_PATH_MIME);
 			if (path) actions.addAttachments([attachmentFromPath(path)]);
 			return;
 		}
 		const additions = Array.from(event.dataTransfer.files)
-			.map((file) => window.tengen.fs.pathForFile(file))
+			.map((file) => window.piSquare.fs.pathForFile(file))
 			.filter((path): path is string => Boolean(path))
 			.map(attachmentFromPath);
 		if (additions.length > 0) actions.addAttachments(additions);

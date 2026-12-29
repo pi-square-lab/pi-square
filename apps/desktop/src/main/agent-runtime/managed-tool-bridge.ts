@@ -1,7 +1,7 @@
-import type { Message } from "@tengen/ai";
-import { type CliTextOptions, projectImages } from "@tengen/cli-host/durable/text-binding";
-import { projectPluginToolResult, toPluginConversation } from "@tengen/coding-agent/plugin-runtime";
-import type { ManagedMcpRuntimeToolSource } from "@tengen/runtime-mcp";
+import type { Message } from "@pi-square/ai";
+import { type CliTextOptions, projectImages } from "@pi-square/cli-host/durable/text-binding";
+import { projectPluginToolResult, toPluginConversation } from "@pi-square/coding-agent/plugin-runtime";
+import type { ManagedMcpRuntimeToolSource } from "@pi-square/runtime-mcp";
 import {
 	type DurableApproval,
 	type DurableContext,
@@ -10,7 +10,7 @@ import {
 	type DurableProcessScope,
 	type DurableReply,
 	operationDigest,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
 import { mainT } from "../i18n/index.js";
 import { imageCacheRoot } from "../image-cache/image-cache-service.js";
@@ -247,7 +247,7 @@ export function managedToolBridge(options: {
 			if (
 				resources &&
 				source === "plugin" &&
-				resources.plugins().source.readPluginIds().includes("tengen-ui-design")
+				resources.plugins().source.readPluginIds().includes("pi-square-ui-design")
 			) {
 				active.design ??= resources.designHistory(
 					context.family,

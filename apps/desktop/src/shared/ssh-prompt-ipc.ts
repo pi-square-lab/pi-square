@@ -6,12 +6,12 @@
  */
 export const SSH_PROMPT_CHANNELS = {
 	/** main → renderer：需要用户回答一次提示。 */
-	REQUEST: "tengen:ssh:prompt-request",
+	REQUEST: "pi-square:ssh:prompt-request",
 	/** renderer → main：用户的回答。 */
-	RESPOND: "tengen:ssh:prompt-respond",
+	RESPOND: "pi-square:ssh:prompt-respond",
 	/** main → renderer：该提示已失效（连接被取消或超时），关掉界面。 */
-	CANCEL: "tengen:ssh:prompt-cancel",
-	FORGET_GIT_PASSPHRASES: "tengen:ssh:forget-git-passphrases",
+	CANCEL: "pi-square:ssh:prompt-cancel",
+	FORGET_GIT_PASSPHRASES: "pi-square:ssh:forget-git-passphrases",
 } as const;
 
 export type SshPromptKindWire = "confirm" | "passphrase" | "password" | "verification-code";

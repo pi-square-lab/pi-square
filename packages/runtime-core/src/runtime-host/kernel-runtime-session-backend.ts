@@ -1,4 +1,4 @@
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type { HistoryEntry, PromptRequest, RuntimeQueuePromptIfRunningOutcome, SessionEvent } from "../contracts.js";
 import {
 	type ConversationDocument,

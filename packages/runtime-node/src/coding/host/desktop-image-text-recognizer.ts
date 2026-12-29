@@ -1,14 +1,14 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import type { ImageTextRecognition, ImageTextRecognizer } from "@tengen/runtime-tools";
+import type { ImageTextRecognition, ImageTextRecognizer } from "@pi-square/runtime-tools";
 import {
 	type AsyncExecutionGate,
 	DesktopCommandAbortedError,
 	type DesktopCommandPort,
 } from "../shared/desktop-command.js";
 import { parseOcrDesktopResponse, parseOcrJsonDocument } from "../shared/ocr-document.js";
-import { getNodeTengenDesktopCommandPort } from "./tengen-desktop-command-port.js";
+import { getNodePiSquareDesktopCommandPort } from "./pi-square-desktop-command-port.js";
 
 export interface DesktopImageTextRecognizerOptions {
 	readonly desktop: DesktopCommandPort;
@@ -28,7 +28,7 @@ const EXTENSION_BY_MIME: Readonly<Record<string, string>> = {
 	"image/bmp": ".bmp",
 };
 
-/** 经 Tengen Desktop 的 `--ocr-img` 识别图片字节；任何失败都归为 `unavailable`，取消则抛出。 */
+/** 经 pi-square Desktop 的 `--ocr-img` 识别图片字节；任何失败都归为 `unavailable`，取消则抛出。 */
 export function createDesktopImageTextRecognizer(options: DesktopImageTextRecognizerOptions): ImageTextRecognizer {
 	const run = <T>(operation: () => Promise<T>): Promise<T> =>
 		options.gate ? options.gate.run(operation) : operation();
@@ -38,7 +38,7 @@ export function createDesktopImageTextRecognizer(options: DesktopImageTextRecogn
 			let workDir: string | undefined;
 			try {
 				const desktop = await options.desktop.locate();
-				workDir = await mkdtemp(nodePath.join(options.tempDir ?? tmpdir(), "tengen-ocr-"));
+				workDir = await mkdtemp(nodePath.join(options.tempDir ?? tmpdir(), "pi-square-ocr-"));
 				const inputPath = nodePath.join(
 					workDir,
 					`image${EXTENSION_BY_MIME[image.mimeType.toLowerCase()] ?? ".png"}`,
@@ -83,6 +83,6 @@ let sharedRecognizer: ImageTextRecognizer | undefined;
 
 /** 进程级默认识别器：复用共享桌面端口；并发闸门由 Coding Agent 在接入处包裹。 */
 export function getNodeImageTextRecognizer(): ImageTextRecognizer {
-	sharedRecognizer ??= createDesktopImageTextRecognizer({ desktop: getNodeTengenDesktopCommandPort() });
+	sharedRecognizer ??= createDesktopImageTextRecognizer({ desktop: getNodePiSquareDesktopCommandPort() });
 	return sharedRecognizer;
 }

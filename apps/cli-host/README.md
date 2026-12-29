@@ -1,8 +1,8 @@
-# Tengen CLI
+# pi-square CLI
 
-独立 CLI 包名为 `@tengen-agent/cli`，运行需要 Node.js 24 或更高版本。Desktop 另带同源 CLI 和 Go 启动器，使用 Electron 自带的 Node，不需要安装全局 CLI。独立 Agent 不要求运行 Desktop；GUI Action 和开发调试命令需要对应的宿主。
+独立 CLI 包名为 `@pi-square-lab/cli`，运行需要 Node.js 24 或更高版本。Desktop 另带同源 CLI 和 Go 启动器，使用 Electron 自带的 Node，不需要安装全局 CLI。独立 Agent 不要求运行 Desktop；GUI Action 和开发调试命令需要对应的宿主。
 
-发行目标是 npm 官方公共仓库（`https://registry.npmjs.org/`），与插件 SDK 共用 `@tengen-agent` 组织。打包不会自动发布；可用 `npm install -g @tengen-agent/cli` 安装。
+打包清单使用独立的 `@pi-square-lab/cli`。当前仅用于本地 QA，打包不自动发布；不要假定已有正式发布、可信更新渠道或签名。
 
 发布版本由 CLI Host 清单指定，独立于内部 Coding Agent 及 Desktop 应用版本。
 
@@ -12,9 +12,19 @@
 
 由 Desktop 启动的 IM 使用启动时的代理配置。Windows 纯 Node 入口从侧车进程继承代理地址和无凭据的供应商排除快照，Electron RPC 则由桌面宿主装配。改变代理配置后应重启 IM 桥接以刷新已运行的子进程。详见[模型网络 ADR](../../docs/adr/model-network-runtime.md)。
 
-## 普通 RPC 子代理
+## 运行和重开
 
-普通 RPC 会话通过 `subagent_master` 查询可用职责、派发和追加任务、查看状态、停止任务或读取结果。CLI 从当前 Agent 配置目录的 `subagents.json` 只读加载内置职责覆盖、用户自定义职责、并发上限与排队上限（`maxQueued` 默认 8，0 表示禁止新增排队任务）。`capacity` 可查询实时空位，超出容量的批次会整体返回 `QUEUE_FULL`。CLI 不扫描外部职责目录，也不加载桌面插件贡献的职责。文件不存在时使用内置默认值；内容损坏、版本不兼容或读取失败时，需要修复配置才能按该配置派发，CLI 不会覆盖原文件。IM 和 print 模式不启用这一入口；`--no-tools` 或不包含子代理工具的显式 `--tools` 名单也会禁用委派。
+Print、普通 RPC 和 IM 共用 Durable Worker。工作区构建及独立包包含相邻的 `text-host.mjs` 和 `text-worker.mjs`；缺失或无效时启动失败，不回退到本地 Kernel。`--cwd` 只确认实际进程工作目录，不切换目录。工作区、Agent、模型、端点及会话目录均参与身份绑定，不从历史猜测模型或凭据。
+
+```bash
+pi-square agent --list-models
+pi-square agent --model provider/model --print "第一轮"
+pi-square agent --model provider/model --continue "继续讨论"
+```
+
+- `PI_SQUARE_HOME` 选择本产品根。首次使用须先登记空根，再将配置写入根下固定的 `agent` 子目录，不能单独覆盖 Agent 或软件包路径。默认会话目录使用按工作区分片的新路径；显式 `--session-dir` 必须是规范绝对路径。仅新建可初始化空目录。`--continue` 只选已核实且匹配绑定的最近会话，`--session` 只接受其登记的 `session.sqlite` 路径。旧根、无标记目录和 JSONL 不导入、不续接。启动冲突返回 `session_locked`；不受支持的源路径返回 `session_incompatible`，不读取历史头。
+- 普通入口只提供文本，支持管道、JSON 事件以及普通 RPC 的 `get_state`、消息、统计、命名、发送和取消。不从外部加载扩展、工具、Skill 或项目 Hook；不接受任意命令、图片、`@file`、子代理委派和跨会话替换。改变会话需要以指定新路径重新启动。模型失败不由宿主重新派发；Print 失败以非零状态退出。
+- IM 只开放 `get_state`、`prompt`、`abort`。稳定的 `prompt.messageId` 不等于 RPC 请求 `id`；同一键须携带相同内容。已有收据仅返回 `agent_end`，附 `messageId`、`replayed: true` 和原状态 `completed`、`failed` 或 `cancelled`，不回放正文、审批和工具。内容冲突保留错误并以 `rejected: true, status: "failed"` 终止，不能当作发送成功。
 
 ## 本地打包与安装
 
@@ -22,18 +32,18 @@
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @tengen/cli-host run pack:npm
+pnpm --filter @pi-square/cli-host run pack:npm
 ```
 
 生成的 tarball 位于 `apps/cli-host/`，没有执行发布。将以下 `<version>` 换成上一步输出的实际版本，在独立目录中安装测试：
 
 ```bash
-npm install /path/to/tengen-agent-cli-<version>.tgz
-npx --no-install tengen --help
-npx --no-install tengen agent --help
+npm install /path/to/pi-square-lab-cli-<version>.tgz
+npx --no-install pi-square --help
+npx --no-install pi-square agent --help
 ```
 
-仅生成发行目录可使用 `pnpm --filter @tengen/cli-host run build:npm`。不要直接发布内部 `@tengen/cli-host` 工作区；独立包已聚合内部依赖，含 HTML 模板、主题、Photon 模块及相邻 WASM。不要单独复制入口文件。
+仅生成发行目录可使用 `pnpm --filter @pi-square/cli-host run build:npm`。不要直接发布内部 `@pi-square/cli-host` 工作区；独立包包含共享分片、Host、Worker、Photon 模块及相邻 WASM。不要单独复制入口文件。
 
 ## 制品验证
 
@@ -65,24 +75,21 @@ done
 
 [进程组构造](src/durable/cli-runtime.ts)与离线探针分开。仅受信调用方可用 `startCliDurableRuntime` 指定 `executionMode: "sandbox"`、工作区与会话目录、Host/Worker 入口、会话身份和可选审批函数。传给子进程的启动参数只有工作区路径。两个入口各自核验私有 IPC、工作区和会话授权，自行构造策略、工具和模型；凭证只在 Host 解析。不要传入探针入口，也不要从命令行、环境、项目文件或 RPC 帧解析这些选项。
 
-- 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime, newSessions: "durable" }` 和由该组授权的 `createSessionId`。不指定 `newSessions` 仍新建 Kernel；未注入时原 CLI 默认执行策略和目录不变。混合目录按格式恢复，`--continue` 与 `--session` 均不改变归属，旧 JSONL 走原导入器，发布 V2 前核对跨格式预留；目标已被 Durable 占用则拒绝，不写冲突文件，不能将 Durable 历史转交 Kernel。受控 RPC 的扩展命令也不能新建、切换或分叉会话。会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
-- 仅恢复时，在 `startCliTextRuntime` 或 `startCliDurableRuntime` 启动参数中设置 `resumeOnly: true`。要求原目录已存在，文本模式的文件或 IM 附件收据须指定 `provision: false`。该组内即使指定 `newSessions` 也不能无路径新建；`--continue` 没有可选记录时拒绝，不分配 ID。按原授权恢复已有路径，普通 RPC 的旧源仍走原格式导入；Print、IM 仍只接受匹配的 Worker。退出并正常重启进程组可重新开放。此选项不是命令行参数，不是只读或撤权开关。
-- 运行中的受信宿主可同步调用 `runtime.pauseCreation()`，重复调用无副作用。本组已经打开和以后打开的目录都停止新建，包括明确选择 Kernel 的无路径请求。分配 ID 前检查一次，已选路的请求在目录预留内、派发给后端前再次检查；若此时已停发，释放预留并拒绝，不改变路由。已派发的装配、原会话的审批、执行和恢复不因此取消。没有运行中重新开放接口，须正常重启。本方法不暴露给 argv、RPC、模型和插件。
+- 向 [prepareRpcRuntimeHost](src/rpc/runtime-host/runtime-host.ts) 显式注入 `durable: { runtime }` 和该组授权的 `createSessionId`。`newSessions` 如提供只能为 `"durable"`。未注入时仅从随包入口创建单族临时许可，宿主负责释放。已注入的会话先 `capabilities.dispose()`，最后由组所有者 `runtime.close()`。
+- 仅恢复时，设置 `resumeOnly: true`，文本文件或 IM 附件收据须使用 `provision: false`。无登记路径不得领取 ID 或新建。运行中同步调用 `runtime.pauseCreation()` 可停止本组全部目录的新建，分配 ID 前和预留后再次核验。现有审批、恢复与在途操作不受影响；重新开放需重启进程组。
 - 受控普通 RPC 只开放 `prompt`、`abort`、`get_messages`、`get_last_assistant_text`、`get_session_stats` 和 `set_session_name`。不伪造压缩状态、执行观察或本机 Bash，不支持 IM、Host Bridge、跨会话切换或重新指定 Worker 模型和工具。审批绑定原请求、会话和租约，无审批端或绑定失效时拒绝；最终权限仍由 Host 复核。
-- 受信宿主可将 `startCliTextRuntime` 创建的非 IM 绑定传给 `runAgentRuntimeCli(args, { durable: { runtime, newSessions: "durable", createSessionId } })`。Print 支持文本、JSON 事件和管道输入，按原路径与 RPC 互相续问；不接受 `@file`、图片和临时改模，不因无法打开受管历史改走旧执行器。打印结束释放会话，进程组由嵌入端关闭。普通命令行不能自行签发绑定，未注入时默认路由不变。
-- 已选 Worker 的控制端只装配带独立观察生命周期的 RuntimeHost，不创建本机 Kernel、会话仓库或 MCP；`RpcRuntimeHostReady.worker` 区分是否存在本机 `runtime`，统一通过 `observations` 访问观察。普通 JSONL 装配不变。
-- [进程合同](test/durable-runtime-host.contract.test.ts) 使用真实 fork、隔离目录和独立的固定模型夹具验证批准与拒绝、并行族和历史重开。它不是面向用户的生产 Provider、发布入口或安装制品验收。无需更改 npm 打包入口。
+- 受信宿主可将非 IM 绑定传给 `runAgentRuntimeCli(args, { durable: { runtime, createSessionId } })`。Print 支持文本、JSON 事件和管道输入，按原路径与 RPC 互相续问；不允许临时改模或新增工具。控制端持有独立观察生命周期的 RuntimeHost，不装配本机执行器或 JSONL 仓库。见[受管进程合同](test/durable-runtime-host.contract.test.ts)。
 
 包根提供惰性 `startCliTextRuntime`。受信嵌入方可调用 `runCli(["agent", ...args], { durable: { runtime, createSessionId } })`，仅使用已签发的 Worker。支持 Print、RPC 及符合桥接条件的 IM；拒绝旧格式路径、控制命令、扩展和覆盖参数。空 Print 不消耗 ID，同一进程在 stdin 已结束后可用参数重试。RPC 读完输入并释放会话后返回，调用方应在 `finally` 中 `await runtime.close()`。不是命令行开关。
 
 ### 受信多轮文本 RPC
 
-`startCliTextRuntime` 是上述受信装配的固定文本版本。使用 `compile-standalone.mjs` 的 `--entry text-host` 和 `--entry text-worker` 在受信目录分别编译同名 `.mjs` 文件；不新增 CLI 参数、npm 分发入口或默认路由。
+`startCliTextRuntime` 使用受信目录中同名的 `.mjs` 进程脚本，由 `compile-standalone.mjs` 的 `--entry text-host` 和 `--entry text-worker` 生成，不是用户可选的脚本路径。
 
 - 传入 `executionMode: "sandbox"`、规范绝对路径 `directory` 和 `entries`、项目 `scope`、`leases: ReadonlyMap<string, AbortSignal>`、`model`、`resolveCredential` 和适用的代理配置。每组绑定一个主体、工作区、Agent、模型与 1–32 个族，签发后不能通过修改原 Map 追加授权。`createSessionId` 必须为新建返回预授权 ID。RPC 的模型目录须选择相同模型、端点、预算与费率，不能用 `--model` 覆写。
-- 普通文本配置仅支持无自定义请求头、非推理的 OpenAI Responses SSE，有明确上下文窗口、最大输出和费率，HTTPS 或 IPv4 回环 HTTP。`workerCount` 可显式设置 1–8，默认 1。通过 `@tengen/cli-host/durable/text-binding` 共享受信绑定，不依赖 CLI 命令装配。仅隔离单次预算验证可附带同供应商非认证头；旧 Debug 仍为原单轮。
+- 普通受信文本配置使用无自定义头的 OpenAI Responses SSE；随包单族 CLI 可按模型绑定支持 Completions 和推理配置。须有明确上下文窗口、最大输出和费率，使用 HTTPS 或 IPv4 回环 HTTP。`workerCount` 可显式设置 1–8，默认 1。通过 `@pi-square/cli-host/durable/text-binding` 共享受信绑定，不依赖 CLI 命令装配。
 - 私有控制端与文本 Worker 的单条提示词请求按完整 UTF-8 信封限 1 MiB；待发队列按 3 MiB 预算准入，含投影预留，超限不拆轮次。撤回和清空回执按原请求分片；失联不能据此重投。必须配套升级 Host、Worker 和控制端。模型窗口、RPC 入口和产品类型限制独立生效，见[进程协议](../../docs/agent/durable-runtime/05-operation-protocol.md)。
-- `imText: true` 只供受信 IM 嵌入者使用，绑定独立场景修订，要求 `--enable-host-bridge --scenario im-claw`。支持 `get_state`、`prompt` 和 `abort`。默认仅文本，不接受受管项目文件、图片或未支持的排队输入，不能改走 Kernel。原 IM、普通 RPC 和 npm 用户入口不变。
+- `imText: true` 只供受信 IM 嵌入者使用，绑定独立场景修订，要求 `--enable-host-bridge --scenario im-claw`。支持 `get_state`、`prompt` 和 `abort`。默认仅文本，不接受受管项目文件、图片或未支持的排队输入。
 - 仅单族、单 Worker 的受信 IM 调用方可另外传 `imAttachment: { name, recipient, bytes, provision }` 和逐次 `approve`。调用方必须将 `recipient` 绑定到该 RPC 管道唯一的聊天，不能复用跨聊天连接；原网关协议不会独立证明聊天身份。只接受简单的 `.txt`、`.md` 文件名和 1–65536 字节的 `Uint8Array` 快照，首次开通收据库显式设 `provision: true`，重开传 `false` 并提供相同材料。`approve` 的 `preview` 含接收方、名称、长度和 SHA-256。附件内容和接收方不进入模型声明；模型只能请求 `im_send_attachment({})`。
 - [原桥交付](src/durable/im-delivery.ts)使用私有会话根下的临时副本，原调用返回或断连后清理。进程硬退出或文件被占用可能残留副本；不得据此判断已发送。仅以平台返回的非空消息 ID 确认成功。派发后未确认须保留原收据，不按新请求重试，也不能切回旧 Kernel 接管。
 - 普通受信项目可独立装配 `projectRead: { file, provision }` 和 `projectCreate: { file, provision }`。两者共用原收据库，同时装配须使用不同文件名与相同 `provision`。只在首次开通时设 `true`，之后重开设 `false`，缺库不得补建。每次新调用独立审批，无处理器即拒绝。输入和输出都由宿主预选，模型不能给出路径。
@@ -157,16 +164,16 @@ Host 按原物理库首次开通标记存储操作状态，不保存输出。只
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。
 
-`--entry durable-directory` 通过独立的 `@tengen/runtime-pi-durable/offline` 与 `@tengen/runtime-node/durable-ownership` 读取，不捆绑产品模型服务 SDK。私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供混合目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
+`--entry durable-directory` 通过独立的 `@pi-square/runtime-pi-durable/offline` 与 `@pi-square/runtime-node/durable-ownership` 读取，不捆绑产品模型服务 SDK。私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供 Durable 目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
 
-## 内部工作区 `@tengen/cli-host`
+## 内部工作区 `@pi-square/cli-host`
 
-CLI and process composition roots around `@tengen/coding-agent`.
+CLI and process composition roots around `@pi-square/coding-agent`.
 
 ## What It Owns
 
 - process entrypoint for the CLI app
-- the `tengen`, `tengen-agent`, and `tengen-agent-rpc` executable entrypoints
+- the `pi-square`, `pi-square-agent`, and `pi-square-agent-rpc` executable entrypoints
 - host-profile selection for Print, RPC, and IM RPC execution
 - dedicated JSONL RPC sidecar entrypoint
 - Node RPC Client and child-process lifecycle
@@ -177,7 +184,7 @@ CLI and process composition roots around `@tengen/coding-agent`.
 All Agent commands use the single production runtime. IM capabilities are enabled by the host profile rather than a runtime selector:
 
 ```text
-tengen-agent-rpc --mode rpc \
+pi-square-agent-rpc --mode rpc \
   --enable-host-bridge \
   --scenario im-claw \
   --session-dir <conversation-directory>

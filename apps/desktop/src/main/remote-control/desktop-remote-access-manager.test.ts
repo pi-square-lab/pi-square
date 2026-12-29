@@ -3,7 +3,7 @@ import type {
 	RemoteInviteEnvelope,
 	RemoteSealed,
 	RemoteTransportHandlers,
-} from "@tengen/remote-control";
+} from "@pi-square/remote-control";
 import {
 	FakeRelay,
 	FakeTransport,
@@ -17,7 +17,7 @@ import {
 	type RemoteHello,
 	readDevicePaired,
 	toBase64Url,
-} from "@tengen/remote-control";
+} from "@pi-square/remote-control";
 import { describe, expect, it, vi } from "vitest";
 import type { DesktopConfig } from "../config/desktop-config-store.js";
 import type { CredentialRef } from "../credentials/credential-vault.js";
@@ -462,7 +462,7 @@ describe("DesktopRemoteAccessManager", () => {
 
 		release();
 		await vi.waitFor(() => expect(manager.getState().invite?.code?.status).toBe("ready"));
-		expect(manager.getState().invite?.qrText).toMatch(/^TENGEN:\/\/PAIR\//);
+		expect(manager.getState().invite?.qrText).toMatch(/^PI-SQUARE:\/\/PAIR\//);
 		await manager.shutdown();
 	});
 
@@ -595,11 +595,12 @@ describe("DesktopRemoteAccessManager", () => {
 			expect(mirrors.at(-1)).toEqual({ started: true, stopped: false });
 			await expect(phone.request("session.list")).resolves.toEqual({});
 			await phone.request("session.prompt", { text: "old" }, "session");
-			expect(promptLinks.map((current) => current())).toEqual([true]);
+			await phone.request("session.create", { projectCwd: "/project" });
+			expect(promptLinks.map((current) => current())).toEqual([true, true]);
 
 			await phone.close();
 			await vi.advanceTimersByTimeAsync(1);
-			expect(promptLinks[0]()).toBe(false);
+			expect(promptLinks.map((current) => current())).toEqual([false, false]);
 			expect(mirrors.at(-1)?.stopped).toBe(false);
 			await vi.advanceTimersByTimeAsync(5_000);
 			expect(states.at(-1)?.devices[0]).toMatchObject({ online: false, channels: [] });
@@ -612,7 +613,8 @@ describe("DesktopRemoteAccessManager", () => {
 			expect(mirrors.at(-1)).toEqual({ started: true, stopped: false });
 			await expect(phone.request("session.list")).resolves.toEqual({});
 			await phone.request("session.prompt", { text: "new" }, "session");
-			expect(promptLinks.map((current) => current())).toEqual([false, true]);
+			expect(promptLinks.map((current) => current())).toEqual([false, false, true]);
+			expect(scopes[2]).toBe(scopes[0]);
 			expect(scopes[0]).toMatch(/^[a-f0-9]{64}$/);
 			expect(scopes[1]).toBe(scopes[0]);
 		} finally {

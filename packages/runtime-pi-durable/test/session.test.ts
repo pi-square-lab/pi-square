@@ -11,9 +11,9 @@ import {
 	type SimpleStreamOptions,
 	streamSimple,
 	Type,
-} from "@tengen/ai";
-import { RuntimeHost, RuntimeModel, type SessionEvent } from "@tengen/runtime-core";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel, type SessionEvent } from "@pi-square/runtime-core";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDurableSessionBackend,
@@ -729,7 +729,7 @@ it("明确的限流等待期限不被短退避覆盖，凭证异常不外发", a
 	expect(JSON.stringify(run.events)).not.toContain(key);
 });
 
-it("实际 Tengen streamSimple 经注入传输完成请求，凭证不进入会话", async () => {
+it("实际 pi-square streamSimple 经注入传输完成请求，凭证不进入会话", async () => {
 	const auth: string[] = [];
 	const run = await fixture((_, options, context) =>
 		streamSimple(model, context, {

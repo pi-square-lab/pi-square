@@ -1,4 +1,4 @@
-import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+import type { RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import type {
 	AppMonitorEvent,
 	AppMonitorInputImageAttachment,

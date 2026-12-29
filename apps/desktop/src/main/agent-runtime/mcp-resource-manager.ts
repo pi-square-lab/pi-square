@@ -4,7 +4,7 @@ import type {
 	McpRuntimeToolBinding,
 	McpRuntimeToolSource,
 	McpRuntimeToolView,
-} from "@tengen/runtime-mcp";
+} from "@pi-square/runtime-mcp";
 
 export interface DesktopMcpResourceManagerScope {
 	readonly cwd: string;

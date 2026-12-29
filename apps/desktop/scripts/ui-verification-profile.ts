@@ -22,7 +22,7 @@ export interface UiVerificationProfileLayout {
   workspaceId: string;
   sessionName: string;
   configDir: string;
-  tengenHome: string;
+  piSquareHome: string;
   userDataDir: string;
   endpointFile: string;
   runtimeDir: string;
@@ -91,20 +91,20 @@ export function resolveProfileLayout(
 ): UiVerificationProfileLayout {
   const homeDirectory = resolve(options.homeDirectory ?? homedir());
   const runtimeRoot = resolve(
-    options.runtimeRoot ?? join(tmpdir(), "tengen-ui-verification", options.workspaceId),
+    options.runtimeRoot ?? join(tmpdir(), "pi-square-ui-verification", options.workspaceId),
   );
   const profileRuntimeDir = join(runtimeRoot, options.profile);
 
   if (options.profile === "dev") {
-    const tengenHome = join(homeDirectory, ".tengen-dev");
+    const piSquareHome = join(homeDirectory, ".pi-square-dev");
     return {
       profile: options.profile,
       workspaceId: options.workspaceId,
-      sessionName: `tengen-dev-${options.workspaceId}`,
-      configDir: ".tengen-dev",
-      tengenHome,
-      userDataDir: join(tengenHome, "electron-user-data"),
-      endpointFile: join(tengenHome, "action-server.json"),
+      sessionName: `pi-square-dev-${options.workspaceId}`,
+      configDir: ".pi-square-dev",
+      piSquareHome,
+      userDataDir: join(piSquareHome, "electron-user-data"),
+      endpointFile: join(piSquareHome, "action-server.json"),
       runtimeDir: profileRuntimeDir,
       statePath: null,
       artifactDir: join(runtimeRoot, "artifacts", "dev"),
@@ -114,19 +114,19 @@ export function resolveProfileLayout(
   }
 
   const runId = options.profile === "fresh" ? options.runId ?? randomUUID() : null;
-  const tengenHome =
+  const piSquareHome =
     options.profile === "fresh"
       ? join(profileRuntimeDir, "runs", runId as string, "home")
-      : join(homeDirectory, ".tengen-ui-debug", options.workspaceId);
-  const configDir = `.tengen-ui-${options.profile}-${options.workspaceId}`;
+      : join(homeDirectory, ".pi-square-ui-debug", options.workspaceId);
+  const configDir = `.pi-square-ui-${options.profile}-${options.workspaceId}`;
 
   return {
     profile: options.profile,
     workspaceId: options.workspaceId,
-    sessionName: `tengen-${options.profile}-${options.workspaceId}`,
+    sessionName: `pi-square-${options.profile}-${options.workspaceId}`,
     configDir,
-    tengenHome,
-    userDataDir: join(tengenHome, "electron-user-data"),
+    piSquareHome,
+    userDataDir: join(piSquareHome, "electron-user-data"),
     endpointFile: join(profileRuntimeDir, "action-server.json"),
     runtimeDir: profileRuntimeDir,
     statePath: join(profileRuntimeDir, "host.json"),
@@ -142,18 +142,18 @@ export function createProfileEnvironment(
 ): NodeJS.ProcessEnv {
   const profileEnvironment: NodeJS.ProcessEnv = {
     ...environment,
-    TENGEN_CONFIG_DIR: layout.configDir,
-    TENGEN_HOME: layout.tengenHome,
-    TENGEN_CODING_AGENT_DIR: join(layout.tengenHome, "agent"),
-    TENGEN_DESKTOP_USER_DATA_DIR: layout.userDataDir,
-    TENGEN_ACTION_RPC_ENDPOINT_FILE: layout.endpointFile,
-    TENGEN_THEME_DEV_SERVER: "0",
+    PI_SQUARE_CONFIG_DIR: layout.configDir,
+    PI_SQUARE_HOME: layout.piSquareHome,
+    PI_SQUARE_CODING_AGENT_DIR: join(layout.piSquareHome, "agent"),
+    PI_SQUARE_DESKTOP_USER_DATA_DIR: layout.userDataDir,
+    PI_SQUARE_ACTION_RPC_ENDPOINT_FILE: layout.endpointFile,
+    PI_SQUARE_THEME_DEV_SERVER: "0",
   };
 
   if (layout.profile !== "dev") {
-    profileEnvironment.TENGEN_UI_VERIFICATION = "1";
+    profileEnvironment.PI_SQUARE_UI_VERIFICATION = "1";
   } else {
-    delete profileEnvironment.TENGEN_UI_VERIFICATION;
+    delete profileEnvironment.PI_SQUARE_UI_VERIFICATION;
   }
 
   return profileEnvironment;
@@ -161,17 +161,17 @@ export function createProfileEnvironment(
 
 export function resolveVerificationEnv(
   layout: UiVerificationProfileLayout,
-  state: { runtimeCanary?: { agentDir: string; tengenHome: string } } | null,
+  state: { runtimeCanary?: { agentDir: string; piSquareHome: string } } | null,
 ): NodeJS.ProcessEnv {
   const environment = createProfileEnvironment(layout);
   if (!state?.runtimeCanary) return environment;
   return {
     ...environment,
-    TENGEN_CODING_AGENT_DIR: state.runtimeCanary.agentDir,
-    TENGEN_DESKTOP_RUNTIME_CANARY: "1",
-    TENGEN_HOME: state.runtimeCanary.tengenHome,
-    // 显式端点优先于 TENGEN_HOME，两代 Desktop 必须与 Runner 和退出检查使用同一文件。
-    TENGEN_ACTION_RPC_ENDPOINT_FILE: join(state.runtimeCanary.tengenHome, "action-server.json"),
+    PI_SQUARE_CODING_AGENT_DIR: state.runtimeCanary.agentDir,
+    PI_SQUARE_DESKTOP_RUNTIME_CANARY: "1",
+    PI_SQUARE_HOME: state.runtimeCanary.piSquareHome,
+    // 显式端点优先于 PI_SQUARE_HOME，两代 Desktop 必须与 Runner 和退出检查使用同一文件。
+    PI_SQUARE_ACTION_RPC_ENDPOINT_FILE: join(state.runtimeCanary.piSquareHome, "action-server.json"),
   };
 }
 

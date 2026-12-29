@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
-import type { HistoryEntry } from "@tengen/runtime-core";
-import { type ConversationDocument, projectConversationDocumentHistory } from "@tengen/runtime-core/conversation";
-import { FileConversationRepository, resolveSessionIdFromPath } from "@tengen/runtime-node/conversation";
+import type { HistoryEntry } from "@pi-square/runtime-core";
+import { type ConversationDocument, projectConversationDocumentHistory } from "@pi-square/runtime-core/conversation";
+import { FileConversationRepository, resolveSessionIdFromPath } from "@pi-square/runtime-node/conversation";
 
 /**
  * Reads a native Conversation directly from its JSONL file. This is deliberately

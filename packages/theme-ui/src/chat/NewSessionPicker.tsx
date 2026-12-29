@@ -1,5 +1,5 @@
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui/popover";
-import { cn } from "@tengen-agent/ui/utils";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui/popover";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Slot } from "radix-ui";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { createContext, forwardRef, useContext, useState } from "react";

@@ -27,7 +27,7 @@ function renderView(overrides: Partial<PetSettingsViewProps> = {}) {
 	const onChangeAutoMode = vi.fn();
 	const props: PetSettingsViewProps = {
 		labels: {
-			pageTitle: "Tengen Vivi",
+			pageTitle: "pi-square Vivi",
 			materialMissing: "",
 			decorationAvailable: "",
 			decorationMissing: "",
@@ -89,7 +89,7 @@ function renderView(overrides: Partial<PetSettingsViewProps> = {}) {
 	return { container, committedSizes, onChangeAutoMode };
 }
 
-describe("Tengen Vivi 设置页", () => {
+describe("pi-square Vivi 设置页", () => {
 	it("展示显示、行为、动作与开发调试分区", () => {
 		const { container } = renderView();
 

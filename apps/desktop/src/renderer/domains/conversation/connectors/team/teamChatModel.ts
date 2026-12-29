@@ -1,3 +1,6 @@
+import type { AgentTeamDocument, TeamDefinition } from "@pi-square/agent-team";
+import type { HistoryEntry, PromptAttachmentRef, SessionExecutionMode } from "@pi-square/runtime-core";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
 import type {
 	DesktopTeamSessionSnapshot,
 	DesktopTeamSessionStreamEvent,
@@ -16,9 +19,6 @@ import {
 import type { InputSegment } from "@shared/lib/input-tokens";
 import type { ChatConversationItem, ChatToolCallPresentationViewModel, ContextUsageData } from "@shared/store/atoms";
 import type { ActivityWorkspace } from "@shared/workspace/activity-workspace";
-import type { AgentTeamDocument, TeamDefinition } from "@tengen/agent-team";
-import type { HistoryEntry, PromptAttachmentRef, SessionExecutionMode } from "@tengen/runtime-core";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
 import { fullHistoryToChat } from "../../services/chat-service";
 import { classifyChatError } from "../../services/classifyChatError";
 import {

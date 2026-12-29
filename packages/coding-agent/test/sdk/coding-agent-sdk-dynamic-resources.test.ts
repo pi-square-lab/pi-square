@@ -1,19 +1,16 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CodingAgentSdkResourceSourceAdapter,
 	projectCodingAgentSkillInfo,
 } from "../../src/host/coding-agent-sdk-resource-source-adapter.js";
 import { CodingAgentSdkSessionCapabilityHost } from "../../src/host/sdk-session/session-capability-host.js";
-import {
-	type CodingAgentExtensionSourceSnapshot,
-	type CodingAgentSkillSourceSnapshot,
-	createCodingAgentSession,
-} from "../../src/public-api/sdk.js";
+import { createCodingAgentSessionFromPublicOptions as createCodingAgentSession } from "../../src/host/sdk-session/session-host.js";
+import type { CodingAgentExtensionSourceSnapshot, CodingAgentSkillSourceSnapshot } from "../../src/public-api/sdk.js";
 
 describe("Coding Agent SDK dynamic resources", () => {
 	const temporaryDirectories: string[] = [];

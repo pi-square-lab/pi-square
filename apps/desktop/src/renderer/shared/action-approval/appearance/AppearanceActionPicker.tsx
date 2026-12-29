@@ -1,6 +1,6 @@
 import { THEMES } from "@shared/theme/themes";
-import { AppearanceActionPickerView } from "@tengen-agent/theme-ui/action-approval/AppearanceActionPickerView";
-import type { AppearanceModeOption, AppearanceThemeMode, AppearanceThemePreview } from "@tengen-agent/theme-ui/action-approval";
+import { AppearanceActionPickerView } from "@pi-square-lab/theme-ui/action-approval/AppearanceActionPickerView";
+import type { AppearanceModeOption, AppearanceThemeMode, AppearanceThemePreview } from "@pi-square-lab/theme-ui/action-approval";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 

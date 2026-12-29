@@ -1,6 +1,6 @@
-import { DetailDrawerEnter } from "@tengen-agent/theme-ui/overlays";
+import { DetailDrawerEnter } from "@pi-square-lab/theme-ui/overlays";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveAbilityDetailContent } from "../../lib/ability-presentation";

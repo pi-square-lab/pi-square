@@ -9,9 +9,9 @@ import {
 	supportsAutoVersionPath,
 	supportsFineGrainedToolStreaming,
 	supportsModelTransportPreference,
-} from "@tengen/ai/protocol";
-import { getAgentDir } from "@tengen/coding-agent/config";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
+} from "@pi-square/ai/protocol";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
 import type {
 	ModelConfigSnapshot,
 	ModelDefaultResult,
@@ -20,7 +20,7 @@ import type {
 	ModelProviderConfigSnapshot,
 	ModelProviderDetail,
 	ModelProviderUpsertData,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 import { isImageOnlyModelApi } from "../../shared/image-generation-models.js";
 import type { ModelCredentialStore } from "./model-credential-store.js";
 
@@ -40,7 +40,7 @@ export interface ProviderConfig {
 	displayName?: string;
 	/**
 	 * "template" = 由预设服务商采纳而来;"magpie" = 由 Magpie 在其 Agents 页写入并负责还原,
-	 * Tengen 只读不改,密钥也留在文件里(Magpie 以此判断是否仍连接着)。
+	 * pi-square 只读不改,密钥也留在文件里(Magpie 以此判断是否仍连接着)。
 	 */
 	source?: "template" | "magpie";
 	templateId?: string;
@@ -98,7 +98,7 @@ export interface ModelSettingsServiceOptions {
 	readonly onConfigChanged?: (providerIds: readonly string[]) => void;
 }
 
-/** 与运行时模型注册表共用同一路径解析（尊重 TENGEN_CODING_AGENT_DIR / TENGEN_HOME）。 */
+/** 与运行时模型注册表共用同一路径解析（尊重 PI_SQUARE_CODING_AGENT_DIR / PI_SQUARE_HOME）。 */
 export function getModelsConfigPath(): string {
 	return join(getAgentDir(), "models.json");
 }
@@ -371,8 +371,8 @@ export class ModelSettingsService {
 	}
 
 	/**
-	 * models.json 被应用外的程序改过（如 Magpie 在 Agents 页接入或断开 Tengen）之后调用：
-	 * 不写盘，只让运行时重读并通知各处刷新，否则要重启 Tengen 才看得到。
+	 * models.json 被应用外的程序改过（如 Magpie 在 Agents 页接入或断开 pi-square）之后调用：
+	 * 不写盘，只让运行时重读并通知各处刷新，否则要重启 pi-square 才看得到。
 	 */
 	async reloadAfterExternalChange(providerIds: readonly string[]): Promise<void> {
 		await this.runMutation(async () => {
@@ -786,7 +786,7 @@ export class ModelSettingsService {
 }
 
 /**
- * Magpie 写进来的服务商:密钥必须原样留在文件里。Magpie 以「它写的密钥还在」判断 Tengen 是否仍连接,
+ * Magpie 写进来的服务商:密钥必须原样留在文件里。Magpie 以「它写的密钥还在」判断 pi-square 是否仍连接,
  * 挪进钥匙串会让它认为被手改过;关闭时它还要按原值还原。这把密钥只在本机网关上有效。
  */
 function isManagedByMagpie(provider: ProviderConfig): boolean {

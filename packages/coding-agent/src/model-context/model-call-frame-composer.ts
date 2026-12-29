@@ -1,4 +1,4 @@
-import type { ContextCompositionSectionInput } from "@tengen/runtime-core";
+import type { ContextCompositionSectionInput } from "@pi-square/runtime-core";
 import type {
 	InstructionBlock,
 	ModelCallFrame,
@@ -7,8 +7,8 @@ import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
 	ToolPolicy,
-} from "@tengen/runtime-core/kernel";
-import type { RuntimeToolProjectionPipeline } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/kernel";
+import type { RuntimeToolProjectionPipeline } from "@pi-square/runtime-tools";
 import { filterAgentTools } from "../agent-configuration/resource-selection.js";
 import {
 	CODEMODE_TOOL_NAME,

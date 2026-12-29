@@ -8,7 +8,7 @@ import { createStore, Provider } from "jotai";
 import { useState } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getProviderIcon } from "@tengen-agent/theme-ui/shared";
+import { getProviderIcon } from "@pi-square-lab/theme-ui/shared";
 import { localModelsConfigAtom, teamMemberModelsAtom } from "@shared/store/atoms";
 import type {
 	TeamMemberModelPreference,
@@ -102,7 +102,7 @@ beforeEach(() => {
 		},
 	);
 	HTMLElement.prototype.scrollIntoView = vi.fn();
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			models: { get: async () => config },

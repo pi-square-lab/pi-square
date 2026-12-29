@@ -1,4 +1,4 @@
-import { AppBootLoadingView } from "@tengen-agent/theme-ui/app-boot";
+import { AppBootLoadingView } from "@pi-square-lab/theme-ui/app-boot";
 import { createRoot } from "react-dom/client";
 import { preloadStartupPage } from "./root-layout/preload-startup-page";
 import { installHairlineVariable } from "./shared/lib/hairline";
@@ -38,7 +38,7 @@ if (!rootElement) {
 }
 
 const root = createRoot(rootElement);
-const appReadyPromise = window.tengen.appLifecycle.whenReady();
+const appReadyPromise = window.piSquare.appLifecycle.whenReady();
 
 root.render(<AppBootLoadingView />);
 
@@ -46,7 +46,7 @@ root.render(<AppBootLoadingView />);
 const bootPaintedPromise = new Promise<void>((resolve) => {
 	requestAnimationFrame(() => {
 		requestAnimationFrame(() => {
-			window.tengen.appLifecycle.reportRendererBootPainted();
+			window.piSquare.appLifecycle.reportRendererBootPainted();
 			resolve();
 		});
 	});

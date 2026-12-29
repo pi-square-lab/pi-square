@@ -1,10 +1,10 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { getAppLogger } from "../../logger.js";
 import { ManagedHttpRuntimeService, type ManagedHttpRuntimeSpec } from "./open-marketplace-managed-http-runtime.js";
 import { OpenMarketplaceMcpRuntimeInstaller } from "./open-marketplace-mcp-runtime.js";
 
-const mcpRuntimeRoot = join(getTengenHomePath(), "abilities", "mcp");
+const mcpRuntimeRoot = join(getPiSquareHomePath(), "abilities", "mcp");
 export const openMarketplaceMcpRuntimeInstaller = new OpenMarketplaceMcpRuntimeInstaller({ rootDir: mcpRuntimeRoot });
 const runtimeService = new ManagedHttpRuntimeService({
 	rootDir: mcpRuntimeRoot,

@@ -35,7 +35,7 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 	});
 
 	it("snapshots mise non-local configs, trusted-configs, and git config into tempRoot while excluding *.local.toml", async () => {
-		const root = await mkdtemp(join(tmpdir(), "tengen-toolchain-stage-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-square-toolchain-stage-"));
 		tempDirs.push(root);
 		const hostHome = join(root, "host-home");
 		const hostPlatform = process.platform === "win32" ? "win32" : "linux";
@@ -227,8 +227,8 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 			buildWindowsSandboxEnvArgs(
 				{
 					PATH: "C:\\Windows\\System32",
-					npm_config_cache: "C:\\Users\\xiao\\.tengen\\runtimes\\.npm-cache",
-					npm_config_prefix: "C:\\Users\\xiao\\.tengen\\runtimes\\.npm-global",
+					npm_config_cache: "C:\\Users\\xiao\\.pi-square\\runtimes\\.npm-cache",
+					npm_config_prefix: "C:\\Users\\xiao\\.pi-square\\runtimes\\.npm-global",
 					npm_config_registry: "https://registry.npmmirror.com",
 				},
 				tempRoot,
@@ -237,8 +237,8 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 			),
 		);
 
-		expect(envMap.npm_config_cache).toBe("C:\\Users\\xiao\\.tengen\\runtimes\\.npm-cache");
-		expect(envMap.npm_config_prefix).toBe("C:\\Users\\xiao\\.tengen\\runtimes\\.npm-global");
+		expect(envMap.npm_config_cache).toBe("C:\\Users\\xiao\\.pi-square\\runtimes\\.npm-cache");
+		expect(envMap.npm_config_prefix).toBe("C:\\Users\\xiao\\.pi-square\\runtimes\\.npm-global");
 		expect(envMap.npm_config_registry).toBe("https://registry.npmmirror.com");
 	});
 
@@ -261,14 +261,14 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 
 		const sandboxEnv = buildMacosSandboxEnv(
 			"/Users/dev/work/app",
-			"/tmp/tengen-macos-sandbox-1",
+			"/tmp/pi-square-macos-sandbox-1",
 			{
 				HOME: hostHome,
 				PATH: "/opt/homebrew/bin:/usr/bin:/bin",
 				npm_config_registry: "https://registry.npmmirror.com",
 				SECRET_TOKEN: "must-not-leak",
 			},
-			"/tmp/tengen-macos-sandbox-1/bin",
+			"/tmp/pi-square-macos-sandbox-1/bin",
 			undefined,
 			{
 				homeDir: hostHome,
@@ -278,21 +278,21 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 			},
 		);
 
-		expect(sandboxEnv.HOME).toBe("/tmp/tengen-macos-sandbox-1/home");
-		expect(sandboxEnv.XDG_CACHE_HOME).toBe("/tmp/tengen-macos-sandbox-1/xdg/cache");
+		expect(sandboxEnv.HOME).toBe("/tmp/pi-square-macos-sandbox-1/home");
+		expect(sandboxEnv.XDG_CACHE_HOME).toBe("/tmp/pi-square-macos-sandbox-1/xdg/cache");
 		expect(sandboxEnv.MISE_CONFIG_DIR).toBe(miseConfig);
 		expect(sandboxEnv.MISE_DATA_DIR).toBe(miseData);
 		expect(sandboxEnv.MISE_INSTALLS_DIR).toBe(miseInstalls);
 		expect(sandboxEnv.MISE_SHIMS_DIR).toBe(miseShims);
-		expect(sandboxEnv.MISE_CACHE_DIR).toBe("/tmp/tengen-macos-sandbox-1/mise-cache");
-		expect(sandboxEnv.MISE_STATE_DIR).toBe("/tmp/tengen-macos-sandbox-1/mise-state");
+		expect(sandboxEnv.MISE_CACHE_DIR).toBe("/tmp/pi-square-macos-sandbox-1/mise-cache");
+		expect(sandboxEnv.MISE_STATE_DIR).toBe("/tmp/pi-square-macos-sandbox-1/mise-state");
 		expect(sandboxEnv.PNPM_HOME).toBe(pnpmHome);
 		expect(sandboxEnv.npm_config_store_dir).toBe(pnpmStore);
-		expect(sandboxEnv.npm_config_cache).toBe("/tmp/tengen-macos-sandbox-1/npm-cache");
+		expect(sandboxEnv.npm_config_cache).toBe("/tmp/pi-square-macos-sandbox-1/npm-cache");
 		expect(sandboxEnv.npm_config_registry).toBe("https://registry.npmmirror.com");
 		expect(sandboxEnv.npm_config_manage_package_manager_versions).toBe("false");
 		expect(sandboxEnv.PATH?.split(":")).toEqual([
-			"/tmp/tengen-macos-sandbox-1/bin",
+			"/tmp/pi-square-macos-sandbox-1/bin",
 			"/opt/homebrew/bin",
 			"/usr/bin",
 			"/bin",
@@ -355,25 +355,25 @@ describe("Sandbox toolchain environment (mise / npm / pnpm)", () => {
 				[miseShims, miseShims],
 				[pnpmHome, pnpmHome],
 				[pnpmStore, pnpmStore],
-				[miseTrusted, "/tmp/tengen-mise-state/trusted-configs"],
+				[miseTrusted, "/tmp/pi-square-mise-state/trusted-configs"],
 			]),
 		);
 
 		const tmpfsIndex = args.indexOf("--tmpfs");
-		const trustedBindIndex = args.indexOf("/tmp/tengen-mise-state/trusted-configs");
+		const trustedBindIndex = args.indexOf("/tmp/pi-square-mise-state/trusted-configs");
 		expect(tmpfsIndex).toBeGreaterThan(-1);
 		expect(trustedBindIndex).toBeGreaterThan(tmpfsIndex);
 
 		const envMap = parseEnvArgs(args);
-		expect(envMap.HOME).toBe("/tmp/tengen-home");
+		expect(envMap.HOME).toBe("/tmp/pi-square-home");
 		expect(envMap.MISE_CONFIG_DIR).toBe(miseConfig);
 		expect(envMap.MISE_INSTALLS_DIR).toBe(miseInstalls);
 		expect(envMap.MISE_SHIMS_DIR).toBe(miseShims);
-		expect(envMap.MISE_CACHE_DIR).toBe("/tmp/tengen-mise-cache");
-		expect(envMap.MISE_STATE_DIR).toBe("/tmp/tengen-mise-state");
+		expect(envMap.MISE_CACHE_DIR).toBe("/tmp/pi-square-mise-cache");
+		expect(envMap.MISE_STATE_DIR).toBe("/tmp/pi-square-mise-state");
 		expect(envMap.PNPM_HOME).toBe(pnpmHome);
 		expect(envMap.npm_config_store_dir).toBe(pnpmStore);
-		expect(envMap.npm_config_cache).toBe("/tmp/tengen-npm-cache");
+		expect(envMap.npm_config_cache).toBe("/tmp/pi-square-npm-cache");
 		expect(envMap.PATH.split(":")).toContain(miseShims);
 		expect(envMap.SECRET_TOKEN).toBeUndefined();
 	});

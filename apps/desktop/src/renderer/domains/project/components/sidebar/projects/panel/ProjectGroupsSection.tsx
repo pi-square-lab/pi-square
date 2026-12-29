@@ -1,11 +1,11 @@
-import { useVerticalDragSort } from "@tengen-agent/theme-ui/project/useVerticalDragSort";
+import { useVerticalDragSort } from "@pi-square-lab/theme-ui/project/useVerticalDragSort";
 import { useCallback, useMemo } from "react";
 import { moveKeyBefore } from "../../../../services/sidebar-session-order";
 import { ProjectGroup } from "../ProjectGroup";
 import type { ProjectsPanelModel } from "./types";
 
 /** 侧边栏项目拖拽的自定义 MIME，与会话/导航/文件拖拽隔离。 */
-export const SIDEBAR_PROJECT_DRAG_MIME = "application/x-tengen-sidebar-project";
+export const SIDEBAR_PROJECT_DRAG_MIME = "application/x-pi-square-sidebar-project";
 
 interface ProjectGroupsSectionProps {
 	model: ProjectsPanelModel;

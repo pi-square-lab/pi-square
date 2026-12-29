@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 func TestKillKeepsWrapperUntilTermResistantChildrenAreGone(t *testing.T) {
@@ -24,7 +24,7 @@ func TestKillKeepsWrapperUntilTermResistantChildrenAreGone(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			useShellAsLoginShell(t)
 			workDir := t.TempDir()
-			c := startServer(t, t.TempDir())
+			c := startServer(t, stateFixture(t))
 			var started taskStatus
 			c.mustCall("proc.spawn", spawnParams{Cwd: workDir, Command: tc.command}, &started)
 			var child int
@@ -59,17 +59,18 @@ func TestKillKeepsWrapperUntilTermResistantChildrenAreGone(t *testing.T) {
 
 func TestDarwinWrapperArgv(t *testing.T) {
 	exit := "/workspace with spaces/tasks/abcdef0123456789/exit"
-	args := "/bin/sh -c " + wrapperScript + " tengen-task echo ready " + exit
+	args := "/bin/sh -c " + wrapperScript + " pi-square-task echo ready " + exit
 	for _, tc := range []struct {
 		name, argv string
 		want       bool
 	}{
 		{"current", args + "\n", true},
 		{"escaped line breaks", strings.ReplaceAll(args, "\n", `\n`), true},
-		{"old wrapper", "/bin/sh -c " + args[strings.Index(args, "case "):], true},
+		{"earlier pi-square wrapper", "/bin/sh -c " + args[strings.Index(args, "case "):], true},
+		{"foreign wrapper", strings.Replace(args, "pi-square-task", "tengen-task", 1), false},
 		{"truncated", strings.TrimSuffix(args, "exit"), false},
 		{"other task", strings.Replace(args, "abcdef0123456789", "0000000000000000", 1), false},
-		{"not a wrapper", "/bin/sh -c echo tengen-task work " + exit, false},
+		{"not a wrapper", "/bin/sh -c echo pi-square-task work " + exit, false},
 		{"path embedded", args + " extra", false},
 		{"not a shell", "/bin/echo " + args, false},
 		{"empty", "", false},
@@ -110,8 +111,11 @@ func TestExitRequiresEvidenceAndAnEmptyGroup(t *testing.T) {
 		{"invalid pid", "0", stateUnverifiable, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s := &Server{stateDir: t.TempDir()}
-			meta := taskMeta{ID: "abcdef0123456789", Pid: tc.pid}
+			s := &Server{stateDir: stateFixture(t)}
+			if err := prepareState(s.stateDir, true); err != nil {
+				t.Fatal(err)
+			}
+			meta := taskMeta{ID: "psabcdef0123456789", Pid: tc.pid}
 			dir := filepath.Join(s.tasksDir(), meta.ID)
 			if err := os.MkdirAll(dir, 0o700); err != nil {
 				t.Fatal(err)
@@ -138,8 +142,11 @@ func TestExitRequiresEvidenceAndAnEmptyGroup(t *testing.T) {
 
 // 模拟旧 wrapper 已写入退出码而组号已被其他进程复用。
 func TestWrapperExitDoesNotFinishAnActiveGroup(t *testing.T) {
-	s := &Server{stateDir: t.TempDir()}
-	p := taskIDParams{ID: "abcdef0123456789"}
+	s := &Server{stateDir: stateFixture(t)}
+	if err := prepareState(s.stateDir, true); err != nil {
+		t.Fatal(err)
+	}
+	p := taskIDParams{ID: "psabcdef0123456789"}
 	dir, err := s.taskDir(p.ID)
 	if err != nil {
 		t.Fatal(err)

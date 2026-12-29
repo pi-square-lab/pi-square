@@ -1,5 +1,5 @@
-import type { SessionExecutionMode } from "@tengen/runtime-core";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import type { SessionExecutionMode } from "@pi-square/runtime-core";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 
 /**
  * 远程项目的执行模式。

@@ -21,9 +21,9 @@ import {
 	type StreamFunction,
 	type ToolCall,
 	Type,
-} from "@tengen/ai";
-import type { RuntimeTurnPrompt } from "@tengen/runtime-core";
-import type { RuntimeTurnModelBinding } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import type { RuntimeTurnPrompt } from "@pi-square/runtime-core";
+import type { RuntimeTurnModelBinding } from "@pi-square/runtime-core/kernel";
 import { assistantMessage } from "./assistant-message.js";
 import { ChildRoutes } from "./children/routes.js";
 import type { committedEffects } from "./effects.js";

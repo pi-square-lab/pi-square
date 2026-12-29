@@ -1,17 +1,19 @@
-import { lstat, mkdir, mkdtemp, open, realpath, rm } from "node:fs/promises";
+import { lstat, mkdtemp, open, realpath, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { resolveEndpointBaseUrl } from "@tengen/ai";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { resolveEndpointBaseUrl } from "@pi-square/ai";
 import {
 	boundFileDigest,
 	isProjectTextApi,
 	projectModelOption,
 	projectServiceOption,
 	remoteTool,
-} from "@tengen/cli-host/durable/text-binding";
-import { codingAgentSessionShardPath } from "@tengen/coding-agent/bootstrap";
-import { operationDigest } from "@tengen/runtime-node/durable";
+} from "@pi-square/cli-host/durable/text-binding";
+import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
+import { operationDigest } from "@pi-square/runtime-node/durable";
 import { app, type BrowserWindow, dialog } from "electron";
+import { APP_RUNTIME_NAME } from "../../shared/app-identity.js";
 import { isWindowsCoexistBuild } from "../bootstrap/windows-coexist.js";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { isConversationCwd, resolveSessionDirForCwd } from "../conversations/session-paths.js";
@@ -30,6 +32,7 @@ import { contentInstallation, contentOperations } from "./coexist-content.js";
 import { chooseCoexistMcp, verifyCoexistMcp } from "./coexist-mcp.js";
 import { chooseRemoteProject } from "./coexist-remote.js";
 import { coexistSkills } from "./coexist-skills.js";
+import { desktopDurableEntries } from "./durable-entries.js";
 import { getOrCreateSharedModelRuntime } from "./host-services.js";
 import { createManagedDesktopProject } from "./managed-project.js";
 
@@ -195,16 +198,22 @@ async function chooseService(
 
 /** 只接受本次启动时用户明确选择的已登记项目，参数不承载路径、端点或权限。 */
 export async function chooseCoexistProject(window: BrowserWindow) {
-	if (!isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath))
-		throw new Error("Expected isolated test identity");
-	const resumeOnly = process.argv.includes("--tengen2-managed-resume");
+	if (app.name !== APP_RUNTIME_NAME) throw new Error("Unexpected desktop identity");
+	isWindowsCoexistBuild(app.isPackaged, process.platform, app.name, process.execPath);
+	const explicit = process.argv.some((arg) => arg.startsWith("--pi-square-managed-"));
+	// 首次启动先让用户配置项目、模型与凭据。未签发租约不开放会话。
+	if (!explicit && (!readConfigSync().projects.length || !readModelsConfigSync().defaultModel)) return;
+	const resumeOnly = process.argv.includes("--pi-square-managed-resume");
 	if (
 		resumeOnly &&
-		process.argv.some((arg) => arg.startsWith("--tengen2-managed-") && arg !== "--tengen2-managed-resume")
+		process.argv.some((arg) => arg.startsWith("--pi-square-managed-") && arg !== "--pi-square-managed-resume")
 	)
 		throw new Error("Separate recovery scope required");
-	const remoteMode = process.argv.includes("--tengen2-managed-remote");
-	if (remoteMode && process.argv.some((v) => v.startsWith("--tengen2-managed-") && v !== "--tengen2-managed-remote"))
+	const remoteMode = process.argv.includes("--pi-square-managed-remote");
+	if (
+		remoteMode &&
+		process.argv.some((v) => v.startsWith("--pi-square-managed-") && v !== "--pi-square-managed-remote")
+	)
 		throw new Error("Separate remote scope required");
 	const remote = remoteMode ? await chooseRemoteProject(window) : undefined;
 	if (remoteMode && !remote) return;
@@ -220,22 +229,23 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const { name, id, baseUrl, credentialRef, proxy, useProxy, root } = selected;
 	const vault = getDesktopModelCredentialStore();
 	if (!vault.has(credentialRef)) throw new Error("Missing local model credential");
-	const scheduling = process.argv.includes("--tengen2-managed-automation");
-	const batching = process.argv.includes("--tengen2-managed-batch");
-	const contentMode = process.argv.includes("--tengen2-managed-content");
+	const scheduling = process.argv.includes("--pi-square-managed-automation");
+	const batching = process.argv.includes("--pi-square-managed-batch");
+	const contentMode = process.argv.includes("--pi-square-managed-content");
 	if ([contentMode, batching, scheduling].filter(Boolean).length > 1)
 		throw new Error("Separate managed scopes required");
 	const installed = contentMode ? contentInstallation() : undefined;
 	if (contentMode && !installed) throw new Error("Missing content plugin");
 	const localProject =
-		(resumeOnly || process.argv.includes("--tengen2-managed-project")) &&
+		(!explicit || resumeOnly || process.argv.includes("--pi-square-managed-project")) &&
 		!remote &&
 		!contentMode &&
 		!scheduling &&
 		!batching &&
-		!process.argv.includes("--tengen2-managed-knowledge");
+		!process.argv.includes("--pi-square-managed-knowledge");
 	if (!localProject && (selected.api !== "openai-responses" || selected.definition.reasoning))
 		throw new Error("Unsupported dedicated workflow protocol");
+	const canChooseTeam = localProject && selected.api === "openai-responses" && !selected.definition.reasoning;
 	const confirmation = await dialog.showMessageBox(window, {
 		type: "question",
 		message: mainT("runtime.confirmManagedProject"),
@@ -259,6 +269,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			mainT("runtime.useManagedProject"),
 			mainT("runtime.cancelManagedProject"),
 			...(localProject ? [mainT("runtime.workspaceTools"), mainT("runtime.connectedProjectTools")] : []),
+			...(canChooseTeam ? [mainT("runtime.teamTextChoice")] : []),
 		],
 		...(installed || remote
 			? { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false }
@@ -268,7 +279,23 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	});
 	const useFiles = localProject && confirmation.response === 2;
 	const useConnected = localProject && confirmation.response === 3;
-	if ((!useFiles && !useConnected && confirmation.response !== 0) || window.isDestroyed()) return;
+	const teamRequested = canChooseTeam && confirmation.response === 4;
+	if ((!useFiles && !useConnected && !teamRequested && confirmation.response !== 0) || window.isDestroyed()) return;
+	// Team 仅获得所选模型的文本权限，不能因普通项目启用工具而继承它们。
+	const teamAllowed =
+		teamRequested &&
+		(
+			await dialog.showMessageBox(window, {
+				type: "question",
+				message: mainT("runtime.teamTextConfirm"),
+				detail: mainT("runtime.teamTextScope", { cwd, model: `${name}/${id}`, endpoint: baseUrl }),
+				buttons: [mainT("runtime.teamTextDecline"), mainT("runtime.teamTextAllow")],
+				defaultId: 0,
+				cancelId: 0,
+			})
+		).response === 1;
+	if (window.isDestroyed()) return;
+	const team = teamAllowed ? await import("../agent-teams/managed-team-project.js") : undefined;
 	const provisionOption = !resumeOnly && { checkboxLabel: mainT("runtime.mcpProvision"), checkboxChecked: false };
 	const connected = useConnected
 		? await dialog.showMessageBox(window, {
@@ -478,11 +505,11 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			: undefined;
 	if (window.isDestroyed()) return;
 	const directory = codingAgentSessionShardPath(cwd);
-	const entries = join(process.resourcesPath, "coding-agent", "dist");
+	const entries = desktopDurableEntries();
 	const lease = new AbortController();
 	// 原 32 个身份保留给旧会话和固定授权场景。新窗口身份也必须从本次确认的项目租约派生。
 	const subject = operationDigest([
-		"tengen2-project-v1",
+		"pi-square-project-v1",
 		root,
 		credentialRef,
 		model.provider,
@@ -516,6 +543,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	const verify = () => {
 		lease.signal.throwIfAborted();
 		try {
+			if (!vault.has(credentialRef)) throw new Error("Primary service credential removed");
 			if (mcp) verifyCoexistMcp(cwd, mcp);
 			if (installed && !isDeepStrictEqual(installed, contentInstallation()))
 				throw new Error("Plugin installation changed");
@@ -534,11 +562,18 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			throw new Error(mainT("runtime.managedModelRejected"), { cause });
 		}
 	};
-	const resolveCredential = async (signal: AbortSignal) => {
+	const readCredential = (ref: string, signal: AbortSignal) => {
 		signal.throwIfAborted();
 		verify();
-		return vault.get(credentialRef);
+		const value = vault.get(ref);
+		// 记录存在并不保证仍能解密；恢复同名记录也不能复用已失效的授权。
+		if (!value?.trim()) {
+			lease.abort();
+			throw new Error(mainT("runtime.managedModelRejected"));
+		}
+		return value;
 	};
+	const resolveCredential = async (signal: AbortSignal) => readCredential(credentialRef, signal);
 	const batchRecords = batching
 		? await chooseCoexistBatch(window, cwd, {
 				entries,
@@ -588,11 +623,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 				additionalModels,
 				additionalService: extra && {
 					model: extra.model,
-					async resolveCredential(signal) {
-						signal.throwIfAborted();
-						verify();
-						return vault.get(extra.selected.credentialRef);
-					},
+					resolveCredential: async (signal) => readCredential(extra.selected.credentialRef, signal),
 				},
 				mcp,
 				workspace: files && { provision: !resumeOnly && !!files.checkboxChecked, edit, command, commandTempRoot },
@@ -680,19 +711,20 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 			leases: new Map(families.map((id) => [id, lease.signal])),
 			resolveCredential,
 		});
-	if (!resumeOnly) await mkdir(directory, { recursive: true, mode: 0o700 });
-	if ((await realpath(directory)) !== directory) throw new Error("Invalid desktop project storage");
+
 	verify();
 	let project: ReturnType<typeof createProject>;
 	try {
-		if (command) commandTempRoot = await mkdtemp(join(await realpath(app.getPath("userData")), "tengen2-command-"));
+		if (command) commandTempRoot = await mkdtemp(join(await realpath(app.getPath("userData")), "pi-square-command-"));
 		project = createProject();
+		await project.prepareDirectory(!resumeOnly);
+		verify();
 	} catch (error) {
 		if (commandTempRoot) await rm(commandTempRoot, { recursive: true, force: true });
 		throw error;
 	}
 	let knowledgeRecords: ReturnType<typeof createKnowledgeRecords> | undefined;
-	if (process.argv.includes("--tengen2-managed-knowledge")) {
+	if (process.argv.includes("--pi-square-managed-knowledge")) {
 		const knowledgeRoot = getKnowledgeRoot();
 		const modelKey = `${model.provider}/${model.id}`;
 		const check = () => {
@@ -717,7 +749,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		if (consent.response !== 0 || window.isDestroyed()) return;
 		check();
 		const knowledgeSubject = operationDigest([
-			"tengen2-knowledge-v1",
+			"pi-square-knowledge-v1",
 			knowledgeRoot,
 			credentialRef,
 			modelKey,
@@ -728,6 +760,7 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		const { bindManagedKnowledgeService } = await import("../knowledge/knowledge-service.js");
 		bindManagedKnowledgeService({
 			...binding,
+			signal: lease.signal,
 			proxy,
 			useProxy,
 			resolveCredential,
@@ -743,8 +776,8 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 	let confirming = false;
 	async function requestPause(_event: unknown, argv: string[]) {
 		if (!pause || pause.signal.aborted || confirming || window.isDestroyed() || lease.signal.aborted) return;
-		const flags = argv.filter((arg) => arg.startsWith("--tengen2-managed-"));
-		if (flags.length !== 1 || flags[0] !== "--tengen2-managed-resume") return;
+		const flags = argv.filter((arg) => arg.startsWith("--pi-square-managed-"));
+		if (flags.length !== 1 || flags[0] !== "--pi-square-managed-resume") return;
 		confirming = true;
 		try {
 			const { response } = await dialog.showMessageBox(window, {
@@ -771,7 +804,33 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 		scheduler,
 		knowledgeRecords,
 		connect(handlers: Parameters<typeof project.connect>[0]) {
-			const group = project.connect(handlers);
+			const teamBinding = team?.registerManagedTeamProject({
+				entries,
+				root: join(getPiSquareHomePath(), "team-sessions"),
+				cwd,
+				subject: operationDigest([
+					"pi-square.team/1",
+					root,
+					credentialRef,
+					model.provider,
+					model.id,
+					model.baseUrl,
+				]),
+				signal: lease.signal,
+				creationPaused: pause?.signal,
+				model,
+				resolveCredential,
+				useProxy,
+				proxy,
+				verify,
+			});
+			let group: ReturnType<typeof project.connect>;
+			try {
+				group = project.connect(handlers);
+			} catch (error) {
+				lease.abort();
+				throw error;
+			}
 			const unsubscribe = onDesktopModelSettingsChanged(() => lease.abort());
 			if (pause && !resumeOnly) app.on("second-instance", requestPause);
 			const unsubscribeHost =
@@ -790,9 +849,18 @@ export async function chooseCoexistProject(window: BrowserWindow) {
 					unsubscribeHost?.();
 					if (pause && !resumeOnly) app.off("second-instance", requestPause);
 					lease.abort();
-					await Promise.all([knowledgeRecords?.drain(), batchRecords?.drain()]);
-					await group.close();
-					if (commandTempRoot) await rm(commandTempRoot, { recursive: true, force: true, maxRetries: 3 });
+					const results = await Promise.allSettled([
+						knowledgeRecords?.drain(),
+						batchRecords?.drain(),
+						teamBinding?.close(),
+					]);
+					try {
+						await group.close();
+					} finally {
+						if (commandTempRoot) await rm(commandTempRoot, { recursive: true, force: true, maxRetries: 3 });
+					}
+					const failures = results.filter((result) => result.status === "rejected").map((result) => result.reason);
+					if (failures.length) throw new AggregateError(failures, "Managed project shutdown failed");
 				},
 			};
 		},

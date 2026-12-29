@@ -1,5 +1,5 @@
-import type { ConversationDocument, RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import type { ConversationContextProjector } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import type { ConversationContextProjector } from "@pi-square/runtime-core/kernel";
 import { areStructuredValuesEqual } from "./structural-equality.js";
 
 interface ConversationContextOverlay {

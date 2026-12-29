@@ -110,14 +110,14 @@ describe("agent capability options", () => {
 		const [option] = buildAgentCapabilityOptions({
 			skills: [
 				{
-					name: "tengen-ui-design",
+					name: "pi-square-ui-design",
 					alias: "Internal alias",
 					description: "Internal description",
 					source: "plugin",
 					type: "skill",
 					presentation: {
 						defaultVisibility: "visible",
-						displayName: "Tengen 设计",
+						displayName: "pi-square 设计",
 						displayDescription: "设计产品界面",
 					},
 				},
@@ -128,8 +128,8 @@ describe("agent capability options", () => {
 		});
 
 		expect(option).toMatchObject({
-			id: "tengen-ui-design",
-			title: "Tengen 设计",
+			id: "pi-square-ui-design",
+			title: "pi-square 设计",
 			description: "设计产品界面",
 			visibleInAgentConfiguration: true,
 		});

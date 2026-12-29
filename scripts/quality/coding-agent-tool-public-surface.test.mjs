@@ -7,7 +7,7 @@ describe("coding-agent Tool public surface boundary", () => {
 	it("rejects concrete Tool forwarding from the package root", () => {
 		const findings = findPackageBoundaryViolations(
 			"packages/coding-agent/src/index.ts",
-			'export { createReadTool, readTool } from "@tengen/runtime-tools/coding";',
+			'export { createReadTool, readTool } from "@pi-square/runtime-tools/coding";',
 		);
 
 		expect(findings).toEqual(

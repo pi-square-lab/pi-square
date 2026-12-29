@@ -4,7 +4,7 @@ import type {
 	PluginI18nApi,
 	PluginStorageApi,
 	PluginUiApi,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 
 /** 激活时拿到的宿主能力。React 组件拿不到 `ctx`，从这里取。 */
 export interface OptimizerRuntime {
@@ -19,7 +19,7 @@ export interface OptimizerRuntime {
 }
 
 // Module Federation 可能把本模块求值多次（宿主与 remote 各一份），共享状态挂在 globalThis 上。
-const KEY = "__tengenPromptOptimizerRuntime__";
+const KEY = "__piSquarePromptOptimizerRuntime__";
 
 export function setRuntime(value: OptimizerRuntime): void {
 	(globalThis as Record<string, unknown>)[KEY] = value;

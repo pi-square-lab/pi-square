@@ -1,10 +1,10 @@
-import type { TeamSessionSnapshot, TeamSessionStreamEvent } from "@tengen/agent-team";
-import type { ContextCompositionReport, HistoryEntry, SessionExecutionMode } from "@tengen/runtime-core";
+import type { TeamSessionSnapshot, TeamSessionStreamEvent } from "@pi-square/agent-team";
+import type { ContextCompositionReport, HistoryEntry, SessionExecutionMode } from "@pi-square/runtime-core";
 import type {
 	ConversationAgentAuthorReference,
 	ConversationMessageStreamEvent,
-} from "@tengen/runtime-core/conversation";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/conversation";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 
 /** One ordinary member Conversation, read from its native persisted history. */
 export interface DesktopTeamMemberConversation {

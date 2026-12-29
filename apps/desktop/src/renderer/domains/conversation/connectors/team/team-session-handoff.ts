@@ -1,5 +1,5 @@
-import type { AgentTeamDocument, TeamSessionWorkspaceSelection, TeamUserMessageMention } from "@tengen/agent-team";
-import type { PromptAttachmentRef, SessionExecutionMode } from "@tengen/runtime-core";
+import type { AgentTeamDocument, TeamSessionWorkspaceSelection, TeamUserMessageMention } from "@pi-square/agent-team";
+import type { PromptAttachmentRef, SessionExecutionMode } from "@pi-square/runtime-core";
 
 export interface TeamSessionSendHandoff {
 	readonly sessionId: string;

@@ -1,6 +1,6 @@
-import { APP_NAME, CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
-import type { ResourcePackageRuntime } from "@tengen/coding-agent/resources";
-import type { SettingsRuntime } from "@tengen/coding-agent/settings";
+import { APP_NAME, CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import type { ResourcePackageRuntime } from "@pi-square/coding-agent/resources";
+import type { SettingsRuntime } from "@pi-square/coding-agent/settings";
 import chalk from "chalk";
 
 type PackageCommand = "install" | "remove" | "update" | "list";

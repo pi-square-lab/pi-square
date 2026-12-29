@@ -3,10 +3,10 @@
 import { ipcMain } from "electron";
 import { getUiZoomFactor, setTitlebarCenter, setUiZoomFactor } from "../ui-zoom/ui-zoom-service.js";
 
-export const UI_ZOOM_GET_CHANNEL = "tengen:ui-zoom:get";
-export const UI_ZOOM_SET_CHANNEL = "tengen:ui-zoom:set";
+export const UI_ZOOM_GET_CHANNEL = "pi-square:ui-zoom:get";
+export const UI_ZOOM_SET_CHANNEL = "pi-square:ui-zoom:set";
 
-export const UI_ZOOM_TITLEBAR_CENTER_CHANNEL = "tengen:ui-zoom:titlebar-center";
+export const UI_ZOOM_TITLEBAR_CENTER_CHANNEL = "pi-square:ui-zoom:titlebar-center";
 
 export function registerUiZoomIpc(): () => void {
 	ipcMain.handle(UI_ZOOM_GET_CHANNEL, () => getUiZoomFactor());

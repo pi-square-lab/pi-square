@@ -2,7 +2,7 @@ import {
 	CAPABILITY_CONSTRAINT_KINDS,
 	type CapabilityConstraint,
 	type CapabilityId,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export interface CapabilityConstraintEvaluation {
 	readonly capabilityId: CapabilityId;

@@ -1,4 +1,4 @@
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import type { McpDynamicServerSet, McpServerBinding } from "../src/server/index.js";
 import { createMcpDynamicServerRuntimeToolSource, type McpDynamicServerRuntimePort } from "../src/tools/index.js";

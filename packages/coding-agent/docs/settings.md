@@ -4,8 +4,8 @@ JSON，项目覆盖全局。Schema：`src/settings/schema/settings-schema.ts`。
 
 | 范围 | 路径 |
 |------|------|
-| 全局 | `~/.tengen/agent/settings.json` |
-| 项目 | `<cwd>/.tengen/settings.json` |
+| 全局 | `~/.pi-square/agent/settings.json` |
+| 项目 | `<cwd>/.pi-square/settings.json` |
 
 相对路径相对各自配置目录；支持绝对路径与 `~`。
 

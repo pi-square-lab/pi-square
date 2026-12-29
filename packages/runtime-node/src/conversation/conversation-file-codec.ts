@@ -1,4 +1,4 @@
-import { fromPortableTengenPath } from "@tengen/action-rpc";
+import { fromPortablePiSquarePath } from "@pi-square/action-rpc";
 import {
 	applyConversationDocumentCommand,
 	applyStoredEventToConversationDocument,
@@ -11,8 +11,8 @@ import {
 	createSeededConversationDocument,
 	nativeConversationEntryId,
 	selectConversationDocumentModelMessages,
-} from "@tengen/runtime-core/conversation";
-import type { StoredConversation, StoredSessionEvent } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/conversation";
+import type { StoredConversation, StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import {
 	CONVERSATION_SCHEMA_VERSION,
 	CONVERSATION_STORAGE_ERROR_CODES,
@@ -33,7 +33,7 @@ import {
 	type NormalizedReadConversationEventRecord,
 	type ReadConversationFileHeader,
 	readConversationEventRecord,
-} from "@tengen/runtime-storage/conversation";
+} from "@pi-square/runtime-storage/conversation";
 
 export type ConversationBodyRecord = NormalizedReadConversationEventRecord | ConversationDocumentOperationRecord;
 
@@ -91,7 +91,7 @@ export function parseConversationFile(text: string, sessionId: string): ParsedCo
 				// 旧写者仅将文件头便携化。仅接受展开后完全相同的原路径，不按文件名猜测来源。
 				(header.parentSessionPath !== record.sourceSessionPath &&
 					(!header.parentSessionPath ||
-						fromPortableTengenPath(header.parentSessionPath) !== record.sourceSessionPath)) ||
+						fromPortablePiSquarePath(header.parentSessionPath) !== record.sourceSessionPath)) ||
 				header.parentEntryId !== record.sourceEntryId
 			) {
 				throw corruptConversation(sessionId, `invalid continuation seed at line ${index + 2}`);
@@ -258,9 +258,9 @@ export function documentFromFile(sessionId: string, file: ParsedConversationFile
 		...(file.header.schemaVersion === CONVERSATION_SCHEMA_VERSION
 			? {
 					agentId: file.header.agentId,
-					cwd: file.header.cwd ? fromPortableTengenPath(file.header.cwd) : undefined,
+					cwd: file.header.cwd ? fromPortablePiSquarePath(file.header.cwd) : undefined,
 					parentSessionPath: file.header.parentSessionPath
-						? fromPortableTengenPath(file.header.parentSessionPath)
+						? fromPortablePiSquarePath(file.header.parentSessionPath)
 						: undefined,
 					parentEntryId: file.header.parentEntryId,
 				}

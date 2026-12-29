@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { contentSummary, contentTarget, contentTool } from "@tengen/cli-host/durable/text-binding";
-import { operationDigest } from "@tengen/runtime-node/durable";
+import { contentSummary, contentTarget, contentTool } from "@pi-square/cli-host/durable/text-binding";
+import { operationDigest } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";

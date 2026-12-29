@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import { useSidebarUpdateButtonModel } from "./useSidebarUpdateButtonModel";
 
 /** 主色实底加边缘呼吸涟漪（见 styles.css 的 .update-entry-ripple / .update-entry-glow）：更新入口必须一眼可见。 */

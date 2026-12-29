@@ -1,7 +1,10 @@
 /** 扫描（worker）与删除前复核（主进程）共用的判定规则，只维护这一份。 */
 
 /** 待删内容先整体改名到这里再删，中途退出也不会留下半个 node_modules。 */
-export const STORAGE_STAGING_DIR = ".storage-cleanup";
+export const STORAGE_STAGING_DIR = ".pi-square-cleanup";
+
+/** Electron 会话的两项清理 API 一起执行，复核时也必须覆盖这两项。 */
+export const APP_CACHE_DIRS = ["Cache", "Code Cache"] as const;
 
 /** 锁文件 → 还原命令。 */
 export const DEPENDENCY_LOCKFILES: readonly (readonly [file: string, command: string])[] = [

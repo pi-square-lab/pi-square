@@ -1,5 +1,5 @@
-import { ProviderIcon } from "@tengen-agent/theme-ui/shared";
-import { PresetProviderRowView } from "@tengen-agent/theme-ui/settings";
+import { ProviderIcon } from "@pi-square-lab/theme-ui/shared";
+import { PresetProviderRowView } from "@pi-square-lab/theme-ui/settings";
 import type { DragEvent } from "react";
 import { EndpointTransportField } from "./EndpointTransportField";
 import { PresetProviderModelsList } from "./PresetProviderModelsList";

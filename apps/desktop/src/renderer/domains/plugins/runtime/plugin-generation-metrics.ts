@@ -1,11 +1,11 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import type {
 	GenerationCallMetrics,
 	GenerationMetricsSnapshot,
 	GenerationPhase,
 	GenerationTokenUsage,
 	GenerationTurnMetrics,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 
 /**
  * 插件可读的生成指标（Plugin API 2.12）：把一个会话的 SessionEvent 折算成首字延迟、tok/s 与用量。

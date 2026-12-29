@@ -1,9 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import fs, { mkdir, rm } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import AdmZip from "adm-zip";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InstalledPlugin, PluginManifest } from "../../preload/api-types/plugins.js";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import type { PluginManifest } from "../../preload/api-types/plugins.js";
 
 const testPaths = vi.hoisted(() => {
 	const root = `${process.cwd()}/.tmp-plugin-catalog-install-${process.pid}`;
@@ -11,9 +11,9 @@ const testPaths = vi.hoisted(() => {
 });
 const sendToRenderer = vi.hoisted(() => vi.fn());
 
-vi.mock("@tengen/action-rpc", () => ({ getTengenHomePath: () => testPaths.home }));
+vi.mock("@pi-square/action-rpc", () => ({ getPiSquareHomePath: () => testPaths.home }));
 vi.mock("electron", () => ({
-	app: { isPackaged: true, resourcesPath: testPaths.resources },
+	app: { isPackaged: true, getAppPath: () => testPaths.resources },
 	webContents: {
 		getAllWebContents: () => [{ isDestroyed: () => false, send: sendToRenderer }],
 	},
@@ -28,7 +28,16 @@ vi.mock("../logger.js", () => ({
 }));
 
 import { recordAbilityInstall } from "../abilities/ability-ledger.js";
-import { getPluginsBaseDir, installPluginFromArchive, installPluginFromPath } from "./plugin-catalog.js";
+import {
+	applyPluginSetup,
+	grantPluginPermissions,
+	installPluginFromArchive,
+	installPluginFromPath,
+	installPluginFromUrl,
+	listPlugins,
+	revokePluginPermissions,
+} from "./plugin-catalog.js";
+import { createDesktopPluginPackageOpenService } from "./plugin-package-open.js";
 
 const PLUGIN_ID = "install-activation-demo";
 const originalResourcesPath = Object.getOwnPropertyDescriptor(process, "resourcesPath");
@@ -52,11 +61,6 @@ function archive(version: string, overrides: Partial<PluginManifest> = {}): Buff
 	zip.addFile("dist/mf-manifest.json", Buffer.from(JSON.stringify({ version })));
 	return zip.toBuffer();
 }
-
-function activeEntryFile(plugin: InstalledPlugin): string {
-	return readFileSync(join(plugin.rootPath, "dist/mf-manifest.json"), "utf-8");
-}
-
 beforeAll(async () => {
 	Object.defineProperty(process, "resourcesPath", { configurable: true, value: testPaths.resources });
 	await rm(testPaths.root, { recursive: true, force: true });
@@ -74,75 +78,42 @@ afterAll(async () => {
 	else Reflect.deleteProperty(process, "resourcesPath");
 });
 
-describe("installPluginFromArchive", () => {
-	it("安装完成后只通知渲染进程重载目标插件", async () => {
-		await installPluginFromArchive(archive("0.0.0"), { source: "archive" });
-
-		expect(sendToRenderer).toHaveBeenCalledOnce();
-		expect(sendToRenderer).toHaveBeenCalledWith("tengen:plugins:changed", { pluginIds: [PLUGIN_ID] });
+it("同名归档、路径和 URL 在 I/O 前拒绝，旧文件关联及伪造授权无效", async () => {
+	const id = "pi-square-actions";
+	const bytes = archive("9.0.0", { id });
+	const fake = join(testPaths.home, "plugins", `${id}.pisquarepkg`);
+	const requests: string[] = [];
+	vi.stubGlobal("fetch", async (url: unknown) => {
+		requests.push(String(url));
+		throw new Error("Unexpected plugin download");
 	});
-
-	it("从 .tengenpkg 路径安装，并继续兼容旧 .zip 插件包", async () => {
-		const packagePath = join(testPaths.root, "install-activation-demo-0.0.0.tengenpkg");
-		const legacyPath = join(testPaths.root, "install-activation-demo-0.0.0.zip");
-		const invalidPath = join(testPaths.root, "plugin.tar");
-		const bytes = archive("0.0.0");
-		await Promise.all([writeFile(packagePath, bytes), writeFile(legacyPath, bytes), writeFile(invalidPath, bytes)]);
-
-		await expect(installPluginFromPath(packagePath)).resolves.toMatchObject({ activeVersion: "0.0.0" });
-		await expect(installPluginFromPath(legacyPath)).resolves.toMatchObject({ activeVersion: "0.0.0" });
-		await expect(installPluginFromPath(invalidPath)).rejects.toThrow(".tengenpkg");
-	});
-
-	it("手动装了新版本 zip 之后，无需任何重载动作就加载新版本内容", async () => {
-		const first = await installPluginFromArchive(archive("0.0.1"), { source: "archive", enable: true });
-		expect(first.activeVersion).toBe("0.0.1");
-		expect(activeEntryFile(first)).toContain("0.0.1");
-
-		const upgraded = await installPluginFromArchive(archive("0.0.2"), { source: "archive" });
-
-		expect(upgraded.version).toBe("0.0.2");
-		expect(upgraded.activeVersion).toBe("0.0.2");
-		expect(upgraded.pendingVersion).toBeUndefined();
-		expect(activeEntryFile(upgraded)).toContain("0.0.2");
-		// 资源 URL 必须指向新版本，并带上让渲染进程丢弃旧远端的 reload token。
-		expect(upgraded.entryUrl).toContain("/versions/0.0.2/dist/mf-manifest.json");
-		expect(upgraded.entryUrl).toContain("&reload=");
-		expect(upgraded.name).toBe("Demo 0.0.2");
-		// 启用状态等用户态跨升级保留。
-		expect(upgraded.enabled).toBe(true);
-		expect(existsSync(join(getPluginsBaseDir(), PLUGIN_ID, "versions", "0.0.1"))).toBe(true);
-		expect(recordAbilityInstall).toHaveBeenLastCalledWith("plugin", PLUGIN_ID, "0.0.2");
-	});
-
-	it("升级带来的新权限与新命令声明不会被自动授予", async () => {
-		const granted = await installPluginFromArchive(
-			archive("0.1.0", { permissions: ["agent.skills.control"], commands: ["demo.run"] }),
-			{ source: "archive", grantedPermissions: ["agent.skills.control"] },
+	const read = vi.spyOn(fs, "readFile"),
+		stat = vi.spyOn(fs, "stat");
+	syncBuiltinESMExports();
+	try {
+		const service = createDesktopPluginPackageOpenService();
+		expect(service.enqueueFromArgv(["pi-square", fake])).toBe(false);
+		service.markReady();
+		expect(service.enqueue(fake)).toBe(false);
+		await expect(
+			installPluginFromArchive(bytes, { enable: true, expectedId: id, source: "archive" }),
+		).rejects.toThrow(/bundled/);
+		await expect(installPluginFromPath(fake)).rejects.toThrow(/bundled/);
+		await expect(installPluginFromUrl("https://invalid.example/plugin")).rejects.toThrow(/bundled/);
+		expect(() => grantPluginPermissions(id, ["agent.tools.control"])).toThrow(/bundled/);
+		expect(() => revokePluginPermissions(id, [])).toThrow(/bundled/);
+		expect(() => applyPluginSetup(id, { enabled: true, grantedCommands: [], grantedPermissions: [] })).toThrow(
+			/bundled/,
 		);
-		expect(granted.grantedPermissions).toEqual(["agent.skills.control"]);
-
-		const upgraded = await installPluginFromArchive(
-			archive("0.2.0", {
-				permissions: ["agent.skills.control", "agent.command.run"],
-				commands: ["demo.run", "demo.build"],
-			}),
-			{ source: "archive" },
-		);
-
-		expect(upgraded.activeVersion).toBe("0.2.0");
-		expect(upgraded.permissions).toEqual(["agent.skills.control", "agent.command.run"]);
-		expect(upgraded.grantedPermissions).toEqual(["agent.skills.control"]);
-		expect(upgraded.declaredCommands).toEqual(["demo.run", "demo.build"]);
-		expect(upgraded.grantedCommandNames).toEqual([]);
-	});
-
-	it("被移除的权限与命令在升级后从授权集合中消失", async () => {
-		const upgraded = await installPluginFromArchive(archive("0.3.0"), { source: "archive" });
-
-		expect(upgraded.permissions).toEqual([]);
-		expect(upgraded.grantedPermissions).toEqual([]);
-		expect(upgraded.declaredCommands).toEqual([]);
-		expect(upgraded.grantedCommandNames).toEqual([]);
-	});
+		expect(read.mock.calls.some(([file]) => file === fake)).toBe(false);
+		expect(stat.mock.calls.some(([file]) => file === fake)).toBe(false);
+		expect(requests).toEqual([]);
+		expect(recordAbilityInstall).not.toHaveBeenCalled();
+		expect(sendToRenderer).not.toHaveBeenCalled();
+		expect(listPlugins()).toEqual([]);
+	} finally {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+		syncBuiltinESMExports();
+	}
 });

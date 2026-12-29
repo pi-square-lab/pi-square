@@ -150,7 +150,9 @@ export async function dispatch(
 			modelTools: tools,
 			compaction: { enabled: false },
 			...(policy.manual && { maxTurns: 1 }),
-			instructions: policy.manual ? role.instructions : `${role.instructions}\n<tengen_child>${info}</tengen_child>`,
+			instructions: policy.manual
+				? role.instructions
+				: `${role.instructions}\n<pi_square_child>${info}</pi_square_child>`,
 		});
 		assignments.push({ child, id, input });
 	}

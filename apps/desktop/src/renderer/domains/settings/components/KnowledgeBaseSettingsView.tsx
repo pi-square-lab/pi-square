@@ -1,11 +1,11 @@
 import { KnowledgeHowItWorksDialog } from "@shared/components/KnowledgeHowItWorksDialog";
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { Button, Switch } from "@tengen-agent/ui";
+import { Button, Switch } from "@pi-square-lab/ui";
 import { cn } from "@shared/lib/utils";
 import { useMemo, useState } from "react";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
 import type { KnowledgeBaseSettingsModel } from "./useKnowledgeBaseSettingsModel";
 
 export function KnowledgeBaseSettingsView({ model }: { model: KnowledgeBaseSettingsModel }): JSX.Element {

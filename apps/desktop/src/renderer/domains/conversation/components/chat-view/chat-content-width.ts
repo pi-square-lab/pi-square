@@ -1,6 +1,6 @@
 import { createContext } from "react";
 
-export const CHAT_CONTENT_WIDTH_KEY = "tengen-chat-content-width";
+export const CHAT_CONTENT_WIDTH_KEY = "pi-square-chat-content-width";
 export const CHAT_CONTENT_DEFAULT_REM = 48;
 export const CHAT_CONTENT_MIN_WIDTH = 560;
 const CHAT_CONTENT_GUTTER = 32;

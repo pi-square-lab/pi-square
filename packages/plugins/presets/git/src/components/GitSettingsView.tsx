@@ -1,6 +1,6 @@
-import { ModelPicker, useTranslation } from "@tengen-agent/plugin-sdk";
-import { SettingRow, SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
-import { Button, Switch } from "@tengen-agent/ui";
+import { ModelPicker, useTranslation } from "@pi-square-lab/plugin-sdk";
+import { SettingRow, SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Button, Switch } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useState } from "react";
 import { getGitCommand } from "../git/runtime";
 import { DEFAULT_SETTINGS, type GitSettings, loadSettings, saveSettings } from "../git/settings";

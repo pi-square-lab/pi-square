@@ -1,5 +1,5 @@
-import type { ToolPhase } from "@tengen/agent-core";
-import type { AssistantMessageEvent, Message, ToolResultMessage } from "@tengen/ai";
+import type { ToolPhase } from "@pi-square/agent-core";
+import type { AssistantMessageEvent, Message, ToolResultMessage } from "@pi-square/ai";
 import type { RuntimeToolResult, SessionContextRecord } from "./kernel/contracts.js";
 
 /** 非外部用户输入的消息来源；缺省的 user 消息视为真实用户输入。 */

@@ -509,7 +509,7 @@ describe("legacy session migration", () => {
 });
 
 async function createTemporaryRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-legacy-migration-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-legacy-migration-"));
 	temporaryRoots.add(root);
 	return root;
 }

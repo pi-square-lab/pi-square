@@ -1,5 +1,5 @@
+import type { NewSessionHeroIdentity } from "@pi-square-lab/theme-ui";
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
-import type { NewSessionHeroIdentity } from "@tengen-agent/theme-ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAgentTeamDirectoryDocument } from "./agent-team-directory";

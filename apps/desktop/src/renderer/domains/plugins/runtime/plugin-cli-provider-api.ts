@@ -1,10 +1,10 @@
-import type { InstalledPlugin } from "@preload/api";
 import type {
 	Disposable,
 	PluginCliProviderApi,
 	PluginCommandSpawnExit,
 	PluginCommandSpawnHandle,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import type { InstalledPlugin } from "@preload/api";
 
 const exitListeners = new Map<string, Set<(exit: PluginCommandSpawnExit) => void>>();
 let exitSubscriptionInstalled = false;
@@ -12,7 +12,7 @@ let exitSubscriptionInstalled = false;
 function ensureExitSubscription(): void {
 	if (exitSubscriptionInstalled) return;
 	exitSubscriptionInstalled = true;
-	window.tengen.plugins.onCliProviderSpawnExit((event) => {
+	window.piSquare.plugins.onCliProviderSpawnExit((event) => {
 		const listeners = exitListeners.get(event.spawnId);
 		if (!listeners) return;
 		exitListeners.delete(event.spawnId);
@@ -31,20 +31,20 @@ export function createPluginCliProviderApi(
 		return providerId;
 	};
 	return {
-		getStatus: (providerId) => window.tengen.plugins.getCliProviderStatus(plugin.id, assertDeclared(providerId)),
+		getStatus: (providerId) => window.piSquare.plugins.getCliProviderStatus(plugin.id, assertDeclared(providerId)),
 		onStatusChanged: (listener): Disposable => {
-			const unsubscribe = window.tengen.plugins.onCliProviderStatusChanged((event) => {
+			const unsubscribe = window.piSquare.plugins.onCliProviderStatusChanged((event) => {
 				if (event.pluginId === plugin.id) listener(event.status);
 			});
 			disposers.push(unsubscribe);
 			return { dispose: unsubscribe };
 		},
-		retry: (providerId) => window.tengen.plugins.retryCliProvider(plugin.id, assertDeclared(providerId)),
+		retry: (providerId) => window.piSquare.plugins.retryCliProvider(plugin.id, assertDeclared(providerId)),
 		run: (providerId, args, options) =>
-			window.tengen.plugins.runCliProvider(plugin.id, assertDeclared(providerId), args ?? [], options),
+			window.piSquare.plugins.runCliProvider(plugin.id, assertDeclared(providerId), args ?? [], options),
 		spawn: async (providerId, args, options): Promise<PluginCommandSpawnHandle> => {
 			ensureExitSubscription();
-			const result = await window.tengen.plugins.spawnCliProvider(
+			const result = await window.piSquare.plugins.spawnCliProvider(
 				plugin.id,
 				assertDeclared(providerId),
 				args ?? [],
@@ -54,14 +54,14 @@ export function createPluginCliProviderApi(
 			const stop = async (): Promise<void> => {
 				if (stopped) return;
 				stopped = true;
-				await window.tengen.plugins.stopCliProviderSpawn(plugin.id, result.spawnId);
+				await window.piSquare.plugins.stopCliProviderSpawn(plugin.id, result.spawnId);
 			};
 			disposers.push(() => void stop());
 			return {
 				spawnId: result.spawnId,
 				pid: result.pid,
 				stop,
-				status: () => window.tengen.plugins.getCliProviderSpawnStatus(plugin.id, result.spawnId),
+				status: () => window.piSquare.plugins.getCliProviderSpawnStatus(plugin.id, result.spawnId),
 				onExit: (listener) => {
 					const listeners = exitListeners.get(result.spawnId) ?? new Set();
 					listeners.add(listener);

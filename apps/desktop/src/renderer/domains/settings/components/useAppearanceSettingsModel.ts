@@ -201,7 +201,7 @@ export interface AppearanceSettingsModel {
 		stepIndex: number;
 		steps: readonly ProcessFontSizeStep[];
 	};
-	/** 是否展示「界面主题」区段（`TENGEN_SHOW_UI_THEME=true`） */
+	/** 是否展示「界面主题」区段（`PI_SQUARE_SHOW_UI_THEME=true`） */
 	showUiTheme: boolean;
 	textureId: NewSessionTextureId;
 	textureOptions: AppearanceTextureOption[];

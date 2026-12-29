@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import type { RuntimeHostSession, RuntimeSessionInputQueueMode } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import type { RuntimeHostSession, RuntimeSessionInputQueueMode } from "@pi-square/runtime-core";
 import type { CodingAgentTurnRetryController, CodingAgentTurnRetrySettings } from "../../execution/turn/contracts.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 import type {

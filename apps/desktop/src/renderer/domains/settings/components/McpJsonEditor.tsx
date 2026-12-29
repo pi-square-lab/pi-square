@@ -1,4 +1,4 @@
-import { McpJsonEditorView } from "@tengen-agent/theme-ui/settings";
+import { McpJsonEditorView } from "@pi-square-lab/theme-ui/settings";
 import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 import type { McpSettingsModel } from "./useMcpSettingsModel";
@@ -14,7 +14,7 @@ export function McpJsonEditor({ model }: { model: McpSettingsModel }): JSX.Eleme
 				model.clearJsonError();
 			}}
 			jsonError={model.jsonError}
-			configPathHint={`${t("configFilePath")}: ~/.tengen/agent/mcp.json`}
+			configPathHint={`${t("configFilePath")}: ~/.pi-square/agent/mcp.json`}
 			placeholder='{ "mcpServers": {} }'
 			saveLabel={model.saving ? t("saving") : t("save")}
 			saving={model.saving}

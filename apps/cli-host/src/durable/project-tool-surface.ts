@@ -1,6 +1,6 @@
-import { createManagedToolDisclosure } from "@tengen/coding-agent/model-context";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { DurableReply } from "@tengen/runtime-node/durable";
+import { createManagedToolDisclosure } from "@pi-square/coding-agent/model-context";
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { DurableReply } from "@pi-square/runtime-node/durable";
 
 export type ProjectToolCatalog = DurableReply<"tools.bind">;
 

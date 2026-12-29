@@ -1,19 +1,20 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import { createCodingAgentPluginMcpRuntime } from "@tengen/coding-agent/host-services";
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
-import { CODING_AGENT_PLUGIN_CONFIGURATION_APPLY } from "@tengen/coding-agent/session-extensions";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import { getAgentDir } from "@pi-square/coding-agent/config";
+import { createCodingAgentPluginMcpRuntime } from "@pi-square/coding-agent/host-services";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
+import { CODING_AGENT_PLUGIN_CONFIGURATION_APPLY } from "@pi-square/coding-agent/session-extensions";
 import type {
 	McpClientHandle,
 	McpResourceReadResult,
 	McpToolCallResult,
 	RuntimeMcpClientFactory,
-} from "@tengen/runtime-mcp";
-import { EMPTY_MCP_CONFIG_SOURCE } from "@tengen/runtime-mcp";
-import { createNodeMcpSupervisor } from "@tengen/runtime-node/mcp";
+} from "@pi-square/runtime-mcp";
+import { EMPTY_MCP_CONFIG_SOURCE } from "@pi-square/runtime-mcp";
+import { createNodeMcpSupervisor } from "@pi-square/runtime-node/mcp";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
@@ -216,7 +217,7 @@ function createTestPluginMcpRuntime(clients: FakeClientFactory) {
 	return createCodingAgentPluginMcpRuntime({
 		supervisor: createNodeMcpSupervisor({
 			projectRoot: "C:/plugin-mcp-project",
-			agentDir: "C:/plugin-mcp-agent",
+			agentDir: getAgentDir(),
 			clientVersion: "test",
 			configSource: EMPTY_MCP_CONFIG_SOURCE,
 			clientFactory: clients.create,

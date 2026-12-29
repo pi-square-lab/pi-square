@@ -35,7 +35,7 @@ import { useQueueCardModel } from "./useQueueCardModel";
 
 initI18n();
 
-const originalTengen = window.tengen;
+const originalPiSquare = window.piSquare;
 
 beforeEach(() => {
 	editorState.focusCount = 0;
@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-	window.tengen = originalTengen;
+	window.piSquare = originalPiSquare;
 });
 
 describe("useQueueCardModel 队列提交", () => {
@@ -57,12 +57,12 @@ describe("useQueueCardModel 队列提交", () => {
 				reject = fail;
 			});
 		};
-		window.tengen = {
+		window.piSquare = {
 			session: {
 				removeQueuedMessage: (sessionId: string, id: string) => submitChange("移除", sessionId, [id]),
 				reorderQueuedMessages: (sessionId: string, ids: string[]) => submitChange("排序", sessionId, ids),
 			},
-		} as unknown as typeof window.tengen;
+		} as unknown as typeof window.piSquare;
 		const store = createStore();
 		const snapshot = (...ids: string[]) =>
 			store.set(applyQueueSnapshotAtom, "session-1", {
@@ -132,14 +132,14 @@ describe("useQueueCardModel compaction barrier", () => {
 describe("useQueueCardModel edit queued message", () => {
 	it("点击编辑时撤回排队消息并填回底部输入框、还原文件引用并聚焦编辑器", async () => {
 		const removedRequests: Array<[string, string]> = [];
-		window.tengen = {
+		window.piSquare = {
 			session: {
 				recallQueuedMessage: async (sessionId: string, itemId: string) => {
 					removedRequests.push([sessionId, itemId]);
 					return { id: itemId, text: "请检查 @/workspace/src/app.ts 的实现" };
 				},
 			},
-		} as unknown as typeof window.tengen;
+		} as unknown as typeof window.piSquare;
 
 		const store = createStore();
 		store.set(activeInputDraftKeyAtom, "/tmp/session-1.jsonl");
@@ -193,14 +193,14 @@ describe("useQueueCardModel edit queued message", () => {
 
 	it("底部输入框已有草稿时先弹确认框，确认后才撤回并覆盖草稿", async () => {
 		const removedRequests: Array<[string, string]> = [];
-		window.tengen = {
+		window.piSquare = {
 			session: {
 				recallQueuedMessage: async (sessionId: string, itemId: string) => {
 					removedRequests.push([sessionId, itemId]);
 					return { id: itemId, text: "撤回的排队消息" };
 				},
 			},
-		} as unknown as typeof window.tengen;
+		} as unknown as typeof window.piSquare;
 
 		const store = createStore();
 		store.set(inputValueAtom, "正在写一半的草稿");
@@ -235,14 +235,14 @@ describe("useQueueCardModel edit queued message", () => {
 
 	it("条目已被 kernel 消费（recallQueuedMessage 返回 null）时不覆盖输入框", async () => {
 		const removedRequests: Array<[string, string]> = [];
-		window.tengen = {
+		window.piSquare = {
 			session: {
 				recallQueuedMessage: async (sessionId: string, itemId: string) => {
 					removedRequests.push([sessionId, itemId]);
 					return null;
 				},
 			},
-		} as unknown as typeof window.tengen;
+		} as unknown as typeof window.piSquare;
 
 		const store = createStore();
 		store.set(

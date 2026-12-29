@@ -1,4 +1,4 @@
-import type { PluginCodingAgentHookEvent } from "@tengen-agent/plugin-sdk";
+import type { PluginCodingAgentHookEvent } from "@pi-square-lab/plugin-sdk";
 import type { DesktopPluginHookBinding } from "./coding-agent-hook-registry.js";
 
 export interface DesktopPluginHookInvocation {

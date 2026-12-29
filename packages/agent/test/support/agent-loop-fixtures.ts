@@ -5,7 +5,7 @@ import {
 	type Message,
 	type Model,
 	type UserMessage,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 import type { AgentMessage } from "../../src/types.js";
 
 export class MockAssistantStream extends EventStream<AssistantMessageEvent, AssistantMessage> {

@@ -1,5 +1,5 @@
-import { AI_ERROR_CODES, isAIError } from "@tengen/ai";
-import type { RemoteError } from "@tengen/remote-control";
+import { AI_ERROR_CODES, isAIError } from "@pi-square/ai";
+import type { RemoteError } from "@pi-square/remote-control";
 
 export class RemoteOperationError extends Error {
 	constructor(

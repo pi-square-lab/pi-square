@@ -12,7 +12,7 @@ function createFakeDeps(chosenPath: string | null, options: { copyFails?: boolea
 	let builds = 0;
 	let offeredDefault: string | undefined;
 	const deps: DiagnosticsExportDeps = {
-		defaultPath: "/Users/me/Downloads/tengen-diagnostics.zip",
+		defaultPath: "/Users/me/Downloads/pi-square-diagnostics.zip",
 		chooseSavePath: async (defaultPath) => {
 			offeredDefault = defaultPath;
 			return chosenPath;
@@ -41,7 +41,7 @@ describe("导出诊断包", () => {
 
 		expect(result).toEqual({ canceled: false, zipPath: "/Users/me/Desktop/report.zip" });
 		expect([...fake.files]).toEqual(["/Users/me/Desktop/report.zip"]);
-		expect(fake.offeredDefault()).toBe("/Users/me/Downloads/tengen-diagnostics.zip");
+		expect(fake.offeredDefault()).toBe("/Users/me/Downloads/pi-square-diagnostics.zip");
 	});
 
 	it("用户在保存对话框里取消时不打包、不写任何文件", async () => {

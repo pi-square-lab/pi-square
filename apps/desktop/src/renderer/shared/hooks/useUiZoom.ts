@@ -19,12 +19,12 @@ export function useUiZoom(): {
 
 	useEffect(() => {
 		let cancelled = false;
-		void window.tengen.uiZoom.get().then((value) => {
+		void window.piSquare.uiZoom.get().then((value) => {
 			if (cancelled) return;
 			setFactorState(normalizeUiZoomFactor(value));
 			setLoaded(true);
 		});
-		const off = window.tengen.uiZoom.onChanged((value) => setFactorState(normalizeUiZoomFactor(value)));
+		const off = window.piSquare.uiZoom.onChanged((value) => setFactorState(normalizeUiZoomFactor(value)));
 		return () => {
 			cancelled = true;
 			off();
@@ -41,7 +41,7 @@ export function useUiZoom(): {
 			frameRef.current = null;
 			const pending = pendingRef.current;
 			pendingRef.current = null;
-			if (pending !== null) void window.tengen.uiZoom.set(pending);
+			if (pending !== null) void window.piSquare.uiZoom.set(pending);
 		});
 	}, []);
 

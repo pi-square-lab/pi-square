@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 import { recordSettingsUsage } from "./recordSettingsUsage";
 
-type RuntimesStatus = Awaited<ReturnType<typeof window.tengen.runtimes.getStatus>>;
+type RuntimesStatus = Awaited<ReturnType<typeof window.piSquare.runtimes.getStatus>>;
 export type EnvironmentRuntimeStatus = RuntimesStatus["node"];
 export type EnvironmentRuntimeKind = "node" | "python";
 export type EnvironmentRuntimeOperation = "install" | "uninstall";
@@ -26,7 +26,7 @@ export interface EnvironmentRuntimeCardModel {
 	kind: EnvironmentRuntimeKind;
 	name: string;
 	description: string;
-	/** 是否有可用的解释器（本机兼容版或 Tengen 私有版）。 */
+	/** 是否有可用的解释器（本机兼容版或 pi-square 私有版）。 */
 	ready: boolean;
 	stateText: string;
 	details: readonly { label: string; value: string }[];
@@ -151,7 +151,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 
 	const refresh = useCallback(async () => {
 		try {
-			setStatus(await window.tengen.runtimes.getStatus());
+			setStatus(await window.piSquare.runtimes.getStatus());
 		} catch (err) {
 			setError(messageOf(err));
 		}
@@ -169,7 +169,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 			setNotice(kind, null);
 			setError(null);
 			try {
-				const result = await window.tengen.runtimes.reinstall(kind);
+				const result = await window.piSquare.runtimes.reinstall(kind);
 				await refresh();
 				setNotice(kind, {
 					tone: "success",
@@ -204,7 +204,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 		cancelRequested.current.add(kind);
 		setCancelling((prev) => withEntry(prev, kind, true));
 		try {
-			await window.tengen.runtimes.cancelInstall(kind);
+			await window.piSquare.runtimes.cancelInstall(kind);
 		} catch (err) {
 			cancelRequested.current.delete(kind);
 			setCancelling((prev) => withEntry(prev, kind, null));
@@ -218,7 +218,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 			setNotice(kind, null);
 			setError(null);
 			try {
-				await window.tengen.runtimes.uninstall(kind);
+				await window.piSquare.runtimes.uninstall(kind);
 				await refresh();
 				setNotice(kind, {
 					tone: "success",
@@ -255,7 +255,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 		setGitInstalling(true);
 		setError(null);
 		try {
-			const git = await window.tengen.runtimes.installGit();
+			const git = await window.piSquare.runtimes.installGit();
 			setStatus((prev) => (prev ? { ...prev, git } : prev));
 			if (guide === "xcode-clt") setInstallerLaunched(true);
 			recordSettingsUsage({ tab: "environment", action: "added", target: "git", value: guide ?? "unknown" });
@@ -270,7 +270,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 		setDetecting(true);
 		setError(null);
 		try {
-			setStatus(await window.tengen.runtimes.redetect());
+			setStatus(await window.piSquare.runtimes.redetect());
 		} catch (err) {
 			setError(messageOf(err));
 		} finally {
@@ -288,7 +288,7 @@ export function useEnvironmentSettingsModel(): EnvironmentSettingsModel {
 	}, []);
 
 	const openGitDownload = useCallback(() => {
-		void window.tengen.shell.openExternal(GIT_DOWNLOAD_URL).catch((err: unknown) => setError(messageOf(err)));
+		void window.piSquare.shell.openExternal(GIT_DOWNLOAD_URL).catch((err: unknown) => setError(messageOf(err)));
 	}, []);
 
 	const labels = useMemo<EnvironmentSettingsModel["labels"]>(

@@ -1,2 +1,2 @@
-export type { SkillCardClassNames, SkillCardModel, SkillCardProps } from "@tengen-agent/theme-ui/chat";
-export { SkillCard } from "@tengen-agent/theme-ui/chat";
+export type { SkillCardClassNames, SkillCardModel, SkillCardProps } from "@pi-square-lab/theme-ui/chat";
+export { SkillCard } from "@pi-square-lab/theme-ui/chat";

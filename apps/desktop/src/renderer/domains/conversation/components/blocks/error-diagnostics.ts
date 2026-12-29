@@ -1,5 +1,5 @@
+import { AI_ERROR_CODES, type KnownApi } from "@pi-square/ai/protocol";
 import type { ChatErrorDetails } from "@shared/conversation";
-import { AI_ERROR_CODES, type KnownApi } from "@tengen/ai/protocol";
 import type { TFunction } from "i18next";
 
 // 不能用“长得像标识符”认定可公开：令牌、客户名也可能仅包含字母和数字。

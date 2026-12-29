@@ -11,7 +11,7 @@ import {
 	ToolTask,
 } from "@earendil-works/pi-durable";
 import { str } from "@earendil-works/pi-schema";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import { canonical, controls } from "./admission.js";
 import type { DurableHostBinding } from "./ports.js";
 import type { DurableSession } from "./session.js";

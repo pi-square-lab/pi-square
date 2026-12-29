@@ -1,4 +1,4 @@
-import { defineRuntimeObservation, type RuntimeObservationFailure } from "@tengen/runtime-core/observation";
+import { defineRuntimeObservation, type RuntimeObservationFailure } from "@pi-square/runtime-core/observation";
 
 export interface CodingAgentConfigurationIssueObservation {
 	readonly operation: "legacy-settings.refresh" | "snapshot.route";

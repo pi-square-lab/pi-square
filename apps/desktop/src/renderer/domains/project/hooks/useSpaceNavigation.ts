@@ -127,7 +127,7 @@ export function useSpaceNavigation() {
 			const state = store.get(spacesAtom);
 			if (!spaceExists(state, id) || (!force && state.selected === id)) return;
 			// 切换空间右侧内容不跟着换是用户最容易感知的卡顿，所以复用打开会话的诊断链路：
-			// localStorage.setItem("tengen-perf-session-switch", "1") 后切换一次即可拿到长任务分布。
+			// localStorage.setItem("pi-square-perf-session-switch", "1") 后切换一次即可拿到长任务分布。
 			const interactionId = perfSessionSwitchBegin("space-switch");
 			store.set(spacesAtom, (current) => selectSpace(current, id));
 			perfSessionSwitchMark("space-selected", interactionId);
@@ -158,7 +158,9 @@ export function useSpaceNavigation() {
 						projectCwd === undefined
 							? true
 							: (knownProjectAvailability(store, projectCwd) ??
-								Boolean((await window.tengen.config.get())?.projects.some(({ path }) => path === projectCwd)));
+								Boolean(
+									(await window.piSquare.config.get())?.projects.some(({ path }) => path === projectCwd),
+								));
 					perfSessionSwitchMark("space-target-resolved", interactionId);
 					if (!current()) {
 						perfSessionSwitchComplete("cancelled", interactionId);
@@ -172,7 +174,7 @@ export function useSpaceNavigation() {
 							return;
 						}
 						if (location.kind === "team") {
-							const sessions = await window.tengen.agentTeams.listSessions(location.teamId);
+							const sessions = await window.piSquare.agentTeams.listSessions(location.teamId);
 							if (!current()) return;
 							if (sessions.some((session) => session.id === location.sessionId)) {
 								await navigate({ to: "/agent-teams/$teamId/sessions/$sessionId", params: location });
@@ -185,7 +187,7 @@ export function useSpaceNavigation() {
 							const cached = cachedSessionFor(store.get(sessionsMapAtom).get(bucketCwd), location.path);
 							const access =
 								cached === null
-									? await window.tengen.session.resolveSessionAccess(bucketCwd, location.path)
+									? await window.piSquare.session.resolveSessionAccess(bucketCwd, location.path)
 									: cached?.access;
 							if (!current()) return;
 							const target = access ? resolveDesktopSessionOpenTarget(access) : "unavailable";

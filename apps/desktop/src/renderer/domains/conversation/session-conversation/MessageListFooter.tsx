@@ -1,5 +1,5 @@
 import { activeSessionRuntimeIdAtom, modelImageInputNoticeBySessionAtom, retryProgressAtom } from "@shared/store/atoms";
-import { MessageListFooter as MessageListFooterPrimitive } from "@tengen-agent/theme-ui/chat";
+import { MessageListFooter as MessageListFooterPrimitive } from "@pi-square-lab/theme-ui/chat";
 import { useAtomValue, useSetAtom } from "jotai";
 import { memo, useCallback } from "react";
 import { useTranslation } from "react-i18next";

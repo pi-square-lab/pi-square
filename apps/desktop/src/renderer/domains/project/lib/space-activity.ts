@@ -85,7 +85,7 @@ function resolveSpaceOfSession(
 	return projectSpaceOf(context.spaces, cwd) ?? MAIN_SPACE;
 }
 
-/** 会话文件放在 `<cwd>/.tengen/sessions/` 下，按已知目录反推所属 cwd（最长匹配优先）。 */
+/** 会话文件放在 `<cwd>/.pi-square/sessions/` 下，按已知目录反推所属 cwd（最长匹配优先）。 */
 function cwdFromSessionPath(sessionPath: string, context: Omit<SpaceActivityInput, "activity">): string | undefined {
 	const candidates = [...context.projectCwds, context.defaultCwd].filter((cwd) => cwd.length > 0);
 	const matched = candidates

@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/runtime-telemetry",
+	"name": "@pi-square/runtime-telemetry",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -27,8 +27,8 @@
 		"@types/node": "catalog:"
 	},
 	"dependencies": {
-		"@tengen/agent-core": "workspace:*",
-		"@tengen/runtime-core": "workspace:*",
+		"@pi-square/agent-core": "workspace:*",
+		"@pi-square/runtime-core": "workspace:*",
 		"@langfuse/otel": "^5.4.1",
 		"@langfuse/tracing": "^5.4.1",
 		"@opentelemetry/sdk-node": "^0.218.0"

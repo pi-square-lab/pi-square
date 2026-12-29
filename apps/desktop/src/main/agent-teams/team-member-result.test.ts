@@ -1,5 +1,5 @@
-import { createAssistantMessage } from "@tengen/ai";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import { createAssistantMessage } from "@pi-square/ai";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { collectPublishedToolExecutions } from "./team-conversation-display.js";
 import { findTeamAttemptFailure, findTeamAttemptResult } from "./team-member-result.js";

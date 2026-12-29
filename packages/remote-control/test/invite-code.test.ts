@@ -15,7 +15,7 @@ import {
 	sealInvite,
 } from "../src/index.js";
 
-const URI = "tengen://pair?v=2&p=abcdefghijklmnop&s=secret";
+const URI = "pi-square://pair?v=2&p=abcdefghijklmnop&s=secret";
 
 describe("invite codes", () => {
 	it("makes eight-character codes and six-digit passwords", () => {
@@ -56,7 +56,7 @@ describe("invite codes", () => {
 
 	it("matches the vector the phones check against", async () => {
 		const nonce = new Uint8Array(24).map((_, index) => index);
-		const envelope = await sealInvite("tengen://pair?v=2", "K7Q29MXD", "482913", () => nonce);
+		const envelope = await sealInvite("pi-square://pair?v=2", "K7Q29MXD", "482913", () => nonce);
 		expect(inviteBoxId("K7Q29MXD")).toBe(BOX_ID);
 		expect(envelope).toEqual({ v: 1, nonce: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX", ciphertext: CIPHERTEXT });
 	});
@@ -66,8 +66,8 @@ describe("invite codes", () => {
 		expect(buildInviteQr({ code: "K7Q29MXD", password: "482913", relayBaseUrl: "wss://relay.mine.test" })).toBe(
 			QR_WITH_RELAY,
 		);
-		// Upper case letters, digits and ":/" only: the QR alphanumeric mode.
-		expect(QR).toMatch(/^[0-9A-Z:/]+$/);
+		// The pi-square scheme's hyphen is part of the QR alphanumeric alphabet.
+		expect(QR).toMatch(/^[0-9A-Z:/-]+$/);
 	});
 
 	it("reads the QR text the phones check against", () => {
@@ -77,12 +77,23 @@ describe("invite codes", () => {
 			password: "482913",
 			relayBaseUrl: "wss://relay.mine.test",
 		});
-		expect(parseInviteQr(" tengen://pair/k7q2-9mxd/482913 ")).toEqual({ code: "K7Q29MXD", password: "482913" });
-		expect(parseInviteQr("tengen://pair?v=2&id=abc")).toBeUndefined();
-		expect(parseInviteQr("TENGEN://PAIR/K7Q29MXD")).toBeUndefined();
-		expect(parseInviteQr("TENGEN://PAIR/K7Q29MXD/48291")).toBeUndefined();
-		expect(parseInviteQr("TENGEN://PAIR/K7Q29MXD/482913/extra")).toBeUndefined();
-		expect(parseInviteQr("TENGEN://PAIR/K7Q29MXD/482913?relay=https%3A%2F%2Fevil.test")).toBeUndefined();
+		expect(parseInviteQr(" pi-square://pair/k7q2-9mxd/482913 ")).toEqual({ code: "K7Q29MXD", password: "482913" });
+		expect(parseInviteQr("pi-square://pair?v=2&id=abc")).toBeUndefined();
+		expect(parseInviteQr("PI-SQUARE://PAIR/K7Q29MXD")).toBeUndefined();
+		expect(parseInviteQr("PI-SQUARE://PAIR/K7Q29MXD/48291")).toBeUndefined();
+		expect(parseInviteQr("PI-SQUARE://PAIR/K7Q29MXD/482913/extra")).toBeUndefined();
+		expect(parseInviteQr("PI-SQUARE://PAIR/K7Q29MXD/482913?relay=https%3A%2F%2Fevil.test")).toBeUndefined();
+		expect(parseInviteQr("TENGEN://PAIR/K7Q29MXD/482913")).toBeUndefined();
+		expect(parseInviteQr("TENGEN2://PAIR/K7Q29MXD/482913")).toBeUndefined();
+	});
+
+	it("rejects the old product's synthetic envelope even with the same code and password", async () => {
+		const previous = {
+			v: 1 as const,
+			nonce: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+			ciphertext: "y6jS-mpw0poh1MF-FK3wH98s_TYuCf4OFa7WiZM2RdXj",
+		};
+		await expect(openInvite(previous, "K7Q29MXD", "482913")).rejects.toThrow(RemoteProtocolError);
 	});
 
 	it("rejects malformed envelopes", () => {
@@ -93,7 +104,7 @@ describe("invite codes", () => {
 	});
 });
 
-const QR = "TENGEN://PAIR/K7Q29MXD/482913";
-const QR_WITH_RELAY = "TENGEN://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test";
-const BOX_ID = "13PGXWToLDKVsec2-BYpyz8ULQc-vXXF7r28pCQ6g7c";
-const CIPHERTEXT = "y6jS-mpw0poh1MF-FK3wH98s_TYuCf4OFa7WiZM2RdXj";
+const QR = "PI-SQUARE://PAIR/K7Q29MXD/482913";
+const QR_WITH_RELAY = "PI-SQUARE://PAIR/K7Q29MXD/482913?relay=wss%3A%2F%2Frelay.mine.test";
+const BOX_ID = "VB-kXgwhZXnPdAGtM_I1wTSB5X075DuotuiWCHY2rdg";
+const CIPHERTEXT = "yTtlygmiUQPdYAR1C_lnNmqMy4ZG7BOuQFPjxPTCuQO4LMin";

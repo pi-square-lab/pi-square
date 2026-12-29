@@ -1,13 +1,13 @@
-import type { RuntimeHostSession } from "@tengen/runtime-core";
-import { nodeWorkspaceFactsFileSource } from "@tengen/runtime-node/coding";
-import { createFileConversationPersistence } from "@tengen/runtime-node/conversation";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import { nodeWorkspaceFactsFileSource } from "@pi-square/runtime-node/coding";
+import { createFileConversationPersistence } from "@pi-square/runtime-node/conversation";
 import type {
 	CodingAgentConversationPersistenceFactory,
 	CodingAgentRuntimeComposition,
 	CodingAgentRuntimeCompositionOptions,
 	CodingAgentRuntimeSessionOptions,
 } from "../../src/composition/contracts/index.js";
-import { createCodingAgentRuntimeComposition as createRuntimeComposition } from "../../src/composition/runtime-composition.js";
+import { createComparisonComposition as createRuntimeComposition } from "../../src/composition/runtime-composition.js";
 import { createIsolatedCodingAgentRuntimeHostSession } from "../../src/composition/runtime-host-session-config.js";
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
 import { createCodingAgentNodeToolEnvironment } from "../../src/host/tool-environment/node/node-tool-environment.js";

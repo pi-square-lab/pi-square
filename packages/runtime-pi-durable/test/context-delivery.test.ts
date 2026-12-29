@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { createAssistantMessageEventStream } from "@tengen/ai";
+import { createAssistantMessageEventStream } from "@pi-square/ai";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	listDurableSessions,

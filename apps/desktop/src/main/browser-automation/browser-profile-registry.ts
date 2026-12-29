@@ -2,15 +2,15 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { access, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import type { BrowserSessionProfile, BrowserSource } from "@tengen-agent/capability-sdk";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import type { BrowserSessionProfile, BrowserSource } from "@pi-square-lab/capability-sdk";
 import type {
 	BrowserAutomationLogger,
 	BrowserSessionResources,
 	PersistedBrowserSessionResources,
 } from "./contracts.js";
 
-const HOST_SESSION_ID_PATTERN = /^tengen-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const HOST_SESSION_ID_PATTERN = /^pi-square-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function namespaceKey(namespace: string): string {
 	return createHash("sha256").update(namespace).digest("hex").slice(0, 24);
@@ -33,7 +33,7 @@ export class BrowserProfileRegistry {
 	private legacyMigration?: Promise<void>;
 
 	constructor(options: BrowserProfileRegistryOptions = {}) {
-		this.baseDirectory = options.baseDirectory ?? join(getTengenHomePath(), "browser-automation", "namespaces");
+		this.baseDirectory = options.baseDirectory ?? join(getPiSquareHomePath(), "browser-automation", "namespaces");
 		this.legacyBrowserPluginProfile = options.legacyBrowserPluginProfile;
 		this.logger = options.logger;
 	}

@@ -1,6 +1,6 @@
 import { forwardRef, type ComponentPropsWithoutRef, type JSX } from "react";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { cn } from "@tengen-agent/ui/utils";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export interface SettingsMenuTriggerViewProps extends ComponentPropsWithoutRef<"button"> {
 	/** Claw 在线状态徽章，仅在线时展示。 */

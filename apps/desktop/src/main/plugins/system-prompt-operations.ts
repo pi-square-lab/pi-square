@@ -1,4 +1,7 @@
-import type { AgentPluginRuntimeEffect, AgentPluginSystemPromptInvocation } from "@tengen/coding-agent/plugin-runtime";
+import type {
+	AgentPluginRuntimeEffect,
+	AgentPluginSystemPromptInvocation,
+} from "@pi-square/coding-agent/plugin-runtime";
 import type {
 	InstalledPlugin,
 	PluginDynamicSystemPromptOperation,

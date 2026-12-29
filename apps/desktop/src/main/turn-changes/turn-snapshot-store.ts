@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { access, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { TurnFileSnapshotStore } from "@tengen/coding-agent/composition";
+import type { TurnFileSnapshotStore } from "@pi-square/coding-agent/composition";
 import type {
 	TurnReviewComment,
 	TurnReviewFeedback,
@@ -119,7 +119,7 @@ async function atomicWriteFile(filePath: string, data: Uint8Array | string): Pro
 /**
  * Session-private, content-addressed blob storage and sidecar review state
  * (`revertedPaths` + unsent review comments/notes) stored under
- * `~/.tengen/desktop-app/turn-snapshots/<sessionHash>/`.
+ * `~/.pi-square/desktop-app/turn-snapshots/<sessionHash>/`.
  */
 export class NodeTurnSnapshotStore implements TurnFileSnapshotStore {
 	readonly #rootDir: string;

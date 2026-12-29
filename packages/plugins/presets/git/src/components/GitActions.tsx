@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	aheadBehind,

@@ -1,5 +1,5 @@
-import type { Api, Model } from "@tengen/ai";
-import { RuntimeHost, type RuntimeHostSession, type SessionEvent } from "@tengen/runtime-core";
+import type { Api, Model } from "@pi-square/ai";
+import { RuntimeHost, type RuntimeHostSession, type SessionEvent } from "@pi-square/runtime-core";
 import type { CodingAgentKnowledgeRuntime, CodingAgentKnowledgeWriteOperations } from "../features/knowledge/index.js";
 import type { CodingAgentRuntimeModelSource } from "../runtime-contracts/index.js";
 import type {
@@ -17,7 +17,7 @@ import type {
 	KnowledgeProcessingSessionRequest,
 	KnowledgeProcessingUsage,
 } from "./knowledge-processing-contract.js";
-import { createCodingAgentRuntimeComposition } from "./runtime-composition.js";
+import { createComparisonComposition } from "./runtime-composition.js";
 import { createCodingAgentRuntimeHostSessionConfig } from "./runtime-host-session-config.js";
 
 export interface KnowledgeProcessingSessionFactoryOptions {
@@ -48,7 +48,7 @@ export function createKnowledgeProcessingSessionFactory(
 	options: KnowledgeProcessingSessionFactoryOptions,
 ): KnowledgeProcessingSessionFactory {
 	const createSessionId = options.createSessionId ?? (() => globalThis.crypto.randomUUID());
-	const createComposition = options.createComposition ?? createCodingAgentRuntimeComposition;
+	const createComposition = options.createComposition ?? createComparisonComposition;
 
 	return {
 		async create(request) {

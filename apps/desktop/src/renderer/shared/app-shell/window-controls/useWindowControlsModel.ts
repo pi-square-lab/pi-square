@@ -10,22 +10,22 @@ export function useWindowControlsModel(): WindowControlsModel {
 	useEffect(() => {
 		if (isMac) return;
 
-		void window.tengen.window.isMaximized().then(setIsMaximized);
-		return window.tengen.window.onMaximizedChanged(setIsMaximized);
+		void window.piSquare.window.isMaximized().then(setIsMaximized);
+		return window.piSquare.window.onMaximizedChanged(setIsMaximized);
 	}, []);
 
 	const minimize = useCallback(() => {
-		void window.tengen.window.minimize();
+		void window.piSquare.window.minimize();
 	}, []);
 
 	const maximize = useCallback(async () => {
-		await window.tengen.window.maximize();
-		const maximized = await window.tengen.window.isMaximized();
+		await window.piSquare.window.maximize();
+		const maximized = await window.piSquare.window.isMaximized();
 		setIsMaximized(maximized);
 	}, []);
 
 	const close = useCallback(() => {
-		void window.tengen.window.close();
+		void window.piSquare.window.close();
 	}, []);
 
 	const controls: WindowControlItem[] = [

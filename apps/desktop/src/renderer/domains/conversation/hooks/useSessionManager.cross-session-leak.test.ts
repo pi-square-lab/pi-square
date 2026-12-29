@@ -158,7 +158,7 @@ it("会话 A 仍在流式输出时新建会话 B，A 的事件不得写进 B 的
 		}),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -306,7 +306,7 @@ it("从 60% 上下文的会话 A 切到会话 B 时，在 B 水合完成前即�
 		subscribe: vi.fn(async () => () => undefined),
 		updateSettings: vi.fn(async () => undefined),
 	};
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },

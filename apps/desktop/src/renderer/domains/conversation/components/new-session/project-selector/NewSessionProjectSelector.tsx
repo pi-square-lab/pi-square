@@ -1,8 +1,8 @@
 import { useProjectActions } from "@domains/project/hooks/useProjects";
 import { AddProjectNameStep } from "@domains/project/components/sidebar/add-project/AddProjectNameStep";
 import { isDuplicateProjectName } from "@shared/lib/project-name";
-import { ProjectSelectorView } from "@tengen-agent/theme-ui/chat/ProjectSelectorView";
-import { SplashPanel } from "@tengen-agent/theme-ui/overlays/SplashPanel";
+import { ProjectSelectorView } from "@pi-square-lab/theme-ui/chat/ProjectSelectorView";
+import { SplashPanel } from "@pi-square-lab/theme-ui/overlays/SplashPanel";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {

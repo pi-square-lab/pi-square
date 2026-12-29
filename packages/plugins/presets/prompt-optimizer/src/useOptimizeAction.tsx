@@ -1,4 +1,4 @@
-import { type PluginComposerActionContext, type PluginComposerActionState, useTranslation } from "@tengen-agent/plugin-sdk";
+import { type PluginComposerActionContext, type PluginComposerActionState, useTranslation } from "@pi-square-lab/plugin-sdk";
 import { openSettings, startOptimize, useFlowState } from "./flow";
 
 /**

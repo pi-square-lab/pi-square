@@ -11,7 +11,7 @@ import {
 	installAssetPack,
 } from "./pack-installer.js";
 
-const RECORD = ".tengen-test-pack.json";
+const RECORD = ".pi-square-test-pack.json";
 const CONTENT = Buffer.alloc(32 * 1024, 3);
 const temporaryRoots: string[] = [];
 
@@ -20,7 +20,7 @@ afterEach(async () => {
 });
 
 async function createRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-asset-pack-test-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-asset-pack-test-"));
 	temporaryRoots.push(root);
 	return join(root, "packs");
 }

@@ -8,12 +8,12 @@ import {
 	type RuntimeTurnRetryPolicy,
 	runtimeError,
 	withRuntimeHostSessionRetry,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import {
 	CONVERSATION_STORAGE_ERROR_CODES,
 	ConversationOwnershipConflictError,
 	ConversationStorageError,
-} from "@tengen/runtime-storage";
+} from "@pi-square/runtime-storage";
 import { readCodingAgentTurnFailure } from "../execution/turn/turn-executor.js";
 import type { CodingAgentRuntimeHostRetrySettings } from "./contracts/index.js";
 

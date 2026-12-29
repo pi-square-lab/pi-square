@@ -7,8 +7,8 @@ import {
 	createAssistantMessage,
 	createAssistantMessageEventStream,
 	type StreamOptions,
-} from "@tengen/ai";
-import { createDurableLoopback, createDurablePeer, hostModelHandlers } from "@tengen/runtime-node/durable";
+} from "@pi-square/ai";
+import { createDurableLoopback, createDurablePeer, hostModelHandlers } from "@pi-square/runtime-node/durable";
 import { expect, it, onTestFinished } from "vitest";
 import { createManagedWorker } from "../src/durable/managed-worker.js";
 import {
@@ -48,7 +48,7 @@ async function open(
 	respond: (context: Context, options?: StreamOptions) => ReturnType<typeof answer>,
 	profile: "window" | "content" | "rpc" | "workspace" = "window",
 ) {
-	const cwd = await mkdtemp(join(tmpdir(), "tengen2-worker-summary-"));
+	const cwd = await mkdtemp(join(tmpdir(), "pi-square-worker-summary-"));
 	onTestFinished(() => rm(cwd, { recursive: true, force: true }));
 	const scope = { family: "one", subject: "subject", revision: "revision", agentId: "coding-agent", cwd };
 	const binding: ReturnType<typeof textScope> = {

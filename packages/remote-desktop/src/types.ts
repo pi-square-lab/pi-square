@@ -1,5 +1,5 @@
 export const REMOTE_DESKTOP_PROTOCOL_VERSION = 1 as const;
-export const REMOTE_DESKTOP_WEBSOCKET_PROTOCOL = "tengen.desktop.v1";
+export const REMOTE_DESKTOP_WEBSOCKET_PROTOCOL = "pi-square.desktop.v1";
 
 export type RemoteDesktopRole = "viewer" | "host";
 
@@ -77,7 +77,7 @@ export type RemoteInputMessage =
 
 /**
  * How large the phone shows the whole screen right now, in the phone's own pixels with its
- * zoom applied. The desktop sends no more detail than that (`tengen-view-v1`).
+ * zoom applied. The desktop sends no more detail than that (`pi-square-view-v1`).
  */
 export interface RemoteViewMessage {
 	readonly width: number;

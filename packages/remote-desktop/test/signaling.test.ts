@@ -6,12 +6,26 @@ import {
 } from "../src/index.js";
 
 describe("desktop signaling websocket", () => {
+	it("always offers the pi-square desktop protocol even without a token", async () => {
+		const socket = fakeSocket();
+		const signaling = new WebSocketRemoteDesktopSignaling(
+			"wss://relay.test/v2/desktop/room/viewer",
+			(_, protocols) => {
+				expect(protocols).toEqual(["pi-square.desktop.v1"]);
+				queueMicrotask(() => socket.onopen?.());
+				return socket;
+			},
+		);
+		await signaling.connect({ onSignal: () => undefined, onClose: () => undefined });
+		await signaling.close();
+	});
+
 	it("strips the pairing token from the URL", async () => {
 		let url = "";
 		let protocols: readonly string[] | undefined;
 		const socket = fakeSocket();
 		const signaling = new WebSocketRemoteDesktopSignaling(
-			"wss://relay.test/v1/desktop/pairing_abcdefghijklmnopqrstuvwx/host#secret_abcdefghijklmnopqrstuvwxyz",
+			"wss://relay.test/v2/desktop/pairing_abcdefghijklmnopqrstuvwx/host#secret_abcdefghijklmnopqrstuvwxyz",
 			(nextUrl, nextProtocols) => {
 				url = nextUrl;
 				protocols = nextProtocols;
@@ -22,11 +36,8 @@ describe("desktop signaling websocket", () => {
 
 		await signaling.connect({ onSignal: () => undefined, onClose: () => undefined });
 
-		expect(url).toBe("wss://relay.test/v1/desktop/pairing_abcdefghijklmnopqrstuvwx/host");
-		expect(protocols).toEqual([
-			REMOTE_DESKTOP_WEBSOCKET_PROTOCOL,
-			"tengen.pairing.secret_abcdefghijklmnopqrstuvwxyz",
-		]);
+		expect(url).toBe("wss://relay.test/v2/desktop/pairing_abcdefghijklmnopqrstuvwx/host");
+		expect(protocols).toEqual(["pi-square.desktop.v1", "pi-square.pairing.secret_abcdefghijklmnopqrstuvwxyz"]);
 	});
 
 	it("accepts the query-style pairing fragment used by QR pairing", async () => {
@@ -34,7 +45,7 @@ describe("desktop signaling websocket", () => {
 		let protocols: readonly string[] | undefined;
 		const socket = fakeSocket();
 		const signaling = new WebSocketRemoteDesktopSignaling(
-			"wss://relay.test/v1/desktop/pairing_abcdefghijklmnopqrstuvwx/viewer#pairing=mobile_resume&resume=ignored",
+			"wss://relay.test/v2/desktop/pairing_abcdefghijklmnopqrstuvwx/viewer#pairing=mobile_resume&resume=ignored",
 			(nextUrl, nextProtocols) => {
 				url = nextUrl;
 				protocols = nextProtocols;
@@ -45,8 +56,8 @@ describe("desktop signaling websocket", () => {
 
 		await signaling.connect({ onSignal: () => undefined, onClose: () => undefined });
 
-		expect(url).toBe("wss://relay.test/v1/desktop/pairing_abcdefghijklmnopqrstuvwx/viewer");
-		expect(protocols).toEqual([REMOTE_DESKTOP_WEBSOCKET_PROTOCOL, "tengen.pairing.mobile_resume"]);
+		expect(url).toBe("wss://relay.test/v2/desktop/pairing_abcdefghijklmnopqrstuvwx/viewer");
+		expect(protocols).toEqual([REMOTE_DESKTOP_WEBSOCKET_PROTOCOL, "pi-square.pairing.mobile_resume"]);
 	});
 
 	it("reports a drop only for an open socket and can connect again after it", async () => {

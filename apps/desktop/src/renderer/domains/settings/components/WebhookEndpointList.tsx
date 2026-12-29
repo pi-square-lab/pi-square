@@ -1,4 +1,4 @@
-import { WebhookEndpointListView, type WebhookEndpointRowView } from "@tengen-agent/theme-ui/settings";
+import { WebhookEndpointListView, type WebhookEndpointRowView } from "@pi-square-lab/theme-ui/settings";
 import type { WebhookSettingsModel } from "./useWebhookSettingsModel";
 
 export function WebhookEndpointList({ model }: { model: WebhookSettingsModel }): JSX.Element {

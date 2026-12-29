@@ -24,7 +24,7 @@
         android:maxSdkVersion="32" />
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -52,11 +52,11 @@
 
                 <data
                     android:host="pair"
-                    android:scheme="tengen" />
+                    android:scheme="pi-square" />
                 <!-- Android matches schemes case by case; a code-only QR code is upper case (ADR-0138). -->
                 <data
                     android:host="PAIR"
-                    android:scheme="TENGEN" />
+                    android:scheme="PI-SQUARE" />
             </intent-filter>
             <!-- Text, pictures and files shared from other apps start a session. -->
             <intent-filter>
@@ -75,7 +75,7 @@
         <service
             android:name=".NewSessionTileService"
             android:exported="true"
-            android:icon="@drawable/ic_stat_tengen"
+            android:icon="@drawable/ic_stat_pi_square"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -85,7 +85,7 @@
 
         <!-- The home screen widget with the sessions waiting on the user and in progress. -->
         <receiver
-            android:name="org.tengen.android.app.SessionsWidget"
+            android:name="dev.pi_square.mobile.app.SessionsWidget"
             android:exported="false"
             android:label="@string/app_name">
             <intent-filter>
@@ -98,13 +98,13 @@
 
         <!-- Keeps the desktop link up in the background so session notifications can arrive. -->
         <service
-            android:name="org.tengen.android.app.LinkService"
+            android:name="dev.pi_square.mobile.app.LinkService"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
 
         <!-- Answers a desktop question from a session notification's buttons or typed reply. -->
         <receiver
-            android:name="org.tengen.android.app.QuestionReplyReceiver"
+            android:name="dev.pi_square.mobile.app.QuestionReplyReceiver"
             android:exported="false" />
 
         <!-- Hands the system camera a file to write a composer photo into. -->

@@ -1,9 +1,9 @@
 import { ModelSettingsButton } from "../../components/ModelSettingsButton";
 import { useSetAtom } from "jotai";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { ModelSelectorView } from "@tengen-agent/theme-ui/chat/ModelSelectorView";
-import type { ModelSelectorMultiSelect, ModelSelectorTargets } from "@tengen-agent/theme-ui/chat";
-import { cn, Switch } from "@tengen-agent/ui";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { ModelSelectorView } from "@pi-square-lab/theme-ui/chat/ModelSelectorView";
+import type { ModelSelectorMultiSelect, ModelSelectorTargets } from "@pi-square-lab/theme-ui/chat";
+import { cn, Switch } from "@pi-square-lab/ui";
 import { selectedModelAtom, modelSupportsImagesAtom } from "@shared/store/atoms";
 import { persistSelectedModel } from "../../hooks/useModelSelectorModel";
 import { useTeamMemberModels } from "@shared/agent-teams/useTeamMemberModels";

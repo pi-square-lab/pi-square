@@ -5,7 +5,7 @@ import type {
 	BrowserSession,
 	BrowserSessionProfile,
 	BrowserSource,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export interface BrowserAutomationLogger {
 	info(message: string, fields?: Record<string, unknown>): void;

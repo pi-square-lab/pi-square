@@ -13,7 +13,7 @@ import {
 	type TextContent,
 	type ThinkingBudgets,
 	type Transport,
-} from "@tengen/ai";
+} from "@pi-square/ai";
 
 // NEVER convert to top-level import — agent 包可能被浏览器/Vite 消费者引用，
 // node:events 不存在于浏览器。

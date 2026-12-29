@@ -1,7 +1,7 @@
 import { decodePublicKey } from "./crypto.js";
 import { RemoteProtocolError } from "./protocol.js";
 
-export const PAIRING_URI_SCHEME = "tengen";
+export const PAIRING_URI_SCHEME = "pi-square";
 export const PAIRING_URI_HOST = "pair";
 export const PAIRING_URI_VERSION = 2;
 
@@ -47,9 +47,12 @@ export function parsePairingUri(text: string): RemotePairingInvite {
 	}
 	if (
 		url.protocol !== `${PAIRING_URI_SCHEME}:` ||
-		(url.host !== PAIRING_URI_HOST && url.pathname !== `//${PAIRING_URI_HOST}`)
+		url.host.toLowerCase() !== PAIRING_URI_HOST ||
+		url.username ||
+		url.password ||
+		(url.pathname && url.pathname !== "/")
 	) {
-		throw new RemoteProtocolError("pairing link must start with tengen://pair");
+		throw new RemoteProtocolError("pairing link must start with pi-square://pair");
 	}
 	const params = url.searchParams;
 	if (params.get("v") !== String(PAIRING_URI_VERSION))

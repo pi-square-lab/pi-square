@@ -1,4 +1,10 @@
-import { type Api, type AssistantMessage, getModelReasoningPreset, type Model, type ThinkingContent } from "@tengen/ai";
+import {
+	type Api,
+	type AssistantMessage,
+	getModelReasoningPreset,
+	type Model,
+	type ThinkingContent,
+} from "@pi-square/ai";
 import { z } from "zod";
 
 const level = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);

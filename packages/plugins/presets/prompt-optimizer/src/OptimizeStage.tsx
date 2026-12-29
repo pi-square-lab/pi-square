@@ -1,6 +1,6 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { ScrollFade, StageChoiceCard, StageDialogContent } from "@tengen-agent/theme-ui/plugin-ui";
-import { Button, Dialog, DialogDescription, DialogTitle } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { ScrollFade, StageChoiceCard, StageDialogContent } from "@pi-square-lab/theme-ui/plugin-ui";
+import { Button, Dialog, DialogDescription, DialogTitle } from "@pi-square-lab/ui";
 import type { JSX, ReactNode } from "react";
 import {
 	type Candidate,
@@ -24,7 +24,7 @@ type StagedState = Exclude<FlowState, { phase: "idle" }>;
  * 布局写在里面一层。
  */
 function PluginRoot({ children }: { readonly children: ReactNode }): JSX.Element {
-	return <div data-tengen-plugin-root={PLUGIN_ROOT}>{children}</div>;
+	return <div data-pi-square-plugin-root={PLUGIN_ROOT}>{children}</div>;
 }
 
 /** 卡片依次浮起（po-rise），每张晚一点点。 */

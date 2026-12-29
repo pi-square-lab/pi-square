@@ -1,8 +1,8 @@
 import { FILE_EDITOR_SAVE_EVENT } from "@/shared/shortcuts";
 import { FS_EDITABLE_TEXT_ERROR } from "@/preload/fs-types";
-import { getExtension } from "@tengen-agent/theme-ui/file-preview/types";
-import { TextFileEditorView } from "@tengen-agent/theme-ui/file-preview/TextFileEditorView";
-import type { FilePreviewItem, TextFileEditorMode, TextFileEditorViewState } from "@tengen-agent/theme-ui/file-preview";
+import { getExtension } from "@pi-square-lab/theme-ui/file-preview/types";
+import { TextFileEditorView } from "@pi-square-lab/theme-ui/file-preview/TextFileEditorView";
+import type { FilePreviewItem, TextFileEditorMode, TextFileEditorViewState } from "@pi-square-lab/theme-ui/file-preview";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useTextFileEditor } from "../hooks/useTextFileEditor";

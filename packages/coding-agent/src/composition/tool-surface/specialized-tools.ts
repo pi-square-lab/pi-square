@@ -1,4 +1,4 @@
-import type { AgentFeatureDefinition, ModelCallContributionContext } from "@tengen/runtime-core/kernel";
+import type { AgentFeatureDefinition, ModelCallContributionContext } from "@pi-square/runtime-core/kernel";
 import {
 	type CodingAgentKnowledgeWriteOperations,
 	createCodingAgentKnowledgeWritePageToolRegistration,

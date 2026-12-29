@@ -1,5 +1,20 @@
-import type { PluginPermission } from "../../preload/api-types/plugins.js";
+import type { InstalledPlugin, PluginPermission } from "../../preload/api-types/plugins.js";
 import type { DesktopPluginAgentHandlerKind } from "./coding-agent-handler-registry.js";
+
+// 即使旧授权快照仍留在调用方，也不能仅凭同名命令运行本地或远端程序。
+export function requireBundledCommand(
+	plugin: InstalledPlugin,
+	file: string,
+	permission: "agent.command.run" | "agent.command.spawn",
+): void {
+	if (plugin.source !== "system" || plugin.trustLevel !== "official" || plugin.devWatch)
+		throw new Error("Only bundled pi-square plugins can run commands");
+	if (!plugin.enabled) throw new Error(`Plugin disabled: ${plugin.id}`);
+	if (!plugin.permissions.includes(permission) || !plugin.grantedPermissions.includes(permission))
+		throw new Error(`Plugin permission denied: ${permission}`);
+	if (!plugin.declaredCommands.includes(file)) throw new Error(`Command not declared: ${file}`);
+	if (!plugin.grantedCommandNames.includes(file)) throw new Error(`Command disabled by user: ${file}`);
+}
 
 export function unauthorizedAgentHandlers(permissions: readonly PluginPermission[]) {
 	const kinds: (DesktopPluginAgentHandlerKind | "hook")[] = [];

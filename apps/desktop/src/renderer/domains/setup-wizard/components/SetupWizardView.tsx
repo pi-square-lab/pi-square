@@ -1,5 +1,5 @@
 import { cn } from "@shared/lib/utils";
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import type { SetupWizardModel } from "../hooks/useSetupWizard";
 import type { SetupWizardStepId } from "../steps";
 import { LanguageAppearanceStep } from "./steps/LanguageAppearanceStep";

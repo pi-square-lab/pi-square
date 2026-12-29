@@ -19,7 +19,7 @@ const item = {
 const model = { mcp: { config: null } } as AbilitiesModel;
 
 function api(listTools: ReturnType<typeof vi.fn>) {
-	(window as unknown as { tengen: unknown }).tengen = { mcp: { listTools } };
+	(window as unknown as { piSquare: unknown }).piSquare = { mcp: { listTools } };
 }
 
 describe("McpToolsSection", () => {

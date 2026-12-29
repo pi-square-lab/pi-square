@@ -6,7 +6,7 @@ interface SessionApiMock {
 }
 
 /**
- * Give a mocked `window.tengen.session` the `attach` call built from its own
+ * Give a mocked `window.piSquare.session` the `attach` call built from its own
  * `getFullHistory` and `subscribe` mocks. Both are read at call time, so a test
  * that swaps `subscribe` later still captures the handler.
  */

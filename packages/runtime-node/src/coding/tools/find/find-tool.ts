@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
+import type { RuntimeToolDefinition, RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition, RuntimeToolResult } from "@tengen/runtime-core/kernel";
 import type { CodingToolExecutableResolver } from "../../host/executable-resolver.js";
 import {
 	formatNotFoundPath,

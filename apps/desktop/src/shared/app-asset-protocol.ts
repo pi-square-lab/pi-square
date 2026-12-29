@@ -1,4 +1,4 @@
-export const APP_ASSET_PROTOCOL_SCHEME = "tengen-asset";
+export const APP_ASSET_PROTOCOL_SCHEME = "pi-square-asset";
 
 export const APP_ASSET_SCOPES = ["renderer"] as const;
 

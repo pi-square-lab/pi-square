@@ -1,4 +1,4 @@
-import type { AgentProfile, TeamDefinition } from "@tengen/agent-team";
+import type { AgentProfile, TeamDefinition } from "@pi-square/agent-team";
 import type { TFunction } from "i18next";
 
 /** Names and descriptions are persisted team data, not localization keys. */

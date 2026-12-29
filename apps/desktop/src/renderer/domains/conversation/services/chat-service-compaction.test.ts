@@ -1,5 +1,5 @@
-import type { AssistantMessage } from "@tengen/ai";
-import type { HistoryEntry } from "@tengen/runtime-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { fullHistoryToChat } from "./chat-service";
 

@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { registerOAuthProvider } from "@tengen/ai";
-import { clearNodeConfigurationValueCache } from "@tengen/runtime-node/host";
+import { registerOAuthProvider } from "@pi-square/ai";
+import { clearNodeConfigurationValueCache } from "@pi-square/runtime-node/host";
 import lockfile from "proper-lockfile";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { AuthStorage } from "../src/auth/index.js";

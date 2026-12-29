@@ -1,4 +1,4 @@
-import type { PluginCommandSpawnHandle, PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginCommandSpawnHandle, PluginContext } from "@pi-square-lab/plugin-sdk";
 import { inspectRemotionProject, type RemotionProjectInspection } from "./project";
 
 export interface RemotionStudioServer {

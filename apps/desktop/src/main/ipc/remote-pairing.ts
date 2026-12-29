@@ -2,20 +2,20 @@ import { BrowserWindow, ipcMain } from "electron";
 import type { DesktopRemoteAccessManager } from "../remote-control/desktop-remote-access-manager.js";
 
 const CHANNELS = {
-	GET_STATE: "tengen:remote-pairing:get-state",
-	CREATE_INVITE: "tengen:remote-pairing:create-invite",
-	CANCEL_INVITE: "tengen:remote-pairing:cancel-invite",
-	SET_CLOUD_ENABLED: "tengen:remote-pairing:set-cloud-enabled",
-	APPROVE: "tengen:remote-pairing:approve",
-	REVOKE_DEVICE: "tengen:remote-pairing:revoke-device",
-	RENAME_DEVICE: "tengen:remote-pairing:rename-device",
-	SET_DESKTOP_CONTROL: "tengen:remote-pairing:set-desktop-control",
-	SET_RELAY: "tengen:remote-pairing:set-relay",
-	TEST_RELAY: "tengen:remote-pairing:test-relay",
+	GET_STATE: "pi-square:remote-pairing:get-state",
+	CREATE_INVITE: "pi-square:remote-pairing:create-invite",
+	CANCEL_INVITE: "pi-square:remote-pairing:cancel-invite",
+	SET_CLOUD_ENABLED: "pi-square:remote-pairing:set-cloud-enabled",
+	APPROVE: "pi-square:remote-pairing:approve",
+	REVOKE_DEVICE: "pi-square:remote-pairing:revoke-device",
+	RENAME_DEVICE: "pi-square:remote-pairing:rename-device",
+	SET_DESKTOP_CONTROL: "pi-square:remote-pairing:set-desktop-control",
+	SET_RELAY: "pi-square:remote-pairing:set-relay",
+	TEST_RELAY: "pi-square:remote-pairing:test-relay",
 } as const;
 
 /** Pushed to every window whenever the pairing state changes. */
-const STATE_CHANGED = "tengen:remote-pairing:state-changed";
+const STATE_CHANGED = "pi-square:remote-pairing:state-changed";
 
 function asString(value: unknown): string {
 	return typeof value === "string" ? value : "";

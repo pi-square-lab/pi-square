@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 
-export const TENGEN_WINDOWS_APP_ID = "{3C18E870-2D54-4C2B-A7A6-3E4BD15F37EB}";
-export const OVERLAY_MAGIC = "TENGEN_INNO_OVL1";
+export const PI_SQUARE_WINDOWS_APP_ID = "{7DDA081C-0165-4D93-939C-67C8CD7BD17B}";
+export const OVERLAY_MAGIC = "PI_SQ_INNO__OVL1";
 export const OVERLAY_FORMAT_VERSION = 1;
 export const OVERLAY_HEADER_SIZE = 64;
 
@@ -48,13 +48,14 @@ export function buildWindowsInstallerShell({
 	version,
 	outputPath,
 	sourceDir = defaultShellSourceDir,
-	appId = TENGEN_WINDOWS_APP_ID,
+	appId = PI_SQUARE_WINDOWS_APP_ID,
 }) {
 	const goArch = GO_ARCH_BY_WINDOWS_ARCH[arch];
 	if (!goArch) {
 		throw new Error(`[windows-installer-shell] unsupported Windows architecture: ${arch}`);
 	}
 	parseSemverParts(version);
+	if (appId !== PI_SQUARE_WINDOWS_APP_ID) throw new Error("Invalid QA installer identity");
 	const ldflags = [
 		"-H=windowsgui",
 		"-s",
@@ -71,7 +72,7 @@ export function buildWindowsInstallerShell({
 		ldflags,
 		"-o",
 		outputPath,
-		".",
+		"main.go", "overlay.go", "version.go",
 	], {
 		cwd: sourceDir,
 		env: {
@@ -99,12 +100,12 @@ export async function brandInstallerExecutable({
 	versionInfo.setFileVersion(major, minor, patch, 0, language.lang);
 	versionInfo.setProductVersion(major, minor, patch, 0, language.lang);
 	versionInfo.setStringValues(language, {
-		CompanyName: "Tengen",
-		FileDescription: "Tengen Setup",
+		CompanyName: "pi-square",
+		FileDescription: "pi-square Setup",
 		FileVersion: `${version}.0`,
-		InternalName: "TengenSetup",
-		OriginalFilename: `Tengen-${version}-win-${arch}.exe`,
-		ProductName: "Tengen",
+		InternalName: "pi-squareSetup",
+		OriginalFilename: `pi-square-${version}-win-${arch}.exe`,
+		ProductName: "pi-square",
 		ProductVersion: version,
 	});
 	versionInfo.outputToResourceEntries(resource.entries);

@@ -97,7 +97,7 @@ beforeEach(() => {
 	store.set(recentSessionVisitsAtom, []);
 	store.set(sessionsMapAtom, new Map());
 	projectSessions.current = [];
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			skills: { list: async () => [] },

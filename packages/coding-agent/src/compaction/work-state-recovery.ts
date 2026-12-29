@@ -1,4 +1,4 @@
-import type { BackgroundCommandSnapshot } from "@tengen/runtime-tools";
+import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 
 export interface CompactionTodoStateItem {
 	readonly id: number;

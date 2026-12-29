@@ -8,7 +8,7 @@
 
 处理：
 
-- 先运行 `tengen-windows-sandbox-host --help`；
+- 先运行 `pi-square-windows-sandbox-host --help`；
 - 确保 host 参数在前，子命令参数在 `--` 之后。
 
 ## 2. `missing command. Use -- <COMMAND> [ARGS...]`
@@ -20,7 +20,7 @@
 处理：
 
 - 使用标准格式：
-  - `tengen-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]`
+  - `pi-square-windows-sandbox-host [OPTIONS] -- <COMMAND> [ARGS...]`
 
 ## 3. `--env expects KEY=VALUE, got ...`
 

@@ -1,10 +1,10 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { RuntimeAgentRuntime } from "@tengen/runtime-core";
-import type { RuntimeSnapshotLease, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { resolveModelCallFrame } from "@tengen/runtime-core/kernel";
+import type { Api, Model } from "@pi-square/ai";
+import { RuntimeAgentRuntime } from "@pi-square/runtime-core";
+import type { RuntimeSnapshotLease, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { resolveModelCallFrame } from "@pi-square/runtime-core/kernel";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	AGENT_CONFIGURATION_READ,

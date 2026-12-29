@@ -1,5 +1,5 @@
-import { RuntimeAgentRuntime } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
+import { RuntimeAgentRuntime } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import { createCodingAgentExecutionRuntimeDefinition } from "../../src/composition/index.js";
 

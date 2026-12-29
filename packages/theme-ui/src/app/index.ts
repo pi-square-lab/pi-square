@@ -1,7 +1,7 @@
 import "../registry";
 import type { AppBackground } from "./AppBackground";
 
-declare module "@tengen-agent/theme-sdk" {
+declare module "@pi-square-lab/theme-sdk" {
 	interface ThemeComponentRegistry {
 		readonly "app.background"?: typeof AppBackground;
 	}

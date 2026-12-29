@@ -1,7 +1,7 @@
+import type { RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import type { SubagentCoordinatorPort } from "@pi-square/runtime-subagents";
+import { ToolCallDescriptionSchema } from "@pi-square/runtime-tools/coding";
 import { type Static, Type } from "@sinclair/typebox";
-import type { RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import type { SubagentCoordinatorPort } from "@tengen/runtime-subagents";
-import { ToolCallDescriptionSchema } from "@tengen/runtime-tools/coding";
 import { WAIT_AGENT_TOOL_DESCRIPTION, WORKFLOW_NO_WAIT_TEXT } from "./description.js";
 
 export const WaitAgentToolInputSchema = Type.Object({

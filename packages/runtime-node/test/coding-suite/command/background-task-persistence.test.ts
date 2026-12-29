@@ -44,7 +44,7 @@ afterEach(() => {
 });
 
 function createStorage() {
-	const root = mkdtempSync(join(tmpdir(), "tengen-background-tasks-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-background-tasks-"));
 	directories.push(root);
 	return createNodeBackgroundTaskStorage({ root });
 }
@@ -54,7 +54,7 @@ function startHost(storage: ReturnType<typeof createStorage>, sessionId = "sessi
 	const processOperations = new ControlledProcessOperations();
 	const service = createBackgroundCommandService({
 		processOperations,
-		outputStore: createNodeTemporaryBackgroundCommandOutputStore("tengen-task-test"),
+		outputStore: createNodeTemporaryBackgroundCommandOutputStore("pi-square-task-test"),
 		taskStore: storage.forSession(sessionId),
 	});
 	services.push(service);
@@ -70,7 +70,7 @@ describe("durable background tasks", () => {
 		const registry = (sessionId: string) => createNodeDetachedProcessRegistry({ filePath, sessionId });
 		const service = createBackgroundCommandService({
 			processOperations: processes,
-			outputStore: createNodeTemporaryBackgroundCommandOutputStore("tengen-task-test"),
+			outputStore: createNodeTemporaryBackgroundCommandOutputStore("pi-square-task-test"),
 			taskStore: storage.forSession(current, () => current),
 			detachedProcessRegistry: createNodeDetachedProcessRegistry({
 				filePath,
@@ -229,7 +229,7 @@ describe("durable background tasks", () => {
 		const processOperations = new ControlledProcessOperations();
 		const service = createBackgroundCommandService({
 			processOperations,
-			outputStore: createNodeTemporaryBackgroundCommandOutputStore("tengen-task-test"),
+			outputStore: createNodeTemporaryBackgroundCommandOutputStore("pi-square-task-test"),
 		});
 		services.push(service);
 		const task = service.spawn({ command: "echo", cwd: "/", env: {} });

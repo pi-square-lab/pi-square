@@ -43,7 +43,7 @@ export interface AgentSettingsModel {
 		toggleAgentSkills: (checked: boolean) => void;
 		toggleInputMcpReferences: (checked: boolean) => void;
 		togglePromptPrediction: (checked: boolean) => void;
-		toggleTengenCli: (checked: boolean) => void;
+		togglePiSquareCli: (checked: boolean) => void;
 	};
 	agentSkillsEnabled: boolean;
 	customPrompt: string;
@@ -56,7 +56,7 @@ export interface AgentSettingsModel {
 	promptPredictionEnabled: boolean;
 	saving: boolean;
 	selectedPersona?: PersonaOption;
-	tengenCliEnabled: boolean;
+	piSquareCliEnabled: boolean;
 }
 
 interface AgentSettingsLabels {
@@ -94,47 +94,47 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 	const [applied, setApplied] = useState({ personaId: "default", customPrompt: "" });
 	const [saving, setSaving] = useState(false);
 	const [justSaved, setJustSaved] = useState(false);
-	const [tengenCliEnabled, setTengenCliEnabled] = useState(true);
+	const [piSquareCliEnabled, setPiSquareCliEnabled] = useState(true);
 	const [promptPredictionEnabled, setPromptPredictionEnabled] = useState(false);
 	const [inputMcpReferencesEnabled, setInputMcpReferencesEnabled] = useState(false);
 	const [agentSkillsEnabled, setAgentSkillsEnabled] = useState(true);
 
 	useEffect(() => {
-		void window.tengen.session.getPersonas().then(setPersonas);
-		void window.tengen.session.getPersonalization().then((config) => {
+		void window.piSquare.session.getPersonas().then(setPersonas);
+		void window.piSquare.session.getPersonalization().then((config) => {
 			setPersonaId(config.personaId);
 			setCustomPrompt(config.customPrompt);
 			setApplied(config);
 		});
-		void window.tengen.config.get().then((config) => {
-			setTengenCliEnabled(config.experimental?.tengenCli === true);
+		void window.piSquare.config.get().then((config) => {
+			setPiSquareCliEnabled(config.experimental?.piSquareCli === true);
 			setPromptPredictionEnabled(config.experimental?.promptPrediction === true);
 			setInputMcpReferencesEnabled(config.inputMcpReferences === true);
 			setAgentSkillsEnabled(config.experimental?.agentSkills !== false);
 		});
 	}, []);
 
-	const toggleTengenCli = useCallback((checked: boolean) => {
-		setTengenCliEnabled(checked);
-		void window.tengen.config.set({ experimental: { tengenCli: checked } });
-		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "tengen-cli" });
+	const togglePiSquareCli = useCallback((checked: boolean) => {
+		setPiSquareCliEnabled(checked);
+		void window.piSquare.config.set({ experimental: { piSquareCli: checked } });
+		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "pi-square-cli" });
 	}, []);
 
 	const togglePromptPrediction = useCallback((checked: boolean) => {
 		setPromptPredictionEnabled(checked);
-		void window.tengen.config.set({ experimental: { promptPrediction: checked } });
+		void window.piSquare.config.set({ experimental: { promptPrediction: checked } });
 		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "prompt-prediction" });
 	}, []);
 
 	const toggleInputMcpReferences = useCallback((checked: boolean) => {
 		setInputMcpReferencesEnabled(checked);
-		void window.tengen.config.set({ inputMcpReferences: checked });
+		void window.piSquare.config.set({ inputMcpReferences: checked });
 		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "input-mcp-references" });
 	}, []);
 
 	const toggleAgentSkills = useCallback((checked: boolean) => {
 		setAgentSkillsEnabled(checked);
-		void window.tengen.config.set({ experimental: { agentSkills: checked } });
+		void window.piSquare.config.set({ experimental: { agentSkills: checked } });
 		recordSettingsUsage({ tab: "agent", action: checked ? "enabled" : "disabled", target: "agent-skills" });
 	}, []);
 
@@ -147,7 +147,7 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 		setSaving(true);
 		const startedAt = performance.now();
 		try {
-			await window.tengen.session.setPersonalization(next);
+			await window.piSquare.session.setPersonalization(next);
 			setApplied(next);
 			recordSettingsUsage({
 				tab: "agent",
@@ -218,7 +218,7 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 			toggleAgentSkills,
 			toggleInputMcpReferences,
 			togglePromptPrediction,
-			toggleTengenCli,
+			togglePiSquareCli,
 		},
 		agentSkillsEnabled,
 		customPrompt,
@@ -231,6 +231,6 @@ export function useAgentSettingsModel(): AgentSettingsModel {
 		promptPredictionEnabled,
 		saving,
 		selectedPersona,
-		tengenCliEnabled,
+		piSquareCliEnabled,
 	};
 }

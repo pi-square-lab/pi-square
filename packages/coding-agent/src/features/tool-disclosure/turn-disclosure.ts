@@ -1,5 +1,5 @@
+import type { ModelCallFrameComposer, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
 import { Value } from "@sinclair/typebox/value";
-import type { ModelCallFrameComposer, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
 import { partitionToolSurface } from "../../tool-policy/disclosure/partition.js";
 import { resolveSkillActivation, type SkillActivationInput } from "../../tool-policy/disclosure/skill-activation.js";
 import { compareIndexOrder, renderToolIndex } from "../../tool-policy/disclosure/tool-index.js";

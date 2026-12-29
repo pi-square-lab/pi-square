@@ -1,4 +1,4 @@
-import { useThemeSurface } from "@tengen-agent/theme-sdk/appearance";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk/appearance";
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
 import { SettingsPageView } from "./SettingsPageView";
 import { SETTINGS_TAB_LOADERS, useIdleSettingsTabPrefetch } from "./settings-tab-loaders";

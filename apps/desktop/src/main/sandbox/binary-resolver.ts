@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { findLinuxBubblewrapBinary } from "@tengen/runtime-node/sandbox";
+import { findLinuxBubblewrapBinary } from "@pi-square/runtime-node/sandbox";
 import { app } from "electron";
 
 export function resolveLinuxBubblewrapBinary() {

@@ -1,5 +1,5 @@
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
-import type { BottomPanelTabStatus } from "@tengen-agent/theme-ui/bottom-panel";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
+import type { BottomPanelTabStatus } from "@pi-square-lab/theme-ui/bottom-panel";
 import type { ComponentType, ReactNode } from "react";
 import type { TerminalLaunch } from "../terminal/terminal-launch";
 

@@ -1,8 +1,8 @@
 import type { PersistedImageResult } from "./image-cache.js";
 
 export const USER_MESSAGE_CLIPBOARD_VERSION = "1";
-export const USER_MESSAGE_CLIPBOARD_ATTRIBUTE = "data-tengen-user-message";
-export const USER_MESSAGE_CLIPBOARD_IMAGE_ATTRIBUTE = "data-tengen-clipboard-image";
+export const USER_MESSAGE_CLIPBOARD_ATTRIBUTE = "data-pi-square-user-message";
+export const USER_MESSAGE_CLIPBOARD_IMAGE_ATTRIBUTE = "data-pi-square-clipboard-image";
 
 export type UserMessageClipboardImageSource =
 	| { kind: "data-url"; dataUrl: string }
@@ -30,7 +30,7 @@ export interface UserMessageClipboardPasteResult {
 	images: PersistedImageResult[];
 }
 
-export function isTengenUserMessageClipboardHtml(html: string): boolean {
+export function isPiSquareUserMessageClipboardHtml(html: string): boolean {
 	return html.includes(`${USER_MESSAGE_CLIPBOARD_ATTRIBUTE}="${USER_MESSAGE_CLIPBOARD_VERSION}"`);
 }
 
@@ -53,8 +53,8 @@ function extensionForMimeType(mimeType: string): string {
 	}
 }
 
-export function extractTengenUserMessageClipboardImages(html: string): UserMessageClipboardEncodedImage[] {
-	if (!isTengenUserMessageClipboardHtml(html)) return [];
+export function extractPiSquareUserMessageClipboardImages(html: string): UserMessageClipboardEncodedImage[] {
+	if (!isPiSquareUserMessageClipboardHtml(html)) return [];
 	const imageAttributePattern = new RegExp(
 		`\\b${USER_MESSAGE_CLIPBOARD_IMAGE_ATTRIBUTE}(?:\\s*=\\s*(?:""|'')\\s*)?(?=\\s|/?>)`,
 		"i",

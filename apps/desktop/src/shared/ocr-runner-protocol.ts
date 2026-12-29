@@ -1,11 +1,11 @@
 export const OCR_ENGINE_MISSING_CODE = "OCR_ENGINE_MISSING";
 
 export const OCR_RUNNER_CHANNELS = {
-	READY: "tengen:ocr:ready",
-	START: "tengen:ocr:start",
-	PROGRESS: "tengen:ocr:progress",
-	DONE: "tengen:ocr:done",
-	ERROR: "tengen:ocr:error",
+	READY: "pi-square:ocr:ready",
+	START: "pi-square:ocr:start",
+	PROGRESS: "pi-square:ocr:progress",
+	DONE: "pi-square:ocr:done",
+	ERROR: "pi-square:ocr:error",
 } as const;
 
 export interface OcrProgressEvent {

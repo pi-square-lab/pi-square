@@ -1,7 +1,7 @@
 import { pluginFilePreviewsAtom } from "@shared/store/atoms";
-import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, getExtension, getPreviewLabel } from "@tengen-agent/theme-ui/file-preview/types";
-import { PreviewBodyView } from "@tengen-agent/theme-ui/file-preview/PreviewBodyView";
-import type { FilePreviewItem } from "@tengen-agent/theme-ui/file-preview";
+import { AUDIO_EXTENSIONS, IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, getExtension, getPreviewLabel } from "@pi-square-lab/theme-ui/file-preview/types";
+import { PreviewBodyView } from "@pi-square-lab/theme-ui/file-preview/PreviewBodyView";
+import type { FilePreviewItem } from "@pi-square-lab/theme-ui/file-preview";
 import { useAtomValue } from "jotai";
 import { usePreviewBodyModel } from "../hooks/usePreviewBodyModel";
 import { downloadItem, isPreviewSupported, isTextExtension } from "../preview-utils";

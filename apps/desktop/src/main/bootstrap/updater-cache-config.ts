@@ -4,7 +4,7 @@ import type { HttpExecutor } from "builder-util-runtime";
 import type { ClientRequest } from "electron";
 import electronUpdater, { type AppUpdater } from "electron-updater";
 
-export const DEFAULT_UPDATER_CACHE_DIR_NAME = "tengen-updater";
+export const DEFAULT_UPDATER_CACHE_DIR_NAME = "pi-square-updater";
 
 interface AppUpdaterInternals {
 	app?: {
@@ -21,8 +21,8 @@ function pathModuleFor(targetPath: string): typeof posix | typeof win32 {
 
 /**
  * electron-updater 通过 `path.join(app.baseCachePath, updaterCacheDirName)` 计算实际下载缓存目录。
- * 当目标路径末尾已是 `tengen-updater` 时取其父目录，避免出现 `tengen-updater/tengen-updater` 双层嵌套；
- * 其他自定义路径直接作为 `baseCachePath`（最终缓存落在 `<targetCacheDir>/tengen-updater`）。
+ * 当目标路径末尾已是 `pi-square-updater` 时取其父目录，避免出现 `pi-square-updater/pi-square-updater` 双层嵌套；
+ * 其他自定义路径直接作为 `baseCachePath`（最终缓存落在 `<targetCacheDir>/pi-square-updater`）。
  */
 export function resolveElectronUpdaterBaseCachePath(
 	targetCacheDir: string,

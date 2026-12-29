@@ -1,6 +1,6 @@
-import { AGENT_CONFIGURATION_OBSERVATION } from "@tengen/coding-agent/session-extensions";
-import { RUNTIME_EXECUTION_TRACE } from "@tengen/runtime-core/observation";
-import type { RuntimeTraceRecord } from "@tengen/runtime-telemetry";
+import { AGENT_CONFIGURATION_OBSERVATION } from "@pi-square/coding-agent/session-extensions";
+import { RUNTIME_EXECUTION_TRACE } from "@pi-square/runtime-core/observation";
+import type { RuntimeTraceRecord } from "@pi-square/runtime-telemetry";
 
 /** Joins immutable, recorded identities; never consults the current live session/configuration. */
 export function correlateAgentTraces(records: readonly RuntimeTraceRecord[]): RuntimeTraceRecord[] {

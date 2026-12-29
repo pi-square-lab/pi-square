@@ -2,8 +2,8 @@
  * Shared utilities for compaction and branch summarization.
  */
 
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Message } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Message } from "@pi-square/ai";
 
 // ============================================================================
 // File Operation Tracking

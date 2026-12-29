@@ -1,5 +1,5 @@
-import { REMOTE_PROTOCOL_VERSION } from "@tengen/remote-control";
-import { REMOTE_DESKTOP_WEBSOCKET_PROTOCOL } from "@tengen/remote-desktop/protocol";
+import { REMOTE_PROTOCOL_VERSION } from "@pi-square/remote-control";
+import { REMOTE_DESKTOP_WEBSOCKET_PROTOCOL } from "@pi-square/remote-desktop/protocol";
 import {
 	inviteWriterToken,
 	pairingSecretFromHeaders,
@@ -65,7 +65,7 @@ export default {
 			const authResponse = await authStub.fetch(
 				new Request("https://remote-pair-room.internal/authorize", {
 					method: "POST",
-					headers: { "X-Tengen-Relay-Role": relayRole, "X-Tengen-Credential-Hash": credentialHash },
+					headers: { "X-pi-square-Relay-Role": relayRole, "X-pi-square-Credential-Hash": credentialHash },
 				}),
 			);
 			if (!authResponse.ok) {
@@ -79,11 +79,13 @@ export default {
 		const internalRequest = new Request("https://remote-pair-room.internal/connect", {
 			headers: {
 				Upgrade: "websocket",
-				...(desktopRoute ? { "X-Tengen-Desktop-Role": desktopRoute.role } : { "X-Tengen-Relay-Role": route.role }),
-				"X-Tengen-Credential-Hash": credentialHash,
-				...(credentials.peerCredentialHash ? { "X-Tengen-Peer-Hash": credentials.peerCredentialHash } : {}),
-				...(preauthorized ? { "X-Tengen-Preauthorized": preauthorized } : {}),
-				"X-Tengen-Room-Tag": roomTag,
+				...(desktopRoute
+					? { "X-pi-square-Desktop-Role": desktopRoute.role }
+					: { "X-pi-square-Relay-Role": route.role }),
+				"X-pi-square-Credential-Hash": credentialHash,
+				...(credentials.peerCredentialHash ? { "X-pi-square-Peer-Hash": credentials.peerCredentialHash } : {}),
+				...(preauthorized ? { "X-pi-square-Preauthorized": preauthorized } : {}),
+				"X-pi-square-Room-Tag": roomTag,
 			},
 		});
 		const response = await stub.fetch(internalRequest);
@@ -97,12 +99,12 @@ async function handleInvite(request: Request, env: Env, boxId: string): Promise<
 	if (request.method !== "GET" && request.method !== "PUT" && request.method !== "DELETE") {
 		return json({ error: "method_not_allowed" }, 405);
 	}
-	const headers: Record<string, string> = { "X-Tengen-Box-Tag": boxId.slice(0, 8) };
+	const headers: Record<string, string> = { "X-pi-square-Box-Tag": boxId.slice(0, 8) };
 	let body: string | undefined;
 	if (request.method !== "GET") {
 		const token = inviteWriterToken(request.headers);
 		if (!token) return json({ error: "unauthorized" }, 401);
-		headers["X-Tengen-Writer-Hash"] = await sha256(token);
+		headers["X-pi-square-Writer-Hash"] = await sha256(token);
 	}
 	if (request.method === "PUT") {
 		const length = Number(request.headers.get("Content-Length") ?? "0");

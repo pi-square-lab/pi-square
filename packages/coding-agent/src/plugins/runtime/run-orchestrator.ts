@@ -1,11 +1,11 @@
-import type { Message, UserMessage } from "@tengen/ai";
+import type { Message, UserMessage } from "@pi-square/ai";
 import type {
 	ContinuationPolicy,
 	ContinuationPolicyContext,
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	AgentPluginContinuationContribution,
 	AgentPluginContinuationResult,

@@ -19,8 +19,8 @@ import {
 	type TeamWorkItemModelOverride,
 	teamUserMessageId,
 	validateTeamMessageMentions,
-} from "@tengen/agent-team";
-import type { PromptAttachmentRef, RuntimeHost } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { PromptAttachmentRef, RuntimeHost } from "@pi-square/runtime-core";
 import { resolveTeamMemberModel } from "../../shared/agent-team-member-model.js";
 import { stopSessionBackgroundWork } from "../agent-runtime/stop-session-work.js";
 import { getAppLogger } from "../logger.js";
@@ -179,6 +179,8 @@ export class TeamTurnCoordinator {
 	}
 
 	async recoverSession(session: TeamSessionDocument): Promise<void> {
+		// 受管宿主只补核已提交的发布。挂起、失败或未知执行不领取新的模型授权。
+		if (this.options.coordinationLedger) return;
 		if (this.stopped.has(session.id)) return;
 		if (this.notificationJournal.isStopped(session)) {
 			this.stopped.add(session.id);
@@ -222,7 +224,7 @@ export class TeamTurnCoordinator {
 			await this.notificationJournal.resume(loaded, controller.signal);
 			controller.signal.throwIfAborted();
 			this.stopped.delete(sessionId);
-			this.recoveryMonitor.start();
+			if (!this.options.coordinationLedger) this.recoveryMonitor.start();
 			const result = await this.sendInternal(sessionId, input, controller.signal);
 			log.info("team message send completed", {
 				teamSessionId: sessionId,
@@ -473,6 +475,7 @@ export class TeamTurnCoordinator {
 
 	/** Wakes only loaded work items whose persisted external issue matches this host fact. */
 	async notifyExternalConditionChanged(change: TeamExternalConditionChange): Promise<number> {
+		if (this.options.coordinationLedger) return 0;
 		let resumed = 0;
 		for (const session of this.options.sessionState.values()) {
 			resumed += await this.taskControl.notifyExternalConditionChanged(session, change);
@@ -743,6 +746,11 @@ export class TeamTurnCoordinator {
 					// Concurrent retries of the same request join the durable result, not a second model turn.
 					if (workItem?.state === "completed") return latest;
 					if (
+						this.options.coordinationLedger &&
+						state.attempts.some((attempt) => attempt.workItemId === admission.workItem.id)
+					)
+						throw new Error("Team member outcome unconfirmed; automatic replay denied");
+					if (
 						input.expectedWorkItemRevision !== undefined &&
 						workItem?.revision !== input.expectedWorkItemRevision
 					) {
@@ -903,7 +911,7 @@ export class TeamTurnCoordinator {
 	}
 
 	private async recordTaskAdmission(sessionId: string, item: TeamWorkItem, created: boolean): Promise<void> {
-		if (!this.stopped.has(sessionId)) this.recoveryMonitor.start();
+		if (!this.options.coordinationLedger && !this.stopped.has(sessionId)) this.recoveryMonitor.start();
 		await this.options.sessionState.coordinateLoaded(sessionId, async (session) => {
 			this.options.publishSessionUpdated(session);
 			if (created)

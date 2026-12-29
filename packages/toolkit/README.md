@@ -1,4 +1,4 @@
-# @tengen/toolkit
+# @pi-square/toolkit
 
 Monorepo-wide **Node utilities** — not product business logic.
 
@@ -8,22 +8,22 @@ Start with versioned JSON config + atomic file writes. More shared tools can lan
 
 ```ts
 // workspace
-"@tengen/toolkit": "workspace:*"
+"@pi-square/toolkit": "workspace:*"
 ```
 
 ## Modules
 
 | Import | Purpose |
 |--------|---------|
-| `@tengen/toolkit` | All public APIs |
-| `@tengen/toolkit/versioned-config` | Pure `schemaVersion` migration runner (no fs) |
-| `@tengen/toolkit/config-store` | Versioned JSON file store (Node) |
-| `@tengen/toolkit/atomic-write` | Atomic write file/JSON (Node) |
+| `@pi-square/toolkit` | All public APIs |
+| `@pi-square/toolkit/versioned-config` | Pure `schemaVersion` migration runner (no fs) |
+| `@pi-square/toolkit/config-store` | Versioned JSON file store (Node) |
+| `@pi-square/toolkit/atomic-write` | Atomic write file/JSON (Node) |
 
 ## Versioned config (any package)
 
 ```ts
-import { migrateVersionedConfig } from "@tengen/toolkit/versioned-config";
+import { migrateVersionedConfig } from "@pi-square/toolkit/versioned-config";
 
 const { config, migrated } = migrateVersionedConfig(raw, {
   currentVersion: 4,
@@ -37,7 +37,7 @@ const { config, migrated } = migrateVersionedConfig(raw, {
 ## JSON store (Node only)
 
 ```ts
-import { createVersionedJsonConfigStore } from "@tengen/toolkit/config-store";
+import { createVersionedJsonConfigStore } from "@pi-square/toolkit/config-store";
 
 const store = createVersionedJsonConfigStore<MyConfig>({
   path: "/path/to/config.json",

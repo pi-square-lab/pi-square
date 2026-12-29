@@ -1,9 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, AssistantMessage, Model } from "@tengen/ai";
-import { AssistantMessageEventStream } from "@tengen/ai";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { Api, AssistantMessage, Model } from "@pi-square/ai";
+import { AssistantMessageEventStream } from "@pi-square/ai";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../../src/adapters/runtime-core/model-runtime-adapter.js";
 import type { AgentPluginRuntimeConfig, AgentPluginToolContribution } from "../../src/model-context/index.js";

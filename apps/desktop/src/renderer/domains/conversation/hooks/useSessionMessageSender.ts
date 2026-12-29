@@ -1,5 +1,7 @@
 import { waitForPluginHostFirstReady } from "@domains/plugins/runtime/plugin-events";
 import { useProjectActions } from "@domains/project/hooks/useProjects";
+import type { PromptAttachmentRef, PromptRequest } from "@pi-square/runtime-core";
+import type { PluginPromptContext } from "@pi-square-lab/plugin-sdk";
 import type { PersistedImageResult } from "@preload/api";
 import {
 	ATTACHMENT_ONLY_PROMPT_TEXT,
@@ -58,8 +60,6 @@ import {
 	showToast,
 	todoItemsBySessionAtom,
 } from "@shared/store/atoms";
-import type { PromptAttachmentRef, PromptRequest } from "@tengen/runtime-core";
-import type { PluginPromptContext } from "@tengen-agent/plugin-sdk";
 import { getDefaultStore, useAtomValue, useSetAtom } from "jotai";
 import { useCallback, useRef } from "react";
 import { buildBrowserCaptureContext } from "../../../../shared/browser-capture";
@@ -339,7 +339,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 			let persistedImages: PersistedImageResult[] = [];
 			if (images) {
 				try {
-					persistedImages = await window.tengen.dialog.persistImages(
+					persistedImages = await window.piSquare.dialog.persistImages(
 						session.runtimeId,
 						images.map((img) => ({ id: img.id, data: img.data, mimeType: img.mimeType })),
 					);
@@ -445,20 +445,20 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 							resolve();
 						};
 						const timer = setTimeout(finish, 8000);
-						unsubscribe = window.tengen.session.onRunningChanged((p) => {
+						unsubscribe = window.piSquare.session.onRunningChanged((p) => {
 							if (p.sessionId === session.runtimeId && p.running === false) finish();
 						});
 						if (!store.get(isStreamingAtom)) {
 							finish();
 							return;
 						}
-						void window.tengen.session.abort(session.runtimeId).catch((err) => {
+						void window.piSquare.session.abort(session.runtimeId).catch((err) => {
 							console.error("[useSessionManager.sendMessage] abort before edit failed:", err);
 						});
 					});
 				}
 				try {
-					await rewindForMessageEdit(window.tengen.session, session.runtimeId, pendingEdit);
+					await rewindForMessageEdit(window.piSquare.session, session.runtimeId, pendingEdit);
 					const revision = nextConversationHistoryRevision();
 					const items = await readDurableItems(session.runtimeId);
 					if (store.get(conversationFeedAtom).runtimeId !== session.runtimeId) return;
@@ -531,7 +531,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					const rollback = planFailedResendRollback(messages, text);
 					if (rollback) {
 						try {
-							await window.tengen.session.replaceLastUserMessage(session.runtimeId, rollback.entryId);
+							await window.piSquare.session.replaceLastUserMessage(session.runtimeId, rollback.entryId);
 							const fromId = messages[rollback.truncateFrom]?.id;
 							if (fromId) {
 								dispatchConversationFeed({ type: "items.truncated", runtimeId: session.runtimeId, fromId });
@@ -611,7 +611,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					: text;
 				const resumeBatch = async (): Promise<void> => {
 					try {
-						await window.tengen.batchTasks.resumeTaskWithText(
+						await window.piSquare.batchTasks.resumeTaskWithText(
 							pausedBatch.projectId,
 							pausedBatch.taskId,
 							legacyText,
@@ -646,7 +646,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 					const items = todoItemsMapRef.current.get(session.runtimeId) ?? [];
 					if (items.length > 0 && items.every((i) => i.status === "done")) {
 						try {
-							await window.tengen.session.clearTodos(session.runtimeId);
+							await window.piSquare.session.clearTodos(session.runtimeId);
 						} catch (err) {
 							console.error("[useSessionManager.sendMessage] clearTodos failed:", err);
 						}
@@ -808,7 +808,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 						perfSendMark("prompt-ipc-start", interactionId);
 						capturePreparation?.[Symbol.dispose]();
 					}
-					const promptPromise = window.tengen.session.prompt(
+					const promptPromise = window.piSquare.session.prompt(
 						session.runtimeId,
 						promptReq,
 						!resending && interactionId ? { interactionId } : undefined,
@@ -927,7 +927,7 @@ export function useSessionMessageSender({ bumpSuggestionToken }: SessionMessageS
 	// 运行中只提交优先发送意图；真正进入时间线仍以 message.appended 为准。
 	const sendQueuedNow = useCallback(async (runtimeId: string, id: string) => {
 		try {
-			await window.tengen.session.sendQueuedMessageNow(runtimeId, id);
+			await window.piSquare.session.sendQueuedMessageNow(runtimeId, id);
 		} catch (err) {
 			const message = err instanceof Error ? err.message : String(err);
 			console.error("[useSessionManager.sendQueuedNow] failed:", err);

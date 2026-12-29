@@ -1,4 +1,4 @@
-import type { ExtensionContext } from "@tengen/coding-agent/extensions";
+import type { ExtensionContext } from "@pi-square/coding-agent/extensions";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_BROWSER_TOOL_NAME, createBuiltinBrowserAgentToolSource } from "./agent-tool.js";
 import type { BuiltinBrowserHost } from "./browser-host.js";

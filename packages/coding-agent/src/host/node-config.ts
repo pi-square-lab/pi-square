@@ -1,19 +1,19 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { APP_NAME, ENV_AGENT_DIR, ENV_PACKAGE_DIR, ENV_SHARE_VIEWER_URL, PACKAGE_NAME } from "../identity.js";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { APP_NAME, ENV_PACKAGE_DIR, ENV_SHARE_VIEWER_URL, PACKAGE_NAME } from "../identity.js";
 
-export { getTengenHomePath } from "@tengen/action-rpc";
+export { getPiSquareHomePath } from "@pi-square/action-rpc";
 
-declare const TENGEN_COMPILED_PACKAGE_METADATA: unknown;
+declare const PI_SQUARE_COMPILED_PACKAGE_METADATA: unknown;
 
 const moduleFilename = fileURLToPath(import.meta.url);
 const moduleDirectory = dirname(moduleFilename);
 
 /** npm 和 Desktop 使用同源 CLI Bundle，扩展必须引用同一份宿主模块。 */
-export const isCliBundle = typeof TENGEN_COMPILED_PACKAGE_METADATA !== "undefined";
+export const isCliBundle = typeof PI_SQUARE_COMPILED_PACKAGE_METADATA !== "undefined";
 
 /** Whether Bun is the current JavaScript runtime. */
 export const isBunRuntime = Boolean(process.versions.bun);
@@ -50,7 +50,7 @@ export function getUpdateInstruction(packageName: string): string {
 }
 
 export function getPackageDir(): string {
-	const configuredDirectory = process.env[ENV_PACKAGE_DIR] || process.env.PI_PACKAGE_DIR;
+	const configuredDirectory = process.env[ENV_PACKAGE_DIR];
 	if (configuredDirectory) return expandHomeDirectory(configuredDirectory);
 
 	let directory = moduleDirectory;
@@ -121,8 +121,8 @@ export function resolveCodingAgentVersion(manifest: unknown): string {
 }
 
 function loadPackageManifest(): unknown {
-	// npm 包清单属于 @tengen-agent/cli，不是 coding-agent；不能用它覆盖构建时版本。
-	if (isCliBundle) return TENGEN_COMPILED_PACKAGE_METADATA;
+	// npm 包清单属于 @pi-square-lab/cli，不是 coding-agent；不能用它覆盖构建时版本。
+	if (isCliBundle) return PI_SQUARE_COMPILED_PACKAGE_METADATA;
 	const packageJsonPath = getPackageJsonPath();
 	if (existsSync(packageJsonPath)) {
 		try {
@@ -139,13 +139,15 @@ export const VERSION = resolveCodingAgentVersion(loadPackageManifest());
 const DEFAULT_SHARE_VIEWER_URL = "https://pi.dev/session/";
 
 export function getShareViewerUrl(gistId: string): string {
-	const baseUrl = process.env[ENV_SHARE_VIEWER_URL] || process.env.PI_SHARE_VIEWER_URL || DEFAULT_SHARE_VIEWER_URL;
+	const baseUrl = process.env[ENV_SHARE_VIEWER_URL] || DEFAULT_SHARE_VIEWER_URL;
 	return `${baseUrl}#${gistId}`;
 }
 
 export function getAgentDir(): string {
-	const configuredDirectory = process.env[ENV_AGENT_DIR];
-	return configuredDirectory ? expandHomeDirectory(configuredDirectory) : join(getTengenHomePath(), "agent");
+	const directory = join(getPiSquareHomePath(), "agent");
+	const info = lstatSync(directory, { throwIfNoEntry: false });
+	if (info && !info.isDirectory()) throw new Error("Invalid pi-square Agent directory or link");
+	return directory;
 }
 
 export function getCustomThemesDir(): string {
@@ -185,11 +187,11 @@ export function getDebugLogPath(): string {
 }
 
 export function getUserSkillsDir(): string {
-	return join(getTengenHomePath(), "skills");
+	return join(getPiSquareHomePath(), "skills");
 }
 
 export function getKnowledgeDir(): string {
-	return join(getTengenHomePath(), "knowledges");
+	return join(getPiSquareHomePath(), "knowledges");
 }
 
 function expandHomeDirectory(path: string): string {

@@ -1,1 +1,1 @@
-export * from "@tengen-agent/plugin-sdk";
+export * from "@pi-square-lab/plugin-sdk";

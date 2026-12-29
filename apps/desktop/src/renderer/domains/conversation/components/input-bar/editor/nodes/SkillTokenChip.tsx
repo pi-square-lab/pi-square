@@ -1,5 +1,5 @@
 import { useSkillTokenMeta } from "@domains/conversation/hooks/useSkillTokenMeta";
-import { SkillTypeIcon } from "@tengen-agent/theme-ui/skills/skill-icon";
+import { SkillTypeIcon } from "@pi-square-lab/theme-ui/skills/skill-icon";
 import { TokenChip } from "./TokenChip";
 
 /**

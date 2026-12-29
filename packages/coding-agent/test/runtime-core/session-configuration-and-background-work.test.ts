@@ -1,6 +1,6 @@
-import type { AgentSession } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
-import type { BackgroundCommandService, BackgroundCommandSnapshot } from "@tengen/runtime-node/coding";
+import type { AgentSession } from "@pi-square/runtime-core/kernel";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
+import type { BackgroundCommandService, BackgroundCommandSnapshot } from "@pi-square/runtime-node/coding";
 import { describe, expect, it, vi } from "vitest";
 import { CodingAgentBackgroundWorkController } from "../../src/execution/background/work-controller.js";
 import { CodingAgentSessionConfigurationState } from "../../src/host/session-configuration/configuration-state.js";

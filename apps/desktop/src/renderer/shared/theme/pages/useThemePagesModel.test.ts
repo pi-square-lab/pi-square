@@ -1,4 +1,4 @@
-import type { ThemePageDefinition } from "@tengen-agent/theme-sdk";
+import type { ThemePageDefinition } from "@pi-square-lab/theme-sdk";
 import { describe, expect, it, vi } from "vitest";
 import { createThemePagesModel } from "./theme-pages-model.js";
 

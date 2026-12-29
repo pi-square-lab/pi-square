@@ -12,11 +12,11 @@ export function useAttentionSessionsSync(): void {
 	useEffect(() => {
 		let cancelled = false;
 		let receivedEvent = false;
-		const unsubscribe = window.tengen.notification.onAttentionSessionsChanged((paths) => {
+		const unsubscribe = window.piSquare.notification.onAttentionSessionsChanged((paths) => {
 			receivedEvent = true;
 			setAttentionPaths(new Set(paths));
 		});
-		void window.tengen.notification
+		void window.piSquare.notification
 			.listAttentionSessions()
 			.then((paths) => {
 				if (!cancelled && !receivedEvent) setAttentionPaths(new Set(paths));

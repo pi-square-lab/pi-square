@@ -1,7 +1,7 @@
 import { channel } from "node:diagnostics_channel";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
 import { expect, it, onTestFinished } from "vitest";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
@@ -152,7 +152,7 @@ it("RuntimeHost 调用已授权 read 一次，模型收到指定行，关闭重�
 	const file = join(run.workspace, "sample.txt");
 	await writeFile(file, "first\noriginal");
 	const audit: unknown[] = [];
-	const bus = channel("tengen.runtime-node.file-read");
+	const bus = channel("pi-square.runtime-node.file-read");
 	const collect = (event: unknown) => audit.push(event);
 	bus.subscribe(collect);
 	onTestFinished(() => {

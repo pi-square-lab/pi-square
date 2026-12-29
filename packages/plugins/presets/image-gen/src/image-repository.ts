@@ -1,5 +1,5 @@
-import { readJsonFile, writeJsonFile } from "@tengen-agent/plugin-sdk";
-import type { PluginImageRef, PluginStorageApi, PluginStoredBlobRef } from "@tengen-agent/plugin-sdk";
+import { readJsonFile, writeJsonFile } from "@pi-square-lab/plugin-sdk";
+import type { PluginImageRef, PluginStorageApi, PluginStoredBlobRef } from "@pi-square-lab/plugin-sdk";
 
 interface ImageRecord {
 	id: string;

@@ -12,13 +12,13 @@ import { SettingsMenu } from "./SettingsMenu";
 const i18n = createInstance();
 await i18n.init({ lng: "en", fallbackLng: "en", resources: { en: { settings, project } } });
 
-vi.mock("@tengen-agent/theme-sdk", () => ({
+vi.mock("@pi-square-lab/theme-sdk", () => ({
 	useThemeComponent: (_key: string, fallback: unknown) => fallback,
 }));
 
 beforeEach(() => {
 	closeSettingsModal();
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		im: {
 			subscribeStatus: async () => () => {},
 			getStatus: async () => ({ transport: "offline" }),

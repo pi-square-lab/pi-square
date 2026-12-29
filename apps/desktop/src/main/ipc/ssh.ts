@@ -1,5 +1,5 @@
-import { listWslDistros } from "@tengen/runtime-node/coding";
-import type { SshHostInput } from "@tengen/ssh-transport";
+import { listWslDistros } from "@pi-square/runtime-node/coding";
+import type { SshHostInput } from "@pi-square/ssh-transport";
 import { ipcMain } from "electron";
 import { SSH_PROMPT_CHANNELS } from "../../shared/ssh-prompt-ipc.js";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
@@ -12,22 +12,22 @@ import { sshCredentialRef } from "../ssh/ssh-prompt-service.js";
 import { getSshConnection, getSshHostStatus } from "../ssh/ssh-runtime.js";
 
 const CHANNELS = {
-	LIST_HOSTS: "tengen:ssh:list-hosts",
-	CREATE_HOST: "tengen:ssh:create-host",
-	UPDATE_HOST: "tengen:ssh:update-host",
-	REMOVE_HOST: "tengen:ssh:remove-host",
-	REBIND_HOST: "tengen:ssh:rebind-host",
-	IMPORT_CONFIG: "tengen:ssh:import-config",
-	LIST_CONFIG_ALIASES: "tengen:ssh:list-config-aliases",
-	LIST_WSL_DISTROS: "tengen:ssh:list-wsl-distros",
-	TEST_HOST: "tengen:ssh:test-host",
-	HOST_STATUS: "tengen:ssh:get-host-status",
-	LIST_REMOTE_DIR: "tengen:ssh:list-remote-dir",
-	LIST_LISTENING_PORTS: "tengen:ssh:list-listening-ports",
-	LIST_FORWARDS: "tengen:ssh:list-port-forwards",
-	OPEN_FORWARD: "tengen:ssh:open-port-forward",
-	CLOSE_FORWARD: "tengen:ssh:close-port-forward",
-	TERMINATE_PROCESS: "tengen:ssh:terminate-process",
+	LIST_HOSTS: "pi-square:ssh:list-hosts",
+	CREATE_HOST: "pi-square:ssh:create-host",
+	UPDATE_HOST: "pi-square:ssh:update-host",
+	REMOVE_HOST: "pi-square:ssh:remove-host",
+	REBIND_HOST: "pi-square:ssh:rebind-host",
+	IMPORT_CONFIG: "pi-square:ssh:import-config",
+	LIST_CONFIG_ALIASES: "pi-square:ssh:list-config-aliases",
+	LIST_WSL_DISTROS: "pi-square:ssh:list-wsl-distros",
+	TEST_HOST: "pi-square:ssh:test-host",
+	HOST_STATUS: "pi-square:ssh:get-host-status",
+	LIST_REMOTE_DIR: "pi-square:ssh:list-remote-dir",
+	LIST_LISTENING_PORTS: "pi-square:ssh:list-listening-ports",
+	LIST_FORWARDS: "pi-square:ssh:list-port-forwards",
+	OPEN_FORWARD: "pi-square:ssh:open-port-forward",
+	CLOSE_FORWARD: "pi-square:ssh:close-port-forward",
+	TERMINATE_PROCESS: "pi-square:ssh:terminate-process",
 } as const;
 
 function asString(value: unknown): string {

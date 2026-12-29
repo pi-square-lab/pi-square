@@ -38,7 +38,7 @@ function isSameDismissedTrigger(dismissed: DismissedTrigger | null, next: Trigge
 
 async function readFileSize(path: string, isDirectory: boolean): Promise<number | undefined> {
 	if (isDirectory) return undefined;
-	const stat = await window.tengen.fs.stat(path).catch(() => null);
+	const stat = await window.piSquare.fs.stat(path).catch(() => null);
 	return stat && stat.size > 0 ? stat.size : undefined;
 }
 

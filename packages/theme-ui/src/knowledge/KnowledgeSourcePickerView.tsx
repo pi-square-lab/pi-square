@@ -1,5 +1,5 @@
 import { useState, type JSX } from "react";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui";
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui";
 
 export interface KnowledgeSourcePickerViewLabels {
 	readonly addMaterials: string;

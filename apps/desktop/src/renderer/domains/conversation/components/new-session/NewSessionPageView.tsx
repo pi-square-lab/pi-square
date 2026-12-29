@@ -2,10 +2,10 @@ import { ActivityPanel } from "@domains/activity-panel/components/ActivityPanel"
 import { motion, useReducedMotion } from "motion/react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@shared/lib/utils";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { NewSessionHeroIdentity } from "@tengen-agent/theme-ui";
-import { NewSessionPageLayoutView } from "@tengen-agent/theme-ui/chat/NewSessionPageLayoutView";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { NewSessionHeroIdentity } from "@pi-square-lab/theme-ui";
+import { NewSessionPageLayoutView } from "@pi-square-lab/theme-ui/chat/NewSessionPageLayoutView";
 import {
 	PANEL_REVEAL_DURATION,
 	PANEL_REVEAL_EASE,

@@ -1,4 +1,4 @@
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
 import {
 	createRuntimeObservationPublisher,
 	InMemoryRuntimeSessionMarkerIndex,
@@ -7,9 +7,9 @@ import {
 	type RuntimeObservationRecord,
 	type RuntimeResourceContext,
 	type RuntimeResources,
-} from "@tengen/runtime-core";
-import type { ConversationContinuationResult } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core";
+import type { ConversationContinuationResult } from "@pi-square/runtime-core/kernel";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type CodingAgentSessionResourceIndexes,

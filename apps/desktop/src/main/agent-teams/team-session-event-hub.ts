@@ -2,10 +2,10 @@ import {
 	correlateTeamMemberToolExecution,
 	type TeamObservationPublisher,
 	type TeamSessionDocument,
-} from "@tengen/agent-team";
-import { type AssistantMessage, type AssistantMessageEvent, createAssistantMessage } from "@tengen/ai";
-import type { RuntimeHost, RuntimeSessionExecutionObservation, SessionEvent } from "@tengen/runtime-core";
-import type { ConversationMessageStreamEvent } from "@tengen/runtime-core/conversation";
+} from "@pi-square/agent-team";
+import { type AssistantMessage, type AssistantMessageEvent, createAssistantMessage } from "@pi-square/ai";
+import type { RuntimeHost, RuntimeSessionExecutionObservation, SessionEvent } from "@pi-square/runtime-core";
+import type { ConversationMessageStreamEvent } from "@pi-square/runtime-core/conversation";
 import type {
 	DesktopTeamActiveStreamEvent,
 	DesktopTeamContextUsageEvent,
@@ -36,6 +36,7 @@ export interface ActiveTeamMemberTurn {
 }
 
 interface TeamRuntimeStreamHost {
+	readonly textOnly?: boolean;
 	readonly runtime: () => RuntimeHost;
 	readonly getSession: (teamSessionId: string) => TeamSessionDocument | undefined;
 	readonly observe: (session: TeamSessionDocument) => TeamObservationPublisher | undefined;
@@ -201,7 +202,7 @@ export class TeamSessionEventHub {
 			});
 			let unsubscribeExecution = () => {};
 			try {
-				if (typeof runtime.subscribeExecutionObservations === "function") {
+				if (!this.host.textOnly && typeof runtime.subscribeExecutionObservations === "function") {
 					unsubscribeExecution = runtime.subscribeExecutionObservations(runtimeState.sessionId, (observation) => {
 						const active = this.activeMemberTurns.get(runtimeState.sessionId);
 						if (!active) return;

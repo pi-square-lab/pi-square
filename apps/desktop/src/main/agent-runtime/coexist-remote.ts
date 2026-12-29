@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
-import { remoteTarget, remoteTool } from "@tengen/cli-host/durable/text-binding";
-import { operationDigest } from "@tengen/runtime-node/durable";
-import { isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport";
+import { remoteTarget, remoteTool } from "@pi-square/cli-host/durable/text-binding";
+import { operationDigest } from "@pi-square/runtime-node/durable";
+import { isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport";
 import { type BrowserWindow, dialog } from "electron";
 import { readConfigSync } from "../config/desktop-config-store.js";
 import { mainT } from "../i18n/index.js";

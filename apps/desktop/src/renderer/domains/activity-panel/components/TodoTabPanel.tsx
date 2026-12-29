@@ -1,4 +1,4 @@
-import { TodoTabPanelView } from "@tengen-agent/theme-ui/activity/TodoTabPanelView";
+import { TodoTabPanelView } from "@pi-square-lab/theme-ui/activity/TodoTabPanelView";
 import { useTodoTabPanelModel } from "../hooks/useTodoTabPanelModel";
 
 export function TodoTabPanel(): JSX.Element {

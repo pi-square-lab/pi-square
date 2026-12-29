@@ -25,9 +25,9 @@ const dirs = await vi.hoisted(async () => {
 	return { root, home: join(root, "数据 #1"), user: join(root, "user") };
 });
 vi.mock("node:os", async (original) => ({ ...(await original<object>()), homedir: () => dirs.user }));
-vi.mock("@tengen/action-rpc", async (original) => ({
+vi.mock("@pi-square/action-rpc", async (original) => ({
 	...(await original<object>()),
-	getTengenHomePath: () => dirs.home,
+	getPiSquareHomePath: () => dirs.home,
 }));
 vi.mock("electron", () => ({ protocol: {}, app: { getPath: () => dirs.user, getAppPath: () => dirs.root } }));
 vi.mock("../ssh/ssh-runtime.js", () => ({ getSshConnection: () => undefined }));
@@ -43,7 +43,7 @@ function file(path: string) {
 	return handleFileRequest(new Request(createLocalFileUrl(path)));
 }
 function media(path: string) {
-	return handleMediaRequest(new Request(`tengen-media://local/stream?path=${encodeURIComponent(path)}`));
+	return handleMediaRequest(new Request(`pi-square-media://local/stream?path=${encodeURIComponent(path)}`));
 }
 async function expectImage(response: Response) {
 	expect(response.status).toBe(200);

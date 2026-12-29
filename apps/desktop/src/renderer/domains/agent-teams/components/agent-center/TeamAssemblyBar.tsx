@@ -1,8 +1,8 @@
-import type { AgentProfile } from "@tengen/agent-team";
+import type { AgentProfile } from "@pi-square/agent-team";
 import { useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
-import { Button, Input } from "@tengen-agent/ui";
+import { Button, Input } from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
 import type { TeamAssemblyDraft } from "../../lib/team-assembly";
 import { AgentAvatarStack } from "./AgentAvatarStack";
 

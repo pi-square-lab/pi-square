@@ -1,4 +1,4 @@
-import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@tengen/runtime-core";
+import { createRuntimeObservationPublisher, type RuntimeObservationRecord } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type { CompactionPreparation, CompactionResult } from "../../../src/compaction/index.js";
 import { BackgroundCompaction } from "../../../src/compaction/runtime/background-compaction.js";

@@ -1,4 +1,4 @@
-import { BatchProjectNotificationFieldView } from "@tengen-agent/theme-ui/batch-tasks/BatchProjectNotificationFieldView";
+import { BatchProjectNotificationFieldView } from "@pi-square-lab/theme-ui/batch-tasks/BatchProjectNotificationFieldView";
 import { useTranslation } from "react-i18next";
 
 export function BatchProjectNotificationField({

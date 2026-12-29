@@ -1,10 +1,14 @@
-import { CapabilityAccessController, CapabilityHub, type CapabilityProviderBinding } from "@tengen/capability-runtime";
+import {
+	CapabilityAccessController,
+	CapabilityHub,
+	type CapabilityProviderBinding,
+} from "@pi-square/capability-runtime";
 import type {
 	CapabilityAccessHandle,
 	CapabilityAccessSessionFactory,
 	CapabilityAccessSessionOptions,
 	Disposable,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export class RendererCapabilityHost implements CapabilityAccessSessionFactory {
 	private readonly hub = new CapabilityHub();

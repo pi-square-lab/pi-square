@@ -9,9 +9,9 @@ import {
 import type { DesktopApi } from "../api.js";
 import { onIpcEvent } from "./helper.js";
 
-const GET_INITIAL_CHANNEL = "tengen:i18n:get-initial-language";
-const SET_LANGUAGE_CHANNEL = "tengen:i18n:set-language";
-const LANGUAGE_CHANGED_CHANNEL = "tengen:i18n:language-changed";
+const GET_INITIAL_CHANNEL = "pi-square:i18n:get-initial-language";
+const SET_LANGUAGE_CHANNEL = "pi-square:i18n:set-language";
+const LANGUAGE_CHANGED_CHANNEL = "pi-square:i18n:language-changed";
 
 function normalizeLanguageState(raw: unknown): LanguageState {
 	if (raw && typeof raw === "object" && !Array.isArray(raw)) {

@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 async function createStorageIndex(teamId: string, teamName: string): Promise<string> {
-	const root = await mkdtemp(resolve(tmpdir(), "tengen-team-workspace-"));
+	const root = await mkdtemp(resolve(tmpdir(), "pi-square-team-workspace-"));
 	temporaryDirectories.push(root);
 	const storageRoot = resolve(root, "agent-teams");
 	await mkdir(storageRoot, { recursive: true });

@@ -1,7 +1,7 @@
 {
-	"name": "@tengen/runtime-storage",
+	"name": "@pi-square/runtime-storage",
 	"version": "0.1.0",
-	"description": "Platform-neutral conversation storage contracts and schemas for Tengen runtimes",
+	"description": "Platform-neutral conversation storage contracts and schemas for pi-square runtimes",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -25,7 +25,7 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.41",
-		"@tengen/runtime-core": "workspace:*"
+		"@pi-square/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"typescript": "catalog:",

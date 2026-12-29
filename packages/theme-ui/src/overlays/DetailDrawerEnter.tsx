@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 

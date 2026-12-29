@@ -1,10 +1,10 @@
-import type { PluginOfficialApi } from "@tengen-agent/plugin-sdk";
+import type { PluginOfficialApi } from "@pi-square-lab/plugin-sdk";
 
 export function createOfficialSchedulerApi(
 	assertOfficial: () => void,
 	capabilitySessionId: string,
 ): PluginOfficialApi["scheduler"] {
-	const scheduler = window.tengen.plugins.internalCapabilities.scheduler;
+	const scheduler = window.piSquare.plugins.internalCapabilities.scheduler;
 	return {
 		listTasks: async () => {
 			assertOfficial();

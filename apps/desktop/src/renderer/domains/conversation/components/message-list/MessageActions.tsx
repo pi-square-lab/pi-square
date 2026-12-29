@@ -1,4 +1,4 @@
-import { CopyButton as ThemeCopyButton, formatDuration, formatTime, RelativeTimeLabel } from "@tengen-agent/theme-ui/chat/MessageActions";
+import { CopyButton as ThemeCopyButton, formatDuration, formatTime, RelativeTimeLabel } from "@pi-square-lab/theme-ui/chat/MessageActions";
 import { useTranslation } from "react-i18next";
 
 export { formatDuration, formatTime, RelativeTimeLabel };

@@ -8,7 +8,7 @@ import "@xterm/xterm/css/xterm.css";
 import { isMac } from "@shared/lib/platform";
 import { pathBasename } from "@shared/lib/utils";
 import { fontSizePreferencesAtom, resolveTerminalFontSize } from "@shared/store/atoms";
-import { ContextMenuView } from "@tengen-agent/theme-ui/shared";
+import { ContextMenuView } from "@pi-square-lab/theme-ui/shared";
 import { useAtom, useAtomValue } from "jotai";
 import { type JSX, type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -154,7 +154,7 @@ export function TerminalSurface(): JSX.Element {
 				snapshotTimer = undefined;
 			}
 			try {
-				void window.tengen.terminal.saveSnapshot(tabId, serialize.serialize({ scrollback: SNAPSHOT_SCROLLBACK }));
+				void window.piSquare.terminal.saveSnapshot(tabId, serialize.serialize({ scrollback: SNAPSHOT_SCROLLBACK }));
 			} catch {
 				// 快照是尽力而为的：存不上只是下次回来终端是空的，不该影响使用。
 			}
@@ -177,16 +177,16 @@ export function TerminalSurface(): JSX.Element {
 		void (async () => {
 			try {
 				// 先回放上次的输出，再接新进程：顺序反了用户会以为回放内容是活的。
-				const snapshot = await window.tengen.terminal.loadSnapshot(tabId);
+				const snapshot = await window.piSquare.terminal.loadSnapshot(tabId);
 				if (disposed) return;
 				if (snapshot) {
 					terminal.write(snapshot);
 					terminal.writeln(`\r\n${t("bottomPanel.terminal.previousOutput")}`);
 				}
 				const size = fitIfMeasurable() ?? { cols: terminal.cols, rows: terminal.rows };
-				const result = await window.tengen.terminal.open({ cwd, cols: size.cols, rows: size.rows });
+				const result = await window.piSquare.terminal.open({ cwd, cols: size.cols, rows: size.rows });
 				if (disposed) {
-					void window.tengen.terminal.close(result.terminalId);
+					void window.piSquare.terminal.close(result.terminalId);
 					return;
 				}
 				terminalId = result.terminalId;
@@ -197,7 +197,7 @@ export function TerminalSurface(): JSX.Element {
 				setStatus("running");
 
 				cleanups.push(
-					window.tengen.terminal.onEvent((envelope: TerminalEventEnvelope) => {
+					window.piSquare.terminal.onEvent((envelope: TerminalEventEnvelope) => {
 						if (envelope.terminalId !== terminalId) return;
 						const event = envelope.event;
 						if (event.kind === "data") {
@@ -223,20 +223,20 @@ export function TerminalSurface(): JSX.Element {
 				);
 
 				const inputSubscription = terminal.onData((data) => {
-					if (terminalId) void window.tengen.terminal.write(terminalId, data);
+					if (terminalId) void window.piSquare.terminal.write(terminalId, data);
 				});
 				cleanups.push(() => inputSubscription.dispose());
 
 				const claimed = claimTerminalLaunch(launchRef.current);
 				if (claimed) {
 					handleRef.current.setPayload(claimed.payload);
-					void window.tengen.terminal.write(result.terminalId, claimed.input);
+					void window.piSquare.terminal.write(result.terminalId, claimed.input);
 				}
 
 				// 有活进程时关闭要先确认；空闲时把守卫撤掉，免得每次关都问一遍。
 				handleRef.current.setCloseGuard(async () => {
 					if (!terminalId) return true;
-					const foreground = await window.tengen.terminal.foregroundProcess(terminalId);
+					const foreground = await window.piSquare.terminal.foregroundProcess(terminalId);
 					if (!foreground) return true;
 					return {
 						title: t("bottomPanel.terminal.closeConfirm.title"),
@@ -255,7 +255,7 @@ export function TerminalSurface(): JSX.Element {
 
 		const applyFit = (): void => {
 			const size = fitIfMeasurable();
-			if (size && terminalId) void window.tengen.terminal.resize(terminalId, size.cols, size.rows);
+			if (size && terminalId) void window.piSquare.terminal.resize(terminalId, size.cols, size.rows);
 		};
 		refitRef.current = applyFit;
 		cleanups.push(() => {
@@ -269,7 +269,7 @@ export function TerminalSurface(): JSX.Element {
 		return () => {
 			disposed = true;
 			for (const cleanup of cleanups) cleanup();
-			if (terminalId) void window.tengen.terminal.close(terminalId);
+			if (terminalId) void window.piSquare.terminal.close(terminalId);
 			terminal.dispose();
 		};
 	}, [cwd, tabId, t]);

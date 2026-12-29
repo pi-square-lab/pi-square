@@ -2,8 +2,8 @@ import type { Dirent } from "node:fs";
 import { cp, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import {
 	FILE_EXPLORER_ENTRY_EXISTS_ERROR,
 	getFileExplorerEntryNameIssue,
@@ -244,7 +244,7 @@ export function openPreviewSource(filePath: string): PreviewFileSource {
 export async function readFilesystemFile(filePath: string): Promise<{ content: string; encoding: "utf8" | "base64" }> {
 	// Only managed text attachments are previewable outside project roots. Never authorize the data directory itself.
 	if (isAbsolute(filePath) && /^pasted-[a-zA-Z0-9-]{1,100}\.txt$/.test(basename(filePath))) {
-		const parts = relative(getTengenHomePath(), filePath).split(sep);
+		const parts = relative(getPiSquareHomePath(), filePath).split(sep);
 		if (parts.length === 3 && parts[0] === "pasted-text" && !filePath.split(/[\\/]/).includes("..")) {
 			const { handle, size } = await openManagedPreviewFile(parts);
 			try {

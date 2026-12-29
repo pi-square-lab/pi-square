@@ -1,4 +1,4 @@
-import type { PluginNavBadge } from "@tengen-agent/plugin-sdk";
+import type { PluginNavBadge } from "@pi-square-lab/plugin-sdk";
 import type { SidebarNavBadge } from "./types";
 
 /**

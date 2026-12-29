@@ -1,4 +1,4 @@
-import { BackgroundTasksTabPanelView } from "@tengen-agent/theme-ui/activity/BackgroundTasksTabPanelView";
+import { BackgroundTasksTabPanelView } from "@pi-square-lab/theme-ui/activity/BackgroundTasksTabPanelView";
 import { useBackgroundTasksTabPanelModel } from "../hooks/useBackgroundTasksTabPanelModel";
 
 export function BackgroundTasksTabPanel(): JSX.Element {

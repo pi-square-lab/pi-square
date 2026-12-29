@@ -23,7 +23,7 @@ import type {
 	PluginTurnCardContribution,
 	PluginWorkspaceViewContribution,
 	PluginWorkspaceViewHeader,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { atom, getDefaultStore } from "jotai";
 import type { ChatConversationItem } from "./chat-atoms";
 
@@ -294,7 +294,7 @@ export interface SessionInputActionState {
 	knowledgeRetrieval: boolean;
 }
 
-export const SESSION_INPUT_ACTIONS_STORAGE_KEY = "tengen-session-input-actions";
+export const SESSION_INPUT_ACTIONS_STORAGE_KEY = "pi-square-session-input-actions";
 
 function normalizeSessionInputActionState(raw: unknown): SessionInputActionState | null {
 	if (raw == null || typeof raw !== "object") return null;
@@ -375,7 +375,7 @@ export function syncHardIsolationContributionModes(activeIds: ReadonlySet<string
 		byPlugin.set(action.pluginId, (byPlugin.get(action.pluginId) ?? false) || on);
 	}
 	for (const [pluginId, active] of byPlugin) {
-		void window.tengen.plugins.setContributionMode(pluginId, active);
+		void window.piSquare.plugins.setContributionMode(pluginId, active);
 	}
 }
 

@@ -9,7 +9,7 @@ describe("edit tool block mode", () => {
 	let file: string;
 
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "tengen-edit-block-"));
+		dir = mkdtempSync(join(tmpdir(), "pi-square-edit-block-"));
 		file = join(dir, "sample.ts");
 		writeFileSync(file, ["const a = 1;", "const b = 2;", "const c = 3;", "const d = 4;", "const e = 5;"].join("\n"));
 	});
@@ -295,7 +295,7 @@ describe("edit tool structural regression guard", () => {
 	let dir: string;
 
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "tengen-edit-structure-"));
+		dir = mkdtempSync(join(tmpdir(), "pi-square-edit-structure-"));
 	});
 
 	afterEach(() => {
@@ -481,7 +481,7 @@ describe("edit tool exact-text mode", () => {
 	let file: string;
 
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "tengen-edit-exact-"));
+		dir = mkdtempSync(join(tmpdir(), "pi-square-edit-exact-"));
 		file = join(dir, "sample.ts");
 		writeFileSync(
 			file,

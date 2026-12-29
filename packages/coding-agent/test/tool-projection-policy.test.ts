@@ -1,5 +1,5 @@
-import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { TOOL_CALL_DESCRIPTION_TEXT } from "@tengen/runtime-tools";
+import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import { TOOL_CALL_DESCRIPTION_TEXT } from "@pi-square/runtime-tools";
 import { describe, expect, it } from "vitest";
 import { createCodingAgentToolProjectionPipeline } from "../src/tool-policy/tool-projection-policy.js";
 

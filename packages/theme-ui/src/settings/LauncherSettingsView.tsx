@@ -1,12 +1,12 @@
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
-import { Button } from "@tengen-agent/ui/button";
-import { cn, GLASS_PANEL_CLASS } from "@tengen-agent/ui/utils";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
+import { Button } from "@pi-square-lab/ui/button";
+import { cn, GLASS_PANEL_CLASS } from "@pi-square-lab/ui/utils";
 import { LayoutGroup } from "motion/react";
 import type { JSX } from "react";
 import { CommandMenuRow } from "../overlays/CommandMenuRow";
 import { COMMAND_MENU_FLOATING_GROUP_CLASS } from "../overlays/CommandMenuView";
 import { SplashInputHeader } from "../overlays/SplashParts";
-import { TengenKbd } from "../shared/TengenKbd";
+import { PiSquareKbd } from "../shared/PiSquareKbd";
 import { SettingHeading, SettingRow, SettingSection, settingRowDividerClass, type SettingSectionMeta } from "./SettingChrome";
 import { ShortcutRecorderView } from "./ShortcutRecorderView";
 
@@ -100,7 +100,7 @@ export function LauncherSettingsView({
 				<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 px-4 py-3">
 					<p className="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
 						<span>{labels.pressBefore}</span>
-						<TengenKbd keys={shortcut} size="sm" />
+						<PiSquareKbd keys={shortcut} size="sm" />
 						<span>{labels.pressAfter}</span>
 					</p>
 					<Button variant="primary" onClick={onOpenLauncher}>
@@ -185,7 +185,7 @@ function LauncherPreview({
 						onChange={noop}
 						autoFocus={false}
 						inputProps={{ readOnly: true, tabIndex: -1 }}
-						trailing={<TengenKbd keys={shortcut} size="sm" variant="flat" />}
+						trailing={<PiSquareKbd keys={shortcut} size="sm" variant="flat" />}
 					/>
 					<div className="relative px-1.5 pt-1.5 pb-14">
 						{groups.map((group, groupIndex) => (
@@ -227,7 +227,7 @@ function LauncherPreview({
 									label={
 										<span className="inline-flex items-center gap-2">
 											{labels.previewOpen}
-											<TengenKbd keys="enter" size="sm" variant="flat" />
+											<PiSquareKbd keys="enter" size="sm" variant="flat" />
 										</span>
 									}
 								/>
@@ -236,7 +236,7 @@ function LauncherPreview({
 									label={
 										<span className="inline-flex items-center gap-2">
 											{labels.previewClose}
-											<TengenKbd keys="esc" size="sm" variant="flat" />
+											<PiSquareKbd keys="esc" size="sm" variant="flat" />
 										</span>
 									}
 								/>

@@ -24,19 +24,19 @@ function install(cwd, deps) {
 	writeFileSync(path, JSON.stringify({ ...manifest, dependencies: deps }));
 	run(cwd, "install", "--no-frozen-lockfile", "--ignore-scripts");
 }
-const root = mkdtempSync(join(tmpdir(), "tengen-npm-consumer-"));
+const root = mkdtempSync(join(tmpdir(), "pi-square-npm-consumer-"));
 const project = join(root, "demo");
 try {
 	writeFileSync(join(root, "package.json"), JSON.stringify({ private: true, packageManager: "pnpm@12.29.0" }));
-	install(root, { "@tengen-agent/plugin-cli": dependencies["@tengen-agent/plugin-cli"], "@tengen-agent/cli": dependencies["@tengen-agent/cli"] });
-	const version = run(root, "exec", "tengen", "--version");
+	install(root, { "@pi-square-lab/plugin-cli": dependencies["@pi-square-lab/plugin-cli"], "@pi-square-lab/cli": dependencies["@pi-square-lab/cli"] });
+	const version = run(root, "exec", "pi-square", "--version");
 	if (version !== inspectArtifact("cli").version) throw new Error(`CLI 版本错误：${version}`);
-	run(root, "exec", "tengen-plugin-cli", "init", "demo", "--id", "demo", "--name", "Demo");
+	run(root, "exec", "pi-square-plugin-cli", "init", "demo", "--id", "demo", "--name", "Demo");
 	const template = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
-	const rest = Object.fromEntries(Object.entries(dependencies).filter(([name]) => !template.devDependencies[name] && name !== "@tengen-agent/cli"));
+	const rest = Object.fromEntries(Object.entries(dependencies).filter(([name]) => !template.devDependencies[name] && name !== "@pi-square-lab/cli"));
 	install(project, rest);
 	for (const task of ["check", "build", "pack", "validate"]) console.log(run(project, "run", task));
-	if (!readdirSync(join(project, "release")).some((file) => file.endsWith(".tengenpkg"))) throw new Error("缺少插件安装包");
+	if (!readdirSync(join(project, "release")).some((file) => file.endsWith(".pisquarepkg"))) throw new Error("缺少插件安装包");
 	console.log(`CLI ${version} 与插件交付链通过`);
 } finally {
 	rmSync(root, { recursive: true, force: true, maxRetries: 3 });

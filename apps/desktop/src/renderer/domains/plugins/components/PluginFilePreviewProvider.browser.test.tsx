@@ -2,8 +2,8 @@
 
 import { pluginFilePreviewsAtom } from "@shared/store/atoms";
 import { cleanup, render, screen } from "@testing-library/react";
-import type { PluginFilePreviewProps } from "@tengen-agent/plugin-sdk";
-import { FilePreview } from "@tengen-agent/theme-ui/plugin-ui";
+import type { PluginFilePreviewProps } from "@pi-square-lab/plugin-sdk";
+import { FilePreview } from "@pi-square-lab/theme-ui/plugin-ui";
 import { getDefaultStore } from "jotai";
 import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,7 @@ function readBlob(blob: Blob): Promise<ArrayBuffer> {
 beforeEach(() => {
 	let next = 0;
 	URL.createObjectURL = (blob: Blob) => {
-		const url = `blob:tengen-test/${next++}`;
+		const url = `blob:pi-square-test/${next++}`;
 		blobs.set(url, blob);
 		return url;
 	};

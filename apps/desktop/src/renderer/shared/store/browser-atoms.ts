@@ -11,7 +11,7 @@ const BROWSER_TAB_KEY = "browser";
 
 export type LinkOpenTarget = "builtin" | "system";
 
-export const LINK_OPEN_TARGET_STORAGE_KEY = "tengen-link-open-target";
+export const LINK_OPEN_TARGET_STORAGE_KEY = "pi-square-link-open-target";
 
 function readCachedLinkOpenTarget(): LinkOpenTarget {
 	try {
@@ -96,7 +96,7 @@ export const openUrlInActivityWorkspaceAtom = atom(null, (_get, set, input: Open
 	});
 	set(revealBrowserTabForWorkspaceAtom, input.workspaceId);
 
-	const browserApi = typeof window !== "undefined" ? window.tengen?.browser : undefined;
+	const browserApi = typeof window !== "undefined" ? window.piSquare?.browser : undefined;
 	if (browserApi?.navigate) {
 		void browserApi
 			.navigate({

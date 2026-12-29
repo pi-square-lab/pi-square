@@ -1,4 +1,4 @@
-import type { Api, Model } from "@tengen/ai";
+import type { Api, Model } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../agent-runtime/host-services.js", () => ({

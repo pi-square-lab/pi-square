@@ -1,4 +1,4 @@
-import { ConversationTagEditorDialogView } from "@tengen-agent/theme-ui/project/ConversationTagEditorDialogView";
+import { ConversationTagEditorDialogView } from "@pi-square-lab/theme-ui/project/ConversationTagEditorDialogView";
 import { useConversationTagEditorModel } from "../hooks/useConversationTagEditorModel";
 
 export function ConversationTagEditorDialog(): JSX.Element | null {

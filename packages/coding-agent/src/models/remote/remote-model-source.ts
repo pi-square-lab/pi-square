@@ -1,5 +1,5 @@
+import { type Api, isAnthropicMessagesApi, type Model } from "@pi-square/ai";
 import { Value } from "@sinclair/typebox/value";
-import { type Api, isAnthropicMessagesApi, type Model } from "@tengen/ai";
 import { endpointTransport, RETIRED_CODEX_API } from "../configuration/endpoint-transport.js";
 import { type RemoteModelsResponse, RemoteModelsResponseSchema } from "../configuration/model-config-schema.js";
 

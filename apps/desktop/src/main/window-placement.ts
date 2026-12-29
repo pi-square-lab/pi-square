@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
-import { createVersionedJsonConfigStore } from "@tengen/toolkit/config-store";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import { createVersionedJsonConfigStore } from "@pi-square/toolkit/config-store";
 import { app } from "electron";
 import { getAppLogger } from "./logger.js";
 

@@ -43,12 +43,13 @@ export interface RemoteDesktopTextChannelHandlers {
 	onClose?(reason?: string): void;
 }
 
-export const REMOTE_DESKTOP_CONTROL_CHANNEL = "tengen-control-v2";
+const REMOTE_DESKTOP_INPUT_CHANNEL = "pi-square-input-v1";
+export const REMOTE_DESKTOP_CONTROL_CHANNEL = "pi-square-control-v2";
 /**
  * The phone says how large it shows the screen (`RemoteViewMessage`). The desktop opens it,
  * so a phone only sends where a desktop listens; older phones close it.
  */
-export const REMOTE_DESKTOP_VIEW_CHANNEL = "tengen-view-v1";
+export const REMOTE_DESKTOP_VIEW_CHANNEL = "pi-square-view-v1";
 const MAX_CONTROL_MESSAGE_CHARS = 1_500_000;
 /** How long a rejoined viewer may stay disconnected before it counts as replaced; the phone gives up after as long. */
 const VIEWER_DISCONNECT_GRACE_MS = 5_000;
@@ -138,7 +139,7 @@ export class RemoteDesktopHost {
 			this.screenSender = transceiver.sender;
 			this.screen = new ScreenSender(transceiver.sender, this.logger);
 		}
-		this.inputChannel = this.peer.createDataChannel("tengen-input-v1", { ordered: true });
+		this.inputChannel = this.peer.createDataChannel(REMOTE_DESKTOP_INPUT_CHANNEL, { ordered: true });
 		this.configureInputChannel(this.inputChannel);
 		if (this.control) {
 			this.controlChannel = this.peer.createDataChannel(REMOTE_DESKTOP_CONTROL_CHANNEL, { ordered: true });
@@ -405,7 +406,7 @@ export class RemoteDesktopViewer {
 			this.onStream(stream);
 		};
 		this.peer.ondatachannel = (event) => {
-			if (event.channel.label !== "tengen-input-v1" || this.inputChannel) {
+			if (event.channel.label !== REMOTE_DESKTOP_INPUT_CHANNEL || this.inputChannel) {
 				event.channel.close();
 				return;
 			}

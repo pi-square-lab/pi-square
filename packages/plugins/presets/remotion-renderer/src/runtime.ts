@@ -1,4 +1,4 @@
-import type { PluginContext } from "@tengen-agent/plugin-sdk";
+import type { PluginContext } from "@pi-square-lab/plugin-sdk";
 
 let pluginContext: PluginContext | null = null;
 

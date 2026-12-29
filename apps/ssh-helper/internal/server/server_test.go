@@ -40,6 +40,16 @@ type rawNotification struct {
 	Params json.RawMessage `json:"params"`
 }
 
+func stateFixture(t *testing.T) string {
+	t.Helper()
+	// Darwin 的临时目录可能位于 /var 别名下，私有任务根应使用物理路径。
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(base, "state")
+}
+
 func startServer(t *testing.T, stateDir string) *client {
 	t.Helper()
 	requestReader, requestWriter := io.Pipe()
@@ -53,7 +63,11 @@ func startServer(t *testing.T, stateDir string) *client {
 	}
 	server := New(Options{StateDir: stateDir, WatchInterval: 20 * time.Millisecond})
 	go func() {
-		_ = server.Serve(requestReader, responseWriter)
+		err := server.Serve(requestReader, responseWriter)
+		requestReader.CloseWithError(err)
+		if err != nil {
+			t.Errorf("serve: %v", err)
+		}
 		responseWriter.Close()
 	}()
 	go func() {
@@ -139,20 +153,21 @@ func (c *client) mustCall(method string, params any, result any) {
 func encode(text string) string { return base64.StdEncoding.EncodeToString([]byte(text)) }
 
 func TestHelloReportsProtocolVersionAndPlatform(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var hello struct {
+		Product         string `json:"product"`
 		ProtocolVersion string `json:"protocolVersion"`
 		OS              string `json:"os"`
 		Home            string `json:"home"`
 	}
 	c.mustCall("hello", nil, &hello)
-	if hello.ProtocolVersion == "" || hello.OS == "" || hello.Home == "" {
+	if hello.Product != "pi-square" || hello.ProtocolVersion != "1.1.0" || hello.OS == "" || hello.Home == "" {
 		t.Fatalf("incomplete handshake: %+v", hello)
 	}
 }
 
 func TestUnknownMethodIsAnErrorNotAHang(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	response := c.call("future.method", nil, nil)
 	if response.Error == nil || response.Error.Code != "ENOSYS" {
 		t.Fatalf("want ENOSYS, got %+v", response.Error)
@@ -169,7 +184,7 @@ func TestWriteKeepsExecutableBitAndWritesThroughSymlinks(t *testing.T) {
 	if err := os.Symlink(script, link); err != nil {
 		t.Fatal(err)
 	}
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 
 	c.mustCall("fs.writeFile", map[string]any{"path": link, "data": encode("new")}, nil)
 
@@ -182,7 +197,7 @@ func TestWriteKeepsExecutableBitAndWritesThroughSymlinks(t *testing.T) {
 	if info, _ := os.Stat(script); info.Mode().Perm() != 0o755 {
 		t.Fatalf("executable bit lost: %v", info.Mode().Perm())
 	}
-	leftovers, _ := filepath.Glob(filepath.Join(dir, ".*tengen-tmp*"))
+	leftovers, _ := filepath.Glob(filepath.Join(dir, ".*pi-square-tmp*"))
 	if len(leftovers) != 0 {
 		t.Fatalf("temp files left behind: %v", leftovers)
 	}
@@ -193,7 +208,7 @@ func TestEditIsOneRoundTripAndRefusesToClobberAConcurrentChange(t *testing.T) {
 	if err := os.WriteFile(file, []byte("const port = 3000;\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var read struct {
 		Data     string `json:"data"`
 		Revision string `json:"revision"`
@@ -214,7 +229,7 @@ func TestEditIsOneRoundTripAndRefusesToClobberAConcurrentChange(t *testing.T) {
 }
 
 func TestStatDistinguishesMissingFromFailure(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var result struct {
 		Entry *Entry `json:"entry"`
 	}
@@ -233,7 +248,7 @@ func TestCreateEntryNeverOverwrites(t *testing.T) {
 	if err := os.WriteFile(existing, []byte("precious"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	if response := c.call("fs.createEntry", map[string]any{"path": existing, "kind": "file"}, nil); response.Error == nil || response.Error.Code != "EEXIST" {
 		t.Fatalf("want EEXIST, got %+v", response.Error)
 	}
@@ -254,7 +269,7 @@ func TestListRecursiveSkipsHiddenAndIgnoredTrees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var result struct {
 		Files     []string `json:"files"`
 		Truncated bool     `json:"truncated"`
@@ -291,7 +306,7 @@ func TestListRecursiveNameFilterAppliesBeforeTheLimit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var result struct {
 		Files     []string `json:"files"`
 		Truncated bool     `json:"truncated"`
@@ -308,7 +323,7 @@ func TestListRecursiveNameFilterAppliesBeforeTheLimit(t *testing.T) {
 }
 
 func TestRemoveRefusesTheRootDirectory(t *testing.T) {
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	if response := c.call("fs.remove", map[string]any{"path": "/"}, nil); response.Error == nil {
 		t.Fatal("removing / must be refused")
 	}
@@ -316,7 +331,7 @@ func TestRemoveRefusesTheRootDirectory(t *testing.T) {
 
 func TestWatchNotifiesWhenAnOpenDirectoryChanges(t *testing.T) {
 	dir := t.TempDir()
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	c.mustCall("watch.subscribe", map[string]any{"path": dir}, nil)
 
 	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x"), 0o644); err != nil {
@@ -365,7 +380,7 @@ func useShellAsLoginShell(t *testing.T) {
 // after that connection is gone, and a later connection can pick it up.
 func TestTaskSurvivesTheConnectionThatStartedIt(t *testing.T) {
 	useShellAsLoginShell(t)
-	stateDir := t.TempDir()
+	stateDir := stateFixture(t)
 	workDir := t.TempDir()
 
 	first := startServer(t, stateDir)
@@ -374,7 +389,7 @@ func TestTaskSurvivesTheConnectionThatStartedIt(t *testing.T) {
 		"command": "echo started; sleep 0.4; echo finished; exit 3",
 		"cwd":     workDir,
 	}, &started)
-	if started.State != "live" {
+	if !strings.HasPrefix(started.ID, "ps") || started.State != "live" {
 		t.Fatalf("task should be live right after spawn, got %q", started.State)
 	}
 	first.close() // The laptop lid closes.
@@ -409,7 +424,7 @@ func TestTaskSurvivesTheConnectionThatStartedIt(t *testing.T) {
 
 func TestReconnectWhileChildOutlivesWrapper(t *testing.T) {
 	useShellAsLoginShell(t)
-	stateDir, workDir := t.TempDir(), t.TempDir()
+	stateDir, workDir := stateFixture(t), t.TempDir()
 	gate := filepath.Join(workDir, "gate")
 	if err := syscall.Mkfifo(gate, 0o600); err != nil {
 		t.Fatal(err)
@@ -465,7 +480,7 @@ func TestKillStopsTheWholeProcessTree(t *testing.T) {
 	useShellAsLoginShell(t)
 	workDir := t.TempDir()
 	marker := filepath.Join(workDir, "child.pid")
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	var started taskView
 	c.mustCall("proc.spawn", map[string]any{
 		// A dev server is never one process: the shell spawns a child that would be
@@ -498,7 +513,7 @@ func startedPid(t *testing.T, c *client, id string) int {
 
 func TestSpawnFailsInsteadOfRunningInAnotherDirectory(t *testing.T) {
 	useShellAsLoginShell(t)
-	c := startServer(t, t.TempDir())
+	c := startServer(t, stateFixture(t))
 	response := c.call("proc.spawn", map[string]any{"command": "pwd", "cwd": filepath.Join(t.TempDir(), "gone")}, nil)
 	if response.Error == nil || response.Error.Code != "ENOENT" {
 		t.Fatalf("want ENOENT, got %+v", response.Error)
@@ -506,8 +521,8 @@ func TestSpawnFailsInsteadOfRunningInAnotherDirectory(t *testing.T) {
 }
 
 func TestTaskIDCannotEscapeTheStateDirectory(t *testing.T) {
-	c := startServer(t, t.TempDir())
-	for _, id := range []string{"../../etc", "", "a/b", "UPPERCASE1"} {
+	c := startServer(t, stateFixture(t))
+	for _, id := range []string{"../../etc", "", "a/b", "UPPERCASE1", "abcdef0123456789"} {
 		if response := c.call("proc.status", map[string]any{"id": id}, nil); response.Error == nil || response.Error.Code != "EINVAL" {
 			t.Fatalf("id %q: want EINVAL, got %+v", id, response.Error)
 		}
@@ -515,19 +530,22 @@ func TestTaskIDCannotEscapeTheStateDirectory(t *testing.T) {
 }
 
 func TestAVanishedTaskIsUnverifiableNotExited(t *testing.T) {
-	stateDir := t.TempDir()
-	dir := filepath.Join(stateDir, "tasks", "deadbeef00")
+	stateDir := stateFixture(t)
+	if err := prepareState(stateDir, true); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(stateDir, "tasks", "psdeadbeef00000000")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	// A record with no exit file and no live process: the host rebooted, or the
 	// process was killed from outside. We have no evidence of how it ended.
-	if err := writeJSONAtomic(filepath.Join(dir, "meta.json"), taskMeta{ID: "deadbeef00", Command: "x", Cwd: "/", Pid: 2147483000}); err != nil {
+	if err := writeJSONAtomic(filepath.Join(dir, "meta.json"), taskMeta{ID: "psdeadbeef00000000", Command: "x", Cwd: "/", Pid: 2147483000}); err != nil {
 		t.Fatal(err)
 	}
 	c := startServer(t, stateDir)
 	var status taskView
-	c.mustCall("proc.status", map[string]any{"id": "deadbeef00"}, &status)
+	c.mustCall("proc.status", map[string]any{"id": "psdeadbeef00000000"}, &status)
 	if status.State != "unverifiable" || status.ExitCode != nil {
 		t.Fatalf("want unverifiable with no exit code, got %+v", status)
 	}

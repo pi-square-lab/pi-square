@@ -1,4 +1,4 @@
-import { type AgentTeamExtensionContribution, AgentTeamExtensionRegistryHost } from "@tengen/agent-team";
+import { type AgentTeamExtensionContribution, AgentTeamExtensionRegistryHost } from "@pi-square/agent-team";
 import { getAppLogger } from "../logger.js";
 
 const log = getAppLogger("agent-team-extensions");

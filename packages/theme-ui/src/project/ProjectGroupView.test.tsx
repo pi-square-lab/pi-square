@@ -30,7 +30,7 @@ const noop = (): void => {};
 function groupProps(sessions: Partial<ProjectGroupViewProps<Item>["sessions"]> = {}): ProjectGroupViewProps<Item> {
 	return {
 		projectRow: {
-			displayName: "Tengen",
+			displayName: "pi-square",
 			expanded: true,
 			hasRunning: false,
 			isActive: false,
@@ -40,7 +40,7 @@ function groupProps(sessions: Partial<ProjectGroupViewProps<Item>["sessions"]> =
 			onNavigateProject: noop,
 			onNewSession: noop,
 			onOpenContextMenu: noop,
-			projectCwd: "/work/tengen",
+			projectCwd: "/work/pi-square",
 			projectType: "normal",
 		},
 		emptySessions: <span>empty</span>,
@@ -80,7 +80,7 @@ function Harness(): JSX.Element {
 }
 
 const rowCount = (scope: HTMLElement): number => scope.querySelectorAll('[data-testid="session-row"]').length;
-const projectRow = (scope: HTMLElement): HTMLElement | null => scope.querySelector('[title="/work/tengen"]');
+const projectRow = (scope: HTMLElement): HTMLElement | null => scope.querySelector('[title="/work/pi-square"]');
 const isProjectRowSticky = (scope: HTMLElement): boolean =>
 	projectRow(scope)?.parentElement?.className.includes("sticky") ?? false;
 const footerButton = (scope: HTMLElement, label: string): HTMLButtonElement | undefined =>

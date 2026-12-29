@@ -18,7 +18,7 @@ let iconMapPromise: Promise<SkillIconMap> | null = null;
 /** 取数失败只是少几个图标，绝不让命令区打不开。 */
 async function loadSkillIconMap(): Promise<SkillIconMap> {
 	const map = new Map<string, string>();
-	const catalog = await window.tengen.abilities.listOpenMarketplaces().catch(() => null);
+	const catalog = await window.piSquare.abilities.listOpenMarketplaces().catch(() => null);
 	for (const entry of catalog?.abilities ?? []) {
 		if (entry.type !== "skill") continue;
 		if (!entry.icon) continue;

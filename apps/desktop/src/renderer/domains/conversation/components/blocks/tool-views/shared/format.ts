@@ -1,8 +1,8 @@
+import { isSshProjectUri, parseProjectLocation } from "@pi-square/ssh-transport/project-uri";
 import { i18n } from "@shared/i18n";
 import { resolveLocalFilePath } from "@shared/lib/resolve-local-file-path";
 import { pathBasename } from "@shared/lib/utils";
 import type { ToolPhaseInfo } from "@shared/store/atoms";
-import { isSshProjectUri, parseProjectLocation } from "@tengen/ssh-transport/project-uri";
 
 const URL_SCHEME_RE = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//;
 

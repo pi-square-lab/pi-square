@@ -1,4 +1,4 @@
-import { Type, validateToolArguments } from "@tengen/ai";
+import { Type, validateToolArguments } from "@pi-square/ai";
 import type {
 	ModelCallFrame,
 	ModelCallFrameCompositionContext,
@@ -6,13 +6,13 @@ import type {
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
 	RuntimeToolResult,
-} from "@tengen/runtime-core/kernel";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import {
 	createModelOnlyToolInputPropertyProjector,
 	projectModelOnlyToolInputProperty,
 	RuntimeToolProjectionPipeline,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import { PendingToolResult } from "../../interception/tool/pipeline.js";
 import type {
 	AgentPluginRuntimeConfig,

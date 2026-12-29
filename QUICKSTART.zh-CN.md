@@ -12,26 +12,26 @@ macOS、Windows、Linux 安装包：
 
 官方安装包发布在官网 CDN。本仓库提供源码。安装后引导会带你配置模型（BYOK）和权限。产品文档：[docs.tengen.dev](https://docs.tengen.dev)。
 
-从源码检出得到的是 **lite** 构建：无 Tengen 登录、无订阅，密钥留在本机。官方安装包可能是 **full** 构建。两种形态见[构建模式](docs/desktop/build-modes.md)。
+从源码检出得到的是 **lite** 构建：无 pi-square 登录、无订阅，密钥留在本机。官方安装包可能是 **full** 构建。两种形态见[构建模式](docs/desktop/build-modes.md)。
 
 ### NixOS
 
 启用 flakes 后，可在仓库根目录运行或安装官方 x86_64 AppImage。
 
 ```bash
-nix run .#tengen          # 临时运行
-nix profile add .#tengen  # 安装并添加应用菜单入口（Nix 2.30 及以上）
+nix run .#pi-square          # 临时运行
+nix profile add .#pi-square  # 安装并添加应用菜单入口（Nix 2.30 及以上）
 ```
 
-使用 Nix 2.30 之前的版本时，请用 `nix profile install .#tengen` 安装。
+使用 Nix 2.30 之前的版本时，请用 `nix profile install .#pi-square` 安装。
 
-要在系统中注册 `.tengenpkg` 文件和 `tengen://` 链接，在 flake 中设置 `inputs.tengen.url = "github:tengen-agent/tengen/dev";`，并在可访问 `inputs` 的 NixOS 模块中添加软件包。
+要在系统中注册 `.pisquarepkg` 文件和 `pi-square://` 链接，在 flake 中设置 `inputs.piSquare.url = "github:pi-square-lab/pi-square/dev";`，并在可访问 `inputs` 的 NixOS 模块中添加软件包。
 
 ```nix
-environment.systemPackages = [ inputs.tengen.packages.x86_64-linux.tengen ];
+environment.systemPackages = [ inputs.piSquare.packages.x86_64-linux.piSquare ];
 ```
 
-通过 profile 安装后，先更新本地仓库，再运行 `nix profile upgrade tengen`。通过系统配置安装时，更新 `tengen` flake 输入并重建 NixOS。
+通过 profile 安装后，先更新本地仓库，再运行 `nix profile upgrade pi-square`。通过系统配置安装时，更新 `pi-square` flake 输入并重建 NixOS。
 
 ## 从源码开发
 
@@ -40,8 +40,8 @@ environment.systemPackages = [ inputs.tengen.packages.x86_64-linux.tengen ];
 使用 [mise](https://mise.jdx.dev) 的话，在仓库根目录运行 `mise install` 即可装好 `mise.toml` 固定的版本（pnpm、Node、Go、JDK，macOS 上还有 XcodeGen）。
 
 ```bash
-git clone https://github.com/tengen-agent/tengen.git
-cd tengen
+git clone https://github.com/pi-square-lab/pi-square.git
+cd pi-square
 git checkout dev
 pnpm install --frozen-lockfile
 ```
@@ -53,12 +53,12 @@ cd apps/desktop
 pnpm run dev
 ```
 
-会同时启动 Vite renderer、主题开发服务器和 Electron。数据目录是 `~/.tengen-dev`，不会动已安装应用的 `~/.tengen`。
+会同时启动 Vite renderer、主题开发服务器和 Electron。数据目录是 `~/.pi-square-dev`，不会动已安装应用的 `~/.pi-square`。
 
 | 命令 | 数据根 | 什么时候用 |
 |---|---|---|
-| `pnpm run dev` | `~/.tengen-dev` | 默认沙箱 |
-| `pnpm run dev:home` | `~/.tengen` | 希望开发构建读写真实用户数据 |
+| `pnpm run dev` | `~/.pi-square-dev` | 默认沙箱 |
+| `pnpm run dev:home` | `~/.pi-square` | 希望开发构建读写真实用户数据 |
 
 仓库**根目录**的 `pnpm run dev` 只监视核心库，不会启动应用。
 

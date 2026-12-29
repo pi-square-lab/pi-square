@@ -1,6 +1,6 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { ProjectContextMenuViewProps } from "@pi-square-lab/theme-ui/project";
 import type { Project } from "@shared/store/atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { ProjectContextMenuViewProps } from "@tengen-agent/theme-ui/project";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -67,7 +67,7 @@ export function useProjectContextMenuModel({
 	}, [onClose, onOpenClawSettings]);
 
 	const handleOpenInFolder = useCallback(() => {
-		void window.tengen.shell.showInFolder(cwd);
+		void window.piSquare.shell.showInFolder(cwd);
 		onClose();
 	}, [cwd, onClose]);
 

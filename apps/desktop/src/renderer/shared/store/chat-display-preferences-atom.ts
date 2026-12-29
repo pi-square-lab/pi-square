@@ -25,7 +25,7 @@ export interface ChatDisplayPreferences {
 	readonly sendKey: ChatSendKey;
 }
 
-export const CHAT_DISPLAY_PREFERENCES_STORAGE_KEY = "tengen-chat-display-preferences";
+export const CHAT_DISPLAY_PREFERENCES_STORAGE_KEY = "pi-square-chat-display-preferences";
 
 export const DEFAULT_CHAT_DISPLAY_PREFERENCES: ChatDisplayPreferences = {
 	showThinking: true,

@@ -1,4 +1,4 @@
-// Package server implements the helper side of the Tengen remote-project protocol.
+// Package server implements the helper side of the pi-square remote-project protocol.
 package server
 
 import (
@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"tengen-ssh-helper/internal/protocol"
+	"pi-square-ssh-helper/internal/protocol"
 )
 
 // maxFrameBytes bounds one request line. File writes arrive base64-encoded in a
@@ -89,6 +89,7 @@ func bind[P any](handler func(P) (any, *protocol.Error)) func(json.RawMessage) (
 func (s *Server) hello(_ struct{}) (any, *protocol.Error) {
 	home, _ := os.UserHomeDir()
 	return map[string]any{
+		"product":         protocol.Product,
 		"protocolVersion": protocol.Version,
 		"os":              runtime.GOOS,
 		"arch":            runtime.GOARCH,
@@ -100,6 +101,9 @@ func (s *Server) hello(_ struct{}) (any, *protocol.Error) {
 // Serve reads requests until the input closes. Each request runs on its own
 // goroutine: a long-polling proc.read must not hold up a file read behind it.
 func (s *Server) Serve(in io.Reader, out io.Writer) error {
+	if err := prepareState(s.stateDir, true); err != nil {
+		return err
+	}
 	s.out = bufio.NewWriter(out)
 	defer s.watcher.close()
 	// 通道断了就回收全部终端：pty 是连接作用域的，留着只会在远端变成孤儿 shell。

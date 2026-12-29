@@ -1,4 +1,4 @@
-import { AutomationDetailPaneView } from "@tengen-agent/theme-ui/scheduler";
+import { AutomationDetailPaneView } from "@pi-square-lab/theme-ui/scheduler";
 import {
 	Button,
 	ButtonGroup,
@@ -8,7 +8,7 @@ import {
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuTrigger,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import type { ScheduledTask } from "../../../../shared/automation";
 import { type AutomationPane } from "../hooks/useAutomationPageModel";

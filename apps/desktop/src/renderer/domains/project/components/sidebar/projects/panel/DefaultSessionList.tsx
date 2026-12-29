@@ -1,11 +1,11 @@
 import type { DefaultConversationFilter } from "@shared/store/atoms";
-import { DefaultSessionListView } from "@tengen-agent/theme-ui/project/DefaultSessionListView";
-import { DefaultSessionRowView } from "@tengen-agent/theme-ui/project/DefaultSessionRowView";
+import { DefaultSessionListView } from "@pi-square-lab/theme-ui/project/DefaultSessionListView";
+import { DefaultSessionRowView } from "@pi-square-lab/theme-ui/project/DefaultSessionRowView";
 import type {
 	VerticalDragHandlers,
 	VerticalDragItemProps,
 	VerticalDropPosition,
-} from "@tengen-agent/theme-ui/project/useVerticalDragSort";
+} from "@pi-square-lab/theme-ui/project/useVerticalDragSort";
 import { memo, useCallback, useMemo } from "react";
 import {
 	type DefaultSessionListItemView,

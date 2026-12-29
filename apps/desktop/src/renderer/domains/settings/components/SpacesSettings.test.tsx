@@ -30,7 +30,7 @@ function renderSettings() {
 	};
 	const removeProject = async (path: string) => { registeredProjects.delete(path); };
 	const listRunning = vi.fn(async () => [sessionPath]);
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: { get: async () => ({ projects: [{ path: "/project" }, { path: "/unrelated" }], archivedProjects: [{ path: "/archive" }] }) },
 		agentTeams: { listSidebarConversations: async () => [] },
 		session: {
@@ -47,7 +47,7 @@ function renderSettings() {
 
 afterEach(() => {
 	cleanup();
-	localStorage.removeItem("tengen.desktop-spaces.v1");
+	localStorage.removeItem("pi-square.desktop-spaces.v1");
 	vi.unstubAllGlobals();
 });
 

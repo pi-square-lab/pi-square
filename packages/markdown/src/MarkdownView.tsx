@@ -38,7 +38,7 @@ export function MarkdownView({ content, className, transformImageSrc }: Markdown
 	};
 
 	return (
-		<div className={className ? `tengen-markdown ${className}` : "tengen-markdown"}>
+		<div className={className ? `pi-square-markdown ${className}` : "pi-square-markdown"}>
 			<Markdown
 				remarkPlugins={REMARK_PLUGINS}
 				rehypePlugins={REHYPE_PLUGINS}

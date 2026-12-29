@@ -67,4 +67,4 @@ const api: PetBridge = {
 	},
 };
 
-contextBridge.exposeInMainWorld("tengenPet", api);
+contextBridge.exposeInMainWorld("piSquarePet", api);

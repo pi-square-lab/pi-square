@@ -1,9 +1,9 @@
 import type { Stats } from "node:fs";
 import { stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import type { SessionHistoryInfo } from "@pi-square/runtime-core";
 import { Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
-import type { SessionHistoryInfo } from "@tengen/runtime-core";
 import { resolveSessionIdFromPath } from "./conversation-file-path.js";
 
 export interface SessionSummaryCache {

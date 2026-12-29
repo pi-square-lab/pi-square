@@ -1,5 +1,5 @@
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
-import { validatePluginId } from "@tengen-agent/plugin-sdk/manifest";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
+import { validatePluginId } from "@pi-square-lab/plugin-sdk/manifest";
 import type { InstalledPlugin, PluginPermission } from "../../preload/api-types/plugins.js";
 import type {
 	DesktopPluginAgentHandlerKind,
@@ -17,7 +17,6 @@ import {
 	type RegisteredContinuationProvider,
 	type RegisteredSystemPromptProvider,
 } from "./plugin-agent-contribution-registry.js";
-import { versionedPluginPath } from "./plugin-package.js";
 import { buildPluginRuntimeConfig } from "./plugin-runtime-config-builder.js";
 
 interface PluginAgentContributionLogger {
@@ -27,7 +26,7 @@ interface PluginAgentContributionLogger {
 
 export interface PluginAgentContributionServiceDependencies {
 	listPlugins(): InstalledPlugin[];
-	isDevLinked(pluginId: string): boolean;
+	verifyActivation(pluginId: string): void;
 	resolveFilePath(pluginId: string, relativePath: string): string;
 	logger: PluginAgentContributionLogger;
 	hooks: DesktopPluginHookRegistry;
@@ -137,12 +136,8 @@ export class PluginAgentContributionService {
 			plugins: this.dependencies.listPlugins(),
 			isContributionModeActive: (pluginId) => this.isContributionModeActive(pluginId),
 			contributions: this.registry,
-			resolveResource: (plugin, relativePath) =>
-				this.dependencies.resolveFilePath(plugin.id, this.resourceRelativePath(plugin, relativePath)),
-			resolveMcpRoot: (plugin) =>
-				plugin.source === "system" || this.dependencies.isDevLinked(plugin.id)
-					? this.dependencies.resolveFilePath(plugin.id, ".")
-					: this.dependencies.resolveFilePath(plugin.id, `versions/${encodeURIComponent(plugin.activeVersion)}`),
+			resolveResource: (plugin, relativePath) => this.dependencies.resolveFilePath(plugin.id, relativePath),
+			resolveMcpRoot: (plugin) => this.dependencies.resolveFilePath(plugin.id, "."),
 			resolveServiceMcp: this.serviceMcpResolver,
 			logger: this.dependencies.logger,
 		});
@@ -150,6 +145,7 @@ export class PluginAgentContributionService {
 
 	beginLoad(pluginId: string, activationId: string): void {
 		this.requirePlugin(pluginId);
+		this.dependencies.verifyActivation(pluginId);
 		const previous = this.registry.beginLoad(pluginId, activationId);
 		this.debug("dynamic agent contribution activation began", {
 			pluginId,
@@ -162,6 +158,7 @@ export class PluginAgentContributionService {
 
 	commitLoad(pluginId: string, activationId: string): void {
 		const plugin = this.requirePlugin(pluginId);
+		this.dependencies.verifyActivation(pluginId);
 		if (!this.registry.commit(pluginId, activationId)) {
 			throw new Error(`Plugin Agent contribution activation is stale: ${pluginId}/${activationId}`);
 		}
@@ -308,12 +305,6 @@ export class PluginAgentContributionService {
 		});
 	}
 
-	private resourceRelativePath(plugin: InstalledPlugin, relativePath: string): string {
-		return plugin.source === "system" || this.dependencies.isDevLinked(plugin.id)
-			? relativePath
-			: versionedPluginPath(plugin.activeVersion, relativePath);
-	}
-
 	private syncPublishedHandlers(pluginId: string): void {
 		this.dependencies.handlers.clear(pluginId);
 		for (const tool of this.registry.getTools(pluginId)) {
@@ -386,7 +377,8 @@ export class PluginAgentContributionService {
 	private requirePlugin(pluginId: string): InstalledPlugin {
 		validatePluginId(pluginId);
 		const plugin = this.findPlugin(pluginId);
-		if (!plugin) throw new Error(`Plugin not found: ${pluginId}`);
+		if (!plugin?.enabled || plugin.source !== "system" || plugin.trustLevel !== "official")
+			throw new Error(`Plugin not found: ${pluginId}`);
 		return plugin;
 	}
 

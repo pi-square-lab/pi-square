@@ -1,6 +1,6 @@
 import { useState, type JSX } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui";
+import { Popover, PopoverContent, PopoverTrigger } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui";
 
 export interface KnowledgeBreadcrumbViewProps {
 	readonly baseName: string;

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BranchBar } from "../src/components/BranchBar";
 import { setGitCommand } from "../src/git/runtime";
 
-vi.mock("@tengen-agent/plugin-sdk", () => ({
+vi.mock("@pi-square-lab/plugin-sdk", () => ({
 	useTranslation: () => ({ t: (key: string) => key, locale: "en" }),
 }));
 
@@ -14,8 +14,8 @@ vi.mock("@tengen-agent/plugin-sdk", () => ({
  * 这样测试覆盖的是本插件「选中值 → 切分支 / 开新建对话框」的接线，而不依赖 Radix 的
  * 指针事件（jsdom 里跑不稳）。
  */
-vi.mock("@tengen-agent/ui", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("@tengen-agent/ui")>();
+vi.mock("@pi-square-lab/ui", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@pi-square-lab/ui")>();
 	const { createContext, useContext } = await import("react");
 	const SelectContext = createContext<(value: string) => void>(() => {});
 	const passthrough = ({ children }: { children?: ReactNode }) => <div>{children}</div>;

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { PreviewErrorBoundary as ThemePreviewErrorBoundary } from "@tengen-agent/theme-ui/file-preview/PreviewErrorBoundary";
+import { PreviewErrorBoundary as ThemePreviewErrorBoundary } from "@pi-square-lab/theme-ui/file-preview/PreviewErrorBoundary";
 
 interface Props {
 	resetKey?: unknown;

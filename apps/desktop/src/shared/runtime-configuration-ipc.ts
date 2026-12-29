@@ -1,5 +1,5 @@
 export const RUNTIME_CONFIGURATION_CHANNELS = {
-	LIST: "tengen:runtime-configuration:list",
-	SET: "tengen:runtime-configuration:set",
-	CHANGED: "tengen:runtime-configuration:changed",
+	LIST: "pi-square:runtime-configuration:list",
+	SET: "pi-square:runtime-configuration:set",
+	CHANGED: "pi-square:runtime-configuration:changed",
 } as const;

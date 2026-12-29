@@ -2,7 +2,7 @@ import { ChildProcess } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
 import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import * as knowledge from "@tengen/runtime-knowledge";
+import * as knowledge from "@pi-square/runtime-knowledge";
 import { afterAll, beforeEach, expect, it, vi } from "vitest";
 import { entries, provider, type ToolCall } from "../agent-runtime/managed-model.fixture.js";
 import { KnowledgeService } from "./knowledge-service.js";
@@ -15,14 +15,16 @@ const state = await vi.hoisted(async () => {
 	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp");
 	await fs.mkdir(scratch, { recursive: true });
 	const home = await fs.mkdtemp(path.join(scratch, "knowledge-"));
-	vi.stubEnv("TENGEN_HOME", home);
+	vi.stubEnv("PI_SQUARE_HOME", home);
+	const { getPiSquareHomePath } = await import("@pi-square/action-rpc");
+	getPiSquareHomePath();
 	const root = path.join(home, "knowledges");
 	const cwd = path.join(root, "processing_records");
 	return {
 		home,
 		root,
 		cwd,
-		sessionDir: path.join(cwd, ".tengen", "sessions"),
+		sessionDir: path.join(cwd, ".pi-square", "sessions"),
 		modelKey: "local/offline",
 		usage: [] as { inputTokens: number }[],
 		tick: undefined as (() => Promise<void>) | undefined,
@@ -81,10 +83,11 @@ beforeEach(async () => {
 	state.modelKey = "local/offline";
 	state.tick = undefined;
 });
-async function setup() {
+async function setup(deny = false) {
 	const tools = new Map<number, ToolCall>();
 	const fixture = await provider(tools, new Map());
 	const grant = new AbortController();
+	const batchGrant = new AbortController();
 	const service = new KnowledgeService({
 		root: state.root,
 		subject: "isolated",
@@ -92,7 +95,8 @@ async function setup() {
 		model: fixture.model,
 		resolveCredential: async () => "isolated",
 		useProxy: false,
-		authorize: () => grant.signal,
+		signal: grant.signal,
+		authorize: () => (deny ? undefined : batchGrant.signal),
 	});
 	const path = join(knowledge.rawsDir(state.root), "manual", "guide.md");
 	await mkdir(join(knowledge.rawsDir(state.root), "manual"), { recursive: true });
@@ -108,8 +112,144 @@ async function setup() {
 		body,
 		id,
 	});
-	return { ...fixture, service, tools, path, page, grant };
+	return { ...fixture, service, tools, path, page, grant, batchGrant };
 }
+
+async function seedQuarantine(page: Awaited<ReturnType<typeof setup>>["page"]) {
+	await knowledge.ensureKnowledgeDirs(state.root);
+	const now = "2026-07-31T00:00:00.000Z";
+	await knowledge.writeKnowledgePage(state.root, page("last successful text"), now);
+	await knowledge.rebuildAllCaches(state.root);
+	const { source_path, source_hash } = page("original text");
+	await knowledge.writeFailures(state.root, {
+		version: 1,
+		entries: {
+			[source_path]: {
+				source_path,
+				source_hash,
+				attempts: 3,
+				first_failed_at: now,
+				last_failed_at: now,
+				quarantined: true,
+			},
+		},
+	});
+	const [previous] = (await knowledge.scanWikiPages(state.root)).pages;
+	const ledger = await readFile(knowledge.failuresPath(state.root), "utf8");
+	return {
+		id: previous.frontmatter.id,
+		async assertPreserved() {
+			expect(await readFile(knowledge.failuresPath(state.root), "utf8")).toBe(ledger);
+			expect((await knowledge.scanWikiPages(state.root)).pages).toEqual([previous]);
+		},
+	};
+}
+
+it("未授权的手动整理和轮询均不启用旧加工宿主", async () => {
+	const { calls } = await setup();
+	const unbound = new KnowledgeService();
+	await expect(unbound.scanNow()).rejects.toThrow("runtime.knowledgeUnavailable");
+	await unbound.reload();
+	expect(state.tick).toBeUndefined();
+	expect(calls).toEqual([]);
+	expect(await readdir(state.cwd)).toEqual([]);
+});
+
+it.each(["missing", "unbound", "revoked", "mismatch", "denied"])(
+	"重试在 %s 时不清空隔离记录和上次成功页",
+	async (mode) => {
+		const { service, grant, calls, page } = await setup(mode === "denied");
+		const prior = await seedQuarantine(page);
+		if (mode === "missing") state.modelKey = "";
+		if (mode === "mismatch") state.modelKey = "local/other";
+		if (mode === "revoked") grant.abort();
+		const result = (mode === "unbound" ? new KnowledgeService() : service).retryFailed();
+		if (mode === "missing") await expect(result).resolves.toEqual({ skipped: true, reason: "no-model" });
+		else await expect(result).rejects.toThrow("runtime.knowledgeUnavailable");
+		await prior.assertPreserved();
+		expect(calls).toEqual([]);
+	},
+);
+
+it("没有模型时仍可维护派生索引，且不会调度加工", async () => {
+	const { page, calls } = await setup();
+	const prior = await seedQuarantine(page);
+	await rm(knowledge.manifestPath(state.root));
+	state.modelKey = "";
+	const unbound = new KnowledgeService();
+	await unbound.reload();
+	expect((await knowledge.readManifest(state.root)).pages).toMatchObject([{ id: prior.id }]);
+	expect(state.tick).toBeUndefined();
+	await prior.assertPreserved();
+	expect(calls).toEqual([]);
+});
+
+it("已隔离更新仅在手动重试时派发，受管写页成功后才按原 ID 解除隔离", async () => {
+	const { service, page, calls, tools, path } = await setup();
+	const prior = await seedQuarantine(page);
+	expect(await service.scanNow()).toEqual({ skipped: true });
+	expect(calls).toEqual([]);
+	await prior.assertPreserved();
+	tools.set(1, { name: "kb_read_source", input: { path } });
+	tools.set(2, { name: "kb_write_page", input: page("original text", prior.id) });
+	expect(await service.retryFailed()).toEqual({ skipped: false });
+	expect((await knowledge.scanWikiPages(state.root)).pages).toMatchObject([
+		{ body: "original text", frontmatter: { id: prior.id } },
+	]);
+	expect((await knowledge.readFailures(state.root)).entries).toEqual({});
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+	expect(calls).toHaveLength(3);
+}, 20000);
+
+it.each(["cancel", "revoke", "provider"])(
+	"隔离重试途中 %s 时原失败账与成功页保持不变",
+	async (mode) => {
+		const { service, page, calls, batchGrant, held, failures } = await setup();
+		const prior = await seedQuarantine(page);
+		if (mode === "provider") failures.add(1);
+		else held.add(1);
+		const result = service.retryFailed().then(
+			() => "done",
+			() => "failed",
+		);
+		try {
+			if (mode !== "provider") {
+				await expect.poll(() => calls.length, { timeout: 10000 }).toBe(1);
+				await prior.assertPreserved();
+				expect(await service.retryFailed()).toEqual({ skipped: true });
+				expect(isKnowledgeProcessing()).toBe(true);
+				if (mode === "cancel") await abortKnowledgeRound();
+				else batchGrant.abort();
+			}
+			expect(await result).toBe(mode === "cancel" ? "done" : "failed");
+			expect(calls).toHaveLength(1);
+			await prior.assertPreserved();
+			expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "failed" } });
+		} finally {
+			await abortKnowledgeRound();
+		}
+	},
+	20000,
+);
+
+it("隔离项已写页后进程失败，保留失败账但实际成功页可见，重试不重复写入", async () => {
+	const { service, page, calls, tools, path, failures } = await setup();
+	const prior = await seedQuarantine(page);
+	tools.set(1, { name: "kb_read_source", input: { path } });
+	tools.set(2, { name: "kb_write_page", input: page("original text", prior.id) });
+	failures.add(3);
+	await expect(service.retryFailed()).rejects.toThrow();
+	expect((await knowledge.readFailures(state.root)).entries["manual/guide.md"]).toMatchObject({
+		attempts: 3,
+		quarantined: true,
+	});
+	expect((await knowledge.scanWikiPages(state.root)).pages).toMatchObject([
+		{ body: "original text", frontmatter: { id: prior.id } },
+	]);
+	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
+	expect(await service.retryFailed()).toEqual({ skipped: true });
+	expect(calls).toHaveLength(3);
+}, 20000);
 
 it("手动整理通过受管进程读原文和写页，变更后沿用原 ID，未变化不再派发", async () => {
 	const { tools, service, calls, path, page } = await setup();
@@ -288,14 +428,16 @@ it("轮询使用服务显式装配，写页后撤权再触发不回退 Kernel", 
 	const { service, calls, tools, grant, path, page } = await setup();
 	tools.set(1, { name: "kb_read_source", input: { path } });
 	tools.set(2, { name: "kb_write_page", input: page("original text") });
-	vi.stubEnv("TENGEN_KNOWLEDGE_DISABLED", "");
-	vi.stubEnv("TENGEN_KB_OCR_CONCURRENCY", "1");
+	vi.stubEnv("PI_SQUARE_KNOWLEDGE_DISABLED", "");
+	vi.stubEnv("PI_SQUARE_KB_OCR_CONCURRENCY", "1");
 	await service.reload();
-	await state.tick!();
+	const lateTick = state.tick!;
+	await lateTick();
 	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "processed" } });
 	grant.abort();
 	await writeFile(path, "changed");
-	await expect(state.tick!()).rejects.toThrow("not authorized");
+	expect(state.tick).toBeUndefined();
+	await expect(lateTick()).rejects.toThrow("runtime.knowledgeUnavailable");
 	expect(calls).toHaveLength(3);
 	expect(await service.listFileStatuses()).toMatchObject({ "manual/guide.md": { status: "stale" } });
 }, 20000);
@@ -303,10 +445,10 @@ it("轮询使用服务显式装配，写页后撤权再触发不回退 Kernel", 
 it("拒绝不匹配模型和已撤回授权，未派发模型也不回退旧加工", async () => {
 	const { service, calls, grant } = await setup();
 	state.modelKey = "local/other";
-	await expect(service.scanNow()).rejects.toThrow("selection");
+	await expect(service.scanNow()).rejects.toThrow("runtime.knowledgeUnavailable");
 	state.modelKey = "local/offline";
 	grant.abort();
-	await expect(service.scanNow()).rejects.toThrow("not authorized");
+	await expect(service.scanNow()).rejects.toThrow("runtime.knowledgeUnavailable");
 	expect(calls).toEqual([]);
 	expect((await knowledge.readFailures(state.root)).entries).toEqual({});
 });

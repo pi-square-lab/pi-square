@@ -1,4 +1,4 @@
-import { PortsTabPanelView } from "@tengen-agent/theme-ui/activity/PortsTabPanelView";
+import { PortsTabPanelView } from "@pi-square-lab/theme-ui/activity/PortsTabPanelView";
 import { usePortsTabPanelModel } from "../hooks/usePortsTabPanelModel";
 
 /**

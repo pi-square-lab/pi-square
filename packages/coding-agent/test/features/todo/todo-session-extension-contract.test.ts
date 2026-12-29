@@ -1,8 +1,8 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import {
 	defineSessionExtensionObservation,
 	sessionExtensionObservation,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it } from "vitest";
 import {
 	CODING_AGENT_TODO_OBSERVATION,

@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@tengen-agent/ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@pi-square-lab/ui";
 import type { KeyboardEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { resolveDiffScope } from "../git/aiContext";
@@ -200,7 +200,7 @@ export function CommitBox({ root, groups }: { root: string; groups: StatusGroups
 				/>
 
 				<div className="flex items-center gap-2 px-1.5 pb-1">
-					{/* 与宿主设置里的「让 Tengen 帮您配置」同款：透明底、主题色文字，不跟提交按钮抢。 */}
+					{/* 与宿主设置里的「让 pi-square 帮您配置」同款：透明底、主题色文字，不跟提交按钮抢。 */}
 					<button
 						type="button"
 						disabled={pending !== null || (!generating && !hasAnyChange)}

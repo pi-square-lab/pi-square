@@ -6,7 +6,7 @@ import { getAppLogger } from "./logger.js";
 const log = getAppLogger("fix-path");
 
 // 唯一标记,把 $PATH 从登录 shell 的输出里精确截出来,规避 profile 里的 banner/echo 污染。
-const MARKER = "__TENGEN_PATH_MARKER__";
+const MARKER = "__PI_SQUARE_PATH_MARKER__";
 
 export interface FixWindowsMisePathOptions {
 	readonly env?: NodeJS.ProcessEnv;

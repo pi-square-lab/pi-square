@@ -1,4 +1,4 @@
-# @tengen/runtime-pi-durable
+# @pi-square/runtime-pi-durable
 
 这是 [S2](../../docs/agent/durable-runtime/03-durable-backend.md) 建立、[S3](../../docs/agent/durable-runtime/04-product-compatibility.md) 和 [S4](../../docs/agent/durable-runtime/05-operation-protocol.md) 扩展的私有 Node 会话后端，只用于显式装配的隔离会话。它不是默认后端、通用文件打开器或迁移工具。包不依赖 Coding Agent、应用或 Electron；没有产品路由、入口开关或环境变量自动启用它。
 
@@ -17,7 +17,7 @@
 ## 宿主合同
 
 - 以 `createDurableSessionBackend({ directory, bind })` 构造 `RuntimeHost` 的 `sessionBackend`。参考[隔离组合根](../coding-agent/test/durable-backend/isolated-host.ts)。不装配旧 Repository 或 Host 自动重试。即使宿主为其他会话配置 `queueSidecarStore`，本后端也只使用 Pi Inbox，宿主不为该会话读写或删除队列旁路。每次传稳定的 `sessionId`、沙箱模式与工作目录。仅首次省略 `sessionPath`；重开必须传回原路径和同一身份。宿主应为会话分配不与其他活动会话重复的 ID，隔离目录须为本机、可信且只有宿主管理。
-- `bind` 在取得排他后返回该会话的宿主租约。`revision` 是可信策略与实现的不可变标识，覆盖模型服务、端点/账号、工具和权限上限；不能用密钥、来自请求的版本或路径代替。`read` 必须是已经绑定本会话、拥有独立撤权检查的 S1 沙箱工具。`model` 负责目录、认证与 Turn 快照；`stream` 是宿主 Tengen AI 边界，须使用绑定的凭证和取消信号，不得回退环境凭证、绕过网络策略或重发。凭证不传给 Pi。模型输出和文件内容本身是会话数据，不保证其中没有用户敏感内容。
+- `bind` 在取得排他后返回该会话的宿主租约。`revision` 是可信策略与实现的不可变标识，覆盖模型服务、端点/账号、工具和权限上限；不能用密钥、来自请求的版本或路径代替。`read` 必须是已经绑定本会话、拥有独立撤权检查的 S1 沙箱工具。`model` 负责目录、认证与 Turn 快照；`stream` 是宿主 pi-square AI 边界，须使用绑定的凭证和取消信号，不得回退环境凭证、绕过网络策略或重发。凭证不传给 Pi。模型输出和文件内容本身是会话数据，不保证其中没有用户敏感内容。
 - 发送时为每个新输入给出唯一的 `messageId`，保留 `pi:` 前缀供后端使用。断连重提应原样携带该 ID 和请求字段。缺失时会分配随机 ID，不能按文本去重。会话级 `selectModel` 更新下一轮默认选择，消息上的模型和推理覆盖只供本轮。按 `conversation.turn.*` 与 `conversation.message.appended` 消费提交事实，流式片段不是存储确认。
 - 会话默认模型只保存 `provider/modelId`，不保存端点或凭证。重开时，显式传入的模型优先并成为新的默认选择；否则按 `pi-square.owner.defaultModelKey` 恢复。已保存模型无法解析时拒绝静默替换；旧隔离库没有该字段时沿用受信宿主初始值，不从历史助手消息反推。
 - 在线从会话读历史。关闭后可调用 `readDurableHistory(directory, sessionId, sessionPath, forks?)`。分支需传入受信的 `forks.resolve`；解析后仍核验原登记、路径、所有者与父切点。读取取得相同排他、在隔离副本执行 SQLite 一致备份，再用逻辑只读 Harness 分页。存储或版本异常不得以可写方式在原目录探测。离线读取需要可用临时空间；不支持复制、改名、共享盘或手工删除锁文件后继续打开。
@@ -43,7 +43,7 @@
 
 pi-square 的宿主须先 `await prepareDurableDirectory(directory, create)`。只有受信的新建入口可传 `true`，且无标记的目录必须为空；仅恢复、列表、预览、收据查询均不得初始化。根标记 `.pi-square-root` 绑定绝对路径、目录及标记的物理身份；族清单绑定该标记和原库、控制锁。新建直接调用后端时也执行同一检查。协调账本由其专用后端独立初始化。普通复制、移走后重建标记、复用旧目录或直接使用旧族均不可作为还原。
 
-目录线程使用 `@tengen/runtime-pi-durable/offline`。它提供以下预留、路径、目录、待核实操作和历史查询，不导出可写 Backend 或产品装配；原包入口继续导出同一组函数。在线恢复与离线读取共用历史投影、助手消息和失败转换。
+目录线程使用 `@pi-square/runtime-pi-durable/offline`。它提供以下预留、路径、目录、待核实操作和历史查询，不导出可写 Backend 或产品装配；原包入口继续导出同一组函数。在线恢复与离线读取共用历史投影、助手消息和失败转换。
 
 `readBoundDurablePendingOperations(directory, sessionId, path, binding, options?)` 读取持锁静止副本，不启动 Harness 或访问外部服务。`binding` 在原 `DurableOfflineBinding` 上额外要求原操作主体 `subject`。按当前支的 Task 归属和结果提交排除已提交项，只返回 `{ count, references }`；`references` 最多 8 个操作 ID 的前 12 位，不能作为操作键使用。未提交不代表未派发，空集合也不是恢复许可。
 
@@ -106,7 +106,7 @@ Pi 1.10.0 和[对应补丁](../../docs/adr/durable-inbox-admission.md)是一个�
 在仓库根目录，使用锁定的 Node 和 pnpm：
 
 ```bash
-pnpm exec turbo run build --filter=@tengen/runtime-pi-durable --filter=@tengen/runtime-node
+pnpm exec turbo run build --filter=@pi-square/runtime-pi-durable --filter=@pi-square/runtime-node
 pnpm -C packages/runtime-pi-durable run test --maxWorkers=3
 pnpm -C packages/coding-agent run test test/durable-backend
 ```

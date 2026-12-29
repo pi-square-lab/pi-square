@@ -1,5 +1,5 @@
-import type { AgentAbilitySelection, AgentBlueprint, AgentProfile, AgentProfileUpdateImpact } from "@tengen/agent-team";
-import { Button, cn, Input, Switch } from "@tengen-agent/ui";
+import type { AgentAbilitySelection, AgentBlueprint, AgentProfile, AgentProfileUpdateImpact } from "@pi-square/agent-team";
+import { Button, cn, Input, Switch } from "@pi-square-lab/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GroupedVirtuoso } from "react-virtuoso";
@@ -13,7 +13,7 @@ import {
 } from "../lib/ability-selection";
 import { AbilityIcon } from "../../abilities/components/AbilityIcon";
 import { useAgentAvatarResolver } from "../../../shared/agent-teams/agent-avatar";
-import { AgentAvatarView } from "@tengen-agent/theme-ui/chat";
+import { AgentAvatarView } from "@pi-square-lab/theme-ui/chat";
 import { AgentAvatarPicker } from "./AgentAvatarPicker";
 
 export type AgentProfileTab = "basic" | "prompt" | "abilities";

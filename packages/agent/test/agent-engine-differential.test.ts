@@ -1,7 +1,7 @@
+import type { AssistantMessage, Message, ModelStreamResponse, ToolCall } from "@pi-square/ai";
+import { LanguageModelStream } from "@pi-square/ai";
+import { canonicalizeAssistantMessage, canonicalizeJsonValue } from "@pi-square/ai/testkit";
 import { Type } from "@sinclair/typebox";
-import type { AssistantMessage, Message, ModelStreamResponse, ToolCall } from "@tengen/ai";
-import { LanguageModelStream } from "@tengen/ai";
-import { canonicalizeAssistantMessage, canonicalizeJsonValue } from "@tengen/ai/testkit";
 import { describe, expect, it } from "vitest";
 import { agentLoopContinue } from "../src/agent-loop.js";
 import { runAgentTurn } from "../src/engine/run-agent-turn.js";

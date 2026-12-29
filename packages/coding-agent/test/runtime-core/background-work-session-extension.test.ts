@@ -1,4 +1,4 @@
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CODING_AGENT_BACKGROUND_WORK_RUNTIME_OWNER,

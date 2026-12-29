@@ -1,17 +1,17 @@
-import type { KnowledgeViewLabels } from "@tengen-agent/theme-ui/knowledge";
+import type { KnowledgeViewLabels } from "@pi-square-lab/theme-ui/knowledge";
 import { useTranslation } from "react-i18next";
 
 export type {
 	KnowledgeProcessStatus,
 	KnowledgeViewNode,
 	KnowledgeViewProps,
-} from "@tengen-agent/theme-ui/knowledge";
+} from "@pi-square-lab/theme-ui/knowledge";
 export {
 	formatFileSize,
 	KnowledgeEmptyState,
 	knowledgeDirItemCount,
 	StatusBadge,
-} from "@tengen-agent/theme-ui/knowledge";
+} from "@pi-square-lab/theme-ui/knowledge";
 
 /** Host i18n labels for knowledge grid/list. */
 export function useKnowledgeViewLabels(): KnowledgeViewLabels {

@@ -1,6 +1,6 @@
 import { Button } from "@shared/components/ui/button";
 import { cn } from "@shared/lib/utils";
-import { EnvironmentGitRowView, EnvironmentShellRowView, SettingSection, SettingsPageShellView } from "@tengen-agent/theme-ui/settings";
+import { EnvironmentGitRowView, EnvironmentShellRowView, SettingSection, SettingsPageShellView } from "@pi-square-lab/theme-ui/settings";
 import { SettingsAiAssist } from "../ai-assist";
 import { SETTINGS_SECTION } from "../registry";
 import type {EnvironmentShellModel} from "./useEnvironmentShellModel";

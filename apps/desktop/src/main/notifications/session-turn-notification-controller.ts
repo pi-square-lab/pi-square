@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 
 export type SessionTurnNotificationOutcome = "completed" | "failed";
 

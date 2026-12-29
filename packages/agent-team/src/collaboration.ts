@@ -1,5 +1,5 @@
-import type { PromptAttachmentRef, RuntimeFailure } from "@tengen/runtime-core";
-import type { ConversationMessageRecord } from "@tengen/runtime-core/conversation";
+import type { PromptAttachmentRef, RuntimeFailure } from "@pi-square/runtime-core";
+import type { ConversationMessageRecord } from "@pi-square/runtime-core/conversation";
 import type {
 	AgentProfile,
 	AgentTeamDocument,

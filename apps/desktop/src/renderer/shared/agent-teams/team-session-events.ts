@@ -1,5 +1,5 @@
-export const TEAM_SESSIONS_CHANGED_EVENT = "tengen:agent-team-sessions-changed";
-export const TEAM_CONFIGURATION_CHANGED_EVENT = "tengen:agent-team-configuration-changed";
+export const TEAM_SESSIONS_CHANGED_EVENT = "pi-square:agent-team-sessions-changed";
+export const TEAM_CONFIGURATION_CHANGED_EVENT = "pi-square:agent-team-configuration-changed";
 
 export function notifyTeamSessionsChanged(teamId?: string): void {
 	window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_CHANGED_EVENT, { detail: { teamId } }));

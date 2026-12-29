@@ -68,24 +68,25 @@ test("development and packaging scripts pin their system plugin profiles without
 
 	assert.match(
 		packageJson.scripts["build:presets:dev"],
-		/TENGEN_SYSTEM_PLUGIN_PROFILE=development/,
+		/PI_SQUARE_SYSTEM_PLUGIN_PROFILE=development/,
 	);
-	assert.match(packageJson.scripts["build:pack"], /TENGEN_SYSTEM_PLUGIN_PROFILE=production/);
-	assert.match(packageJson.scripts["prepare:pack"], /TENGEN_SYSTEM_PLUGIN_PROFILE=production/);
+	assert.match(packageJson.scripts["build:pack"], /PI_SQUARE_SYSTEM_PLUGIN_PROFILE=production/);
+	assert.match(packageJson.scripts["prepare:pack"], /PI_SQUARE_SYSTEM_PLUGIN_PROFILE=production/);
 	assert.match(packageJson.scripts.build, /pnpm run build:presets:prebuilt/);
-	assert.match(packageJson.scripts["build:presets:prebuilt"], /TENGEN_SKIP_PLUGIN_TOOLING_BUILD=1/);
+	assert.match(packageJson.scripts["build:presets:prebuilt"], /PI_SQUARE_SKIP_PLUGIN_TOOLING_BUILD=1/);
 	const productionWorkspaceBuild = packageJson.scripts["prepare:workspace"];
 	const developmentWorkspaceBuild = packageJson.scripts["prepare:workspace:dev"];
 	for (const script of [productionWorkspaceBuild, developmentWorkspaceBuild]) {
-		assert.match(script, /^turbo run build /);
+		assert.match(script, /^(?:node scripts\/ensure-workspace-install\.mjs && )?turbo run build /);
 		assert.match(script, /--cwd \.\.\/\.\./);
-		assert.match(script, /--filter=@tengen\/desktop\.\.\./);
-		assert.match(script, /--filter=@tengen-org\/plugin-vite\.\.\./);
-		assert.match(script, /--filter=!@tengen\/desktop/);
+		assert.match(script, /--filter=@pi-square\/desktop\.\.\./);
+		assert.match(script, /--filter=@pi-square-lab\/plugin-vite\.\.\./);
+		assert.match(script, /--filter=!@pi-square\/desktop/);
 		assert.doesNotMatch(script, /--env-mode=loose/);
 	}
 	assert.match(productionWorkspaceBuild, /--force/);
 	assert.doesNotMatch(developmentWorkspaceBuild, /--force/);
+	assert.match(developmentWorkspaceBuild, /node scripts\/durable-package\.mjs --stage-dev$/);
 	assert.equal(packageJson.scripts["prebuild:pack"], undefined);
 	assert.ok(
 		desktopPackPreparation.indexOf("pnpm run prepare:workspace") <

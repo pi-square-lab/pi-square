@@ -3,7 +3,7 @@ import type {
 	PluginMediaGenerationMode,
 	PluginMediaProviderHandlerContext,
 	PluginNetworkRequest,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
 import { getSettingsStore } from "./settings/settings-instance.js";
 import { isCompatibleMinimaxPrompt, type ComfyPrompt } from "./workflow-adapter";
 

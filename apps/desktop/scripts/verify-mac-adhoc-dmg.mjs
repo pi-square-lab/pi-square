@@ -36,7 +36,7 @@ function verifyBinary(run, app, appRelativePath, expectedArchitecture) {
 	const binary = realpathSync(join(app, appRelativePath));
 	const pathInsideApp = relative(app, binary);
 	if (!pathInsideApp || pathInsideApp === ".." || pathInsideApp.startsWith(`..${sep}`) || isAbsolute(pathInsideApp) || !statSync(binary).isFile()) {
-		throw new Error(`Expected ${appRelativePath} to resolve to a binary inside Tengen.app`);
+		throw new Error(`Expected ${appRelativePath} to resolve to a binary inside pi-square.app`);
 	}
 	const { stdout } = run("lipo", ["-archs", binary]);
 	const architectures = stdout.trim();
@@ -48,14 +48,14 @@ function verifyBinary(run, app, appRelativePath, expectedArchitecture) {
 
 function verifyMountedApp(run, mountPoint, arch, readLink) {
 	const entries = readdirSync(mountPoint, { withFileTypes: true }).filter(({ name }) => !name.startsWith("."));
-	const appPath = join(mountPoint, "Tengen.app");
+	const appPath = join(mountPoint, "pi-square.app");
 	if (
 		entries.length !== 2 ||
-		!entries.some((entry) => entry.name === "Tengen.app" && entry.isDirectory()) ||
+		!entries.some((entry) => entry.name === "pi-square.app" && entry.isDirectory()) ||
 		!entries.some((entry) => entry.name === "Applications" && entry.isSymbolicLink()) ||
 		readLink(join(mountPoint, "Applications")) !== "/Applications"
 	) {
-		throw new Error("Expected the DMG to contain only Tengen.app and an /Applications shortcut");
+		throw new Error("Expected the DMG to contain only pi-square.app and an /Applications shortcut");
 	}
 	const app = realpathSync(appPath);
 	const resources = join(app, "Contents", "Resources");
@@ -73,14 +73,14 @@ function verifyMountedApp(run, mountPoint, arch, readLink) {
 	run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app]);
 	const signature = run("codesign", ["-dv", "--verbose=4", app]);
 	if (!/^Signature=adhoc\s*$/m.test(`${signature.stdout}\n${signature.stderr}`)) {
-		throw new Error("Expected Tengen.app to have Signature=adhoc");
+		throw new Error("Expected pi-square.app to have Signature=adhoc");
 	}
 
 	const expectedArchitecture = arch === "x64" ? "x86_64" : arch;
-	verifyBinary(run, app, "Contents/MacOS/Tengen", expectedArchitecture);
+	verifyBinary(run, app, "Contents/MacOS/pi-square", expectedArchitecture);
 	for (const binaryPath of [
-		"Contents/Frameworks/Tengen Helper.app/Contents/MacOS/Tengen Helper",
-		"Contents/Resources/appshot/Tengen Computer Use.app/Contents/MacOS/Tengen Computer Use",
+		"Contents/Frameworks/pi-square Helper.app/Contents/MacOS/pi-square Helper",
+		"Contents/Resources/appshot/pi-square Computer Use.app/Contents/MacOS/pi-square Computer Use",
 	]) {
 		const binary = verifyBinary(run, app, binaryPath, expectedArchitecture);
 		// Resources is not a standard nested-code directory. Check these binaries individually too.
@@ -103,7 +103,7 @@ function detach(run, mountPoint) {
 export function verifyMacAdhocDmg({ argv, cwd = process.cwd(), spawn = spawnSync, readLink = readlinkSync }) {
 	const arch = resolveArchitecture(argv);
 	const dmg = resolveDmgPath(cwd);
-	const mountPoint = mkdtempSync(join(tmpdir(), "tengen-adhoc-dmg-"));
+	const mountPoint = mkdtempSync(join(tmpdir(), "pi-square-adhoc-dmg-"));
 	const run = makeRunner(spawn);
 	const originalDevice = statSync(mountPoint).dev;
 	let mounted = false;

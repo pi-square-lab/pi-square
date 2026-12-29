@@ -7,7 +7,7 @@
  */
 
 import { mkdir, rm } from "node:fs/promises";
-import * as knowledge from "@tengen/runtime-knowledge";
+import * as knowledge from "@pi-square/runtime-knowledge";
 import { hasProtectedSessionStorage } from "../conversations/session-directory-protection.js";
 import { mainT } from "../i18n/index.js";
 import { KB_PROCESSING_CWD, KB_PROCESSING_SESSION_DIR } from "../ipc/fs.js";

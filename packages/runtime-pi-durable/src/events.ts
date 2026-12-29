@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { ExecutionObservations } from "./execution-observations.js";
 
 type Payload<T> = T extends SessionEvent

@@ -38,7 +38,7 @@ function mount(element: ReactElement): HTMLDivElement {
 function projectRowProps(overrides: Partial<SessionRowViewProps> = {}): SessionRowViewProps {
 	return {
 		active: false,
-		label: "Tengen Release via Gh",
+		label: "pi-square Release via Gh",
 		renaming: false,
 		running: false,
 		scheduled: false,
@@ -85,7 +85,7 @@ describe("SessionRowView draft indicator", () => {
 		expect(indicator).not.toBeNull();
 		expect(indicator?.getAttribute("title")).toBe("草稿");
 		expect(indicator?.className).toContain("icon-[solar--pen-2-linear]");
-		expect(el.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("Tengen Release via Gh\n草稿");
+		expect(el.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("pi-square Release via Gh\n草稿");
 	});
 
 	it("hides the draft indicator while the session is active or being renamed", () => {
@@ -93,7 +93,7 @@ describe("SessionRowView draft indicator", () => {
 			<SessionRowView {...projectRowProps({ active: true, hasDraft: true, draftLabel: "草稿" })} />,
 		);
 		expect(activeEl.querySelector('[data-session-draft="true"]')).toBeNull();
-		expect(activeEl.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("Tengen Release via Gh");
+		expect(activeEl.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("pi-square Release via Gh");
 
 		const renamingEl = mount(
 			<SessionRowView {...projectRowProps({ renaming: true, hasDraft: true, draftLabel: "草稿" })} />,
@@ -109,7 +109,7 @@ describe("DefaultSessionRowView draft indicator", () => {
 				{...defaultRowProps({
 					hasDraft: true,
 					draftLabel: "Draft",
-					secondaryLabel: "tengen",
+					secondaryLabel: "pi-square",
 					trailingAvatarUrls: ["/avatar.webp"],
 				})}
 			/>,
@@ -118,7 +118,7 @@ describe("DefaultSessionRowView draft indicator", () => {
 		const indicator = el.querySelector<HTMLElement>('[role="img"][aria-label="Draft"]');
 		expect(indicator).not.toBeNull();
 		expect(indicator?.getAttribute("title")).toBe("Draft");
-		expect(el.textContent).toContain("tengen");
+		expect(el.textContent).toContain("pi-square");
 		expect(el.querySelector('[data-avatar-stack="true"]')).not.toBeNull();
 		expect(el.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("Daily Planning\nDraft");
 	});
@@ -147,7 +147,7 @@ describe("SessionRowView unread indicator", () => {
 		expect(icons[0]?.getAttribute("data-session-unread")).toBe("true");
 		expect(el.querySelector('[role="img"][aria-label="New result"]')).toBe(icons[0]);
 		expect(el.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe(
-			"Tengen Release via Gh\nNew result",
+			"pi-square Release via Gh\nNew result",
 		);
 	});
 
@@ -155,7 +155,7 @@ describe("SessionRowView unread indicator", () => {
 		const running = mount(<SessionRowView {...projectRowProps({ unread: true, unreadLabel: "New result", running: true })} />);
 		expect(running.querySelector('[data-session-unread="true"]')).toBeNull();
 		expect(leadingIcons(running)[0]?.className).toContain("icon-[solar--refresh-linear]");
-		expect(running.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("Tengen Release via Gh");
+		expect(running.querySelector('[data-session-title="true"]')?.getAttribute("title")).toBe("pi-square Release via Gh");
 
 		const waiting = mount(<SessionRowView {...projectRowProps({ unread: true, unreadLabel: "New result", waiting: true })} />);
 		expect(waiting.querySelector('[data-session-unread="true"]')).toBeNull();
@@ -188,7 +188,7 @@ describe("DefaultSessionRowView unread indicator", () => {
 
 function projectHeaderProps(overrides: Partial<ProjectRowViewProps> = {}): ProjectRowViewProps {
 	return {
-		displayName: "tengen",
+		displayName: "pi-square",
 		expanded: false,
 		hasRunning: false,
 		isActive: false,
@@ -198,7 +198,7 @@ function projectHeaderProps(overrides: Partial<ProjectRowViewProps> = {}): Proje
 		onNavigateProject: vi.fn(),
 		onNewSession: vi.fn(),
 		onOpenContextMenu: vi.fn(),
-		projectCwd: "/work/tengen",
+		projectCwd: "/work/pi-square",
 		projectType: "normal",
 		...overrides,
 	};

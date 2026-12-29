@@ -1,4 +1,4 @@
-import type { CommandMenuGroupView, CommandMenuItemView } from "@tengen-agent/theme-ui/overlays";
+import type { CommandMenuGroupView, CommandMenuItemView } from "@pi-square-lab/theme-ui/overlays";
 import {
 	COMMAND_MENU_GROUP_LIMIT,
 	COMMAND_MENU_GROUP_ORDER,

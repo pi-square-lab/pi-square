@@ -1,14 +1,15 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
-import type { Api, Message, Model } from "@tengen/ai";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import type { ConversationScenario } from "@tengen/coding-agent/profile";
-import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@tengen/coding-agent/session-extensions";
-import type { HistoryEntry, RuntimeHost, SessionEvent } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
+import type { Api, Message, Model } from "@pi-square/ai";
+import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agent/composition";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import type { ConversationScenario } from "@pi-square/coding-agent/profile";
+import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@pi-square/coding-agent/session-extensions";
+import type { HistoryEntry, RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool } from "@pi-square/runtime-desktop";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import {
 	startOpenAiResponsesTestServer,
 	textResponseEvents,
@@ -43,8 +44,8 @@ describe("Desktop RuntimeHost production contract", () => {
 	const fixtures: RuntimeFixture[] = [];
 	beforeEach(async () => {
 		const directory = await temporaryDirectory("desktop-runtime-home-");
-		vi.stubEnv("TENGEN_HOME", directory);
-		vi.stubEnv("TENGEN_CODING_AGENT_DIR", join(directory, "agent"));
+		vi.stubEnv("PI_SQUARE_HOME", directory);
+		vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", join(directory, "agent"));
 		vi.stubEnv("USERPROFILE", directory);
 	});
 
@@ -68,9 +69,9 @@ describe("Desktop RuntimeHost production contract", () => {
 			await writeFile(binary, "#!/bin/sh\necho packaged-bubblewrap\n", { mode: 0o755 });
 			await mkdir(agentDir);
 			await writeFile(join(agentDir, "settings.json"), JSON.stringify({ shellPath: "/bin/sh" }));
-			vi.stubEnv("TENGEN_CODING_AGENT_DIR", agentDir);
+			vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", agentDir);
 			vi.stubEnv("PATH", "");
-			vi.stubEnv("TENGEN_LINUX_BWRAP_PATH", "");
+			vi.stubEnv("PI_SQUARE_LINUX_BWRAP_PATH", "");
 			const fixture = createRuntimeFixture("runtime", agentDir);
 			fixtures.push(fixture);
 			const { sessionId } = await fixture.runtime.createSession({
@@ -97,7 +98,7 @@ describe("Desktop RuntimeHost production contract", () => {
 		async () => {
 			const cwd = await temporaryDirectory("desktop-runtime-missing-bwrap-");
 			const missing = join(cwd, "missing");
-			vi.stubEnv("TENGEN_LINUX_BWRAP_PATH", relative(process.cwd(), missing));
+			vi.stubEnv("PI_SQUARE_LINUX_BWRAP_PATH", relative(process.cwd(), missing));
 			const fixture = createRuntimeFixture("runtime", join(cwd, "agent"));
 			fixtures.push(fixture);
 			const { sessionId } = await fixture.runtime.createSession({
@@ -221,7 +222,7 @@ describe("Desktop RuntimeHost production contract", () => {
 				const messagesBeforeResume = fixture.runtime.getMessages(created.sessionId);
 				const toolEnd = events.find((event) => event.type === "tool.end");
 				if (!toolEnd) throw new Error("Missing tool completion event");
-				expect(JSON.stringify(server.requests[1]?.body.input)).not.toContain("tengen.tool_timing");
+				expect(JSON.stringify(server.requests[1]?.body.input)).not.toContain("pi-square.tool_timing");
 				const initial = observeTurn(events, messagesBeforeResume, cwd);
 
 				await fixture.dispose();
@@ -258,7 +259,7 @@ describe("Desktop RuntimeHost production contract", () => {
 					{ modelCallIndex: 0 },
 				]);
 				const resumedProviderInput = JSON.stringify(server.requests[2]?.body.input);
-				expect(resumedProviderInput).not.toContain("tengen.tool_timing");
+				expect(resumedProviderInput).not.toContain("pi-square.tool_timing");
 				observations[backend] = {
 					initial,
 					resumed: observeTurn(resumedEvents, restartedFixture.runtime.getMessages(resumed.sessionId), cwd),
@@ -625,6 +626,7 @@ describe("Desktop RuntimeHost production contract", () => {
 		model: Model<Api> = MODEL,
 	): RuntimeFixture {
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(model),
 				initialModel: model,

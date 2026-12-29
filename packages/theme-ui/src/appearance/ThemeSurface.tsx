@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, JSX } from "react";
-import { useThemeSurface, type ThemeSurfaceSlot } from "@tengen-agent/theme-sdk/appearance";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeSurface, type ThemeSurfaceSlot } from "@pi-square-lab/theme-sdk/appearance";
+import { cn } from "@pi-square-lab/ui/utils";
 import { BackgroundImageDecoration } from "./BackgroundImageFrame";
 import { CornerImageDecoration } from "./CornerImageFrame";
 import { HorizontalSliceImageDecoration } from "./HorizontalSliceImageFrame";

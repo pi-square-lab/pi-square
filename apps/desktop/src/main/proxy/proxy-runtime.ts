@@ -1,5 +1,5 @@
-import { NO_PROXY_HOSTS, resolveProxyConfig, setDefaultProviderTransport } from "@tengen/ai";
-import { createModelNetwork, type ModelNetwork } from "@tengen/runtime-node/host";
+import { NO_PROXY_HOSTS, resolveProxyConfig, setDefaultProviderTransport } from "@pi-square/ai";
+import { createModelNetwork, type ModelNetwork } from "@pi-square/runtime-node/host";
 import { getAppLogger } from "../logger.js";
 import type { DesktopProxyConfig } from "./proxy-settings.js";
 

@@ -1,10 +1,10 @@
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
 import type {
 	CodingToolExecutableResolver,
 	CodingToolFileMutationListener,
 	CodingToolRegistration,
-} from "@tengen/runtime-tools";
-import { getNodeTengenDesktopCommandPort } from "./host/tengen-desktop-command-port.js";
+} from "@pi-square/runtime-tools";
+import { getNodePiSquareDesktopCommandPort } from "./host/pi-square-desktop-command-port.js";
 import { createBackgroundCommandToolExecutor } from "./shared/background-command-executor.js";
 import type { BackgroundCommandHost } from "./shared/background-command-host.js";
 import { createBackgroundCommandService } from "./shared/background-command-lifecycle.js";
@@ -84,7 +84,7 @@ export function createNodeFileToolRegistrations(
 		createReadToolRegistration(options.cwd, {
 			...options.readOptions,
 			...options.readSession?.fullAccess,
-			desktop: getNodeTengenDesktopCommandPort(),
+			desktop: getNodePiSquareDesktopCommandPort(),
 			configurationSource: options.configurationSource,
 		}),
 		createEditToolRegistration(options.cwd, {
@@ -142,7 +142,7 @@ export function createNodeCommandToolEnvironment(
 /** 创建 Node 基础工具能力；场景激活、模型顺序和结果策略由上层组合决定。 */
 export function createNodeCodingToolEnvironment(options: NodeCodingToolEnvironmentOptions): NodeCodingToolEnvironment {
 	const commandEnvironment = createNodeCommandToolEnvironment(options);
-	const desktop = getNodeTengenDesktopCommandPort();
+	const desktop = getNodePiSquareDesktopCommandPort();
 
 	return {
 		registrations: [

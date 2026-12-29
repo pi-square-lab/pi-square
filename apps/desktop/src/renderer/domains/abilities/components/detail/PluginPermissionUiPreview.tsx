@@ -1,4 +1,4 @@
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PluginUiPreview } from "../../lib/plugin-permission-labels";

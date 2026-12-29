@@ -1,4 +1,4 @@
-import type { ManagedMcpRuntimeToolSource, McpRuntimeToolBinding } from "@tengen/runtime-mcp";
+import type { ManagedMcpRuntimeToolSource, McpRuntimeToolBinding } from "@pi-square/runtime-mcp";
 import { describe, expect, it, vi } from "vitest";
 import { DesktopMcpResourceManager } from "./mcp-resource-manager.js";
 

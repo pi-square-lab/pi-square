@@ -13,7 +13,7 @@ export function findGitBash(options: BashLocatorOptions = {}): string | undefine
 	const platform = options.platform ?? process.platform;
 	const env = options.env ?? process.env;
 	const fileExists = options.fileExists ?? existsSync;
-	for (const path of [env.TENGEN_BASH, env.GIT_BASH]) {
+	for (const path of [env.PI_SQUARE_BASH, env.GIT_BASH]) {
 		if (path && !isWslBashLauncher(path, env) && fileExists(path)) return path;
 	}
 	if (platform !== "win32") return ["/bin/bash", "/usr/bin/bash", "/usr/local/bin/bash"].find(fileExists);

@@ -17,7 +17,7 @@ import {
 const roots: string[] = [];
 
 function tempFile(): string {
-	const root = mkdtempSync(join(tmpdir(), "tengen-tags-"));
+	const root = mkdtempSync(join(tmpdir(), "pi-square-tags-"));
 	roots.push(root);
 	resetConversationTagsCache();
 	return join(root, "conversation-tags.json");

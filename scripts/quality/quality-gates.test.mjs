@@ -172,14 +172,14 @@ describe("source path maps", () => {
 	it("ignores CSS and wildcard exports", () => {
 		expect(
 			collectTypeScriptExportEntries({
-				name: "@tengen/example",
+				name: "@pi-square/example",
 				exports: {
 					".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
 					"./theme.css": "./src/theme.css",
 					"./*": "./dist/*",
 				},
 			}),
-		).toEqual([{ specifier: "@tengen/example", sourceRel: "src/index.ts", types: "./dist/index.d.ts" }]);
+		).toEqual([{ specifier: "@pi-square/example", sourceRel: "src/index.ts", types: "./dist/index.d.ts" }]);
 	});
 
 	it("requires an explicit root path map to the source file", () => {
@@ -187,7 +187,7 @@ describe("source path maps", () => {
 			{
 				dir: "packages/runtime-mcp",
 				manifest: {
-					name: "@tengen/runtime-mcp",
+					name: "@pi-square/runtime-mcp",
 					exports: {
 						"./auth": { types: "./dist/auth/index.d.ts", import: "./dist/auth/index.js" },
 					},
@@ -196,11 +196,11 @@ describe("source path maps", () => {
 		];
 
 		expect(findSourcePathMapViolations({ paths: {}, packages, fileExists: () => true })).toEqual([
-			"@tengen/runtime-mcp/auth: root tsconfig.json is missing an explicit source path map to ./packages/runtime-mcp/src/auth/index.ts",
+			"@pi-square/runtime-mcp/auth: root tsconfig.json is missing an explicit source path map to ./packages/runtime-mcp/src/auth/index.ts",
 		]);
 		expect(
 			findSourcePathMapViolations({
-				paths: { "@tengen/runtime-mcp/auth": ["./packages/runtime-mcp/src/auth/index.ts"] },
+				paths: { "@pi-square/runtime-mcp/auth": ["./packages/runtime-mcp/src/auth/index.ts"] },
 				packages,
 				fileExists: () => true,
 			}),
@@ -212,7 +212,7 @@ describe("source path maps", () => {
 			{
 				dir: "packages/coding-agent",
 				manifest: {
-					name: "@tengen/coding-agent",
+					name: "@pi-square/coding-agent",
 					exports: {
 						"./plugin-runtime": {
 							types: "./dist/public-api/plugin-runtime.d.ts",
@@ -222,22 +222,24 @@ describe("source path maps", () => {
 				},
 			},
 		];
-		const importedSpecifiers = ["@tengen/coding-agent/plugin-runtime"];
+		const importedSpecifiers = ["@pi-square/coding-agent/plugin-runtime"];
 
 		expect(
 			findImportedSourcePathMapViolations({
-				paths: { "@tengen/coding-agent/*": ["../../packages/coding-agent/src/*"] },
+				paths: { "@pi-square/coding-agent/*": ["../../packages/coding-agent/src/*"] },
 				importedSpecifiers,
 				packages,
 				configDir: "apps/desktop",
 			}),
 		).toEqual([
-			"@tengen/coding-agent/plugin-runtime: apps/desktop/tsconfig.json maps to ../../packages/coding-agent/src/plugin-runtime, expected ../../packages/coding-agent/src/public-api/plugin-runtime.ts",
+			"@pi-square/coding-agent/plugin-runtime: apps/desktop/tsconfig.json maps to ../../packages/coding-agent/src/plugin-runtime, expected ../../packages/coding-agent/src/public-api/plugin-runtime.ts",
 		]);
 		expect(
 			findImportedSourcePathMapViolations({
 				paths: {
-					"@tengen/coding-agent/plugin-runtime": ["../../packages/coding-agent/src/public-api/plugin-runtime.ts"],
+					"@pi-square/coding-agent/plugin-runtime": [
+						"../../packages/coding-agent/src/public-api/plugin-runtime.ts",
+					],
 				},
 				importedSpecifiers,
 				packages,
@@ -338,7 +340,7 @@ describe("affected package selection", () => {
 			expect.arrayContaining(["coding-agent", "ecosystem-adapter", "desktop"]),
 		);
 		expect(expandTestablePackages(["plugin-sdk"])).toEqual(
-			expect.arrayContaining(["presets/image-gen", "presets/tengen-ui-design", "desktop"]),
+			expect.arrayContaining(["presets/image-gen", "presets/pi-square-ui-design", "desktop"]),
 		);
 	});
 
@@ -427,13 +429,13 @@ describe("affected package selection", () => {
 	it("maps lockfile dependency changes back to importing source files and direct tests", () => {
 		const plan = createChangedTestPlan(
 			["pnpm-lock.yaml", "package.json", "turbo.json"],
-			[{ key: "presets/tengen-ui-design", dependencies: ["fflate"] }],
+			[{ key: "presets/pi-square-ui-design", dependencies: ["fflate"] }],
 		);
-		expect(plan.lockfileImpacts).toEqual([{ key: "presets/tengen-ui-design", dependencies: ["fflate"] }]);
+		expect(plan.lockfileImpacts).toEqual([{ key: "presets/pi-square-ui-design", dependencies: ["fflate"] }]);
 		expect(plan.runQuality).toBe(true);
 		expect(plan.targets).toMatchObject([
 			{
-				key: "presets/tengen-ui-design",
+				key: "presets/pi-square-ui-design",
 				relatedSources: expect.arrayContaining(["src/export/export-design.ts"]),
 			},
 		]);
@@ -474,7 +476,7 @@ describe("affected package selection", () => {
 				{ key: "ai", dependencies: ["canvas"] },
 				...["image-gen", "media-viewer", "office-viewer", "svg-viewer"].map((preset) => ({
 					key: `presets/${preset}`,
-					dependencies: ["@tengen-agent/plugin-vite"],
+					dependencies: ["@pi-square-lab/plugin-vite"],
 				})),
 			],
 		);
@@ -686,6 +688,26 @@ describe("affected package selection", () => {
 		expect(createImpactTestPlan(["packages/theme-sdk/src/index.ts"]).selectionErrors).toEqual([
 			"theme-sdk has no targeted test entry point for packages/theme-sdk/src/index.ts",
 		]);
+	});
+
+	it("分离后仍为移除的迁移器和已更名入口运行实际合同", () => {
+		const plan = createChangedTestPlan([
+			"apps/desktop/src/main/storage/portable-data-migrator.ts",
+			"apps/desktop/src/main/bootstrap/legacy-userdata-migration.ts",
+			"packages/runtime-node/src/mcp/auth/tengen-credentials.ts",
+			"packages/coding-agent/examples/extensions/custom-provider-gitlab-duo/test.ts",
+			"packages/toolkit/test/atomic-write.test.ts",
+		]);
+		expect(plan.selectionErrors).toEqual([]);
+		expect(plan.targets.flatMap((target) => target.directTests)).toEqual(
+			expect.arrayContaining([
+				"src/main/storage/portable-persistence.test.ts",
+				"src/main/entry.test.ts",
+				"test/atomic-write.test.ts",
+				"test/examples/extension-identity.test.ts",
+				"test/pi-square-credentials.test.ts",
+			]),
+		);
 	});
 
 	it("never exposes a package-test fallback from the changed-test runner", () => {
@@ -1407,11 +1429,11 @@ describe("affected package selection", () => {
 	});
 
 	it("keeps packages with test prerequisites on targeted tests", () => {
-		const plan = createImpactTestPlan(["packages/plugins/presets/tengen-ui-design/src/vetd/tool-gate.ts"]);
+		const plan = createImpactTestPlan(["packages/plugins/presets/pi-square-ui-design/src/vetd/tool-gate.ts"]);
 		expect(plan.selectionErrors).toEqual([]);
 		expect(plan.targets).toMatchObject([
 			{
-				key: "presets/tengen-ui-design",
+				key: "presets/pi-square-ui-design",
 				prerequisites: [["run", "build:runner"]],
 				relatedSources: ["src/vetd/tool-gate.ts"],
 			},
@@ -1616,7 +1638,7 @@ describe("affected package selection", () => {
 
 	it("builds workspace exports consumed by plugin manifest checks before running them on a clean checkout", () => {
 		const plan = createImpactTestPlan(["packages/plugins/presets/git/plugin.json"]);
-		expect(plan.buildDependencies).toEqual(["@tengen-agent/capability-sdk"]);
+		expect(plan.buildDependencies).toEqual(["@pi-square-lab/capability-sdk"]);
 
 		const commands = [];
 		const code = runImpactTestPlan(plan, {
@@ -1636,7 +1658,7 @@ describe("affected package selection", () => {
 			"run",
 			"build",
 			"--summarize",
-			"--filter=@tengen-agent/capability-sdk",
+			"--filter=@pi-square-lab/capability-sdk",
 		]);
 		expect(commands[1][0]).toBe(process.execPath);
 		expect(commands[1]).toEqual(expect.arrayContaining(["--run", "scripts/quality/plugin-manifests.test.mjs"]));
@@ -1667,13 +1689,13 @@ describe("affected package selection", () => {
 		const dependencies = buildableTestDependencies(Object.keys(TESTABLE_PACKAGES));
 		expect(dependencies).toEqual(
 			expect.arrayContaining([
-				"@tengen/action-rpc",
-				"@tengen/runtime-storage",
-				"@tengen-agent/plugin-sdk",
-				"@tengen/toolkit",
+				"@pi-square/action-rpc",
+				"@pi-square/runtime-storage",
+				"@pi-square-lab/plugin-sdk",
+				"@pi-square/toolkit",
 			]),
 		);
-		expect(dependencies).not.toEqual(expect.arrayContaining(["@tengen/desktop", "@tengen/docs-site"]));
+		expect(dependencies).not.toEqual(expect.arrayContaining(["@pi-square/desktop", "@pi-square/docs-site"]));
 	});
 });
 
@@ -1731,8 +1753,8 @@ describe("CI unit test coverage", () => {
 
 	it("does not duplicate checks already owned by the repository quality workflow", () => {
 		expect(rootManifest.scripts["check:types"]).not.toContain("apps/cli-host typecheck");
-		expect(docsWorkflow).not.toContain("pnpm --filter @tengen/docs-site run check");
-		expect(docsWorkflow).not.toContain("pnpm --filter @tengen/docs-site run test");
+		expect(docsWorkflow).not.toContain("pnpm --filter @pi-square/docs-site run check");
+		expect(docsWorkflow).not.toContain("pnpm --filter @pi-square/docs-site run test");
 		expect(docsWorkflow).toContain("pnpm run build:docs");
 		expect(desktopPackagedWorkflow).not.toContain("node apps/desktop/scripts/verify-packaging-contract.mjs");
 	});
@@ -1749,7 +1771,7 @@ describe("CI unit test coverage", () => {
 		expect(kotlinWorkflow).toContain(":androidApp:assembleDebug");
 	});
 
-	it("tests TengenKit, the desktop interop and the iOS build when the Apple client or the protocol changes", () => {
+	it("tests PiSquareKit, the desktop interop and the iOS build when the Apple client or the protocol changes", () => {
 		expect(appleWorkflow).toContain('      - "apps/mobile/client-apple/**"');
 		expect(appleWorkflow).toContain('      - "packages/remote-control/**"');
 		expect(appleWorkflow).toContain("swift test --no-parallel");
@@ -1782,7 +1804,7 @@ describe("CI unit test coverage", () => {
 		const linkedDependencies = ["remote-control", "remote-desktop"].flatMap((pkg) =>
 			Object.keys(
 				JSON.parse(readFileSync(join(repoRoot, "packages", pkg, "package.json"), "utf8")).dependencies ?? {},
-			).filter((name) => !name.startsWith("@tengen/")),
+			).filter((name) => !name.startsWith("@pi-square/")),
 		);
 
 		expect(linkedDependencies.length).toBeGreaterThan(0);
@@ -1804,9 +1826,9 @@ describe("durable package boundaries", () => {
 
 	it("blocks application imports from reusable packages and ignores import-looking comments", () => {
 		const file = "packages/ai/src/example.ts";
-		expect(check(file, 'import "@tengen/desktop";')).toHaveLength(1);
-		expect(check(file, 'const host = await import("@tengen/cli-host/runtime");')).toHaveLength(1);
-		expect(check(file, '// import host from "@tengen/desktop";')).toEqual([]);
+		expect(check(file, 'import "@pi-square/desktop";')).toHaveLength(1);
+		expect(check(file, 'const host = await import("@pi-square/cli-host/runtime");')).toHaveLength(1);
+		expect(check(file, '// import host from "@pi-square/desktop";')).toEqual([]);
 	});
 
 	it("blocks production imports from test trees but allows tests to share fixtures", () => {
@@ -1816,28 +1838,28 @@ describe("durable package boundaries", () => {
 	});
 
 	it("keeps plugin code behind the public SDK and Desktop behind exported CLI contracts", () => {
-		expect(check("packages/plugins/externals/example/src/index.ts", "window.tengen.fs.readFile(path);")).toHaveLength(
-			1,
-		);
+		expect(
+			check("packages/plugins/externals/example/src/index.ts", "window.piSquare.fs.readFile(path);"),
+		).toHaveLength(1);
 		expect(check("apps/desktop/src/main/example.ts", 'import "../../../../cli-host/src/cli";')).toHaveLength(1);
 	});
 
 	it("keeps Desktop renderer MCP runtime values on the browser-safe entry", () => {
 		const file = "apps/desktop/src/renderer/example.ts";
-		expect(check(file, 'import { connect } from "@tengen/runtime-mcp";')).toHaveLength(1);
-		expect(check(file, 'import { connect } from "@tengen/runtime-mcp/browser";')).toEqual([]);
-		expect(check(file, 'import type { Config } from "@tengen/runtime-mcp";')).toEqual([]);
-		expect(check(file, 'import { parseTurnFileChangesData } from "@tengen/runtime-core";')).toHaveLength(1);
-		expect(check(file, 'import { parseTurnFileChangesData } from "@tengen/runtime-core/turn-file-changes";')).toEqual(
-			[],
-		);
-		expect(check(file, 'import type { SessionEvent } from "@tengen/runtime-core";')).toEqual([]);
-		expect(check(file, 'import { stream } from "@tengen/ai";')).toHaveLength(1);
-		expect(check(file, 'import { aggregatePromptCacheUsage } from "@tengen/ai/protocol";')).toEqual([]);
+		expect(check(file, 'import { connect } from "@pi-square/runtime-mcp";')).toHaveLength(1);
+		expect(check(file, 'import { connect } from "@pi-square/runtime-mcp/browser";')).toEqual([]);
+		expect(check(file, 'import type { Config } from "@pi-square/runtime-mcp";')).toEqual([]);
+		expect(check(file, 'import { parseTurnFileChangesData } from "@pi-square/runtime-core";')).toHaveLength(1);
+		expect(
+			check(file, 'import { parseTurnFileChangesData } from "@pi-square/runtime-core/turn-file-changes";'),
+		).toEqual([]);
+		expect(check(file, 'import type { SessionEvent } from "@pi-square/runtime-core";')).toEqual([]);
+		expect(check(file, 'import { stream } from "@pi-square/ai";')).toHaveLength(1);
+		expect(check(file, 'import { aggregatePromptCacheUsage } from "@pi-square/ai/protocol";')).toEqual([]);
 	});
 
 	it("keeps capability identifiers and schemas owned by capability definitions", () => {
-		expect(check("packages/ai/src/example.ts", 'const id = "cap.domain.tengen.example.read";')).toHaveLength(1);
+		expect(check("packages/ai/src/example.ts", 'const id = "cap.domain.pi-square.example.read";')).toHaveLength(1);
 		expect(
 			check(
 				"packages/capability-sdk/src/domain/example.ts",
@@ -1848,32 +1870,35 @@ describe("durable package boundaries", () => {
 
 	it("keeps runtime protocols and runtime-core platform neutral", () => {
 		expect(check("packages/runtime-storage/src/index.ts", 'import { readFile } from "node:fs";')).toHaveLength(1);
-		expect(check("packages/runtime-tools/src/index.ts", 'import "@tengen/runtime-node";')).toHaveLength(1);
-		expect(check("packages/runtime-mcp/src/index.ts", 'import "@tengen/runtime-desktop";')).toHaveLength(1);
+		expect(check("packages/runtime-tools/src/index.ts", 'import "@pi-square/runtime-node";')).toHaveLength(1);
+		expect(check("packages/runtime-mcp/src/index.ts", 'import "@pi-square/runtime-desktop";')).toHaveLength(1);
 		expect(check("packages/runtime-core/src/index.ts", "const bytes = Buffer.from('x');")).toHaveLength(1);
 	});
 
 	it("keeps product semantics and Coding Agent dependencies above the generic runtimes", () => {
 		expect(check("packages/runtime-core/src/index.ts", "const enableSubagents = true;")).toHaveLength(1);
-		expect(check("packages/runtime-core/src/index.ts", 'import "@tengen/coding-agent/sdk";')).toHaveLength(1);
-		expect(check("packages/agent/src/index.ts", 'import "@tengen/runtime-core";')).toHaveLength(1);
+		expect(check("packages/runtime-core/src/index.ts", 'import "@pi-square/coding-agent/sdk";')).toHaveLength(1);
+		expect(check("packages/agent/src/index.ts", 'import "@pi-square/runtime-core";')).toHaveLength(1);
 	});
 
 	it("requires explicit Coding Agent subpaths and does not publish concrete tools", () => {
-		expect(check("apps/desktop/src/main/example.ts", 'import "@tengen/coding-agent";')).toHaveLength(1);
+		expect(check("apps/desktop/src/main/example.ts", 'import "@pi-square/coding-agent";')).toHaveLength(1);
 		expect(
-			check("packages/coding-agent/src/index.ts", 'export { createReadTool } from "@tengen/runtime-tools/coding";'),
+			check(
+				"packages/coding-agent/src/index.ts",
+				'export { createReadTool } from "@pi-square/runtime-tools/coding";',
+			),
 		).not.toEqual([]);
 	});
 
 	it("requires selected workspace imports to be declared in their manifest", () => {
-		const manifest = { name: "@tengen/runtime-storage", dependencies: {} };
-		expect(check("packages/runtime-storage/src/index.ts", 'import "@tengen/action-rpc";', { manifest })).toHaveLength(
-			1,
-		);
+		const manifest = { name: "@pi-square/runtime-storage", dependencies: {} };
 		expect(
-			check("packages/runtime-storage/src/index.ts", 'import "@tengen/action-rpc";', {
-				manifest: { ...manifest, dependencies: { "@tengen/action-rpc": "workspace:*" } },
+			check("packages/runtime-storage/src/index.ts", 'import "@pi-square/action-rpc";', { manifest }),
+		).toHaveLength(1);
+		expect(
+			check("packages/runtime-storage/src/index.ts", 'import "@pi-square/action-rpc";', {
+				manifest: { ...manifest, dependencies: { "@pi-square/action-rpc": "workspace:*" } },
 			}),
 		).toEqual([]);
 	});
@@ -1881,14 +1906,14 @@ describe("durable package boundaries", () => {
 	it("keeps agent-core manifests below runtime and product packages", () => {
 		expect(
 			findDurablePackageManifestBoundaryViolations({
-				name: "@tengen/agent-core",
-				dependencies: { "@tengen/runtime-core": "workspace:*" },
+				name: "@pi-square/agent-core",
+				dependencies: { "@pi-square/runtime-core": "workspace:*" },
 			}),
 		).toHaveLength(1);
 		expect(
 			findDurablePackageManifestBoundaryViolations({
-				name: "@tengen/agent-core",
-				dependencies: { "@tengen/ai": "workspace:*" },
+				name: "@pi-square/agent-core",
+				dependencies: { "@pi-square/ai": "workspace:*" },
 			}),
 		).toEqual([]);
 	});
@@ -1918,22 +1943,22 @@ describe("Turborepo build orchestration", () => {
 			expect.arrayContaining(["dist/**", "release/**", ".next/**", "!.next/cache/**"]),
 		);
 		expect(turboConfig.tasks.build.env).toEqual(
-			expect.arrayContaining(["NODE_ENV", "TENGEN_PLUGIN_DEV_WATCH", "TENGEN_PLUGIN_DOCS_SRC", "VETD_SRC"]),
+			expect.arrayContaining(["NODE_ENV", "PI_SQUARE_PLUGIN_DEV_WATCH", "PI_SQUARE_PLUGIN_DOCS_SRC", "VETD_SRC"]),
 		);
-		const docsBuild = turboConfig.tasks["@tengen/docs-site#build"];
+		const docsBuild = turboConfig.tasks["@pi-square/docs-site#build"];
 		expect(docsBuild.env).toEqual(["DOCS_SITE_URL", "NODE_ENV"]);
 		expect(docsBuild.dependsOn).toContain("^build");
 		expect(docsBuild.outputs).toContain(".next/**");
 	});
 
 	it("rebuilds the plugin SDK when the bundled manual under docs/plugin changes", () => {
-		expect(turboConfig.tasks["@tengen-agent/plugin-sdk#build"].inputs).toContain("$TURBO_ROOT$/docs/plugin/**");
+		expect(turboConfig.tasks["@pi-square-lab/plugin-sdk#build"].inputs).toContain("$TURBO_ROOT$/docs/plugin/**");
 		const configuration = readTurboConfiguration();
 		configuration.turboConfig = {
 			...configuration.turboConfig,
 			tasks: {
 				...configuration.turboConfig.tasks,
-				"@tengen-agent/plugin-sdk#build": { inputs: ["$TURBO_DEFAULT$"] },
+				"@pi-square-lab/plugin-sdk#build": { inputs: ["$TURBO_DEFAULT$"] },
 			},
 		};
 		expect(findTurboConfigurationProblems(configuration)).toContain(
@@ -1942,14 +1967,14 @@ describe("Turborepo build orchestration", () => {
 	});
 
 	it("keeps Desktop build and remote cache outside the initial cache boundary", () => {
-		expect(turboConfig.tasks["@tengen/desktop#build"]).toMatchObject({
+		expect(turboConfig.tasks["@pi-square/desktop#build"]).toMatchObject({
 			cache: false,
 		});
-		expect(turboConfig.tasks["@tengen/desktop#build"].dependsOn).toEqual(
-			expect.arrayContaining(["^build", "@tengen-agent/plugin-vite#build"]),
+		expect(turboConfig.tasks["@pi-square/desktop#build"].dependsOn).toEqual(
+			expect.arrayContaining(["^build", "@pi-square-lab/plugin-vite#build"]),
 		);
-		expect(turboConfig.tasks["@tengen/desktop#build"].env).toEqual(
-			expect.arrayContaining(["NODE_ENV", "TENGEN_*", "VETD_*"]),
+		expect(turboConfig.tasks["@pi-square/desktop#build"].env).toEqual(
+			expect.arrayContaining(["NODE_ENV", "PI_SQUARE_*", "VETD_*"]),
 		);
 		expect(turboConfig.remoteCache).toEqual({ enabled: false, signature: true });
 	});
@@ -1957,11 +1982,11 @@ describe("Turborepo build orchestration", () => {
 	it("routes root builds through Turbo while preserving preset orchestration", () => {
 		expect(rootManifest.devDependencies.turbo).toMatch(/^\d+\.\d+\.\d+$/);
 		expect(rootManifest.scripts.build).toContain("turbo run build");
-		expect(rootManifest.scripts.build).toContain("--filter=@tengen-agent/plugin-vite");
+		expect(rootManifest.scripts.build).toContain("--filter=@pi-square-lab/plugin-vite");
 		expect(rootManifest.scripts.build).toContain("build:preset:prebuilt");
-		expect(rootManifest.scripts["build:desktop"]).toContain("--filter=@tengen/desktop");
-		expect(rootManifest.scripts["build:cli"]).toContain("--filter=@tengen/cli-host");
-		expect(rootManifest.scripts["build:cli"]).toContain("--filter=@tengen-agent/plugin-vite");
+		expect(rootManifest.scripts["build:desktop"]).toContain("--filter=@pi-square/desktop");
+		expect(rootManifest.scripts["build:cli"]).toContain("--filter=@pi-square/cli-host");
+		expect(rootManifest.scripts["build:cli"]).toContain("--filter=@pi-square-lab/plugin-vite");
 		expect(rootManifest.scripts["build:cli"]).toContain("build:preset:prebuilt");
 		expect(rootManifest.scripts["build:docs"]).toContain("turbo run build");
 		expect(rootManifest.scripts["build:preset"]).toBe("pnpm -C apps/desktop run build:presets");
@@ -1974,7 +1999,7 @@ describe("Turborepo build orchestration", () => {
 		const vercelConfig = JSON.parse(readFileSync(join(repoRoot, "apps/docs-site/vercel.json"), "utf8"));
 		const vercelIgnore = readFileSync(join(repoRoot, ".vercelignore"), "utf8");
 		const docsWorkflow = readFileSync(join(repoRoot, ".github/workflows/docs-site.yml"), "utf8");
-		expect(vercelConfig.installCommand).toContain("pnpm --filter @tengen/docs-site... --filter tengen install");
+		expect(vercelConfig.installCommand).toContain("pnpm --filter @pi-square/docs-site... --filter pi-square install");
 		expect(vercelConfig.installCommand).toContain("--frozen-lockfile");
 		expect(vercelConfig.buildCommand).toBe("pnpm -C ../.. run build:docs");
 		expect(vercelConfig.ignoreCommand).toBeUndefined();

@@ -1,6 +1,6 @@
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { McpClientHandle } from "@tengen/runtime-mcp/client";
-import { McpAuthRequiredError, McpInputRequiredError, McpTaskCreatedError } from "@tengen/runtime-mcp/client";
+import type { McpClientHandle } from "@pi-square/runtime-mcp/client";
+import { McpAuthRequiredError, McpInputRequiredError, McpTaskCreatedError } from "@pi-square/runtime-mcp/client";
 import type {
 	JsonRpcRequest,
 	JsonRpcResponse,
@@ -30,7 +30,7 @@ import type {
 	McpToolsListResult,
 	McpUpdateTaskParams,
 	McpUpdateTaskResult,
-} from "@tengen/runtime-mcp/protocol";
+} from "@pi-square/runtime-mcp/protocol";
 import {
 	isMcpDiscoverResult,
 	isMcpPromptGetResult,
@@ -44,7 +44,7 @@ import {
 	isMcpToolsListResult,
 	MCP_SUBSCRIPTION_ID_META_KEY,
 	resolveMcpInputRequests,
-} from "@tengen/runtime-mcp/protocol";
+} from "@pi-square/runtime-mcp/protocol";
 import { runMcpMrtrRequest } from "../../interaction/mrtr-request-coordinator.js";
 import { CacheableMcpResultStore } from "./cacheable-result-store.js";
 

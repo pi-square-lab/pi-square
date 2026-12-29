@@ -9,7 +9,7 @@ import {
 	pluginBottomPanelsAtom,
 	type RegisteredBottomPanel,
 } from "@shared/store/atoms";
-import { useBottomPanel } from "@tengen-agent/plugin-sdk";
+import { useBottomPanel } from "@pi-square-lab/plugin-sdk";
 import { createStore, Provider, useSetAtom } from "jotai";
 import { type JSX, useEffect, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -130,7 +130,7 @@ function PluginScriptsPanel(): JSX.Element {
 
 function setup(localPty: boolean, panels: RegisteredBottomPanel[] = [scriptsPanel]) {
 	const capabilities = vi.fn(async () => ({ localPty }));
-	Object.assign(window, { tengen: { terminal: { capabilities } } });
+	Object.assign(window, { piSquare: { terminal: { capabilities } } });
 	const store = createStore();
 	store.set(pluginBottomPanelsAtom, panels);
 	render(

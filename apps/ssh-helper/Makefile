@@ -2,12 +2,11 @@
 
 BIN_DIR  := bin
 DIST_DIR := dist
-BINARY   := $(BIN_DIR)/tengen-ssh-helper
-PACKAGE  := ./cmd/tengen-ssh-helper
+BINARY   := $(BIN_DIR)/pi-square-ssh-helper
+PACKAGE  := ./cmd/pi-square-ssh-helper
 # No build version is injected (im-gateway stamps one via -X main.version).
-# The helper's identity is internal/protocol.Version: it names the install
-# directory on the remote host and is what the handshake checks. Whether the
-# bytes need re-uploading is decided by the sha256 the desktop app compares.
+# internal/protocol.Version names the install directory; hello also declares
+# internal/protocol.Product. Desktop verifies the bundled sha256 before launch.
 # A third, build-shaped version would only disagree with both.
 LDFLAGS  := -s -w
 
@@ -36,7 +35,9 @@ lint:
 # protocol server has nothing else to show without a client; to hand-drive the
 # protocol, run `go run $(PACKAGE) serve` and type JSON frames line by line.
 smoke: build
-	@printf '{"id":1,"method":"hello"}\n' | $(BINARY) serve
+	@set -eu; state=$$(mktemp -d "$(BIN_DIR)/smoke.XXXXXXXX"); \
+		trap 'rm -rf "$$state"' EXIT; \
+		printf '{"id":1,"method":"hello"}\n' | PI_SQUARE_HELPER_STATE_DIR="$$(cd "$$state" && pwd -P)" $(BINARY) serve
 
 clean:
 	rm -rf $(BIN_DIR)
@@ -49,10 +50,10 @@ clean:
 # nothing to do with the desktop platform being built: a macOS build of the app
 # still has to carry the linux-arm64 helper for the machines it connects to.
 #
-# Layout is dist/<os>-<arch>/tengen-ssh-helper rather than im-gateway's flat
+# Layout is dist/<os>-<arch>/pi-square-ssh-helper rather than im-gateway's flat
 # dist/<name>-<os>-<arch>, because the file name is also the name it gets on the
-# remote host (installed at ~/.cache/tengen/helper/<protocol version>/
-# tengen-ssh-helper). Keeping both identical makes it obvious what was uploaded.
+# remote host (installed at ~/.cache/pi-square/helper/<protocol version>/
+# pi-square-ssh-helper). Keeping both identical makes it obvious what was uploaded.
 # apps/desktop's helper-assets.ts looks for dev builds in exactly this layout.
 #
 # CGO is disabled, so the binaries pin neither glibc nor musl: they run on any
@@ -84,14 +85,14 @@ cross-build:
 	@for target in $(CROSS_TARGETS); do \
 		os=$${target%%-*}; \
 		arch=$${target##*-}; \
-		out="$(DIST_DIR)/$$os-$$arch/tengen-ssh-helper"; \
+		out="$(DIST_DIR)/$$os-$$arch/pi-square-ssh-helper"; \
 		mkdir -p "$(DIST_DIR)/$$os-$$arch"; \
 		echo "  → $$out"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch \
 			go build -trimpath -ldflags "$(LDFLAGS)" -o $$out $(PACKAGE) || exit 1; \
 	done
 	@echo "cross-build complete: $(DIST_DIR)/"
-	@ls -lh $(DIST_DIR)/*/tengen-ssh-helper
+	@ls -lh $(DIST_DIR)/*/pi-square-ssh-helper
 
 dist-clean:
 	rm -rf $(DIST_DIR)

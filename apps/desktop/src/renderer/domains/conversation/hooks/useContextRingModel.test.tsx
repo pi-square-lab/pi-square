@@ -2,7 +2,7 @@
 
 import { act, renderHook } from "@testing-library/react";
 import { contextUsageAtom } from "@shared/store/atoms";
-import type { ContextCompositionReport } from "@tengen/runtime-core";
+import type { ContextCompositionReport } from "@pi-square/runtime-core";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";

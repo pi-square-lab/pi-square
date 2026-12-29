@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const fakeElectronEnv = "TENGEN_CLI_LAUNCHER_FAKE_ELECTRON"
+const fakeElectronEnv = "PI_SQUARE_CLI_LAUNCHER_FAKE_ELECTRON"
 
 // TestMain lets the test binary double as the Electron executable: it prints
 // what it received (arguments, run-as-node env, stdin) and exits with the code
@@ -24,7 +24,7 @@ func TestMain(m *testing.M) {
 		stdin, _ := io.ReadAll(os.Stdin)
 		fmt.Printf("args=%s\n", strings.Join(os.Args[1:], "|"))
 		fmt.Printf("ELECTRON_RUN_AS_NODE=%s\n", os.Getenv("ELECTRON_RUN_AS_NODE"))
-		fmt.Printf("TENGEN_PACKAGE_DIR=%s\n", os.Getenv("TENGEN_PACKAGE_DIR"))
+		fmt.Printf("PI_SQUARE_PACKAGE_DIR=%s\n", os.Getenv("PI_SQUARE_PACKAGE_DIR"))
 		fmt.Printf("stdin=%s\n", stdin)
 		fmt.Fprintln(os.Stderr, "fake electron stderr")
 		for _, arg := range os.Args[1:] {
@@ -72,12 +72,12 @@ func copyExecutable(t *testing.T, from string, to string) {
 func buildPackagedApp(t *testing.T) packagedApp {
 	t.Helper()
 	root := t.TempDir()
-	appDir := filepath.Join(root, "Tengen")
+	appDir := filepath.Join(root, "pi-square")
 	resources := filepath.Join(appDir, "resources")
 	if runtime.GOOS == "darwin" {
-		resources = filepath.Join(root, "Tengen.app", "Contents", "Resources")
+		resources = filepath.Join(root, "pi-square.app", "Contents", "Resources")
 	}
-	launcher := filepath.Join(resources, "cli-app", "bin", runtime.GOOS+"-"+runtime.GOARCH, exeName("tengen"))
+	launcher := filepath.Join(resources, "cli-app", "bin", runtime.GOOS+"-"+runtime.GOARCH, exeName("pi-square"))
 	if err := os.MkdirAll(filepath.Dir(launcher), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func buildPackagedApp(t *testing.T) packagedApp {
 		t.Fatal(err)
 	}
 	copyExecutable(t, self, electronForResources(runtime.GOOS, resources))
-	entry := filepath.Join(resources, "coding-agent", "dist", "tengen-cli.mjs")
+	entry := filepath.Join(resources, "coding-agent", "dist", "pi-square-cli.mjs")
 	if err := os.MkdirAll(filepath.Dir(entry), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestLauncherRunsTheBundledCliWithElectronAsNode(t *testing.T) {
 	for _, want := range []string{
 		"args=" + strings.Join([]string{app.entry, "action", "search", "--exit=3"}, "|"),
 		"ELECTRON_RUN_AS_NODE=1",
-		"TENGEN_PACKAGE_DIR=" + app.pkgDir,
+		"PI_SQUARE_PACKAGE_DIR=" + app.pkgDir,
 		"stdin=piped input",
 	} {
 		if !strings.Contains(stdout, want+"\n") {
@@ -157,13 +157,13 @@ func TestDevelopmentLauncherRunsPinnedNodeAndEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := filepath.Join(t.TempDir(), "路径 with spaces", "dev-launcher.mjs")
-	launcher := filepath.Join(t.TempDir(), exeName("tengen-dev"))
+	launcher := filepath.Join(t.TempDir(), exeName("pi-square-dev"))
 	flags := "-X main.devNode=" + base64.StdEncoding.EncodeToString([]byte(self)) +
 		" -X main.devEntry=" + base64.StdEncoding.EncodeToString([]byte(entry))
 	if output, err := exec.Command("go", "build", "-ldflags", flags, "-o", launcher, ".").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, output)
 	}
-	copyPath := filepath.Join(t.TempDir(), exeName("tengen"))
+	copyPath := filepath.Join(t.TempDir(), exeName("pi-square"))
 	copyExecutable(t, launcher, copyPath)
 	stdout, stderr, code := runLauncher(t, copyPath, baseEnv(t), "rpc stdin", "--exit=4")
 	if code != 4 || !strings.Contains(stdout, "args="+entry+"|--exit=4\n") ||
@@ -175,10 +175,10 @@ func TestDevelopmentLauncherRunsPinnedNodeAndEntry(t *testing.T) {
 
 func TestCopiedLauncherStillFindsTheInstalledApp(t *testing.T) {
 	app := buildPackagedApp(t)
-	copied := filepath.Join(t.TempDir(), exeName("tengen"))
+	copied := filepath.Join(t.TempDir(), "bin", exeName("pi-square"))
 	copyExecutable(t, app.launcher, copied)
 
-	stdout, _, code := runLauncher(t, copied, append(baseEnv(t), "TENGEN_CLI_APP_PATH="+app.launcher), "", "--version")
+	stdout, _, code := runLauncher(t, copied, append(baseEnv(t), "PI_SQUARE_CLI_APP_PATH="+app.launcher), "", "--version")
 	if code != 0 || !strings.Contains(stdout, "args="+app.entry+"|--version\n") {
 		t.Fatalf("code=%d stdout=%s", code, stdout)
 	}
@@ -186,5 +186,14 @@ func TestCopiedLauncherStillFindsTheInstalledApp(t *testing.T) {
 	_, stderr, code := runLauncher(t, copied, baseEnv(t), "", "--version")
 	if code != 1 || !strings.Contains(stderr, errNotFound.Error()) {
 		t.Fatalf("without Desktop paths: code=%d stderr=%q", code, stderr)
+	}
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(copied+".target", []byte(app.launcher), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		stdout, _, code = runLauncher(t, copied, baseEnv(t), "", "--version")
+		if code != 0 || !strings.Contains(stdout, "args="+app.entry+"|--version\n") {
+			t.Fatalf("local shim record: code=%d stdout=%s", code, stdout)
+		}
 	}
 }

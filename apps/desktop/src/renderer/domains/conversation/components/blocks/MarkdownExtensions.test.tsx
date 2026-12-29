@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MarkdownPreviewView } from "@tengen-agent/theme-ui/activity";
+import { MarkdownPreviewView } from "@pi-square-lab/theme-ui/activity";
 import {
 	CodeBlock,
 	MarkdownContent,
 	MarkdownProvider,
 	defaultMarkdown,
 	extendMarkdown,
-} from "@tengen-agent/theme-ui/markdown";
-import type { MarkdownCodeBlockProps } from "@tengen-agent/theme-ui/markdown";
+} from "@pi-square-lab/theme-ui/markdown";
+import type { MarkdownCodeBlockProps } from "@pi-square-lab/theme-ui/markdown";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

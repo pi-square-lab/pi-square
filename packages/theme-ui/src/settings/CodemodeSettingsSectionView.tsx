@@ -1,6 +1,6 @@
 import type { JSX } from "react";
-import { Button, SELECT_TRIGGER_CLASS } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button, SELECT_TRIGGER_CLASS } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui/utils";
 import { Dialog } from "radix-ui";
 import { ExperimentalBadge } from "../shared/ExperimentalBadge";
 import { StageChoiceCard } from "../shared/StageChoiceCard";

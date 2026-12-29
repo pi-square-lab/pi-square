@@ -24,7 +24,7 @@
 		"fs.read"
 	],
 	"description": "%plugin.description%",
-	"author": "Tengen",
+	"author": "pi-square",
 	"defaultLocale": "zh",
 	"guidingWords": []
 }

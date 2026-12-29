@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { getAppLogger } from "../logger.js";
 import { AgentBrowserEngine } from "./agent-browser-engine.js";
 import { BrowserAutomationService } from "./browser-automation-service.js";
@@ -25,7 +25,7 @@ export function getBrowserAutomationService(): BrowserAutomationService {
 		engine: new AgentBrowserEngine(processRunner),
 		runtime: new BrowserRuntimeManager(processRunner, logger),
 		profiles: new BrowserProfileRegistry({
-			legacyBrowserPluginProfile: join(getTengenHomePath(), "plugin-data", "browser", "profile"),
+			legacyBrowserPluginProfile: join(getPiSquareHomePath(), "plugin-data", "browser", "profile"),
 			logger,
 		}),
 		logger,

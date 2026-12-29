@@ -1,5 +1,5 @@
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { Api, ImageContent, Model } from "@tengen/ai";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, ImageContent, Model } from "@pi-square/ai";
 import type { CompactionResult } from "../compaction/index.js";
 import type { ExtensionUIContext, ExtensionUIDialogOptions, ExtensionWidgetOptions } from "../extensions/index.js";
 import type { RpcBashResult, RpcCommandType, RpcSessionState, RpcSlashCommand, SessionStats } from "./rpc-types.js";
@@ -62,6 +62,7 @@ export interface RpcTurnCapability {
 		message: string,
 		options: {
 			readonly images?: ImageContent[];
+			readonly messageId?: string;
 			readonly streamingBehavior?: "steer" | "followUp";
 			readonly source: "rpc";
 		},

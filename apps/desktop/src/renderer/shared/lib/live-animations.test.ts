@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ExecutionIcon } from "@tengen-agent/theme-ui/chat/ExecutionIcon";
+import { ExecutionIcon } from "@pi-square-lab/theme-ui/chat/ExecutionIcon";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -80,7 +80,7 @@ describe("installLiveAnimations", () => {
 
 	it("attaches to indicators mounted later and cancels when they unmount or lose the class", async () => {
 		uninstall = installLiveAnimations();
-		const dot = mount("tengen-live-dot");
+		const dot = mount("pi-square-live-dot");
 		const label = mount("todo-label-sheen");
 		await flush();
 		expect(created.map((entry) => entry.element)).toEqual([dot, label]);

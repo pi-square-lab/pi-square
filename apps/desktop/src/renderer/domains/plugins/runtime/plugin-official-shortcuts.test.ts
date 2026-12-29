@@ -16,7 +16,7 @@ describe("createOfficialShortcutsApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { shortcuts } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { shortcuts } } } },
 		});
 		const assertOfficial = vi.fn();
 		const api = createOfficialShortcutsApi(assertOfficial, "capability-session");

@@ -1,4 +1,4 @@
-import type { RemoteWebSocket, RemoteWebSocketFactory } from "@tengen/remote-control";
+import type { RemoteWebSocket, RemoteWebSocketFactory } from "@pi-square/remote-control";
 import type { RawData } from "ws";
 import NodeWebSocket from "ws";
 

@@ -1,4 +1,4 @@
-import { pluginBlueprintId } from "@tengen/agent-team";
+import { pluginBlueprintId } from "@pi-square/agent-team";
 import type { InstalledPlugin } from "../../preload/api-types/plugins.js";
 import { getAppLogger } from "../logger.js";
 import { listPlugins, onPluginsChanged } from "../plugins/plugin-catalog.js";

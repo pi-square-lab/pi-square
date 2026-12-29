@@ -20,7 +20,7 @@ function harness(
 ) {
 	const seen: { input?: string; output?: string; inputBytes?: string } = {};
 	const desktop: DesktopCommandPort = {
-		locate: locate ?? (async () => ({ path: "/tengen" })),
+		locate: locate ?? (async () => ({ path: "/pi-square" })),
 		async run(_exe, args) {
 			seen.input = args[1];
 			seen.output = args[3];
@@ -50,11 +50,11 @@ describe("desktop image text recognizer", () => {
 		const { desktop } = harness(
 			() => ({ code: 0, stdout: "", stderr: "" }),
 			async () => {
-				throw new Error("Tengen Desktop executable not found");
+				throw new Error("pi-square Desktop executable not found");
 			},
 		);
 		const result = await createDesktopImageTextRecognizer({ desktop }).recognize(IMAGE, new AbortController().signal);
-		expect(result).toEqual({ kind: "unavailable", reason: "Tengen Desktop executable not found" });
+		expect(result).toEqual({ kind: "unavailable", reason: "pi-square Desktop executable not found" });
 	});
 
 	it("reports unavailable for a non-ok response and cleans up", async () => {

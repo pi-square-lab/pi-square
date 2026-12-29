@@ -1,4 +1,4 @@
-export type { CapabilityAccessHandle, CapabilityAccessSessionFactory } from "@tengen-agent/capability-sdk";
+export type { CapabilityAccessHandle, CapabilityAccessSessionFactory } from "@pi-square-lab/capability-sdk";
 export {
 	CAPABILITY_ACCESS_DECISIONS,
 	CAPABILITY_ACCESS_REASONS,

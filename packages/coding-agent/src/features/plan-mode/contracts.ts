@@ -1,4 +1,4 @@
-import { defineSessionExtensionFunction } from "@tengen/runtime-core/session-extensions";
+import { defineSessionExtensionFunction } from "@pi-square/runtime-core/session-extensions";
 
 export const CODING_AGENT_PLAN_MODE_EXTENSION_ID = "coding-agent.plan-mode";
 

@@ -1,11 +1,11 @@
 import { teamMemberAvatarUrls, useAgentAvatarResolver } from "@shared/agent-teams/agent-avatar";
 import { useLocalizedAgentTeamDocument } from "@shared/agent-teams/agent-team-localization";
 import { BotAvatar } from "@shared/components/BotAvatar";
-import { type AgentTeamDocument, listLibraryAgentProfiles } from "@tengen/agent-team";
+import { type AgentTeamDocument, listLibraryAgentProfiles } from "@pi-square/agent-team";
 import { cn } from "@shared/lib/utils";
-import { StagePickerListView, type StagePickerOptionView } from "@tengen-agent/theme-ui/chat/StagePickerListView";
-import { StageDialogContent } from "@tengen-agent/theme-ui/shared";
-import { AvatarStackView } from "@tengen-agent/theme-ui/shared/AvatarStackView";
+import { StagePickerListView, type StagePickerOptionView } from "@pi-square-lab/theme-ui/chat/StagePickerListView";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/shared";
+import { AvatarStackView } from "@pi-square-lab/theme-ui/shared/AvatarStackView";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";

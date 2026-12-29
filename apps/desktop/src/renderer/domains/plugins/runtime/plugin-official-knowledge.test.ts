@@ -14,7 +14,7 @@ describe("createOfficialKnowledgeApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { knowledge } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { knowledge } } } },
 		});
 		const assertOfficial = vi.fn();
 		const api = createOfficialKnowledgeApi(assertOfficial, "capability-session");

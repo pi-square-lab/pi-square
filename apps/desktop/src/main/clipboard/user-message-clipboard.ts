@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { type Clipboard, ClipboardItem, clipboard, type NativeImage, nativeImage } from "electron";
 import {
-	extractTengenUserMessageClipboardImages,
-	isTengenUserMessageClipboardHtml,
+	extractPiSquareUserMessageClipboardImages,
+	isPiSquareUserMessageClipboardHtml,
 	USER_MESSAGE_CLIPBOARD_ATTRIBUTE,
 	USER_MESSAGE_CLIPBOARD_IMAGE_ATTRIBUTE,
 	USER_MESSAGE_CLIPBOARD_VERSION,
@@ -98,7 +98,7 @@ async function resolveImageSource(
 	return decodeImageDataUrl(`data:${mimeType};base64,${bytes.toString("base64")}`, dependencies);
 }
 
-/** Write one atomic multi-format clipboard entry for Tengen and external rich-text editors. */
+/** Write one atomic multi-format clipboard entry for pi-square and external rich-text editors. */
 export async function writeUserMessageClipboard(
 	request: UserMessageClipboardWriteRequest,
 	dependencies: UserMessageClipboardDependencies = DEFAULT_DEPENDENCIES,
@@ -124,7 +124,7 @@ export async function readUserMessageClipboard(
 	const item = (await dependencies.read()).find((entry) => entry.types.includes("text/html"));
 	if (!item) return null;
 	const html = await (await item.getType("text/html")).text();
-	if (!isTengenUserMessageClipboardHtml(html)) return null;
+	if (!isPiSquareUserMessageClipboardHtml(html)) return null;
 	const text = item.types.includes("text/plain") ? await (await item.getType("text/plain")).text() : "";
 	return { text, html };
 }
@@ -147,7 +147,7 @@ export async function pasteUserMessageClipboard(
 ): Promise<UserMessageClipboardPasteResult | null> {
 	const richMessage = await readUserMessageClipboard(dependencies.clipboard);
 	if (!richMessage) return null;
-	const encodedImages = extractTengenUserMessageClipboardImages(richMessage.html);
+	const encodedImages = extractPiSquareUserMessageClipboardImages(richMessage.html);
 	if (encodedImages.length === 0) return null;
 	const images = await dependencies.persistImages(
 		sessionId,

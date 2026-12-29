@@ -1,4 +1,4 @@
-import type { Api, AssistantMessage, Message, Model, UserMessage } from "@tengen/ai";
+import type { Api, AssistantMessage, Message, Model, UserMessage } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import type { ContextCompositionReport } from "../../src/context-composition/index.js";
 import type { PromptRequest, SessionEvent } from "../../src/contracts.js";

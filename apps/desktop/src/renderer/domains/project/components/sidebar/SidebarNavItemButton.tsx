@@ -1,2 +1,2 @@
-export type { SidebarNavItemButtonProps } from "@tengen-agent/theme-ui/sidebar";
-export { SidebarNavItemButton } from "@tengen-agent/theme-ui/sidebar";
+export type { SidebarNavItemButtonProps } from "@pi-square-lab/theme-ui/sidebar";
+export { SidebarNavItemButton } from "@pi-square-lab/theme-ui/sidebar";

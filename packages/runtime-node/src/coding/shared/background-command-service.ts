@@ -7,4 +7,4 @@ export type {
 	BackgroundCommandStopReason,
 	ReadBackgroundCommandOutputOptions,
 	SpawnBackgroundCommandOptions,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";

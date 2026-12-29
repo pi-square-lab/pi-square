@@ -1,4 +1,4 @@
-import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@tengen/toolkit/versioned-config";
+import { migrateVersionedConfig, type VersionedConfigMigrationResult } from "@pi-square/toolkit/versioned-config";
 import { APP_MONITOR_SCHEMA_VERSION } from "../../app-monitor/app-monitor-data.js";
 
 const APP_MONITOR_MIGRATIONS = [] as const;

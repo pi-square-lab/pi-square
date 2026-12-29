@@ -1,4 +1,4 @@
-import { AIError, type AssistantMessage } from "@tengen/ai";
+import { AIError, type AssistantMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import type { SessionEvent } from "../../src/contracts.js";
 import type { KernelEvent } from "../../src/kernel/index.js";

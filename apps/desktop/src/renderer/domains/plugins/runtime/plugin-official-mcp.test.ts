@@ -18,7 +18,7 @@ describe("createOfficialMcpApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { mcp } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { mcp } } } },
 		});
 		const assertOfficial = vi.fn();
 		const api = createOfficialMcpApi(assertOfficial, "capability-session");
@@ -56,7 +56,7 @@ describe("createOfficialMcpApi", () => {
 		};
 		Object.defineProperty(globalThis, "window", {
 			configurable: true,
-			value: { tengen: { plugins: { internalCapabilities: { mcp } } } },
+			value: { piSquare: { plugins: { internalCapabilities: { mcp } } } },
 		});
 		const api = createOfficialMcpApi(vi.fn(), "capability-session");
 		const target = { scope: "project", cwd: "/work/repo" } as const;

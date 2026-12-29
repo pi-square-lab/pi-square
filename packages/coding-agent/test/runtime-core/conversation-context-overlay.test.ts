@@ -1,5 +1,5 @@
-import type { ConversationDocument, RuntimeMessageEnvelope } from "@tengen/runtime-core";
-import type { ConversationContextProjector } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, RuntimeMessageEnvelope } from "@pi-square/runtime-core";
+import type { ConversationContextProjector } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it } from "vitest";
 import { CodingAgentConversationContextOverlay } from "../../src/sessions/projection/conversation-context-overlay.js";
 

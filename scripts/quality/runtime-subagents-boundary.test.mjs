@@ -19,12 +19,12 @@ describe("Runtime Subagents boundary guard", () => {
 			findRuntimeSubagentsBoundaryViolations({
 				manifest: {
 					path: "packages/runtime-subagents/package.json",
-					content: { dependencies: { "@tengen/runtime-tools": "workspace:*" } },
+					content: { dependencies: { "@pi-square/runtime-tools": "workspace:*" } },
 				},
 				files: [],
 			}),
 		).toEqual([
-			"packages/runtime-subagents/package.json: dependencies must not declare workspace dependency @tengen/runtime-tools",
+			"packages/runtime-subagents/package.json: dependencies must not declare workspace dependency @pi-square/runtime-tools",
 		]);
 	});
 });

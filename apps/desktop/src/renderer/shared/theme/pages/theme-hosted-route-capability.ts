@@ -6,7 +6,7 @@ import {
 	DOMAIN_NAVIGATION_CAPABILITIES,
 	type HostedRouteRef,
 	isValidHostedRouteSegment,
-} from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
 
 export const THEME_RENDERER_ROUTE_NAMESPACE = "theme-page";
 

@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Button, Dialog, DialogContent, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 import { useState } from "react";
 import { InputField } from "./SettingsFormFields";
 import type { EnvironmentShellModel } from "./useEnvironmentShellModel";

@@ -28,17 +28,17 @@ function isUserMessageClipboardWriteRequest(value: unknown): value is UserMessag
  * native clipboard because `ClipboardItem` support varies by platform.
  */
 export function registerClipboardIpc(): () => void {
-	ipcMain.handle("tengen:clipboard:write-image", async (_event, dataUrl: unknown): Promise<void> => {
+	ipcMain.handle("pi-square:clipboard:write-image", async (_event, dataUrl: unknown): Promise<void> => {
 		if (typeof dataUrl !== "string") throw new Error("Invalid image data URL");
 		await writeClipboardImage(dataUrl);
 	});
-	ipcMain.handle("tengen:clipboard:write-user-message", async (_event, request: unknown): Promise<void> => {
+	ipcMain.handle("pi-square:clipboard:write-user-message", async (_event, request: unknown): Promise<void> => {
 		if (!isUserMessageClipboardWriteRequest(request)) {
 			throw new Error("Invalid user message clipboard request");
 		}
 		await writeUserMessageClipboard(request);
 	});
-	ipcMain.handle("tengen:clipboard:paste-user-message", async (_event, sessionId: unknown) => {
+	ipcMain.handle("pi-square:clipboard:paste-user-message", async (_event, sessionId: unknown) => {
 		if (typeof sessionId !== "string" || sessionId.trim().length === 0) {
 			throw new Error("Invalid clipboard image cache session");
 		}
@@ -46,8 +46,8 @@ export function registerClipboardIpc(): () => void {
 	});
 
 	return () => {
-		ipcMain.removeHandler("tengen:clipboard:write-image");
-		ipcMain.removeHandler("tengen:clipboard:write-user-message");
-		ipcMain.removeHandler("tengen:clipboard:paste-user-message");
+		ipcMain.removeHandler("pi-square:clipboard:write-image");
+		ipcMain.removeHandler("pi-square:clipboard:write-user-message");
+		ipcMain.removeHandler("pi-square:clipboard:paste-user-message");
 	};
 }

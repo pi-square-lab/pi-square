@@ -1,5 +1,5 @@
-import type { AssistantMessageEvent } from "@tengen/ai";
-import type { AssistantSessionEvent, SessionEvent } from "@tengen/runtime-core";
+import type { AssistantMessageEvent } from "@pi-square/ai";
+import type { AssistantSessionEvent, SessionEvent } from "@pi-square/runtime-core";
 
 /**
  * Runtime SessionEvent 到现有 RPC wire event 的窄适配器。

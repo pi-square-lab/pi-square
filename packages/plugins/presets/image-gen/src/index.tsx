@@ -8,8 +8,8 @@ import {
 	useActiveConversation,
 	usePromptAttachment,
 	useTranslation,
-} from "@tengen-agent/plugin-sdk";
-import { Button } from "@tengen-agent/ui";
+} from "@pi-square-lab/plugin-sdk";
+import { Button } from "@pi-square-lab/ui";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./style.css";
 import { createImageRepository, type ImageRepository } from "./image-repository";

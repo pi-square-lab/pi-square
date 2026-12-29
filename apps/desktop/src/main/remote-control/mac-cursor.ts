@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import type { RemoteScreenCursor } from "@tengen/remote-control";
+import type { RemoteScreenCursor } from "@pi-square/remote-control";
 import { screen } from "electron";
 import type * as Koffi from "koffi";
 
@@ -22,7 +22,7 @@ function load() {
 	const runtime = koffi.load("/usr/lib/libobjc.A.dylib");
 	const getClass = runtime.func("void *objc_getClass(const char *)");
 	const selector = runtime.func("void *sel_registerName(const char *)");
-	const Pair = koffi.struct("TengenCursorPair", { x: "double", y: "double" });
+	const Pair = koffi.struct("PiSquareCursorPair", { x: "double", y: "double" });
 	return {
 		koffi,
 		getClass,

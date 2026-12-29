@@ -18,7 +18,7 @@ on:
 
 jobs:
   build-test:
-    name: TengenKit tests + desktop interop + iOS build
+    name: PiSquareKit tests + desktop interop + iOS build
     runs-on: macos-26
     timeout-minutes: 30
     defaults:
@@ -31,16 +31,16 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-pnpm-dependencies
 
-      - name: Test TengenKit
-        working-directory: apps/mobile/client-apple/TengenKit
+      - name: Test PiSquareKit
+        working-directory: apps/mobile/client-apple/PiSquareKit
         run: swift test --no-parallel --build-system swiftbuild
 
       - name: Interop with the desktop LAN server and relay
         run: scripts/interop.sh
 
       - name: Build iOS app for the simulator
-        if: vars.TENGEN_CLIENT_BUILD_PROFILE == 'full'
+        if: vars.PI_SQUARE_CLIENT_BUILD_PROFILE == 'full'
         run: |
           brew install xcodegen
           xcodegen generate
-          xcodebuild build -project Tengen.xcodeproj -scheme Tengen -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet
+          xcodebuild build -project PiSquare.xcodeproj -scheme PiSquare -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet

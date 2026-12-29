@@ -25,7 +25,7 @@ interface LinuxBubblewrapBinary {
 export function findLinuxBubblewrapBinary(
 	options: { explicitPath?: string; bundledPath?: string } = {},
 ): LinuxBubblewrapBinary | undefined {
-	const configured = options.explicitPath?.trim() || process.env.TENGEN_LINUX_BWRAP_PATH?.trim();
+	const configured = options.explicitPath?.trim() || process.env.PI_SQUARE_LINUX_BWRAP_PATH?.trim();
 	if (configured) {
 		const path =
 			configured.includes("/") || isAbsolute(configured)
@@ -44,7 +44,7 @@ export function resolveLinuxBubblewrapPath(explicitPath?: string): string {
 	const binary = findLinuxBubblewrapBinary({ explicitPath });
 	if (!binary) {
 		throw new Error(
-			"Linux sandbox requires bubblewrap. Install `bwrap`/`bubblewrap` or set TENGEN_LINUX_BWRAP_PATH to an executable.",
+			"Linux sandbox requires bubblewrap. Install `bwrap`/`bubblewrap` or set PI_SQUARE_LINUX_BWRAP_PATH to an executable.",
 		);
 	}
 	if (!existsSync(binary.path)) throw new Error(`Configured Linux sandbox binary does not exist: ${binary.path}`);

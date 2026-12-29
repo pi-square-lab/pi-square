@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MarkdownPreviewView } from "@tengen-agent/theme-ui/activity";
-import { MarkdownContent } from "@tengen-agent/theme-ui/markdown";
+import { MarkdownPreviewView } from "@pi-square-lab/theme-ui/activity";
+import { MarkdownContent } from "@pi-square-lab/theme-ui/markdown";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function environment() {

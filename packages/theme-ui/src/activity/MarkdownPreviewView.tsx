@@ -1,5 +1,5 @@
 import { chatUrlTransform } from "../markdown/markdown-link";
-import { cn } from "@tengen-agent/ui";
+import { cn } from "@pi-square-lab/ui";
 import { MarkdownHostProvider } from "../markdown/host";
 import type { MarkdownHost } from "../markdown/host";
 import { MarkdownImage } from "../markdown/MarkdownImage";
@@ -189,7 +189,7 @@ export const MarkdownPreviewView = memo(function MarkdownPreviewView({
 			),
 			strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
 			em: ({ children }) => <em className="italic">{children}</em>,
-			"tengen-svg": ({ node }: { node?: HastElement }) => {
+			"pi-square-svg": ({ node }: { node?: HastElement }) => {
 				const source = node?.properties?.source;
 				const rich = labels.rich ?? defaultRichContentLabels;
 				return typeof source === "string" ? <SvgPreview source={source} label={rich.svg} failed={rich.failed} /> : null;

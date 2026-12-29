@@ -6,7 +6,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 	cn,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { SettingsAiAssistButtonView } from "./SettingsAiAssistButtonView";
 
 export interface SettingsAiAssistDialogViewLabels {

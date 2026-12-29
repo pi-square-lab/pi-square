@@ -1,5 +1,5 @@
-import type { SessionEvent } from "@tengen/runtime-core";
-import type { GenerationMetricsSnapshot } from "@tengen-agent/plugin-sdk";
+import type { SessionEvent } from "@pi-square/runtime-core";
+import type { GenerationMetricsSnapshot } from "@pi-square-lab/plugin-sdk";
 import { describe, expect, it } from "vitest";
 import {
 	estimateTokens,

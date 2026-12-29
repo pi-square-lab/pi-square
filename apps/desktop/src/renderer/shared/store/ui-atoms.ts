@@ -16,16 +16,16 @@ import { getStoredOrnamentId, type OrnamentId } from "../theme/ornament";
 // ─── i18n ───
 // 初值取主进程同步暴露的语言状态（preference + 解析后 language）。
 // 切换写主进程，见 useLanguage。
-const initialState = typeof window !== "undefined" ? window.tengen?.i18n?.initialState : undefined;
+const initialState = typeof window !== "undefined" ? window.piSquare?.i18n?.initialState : undefined;
 const initialPreference: LanguagePreference = isLanguagePreference(initialState?.preference)
 	? initialState.preference
-	: isLanguagePreference(typeof window !== "undefined" ? window.tengen?.i18n?.initialLanguagePreference : undefined)
-		? (window.tengen!.i18n.initialLanguagePreference as LanguagePreference)
+	: isLanguagePreference(typeof window !== "undefined" ? window.piSquare?.i18n?.initialLanguagePreference : undefined)
+		? (window.piSquare!.i18n.initialLanguagePreference as LanguagePreference)
 		: DEFAULT_LANGUAGE_PREFERENCE;
 const initialResolved: AppLanguage = isSupportedLanguage(initialState?.language)
 	? initialState.language
-	: isSupportedLanguage(typeof window !== "undefined" ? window.tengen?.i18n?.initialLanguage : undefined)
-		? (window.tengen!.i18n.initialLanguage as AppLanguage)
+	: isSupportedLanguage(typeof window !== "undefined" ? window.piSquare?.i18n?.initialLanguage : undefined)
+		? (window.piSquare!.i18n.initialLanguage as AppLanguage)
 		: DEFAULT_LANGUAGE;
 
 /** 用户语言偏好（含 system）；设置/引导页选中态。 */
@@ -160,10 +160,10 @@ export function closeSettingsModal(): void {
 // ─── Theme ───
 
 export type ThemeMode = "light" | "dark" | "auto";
-export const themeModeAtom = atom<ThemeMode>((localStorage.getItem("tengen-theme") as ThemeMode) || "dark");
+export const themeModeAtom = atom<ThemeMode>((localStorage.getItem("pi-square-theme") as ThemeMode) || "dark");
 export const resolvedThemeAtom = atom<"light" | "dark">("dark");
 export const themeNameAtom = atom<string>(
-	resolveThemeId(localStorage.getItem("tengen-color-theme") || DEFAULT_THEME_ID),
+	resolveThemeId(localStorage.getItem("pi-square-color-theme") || DEFAULT_THEME_ID),
 );
 export type { OrnamentId };
 /** 新会话页装饰件位当前挂着谁。 */

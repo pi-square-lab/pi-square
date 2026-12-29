@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@tengen/ai";
-import { FileConversationRepository } from "@tengen/runtime-node/conversation";
-import { NodeTextFileStorage } from "@tengen/runtime-node/host";
+import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
+import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
+import { NodeTextFileStorage } from "@pi-square/runtime-node/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
 	CodingAgentMemoryRuntimeFactoryOptions,

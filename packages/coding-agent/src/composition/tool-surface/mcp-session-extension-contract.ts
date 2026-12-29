@@ -1,6 +1,6 @@
-import type { RuntimeFailure, SessionEvent } from "@tengen/runtime-core";
-import { readRuntimeFailure } from "@tengen/runtime-core/failures";
-import { defineSessionExtensionObservation } from "@tengen/runtime-core/session-extensions";
+import type { RuntimeFailure, SessionEvent } from "@pi-square/runtime-core";
+import { readRuntimeFailure } from "@pi-square/runtime-core/failures";
+import { defineSessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
 
 export const CODING_AGENT_MCP_EXTENSION_ID = "coding-agent.mcp";
 

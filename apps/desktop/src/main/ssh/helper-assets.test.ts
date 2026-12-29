@@ -1,35 +1,69 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { resolveSshHelperBinary } from "./helper-assets.js";
 
-function createBinary(root: string, ...segments: string[]): string {
-	const path = join(root, ...segments, "tengen-ssh-helper");
-	mkdirSync(join(root, ...segments), { recursive: true });
-	writeFileSync(path, "");
+const app = vi.hoisted(() => ({ isPackaged: false, getAppPath: vi.fn<() => string>() }));
+vi.mock("electron", () => ({ app }));
+
+function fixture() {
+	const repo = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-helper-")));
+	const resources = join(repo, "resources");
+	const desktop = join(repo, "apps", "desktop");
+	const dev = join(repo, "apps", "ssh-helper", "dist");
+	app.getAppPath.mockReturnValue(join(desktop, "dist", "main"));
+	vi.spyOn(process, "cwd").mockReturnValue(repo);
+	vi.stubEnv("PI_SQUARE_SSH_HELPER_DIR", join(repo, "override"));
+	onTestFinished(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllEnvs();
+		app.isPackaged = false;
+		rmSync(repo, { recursive: true, force: true });
+	});
+	return { resources, dev, repo };
+}
+
+function binary(root: string) {
+	const directory = join(root, "linux-arm64");
+	mkdirSync(directory, { recursive: true });
+	const path = join(directory, "pi-square-ssh-helper");
+	writeFileSync(path, "fixture");
 	return path;
 }
 
 describe("远端 helper 二进制的定位", () => {
 	const target = { os: "linux", arch: "arm64" } as const;
-
-	it("打包后从应用资源目录取对应平台的那一份", () => {
-		const resources = mkdtempSync(join(tmpdir(), "tengen-resources-"));
-		const expected = createBinary(resources, "ssh-helper", "linux-arm64");
-		createBinary(resources, "ssh-helper", "linux-amd64");
-		expect(resolveSshHelperBinary(target, { resourcesPath: resources, cwd: "/nowhere" })).toBe(expected);
+	it("打包缺失时不采用环境或工作区产物", () => {
+		const { resources, dev, repo } = fixture();
+		app.isPackaged = true;
+		const previous = Object.getOwnPropertyDescriptor(process, "resourcesPath");
+		Object.defineProperty(process, "resourcesPath", { configurable: true, value: resources });
+		onTestFinished(() => {
+			if (previous) Object.defineProperty(process, "resourcesPath", previous);
+			else Reflect.deleteProperty(process, "resourcesPath");
+		});
+		binary(dev);
+		binary(join(repo, "override"));
+		expect(resolveSshHelperBinary(target)).toBeUndefined();
+		const expected = binary(join(resources, "ssh-helper"));
+		expect(resolveSshHelperBinary(target)).toBe(expected);
 	});
-
-	it("开发态回落到 apps/ssh-helper 的交叉编译产物", () => {
-		const repo = mkdtempSync(join(tmpdir(), "tengen-repo-"));
-		const expected = createBinary(repo, "apps", "ssh-helper", "dist", "linux-arm64");
-		mkdirSync(join(repo, "apps", "desktop"), { recursive: true });
-		expect(resolveSshHelperBinary(target, { cwd: join(repo, "apps", "desktop") })).toBe(expected);
-		expect(resolveSshHelperBinary(target, { cwd: repo })).toBe(expected);
+	it("开发态以应用位置为准，不接受覆盖路径和硬链接", () => {
+		const { dev, repo } = fixture();
+		binary(join(repo, "override"));
+		expect(resolveSshHelperBinary(target)).toBeUndefined();
+		const expected = binary(dev);
+		expect(resolveSshHelperBinary(target)).toBe(expected);
+		linkSync(expected, join(repo, "alias"));
+		expect(resolveSshHelperBinary(target)).toBeUndefined();
 	});
-
-	it("没有这个平台的构建时返回 undefined，由调用方降级", () => {
-		expect(resolveSshHelperBinary(target, { cwd: mkdtempSync(join(tmpdir(), "tengen-empty-")) })).toBeUndefined();
+	it("拒绝经目录链接选择其他位置的程序", () => {
+		const { dev, repo } = fixture();
+		const elsewhere = join(repo, "elsewhere");
+		binary(elsewhere);
+		mkdirSync(dev, { recursive: true });
+		symlinkSync(join(elsewhere, "linux-arm64"), join(dev, "linux-arm64"), "junction");
+		expect(resolveSshHelperBinary(target)).toBeUndefined();
 	});
 });

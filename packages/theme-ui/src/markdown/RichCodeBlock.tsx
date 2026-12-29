@@ -1,5 +1,5 @@
 import { useMarkdownHost } from "./host";
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import { memo, useEffect, useMemo, useState } from "react";
 import { CodeBlock } from "./CodeBlock";
 import type { MarkdownCodeBlockProps } from "./definition";

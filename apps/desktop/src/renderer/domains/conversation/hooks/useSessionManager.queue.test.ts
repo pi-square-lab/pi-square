@@ -121,7 +121,7 @@ beforeEach(() => {
 	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 	container = document.createElement("div");
 	document.body.append(container);
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			batchTasks: { resumeTaskWithText: vi.fn() },
@@ -241,7 +241,7 @@ it("新会话在订阅建立后立即发送，不等待空历史与状态水合"
 		scenario: "project";
 	}>();
 	let stateResolved = false;
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	const getFullHistory = vi.fn(async () => []);
 	sessionApi.create = vi.fn(async () => ({ cwd, sessionId: runtimeId, sessionPath }));
 	sessionApi.getFullHistory = getFullHistory;
@@ -290,7 +290,7 @@ it("新会话在订阅建立后立即发送，不等待空历史与状态水合"
 });
 
 it("新会话首条消息的 prompt 被主进程拒绝时退出流式态，停止按钮不再卡住", { timeout: 30_000 }, async () => {
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	sessionApi.create = vi.fn(async () => ({ cwd, sessionId: runtimeId, sessionPath }));
 	sessionApi.getSessionPath = vi.fn(async () => sessionPath);
 	sessionApi.getState = vi.fn(async () => ({
@@ -307,7 +307,7 @@ it("新会话首条消息的 prompt 被主进程拒绝时退出流式态，停�
 	// 模型不在目录里时 RuntimeHost.prompt 同步抛错，IPC 以 reject 返回，不会有 turn 开始。
 	mocks.prompt.mockImplementation(async () => {
 		throw new Error(
-			"Error invoking remote method 'tengen:session:prompt': AIError: Model tengen-go/gone is not available",
+			"Error invoking remote method 'pi-square:session:prompt': AIError: Model pi-square-go/gone is not available",
 		);
 	});
 	const store = await mount("发不出去", false);
@@ -372,7 +372,7 @@ it.each(["读取截图", "保存图片"])(
 			if (phase === "读取截图") await waitForEdit();
 			return { ok: true, blob: async () => new Blob(["png"]) };
 		});
-		vi.mocked(window.tengen.dialog.persistImages).mockImplementation(async () => {
+		vi.mocked(window.piSquare.dialog.persistImages).mockImplementation(async () => {
 			if (phase === "保存图片") await waitForEdit();
 			return [];
 		});
@@ -544,7 +544,7 @@ it("暂停批任务未投递时只重新向原调度器提交一次，接收后�
 	const { chatMessagesAtom, inputValueAtom } = await import("@shared/store/atoms");
 	const { failedPromptResendAtom } = await import("./failed-prompt-resend");
 	await pauseBatchTask(store);
-	const resume = vi.mocked(window.tengen.batchTasks.resumeTaskWithText);
+	const resume = vi.mocked(window.piSquare.batchTasks.resumeTaskWithText);
 	resume.mockRejectedValueOnce(new Error("调度器拒绝"));
 	await act(async () => {
 		await manager?.sendMessage();
@@ -602,7 +602,7 @@ it("暂停批任务不续跑无法承载的截图，并保留带备注的编辑�
 	await act(async () => {
 		await manager?.sendMessage("continue");
 	});
-	expect(vi.mocked(window.tengen.batchTasks.resumeTaskWithText).mock.calls).toEqual([
+	expect(vi.mocked(window.piSquare.batchTasks.resumeTaskWithText).mock.calls).toEqual([
 		["project-1", "task-1", "continue"],
 	]);
 	expect(store.get(inputValueAtom)).toBe("检查这个页面");
@@ -714,7 +714,7 @@ it.each(["followUp", "promoted"])("排队消息（%s）：第二条回复开新�
 	const promoted = mode === "promoted";
 	const snapshot = deferred<{ paused: boolean; entries: never[] }>();
 	let eventHandler: SessionEventHandler | undefined;
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	if (promoted) sessionApi.getQueueState = () => snapshot.promise;
 	sessionApi.create = vi.fn(async () => ({ cwd, sessionId: runtimeId, sessionPath }));
 	sessionApi.getSessionPath = vi.fn(async () => sessionPath);
@@ -818,7 +818,7 @@ it.each(["followUp", "promoted"])("排队消息（%s）：第二条回复开新�
 
 it("强制中断后再立即发送：上一回合已 streaming 的部分回复保留，不被吞掉", async () => {
 	let eventHandler: SessionEventHandler | undefined;
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	sessionApi.create = vi.fn(async () => ({ cwd, sessionId: runtimeId, sessionPath }));
 	sessionApi.getSessionPath = vi.fn(async () => sessionPath);
 	sessionApi.getState = vi.fn(async () => ({
@@ -979,7 +979,7 @@ it("空闲发送：正常上屏乐观气泡并返回 sent", async () => {
 });
 
 it("编辑较早的消息后发送：退回到它之前另开分支再发，不删后续对话", async () => {
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	// 主进程边界按到达顺序记账：先回退历史，再发 prompt。
 	const historyLog: string[] = [];
 	sessionApi.navigateForEdit = async (_sessionId: string, entryId: string) => {
@@ -1150,7 +1150,7 @@ it("失败回执：即使 error 事件未到达也上屏错误并返回 failed",
 
 it("失败收尾：agent_end 的落后历史快照不会清掉刚显示的错误卡片", async () => {
 	let eventHandler: SessionEventHandler | undefined;
-	const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+	const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 	const autoTitle = vi.fn();
 	sessionApi.create = vi.fn(async () => ({ cwd, sessionId: runtimeId, sessionPath }));
 	sessionApi.autoTitle = autoTitle;
@@ -1478,7 +1478,7 @@ it(
 	"点击停止取消未落盘首条消息后自动还原输入框，切模型重发时输出正确落在第二条消息下方",
 	{ timeout: 30_000 },
 	async () => {
-		const sessionApi = (window as unknown as { tengen: { session: Record<string, unknown> } }).tengen.session;
+		const sessionApi = (window as unknown as { piSquare: { session: Record<string, unknown> } }).piSquare.session;
 		let emitEvent: SessionEventHandler | undefined;
 		const historyEntries: unknown[] = [];
 		const firstPromptStarted = deferred<void>();
@@ -1687,7 +1687,7 @@ it("在前置准备阶段（尚未调用 session.prompt）点击停止时直接�
 		dispatchedPrompts.push(request);
 		return { status: "completed" };
 	});
-	vi.mocked(window.tengen.dialog.persistImages).mockImplementation(async () => {
+	vi.mocked(window.piSquare.dialog.persistImages).mockImplementation(async () => {
 		persistStarted.resolve(undefined);
 		return (await releasePersist.promise) as never;
 	});

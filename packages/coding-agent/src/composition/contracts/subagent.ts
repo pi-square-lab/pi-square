@@ -1,12 +1,12 @@
-import type { Message } from "@tengen/ai";
-import type { SessionConfig } from "@tengen/runtime-core";
-import type { McpRuntimeToolView } from "@tengen/runtime-mcp";
+import type { Message } from "@pi-square/ai";
+import type { SessionConfig } from "@pi-square/runtime-core";
+import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
 import type {
 	SubagentChildHandle,
 	SubagentSnapshot,
 	SubagentSpawnRequest,
 	SubagentTypeDefinition,
-} from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-subagents";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentRuntimeToolRegistration, CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 

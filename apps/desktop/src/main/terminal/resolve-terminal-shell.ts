@@ -5,7 +5,7 @@ import {
 	findExecutablesOnPath,
 	findGitBash,
 	isShimExecutablePath,
-} from "@tengen/runtime-node/coding";
+} from "@pi-square/runtime-node/coding";
 import type { AvailableTerminalShell, PosixTerminalShellId, TerminalShellId } from "../../shared/terminal-ipc.js";
 
 /**
@@ -254,8 +254,8 @@ export function resolveTerminalShell(options: ResolveTerminalShellOptions = {}):
 	return { file: fallback ?? "/bin/sh", args: posixArgs() };
 }
 
-/** Tengen 内部用的变量不该漏进用户终端，否则子进程行为会跟着宿主跑偏。 */
-const STRIPPED_ENV_PREFIXES = ["TENGEN_", "ELECTRON_"];
+/** pi-square 内部用的变量不该漏进用户终端，否则子进程行为会跟着宿主跑偏。 */
+const STRIPPED_ENV_PREFIXES = ["PI_SQUARE_", "ELECTRON_"];
 const STRIPPED_ENV_KEYS = ["NODE_OPTIONS", "SSH_ASKPASS", "SSH_ASKPASS_REQUIRE", "DISPLAY_ASKPASS"];
 
 export function createTerminalEnvironment(env: NodeJS.ProcessEnv = process.env): Record<string, string> {

@@ -139,7 +139,7 @@ test("checks releases of bundle-only plugins before publication", async () => {
 	assert.deepEqual(await verifyMarketplacePublication(source, { fetcher: fixture().fetcher }), { releases: 1, appVersions: ["0.5.58"] });
 });
 
-const downloadUrl = "https://github.com/example/market/releases/download/plugin-demo/demo-1.2.0.tengenpkg";
+const downloadUrl = "https://github.com/example/market/releases/download/plugin-demo/demo-1.2.0.pisquarepkg";
 
 function publicFixture({ assets, status = 200, archive = bytes }) {
 	const source = manifest();

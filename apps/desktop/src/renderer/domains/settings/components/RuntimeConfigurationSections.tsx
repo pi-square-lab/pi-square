@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/settings";
-import { cn, INPUT_FILL_CLASS, Input, Switch } from "@tengen-agent/ui";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/settings";
+import { cn, INPUT_FILL_CLASS, Input, Switch } from "@pi-square-lab/ui";
 import { IMAGE_CUSTOM_PRESET, type ImageNumericPreset, imageNumericPresets } from "./image-numeric-presets";
 import type { RuntimeConfigurationFieldModel, RuntimeConfigurationModel } from "./useRuntimeConfigurationModel";
 import { SETTINGS_SECTION, type SettingsSectionRegistration } from "../registry";

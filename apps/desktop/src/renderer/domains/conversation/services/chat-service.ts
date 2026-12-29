@@ -1,3 +1,7 @@
+import { readAIRequestDiagnostics, type Usage } from "@pi-square/ai/protocol";
+import type { HistoryEntry, PromptAttachmentRef, PromptResourceRef } from "@pi-square/runtime-core";
+import { readMcpAppAttachment, selectMcpMediaCandidates } from "@pi-square/runtime-mcp/browser";
+import type { CardDescriptor } from "@pi-square-lab/plugin-sdk";
 import {
 	type ConversationAgentMessageViewModel,
 	createConversationAgentMessage,
@@ -18,10 +22,6 @@ import type {
 	ToolCallUiDetails,
 	ToolImagePreview,
 } from "@shared/store/atoms";
-import { readAIRequestDiagnostics, type Usage } from "@tengen/ai/protocol";
-import type { HistoryEntry, PromptAttachmentRef, PromptResourceRef } from "@tengen/runtime-core";
-import { readMcpAppAttachment, selectMcpMediaCandidates } from "@tengen/runtime-mcp/browser";
-import type { CardDescriptor } from "@tengen-agent/plugin-sdk";
 import { BROWSER_CAPTURE_CONTEXT, parseBrowserCaptureContext } from "../../../../shared/browser-capture";
 import { parseCodemodeDetails } from "../../../shared/conversation/codemode-details";
 import { parseToolSearchDetails } from "../../../shared/conversation/tool-search-details";

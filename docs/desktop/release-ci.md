@@ -4,7 +4,7 @@
 
 ## 默认构建范围与手动入口
 
-仓库的 Actions Variable `TENGEN_CLIENT_BUILD_PROFILE` 不设置或设为 `desktop-only` 时，启用临时模式：
+仓库的 Actions Variable `PI_SQUARE_CLIENT_BUILD_PROFILE` 不设置或设为 `desktop-only` 时，启用临时模式：
 
 | 入口 | 构建平台 | 下载位置 |
 | --- | --- | --- |
@@ -20,8 +20,8 @@ Mac Pre-release 只包含两个 DMG；DMG 内的 App 已 ad-hoc 签名但未公�
 从 GitHub 下载的 DMG 首次安装仍可能被 Gatekeeper 拦下；确认是自己构建的文件后再按 [Apple 的说明](https://support.apple.com/zh-cn/102445)单独允许。
 若发布任务在创建专用 tag 后失败，先检查该 tag 对应的 Release 或 draft 是否已存在。重跑同一运行不会覆盖已有 tag 或资产；需要另发时重新手动运行，使用新的运行 ID。
 
-需要恢复 Linux、Android、iOS 及正式 macOS 构建时，先准备对应签名凭据，再到仓库 **Settings → Secrets and variables → Actions → Variables** 将 `TENGEN_CLIENT_BUILD_PROFILE` 设为 `full`。
-临时模式保留 Android host 测试、TengenKit 与桌面互操作检查；不构建 APK 或 iOS 模拟器 App。详见[范围与验收](./temporary-desktop-build-plan.md)。
+需要恢复 Linux、Android、iOS 及正式 macOS 构建时，先准备对应签名凭据，再到仓库 **Settings → Secrets and variables → Actions → Variables** 将 `PI_SQUARE_CLIENT_BUILD_PROFILE` 设为 `full`。
+临时模式保留 Android host 测试、PiSquareKit 与桌面互操作检查；不构建 APK 或 iOS 模拟器 App。详见[范围与验收](./temporary-desktop-build-plan.md)。
 
 ## 各平台构建完即发布安装包，全部成功后自动上线更新清单
 
@@ -47,9 +47,9 @@ R2 目标在**所选桌面平台全部构建成功后**由 `promote` 任务自�
 ### 从商业版（R2）迁移到开源版（GitHub）
 
 构建内置的更新源固定为 GitHub Release，与发布目标无关（ADR-0156 后不再有读 R2 的商业版）。
-仍读 R2 的旧商业版客户端需要一个过渡版本：把 `TENGEN_RELEASE_TARGET` 设为 `r2` 发布，
+仍读 R2 的旧商业版客户端需要一个过渡版本：把 `PI_SQUARE_RELEASE_TARGET` 设为 `r2` 发布，
 构建内置的是 GitHub 更新源，清单仍走 R2 的 pending → promote，老用户装上它之后更新就走 GitHub。
-之后把 `TENGEN_RELEASE_TARGET` 改回 `github`。仍在 R2 旧版本的用户升级前，不要下线 R2 的 `latest*.yml`。
+之后把 `PI_SQUARE_RELEASE_TARGET` 改回 `github`。仍在 R2 旧版本的用户升级前，不要下线 R2 的 `latest*.yml`。
 
 ### 上线更新清单：desktop-promote
 
@@ -58,7 +58,7 @@ R2 目标在**所选桌面平台全部构建成功后**由 `promote` 任务自�
 | 输入 | 说明 |
 | --- | --- |
 | `version` | 要上线的版本，如 `0.5.60` |
-| `channel` | `stable`、`test` 或 `default`（沿用仓库变量 `TENGEN_RELEASE_CHANNEL`），决定 R2 目录与更新地址，解析规则与发版相同 |
+| `channel` | `stable`、`test` 或 `default`（沿用仓库变量 `PI_SQUARE_RELEASE_CHANNEL`），决定 R2 目录与更新地址，解析规则与发版相同 |
 | `platforms` | 默认按构建范围选择：`desktop-only` 只允许 `windows`，`full` 默认 `windows,mac,linux`；未选择的平台保留旧清单 |
 | `dry_run` | 只校验不发布，可先勾选跑一次看结果 |
 
@@ -70,8 +70,8 @@ R2 目标在**所选桌面平台全部构建成功后**由 `promote` 任务自�
 4. 上传到 `<prefix>/`，并通过公网地址复核清单与安装包可访问；CDN 有 60 秒缓存，复核会自动重试。
 5. 非 test 渠道把同一份清单附到 `v<版本>` 的 GitHub Release。
 
-有 R2 凭据时也可以在本地执行同一脚本：先设置 `TENGEN_R2_ACCOUNT_ID`、`TENGEN_R2_ACCESS_KEY_ID`、
-`TENGEN_R2_SECRET_ACCESS_KEY`、`TENGEN_R2_BUCKET`、`TENGEN_R2_PREFIX`、`TENGEN_UPDATE_URL`，再运行
+有 R2 凭据时也可以在本地执行同一脚本：先设置 `PI_SQUARE_R2_ACCOUNT_ID`、`PI_SQUARE_R2_ACCESS_KEY_ID`、
+`PI_SQUARE_R2_SECRET_ACCESS_KEY`、`PI_SQUARE_R2_BUCKET`、`PI_SQUARE_R2_PREFIX`、`PI_SQUARE_UPDATE_URL`，再运行
 `bun run --cwd apps/desktop promote:updates:r2 -- --version <版本> [--platforms mac] [--dry-run]`。
 
 发布目标为 `github` 的构建，清单由 `publish-github-metadata` 上传；它失败时在原运行里重跑失败的任务即可。
@@ -80,10 +80,10 @@ R2 目标在**所选桌面平台全部构建成功后**由 `promote` 任务自�
 
 仅在 `full` 模式下，正式桌面发版（匹配桌面版本的 `v*` tag，或会发布的非 test 手动发版）才从同一提交构建 Android Release APK。
 运行 Android host tests 后，核对 APK 的应用 ID、Release 构建类型及 Android 自己的版本名与版本代码，并使用 `apksigner` 验证签名。
-只构建 `gradle.properties` 中 `tengenAndroidAbi=arm64-v8a` 指定的 64 位 ARM APK，
-以 `Tengen-arm64-v8a.apk` 上传到同一个 GitHub Release，文件名不附桌面版本或 `android`。
+只构建 `gradle.properties` 中 `piSquareAndroidAbi=arm64-v8a` 指定的 64 位 ARM APK，
+以 `pi-square-arm64-v8a.apk` 上传到同一个 GitHub Release，文件名不附桌面版本或 `android`。
 APK 只包含 arm64-v8a 原生库，同时保留 30 天的 Actions 制品 `apk`。本地 Debug 构建保持原有通用 APK；
-本地需复现发布构建时使用 `./gradlew --no-daemon -PtengenSplitApks=true :androidApp:assembleRelease`。
+本地需复现发布构建时使用 `./gradlew --no-daemon -Ppi-squareSplitApks=true :androidApp:assembleRelease`。
 R2 桌面发布也会上传 APK 到 GitHub；APK 不进入桌面更新清单或 R2 安装包目录。test 渠道与不发布的手动构建不运行此任务。
 
 ### 首次配置固定签名
@@ -92,20 +92,20 @@ R2 桌面发布也会上传 APK 到 GitHub；APK 不进入桌面更新清单或 
 
 | Secret | 内容 |
 | --- | --- |
-| `TENGEN_ANDROID_KEYSTORE_BASE64` | 固定 JKS 密钥库文件的 Base64 内容 |
-| `TENGEN_ANDROID_KEYSTORE_PASSWORD` | 密钥库密码 |
-| `TENGEN_ANDROID_KEY_ALIAS` | 签名私钥的 alias |
-| `TENGEN_ANDROID_KEY_PASSWORD` | 签名私钥密码 |
+| `PI_SQUARE_ANDROID_KEYSTORE_BASE64` | 固定 JKS 密钥库文件的 Base64 内容 |
+| `PI_SQUARE_ANDROID_KEYSTORE_PASSWORD` | 密钥库密码 |
+| `PI_SQUARE_ANDROID_KEY_ALIAS` | 签名私钥的 alias |
+| `PI_SQUARE_ANDROID_KEY_PASSWORD` | 签名私钥密码 |
 
-密钥只生成一次。例如使用 JDK 的 `keytool -genkeypair -storetype JKS -keyalg RSA -keysize 4096 -validity 10000 -alias tengen-android -keystore tengen-android.jks`，
+密钥只生成一次。例如使用 JDK 的 `keytool -genkeypair -storetype JKS -keyalg RSA -keysize 4096 -validity 10000 -alias pi-square-android -keystore pi-square-android.jks`，
 按提示输入密码并生成密钥库；不要把文件或密码提交到仓库。配置 Secrets 后离线备份密钥库和密码，以后每次发版复用它们。
 上传已有密钥之前检查这四个 Secrets，避免替换已经用于分发的签名。CI 不生成新密钥，也不回退到 debug 签名；缺少任一配置时 Android 任务直接失败。
 密钥只在 runner 的临时目录解码，任务结束时删除，Gradle 的 Actions 缓存关闭，Actions 制品只含 APK。
 
 Android 的 `versionName` 与 `versionCode` 独立维护在
-[`gradle.properties`](../../apps/mobile/client-android/gradle.properties) 的 `tengenAndroidVersionName` 与 `tengenAndroidVersionCode` 中，
+[`gradle.properties`](../../apps/mobile/client-android/gradle.properties) 的 `piSquareAndroidVersionName` 与 `piSquareAndroidVersionCode` 中，
 桌面发版不改写它们。发布新的 Android 应用版本时调整版本名并递增版本代码；代码为 1–2,100,000,000 的整数。
-应用 ID 保持 `org.tengen.android`。先前安装的本地 Debug APK 使用另一把签名密钥，第一次换装正式包需要先卸载 Debug 版，
+应用 ID 保持 `org.piSquare.android`。先前安装的本地 Debug APK 使用另一把签名密钥，第一次换装正式包需要先卸载 Debug 版，
 会清除手机本地的配对和缓存；此后的正式版本可直接覆盖升级。
 
 Android 任务失败不影响已成功的桌面平台发布或桌面更新清单上线。补齐配置后在原运行中重跑失败任务即可，
@@ -142,11 +142,11 @@ Mac Pre-release 若已创建专用 tag，按本文首节的说明处理。修复
 曾经的下载缓存（ADR-0120）在 Windows 和 macOS 上得不偿失：约 700 MB 的 Bun 缓存下载只要几秒，
 解压却要 2.5～4 分钟，而直接安装只需半分钟左右；默认分支预热还额外占用四种 runner。
 
-Windows 命令沙盒不在本仓库编译：`tengen-agent/tengen-sandbox` 的 `tengen/windows-sandbox` 分支由
-`tengen-windows-sandbox` 工作流测试、编译并在推送 `tengen-sandbox-v*` tag 时发布 Release。
+Windows 命令沙盒不在本仓库编译：`pi-square-lab/pi-square-sandbox` 的 `pi-square/windows-sandbox` 分支由
+`pi-square-windows-sandbox` 工作流测试、编译并在推送 `pi-square-sandbox-v*` tag 时发布 Release。
 [prepare-windows-sandbox](../../.github/actions/prepare-windows-sandbox/action.yml) 只下载固定 tag 的压缩包，
 校验压缩包 SHA-256、manifest 中的源码提交与各二进制哈希，再运行能力探测。升级沙盒时先在
-`tengen-agent/tengen-sandbox` 打新 tag，再同时更新 action 里的 tag、源码提交和压缩包 SHA-256。
+`pi-square-lab/pi-square-sandbox` 打新 tag，再同时更新 action 里的 tag、源码提交和压缩包 SHA-256。
 
 正式 workspace 构建继续 `--force`，不启用 Turbo Remote Cache，不跨版本复用签名产物。
 

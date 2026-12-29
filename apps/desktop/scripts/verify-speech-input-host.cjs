@@ -4,7 +4,7 @@ const { app, utilityProcess } = require("electron");
 
 const desktopRoot = join(__dirname, "..");
 const hostPath = join(desktopRoot, "dist", "main", "speech-input-host.js");
-const modelRoot = process.env.TENGEN_SPEECH_SMOKE_MODEL_DIR ?? join(
+const modelRoot = process.env.PI_SQUARE_SPEECH_SMOKE_MODEL_DIR ?? join(
 	desktopRoot,
 	"resources",
 	"speech-models",
@@ -12,7 +12,7 @@ const modelRoot = process.env.TENGEN_SPEECH_SMOKE_MODEL_DIR ?? join(
 );
 // 安装包不再携带 Sherpa 引擎（ADR-0175）；冒烟默认用开发依赖里的同版本 npm 包。
 function resolveEngine() {
-	if (process.env.TENGEN_SPEECH_SMOKE_ENGINE) return process.env.TENGEN_SPEECH_SMOKE_ENGINE;
+	if (process.env.PI_SQUARE_SPEECH_SMOKE_ENGINE) return process.env.PI_SQUARE_SPEECH_SMOKE_ENGINE;
 	try {
 		return join(dirname(require.resolve("sherpa-onnx-win-x64/package.json")), "sherpa-onnx.node");
 	} catch {
@@ -35,14 +35,14 @@ function fail(message) {
 if (!existsSync(hostPath)) {
 	fail("build artifact missing; run pnpm run build:main first");
 } else if (!existsSync(engine)) {
-	fail("speech engine missing; install sherpa-onnx-win-x64 or set TENGEN_SPEECH_SMOKE_ENGINE");
+	fail("speech engine missing; install sherpa-onnx-win-x64 or set PI_SQUARE_SPEECH_SMOKE_ENGINE");
 } else if (!Object.values(model).every(existsSync)) {
 	fail("speech model missing; run pnpm run prepare:speech-models first");
 } else {
 	app.whenReady().then(() => {
 		const startedAt = Date.now();
 		const child = utilityProcess.fork(hostPath, [], {
-			serviceName: "tengen-speech-input-smoke",
+			serviceName: "pi-square-speech-input-smoke",
 			stdio: ["ignore", "pipe", "pipe"],
 		});
 		child.stdout?.pipe(process.stdout);

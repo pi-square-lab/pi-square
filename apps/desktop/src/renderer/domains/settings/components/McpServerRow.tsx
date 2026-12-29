@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { McpDefaultIcon, McpJsonEditorView } from "@tengen-agent/theme-ui/settings";
-import { Button, Switch, cn } from "@tengen-agent/ui";
+import { McpDefaultIcon, McpJsonEditorView } from "@pi-square-lab/theme-ui/settings";
+import { Button, Switch, cn } from "@pi-square-lab/ui";
 import {
 	isBuiltinMcpServer,
 	matchBuiltinMcpPreset,

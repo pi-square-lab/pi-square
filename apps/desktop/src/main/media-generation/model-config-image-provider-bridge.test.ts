@@ -80,7 +80,7 @@ describe("ModelConfigImageProviderBridge", () => {
 					displayName: "Load Gateway",
 					baseUrl: "https://ai-load.example.com/v1/",
 					credentialRef: "cred-load",
-					headers: { "User-Agent": "Tengen", "X-Title": "Tengen" },
+					headers: { "User-Agent": "pi-square", "X-Title": "pi-square" },
 					models: [
 						{ id: "gpt-5", name: "GPT-5" },
 						{
@@ -147,7 +147,7 @@ describe("ModelConfigImageProviderBridge", () => {
 				Load: {
 					baseUrl: "https://ai-load.example.com/v1",
 					credentialRef: "cred-load",
-					headers: { "User-Agent": "Tengen", "X-Title": "MyApp", "Content-Type": "text/plain" },
+					headers: { "User-Agent": "pi-square", "X-Title": "MyApp", "Content-Type": "text/plain" },
 					models: [
 						{
 							id: "alias-img",
@@ -179,7 +179,7 @@ describe("ModelConfigImageProviderBridge", () => {
 		expect(requests).toHaveLength(1);
 		expect(requests[0]?.url).toBe("https://ai-load.example.com/v1/images/generations");
 		expect(requests[0]?.headers).toEqual({
-			"User-Agent": "Tengen",
+			"User-Agent": "pi-square",
 			"X-Title": "MyApp",
 			"Content-Type": "application/json",
 			Authorization: `Bearer ${API_KEY}`,
@@ -208,7 +208,7 @@ describe("ModelConfigImageProviderBridge", () => {
 		expect(requests).toHaveLength(2);
 		expect(requests[1]?.url).toBe("https://ai-load.example.com/v1/images/edits");
 		expect(requests[1]?.headers).toEqual({
-			"User-Agent": "Tengen",
+			"User-Agent": "pi-square",
 			"X-Title": "MyApp",
 			Authorization: `Bearer ${API_KEY}`,
 		});

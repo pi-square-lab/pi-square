@@ -1,5 +1,9 @@
-import type { RuntimeSnapshot, RuntimeSnapshotAcquireContext, RuntimeSnapshotLease } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition } from "@tengen/runtime-core/session-extensions";
+import type {
+	RuntimeSnapshot,
+	RuntimeSnapshotAcquireContext,
+	RuntimeSnapshotLease,
+} from "@pi-square/runtime-core/kernel";
+import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type CodingAgentSessionRuntimeResourcesOptions,

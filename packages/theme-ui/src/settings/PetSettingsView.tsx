@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from "react";
 import { useState } from "react";
-import { Slider, Switch } from "@tengen-agent/ui";
+import { Slider, Switch } from "@pi-square-lab/ui";
 import { MotionSelect, type MotionSelectProps } from "./MotionSelect";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 

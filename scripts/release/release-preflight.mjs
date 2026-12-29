@@ -38,8 +38,8 @@ export function evaluatePreflight(facts) {
 	if (!facts.notes) {
 		problems.push(`缺少发布说明 ${releaseNotesPath(version)}`);
 	} else {
-		const title = /^# Tengen (.+)$/m.exec(facts.notes)?.[1]?.trim();
-		if (title !== version) problems.push(`发布说明标题是「# Tengen ${title ?? "?"}」，应为「# Tengen ${version}」`);
+		const title = /^# pi-square (.+)$/m.exec(facts.notes)?.[1]?.trim();
+		if (title !== version) problems.push(`发布说明标题是「# pi-square ${title ?? "?"}」，应为「# pi-square ${version}」`);
 	}
 
 	// 2. 还没发过

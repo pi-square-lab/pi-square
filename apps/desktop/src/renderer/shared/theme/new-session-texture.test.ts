@@ -28,7 +28,7 @@ describe("新会话页纹理", () => {
 	});
 
 	it("存了别处写进来的脏值时回落到涂鸦，而不是画不出东西", () => {
-		window.localStorage.setItem("tengen-new-session-texture", "not-a-texture");
+		window.localStorage.setItem("pi-square-new-session-texture", "not-a-texture");
 
 		expect(isNewSessionTextureId("not-a-texture")).toBe(false);
 		expect(getStoredNewSessionTextureId()).toBe("doodle");

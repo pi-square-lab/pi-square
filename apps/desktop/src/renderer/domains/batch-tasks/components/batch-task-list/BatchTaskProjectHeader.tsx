@@ -1,5 +1,5 @@
 import type { BatchProject } from "@shared/store/atoms";
-import { BatchTaskProjectHeaderView } from "@tengen-agent/theme-ui/batch-tasks";
+import { BatchTaskProjectHeaderView } from "@pi-square-lab/theme-ui/batch-tasks";
 import type { ProjectCounts } from "../../hooks/useBatchTaskListModel";
 import { useBatchTaskProjectHeaderModel } from "../../hooks/useBatchTaskProjectHeaderModel";
 

@@ -1,7 +1,7 @@
 import type { JSX, ReactNode } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import type { SidebarClassNames, SidebarModel } from "@tengen-agent/theme-sdk/sidebar";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import type { SidebarClassNames, SidebarModel } from "@pi-square-lab/theme-sdk/sidebar";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 import { SidebarNavigation } from "./SidebarNavigation";
 import type { SidebarNavMorePanelLabels } from "./SidebarNavMorePanel";

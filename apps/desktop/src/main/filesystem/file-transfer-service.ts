@@ -107,8 +107,8 @@ async function copyThroughStaging(
 ): Promise<void> {
 	const destinationDirectory = dirname(destinationPath);
 	const transferId = randomUUID();
-	const stagingPath = join(destinationDirectory, `.tengen-transfer-${transferId}`);
-	const backupPath = join(destinationDirectory, `.tengen-transfer-backup-${transferId}`);
+	const stagingPath = join(destinationDirectory, `.pi-square-transfer-${transferId}`);
+	const backupPath = join(destinationDirectory, `.pi-square-transfer-backup-${transferId}`);
 	let backedUp = false;
 	try {
 		await copyEntry(sourcePath, stagingPath, isDirectory);

@@ -16,6 +16,8 @@ vi.mock("./plugin-catalog.js", () => ({
 		{
 			id: "git",
 			enabled: true,
+			source: "system",
+			trustLevel: "official",
 			permissions: ["agent.command.run"],
 			grantedPermissions: ["agent.command.run"],
 			declaredCommands: ["git"],
@@ -30,7 +32,7 @@ const { runPluginCommand } = await import("./command-runner.js");
 const BINARY = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0xff, 0xfe, 0x80, 0x0a, 0xc3]);
 
 function repositoryWithBinaryFile(): string {
-	const root = realpathSync(mkdtempSync(join(tmpdir(), "tengen-command-runner-")));
+	const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-square-command-runner-")));
 	execFileSync("git", ["init", "-q"], { cwd: root });
 	writeFileSync(join(root, "report.docx"), BINARY);
 	execFileSync("git", ["add", "report.docx"], { cwd: root });

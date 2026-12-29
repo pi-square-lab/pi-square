@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/runtime-knowledge",
+	"name": "@pi-square/runtime-knowledge",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",

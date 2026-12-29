@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { useNewChatNavigation } from "../../../project/hooks/useNewChatNavigation";
 
 /**

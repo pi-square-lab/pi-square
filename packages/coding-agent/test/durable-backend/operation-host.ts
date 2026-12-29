@@ -8,7 +8,8 @@ import {
 	createDurablePeer,
 	createOperationHost,
 	type DurableApproval,
-} from "@tengen/runtime-node/durable";
+} from "@pi-square/runtime-node/durable";
+import { prepareDurableDirectory } from "@pi-square/runtime-pi-durable";
 import { expect, onTestFinished } from "vitest";
 
 import type { AgentPluginToolContribution } from "../../src/model-context/index.js";
@@ -21,6 +22,7 @@ export async function operationFixture(installed?: {
 }) {
 	const directory = await mkdtemp(join(import.meta.dirname, ".operation-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
+	await prepareDurableDirectory(directory, true);
 	if (installed) await writeFile(join(directory, "contribution.json"), JSON.stringify(installed.tool));
 	const effects: string[] = [];
 	const issued: unknown[] = [];

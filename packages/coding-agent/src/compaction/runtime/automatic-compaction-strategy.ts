@@ -1,11 +1,11 @@
-import { type Api, type Message, type Model, providerAuthenticationError } from "@tengen/ai";
-import { runtimeFailureFromError } from "@tengen/runtime-core";
+import { type Api, type Message, type Model, providerAuthenticationError } from "@pi-square/ai";
+import { runtimeFailureFromError } from "@pi-square/runtime-core";
 import type {
 	ConsecutiveFailureCircuitBreaker,
 	ContextPreparationInput,
 	PreparedContext,
 	RuntimeSessionObservationEvent,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentCompactionExtensionRuntime,
 	CodingAgentContextRuntimeOptions,

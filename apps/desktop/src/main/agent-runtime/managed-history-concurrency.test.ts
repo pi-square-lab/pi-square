@@ -13,11 +13,11 @@ import { createManagedDesktopProject } from "./managed-project.js";
 const root = await vi.hoisted(async () => {
 	const fs = await import("node:fs/promises");
 	const path = await import("node:path");
-	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp/tengen2");
+	const scratch = path.resolve(import.meta.dirname, "../../../../../.tmp/pi-square");
 	await fs.mkdir(scratch, { recursive: true });
 	const home = await fs.mkdtemp(path.join(scratch, "history-concurrency-"));
-	vi.stubEnv("TENGEN_HOME", home);
-	vi.stubEnv("TENGEN_CODING_AGENT_DIR", path.join(home, "agent"));
+	vi.stubEnv("PI_SQUARE_HOME", home);
+	vi.stubEnv("PI_SQUARE_CODING_AGENT_DIR", path.join(home, "agent"));
 	return home;
 });
 vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
@@ -114,7 +114,7 @@ it("四会话并发改树并停发，冷换代后离线尾页、活动支和原�
 			workerCount: 2,
 			executionMode: "sandbox",
 			useProxy: false,
-			scope: { cwd, family: "seed", subject: "tengen2", agentId: "coding-agent", revision: "v1" },
+			scope: { cwd, family: "seed", subject: "pi-square", agentId: "coding-agent", revision: "v1" },
 			leases: new Map([["seed", lease.signal]]),
 			interactiveTextFamilies: new Set(["seed"]),
 			desktopText: { projectFamilies: true, verify: () => lease.signal.throwIfAborted() },
@@ -250,7 +250,7 @@ it("四会话并发改树并停发，冷换代后离线尾页、活动支和原�
 		expect(monitor.children.every((child) => child.exitCode === 0)).toBe(true);
 		expect(monitor.threads).toMatchObject({ active: 0, peak: 1 });
 		console.info(
-			"[tengen2-history-concurrency]",
+			"[pi-square-history-concurrency]",
 			JSON.stringify({
 				platform: process.platform,
 				arch: process.arch,

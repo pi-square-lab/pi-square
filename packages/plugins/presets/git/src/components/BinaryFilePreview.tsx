@@ -1,5 +1,5 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
-import { FilePreview, SegmentedControl } from "@tengen-agent/theme-ui/plugin-ui";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
+import { FilePreview, SegmentedControl } from "@pi-square-lab/theme-ui/plugin-ui";
 import { useEffect, useMemo, useState } from "react";
 import type { FileVersions, FileVersionSource } from "../git/fileVersions";
 import { readFileVersion } from "../git/fileVersions";

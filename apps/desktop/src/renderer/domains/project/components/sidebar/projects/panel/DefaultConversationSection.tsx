@@ -1,7 +1,7 @@
 import type { DefaultConversationFilter, Project } from "@shared/store/atoms";
 import { cn } from "@shared/lib/utils";
 import type { ReactNode } from "react";
-import { DefaultConversationSectionView } from "@tengen-agent/theme-ui/project/DefaultConversationSectionView";
+import { DefaultConversationSectionView } from "@pi-square-lab/theme-ui/project/DefaultConversationSectionView";
 import { DefaultConversationFilterSelect } from "../../filters/DefaultConversationFilterSelect";
 import { useDefaultConversationSectionModel } from "../../../../hooks/useDefaultConversationSectionModel";
 import { DefaultSessionList } from "./DefaultSessionList";

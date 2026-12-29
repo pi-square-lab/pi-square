@@ -1,6 +1,6 @@
 import type { ComponentPropsWithoutRef, JSX, ReactNode } from "react";
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
-import { cn } from "@tengen-agent/ui/utils";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export interface MainContentFrameProps extends ComponentPropsWithoutRef<"main"> {
 	children: ReactNode;

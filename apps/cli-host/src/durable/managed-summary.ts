@@ -4,9 +4,9 @@ import {
 	type SimpleStreamOptions,
 	type StreamFunction,
 	type UserMessage,
-} from "@tengen/ai";
-import { estimateContextTokens, generateSummary } from "@tengen/coding-agent/model-context";
-import type { ContextSummaryStrategy } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import { estimateContextTokens, generateSummary } from "@pi-square/coding-agent/model-context";
+import type { ContextSummaryStrategy } from "@pi-square/runtime-core/kernel";
 import type { textModel } from "./text-binding.js";
 
 /** 仅将产品生成的摘要任务放进用户帧。系统指令仍由 Host 按已批准的工作模式摘要核验。 */

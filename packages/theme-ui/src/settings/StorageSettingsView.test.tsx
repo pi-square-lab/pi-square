@@ -20,7 +20,7 @@ function render(overrides: Partial<StorageSettingsViewProps> = {}): HTMLDivEleme
 	const props: StorageSettingsViewProps = {
 		labels: {
 			title: "Storage",
-			description: "What Tengen keeps",
+			description: "What pi-square keeps",
 			total: "Total",
 			scanning: "Calculating",
 			rescan: "Recalculate",
@@ -31,8 +31,8 @@ function render(overrides: Partial<StorageSettingsViewProps> = {}): HTMLDivEleme
 			nothingToClean: "Nothing to clear",
 			afterClean: (size) => `${size} after clearing`,
 			selectHint: "Select items",
-			assistTitle: "Clean up with Tengen",
-			assistDescription: "Tengen lists items",
+			assistTitle: "Clean up with pi-square",
+			assistDescription: "pi-square lists items",
 			assistAction: "Start chat",
 			open: "Open",
 			reveal: "Show location",

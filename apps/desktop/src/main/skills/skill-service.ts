@@ -1,9 +1,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { buildSkillPolicyKey, evaluateSkillActivation, type SkillPolicyScope } from "@tengen/coding-agent/resources";
-import { resolvePluginText } from "@tengen-agent/plugin-sdk";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { buildSkillPolicyKey, evaluateSkillActivation, type SkillPolicyScope } from "@pi-square/coding-agent/resources";
+import { resolvePluginText } from "@pi-square-lab/plugin-sdk";
 import type { AppMonitorResourceOperation } from "../../preload/api-types/app-monitor.js";
 import type {
 	ManageableSkillInfo,
@@ -42,8 +42,8 @@ import {
 import { buildPluginSkillSources, findPluginSkillSource, resolvePluginSkillPresentation } from "./skill-provenance.js";
 
 const skillsLog = getAppLogger("skills");
-const skillsBaseDir = join(getTengenHomePath(), "skills");
-const manifestPath = join(getTengenHomePath(), "skills-manifest.json");
+const skillsBaseDir = join(getPiSquareHomePath(), "skills");
+const manifestPath = join(getPiSquareHomePath(), "skills-manifest.json");
 
 function isManagedSkillFile(filePath: string): boolean {
 	const path = relative(skillsBaseDir, filePath);
@@ -241,7 +241,7 @@ export class SkillService {
 						: (entry?.source === "market" ? entry.marketDescription : entry?.description) || skill.description,
 					source: isBuiltin ? "builtin" : pluginSource ? "plugin" : skill.source,
 					provenance: isBuiltin
-						? { kind: "builtin", providerId: "tengen" }
+						? { kind: "builtin", providerId: "pi-square" }
 						: pluginSource
 							? { kind: "provided", providerType: "plugin", providerId: pluginSource.pluginId }
 							: (skill.provenance ?? { kind: "native", scope: skill.source }),
@@ -404,7 +404,7 @@ export class SkillService {
 						: (entry?.source === "market" ? entry.marketDescription : entry?.description) || skill.description,
 					source: isBuiltin ? "builtin" : skill.source,
 					provenance: isBuiltin
-						? { kind: "builtin", providerId: "tengen" }
+						? { kind: "builtin", providerId: "pi-square" }
 						: (skill.provenance ?? { kind: "native", scope: skill.source }),
 					type: "skill",
 					...(icon ? { icon } : {}),

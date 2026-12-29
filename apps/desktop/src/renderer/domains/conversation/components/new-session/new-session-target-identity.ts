@@ -1,6 +1,6 @@
+import type { AgentProfile, AgentTeamDocument } from "@pi-square/agent-team";
+import type { NewSessionHeroAvatar, NewSessionHeroIdentity } from "@pi-square-lab/theme-ui";
 import { agentAvatarUrl } from "@shared/agent-teams/agent-avatar";
-import type { AgentProfile, AgentTeamDocument } from "@tengen/agent-team";
-import type { NewSessionHeroAvatar, NewSessionHeroIdentity } from "@tengen-agent/theme-ui";
 import { parseAgentTargetKey, parseTeamTargetKey } from "./target";
 
 export interface NewSessionTargetIdentityLabels {

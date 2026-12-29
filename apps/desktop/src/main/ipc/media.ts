@@ -1,4 +1,4 @@
-import type { MediaProviderDescriptor } from "@tengen-agent/capability-sdk";
+import type { MediaProviderDescriptor } from "@pi-square-lab/capability-sdk";
 import { ipcMain } from "electron";
 import { parseFile } from "music-metadata";
 import type { AudioMetadata } from "../../preload/api-types/media.js";
@@ -6,8 +6,8 @@ import { getDesktopMediaRuntime } from "../capabilities/media-providers.js";
 import { assertPathReadableForPreview } from "./fs.js";
 
 const CHANNELS = {
-	LIST_PROVIDERS: "tengen:media:list-providers",
-	AUDIO_METADATA: "tengen:media:audio-metadata",
+	LIST_PROVIDERS: "pi-square:media:list-providers",
+	AUDIO_METADATA: "pi-square:media:audio-metadata",
 } as const;
 
 /**

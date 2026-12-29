@@ -1,12 +1,12 @@
-import { McpInputRequiredError } from "@tengen/runtime-mcp/client";
+import { McpInputRequiredError } from "@pi-square/runtime-mcp/client";
 import type {
 	McpInputRequiredResult,
 	McpInteractionContext,
 	McpJsonObject,
 	McpRequestOptions,
 	McpServerInteractionHandlers,
-} from "@tengen/runtime-mcp/protocol";
-import { isMcpInputRequiredResult, resolveMcpInputRequests } from "@tengen/runtime-mcp/protocol";
+} from "@pi-square/runtime-mcp/protocol";
+import { isMcpInputRequiredResult, resolveMcpInputRequests } from "@pi-square/runtime-mcp/protocol";
 
 export interface McpMrtrRequestOptions<T> {
 	readonly serverName: string;

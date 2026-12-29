@@ -1,5 +1,5 @@
-import type { EcosystemHookContributionSource } from "@tengen/ecosystem-adapter";
-import type { PromptResourceRef } from "@tengen/runtime-core";
+import type { EcosystemHookContributionSource } from "@pi-square/ecosystem-adapter";
+import type { PromptResourceRef } from "@pi-square/runtime-core";
 import type { SessionResourceRuntime } from "../index.js";
 import type { SkillProvenance } from "../skills/contracts.js";
 

@@ -19,7 +19,7 @@ const ipc = vi.hoisted(() => {
 vi.mock("electron", () => ({
 	contextBridge: {
 		exposeInMainWorld(name: string, api: PetBridge) {
-			if (name === "tengenPet") ipc.bridge = api;
+			if (name === "piSquarePet") ipc.bridge = api;
 		},
 	},
 	ipcMain: {

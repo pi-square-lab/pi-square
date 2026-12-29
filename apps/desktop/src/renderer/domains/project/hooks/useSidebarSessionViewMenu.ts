@@ -1,5 +1,5 @@
+import type { ContextMenuNode } from "@pi-square-lab/theme-ui/shared";
 import { type SidebarSessionGrouping, type SidebarSessionSort, sidebarSessionViewAtom } from "@shared/store/atoms";
-import type { ContextMenuNode } from "@tengen-agent/theme-ui/shared";
 import { useAtom } from "jotai";
 import { useTranslation } from "react-i18next";
 

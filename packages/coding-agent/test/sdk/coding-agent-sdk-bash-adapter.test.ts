@@ -1,4 +1,4 @@
-import type { RuntimeHostSession } from "@tengen/runtime-core";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { CodingAgentSdkBashAdapter } from "../../src/host/coding-agent-sdk-bash-adapter.js";
 import { createHostBashExecutor } from "../../src/host/command-execution/index.js";
@@ -41,7 +41,7 @@ describe("CodingAgentSdkBashAdapter", () => {
 		expect(fixture.deliver).toHaveBeenCalledWith(
 			[
 				expect.objectContaining({
-					type: "tengen.legacy_agent_message",
+					type: "pi-square.legacy_agent_message",
 					modelVisible: true,
 					display: true,
 				}),

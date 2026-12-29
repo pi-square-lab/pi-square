@@ -3,8 +3,8 @@ import {
 	CODING_AGENT_PLAN_MODE_STATE_READ,
 	CODING_AGENT_SESSION_PROFILE_STATE_READ,
 	CODING_AGENT_SUBAGENTS_READ,
-} from "@tengen/coding-agent/session-extensions";
-import type { RuntimeHost, SessionEvent } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/session-extensions";
+import type { RuntimeHost, SessionEvent } from "@pi-square/runtime-core";
 import { expect, it } from "vitest";
 import { HistoryPreview } from "./history-preview.js";
 import { createSessionSubscriptions, readDesktopPlanState, readDesktopSessionState } from "./session-hydration.js";

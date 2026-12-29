@@ -5,9 +5,9 @@ const findPackageBoundaryViolations = findDurablePackageBoundaryViolations;
 
 describe("platform Runtime package boundary", () => {
 	it.each([
-		["runtime-pi-durable", "@tengen/desktop/config"],
+		["runtime-pi-durable", "@pi-square/desktop/config"],
 		["runtime-pi-durable", "electron"],
-		["runtime-core", "@tengen/runtime-pi-durable"],
+		["runtime-core", "@pi-square/runtime-pi-durable"],
 		["plugins/plugin-sdk", "@earendil-works/pi-durable/storage/sqlite"],
 	])("keeps %s independent of %s", (pkg, specifier) => {
 		const path = `packages/${pkg}/src/interface.ts`;
@@ -41,8 +41,8 @@ describe("platform Runtime package boundary", () => {
 		const findings = findPackageBoundaryViolations(
 			"packages/runtime-desktop/src/composition.ts",
 			[
-				'import { createCodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";',
-				'import { RuntimeHost } from "@tengen/runtime-core";',
+				'import { createCodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";',
+				'import { RuntimeHost } from "@pi-square/runtime-core";',
 			].join("\n"),
 		);
 
@@ -52,33 +52,35 @@ describe("platform Runtime package boundary", () => {
 	it("rejects a runtime-desktop back edge into desktop-app", () => {
 		const findings = findPackageBoundaryViolations(
 			"packages/runtime-desktop/src/composition.ts",
-			'import { getDesktopConfig } from "@tengen/desktop/config";',
+			'import { getDesktopConfig } from "@pi-square/desktop/config";',
 		);
 
 		expect(findings).toContain(
-			"packages/runtime-desktop/src/composition.ts: libs/plugins must not import app package (@tengen/desktop)",
+			"packages/runtime-desktop/src/composition.ts: libs/plugins must not import app package (@pi-square/desktop)",
 		);
 	});
 
-	it("rejects Desktop Renderer value imports from Node-backed @tengen/ssh-transport root entry", () => {
+	it("rejects Desktop Renderer value imports from Node-backed @pi-square/ssh-transport root entry", () => {
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/domains/abilities/components/AbilitiesManagePage.tsx",
-				'import { isSshProjectUri } from "@tengen/ssh-transport";',
+				'import { isSshProjectUri } from "@pi-square/ssh-transport";',
 			),
 		).toContainEqual(
-			expect.stringContaining("desktop renderer must not value-import Node-backed root entry @tengen/ssh-transport"),
+			expect.stringContaining(
+				"desktop renderer must not value-import Node-backed root entry @pi-square/ssh-transport",
+			),
 		);
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/domains/abilities/components/AbilitiesManagePage.tsx",
-				'import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";',
+				'import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";',
 			),
 		).toEqual([]);
 		expect(
 			findPackageBoundaryViolations(
 				"apps/desktop/src/renderer/shared/hooks/useSshHost.ts",
-				'import type { SshHost } from "@tengen/ssh-transport";',
+				'import type { SshHost } from "@pi-square/ssh-transport";',
 			),
 		).toEqual([]);
 	});

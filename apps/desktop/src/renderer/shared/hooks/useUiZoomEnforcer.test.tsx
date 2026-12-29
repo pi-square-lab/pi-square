@@ -18,8 +18,8 @@ beforeEach(() => {
 	vi.useFakeTimers();
 	actual = 1.1;
 	applyZoom.mockClear();
-	vi.stubGlobal("tengen", { uiZoom: { getActualZoom: () => actual, applyZoom } });
-	Object.defineProperty(window, "tengen", { configurable: true, value: { uiZoom: { getActualZoom: () => actual, applyZoom } } });
+	vi.stubGlobal("piSquare", { uiZoom: { getActualZoom: () => actual, applyZoom } });
+	Object.defineProperty(window, "piSquare", { configurable: true, value: { uiZoom: { getActualZoom: () => actual, applyZoom } } });
 });
 
 afterEach(() => {

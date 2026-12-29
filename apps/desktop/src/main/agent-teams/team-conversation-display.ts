@@ -1,5 +1,5 @@
-import type { TeamPublicationOperationRecord, TeamSessionDocument, TeamWorkItem } from "@tengen/agent-team";
-import type { ContextCompositionReport, HistoryEntry, SessionExecutionMode } from "@tengen/runtime-core";
+import type { TeamPublicationOperationRecord, TeamSessionDocument, TeamWorkItem } from "@pi-square/agent-team";
+import type { ContextCompositionReport, HistoryEntry, SessionExecutionMode } from "@pi-square/runtime-core";
 import type {
 	DesktopTeamConversationDisplay,
 	DesktopTeamMessageTimingProjection,

@@ -10,7 +10,7 @@ import { getDefaultStore } from "jotai";
 
 /**
  * 把清理请求预填到新会话页的输入框，由用户自己发送；必须在跳转前调用。
- * 文本里的 `@skill:` 标记让 Tengen 按内置清理技能的流程执行。用户没发出的草稿保留在后面。
+ * 文本里的 `@skill:` 标记让 pi-square 按内置清理技能的流程执行。用户没发出的草稿保留在后面。
  */
 export function prefillStorageCleanupChat(cwd: string): void {
 	const request = i18n.t("settings:storage.assistMessage");

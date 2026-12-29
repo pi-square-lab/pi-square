@@ -1,18 +1,18 @@
 import { win32 } from "node:path";
-import { Type } from "@sinclair/typebox";
-import type { Api, Message, Model } from "@tengen/ai";
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
-import { emptyHookDispatchOutcome } from "@tengen/ecosystem-adapter";
+import type { Api, Message, Model } from "@pi-square/ai";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
+import { emptyHookDispatchOutcome } from "@pi-square/ecosystem-adapter";
 import {
 	createRuntimeObservationPublisher,
 	type RuntimeCustomEntryInput,
 	type RuntimeObservationRecord,
 	type RuntimeResourceContext,
 	type RuntimeSession,
-} from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
-import type { McpRuntimeToolView } from "@tengen/runtime-mcp";
-import { SubagentTypeRegistry } from "@tengen/runtime-subagents";
+} from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
+import { SubagentTypeRegistry } from "@pi-square/runtime-subagents";
+import { Type } from "@sinclair/typebox";
 import { describe, expect, it, vi } from "vitest";
 import type { CodingAgentSubagentProfile } from "../../src/composition/subagent/runtime.js";
 import {

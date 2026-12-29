@@ -1,10 +1,10 @@
-import type { RuntimeAgentSession } from "@tengen/runtime-core";
+import type { RuntimeAgentSession } from "@pi-square/runtime-core";
 import {
 	type ModelCallFrame,
 	type RuntimeSnapshotLease,
 	type RuntimeToolDefinition,
 	resolveModelCallFrame,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 
 export interface AcquiredPreview {
 	readonly frame: ModelCallFrame;

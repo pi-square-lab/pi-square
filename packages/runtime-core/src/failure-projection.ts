@@ -1,4 +1,4 @@
-import { type AIErrorDetails, getAIErrorDetails, isAIError, readAIRequestDiagnostics } from "@tengen/ai";
+import { type AIErrorDetails, getAIErrorDetails, isAIError, readAIRequestDiagnostics } from "@pi-square/ai";
 import type { RuntimeFailure, RuntimeFailureDetails, RuntimeFailureOrigin } from "./failure-contract.js";
 
 /**

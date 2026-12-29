@@ -1,7 +1,7 @@
 import { ModelSelect } from "@shared/components/ModelSelect";
-import { TEXTAREA_FILL_CLASS } from "@tengen-agent/ui";
-import { cn } from "@tengen-agent/ui/utils";
-import { Switch } from "@tengen-agent/ui/switch";
+import { TEXTAREA_FILL_CLASS } from "@pi-square-lab/ui";
+import { cn } from "@pi-square-lab/ui/utils";
+import { Switch } from "@pi-square-lab/ui/switch";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { AutomationNotifyWhen, AutomationRunTargetMode } from "../../../../shared/automation";

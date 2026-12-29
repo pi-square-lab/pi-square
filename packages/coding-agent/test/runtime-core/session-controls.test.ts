@@ -3,8 +3,8 @@ import {
 	InMemoryRuntimeSessionValueIndex,
 	type RuntimeMessageEnvelope,
 	type RuntimeResourceContext,
-} from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { describe, expect, it, vi } from "vitest";
 import type {
 	CodingAgentSessionHookController,

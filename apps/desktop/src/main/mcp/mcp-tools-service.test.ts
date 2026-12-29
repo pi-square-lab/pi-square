@@ -1,4 +1,4 @@
-import type { McpClientHandle, McpServerConfig } from "@tengen/runtime-mcp";
+import type { McpClientHandle, McpServerConfig } from "@pi-square/runtime-mcp";
 import { describe, expect, it, vi } from "vitest";
 import { McpToolsService } from "./mcp-tools-service.js";
 

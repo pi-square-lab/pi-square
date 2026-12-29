@@ -1,6 +1,6 @@
-import type { ImageContent, TextContent } from "@tengen/ai";
-import type { RuntimeActiveSessionHost, RuntimeHostSession } from "@tengen/runtime-core";
-import type { SessionContextRecord } from "@tengen/runtime-core/kernel";
+import type { ImageContent, TextContent } from "@pi-square/ai";
+import type { RuntimeActiveSessionHost, RuntimeHostSession } from "@pi-square/runtime-core";
+import type { SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import { createCodingAgentExtensionSessionViewFromSource } from "../../adapters/extensions/runtime-session-view-adapter.js";
 import type { CodingAgentRuntimeSessionOptions } from "../../composition/contracts/index.js";
 import type {

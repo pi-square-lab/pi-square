@@ -1,4 +1,4 @@
-import type { PluginManifest, PluginPermission } from "@tengen-agent/plugin-sdk/manifest";
+import type { PluginManifest, PluginPermission } from "@pi-square-lab/plugin-sdk/manifest";
 import { describe, expect, it } from "vitest";
 import {
 	assertPluginPermissionContract,

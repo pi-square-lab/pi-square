@@ -284,9 +284,9 @@ function installMode(options: PluginInstallOptions | undefined, fallback: "manua
 	return fallback;
 }
 
-function artifactKind(value: string): "tengenpkg" | "legacy-zip" | "remote-archive" {
+function artifactKind(value: string): "pisquarepkg" | "legacy-zip" | "remote-archive" {
 	const lower = value.toLowerCase();
-	if (lower.endsWith(".tengenpkg")) return "tengenpkg";
+	if (lower.endsWith(".pisquarepkg")) return "pisquarepkg";
 	if (lower.endsWith(".zip")) return "legacy-zip";
 	return "remote-archive";
 }

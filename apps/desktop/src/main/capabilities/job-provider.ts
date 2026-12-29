@@ -1,8 +1,8 @@
-import { bindCapability, type CapabilityRegistry } from "@tengen/capability-runtime";
-import { type Disposable, FOUNDATION_JOB_CAPABILITIES } from "@tengen-agent/capability-sdk";
+import { bindCapability, type CapabilityRegistry } from "@pi-square/capability-runtime";
+import { type Disposable, FOUNDATION_JOB_CAPABILITIES } from "@pi-square-lab/capability-sdk";
 import type { JobManager } from "../jobs/job-manager.js";
 
-const FOUNDATION_JOB_PROVIDER_OWNER = "tengen.foundation.job";
+const FOUNDATION_JOB_PROVIDER_OWNER = "pi-square.foundation.job";
 
 export function registerDesktopJobProvider(registry: CapabilityRegistry, jobs: JobManager): Disposable {
 	return registry.registerOwner(FOUNDATION_JOB_PROVIDER_OWNER, [

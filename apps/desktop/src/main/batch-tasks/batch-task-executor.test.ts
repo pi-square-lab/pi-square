@@ -1,8 +1,8 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { AssistantMessage } from "@tengen/ai";
-import type { RuntimeHost } from "@tengen/runtime-core";
+import type { AssistantMessage } from "@pi-square/ai";
+import type { RuntimeHost } from "@pi-square/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BatchTaskState } from "./batch-task-state.js";
 import type { BatchProject, BatchTask } from "./batch-task-storage.js";
@@ -100,7 +100,7 @@ describe("batch RuntimeHost consumer", () => {
 		const prompt = vi.fn(async () => {});
 		const runtime = {
 			createSession,
-			getSessionPath: () => join(projectDir, ".tengen", "sessions", "batch.jsonl"),
+			getSessionPath: () => join(projectDir, ".pi-square", "sessions", "batch.jsonl"),
 			getMessages: () => [assistantMessage("batch completed")],
 			prompt,
 			renameSessionById,
@@ -116,7 +116,7 @@ describe("batch RuntimeHost consumer", () => {
 
 		expect(createSession).toHaveBeenCalledWith({
 			cwd: task.cwd,
-			sessionDir: join(project.id, ".tengen", "sessions"),
+			sessionDir: join(project.id, ".pi-square", "sessions"),
 			agent: {
 				id: "coding-agent",
 				sessionConfiguration: {
@@ -154,7 +154,7 @@ describe("batch RuntimeHost consumer", () => {
 			taskId: task.id,
 			status: "paused",
 			sessionId: "paused-session",
-			sessionPath: join(projectDir, ".tengen", "sessions", "paused.jsonl"),
+			sessionPath: join(projectDir, ".pi-square", "sessions", "paused.jsonl"),
 			executionMode: "full-access",
 			lastModified: 1,
 		});
@@ -189,7 +189,7 @@ describe("batch RuntimeHost consumer", () => {
 			status: "failed",
 			error: "503 service unavailable",
 			sessionId: "failed-session",
-			sessionPath: join(projectDir, ".tengen", "sessions", "failed.jsonl"),
+			sessionPath: join(projectDir, ".pi-square", "sessions", "failed.jsonl"),
 			executionMode: "full-access",
 			lastModified: 1,
 		});
@@ -243,7 +243,7 @@ describe("batch RuntimeHost consumer", () => {
 			abort,
 			createSession,
 			getMessages: () => [assistantMessage("aborted")],
-			getSessionPath: () => join(projectDir, ".tengen", "sessions", "batch.jsonl"),
+			getSessionPath: () => join(projectDir, ".pi-square", "sessions", "batch.jsonl"),
 			prompt,
 			renameSessionById: vi.fn(),
 		} as unknown as RuntimeHost;

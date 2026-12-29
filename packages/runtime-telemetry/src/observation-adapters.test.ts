@@ -1,4 +1,4 @@
-import { defineRuntimeObservation, type RuntimeObservationRecord } from "@tengen/runtime-core/observation";
+import { defineRuntimeObservation, type RuntimeObservationRecord } from "@pi-square/runtime-core/observation";
 import { describe, expect, it, vi } from "vitest";
 import type { RuntimeTracer } from "./index.js";
 import { createRuntimeObservationLoggerPort, createRuntimeObservationTracerPort } from "./observation-adapters.js";

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { DurableContext, DurableHandlers, DurableParams, DurableReply } from "@tengen/runtime-node/durable";
+import type { DurableContext, DurableHandlers, DurableParams, DurableReply } from "@pi-square/runtime-node/durable";
 import { getDesktopPlanReviewBroker } from "../conversations/plan-review-broker.js";
 import { getDesktopUserQuestionBroker } from "../conversations/user-question-broker.js";
 

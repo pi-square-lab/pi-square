@@ -4,19 +4,19 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
 	resolve: {
 		alias: {
-			"@tengen/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
-			"@tengen/runtime-knowledge": fileURLToPath(new URL("../runtime-knowledge/src/index.ts", import.meta.url)),
-			"@tengen/runtime-subagents": fileURLToPath(new URL("../runtime-subagents/src/index.ts", import.meta.url)),
-			"@tengen/runtime-core/configuration": fileURLToPath(
+			"@pi-square/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-knowledge": fileURLToPath(new URL("../runtime-knowledge/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-subagents": fileURLToPath(new URL("../runtime-subagents/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-core/configuration": fileURLToPath(
 				new URL("../runtime-core/src/configuration/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/observation": fileURLToPath(
+			"@pi-square/runtime-core/observation": fileURLToPath(
 				new URL("../runtime-core/src/observation/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core/kernel": fileURLToPath(
+			"@pi-square/runtime-core/kernel": fileURLToPath(
 				new URL("../runtime-core/src/kernel/index.ts", import.meta.url),
 			),
-			"@tengen/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
+			"@pi-square/runtime-core": fileURLToPath(new URL("../runtime-core/src/index.ts", import.meta.url)),
 		},
 	},
 	test: {

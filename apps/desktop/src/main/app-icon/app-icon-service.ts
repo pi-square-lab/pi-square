@@ -7,7 +7,7 @@ import { app, BrowserWindow, type NativeImage, nativeImage } from "electron";
 import { APP_ICON_DEFAULT, type AppIconId, normalizeAppIconId } from "../../shared/app-icon.js";
 import { readConfigSync, updateDesktopConfig } from "../config/desktop-config-store.js";
 
-export const APP_ICON_CHANGED_CHANNEL = "tengen:app-icon:changed";
+export const APP_ICON_CHANGED_CHANNEL = "pi-square:app-icon:changed";
 
 const buildDir = app.isPackaged ? join(process.resourcesPath, "build") : join(process.cwd(), "build");
 

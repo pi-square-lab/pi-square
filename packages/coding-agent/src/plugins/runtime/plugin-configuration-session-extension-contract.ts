@@ -1,4 +1,4 @@
-import { defineSessionExtensionEndpoint } from "@tengen/runtime-core/session-extensions";
+import { defineSessionExtensionEndpoint } from "@pi-square/runtime-core/session-extensions";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 
 export const CODING_AGENT_PLUGIN_CONFIGURATION_EXTENSION_ID = "coding-agent.plugin-configuration";

@@ -1,9 +1,9 @@
-import { StageDialogContent } from "@tengen-agent/theme-ui/shared";
+import { StageDialogContent } from "@pi-square-lab/theme-ui/shared";
 import { Dialog } from "radix-ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BrowserCapture } from "../../../shared/browser-capture";
-import { toTengenFileUrl } from "@shared/lib/utils";
+import { toPiSquareFileUrl } from "@shared/lib/utils";
 import { Button } from "./ui/button";
 import { Textarea } from "./ui/textarea";
 
@@ -35,7 +35,7 @@ export function BrowserCaptureDialog({
 				artwork={
 					<img
 						className="max-h-[75vh] w-[min(60vw,900px)] max-w-full rounded-xl object-contain"
-						src={toTengenFileUrl(capture.imagePath)}
+						src={toPiSquareFileUrl(capture.imagePath)}
 						alt={t("browserCapture.preview")}
 					/>
 				}

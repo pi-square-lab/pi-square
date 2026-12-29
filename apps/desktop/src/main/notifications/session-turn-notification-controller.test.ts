@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import { SessionTurnNotificationController } from "./session-turn-notification-controller.js";
 

@@ -1,4 +1,4 @@
-import { Button, cn, INPUT_FILL_CLASS, Input } from "@tengen-agent/ui";
+import { Button, cn, INPUT_FILL_CLASS, Input } from "@pi-square-lab/ui";
 import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { resolveCategoryLabel } from "../lib/ability-presentation";
 import {
 	ABILITY_CATEGORY_CONNECTORS,
 	ABILITY_CATEGORY_UNCATEGORIZED,
-	ABILITY_CATEGORY_TENGEN_BUILTIN,
+	ABILITY_CATEGORY_PI_SQUARE_BUILTIN,
 	EMPTY_ABILITY_FILTER,
 	ENABLE_ABILITY_CATEGORIES,
 	type AbilitiesModel,
@@ -64,7 +64,7 @@ export function AbilitiesPageView({
 			<input
 				ref={pluginFileInputRef}
 				type="file"
-				accept=".tengenpkg,application/vnd.tengen.plugin+zip,.zip,application/zip"
+				accept=".pisquarepkg,application/vnd.piSquare.plugin+zip,.zip,application/zip"
 				className="hidden"
 				onChange={(event) => {
 					const file = event.target.files?.[0];
@@ -201,8 +201,8 @@ export function AbilitiesPageView({
 														? t("group.uncategorized")
 														: group.category === ABILITY_CATEGORY_CONNECTORS
 															? t("group.connectors")
-															: group.category === ABILITY_CATEGORY_TENGEN_BUILTIN
-																? t("group.tengenBuiltin")
+															: group.category === ABILITY_CATEGORY_PI_SQUARE_BUILTIN
+																? t("group.piSquareBuiltin")
 																: resolveCategoryLabel(group.category, group.categoryI18n, i18n.language)}
 												</h2>
 												<span className="text-[11px] tabular-nums text-muted-foreground/50">

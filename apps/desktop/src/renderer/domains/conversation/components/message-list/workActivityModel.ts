@@ -1,5 +1,5 @@
+import { previewTextTail } from "@pi-square-lab/theme-ui/chat/text-preview-tail";
 import type { ToolCallBlock } from "@shared/store/atoms";
-import { previewTextTail } from "@tengen-agent/theme-ui/chat/text-preview-tail";
 import type { GroupBlock } from "./progressGroupModel";
 
 export const WORK_ACTIVITY_PREVIEW_MAX_CHARACTERS = 100;

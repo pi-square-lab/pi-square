@@ -1,4 +1,4 @@
-import { fromPortableTengenPath, toPortableTengenPath } from "@tengen/action-rpc";
+import { fromPortablePiSquarePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
 import {
 	type SharedSpaceData,
 	type SpaceStoreSnapshot,
@@ -10,7 +10,7 @@ import {
 export { sharedSpaceDataKey };
 
 /**
- * 工作空间存储（ADR-0160）：`~/.tengen/spaces.v1.json` 的唯一写入方。
+ * 工作空间存储（ADR-0160）：`~/.pi-square/spaces.v1.json` 的唯一写入方。
  *
  * - 所有读写串行进行，内容未变不写盘、不广播；
  * - 启动握手（{@link SpaceStore.sync}）裁决导入 / 合并 / 以本地为准 / 以文件为准；
@@ -148,7 +148,7 @@ function parseDocument(raw: string): LoadedState | "corrupt" {
 		document: {
 			schemaVersion: SPACE_STORE_SCHEMA_VERSION,
 			revision: typeof parsed.revision === "number" && Number.isFinite(parsed.revision) ? parsed.revision : 0,
-			data: transformSpaceKeys(sanitizeSharedSpaceData(parsed.data), (key) => fromPortableTengenPath(key)),
+			data: transformSpaceKeys(sanitizeSharedSpaceData(parsed.data), (key) => fromPortablePiSquarePath(key)),
 			importedSources: [...new Set(sources)],
 		},
 	};
@@ -238,7 +238,7 @@ export class SpaceStore {
 		};
 		const diskDocument: StoreDocument = {
 			...document,
-			data: transformSpaceKeys(data, (key) => toPortableTengenPath(key)),
+			data: transformSpaceKeys(data, (key) => toPortablePiSquarePath(key)),
 		};
 		await this.options.io.write(`${JSON.stringify(diskDocument, null, "\t")}\n`);
 		this.state = { kind: "ready", document };

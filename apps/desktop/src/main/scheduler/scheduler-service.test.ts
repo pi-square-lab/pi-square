@@ -29,7 +29,7 @@ function service() {
 		unscheduleTask: vi.fn(),
 		isKnownProject: async () => true,
 		sameProjectPath: (a, b) => a === b,
-		conversationCwd: "C:/home/.tengen/conversation",
+		conversationCwd: "C:/home/.pi-square/conversation",
 	});
 }
 
@@ -49,7 +49,7 @@ describe("SchedulerService", () => {
 
 		expect(task.runTarget).toEqual({
 			mode: "same-session",
-			projectCwd: "C:/home/.tengen/conversation",
+			projectCwd: "C:/home/.pi-square/conversation",
 			sessionPath: null,
 		});
 	});

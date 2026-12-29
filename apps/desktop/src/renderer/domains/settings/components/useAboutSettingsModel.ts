@@ -43,18 +43,18 @@ export function useAboutSettingsModel(): AboutSettingsModel {
 					confirmLabel: t("closeDebugConfirm"),
 					variant: "danger",
 					onConfirm: () => {
-						void window.tengen.debug.clearDebugDir();
+						void window.piSquare.debug.clearDebugDir();
 						setDebugMode(false);
-						localStorage.setItem("tengen-debug-mode", "false");
-						void window.tengen.config.set({ debugMode: false });
+						localStorage.setItem("pi-square-debug-mode", "false");
+						void window.piSquare.config.set({ debugMode: false });
 						recordSettingsUsage({ tab: "about", action: "disabled", target: "debug-mode" });
 					},
 				});
 				return;
 			}
 			setDebugMode(true);
-			localStorage.setItem("tengen-debug-mode", "true");
-			void window.tengen.config.set({ debugMode: true });
+			localStorage.setItem("pi-square-debug-mode", "true");
+			void window.piSquare.config.set({ debugMode: true });
 			recordSettingsUsage({ tab: "about", action: "enabled", target: "debug-mode" });
 		},
 		[setConfirmDialog, setDebugMode, t],

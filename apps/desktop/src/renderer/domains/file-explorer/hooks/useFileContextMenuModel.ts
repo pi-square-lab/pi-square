@@ -1,9 +1,9 @@
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
+import type { FileContextMenuViewProps } from "@pi-square-lab/theme-ui/file-explorer";
 import type { FileExplorerEntryKind } from "@preload/fs-types";
 import { isMac } from "@shared/lib/platform";
 import { pathDirname } from "@shared/lib/utils";
 import { type FsEntry, pluginFileExplorerContextMenuActionsAtom, renamingPathAtom } from "@shared/store/atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
-import type { FileContextMenuViewProps } from "@tengen-agent/theme-ui/file-explorer";
 import { useAtomValue, useSetAtom } from "jotai";
 import { createElement, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,9 +34,9 @@ export function useFileContextMenuModel(input: {
 	const onOpenInFolder = useCallback(() => {
 		const target = isRoot ? entry : singleTarget;
 		if (target.isDirectory) {
-			void window.tengen.shell.showInFolder(target.path);
+			void window.piSquare.shell.showInFolder(target.path);
 		} else {
-			void window.tengen.shell.showItemInFolder(target.path);
+			void window.piSquare.shell.showItemInFolder(target.path);
 		}
 		onClose();
 	}, [entry, isRoot, singleTarget, onClose]);

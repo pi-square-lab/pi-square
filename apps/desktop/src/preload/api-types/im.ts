@@ -378,18 +378,6 @@ export interface ImSignalApi {
 	subscribeBind(handler: (event: ImSignalBindEvent) => void): Promise<() => void>;
 }
 
-export interface ImLegacyDetection {
-	hasLegacyData: boolean;
-	configPath?: string;
-	credentialsPath?: string;
-	statePath?: string;
-	parsed?: {
-		feishu?: { appId?: string; appSecret?: string; baseUrl?: string };
-		stateEntries?: Array<{ userId: string; projectId: string; sessionPath: string; updatedAt?: string }>;
-	};
-	error?: string;
-}
-
 export interface DesktopImApi {
 	getConfig(): Promise<ImBridgeConfig>;
 	setConfig(payload: ImSetConfigPayload): Promise<ImSetConfigResult>;
@@ -416,8 +404,6 @@ export interface DesktopImApi {
 	 * setConfig(enabled=true). ok=true also for HTTP 4xx — host is up,
 	 * auth is a separate concern. */
 	probeAgentModel(ref: ImAgentModelRef): Promise<{ ok: boolean; message?: string; error?: string }>;
-	detectLegacy(): Promise<ImLegacyDetection>;
-	importLegacy(detection: ImLegacyDetection): Promise<{ ok: boolean; error?: string }>;
 	/** Subscribe to "IM routing table changed" pings emitted by the sidecar's
 	 * state_patch events. Renderer uses this to refresh the sidebar's
 	 * default "对话" project session list without manual reload. Returns

@@ -15,16 +15,16 @@ on:
         type: string
         required: false
       tenant:
-        description: "TENGEN_TENANT override (packages/plugins/tenants.json)."
+        description: "PI_SQUARE_TENANT override (packages/plugins/tenants.json)."
         type: string
         required: false
       speech_input:
-        description: "TENGEN_SPEECH_INPUT_ENABLED. default = Environment / repo variable."
+        description: "PI_SQUARE_SPEECH_INPUT_ENABLED. default = Environment / repo variable."
         type: choice
         options: [default, "true", "false"]
         default: default
       channel:
-        description: "Rewrite update URL / R2 prefix to stable or test when those path segments exist. Dedicated TENGEN_*_TEST / _STABLE vars win."
+        description: "Rewrite update URL / R2 prefix to stable or test when those path segments exist. Dedicated PI_SQUARE_*_TEST / _STABLE vars win."
         type: choice
         options: [default, stable, test]
         default: default
@@ -33,15 +33,15 @@ on:
         type: string
         required: false
       update_url:
-        description: "TENGEN_UPDATE_URL override."
+        description: "PI_SQUARE_UPDATE_URL override."
         type: string
         required: false
       r2_prefix:
-        description: "TENGEN_R2_PREFIX override (publish job only)."
+        description: "PI_SQUARE_R2_PREFIX override (publish job only)."
         type: string
         required: false
       release_target:
-        description: "Where a matching tag or stable/test dispatch publishes. default = TENGEN_RELEASE_TARGET or github."
+        description: "Where a matching tag or stable/test dispatch publishes. default = PI_SQUARE_RELEASE_TARGET or github."
         type: choice
         options: [default, r2, github]
         default: default
@@ -67,6 +67,8 @@ permissions:
 
 jobs:
   prepare:
+    # 分离期未批准签名身份或发行渠道。所有下游任务均依赖此准入。
+    if: ${{ false }}
     name: resolve desktop release scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -127,21 +129,21 @@ jobs:
           INPUT_SPEECH_INPUT: ${{ github.event.inputs.speech_input }}
           INPUT_TENANT: ${{ github.event.inputs.tenant }}
           INPUT_UPDATE_URL: ${{ github.event.inputs.update_url }}
-          VAR_CLIENT_BUILD_PROFILE: ${{ vars.TENGEN_CLIENT_BUILD_PROFILE }}
-          VAR_MARKETPLACE_REPOSITORY: ${{ vars.TENGEN_OPEN_MARKETPLACE_REPOSITORY }}
-          VAR_MARKETPLACE_REF: ${{ vars.TENGEN_OPEN_MARKETPLACE_REF }}
-          VAR_R2_BUCKET: ${{ vars.TENGEN_R2_BUCKET }}
-          VAR_R2_PREFIX: ${{ vars.TENGEN_R2_PREFIX }}
-          VAR_R2_PREFIX_STABLE: ${{ vars.TENGEN_R2_PREFIX_STABLE }}
-          VAR_R2_PREFIX_TEST: ${{ vars.TENGEN_R2_PREFIX_TEST }}
-          VAR_RELEASE_CHANNEL: ${{ vars.TENGEN_RELEASE_CHANNEL }}
-          VAR_TEST_BUILD_VERSION: ${{ vars.TENGEN_TEST_BUILD_VERSION }}
-          VAR_RELEASE_TARGET: ${{ vars.TENGEN_RELEASE_TARGET }}
-          VAR_SPEECH_INPUT: ${{ vars.TENGEN_SPEECH_INPUT_ENABLED }}
-          VAR_TENANT: ${{ vars.TENGEN_TENANT }}
-          VAR_UPDATE_URL: ${{ vars.TENGEN_UPDATE_URL }}
-          VAR_UPDATE_URL_STABLE: ${{ vars.TENGEN_UPDATE_URL_STABLE }}
-          VAR_UPDATE_URL_TEST: ${{ vars.TENGEN_UPDATE_URL_TEST }}
+          VAR_CLIENT_BUILD_PROFILE: ${{ vars.PI_SQUARE_CLIENT_BUILD_PROFILE }}
+          VAR_MARKETPLACE_REPOSITORY: ${{ vars.PI_SQUARE_OPEN_MARKETPLACE_REPOSITORY }}
+          VAR_MARKETPLACE_REF: ${{ vars.PI_SQUARE_OPEN_MARKETPLACE_REF }}
+          VAR_R2_BUCKET: ${{ vars.PI_SQUARE_R2_BUCKET }}
+          VAR_R2_PREFIX: ${{ vars.PI_SQUARE_R2_PREFIX }}
+          VAR_R2_PREFIX_STABLE: ${{ vars.PI_SQUARE_R2_PREFIX_STABLE }}
+          VAR_R2_PREFIX_TEST: ${{ vars.PI_SQUARE_R2_PREFIX_TEST }}
+          VAR_RELEASE_CHANNEL: ${{ vars.PI_SQUARE_RELEASE_CHANNEL }}
+          VAR_TEST_BUILD_VERSION: ${{ vars.PI_SQUARE_TEST_BUILD_VERSION }}
+          VAR_RELEASE_TARGET: ${{ vars.PI_SQUARE_RELEASE_TARGET }}
+          VAR_SPEECH_INPUT: ${{ vars.PI_SQUARE_SPEECH_INPUT_ENABLED }}
+          VAR_TENANT: ${{ vars.PI_SQUARE_TENANT }}
+          VAR_UPDATE_URL: ${{ vars.PI_SQUARE_UPDATE_URL }}
+          VAR_UPDATE_URL_STABLE: ${{ vars.PI_SQUARE_UPDATE_URL_STABLE }}
+          VAR_UPDATE_URL_TEST: ${{ vars.PI_SQUARE_UPDATE_URL_TEST }}
         run: node scripts/release/resolve-desktop-release-config.mjs --github-output >> "${GITHUB_OUTPUT}"
 
       - name: Resolve release version
@@ -199,8 +201,8 @@ jobs:
         working-directory: apps/im-gateway
         run: go test ./...
 
-      # 安装包里的 `tengen` 命令就是这个启动器，同样不在 `pnpm run check` 覆盖范围内。
-      - name: Test tengen CLI launcher
+      # 安装包里的 `pi-square` 命令就是这个启动器，同样不在 `pnpm run check` 覆盖范围内。
+      - name: Test pi-square CLI launcher
         working-directory: apps/desktop/native/cli-launcher
         run: go test ./...
 
@@ -298,7 +300,7 @@ jobs:
               echo "Runner-provided macOS signing configuration is missing notarization credentials." >&2
               exit 1
             fi
-            echo "TENGEN_REQUIRE_MAC_SIGNATURE=1" >> "${GITHUB_ENV}"
+            echo "PI_SQUARE_REQUIRE_MAC_SIGNATURE=1" >> "${GITHUB_ENV}"
             echo "Using macOS signing credentials provided by the runner environment."
             exit 0
           fi
@@ -335,7 +337,7 @@ jobs:
             exit 1
           fi
 
-          CERTIFICATE_PATH="${RUNNER_TEMP}/tengen-developer-id.p12"
+          CERTIFICATE_PATH="${RUNNER_TEMP}/pi-square-developer-id.p12"
           API_KEY_PATH="${RUNNER_TEMP}/AuthKey_${SECRET_APPLE_API_KEY_ID}.p8"
           PAYLOAD="${SECRET_MACOS_CERTIFICATE_P12_BASE64}" OUTPUT_PATH="${CERTIFICATE_PATH}" \
             node -e 'require("node:fs").writeFileSync(process.env.OUTPUT_PATH, Buffer.from(process.env.PAYLOAD, "base64"))'
@@ -349,7 +351,7 @@ jobs:
             echo "APPLE_API_KEY_ID=${SECRET_APPLE_API_KEY_ID}"
             echo "APPLE_API_ISSUER=${SECRET_APPLE_API_ISSUER}"
             echo "APPLE_TEAM_ID=${SECRET_APPLE_TEAM_ID}"
-            echo "TENGEN_REQUIRE_MAC_SIGNATURE=1"
+            echo "PI_SQUARE_REQUIRE_MAC_SIGNATURE=1"
           } >> "${GITHUB_ENV}"
 
       # release/ 不在版本控制里，actions/checkout 清不掉。复用工作目录的 runner 上
@@ -381,9 +383,9 @@ jobs:
         working-directory: apps/desktop
         shell: bash
         env:
-          TENGEN_UPDATE_GITHUB_OWNER: ${{ github.repository_owner }}
-          TENGEN_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}
-          TENGEN_MAC_SIGNING_MODE: ${{ matrix.macSigningMode }}
+          PI_SQUARE_UPDATE_GITHUB_OWNER: ${{ github.repository_owner }}
+          PI_SQUARE_UPDATE_GITHUB_REPO: ${{ github.event.repository.name }}
+          PI_SQUARE_MAC_SIGNING_MODE: ${{ matrix.macSigningMode }}
           BUILD_COMMAND: ${{ matrix.command }}
         run: pnpm run "${BUILD_COMMAND}"
 
@@ -446,7 +448,7 @@ jobs:
           retention-days: 30
           compression-level: 0
           overwrite: true
-          path: apps/desktop/release/Tengen-${{ needs.prepare.outputs.release-version }}-macos-${{ matrix.macArch }}.dmg
+          path: apps/desktop/release/pi-square-${{ needs.prepare.outputs.release-version }}-macos-${{ matrix.macArch }}.dmg
 
       # 各平台构建完立即上传自己的安装包，不等其他平台。更新清单（latest*.yml）
       # 只放到 <prefix>/pending/<版本>/，客户端读不到；何时上线由开发者手动决定。
@@ -454,9 +456,9 @@ jobs:
         if: needs.prepare.outputs.should-publish == 'true' && matrix.macSigningMode != 'adhoc' && needs.prepare.outputs.release_target == 'r2'
         working-directory: apps/desktop
         env:
-          TENGEN_R2_ACCOUNT_ID: ${{ secrets.TENGEN_R2_ACCOUNT_ID }}
-          TENGEN_R2_ACCESS_KEY_ID: ${{ secrets.TENGEN_R2_ACCESS_KEY_ID }}
-          TENGEN_R2_SECRET_ACCESS_KEY: ${{ secrets.TENGEN_R2_SECRET_ACCESS_KEY }}
+          PI_SQUARE_R2_ACCOUNT_ID: ${{ secrets.PI_SQUARE_R2_ACCOUNT_ID }}
+          PI_SQUARE_R2_ACCESS_KEY_ID: ${{ secrets.PI_SQUARE_R2_ACCESS_KEY_ID }}
+          PI_SQUARE_R2_SECRET_ACCESS_KEY: ${{ secrets.PI_SQUARE_R2_SECRET_ACCESS_KEY }}
         run: node scripts/publish-update-artifacts-r2.mjs --stage-metadata
 
       # R2 是更新源，GitHub Release 是对外的下载入口和版本说明归档，两者同时发布；
@@ -542,10 +544,10 @@ jobs:
 
       - name: Prepare Android release signing
         env:
-          TENGEN_ANDROID_KEYSTORE_BASE64: ${{ secrets.TENGEN_ANDROID_KEYSTORE_BASE64 }}
-          TENGEN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TENGEN_ANDROID_KEYSTORE_PASSWORD }}
-          TENGEN_ANDROID_KEY_ALIAS: ${{ secrets.TENGEN_ANDROID_KEY_ALIAS }}
-          TENGEN_ANDROID_KEY_PASSWORD: ${{ secrets.TENGEN_ANDROID_KEY_PASSWORD }}
+          PI_SQUARE_ANDROID_KEYSTORE_BASE64: ${{ secrets.PI_SQUARE_ANDROID_KEYSTORE_BASE64 }}
+          PI_SQUARE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PI_SQUARE_ANDROID_KEYSTORE_PASSWORD }}
+          PI_SQUARE_ANDROID_KEY_ALIAS: ${{ secrets.PI_SQUARE_ANDROID_KEY_ALIAS }}
+          PI_SQUARE_ANDROID_KEY_PASSWORD: ${{ secrets.PI_SQUARE_ANDROID_KEY_PASSWORD }}
         run: node scripts/release/prepare-android-release.mjs
 
       - name: Set up Android SDK
@@ -565,22 +567,22 @@ jobs:
       - name: Build signed Android release APK
         working-directory: apps/mobile/client-android
         env:
-          TENGEN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.TENGEN_ANDROID_KEYSTORE_PASSWORD }}
-          TENGEN_ANDROID_KEY_ALIAS: ${{ secrets.TENGEN_ANDROID_KEY_ALIAS }}
-          TENGEN_ANDROID_KEY_PASSWORD: ${{ secrets.TENGEN_ANDROID_KEY_PASSWORD }}
-        run: bash ./gradlew --no-daemon -PtengenSplitApks=true :androidApp:assembleRelease
+          PI_SQUARE_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.PI_SQUARE_ANDROID_KEYSTORE_PASSWORD }}
+          PI_SQUARE_ANDROID_KEY_ALIAS: ${{ secrets.PI_SQUARE_ANDROID_KEY_ALIAS }}
+          PI_SQUARE_ANDROID_KEY_PASSWORD: ${{ secrets.PI_SQUARE_ANDROID_KEY_PASSWORD }}
+        run: bash ./gradlew --no-daemon -PpiSquareSplitApks=true :androidApp:assembleRelease
 
       - name: Verify and name signed Android APK
         shell: bash
         run: |
           node scripts/release/prepare-android-release.mjs --stage-apk apps/mobile/client-android/androidApp/build/outputs/apk/release
-          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose "${TENGEN_ANDROID_APK_PATH}"
+          "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose "${PI_SQUARE_ANDROID_APK_PATH}"
 
       - name: Upload signed Android APK
         uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: ${{ env.TENGEN_ANDROID_APK_PATH }}
+          path: ${{ env.PI_SQUARE_ANDROID_APK_PATH }}
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -596,8 +598,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ -n "${TENGEN_ANDROID_KEYSTORE_PATH:-}" ]]; then
-            rm -f -- "${TENGEN_ANDROID_KEYSTORE_PATH}"
+          if [[ -n "${PI_SQUARE_ANDROID_KEYSTORE_PATH:-}" ]]; then
+            rm -f -- "${PI_SQUARE_ANDROID_KEYSTORE_PATH}"
           fi
 
   # 全部平台构建成功后自动上线更新清单；任一平台失败时跳过，修好后重跑失败的平台会一并重跑本任务。

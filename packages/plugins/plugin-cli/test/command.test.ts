@@ -30,7 +30,7 @@ describe("plugin add command", () => {
 			{ type: "add", source: "@example/demo@1.2.0", json: false },
 			{
 				resolveNpmArchive: vi.fn().mockResolvedValue({
-					archivePath: "C:/tmp/tengen-plugin.tengenpkg",
+					archivePath: "C:/tmp/pi-square-plugin.pisquarepkg",
 					cleanup,
 					expectedSha256: "a".repeat(64),
 					integrity: "sha512-test",
@@ -38,11 +38,11 @@ describe("plugin add command", () => {
 					packageManifest: {
 						name: "@example/demo",
 						version: "1.2.0",
-						tengen: {
+						piSquare: {
 							schemaVersion: 1,
 							type: "desktop-plugin",
 							pluginId: "demo",
-							archive: "release/tengen-plugin.tengenpkg",
+							archive: "release/pi-square-plugin.pisquarepkg",
 						},
 					},
 				}),
@@ -56,7 +56,7 @@ describe("plugin add command", () => {
 		expect(runAction).toHaveBeenCalledWith("plugins.manage", {
 			operation: "install-from-path",
 			initiator: "plugin-cli",
-			path: "C:/tmp/tengen-plugin.tengenpkg",
+			path: "C:/tmp/pi-square-plugin.pisquarepkg",
 			enable: true,
 			source: "npm",
 			expectedSha256: "a".repeat(64),
@@ -105,7 +105,7 @@ describe("plugin reload command", () => {
 	});
 });
 
-describe("docs command reports the running Tengen's Plugin API", () => {
+describe("docs command reports the running pi-square's Plugin API", () => {
 	const created: string[] = [];
 	afterEach(() => {
 		while (created.length) rmSync(created.pop()!, { recursive: true, force: true });
@@ -113,13 +113,13 @@ describe("docs command reports the running Tengen's Plugin API", () => {
 
 	/** 一个装了 SDK 手册、声明了 pluginApiVersion 的插件工程。 */
 	function pluginProject(pluginApiVersion: string): string {
-		const root = mkdtempSync(join(tmpdir(), "tengen-plugin-cli-host-"));
+		const root = mkdtempSync(join(tmpdir(), "pi-square-plugin-cli-host-"));
 		created.push(root);
 		mkdirSync(join(root, ".git"), { recursive: true });
-		const sdk = join(root, "node_modules", "@tengen-org", "plugin-sdk");
+		const sdk = join(root, "node_modules", "@pi-square-lab", "plugin-sdk");
 		mkdirSync(join(sdk, "docs"), { recursive: true });
 		writeFileSync(join(sdk, "docs", "README.md"), "# manual", "utf8");
-		writeFileSync(join(sdk, "package.json"), JSON.stringify({ name: "@tengen-agent/plugin-sdk", version: "0.3.21" }));
+		writeFileSync(join(sdk, "package.json"), JSON.stringify({ name: "@pi-square-lab/plugin-sdk", version: "0.3.21" }));
 		writeFileSync(join(root, "plugin.json"), JSON.stringify({ id: "demo", version: "1.0.0", pluginApiVersion }));
 		return root;
 	}
@@ -154,9 +154,9 @@ describe("docs command reports the running Tengen's Plugin API", () => {
 		const text = await docs(root, false, runAction);
 		expect(text.code).toBe(0);
 		expect(text.stdout).toContain(
-			"Running Tengen supports Plugin API 2.16.0. APIs the manual marks above 2.16.0 are unavailable there.",
+			"Running pi-square supports Plugin API 2.16.0. APIs the manual marks above 2.16.0 are unavailable there.",
 		);
-		expect(text.stdout).not.toContain("newer than the running Tengen");
+		expect(text.stdout).not.toContain("newer than the running pi-square");
 
 		const json = JSON.parse((await docs(root, true, runAction)).stdout);
 		expect(json.host).toEqual({ pluginApiVersion: "2.16.0" });
@@ -168,9 +168,9 @@ describe("docs command reports the running Tengen's Plugin API", () => {
 		const runAction = vi.fn().mockResolvedValue({ pluginApiVersion: "2.14.0" });
 
 		const text = await docs(root, false, runAction);
-		expect(text.stdout).toContain("Running Tengen supports Plugin API 2.14.0.");
+		expect(text.stdout).toContain("Running pi-square supports Plugin API 2.14.0.");
 		expect(text.stdout).toContain(
-			"This plugin requires Plugin API ^2.16.0, newer than the running Tengen (2.14.0): ask the user to update Tengen, or avoid those APIs and lower pluginApiVersion.",
+			"This plugin requires Plugin API ^2.16.0, newer than the running pi-square (2.14.0): ask the user to update pi-square, or avoid those APIs and lower pluginApiVersion.",
 		);
 
 		const json = JSON.parse((await docs(root, true, runAction)).stdout);
@@ -184,8 +184,8 @@ describe("docs command reports the running Tengen's Plugin API", () => {
 
 		const text = await docs(root, false, runAction);
 		expect(text.code).toBe(0);
-		expect(text.stdout).toContain("Could not read the running Tengen's Plugin API version");
-		expect(text.stdout).not.toContain("Running Tengen supports");
+		expect(text.stdout).toContain("Could not read the running pi-square's Plugin API version");
+		expect(text.stdout).not.toContain("Running pi-square supports");
 
 		const json = JSON.parse((await docs(root, true, runAction)).stdout);
 		expect(json.ok).toBe(true);
@@ -194,7 +194,7 @@ describe("docs command reports the running Tengen's Plugin API", () => {
 	});
 });
 
-describe("user declines the request in Tengen", () => {
+describe("user declines the request in pi-square", () => {
 	const rejected = {
 		status: "rejected",
 		actionId: "plugins.manage",
@@ -214,14 +214,14 @@ describe("user declines the request in Tengen", () => {
 	};
 
 	it("add fails with a non-zero exit and says the user declined, instead of claiming it installed", async () => {
-		const { code, stdout, stderr } = await run({ type: "add", source: "./demo-0.1.0.tengenpkg", json: false });
+		const { code, stdout, stderr } = await run({ type: "add", source: "./demo-0.1.0.pisquarepkg", json: false });
 		expect(code).not.toBe(0);
 		expect(stdout).toEqual([]);
 		expect(stderr.join("")).toMatch(/^Rejected: the user declined/);
 	});
 
 	it("--json reports ok:false with ACTION_REJECTED", async () => {
-		const { code, stdout } = await run({ type: "add", source: "./demo-0.1.0.tengenpkg", json: true });
+		const { code, stdout } = await run({ type: "add", source: "./demo-0.1.0.pisquarepkg", json: true });
 		expect(code).not.toBe(0);
 		expect(JSON.parse(stdout.join(""))).toMatchObject({ ok: false, error: { code: "ACTION_REJECTED" } });
 	});

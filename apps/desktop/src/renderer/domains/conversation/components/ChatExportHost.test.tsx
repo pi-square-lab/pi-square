@@ -28,7 +28,7 @@ beforeEach(() => {
 	vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
 	vi.stubGlobal("alert", (message: string) => failures.push(message));
 	vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		abilities: { listOpenMarketplaces: async () => ({ abilities: [] }) },
 		skills: { list: async () => [] },
 		dialog: {

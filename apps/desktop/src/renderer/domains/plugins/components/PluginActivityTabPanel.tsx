@@ -1,6 +1,6 @@
 import { Component, useMemo } from "react";
 import type { ErrorInfo, ReactNode } from "react";
-import { __ActivityTabContext } from "@tengen-agent/plugin-sdk";
+import { __ActivityTabContext } from "@pi-square-lab/plugin-sdk";
 import type { RegisteredActivityTab } from "@shared/store/atoms";
 import { PluginI18nBoundary } from "../runtime/plugin-i18n";
 
@@ -47,7 +47,7 @@ export function PluginActivityTabPanel({
 	const tabKey = `${tab.pluginId}:${tab.tabId}`;
 	const contextValue = useMemo(() => ({ cwd, active }), [cwd, active]);
 	return (
-		<div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-tengen-plugin-activity-tab={tabKey}>
+		<div className="flex min-h-0 flex-1 flex-col overflow-hidden" data-pi-square-plugin-activity-tab={tabKey}>
 			<PluginActivityTabErrorBoundary tabKey={tabKey}>
 				<PluginI18nBoundary pluginId={tab.pluginId}>
 					<__ActivityTabContext.Provider value={contextValue}>

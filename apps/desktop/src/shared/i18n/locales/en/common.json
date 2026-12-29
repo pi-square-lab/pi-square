@@ -1,5 +1,5 @@
 {
-	"appName": "Tengen",
+	"appName": "pi-square",
 	"actions": {
 		"cancel": "Cancel",
 		"confirm": "Confirm",
@@ -386,8 +386,8 @@
 			"experimentalSectionTitle": "Experimental features",
 			"experimentalSectionDescription": "Same toggles as Settings → Agent. You can adjust them before confirming.",
 			"experimentalFields": {
-				"tengenCli": "Tengen CLI",
-				"tengenCliDesc": "Allow calling local capabilities from the terminal via Tengen CLI",
+				"piSquareCli": "pi-square CLI",
+				"piSquareCliDesc": "Allow calling local capabilities from the terminal via pi-square CLI",
 				"promptPrediction": "Input prediction",
 				"promptPredictionDesc": "Suggest possible follow-up text while typing; may use a little quota",
 				"agentSkills": "Agent skill extensions",
@@ -547,7 +547,7 @@
 				},
 				"summaries": {
 					"reload": "Load the plugin again so it picks up its latest files.",
-					"uninstall": "The plugin is removed from Tengen, along with the screens and abilities it provides.",
+					"uninstall": "The plugin is removed from pi-square, along with the screens and abilities it provides.",
 					"devWatch": "The plugin loads from its project folder and picks up source changes on its own; stopping hot reload switches it back to the installed copy.",
 					"devWatchStop": "Stop watching the project folder; the plugin loads from its installed copy again."
 				},
@@ -688,12 +688,12 @@
 		"storage": {
 			"ops": {
 				"clean": {
-					"title": "Clean up Tengen storage",
-					"summary": "Only the items you select are cleaned up. The Tengen app verifies sizes, paths and how to restore them.",
+					"title": "Clean up pi-square storage",
+					"summary": "Only the items you select are cleaned up. The pi-square app verifies sizes, paths and how to restore them.",
 					"confirm": "Clean up selected",
 					"badge": "Storage",
 					"selected": "Selected: {{count}}. Deleted directly: {{deleted}}. Moved to Trash: {{trashed}}.",
-					"outdated": "The scan is out of date, so these items can't be verified. Reject this and ask Tengen to scan again."
+					"outdated": "The scan is out of date, so these items can't be verified. Reject this and ask pi-square to scan again."
 				}
 			},
 			"kinds": {
@@ -1048,7 +1048,7 @@
 			"title": "Grant permissions",
 			"subtitle": "Enable screenshots, automation, and system notifications. You can finish this later in Settings",
 			"systemSection": "System permissions",
-			"computerUseTitle": "Tengen Computer Use",
+			"computerUseTitle": "pi-square Computer Use",
 			"computerUseDesc": "A separate helper captures the frontmost window and needs its own Accessibility and Screen Recording grants",
 			"optionalHint": "All permissions are optional. Adjust anytime in Settings → Permissions"
 		},
@@ -1065,7 +1065,7 @@
 			"signedInFallback": "User"
 		},
 		"welcome": {
-			"title": "Welcome to Tengen",
+			"title": "Welcome to pi-square",
 			"subtitle": "Your desktop AI coding assistant is ready. Start with a conversation",
 			"highlights": {
 				"chat": {
@@ -1137,15 +1137,15 @@
 		"downloadingTitle": "Downloading {{version}}",
 		"downloading": "{{progress}}% downloaded. You can close this window; it keeps downloading in the background.",
 		"readyTitle": "{{version}} Is Ready",
-		"readyMessage": "Version {{latestVersion}} has been downloaded (current {{currentVersion}}). Restart Tengen to apply the update.",
+		"readyMessage": "Version {{latestVersion}} has been downloaded (current {{currentVersion}}). Restart pi-square to apply the update.",
 		"installingTitle": "Installing Update",
 		"errorTitle": "Couldn't Check for Updates",
 		"errorFallback": "Can't reach the update server right now. Please try again later.",
-		"currentTitle": "What's New in Tengen {{version}}",
+		"currentTitle": "What's New in pi-square {{version}}",
 		"currentSubtitle": "What this version brings",
 		"currentEmpty": "No release notes for this version.",
 		"earlierTitle": "Earlier versions",
-		"versionHeading": "Tengen {{version}}",
+		"versionHeading": "pi-square {{version}}",
 		"viewAll": "View all release notes",
 		"openReleases": "Download from GitHub",
 		"updateNow": "Update Now"
@@ -1153,11 +1153,11 @@
 	"magpieHandover": {
 		"eyebrow": "Connection updated",
 		"title": "Magpie's models now connect from Magpie",
-		"description": "The Magpie provider you enabled in Tengen's settings has been removed. Magpie manages it from now on: switch Tengen on in Magpie and its models appear here; switch it off and they're removed.",
-		"stepInstall": "Search for and install the official Tengen plugin on Magpie's Plugins page",
-		"stepConnect": "Switch Tengen on in Magpie's Agents page",
-		"stepUse": "Back in Tengen, pick a Magpie model in the model picker. No restart needed",
-		"pluginPublisher": "Published by tengen-agent",
+		"description": "The Magpie provider you enabled in pi-square's settings has been removed. Magpie manages it from now on: switch pi-square on in Magpie and its models appear here; switch it off and they're removed.",
+		"stepInstall": "Search for and install the official pi-square plugin on Magpie's Plugins page",
+		"stepConnect": "Switch pi-square on in Magpie's Agents page",
+		"stepUse": "Back in pi-square, pick a Magpie model in the model picker. No restart needed",
+		"pluginPublisher": "Published by pi-square-agent",
 		"copy": "Copy plugin name",
 		"copied": "Copied",
 		"defaultModelCleared": "Your default model was a Magpie model; pick it again after connecting.",
@@ -1166,18 +1166,18 @@
 		"guide": "View plugin guide",
 		"close": "Close",
 		"guideEyebrow": "Magpie connection guide",
-		"guideTitle": "Connect Tengen from Magpie",
-		"guideDescription": "Magpie manages its models for Tengen: switch Tengen on in Magpie and its models appear here; switch it off and they're removed. Tengen only shows the connection status."
+		"guideTitle": "Connect pi-square from Magpie",
+		"guideDescription": "Magpie manages its models for pi-square: switch pi-square on in Magpie and its models appear here; switch it off and they're removed. pi-square only shows the connection status."
 	},
 	"diagnosticsExport": {
 		"eyebrow": "Report a problem",
 		"title": "Export diagnostics",
 		"description": "When something goes wrong, send the diagnostics package to the developers so they can find the cause faster.",
-		"noCollection": "Tengen doesn't collect any of your data and never uploads the diagnostics package on its own. Nobody else sees it unless you send it yourself.",
+		"noCollection": "pi-square doesn't collect any of your data and never uploads the diagnostics package on its own. Nobody else sees it unless you send it yourself.",
 		"contentsTitle": "What's inside",
 		"contentsLogs": "Recent app log files",
 		"contentsRecentLogs": "Recent in-memory logs from this run",
-		"contentsSystem": "System info: Tengen version, operating system, CPU architecture and UI language",
+		"contentsSystem": "System info: pi-square version, operating system, CPU architecture and UI language",
 		"privacyNote": "Note: the package may contain project paths, file names and error details. Use your judgment before sending it.",
 		"stepsTitle": "How to report",
 		"stepExport": "Click the button below and choose where to save the package",
@@ -1195,7 +1195,7 @@
 		"saveDialogTitle": "Save diagnostics package"
 	},
 	"aboutDialog": {
-		"title": "About Tengen",
+		"title": "About pi-square",
 		"tagline": "An open-source desktop AI agent for real work — local-first, extensible, and under your control.",
 		"close": "Close",
 		"copyVersion": "Copy version",

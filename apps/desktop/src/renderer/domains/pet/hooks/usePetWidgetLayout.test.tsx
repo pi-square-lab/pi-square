@@ -41,7 +41,7 @@ describe("usePetWidgetLayout", () => {
 		vi.stubGlobal("ResizeObserver", FakeResizeObserver);
 		setContentSize = vi.fn(async () => undefined as void);
 		setVideoHitbox = vi.fn(async () => undefined as void);
-		window.tengenPet = {
+		window.piSquarePet = {
 			onCommand: () => () => undefined,
 			reportClick: async () => undefined,
 			resizeByWheel: async () => undefined,
@@ -63,7 +63,7 @@ describe("usePetWidgetLayout", () => {
 
 	afterEach(() => {
 		vi.unstubAllGlobals();
-		delete window.tengenPet;
+		delete window.piSquarePet;
 	});
 
 	it("reports the sprite hitbox and widget content size so the main process can shrink the overlay window", () => {

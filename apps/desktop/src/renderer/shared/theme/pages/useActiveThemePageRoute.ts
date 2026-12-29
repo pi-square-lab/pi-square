@@ -1,6 +1,6 @@
+import type { ThemePageDefinition, ThemePageLayout } from "@pi-square-lab/theme-sdk";
+import { useThemeModule } from "@pi-square-lab/theme-sdk";
 import { useMatches } from "@tanstack/react-router";
-import type { ThemePageDefinition, ThemePageLayout } from "@tengen-agent/theme-sdk";
-import { useThemeModule } from "@tengen-agent/theme-sdk";
 import { findThemePage, getThemePageLayout } from "./themePageRegistry";
 
 interface ThemePageRouteParams {

@@ -2,7 +2,7 @@ import {
 	type CodingToolFileMutation,
 	type CodingToolFileMutationListener,
 	MAX_FILE_MUTATION_SNAPSHOT_BYTES,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import * as Diff from "diff";
 import { localToolPathHost, type ToolPathHost } from "./path-resolution.js";
 

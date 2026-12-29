@@ -1,5 +1,8 @@
-import type { ModelCallContributionContext, RuntimeToolDefinition } from "@tengen/runtime-core/kernel";
-import { SessionExtensionComposition, SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
+import type { ModelCallContributionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
+import {
+	SessionExtensionComposition,
+	SessionExtensionFunctionRegistry,
+} from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CODING_AGENT_ASK_USER_QUESTION_FUNCTION,

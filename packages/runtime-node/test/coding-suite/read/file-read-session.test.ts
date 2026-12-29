@@ -4,9 +4,9 @@ import { join } from "node:path";
 import {
 	RuntimeConfigurationCenter,
 	RuntimeConfigurationSnapshotCoordinator,
-} from "@tengen/runtime-core/configuration";
-import { CODING_IMAGE_CONFIGURATION } from "@tengen/runtime-tools";
-import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@tengen-agent/capability-sdk/foundation";
+} from "@pi-square/runtime-core/configuration";
+import { CODING_IMAGE_CONFIGURATION } from "@pi-square/runtime-tools";
+import { FOUNDATION_FILESYSTEM_CAPABILITIES } from "@pi-square-lab/capability-sdk/foundation";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	createNodeFileReadSession,
@@ -226,7 +226,7 @@ it("受限本地例外根同时检查词法路径和规范路径，不允许借�
 it("Full-access 绑定后保留文件错误、图片、行号和精确能力审计，撤销后零读取", async () => {
 	const { full, request, readSession, cwd } = await fixture();
 	const audit: unknown[] = [];
-	const bus = channel("tengen.runtime-node.file-read");
+	const bus = channel("pi-square.runtime-node.file-read");
 	const collect = (message: unknown) => audit.push(message);
 	bus.subscribe(collect);
 	onTestFinished(() => {

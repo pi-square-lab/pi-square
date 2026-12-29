@@ -1,8 +1,8 @@
 import { lstat, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
-import { captureStaticSkillPrompt } from "@tengen/coding-agent/resources";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import { captureStaticSkillPrompt } from "@pi-square/coding-agent/resources";
 import { type BrowserWindow, dialog } from "electron";
 import { getBuiltinSkillPaths } from "../builtin-skills.js";
 import { mainT } from "../i18n/index.js";

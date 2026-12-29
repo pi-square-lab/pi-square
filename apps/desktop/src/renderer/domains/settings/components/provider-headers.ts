@@ -20,9 +20,9 @@ export interface CommonHeaderPreset {
 }
 
 export const COMMON_PROVIDER_HEADERS: readonly CommonHeaderPreset[] = [
-	{ key: "User-Agent", defaultValue: "Tengen", descriptionKey: "headerPresetUserAgent" },
-	{ key: "X-Client-Name", defaultValue: "Tengen", descriptionKey: "headerPresetClientName" },
-	{ key: "X-Title", defaultValue: "Tengen", descriptionKey: "headerPresetTitle" },
+	{ key: "User-Agent", defaultValue: "pi-square", descriptionKey: "headerPresetUserAgent" },
+	{ key: "X-Client-Name", defaultValue: "pi-square", descriptionKey: "headerPresetClientName" },
+	{ key: "X-Title", defaultValue: "pi-square", descriptionKey: "headerPresetTitle" },
 	{ key: "HTTP-Referer", defaultValue: "", descriptionKey: "headerPresetHttpReferer" },
 	{ key: "anthropic-beta", defaultValue: "", descriptionKey: "headerPresetAnthropicBeta" },
 	{ key: "OpenAI-Organization", defaultValue: "", descriptionKey: "headerPresetOpenAiOrg" },

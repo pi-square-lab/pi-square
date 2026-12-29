@@ -1,4 +1,4 @@
-import type { HookDispatchOutcome } from "@tengen/ecosystem-adapter/hooks";
+import type { HookDispatchOutcome } from "@pi-square/ecosystem-adapter/hooks";
 
 /**
  * Automatic compaction hooks run while a model call waits. Ecosystem hooks may be configured to run

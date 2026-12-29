@@ -1,4 +1,4 @@
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@tengen-agent/ui";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@pi-square-lab/ui";
 import { type ReactNode, useCallback, useSyncExternalStore } from "react";
 import { shouldCloseDetailDrawer } from "./detail-drawer-guard";
 

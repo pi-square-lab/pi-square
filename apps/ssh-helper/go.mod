@@ -1,4 +1,4 @@
-module tengen-ssh-helper
+module pi-square-ssh-helper
 
 go 1.25.3
 

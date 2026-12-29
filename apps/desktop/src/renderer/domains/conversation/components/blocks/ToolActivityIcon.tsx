@@ -1,5 +1,5 @@
 import type { ToolCallBlock } from "@shared/store/atoms";
-import { ExecutionIcon } from "@tengen-agent/theme-ui/chat/ExecutionIcon";
+import { ExecutionIcon } from "@pi-square-lab/theme-ui/chat/ExecutionIcon";
 import { toolIsActive, toolKind } from "../../hooks/useExecutionActivity";
 import { toolCallIconColorClass } from "./tool-views/shared/parse-tool";
 

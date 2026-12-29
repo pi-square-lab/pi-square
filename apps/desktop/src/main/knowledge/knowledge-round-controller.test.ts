@@ -1,23 +1,21 @@
-import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type {
-	KnowledgeProcessingPageWriter,
-	KnowledgeProcessingSessionFactory,
-	KnowledgeProcessingSessionRequest,
-	KnowledgeProcessingUsage,
-} from "@tengen/coding-agent/composition";
-import * as knowledge from "@tengen/runtime-knowledge";
+import type { KnowledgeProcessingUsage } from "@pi-square/coding-agent/composition";
+import * as knowledge from "@pi-square/runtime-knowledge";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	KnowledgeRoundController,
 	type KnowledgeRoundEffects,
 	type KnowledgeRoundLogger,
 } from "./knowledge-round-controller.js";
+import type { KnowledgeAuthority, runManagedKnowledgeRound } from "./managed-round.js";
 
 const NOW = "2026-07-31T00:00:00.000Z";
 const MODEL_KEY = "provider/processing-model";
-
+const worker = vi.hoisted(() => vi.fn<typeof runManagedKnowledgeRound>());
+vi.mock("./managed-round.js", () => ({ runManagedKnowledgeRound: worker }));
+vi.mock("../i18n/index.js", () => ({ mainT: (key: string) => key }));
 describe("KnowledgeRoundController", () => {
 	const directories: string[] = [];
 
@@ -43,10 +41,10 @@ describe("KnowledgeRoundController", () => {
 				},
 			},
 		});
-		const sessions = createSessionFactoryFixture(root, pages);
-		const fixture = await createControllerFixture(root, sessions);
+		simulatedWorker(pages);
+		const fixture = createControllerFixture(root);
 
-		await expect(fixture.controller.run(MODEL_KEY, 2, "medium")).resolves.toEqual({ skipped: false });
+		await expect(fixture.run(2)).resolves.toEqual({ skipped: false });
 
 		await vi.waitFor(() => {
 			expect(fixture.effects.processingResults).toEqual([{ filesProcessed: 21, filesFailed: 0 }]);
@@ -60,17 +58,11 @@ describe("KnowledgeRoundController", () => {
 		expect(writtenPages).toHaveLength(21);
 		expect(manifest.pages).toHaveLength(21);
 		expect(failures.entries).toEqual({});
-		expect(sessions.createdRequests).toHaveLength(2);
-		expect(sessions.writerReferences.size).toBe(1);
-		expect(sessions.disposed).toBe(2);
-		expect(sessions.aborted).toBe(0);
-		expect(sessions.activeUsageSubscriptions).toBe(0);
 		expect(fixture.effects.processingChanges).toEqual([true, false]);
 		expect(fixture.effects.processingRounds).toBe(1);
 		expect(fixture.effects.usages).toHaveLength(2);
 		expect(fixture.effects.statusChanges).toBeGreaterThanOrEqual(2);
 		expect(fixture.rawsLockEvents).toEqual([`begin:${root}`, `end:${root}`]);
-		expect(await pathExists(fixture.roundTemporaryDirectory)).toBe(false);
 		expect(fixture.controller.isRunning()).toBe(false);
 		expect(fixture.controller.isProcessing()).toBe(false);
 	});
@@ -78,10 +70,10 @@ describe("KnowledgeRoundController", () => {
 	it("preserves partial writes but skips final reconciliation after a batch failure", async () => {
 		const root = await temporaryDirectory("knowledge-round-failure-");
 		const pages = await createRawFixtures(root, 21);
-		const sessions = createSessionFactoryFixture(root, pages, { failBatchIndex: 1 });
-		const fixture = await createControllerFixture(root, sessions);
+		simulatedWorker(pages, { failBatchIndex: 1 });
+		const fixture = createControllerFixture(root);
 
-		await expect(fixture.controller.run(MODEL_KEY, 1)).rejects.toThrow("provider failed for batch 1");
+		await expect(fixture.run(1)).rejects.toThrow("provider failed for batch 1");
 
 		const [{ pages: writtenPages }, failures] = await Promise.all([
 			knowledge.scanWikiPages(root),
@@ -89,17 +81,12 @@ describe("KnowledgeRoundController", () => {
 		]);
 		expect(writtenPages).toHaveLength(20);
 		expect(failures.entries).toEqual({});
-		expect(sessions.createdRequests).toHaveLength(2);
-		expect(sessions.writerReferences.size).toBe(1);
-		expect(sessions.disposed).toBe(2);
-		expect(sessions.activeUsageSubscriptions).toBe(0);
 		expect(fixture.effects.processingChanges).toEqual([true, false]);
 		expect(fixture.effects.processingRounds).toBe(1);
 		expect(fixture.effects.usages).toHaveLength(1);
 		expect(fixture.effects.processingResults).toEqual([]);
 		expect(fixture.effects.snapshots).toEqual([]);
 		expect(fixture.rawsLockEvents).toEqual([`begin:${root}`, `end:${root}`]);
-		expect(await pathExists(fixture.roundTemporaryDirectory)).toBe(false);
 		expect(fixture.controller.isRunning()).toBe(false);
 		expect(fixture.controller.isProcessing()).toBe(false);
 	});
@@ -107,13 +94,10 @@ describe("KnowledgeRoundController", () => {
 	it("一批失败后不再启动排队批次，等待其余活动写者退出才释放原文锁", async () => {
 		const root = await temporaryDirectory("knowledge-round-drain-");
 		const pages = await createRawFixtures(root, 41);
-		const sessions = createSessionFactoryFixture(root, pages, { blockedBatchCount: 1, failBatchIndex: 1 });
-		const fixture = await createControllerFixture(root, sessions);
-		await expect(fixture.controller.run(MODEL_KEY, 2)).rejects.toThrow("provider failed for batch 1");
-		expect(sessions.createdRequests).toHaveLength(2);
-		expect(sessions.aborted).toBe(1);
-		expect(sessions.disposed).toBe(2);
-		expect(sessions.activeUsageSubscriptions).toBe(0);
+		const sessions = simulatedWorker(pages, { blockedBatchCount: 1, failBatchIndex: 1 });
+		const fixture = createControllerFixture(root);
+		await expect(fixture.run(2)).rejects.toThrow("provider failed for batch 1");
+		expect(sessions.events).toEqual(["start:0", "start:1", "end:1", "abort:0", "end:0"]);
 		expect(fixture.rawsLockEvents).toEqual([`begin:${root}`, `end:${root}`]);
 		expect((await knowledge.scanWikiPages(root)).pages).toEqual([]);
 	});
@@ -121,12 +105,14 @@ describe("KnowledgeRoundController", () => {
 	it("aborts the active session, skips queued batches, and completes cleanup without failure accounting", async () => {
 		const root = await temporaryDirectory("knowledge-round-abort-");
 		const pages = await createRawFixtures(root, 41);
-		const sessions = createSessionFactoryFixture(root, pages, { blockedBatchCount: 2 });
-		const fixture = await createControllerFixture(root, sessions);
+		const sessions = simulatedWorker(pages, { blockedBatchCount: 2 });
+		const fixture = createControllerFixture(root);
 
-		const runPromise = fixture.controller.run(MODEL_KEY, 2);
+		const runPromise = fixture.run(2);
 		await sessions.firstRunStarted;
+		expect(await fixture.run(2)).toEqual({ skipped: true });
 		await fixture.controller.abort();
+		expect(sessions.events).toEqual(["start:0", "start:1", "abort:0", "abort:1", "end:0", "end:1"]);
 		await expect(runPromise).resolves.toEqual({ skipped: false });
 
 		await vi.waitFor(() => {
@@ -138,18 +124,44 @@ describe("KnowledgeRoundController", () => {
 		]);
 		expect(writtenPages).toEqual([]);
 		expect(failures.entries).toEqual({});
-		expect(sessions.createdRequests).toHaveLength(2);
-		expect(sessions.aborted).toBe(2);
-		expect(sessions.disposed).toBe(2);
-		expect(sessions.activeUsageSubscriptions).toBe(0);
 		expect(fixture.effects.processingChanges).toEqual([true, false]);
 		expect(fixture.effects.processingResults).toEqual([]);
 		expect(fixture.effects.usages).toEqual([]);
 		expect(fixture.effects.statusChanges).toBe(1);
 		expect(fixture.rawsLockEvents).toEqual([`begin:${root}`, `end:${root}`]);
-		expect(await pathExists(fixture.roundTemporaryDirectory)).toBe(false);
 		expect(fixture.controller.isRunning()).toBe(false);
 		expect(fixture.controller.isProcessing()).toBe(false);
+	});
+
+	it("没有模型仍能维护索引、读取快照，不会误派发加工", async () => {
+		const root = await temporaryDirectory("knowledge-maintenance-");
+		const [page] = await createRawFixtures(root, 1);
+		const fixture = createControllerFixture(root);
+		await fixture.controller.runMaintenance(async (directory) => {
+			await knowledge.writeKnowledgePage(directory, page, NOW);
+			await knowledge.rebuildAllCaches(directory);
+			expect(await fixture.run(1)).toEqual({ skipped: true });
+		});
+		expect(await fixture.controller.run()).toEqual({ skipped: true, reason: "no-model" });
+		await fixture.controller.recordCurrentSnapshot();
+		expect(fixture.effects.snapshots).toEqual([{ kbCount: 1, totalSourceFiles: 1, wikiPageCount: 1 }]);
+		expect(fixture.rawsLockEvents).toEqual([]);
+		expect(fixture.effects.processingChanges).toEqual([]);
+	});
+
+	it("受管批次已退出、原文解锁时撤权也不得对账", async () => {
+		const root = await temporaryDirectory("knowledge-late-revoke-");
+		await createRawFixtures(root, 1);
+		const grant = new AbortController();
+		worker.mockImplementationOnce(async (_, options) => {
+			await options.runBatches(async () => {});
+			return grant.signal;
+		});
+		const fixture = createControllerFixture(root, () => grant.abort(new Error("revoked")));
+		await expect(fixture.run(1)).rejects.toThrow("revoked");
+		expect(fixture.effects.processingResults).toEqual([]);
+		expect((await knowledge.readFailures(root)).entries).toEqual({});
+		expect(fixture.controller.isRunning()).toBe(false);
 	});
 
 	async function temporaryDirectory(prefix: string): Promise<string> {
@@ -158,84 +170,45 @@ describe("KnowledgeRoundController", () => {
 		return directory;
 	}
 });
-
-interface SessionFactoryFixtureOptions {
+interface WorkerOptions {
 	readonly failBatchIndex?: number;
 	readonly blockedBatchCount?: number;
 }
-
-interface SessionFactoryFixture {
-	readonly factory: KnowledgeProcessingSessionFactory;
-	readonly createdRequests: KnowledgeProcessingSessionRequest[];
-	readonly writerReferences: Set<KnowledgeProcessingPageWriter>;
-	readonly firstRunStarted: Promise<void>;
-	disposed: number;
-	aborted: number;
-	activeUsageSubscriptions: number;
-}
-
-function createSessionFactoryFixture(
-	root: string,
-	pages: readonly knowledge.WritePageRequest[],
-	options: SessionFactoryFixtureOptions = {},
-): SessionFactoryFixture {
+// 只替换宿主进程边界，保留批次调度、原文锁、持久化和对账。真实进程另由 managed-round.test.ts 验证。
+function simulatedWorker(pages: readonly knowledge.WritePageRequest[], options: WorkerOptions = {}) {
 	const firstRunStarted = deferred();
-	const blockedRun = deferred();
-	let blockedRunsStarted = 0;
-	const fixture: SessionFactoryFixture = {
-		factory: {
-			async create(request) {
-				const batchIndex = fixture.createdRequests.length;
-				fixture.createdRequests.push(request);
-				fixture.writerReferences.add(request.writer);
-				const usageListeners = new Set<(usage: KnowledgeProcessingUsage) => void>();
-				return {
-					async run() {
-						if (batchIndex < (options.blockedBatchCount ?? 0)) {
-							blockedRunsStarted += 1;
-							if (blockedRunsStarted === options.blockedBatchCount) firstRunStarted.resolve();
-							await blockedRun.promise;
-							return;
-						}
-						if (options.failBatchIndex === batchIndex) {
-							throw new Error(`provider failed for batch ${batchIndex}`);
-						}
-						const batchPages = pages.filter((page) =>
-							request.todoItems.some((todo) => todo.includes(join(knowledge.rawsDir(root), page.source_path))),
-						);
-						for (const page of batchPages) {
-							await request.writer.write(page, NOW);
-						}
-						for (const listener of usageListeners) listener(USAGE);
-					},
-					async abort() {
-						fixture.aborted += 1;
-						blockedRun.resolve();
-					},
-					subscribeUsage(listener) {
-						usageListeners.add(listener);
-						fixture.activeUsageSubscriptions += 1;
-						return () => {
-							if (!usageListeners.delete(listener)) return;
-							fixture.activeUsageSubscriptions -= 1;
-						};
-					},
-					async dispose() {
-						fixture.disposed += 1;
-					},
-				};
-			},
-		},
-		createdRequests: [],
-		writerReferences: new Set(),
-		firstRunStarted: firstRunStarted.promise,
-		disposed: 0,
-		aborted: 0,
-		activeUsageSubscriptions: 0,
-	};
-	return fixture;
+	const events: string[] = [];
+	worker.mockImplementationOnce(async (authority, { root, runBatches, batches, signal, usage }) => {
+		const writer = await knowledge.createKnowledgePageWriter(root);
+		await runBatches(async (index) => {
+			events.push(`start:${index}`);
+			try {
+				if (index < (options.blockedBatchCount ?? 0)) {
+					if (index + 1 === options.blockedBatchCount) firstRunStarted.resolve();
+					await new Promise<void>((done) =>
+						signal.addEventListener(
+							"abort",
+							() => {
+								events.push(`abort:${index}`);
+								done();
+							},
+							{ once: true },
+						),
+					);
+					return;
+				}
+				if (index === options.failBatchIndex) throw new Error(`provider failed for batch ${index}`);
+				const paths = new Set(knowledge.attemptedFiles(batches[index]).map((item) => item.source_path));
+				for (const page of pages) if (paths.has(page.source_path)) await writer.write(page, NOW);
+				usage(USAGE);
+			} finally {
+				events.push(`end:${index}`);
+			}
+		});
+		return authority.signal;
+	});
+	return { firstRunStarted: firstRunStarted.promise, events };
 }
-
 interface EffectsFixture {
 	readonly effects: KnowledgeRoundEffects;
 	readonly processingChanges: boolean[];
@@ -249,50 +222,40 @@ interface EffectsFixture {
 	processingRounds: number;
 	statusChanges: number;
 }
-
-interface ControllerFixture {
-	readonly controller: KnowledgeRoundController;
-	readonly effects: EffectsFixture;
-	readonly rawsLockEvents: string[];
-	readonly roundTemporaryDirectory: string;
-}
-
-async function createControllerFixture(root: string, sessions: SessionFactoryFixture): Promise<ControllerFixture> {
+function createControllerFixture(root: string, onUnlock?: () => void) {
 	const effects = createEffectsFixture();
 	const rawsLockEvents: string[] = [];
-	const roundTemporaryDirectory = join(root, ".round-tmp");
 	const logger: KnowledgeRoundLogger = {
 		info() {},
 		warn() {},
 	};
+	const controller = new KnowledgeRoundController({
+		getKnowledgeRoot: () => root,
+		sessionCwd: join(root, "processing-cwd"),
+		sessionDir: join(root, "processing-sessions"),
+		effects: effects.effects,
+		rawsLock: {
+			async begin(lockRoot) {
+				rawsLockEvents.push(`begin:${lockRoot}`);
+			},
+			async end(lockRoot) {
+				rawsLockEvents.push(`end:${lockRoot}`);
+				onUnlock?.();
+			},
+		},
+		logger,
+		now: () => NOW,
+	});
+	const authority = {
+		root,
+		model: { provider: "provider", id: "processing-model" },
+		signal: new AbortController().signal,
+	} as KnowledgeAuthority;
 	return {
-		controller: new KnowledgeRoundController({
-			sessionFactory: sessions.factory,
-			getKnowledgeRoot: () => root,
-			sessionCwd: join(root, "processing-cwd"),
-			sessionDir: join(root, "processing-sessions"),
-			effects: effects.effects,
-			rawsLock: {
-				async begin(lockRoot) {
-					rawsLockEvents.push(`begin:${lockRoot}`);
-				},
-				async end(lockRoot) {
-					rawsLockEvents.push(`end:${lockRoot}`);
-				},
-			},
-			temporaryDirectory: {
-				async create() {
-					await mkdir(roundTemporaryDirectory, { recursive: true });
-					return roundTemporaryDirectory;
-				},
-				remove: (path) => rm(path, { recursive: true, force: true }),
-			},
-			logger,
-			now: () => NOW,
-		}),
+		controller,
+		run: (concurrency: number) => controller.run(MODEL_KEY, concurrency, "off", authority),
 		effects,
 		rawsLockEvents,
-		roundTemporaryDirectory,
 	};
 }
 
@@ -357,15 +320,6 @@ function deferred(): { readonly promise: Promise<void>; readonly resolve: () => 
 		resolve = () => settle();
 	});
 	return { promise, resolve };
-}
-
-async function pathExists(path: string): Promise<boolean> {
-	try {
-		await access(path);
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 const USAGE: KnowledgeProcessingUsage = {

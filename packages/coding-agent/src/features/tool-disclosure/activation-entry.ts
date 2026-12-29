@@ -1,5 +1,5 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
-import { selectConversationDocumentEntries } from "@tengen/runtime-core/conversation";
+import type { ConversationDocument } from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core/conversation";
 import type { ToolActivationSource } from "../../tool-policy/disclosure/contracts.js";
 
 /** One Conversation custom entry per activation that loaded at least one new tool. */

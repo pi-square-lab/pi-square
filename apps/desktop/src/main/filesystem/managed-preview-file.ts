@@ -1,6 +1,6 @@
 import { type FileHandle, open, realpath, stat } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 
@@ -17,7 +17,7 @@ export async function openManagedPreviewFile(
 			throw new Error("Invalid preview path segment");
 		}
 	}
-	const root = await realpath(getTengenHomePath());
+	const root = await realpath(getPiSquareHomePath());
 	const expected = join(root, ...segments);
 	const canonical = await realpath(expected);
 	// Reject redirects even between two buckets or plugin namespaces in the same home.

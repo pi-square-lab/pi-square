@@ -39,7 +39,7 @@ interface MockMenuItemProps extends Omit<ComponentProps<"button">, "onSelect"> {
 	onSelect?: (event: Event) => void;
 }
 
-vi.mock("@tengen-agent/ui/dropdown-menu", () => ({
+vi.mock("@pi-square-lab/ui/dropdown-menu", () => ({
 	DropdownMenu: ({
 		children,
 		open,
@@ -202,7 +202,7 @@ describe("TerminalSurface context menu and clipboard flow", () => {
 			unobserve(): void {}
 		} as unknown as typeof ResizeObserver;
 
-		Object.defineProperty(window, "tengen", {
+		Object.defineProperty(window, "piSquare", {
 			configurable: true,
 			value: {
 				terminal: {

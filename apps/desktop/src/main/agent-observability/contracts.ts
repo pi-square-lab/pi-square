@@ -1,4 +1,4 @@
-import type { RuntimeTraceRecord } from "@tengen/runtime-telemetry";
+import type { RuntimeTraceRecord } from "@pi-square/runtime-telemetry";
 
 export interface AgentObservationQuery {
 	readonly sessionId: string;

@@ -1,8 +1,8 @@
 import { BrowserCaptureDialog } from "@shared/components/BrowserCaptureDialog";
 import { activeInputDraftKeyAtom } from "@shared/store/atoms";
-import { BrowserSelectionView } from "@tengen-agent/theme-ui/activity";
-import { BrowserPanelView } from "@tengen-agent/theme-ui/activity/BrowserPanelView";
-import { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+import { BrowserSelectionView } from "@pi-square-lab/theme-ui/activity";
+import { BrowserPanelView } from "@pi-square-lab/theme-ui/activity/BrowserPanelView";
+import { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";
 import { useAtomValue } from "jotai";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";

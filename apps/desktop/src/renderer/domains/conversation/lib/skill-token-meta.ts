@@ -6,9 +6,10 @@
  *
  * 与 React/IPC 解耦住在 lib：命令区、消息气泡、输入框胶囊共用同一份口径。
  */
+
+import { getSkillDisplayName } from "@pi-square-lab/capability-sdk";
 import type { SkillInfo } from "@preload/api";
 import { builtinSkillIconUrl } from "@shared/lib/builtin-skill-icons";
-import { getSkillDisplayName } from "@tengen-agent/capability-sdk";
 import { resolveProvidedSkillPresentationIcon } from "@/shared/ability-presentation";
 
 /** 键为 `${type}:${slug}`。 */

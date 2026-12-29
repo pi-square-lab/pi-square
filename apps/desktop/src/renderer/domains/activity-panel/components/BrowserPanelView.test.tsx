@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { type BrowserPanelLabels, BrowserPanelView, type BrowserPanelViewProps } from "@tengen-agent/theme-ui/activity";
+import { type BrowserPanelLabels, BrowserPanelView, type BrowserPanelViewProps } from "@pi-square-lab/theme-ui/activity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const labels: BrowserPanelLabels = {

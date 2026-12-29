@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 
 /**
  * Splash 里的选项行：图标 + 标题 + 一行描述。

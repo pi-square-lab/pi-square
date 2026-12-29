@@ -1,4 +1,4 @@
-import { useThemeSurface } from "@tengen-agent/theme-sdk";
+import { useThemeSurface } from "@pi-square-lab/theme-sdk";
 import { AnimatePresence, motion } from "motion/react";
 import type { JSX, ReactNode } from "react";
 

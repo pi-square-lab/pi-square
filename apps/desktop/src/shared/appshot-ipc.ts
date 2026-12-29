@@ -4,11 +4,11 @@
 
 export const APPSHOT_CHANNELS = {
 	/** settings → main invoke：配置变更后热重载手势监听 */
-	RELOAD_GESTURE: "tengen:appshot:reload-gesture",
+	RELOAD_GESTURE: "pi-square:appshot:reload-gesture",
 	/** main → 主窗口 renderer event：捕获完成，附件就绪 */
-	CAPTURED: "tengen:appshot:captured",
+	CAPTURED: "pi-square:appshot:captured",
 	/** main → 主窗口 renderer event：捕获失败/被忽略 */
-	CAPTURE_ERROR: "tengen:appshot:capture-error",
+	CAPTURE_ERROR: "pi-square:appshot:capture-error",
 } as const;
 
 export interface AppshotCapturedPayload {

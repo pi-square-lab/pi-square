@@ -2,7 +2,7 @@ import {
 	type AgentTeamDocument,
 	type AgentTeamExtensionRegistry,
 	DEFAULT_AGENT_TEAM_EXTENSIONS,
-} from "@tengen/agent-team";
+} from "@pi-square/agent-team";
 import { createAgentTeamFileRepository } from "./agent-team-file-repository.js";
 
 export interface AgentTeamConfigRepository {

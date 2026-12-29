@@ -9,7 +9,7 @@ const off = vi.fn();
 beforeEach(() => {
 	vi.useFakeTimers();
 	off.mockClear();
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			uiZoom: {

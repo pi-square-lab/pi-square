@@ -4,11 +4,11 @@ import { onIpcEvent } from "./helper.js";
 
 // 通道字符串以 src/shared/appshot-ipc.ts 为唯一来源。此处刻意内联字面量、不 import 该模块：
 // 主 preload(index.ts) 与其它 preload 入口若都 import 同一模块，Rollup 会把它抽成共享 chunk，
-// 而 Electron 以单文件加载 preload、无法解析同级 chunk，导致 window.tengen 整体加载失败。
-const RELOAD_GESTURE = "tengen:appshot:reload-gesture";
-const CAPTURED = "tengen:appshot:captured";
-const CAPTURE_ERROR = "tengen:appshot:capture-error";
-const ONBOARDING_SHOW = "tengen:onboarding:show";
+// 而 Electron 以单文件加载 preload、无法解析同级 chunk，导致 window.piSquare 整体加载失败。
+const RELOAD_GESTURE = "pi-square:appshot:reload-gesture";
+const CAPTURED = "pi-square:appshot:captured";
+const CAPTURE_ERROR = "pi-square:appshot:capture-error";
+const ONBOARDING_SHOW = "pi-square:onboarding:show";
 
 export function createAppshotApi(ipc: IpcRenderer): Pick<DesktopApi, "appshot"> {
 	return {

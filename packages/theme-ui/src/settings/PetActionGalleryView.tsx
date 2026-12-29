@@ -1,6 +1,6 @@
 import type { FocusEvent, JSX } from "react";
 import { useEffect, useRef, useState } from "react";
-import { Button, cn } from "@tengen-agent/ui";
+import { Button, cn } from "@pi-square-lab/ui";
 
 export interface PetActionView {
 	readonly id: string;

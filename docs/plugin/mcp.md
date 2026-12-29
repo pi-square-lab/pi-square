@@ -10,8 +10,8 @@
 
 | 源 | 配置位置 | 谁拥有 |
 | --- | --- | --- |
-| **全局** | 用户 `~/.tengen/agent/mcp.json` | 用户设置页可编辑 |
-| **项目** | 项目 `.tengen/mcp.json`，以及读取时并入的只读 `.mcp.json`（同名以 `.tengen/mcp.json` 为准） | 项目 |
+| **全局** | 用户 `~/.pi-square/agent/mcp.json` | 用户设置页可编辑 |
+| **项目** | 项目 `.pi-square/mcp.json`，以及读取时并入的只读 `.mcp.json`（同名以 `.pi-square/mcp.json` 为准） | 项目 |
 | **插件** | `plugin.json` → `agent.mcpServers` | 插件包；**不写**用户 mcp.json |
 
 ```text
@@ -114,7 +114,7 @@
 
 ## 打包
 
-`tengenPluginFederation` 打包时，若声明了 `agent.mcpServers`：
+`piSquarePluginFederation` 打包时，若声明了 `agent.mcpServers`：
 
 - 字符串路径：打入该 `.mcp.json`
 - 约定目录 **`mcp/`** 一并打入
@@ -149,4 +149,4 @@ App 继承可信 Renderer 能力或 MCP 凭据。
 
 ## 参考实现
 
-- `packages/plugins/externals/cowart-tengen`：活动面板 + 插件内聚 MCP（画布工具）
+- `packages/plugins/externals/cowart-pi-square`：活动面板 + 插件内聚 MCP（画布工具）

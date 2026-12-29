@@ -1,4 +1,4 @@
-import { ManageSessionsSplashView } from "@tengen-agent/theme-ui/project/ManageSessionsSplashView";
+import { ManageSessionsSplashView } from "@pi-square-lab/theme-ui/project/ManageSessionsSplashView";
 import { useManageSessionsModel } from "../hooks/useManageSessionsModel";
 import type { ProjectsPanelModel } from "./sidebar/projects/panel/types";
 

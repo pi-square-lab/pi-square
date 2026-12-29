@@ -1,14 +1,21 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
 	isPluginApiCompatible,
 	parsePluginCommandNames,
 	parsePluginManifest,
 	validatePluginRelativePath,
-} from "@tengen-agent/plugin-sdk/manifest";
+} from "@pi-square-lab/plugin-sdk/manifest";
 import type { InstalledPlugin, PluginLocales, PluginManifest } from "../../preload/api-types/plugins.js";
+import {
+	type BundledPluginFiles,
+	readBundledPluginIndex,
+	readBundledResource,
+	verifyBundle,
+} from "./bundled-plugin-index.js";
 import { readPluginLocales, resolvePluginIcon } from "./plugin-package.js";
-import type { SystemPluginPreferenceStore } from "./plugin-registry-store.js";
+import type { SystemPluginPreferenceStore, SystemPluginPreferences } from "./plugin-registry-store.js";
 
 interface SystemPluginCatalogLogger {
 	warn(message: string, error?: unknown): void;
@@ -16,60 +23,77 @@ interface SystemPluginCatalogLogger {
 
 export interface SystemPluginCatalogDependencies {
 	baseDir(): string;
+	indexPath(): string;
 	preferences: Pick<SystemPluginPreferenceStore, "read" | "write">;
 	requiredPluginIds: ReadonlySet<string>;
 	hostApiVersion: string;
 	isPackaged: boolean;
 	registerModeGate(pluginId: string): void;
+	onRetire?(pluginId: string): void;
 	logger: SystemPluginCatalogLogger;
 }
 
 export class SystemPluginCatalog {
 	private cache: InstalledPlugin[] | undefined;
-	private readonly ids = new Set<string>();
+	private readonly bundles = new Map<string, BundledPluginFiles>();
 
 	constructor(private readonly dependencies: SystemPluginCatalogDependencies) {}
 
 	list(force = false): InstalledPlugin[] {
-		if (this.cache && !force) return this.cache;
-		const baseDir = this.dependencies.baseDir();
+		if (this.cache && !force) return structuredClone(this.cache);
 		const result: InstalledPlugin[] = [];
-		this.ids.clear();
-		if (existsSync(baseDir)) {
-			const preferences = this.dependencies.preferences.read();
-			for (const entry of readdirSync(baseDir)) {
-				const dir = join(baseDir, entry);
-				try {
-					if (!statSync(dir).isDirectory()) continue;
-					const manifestFile = join(dir, "plugin.json");
-					if (!existsSync(manifestFile)) continue;
-					const manifest = parsePluginManifest(JSON.parse(readFileSync(manifestFile, "utf-8")));
-					if (!existsSync(join(dir, manifest.entry))) {
-						this.dependencies.logger.warn(`discover: 跳过 ${manifest.id}：staging 缺少入口 (${manifest.entry})`);
-						continue;
-					}
-					if (manifest.contributionMode?.hardIsolation) this.dependencies.registerModeGate(manifest.id);
-					result.push(
-						this.fromManifest(
-							manifest,
-							preferences[manifest.id]?.enabled ?? true,
-							readPluginLocales(dir, this.dependencies.logger),
-							preferences[manifest.id]?.disabledCommands ?? [],
-						),
-					);
-					this.ids.add(manifest.id);
-				} catch (error) {
-					this.dependencies.logger.warn(`discover: 跳过 ${entry}：`, error);
-				}
+		const previous = this.cache ?? [];
+		const previousFiles = new Map(this.bundles);
+		this.bundles.clear();
+		this.cache = [];
+		const baseDir = this.dependencies.baseDir();
+		let preferences: SystemPluginPreferences = {};
+		let index = new Map<string, BundledPluginFiles>();
+		try {
+			preferences = this.dependencies.preferences.read();
+			index = readBundledPluginIndex(this.dependencies.indexPath());
+		} catch (error) {
+			// 偏好文件包含已禁用命令，读取失败不能按默认全启用恢复权限。
+			this.dependencies.logger.warn("Bundled plugin preferences or index unavailable", error);
+		}
+		for (const [id, files] of index) {
+			try {
+				const dir = join(baseDir, id);
+				const data = verifyBundle(dir, files);
+				const manifest = parsePluginManifest(JSON.parse(data.toString("utf8")));
+				if (manifest.id !== id || !Object.hasOwn(files, manifest.entry))
+					throw new Error("Unexpected bundled plugin identity or entry");
+				const plugin = this.fromManifest(
+					manifest,
+					preferences[id]?.enabled ?? true,
+					readPluginLocales(dir, this.dependencies.logger),
+					preferences[id]?.disabledCommands ?? [],
+				);
+				if (manifest.contributionMode?.hardIsolation) this.dependencies.registerModeGate(id);
+				this.bundles.set(id, files);
+				result.push(plugin);
+			} catch (error) {
+				this.dependencies.logger.warn(`Invalid bundled plugin: ${id}`, error);
 			}
 		}
 		this.cache = result;
-		return result;
+		// 刷新其他插件时也可能发现包失效。必须撤销旧代的在途和未发布处理器。
+		for (const plugin of previous) {
+			if (!plugin.enabled) continue;
+			const next = result.find((candidate) => candidate.id === plugin.id);
+			if (
+				!next?.enabled ||
+				plugin.rootPath !== next.rootPath ||
+				!isDeepStrictEqual(previousFiles.get(plugin.id), this.bundles.get(plugin.id))
+			)
+				this.dependencies.onRetire?.(plugin.id);
+		}
+		return structuredClone(result);
 	}
 
 	has(id: string): boolean {
 		if (!this.cache) this.list();
-		return this.ids.has(id);
+		return this.bundles.has(id);
 	}
 
 	setEnabled(id: string, enabled: boolean): InstalledPlugin {
@@ -114,7 +138,31 @@ export class SystemPluginCatalog {
 	}
 
 	rootPath(pluginId: string): string {
-		return join(this.dependencies.baseDir(), pluginId);
+		const { rootPath, files } = this.requireBundle(pluginId);
+		verifyBundle(rootPath, files);
+		return rootPath;
+	}
+
+	readResource(id: string, relative: string) {
+		const { rootPath, files } = this.requireBundle(id);
+		return readBundledResource(rootPath, relative, files);
+	}
+
+	resolveResource(id: string, relative: string): string {
+		const { rootPath, files } = this.requireBundle(id);
+		if (relative === "." || Object.keys(files).some((file) => file.startsWith(`${relative}/`))) {
+			verifyBundle(rootPath, files);
+			return join(rootPath, relative);
+		}
+		return readBundledResource(rootPath, relative, files).path;
+	}
+
+	private requireBundle(id: string) {
+		if (!this.cache) this.list();
+		const current = this.cache?.find((plugin) => plugin.id === id);
+		const files = this.bundles.get(id);
+		if (!current || !files || !current.enabled) throw new Error(`Plugin unavailable: ${id}`);
+		return { rootPath: current.rootPath, files };
 	}
 
 	private requireCurrent(id: string): InstalledPlugin {
@@ -171,7 +219,7 @@ export class SystemPluginCatalog {
 			updatedAt: now,
 			source: "system",
 			trustLevel: "official",
-			rootPath: this.rootPath(manifest.id),
+			rootPath: join(this.dependencies.baseDir(), manifest.id),
 		};
 	}
 
@@ -180,12 +228,12 @@ export class SystemPluginCatalog {
 		const cacheVersion = this.dependencies.isPackaged
 			? version
 			: this.resourceCacheVersion(pluginId, normalized, version);
-		return `tengen-plugin://${pluginId}/${normalized}?v=${encodeURIComponent(cacheVersion)}`;
+		return `pi-square-plugin://${pluginId}/${normalized}?v=${encodeURIComponent(cacheVersion)}`;
 	}
 
 	private resourceCacheVersion(pluginId: string, relativePath: string, version: string): string {
 		try {
-			return `${version}-${Math.floor(statSync(join(this.rootPath(pluginId), relativePath)).mtimeMs)}`;
+			return `${version}-${Math.floor(statSync(join(this.dependencies.baseDir(), pluginId, relativePath)).mtimeMs)}`;
 		} catch {
 			return version;
 		}

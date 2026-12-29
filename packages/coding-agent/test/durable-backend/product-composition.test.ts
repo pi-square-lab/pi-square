@@ -9,9 +9,9 @@ import {
 	type Model,
 	type SimpleStreamOptions,
 	Type,
-} from "@tengen/ai";
-import { RuntimeAgentRuntime, RuntimeHost } from "@tengen/runtime-core";
-import { createDurableProductRuntime } from "@tengen/runtime-pi-durable";
+} from "@pi-square/ai";
+import { RuntimeAgentRuntime, RuntimeHost } from "@pi-square/runtime-core";
+import { createDurableProductRuntime } from "@pi-square/runtime-pi-durable";
 import { expect, it, onTestFinished } from "vitest";
 import {
 	AGENT_CONFIGURATION_READ,
@@ -23,11 +23,11 @@ import {
 	createCodingAgentRuntimeHostSessionConfig,
 	publishCodingAgentExecutionRuntimeDefinition,
 } from "../../src/composition/index.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
 import { model } from "./isolated-host.js";
+import { textEnvironment } from "./text-environment.js";
 
 async function productSession(beforeAcquire?: () => void, beforeBind?: () => void) {
-	const cwd = await mkdtemp(join(tmpdir(), "tengen2-product-"));
+	const cwd = await mkdtemp(join(tmpdir(), "pi-square-product-"));
 	onTestFinished(() => rm(cwd, { recursive: true, force: true }));
 	const directory = join(cwd, "sessions");
 	const models: Model<Api>[] = [model, { ...model, id: "second", reasoning: true }];
@@ -103,7 +103,7 @@ async function productSession(beforeAcquire?: () => void, beforeBind?: () => voi
 			enableSubagents: false,
 			toolDisclosure: "full",
 			createToolEnvironment: () => ({ registrations: [], dispose() {} }),
-			createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
+			createSessionExecutionEnvironment: textEnvironment,
 			resolveSystemPromptOptions: () => ({ customPrompt: "product instructions", scenario: "cli" }),
 			createPluginRuntime: () => ({
 				readAgentPlugins: () => ({
@@ -142,6 +142,23 @@ async function productSession(beforeAcquire?: () => void, beforeBind?: () => voi
 		);
 	return { host, open, session: await open(), runtime, frames, selected, reasoning, actions, directory, persistence };
 }
+
+it("公开组合入口未提供受管后端时在初始化资源前拒绝", async () => {
+	let touched = false;
+	const input = new Proxy(
+		{},
+		{
+			get() {
+				touched = true;
+				throw new Error("Unexpected resource access");
+			},
+		},
+	);
+	await expect(Reflect.apply(createCodingAgentRuntimeComposition, undefined, [input])).rejects.toThrow(
+		/product backend/,
+	);
+	expect(touched).toBe(false);
+});
 
 it("产品重开绑定失败后释放实例和写者，原路径能再次申请", async () => {
 	let reject = false;

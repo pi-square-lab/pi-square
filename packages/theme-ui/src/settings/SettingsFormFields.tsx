@@ -1,5 +1,5 @@
 import type { FocusEventHandler, JSX, KeyboardEvent } from "react";
-import { cn, INPUT_FILL_CLASS, Input, TEXTAREA_FILL_CLASS } from "@tengen-agent/ui";
+import { cn, INPUT_FILL_CLASS, Input, TEXTAREA_FILL_CLASS } from "@pi-square-lab/ui";
 import { MotionSelect } from "./MotionSelect";
 
 /**

@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import { completeSimple } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import { completeSimple } from "@pi-square/ai";
 import type { MemoryFactExtractionInput, MemoryFactExtractor } from "./memory-fact-extractor.js";
 
 const FLUSH_SYSTEM_PROMPT =

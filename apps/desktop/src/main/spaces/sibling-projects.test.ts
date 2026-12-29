@@ -1,4 +1,4 @@
-import type { ConversationDocument } from "@tengen/runtime-core";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 import { describe, expect, it } from "vitest";
 import {
 	EMPTY_SPACE_SIBLING_MIRROR,
@@ -13,8 +13,8 @@ import {
 	sameSiblingProjects,
 } from "./sibling-projects.js";
 
-const CODE = { path: "/work/tengen-agent", name: "tengen-agent" };
-const DESIGN = { path: "/work/tengen-design-templates" };
+const CODE = { path: "/work/pi-square-agent", name: "pi-square-agent" };
+const DESIGN = { path: "/work/pi-square-design-templates" };
 const DOCS = { path: "/work/docs", name: "文档" };
 const OTHER = { path: "/work/client-a", name: "client-a" };
 const REMOTE = { path: "ssh://host-1/srv/api", name: "api" };
@@ -35,9 +35,9 @@ const MIRROR = parseSpaceSiblingMirror({
 		[REMOTE.path]: "product",
 	},
 	conversations: {
-		"/Users/me/.tengen/conversation/.tengen/sessions/s1.jsonl": "product",
+		"/Users/me/.pi-square/conversation/.pi-square/sessions/s1.jsonl": "product",
 		"team-session-1": "product",
-		"/Users/me/.tengen/conversation/.tengen/sessions/s2.jsonl": "client",
+		"/Users/me/.pi-square/conversation/.pi-square/sessions/s2.jsonl": "client",
 	},
 });
 
@@ -89,7 +89,7 @@ describe("resolveSessionSpace", () => {
 	it("matches project paths case- and separator-insensitively like project identity", () => {
 		const cwd = `${CODE.path.toUpperCase().replaceAll("/", "\\")}\\`;
 		expect(resolveSessionSpace(MIRROR, ACTIVE, { cwd })?.spaceId).toBe("product");
-		expect(resolveSessionSpace(MIRROR, ACTIVE, { cwd: "/WORK/Tengen/" })).toBeUndefined();
+		expect(resolveSessionSpace(MIRROR, ACTIVE, { cwd: "/WORK/pi-square/" })).toBeUndefined();
 	});
 
 	it("treats a project in the main space as having no space", () => {
@@ -108,8 +108,8 @@ describe("resolveSessionSpace", () => {
 	it("puts an independent conversation in the space it was assigned by session path", () => {
 		expect(
 			resolveSessionSpace(MIRROR, ACTIVE, {
-				cwd: "/Users/me/.tengen/conversation/s1",
-				sessionPath: "/Users/me/.tengen/conversation/.tengen/sessions/s1.jsonl",
+				cwd: "/Users/me/.pi-square/conversation/s1",
+				sessionPath: "/Users/me/.pi-square/conversation/.pi-square/sessions/s1.jsonl",
 			}),
 		).toEqual({ spaceId: "product" });
 	});
@@ -118,12 +118,12 @@ describe("resolveSessionSpace", () => {
 		const mirror = parseSpaceSiblingMirror({
 			spaces: [{ id: "product" }, { id: "home" }],
 			projects: { [HOME.path]: "home", [CODE.path]: "product" },
-			conversations: { "/Users/me/.tengen/conversation/.tengen/sessions/s1.jsonl": "product" },
+			conversations: { "/Users/me/.pi-square/conversation/.pi-square/sessions/s1.jsonl": "product" },
 		});
 		expect(
 			resolveSessionSpace(mirror, [HOME, CODE], {
-				cwd: "/Users/me/.tengen/conversation/s1",
-				sessionPath: "/Users/me/.tengen/conversation/.tengen/sessions/s1.jsonl",
+				cwd: "/Users/me/.pi-square/conversation/s1",
+				sessionPath: "/Users/me/.pi-square/conversation/.pi-square/sessions/s1.jsonl",
 			}),
 		).toEqual({ spaceId: "product" });
 	});
@@ -131,8 +131,8 @@ describe("resolveSessionSpace", () => {
 	it("resolves Team member sessions through their Team session id", () => {
 		expect(
 			resolveSessionSpace(MIRROR, ACTIVE, {
-				cwd: "/Users/me/.tengen/teams/session-workspaces/t/1",
-				sessionPath: "/Users/me/.tengen/teams/member.jsonl",
+				cwd: "/Users/me/.pi-square/teams/session-workspaces/t/1",
+				sessionPath: "/Users/me/.pi-square/teams/member.jsonl",
 				teamSessionId: "team-session-1",
 			}),
 		).toEqual({ spaceId: "product" });
@@ -166,7 +166,7 @@ describe("resolveSessionSpace", () => {
 describe("listSiblingProjects", () => {
 	it("lists local projects of the same space in registry order, excluding self", () => {
 		expect(listSiblingProjects(MIRROR, ACTIVE, { cwd: CODE.path })).toEqual([
-			{ name: "tengen-design-templates", path: DESIGN.path },
+			{ name: "pi-square-design-templates", path: DESIGN.path },
 			{ name: "文档", path: DOCS.path },
 		]);
 	});
@@ -174,8 +174,8 @@ describe("listSiblingProjects", () => {
 	it("lists every project of the space for an independent conversation", () => {
 		expect(
 			listSiblingProjects(MIRROR, ACTIVE, {
-				cwd: "/Users/me/.tengen/conversation/s1",
-				sessionPath: "/Users/me/.tengen/conversation/.tengen/sessions/s1.jsonl",
+				cwd: "/Users/me/.pi-square/conversation/s1",
+				sessionPath: "/Users/me/.pi-square/conversation/.pi-square/sessions/s1.jsonl",
 			}).map(({ path }) => path),
 		).toEqual([CODE.path, DESIGN.path, DOCS.path]);
 	});
@@ -184,7 +184,7 @@ describe("listSiblingProjects", () => {
 		expect(
 			listSiblingProjects(MIRROR, ACTIVE, {
 				cwd: "/c/s2",
-				sessionPath: "/Users/me/.tengen/conversation/.tengen/sessions/s2.jsonl",
+				sessionPath: "/Users/me/.pi-square/conversation/.pi-square/sessions/s2.jsonl",
 			}),
 		).toEqual([]);
 		expect(listSiblingProjects(MIRROR, ACTIVE, { cwd: OTHER.path })).toEqual([]);
@@ -251,7 +251,7 @@ describe("renderSiblingProjectsContext", () => {
 	});
 
 	it("tells the agent the earlier list no longer applies when it becomes empty", () => {
-		expect(renderSiblingProjectsContext([])).toContain("no longer part of this conversation's Tengen workspace");
+		expect(renderSiblingProjectsContext([])).toContain("no longer part of this conversation's pi-square workspace");
 	});
 });
 

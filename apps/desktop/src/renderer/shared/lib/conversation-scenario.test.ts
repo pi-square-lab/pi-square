@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveConversationScenario } from "./conversation-scenario";
 
-const CONVERSATION_ROOT = "/Users/me/.tengen/conversation";
+const CONVERSATION_ROOT = "/Users/me/.pi-square/conversation";
 const PROJECT = "/Users/me/work/shop";
 
 /**

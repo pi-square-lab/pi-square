@@ -50,7 +50,7 @@ describe("command foundation capability", () => {
 	it("publishes the command schema in the foundation catalog", () => {
 		expect(FOUNDATION_COMMAND_CAPABILITY_CATALOG).toMatchObject([
 			{
-				id: `${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}command.run`,
+				id: `${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}command.run`,
 				kind: "command",
 				layer: "foundation",
 				version: 1,
@@ -65,7 +65,7 @@ describe("command foundation capability", () => {
 describe("network and namespaced storage foundation capabilities", () => {
 	it("uses one system-agnostic capability id per operation", () => {
 		expect(FOUNDATION_NETWORK_CAPABILITIES.REQUEST.id).toBe(
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}network.request`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}network.request`,
 		);
 		expect(
 			[
@@ -80,15 +80,15 @@ describe("network and namespaced storage foundation capabilities", () => {
 				FOUNDATION_STORAGE_CAPABILITIES.DELETE_BLOB,
 			].map((capability) => capability.id),
 		).toEqual([
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.list`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.read-file`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.read-snapshot`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.commit`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.put-blob`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.put-blob-from-file`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.read-blob`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.get-blob-ref`,
-			`${CAPABILITY_PREFIXES.TENGEN_FOUNDATION}storage.delete-blob`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.list`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.read-file`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.read-snapshot`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.commit`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.put-blob`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.put-blob-from-file`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.read-blob`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.get-blob-ref`,
+			`${CAPABILITY_PREFIXES.PI_SQUARE_FOUNDATION}storage.delete-blob`,
 		]);
 	});
 
@@ -128,12 +128,12 @@ describe("network and namespaced storage foundation capabilities", () => {
 		expect(
 			FOUNDATION_STORAGE_CAPABILITIES.PUT_BLOB.parseOutput({
 				id: "image",
-				url: "tengen-media://local/image",
+				url: "pi-square-media://local/image",
 				mimeType: "image/png",
 			}),
 		).toEqual({
 			id: "image",
-			url: "tengen-media://local/image",
+			url: "pi-square-media://local/image",
 			mimeType: "image/png",
 		});
 		expect(() =>

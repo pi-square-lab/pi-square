@@ -1,10 +1,10 @@
 import { MacKeyboardPreview } from "@shared/components/MacKeyboardPreview";
-import { AppshotSettingsView as ThemeAppshotSettingsView } from "@tengen-agent/theme-ui/settings";
+import { AppshotSettingsView as ThemeAppshotSettingsView } from "@pi-square-lab/theme-ui/settings";
 import { Trans } from "react-i18next";
 import { SETTINGS_SECTION } from "../registry";
 import type { AppshotSelectValue, AppshotSettingsModel } from "./useAppshotSettingsModel";
 
-/** Thin host adapter: i18n Trans + MacKeyboardPreview; Select is @tengen-agent/ui inside theme-ui. */
+/** Thin host adapter: i18n Trans + MacKeyboardPreview; Select is @pi-square-lab/ui inside theme-ui. */
 export function AppshotSettingsView({ model }: { model: AppshotSettingsModel }): JSX.Element {
 	return (
 		<ThemeAppshotSettingsView

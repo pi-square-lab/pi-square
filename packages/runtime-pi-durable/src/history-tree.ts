@@ -12,8 +12,8 @@ import {
 	extractConversationEntryText,
 	resolveConversationUserTurnTip,
 	selectConversationDocumentEntries,
-} from "@tengen/runtime-core/conversation";
-import { sessionBusyError } from "@tengen/runtime-core/failures";
+} from "@pi-square/runtime-core/conversation";
+import { sessionBusyError } from "@pi-square/runtime-core/failures";
 import { inspectInbox } from "./admission.js";
 import type { DurableSession } from "./session.js";
 

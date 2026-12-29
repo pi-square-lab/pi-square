@@ -75,8 +75,8 @@ let dir: string | undefined;
 let ocrCommand: typeof OcrCommand;
 
 beforeAll(async () => {
-	dir = await mkdtemp(join(tmpdir(), "tengen-ocr-cli-"));
-	vi.stubEnv("TENGEN_HOME", dir);
+	dir = await mkdtemp(join(tmpdir(), "pi-square-ocr-cli-"));
+	vi.stubEnv("PI_SQUARE_HOME", dir);
 	await writeFile(join(dir, "desktop-config.json"), JSON.stringify({ language: "en" }));
 	ocrCommand = await import("./ocr-command.js");
 });

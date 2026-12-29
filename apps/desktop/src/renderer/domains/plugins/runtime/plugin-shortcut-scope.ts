@@ -1,4 +1,4 @@
-import type { PluginShortcutBinding, PluginShortcutScopeKind } from "@tengen-agent/plugin-sdk";
+import type { PluginShortcutBinding, PluginShortcutScopeKind } from "@pi-square-lab/plugin-sdk";
 import type { ShortcutBinding, ShortcutScopeKind } from "../../../shared/shortcuts";
 import { getShortcutScopeStack } from "../../../shared/shortcuts";
 

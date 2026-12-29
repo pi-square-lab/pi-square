@@ -1,3 +1,4 @@
+import type { RuntimeRecalledQueuedMessage } from "@pi-square/runtime-core";
 import { deriveAttachments, type InputSegment, segmentsToText } from "@shared/lib/input-tokens";
 import { pathBasename } from "@shared/lib/utils";
 import {
@@ -23,7 +24,6 @@ import {
 	sessionInputDraftMapAtom,
 } from "@shared/store/atoms";
 import type { RecalledComposerDraft } from "@shared/store/message-queue-atoms";
-import type { RuntimeRecalledQueuedMessage } from "@tengen/runtime-core";
 import { getDefaultStore } from "jotai";
 import {
 	BROWSER_CAPTURE_CONTEXT,

@@ -1,4 +1,4 @@
-import type { Api, AssistantMessage, Message, Model, UserMessage } from "@tengen/ai";
+import type { Api, AssistantMessage, Message, Model, UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import {
 	type ConversationDocument,

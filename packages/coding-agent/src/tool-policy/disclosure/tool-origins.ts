@@ -1,4 +1,4 @@
-import type { McpRuntimeToolDescriptor } from "@tengen/runtime-mcp";
+import type { McpRuntimeToolDescriptor } from "@pi-square/runtime-mcp";
 import type { ToolOrigin } from "./contracts.js";
 
 const BUILTIN_ORIGIN: ToolOrigin = Object.freeze({ kind: "builtin" });

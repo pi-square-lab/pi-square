@@ -1,15 +1,15 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, win32 } from "node:path";
-import { type PreparedCodingAgentSandboxCommand, prepareCodingAgentSandboxCommand } from "@tengen/coding-agent/host";
+import { type PreparedCodingAgentSandboxCommand, prepareCodingAgentSandboxCommand } from "@pi-square/coding-agent/host";
 import {
 	CommandExecutionError,
 	createNodeCommandSession,
 	createNodeSandboxCodingToolEnvironment,
 	truncateTail,
-} from "@tengen/runtime-node/coding";
-import type { DurableProcessScope, OperationIdentity, OperationOutcome } from "@tengen/runtime-node/durable";
-import { isDeniedSandboxPath, isPathInsideRoot } from "@tengen/runtime-node/sandbox";
+} from "@pi-square/runtime-node/coding";
+import type { DurableProcessScope, OperationIdentity, OperationOutcome } from "@pi-square/runtime-node/durable";
+import { isDeniedSandboxPath, isPathInsideRoot } from "@pi-square/runtime-node/sandbox";
 import { z } from "zod";
 import { boundFileDigest } from "./workspace-tools.js";
 
@@ -19,7 +19,7 @@ const localPath = z
 	.refine((path) => !path.includes("\0") && win32.resolve(path) === path);
 export const workspaceCommandSchema = z.strictObject({
 	background: z.literal(true).optional(),
-	windowsSandboxHostPath: localPath.refine((path) => win32.basename(path) === "tengen-windows-sandbox-host.exe"),
+	windowsSandboxHostPath: localPath.refine((path) => win32.basename(path) === "pi-square-windows-sandbox-host.exe"),
 	shellPath: localPath.refine((path) => /^(pwsh|powershell)\.exe$/i.test(win32.basename(path))),
 });
 export type WorkspaceCommand = z.infer<typeof workspaceCommandSchema>;
@@ -74,7 +74,7 @@ export function bindWorkspaceCommand(
 ) {
 	if (
 		process.platform !== "win32" ||
-		process.env.TENGEN_DURABLE_ROLE !== "host" ||
+		process.env.PI_SQUARE_DURABLE_ROLE !== "host" ||
 		!process.send ||
 		!process.connected
 	)
@@ -85,13 +85,13 @@ export function bindWorkspaceCommand(
 	const helpers = dirname(windowsSandboxHostPath);
 	const paths = [
 		windowsSandboxHostPath,
-		join(helpers, "tengen-windows-sandbox-setup.exe"),
-		join(helpers, "tengen-command-runner.exe"),
+		join(helpers, "pi-square-windows-sandbox-setup.exe"),
+		join(helpers, "pi-square-command-runner.exe"),
 		shellPath,
 	];
 	if (
-		!temp.split("\\").some((part) => /^tengen2(?:-|$)/i.test(part)) ||
-		/^tengen2$/i.test(basename(temp)) ||
+		!temp.split("\\").some((part) => /^pi-square(?:-|$)/i.test(part)) ||
+		/^pi-square$/i.test(basename(temp)) ||
 		isPathInsideRoot(homedir(), temp) ||
 		isDeniedSandboxPath(temp) ||
 		[cwd, directory].some((root) => isPathInsideRoot(temp, root) || isPathInsideRoot(root, temp)) ||

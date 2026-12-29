@@ -1,4 +1,4 @@
-import type { LocalModelConfigIssue } from "@tengen/coding-agent/host-services";
+import type { LocalModelConfigIssue } from "@pi-square/coding-agent/host-services";
 import type { ModelConfigIssue, ModelsDiagnosticsSnapshot } from "../../preload/api-types/models.js";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
 import { getModelsConfigPath, type ModelsConfig, readModelsConfigFileSync } from "./model-settings-service.js";

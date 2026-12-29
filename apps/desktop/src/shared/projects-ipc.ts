@@ -11,5 +11,5 @@
  */
 export const PROJECTS_CHANNELS = {
 	/** main → renderer：无载荷，仅通知「项目列表已变，去重读」。 */
-	CHANGED: "tengen:projects:changed",
+	CHANGED: "pi-square:projects:changed",
 } as const;

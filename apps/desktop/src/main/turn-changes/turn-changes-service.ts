@@ -6,8 +6,8 @@ import {
 	TURN_FILE_CHANGES_CUSTOM_TYPE,
 	type TurnFileChangeItem,
 	type TurnFileChangesRecord,
-} from "@tengen/runtime-core";
-import { parseProjectLocation, type SshConnection } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-core";
+import { parseProjectLocation, type SshConnection } from "@pi-square/ssh-transport";
 import { createTwoFilesPatch } from "diff";
 import type {
 	TurnApplyFilesResult,
@@ -144,7 +144,7 @@ function createSshFilePort(connection: SshConnection, remoteCwd: string): Target
 }
 
 /**
- * Reads persisted `tengen.turn_file_changes` entries for a given `turnId` from a
+ * Reads persisted `pi-square.turn_file_changes` entries for a given `turnId` from a
  * session `.jsonl` file (last matching record wins).
  */
 async function readTurnChangesFromSessionFile(

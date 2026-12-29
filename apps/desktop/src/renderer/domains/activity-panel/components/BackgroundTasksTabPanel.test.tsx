@@ -39,7 +39,7 @@ function setup(readBackgroundTaskOutput: (runtime: string, id: string) => Promis
 	const user = userEvent.setup();
 	const update = (runtime: string, tasks: BackgroundTask[]) =>
 		store.set(backgroundTasksBySessionAtom, (prev) => new Map(prev).set(runtime, tasks));
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		session: {
 			readBackgroundTaskOutput,
 			clearFinishedBackgroundTasks: async (runtime: string) => update(runtime, []),

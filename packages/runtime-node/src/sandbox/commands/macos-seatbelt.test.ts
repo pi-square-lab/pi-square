@@ -22,13 +22,13 @@ describe.skipIf(!canRunSeatbelt)("macOS seatbelt command sandbox", () => {
 	const servers: Server[] = [];
 
 	beforeEach(async () => {
-		home = await realpath(await mkdtemp(join(tmpdir(), "tengen-seatbelt-home-")));
+		home = await realpath(await mkdtemp(join(tmpdir(), "pi-square-seatbelt-home-")));
 		cwd = join(home, "project");
 		await mkdir(cwd);
 		vi.stubEnv("HOME", home);
-		vi.stubEnv("TENGEN_HOME", "");
-		vi.stubEnv("TENGEN_CONFIG_DIR", "");
-		vi.stubEnv("TENGEN_ACTION_RPC_ENDPOINT_FILE", "");
+		vi.stubEnv("PI_SQUARE_HOME", "");
+		vi.stubEnv("PI_SQUARE_CONFIG_DIR", "");
+		vi.stubEnv("PI_SQUARE_ACTION_RPC_ENDPOINT_FILE", "");
 	});
 
 	afterEach(async () => {
@@ -46,26 +46,26 @@ describe.skipIf(!canRunSeatbelt)("macOS seatbelt command sandbox", () => {
 			onData: (chunk) => {
 				output += chunk.toString();
 			},
-			env: { PATH: process.env.PATH, TENGEN_CLI_APP_PATH: process.execPath },
+			env: { PATH: process.env.PATH, PI_SQUARE_CLI_APP_PATH: process.execPath },
 		});
 		return { output, exitCode };
 	}
 
-	it("lets tengen action reach the running action server and nothing else on loopback", async () => {
+	it("lets piSquare action reach the running action server and nothing else on loopback", async () => {
 		const actionServer = await listen();
 		const otherServer = await listen();
 		servers.push(actionServer.server, otherServer.server);
-		await mkdir(join(home, ".tengen"));
+		await mkdir(join(home, ".pi-square"));
 		await writeFile(
-			join(home, ".tengen", "action-server.json"),
+			join(home, ".pi-square", "action-server.json"),
 			JSON.stringify({ transport: "http", url: `http://127.0.0.1:${actionServer.port}`, token: "token" }),
 		);
-		await writeFile(join(home, ".tengen", "auth.json"), "secret");
+		await writeFile(join(home, ".pi-square", "auth.json"), "secret");
 
-		const endpoint = await run('cat "$TENGEN_ACTION_RPC_ENDPOINT_FILE"');
+		const endpoint = await run('cat "$PI_SQUARE_ACTION_RPC_ENDPOINT_FILE"');
 		const action = await run(`curl -s --max-time 3 http://127.0.0.1:${actionServer.port}/`);
 		const other = await run(`curl -s --max-time 3 http://127.0.0.1:${otherServer.port}/`);
-		const secret = await run(`cat "${join(home, ".tengen", "auth.json")}"`);
+		const secret = await run(`cat "${join(home, ".pi-square", "auth.json")}"`);
 
 		expect(endpoint).toMatchObject({ exitCode: 0, output: expect.stringContaining(`${actionServer.port}`) });
 		expect(action).toEqual({ exitCode: 0, output: "pong" });

@@ -340,7 +340,7 @@ export function useDefaultSessionListModel({
 				onRenameSession(sessionCwd(session), session.path, name);
 				return;
 			}
-			void window.tengen.agentTeams
+			void window.piSquare.agentTeams
 				.renameSession({ id: session.teamSessionId, coordinationSessionPath: session.path }, name)
 				.then(() => {
 					notifyTeamSessionsChanged(session.teamId);

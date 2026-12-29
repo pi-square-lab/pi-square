@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { type ProxyConfig, resolveEndpointBaseUrl } from "@tengen/ai";
+import { type ProxyConfig, resolveEndpointBaseUrl } from "@pi-square/ai";
 import { z } from "zod";
 import type { ApplicationCacheNamespace } from "../../cache/application-cache-service.js";
 import type { ProviderConfig } from "../../models/model-settings-service.js";
@@ -16,8 +16,8 @@ const request = z.strictObject({
 export function isManagedDebugProfile(packaged: boolean, env: NodeJS.ProcessEnv) {
 	return (
 		!packaged &&
-		env.TENGEN_UI_VERIFICATION === "1" &&
-		/^\.tengen-ui-debug-[a-f0-9]+$/.test(env.TENGEN_CONFIG_DIR ?? "")
+		env.PI_SQUARE_UI_VERIFICATION === "1" &&
+		/^\.pi-square-ui-debug-[a-f0-9]+$/.test(env.PI_SQUARE_CONFIG_DIR ?? "")
 	);
 }
 interface Dependencies {

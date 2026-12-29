@@ -1,4 +1,4 @@
-import type { PluginStorageApi } from "@tengen-agent/plugin-sdk";
+import type { PluginStorageApi } from "@pi-square-lab/plugin-sdk";
 
 export interface PluginStorageBridge {
 	storageList(sessionId: string, prefix?: string): ReturnType<PluginStorageApi["list"]>;

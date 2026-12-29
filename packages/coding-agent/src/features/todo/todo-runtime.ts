@@ -1,5 +1,5 @@
-import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@tengen/runtime-core";
-import type { StoredSessionEvent } from "@tengen/runtime-core/kernel";
+import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@pi-square/runtime-core";
+import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import type {
 	CodingAgentTodoRuntime as CodingAgentTodoRuntimePort,
 	TodoItem,

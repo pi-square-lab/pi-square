@@ -1,4 +1,6 @@
 import { useProjectActions } from "@domains/project/hooks/useProjects";
+import type { ConversationScenario } from "@pi-square-lab/plugin-sdk";
+import type { NewSessionHeroIdentity } from "@pi-square-lab/theme-ui";
 import { i18n } from "@shared/i18n";
 import { resolveConversationScenario } from "@shared/lib/conversation-scenario";
 import {
@@ -30,8 +32,6 @@ import {
 import { projectsAtom } from "@shared/store/project-atoms";
 import { assignSpace, selectedSpaceAtom, spacesAtom } from "@shared/store/spaces";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { ConversationScenario } from "@tengen-agent/plugin-sdk";
-import type { NewSessionHeroIdentity } from "@tengen-agent/theme-ui";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -325,11 +325,11 @@ export function useNewSessionPageModel(): NewSessionPageModel {
 	}, [contextLabel, setHeaderTitle, setHeaderTitleBadge, setHeaderTitleHidden, t]);
 
 	useEffect(() => {
-		void window.tengen.window.isAlwaysOnTop().then(setPinned);
+		void window.piSquare.window.isAlwaysOnTop().then(setPinned);
 	}, []);
 
 	const handleTogglePin = useCallback(async () => {
-		const next = await window.tengen.window.toggleAlwaysOnTop();
+		const next = await window.piSquare.window.toggleAlwaysOnTop();
 		setPinned(next);
 	}, []);
 

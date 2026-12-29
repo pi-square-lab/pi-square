@@ -1,4 +1,4 @@
-import { applyConversationDocumentCommand, createEmptyConversationDocument } from "@tengen/runtime-core";
+import { applyConversationDocumentCommand, createEmptyConversationDocument } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	DEFAULT_AGENT_CONFIGURATION,

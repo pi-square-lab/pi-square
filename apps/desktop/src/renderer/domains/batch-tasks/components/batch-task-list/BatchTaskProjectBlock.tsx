@@ -1,5 +1,5 @@
 import type { BatchProject } from "@shared/store/atoms";
-import { BatchTaskProjectBlockView } from "@tengen-agent/theme-ui/batch-tasks";
+import { BatchTaskProjectBlockView } from "@pi-square-lab/theme-ui/batch-tasks";
 import type { BatchTaskListActions } from "../../hooks/useBatchTaskListModel";
 import { useBatchTaskProjectBlockModel } from "../../hooks/useBatchTaskProjectBlockModel";
 

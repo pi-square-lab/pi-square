@@ -5,12 +5,12 @@
  * change agent behavior based on extension state.
  *
  * Usage:
- * 1. Copy this file to ~/.tengen/agent/extensions/ or your project's .tengen/extensions/
+ * 1. Copy this file to ~/.pi-square/agent/extensions/ or your project's .pi-square/extensions/
  * 2. Use /pirate to toggle pirate mode
  * 3. When enabled, the agent will respond like a pirate
  */
 
-import type { ExtensionAPI } from "@tengen/coding-agent";
+import type { ExtensionAPI } from "@pi-square/coding-agent";
 
 export default function pirateExtension(api: ExtensionAPI) {
 	let pirateMode = false;

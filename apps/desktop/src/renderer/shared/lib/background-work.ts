@@ -188,17 +188,17 @@ export function stopBackgroundWork(
 	runtimeIdByKey: ReadonlyMap<string, string>,
 ): void {
 	if (kind === "mcp") {
-		void window.tengen.session.cancelMcpTask(id);
+		void window.piSquare.session.cancelMcpTask(id);
 		return;
 	}
 	const runtimeId = runtimeIdByKey.get(backgroundWorkItemKey(kind, id));
 	if (!runtimeId) return;
-	if (kind === "bash") void window.tengen.session.killBackgroundTask(runtimeId, id);
+	if (kind === "bash") void window.piSquare.session.killBackgroundTask(runtimeId, id);
 }
 
 export function clearFinishedBackgroundWork(runtimeIds: readonly string[]): void {
 	for (const runtimeId of runtimeIds) {
-		void window.tengen.session.clearFinishedBackgroundTasks(runtimeId);
-		void window.tengen.session.clearFinishedMcpTasks(runtimeId);
+		void window.piSquare.session.clearFinishedBackgroundTasks(runtimeId);
+		void window.piSquare.session.clearFinishedMcpTasks(runtimeId);
 	}
 }

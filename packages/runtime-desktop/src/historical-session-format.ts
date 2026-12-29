@@ -1,8 +1,8 @@
 import {
 	createCodingAgentHistoricalSessionCatalog,
 	createCodingAgentHistoricalSessionFileHistoryReader,
-} from "@tengen/coding-agent/historical-sessions";
-import type { RuntimeSessionCatalog, RuntimeSessionFileHistoryReader } from "@tengen/runtime-core";
+} from "@pi-square/coding-agent/historical-sessions";
+import type { RuntimeSessionCatalog, RuntimeSessionFileHistoryReader } from "@pi-square/runtime-core";
 import { createDesktopHistoricalSessionHost } from "./historical-session-host.js";
 
 export interface DesktopHistoricalSessionFormat {

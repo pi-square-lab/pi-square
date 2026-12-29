@@ -1,4 +1,4 @@
-import type { SessionEvent } from "@tengen/runtime-core";
+import type { SessionEvent } from "@pi-square/runtime-core";
 import type { PetActionId } from "../../shared/pet-actions.js";
 import type { PetActivityState, PetCommand } from "../../shared/pet-ipc.js";
 import {

@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import type { RuntimeToolResult } from "@tengen/runtime-core/kernel";
+import type { RuntimeToolResult } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentSandboxToolSet } from "../../composition/contracts/session-execution-environment.js";
 import { APPROVAL_TIMEOUT_MS } from "./permission-policy.js";
 import { wrapShellPermissionGuard } from "./tool-utils.js";

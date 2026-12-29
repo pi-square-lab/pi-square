@@ -4,7 +4,7 @@ import {
 	DialogDescription,
 	DialogHeader,
 	DialogTitle,
-} from "@tengen-agent/ui";
+} from "@pi-square-lab/ui";
 import { useTranslation } from "react-i18next";
 import { REMOVED_CODEX_API } from "./model-api-options";
 import { ModelsProviderForm } from "./ModelsProviderForm";

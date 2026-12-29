@@ -1,4 +1,4 @@
-import type { ContextMenuNode } from "@tengen-agent/theme-ui/shared";
+import type { ContextMenuNode } from "@pi-square-lab/theme-ui/shared";
 
 /** 剪贴板操作所需的最小终端接口，便于在组件和单测间复用同一实现。 */
 export interface TerminalClipboardTarget {

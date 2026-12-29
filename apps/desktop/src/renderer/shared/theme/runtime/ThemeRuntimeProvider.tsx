@@ -1,6 +1,6 @@
 import type { DesktopThemePackage } from "@preload/api";
-import { DEFAULT_THEME_MODULE, ThemeProvider, type ThemeModule } from "@tengen-agent/theme-sdk";
-import { AppBootLoadingView } from "@tengen-agent/theme-ui/app/AppBootLoadingView";
+import { DEFAULT_THEME_MODULE, ThemeProvider, type ThemeModule } from "@pi-square-lab/theme-sdk";
+import { AppBootLoadingView } from "@pi-square-lab/theme-ui/app/AppBootLoadingView";
 import {
 	type ErrorInfo,
 	type ReactNode,
@@ -15,7 +15,7 @@ import { themeRendererCapabilityHost } from "../pages/theme-renderer-capability-
 import { ThemeRuntimeContext } from "./ThemeRuntimeContext";
 import type { ThemeRuntimeValue } from "./types";
 
-const UI_THEME_STORAGE_KEY = "tengen-ui-theme";
+const UI_THEME_STORAGE_KEY = "pi-square-ui-theme";
 const DEFAULT_UI_THEME_ID = "default";
 
 function getStoredUiThemeId(): string {
@@ -41,7 +41,7 @@ export function ThemeRuntimeProvider({ children }: { children: ReactNode }): JSX
 		const start = performance.now();
 		console.info(`[theme-runtime] selectTheme "${themeId}"`);
 		const listStart = performance.now();
-		const themes = await window.tengen.themes.list();
+		const themes = await window.piSquare.themes.list();
 		console.debug(`[theme-runtime] themes.list complete count=${themes.length} elapsed=${formatMs(listStart)}`);
 		setAvailableThemes(themes);
 		if (themeId === DEFAULT_THEME_MODULE.meta.id) {

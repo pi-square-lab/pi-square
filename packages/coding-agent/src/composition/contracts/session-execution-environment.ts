@@ -1,14 +1,14 @@
-import type { RuntimeConfigurationSnapshotSource } from "@tengen/runtime-core/configuration";
+import type { RuntimeConfigurationSnapshotSource } from "@pi-square/runtime-core/configuration";
 import type {
 	SandboxPermissionRequest,
 	SandboxSessionGrantEntry,
 	SandboxShellGrant,
-} from "@tengen/runtime-core/sandbox";
+} from "@pi-square/runtime-core/sandbox";
 import type {
 	BackgroundCommandService,
 	CodingToolFileMutationListener,
 	CodingToolRegistration,
-} from "@tengen/runtime-tools";
+} from "@pi-square/runtime-tools";
 import type { ConversationScenario } from "../../profiles/index.js";
 
 export interface CodingAgentSandboxWorkspacePathAccess {

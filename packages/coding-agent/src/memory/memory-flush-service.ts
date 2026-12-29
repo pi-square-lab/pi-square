@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 import type { MemoryFactExtractor } from "./memory-fact-extractor.js";
 import type { MemoryStore } from "./memory-store.js";
 

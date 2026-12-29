@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { RuntimeTraceRecorder, type RuntimeTracer } from "@tengen/runtime-telemetry";
-import { createLangfuseRuntimeTracerFromEnv } from "@tengen/runtime-telemetry/langfuse";
+import { RuntimeTraceRecorder, type RuntimeTracer } from "@pi-square/runtime-telemetry";
+import { createLangfuseRuntimeTracerFromEnv } from "@pi-square/runtime-telemetry/langfuse";
 import type { AgentObservationQuery } from "./contracts.js";
 import { LocalAgentObservationRepository } from "./local-observation-repository.js";
 

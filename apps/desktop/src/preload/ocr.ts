@@ -12,4 +12,4 @@ const bridge: OcrBridge = {
 	reportError: (sessionId, code, message) => ipcRenderer.send(OCR_RUNNER_CHANNELS.ERROR, { sessionId, code, message }),
 };
 
-contextBridge.exposeInMainWorld("__tengenOcr", bridge);
+contextBridge.exposeInMainWorld("__piSquareOcr", bridge);

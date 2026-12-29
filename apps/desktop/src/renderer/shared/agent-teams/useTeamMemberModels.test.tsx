@@ -23,7 +23,7 @@ beforeEach(() => {
 	list.mockReset().mockResolvedValue({});
 	save.mockReset().mockResolvedValue(pinned);
 	changed = new Set();
-	Object.defineProperty(window, "tengen", {
+	Object.defineProperty(window, "piSquare", {
 		configurable: true,
 		value: {
 			agentTeams: {

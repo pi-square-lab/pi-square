@@ -1,5 +1,5 @@
 import { isAbsolute } from "node:path";
-import { resolveNodeShell } from "@tengen/runtime-node/coding";
+import { resolveNodeShell } from "@pi-square/runtime-node/coding";
 import { readAgentSettingsDocument, updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
 
 /** Only global command settings belong here; terminalShell is an independent desktop preference. */

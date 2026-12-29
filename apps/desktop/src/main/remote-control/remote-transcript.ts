@@ -1,17 +1,17 @@
 import { basename } from "node:path";
-import type { Message } from "@tengen/ai";
+import type { Message } from "@pi-square/ai";
 import type {
 	CodingAgentQuestionFunctionRequest,
 	CodingAgentQuestionResult,
-} from "@tengen/coding-agent/function-extensions";
+} from "@pi-square/coding-agent/function-extensions";
 import type {
 	RemoteQuestionRequest,
 	RemoteToolCallSummary,
 	RemoteToolResult,
 	RemoteTranscriptEntry,
-} from "@tengen/remote-control";
-import { REMOTE_MAX_TOOL_RESULT_CHARS, sha256Hex } from "@tengen/remote-control";
-import type { HistoryEntry } from "@tengen/runtime-core";
+} from "@pi-square/remote-control";
+import { REMOTE_MAX_TOOL_RESULT_CHARS, sha256Hex } from "@pi-square/remote-control";
+import type { HistoryEntry } from "@pi-square/runtime-core";
 import { RemoteOperationError } from "./remote-error-mapping.js";
 
 const PREVIEW_CHARS = 1_200;

@@ -2,34 +2,34 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { resolveCodingAgentSessionDir } from "@tengen/coding-agent/bootstrap";
+import type { Api, Model } from "@pi-square/ai";
+import { resolveCodingAgentSessionDir } from "@pi-square/coding-agent/bootstrap";
 import {
 	type CodingAgentRuntimeCompositionOptions,
-	createCodingAgentRuntimeComposition,
 	createCodingAgentRuntimeSessionSelection,
 	publishCodingAgentExecutionRuntimeDefinition,
-} from "@tengen/coding-agent/composition";
-import type { EcosystemHookAdapterFactory } from "@tengen/coding-agent/hooks";
-import type { CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
-import type { ConversationScenario } from "@tengen/coding-agent/profile";
-import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@tengen/coding-agent/session-extensions";
+} from "@pi-square/coding-agent/composition";
+import type { EcosystemHookAdapterFactory } from "@pi-square/coding-agent/hooks";
+import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
+import type { ConversationScenario } from "@pi-square/coding-agent/profile";
+import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@pi-square/coding-agent/session-extensions";
 import {
 	RuntimeHost as BaseRuntimeHost,
 	RuntimeAgentRuntime,
 	RuntimeObservationHub,
 	type SessionConfig,
-} from "@tengen/runtime-core";
-import type { McpRuntimeToolSource } from "@tengen/runtime-mcp";
-import { createInMemoryConversationPersistence } from "@tengen/runtime-node/conversation";
-import type { CodingToolResultPolicy } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core";
+import type { McpRuntimeToolSource } from "@pi-square/runtime-mcp";
+import { createInMemoryConversationPersistence } from "@pi-square/runtime-node/conversation";
+import type { CodingToolResultPolicy } from "@pi-square/runtime-tools";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import { DesktopRuntimeBackendPool } from "./backend-pool.js";
 import { DesktopRuntimeSessionCatalog } from "./session-catalog.js";
 import { isUnavailableModel } from "./unavailable-model.js";
 
-/** `getAgentDir()` 的环境变量开关；缺省会话落点由它决定，测试不得写进真实 `~/.tengen/agent`。 */
-const AGENT_DIR_ENV = "TENGEN_CODING_AGENT_DIR";
+/** `getAgentDir()` 的环境变量开关；缺省会话落点由它决定，测试不得写进真实 `~/.pi-square/agent`。 */
+const AGENT_DIR_ENV = "PI_SQUARE_CODING_AGENT_DIR";
 
 interface CodingAgentTestSessionConfig extends SessionConfig {
 	readonly scenario?: ConversationScenario;
@@ -147,6 +147,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			dispose: disposeMcp,
 		}));
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				agentRuntime: { runtime: agents },
 				modelRegistry: modelRegistry(),
@@ -220,7 +221,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			},
 			createComposition: async (options) => {
 				capturedOptions = options;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const runtime = new RuntimeHost({ sessionBackend: pool, getDefaultExecutionMode: () => "full-access" });
@@ -236,7 +237,7 @@ describe("DesktopRuntimeBackendPool", () => {
 	});
 
 	/**
-	 * 普通项目的会话产物**不落在用户工程目录里**：写进 `<cwd>/.tengen/sessions` 会在
+	 * 普通项目的会话产物**不落在用户工程目录里**：写进 `<cwd>/.pi-square/sessions` 会在
 	 * 用户仓库里长出未跟踪文件（还可能被 `git add -A` 误提交）。缺省落点是 agent 目录
 	 * 下按 cwd 编码分片的全局目录，与 CLI/SDK 宿主一致。
 	 */
@@ -258,7 +259,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		const globalShard = resolveCodingAgentSessionDir(cwd);
 
 		expect(dirname(runtime.getSessionPath(created.sessionId) ?? "")).toBe(globalShard);
-		expect(existsSync(join(cwd, ".tengen", "sessions"))).toBe(false);
+		expect(existsSync(join(cwd, ".pi-square", "sessions"))).toBe(false);
 
 		const catalog = new DesktopRuntimeSessionCatalog({
 			resolveRoots: () => [{ cwd, sessionDir: globalShard }],
@@ -302,7 +303,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			},
 			createComposition: async (options) => {
 				capturedDefaultFactory = options.createConversationPersistence;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const defaultRuntime = new RuntimeHost({
@@ -342,7 +343,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			},
 			createComposition: async (options) => {
 				capturedOverrideFactory = options.createConversationPersistence;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const overrideRuntime = new RuntimeHost({
@@ -372,7 +373,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			createCodingToolResultPolicy,
 			createComposition: async (options) => {
 				capturedPolicy = options.codingToolResultPolicy;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const runtime = new RuntimeHost({ sessionBackend: pool, getDefaultExecutionMode: () => "full-access" });
@@ -398,7 +399,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			},
 			createComposition: async (options) => {
 				capturedWorkspaceFacts = options.workspaceFacts;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const runtime = new RuntimeHost({ sessionBackend: pool, getDefaultExecutionMode: () => "full-access" });
@@ -484,7 +485,7 @@ describe("DesktopRuntimeBackendPool", () => {
 				resolveSystemPromptOptions: resolveTestSystemPromptOptions,
 			},
 			createComposition: async (options) => {
-				const composition = await createCodingAgentRuntimeComposition(options);
+				const composition = await createComparisonComposition(options);
 				return {
 					...composition,
 					async dispose() {
@@ -515,7 +516,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		});
 		let compositions = 0;
 		const createComposition = vi.fn(async (options: CodingAgentRuntimeCompositionOptions) => {
-			const composition = await createCodingAgentRuntimeComposition(options);
+			const composition = await createComparisonComposition(options);
 			compositions += 1;
 			const index = compositions;
 			return {
@@ -586,7 +587,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			createMcpRuntimeSource,
 			createComposition: async (options) => {
 				capturedSource = options.mcpSource;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const runtime = new RuntimeHost({
@@ -619,6 +620,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			dispose,
 		}));
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(),
 				initialModel: MODEL,
@@ -670,7 +672,7 @@ describe("DesktopRuntimeBackendPool", () => {
 			createSessionHookAdapterFactories,
 			createComposition: async (options) => {
 				capturedFactories = options.additionalHookAdapterFactories;
-				return await createCodingAgentRuntimeComposition(options);
+				return await createComparisonComposition(options);
 			},
 		});
 		const runtime = new RuntimeHost({
@@ -702,6 +704,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		const dispose = vi.fn(async () => undefined);
 		const createMcpRuntimeSource = vi.fn(async () => ({ source, dispose }));
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(),
 				initialModel: MODEL,
@@ -738,6 +741,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		const dispose = vi.fn(async () => undefined);
 		const createMcpRuntimeSource = vi.fn(async () => ({ source, dispose }));
 		const pool = new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(),
 				initialModel: MODEL,
@@ -794,7 +798,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		expect(dispose).toHaveBeenCalledTimes(1);
 	});
 
-	describe("没有可用模型时(tengen-agent/tengen#91)", () => {
+	describe("没有可用模型时(pi-square-lab/pi-square#91)", () => {
 		async function createSavedSession(cwd: string): Promise<string> {
 			const pool = createPool();
 			const runtime = new RuntimeHost({ sessionBackend: pool, getDefaultExecutionMode: () => "full-access" });
@@ -809,6 +813,7 @@ describe("DesktopRuntimeBackendPool", () => {
 		function createPoolWithoutModels(registry = mutableModelRegistry([])) {
 			const modelRequests: string[] = [];
 			const pool = new DesktopRuntimeBackendPool({
+				createComposition: createComparisonComposition,
 				compositionDefaults: {
 					modelRegistry: registry,
 					streamFn: (model) => {
@@ -875,6 +880,7 @@ describe("DesktopRuntimeBackendPool", () => {
 
 	function createPool(): DesktopRuntimeBackendPool {
 		return new DesktopRuntimeBackendPool({
+			createComposition: createComparisonComposition,
 			compositionDefaults: {
 				modelRegistry: modelRegistry(),
 				initialModel: MODEL,

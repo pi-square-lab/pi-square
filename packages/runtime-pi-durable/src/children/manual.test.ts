@@ -7,9 +7,9 @@ import {
 	createAssistantMessage,
 	createAssistantMessageEventStream,
 	type StreamFunction,
-} from "@tengen/ai";
-import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
-import { PassthroughContextStrategy } from "@tengen/runtime-core/kernel";
+} from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
+import { PassthroughContextStrategy } from "@pi-square/runtime-core/kernel";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDurableSessionBackend,

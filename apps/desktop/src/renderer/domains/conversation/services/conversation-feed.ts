@@ -1,3 +1,4 @@
+import type { AssistantSessionEvent, SessionEvent } from "@pi-square/runtime-core";
 import {
 	abortConversationAgentMessage,
 	type ConversationUserMessageViewModel,
@@ -12,7 +13,6 @@ import type {
 	CompactionBlock,
 	ConversationFeedState,
 } from "@shared/store/atoms";
-import type { AssistantSessionEvent, SessionEvent } from "@tengen/runtime-core";
 import {
 	findToolCallMessageIndex,
 	toChatErrorDetails,

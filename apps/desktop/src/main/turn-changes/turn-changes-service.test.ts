@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TURN_FILE_CHANGES_CUSTOM_TYPE, type TurnFileChangesRecord } from "@tengen/runtime-core";
+import { TURN_FILE_CHANGES_CUSTOM_TYPE, type TurnFileChangesRecord } from "@pi-square/runtime-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { TurnChangesStateUpdatedEvent } from "../../shared/turn-changes.js";
 import { TurnChangesService } from "./turn-changes-service.js";
@@ -33,8 +33,8 @@ describe("TurnChangesService and NodeTurnSnapshotStore", () => {
 	let service: TurnChangesService;
 
 	beforeEach(() => {
-		workspace = mkdtempSync(join(tmpdir(), "tengen-tc-ws-"));
-		snapshotRoot = mkdtempSync(join(tmpdir(), "tengen-tc-snaps-"));
+		workspace = mkdtempSync(join(tmpdir(), "pi-square-tc-ws-"));
+		snapshotRoot = mkdtempSync(join(tmpdir(), "pi-square-tc-snaps-"));
 		sessionPath = join(snapshotRoot, "session-1.jsonl");
 		store = new NodeTurnSnapshotStore({ rootDir: join(snapshotRoot, "store") });
 		events = [];

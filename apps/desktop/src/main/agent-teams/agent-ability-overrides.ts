@@ -1,4 +1,4 @@
-import type { AgentAbilitySelection } from "@tengen/agent-team";
+import type { AgentAbilitySelection } from "@pi-square/agent-team";
 
 export interface PinnedAbilityContext {
 	/** Blueprint 强制随该智能体激活的插件。 */

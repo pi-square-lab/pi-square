@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { join } = require("node:path");
 const { pathToFileURL } = require("node:url");
 
-// 只由独立的 Electron 实验进程执行，不加载 Tengen 应用、配置或窗口。
+// 只由独立的 Electron 实验进程执行，不加载 pi-square 应用、配置或窗口。
 async function verify() {
 	const { probeOfflineView } = await import(pathToFileURL(join(__dirname, "offline-view.ts")).href);
 	const result = await probeOfflineView();

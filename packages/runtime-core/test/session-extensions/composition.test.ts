@@ -1,4 +1,4 @@
-import type { UserMessage } from "@tengen/ai";
+import type { UserMessage } from "@pi-square/ai";
 import { describe, expect, it, vi } from "vitest";
 import {
 	defineSessionExtensionEndpoint,

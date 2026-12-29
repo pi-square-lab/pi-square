@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { collectDurableControlSummary, reportDirectoryProblem } from "./durable-control-summary.js";
 
 it("按本次启动聚合恢复和收据，不从通道转存明细或未知字段", () => {
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	const finish = collectDurableControlSummary();
 	for (const reason of ["busy", "invalid", "capacity"] as const)
 		reportDirectoryProblem({ familyPath: "private-marker", reason });
@@ -63,7 +63,7 @@ it("按本次启动聚合恢复和收据，不从通道转存明细或未知字�
 });
 
 it("只保留最后一次列表的固定计数，目录不完整时清除旧数字", () => {
-	const audit = channel("tengen.runtime-node.durable");
+	const audit = channel("pi-square.runtime-node.durable");
 	const finish = collectDurableControlSummary();
 	const counts = {
 		native: 2,

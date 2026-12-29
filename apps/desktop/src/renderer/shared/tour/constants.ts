@@ -1,6 +1,6 @@
 /** Product tour localStorage keys — each tour runs at most once. */
-export const SIDEBAR_TOUR_STORAGE_KEY = "tengen.tour.sidebar.completed";
-export const CAPABILITIES_TOUR_STORAGE_KEY = "tengen.tour.capabilities.completed";
+export const SIDEBAR_TOUR_STORAGE_KEY = "pi-square.tour.sidebar.completed";
+export const CAPABILITIES_TOUR_STORAGE_KEY = "pi-square.tour.capabilities.completed";
 
 /** DOM anchors via data-tour attribute. */
 export const TOUR_ANCHORS = {

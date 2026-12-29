@@ -32,7 +32,7 @@ const USER_ACTION_HOLD_MS = 10_000;
 
 declare global {
 	interface Window {
-		tengenPet?: PetBridge;
+		piSquarePet?: PetBridge;
 	}
 }
 
@@ -153,7 +153,7 @@ export function PetApp(): JSX.Element {
 	}, [actionId]);
 
 	useEffect(() => {
-		return window.tengenPet?.onCommand((command) => {
+		return window.piSquarePet?.onCommand((command) => {
 			if (command.type === "set-state") {
 				appActivityStateRef.current = command.state;
 				appActionIdRef.current = command.actionId;

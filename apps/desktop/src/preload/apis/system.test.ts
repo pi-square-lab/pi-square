@@ -54,7 +54,7 @@ describe("createSystemApi fs preview contract", () => {
 			images: [{ path: "C:\\cache\\one.png", format: "png", sizeBytes: 3 }],
 		};
 		const invoke = vi.fn(async (channel: string) =>
-			channel === "tengen:clipboard:paste-user-message" ? pasteResult : undefined,
+			channel === "pi-square:clipboard:paste-user-message" ? pasteResult : undefined,
 		);
 		const api = createSystemApi({ invoke } as unknown as IpcRenderer, {} as WebUtils);
 		const request = {
@@ -64,9 +64,9 @@ describe("createSystemApi fs preview contract", () => {
 
 		await api.clipboard.writeUserMessage(request);
 
-		expect(invoke).toHaveBeenCalledWith("tengen:clipboard:write-user-message", request);
+		expect(invoke).toHaveBeenCalledWith("pi-square:clipboard:write-user-message", request);
 		await expect(api.clipboard.pasteUserMessage("session-1")).resolves.toEqual(pasteResult);
-		expect(invoke).toHaveBeenCalledWith("tengen:clipboard:paste-user-message", "session-1");
+		expect(invoke).toHaveBeenCalledWith("pi-square:clipboard:paste-user-message", "session-1");
 	});
 });
 
@@ -79,9 +79,9 @@ describe("createSystemApi MCP setup login contract", () => {
 		await api.mcp.cancelSetupLogin("qr-request-1");
 		await api.mcp.clearSetupLogin("xiaohongshu-mcp");
 
-		expect(invoke).toHaveBeenNthCalledWith(1, "tengen:mcp:start-setup-login", "xiaohongshu-mcp", "qr-request-1");
-		expect(invoke).toHaveBeenNthCalledWith(2, "tengen:mcp:cancel-setup-login", "qr-request-1");
-		expect(invoke).toHaveBeenNthCalledWith(3, "tengen:mcp:clear-setup-login", "xiaohongshu-mcp");
+		expect(invoke).toHaveBeenNthCalledWith(1, "pi-square:mcp:start-setup-login", "xiaohongshu-mcp", "qr-request-1");
+		expect(invoke).toHaveBeenNthCalledWith(2, "pi-square:mcp:cancel-setup-login", "qr-request-1");
+		expect(invoke).toHaveBeenNthCalledWith(3, "pi-square:mcp:clear-setup-login", "xiaohongshu-mcp");
 	});
 });
 
@@ -90,5 +90,5 @@ it("returns the MCP tool discovery result through the preload boundary", async (
 	const invoke = vi.fn(async () => tools);
 	const api = createSystemApi({ invoke } as unknown as IpcRenderer, {} as WebUtils);
 	await expect(api.mcp.listTools("remote", "/workspace/demo")).resolves.toEqual(tools);
-	expect(invoke).toHaveBeenCalledWith("tengen:mcp:list-tools", "remote", "/workspace/demo");
+	expect(invoke).toHaveBeenCalledWith("pi-square:mcp:list-tools", "remote", "/workspace/demo");
 });

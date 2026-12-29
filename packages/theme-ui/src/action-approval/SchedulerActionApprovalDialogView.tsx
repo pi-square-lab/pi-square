@@ -1,7 +1,7 @@
 import type { JSX } from "react";
-import { Button } from "@tengen-agent/ui/button";
-import { Dialog, DialogContent } from "@tengen-agent/ui/dialog";
-import { cn } from "@tengen-agent/ui/utils";
+import { Button } from "@pi-square-lab/ui/button";
+import { Dialog, DialogContent } from "@pi-square-lab/ui/dialog";
+import { cn } from "@pi-square-lab/ui/utils";
 import { ThemeSurface } from "../appearance/ThemeSurface";
 
 export interface SchedulerActionApprovalDialogViewLabels {

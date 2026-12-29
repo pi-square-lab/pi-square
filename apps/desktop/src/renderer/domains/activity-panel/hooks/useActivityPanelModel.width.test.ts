@@ -143,7 +143,7 @@ it("面板拖动期间只同步离散阈值，结束时才提交并持久化最�
 	});
 	expect(store.get(activityPanelWidthAtom)).toBe(initialWidth);
 	expect(store.get(activityPanelPreviewAvailableAtom)).toBe(false);
-	expect(localStorage.getItem("tengen-activity-panel-widths.v1")).toBeNull();
+	expect(localStorage.getItem("pi-square-activity-panel-widths.v1")).toBeNull();
 
 	act(() => latest?.actions.onResize(540));
 	expect(store.get(activityPanelWidthAtom)).toBe(initialWidth);
@@ -152,7 +152,7 @@ it("面板拖动期间只同步离散阈值，结束时才提交并持久化最�
 	act(() => latest?.actions.onResizeEnd(540));
 	expect(store.get(activityPanelWidthAtom)).toBe(540);
 	expect(store.get(activityPanelResizingAtom)).toBe(false);
-	expect(JSON.parse(localStorage.getItem("tengen-activity-panel-widths.v1") ?? "{}")).toEqual({ shared: 540 });
+	expect(JSON.parse(localStorage.getItem("pi-square-activity-panel-widths.v1") ?? "{}")).toEqual({ shared: 540 });
 });
 
 function mountPanel(store: ReturnType<typeof createStore>) {
@@ -178,7 +178,7 @@ it("只点一下分隔条不记录宽度", () => {
 	act(() => model()?.actions.onResizeStart());
 	act(() => model()?.actions.onResizeEnd(width));
 
-	expect(localStorage.getItem("tengen-activity-panel-widths.v1")).toBeNull();
+	expect(localStorage.getItem("pi-square-activity-panel-widths.v1")).toBeNull();
 	expect(store.get(activityPanelResizingAtom)).toBe(false);
 });
 
@@ -193,5 +193,5 @@ it("双击分隔条恢复默认宽度", () => {
 	act(() => model()?.actions.onResizeReset());
 
 	expect(store.get(activityPanelWidthAtom)).toBe(ACTIVITY_PANEL_DEFAULT_WIDTH);
-	expect(JSON.parse(localStorage.getItem("tengen-activity-panel-widths.v1") ?? "{}")).toEqual({});
+	expect(JSON.parse(localStorage.getItem("pi-square-activity-panel-widths.v1") ?? "{}")).toEqual({});
 });

@@ -6,7 +6,7 @@ import test from "node:test";
 import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { verifyWindowsLayoutBranding } from "./windows-executable-branding.mjs";
 
-const tengenIconPath = join(import.meta.dirname, "..", "build", "icon.ico");
+const piSquareIconPath = join(import.meta.dirname, "..", "build", "icon.ico");
 const otherIconPath = join(import.meta.dirname, "..", "build", "tray", "win", "tray-dark-taskbar.ico");
 
 async function writeExecutable(path, { productName, iconPath }) {
@@ -23,20 +23,20 @@ async function writeExecutable(path, { productName, iconPath }) {
 }
 
 test("Windows layout branding rejects an unbranded application behind a branded launcher", async () => {
-	const root = await mkdtemp(join(tmpdir(), "tengen-windows-branding-"));
-	const launcherPath = join(root, "Tengen.exe");
-	const applicationPath = join(root, "versions", "1.2.3", "Tengen.exe");
+	const root = await mkdtemp(join(tmpdir(), "pi-square-windows-branding-"));
+	const launcherPath = join(root, "pi-square.exe");
+	const applicationPath = join(root, "versions", "1.2.3", "pi-square.exe");
 	try {
 		await mkdir(join(root, "versions", "1.2.3"), { recursive: true });
-		await writeExecutable(launcherPath, { productName: "Tengen", iconPath: tengenIconPath });
-		await writeExecutable(applicationPath, { productName: "Tengen", iconPath: tengenIconPath });
+		await writeExecutable(launcherPath, { productName: "pi-square", iconPath: piSquareIconPath });
+		await writeExecutable(applicationPath, { productName: "pi-square", iconPath: piSquareIconPath });
 		await verifyWindowsLayoutBranding(root, "1.2.3");
 
-		await writeExecutable(applicationPath, { productName: "Electron", iconPath: tengenIconPath });
+		await writeExecutable(applicationPath, { productName: "Electron", iconPath: piSquareIconPath });
 		await assert.rejects(() => verifyWindowsLayoutBranding(root, "1.2.3"), /has product name Electron/);
 
-		await writeExecutable(applicationPath, { productName: "Tengen", iconPath: otherIconPath });
-		await assert.rejects(() => verifyWindowsLayoutBranding(root, "1.2.3"), /does not use the Tengen icon/);
+		await writeExecutable(applicationPath, { productName: "pi-square", iconPath: otherIconPath });
+		await assert.rejects(() => verifyWindowsLayoutBranding(root, "1.2.3"), /does not use the pi-square icon/);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

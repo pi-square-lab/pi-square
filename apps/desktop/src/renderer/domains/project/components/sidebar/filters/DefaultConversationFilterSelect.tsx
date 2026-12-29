@@ -1,5 +1,5 @@
 import type { DefaultConversationFilter } from "@shared/store/atoms";
-import { SidebarFilterSelectView } from "@tengen-agent/theme-ui/sidebar/SidebarFilterSelectView";
+import { SidebarFilterSelectView } from "@pi-square-lab/theme-ui/sidebar/SidebarFilterSelectView";
 import { useDefaultConversationFilterSelectModel } from "../../../hooks/useDefaultConversationFilterSelectModel";
 
 export function DefaultConversationFilterSelect(): JSX.Element {

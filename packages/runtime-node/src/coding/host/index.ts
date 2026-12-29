@@ -1,4 +1,4 @@
-export type { CodingToolExecutable, CodingToolExecutableResolver } from "@tengen/runtime-tools/coding";
+export type { CodingToolExecutable, CodingToolExecutableResolver } from "@pi-square/runtime-tools/coding";
 export {
 	createNodeTemporaryBackgroundCommandOutputStore,
 	openNodeFileBackgroundCommandOutput,
@@ -67,6 +67,11 @@ export {
 	type NodePathBoundaryClassifier,
 	type NodePathBoundaryClassifierOptions,
 } from "./path-boundary-classifier.js";
+export {
+	createNodePiSquareDesktopCommandPort,
+	getNodePiSquareDesktopCommandPort,
+	type NodePiSquareDesktopCommandPortOptions,
+} from "./pi-square-desktop-command-port.js";
 export { killNodeProcessTree } from "./process-tree.js";
 export {
 	createNodeSandboxCodingToolEnvironment,
@@ -79,11 +84,6 @@ export {
 	type NodeHostSessionCommandEnvironmentOptions,
 } from "./session-command-environment.js";
 export { type DetectShellCandidatesOptions, detectShellCandidates, type ShellCandidate } from "./shell-candidates.js";
-export {
-	createNodeTengenDesktopCommandPort,
-	getNodeTengenDesktopCommandPort,
-	type NodeTengenDesktopCommandPortOptions,
-} from "./tengen-desktop-command-port.js";
 export {
 	createNodeHostCodingToolEnvironment,
 	type NodeHostCodingToolEnvironmentOptions,

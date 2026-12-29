@@ -1,8 +1,8 @@
+import type { ModelSelectorViewProps } from "@pi-square-lab/theme-ui/chat";
+import { fmtMultiplier } from "@pi-square-lab/theme-ui/shared/MultiplierTag";
 import { favoriteModelsAtom } from "@shared/store/atoms";
 import { modelCatalog } from "@shared/store/model-catalog";
 import { showToast } from "@shared/store/toast-atoms";
-import type { ModelSelectorViewProps } from "@tengen-agent/theme-ui/chat";
-import { fmtMultiplier } from "@tengen-agent/theme-ui/shared/MultiplierTag";
 import { useAtom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -299,7 +299,7 @@ export function isValidReasoningLevel(level: string, resolved: ResolvedReasoning
  * 返回失败的服务商名。没有可刷新的服务商时什么都不做。
  */
 async function refreshPresetProviderModels(): Promise<{ failed: string[] }> {
-	const config = await window.tengen.models.get();
+	const config = await window.piSquare.models.get();
 	const targets = Object.entries(config.providers).filter(
 		([, provider]) => provider.source === "template" && !provider.disabled && Boolean(provider.apiKey),
 	);
@@ -307,14 +307,14 @@ async function refreshPresetProviderModels(): Promise<{ failed: string[] }> {
 	const results = await Promise.all(
 		targets.map(async ([id]) => {
 			try {
-				return { id, ...(await window.tengen.models.refreshPresetModels(id)) };
+				return { id, ...(await window.piSquare.models.refreshPresetModels(id)) };
 			} catch {
 				return { id, models: [], error: { code: "network" } };
 			}
 		}),
 	);
 	// 写回前重读，避免覆盖刷新期间用户在设置页做的改动。
-	const latest = await window.tengen.models.get();
+	const latest = await window.piSquare.models.get();
 	const providers = { ...latest.providers };
 	const failed: string[] = [];
 	let changed = false;
@@ -330,7 +330,7 @@ async function refreshPresetProviderModels(): Promise<{ failed: string[] }> {
 		changed = true;
 	}
 	if (changed) {
-		await window.tengen.models.set({ ...latest, providers });
+		await window.piSquare.models.set({ ...latest, providers });
 		await modelCatalog.revalidate({ force: true });
 	}
 	return { failed };

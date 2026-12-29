@@ -1,4 +1,4 @@
-import { useTranslation } from "@tengen-agent/plugin-sdk";
+import { useTranslation } from "@pi-square-lab/plugin-sdk";
 import { type ChangeEvent, useRef } from "react";
 import type { ContentReferenceKind, ImportedContentReference } from "../generation/types";
 import type { ContentAsset, ContentNodeInputBinding } from "../project/types";

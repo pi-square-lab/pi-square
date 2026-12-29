@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
-import { parseRuntimeTraceRecord, type RuntimeTraceRecord, traceObject } from "@tengen/runtime-telemetry";
-import { atomicWriteJSONAsync } from "@tengen/toolkit/atomic-write";
+import { parseRuntimeTraceRecord, type RuntimeTraceRecord, traceObject } from "@pi-square/runtime-telemetry";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import type { AgentObservationHealth, AgentObservationPage } from "./contracts.js";
 import { parseAgentObservationQuery } from "./observation-query.js";
 import { correlateAgentTraces } from "./trace-correlation.js";

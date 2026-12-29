@@ -1,20 +1,21 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Api, Model } from "@tengen/ai";
-import { createCodingAgentRuntimeSessionSelection } from "@tengen/coding-agent/composition";
-import { ENV_AGENT_DIR, getAgentDir } from "@tengen/coding-agent/config";
+import type { Api, Model } from "@pi-square/ai";
+import { createCodingAgentRuntimeSessionSelection } from "@pi-square/coding-agent/composition";
+import { ENV_AGENT_DIR, getAgentDir } from "@pi-square/coding-agent/config";
 import {
 	type CodingAgentPluginRuntimeSource,
 	type CodingAgentRuntimeModelSource,
 	createCodingAgentMcpRuntimeToolSource,
 	createCodingAgentPluginMcpRuntime,
-} from "@tengen/coding-agent/host-services";
-import type { AgentPluginRuntimeConfig } from "@tengen/coding-agent/plugin-runtime";
-import { ALL_SCENARIOS, type ConversationScenario, getPersonaPrompt } from "@tengen/coding-agent/profile";
-import { RuntimeHost } from "@tengen/runtime-core";
-import { DesktopRuntimeBackendPool } from "@tengen/runtime-desktop";
+} from "@pi-square/coding-agent/host-services";
+import type { AgentPluginRuntimeConfig } from "@pi-square/coding-agent/plugin-runtime";
+import { ALL_SCENARIOS, type ConversationScenario, getPersonaPrompt } from "@pi-square/coding-agent/profile";
+import { RuntimeHost } from "@pi-square/runtime-core";
+import { DesktopRuntimeBackendPool } from "@pi-square/runtime-desktop";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createComparisonComposition } from "#test/coding-agent-comparison";
 import {
 	type OpenAiResponsesTestServer,
 	type ProviderRequest,
@@ -173,7 +174,7 @@ describe("Desktop RuntimeHost model-call frame contract", () => {
 			});
 
 			await fixture.runtime.prompt(created.sessionId, { text: "Observe skills before creation" });
-			const skillDirectory = join(cwd, ".tengen", "skills", "phase-112-dynamic-skill");
+			const skillDirectory = join(cwd, ".pi-square", "skills", "phase-112-dynamic-skill");
 			const skillPath = join(skillDirectory, "SKILL.md");
 			await mkdir(skillDirectory, { recursive: true });
 			await writeFile(skillPath, skillDocument(PHASE_112_SKILL_V1), "utf8");
@@ -339,7 +340,7 @@ describe("Desktop RuntimeHost model-call frame contract", () => {
 		);
 		expect(getPersonaPrompt("interactive")).toContain("replaces any default to act autonomously");
 		// 身份只由核心块声明一次。
-		expect(systemPrompt.match(/Your name is Tengen/g)).toHaveLength(1);
+		expect(systemPrompt.match(/Your name is pi-square/g)).toHaveLength(1);
 		expect(systemPrompt).not.toMatch(/You are "Interactive"/);
 	}, 30_000);
 
@@ -506,6 +507,7 @@ function createRuntimeFixture(
 	pluginRuntime?: CodingAgentPluginRuntimeSource,
 ): RuntimeFixture {
 	const pool = new DesktopRuntimeBackendPool({
+		createComposition: createComparisonComposition,
 		compositionDefaults: {
 			modelRegistry: modelRegistry(model),
 			initialModel: model,

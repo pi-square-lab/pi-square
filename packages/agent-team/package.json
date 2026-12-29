@@ -1,5 +1,5 @@
 {
-	"name": "@tengen/agent-team",
+	"name": "@pi-square/agent-team",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -21,7 +21,7 @@
 	},
 	"dependencies": {
 		"@sinclair/typebox": "^0.34.41",
-		"@tengen/runtime-core": "workspace:*"
+		"@pi-square/runtime-core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "catalog:",

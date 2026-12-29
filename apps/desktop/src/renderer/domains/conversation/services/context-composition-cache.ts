@@ -1,6 +1,6 @@
-import type { ContextCompositionReport } from "@tengen/runtime-core";
+import type { ContextCompositionReport } from "@pi-square/runtime-core";
 
-const STORAGE_KEY = "tengen-context-composition-cache-v1";
+const STORAGE_KEY = "pi-square-context-composition-cache-v1";
 const MAX_ENTRIES = 10;
 
 const SECTION_KINDS = new Set(["instruction", "tool_schema", "history", "runtime_context", "user_input"]);

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, type HTMLMotionProps } from "motion/react";
 import type { JSX, ReactNode } from "react";
-import { cn } from "@tengen-agent/ui/utils";
+import { cn } from "@pi-square-lab/ui/utils";
 
 export interface SidebarOverlayProps extends Omit<HTMLMotionProps<"div">, "children"> {
 	children: ReactNode;

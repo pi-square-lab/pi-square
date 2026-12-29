@@ -1,4 +1,4 @@
-import { JOB_ERROR_CODES } from "@tengen-agent/capability-sdk";
+import { JOB_ERROR_CODES } from "@pi-square-lab/capability-sdk";
 import { describe, expect, it } from "vitest";
 import { JobManager } from "./job-manager.js";
 

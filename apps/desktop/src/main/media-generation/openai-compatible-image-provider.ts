@@ -6,14 +6,14 @@ import {
 	type ImageGenerationProtocol,
 	type ResolvedImageAsset,
 	redactImageError,
-} from "@tengen/runtime-node/image-generation";
+} from "@pi-square/runtime-node/image-generation";
 import type {
 	MediaFailure,
 	MediaGenerationMode,
 	MediaGenerationModeCapability,
 	MediaProviderJob,
-} from "@tengen-agent/capability-sdk";
-import { MEDIA_PROTOCOL_VERSION } from "@tengen-agent/capability-sdk";
+} from "@pi-square-lab/capability-sdk";
+import { MEDIA_PROTOCOL_VERSION } from "@pi-square-lab/capability-sdk";
 import type { MediaArtifactStore } from "./media-artifact-store.js";
 import type { MediaHostProviderSubmitInput, MediaProviderRegistration } from "./media-provider-registry.js";
 

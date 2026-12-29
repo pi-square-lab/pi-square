@@ -27,8 +27,8 @@ describe("UI verification profiles", () => {
     const firstDebug = resolveProfileLayout({ ...shared, profile: "debug" });
     const nextDebug = resolveProfileLayout({ ...shared, profile: "debug" });
 
-    expect(firstFresh.tengenHome).not.toBe(nextFresh.tengenHome);
-    expect(firstDebug.tengenHome).toBe(nextDebug.tengenHome);
+    expect(firstFresh.piSquareHome).not.toBe(nextFresh.piSquareHome);
+    expect(firstDebug.piSquareHome).toBe(nextDebug.piSquareHome);
     expect(firstFresh.userDataDir).not.toBe(firstDebug.userDataDir);
   });
 
@@ -38,13 +38,13 @@ describe("UI verification profiles", () => {
       workspaceId: "12345678",
       runtimeRoot: temporaryDirectory("canary"),
     });
-    const tengenHome = join(layout.runtimeDir, "runtime-canary", "fixture", "home");
-    const runtimeCanary = { tengenHome, agentDir: join(tengenHome, "agent") };
+    const piSquareHome = join(layout.runtimeDir, "runtime-canary", "fixture", "home");
+    const runtimeCanary = { piSquareHome, agentDir: join(piSquareHome, "agent") };
     const environment = resolveVerificationEnv(layout, { runtimeCanary });
-    expect(environment.TENGEN_HOME).toBe(tengenHome);
-    expect(environment.TENGEN_ACTION_RPC_ENDPOINT_FILE).toBe(join(tengenHome, "action-server.json"));
-    expect(environment.TENGEN_DESKTOP_USER_DATA_DIR).toBe(layout.userDataDir);
-    expect(resolveVerificationEnv(layout, null).TENGEN_ACTION_RPC_ENDPOINT_FILE).toBe(layout.endpointFile);
+    expect(environment.PI_SQUARE_HOME).toBe(piSquareHome);
+    expect(environment.PI_SQUARE_ACTION_RPC_ENDPOINT_FILE).toBe(join(piSquareHome, "action-server.json"));
+    expect(environment.PI_SQUARE_DESKTOP_USER_DATA_DIR).toBe(layout.userDataDir);
+    expect(resolveVerificationEnv(layout, null).PI_SQUARE_ACTION_RPC_ENDPOINT_FILE).toBe(layout.endpointFile);
   });
 
   test("dev is attach-only and points to the regular development home", () => {
@@ -55,11 +55,11 @@ describe("UI verification profiles", () => {
       homeDirectory: root,
       runtimeRoot: join(root, "runtime"),
     });
-    const environment = createProfileEnvironment(layout, { TENGEN_UI_VERIFICATION: "stale" });
+    const environment = createProfileEnvironment(layout, { PI_SQUARE_UI_VERIFICATION: "stale" });
 
     expect(layout.statePath).toBeNull();
-    expect(layout.tengenHome).toBe(join(root, ".tengen-dev"));
-    expect(environment.TENGEN_UI_VERIFICATION).toBeUndefined();
+    expect(layout.piSquareHome).toBe(join(root, ".pi-square-dev"));
+    expect(environment.PI_SQUARE_UI_VERIFICATION).toBeUndefined();
   });
 });
 
@@ -93,7 +93,7 @@ describe("debug profile seeding", () => {
     const result = seedDebugProfile({
       sourceHome,
       targetHome,
-      workspacePath: "C:/workspace/tengen",
+      workspacePath: "C:/workspace/pi-square",
     });
 
     expect(result).toMatchObject({ seeded: true, modelsCopied: true, credentialsCopied: 1 });
@@ -116,7 +116,7 @@ describe("debug profile seeding", () => {
 
     const desktopConfig = readJson(join(targetHome, "desktop-config.json")) as Record<string, unknown>;
     expect(desktopConfig).toMatchObject({
-      projects: [resolve("C:/workspace/tengen")],
+      projects: [resolve("C:/workspace/pi-square")],
       notificationsEnabled: false,
       debugMode: true,
       language: "zh",
@@ -166,7 +166,7 @@ describe("debug profile seeding", () => {
 });
 
 function temporaryDirectory(name: string): string {
-  const path = join(tmpdir(), `tengen-ui-profile-${name}-${crypto.randomUUID()}`);
+  const path = join(tmpdir(), `pi-square-ui-profile-${name}-${crypto.randomUUID()}`);
   mkdirSync(path, { recursive: true });
   temporaryPaths.push(path);
   return path;

@@ -7,227 +7,231 @@ export default defineConfig({
 	resolve: {
 		alias: [
 			{
-				find: "@tengen/runtime-core/configuration",
+				find: "@pi-square/runtime-core/configuration",
 				replacement: fileURLToPath(
 					new URL("../../packages/runtime-core/src/configuration/index.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/runtime-core/observation",
+				find: "@pi-square/runtime-core/observation",
 				replacement: fileURLToPath(
 					new URL("../../packages/runtime-core/src/observation/index.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/runtime-node/conversation/legacy",
+				find: "@pi-square/runtime-node/conversation/legacy",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/conversation/legacy.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/ai/protocol",
+				find: "@pi-square/ai/protocol",
 				replacement: fileURLToPath(new URL("../../packages/ai/src/protocol/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/ai",
+				find: "@pi-square/ai",
 				replacement: fileURLToPath(new URL("../../packages/ai/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/agent-core",
+				find: "@pi-square/agent-core",
 				replacement: fileURLToPath(new URL("../../packages/agent/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/ecosystem-adapter",
+				find: "@pi-square/ecosystem-adapter",
 				replacement: fileURLToPath(new URL("../../packages/ecosystem-adapter/src/index.ts", import.meta.url)),
 			},
 			// Stable public host surface (package exports "./host")
 			{
-				find: "@tengen/coding-agent/host",
+				find: "@pi-square/coding-agent/host",
 				replacement: fileURLToPath(
 					new URL("../../packages/coding-agent/src/host/tool-environment/node/index.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/coding-agent/composition",
+				find: "#test/coding-agent-comparison",
+				replacement: fileURLToPath(new URL("../../packages/coding-agent/test/fixtures/comparison-composition.ts", import.meta.url)),
+			},
+			{
+				find: "@pi-square/coding-agent/composition",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/composition/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/model-context",
+				find: "@pi-square/coding-agent/model-context",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/model-context.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/session-extensions",
+				find: "@pi-square/coding-agent/session-extensions",
 				replacement: fileURLToPath(
 					new URL("../../packages/coding-agent/src/public-api/session-extensions.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/coding-agent/function-extensions",
+				find: "@pi-square/coding-agent/function-extensions",
 				replacement: fileURLToPath(
 					new URL("../../packages/coding-agent/src/public-api/function-extensions.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/coding-agent/plugin-runtime",
+				find: "@pi-square/coding-agent/plugin-runtime",
 				replacement: fileURLToPath(
 					new URL("../../packages/coding-agent/src/public-api/plugin-runtime.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/coding-agent/bootstrap",
+				find: "@pi-square/coding-agent/bootstrap",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/bootstrap.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/export-html",
+				find: "@pi-square/coding-agent/export-html",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/export-html.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/extensions",
+				find: "@pi-square/coding-agent/extensions",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/extensions.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/config",
+				find: "@pi-square/coding-agent/config",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/config.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/hooks",
+				find: "@pi-square/coding-agent/hooks",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/hooks.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/host-services",
+				find: "@pi-square/coding-agent/host-services",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/host-services.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/historical-sessions",
+				find: "@pi-square/coding-agent/historical-sessions",
 				replacement: fileURLToPath(
 					new URL("../../packages/coding-agent/src/public-api/historical-sessions.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/coding-agent/profile",
+				find: "@pi-square/coding-agent/profile",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/profile.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/resources",
+				find: "@pi-square/coding-agent/resources",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/resources.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/rpc",
+				find: "@pi-square/coding-agent/rpc",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/rpc.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/runtime",
+				find: "@pi-square/coding-agent/runtime",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/runtime.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/coding-agent/settings",
+				find: "@pi-square/coding-agent/settings",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/settings.ts", import.meta.url)),
 			},
 			// Deep imports use ESM ".js" suffix; map to monorepo TypeScript sources
 			{
-				find: /^@tengen\/coding-agent\/(.+)\.js$/,
+				find: /^@pi-square\/coding-agent\/(.+)\.js$/,
 				replacement: `${codingAgentSrc}/$1.ts`,
 			},
 			{
-				find: "@tengen/coding-agent",
+				find: "@pi-square/coding-agent",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-core/kernel",
+				find: "@pi-square/runtime-core/kernel",
 				replacement: fileURLToPath(new URL("../../packages/runtime-core/src/kernel/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-core/conversation",
+				find: "@pi-square/runtime-core/conversation",
 				replacement: fileURLToPath(new URL("../../packages/runtime-core/src/conversation/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-core/sandbox",
+				find: "@pi-square/runtime-core/sandbox",
 				replacement: fileURLToPath(new URL("../../packages/runtime-core/src/sandbox/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-core/session-extensions",
+				find: "@pi-square/runtime-core/session-extensions",
 				replacement: fileURLToPath(
 					new URL("../../packages/runtime-core/src/session-extensions/index.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/runtime-core/failures",
+				find: "@pi-square/runtime-core/failures",
 				replacement: fileURLToPath(
 					new URL("../../packages/runtime-core/src/failures.ts", import.meta.url),
 				),
 			},
 			{
-				find: "@tengen/runtime-core",
+				find: "@pi-square/runtime-core",
 				replacement: fileURLToPath(new URL("../../packages/runtime-core/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-mcp/auth",
+				find: "@pi-square/runtime-mcp/auth",
 				replacement: fileURLToPath(new URL("../../packages/runtime-mcp/src/auth/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-mcp/client",
+				find: "@pi-square/runtime-mcp/client",
 				replacement: fileURLToPath(new URL("../../packages/runtime-mcp/src/client/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-mcp/config",
+				find: "@pi-square/runtime-mcp/config",
 				replacement: fileURLToPath(new URL("../../packages/runtime-mcp/src/config/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-mcp/protocol",
+				find: "@pi-square/runtime-mcp/protocol",
 				replacement: fileURLToPath(new URL("../../packages/runtime-mcp/src/protocol/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-mcp",
+				find: "@pi-square/runtime-mcp",
 				replacement: fileURLToPath(new URL("../../packages/runtime-mcp/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-telemetry/langfuse",
+				find: "@pi-square/runtime-telemetry/langfuse",
 				replacement: fileURLToPath(new URL("../../packages/runtime-telemetry/src/langfuse.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-knowledge",
+				find: "@pi-square/runtime-knowledge",
 				replacement: fileURLToPath(new URL("../../packages/runtime-knowledge/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-storage/conversation",
+				find: "@pi-square/runtime-storage/conversation",
 				replacement: fileURLToPath(new URL("../../packages/runtime-storage/src/conversation/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-storage",
+				find: "@pi-square/runtime-storage",
 				replacement: fileURLToPath(new URL("../../packages/runtime-storage/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/action-rpc",
+				find: "@pi-square/action-rpc",
 				replacement: fileURLToPath(new URL("../../packages/action-rpc/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-node/conversation",
+				find: "@pi-square/runtime-node/conversation",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/conversation/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-node/host",
+				find: "@pi-square/runtime-node/host",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/host/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-node/sandbox",
+				find: "@pi-square/runtime-node/sandbox",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/sandbox/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-node/coding",
+				find: "@pi-square/runtime-node/coding",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/coding/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-node/mcp",
+				find: "@pi-square/runtime-node/mcp",
 				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/mcp/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-subagents",
+				find: "@pi-square/runtime-subagents",
 				replacement: fileURLToPath(new URL("../../packages/runtime-subagents/src/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-tools/coding",
+				find: "@pi-square/runtime-tools/coding",
 				replacement: fileURLToPath(new URL("../../packages/runtime-tools/src/coding/index.ts", import.meta.url)),
 			},
 			{
-				find: "@tengen/runtime-tools",
+				find: "@pi-square/runtime-tools",
 				replacement: fileURLToPath(new URL("../../packages/runtime-tools/src/index.ts", import.meta.url)),
 			},
 		],

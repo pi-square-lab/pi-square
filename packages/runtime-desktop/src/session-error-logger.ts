@@ -1,4 +1,4 @@
-import type { ErrorEvent } from "@tengen/runtime-core";
+import type { ErrorEvent } from "@pi-square/runtime-core";
 
 const MAX_ERROR_MESSAGE_LENGTH = 2_048;
 

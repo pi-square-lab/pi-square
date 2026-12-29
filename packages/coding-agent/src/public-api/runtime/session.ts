@@ -1,5 +1,5 @@
-import type { AgentMessage } from "@tengen/agent-core";
-import type { ConversationDocument } from "@tengen/runtime-core/conversation";
+import type { AgentMessage } from "@pi-square/agent-core";
+import type { ConversationDocument } from "@pi-square/runtime-core/conversation";
 import {
 	CodingAgentResourceReloadHost,
 	type CodingAgentResourceReloadHostOptions,

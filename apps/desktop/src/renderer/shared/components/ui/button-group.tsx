@@ -1,2 +1,2 @@
-export type { ButtonGroupItemProps, ButtonGroupProps } from "@tengen-agent/ui/button-group";
-export { ButtonGroup, ButtonGroupItem } from "@tengen-agent/ui/button-group";
+export type { ButtonGroupItemProps, ButtonGroupProps } from "@pi-square-lab/ui/button-group";
+export { ButtonGroup, ButtonGroupItem } from "@pi-square-lab/ui/button-group";

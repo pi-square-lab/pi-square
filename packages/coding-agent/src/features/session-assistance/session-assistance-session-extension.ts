@@ -1,7 +1,7 @@
 import {
 	defineSessionExtensionService,
 	type SessionExtensionDefinition,
-} from "@tengen/runtime-core/session-extensions";
+} from "@pi-square/runtime-core/session-extensions";
 import {
 	CODING_AGENT_NEXT_PROMPT_SUGGESTIONS,
 	CODING_AGENT_SESSION_ASSISTANCE_EXTENSION_ID,

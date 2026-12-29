@@ -185,7 +185,7 @@ export function useNewSessionSend(options: NewSessionSendOptions): {
 					newConversationSpace: targetCwd === defaultConversationCwd ? spaceId : undefined,
 					navigateBeforeCreate: true,
 					onPromptReady: (sessionId) => {
-						startPromise = window.tengen.session
+						startPromise = window.piSquare.session
 							.startGoal(sessionId, objective)
 							.then((state) => ({ sessionId, state }));
 						return startPromise;

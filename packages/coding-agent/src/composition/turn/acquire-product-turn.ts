@@ -1,9 +1,9 @@
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
 import type {
 	RuntimeSnapshotAcquireContext,
 	RuntimeSnapshotProvider,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import { isCodingAgentSessionExecutionToolName } from "../../execution/session/runtime.js";
 import { TOOL_SEARCH_DESCRIPTION, toolSearchSchema } from "../../features/tool-disclosure/tool-search-tool.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/index.js";

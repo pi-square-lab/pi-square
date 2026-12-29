@@ -1,4 +1,4 @@
-import type { MediaDimensions, MediaFailure } from "@tengen-agent/capability-sdk";
+import type { MediaDimensions, MediaFailure } from "@pi-square-lab/capability-sdk";
 import type { CustomImageFetch } from "./image-protocol-types.js";
 
 export const DEFAULT_IMAGE_SIZE = "1024x1024";

@@ -1,4 +1,4 @@
-import { useThemeComponent } from "@tengen-agent/theme-sdk";
+import { useThemeComponent } from "@pi-square-lab/theme-sdk";
 import { useAtPanelModel } from "../hooks/useAtPanelModel";
 import { AtPanelView } from "./at-panel/AtPanelView";
 import type { AtPanelProps } from "./at-panel/types";

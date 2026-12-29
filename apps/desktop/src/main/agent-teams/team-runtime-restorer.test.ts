@@ -1,5 +1,5 @@
-import type { TeamSessionDocument } from "@tengen/agent-team";
-import type { SessionConfig } from "@tengen/runtime-core";
+import type { TeamSessionDocument } from "@pi-square/agent-team";
+import type { SessionConfig } from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { restoreTeamMemberRuntimes, type TeamRuntimeResumeHost } from "./team-runtime-restorer.js";
 

@@ -25,7 +25,7 @@ export const controls = defineDoc<{
 	paused: boolean;
 	order: (SubmissionId | "compact")[];
 }>({
-	kind: "tengen.test.inbox",
+	kind: "pi-square.test.inbox",
 	version: 1,
 	scope: "conversation",
 	history: "latest",

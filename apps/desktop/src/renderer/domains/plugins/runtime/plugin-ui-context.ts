@@ -1,29 +1,4 @@
-import type { InstalledPlugin } from "@preload/api";
-import { readSidebarState, subscribeSidebarState } from "@shared/app-shell/sidebar-state";
-import { resolvePluginContributionIcon } from "@shared/lib/plugin-icon";
-import type { ActivityTabKey } from "@shared/lib/project-profile";
-import {
-	activeInputActionIdsAtom,
-	activeSessionAtom,
-	activityPanelOpenAtom,
-	activityPanelTabByProjectAtom,
-	activityPanelWidthTabAtom,
-	attachedPluginTabsAtom,
-	type FilePreviewItem,
-	filePreviewAtom,
-	mountedActivityWorkspacesAtom,
-	persistCurrentInputActionState,
-	pluginInputActionsAtom,
-	pluginWorkspaceViewHeadersAtom,
-	promptAttachmentAtom,
-	resolveActivityWorkspaceKey,
-	setActivityPanelWidthAtom,
-	setActivityPanelWidthTabAtom,
-	setActivityTabDefaultWidthAtom,
-	workspaceViewHeaderKey,
-} from "@shared/store/atoms";
-import { showToast } from "@shared/store/toast-atoms";
-import { isSshProjectUri } from "@tengen/ssh-transport/project-uri";
+import { isSshProjectUri } from "@pi-square/ssh-transport/project-uri";
 import type {
 	Disposable,
 	PluginAbilityDetailSlotContribution,
@@ -51,7 +26,32 @@ import type {
 	PluginTurnCardContribution,
 	PluginWorkspaceViewContribution,
 	PluginWorkspaceViewHeader,
-} from "@tengen-agent/plugin-sdk";
+} from "@pi-square-lab/plugin-sdk";
+import type { InstalledPlugin } from "@preload/api";
+import { readSidebarState, subscribeSidebarState } from "@shared/app-shell/sidebar-state";
+import { resolvePluginContributionIcon } from "@shared/lib/plugin-icon";
+import type { ActivityTabKey } from "@shared/lib/project-profile";
+import {
+	activeInputActionIdsAtom,
+	activeSessionAtom,
+	activityPanelOpenAtom,
+	activityPanelTabByProjectAtom,
+	activityPanelWidthTabAtom,
+	attachedPluginTabsAtom,
+	type FilePreviewItem,
+	filePreviewAtom,
+	mountedActivityWorkspacesAtom,
+	persistCurrentInputActionState,
+	pluginInputActionsAtom,
+	pluginWorkspaceViewHeadersAtom,
+	promptAttachmentAtom,
+	resolveActivityWorkspaceKey,
+	setActivityPanelWidthAtom,
+	setActivityPanelWidthTabAtom,
+	setActivityTabDefaultWidthAtom,
+	workspaceViewHeaderKey,
+} from "@shared/store/atoms";
+import { showToast } from "@shared/store/toast-atoms";
 import { getDefaultStore } from "jotai";
 import QRCode from "qrcode";
 import type { ComponentType } from "react";
@@ -658,10 +658,10 @@ export function createPluginUiApi({
 		const namespacedId = `${plugin.id}:${contribution.id}`;
 		if (hardIsolation) {
 			// Register mode gate immediately so agent contributions stay stripped until toggle on (ADR-0041).
-			void window.tengen.plugins.registerModeGate(plugin.id);
+			void window.piSquare.plugins.registerModeGate(plugin.id);
 			// 会话恢复可能早于插件加载：若工作集已含本 action，立刻放行 contribution。
 			if (getDefaultStore().get(activeInputActionIdsAtom).has(namespacedId)) {
-				void window.tengen.plugins.setContributionMode(plugin.id, true);
+				void window.piSquare.plugins.setContributionMode(plugin.id, true);
 			}
 		}
 		const normalized: PluginInputActionContribution = {
@@ -676,7 +676,7 @@ export function createPluginUiApi({
 				const veto = userOnToggle?.(active);
 				if (veto === false) return false;
 				if (hardIsolation) {
-					void window.tengen.plugins.setContributionMode(plugin.id, active);
+					void window.piSquare.plugins.setContributionMode(plugin.id, active);
 				}
 			},
 			decoratePrompt: contribution.decoratePrompt,
@@ -688,7 +688,7 @@ export function createPluginUiApi({
 				const index = inputActions.findIndex((action) => action.id === normalized.id);
 				if (index >= 0) inputActions.splice(index, 1);
 				if (hardIsolation) {
-					void window.tengen.plugins.setContributionMode(plugin.id, false);
+					void window.piSquare.plugins.setContributionMode(plugin.id, false);
 				}
 				onChanged();
 			},
@@ -1085,13 +1085,13 @@ export function createPluginUiApi({
 		if (defaultFileName.trim().length === 0) {
 			throw new Error("captureRegion() default file name is required");
 		}
-		return window.tengen.window.captureRegion(rect, defaultFileName);
+		return window.piSquare.window.captureRegion(rect, defaultFileName);
 	};
 	const copyImage: PluginContext["ui"]["copyImage"] = (dataUrl) => {
 		if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
 			throw new Error("copyImage() requires a data:image/... URL");
 		}
-		return window.tengen.clipboard.writeImage(dataUrl);
+		return window.piSquare.clipboard.writeImage(dataUrl);
 	};
 	const openExternal: PluginContext["ui"]["openExternal"] = async (url) => {
 		createPluginPermissionApi(plugin).require("shell.openExternal");
@@ -1106,7 +1106,7 @@ export function createPluginUiApi({
 		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
 			throw new Error(`openExternal() only accepts http/https URLs, got: ${parsed.protocol}`);
 		}
-		await window.tengen.shell.openExternal(parsed.toString());
+		await window.piSquare.shell.openExternal(parsed.toString());
 	};
 	const onSidebarStateChanged: PluginContext["ui"]["onSidebarStateChanged"] = (listener) => {
 		if (typeof listener !== "function") {

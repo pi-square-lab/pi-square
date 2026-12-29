@@ -1,11 +1,11 @@
-import type { AgentMessage, ThinkingLevel } from "@tengen/agent-core";
-import type { Api, Model } from "@tengen/ai";
+import type { AgentMessage, ThinkingLevel } from "@pi-square/agent-core";
+import type { Api, Model } from "@pi-square/ai";
 import type {
 	PromptRequest,
 	RuntimeExecutionObservationEvent,
 	RuntimeSessionExecutionObservation,
 	RuntimeSessionState,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import type {
 	CodingAgentSdkSessionCapabilityPort,

@@ -1,4 +1,4 @@
-import { Button } from "@tengen-agent/ui";
+import { Button } from "@pi-square-lab/ui";
 import type { MarkdownLabels } from "./rich-labels";
 import { memo, useEffect, useRef, useState } from "react";
 import { requestFormula } from "./math-client";

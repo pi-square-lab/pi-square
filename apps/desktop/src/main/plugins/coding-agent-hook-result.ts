@@ -1,5 +1,5 @@
-import type { HookDispatchEffect } from "@tengen/coding-agent/hooks";
-import type { PluginCodingAgentHookEventName } from "@tengen-agent/plugin-sdk";
+import type { HookDispatchEffect } from "@pi-square/coding-agent/hooks";
+import type { PluginCodingAgentHookEventName } from "@pi-square-lab/plugin-sdk";
 
 export function parseDesktopPluginHookResult(
 	eventName: PluginCodingAgentHookEventName,

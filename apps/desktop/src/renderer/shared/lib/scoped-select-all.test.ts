@@ -24,7 +24,7 @@ beforeEach(() => {
 	document.body.style.userSelect = "none";
 	document.body.innerHTML = FIXTURE;
 	custom = {};
-	vi.stubGlobal("tengen", {
+	vi.stubGlobal("piSquare", {
 		config: {
 			get: async () => ({ shortcuts: { bindings: custom } }),
 			onShortcutsChanged: () => () => {},
@@ -104,7 +104,7 @@ describe("区域全选快捷键", () => {
 		expect(selectedText()).toBe("");
 	});
 
-	it.each(["data-terminal-surface", "data-tengen-plugin-root", "contenteditable"])(
+	it.each(["data-terminal-surface", "data-pi-square-plugin-root", "contenteditable"])(
 		"preserves selection in %s",
 		(attribute) => {
 			const area = byId("message");

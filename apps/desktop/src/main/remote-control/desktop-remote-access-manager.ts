@@ -1,4 +1,4 @@
-import type { RemoteRequest, RemoteScreenCursor } from "@tengen/remote-control";
+import type { RemoteRequest, RemoteScreenCursor } from "@pi-square/remote-control";
 import {
 	buildInviteQr,
 	buildPairingUri,
@@ -20,7 +20,7 @@ import {
 	sealInvite,
 	sha256Hex,
 	toBase64Url,
-} from "@tengen/remote-control";
+} from "@pi-square/remote-control";
 import type { RemoteControlConfig, RemoteControlDeviceRecord } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
 import { DESKTOP_REMOTE_CAPABILITIES } from "./desktop-capabilities.js";
@@ -838,6 +838,7 @@ export class DesktopRemoteAccessManager {
 		if (request.method === "screen.subscribe") return this.subscribeScreen(pairingId, request.payload);
 		const mirror = this.requireMirror();
 		if (
+			request.method !== "session.create" &&
 			request.method !== "session.prompt" &&
 			request.method !== "session.respond" &&
 			request.method !== "session.history" &&

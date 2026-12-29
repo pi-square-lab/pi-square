@@ -8,10 +8,13 @@ import {
 	EventStream,
 	type Message,
 	type Model,
-} from "@tengen/ai";
-import type { CodingAgentRuntimeComposition } from "@tengen/coding-agent/composition";
-import { type EcosystemHookEvent, emptyHookDispatchOutcome } from "@tengen/coding-agent/hooks";
-import type { CodingAgentPluginRuntimeSource, CodingAgentRuntimeModelSource } from "@tengen/coding-agent/host-services";
+} from "@pi-square/ai";
+import type { CodingAgentRuntimeComposition } from "@pi-square/coding-agent/composition";
+import { type EcosystemHookEvent, emptyHookDispatchOutcome } from "@pi-square/coding-agent/hooks";
+import type {
+	CodingAgentPluginRuntimeSource,
+	CodingAgentRuntimeModelSource,
+} from "@pi-square/coding-agent/host-services";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 

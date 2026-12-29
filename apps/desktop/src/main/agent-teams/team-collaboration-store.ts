@@ -24,8 +24,8 @@ import {
 	teamTaskRecovery,
 	transitionTeamMessageDelivery,
 	transitionTeamWorkItem,
-} from "@tengen/agent-team";
-import type { ConversationDocument, PromptAttachmentRef } from "@tengen/runtime-core";
+} from "@pi-square/agent-team";
+import type { ConversationDocument, PromptAttachmentRef } from "@pi-square/runtime-core";
 import { sameTeamWorkItemModelOverride } from "./team-member-model-policy.js";
 import { TeamOperationQueue } from "./team-operation-queue.js";
 

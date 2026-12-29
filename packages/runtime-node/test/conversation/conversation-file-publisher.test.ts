@@ -48,7 +48,7 @@ describe("exclusive conversation file publisher", () => {
 });
 
 async function createRoot(): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "tengen-conversation-publisher-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-square-conversation-publisher-"));
 	temporaryRoots.push(root);
 	return root;
 }

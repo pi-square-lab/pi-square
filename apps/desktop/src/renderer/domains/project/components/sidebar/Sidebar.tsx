@@ -1,5 +1,5 @@
-import { useThemeRegion } from "@tengen-agent/theme-sdk";
-import { useSidebarModel } from "@tengen-agent/theme-sdk/sidebar";
+import { useThemeRegion } from "@pi-square-lab/theme-sdk";
+import { useSidebarModel } from "@pi-square-lab/theme-sdk/sidebar";
 import { memo } from "react";
 import { DefaultSidebar } from "./DefaultSidebar";
 import type { SidebarProps } from "./types";

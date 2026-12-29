@@ -53,6 +53,6 @@ export function useFilePreviewDialogModel(): FilePreviewDialogModel {
 		onGoNext: goNext,
 		onGoPrev: goPrev,
 		onSelectIndex: selectIndex,
-		onShowInFolder: (path) => void window.tengen.shell.showItemInFolder(path),
+		onShowInFolder: (path) => void window.piSquare.shell.showItemInFolder(path),
 	};
 }

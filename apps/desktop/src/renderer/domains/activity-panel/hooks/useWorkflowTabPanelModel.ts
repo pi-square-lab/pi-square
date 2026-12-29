@@ -1,3 +1,4 @@
+import type { WorkflowSwitcherItem } from "@pi-square-lab/theme-ui/activity";
 import { useSubagentClock } from "@shared/hooks/useSubagentClock";
 import {
 	subagentErrorPresentation,
@@ -16,7 +17,6 @@ import {
 	subagentsBySessionAtom,
 	viewedSubagentFailuresAtom,
 } from "@shared/store/atoms";
-import type { WorkflowSwitcherItem } from "@tengen-agent/theme-ui/activity";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -51,7 +51,7 @@ export function useWorkflowTabPanelModel() {
 		visible && current?.item.manualResult
 			? {
 					key: JSON.stringify([current.key, current.item.resultCount, current.item.generation]),
-					read: () => window.tengen.session.readSubagentResult(current.runtimeId, current.item.id),
+					read: () => window.piSquare.session.readSubagentResult(current.runtimeId, current.item.id),
 				}
 			: undefined;
 
@@ -99,7 +99,7 @@ export function useWorkflowTabPanelModel() {
 		if (!row || !isSubagentActive(row.item.status)) return;
 		setStopError(undefined);
 		try {
-			const stopped = await window.tengen.session.interruptSubagent?.(row.runtimeId, row.item.id);
+			const stopped = await window.piSquare.session.interruptSubagent?.(row.runtimeId, row.item.id);
 			if (!stopped) setStopError(key);
 		} catch {
 			setStopError(key);

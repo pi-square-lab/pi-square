@@ -1,4 +1,4 @@
-import { isEditableKeyboardTarget } from "@tengen-agent/theme-ui/file-preview/keyboard-target";
+import { isEditableKeyboardTarget } from "@pi-square-lab/theme-ui/file-preview/keyboard-target";
 import { matchesShortcut } from "../lib/platform";
 
 /**

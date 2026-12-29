@@ -1,11 +1,11 @@
 import {
 	ExecutionHistoryView as ThemeExecutionHistoryView,
 	type ExecutionHistoryViewLabels,
-} from "@tengen-agent/theme-ui/scheduler";
+} from "@pi-square-lab/theme-ui/scheduler";
 import { useTranslation } from "react-i18next";
 import type { ExecutionHistoryRecordModel } from "../hooks/useExecutionHistoryModel";
 
-export type { ExecutionHistoryStatus } from "@tengen-agent/theme-ui/scheduler";
+export type { ExecutionHistoryStatus } from "@pi-square-lab/theme-ui/scheduler";
 
 export interface ExecutionHistoryViewProps {
 	readonly embedded?: boolean;

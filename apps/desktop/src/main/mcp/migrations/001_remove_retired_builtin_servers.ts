@@ -1,4 +1,4 @@
-import type { FileMigration } from "@tengen/toolkit/file-migrations";
+import type { FileMigration } from "@pi-square/toolkit/file-migrations";
 import type { McpConfigData, McpServerConfigData } from "../../../preload/api-types/mcp.js";
 import { isStdioMcpServer } from "../../../shared/mcp-server-kind.js";
 import { validateMcpConfig } from "../../mcp-config-validation.js";

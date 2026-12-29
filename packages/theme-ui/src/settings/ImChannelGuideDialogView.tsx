@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@tengen-agent/ui";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pi-square-lab/ui";
 
 /**
  * Per-channel "how this works" guide, opened from a channel's config

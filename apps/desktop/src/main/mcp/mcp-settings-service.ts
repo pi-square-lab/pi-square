@@ -1,11 +1,11 @@
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { getTengenHomePath } from "@tengen/action-rpc";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
-import { FileMcpConfigSource } from "@tengen/runtime-node/mcp";
-import { isSshProjectUri } from "@tengen/ssh-transport";
-import { atomicWriteJSON } from "@tengen/toolkit/atomic-write";
-import type { McpScope, McpServerDetail, McpServerSummary, McpServerUpsertData } from "@tengen-agent/capability-sdk";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import { FileMcpConfigSource } from "@pi-square/runtime-node/mcp";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
+import { atomicWriteJSON } from "@pi-square/toolkit/atomic-write";
+import type { McpScope, McpServerDetail, McpServerSummary, McpServerUpsertData } from "@pi-square-lab/capability-sdk";
 import type { AppMonitorEvent, AppMonitorResourceSource } from "../../preload/api-types/app-monitor.js";
 import type {
 	McpConfigData,
@@ -21,7 +21,7 @@ import { recordAppMonitorEvent } from "../app-monitor/app-monitor-service.js";
 import { validateMcpConfig } from "../mcp-config-validation.js";
 import { ensureMcpFileMigrations } from "./migrations/index.js";
 
-/** 配置落在哪个文件：全局 `agent/mcp.json`，或项目根下的 `.tengen/mcp.json`。 */
+/** 配置落在哪个文件：全局 `agent/mcp.json`，或项目根下的 `.pi-square/mcp.json`。 */
 export type McpConfigTarget = { readonly scope: "global" } | { readonly scope: "project"; readonly cwd: string };
 
 /** 调用方传入的目标：什么都不传是全局；只给 `cwd` 表示「也看看这个项目」，读操作按名字自动定位。 */
@@ -40,7 +40,7 @@ export interface McpSettingsServiceOptions {
 	readonly recordEvent?: (event: Extract<AppMonitorEvent, { type: "resource.lifecycle" }>) => void;
 }
 
-const MCP_CONFIG_PATH = join(getTengenHomePath(), "agent", "mcp.json");
+const MCP_CONFIG_PATH = join(getPiSquareHomePath(), "agent", "mcp.json");
 const DEFAULT_MCP_CONFIG: McpConfigData = { mcpServers: {} };
 
 /** 项目根必须是本机已存在的绝对路径目录；远程项目没有可写的本机文件。 */
@@ -85,7 +85,7 @@ export async function writeMcpConfig(config: McpConfigData, target: McpConfigTar
 	await stopUnusedManagedMcpRuntimes(previous, next, stopOpenMarketplaceManagedMcpRuntime);
 }
 
-/** 只取 `.mcp.json` 一侧：把 `.tengen/mcp.json` 指向不存在的路径，加载器就只返回兼容文件的内容。 */
+/** 只取 `.mcp.json` 一侧：把 `.pi-square/mcp.json` 指向不存在的路径，加载器就只返回兼容文件的内容。 */
 export async function readCompatMcpConfig(cwd: string): Promise<McpConfigData> {
 	if (isSshProjectUri(cwd) || !isAbsolute(cwd)) return { ...DEFAULT_MCP_CONFIG };
 	const source = new FileMcpConfigSource({
@@ -97,7 +97,7 @@ export async function readCompatMcpConfig(cwd: string): Promise<McpConfigData> {
 	});
 	const servers: McpConfigData["mcpServers"] = {};
 	for (const [name, server] of Object.entries(source.loadProject()?.mcpServers ?? {})) {
-		// 外部文件可能带有 Tengen 不认识的字段：逐个校验，认不出的只影响自己。
+		// 外部文件可能带有 pi-square 不认识的字段：逐个校验，认不出的只影响自己。
 		try {
 			Object.assign(servers, validateMcpConfig({ mcpServers: { [name]: server } }).mcpServers);
 		} catch {
@@ -246,7 +246,7 @@ function explicitTarget(input: McpTargetInput | undefined): McpConfigTarget | un
 }
 
 const COMPAT_READ_ONLY_MESSAGE = (name: string) =>
-	`MCP server "${name}" is defined in the project's .mcp.json, which Tengen does not modify. Edit that file directly.`;
+	`MCP server "${name}" is defined in the project's .mcp.json, which pi-square does not modify. Edit that file directly.`;
 
 export class McpSettingsService {
 	private mutationQueue: Promise<void> = Promise.resolve();

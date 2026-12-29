@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
-import { RuntimeToolExecutionError } from "@tengen/runtime-core/kernel";
+import { RuntimeToolExecutionError } from "@pi-square/runtime-core/kernel";
 import type {
 	EditOperations,
 	NodeFileReadSession,
 	WriteOperations,
 	WritePathPolicy,
-} from "@tengen/runtime-node/coding";
-import { type SshConnection, type SshMutationTarget, SshRemoteCommandError } from "@tengen/ssh-transport";
+} from "@pi-square/runtime-node/coding";
+import { type SshConnection, type SshMutationTarget, SshRemoteCommandError } from "@pi-square/ssh-transport";
 
 function revisionConflict(): never {
 	throw new RuntimeToolExecutionError("Remote file changed before commit. Read the current file and retry.", {

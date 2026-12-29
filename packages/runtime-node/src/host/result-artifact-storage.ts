@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import type { McpToolResultArtifactStore, McpToolResultArtifactWriteRequest } from "@tengen/runtime-mcp";
-import type { RuntimeToolResultArtifactStore, RuntimeToolResultArtifactWriteRequest } from "@tengen/runtime-tools";
+import type { McpToolResultArtifactStore, McpToolResultArtifactWriteRequest } from "@pi-square/runtime-mcp";
+import type { RuntimeToolResultArtifactStore, RuntimeToolResultArtifactWriteRequest } from "@pi-square/runtime-tools";
 
 interface ResultArtifactWriteRequest {
 	readonly sessionId: string;

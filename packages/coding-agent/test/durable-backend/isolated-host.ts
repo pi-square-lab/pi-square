@@ -1,10 +1,14 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import type { Api, Model, StreamFunction } from "@tengen/ai";
-import { RuntimeHost, RuntimeModel } from "@tengen/runtime-core";
-import { SessionExtensionFunctionRegistry } from "@tengen/runtime-core/session-extensions";
-import { nodeSandboxGrantStore } from "@tengen/runtime-node/sandbox";
-import { createDurableSessionBackend, type DurableHostBinding, readDurableHistory } from "@tengen/runtime-pi-durable";
+import type { Api, Model, StreamFunction } from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
+import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
+import { nodeSandboxGrantStore } from "@pi-square/runtime-node/sandbox";
+import {
+	createDurableSessionBackend,
+	type DurableHostBinding,
+	readDurableHistory,
+} from "@pi-square/runtime-pi-durable";
 import type { CodingAgentSessionExecutionEnvironmentFactory } from "../../src/composition/contracts/index.js";
 import { bindCodingAgentReadSession } from "../../src/composition/read-session-binding.js";
 import { createCodingAgentRuntimeHostSessionConfig } from "../../src/composition/runtime-host-session-config.js";

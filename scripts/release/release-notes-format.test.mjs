@@ -8,12 +8,12 @@ import {
 	validateReleaseNotes,
 } from "./release-notes-format.mjs";
 
-const FOOTER = "**Full Changelog**: https://github.com/tengen-agent/tengen/compare/v0.6.13...v0.6.14";
+const FOOTER = "**Full Changelog**: https://github.com/pi-square-lab/pi-square/compare/v0.6.13...v0.6.14";
 
 /** 一份能通过门禁的双语说明；各用例只替换要测的那一段。 */
 function note({ en = "- Plugins can now reuse the host's keycaps.", zh = "- 插件可以复用宿主的快捷键键帽。" } = {}) {
 	return [
-		"# Tengen 0.6.14",
+		"# pi-square 0.6.14",
 		"<!-- release-status: unreleased -->",
 		"",
 		"## English",
@@ -43,12 +43,12 @@ describe("parseReleaseNotes", () => {
 		expect(parsed.languages.en.total).toBe(1);
 		expect(parsed.languages.zh.total).toBe(2);
 		expect(parsed.languages.zh.sections.added).toHaveLength(2);
-		expect(parsed.footerUrl).toBe("https://github.com/tengen-agent/tengen/compare/v0.6.13...v0.6.14");
+		expect(parsed.footerUrl).toBe("https://github.com/pi-square-lab/pi-square/compare/v0.6.13...v0.6.14");
 	});
 
 	// 旧文件是单语正文，解析结果为空即可——校验会明确要求改成双语结构。
 	it("旧版单语说明不会被误认成双语", () => {
-		const parsed = parseReleaseNotes("# Tengen 0.5.70\n<!-- release-status: released 2026-10-29 -->\n\n## 新增\n\n- 一条\n");
+		const parsed = parseReleaseNotes("# pi-square 0.5.70\n<!-- release-status: released 2026-10-29 -->\n\n## 新增\n\n- 一条\n");
 		expect(parsed.hasLanguageHeadings).toBe(false);
 		expect(parsed.strayHeadings).toEqual([{ level: 2, heading: "新增", line: 4 }]);
 	});
@@ -60,7 +60,7 @@ describe("validateReleaseNotes", () => {
 	});
 
 	it("要求中英两段都在", () => {
-		const single = "# Tengen 0.6.14\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n";
+		const single = "# pi-square 0.6.14\n<!-- release-status: unreleased -->\n\n## 新增\n\n- 一条\n";
 		expect(validate(single).problems.join()).toMatch(/## English.*## 中文/s);
 	});
 
@@ -108,8 +108,8 @@ describe("validateReleaseNotes", () => {
 	});
 
 	it("首个版本没有上一版时，接受 commits/v<版本> 的 Full Changelog", () => {
-		const initialFooter = "**Full Changelog**: https://github.com/tengen-agent/tengen/commits/v0.1.0";
-		const initial = note().replace("# Tengen 0.6.14", "# Tengen 0.1.0").replace(FOOTER, initialFooter);
+		const initialFooter = "**Full Changelog**: https://github.com/pi-square-lab/pi-square/commits/v0.1.0";
+		const initial = note().replace("# pi-square 0.6.14", "# pi-square 0.1.0").replace(FOOTER, initialFooter);
 		expect(validateReleaseNotes(initial, { version: "0.1.0", previousTag: null })).toEqual({
 			problems: [],
 			warnings: [],
@@ -178,7 +178,7 @@ describe("配图", () => {
 	});
 
 	it("两段共用同一张图只上传一次", () => {
-		const shared = `![Tengen 0.6.14](${releaseImageUrl("0.6.14", "banner.webp")})`;
+		const shared = `![pi-square 0.6.14](${releaseImageUrl("0.6.14", "banner.webp")})`;
 		const text = note({ en: `${shared}\n\n- Plugins can now reuse the host's keycaps.`, zh: `${shared}\n\n- 插件可以复用宿主的快捷键键帽。` });
 		expect(releaseNoteImages(text).map((image) => image.name)).toEqual(["banner.webp"]);
 	});

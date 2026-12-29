@@ -1,4 +1,4 @@
-import { sameProjectLocation } from "@tengen/ssh-transport";
+import { sameProjectLocation } from "@pi-square/ssh-transport";
 
 /**
  * 项目身份比较。

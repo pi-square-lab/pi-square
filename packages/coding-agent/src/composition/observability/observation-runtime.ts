@@ -3,7 +3,7 @@ import {
 	RuntimeObservationHub,
 	type RuntimeObservationPort,
 	type RuntimeObservationPublisher,
-} from "@tengen/runtime-core";
+} from "@pi-square/runtime-core";
 import type { CodingAgentObservationHubOptions } from "../contracts/index.js";
 
 export interface CodingAgentObservationRuntime {

@@ -3,7 +3,7 @@ import { isAppSelfNavigation } from "./main-window-navigation";
 
 describe("isAppSelfNavigation", () => {
 	it("allows reloads of the packaged renderer page", () => {
-		const page = "file:///Applications/Tengen.app/Contents/Resources/renderer/index.html";
+		const page = "file:///Applications/pi-square.app/Contents/Resources/renderer/index.html";
 		expect(isAppSelfNavigation(`${page}#/settings`, page)).toBe(true);
 	});
 
@@ -12,11 +12,11 @@ describe("isAppSelfNavigation", () => {
 	});
 
 	it("rejects web pages so they cannot replace the app window", () => {
-		expect(isAppSelfNavigation("https://github.com/tengen-agent/tengen", "http://localhost:5173/")).toBe(false);
+		expect(isAppSelfNavigation("https://github.com/pi-square-lab/pi-square", "http://localhost:5173/")).toBe(false);
 		expect(
 			isAppSelfNavigation(
-				"https://github.com/tengen-agent/tengen",
-				"file:///Applications/Tengen.app/Contents/Resources/renderer/index.html",
+				"https://github.com/pi-square-lab/pi-square",
+				"file:///Applications/pi-square.app/Contents/Resources/renderer/index.html",
 			),
 		).toBe(false);
 	});
@@ -25,7 +25,7 @@ describe("isAppSelfNavigation", () => {
 		expect(
 			isAppSelfNavigation(
 				"file:///Users/me/notes.md",
-				"file:///Applications/Tengen.app/Contents/Resources/renderer/index.html",
+				"file:///Applications/pi-square.app/Contents/Resources/renderer/index.html",
 			),
 		).toBe(false);
 	});

@@ -1,3 +1,4 @@
+import type { ReleaseNoteImageTarget } from "@pi-square-lab/theme-ui/overlays";
 import { useShortcutScope } from "@shared/shortcuts";
 import {
 	type FilePreviewItem,
@@ -6,7 +7,6 @@ import {
 	updaterRestartDialogOpenAtom,
 	updaterStateAtom,
 } from "@shared/store/atoms";
-import type { ReleaseNoteImageTarget } from "@tengen-agent/theme-ui/overlays";
 import { useAtom, useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -45,7 +45,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		if (!notesOpen) return;
 		let cancelled = false;
 		setCurrentNote(undefined);
-		window.tengen.updater
+		window.piSquare.updater
 			.getCurrentReleaseNote()
 			.then((note) => {
 				if (!cancelled) setCurrentNote(note);
@@ -106,7 +106,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 				viewAll: releasePageUrl
 					? {
 							label: t("updateDialog.viewAll"),
-							onClick: () => void window.tengen.shell.openExternal(releasePageUrl),
+							onClick: () => void window.piSquare.shell.openExternal(releasePageUrl),
 						}
 					: undefined,
 			}
@@ -125,7 +125,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 				...base,
 				primary: {
 					label: t("updateDialog.updateNow"),
-					onClick: () => void window.tengen.updater.download(),
+					onClick: () => void window.piSquare.updater.download(),
 				},
 				...earlier,
 				releaseNote: state.releaseNote,
@@ -154,7 +154,7 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 					label: t("updateDialog.updateNow"),
 					onClick: () => {
 						close();
-						void window.tengen.updater.install();
+						void window.piSquare.updater.install();
 					},
 				},
 				...earlier,
@@ -171,14 +171,14 @@ export function useUpdateRestartDialogModel(): UpdateRestartDialogModel {
 		case "error":
 			return {
 				...base,
-				primary: { label: t("updateDialog.retry"), onClick: () => void window.tengen.updater.check() },
+				primary: { label: t("updateDialog.retry"), onClick: () => void window.piSquare.updater.check() },
 				status: { kind: "error", text: state.error ?? t("updateDialog.errorFallback") },
 				subtitle: t("updateDialog.currentVersion", { version: state.currentVersion }),
 				title: t("updateDialog.errorTitle"),
 				viewAll: releasePageUrl
 					? {
 							label: t("updateDialog.openReleases"),
-							onClick: () => void window.tengen.shell.openExternal(releasePageUrl),
+							onClick: () => void window.piSquare.shell.openExternal(releasePageUrl),
 						}
 					: undefined,
 			};

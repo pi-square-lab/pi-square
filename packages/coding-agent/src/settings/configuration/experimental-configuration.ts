@@ -1,7 +1,7 @@
 import type {
 	RuntimeConfigurationDefinition,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 import { CODEMODE_LEVELS, type CodemodeLevel } from "../../features/codemode/contracts.js";
 
 export { CODEMODE_LEVELS, type CodemodeLevel };

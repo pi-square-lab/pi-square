@@ -1,6 +1,6 @@
 import type { PermissionKind, PermissionStatus, PermissionsSnapshot } from "@preload/api";
 import { cn } from "@shared/lib/utils";
-import { Button } from "@tengen-agent/ui/button";
+import { Button } from "@pi-square-lab/ui/button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -49,7 +49,7 @@ export function PermissionsStep(): JSX.Element {
 
 	const refresh = useCallback(async () => {
 		try {
-			setSnapshot(await window.tengen.permissions.checkAll());
+			setSnapshot(await window.piSquare.permissions.checkAll());
 			setError(null);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
@@ -67,7 +67,7 @@ export function PermissionsStep(): JSX.Element {
 
 	const openPane = useCallback(async (kind: PermissionKind) => {
 		try {
-			await window.tengen.permissions.openPane(kind);
+			await window.piSquare.permissions.openPane(kind);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}
@@ -75,7 +75,7 @@ export function PermissionsStep(): JSX.Element {
 
 	const openComputerUse = useCallback(async () => {
 		try {
-			await window.tengen.appshot.openOnboarding();
+			await window.piSquare.appshot.openOnboarding();
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		}

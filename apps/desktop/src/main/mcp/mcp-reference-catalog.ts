@@ -1,14 +1,14 @@
 import { isAbsolute, join } from "node:path";
-import { CONFIG_DIR_NAME } from "@tengen/coding-agent/config";
-import type { McpServerConfig } from "@tengen/runtime-mcp";
-import { buildBuiltinMcpServers, FileMcpConfigSource, loadTengenCredentials } from "@tengen/runtime-node/mcp";
-import { isSshProjectUri } from "@tengen/ssh-transport";
+import { CONFIG_DIR_NAME } from "@pi-square/coding-agent/config";
+import type { McpServerConfig } from "@pi-square/runtime-mcp";
+import { buildBuiltinMcpServers, FileMcpConfigSource, loadAgentMcpCredentials } from "@pi-square/runtime-node/mcp";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
 import type { McpReferenceableServer, McpServerConfigData } from "../../preload/api-types/mcp.js";
 import { DEFAULT_CONVERSATION_CWD } from "../config/desktop-config-store.js";
 
 /**
  * 会话里 Agent 能看到的 MCP 配置文件，路径与 createDesktopMcpSupervisor 一致：
- * 全局 `<agentDir>/mcp.json`，项目 `<root>/.tengen/mcp.json` 与兼容的 `<root>/.mcp.json`。
+ * 全局 `<agentDir>/mcp.json`，项目 `<root>/.pi-square/mcp.json` 与兼容的 `<root>/.mcp.json`。
  *
  * 远程项目的配置在远端，本机读不到；没有 cwd 时只有全局。两种情况都只读全局，
  * 与会话侧在本机找不到项目文件时的结果相同。
@@ -25,7 +25,7 @@ export function createSessionMcpConfigSource(agentDir: string, cwd: string | und
 
 /** 登录后 runtime 自动挂上的内置服务；名字含 `_` 的会被 supervisor 丢弃，这里同样过滤。 */
 export function loadBuiltinMcpServers(agentDir: string): Record<string, McpServerConfig> {
-	const servers = buildBuiltinMcpServers({ loadCredentials: () => loadTengenCredentials(agentDir) });
+	const servers = buildBuiltinMcpServers({ loadCredentials: () => loadAgentMcpCredentials(agentDir) });
 	return Object.fromEntries(Object.entries(servers).filter(([name]) => name && !name.includes("_")));
 }
 

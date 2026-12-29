@@ -1,9 +1,9 @@
-import type { Api, Message, Model } from "@tengen/ai";
+import type { Api, Message, Model } from "@pi-square/ai";
 import type {
 	ModelCallFrameCompositionContext,
 	RuntimeSnapshotAcquireContext,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
+} from "@pi-square/runtime-core/kernel";
 import type {
 	McpClientHandle,
 	McpResourceReadResult,
@@ -11,9 +11,9 @@ import type {
 	McpToolCallResult,
 	McpToolResultPolicy,
 	RuntimeMcpClientFactory,
-} from "@tengen/runtime-mcp";
-import { EMPTY_MCP_CONFIG_SOURCE } from "@tengen/runtime-mcp";
-import { createNodeMcpSupervisor } from "@tengen/runtime-node/mcp";
+} from "@pi-square/runtime-mcp";
+import { EMPTY_MCP_CONFIG_SOURCE } from "@pi-square/runtime-mcp";
+import { createNodeMcpSupervisor } from "@pi-square/runtime-node/mcp";
 import { describe, expect, it, vi } from "vitest";
 import type { EcosystemHookAwareRuntimeTool } from "../src/adapters/ecosystem/tool-interceptor-adapter.js";
 import type { AgentPluginRuntimeConfig } from "../src/model-context/index.js";

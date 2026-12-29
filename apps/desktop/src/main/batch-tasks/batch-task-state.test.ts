@@ -2,7 +2,7 @@ import { EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import * as atomic from "@tengen/toolkit/atomic-write";
+import * as atomic from "@pi-square/toolkit/atomic-write";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { getTaskState, saveTaskState } from "./batch-task-state.js";
 
@@ -11,8 +11,8 @@ vi.mock("./batch-task-storage", () => ({ discoverBatchProjects: async () => [] }
 
 it("普通 JSONL 保持防抖；阻塞的原子写完成后才可提交受管暂停，旧定时器不重复覆盖", async () => {
 	const project = await mkdtemp(join(import.meta.dirname, ".batch-state-"));
-	vi.stubEnv("TENGEN_HOME", join(project, "home"));
-	const file = join(project, ".tengen", "task-states.json");
+	vi.stubEnv("PI_SQUARE_HOME", join(project, "home"));
+	const file = join(project, ".pi-square", "task-states.json");
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	const gate = new EventEmitter();
 	onTestFinished(async () => {

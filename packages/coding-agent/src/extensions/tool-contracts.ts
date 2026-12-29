@@ -1,5 +1,5 @@
+import type { AgentToolResult, AgentToolUpdateCallback } from "@pi-square/agent-core";
 import type { Static, TSchema } from "@sinclair/typebox";
-import type { AgentToolResult, AgentToolUpdateCallback } from "@tengen/agent-core";
 import type { ConversationScenario } from "../profiles/index.js";
 import type { Theme } from "../theme/index.js";
 import type { ExtensionContext } from "./context-contracts.js";

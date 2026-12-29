@@ -1,4 +1,4 @@
-import { DiagnosticsExportDialogView } from "@tengen-agent/theme-ui/overlays";
+import { DiagnosticsExportDialogView } from "@pi-square-lab/theme-ui/overlays";
 import { createPortal } from "react-dom";
 import { useDiagnosticsExportDialogModel } from "./useDiagnosticsExportDialogModel";
 

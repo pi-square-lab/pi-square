@@ -1,5 +1,5 @@
 import { Link, type ErrorComponentProps } from "@tanstack/react-router";
-import { RouteErrorPageView } from "@tengen-agent/theme-ui/overlays/RouteErrorPageView";
+import { RouteErrorPageView } from "@pi-square-lab/theme-ui/overlays/RouteErrorPageView";
 import { useRouteErrorPageModel } from "../hooks/useRouteErrorPageModel";
 import { Button } from "./ui/button";
 

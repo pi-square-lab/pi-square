@@ -27,7 +27,7 @@ function isVisit(value: unknown): value is RecentSessionVisit {
 }
 
 export const recentSessionVisitsAtom = atomWithStorage<readonly RecentSessionVisit[]>(
-	"tengen-recent-session-visits",
+	"pi-square-recent-session-visits",
 	[],
 	{
 		...storage,

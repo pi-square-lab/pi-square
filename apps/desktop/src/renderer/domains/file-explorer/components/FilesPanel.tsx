@@ -1,4 +1,4 @@
-import { FilesPanelView } from "@tengen-agent/theme-ui/file-explorer/FilesPanelView";
+import { FilesPanelView } from "@pi-square-lab/theme-ui/file-explorer/FilesPanelView";
 import { useFilesPanelModel } from "../hooks/useFilesPanelModel";
 
 interface FilesPanelProps {

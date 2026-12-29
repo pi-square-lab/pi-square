@@ -11,7 +11,7 @@ import {
 	updaterCurrentNotesDialogOpenAtom,
 	updaterRestartDialogOpenAtom,
 } from "@shared/store/atoms";
-import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@tengen-agent/ui/utils";
+import { cn, OVERLAY_BACKDROP_CLASS, PANEL_SHADOW_CLASS } from "@pi-square-lab/ui/utils";
 import { getDefaultStore, useAtomValue } from "jotai";
 import { AnimatePresence, motion } from "motion/react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -68,7 +68,7 @@ export function SettingsModal(): JSX.Element {
 		void loadShortcutBindings().then((bindings) => {
 			if (!cancelled) setToggleShortcut(getEffectiveShortcut("open-settings", bindings));
 		});
-		const unsubscribe = window.tengen?.config?.onShortcutsChanged?.((event) => {
+		const unsubscribe = window.piSquare?.config?.onShortcutsChanged?.((event) => {
 			setToggleShortcut(getEffectiveShortcut("open-settings", event.bindings ?? {}));
 		});
 		return () => {

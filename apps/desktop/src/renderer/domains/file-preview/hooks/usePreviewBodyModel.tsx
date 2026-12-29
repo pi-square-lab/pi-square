@@ -1,6 +1,6 @@
 import { pluginFilePreviewsAtom } from "@shared/store/atoms";
-import type { FilePreviewItem, PreviewBodyViewProps } from "@tengen-agent/theme-ui/file-preview";
-import { getExtension } from "@tengen-agent/theme-ui/file-preview/types";
+import type { FilePreviewItem, PreviewBodyViewProps } from "@pi-square-lab/theme-ui/file-preview";
+import { getExtension } from "@pi-square-lab/theme-ui/file-preview/types";
 import { useAtomValue } from "jotai";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -66,13 +66,13 @@ export function usePreviewBodyModel(
 		if (!path || pluginPreview || !canLoad) return;
 		const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
 		const dir = slash > 0 ? path.slice(0, slash) : path;
-		void window.tengen.fs.watchDir(dir);
-		const unsub = window.tengen.fs.onDirChanged((changed) => {
+		void window.piSquare.fs.watchDir(dir);
+		const unsub = window.piSquare.fs.onDirChanged((changed) => {
 			if (changed === dir) setWatchTick((t) => t + 1);
 		});
 		return () => {
 			unsub();
-			void window.tengen.fs.unwatchDir(dir);
+			void window.piSquare.fs.unwatchDir(dir);
 		};
 	}, [itemPath, canLoad, pluginPreview]);
 
@@ -138,10 +138,10 @@ async function loadItem(
 ): Promise<Extract<LoadState, { status: "loaded" | "unsupported" }>> {
 	if (path) {
 		if (declaredTextFormat) {
-			const result = await window.tengen.fs.readFile(path);
+			const result = await window.piSquare.fs.readFile(path);
 			return { status: "loaded", content: result.content, extension: ext };
 		}
-		const result = await window.tengen.fs.readTextPreviewFile(path);
+		const result = await window.piSquare.fs.readTextPreviewFile(path);
 		return result.status === "text"
 			? { status: "loaded", content: result.content, extension: "" }
 			: { status: "unsupported" };

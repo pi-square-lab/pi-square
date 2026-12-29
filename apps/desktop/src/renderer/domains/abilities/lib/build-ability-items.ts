@@ -3,6 +3,12 @@
  * installed / localVersion / needsUpdate 一律以安装台账为准（ADR-0049），
  * enabled 才回各自运行时读（skills 清单 / mcp.json / 插件注册表）。
  */
+
+import {
+	getSkillDisplayDescription,
+	getSkillDisplayName,
+	isSkillVisibleOnSurface,
+} from "@pi-square-lab/capability-sdk";
 import type {
 	AbilityLedger,
 	AbilityLedgerEntry,
@@ -15,7 +21,6 @@ import type {
 } from "@preload/api";
 import type { AbilityMember, MarketAbility } from "@shared/lib/api";
 import { builtinSkillIconUrl } from "@shared/lib/builtin-skill-icons";
-import { getSkillDisplayDescription, getSkillDisplayName, isSkillVisibleOnSurface } from "@tengen-agent/capability-sdk";
 import type { TFunction } from "i18next";
 import {
 	type BuiltinMcpPreset,
@@ -211,7 +216,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 	}
 
 	// 运行时列出、但不进台账的只读 skill：随 App 分发的内置（source=builtin）走 builtin 来源，
-	// `~/.agents/skills` 里用户自己放的、插件贡献的都是本地来源，不能算 Tengen 内置。
+	// `~/.agents/skills` 里用户自己放的、插件贡献的都是本地来源，不能算 pi-square 内置。
 	for (const skill of localSkills) {
 		const isBuiltin = skill.source === "builtin";
 		const isExternal = !isBuiltin && isReadonlyLocalSkillSource(skill.source);
@@ -252,7 +257,7 @@ export function buildSkillAbilities(market: MarketAbility[], state: LocalAbility
 				(skill.source === "plugin" && skill.sourcePluginId
 					? { kind: "provided", providerType: "plugin", providerId: skill.sourcePluginId }
 					: skill.source === "builtin"
-						? { kind: "builtin", providerId: "tengen" }
+						? { kind: "builtin", providerId: "pi-square" }
 						: { kind: "native", scope: skill.source }),
 			searchTerms: terms(skill.name, getSkillDisplayName(skill), getSkillDisplayDescription(skill)),
 		});

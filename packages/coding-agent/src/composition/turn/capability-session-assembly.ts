@@ -1,5 +1,5 @@
-import type { EcosystemHookRuntime } from "@tengen/ecosystem-adapter";
-import type { RuntimeModel } from "@tengen/runtime-core";
+import type { EcosystemHookRuntime } from "@pi-square/ecosystem-adapter";
+import type { RuntimeModel } from "@pi-square/runtime-core";
 import type {
 	AgentFeatureDefinition,
 	ContinuationPolicyContext,
@@ -7,10 +7,10 @@ import type {
 	RuntimeCapabilityDefinition,
 	RuntimeSnapshotProvider,
 	RuntimeToolDefinition,
-} from "@tengen/runtime-core/kernel";
-import type { SessionExtensionContinuationSource } from "@tengen/runtime-core/session-extensions";
-import type { McpRuntimeToolDescriptor } from "@tengen/runtime-mcp";
-import { guardCodingToolRegistration } from "@tengen/runtime-tools";
+} from "@pi-square/runtime-core/kernel";
+import type { SessionExtensionContinuationSource } from "@pi-square/runtime-core/session-extensions";
+import type { McpRuntimeToolDescriptor } from "@pi-square/runtime-mcp";
+import { guardCodingToolRegistration } from "@pi-square/runtime-tools";
 import { createEcosystemToolInterceptor } from "../../adapters/ecosystem/tool-interceptor-adapter.js";
 import { CodingAgentPromptRequestAdapter } from "../../adapters/runtime-core/prompt-request-adapter.js";
 import { CodingAgentLegacyImageSettingsRuntime } from "../../adapters/settings/legacy-image-settings-adapter.js";

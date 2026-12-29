@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { isSshProjectUri } from "@tengen/ssh-transport";
-import type { ArtifactPersistInput, PersistedArtifact } from "@tengen-agent/capability-sdk";
+import { isSshProjectUri } from "@pi-square/ssh-transport";
+import type { ArtifactPersistInput, PersistedArtifact } from "@pi-square-lab/capability-sdk";
 import { assertFilesystemPathWithinProject, writeFilesystemFile } from "../filesystem/filesystem-service.js";
 import { putPluginBlobFromFile } from "../plugins/plugin-storage-service.js";
 import type { ArtifactStore } from "./artifact-store.js";

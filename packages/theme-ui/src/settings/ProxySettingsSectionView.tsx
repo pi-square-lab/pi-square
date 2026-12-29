@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { Switch } from "@tengen-agent/ui";
+import { Switch } from "@pi-square-lab/ui";
 import { MotionSelect } from "./MotionSelect";
 import { SettingRow, SettingSection, type SettingSectionMeta } from "./SettingChrome";
 import { InputField } from "./SettingsFormFields";

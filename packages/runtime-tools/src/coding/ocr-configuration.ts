@@ -1,23 +1,23 @@
 import type {
 	RuntimeConfigurationDefinition,
 	RuntimeConfigurationJsonObject,
-} from "@tengen/runtime-core/configuration";
+} from "@pi-square/runtime-core/configuration";
 
-export const TENGEN_OCR_CONFIGURATION_ID = "tengen.ocr";
+export const PI_SQUARE_OCR_CONFIGURATION_ID = "pi-square.ocr";
 export const DEFAULT_OCR_PROVIDER_ID = "desktop-app:ppocrv5";
 
 export type OcrRemoteProviderPolicy = "never" | "ask" | "allowed";
 export type OcrDefaultOutput = "text" | "line" | "word" | "document-tree";
 
-export interface TengenOcrConfiguration extends RuntimeConfigurationJsonObject {
+export interface PiSquareOcrConfiguration extends RuntimeConfigurationJsonObject {
 	readonly defaultProviderId: string;
 	readonly remoteProviderPolicy: OcrRemoteProviderPolicy;
 	readonly cacheResults: boolean;
 	readonly defaultOutput: OcrDefaultOutput;
 }
 
-export const TENGEN_OCR_CONFIGURATION = Object.freeze({
-	id: TENGEN_OCR_CONFIGURATION_ID,
+export const PI_SQUARE_OCR_CONFIGURATION = Object.freeze({
+	id: PI_SQUARE_OCR_CONFIGURATION_ID,
 	schemaVersion: 1,
 	descriptor: {
 		title: "Text recognition (OCR)",
@@ -39,7 +39,7 @@ export const TENGEN_OCR_CONFIGURATION = Object.freeze({
 			controls: { defaultProviderId: { kind: "ocr-provider-select" } },
 		},
 	},
-	codec: { decode: decodeTengenOcrConfiguration },
+	codec: { decode: decodePiSquareOcrConfiguration },
 	defaultValue: {
 		defaultProviderId: DEFAULT_OCR_PROVIDER_ID,
 		remoteProviderPolicy: "ask",
@@ -47,9 +47,9 @@ export const TENGEN_OCR_CONFIGURATION = Object.freeze({
 		defaultOutput: "text",
 	},
 	apply: "next-turn",
-} satisfies RuntimeConfigurationDefinition<TengenOcrConfiguration>);
+} satisfies RuntimeConfigurationDefinition<PiSquareOcrConfiguration>);
 
-function decodeTengenOcrConfiguration(value: unknown): TengenOcrConfiguration {
+function decodePiSquareOcrConfiguration(value: unknown): PiSquareOcrConfiguration {
 	if (!isRecord(value)) throw new TypeError("Invalid OCR configuration");
 	const defaultProviderId = nonEmptyString(value.defaultProviderId, "defaultProviderId");
 	if (!isRemotePolicy(value.remoteProviderPolicy)) throw new TypeError("Invalid OCR remote provider policy");
