@@ -1,0 +1,108 @@
+import childProcess from "node:child_process";
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { z } from "zod";
+
+// 只验证签名环境交出的候选，不下载、安装、发布或给 QA 应用配置更新源。
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const version = z.string().regex(/^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/);
+const target = z.strictObject({
+	product: z.literal("pi-square"),
+	appId: z.literal("dev.pi-square.desktop"),
+	platform: z.literal("win32"),
+	arch: z.enum(["x64", "arm64"]),
+	channel: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
+	version,
+	expires: z.iso.datetime(),
+	installer: digest,
+	launcher: digest,
+	application: digest,
+});
+const policy = z.strictObject({
+	publicKey: z.string().startsWith("-----BEGIN PUBLIC KEY-----"),
+	certificateSha256: digest,
+	currentVersion: version,
+	arch: target.shape.arch,
+	channel: target.shape.channel,
+});
+
+async function regular(path: string, limit = Infinity) {
+	const file = await lstat(path);
+	if (!file.isFile() || file.nlink !== 1 || file.size === 0 || file.size > limit || (await realpath(path)) !== path)
+		throw new Error("Expected a local, non-linked candidate file");
+}
+
+async function hash(path: string) {
+	const sum = createHash("sha256");
+	for await (const chunk of createReadStream(path)) sum.update(chunk);
+	return sum.digest("hex");
+}
+
+// 路径只通过环境传给系统命令，不能作为 PowerShell 代码或通配符解析。
+const inspect = `
+$ErrorActionPreference = 'Stop'
+$s = Get-AuthenticodeSignature -LiteralPath $env:PI_SQUARE_VERIFY_FILE
+if ($s.Status -ne 'Valid' -or $s.SignatureType -ne 'Authenticode' -or !$s.TimeStamperCertificate -or !$s.SignerCertificate) {
+  Write-Output 'untrusted'
+  exit 0
+}
+$hash = [System.Security.Cryptography.SHA256]::Create()
+try { [BitConverter]::ToString($hash.ComputeHash($s.SignerCertificate.RawData)).Replace('-', '').ToLowerInvariant() }
+finally { $hash.Dispose() }
+`;
+
+export async function verifyWindowsUpdateTrust(directory: string, trusted: unknown) {
+	const expected = policy.parse(trusted);
+	const root = resolve(directory);
+	const json = join(root, "pi-square-update.json");
+	const signature = `${json}.sig`;
+	await regular(json, 16384);
+	await regular(signature, 64);
+	const data = await readFile(json);
+	const key = createPublicKey(expected.publicKey);
+	if (key.asymmetricKeyType !== "ed25519" || !verify(null, data, key, await readFile(signature)))
+		throw new Error("Invalid pi-square update signature");
+	const manifest = target.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(data)));
+	if (manifest.channel !== expected.channel || manifest.arch !== expected.arch || Date.parse(manifest.expires) <= Date.now())
+		throw new Error("Wrong or expired pi-square update target");
+	const current = expected.currentVersion.split(".").map(Number);
+	const next = manifest.version.split(".").map(Number);
+	const changed = next.findIndex((part, index) => part !== current[index]);
+	if (changed < 0 || next[changed] < current[changed]) throw new Error("Expected a newer pi-square version");
+	const files = [
+		[join(root, `pi-square-${manifest.version}-win-${manifest.arch}.exe`), manifest.installer],
+		[join(root, "pi-square.exe"), manifest.launcher],
+		[join(root, "versions", manifest.version, "pi-square.exe"), manifest.application],
+	] as const;
+	for (const [path, sha256] of files) {
+		await regular(path);
+		if ((await hash(path)) !== sha256) throw new Error("Mismatched pi-square update digest");
+		const systemRoot = process.env.SystemRoot;
+		if (process.platform !== "win32" || !systemRoot || !isAbsolute(systemRoot)) throw new Error("Windows is required");
+		const shell = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+		const signer = childProcess.execFileSync(shell, ["-NoProfile", "-NonInteractive", "-Command", inspect], {
+			env: { SystemRoot: systemRoot, PI_SQUARE_VERIFY_FILE: path },
+			windowsHide: true,
+			timeout: 30000,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		if (signer.trim() === "untrusted") throw new Error("Expected a valid timestamped Authenticode signature");
+		if (signer.trim() !== expected.certificateSha256 || (await hash(path)) !== sha256)
+			throw new Error("Unexpected pi-square signer or changed artifact");
+	}
+	return { version: manifest.version, arch: manifest.arch, channel: manifest.channel };
+}
+
+if (import.meta.main) {
+	const [, , directory, policyFile] = process.argv;
+	if (process.platform !== "win32" || process.argv.length !== 4)
+		throw new Error("Expected Windows, candidate directory and trusted policy");
+	const path = resolve(policyFile);
+	const location = relative(resolve(directory), path);
+	if (!isAbsolute(location) && !location.startsWith(`..${sep}`)) throw new Error("Policy must be outside the candidate");
+	await regular(path, 16384);
+	console.log(await verifyWindowsUpdateTrust(directory, JSON.parse(await readFile(path, "utf8"))));
+}
