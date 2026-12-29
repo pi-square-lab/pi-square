@@ -1,104 +1,75 @@
 ---
 title: 使用 Coding Agent SDK
-description: 在 TypeScript 进程内创建 Agent 会话、订阅事件、发送任务并正确关闭资源。
+description: 由受信 TypeScript 宿主绑定受管会话，订阅文本增量，按交付键重提输入，并从只读目录选择恢复目标。
 ---
 
-`@tengen/coding-agent/sdk` 是进程内集成入口。它提供类型化 Session、Host 和离线会话目录，不要求通过 CLI 或解析 stdout。
+`@pi-square/coding-agent/sdk` 只在 pi-square 工作区内使用。每次打开会话，受信宿主都要提供完整的 `CreateCodingAgentSessionOptions`。SDK 不会自动查找用户目录、导入旧会话或改用内存存储。
 
-<Callout type="info" title="只在 monorepo 内可用">
-  `@tengen/coding-agent` 目前没有发布到 npm，只能在 Tengen monorepo 内以 workspace 依赖（`"@tengen/coding-agent": "workspace:*"`）引用。仓库外的宿主请改用 [RPC 模式](/developers/rpc/) 驱动已安装的桌面应用。
-</Callout>
+如果你只想从脚本发送一条消息，使用 [CLI](/developers/cli-and-settings/)。仓库外的程序可以通过 [RPC](/developers/rpc/) 驱动独立进程。
 
-## 创建最小会话
+## 由宿主准备绑定
+
+以下四项必须对应同一授权范围。不要把模型输出、RPC 请求或用户输入的路径直接当成绑定。
+
+| 字段 | 宿主提供的内容 |
+| --- | --- |
+| `composition` | 工作目录 `cwd`、初始模型、模型目录、工具和执行环境。宿主负责凭据和权限。 |
+| `product` | 同一独占实例提供的 `createBackend` 与 `createConversationPersistence`，不能分别从两个实例取得。 |
+| `directory` | 当前授权目录 `catalog`、新身份分配方法 `createSessionId()`，以及路径和身份的双向核验方法。 |
+| `storage` | 新建用 `file-create` 和 `conversationDir`；恢复用 `file-resume`、同一 `conversationDir` 和已核实的原 `sessionPath`。 |
+
+## 提交一次输入
+
+下面的函数接收宿主已准备好的绑定，不会在导入时创建会话。先订阅文本增量，再发起请求；即使订阅或提交失败，也要等待关闭。
 
 ```typescript
-import { createCodingAgentSession } from "@tengen/coding-agent/sdk";
+import type { CreateCodingAgentSessionOptions } from "@pi-square/coding-agent/sdk";
+import { createCodingAgentSession } from "@pi-square/coding-agent/sdk";
 
-const { session, diagnostics, modelFallbackMessage } =
-  await createCodingAgentSession({
-    cwd: process.cwd(),
-    storage: { kind: "memory" },
-  });
-
-for (const diagnostic of diagnostics) {
-  console.error(diagnostic.code, diagnostic.message);
-}
-
-if (modelFallbackMessage) console.warn(modelFallbackMessage);
-
-const unsubscribe = session.subscribe((event) => {
-  if (event.type === "message_update") {
-    // Consume typed session events in your own UI or logger.
+export async function runPrompt(
+  options: CreateCodingAgentSessionOptions,
+  text: string,
+  messageId: string,
+  onText: (delta: string) => void,
+) {
+  const { session } = await createCodingAgentSession(options);
+  try {
+    session.subscribe((event) => {
+      if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
+        onText(event.assistantMessageEvent.delta);
+      }
+    });
+    await session.prompt(text, { messageId });
+    return { sessionId: session.sessionId, lastAssistantText: session.getLastAssistantText() };
+  } finally {
+    await session.close();
   }
-});
-
-try {
-  await session.prompt("检查当前目录并总结项目结构");
-  console.log(session.getLastAssistantText());
-} finally {
-  unsubscribe();
-  await session.close();
 }
 ```
 
-如果没有通过参数、配置或宿主服务得到可用模型，创建会话会抛出带稳定错误码的 `CodingAgentSessionCreateError`。
+**重提与新输入要区分。** 如果连接中断，恢复原会话后用相同的 `messageId` 和原文重提。已受理的轮次不会再次执行，也可能没有新的文本增量或工具事件。同键异文会被拒绝；新输入使用新键。`lastAssistantText` 是会话最近的回复，可能为空，也可能来自后续轮次，不能当作这个键的回执。
 
-## 选择存储意图
+要统一关闭多个会话，可用 `createCodingAgentHost()` 建立所有权组。它不会创建默认会话；每次 `host.createSession(options)` 仍须提供独立绑定。把 `await host.close()` 放在 `finally` 中。若只是提前停止监听，调用 `subscribe()` 返回的取消函数；`abort()` 中止当前执行，不替代关闭。
 
-| `storage.kind` | 语义 | 必要参数 |
-| --- | --- | --- |
-| `memory` | 会话不落盘 | 无 |
-| `file-create` | 创建新的会话文件 | `conversationDir` |
-| `file-resume` | 恢复指定会话 | `conversationDir`、`sessionPath` |
+## 查询目录并恢复
 
-存储意图应在创建时明确。不要让多个活动 Session 同时写同一个会话文件。
+展示会话列表时不需要打开写者。下面的函数只用受信目录、工作区和会话根查询当前可见的摘要：
 
-## 核心生命周期
+```typescript
+import type { CreateCodingAgentSessionCatalogOptions } from "@pi-square/coding-agent/sdk";
+import { createCodingAgentSessionCatalog } from "@pi-square/coding-agent/sdk";
 
-<Lifecycle aria-label="SDK Session 生命周期">
-  <span>create</span><b>→</b><span>subscribe</span><b>→</b><span>prompt / steer / followUp</span><b>→</b><span>abort or complete</span><b>→</b><span>close</span>
-</Lifecycle>
+export function listSessions({ cwd, conversationDir, directory }: CreateCodingAgentSessionCatalogOptions) {
+  const catalog = createCodingAgentSessionCatalog({ cwd, conversationDir, directory });
+  return catalog.list();
+}
+```
 
-- `prompt()` 启动一个正常用户回合。
-- `steer()` 在当前执行中加入引导消息。
-- `followUp()` 将消息放入后续队列。
-- `abort()` 中止当前执行，但仍需调用 `close()` 释放会话资源。
-- `subscribe()` 返回取消订阅函数，宿主销毁时必须调用。
+1. 用 `list()` 显示可选会话，或用 `findRecent()` 查询最近一条。没有记录时显示空状态，不自动新建。
+2. 用户选定目标后，由宿主重新核实当前授权。摘要不是恢复许可，不要用 ID 拼接路径。关闭原写者后，重建配套的产品实例，提供完整的 `file-resume` 绑定。
+3. 只读最近回复时，在恢复的会话上调用 `getLastAssistantText()`，然后关闭，无需发送消息。要继续对话，直接把恢复绑定交给 `runPrompt`。
+4. 目标被撤权、目录不匹配、已有写者或恢复失败时，向调用方返回错误。不要切换目录、执行器或会话来重试。
 
-## Session、Host 与 Catalog
+工作区的 `packages/coding-agent/examples/sdk/` 包含独立示例：`01-minimal.ts` 转发文本增量，`05-tools.ts` 通过 Host 观察已授权的工具，`11-sessions.ts` 查询目录并恢复。前两个示例各自提交一次输入，不要串起来当作一次提交。
 
-| API | 使用场景 |
-| --- | --- |
-| `createCodingAgentSession()` | 单个明确生命周期的活动会话 |
-| `createCodingAgentHost()` | 批量持有和关闭多个配置彼此隔离的 Coding Agent Session |
-| `createCodingAgentSessionCatalog()` | 离线列出、查询和管理会话元数据 |
-
-Catalog 与活动 Session 分离，不应为了展示会话列表而打开所有会话。
-
-这里的 `CodingAgentHost` 是 SDK 便利所有权组，不是多主 Agent Registry。每个成员可以有独立 cwd、Storage、Tool、MCP、
-Extension Source 和模型资源；若要在一个进程内动态安装、替换或退役不同 `agentId`，应使用
-`@tengen/runtime-core` 的 `RuntimeHost.installAgent()`。
-
-## 可选产品能力
-
-Session 还提供模型和思考档位、工具开关、上下文压缩、自动重试、会话命名、后台任务、子 Agent、待办、MCP 重载、资源重载和 HTML 导出等能力。按需调用，不要在宿主层复制同一状态机。
-
-创建参数可提供：
-
-- `resources`、`skillSources`、`extensionSources`：静态或动态能力来源。
-- `customTools`：类型化自定义工具。
-- `askUserQuestion`：把模型提问交给宿主 UI。
-- `enableBackgroundTasks`、`enableSubagents`、`enableMcp`：显式启用对应能力。
-- `observationHub`：把 Agent、RuntimeHost、Tool、MCP、Prompt 与活动 Session 生命周期事件接到本地 Adapter
-  或上层应用 Hub；Adapter 由调用方持有。
-- `env`：传入受控环境变量，而不是修改进程全局状态。
-
-## 错误与关闭
-
-1. 在创建阶段读取 `diagnostics`，不要静默忽略扩展加载失败。
-2. 订阅 Agent、turn、message、tool、compaction 和 retry 事件，向用户保留终止语义。
-3. 宿主取消时先 `abort()`，再等待或关闭会话。
-4. 将 `close()` 放进 `finally` 或宿主生命周期钩子。
-5. 不从实现目录导入管理器来绕过公共合同。
-
-完整类型以 `@tengen/coding-agent/sdk` 的声明为准。
+完整的权限和能力限制见 [Coding Agent API 参考](/developers/sdk-reference/)。

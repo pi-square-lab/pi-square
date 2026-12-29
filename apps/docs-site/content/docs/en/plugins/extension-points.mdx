@@ -61,10 +61,10 @@ When a tool runs in several sessions at once, call `ctx.ui.isSessionInView(sessi
 
 ### Header actions
 
-A header action (`registerHeaderAction`) can carry both state and a way in: `label` puts text such as the current branch next to the icon, `tone` gives the badge and icon a semantic colour, menu items can declare `checkbox` / `radio` / section labels / loading and empty rows / a single submenu level, and the popover can pick a width (`size`) or upgrade to a host dialog (`host: "dialog"`). `surfaces` decides whether the action appears on the conversation page or the new-session page, and `pin: "prefer"` gives “state that must be visible” a default seat in the header for users who never customised their layout. These fields require Plugin API `^2.11.0`. `labelRole: "readout"` (`^2.13.0`) marks the text as a changing reading such as `≈123 tok/s`, which stays visible even when the header holds more than four actions; when the action is stowed or the header is too narrow it still collapses to the icon, so repeat the reading in `title`, and never mark a command name as a readout. The full contract is in `ui-slots.md` in the SDK manual (`npx tengen-plugin-cli docs` prints its directory).
+A header action (`registerHeaderAction`) can carry both state and a way in: `label` puts text such as the current branch next to the icon, `tone` gives the badge and icon a semantic colour, menu items can declare `checkbox` / `radio` / section labels / loading and empty rows / a single submenu level, and the popover can pick a width (`size`) or upgrade to a host dialog (`host: "dialog"`). `surfaces` decides whether the action appears on the conversation page or the new-session page, and `pin: "prefer"` gives “state that must be visible” a default seat in the header for users who never customised their layout. These fields require Plugin API `^2.11.0`. `labelRole: "readout"` (`^2.13.0`) marks the text as a changing reading such as `≈123 tok/s`, which stays visible even when the header holds more than four actions; when the action is stowed or the header is too narrow it still collapses to the icon, so repeat the reading in `title`, and never mark a command name as a readout. The full contract is in `ui-slots.md` in the SDK manual.
 
 <Callout title="Style through className only" type="warn">
-  A plugin shares one page with the host. Element selectors such as `button`, `div`, or `*` in a stylesheet entry leak into the whole interface, and they leak only on the user's machine. `@tengen-agent/plugin-vite` scopes plugin CSS to the plugin root and wires in the host theme tokens, so semantic classes such as `text-foreground` and `bg-card` work directly.
+  A plugin shares one page with the host. Element selectors such as `button`, `div`, or `*` in a stylesheet entry leak into the whole interface, and they leak only on the user's machine. `@pi-square-lab/plugin-vite` scopes plugin CSS to the plugin root and wires in the host theme tokens, so semantic classes such as `text-foreground` and `bg-card` work directly.
 </Callout>
 
 Panel-style slots (file preview, activity tab, workspace view) must not use viewport-filling fixed overlays, which cover the host's own chrome.
@@ -165,7 +165,7 @@ A missing UI slot permission never surfaces at build time; the contribution is s
 ## Related documentation
 
 <Cards>
-  <Card title="Create your first plugin" href="/plugins/getting-started/" description="The complete loading, build, and installation flow." />
+  <Card title="Explore bundled plugins" href="/plugins/getting-started/" description="Build and loading requirements." />
   <Card title="Manifest and permissions" href="/plugins/manifest-and-permissions/" description="Every manifest field, the permission list, and release checks." />
   <Card title="Plugin capability reference" href="/plugins/capabilities/" description="Find the ctx API and boundary for each goal." />
 </Cards>

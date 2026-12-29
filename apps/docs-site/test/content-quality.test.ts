@@ -101,6 +101,32 @@ describe("documentation content model", () => {
 		expect(englishHome).not.toContain("Let your Agent <br />");
 	});
 
+	it("keeps both reading paths on local pages and the source repository", () => {
+		const repository = "https://github.com/pi-square-lab/pi-square";
+		for (const prefix of ["", "en/"]) {
+			expect(readDocsFile(`${prefix}index.mdx`)).toContain('href="/getting-started/"');
+			const start = readDocsFile(`${prefix}getting-started/index.mdx`);
+			expect(start).toContain("/getting-started/installation-and-updates/");
+			const setup = readDocsFile(`${prefix}getting-started/installation-and-updates.mdx`);
+			expect(setup).toContain(repository);
+			expect(setup).toContain("PI_SQUARE_HOME");
+			expect(setup).toContain("Tengen");
+			expect(setup).toContain("/reference/configuration-paths/");
+			const paths = readDocsFile(`${prefix}reference/configuration-paths.mdx`);
+			expect(paths).toContain("~/.pi-square/agent/auth.json");
+			expect(paths).toMatch(/模型认证与产品登录分开管理|Model credentials and product login state are separate/u);
+		}
+		for (const path of listContentFiles()) {
+			const page = readFileSync(path, "utf8");
+			expect(page, path).not.toMatch(
+				/tengen\.dev|discord\.gg|PI_SQUARE_CODING_AGENT_DIR|pi-square-marketplace|--nogpgcheck|npx (?:@pi-square-lab\/|pi-square-)/iu,
+			);
+			for (const link of page.matchAll(/(?:href=["']|\]\()(https?:\/\/[^"'\s)]+)/gu)) {
+				expect(link[1], path).toBe(repository);
+			}
+		}
+	});
+
 	it("keeps every referenced public image available", () => {
 		const references = new Set<string>();
 		const imagePattern =

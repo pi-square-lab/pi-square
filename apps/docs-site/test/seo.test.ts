@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { buildPageMetadata, buildRootMetadata } from "../lib/seo/metadata";
 import { buildRobotsConfig } from "../lib/seo/robots";
 import {
@@ -8,6 +8,7 @@ import {
 	hasDeprecatedSchemaType,
 } from "../lib/seo/schema";
 import { buildSitemapEntries } from "../lib/seo/sitemap";
+import { createSocialImage } from "../lib/seo/social-image";
 import {
 	DEFAULT_DOCS_SITE_URL,
 	getSiteOrigin,
@@ -27,12 +28,39 @@ describe("site URL helpers", () => {
 		expect(toAbsoluteUrl("/getting-started/", origin)).toBe(`${origin}/getting-started/`);
 	});
 
-	it("prefers DOCS_SITE_URL without a trailing slash", () => {
-		expect(getSiteOrigin("https://docs.tengen.dev/")).toBe(DEFAULT_DOCS_SITE_URL);
+	it("defaults to local docs and accepts only an explicit loopback origin", () => {
+		expect(getSiteOrigin("")).toBe("http://localhost:4321");
+		expect(getSiteOrigin("http://127.0.0.1:5000/")).toBe("http://127.0.0.1:5000");
+		for (const invalid of [
+			"https://docs.tengen.dev/",
+			"http://localhost.example.test",
+			"http://user@localhost",
+			"not a URL",
+		]) {
+			expect(getSiteOrigin(invalid)).toBe(DEFAULT_DOCS_SITE_URL);
+		}
+		expect(buildRootMetadata().authors).toEqual([
+			{ name: "pi-square", url: "https://github.com/pi-square-lab/pi-square" },
+		]);
 	});
 });
 
 describe("metadata", () => {
+	it("renders the social card without downloading fonts or images", async () => {
+		// next/og 的内嵌 WASM 由 data: URL 加载；其他协议一律拒绝，不依赖网络。
+		const localFetch = globalThis.fetch;
+		const requests: string[] = [];
+		vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = input instanceof Request ? input.url : String(input);
+			if (url.startsWith("data:")) return localFetch(input, init);
+			requests.push(url);
+			throw new Error("External requests are disabled");
+		});
+		onTestFinished(() => vi.unstubAllGlobals());
+		const image = await createSocialImage().arrayBuffer();
+		expect([...new Uint8Array(image, 0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+		expect(requests).toEqual([]);
+	});
 	it("uses a title template at the site root and does not suffix the homepage", () => {
 		const root = buildRootMetadata(origin);
 		expect(root.title).toEqual({
@@ -41,7 +69,7 @@ describe("metadata", () => {
 		});
 
 		const home = buildPageMetadata({
-			title: "Tengen 文档",
+			title: "pi-square 文档",
 			description: site.description,
 			path: "/",
 			isHome: true,
@@ -98,11 +126,11 @@ describe("metadata", () => {
 			canonical: "/product/models/",
 			types: { "text/markdown": "/product/models.md" },
 		});
-		expect(metadata.title).toEqual({ absolute: "Configure models | Tengen Documentation" });
+		expect(metadata.title).toEqual({ absolute: "Configure models | pi-square Documentation" });
 		expect(metadata.alternates).not.toHaveProperty("languages");
 		expect(metadata.openGraph).toMatchObject({
 			locale: "en_US",
-			siteName: "Tengen Documentation",
+			siteName: "pi-square Documentation",
 			url: "/product/models/",
 		});
 	});
@@ -143,6 +171,8 @@ describe("structured data", () => {
 		expect(serialized).not.toContain("http://schema.org");
 		expect(serialized).toContain(`${origin}/product/models/`);
 		expect(serialized).toContain(site.githubUrl);
+		expect(serialized).not.toMatch(/downloadUrl|tengen\.dev|discord\.gg/iu);
+		expect(graph["@graph"].find((node) => node["@type"] === "SoftwareApplication")?.url).toBe(site.githubUrl);
 		expect(serialized).toContain("2026-08-01T00:00:00+08:00");
 
 		const breadcrumb = graph["@graph"].find((node) => node["@type"] === "BreadcrumbList");

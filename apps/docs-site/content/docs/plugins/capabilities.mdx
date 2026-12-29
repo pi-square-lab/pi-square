@@ -3,7 +3,7 @@ title: 插件能力参考
 description: 按目标查找 ctx 上的界面、对话、Agent、文件、网络、浏览器、模型、媒体与存储 API 及其权限边界。
 ---
 
-插件 API 由 `@tengen-agent/plugin-sdk` 提供，构建由 `@tengen-agent/plugin-vite` 提供，脚手架与安装命令由 `@tengen-agent/plugin-cli` 提供。插件代码运行在 Desktop renderer 进程的共享 JavaScript realm 内；权限声明用于知情同意和宿主 API 门控，不是 iframe、Worker 或恶意代码沙箱。
+插件 API 由 `@pi-square-lab/plugin-sdk` 提供，构建由 `@pi-square-lab/plugin-vite` 提供，脚手架与安装命令由 `@pi-square-lab/plugin-cli` 提供。插件代码运行在 Desktop renderer 进程的共享 JavaScript realm 内；权限声明用于知情同意和宿主 API 门控，不是 iframe、Worker 或恶意代码沙箱。
 
 `activate(ctx)` 拿到的 `ctx` 是所有能力的唯一出口。宿主在主进程一侧并不认识「插件」这个概念，只认识一个带授权清单的能力会话，因此每一次调用都会被重新校验、约束到本插件的命名空间，并留下审计记录。
 
@@ -44,7 +44,7 @@ description: 按目标查找 ctx 上的界面、对话、Agent、文件、网络
 | 在新会话页摆素材 | `ctx.ui.registerNewSessionContext` | `ui.slot.new-session-context` | 激活条件只能写本插件自己的智能体或能力，拿不到用户逐键输入 |
 | 提供多语言文案 | `ctx.i18n`、`useTranslation` 与包内 `locales/` | 无 | 文案 key 和 `defaultLocale` 要与清单一致 |
 | 读默认工作模式 | `ctx.getAgentMode`、`onAgentModeChanged` | 无 | 读到的是新会话默认模式，不是进行中会话的模式，只用于展示层定制 |
-| 复用宿主组件 | `@tengen-agent/theme-ui/plugin-ui` | 无 | 需在构建配置里开 `hostThemeUi`，见[宿主组件](/plugins/ui-and-hooks/) |
+| 复用宿主组件 | `@pi-square-lab/theme-ui/plugin-ui` | 无 | 需在构建配置里开 `hostThemeUi`，见[宿主组件](/plugins/ui-and-hooks/) |
 
 <Callout title="有两个字段必须判空" type="warn">
   `ctx.capture` 在不支持离屏截图的旧宿主上是 `undefined`；`ctx.gateway` 只对内置官方插件可用，第三方插件一律读到 `undefined`。使用前先判空，不要假设它们存在。
@@ -96,7 +96,7 @@ if (result.status === "queued") {
 
 `activate()` 可以返回一个清理函数或 `Disposable`，把资源所有权绑定到这一次激活上。热更新时新旧激活会短暂共存，各自的清理互不干扰，所以有状态资源优先用这种写法，而不是模块级的 `deactivate()`。
 
-系统内置插件与外置插件的授权策略不同：系统插件随应用发布并自动全量授权，外置插件仍应按不可信代码审查。详见[清单与权限](/plugins/manifest-and-permissions/)。
+插件只使用本版随包身份，不沿用旧插件或第三方插件的授权。详见[清单与权限](/plugins/manifest-and-permissions/)。
 
 ## 发布前验收
 
@@ -106,7 +106,7 @@ if (result.status === "queued") {
   <li>停用、重载和再次启用不会重复注册界面、工具或事件监听。</li>
   <li>撤销任一可选权限后，插件其余能力仍然可用。</li>
   <li>无权限、外部网络失败、文件解析失败和模型失败都能显示可恢复的错误。</li>
-  <li>发布的 `.tengenpkg` 与开发热更新都经过验证；`watch` 下能用不能代替安装包测试。</li>
+  <li>验证随包索引、清单和文件摘要。用户目录中的同名插件不能替换随包版本。</li>
 </Checklist>
 
 <Callout title="插件不是安全沙箱" type="warn">

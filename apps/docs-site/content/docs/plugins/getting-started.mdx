@@ -1,50 +1,11 @@
 ---
-title: 创建第一个插件
-description: 创建、构建并安装一个最小 Tengen 桌面插件。
+title: 了解内置插件
+description: 从同一份 pi-square 源码核对插件清单、构建入口和加载条件。
 ---
 
-## 前置条件
+## 准备源码
 
-- Node 或 Bun。
-- 用于安装和调试插件的 Tengen 桌面客户端（安装与热更新都要求它正在运行）。
-
-**不需要** Tengen 的源码仓库。
-
-## 一条命令起工程
-
-```bash
-npx @tengen-agent/plugin-cli init --id my-plugin --name "My Plugin"
-cd my-plugin && npm install
-```
-
-脚手架会落下 `plugin.json`、Vite + Module Federation 配置、Tailwind 入口，以及一份 `AGENTS.md`。
-
-<Callout title="给 Agent 的第一步" type="info">
-  开发手册随 `@tengen-agent/plugin-sdk` 装进 `node_modules`，**不要硬编码那个路径**——工作区可能
-  把依赖提升到仓库根，一仓多插件时各插件还可能钉不同的 SDK 版本。用命令解析：
-
-  ```bash
-  npx tengen-plugin-cli docs
-  ```
-
-  它打印手册目录的绝对路径与对应的 SDK 版本。因为手册与 SDK 同版本发布，Agent 读到的合同
-  **就是这个工程即将编译的合同**——从网络现取最新文档做不到这一点。
-</Callout>
-
-## 开发闭环
-
-```bash
-npm run dev            # Vite + Module Federation 开发服务器
-npm run validate       # 校验清单与构建产物
-npm run install:tengen  # 构建、打包并装进正在运行的 Tengen
-npx tengen-plugin-cli watch      # 热更新：宿主改从本工程目录加载，改完即生效
-npx tengen-plugin-cli reload <id>  # 提示有 pending 版本时切换过去
-npx tengen-plugin-cli uninstall  # 卸载
-```
-
-`install:tengen` 把归档交给正在运行的桌面端校验、授权、安装，**不会**直接写 `~/.tengen/plugins`。
-
-安装一个更新版本只被记录为 pending，应用继续加载当前活动版本，直到 `reload` 才切换。改了代码却看不到变化时，先确认 `plugin.json` 的 `version` 已经提升。
+使用 [pi-square 源码](https://github.com/pi-square-lab/pi-square) 中的插件、SDK 与宿主。先看 `packages/plugins/tenants.json` 确认本次构建选中的插件，再检查对应目录的清单与入口。下面的结构和代码只解释如何阅读内置插件，不提供第三方安装或发布入口。
 
 ## 项目结构
 
@@ -63,17 +24,17 @@ npx tengen-plugin-cli uninstall  # 卸载
 
 ## 配置构建
 
-通过 `@tengen-agent/plugin-vite` 配置 Module Federation：
+通过 `@pi-square-lab/plugin-vite` 配置 Module Federation：
 
 ```ts
 import tailwindcss from "@tailwindcss/vite";
-import { tengenPluginFederation } from "@tengen-agent/plugin-vite";
+import { piSquarePluginFederation } from "@pi-square-lab/plugin-vite";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		tengenPluginFederation({
+		piSquarePluginFederation({
 			name: "my_plugin",
 			entry: "./src/index.tsx",
 			expose: "./plugin",
@@ -86,7 +47,7 @@ export default defineConfig({
 ## 创建入口
 
 ```tsx
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 
 function MyPanel() {
 	return <div className="p-3 text-sm text-foreground">插件已加载</div>;
@@ -103,67 +64,9 @@ export default definePlugin({
   Module Federation 的共享 React 依赖在 bootstrap 后才可用。把 JSX 放在组件或 `activate()` 调用后的执行路径中。
 </Callout>
 
-## 构建与加载
+## 验证加载
 
-按开发调试与正式发布选择路径：
-
-<Tabs items={["开发调试", "发布安装"]}>
-  <Tab value="开发调试">
-    先用 `npm run install:tengen` 装一次（让宿主拿到清单与授权），再运行 `npx tengen-plugin-cli watch`：宿主改从本工程目录加载，React 组件与 CSS 走 Vite HMR，入口、`plugin.json`、locale 改动只替换本插件的激活。改动后可快速验证界面与工具注册，但权限、`commands` 这类安装态内容变化后要重新安装，发布前仍要执行生产构建并测试 `.tengenpkg` 安装流程。
-  </Tab>
-  <Tab value="发布安装">
-    <Steps>
-      <Step>
-        ### 生产构建
-
-        运行 `npm run build`（即 `vite build`），生成 `dist/mf-manifest.json`、`remoteEntry.js` 和样式文件。
-      </Step>
-      <Step>
-        ### 打包归档
-
-        运行 `npm run pack`（即 `tengen-plugin pack`）生成发布包。发布包使用 `.tengenpkg` 扩展名和 ZIP 容器，并在归档根目录包含 `plugin.json` 和 `dist/`。安装了 Tengen 后可以双击该文件安装。
-      </Step>
-      <Step>
-        ### 安装并启用
-
-        在侧栏 **能力** 页打开 **添加能力 → 导入插件包**，选择 `.tengenpkg` 文件（旧版 `.zip` 仍可导入，需包含 `plugin.json`）；安装后在 **启用与权限** 对话框中启用并授权。
-      </Step>
-      <Step>
-        ### 验证加载
-
-        打开插件注册的界面或触发其工具，确认产物确实被宿主加载。
-      </Step>
-    </Steps>
-  </Tab>
-</Tabs>
-
-## 发布多个能力：能力市场仓库
-
-一个仓库要上架多个能力（插件、MCP、Skill）时，用市场骨架：
-
-```bash
-npx @tengen-agent/plugin-cli init hub --name my-market \
-  --repository https://github.com/me/my-market --min-app-version 0.6.35
-```
-
-`--min-app-version` 是这些能力支持的最低 Tengen 桌面端版本，按你实际用到的宿主能力填写，不要高于用户手里的版本，否则所有人都装不上。它生成 `.tengen/marketplace.json` 索引、`abilities/` 目录约定、一份仓库级 `AGENTS.md`，以及跑
-`sync --check` 的 CI。之后在 `abilities/plugins/<slug>` 里照常 `init` 即可——**开发命令一律作用于
-最近的那个能力目录**，所以在市场仓库里开发与开发单插件完全一样。
-
-索引里的 `version`、`config.api_version`、`config.permissions` 都是从能力包推导的派生字段，
-由工具对账：
-
-```bash
-npx @tengen-agent/plugin-cli sync          # 回填派生字段，并推进 marketplaceVersion
-npx @tengen-agent/plugin-cli sync --check  # 只报不写，非零退出（CI 用）
-```
-
-<Callout title="三条会咬人的约束" type="warn">
-  索引条目的 `version` 与能力包不等时，宿主同步**直接失败**；`plugin.json` 的 `entry` / `styles`
-  不在已发布目录里时，本地能装、市场上装不了（客户端不会替你构建，所以那些目录要提交 `dist/`）；
-  改了内容却没换 `marketplaceVersion` 时，客户端既不报错也不更新——用户只是永远收不到。
-  `sync --check` 三条都会守住。
-</Callout>
+随包索引、插件标识、清单和文件摘要必须一致。修改后按当前分支的构建说明重新生成随包资源，检查实际界面和权限。不要从其他产品复制插件、权限记录或开发链接；不能通过双击归档、放入用户目录或启动热更新服务加载。
 
 ## 下一步
 

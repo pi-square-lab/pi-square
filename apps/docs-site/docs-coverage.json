@@ -6,7 +6,8 @@
 			"id": "onboarding",
 			"source": "apps/desktop/src/renderer/onboarding",
 			"status": "complete",
-			"pages": ["/getting-started/"]
+			"pages": ["/getting-started/", "/getting-started/installation-and-updates/"],
+			"note": "当前仅提供源码，首次配置使用独立数据根，不提供安装、更新或跨产品迁移。"
 		},
 		{
 			"id": "core-workflow",
@@ -61,7 +62,7 @@
 		},
 		{
 			"id": "design-canvas",
-			"source": "packages/plugins/presets/tengen-ui-design",
+			"source": "packages/plugins/presets/pi-square-ui-design",
 			"status": "complete",
 			"pages": ["/product/design/"]
 		},
@@ -130,7 +131,8 @@
 		},
 		{
 			"id": "coding-agent-public-api",
-			"source": "packages/coding-agent/package.json#exports",
+			"source": ["packages/coding-agent/package.json#exports", "packages/coding-agent/src/public-api/sdk.ts", "packages/coding-agent/src/host/sdk-session/managed-sdk.ts", "packages/coding-agent/docs/sdk.md", "packages/coding-agent/examples/sdk"],
+			"note": "SDK 仅支持显式受管绑定；已覆盖会话授权、只读目录、恢复、消息重提与资源关闭。",
 			"status": "partial",
 			"pages": ["/developers/overview/", "/developers/sdk/", "/developers/sdk-reference/", "/developers/rpc/", "/developers/cli-and-settings/"]
 		},
@@ -164,7 +166,7 @@
 		},
 		{
 			"id": "plugin-capabilities",
-			"source": ["packages/plugins/plugin-sdk", "packages/plugins/plugin-vite", "packages/plugins/plugin-cli", "docs/plugin"],
+			"source": ["packages/plugins/tenants.json", "packages/plugins/plugin-sdk", "packages/plugins/plugin-vite", "apps/desktop/src/main/plugins/bundled-plugin-index.ts"],
 			"status": "partial",
 			"pages": ["/plugins/overview/", "/plugins/getting-started/", "/plugins/manifest-and-permissions/", "/plugins/extension-points/", "/plugins/capabilities/", "/plugins/ui-and-hooks/"]
 		},

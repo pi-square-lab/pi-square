@@ -1,19 +1,16 @@
 import { getDocsMessages, localeConfig, type DocsLanguage } from "./i18n";
 
-export const DEFAULT_DOCS_SITE_URL = "https://docs.tengen.dev";
+export const DEFAULT_DOCS_SITE_URL = "http://localhost:4321";
 
 export const site = {
-	name: "Tengen",
-	title: "Tengen 文档",
+	name: "pi-square",
+	title: "pi-square 文档",
 	description:
-		"Tengen 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
+		"pi-square 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
 	locale: localeConfig.zh.intlLocale,
 	openGraphLocale: localeConfig.zh.openGraphLocale,
-	marketingUrl: "https://tengen.dev",
-	downloadUrl: "https://tengen.dev/download",
-	githubUrl: "https://github.com/tengen-agent/tengen",
-	discordUrl: "https://discord.gg/qGqkk22Vg9",
-	logoPath: "/images/tengen-app-icon.webp",
+	githubUrl: "https://github.com/pi-square-lab/pi-square",
+	logoPath: "/images/pi-square-app-icon.webp",
 	ogImagePath: "/opengraph-image/",
 	applicationCategory: "DeveloperApplication",
 	operatingSystem: "Windows, macOS, Linux",
@@ -21,16 +18,16 @@ export const site = {
 
 export const localizedSite = {
 	zh: {
-		title: "Tengen 文档",
+		title: "pi-square 文档",
 		description:
-			"Tengen 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
+			"pi-square 把模型、本地文件和本机工具放进同一个桌面 Agent 工作台。本站提供快速开始、实战示例，以及权限、批量、自动化、插件、主题与 SDK 指南。",
 		openGraphLocale: localeConfig.zh.openGraphLocale,
 		locale: localeConfig.zh.intlLocale,
 	},
 	en: {
-		title: "Tengen Documentation",
+		title: "pi-square Documentation",
 		description:
-			"Tengen brings models, local files, and machine tools into one desktop Agent workspace. Learn how to get started, build workflows, configure permissions, extend Tengen, and use the SDK.",
+			"pi-square brings models, local files, and machine tools into one desktop Agent workspace. Learn how to get started, build workflows, configure permissions, extend pi-square, and use the SDK.",
 		openGraphLocale: localeConfig.en.openGraphLocale,
 		locale: localeConfig.en.intlLocale,
 	},
@@ -110,7 +107,7 @@ export function getLocalizedSite(language: SiteLanguage = "zh") {
 }
 
 export function getSectionLabel(section: string | undefined, language: SiteLanguage = "zh"): string {
-	return localizedSections[language].labels[section ?? ""] ?? `TENGEN / ${getDocsMessages(language).documentation}`;
+	return localizedSections[language].labels[section ?? ""] ?? `${site.name} / ${getDocsMessages(language).documentation}`;
 }
 
 export function getSectionTitle(section: string | undefined, language: SiteLanguage = "zh"): string {
@@ -122,8 +119,15 @@ export function getSectionLandingPath(section: string | undefined): string {
 }
 
 export function getSiteOrigin(envUrl = process.env.DOCS_SITE_URL): string {
-	const raw = envUrl?.trim() || DEFAULT_DOCS_SITE_URL;
-	return raw.replace(/\/+$/, "");
+	// 发行域名尚未确定；上游环境变量不能接管 canonical、分享图和站点地图。
+	const url = URL.parse(envUrl?.trim() ?? "");
+	if (
+		!url ||
+		!["http:", "https:"].includes(url.protocol) ||
+		!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+		url.username || url.password || url.pathname !== "/" || url.search || url.hash
+	) return DEFAULT_DOCS_SITE_URL;
+	return url.origin;
 }
 
 export function toCanonicalPath(path: string): string {

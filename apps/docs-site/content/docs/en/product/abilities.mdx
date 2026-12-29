@@ -1,12 +1,12 @@
 ---
 title: Manage abilities
-description: Install and manage skills, MCP connectors, plugins, and bundles from the Abilities page.
+description: Manage skills, MCP connectors, and bundled plugins from the Abilities page.
 ---
 
 **Abilities** in the sidebar (route `/abilities`) is the extension entry point. As its subtitle says, it gives your agent more to work with: **skills, MCP, plugins, and bundles**.
 
 <MediaFrame portrait>
-  <img src="/images/product/capabilities.webp" alt="Tengen Abilities page showing connectors, skills, and plugins" width="1024" height="1365" />
+  <img src="/images/product/capabilities.webp" alt="pi-square Abilities page showing connectors, skills, and plugins" width="1024" height="1365" />
   <figcaption>Use **Public** to find abilities and **Personal** to inspect installed items, configuration, permissions, and updates.</figcaption>
 </MediaFrame>
 
@@ -32,7 +32,7 @@ If you only need an external API, do not start with a desktop plugin. If you onl
 
 ## Public and Personal
 
-- **Public** browses what the enabled sources offer, grouped into sections such as **Connections** and **Built into Tengen**.
+- **Public** browses what the enabled sources offer, grouped into sections such as **Connections** and **Built into pi-square**.
 - **Personal** manages installed items: enable, disable, configure, update, and remove.
 
 Search by ability name, or use **Filter** to narrow by type or source (All / Marketplace / Built-in). Cards show the source, version, and state, such as **Setup required**, **Update available**, or **Disabled**.
@@ -54,7 +54,7 @@ Search by ability name, or use **Filter** to narrow by type or source (All / Mar
     ### Complete configuration
 
     - MCP may ask for credentials, browser account authorization, or a QR-code sign-in with the matching app. Sign-in state stays on this device.
-    - After a plugin is installed, **Enable and permissions** opens: confirm that it is enabled and grant each permission before it takes effect.
+    - Only plugins bundled with this build are supported. Marketplace entries and imported files cannot replace them.
   </Step>
   <Step>
     ### Verify in a session
@@ -70,7 +70,6 @@ Select **Add ability** to choose one of these methods:
 | Method | Description |
 | --- | --- |
 | Import skill archive | A local zip, tar.gz, or tgz |
-| Import plugin package | A local `.tengenpkg`; a legacy zip containing `plugin.json` also works |
 | Add MCP manually | Configure a STDIO, HTTP, or SSE MCP server; see [MCP connectors](/product/mcp/) |
 
 Import files only from sources you trust.
@@ -79,20 +78,20 @@ Import files only from sources you trust.
 
 The Public list aggregates every enabled source. Select **Sources** at the top right of the page to open **Marketplace sources**:
 
-- **Add source**: enter a GitHub repository (`owner/repo` or the full URL), plus an optional name and branch (default `main`). The repository must contain `.tengen/marketplace.json`; **Add and sync** syncs it right away.
-- **Private repositories**: put a fine-grained token in **GitHub access token (optional)**; read-only Contents permission is enough. The token stays in this device's secure storage and is never uploaded to Tengen.
+- **Add source**: enter a GitHub repository (`owner/repo` or the full URL), plus an optional name and branch (default `main`). The repository must contain `.pi-square/marketplace.json`; **Add and sync** syncs it right away.
+- **Private repositories**: put a fine-grained token in **GitHub access token (optional)**; read-only Contents permission is enough. The token stays in this device's secure storage and is never uploaded to pi-square.
 - Each source can be refreshed, edited, disabled, or removed on its own, and has its own **Auto update** switch.
 
-Each source row shows its sync state, for example a missing or expired GitHub credential, a credential that cannot read the repository, a missing repository or branch, a GitHub rate limit, or a Tengen version too old to load it. When a sync fails but a cached copy exists, the last synced content stays visible.
+Each source row shows its sync state, for example a missing or expired GitHub credential, a credential that cannot read the repository, a missing repository or branch, a GitHub rate limit, or a pi-square version too old to load it. When a sync fails but a cached copy exists, the last synced content stays visible.
 
-The Tengen official source (`tengen-agent/tengen-marketplace`) ships with the app as a built-in source: it is always enabled and cannot be disabled or removed. Sources you add yourself can be disabled or removed at any time.
+There is no confirmed official pi-square marketplace address. Do not reuse sources, access tokens, or plugin packages from another product.
 
 ## Management and troubleshooting
 
 - **Disable** keeps the installation but stops using it.
 - **Remove** uninstalls the local content.
 - **Update / reload** is for new versions and development debugging.
-- If another source already owns the same ability ID, Tengen does not overwrite it automatically; confirm the source in the details view.
-- MCP is written to `~/.tengen/agent/mcp.json`; skills and plugins are stored under `~/.tengen/skills` and `~/.tengen/plugins`. The installation index is `~/.tengen/abilities.json`.
+- If another source already owns the same ability ID, pi-square does not overwrite it automatically; confirm the source in the details view.
+- Global MCP configuration lives in `~/.pi-square/agent/mcp.json` and user skills in `~/.pi-square/skills`.
 
 For plugin development, read [Plugin development](/plugins/overview/). To connect a tool service only, read [MCP connectors](/product/mcp/).

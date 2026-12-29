@@ -30,11 +30,11 @@ export interface PageSchemaInput {
 const DEPRECATED_SCHEMA_TYPES = new Set(["HowTo", "FAQPage", "SpecialAnnouncement", "ClaimReview"]);
 
 export function organizationId(origin = getSiteOrigin()): string {
-	return `${site.marketingUrl}/#organization`;
+	return `${origin}/#organization`;
 }
 
 export function softwareId(): string {
-	return `${site.marketingUrl}/#software`;
+	return `${site.githubUrl}#software`;
 }
 
 export function websiteId(origin = getSiteOrigin()): string {
@@ -46,12 +46,11 @@ export function buildOrganizationNode(origin = getSiteOrigin()): JsonLdNode {
 		"@type": "Organization",
 		"@id": organizationId(origin),
 		name: site.name,
-		url: site.marketingUrl,
+		url: site.githubUrl,
 		logo: {
 			"@type": "ImageObject",
 			url: toAbsoluteUrl(site.logoPath, origin),
 		},
-		sameAs: [site.githubUrl],
 	};
 }
 
@@ -60,10 +59,9 @@ export function buildSoftwareApplicationNode(origin = getSiteOrigin()): JsonLdNo
 		"@type": "SoftwareApplication",
 		"@id": softwareId(),
 		name: site.name,
-		url: site.marketingUrl,
+		url: site.githubUrl,
 		applicationCategory: site.applicationCategory,
 		operatingSystem: site.operatingSystem,
-		downloadUrl: site.downloadUrl,
 		image: toAbsoluteUrl(site.logoPath, origin),
 		publisher: { "@id": organizationId(origin) },
 	};

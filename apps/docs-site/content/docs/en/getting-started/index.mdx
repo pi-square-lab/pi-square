@@ -1,6 +1,6 @@
 ---
 title: Quick start
-description: Install Tengen, complete the first-run guide, configure a model, and prepare a project for a verifiable task.
+description: Configure a model and prepare a project for a verifiable task in a local pi-square build.
 ---
 
 <Takeaways>
@@ -9,12 +9,10 @@ description: Install Tengen, complete the first-run guide, configure a model, an
   <li>A project you can add and use for a session</li>
 </Takeaways>
 
-After this page, Tengen has a working model and can add projects. Tengen needs no account registration or sign-in; you configure your own models. Setup normally happens once. Afterwards you can start tasks from a project or from Chat.
-
-If you are upgrading an existing installation, moving to another device, or running from source, read [installation, updates, and migration](/getting-started/installation-and-updates/) first, then return here for the first-run configuration.
+Only [pi-square source code](https://github.com/pi-square-lab/pi-square) is available. This guide assumes you have a local development build. Read [release status and data isolation](/getting-started/installation-and-updates/) first. Do not reuse another product’s installer or login state.
 
 <MediaFrame>
-  <img src="/images/product/workspace.webp" alt="The Tengen main window after first-run setup" width="2000" height="1361" />
+  <img src="/images/product/workspace.webp" alt="The pi-square main window after first-run setup" width="2000" height="1361" />
   <figcaption>When setup is done, the sidebar holds projects, sessions, and common entries; the center area creates sessions and accepts tasks.</figcaption>
 </MediaFrame>
 
@@ -22,7 +20,7 @@ If you are upgrading an existing installation, moving to another device, or runn
 
 <Kit>
   <KitItem index="01" title="Computer">
-    Windows, macOS, or Linux. The [download page](https://tengen.dev/download) is the source of truth for available builds.
+    Use a development build matching your operating system and processor architecture.
   </KitItem>
   <KitItem index="02" title="Model service">
     Credentials for at least one model service, such as a provider API key or a compatible endpoint and key from your organization.
@@ -32,13 +30,13 @@ If you are upgrading an existing installation, moving to another device, or runn
   </KitItem>
 </Kit>
 
-## Install and launch
+## First launch
 
 <Steps>
   <Step>
-    ### Download and install
+    ### Use a separate home
 
-    Get the installer for the current operating system and CPU architecture from the [Tengen download page](https://tengen.dev/download), install it, and launch Tengen. A platform or architecture missing from the download page has no build; do not substitute a package for another platform.
+    Start with an empty, dedicated home directory. Do not copy sessions, keys, or grants from other products. Configure your model in pi-square.
   </Step>
   <Step>
     ### Complete the first-run guide
@@ -47,7 +45,7 @@ If you are upgrading an existing installation, moving to another device, or runn
 
     1. **Language & appearance**: choose the UI language (follows the system by default), appearance mode, and theme colors.
     2. **Grant permissions** (macOS only): grant screen capture, automation, and system notification permissions when prompted. All of them are optional and can be changed later under **Settings → Permissions**.
-    3. **Welcome to Tengen**: click **Get started** to enter the main window.
+    3. **Welcome to pi-square**: click **Get started** to enter the main window.
 
     You can reopen the guide later from **App setup guide** under **Settings → General**.
   </Step>
@@ -67,7 +65,7 @@ Open **Settings → Models** (the sidebar's **More → Model Settings** also lea
 Without a preset, use **Add provider** to configure a custom name, API type, Base URL, and API key.
 
 <Callout title="Keep keys private" type="warn">
-  Enter API keys only in the credential configuration UI. Forms such as `sk-...` and `env:MY_API_KEY` are supported. Do not put keys in prompts, project files, or issue reports. The configuration lives locally in `~/.tengen/agent/models.json`.
+  Enter API keys only in the credential configuration UI. Forms such as `sk-...` and `env:MY_API_KEY` are supported. Do not put keys in prompts, project files, or issue reports. The configuration lives locally in `~/.pi-square/agent/models.json`.
 </Callout>
 
 ## Main window entries
@@ -92,7 +90,7 @@ The top of the sidebar holds common entries, with **New Session** always first. 
 
 Navigation is customizable. Open **More** and use **Pin** / **Unpin** to move entries between the **Customize navigation** and **More** groups, or drag to reorder. Up to five entries can be pinned, including New Session; **Reset order** restores the initial layout. Entries contributed by plugins appear here too.
 
-Projects and sessions are listed below the entries. The bottom of the sidebar switches [workspaces](/core/workspaces-and-sessions/#group-with-workspaces) and opens **Settings**, which holds everything else: Claw, knowledge-base processing, environment, notifications, Tengen Vivi, and more.
+Projects and sessions are listed below the entries. The bottom of the sidebar switches [workspaces](/core/workspaces-and-sessions/#group-with-workspaces) and opens **Settings**, which holds everything else: Claw, knowledge-base processing, environment, notifications, pi-square Vivi, and more.
 
 ## Ready-to-use checklist
 

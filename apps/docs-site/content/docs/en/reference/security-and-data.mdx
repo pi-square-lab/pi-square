@@ -3,11 +3,11 @@ title: Security and data boundaries
 description: Understand the data flow between local projects, SSH remote projects, model requests, credentials, MCP, plugins, and execution permissions.
 ---
 
-Tengen centers work on local projects, but “runs locally” does not mean that all content stays on the device. Model providers, MCP, and plugins may send task data to configured external services. Understand each boundary before using it.
+pi-square centers work on local projects, but “runs locally” does not mean that all content stays on the device. Model providers, MCP, and plugins may send task data to configured external services. Understand each boundary before using it.
 
 ## Data flow overview
 
-<DataFlow aria-label="Tengen data flow boundaries">
+<DataFlow aria-label="pi-square data flow boundaries">
   <div><strong>Local project</strong><span>Project files, sessions, knowledge sources, and configuration</span></div>
   <b>→</b>
   <div><strong>Context assembly</strong><span>Task, citations, tool results, and capability instructions</span></div>
@@ -33,15 +33,15 @@ Local tools may continue to read or modify files. MCP, plugins, webhooks, and IM
 
 ## Credential handling
 
-- Enter credentials only in dedicated model, MCP, SSH host, IM, or webhook configuration UI.
+- Enter credentials only in the dedicated pi-square settings. Product login and model authentication are separate. Verify MCP, SSH, IM, and webhook targets and grants separately. Do not reuse sessions, cookies, or device bindings from other products.
 - Do not put keys, tokens, cookies, or authorization codes in tasks, project files, skills, logs, or issue reports.
-- References such as `env:MY_API_KEY` store only the variable name; the environment that starts Tengen must still protect the value.
+- References such as `env:MY_API_KEY` store only the variable name; the environment that starts pi-square must still protect the value.
 - When an SSH host uses password login with a saved password, or you tick "Remember it" while connecting, the password or passphrase is encrypted in this device's secure storage and filled in on the next connection; if you do not save it, you are asked each time. GitHub access tokens for marketplace sources are likewise kept only in this device's secure storage and never uploaded.
 - Inspect diagnostic exports and sessions before sharing them. Do not assume every third-party tool output is automatically redacted.
 
 ## Execution permissions
 
-Restricted sandbox mode limits file and process access to the current project and other allowed locations. Full access permits broader system operations. If a platform cannot provide sandboxing, Tengen explains why; do not treat “sandbox unavailable” as equivalent protection.
+Restricted sandbox mode limits file and process access to the current project and other allowed locations. Full access permits broader system operations. If a platform cannot provide sandboxing, pi-square explains why; do not treat “sandbox unavailable” as equivalent protection.
 
 A permission prompt only means that the host is asking whether to perform an action. Confirm the target path, command, network address, and reversibility, and do not assume the request itself is trustworthy.
 
@@ -59,7 +59,7 @@ Remote projects have no sandbox: a sandbox can only constrain processes on this 
 
 ## Installing external abilities
 
-Skills, plugins, MCP servers, and marketplace sources you add yourself are untrusted inputs. Install only from trusted sources, inspect updates, and grant the smallest permission set that meets the goal. Disable to keep an installation; remove to uninstall it.
+Treat skills, MCP servers, and added sources as untrusted input. Check their origin and grant only the permissions needed. Use only bundled plugins, not files from a user directory.
 
 <Callout type="warn" title="Local-first is not a zero-disclosure promise">
   Project files normally remain local, but content that is referenced and enters model context is sent to the configured model endpoint. Before processing sensitive material, confirm that the provider and organization policy allow this data flow.

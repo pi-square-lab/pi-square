@@ -61,10 +61,10 @@ description: 按产品目标选择界面、文件、Agent、Provider 或 App Act
 
 ### 顶栏动作
 
-顶栏动作（`registerHeaderAction`）把状态和入口合在一格：`label` 让分支名这类状态直接出现在图标右侧，`tone` 给角标和图标加语义色，菜单项可以声明 `checkbox` / `radio` / 分组标题 / 加载 / 空态 / 一层子菜单，气泡可选宽度（`size`）或升级成宿主对话框（`host: "dialog"`）。`surfaces` 决定动作出现在会话页还是新会话页，`pin: "prefer"` 让「状态就该看得见」的动作在用户没调整过布局时优先上栏。这些字段需要 Plugin API `^2.11.0`。`labelRole: "readout"`（`^2.13.0`）把文字标成随时间变化的读数（如 `≈123 tok/s`），顶栏超过 4 格时仍然显示；被收纳或页头挤窄时照样只剩图标，所以读数也要写进 `title`，命令名称不要标成 readout。完整规则见 SDK 手册的 `ui-slots.md`（`npx tengen-plugin-cli docs` 打印手册目录）。
+顶栏动作（`registerHeaderAction`）把状态和入口合在一格：`label` 让分支名这类状态直接出现在图标右侧，`tone` 给角标和图标加语义色，菜单项可以声明 `checkbox` / `radio` / 分组标题 / 加载 / 空态 / 一层子菜单，气泡可选宽度（`size`）或升级成宿主对话框（`host: "dialog"`）。`surfaces` 决定动作出现在会话页还是新会话页，`pin: "prefer"` 让「状态就该看得见」的动作在用户没调整过布局时优先上栏。这些字段需要 Plugin API `^2.11.0`。`labelRole: "readout"`（`^2.13.0`）把文字标成随时间变化的读数（如 `≈123 tok/s`），顶栏超过 4 格时仍然显示；被收纳或页头挤窄时照样只剩图标，所以读数也要写进 `title`，命令名称不要标成 readout。完整规则见 SDK 手册的 `ui-slots.md`。
 
 <Callout title="样式只用 className" type="warn">
-  插件与宿主共享同一个页面。在样式入口里写 `button`、`div`、`*` 这类元素选择器会污染整个界面，而且是只在用户机器上复现的那种污染。`@tengen-agent/plugin-vite` 会自动把插件 CSS 限定到插件根节点并接入宿主主题令牌，`text-foreground`、`bg-card` 这类语义类直接可用。
+  插件与宿主共享同一个页面。在样式入口里写 `button`、`div`、`*` 这类元素选择器会污染整个界面，而且是只在用户机器上复现的那种污染。`@pi-square-lab/plugin-vite` 会自动把插件 CSS 限定到插件根节点并接入宿主主题令牌，`text-foreground`、`bg-card` 这类语义类直接可用。
 </Callout>
 
 面板类槽位（文件预览、活动 Tab、工作区视图）禁止使用铺满视口的固定定位浮层，它们会盖住宿主自己的界面。
@@ -165,7 +165,7 @@ App Action 让插件通过宿主动作系统暴露可发现命令，适合导航
 ## 相关文档
 
 <Cards>
-  <Card title="创建第一个插件" href="/plugins/getting-started/" description="完整加载、构建与安装流程。" />
+  <Card title="了解内置插件" href="/plugins/getting-started/" description="随包构建与加载条件。" />
   <Card title="清单与权限" href="/plugins/manifest-and-permissions/" description="清单全字段、权限清单与发布前检查。" />
   <Card title="插件能力参考" href="/plugins/capabilities/" description="按目标查找对应的 ctx API 与边界。" />
 </Cards>

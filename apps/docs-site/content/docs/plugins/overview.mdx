@@ -1,6 +1,6 @@
 ---
 title: 插件开发概览
-description: 理解 Tengen 插件的运行方式、能力出口和信任边界。
+description: 理解 pi-square 插件的运行方式、能力出口和信任边界。
 ---
 
 <Takeaways>
@@ -9,11 +9,11 @@ description: 理解 Tengen 插件的运行方式、能力出口和信任边界�
   <li>先确认它真的需要做成插件</li>
 </Takeaways>
 
-Tengen 插件用于扩展桌面客户端的界面、文件浏览器、对话和 Agent 能力。插件通过 `@tengen-agent/plugin-sdk` 获取宿主提供的策展能力出口。
+pi-square 插件用于扩展桌面客户端的界面、文件浏览器、对话和 Agent 能力。插件通过 `@pi-square-lab/plugin-sdk` 获取宿主提供的策展能力出口。
 
 <MediaFrame>
-  <img src="/images/product/plugin-extensions.webp" alt="Tengen 工作区中的文件、移动预览和电子表格预览" width="1536" height="836" />
-  <figcaption>插件可以把领域工具和可交互产物放进 Tengen 工作区，但必须经过清单声明和宿主授权。</figcaption>
+  <img src="/images/product/plugin-extensions.webp" alt="pi-square 工作区中的文件、移动预览和电子表格预览" width="1536" height="836" />
+  <figcaption>插件可以把领域工具和可交互产物放进 pi-square 工作区，但必须经过清单声明和宿主授权。</figcaption>
 </MediaFrame>
 
 ## 运行模型
@@ -28,7 +28,7 @@ Tengen 插件用于扩展桌面客户端的界面、文件浏览器、对话和 
 
 ## 信任与权限
 
-插件面向官方或合作方策展的扩展，不应被视为可直接运行的任意不可信代码。需要权限的能力必须同时满足：
+当前仅加载构建清单选中的随包插件。来自其他产品、用户目录或开发链接的代码不能取得随包身份。需要权限的能力必须同时满足：
 
 <Steps>
   <Step>
@@ -73,7 +73,7 @@ Tengen 插件用于扩展桌面客户端的界面、文件浏览器、对话和 
 宿主已不再提供设置页配置槽，插件的配置界面由插件自己渲染、自己持久化。
 
 <Continue>
-  <ContinueLink href="/plugins/getting-started/" title="创建第一个插件" description="从最小项目结构到构建、安装与开发调试。" />
+  <ContinueLink href="/plugins/getting-started/" title="了解内置插件" description="核对项目结构、构建与加载条件。" />
   <ContinueLink href="/plugins/manifest-and-permissions/" title="清单与权限" description="声明身份、入口、样式、权限和发布检查。" />
   <ContinueLink href="/plugins/extension-points/" title="扩展点" description="按产品目标选择 UI、文件、消息、Agent 或 App Action。" />
   <ContinueLink href="/plugins/capabilities/" title="插件能力参考" description="查找浏览器、存储、模型、Hook 和高级 UI 能力。" />

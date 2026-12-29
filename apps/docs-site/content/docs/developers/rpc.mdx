@@ -5,27 +5,23 @@ description: 通过 stdin/stdout NDJSON 驱动独立 Agent 进程，并正确处
 
 RPC 模式适合语言无关集成、sidecar 和需要进程隔离的宿主。每行是一个完整 JSON 帧；stdout 只用于协议，诊断信息写入 stderr。
 
-同一 TypeScript 进程内集成优先使用 [SDK](/developers/sdk/)，不必额外管理子进程和帧关联。
+如果仓内的受信 TypeScript 宿主能为每个会话提供完整绑定，也可以选择进程内 [SDK](/developers/sdk/)。
 
 ## 启动进程
 
-已安装的桌面应用通过 `--agent-rpc` 进入无窗口的 RPC 模式，之后的参数原样交给 Agent：
+在本仓库完成 `apps/cli-host` 及其依赖构建后，从仓库根调用受信入口。示例中的 `provider/model` 需要替换为 pi-square 中独立配置的文本模型：
 
 ```bash
-# macOS 示例；Windows 使用安装目录中的 Tengen.exe
-/Applications/Tengen.app/Contents/MacOS/Tengen --agent-rpc --mode rpc \
-  --session-dir /path/to/conversations \
-  --model openai/gpt-4o
+node apps/cli-host/dist/agent-rpc-cli.js --mode rpc --model provider/model
 ```
 
-在 monorepo 内从源码构建 `apps/cli-host` 后，也可以使用等价的 `tengen-agent-rpc --mode rpc …`（或 `tengen --mode rpc …`）。通过桌面应用启动时，应用会把你在 Tengen 里配置的自定义模型服务凭据注入子进程。`@tengen/cli-host` 没有发布到 npm。参数说明见 [CLI 与设置](/developers/cli-and-settings/)。
+不要指向其他产品的安装目录或从其他产品导入凭据。模型配置与服务授权分别核验，不假定宿主会转交登录令牌。详见 [CLI 与设置](/developers/cli-and-settings/)。
 
 - 工作目录就是进程 `cwd`，RPC 中没有运行时修改 cwd 的命令。
 - 一个进程只有一个活动会话。
-- `--continue` 恢复目录中最近会话；`--session <path>` 打开指定会话。
-- `--no-session` 创建不落盘的临时会话。
+- `--continue` 恢复最近授权的会话；`--session <path>` 仅接受本产品已登记的 `session.sqlite`。
 - 同一会话文件禁止多个 writer。
-- 启动失败（会话被占用、会话或扩展不兼容等）时，进程在 stdout 写一帧 `"command": "startup"`、`"success": false` 的响应，并带 `errorCode`（如 `session_locked`、`session_incompatible`、`extension_incompatible`），然后以非零状态退出。错误码常量从 `@tengen/coding-agent/rpc` 的 `RPC_FAILURE_CODES` 导入。
+- 启动失败（会话被占用、会话或扩展不兼容等）时，进程在 stdout 写一帧 `"command": "startup"`、`"success": false` 的响应，并带 `errorCode`（如 `session_locked`、`session_incompatible`、`extension_incompatible`），然后以非零状态退出。错误码常量从 `@pi-square/coding-agent/rpc` 的 `RPC_FAILURE_CODES` 导入。
 
 ## 帧模型
 
@@ -46,7 +42,7 @@ RPC 模式适合语言无关集成、sidecar 和需要进程隔离的宿主。�
 {"type":"agent_end"}
 ```
 
-实际事件字段以 `@tengen/coding-agent/rpc` 导出的类型为准。
+实际事件字段以 `@pi-square/coding-agent/rpc` 导出的类型为准。
 
 ## 命令分组
 

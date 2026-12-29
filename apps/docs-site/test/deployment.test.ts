@@ -44,6 +44,20 @@ describe("Vercel deployment contract", () => {
 		}
 	});
 
+	it("does not embed analytics or direct readers to the former site from generated pages", () => {
+		for (const file of [
+			"app/[lang]/layout.tsx",
+			"lib/layout.shared.tsx",
+			"lib/seo/social-image.tsx",
+			"app/llms.txt/route.ts",
+			".env.example",
+		]) {
+			expect(readFileSync(resolve(appRoot, file), "utf8"), file).not.toMatch(
+				/@vercel\/analytics|tengen\.dev|discordUrl|downloadUrl|marketingUrl/iu,
+			);
+		}
+	});
+
 	it("disables automatic prefetch for documentation sidebar links", () => {
 		const layout = readFileSync(resolve(appRoot, "app/[lang]/(docs)/layout.tsx"), "utf8");
 		const sidebarOptions = layout.match(/\bsidebar\s*=\s*\{\{(.*?)\}\}/su)?.[1];

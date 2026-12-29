@@ -4,61 +4,61 @@
 
 @theme inline {
 	--font-display: "Noto Serif SC Variable", "Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", serif;
-	--color-tengen-paper: var(--tengen-paper);
-	--color-tengen-ink: var(--tengen-ink);
-	--color-tengen-coral: var(--tengen-coral);
-	--color-tengen-binding: var(--tengen-binding);
-	--color-tengen-binding-fg: var(--tengen-binding-fg);
-	--animate-enter: tengen-enter 420ms ease-out both;
+	--color-pi-square-paper: var(--pi-square-paper);
+	--color-pi-square-ink: var(--pi-square-ink);
+	--color-pi-square-coral: var(--pi-square-coral);
+	--color-pi-square-binding: var(--pi-square-binding);
+	--color-pi-square-binding-fg: var(--pi-square-binding-fg);
+	--animate-enter: pi-square-enter 420ms ease-out both;
 }
 
 @layer base {
 	:root {
-		--tengen-paper: #f3efe4;
-		--tengen-ink: #161c19;
-		--tengen-coral: #dd6b55;
-		--tengen-binding: #17201f;
-		--tengen-binding-fg: #f3efe4;
-		--color-fd-background: var(--tengen-paper);
-		--color-fd-foreground: var(--tengen-ink);
+		--pi-square-paper: #f3efe4;
+		--pi-square-ink: #161c19;
+		--pi-square-coral: #dd6b55;
+		--pi-square-binding: #17201f;
+		--pi-square-binding-fg: #f3efe4;
+		--color-fd-background: var(--pi-square-paper);
+		--color-fd-foreground: var(--pi-square-ink);
 		--color-fd-muted: #e7e0d0;
 		--color-fd-muted-foreground: #5c655e;
 		--color-fd-popover: #f7f3e9;
-		--color-fd-popover-foreground: var(--tengen-ink);
+		--color-fd-popover-foreground: var(--pi-square-ink);
 		--color-fd-card: #ebe4d5;
-		--color-fd-card-foreground: var(--tengen-ink);
-		--color-fd-border: color-mix(in srgb, var(--tengen-ink) 14%, transparent);
-		--color-fd-primary: var(--tengen-coral);
+		--color-fd-card-foreground: var(--pi-square-ink);
+		--color-fd-border: color-mix(in srgb, var(--pi-square-ink) 14%, transparent);
+		--color-fd-primary: var(--pi-square-coral);
 		--color-fd-primary-foreground: #fff7f3;
 		--color-fd-secondary: #e3dccb;
-		--color-fd-secondary-foreground: var(--tengen-ink);
+		--color-fd-secondary-foreground: var(--pi-square-ink);
 		--color-fd-accent: #e6d7c2;
-		--color-fd-accent-foreground: var(--tengen-ink);
-		--color-fd-ring: var(--tengen-coral);
-		--color-fd-overlay: color-mix(in srgb, var(--tengen-ink) 28%, transparent);
+		--color-fd-accent-foreground: var(--pi-square-ink);
+		--color-fd-ring: var(--pi-square-coral);
+		--color-fd-overlay: color-mix(in srgb, var(--pi-square-ink) 28%, transparent);
 		color-scheme: light;
 	}
 
 	.dark {
-		--tengen-paper: #121715;
-		--tengen-ink: #ece6d8;
-		--tengen-coral: #e38774;
-		--color-fd-background: var(--tengen-paper);
-		--color-fd-foreground: var(--tengen-ink);
+		--pi-square-paper: #121715;
+		--pi-square-ink: #ece6d8;
+		--pi-square-coral: #e38774;
+		--color-fd-background: var(--pi-square-paper);
+		--color-fd-foreground: var(--pi-square-ink);
 		--color-fd-muted: #1c2421;
 		--color-fd-muted-foreground: #9aa39a;
 		--color-fd-popover: #171e1b;
-		--color-fd-popover-foreground: var(--tengen-ink);
+		--color-fd-popover-foreground: var(--pi-square-ink);
 		--color-fd-card: #181f1c;
-		--color-fd-card-foreground: var(--tengen-ink);
-		--color-fd-border: color-mix(in srgb, var(--tengen-ink) 12%, transparent);
-		--color-fd-primary: var(--tengen-coral);
+		--color-fd-card-foreground: var(--pi-square-ink);
+		--color-fd-border: color-mix(in srgb, var(--pi-square-ink) 12%, transparent);
+		--color-fd-primary: var(--pi-square-coral);
 		--color-fd-primary-foreground: #1a1210;
 		--color-fd-secondary: #1c2421;
-		--color-fd-secondary-foreground: var(--tengen-ink);
+		--color-fd-secondary-foreground: var(--pi-square-ink);
 		--color-fd-accent: #24302b;
-		--color-fd-accent-foreground: var(--tengen-ink);
-		--color-fd-ring: var(--tengen-coral);
+		--color-fd-accent-foreground: var(--pi-square-ink);
+		--color-fd-ring: var(--pi-square-coral);
 		--color-fd-overlay: color-mix(in srgb, #000 48%, transparent);
 		color-scheme: dark;
 	}
@@ -79,8 +79,8 @@
 	}
 
 	::selection {
-		background: color-mix(in srgb, var(--tengen-coral) 82%, var(--tengen-ink));
-		color: var(--tengen-binding-fg);
+		background: color-mix(in srgb, var(--pi-square-coral) 82%, var(--pi-square-ink));
+		color: var(--pi-square-binding-fg);
 	}
 
 	:focus-visible {
@@ -106,8 +106,8 @@
 	}
 
 	#nd-sidebar a[data-active="true"] {
-		background: color-mix(in srgb, var(--tengen-coral) 12%, transparent);
-		box-shadow: inset 2px 0 0 var(--tengen-coral);
+		background: color-mix(in srgb, var(--pi-square-coral) 12%, transparent);
+		box-shadow: inset 2px 0 0 var(--pi-square-coral);
 		font-weight: 650;
 	}
 
@@ -192,7 +192,7 @@
 	.docs-article-body > h2::before {
 		content: counter(docs-section, decimal-leading-zero);
 		flex: 0 0 auto;
-		color: var(--tengen-coral);
+		color: var(--pi-square-coral);
 		font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 		font-size: 2.35rem;
 		font-weight: 400;
@@ -219,7 +219,7 @@
 		max-width: 2.75rem;
 		height: 2px;
 		margin-left: 5.1rem;
-		background: var(--tengen-coral);
+		background: var(--pi-square-coral);
 	}
 
 	.docs-article-body > h3 {
@@ -252,7 +252,7 @@
 		top: 1.15em;
 		width: 0.5rem;
 		height: 1px;
-		background: var(--tengen-coral);
+		background: var(--pi-square-coral);
 	}
 
 	.docs-article-body > ol:not(.docs-beats):not(.docs-takeaways):not(.docs-checks) {
@@ -273,7 +273,7 @@
 		position: absolute;
 		left: 0;
 		top: 0.7em;
-		color: var(--tengen-coral);
+		color: var(--pi-square-coral);
 		font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 		font-size: 0.64rem;
 		letter-spacing: 0.08em;
@@ -281,13 +281,13 @@
 
 	.docs-article-body a:not([data-card]) {
 		text-decoration-line: underline;
-		text-decoration-color: color-mix(in srgb, var(--tengen-coral) 55%, transparent);
+		text-decoration-color: color-mix(in srgb, var(--pi-square-coral) 55%, transparent);
 		text-decoration-thickness: 1px;
 		text-underline-offset: 0.22em;
 	}
 
 	.docs-article-body a:not([data-card]):hover {
-		text-decoration-color: var(--tengen-coral);
+		text-decoration-color: var(--pi-square-coral);
 	}
 
 	.docs-article-body :not(pre) > code {
@@ -307,7 +307,7 @@
 	.docs-article-body blockquote {
 		margin-inline: 0;
 		padding: 0.35rem 0 0.35rem 1.25rem;
-		border-inline-start: 2px solid var(--tengen-coral);
+		border-inline-start: 2px solid var(--pi-square-coral);
 		color: var(--color-fd-muted-foreground);
 		font-style: normal;
 	}
@@ -320,7 +320,7 @@
 	}
 
 	.docs-article-body thead {
-		border-bottom: 2px solid var(--tengen-ink);
+		border-bottom: 2px solid var(--pi-square-ink);
 	}
 
 	.docs-article-body th {
@@ -369,9 +369,9 @@
 	}
 
 	.docs-article-body .fd-step::before {
-		color: var(--tengen-coral);
-		border-color: color-mix(in srgb, var(--tengen-coral) 45%, var(--color-fd-border));
-		background: color-mix(in srgb, var(--tengen-coral) 10%, var(--color-fd-background));
+		color: var(--pi-square-coral);
+		border-color: color-mix(in srgb, var(--pi-square-coral) 45%, var(--color-fd-border));
+		background: color-mix(in srgb, var(--pi-square-coral) 10%, var(--color-fd-background));
 	}
 
 	.docs-article-body .fd-step :is(h2, h3, h4) {
@@ -397,7 +397,7 @@
 		position: absolute;
 		left: 0;
 		top: 0.95rem;
-		color: var(--tengen-coral);
+		color: var(--pi-square-coral);
 		font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 		font-size: 0.64rem;
 		letter-spacing: 0.08em;
@@ -435,7 +435,7 @@
 		position: absolute;
 		left: 0;
 		top: 1.05rem;
-		color: var(--tengen-coral);
+		color: var(--pi-square-coral);
 		font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 		font-size: 0.64rem;
 		letter-spacing: 0.08em;
@@ -465,11 +465,11 @@
 		top: 1.15rem;
 		width: 0.72rem;
 		height: 0.72rem;
-		border: 1px solid var(--tengen-coral);
+		border: 1px solid var(--pi-square-coral);
 	}
 }
 
-@keyframes tengen-enter {
+@keyframes pi-square-enter {
 	from {
 		opacity: 0;
 		transform: translateY(0.7rem);

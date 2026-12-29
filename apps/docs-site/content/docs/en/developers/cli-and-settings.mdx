@@ -7,45 +7,30 @@ The CLI is useful for one-off terminal tasks, JSON event output, and RPC startup
 
 ## Entry points
 
-| Entry point | When to use it |
-| --- | --- |
-| Installed desktop app: `Tengen --agent-rpc <args...>` | Regular use. Everything after `--agent-rpc` is passed unchanged to the Agent command line |
-| Built from source in `apps/cli-host`: `tengen <args...>` | Development or debugging inside the monorepo; `@tengen/cli-host` is not published to npm |
+Here `pi-square` means the command built from `apps/cli-host` in this repository. From the repository root, run `node apps/cli-host/dist/cli.js agent --help` to check the flags. Do not invoke another product’s executable.
 
-The installer does not put a standalone `tengen` command on `PATH`. Instead, it reuses the app's own executable: `/Applications/Tengen.app/Contents/MacOS/Tengen` on macOS, `Tengen.exe` in the installation directory on Windows, and the installed `Tengen` executable on Linux. This mode does not open a window, and logs go to stderr. `Tengen --help` lists only the desktop app's own commands, and it is shown whenever `--help` or `-h` appears anywhere in the arguments; use this page for Agent options, or run `tengen --help` from a source build for the full list.
-
-The examples below use `tengen` for either entry point; with an installed app, replace it with `Tengen --agent-rpc`.
+`PI_SQUARE_HOME` selects a dedicated home. Use an empty directory for first registration. This text entry does not load another product’s sessions, extensions, or credentials, or run local commands.
 
 ## Run one task
 
 ```bash
-# Default text output
-tengen "Summarize the project structure in the current directory"
-
-# Structured JSON event stream
-tengen --mode json "Check the scripts in package.json"
-
-# Choose a model and thinking level
-tengen --model openai/gpt-4o:high "Analyze this failure"
+# Replace provider/model with a configured text model
+pi-square --model provider/model -p "Explain version control in one sentence"
+pi-square --mode json "Explain version control in one sentence"
 
 # Resume the most recent session
-tengen --continue "Continue the previous task"
+pi-square --continue "Continue the previous task"
 ```
 
 | Option | Description |
 | --- | --- |
 | `--mode text|json|rpc` | Output or protocol mode |
 | `--provider <name>` | Select a provider |
-| `--model <provider/id[:thinking]>` | Select a model and optional thinking level |
-| `--continue` | Resume the most recent session in the current session directory |
-| `--session <path>` | Open a specific session file |
-| `--session-dir <dir>` | Set the session storage and lookup directory |
-| `--no-session` | Do not persist this session |
-| `--thinking <level>` | Thinking level: `off`, `minimal`, `low`, `medium`, `high`, `xhigh` |
-| `--tools <a,b,...>` / `--no-tools` | Select or disable built-in tools |
-| `--append-system-prompt <text>` | Append text or file contents to the system prompt |
+| `--model <provider/id>` | Select a configured text model |
+| `--continue` | Resume the latest authorized session |
+| `--session <path>` | Reopen a registered `session.sqlite` |
+| `--session-dir <dir>` | Canonical absolute session root, empty on first use |
 | `--list-models [search]` | List available models and exit |
-| `--export <file>` | Export a session file to HTML and exit |
 | `--offline` | Disable network operations during startup |
 
 `--resume` is no longer supported. Use `--continue` or `--session` instead.
@@ -54,14 +39,14 @@ tengen --continue "Continue the previous task"
 
 | Scope | Path |
 | --- | --- |
-| Global | `~/.tengen/agent/settings.json` |
-| Project | `<cwd>/.tengen/settings.json` |
+| Global | `~/.pi-square/agent/settings.json` |
+| Project | `<cwd>/.pi-square/settings.json` |
 
 Project settings override global settings. Relative paths are resolved from the directory containing their configuration file; absolute paths and `~` are also supported.
 
-Common settings include the default model, thinking level, message queue, context compaction, automatic retry, resource paths, MCP, image processing, personalization, and shell. The schema exported by `@tengen/coding-agent/settings` is the source of truth for all fields.
+Common settings include the default model, thinking level, message queue, context compaction, automatic retry, resource paths, MCP, image processing, personalization, and shell. The schema exported by `@pi-square/coding-agent/settings` is the source of truth for all fields.
 
-## Command shell
+## Desktop command shell (not available in the text CLI)
 
 On Windows outside the sandbox, commands look for Git Bash first (skipping WSL and WindowsApps launcher stubs) and expose the `bash` tool when found; otherwise they fall back to `pwsh.exe`, `powershell.exe`, and `cmd.exe` on `PATH` (exposing the `shell` tool, with an automatic UTF-8 output prefix for PowerShell). Windows sandbox auto-selection prefers native PowerShell and falls back to cmd.exe. On macOS and Linux the default is `/bin/bash`, falling back to `bash` or `sh` on `PATH`.
 
@@ -87,17 +72,3 @@ On Windows, add a local WSL distribution in Settings → SSH Hosts, then open a 
 ### WSL cannot be used as `shellPath`
 
 `wsl.exe` and `C:\Windows\System32\bash.exe` are launchers, not shells; putting either into `shellPath` fails immediately. The reason is path semantics: the file tools (read / write / edit) work on Windows paths on the host, while commands inside the distribution only see `/mnt/c/...`, so the two sides do not describe the same filesystem view. Treat WSL as another machine through a WSL project, not as a replacement shell.
-
-## Install resource packages
-
-The `install`, `list`, `update`, and `remove` subcommands manage resources containing extensions, skills, and prompts from npm, Git, or a local source:
-
-```bash
-tengen install npm:@scope/package@1.2.3
-tengen install git:github.com/example/repo@v1
-tengen list
-tengen update
-tengen remove npm:@scope/package
-```
-
-Resource packages can execute code. Review their source, version, and permissions before installing them into a long-lived configuration.

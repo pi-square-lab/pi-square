@@ -1,101 +1,75 @@
 ---
 title: Use the Coding Agent SDK
-description: Create Agent sessions inside a TypeScript process, subscribe to events, send tasks, and close resources correctly.
+description: Bind managed sessions in a trusted TypeScript host, stream text, resubmit an input by delivery key, and choose a session from a read-only catalog.
 ---
 
-`@tengen/coding-agent/sdk` is the in-process integration entry point. It provides typed Sessions, Hosts, and offline session catalogs without requiring the CLI or stdout parsing.
+Use `@pi-square/coding-agent/sdk` inside the pi-square workspace. A trusted host must supply complete `CreateCodingAgentSessionOptions` each time it opens a session. The SDK does not discover a user directory, import older sessions, or fall back to in-memory storage.
 
-<Callout type="info" title="Available inside the monorepo only">
-  `@tengen/coding-agent` is not currently published to npm. Reference it only inside the Tengen monorepo as a workspace dependency (`"@tengen/coding-agent": "workspace:*"`). Hosts outside the repository should use [RPC mode](/developers/rpc/) to drive the installed desktop app instead.
-</Callout>
+For a single message from a script, use the [CLI](/developers/cli-and-settings/). Applications outside the repository can drive a separate process over [RPC](/developers/rpc/).
 
-## Create a minimal session
+## Prepare the host binding
+
+All four fields must describe the same authorization scope. Never treat model output, an RPC request, or a user-supplied path as a binding.
+
+| Field | What the host supplies |
+| --- | --- |
+| `composition` | The working directory `cwd`, initial model, model registry, tools, and execution environment. The host manages credentials and permissions. |
+| `product` | `createBackend` and `createConversationPersistence` from the same dedicated instance. Do not mix factories from different instances. |
+| `directory` | The authorized `catalog`, `createSessionId()` for new identities, and methods to verify the mapping between paths and identities in both directions. |
+| `storage` | To create, use `file-create` and `conversationDir`. To resume, use `file-resume`, the same `conversationDir`, and the verified original `sessionPath`. |
+
+## Submit one input
+
+This function takes a binding prepared by the host. Importing it does not open a session. Subscribe to text deltas before submitting and await cleanup even if subscribing or sending fails.
 
 ```typescript
-import { createCodingAgentSession } from "@tengen/coding-agent/sdk";
+import type { CreateCodingAgentSessionOptions } from "@pi-square/coding-agent/sdk";
+import { createCodingAgentSession } from "@pi-square/coding-agent/sdk";
 
-const { session, diagnostics, modelFallbackMessage } =
-  await createCodingAgentSession({
-    cwd: process.cwd(),
-    storage: { kind: "memory" },
-  });
-
-for (const diagnostic of diagnostics) {
-  console.error(diagnostic.code, diagnostic.message);
-}
-
-if (modelFallbackMessage) console.warn(modelFallbackMessage);
-
-const unsubscribe = session.subscribe((event) => {
-  if (event.type === "message_update") {
-    // Consume typed session events in your own UI or logger.
+export async function runPrompt(
+  options: CreateCodingAgentSessionOptions,
+  text: string,
+  messageId: string,
+  onText: (delta: string) => void,
+) {
+  const { session } = await createCodingAgentSession(options);
+  try {
+    session.subscribe((event) => {
+      if (event.type === "message_update" && event.assistantMessageEvent.type === "text_delta") {
+        onText(event.assistantMessageEvent.delta);
+      }
+    });
+    await session.prompt(text, { messageId });
+    return { sessionId: session.sessionId, lastAssistantText: session.getLastAssistantText() };
+  } finally {
+    await session.close();
   }
-});
-
-try {
-  await session.prompt("Inspect the current directory and summarize the project");
-  console.log(session.getLastAssistantText());
-} finally {
-  unsubscribe();
-  await session.close();
 }
 ```
 
-If no usable model is available through parameters, configuration, or a host service, creation throws a `CodingAgentSessionCreateError` with a stable error code.
+**Distinguish a resubmission from new input.** After a disconnect, resume the original session and resubmit the original text with the same `messageId`. An accepted turn will not run again and may produce no new text deltas or tool events. Changing the text under the same key is rejected. Use a fresh key for new input. `lastAssistantText` is the most recent reply in the session. It may be absent or come from a later turn; it is not a receipt for that key.
 
-## Choose storage intent
+To close several sessions together, create an ownership group with `createCodingAgentHost()`. It does not create a default session. Each `host.createSession(options)` still requires its own binding. Put `await host.close()` in `finally`. To stop listening earlier, call the function returned by `subscribe()`. Calling `abort()` stops the current execution but does not replace closing the session.
 
-| `storage.kind` | Semantics | Required parameters |
-| --- | --- | --- |
-| `memory` | Do not persist the session | None |
-| `file-create` | Create a new session file | `conversationDir` |
-| `file-resume` | Resume a specific session | `conversationDir`, `sessionPath` |
+## Query the catalog and resume
 
-Declare storage intent when creating the session. Do not let multiple active Sessions write the same session file.
+Displaying a list does not require a writer. This function uses only the trusted directory, workspace, and session root to query currently visible summaries:
 
-## Core lifecycle
+```typescript
+import type { CreateCodingAgentSessionCatalogOptions } from "@pi-square/coding-agent/sdk";
+import { createCodingAgentSessionCatalog } from "@pi-square/coding-agent/sdk";
 
-<Lifecycle aria-label="SDK Session lifecycle">
-  <span>create</span><b>→</b><span>subscribe</span><b>→</b><span>prompt / steer / followUp</span><b>→</b><span>abort or complete</span><b>→</b><span>close</span>
-</Lifecycle>
+export function listSessions({ cwd, conversationDir, directory }: CreateCodingAgentSessionCatalogOptions) {
+  const catalog = createCodingAgentSessionCatalog({ cwd, conversationDir, directory });
+  return catalog.list();
+}
+```
 
-- `prompt()` starts a normal user turn.
-- `steer()` adds guidance during the current execution.
-- `followUp()` queues a message for the next turn.
-- `abort()` stops the current execution, but you must still call `close()` to release resources.
-- `subscribe()` returns an unsubscribe function that the host must call during teardown.
+1. Use `list()` to display candidates or `findRecent()` to query the latest one. If none are visible, show an empty state. Do not automatically create a session.
+2. After the user chooses a target, the host must check the current grant again. A summary is not permission to resume. Do not construct a path from an ID. Close the original writer, rebuild the matching product instance, and supply a complete `file-resume` binding.
+3. To read the latest reply, call `getLastAssistantText()` on the resumed session and close it without sending a message. To continue the conversation, pass the resume binding directly to `runPrompt`.
+4. Report revoked access, mismatched directories, writer conflicts, or resume failures to the caller. Never retry in another directory, on another executor, or in a different session.
 
-## Session, Host, and Catalog
+The workspace includes independent examples under `packages/coding-agent/examples/sdk/`: `01-minimal.ts` forwards text deltas, `05-tools.ts` observes authorized tools through a Host, and `11-sessions.ts` queries the catalog and resumes a session. The first two each submit an input. Do not chain them for a single submission.
 
-| API | Use case |
-| --- | --- |
-| `createCodingAgentSession()` | One active session with an explicit lifecycle |
-| `createCodingAgentHost()` | Own and close multiple isolated Coding Agent Sessions |
-| `createCodingAgentSessionCatalog()` | List, query, and manage session metadata offline |
-
-Catalogs are separate from active Sessions. Do not open every session just to display a session list.
-
-`CodingAgentHost` is an SDK ownership group, not a multi-agent registry. Each member can have its own cwd, Storage, Tool, MCP, Extension Source, and model resources. To dynamically install, replace, or retire different `agentId` values in one process, use `RuntimeHost.installAgent()` from `@tengen/runtime-core`.
-
-## Optional product capabilities
-
-Sessions also expose model and thinking controls, tool toggles, context compaction, automatic retry, session naming, background tasks, subagents, todos, MCP reload, resource reload, and HTML export. Use them as needed; do not copy the same state machine into the host.
-
-Creation options can include:
-
-- `resources`, `skillSources`, `extensionSources`: static or dynamic capability sources.
-- `customTools`: typed custom tools.
-- `askUserQuestion`: route model questions to the host UI.
-- `enableBackgroundTasks`, `enableSubagents`, `enableMcp`: explicitly enable each capability.
-- `observationHub`: connect Agent, RuntimeHost, Tool, MCP, Prompt, and Session lifecycle events to a local Adapter or application hub; the caller owns the Adapter.
-- `env`: pass controlled environment variables without mutating process-wide state.
-
-## Errors and shutdown
-
-1. Read `diagnostics` during creation and do not silently discard extension-load failures.
-2. Preserve Agent, turn, message, tool, compaction, and retry termination events for users.
-3. On host cancellation, call `abort()` first and then wait for or close the session.
-4. Put `close()` in `finally` or in the host lifecycle hook.
-5. Import only the public package contract; do not reach into implementation directories.
-
-The declarations exported by `@tengen/coding-agent/sdk` are the source of truth for the complete API.
+See the [Coding Agent API reference](/developers/sdk-reference/) for permissions and capability limits.

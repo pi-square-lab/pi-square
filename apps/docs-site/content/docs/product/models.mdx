@@ -5,7 +5,7 @@ description: 在设置中启用预设或自定义服务商、登记模型，并�
 
 模型配置决定普通会话、知识库加工、批量任务、自动化和 Claw 等路径可用的模型。入口：**设置 → 模型配置**。
 
-配置文件路径：`~/.tengen/agent/models.json`（开发隔离环境可能使用 `TENGEN_CONFIG_DIR` 指向的目录）。其它程序改写这个文件后，Tengen 会自动读入新内容，不需要重启。
+配置文件路径：`~/.pi-square/agent/models.json`（开发隔离环境可能使用 `PI_SQUARE_CONFIG_DIR` 指向的目录）。其它程序改写这个文件后，pi-square 会自动读入新内容，不需要重启。
 
 ## 思考模式与默认模型
 
@@ -38,7 +38,7 @@ description: 在设置中启用预设或自定义服务商、登记模型，并�
       <Step>
         ### 填写 API Key
 
-        按服务商要求填写密钥并保存。Tengen 会用这个 Key 校验并拉取你账号可用的模型；校验没通过时密钥不会保存。
+        按服务商要求填写密钥并保存。pi-square 会用这个 Key 校验并拉取你账号可用的模型；校验没通过时密钥不会保存。
       </Step>
       <Step>
         ### 核对模型列表
@@ -72,22 +72,22 @@ description: 在设置中启用预设或自定义服务商、登记模型，并�
 	| 服务商名称 | `团队代理服务` | 只用于本机识别 |
 	| API 类型 | `OpenAI Compatible` | 必须与上游协议一致 |
 	| Base URL | `https://api.example.com/v1` | 核对是否应包含 `/v1` |
-	| API Key | `env:TEAM_MODEL_KEY` | 环境变量需在 Tengen 进程中可见 |
+	| API Key | `env:TEAM_MODEL_KEY` | 环境变量需在 pi-square 进程中可见 |
 	| 模型 ID | `team-model-id` | 使用接口接受的精确 ID，不是显示名 |
   </Tab>
 </Tabs>
 
 ## Magpie
 
-Magpie 这一行由 Magpie 管理，Tengen 里没有开关、Key 或端口可填，只显示接入状态：
+Magpie 这一行由 Magpie 管理，pi-square 里没有开关、Key 或端口可填，只显示接入状态：
 
 - 显示 **由 Magpie 管理**：已经接入，Magpie 提供的模型会出现在模型选择器里。
-- 显示 **未接入 · 在 Magpie 的 Agents 页打开 Tengen 即可接入**：到 Magpie 的 Agents 页打开 Tengen。点 **接入说明** 可以看完整步骤。
+- 显示 **未接入 · 在 Magpie 的 Agents 页打开 pi-square 即可接入**：到 Magpie 的 Agents 页打开 pi-square。点 **接入说明** 可以看完整步骤。
 
-在 Magpie 里打开或关掉 Tengen 后，模型会自动出现或移除，不需要重启 Tengen。
+在 Magpie 里打开或关掉 pi-square 后，模型会自动出现或移除，不需要重启 pi-square。
 
 <Callout title="从旧版升级" type="info">
-  旧版在 Tengen 设置里启用的 Magpie 条目会在升级后移除，需要改到 Magpie 里重新接入一次。如果默认模型原本是 Magpie 的模型，接入后要重新选择默认模型。
+  旧版在 pi-square 设置里启用的 Magpie 条目会在升级后移除，需要改到 Magpie 里重新接入一次。如果默认模型原本是 Magpie 的模型，接入后要重新选择默认模型。
 </Callout>
 
 ## OpenAI Responses 传输方式

@@ -3,9 +3,9 @@ title: Manifest and permissions
 description: Declare plugin identity, entry, styles, permissions, commands, network scope, and Agent contributions, and understand how grants are checked.
 ---
 
-`plugin.json` sits at the root of the `.tengenpkg` ZIP container, or inside its single top-level folder. The host validates identity, compatibility, and permissions from it before loading any code, so the manifest must match the build output.
+`plugin.json` sits at the root of the `.pisquarepkg` ZIP container, or inside its single top-level folder. The host validates identity, compatibility, and permissions from it before loading any code, so the manifest must match the build output.
 
-The manifest structure has exactly one implementation: the TypeBox schema exported from `@tengen-agent/plugin-sdk/manifest`. `PluginManifestSchema` serialises directly to JSON Schema, and `parsePluginManifest()` handles validation, defaults, de-duplication, relative-path normalisation, and cross-field constraints. The schema deliberately allows unknown fields so a newer manifest is not rejected outright by an older host.
+The manifest structure has exactly one implementation: the TypeBox schema exported from `@pi-square-lab/plugin-sdk/manifest`. `PluginManifestSchema` serialises directly to JSON Schema, and `parsePluginManifest()` handles validation, defaults, de-duplication, relative-path normalisation, and cross-field constraints. The schema deliberately allows unknown fields so a newer manifest is not rejected outright by an older host.
 
 ```json
 {
@@ -171,11 +171,9 @@ Every manifest path is checked for escapes: absolute paths and drive prefixes ar
 
 Each entry of `network.allowedHosts` and `browser.allowedHosts` is normalised too. `*` matches everything, `*.example.com` is a prefix wildcard, and entries carrying a port, username, or password are rejected. A wildcard does not match the bare domain: `*.example.com` does not cover `example.com`.
 
-## Install directory and versions
+## Bundled identity
 
-User plugins are stored per version under `~/.tengen/plugins/<id>/versions/<version>/`. Installing a newer version is only recorded as pending; the app keeps loading the current active version until a reload switches over. While debugging, raise `version` and reload for a change to take effect reliably.
-
-System plugins never enter that directory. They ship with the app, are rediscovered from a read-only location on every start, and have their declared permissions granted in full without the user being able to revoke them.
+Only plugins registered in the current bundle index and verified for integrity can load. User directories, older installations, and development links are not plugin sources.
 
 ## Declare, approve, check
 
@@ -186,9 +184,9 @@ System plugins never enter that directory. They ship with the app, are rediscove
     List permissions in the `permissions` array of `plugin.json`. An undeclared permission can never be obtained.
   </Step>
   <Step>
-    ### Approve at install time
+    ### Check grants
 
-    The user approves each permission on the plugin page. When an Agent installs from a local path, confirming can grant the declared set in one step.
+    Verify the grants issued by this host. Do not reuse grants from other products.
   </Step>
   <Step>
     ### Check at runtime
@@ -197,7 +195,7 @@ System plugins never enter that directory. They ship with the app, are rediscove
   </Step>
 </Steps>
 
-On update the host keeps permissions that were already granted and are still declared, does not auto-grant newly added ones, and does not restore permissions the user revoked. An empty grant record carries no information about what the user originally chose.
+A matching plugin ID or version is not proof of authorization.
 
 ## Permission list
 
@@ -241,7 +239,7 @@ The host does not start processes through a caller-controlled shell, and `node`,
 Declare only what the plugin actually uses. A smaller set means an easier approval for the user and a faster review. Start from the minimal manifest, and when a host API reports a permission error, confirm the behaviour is really needed before adding the permission and re-running the approval flow. Do not copy another plugin's full permission array for convenience.
 
 <Callout title="The build reconciles this for you" type="info">
-  `@tengen-agent/plugin-vite` scans the final JavaScript output during build and packaging. When it detects `registerTool`, `registerHook`, `registerSystemPromptProvider`, `registerContinuationProvider`, runtime tool toggles, or an `agent.toolPolicy` in the manifest without the matching permission, it fails the build. UI slots are not part of this check: a missing slot permission is only skipped silently at runtime, so verify those against [extension points](/plugins/extension-points/).
+  `@pi-square-lab/plugin-vite` scans the final JavaScript output during build and packaging. When it detects `registerTool`, `registerHook`, `registerSystemPromptProvider`, `registerContinuationProvider`, runtime tool toggles, or an `agent.toolPolicy` in the manifest without the matching permission, it fails the build. UI slots are not part of this check: a missing slot permission is only skipped silently at runtime, so verify those against [extension points](/plugins/extension-points/).
 </Callout>
 
 ## Before publishing
@@ -250,12 +248,12 @@ Declare only what the plugin actually uses. A smaller set means an easier approv
   <Step>
     ### Check the archive layout
 
-    Unzip the final `.tengenpkg` and confirm `plugin.json` sits at the ZIP container root or in the single top-level folder, and that every entry, stylesheet, skill, and prompt file it references exists.
+    Unzip the final `.pisquarepkg` and confirm `plugin.json` sits at the ZIP container root or in the single top-level folder, and that every entry, stylesheet, skill, and prompt file it references exists.
   </Step>
   <Step>
     ### Verify the permission prompt
 
-    Run a fresh installation and confirm the prompt matches the manifest with nothing extra.
+    Check grants against the current bundle manifest and verify there are no extra permissions.
   </Step>
   <Step>
     ### Exercise each capability

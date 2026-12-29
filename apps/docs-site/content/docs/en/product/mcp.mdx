@@ -5,17 +5,17 @@ description: Add MCP servers from the public list or by hand on the Abilities pa
 
 MCP lets the Agent call external tools and data sources. In the desktop app, MCP is managed from **Abilities** in the sidebar (the **Connections** group in the **Public** list, and **Add ability → Add MCP manually**). Settings no longer has a separate MCP tab.
 
-Configuration file: `~/.tengen/agent/mcp.json` (global). OAuth credentials may additionally be stored in `~/.tengen/agent/mcp-auth/`.
+Configuration file: `~/.pi-square/agent/mcp.json` (global). OAuth credentials may additionally be stored in `~/.pi-square/agent/mcp-auth/`.
 
 MCP servers always run on this computer, including in SSH remote projects: stdio commands start locally and HTTP requests leave from this machine.
 
-Global MCP connections are prewarmed after application startup and reused across sessions. Servers from a project's `.tengen/mcp.json`, global servers that reference `${PROJECT_ROOT}`, and global servers with `"resourceScope": "workspace"` stay isolated per project and use the current project directory as their MCP roots. If a global server depends on `roots/list` without referencing `${PROJECT_ROOT}` in its configuration, set `resourceScope` to `workspace` in the advanced JSON configuration.
+Global MCP connections are prewarmed after application startup and reused across sessions. Servers from a project's `.pi-square/mcp.json`, global servers that reference `${PROJECT_ROOT}`, and global servers with `"resourceScope": "workspace"` stay isolated per project and use the current project directory as their MCP roots. If a global server depends on `roots/list` without referencing `${PROJECT_ROOT}` in its configuration, set `resourceScope` to `workspace` in the advanced JSON configuration.
 
 ## Project `.mcp.json` compatibility
 
-A `.mcp.json` at the project root (the format used by Claude Code and other tools) is merged into the project layer when read, on equal footing with `.tengen/mcp.json`. For a server defined in both, `.tengen/mcp.json` wins. Tengen never rewrites `.mcp.json`. Both `${VAR}` and `${VAR:-default}` are supported.
+A `.mcp.json` at the project root (the format used by Claude Code and other tools) is merged into the project layer when read, on equal footing with `.pi-square/mcp.json`. For a server defined in both, `.pi-square/mcp.json` wins. pi-square never rewrites `.mcp.json`. Both `${VAR}` and `${VAR:-default}` are supported.
 
-Entries with `type` set to `sse` (the legacy HTTP+SSE transport) are read as well; entries Tengen cannot recognize are skipped and logged, without affecting the other servers in the file.
+Entries with `type` set to `sse` (the legacy HTTP+SSE transport) are read as well; entries pi-square cannot recognize are skipped and logged, without affecting the other servers in the file.
 
 > A stdio server in a project file runs a local command when that project is opened. Use it only in repositories you trust.
 
@@ -23,14 +23,14 @@ Entries with `type` set to `sse` (the legacy HTTP+SSE transport) are read as wel
 
 When you ask the Agent to install an MCP server, it first confirms where to put it:
 
-- **Global**: written to `~/.tengen/agent/mcp.json`; available in all your projects and affects only you.
-- **Project**: written to that project's `.tengen/mcp.json`; active in this project only. The file lives in the repository and can be committed, so teammates who pull it will start the server too.
+- **Global**: written to `~/.pi-square/agent/mcp.json`; available in all your projects and affects only you.
+- **Project**: written to that project's `.pi-square/mcp.json`; active in this project only. The file lives in the repository and can be committed, so teammates who pull it will start the server too.
 
 It does not ask when you have already said "only this project" or "all projects". The approval dialog shows the config location. Because project files end up in the repository, secrets in a project-level server should be written as `${ENV_VAR}` references with the real value kept in the environment, never as plaintext.
 
 ## Add an MCP server from the public list
 
-The **Connections** group under **Abilities → Public** lists the MCP servers offered by enabled marketplace sources. By default they come from the built-in Tengen official source; MCP servers from [marketplace sources](/product/abilities/) you add yourself are listed here too. The list you see is the authoritative one.
+The **Connections** list under **Abilities → Public** depends on enabled [sources](/product/abilities/). If none are available, configure a trusted server manually. Check its endpoint and authorize it separately. Do not reuse another product’s login state or model credentials.
 
 <Steps>
   <Step>
@@ -41,7 +41,7 @@ The **Connections** group under **Abilities → Public** lists the MCP servers o
   <Step>
     ### Complete credentials or authorization
 
-    Enter keys as prompted, finish browser account authorization, or sign in by scanning a QR code with the matching app. Until setup is complete the state is **Setup required**. Some connectors run as a server managed by Tengen on this machine; the first use may download runtime dependencies, and their **Connection settings** accept a proxy address.
+    Enter keys as prompted, finish browser account authorization, or sign in by scanning a QR code with the matching app. Until setup is complete the state is **Setup required**. Some connectors run as a server managed by pi-square on this machine; the first use may download runtime dependencies, and their **Connection settings** accept a proxy address.
   </Step>
   <Step>
     ### Verify in a session

@@ -14,8 +14,6 @@ export function GET(request: Request): Response {
 		"",
 		`## ${text.optional}`,
 		"",
-		`- [${text.website}](${site.marketingUrl}): ${text.websiteDescription}`,
-		`- [${text.downloadApp}](${site.downloadUrl}): ${text.downloadDescription}`,
 		`- [GitHub](${site.githubUrl}): ${text.githubDescription}`,
 		`- ${text.markdownDescription}`,
 		"",

@@ -64,12 +64,8 @@ export interface DocsMessages {
 	nextSteps: string;
 	continueKicker: string;
 	viewMarkdown: string;
-	downloadApp: string;
-	website: string;
 	homeProofAria: string;
 	optional: string;
-	websiteDescription: string;
-	downloadDescription: string;
 	githubDescription: string;
 	markdownDescription: string;
 }
@@ -92,12 +88,8 @@ export const messages = {
 		nextSteps: "下一页",
 		continueKicker: "NEXT / 下一页",
 		viewMarkdown: "查看 Markdown",
-		downloadApp: "下载客户端",
-		website: "官网",
-		homeProofAria: "Tengen 核心特征",
+		homeProofAria: "pi-square 核心特征",
 		optional: "可选入口",
-		websiteDescription: "产品介绍与下载",
-		downloadDescription: "Windows / macOS / Linux 安装包",
 		githubDescription: "开源仓库",
 		markdownDescription: "任意文档页可追加 `.md` 获取纯 Markdown，例如 `/product/models.md`",
 	},
@@ -117,12 +109,8 @@ export const messages = {
 		nextSteps: "Next steps",
 		continueKicker: "NEXT / CONTINUE",
 		viewMarkdown: "View Markdown",
-		downloadApp: "Download app",
-		website: "Website",
-		homeProofAria: "Tengen core benefits",
+		homeProofAria: "pi-square core benefits",
 		optional: "Optional",
-		websiteDescription: "Product information and downloads",
-		downloadDescription: "Windows / macOS / Linux installers",
 		githubDescription: "Open-source repository",
 		markdownDescription: "Append `.md` to any docs page to get Markdown, for example `/product/models.md`",
 	},

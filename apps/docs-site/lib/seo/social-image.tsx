@@ -1,9 +1,11 @@
 import { ImageResponse } from "next/og";
+import { site } from "../site";
 
 export const socialImageSize = { width: 1200, height: 630 };
-export const socialImageAlt = "Tengen Documentation";
+export const socialImageAlt = "pi-square Documentation";
 export const socialImageContentType = "image/png";
 
+// 两种语言共用一张静态卡片，只使用 next/og 内置字体覆盖的字符，避免构建时外连取字。
 export function createSocialImage(): ImageResponse {
 	return new ImageResponse(
 		<div
@@ -45,7 +47,7 @@ export function createSocialImage(): ImageResponse {
 						color: "#dd6b55",
 					}}
 				>
-					TENGEN
+					{site.name}
 				</div>
 				<div
 					style={{
@@ -79,7 +81,7 @@ export function createSocialImage(): ImageResponse {
 						maxWidth: 780,
 					}}
 				>
-					本地工作区里的 Agent 文档：任务、权限、批量、插件与 SDK。
+					Local workspaces, tasks, permissions, bundled plugins and the SDK.
 				</div>
 			</div>
 			<div
@@ -92,7 +94,7 @@ export function createSocialImage(): ImageResponse {
 					letterSpacing: 1,
 				}}
 			>
-				<div style={{ display: "flex" }}>docs.tengen.dev</div>
+				<div style={{ display: "flex" }}>{site.githubUrl}</div>
 				<div style={{ display: "flex", color: "#dd6b55", letterSpacing: 3 }}>LOCAL FIRST</div>
 			</div>
 		</div>,

@@ -6,7 +6,7 @@ description: 理解 appearance、component、region、page、runtime、host hook
 `ThemeModule` 是主题的公开组合合同。主题只声明自己真正提供的能力；未提供的区域继续使用默认 UI。
 
 ```typescript
-import type { ThemeModule } from "@tengen-agent/theme-sdk";
+import type { ThemeModule } from "@pi-square-lab/theme-sdk";
 
 const theme: ThemeModule = {
   meta: {
@@ -55,11 +55,11 @@ Component override 替换一个已登记的局部组件。实现必须与宿主 
 - 不依赖 Desktop 内部 atom、router、IPC 或私有 hook。
 - 不吞掉默认 action，也不假设父组件未承诺的 DOM 结构。
 
-主题可以从 `@tengen-agent/theme-sdk/app-shell`、`sidebar` 等公开子路径读取 model hook，再把 model 传给官方 props-driven view。
+主题可以从 `@pi-square-lab/theme-sdk/app-shell`、`sidebar` 等公开子路径读取 model hook，再把 model 传给官方 props-driven view。
 
 ## regions
 
-Region override 接管一个完整区域，可以重排默认组件、插入主题 UI 并复用 `@tengen-agent/theme-ui`。它仍不拥有业务数据加载和跨领域流程。
+Region override 接管一个完整区域，可以重排默认组件、插入主题 UI 并复用 `@pi-square-lab/theme-ui`。它仍不拥有业务数据加载和跨领域流程。
 
 Region props 提供稳定 model、actions 和 classNames。不要在主题中重新实现项目查询、会话切换、权限确认或 IPC。
 
@@ -95,10 +95,10 @@ Region props 提供稳定 model、actions 和 classNames。不要在主题中重
 
 ## 主题自有存储
 
-`@tengen-agent/theme-sdk/storage` 提供按当前主题隔离的 JSON 键值存储：
+`@pi-square-lab/theme-sdk/storage` 提供按当前主题隔离的 JSON 键值存储：
 
 ```typescript
-import { useThemeStorage, useThemeStorageValue } from "@tengen-agent/theme-sdk/storage";
+import { useThemeStorage, useThemeStorageValue } from "@pi-square-lab/theme-sdk/storage";
 
 const storage = useThemeStorage();
 const value = storage.get("progress");
@@ -114,14 +114,14 @@ const [score, setScore] = useThemeStorageValue("score", 0);
 - 写入先更新内存缓存，再由宿主异步持久化。
 - 主题不能传入任意 themeId，隔离由宿主保证；`clear()` 只清理当前主题的数据。
 
-每个键单独存为一个文件：`~/.tengen/desktop-app/themes/<themeId>/<key>.json`，键名经 URL 编码。旧版本的单文件 `data.json` 会在首次读取时自动拆分迁移。当前没有主题卸载流程，该目录不会被自动清理。
+每个键单独存为一个文件：`~/.pi-square/desktop-app/themes/<themeId>/<key>.json`，键名经 URL 编码。旧版本的单文件 `data.json` 会在首次读取时自动拆分迁移。当前没有主题卸载流程，该目录不会被自动清理。
 
 ## 包边界
 
 | 包 | 应放内容 |
 | --- | --- |
-| `@tengen-agent/theme-sdk` | 主题协议、registry、host facade、model hook 和 props 类型 |
-| `@tengen-agent/theme-ui` | 不绑定 Desktop 私有状态的表面、装饰和布局 primitive |
+| `@pi-square-lab/theme-sdk` | 主题协议、registry、host facade、model hook 和 props 类型 |
+| `@pi-square-lab/theme-ui` | 不绑定 Desktop 私有状态的表面、装饰和布局 primitive |
 | 具体主题包 | 主题组件、图片、样式、页面和 runtime |
 | `desktop` | 真实业务状态、IPC、router、host adapter 和默认 connected container |
 
@@ -138,5 +138,5 @@ const [score, setScore] = useThemeStorageValue("score", 0);
 7. 通过仓库 `verify:ui:*` 流程验证真实桌面宿主。
 
 <Callout type="info" title="当前分发边界">
-  主题仍处于开发者预览：宿主会从 `~/.tengen/themes/` 发现远程主题，但主题商店、主题包安装、面向用户的切换界面以及卸载时自动清理存储尚未作为公开能力提供。
+  主题仍处于开发者预览：宿主会从 `~/.pi-square/themes/` 发现远程主题，但主题商店、主题包安装、面向用户的切换界面以及卸载时自动清理存储尚未作为公开能力提供。
 </Callout>

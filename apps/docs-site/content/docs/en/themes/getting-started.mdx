@@ -8,8 +8,8 @@ A theme is a Module Federation remote plus a `theme.json` manifest. The entry fi
 ## Prerequisites
 
 - Familiarity with TypeScript, React, and Vite.
-- `@tengen-agent/theme-sdk` installed (currently 0.2.0); add `@tengen-agent/theme-ui` when you need surface or layout primitives. Declare both, together with React, as shared dependencies so they are not bundled into the theme output.
-- A Tengen desktop app to validate against.
+- Use `@pi-square-lab/theme-sdk` and, if needed, `@pi-square-lab/theme-ui` from the same source checkout. Declare these and React as shared dependencies instead of bundling them.
+- A pi-square desktop app to validate against.
 
 ## Directory layout
 
@@ -90,7 +90,7 @@ If any required field is missing, the whole theme is skipped. The host reads no 
 ## Export the module
 
 ```ts
-import type { ThemeModule } from "@tengen-agent/theme-sdk";
+import type { ThemeModule } from "@pi-square-lab/theme-sdk";
 
 const theme: ThemeModule = {
   meta: {
@@ -118,12 +118,12 @@ Keep `meta.id` equal to the manifest `id`. Implement only `appearance` first and
   <Step>
     ### Configure the build
 
-    Use the Module Federation Vite plugin to expose `./theme` and emit `mf-manifest.json`. Declare `react`, `react-dom`, `react/jsx-runtime`, `@tengen-agent/theme-sdk` (including the `/pages`, `/routing`, `/storage`, and `/usage` subpaths), `@tengen-agent/theme-ui` (including the `/app-shell` and `/sidebar` subpaths), `@tengen-agent/ui`, and `motion/react` as shared singletons provided by the host.
+    Use the Module Federation Vite plugin to expose `./theme` and emit `mf-manifest.json`. Declare `react`, `react-dom`, `react/jsx-runtime`, `@pi-square-lab/theme-sdk` (including the `/pages`, `/routing`, `/storage`, and `/usage` subpaths), `@pi-square-lab/theme-ui` (including the `/app-shell` and `/sidebar` subpaths), `@pi-square-lab/ui`, and `motion/react` as shared singletons provided by the host.
   </Step>
   <Step>
     ### Place it in the remote theme directory
 
-    Copy `theme.json` and the build output to `~/.tengen/themes/my-theme/`, keeping the relative paths from the manifest, then restart the desktop app.
+    Copy `theme.json` and the build output to `~/.pi-square/themes/my-theme/`, keeping the relative paths from the manifest, then restart the desktop app.
   </Step>
   <Step>
     ### Check the load result
@@ -133,5 +133,5 @@ Keep `meta.id` equal to the manifest `id`. Implement only `appearance` first and
 </Steps>
 
 <Callout title="No install or switch entry yet" type="info">
-  Release builds have no theme package installer and no user-facing UI theme switcher; see the [current distribution boundary](/themes/overview/). When developing inside the Tengen repository, use the root `bun run verify:ui:*` workflow to start a real desktop host and check loading, light and dark modes, window sizes, and theme pages.
+  Release builds have no theme package installer and no user-facing UI theme switcher; see the [current distribution boundary](/themes/overview/). When developing inside the pi-square repository, use the root `bun run verify:ui:*` workflow to start a real desktop host and check loading, light and dark modes, window sizes, and theme pages.
 </Callout>

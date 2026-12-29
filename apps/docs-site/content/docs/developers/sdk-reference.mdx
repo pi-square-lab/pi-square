@@ -3,55 +3,63 @@ title: Coding Agent API 参考
 description: 按公开导出路径查找 Session、Host、配置、扩展、资源和运行时 API，并遵守生命周期与兼容边界。
 ---
 
-本页是 `@tengen/coding-agent` 的导出地图。具体类型、参数和返回值以源码中的声明为准；示例应只从 `package.json#exports` 中列出的入口导入，不要深度导入 `src/**` 或 `dist/**`。
+本页是 `@pi-square/coding-agent` 的导出地图。具体类型、参数和返回值以源码中的声明为准；示例应只从 `package.json#exports` 中列出的入口导入，不要深度导入 `src/**` 或 `dist/**`。
 
 <Callout type="info" title="发布状态">
-  `@tengen/coding-agent` 目前没有发布到 npm，只在 Tengen monorepo 内以 workspace 依赖（`"@tengen/coding-agent": "workspace:*"`）使用。在仓库外集成时，优先通过 [RPC 模式](/developers/rpc/) 驱动已安装的桌面应用。
+  `@pi-square/coding-agent` 目前没有发布到 npm，只在 pi-square monorepo 内以 workspace 依赖（`"@pi-square/coding-agent": "workspace:*"`）使用。在仓库外集成时，优先通过 [RPC 模式](/developers/rpc/) 驱动从本仓库构建的独立进程。
 </Callout>
 
 ## 导出路径
 
 | 入口 | 用途 |
 | --- | --- |
-| `@tengen/coding-agent` | 包根，与 `/extensions` 相同的 Extension 稳定门面 |
-| `@tengen/coding-agent/sdk` | 创建和管理进程内 Session、Host 与离线 Catalog |
-| `@tengen/coding-agent/rpc` | NDJSON RPC 帧、命令、事件、`RpcClient` 和 `RPC_FAILURE_CODES` |
-| `@tengen/coding-agent/settings` | 全局/项目设置和 Schema |
-| `@tengen/coding-agent/config` | 配置目录、包目录和环境变量常量（如 `getAgentDir()`、`CONFIG_DIR_NAME`） |
-| `@tengen/coding-agent/resources` | Skill、Extension、Prompt 等资源来源 |
-| `@tengen/coding-agent/extensions` | Extension 合同与生命周期 |
-| `@tengen/coding-agent/extensions/pi-compat` | 加载和适配 pi 生态的 Extension 与工具定义 |
-| `@tengen/coding-agent/session-extensions` | Session 级扩展能力 |
-| `@tengen/coding-agent/hooks` | Host/Agent 生命周期 Hook |
-| `@tengen/coding-agent/host-services` | 宿主提供的模型、文件和运行时服务 |
-| `@tengen/coding-agent/host` | 供运行时工具组合根使用的 Node 宿主能力，如编辑/写入路径策略 |
-| `@tengen/coding-agent/composition` | 产品组合根：运行时定义、Session 选择、工具结果策略和观测常量 |
-| `@tengen/coding-agent/historical-sessions` | 离线读取和管理历史会话 |
-| `@tengen/coding-agent/bootstrap` | 从启动参数和环境创建宿主配置 |
-| `@tengen/coding-agent/function-extensions` | 函数式扩展来源 |
-| `@tengen/coding-agent/plugin-runtime` | 插件运行时桥接 |
-| `@tengen/coding-agent/export-html` | 会话 HTML 导出 |
-| `@tengen/coding-agent/profile` | Host profile 选择 |
-| `@tengen/coding-agent/cli-guidance` | CLI 入口提示与参数指导 |
-| `@tengen/coding-agent/runtime` | 运行时组合和生命周期接口 |
-| `@tengen/coding-agent/model-context` | 模型上下文和消息输入合同 |
+| `@pi-square/coding-agent` | 包根，与 `/extensions` 相同的 Extension 稳定门面 |
+| `@pi-square/coding-agent/sdk` | 显式绑定的受管 Session、会话所有权组 Host 与只读 Catalog |
+| `@pi-square/coding-agent/rpc` | NDJSON RPC 帧、命令、事件、`RpcClient` 和 `RPC_FAILURE_CODES` |
+| `@pi-square/coding-agent/settings` | 全局/项目设置和 Schema |
+| `@pi-square/coding-agent/config` | 配置目录、包目录和环境变量常量（如 `getAgentDir()`、`CONFIG_DIR_NAME`） |
+| `@pi-square/coding-agent/resources` | Skill、Extension、Prompt 等资源来源 |
+| `@pi-square/coding-agent/extensions` | Extension 合同与生命周期 |
+| `@pi-square/coding-agent/extensions/pi-compat` | 加载和适配 pi 生态的 Extension 与工具定义 |
+| `@pi-square/coding-agent/session-extensions` | Session 级扩展能力 |
+| `@pi-square/coding-agent/hooks` | Host/Agent 生命周期 Hook |
+| `@pi-square/coding-agent/host-services` | 宿主资源与受信装配入口 `createCodingAgentProductSession`，同样要求完整产品绑定 |
+| `@pi-square/coding-agent/host` | 供运行时工具组合根使用的 Node 宿主能力，如编辑/写入路径策略 |
+| `@pi-square/coding-agent/composition` | 产品组合根：运行时定义、Session 选择、工具结果策略和观测常量 |
+| `@pi-square/coding-agent/bootstrap` | 从启动参数和环境创建宿主配置 |
+| `@pi-square/coding-agent/function-extensions` | 函数式扩展来源 |
+| `@pi-square/coding-agent/plugin-runtime` | 插件运行时桥接 |
+| `@pi-square/coding-agent/export-html` | 会话 HTML 导出 |
+| `@pi-square/coding-agent/profile` | Host profile 选择 |
+| `@pi-square/coding-agent/cli-guidance` | CLI 入口提示与参数指导 |
+| `@pi-square/coding-agent/runtime` | 运行时组合和生命周期接口 |
+| `@pi-square/coding-agent/model-context` | 模型上下文和消息输入合同 |
 
-## Session 生命周期
+## 受管 SDK 合同
 
-推荐顺序是：
+以下三个工厂从 `@pi-square/coding-agent/sdk` 导入。包根不提供会话工厂。旧的宿主服务组合方式已移除，模型或凭据不能代替会话授权。
 
-```text
-create → inspect diagnostics → subscribe → prompt / steer / followUp
-      → abort or complete → unsubscribe → close
-```
+| 调用 | 返回值与职责 |
+| --- | --- |
+| `createCodingAgentSession(options)` | 异步返回 `{ session, diagnostics }`。当前受管入口成功时 `diagnostics` 为空数组，失败时抛错。调用方负责 `await session.close()`。 |
+| `createCodingAgentHost()` | 返回 `CodingAgentHost`，只管理生命周期。每次 `host.createSession(options)` 都要提供完整绑定；`host.close()` 停止接收新会话，等待已接收的创建操作并关闭仍持有的会话。 |
+| `createCodingAgentSessionCatalog({ cwd, conversationDir, directory })` | 返回只读 `CodingAgentSessionCatalog`。`list()` 返回当前可见摘要；`findRecent()` 取第一条，没有记录时返回 `undefined`。两者都不打开写者。 |
 
-- 创建阶段处理 `diagnostics`，不要静默吞掉资源或扩展加载失败。
-- `subscribe()` 返回的取消函数必须在宿主销毁时调用。
-- `abort()` 只中止当前执行，不替代 `close()`。
-- 文件存储 Session 必须明确创建、恢复或内存语义；多个活动 Session 不得写同一会话文件。
-- 宿主应保留 Agent、turn、message、tool、compaction、retry 和终止事件的语义。
+### 身份与存储
 
-完整的最小示例见 [使用 Coding Agent SDK](/developers/sdk/)。
+`CreateCodingAgentSessionOptions` 包含 `composition`、`product`、`directory` 和 `storage`。同一个独占 `product` 提供后端与持久化。`storage.kind` 只允许 `file-create` 或 `file-resume`，两者都必须指定 `conversationDir`。
+
+- 新建时，`directory.createSessionId()` 分配身份。即使传入 `sessionId`，也必须能从 `resolveSessionPath(root, id)` 取得路径，再通过 `resolveSessionId(root, path)` 反查同一身份。
+- 恢复时还要传原 `sessionPath`。宿主撤权后应让 `resolveSessionId` 返回 `undefined`。恢复和切换都会复核目录归属与路径，不接受 JSONL。
+- `CreateCodingAgentSessionCatalogOptions` 只需上表中的三个字段。目录会过滤其他工作区、无法双向核验或不再归属的记录。只有父会话也在可见范围内，摘要才包含父路径。权限变化后重新查询。
+
+### 执行与关闭
+
+受管会话只用 `sandbox`，不启用直接 Bash、自动重试、后台任务或通用子 Agent。订阅事件不会授予工具权限。`newSession()` 创建独立会话，`switchSession(path)` 切换到已授权的会话；不支持带父会话的新建、`fork()` 或 `exportForkToNewFile()`。需要取消时先 `await session.abort()`，仍须在 `finally` 中等待关闭。
+
+`sendCustomMessage()` 需要宿主在新会话族上使用专属 `revision`，并单独授权 `contextDelivery: { signal }`。空闲时默认仅记录；`triggerTurn: true` 会调用模型并等待终态。`display: false` 不阻止内容进入模型上下文。忙时、排队投递、撤权或操作尚未核账时会拒绝。不能给已有会话族追加该能力，也不能依赖自动补发或用户输入的 `messageId` 重提语义。
+
+首次提交与中断后重提的示例见[使用 Coding Agent SDK](/developers/sdk/)。
 
 ## 集成边界
 
@@ -59,7 +67,7 @@ create → inspect diagnostics → subscribe → prompt / steer / followUp
 | --- | --- | --- |
 | TypeScript 进程内运行 Agent | `sdk` | 解析 CLI stdout 或复制 Session 状态机 |
 | 语言无关或隔离进程 | `rpc` | 把诊断日志混入 stdout |
-| 离线展示历史 | `historical-sessions` | 为展示列表打开所有活动 Session |
+| 列出当前可见的会话 | `sdk` 的 `createCodingAgentSessionCatalog` | 扫描历史文件或将目录摘要视为授权 |
 | 提供模型/文件等宿主能力 | `host-services` / `runtime` | 从 Desktop 私有实现目录导入 |
 | 注入 Skill、Prompt 或 Extension | `resources` / `extensions` | 直接修改内置资源目录 |
 | 使用插件贡献能力 | `plugin-runtime` | 绕过 manifest 和权限校验 |
@@ -67,7 +75,7 @@ create → inspect diagnostics → subscribe → prompt / steer / followUp
 ## 兼容策略
 
 1. 跟随 monorepo 同步升级，不要复制 `dist/` 产物到仓库外长期使用。
-2. 启动时记录版本和 diagnostics，遇到未知能力时提供降级或清晰错误。
+2. 绑定缺失、版本不匹配、争写或恢复失败时明确报错，不回退到其他执行器或存储。
 3. RPC 宿主按响应和事件分别路由，并处理无 `id` 的事件。
 4. 取消、重试、压缩、工具失败和进程退出都要映射到上层状态。
 5. 只有公开导出、类型定义和文档明确承诺的字段才可作为集成合同。

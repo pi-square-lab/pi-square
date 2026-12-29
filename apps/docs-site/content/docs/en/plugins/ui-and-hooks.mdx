@@ -3,7 +3,7 @@ title: UI helpers, hooks, and host components
 description: Preview, capture, sidebar, and notification helpers on ctx.ui, the React hooks and ModelPicker exported by the SDK, and reusable host components.
 ---
 
-[Extension points](/plugins/extension-points/) decide where your UI goes; this page covers what that UI can call: imperative helpers on `ctx.ui`, React hooks imported from `@tengen-agent/plugin-sdk`, and ready-made components that match the host's look.
+[Extension points](/plugins/extension-points/) decide where your UI goes; this page covers what that UI can call: imperative helpers on `ctx.ui`, React hooks imported from `@pi-square-lab/plugin-sdk`, and ready-made components that match the host's look.
 
 React components do not receive `ctx`. Store the `ctx.ui.*` methods a component needs in a module variable during `activate()`, and prefer a hook wherever one exists.
 
@@ -14,7 +14,7 @@ React components do not receive `ctx`. Store the `ctx.ui.*` methods a component 
 | `notify({ message, title?, variant?, error?, durationMs? })` | Host toast in the bottom-right corner. With `error`, it adds a "copy stack" action and stays open by default | none |
 | `previewImage(ref, group?)` | Open an image in the host's full-screen previewer; pass `group` for a thumbnail strip and arrows | `ui.slot.message` |
 | `previewFile(file, group?)` | Open any file in the host previewer, dispatched by extension, so file previews registered by other plugins apply too | `fs.read` when an entry has a local `path`; `ui.slot.message` for url-only calls |
-| `captureRegion(rect, defaultFileName)` | Capture a rectangle of the current Tengen window and open a save dialog; coordinates come from `getBoundingClientRect()` | `ui.slot.activity-tab` |
+| `captureRegion(rect, defaultFileName)` | Capture a rectangle of the current pi-square window and open a save dialog; coordinates come from `getBoundingClientRect()` | `ui.slot.activity-tab` |
 | `copyImage(dataUrl)` | Write a `data:image/...;base64,` image to the system clipboard without relying on `ClipboardItem` | none |
 | `getSidebarState()`, `onSidebarStateChanged(listener)` | Read and subscribe to the left sidebar state `{ collapsed, narrow, visible }`; callbacks are de-duplicated by value | none |
 | `createQrCode(text)` | Render text as a PNG data URL that follows the host theme | none |
@@ -24,7 +24,7 @@ React components do not receive `ctx`. Store the `ctx.ui.*` methods a component 
 Each `previewFile` entry takes a local absolute `path` or a `url`. Include the extension in `name`, because the previewer chooses a renderer by extension, not by `mimeType`.
 
 ```tsx
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 
 let preview: ((path: string) => void) | undefined;
 
@@ -37,7 +37,7 @@ export default definePlugin({
 
 ## React hooks
 
-Import these from `@tengen-agent/plugin-sdk` and call them only inside plugin components the host renders:
+Import these from `@pi-square-lab/plugin-sdk` and call them only inside plugin components the host renders:
 
 | Hook | Returns | Notes |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ Where hooks are unavailable (`activate()`, tool handlers, imperatively drawn can
 `ModelPicker` is the same model picker as the conversation composer, rendered by the host: the model list, provider columns, favourites, search, reasoning levels, and theme customisation all stay in sync with the host. The plugin only supplies a controlled `value` / `onChange` and decides where to store the chosen `modelKey`.
 
 ```tsx
-import { ModelPicker } from "@tengen-agent/plugin-sdk";
+import { ModelPicker } from "@pi-square-lab/plugin-sdk";
 
 function ModelField({ value, onChange }: { value: string | null; onChange(key: string | null): void }) {
 	return (
@@ -84,25 +84,25 @@ function ModelField({ value, onChange }: { value: string | null; onChange(key: s
 
 The picker itself needs no permission, and the plugin only receives the key the user chose. Calling a model with that key still needs `ai.complete`. The picker lists every model available in the host, so a user may pick one without credentials configured; surface the error to the user when the call fails.
 
-## Host components: @tengen-agent/theme-ui/plugin-ui
+## Host components: @pi-square-lab/theme-ui/plugin-ui
 
-A small, reviewed set of host components is exposed through the narrow `@tengen-agent/theme-ui/plugin-ui` entry. They are the same components the desktop app uses, so plugin settings panels and lists look consistent with the host. All of them are presentational: text and data come in through props.
+A small, reviewed set of host components is exposed through the narrow `@pi-square-lab/theme-ui/plugin-ui` entry. They are the same components the desktop app uses, so plugin settings panels and lists look consistent with the host. All of them are presentational: text and data come in through props.
 
-To enable them, set `hostThemeUi: true` in `tengenPluginFederation()` and add `@tengen-agent/theme-ui` to `devDependencies`. At runtime the components come from the host share scope and are not bundled into your plugin. Do not import host feature components from other `@tengen-agent/theme-ui` entries; they are not public plugin API.
+To enable them, set `hostThemeUi: true` in `piSquarePluginFederation()` and add `@pi-square-lab/theme-ui` to `devDependencies`. At runtime the components come from the host share scope and are not bundled into your plugin. Do not import host feature components from other `@pi-square-lab/theme-ui` entries; they are not public plugin API.
 
 | Component | Purpose |
 | --- | --- |
 | `SettingSection`, `SettingRow`, `SettingHeading` | A settings group card, a setting row inside it, and a matching section heading. `SettingHeading` requires `section={{ id, title? }}` |
 | `MotionSelect` | Settings dropdown: `value` / `onValueChange` / `options` / `placeholder` / `disabled` |
 | `SegmentedControl` | Segmented control; `items` is `{ key, label, icon?, count?, badge? }[]` with controlled `value` / `onChange` |
-| `StageDialogContent` | Full-window stage for a poster or large image. `artwork` is the main content, `children` is an optional caption column on the right, and `closeLabel` adds a close button in the top-right corner. Wrap it in `Dialog` from `@tengen-agent/ui` and include a `DialogTitle` |
+| `StageDialogContent` | Full-window stage for a poster or large image. `artwork` is the main content, `children` is an optional caption column on the right, and `closeLabel` adds a close button in the top-right corner. Wrap it in `Dialog` from `@pi-square-lab/ui` and include a `DialogTitle` |
 | `ModelSelectorView` | The presentational model selector, for fully custom model lists only; use `ModelPicker` for ordinary model selection |
 | `ProviderIcon`, `getProviderIcon`, `PROVIDER_ICONS` | Model provider icons; unknown `symbol` values render nothing |
-| `TengenKbd` | Keyboard key caps; `keys` takes a shortcut string such as `"mod+shift+k"` or an array of keys, and `mod` shows ⌘ on macOS and Ctrl on Windows |
+| `PiSquareKbd` | Keyboard key caps; `keys` takes a shortcut string such as `"mod+shift+k"` or an array of keys, and `mod` shows ⌘ on macOS and Ctrl on Windows |
 | `MultiplierTag`, `fmtMultiplier` | A small multiplier tag and its formatter |
 
 ```tsx
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
 
 function ExportSettings({ format, setFormat }: { format: string; setFormat(value: string): void }) {
 	return (
@@ -122,9 +122,9 @@ function ExportSettings({ format, setFormat }: { format: string; setFormat(value
 }
 ```
 
-`SegmentedControl` requires Tengen Desktop 0.6.21 or later and `@tengen-agent/theme-ui` `^0.2.0`.
+`SegmentedControl` requires pi-square Desktop 0.6.21 or later and `@pi-square-lab/theme-ui` `^0.2.0`.
 
-`StageDialogContent` requires Tengen Desktop 0.6.39 or later, `@tengen-agent/theme-ui` `^0.2.1`, and `hostUi: true`.
+`StageDialogContent` requires pi-square Desktop 0.6.39 or later, `@pi-square-lab/theme-ui` `^0.2.1`, and `hostUi: true`.
 
 <Continue>
   <ContinueLink href="/plugins/capabilities/" title="Plugin capability reference" description="Find the ctx APIs for conversations, files, network, models, and storage." />

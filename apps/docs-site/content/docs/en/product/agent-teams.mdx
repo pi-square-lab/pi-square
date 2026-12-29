@@ -15,7 +15,7 @@ An **agent team** splits the work across several members. Each member is an inde
 
 ## A team member is not a subagent
 
-Tengen has two kinds of "multi-agent", and the boundary between them is explicit:
+pi-square has two kinds of "multi-agent", and the boundary between them is explicit:
 
 | | Team member | Subagent |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Plus two preset teams, both led by the Master:
 | Dev Team | Master · Developer · Researcher · Auditor | Establish the evidence, implement and self-verify, then review; blocking findings go back to the implementation or the plan |
 | Planning Team | Master · Researcher · Auditor · Business | Research first, turn it into requirements and a business model, and ship only once the audit finds no fatal flaw |
 
-The **Tengen Design** system plugin also provides a **Designer** that produces screens on the [design canvas](/product/design/). You can pick it on its own or recruit it into a team of your own.
+The **pi-square Design** system plugin also provides a **Designer** that produces screens on the [design canvas](/product/design/). You can pick it on its own or recruit it into a team of your own.
 
 These personas and teams are provided and maintained by their extensions, not by the host, which ships no presets of its own. The Agents page labels where each came from; they are updated as a whole with the plugin and cannot be edited or deleted in the app, and disabling the extension puts them away together. Anything you create yourself is untouched.
 
@@ -99,7 +99,7 @@ None of those pipelines is hardcoded. Each lives in the **team assignment** writ
 </Steps>
 
 <MediaFrame>
-  <img src="/images/product/team-chat.webp" alt="A Tengen team session with the Master, Researcher, Developer, and Auditor roster on top and the delegation steps below" width="1920" height="1179" />
+  <img src="/images/product/team-chat.webp" alt="A pi-square team session with the Master, Researcher, Developer, and Auditor roster on top and the delegation steps below" width="1920" height="1179" />
   <figcaption>The main timeline carries public progress only: the owner's plan, each <code>team_delegate_task</code> handoff, and the conclusion every member published.</figcaption>
 </MediaFrame>
 
@@ -213,7 +213,7 @@ There are two layers to adjust: **the agent itself** (open its profile on the Ag
 Clicking a team card you created enters member selection: click agent cards below to add or remove them, and use save or exit at the top to commit or discard the change. Once the card is selected, its gear opens the detailed settings: team name, owner, and member assignments. Preset agents and preset teams are read-only; the editing below applies only to what you create yourself.
 
 <MediaFrame>
-  <img src="/images/product/agent-profile.webp" alt="The Tengen agent profile drawer with basics, system prompt, and abilities tabs" width="1920" height="1215" />
+  <img src="/images/product/agent-profile.webp" alt="The pi-square agent profile drawer with basics, system prompt, and abilities tabs" width="1920" height="1215" />
   <figcaption>A profile has three parts: basics (avatar, name, responsibilities), system prompt, and abilities. Ability switches affect this agent only — they never install or uninstall anything globally.</figcaption>
 </MediaFrame>
 
@@ -259,7 +259,7 @@ The working directory is fixed when the session is created:
 
 | Choice at creation | Working directory |
 | --- | --- |
-| No project selected | A new directory owned by this session, under `TENGEN_HOME/agent-teams/session-workspaces/` |
+| No project selected | A new directory owned by this session, under `PI_SQUARE_HOME/agent-teams/session-workspaces/` |
 | A project selected | That project's directory |
 
 The coordination runtime and every member share that one directory, so files a member writes are visible to the others — **files are their real shared workbench**, while messages carry only conclusions.
@@ -270,7 +270,7 @@ Team sessions use the same underlying storage format as ordinary conversations, 
 
 ### A team is a set of files
 
-Teams and agents live under `TENGEN_HOME/agent-teams/` (`~/.tengen` by default in production):
+Teams and agents live under `PI_SQUARE_HOME/agent-teams/` (`~/.pi-square` by default in production):
 
 <Files>
   <Folder name="agent-teams" defaultOpen>

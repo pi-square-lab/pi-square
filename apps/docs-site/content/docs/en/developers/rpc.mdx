@@ -5,27 +5,23 @@ description: Drive an isolated Agent process over stdin/stdout NDJSON while pres
 
 RPC mode is intended for language-independent integrations, sidecars, and hosts that need process isolation. Each line is one complete JSON frame; stdout is reserved for the protocol and diagnostics belong on stderr.
 
-For integration inside the same TypeScript process, prefer the [SDK](/developers/sdk/) so you do not have to manage a child process or parse stdout.
+A trusted TypeScript host inside the monorepo can also use the in-process [SDK](/developers/sdk/) if it supplies a complete binding for each session.
 
 ## Start the process
 
-The installed desktop app enters a windowless RPC mode with `--agent-rpc`; every argument after it is passed unchanged to the Agent:
+After building `apps/cli-host` and its dependencies, use the trusted entry from the repository root. Replace `provider/model` with a text model configured independently for pi-square:
 
 ```bash
-# macOS example; on Windows use Tengen.exe in the installation directory
-/Applications/Tengen.app/Contents/MacOS/Tengen --agent-rpc --mode rpc \
-  --session-dir /path/to/conversations \
-  --model openai/gpt-4o
+node apps/cli-host/dist/agent-rpc-cli.js --mode rpc --model provider/model
 ```
 
-When you build `apps/cli-host` from source inside the monorepo, the equivalent `tengen-agent-rpc --mode rpc ...` (or `tengen --mode rpc ...`) is also available. When started through the desktop app, the app injects the credentials of custom model providers you configured in Tengen into the child process. `@tengen/cli-host` is not published to npm. See [CLI and settings](/developers/cli-and-settings/) for the options.
+Do not point to another product’s installation or import its credentials. Verify model settings and service grants separately; do not assume the host forwards login tokens. See [CLI and settings](/developers/cli-and-settings/).
 
 - The process `cwd` is the working directory; RPC has no command for changing it at runtime.
 - One process has one active session.
-- `--continue` resumes the latest session in the directory; `--session <path>` opens a specific session.
-- `--no-session` creates a temporary session without persistence.
+- `--continue` resumes the latest authorized session. `--session <path>` requires a registered pi-square `session.sqlite`.
 - A session file must not have multiple writers.
-- If startup fails (the session is locked, or the session or an extension is incompatible), the process writes one response frame with `"command": "startup"` and `"success": false` plus an `errorCode` (such as `session_locked`, `session_incompatible`, or `extension_incompatible`) to stdout, then exits with a non-zero status. Import the code constants from `RPC_FAILURE_CODES` in `@tengen/coding-agent/rpc`.
+- If startup fails (the session is locked, or the session or an extension is incompatible), the process writes one response frame with `"command": "startup"` and `"success": false` plus an `errorCode` (such as `session_locked`, `session_incompatible`, or `extension_incompatible`) to stdout, then exits with a non-zero status. Import the code constants from `RPC_FAILURE_CODES` in `@pi-square/coding-agent/rpc`.
 
 ## Frame model
 
@@ -46,7 +42,7 @@ Use `id` to associate asynchronous responses with requests. Events are not respo
 {"type":"agent_end"}
 ```
 
-The exported types from `@tengen/coding-agent/rpc` are the source of truth for event fields.
+The exported types from `@pi-square/coding-agent/rpc` are the source of truth for event fields.
 
 ## Command groups
 

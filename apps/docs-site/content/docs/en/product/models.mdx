@@ -5,7 +5,7 @@ description: Enable a preset or custom provider, register models, and choose the
 
 Model configuration decides which models regular sessions, knowledge base processing, batch tasks, automations, and Claw can use. Open **Settings → Models**.
 
-The configuration file is `~/.tengen/agent/models.json` (an isolated development environment may use the directory that `TENGEN_CONFIG_DIR` points to). When another program rewrites this file, Tengen picks up the new content without a restart.
+The configuration file is `~/.pi-square/agent/models.json` (an isolated development environment may use the directory that `PI_SQUARE_CONFIG_DIR` points to). When another program rewrites this file, pi-square picks up the new content without a restart.
 
 ## Thinking mode and default model
 
@@ -38,7 +38,7 @@ The configuration file is `~/.tengen/agent/models.json` (an isolated development
       <Step>
         ### Enter the API key
 
-        Enter the key the provider issued and save it. Tengen uses it to verify the key and fetch the models your account can use. A key that fails verification is not saved.
+        Enter the key the provider issued and save it. pi-square uses it to verify the key and fetch the models your account can use. A key that fails verification is not saved.
       </Step>
       <Step>
         ### Check the model list
@@ -72,22 +72,22 @@ The configuration file is `~/.tengen/agent/models.json` (an isolated development
 	| Provider name | `Team proxy` | Only used to identify it on this machine |
 	| API type | `OpenAI Compatible` | Must match the upstream protocol |
 	| Base URL | `https://api.example.com/v1` | Check whether it should include `/v1` |
-	| API key | `env:TEAM_MODEL_KEY` | The variable must be visible to the Tengen process |
+	| API key | `env:TEAM_MODEL_KEY` | The variable must be visible to the pi-square process |
 	| Model ID | `team-model-id` | The exact ID the API accepts, not the display name |
   </Tab>
 </Tabs>
 
 ## Magpie
 
-The Magpie row is managed by Magpie. Tengen has no switch, key, or port for it and only shows whether it is connected:
+The Magpie row is managed by Magpie. pi-square has no switch, key, or port for it and only shows whether it is connected:
 
 - **Managed by Magpie**: it is connected, and the models Magpie provides appear in the model picker.
-- **Not connected · switch Tengen on in Magpie's Agents page to connect**: open Magpie's Agents page and switch Tengen on. **How to connect** shows the full steps.
+- **Not connected · switch pi-square on in Magpie's Agents page to connect**: open Magpie's Agents page and switch pi-square on. **How to connect** shows the full steps.
 
-When you switch Tengen on or off in Magpie, its models appear or disappear automatically without restarting Tengen.
+When you switch pi-square on or off in Magpie, its models appear or disappear automatically without restarting pi-square.
 
 <Callout title="Upgrading from an older version" type="info">
-  A Magpie entry enabled in older Tengen settings is removed on upgrade. Connect again once from Magpie. If your default model was a Magpie model, choose the default model again after connecting.
+  A Magpie entry enabled in older pi-square settings is removed on upgrade. Connect again once from Magpie. If your default model was a Magpie model, choose the default model again after connecting.
 </Callout>
 
 ## OpenAI Responses transport

@@ -3,7 +3,7 @@ title: 界面辅助、Hooks 与宿主组件
 description: ctx.ui 上的预览、截图、侧边栏与通知方法，SDK 导出的 React hooks、ModelPicker，以及可复用的宿主成品组件。
 ---
 
-[扩展点](/plugins/extension-points/)负责「把界面放到哪里」，这一页负责「界面里能调用什么」：`ctx.ui` 上的命令式辅助方法、从 `@tengen-agent/plugin-sdk` 导入的 React hooks，以及与宿主外观一致的现成组件。
+[扩展点](/plugins/extension-points/)负责「把界面放到哪里」，这一页负责「界面里能调用什么」：`ctx.ui` 上的命令式辅助方法、从 `@pi-square-lab/plugin-sdk` 导入的 React hooks，以及与宿主外观一致的现成组件。
 
 React 组件拿不到 `ctx`。组件里需要的 `ctx.ui.*` 方法，在 `activate()` 里存到模块变量；能用 hook 的场景优先用 hook。
 
@@ -14,7 +14,7 @@ React 组件拿不到 `ctx`。组件里需要的 `ctx.ui.*` 方法，在 `activa
 | `notify({ message, title?, variant?, error?, durationMs? })` | 宿主右下角 Toast。带 `error` 时提供「复制堆栈」并默认常驻 | 无 |
 | `previewImage(ref, group?)` | 用宿主全屏图片预览器打开图片；传 `group` 时带缩略图条与左右切换 | `ui.slot.message` |
 | `previewFile(file, group?)` | 打开任意文件的宿主预览器，按扩展名分发，其它插件注册的文件预览也会生效 | 含本地 `path` 时 `fs.read`；只有 `url` 时 `ui.slot.message` |
-| `captureRegion(rect, defaultFileName)` | 截取当前 Tengen 窗口的一块区域并弹出保存对话框，坐标用 `getBoundingClientRect()` 的值 | `ui.slot.activity-tab` |
+| `captureRegion(rect, defaultFileName)` | 截取当前 pi-square 窗口的一块区域并弹出保存对话框，坐标用 `getBoundingClientRect()` 的值 | `ui.slot.activity-tab` |
 | `copyImage(dataUrl)` | 把 `data:image/...;base64,` 图片写入系统剪贴板，不依赖 `ClipboardItem` | 无 |
 | `getSidebarState()`、`onSidebarStateChanged(listener)` | 读取与订阅左侧侧边栏形态 `{ collapsed, narrow, visible }`，回调按值去重 | 无 |
 | `createQrCode(text)` | 把一段文本渲染成跟随宿主主题的 PNG data URL | 无 |
@@ -24,7 +24,7 @@ React 组件拿不到 `ctx`。组件里需要的 `ctx.ui.*` 方法，在 `activa
 `previewFile` 的条目可以写本地绝对 `path` 或 `url`；`name` 要带扩展名，因为预览器按扩展名而不是 `mimeType` 选择渲染器。
 
 ```tsx
-import { definePlugin } from "@tengen-agent/plugin-sdk";
+import { definePlugin } from "@pi-square-lab/plugin-sdk";
 
 let preview: ((path: string) => void) | undefined;
 
@@ -37,7 +37,7 @@ export default definePlugin({
 
 ## React hooks
 
-以下 hook 都从 `@tengen-agent/plugin-sdk` 导入，只能在宿主渲染的插件组件里调用：
+以下 hook 都从 `@pi-square-lab/plugin-sdk` 导入，只能在宿主渲染的插件组件里调用：
 
 | Hook | 返回 | 说明 |
 | --- | --- | --- |
@@ -58,7 +58,7 @@ export default definePlugin({
 `ModelPicker` 就是会话输入栏里那个模型选择器，由宿主渲染：模型清单、服务商分栏、收藏、搜索、推理档位与主题定制都和宿主保持一致。插件只提供受控的 `value` / `onChange`，决定选中的 `modelKey` 存到哪里。
 
 ```tsx
-import { ModelPicker } from "@tengen-agent/plugin-sdk";
+import { ModelPicker } from "@pi-square-lab/plugin-sdk";
 
 function ModelField({ value, onChange }: { value: string | null; onChange(key: string | null): void }) {
 	return (
@@ -84,25 +84,25 @@ function ModelField({ value, onChange }: { value: string | null; onChange(key: s
 
 使用选择器本身不需要权限，插件只拿到用户选中的那个 key；拿这个 key 调用模型仍需要 `ai.complete`。选择器列出的是宿主里所有可选模型，用户可能选中尚未配置凭据的模型，调用失败时要把错误提示给用户。
 
-## 宿主成品组件：@tengen-agent/theme-ui/plugin-ui
+## 宿主成品组件：@pi-square-lab/theme-ui/plugin-ui
 
-一小组经过审核的宿主组件从窄入口 `@tengen-agent/theme-ui/plugin-ui` 开放，与桌面端自己用的是同一份，适合在插件的设置面板和列表里做出一致的外观。它们都是纯展示组件，文案和数据都经 props 传入。
+一小组经过审核的宿主组件从窄入口 `@pi-square-lab/theme-ui/plugin-ui` 开放，与桌面端自己用的是同一份，适合在插件的设置面板和列表里做出一致的外观。它们都是纯展示组件，文案和数据都经 props 传入。
 
-启用方式：在 `tengenPluginFederation()` 里打开 `hostThemeUi: true`，并把 `@tengen-agent/theme-ui` 加进 `devDependencies`。运行时组件来自宿主共享域，不会打进插件 bundle。不要从 `@tengen-agent/theme-ui` 的其它入口导入宿主业务组件，它们不是插件公共 API。
+启用方式：在 `piSquarePluginFederation()` 里打开 `hostThemeUi: true`，并把 `@pi-square-lab/theme-ui` 加进 `devDependencies`。运行时组件来自宿主共享域，不会打进插件 bundle。不要从 `@pi-square-lab/theme-ui` 的其它入口导入宿主业务组件，它们不是插件公共 API。
 
 | 组件 | 用途 |
 | --- | --- |
 | `SettingSection`、`SettingRow`、`SettingHeading` | 设置分组卡片、卡片中的一行设置项、同款小节标题。`SettingHeading` 必须传 `section={{ id, title? }}` |
 | `MotionSelect` | 设置页下拉：`value` / `onValueChange` / `options` / `placeholder` / `disabled` |
 | `SegmentedControl` | 分段控件，`items` 为 `{ key, label, icon?, count?, badge? }[]`，`value` / `onChange` 受控 |
-| `StageDialogContent` | 全屏舞台浮层，适合海报、大图；`artwork` 是主体，`children` 是可选的右侧说明列，传 `closeLabel` 会显示右上角关闭按钮。外层使用 `@tengen-agent/ui` 的 `Dialog`，并提供 `DialogTitle` |
+| `StageDialogContent` | 全屏舞台浮层，适合海报、大图；`artwork` 是主体，`children` 是可选的右侧说明列，传 `closeLabel` 会显示右上角关闭按钮。外层使用 `@pi-square-lab/ui` 的 `Dialog`，并提供 `DialogTitle` |
 | `ModelSelectorView` | 模型选择器的纯视图，只在需要完全自定义清单时使用；普通选模型请用 `ModelPicker` |
 | `ProviderIcon`、`getProviderIcon`、`PROVIDER_ICONS` | 模型服务商图标，`symbol` 未知时不渲染 |
-| `TengenKbd` | 快捷键键帽，`keys` 传 `"mod+shift+k"` 这类快捷键串或键位数组，`mod` 在 macOS 显示 ⌘、Windows 显示 Ctrl |
+| `PiSquareKbd` | 快捷键键帽，`keys` 传 `"mod+shift+k"` 这类快捷键串或键位数组，`mod` 在 macOS 显示 ⌘、Windows 显示 Ctrl |
 | `MultiplierTag`、`fmtMultiplier` | 倍率小标签与倍率格式化 |
 
 ```tsx
-import { MotionSelect, SettingRow, SettingSection } from "@tengen-agent/theme-ui/plugin-ui";
+import { MotionSelect, SettingRow, SettingSection } from "@pi-square-lab/theme-ui/plugin-ui";
 
 function ExportSettings({ format, setFormat }: { format: string; setFormat(value: string): void }) {
 	return (
@@ -122,9 +122,9 @@ function ExportSettings({ format, setFormat }: { format: string; setFormat(value
 }
 ```
 
-`SegmentedControl` 需要 Tengen 桌面端 0.6.21 及以上与 `@tengen-agent/theme-ui` `^0.2.0`。
+`SegmentedControl` 需要 pi-square 桌面端 0.6.21 及以上与 `@pi-square-lab/theme-ui` `^0.2.0`。
 
-`StageDialogContent` 需要 Tengen 桌面端 0.6.39 及以上与 `@tengen-agent/theme-ui` `^0.2.1`，并同时开启 `hostUi: true`。
+`StageDialogContent` 需要 pi-square 桌面端 0.6.39 及以上与 `@pi-square-lab/theme-ui` `^0.2.1`，并同时开启 `hostUi: true`。
 
 <Continue>
   <ContinueLink href="/plugins/capabilities/" title="插件能力参考" description="按目标查找 ctx 上的对话、文件、网络、模型与存储 API。" />

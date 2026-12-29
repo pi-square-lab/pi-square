@@ -1,6 +1,6 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
 	"framework": "nextjs",
-	"installCommand": "cd ../.. && pnpm --filter @tengen/docs-site... --filter tengen install --frozen-lockfile",
+	"installCommand": "cd ../.. && pnpm --filter @pi-square/docs-site... --filter pi-square install --frozen-lockfile",
 	"buildCommand": "pnpm -C ../.. run build:docs"
 }
