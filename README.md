@@ -4,7 +4,9 @@
 
 [中文说明](README.zh-CN.md) · [架构总计划](docs/agent/durable-runtime/README.md) · [后续方向与验收顺序](docs/agent/durable-runtime/12-pi-square.md) · [许可](LICENSE)
 
-**当前是源码基线，不是独立发行版。** 原产品入口仍待隔离和改名，不能用于真实配置或正式发布。以下英文资料记录上游 Tengen 在分离时的功能、命令和链接，不是 pi-square 的安装指南。
+**当前是隔离验证中的源码版，不是独立发行版。** Desktop、CLI 和 SDK 的受管会话使用 Pi Durable，缺少授权时不切换至旧执行器。只加载本版随包插件，不导入上游会话、凭据或权限。仅使用合成目录与本地模型替身验证；平台签名、升级及安装尚未验收。
+
+以下英文资料记录上游 Tengen 在分离时的功能、命令和链接，不是 pi-square 的安装指南。
 
 ## 上游资料（Tengen）
 
