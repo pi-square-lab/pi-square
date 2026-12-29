@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { createRuntimeCanaryConsumerDefinitions } from "./consumer-definitions.js";
 import { RUNTIME_CANARY_BATCH_PROMPT, RUNTIME_CANARY_SCHEDULER_PROMPT } from "./contracts.js";
@@ -42,11 +43,11 @@ describe("Runtime Canary consumer definitions", () => {
 					{
 						taskId: "scheduler-task",
 						sessionId: "scheduler-session",
-						sessionPath: "C:/sessions/scheduler.jsonl",
+						sessionPath: "C:/sessions/scheduler.pi/session.sqlite",
 					},
 				],
 			}),
-			conversationCwd: "C:/runtime-canary/.pi-square/conversation",
+			workspace: "C:/runtime-canary",
 			readBatchState: () => ({
 				acceptingJobs: true,
 				shutdownStarted: false,
@@ -55,7 +56,7 @@ describe("Runtime Canary consumer definitions", () => {
 						projectId: "batch-project",
 						taskId: "batch-active",
 						sessionId: "batch-session",
-						sessionPath: "C:/sessions/batch.jsonl",
+						sessionPath: "C:/sessions/batch.pi/session.sqlite",
 					},
 				],
 				queuedTaskIds: ["batch-queued"],
@@ -66,7 +67,10 @@ describe("Runtime Canary consumer definitions", () => {
 			definition.validateInput({
 				workspace: "C:/runtime-canary",
 				modelKey: "runtime-canary/runtime-canary-model",
-				batchSourceDirectories: ["C:/source-one", "C:/source-two"],
+				batchSourceDirectories: [
+					join(dirname("C:/runtime-canary"), "batch-source-one"),
+					join(dirname("C:/runtime-canary"), "batch-source-two"),
+				],
 			}),
 			{ source: "local-server" },
 		);
@@ -79,8 +83,15 @@ describe("Runtime Canary consumer definitions", () => {
 			batchQueuedTaskId: "batch-queued",
 			batchSessionId: "batch-session",
 		});
-		expect(createTask).toHaveBeenCalledWith(expect.objectContaining({ prompt: RUNTIME_CANARY_SCHEDULER_PROMPT }));
-		expect(createProject).toHaveBeenCalledWith(expect.objectContaining({ prompt: RUNTIME_CANARY_BATCH_PROMPT }));
+		expect(createTask).toHaveBeenCalledWith(
+			expect.objectContaining({
+				prompt: RUNTIME_CANARY_SCHEDULER_PROMPT,
+				runTarget: { mode: "new-session", projectCwd: "C:/runtime-canary" },
+			}),
+		);
+		expect(createProject).toHaveBeenCalledWith(
+			expect.objectContaining({ prompt: RUNTIME_CANARY_BATCH_PROMPT, executionMode: "sandbox" }),
+		);
 		expect(runNow).toHaveBeenCalledWith("scheduler-task");
 		expect(startProject).toHaveBeenCalledWith("batch-project");
 	});
@@ -96,10 +107,16 @@ describe("Runtime Canary consumer definitions", () => {
 				startProject: vi.fn(),
 			},
 			readSchedulerState: () => ({ activeTasks: [] }),
-			conversationCwd: "C:/runtime-canary/.pi-square/conversation",
+			workspace: "C:/runtime-canary",
 			readBatchState: () => ({ activeTasks: [], queuedTaskIds: [] }),
 		});
 
+		await expect(
+			definition.run(
+				{ workspace: "foreign", modelKey: "local/model", batchSourceDirectories: ["a", "b"] },
+				{ source: "local-server" },
+			),
+		).rejects.toThrow("Unexpected Canary project");
 		expect(() => definition.validateInput({ workspace: "C:/runtime-canary" })).toThrowError(
 			"runtime-canary.consumers.start input is invalid",
 		);

@@ -494,8 +494,12 @@ async function serveHost(layout, runtimeCanaryEnabled) {
 			if (!restartRequest) break;
 
 			const endpointRemoved = !existsSync(join(runtimeCanary.state.piSquareHome, "action-server.json"));
-			const sessionLocksReleased = restartRequest.sessionPaths.every(
-				(sessionPath) => !existsSync(`${sessionPath}.lock`) && !existsSync(`${sessionPath}.owner.lock`),
+			const { verifyCanaryHandoff } = await import("./runtime-canary-handoff.ts");
+			const sessionLocksReleased = await verifyCanaryHandoff(
+				runtimeCanary.state.piSquareHome,
+				join(desktopRoot, ".artifacts", "coding-agent", "dist"),
+				restartRequest,
+				2,
 			);
 			const knowledgeRawsUnlocked = areKnowledgeRawsUnlocked(runtimeCanary.state.knowledgeRoot);
 			writeFileSync(
@@ -608,14 +612,8 @@ function readRuntimeCanaryRestartRequest(runtimeCanary) {
 	if (!existsSync(runtimeCanary.restartRequestPath)) return null;
 	const request = JSON.parse(readFileSync(runtimeCanary.restartRequestPath, "utf8"));
 	rmSync(runtimeCanary.restartRequestPath, { force: true });
-	if (
-		!Array.isArray(request?.sessionPaths) ||
-		request.sessionPaths.length === 0 ||
-		request.sessionPaths.some((sessionPath) => typeof sessionPath !== "string" || sessionPath.length === 0)
-	) {
-		throw new Error("Runtime Canary restart request must include sessionPaths");
-	}
-	return { sessionPaths: request.sessionPaths };
+	if (!request || typeof request !== "object") throw new Error("Missing Canary handoff request");
+	return request;
 }
 
 async function stopHost(layout, printResult = true) {

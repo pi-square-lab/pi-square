@@ -106,7 +106,9 @@ Debug 返回值用于验证业务执行结果，Playwright 用于验证结果是
 
 ## Runtime 进程级 Canary
 
-> **S7 限制：下述是历史 Canary 的验收目标，不是当前可用的放行流程。** Fresh 端点与 Chromium 资料现在都在本轮 `PI_SQUARE_HOME` 内。首次启动须检查快照中的可操作控件和控制台；CDP 连通不证明 Renderer 已完成绘制。Canary 的离线 Provider 夹具先登记空根，但旧 Runner 仍依赖 JSONL 记录及旧锁文件，不能验收 Pi 的 SQLite 写权，也不能越过项目、自动化、批量和知识的独立授权。参见 [S7 复核](../agent/durable-runtime/13-g0-acceptance.md)。
+> **S7 限制：下述联合流程仍不是放行证据。** Fresh 端点与 Chromium 资料均位于本轮 `PI_SQUARE_HOME`。检查快照中的可操作控件及控制台；CDP 连通不证明 Renderer 已绘制。自动化与批量是互斥专项，知识还须独立授权；回环夹具没有受管凭据。不得自动批准原生授权、拼接各专项权限或用真实用户实例运行。见 [S7 复核](../agent/durable-runtime/13-g0-acceptance.md)。
+
+可独立执行 `pnpm -C apps/desktop run test scripts/runtime-canary-handoff.test.ts src/main/app-debug/runtime-canary/`。这两项进程测试分别验证受管写者交接、知识四轮及脱敏历史，不代替两次 Electron 退出。仅在未打包、回环、Fresh 且显式启用 Canary 的宿主登记诊断；`runtime-canary.evidence` 不接受文件路径或任意查询，按原授权核实固定标记，只交付身份和结果。中止前只取得活动批次 ID，交锁后由下一代核对原 ID。两个交接点都使用目录 Worker 的只查归属请求，不根据锁文件是否存在推断写权。
 
 以下命令只供定位原有验证流程，不应据此操作真实用户环境：
 
@@ -131,7 +133,7 @@ pnpm run verify:ui:debug runtime-canary
 - 每代 Debug RPC endpoint 均已删除；
 - 本地确定性 Provider 已停止；
 - Scheduler 与 Batch Provider 请求没有因重启重复执行；
-- 知识库四轮依次验证正常产页、退出中止、本机 Provider 返回 500、正常完成但未产页。第三轮预期 CLI 退出 4，且处理记录中是同轮模型错误，不计入源文件失败；第四轮才记录一次文件失败且不隔离。主窗口只在隔离开发 Canary 下提供处理状态布尔值和索引变更通知的只读快照，不允许脚本直接调用受保护的知识库 API。
+- 知识库四轮依次验证先读原文再产页、退出中止、本机 Provider 返回 500、正常完成但未产页。第三轮预期 CLI 退出 4、回环端仅一次对应请求、同轮受管记录为 `AI_TRANSPORT_FAILED`，派生索引刷新一次，不计入源文件失败。HTTP 状态由回环端单独记录，不从脱敏历史恢复错误正文。第四轮刷新两次、记一次文件失败且不隔离。主窗口只提供通知快照，脚本不得直接调用受保护的知识库 API。
 
 Canary 的 RPC 端点位于本轮夹具的 `PI_SQUARE_HOME`，显式覆盖普通 Fresh 的端点；启动、安装 CLI、重启和两次退出核验使用同一路径。MCP 工具若为延迟披露，夹具先通过 `tool_search` 精确加载，收到匹配结果后才请求执行。
 

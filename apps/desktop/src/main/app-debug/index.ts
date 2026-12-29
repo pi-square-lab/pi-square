@@ -1,3 +1,5 @@
+import { dirname, join } from "node:path";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { streamSimple } from "@pi-square/ai";
 import { app } from "electron";
 import { getOrCreateSharedModelRuntime } from "../agent-runtime/host-services.js";
@@ -7,10 +9,10 @@ import { getDesktopBatchTaskService } from "../batch-tasks/batch-task-service.js
 import { getApplicationCacheService } from "../cache/application-cache-service.js";
 import { readDesktopConfig } from "../config/desktop-config-store.js";
 import { getDesktopConversationService } from "../conversations/desktop-conversation-service.js";
-import { DEFAULT_CONVERSATION_CWD } from "../ipc/fs.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
 import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { getSharedRuntime } from "../runtime.js";
 import { getDesktopSchedulerService } from "../scheduler/scheduler-service.js";
 import { getSchedulerTaskExecutorState } from "../scheduler/task-executor.js";
 import { AppDebugCatalog } from "./catalog.js";
@@ -21,6 +23,7 @@ import { createProviderDebugDefinitions } from "./provider/definitions.js";
 import { createManagedDefinition, isManagedDebugProfile } from "./provider/managed-definition.js";
 import { AppDebugRuntime } from "./runtime.js";
 import { createRuntimeCanaryConsumerDefinitions } from "./runtime-canary/consumer-definitions.js";
+import { canaryEvidence, isCanaryProfile } from "./runtime-canary/evidence.js";
 import { createUiDebugDefinitions } from "./ui/definitions.js";
 import type { RendererCdpConfiguration } from "./ui/renderer-cdp.js";
 
@@ -65,14 +68,18 @@ export function createAppDebugRuntime(options: AppDebugRuntimeOptions): AppDebug
 	})) {
 		catalog.register(definition);
 	}
-	for (const definition of createRuntimeCanaryConsumerDefinitions({
-		scheduler: getDesktopSchedulerService(),
-		batch: getDesktopBatchTaskService(),
-		readSchedulerState: getSchedulerTaskExecutorState,
-		readBatchState: getBatchTaskExecutorState,
-		conversationCwd: DEFAULT_CONVERSATION_CWD,
-	})) {
-		catalog.register(definition);
+	if (isCanaryProfile(app.isPackaged, process.env)) {
+		const home = getPiSquareHomePath();
+		catalog.register(canaryEvidence(home, getDesktopConversationService(), getSharedRuntime()));
+		for (const definition of createRuntimeCanaryConsumerDefinitions({
+			scheduler: getDesktopSchedulerService(),
+			batch: getDesktopBatchTaskService(),
+			readSchedulerState: getSchedulerTaskExecutorState,
+			readBatchState: getBatchTaskExecutorState,
+			workspace: join(dirname(home), "workspace"),
+		})) {
+			catalog.register(definition);
+		}
 	}
 	for (const definition of createUiDebugDefinitions(options.rendererCdp)) {
 		catalog.register(definition);

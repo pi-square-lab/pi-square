@@ -21,7 +21,12 @@ export const RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH = "runtime-canary/no-p
 export const RUNTIME_CANARY_KNOWLEDGE_NO_PAGE = "DESKTOP_PROCESS_CANARY_KNOWLEDGE_NO_PAGE";
 export const RUNTIME_CANARY_KNOWLEDGE_COMPLETE = "DESKTOP_PROCESS_CANARY_KNOWLEDGE_COMPLETE";
 
-export const runtimeCanaryProcessingRecordFormatSchema = z.literal("conversation-v2-jsonl");
+export const runtimeCanaryProcessingRecordFormatSchema = z.literal("pi-durable-sqlite");
+export const canaryProviderFailureSchema = z.strictObject({
+	statusCode: z.literal(500),
+	source: z.literal(RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH),
+	message: z.literal(RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE),
+});
 
 const runtimeCanaryKnowledgeScanSchema = z
 	.object({
@@ -38,8 +43,8 @@ export const runtimeCanaryKnowledgeNotificationSchema = z.discriminatedUnion("ty
 const processingStarted = z.object({ type: z.literal("processing"), value: z.literal(true) }).strict();
 const processingEnded = z.object({ type: z.literal("processing"), value: z.literal(false) }).strict();
 const statuses = z.object({ type: z.literal("statuses") }).strict();
-// 抛错的批次只执行 finally；正常单批在缓存重建和整轮结束时分别通知一次。
-const failedRound = [processingStarted, processingEnded] as const;
+// 失败也要重建派生索引并通知一次；仅正常完成后再做整轮对账并通知。
+const failedRound = [processingStarted, statuses, processingEnded] as const;
 const completedRound = [processingStarted, statuses, statuses, processingEnded] as const;
 export const providerFailureNotifications = z.tuple(failedRound);
 export const noPageNotifications = z.tuple(completedRound);
@@ -98,12 +103,12 @@ export const runtimeCanaryKnowledgeContractSchema = z
 		processingRecordCount: z.literal(4),
 		lifecycle: z
 			.object({
-				desktopRestarted: z.boolean(),
-				sessionLocksReleased: z.boolean(),
-				rawsUnlocked: z.boolean(),
-				endpointRemoved: z.boolean(),
-				providerStopped: z.boolean(),
-				desktopExitCode: z.number().int(),
+				desktopRestarted: z.literal(true),
+				sessionLocksReleased: z.literal(true),
+				rawsUnlocked: z.literal(true),
+				endpointRemoved: z.literal(true),
+				providerStopped: z.literal(true),
+				desktopExitCode: z.literal(0),
 			})
 			.strict(),
 	})

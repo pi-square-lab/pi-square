@@ -25,6 +25,13 @@ export interface KnowledgeAuthority
 	readonly authorize: (plan: Readonly<KnowledgePlan>, modelKey: string) => AbortSignal | undefined;
 }
 
+// 只允许原授权查询本轮已派发的单批身份；不列目录，不让读者将损坏或不可见的旧轮误判为在写。
+const running = new WeakMap<AbortSignal, { root: string; family: string }>();
+export function activeKnowledgeFamily(signal: AbortSignal, root: string) {
+	const batch = running.get(signal);
+	return !signal.aborted && batch?.root === root ? batch.family : undefined;
+}
+
 export async function runManagedKnowledgeRound(
 	authority: KnowledgeAuthority,
 	options: {
@@ -174,6 +181,7 @@ export async function runManagedKnowledgeRound(
 					});
 				});
 				try {
+					if (plan.batches.length === 1) running.set(authority.signal, { root, family });
 					const result = await runtime.promptWhenAvailable(
 						family,
 						{ messageId: family, text: prompts[index], modelKey },
@@ -183,6 +191,7 @@ export async function runManagedKnowledgeRound(
 					if (result.status !== "completed" || !batch.turnId || result.turnId !== batch.turnId)
 						throw new Error(result.error?.message ?? "Knowledge processing turn failed");
 				} finally {
+					if (running.get(authority.signal)?.family === family) running.delete(authority.signal);
 					active.delete(family);
 					unsubscribe();
 				}

@@ -1,3 +1,4 @@
+import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { BatchTaskService } from "../../batch-tasks/batch-task-service.js";
 import type { SchedulerService } from "../../scheduler/scheduler-service.js";
@@ -5,6 +6,7 @@ import type { DebugDefinition, JsonValue } from "../types.js";
 import { DebugError } from "../types.js";
 import {
 	RUNTIME_CANARY_BATCH_PROMPT,
+	RUNTIME_CANARY_MODEL_KEY,
 	RUNTIME_CANARY_SCHEDULER_PROMPT,
 	runtimeCanaryConsumersSchema,
 } from "./contracts.js";
@@ -39,7 +41,7 @@ export interface RuntimeCanaryConsumerDependencies {
 	readonly scheduler: Pick<SchedulerService, "createTask" | "runNow">;
 	readonly batch: Pick<BatchTaskService, "createProject" | "startProject">;
 	readonly readSchedulerState: () => RuntimeCanarySchedulerState;
-	readonly conversationCwd: string;
+	readonly workspace: string;
 	readonly readBatchState: () => RuntimeCanaryBatchState;
 }
 
@@ -80,15 +82,23 @@ export function createRuntimeCanaryConsumerDefinitions(
 						"Runtime Canary background consumers have already started.",
 					);
 				}
-				started = true;
 				const parsed = inputSchema.parse(input);
+				const root = dirname(dependencies.workspace);
+				if (
+					parsed.workspace !== dependencies.workspace ||
+					parsed.modelKey !== RUNTIME_CANARY_MODEL_KEY ||
+					parsed.batchSourceDirectories[0] !== join(root, "batch-source-one") ||
+					parsed.batchSourceDirectories[1] !== join(root, "batch-source-two")
+				)
+					throw new DebugError("DEBUG_INVALID_INPUT", "Unexpected Canary project");
+				started = true;
 				let schedulerFailure: unknown;
 				const schedulerTask = await dependencies.scheduler.createTask({
 					name: "Runtime Canary Scheduler",
 					prompt: RUNTIME_CANARY_SCHEDULER_PROMPT,
 					schedule: { kind: "custom", cron: "0 0 1 1 *" },
-					// 自动化只能落在侧边栏已有的项目里；隔离 PI_SQUARE_HOME 下的「对话」即天然隔离。
-					runTarget: { mode: "new-session", projectCwd: dependencies.conversationCwd },
+					// 使用当次登记的沙盒工作区，不替换为默认对话目录。
+					runTarget: { mode: "new-session", projectCwd: parsed.workspace },
 					model: { key: parsed.modelKey },
 					enabled: false,
 				});
@@ -102,7 +112,7 @@ export function createRuntimeCanaryConsumerDefinitions(
 					modelKey: parsed.modelKey,
 					folders: parsed.batchSourceDirectories,
 					concurrency: 1,
-					executionMode: "full-access",
+					executionMode: "sandbox",
 					notifyEnabled: false,
 				});
 				await dependencies.batch.startProject(batchProject.id);

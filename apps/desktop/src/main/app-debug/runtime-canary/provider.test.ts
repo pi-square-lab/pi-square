@@ -143,6 +143,9 @@ describe("Runtime Canary Provider", () => {
 			knowledgeBase: { enabled: boolean; pollIntervalMinutes: number; processingModelKey: string };
 		};
 		expect(desktopConfig.projects).toEqual([{ path: provider.fixture.workspace, name: "Runtime Canary" }]);
+		expect
+			.soft(desktopConfig)
+			.toMatchObject({ defaultExecutionMode: "sandbox", knowledgeBase: { processingModelReasoningLevel: "off" } });
 		expect(desktopConfig.knowledgeBase).toMatchObject({
 			enabled: true,
 			pollIntervalMinutes: 0,
@@ -166,10 +169,33 @@ describe("Runtime Canary Provider", () => {
 		]);
 		expect(restartedAfterQuestionResponse).toContain("DESKTOP_PROCESS_CANARY_RESTARTED");
 		expect(restartedAfterQuestionResponse).not.toContain('"name":"ask_user_question"');
-		const knowledgeWriteResponse = await requestProvider(
-			provider.fixture.providerBaseUrl,
-			`Process ${RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH}`,
+		const sourcePrompt = {
+			role: "user",
+			content: [{ type: "input_text", text: `Process ${RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH}` }],
+		};
+		const read = readCall(await requestProviderInput(provider.fixture.providerBaseUrl, [sourcePrompt]));
+		expect(read.name).toBe("kb_read_source");
+		expect(JSON.parse(read.arguments).path).toBe(
+			join(provider.fixture.knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH),
 		);
+		const output = {
+			type: "function_call_output",
+			call_id: read.call_id,
+			output: "1:Runtime Canary Knowledge Source",
+		};
+		for (const invalid of [
+			{ ...output, call_id: "unrelated" },
+			{ ...output, output: "failed" },
+		]) {
+			expect(
+				await requestProviderInput(provider.fixture.providerBaseUrl, [sourcePrompt, read, invalid]),
+			).not.toContain("function_call");
+		}
+		const knowledgeWriteResponse = await requestProviderInput(provider.fixture.providerBaseUrl, [
+			sourcePrompt,
+			read,
+			output,
+		]);
 		expect(knowledgeWriteResponse).toContain('"name":"kb_write_page"');
 		expect(knowledgeWriteResponse).toContain(provider.fixture.knowledgeSourceHash);
 		const knowledgeTodoResponse = await requestProviderInput(provider.fixture.providerBaseUrl, [

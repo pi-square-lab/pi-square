@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { ACTION_RPC_ENDPOINT_FILE_ENV, PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
 import { parseWikiPage } from "@pi-square/runtime-knowledge";
 import { z } from "zod";
@@ -26,7 +26,7 @@ import {
 	type RuntimeCanaryKnowledgeContract,
 	runtimeCanaryKnowledgeContractSchema,
 	runtimeCanaryKnowledgeNotificationSchema,
-	type RuntimeCanaryProcessingRecordFormat,
+	canaryProviderFailureSchema,
 	runtimeCanaryRestartReportSchema,
 	type RuntimeCanaryFixture,
 	type RuntimeCanaryHostState,
@@ -37,10 +37,12 @@ import {
 	scheduleRuntimeCanaryQuit,
 	startRuntimeCanaryConsumers,
 	startRuntimeCanaryQuestion,
-	verifyKnowledgeNoPageTurn,
+	knowledgeRounds,
 	verifyKnowledgeProviderFailure,
 	type RuntimeCanaryDebugInvoker,
 } from "../src/main/app-debug/runtime-canary/runner.js";
+
+import { verifyCanaryHandoff } from "./runtime-canary-handoff.js";
 
 const desktopRoot = join(import.meta.dirname, "..");
 const repoRoot = join(desktopRoot, "..", "..");
@@ -155,6 +157,7 @@ try {
 		"success",
 	);
 	await verifyKnowledgeSuccess(state.runtimeCanary);
+	const first = await knowledgeRounds(invokeDebug, []);
 	const pagePath = join(state.runtimeCanary.knowledgeRoot, "wiki", "runtime-canary", "page.md");
 	const originalPage = await readFile(pagePath);
 
@@ -179,21 +182,13 @@ try {
 		modelKey: state.runtimeCanary.modelKey,
 		batchSourceDirectories: state.runtimeCanary.batchSourceDirectories,
 	});
-	const knowledgeSessionPaths = await listKnowledgeSessionPaths(state.runtimeCanary.knowledgeRoot);
-	if (knowledgeSessionPaths.length !== 2) {
-		throw new Error(`Runtime Canary did not create both Knowledge processing sessions: ${knowledgeSessionPaths}`);
-	}
-	await writeFile(
-		state.runtimeCanary.restartRequestPath,
-		JSON.stringify({
-			sessionPaths: [
-				conversation.sessionPath,
-				consumers.schedulerSessionPath,
-				consumers.batchSessionPath,
-				...knowledgeSessionPaths,
-			],
-		}),
-	);
+	const { pending } = z.strictObject({ pending: z.uuid() }).parse(await invokeDebug("runtime-canary.evidence", { kind: "pending", success: first[0] }));
+	const sessions = [
+		{ id: conversation.sessionId, path: conversation.sessionPath },
+		{ id: consumers.schedulerSessionId, path: consumers.schedulerSessionPath },
+		{ id: consumers.batchSessionId, path: consumers.batchSessionPath },
+	];
+	await writeFile(state.runtimeCanary.restartRequestPath, JSON.stringify({ sessions, rounds: [...first, pending] }), { flag: "wx" });
 	const firstQuitDelayMs = await scheduleRuntimeCanaryQuit(invokeDebug);
 
 	let restartedState: RuntimeCanaryHostState | undefined;
@@ -246,12 +241,17 @@ try {
 			debugId,
 			input,
 		);
+	const afterAbort = await knowledgeRounds(restartedInvokeDebug, first);
+	if (afterAbort[1] !== pending) throw new Error("Canary aborted round identity changed");
 	const restartedConversation = await runRuntimeCanaryRestartedConversation(restartedInvokeDebug, {
 		sessionId: conversation.sessionId,
 		sessionPath: conversation.sessionPath,
 		cwd: activeRestartedState.runtimeCanary.workspace,
 		modelKey: activeRestartedState.runtimeCanary.modelKey,
 	});
+	z.tuple([z.strictObject({ id: z.literal(conversation.sessionId), kind: z.literal("conversation") })]).parse(
+		await restartedInvokeDebug("runtime-canary.evidence", { kind: "conversation", id: conversation.sessionId }),
+	);
 	const knowledgeBaseline = await readKnowledgeNotificationAudit(activeRestartedState.cdpPort);
 	await waitForKnowledgeActionProvider(activeRestartedState, endpointFilePath);
 	const failedRawPath = join(
@@ -260,14 +260,16 @@ try {
 		RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
 	);
 	await writeFile(failedRawPath, "Runtime Canary Knowledge Failure Source", { flag: "wx" });
+	const injectionPath = join(dirname(state.runtimeCanary.piSquareHome), "knowledge-failure.json");
+	if (existsSync(injectionPath)) throw new Error("Stale Canary provider evidence");
 	const failedKnowledgeAction = await startApprovedKnowledgeScan(activeRestartedState, endpointFilePath);
 	const failedResult = await failedKnowledgeAction.result;
 	const { knowledgeRoot } = activeRestartedState.runtimeCanary;
-	const afterFailure = await readNewKnowledgeRecord(knowledgeRoot, knowledgeSessionPaths);
+	const afterFailure = await knowledgeRounds(restartedInvokeDebug, afterAbort);
 	const failures = await readJsonFile(join(knowledgeRoot, "failures.json"), knowledgeFailuresSchema);
 	const failedKnowledgeResult = verifyKnowledgeProviderFailure(
 		failedResult,
-		afterFailure.record,
+		await readJsonFile(injectionPath, canaryProviderFailureSchema),
 		Object.keys(failures.entries).length,
 	);
 	await verifyKnowledgeArtifacts(activeRestartedState.runtimeCanary);
@@ -280,13 +282,11 @@ try {
 	await writeFile(join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH), noPageSource, { flag: "wx" });
 	const noPageAction = await startApprovedKnowledgeScan(activeRestartedState, endpointFilePath);
 	const noPageResult = normalizeKnowledgeScan(parseSuccessfulKnowledgeScan(await noPageAction.result), "no page");
-	const { paths: finalKnowledgeSessionPaths, record } = await readNewKnowledgeRecord(knowledgeRoot, afterFailure.paths);
-	verifyKnowledgeNoPageTurn(record);
+	const rounds = await knowledgeRounds(restartedInvokeDebug, afterFailure);
 	const knowledgeArtifacts = await verifyKnowledgeFailureRecorded(activeRestartedState.runtimeCanary);
 	if (!(await readFile(pagePath)).equals(originalPage)) throw new Error("No-page scan changed the existing wiki page");
 	const observed = await readKnowledgeNotificationAudit(activeRestartedState.cdpPort);
 	const noPageEvents = noPageNotifications.parse(newKnowledgeNotifications(failedAudit, observed));
-	const processingRecordFormat = resolveProcessingRecordFormat(finalKnowledgeSessionPaths);
 	const pendingQuestion = await startRuntimeCanaryQuestion(restartedInvokeDebug, {
 		sessionPath: restartedConversation.sessionPath,
 		modelKey: activeRestartedState.runtimeCanary.modelKey,
@@ -309,6 +309,7 @@ try {
 	if (
 		exitReport.desktopExitCode !== 0 ||
 		exitReport.desktopExitCodes.length !== 2 ||
+		exitReport.desktopExitCodes.some((code) => code !== 0) ||
 		exitReport.desktopProcessIds.length !== 2 ||
 		exitReport.restartCount !== 1 ||
 		exitReport.desktopProcessIds[0] !== state.desktopPid ||
@@ -318,17 +319,12 @@ try {
 	) {
 		throw new Error(`Desktop Runtime Canary cleanup failed: ${JSON.stringify(exitReport)}`);
 	}
-	for (const sessionPath of [
-		conversation.sessionPath,
-		consumers.schedulerSessionPath,
-		consumers.batchSessionPath,
-		...finalKnowledgeSessionPaths,
-	]) {
-		if (existsSync(`${sessionPath}.lock`) || existsSync(`${sessionPath}.owner.lock`)) {
-			throw new Error(`Desktop Runtime Canary left a session ownership lock after shutdown: ${sessionPath}`);
-		}
-	}
-
+	const sessionLocksReleased = await verifyCanaryHandoff(
+		state.runtimeCanary.piSquareHome,
+		join(desktopRoot, ".artifacts", "coding-agent", "dist"),
+		{ sessions, rounds },
+		4,
+	);
 	const providerRequests = await readFile(state.runtimeCanary.requestLogPath, "utf8");
 	for (const prompt of [
 		RUNTIME_CANARY_FIRST_PROMPT,
@@ -350,6 +346,9 @@ try {
 	if (!providerRequests.includes(RUNTIME_CANARY_SKILL_MARKER)) {
 		throw new Error("Runtime Canary Provider did not observe the host Skill marker");
 	}
+	if (providerRequests.split(/\r?\n/).filter((line) => line.includes(RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH)).length !== 1) {
+		throw new Error("Expected exactly one failed knowledge request");
+	}
 	const batchRequestCount = providerRequests
 		.split(/\r?\n/)
 		.filter((line) => line.includes(RUNTIME_CANARY_BATCH_PROMPT)).length;
@@ -363,13 +362,6 @@ try {
 		throw new Error(
 			`Runtime Canary started ${schedulerRequestCount} Scheduler provider requests; expected exactly one`,
 		);
-	}
-	const conversationFile = await readFile(conversation.sessionPath, "utf8");
-	if (
-		!conversationFile.includes(RUNTIME_CANARY_RESTART_PROMPT) ||
-		!conversationFile.includes(RUNTIME_CANARY_MCP_PROMPT)
-	) {
-		throw new Error("Restarted Runtime Canary prompts were not persisted to the conversation");
 	}
 	const monitor = knowledgeMonitorSchema.parse(
 		JSON.parse(await readFile(join(state.runtimeCanary.piSquareHome, "app-monitor", "summary.json"), "utf8")),
@@ -385,10 +377,10 @@ try {
 		failure: knowledgeArtifacts.failure,
 		monitor: monitor.knowledgeBase,
 		notifications: [...failedEvents, ...noPageEvents],
-		processingRecordCount: finalKnowledgeSessionPaths.length,
+		processingRecordCount: rounds.length,
 		lifecycle: {
 			desktopRestarted: true,
-			sessionLocksReleased: true,
+			sessionLocksReleased,
 			rawsUnlocked: restartReport.knowledgeRawsUnlocked,
 			endpointRemoved: true,
 			providerStopped: true,
@@ -399,7 +391,7 @@ try {
 	printJson({
 		ok: true,
 		result: {
-			processingRecordFormat,
+			processingRecordFormat: "pi-durable-sqlite",
 			knowledgeContract,
 			...conversation,
 			restartedMessageCount: restartedConversation.messageCount,
@@ -412,7 +404,7 @@ try {
 			secondDesktopPid: activeRestartedState.desktopPid,
 			desktopRestarted: true,
 			sessionPersisted: existsSync(conversation.sessionPath),
-			sessionLocksReleased: true,
+			sessionLocksReleased,
 			knowledgeRawsUnlocked: restartReport.knowledgeRawsUnlocked,
 			knowledgeFilesProcessed: monitor.knowledgeBase.filesProcessed,
 			knowledgeFailureRecorded: true,
@@ -714,29 +706,6 @@ function newKnowledgeNotifications(before: KnowledgeAudit, after: KnowledgeAudit
 	return after.events.slice(before.events.length);
 }
 
-async function readNewKnowledgeRecord(root: string, previous: readonly string[]) {
-	const paths = await listKnowledgeSessionPaths(root);
-	const added = paths.filter((path) => !previous.includes(path));
-	if (paths.length !== previous.length + 1 || added.length !== 1 || !added[0]) {
-		throw new Error("Runtime Canary expected exactly one new Knowledge processing record");
-	}
-	return { paths, record: await readFile(added[0], "utf8") };
-}
-
-async function listKnowledgeSessionPaths(knowledgeRoot: string): Promise<string[]> {
-	const sessionDirectory = join(knowledgeRoot, "processing_records", ".pi-square", "sessions");
-	if (!existsSync(sessionDirectory)) return [];
-	const entries = await readdir(sessionDirectory, { withFileTypes: true });
-	return entries
-		.filter((entry) => entry.isFile() && entry.name.endsWith(".jsonl"))
-		.map((entry) => join(sessionDirectory, entry.name))
-		.sort();
-}
-
-function resolveProcessingRecordFormat(paths: readonly string[]): RuntimeCanaryProcessingRecordFormat {
-	if (paths.every((path) => path.endsWith(".conversation.jsonl"))) return "conversation-v2-jsonl";
-	throw new Error(`Runtime Canary observed a non-production Knowledge processing record format: ${paths}`);
-}
 
 async function readJsonFile<T>(path: string, schema: z.ZodType<T>): Promise<T> {
 	return schema.parse(JSON.parse(await readFile(path, "utf8")));

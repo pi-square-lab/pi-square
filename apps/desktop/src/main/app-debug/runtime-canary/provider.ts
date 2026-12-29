@@ -97,6 +97,7 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 	const requestLogPath = join(rootDir, "provider-requests.ndjson");
 	const knowledgeRoot = join(piSquareHome, "knowledges");
 	const knowledgeSourceContent = "Runtime Canary Knowledge Source";
+	const readSource = { path: join(knowledgeRoot, "raws", RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH) };
 	const knowledgeSourceHash = createHash("sha256").update(knowledgeSourceContent).digest("hex");
 	const installedCliPath = join(agentDir, "bin", process.platform === "win32" ? "pi-square.exe" : "pi-square");
 	// 每轮使用全新目录，不能沿用或覆盖上次的模型、工作区和处理记录。
@@ -131,6 +132,16 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 				writePendingResponse(response);
 			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH)) {
 				response.writeHead(500, { "content-type": "text/plain" });
+				// 受管历史仅保留错误码，HTTP 状态由本轮回环端点单独作证。
+				await writeFile(
+					join(rootDir, "knowledge-failure.json"),
+					JSON.stringify({
+						statusCode: response.statusCode,
+						source: RUNTIME_CANARY_KNOWLEDGE_FAILURE_SOURCE_PATH,
+						message: RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE,
+					}),
+					{ flag: "wx", mode: 0o600 },
+				);
 				response.end(RUNTIME_CANARY_KNOWLEDGE_PROVIDER_FAILURE);
 			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_NO_PAGE_SOURCE_PATH)) {
 				// 正常结束待办但不写页，才能单独验证文件级失败计数。
@@ -141,6 +152,23 @@ export async function startRuntimeCanaryProvider(rootDir: string): Promise<Runti
 			) {
 				writeEvents(response, knowledgeCompletionEvents(serializedLatestInput, RUNTIME_CANARY_KNOWLEDGE_COMPLETE));
 			} else if (serializedInput.includes(RUNTIME_CANARY_KNOWLEDGE_SOURCE_PATH)) {
+				// 受管写页必须先读同一批的原文。错误回执不能作为授权，也不能循环重发。
+				const latest = body.input.at(-1);
+				if (z.object({ role: z.literal("user") }).safeParse(latest).success) {
+					writeEvents(response, toolCallResponseEvents("kb_read_source", readSource));
+					return;
+				}
+				const pair = toolExchange.safeParse(body.input.slice(-2));
+				if (
+					!pair.success ||
+					pair.data[0].name !== "kb_read_source" ||
+					pair.data[0].arguments !== JSON.stringify(readSource) ||
+					pair.data[0].call_id !== pair.data[1].call_id ||
+					pair.data[1].output !== `1:${knowledgeSourceContent}`
+				) {
+					writeEvents(response, textResponseEvents("Unexpected knowledge tool result"));
+					return;
+				}
 				writeEvents(
 					response,
 					toolCallResponseEvents("kb_write_page", {
@@ -326,14 +354,14 @@ async function writeFixtureConfiguration(fixture: RuntimeCanaryFixture): Promise
 					projects: [{ path: fixture.workspace, name: "Runtime Canary" }],
 					archivedProjects: [],
 					workspacePath: fixture.workspace,
-					defaultExecutionMode: "full-access",
+					defaultExecutionMode: "sandbox",
 					defaultAgentMode: "coding",
 					experimental: { piSquareCli: false, promptPrediction: false, agentSkills: false },
 					knowledgeBase: {
 						enabled: true,
 						pollIntervalMinutes: 0,
 						processingModelKey: RUNTIME_CANARY_MODEL_KEY,
-						processingModelReasoningLevel: "medium",
+						processingModelReasoningLevel: "off",
 						agentConcurrency: 1,
 						ocrConcurrency: 1,
 					},
