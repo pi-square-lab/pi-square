@@ -43,16 +43,19 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 			});
 			// 仅替换平台命令入口；文件授权与下方独立的后台命令仍走原宿主。
 			const create = coding.createNodeSandboxCodingToolEnvironment;
-			const exec = vi.fn(async (): Promise<never> => {
-				throw new Error("Unexpected sandbox command");
-			});
+			const attempts: string[] = [];
 			const boundary = vi.spyOn(coding, "createNodeSandboxCodingToolEnvironment").mockImplementation((options) =>
 				create({
 					...options,
 					get sessionReadOnlyRoots() {
 						return options.sessionReadOnlyRoots;
 					},
-					commandOperations: { exec },
+					commandOperations: {
+						async exec(command) {
+							attempts.push(command);
+							throw new Error("Unexpected sandbox command");
+						},
+					},
 				}),
 			);
 			onTestFinished(() => {
@@ -91,7 +94,7 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 			await expect(sandbox.read.tool.execute(request)).rejects.toMatchObject({
 				details: { code: "read_permission_denied" },
 			});
-			expect(exec).not.toHaveBeenCalled();
+			expect(attempts).toEqual([]);
 		} finally {
 			await environment.dispose();
 		}
