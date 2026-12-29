@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fromPortablePiSquarePath, getPiSquareHomePath, toPortablePiSquarePath } from "@pi-square/action-rpc";
-import { normalizeSshHostInput, type SshHost } from "@pi-square/ssh-transport";
-import { atomicWriteJSON, atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import type { SshHost } from "@pi-square/ssh-transport";
+import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { type AppIconId, isAppIconId } from "../../shared/app-icon.js";
 import { isLanguagePreference, type LanguagePreference } from "../../shared/i18n/config.js";
 import {
@@ -18,6 +18,7 @@ import { normalizeTerminalShell, type TerminalShellId } from "../../shared/termi
 import { normalizeUiZoomFactor } from "../../shared/ui-zoom.js";
 import { DEFAULT_AGENT_MODE, isAgentMode } from "../agent-modes/index.js";
 import { DEFAULT_PROXY_CONFIG, type DesktopProxyConfig, normalizeProxyConfig } from "../proxy/proxy-settings.js";
+import { createSshHostRegistry } from "../ssh/ssh-host-registry.js";
 import { DESKTOP_CONFIG_SCHEMA_VERSION, migrateDesktopConfig } from "./desktop/migrate-config.js";
 import { chromiumHttp3Enabled, desktopConfigPath } from "./desktop/preferences.js";
 import { mergeSessionAssistancePreferences } from "./session-assistance-preferences.js";
@@ -95,7 +96,7 @@ export interface DesktopConfig {
 	 * 注意与上面的 `remoteControl` 是两件事：那个是「手机遥控本机」，这个是
 	 * 「本机连到远端主机上开发」，方向相反。
 	 *
-	 * 只读投影：真身在 `ssh-hosts.json`（见 {@link writeSshHosts}），
+	 * 只读投影：来自本产品的独立认证登记（见 {@link writeSshHosts}），
 	 * {@link updateDesktopConfig} 会忽略这个字段。
 	 */
 	sshHosts?: SshHost[];
@@ -169,15 +170,7 @@ export const KB_PROCESSING_CWD = join(getPiSquareHomePath(), "knowledges", "proc
 export const KB_PROCESSING_SESSION_DIR = join(KB_PROCESSING_CWD, ".pi-square", "sessions");
 
 const CONFIG_PATH = desktopConfigPath(getPiSquareHomePath());
-/**
- * SSH 主机单独成文件，而不是 desktop-config.json 的一个字段。
- *
- * 开发版与已安装的正式版共用 `~/.pi-square`。0.5.58 及更早版本按自己的字段白名单整份重写
- * desktop-config.json，不认识的 sshHosts 随之消失——它们被 pi-square:// 链接、通知之类
- * 顺手拉起一次就够了，写回代码里再怎么保留未知字段也管不到已经发出去的旧版本。
- * 旧版本不知道这个文件，也就碰不到它。
- */
-const SSH_HOSTS_PATH = join(getPiSquareHomePath(), "ssh-hosts.json");
+const sshRegistry = createSshHostRegistry(getPiSquareHomePath());
 const DEFAULT_CONFIG: DesktopConfig = {
 	schemaVersion: DESKTOP_CONFIG_SCHEMA_VERSION,
 	projects: [],
@@ -321,7 +314,6 @@ export function readDesktopConfig(): Promise<DesktopConfig> {
 			const raw: unknown = JSON.parse(await readFile(CONFIG_PATH, "utf8"));
 			if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ...DEFAULT_CONFIG };
 			const result = migrateDesktopConfig(raw);
-			readSshHostsSync(result.config.sshHosts);
 			if (result.migrated) {
 				await atomicWriteJSONAsync(CONFIG_PATH, { ...result.config, sshHosts: undefined });
 			}
@@ -335,16 +327,19 @@ export function readDesktopConfig(): Promise<DesktopConfig> {
 export function readConfigSync(): DesktopConfig {
 	try {
 		const raw = readFileSync(CONFIG_PATH, "utf8");
-		return migrateAndParseDesktopConfig(JSON.parse(raw));
+		return parseDesktopConfig(migrateDesktopConfig(JSON.parse(raw)).config);
 	} catch {
 		return { ...DEFAULT_CONFIG };
 	}
 }
 
-function migrateAndParseDesktopConfig(value: unknown): DesktopConfig {
-	const result = migrateDesktopConfig(value);
-	readSshHostsSync(result.config.sshHosts);
-	return parseDesktopConfig(result.config);
+function readSshHostsSync(): SshHost[] | undefined {
+	try {
+		return sshRegistry.read();
+	} catch {
+		// 不向其它配置消费者提供无主或不完整的登记；管理入口仍需报告原始错误。
+		return undefined;
+	}
 }
 
 function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
@@ -382,34 +377,18 @@ function parseDesktopConfig(parsed: Record<string, unknown>): DesktopConfig {
 		shortcuts: normalizeShortcuts(parsed.shortcuts),
 		appshot: normalizeAppshot(parsed.appshot),
 		remoteControl: normalizeRemoteControl(parsed.remoteControl),
-		sshHosts: readSshHostsSync(parsed.sshHosts),
+		sshHosts: readSshHostsSync(),
 	};
 }
 
-/**
- * 读 `ssh-hosts.json`；文件还不存在时从 desktop-config 里的旧字段迁出。
- *
- * 迁移在读路径上立刻落盘，而不是等下一次写：两次启动之间旧版本随时可能把旧字段抹掉。
- */
-function readSshHostsSync(legacy: unknown): SshHost[] | undefined {
-	try {
-		const parsed = JSON.parse(readFileSync(SSH_HOSTS_PATH, "utf8")) as { hosts?: unknown };
-		return normalizeSshHosts(parsed.hosts) ?? [];
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code !== "ENOENT") return [];
-	}
-	const migrated = normalizeSshHosts(legacy);
-	if (migrated !== undefined) writeSshHostsSync(migrated);
-	return migrated;
-}
-
-function writeSshHostsSync(hosts: readonly SshHost[]): void {
-	atomicWriteJSON(SSH_HOSTS_PATH, { version: 1, hosts });
+/** 主机管理不把损坏、跨产品或被替换的登记当成空列表。 */
+export function readSshHosts(): SshHost[] {
+	return sshRegistry.read();
 }
 
 /** SSH 主机列表的唯一写入口；调用方应是 SshHostService。 */
 export async function writeSshHosts(hosts: readonly SshHost[]): Promise<void> {
-	writeSshHostsSync(hosts);
+	sshRegistry.write(hosts);
 }
 
 export function normalizeRemoteControl(value: unknown): DesktopConfig["remoteControl"] {
@@ -492,51 +471,6 @@ export function normalizeRemoteControl(value: unknown): DesktopConfig["remoteCon
 	};
 }
 
-/**
- * 逐条校验持久化的 SSH 主机。
- *
- * 配置文件可能被用户手工编辑，也可能来自更旧的版本。缺 id 或缺连接目标的条目直接
- * 丢弃而不是补默认值——一个指向错误主机的条目会让远程项目静默连到别的机器上。
- */
-function normalizeSshHosts(value: unknown): SshHost[] | undefined {
-	if (!Array.isArray(value)) return undefined;
-	const hosts: SshHost[] = [];
-	for (const raw of value) {
-		if (typeof raw !== "object" || raw === null) continue;
-		const input = raw as Record<string, unknown>;
-		const id = typeof input.id === "string" ? input.id.trim() : "";
-		const target = typeof input.target === "string" ? input.target.trim() : "";
-		if (id.length === 0 || target.length === 0) continue;
-		const label = typeof input.label === "string" && input.label.trim().length > 0 ? input.label.trim() : target;
-		if (input.kind === "wsl") {
-			try {
-				hosts.push({ id, ...normalizeSshHostInput({ kind: "wsl", label, target }) });
-			} catch {
-				// A malformed local distro must never become a network destination.
-				continue;
-			}
-			continue;
-		}
-		if (input.kind !== undefined && input.kind !== "ssh") continue;
-		const port = typeof input.port === "number" && Number.isInteger(input.port) ? input.port : undefined;
-		hosts.push({
-			id,
-			label,
-			target,
-			...(port !== undefined && port > 0 && port <= 65535 ? { port } : {}),
-			...(typeof input.identityFile === "string" && input.identityFile.trim().length > 0
-				? { identityFile: input.identityFile.trim() }
-				: {}),
-			source: input.source === "ssh-config" ? "ssh-config" : "manual",
-			...(input.authMethod === "password" ? { authMethod: "password" as const } : {}),
-			...(typeof input.credentialRef === "string" && input.credentialRef.length > 0
-				? { credentialRef: input.credentialRef }
-				: {}),
-		});
-	}
-	return hosts;
-}
-
 export type DesktopConfigUpdater = (current: DesktopConfig) => DesktopConfig | Promise<DesktopConfig>;
 
 let desktopConfigOperationQueue: Promise<void> = Promise.resolve();
@@ -564,11 +498,9 @@ export function updateDesktopConfig(update: DesktopConfigUpdater): Promise<Deskt
 	return enqueueDesktopConfigOperation(async () => {
 		const raw = readRawConfigSync();
 		const migrated = migrateDesktopConfig(raw).config;
-		// 迁移没来得及发生时（文件由外部写入、本进程还没读过）先把旧字段迁出，再从这里删掉。
-		readSshHostsSync(migrated.sshHosts);
 		const current = parseDesktopConfig(migrated);
 		const next = await update(current);
-		if (next === current) return current;
+		if (next === current) return { ...current, sshHosts: readSshHostsSync() };
 		// sshHosts 由 writeSshHosts 独占：调用方手里的 DesktopConfig 只是只读投影，不能写回。
 		const notificationPreferences = preserveFutureNotificationFields(raw, next.notificationPreferences);
 		await atomicWriteJSONAsync(CONFIG_PATH, {
@@ -581,7 +513,8 @@ export function updateDesktopConfig(update: DesktopConfigUpdater): Promise<Deskt
 			notificationPreferences,
 			sshHosts: undefined,
 		});
-		return next;
+		// 更新期间主机可能已换代，调用方带入的旧投影也不能出现在回执中。
+		return { ...next, sshHosts: readSshHostsSync() };
 	});
 }
 

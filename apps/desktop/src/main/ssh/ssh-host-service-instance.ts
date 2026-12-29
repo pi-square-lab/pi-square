@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseProjectLocation, parseSshConfigAliases, type SshHost } from "@pi-square/ssh-transport";
-import { readDesktopConfig, writeSshHosts } from "../config/desktop-config-store.js";
+import { readDesktopConfig, readSshHosts, writeSshHosts } from "../config/desktop-config-store.js";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
 import { getAppLogger } from "../logger.js";
 import { disposeAskpassChannel } from "./askpass-runtime.js";
@@ -18,7 +18,7 @@ let service: SshHostService | undefined;
 /** 进程内唯一的 SSH 主机服务，理由同 {@link getDesktopProjectService}。 */
 export function getSshHostService(): SshHostService {
 	service ??= new SshHostService({
-		readHosts: async () => (await readDesktopConfig()).sshHosts ?? [],
+		readHosts: async () => readSshHosts(),
 		writeHosts: writeSshHosts,
 		broadcastChanged: broadcastSshHostsChanged,
 		invalidateConnection: (hostId) => {

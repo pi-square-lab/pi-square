@@ -16,7 +16,7 @@ vi.mock("electron", () => ({
 }));
 vi.mock("../logger.js", () => ({ getAppLogger: () => ({ info: vi.fn(), warn: vi.fn() }) }));
 vi.mock("../config/desktop-config-store.js", () => ({
-	readConfigSync: () => ({ sshHosts: structuredClone(fixture.hosts) }),
+	readSshHosts: () => structuredClone(fixture.hosts),
 }));
 vi.mock("../credentials/desktop-credential-vault.js", () => ({
 	getDesktopCredentialVault: () => {

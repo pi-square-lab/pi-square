@@ -1,7 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
+import { getPiSquareHomePath, PI_SQUARE_HOME_ENV } from "@pi-square/action-rpc";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const temporaryRoots: string[] = [];
@@ -10,6 +10,7 @@ let previousHome: string | undefined;
 /** desktop-config.json 的路径在模块加载时算好，所以每个用例重置模块并重设 PI_SQUARE_HOME。 */
 async function loadStoreWithConfig(config: Record<string, unknown> | undefined): Promise<
 	typeof import("./desktop-config-store.js") & {
+		home: string;
 		readDisk: () => Promise<Record<string, unknown>>;
 		overwriteDisk: (config: Record<string, unknown>) => Promise<void>;
 	}
@@ -17,6 +18,7 @@ async function loadStoreWithConfig(config: Record<string, unknown> | undefined):
 	const home = await mkdtemp(join(tmpdir(), "pi-square-config-"));
 	temporaryRoots.push(home);
 	process.env[PI_SQUARE_HOME_ENV] = home;
+	getPiSquareHomePath();
 	if (config) {
 		await writeFile(join(home, "desktop-config.json"), JSON.stringify(config), "utf8");
 	}
@@ -26,7 +28,7 @@ async function loadStoreWithConfig(config: Record<string, unknown> | undefined):
 		JSON.parse(await readFile(join(home, "desktop-config.json"), "utf8")) as Record<string, unknown>;
 	const overwriteDisk = (next: Record<string, unknown>) =>
 		writeFile(join(home, "desktop-config.json"), JSON.stringify(next), "utf8");
-	return { ...store, readDisk, overwriteDisk };
+	return { ...store, home, readDisk, overwriteDisk };
 }
 
 beforeEach(() => {
@@ -301,9 +303,7 @@ describe("写回配置不丢本版本不认识的字段", () => {
 	});
 });
 
-describe("SSH 主机单独存放，旧版本整份覆盖 desktop-config 也抹不掉", () => {
-	// 0.5.58 与开发版共用 ~/.pi-square：它按自己的白名单重写 desktop-config.json，
-	// 不认识的 sshHosts 随之消失。主机列表放在旧版本不知道的文件里才躲得开。
+describe("SSH 主机只认 pi-square 本机登记", () => {
 	const host = { id: "h1", label: "构建机", target: "build-01", source: "manual" as const };
 
 	it("从磁盘恢复 WSL 类型，不把无效发行版或未知传输当成 SSH", async () => {
@@ -317,9 +317,9 @@ describe("SSH 主机单独存放，旧版本整份覆盖 desktop-config 也抹�
 		const store = await loadStoreWithConfig({ projects: [] });
 		await store.writeSshHosts([host, { ...distro, port: 22, identityFile: "/unused" }]);
 		expect(store.readConfigSync().sshHosts).toEqual([host, distro]);
-		const legacy = await loadStoreWithConfig({ projects: [], sshHosts: [host, { ...distro, kind: "future" }] });
-		expect(legacy.readConfigSync().sshHosts).toEqual([host]);
-		await store.writeSshHosts([host, { ...distro, target: "-bad" }]);
+		await expect(store.writeSshHosts([host, { ...distro, target: "-bad" }])).rejects.toThrow();
+		expect((await store.readDesktopConfig()).sshHosts).toEqual([host, distro]);
+		await store.writeSshHosts([host]);
 		expect((await store.readDesktopConfig()).sshHosts).toEqual([host]);
 	});
 
@@ -331,14 +331,103 @@ describe("SSH 主机单独存放，旧版本整份覆盖 desktop-config 也抹�
 		expect(store.readConfigSync().sshHosts).toEqual([host]);
 	});
 
-	it("老配置里的 sshHosts 在第一次写回时迁出，此后不再依赖 desktop-config", async () => {
+	it("内嵌旧登记不读取、不迁出；只允许显式新建", async () => {
 		const store = await loadStoreWithConfig({ projects: [], sshHosts: [host] });
-		const config = await store.readDesktopConfig();
-		expect(config.sshHosts).toEqual([host]);
+		expect(store.readConfigSync().sshHosts ?? []).toEqual([]);
+		expect((await store.readDesktopConfig()).sshHosts ?? []).toEqual([]);
 		await store.updateDesktopConfig((current) => ({ ...current, debugMode: true }));
 		expect((await store.readDisk()).sshHosts).toBeUndefined();
-		await store.overwriteDisk({ projects: [] });
-		expect((await store.readDesktopConfig()).sshHosts).toEqual([host]);
+		expect(await readdir(store.home)).not.toContain("ssh-hosts.json");
+		await store.writeSshHosts([host]);
+		expect(store.readConfigSync().sshHosts).toEqual([host]);
+	});
+
+	it("不认领未标记的列表，不把同 ID 的新机器覆盖到旧文件", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		const old = join(store.home, "ssh-hosts.json");
+		const original = JSON.stringify({ version: 1, hosts: [host] });
+		await writeFile(old, original);
+		expect(store.readConfigSync().sshHosts ?? []).toEqual([]);
+		const fresh = { ...host, target: "fresh.invalid" };
+		await store.writeSshHosts([fresh]);
+		expect((await store.readDesktopConfig()).sshHosts).toEqual([fresh]);
+		expect(await readFile(old, "utf8")).toBe(original);
+	});
+
+	it("拒绝重复 ID、非法目标与无效端口，不能隐式改连默认端口", async () => {
+		const store = await loadStoreWithConfig({ projects: [] });
+		await store.writeSshHosts([host]);
+		await expect(store.writeSshHosts([host, { ...host, target: "other.invalid" }])).rejects.toThrow();
+		await expect(store.writeSshHosts([{ ...host, port: 70000 }])).rejects.toThrow();
+		await expect(store.writeSshHosts([{ ...host, target: "-invalid" }])).rejects.toThrow();
+		await expect(store.writeSshHosts([{ ...host, identityFile: "/u/.tengen2/key" }])).rejects.toThrow();
+		expect(store.readConfigSync().sshHosts).toEqual([host]);
+	});
+
+	async function record(home: string) {
+		const directory = join(home, "desktop-app", "ssh");
+		const file = (await readdir(directory)).find((name) => name.endsWith(".pi-square.credential.json"));
+		if (!file) throw new Error("Missing SSH registration");
+		return join(directory, file);
+	}
+
+	it("未创建通用桌面配置时也能独立登记，并从本产品目录冷重开", async () => {
+		const store = await loadStoreWithConfig(undefined);
+		await store.writeSshHosts([host]);
+		vi.resetModules();
+		const reopened = await import("./desktop-config-store.js");
+		expect(reopened.readSshHosts()).toEqual([host]);
+		expect(await readdir(store.home)).not.toContain("desktop-config.json");
+	});
+
+	it("另一个产品根复制来的同名登记不能授权，也不能在下次保存时覆盖", async () => {
+		const first = await loadStoreWithConfig({});
+		await first.writeSshHosts([host]);
+		const second = await loadStoreWithConfig({ debugMode: true });
+		await second.writeSshHosts([{ ...host, target: "other.invalid" }]);
+		const forged = await readFile(await record(first.home), "utf8");
+		const path = await record(second.home);
+		await writeFile(path, forged);
+		expect(second.readConfigSync()).toMatchObject({ debugMode: true, sshHosts: undefined });
+		expect(() => second.readSshHosts()).toThrow();
+		await expect(second.writeSshHosts([])).rejects.toThrow();
+		expect(await readFile(path, "utf8")).toBe(forged);
+	});
+
+	it.each(["hardlink", "junction"])("拒绝登记别名 %s，访问旧根前即停止", async (kind) => {
+		const store = await loadStoreWithConfig({ debugMode: true });
+		const other = join(store.home, ".tengen");
+		await mkdir(other);
+		if (kind === "hardlink") {
+			await store.writeSshHosts([host]);
+			await link(await record(store.home), join(other, "link"));
+		} else {
+			await mkdir(join(store.home, "desktop-app"));
+			await symlink(other, join(store.home, "desktop-app", "ssh"), "junction");
+		}
+		expect(() => store.readSshHosts()).toThrow();
+		await expect(store.writeSshHosts([host])).rejects.toThrow();
+		expect(await readdir(other)).toEqual(kind === "hardlink" ? ["link"] : []);
+	});
+
+	it.each([
+		{ schemaVersion: 2 },
+		{ product: "tengen" },
+		{ directoryId: "other" },
+		{ hosts: [host, { ...host, kind: "wsl" }] },
+		{ hosts: [{ ...host, kind: "future" }] },
+		{ hosts: [{ ...host, port: "22" }] },
+		{ hosts: [{ ...host, authMethod: "other" }] },
+	])("损坏的登记只阻断远端，不回落到其它主机：%j", async (fields) => {
+		const store = await loadStoreWithConfig({ debugMode: true });
+		await store.writeSshHosts([host]);
+		const path = await record(store.home);
+		const original = JSON.parse(await readFile(path, "utf8"));
+		await writeFile(path, JSON.stringify({ ...original, ...fields }));
+		expect(() => store.readSshHosts()).toThrow();
+		expect((await store.readDesktopConfig()).debugMode).toBe(true);
+		expect(store.readConfigSync().sshHosts).toBeUndefined();
+		await expect(store.writeSshHosts([host])).rejects.toThrow();
 	});
 
 	it("其他设置更新不会盖掉刚改过的主机列表", async () => {
@@ -346,7 +435,8 @@ describe("SSH 主机单独存放，旧版本整份覆盖 desktop-config 也抹�
 		await store.writeSshHosts([host]);
 		const moved = { ...host, target: "build-02" };
 		await store.writeSshHosts([moved]);
-		await store.updateDesktopConfig((current) => ({ ...current, debugMode: true }));
+		const updated = await store.updateDesktopConfig((current) => ({ ...current, debugMode: true, sshHosts: [host] }));
+		expect(updated.sshHosts).toEqual([moved]);
 		expect((await store.readDesktopConfig()).sshHosts).toEqual([moved]);
 	});
 });

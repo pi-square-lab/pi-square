@@ -6,17 +6,17 @@ import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import {
 	buildControlPath,
 	createNodeSshProcessRunner,
-	normalizeSshHostInput,
 	type SshConnection,
 	SshConnectionManager,
 	type SshConnectionStatus,
 	type SshHost,
 } from "@pi-square/ssh-transport";
-import { readConfigSync } from "../config/desktop-config-store.js";
+import { readSshHosts } from "../config/desktop-config-store.js";
 import { getAppLogger } from "../logger.js";
 import { resolveAskpassEnvironment } from "./askpass-runtime.js";
 import { resolveSshHelperBinary } from "./helper-assets.js";
 import { broadcastSshHostStatus } from "./ssh-events.js";
+import { normalizeSshRegistration } from "./ssh-host-registry.js";
 
 const log = getAppLogger("ssh");
 
@@ -94,19 +94,14 @@ export function getSshConnection(hostId: string): SshConnection {
 
 /** 主机配置（含 `kind`），供终端等需要「这台主机是不是 WSL」的地方读取。 */
 export function getSshHost(hostId: string): SshHost | undefined {
-	const matches = readConfigSync().sshHosts?.filter((host) => host.id === hostId);
-	if (matches?.length !== 1) return;
-	const host = matches[0];
-	const normalized = normalizeSshHostInput(host);
-	if (normalized.target !== host.target) return;
-	if (
-		host.identityFile
-			?.replaceAll("\\", "/")
-			.split("/")
-			.some((part) => /^\.?tengen2?(data)?([._-]|$)/i.test(part))
-	)
+	const matches = readSshHosts().filter((host) => host.id === hostId);
+	if (matches.length !== 1) return;
+	try {
+		return normalizeSshRegistration(matches[0]);
+	} catch {
+		// 调用方只可获得唯一有效的目标，不能将无效登记当作默认 SSH 主机。
 		return;
-	return host;
+	}
 }
 
 function sshEnvironment(): NodeJS.ProcessEnv {
