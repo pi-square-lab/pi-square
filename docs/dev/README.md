@@ -106,7 +106,9 @@ Debug 返回值用于验证业务执行结果，Playwright 用于验证结果是
 
 ## Runtime 进程级 Canary
 
-需要验证真实 Desktop 主进程中的生产 Runtime 时，使用隔离 Canary 模式启动：
+> **S7 限制：下述是历史 Canary 的验收目标，不是当前可用的放行流程。** Fresh 端点与 Chromium 资料现在都在本轮 `PI_SQUARE_HOME` 内。首次启动须检查快照中的可操作控件和控制台；CDP 连通不证明 Renderer 已完成绘制。Canary 的离线 Provider 夹具先登记空根，但旧 Runner 仍依赖 JSONL 记录及旧锁文件，不能验收 Pi 的 SQLite 写权，也不能越过项目、自动化、批量和知识的独立授权。参见 [S7 复核](../agent/durable-runtime/13-g0-acceptance.md)。
+
+以下命令只供定位原有验证流程，不应据此操作真实用户环境：
 
 ```powershell
 pnpm run verify:ui:start --runtime-canary
