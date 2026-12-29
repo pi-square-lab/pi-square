@@ -49,7 +49,7 @@ Registry、Backend admission 和 Conversation Session 生命周期根只有 `run
 - Todo、Memory、Knowledge、Skill、Plugin、Extension、IM 和 Compaction 规则
 - 工具激活、模型可见顺序、结果投影和上下文策略
 - Runtime 事件到 Coding Agent API 的语义映射
-- Coding Agent 历史格式的显式读取和迁移边界
+- 受管会话的产品语义与历史投影，不导入旧产品记录
 - 不绑定平台实现的稳定 API 合同
 
 ## 本包不拥有
@@ -154,7 +154,8 @@ Prompt、Tool、MCP 与 Extension；会话恢复须重新核验受管身份。
 - `@pi-square/coding-agent/hooks` 的 `wrapRuntimeToolsWithEcosystemHooks` 复用产品拦截链，接受前置、后置、失败及附加上下文四个方法。可选的 `ToolPolicy` 仅用于改参后的再次校验，不能替代宿主对最终目标与参数的审批。
 - `captureSkillPrompt` also returns the trimmed `body` without location, header or frontmatter. `selectSkillTools` matches that body against the supplied built-in names. `createTurnToolDisclosure` in `@pi-square/coding-agent/model-context` returns the index instructions, a search tool and a frame composer for a fixed, preselected catalog. Create one per turn. `createManagedToolDisclosure` keeps a turn-local ledger for a single plugin or MCP catalog. Its `project(hidden)` returns the current index and listed definitions, grouping by source type without adding owner names. A search cannot preload hidden names. Loading does not execute a tool, grant permission, or change the regular session activation ledger.
 - `@pi-square/coding-agent/settings`：设置入口
-- `@pi-square/coding-agent/historical-sessions`：历史会话读取
+
+会话分片使用 `bootstrap` 的 `codingAgentSessionShardPath`。不再导出旧绝对路径分片函数或历史会话子路径，不探测旧分片；原有 pi-square 便携分片路径不变。
 
 应用不得深度导入 `src/` 或未导出的内部文件。新增公开入口前，应先确认它是跨包稳定合同，
 而不是某个组合实现的便利函数。

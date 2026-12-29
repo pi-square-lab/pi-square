@@ -12,6 +12,7 @@ import {
 	getCodingAgentOcrExecutionGate,
 } from "../src/host/tool-environment/node/index.js";
 import * as root from "../src/index.js";
+import * as bootstrapApi from "../src/public-api/bootstrap.js";
 import { CODING_AGENT_SDK_HOST_ERROR_CODES, createCodingAgentBootstrap } from "../src/public-api/bootstrap.js";
 import { PI_SQUARE_CLI_GUIDANCE } from "../src/public-api/cli-guidance.js";
 import { createCodingAgentHtmlExportRuntime } from "../src/public-api/export-html.js";
@@ -65,6 +66,8 @@ describe("coding-agent public subpaths", () => {
 		expectTypeOf<CodingAgentPromptRuntimeSourceContext>().toHaveProperty("cwd");
 		expectTypeOf<CodingAgentPromptRuntimeSources>().toHaveProperty("resourceSource");
 		expect(createCodingAgentBootstrap).toBeTypeOf("function");
+		expect(bootstrapApi).not.toHaveProperty("legacyCodingAgentSessionShardPath");
+		expect(bootstrapApi.codingAgentSessionShardPath).toBeTypeOf("function");
 		expect(runRpcModeWithCapabilities).toBeTypeOf("function");
 		expect(RpcClient).toBeTypeOf("function");
 		expectTypeOf<RpcClientTransport>().toHaveProperty("start");

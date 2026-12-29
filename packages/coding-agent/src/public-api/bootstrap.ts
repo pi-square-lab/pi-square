@@ -37,7 +37,6 @@ export {
 } from "../host/coding-agent-print-invocation.js";
 export {
 	codingAgentSessionShardPath,
-	legacyCodingAgentSessionShardPath,
 	portableCodingAgentSessionShardPath,
 	resolveCodingAgentSessionDir,
 } from "../host/coding-agent-session-storage.js";

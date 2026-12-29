@@ -7,11 +7,6 @@ function encodeShardKey(value: string): string {
 	return `--${value.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 }
 
-/** 按原始 cwd 绝对路径编码的旧分片目录（用于兼容存量会话与迁移期重命名）。 */
-export function legacyCodingAgentSessionShardPath(cwd: string, agentDir: string = getAgentDir()): string {
-	return join(agentDir, "sessions", encodeShardKey(cwd));
-}
-
 /** 按便携路径（PI_SQUARE_HOME 内部路径归一化为 `$PI_SQUARE_HOME/...`）编码的分片目录。 */
 export function portableCodingAgentSessionShardPath(cwd: string, agentDir: string = getAgentDir()): string {
 	const piSquareHome = dirname(agentDir);
@@ -31,7 +26,7 @@ export function codingAgentSessionShardPath(cwd: string, agentDir: string = getA
 	return portableCodingAgentSessionShardPath(cwd, agentDir);
 }
 
-/** Resolve the host-owned conversation directory shared by historical and native sessions. */
+/** 解析本产品的会话目录。显式路径仍由调用方核实物理归属。 */
 export function resolveCodingAgentSessionDir(cwd: string, sessionDir?: string, agentDir?: string): string {
 	if (sessionDir) return sessionDir;
 	const resolved = codingAgentSessionShardPath(cwd, agentDir);
