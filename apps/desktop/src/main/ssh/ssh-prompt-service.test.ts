@@ -1,5 +1,9 @@
+import type { SshHost } from "@pi-square/ssh-transport";
 import { describe, expect, it, vi } from "vitest";
-import { SshPromptService, type SshPromptUserAnswer } from "./ssh-prompt-service.js";
+import { SshPromptService, type SshPromptUserAnswer, sshCredentialRef } from "./ssh-prompt-service.js";
+
+const initialHost: SshHost = { id: "h1", label: "构建机", target: "me@build-01", source: "manual" };
+const owner = sshCredentialRef(initialHost, "password").ownerId;
 
 function createFixture(options?: {
 	stored?: Record<string, string>;
@@ -14,23 +18,85 @@ function createFixture(options?: {
 	const writeStoredSecret = vi.fn((ref: { ownerId: string; name: string }, value: string) => {
 		stored.set(`${ref.ownerId}:${ref.name}`, value);
 	});
+	let host: SshHost | undefined = initialHost;
 	const service = new SshPromptService({
-		resolveHostLabel: () => "构建机",
+		resolveHost: () => host,
 		readStoredSecret: (ref) => stored.get(`${ref.ownerId}:${ref.name}`),
 		writeStoredSecret,
 		removeStoredSecret,
 		askUser,
 		...(options?.now === undefined ? {} : { now: options.now }),
 	});
-	return { service, askUser, writeStoredSecret, removeStoredSecret, stored };
+	return {
+		service,
+		askUser,
+		writeStoredSecret,
+		removeStoredSecret,
+		stored,
+		setHost: (value: SshHost | undefined) => {
+			host = value;
+		},
+	};
 }
 
 /** 同一个 `round` 代表同一个 ssh 进程，也就是同一轮认证。 */
 const passwordRequest = { hostId: "h1", kind: "password" as const, prompt: "me@build-01's password: ", round: 4242 };
 
 describe("SSH 交互提示", () => {
+	it("旧的仅按主机 ID 保存的密码不会被采用", async () => {
+		const fixture = createFixture({ stored: { "h1:password": "old" }, answer: { ok: false } });
+		await expect(fixture.service.resolve(passwordRequest)).resolves.toEqual({ ok: false });
+		expect(fixture.stored.get("h1:password")).toBe("old");
+	});
+
+	it.each(["me@other.invalid's password: ", "other@build-01's password: ", "Password:"])(
+		"不向未匹配目标的提示回填口令：%s",
+		async (prompt) => {
+			const fixture = createFixture({ stored: { [`${owner}:password`]: "original" }, answer: { ok: false } });
+			await expect(fixture.service.resolve({ ...passwordRequest, prompt })).resolves.toEqual({ ok: false });
+			expect(fixture.stored.get(`${owner}:password`)).toBe("original");
+		},
+	);
+
+	it("只为明确选择的那把私钥记忆和回填密码", async () => {
+		const fixture = createFixture({ answer: { ok: true, value: "synthetic", remember: true } });
+		fixture.setHost({ ...initialHost, identityFile: "/fixture/key" });
+		const request = {
+			...passwordRequest,
+			kind: "passphrase" as const,
+			prompt: "Enter passphrase for key '/fixture/key': ",
+		};
+		await fixture.service.resolve(request);
+		fixture.askUser.mockResolvedValue({ ok: false });
+		await expect(
+			fixture.service.resolve({ ...request, round: 4243, prompt: "Enter passphrase for key '/fixture/other': " }),
+		).resolves.toEqual({ ok: false });
+		await expect(fixture.service.resolve({ ...request, round: 4243 })).resolves.toEqual({
+			ok: true,
+			value: "synthetic",
+		});
+	});
+
+	it("同一 ID 连接到不同目标后不再回填原主机口令", async () => {
+		const fixture = createFixture({ answer: { ok: true, value: "sample", remember: true } });
+		await fixture.service.resolve(passwordRequest);
+		fixture.setHost({ id: "h1", label: "构建机", target: "me@build-01", port: 2222, source: "manual" });
+		fixture.askUser.mockResolvedValueOnce({ ok: false });
+		await expect(fixture.service.resolve({ ...passwordRequest, round: 4243 })).resolves.toEqual({ ok: false });
+	});
+
+	it("撤销或切换主机后丢弃未决的认证答复，不存储也不发送", async () => {
+		const fixture = createFixture({ answer: { ok: true, value: "late", remember: true } });
+		const pending = fixture.service.resolve(passwordRequest);
+		fixture.setHost(undefined);
+		await expect(pending).resolves.toEqual({ ok: false });
+		expect(fixture.stored.size).toBe(0);
+		fixture.setHost({ id: "h1", kind: "wsl", label: "Linux", target: "Linux", source: "manual" });
+		await expect(fixture.service.resolve(passwordRequest)).resolves.toEqual({ ok: false });
+		expect(fixture.stored.size).toBe(0);
+	});
 	it("有存档凭据时直接回答，不打扰用户", async () => {
-		const fixture = createFixture({ stored: { "h1:password": "saved" } });
+		const fixture = createFixture({ stored: { [`${owner}:password`]: "saved" } });
 
 		await expect(fixture.service.resolve(passwordRequest)).resolves.toEqual({ ok: true, value: "saved" });
 		expect(fixture.askUser).not.toHaveBeenCalled();
@@ -39,20 +105,20 @@ describe("SSH 交互提示", () => {
 	it("同一轮再次被问说明存档是错的：改问用户并删掉失效记录", async () => {
 		// OpenSSH 密码错了会连问三次。每次都把同一个错密码递回去，用户只会看到卡住然后
 		// 失败，完全看不出是存的密码过期了。
-		const fixture = createFixture({ stored: { "h1:password": "stale" } });
+		const fixture = createFixture({ stored: { [`${owner}:password`]: "stale" } });
 
 		await fixture.service.resolve(passwordRequest);
 		await expect(fixture.service.resolve(passwordRequest)).resolves.toEqual({ ok: true, value: "typed" });
 
 		expect(fixture.removeStoredSecret).toHaveBeenCalled();
-		expect(fixture.stored.has("h1:password")).toBe(false);
+		expect(fixture.stored.has(`${owner}:password`)).toBe(false);
 		expect(fixture.askUser).toHaveBeenCalledOnce();
 	});
 
 	it("换一个 ssh 进程就是新一轮，仍然先用存档", async () => {
 		// 这是「勾了记住却每次还问」的回归点：轮次一旦按应用生命周期来算，同一次运行里的
 		// 第二次连接就会被当成「存档是错的」，把刚存下的密码当场删掉。
-		const fixture = createFixture({ stored: { "h1:password": "saved" } });
+		const fixture = createFixture({ stored: { [`${owner}:password`]: "saved" } });
 
 		await fixture.service.resolve(passwordRequest);
 		await expect(fixture.service.resolve({ ...passwordRequest, round: 4243 })).resolves.toEqual({
@@ -62,7 +128,7 @@ describe("SSH 交互提示", () => {
 
 		expect(fixture.askUser).not.toHaveBeenCalled();
 		expect(fixture.removeStoredSecret).not.toHaveBeenCalled();
-		expect(fixture.stored.get("h1:password")).toBe("saved");
+		expect(fixture.stored.get(`${owner}:password`)).toBe("saved");
 	});
 
 	it("用户勾选记住后，下一轮直接用存档而不再问", async () => {
@@ -80,7 +146,7 @@ describe("SSH 交互提示", () => {
 	it("标记过期后不再拦着存档", async () => {
 		// 标记按 ssh 进程号分桶，而进程退出没有任何事件通知我们清理；过期是这个 Map 的唯一上界。
 		let clock = 0;
-		const fixture = createFixture({ stored: { "h1:password": "saved" }, now: () => clock });
+		const fixture = createFixture({ stored: { [`${owner}:password`]: "saved" }, now: () => clock });
 
 		await fixture.service.resolve(passwordRequest);
 		clock += 11 * 60 * 1000;
@@ -91,7 +157,7 @@ describe("SSH 交互提示", () => {
 	it("用户勾选记住才写入凭据库", async () => {
 		const withRemember = createFixture({ answer: { ok: true, value: "secret", remember: true } });
 		await withRemember.service.resolve(passwordRequest);
-		expect(withRemember.stored.get("h1:password")).toBe("secret");
+		expect(withRemember.stored.get(`${owner}:password`)).toBe("secret");
 
 		const withoutRemember = createFixture({ answer: { ok: true, value: "secret" } });
 		await withoutRemember.service.resolve(passwordRequest);
@@ -101,7 +167,7 @@ describe("SSH 交互提示", () => {
 	it("一次性验证码不读也不写凭据库", async () => {
 		// 记住一次性码没有意义，还会把它留在磁盘上。
 		const fixture = createFixture({
-			stored: { "h1:verification-code": "000000" },
+			stored: { [`${owner}:verification-code`]: "000000" },
 			answer: { ok: true, value: "123456", remember: true },
 		});
 

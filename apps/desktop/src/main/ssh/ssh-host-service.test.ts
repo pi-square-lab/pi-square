@@ -7,6 +7,7 @@ import {
 	SshHostRebindError,
 	SshHostService,
 } from "./ssh-host-service.js";
+import { sshCredentialRef } from "./ssh-prompt-service.js";
 
 function createFixture(initial?: Partial<DesktopConfig>) {
 	let config: DesktopConfig = {
@@ -20,6 +21,7 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 	};
 	const broadcastChanged = vi.fn();
 	const invalidateConnection = vi.fn();
+	const stored = new Set<string>();
 	let nextId = 0;
 	const service = new SshHostService({
 		readHosts: async () => structuredClone(config.sshHosts ?? []),
@@ -28,12 +30,13 @@ function createFixture(initial?: Partial<DesktopConfig>) {
 		},
 		broadcastChanged,
 		invalidateConnection,
+		forgetCredentials: (host) => stored.delete(sshCredentialRef(host, "password").ownerId),
 		countProjectsOnHost: async (hostId) =>
 			[...config.projects, ...config.archivedProjects].filter((entry) => entry.path.startsWith(`ssh://${hostId}/`))
 				.length,
 		generateId: () => `host-${++nextId}`,
 	});
-	return { broadcastChanged, invalidateConnection, getConfig: () => config, service };
+	return { broadcastChanged, invalidateConnection, stored, getConfig: () => config, service };
 }
 
 describe("SshHostService", () => {
@@ -91,6 +94,28 @@ describe("SshHostService", () => {
 
 		expect(fixture.getConfig().sshHosts?.[0]).toMatchObject({ port: 2222 });
 		expect(fixture.invalidateConnection).toHaveBeenCalledWith(host.id);
+	});
+
+	it("改名保留凭据，切换端口再切回也不复用旧绑定，移除后清理原凭据", async () => {
+		const { service, stored } = createFixture();
+		const host = await service.create({ label: "a", target: "a.invalid" });
+		stored.add(sshCredentialRef(host, "password").ownerId);
+		const renamed = await service.update(host.id, { label: "b", target: host.target });
+		expect(stored.has(sshCredentialRef(renamed, "password").ownerId)).toBe(true);
+		const updated = await service.update(host.id, { label: "b", target: host.target, port: 2222 });
+		expect(stored.size).toBe(0);
+		stored.add(sshCredentialRef(updated, "password").ownerId);
+		const restored = await service.update(host.id, { label: "b", target: host.target });
+		expect(updated.credentialRef).not.toBe(renamed.credentialRef);
+		expect(restored.credentialRef).not.toBe(renamed.credentialRef);
+		expect(restored.credentialRef).not.toBe(updated.credentialRef);
+		expect(stored.size).toBe(0);
+		stored.add(sshCredentialRef(restored, "password").ownerId);
+		await service.remove(host.id);
+		expect(stored.size).toBe(0);
+		const distro = await service.create({ kind: "wsl", label: "local", target: "Linux" });
+		await service.remove(distro.id);
+		expect(await service.list()).toEqual([]);
 	});
 
 	it("仍被项目引用的主机不能删除", async () => {
@@ -157,14 +182,16 @@ describe("把孤儿项目重新绑到一台主机上", () => {
 		return fixture;
 	}
 
-	it("主机换上孤儿项目的旧 id，其余字段不变，并作废两边的连接", async () => {
+	it("主机换上孤儿项目的旧 id，轮换凭据归属并作废两边的连接", async () => {
 		const fixture = withOrphanProject();
 		const host = await fixture.service.create({ label: "构建机", target: "build-01", port: 2222 });
 		fixture.broadcastChanged.mockClear();
 
+		fixture.stored.add(sshCredentialRef(host, "password").ownerId);
 		const rebound = await fixture.service.rebind(host.id, orphanId);
 
-		expect(rebound).toEqual({ ...host, id: orphanId });
+		expect(rebound).toEqual({ ...host, id: orphanId, credentialRef: "host-2" });
+		expect(fixture.stored.size).toBe(0);
 		expect(fixture.getConfig().sshHosts).toEqual([rebound]);
 		expect(fixture.invalidateConnection).toHaveBeenCalledWith(host.id);
 		expect(fixture.invalidateConnection).toHaveBeenCalledWith(orphanId);

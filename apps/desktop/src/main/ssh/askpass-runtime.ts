@@ -1,20 +1,20 @@
-import { buildAskpassEnvironment } from "@pi-square/ssh-transport";
+import { isDeepStrictEqual } from "node:util";
+import { buildAskpassEnvironment, type SshHost } from "@pi-square/ssh-transport";
 import { app } from "electron";
 import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
 import { getAppLogger } from "../logger.js";
-import { ensureAskpassAssets } from "./askpass-assets.js";
+import { findLauncher } from "./askpass-assets.js";
 import { createSshAskpassChannel, type SshAskpassChannel } from "./askpass-server.js";
 import { askSshPromptInRenderer } from "./ssh-prompt-broker.js";
 import { SshPromptService } from "./ssh-prompt-service.js";
 
 const log = getAppLogger("ssh-askpass");
 
-let channel: SshAskpassChannel | undefined;
-let promptService: SshPromptService | undefined;
+const channels = new Map<string, SshAskpassChannel>();
 
-function getPromptService(resolveHostLabel: (hostId: string) => string): SshPromptService {
-	promptService ??= new SshPromptService({
-		resolveHostLabel,
+function createPromptService(resolveHost: (hostId: string) => SshHost | undefined): SshPromptService {
+	return new SshPromptService({
+		resolveHost,
 		readStoredSecret: (ref) => {
 			const vault = getDesktopCredentialVault();
 			// 安全存储不可用（例如 Linux 上只有明文后端）时当作没有存档，改为问用户。
@@ -41,40 +41,45 @@ function getPromptService(resolveHostLabel: (hostId: string) => string): SshProm
 				log.warn("failed to drop stale ssh secret", error);
 			}
 		},
-		askUser: askSshPromptInRenderer,
+		askUser: (request, signal) => askSshPromptInRenderer(request, signal ? { signal } : undefined),
 	});
-	return promptService;
 }
 
-/**
- * 为一次连接准备 askpass 环境变量。
- *
- * 没有这套东西时，需要口令、私钥密码、2FA 或首次主机指纹确认的连接会一直挂到超时，
- * 而且完全看不出原因——系统 `ssh` 的这些提示不读 stdin，只走 `SSH_ASKPASS`。
- */
 export function resolveAskpassEnvironment(
 	hostId: string,
-	resolveHostLabel: (hostId: string) => string,
-): Record<string, string> | undefined {
-	try {
-		const service = getPromptService(resolveHostLabel);
-		channel ??= createSshAskpassChannel(service.resolve);
-		const { scriptPath } = ensureAskpassAssets(app.getPath("exe"));
-		return {
-			...buildAskpassEnvironment(scriptPath, process.env.DISPLAY),
-			PI_SQUARE_ASKPASS_SOCKET: channel.socketPath,
-			PI_SQUARE_ASKPASS_TOKEN: channel.token,
-			PI_SQUARE_ASKPASS_HOST: hostId,
-		};
-	} catch (error) {
-		// 准备失败就退回「没有 askpass」的状态：免密主机照常能连，需要交互的会失败并
-		// 带着 ssh 自己的报错，好过让整个连接入口崩掉。
-		log.warn("failed to prepare ssh askpass", error);
-		return undefined;
-	}
+	resolveHost: (hostId: string) => SshHost | undefined,
+	lifetime?: AbortSignal,
+): Record<string, string> {
+	lifetime?.throwIfAborted();
+	disposeAskpassChannel(hostId);
+	const host = structuredClone(resolveHost(hostId));
+	if (!host || host.kind === "wsl" || host.id !== hostId) throw new Error("Invalid SSH prompt binding");
+	const assets = findLauncher();
+	// 缺少资源时允许免交互密钥登录，不能采用父进程的 askpass。
+	if (!assets) return { SSH_ASKPASS_REQUIRE: "never" };
+	const service = createPromptService((id) =>
+		id === host.id && isDeepStrictEqual(resolveHost(id), host) ? host : undefined,
+	);
+	const channel = createSshAskpassChannel(host.id, service.resolve, () => log.warn("SSH prompt channel unavailable"));
+	channels.set(host.id, channel);
+	lifetime?.addEventListener(
+		"abort",
+		() => {
+			if (channels.get(hostId) === channel) disposeAskpassChannel(hostId);
+		},
+		{ once: true },
+	);
+	return {
+		...buildAskpassEnvironment(assets.launcher.replaceAll("\\", "/"), process.env.DISPLAY),
+		PI_SQUARE_GIT_SSH_MODE: "askpass",
+		PI_SQUARE_GIT_SSH_ENDPOINT: channel.socketPath,
+		PI_SQUARE_GIT_SSH_TOKEN: channel.token,
+		PI_SQUARE_GIT_SSH_NODE: app.getPath("exe"),
+		PI_SQUARE_GIT_SSH_ENTRY: assets.entry,
+	};
 }
 
-export function disposeAskpassChannel(): void {
-	channel?.close();
-	channel = undefined;
+export function disposeAskpassChannel(hostId: string): void {
+	channels.get(hostId)?.close();
+	channels.delete(hostId);
 }

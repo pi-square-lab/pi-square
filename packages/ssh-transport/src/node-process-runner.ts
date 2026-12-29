@@ -11,7 +11,7 @@ import type {
 export interface NodeSshProcessRunnerOptions {
 	/** `ssh` 可执行文件。默认用 PATH 里的 `ssh`。 */
 	readonly sshBinary?: string;
-	/** 基础环境。默认继承当前进程。 */
+	/** 基础环境只选取运行客户端和系统 agent 所需的变量。 */
 	readonly baseEnv?: NodeJS.ProcessEnv;
 }
 
@@ -24,7 +24,9 @@ export interface NodeSshProcessRunnerOptions {
 export interface NodeCommandProcessRunnerOptions {
 	/** 要 spawn 的可执行文件；`invocation.argv` 作为它的参数。 */
 	readonly binary: string;
-	/** 基础环境。默认继承当前进程。 */
+	/** 默认为 SSH。WSL 不继承 SSH 身份，也不接受额外认证变量。 */
+	readonly transport?: "ssh" | "wsl";
+	/** 基础环境只选取运行客户端所需的系统变量。 */
 	readonly baseEnv?: NodeJS.ProcessEnv;
 	/** 强制写进子进程环境的变量（覆盖 `baseEnv` 与调用方给的 env）。 */
 	readonly forcedEnv?: Readonly<Record<string, string>>;
@@ -52,7 +54,8 @@ export function createNodeSshProcessRunner(options: NodeSshProcessRunnerOptions 
 export function createNodeCommandProcessRunner(options: NodeCommandProcessRunnerOptions): SshProcessRunner {
 	const settings: CommandProcessSettings = {
 		binary: options.binary,
-		baseEnv: options.baseEnv ?? process.env,
+		baseEnv: transportEnvironment(options.baseEnv ?? process.env, options.transport === "wsl"),
+		ssh: options.transport !== "wsl",
 		forcedEnv: options.forcedEnv,
 		isTransportDiagnostic: options.isTransportDiagnostic,
 	};
@@ -69,15 +72,37 @@ export function createNodeCommandProcessRunner(options: NodeCommandProcessRunner
 interface CommandProcessSettings {
 	readonly binary: string;
 	readonly baseEnv: NodeJS.ProcessEnv;
+	readonly ssh: boolean;
 	readonly forcedEnv?: Readonly<Record<string, string>>;
 	readonly isTransportDiagnostic?: (line: string) => boolean;
+}
+
+function transportEnvironment(source: NodeJS.ProcessEnv, wsl: boolean): NodeJS.ProcessEnv {
+	// Windows 的键名大小写不稳定。仅选择必要系统项，不能靠枚举某些产品名或令牌后缀防泄漏。
+	const env: NodeJS.ProcessEnv = {};
+	for (const key of Object.keys(source)) {
+		if (
+			/^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LC_ALL|SystemRoot|WINDIR|USERPROFILE|APPDATA|LOCALAPPDATA|TEMP|TMP|TMPDIR|PATHEXT|COMSPEC)$/i.test(
+				key,
+			) ||
+			(!wsl && /^(SSH_AUTH_SOCK|DISPLAY)$/i.test(key))
+		)
+			env[key] = source[key];
+	}
+	return env;
 }
 
 function childEnvironment(
 	settings: CommandProcessSettings,
 	invocation: { readonly env?: Readonly<Record<string, string>> },
 ): NodeJS.ProcessEnv {
-	return { ...settings.baseEnv, ...invocation.env, ...settings.forcedEnv };
+	const env = { ...settings.baseEnv };
+	if (settings.ssh && invocation.env) {
+		for (const [key, value] of Object.entries(invocation.env)) {
+			if (/^(SSH_ASKPASS|SSH_ASKPASS_REQUIRE|DISPLAY|PI_SQUARE_GIT_SSH_[A-Z0-9_]+)$/.test(key)) env[key] = value;
+		}
+	}
+	return { ...env, ...settings.forcedEnv };
 }
 
 function runCommandProcess(
@@ -228,7 +253,7 @@ function openCommandChannel(settings: CommandProcessSettings, invocation: SshCha
 		},
 		end: () => child.stdin.end(),
 		kill: () => {
-			if (child.exitCode === null) killChildProcess(child, "SIGTERM");
+			if (child.exitCode === null && child.signalCode === null) killChildProcess(child, "SIGTERM");
 		},
 		exited,
 	};

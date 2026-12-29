@@ -1,5 +1,6 @@
 import { homedir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { spawnLocalPty } from "./local-pty-backend.js";
 import { createWslPtyBackendFactory, resolveWslTerminalInvocation } from "./wsl-pty-backend.js";
 
 describe("WSL 终端启动参数", () => {
@@ -34,7 +35,25 @@ describe("WSL 终端启动参数", () => {
 	});
 });
 
+vi.mock("./local-pty-backend.js", () => ({ spawnLocalPty: vi.fn() }));
+
 describe("WSL 终端后端分发", () => {
+	it("只向选定发行版交付终端环境，不传递宿主 askpass 和旧产品凭据", async () => {
+		vi.stubEnv("TENGEN_ASKPASS_TOKEN", "old");
+		vi.stubEnv("PI_SQUARE_ASKPASS_TOKEN", "current");
+		vi.stubEnv("WSLENV", "TENGEN_ASKPASS_TOKEN:PI_SQUARE_ASKPASS_TOKEN");
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+		});
+		const factory = createWslPtyBackendFactory({ resolveDistro: () => "Linux-Test" });
+		await factory.open({ cwd: "ssh://fixture/srv/app", cols: 80, rows: 24 });
+		const [{ args, env = {} }] = vi.mocked(spawnLocalPty).mock.calls[0];
+		expect(args).toEqual(["-d", "Linux-Test", "--cd", "/srv/app"]);
+		expect(env.WSL_UTF8).toBe("1");
+		expect(env.TENGEN_ASKPASS_TOKEN).toBeUndefined();
+		expect(env.PI_SQUARE_ASKPASS_TOKEN).toBeUndefined();
+		expect(env.WSLENV).toBeUndefined();
+	});
 	it("项目不是远端 URI 时明确报错，不去猜发行版", async () => {
 		const factory = createWslPtyBackendFactory({ resolveDistro: () => "Ubuntu" });
 

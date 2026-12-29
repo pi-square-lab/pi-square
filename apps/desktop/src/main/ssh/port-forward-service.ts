@@ -74,14 +74,15 @@ const DEFAULT_HEALTH_INTERVAL_MS = 5_000;
  * 下次启动时得到一份指向不存在的转发的清单。
  */
 export class SshPortForwardService {
-	private readonly forwards = new Map<string, PortForward>();
+	// 连接不是公开账本字段，不能经 IPC 投影；每次重连都必须匹配原持有者。
+	private readonly forwards = new Map<string, { forward: PortForward; connection: PortForwardConnection }>();
 	private timer: NodeJS.Timeout | undefined;
 	private verifying = false;
 
 	constructor(private readonly options: SshPortForwardServiceOptions) {}
 
 	list(hostId?: string): PortForward[] {
-		const all = [...this.forwards.values()];
+		const all = [...this.forwards.values()].map(({ forward }) => forward);
 		const scoped = hostId === undefined ? all : all.filter((forward) => forward.hostId === hostId);
 		return scoped.sort((left, right) => left.remotePort - right.remotePort);
 	}
@@ -96,13 +97,17 @@ export class SshPortForwardService {
 	async open(request: PortForwardRequest): Promise<PortForward> {
 		const remotePort = assertPort(request.remotePort, "remote port");
 		const key = forwardKey(request.hostId, remotePort);
-		const existing = this.forwards.get(key);
-		if (existing && existing.status !== "failed") {
-			if (request.localPort === undefined || request.localPort === existing.localPort) return existing;
-			return this.remap(existing, assertPort(request.localPort, "local port"));
-		}
-
 		const connection = this.options.connect(request.hostId);
+		const existing = this.forwards.get(key);
+		if (existing && existing.connection !== connection) {
+			await this.close(request.hostId, remotePort);
+			throw new Error("SSH connection changed");
+		}
+		if (existing && existing.forward.status !== "failed") {
+			if (request.localPort === undefined || request.localPort === existing.forward.localPort)
+				return existing.forward;
+			return this.remap(existing.forward, connection, assertPort(request.localPort, "local port"));
+		}
 		// WSL2 的同号端口已在 localhost 上。另分配一个空闲端口只会把预览指向一个不存在的隧道。
 		if (connection.directLocalhost) {
 			if (request.localPort !== undefined && request.localPort !== remotePort) {
@@ -111,6 +116,7 @@ export class SshPortForwardService {
 			if (!(await this.isLocalPortBusy(remotePort))) {
 				throw new Error(`WSL port ${remotePort} is not available on localhost.`);
 			}
+			if (!this.current(request.hostId, connection)) throw new Error("WSL connection changed");
 			return {
 				...request,
 				localPort: remotePort,
@@ -132,8 +138,7 @@ export class SshPortForwardService {
 			status: "active",
 			createdAt: Date.now(),
 		};
-		await connection.forwardPort(localPort, remotePort);
-		this.forwards.set(key, forward);
+		await this.establish(forward, connection, existing?.forward);
 		this.startHealthChecks();
 		this.changed();
 		return forward;
@@ -145,12 +150,14 @@ export class SshPortForwardService {
 	 * 顺序是「先占新的、再接通、最后撤旧的」：新端口被占用或接不通时，用户原来那条还在正常
 	 * 工作。反过来先撤再建，一旦新端口不可用，用户就在一次「改个号」里把能用的转发弄丢了。
 	 */
-	private async remap(existing: PortForward, localPort: number): Promise<PortForward> {
+	private async remap(
+		existing: PortForward,
+		connection: PortForwardConnection,
+		localPort: number,
+	): Promise<PortForward> {
 		await this.claimLocalPort(localPort);
-		const connection = this.options.connect(existing.hostId);
-		await connection.forwardPort(localPort, existing.remotePort);
 		const next: PortForward = { ...existing, localPort, status: "active", error: undefined };
-		this.forwards.set(forwardKey(existing.hostId, existing.remotePort), next);
+		await this.establish(next, connection, existing);
 		this.changed();
 		await connection.cancelPortForward(existing.localPort, existing.remotePort).catch(() => undefined);
 		return next;
@@ -159,21 +166,21 @@ export class SshPortForwardService {
 	/** 撤掉一条转发。不存在时什么都不做——调用方不必先查一遍。 */
 	async close(hostId: string, remotePort: number): Promise<void> {
 		const key = forwardKey(hostId, remotePort);
-		const forward = this.forwards.get(key);
-		if (!forward) return;
+		const entry = this.forwards.get(key);
+		if (!entry) return;
+		const { forward, connection } = entry;
 		this.forwards.delete(key);
 		this.stopHealthChecksWhenIdle();
 		this.changed();
 		// 撤不掉不该拖累调用方：转发会随 master 一起消失，而账本已经清了。
-		await this.options
-			.connect(hostId)
+		await connection
 			.cancelPortForward(forward.localPort, forward.remotePort)
-			.catch(() => undefined);
+			.catch(() => log.warn("SSH tunnel cleanup failed"));
 	}
 
 	/** 主机被删除或断开时收掉它的全部转发。 */
 	async closeHost(hostId: string): Promise<void> {
-		for (const forward of this.list(hostId)) await this.close(hostId, forward.remotePort);
+		await Promise.all(this.list(hostId).map((forward) => this.close(hostId, forward.remotePort)));
 	}
 
 	/**
@@ -187,6 +194,12 @@ export class SshPortForwardService {
 		this.verifying = true;
 		try {
 			for (const forward of this.list()) {
+				const entry = this.forwards.get(forwardKey(forward.hostId, forward.remotePort));
+				if (entry?.forward !== forward) continue;
+				if (!this.current(forward.hostId, entry.connection)) {
+					await this.close(forward.hostId, forward.remotePort);
+					continue;
+				}
 				if (forward.status !== "active") continue;
 				if (await this.isLocalPortBusy(forward.localPort)) continue;
 				await this.reestablish(forward);
@@ -207,21 +220,51 @@ export class SshPortForwardService {
 		const key = forwardKey(forward.hostId, forward.remotePort);
 		// 巡检是在一份快照上逐条做的，探测本机端口的那次等待里用户可能已经把这条撤了。条目
 		// 是不可变对象，比对身份即可认出「还是我要重建的那一条」——否则重建会把它复活。
-		if (this.forwards.get(key) !== forward) return;
-		this.forwards.set(key, { ...forward, status: "reconnecting", error: undefined });
+		const entry = this.forwards.get(key);
+		if (entry?.forward !== forward) return;
+		const { connection } = entry;
+		const pending: PortForward = { ...forward, status: "reconnecting", error: undefined };
+		this.forwards.set(key, { forward: pending, connection });
 		this.changed();
 		try {
-			await this.options.connect(forward.hostId).forwardPort(forward.localPort, forward.remotePort);
-			// 期间用户可能已经撤掉了它；那时不要把它复活。
-			if (!this.forwards.has(key)) return;
-			this.forwards.set(key, { ...forward, status: "active", error: undefined });
+			await this.establish(forward, connection, pending);
 		} catch (error) {
-			if (!this.forwards.has(key)) return;
+			if (this.forwards.get(key)?.forward !== pending) return;
 			const message = error instanceof Error ? error.message : String(error);
-			log.warn(`could not re-establish the forward for remote port ${forward.remotePort}: ${message}`);
-			this.forwards.set(key, { ...forward, status: "failed", error: message });
+			log.warn(`could not re-establish the forward for remote port ${forward.remotePort}`);
+			this.forwards.set(key, { forward: { ...forward, status: "failed", error: message }, connection });
 		}
 		this.changed();
+	}
+
+	private current(hostId: string, connection: PortForwardConnection): boolean {
+		try {
+			return this.options.connect(hostId) === connection;
+		} catch {
+			// 删除或无法核实的主机都不能继承转发。
+			return false;
+		}
+	}
+
+	private async establish(
+		forward: PortForward,
+		connection: PortForwardConnection,
+		expected?: PortForward,
+	): Promise<void> {
+		const { hostId, localPort, remotePort } = forward;
+		const key = forwardKey(hostId, remotePort);
+		const valid = () => this.forwards.get(key)?.forward === expected && this.current(hostId, connection);
+		if (!valid()) throw new Error("SSH connection changed");
+		await connection.forwardPort(localPort, remotePort);
+		if (valid()) {
+			this.forwards.set(key, { forward, connection });
+			return;
+		}
+		const next = this.forwards.get(key);
+		if (next?.connection !== connection || next.forward.localPort !== localPort) {
+			await connection.cancelPortForward(localPort, remotePort);
+		}
+		throw new Error("SSH connection changed");
 	}
 
 	private async pickLocalPort(remotePort: number): Promise<number> {

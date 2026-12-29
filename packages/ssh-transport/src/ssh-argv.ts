@@ -101,11 +101,12 @@ export function buildPortForwardProcessArgv(
  * 在稍长的用户名或临时目录下就会超长，表现为连接偶发失败且错误信息完全看不出原因。
  * 所以用短哈希，并且把目录也算进长度检查。
  */
-export function buildControlPath(baseDirectory: string, hostId: string): string {
-	const digest = createHash("sha256").update(hostId).digest("hex").slice(0, 16);
+export function buildControlPath(baseDirectory: string, generation: string): string {
+	const digest = createHash("sha256").update(generation).digest("hex").slice(0, 16);
 	const path = `${baseDirectory.replace(/\/+$/, "")}/${digest}`;
-	if (path.length > 100) {
-		throw new Error(`SSH control socket path is too long (${path.length} bytes): ${path}`);
+	const bytes = Buffer.byteLength(path);
+	if (bytes > 100) {
+		throw new Error(`SSH control socket path is too long (${bytes} bytes): ${path}`);
 	}
 	return path;
 }

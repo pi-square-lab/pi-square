@@ -1,4 +1,5 @@
 import { normalizeSshHostInput, type SshHost, type SshHostInput } from "@pi-square/ssh-transport";
+import { sshCredentialRef } from "./ssh-prompt-service.js";
 
 export interface SshHostServiceDependencies {
 	readonly readHosts: () => Promise<SshHost[]>;
@@ -7,6 +8,7 @@ export interface SshHostServiceDependencies {
 	readonly broadcastChanged: () => void;
 	/** 主机配置变更后丢弃缓存的连接，否则改了端口仍然连着旧机器。 */
 	readonly invalidateConnection: (hostId: string) => void;
+	readonly forgetCredentials: (host: SshHost) => void;
 	/** 是否还有项目指向这台主机。删除前要问，避免把项目留成悬空引用。 */
 	readonly countProjectsOnHost: (hostId: string) => Promise<number>;
 	readonly generateId: () => string;
@@ -89,11 +91,15 @@ export class SshHostService {
 		if (hosts.some((host) => host.id !== hostId && sameTarget(host, normalized))) {
 			throw new SshHostAlreadyExistsError(normalized.target);
 		}
-		const updated: SshHost = { id: hostId, ...normalized };
+		const previous = hosts[index];
+		const candidate: SshHost = { id: hostId, ...normalized, credentialRef: previous.credentialRef };
+		const changed =
+			previous.kind !== "wsl" &&
+			sshCredentialRef(previous, "password").ownerId !== sshCredentialRef(candidate, "password").ownerId;
+		const updated: SshHost = changed ? { ...candidate, credentialRef: this.dependencies.generateId() } : candidate;
 		hosts[index] = updated;
-		await this.commit(hosts);
-		// 连接参数可能变了，缓存的连接必须作废。
-		this.dependencies.invalidateConnection(hostId);
+		await this.commit(hosts, [hostId]);
+		if (changed) this.dependencies.forgetCredentials(previous);
 		return updated;
 	}
 
@@ -107,12 +113,13 @@ export class SshHostService {
 		const projectCount = await this.dependencies.countProjectsOnHost(hostId);
 		if (projectCount > 0) throw new SshHostInUseError(hostId, projectCount);
 		const current = await this.list();
-		const hosts = current.filter((host) => host.id !== hostId);
-		if (hosts.length === current.length) {
-			throw new Error(`SSH host not found: ${hostId}`);
-		}
-		await this.commit(hosts);
-		this.dependencies.invalidateConnection(hostId);
+		const removed = current.find((host) => host.id === hostId);
+		if (!removed) throw new Error(`SSH host not found: ${hostId}`);
+		await this.commit(
+			current.filter((host) => host.id !== hostId),
+			[hostId],
+		);
+		if (removed.kind !== "wsl") this.dependencies.forgetCredentials(removed);
 	}
 
 	/**
@@ -133,12 +140,16 @@ export class SshHostService {
 		if (!orphaned) throw new SshHostRebindError("not-orphaned");
 		const ownProjects = await this.dependencies.countProjectsOnHost(hostId);
 		if (ownProjects > 0) throw new SshHostRebindError("host-in-use", ownProjects);
-		const rebound: SshHost = { ...hosts[index], id: orphanId };
+		const previous = hosts[index];
+		const rebound: SshHost = {
+			...previous,
+			id: orphanId,
+			// 即使重新绑定的是同名机器，也不认领孤儿 id 留下的授权。
+			...(previous.kind !== "wsl" ? { credentialRef: this.dependencies.generateId() } : {}),
+		};
 		hosts[index] = rebound;
-		await this.commit(hosts);
-		// 旧 id 上可能缓存着一次「主机不存在」的连接尝试，新 id 上的连接也不再对应任何主机。
-		this.dependencies.invalidateConnection(hostId);
-		this.dependencies.invalidateConnection(orphanId);
+		await this.commit(hosts, [hostId, orphanId]);
+		if (previous.kind !== "wsl") this.dependencies.forgetCredentials(previous);
 		return rebound;
 	}
 
@@ -165,8 +176,10 @@ export class SshHostService {
 		return added;
 	}
 
-	private async commit(hosts: SshHost[]): Promise<void> {
+	private async commit(hosts: SshHost[], retired: string[] = []): Promise<void> {
 		await this.dependencies.writeHosts(hosts);
+		// 广播会同步触发已授权会话的复核，先退休旧连接。
+		for (const id of retired) this.dependencies.invalidateConnection(id);
 		this.dependencies.broadcastChanged();
 	}
 }

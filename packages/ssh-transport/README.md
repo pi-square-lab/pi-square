@@ -34,6 +34,14 @@
 `RemoteProjectNotSupportedError` 用于让「静默回退到本地」变成可见崩溃——本机很可能
 存在同名路径，本地执行会对着完全不同的仓库给出看起来成功的答案。
 
+### 连接代次与本机环境
+
+`SshConnectionManager.connection(hostId)` 每次比对完整登记快照。目标、认证、WSL 发行版或其他登记字段改变时，先使旧连接失效并拒绝本次调用，不把请求自动转给新机。需重新确认目标再取连接。宿主在删除、修改或撤销权限时仍应主动调用 `invalidate(hostId)`，因为只持有旧句柄的调用不会轮询配置。
+
+每次挂接使用独立随机 `ControlPath`，仅同一代的 SSH 操作复用。失效会中止本机等待、关闭通道和握手中的 helper，按原 socket 尝试退出 master；未确认的远端效果不能推断为已取消，也不重发。只有当前代的最新探测可更新状态。`resolveEnv(hostId, lifetime)` 在本代挂接时签发认证环境；初始化失败或连接失效时由同一信号撤销通道。直接构造 `SshConnection` 或 `WslConnection` 时可提供 `lifetime` 信号撤销本次挂接。
+
+本机 SSH 与 WSL 执行器只继承必要系统环境，不透传产品配置、令牌、`WSLENV`、父进程 askpass 或启动注入变量。SSH 允许系统 agent，并仅从本次显式环境取得 `SSH_ASKPASS`、`SSH_ASKPASS_REQUIRE`、`DISPLAY` 与 `PI_SQUARE_GIT_SSH_*`。WSL 不取得 SSH 身份，客户端固定 `WSL_UTF8=1`。
+
 ### helper 部署和身份
 
 `resolveBinary` 由受信宿主固定随包路径，不能从项目、工作目录或环境中选择。传输层拒绝旧产品路径、祖先链接、非普通文件和多重硬链接，并在读取前复核文件描述符。远端仅向 `~/.cache/pi-square/helper/1.1.0/pi-square-ssh-helper` 独占发布；目录与文件须属当前用户且不可由组或其他用户写入。已有程序只在摘要等于本次随包内容时复用；遇其他文件、目录项、链接或不同内容不覆盖、不清理。同协议的不同构建不能自动替换，需另行核实原安装。

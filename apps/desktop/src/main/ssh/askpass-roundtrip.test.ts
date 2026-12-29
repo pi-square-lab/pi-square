@@ -1,120 +1,133 @@
 import { execFile } from "node:child_process";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { link, mkdir, mkdtemp, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ensureAskpassAssets } from "./askpass-assets.js";
-import {
-	createSshAskpassChannel,
-	type SshAskpassChannel,
-	type SshAskpassRequest,
-	type SshPromptAnswer,
-} from "./askpass-server.js";
+import type { SshHost } from "@pi-square/ssh-transport";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { findLauncher } from "./askpass-assets.js";
+import { disposeAskpassChannel, resolveAskpassEnvironment } from "./askpass-runtime.js";
+import type { SshPromptUserAnswer, SshPromptUserRequest } from "./ssh-prompt-service.js";
 
 const run = promisify(execFile);
+const desktop = join(import.meta.dirname, "../../..");
+const fixture = vi.hoisted(() => ({
+	root: "",
+	ask: vi.fn<(request: SshPromptUserRequest, scope: { signal: AbortSignal }) => Promise<SshPromptUserAnswer>>(),
+	put: vi.fn(),
+}));
+vi.mock("electron", () => ({
+	app: { isPackaged: false, getAppPath: () => fixture.root, getPath: () => process.execPath },
+}));
+vi.mock("../credentials/desktop-credential-vault.js", () => ({
+	getDesktopCredentialVault: () => ({ isAvailable: () => true, has: () => false, put: fixture.put }),
+}));
+vi.mock("../logger.js", () => ({ getAppLogger: () => ({ warn: vi.fn() }) }));
+vi.mock("./ssh-prompt-broker.js", () => ({ askSshPromptInRenderer: fixture.ask }));
 
-/**
- * 端到端验证 OpenSSH 与 pi-square 之间的 askpass 合同。
- *
- * 这条链路上全是只有真跑才会暴露的东西：生成的 shell 脚本有没有可执行位、路径带空格
- * 时引用对不对、答案是不是走 stdout、确认类提示是不是只看退出码。单元测试无法覆盖，
- * 而错了的表现是「连接一直挂到超时」，排查成本很高。
- */
-describe.skipIf(process.platform === "win32")("askpass 与 OpenSSH 的合同", () => {
-	let channel: SshAskpassChannel;
-	let scriptPath: string;
-	const resolver = vi.fn(
-		async (_request: SshAskpassRequest): Promise<SshPromptAnswer> => ({
-			ok: true,
-			value: "s3cret",
-		}),
-	);
+const hosts: SshHost[] = ["h1", "h2"].map((id) => ({ id, target: `${id}.invalid`, label: id, source: "manual" }));
+const resolveHost = (id: string) => hosts.find((host) => host.id === id);
 
-	beforeAll(async () => {
-		// 目录名刻意带空格：生成的脚本必须正确引用路径。
-		const home = await mkdtemp(join(tmpdir(), "pi-square askpass "));
-		vi.stubEnv("PI_SQUARE_HOME", home);
-		channel = createSshAskpassChannel((request) => resolver(request));
-		// 传 node 而不是 electron：脚本里的 ELECTRON_RUN_AS_NODE 对 node 无害，
-		// 被测的是脚本本身的拼装与调用方式。
-		scriptPath = ensureAskpassAssets(process.execPath).scriptPath;
+beforeAll(async () => {
+	await mkdir(join(desktop, "dist"), { recursive: true });
+	fixture.root = await mkdtemp(join(desktop, "dist", "ssh askpass-"));
+	const output = join(fixture.root, "dist", "git-ssh", `${process.platform}-${process.arch}`);
+	await run(process.execPath, [join(desktop, "scripts", "build-git-ssh.mjs"), output]);
+}, 60000);
+afterEach(() => {
+	for (const { id } of hosts) disposeAskpassChannel(id);
+	vi.clearAllMocks();
+});
+afterAll(async () => {
+	if (fixture.root) await rm(fixture.root, { recursive: true, force: true, maxRetries: 4 });
+});
+
+function invoke(env: Record<string, string>, prompt: string, override: Record<string, string> = {}) {
+	return run(env.SSH_ASKPASS, [prompt], {
+		env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, ...env, ...override },
+		timeout: 10000,
+	});
+}
+
+describe("随包 SSH askpass 与本地认证通道", () => {
+	it("口令走 stdout，提示保留主机标识和发起认证的进程号", async () => {
+		const env = resolveAskpassEnvironment("h1", resolveHost);
+		fixture.ask.mockResolvedValue({ ok: true, value: "synthetic" });
+		const prompt = "me@h1.invalid's password: ";
+		expect((await invoke(env, prompt)).stdout.trim()).toBe("synthetic");
+		expect(fixture.ask.mock.calls[0][0]).toMatchObject({ hostId: "h1", prompt, kind: "password" });
+		const phrase = "Enter passphrase for key '/fixture/key': ";
+		expect((await invoke(env, phrase)).stdout.trim()).toBe("synthetic");
+		expect(fixture.ask.mock.calls[1][0]).toMatchObject({ hostId: "h1", prompt: phrase, kind: "passphrase" });
 	});
 
-	afterEach(() => {
-		resolver.mockClear();
+	it("确认类提示只以退出码表达同意；拒绝不会给 ssh 答案", async () => {
+		const env = resolveAskpassEnvironment("h1", resolveHost);
+		fixture.ask.mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false });
+		expect((await invoke(env, "fingerprint", { SSH_ASKPASS_PROMPT: "confirm" })).stdout).toBe("");
+		expect(fixture.ask.mock.calls[0][0]).toMatchObject({ kind: "confirm", rememberable: false });
+		await expect(invoke(env, "Are you sure (yes/no)?")).rejects.toMatchObject({ code: 1 });
 	});
 
-	function invoke(prompt: string, extraEnv: Record<string, string> = {}) {
-		return run(scriptPath, [prompt], {
-			env: {
-				...process.env,
-				PI_SQUARE_ASKPASS_SOCKET: channel.socketPath,
-				PI_SQUARE_ASKPASS_TOKEN: channel.token,
-				PI_SQUARE_ASKPASS_HOST: "h1",
-				...extraEnv,
-			},
+	it("令牌仅属于本次连接，断线后重签，不接受另一主机或空渠道", async () => {
+		const first = resolveAskpassEnvironment("h1", resolveHost);
+		const other = resolveAskpassEnvironment("h2", resolveHost);
+		await expect(
+			invoke(first, "password:", { PI_SQUARE_GIT_SSH_TOKEN: other.PI_SQUARE_GIT_SSH_TOKEN }),
+		).rejects.toMatchObject({ code: 1 });
+		await expect(invoke(first, "password:", { PI_SQUARE_GIT_SSH_ENDPOINT: "" })).rejects.toMatchObject({ code: 1 });
+		const next = resolveAskpassEnvironment("h1", resolveHost);
+		await expect(invoke(first, "password:")).rejects.toMatchObject({ code: 1 });
+		expect(fixture.ask).not.toHaveBeenCalled();
+		fixture.ask.mockResolvedValueOnce({ ok: true, value: "fresh" });
+		expect((await invoke(next, "password:")).stdout.trim()).toBe("fresh");
+	});
+
+	it("管理器撤销租约后不再接收回填，也不影响后来挂接的同名连接", async () => {
+		const old = new AbortController();
+		const first = resolveAskpassEnvironment("h1", resolveHost, old.signal);
+		const current = new AbortController();
+		const second = resolveAskpassEnvironment("h1", resolveHost, current.signal);
+		old.abort();
+		await expect(invoke(first, "password:")).rejects.toMatchObject({ code: 1 });
+		fixture.ask.mockResolvedValueOnce({ ok: true, value: "current" });
+		expect((await invoke(second, "password:")).stdout.trim()).toBe("current");
+		current.abort();
+		await expect(invoke(second, "password:")).rejects.toMatchObject({ code: 1 });
+		expect(fixture.ask).toHaveBeenCalledOnce();
+	});
+
+	it("换代撤销在途授权，迟到的口令既不存储也不回传", async () => {
+		const first = resolveAskpassEnvironment("h1", resolveHost);
+		let show!: (signal: AbortSignal) => void;
+		let decide!: (value: SshPromptUserAnswer) => void;
+		const shown = new Promise<AbortSignal>((resolve) => {
+			show = resolve;
 		});
-	}
-
-	it("口令提示：答案走 stdout，退出码为 0", async () => {
-		resolver.mockResolvedValueOnce({ ok: true, value: "s3cret" });
-
-		const { stdout } = await invoke("me@build-01's password: ");
-
-		// OpenSSH 读的就是 stdout 的第一行。
-		expect(stdout.trim()).toBe("s3cret");
-		expect(resolver).toHaveBeenCalledWith(expect.objectContaining({ hostId: "h1", kind: "password" }));
-	});
-
-	it("把提示原文与主机标识带给主进程", async () => {
-		const prompt = "Enter passphrase for key '/Users/me/.ssh/id_ed25519': ";
-		resolver.mockResolvedValueOnce({ ok: true, value: "pp" });
-
-		await invoke(prompt);
-
-		expect(resolver).toHaveBeenCalledWith(expect.objectContaining({ hostId: "h1", kind: "passphrase", prompt }));
-	});
-
-	it("带上发起提示的进程号，供上层区分认证轮次", async () => {
-		// askpass 是被 ssh 直接 exec 出来的，父进程号就是那个 ssh。上层靠它判断「同一轮里
-		// 又被问了一次」，进而认定存档凭据已失效——认错轮次就会把刚存好的密码当场删掉。
-		resolver.mockResolvedValueOnce({ ok: true, value: "pp" });
-
-		await invoke("me@build-01's password: ");
-
-		const [request] = resolver.mock.calls[0] as [{ round?: number }];
-		expect(request.round).toBeTypeOf("number");
-		expect(request.round).toBeGreaterThan(0);
-	});
-
-	it("确认类提示：同意即退出 0，且不往 stdout 写东西", async () => {
-		resolver.mockResolvedValueOnce({ ok: true });
-
-		const { stdout } = await invoke("Are you sure you want to continue connecting (yes/no)?", {
-			SSH_ASKPASS_PROMPT: "confirm",
+		const decision = new Promise<SshPromptUserAnswer>((resolve) => {
+			decide = resolve;
 		});
-
-		expect(stdout).toBe("");
-		expect(resolver).toHaveBeenCalledWith(expect.objectContaining({ kind: "confirm" }));
-	});
-
-	it("用户拒绝时以非零退出，让 ssh 放弃本次认证", async () => {
-		resolver.mockResolvedValueOnce({ ok: false });
-
-		await expect(invoke("Are you sure (yes/no)?")).rejects.toMatchObject({ code: 1 });
-	});
-
-	it("token 不对一律拒绝", async () => {
-		// socket 路径可能出现在进程列表里，光靠路径保密不够。
-		await expect(invoke("password: ", { PI_SQUARE_ASKPASS_TOKEN: "wrong" })).rejects.toMatchObject({ code: 1 });
-		expect(resolver).not.toHaveBeenCalled();
-	});
-
-	it("没有回传通道时拒绝，而不是静默放行", async () => {
-		// 这里若退出 0，确认类提示就等于「默认同意」，中间人可以静默通过。
-		await expect(invoke("Are you sure (yes/no)?", { PI_SQUARE_ASKPASS_SOCKET: "" })).rejects.toMatchObject({
-			code: 1,
+		fixture.ask.mockImplementationOnce((_request, scope) => {
+			show(scope.signal);
+			return decision;
 		});
+		const pending = invoke(first, "me@h1.invalid's password: ");
+		const signal = await shown;
+		resolveAskpassEnvironment("h1", resolveHost);
+		expect(signal.aborted).toBe(true);
+		decide({ ok: true, value: "late", remember: true });
+		await expect(pending).rejects.toMatchObject({ code: 1, stdout: "" });
+		expect(fixture.put).not.toHaveBeenCalled();
+	});
+
+	it("拒绝硬链接启动脚本，资源不可用时不继承父进程 askpass", async () => {
+		const entry = findLauncher()?.entry;
+		if (!entry) throw new Error("Missing synthetic launcher");
+		const alias = join(fixture.root, "alias.cjs");
+		await link(entry, alias);
+		try {
+			expect(resolveAskpassEnvironment("h1", resolveHost)).toEqual({ SSH_ASKPASS_REQUIRE: "never" });
+		} finally {
+			await unlink(alias);
+		}
 	});
 });

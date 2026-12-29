@@ -32,6 +32,11 @@ it("clears only Git credentials via the main-frame preload route and removes the
 		const sender = { mainFrame };
 		const invoke = fixture.handlers.get(SSH_PROMPT_CHANNELS.FORGET_GIT_PASSPHRASES);
 		expect(() => invoke?.({ sender, senderFrame: {} })).toThrow("Untrusted SSH settings caller");
+		for (const name of ["update-host", "rebind-host", "list-remote-dir", "open-port-forward", "terminate-process"]) {
+			const handler = fixture.handlers.get(`pi-square:ssh:${name}`);
+			expect(() => handler?.({ sender, senderFrame: {} })).toThrow("Untrusted SSH settings caller");
+			expect(() => handler?.({ sender, senderFrame: null })).toThrow("Untrusted SSH settings caller");
+		}
 		expect([...fixture.refs.keys()]).toEqual(["git-ssh", "ssh"]);
 		const renderer = {
 			invoke: async (name: string) => fixture.handlers.get(name)?.({ sender, senderFrame: mainFrame }),

@@ -45,6 +45,15 @@ export interface WslPtyBackendFactoryOptions {
 	readonly homeDirectory?: string;
 }
 
+function wslTerminalEnvironment() {
+	// WSLENV 可以把任意宿主变量导入发行版。只让启动器取得必要的系统路径。
+	const env: NodeJS.ProcessEnv = {};
+	for (const key of ["SystemRoot", "WINDIR", "USERPROFILE", "LOCALAPPDATA", "TEMP", "TMP", "PATH"]) {
+		env[key] = process.env[key];
+	}
+	return { ...createTerminalEnvironment(env), WSL_UTF8: "1" };
+}
+
 export function createWslPtyBackendFactory(options: WslPtyBackendFactoryOptions): RemoteTerminalBackendFactory {
 	return {
 		async open(request): Promise<RemoteTerminalOpenResult> {
@@ -69,7 +78,7 @@ export function createWslPtyBackendFactory(options: WslPtyBackendFactoryOptions)
 				cols: request.cols,
 				rows: request.rows,
 				// WSL_UTF8：wsl.exe 自己的诊断按 UTF-8 输出，否则终端里先出现一行乱码。
-				env: { ...createTerminalEnvironment(), WSL_UTF8: "1" },
+				env: wslTerminalEnvironment(),
 			});
 			// 真 pty，尺寸可自适应，没有 `ssh -tt` 那种降级。
 			return { backend, degraded: false };

@@ -4,6 +4,8 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createNodeCommandProcessRunner, createNodeSshProcessRunner } from "./node-process-runner.js";
 
+import { createWslProcessRunner } from "./wsl-process-runner.js";
+
 const nextChild = vi.hoisted(() => vi.fn<() => EventEmitter | undefined>());
 vi.mock("node:child_process", async (importOriginal) => {
 	const actual = await importOriginal<typeof childProcess>();
@@ -47,6 +49,48 @@ const runner = createNodeSshProcessRunner({ sshBinary: process.execPath });
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 describe("ssh 子进程执行器", () => {
+	it.each(["ssh", "wsl"])("%s 命令和长通道只接收允许的系统变量和本次认证", async (kind) => {
+		const baseEnv = {
+			HOME: "/synthetic",
+			SystemRoot: process.env.SystemRoot,
+			SSH_AUTH_SOCK: "/synthetic/agent",
+			TENGEN_TOKEN: "old",
+			tengen2_config: "old",
+			PI_SQUARE_GIT_SSH_TOKEN: "old",
+			PI_SQUARE_TOKEN: "secret",
+			SSH_ASKPASS: "old",
+			SSH_ASKPASS_REQUIRE: "force",
+			GIT_ASKPASS: "old",
+			OPENAI_API_KEY: "secret",
+			Node_Options: "--trace-warnings",
+			WslEnv: "OPENAI_API_KEY/u",
+			OTHER_SECRET: "secret",
+		};
+		const local =
+			kind === "ssh"
+				? createNodeSshProcessRunner({ sshBinary: process.execPath, baseEnv })
+				: createWslProcessRunner({ wslBinary: process.execPath, baseEnv });
+		const names = [
+			...Object.keys(baseEnv).filter((key) => key !== "SystemRoot"),
+			"WSL_UTF8",
+			"PI_SQUARE_GIT_SSH_ENDPOINT",
+		];
+		const argv = [
+			"-e",
+			`process.stdout.write(JSON.stringify(Object.fromEntries(${JSON.stringify(names)}.map(k => [k, process.env[k]]))))`,
+		];
+		const result = await local.run({ argv });
+		const expected =
+			kind === "ssh"
+				? { HOME: baseEnv.HOME, SSH_AUTH_SOCK: baseEnv.SSH_AUTH_SOCK }
+				: { HOME: baseEnv.HOME, WSL_UTF8: "1" };
+		expect(JSON.parse(decode(result.stdout))).toEqual(expected);
+		const env = { PI_SQUARE_GIT_SSH_TOKEN: "current", PI_SQUARE_GIT_SSH_ENDPOINT: "channel", SSH_ASKPASS: "current" };
+		const chunks: Uint8Array[] = [];
+		const channel = local.open?.({ argv, env, onStdout: (chunk) => chunks.push(chunk) });
+		await expect(channel?.exited).resolves.toMatchObject({ exitCode: 0 });
+		expect(JSON.parse(Buffer.concat(chunks).toString())).toEqual(kind === "ssh" ? { ...expected, ...env } : expected);
+	});
 	it("不流式消费时，完整输出在结果里", async () => {
 		const result = await runner.run({
 			argv: ["-e", `process.stdout.write("abc"); process.stderr.write("oops"); process.exit(3)`],

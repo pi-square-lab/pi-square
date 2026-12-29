@@ -12,7 +12,7 @@ const PROMPT_TIMEOUT_MS = 3 * 60 * 1000;
 
 interface PendingPrompt {
 	resolve: (answer: SshPromptUserAnswer) => void;
-	owners: readonly WebContents[];
+	owners: ReadonlyMap<WebContents, WebContents["mainFrame"]>;
 }
 
 const pending = new Map<string, PendingPrompt>();
@@ -25,11 +25,11 @@ let registered = false;
  */
 export function askSshPromptInRenderer(
 	request: SshPromptUserRequest,
-	scope?: { owner: WebContents; signal: AbortSignal },
+	scope?: { owner?: WebContents; signal: AbortSignal },
 ): Promise<SshPromptUserAnswer> {
 	ensureRegistered();
 	const owners = (
-		scope
+		scope?.owner
 			? [scope.owner]
 			: BrowserWindow.getAllWindows()
 					.filter((window) => !window.isDestroyed())
@@ -45,17 +45,21 @@ export function askSshPromptInRenderer(
 			if (!pending.delete(id)) return;
 			clearTimeout(timer);
 			scope?.signal.removeEventListener("abort", cancel);
-			scope?.owner.removeListener("destroyed", cancel);
 			for (const owner of owners) {
+				owner.removeListener("destroyed", cancel);
+				owner.removeListener("did-navigate", cancel);
 				if (!owner.isDestroyed()) owner.send(SSH_PROMPT_CHANNELS.CANCEL, id);
 			}
 			resolve(answer);
 		};
 		const timer = setTimeout(cancel, PROMPT_TIMEOUT_MS);
 		timer.unref?.();
-		pending.set(id, { resolve: settle, owners });
+		pending.set(id, { resolve: settle, owners: new Map(owners.map((owner) => [owner, owner.mainFrame])) });
 		scope?.signal.addEventListener("abort", cancel, { once: true });
-		scope?.owner.once("destroyed", cancel);
+		for (const owner of owners) {
+			owner.once("destroyed", cancel);
+			owner.once("did-navigate", cancel);
+		}
 		for (const owner of owners) owner.send(SSH_PROMPT_CHANNELS.REQUEST, event);
 	});
 }
@@ -67,7 +71,13 @@ function ensureRegistered(): void {
 		const response = payload as Partial<SshPromptResponse> | undefined;
 		if (!response || typeof response.id !== "string") return;
 		const entry = pending.get(response.id);
-		if (!entry?.owners.includes(event.sender) || event.senderFrame !== event.sender.mainFrame) return;
+		if (
+			!entry ||
+			!event.senderFrame ||
+			entry.owners.get(event.sender) !== event.senderFrame ||
+			event.senderFrame !== event.sender.mainFrame
+		)
+			return;
 		entry.resolve({
 			ok: response.ok === true,
 			...(typeof response.value === "string" ? { value: response.value } : {}),

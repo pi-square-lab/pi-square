@@ -21,6 +21,28 @@ function windowFixture() {
 	return { owner: owner as unknown as WebContents, events };
 }
 
+it("无交互窗口时拒绝，主帧换代不能批准旧请求", async () => {
+	const request = {
+		hostId: "test",
+		hostLabel: "test",
+		kind: "confirm" as const,
+		prompt: "confirm",
+		rememberable: false,
+	};
+	await expect(askSshPromptInRenderer(request)).resolves.toEqual({ ok: false });
+	const { owner, events } = windowFixture();
+	const controller = new AbortController();
+	const pending = askSshPromptInRenderer(request, { owner, signal: controller.signal });
+	const event = events[0].event as SshPromptRequestEvent;
+	Object.assign(owner, { mainFrame: {} });
+	adapter.ipc.get(SSH_PROMPT_CHANNELS.RESPOND)?.(
+		{ sender: owner, senderFrame: owner.mainFrame },
+		{ id: event.id, ok: true },
+	);
+	controller.abort();
+	await expect(pending).resolves.toEqual({ ok: false });
+});
+
 it("routes prompts to the owning window, ignores its iframes and other windows, and cancels with the operation", async () => {
 	const { owner, events } = windowFixture();
 	const other = windowFixture();

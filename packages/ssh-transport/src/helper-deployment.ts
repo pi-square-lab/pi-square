@@ -95,6 +95,7 @@ export function resolveSshHelperTarget(platform: RemotePlatform): SshHelperTarge
 export async function connectSshHelper(
 	connection: SshConnection,
 	options: ConnectSshHelperOptions,
+	lifetime?: AbortSignal,
 ): Promise<SshHelperClient | undefined> {
 	const note = (message: string): void => options.onDiagnostic?.(`[ssh-helper] ${connection.host.label}: ${message}`);
 	try {
@@ -128,6 +129,13 @@ export async function connectSshHelper(
 			return channel;
 		});
 		try {
+			// 从握手开始接管，不能等到 hello 返回后才监听撤销。
+			lifetime?.throwIfAborted();
+			if (lifetime) {
+				const close = () => client.close();
+				lifetime.addEventListener("abort", close, { once: true });
+				client.onClose(() => lifetime.removeEventListener("abort", close));
+			}
 			const hello = await withTimeout(
 				client.call<SshHelperHello>("hello"),
 				options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
@@ -140,7 +148,8 @@ export async function connectSshHelper(
 			throw error;
 		}
 	} catch (error) {
-		note(`unavailable (${error instanceof Error ? error.message : String(error)}); using ssh exec`);
+		if (!lifetime?.aborted)
+			note(`unavailable (${error instanceof Error ? error.message : String(error)}); using ssh exec`);
 		return undefined;
 	}
 }

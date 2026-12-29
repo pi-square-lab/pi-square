@@ -1,8 +1,9 @@
-import { isRememberableSshPrompt, type SshPromptKind } from "@pi-square/ssh-transport";
+import { createHash } from "node:crypto";
+import type { SshHost, SshPromptKind } from "@pi-square/ssh-transport";
 import type { CredentialRef } from "../credentials/credential-vault.js";
 import type { SshAskpassRequest, SshPromptAnswer } from "./askpass-server.js";
 
-export const SSH_CREDENTIAL_NAMESPACE = "ssh";
+export const SSH_CREDENTIAL_NAMESPACE = "pi-square-ssh";
 
 /**
  * 一条「本轮已用过存档」的标记最多留多久。
@@ -29,18 +30,44 @@ export interface SshPromptUserAnswer {
 }
 
 export interface SshPromptServiceDependencies {
-	readonly resolveHostLabel: (hostId: string) => string;
+	readonly resolveHost: (hostId: string) => SshHost | undefined;
 	readonly readStoredSecret: (ref: CredentialRef) => string | undefined;
 	readonly writeStoredSecret: (ref: CredentialRef, value: string) => void;
 	readonly removeStoredSecret: (ref: CredentialRef) => void;
 	/** 弹给用户。返回 ok=false 表示取消或拒绝。 */
-	readonly askUser: (request: SshPromptUserRequest) => Promise<SshPromptUserAnswer>;
+	readonly askUser: (request: SshPromptUserRequest, signal?: AbortSignal) => Promise<SshPromptUserAnswer>;
 	/** 取当前时间，仅供测试注入。 */
 	readonly now?: () => number;
 }
 
-export function sshCredentialRef(hostId: string, kind: SshPromptKind): CredentialRef {
-	return { namespace: SSH_CREDENTIAL_NAMESPACE, ownerId: hostId, name: kind };
+// hostId 只标识配置行，改用户、目标、端口或密钥时不能把同一份秘密交给新连接。
+export function sshCredentialRef(host: SshHost, kind: SshPromptKind): CredentialRef {
+	if (host.kind === "wsl") throw new Error("WSL does not use SSH credentials");
+	const ownerId = createHash("sha256")
+		.update(
+			JSON.stringify([
+				"pi-square.ssh/1",
+				host.id,
+				host.target,
+				host.port,
+				host.authMethod ?? "key",
+				host.identityFile,
+				host.source,
+				host.credentialRef,
+			]),
+		)
+		.digest("hex");
+	return { namespace: SSH_CREDENTIAL_NAMESPACE, ownerId, name: kind };
+}
+
+// ProxyJump、多个私钥和任意 PAM 提示也能经过同一 askpass 通道。无法核对时仅允许手工回答。
+function matchesCredential(host: SshHost, request: SshAskpassRequest): boolean {
+	if (request.kind === "passphrase") {
+		return !!host.identityFile && request.prompt.trimEnd() === `Enter passphrase for key '${host.identityFile}':`;
+	}
+	if (request.kind !== "password") return false;
+	const login = /^([^\s@]+)@([^\s@]+)'s password:\s*$/.exec(request.prompt);
+	return !!login && (host.target.includes("@") ? `${login[1]}@${login[2]}` : login[2]) === host.target;
 }
 
 /**
@@ -62,10 +89,12 @@ export class SshPromptService {
 
 	constructor(private readonly dependencies: SshPromptServiceDependencies) {}
 
-	resolve = async (request: SshAskpassRequest): Promise<SshPromptAnswer> => {
-		const rememberable = isRememberableSshPrompt(request.kind);
-		const key = `${request.hostId}:${request.kind}:${request.round ?? "unknown"}`;
-		const ref = sshCredentialRef(request.hostId, request.kind);
+	resolve = async (request: SshAskpassRequest, signal?: AbortSignal): Promise<SshPromptAnswer> => {
+		const host = this.dependencies.resolveHost(request.hostId);
+		if (signal?.aborted || !host || host.id !== request.hostId || host.kind === "wsl") return { ok: false };
+		const rememberable = matchesCredential(host, request);
+		const ref = sshCredentialRef(host, request.kind);
+		const key = `${ref.ownerId}:${request.kind}:${request.round ?? "unknown"}`;
 		const now = (this.dependencies.now ?? Date.now)();
 		this.pruneExpired(now);
 
@@ -80,14 +109,21 @@ export class SshPromptService {
 			this.dependencies.removeStoredSecret(ref);
 		}
 
-		const answer = await this.dependencies.askUser({
-			hostId: request.hostId,
-			hostLabel: this.dependencies.resolveHostLabel(request.hostId),
-			kind: request.kind,
-			prompt: request.prompt,
-			rememberable,
-		});
-		if (!answer.ok) return { ok: false };
+		const answer = await this.dependencies.askUser(
+			{
+				hostId: request.hostId,
+				hostLabel: host.label,
+				kind: request.kind,
+				prompt: request.prompt,
+				rememberable,
+			},
+			signal,
+		);
+		if (!answer.ok || signal?.aborted) return { ok: false };
+		const current = this.dependencies.resolveHost(request.hostId);
+		if (!current || current.kind === "wsl" || sshCredentialRef(current, request.kind).ownerId !== ref.ownerId) {
+			return { ok: false };
+		}
 
 		if (rememberable && answer.remember === true && answer.value !== undefined) {
 			this.dependencies.writeStoredSecret(ref, answer.value);

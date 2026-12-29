@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildPortForwardProcessArgv, buildSshArgv } from "./ssh-argv.js";
+import { buildControlPath, buildPortForwardProcessArgv, buildSshArgv } from "./ssh-argv.js";
 import { normalizeSshHostInput } from "./ssh-host.js";
+
+it("按字节而非字数限制 ControlPath", () => {
+	expect(() => buildControlPath(`/${"测".repeat(30)}`, "generation")).toThrow(/too long/);
+});
 
 describe("密码登录", () => {
 	it("记录认证方式并丢弃私钥路径", () => {

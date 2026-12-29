@@ -107,6 +107,8 @@ export interface SshExecResult {
 }
 
 export interface SshConnectionOptions {
+	/** 主机登记失效时由原连接持有者撤销，不与单个命令的取消混用。 */
+	readonly lifetime?: AbortSignal;
 	readonly runner: SshProcessRunner;
 	/** ControlMaster 的 socket 路径。不给就不复用连接，见 `SshArgvOptions.controlPath`。 */
 	readonly controlPath?: string;
@@ -169,6 +171,7 @@ function isSshHost(host: RemoteHostRef): host is SshHost {
  */
 export class SshConnection {
 	private platform: RemotePlatform | undefined;
+	private platformProbe = 0;
 	private homeDirectory: string | undefined;
 	private helperClient: Promise<SshHelperClient | undefined> | undefined;
 	private helperPreviouslyConnected = false;
@@ -184,6 +187,44 @@ export class SshConnection {
 		readonly host: RemoteHostRef,
 		private readonly options: SshConnectionOptions,
 	) {}
+
+	protected assertActive(): void {
+		if (this.options.lifetime?.aborted) {
+			throw new SshTransportError("Remote connection retired.", this.host.id, "");
+		}
+	}
+
+	private operationSignal(signal?: AbortSignal): AbortSignal | undefined {
+		const lifetime = this.options.lifetime;
+		return lifetime && signal ? AbortSignal.any([lifetime, signal]) : (lifetime ?? signal);
+	}
+
+	private whileActive(deliver?: (chunk: Uint8Array) => void) {
+		return (
+			deliver &&
+			((chunk: Uint8Array) => {
+				if (!this.options.lifetime?.aborted) deliver(chunk);
+			})
+		);
+	}
+
+	private ownChannel(channel: SshProcessChannel): SshProcessChannel {
+		const signal = this.options.lifetime;
+		if (!signal) return channel;
+		const kill = () => channel.kill();
+		if (signal.aborted) kill();
+		else signal.addEventListener("abort", kill, { once: true });
+		void channel.exited.then(() => signal.removeEventListener("abort", kill));
+		return {
+			write: (bytes) => {
+				this.assertActive();
+				channel.write(bytes);
+			},
+			end: () => channel.end(),
+			kill,
+			exited: channel.exited,
+		};
+	}
 
 	/**
 	 * 需要 ssh 专有字段（target、port、认证）的地方在这里收窄。
@@ -215,15 +256,20 @@ export class SshConnection {
 
 	/** 探测远端平台，结果缓存到连接对象上——同一台机器不会中途换系统。 */
 	async probePlatform(signal?: AbortSignal): Promise<RemotePlatform> {
+		this.assertActive();
 		if (this.platform) return this.platform;
+		const probe = ++this.platformProbe;
 		const result = await this.runChecked("uname -s && uname -m", { signal, timeoutMs: FIRST_COMMAND_TIMEOUT_MS });
+		this.assertActive();
 		const [os = "", arch = ""] = decode(result.stdout).trim().split("\n");
-		this.platform = {
+		const platform: RemotePlatform = {
 			os: os.trim(),
 			arch: arch.trim(),
 			// BSD 家族（macOS、FreeBSD）的 stat 用 -f，其余按 GNU 处理。
 			statFlavor: /darwin|bsd/i.test(os) ? "bsd" : "gnu",
 		};
+		if (probe !== this.platformProbe) return this.platform ?? platform;
+		this.platform = platform;
 		// 连接一通就在后台把 helper 备好：就绪之后文件操作不必再为每一次读写新起一个 ssh 进程。
 		if (this.options.helper) void this.helper().catch(() => {});
 		return this.platform;
@@ -237,12 +283,14 @@ export class SshConnection {
 	 * 要好——后者会让「传进去的路径」和「实际操作的路径」对不上。
 	 */
 	async resolveHomeDirectory(signal?: AbortSignal): Promise<string> {
+		this.assertActive();
 		if (this.homeDirectory !== undefined) return this.homeDirectory;
 		// 模板串里写 `\${`：普通字符串里的 `${` 会被 lint 当成写漏的模板插值。
 		const result = await this.runChecked(`printf %s "\${HOME:?no home}"`, {
 			signal,
 			timeoutMs: FIRST_COMMAND_TIMEOUT_MS,
 		});
+		this.assertActive();
 		this.homeDirectory = decode(result.stdout).trim();
 		return this.homeDirectory;
 	}
@@ -299,7 +347,7 @@ export class SshConnection {
 				);
 			}
 			// 传输故障时也尝试清理：可能只是这一条通道断了。杀不到就算了，错误照原样抛。
-			if (error instanceof SshTransportError) {
+			if (error instanceof SshTransportError && !this.options.lifetime?.aborted) {
 				await this.run(buildKillCommand(processToken), { timeoutMs: REMOTE_KILL_TIMEOUT_MS }).catch(() => {});
 			}
 			throw error;
@@ -709,11 +757,13 @@ export class SshConnection {
 	 * 同一条连接上只建立一次。helper 的通道断了（网络抖动、远端被杀）之后下一次调用会重连，
 	 * 而「这台主机用不了 helper」的结论同样被记住，不会每个操作都重新上传一遍试试。
 	 */
-	helper(): Promise<SshHelperClient | undefined> {
+	async helper(): Promise<SshHelperClient | undefined> {
+		this.assertActive();
 		const options = this.options.helper;
-		if (!options) return Promise.resolve(undefined);
+		if (!options) return undefined;
 		if (!this.helperClient) {
-			const attempt = connectSshHelper(this, options).then((client) => {
+			const attempt = connectSshHelper(this, options, this.options.lifetime).then((client) => {
+				this.assertActive();
 				// 已建立过的任务可能正在等网络恢复，首次重连失败不能永久缓存为不支持。
 				if (client) this.helperPreviouslyConnected = true;
 				else if (this.helperPreviouslyConnected && this.helperClient === attempt) this.helperClient = undefined;
@@ -743,6 +793,7 @@ export class SshConnection {
 		// 先把连接建起来：复用时 `-O forward` 只对已建立的 master 有效；不复用时认证也已
 		// 在这一步完成，不会落进下面那段等待。
 		await this.probePlatform(signal);
+		this.assertActive();
 		const controlPath = this.options.controlPath;
 		if (controlPath === undefined) {
 			await this.forwardPortWithOwnProcess(localPort, remotePort, signal);
@@ -750,14 +801,16 @@ export class SshConnection {
 		}
 		const result = await this.options.runner.run({
 			argv: buildPortForwardArgv(this.requireSshHost(), { controlPath }, { localPort, remotePort }),
-			signal,
+			signal: this.operationSignal(signal),
 			env: this.options.env,
 		});
+		this.assertActive();
 		if (result.exitCode !== 0) throw this.portForwardError(remotePort, result.stderr);
 	}
 
 	/** 撤掉一条转发。失败不抛：转发会随 master 一起消失，清理不掉不该拖累调用方收尾。 */
 	async cancelPortForward(localPort: number, remotePort: number): Promise<void> {
+		if (this.options.lifetime?.aborted) return;
 		const controlPath = this.options.controlPath;
 		if (controlPath === undefined) {
 			const key = `${localPort}:${remotePort}`;
@@ -785,23 +838,28 @@ export class SshConnection {
 		if (!this.options.runner.open) {
 			throw new SshTransportError(`Cannot forward port ${remotePort} from ${this.host.label}.`, this.host.id, "");
 		}
-		const channel = this.options.runner.open({
-			argv: buildPortForwardProcessArgv(
-				this.requireSshHost(),
-				{ connectTimeoutSeconds: this.options.connectTimeoutSeconds },
-				{ localPort, remotePort },
-			),
-			onStdout: () => {},
-			env: this.options.env,
-		});
+		const channel = this.ownChannel(
+			this.options.runner.open({
+				argv: buildPortForwardProcessArgv(
+					this.requireSshHost(),
+					{ connectTimeoutSeconds: this.options.connectTimeoutSeconds },
+					{ localPort, remotePort },
+				),
+				onStdout: () => {},
+				env: this.options.env,
+			}),
+		);
+		const operation = this.operationSignal(signal);
 		const settled = new AbortController();
 		const onAbort = (): void => settled.abort();
-		signal?.addEventListener("abort", onAbort, { once: true });
+		if (operation?.aborted) settled.abort();
+		else operation?.addEventListener("abort", onAbort, { once: true });
 		try {
 			const outcome = await Promise.race([
 				channel.exited.then((exit) => ({ exit })),
 				waitForLocalPort(localPort, PORT_FORWARD_READY_TIMEOUT_MS, settled.signal).then((ready) => ({ ready })),
 			]);
+			this.assertActive();
 			if ("exit" in outcome) throw this.portForwardError(remotePort, outcome.exit.stderr);
 			if (!outcome.ready) {
 				channel.kill();
@@ -816,7 +874,7 @@ export class SshConnection {
 			}
 		} finally {
 			settled.abort();
-			signal?.removeEventListener("abort", onAbort);
+			operation?.removeEventListener("abort", onAbort);
 		}
 		this.forwardProcesses.set(key, channel);
 		void channel.exited.then(() => {
@@ -867,6 +925,7 @@ export class SshConnection {
 			scan = { tool: parsed.tool, ports: selectForwardablePorts(parsed.ports) };
 		}
 		const ports = await this.withProcessInfo(scan.ports, signal);
+		this.assertActive();
 		// 非 ssh 主机（本机 WSL 发行版）没有「ssh 端口」这个概念，按 22 标记特权端口即可：
 		// 这个值只用来把系统端口收进「敏感」分组。
 		const sshPort = isSshHost(this.host) ? (this.host.port ?? 22) : 22;
@@ -937,6 +996,7 @@ export class SshConnection {
 		onStdout: (chunk: Uint8Array) => void,
 		options: { readonly requestTty?: boolean } = {},
 	): SshProcessChannel | undefined {
+		this.assertActive();
 		if (!this.options.runner.open) return undefined;
 		const argv = buildSshArgv(
 			this.requireSshHost(),
@@ -947,7 +1007,15 @@ export class SshConnection {
 			},
 			wrapForLoginShell(remoteCommand),
 		);
-		return this.options.runner.open({ argv, onStdout, env: this.options.env });
+		return this.ownChannel(
+			this.options.runner.open({
+				argv,
+				onStdout: (chunk) => {
+					if (!this.options.lifetime?.aborted) onStdout(chunk);
+				},
+				env: this.options.env,
+			}),
+		);
 	}
 
 	/**
@@ -989,13 +1057,17 @@ export class SshConnection {
 			const dropped = typeof params.dropped === "number" ? params.dropped : 0;
 			for (const listener of dataListeners) listener(chunk, dropped);
 		});
+		// helper 失联时没有远端退出码，不能让终端继续显示为已连接。
+		const offClose = helper.onClose(() => exit.emit({ exitCode: null }));
 		const offExit = helper.on("pty.exit", (params) => {
 			if (!isRemotePtyExitNotification(params) || params.id !== ptyId) return;
+			detach();
 			exit.emit({ exitCode: typeof params.exitCode === "number" ? params.exitCode : null });
 		});
 		const detach = (): void => {
 			offData();
 			offExit();
+			offClose();
 		};
 		return {
 			backend: "helper",
@@ -1086,6 +1158,7 @@ export class SshConnection {
 	}
 
 	private assertNotAborted(signal?: AbortSignal): void {
+		this.assertActive();
 		if (signal?.aborted) {
 			throw new SshOperationAbortedError(
 				`Remote operation on ${this.host.label} was cancelled.`,
@@ -1116,10 +1189,13 @@ export class SshConnection {
 	private async viaHelper<Value>(
 		operation: (helper: SshHelperClient) => Promise<Value>,
 	): Promise<{ readonly value: Value } | undefined> {
+		this.assertActive();
 		const helper = this.readyHelper;
 		if (!helper || helper.isClosed) return undefined;
 		try {
-			return { value: await operation(helper) };
+			const value = await operation(helper);
+			this.assertActive();
+			return { value };
 		} catch (error) {
 			if (error instanceof SshHelperClosedError) {
 				throw new SshTransportError(
@@ -1167,10 +1243,18 @@ export class SshConnection {
 			onStderr?: (chunk: Uint8Array) => void;
 		},
 	): Promise<SshExecResult> {
+		this.assertActive();
 		const argv = this.buildArgv(remoteCommand);
 		let result: SshProcessResult;
 		try {
-			result = await this.options.runner.run({ ...options, argv, env: this.options.env });
+			result = await this.options.runner.run({
+				...options,
+				argv,
+				env: this.options.env,
+				signal: this.operationSignal(options.signal),
+				onStdout: this.whileActive(options.onStdout),
+				onStderr: this.whileActive(options.onStderr),
+			});
 		} catch (error) {
 			this.assertNotAborted(options.signal);
 			// 本地 spawn 失败的 ENOENT 等不是远端文件的 errno，不向上层透传为文件故障。
@@ -1182,6 +1266,7 @@ export class SshConnection {
 				code,
 			);
 		}
+		this.assertActive();
 		if (result.aborted) {
 			throw new SshOperationAbortedError(
 				result.timedOut

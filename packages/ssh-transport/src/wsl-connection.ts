@@ -13,6 +13,7 @@ export interface WslConnectionOptions {
 	/** 测试注入点。默认 spawn 本机的 `wsl.exe`。 */
 	readonly runner?: SshProcessRunner;
 	readonly wslBinary?: string;
+	readonly lifetime?: AbortSignal;
 }
 
 /**
@@ -31,6 +32,7 @@ export class WslConnection extends SshConnection {
 	constructor(host: WslHostRef, options: WslConnectionOptions = {}) {
 		super(host, {
 			runner: options.runner ?? createWslProcessRunner({ wslBinary: options.wslBinary }),
+			lifetime: options.lifetime,
 		});
 		this.distro = host.distro;
 	}
@@ -55,6 +57,7 @@ export class WslConnection extends SshConnection {
 	 * 若用户关掉了 localhostForwarding，预览会连不上，那是 `.wslconfig` 的事。
 	 */
 	override async forwardPort(localPort: number, remotePort: number): Promise<void> {
+		this.assertActive();
 		if (localPort !== remotePort) throw new Error("WSL localhost forwarding requires the same port.");
 	}
 

@@ -15,7 +15,7 @@ export function isWslClientDiagnostic(line: string): boolean {
 export interface WslProcessRunnerOptions {
 	/** `wsl.exe` 的路径。默认交给 PATH。 */
 	readonly wslBinary?: string;
-	/** 基础环境。默认继承当前进程；WSL 只会把它 `WSLENV` 列出的变量带进发行版。 */
+	/** 只选取本机系统项，不透传 WSLENV 或 SSH 身份。 */
 	readonly baseEnv?: NodeJS.ProcessEnv;
 }
 
@@ -35,6 +35,7 @@ export interface WslProcessRunnerOptions {
 export function createWslProcessRunner(options: WslProcessRunnerOptions = {}): SshProcessRunner {
 	return createNodeCommandProcessRunner({
 		binary: options.wslBinary ?? "wsl.exe",
+		transport: "wsl",
 		baseEnv: options.baseEnv,
 		forcedEnv: { WSL_UTF8: "1" },
 		isTransportDiagnostic: isWslClientDiagnostic,

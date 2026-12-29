@@ -7,6 +7,7 @@ import { getDesktopCredentialVault } from "../credentials/desktop-credential-vau
 import { mainT } from "../i18n/index.js";
 import { getAppLogger } from "../logger.js";
 import { findGitOnPath } from "../runtimes/git-detection.js";
+import { findLauncher } from "./askpass-assets.js";
 import { GitSshPassphrases } from "./git-ssh-passphrases.js";
 import { createGitSshTransport } from "./git-ssh-transport.js";
 import { askSshPromptInRenderer } from "./ssh-prompt-broker.js";
@@ -53,16 +54,6 @@ function findOpenSsh(
 	}
 	const ssh = ["/usr/bin/ssh", "/bin/ssh"].find(existsSync);
 	return ssh ? { ssh } : undefined;
-}
-
-function findLauncher(): { launcher: string; entry: string } | undefined {
-	const tag = `${process.platform}-${process.arch}`;
-	const directory = app.isPackaged
-		? join(process.resourcesPath, "cli-app", "bin", tag)
-		: join(app.getAppPath(), "dist", "git-ssh", tag);
-	const launcher = join(directory, process.platform === "win32" ? "pi-square-git-ssh.exe" : "pi-square-git-ssh");
-	const entry = join(directory, "git-ssh-client.cjs");
-	return existsSync(launcher) && existsSync(entry) ? { launcher, entry } : undefined;
 }
 
 export interface GitSshOperation {

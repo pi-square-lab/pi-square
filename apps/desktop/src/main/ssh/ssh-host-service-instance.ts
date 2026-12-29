@@ -2,10 +2,15 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { parseProjectLocation, parseSshConfigAliases } from "@pi-square/ssh-transport";
+import { parseProjectLocation, parseSshConfigAliases, type SshHost } from "@pi-square/ssh-transport";
 import { readDesktopConfig, writeSshHosts } from "../config/desktop-config-store.js";
+import { getDesktopCredentialVault } from "../credentials/desktop-credential-vault.js";
+import { getAppLogger } from "../logger.js";
+import { disposeAskpassChannel } from "./askpass-runtime.js";
+import { getSshPortForwardService } from "./port-forward-service.js";
 import { broadcastSshHostsChanged } from "./ssh-events.js";
 import { SshHostService } from "./ssh-host-service.js";
+import { sshCredentialRef } from "./ssh-prompt-service.js";
 import { getSshConnectionManager } from "./ssh-runtime.js";
 
 let service: SshHostService | undefined;
@@ -16,7 +21,17 @@ export function getSshHostService(): SshHostService {
 		readHosts: async () => (await readDesktopConfig()).sshHosts ?? [],
 		writeHosts: writeSshHosts,
 		broadcastChanged: broadcastSshHostsChanged,
-		invalidateConnection: (hostId) => getSshConnectionManager().invalidate(hostId),
+		invalidateConnection: (hostId) => {
+			disposeAskpassChannel(hostId);
+			getSshConnectionManager().invalidate(hostId);
+			void getSshPortForwardService()
+				.closeHost(hostId)
+				.catch(() => getAppLogger("ssh").warn("SSH tunnel cleanup failed"));
+		},
+		forgetCredentials: (host) => {
+			const vault = getDesktopCredentialVault();
+			for (const kind of ["password", "passphrase"] as const) vault.remove(sshCredentialRef(host, kind));
+		},
 		countProjectsOnHost: async (hostId) => {
 			const config = await readDesktopConfig();
 			return [...config.projects, ...config.archivedProjects].filter((entry) => {
@@ -27,6 +42,22 @@ export function getSshHostService(): SshHostService {
 		generateId: () => randomUUID(),
 	});
 	return service;
+}
+
+/** 口令只留在保险库；空串只复用同一目标原本保存的口令。 */
+export function syncHostPassword(host: SshHost, password: unknown): void {
+	if (host.kind === "wsl") return;
+	const ref = sshCredentialRef(host, "password");
+	const vault = getDesktopCredentialVault();
+	if (host.authMethod !== "password") {
+		vault.remove(ref);
+	} else if (typeof password === "string" && password.length > 0) {
+		try {
+			vault.put(ref, password, { kind: "password", consumer: "ssh" });
+		} catch {
+			getAppLogger("ssh").warn("SSH password unavailable for storage; authentication may require interaction");
+		}
+	}
 }
 
 /** 读取用户的 `~/.ssh/config`，返回其中可直接连接的别名。文件不存在时返回空列表。 */

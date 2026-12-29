@@ -1,10 +1,12 @@
-import { mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import {
 	buildControlPath,
 	createNodeSshProcessRunner,
+	normalizeSshHostInput,
 	type SshConnection,
 	SshConnectionManager,
 	type SshConnectionStatus,
@@ -34,12 +36,15 @@ let manager: SshConnectionManager | undefined;
  */
 function resolveControlDirectory(): string | undefined {
 	if (process.platform === "win32") return undefined;
-	const candidates = [join(getPiSquareHomePath(), "ssh"), join(tmpdir(), "pi-square-ssh")];
+	const home = getPiSquareHomePath();
+	const profile = createHash("sha256").update(home).digest("hex").slice(0, 16);
+	const candidates = [join(home, "ssh"), join(tmpdir(), `pi-square-ssh-${profile}`)];
 	for (const candidate of candidates) {
 		try {
 			mkdirSync(candidate, { recursive: true, mode: 0o700 });
-			// 先用一个样例 id 验长度，避免建完目录才发现每次连接都超长。
-			buildControlPath(candidate, "probe");
+			const info = lstatSync(candidate);
+			if (!info.isDirectory() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0) continue;
+			if (Buffer.byteLength(buildControlPath(candidate, "probe")) > 100) continue;
 			return candidate;
 		} catch {
 			// 建不出来或路径太长，试下一个候选。
@@ -51,33 +56,32 @@ function resolveControlDirectory(): string | undefined {
 /**
  * 进程内唯一的 SSH 连接管理器。
  *
- * 单例是必须的：ControlMaster 的复用以 socket 路径为准，而路径由 hostId 推导。
- * 多个管理器实例会各自缓存平台探测结果和连接状态，UI 显示的状态就会和实际执行
- * 用的那条连接对不上。
+ * 同一代复用连接和探测结果，失效时由管理器一起撤销认证通道与控制套接字。
  */
 export function getSshConnectionManager(): SshConnectionManager {
 	manager ??= new SshConnectionManager({
-		runner: createNodeSshProcessRunner(),
+		runner: createNodeSshProcessRunner({
+			sshBinary:
+				process.platform === "win32"
+					? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "OpenSSH", "ssh.exe")
+					: "/usr/bin/ssh",
+			baseEnv: sshEnvironment(),
+		}),
 		controlDirectory: resolveControlDirectory(),
 		// 同步读配置：连接可能在任意一次工具调用中途建立，异步读会让这里变成一个
 		// 需要在每个调用点 await 的入口。
 		resolveHost: getSshHost,
 		// 口令、私钥密码、2FA 和首次主机指纹确认都靠它接到界面上；缺了这套环境变量，
 		// 这些连接只会挂到超时。
-		resolveEnv: (hostId) =>
-			resolveAskpassEnvironment(
-				hostId,
-				(id) => readConfigSync().sshHosts?.find((host) => host.id === id)?.label ?? id,
-			),
+		resolveEnv: (hostId, lifetime) => resolveAskpassEnvironment(hostId, getSshHost, lifetime),
 		helper: {
 			resolveBinary: resolveSshHelperBinary,
 			// helper 起不来不影响使用，但要能查：否则「后台任务断线就没了」无从解释。
 			onDiagnostic: (message) => log.info(message),
 		},
-		onTrace: ({ command, output }) => {
-			// 远端有输出却一条都解析不出：多半是远端的 stat 输出格式与预期不符。
-			// 界面只会显示「没有子目录」，不记下来就无从查起。
-			log.warn("remote directory listing parsed to nothing", { command, output });
+		onTrace: () => {
+			// 原始命令和输出包含远端路径、目录项，不能进入宿主日志。
+			log.warn("remote directory listing parsed to nothing");
 		},
 		onStatusChanged: broadcastSshHostStatus,
 	});
@@ -90,7 +94,46 @@ export function getSshConnection(hostId: string): SshConnection {
 
 /** 主机配置（含 `kind`），供终端等需要「这台主机是不是 WSL」的地方读取。 */
 export function getSshHost(hostId: string): SshHost | undefined {
-	return readConfigSync().sshHosts?.find((host) => host.id === hostId);
+	const matches = readConfigSync().sshHosts?.filter((host) => host.id === hostId);
+	if (matches?.length !== 1) return;
+	const host = matches[0];
+	const normalized = normalizeSshHostInput(host);
+	if (normalized.target !== host.target) return;
+	if (
+		host.identityFile
+			?.replaceAll("\\", "/")
+			.split("/")
+			.some((part) => /^\.?tengen2?(data)?([._-]|$)/i.test(part))
+	)
+		return;
+	return host;
+}
+
+function sshEnvironment(): NodeJS.ProcessEnv {
+	// 只继承 OpenSSH 解析用户配置与系统 agent 所需的环境；不继承宿主令牌、askpass 或 Node 注入项。
+	const env: NodeJS.ProcessEnv = {};
+	for (const key of [
+		"PATH",
+		"HOME",
+		"USER",
+		"LOGNAME",
+		"SHELL",
+		"LANG",
+		"LC_ALL",
+		"SSH_AUTH_SOCK",
+		"DISPLAY",
+		"SystemRoot",
+		"WINDIR",
+		"USERPROFILE",
+		"APPDATA",
+		"LOCALAPPDATA",
+		"TEMP",
+		"TMP",
+	]) {
+		const value = process.env[key];
+		if (value !== undefined) env[key] = value;
+	}
+	return env;
 }
 
 export function getSshHostStatus(hostId: string): SshConnectionStatus {

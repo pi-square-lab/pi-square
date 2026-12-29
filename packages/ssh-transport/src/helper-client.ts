@@ -122,11 +122,13 @@ export class SshHelperClient {
 
 	/** 关掉 stdin 让 helper 收尾退出。它托管的后台任务不受影响——那正是它存在的意义。 */
 	close(): void {
+		if (this.closed) return;
 		this.channel.end();
 		this.fail(new SshHelperClosedError("The remote helper connection was closed."));
 	}
 
 	private feed(chunk: Uint8Array): void {
+		if (this.closed) return;
 		this.buffered += this.decoder.decode(chunk, { stream: true });
 		let newline = this.buffered.indexOf("\n");
 		while (newline !== -1) {
@@ -172,6 +174,8 @@ export class SshHelperClient {
 	private fail(error: Error): void {
 		if (this.closed) return;
 		this.closed = error;
+		this.listeners.clear();
+		this.buffered = "";
 		for (const pending of this.pending.values()) pending.reject(error);
 		this.pending.clear();
 		for (const listener of this.closeListeners) listener();

@@ -36,7 +36,12 @@ const EMPTY: Omit<SshHostProbeResult, "ok" | "error"> = {
 export async function probeSshHost(hostId: string, signal?: AbortSignal): Promise<SshHostProbeResult> {
 	try {
 		const connection = getSshConnection(hostId);
+		const verify = () => {
+			signal?.throwIfAborted();
+			if (getSshConnection(hostId) !== connection) throw new Error("Remote host binding changed");
+		};
 		const platform = await connection.probePlatform(signal);
+		verify();
 		const result = await connection.exec(
 			[
 				// 模板串里写 `\${`：普通字符串里的 `${` 会被 lint 当成写漏的模板插值。
@@ -47,8 +52,12 @@ export async function probeSshHost(hostId: string, signal?: AbortSignal): Promis
 			].join("; "),
 			{ signal, timeoutMs: 30_000 },
 		);
+		verify();
+		if (result.exitCode !== 0) throw new Error(`Remote host probe exited with ${result.exitCode}`);
 		const output = new TextDecoder().decode(result.stdout);
-		await getSshConnectionManager().probe(hostId, signal);
+		const status = await getSshConnectionManager().probe(hostId, signal);
+		verify();
+		if (status !== "connected") throw new Error("Remote host unavailable");
 		return {
 			ok: true,
 			os: platform.os,

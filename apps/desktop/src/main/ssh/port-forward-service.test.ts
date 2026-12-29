@@ -49,9 +49,23 @@ describe("远端端口转发的账本", () => {
 		changes = 0;
 	});
 
-	it("WSL 已监听的本机端口不换号、不开 ssh 隧道", async () => {
+	it("WSL localhost 探测完成前换发行版即撤销", async () => {
+		connection = { ...connection, directLocalhost: true };
 		const service = new SshPortForwardService({
-			connect: () => ({ ...connection, directLocalhost: true }),
+			connect: () => connection,
+			isLocalPortBusy: async () => {
+				connection = { ...createConnection(), directLocalhost: true };
+				return true;
+			},
+		});
+		await expect(service.open({ hostId: "wsl", remotePort: 5173 })).rejects.toThrow("WSL connection changed");
+		expect(service.list()).toEqual([]);
+	});
+
+	it("WSL 已监听的本机端口不换号、不开 ssh 隧道", async () => {
+		connection = { ...connection, directLocalhost: true };
+		const service = new SshPortForwardService({
+			connect: () => connection,
 			isLocalPortBusy: async () => true,
 			allocateLocalPort: async () => 52341,
 		});
@@ -269,6 +283,58 @@ describe("远端端口转发的账本", () => {
 			// reconnecting 与随后的 active 各算一次：界面要能显示「重连中」。
 			expect(changes).toBe(afterOpen + 2);
 		});
+	});
+
+	it("主机换代后巡检撤旧隧道，不把重连许可发给同 ID 的新主机", async () => {
+		const service = createService();
+		const original = connection;
+		await service.open({ hostId: "host-1", remotePort: 3000 });
+		connection = createConnection();
+		await service.verify();
+		expect(connection.forwarded).toEqual([]);
+		expect(original.cancelled).toEqual([{ localPort: 3000, remotePort: 3000 }]);
+		expect(service.list()).toEqual([]);
+		await service.open({ hostId: "host-1", remotePort: 3000 });
+		expect(connection.forwarded).toEqual([{ localPort: 3000, remotePort: 3000 }]);
+		await service.closeHost("host-1");
+	});
+
+	it("清理只找原连接，即使配置已经移除", async () => {
+		const service = createService();
+		const original = connection;
+		await service.open({ hostId: "host-1", remotePort: 3000 });
+		connection = createConnection();
+		await service.closeHost("host-1");
+		expect(connection.cancelled).toEqual([]);
+		expect(original.cancelled).toEqual([{ localPort: 3000, remotePort: 3000 }]);
+	});
+
+	it("重连迟到不得覆盖新代同端口的显式授权", async () => {
+		const service = createService();
+		const original = connection;
+		await service.open({ hostId: "host-1", remotePort: 3000 });
+		let finish!: () => void;
+		let entered!: () => void;
+		const ready = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		const sent = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		original.forwardPort = () => {
+			entered();
+			return ready;
+		};
+		const verifying = service.verify();
+		await sent;
+		await service.closeHost("host-1");
+		connection = createConnection();
+		const replacement = await service.open({ hostId: "host-1", remotePort: 3000, localPort: 8081 });
+		finish();
+		await verifying;
+		expect(service.list()).toEqual([replacement]);
+		expect(connection.cancelled).toEqual([]);
+		await service.closeHost("host-1");
 	});
 
 	it("按主机收掉全部转发", async () => {
