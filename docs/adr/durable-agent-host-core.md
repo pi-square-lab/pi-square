@@ -10,7 +10,13 @@
 
 代价是用户需要重新配置，新版不能续写 Tengen 会话，不能使用其证书或把它当作回滚版本。新项目只由 Durable 执行受支持的会话，故障不转投 Kernel。只允许同一产品、已核实可读的版本接管原写者和收据。独立签名需核定合法证书主体与平台授权，不以修改显示名代替签名。见[分阶段实施与验收](../agent/durable-runtime/12-pi-square.md)。
 
-### pi-square SDK 受管入口（2026-12-29）
+### S7 删除旧执行器（2026-12-29）
+
+决策：从 `4555a35b` 起，生产和测试都只装配 Pi Durable。拒绝保留只供对照的执行器：它使产品合同测试在不同的队列、错误与持久化语义上通过。删除 TurnPipeline、执行型 AgentSession、Kernel Backend、旧池、自动重试装饰器及队列旁挂；保留产品无关的能力编译、快照、Agent 资源租约、文档投影与 Session Ports。`RuntimeAgentSession` 是产品资源的租约，不是执行器。
+
+迁移：受信组合根成对注入后端与持久化视图。待发只由 Pi Inbox 消费，命令等待提交；缺少能力、写者或授权即拒绝，不能改投同步实现。用合成产品目录和模拟外部服务验证原行为。不迁移旧会话、不删除用户文件。需要撤回时停止新建并保全原库与收据；只有同产品、同信任域且版本匹配的恢复程序可接管。此决策取代下文历史阶段中的保留对照和混合执行条款。
+
+### pi-square SDK 受管入口
 
 独立作用域下的 `/sdk` 不沿用上游零配置调用约定。`createCodingAgentSession` 和 `host.createSession` 每次都要求宿主成对提供产品后端和持久化、受信目录、模型和资源；目录门面只查询该目录。缺失绑定先拒绝，不发现默认模型或插件。`createCodingAgentHostWithServices` 不再公开，服务不能替代执行授权。调用方须按[新版 SDK 合同](../../packages/coding-agent/docs/sdk.md)重建绑定，不迁移旧历史。选择显式注入而非让产品包直接依赖私有 Pi 包，以保持所有权、授权及依赖方向；旧 Node 装配仅作隔离对照，不在此次删除执行器本体。
 
@@ -213,4 +219,4 @@ Team 需要署名消息、发布阶段、任务与上下文收据，不应为持
 
 Pi Durable 的 [公开说明](https://github.com/earendil-works/pi/tree/v1.10.0/packages/durable) 标注为实验性。锁定验证版本不等于承诺其磁盘格式或 API 稳定。引入版本必须有升级、回退和数据兼容证据。若需要改变插件信任级别、现有权限、历史格式兼容承诺或新会话的自动恢复策略，先另作决策，不以适配层细节替代产品决定。
 
-旧 Kernel 的 [中断处理](../../packages/runtime-core/src/kernel/conversation-recovery.ts)、[输入恢复](./conversation-input-recovery.md)、[安全停止](./turn-execution-checkpoints.md) 和 [子代理结果语义](./subagent-master.md) 继续有效。新后端对这些合同的符合性由阶段验收证明；本文不宣称现有实现已改变。
+[输入恢复](./conversation-input-recovery.md)、[安全停止](./turn-execution-checkpoints.md) 和 [子代理结果语义](./subagent-master.md) 的行为要求由 Pi 合同验证，历史实现不保留作对照。

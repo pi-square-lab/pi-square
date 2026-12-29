@@ -19,7 +19,7 @@
 
 V3 允许内置插件、SDK 和宿主接口同步升级。旧包无需重建、任意第三方插件可运行均不再是放行条件；不得仅为旧插件保留第二套执行路径。已有旧操作的来源、权限与收据仍须核实。
 
-对照已有 [队列恢复](../../../packages/runtime-core/test/runtime-host/runtime-host-queue-sidecar.test.ts)、[异步续跑](../../../packages/runtime-core/test/kernel/agent-session-async-continuation.test.ts)、[会话中断](../../../packages/runtime-core/test/kernel/conversation-recovery.test.ts) 与 [模型上下文](../../../packages/coding-agent/test/runtime-core/context-runtime/model-call-context-projection.test.ts) 用例。旧实现专有的文件断言只用于旧格式；新旧后端的公共断言复用同一输入，但各用隔离存储和假外部服务。
+以 [Pi 回归](../../../packages/runtime-pi-durable/test/)、[独立进程和产品合同](../../../packages/coding-agent/test/durable-backend/)及宿主入口验证。迁移队列、中断、异步续跑和上下文的公共断言，不保留原执行器、旁挂文件或双跑夹具。
 
 ## 证据与阈值
 
@@ -45,4 +45,4 @@ V3 允许内置插件、SDK 和宿主接口同步升级。旧包无需重建、�
 
 1. 精确锁定 Pi 依赖组。升级记录发布差异、补丁、存储升级、只读降级、插件兼容和每个受影响场景的结果。禁止深导入私有实现；不得手改安装目录。补丁须有失败样例、上游跟踪和移除条件。
 2. 核实新项目的每个入口不再依赖旧执行器、旧存储根、旧凭据及旧第三方插件；对旧路径的拒绝须发生在读取正文、引导指针、执行脚本或调用模型之前。不以扫描旧库的方式证明隔离。
-3. 只对 pi-square 自己的会话、未决操作、内置插件和消费者验证回退。另获批准后才删除旧执行代码，不删用户数据。代码签名身份、操作系统信任链和更新来源另行验收；未签名 QA 只能作开发证据。
+3. 旧执行代码和测试对照一并删除，不删用户数据。只对 pi-square 自己的会话、未决操作、内置插件和消费者验证回退。代码签名身份、操作系统信任链和更新来源另行验收；未签名 QA 只能作开发证据。

@@ -15,21 +15,13 @@
 - **会话与数据**：不兼容 Tengen 或 tengen2 的会话历史，无旧源扫描、导入、续接、索引或执行兜底。旧数据原地不动。新项目仅在自己的物理根内恢复、备份与回退。
 - **插件**：只验收本版随包内置插件。可同步调整 SDK、命令和接口，不继承旧第三方插件或授权。见[现有清单及行为](11-m4.md#内置插件与接口演进)。
 - **产品与代码签名**：统一为 `pi-square` 项目，独立应用 ID、安装升级族、CLI、配置、凭据、插件和更新信任域。代码签名纳入交付要求；合法证书主体、证书来源与实际签名授权需另行确认，不能沿用 Tengen 身份。
-- **本地验证**：仅用隔离合成目录、回环或内存模型。Windows x64 优先；不把其他平台、正式制品、长稳或真实服务视作已验收。上游历史中的安装或付费授权不转移到新项目。当前仅分批本地提交，不推送、不切生产、不签名、不部署、不删除旧执行器。
+- **本地验证**：只用隔离合成目录和模拟服务。仅分批本地提交，不推送、不发布、不安装、不签名。删除旧执行代码不代表已放行新产品。
 
 ## 目标架构
 
-**Durable Backend** 实现 [RuntimeHostSessionBackend](../../../packages/runtime-core/src/runtime-host/session-backend.ts)，适配 Pi Durable 公共 API，不在它上方或下方再建重复执行层。基线内部包 `@tengen/runtime-pi-durable` 和工厂 `createDurableSessionBackend` 是当前代码定位符，不代表最终包名。
+**Durable Backend** 实现 [RuntimeHostSessionBackend](../../../packages/runtime-core/src/runtime-host/session-backend.ts)。`RuntimeHost → Session Ports → @pi-square/runtime-pi-durable → Pi Durable Harness → SQLite` 是唯一执行路径；跨进程时端口由代理传输，不代替 Worker 持有写权。
 
-### 分离时继承的代码（不是 pi-square 的上线配置）
-
-```text
-RuntimeHost → RuntimeHostSessionBackend（合同，每个会话只选一个实现）
-              ├─ 原 Kernel 后端（生产默认）→ TurnPipeline → 原会话存储
-              └─ Tengen Durable Backend（隔离注入）→ Pi Durable Harness → SQLite
-```
-
-[后端工厂](../../../packages/runtime-pi-durable/src/backend.ts)负责装配和释放，[会话实现](../../../packages/runtime-pi-durable/src/session.ts)直接管理 Harness。模型桥、工具桥、准入和事件投影都是这个适配层的内部模块，不是串联的后端。不得在旧 `TurnPipeline` 内嵌套 Harness，也不得为每次提示重建执行存储。
+[后端工厂](../../../packages/runtime-pi-durable/src/backend.ts)负责装配和释放，[会话实现](../../../packages/runtime-pi-durable/src/session.ts)直接管理 Harness。模型桥、工具桥、准入和事件投影属于同一个后端。
 
 | 责任方 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
@@ -63,7 +55,7 @@ Agent Worker：pi-square Durable Backend ─ 受控能力请求 ─► Host Core
 
 ### 新产品单后端
 
-新产品会话只接入 Durable，不在旧 `TurnPipeline` 内嵌套执行，不在拒绝或恢复失败后转投 Kernel。原代码可作差分测试对照，不是旧会话兼容承诺。旧执行器最终删除按 [S7 退役条件](08-verification-rollout.md#版本治理和退役)另行决定，不能删除用户文件。
+以 `4555a35b` 为本次审计起点，按[单执行器决策](../../adr/durable-agent-host-core.md#s7-删除旧执行器2026-12-29)删除旧内核、对照工厂、回退和待发旁路。保留快照、能力、资源、文档和端口合同；有效行为在 Pi 上验证。分册中的旧路径与已删除文件均按对应历史提交理解。
 
 **贯穿全程的验收场景：** 用户发送带附件的消息，模型按需加载内置插件工具，等待授权，启动可查询的后台操作。关闭 UI、重启 Worker，再打开会话，能看到已提交进度；原操作不重复启动，结果只交付一次。若操作状态无法核实，明确提示中断，不冒充成功。另以普通文件工具完成不依赖界面的同类场景。
 
@@ -80,7 +72,7 @@ Agent Worker：pi-square Durable Backend ─ 受控能力请求 ─► Host Core
 | [S4 进程协议与操作恢复](05-operation-protocol.md) | Host Core、Durable Backend | S1、S2 | 断连、迟到回执、撤权与状态不明均有确定结果 |
 | [S5 全面多进程化](06-process-topology.md) | Desktop、CLI、平台 Runtime | S3、S4 | 真实子进程故障矩阵、资源回收和打包验证通过 |
 | [S6 独立会话、隔离与回退](07-session-migration.md) | 存储、Runtime、历史 UI | S2；切换演练需 S5 | 旧根零访问，新族单写者、冷恢复、备份还原和版本回退 |
-| [S7 验收、灰度与退役](08-verification-rollout.md) | 跨端集成与发布 | S0–S6 | 按宿主切换新建默认值；旧链路仅在满足退役条件后删除 |
+| [S7 验收、灰度与退役](08-verification-rollout.md) | 跨端集成与发布 | S0–S6 | 删除旧执行链，按 V1–V8 单独审查新产品放行 |
 
 ## 怎么推进
 
