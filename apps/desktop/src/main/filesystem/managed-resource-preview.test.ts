@@ -22,16 +22,17 @@ const dirs = await vi.hoisted(async () => {
 	const { randomUUID } = await import("node:crypto");
 	const { join } = await import("node:path");
 	const root = join(process.cwd(), `.preview-${randomUUID()}`);
-	return { root, home: join(root, "数据 #1"), user: join(root, "user") };
+	const home = join(root, "数据 #1");
+	vi.stubEnv("PI_SQUARE_HOME", home);
+	return { root, home, user: join(root, "user") };
 });
 vi.mock("node:os", async (original) => ({ ...(await original<object>()), homedir: () => dirs.user }));
-vi.mock("@pi-square/action-rpc", async (original) => ({
-	...(await original<object>()),
-	getPiSquareHomePath: () => dirs.home,
-}));
 vi.mock("electron", () => ({ protocol: {}, app: { getPath: () => dirs.user, getAppPath: () => dirs.root } }));
 vi.mock("../ssh/ssh-runtime.js", () => ({ getSshConnection: () => undefined }));
-afterAll(async () => rm(dirs.root, { recursive: true, force: true }));
+afterAll(async () => {
+	vi.unstubAllEnvs();
+	await rm(dirs.root, { recursive: true, force: true });
+});
 
 const data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const png = Buffer.from(data, "base64");

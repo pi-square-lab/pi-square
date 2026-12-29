@@ -47,7 +47,7 @@ async function openPage(origin: string) {
 
 it("主窗口跳转到其他来源时不向新文档提供快照", async () => {
 	await openPage("http://127.0.0.1:45678");
-	expect([...exposed.keys()]).toEqual(["pi-square"]);
+	expect([...exposed.keys()]).toEqual(["piSquare"]);
 });
 
 it.each(["malformed", "overflow"])("%s 通知不能被过滤为成功的验证样本", async (kind) => {
@@ -64,7 +64,7 @@ it.each(["malformed", "overflow"])("%s 通知不能被过滤为成功的验证�
 it("Canary 通过真实知识库订阅读取只读通知，不开放受保护的调用", async () => {
 	const { ipcRenderer } = await import("electron");
 	await openPage(env.PI_SQUARE_DESKTOP_DEV_URL);
-	const api = exposed.get("pi-square") as DesktopApi;
+	const api = exposed.get("piSquare") as DesktopApi;
 	expect(() => api.knowledge.onProcessingChanged(() => undefined)).toThrow("Host API access denied");
 	const read = exposed.get("__runtimeCanaryKnowledgeAudit");
 	expect(read).toBeTypeOf("function");

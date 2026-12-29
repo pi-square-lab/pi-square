@@ -20,7 +20,7 @@ export function isManagedStorageMarker(name: string): boolean {
 export function isSessionStorageEntry(name: string): boolean {
 	return (
 		retired.test(name) ||
-		/^\.pi-square(?:-dev|-debug)?$/i.test(name) ||
+		/^\.pi[-_]square(?:-dev|-debug)?$/i.test(name) ||
 		historical.test(name) ||
 		isManagedStorageMarker(name)
 	);

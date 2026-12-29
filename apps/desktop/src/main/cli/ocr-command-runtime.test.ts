@@ -2,6 +2,7 @@ import type * as Fs from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { OCR_RUNNER_CHANNELS, type OcrStartPayload } from "../../shared/ocr-runner-protocol.js";
 import type * as OcrCommand from "./ocr-command.js";
@@ -77,6 +78,7 @@ let ocrCommand: typeof OcrCommand;
 beforeAll(async () => {
 	dir = await mkdtemp(join(tmpdir(), "pi-square-ocr-cli-"));
 	vi.stubEnv("PI_SQUARE_HOME", dir);
+	getPiSquareHomePath();
 	await writeFile(join(dir, "desktop-config.json"), JSON.stringify({ language: "en" }));
 	ocrCommand = await import("./ocr-command.js");
 });

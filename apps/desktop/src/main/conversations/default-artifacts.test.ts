@@ -37,6 +37,21 @@ it("清空旧产物和普通业务数据库，保留 UUID 目录壳、各级会�
 	for (const name of kept) expect(await readFile(join(root, name), "utf8")).toBe(name);
 });
 
+it("清理跳过嵌套旧产品目录、历史旁挂和调试根，仍删除相邻产物", async () => {
+	const { root, put } = await fixture();
+	const kept = [
+		"sub/.tengen/agent/settings.json",
+		"sub/.Tengen2/sessions/old",
+		"sub/old.jsonl.queue",
+		"sub/.pi-square-debug/agent/data",
+	];
+	for (const name of kept) await put(name);
+	const artifact = await put("sub/report.txt");
+	await clearDefaultArtifacts(root, "conversation", () => []);
+	expect(existsSync(artifact)).toBe(false);
+	for (const name of kept) expect(await readFile(join(root, name), "utf8")).toBe(name);
+});
+
 it("Claw 清理只删除产物，不删除记忆、工作日志和运行目录", async () => {
 	const { root, put } = await fixture();
 	const files = ["MEMORY.md", "2026-12-22/JOURNAL.md", "2026-12-22/.pi-square/sessions/old.jsonl"];

@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { isManagedStorageMarker } from "./session-directory-protection.js";
+import { isManagedStorageMarker, isSessionStorageEntry } from "./session-directory-protection.js";
 import { isSessionWorkspaceName } from "./session-paths.js";
 
 function within(root: string, path: string) {
@@ -64,7 +64,7 @@ export async function clearDefaultArtifacts(
 		for (const entry of entries) {
 			const name = entry.name.toLowerCase();
 			if (
-				name === ".pi-square" ||
+				isSessionStorageEntry(name) ||
 				(claw && dir === root && name === "memory.md") ||
 				(journal && name === "journal.md")
 			) {

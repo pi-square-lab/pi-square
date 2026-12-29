@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import * as coding from "@pi-square/runtime-node/coding";
+import { expect, it, onTestFinished, vi } from "vitest";
 import {
 	createDesktopCodingAgentSessionExecutionEnvironment,
 	createDesktopCodingAgentToolEnvironment,
@@ -10,7 +11,7 @@ import { resolveDesktopSessionReadOnlyRoots } from "./result-artifact-runtime.js
 
 it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入或已关闭时均不能读取", async () => {
 	const root = mkdtempSync(join(import.meta.dirname, ".desktop-read-"));
-	vi.stubEnv("PI_SQUARE_HOME", root);
+	vi.stubEnv("PI_SQUARE_HOME", join(root, "home"));
 	try {
 		const cwd = join(root, "workspace");
 		const agentDir = join(root, "agent");
@@ -39,6 +40,23 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 			await expect(read.execute({ ...request, signal: AbortSignal.abort() })).rejects.toThrow("Operation aborted");
 			await expect(read.execute({ ...request, sessionId: "other" })).rejects.toMatchObject({
 				details: { code: "read_permission_denied" },
+			});
+			// 仅替换平台命令入口；文件授权与下方独立的后台命令仍走原宿主。
+			const create = coding.createNodeSandboxCodingToolEnvironment;
+			const exec = vi.fn(async (): Promise<never> => {
+				throw new Error("Unexpected sandbox command");
+			});
+			const boundary = vi.spyOn(coding, "createNodeSandboxCodingToolEnvironment").mockImplementation((options) =>
+				create({
+					...options,
+					get sessionReadOnlyRoots() {
+						return options.sessionReadOnlyRoots;
+					},
+					commandOperations: { exec },
+				}),
+			);
+			onTestFinished(() => {
+				boundary.mockRestore();
 			});
 			const sandbox = environment.sandbox.createToolSet({});
 			if (!sandbox) throw new Error("Missing sandbox");
@@ -73,6 +91,7 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 			await expect(sandbox.read.tool.execute(request)).rejects.toMatchObject({
 				details: { code: "read_permission_denied" },
 			});
+			expect(exec).not.toHaveBeenCalled();
 		} finally {
 			await environment.dispose();
 		}
