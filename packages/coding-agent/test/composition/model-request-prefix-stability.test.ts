@@ -44,30 +44,26 @@ describe("model request prefix stability", () => {
 		expectAppendOnly(requests);
 	});
 
-	it("asks for the automatic compaction summary as a continuation of the cached conversation", async () => {
+	it("uses the authorized summary strategy without sending a hidden request through the ordinary model", async () => {
+		const inputs: unknown[] = [];
 		const requests = await recordRequests({
-			// Threshold 3,000 tokens; the conversation, the request and a 4,000-token answer still fit in 8,000.
-			settings: { enabled: true, keepRecentTokens: 0, reserveTokens: 5_000, minFreePercent: 90 },
+			settings: { enabled: true, keepRecentTokens: 1, reserveTokens: 5_000, minFreePercent: 90 },
 			reportedInputTokens: 3_100,
-			useDefaultCompaction: true,
-			prompts: ["first task", "second task"],
+			inputs,
+			prompts: ["first task", "second task", "third task"],
 		});
-
-		const summaryRequestIndex = requests.findIndex(isSummaryRequest);
-		const [firstTurn, summaryRequest, secondTurn] = requests;
-		expect(summaryRequestIndex).toBe(1);
-		expect(summaryRequest?.systemPrompt).toBe(firstTurn?.systemPrompt);
-		expect(summaryRequest?.tools).toEqual(firstTurn?.tools);
-		expect(summaryRequest?.messages.slice(0, firstTurn?.messages.length).map(withoutUsage)).toEqual(
-			firstTurn?.messages.map(withoutUsage),
-		);
-		expect(JSON.stringify(secondTurn?.messages[0])).toContain("Ship the compaction fix");
+		expect(inputs).toHaveLength(1);
+		expect(JSON.stringify(inputs[0])).toContain("first task");
+		expect(requests).toHaveLength(3);
+		expect(requests[2].systemPrompt).toBe(requests[0].systemPrompt);
+		expect(requests[2].tools).toEqual(requests[0].tools);
+		expect(JSON.stringify(requests[2].messages)).toContain("Ship the compaction fix");
 	});
 
 	async function recordRequests(options: {
 		readonly settings: CompactionSettings;
 		readonly reportedInputTokens: number;
-		readonly useDefaultCompaction?: boolean;
+		readonly inputs?: unknown[];
 		readonly prompts?: readonly string[];
 	}): Promise<Context[]> {
 		const conversationDir = await mkdtemp(join(tmpdir(), "request-prefix-"));
@@ -80,19 +76,28 @@ describe("model request prefix stability", () => {
 			initialThinkingLevel: "off",
 			activation: { mode: "explicit", toolNames: [] },
 			resolveCompactionSettings: () => options.settings,
-			...(options.useDefaultCompaction
-				? {}
-				: {
-						generateCompaction: async () => {
-							throw new Error("compaction is unavailable in this test");
-						},
-					}),
+			compaction: {
+				automatic: options.settings.enabled,
+				keepRecentTokens: options.settings.keepRecentTokens,
+				reserveTokens: options.settings.reserveTokens,
+			},
+			generateCompaction: async (preparation) => {
+				if (!options.inputs) throw new Error("compaction is unavailable in this test");
+				options.inputs.push(preparation.messagesToSummarize);
+				return {
+					summary: "Ship the compaction fix",
+					firstKeptEntryId: preparation.firstKeptEntryId,
+					tokensBefore: preparation.tokensBefore,
+				};
+			},
 			streamFn: (_model, context) => {
 				requests.push(structuredClone(context));
-				const text = isSummaryRequest(context)
-					? "<summary>## Primary Goal\nShip the compaction fix for the long-running task.\n\n## Next Steps\n1. Run the second task.</summary>"
-					: `answer ${requests.length}`;
-				return new RecordedAssistantStream(assistantMessage(text, options.reportedInputTokens));
+				return new RecordedAssistantStream(
+					assistantMessage(
+						`answer ${requests.length}`,
+						options.inputs?.length ? 500 : options.reportedInputTokens,
+					),
+				);
 			},
 		});
 		cleanups.push(() => composition.dispose());
@@ -119,15 +124,12 @@ function expectAppendOnly(requests: readonly Context[]): void {
 	}
 }
 
-function isSummaryRequest(context: Context): boolean {
-	return JSON.stringify(context.messages.at(-1)?.content).includes("CONTEXT COMPACTION REQUEST");
-}
-
-/** Usage is local accounting that providers never receive. */
-function withoutUsage(message: Message): Message {
-	if (message.role !== "assistant") return message;
-	const { usage: _usage, ...rest } = message;
-	return rest as Message;
+/** Providers do not receive local storage timestamps or usage. */
+function withoutUsage(message: Message) {
+	const { timestamp: _timestamp, ...data } = message;
+	if (data.role !== "assistant") return data;
+	const { usage: _usage, ...rest } = data;
+	return rest;
 }
 
 class RecordedAssistantStream extends EventStream<AssistantMessageEvent, AssistantMessage> {

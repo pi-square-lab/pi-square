@@ -11,7 +11,7 @@ describe("createNodeHtmlExportFileAdapters", () => {
 		for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 	});
 
-	it("loads the template bundle, writes output, and delegates legacy parsing", () => {
+	it("loads the template bundle and writes output without an input reader", () => {
 		const directory = mkdtempSync(join(tmpdir(), "pi-square-html-export-"));
 		directories.push(directory);
 		mkdirSync(join(directory, "vendor"));
@@ -24,11 +24,8 @@ describe("createNodeHtmlExportFileAdapters", () => {
 		] as const) {
 			writeFileSync(join(directory, path), content);
 		}
-		const legacyPath = join(directory, "session.jsonl");
-		writeFileSync(legacyPath, "legacy");
 		const adapters = createNodeHtmlExportFileAdapters({
 			templateDirectory: directory,
-			readLegacySession: (path) => readFileSync(path, "utf8").toUpperCase(),
 		});
 
 		expect(adapters.assetsSource.load()).toEqual({
@@ -38,8 +35,7 @@ describe("createNodeHtmlExportFileAdapters", () => {
 			markedJs: "marked",
 			highlightJs: "highlight",
 		});
-		expect(adapters.legacySessions.exists(legacyPath)).toBe(true);
-		expect(adapters.legacySessions.read(legacyPath)).toBe("LEGACY");
+		expect(adapters).not.toHaveProperty("legacySessions");
 		const outputPath = join(directory, "output.html");
 		adapters.writer.write(outputPath, "<html />");
 		expect(readFileSync(outputPath, "utf8")).toBe("<html />");

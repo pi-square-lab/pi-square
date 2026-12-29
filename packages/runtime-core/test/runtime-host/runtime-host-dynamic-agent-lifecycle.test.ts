@@ -214,8 +214,8 @@ function assembly(sessionId: string, dispose: () => Promise<void> = async () => 
 		},
 		corePorts: {
 			turnControl: {
-				prompt: async () => undefined,
-				promptWhenAvailable: async () => undefined,
+				prompt: async () => ({ status: "completed" as const }),
+				promptWhenAvailable: async () => ({ status: "completed" as const }),
 				continue: async () => {},
 				retry: async () => {},
 				abort: async () => {},

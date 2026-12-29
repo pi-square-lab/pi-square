@@ -142,13 +142,13 @@ describe("Coding Agent durable architecture rules", () => {
 		expect(violations[0]).toContain("non-public Coding Agent subpath");
 	});
 
-	it("limits the comparison fixture to workspace tests without exposing a package entry", () => {
-		const text = 'import { createComparisonComposition } from "#test/coding-agent-comparison";';
+	it("limits the Durable fixture to workspace tests without exposing a package entry", () => {
+		const text = 'import { createCodingAgentRuntimeComposition } from "#test/durable-composition";';
 		const state = createState([
 			{ path: "apps/desktop/src/main/runtime.test.ts", text },
 			{ path: "apps/cli-host/test/fixtures/runtime.ts", text },
 			{ path: "apps/desktop/src/main/runtime.ts", text },
-			{ path: "packages/coding-agent/src/host/loader.ts", text: 'void import("#test/coding-agent-comparison");' },
+			{ path: "packages/coding-agent/src/host/loader.ts", text: 'void import("#test/durable-composition");' },
 		]);
 		expect(findCodingAgentArchitectureViolations(state)).toEqual([
 			expect.stringContaining("apps/desktop/src/main/runtime.ts:1: test-only"),

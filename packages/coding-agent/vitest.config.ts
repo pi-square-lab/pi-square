@@ -23,12 +23,6 @@ export default defineConfig({
 			"@pi-square/runtime-node/sandbox": fileURLToPath(
 				new URL("../runtime-node/src/sandbox/index.ts", import.meta.url),
 			),
-			"@pi-square/runtime-node/conversation/legacy": fileURLToPath(
-				new URL("../runtime-node/src/conversation/legacy.ts", import.meta.url),
-			),
-			"@pi-square/runtime-node/conversation": fileURLToPath(
-				new URL("../runtime-node/src/conversation/index.ts", import.meta.url),
-			),
 			"@pi-square/runtime-node/coding": fileURLToPath(
 				new URL("../runtime-node/src/coding/index.ts", import.meta.url),
 			),

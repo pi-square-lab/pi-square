@@ -5,6 +5,11 @@ import type {
 	RuntimeToolDefinition,
 } from "@pi-square/runtime-core/kernel";
 import { isCodingAgentSessionExecutionToolName } from "../../execution/session/runtime.js";
+import {
+	ASK_USER_QUESTION_TOOL_DESCRIPTION,
+	AskUserQuestionToolInputSchema,
+	CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
+} from "../../features/ask-user-question/tool/index.js";
 import { TOOL_SEARCH_DESCRIPTION, toolSearchSchema } from "../../features/tool-disclosure/tool-search-tool.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/index.js";
 import type { PluginToolEffectCommits } from "../../plugins/runtime/tool-effect-commits.js";
@@ -43,6 +48,12 @@ export async function acquireProductTurn(
 				inputSchema: plugin.parameters,
 			});
 		}
+		// 逐帧提供的提问工具不在静态快照内。登记 schema 不授予执行权，仍按当帧 handler 和场景裁决。
+		declarations.set(CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME, {
+			name: CODING_AGENT_ASK_USER_QUESTION_TOOL_NAME,
+			description: ASK_USER_QUESTION_TOOL_DESCRIPTION,
+			inputSchema: AskUserQuestionToolInputSchema,
+		});
 		declarations.set(TOOL_SEARCH_TOOL_NAME, {
 			name: TOOL_SEARCH_TOOL_NAME,
 			description: TOOL_SEARCH_DESCRIPTION,

@@ -2,7 +2,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
-import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { NodeTextFileStorage } from "@pi-square/runtime-node/host";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -201,7 +200,7 @@ describe("Greenfield CLI memory runtime", () => {
 		await session.dispose();
 	});
 
-	it("flushes and continues the same turn in a new conversation at the legacy memory threshold", async () => {
+	it("keeps memory on the original family and does not replay journal effects when reopened", async () => {
 		const workspace = await temporaryRoot("greenfield-memory-rollover-workspace-");
 		const conversations = await temporaryRoot("greenfield-memory-rollover-conversations-");
 		const memoryFile = join(workspace, "MEMORY.md");
@@ -259,28 +258,22 @@ describe("Greenfield CLI memory runtime", () => {
 
 		expect(result.status).toBe("completed");
 		if (result.status === "queued") throw new Error("Memory rollover prompt was unexpectedly queued");
-		expect(session.sessionId).not.toBe("memory-rollover-source");
+		expect(session.sessionId).toBe("memory-rollover-source");
 		expect(result.sessionId).toBe(session.sessionId);
-		expect(flushMemory).toHaveBeenCalledOnce();
-		expect(flushMemory.mock.calls[0]?.[0]?.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
-		const reader = new FileConversationRepository({ rootDir: conversations });
-		const source = await reader.load("memory-rollover-source");
-		const target = await reader.load(session.sessionId);
-		expect(source.events.at(-1)).toMatchObject({
-			type: "turn.transferred",
-			targetSessionId: session.sessionId,
-			reason: "memory-rollover",
-		});
-		expect(target.events.map(({ type }) => type)).toEqual(["turn.continued", "turn.completed"]);
-		await reader.close();
-		await expect(composition.flushMemory("memory-rollover-source")).resolves.toBe(0);
-		await expect(composition.flushMemory(session.sessionId)).resolves.toBe(0);
-		expect(flushMemory).toHaveBeenCalledTimes(2);
+		await session.dispose();
 		const journal = await readFile(join(workspace, "JOURNAL.md"), "utf8");
 		expect(journal).toContain("First response.");
 		expect(journal).toContain("Second response.");
-		expect(journal).toContain("## Rollover");
-		expect(journal).toContain("memory rollover summary");
+		const restored = await composition.resumeSession({
+			sessionId: "memory-rollover-source",
+			cwd: workspace,
+			memoryMode: true,
+			memoryFile,
+		});
+		expect(restored.readMessages().map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+		expect(await readFile(join(workspace, "JOURNAL.md"), "utf8")).toBe(journal);
+		expect(responseIndex).toBe(2);
+		await restored.dispose();
 		await session.dispose();
 	});
 });

@@ -1,10 +1,10 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { type Api, type AssistantMessage, AssistantMessageEventStream, type Context, type Model } from "@pi-square/ai";
 import { RuntimeHost, type RuntimeSessionExecutionObservation, type SessionEvent } from "@pi-square/runtime-core";
-import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
-import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@pi-square/runtime-node/host";
+import { nodeRuntimeHostPathServices } from "@pi-square/runtime-node/host";
 import { nodeSandboxGrantStore } from "@pi-square/runtime-node/sandbox";
+import type { ManualChildren } from "@pi-square/runtime-pi-durable";
 import type {
 	CodingAgentRuntimeCompositionOptions,
 	CodingAgentRuntimeSessionOptions,
@@ -49,6 +49,7 @@ export interface ModelCall {
 
 type Response = string | AssistantMessage;
 export interface BaselineOptions {
+	readonly manualChildren?: ManualChildren;
 	readonly responses: readonly (Response | ((call: ModelCall) => Response | Promise<Response>))[];
 	readonly session?: Pick<
 		CodingAgentRuntimeSessionOptions,
@@ -61,9 +62,6 @@ export interface BaselineOptions {
 			| "additionalHookAdapterFactories"
 			| "generateCompaction"
 			| "resolveCompactionSettings"
-			| "enableSubagents"
-			| "readSubagentCatalog"
-			| "createSubagentId"
 			| "createSessionExecutionEnvironment"
 			| "sessionExtensionFunctions"
 		>
@@ -101,7 +99,7 @@ function recordedStream(message: AssistantMessage) {
 	return stream;
 }
 
-/** 每次重开都重建 Host、Composition 和文件仓库；模型脚本与外部调用记录不重置。 */
+/** 每次重开都重建 Host、Composition 和 Pi 存储连接；模型脚本与外部调用记录不重置。 */
 export async function createBaselineSession(options: BaselineOptions) {
 	const root = await mkdtemp(join(process.cwd(), ".s0-baseline-"));
 	const workspace = join(root, "workspace");
@@ -121,7 +119,7 @@ export async function createBaselineSession(options: BaselineOptions) {
 			initialModel: model,
 			initialThinkingLevel: "off",
 			enableSubagents: false,
-			subagentPathPort: { dirname, join },
+			manualChildren: options.manualChildren,
 			activation: { mode: "explicit", toolNames: [] },
 			generateCompaction: async () => {
 				throw new Error("Unscripted compaction");
@@ -149,7 +147,6 @@ export async function createBaselineSession(options: BaselineOptions) {
 		const host = new RuntimeHost({
 			sessionBackend: composition.runtimeHostBackend,
 			observationPublisher: composition.observations.publisher(),
-			queueSidecarStore: nodeRuntimeQueueSidecarStore,
 			sandboxGrantStore: nodeSandboxGrantStore,
 			pathServices: nodeRuntimeHostPathServices,
 		});
@@ -164,7 +161,7 @@ export async function createBaselineSession(options: BaselineOptions) {
 			const session = await host.createConversation(
 				createCodingAgentRuntimeHostSessionConfig(
 					composition.agentRuntime,
-					{ sessionId, cwd: workspace, includeAgentSkills: false, ...options.session },
+					{ sessionId, cwd: workspace, executionMode: "sandbox", includeAgentSkills: false, ...options.session },
 					{ agentDir, sessionPath },
 				),
 			);
@@ -198,15 +195,6 @@ export async function createBaselineSession(options: BaselineOptions) {
 			calls,
 			events,
 			observations,
-			async readJournal(childId?: string) {
-				const rootDir = childId ? join(conversationDir, ".subagents", sessionId) : conversationDir;
-				const reader = new FileConversationRepository({ rootDir });
-				try {
-					return (await reader.load(childId ?? sessionId)).events;
-				} finally {
-					await reader.close();
-				}
-			},
 			async reopen() {
 				const path = current.session.sessionPath;
 				if (!path) throw new Error("Expected a disk-backed session");

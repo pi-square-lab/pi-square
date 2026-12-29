@@ -6,7 +6,7 @@ import type {
 } from "../kernel/index.js";
 import { RetryableCleanup, RetryableCloseController } from "../lifecycle/retryable-cleanup.js";
 import { type RuntimeObservationPublisher, runtimeObservationFailure } from "../observation/index.js";
-import type { RuntimeResources } from "../runtime-host/composed-runtime-factory.js";
+import type { RuntimeResources } from "../runtime-host/runtime-resources.js";
 import type { SessionExtensionComposition } from "../session-extensions/index.js";
 import type {
 	RuntimeAgentInstanceDefinition,

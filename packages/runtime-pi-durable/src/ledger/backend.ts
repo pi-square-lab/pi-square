@@ -72,7 +72,6 @@ function assembleLedger(
 		executionController: { isBusy: () => false, reconfigure: unavailable },
 		configurationController: { setSteeringMode: unavailable, setFollowUpMode: unavailable },
 		modelController: {
-			modelRestoration: "backend",
 			selectModel: reject,
 			refreshAuth: reject,
 			setThinkingLevel: unavailable,

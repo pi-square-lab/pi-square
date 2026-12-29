@@ -8,7 +8,6 @@ import { mapCodingAgentSdkExecutionEvent } from "./session-events.js";
 export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 	private readonly listeners = new Set<CodingAgentSessionEventListener>();
 	private readonly unsubscribeExecutionObservation: () => void;
-	private readonly unsubscribeRetryEvents: () => void;
 	private closePromise: Promise<void> | undefined;
 	private closed = false;
 
@@ -19,7 +18,6 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 		this.unsubscribeExecutionObservation = runtime.subscribeExecutionObservation((observation) => {
 			this.emit(mapCodingAgentSdkExecutionEvent(observation));
 		});
-		this.unsubscribeRetryEvents = runtime.capabilities.subscribeRetryEvents((event) => this.emit(event));
 	}
 
 	get sessionId(): string {
@@ -48,10 +46,6 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 
 	get messages(): CodingAgentFixedSession["messages"] {
 		return this.runtime.readMessages();
-	}
-
-	get retryAttempt(): number {
-		return this.runtime.capabilities.readRetryAttempt();
 	}
 
 	get agentMode(): string | undefined {
@@ -84,14 +78,6 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 
 	get autoCompactionEnabled(): boolean {
 		return this.runtime.capabilities.readAutoCompactionEnabled();
-	}
-
-	get isRetrying(): boolean {
-		return this.runtime.capabilities.readIsRetrying();
-	}
-
-	get autoRetryEnabled(): boolean {
-		return this.runtime.capabilities.readAutoRetryEnabled();
 	}
 
 	async prompt(text: string, options: CodingAgentPromptOptions = {}): Promise<void> {
@@ -216,14 +202,6 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 		this.runtime.capabilities.setAutoCompactionEnabled(enabled);
 	}
 
-	abortRetry(): void {
-		this.runtime.capabilities.abortRetry();
-	}
-
-	setAutoRetryEnabled(enabled: boolean): void {
-		this.runtime.capabilities.setAutoRetryEnabled(enabled);
-	}
-
 	setSessionName(name: string): Promise<void> {
 		this.assertOpen();
 		return this.runtime.capabilities.setSessionName(name);
@@ -343,7 +321,6 @@ export class CodingAgentSdkSessionAdapter implements CodingAgentFixedSession {
 		if (this.closePromise) return this.closePromise;
 		this.closed = true;
 		this.unsubscribeExecutionObservation();
-		this.unsubscribeRetryEvents();
 		this.listeners.clear();
 		const operation = this.runtime.dispose().then(() => this.onClosed?.());
 		const tracked = operation.catch((error: unknown) => {

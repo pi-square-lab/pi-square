@@ -1,12 +1,11 @@
-import type { RuntimeSessionCoreAssembly } from "@pi-square/runtime-core";
 import { createEmptyConversationDocument } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it } from "vitest";
-import { createCodingAgentExtensionSessionView } from "../../../src/adapters/extensions/runtime-session-view-adapter.js";
+import { createCodingAgentExtensionSessionViewFromSource } from "../../../src/adapters/extensions/runtime-session-view-adapter.js";
 
-describe("createCodingAgentExtensionSessionView", () => {
+describe("createCodingAgentExtensionSessionViewFromSource", () => {
 	it("projects the host-owned session directory without parsing the session path", () => {
-		const view = createCodingAgentExtensionSessionView(
-			createAssembly({
+		const view = createCodingAgentExtensionSessionViewFromSource(
+			createSource({
 				sessionDirectory: "virtual://session-artifacts",
 				sessionPath: "opaque-session-location",
 			}),
@@ -17,30 +16,23 @@ describe("createCodingAgentExtensionSessionView", () => {
 	});
 
 	it("falls back to the working directory for non-persistent sessions", () => {
-		const view = createCodingAgentExtensionSessionView(createAssembly({}));
+		const view = createCodingAgentExtensionSessionViewFromSource(createSource({}));
 
-		expect(view.getSessionDir()).toBe("C:\\workspace");
+		expect(view.getSessionDir()).toBe("C:/workspace");
 		expect(view.getSessionFile()).toBeUndefined();
 	});
 });
 
-function createAssembly(location: {
-	readonly sessionDirectory?: string;
-	readonly sessionPath?: string;
-}): RuntimeSessionCoreAssembly {
+function createSource(location: { readonly sessionDirectory?: string; readonly sessionPath?: string }) {
 	const document = createEmptyConversationDocument({
 		sessionId: "session-1",
 		createdAt: 1,
 		cwd: "C:\\document-workspace",
 	});
 	return {
-		lifecycle: {
-			sessionId: "session-1",
-			sessionDirectory: location.sessionDirectory,
-			sessionPath: location.sessionPath,
-			dispose: async () => {},
-		},
-		conversationView: { readDocument: () => document },
-		workspaceView: { readWorkingDirectory: () => "C:\\workspace" },
-	} as unknown as RuntimeSessionCoreAssembly;
+		sessionDirectory: location.sessionDirectory,
+		sessionPath: location.sessionPath,
+		readDocument: () => document,
+		readWorkingDirectory: () => "C:/workspace",
+	};
 }

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	CONVERSATION_SCHEMA_VERSION,
-	isStoredSessionEvent,
-	readConversationEventRecord,
-} from "../src/conversation/index.js";
+import { isStoredSessionEvent } from "../src/conversation/index.js";
 
 const baseFailureEvent = {
 	type: "turn.failed" as const,
@@ -23,19 +19,9 @@ describe("conversation failure origin schema", () => {
 		).toBe(true);
 	});
 
-	it("normalizes a historical product-owned origin while reading", () => {
-		const record = readConversationEventRecord({
-			recordType: "conversation.event",
-			schemaVersion: CONVERSATION_SCHEMA_VERSION,
-			sequence: 1,
-			event: {
-				...baseFailureEvent,
-				error: { ...baseFailureEvent.error, origin: "mcp" },
-			},
-			documentEntry: null,
-		});
-
-		expect(record?.event).toMatchObject({ type: "turn.failed", error: { origin: "extension" } });
-		expect(isStoredSessionEvent(record?.event)).toBe(true);
+	it("拒绝旧产品来源，不将其映射成当前扩展错误", () => {
+		expect(isStoredSessionEvent({ ...baseFailureEvent, error: { ...baseFailureEvent.error, origin: "mcp" } })).toBe(
+			false,
+		);
 	});
 });

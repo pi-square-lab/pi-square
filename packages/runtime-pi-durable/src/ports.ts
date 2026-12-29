@@ -127,7 +127,6 @@ export function assemble(
 		},
 		modelView: model,
 		modelController: {
-			modelRestoration: "backend",
 			selectModel: (key, strategy) => session.selectModel(key, strategy),
 			setThinkingLevel: (level) => model.setThinkingLevel(level),
 			refreshAuth: (token) => model.refreshAuth(token),

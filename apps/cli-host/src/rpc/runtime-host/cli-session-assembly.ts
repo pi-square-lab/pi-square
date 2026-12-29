@@ -1,18 +1,17 @@
 import {
 	InitializationRollbackScope,
 	RuntimeHost,
+	type RuntimeHostSession,
 	RuntimeObservationHub,
 	type RuntimeObservationHubView,
 } from "@pi-square/runtime-core";
 
 import type { CliDurableDirectory } from "../../durable/cli-runtime.js";
-import type { CliRpcSessionAdapterOptions } from "../rpc-session-adapter.js";
 export const CLI_RUNTIME_HOST_STARTUP_FAILURE = "CLI Runtime startup and cleanup failed";
 
 export interface CliWorkerAssembly {
-	readonly worker: true;
 	readonly observations: RuntimeObservationHubView;
-	readonly sessionHost: CliRpcSessionAdapterOptions["sessionHost"];
+	readonly session: RuntimeHostSession;
 	dispose(): Promise<void>;
 }
 
@@ -51,29 +50,13 @@ export async function createCliSessionAssembly(options: {
 			sessionPath: options.sessionPath,
 			executionMode: "sandbox",
 		});
-		const unavailable = async (): Promise<never> => {
-			throw new Error("Reopen the CLI host to change Durable sessions");
-		};
 		rollback.commit();
 		return {
-			worker: true,
 			observations,
+			session,
 			dispose,
-			sessionHost: {
-				readSession: () => session,
-				startActiveSessionOperation: (operation) => operation(session),
-				subscribe: (listener) => session.subscribe(listener),
-				newSession: unavailable,
-				switchSession: unavailable,
-				fork: unavailable,
-				dispose,
-			},
 		};
 	} catch (error) {
 		return rollback.rollback(error, CLI_RUNTIME_HOST_STARTUP_FAILURE);
 	}
-}
-
-export async function rejectControlledCommand(): Promise<never> {
-	throw new Error("Unsupported controlled CLI command");
 }

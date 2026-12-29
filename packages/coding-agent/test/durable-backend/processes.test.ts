@@ -4,7 +4,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { RuntimeHost } from "@pi-square/runtime-core";
-import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { createDurableProcesses, createDurableSessionDirectory } from "@pi-square/runtime-node/durable";
 import {
 	isDurableFamilyReserved,
@@ -453,10 +452,12 @@ it("停止新建不改变历史归属；产品目录离线读取、整库还原�
 	const { cwd, group, read } = await fixture();
 	const directory = join(cwd, "sessions");
 	await prepareDurableDirectory(directory, true);
-	const repo = new FileConversationRepository({ rootDir: directory });
-	await repo.create({ sessionId: "native", createdAt: 1, cwd });
-	const native = repo.resolveConversationPath("native");
-	await repo.close();
+	const native = join(directory, "bmF0aXZl.conversation.jsonl");
+	await writeFile(
+		native,
+		JSON.stringify({ recordType: "conversation.header", schemaVersion: 2, sessionId: "native", createdAt: 1, cwd }),
+		{ flag: "wx" },
+	);
 	const old = await readFile(native);
 	const selected: string[] = [];
 	function directoryHost(paused = false) {

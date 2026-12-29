@@ -15,7 +15,7 @@ import type {
 } from "@pi-square/runtime-mcp";
 import { EMPTY_MCP_CONFIG_SOURCE } from "@pi-square/runtime-mcp";
 import { createNodeMcpSupervisor } from "@pi-square/runtime-node/mcp";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 const INTEGRATION_TEST_TIMEOUT_MS = 30_000;
@@ -123,76 +123,21 @@ describe("Session-local Plugin MCP contract", { timeout: INTEGRATION_TEST_TIMEOU
 		await session.dispose();
 	});
 
-	it("projects parent plugin MCP bindings into workflow children without creating another plugin runtime", async () => {
-		const conversationDir = await temporaryDirectory("runtime-plugin-mcp-subagent-");
+	it("父插件的 MCP 目录不能给未受管的子会话授权", async () => {
+		const conversationDir = await temporaryDirectory("runtime-plugin-mcp-child-");
 		const clients = new FakeClientFactory();
-		const createPluginMcpRuntime = vi.fn(() => createTestPluginMcpRuntime(clients));
-		const rootMcpTools: string[][] = [];
-		const childMcpTools: string[][] = [];
-		let rootCalls = 0;
-		const composition = await createCodingAgentRuntimeComposition({
-			conversationDir,
-			enableSubagents: true,
-			modelRegistry: modelRegistry(),
-			initialModel: MODEL,
-			initialThinkingLevel: "off",
-			// Root and child send every eligible tool, so both requests show the projected MCP binding.
-			toolDisclosure: "full",
-			createPluginMcpRuntime,
-			streamFn: (_model, context) => {
-				const toolNames = (context.tools ?? []).map(({ name }) => name);
-				const mcpTools = toolNames.filter((name) => name.startsWith("mcp_plugin-"));
-				if (toolNames.includes("spawn_agent")) {
-					rootMcpTools.push(mcpTools);
-					if (rootCalls === 0) {
-						rootCalls += 1;
-						return new RecordedAssistantStream(
-							assistantToolCall("dispatch_workflows", {
-								description: "Inspect inherited MCP tools",
-								workflows: [
-									{
-										task_name: "inspect_mcp",
-										title: "Inspect MCP",
-										message: "Report the available MCP tools.",
-										todos: ["Inspect inherited MCP tools"],
-									},
-								],
-							}),
-						);
-					}
-					return new RecordedAssistantStream(assistantText("root done"));
-				}
-				childMcpTools.push(mcpTools);
-				if (childMcpTools.length === 1) {
-					return new RecordedAssistantStream(assistantToolCall("mcp_plugin-child-docs_lookup", {}));
-				}
-				return new RecordedAssistantStream(assistantText("child done"));
-			},
-		});
-		compositions.push(composition);
-		const session = await composition.createSession({
-			sessionId: "plugin-mcp-subagent",
-			agentMode: "work",
-			agentPlugins: pluginConfiguration("child"),
-		});
-
-		await session.prompt({ text: "delegate MCP inspection" });
-		await vi.waitFor(() => {
-			expect(childMcpTools.length).toBeGreaterThanOrEqual(2);
-			expect(clients.first("plugin-child-docs").callToolCalls).toBe(1);
-		});
-
-		// 零硬闸后（ADR-0046 修订 / ADR-0071）root 会话自己声明的 plugin MCP 工具对 root 模型同样可见；
-		// 旧断言 [] 锁定的是当年「server agent_mode 与会话模式不匹配即排除」的硬闸行为。
-		expect(rootMcpTools[0]).toEqual(["mcp_plugin-child-docs_lookup"]);
-		expect(childMcpTools[0]).toEqual(["mcp_plugin-child-docs_lookup"]);
-		expect(clients.first("plugin-child-docs").callToolCalls).toBe(1);
-		expect(createPluginMcpRuntime).toHaveBeenCalledOnce();
-		expect(clients.clients).toHaveLength(1);
-		await session.dispose();
-		expect(clients.first("plugin-child-docs").closeCalls).toBe(1);
+		await expect(
+			createCodingAgentRuntimeComposition({
+				conversationDir,
+				enableSubagents: true,
+				modelRegistry: modelRegistry(),
+				initialModel: MODEL,
+				initialThinkingLevel: "off",
+				createPluginMcpRuntime: () => createTestPluginMcpRuntime(clients),
+			}),
+		).rejects.toThrow(/child execution/);
+		expect(clients.clients).toHaveLength(0);
 	});
-
 	async function temporaryDirectory(prefix: string): Promise<string> {
 		const directory = await mkdtemp(join(tmpdir(), prefix));
 		directories.push(directory);
@@ -342,14 +287,6 @@ function assistantText(text: string): AssistantMessage {
 		},
 		stopReason: "stop",
 		timestamp: 1,
-	};
-}
-
-function assistantToolCall(name: string, arguments_: Readonly<Record<string, unknown>>): AssistantMessage {
-	return {
-		...assistantText(""),
-		content: [{ type: "toolCall", id: `${name}-call`, name, arguments: arguments_ }],
-		stopReason: "toolUse",
 	};
 }
 

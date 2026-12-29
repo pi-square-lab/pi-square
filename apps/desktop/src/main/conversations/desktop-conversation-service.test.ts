@@ -122,9 +122,15 @@ describe("DesktopConversationService session access", () => {
 				if (query === "task" || reading) switchOwner();
 				return row;
 			},
-			read: async () => {
+			readPage: async () => {
 				reading = true;
-				return [{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } }];
+				return {
+					total: 1,
+					revision: 1,
+					entries: [
+						{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } },
+					],
+				};
 			},
 		};
 		const host = { batchRecords: records };
@@ -232,10 +238,16 @@ describe("DesktopConversationService session access", () => {
 				{ ...row, bound: false, name: "private" },
 			],
 			lookup: async () => current,
-			read: async (target: string, id: string, preview: boolean) => {
-				reads.push(`${id}:${preview}:${target}`);
+			readPage: async (target: string, id: string, { limit, before }: { limit: number; before?: string }) => {
+				reads.push(`${id}:${limit}:${before}:${target}`);
 				cancel?.abort();
-				return [{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } }];
+				return {
+					total: 1,
+					revision: 1,
+					entries: [
+						{ type: "message", entryId: "one", message: { role: "user", content: "search me", timestamp: 3 } },
+					],
+				};
 			},
 		};
 		const writers = new Set<string>();
@@ -295,7 +307,7 @@ describe("DesktopConversationService session access", () => {
 		cancel = undefined;
 		lease.abort();
 		expect(await find("task")).toEqual([]);
-		expect(reads).toEqual(Array(3).fill(`family:false:${path}`));
+		expect(reads).toEqual(Array(3).fill(`family:128:undefined:${path}`));
 		expect([...allowedRoots]).toEqual([]);
 		expect([...writers]).toEqual([]);
 	});
@@ -462,19 +474,13 @@ describe("DesktopConversationService session access", () => {
 		const writable = { readHistory: true, resume: true, rename: true, delete: true };
 		const readOnly = { ...writable, resume: false };
 		const resolveSessionAccess = vi.fn(async (path: string) => (path === legacy ? readOnly : writable));
-		let ownershipReady = false;
-		const service = new DesktopConversationService(
-			{ resolveSessionAccess } as unknown as RuntimeHost,
-			{
-				async filterUserSessions(sessions) {
-					expect(ownershipReady).toBe(true);
-					return sessions.filter(({ path }) => path !== team);
-				},
+		const checked: string[] = [];
+		const service = new DesktopConversationService({ resolveSessionAccess } as unknown as RuntimeHost, {
+			async filterUserSessions(sessions) {
+				checked.push(...sessions.map(({ path }) => path));
+				return sessions.filter(({ path }) => path !== team);
 			},
-			async () => {
-				ownershipReady = true;
-			},
-		);
+		});
 		for (const target of [normal, legacy, team]) {
 			expect(await service.resolveSessionAccess(cwd, target)).toBeUndefined();
 			await expect(service.openSession(target, undefined, "interactive")).rejects.toMatchObject({
@@ -485,7 +491,7 @@ describe("DesktopConversationService session access", () => {
 			).rejects.toMatchObject({ code: "INVALID_SESSION_PATH" });
 		}
 		expect(await service.resolveSessionAccess(remote, normal)).toBeUndefined();
-		expect(ownershipReady).toBe(false);
+		expect(checked).toEqual([]);
 		expect(await service.resolveSessionAccess(remote.toLowerCase(), normal)).toBeUndefined();
 		expect(await service.resolveSessionAccess(cwd, team)).toBeUndefined();
 		expect(await service.resolveSessionAccess(cwd, join(sessionDir, "missing.jsonl"))).toBeUndefined();
@@ -564,11 +570,9 @@ describe("DesktopConversationService session access", () => {
 			},
 		};
 		const runtime = { listSessions, resolveSessionAccess } as unknown as RuntimeHost;
-		const ensureOwnershipReady = vi.fn(async () => undefined);
-		const service = new DesktopConversationService(runtime, ownership, ensureOwnershipReady);
+		const service = new DesktopConversationService(runtime, ownership);
 
 		await expect(service.listSessions(cwd)).resolves.toEqual([expect.objectContaining({ id: "ordinary" })]);
-		expect(ensureOwnershipReady).toHaveBeenCalledOnce();
 		expect(resolveSessionAccess).toHaveBeenCalledOnce();
 		expect(resolveSessionAccess).toHaveBeenCalledWith(ordinaryPath);
 	});
@@ -598,8 +602,7 @@ describe("DesktopConversationService session access", () => {
 				role: "coordination" as const,
 			})),
 		};
-		const ensureOwnershipReady = vi.fn(async () => undefined);
-		const service = new DesktopConversationService(runtime, ownership, ensureOwnershipReady);
+		const service = new DesktopConversationService(runtime, ownership);
 
 		const error = await service.openSession(sessionPath, "sandbox", "interactive").catch((reason: unknown) => reason);
 
@@ -607,7 +610,6 @@ describe("DesktopConversationService session access", () => {
 			code: "INVALID_SESSION_PATH",
 			details: { teamId: "team-1", teamSessionId: "team-session-1" },
 		});
-		expect(ensureOwnershipReady).toHaveBeenCalledOnce();
 		expect(runtime.resolveSessionAccess).not.toHaveBeenCalled();
 		expect(runtime.createSession).not.toHaveBeenCalled();
 	});
@@ -633,8 +635,7 @@ describe("DesktopConversationService session access", () => {
 				role: "member" as const,
 			})),
 		};
-		const ensureOwnershipReady = vi.fn(async () => undefined);
-		const service = new DesktopConversationService(runtime, ownership, ensureOwnershipReady);
+		const service = new DesktopConversationService(runtime, ownership);
 
 		const error = await service
 			.createSession({ cwd: root, sessionPath }, "other", "interactive")
@@ -644,7 +645,6 @@ describe("DesktopConversationService session access", () => {
 			code: "INVALID_SESSION_PATH",
 			details: { teamId: "team-1", teamSessionId: "team-session-1" },
 		});
-		expect(ensureOwnershipReady).toHaveBeenCalledOnce();
 		expect(runtime.createSession).not.toHaveBeenCalled();
 	});
 
@@ -862,9 +862,9 @@ describe("DesktopConversationService agent binding", () => {
 
 	it("binds a new session to the selected Agent and reports it back", async () => {
 		const cwd = await createTemporaryRoot();
-		const sessionPath = join(cwd, "session-1.conversation.jsonl");
+		const sessionPath = join(cwd, "session.sqlite");
 		const runtime = createRuntime(sessionPath);
-		const service = new DesktopConversationService(runtime, undefined, undefined, async () =>
+		const service = new DesktopConversationService(runtime, undefined, async () =>
 			createAgentTeamDocument([createProfile()]),
 		);
 
@@ -877,10 +877,8 @@ describe("DesktopConversationService agent binding", () => {
 
 	it("rejects a new session whose Agent was deleted while the picker was stale", async () => {
 		const cwd = await createTemporaryRoot();
-		const runtime = createRuntime(join(cwd, "session-1.conversation.jsonl"));
-		const service = new DesktopConversationService(runtime, undefined, undefined, async () =>
-			createAgentTeamDocument([]),
-		);
+		const runtime = createRuntime(join(cwd, "session.sqlite"));
+		const service = new DesktopConversationService(runtime, undefined, async () => createAgentTeamDocument([]));
 
 		const error = await service
 			.createSession({ cwd, agentProfileId: "agent-1" }, "other", "interactive")
@@ -907,9 +905,7 @@ describe("DesktopConversationService agent binding", () => {
 				firstMessage: "",
 			}),
 		});
-		const service = new DesktopConversationService(runtime, undefined, undefined, async () =>
-			createAgentTeamDocument([]),
-		);
+		const service = new DesktopConversationService(runtime, undefined, async () => createAgentTeamDocument([]));
 
 		await expect(service.createSession({ cwd, sessionPath }, "other", "interactive")).rejects.toMatchObject({
 			code: "AGENT_PROFILE_UNAVAILABLE",
@@ -925,7 +921,7 @@ describe("DesktopConversationService remote projects", () => {
 		const createSession = vi.fn(async () => ({ sessionId: "session-1" }));
 		const runtime = {
 			createSession,
-			getSessionPath: vi.fn(() => join(root, "session-1.jsonl")),
+			getSessionPath: vi.fn(() => join(root, "session.sqlite")),
 			subscribe: vi.fn(() => () => undefined),
 		} as unknown as RuntimeHost;
 		const service = new DesktopConversationService(runtime);

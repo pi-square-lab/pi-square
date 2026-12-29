@@ -7,8 +7,6 @@ export type {
 	HtmlExportOptions,
 	HtmlExportTheme,
 	HtmlExportThemeSource,
-	LegacySessionExportDocument,
-	LegacySessionExportReader,
 	RenderableToolResultPart,
 	ToolHtmlRenderer,
 } from "./contracts.js";

@@ -186,10 +186,6 @@ describe("RuntimeHost running-changed reason", () => {
 	it("通过统一 Observation 隔离 Session 维护、Observer 与外部监听器失败", async () => {
 		const streamListeners = new Set<(event: SessionEvent) => void>();
 		const records: RuntimeObservationRecord[] = [];
-		let resolveQueueObservation: (() => void) | undefined;
-		const queueObservation = new Promise<void>((resolve) => {
-			resolveQueueObservation = resolve;
-		});
 		const baseAssembly = assembly("observed-session", (handler) => streamListeners.add(handler));
 		const backend: RuntimeHostSessionBackend = {
 			createAssembly: async () => ({
@@ -205,13 +201,6 @@ describe("RuntimeHost running-changed reason", () => {
 					throw new Error("secret workspace failure");
 				},
 			},
-			queueSidecarStore: {
-				read: async () => undefined,
-				write: async () => {
-					throw new Error("secret queue failure");
-				},
-				remove: async () => {},
-			},
 			sessionErrorObserver: () => {
 				throw new Error("secret error observer failure");
 			},
@@ -221,10 +210,6 @@ describe("RuntimeHost running-changed reason", () => {
 			observationPort: {
 				record: (record) => {
 					records.push(record);
-					const payload = record.payload as RuntimeHostLifecycleObservation;
-					if (record.token === RUNTIME_HOST_LIFECYCLE_OBSERVATION && payload.component === "queue-sidecar") {
-						resolveQueueObservation?.();
-					}
 				},
 			},
 		});
@@ -256,11 +241,9 @@ describe("RuntimeHost running-changed reason", () => {
 				type: "queue.changed",
 				paused: false,
 				entries: [{ id: "queued", behavior: "followUp", displayText: "private prompt" }],
-				snapshot: { private: true },
 			} as SessionEvent);
 		}
 		await host.prompt("observed-session", { text: "private prompt" });
-		await queueObservation;
 
 		expect(delivered).toBeGreaterThan(2);
 		const failures = records
@@ -269,7 +252,6 @@ describe("RuntimeHost running-changed reason", () => {
 		expect(failures).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({ operation: "session.prepare", component: "session-workspace" }),
-				expect.objectContaining({ operation: "session.persist", component: "queue-sidecar" }),
 				expect.objectContaining({ operation: "listener.notify", component: "session-event-listener" }),
 				expect.objectContaining({ operation: "observer.notify", component: "session-error-observer" }),
 				expect.objectContaining({ operation: "observer.notify", component: "session-compaction-observer" }),
@@ -317,8 +299,8 @@ function assembly(
 		},
 		corePorts: {
 			turnControl: {
-				prompt: async () => undefined,
-				promptWhenAvailable: async () => undefined,
+				prompt: async () => ({ status: "completed" as const }),
+				promptWhenAvailable: async () => ({ status: "completed" as const }),
 				continue: async () => {},
 				retry: async () => {},
 				abort: async () => {},

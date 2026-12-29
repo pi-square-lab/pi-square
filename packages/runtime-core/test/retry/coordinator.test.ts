@@ -9,6 +9,34 @@ import {
 } from "../../src/retry/index.js";
 
 describe("RuntimeTurnRetryCoordinator", () => {
+	it("初次请求尚未完成时允许独立入队回执，接到退避事件即取消不重发", async () => {
+		const events: RuntimeTurnRetryEvent[] = [];
+		const coordinator = new RuntimeTurnRetryCoordinator({
+			policy: new ConfigurableRuntimeTurnRetryPolicy({
+				readSettings: () => ({ enabled: true, maxRetries: 1, baseDelayMs: 10 }),
+			}),
+			emit(event) {
+				events.push(event);
+				if (event.type === "auto_retry_start") coordinator.abortRetry();
+			},
+		});
+		let release!: (value: ReturnType<typeof failed>) => void;
+		const pending = new Promise<ReturnType<typeof failed>>((done) => {
+			release = done;
+		});
+		const unexpected = async (): Promise<never> => {
+			throw new Error("Unexpected retry");
+		};
+		const first = coordinator.run(() => pending, unexpected, readFailure);
+		await expect(coordinator.run(async () => ({ status: "queued" }), unexpected, readFailure)).resolves.toEqual({
+			status: "queued",
+		});
+		release(failed("RATE_LIMIT"));
+		await expect(first).resolves.toMatchObject({ status: "failed" });
+		expect(events.map((event) => event.type)).toEqual(["auto_retry_start", "auto_retry_end"]);
+		expect(events.at(-1)).toMatchObject({ success: false, failure: { code: "RETRY_CANCELLED" } });
+	});
+
 	it("retries with exponential backoff and publishes privacy-safe lifecycle observations", async () => {
 		const events: RuntimeTurnRetryEvent[] = [];
 		const records: RuntimeObservationRecord[] = [];

@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
+import * as kernel from "../../src/kernel/index.js";
 import {
 	createDefaultRuntimeCapabilityDefinition,
 	DEFAULT_RUNTIME_RESERVED_OUTPUT_TOKENS,
 	DEFAULT_RUNTIME_TOKEN_BUDGET,
 } from "../../src/kernel/index.js";
+
+it("共享合同不公开会话执行器或第二个可消费的缓冲区", () => {
+	for (const name of [
+		"AgentSession",
+		"TurnPipeline",
+		"AgentCoreTurnEngine",
+		"StatelessAgentCoreTurnEngine",
+		"SessionInputQueue",
+		"BufferedRuntimeSessionContext",
+	]) {
+		expect(kernel).not.toHaveProperty(name);
+	}
+});
 
 describe("createDefaultRuntimeCapabilityDefinition", () => {
 	it("creates an explicit safe baseline without a hidden Agent execution path", async () => {

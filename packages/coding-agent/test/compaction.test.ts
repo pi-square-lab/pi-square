@@ -1,8 +1,6 @@
 import type { AgentMessage } from "@pi-square/agent-core";
 import type { AssistantMessage, Usage } from "@pi-square/ai";
 import { getModel } from "@pi-square/ai";
-import { readFileSync } from "fs";
-import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	type CompactionSettings,
@@ -25,16 +23,18 @@ import {
 	type CodingAgentSessionMessageEntry as SessionMessageEntry,
 	type CodingAgentThinkingLevelEntry as ThinkingLevelChangeEntry,
 } from "../src/sessions/index.js";
-import { parseCodingAgentLegacySessionDocument } from "../src/sessions/legacy/document.js";
 
 // ============================================================================
 // Test fixtures
 // ============================================================================
 
 function loadLargeSessionEntries(): SessionEntry[] {
-	const sessionPath = join(__dirname, "fixtures/large-session.jsonl");
-	const content = readFileSync(sessionPath, "utf-8");
-	return [...parseCodingAgentLegacySessionDocument(content).entries];
+	const entries: SessionEntry[] = [createModelChangeEntry("anthropic", "claude-sonnet-4-5")];
+	for (let i = 0; i < 80; i++) {
+		entries.push(createMessageEntry(createUserMessage(`request ${i}`)));
+		entries.push(createMessageEntry(createAssistantMessage(`answer ${i} ${"sample ".repeat(180)}`)));
+	}
+	return entries;
 }
 
 function createMockUsage(input: number, output: number, cacheRead = 0, cacheWrite = 0): Usage {
@@ -468,7 +468,7 @@ describe("buildSessionContext", () => {
 // ============================================================================
 
 describe("Large session fixture", () => {
-	it("should parse the large session", () => {
+	it("projects the complete synthetic conversation", () => {
 		const entries = loadLargeSessionEntries();
 		expect(entries.length).toBeGreaterThan(100);
 

@@ -160,7 +160,6 @@ export class DesktopConversationService {
 			>,
 		private readonly ownershipCatalog?: Pick<ConversationOwnershipCatalogPort, "filterUserSessions"> &
 			Partial<Pick<ConversationOwnershipCatalogPort, "getOwner" | "onClaim">>,
-		private readonly ensureOwnershipReady?: () => Promise<void>,
 		/** Agent 目录读取口，仅为单测可注入而外露；缺省走主进程共享的 agentTeamStore。 */
 		private readonly readAgentTeamDocument: () => Promise<AgentTeamDocument> = () => agentTeamStore.read(),
 	) {}
@@ -212,7 +211,6 @@ export class DesktopConversationService {
 				)
 					throw new DesktopConversationError("INVALID_SESSION_PATH", "Unowned desktop session path");
 				const absolutePath = resolve(config.sessionPath);
-				await this.ensureOwnershipReady?.();
 				const owner = await this.ownershipCatalog?.getOwner?.(absolutePath);
 				if (owner) {
 					throw new DesktopConversationError("INVALID_SESSION_PATH", "Session is managed by Agent Team.", {
@@ -389,7 +387,6 @@ export class DesktopConversationService {
 		if (!managed || managed.path !== sessionPath || resolve(sessionPath) !== sessionPath)
 			throw new DesktopConversationError("INVALID_SESSION_PATH", "Unowned desktop session path");
 		const absolutePath = resolve(sessionPath);
-		await this.ensureOwnershipReady?.();
 		const owner = await this.ownershipCatalog?.getOwner?.(absolutePath);
 		if (owner) {
 			throw new DesktopConversationError("INVALID_SESSION_PATH", "Session is managed by Agent Team.", {
@@ -563,9 +560,8 @@ export class DesktopConversationService {
 		return this.runtime.resolveSessionAccess(path);
 	}
 
-	/** 子会话、IM 与旧 JSONL 不一定属于项目根，但同样不能暴露 Team 会话。 */
+	/** 子会话与 IM 不一定属于项目根，但同样不能暴露 Team 会话。 */
 	async isUserSession(path: string) {
-		await this.ensureOwnershipReady?.();
 		return !this.ownershipCatalog || (await this.ownershipCatalog.filterUserSessions([{ path }])).length > 0;
 	}
 
@@ -581,7 +577,6 @@ export class DesktopConversationService {
 			throw new DesktopConversationError("INVALID_SESSION_PATH", "cwd must be an absolute path.");
 		}
 		const absoluteCwd = normalizeProjectCwd(cwd, resolve);
-		await this.ensureOwnershipReady?.();
 		const directory = resolveSessionDirForCwd(absoluteCwd);
 		const catalogSessions = (await this.runtime.listSessions(absoluteCwd, directory)).filter(
 			(row) => !row.path.toLowerCase().endsWith(".jsonl"),

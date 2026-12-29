@@ -9,8 +9,15 @@ import type {
 	SessionHistoryInfo,
 } from "@pi-square/runtime-core";
 import { observeDurable } from "../durable-diagnostics.js";
+import {
+	createHistoryPager,
+	type DurableHistoryWindowRequest,
+	type DurableHistoryWindowResult,
+} from "./history-page.js";
 import { checkHistoryTail } from "./history-tail.js";
 import { ownershipRow } from "./ownership.js";
+
+export type { DurableHistoryPage, DurableHistoryWindowRequest, DurableHistoryWindowResult } from "./history-page.js";
 
 export interface DurableCatalogRow extends SessionHistoryInfo {
 	/** 离线存储显式判定绑定不匹配时只保留归属，不能由宿主授权覆盖。 */
@@ -43,6 +50,11 @@ export interface DurableDirectoryOptions {
 	): Promise<readonly DurableCatalogRow[]>;
 	isDurableFamilyReserved(directory: string, sessionId: string): Promise<boolean>;
 	readDurable(row: DurableCatalogRow, tail?: number): Promise<readonly HistoryEntry[]>;
+	/** 由原绑定的离线存储读取，不支持窗口时禁止全量读取后截取。 */
+	readDurableWindow?(
+		row: DurableCatalogRow,
+		request: DurableHistoryWindowRequest,
+	): Promise<DurableHistoryWindowResult>;
 	/** 由受信宿主同步核对授权，活动和离线行共用，不能从目录归属推断访问权限。 */
 	canAccessDurable?(id: string): boolean;
 	/** 受管精确路径只读查询：宿主排除其他目录的认领。只在本目录确认归属后调用。 */
@@ -53,12 +65,16 @@ export interface DurableDirectoryOptions {
 		available?(): boolean;
 		read(id: string, tail?: number): readonly HistoryEntry[];
 		preview?(id: string, tail: number): Promise<readonly HistoryEntry[]>;
+		historyLease?: string;
+		readWindow?(id: string, request: DurableHistoryWindowRequest): Promise<DurableHistoryWindowResult>;
 	}[];
 }
 
 type Owner = {
 	row: DurableCatalogRow;
 	online?: (tail?: number) => readonly HistoryEntry[] | Promise<readonly HistoryEntry[]>;
+	historyLease?: string;
+	readWindow?: (request: DurableHistoryWindowRequest) => Promise<DurableHistoryWindowResult>;
 	available(): boolean;
 };
 function catalogRow(route: Owner) {
@@ -79,6 +95,7 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 	const group = (activeFamilies && groups.get(activeFamilies)) ?? { reopening: new Set<string>(), version: 0 };
 	if (activeFamilies) groups.set(activeFamilies, group);
 	const { reopening } = group;
+	const page = createHistoryPager();
 	// 同轮列表查权共享同一份临时快照。写入准入必须在持有预留后重新核验，不能命中旧读。
 	let inspecting: ReturnType<typeof scan> | undefined;
 	function inspect() {
@@ -95,11 +112,6 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 		const rows = new Map<string, Owner>();
 		const ids = new Map<string, Owner>();
 		const inventory = {
-			native: 0,
-			legacyV1: 0,
-			legacyV2: 0,
-			legacyV3: 0,
-			legacyOther: 0,
 			durableRoots: 0,
 			durableBranches: 0,
 		};
@@ -130,7 +142,9 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 					row,
 					online: (tail) =>
 						tail !== undefined && family.preview ? family.preview(row.id, tail) : family.read(row.id, tail),
-					available: () => permitted(row.id) && (!family.available || family.available()),
+					historyLease: family.historyLease,
+					readWindow: family.readWindow?.bind(family, row.id),
+					available: () => row.bound !== false && permitted(row.id) && (!family.available || family.available()),
 				});
 			}
 		}
@@ -151,7 +165,12 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 				},
 			}),
 		});
-		for (const row of offline) add({ row, available: () => row.bound !== false && permitted(row.id) });
+		for (const row of offline)
+			add({
+				row,
+				readWindow: options.readDurableWindow?.bind(options, row),
+				available: () => row.bound !== false && permitted(row.id),
+			});
 		// 无法证明归属的族可能含有同 ID 分支；仍可按确切路径查看其余历史，但不能据此开放写入。
 		const incomplete =
 			pending.length > 0 ||
@@ -305,15 +324,28 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 			}
 		},
 	};
-	async function readHistory(path: string, { tail }: { tail?: number } = {}) {
-		if (tail !== undefined) checkHistoryTail(tail);
+	async function readVerified<T>(path: string, read: (route: Owner) => Promise<T>) {
 		const snapshot = await inspectPath(path);
 		const route = snapshot.owner(path, true);
 		if (!route.available()) throw new Error("Worker binding unavailable");
-		const history = route.online ? await route.online(tail) : await options.readDurable(route.row, tail);
+		const result = await read(route);
 		// 离线读取期间可能经历整次重开；不能仅凭同名路径和有效租约交付旧快照。
 		if (snapshot.owner(path, true) !== route || !route.available()) throw new Error("Worker binding unavailable");
-		return tail ? history.slice(-tail) : history;
+		return result;
+	}
+	async function readHistory(path: string, { tail }: { tail?: number } = {}) {
+		if (tail !== undefined) checkHistoryTail(tail);
+		return readVerified(path, async (route) => {
+			const history = route.online ? await route.online(tail) : await options.readDurable(route.row, tail);
+			return tail ? history.slice(-tail) : history;
+		});
+	}
+	async function readHistoryPage(path: string, { limit, before }: { limit: number; before?: string }) {
+		checkHistoryTail(limit);
+		return readVerified(path, (route) => {
+			if (!route.readWindow || (route.online && !route.historyLease)) throw new Error("History page unavailable");
+			return page(route.row, group.version, route.historyLease, limit, before, route.readWindow);
+		});
 	}
 	async function resolveDurable(path: string, { readOnly = false }: { readOnly?: boolean } = {}) {
 		const { lookup, requireComplete } = await scanPath(path, readOnly);
@@ -333,6 +365,7 @@ export function createDurableSessionDirectory(options: DurableDirectoryOptions) 
 		access,
 		inspectAccess,
 		readHistory,
+		readHistoryPage,
 		resolveDurable,
 		isOwnershipComplete: async () => (await inspect()).complete(),
 	};

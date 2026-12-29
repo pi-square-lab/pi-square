@@ -36,7 +36,7 @@
 			"@pi-square/coding-agent": ["../../packages/coding-agent/src/index.ts"],
 			"@pi-square/coding-agent/bootstrap": ["../../packages/coding-agent/src/public-api/bootstrap.ts"],
 			"@pi-square/coding-agent/codemode": ["../../packages/coding-agent/src/public-api/codemode.ts"],
-			"#test/coding-agent-comparison": ["../../packages/coding-agent/test/fixtures/comparison-composition.ts"],
+			"#test/durable-composition": ["../../packages/coding-agent/test/fixtures/conversation-persistence.ts"],
 			"@pi-square/coding-agent/composition": ["../../packages/coding-agent/src/composition/index.ts"],
 			"@pi-square/coding-agent/model-context": ["../../packages/coding-agent/src/public-api/model-context.ts"],
 			"@pi-square/coding-agent/session-extensions": ["../../packages/coding-agent/src/public-api/session-extensions.ts"],
@@ -47,9 +47,6 @@
 			],
 			"@pi-square/coding-agent/host": ["../../packages/coding-agent/src/host/tool-environment/node/index.ts"],
 			"@pi-square/coding-agent/host-services": ["../../packages/coding-agent/src/public-api/host-services.ts"],
-			"@pi-square/coding-agent/historical-sessions": [
-				"../../packages/coding-agent/src/public-api/historical-sessions.ts"
-			],
 			"@pi-square/coding-agent/hooks": ["../../packages/coding-agent/src/public-api/hooks.ts"],
 			"@pi-square/coding-agent/profile": ["../../packages/coding-agent/src/public-api/profile.ts"],
 			"@pi-square/coding-agent/plugin-runtime": ["../../packages/coding-agent/src/public-api/plugin-runtime.ts"],

@@ -19,7 +19,6 @@ export const CODING_AGENT_BUILTIN_SOURCE: RuntimeAgentDefinitionSourceRef = Obje
 export interface CodingAgentCompositionAgentRuntimeScope {
 	readonly agentId: string;
 	readonly runtime: RuntimeAgentRuntime;
-	childConfiguration(): CodingAgentRuntimeAgentOptions;
 	createSelection(
 		prepareSession: CodingAgentExecutionRuntimeInstanceConfiguration["prepareSession"],
 	): RuntimeSessionAgentSelection;
@@ -28,7 +27,7 @@ export interface CodingAgentCompositionAgentRuntimeScope {
 
 /**
  * 只管理 Coding Agent Definition 的发布边界与 Runtime 所有权。
- * Instance/Session 生命周期统一交给 RuntimeAgentSessionAssemblyBackend，避免产品层再建一套 owner。
+ * Instance/Session 生命周期统一交给 RuntimeAgentSessionResources，避免产品层再建一套 owner。
  */
 export function createCodingAgentCompositionAgentRuntimeScope(options: {
 	readonly configuration?: CodingAgentRuntimeAgentOptions;
@@ -58,7 +57,6 @@ export function createCodingAgentCompositionAgentRuntimeScope(options: {
 	return Object.freeze({
 		agentId,
 		runtime,
-		childConfiguration: () => Object.freeze({ runtime, agentId }),
 		createSelection: (prepareSession: CodingAgentExecutionRuntimeInstanceConfiguration["prepareSession"]) =>
 			Object.freeze({
 				id: agentId,

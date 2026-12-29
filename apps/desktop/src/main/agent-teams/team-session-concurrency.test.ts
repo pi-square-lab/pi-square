@@ -3,8 +3,6 @@ import {
 	type AgentTeamExtensionRegistry,
 	createAgentTeamExtensionRegistry,
 	createAgentTeamFixture,
-	createLegacyTeamMemberDelegationEvent,
-	createLegacyTeamMemberResultEvent,
 	createLegacyTeamUserMessageEvent,
 	isTeamMessageDelivery,
 	isTeamWorkItem,
@@ -318,7 +316,7 @@ describe("Team member concurrency", () => {
 		const fixture = await createFixture();
 		for (const memberId of fixture.members) {
 			const sessionId = fixture.session.memberRuntime[memberId]!.sessionId;
-			expect(fixture.sessionConfigs.get(sessionId)?.automaticRetry).toBe(false);
+			expect(fixture.sessionConfigs.get(sessionId)).not.toHaveProperty("automaticRetry");
 		}
 	});
 
@@ -463,61 +461,49 @@ describe("Team member concurrency", () => {
 		]);
 	});
 
-	it("migrates a restored legacy event log once and resumes from ordinary Conversation state", async () => {
+	it("重开只读原协调文档，不导入旧事件，也不重复生成成员绑定", async () => {
 		const fixture = await createFixture();
-		const [leader, reviewer] = fixture.members;
-		const user = createLegacyTeamUserMessageEvent({
-			teamSessionId: fixture.session.id,
+		const { id, coordinationRuntime } = fixture.session;
+		const restored = fixture.restartService();
+		await expect(restored.read(id)).rejects.toThrow(/could not be loaded/);
+		const path = coordinationRuntime!.sessionPath;
+		await restored.read(id, path);
+		await restored.read(id, path);
+		const bindings = fixture.conversations
+			.get(id)!
+			.entries.filter((e) => e.type === "custom" && e.customType === "agent-team.binding.v1");
+		expect(bindings).toHaveLength(1);
+		expect(bindings[0]).toMatchObject({
+			data: {
+				coordinationConversationId: id,
+				teamId: fixture.team.id,
+				participants: expect.arrayContaining([
+					{
+						participantId: fixture.session.leaderMemberId,
+						role: "leader",
+						conversationId: fixture.session.memberRuntime[fixture.session.leaderMemberId]!.sessionId,
+					},
+				]),
+			},
+		});
+		const event = createLegacyTeamUserMessageEvent({
+			teamSessionId: id,
 			requestId: "legacy-user",
 			text: "Legacy request",
-			targetMemberIds: [leader],
+			targetMemberIds: [fixture.session.leaderMemberId],
 			timestamp: 10,
 		});
-		const delegation = createLegacyTeamMemberDelegationEvent({
-			teamSessionId: fixture.session.id,
-			requestId: "legacy-review",
-			sourceMemberId: leader,
-			targetMemberId: reviewer,
-			objective: "Legacy review",
-			timestamp: 20,
+		await fixture.runtime.appendSessionMetadataEntry(id, "agent-team.session-state.v1", {
+			customType: "agent-team.session-state.v1",
+			session: { ...fixture.session, events: [event] },
 		});
-		const result = createLegacyTeamMemberResultEvent({
-			teamSessionId: fixture.session.id,
-			requestId: "legacy-review",
-			memberId: reviewer,
-			sourceTurnId: "legacy-review-turn",
-			text: "Legacy review complete",
-			timestamp: 30,
+		fixture.stopRuntime();
+		const previous = structuredClone(fixture.conversations);
+		await expect(fixture.restartService().read(id, path)).rejects.toMatchObject({
+			cause: expect.objectContaining({ message: "Invalid Team ledger events" }),
 		});
-		fixture.saved.set(fixture.session.id, { ...fixture.session, events: [user, delegation, result] });
-		fixture.stopRuntime();
-
-		const restored = fixture.restartService();
-		const migrated = await restored.read(fixture.session.id);
-		expect(migrated.events).toEqual([]);
-		const snapshot = await restored.readSnapshot(fixture.session.id);
-		expect(snapshot.messages.filter((message) => message.id === user.id || message.id === result.id)).toEqual([
-			expect.objectContaining({ id: user.id, kind: "user" }),
-			expect.objectContaining({
-				id: result.id,
-				kind: "agent",
-				author: expect.objectContaining({ kind: "agent", id: reviewer }),
-			}),
-		]);
-		expect(snapshot.activities).toContainEqual(
-			expect.objectContaining({
-				requestId: "legacy-review",
-				sourceMemberId: leader,
-				targetMemberId: reviewer,
-				state: "completed",
-			}),
-		);
-		const entryCount = fixture.conversations.get(fixture.session.coordinationRuntime!.sessionId)!.entries.length;
-		fixture.stopRuntime();
-		await fixture.restartService().read(fixture.session.id, fixture.session.coordinationRuntime!.sessionPath);
-		expect(fixture.conversations.get(fixture.session.coordinationRuntime!.sessionId)!.entries).toHaveLength(
-			entryCount,
-		);
+		expect(fixture.conversations).toEqual(previous);
+		expect(fixture.history.size).toBe(0);
 	});
 
 	it("recovers an orphaned running attempt after restart", async () => {
@@ -561,7 +547,7 @@ describe("Team member concurrency", () => {
 		expect(state.workItems[0]?.state).toBe("completed");
 	});
 
-	it("backfills public assistant steps from legacy member history once", async () => {
+	it("没有发布收据时重开不根据时间或目标文本推断公开成员轨迹", async () => {
 		const fixture = await createFixture();
 		const [leader, member] = fixture.members;
 		const coordinationId = fixture.session.coordinationRuntime!.sessionId;
@@ -630,27 +616,17 @@ describe("Team member concurrency", () => {
 		});
 
 		fixture.stopRuntime();
+		const before = structuredClone(fixture.conversations.get(coordinationId));
 		const restored = fixture.restartService();
 		await restored.read(fixture.session.id, fixture.session.coordinationRuntime!.sessionPath);
 		const first = await restored.readSnapshot(fixture.session.id);
-		const publication = (await restored.readCollaborationState(fixture.session.id)).publications[0];
-		const recovered = first.messages.filter((message) => message.id === publication?.publicMessageEntryId);
-		expect(recovered).toHaveLength(1);
-		expect(recovered[0]).toMatchObject({
-			kind: "agent",
-			author: { id: member },
-			message: { content: [{ type: "toolCall", name: "progress" }] },
-		});
-		expect(JSON.stringify(recovered[0])).not.toContain("不得混入的后续进度");
+		expect((await restored.readCollaborationState(fixture.session.id)).publications).toEqual([]);
+		expect(first.messages.filter((message) => message.kind === "agent")).toEqual([]);
+		expect(JSON.stringify(first.messages)).not.toMatch(/恢复旧进度|不得混入的后续进度/);
 
 		await restored.read(fixture.session.id, fixture.session.coordinationRuntime!.sessionPath);
-		const second = await restored.readSnapshot(fixture.session.id);
-		expect(second.messages.filter((message) => message.id === publication?.publicMessageEntryId)).toHaveLength(1);
-		expect((await restored.readCollaborationState(fixture.session.id)).publications[0]).toMatchObject({
-			workItemId,
-			purpose: "terminal-partial",
-			state: "completed",
-		});
+		expect((await restored.readSnapshot(fixture.session.id)).messages).toEqual(first.messages);
+		expect(fixture.conversations.get(coordinationId)).toEqual(before);
 	});
 
 	it("recovers a pending question delivery after restart", async () => {
@@ -2457,7 +2433,6 @@ async function createFixture(
 	const team = document.teams[0];
 	if (!team || team.members.length < 2) throw new Error("Team fixture requires two members");
 	const members: [string, string] = [team.members[0]!.id, team.members[1]!.id];
-	const saved = new Map<string, TeamSessionDocument>();
 	const conversations = new Map<string, ConversationDocument>();
 	const history = new Map<string, ReturnType<RuntimeHost["getFullHistory"]>>();
 	const turns = new Map<string, TestMemberTurn>();
@@ -2512,7 +2487,7 @@ async function createFixture(
 	runtime = {
 		createSession: vi.fn(async (config: DesktopCodingAgentSessionConfig) => {
 			const sessionId = config.sessionPath
-				? /([^/]+)\.jsonl$/.exec(config.sessionPath)?.[1]
+				? /([^/]+)\.pi\/session\.sqlite$/.exec(config.sessionPath)?.[1]
 				: (config.sessionId ?? `runtime-${++sequence}`);
 			if (!sessionId) throw new Error("Invalid fixture session path");
 			activeSessions.add(sessionId);
@@ -2522,7 +2497,7 @@ async function createFixture(
 			return { sessionId };
 		}),
 		getState: (id: string) => ({ isStreaming: running.has(id) }),
-		getSessionPath: (id: string) => (activeSessions.has(id) ? `C:/runtime/${id}.jsonl` : undefined),
+		getSessionPath: (id: string) => (activeSessions.has(id) ? `C:/runtime/${id}.pi/session.sqlite` : undefined),
 		setExecutionMode: vi.fn(async () => undefined),
 		updateSettings: vi.fn(async () => undefined),
 		createObservationScope: (context: RuntimeObservationContext) => observationPublisher.scope(context),
@@ -2642,9 +2617,6 @@ async function createFixture(
 		readDocument: async () => document,
 		readMemberModelPreference,
 		...(options.sharedContextCompaction ? { sharedContextCompaction: options.sharedContextCompaction } : {}),
-		repository: {
-			read: async (id) => saved.get(id)!,
-		},
 	});
 	const session = await service.create(team, document, {
 		kind: "project",
@@ -2673,7 +2645,6 @@ async function createFixture(
 		service,
 		session,
 		members,
-		saved,
 		conversations,
 		history,
 		running,
@@ -2704,9 +2675,6 @@ async function createFixture(
 				extensions,
 				readDocument: async () => document,
 				readMemberModelPreference,
-				repository: {
-					read: async (id) => saved.get(id)!,
-				},
 			});
 		},
 		workState(id: string, state: TeamWorkItem["state"]) {

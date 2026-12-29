@@ -21,12 +21,7 @@ export async function startDefaultCliRuntime(
 	const path = parsed.session;
 	function unavailable(): never {
 		if (!path) throw new Error("No authorized Durable session to continue");
-		throw new SessionCompatibilityError({
-			kind: "session-incompatible",
-			status: "not-representable",
-			errorCode: "session_incompatible",
-			sourcePath: path,
-		});
+		throw new SessionCompatibilityError(path);
 	}
 	if (path !== undefined && (dirname(dirname(path)) !== directory || basename(path) !== "session.sqlite"))
 		unavailable();

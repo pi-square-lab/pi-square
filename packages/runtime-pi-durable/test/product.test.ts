@@ -221,9 +221,44 @@ it("无效的输入元数据不占用队列或消息 ID", async () => {
 	await expect.poll(() => calls.length).toBe(1);
 });
 
+it.each([false, true])("产品提示缓存只使用当前帧的有效边界，覆盖指令=%s", async (override) => {
+	let key: string | undefined;
+	let sent: Context | undefined;
+	const run = await create(
+		() => answer("unexpected"),
+		() => ({
+			instructions: [{ id: "stable", content: "stable", priority: 0 }],
+			modelCallFrameComposer: {
+				async compose({ frame }) {
+					return { ...frame, promptCacheKey: "test-cache" };
+				},
+			},
+			...(override && {
+				agentRunPreparer: {
+					async prepare() {
+						return { instructionOverride: [{ id: "new", content: "other", priority: 0 }] };
+					},
+				},
+			}),
+		}),
+		{
+			stream(_model, context, options) {
+				key = options?.promptCacheKey;
+				sent = context;
+				return answer("ok");
+			},
+		},
+	);
+	await run.session.prompt("prompt");
+	expect(key).toBe("test-cache");
+	expect(sent?.systemPrompt).toBe(override ? "other" : "stable");
+	expect(sent?.systemPromptStableLength).toBe(override ? undefined : 6);
+	if (override) expect(sent?.promptCacheSystemPromptBlocks).toBeUndefined();
+});
+
 it("模型配置失败同样释放原产品租约", async () => {
 	const run = await create(() => answer("unexpected"), undefined, undefined, undefined, { ...model, maxTokens: 0 });
-	await expect(run.session.prompt({ text: "invalid" })).rejects.toThrow();
+	await expect(run.session.prompt({ text: "invalid" })).rejects.toThrow("Durable model or credential unavailable");
 	expect(run.acquired).toHaveLength(1);
 	expect(run.released).toEqual(run.acquired);
 	expect(run.calls).toHaveLength(0);
@@ -1343,7 +1378,12 @@ it("手动摘要写回后完成 Hook 仍持有本次租约，不能交给抢先�
 						summaryMessage: { role: "user", content: "summary", timestamp: 1 },
 					};
 				},
-				async onManualCompactionCommitted() {
+				async onManualCompactionCommitted(record, _input, _signal, document) {
+					expect(document?.entries.at(-1)).toMatchObject({
+						type: "compaction",
+						summary: record.summary,
+						firstKeptEntryId: record.firstKeptEntryId,
+					});
 					entered = true;
 					await pending;
 				},

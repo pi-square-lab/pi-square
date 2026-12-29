@@ -1,4 +1,3 @@
-import type { Api, Model } from "@pi-square/ai";
 import {
 	RUNTIME_HOST_LIFECYCLE_OBSERVATION,
 	type RuntimeHostLifecycleObservation,
@@ -6,14 +5,9 @@ import {
 } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodingAgentHostFromSessionFactory } from "../../src/host/coding-agent-host.js";
-import { createCodingAgentSessionFromPublicOptions } from "../../src/host/sdk-session/session-host.js";
-import { AuthStorage, createCodingAgentModelRuntime, SettingsRuntime } from "../../src/public-api/host-services.js";
-import type {
-	CodingAgentHost,
-	CodingAgentSession,
-	CreateCodingAgentSessionOptions,
-	CreateCodingAgentSessionResult,
-} from "../../src/public-api/sdk/index.js";
+import type { CodingAgentSession, CreateCodingAgentSessionResult } from "../../src/public-api/sdk/index.js";
+import { type CodingAgentHost, createCodingAgentHost } from "../../src/public-api/sdk.js";
+import { managedSdk } from "../fixtures/managed-sdk.js";
 
 describe("Coding Agent Host", () => {
 	const hosts: Pick<CodingAgentHost, "close">[] = [];
@@ -75,49 +69,38 @@ describe("Coding Agent Host", () => {
 
 	it("adapts shared host services without exposing them on Session", async () => {
 		const observationRecords: RuntimeObservationRecord[] = [];
-		const authStorage = AuthStorage.inMemory();
-		const modelRuntime = createCodingAgentModelRuntime(authStorage);
-		const settingsManager = SettingsRuntime.inMemory();
-		settingsManager.setDefaultThinkingLevel("high");
-		const host = createCodingAgentHostFromSessionFactory<CreateCodingAgentSessionOptions>((options, lifecycle) =>
-			createCodingAgentSessionFromPublicOptions(
-				{
-					model: MODEL,
-					activeTools: [],
-					enableMcp: false,
-					enableSubagents: false,
-					includeAgentSkills: false,
-					...options,
-				},
-				{ authStorage, modelRegistry: modelRuntime, settingsManager, onSessionClosed: lifecycle.onClosed },
-			),
-		);
+		const { options, runtime } = await managedSdk();
+		const host = createCodingAgentHost();
 		hosts.push(host);
-
+		const input = options();
 		const first = await host.createSession({
-			storage: { kind: "memory", sessionId: "host-first" },
-			observationHub: {
-				routes: [
-					{
-						port: {
-							record: (record) => {
-								observationRecords.push(record);
+			...input,
+			composition: {
+				...input.composition,
+				observationHub: {
+					routes: [
+						{
+							port: {
+								record(record) {
+									observationRecords.push(record);
+								},
 							},
+							route: { id: "test.sdk-observation" },
 						},
-						route: { id: "test.sdk-observation" },
-					},
-				],
+					],
+				},
 			},
 		});
-		const second = await host.createSession({ storage: { kind: "memory", sessionId: "host-second" } });
-
-		expect(first.session.thinkingLevel).toBe("high");
-		expect(second.session.thinkingLevel).toBe("high");
+		const second = await host.createSession(options());
+		expect(runtime.snapshot().instances).toHaveLength(2);
+		await first.session.prompt("one");
+		expect(second.session.messages).toEqual([]);
 		for (const concrete of ["modelRegistry", "settingsManager", "sessionManager", "resourceLoader"]) {
 			expect(Reflect.has(first.session, concrete)).toBe(false);
 		}
 
 		await first.session.close();
+		expect(runtime.snapshot().instances).toHaveLength(1);
 		expect(
 			observationRecords
 				.filter((record) => record.token === RUNTIME_HOST_LIFECYCLE_OBSERVATION)
@@ -136,16 +119,3 @@ describe("Coding Agent Host", () => {
 function fakeSession(close: () => Promise<void>): CodingAgentSession {
 	return { close } as unknown as CodingAgentSession;
 }
-
-const MODEL: Model<Api> = {
-	id: "host-model",
-	name: "Host Model",
-	api: "openai-responses",
-	provider: "host-provider",
-	baseUrl: "https://example.test",
-	reasoning: true,
-	input: ["text"],
-	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-	contextWindow: 8_000,
-	maxTokens: 1_000,
-};

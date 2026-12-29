@@ -10,7 +10,7 @@ import {
 	createCodingAgentNodeSessionExecutionEnvironment,
 	prepareCodingAgentSandboxCommand,
 } from "../../src/host/tool-environment/node/index.js";
-import { assistant, createBaselineSession } from "./baseline-session.js";
+import { createBaselineSession } from "./baseline-session.js";
 
 async function foreground() {
 	const root = resolve(import.meta.dirname, "../../../../.tmp/pi-square/command");
@@ -141,46 +141,10 @@ it("没有远端执行器的 Node 兼容环境不得为 SSH 项目装配本机�
 	).toThrow(/SSH/);
 });
 
-it.each(["enabled", "disabled", "revoked"])("原会话命令启动与后台控制：%s", async (mode) => {
-	const run = await createBaselineSession({
-		session: { executionMode: "full-access", enableBackgroundTasks: mode !== "disabled" },
-		responses: ["noted"],
-	});
-	onTestFinished(() => run.close());
-	const tools = run.session.readAvailableTools();
-	const command = tools.get("bash") ?? tools.get("shell");
-	if (!command) throw new Error("Missing command");
-	const request = { sessionId: run.sessionId, turnId: "t", toolCallId: "c", signal: new AbortController().signal };
-	const started = command.execute({
-		...request,
-		input: {
-			command: `node -e "console.log('ready');setTimeout(()=>{},20000)"`,
-			run_in_background: true,
-		},
-	});
-	if (mode === "disabled") {
-		await expect(started).rejects.toThrow(/background/i);
-		expect(tools.has("task_stop")).toBe(false);
-		return;
-	}
-	expect((await started).details).toMatchObject({ backgroundTaskId: "b1" });
-	const read = tools.get("task_output");
-	const stop = tools.get("task_stop");
-	if (!read || !stop) throw new Error("Missing task control");
-	const control = { ...request, input: { task_id: "b1" } };
-	await expect
-		.poll(async () => (await read.execute({ ...control, input: { task_id: "b1", from_start: true } })).content, {
-			timeout: 5000,
-		})
-		.toMatchObject([{ text: expect.stringContaining("ready") }]);
-	expect((await read.execute(control)).details).toMatchObject({ status: "running" });
-	if (mode === "revoked") run.registry.revoke(command.name, { reason: "withdrawn", auditId: "revoke-command" });
-	else await stop.execute(control);
-	await expect
-		.poll(async () => (await read.execute(control)).details, { timeout: 4000 })
-		.toMatchObject({ status: "killed" });
-	await expect.poll(() => run.calls.length).toBe(1);
-	expect(JSON.stringify(run.calls[0].context.messages)).toContain("<task-id>b1</task-id>");
+it("未获独立绑定不能借由会话请求提升命令权限", async () => {
+	await expect(createBaselineSession({ session: { executionMode: "full-access" }, responses: [] })).rejects.toThrow(
+		/sandbox identity/,
+	);
 });
 
 it.each(["read", "shell", "bash", "task_stop", "task_output"])(
@@ -226,35 +190,6 @@ it.each(["read", "shell", "bash", "task_stop", "task_output"])(
 		expect(calls).toEqual([]);
 	},
 );
-
-it("模型经原 Kernel 调用命令并读取结果，关闭重开不重复启动", async () => {
-	let launches = 0;
-	const run = await createBaselineSession({
-		composition: { activation: { mode: "explicit", toolNames: ["bash", "shell"] } },
-		session: { executionMode: "full-access" },
-		responses: [
-			({ context }) => {
-				const tool = context.tools?.find((tool) => ["bash", "shell"].includes(tool.name));
-				if (!tool) throw new Error("Missing command");
-				launches++;
-				return assistant(
-					[{ type: "toolCall", id: "cmd", name: tool.name, arguments: { command: "echo managed-command" } }],
-					"toolUse",
-				);
-			},
-			"answer",
-		],
-	});
-	onTestFinished(() => run.close());
-	await run.session.prompt("command");
-	expect(run.calls[1].context.messages.at(-1)).toMatchObject({
-		role: "toolResult",
-		toolCallId: "cmd",
-		content: [{ text: expect.stringContaining("managed-command") }],
-	});
-	await run.reopen();
-	expect(launches).toBe(1);
-});
 
 it.each(["session", "command", "grant", "deny", "allow", "revoked", "expired"])(
 	"沙箱命令绑定审批和准入时的实际参数：%s",

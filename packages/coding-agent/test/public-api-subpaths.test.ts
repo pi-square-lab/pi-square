@@ -17,11 +17,6 @@ import { PI_SQUARE_CLI_GUIDANCE } from "../src/public-api/cli-guidance.js";
 import { createCodingAgentHtmlExportRuntime } from "../src/public-api/export-html.js";
 import * as extensionApi from "../src/public-api/extensions.js";
 import {
-	createCodingAgentHistoricalSessionCatalog,
-	createCodingAgentHistoricalSessionFileHistoryReader,
-	migrateCodingAgentHistoricalSession,
-} from "../src/public-api/historical-sessions.js";
-import {
 	createCodingAgentModelRuntime,
 	createCodingAgentNodeToolEnvironment,
 	createCodingAgentSharedModelController,
@@ -42,10 +37,10 @@ import {
 	runRpcModeWithCapabilities,
 	type SessionStats,
 } from "../src/public-api/rpc.js";
+import * as runtimeApi from "../src/public-api/runtime.js";
 import {
 	createCodingAgentRuntimeExtensionCommandHost,
 	createCodingAgentSessionCapabilityHost,
-	createCodingAgentTurnExecutor,
 } from "../src/public-api/runtime.js";
 import { createCodingAgentSession } from "../src/public-api/sdk.js";
 import { CODING_AGENT_COMPACTION_CONFIGURATION, SettingsRuntime } from "../src/public-api/settings.js";
@@ -100,12 +95,10 @@ describe("coding-agent public subpaths", () => {
 		expect(HostSettingsRuntime).toBe(SettingsRuntime);
 		expect(CODING_AGENT_COMPACTION_CONFIGURATION.id).toBe("coding.compaction");
 		expect(createCodingAgentHtmlExportRuntime).toBeTypeOf("function");
-		expect(createCodingAgentHistoricalSessionCatalog).toBeTypeOf("function");
-		expect(createCodingAgentHistoricalSessionFileHistoryReader).toBeTypeOf("function");
-		expect(migrateCodingAgentHistoricalSession).toBeTypeOf("function");
 		expect(createCodingAgentRuntimeExtensionCommandHost).toBeTypeOf("function");
 		expect(createCodingAgentSessionCapabilityHost).toBeTypeOf("function");
-		expect(createCodingAgentTurnExecutor).toBeTypeOf("function");
+		expect(runtimeApi).not.toHaveProperty("createCodingAgentTurnExecutor");
+		expect(runtimeApi).not.toHaveProperty("createCodingAgentTurnRetryController");
 		expect(createCodingAgentSession).toBeTypeOf("function");
 		expect(PI_SQUARE_CLI_GUIDANCE).toContain("pi-square action search");
 	});
@@ -150,10 +143,6 @@ describe("coding-agent public subpaths", () => {
 				types: "./dist/public-api/host-services.d.ts",
 				import: "./dist/public-api/host-services.js",
 			},
-			"./historical-sessions": {
-				types: "./dist/public-api/historical-sessions.d.ts",
-				import: "./dist/public-api/historical-sessions.js",
-			},
 			"./profile": {
 				types: "./dist/public-api/profile.d.ts",
 				import: "./dist/public-api/profile.js",
@@ -186,6 +175,7 @@ describe("coding-agent public subpaths", () => {
 		expect(Reflect.has(exports as object, "./core/settings-manager.js")).toBe(false);
 		expect(Reflect.has(exports as object, "./knowledge")).toBe(false);
 		expect(Object.keys(exports).filter((key) => key.startsWith("./compat/"))).toEqual([]);
+		expect(exports).not.toHaveProperty("./historical-sessions");
 		expect(Object.keys(exports).filter((key) => key.startsWith("./legacy/"))).toEqual([]);
 		expect(
 			Object.keys(exports).filter((key) => key === "./runtime-host" || key.startsWith("./runtime-host/")),

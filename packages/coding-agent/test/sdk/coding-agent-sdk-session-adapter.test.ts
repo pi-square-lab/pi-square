@@ -12,7 +12,6 @@ import type {
 	CodingAgentSdkSessionRuntimePort,
 } from "../../src/host/sdk-session/runtime-contracts.js";
 import { CodingAgentSdkSessionAdapter } from "../../src/host/sdk-session/session-adapter.js";
-import type { CodingAgentRetryEvent } from "../../src/public-api/sdk/sdk-event-contract.js";
 
 describe("Coding Agent SDK session adapter", () => {
 	it("maps prompt, queue, model and thinking controls onto the narrow Runtime port", async () => {
@@ -90,21 +89,7 @@ describe("Coding Agent SDK session adapter", () => {
 			startedAt: 1,
 		});
 		runtime.emit({ type: "agent.end", messages: [] });
-		runtime.emitRetry({
-			type: "auto_retry_start",
-			attempt: 1,
-			maxAttempts: 3,
-			delayMs: 10,
-			errorMessage: "rate limited",
-		});
-
-		expect(eventTypes).toEqual([
-			"agent_start",
-			"turn_start",
-			"tool_execution_start",
-			"agent_end",
-			"auto_retry_start",
-		]);
+		expect(eventTypes).toEqual(["agent_start", "turn_start", "tool_execution_start", "agent_end"]);
 	});
 
 	it("isolates listeners and closes Runtime ownership exactly once", async () => {
@@ -151,7 +136,6 @@ class FakeSdkRuntime implements CodingAgentSdkSessionRuntimePort {
 	readonly thinkingLevels: ThinkingLevel[] = [];
 	readonly customToolReconfigurations: Array<readonly unknown[] | undefined> = [];
 	readonly observers = new Set<(observation: RuntimeSessionExecutionObservation) => Promise<void> | void>();
-	readonly retryObservers = new Set<(event: CodingAgentRetryEvent) => void>();
 	readonly interruptedSubagents: string[] = [];
 	readonly capabilityCommands: string[] = [];
 	clearFinishedSubagentCalls = 0;
@@ -161,11 +145,6 @@ class FakeSdkRuntime implements CodingAgentSdkSessionRuntimePort {
 		prompt: async () => undefined,
 		selectModel: async () => undefined,
 		setThinkingLevel: () => undefined,
-		subscribeRetryEvents: (handler) => {
-			this.retryObservers.add(handler);
-			return () => this.retryObservers.delete(handler);
-		},
-		readRetryAttempt: () => 0,
 		readActiveToolNames: () => [],
 		readAllTools: () => [],
 		setActiveToolNames: () => undefined,
@@ -178,7 +157,7 @@ class FakeSdkRuntime implements CodingAgentSdkSessionRuntimePort {
 		readSessionName: () => undefined,
 		readScopedModels: () => [],
 		setScopedModels: () => undefined,
-		clearQueue: () => ({ steering: [], followUp: [] }),
+		clearQueue: async () => ({ steering: [], followUp: [] }),
 		readPendingMessageCount: () => 0,
 		readSteeringMessages: () => [],
 		readFollowUpMessages: () => [],
@@ -193,10 +172,6 @@ class FakeSdkRuntime implements CodingAgentSdkSessionRuntimePort {
 		abortCompaction: () => undefined,
 		setAutoCompactionEnabled: () => undefined,
 		readAutoCompactionEnabled: () => true,
-		abortRetry: () => undefined,
-		readIsRetrying: () => false,
-		readAutoRetryEnabled: () => true,
-		setAutoRetryEnabled: () => undefined,
 		setSessionName: async () => undefined,
 		readSessionStats: () => ({
 			sessionFile: undefined,
@@ -308,10 +283,6 @@ class FakeSdkRuntime implements CodingAgentSdkSessionRuntimePort {
 		for (const observer of this.observers) {
 			void observer({ turnId: "turn-1", event, timestamp: 1 });
 		}
-	}
-
-	emitRetry(event: CodingAgentRetryEvent): void {
-		for (const observer of this.retryObservers) observer(event);
 	}
 }
 

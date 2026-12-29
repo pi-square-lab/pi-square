@@ -1,5 +1,6 @@
 import { ChildProcess } from "node:child_process";
 import { channel } from "node:diagnostics_channel";
+import { writeFileSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as knowledge from "@pi-square/runtime-knowledge";
@@ -403,10 +404,23 @@ it("两批并行共享一套物理收据和写页器，互相不能读取对方�
 	expect(rows).toHaveLength(2);
 	expect(await reader("other").list()).toEqual([]);
 	const [a, b] = rows;
-	await expect(cold.read(a.path, b.id, false)).rejects.toThrow();
-	const history = await cold.read(a.path, a.id, false);
-	expect(history.length).toBeGreaterThan(1);
-	expect(await reader("isolated").read(a.path, a.id, true)).toEqual(history);
+	const last = await cold.readPage(a.path, a.id, { limit: 1 });
+	expect(last.entries).toHaveLength(1);
+	expect(last.before).toBeTruthy();
+	const previous = { limit: 40, before: last.before };
+	const first = await cold.readPage(a.path, a.id, previous);
+	expect(first.before).toBeUndefined();
+	expect(first.entries.length + 1).toBe(last.total);
+	expect(first.revision).toBe(last.revision);
+	expect((await reader("isolated").readPage(a.path, a.id, { limit: 40 })).entries).toEqual([
+		...first.entries,
+		...last.entries,
+	]);
+	await expect(cold.readPage(a.path, b.id, { limit: 1 })).rejects.toThrow();
+	await expect(cold.readPage(b.path, b.id, previous)).rejects.toThrow(/cursor/);
+	await expect(reader("isolated").readPage(a.path, a.id, previous)).rejects.toThrow(/cursor/);
+	await expect(reader("other").readPage(a.path, a.id, { limit: 1 })).rejects.toThrow();
+	await expect(cold.readPage(a.path, a.id, { limit: 129 })).rejects.toThrow(/limit/);
 	const [round] = await readdir(state.sessionDir);
 	const directory = join(state.sessionDir, round);
 	const index = join(directory, "knowledge-history-v1.json");
@@ -415,12 +429,19 @@ it("两批并行共享一套物理收据和写页器，互相不能读取对方�
 	const alias = join(state.sessionDir, "37e2c9ed-0db1-4caf-aee9-dc3b68e14442");
 	await symlink(directory, alias, process.platform === "win32" ? "junction" : "dir");
 	await expect(cold.lookup(a.path.replace(directory, alias))).rejects.toThrow("Invalid knowledge directory");
-	await writeFile(index, JSON.stringify({ ...JSON.parse(saved), materials: "0".repeat(64) }));
+	// 线程拿到了原授权；若只在派发前检查，下面的只读页会在材料索引被换掉后仍被交付。
+	const replaceIndex = () => writeFileSync(index, JSON.stringify({ ...JSON.parse(saved), materials: "0".repeat(64) }));
+	process.once("worker", replaceIndex);
+	try {
+		await expect(cold.readPage(a.path, a.id, previous)).rejects.toThrow("Retired record binding");
+	} finally {
+		process.off("worker", replaceIndex);
+	}
 	expect(await cold.list()).toEqual([]);
-	await expect(cold.read(a.path, a.id, false)).rejects.toThrow();
+	await expect(cold.readPage(a.path, a.id, previous)).rejects.toThrow(/cursor/);
 	await writeFile(index, saved);
 	grant.abort();
-	await expect(cold.read(a.path, a.id, false)).rejects.toThrow();
+	await expect(cold.readPage(a.path, a.id, previous)).rejects.toThrow();
 	expect(calls).toHaveLength(3);
 }, 20000);
 

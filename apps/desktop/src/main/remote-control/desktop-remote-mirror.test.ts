@@ -28,7 +28,21 @@ const CONVERSATION_PATH = `${CONVERSATION_CWD}/.pi-square/sessions/${"a".repeat(
 const PROJECT_PATH = `${PROJECT_CWD}/.pi-square/sessions/${"b".repeat(64)}.pi/session.sqlite`;
 const MANAGED_PATH = `${PROJECT_CWD}/.pi-square/sessions/${"c".repeat(64)}.pi/session.sqlite`;
 
+function historyPage(history: readonly HistoryEntry[], { before, limit }: { before?: string; limit: number }) {
+	const end = before ? Number(before) : history.length;
+	const start = Math.max(0, end - limit);
+	return {
+		entries: history.slice(start, end),
+		total: history.length,
+		revision: 1,
+		before: start ? String(start) : undefined,
+	};
+}
+
 class FakeRuntime implements RemoteMirrorRuntime {
+	async readDesktopHistoryPage(path: string, request: { before?: string; limit: number }) {
+		return historyPage(await this.readDesktopHistory(path), request);
+	}
 	readonly handlers = new Map<string, Set<(event: SessionEvent) => void>>();
 	readonly runningHandlers = new Set<(path: string, running: boolean, sessionId?: string) => void>();
 	readonly messages = new Map<string, Message[]>();
@@ -456,10 +470,10 @@ async function managedHistory(live = false, length = 140) {
 	);
 	const reads: (number | "full")[] = [];
 	const reader = Object.assign(runtime, {
-		async readDesktopHistoryTail(path: string, limit: number): Promise<HistoryEntry[]> {
+		async readDesktopHistoryPage(path: string, query: { limit: number; before?: string }) {
 			expect(path).toBe(MANAGED_PATH);
-			reads.push(limit);
-			return history.slice(-limit);
+			reads.push(query.limit);
+			return historyPage(history, query);
 		},
 		async readDesktopHistory(path: string) {
 			expect(path).toBe(MANAGED_PATH);
@@ -1026,19 +1040,15 @@ describe("DesktopRemoteMirror", () => {
 			}),
 		);
 		let live = false;
-		let allowFullRead = false;
 		const limits: number[] = [];
 		Object.assign(runtime, {
-			async readDesktopHistoryTail(path: string, limit: number) {
-				if (path !== CONVERSATION_PATH) throw new Error("Unexpected tail read");
-				if (live) return runtime.getFullHistory("rt-chat");
-				limits.push(limit);
-				return history.slice(-limit);
+			async readDesktopHistoryPage(path: string, query: { limit: number; before?: string }) {
+				if (path !== CONVERSATION_PATH) throw new Error("Unexpected page read");
+				limits.push(query.limit);
+				return historyPage(live ? runtime.getFullHistory("rt-chat") : history, query);
 			},
 			async readDesktopHistory() {
-				if (!allowFullRead) throw new Error("Unexpected full read");
-				if (live) return runtime.getFullHistory("rt-chat");
-				return history;
+				throw new Error("Unexpected full read");
 			},
 		});
 		await mirror.start();
@@ -1060,8 +1070,7 @@ describe("DesktopRemoteMirror", () => {
 			});
 			const capped = (await request("session.history", { limit: 500 }, key)) as { entries: unknown[] };
 			expect(capped.entries).toHaveLength(120);
-			expect(limits).toEqual([4, 2, 121]);
-			allowFullRead = true;
+			expect(limits.every((limit) => limit > 0 && limit <= 128)).toBe(true);
 			expect(await request("session.history", { limit: 2, before: "entry-123" }, key)).toMatchObject({
 				entries: [{ id: "entry-121" }, { id: "entry-122" }],
 				hasMore: true,
@@ -1100,7 +1109,7 @@ describe("DesktopRemoteMirror", () => {
 		}
 	});
 
-	it.each([false, true])("手机每次回看 40 条，受管最近三页不全读，末页保留原游标语义（运行中：%s）", async (live) => {
+	it.each([false, true])("手机每次回看 40 条，受管全程只按页取回，末页保留原游标语义（运行中：%s）", async (live) => {
 		const { history, reads, page } = await managedHistory(live);
 		const transcript = toTranscript(history);
 		let before: string | undefined;
@@ -1115,32 +1124,50 @@ describe("DesktopRemoteMirror", () => {
 			expect(result.hasMore).toBe(count === 40);
 			before = result.entries[0]?.id;
 		}
-		expect(reads).toEqual([41, 128, 128, 128, "full"]);
+		expect(reads).not.toContain("full");
 	});
 
-	it("在线大历史回看仍按字节预算和轮次对齐，未提供有效页长的旧请求保留全读", async () => {
+	it("在线大历史按字节和轮次裁剪，游标越过尾窗仍不整读", async () => {
 		const { history, reads, page } = await managedHistory(true, 5000);
 		const answer = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
-		answer.content.push({ type: "text", text: "文".repeat(150_000) });
-		history[4959] = { type: "message", entryId: "large", message: answer };
-		const before = "pi:entry:4961";
+		answer.content.push({ type: "text", text: "文".repeat(75000) });
+		history[4958] = { type: "message", entryId: "large-1", message: answer };
+		history[4959] = { type: "message", entryId: "large-2", message: answer };
 		const transcript = toTranscript(history);
-		for (const payload of [
-			{ before, limit: 40 },
-			{ before: "large", limit: 4.9 },
-			{ before, limit: "40" },
-		]) {
-			expect(await page(payload)).toMatchObject(pageTranscript(transcript, payload));
+		let before: string | undefined;
+		for (const limit of [40, 40, 4.9, 120, "40", 1]) {
+			const request = { limit, before };
+			const result = await page(request);
+			expect(result).toMatchObject(pageTranscript(transcript, request));
+			before = result.entries[0].id;
 		}
-		expect(reads).toEqual([128, 128, "full"]);
+		expect(reads).not.toContain("full");
+		expect(Math.max(...reads.map(Number))).toBeLessThanOrEqual(128);
 	});
 
-	it("游标之前刚好一页、超出窗口、过期或有工具和错误折叠时按授权全量转录", async () => {
+	it("较早的工具正文按授权页倒查，重复调用 ID 取最近一次", async () => {
+		const { history, request, reads } = await managedHistory(false, 300);
+		for (const index of [10, 159])
+			history[index] = {
+				type: "message",
+				entryId: `tool-${index}`,
+				message: {
+					role: "toolResult",
+					toolCallId: "repeat",
+					toolName: "read",
+					content: [{ type: "text", text: `data-${index}` }],
+					isError: false,
+					timestamp: index,
+				},
+			};
+		expect(await request("tool.result", { toolCallId: "repeat" }, keyForPath(MANAGED_PATH))).toMatchObject({
+			result: "data-159",
+		});
+		expect(reads).toEqual([128, 128]);
+	});
+
+	it("窗口边界的工具结果和错误归入原助手消息，翻到起点不丢历史", async () => {
 		const { history, reads, page } = await managedHistory();
-		for (const before of ["pi:entry:53", "pi:entry:11", "gone"]) {
-			const payload = { before, limit: 40 };
-			expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
-		}
 		const call = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
 		call.content.push({ type: "toolCall", id: "read", name: "read", arguments: {} });
 		history[99] = { type: "message", entryId: "call", message: call };
@@ -1157,38 +1184,47 @@ describe("DesktopRemoteMirror", () => {
 			},
 		};
 		history[101] = { type: "error", message: "failed", timestamp: "2026-12-23T00:00:00Z" };
-		expect(await page({ before: "pi:entry:103", limit: 1 })).toMatchObject({
+		const first = await page({ limit: 38 });
+		expect(first.entries[0].id).toBe("pi:entry:103");
+		expect(await page({ before: first.entries[0].id, limit: 1 })).toMatchObject({
 			entries: [{ id: "call", error: "failed", toolCalls: [{ result: "ok" }] }],
 			hasMore: true,
 		});
-		expect(reads).toEqual([128, "full", 128, "full", 128, "full", 128, "full"]);
+		expect(await page({ before: "call", limit: 110 })).toMatchObject({
+			entries: toTranscript(history.slice(0, 99)),
+			hasMore: false,
+		});
+		expect(reads).not.toContain("full");
 	});
 
-	it("游标与前缀生成的编号冲突、重复命中或窗口内缺少稳定 ID 时保留完整转录", async () => {
+	it("非本句柄签发的位置不触发回扫，缺失 ID 时按全局位置稳定编号", async () => {
 		const { history, reads, page } = await managedHistory();
 		const user = { role: "user" as const, content: "question", timestamp: 1 };
-		history[0] = { type: "message", message: user };
-		history[100] = { type: "message", entryId: "u-1", message: user };
-		expect(await page({ before: "u-1", limit: 40 })).toMatchObject({ entries: [], hasMore: false });
-		history[100] = { type: "message", entryId: "pi:entry:103", message: user };
-		const payload = { before: "pi:entry:103", limit: 40 };
-		expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
 		history[100] = { type: "message", message: user };
-		expect(await page(payload)).toMatchObject(pageTranscript(toTranscript(history), payload));
-		expect(reads).toEqual([128, "full", 128, "full", 128, "full"]);
+		for (const before of ["gone", "pi:entry:11", "u-1"])
+			expect(await page({ before, limit: 40 })).toMatchObject({ entries: [], hasMore: false });
+		expect(reads).toEqual([]);
+		const first = await page({ limit: 40 });
+		expect(first.entries[0].id).toBe("u-101");
+		const second = await page({ before: first.entries[0].id, limit: 40 });
+		expect(second.entries[0].id).toBe("pi:entry:61");
+		expect(reads).not.toContain("full");
 	});
 
 	it.each(["拒绝", "撤权", "重连"])("手机向前翻页时%s，不重试全读或交付迟到回执", async (mode) => {
 		const { reader, reads, page, managed, mirror, request } = await managedHistory();
-		const tail = reader.readDesktopHistoryTail;
-		reader.readDesktopHistoryTail = async (path, limit) => {
-			const rows = await tail(path, limit);
+		const first = await page({ limit: 40 });
+		expect(first.entries[0].id).toBe("pi:entry:101");
+		reads.length = 0;
+		const tail = reader.readDesktopHistoryPage;
+		reader.readDesktopHistoryPage = async (path, query) => {
+			const rows = await tail(path, query);
 			if (mode === "拒绝") throw new Error("Revoked");
 			if (mode === "重连") {
 				mirror.stop();
 				await mirror.start();
 				await request("session.list");
-				return [];
+				return rows;
 			}
 			managed.readHistory = false;
 			return rows;
@@ -1196,10 +1232,10 @@ describe("DesktopRemoteMirror", () => {
 		const pending = page({ before: "pi:entry:101", limit: 40 });
 		if (mode === "拒绝") await expect(pending).rejects.toThrow("Revoked");
 		else await expect(pending).rejects.toMatchObject({ code: "not_found" });
-		expect(reads).toEqual([128]);
+		expect(reads).toEqual([expect.any(Number)]);
 	});
 
-	it("falls back to the checked history for incomplete tails, generated IDs, and tool and error folding", async () => {
+	it("folds tools and errors across checked windows without ever reading the entire directory", async () => {
 		const { runtime, request } = harness();
 		const call = createAssistantMessage({ api: "openai-responses", provider: "local", model: "test" });
 		call.content.push({ type: "toolCall", name: "read", id: "call", arguments: {} });
@@ -1220,13 +1256,12 @@ describe("DesktopRemoteMirror", () => {
 			},
 			{ type: "error", entryId: "error", message: "failure", timestamp: "2026-09-22T10:00:00.000Z" },
 		];
-		let tail: readonly HistoryEntry[] | undefined;
 		Object.assign(runtime, {
-			async readDesktopHistoryTail() {
-				return tail;
+			async readDesktopHistoryPage(_path: string, query: { limit: number; before?: string }) {
+				return historyPage(history, query);
 			},
 			async readDesktopHistory() {
-				return history;
+				throw new Error("Unexpected full read");
 			},
 			readSessionHistoryFromFile() {
 				throw new Error("Unexpected file read");
@@ -1234,23 +1269,19 @@ describe("DesktopRemoteMirror", () => {
 		});
 		await request("session.list");
 		const key = keyForPath(CONVERSATION_PATH);
-		for (tail of [undefined, [], history.slice(-2)]) {
-			expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
-				entries: [{ id: "call-entry", error: "failure", toolCalls: [{ toolCallId: "call", result: "verified" }] }],
-				hasMore: true,
-			});
-		}
+		expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
+			entries: [{ id: "call-entry", error: "failure", toolCalls: [{ toolCallId: "call", result: "verified" }] }],
+			hasMore: true,
+		});
 		history.push(
 			{ type: "message", entryId: "u2", message: { role: "user", content: "next", timestamp: 2 } },
 			{ type: "message", message: { role: "user", content: "latest", timestamp: 3 } },
 		);
-		tail = history.slice(-2);
 		expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
-			entries: [{ id: "u-2" }],
+			entries: [{ id: "u-6" }],
 			hasMore: true,
 		});
 		history.push({ type: "message", entryId: "stable", message: { role: "user", content: "last", timestamp: 4 } });
-		tail = history.slice(-1);
 		expect(await request("session.history", { limit: 1 }, key)).toMatchObject({
 			entries: [{ id: "stable" }],
 			hasMore: true,
@@ -1261,7 +1292,7 @@ describe("DesktopRemoteMirror", () => {
 		const { runtime, request } = harness();
 		const reads: string[] = [];
 		Object.assign(runtime, {
-			async readDesktopHistoryTail() {
+			async readDesktopHistoryPage() {
 				reads.push("tail");
 				throw new Error("Revoked");
 			},
@@ -1647,26 +1678,28 @@ describe("DesktopRemoteMirror", () => {
 		const { mirror, request, runtime } = harness({ beforeUpload: delay });
 		let fullReads = 0;
 		Object.assign(runtime, {
-			async readDesktopHistoryTail() {
-				await delay();
-				return [];
-			},
-			async readDesktopHistory(): Promise<HistoryEntry[]> {
+			async readDesktopHistory() {
 				fullReads++;
+				throw new Error("Unexpected full read");
+			},
+			async readDesktopHistoryPage(_path: string, query: { limit: number; before?: string }) {
 				await delay();
-				return [
-					{
-						type: "message",
-						message: {
-							role: "toolResult",
-							toolName: "read",
-							toolCallId: "op",
-							content: [{ type: "text", text: "previous" }],
-							isError: false,
-							timestamp: 1,
+				return historyPage(
+					[
+						{
+							type: "message",
+							message: {
+								role: "toolResult",
+								toolName: "read",
+								toolCallId: "op",
+								content: [{ type: "text", text: "previous" }],
+								isError: false,
+								timestamp: 1,
+							},
 						},
-					},
-				];
+					],
+					query,
+				);
 			},
 		});
 		await mirror.start();

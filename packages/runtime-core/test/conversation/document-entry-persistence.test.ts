@@ -21,11 +21,6 @@ const EVENTS: readonly StoredSessionEvent[] = [
 	},
 	{ ...base, type: "context.appended", record: contextRecord },
 	{ sessionId: SESSION_ID, timestamp: 1, type: "context.recorded", record: contextRecord },
-	{
-		...base,
-		type: "context.compacted",
-		record: { id: "compaction-1", sourceMessageCount: 2, resultMessageCount: 1, summary: "legacy" },
-	},
 	{ ...base, type: "turn.completed", stopReason: "stop" },
 	{ ...base, type: "turn.cancelled" },
 	{
@@ -50,11 +45,6 @@ describe("conversationDocumentEntryPersistence", () => {
 	it("keeps turn.failed implicit so its reference is never persisted", () => {
 		const failed = EVENTS.find((event) => event.type === "turn.failed");
 		expect(failed && conversationDocumentEntryPersistence(failed)).toBe("implicit");
-	});
-
-	it("treats legacy compaction records as non-document events", () => {
-		const legacy = EVENTS.find((event) => event.type === "context.compacted");
-		expect(legacy && conversationDocumentEntryPersistence(legacy)).toBe("none");
 	});
 });
 

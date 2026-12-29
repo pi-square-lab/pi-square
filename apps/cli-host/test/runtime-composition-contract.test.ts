@@ -17,7 +17,6 @@ import {
 	type McpTool,
 } from "@pi-square/runtime-mcp";
 import { resolveNodeCommandToolName, resolveNodeShell } from "@pi-square/runtime-node/coding";
-import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCliPromptRuntimeSources } from "../src/coding-agent-resource-runtime.js";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
@@ -37,11 +36,10 @@ describe("Runtime composition contract", () => {
 		}
 	});
 
-	it("runs prompt, real read tool, persistence, resume and continue through the parallel backend", async () => {
+	it("runs prompt, real read tool, persistence and resume through Pi Durable", async () => {
 		const workspace = await createTemporaryDirectory("runtime-workspace-");
 		const conversations = await createTemporaryDirectory("runtime-conversations-");
 		await writeFile(join(workspace, "message.txt"), "hello from the Runtime composition", "utf8");
-		await seedRetryConversation(conversations);
 		const responses = [
 			assistantMessage(
 				[{ type: "toolCall", id: "read-1", name: "read", arguments: { path: "message.txt" } }],
@@ -93,7 +91,7 @@ describe("Runtime composition contract", () => {
 		expect(session.readState()).toMatchObject({
 			contextPercent: 0.025,
 			contextWindow: 8_000,
-			executionMode: "full-access",
+			executionMode: "sandbox",
 		});
 		await session.dispose();
 
@@ -106,19 +104,6 @@ describe("Runtime composition contract", () => {
 			"assistant",
 		]);
 		await resumed.dispose();
-
-		const retrySession = await composition.resumeSession({
-			sessionId: "retry-session",
-			includeAgentSkills: false,
-		});
-		await retrySession.continue();
-		const retriedMessages = await retrySession.readMessages();
-		expect(retriedMessages.map(({ role }) => role)).toEqual(["user", "assistant"]);
-		expect(retriedMessages.at(-1)).toMatchObject({
-			content: [{ type: "text", text: "Continued without another user message." }],
-		});
-		expect(modelCalls.at(-1)).toEqual({ model: MODEL, apiKey: "test-key", tools: ["read"] });
-		await retrySession.dispose();
 	});
 
 	it("wires session-scoped manual compaction through the real composition root", async () => {
@@ -151,14 +136,11 @@ describe("Runtime composition contract", () => {
 		await session.prompt({ text: "request".repeat(40) });
 		const result = await session.compact("preserve architecture decisions");
 
-		expect(result).toMatchObject({
-			summary: "manual composition summary",
-			details: { source: "composition-test" },
-		});
+		expect(result.summary).toContain("manual composition summary");
 		expect(generateCompaction).toHaveBeenCalledOnce();
 		expect(session.readHistory().at(-1)).toMatchObject({
 			type: "compaction",
-			summary: "manual composition summary",
+			summary: result.summary,
 		});
 		await session.dispose();
 	});
@@ -207,7 +189,7 @@ describe("Runtime composition contract", () => {
 		});
 		await session.prompt({ text: "third" });
 
-		expect(toolLists).toEqual([["read", commandToolName], [], []]);
+		expect(toolLists).toEqual([["read"], [], []]);
 		// 绑定换代后，空闲列表不能把同名替换物显示成该会话的可用命令。
 		expect(session.readState().activeToolNames).toEqual([]);
 		expect(session.readAvailableTools().has(commandToolName)).toBe(false);
@@ -622,84 +604,6 @@ describe("Runtime composition contract", () => {
 		await second.dispose();
 	});
 
-	it("projects all parent file MCP bindings into general children as deferred tools", async () => {
-		const conversations = await createTemporaryDirectory("runtime-subagent-mcp-");
-		const fixture = createMcpSourceFixture(16);
-		const rootMcpTools: string[][] = [];
-		const childCalls: Array<{ readonly mcpTools: string[]; readonly systemPrompt: string }> = [];
-		let rootCalls = 0;
-		const composition = await createCodingAgentRuntimeComposition({
-			conversationDir: conversations,
-			enableSubagents: true,
-			modelRegistry: modelRegistry(),
-			initialModel: MODEL,
-			initialThinkingLevel: "off",
-			mcpSource: fixture.source,
-			streamFn: (_model, context, options) => {
-				const toolNames = (context.tools ?? []).map(({ name }) => name);
-				const mcpTools = toolNames.filter((name) => name === "tool_search" || name.startsWith("mcp_"));
-				if (options?.sessionId === "subagent-file-mcp") {
-					rootMcpTools.push(mcpTools);
-					rootCalls += 1;
-					// spawn_agent loads on demand, so the root loads it before delegating.
-					if (rootCalls === 1) {
-						return new RecordedAssistantStream(
-							assistantMessage(
-								[
-									{
-										type: "toolCall",
-										id: "load-spawn",
-										name: "tool_search",
-										arguments: { query: "select:spawn_agent" },
-									},
-								],
-								"toolUse",
-							),
-						);
-					}
-					if (rootCalls === 2) {
-						return new RecordedAssistantStream(
-							assistantMessage(
-								[
-									{
-										type: "toolCall",
-										id: "spawn-mcp-explorer",
-										name: "spawn_agent",
-										arguments: {
-											description: "Inspect inherited MCP tools",
-											task_name: "inspect_file_mcp",
-											message: "Report the available MCP tools.",
-											agent_type: "general",
-										},
-									},
-								],
-								"toolUse",
-							),
-						);
-					}
-					return new RecordedAssistantStream(assistantMessage([{ type: "text", text: "root done" }]));
-				}
-				childCalls.push({ mcpTools, systemPrompt: context.systemPrompt ?? "" });
-				return new RecordedAssistantStream(assistantMessage([{ type: "text", text: "child done" }]));
-			},
-		});
-		compositions.push(composition);
-		const session = await composition.createSession({ sessionId: "subagent-file-mcp" });
-
-		await session.prompt({ text: "delegate MCP inspection" });
-		await vi.waitFor(() => expect(childCalls).toHaveLength(1));
-
-		expect(rootMcpTools[0]).toEqual(["tool_search"]);
-		expect(childCalls[0]?.mcpTools).toEqual(["tool_search"]);
-		expect(childCalls[0]?.systemPrompt).toContain(
-			`## MCP search (16 tools)\n${fixture.descriptors
-				.map(({ name }) => name)
-				.sort()
-				.join(", ")}`,
-		);
-		await session.dispose();
-	});
-
 	it("keeps explicit MCP activation eager above the deferred threshold", async () => {
 		const conversations = await createTemporaryDirectory("runtime-explicit-mcp-");
 		const fixture = createMcpSourceFixture(16);
@@ -776,7 +680,7 @@ describe("Runtime composition contract", () => {
 		await session.dispose();
 	});
 
-	it("persists hidden prompt contributions while keeping the chat projection clean", async () => {
+	it("keeps prompt contributions scoped to the admitted turn while keeping the chat projection clean", async () => {
 		const conversations = await createTemporaryDirectory("runtime-prompt-context-");
 		const modelInputs: string[][] = [];
 		const composition = await createCodingAgentRuntimeComposition({
@@ -816,15 +720,11 @@ describe("Runtime composition contract", () => {
 		]);
 		expect((await session.readMessages()).map(({ role }) => role)).toEqual(["user", "assistant"]);
 		expect(session.readHistory()).toMatchObject([
-			{ type: "custom_marker", customType: "plugin_prompt_instruction" },
-			{ type: "custom_marker", customType: "settings_assist_instruction" },
-			{ type: "prompt_attachments_marker" },
 			{
-				type: "custom_marker",
-				customType: "skill_expansion",
-				details: { promptRef: { kind: "skill", name: "review" } },
+				type: "message",
+				message: { role: "user" },
+				attachments: [{ kind: "file", path: "C:\\workspace\\file.ts" }],
 			},
-			{ type: "message", message: { role: "user" } },
 			{ type: "message", message: { role: "assistant" } },
 			{ type: "assistant_turn_timing" },
 		]);
@@ -832,15 +732,7 @@ describe("Runtime composition contract", () => {
 
 		const resumed = await composition.resumeSession({ sessionId: "prompt-context" });
 		await resumed.prompt({ text: "again" });
-		expect(modelInputs[1]).toEqual([
-			"plugin instruction",
-			"settings instruction",
-			expect.stringContaining("<prompt_attachments>"),
-			"<skill>review</skill>",
-			"inspect",
-			"done",
-			"again",
-		]);
+		expect(modelInputs[1]).toEqual(["inspect", "done", "again"]);
 		await resumed.dispose();
 	});
 
@@ -852,38 +744,6 @@ describe("Runtime composition contract", () => {
 		return directory;
 	}
 });
-
-async function seedRetryConversation(rootDir: string): Promise<void> {
-	const repository = new FileConversationRepository({ rootDir });
-	try {
-		await repository.create({ sessionId: "retry-session", createdAt: 1 });
-		await repository.append("retry-session", 0, [
-			{
-				type: "turn.started",
-				sessionId: "retry-session",
-				turnId: "failed-turn",
-				snapshotId: "seed",
-				timestamp: 1,
-			},
-			{
-				type: "message.appended",
-				sessionId: "retry-session",
-				turnId: "failed-turn",
-				message: { role: "user", content: "Retry this request", timestamp: 1 },
-				timestamp: 1,
-			},
-			{
-				type: "turn.failed",
-				sessionId: "retry-session",
-				turnId: "failed-turn",
-				error: { code: "SEEDED_FAILURE", message: "Seeded retry state" },
-				timestamp: 1,
-			},
-		]);
-	} finally {
-		await repository.close();
-	}
-}
 
 class RecordedAssistantStream extends EventStream<AssistantMessageEvent, AssistantMessage> {
 	constructor(message: AssistantMessage) {

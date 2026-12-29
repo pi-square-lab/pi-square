@@ -58,6 +58,7 @@ describe("Goal execution through the Google provider", () => {
 		registry.register({ ...adapter, streamSimple: (request) => adapter.stream(request) });
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir: directory,
+			goal: true,
 			cwd: directory,
 			workspaceFacts: "Isolated test workspace",
 			modelRegistry: {
@@ -77,13 +78,13 @@ describe("Goal execution through the Google provider", () => {
 		disposals.push(() => composition.dispose());
 		const session = await composition.createSession({ sessionId: "goal-session", cwd: directory });
 		disposals.push(() => session.dispose());
-		return { session, requests, contexts, responses };
+		return { session, requests, contexts, responses, start: () => composition.startGoal(session) };
 	}
 
 	it.each(["new", "existing", "resumed"] as const)(
 		"starts a %s session goal, executes Todo, completes, and keeps startup context out of history",
 		async (scenario) => {
-			const { session, requests, contexts, responses } = await createSession();
+			const { session, requests, contexts, responses, start } = await createSession();
 			if (scenario === "existing") {
 				responses.push(textResponse("Earlier answer"));
 				await session.prompt({ text: "Earlier task" });
@@ -101,7 +102,7 @@ describe("Goal execution through the Google provider", () => {
 				textResponse("Todo tested; stopped."),
 			);
 
-			await session.continue();
+			await start();
 
 			expect(
 				(await session.readMessages()).filter((message) => message.role === "assistant" && message.failure),
@@ -110,7 +111,7 @@ describe("Goal execution through the Google provider", () => {
 			expect(contexts[firstRequest]?.systemPrompt).toContain("<goal_objective>\n测试一下todo就停止");
 			expect(contexts[firstRequest]?.messages.at(-1)).toMatchObject({
 				role: "user",
-				content: expect.stringContaining("Begin working toward the active goal"),
+				content: [{ type: "text", text: expect.stringContaining("Begin working toward the active goal") }],
 			});
 			expect(JSON.stringify(requests[firstRequest + 1]?.contents)).toContain("Created 1 todo items");
 			expect(JSON.stringify(requests[firstRequest + 2]?.contents)).toContain('"functionResponse"');
@@ -135,7 +136,8 @@ describe("Goal execution through the Google provider", () => {
 		const goal = await session.invokeExtension(CODING_AGENT_GOAL_CREATE, { objective: "Test Todo" });
 		responses.push(toolResponse("update_goal", { goal_id: goal.goalId, status: "paused" }), textResponse("Paused."));
 
-		await session.prompt({ text: "Pause this goal" });
+		const result = await session.prompt({ text: "Pause this goal" });
+		expect(result.status).toBe("completed");
 
 		expect(contexts[0]?.messages.map(messageText)).toEqual(["Pause this goal"]);
 		expect(await session.invokeExtension(CODING_AGENT_GOAL_STATE_READ, undefined)).toMatchObject({

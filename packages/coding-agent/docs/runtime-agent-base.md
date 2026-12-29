@@ -3,7 +3,7 @@
 本文说明生产 `CodingAgentRuntimeComposition` 如何使用 `@pi-square/runtime-core/agents`。它补充
 [Runtime Core 自定义 Agent 指南](../../runtime-core/docs/custom-agents.md)：后者解释通用基座，本文只解释 Coding Agent
 这个复杂产品 Agent 的接线、配置和生命周期。唯一 Host 的所有权决策见
-[ADR-0084](../../../docs/adr/0084-runtime-host-owns-agent-control-plane.md)。
+[持久化执行与宿主职责](../../../docs/adr/durable-agent-host-core.md)。
 
 ## 结论
 
@@ -32,7 +32,7 @@ createCodingAgentRuntimeComposition()
   -> 每个请求从 Registry 创建独立 RuntimeAgentInstance
   -> Definition.prepareSession() 直接准备产品 RuntimeAgentSessionPlan
   -> RuntimeAgentSession 编译 Prompt / Tool / MCP Feature / Extension
-  -> KernelRuntimeSessionBackend 使用该 Session 的 snapshotProvider 执行 Turn
+  -> 后端从该 Session 获取本轮快照，Pi Durable Harness 执行并提交
 ```
 
 这里必须保持一个关键不变量：同一个产品 Session 只有 `RuntimeAgentSession` 一个能力编译和 Snapshot Provider 事实源。
@@ -52,7 +52,8 @@ import { createCodingAgentRuntimeComposition } from "@pi-square/coding-agent/com
 
 const composition = await createCodingAgentRuntimeComposition({
   ...codingAgentPlatformOptions,
-});
+  createConversationPersistence: product.createConversationPersistence,
+}, product.createBackend);
 
 console.log(composition.agentRuntime);
 // { agentId: "coding-agent" }
@@ -61,7 +62,7 @@ console.log(composition.agentRuntime);
 await composition.dispose();
 ```
 
-示例中的 `codingAgentPlatformOptions` 代表现有的模型、Conversation persistence、Tool environment 等必填平台端口，
+`product` 是宿主以受信目录、修订及模型流创建的受管产品实例，见 [SDK](sdk.md)。示例中的 `codingAgentPlatformOptions` 代表现有的模型、Conversation persistence、Tool environment 等必填平台端口，
 不是仓库导出的对象。
 
 这里的“独立控制面”只表示 Composition 自己拥有 `RuntimeAgentRuntime`；真正创建 Conversation Session 时，SDK、CLI
@@ -71,7 +72,7 @@ Session Host。
 ### 应用使用唯一 RuntimeHost
 
 一个进程需要承载多个工作区或多个平级主 Agent 时，由应用组合根创建唯一 `RuntimeHost`。Backend factory 在 Host
-构造期间取得 `agents`，发布 Coding Agent Definition，并把同一控制面交给工作区 Composition/Backend Pool：
+构造期间取得 `agents`，发布 Coding Agent Definition，并把同一控制面交给工作区受管后端：
 
 ```ts
 import {
@@ -84,7 +85,7 @@ const host = new RuntimeHost({
   observationPort: applicationHub,
   createSessionBackend: ({ agents }) => {
     publishCodingAgentExecutionRuntimeDefinition(agents);
-    return createApplicationCodingAgentBackendPool({
+    return createManagedApplicationBackend({
       ...codingAgentPlatformOptions,
       agentRuntime: { runtime: agents, agentId: "coding-agent" },
       observationHub: { parent: applicationHub },
@@ -93,12 +94,12 @@ const host = new RuntimeHost({
 });
 
 await host.createSession({ cwd, model });
-await host.close(); // 统一关闭 Session、Backend Pool、Agent 控制面和直接拥有的根 Hub
+await host.close(); // 统一关闭 Session、受管后端、Agent 控制面和直接拥有的根 Hub
 ```
 
-`createApplicationCodingAgentBackendPool()` 代表应用自己的 `RuntimeHostSessionBackend` 工厂，不是 Coding Agent 导出的隐藏 API。
+`createManagedApplicationBackend()` 代表应用自己的 `RuntimeHostSessionBackend` 工厂，不是 Coding Agent 导出的隐藏 API。
 注入 `runtime` 后，Registry 的发布权属于 RuntimeHost，所以不能同时传 `agentRuntime.definition` 或
-`agentRuntime.source`。Desktop 采用这一方式：各工作区 Composition 共享 Registry，每个会话拥有独立 Instance。
+`agentRuntime.source`。每个会话拥有独立 Instance。
 同一工作区的多个会话可继续复用 MCP Source、工具目录和持久化基础设施；关闭一个会话不会关闭共享连接。
 
 ## 名称相似但职责不同的对象
@@ -110,16 +111,13 @@ await host.close(); // 统一关闭 Session、Backend Pool、Agent 控制面和�
 | `RuntimeHost` | Agent Backend 准入、Conversation Session 索引、公共控制面与统一关闭 | 是 |
 | `RuntimeActiveSessionHost` | 在一个产品 Session facade 内串行化 new/resume/fork，并原子切换当前 identity | 否 |
 | 公共 `CodingAgentHost` | SDK 便利所有权组，批量持有和关闭多个配置彼此隔离的 Coding Agent Session | 否 |
-| `DesktopRuntimeBackendPool` | 按 workspace/scope 复用 Coding Agent Composition，并实现 RuntimeHost Backend Port | 否 |
-| `CatalogRoutedRuntimeHostSessionBackend` | 按持久化格式归属选择 legacy/greenfield Backend，禁止错误格式回退 | 否 |
+| Durable Backend | 取得存储族写权，绑定产品，投影已提交事实并在关闭后交锁 | 否 |
 
 公共 `CodingAgentHost` 保留名称是为了 SDK 兼容。它的每个成员允许使用不同 cwd、Storage、Tool、MCP、Extension Source
 和模型资源，因此每个成员内部拥有隔离的 Composition + RuntimeHost；它不提供 Agent Registry，也不能用来安装不同
 `agentId`。需要在一个进程中动态创建、替换或退役多个平级主 Agent 时，应使用 `RuntimeHost.installAgent()`。
 
-Desktop 的三层选择也不是重复路由：`RuntimeHost.agentBackends` 按 Agent/revision 路由，Catalog Router 按磁盘格式路由，
-Backend Pool 按 workspace Composition scope 路由。三个 key、生命周期和失败语义均不同；合并后会让 Agent 更新、格式兼容
-和工作区资源所有权互相耦合。
+应用按受信工作区、登记路径和原绑定修订选择受管会话，不扫描其他产品或按文件格式回退。
 
 ## 自定义 Coding Agent revision
 
@@ -173,14 +171,14 @@ publishCodingAgentExecutionRuntimeDefinition(host, {
 - 已存在的 Session/Instance 继续使用它创建时固定的旧 revision；
 - 已运行的 Session、在途 Turn 和 Snapshot lease 不变；
 - Coding Agent 产品 facade 当前不暴露 Definition 热 rollout；要切换 execution Definition，应关闭并恢复对应 Session；
-- Conversation continuation 只原子重绑 Session identity，不改变 revision 或 lease。
+- 受管提交始终归属于原会话；独立切换时创建新的 Instance，不借用旧写权。
 
 这个边界使 Prompt、Tool schema、handler、模型绑定和 Extension 不会在一次运行中跨代混用。
 
 `agentRuntime.instanceId` 已移除，Composition 不再代表单一实例。调用方应从会话查询运行身份，不持久化 instanceId。
 恢复历史保留 Conversation identity，但会分配新的 Instance；普通新建与恢复默认使用当前 Definition revision。
 这不会改变历史格式或重放模型/工具，也不等于进程、文件或权限隔离。详见
-[ADR-0095](../../../docs/adr/0095-conversation-owned-agent-instances.md)。
+[独立会话与受管入口](../../../docs/agent/durable-runtime/12-pi-square.md)。
 
 ## 两个 Definition 工厂不要混用
 
@@ -202,7 +200,7 @@ Session 摘要先进入自己的产品子 Hub，再无损汇聚到应用 Hub。�
 日志、原生 Span、审计与业务事件合成一种语义。
 
 SDK Session 现在从 Composition 子 Hub 取得非所有权 Publisher，同时注入其内部 RuntimeHost 与
-RuntimeActiveSessionHost。因此 workspace 准备、队列 sidecar、Session observer/listener、Session 切换清理，以及
+RuntimeActiveSessionHost。因此 workspace 准备、Session observer/listener、Session 切换清理，以及
 Agent/Tool/MCP/Prompt 等产品事件都进入同一观测树；关闭 RuntimeHost 不会提前关闭 Composition Hub。没有注入上层 Hub
 时仍可在 `composition.observations` 本地挂 Adapter 单独观测。高层 `createCodingAgentSession()` 可通过
 `observationHub.parent/routes` 完成同样接线，不需要深度导入 Composition 实现。
@@ -215,32 +213,18 @@ Desktop 当前只把关键控制面 Observation 投影为日志：
 - 不包含 Prompt、用户消息、Tool/MCP 参数或结果、凭证、原始错误 message/stack；
 - 普通 Session create/close 成功不逐条记录，避免高频噪声。
 
-自动重试的状态机、退避、取消和 RuntimeHost 失败事件顺序由 Runtime Core 的
-`RuntimeTurnRetryCoordinator` / `withRuntimeHostSessionRetry()` 统一实现。Coding Agent 只提供设置来源、历史失败兼容和
-SDK/RPC 事件投影。Desktop 将同一个 RuntimeHost Publisher 注入工作区 Composition 与重试装饰器，因此
-`runtime.retry.lifecycle` 和 `runtime.retry.issue` 会与 Agent/Session 事件进入同一观测树；安全 payload 不包含错误正文、
-Prompt 或用户内容。
+模型失败和可重试性由受管后端及原回执决定。产品层不叠加会话重试装饰器。压缩沿用本轮绑定的产品策略，提交和取消交给原 Harness；记忆日志通过文档参与者观察本次挂接后的已提交事件，重开不重放日志写入。
 
-Context/Compaction 采用相同边界：Runtime Core 的 Context Strategy、Committer 与 Session Controller 负责 Turn 检查点、
-取消、持久化和 continuation 事务，并提供通用 usage tracker 与连续失败熔断器；Coding Agent 保留阈值、overflow、
-keep-tail、摘要格式、Memory、Hook、Extension、图片恢复和 Prefire。`DefaultCodingAgentContextRuntime` 只负责 Turn-bound
-generation 与合同委托，自动策略、手动策略和提交后生命周期互不混合。Prefire 的 cached/failed/cancelled 通过
-`coding-agent.context.compaction-prefire` 进入产品子 Hub，再由上层统一汇聚；安全 payload 不包含摘要、消息、凭证或错误正文。
-
-Tool 整组替换（当前用于 Session execution mode）由 `runtime-tools` 的 `GenerationalCodingToolCatalog` 统一持有代际和 lease；
-Coding 只选择具体 Sandbox/后台 Tool 与激活策略。Subagent 的 FIFO、并发、恢复和 delivery generation 继续由
-`runtime-subagents` 独立持有，Coding 只组合 Profile、child Session、持久化和模型可见 Tool。协调器、恢复、通知投递及
-Session observation 的失败通过 `coding-agent.subagent.issue` 汇入同一观测树，不包含任务正文、路径或错误 message。
+Tool 整组替换由 `runtime-tools` 的 `GenerationalCodingToolCatalog` 持有代际和 lease。独立子任务使用 Pi 原生 Task；按次审批，停止和手动查询按原子任务身份处理，不在产品组合根创建第二个队列。
 
 Session Extension 的 Definition 排序、初始化回滚、Service/Signal/Endpoint、Document Participant、continuation、迟订阅状态与
-逆序释放全部由 Runtime Core 的 `SessionExtensionComposition` 持有，并通过标准 RuntimeHost Adapter 暴露控制面。Pi
-compatibility 仍是 Coding Agent 的第三方协议反腐层；只有已经存在 pi-square native 合同且能满足原子注册、Turn generation 和
+逆序释放全部由 Runtime Core 的 `SessionExtensionComposition` 持有，并通过标准 RuntimeHost Adapter 暴露控制面。仅支持本版随包插件；只有已经存在 pi-square native 合同且能满足原子注册、Turn generation 和
 owned teardown 的子集才会映射。Pi TUI、近似事件以及尚无稳定所有权的 flag/provider/event-bus 明确 fail-closed。
 
 ## 生命周期与特殊说明
 
 - 应用只调用 `RuntimeHost.close()`；Host 依次关闭 Session、拥有的 Backend、Agent 控制面和直接注入的根 Observation Port。
-- 子 Agent 的 Coding Composition 可共享父级 Agent 控制面和 `agentId`，但创建独立 Instance；这只是资源复用，不改变其产品层主从语义。
+- 子任务不从父会话继承执行权限；未绑定策略、未获批准或撤权时拒绝。
 - `agentRuntime.instanceConfiguration` 作为 `unknown` 传给 execution Definition 的 transform；transform 必须自行校验。
   标准 Definition 的 Plan 工厂与它分字段传递，不再借用 Session configuration 传一次性回调。
 - 相同 `agentId` 只能由一个 Source 拥有；更新时保持 `source.id`，增加 `source.revision`。

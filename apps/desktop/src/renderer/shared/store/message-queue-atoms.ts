@@ -12,9 +12,8 @@ import {
 } from "./chat-atoms";
 
 /**
- * kernel 输入队列的渲染端镜像条目（ADR-0060）。队列唯一属主是主进程 kernel 的
- * SessionInputQueue；渲染端只消费 queue.changed 事件与 getQueueState 快照，
- * 所有修改（移除/重排/立即发送/继续/清空）都走 IPC 回 kernel。
+ * Pi Inbox 的渲染端镜像。这里只消费 queue.changed 和 getQueueState 快照；
+ * 所有修改通过 IPC 等待写者确认，已取回的草稿不参与自动投递。
  */
 export interface QueuedMessage {
 	id: string;
@@ -44,12 +43,12 @@ export interface StashedRecalledMessage {
 export const messageQueueBySessionAtom = atom<Map<string, QueuedMessage[]>>(new Map());
 
 /**
- * 已从 kernel 队列原子移出，但因用户在覆盖确认框中选择取消而暂存的可恢复条目。
+ * 已从 Inbox 原子移出，但因用户在覆盖确认框中选择取消而暂存的可恢复条目。
  * 保持在抽屉中可见，用户可随时再次点击「撤回修改」或「删除」，避免消息丢失。
  */
 export const stashedRecalledBySessionAtom = atom<Map<string, StashedRecalledMessage[]>>(new Map());
 
-/** abort/error 后 kernel 队列进入 paused（pause-on-terminal），UI 据此提示「继续发送」。 */
+/** abort/error 后 Inbox 进入 paused，UI 据此提示「继续发送」。 */
 export const messageQueuePausedBySessionAtom = atom<Map<string, boolean>>(new Map());
 
 export interface TurnStop {

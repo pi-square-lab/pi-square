@@ -1,130 +1,44 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AuthStorage } from "@pi-square/coding-agent/host-services";
-import { NodeTransactionalTextStorage, nodeConfigurationValueResolver } from "@pi-square/runtime-node/host";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { migrateAuthToAuthJson, runMigrations } from "../src/startup-migrations.js";
-import { registerCliHome, useCliHome } from "./support/cli-home.js";
+import { ENV_SERVER_URL } from "@pi-square/coding-agent/config";
+import { afterEach, expect, it, vi } from "vitest";
+import { createCliCodingAgentBootstrap } from "../src/coding-agent-bootstrap.js";
+import { createAgentRpcFixture } from "./support/agent-rpc-test-process.js";
+import { useCliHome } from "./support/cli-home.js";
 
-describe("auth credential migration", () => {
-	let agentDir: string;
-	let root: string;
+afterEach(() => {
+	vi.unstubAllEnvs();
+});
 
-	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), "coding-agent-auth-migration-"));
-		agentDir = useCliHome(root).agentDir;
-		mkdirSync(agentDir);
-	});
-
-	afterEach(() => {
-		vi.unstubAllEnvs();
-		rmSync(root, { recursive: true, force: true });
-	});
-
-	test("migrates legacy OAuth and API-key credentials into the validated auth document", () => {
-		writeFileSync(
-			join(agentDir, "oauth.json"),
-			JSON.stringify({
-				legacyOauth: {
-					refresh: "legacy-refresh",
-					access: "legacy-access",
-					expires: Date.now() + 60_000,
-					projectId: "legacy-project",
-				},
-			}),
-		);
-		writeFileSync(
-			join(agentDir, "settings.json"),
-			JSON.stringify({ theme: "dark", apiKeys: { legacyApi: "legacy-key" } }),
-		);
-
-		expect(migrateAuthToAuthJson()).toEqual(["legacyOauth", "legacyApi"]);
-
-		const storage = AuthStorage.fromStorage(new NodeTransactionalTextStorage(join(agentDir, "auth.json")), {
-			configurationValueResolver: nodeConfigurationValueResolver,
-		});
-		expect(storage.get("legacyOauth")).toMatchObject({
-			type: "oauth",
-			projectId: "legacy-project",
-		});
-		expect(storage.get("legacyApi")).toEqual({ type: "api_key", key: "legacy-key" });
-		expect(storage.drainErrors()).toEqual([]);
-		expect(existsSync(join(agentDir, "oauth.json.migrated"))).toBe(true);
-		expect(JSON.parse(readFileSync(join(agentDir, "settings.json"), "utf-8"))).toEqual({ theme: "dark" });
-	});
-
-	test.each([
-		[{ transport: "sse" }, "sse"],
-		[{ transport: "auto" }, "prefer-websocket"],
-		[{ transport: "websocket" }, "prefer-websocket"],
-		[{ websockets: true }, "prefer-websocket"],
-	] as const)("moves the raw preference %j to existing editable endpoints only", (legacy, preference) => {
-		const settings = join(agentDir, "settings.json");
-		const models = join(agentDir, "models.json");
-		const base = { api: "openai-responses", credentialRef: "opaque", baseUrl: "https://gateway.test" };
-		const providers = {
-			plain: base,
-			preset: { ...base, source: "template" },
-			managed: { ...base, source: "magpie" },
-			explicit: { ...base, transportPreference: preference === "sse" ? "prefer-websocket" : "sse" },
-			other: { ...base, api: "azure-openai-responses" },
-		};
-		writeFileSync(settings, JSON.stringify({ theme: "dark", ...legacy }));
-		writeFileSync(models, JSON.stringify({ providers }));
-		runMigrations({ cwd: agentDir, agentDir });
-		expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual({ theme: "dark" });
-		expect(JSON.parse(readFileSync(models, "utf8"))).toEqual({
-			providers: {
-				...providers,
-				plain: { ...base, transportPreference: preference },
-				preset: { ...providers.preset, transportPreference: preference },
-			},
-		});
-		const reset = JSON.stringify({ providers });
-		writeFileSync(models, reset);
-		runMigrations({ cwd: agentDir, agentDir });
-		expect(readFileSync(models, "utf8")).toBe(reset);
-	});
-
-	test("leaves both documents untouched when the model configuration is corrupt", () => {
-		const settings = join(agentDir, "settings.json");
-		const models = join(agentDir, "models.json");
-		const original = JSON.stringify({ transport: "auto" });
-		writeFileSync(settings, original);
-		writeFileSync(models, "broken-secret");
-		const warning = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		try {
-			runMigrations({ cwd: agentDir, agentDir });
-			expect(warning.mock.calls.flat().join(" ")).toContain("could not migrate");
-			expect(JSON.stringify(warning.mock.calls)).not.toContain("broken-secret");
-			expect(readFileSync(models, "utf8")).toBe("broken-secret");
-			expect(readFileSync(settings, "utf8")).toBe(original);
-		} finally {
-			warning.mockRestore();
-		}
-	});
-
-	test("uses the host-owned agent directory instead of the process default", () => {
-		const explicitAgentDir = registerCliHome(join(root, "explicit-host-state")).agentDir;
-		const workspace = join(agentDir, "workspace");
-		mkdirSync(explicitAgentDir, { recursive: true });
-		mkdirSync(workspace, { recursive: true });
-		writeFileSync(
-			join(explicitAgentDir, "oauth.json"),
-			JSON.stringify({
-				explicit: {
-					refresh: "refresh-token",
-					access: "access-token",
-					expires: Date.now() + 60_000,
-				},
-			}),
-		);
-
-		const result = runMigrations({ cwd: workspace, agentDir: explicitAgentDir });
-
-		expect(result.migratedAuthProviders).toEqual(["explicit"]);
-		expect(existsSync(join(explicitAgentDir, "auth.json"))).toBe(true);
-		expect(existsSync(join(agentDir, "auth.json"))).toBe(false);
-	});
+it("只使用本产品的授权文档，不迁入旧登录、项目密钥或历史头指向的目录", async () => {
+	const fixture = await createAgentRpcFixture();
+	try {
+		useCliHome(fixture.root);
+		// 显式提供隔离地址，避免首次启动把默认 serverUrl 补入旧设置。
+		vi.stubEnv(ENV_SERVER_URL, "http://127.0.0.1:1");
+		vi.stubEnv("PI_OFFLINE", "1");
+		vi.stubEnv("PI_SKIP_VERSION_CHECK", "1");
+		const auth = join(fixture.agentDir, "auth.json");
+		await rm(auth);
+		const old = new Map([
+			["oauth.json", JSON.stringify({ untrusted: { refresh: "synthetic-refresh", access: "synthetic-access" } })],
+			["settings.json", JSON.stringify({ apiKeys: { untrusted: "synthetic-old" }, transport: "sse" })],
+			["old.jsonl", JSON.stringify({ type: "session", version: 3, cwd: fixture.workspace })],
+		]);
+		for (const [name, text] of old) await writeFile(join(fixture.agentDir, name), text);
+		const models = join(fixture.agentDir, "models.json");
+		const before = await readFile(models, "utf8");
+		const open = () => createCliCodingAgentBootstrap({ args: ["--mode", "rpc"], cwd: fixture.workspace });
+		const empty = await open();
+		expect(empty.authStorage.get("untrusted")).toBeUndefined();
+		expect(await readdir(fixture.agentDir)).not.toContain("sessions");
+		await writeFile(auth, JSON.stringify({ test: { type: "api_key", key: "synthetic-new" } }));
+		const configured = await open();
+		expect(configured.authStorage.get("test")).toEqual({ type: "api_key", key: "synthetic-new" });
+		expect(configured.authStorage.get("untrusted")).toBeUndefined();
+		for (const [name, text] of old) expect(await readFile(join(fixture.agentDir, name), "utf8")).toBe(text);
+		expect(await readFile(models, "utf8")).toBe(before);
+	} finally {
+		await fixture.dispose();
+	}
 });

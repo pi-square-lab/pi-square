@@ -186,7 +186,7 @@ export class TeamPublicationWorkflow {
 	async recover(session: TeamSessionDocument): Promise<void> {
 		if (!session.coordinationRuntime) return;
 		const state = this.options.collaborationStore.read(session);
-		await this.recoverLegacyPublicMessages(session, state.workItems, state.attempts, state.publications);
+		// 私有历史即使与任务文本和时间相符，也不能替代已登记的发布收据。
 		for (const publication of state.publications) {
 			if (publication.state !== "completed") await this.recoverPublication(session, publication);
 		}
@@ -332,117 +332,6 @@ export class TeamPublicationWorkflow {
 		return { assistant: assistant ?? original, publicMessageId };
 	}
 
-	/**
-	 * Older Team sessions persisted member history before the public publication
-	 * ledger was introduced. Rehydrate those terminal turns once so reopening a
-	 * session does not silently lose the visible assistant/tool trail.
-	 */
-	private async recoverLegacyPublicMessages(
-		session: TeamSessionDocument,
-		items: readonly TeamWorkItem[],
-		attempts: readonly TeamMemberTurnAttempt[],
-		publications: readonly TeamPublicationOperationRecord[],
-	): Promise<void> {
-		const coordination = session.coordinationRuntime;
-		if (!coordination) return;
-		const existingIds = new Set(
-			this.options
-				.runtime()
-				.readSessionDocument(coordination.sessionId)
-				.entries.flatMap((entry) => (entry.type === "message" ? [entry.id] : [])),
-		);
-		const itemById = new Map(items.map((item) => [item.id, item]));
-		for (const attempt of attempts) {
-			if (!isTerminalAttempt(attempt.state)) continue;
-			const item = itemById.get(attempt.workItemId);
-			if (!item) continue;
-			const runtimeState = session.memberRuntime[item.assignedToParticipantId];
-			if (!runtimeState || runtimeState.sessionId !== attempt.participantConversationId) continue;
-			// An explicit operation, even a pending one, always takes precedence over inference by time/text.
-			if (
-				publications.some(
-					(record) =>
-						record.operationId === `publish:${item.id}:${attempt.id}` ||
-						(record.workItemId === item.id &&
-							(record.generation === attempt.attempt || record.sourceTurnId === attempt.sourceTurnId)),
-				)
-			)
-				continue;
-			const history = this.options.runtime().getFullHistory(runtimeState.sessionId);
-			const objective = item.objective.trim();
-			const matchingUserIndex = history.reduce(
-				(index, entry, currentIndex) =>
-					entry.type === "message" &&
-					entry.message.role === "user" &&
-					entry.message.timestamp <= attempt.lastProgressAt &&
-					objective.length > 0 &&
-					messageText(entry.message.content).includes(objective)
-						? currentIndex
-						: index,
-				-1,
-			);
-			const lastUserIndex =
-				matchingUserIndex >= 0
-					? matchingUserIndex
-					: history.reduce(
-							(index, entry, currentIndex) =>
-								entry.type === "message" &&
-								entry.message.role === "user" &&
-								entry.message.timestamp <= attempt.lastProgressAt
-									? currentIndex
-									: index,
-							-1,
-						);
-			const nextUserOffset = history
-				.slice(lastUserIndex + 1)
-				.findIndex((entry) => entry.type === "message" && entry.message.role === "user");
-			const attemptHistory = history.slice(
-				lastUserIndex + 1,
-				nextUserOffset >= 0 ? lastUserIndex + 1 + nextUserOffset : undefined,
-			);
-			const candidates = attemptHistory.flatMap((entry) => {
-				if (
-					entry.type !== "message" ||
-					entry.message.role !== "assistant" ||
-					!hasPublicAssistantContent(entry.message)
-				)
-					return [];
-				return [{ entryId: entry.entryId, message: entry.message }];
-			});
-			const lastCandidate = candidates.at(-1);
-			if (!lastCandidate?.entryId) continue;
-			const publicMessageId = teamMemberResultMessageId(
-				session.id,
-				item.requestTurnId,
-				item.assignedToParticipantId,
-				attempt.sourceTurnId,
-			);
-			if (existingIds.has(publicMessageId)) continue;
-			const terminalMessage = {
-				...lastCandidate.message,
-				content: candidates.flatMap((candidate) => publicAssistantMessage(candidate.message).content),
-				...(attempt.state !== "completed" && item.state !== "completed"
-					? {
-							stopReason:
-								item.state === "cancelled" || attempt.state === "cancelled"
-									? ("aborted" as const)
-									: ("error" as const),
-						}
-					: {}),
-			};
-			await this.publishTerminalAttempt({
-				session,
-				item,
-				attempt,
-				sourceTurnId: attempt.sourceTurnId,
-				sourceMessageEntryId: lastCandidate.entryId,
-				assistant: terminalMessage,
-				recovered: true,
-			});
-			existingIds.add(publicMessageId);
-		}
-	}
-
 	private async resume(input: ResumePublicationInput): Promise<void> {
 		const coordination = input.session.coordinationRuntime;
 		if (!coordination) throw new Error("Team coordination conversation is unavailable");
@@ -582,23 +471,4 @@ function originalProfile(
 
 function hasPublicAssistantContent(message: AssistantMessage): boolean {
 	return publicAssistantMessage(message).content.some((part) => part.type === "text" || part.type === "toolCall");
-}
-
-function messageText(content: unknown): string {
-	if (typeof content === "string") return content;
-	if (!Array.isArray(content)) return "";
-	return content
-		.filter((part): part is { type: "text"; text: string } => {
-			if (!part || typeof part !== "object") return false;
-			const candidate = part as { type?: unknown; text?: unknown };
-			return candidate.type === "text" && typeof candidate.text === "string";
-		})
-		.map((part) => part.text)
-		.join("");
-}
-
-function isTerminalAttempt(state: TeamMemberTurnAttempt["state"]): boolean {
-	return (
-		state === "completed" || state === "cancelled" || state === "non-retryable-failure" || state === "waiting-retry"
-	);
 }

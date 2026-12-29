@@ -6,8 +6,6 @@ import type {
 	RuntimeActiveSessionTransitionLifecycle,
 	RuntimeNewSessionOptions,
 	RuntimePreparedSessionBinding,
-	RuntimeSessionSeedInitializer,
-	RuntimeSessionSeedTarget,
 } from "@pi-square/runtime-core";
 
 export type CodingAgentSessionTransition<TSession extends RuntimeActiveSession = RuntimeActiveSession> =
@@ -18,5 +16,3 @@ export type CodingAgentSessionTransitionLifecycle<TSession extends RuntimeActive
 	RuntimeActiveSessionTransitionLifecycle<TSession>;
 export type CodingAgentNewSessionOptions = RuntimeNewSessionOptions;
 export type CodingAgentPreparedSessionBinding = RuntimePreparedSessionBinding;
-export type CodingAgentSessionSeedInitializer = RuntimeSessionSeedInitializer;
-export type CodingAgentSessionSeedTarget = RuntimeSessionSeedTarget;

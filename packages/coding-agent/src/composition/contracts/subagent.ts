@@ -1,13 +1,4 @@
-import type { Message } from "@pi-square/ai";
 import type { SessionConfig } from "@pi-square/runtime-core";
-import type { McpRuntimeToolView } from "@pi-square/runtime-mcp";
-import type {
-	SubagentChildHandle,
-	SubagentSnapshot,
-	SubagentSpawnRequest,
-	SubagentTypeDefinition,
-} from "@pi-square/runtime-subagents";
-import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentRuntimeToolRegistration, CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 
 export interface CodingAgentSubagentProfile {
@@ -65,55 +56,3 @@ export type CodingAgentSubagentTodoPolicy = { readonly mode: "enabled" } | { rea
 export type CodingAgentSubagentWorkspacePolicy =
 	| { readonly mode: "shared" }
 	| { readonly mode: "isolated"; readonly fallback: "error" | "shared" };
-
-export interface CodingAgentSubagentWorkspaceLease {
-	readonly cwd: string;
-	readonly mode: "shared" | "isolated";
-	release(): Promise<void> | void;
-}
-
-export interface CodingAgentSubagentWorkspacePort {
-	acquire(input: {
-		readonly parentCwd: string;
-		readonly childId: string;
-		readonly taskName: string;
-		readonly policy: CodingAgentSubagentWorkspacePolicy;
-	}): Promise<CodingAgentSubagentWorkspaceLease>;
-}
-
-export interface CodingAgentSubagentChildFactoryContext {
-	readonly cwd: string;
-	readonly scenario: ConversationScenario;
-	readonly readParentSessionId: () => string;
-	readonly readParentSessionPath: () => string;
-	readonly readModel: () => NonNullable<SessionConfig["model"]>;
-	readonly readThinkingLevel: () => NonNullable<SessionConfig["thinkingLevel"]>;
-	readonly readInheritedMcpView: () => Promise<McpRuntimeToolView>;
-	readonly readParentToolActivation: () => CodingAgentToolActivation | undefined;
-	readonly workspacePort?: CodingAgentSubagentWorkspacePort;
-}
-
-export interface CodingAgentSubagentChildFactory {
-	create(
-		request: CodingAgentSubagentChildRequest,
-		type: SubagentTypeDefinition<CodingAgentSubagentProfile>,
-		forkContext: readonly Message[] | undefined,
-		signal?: AbortSignal,
-	): Promise<SubagentChildHandle>;
-	reopen?(
-		snapshot: SubagentSnapshot,
-		type: SubagentTypeDefinition<CodingAgentSubagentProfile>,
-		forkContext: readonly Message[] | undefined,
-		signal?: AbortSignal,
-		onTodoItemsChanged?: CodingAgentSubagentTodoItemsListener,
-	): Promise<SubagentChildHandle>;
-}
-
-export type CodingAgentSubagentTodoItemsListener = (items: readonly { readonly status: string }[]) => void;
-
-/** 产品 Child Factory 输入；通用调度请求不携带 Todo 等 Session Extension 配置。 */
-export interface CodingAgentSubagentChildRequest extends SubagentSpawnRequest {
-	readonly initialTodos?: readonly string[];
-	/** 自定义 Child Factory 用它把产品 Todo Extension 的状态变化回传给组合层。 */
-	readonly onTodoItemsChanged?: CodingAgentSubagentTodoItemsListener;
-}

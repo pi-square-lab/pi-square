@@ -120,6 +120,11 @@ export async function interruptible<T>(work: Promise<T> | T, signal: AbortSignal
 }
 
 export class BindingUnavailable extends Error {}
+export class BindingCancelled extends DOMException {
+	constructor() {
+		super("Durable admission cancelled", "AbortError");
+	}
+}
 
 export class ModelBridge {
 	models = createModels();
@@ -148,7 +153,7 @@ export class ModelBridge {
 		return !!this.preparing;
 	}
 	cancelPreparation() {
-		this.preparing?.abort();
+		this.preparing?.abort(new BindingCancelled());
 	}
 	constructor(
 		private readonly host: DurableHostBinding,
@@ -227,9 +232,12 @@ export class ModelBridge {
 			await this.configureModel(tx, id, binding, lifetime);
 			admission.throwIfAborted();
 		} catch {
+			// 释放模型租约会主动中止 lifetime；只传播释放前已经发生的取消。
+			const failure = admission.aborted
+				? admission.reason
+				: new BindingUnavailable("Durable model or credential unavailable");
 			this.end(true);
-			admission.throwIfAborted();
-			throw new BindingUnavailable("Durable model or credential unavailable");
+			throw failure;
 		} finally {
 			this.preparing = undefined;
 		}
@@ -366,7 +374,8 @@ export class ModelBridge {
 			};
 			let context = request(transcript, true);
 			if (turnId && this.product) {
-				const frame = this.product.request();
+				const { promptCacheKey, ...frame } = this.product.request();
+				if (promptCacheKey !== undefined) options.promptCacheKey = promptCacheKey;
 				context = {
 					...frame,
 					tools: frame.tools.map(({ name, description, inputSchema }) => ({

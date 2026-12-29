@@ -1,6 +1,7 @@
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { ownershipRow as durableOwnershipRow } from "@pi-square/runtime-node/durable-ownership";
+import { ownershipRow as durableOwnershipRow, fitsHistoryPage } from "@pi-square/runtime-node/durable-ownership";
 import {
+	type DurableHistoryWindow,
 	type DurableOfflineOptions,
 	isDurableFamilyReserved,
 	listBoundDurableSessions,
@@ -15,6 +16,15 @@ import { projectFamily } from "./project-family.js";
 import { projectForkDirectory } from "./project-forks.js";
 
 const text = z.string().min(1);
+const pageSize = z.number().int().min(1).max(128);
+const windowRequest = z.union([
+	z.strictObject({ tail: z.literal(true), limit: pageSize }),
+	z.strictObject({
+		offset: z.number().int().nonnegative(),
+		limit: pageSize,
+		revision: z.number().int().nonnegative(),
+	}),
+]);
 const query = z.strictObject({
 	directory: text,
 	binding: z.strictObject({ cwd: text, agentId: text, revision: text }),
@@ -37,7 +47,13 @@ const query = z.strictObject({
 			kind: z.literal("history"),
 			id: text,
 			path: text,
-			tail: z.number().int().min(1).max(128).optional(),
+			tail: pageSize.optional(),
+		}),
+		z.strictObject({
+			kind: z.literal("window"),
+			id: text,
+			path: text,
+			window: windowRequest,
 		}),
 		z.strictObject({
 			kind: z.literal("list"),
@@ -48,18 +64,18 @@ const query = z.strictObject({
 	]),
 });
 
+/** 不发送缺块的页，也不重复传输每行已经包含的附件映射。 */
+export function directoryPage({ entries, deferred, revision, total }: DurableHistoryWindow) {
+	if (deferred.length || !fitsHistoryPage(entries)) throw new Error("Incomplete or oversized history page");
+	return { entries, deferred, revision, total };
+}
+
 /** 只处理 Main 签发的单次请求。prepare 只登记目录，不打开会话、收据或执行后端。 */
 export async function run() {
 	if (isMainThread || !parentPort) throw new Error("Expected private directory worker");
-	const {
-		directory,
-		binding: identity,
-		families,
-		projectSubject,
-		codingDigest,
-		request,
-		projectForks,
-	} = query.parse(workerData);
+	const parsed = query.safeParse(workerData);
+	if (!parsed.success) throw new Error("Invalid directory request");
+	const { directory, binding: identity, families, projectSubject, codingDigest, request, projectForks } = parsed.data;
 	const project = projectSubject && { ...identity, subject: projectSubject };
 	const forks = project && projectForks ? projectForkDirectory(directory, project, codingDigest) : undefined;
 	const binding = { ...identity, forks };
@@ -109,17 +125,18 @@ export async function run() {
 			parentPort.postMessage(pending);
 			return;
 		}
+		case "window":
 		case "history": {
 			if (!allowed(request.id) && !forks?.resolve(request.id, request.path)) throw new Error("Untrusted history");
-			if (request.tail !== undefined) {
-				const page = await readBoundDurableHistoryWindow(directory, request.id, request.path, binding, {
-					tail: true,
-					limit: request.tail,
+			if (request.kind === "window" || request.tail !== undefined) {
+				const window = request.kind === "window" ? request.window : { tail: true as const, limit: request.tail };
+				const result = await readBoundDurableHistoryWindow(directory, request.id, request.path, binding, {
+					...window,
 					signal,
 				});
+				const page = directoryPage(result);
 				signal.throwIfAborted();
-				// 不将缺块的预览当成连续历史交付；正式附着仍加载完整视图。
-				parentPort.postMessage(page.deferred.length ? [] : page.entries);
+				parentPort.postMessage(request.kind === "window" ? page : page.entries);
 				return;
 			}
 			const result = await readBoundDurableHistory(directory, request.id, request.path, binding);

@@ -76,7 +76,7 @@ import type {
 	CodingAgentToolDisclosurePort,
 } from "../../runtime-contracts/index.js";
 import type { CodingAgentSessionInitializationTimeline } from "../session-initialization/initialization-timeline.js";
-import type { CodingAgentSubagentRuntime } from "../subagent/runtime.js";
+
 import type { CodingToolsRuntimeComposition } from "../tool-surface/runtime-tools-composition.js";
 import { AdmittedPromptResources } from "./admitted-prompt-resources.js";
 import { CodingAgentContinuationOrchestrator } from "./continuation-orchestrator.js";
@@ -145,7 +145,6 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	readonly planModeRuntime: CodingAgentPlanModeExtensionRuntime;
 	readonly todoToolRegistration?: CodingAgentRuntimeToolRegistration;
 	readonly memoryRuntime?: CodingAgentMemoryRolloverRuntime;
-	readonly subagentRuntime?: CodingAgentSubagentRuntime;
 	readonly childToolCeiling?: readonly string[];
 	readonly contextRuntime: CodingAgentContextRuntime;
 	readonly conversationContextProjector: NonNullable<RuntimeCapabilityDefinition["conversationContextProjector"]>;
@@ -155,7 +154,7 @@ export interface CodingAgentTurnCapabilitySessionAssemblyOptions {
 	readonly imageTextProjection: CodingAgentImageTextProjection;
 	readonly hookRuntime: EcosystemHookRuntime;
 	readonly pluginRuntime?: CodingAgentPluginRuntimeSource;
-	/** 由按提交回执执行的宿主提供；缺省保留原 Kernel 的同步效果合同。 */
+	/** 产品效果由持锁后端根据已提交的工具回执发布。 */
 	readonly toolEffectCommits?: PluginToolEffectCommits;
 	readonly pluginMcpRuntime?: CodingAgentPluginMcpRuntime;
 	/** Shared and Session plugin MCP tools as currently registered. */
@@ -381,9 +380,6 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 			...(options.memoryRuntime
 				? [[options.memoryRuntime.toolRegistration.tool.name, options.memoryRuntime.toolRegistration.tool] as const]
 				: []),
-			...(options.subagentRuntime
-				? options.subagentRuntime.readTools().map((tool) => [tool.name, tool] as const)
-				: []),
 			...(invokeSkillFeature ? [[invokeSkillFeature.tool.name, invokeSkillFeature.tool] as const] : []),
 			...(options.extensionToolRuntime?.readAvailableTools(options.session.readSessionId()) ?? []),
 		]);
@@ -447,9 +443,6 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 		},
 		bindToolWrapper: (context) => {
 			const boundExtensionEvents = options.extensionEvents.bindAdapterForTurn(context);
-			// Session Extension 工具不走 coding-tool-catalog，在此固定本轮目录，避免轮中热更新。
-			const master = options.subagentRuntime?.readTools().find((t) => t.name === "subagent_master");
-			const boundMaster = context.reason === "turn" ? master?.bindForTurn?.(context) : undefined;
 			const catalog = new DynamicContributionCatalog<CodingAgentToolInterceptor>();
 			catalog.register({
 				sourceId: "plan-mode",
@@ -473,7 +466,6 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 				value: boundExtensionEvents.createToolInterceptor(),
 			});
 			return {
-				boundSessionTool: boundMaster?.tool,
 				wrapTools: (tools, frameContext) => {
 					const intercepted = wrapRuntimeToolsWithInterceptionPipeline(
 						tools,
@@ -483,13 +475,7 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 					);
 					return invokeSkillFeature?.wrapHookActivation(intercepted) ?? intercepted;
 				},
-				release: async () => {
-					try {
-						await boundMaster?.release();
-					} finally {
-						await boundExtensionEvents.releaseTurnBinding();
-					}
-				},
+				release: () => boundExtensionEvents.releaseTurnBinding(),
 			};
 		},
 		extensionEvents: options.extensionEvents,
@@ -537,7 +523,6 @@ export async function createCodingAgentTurnCapabilitySessionAssembly(
 			...(options.baseCapabilities.observers ?? []),
 			options.contextRuntime,
 			createEcosystemHookTurnObserver(options.hookRuntime),
-			...(options.memoryRuntime ? [options.memoryRuntime] : []),
 		],
 		contextStrategy: options.contextRuntime,
 		contextSummaryStrategy: options.contextRuntime,

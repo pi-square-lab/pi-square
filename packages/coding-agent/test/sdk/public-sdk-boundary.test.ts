@@ -38,7 +38,6 @@ describe("public Coding Agent SDK boundary", () => {
 			"index.ts",
 			"sdk-create-contract.ts",
 			"sdk-event-contract.ts",
-			"sdk-host-contract.ts",
 			"sdk-plugin-contract.ts",
 			"sdk-prompt-contract.ts",
 			"sdk-question-contract.ts",

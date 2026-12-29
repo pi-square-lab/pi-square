@@ -1,21 +1,13 @@
-import { randomUUID } from "node:crypto";
-import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type {
-	RuntimeActiveSession,
-	RuntimeSessionCatalog,
-	RuntimeSessionExecutionObservation,
-	SessionEvent,
-} from "@pi-square/runtime-core";
-import { createConversationSeedDraft } from "@pi-square/runtime-node/conversation";
+import type { RuntimeActiveSession, RuntimeSessionExecutionObservation, SessionEvent } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	CodingAgentActiveSessionHost,
 	type CodingAgentPreparedSessionBinding,
 	type CodingAgentSessionTransitionRuntimePort,
 } from "../../src/composition/session-host/active-session-transition-host.js";
-import { createCodingAgentSessionSetupSeedInitializer } from "../../src/sessions/setup/session-setup-seed-initializer.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -245,61 +237,7 @@ describe("CodingAgentActiveSessionHost", () => {
 		expect(fixture.initial.dispose).toHaveBeenCalledOnce();
 	});
 
-	it("publishes Extension setup as a native V2 seed before activation", async () => {
-		const fixture = await createFixture();
-		const next = createSession("created", fixture.sessionPath("created"));
-		fixture.resume.mockResolvedValueOnce(next.session);
-		let setupSessionFile: string | undefined;
-
-		await expect(
-			fixture.host.newSession({
-				parentSession: fixture.initial.path,
-				seedInitializer: createCodingAgentSessionSetupSeedInitializer(
-					async (sessionManager) => {
-						setupSessionFile = sessionManager.getSessionFile();
-						expect(sessionManager.getSessionId()).toBe("created");
-						sessionManager.appendMessage({
-							role: "user",
-							content: [{ type: "text", text: "setup context" }],
-							timestamp: 10,
-						});
-					},
-					{ createEntryId: randomUUID, now: Date.now, createSeedDraft: createConversationSeedDraft },
-				),
-			}),
-		).resolves.toEqual({ cancelled: false });
-
-		expect(setupSessionFile).toBeDefined();
-		expect(fixture.resume).toHaveBeenCalledWith(
-			expect.objectContaining({ sessionId: "created", parentSessionPath: fixture.initial.path }),
-		);
-		expect(setupSessionFile).toBe(fixture.sessionPath("created"));
-		const seeded = await readFile(fixture.sessionPath("created"), "utf8");
-		expect(seeded).toContain('"recordType":"conversation.seed"');
-		expect(seeded).not.toContain('"recordType":"conversation.import.seed"');
-		expect(seeded).toContain("setup context");
-	});
-
-	it("uses host path ports for seed defaults and failed-target cleanup", async () => {
-		const fixture = await createFixture({ omitSessionCwd: true });
-		let seedCwd: string | undefined;
-		await expect(
-			fixture.host.newSession({
-				seedInitializer: {
-					initializeSeed: async (target) => {
-						seedCwd = target.cwd;
-						await fixture.writeConversationPlaceholder("created");
-						throw new Error("seed failed");
-					},
-				},
-			}),
-		).rejects.toThrow("seed failed");
-
-		expect(seedCwd).toBe(fixture.defaultCwd);
-		await expect(access(fixture.sessionPath("created"))).rejects.toMatchObject({ code: "ENOENT" });
-	});
-
-	it("removes a created fork and restores the source session when rebinding fails", async () => {
+	it("preserves a created fork and restores the source session when rebinding fails", async () => {
 		const fixture = await createFixture({ failPrepare: true });
 		const fork = createSession("forked", fixture.sessionPath("forked"));
 		await fixture.writeConversationPlaceholder("forked");
@@ -315,7 +253,7 @@ describe("CodingAgentActiveSessionHost", () => {
 		expect(fixture.sessionHookStart).toHaveBeenNthCalledWith(1, "forked", "clear");
 		expect(fixture.sessionHookDiscard).toHaveBeenCalledWith("forked");
 		expect(fixture.sessionHookStart).toHaveBeenNthCalledWith(2, "initial", "resume");
-		await expect(access(fork.path)).rejects.toMatchObject({ code: "ENOENT" });
+		await expect(readFile(fork.path, "utf8")).resolves.toBe("placeholder");
 	});
 
 	it("moves a default fork before the selected user turn without preserving source execution context", async () => {
@@ -420,7 +358,6 @@ async function createFixture(
 		failFinalize?: boolean;
 		failCleanupReporter?: boolean;
 		failPrepare?: boolean;
-		omitSessionCwd?: boolean;
 		skipConversationRestore?: boolean;
 		cancelBefore?: boolean;
 	} = {},
@@ -449,34 +386,14 @@ async function createFixture(
 			discard: sessionHookDiscard,
 		},
 	} as CodingAgentSessionTransitionRuntimePort<RuntimeActiveSession>;
-	const catalog: RuntimeSessionCatalog = {
-		ownsSession: async (path) => {
-			try {
-				await access(path);
-				return true;
-			} catch {
-				return false;
-			}
-		},
-		listProjects: async () => [],
-		listSessions: async () => [],
-		renameSession: async () => {},
-		deleteSessionArtifacts: async (path) => rm(path, { force: true }),
-	};
 	const lifecycleOrder: string[] = [];
 	const host = new CodingAgentActiveSessionHost({
 		runtime,
 		initialSession: initial.session,
-		sessionOptions: options.omitSessionCwd ? {} : { cwd: conversationDir },
-		conversationDir,
-		defaultCwd: conversationDir,
-		sessionCatalog: catalog,
+		sessionOptions: { cwd: conversationDir },
 		createSessionId: () => "created",
-		resolveSessionId: (path) => {
-			const encoded = path.match(/([^\\/]+)\.conversation\.jsonl$/)?.[1];
-			return encoded ? Buffer.from(encoded, "base64url").toString("utf8") : undefined;
-		},
-		resolveSessionPath: (sessionId) => sessionPath(conversationDir, sessionId),
+		resolveSessionId: (path) =>
+			["initial", "next", "later", "forked", "created"].find((id) => sessionPath(conversationDir, id) === path),
 		onTransitionCleanupError: (error) => {
 			cleanupErrors.push(error);
 			if (options.failCleanupReporter) throw new Error("cleanup reporter failed");
@@ -522,7 +439,6 @@ async function createFixture(
 		sessionHookStart,
 		sessionHookDiscard,
 		cleanupErrors,
-		defaultCwd: conversationDir,
 		lifecycleOrder,
 		sessionPath: (id: string) => sessionPath(conversationDir, id),
 		writeConversationPlaceholder: async (id: string) => writeFile(sessionPath(conversationDir, id), "placeholder"),
@@ -606,7 +522,7 @@ function executionObservation(turnId: string): RuntimeSessionExecutionObservatio
 }
 
 function sessionPath(root: string, id: string): string {
-	return join(root, `${Buffer.from(id, "utf8").toString("base64url")}.conversation.jsonl`);
+	return join(root, `${id}.pi`);
 }
 
 function sessionEvent(

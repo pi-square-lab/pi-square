@@ -340,9 +340,6 @@ importers:
       '@pi-square/runtime-pi-durable':
         specifier: workspace:*
         version: link:../../packages/runtime-pi-durable
-      '@pi-square/runtime-storage':
-        specifier: workspace:*
-        version: link:../../packages/runtime-storage
       '@pi-square/runtime-subagents':
         specifier: workspace:*
         version: link:../../packages/runtime-subagents
@@ -450,9 +447,6 @@ importers:
       '@pi-square/runtime-node':
         specifier: workspace:*
         version: link:../../packages/runtime-node
-      '@pi-square/runtime-storage':
-        specifier: workspace:*
-        version: link:../../packages/runtime-storage
       '@pi-square/runtime-telemetry':
         specifier: workspace:*
         version: link:../../packages/runtime-telemetry
@@ -1017,9 +1011,6 @@ importers:
       '@pi-square/runtime-node':
         specifier: workspace:*
         version: link:../runtime-node
-      '@pi-square/runtime-storage':
-        specifier: workspace:*
-        version: link:../runtime-storage
       '@pi-square/runtime-subagents':
         specifier: workspace:*
         version: link:../runtime-subagents
@@ -2092,9 +2083,6 @@ importers:
       '@pi-square/runtime-ssh':
         specifier: workspace:*
         version: link:../runtime-ssh
-      '@pi-square/runtime-storage':
-        specifier: workspace:*
-        version: link:../runtime-storage
       '@pi-square/runtime-tools':
         specifier: workspace:*
         version: link:../runtime-tools

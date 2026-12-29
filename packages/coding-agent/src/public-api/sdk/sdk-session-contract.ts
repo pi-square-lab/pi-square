@@ -91,7 +91,6 @@ export interface CodingAgentSessionCore {
 
 /** 叠加在核心会话之上的产品能力，不暴露具体管理器。 */
 export interface CodingAgentSessionCapabilities {
-	readonly retryAttempt: number;
 	readonly agentMode: string | undefined;
 	readonly isCompacting: boolean;
 	readonly steeringMode: RuntimeSessionInputQueueMode;
@@ -100,15 +99,13 @@ export interface CodingAgentSessionCapabilities {
 	readonly scopedModels: readonly CodingAgentScopedModel[];
 	readonly pendingMessageCount: number;
 	readonly autoCompactionEnabled: boolean;
-	readonly isRetrying: boolean;
-	readonly autoRetryEnabled: boolean;
 	getActiveToolNames(): readonly string[];
 	getAllTools(): readonly CodingAgentToolInfo[];
 	setActiveToolsByName(toolNames: readonly string[]): void;
 	reconfigureCustomTools(customTools: readonly CodingAgentSessionToolDefinition[] | undefined): void;
 	setAgentMode(mode: string | undefined): void;
 	setScopedModels(scopedModels: readonly CodingAgentScopedModel[]): void;
-	clearQueue(): { readonly steering: readonly string[]; readonly followUp: readonly string[] };
+	clearQueue(): Promise<{ readonly steering: readonly string[]; readonly followUp: readonly string[] }>;
 	getSteeringMessages(): readonly string[];
 	getFollowUpMessages(): readonly string[];
 	cycleModel(direction?: "forward" | "backward"): Promise<CodingAgentModelCycleResult | undefined>;
@@ -121,8 +118,6 @@ export interface CodingAgentSessionCapabilities {
 	compact(customInstructions?: string, signal?: AbortSignal): Promise<RuntimeContextCompactionResult>;
 	abortCompaction(): void;
 	setAutoCompactionEnabled(enabled: boolean): void;
-	abortRetry(): void;
-	setAutoRetryEnabled(enabled: boolean): void;
 	setSessionName(name: string): Promise<void>;
 	getSessionStats(): CodingAgentSessionStats;
 	getContextUsage(): RuntimeSessionContextUsage | undefined;

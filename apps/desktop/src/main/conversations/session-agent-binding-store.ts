@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
+import { assertSessionMetadataPath } from "./session-directory-protection.js";
 
 /**
  * 单 Agent 会话的绑定落盘位置：与会话文件同目录的一份 sessionId → agentProfileId 索引。
@@ -12,11 +13,8 @@ import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 const STORE_FILE_NAME = "agent-bindings.json";
 
 export function resolveAgentBindingStorePath(sessionPath: string): string {
+	assertSessionMetadataPath(sessionPath);
 	return join(dirname(sessionPath), STORE_FILE_NAME);
-}
-
-function sessionKey(sessionPath: string): string {
-	return basename(sessionPath).replace(/\.jsonl$/i, "");
 }
 
 async function readStore(storePath: string): Promise<Record<string, string>> {
@@ -36,7 +34,7 @@ async function readStore(storePath: string): Promise<Record<string, string>> {
 /** 读取该会话绑定的 Agent Profile id；没有绑定返回 undefined（普通对话）。 */
 export async function readSessionAgentBinding(sessionPath: string): Promise<string | undefined> {
 	const store = await readStore(resolveAgentBindingStorePath(sessionPath));
-	return store[sessionKey(sessionPath)];
+	return store[basename(sessionPath)];
 }
 
 /**
@@ -69,7 +67,7 @@ function serializeByStore<T>(storePath: string, task: () => Promise<T>): Promise
  */
 export async function recordSessionAgentBinding(sessionPath: string, agentProfileId: string): Promise<void> {
 	const storePath = resolveAgentBindingStorePath(sessionPath);
-	const key = sessionKey(sessionPath);
+	const key = basename(sessionPath);
 	await serializeByStore(storePath, async () => {
 		const store = await readStore(storePath);
 		if (store[key] !== undefined) return;

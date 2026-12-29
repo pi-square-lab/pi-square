@@ -144,7 +144,8 @@ describe("Plugin Tool Runtime composition contract", () => {
 
 		expect(invocations).toHaveLength(1);
 		expect(invocations[0]?.input).toEqual({ title: "Report" });
-		expect(invocations[0]?.conversation.messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+		// 插件只能看到已提交的对话，不能泄露当前模型生成的私有内容。
+		expect(invocations[0]?.conversation.messages.map(({ role }) => role)).toEqual(["user"]);
 		expect(modelCalls).toHaveLength(3);
 		expect(modelCalls[0]?.tools).toEqual(["read", ...GOAL_CONTROL_TOOLS, "plugin_artifact"]);
 		expect(modelCalls[1]?.tools).toEqual([...GOAL_CONTROL_TOOLS, "plugin_artifact"]);

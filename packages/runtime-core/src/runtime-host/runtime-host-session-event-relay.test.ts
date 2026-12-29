@@ -1,7 +1,6 @@
 import type { AssistantMessage, AssistantMessageEvent } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import type { SessionEvent } from "../contracts.js";
-import type { RuntimeHostQueueSidecar } from "./runtime-host-queue-sidecar.js";
 import { RuntimeHostSessionEventRelay } from "./runtime-host-session-event-relay.js";
 import { lifecycleSessionEvent, mapRuntimeSessionObservationEvent } from "./session-events.js";
 import type { RuntimeSessionEventStream } from "./session-ports.js";
@@ -38,7 +37,6 @@ describe("RuntimeHostSessionEventRelay", () => {
 			eventStream: stream,
 		} as unknown as RuntimeHostSessionRecord;
 		const relay = new RuntimeHostSessionEventRelay({
-			queueSidecar: { persist: () => undefined } as unknown as RuntimeHostQueueSidecar,
 			synchronizeSessionIdentity: () => undefined,
 			reportFailure: () => undefined,
 		});
@@ -115,7 +113,6 @@ describe("RuntimeHostSessionEventRelay", () => {
 			eventStream: stream,
 		} as unknown as RuntimeHostSessionRecord;
 		const relay = new RuntimeHostSessionEventRelay({
-			queueSidecar: { persist: () => undefined } as unknown as RuntimeHostQueueSidecar,
 			synchronizeSessionIdentity: () => undefined,
 			reportFailure: () => undefined,
 		});
@@ -181,7 +178,6 @@ describe("RuntimeHostSessionEventRelay", () => {
 			eventStream: stream,
 		} as unknown as RuntimeHostSessionRecord;
 		const relay = new RuntimeHostSessionEventRelay({
-			queueSidecar: { persist: () => undefined } as unknown as RuntimeHostQueueSidecar,
 			synchronizeSessionIdentity: () => undefined,
 			reportFailure: () => undefined,
 		});
@@ -237,7 +233,6 @@ describe("RuntimeHostSessionEventRelay", () => {
 			eventStream: stream,
 		} as unknown as RuntimeHostSessionRecord;
 		const relay = new RuntimeHostSessionEventRelay({
-			queueSidecar: { persist: () => undefined } as unknown as RuntimeHostQueueSidecar,
 			synchronizeSessionIdentity: () => undefined,
 			reportFailure: () => undefined,
 		});
@@ -265,7 +260,6 @@ describe("RuntimeHostSessionEventRelay", () => {
 			eventStream: stream,
 		} as unknown as RuntimeHostSessionRecord;
 		const relay = new RuntimeHostSessionEventRelay({
-			queueSidecar: { persist: () => undefined } as unknown as RuntimeHostQueueSidecar,
 			synchronizeSessionIdentity: () => undefined,
 			reportFailure: () => undefined,
 		});

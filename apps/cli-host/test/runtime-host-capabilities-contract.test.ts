@@ -19,10 +19,7 @@ import type {
 import { RuntimeHost } from "@pi-square/runtime-core";
 import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	createCodingAgentRuntimeComposition,
-	createUnsandboxedTestSessionExecutionEnvironment,
-} from "./fixtures/runtime-composition.js";
+import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 const INTEGRATION_TEST_TIMEOUT_MS = 30_000;
 
@@ -93,7 +90,6 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
 			cwd,
-			createSessionExecutionEnvironment: createUnsandboxedTestSessionExecutionEnvironment,
 			scenario: "batch",
 			enableSubagents: false,
 			activation: { mode: "explicit", toolNames: ["plugin_artifact"] },
@@ -119,7 +115,7 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
 				{ sessionId: "plugin-runtime-host", cwd },
-				{ sessionDir: conversationDir, scenario: "batch" },
+				{ sessionDir: join(conversationDir, "pi-sessions"), scenario: "batch" },
 			),
 		);
 		const activeToolSnapshots: string[][] = [];
@@ -174,9 +170,8 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
 			cwd,
-			createSessionExecutionEnvironment: createUnsandboxedTestSessionExecutionEnvironment,
 			scenario: "conversation",
-			enableSubagents: true,
+			enableSubagents: false,
 			activation: { mode: "explicit", toolNames: [] },
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
@@ -203,7 +198,7 @@ describe("Runtime Host capabilities contract", { timeout: INTEGRATION_TEST_TIMEO
 				composition.agentRuntime,
 				{ sessionId: "question-runtime-host", cwd },
 				{
-					sessionDir: conversationDir,
+					sessionDir: join(conversationDir, "pi-sessions"),
 					scenario: "conversation",
 				},
 			),

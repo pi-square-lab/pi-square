@@ -4,7 +4,7 @@ import {
 	RuntimeActiveSessionEventRelay,
 	type RuntimeActiveSessionListenerKind,
 } from "../../src/runtime-host/active-session-event-relay.js";
-import type { RuntimeSession } from "../../src/runtime-host/kernel-runtime-session-backend.js";
+import type { RuntimeActiveSession } from "../../src/runtime-host/active-session-host-contracts.js";
 
 describe("RuntimeActiveSessionEventRelay", () => {
 	it("keeps listeners bound across Session replacement and suppresses transition events", async () => {
@@ -83,7 +83,7 @@ function createSessionHarness() {
 			observationListener = listener;
 			return releaseObservations;
 		},
-	} as unknown as RuntimeSession;
+	} as unknown as RuntimeActiveSession;
 	return {
 		session,
 		releaseEvents,

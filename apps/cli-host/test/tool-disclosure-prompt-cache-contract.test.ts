@@ -9,7 +9,7 @@ import type {
 } from "@pi-square/coding-agent/host-services";
 import { CODING_AGENT_PERMISSION_MODE_SET } from "@pi-square/coding-agent/session-extensions";
 import { createMcpServerRuntimeToolSource, type McpClientHandle, type McpTool } from "@pi-square/runtime-mcp";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 /**
@@ -149,59 +149,25 @@ describe("progressive tool disclosure keeps the model request prefix stable", ()
 		await session.dispose();
 	});
 
-	it("starts a child Session with the tools its parent loaded", async () => {
-		const harness = await createHarness({ subagents: true });
-		harness.respond(
-			toolCall("tool_search", { query: "select:spawn_agent,mcp_docs_lookup" }),
-			toolCall("spawn_agent", {
-				description: "Look something up",
-				task_name: "lookup",
-				message: "Use the docs lookup.",
-				agent_type: "general",
-			}),
-			text("child done"),
-			text("root done"),
-			text("root handled"),
-		);
-		const session = await harness.composition.createSession({ sessionId: "parent-loaded" });
-
-		await session.prompt({ text: "delegate the lookup" });
-		await vi.waitFor(() =>
-			expect(harness.requests.some(({ sessionId }) => sessionId !== "parent-loaded")).toBe(true),
-		);
-
-		const child = harness.requests.find(({ sessionId }) => sessionId !== "parent-loaded");
-		const childTools = child?.tools.map(({ name }) => name) ?? [];
-		expect(childTools.at(-1)).toBe("mcp_docs_lookup");
-		// The child cannot delegate, so the inherited spawn_agent stays out of its request.
-		expect(childTools).not.toContain("spawn_agent");
-		await session.dispose();
-	});
-
-	it("loads a deferred tool the model calls by name without running it, then runs the retry", async () => {
+	it("猜测工具名不获得执行权，显式检索披露后才允许调用", async () => {
 		const harness = await createHarness();
 		harness.respond(
 			toolCall("mcp_docs_lookup", { q: "guessed" }),
+			toolCall("tool_search", { query: "select:mcp_docs_lookup" }),
 			toolCall("mcp_docs_lookup", { query: "cache" }),
-			text("looked up"),
+			text("done"),
 		);
 		const session = await harness.composition.createSession({ sessionId: "unlisted-call" });
-
-		await session.prompt({ text: "look something up" });
-
-		const [first, afterStub, afterRetry] = harness.requests;
+		await session.prompt({ text: "lookup" });
+		const [first, denied, loaded, executed] = harness.requests;
+		expect(denied?.toolResults.at(-1)?.isError).toBe(true);
+		expect(denied?.tools).toEqual(first?.tools);
+		expect(loaded?.tools.map((t) => t.name)).toContain("mcp_docs_lookup");
+		expect(loaded?.systemPrompt).toBe(first?.systemPrompt);
+		expect(executed?.toolResults.at(-1)).toMatchObject({ isError: false, text: "result" });
 		expect(harness.mcpCalls).toEqual(["docs:lookup"]);
-		expect(afterStub?.toolResults.at(-1)).toMatchObject({ isError: true });
-		expect(afterStub?.toolResults.at(-1)?.text).toContain(
-			"mcp_docs_lookup was not loaded, so this call did not run. It is loaded now:\nLook up a value.\nInput schema:",
-		);
-		expect(first?.tools.map(({ name }) => name)).not.toContain("mcp_docs_lookup");
-		expect(afterStub?.tools).toEqual([...(first?.tools ?? []), expect.objectContaining({ name: "mcp_docs_lookup" })]);
-		expect(afterStub?.systemPrompt).toBe(first?.systemPrompt);
-		expect(afterRetry?.toolResults.at(-1)).toMatchObject({ isError: false, text: "result" });
 		await session.dispose();
 	});
-
 	it("keeps a tool hidden by plan mode unknown instead of loading it", async () => {
 		const harness = await createHarness();
 		harness.respond(toolCall("mcp_docs_lookup", { query: "cache" }), text("blocked"), text("after"));
@@ -214,7 +180,7 @@ describe("progressive tool disclosure keeps the model request prefix stable", ()
 		const [first, afterCall, nextTurn] = harness.requests;
 		expect(harness.mcpCalls).toEqual([]);
 		expect(afterCall?.toolResults.at(-1)).toMatchObject({ isError: true });
-		expect(afterCall?.toolResults.at(-1)?.text).toContain("not found");
+		expect(afterCall?.toolResults.at(-1)?.text).toContain("tool_not_loaded");
 		expect(first?.systemPrompt).not.toContain("mcp_docs_lookup");
 		expect(nextTurn?.tools).toEqual(first?.tools);
 		await session.dispose();
@@ -254,11 +220,7 @@ describe("progressive tool disclosure keeps the model request prefix stable", ()
 	});
 
 	async function createHarness(
-		options: {
-			readonly reverseRegistration?: boolean;
-			readonly compaction?: boolean;
-			readonly subagents?: boolean;
-		} = {},
+		options: { readonly reverseRegistration?: boolean; readonly compaction?: boolean } = {},
 	) {
 		const conversations = await createTemporaryDirectory("tool-disclosure-conversations-");
 		const order = <T>(values: readonly T[]): T[] =>
@@ -289,7 +251,6 @@ describe("progressive tool disclosure keeps the model request prefix stable", ()
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
 			initialThinkingLevel: "off",
-			enableSubagents: options.subagents === true,
 			...(options.compaction
 				? {
 						resolveCompactionSettings: () => ({

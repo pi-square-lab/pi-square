@@ -42,7 +42,6 @@ describe("useSessionEventController compaction events", () => {
 				source: "runtime-core",
 				paused: false,
 				entries: [],
-				snapshot: {},
 			}),
 		);
 

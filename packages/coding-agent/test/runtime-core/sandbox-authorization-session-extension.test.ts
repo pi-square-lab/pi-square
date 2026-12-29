@@ -10,9 +10,8 @@ import {
 	CODING_AGENT_SANDBOX_AUTHORIZATION_RUNTIME,
 	createCodingAgentSandboxAuthorizationSessionExtension,
 } from "../../src/execution/sandbox/authorization-session-extension.js";
-
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
 import { createBaselineSession } from "../durable-runtime/baseline-session.js";
+import { fileEnvironment } from "../fixtures/conversation-persistence.js";
 
 const REQUEST: SandboxPermissionRequest = {
 	capability: "file.write",
@@ -80,7 +79,7 @@ describe("Coding Agent sandbox authorization session extension", () => {
 				sessionExtensionFunctions: functions,
 				createSessionExecutionEnvironment(context) {
 					confirm = context.confirmLocalRead;
-					return createCodingAgentNodeSessionExecutionEnvironment(context);
+					return fileEnvironment(context);
 				},
 			},
 		});

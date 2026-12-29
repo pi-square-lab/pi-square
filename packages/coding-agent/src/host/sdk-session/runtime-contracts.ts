@@ -11,7 +11,6 @@ import type {
 import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { TodoItem } from "../../features/todo/contracts.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
-import type { CodingAgentRetryEvent } from "../../public-api/sdk/sdk-event-contract.js";
 import type {
 	CodingAgentActiveSessionCapabilities,
 	CodingAgentMemoryConfiguration,
@@ -30,8 +29,6 @@ export interface CodingAgentSdkSessionCapabilityPort {
 	prompt(request: PromptRequest): Promise<unknown>;
 	selectModel(provider: string, modelId: string): Promise<Model<Api> | undefined>;
 	setThinkingLevel(level: ThinkingLevel): void;
-	subscribeRetryEvents(handler: (event: CodingAgentRetryEvent) => void): () => void;
-	readRetryAttempt(): number;
 	readActiveToolNames(): readonly string[];
 	readAllTools(): readonly CodingAgentToolInfo[];
 	setActiveToolNames(toolNames: readonly string[]): void;
@@ -44,7 +41,7 @@ export interface CodingAgentSdkSessionCapabilityPort {
 	readSessionName(): string | undefined;
 	readScopedModels(): readonly CodingAgentScopedModel[];
 	setScopedModels(scopedModels: readonly CodingAgentScopedModel[]): void;
-	clearQueue(): { readonly steering: readonly string[]; readonly followUp: readonly string[] };
+	clearQueue(): Promise<{ readonly steering: readonly string[]; readonly followUp: readonly string[] }>;
 	readPendingMessageCount(): number;
 	readSteeringMessages(): readonly string[];
 	readFollowUpMessages(): readonly string[];
@@ -59,10 +56,6 @@ export interface CodingAgentSdkSessionCapabilityPort {
 	abortCompaction(): void;
 	setAutoCompactionEnabled(enabled: boolean): void;
 	readAutoCompactionEnabled(): boolean;
-	abortRetry(): void;
-	readIsRetrying(): boolean;
-	readAutoRetryEnabled(): boolean;
-	setAutoRetryEnabled(enabled: boolean): void;
 	setSessionName(name: string): Promise<void>;
 	readSessionStats(): CodingAgentSessionStats;
 	readContextUsage(): RuntimeSessionContextUsage | undefined;

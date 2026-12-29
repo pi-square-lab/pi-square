@@ -51,8 +51,8 @@ it("CLI full-access 允许跨目录读取，但拒绝跨会话冒用和释放后
 	await expect(execute("trusted")).rejects.toMatchObject({ details: { code: "read_permission_denied" } });
 });
 
-it("只读产物权限随会话续接切换，不依赖命令宿主或触发命令", async () => {
-	const { cwd, options } = await isolatedHost();
+// 这里验证的是文件根归属，不启动平台沙箱；独立的后台命令仍通过真实会话服务执行。
+function rejectSandboxCommands() {
 	const attempts: string[] = [];
 	const create = coding.createNodeSandboxCodingToolEnvironment;
 	const boundary = vi.spyOn(coding, "createNodeSandboxCodingToolEnvironment").mockImplementation((input) =>
@@ -72,6 +72,12 @@ it("只读产物权限随会话续接切换，不依赖命令宿主或触发命�
 	onTestFinished(() => {
 		boundary.mockRestore();
 	});
+	return attempts;
+}
+
+it("只读产物权限随会话续接切换，不依赖命令宿主或触发命令", async () => {
+	const { cwd, options } = await isolatedHost();
+	const attempts = rejectSandboxCommands();
 	let current = "first";
 	const environment = await createCliCodingAgentSessionExecutionEnvironmentFactory(options)({
 		cwd,
@@ -97,6 +103,7 @@ it("只读产物权限随会话续接切换，不依赖命令宿主或触发命�
 });
 
 it("CLI 续接后原沙箱仅放行新会话的产物", async () => {
+	const attempts = rejectSandboxCommands();
 	const { cwd, options } = await isolatedHost();
 	let current = "first";
 	const environment = await createCliCodingAgentSessionExecutionEnvironmentFactory(options)({
@@ -137,6 +144,7 @@ it("CLI 续接后原沙箱仅放行新会话的产物", async () => {
 	expect(finished.snapshot.status).toBe("completed");
 	expect(host?.isSessionReadOnlyPath?.(task.outputFile)).toBe(true);
 	expect(service.readOutput(task.id, { fromStart: true, advanceCursor: false })).toContain("continued");
+	expect(attempts).toEqual([]);
 });
 
 it("CLI 不允许把 SSH 工作区解释为本地目录", async () => {

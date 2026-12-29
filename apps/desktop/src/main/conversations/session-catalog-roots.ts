@@ -1,5 +1,4 @@
 import { codingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
-import type { RuntimeConversationSessionRoot } from "@pi-square/runtime-node/conversation";
 import {
 	DEFAULT_CONVERSATION_CWD,
 	DEFAULT_CONVERSATION_SESSION_DIR,
@@ -10,7 +9,7 @@ import {
 	readConfigSync,
 } from "../config/desktop-config-store.js";
 
-export function resolveDesktopRuntimeSessionRoots(): RuntimeConversationSessionRoot[] {
+export function resolveDesktopRuntimeSessionRoots() {
 	const config = readConfigSync();
 	// 本地和远端都只使用产品分片。不得回探项目内的旧会话目录。
 	const projectRoots = [...config.projects, ...config.archivedProjects].map(({ path }) => ({

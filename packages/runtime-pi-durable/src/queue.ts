@@ -12,12 +12,11 @@ import {
 import type { RuntimeSessionQueueController, RuntimeSessionQueueStateView } from "@pi-square/runtime-core";
 import { controls, type Intent, orderItems } from "./admission.js";
 import type { SessionEvents } from "./events.js";
-import { type InputModes, unsupported } from "./ports.js";
+import type { InputModes } from "./ports.js";
 import { turn } from "./projection.js";
 
 export class Queue implements RuntimeSessionQueueController {
-	readonly queuePersistence = "backend";
-	commands?: RuntimeSessionQueueController["commands"];
+	commands!: RuntimeSessionQueueController["commands"];
 	intent?: Intent;
 	revision = 0;
 	private selected = ROOT_CONVERSATION_ID;
@@ -85,7 +84,7 @@ export class Queue implements RuntimeSessionQueueController {
 		if (changed) this.changed();
 	}
 	changed() {
-		this.events.emit({ type: "queue.changed", ...this.readQueueState(), snapshot: null });
+		this.events.emit({ type: "queue.changed", ...this.readQueueState() });
 	}
 	readQueueState() {
 		const entries: RuntimeSessionQueueStateView["entries"][number][] = this.items.map((item) => ({
@@ -138,24 +137,5 @@ export class Queue implements RuntimeSessionQueueController {
 	}
 	resumeQueue() {
 		return this.resume();
-	}
-	// 这些旧端口同步返回成功，不能在 Durable 提交前乐观应答，也不能用旁路文件恢复。
-	readQueueSnapshot() {
-		return this.readQueueState();
-	}
-	restoreQueue(): never {
-		return unsupported("sidecar restore");
-	}
-	clear(): never {
-		return unsupported("synchronous queue clear");
-	}
-	removeQueued(): never {
-		return unsupported("synchronous withdrawal");
-	}
-	reorderQueuedFollowUps(): never {
-		return unsupported("synchronous reorder");
-	}
-	enqueueContextCompaction(): never {
-		return unsupported("synchronous compaction queue");
 	}
 }

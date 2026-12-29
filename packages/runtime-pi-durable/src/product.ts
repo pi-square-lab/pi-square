@@ -329,6 +329,11 @@ export class ProductTurn {
 		this.frame = frame;
 		this.view = {
 			messages: [...finalized],
+			// 覆盖指令后旧布局的字符偏移已经失效。
+			...(!this.preparation?.instructionOverride && {
+				systemPromptStableLength: frame.systemPromptStableLength,
+				promptCacheSystemPromptBlocks: frame.promptCacheSystemPromptBlocks,
+			}),
 			systemPrompt: composeModelCallSystemPrompt({
 				instructions: this.preparation?.instructionOverride ?? frame.instructions,
 			}),
@@ -340,7 +345,7 @@ export class ProductTurn {
 	request() {
 		this.check();
 		if (!this.view || !this.frame) throw new Error("Missing product request");
-		return { ...this.view, tools: [...this.frame.tools.values()] };
+		return { ...this.view, promptCacheKey: this.frame.promptCacheKey, tools: [...this.frame.tools.values()] };
 	}
 	stopTools() {
 		this.toolsStopped = true;

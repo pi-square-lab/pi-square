@@ -3,7 +3,7 @@ import type { Api, AssistantMessage, Model } from "@pi-square/ai";
 import type {
 	ContextCompactionRecord,
 	ConversationContinuationDirective,
-	TurnObserver,
+	StoredSessionEvent,
 } from "@pi-square/runtime-core/kernel";
 import type { CompactionPreparation, CompactionSettings } from "../compaction/index.js";
 import type { CodingAgentRuntimeToolRegistration } from "../runtime-contracts/index.js";
@@ -50,7 +50,8 @@ export interface CodingAgentMemoryRolloverOrchestratorOptions {
 	readonly appendRolloverJournal?: (cwd: string, summary: string) => void;
 }
 
-export interface CodingAgentMemoryRolloverRuntime extends CodingAgentMemoryCompactionPolicy, TurnObserver {
+export interface CodingAgentMemoryRolloverRuntime extends CodingAgentMemoryCompactionPolicy {
+	observe(event: StoredSessionEvent): Promise<void>;
 	readonly toolRegistration: CodingAgentRuntimeToolRegistration;
 	readPromptMemory(): CodingAgentMemoryPromptState;
 	renderPromptMemory(): string;

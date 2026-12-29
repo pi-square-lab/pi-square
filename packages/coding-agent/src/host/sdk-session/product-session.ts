@@ -6,7 +6,7 @@ import type { CodingAgentSdkSessionIdentityRuntime } from "./contracts/session-i
 import { type CodingAgentSdkSessionFactoryOptions, createCodingAgentSdkSession } from "./runtime-factory.js";
 
 export interface CreateCodingAgentProductSessionOptions {
-	readonly storage: Exclude<CodingAgentSessionStorageTarget, { kind: "memory" }>;
+	readonly storage: CodingAgentSessionStorageTarget;
 	/** 每个 SDK 实例独占同一组产品后端与会话视图，包括后续的 new/switch。 */
 	readonly product: {
 		readonly createBackend: CodingAgentProductBackendFactory;
@@ -19,10 +19,9 @@ export interface CreateCodingAgentProductSessionOptions {
 	> & {
 		readonly catalog: RuntimeSessionCatalog;
 	};
-	readonly composition: Omit<
-		CodingAgentSdkSessionFactoryOptions["composition"],
-		"conversationOwnershipManager" | "runtimeHostRetrySettings" | "enableSubagents" | "streamFn"
-	> & { readonly cwd: string };
+	readonly composition: Omit<CodingAgentSdkSessionFactoryOptions["composition"], "enableSubagents"> & {
+		readonly cwd: string;
+	};
 }
 
 /** 受信嵌入入口不装配 Node 零配置宿主的重试、直接 Bash、JSONL 初始化或默认目录。 */
@@ -68,7 +67,6 @@ export async function createCodingAgentProductSession(
 				createConversationPersistence,
 			};
 		},
-		resolveDefaultCwd: () => composition.cwd,
 		createSessionCatalog: () => directory.catalog,
 		createSessionId,
 		resolveSessionId,

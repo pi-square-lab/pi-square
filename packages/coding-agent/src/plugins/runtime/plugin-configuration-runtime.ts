@@ -1,5 +1,4 @@
 import { runtimeObservationFailure } from "@pi-square/runtime-core";
-import type { AgentSession } from "@pi-square/runtime-core/kernel";
 import type { RuntimeObservationPublisher } from "@pi-square/runtime-core/observation";
 import type { CodingAgentSessionConfigurationState } from "../../host/session-configuration/configuration-state.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
@@ -23,7 +22,7 @@ export interface CodingAgentPluginConfigurationRuntimeOptions {
  * snapshot acquire 前应用。已取得的 Turn revision 始终保持不变。
  */
 export class CodingAgentPluginConfigurationRuntime {
-	private session: AgentSession | undefined;
+	private isIdle: (() => boolean) | undefined;
 	private pendingBaseRefresh = false;
 	private pendingSelectionRefresh = false;
 	private pendingOverride: AgentPluginRuntimeConfig | undefined;
@@ -37,11 +36,11 @@ export class CodingAgentPluginConfigurationRuntime {
 		this.unsubscribe = options.source?.subscribe?.(() => this.refreshBase());
 	}
 
-	bindSession(session: AgentSession): void {
-		if (this.session && this.session !== session) {
+	bindSession(isIdle: () => boolean): void {
+		if (this.isIdle && this.isIdle !== isIdle) {
 			throw new Error("Coding Agent Plugin configuration runtime is already bound");
 		}
-		this.session = session;
+		this.isIdle = isIdle;
 		this.scheduleIdleApply();
 	}
 
@@ -62,7 +61,7 @@ export class CodingAgentPluginConfigurationRuntime {
 		this.pendingOverride = agentPlugins;
 		this.hasPendingOverride = true;
 		this.pendingBaseRefresh = false;
-		if (this.session?.state === "idle") {
+		if (this.isIdle?.()) {
 			await this.synchronize("idle-apply");
 		}
 	}
@@ -130,15 +129,15 @@ export class CodingAgentPluginConfigurationRuntime {
 		this.unsubscribe?.();
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		this.idleTimer = undefined;
-		this.session = undefined;
+		this.isIdle = undefined;
 	}
 
 	private scheduleIdleApply(): void {
-		if (this.disposed || !this.session || (!this.hasPendingOverride && !this.pendingBaseRefresh)) return;
+		if (this.disposed || !this.isIdle || (!this.hasPendingOverride && !this.pendingBaseRefresh)) return;
 		if (this.idleTimer) clearTimeout(this.idleTimer);
 		this.idleTimer = setTimeout(() => {
 			this.idleTimer = undefined;
-			if (this.disposed || this.session?.state !== "idle") return;
+			if (this.disposed || !this.isIdle?.()) return;
 			void this.synchronize("idle-apply").catch(() => {
 				// Observation 已记录安全失败；pending 会留到下一次 Turn admission 重试。
 			});

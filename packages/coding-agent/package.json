@@ -21,10 +21,6 @@
 			"types": "./dist/public-api/host-services.d.ts",
 			"import": "./dist/public-api/host-services.js"
 		},
-		"./historical-sessions": {
-			"types": "./dist/public-api/historical-sessions.d.ts",
-			"import": "./dist/public-api/historical-sessions.js"
-		},
 		"./bootstrap": {
 			"types": "./dist/public-api/bootstrap.d.ts",
 			"import": "./dist/public-api/bootstrap.js"
@@ -134,7 +130,6 @@
 		"@pi-square/runtime-mcp": "workspace:*",
 		"@pi-square/runtime-node": "workspace:*",
 		"@pi-square/runtime-knowledge": "workspace:*",
-		"@pi-square/runtime-storage": "workspace:*",
 		"@pi-square/runtime-subagents": "workspace:*",
 		"@pi-square/runtime-telemetry": "workspace:*",
 		"@pi-square/runtime-tools": "workspace:*",

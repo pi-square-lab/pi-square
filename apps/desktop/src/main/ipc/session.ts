@@ -1291,7 +1291,12 @@ export function registerSessionIpc(webContents: WebContents): () => void {
 	ipcMain.handle(CHANNELS.VIEWER_OPEN, async (event, path: unknown, mode?: unknown) => {
 		assertViewerOwner(event);
 		assertNonEmptyString(path, "path");
-		return viewer.open(resolve(path), mode === "preview" ? preview : undefined);
+		if (mode === undefined || mode === "preview") return viewer.open(resolve(path), mode ? preview : undefined);
+		if (!mode || typeof mode !== "object" || !("before" in mode) || Object.keys(mode).length !== 1)
+			throw new Error("Invalid viewer request");
+		assertNonEmptyString(mode.before, "before");
+		if (mode.before.length > 96) throw new Error("Invalid viewer cursor");
+		return viewer.open(resolve(path), undefined, mode.before);
 	});
 
 	ipcMain.handle(CHANNELS.VIEWER_SUBSCRIBE, async (event, path: unknown) => {

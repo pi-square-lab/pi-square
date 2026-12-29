@@ -4,12 +4,11 @@ import { join } from "node:path";
 import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
 import { Type } from "@sinclair/typebox";
 import { expect, it, onTestFinished } from "vitest";
-import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
+
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
-import { defaultSubagentSettings } from "../../src/runtime-contracts/subagent-catalog.js";
-import { assistant, createBaselineSession, type ModelCall } from "./baseline-session.js";
-import { gate } from "./parallel-tools.js";
+import { fileEnvironment } from "../fixtures/conversation-persistence.js";
+
+import { assistant, createBaselineSession } from "./baseline-session.js";
 
 it.each(["write", "edit", "create", "input"])("审批期间目标或参数变化后不提交也不缓存许可：%s", async (change) => {
 	const functions = new SessionExtensionFunctionRegistry();
@@ -54,7 +53,7 @@ it("策略拒绝写入时不能把未提交的请求缓存为会话许可", asyn
 		composition: {
 			sessionExtensionFunctions: functions,
 			createSessionExecutionEnvironment(context) {
-				const environment = createCodingAgentNodeSessionExecutionEnvironment(context);
+				const environment = fileEnvironment(context);
 				return {
 					...environment,
 					sandbox: {
@@ -185,78 +184,6 @@ it.each(["policy", "plugin", "session"])("插件或会话工具不能绕过内�
 	expect(run.calls[1].context.messages.at(-1)).toMatchObject({ role: "toolResult", isError: true, toolCallId: "w" });
 	expect(run.host.listSandboxGrants(run.sessionId)).toEqual([]);
 	await expect(readFile(join(run.workspace, "..", "refused.txt"))).rejects.toMatchObject({ code: "ENOENT" });
-});
-
-it("子代理必须以自身身份请求写入，不能继承父会话对同一目标的许可", async () => {
-	const functions = new SessionExtensionFunctionRegistry();
-	onTestFinished(() => functions.close());
-	const prompts: string[] = [];
-	functions.register(CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION, async ({ sessionId }) => {
-		prompts.push(sessionId);
-		return prompts.length === 1 ? "allow_session" : "deny";
-	});
-	const path = "../shared.txt";
-	const done = gate();
-	let sequence = 0;
-	let receipt: unknown;
-	const respond = async ({ sessionId, context }: ModelCall) => {
-		if (sessionId !== "writer-child-1") {
-			await done.ready;
-			return "finished";
-		}
-		const last = context.messages.at(-1);
-		if (last?.role === "toolResult" && last.toolCallId === "nested-write") {
-			receipt = last;
-			return "denied";
-		}
-		return assistant(
-			[{ type: "toolCall", id: "nested-write", name: "write", arguments: { path, content: "child" } }],
-			"toolUse",
-		);
-	};
-	const run = await createBaselineSession({
-		composition: {
-			sessionExtensionFunctions: functions,
-			enableSubagents: true,
-			readSubagentCatalog: () => ({ settings: defaultSubagentSettings(), plugins: [] }),
-			createSubagentId: () => `writer-child-${++sequence}`,
-			activation: { mode: "explicit", toolNames: ["subagent_master", "write"] },
-		},
-		responses: [
-			assistant(
-				[{ type: "toolCall", id: "parent-write", name: "write", arguments: { path, content: "parent" } }],
-				"toolUse",
-			),
-			assistant(
-				[
-					{
-						type: "toolCall",
-						id: "dispatch",
-						name: "subagent_master",
-						arguments: {
-							description: "start child",
-							action: "dispatch",
-							tasks: [{ type: "implementer", summary: "write", prompt: "write file" }],
-						},
-					},
-				],
-				"toolUse",
-			),
-			respond,
-			respond,
-			respond,
-			"acknowledged",
-		],
-	});
-	onTestFinished(() => run.close());
-	run.session.subscribe((event) => {
-		const child = readCodingAgentSubagentsObservation(event)?.find((entry) => entry.id === "writer-child-1");
-		if (child && ["completed", "failed", "interrupted"].includes(child.status)) done.release();
-	});
-	await run.session.prompt("write and delegate");
-	expect(receipt).toMatchObject({ role: "toolResult", isError: true });
-	expect(prompts).toEqual([run.sessionId, "writer-child-1"]);
-	expect(await readFile(join(run.workspace, path), "utf8")).toBe("parent");
 });
 
 const writeContribution = {

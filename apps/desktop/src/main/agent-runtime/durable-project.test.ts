@@ -288,7 +288,6 @@ it("受管会话无需本地扩展也可订阅、附着、读取状态、发送�
 	const subscriptions = createSessionSubscriptions({
 		runtime,
 		preview: new HistoryPreview(),
-		viewer: { windowVersion: () => undefined },
 		forwardSessionEvents: () => ({ listener: (event) => events.push(event.type), dispose() {} }),
 		send: (target, event) => {
 			if (event.type === "active_tools_update") replayed.push(target);
@@ -336,7 +335,7 @@ it("两个受管会话共享 Desktop；未授权不转投 Kernel，重载拒绝�
 	const first = await runtime.createConversation({ ...config, sessionId: "family" });
 	const worker = processes.current("worker")!.child.pid;
 	const second = await runtime.createConversation({ ...config, sessionId: "shared-0" });
-	expect(finish()).toMatchObject({ kernelCreated: 0, kernelResumed: 0, created: 2, resumed: 0 });
+	expect(finish()).toMatchObject({ created: 2, resumed: 0 });
 	expect(first.sessionPath).toMatch(/session\.sqlite$/);
 	expect(processes.current("worker")?.child.pid).toBe(worker);
 	await expect(

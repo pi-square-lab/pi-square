@@ -1,44 +1,14 @@
-import type { PrintExtensionError, PrintSessionCapabilities } from "@pi-square/coding-agent/bootstrap";
-import {
-	type CodingAgentTurnExecutor,
-	createCodingAgentRuntimeExtensionObservationAdapter,
-	projectCodingAgentRuntimeMessages,
-} from "@pi-square/coding-agent/runtime";
-import {
-	isCodingAgentMcpReloadStarted,
-	readCodingAgentBackgroundTasksObservation,
-	readCodingAgentMcpReloadFinished,
-	readCodingAgentSubagentsObservation,
-	readCodingAgentTodoObservation,
-} from "@pi-square/coding-agent/session-extensions";
-import type { RuntimeHostSession, RuntimeSessionExecutionObservation, SessionEvent } from "@pi-square/runtime-core";
-
+import type { PrintSessionCapabilities } from "@pi-square/coding-agent/bootstrap";
+import { projectCodingAgentRuntimeMessages } from "@pi-square/coding-agent/runtime";
 import { RpcSessionEventAdapter } from "./rpc/rpc-session-event-adapter.js";
+import type { CliWorkerAssembly } from "./rpc/runtime-host/cli-session-assembly.js";
 
-interface PrintSessionHost {
-	readonly turnExecutor: Pick<CodingAgentTurnExecutor, "prompt">;
-	readSession(): RuntimeHostSession;
-	initializeExtensions(input: { readonly onError: (error: PrintExtensionError) => void }): Promise<void>;
-	subscribe(listener: (event: SessionEvent) => void): () => void;
-	subscribeExecutionObservations(
-		listener: (observation: RuntimeSessionExecutionObservation) => Promise<void> | void,
-	): () => void;
-	subscribeRetryEvents(listener: (event: unknown) => void): () => void;
-	dispose(): Promise<void>;
-}
-
-interface PrintSessionAdapterOptions {
-	readonly sessionHost:
-		| PrintSessionHost
-		| (Pick<PrintSessionHost, "readSession" | "subscribe" | "dispose"> & { readonly turnExecutor?: never });
-}
-
-/** Runtime 到既有单次 Print 合同的产品宿主适配器。 */
+/** Print 只消费 Worker 产生的事件和只读文档，不在控制进程加载扩展或重试。 */
 export class CliPrintSessionAdapter implements PrintSessionCapabilities {
-	constructor(private readonly options: PrintSessionAdapterOptions) {}
+	constructor(private readonly assembly: Pick<CliWorkerAssembly, "session" | "dispose">) {}
 
 	readHeader(): unknown {
-		const identity = this.readDocument().identity;
+		const identity = this.assembly.session.readDocument().identity;
 		return {
 			type: "session",
 			version: 3,
@@ -50,100 +20,31 @@ export class CliPrintSessionAdapter implements PrintSessionCapabilities {
 		};
 	}
 
-	async initializeExtensions(onError: (error: PrintExtensionError) => void): Promise<void> {
-		const { sessionHost } = this.options;
-		if (sessionHost.turnExecutor) await sessionHost.initializeExtensions({ onError });
-	}
+	// Print 协议要求此生命周期；受管资源已在 Worker 准入时确定。
+	async initializeExtensions(): Promise<void> {}
 
 	subscribe(listener: (event: unknown) => void): () => void {
-		const { sessionHost } = this.options;
-		if (!sessionHost.turnExecutor) {
-			const adapter = new RpcSessionEventAdapter();
-			return sessionHost.subscribe((event) => {
-				if (event.type === "conversation.message.appended" && event.message.role !== "assistant") {
-					listener({ type: "message_start", message: event.message });
-					listener({ type: "message_end", message: event.message });
-				}
-				for (const frame of adapter.map(event)) listener(frame);
-			});
-		}
-		const observationAdapter = createCodingAgentRuntimeExtensionObservationAdapter(async (event) => listener(event));
-		const removeObservations = sessionHost.subscribeExecutionObservations((observation) =>
-			observationAdapter.observe(observation),
-		);
-		const removeSessionEvents = sessionHost.subscribe((event) => {
-			const mapped = mapSupplementalSessionEvent(event);
-			if (mapped) listener(mapped);
+		const adapter = new RpcSessionEventAdapter();
+		return this.assembly.session.subscribe((event) => {
+			if (event.type === "conversation.message.appended" && event.message.role !== "assistant") {
+				listener({ type: "message_start", message: event.message });
+				listener({ type: "message_end", message: event.message });
+			}
+			for (const frame of adapter.map(event)) listener(frame);
 		});
-		const removeRetryEvents = sessionHost.subscribeRetryEvents(listener);
-		return () => {
-			removeRetryEvents();
-			removeSessionEvents();
-			removeObservations();
-		};
 	}
 
 	async prompt(message: string, options?: Parameters<PrintSessionCapabilities["prompt"]>[1]): Promise<void> {
-		const { sessionHost } = this.options;
-		if (!sessionHost.turnExecutor) {
-			if (options?.images?.length) throw new Error("Managed print requires text input");
-			const result = await sessionHost.readSession().prompt(message);
-			if (result.status !== "completed") throw new Error(result.error?.message ?? `Managed print ${result.status}`);
-			return;
-		}
-		await sessionHost.turnExecutor.prompt(message, {
-			images: options?.images,
-			throwOnFailure: false,
-		});
+		if (options?.images?.length) throw new Error("Managed print requires text input");
+		const result = await this.assembly.session.prompt(message);
+		if (result.status !== "completed") throw new Error(result.error?.message ?? `Managed print ${result.status}`);
 	}
 
 	readMessages(): ReturnType<PrintSessionCapabilities["readMessages"]> {
-		return projectCodingAgentRuntimeMessages(this.readDocument());
+		return projectCodingAgentRuntimeMessages(this.assembly.session.readDocument());
 	}
 
 	dispose(): Promise<void> {
-		return this.options.sessionHost.dispose();
-	}
-
-	private readDocument() {
-		return this.options.sessionHost.readSession().readDocument();
-	}
-}
-
-export function mapSupplementalSessionEvent(event: SessionEvent): unknown | undefined {
-	switch (event.type) {
-		case "session.path_changed":
-			return event.path
-				? { type: "session_path_changed", from: event.previousPath, to: event.path, reason: event.reason }
-				: undefined;
-		case "compaction.start":
-			return { type: "auto_compaction_start", reason: event.reason };
-		case "compaction.end":
-			return {
-				type: "auto_compaction_end",
-				result: undefined,
-				aborted: false,
-				willRetry: false,
-				...(event.errorMessage ? { errorMessage: event.errorMessage } : {}),
-			};
-		case "session.extension": {
-			if (isCodingAgentMcpReloadStarted(event)) return { type: "mcp_reload_start" };
-			const mcpReload = readCodingAgentMcpReloadFinished(event);
-			if (mcpReload) {
-				return {
-					type: "mcp_reload_end",
-					changed: mcpReload.changed,
-					...(mcpReload.errorMessage ? { errorMessage: mcpReload.errorMessage } : {}),
-				};
-			}
-			const tasks = readCodingAgentBackgroundTasksObservation(event);
-			if (tasks) return { type: "background_tasks_update", tasks };
-			const agents = readCodingAgentSubagentsObservation(event);
-			if (agents) return { type: "subagents_update", agents };
-			const items = readCodingAgentTodoObservation(event);
-			return items ? { type: "todo_update", items } : undefined;
-		}
-		default:
-			return undefined;
+		return this.assembly.dispose();
 	}
 }

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { CodingAgentRuntimeCompositionOptions } from "../../src/composition/contracts/index.js";
 import { createCodingAgentSessionInitializationProfile } from "../../src/composition/session-initialization/profile.js";
 import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
-import { createTestConversationPersistence } from "../fixtures/conversation-persistence.js";
 
 describe("Coding Agent session initialization profile", () => {
 	it("只投影 Session 初始化需要的配置并保留动态来源引用", () => {
@@ -18,13 +17,7 @@ describe("Coding Agent session initialization profile", () => {
 		const createContextRuntime = (() => {
 			throw new Error("not called by profile projection");
 		}) as NonNullable<CodingAgentRuntimeCompositionOptions["createContextRuntime"]>;
-		const streamFn = (() => {
-			throw new Error("not called by profile projection");
-		}) as NonNullable<CodingAgentRuntimeCompositionOptions["streamFn"]>;
 		const readSessionAssistancePreference = async () => ({ modelKey: "test/title" });
-		const readSubagentCatalog = () => {
-			throw new Error("not called by profile projection");
-		};
 		const options = {
 			...createBaseOptions(),
 			promptResourceSource,
@@ -34,10 +27,6 @@ describe("Coding Agent session initialization profile", () => {
 			createSessionHookAdapterFactories,
 			createContextRuntime,
 			readSessionAssistancePreference,
-			readSubagentCatalog,
-			streamFn,
-			enableSubagents: false,
-			subagentMaxConcurrent: 4,
 			systemPromptAdvertisedToolNames: ["read", "write"],
 		} satisfies CodingAgentRuntimeCompositionOptions;
 
@@ -58,11 +47,8 @@ describe("Coding Agent session initialization profile", () => {
 			"createSessionExecutionEnvironment",
 			"createSessionExtensionDefinitions",
 			"createSessionHookAdapterFactories",
-			"createSubagentChildFactory",
-			"createSubagentId",
 			"createSystemPromptOptionsResolver",
 			"createTodoRuntime",
-			"enableSubagents",
 			"generateCompaction",
 			"hookConfigLayers",
 			"imageTextRecognizer",
@@ -75,7 +61,6 @@ describe("Coding Agent session initialization profile", () => {
 			"promptResourceSource",
 			"promptSettingsSource",
 			"readSessionAssistancePreference",
-			"readSubagentCatalog",
 			"resolveCodemodeLevel",
 			"resolveCompactionSettings",
 			"resolveModePrompt",
@@ -83,11 +68,6 @@ describe("Coding Agent session initialization profile", () => {
 			"resolveSystemPromptOptions",
 			"resolveToolDisclosure",
 			"sessionExtensionFunctions",
-			"streamFn",
-			"subagentMaxConcurrent",
-			"subagentPathPort",
-			"subagentTypeRegistry",
-			"subagentWorkspacePort",
 			"systemPromptAdvertisedToolNames",
 			"toolDisclosure",
 			"turnSnapshotStore",
@@ -100,8 +80,7 @@ describe("Coding Agent session initialization profile", () => {
 		expect(profile.createPluginRuntime).toBe(createPluginRuntime);
 		expect(profile.createContextRuntime).toBe(createContextRuntime);
 		expect(profile.readSessionAssistancePreference).toBe(readSessionAssistancePreference);
-		expect(profile.readSubagentCatalog).toBe(readSubagentCatalog);
-		expect(profile.streamFn).toBe(streamFn);
+		expect("streamFn" in profile).toBe(false);
 		expect(profile.initialModel).toBe(MODEL);
 		expect("conversationDir" in profile).toBe(false);
 		expect("mcpSource" in profile).toBe(false);
@@ -129,7 +108,9 @@ describe("Coding Agent session initialization profile", () => {
 function createBaseOptions(): CodingAgentRuntimeCompositionOptions {
 	return {
 		conversationDir: "C:\\conversations",
-		createConversationPersistence: createTestConversationPersistence,
+		createConversationPersistence: () => {
+			throw new Error("Unexpected storage access");
+		},
 		createToolEnvironment: () => ({ registrations: [], dispose() {} }),
 		createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
 		modelRegistry: {} as CodingAgentRuntimeCompositionOptions["modelRegistry"],

@@ -163,7 +163,7 @@ describe("Coding Agent Runtime Agent production composition", () => {
 			api: MODEL.api,
 			baseUrl: MODEL.baseUrl,
 			apiKey: "test-key",
-			models: [{ id: MODEL.id }],
+			models: [{ id: MODEL.id, contextWindow: MODEL.contextWindow, maxTokens: MODEL.maxTokens }],
 			transportPreference: "prefer-websocket" as Model<Api>["transportPreference"],
 		};
 		const registry = createCodingAgentModelRuntime(AuthStorage.inMemory(), {

@@ -164,7 +164,6 @@
 		"@pi-square/runtime-knowledge": "workspace:*",
 		"@pi-square/runtime-mcp": "workspace:*",
 		"@pi-square/runtime-node": "workspace:*",
-		"@pi-square/runtime-storage": "workspace:*",
 		"@pi-square/runtime-telemetry": "workspace:*",
 		"@pi-square/runtime-tools": "workspace:*",
 		"@pi-square/ssh-transport": "workspace:*",

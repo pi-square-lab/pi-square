@@ -11,7 +11,7 @@ type Runtime = Pick<RuntimeHost, "getSessionPath" | "onRunningChanged" | "subscr
 	Partial<
 		Pick<
 			DesktopRuntimeHost,
-			"resolveManagedSession" | "managedHistorySignal" | "readManagedPreview" | "readDesktopHistory"
+			"resolveManagedSession" | "managedHistorySignal" | "readManagedPreview" | "readDesktopHistoryPage"
 		>
 	>;
 type Access = Pick<DesktopConversationService, "resolveSessionAccess" | "onTeamClaim"> &
@@ -22,6 +22,7 @@ type Send = (id: string, snapshot: SessionViewerSnapshot) => void;
 export class DesktopSessionViewer {
 	private readonly subscriptions = new Map<string, () => void>();
 	private generation = 0;
+	private readonly cursors = new Map<string, string>();
 
 	constructor(
 		private readonly runtime: Runtime,
@@ -50,7 +51,13 @@ export class DesktopSessionViewer {
 			unclaim?.();
 		}
 		const check = () => {
-			if (retired || lease?.aborted || generation !== this.generation) throw new Error("Session viewer retired");
+			if (
+				retired ||
+				lease.aborted ||
+				generation !== this.generation ||
+				this.conversations.readOnlyRecordsFor?.(path) !== records
+			)
+				throw new Error("Session viewer retired");
 		};
 		const authorize = async () => {
 			check();
@@ -66,34 +73,47 @@ export class DesktopSessionViewer {
 		return { id, check, authorize, release, observe, records };
 	}
 
-	private async read(path: string, preview: boolean) {
+	private async read(path: string, preview: boolean, before?: string): Promise<SessionViewerSnapshot> {
+		if (before !== undefined && this.cursors.get(before) !== path) throw new Error("Session viewer retired");
 		const owner = await this.bind(path);
 		try {
 			await owner.authorize();
 			owner.check();
-			const snapshot = {
-				history: owner.records
-					? await owner.records.read(path, owner.id, preview)
-					: await this.managedHistory(path, preview),
-			};
+			let snapshot: SessionViewerSnapshot;
+			if (owner.records) {
+				const page = await owner.records.readPage(path, owner.id, { limit: preview ? 40 : 128, before });
+				snapshot = { history: [...page.entries], ...(!preview && page.before && { before: page.before }) };
+			} else {
+				snapshot = await this.managedHistory(path, preview, before);
+			}
 			await owner.authorize();
 			owner.check();
-			return snapshot;
+			return this.deliver(path, snapshot);
 		} finally {
 			owner.release();
 		}
 	}
 
-	private async managedHistory(path: string, preview: boolean) {
-		const history = preview
-			? await this.runtime.readManagedPreview?.(path)
-			: await this.runtime.readDesktopHistory?.(path);
-		if (!history) throw new Error("Missing managed history reader");
-		return history;
+	private deliver(path: string, snapshot: SessionViewerSnapshot) {
+		if (snapshot.before) {
+			this.cursors.delete(snapshot.before);
+			if (this.cursors.size >= 64) this.cursors.delete(this.cursors.keys().next().value!);
+			this.cursors.set(snapshot.before, path);
+		}
+		return snapshot;
 	}
 
-	open(path: string, preview?: HistoryPreview) {
-		if (!preview) return this.read(path, false);
+	private async managedHistory(path: string, preview: boolean, before?: string): Promise<SessionViewerSnapshot> {
+		if (!preview && this.runtime.readDesktopHistoryPage) {
+			const page = await this.runtime.readDesktopHistoryPage(path, { limit: 128, before });
+			return { history: [...page.entries], ...(page.before && { before: page.before }) };
+		}
+		if (preview && this.runtime.readManagedPreview) return { history: await this.runtime.readManagedPreview(path) };
+		throw new Error("Missing managed history reader");
+	}
+
+	open(path: string, preview?: HistoryPreview, before?: string) {
+		if (!preview) return this.read(path, false, before);
 		// 先占预览代次再查权；慢请求不能抢占之后发起的预览。
 		return preview.openSession(
 			{ readManagedPreview: async (source) => (await this.read(source, true)).history },
@@ -129,7 +149,7 @@ export class DesktopSessionViewer {
 					owner.authorize,
 					(snapshot) => {
 						owner.check();
-						send(id, snapshot);
+						send(id, this.deliver(path, snapshot));
 					},
 					retire,
 				);
@@ -158,9 +178,9 @@ export class DesktopSessionViewer {
 		const refresh = viewerRefresh(
 			async () => {
 				await authorize();
-				const history = await this.managedHistory(path, false);
+				const snapshot = await this.managedHistory(path, false);
 				await authorize();
-				return { history };
+				return snapshot;
 			},
 			send,
 			fail,
@@ -212,6 +232,7 @@ export class DesktopSessionViewer {
 
 	reset() {
 		this.generation++;
+		this.cursors.clear();
 		for (const id of this.subscriptions.keys()) this.unsubscribe(id);
 	}
 }

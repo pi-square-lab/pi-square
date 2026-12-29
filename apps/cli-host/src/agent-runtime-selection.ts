@@ -1,10 +1,8 @@
 import { currentProviderTransport, runWithProviderTransport } from "@pi-square/ai";
 import { portableCodingAgentSessionShardPath } from "@pi-square/coding-agent/bootstrap";
-import type { CodingAgentHtmlExportRuntime } from "@pi-square/coding-agent/export-html";
 import type { CodingAgentAuthRuntime } from "@pi-square/coding-agent/host-services";
 import { RPC_FAILURE_CODES, stringifyRpcStartupFailure } from "@pi-square/coding-agent/rpc";
 import { isSessionError, RUNTIME_ERROR_CODES } from "@pi-square/runtime-core";
-import { ConversationOwnershipConflictError } from "@pi-square/runtime-storage/conversation";
 import { classifyAgentCliIntent } from "./agent-cli-intent.js";
 import { createCliCodingAgentBootstrap } from "./coding-agent-bootstrap.js";
 import { runCodingAgentCliControl } from "./coding-agent-cli-control.js";
@@ -22,6 +20,7 @@ import {
 	runPrintRuntimeHost,
 	runRpcRuntimeHost,
 } from "./rpc/runtime-host/runtime-host.js";
+import { assertNoRetiredHostOverrides } from "./rpc/runtime-host/runtime-host-contract.js";
 import { SessionCompatibilityError } from "./session-compatibility-error.js";
 
 export interface RunAgentRuntimeCliOptions {
@@ -29,7 +28,6 @@ export interface RunAgentRuntimeCliOptions {
 	readonly durable?: NonNullable<PrepareRuntimeHostOptions["durable"]> &
 		Pick<PrepareRuntimeHostOptions, "createSessionId">;
 	readonly durableEntries?: string;
-	readonly htmlExporter?: CodingAgentHtmlExportRuntime;
 	/**
 	 * 宿主在 bootstrap 完成、模型解析开始之前注入运行时 API Key。
 	 *
@@ -45,6 +43,7 @@ export async function runAgentRuntimeCli(
 	args: readonly string[],
 	options: RunAgentRuntimeCliOptions = {},
 ): Promise<void> {
+	assertNoRetiredHostOverrides(options);
 	// Electron RPC 已由 Desktop 装配，不能再创建一套仅含环境变量的代理策略。
 	const parent = currentProviderTransport();
 	if (parent) return runWithProviderTransport(parent, () => runInHost(args, options));
@@ -99,7 +98,6 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 			bootstrap,
 			conversationDir,
 			durableEntries: options.durableEntries ?? import.meta.dirname,
-			htmlExporter: options.htmlExporter,
 			durable: options.durable,
 			createSessionId: options.durable?.createSessionId,
 		};
@@ -110,9 +108,6 @@ async function runSession(args: readonly string[], options: RunAgentRuntimeCliOp
 				: prepareRpcRuntimeHost(host));
 		if (prepared.kind === "extension-incompatible") {
 			throw new ExtensionCompatibilityError(prepared.extensionCompatibility);
-		}
-		if (prepared.kind === "session-incompatible") {
-			throw new SessionCompatibilityError(prepared.sessionCompatibility);
 		}
 		if (prepared.kind === "print") await runPrintRuntimeHost(prepared);
 		else if (options.durable) await runEmbeddedRpcMode(prepared, imHost);
@@ -168,20 +163,6 @@ function readSessionLockConflict(error: unknown):
 			readonly holder?: { readonly pid: number; readonly hostname: string; readonly openedAt: string };
 	  }
 	| undefined {
-	if (error instanceof ConversationOwnershipConflictError) {
-		return {
-			message: error.message,
-			...(error.holder
-				? {
-						holder: {
-							pid: error.holder.pid,
-							hostname: error.holder.hostname,
-							openedAt: error.holder.acquiredAt,
-						},
-					}
-				: {}),
-		};
-	}
 	if (!isSessionError(error) || error.code !== RUNTIME_ERROR_CODES.SESSION_LOCKED) return undefined;
 	return {
 		message: error.message,
@@ -190,10 +171,8 @@ function readSessionLockConflict(error: unknown):
 }
 
 function writeSessionCompatibilityFailure(error: SessionCompatibilityError): void {
-	const version = error.sourceVersion === undefined ? "" : ` sourceVersion=${error.sourceVersion}`;
-	const issue = error.issueCode === undefined ? "" : ` issue=${error.issueCode}:${error.issueCount ?? 1}`;
 	process.stderr.write(
-		`[agent-runtime] startup failed errorCode=${error.errorCode} session=${error.sessionPath}${version}${issue}: ${error.message}\n`,
+		`[agent-runtime] startup failed errorCode=${error.errorCode} session=${error.sessionPath}: ${error.message}\n`,
 	);
 }
 

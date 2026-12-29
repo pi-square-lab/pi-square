@@ -21,7 +21,7 @@ CLI / Desktop / IM
         v
 @pi-square/coding-agent       Coding Agent Feature、策略与 API 语义
         |
-        +--> @pi-square/runtime-core       Kernel、Turn、事件与 Port
+        +--> @pi-square/runtime-core       控制面、会话合同、事件与 Port
         +--> @pi-square/runtime-tools      工具协议与动态工具目录
         +--> @pi-square/runtime-storage    Conversation 持久化协议
         +--> @pi-square/runtime-mcp        MCP 协议、Port 与状态协调
@@ -32,11 +32,11 @@ CLI / Desktop / IM
 ```
 
 依赖方向按职责分层：应用和平台 Runtime 组合 `coding-agent` 与具体环境实现。`coding-agent` 依赖
-Runtime Kernel 和协议，不应选择 `runtime-node` 默认实现；`runtime-core`、协议包和 `runtime-node`
+Runtime 控制面和协议，不应选择 `runtime-node` 默认实现；`runtime-core`、协议包和 `runtime-node`
 不得反向依赖 `coding-agent`。
 
 `adapters/` 只保留合同防腐映射，产品域通过窄 Port 使用环境能力。`host/` 中的 Node 实现仅保留两类明确边界：
-受管 SDK 的资源装配，以及供应用复用的 Host 适配器。旧零配置装配只用于隔离对照，不是 SDK 入口。
+受管 SDK 的资源装配，以及供应用复用的 Host 适配器。会话后端和只读历史视图必须从同一受管产品实例取得，不存在零配置装配或对照执行器。
 CLI、Desktop 和 Runtime Node 的最终组合根负责选择 MCP Supervisor、文件、进程、资源和配置实现。
 
 公开 `CodingAgentHost` 是 SDK 的隔离会话所有权组，每次创建必须显式传入[受管绑定](docs/sdk.md)。真正的 Agent
@@ -55,7 +55,7 @@ Registry、Backend admission 和 Conversation Session 生命周期根只有 `run
 ## 本包不拥有
 
 - 模型 Provider 的协议与流式响应实现，属于 `@pi-square/ai`
-- Agent Kernel、Turn 和通用 Port，属于 `@pi-square/runtime-core`
+- 会话控制面和通用 Port 属于 `@pi-square/runtime-core`；唯一的执行与收件箱由 Pi Durable 持有
 - 工具注册、Catalog、激活与绑定协议属于 `@pi-square/runtime-tools`
 - `read`、`write`、`edit`、`bash` 等 Node 工具实现属于 `@pi-square/runtime-node`
 - Conversation Repository 协议属于 `@pi-square/runtime-storage`，Node 文件/内存实现属于 `@pi-square/runtime-node`
@@ -86,8 +86,7 @@ Adapter 独立观测；Desktop、CLI 或 SDK 可通过 `observationHub.parent` �
 
 创建时可用 `observationHub.routes` 注册必须捕获初始化阶段事件的本地 Adapter；创建完成后通过返回对象的
 `composition.observations.attach()` 动态注册或撤销 Adapter，并用 `snapshot()` 读取局部交付健康度。该控制面不暴露
-`close()`：Hub 由 Composition 在其它产品资源之后关闭，父级 Port 和 Adapter 外部资源仍由各自创建者释放。子代理
-Composition 的 Hub 以当前 Coding Agent Hub 为父级，本地路由不会重复注册到每个子代理。
+`close()`：Hub 由 Composition 在其它产品资源之后关闭，父级 Port 和 Adapter 外部资源仍由各自创建者释放。受管子任务由授权后端提供，产品组合层不再创建子会话执行器。
 
 Observation 只承载领域所有者定义的安全事件。普通工程日志继续使用 Logger，安全审计使用独立 Audit Sink，原生 Trace
 Span 继续由 Tracer 管理；宿主可以选择把安全 Observation 通过 Adapter 投影成结构化日志，但不要对同一领域事实再手工
@@ -101,21 +100,20 @@ Span 继续由 Tracer 管理；宿主可以选择把安全 Observation 通过 Ad
 Host request
   -> session host
   -> runtime composition
-  -> Turn preparation
-  -> model call contribution resolution
-  -> model stream / tool loop
-  -> event projection
-  -> conversation commit
+  -> Durable Backend / Pi Inbox
+  -> acquireTurn (product capabilities, model binding)
+  -> Pi Durable Harness (model / tools / commit)
+  -> committed events / read-only views
 ```
 
-执行主干是分阶段组合的 Pipeline，但每个阶段通过显式合同和 Port 协作，不依赖可变的全局中间状态。
+宿主必须配对传入 `createCodingAgentRuntimeComposition(options, product.createBackend)` 和 `options.createConversationPersistence = product.createConversationPersistence`。旧式 `streamFn`、手动会话锁、宿主重试及子执行器均不能用来补齐绑定。初始化失败原路释放；已占用的存储族不自动改写。
 工具、提示词、Skill、Plugin、MCP 与模型策略等动态能力在 Turn admission 绑定同一个不可变 generation；
 同一 Turn 的后续模型调用只观察该 Turn 自己产生的消息、工具结果与局部激活状态，不重新读取外部最新目录。
 运行时注册或移除能力不会要求重建整个 Session，也不会改变已经开始的 Turn；新状态从下一 Turn 生效。
 
 `read`、`write`、`edit`、`bash`、`shell`、`task_output`、`task_stop` 由会话执行宿主独占。插件可以按原策略激活或禁用它们，但插件、Extension、SDK 或会话私有工具的同名定义不会接管执行，宿主不可用时也不例外。自定义工具需使用独立名称，写入应通过已授权的文件能力提交。会话写许可只适用于本次授权的文件对象；同名文件被替换后需重新确认。
 
-命令工具的 `bash` / `shell` 是同一个平台槽。关闭后台任务时，显式后台请求会被拒绝，未指定超时的命令也不再转后台。子会话继承父会话的执行模式和后台限制，但不继承文件或命令审批。硬撤销会中止原绑定启动的在途命令和后台任务；一般目录刷新不等于撤权。用户直接执行的 SDK / RPC Bash 与模型工具分开，使用启动会话的工作目录；默认本机执行器不接受 SSH 项目。
+命令工具的 `bash` / `shell` 是同一个平台槽。关闭后台任务时，显式后台请求会被拒绝，未指定超时的命令也不再转后台。独立授权的受管审阅子任务不继承父会话文件、命令、工具或审批。硬撤销会中止原绑定启动的在途命令和后台任务；一般目录刷新不等于撤权。SDK 不授权直接 Bash；本机执行器不接受 SSH 项目。
 
 ## 多主 Agent 基座接入
 
@@ -123,7 +121,7 @@ Host request
 Definition/Instance/Session：独立模式自建模块化 Agent 控制面，Desktop 由唯一 RuntimeHost 向多个工作区 Composition
 共享 Registry；每个活动会话创建独立 Instance，在创建时固定不可变 revision。Composition 只复用工作区基础设施，
 不再提前创建或固定实例。产品资源先装配成通用 Session Definition，再由 Runtime Agent Session 唯一编译
-Prompt、Tool、MCP 与 Extension；Conversation continuation 会同步重绑基座 Session identity。
+Prompt、Tool、MCP 与 Extension；会话恢复须重新核验受管身份。
 
 `composition.agentRuntime` 只返回 `agentId`；活动会话的 `instanceId` 和 `revisionId` 通过
 `composition.readSessionAgentIdentity(sessionId)` 查询。关闭会话释放自己的 Instance，恢复历史时创建新 Instance；
@@ -168,8 +166,7 @@ Node 包目录探测、环境目录解析和 manifest 读取位于 `host/node-co
 
 本次重写是架构重写，不是功能重写：
 
-- 旧架构的行为通过新 Kernel、Runtime 域实现和产品适配保留
-- 旧实现只可作为迁移期行为基线，不得重新进入生产执行路径
+- 只验收受管会话和随包插件；不保留旧内核、旁挂输入队列或对照执行器
 - 不以兼容转发器、双执行路径或回退到旧会话对象掩盖缺失实现
 - 工具 Schema、描述、输出、错误、副作用和路径语义必须由合同测试保护
 - CLI、Desktop 和 IM 必须通过同一新架构完成真实会话流程

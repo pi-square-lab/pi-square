@@ -458,6 +458,7 @@ export function createManagedDesktopProject(
 			return rows;
 		},
 		readDurable: ({ id, path }, tail) => read({ kind: "history", id, path, tail }, id),
+		readDurableWindow: ({ id, path }, window) => read({ kind: "window", id, path, window }, id),
 		isDurableFamilyReserved: (_, id) => read({ kind: "reserved", id }),
 		connect(interactions) {
 			const background = desktopText?.workspace?.command?.background && managedCommandTasks(desktopText.verify);

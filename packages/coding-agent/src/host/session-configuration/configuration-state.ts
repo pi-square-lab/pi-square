@@ -1,5 +1,3 @@
-import type { RuntimeSessionConfigurationController } from "@pi-square/runtime-core";
-import type { AgentSession } from "@pi-square/runtime-core/kernel";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 
 export interface CodingAgentSessionConfigurationRevision {
@@ -94,13 +92,6 @@ export class CodingAgentSessionConfigurationState {
 		if (sameStrings(this.activeToolNamesOverride, next)) return;
 		this.activeToolNamesOverride = next;
 		this.revision += 1;
-	}
-
-	createController(session: AgentSession): RuntimeSessionConfigurationController {
-		return {
-			setSteeringMode: (mode) => session.setSteeringMode(mode),
-			setFollowUpMode: (mode) => session.setFollowUpMode(mode),
-		};
 	}
 }
 

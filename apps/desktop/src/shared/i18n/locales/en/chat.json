@@ -1313,6 +1313,7 @@
 		}
 	},
 	"sessionViewer": {
+		"loadOlder": "Load earlier messages",
 		"badge": {
 			"liveUpdate": "Live update",
 			"readOnly": "Read-only view"

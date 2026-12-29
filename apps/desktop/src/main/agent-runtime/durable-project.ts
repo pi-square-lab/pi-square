@@ -3,6 +3,7 @@ import { mkdir, readdir, realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import {
 	type RuntimeHostOptions,
+	type RuntimeHostSessionAssembly,
 	type RuntimeHostSessionBackend,
 	type RuntimeSessionCatalog,
 	runtimeError,
@@ -35,6 +36,7 @@ export interface DesktopDurableProject
 		| "directory"
 		| "listDurable"
 		| "readDurable"
+		| "readDurableWindow"
 		| "isDurableFamilyReserved"
 		| "onUnavailable"
 		| "canAccessDurable"
@@ -44,7 +46,7 @@ export interface DesktopDurableProject
 	readonly creationPaused?: AbortSignal;
 	readonly knowledgeRecords?: KnowledgeRecords;
 	attachToolSources?(sources: ProjectToolSources): void;
-	readonly batchRecords?: Pick<CoexistBatch, "root" | "list" | "owns" | "lookup" | "read" | "signal">;
+	readonly batchRecords?: Pick<CoexistBatch, "root" | "list" | "owns" | "lookup" | "readPage" | "signal">;
 	automation?: ReturnType<typeof bindAutomation>;
 	allowsTextInteraction?(family: string): boolean;
 	readonly desktopText?: {
@@ -94,7 +96,17 @@ function isDurableRow(row: SessionHistoryInfo): row is DurableCatalogRow {
 	);
 }
 
-export function bindDesktopDurableProject(project: DesktopDurableProject, base: RuntimeHostOptions) {
+export type BindManagedSession = (
+	assembly: RuntimeHostSessionAssembly,
+	revision: string,
+	connection: AbortSignal,
+) => void;
+
+export function bindDesktopDurableProject(
+	project: DesktopDurableProject,
+	base: RuntimeHostOptions,
+	bindManagedSession?: BindManagedSession,
+) {
 	const { cwd, directory, creationPaused } = project;
 	function requireCreation() {
 		if (creationPaused?.aborted) throw new Error(mainT("runtime.managedCreationPaused"));
@@ -282,6 +294,17 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 				}
 				throw cause;
 			});
+			if (bindManagedSession) {
+				try {
+					const id = assembly.lifecycle.sessionId;
+					const revision = scopeFor(id)?.revision;
+					const connection = controller.hostConnection(id);
+					if (revision && connection && !connection.aborted) bindManagedSession(assembly, revision, connection);
+				} catch {
+					// 观测故障不能让已取得的写者失去释放入口，也不记录工作区和主体。
+					getAppLogger("agent-runtime").warn("Durable session observation unavailable");
+				}
+			}
 			if (!creationPaused && !project.automation) return assembly;
 			const { corePorts, lifecycle, historyController } = assembly;
 			return {
@@ -381,12 +404,12 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 	const options: RuntimeHostOptions = {
 		...base,
 		sessionBackend: undefined,
-		sessionFileHistoryReader: undefined,
 		createSessionBackend() {
 			sessions = project.createDirectory({
 				cwd,
 				directory,
 				readDurable: project.readDurable,
+				readDurableWindow: project.readDurableWindow,
 				listDurable: project.listDurable,
 				isDurableFamilyReserved: project.isDurableFamilyReserved,
 				onUnavailable: project.onUnavailable,
@@ -517,6 +540,11 @@ export function bindDesktopDurableProject(project: DesktopDurableProject, base: 
 		assertBatchSelection(id: string, sourcePath: string, modelKey?: string, skillName?: string) {
 			if (project.batch?.family !== id || !project.batch.acceptsSelection(sourcePath, modelKey, skillName))
 				throw new Error("Unsupported Durable product input");
+		},
+		async readHistoryPage(path: string, request: { limit: number; before?: string }) {
+			if (!inRoot(directory, path) || path.toLowerCase().endsWith(".jsonl"))
+				throw new Error("Unverified managed session path");
+			return sessions.readHistoryPage(path, request);
 		},
 		async readHistory(path: string, tail?: number) {
 			if (!inRoot(directory, path) || path.toLowerCase().endsWith(".jsonl"))

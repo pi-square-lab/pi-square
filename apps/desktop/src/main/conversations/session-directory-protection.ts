@@ -7,6 +7,12 @@ const managedMarker =
 const retired = /^\.?tengen2?(?:data)?(?:[._-]|$)/i;
 const historical = /\.jsonl(?:\.|$)/i;
 
+/** 目录授权由调用方核实；模式与 Agent 索引不得再从旧目录、文件名或旁挂派生。 */
+export function assertSessionMetadataPath(path: string) {
+	const parts = path.replaceAll("\\", "/").split("/");
+	if (parts.some((part) => historical.test(part) || retired.test(part))) throw new Error("Unverified session path");
+}
+
 export function isManagedStorageMarker(name: string): boolean {
 	return managedMarker.test(name);
 }

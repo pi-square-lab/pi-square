@@ -16,11 +16,8 @@ export type CodingAgentSessionInitializationProfile = Pick<
 	| "createPromptResourceResolver"
 	| "createSessionExtensionDefinitions"
 	| "sessionExtensionFunctions"
-	| "createSubagentChildFactory"
-	| "createSubagentId"
 	| "createSystemPromptOptionsResolver"
 	| "createTodoRuntime"
-	| "enableSubagents"
 	| "generateCompaction"
 	| "hookConfigLayers"
 	| "initialModel"
@@ -40,14 +37,8 @@ export type CodingAgentSessionInitializationProfile = Pick<
 	| "resolveModePrompt"
 	| "resolvePromptResource"
 	| "resolveSystemPromptOptions"
-	| "subagentMaxConcurrent"
-	| "readSubagentCatalog"
-	| "subagentTypeRegistry"
-	| "subagentPathPort"
-	| "subagentWorkspacePort"
 	| "systemPromptAdvertisedToolNames"
 	| "toolDisclosure"
-	| "streamFn"
 	| "turnSnapshotStore"
 	| "workspaceFacts"
 >;
@@ -74,11 +65,8 @@ export function createCodingAgentSessionInitializationProfile(
 		createPromptResourceResolver: options.createPromptResourceResolver,
 		createSessionExtensionDefinitions: options.createSessionExtensionDefinitions,
 		sessionExtensionFunctions: options.sessionExtensionFunctions,
-		createSubagentChildFactory: options.createSubagentChildFactory,
-		createSubagentId: options.createSubagentId,
 		createSystemPromptOptionsResolver: options.createSystemPromptOptionsResolver,
 		createTodoRuntime: options.createTodoRuntime,
-		enableSubagents: options.enableSubagents,
 		generateCompaction: options.generateCompaction,
 		hookConfigLayers: options.hookConfigLayers,
 		initialModel: options.initialModel,
@@ -98,14 +86,8 @@ export function createCodingAgentSessionInitializationProfile(
 		resolveModePrompt: options.resolveModePrompt,
 		resolvePromptResource: options.resolvePromptResource,
 		resolveSystemPromptOptions: options.resolveSystemPromptOptions,
-		subagentMaxConcurrent: options.subagentMaxConcurrent,
-		readSubagentCatalog: options.readSubagentCatalog,
-		subagentTypeRegistry: options.subagentTypeRegistry,
-		subagentPathPort: options.subagentPathPort,
-		subagentWorkspacePort: options.subagentWorkspacePort,
 		systemPromptAdvertisedToolNames: options.systemPromptAdvertisedToolNames,
 		toolDisclosure: options.toolDisclosure,
-		streamFn: options.streamFn,
 		turnSnapshotStore: options.turnSnapshotStore,
 		workspaceFacts: options.workspaceFacts,
 	};

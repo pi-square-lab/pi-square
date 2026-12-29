@@ -19,10 +19,6 @@ export default defineConfig({
 				),
 			},
 			{
-				find: "@pi-square/runtime-node/conversation/legacy",
-				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/conversation/legacy.ts", import.meta.url)),
-			},
-			{
 				find: "@pi-square/ai/protocol",
 				replacement: fileURLToPath(new URL("../../packages/ai/src/protocol/index.ts", import.meta.url)),
 			},
@@ -46,8 +42,8 @@ export default defineConfig({
 				),
 			},
 			{
-				find: "#test/coding-agent-comparison",
-				replacement: fileURLToPath(new URL("../../packages/coding-agent/test/fixtures/comparison-composition.ts", import.meta.url)),
+				find: "#test/durable-composition",
+				replacement: fileURLToPath(new URL("../../packages/coding-agent/test/fixtures/conversation-persistence.ts", import.meta.url)),
 			},
 			{
 				find: "@pi-square/coding-agent/composition",
@@ -80,10 +76,6 @@ export default defineConfig({
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/bootstrap.ts", import.meta.url)),
 			},
 			{
-				find: "@pi-square/coding-agent/export-html",
-				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/export-html.ts", import.meta.url)),
-			},
-			{
 				find: "@pi-square/coding-agent/extensions",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/extensions.ts", import.meta.url)),
 			},
@@ -98,12 +90,6 @@ export default defineConfig({
 			{
 				find: "@pi-square/coding-agent/host-services",
 				replacement: fileURLToPath(new URL("../../packages/coding-agent/src/public-api/host-services.ts", import.meta.url)),
-			},
-			{
-				find: "@pi-square/coding-agent/historical-sessions",
-				replacement: fileURLToPath(
-					new URL("../../packages/coding-agent/src/public-api/historical-sessions.ts", import.meta.url),
-				),
 			},
 			{
 				find: "@pi-square/coding-agent/profile",
@@ -201,10 +187,6 @@ export default defineConfig({
 			{
 				find: "@pi-square/action-rpc",
 				replacement: fileURLToPath(new URL("../../packages/action-rpc/src/index.ts", import.meta.url)),
-			},
-			{
-				find: "@pi-square/runtime-node/conversation",
-				replacement: fileURLToPath(new URL("../../packages/runtime-node/src/conversation/index.ts", import.meta.url)),
 			},
 			{
 				find: "@pi-square/runtime-node/host",

@@ -1,7 +1,11 @@
-import { AI_ERROR_CODES, AIError, type Api, type Model, streamSimple } from "@pi-square/ai";
-import type { CodingAgentRuntimeCompositionOptions } from "@pi-square/coding-agent/composition";
-
-type StreamFn = NonNullable<CodingAgentRuntimeCompositionOptions["streamFn"]>;
+import {
+	AI_ERROR_CODES,
+	AIError,
+	type Api,
+	type Model,
+	type StreamFunction as StreamFn,
+	streamSimple,
+} from "@pi-square/ai";
 
 /** 占位模型的服务商标识；不会与任何真实服务商重名,宿主据此认出「这个会话眼下没有模型」。 */
 export const UNAVAILABLE_MODEL_PROVIDER = "pi-square-no-model";

@@ -7,6 +7,7 @@ import {
 } from "@pi-square/agent-team";
 import { createAssistantMessage } from "@pi-square/ai";
 import type {
+	HistoryEntry,
 	RuntimeContextSummaryRequest,
 	RuntimeHost,
 	RuntimeSessionExecutionObservation,
@@ -26,8 +27,8 @@ import type {
 	ConversationOwnershipRecord,
 } from "../conversations/conversation-ownership-catalog.js";
 import { registerPresetPluginBlueprints } from "./preset-plugin-blueprints.testing.js";
-import { readTeamConversationDocument, readTeamConversationHistory } from "./team-session-file-reader.js";
-import type { LegacyTeamSessionRepository } from "./team-session-repository.js";
+import { TeamCollaborationStore } from "./team-collaboration-store.js";
+import { TeamSessionDisplayService } from "./team-session-display-service.js";
 import { AgentTeamSessionService } from "./team-session-service.js";
 
 vi.mock("../conversations/resolve-session-config.js", () => ({
@@ -38,15 +39,6 @@ vi.mock("../logger.js", () => ({
 }));
 vi.mock("../ipc/fs.js", () => ({ readDesktopConfig: vi.fn(async () => ({})) }));
 vi.mock("../sandbox/capability.js", () => ({ assertSandboxAvailableForMode: vi.fn(async () => undefined) }));
-vi.mock("../runtime.js", () => ({ getSharedRuntime: vi.fn() }));
-vi.mock("./team-session-file-reader.js", async (importOriginal) => {
-	const original = await importOriginal<typeof import("./team-session-file-reader.js")>();
-	return {
-		...original,
-		readTeamConversationDocument: vi.fn(original.readTeamConversationDocument),
-		readTeamConversationHistory: vi.fn(async () => []),
-	};
-});
 
 describe("AgentTeamSessionService streaming contract", () => {
 	// 装机团队的队长是插件智能体，注册表空着就取不到人设。
@@ -54,19 +46,16 @@ describe("AgentTeamSessionService streaming contract", () => {
 
 	beforeEach(() => vi.clearAllMocks());
 
-	it("uses the Conversation id encoded by the coordination path during bootstrap", async () => {
-		const conversationSessionId = "legacy-coordination-runtime";
-		const path = `C:/sessions/${Buffer.from(conversationSessionId, "utf8").toString("base64url")}.conversation.jsonl`;
-		const reader = vi.mocked(readTeamConversationDocument);
-		reader.mockRejectedValueOnce(new Error("stop after reader invocation"));
-		const service = new AgentTeamSessionService({
-			runtime: {} as RuntimeHost,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
-			readDocument: vi.fn(),
-		});
-
-		await expect(service.readSnapshot("team-session", path)).rejects.toThrow("stop after reader invocation");
-		expect(reader).toHaveBeenCalledWith(conversationSessionId, path);
+	it("Team 只接受受管协调账本；旧路径必须在访问文档或打开会话前拒绝", async () => {
+		const runtime = { createSession: vi.fn(), readSessionDocument: vi.fn() };
+		const service = new AgentTeamSessionService({ runtime: runtime as unknown as RuntimeHost });
+		await expect(service.readSnapshot("team-session")).rejects.toThrow("Unbound Team ledger");
+		for (const path of ["C:/sessions/bGVnYWN5.conversation.jsonl", "C:/sessions/legacy.json"]) {
+			await expect(service.readSnapshot("team-session", path)).rejects.toThrow("Unbound Team ledger");
+			await expect(service.read("team-session", path)).rejects.toThrow("Unbound Team ledger");
+		}
+		expect(runtime.createSession).not.toHaveBeenCalled();
+		expect(runtime.readSessionDocument).not.toHaveBeenCalled();
 	});
 
 	it("does not query runtime state for persisted members that are not active", async () => {
@@ -78,16 +67,13 @@ describe("AgentTeamSessionService streaming contract", () => {
 		} as unknown as RuntimeHost;
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
 			readDocument: vi.fn(),
 		});
-		const display = await service.displayProjection({
-			memberRuntime: {
-				member: { sessionId: "member-session", sessionPath: "C:/sessions/member.jsonl" },
-			},
-		} as unknown as TeamSessionDocument);
-
-		expect(display.memberConversations).toHaveLength(1);
+		await expect(
+			service.displayProjection({
+				memberRuntime: { member: { sessionId: "member-session", sessionPath: "C:/sessions/member.jsonl" } },
+			} as unknown as TeamSessionDocument),
+		).rejects.toThrow("Unbound Team member");
 		expect(runtime.getState).not.toHaveBeenCalled();
 	});
 
@@ -98,95 +84,104 @@ describe("AgentTeamSessionService streaming contract", () => {
 				throw new Error("inactive sessions do not have runtime state");
 			}),
 		} as unknown as RuntimeHost;
-		const service = new AgentTeamSessionService({
-			runtime,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
-			readDocument: vi.fn(),
-		});
-		vi.mocked(readTeamConversationDocument).mockResolvedValueOnce({
-			identity: { sessionId: "coordination", createdAt: 1 },
-			journalVersion: 1,
-			revision: 1,
-			entries: [
-				{
-					type: "custom",
-					id: "work-item-entry",
-					parentId: null,
-					timestamp: "1",
-					customType: "agent-team.work-item.v1",
-					data: {
-						id: "work-item",
-						requestTurnId: "request",
-						createdByParticipantId: "local-user",
-						assignedToParticipantId: "reviewer",
-						objective: "Review",
-						contextEntryIds: [],
-						state: "running",
-						createdAt: 1,
-						updatedAt: 1,
-						revision: 1,
+		const preview = async (id: string, path: string) => {
+			if (id !== "coordination" || path !== "C:/sessions/coordination.pi/session.sqlite")
+				throw new Error("Unbound Team ledger");
+			return {
+				identity: { sessionId: "coordination", createdAt: 1 },
+				journalVersion: 1,
+				revision: 1,
+				entries: [
+					{
+						type: "custom",
+						id: "work-item-entry",
+						parentId: null,
+						timestamp: "1",
+						customType: "agent-team.work-item.v1",
+						data: {
+							id: "work-item",
+							requestTurnId: "request",
+							createdByParticipantId: "local-user",
+							assignedToParticipantId: "reviewer",
+							objective: "Review",
+							contextEntryIds: [],
+							state: "running",
+							createdAt: 1,
+							updatedAt: 1,
+							revision: 1,
+						},
 					},
-				},
-				{
-					type: "custom",
-					id: "publication-entry",
-					parentId: null,
-					timestamp: "1",
-					customType: "agent-team.publication-operation.v1",
-					data: {
+					{
+						type: "custom",
+						id: "publication-entry",
+						parentId: null,
+						timestamp: "1",
 						customType: "agent-team.publication-operation.v1",
-						operationId: "publication",
-						workItemId: "work-item",
-						sourceParticipantConversationId: "member-runtime",
-						sourceTurnId: "member-turn",
-						sourceMessageEntryId: "private-final",
-						publicMessageEntryId: "public-result",
-						state: "completed",
-						generation: 1,
+						data: {
+							customType: "agent-team.publication-operation.v1",
+							operationId: "publication",
+							workItemId: "work-item",
+							sourceParticipantConversationId: "member-runtime",
+							sourceTurnId: "member-turn",
+							sourceMessageEntryId: "private-final",
+							publicMessageEntryId: "public-result",
+							state: "completed",
+							generation: 1,
+						},
 					},
-				},
-			],
-			activeLeafId: "publication-entry",
-		});
+				],
+				activeLeafId: "publication-entry",
+			} as const;
+		};
 		const assistant = createAssistantMessage(
 			{ api: "openai-responses", provider: "test", model: "fixture" },
 			{ timestamp: 1 },
 		);
-		vi.mocked(readTeamConversationHistory).mockResolvedValueOnce([
-			{
-				type: "message",
-				entryId: "tool-call",
-				message: {
-					...assistant,
-					content: [{ type: "toolCall", id: "read-call", name: "read", arguments: { path: "brief.md" } }],
+		const memberHistory = async (session: TeamSessionDocument, id: string, path: string): Promise<HistoryEntry[]> => {
+			if (id !== session.memberRuntime.reviewer?.sessionId || path !== "C:/sessions/member.pi/session.sqlite")
+				throw new Error("Unbound Team member");
+			return [
+				{
+					type: "message",
+					entryId: "tool-call",
+					message: {
+						...assistant,
+						content: [{ type: "toolCall", id: "read-call", name: "read", arguments: { path: "brief.md" } }],
+					},
 				},
-			},
-			{
-				type: "message",
-				entryId: "tool-result",
-				message: {
-					role: "toolResult",
-					toolCallId: "read-call",
-					toolName: "read",
-					content: [{ type: "text", text: "contents" }],
-					isError: false,
-					timestamp: 2,
+				{
+					type: "message",
+					entryId: "tool-result",
+					message: {
+						role: "toolResult",
+						toolCallId: "read-call",
+						toolName: "read",
+						content: [{ type: "text", text: "contents" }],
+						isError: false,
+						timestamp: 2,
+					},
 				},
-			},
-			{
-				type: "message",
-				entryId: "private-final",
-				message: { ...assistant, content: [{ type: "text", text: "Done" }] },
-			},
-		]);
-
+				{
+					type: "message",
+					entryId: "private-final",
+					message: { ...assistant, content: [{ type: "text", text: "Done" }] },
+				},
+			];
+		};
+		const service = new TeamSessionDisplayService(
+			() => runtime,
+			new TeamCollaborationStore(runtime),
+			{ validate: vi.fn(), preview },
+			memberHistory,
+		);
 		const display = await service.displayProjection({
-			coordinationRuntime: { sessionId: "coordination", sessionPath: "C:/sessions/coordination.jsonl" },
+			coordinationRuntime: { sessionId: "coordination", sessionPath: "C:/sessions/coordination.pi/session.sqlite" },
 			memberRuntime: {
-				reviewer: { sessionId: "member-runtime", sessionPath: "C:/sessions/member.jsonl" },
+				reviewer: { sessionId: "member-runtime", sessionPath: "C:/sessions/member.pi/session.sqlite" },
 			},
 		} as unknown as TeamSessionDocument);
 
+		expect(display.memberConversations).toMatchObject([{ memberId: "reviewer", runtimeSessionId: "member-runtime" }]);
 		expect(display.toolExecutions).toEqual([
 			expect.objectContaining({ messageId: "public-result", toolCallId: "read-call" }),
 		]);
@@ -194,74 +189,30 @@ describe("AgentTeamSessionService streaming contract", () => {
 		expect(runtime.getState).not.toHaveBeenCalled();
 	});
 
-	it("backfills legacy ownership before listing Team sessions", async () => {
-		const document = createAgentTeamFixture();
-		const team = document.teams[0];
-		const member = team?.members[0];
-		if (!team || !member) throw new Error("built-in Agent Team fixture is missing");
-		const session = (id: string, coordination: boolean): TeamSessionDocument => ({
-			schemaVersion: 1,
-			revision: 0,
-			id,
-			teamId: team.id,
-			name: team.name,
-			cwd: "C:/legacy-workspace",
-			leaderMemberId: member.id,
-			activeMemberIds: [member.id],
-			memberHandles: { [member.id]: member.handle },
-			createdAt: 1,
-			updatedAt: id === "visible" ? 3 : 2,
-			...(coordination
-				? { coordinationRuntime: { sessionId: `${id}-coordination`, sessionPath: `C:/sessions/${id}.jsonl` } }
-				: {}),
-			events: [],
-			memberRuntime: {
-				[member.id]: {
-					sessionId: `${id}-member`,
-					sessionPath: `C:/sessions/${id}-member.jsonl`,
-					agentProfileRevision: 1,
-					deliveredEventIds: [],
-				},
-			},
-		});
-		const legacySessions = [session("visible", true), session("members-only", false)];
-		const listLegacySessions = vi.fn(async () => legacySessions);
-		const records: ConversationOwnershipRecord[] = [];
-		const ownershipCatalog: ConversationOwnershipCatalogPort = {
-			register: async (next) => {
-				records.push(...next);
-			},
-			listByTeam: async (teamId) => records.filter((record) => record.owner.teamId === teamId),
-			getOwner: async () => undefined,
-			filterUserSessions: async (sessions) => [...sessions],
-		};
+	it("未绑定的旧列表记录不参与 Team 列表，不回填所有权", async () => {
+		const registered: ConversationOwnershipRecord[] = [];
 		const service = new AgentTeamSessionService({
-			repository: { read: async () => legacySessions[0] as TeamSessionDocument, list: listLegacySessions },
-			ownershipCatalog,
-			readDocument: async () => document,
-		});
-
-		await expect(service.listSessions(team.id)).resolves.toEqual([
-			{
-				id: "visible",
-				coordinationSessionPath: "C:/sessions/visible.jsonl",
-				title: "",
-				createdAt: 1,
-				updatedAt: 3,
-				workspaceKind: "team-default",
-				workspaceId: `agent-team:${team.id}`,
-				cwd: "C:/legacy-workspace",
+			runtime: {} as RuntimeHost,
+			ownershipCatalog: {
+				register: async (records) => {
+					registered.push(...records);
+				},
+				listByTeam: async () => [
+					{
+						sessionPath: "C:/old/coordination.jsonl",
+						owner: { kind: "agent-team", teamId: "team", teamSessionId: "old", role: "coordination" },
+						createdAt: 1,
+						updatedAt: 2,
+						title: "private",
+					},
+				],
+				getOwner: async () => undefined,
+				filterUserSessions: async (sessions) => [...sessions],
 			},
-		]);
-		await service.listSessions(team.id);
-		expect(listLegacySessions).toHaveBeenCalledTimes(1);
-		expect(records.map((record) => record.sessionPath).sort()).toEqual([
-			"C:/sessions/members-only-member.jsonl",
-			"C:/sessions/visible-member.jsonl",
-			"C:/sessions/visible.jsonl",
-		]);
+		});
+		expect(await service.listSessions("team")).toEqual([]);
+		expect(registered).toEqual([]);
 	});
-
 	it("returns the session record after starting only the leader runtime", async () => {
 		const document = createAgentTeamFixture();
 		const team = document.teams[0];
@@ -279,7 +230,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 		});
 		const runtime = {
 			createSession,
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			appendSessionMetadataEntry: vi.fn(async () => undefined),
@@ -354,7 +305,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 		});
 		const runtime = {
 			createSession,
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			appendSessionMetadataEntry: vi.fn(async () => undefined),
@@ -393,7 +344,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 		}));
 		const runtime = {
 			createSession,
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: vi.fn((_sessionId: string, listener: (event: SessionEvent) => void) => {
 				sessionListener = listener;
@@ -511,7 +462,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 		}));
 		const runtime = {
 			createSession,
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			appendSessionMetadataEntry: vi.fn(async () => undefined),
@@ -584,7 +535,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 			createSession: vi.fn(async (config?: SessionConfig) => ({
 				sessionId: config?.sessionId ?? `member-runtime-${++memberSequence}`,
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			readSessionDocument: (sessionId: string) => ({
 				entries: entries.filter((entry) => entry.sessionId === sessionId),
 				activeLeafId: null,
@@ -618,7 +569,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		const service = new AgentTeamSessionService({
 			runtime,
 			ownershipCatalog,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
 			readDocument: async () => document,
 		});
 		const created = await service.createRecord(team, document, {
@@ -668,14 +618,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		const document = createAgentTeamFixture();
 		const team = document.teams[0];
 		if (!team) throw new Error("built-in Agent Team fixture is missing");
-		const sessions = new Map<string, TeamSessionDocument>();
-		const repository: LegacyTeamSessionRepository = {
-			read: async (id) => {
-				const session = sessions.get(id);
-				if (!session) throw new Error(`missing session: ${id}`);
-				return session;
-			},
-		};
 
 		let runtimeSequence = 0;
 		let prompted = false;
@@ -725,7 +667,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 				contextWindow: 100,
 				executionMode: "full-access",
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: (sessionId: string, listener: (event: SessionEvent) => void) => {
 				runtimeListeners.set(sessionId, listener);
@@ -895,7 +837,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		installWaitingPrompt(runtime);
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository,
 			readDocument: async () => document,
 			sharedContextCompaction: { maxCharacters: 1, keepRecentCharacters: 0 },
 		});
@@ -1101,20 +1042,13 @@ describe("AgentTeamSessionService streaming contract", () => {
 		const removedMember = originalTeam.members.at(-1);
 		const sourceMember = originalTeam.members[1];
 		if (!removedMember || !sourceMember) throw new Error("built-in Agent Team member fixture is missing");
-		const sessions = new Map<string, TeamSessionDocument>();
-		const repository: LegacyTeamSessionRepository = {
-			read: async (id) => {
-				const session = sessions.get(id);
-				if (!session) throw new Error(`missing session: ${id}`);
-				return session;
-			},
-		};
+
 		let runtimeSequence = 0;
 		const runtime = {
 			createSession: vi.fn(async (config?: SessionConfig) => ({
 				sessionId: config?.sessionId ?? `runtime-${++runtimeSequence}`,
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			appendConversationMessage: vi.fn(async () => ({ entryId: "entry" })),
@@ -1123,7 +1057,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		} as unknown as RuntimeHost;
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository,
 			readDocument: async () => document,
 		});
 		const created = await service.create(originalTeam, document, {
@@ -1161,21 +1094,14 @@ describe("AgentTeamSessionService streaming contract", () => {
 		const document = createAgentTeamFixture();
 		const team = document.teams[0];
 		if (!team) throw new Error("built-in Agent Team fixture is missing");
-		const sessions = new Map<string, TeamSessionDocument>();
+
 		const entries: Array<Record<string, unknown>> = [];
-		const repository: LegacyTeamSessionRepository = {
-			read: async (id) => {
-				const session = sessions.get(id);
-				if (!session) throw new Error(`missing session: ${id}`);
-				return session;
-			},
-		};
 		let sequence = 0;
 		const runtime = {
 			createSession: vi.fn(async (config?: SessionConfig) => ({
 				sessionId: config?.sessionId ?? `runtime-${++sequence}`,
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			prompt: vi.fn(async () => ({})),
@@ -1198,7 +1124,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		installWaitingPrompt(runtime);
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository,
 			readDocument: async () => document,
 		});
 		const created = await service.create(team, document, {
@@ -1246,7 +1171,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 			createSession: vi.fn(async (config?: SessionConfig) => ({
 				sessionId: config?.sessionId ?? `runtime-${++sequence}`,
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			prompt: vi.fn(async () => {
@@ -1316,7 +1241,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		installWaitingPrompt(runtime);
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
 			readDocument: async () => document,
 		});
 		const created = await service.create(team, document, {
@@ -1353,7 +1277,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 			createSession: vi.fn(async (config?: SessionConfig) => ({
 				sessionId: config?.sessionId ?? `runtime-${++sequence}`,
 			})),
-			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+			getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 			disposeSession: vi.fn(async () => undefined),
 			subscribe: () => () => undefined,
 			prompt: vi.fn(async () => ({
@@ -1377,7 +1301,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 		installWaitingPrompt(runtime);
 		const service = new AgentTeamSessionService({
 			runtime,
-			repository: { read: vi.fn(), list: vi.fn(async () => []) },
 			readDocument: async () => document,
 		});
 		const created = await service.create(team, document, {
@@ -1414,7 +1337,7 @@ describe("AgentTeamSessionService streaming contract", () => {
 			const document = createAgentTeamFixture();
 			const team = document.teams[0];
 			if (!team) throw new Error("built-in Agent Team fixture is missing");
-			const sessions = new Map<string, TeamSessionDocument>();
+
 			const entries: Array<Record<string, unknown>> = [
 				{
 					type: "message",
@@ -1426,19 +1349,12 @@ describe("AgentTeamSessionService streaming contract", () => {
 					message: { role: "user", content: "Earlier public context", timestamp: 1 },
 				},
 			];
-			const repository: LegacyTeamSessionRepository = {
-				read: async (id) => {
-					const session = sessions.get(id);
-					if (!session) throw new Error(`missing session: ${id}`);
-					return session;
-				},
-			};
 			let sequence = 0;
 			const runtime = {
 				createSession: vi.fn(async (config?: SessionConfig) => ({
 					sessionId: config?.sessionId ?? `runtime-${++sequence}`,
 				})),
-				getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.jsonl`,
+				getSessionPath: (sessionId: string) => `C:/runtime/${sessionId}.pi/session.sqlite`,
 				disposeSession: vi.fn(async () => undefined),
 				subscribe: () => () => undefined,
 				prompt: vi.fn(async () => {
@@ -1462,7 +1378,6 @@ describe("AgentTeamSessionService streaming contract", () => {
 			installWaitingPrompt(runtime);
 			const service = new AgentTeamSessionService({
 				runtime,
-				repository,
 				readDocument: async () => document,
 				extensions: allowed
 					? undefined

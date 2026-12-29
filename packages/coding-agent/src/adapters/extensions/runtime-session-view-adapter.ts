@@ -1,5 +1,5 @@
 import type { AgentMessage } from "@pi-square/agent-core";
-import type { ConversationDocument, RuntimeSessionCoreAssembly } from "@pi-square/runtime-core";
+import type { ConversationDocument } from "@pi-square/runtime-core";
 import type { ConversationDocumentEntry } from "@pi-square/runtime-core/conversation";
 import type { ExtensionSessionView as ReadonlySessionManager } from "../../extensions/index.js";
 import {
@@ -20,10 +20,6 @@ import {
  * 该适配器不持有 Repository，也不开放历史写 API；每次读取都基于当前
  * ConversationDocument，因此续接、分支切换和元数据更新会即时可见。
  */
-export function createCodingAgentExtensionSessionView(assembly: RuntimeSessionCoreAssembly): ReadonlySessionManager {
-	return createSessionView(toSessionViewSource(assembly));
-}
-
 export interface CodingAgentExtensionSessionViewSource {
 	readonly sessionPath: string | undefined;
 	readonly sessionDirectory?: string;
@@ -34,10 +30,6 @@ export interface CodingAgentExtensionSessionViewSource {
 export function createCodingAgentExtensionSessionViewFromSource(
 	source: CodingAgentExtensionSessionViewSource,
 ): ReadonlySessionManager {
-	return createSessionView(source);
-}
-
-function createSessionView(source: CodingAgentExtensionSessionViewSource): ReadonlySessionManager {
 	const readDocument = (): ConversationDocument => source.readDocument();
 	const readEntries = (): SessionEntry[] => readDocument().entries.map(toSessionEntry);
 	const readCwd = (): string => source.readWorkingDirectory() ?? readDocument().identity.cwd ?? "";
@@ -71,15 +63,6 @@ function createSessionView(source: CodingAgentExtensionSessionViewSource): Reado
 			return projectCodingAgentSessionTree(entries, readCodingAgentSessionLabels(entries));
 		},
 		getSessionName: () => readDocument().name,
-	};
-}
-
-function toSessionViewSource(assembly: RuntimeSessionCoreAssembly): CodingAgentExtensionSessionViewSource {
-	return {
-		sessionPath: assembly.lifecycle.sessionPath,
-		sessionDirectory: assembly.lifecycle.sessionDirectory,
-		readDocument: () => assembly.conversationView.readDocument(),
-		readWorkingDirectory: () => assembly.workspaceView.readWorkingDirectory(),
 	};
 }
 

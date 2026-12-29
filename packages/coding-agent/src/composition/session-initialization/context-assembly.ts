@@ -22,16 +22,7 @@ import {
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentContextRuntime } from "../../runtime-contracts/index.js";
 import { getCodingAgentOcrExecutionGate } from "../../tool-policy/ocr-execution-gate.js";
-import type { CodingAgentConversationSessionPathAssessment } from "../contracts/conversation-persistence.js";
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
-import type { CodingAgentSubagentRuntime } from "../subagent/runtime.js";
-import {
-	type CodingAgentSubagentChildComposition,
-	type CodingAgentSubagentChildCompositionRequest,
-	createCodingAgentSubagentSessionAssembly,
-} from "../subagent/session-assembly.js";
-import { CODING_AGENT_SUBAGENT_RUNTIME_OWNER } from "../subagent/subagent-session-extension.js";
-import type { CodingAgentMcpSessionCoordinator } from "../tool-surface/mcp-session-coordinator.js";
 import type { CodingAgentSessionPeripheralAssembly } from "./peripheral-assembly.js";
 import type { CodingAgentSessionInitializationProfile } from "./profile.js";
 
@@ -44,18 +35,9 @@ export interface CodingAgentSessionContextAssemblyOptions {
 	readonly peripherals: CodingAgentSessionPeripheralAssembly;
 	readonly modelAdapter: CodingAgentRuntimeModelAdapter;
 	readonly extensionEvents: CodingAgentExtensionRunBridge;
-	readonly mcpCoordinator: CodingAgentMcpSessionCoordinator;
 	readonly readSessionId: () => string;
 	readonly resolveConversationPath: (sessionId: string) => string;
 	readonly readConversationModelMessages: (sessionId: string) => Promise<readonly Message[]>;
-	readonly createChildComposition: (
-		request: CodingAgentSubagentChildCompositionRequest,
-	) => Promise<CodingAgentSubagentChildComposition>;
-	readonly assessChildSessionPath: (
-		conversationDir: string,
-		sessionId: string,
-		sessionPath: string,
-	) => Promise<CodingAgentConversationSessionPathAssessment>;
 	readonly deferRollback: (task: InitializationRollbackTask) => void;
 	readonly observationPublisher?: RuntimeObservationPublisher;
 }
@@ -67,10 +49,9 @@ export interface CodingAgentSessionContextAssembly {
 	readonly contextRuntime: CodingAgentContextRuntime;
 	/** 会话内唯一的图片转文字状态：finalizer 投影与拒图恢复共享同一份识别器、缓存与"不收图"记录。 */
 	readonly imageTextProjection: CodingAgentImageTextProjection;
-	readonly subagentRuntime?: CodingAgentSubagentRuntime;
 }
 
-/** 组装 Session Model、Hook、Context/Compaction 与 Subagent 上下文能力。 */
+/** 组装 Session Model、Hook、Context/Compaction 等上下文能力。 */
 export function createCodingAgentSessionContextAssembly(
 	options: CodingAgentSessionContextAssemblyOptions,
 ): CodingAgentSessionContextAssembly {
@@ -86,7 +67,6 @@ export function createCodingAgentSessionContextAssembly(
 			models: modelRuntime,
 			readSessionId: options.readSessionId,
 			readPreference: profile.readSessionAssistancePreference,
-			streamFn: profile.streamFn,
 			observationPublisher: options.observationPublisher,
 		}),
 	);
@@ -169,88 +149,11 @@ export function createCodingAgentSessionContextAssembly(
 		id: "context-runtime",
 		rollback: () => contextRuntime.dispose(),
 	});
-	const subagentRuntime = createCodingAgentSubagentSessionAssembly({
-		enabled: profile.enableSubagents === true,
-		maxConcurrent: profile.subagentMaxConcurrent,
-		managed:
-			profile.readSubagentCatalog && !profile.subagentTypeRegistry
-				? {
-						readCatalog: () => profile.readSubagentCatalog!(profile.agentDir ?? ""),
-						readTools: () => {
-							const configuration = peripherals.sessionExtensions.services.require(AGENT_SESSION_CONFIGURATION);
-							const allowed = configuration.readAdmitted().tools;
-							const override = peripherals.configurationState.readActiveToolNamesOverride();
-							const activation = profile.activation;
-							const names =
-								override ??
-								(activation?.mode === "explicit" ? activation.toolNames : configuration.readCatalog().tools);
-							return [...new Set(names)].filter((name) => allowsAgentResource(allowed, name));
-						},
-						readSkills: () =>
-							peripherals.sessionExtensions.services.require(AGENT_SESSION_CONFIGURATION).readAdmitted().skills,
-						readMode: () => peripherals.executionRuntime.readMode(),
-						isPlan: () => peripherals.planModeRuntime.readPermissionMode() === "plan",
-						readModels: () => options.modelAdapter.listAvailable(),
-						readModel: () => modelRuntime.readCurrentModel(),
-						readThinkingLevel: () => modelRuntime.readThinkingLevel(),
-					}
-				: undefined,
-		readExecutionMode: () => peripherals.executionRuntime.readMode(),
-		childEnvironment: {
-			enableBackgroundTasks: sessionOptions.enableBackgroundTasks,
-			sandboxHostPath: sessionOptions.sandboxHostPath,
-			linuxBubblewrapPath: sessionOptions.linuxBubblewrapPath,
-			macosSandboxExecPath: sessionOptions.macosSandboxExecPath,
-		},
-		createEntryId: profile.createSubagentId,
-		pathPort: profile.subagentPathPort,
-		cwd: options.sessionCwd,
-		scenario: options.scenario,
-		readParentSessionId: options.readSessionId,
-		readParentSessionPath: () => options.resolveConversationPath(options.readSessionId()),
-		readParentMessages: () => options.readConversationModelMessages(options.readSessionId()),
-		readModel: () => modelRuntime.readCurrentModel(),
-		readThinkingLevel: () => modelRuntime.readThinkingLevel(),
-		readInheritedMcpView: async () => {
-			const configuration = peripherals.sessionExtensions.services
-				.require(AGENT_SESSION_CONFIGURATION)
-				.readAdmitted();
-			const view = await options.mcpCoordinator.readInheritedToolView(peripherals.pluginMcpRuntime);
-			return {
-				tools: view.tools.filter(
-					({ tool, serverName }) =>
-						allowsAgentResource(configuration.tools, tool.name) &&
-						(configuration.mcpServers === null ||
-							(serverName !== undefined && configuration.mcpServers.includes(serverName))),
-				),
-			};
-		},
-		readParentToolActivation: () => profile.activation,
-		readParentLoadedToolNames: () => peripherals.toolDisclosure.readLedger().sequence,
-		workspacePort: profile.subagentWorkspacePort,
-		typeRegistry: profile.subagentTypeRegistry,
-		createChildFactory: profile.createSubagentChildFactory,
-		createChildComposition: options.createChildComposition,
-		assessChildSessionPath: options.assessChildSessionPath,
-		hookRuntime,
-		resourceContext: options.resourceContext,
-		observationPublisher: options.observationPublisher,
-	});
-	if (subagentRuntime) {
-		const owner = peripherals.sessionExtensions.services.require(CODING_AGENT_SUBAGENT_RUNTIME_OWNER);
-		try {
-			owner.attach(subagentRuntime);
-		} catch (error) {
-			void subagentRuntime.dispose();
-			throw error;
-		}
-	}
 	return {
 		modelRuntime,
 		memoryController,
 		hookRuntime,
 		contextRuntime,
 		imageTextProjection,
-		subagentRuntime,
 	};
 }

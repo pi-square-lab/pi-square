@@ -13,7 +13,8 @@ import {
 } from "@pi-square/runtime-core/conversation";
 import { sessionBusyError } from "@pi-square/runtime-core/kernel";
 import type { SessionExtensionEndpointToken } from "@pi-square/runtime-core/session-extensions";
-import { checkHistoryTail, projectHistoryTail } from "../durable-catalog/history-tail.js";
+import type { DurableHistoryWindowRequest } from "../durable-catalog/history-page.js";
+import { checkHistoryTail, projectHistoryTail, projectHistoryWindow } from "../durable-catalog/history-tail.js";
 import { ownershipRow } from "../durable-catalog/ownership.js";
 import {
 	type DurableEvent,
@@ -40,6 +41,7 @@ export function remotePorts(
 	ledger?: true,
 ) {
 	const extensions = captureExtensions(declared);
+	const historyLease = randomUUID();
 	let delivered = 0;
 	let observing: Promise<void> | undefined;
 	const turnDeadline = () => Date.now() + 30 * 60_000;
@@ -389,7 +391,6 @@ export function remotePorts(
 				resolveApiKey: unavailable,
 			},
 			modelController: {
-				modelRestoration: "backend",
 				selectModel: (key, strategy) => command({ kind: "model", key, strategy }),
 				configureModel(thinkingLevel, modelKey) {
 					const model = current().state.model;
@@ -494,19 +495,12 @@ export function remotePorts(
 			queueController: ledger
 				? undefined
 				: {
-						queuePersistence: "backend",
 						readQueueState: queue,
-						readQueueSnapshot: queue,
 						readPendingMessageCount: () => queue().entries.length,
 						readSteeringMode: () => "one-at-a-time",
 						readFollowUpMode: () => "one-at-a-time",
 						readSteeringMessages: () => names("steer"),
 						readFollowUpMessages: () => names("followUp"),
-						clear: unavailable,
-						restoreQueue: unavailable,
-						removeQueued: unavailable,
-						reorderQueuedFollowUps: unavailable,
-						enqueueContextCompaction: unavailable,
 						sendQueuedNow: (id) => command({ kind: "promote", id }),
 						resumeQueue: () => command({ kind: "resume" }),
 						commands: {
@@ -559,6 +553,21 @@ export function remotePorts(
 			}
 		},
 	};
+	function previewPath(id: string) {
+		const view = current();
+		const activeRow = view.rows?.find((r) => r.id === scope.family);
+		const target = view.rows?.find((r) => r.id === id);
+		if (
+			!view.historyTree ||
+			!activeRow ||
+			!target ||
+			target.familyId !== activeRow.familyId ||
+			target.familyPath !== activeRow.familyPath ||
+			!canPreview?.(id, target.familyId)
+		)
+			throw new Error("Inactive branch unavailable");
+		return target.path;
+	}
 	function activeFamily() {
 		// 业务口撤权不能证明物理写者已退出。在监督口确认交锁前，用最后核实的族根排除离线抢锁。
 		if (released || (!latest && !retired) || (!retainOwnership && !active)) return undefined;
@@ -575,28 +584,25 @@ export function remotePorts(
 				if (extensions && !extensions.canHandoff(view.extensionState)) return false;
 				return !view.busy && !view.turnId && !view.queue?.entries.length && !view.compaction?.isCompacting;
 			},
-			...(retainOwnership && { available }),
+			available,
+			historyLease,
+			async readWindow(id: string, request: DurableHistoryWindowRequest) {
+				if (id === scope.family) return projectHistoryWindow(current().document, request);
+				const path = previewPath(id);
+				const reply = await peer.request("session.preview", {
+					sessionId: id,
+					tail: request.limit,
+					page: "tail" in request ? true : { offset: request.offset, revision: request.revision },
+				});
+				if (previewPath(id) !== path || !reply.page) throw new Error("Retired preview");
+				return { ...reply.page, entries: reply.entries as HistoryEntry[], deferred: [] };
+			},
 			async preview(id: string, tail: number) {
 				checkHistoryTail(tail);
 				if (id === scope.family) return projectHistoryTail(current().document, tail);
-				const check = () => {
-					const view = current();
-					const activeRow = view.rows?.find((r) => r.id === scope.family);
-					const target = view.rows?.find((r) => r.id === id);
-					if (
-						!view.historyTree ||
-						!activeRow ||
-						!target ||
-						target.familyId !== activeRow.familyId ||
-						target.familyPath !== activeRow.familyPath ||
-						!canPreview?.(id, target.familyId)
-					)
-						throw new Error("Inactive branch unavailable");
-					return target.path;
-				};
-				const path = check();
+				const path = previewPath(id);
 				const reply = await peer.request("session.preview", { sessionId: id, tail });
-				if (check() !== path) throw new Error("Retired preview");
+				if (previewPath(id) !== path) throw new Error("Retired preview");
 				return reply.entries as HistoryEntry[];
 			},
 			read(id: string, tail?: number) {

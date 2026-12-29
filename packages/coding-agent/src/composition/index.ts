@@ -1,8 +1,4 @@
 export {
-	type CodingAgentSessionSetup,
-	createCodingAgentSessionSetupSeedInitializer,
-} from "../sessions/setup/session-setup-seed-initializer.js";
-export {
 	type CodingAgentCodingToolResultPolicyOptions,
 	createCodingAgentCodingToolResultPolicy,
 	DEFAULT_CODING_AGENT_MAX_INLINE_TOOL_RESULT_BYTES,
@@ -95,7 +91,6 @@ export {
 	type CodingAgentRuntimeAgentReference,
 	type CodingAgentRuntimeComposition,
 	type CodingAgentRuntimeCompositionOptions,
-	type CodingAgentRuntimeHostRetrySettings,
 	type CodingAgentRuntimeHostSessionOverrides,
 	type CodingAgentRuntimeSessionConfiguration,
 	type CodingAgentRuntimeSessionOptions,

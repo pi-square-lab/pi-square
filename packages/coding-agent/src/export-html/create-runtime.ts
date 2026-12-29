@@ -4,7 +4,6 @@ import type {
 	ExportTemplateAssetsSource,
 	HtmlExportFileWriter,
 	HtmlExportThemeSource,
-	LegacySessionExportReader,
 } from "./contracts.js";
 import { DefaultCodingAgentHtmlExportRuntime } from "./export-runtime.js";
 import { HtmlDocumentRenderer } from "./html-renderer.js";
@@ -16,7 +15,6 @@ export interface CreateCodingAgentHtmlExportRuntimeOptions {
 	readonly assetsSource?: ExportTemplateAssetsSource;
 	readonly themes?: HtmlExportThemeSource;
 	readonly writer?: HtmlExportFileWriter;
-	readonly legacySessions?: LegacySessionExportReader;
 }
 
 export function createCodingAgentHtmlExportRuntime(
@@ -34,7 +32,6 @@ export function createCodingAgentHtmlExportRuntime(
 			themes: options.themes ?? new CodingAgentHtmlExportThemeSource(),
 		}),
 		writer: options.writer ?? UNAVAILABLE_FILE_WRITER,
-		legacySessions: options.legacySessions ?? UNAVAILABLE_LEGACY_SESSION_READER,
 	});
 }
 
@@ -47,12 +44,5 @@ const UNAVAILABLE_ASSETS_SOURCE: ExportTemplateAssetsSource = {
 const UNAVAILABLE_FILE_WRITER: HtmlExportFileWriter = {
 	write() {
 		throw new Error("HTML export file writer was not configured by the host");
-	},
-};
-
-const UNAVAILABLE_LEGACY_SESSION_READER: LegacySessionExportReader = {
-	exists: () => false,
-	read() {
-		throw new Error("Legacy session reader was not configured by the host");
 	},
 };

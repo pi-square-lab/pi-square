@@ -140,7 +140,7 @@ export type ConversationDocumentEntry =
 
 export interface ConversationDocument {
 	readonly identity: ConversationDocumentIdentity;
-	/** Number of persisted Kernel events already applied to this read model. */
+	/** Number of committed session events already applied to this read model. */
 	readonly journalVersion: number;
 	/** Optimistic document revision; advances for message entries and document commands. */
 	readonly revision: number;
@@ -286,7 +286,7 @@ export function conversationDocumentEntryPersistence(event: StoredSessionEvent):
 		event.type === "message.appended" ||
 		event.type === "context.appended" ||
 		event.type === "context.recorded" ||
-		isPersistentCompactionEvent(event)
+		event.type === "context.compacted"
 	) {
 		return "reference";
 	}
@@ -297,13 +297,13 @@ export function conversationDocumentEntryPersistence(event: StoredSessionEvent):
 export type ConversationDocumentEntryEvent =
 	| Extract<StoredSessionEvent, { readonly type: "message.appended" | "context.appended" | "context.recorded" }>
 	| Extract<StoredSessionEvent, { readonly type: "turn.failed" }>
-	| PersistentCompactionEvent;
+	| Extract<StoredSessionEvent, { readonly type: "context.compacted" }>;
 
 export function isConversationDocumentEntryEvent(event: StoredSessionEvent): event is ConversationDocumentEntryEvent {
 	return conversationDocumentEntryPersistence(event) !== "none";
 }
 
-/** Apply one persisted Kernel event to the independent conversation read model. */
+/** Apply one committed session event to the independent conversation read model. */
 export function applyStoredEventToConversationDocument(
 	document: ConversationDocument,
 	event: StoredSessionEvent,
@@ -333,7 +333,7 @@ export function applyStoredEventToConversationDocument(
 	if (entryReference.parentId && !document.entries.some((entry) => entry.id === entryReference.parentId)) {
 		throw new Error(`Conversation document parent does not exist: ${entryReference.parentId}`);
 	}
-	if (isPersistentCompactionEvent(event)) {
+	if (event.type === "context.compacted") {
 		const activeBranchIds = selectBranchIds(document);
 		if (!activeBranchIds.has(event.record.firstKeptEntryId)) {
 			throw new Error(`Compaction first kept entry is not on the active branch: ${event.record.firstKeptEntryId}`);
@@ -407,14 +407,6 @@ export function applyStoredEventToConversationDocument(
 		],
 		activeLeafId: entryReference.id,
 	};
-}
-
-type PersistentCompactionEvent = Extract<StoredSessionEvent, { readonly type: "context.compacted" }> & {
-	readonly record: ContextCompactionRecord;
-};
-
-function isPersistentCompactionEvent(event: StoredSessionEvent): event is PersistentCompactionEvent {
-	return event.type === "context.compacted" && "firstKeptEntryId" in event.record;
 }
 
 function selectBranchIds(document: ConversationDocument): ReadonlySet<string> {

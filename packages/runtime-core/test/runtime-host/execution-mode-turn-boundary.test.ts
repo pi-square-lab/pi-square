@@ -88,125 +88,22 @@ describe("RuntimeHost execution mode Turn boundary", () => {
 		expect(clear).not.toHaveBeenCalled();
 	});
 
-	it("restores and persists queue snapshots through the injected sidecar store", async () => {
-		const restoredSnapshot = { paused: true, entries: [{ id: "restored" }] };
-		const nextSnapshot = { paused: false, entries: [{ id: "next" }] };
-		const restoreQueue = vi.fn();
-		let emit: ((event: SessionEvent) => void) | undefined;
-		let resolveWrite: (() => void) | undefined;
-		const writeCompleted = new Promise<void>((resolve) => {
-			resolveWrite = resolve;
-		});
-		const write = vi.fn(async () => resolveWrite?.());
-		const host = new RuntimeHost({
-			queueSidecarStore: {
-				read: async () => restoredSnapshot,
-				write,
-				remove: async () => {},
-			},
-			sessionBackend: backend(() =>
-				assembly("session", {
-					isBusy: () => false,
-					reconfigure: async () => {},
-					sessionPath: "/workspace/session.jsonl",
-					queueController: createQueueController(restoreQueue),
-					subscribe: (listener) => {
-						emit = listener;
-					},
-				}),
-			),
-		});
-
-		await host.createSession({ sessionPath: "/workspace/session.jsonl" });
-		expect(restoreQueue).toHaveBeenCalledWith(restoredSnapshot);
-
-		emit?.({
-			type: "queue.changed",
-			schemaVersion: 1,
-			sessionId: "session",
-			eventId: "event-1",
-			timestamp: 1,
-			source: "runtime-core",
-			paused: false,
-			entries: [{ id: "next", behavior: "followUp", displayText: "next" }],
-			snapshot: nextSnapshot,
-		});
-		await writeCompleted;
-		expect(write).toHaveBeenCalledWith("/workspace/session.jsonl", nextSnapshot);
-	});
-
-	it("同一宿主按会话区分后端自持久化和原有队列旁路，事件仍正常投递", async () => {
-		const touched: string[] = [];
-		const publish = new Map<string, (event: SessionEvent) => void>();
-		const restored: string[] = [];
-		const events: string[] = [];
-		const host = new RuntimeHost({
-			queueSidecarStore: {
-				async read(path) {
-					touched.push(`read:${path}`);
-					return { paused: true };
-				},
-				async write(path) {
-					touched.push(`write:${path}`);
-				},
-				async remove(path) {
-					touched.push(`remove:${path}`);
-				},
-			},
-			sessionBackend: {
-				async createAssembly({ sessionId, sessionPath }) {
-					if (!sessionId) throw new Error("Missing session ID");
-					const queue = createQueueController(() => restored.push(sessionId));
-					return assembly(sessionId, {
-						isBusy: () => false,
-						reconfigure: async () => {},
-						sessionPath,
-						queueController: sessionId === "self" ? { ...queue, queuePersistence: "backend" } : queue,
-						subscribe: (listener) => publish.set(sessionId, listener),
-					});
-				},
-			},
-		});
-		try {
-			for (const sessionId of ["self", "original"]) {
-				await host.createSession({ sessionId, sessionPath: `/workspace/${sessionId}` });
-				host.subscribe(sessionId, (event) => {
-					if (event.type === "queue.changed") events.push(event.sessionId);
-				});
-				for (const paused of [true, false])
-					publish.get(sessionId)?.({
-						type: "queue.changed",
-						schemaVersion: 1,
-						eventId: String(paused),
-						sessionId,
-						timestamp: 1,
-						source: "runtime-core",
-						paused,
-						entries: [],
-						snapshot: { paused },
-					});
-			}
-			await expect
-				.poll(() => touched)
-				.toEqual(["read:/workspace/original", "write:/workspace/original", "remove:/workspace/original"]);
-			expect(restored).toEqual(["original"]);
-			expect(events).toEqual(["self", "self", "original", "original"]);
-		} finally {
-			await host.close();
-		}
-	});
-
-	it("未提供队列时保留空队列语义，不能假装有修订或可提交压缩", async () => {
+	it("无 Inbox 的账本可读空视图，不能伪造任何写入回执", async () => {
 		const host = new RuntimeHost({
 			sessionBackend: backend(() => assembly("empty", { isBusy: () => false, async reconfigure() {} })),
 		});
 		try {
 			const { sessionId } = await host.createSession();
-			expect(await host.removeQueuedMessageAsync(sessionId, "missing")).toBe(false);
-			expect(await host.recallQueuedMessageAsync(sessionId, "missing")).toBeNull();
-			await expect(host.reorderQueuedMessagesAsync(sessionId, [])).resolves.toBeUndefined();
-			expect(await host.clearQueueAsync(sessionId)).toEqual({ steering: [], followUp: [] });
-			await expect(host.clearQueueAsync(sessionId, 0)).rejects.toThrow(/revision/i);
+			expect(host.getQueueState(sessionId)).toEqual({ paused: false, entries: [] });
+			await expect(host.queuePromptIfRunning(sessionId, { text: "not an input" })).rejects.toThrow(
+				/queue capability/,
+			);
+			await expect(host.removeQueuedMessageAsync(sessionId, "missing")).rejects.toThrow(/queue capability/);
+			await expect(host.recallQueuedMessageAsync(sessionId, "missing")).rejects.toThrow(/queue capability/);
+			await expect(host.reorderQueuedMessagesAsync(sessionId, [])).rejects.toThrow(/queue capability/);
+			await expect(host.clearQueueAsync(sessionId)).rejects.toThrow(/queue capability/);
+			await expect(host.sendQueuedMessageNow(sessionId, "missing")).rejects.toThrow(/queue capability/);
+			await expect(host.resumeQueue(sessionId)).rejects.toThrow(/queue capability/);
 			await expect(host.queueSessionContextCompactionAsync(sessionId)).rejects.toThrow(/queue capability/);
 		} finally {
 			await host.close();
@@ -222,8 +119,13 @@ describe("RuntimeHost execution mode Turn boundary", () => {
 		const failure = new Error("write failed");
 		const saved: string[] = [];
 		const queue: RuntimeSessionQueueController = {
-			...createQueueController(() => {}),
-			queuePersistence: "backend",
+			readSteeringMode: () => "all",
+			readFollowUpMode: () => "all",
+			readSteeringMessages: () => [],
+			readFollowUpMessages: () => [],
+			readPendingMessageCount: () => 0,
+			sendQueuedNow: async () => "missing",
+			resumeQueue: async () => {},
 			readQueueState: () => ({ paused: false, entries: [], revision }),
 			commands: {
 				async enqueueContextCompaction(request, expected) {
@@ -414,8 +316,8 @@ function assembly(
 		},
 		corePorts: {
 			turnControl: {
-				prompt: async () => undefined,
-				promptWhenAvailable: async () => undefined,
+				prompt: async () => ({ status: "completed" as const }),
+				promptWhenAvailable: async () => ({ status: "completed" as const }),
 				continue: options.continueTurn ?? (async () => {}),
 				retry: async () => {},
 				abort: async () => {},
@@ -438,24 +340,5 @@ function assembly(
 				readMessages: () => [],
 			},
 		},
-	};
-}
-
-function createQueueController(restoreQueue: (snapshot: unknown) => void): RuntimeSessionQueueController {
-	return {
-		readSteeringMode: () => "all",
-		readFollowUpMode: () => "all",
-		readSteeringMessages: () => [],
-		readFollowUpMessages: () => [],
-		readPendingMessageCount: () => 0,
-		clear: () => ({ steering: [], followUp: [] }),
-		readQueueState: () => ({ paused: false, entries: [] }),
-		readQueueSnapshot: () => ({}),
-		restoreQueue,
-		removeQueued: () => false,
-		reorderQueuedFollowUps: () => {},
-		enqueueContextCompaction: () => ({ status: "queued", pendingCount: 1 }),
-		sendQueuedNow: async () => "missing",
-		resumeQueue: async () => {},
 	};
 }

@@ -10,7 +10,7 @@ const ROOT_ENTRY = `${SOURCE_ROOT}/index.ts`;
 const COMPOSITION_ENTRY = `${SOURCE_ROOT}/composition/index.ts`;
 const HISTORICAL_ROOT = `${SOURCE_ROOT}/sessions/legacy`;
 const PACKAGE_SPECIFIER = "@pi-square/coding-agent";
-const COMPARISON_FIXTURE = "#test/coding-agent-comparison";
+const DURABLE_FIXTURE = "#test/durable-composition";
 
 const DOMAIN_ROOTS = Object.freeze([
 	`${SOURCE_ROOT}/execution/`,
@@ -54,11 +54,11 @@ export function findCodingAgentArchitectureViolations(state) {
 	for (const edge of state.edges) {
 		const target = resolveSourceTarget(edge.path, edge.specifier);
 		if (
-			edge.specifier === COMPARISON_FIXTURE &&
+			edge.specifier === DURABLE_FIXTURE &&
 			edge.path.split("/")[2] !== "test" &&
 			!/\.test\.[cm]?[jt]sx?$/u.test(edge.path)
 		) {
-			violations.push(`${edge.path}:${edge.line}: test-only comparison fixture cannot enter production`);
+			violations.push(`${edge.path}:${edge.line}: test-only Durable fixture cannot enter production`);
 		}
 		if (
 			isAdapterPath(edge.path) &&
@@ -277,7 +277,7 @@ function readCurrentInput() {
 		.filter(
 			(file) =>
 				!file.path.startsWith(`${PACKAGE_ROOT}/`) &&
-				(file.text.includes(PACKAGE_SPECIFIER) || file.text.includes(COMPARISON_FIXTURE)),
+				(file.text.includes(PACKAGE_SPECIFIER) || file.text.includes(DURABLE_FIXTURE)),
 		);
 	return { files: [...codingAgentFiles, ...consumerFiles], packageJson: JSON.parse(readText(packagePath)) };
 }

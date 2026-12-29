@@ -12,10 +12,7 @@ import type {
 	CodingAgentRuntimeCompositionOptions,
 	CodingAgentRuntimeSessionOptions,
 } from "../../composition/contracts/index.js";
-import {
-	createCodingAgentRuntimeComposition,
-	createComparisonComposition,
-} from "../../composition/runtime-composition.js";
+import { createCodingAgentRuntimeComposition } from "../../composition/runtime-composition.js";
 import { createCodingAgentRuntimeHostSessionConfig } from "../../composition/runtime-host-session-config.js";
 import type { CodingAgentProductBackendFactory } from "../../composition/turn/product-backend.js";
 import type { CodingAgentSessionStorageTarget } from "../../public-api/sdk/sdk-create-contract.js";
@@ -23,15 +20,11 @@ import type { CodingAgentSession } from "../../public-api/sdk/sdk-session-contra
 import { CodingAgentSdkActiveSessionAdapter } from "./active-session-adapter.js";
 import { CodingAgentSdkActiveSessionCapabilityHost } from "./active-session-capability-host.js";
 import type {
-	CodingAgentSdkSessionArtifactCleaner,
 	CodingAgentSdkSessionIdentityRuntime,
 	ResolvedCodingAgentSdkSessionStorage,
 } from "./contracts/session-identity-runtime.js";
 import { bindCodingAgentSdkActiveSessionRuntime } from "./runtime-binding.js";
-import type {
-	CodingAgentSdkActiveSessionCapabilityPort,
-	CodingAgentSdkSessionCapabilityPort,
-} from "./runtime-contracts.js";
+import type { CodingAgentSdkActiveSessionCapabilityPort } from "./runtime-contracts.js";
 import { CodingAgentSdkSessionCapabilityHost } from "./session-capability-host.js";
 
 type CodingAgentSdkCompositionOptions = Omit<
@@ -46,17 +39,12 @@ export interface CodingAgentSdkSessionFactoryOptions {
 	readonly identityRuntime: CodingAgentSdkSessionIdentityRuntime;
 	readonly composition: CodingAgentSdkCompositionOptions;
 	readonly session?: CodingAgentSdkRuntimeSessionOptions;
-	readonly sessionArtifactCleaner?: CodingAgentSdkSessionArtifactCleaner;
 	/** Composition 创建前已由产品宿主取得、并随 SDK Session 释放的资源。 */
 	readonly ownedResources?: readonly CodingAgentSdkOwnedResource[];
 	/** Runtime Session 创建后绑定 Extension 等 Session 级产品资源。 */
 	readonly initializeSession?: CodingAgentSdkSessionInitializer;
-	/** 将产品设置、模型范围和重试控制接入可切换的 Session 能力宿主。 */
-	readonly createCapabilityHost?: CodingAgentSdkSessionCapabilityHostFactory;
 	/** Extension 等产品绑定参与活动 Session 切换事务的生命周期。 */
 	readonly transitionLifecycle?: RuntimeActiveSessionTransitionLifecycle<RuntimeHostSession>;
-	/** 为 SDK 补充树导航、Bash 和 Legacy setup 等活动会话能力。 */
-	readonly createActiveCapabilityHost?: CodingAgentSdkActiveSessionCapabilityHostFactory;
 	/** 完整清理成功后通知外层 Host 释放 Session 所有权。 */
 	readonly onSessionClosed?: () => void;
 }
@@ -76,19 +64,6 @@ export type CodingAgentSdkSessionInitializer = (
 	context: CodingAgentSdkSessionInitializationContext,
 ) => Promise<CodingAgentSdkOwnedResource | undefined>;
 
-export type CodingAgentSdkSessionCapabilityHostFactory = (
-	context: CodingAgentSdkSessionInitializationContext & { readonly readSession: () => RuntimeHostSession },
-) => CodingAgentSdkSessionCapabilityPort;
-
-export interface CodingAgentSdkActiveSessionCapabilityHostContext {
-	readonly sessionHost: RuntimeActiveSessionHost<CodingAgentRuntimeSessionOptions, RuntimeHostSession>;
-	readonly composition: CodingAgentRuntimeComposition;
-}
-
-export type CodingAgentSdkActiveSessionCapabilityHostFactory = (
-	context: CodingAgentSdkActiveSessionCapabilityHostContext,
-) => CodingAgentSdkActiveSessionCapabilityPort;
-
 export interface CodingAgentSdkSessionFactoryResult {
 	readonly session: CodingAgentSession;
 }
@@ -96,7 +71,7 @@ export interface CodingAgentSdkSessionFactoryResult {
 /**
  * Coding Agent SDK 的内部 Composition Root。
  *
- * 包根兼容工厂不直接进入这里；本工厂只接受已经完成产品资源解析的中立
+ * 只接受已经完成产品资源解析的中立
  * Composition 参数，并显式处理存储目标、create/resume 路由与失败回滚。
  */
 export async function createCodingAgentSdkSession(
@@ -104,19 +79,6 @@ export async function createCodingAgentSdkSession(
 	productBackend: CodingAgentProductBackendFactory,
 ): Promise<CodingAgentSdkSessionFactoryResult> {
 	if (typeof productBackend !== "function") throw new Error("Missing SDK product backend");
-	return assembleSession(options, (input) => createCodingAgentRuntimeComposition(input, productBackend), true);
-}
-
-/** 旧 Node 装配只由包内对照测试显式选择，缺失后端不是选择依据。 */
-export function createComparisonSdkSession(options: CodingAgentSdkSessionFactoryOptions) {
-	return assembleSession(options, createComparisonComposition, false);
-}
-
-async function assembleSession(
-	options: CodingAgentSdkSessionFactoryOptions,
-	createComposition: (input: CodingAgentRuntimeCompositionOptions) => Promise<CodingAgentRuntimeComposition>,
-	managed: boolean,
-): Promise<CodingAgentSdkSessionFactoryResult> {
 	const rollback = new InitializationRollbackScope();
 	for (const resource of options.ownedResources ?? []) {
 		rollback.defer({ id: resource.id, rollback: () => resource.dispose() });
@@ -131,10 +93,10 @@ async function assembleSession(
 	try {
 		const input = {
 			...options.composition,
-			conversationDir: storage.conversationDir ?? "memory://conversation",
+			conversationDir: storage.conversationDir,
 			createConversationPersistence: storage.createConversationPersistence,
 		};
-		composition = await createComposition(input);
+		composition = await createCodingAgentRuntimeComposition(input, productBackend);
 	} catch (error) {
 		return rollback.rollback(error, "SDK composition initialization failed");
 	}
@@ -144,24 +106,21 @@ async function assembleSession(
 		const sessionCatalog = options.identityRuntime.createSessionCatalog({
 			storage,
 			cwd: options.session?.cwd,
-			artifactCleaner: options.sessionArtifactCleaner,
 		});
 		const observationPublisher = composition.observations.publisher();
 		const runtimeHost = new RuntimeHost({
 			sessionBackend: composition.runtimeHostBackend,
 			sessionCatalog,
 			observationPublisher,
-			// 仅原 SDK 保留直接执行工具的兼容默认值。
-			getDefaultExecutionMode: () => (managed ? "sandbox" : "full-access"),
+			getDefaultExecutionMode: () => "sandbox",
 		});
 		rollback.defer({ id: "runtime-host", rollback: () => runtimeHost.close() });
-		const conversationDir = storage.conversationDir ?? "memory://conversation";
+		const conversationDir = storage.conversationDir;
 		const open = async (session: CodingAgentRuntimeSessionOptions, resume: boolean) => {
 			const sessionPath = resume
 				? options.identityRuntime.resolveSessionPath(conversationDir, session.sessionId)
 				: undefined;
 			if (
-				managed &&
 				resume &&
 				(!sessionPath ||
 					!(await sessionCatalog.ownsSession(sessionPath)) ||
@@ -170,7 +129,7 @@ async function assembleSession(
 				throw new Error("Invalid SDK product session path");
 			}
 			const config = createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, session, {
-				...(managed && { sessionDir: conversationDir }),
+				sessionDir: conversationDir,
 				...(sessionPath && { sessionPath }),
 			});
 			return runtimeHost.createConversation(config);
@@ -208,12 +167,8 @@ async function assembleSession(
 			},
 			initialSession: runtimeSession,
 			sessionOptions: options.session ?? {},
-			conversationDir,
-			defaultCwd: options.identityRuntime.resolveDefaultCwd(options.session?.cwd ?? options.composition.cwd),
-			sessionCatalog,
 			createSessionId: () => options.identityRuntime.createSessionId(),
 			resolveSessionId: (path) => options.identityRuntime.resolveSessionId(conversationDir, path),
-			resolveSessionPath: (sessionId) => options.identityRuntime.resolveSessionPath(conversationDir, sessionId),
 			lifecycle: createResourceAwareTransitionLifecycle(
 				composition,
 				options,
@@ -226,22 +181,13 @@ async function assembleSession(
 		});
 		dismissRuntimeSessionRollback();
 		rollback.defer({ id: "active-session-host", rollback: () => sessionHost.dispose() });
-		const capabilityHost =
-			options.createCapabilityHost?.({
-				session: runtimeSession,
-				composition,
-				source: "initial",
-				readSession: () => sessionHost.readSession(),
-			}) ?? new CodingAgentSdkSessionCapabilityHost({ readSession: () => sessionHost.readSession() });
-		activeCapabilities =
-			options.createActiveCapabilityHost?.({ sessionHost, composition }) ??
-			new CodingAgentSdkActiveSessionCapabilityHost({ sessionHost, independentRootsOnly: managed });
+		const capabilityHost = new CodingAgentSdkSessionCapabilityHost({ readSession: () => sessionHost.readSession() });
+		activeCapabilities = new CodingAgentSdkActiveSessionCapabilityHost({ sessionHost });
 		const cleanup = createActiveSessionCleanup(
 			sessionHost,
 			runtimeHost,
 			composition,
 			activeCapabilities,
-			capabilityHost,
 			options.ownedResources ?? [],
 			() => activeResource,
 		);
@@ -261,12 +207,10 @@ function createActiveSessionCleanup(
 	runtimeHost: RuntimeHost,
 	composition: CodingAgentRuntimeComposition,
 	activeCapabilities: CodingAgentSdkActiveSessionCapabilityPort,
-	capabilityHost: CodingAgentSdkSessionCapabilityPort,
 	ownedResources: readonly CodingAgentSdkOwnedResource[],
 	readActiveResource: () => CodingAgentSdkOwnedResource | undefined,
 ): RetryableCleanup {
 	const cleanup = new RetryableCleanup();
-	cleanup.add({ id: "session-capability-host", phase: 0, cleanup: () => capabilityHost.abortRetry() });
 	cleanup.add({ id: "active-capability-host", phase: 0, cleanup: () => activeCapabilities.dispose() });
 	cleanup.add({ id: "active-session-host", phase: 1, cleanup: () => sessionHost.dispose() });
 	cleanup.add({

@@ -1,17 +1,11 @@
-import type { HistoryEntry, ProjectInfo, SessionHistoryInfo } from "../contracts.js";
+import type { ProjectInfo, SessionHistoryInfo } from "../contracts.js";
 import { runtimeError } from "../errors.js";
 import type { RuntimeHostSessionLifecycle } from "./runtime-host-session-lifecycle.js";
 import type { RuntimeHostSessionOperations } from "./runtime-host-session-operations.js";
-import type {
-	RuntimeSessionAccess,
-	RuntimeSessionAccessResolver,
-	RuntimeSessionCatalog,
-	RuntimeSessionFileHistoryReader,
-} from "./session-services.js";
+import type { RuntimeSessionAccess, RuntimeSessionAccessResolver, RuntimeSessionCatalog } from "./session-services.js";
 
 export interface RuntimeHostCatalogFacadeOptions {
 	readonly catalog?: RuntimeSessionCatalog;
-	readonly fileHistoryReader?: RuntimeSessionFileHistoryReader;
 	readonly accessResolver?: RuntimeSessionAccessResolver;
 	readonly normalizePath?: (path: string) => string;
 	readonly sessionLifecycle: RuntimeHostSessionLifecycle;
@@ -24,10 +18,6 @@ export class RuntimeHostCatalogFacade {
 
 	constructor(private readonly options: RuntimeHostCatalogFacadeOptions) {
 		this.normalizePath = options.normalizePath ?? ((path) => path);
-	}
-
-	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] } {
-		return this.requireFileHistoryReader().read(path);
 	}
 
 	resolveSessionAccess(sessionPath: string): Promise<RuntimeSessionAccess | undefined> {
@@ -69,18 +59,6 @@ export class RuntimeHostCatalogFacade {
 			);
 		}
 		return this.options.catalog;
-	}
-
-	private requireFileHistoryReader(): RuntimeSessionFileHistoryReader {
-		if (!this.options.fileHistoryReader) {
-			throw runtimeError(
-				"INTERNAL_ERROR",
-				"RuntimeHost requires an explicit sessionFileHistoryReader composition.",
-				false,
-				"runtime",
-			);
-		}
-		return this.options.fileHistoryReader;
 	}
 
 	private async assertCapability(sessionPath: string, capability: "rename" | "delete"): Promise<void> {

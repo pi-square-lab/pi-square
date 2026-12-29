@@ -30,7 +30,6 @@ export interface DesktopCodingAgentSessionConfig extends SessionConfig {
 	readonly systemPromptVolatileAddon?: string;
 	readonly enableBackgroundTasks?: boolean;
 	readonly includeAgentSkills?: boolean;
-	readonly automaticRetry?: boolean;
 	readonly agentConfiguration?: AgentConfigurationSelection;
 	readonly sessionRuntimeTools?: readonly CodingAgentRuntimeToolRegistration[];
 	readonly bindPinnedModelContext?: CodingAgentPinnedModelContextBinder;
@@ -70,6 +69,7 @@ export async function resolveDesktopSessionConfig(
 	profile?: "managed-text",
 	managedMode?: DesktopAgentMode,
 ): Promise<ResolvedDesktopSessionConfig> {
+	if (config && "automaticRetry" in config) throw new Error("Unsupported session option: automaticRetry");
 	if (config?.sessionPath?.toLowerCase().endsWith(".jsonl")) throw new Error("Unverified session path");
 	const requestedCwd = config?.cwd ?? process.cwd();
 	allowProjectRoot(requestedCwd);
@@ -108,7 +108,6 @@ export async function resolveDesktopSessionConfig(
 		systemPromptVolatileAddon: _systemPromptVolatileAddon,
 		enableBackgroundTasks: _enableBackgroundTasks,
 		includeAgentSkills: _includeAgentSkills,
-		automaticRetry: _automaticRetry,
 		bindPinnedModelContext: _bindPinnedModelContext,
 		promptCacheKey: _promptCacheKey,
 		agentConfiguration: _agentConfiguration,
@@ -128,7 +127,6 @@ export async function resolveDesktopSessionConfig(
 					systemPromptVolatileAddon: config?.systemPromptVolatileAddon,
 					enableBackgroundTasks,
 					includeAgentSkills,
-					automaticRetry: config?.automaticRetry,
 					agentConfiguration: config?.agentConfiguration,
 					sessionRuntimeTools: config?.sessionRuntimeTools,
 					bindPinnedModelContext: config?.bindPinnedModelContext,

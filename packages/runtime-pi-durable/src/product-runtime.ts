@@ -57,16 +57,7 @@ export function createDurableProductRuntime(
 		createConversationPersistence({ conversationDir }: { conversationDir: string }) {
 			if (conversationDir !== directory) throw new Error("Durable product root mismatch");
 			return {
-				documentStore: { readDocument, execute: rejectWrite, fork: rejectWrite },
-				// 旧执行器的写接口不是产品资源，禁止由历史回调重新建立执行链路。
-				repository: {
-					create: rejectWrite,
-					load: rejectWrite,
-					append: rejectWrite,
-					saveSnapshot: rejectWrite,
-					close: rejectWrite,
-				},
-				continuationStore: { continueConversation: rejectWrite },
+				documentStore: { readDocument },
 				resolveConversationPath: path,
 				resolveSessionDirectory: (id: string) => dirname(path(id)),
 				resolveSessionPath: path,
@@ -107,6 +98,7 @@ export function createDurableProductRuntime(
 					try {
 						resources = await acquire(request, {
 							operation: request.sessionPath ? "resume" : "create",
+							isIdle: () => slot.session?.idleForRefresh === true,
 							contextAppender: { append: (records) => contexts.push(...structuredClone(records)) },
 							deliverAsyncContext: (records) =>
 								options.contextDelivery && slot.session

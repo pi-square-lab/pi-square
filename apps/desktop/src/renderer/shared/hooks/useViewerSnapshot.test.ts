@@ -57,6 +57,41 @@ it("受管查看先绘制再订阅，撤权后不接受迟到首读或旧推送�
 	expect(events).toEqual(["subscribe", "open", "dispose", "subscribe", "open", "dispose"]);
 });
 
+it.each(["更新", "撤权"])("查看器翻页期间%s，旧页不得覆盖或拼入新快照", async (change) => {
+	let push!: (snapshot: SessionViewerSnapshot) => void;
+	let finish!: (snapshot: SessionViewerSnapshot) => void;
+	const pending = new Promise<SessionViewerSnapshot>((resolve) => {
+		finish = resolve;
+	});
+	const reads: string[] = [];
+	async function openViewer(path: string, mode?: { before: string }) {
+		reads.push(`${path}:${mode?.before ?? "latest"}`);
+		return mode ? pending : { ...content, before: "tail" };
+	}
+	vi.stubGlobal("piSquare", {
+		session: {
+			openViewer,
+			async subscribeViewer(_path: string, notify: typeof push) {
+				push = notify;
+				return () => undefined;
+			},
+		},
+	});
+	const { result } = renderHook(() => useViewerSnapshot("session.sqlite", "paged"));
+	await waitFor(() => expect(result.current.snapshot?.before).toBe("tail"));
+	expect(reads).toEqual(["session.sqlite:latest"]);
+	act(() => {
+		result.current.loadOlder();
+		result.current.loadOlder();
+	});
+	await waitFor(() => expect(reads).toEqual(["session.sqlite:latest", "session.sqlite:tail"]));
+	expect(result.current.paging).toBe(true);
+	act(() => push(change === "撤权" ? { history: [], unavailable: true } : { history: [] }));
+	await act(async () => finish(content));
+	expect(result.current.snapshot).toEqual(change === "撤权" ? undefined : { history: [] });
+	expect(result.current.paging).toBe(false);
+});
+
 it("订阅回执前收到撤权通知，不再请求首读", async () => {
 	const active = new Set<string>();
 	const reads: string[] = [];

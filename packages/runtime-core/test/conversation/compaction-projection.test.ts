@@ -92,22 +92,27 @@ describe("conversation compaction projection", () => {
 		expect(compaction).not.toHaveProperty("turnId");
 	});
 
-	it("keeps early count-only records readable without changing the document branch", () => {
-		const document = applyStoredEventToConversationDocument(
-			createEmptyConversationDocument({ sessionId: "session-1", createdAt: 0 }),
-			{
-				type: "context.compacted",
-				sessionId: "session-1",
-				turnId: "turn-1",
-				record: { id: "legacy", sourceMessageCount: 4, resultMessageCount: 2 },
-				timestamp: 1,
-			},
-			1,
-		);
-
-		expect(document.journalVersion).toBe(1);
-		expect(document.revision).toBe(0);
-		expect(document.entries).toEqual([]);
+	it("rejects compaction with a missing retained entry", () => {
+		const empty = createEmptyConversationDocument({ sessionId: "session-1", createdAt: 0 });
+		expect(() =>
+			applyStoredEventToConversationDocument(
+				empty,
+				{
+					type: "context.compacted",
+					sessionId: "session-1",
+					timestamp: 1,
+					record: {
+						summary: "summary",
+						summaryMessage: { role: "user", content: "summary", timestamp: 1 },
+						firstKeptEntryId: "missing",
+						tokensBefore: 50,
+						reason: "manual",
+					},
+				},
+				1,
+			),
+		).toThrow(/first kept entry/);
+		expect(empty.entries).toEqual([]);
 	});
 });
 

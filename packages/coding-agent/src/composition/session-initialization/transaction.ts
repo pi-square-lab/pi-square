@@ -12,20 +12,18 @@ import { selectAgentPlugins, validateAgentResourceSelection } from "../../agent-
 import { AGENT_SESSION_CONFIGURATION } from "../../agent-configuration/session-configuration-extension.js";
 import { CodingAgentExtensionRunBridge } from "../../extensions/runtime/extension-run-bridge.js";
 import type { CodingAgentExtensionToolRuntime } from "../../extensions/runtime/extension-tool-runtime.js";
+import { CODING_AGENT_GOAL_RUNTIME, supportsGoalMode } from "../../features/goal/goal-session-extension.js";
+import { createGoalTools } from "../../features/goal/tools.js";
 import { CodingAgentPluginConfigurationRuntime } from "../../plugins/runtime/plugin-configuration-runtime.js";
 import { PluginToolEffectCommits } from "../../plugins/runtime/tool-effect-commits.js";
 import type { ConversationScenario } from "../../profiles/index.js";
 import type { CodingAgentToolActivation } from "../../runtime-contracts/index.js";
 import type { CodingAgentConversationContextOverlay } from "../../sessions/projection/conversation-context-overlay.js";
-import type { CodingAgentConversationSessionPathAssessment } from "../contracts/conversation-persistence.js";
+
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
 import type { CodingAgentSessionResourceIndexes } from "../session-lifecycle/resource-lifecycle.js";
 import { createCodingAgentSessionResourceLifecycle } from "../session-lifecycle/resource-lifecycle.js";
 import type { CodingAgentSessionConversationResources } from "../session-lifecycle/runtime-resources.js";
-import type {
-	CodingAgentSubagentChildComposition,
-	CodingAgentSubagentChildCompositionRequest,
-} from "../subagent/session-assembly.js";
 import type { CodingAgentMcpSessionCoordinator } from "../tool-surface/mcp-session-coordinator.js";
 import type { CodingToolsRuntimeComposition } from "../tool-surface/runtime-tools-composition.js";
 import {
@@ -43,9 +41,9 @@ export interface CodingAgentSessionInitializationRegistry {
 	readonly indexes: CodingAgentSessionResourceIndexes;
 }
 
-export interface CodingAgentSessionInitializationTransactionOptions<TOwnershipBinding> {
+export interface CodingAgentSessionInitializationTransactionOptions {
 	readonly profile: CodingAgentSessionInitializationProfile;
-	readonly productTurns?: ProductTurnBindings;
+	readonly productTurns: ProductTurnBindings;
 	readonly cwd: string;
 	readonly scenario: ConversationScenario;
 	readonly activation: CodingAgentToolActivation;
@@ -59,21 +57,10 @@ export interface CodingAgentSessionInitializationTransactionOptions<TOwnershipBi
 	readonly conversationContextOverlay: CodingAgentConversationContextOverlay;
 	readonly modelAdapter: CodingAgentRuntimeModelAdapter;
 	readonly extensionToolRuntime?: CodingAgentExtensionToolRuntime;
-	readonly acquireOwnership: (sessionId: string) => Promise<TOwnershipBinding | undefined>;
-	readonly rebindOwnership: (binding: TOwnershipBinding | undefined, sessionId: string) => Promise<void>;
-	readonly releaseOwnership: (binding: TOwnershipBinding | undefined) => Promise<void>;
 	readonly resolveActivation: (
 		context: ModelCallContributionContext,
 		activeToolNamesOverride?: readonly string[],
 	) => CodingAgentToolActivation;
-	readonly createChildComposition: (
-		request: CodingAgentSubagentChildCompositionRequest,
-	) => Promise<CodingAgentSubagentChildComposition>;
-	readonly assessChildSessionPath: (
-		conversationDir: string,
-		sessionId: string,
-		sessionPath: string,
-	) => Promise<CodingAgentConversationSessionPathAssessment>;
 	readonly imageSettingsSnapshots: CodingAgentImageSettingsSnapshotRouter;
 }
 
@@ -86,8 +73,8 @@ export interface CodingAgentSessionInitializationTransaction {
 }
 
 /** 创建单个 Session 的完整对象图，并在提交前统一持有初始化失败回滚责任。 */
-export function createCodingAgentSessionInitializationTransaction<TOwnershipBinding>(
-	options: CodingAgentSessionInitializationTransactionOptions<TOwnershipBinding>,
+export function createCodingAgentSessionInitializationTransaction(
+	options: CodingAgentSessionInitializationTransactionOptions,
 ): CodingAgentSessionInitializationTransaction {
 	return {
 		prepare: (sessionOptions, resourceContext, agentSessionContext) =>
@@ -95,31 +82,22 @@ export function createCodingAgentSessionInitializationTransaction<TOwnershipBind
 	};
 }
 
-async function initializeSession<TOwnershipBinding>(
-	options: CodingAgentSessionInitializationTransactionOptions<TOwnershipBinding>,
+async function initializeSession(
+	options: CodingAgentSessionInitializationTransactionOptions,
 	sessionOptions: CodingAgentRuntimeSessionOptions,
 	resourceContext: RuntimeResourceContext,
 	agentSessionObservations: RuntimeObservationPublisher,
 ): Promise<RuntimeAgentSessionPlan> {
 	const profile = options.profile;
-	let activeSessionId = sessionOptions.sessionId;
+	const activeSessionId = sessionOptions.sessionId;
 	const timeline = createCodingAgentSessionInitializationTimeline({
 		sessionId: sessionOptions.sessionId,
 		operation: resourceContext.operation,
 		observationPublisher: agentSessionObservations,
 	});
-	let activeOwnership: TOwnershipBinding | undefined;
 	const rollback = new InitializationRollbackScope();
 	const extensionEvents = new CodingAgentExtensionRunBridge(options.extensionToolRuntime?.runnerGenerations);
 	try {
-		activeOwnership = await timeline.measure("ownership", () => options.acquireOwnership(activeSessionId));
-		rollback.defer({
-			id: "conversation-ownership",
-			rollback: async () => {
-				await options.releaseOwnership(activeOwnership);
-				activeOwnership = undefined;
-			},
-		});
 		options.registry.indexes.resourceContexts.set(activeSessionId, resourceContext);
 		rollback.defer({
 			id: "resource-context-binding",
@@ -176,12 +154,9 @@ async function initializeSession<TOwnershipBinding>(
 				peripherals,
 				modelAdapter: options.modelAdapter,
 				extensionEvents,
-				mcpCoordinator: options.mcpCoordinator,
 				readSessionId: () => activeSessionId,
 				resolveConversationPath: options.conversation.resolveConversationPath,
 				readConversationModelMessages: options.readConversationModelMessages,
-				createChildComposition: options.createChildComposition,
-				assessChildSessionPath: options.assessChildSessionPath,
 				observationPublisher: agentSessionObservations,
 				deferRollback: (task) => {
 					rollback.defer(task);
@@ -206,9 +181,12 @@ async function initializeSession<TOwnershipBinding>(
 			toolDisclosure,
 			turnFileChangesParticipant,
 		} = peripherals;
-		const { contextRuntime, hookRuntime, imageTextProjection, memoryController, modelRuntime, subagentRuntime } =
-			context;
+		const { contextRuntime, hookRuntime, imageTextProjection, memoryController, modelRuntime } = context;
 		const agentConfiguration = sessionExtensions.services.require(AGENT_SESSION_CONFIGURATION);
+		// 目标工具按请求帧贡献，不在静态快照中；仅给受管后端补全声明上限，不开放直接调用。
+		const goalTools = supportsGoalMode(options.scenario)
+			? createGoalTools(sessionExtensions.services.require(CODING_AGENT_GOAL_RUNTIME))
+			: [];
 		configurationState.setPluginSelection((plugins) =>
 			selectAgentPlugins(plugins, agentConfiguration.readAdmitted().plugins),
 		);
@@ -251,23 +229,11 @@ async function initializeSession<TOwnershipBinding>(
 			session: {
 				initialSessionId: sessionOptions.sessionId,
 				readSessionId: () => activeSessionId,
-				commitSessionId: (sessionId) => {
-					activeSessionId = sessionId;
-				},
 				cwd: sessionCwd,
 				parentSessionPath: sessionOptions.parentSessionPath,
 				parentEntryId: sessionOptions.parentEntryId,
 			},
 			conversation: options.conversation,
-			ownership: {
-				rebind: async (sessionId) => {
-					await options.rebindOwnership(activeOwnership, sessionId);
-				},
-				release: async () => {
-					await options.releaseOwnership(activeOwnership);
-					activeOwnership = undefined;
-				},
-			},
 			resourceContext,
 			indexes: options.registry.indexes,
 			hookRuntime,
@@ -282,7 +248,6 @@ async function initializeSession<TOwnershipBinding>(
 			turnFileChangesParticipant,
 			todoToolRegistration: todoRegistration,
 			todoEnabled,
-			subagentRuntime,
 			executionRuntime,
 			configurationState,
 			pluginConfigurationRuntime,
@@ -301,14 +266,11 @@ async function initializeSession<TOwnershipBinding>(
 			rollback: () => resourceLifecycleAssembly.disposeHookSession(),
 		});
 		const createPromptRuntimeSources = profile.createPromptRuntimeSources;
-		const effects = options.productTurns && new PluginToolEffectCommits();
+		const effects = new PluginToolEffectCommits();
 		const turnCapabilityAssembly = await timeline.measure("turn-capabilities", () =>
 			createCodingAgentTurnCapabilitySessionAssembly({
 				childToolCeiling:
-					sessionOptions.parentSessionPath &&
-					profile.readSubagentCatalog &&
-					!profile.enableSubagents &&
-					options.activation.mode === "explicit"
+					sessionOptions.parentSessionPath && options.activation.mode === "explicit"
 						? options.activation.toolNames
 						: undefined,
 				agentConfiguration,
@@ -374,7 +336,6 @@ async function initializeSession<TOwnershipBinding>(
 				planModeRuntime,
 				todoToolRegistration: todoEnabled ? todoRegistration : undefined,
 				memoryRuntime,
-				subagentRuntime,
 				contextRuntime,
 				conversationContextProjector: options.conversationContextOverlay,
 				modelRuntime,
@@ -415,8 +376,7 @@ async function initializeSession<TOwnershipBinding>(
 						const requested = context.request?.model;
 						// 产品后端单独管理会话默认选择。仅模型绑定预览，配置准入仍按原 Turn 提交。
 						const binding =
-							options.productTurns &&
-							(configured || requested?.key !== undefined || requested?.reasoning !== undefined)
+							configured || requested?.key !== undefined || requested?.reasoning !== undefined
 								? { ...context, reason: "preview" as const }
 								: context;
 						if (!configured) return modelRuntime.bind(binding);
@@ -448,7 +408,7 @@ async function initializeSession<TOwnershipBinding>(
 						validateAgentResourceSelection(configuration, agentConfiguration.readCatalog());
 						appliedPluginSelection = selection;
 					},
-					options.productTurns ? "reject" : "wait",
+					"reject",
 				),
 			async activate(binding) {
 				try {
@@ -456,19 +416,21 @@ async function initializeSession<TOwnershipBinding>(
 						turnCapabilityAssembly.previewInitialSystemPrompt(binding.acquirePreviewSnapshot),
 					);
 					const resources = preparedResources.activate(binding);
-					if (effects) {
-						options.productTurns?.set(resources.snapshotProvider, {
-							capabilities: resources.snapshotProvider,
-							effects,
-							hooks: hookRuntime,
-							get available() {
-								return turnCapabilityAssembly.readAvailableTools();
-							},
-							get plugins() {
-								return configurationState.readAgentPlugins();
-							},
-						});
-					}
+					if (resourceContext.isIdle)
+						pluginConfigurationRuntime.bindSession(() => resourceContext.isIdle?.() === true);
+					options.productTurns.set(resources.snapshotProvider, {
+						capabilities: resources.snapshotProvider,
+						effects,
+						hooks: hookRuntime,
+						get available() {
+							const declarations = new Map(turnCapabilityAssembly.readAvailableTools());
+							for (const tool of goalTools) declarations.set(tool.name, tool);
+							return declarations;
+						},
+						get plugins() {
+							return configurationState.readAgentPlugins();
+						},
+					});
 					readCurrentActiveToolNames = () => resources.stateSource.read().activeToolNames;
 					rollback.commit();
 					activated = true;

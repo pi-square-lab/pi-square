@@ -2,11 +2,7 @@ import { type RuntimeActiveSession, RuntimeActiveSessionHost } from "@pi-square/
 import type { CodingAgentRuntimeSessionOptions } from "../contracts/index.js";
 import type { CodingAgentActiveSessionHostOptions } from "./active-session-transition-contracts.js";
 
-export type {
-	CodingAgentNewSessionOptions,
-	CodingAgentSessionSeedInitializer,
-	CodingAgentSessionSeedTarget,
-} from "../../host/session-transition/contracts.js";
+export type { CodingAgentNewSessionOptions } from "../../host/session-transition/contracts.js";
 export type {
 	CodingAgentActiveSessionHostOptions,
 	CodingAgentPreparedSessionBinding,

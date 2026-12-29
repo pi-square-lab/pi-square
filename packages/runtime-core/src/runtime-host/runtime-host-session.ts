@@ -183,17 +183,6 @@ export class RuntimeHostSession implements RuntimeActiveSession {
 		);
 	}
 
-	queueContextCompaction(customInstructions?: string): {
-		readonly status: "queued";
-		readonly id?: string;
-		readonly pendingCount: number;
-	} {
-		return this.host.queueSessionContextCompaction(
-			this.sessionId,
-			customInstructions === undefined ? undefined : { customInstructions },
-		);
-	}
-
 	async queueContextCompactionAsync(customInstructions?: string, revision?: number) {
 		return this.host.queueSessionContextCompactionAsync(
 			this.sessionId,
@@ -279,10 +268,6 @@ export class RuntimeHostSession implements RuntimeActiveSession {
 
 	readQueuedMessages(): { readonly steering: readonly string[]; readonly followUp: readonly string[] } {
 		return this.host.readSessionQueuedMessages(this.sessionId);
-	}
-
-	clearQueue(): { readonly steering: readonly string[]; readonly followUp: readonly string[] } {
-		return this.host.clearSessionQueue(this.sessionId);
 	}
 
 	async clearQueueAsync(revision?: number) {

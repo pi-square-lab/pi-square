@@ -21,6 +21,7 @@ function setup() {
 	const claims = new Set<() => void>();
 	let team = false;
 	let id = "family";
+	let cursor: string | undefined;
 	const access = {
 		onTeamClaim(_path: string, listener: () => void) {
 			claims.add(listener);
@@ -49,7 +50,10 @@ function setup() {
 				familyPath: path,
 			};
 		},
-		readDesktopHistory: read,
+		async readDesktopHistoryPage(_path: string, { before }: { before?: string }) {
+			const entries = await read();
+			return { entries, revision: 1, total: entries.length, before: before ? undefined : cursor };
+		},
 		readManagedPreview: read,
 		onRunningChanged: () => () => undefined,
 		getSessionPath: () => undefined,
@@ -70,6 +74,9 @@ function setup() {
 		subscribe,
 		claims,
 		change: () => emitConversationListChanged({ sessionPath: path, cwd: "project" }),
+		page() {
+			cursor = "original-cursor";
+		},
 		rebind() {
 			id = "replacement";
 		},
@@ -91,6 +98,22 @@ it.each(["legacy.jsonl", "native.conversation.jsonl"])(
 		expect(f.claims.size).toBe(0);
 	},
 );
+it("只接受同窗口同路径签发的前页游标，重置与撤权立即失效", async () => {
+	const f = setup();
+	f.page();
+	await expect(f.viewer.open(path, undefined, "forged")).rejects.toThrow(/retired/);
+	expect(f.lookups).toEqual([]);
+	const first = await f.viewer.open(path);
+	expect(first).toMatchObject({ before: "original-cursor", history });
+	await expect(f.viewer.open("other", undefined, "original-cursor")).rejects.toThrow(/retired/);
+	expect(await f.viewer.open(path, undefined, "original-cursor")).toEqual({ history });
+	f.viewer.reset();
+	await expect(f.viewer.open(path, undefined, "original-cursor")).rejects.toThrow(/retired/);
+	await f.viewer.open(path);
+	f.lease.abort();
+	await expect(f.viewer.open(path, undefined, "original-cursor")).rejects.toThrow(/retired/);
+});
+
 it("Team 接管立即清空受管订阅并释放监听", async () => {
 	const f = setup();
 	await f.subscribe();

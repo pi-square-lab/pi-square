@@ -5,7 +5,7 @@ import { type AssistantMessage, type Context, createAssistantMessageEventStream,
 import type { SessionEvent } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished } from "vitest";
 import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
+import { fileEnvironment } from "../fixtures/conversation-persistence.js";
 import { isolatedHost, model } from "./isolated-host.js";
 
 function read(id: string, path: string): ToolCall {
@@ -234,7 +234,7 @@ it.each(["sandbox", "prepareRead"])("缺失 %s 时拒绝装配并释放已创建
 	await expect(
 		run.open({
 			createSessionExecutionEnvironment(context) {
-				const environment = createCodingAgentNodeSessionExecutionEnvironment(context);
+				const environment = fileEnvironment(context);
 				return {
 					...environment,
 					sandbox: {
@@ -266,7 +266,7 @@ it("主 Agent 身份不符时拒绝取得产品能力，也不启动模型", asy
 			agentId: "other-agent",
 			createSessionExecutionEnvironment(context) {
 				created = true;
-				return createCodingAgentNodeSessionExecutionEnvironment(context);
+				return fileEnvironment(context);
 			},
 		}),
 	).rejects.toThrow(/cannot execute Agent other-agent/);

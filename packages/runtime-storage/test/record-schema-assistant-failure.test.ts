@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	CONVERSATION_SCHEMA_VERSION,
-	isStoredSessionEvent,
-	readConversationEventRecord,
-} from "../src/conversation/index.js";
+import { isStoredSessionEvent } from "../src/conversation/index.js";
 
 const assistantErrorEvent = (failure: Record<string, unknown>) => ({
 	type: "message.appended" as const,
@@ -49,16 +45,9 @@ describe("assistant failure schema", () => {
 			...assistantErrorEvent({ ...error, ...diagnostics }),
 			failure: { ...error, origin: "provider", details },
 		};
-		expect(isStoredSessionEvent(event)).toBe(true);
-		expect(
-			readConversationEventRecord({
-				recordType: "conversation.event",
-				schemaVersion: CONVERSATION_SCHEMA_VERSION,
-				sequence: 1,
-				event,
-				documentEntry: null,
-			})?.event,
-		).toEqual(event);
+		const received: unknown = JSON.parse(JSON.stringify(event));
+		expect(isStoredSessionEvent(received)).toBe(true);
+		expect(received).toEqual(event);
 		expect(isStoredSessionEvent(assistantErrorEvent({ ...error, ...details }))).toBe(false);
 		for (const invalid of [
 			{ durationMs: -1 },

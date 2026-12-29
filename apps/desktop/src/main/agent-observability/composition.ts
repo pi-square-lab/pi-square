@@ -3,6 +3,7 @@ import { RuntimeTraceRecorder, type RuntimeTracer } from "@pi-square/runtime-tel
 import { createLangfuseRuntimeTracerFromEnv } from "@pi-square/runtime-telemetry/langfuse";
 import type { AgentObservationQuery } from "./contracts.js";
 import { LocalAgentObservationRepository } from "./local-observation-repository.js";
+import { bindManagedSessionTrace } from "./managed-session.js";
 
 /** The Runtime composition owns both native execution spans and Hub observations. */
 export function createDesktopAgentObservability(
@@ -28,6 +29,7 @@ export function createDesktopAgentObservability(
 	});
 	return {
 		tracer: recorder,
+		bindManagedSession: bindManagedSessionTrace.bind(undefined, recorder),
 		port: recorder,
 		query: (query: AgentObservationQuery) => repository.query(query),
 		close: () => recorder.close(),

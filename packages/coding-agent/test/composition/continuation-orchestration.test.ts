@@ -11,12 +11,11 @@ import {
 	type Message,
 	type Model,
 } from "@pi-square/ai";
-import type { RuntimeHostSession } from "@pi-square/runtime-core";
 import type { RuntimeSnapshotAcquireContext } from "@pi-square/runtime-core/kernel";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CompactionPreparation } from "../../src/compaction/index.js";
 import type { CodingAgentRuntimeComposition } from "../../src/composition/index.js";
-import { CODING_AGENT_GOAL_CREATE, CODING_AGENT_GOAL_UPDATE } from "../../src/features/goal/index.js";
+import { CODING_AGENT_GOAL_CREATE, CODING_AGENT_GOAL_STATE_READ } from "../../src/features/goal/index.js";
 import { CodingAgentTodoRuntime } from "../../src/features/todo/todo-runtime.js";
 import {
 	type EcosystemHookEvent,
@@ -99,7 +98,11 @@ describe("Coding Agent continuation orchestration", () => {
 		try {
 			await session.prompt({ text: "private task ".repeat(40) });
 			await session.prompt({ text: "current task" });
-			await expect(session.compact()).resolves.toMatchObject({ summary: "PRIVATE_SUMMARY" });
+			await expect(session.compact()).resolves.toMatchObject({
+				summary: expect.stringContaining(`<summary>
+PRIVATE_SUMMARY
+</summary>`),
+			});
 			expect(generation).toHaveBeenCalledOnce();
 			expect(JSON.stringify(generation.mock.calls[0])).not.toContain("PUBLIC_PIN");
 			expect(JSON.stringify(generation.mock.calls[0])).toContain("private task");
@@ -174,7 +177,7 @@ describe("Coding Agent continuation orchestration", () => {
 			.map(([context]) => context)
 			.filter((context) => context.reason === "turn");
 		expect(turnBindings).toHaveLength(3);
-		expect(new Set(turnBindings.map((context) => context.operationId)).size).toBe(3);
+		expect(new Set(turnBindings.map((context) => `${context.sessionId}:${context.operationId}`)).size).toBe(3);
 		expect(calls).toHaveLength(5);
 		expect(new Set(calls.map((call) => call.sessionId)).size).toBe(2);
 		expect(calls.every((call) => call.promptCacheKey === "shared-team-cache")).toBe(true);
@@ -352,43 +355,57 @@ describe("Coding Agent continuation orchestration", () => {
 		temporaryDirectories.push(conversationDir);
 		const calls: Context[] = [];
 		let goalId = "";
-		let session: RuntimeHostSession | undefined;
+
 		let responseIndex = 0;
 		const responses = [assistantMessage("seed"), assistantMessage("first goal step"), assistantMessage("goal done")];
 		const composition = await createCodingAgentRuntimeComposition({
+			goal: true,
 			conversationDir,
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
 			initialThinkingLevel: "off",
-			activation: { mode: "explicit", toolNames: [] },
+			activation: { mode: "explicit", toolNames: ["todo"] },
 			streamFn: (_model, context) => {
 				calls.push(structuredClone(context));
-				if (responseIndex === 2) {
-					session?.invokeExtensionSync?.(CODING_AGENT_GOAL_UPDATE, { goalId, status: "complete" });
-				}
+				if (calls.length === 3)
+					return new RecordedAssistantStream({
+						...assistantMessage("", "toolUse"),
+						content: [
+							{
+								type: "toolCall",
+								id: "finish",
+								name: "update_goal",
+								arguments: { goal_id: goalId, status: "complete" },
+							},
+						],
+					});
 				const response = responses[responseIndex++];
 				if (!response) throw new Error("Unexpected extra goal continuation");
 				return new RecordedAssistantStream(response);
 			},
 		});
 		compositions.push(composition);
-		session = await composition.createSession({ sessionId: "goal-session", cwd: conversationDir });
+		const session = await composition.createSession({ sessionId: "goal-session", cwd: conversationDir });
 		await session.prompt({ text: "seed the persisted session" });
-		const goal = session.invokeExtensionSync?.(CODING_AGENT_GOAL_CREATE, {
+		const goal = await session.invokeExtension(CODING_AGENT_GOAL_CREATE, {
 			objective: "Finish two verified steps",
 		});
 		if (!goal) throw new Error("Expected goal extension endpoint");
 		goalId = goal.goalId;
 
-		await session.continue();
+		await composition.startGoal(session);
 
-		expect(calls).toHaveLength(3);
+		expect(calls).toHaveLength(4);
+		expect(await session.invokeExtension(CODING_AGENT_GOAL_STATE_READ, undefined)).toMatchObject({
+			status: "complete",
+		});
 		expect(calls[1]?.systemPrompt).toContain("# Goal mode is active");
 		expect(calls[1]?.systemPrompt).toContain("Finish two verified steps");
 		const goalMessages = (await session.readMessages()).filter(
 			(message) => message.role === "user" && messageText(message).includes("[ephemeral:goal]"),
 		);
-		expect(goalMessages).toHaveLength(1);
+		expect(goalMessages).toEqual([]);
+		expect(session.readMessages().filter((m) => m.role === "user")).toHaveLength(1);
 		await session.dispose();
 	});
 });

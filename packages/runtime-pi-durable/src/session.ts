@@ -29,7 +29,7 @@ import { committedEffects } from "./effects.js";
 import { SessionEvents } from "./events.js";
 import { type DurableForkDirectory, verifyForks } from "./fork.js";
 import { prepareContext, restoreInput } from "./input.js";
-import { BindingUnavailable, interruptible, ModelBridge } from "./model.js";
+import { BindingCancelled, BindingUnavailable, interruptible, ModelBridge } from "./model.js";
 import { observeOperation, subscribeOperation } from "./operation.js";
 import { ProductParticipants } from "./participants.js";
 import { type DurableHostBinding, InputModes } from "./ports.js";
@@ -304,6 +304,16 @@ export class DurableSession implements RuntimeSessionTurnControl {
 		if (this.failure) throw this.failure;
 		if (!this.observer) throw new Error("Durable participant writer retired");
 	}
+	get idleForRefresh() {
+		return (
+			!this.closing &&
+			!this.failure &&
+			!!this.projection &&
+			!this.busy &&
+			!this.bridge.admitting &&
+			!this.participants?.notifying
+		);
+	}
 	get busy() {
 		return this.projection.active !== undefined || this.compaction.busy;
 	}
@@ -427,10 +437,7 @@ export class DurableSession implements RuntimeSessionTurnControl {
 					throw new BindingUnavailable("Durable queued model unavailable");
 				await this.bind(tx, request, undefined, head.id);
 			} catch (error) {
-				if (
-					explicit ||
-					(!(error instanceof BindingUnavailable) && !(error instanceof Error && error.name === "AbortError"))
-				)
+				if (explicit || (!(error instanceof BindingUnavailable) && !(error instanceof BindingCancelled)))
 					throw error;
 				unavailable = error instanceof BindingUnavailable;
 				state.paused = true;

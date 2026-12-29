@@ -366,7 +366,10 @@ export interface DesktopSessionApi {
 	/**
 	 * JSONL 查看不取写锁；受管历史通过原写者或静止副本读取，不创建新会话。
 	 */
-	openViewer(path: string, mode?: "preview"): Promise<SessionViewerSnapshot & { previewId?: string }>;
+	openViewer(
+		path: string,
+		mode?: "preview" | { before: string },
+	): Promise<SessionViewerSnapshot & { previewId?: string }>;
 	openHistoryWindow(path: string, runtimeId?: string): Promise<HistoryWindowWire | undefined>;
 	readHistoryPage(handleId: string, page: number): Promise<HistoryWindowPage>;
 	readHistoryToolText(handleId: string, toolCallId: string): Promise<string>;

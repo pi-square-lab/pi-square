@@ -846,6 +846,63 @@ describe("affected package selection", () => {
 		},
 	);
 
+	it.each([
+		["packages/runtime-core/src/kernel/turn-pipeline.ts", "runtime-pi-durable", "test/session.test.ts"],
+		["packages/runtime-node/src/conversation/index.ts", "runtime-node", "test/root-entry.test.ts"],
+		[
+			"packages/runtime-storage/src/conversation/contracts.ts",
+			"runtime-storage",
+			"test/conversation/message-command-schema.test.ts",
+		],
+		[
+			"apps/desktop/src/main/session-search-worker.ts",
+			"desktop",
+			"src/main/conversations/desktop-session-search.test.ts",
+		],
+		[
+			"apps/desktop/src/main/agent-teams/team-session-file-reader.ts",
+			"desktop",
+			"src/main/agent-teams/managed-team-ledger.test.ts",
+		],
+		["apps/cli-host/src/startup-migrations.ts", "cli-host", "test/auth-migration.test.ts"],
+		["packages/coding-agent/test/fixtures/managed-sdk.ts", "coding-agent", "test/sdk/coding-agent-host.test.ts"],
+		["packages/runtime-core/src/kernel/agent-session.ts", "runtime-pi-durable", "test/product.test.ts"],
+		[
+			"packages/runtime-core/src/runtime-host/runtime-host-queue-sidecar.ts",
+			"runtime-pi-durable",
+			"test/queue-recovery.test.ts",
+		],
+		[
+			"packages/runtime-core/src/runtime-host/kernel-runtime-session-backend.ts",
+			"runtime-pi-durable",
+			"test/session.test.ts",
+		],
+		[
+			"packages/runtime-desktop/src/backend-pool.ts",
+			"desktop",
+			"src/main/agent-runtime/runtime-host-contract.test.ts",
+		],
+		[
+			"packages/coding-agent/test/fixtures/comparison-composition.ts",
+			"coding-agent",
+			"test/durable-backend/product-composition.test.ts",
+		],
+		[
+			"packages/coding-agent/src/host/sdk-session/node-session-host.ts",
+			"coding-agent",
+			"test/durable-backend/sdk-session.test.ts",
+		],
+		[
+			"packages/coding-agent/src/composition/subagent/session-assembly.ts",
+			"coding-agent",
+			"test/durable-runtime/host-child.test.ts",
+		],
+	])("S7 退役 %s 后仍能选中受管行为测试", (file, key, test) => {
+		const plan = createImpactTestPlan([file]);
+		expect(plan.selectionErrors).toEqual([]);
+		expect(plan.targets).toMatchObject([{ key, directTests: expect.arrayContaining([test]), relatedSources: [] }]);
+	});
+
 	it("三进程动态夹具必须同时选中两个应用的宿主和原会话回归", () => {
 		const plan = createImpactTestPlan(["packages/coding-agent/test/durable-backend/process-entry.ts"]);
 		expect(plan.selectionErrors).toEqual([]);
@@ -1176,12 +1233,18 @@ describe("affected package selection", () => {
 		});
 	});
 
-	it("受管 RPC 仅对纯类型合同指定测试，保留实现文件的依赖选测", () => {
+	it("受管 RPC 合同覆盖旧选项拒绝与真实挂接，保留实现文件的依赖选测", () => {
 		const source = "apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts";
 		const test = "test/durable-runtime-host.contract.test.ts";
 		expect(createChangedTestPlan([source])).toMatchObject({
 			selectionErrors: [],
-			targets: [{ key: "cli-host", directTests: [test], relatedSources: [] }],
+			targets: [
+				{
+					key: "cli-host",
+					directTests: ["test/agent-session-incompatibility-policy.test.ts", test],
+					relatedSources: [],
+				},
+			],
 		});
 		expect(createImpactTestPlan([source], (path) => path !== `apps/cli-host/${test}`).selectionErrors).toEqual([
 			`${source} has an invalid explicit test mapping`,

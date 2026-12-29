@@ -105,7 +105,7 @@ export function createCodingAgentGoalSessionExtension(
 	};
 }
 
-function supportsGoalMode(scenario: ConversationScenario): boolean {
+export function supportsGoalMode(scenario: ConversationScenario): boolean {
 	return scenario === "conversation" || scenario === "project" || scenario === "cli";
 }
 

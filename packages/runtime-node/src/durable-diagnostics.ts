@@ -11,16 +11,9 @@ type Observation =
 	| {
 			event: "directory_inventory";
 			complete: true;
-			native: number;
-			legacyV1: number;
-			legacyV2: number;
-			legacyV3: number;
-			legacyOther: number;
 			durableRoots: number;
 			durableBranches: number;
 	  }
-	| { event: "kernel_assembled"; mode: "create" | "resume" }
-	| { event: "legacy_import"; result: "created" | "reused" | "incompatible" }
 	| (Slot & { event: "ready" | "lost" | "handshake_failed"; role: DurableChildRole })
 	| { event: "restart" | "circuit_open"; role: DurableChildRole; index: number; attempt: number }
 	| (Open & { event: "open_blocked"; reason: DurableErrorCode | "occupied" | "capacity" | "local" })

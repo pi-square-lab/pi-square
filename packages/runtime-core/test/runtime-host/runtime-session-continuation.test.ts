@@ -1,8 +1,8 @@
 import type { UserMessage } from "@pi-square/ai";
 import { describe, expect, it } from "vitest";
 import { createSeededConversationDocument } from "../../src/conversation/index.js";
-import type { ConversationContinuedEvent, StoredConversation } from "../../src/kernel/index.js";
-import { mapKernelEventToSessionEvents, RuntimeSessionProjection } from "../../src/runtime-host/index.js";
+import type { StoredConversation } from "../../src/kernel/index.js";
+import { RuntimeSessionProjection } from "../../src/runtime-host/index.js";
 
 describe("Runtime session continuation projection", () => {
 	it("rebinds a projection before applying the persisted turn continuation", () => {
@@ -51,20 +51,7 @@ describe("Runtime session continuation projection", () => {
 			messages: [userMessage("summary"), userMessage("kept")],
 			events: [],
 		};
-		const transition: ConversationContinuedEvent = {
-			type: "conversation.continued",
-			sourceSessionId: "source-session",
-			sourceSessionPath: "sessions/source.conversation.jsonl",
-			sessionId: "target-session",
-			sessionPath: "sessions/target.conversation.jsonl",
-			turnId: "turn-1",
-			reason: "memory-rollover",
-			conversation: seedConversation,
-			document: seedDocument,
-			timestamp: 2,
-		};
-
-		projection.replaceConversation(transition.conversation, transition.document);
+		projection.replaceConversation(seedConversation, seedDocument);
 		projection.apply({
 			type: "turn.continued",
 			sessionId: "target-session",
@@ -81,16 +68,6 @@ describe("Runtime session continuation projection", () => {
 			revision: 2,
 		});
 		expect(projection.readMessages().map((message) => message.content)).toEqual(["kept"]);
-		expect(mapKernelEventToSessionEvents(transition)).toMatchObject([
-			{
-				type: "session.path_changed",
-				sessionId: "target-session",
-				previousSessionId: "source-session",
-				previousPath: "sessions/source.conversation.jsonl",
-				path: "sessions/target.conversation.jsonl",
-				reason: "memory-rollover",
-			},
-		]);
 	});
 });
 

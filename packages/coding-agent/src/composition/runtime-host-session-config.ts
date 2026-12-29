@@ -78,15 +78,12 @@ export async function createIsolatedCodingAgentRuntimeHostSession(
 	const runtimeHost = new RuntimeHost({
 		sessionBackend: composition.runtimeHostBackend,
 		observationPublisher: composition.observations.publisher(),
-		// 独立嵌入入口迁移到 RuntimeHost 前默认直接执行工具；保持该兼容合同。
-		getDefaultExecutionMode: () => "full-access",
+		getDefaultExecutionMode: () => "sandbox",
 	});
 	try {
+		if (resume && !overrides.sessionPath) throw new Error("A managed session path is required to resume");
 		const created = await runtimeHost.createSession(
-			createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, options, {
-				...overrides,
-				...(resume && overrides.sessionPath === undefined ? { sessionPath: options.sessionId } : {}),
-			}),
+			createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, options, overrides),
 		);
 		return new IsolatedCodingAgentRuntimeHostSession(runtimeHost, created.sessionId);
 	} catch (error) {

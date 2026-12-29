@@ -121,6 +121,51 @@ function expectComplete(saved: string[]) {
 	);
 }
 
+it.each(["翻页", "导出"])("受管查看器按需%s，保存内容包含最早一页且顺序正确", async (mode) => {
+	const { store, saved, release } = fixture();
+	const full = snapshot("original", 21);
+	vi.spyOn(window.piSquare.session, "openViewer").mockImplementation(async (path, request) => {
+		expect(path).toBe(first);
+		if (!request) return { history: full.history.slice(-2), before: "older" };
+		expect(request).toEqual({ before: "older" });
+		return { history: full.history.slice(0, -2) };
+	});
+	render(<Provider store={store}><Header /><SessionViewerPage /></Provider>);
+	const older = await screen.findByRole("button", { name: i18n.t("chat:sessionViewer.loadOlder") });
+	expect(older.hasAttribute("disabled")).toBe(false);
+	if (mode === "翻页") {
+		await userEvent.click(older);
+		await waitFor(() => expect(older.isConnected).toBe(false));
+	}
+	await userEvent.click(screen.getByTitle(i18n.t("chat:sessionViewer.exportButton.title")));
+	await waitFor(() => expect(older.isConnected).toBe(false));
+	expect(saved).toEqual([]);
+	await act(async () => release());
+	await waitFor(() => expect(saved).toHaveLength(1));
+	expectComplete(saved);
+});
+
+it("导出等待旧页时切换为更新快照，不导出另一修订的正文", async () => {
+	const { store, saved, active, release } = fixture();
+	let finish!: (value: SessionViewerSnapshot) => void;
+	const pending = new Promise<SessionViewerSnapshot>((resolve) => { finish = resolve; });
+	let started = false;
+	vi.spyOn(window.piSquare.session, "openViewer").mockImplementation(async (_path, request) => {
+		if (!request) return { ...snapshot("initial"), before: "old" };
+		started = true;
+		return pending;
+	});
+	render(<Provider store={store}><Header /><SessionViewerPage /></Provider>);
+	await screen.findByRole("button", { name: i18n.t("chat:sessionViewer.loadOlder") });
+	const button = screen.getByTitle<HTMLButtonElement>(i18n.t("chat:sessionViewer.exportButton.title"));
+	await userEvent.click(button);
+	await waitFor(() => expect(started).toBe(true));
+	act(() => active.get(first)?.(snapshot("changed")));
+	await act(async () => { finish(snapshot("older")); release(); });
+	await waitFor(() => expect(button.disabled).toBe(false));
+	expect(saved).toEqual([]);
+});
+
 it("导出点击时全部 42 条消息，等待绘制时刷新只读历史不改变文档", async () => {
 	const f = await viewer(21);
 	act(() => f.push(snapshot("later")));

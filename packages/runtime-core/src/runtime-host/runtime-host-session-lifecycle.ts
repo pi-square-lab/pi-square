@@ -1,41 +1,11 @@
-import type { HistoryEntry, SessionConfig, SessionExecutionMode } from "../contracts.js";
-import type { ConversationDocument, ConversationDocumentEntry } from "../conversation/document.js";
-import { selectConversationDocumentBranch } from "../conversation/history-projection.js";
+import type { SessionConfig, SessionExecutionMode } from "../contracts.js";
 import type { RuntimeHostAgentBackendRegistry } from "./agent-backend-admission.js";
-import type { RuntimeHostQueueSidecar } from "./runtime-host-queue-sidecar.js";
 import type { RuntimeHostSessionDirectory } from "./runtime-host-session-directory.js";
 import type { RuntimeHostSessionEventRelay } from "./runtime-host-session-event-relay.js";
 import type { RuntimeHostSessionOperations } from "./runtime-host-session-operations.js";
 import type { RuntimeSessionCreateRequest } from "./session-backend.js";
 import type { RuntimeSandboxGrantStore, RuntimeSharedModelController } from "./session-services.js";
 import type { RuntimeHostSessionRecord, RuntimeSessionPathResolveRequest } from "./types.js";
-
-// 追加式文档的末尾通常就是活动分支，只需倒查到首个助手。分叉和乱序种子
-// 不保证父条目紧邻，遇到断点就按 ID 选取剩余父链，不能误用另一分支的模型。
-function* modelHistory(handle: RuntimeHostSessionRecord): Iterable<ConversationDocumentEntry | HistoryEntry> {
-	let document: ConversationDocument | undefined;
-	try {
-		document = handle.conversationView?.readDocument();
-	} catch {
-		// 可选文档视图失败不应阻止兼容后端从既有历史端口恢复模型。
-		document = undefined;
-	}
-	if (!document) {
-		const history = handle.historyReader.readHistory();
-		for (let i = history.length - 1; i >= 0; i--) yield history[i];
-		return;
-	}
-	let leaf = document.activeLeafId;
-	for (let i = document.entries.length - 1; leaf && i >= 0; i--) {
-		const entry = document.entries[i];
-		if (entry.id !== leaf) {
-			yield* selectConversationDocumentBranch({ ...document, activeLeafId: leaf }).reverse();
-			return;
-		}
-		yield entry;
-		leaf = entry.parentId;
-	}
-}
 
 export interface RuntimeHostSessionLifecycleOptions {
 	readonly directory: RuntimeHostSessionDirectory;
@@ -44,7 +14,6 @@ export interface RuntimeHostSessionLifecycleOptions {
 	/** 组合根提供的路径换算；去重以换算后的路径为准。 */
 	readonly resolveSessionPath?: (request: RuntimeSessionPathResolveRequest) => Promise<string>;
 	readonly events: RuntimeHostSessionEventRelay;
-	readonly queueSidecar: RuntimeHostQueueSidecar;
 	readonly backend: RuntimeHostAgentBackendRegistry;
 	readonly operations: RuntimeHostSessionOperations;
 	readonly getDefaultExecutionMode: () => SessionExecutionMode | Promise<SessionExecutionMode>;
@@ -253,12 +222,6 @@ export class RuntimeHostSessionLifecycle {
 		this.options.directory.register(sessionId, handle);
 		try {
 			this.options.events.attach(sessionId, handle, handle.eventStream);
-			if (handle.queueController && handle.queueController.queuePersistence !== "backend" && sessionPath) {
-				await this.options.queueSidecar.restore(handle.queueController, handle.lifecycle.sessionPath);
-			}
-			if (sessionPath && !config.model && handle.modelController.modelRestoration !== "backend") {
-				await this.restoreModelFromHistory(handle);
-			}
 			this.options.sharedModelController?.refreshInBackground();
 			return { sessionId };
 		} catch (error) {
@@ -270,32 +233,6 @@ export class RuntimeHostSessionLifecycle {
 				});
 			}
 			throw error;
-		}
-	}
-
-	private async restoreModelFromHistory(handle: RuntimeHostSessionRecord): Promise<void> {
-		try {
-			for (const entry of modelHistory(handle)) {
-				// 与历史投影一致：续接消息不展示，扩展消息不一定是标准 Message。
-				if (entry?.type !== "message" || ("origin" in entry && entry.origin?.kind === "continuation")) continue;
-				const message = entry.message;
-				if (
-					!message ||
-					typeof message !== "object" ||
-					Array.isArray(message) ||
-					!("role" in message) ||
-					message.role !== "assistant"
-				)
-					continue;
-				// 即使末条回复缺少模型，也不借用更早一轮的模型。
-				if (!("provider" in message) || !("model" in message)) return;
-				const { provider, model } = message;
-				if (!provider || !model) return;
-				await handle.modelController.selectModel(`${provider}/${model}`, "if-changed");
-				return;
-			}
-		} catch {
-			// Model restore is best-effort and never invalidates an acquired Session.
 		}
 	}
 

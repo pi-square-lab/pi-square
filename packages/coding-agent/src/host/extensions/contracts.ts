@@ -7,14 +7,10 @@ import type {
 	ExtensionCommandContextActions,
 	ExtensionError,
 	ExtensionRunner,
-	ExtensionSessionSetup,
 	ExtensionUIContext,
 	SlashCommandInfo,
 } from "../../extensions/index.js";
-import type {
-	CodingAgentNewSessionOptions,
-	CodingAgentSessionSeedInitializer,
-} from "../session-transition/contracts.js";
+import type { CodingAgentNewSessionOptions } from "../session-transition/contracts.js";
 
 export interface CodingAgentExtensionTreeNavigationOptions {
 	readonly summarize?: boolean;
@@ -26,7 +22,6 @@ export interface CodingAgentExtensionTreeNavigationOptions {
 export interface CodingAgentExtensionCommandActionPorts {
 	waitForIdle(): Promise<void>;
 	newSession(options?: CodingAgentNewSessionOptions): Promise<{ cancelled: boolean }>;
-	createSessionSetupInitializer(setup: ExtensionSessionSetup): CodingAgentSessionSeedInitializer;
 	fork(entryId: string): Promise<{ readonly cancelled: boolean }>;
 	navigateTree(targetId: string, options?: CodingAgentExtensionTreeNavigationOptions): Promise<{ cancelled: boolean }>;
 	switchSession(sessionPath: string): Promise<{ cancelled: boolean }>;

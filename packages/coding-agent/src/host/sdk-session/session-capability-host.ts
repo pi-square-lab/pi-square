@@ -9,16 +9,12 @@ import {
 	CODING_AGENT_SUBAGENTS_CLEAR_FINISHED,
 	CODING_AGENT_SUBAGENTS_READ,
 } from "../../execution/background/background-work-session-extension-contract.js";
-import type { CodingAgentTurnRetryController } from "../../execution/turn/contracts.js";
-import { readCodingAgentTurnFailure } from "../../execution/turn/turn-executor.js";
-import { createCodingAgentTurnRetryController } from "../../execution/turn/turn-retry-controller.js";
 import {
 	CODING_AGENT_TODO_CLEAR,
 	CODING_AGENT_TODO_READ,
 } from "../../features/todo/todo-session-extension-contract.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 import { CODING_AGENT_PLUGIN_CONFIGURATION_APPLY } from "../../plugins/runtime/plugin-configuration-session-extension-contract.js";
-import type { CodingAgentRetryEvent } from "../../public-api/sdk/sdk-event-contract.js";
 import type {
 	CodingAgentMemoryConfiguration,
 	CodingAgentModelCycleResult,
@@ -44,8 +40,6 @@ export type {
 export class CodingAgentSdkSessionCapabilityHost implements CodingAgentSdkSessionCapabilityPort {
 	private scopedModels: CodingAgentScopedModel[];
 	private agentMode: string | undefined;
-	private readonly retryController: CodingAgentTurnRetryController | undefined;
-	private readonly retryListeners = new Set<(event: CodingAgentRetryEvent) => void>();
 	private readonly modelCapabilities: CodingAgentSessionModelCapabilities;
 
 	constructor(private readonly options: CodingAgentSdkSessionCapabilityHostOptions) {
@@ -57,43 +51,14 @@ export class CodingAgentSdkSessionCapabilityHost implements CodingAgentSdkSessio
 			readScopedModels: () => this.scopedModels,
 			settings: options.settings,
 		});
-		const settings = options.settings;
-		this.retryController =
-			options.retryController ??
-			(settings
-				? createCodingAgentTurnRetryController({
-						readSettings: () => settings.getRetrySettings(),
-						setEnabled: (enabled) => settings.setRetryEnabled(enabled),
-						emit: (event) => {
-							for (const listener of this.retryListeners) listener(event);
-						},
-					})
-				: undefined);
 	}
 
 	async prompt(request: PromptRequest): Promise<unknown> {
 		if (!request.streamingBehavior) await this.options.beforePrompt?.();
-		const executeInitial = () => this.options.readSession().prompt(request);
-		const retryController = this.retryController;
-		const result = retryController
-			? await retryController.run(
-					executeInitial,
-					() => this.options.readSession().retry(),
-					readCodingAgentTurnFailure,
-				)
-			: await executeInitial();
-		const failure = readCodingAgentTurnFailure(result);
-		if (failure) throw new Error(failure.message);
+		const result = await this.options.readSession().prompt(request);
+		if (result.status === "failed")
+			throw new Error(result.error?.message ?? "Request failed", { cause: result.error });
 		return result;
-	}
-
-	subscribeRetryEvents(handler: (event: CodingAgentRetryEvent) => void): () => void {
-		this.retryListeners.add(handler);
-		return () => this.retryListeners.delete(handler);
-	}
-
-	readRetryAttempt(): number {
-		return this.retryController?.retryAttempt ?? 0;
 	}
 
 	readActiveToolNames(): readonly string[] {
@@ -152,8 +117,8 @@ export class CodingAgentSdkSessionCapabilityHost implements CodingAgentSdkSessio
 		this.scopedModels = [...scopedModels];
 	}
 
-	clearQueue(): { readonly steering: readonly string[]; readonly followUp: readonly string[] } {
-		return this.options.readSession().clearQueue();
+	clearQueue(): Promise<{ readonly steering: readonly string[]; readonly followUp: readonly string[] }> {
+		return this.options.readSession().clearQueueAsync();
 	}
 
 	readPendingMessageCount(): number {
@@ -228,26 +193,6 @@ export class CodingAgentSdkSessionCapabilityHost implements CodingAgentSdkSessio
 
 	readAutoCompactionEnabled(): boolean {
 		return this.options.readSession().readCompactionState().autoCompactionEnabled;
-	}
-
-	abortRetry(): void {
-		this.retryController?.abortRetry();
-	}
-
-	readIsRetrying(): boolean {
-		return this.retryController?.isRetrying ?? false;
-	}
-
-	readAutoRetryEnabled(): boolean {
-		return this.options.settings?.getRetryEnabled() ?? false;
-	}
-
-	setAutoRetryEnabled(enabled: boolean): void {
-		if (this.retryController) {
-			this.retryController.setAutoRetryEnabled(enabled);
-			return;
-		}
-		this.options.settings?.setRetryEnabled(enabled);
 	}
 
 	setSessionName(name: string): Promise<void> {

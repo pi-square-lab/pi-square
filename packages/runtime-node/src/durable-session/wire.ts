@@ -148,11 +148,7 @@ function snapshot(
 	ledger?: true,
 ) {
 	const { lifecycle, corePorts, executionController, conversationView, queueController } = assembly;
-	if (
-		!lifecycle.sessionPath ||
-		!conversationView ||
-		(ledger ? queueController : queueController?.queuePersistence !== "backend")
-	)
+	if (!lifecycle.sessionPath || !conversationView || (ledger ? queueController : !queueController?.commands))
 		throw new Error("Invalid Worker ports");
 	const state = corePorts.stateReader.readState();
 	const model = assembly.modelView.readCurrentModel() ?? state.model;

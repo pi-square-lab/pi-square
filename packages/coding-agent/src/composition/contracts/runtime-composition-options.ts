@@ -9,14 +9,13 @@ import type {
 	RuntimeObservationRouteOptions,
 	SessionConfig,
 } from "@pi-square/runtime-core";
-import type { AgentCoreTurnEngineOptions } from "@pi-square/runtime-core/kernel";
+
 import type {
 	SessionExtensionDefinition,
 	SessionExtensionFunctionSource,
 } from "@pi-square/runtime-core/session-extensions";
 import type { McpRuntimeToolSource } from "@pi-square/runtime-mcp";
-import type { ConversationOwnershipManager } from "@pi-square/runtime-storage/conversation";
-import type { SubagentTypeRegistryLike } from "@pi-square/runtime-subagents";
+
 import type { CodingToolResultPolicy, ImageTextRecognizer } from "@pi-square/runtime-tools";
 import type { CodemodeLevel, CodemodeSandboxAssets } from "../../features/codemode/index.js";
 import type { CodingAgentKnowledgeRuntime } from "../../features/knowledge/contracts.js";
@@ -26,7 +25,7 @@ import type { CodingAgentMemoryRolloverRuntime } from "../../memory/index.js";
 import type { ModelInputImageProcessor } from "../../model-context/image-normalization.js";
 import type { CodingAgentModePromptResolver } from "../../model-context/system-prompt-sources.js";
 import type { ConversationScenario } from "../../profiles/index.js";
-import type { SubagentCatalog } from "../../runtime-contracts/subagent-catalog.js";
+
 import type { ToolDisclosureMode } from "../../tool-policy/disclosure/contracts.js";
 
 export type { ToolDisclosureMode };
@@ -47,15 +46,9 @@ import type {
 } from "../../runtime-contracts/index.js";
 import type { CodingAgentConversationPersistenceFactory } from "./conversation-persistence.js";
 import type { CodingAgentMemoryRuntimeFactoryOptions } from "./memory-runtime.js";
-import type { CodingAgentRuntimeHostRetrySettings } from "./runtime-host.js";
+
 import type { CodingAgentRuntimeSessionOptions } from "./runtime-session-options.js";
 import type { CodingAgentSessionExecutionEnvironmentFactory } from "./session-execution-environment.js";
-import type {
-	CodingAgentSubagentChildFactory,
-	CodingAgentSubagentChildFactoryContext,
-	CodingAgentSubagentProfile,
-	CodingAgentSubagentWorkspacePort,
-} from "./subagent.js";
 import type { CodingAgentToolEnvironmentFactory } from "./tool-environment.js";
 
 export type {
@@ -81,8 +74,6 @@ export interface CodingAgentRuntimeConversationOptions {
 	readonly conversationDir: string;
 	/** 为每个 Composition 创建独占持久化端口；Composition 负责关闭。 */
 	readonly createConversationPersistence: CodingAgentConversationPersistenceFactory;
-	/** 可选的进程级会话所有权；与 Repository 单次写锁相互独立。 */
-	readonly conversationOwnershipManager?: ConversationOwnershipManager;
 	/** 可选的会话私有快照存储，用于记录每轮 edit/write 变更的可回滚字节。 */
 	readonly turnSnapshotStore?: TurnFileSnapshotStore;
 }
@@ -91,7 +82,7 @@ export interface CodingAgentRuntimeModelOptions {
 	readonly modelRegistry: CodingAgentRuntimeModelSource;
 	readonly initialModel: NonNullable<SessionConfig["model"]>;
 	readonly initialThinkingLevel: NonNullable<SessionConfig["thinkingLevel"]>;
-	readonly streamFn?: AgentCoreTurnEngineOptions["streamFn"];
+
 	/** 模型图片处理由最终平台选择；缺省时安全省略图片，不隐式选择 Node 实现。 */
 	readonly modelInputImageProcessor?: ModelInputImageProcessor;
 	/** 当前模型不收图片时，宿主用它把图片识别成文字；缺省则图片以"OCR 不可用"占位。 */
@@ -123,23 +114,8 @@ export interface CodingAgentRuntimeToolOptions {
 }
 
 export interface CodingAgentRuntimeSubagentOptions {
-	/** 仅 Root Profile 启用；子 Session 必须显式关闭，保持单层委派。 */
+	/** 独立子任务由受管后端显式绑定；不能从产品选项请求第二个执行器。 */
 	readonly enableSubagents?: boolean;
-	readonly subagentMaxConcurrent?: number;
-	readonly readSubagentCatalog?: (agentDir: string) => SubagentCatalog;
-	/** 运行时实时读取的子代理类型注册表；注册变化影响后续 spawn，不重建当前 Session。 */
-	readonly subagentTypeRegistry?: SubagentTypeRegistryLike<CodingAgentSubagentProfile>;
-	readonly createSubagentId?: () => string;
-	readonly subagentPathPort?: {
-		dirname(path: string): string;
-		join(...parts: readonly string[]): string;
-	};
-	/** Host-owned workspace lease provider for definitions that request isolation. */
-	readonly subagentWorkspacePort?: CodingAgentSubagentWorkspacePort;
-	/** 子代理 Child 创建的产品边界；未提供时使用 Coding Agent Child Composition。 */
-	readonly createSubagentChildFactory?: (
-		context: CodingAgentSubagentChildFactoryContext,
-	) => CodingAgentSubagentChildFactory;
 }
 
 export interface CodingAgentRuntimePromptOptions {
@@ -259,14 +235,6 @@ export interface CodingAgentRuntimeObservabilityOptions {
 	readonly observationPublisher?: RuntimeObservationPublisher;
 	/** Coding Agent Composition 自有 Hub 的父级、局部路由与健康诊断配置。 */
 	readonly observationHub?: CodingAgentObservationHubOptions;
-	/** 平台中立的进程级观测端口；Composition 与 Runtime 均不拥有其生命周期。 */
-	readonly tracer?: AgentCoreTurnEngineOptions["tracer"];
-	/** Session 间共享的观测策略；Turn Engine 会覆盖真实 Session 身份。 */
-	readonly tracing?: AgentCoreTurnEngineOptions["tracing"];
-}
-export interface CodingAgentRuntimeHostOptions {
-	/** 可选的 Coding Agent 自动重试设置；由通用 Assembly decorator 承载状态机。 */
-	readonly runtimeHostRetrySettings?: CodingAgentRuntimeHostRetrySettings;
 }
 
 export interface CodingAgentObservationRoute {
@@ -313,5 +281,4 @@ export interface CodingAgentRuntimeCompositionOptions
 		CodingAgentRuntimeExtensionOptions,
 		CodingAgentRuntimeContextOptions,
 		CodingAgentRuntimeObservabilityOptions,
-		CodingAgentRuntimeHostOptions,
 		CodingAgentRuntimeAgentBindingOptions {}

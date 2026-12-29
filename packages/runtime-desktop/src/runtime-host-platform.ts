@@ -1,9 +1,5 @@
-import type {
-	RuntimeHostPathServices,
-	RuntimeQueueSidecarStore,
-	RuntimeSandboxGrantStore,
-} from "@pi-square/runtime-core";
-import { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "@pi-square/runtime-node/host";
+import type { RuntimeHostPathServices, RuntimeSandboxGrantStore } from "@pi-square/runtime-core";
+import { nodeRuntimeHostPathServices } from "@pi-square/runtime-node/host";
 import { nodeSandboxGrantStore } from "@pi-square/runtime-node/sandbox";
 import { isSshProjectUri } from "@pi-square/ssh-transport";
 
@@ -28,7 +24,6 @@ const desktopRuntimeHostPathServices: RuntimeHostPathServices = {
 
 export interface DesktopRuntimeHostPlatformServices {
 	readonly pathServices: RuntimeHostPathServices;
-	readonly queueSidecarStore: RuntimeQueueSidecarStore;
 	readonly sandboxGrantStore: RuntimeSandboxGrantStore;
 }
 
@@ -36,7 +31,6 @@ export interface DesktopRuntimeHostPlatformServices {
 export function createDesktopRuntimeHostPlatformServices(): DesktopRuntimeHostPlatformServices {
 	return {
 		pathServices: desktopRuntimeHostPathServices,
-		queueSidecarStore: nodeRuntimeQueueSidecarStore,
 		sandboxGrantStore: nodeSandboxGrantStore,
 	};
 }

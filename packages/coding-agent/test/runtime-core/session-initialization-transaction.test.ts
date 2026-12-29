@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Api, Model } from "@pi-square/ai";
 import { RuntimeObservationHub, type RuntimeObservationRecord } from "@pi-square/runtime-core";
 import type { ModelCallFrameCompositionContext, RuntimeToolDefinition } from "@pi-square/runtime-core/kernel";
-import type { ConversationOwnershipManager } from "@pi-square/runtime-storage/conversation";
+
 import { describe, expect, it, vi } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../../src/adapters/runtime-core/model-runtime-adapter.js";
 import { CODING_AGENT_SESSION_INITIALIZATION_OBSERVATION } from "../../src/composition/contracts/session-initialization-observability.js";
@@ -98,37 +98,15 @@ describe("Coding Agent Session Initialization Transaction", () => {
 		expect(parent.snapshot().closed).toBe(false);
 	});
 
-	it("rolls back acquired resources in reverse order and allows the same Session to restart", async () => {
+	it("rolls back acquired resources in reverse order without reclaiming an unconfirmed family", async () => {
 		const conversationDir = await mkdtemp(join(tmpdir(), "coding-agent-session-initialization-"));
 		const rollbackOrder: string[] = [];
 		const pluginRuntimes: CodingAgentPluginMcpRuntime[] = [];
 		const memoryRuntimes: CodingAgentMemoryRolloverOrchestrator[] = [];
 		const todoRuntimes: CodingAgentTodoRuntime[] = [];
-		let activeOwnerships = 0;
 		let promptAttempts = 0;
-		const ownershipManager: ConversationOwnershipManager = {
-			acquire: async (conversationPath) => {
-				if (activeOwnerships > 0) throw new Error("previous initialization ownership was not released");
-				activeOwnerships += 1;
-				return {
-					conversationPath,
-					lockPath: `${conversationPath}.owner.lock`,
-					holder: {
-						token: "owner",
-						pid: 1,
-						hostname: "test",
-						acquiredAt: new Date(0).toISOString(),
-					},
-					release: async () => {
-						rollbackOrder.push("ownership");
-						activeOwnerships -= 1;
-					},
-				};
-			},
-		};
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
-			conversationOwnershipManager: ownershipManager,
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
 			initialThinkingLevel: "off",
@@ -186,17 +164,18 @@ describe("Coding Agent Session Initialization Transaction", () => {
 			await expect(composition.createSession({ sessionId: "session", memoryMode: true })).rejects.toThrow(
 				"initial prompt preview failed",
 			);
-			expect(rollbackOrder).toEqual(["memory", "session-extension", "todo", "plugin-mcp", "ownership"]);
-			expect(activeOwnerships).toBe(0);
+			expect(rollbackOrder).toEqual(["memory", "session-extension", "todo", "plugin-mcp"]);
 			expect(pluginRuntimes).toHaveLength(1);
 			expect(memoryRuntimes[0]?.dispose).toHaveBeenCalledOnce();
 			expect(todoRuntimes[0]?.dispose).toHaveBeenCalledOnce();
 
 			rollbackOrder.length = 0;
-			const session = await composition.createSession({ sessionId: "session", memoryMode: true });
-			expect(activeOwnerships).toBe(1);
+			await expect(composition.createSession({ sessionId: "session", memoryMode: true })).rejects.toThrow(
+				/destination already exists/,
+			);
+			const session = await composition.createSession({ sessionId: "next", memoryMode: true });
+			expect(session.sessionId).toBe("next");
 			await session.dispose();
-			expect(activeOwnerships).toBe(0);
 			expect(pluginRuntimes).toHaveLength(2);
 			expect(memoryRuntimes).toHaveLength(2);
 			expect(todoRuntimes).toHaveLength(2);

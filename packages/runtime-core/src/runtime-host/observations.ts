@@ -26,7 +26,6 @@ export interface RuntimeHostLifecycleObservation {
 		| "session-error-observer"
 		| "session-compaction-observer"
 		| "session-workspace"
-		| "queue-sidecar"
 		| "observation-publisher"
 		| "observation-port";
 	readonly failure?: RuntimeObservationFailure;

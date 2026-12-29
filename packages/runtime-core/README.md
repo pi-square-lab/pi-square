@@ -2,9 +2,8 @@
 
 Runtime contracts and host integration for Agent sessions.
 
-The root entry exposes the production `RuntimeHost`, the Kernel-backed Runtime
-Session implementation, and stable host contracts. Kernel primitives remain
-available through the explicit `@pi-square/runtime-core/kernel` entry.
+`RuntimeHost` 只负责会话准入、生命周期、授权、资源与事件。执行与持久化由受信宿主绑定的 Pi Durable 后端负责。
+`@pi-square/runtime-core/kernel` 保留供产品共享的快照、能力、模型帧、上下文与事件合同，不提供执行器或仓储。
 
 `runtime-core` and the `runtime-storage`, `runtime-tools` and `runtime-mcp`
 protocol packages form the portable Runtime boundary. Concrete filesystem,
@@ -18,7 +17,7 @@ composition is Node-oriented and is not part of this portable boundary.
 - runtime-safe event contract for hosts
 - product-neutral `session.extension` observations with typed in-process tokens and opaque host payloads
 - state snapshots and session history listing
-- isolated Session state machine, Typed Turn Pipeline and Feature Compiler under `./kernel`
+- `./kernel` 下的 Feature Compiler、不可变快照与能力定义
 - process-level peer Agent Definition registry with immutable revisions, leases and dynamic Source synchronization under `./agents`
 - one `RuntimeHost` lifecycle root that owns Conversation Sessions, factory-created Backends, the Agent control plane and a directly injected root Observation Port
 - dynamic main-Agent Backend admission with immutable generations: Backend replacement/removal blocks only new Sessions while existing Sessions retain their generation lease
@@ -31,13 +30,11 @@ composition is Node-oriented and is not part of this portable boundary.
   listener isolation, transition cleanup and owned-resource shutdown failures
 - acquire/release Runtime Snapshot lifecycle with atomic Feature-topology switching
 - per-model-call prompt and tool materialization through Model Call Contribution Providers
-- `AgentCoreTurnEngine` adapter for the `@pi-square/agent-core` model and tool loop
-- session-owned steering/follow-up queues with configurable consumption modes
-- Kernel-backed Runtime Session for prompt/continue/abort, mapped events and repository-backed state
+- 读取 Inbox 投影并等待后端的异步命令回执；宿主不保留可消费副本
 - synchronous Runtime message/state projection with genuine lifecycle, workspace and core session ports
 - runtime-owned Conversation Document and synchronous Runtime history projection
-- explicit create/resume paths with fail-closed interrupted Turn recovery and optimistic versioning
-- narrow RuntimeHost Turn Control, Event Stream and State Read ports implemented by the canonical Kernel backend
+- 新建、重开、回滚与资源释放协调；恢复操作由原后端核对持久事实
+- 向受管后端转发 Turn Control、Event Stream 和 State Read 端口
 - port-only RuntimeHost session assemblies with no raw product session handle
 - runtime-owned, backend-neutral session creation requests
 - backend-provided Session Identity/Lifecycle and read-only History ports
@@ -49,11 +46,11 @@ composition is Node-oriented and is not part of this portable boundary.
 - backend-provided Workspace View and Execution Controller without exposing SessionManager or custom tool types
 - backend-provided Background Work controller plus an optional, typed Session Extension host bridge
 - backend-provided Session Configuration Controller for input queue modes, plugin runtime configuration and agent mode
-- process-level Session Catalog, direct file history reader and shared model controller ports
+- process-level Session Catalog and shared model controller ports
 - runtime-owned tool execution and policy contracts
 - explicit safe default capability definitions and product-neutral retry coordination
 - reusable Context usage tracking and clock-injected consecutive-failure protection without prescribing a compaction policy
-- host ports for path normalization, directory preparation, queue snapshot persistence and sandbox grant storage
+- host ports for path normalization, directory preparation and sandbox grant storage
 
 ## What It Does Not Own
 
@@ -73,9 +70,9 @@ not exported as alternative hosts:
 - Session directory owns stable keys, canonical/retired identity aliases and active path lookup.
 - Session event relay owns replay buffers, subscriptions, running projection and observer isolation.
 - Session operations own online commands over typed Session ports; the catalog facade owns offline reads and mutations.
-- Host interactions, queue sidecar persistence and ordered retryable shutdown each have one state owner.
+- Host interactions and ordered retryable shutdown each have one state owner.
 
-会话后端可通过 [Session Ports](src/runtime-host/session-ports.ts) 分别声明持久化归属。`modelRestoration: "backend"` 表示装配时已处理默认模型，宿主不再从最后一条助手消息猜测；`queuePersistence: "backend"` 表示队列由后端持久化，宿主仍投递队列事件，但不读写或删除该会话的旁路快照。两者缺省时分别沿用历史推断和宿主旁路，不影响其他会话。跨进程后端可提供 `configureModel(level, modelKey?)`，使 `updateSettings` 一次提交模型与档位并等待确认；原同步设置入口不承担异步写入。
+按 [Session Ports](src/runtime-host/session-ports.ts) 绑定已授权的会话。默认模型由后端恢复，不读最后一条助手消息推断。跨进程 `configureModel(level, modelKey?)` 在一次请求中提交模型与档位，等待后端确认。离线历史通过受管目录逐页核验，不提供同步文件读取器。
 
 The root class wires these owners and forwards the existing `SessionFacade` contract. Product and platform compatibility
 fields are quarantined in the Session request factory instead of being spread across lifecycle code.
@@ -104,8 +101,8 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 
 后端通过 `RuntimeSessionQueueController.commands` 提供整组 `RuntimeSessionQueueCommands`。支持修订的后端须在
 提交时再次校验，并仅对本次选定的条目操作；清空不能删除后来加入的输入。命令失败直接拒绝，不以同步端口重试。
-未提供命令端口时使用原同步队列实现（Kernel 保留原有旁路持久化语义，不额外承诺磁盘写入）。没有修订的队列
-不接受显式修订。原同步 API 和 `SessionFacade` 不变，不能用同步调用确认异步后端的持久提交。
+没有 Inbox 的无模型账本只返回空队列视图，所有队列写入明确拒绝。没有修订的视图不接受显式修订。
+参见[单队列决策](../../docs/adr/durable-inbox-admission.md)。
 
 窗口用 `requestStopAtCheckpointAsync(sessionId, turnId)` 等待安全停止确认。同步后端使用已有 `requestStopAtCheckpoint`，异步失败不会改走无条件取消。再次点击使用 `abort(sessionId, turnId)`，只针对当前轮；不传 `turnId` 仍是原会话级中止。
 
@@ -141,8 +138,7 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 - `@pi-square/runtime-core/configuration` for configuration Definition/Source revisions, ordered Host layers, validation codecs and immutable resolved snapshots
 - `@pi-square/runtime-core/observation` for domain-owned tokens, scoped publishers, lossless Publisher-to-Port forwarding,
   hierarchical/dynamic Hub routing, safe Session projection and arbitrary telemetry adapters
-- `RuntimeHostSessionBackend` and `KernelRuntimeSessionBackend` for composition-root session creation
-- `RuntimeAgentSessionAssemblyBackend` and `RuntimeAgentInstancePool` for the standard multi-main-Agent Host path,
+- `RuntimeAgentSessionResources` and `RuntimeAgentInstancePool` for agent resource activation,
   revision-pinned instance sharing and retryable ownership cleanup
 - `RuntimeSessionCreateRequest` for backend-neutral creation without SessionManager, custom tools or ModelRegistry
 - `RuntimeSessionTurnControl`, `RuntimeSessionEventStream` and `RuntimeSessionStateReader` core host ports
@@ -157,33 +153,29 @@ Session，宿主补齐的资源先于 Session 和实例租约释放。最后调�
 - `SessionExtensionObservationToken` and `sessionExtensionObservation()` for product-owned host observations
 - `SessionExtensionInitialObservationSource` for extension-owned late-subscriber state replay
 - `RuntimeSessionConfigurationController` for dynamic session configuration without exposing the legacy session
-- `RuntimeSessionCatalog`, `RuntimeSessionFileHistoryReader` and `RuntimeSharedModelController` for process-level services
+- `RuntimeSessionCatalog` and `RuntimeSharedModelController` for process-level services
 - `RuntimeHostSessionAssembly` and `RuntimeHostSessionBackend` for explicit port-only composition-root capability delivery
-- `RuntimeSession` and `RuntimeSessionCoreAssembly` for Kernel-backed session execution and host capabilities
-- `RuntimeTurnRetryCoordinator`, `ConfigurableRuntimeTurnRetryPolicy` and `withRuntimeHostSessionRetry` for
-  product-neutral retry state, backoff, cancellation and host event ordering
+- `RuntimeTurnRetryCoordinator` and `ConfigurableRuntimeTurnRetryPolicy` as standalone policy helpers;
+  `RuntimeHost` does not retry submitted turns or replay unconfirmed effects
 - `RuntimeContextUsageTracker` and `ConsecutiveFailureCircuitBreaker` for reusable Context state and failure protection;
   products still own document projection, token estimation and compaction algorithms
 - `RuntimeSessionProjection` for synchronous Conversation Document and host state projection
 - `RuntimeModelRuntime` and `RuntimeModel` for shared Controller/View/State/Turn model state
 - `@pi-square/runtime-core/conversation` for the tree-shaped history read model, reader port and host history projection
 - `@pi-square/runtime-core/failures`：提供浏览器可用的结构化错误合同、边界读取器和原 `sessionBusyError` 工厂，不加载执行引擎
-- `resumeAgentSession` and `ConversationRecoveryPolicy` for recovery without model or tool replay
-- `RuntimeSessionObservationEvent` and Kernel-to-`SessionEvent` adapters, including provider/model cache observability on `usage.update`
+- `RuntimeSessionObservationEvent` and `SessionEvent` contracts for committed updates and model usage
 - generation and agent tracing projections for prompt-cache hit rate, write rate, and observation coverage
 - session event and state contracts from `src/contracts.ts`
 - shared runtime error helpers
-- `@pi-square/runtime-core/kernel` for the new `AgentSession`, `TurnPipeline`,
-  `RuntimeCapabilityDefinition`, `FeatureCompiler`, `RuntimeCapabilityComposition`,
-  `AtomicRuntimeSnapshotProvider`, `AgentCoreTurnEngine`, `createDefaultRuntimeCapabilityDefinition()` and Port contracts
+- `@pi-square/runtime-core/kernel` for shared `RuntimeCapabilityDefinition`, `FeatureCompiler`,
+  `RuntimeCapabilityComposition`, `AtomicRuntimeSnapshotProvider` and `createDefaultRuntimeCapabilityDefinition()`
 
-## 失败诊断与自动重试
+## 失败诊断与恢复
 
 `RuntimeFailure.details` 可携带 `faultLocation`、`api`、`transport`、`durationMs` 和 `firstEventMs`。
 历史回放按字段校验这些可选值，不推断缺失的传输方式或耗时，不展示原始响应和地址。
-`retryable` 表示重试资格；宿主策略决定停止后，最终 `error`、失败回执和已启动重试的
-`retry.end.failure` 另带 `retryAttempts`（不计退避中尚未执行的尝试）与 `retryStopReason`。
-每次尝试的 `turn.failed` 先于策略决定写入，历史只展示记录中已有的诊断，不根据相邻回合猜测重试结果。
+`retryable` 仅描述重试资格，不授权宿主自动重放。已提交、未确认和取消分别按原操作身份核对；
+未知外部效果阻断新派发。恢复挂接失败不等于业务执行失败，也不授予删除会话族的权限。
 
 ## Minimal streaming API
 
@@ -260,8 +252,8 @@ createBackend, catalog })`。Definition 与 Backend 在同一安装事务中发�
 已有 Session 持有旧 generation lease，直到成功关闭后才回收。若多个 Agent 共用同一个通用 Backend，则继续只动态发布
 Definition，不必为每个 Agent 创建 route。
 
-完整 Host 会话通过 `RuntimeAgentSessionAssemblyBackend` 选择 Agent，原生 Conversation 可选持久化稳定
-`agentId` 供 Catalog 恢复路由；revision 与 Instance identity 不进入持久化格式。
+受管装配在取得族排他后激活 Agent 租约。重开时复核原主体、目录、模型与修订，
+只释放本次挂接持有的资源；释放失败保留清理句柄，不凭 `ownsSession` 删除目标族。
 
 ## Default Prompt Cache Layout
 

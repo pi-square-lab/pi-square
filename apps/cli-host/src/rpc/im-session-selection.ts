@@ -11,7 +11,7 @@ export interface ResolveImSessionPathOptions {
 /**
  * 将 CLI 的确定性会话参数解析为文件路径。
  *
- * 格式归属仍由各 Catalog 判断；这里不读取或解析任何持久化文件。
+ * 只查询受管目录，显式路径仍须由宿主核实绑定；这里不读取会话文件。
  */
 export async function resolveImSessionPath(options: ResolveImSessionPathOptions): Promise<string | undefined> {
 	if (options.explicitSessionPath || !options.continueSession) return options.explicitSessionPath;

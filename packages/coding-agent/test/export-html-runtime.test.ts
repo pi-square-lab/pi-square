@@ -1,11 +1,6 @@
 import { createSeededConversationDocument } from "@pi-square/runtime-core/conversation";
 import { describe, expect, it, vi } from "vitest";
-import { APP_NAME } from "../src/config.js";
-import {
-	createCodingAgentHtmlExportRuntime,
-	type ExportTemplateAssets,
-	type LegacySessionExportDocument,
-} from "../src/export-html/index.js";
+import { createCodingAgentHtmlExportRuntime, type ExportTemplateAssets } from "../src/export-html/index.js";
 
 const ASSETS: ExportTemplateAssets = {
 	template: "<style>{{CSS}}</style><data>{{SESSION_DATA}}</data><script>{{MARKED_JS}}{{HIGHLIGHT_JS}}{{JS}}</script>",
@@ -28,7 +23,6 @@ describe("CodingAgentHtmlExportRuntime", () => {
 			assets: ASSETS,
 			themes: { resolve: resolveTheme },
 			writer: { write: (path, html) => writes.set(path, html) },
-			legacySessions: missingLegacySessions(),
 		});
 		const document = createSeededConversationDocument(
 			{ sessionId: "session-1", createdAt: 1, cwd: "C:/workspace" },
@@ -90,39 +84,8 @@ describe("CodingAgentHtmlExportRuntime", () => {
 		});
 	});
 
-	it("keeps legacy session export naming and accepts a string output path", async () => {
-		const writes = new Map<string, string>();
-		const legacy: LegacySessionExportDocument = {
-			header: { type: "session", id: "legacy" },
-			entries: [{ type: "message", id: "message-1" }],
-			activeLeafId: "message-1",
-		};
-		const runtime = createCodingAgentHtmlExportRuntime({
-			assets: ASSETS,
-			themes: { resolve: () => ({ colors: { userMessageBg: "#202020" } }) },
-			writer: { write: (path, html) => writes.set(path, html) },
-			legacySessions: {
-				exists: (path) => path === "fixture.jsonl",
-				read: () => legacy,
-			},
-		});
-
-		await expect(runtime.exportLegacySession("fixture.jsonl")).resolves.toBe(`${APP_NAME}-session-fixture.html`);
-		await expect(runtime.exportLegacySession("fixture.jsonl", "chosen.html")).resolves.toBe("chosen.html");
-		expect(readSessionData(writes.get("chosen.html"))).toEqual({
-			header: legacy.header,
-			entries: legacy.entries,
-			leafId: legacy.activeLeafId,
-		});
-	});
-
-	it("reports missing legacy input and rejects ambiguous asset composition", async () => {
-		const runtime = createCodingAgentHtmlExportRuntime({
-			assets: ASSETS,
-			legacySessions: missingLegacySessions(),
-		});
-
-		await expect(runtime.exportLegacySession("missing.jsonl")).rejects.toThrow("File not found: missing.jsonl");
+	it("rejects ambiguous assets and exposes no path-based history reader", () => {
+		expect(createCodingAgentHtmlExportRuntime()).not.toHaveProperty("exportLegacySession");
 		expect(() =>
 			createCodingAgentHtmlExportRuntime({
 				assets: ASSETS,
@@ -144,15 +107,6 @@ describe("CodingAgentHtmlExportRuntime", () => {
 		);
 	});
 });
-
-function missingLegacySessions() {
-	return {
-		exists: () => false,
-		read: (): LegacySessionExportDocument => {
-			throw new Error("unexpected legacy session read");
-		},
-	};
-}
 
 function readSessionData(html: string | undefined): unknown {
 	if (!html) throw new Error("Expected rendered HTML");

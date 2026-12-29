@@ -37,7 +37,6 @@ function fixture(endpoint?: string, failure?: Error) {
 	const subscriptions = createSessionSubscriptions({
 		runtime,
 		preview: new HistoryPreview(),
-		viewer: { windowVersion: () => undefined },
 		forwardSessionEvents: (_, id) => {
 			pending.add(id);
 			return {

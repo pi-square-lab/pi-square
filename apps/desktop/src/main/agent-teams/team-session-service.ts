@@ -45,28 +45,19 @@ import {
 } from "../conversations/conversation-ownership-catalog.js";
 import { readDesktopConfig } from "../ipc/fs.js";
 import { getAppLogger } from "../logger.js";
-import { getSharedRuntime } from "../runtime.js";
 import { assertSandboxAvailableForMode } from "../sandbox/capability.js";
 import { agentTeamExtensionHost } from "./agent-team-extension-host.js";
 import { agentTeamStore } from "./agent-team-store.js";
 import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import { type TeamCollaborationState, TeamCollaborationStore } from "./team-collaboration-store.js";
-import {
-	ensureTeamConversationBinding,
-	migrateLegacyTeamSessionEvents,
-	type TeamLegacySessionMigrationPort,
-} from "./team-legacy-session-migration.js";
 import { TeamMemberAttemptRunner } from "./team-member-attempt-runner.js";
 import type { AvailableModelDescriptor } from "./team-member-model-policy.js";
 import type { TeamMemberModelPreference } from "./team-member-model-preferences.js";
-import { ensureLegacyAgentTeamOwnershipCatalog } from "./team-ownership-backfill.js";
 import { TeamPublicationWorkflow } from "./team-publication-workflow.js";
 import { TeamRuntimeManager } from "./team-runtime-manager.js";
 import { TeamSessionDisplayService } from "./team-session-display-service.js";
 import { TeamSessionEventHub } from "./team-session-event-hub.js";
-import { readTeamConversationDocument, resolveTeamConversationSessionId } from "./team-session-file-reader.js";
-import { type LegacyTeamSessionRepository, legacyTeamSessionRepository } from "./team-session-repository.js";
-import { TeamSessionStateRepository } from "./team-session-state-repository.js";
+import { ensureTeamConversationBinding, TeamSessionStateRepository } from "./team-session-state-repository.js";
 import { TeamSharedContextService } from "./team-shared-context-service.js";
 import { TeamTurnCoordinator } from "./team-turn-coordinator.js";
 import { removeTeamSessionWorkspace, type TeamSessionWorkspace } from "./team-workspace.js";
@@ -82,7 +73,6 @@ export interface AgentTeamSessionServiceOptions {
 	readonly ledger?: ManagedTeamLedger;
 	readonly runtime?: RuntimeHost;
 	readonly extensions?: AgentTeamExtensionRegistry;
-	readonly repository?: LegacyTeamSessionRepository;
 	readonly readDocument?: () => Promise<AgentTeamDocument>;
 	readonly readMemberModelPreference?: (
 		teamId: string,
@@ -116,7 +106,7 @@ export type TeamRunningChangedListener = (
 export class AgentTeamSessionService {
 	private readonly autoTitleScheduledSessions = new Set<string>();
 	private readonly runningChangedListeners = new Set<TeamRunningChangedListener>();
-	private runtime: RuntimeHost | undefined;
+	private readonly runtime: RuntimeHost;
 	private readonly ledger?: ManagedTeamLedger;
 	/** Known coordination paths let the bootstrap reader start restoration without blocking IPC. */
 	private readonly warmingSessions = new Map<string, Promise<unknown>>();
@@ -125,7 +115,6 @@ export class AgentTeamSessionService {
 	/** Defer sibling work until the leader has completed its first visible response block. */
 	private readonly scheduledRemainingWarmups = new Set<string>();
 	private readonly extensions: AgentTeamExtensionRegistry;
-	private readonly repository: LegacyTeamSessionRepository;
 	private readonly readDocument: () => Promise<AgentTeamDocument>;
 	private readonly ownershipCatalog: ConversationOwnershipCatalogPort | undefined;
 	private readonly collaborationStore: TeamCollaborationStore;
@@ -138,12 +127,13 @@ export class AgentTeamSessionService {
 	private readonly publicationWorkflow: TeamPublicationWorkflow;
 	private readonly memberAttemptRunner: TeamMemberAttemptRunner;
 
-	constructor(options: AgentTeamSessionServiceOptions = {}) {
-		if (options.ledger && (options.runtime || options.repository)) throw new Error("Conflicting Team hosts");
+	constructor(options: AgentTeamSessionServiceOptions) {
+		if (options.ledger && options.runtime) throw new Error("Conflicting Team hosts");
+		const runtime = options.ledger?.runtime ?? options.runtime;
+		if (!runtime) throw new Error("Missing Team host");
 		this.ledger = options.ledger;
-		this.runtime = options.ledger?.runtime ?? options.runtime;
+		this.runtime = runtime;
 		this.extensions = options.extensions ?? DEFAULT_AGENT_TEAM_EXTENSIONS;
-		this.repository = options.repository ?? legacyTeamSessionRepository;
 		this.readDocument =
 			options.readDocument ?? (() => Promise.reject(new Error("Agent Team configuration reader is unavailable")));
 		this.ownershipCatalog = options.ownershipCatalog;
@@ -296,7 +286,6 @@ export class AgentTeamSessionService {
 	}
 
 	private getRuntime(): RuntimeHost {
-		this.runtime ??= getSharedRuntime();
 		return this.runtime;
 	}
 
@@ -309,15 +298,6 @@ export class AgentTeamSessionService {
 			runtime.createObservationScope({ sessionId: coordinationConversationId }),
 			coordinationConversationId,
 		);
-	}
-
-	private legacyMigrationPort(): TeamLegacySessionMigrationPort {
-		return {
-			readDocument: (sessionId) => this.getRuntime().readSessionDocument(sessionId),
-			appendMessage: (sessionId, message) => this.getRuntime().appendConversationMessage(sessionId, message),
-			appendMetadata: (sessionId, customType, data) =>
-				this.getRuntime().appendSessionMetadataEntry(sessionId, customType, data),
-		};
 	}
 
 	snapshot(session: TeamSessionDocument, coordinationDocument?: ConversationDocument): TeamSessionSnapshot {
@@ -359,16 +339,12 @@ export class AgentTeamSessionService {
 		const cached = this.sessionState.get(id);
 		if (cached) return this.snapshot(cached);
 		const path = coordinationSessionPath ?? this.sessionState.coordinationPath(id);
-		if (!path) return this.snapshot(await this.read(id));
-		const document = this.ledger
-			? await this.ledger.preview(id, path)
-			: await readTeamConversationDocument(resolveTeamConversationSessionId(path), path);
-		const session = readTeamSessionStateFromDocument(id, document, !!this.ledger);
-		this.ledger?.validate(session, path);
+		if (!path || !this.ledger) throw new Error("Unbound Team ledger");
+		const document = await this.ledger.preview(id, path);
+		const session = readTeamSessionStateFromDocument(id, document);
+		this.ledger.validate(session, path);
 		this.sessionState.rememberCoordinationPath(id, path);
-		const snapshot = this.snapshot(session, document);
-		if (!this.ledger) this.startSessionWarming(id, path);
-		return snapshot;
+		return this.snapshot(session, document);
 	}
 
 	private startSessionWarming(id: string, coordinationSessionPath: string): void {
@@ -549,7 +525,7 @@ export class AgentTeamSessionService {
 		};
 
 		try {
-			await ensureTeamConversationBinding(session, this.legacyMigrationPort());
+			await ensureTeamConversationBinding(session, this.runtime);
 			await this.persist(session);
 		} catch (error) {
 			await Promise.allSettled(
@@ -632,7 +608,7 @@ export class AgentTeamSessionService {
 			memberRuntime: {},
 		};
 		try {
-			await ensureTeamConversationBinding(session, this.legacyMigrationPort());
+			await ensureTeamConversationBinding(session, this.runtime);
 			const bindingReadyMs = Date.now() - startedAt;
 			await this.persist(session);
 			const recordReadyMs = Date.now() - startedAt;
@@ -831,7 +807,7 @@ export class AgentTeamSessionService {
 					updatedAt: Date.now(),
 					memberRuntime: { ...session.memberRuntime, [member.id]: runtimeState },
 				};
-				await ensureTeamConversationBinding(next, this.legacyMigrationPort());
+				await ensureTeamConversationBinding(next, this.runtime);
 				await this.persist(next);
 				adopted = true;
 				this.publishSessionUpdated(next);
@@ -850,13 +826,17 @@ export class AgentTeamSessionService {
 	async listSessions(teamId: string): Promise<readonly TeamSessionListItem[]> {
 		if (!this.ownershipCatalog || (this.ledger && this.ledger.teamId !== teamId)) return [];
 		if (this.ledger) this.ledger.check(this.ledger.sessionId);
-		else await ensureLegacyAgentTeamOwnershipCatalog(this.repository, this.ownershipCatalog);
 		const records = await this.ownershipCatalog.listByTeam(teamId);
+		this.ledger?.check(this.ledger.sessionId);
 		return records
 			.filter(
 				(record) =>
 					record.owner.role === "coordination" &&
-					(!this.ledger || record.owner.teamSessionId === this.ledger.sessionId),
+					record.owner.teamId === teamId &&
+					(this.ledger
+						? record.owner.teamSessionId === this.ledger.sessionId &&
+							record.sessionPath === this.ledger.coordinationPath
+						: this.coordinationSessionPath(record.owner.teamSessionId) === record.sessionPath),
 			)
 			.map((record) => ({
 				id: record.owner.teamSessionId,
@@ -909,17 +889,15 @@ export class AgentTeamSessionService {
 	}
 
 	private checkLedgerPath(id: string, path?: string) {
-		if (!this.ledger) return;
-		this.ledger.check(id);
-		const known = this.coordinationSessionPath(id);
-		if (path !== undefined && (!path.trim() || path !== path.trim() || (known && known !== path)))
-			throw new Error("Team ledger path changed");
+		this.ledger?.check(id);
+		if (path === undefined) return;
+		const known = this.ledger?.coordinationPath ?? this.coordinationSessionPath(id);
+		if (!path.replaceAll("\\", "/").endsWith(".pi/session.sqlite")) throw new Error("Unbound Team ledger");
+		if (known && known !== path) throw new Error("Team ledger path changed");
 	}
 
 	async read(id: string, coordinationSessionPath?: string): Promise<TeamSessionDocument> {
 		this.checkLedgerPath(id, coordinationSessionPath);
-		if (coordinationSessionPath && !this.ledger)
-			this.sessionState.rememberCoordinationPath(id, coordinationSessionPath);
 		return this.sessionState.coordinate(
 			id,
 			() => this.readInternal(id, coordinationSessionPath ?? this.sessionState.coordinationPath(id)),
@@ -935,14 +913,13 @@ export class AgentTeamSessionService {
 		const cached = this.sessionState.get(id);
 		if (cached) {
 			const reconciled = await this.reconcileTeamRoster(cached, await this.readDocument());
-			return this.migrateLoadedSession(reconciled);
+			await ensureTeamConversationBinding(reconciled, this.runtime);
+			return reconciled;
 		}
 
 		try {
-			if (this.ledger && !coordinationSessionPath) throw new Error("Team ledger path required");
-			const persisted = coordinationSessionPath
-				? await this.readConversationSessionState(id, coordinationSessionPath)
-				: await this.repository.read(id);
+			if (!coordinationSessionPath) throw new Error("Team ledger path required");
+			const persisted = await this.readConversationSessionState(id, coordinationSessionPath);
 			const document = await this.readDocument();
 			const team = document.teams.find((candidate) => candidate.id === persisted.teamId);
 			if (!team) throw new Error(`Agent team not found: ${persisted.teamId}`);
@@ -960,9 +937,8 @@ export class AgentTeamSessionService {
 				),
 			};
 			const restored = await this.runtimeManager.restoreMembers(prepared, document);
-			const coordinated = await this.migrateLoadedSession(
-				await this.runtimeManager.ensureCoordinationRuntime(restored),
-			);
+			const coordinated = await this.runtimeManager.ensureCoordinationRuntime(restored);
+			await ensureTeamConversationBinding(coordinated, this.runtime);
 			if (!this.ledger && coordinated.coordinationRuntime && coordinated.executionMode) {
 				await this.getRuntime().setExecutionMode(
 					coordinated.coordinationRuntime.sessionId,
@@ -970,7 +946,8 @@ export class AgentTeamSessionService {
 				);
 			}
 			this.sessionState.set(coordinated);
-			const reconciled = await this.migrateLoadedSession(await this.reconcileTeamRoster(coordinated, document));
+			const reconciled = await this.reconcileTeamRoster(coordinated, document);
+			if (reconciled !== coordinated) await ensureTeamConversationBinding(reconciled, this.runtime);
 			this.sessionState.set(reconciled);
 			await this.recoverRestoredSession(reconciled);
 			return this.sessionState.get(id) ?? reconciled;
@@ -997,7 +974,7 @@ export class AgentTeamSessionService {
 			this.ledger ? "sandbox" : "full-access",
 		);
 		const document = this.getRuntime().readSessionDocument(coordination.sessionId);
-		const session = readTeamSessionStateFromDocument(id, document, !!this.ledger);
+		const session = readTeamSessionStateFromDocument(id, document);
 		if (
 			session.coordinationRuntime?.sessionId !== coordination.sessionId ||
 			session.coordinationRuntime.sessionPath !== coordination.sessionPath
@@ -1005,13 +982,6 @@ export class AgentTeamSessionService {
 			throw new Error("Team coordination Conversation binding changed");
 		this.ledger?.validate(session, sessionPath);
 		return session;
-	}
-
-	private async migrateLoadedSession(session: TeamSessionDocument): Promise<TeamSessionDocument> {
-		const migrated = await migrateLegacyTeamSessionEvents(session, this.legacyMigrationPort());
-		if (!migrated.migrated) return migrated.session;
-		await this.persist(migrated.session);
-		return migrated.session;
 	}
 
 	private async recoverRestoredSession(session: TeamSessionDocument): Promise<void> {
@@ -1272,7 +1242,6 @@ export class AgentTeamSessionService {
 		];
 		for (const sessionPath of sessionPaths) await this.getRuntime().deleteSession(sessionPath);
 		for (const runtimeId of runtimeIds) this.eventHub.detach(runtimeId);
-		await this.repository.delete?.(session.id);
 		await this.ownershipCatalog?.removeByTeamSession?.(session.teamId, session.id);
 		this.sessionState.remove(session.id);
 	}
@@ -1396,19 +1365,13 @@ function isTeamSessionStateRecord(value: unknown): value is TeamSessionStateReco
 	);
 }
 
-function readTeamSessionStateFromDocument(
-	id: string,
-	document: ConversationDocument,
-	strict = false,
-): TeamSessionDocument {
+function readTeamSessionStateFromDocument(id: string, document: ConversationDocument): TeamSessionDocument {
 	for (let index = document.entries.length - 1; index >= 0; index -= 1) {
 		const entry = document.entries[index];
 		if (entry?.type !== "custom" || entry.customType !== "agent-team.session-state.v1") continue;
-		if (!isTeamSessionStateRecord(entry.data)) {
-			if (strict) throw new Error("Invalid Team ledger state");
-			continue;
-		}
+		if (!isTeamSessionStateRecord(entry.data)) throw new Error("Invalid Team ledger state");
 		const session = parseTeamSessionDocument(entry.data.session);
+		if (session.events.length) throw new Error("Invalid Team ledger events");
 		if (session.id !== id) throw new Error("Team coordination Conversation belongs to another session");
 		return session;
 	}

@@ -5,12 +5,12 @@ import type {
 	DesktopSessionSearchMatch,
 	DesktopSessionSearchRequest,
 	DesktopSessionSearchResult,
+	DesktopSessionSearchSource,
 } from "../../shared/session-search.js";
 import { compareSearchSessions } from "../../shared/session-search-results.js";
 import { createSearchSnippet } from "../../shared/session-search-text.js";
 import type { DesktopRuntimeHost } from "../agent-runtime/desktop-runtime-host.js";
 import type { DesktopConversationService } from "./desktop-conversation-service.js";
-import type { SessionSearchSource } from "./session-search-service.js";
 import { extractSearchMessages, matchSearchMessage, normalizeSearchText } from "./session-search-text.js";
 
 type SearchRuntime = RuntimeHost &
@@ -19,19 +19,19 @@ type SearchRuntime = RuntimeHost &
 			DesktopRuntimeHost,
 			| "listManagedSearchSessions"
 			| "managedHistorySignal"
-			| "readManagedHistory"
+			| "readDesktopHistoryPage"
 			| "batchRecords"
 			| "knowledgeRecords"
 		>
 	>;
 type Access = Pick<DesktopConversationService, "resolveSearchAccess" | "onTeamClaim" | "readOnlyRecordsFor">;
 
-/** 受管正文不经过文件 Worker、mtime 缓存或恢复入口，只保留当前检查的一条历史。 */
+/** 受管项目逐页搜索；批量和知识目录独立授权，不能转投普通会话或文件读取器。 */
 export async function searchManagedSessions(
 	runtime: SearchRuntime,
 	conversations: Access,
 	request: DesktopSessionSearchRequest,
-	sources: readonly SessionSearchSource[],
+	sources: readonly DesktopSessionSearchSource[],
 	signal: AbortSignal,
 	emit: (result: DesktopSessionSearchResult) => void,
 	canEnter: (row: SessionHistoryInfo) => boolean = () => true,
@@ -103,15 +103,23 @@ export async function searchManagedSessions(
 					match = { field: "title", snippet: query ? createSearchSnippet(title, query) : title };
 				} else {
 					if (!canEnter(row)) break;
-					const history = records ? await records.read(path, id, false) : await runtime.readManagedHistory?.(path);
-					if (!history || retired()) continue;
-					for (let i = 0; i < history.length && !retired(); i += 64) {
-						match = matchSearchMessage(extractSearchMessages(history.slice(i, i + 64)), query);
-						if (match) break;
-						await new Promise<void>((done) => setImmediate(done));
-					}
-					if (!match || retired()) continue;
-					access = await check();
+					let before: string | undefined;
+					do {
+						const page = records
+							? await records.readPage(path, id, { limit: 128, before })
+							: await runtime.readDesktopHistoryPage?.(path, { limit: 128, before });
+						if (!page) throw new Error("Missing managed search window");
+						if (!current()) break;
+						for (let i = 0; i < page.entries.length && current(); i += 64) {
+							match = matchSearchMessage(extractSearchMessages(page.entries.slice(i, i + 64)), query);
+							if (match) break;
+							await new Promise<void>((done) => setImmediate(done));
+						}
+						if (!current()) break;
+						access = await check();
+						before = page.before;
+					} while (!match && before && access?.readHistory && current());
+					if (!match) continue;
 				}
 				if (!access?.readHistory || !current()) continue;
 				// 不把内部族路径、修订和最后一条消息附加给搜索结果。

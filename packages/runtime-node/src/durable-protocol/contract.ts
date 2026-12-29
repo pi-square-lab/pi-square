@@ -2,6 +2,7 @@ import { isConversationMessageRecord } from "@pi-square/runtime-core/conversatio
 import { ConversationDocumentCommandSchema } from "@pi-square/runtime-storage/conversation";
 import { type Static, type TProperties, type TSchema, Type } from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
+import { fitsHistoryPage } from "../durable-catalog/history-page.js";
 
 export type DurableJson = null | boolean | string | number | DurableJson[] | { [key: string]: DurableJson };
 export type DurableRole = "control" | "worker" | "host";
@@ -304,8 +305,16 @@ export const methods = {
 	"session.preview": route(
 		"control",
 		"worker",
-		object({ sessionId: id, tail: Type.Integer({ minimum: 1, maximum: 128 }) }),
-		object({ sessionId: id, entries: Type.Array(jsonObject, { maxItems: 128 }) }),
+		object({
+			sessionId: id,
+			tail: Type.Integer({ minimum: 1, maximum: 128 }),
+			page: Type.Optional(Type.Union([Type.Literal(true), object({ offset: position, revision: position })])),
+		}),
+		object({
+			sessionId: id,
+			entries: Type.Array(jsonObject, { maxItems: 128 }),
+			page: Type.Optional(object({ offset: position, revision: position, total: position })),
+		}),
 	),
 	"session.view": route(
 		"control",
@@ -715,12 +724,21 @@ export function validReply(method: DurableMethod, params: DurableJson, reply: Du
 		);
 	}
 	if (method === "session.preview") {
-		const { entries } = reply as DurableReply<"session.preview">;
-		return (
-			typeof params.tail === "number" &&
-			entries.length <= params.tail &&
-			entries.every((row) => Value.Check(previewRow, row) && Buffer.byteLength(JSON.stringify(row)) <= 256 * 1024)
-		);
+		const { entries, page } = reply as DurableReply<"session.preview">;
+		if (!Value.Check(methods[method].params, params)) return false;
+		if (
+			entries.length > params.tail ||
+			!fitsHistoryPage(entries) ||
+			!entries.every((row) => Value.Check(previewRow, row))
+		)
+			return false;
+		if (!params.page) return page === undefined;
+		if (!page || entries.length !== Math.min(params.tail, page.total)) return false;
+		return params.page === true
+			? page.offset === page.total - entries.length
+			: page.offset === params.page.offset &&
+					page.revision === params.page.revision &&
+					page.offset <= page.total - params.tail;
 	}
 	if (method === "open") return fields.extensions === params.extensions && fields.ledger === params.ledger;
 	if (method === "session.command" && (params.kind === "appendMessage" || params.kind === "appendEntry")) {

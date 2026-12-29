@@ -228,6 +228,534 @@ const SSH_PROMPT_BROKER_TEST = "src/main/ssh/ssh-prompt-broker.test.ts";
 const SSH_PROMPT_DIALOG_TEST = "src/renderer/shared/components/SshPromptDialog.test.tsx";
 const SSH_SETTINGS_TEST = "src/renderer/domains/settings/components/useSshHostsSettingsModel.test.tsx";
 const EXPLICIT_SOURCE_TESTS = new Map([
+	// 宿主重发器退役：保留独立策略测试，产品只核对原提交。
+	...[
+		"packages/coding-agent/src/execution/turn/turn-executor.ts",
+		"packages/coding-agent/src/execution/turn/turn-retry-controller.ts",
+		"packages/coding-agent/src/execution/turn/contracts.ts",
+		"packages/coding-agent/src/public-api/runtime/turn.ts",
+		"packages/coding-agent/test/runtime-core/turn-executor.test.ts",
+	].map((file) => [
+		file,
+		[
+			{ workspaceKey: "runtime-core", tests: ["test/retry/coordinator.test.ts"] },
+			{
+				workspaceKey: "coding-agent",
+				tests: [
+					"test/durable-backend/sdk-session.test.ts",
+					"test/public-api-subpaths.test.ts",
+					"test/rpc/rpc-capabilities.test.ts",
+				],
+			},
+		],
+	]),
+	// 已退役的目录、文件格式与宿主入口分别由相应的拒绝、授权及恢复流程接替。
+	...["apps/cli-host/src/historical-session-host.ts", "apps/cli-host/test/historical-session-migration.test.ts"].map(
+		(file) => [
+			file,
+			{ workspaceKey: "cli-host", tests: ["test/historical-session-import-recovery-contract.test.ts"] },
+		],
+	),
+	[
+		"apps/cli-host/src/html-export-runtime.ts",
+		{
+			workspaceKey: "cli-host",
+			tests: ["test/package-command-paths.test.ts", "test/agent-runtime-selection.test.ts"],
+		},
+	],
+	[
+		"apps/cli-host/src/rpc/cli-session-format-compatibility.ts",
+		{
+			workspaceKey: "cli-host",
+			tests: ["test/agent-session-incompatibility-policy.test.ts", "test/agent-runtime-selection.test.ts"],
+		},
+	],
+	[
+		"apps/cli-host/src/rpc/runtime-host/coding-agent-process-session-host.ts",
+		{ workspaceKey: "cli-host", tests: ["test/rpc-session-adapter.test.ts", "test/runtime-host.test.ts"] },
+	],
+	[
+		"apps/cli-host/src/rpc/runtime-host/mcp-supervisor.ts",
+		{ workspaceKey: "cli-host", tests: ["test/agent-runtime-initialization-failure.test.ts"] },
+	],
+	["apps/cli-host/src/startup-migrations.ts", { workspaceKey: "cli-host", tests: ["test/auth-migration.test.ts"] }],
+	...[
+		"apps/desktop/src/main/agent-teams/team-legacy-session-migration.test.ts",
+		"apps/desktop/src/main/agent-teams/team-legacy-session-migration.ts",
+		"apps/desktop/src/main/agent-teams/team-session-file-reader.test.ts",
+		"apps/desktop/src/main/agent-teams/team-session-file-reader.ts",
+		"apps/desktop/src/main/agent-teams/team-session-legacy-source.ts",
+		"apps/desktop/src/main/agent-teams/team-session-repository.test.ts",
+		"apps/desktop/src/main/agent-teams/team-session-repository.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/agent-teams/managed-team-ledger.test.ts",
+				"src/main/agent-teams/team-session-service.test.ts",
+				"src/main/agent-teams/team-session-concurrency.test.ts",
+			],
+		},
+	]),
+	...[
+		"apps/desktop/src/main/agent-teams/team-ownership-backfill.test.ts",
+		"apps/desktop/src/main/agent-teams/team-ownership-backfill.ts",
+	].map((file) => [file, { workspaceKey: "desktop", tests: ["src/main/agent-teams/team-session-ownership.test.ts"] }]),
+	...[
+		"apps/desktop/src/main/conversations/indexed-window.test.ts",
+		"apps/desktop/src/main/conversations/indexed-window.ts",
+		"apps/desktop/src/main/conversations/session-history-viewer.test.ts",
+		"apps/desktop/src/main/conversations/session-history-viewer.ts",
+		"apps/desktop/src/main/conversations/session-summary-cache.test.ts",
+		"apps/desktop/src/main/conversations/session-summary-cache.ts",
+		"apps/desktop/src/main/conversations/window-attachment.test.ts",
+		"apps/desktop/src/main/conversations/window-attachment.ts",
+		"apps/desktop/src/main/session-history-worker.test.ts",
+		"apps/desktop/src/main/session-history-worker.ts",
+		"packages/runtime-desktop/src/historical-session-format.test.ts",
+		"packages/runtime-desktop/src/historical-session-format.ts",
+		"packages/runtime-desktop/src/historical-session-host.ts",
+		"packages/runtime-desktop/src/historical-session-import-backend.test.ts",
+		"packages/runtime-desktop/src/historical-session-import-backend.ts",
+		"packages/runtime-desktop/src/session-catalog.test.ts",
+		"packages/runtime-desktop/src/session-catalog.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/agent-runtime/managed-project.test.ts",
+				"src/main/conversations/desktop-session-viewer.test.ts",
+				"src/main/conversations/session-hydration.test.ts",
+			],
+		},
+	]),
+	...[
+		"apps/desktop/src/main/conversations/session-search-result-batcher.test.ts",
+		"apps/desktop/src/main/conversations/session-search-result-batcher.ts",
+		"apps/desktop/src/main/conversations/session-search-service.test.ts",
+		"apps/desktop/src/main/conversations/session-search-service.ts",
+		"apps/desktop/src/main/conversations/session-search-worker-client.test.ts",
+		"apps/desktop/src/main/conversations/session-search-worker-client.ts",
+		"apps/desktop/src/main/conversations/session-search-worker-protocol.ts",
+		"apps/desktop/src/main/conversations/session-search-worker-runtime.ts",
+		"apps/desktop/src/main/conversations/session-search-worker.test.ts",
+		"apps/desktop/src/main/session-search-worker.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/conversations/desktop-session-search.test.ts",
+				"src/main/conversations/session-search-controller.test.ts",
+			],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/host/coding-agent-sdk-session-catalog.ts",
+		"packages/coding-agent/test/fixtures/managed-sdk.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: [
+				"test/durable-backend/sdk-session.test.ts",
+				"test/sdk/coding-agent-host.test.ts",
+				"test/sdk/coding-agent-sdk-session-integration.test.ts",
+			],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/public-api/historical-sessions.ts",
+		"packages/coding-agent/src/sessions/legacy/catalog.ts",
+		"packages/coding-agent/src/sessions/legacy/document.ts",
+		"packages/coding-agent/src/sessions/legacy/entry-normalizer.ts",
+		"packages/coding-agent/src/sessions/legacy/header-reader.ts",
+		"packages/coding-agent/src/sessions/legacy/history-reader.ts",
+		"packages/coding-agent/src/sessions/legacy/host-contracts.ts",
+		"packages/coding-agent/src/sessions/legacy/index.ts",
+		"packages/coding-agent/src/sessions/legacy/migration.ts",
+		"packages/coding-agent/test/runtime-core/legacy-session-format.test.ts",
+		"packages/coding-agent/test/runtime-core/legacy-session-import-normalizer.test.ts",
+		"packages/runtime-core/src/kernel/runtime-message-context.ts",
+		"packages/runtime-core/test/kernel/runtime-message-context.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: ["test/runtime-core/product-document-projection.test.ts", "test/public-api-subpaths.test.ts"],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/sessions/setup/session-setup-seed-initializer.ts",
+		"packages/coding-agent/src/sessions/setup/session-setup-writer.ts",
+		"packages/coding-agent/test/sessions/session-setup-seed-initializer.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: [
+				"test/runtime-core/extension-command-actions-adapter.test.ts",
+				"test/runtime-core/active-session-transition-host.test.ts",
+				"test/durable-backend/sdk-session.test.ts",
+			],
+		},
+	]),
+	...[
+		"packages/runtime-core/src/kernel/model-call-diagnostics.ts",
+		"packages/runtime-core/src/kernel/streaming-tool-args.ts",
+		"packages/runtime-core/test/kernel/model-call-diagnostics.test.ts",
+		"packages/runtime-core/test/kernel/streaming-tool-args.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/session.test.ts", "test/product.test.ts"] },
+	]),
+	...[
+		"packages/runtime-node/src/conversation/conversation-file-codec.ts",
+		"packages/runtime-node/src/conversation/conversation-file-path.ts",
+		"packages/runtime-node/src/conversation/file-conversation-session-services.ts",
+		"packages/runtime-node/src/conversation/index.ts",
+		"packages/runtime-node/src/conversation/indexed-history-cache.ts",
+		"packages/runtime-node/src/conversation/indexed-history-model.ts",
+		"packages/runtime-node/src/conversation/indexed-history.ts",
+		"packages/runtime-node/src/conversation/legacy-session-document-reader.ts",
+		"packages/runtime-node/src/conversation/legacy-session-import-analyzer.ts",
+		"packages/runtime-node/src/conversation/legacy-session-migration.ts",
+		"packages/runtime-node/src/conversation/legacy.ts",
+		"packages/runtime-node/src/conversation/parsed-conversation-file-cache.ts",
+		"packages/runtime-node/src/conversation/session-summary-cache.ts",
+		"packages/runtime-node/src/host/legacy-session-host.ts",
+		"packages/runtime-node/test/conversation/context-records.test.ts",
+		"packages/runtime-node/test/conversation/conversation-file-codec.test.ts",
+		"packages/runtime-node/test/conversation/conversation-file-path.test.ts",
+		"packages/runtime-node/test/conversation/file-conversation-session-services.test.ts",
+		"packages/runtime-node/test/conversation/indexed-history.test.ts",
+		"packages/runtime-node/test/conversation/legacy-session-document-reader.test.ts",
+		"packages/runtime-node/test/conversation/legacy-session-migration.test.ts",
+		"packages/runtime-node/test/conversation/turn-failed-document-entry.test.ts",
+		"packages/runtime-node/src/durable-catalog/history-page.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "runtime-node",
+			tests: ["test/durable-catalog.test.ts", "test/root-entry.test.ts", "src/durable-session/view.test.ts"],
+		},
+	]),
+	...[
+		"packages/runtime-node/src/conversation/conversation-file-lock.ts",
+		"packages/runtime-node/src/conversation/conversation-file-publisher.ts",
+		"packages/runtime-node/src/conversation/conversation-ownership-lease.ts",
+		"packages/runtime-node/src/conversation/conversation-persistence.ts",
+		"packages/runtime-node/src/conversation/conversation-seed-publisher.ts",
+		"packages/runtime-node/src/conversation/file-conversation-repository.ts",
+		"packages/runtime-node/src/conversation/in-memory-conversation-repository.ts",
+		"packages/runtime-node/test/conversation/compaction-persistence.test.ts",
+		"packages/runtime-node/test/conversation/conversation-file-publisher.test.ts",
+		"packages/runtime-node/test/conversation/conversation-ownership-lease.test.ts",
+		"packages/runtime-node/test/conversation/conversation-persistence.test.ts",
+		"packages/runtime-node/test/conversation/conversation-seed-integrity.test.ts",
+		"packages/runtime-node/test/conversation/conversation-seed-publisher.test.ts",
+		"packages/runtime-node/test/conversation/custom-entry-persistence.test.ts",
+		"packages/runtime-node/test/conversation/file-conversation-repository-cache.test.ts",
+		"packages/runtime-node/test/conversation/file-conversation-repository.test.ts",
+		"packages/runtime-node/test/conversation/in-memory-conversation-repository.test.ts",
+	].map((file) => [
+		file,
+		[
+			{
+				workspaceKey: "runtime-node",
+				tests: ["test/durable-catalog.test.ts", "test/root-entry.test.ts", "src/durable-session/view.test.ts"],
+			},
+			{ workspaceKey: "runtime-pi-durable", tests: ["test/offline.test.ts", "test/directory.test.ts"] },
+		],
+	]),
+	...[
+		"packages/runtime-storage/src/conversation/contracts.ts",
+		"packages/runtime-storage/src/conversation/legacy-session-document.ts",
+		"packages/runtime-storage/src/conversation/legacy-session-import-analyzer.ts",
+		"packages/runtime-storage/test/conversation/legacy-session-import-analyzer.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "runtime-storage",
+			tests: ["test/root-entry.test.ts", "test/conversation/message-command-schema.test.ts"],
+		},
+	]),
+	[
+		"packages/coding-agent/test/fixtures/conversation-persistence.ts",
+		{
+			workspaceKey: "coding-agent",
+			tests: [
+				"test/composition/runtime-agent-execution.test.ts",
+				"test/durable-runtime/runtime-host.test.ts",
+				"test/durable-runtime/host-read.test.ts",
+				"test/durable-runtime/host-write.test.ts",
+				"test/durable-backend/runtime-host.test.ts",
+			],
+		},
+	],
+	[
+		"apps/cli-host/test/fixtures/runtime-composition.ts",
+		{
+			workspaceKey: "cli-host",
+			tests: [
+				"test/runtime-composition-contract.test.ts",
+				"test/runtime-host-capabilities-contract.test.ts",
+				"test/plugin-mcp-session-contract.test.ts",
+				"test/ecosystem-hook-runtime-contract.test.ts",
+			],
+		},
+	],
+	[
+		"packages/coding-agent/test/durable-runtime/baseline-session.ts",
+		{
+			workspaceKey: "coding-agent",
+			tests: [
+				"test/durable-runtime/runtime-host.test.ts",
+				"test/durable-runtime/host-command.test.ts",
+				"test/durable-runtime/host-child.test.ts",
+				"test/durable-runtime/host-read.test.ts",
+				"test/durable-runtime/host-write.test.ts",
+			],
+		},
+	],
+	[
+		"packages/coding-agent/test/durable-runtime/runtime-host-contract.ts",
+		{ workspaceKey: "coding-agent", tests: ["test/durable-runtime/runtime-host.test.ts"] },
+	],
+	[
+		"apps/desktop/src/main/agent-runtime/managed-directory-reader.ts",
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/agent-runtime/coexist-project.test.ts",
+				"src/main/agent-runtime/managed-project.test.ts",
+				"src/main/knowledge/managed-round.test.ts",
+			],
+		},
+	],
+	// S7：删除路径没有依赖图；按原行为选择唯一的受管会话、产品或真实宿主回归。
+	...[
+		"apps/desktop/src/main/agent-runtime/model-call-frame-contract.test.ts",
+		"apps/desktop/src/main/agent-runtime/runtime-host-capabilities.test.ts",
+		"apps/desktop/src/main/agent-runtime/session-model-restore.test.ts",
+		"apps/desktop/src/main/agent-runtime/session-startup-performance.test.ts",
+		"apps/desktop/src/main/app-debug/conversation/cli-runtime-canary.test.ts",
+		"packages/runtime-desktop/src/backend-pool.test.ts",
+		"packages/runtime-desktop/src/backend-pool.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/agent-runtime/runtime-host-contract.test.ts",
+				"src/main/agent-runtime/coexist-project.test.ts",
+			],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/composition/contracts/runtime-host.ts",
+		"packages/coding-agent/test/durable-baseline/legacy-sample.test.ts",
+		"packages/coding-agent/test/durable-baseline/legacy-sample.ts",
+		"packages/coding-agent/test/fixtures/comparison-composition.ts",
+		"packages/runtime-core/src/runtime-host/composed-runtime-factory.ts",
+		"packages/runtime-core/src/runtime-host/runtime-agent-session-backend.ts",
+		"packages/runtime-core/test/runtime-host/composed-runtime-factory.test.ts",
+		"packages/runtime-core/test/runtime-host/runtime-agent-session-backend.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: [
+				"test/durable-backend/product-composition.test.ts",
+				"test/composition/runtime-agent-execution.test.ts",
+			],
+		},
+	]),
+	...["packages/coding-agent/src/composition/knowledge-processing-session.ts"].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: ["test/knowledge-processing-session.test.ts", "test/knowledge-processing-batches.test.ts"],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/composition/runtime-host-retry.ts",
+		"packages/coding-agent/src/host/runtime-host/session-retry.ts",
+		"packages/coding-agent/test/runtime-core/runtime-host-retry-policy.test.ts",
+		"packages/coding-agent/test/runtime-core/runtime-host-session-error.test.ts",
+		"packages/coding-agent/test/runtime-core/session-retry-events.test.ts",
+		"packages/runtime-core/src/runtime-host/session-retry.ts",
+		"packages/runtime-core/test/runtime-host/session-retry-events.test.ts",
+		"packages/runtime-core/test/runtime-host/session-retry-stuck-running.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/session.test.ts", "test/queue-recovery.test.ts"] },
+	]),
+	...[
+		"packages/coding-agent/src/composition/subagent/child-composition-policy.ts",
+		"packages/coding-agent/src/composition/subagent/child-handle.ts",
+		"packages/coding-agent/src/composition/subagent/local-id.ts",
+		"packages/coding-agent/src/composition/subagent/managed-dispatch.ts",
+		"packages/coding-agent/src/composition/subagent/managed-task-context.ts",
+		"packages/coding-agent/src/composition/subagent/master-tool.ts",
+		"packages/coding-agent/src/composition/subagent/runtime.ts",
+		"packages/coding-agent/src/composition/subagent/session-assembly.ts",
+		"packages/coding-agent/src/composition/subagent/state-persistence.ts",
+		"packages/coding-agent/src/composition/subagent/subagent-session-extension.ts",
+		"packages/coding-agent/src/composition/subagent/tool-registrations.ts",
+		"packages/coding-agent/test/runtime-core/child-composition-policy.test.ts",
+		"packages/coding-agent/test/runtime-core/subagent-child-handle.test.ts",
+		"packages/coding-agent/test/runtime-core/subagent-master.test.ts",
+		"packages/coding-agent/test/runtime-core/subagent-session-assembly.test.ts",
+		"packages/coding-agent/test/runtime-core/subagent-session-extension.test.ts",
+		"packages/coding-agent/test/runtime-core/subagent-state-persistence.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: ["test/durable-runtime/host-child.test.ts", "test/durable-backend/processes.test.ts"],
+		},
+	]),
+	...[
+		"packages/coding-agent/src/host/coding-agent-sdk-extension-transition-adapter.ts",
+		"packages/coding-agent/src/host/sdk-session/initial-model.ts",
+		"packages/coding-agent/src/host/sdk-session/node-session-host.ts",
+		"packages/coding-agent/src/host/sdk-session/node-session-identity-runtime.ts",
+		"packages/coding-agent/src/host/sdk-session/node-session-storage.ts",
+		"packages/coding-agent/src/host/sdk-session/resource-runtime.ts",
+		"packages/coding-agent/src/host/sdk-session/session-capability-hosts.ts",
+		"packages/coding-agent/src/host/sdk-session/session-host.ts",
+		"packages/coding-agent/src/public-api/sdk/sdk-host-contract.ts",
+		"packages/coding-agent/test/sdk/coding-agent-sdk-host-adapter.test.ts",
+		"packages/coding-agent/test/sdk/public-sdk-entry.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "coding-agent",
+			tests: ["test/durable-backend/sdk-session.test.ts", "test/sdk/coding-agent-sdk-session-integration.test.ts"],
+		},
+	]),
+	...[
+		"packages/coding-agent/test/runtime-core/runtime-tracing.test.ts",
+		"packages/runtime-core/src/kernel/agent-engine-telemetry.ts",
+		"packages/runtime-core/test/kernel/agent-engine-telemetry.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "desktop",
+			tests: [
+				"src/main/agent-observability/agent-observability-contract.test.ts",
+				"src/main/agent-runtime/runtime-host-contract.test.ts",
+			],
+		},
+	]),
+	...[
+		"packages/runtime-core/src/kernel/agent-core-turn-engine-options.ts",
+		"packages/runtime-core/src/kernel/agent-core-turn-engine.ts",
+		"packages/runtime-core/src/kernel/agent-event-delivery-barrier.ts",
+		"packages/runtime-core/src/kernel/agent-session.ts",
+		"packages/runtime-core/src/kernel/stateless-agent-core-turn-engine.ts",
+		"packages/runtime-core/src/kernel/turn-pipeline.ts",
+		"packages/runtime-core/src/runtime-host/kernel-runtime-session-backend.ts",
+		"packages/runtime-core/test/kernel/agent-core-turn-engine.test.ts",
+		"packages/runtime-core/test/kernel/stateless-agent-core-turn-engine.test.ts",
+		"packages/runtime-core/test/kernel/turn-pipeline.test.ts",
+		"packages/runtime-core/test/runtime-host/kernel-runtime-session-backend.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/session.test.ts", "test/product.test.ts"] },
+	]),
+	...[
+		"packages/runtime-core/src/kernel/context-compaction-committer.ts",
+		"packages/runtime-core/src/runtime-host/runtime-session-context-controller.ts",
+		"packages/runtime-core/src/runtime-host/session-context-state-projection.test.ts",
+		"packages/runtime-core/src/runtime-host/session-context-state-projection.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/context-summary.test.ts", "test/product.test.ts"] },
+	]),
+	...[
+		"packages/runtime-core/src/kernel/conversation-recovery.ts",
+		"packages/runtime-core/test/kernel/conversation-recovery.test.ts",
+		"packages/runtime-node/test/conversation/turn-recovery.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/recovery/recovery.test.ts", "test/queue-recovery.test.ts"] },
+	]),
+	...[
+		"packages/runtime-core/src/kernel/session-input-queue.ts",
+		"packages/runtime-core/src/runtime-host/runtime-host-queue-sidecar.ts",
+		"packages/runtime-core/test/kernel/session-input-queue-management.test.ts",
+		"packages/runtime-core/test/kernel/session-input-queue.test.ts",
+		"packages/runtime-core/test/runtime-host/runtime-host-queue-sidecar.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "runtime-pi-durable",
+			tests: ["test/queue-recovery.test.ts", "test/product.test.ts", "test/hardening.test.ts"],
+		},
+	]),
+	...[
+		"packages/runtime-core/src/runtime-host/conversation-document-mutation-coordinator.ts",
+		"packages/runtime-core/test/runtime-host/conversation-document-mutation-coordinator.test.ts",
+	].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/history-tree.test.ts", "test/fork/fork.test.ts"] },
+	]),
+	...[
+		"packages/runtime-core/src/runtime-host/kernel-session-events.test.ts",
+		"packages/runtime-core/src/runtime-host/kernel-session-events.ts",
+		"packages/runtime-core/test/runtime-host/kernel-session-events.test.ts",
+		"packages/runtime-node/test/conversation/runtime-session-projection.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "runtime-pi-durable",
+			tests: ["test/session.test.ts", "test/metadata.test.ts", "test/product.test.ts"],
+		},
+	]),
+	...[
+		"packages/runtime-core/test/kernel/agent-session-async-continuation.test.ts",
+		"packages/runtime-node/test/conversation/conversation-continuation.test.ts",
+		"packages/runtime-node/test/conversation/turn-continuation-pipeline.test.ts",
+	].map((file) => [
+		file,
+		{
+			workspaceKey: "runtime-pi-durable",
+			tests: ["test/context-delivery.test.ts", "src/children/backend.test.ts", "test/product.test.ts"],
+		},
+	]),
+	...["packages/runtime-core/test/kernel/turn-model-binding.test.ts"].map((file) => [
+		file,
+		{ workspaceKey: "runtime-pi-durable", tests: ["test/hardening.test.ts", "test/product.test.ts"] },
+	]),
+	[
+		"packages/runtime-core/src/kernel/session-context-buffer.ts",
+		[
+			{ workspaceKey: "runtime-core", tests: ["test/kernel/default-capabilities.test.ts"] },
+			{ workspaceKey: "runtime-pi-durable", tests: ["test/context-delivery.test.ts", "test/product.test.ts"] },
+		],
+	],
+	[
+		"packages/runtime-core/src/runtime-host/runtime-resources.ts",
+		{ workspaceKey: "coding-agent", tests: [productCompositionTest] },
+	],
+	[
+		"packages/runtime-core/src/runtime-host/session-ports.ts",
+		[
+			{ workspaceKey: "runtime-core", tests: ["test/runtime-host/execution-mode-turn-boundary.test.ts"] },
+			{ workspaceKey: "runtime-pi-durable", tests: ["test/product.test.ts"] },
+		],
+	],
+	[
+		"apps/desktop/src/main/agent-runtime/managed-project.fixture.ts",
+		desktopTests(
+			"src/main/agent-runtime/managed-project.test.ts",
+			"src/main/agent-runtime/runtime-host-contract.test.ts",
+		),
+	],
 	...[
 		"02-custom-model",
 		"03-custom-prompt",
@@ -345,8 +873,14 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/coding-agent/src/composition/contracts/session-execution-environment.ts",
 		{ workspaceKey: "coding-agent", tests: ["test/durable-runtime/host-command.test.ts"] },
 	],
-	// RPC 就绪合同只有类型导入和重导出；由真实宿主验证本地与受管 Worker 的资源归属。
-	["apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts", cliDurableTests],
+	// RPC 就绪合同同时约束启动参数拒绝和 Worker 资源归属。
+	[
+		"apps/cli-host/src/rpc/runtime-host/runtime-host-contract.ts",
+		{
+			workspaceKey: "cli-host",
+			tests: ["test/agent-session-incompatibility-policy.test.ts", "test/durable-runtime-host.contract.test.ts"],
+		},
+	],
 	// text-host/text-worker 是共用 managed 源文件的编译别名，Vitest 无法从动态入口追溯 CLI 联测。
 	[
 		"apps/cli-host/src/durable/durable-directory.ts",
@@ -647,11 +1181,19 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		[standaloneBuildTests, cliDurableTests, managedModelTests],
 	]),
 	["apps/cli-host/scripts/compile-standalone-entry.d.mts", standaloneBuildTests],
-	// contracts.ts 只导出类型，Vitest 依赖图选不出关联测试；会话历史摘要由 Node 会话目录生产，
-	// 用其合同测试兜底，避免这类纯类型合同变更没有任何测试可跑。
+	// 纯类型合同由真实事件生产者、Inbox 及受管目录共同验证。
 	[
 		"packages/runtime-core/src/contracts.ts",
-		{ workspaceKey: "runtime-node", tests: ["test/conversation/file-conversation-session-services.test.ts"] },
+		[
+			{
+				workspaceKey: "runtime-core",
+				tests: ["test/session-event-producers.test.ts", "test/runtime-host/execution-mode-turn-boundary.test.ts"],
+			},
+			{
+				workspaceKey: "runtime-node",
+				tests: ["test/durable-catalog.test.ts", "test/root-entry.test.ts", "src/durable-session/view.test.ts"],
+			},
+		],
 	],
 	// 后台命令服务仅声明类型，前后台交接及输出合同由 Node 宿主测试覆盖。
 	[

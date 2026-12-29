@@ -324,8 +324,6 @@ export interface QueueChangedEvent extends SessionEventBase {
 		kind?: "message" | "context_compaction";
 		displayText: string;
 	}>;
-	/** 完整可序列化快照，宿主持久化 sidecar 用；renderer 无需消费。 */
-	snapshot: unknown;
 }
 
 /** Result of {@link SessionFacade.attach}. */
@@ -597,13 +595,6 @@ export interface SessionFacade {
 	getMessages(sessionId: string): Message[];
 	/** Full conversation history including compaction boundaries (for UI display). */
 	getFullHistory(sessionId: string): HistoryEntry[];
-	/**
-	 * Read a session .jsonl directly from disk and translate to
-	 * HistoryEntry[] without acquiring the session-file lock. Used by the
-	 * desktop sidebar's read-only viewer for sessions written by another
-	 * process or storage owner.
-	 */
-	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] };
 	/**
 	 * Prepare re-edit of a user message: set leaf to its parent and return text.
 	 * Caller should then prompt with (possibly edited) text to grow a new branch.

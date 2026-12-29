@@ -40,20 +40,8 @@ export interface CodingAgentSdkTreeNavigationPort {
 export interface CodingAgentSdkActiveSessionCapabilityHostOptions {
 	readonly sessionHost: Pick<
 		RuntimeActiveSessionHost<CodingAgentRuntimeSessionOptions, RuntimeHostSession>,
-		| "fork"
-		| "newSession"
-		| "readSession"
-		| "runActiveSessionMutation"
-		| "startActiveSessionOperation"
-		| "switchSession"
+		"newSession" | "readSession" | "runActiveSessionMutation" | "startActiveSessionOperation" | "switchSession"
 	>;
-	readonly createSessionSetupInitializer?: (
-		setup: NonNullable<CodingAgentNewSessionOptions["setup"]>,
-	) => NonNullable<
-		Parameters<RuntimeActiveSessionHost<CodingAgentRuntimeSessionOptions, RuntimeHostSession>["newSession"]>[0]
-	>["seedInitializer"];
-	/** 同库分支需要先交锁，不得走先开目标、失败时按独立文件清理的切换事务。 */
-	readonly independentRootsOnly?: boolean;
 	readonly treeNavigation?: CodingAgentSdkTreeNavigationPort;
 	readonly bash?: CodingAgentSdkBashPort;
 }
@@ -104,16 +92,9 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 	}
 
 	async newSession(options?: CodingAgentNewSessionOptions): Promise<boolean> {
-		if (options?.parentSession !== undefined && this.options.independentRootsOnly)
-			throw new Error("SDK product sessions support independent roots only");
-		const seedInitializer = options?.setup ? this.options.createSessionSetupInitializer?.(options.setup) : undefined;
-		if (options?.setup && !seedInitializer) {
-			throw new Error("SDK session setup capability is unavailable");
-		}
-		const result = await this.options.sessionHost.newSession({
-			...(options?.parentSession ? { parentSession: options.parentSession } : {}),
-			...(seedInitializer ? { seedInitializer } : {}),
-		});
+		if (options?.parentSession !== undefined) throw new Error("SDK product sessions support independent roots only");
+		if (options?.setup) throw new Error("SDK session setup capability is unavailable");
+		const result = await this.options.sessionHost.newSession();
 		return !result.cancelled;
 	}
 
@@ -159,10 +140,8 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 		return !(await this.options.sessionHost.switchSession(sessionPath)).cancelled;
 	}
 
-	async fork(entryId: string): Promise<{ selectedText: string; cancelled: boolean }> {
-		if (this.options.independentRootsOnly) throw new Error("SDK product session fork requires writer handoff");
-		const result = await this.options.sessionHost.fork(entryId);
-		return { selectedText: result.text, cancelled: result.cancelled };
+	async fork(_entryId: string): Promise<{ selectedText: string; cancelled: boolean }> {
+		throw new Error("SDK product session fork requires writer handoff");
 	}
 
 	navigateTree(
@@ -198,10 +177,8 @@ export class CodingAgentSdkActiveSessionCapabilityHost implements CodingAgentSdk
 		return this.options.sessionHost.runActiveSessionMutation((session) => session.replaceLastUserMessage(entryId));
 	}
 
-	exportForkToNewFile(entryId: string): Promise<{ path: string; text: string }> {
-		if (this.options.independentRootsOnly)
-			return Promise.reject(new Error("SDK product session fork requires writer handoff"));
-		return this.options.sessionHost.runActiveSessionMutation((session) => session.forkSession(entryId));
+	exportForkToNewFile(_entryId: string): Promise<{ path: string; text: string }> {
+		return Promise.reject(new Error("SDK product session fork requires writer handoff"));
 	}
 
 	getUserMessagesForForking(): readonly { entryId: string; text: string }[] {

@@ -11,7 +11,6 @@ import type { ManagedTeamLedger } from "./managed-team-ledger.js";
 import type { TeamCollaborationStore } from "./team-collaboration-store.js";
 import { projectTeamConversationDisplay } from "./team-conversation-display.js";
 import { publicAssistantMessage } from "./team-public-message.js";
-import { readTeamConversationDocument, readTeamConversationHistory } from "./team-session-file-reader.js";
 
 /**
  * Owns the read side of a Team session.
@@ -24,7 +23,7 @@ export class TeamSessionDisplayService {
 	constructor(
 		private readonly runtime: () => RuntimeHost,
 		private readonly collaborationStore: TeamCollaborationStore,
-		private readonly ledger?: ManagedTeamLedger,
+		private readonly ledger?: Pick<ManagedTeamLedger, "validate" | "preview">,
 		private readonly previewMember?: (
 			session: TeamSessionDocument,
 			id: string,
@@ -40,7 +39,7 @@ export class TeamSessionDisplayService {
 				session,
 				conversationRevision: 0,
 				messages: [],
-				activities: legacyActivities(session),
+				activities: [],
 				userMessageAnnotations: [],
 			};
 		}
@@ -53,7 +52,7 @@ export class TeamSessionDisplayService {
 			session,
 			conversationRevision: document.revision,
 			messages,
-			activities: teamActivities(session, collaboration.workItems, collaboration.attempts, messages),
+			activities: teamActivities(collaboration.workItems, collaboration.attempts, messages),
 			userMessageAnnotations: projectTeamUserMessageAnnotations(document),
 		};
 	}
@@ -63,15 +62,17 @@ export class TeamSessionDisplayService {
 		const runtime = this.runtime();
 		const coordination = session.coordinationRuntime;
 		this.ledger?.validate(session, coordination?.sessionPath ?? "");
-		const collaboration = coordination
-			? runtime.getSessionPath(coordination.sessionId) === coordination.sessionPath
-				? this.collaborationStore.read(session)
-				: this.collaborationStore.readFromDocument(
-						this.ledger
-							? await this.ledger.preview(coordination.sessionId, coordination.sessionPath)
-							: await readTeamConversationDocument(coordination.sessionId, coordination.sessionPath),
-					)
-			: undefined;
+		let collaboration: ReturnType<TeamCollaborationStore["read"]> | undefined;
+		if (coordination) {
+			if (runtime.getSessionPath(coordination.sessionId) === coordination.sessionPath) {
+				collaboration = this.collaborationStore.read(session);
+			} else {
+				if (!this.ledger) throw new Error("Unbound Team ledger");
+				collaboration = this.collaborationStore.readFromDocument(
+					await this.ledger.preview(coordination.sessionId, coordination.sessionPath),
+				);
+			}
+		}
 		const memberStates =
 			typeof runtime.getState === "function"
 				? Object.entries(session.memberRuntime)
@@ -97,12 +98,12 @@ export class TeamSessionDisplayService {
 			session,
 			publications: collaboration?.publications,
 			workItems: collaboration?.workItems,
-			readHistory: async (runtimeSessionId, sessionPath) =>
-				runtime.getSessionPath(runtimeSessionId) === sessionPath
-					? runtime.getFullHistory(runtimeSessionId)
-					: this.ledger
-						? this.previewMember!(session, runtimeSessionId, sessionPath)
-						: readTeamConversationHistory(runtimeSessionId, sessionPath),
+			readHistory: async (runtimeSessionId, sessionPath) => {
+				if (runtime.getSessionPath(runtimeSessionId) === sessionPath)
+					return runtime.getFullHistory(runtimeSessionId);
+				if (!this.ledger || !this.previewMember) throw new Error("Unbound Team member");
+				return this.previewMember(session, runtimeSessionId, sessionPath);
+			},
 			...(orderedMemberStates.length > 0
 				? {
 						runtimeStates: orderedMemberStates.map(({ memberId, runtimeSessionId, state }) => ({
@@ -207,25 +208,19 @@ function readTeamMessageRouting(value: unknown): TeamMessageRoutingRecord | unde
 }
 
 function teamActivities(
-	session: TeamSessionDocument,
 	workItems: readonly TeamWorkItem[],
 	attempts: readonly TeamMemberTurnAttempt[],
 	messages: readonly TeamSessionSnapshot["messages"][number][],
 ): TeamSessionSnapshot["activities"] {
 	const activities = new Map<string, TeamSessionSnapshot["activities"][number]>();
-	for (const activity of legacyActivities(session)) activities.set(delegationIdentity(activity), activity);
 	const attemptsById = new Map(attempts.map((attempt) => [attempt.id, attempt]));
 	for (const item of workItems) {
 		if (item.createdByParticipantId === "local-user") continue;
-		const previous = activities.get(
-			`${item.requestTurnId}\u0000${item.createdByParticipantId}\u0000${item.assignedToParticipantId}`,
-		);
 		const resultMessageTurnId = item.resultMessageId
 			? messages.find((message) => message.id === item.resultMessageId)?.turnId
 			: undefined;
 		const sourceTurnId =
 			(item.currentAttemptId ? attemptsById.get(item.currentAttemptId)?.sourceTurnId : undefined) ??
-			previous?.sourceTurnId ??
 			(resultMessageTurnId && resultMessageTurnId !== item.requestTurnId ? resultMessageTurnId : undefined);
 		const activity = {
 			kind: "delegation" as const,
@@ -243,31 +238,6 @@ function teamActivities(
 		activities.set(delegationIdentity(activity), activity);
 	}
 	return [...activities.values()].sort((left, right) => left.timestamp - right.timestamp);
-}
-
-function legacyActivities(session: TeamSessionDocument): TeamSessionSnapshot["activities"] {
-	const results = new Map(
-		session.events
-			.filter((event): event is Extract<typeof event, { type: "member-result" }> => event.type === "member-result")
-			.map((event) => [`${event.requestId}\u0000${event.memberId}`, event]),
-	);
-	return session.events.flatMap((event) => {
-		if (event.type !== "member-delegation") return [];
-		const result = results.get(`${event.requestId}\u0000${event.targetMemberId}`);
-		return [
-			{
-				kind: "delegation" as const,
-				id: event.id,
-				requestId: event.requestId,
-				...(result ? { sourceTurnId: result.sourceTurnId } : {}),
-				sourceMemberId: event.sourceMemberId,
-				targetMemberId: event.targetMemberId,
-				objective: event.objective,
-				state: result ? ("completed" as const) : ("waiting" as const),
-				timestamp: event.timestamp,
-			},
-		];
-	});
 }
 
 function delegationIdentity(activity: TeamSessionSnapshot["activities"][number]): string {

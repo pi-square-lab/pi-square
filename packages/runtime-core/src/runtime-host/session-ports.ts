@@ -48,8 +48,8 @@ export type CheckpointStopResult = "requested" | "already_requested" | "idle" | 
 export interface RuntimeSessionTurnControl {
 	/** 忙时仅核对已有提交；未命中返回 undefined，不得准入新输入或改变队列。 */
 	replayPrompt?(request: RuntimeTurnPrompt): Promise<RuntimeTurnPromptOutcome | undefined>;
-	prompt(request: RuntimeTurnPrompt): Promise<RuntimeTurnPromptOutcome | undefined>;
-	promptWhenAvailable(request: RuntimeTurnPrompt, signal?: AbortSignal): Promise<RuntimeTurnPromptOutcome | undefined>;
+	prompt(request: RuntimeTurnPrompt): Promise<RuntimeTurnPromptOutcome>;
+	promptWhenAvailable(request: RuntimeTurnPrompt, signal?: AbortSignal): Promise<RuntimeTurnPromptOutcome>;
 	queuePromptIfRunning?(request: RuntimeTurnPrompt): Promise<RuntimeQueuePromptIfRunningOutcome>;
 	continue(): Promise<void>;
 	retry(): Promise<void>;
@@ -131,8 +131,6 @@ export type RuntimeModelSelectionStrategy = "if-changed" | "always";
 
 /** 模型与思考等级的写配置边界；不提供外围推理任务所需的模型只读视图。 */
 export interface RuntimeSessionModelController {
-	/** 缺省沿用历史推断；后端已恢复会话默认值时，宿主不得用单轮回复覆盖。 */
-	readonly modelRestoration?: "history" | "backend";
 	selectModel(modelKey: string, strategy: RuntimeModelSelectionStrategy): Promise<void>;
 	/** 跨进程配置须在同一请求中核对目标模型和档位，等待后端确认后才能启动下一轮。 */
 	configureModel?(level: ThinkingLevel, modelKey?: string): Promise<void>;
@@ -214,7 +212,7 @@ export interface RuntimeRecalledQueuedMessage {
 }
 
 /**
- * 后端选用此端口时，命令必须在提交中复核修订，确认成功才能 resolve。
+ * 命令必须在提交中复核修订，确认成功才能 resolve。
  * 清空只针对该修订的原条目，不能连带删除提交期间加入的新输入。
  */
 export interface RuntimeSessionQueueCommands {
@@ -224,34 +222,17 @@ export interface RuntimeSessionQueueCommands {
 	enqueueContextCompaction(
 		request?: RuntimeContextCompactionRequest,
 		revision?: number,
-	): Promise<ReturnType<RuntimeSessionQueueController["enqueueContextCompaction"]>>;
-	clear(revision?: number): Promise<ReturnType<RuntimeSessionQueueController["clear"]>>;
+	): Promise<{ readonly status: "queued"; readonly id?: string; readonly pendingCount: number }>;
+	clear(revision?: number): Promise<{ readonly steering: readonly string[]; readonly followUp: readonly string[] }>;
 }
 
 export interface RuntimeSessionQueueController extends RuntimeSessionQueueView {
-	/** 只在未声明此端口时才沿用旧同步操作；命令失败不能切换入口重试。 */
-	readonly commands?: RuntimeSessionQueueCommands;
-	/** 缺省沿用宿主旁路；自持久化的队列仅向宿主发布视图。 */
-	readonly queuePersistence?: "sidecar" | "backend";
+	readonly commands: RuntimeSessionQueueCommands;
 	readSteeringMode(): RuntimeSessionInputQueueMode;
 	readFollowUpMode(): RuntimeSessionInputQueueMode;
 	readSteeringMessages(): readonly string[];
 	readFollowUpMessages(): readonly string[];
-	clear(): { readonly steering: readonly string[]; readonly followUp: readonly string[] };
-	/** 以下为 ADR-0060 的可管理队列能力。 */
 	readQueueState(): RuntimeSessionQueueStateView;
-	/** 完整可序列化快照（含 kernel 输入），宿主持久化 sidecar 用。 */
-	readQueueSnapshot(): unknown;
-	restoreQueue(snapshot: unknown): void;
-	removeQueued(id: string): boolean;
-	/** 原子撤回一条排队消息并返回其可还原内容；已被消费或不可编辑（如压缩屏障）时返回 null。 */
-	recallQueued?(id: string): RuntimeRecalledQueuedMessage | null;
-	reorderQueuedFollowUps(ids: readonly string[]): void;
-	enqueueContextCompaction(request?: RuntimeContextCompactionRequest): {
-		readonly status: "queued";
-		readonly id?: string;
-		readonly pendingCount: number;
-	};
 	/** running 时标记指定条目于安全点注入，空闲时直接开 turn；不阻塞等待 turn 结束。 */
 	sendQueuedNow(id: string): Promise<"promoted" | "started" | "missing">;
 	/** 解除 pause-on-terminal 并继续消费；不阻塞等待 turn 结束。 */
@@ -324,7 +305,7 @@ export interface RuntimeSessionContextController {
 
 export type RuntimeSessionContextDeliveryMode = "record" | "steer" | "followUp" | "nextTurn" | "triggerTurn";
 
-/** 通用 Session 上下文投递；调用方选择时序，Kernel 负责队列与持久化。 */
+/** 通用 Session 上下文投递；调用方选择时序，受管后端负责准入与持久化。 */
 export interface RuntimeSessionContextDeliveryController {
 	deliver(records: readonly SessionContextRecord[], mode: RuntimeSessionContextDeliveryMode): Promise<void>;
 }

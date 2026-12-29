@@ -38,25 +38,29 @@ describe("RuntimeHostSession convenience API", () => {
 		expect(handlers.size).toBe(0);
 	});
 
-	it("queues context compaction through the canonical session id", () => {
-		const queueSessionContextCompaction = vi.fn(() => ({
+	it("queues context compaction through the canonical session id", async () => {
+		const queueSessionContextCompactionAsync = vi.fn(() => ({
 			status: "queued" as const,
 			id: "compact-1",
 			pendingCount: 1,
 		}));
 		const host = {
 			readCanonicalSessionId: () => "session-canonical",
-			queueSessionContextCompaction,
+			queueSessionContextCompactionAsync,
 		} as unknown as RuntimeHost;
 		const session = new RuntimeHostSession(host, "session-alias");
 
-		expect(session.queueContextCompaction("keep decisions")).toEqual({
+		expect(await session.queueContextCompactionAsync("keep decisions", 3)).toEqual({
 			status: "queued",
 			id: "compact-1",
 			pendingCount: 1,
 		});
-		expect(queueSessionContextCompaction).toHaveBeenCalledWith("session-canonical", {
-			customInstructions: "keep decisions",
-		});
+		expect(queueSessionContextCompactionAsync).toHaveBeenCalledWith(
+			"session-canonical",
+			{
+				customInstructions: "keep decisions",
+			},
+			3,
+		);
 	});
 });

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteJSONAsync } from "@pi-square/toolkit/atomic-write";
 import { isAgentMode } from "../agent-modes/index.js";
+import { assertSessionMetadataPath } from "./session-directory-protection.js";
 
 /** 合法值来自 main/agent-modes 的模式注册表（ADR-0071），落盘校验见 normalizeDesktopAgentMode。 */
 export type DesktopAgentMode = string;
@@ -23,11 +24,8 @@ export function normalizeDesktopAgentMode(value: unknown): DesktopAgentMode {
 }
 
 export function resolveAgentModeStorePath(sessionPath: string): string {
+	assertSessionMetadataPath(sessionPath);
 	return join(dirname(sessionPath), STORE_FILE_NAME);
-}
-
-function sessionKey(sessionPath: string): string {
-	return basename(sessionPath).replace(/\.jsonl$/i, "");
 }
 
 async function readStore(storePath: string): Promise<Record<string, DesktopAgentMode>> {
@@ -47,14 +45,14 @@ async function readStore(storePath: string): Promise<Record<string, DesktopAgent
 /** 读取该会话创建时固化的工作模式；没有记录返回 undefined（调用方回落常量，不回落全局默认）。 */
 export async function readSessionAgentMode(sessionPath: string): Promise<DesktopAgentMode | undefined> {
 	const store = await readStore(resolveAgentModeStorePath(sessionPath));
-	return store[sessionKey(sessionPath)];
+	return store[basename(sessionPath)];
 }
 
 /** 固化该会话的工作模式。已有记录不覆盖：会话内模式不可变。 */
 export async function recordSessionAgentMode(sessionPath: string, mode: DesktopAgentMode): Promise<void> {
 	const storePath = resolveAgentModeStorePath(sessionPath);
 	const store = await readStore(storePath);
-	const key = sessionKey(sessionPath);
+	const key = basename(sessionPath);
 	if (store[key] === mode) return;
 	if (store[key] !== undefined) return;
 	await atomicWriteJSONAsync(storePath, { ...store, [key]: mode });

@@ -1,7 +1,6 @@
 import {
-	RuntimeAgentSessionAssemblyBackend,
+	InitializationRollbackScope,
 	type RuntimeAgentSessionResourcesOptions,
-	RuntimeOwnershipBinding,
 	type RuntimeSessionCreateRequest,
 } from "@pi-square/runtime-core";
 import { selectConversationDocumentModelMessages } from "@pi-square/runtime-core/conversation";
@@ -34,7 +33,6 @@ import {
 	type CodingAgentCompositionAgentRuntimeScope,
 	createCodingAgentCompositionAgentRuntimeScope,
 } from "./agent-runtime/composition-agent-runtime.js";
-import { createCodingAgentChildCompositionFactory } from "./subagent/child-composition-policy.js";
 
 export type { CodingAgentRuntimeToolRegistration } from "../runtime-contracts/index.js";
 export type {
@@ -49,7 +47,6 @@ export type {
 	CodingAgentRuntimeComposition,
 	CodingAgentRuntimeCompositionOptions,
 	CodingAgentRuntimeExtensionControls,
-	CodingAgentRuntimeHostRetrySettings,
 	CodingAgentRuntimeSessionConfiguration,
 	CodingAgentRuntimeSessionControls,
 	CodingAgentRuntimeSessionHookLifecycle,
@@ -59,10 +56,9 @@ export type {
 
 import {
 	type CodingAgentObservationRuntime,
-	createChildCodingAgentObservationOptions,
 	createCodingAgentObservationRuntime,
 } from "./observability/observation-runtime.js";
-import { mapCodingAgentRuntimeSessionCreationError, withCodingAgentRuntimeHostRetry } from "./runtime-host-retry.js";
+
 import { createCodingAgentSessionInitializationProfile } from "./session-initialization/profile.js";
 import { createCodingAgentSessionInitializationTransaction } from "./session-initialization/transaction.js";
 import { createCodingAgentCompositionShutdown } from "./session-lifecycle/composition-shutdown.js";
@@ -89,59 +85,45 @@ export async function createCodingAgentRuntimeComposition(
 ): Promise<CodingAgentRuntimeComposition> {
 	if (typeof productBackend !== "function") throw new Error("A managed product backend is required");
 	if (
-		options.conversationOwnershipManager ||
-		options.runtimeHostRetrySettings ||
+		"conversationOwnershipManager" in options ||
+		"runtimeHostRetrySettings" in options ||
 		options.enableSubagents ||
-		options.streamFn
+		"streamFn" in options
 	) {
 		throw new Error("The selected product backend owns storage, retries and child execution");
 	}
-	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW, productBackend);
-}
-
-/** 仅供未退役的内部对照装配，不从产品子路径导出。 */
-export function createComparisonComposition(options: CodingAgentRuntimeCompositionOptions) {
-	return createCodingAgentRuntimeCompositionInternal(options, EMPTY_MCP_TOOL_VIEW, undefined);
-}
-
-async function createCodingAgentRuntimeCompositionInternal(
-	options: CodingAgentRuntimeCompositionOptions,
-	inheritedMcpView: McpRuntimeToolView,
-	productBackend: CodingAgentProductBackendFactory | undefined,
-): Promise<CodingAgentRuntimeComposition> {
 	const observationRuntime = createCodingAgentObservationRuntime({
 		publisher: options.observationPublisher,
 		hub: options.observationHub,
 	});
-	let agentRuntimeScope: CodingAgentCompositionAgentRuntimeScope | undefined;
+	const rollback = new InitializationRollbackScope();
+	rollback.defer({ id: "observation-hub", rollback: () => observationRuntime.hub.close() });
 	try {
-		agentRuntimeScope = createCodingAgentCompositionAgentRuntimeScope({
+		const agentRuntimeScope = createCodingAgentCompositionAgentRuntimeScope({
 			configuration: options.agentRuntime,
 			observationPublisher: observationRuntime.publisher,
 		});
-		return await assembleCodingAgentRuntimeComposition(
+		rollback.defer({ id: "agent-runtime", rollback: () => agentRuntimeScope.close() });
+		const composition = await assembleCodingAgentRuntimeComposition(
 			options,
-			inheritedMcpView,
 			observationRuntime,
 			agentRuntimeScope,
 			productBackend,
+			rollback,
 		);
+		rollback.commit();
+		return composition;
 	} catch (error) {
-		const cleanupResults = await Promise.allSettled([agentRuntimeScope?.close(), observationRuntime.hub.close()]);
-		const cleanupErrors = cleanupResults.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
-		if (cleanupErrors.length > 0) {
-			throw new AggregateError([error, ...cleanupErrors], "Coding Agent Composition assembly and rollback failed");
-		}
-		throw error;
+		return rollback.rollback(error, "Coding Agent Composition assembly and rollback failed");
 	}
 }
 
 async function assembleCodingAgentRuntimeComposition(
 	options: CodingAgentRuntimeCompositionOptions,
-	inheritedMcpView: McpRuntimeToolView,
 	observationRuntime: CodingAgentObservationRuntime,
 	agentRuntimeScope: CodingAgentCompositionAgentRuntimeScope,
-	productBackend: CodingAgentProductBackendFactory | undefined,
+	productBackend: CodingAgentProductBackendFactory,
+	rollback: InitializationRollbackScope,
 ): Promise<CodingAgentRuntimeComposition> {
 	const observationPublisher = observationRuntime.publisher;
 	const cwd = options.cwd ?? ".";
@@ -156,7 +138,7 @@ async function assembleCodingAgentRuntimeComposition(
 		scenario,
 		activation: options.activation,
 		knowledgeRuntime: options.knowledgeRuntime,
-		inheritedMcpView,
+		inheritedMcpView: EMPTY_MCP_TOOL_VIEW,
 		mcpSource: options.mcpSource,
 		indexes: resourceRegistry.indexes,
 		tokenBudget: options.tokenBudget,
@@ -173,57 +155,18 @@ async function assembleCodingAgentRuntimeComposition(
 		mcpCoordinator,
 		tools,
 	} = toolSurface;
+	rollback.defer({ id: "coding-tools", rollback: () => tools.dispose() });
+	if (mcpCoordinator.sharedRuntimeAvailable) {
+		rollback.defer({ id: "mcp-synchronizer", rollback: () => mcpCoordinator.dispose() });
+	}
 	const persistence = await options.createConversationPersistence({
 		conversationDir: options.conversationDir,
 	});
-	const repository = persistence.repository;
+	rollback.defer({ id: "history-view", rollback: () => persistence.dispose() });
 	const baseConversationContextProjector = new CodingAgentConversationContextProjector();
 	const conversationContextOverlay = new CodingAgentConversationContextOverlay(baseConversationContextProjector);
 	const modelAdapter = new CodingAgentRuntimeModelAdapter(options.modelRegistry);
-	const acquireOwnership = async (sessionId: string): Promise<RuntimeOwnershipBinding<string> | undefined> => {
-		const manager = options.conversationOwnershipManager;
-		if (!manager) return undefined;
-		const sessionPath = persistence.resolveSessionPath(sessionId);
-		if (!sessionPath) throw new Error("Conversation ownership requires a persistent session path");
-		return RuntimeOwnershipBinding.acquire(manager, sessionPath);
-	};
-	const releaseOwnership = async (binding: RuntimeOwnershipBinding<string> | undefined): Promise<void> => {
-		if (!binding) return;
-		await binding.dispose();
-	};
-	const conversation = {
-		repository,
-		documentStore: persistence.documentStore,
-		continuationStore: persistence.continuationStore,
-		resolveConversationPath: persistence.resolveConversationPath,
-		resolveSessionDirectory: persistence.resolveSessionDirectory,
-		resolveSessionPath: persistence.resolveSessionPath,
-	};
-	const {
-		observationPublisher: _observationPublisher,
-		agentRuntime: _agentRuntime,
-		...optionsWithoutPublisher
-	} = options;
-	const createChildComposition = createCodingAgentChildCompositionFactory({
-		parentOptions: {
-			...optionsWithoutPublisher,
-			agentRuntime: agentRuntimeScope.childConfiguration(),
-			observationHub: createChildCodingAgentObservationOptions(options.observationHub, observationRuntime.hub),
-		},
-		createComposition: (child, view) => {
-			if (productBackend) throw new Error("Managed child execution requires a separate binding");
-			return createCodingAgentRuntimeCompositionInternal(child, view, undefined);
-		},
-	});
-	const assessChildSessionPath = async (conversationDir: string, sessionId: string, sessionPath: string) => {
-		const childPersistence = await options.createConversationPersistence({ conversationDir });
-		try {
-			return await childPersistence.assessSessionPath(sessionId, sessionPath);
-		} finally {
-			await childPersistence.dispose();
-		}
-	};
-	const productTurns: ProductTurnBindings | undefined = productBackend && new WeakMap();
+	const productTurns: ProductTurnBindings = new WeakMap();
 	const sessionInitialization = createCodingAgentSessionInitializationTransaction({
 		productTurns,
 		profile: sessionInitializationProfile,
@@ -235,23 +178,13 @@ async function assembleCodingAgentRuntimeComposition(
 		codingTools: tools,
 		registry: resourceRegistry,
 		mcpCoordinator,
-		conversation,
+		conversation: persistence,
 		readConversationModelMessages: async (sessionId) =>
 			selectConversationDocumentModelMessages(await persistence.documentStore.readDocument(sessionId)),
 		conversationContextOverlay,
 		modelAdapter,
 		extensionToolRuntime,
-		acquireOwnership,
-		rebindOwnership: async (binding, sessionId) => {
-			if (!binding) return;
-			const sessionPath = persistence.resolveSessionPath(sessionId);
-			if (!sessionPath) throw new Error("Conversation ownership requires a persistent session path");
-			await binding.rebind(sessionPath);
-		},
-		releaseOwnership,
 		resolveActivation: toolSurface.resolveActivation,
-		createChildComposition,
-		assessChildSessionPath,
 		imageSettingsSnapshots,
 	});
 	const agentSelection = agentRuntimeScope.createSelection((agentSessionContext, request) =>
@@ -270,28 +203,8 @@ async function assembleCodingAgentRuntimeComposition(
 			}),
 		},
 	};
-	const runtimeAgentBackend =
-		productBackend && productTurns
-			? createProductBackend(productBackend, resourceOptions, productTurns)
-			: new RuntimeAgentSessionAssemblyBackend({
-					...resourceOptions,
-					engine: {
-						streamFn: options.streamFn,
-						tracer: options.tracer,
-						tracing: options.tracing,
-					},
-					decorateAssembly: options.runtimeHostRetrySettings
-						? ({ request, session, assembly }) =>
-								withCodingAgentRuntimeHostRetry(
-									session,
-									assembly,
-									options.runtimeHostRetrySettings!,
-									observationPublisher,
-									readCodingAgentSessionOptions(request).automaticRetry !== false,
-								)
-						: undefined,
-					mapCreationError: mapCodingAgentRuntimeSessionCreationError,
-				});
+	const runtimeAgentBackend = createProductBackend(productBackend, resourceOptions, productTurns);
+	rollback.defer({ id: "product-backend", rollback: () => runtimeAgentBackend.dispose() });
 	const runtimeHostBackend = {
 		createAssembly: (request: RuntimeSessionCreateRequest) => {
 			selectCodingAgentSession(request, agentRuntimeScope.agentId, scenario);

@@ -1,65 +1,46 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { SessionExtensionFunctionRegistry } from "@pi-square/runtime-core/session-extensions";
-import { clearSessionGrants, listSessionGrants } from "@pi-square/runtime-node/sandbox";
+import { type Context, createAssistantMessageEventStream } from "@pi-square/ai";
+import { type ManualChildRow, manualTeamTool } from "@pi-square/runtime-pi-durable";
 import { expect, it, onTestFinished } from "vitest";
-import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
-import { CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION } from "../../src/execution/sandbox/authorization-contract.js";
-import { defaultSubagentSettings } from "../../src/runtime-contracts/subagent-catalog.js";
-import { assistant, createBaselineSession, type ModelCall } from "./baseline-session.js";
-import { gate } from "./parallel-tools.js";
+import { assistant, createBaselineSession } from "./baseline-session.js";
 
-it.each(["sandbox", "full-access"] as const)("子会话的能力不超过父会话且授权随关闭清除：%s", async (executionMode) => {
-	const childId = `child-${executionMode}`;
-	let sequence = 0;
-	const functions = new SessionExtensionFunctionRegistry();
-	onTestFinished(() => {
-		functions.close();
-		clearSessionGrants(childId);
-	});
-	const grants: string[] = [];
-	functions.register(CODING_AGENT_SANDBOX_AUTHORIZATION_FUNCTION, async ({ sessionId }) => {
-		grants.push(sessionId);
-		return "allow_session";
-	});
-	let receipt: unknown;
-	const done = gate();
-	const respond = async ({ sessionId, context }: ModelCall) => {
-		if (sessionId !== childId) {
-			await done.ready;
-			return "finished";
-		}
-		const last = context.messages.at(-1);
-		if (last?.role === "toolResult" && last.toolCallId === "child-call") {
-			receipt = last;
-			return "done";
-		}
-		const name =
-			executionMode === "sandbox" ? "read" : context.tools?.find((t) => ["bash", "shell"].includes(t.name))?.name;
-		if (!name) throw new Error("Missing child command");
-		return assistant(
-			[
-				{
-					type: "toolCall",
-					id: "child-call",
-					name,
-					arguments:
-						name === "read"
-							? { path: "../shared.txt" }
-							: { command: "echo unexpected > started.txt", run_in_background: true },
-				},
-			],
-			"toolUse",
-		);
-	};
+it.each([false, true])("子任务独立审批，不继承父权限，停止后重开不重派：批准=%s", async (approved) => {
+	const frames: Context[] = [];
+	const approvals: string[] = [];
+	let rows: readonly ManualChildRow[] = [];
+	let stop: ((ids: readonly string[]) => Promise<void>) | undefined;
+	let cancelled = false;
 	const run = await createBaselineSession({
-		session: { executionMode, enableBackgroundTasks: false },
-		composition: {
-			sessionExtensionFunctions: functions,
-			enableSubagents: true,
-			readSubagentCatalog: () => ({ settings: defaultSubagentSettings(), plugins: [] }),
-			createSubagentId: () => (++sequence === 1 ? childId : `${childId}-${sequence}`),
-			activation: { mode: "explicit", toolNames: ["subagent_master", "read", "bash", "shell"] },
+		composition: { activation: { mode: "explicit", toolNames: [manualTeamTool.name, "read", "write"] } },
+		session: { sessionRuntimeTools: [{ scopeUse: ["cli"], category: "core", tool: manualTeamTool }] },
+		manualChildren: {
+			revoked: new AbortController().signal,
+			instructions: { reviewer: "Review", analyst: "Analyze", planner: "Plan" },
+			async approve(request) {
+				approvals.push(request.prompt);
+				if (!approved) return;
+				return (model, context, options) => {
+					frames.push(context);
+					const output = createAssistantMessageEventStream();
+					options?.signal?.addEventListener(
+						"abort",
+						() => {
+							cancelled = true;
+							output.push({
+								type: "error",
+								reason: "aborted",
+								error: { ...assistant([], "aborted"), model: model.id },
+							});
+						},
+						{ once: true },
+					);
+					return output;
+				};
+			},
+			changed(items, interrupt) {
+				rows = items;
+				stop = interrupt;
+				return { source: "tool", type: "session.extension", extensionId: "test", event: "rows", payload: items };
+			},
 		},
 		responses: [
 			assistant(
@@ -67,40 +48,93 @@ it.each(["sandbox", "full-access"] as const)("子会话的能力不超过父会�
 					{
 						type: "toolCall",
 						id: "dispatch",
-						name: "subagent_master",
+						name: manualTeamTool.name,
 						arguments: {
-							description: "child",
 							action: "dispatch",
-							tasks: [{ type: "implementer", summary: "check", prompt: "check" }],
+							tasks: [{ type: "reviewer", summary: "check", prompt: "check only" }],
 						},
 					},
 				],
 				"toolUse",
 			),
-			respond,
-			respond,
-			respond,
-			"ok",
+			"complete",
 		],
 	});
-	let closed = false;
-	onTestFinished(async () => {
-		if (!closed) await run.close();
-	});
-	await writeFile(join(run.workspace, "..", "shared.txt"), "private");
-	run.session.subscribe((event) => {
-		const child = readCodingAgentSubagentsObservation(event)?.find((entry) => entry.id === childId);
-		if (child && ["completed", "failed", "interrupted"].includes(child.status)) done.release();
-	});
-	await run.session.prompt("delegate");
-	if (executionMode === "sandbox") {
-		expect(grants).toEqual([childId]);
-		expect(JSON.stringify(receipt)).toContain("private");
+	onTestFinished(() => run.close());
+	const request = { text: "private parent request", messageId: "delegate-once" };
+	await expect(run.session.prompt(request)).resolves.toMatchObject({ status: "completed" });
+	expect(approvals).toEqual(["check only"]);
+	if (approved) {
+		await expect.poll(() => frames.length).toBe(1);
+		expect(frames[0].tools ?? []).toEqual([]);
+		expect(frames[0].messages).toMatchObject([{ role: "user", content: "check only" }]);
+		expect(JSON.stringify(frames)).not.toContain(request.text);
+		if (!stop || !rows[0]) throw new Error("Missing task receipt");
+		await stop([rows[0].id]);
+		await expect.poll(() => rows[0]?.status).toBe("interrupted");
+		expect(cancelled).toBe(true);
 	} else {
-		expect(receipt).toMatchObject({ role: "toolResult", isError: true });
-		await expect(readFile(join(run.workspace, "started.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+		expect(rows).toEqual([]);
+		expect(JSON.stringify(run.calls[1].context.messages)).toContain("CHILD_DENIED");
 	}
-	closed = true;
-	await run.close();
-	expect(listSessionGrants(childId)).toEqual([]);
+	const previous = rows;
+	await run.reopen();
+	await run.session.prompt(request);
+	expect(rows).toEqual(previous);
+	expect(run.calls).toHaveLength(2);
+	expect(approvals).toEqual(["check only"]);
+	expect(frames).toHaveLength(approved ? 1 : 0);
+});
+
+it("追加审批被拒绝时保留已完成结果，重开不会自动再派发", async () => {
+	let rows: readonly ManualChildRow[] = [];
+	let read: ((id: string) => Promise<string | undefined>) | undefined;
+	const approvals: string[] = [];
+	const call = (id: string, args: Record<string, unknown>) =>
+		assistant([{ type: "toolCall", id, name: manualTeamTool.name, arguments: args }], "toolUse");
+	const run = await createBaselineSession({
+		composition: { activation: { mode: "explicit", toolNames: [manualTeamTool.name] } },
+		session: { sessionRuntimeTools: [{ scopeUse: ["cli"], category: "core", tool: manualTeamTool }] },
+		manualChildren: {
+			instructions: { reviewer: "Review", analyst: "Analyze", planner: "Plan" },
+			revoked: new AbortController().signal,
+			async approve(request) {
+				approvals.push(request.prompt);
+				if (request.prior) return;
+				return () => {
+					const stream = createAssistantMessageEventStream();
+					stream.push({
+						type: "done",
+						reason: "stop",
+						message: assistant([{ type: "text", text: "original result" }]),
+					});
+					return stream;
+				};
+			},
+			changed(items, _stop, result) {
+				rows = items;
+				read = result;
+				return { source: "tool", type: "session.extension", extensionId: "test", event: "rows", payload: rows };
+			},
+		},
+		responses: [
+			call("first", { action: "dispatch", tasks: [{ type: "analyst", summary: "inspect", prompt: "inspect" }] }),
+			"started",
+			() => call("next", { action: "append", id: rows[0].id, prompt: "private follow-up" }),
+			"refused",
+		],
+	});
+	onTestFinished(() => run.close());
+	await run.session.prompt("first");
+	await expect.poll(() => rows[0]?.status).toBe("completed");
+	const [original] = rows;
+	const request = { text: "append", messageId: "second" };
+	await run.session.prompt(request);
+	expect(JSON.stringify(run.calls[3].context.messages)).toContain("CHILD_DENIED");
+	await run.reopen();
+	await run.session.prompt(request);
+	expect(rows).toEqual([original]);
+	expect(await read?.(original.id)).toBe("original result");
+	expect(approvals).toEqual(["inspect", "private follow-up"]);
+	expect(run.calls).toHaveLength(4);
 });

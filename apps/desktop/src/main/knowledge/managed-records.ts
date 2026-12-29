@@ -7,7 +7,6 @@ import {
 	knowledgeVersion,
 } from "@pi-square/cli-host/durable/text-binding";
 import { CODING_AGENT_KNOWLEDGE_TEXT_GUIDE } from "@pi-square/coding-agent/composition";
-import type { HistoryEntry } from "@pi-square/runtime-core";
 import { processingRecordsCwd } from "@pi-square/runtime-knowledge";
 import type { DurableCatalogRow } from "@pi-square/runtime-node/durable";
 import { z } from "zod";
@@ -105,7 +104,7 @@ export function createKnowledgeRecords(
 				all.push(...(await rows(join(root, entry.name))));
 			} catch {
 				check();
-				// 在写、缺索引或损坏的一轮不可展示，不影响旧 JSONL 及其他可验证轮次。
+				// 在写、缺索引或损坏的一轮不可展示，不影响其他可验证轮次。
 				getAppLogger("knowledge-service").warn("Knowledge history round unavailable");
 			}
 		}
@@ -116,16 +115,10 @@ export function createKnowledgeRecords(
 		if (!owns(path)) return;
 		return (await rows(dirname(dirname(path)))).find((row) => row.path === path);
 	}
-	async function read(path: string, id: string, preview: boolean) {
+	const readPage = reader.recordPages(async (path) => {
 		if (!owns(path)) throw new Error("Invalid knowledge path");
-		const bound = await source(dirname(dirname(path)));
-		const history = await reader.read<HistoryEntry[]>(
-			{ kind: "history", id, path, tail: preview ? 40 : undefined },
-			bound,
-		);
-		check();
-		return history;
-	}
-	return { cwd, root, signal, owns, list, lookup, read, check, drain: reader.drain };
+		return source(dirname(dirname(path)));
+	});
+	return { cwd, root, signal, owns, list, lookup, readPage, check, drain: reader.drain };
 }
 export type KnowledgeRecords = ReturnType<typeof createKnowledgeRecords>;

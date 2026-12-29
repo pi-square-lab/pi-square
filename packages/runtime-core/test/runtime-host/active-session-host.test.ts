@@ -35,18 +35,8 @@ describe("RuntimeActiveSessionHost", () => {
 			},
 			initialSession: initial.session,
 			sessionOptions: {},
-			conversationDir: "virtual://conversations",
-			defaultCwd: "virtual://workspace",
-			sessionCatalog: {
-				ownsSession: async () => false,
-				listProjects: async () => [],
-				listSessions: async () => [],
-				renameSession: async () => undefined,
-				deleteSessionArtifacts: async () => undefined,
-			},
 			createSessionId: () => "next",
 			resolveSessionId: (path) => path.slice("virtual://session/".length),
-			resolveSessionPath: (sessionId) => `virtual://session/${sessionId}`,
 			lifecycle: {
 				before: async ({ kind }) => {
 					hookOrder.push(`before:${kind}`);
@@ -75,6 +65,40 @@ describe("RuntimeActiveSessionHost", () => {
 		expect(next.dispose).toHaveBeenCalledOnce();
 	});
 
+	it.each([false, true])("切换失败保留新族、还原原会话，重试释放失败的租约：%s", async (failDispose) => {
+		const initial = createSession("initial");
+		const next = createSession("next");
+		const writers = new Set([initial.session.sessionId, next.session.sessionId]);
+		for (const { session, dispose } of [initial, next]) {
+			dispose.mockImplementation(async () => {
+				if (!writers.delete(session.sessionId)) throw new Error("Duplicate release");
+			});
+		}
+		if (failDispose) next.dispose.mockRejectedValueOnce(new Error("lease busy"));
+		const host = new RuntimeActiveSessionHost({
+			runtime: {
+				sessions: { create: async () => next.session, resume: async () => next.session },
+				sessionHooks: { end: async () => {}, start: () => {}, discard: () => {} },
+				quiesceSessionBackgroundCommands: async () => {},
+				preserveSessionExecutionContext: async () => {},
+			},
+			initialSession: initial.session,
+			sessionOptions: {},
+			createSessionId: () => "next",
+			resolveSessionId: () => "next",
+			lifecycle: {
+				async after() {
+					throw new Error("transition failed");
+				},
+			},
+		});
+		await expect(host.newSession()).rejects.toThrow(/transition failed/i);
+		expect(host.readSession()).toBe(initial.session);
+		expect([...writers]).toEqual(failDispose ? ["initial", "next"] : ["initial"]);
+		await host.dispose();
+		expect(writers.size).toBe(0);
+	});
+
 	it("routes listener and committed transition cleanup failures through the shared Observation publisher", async () => {
 		const initial = createSession("initial");
 		const next = createSession("next");
@@ -89,18 +113,8 @@ describe("RuntimeActiveSessionHost", () => {
 			},
 			initialSession: initial.session,
 			sessionOptions: {},
-			conversationDir: "virtual://conversations",
-			defaultCwd: "virtual://workspace",
-			sessionCatalog: {
-				ownsSession: async () => false,
-				listProjects: async () => [],
-				listSessions: async () => [],
-				renameSession: async () => {},
-				deleteSessionArtifacts: async () => {},
-			},
 			createSessionId: () => "next",
 			resolveSessionId: (path) => path.slice("virtual://session/".length),
-			resolveSessionPath: (sessionId) => `virtual://session/${sessionId}`,
 			observationPublisher: createRuntimeObservationPublisher({
 				port: {
 					record: (record) => {

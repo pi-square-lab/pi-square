@@ -91,6 +91,11 @@ it("不注册旧摘录操作，旧文件或伪造句柄不能通过 IPC 打开�
 	await expect(
 		ipc.handlers.get("pi-square:session:viewer-subscribe")!({ ...event, senderFrame: {} }, source.sessionPath),
 	).rejects.toThrow(/owner/);
+	for (const mode of [{ before: "x".repeat(97) }, { before: "unknown", offset: 0 }, { before: "forged" }]) {
+		await expect(ipc.handlers.get("pi-square:session:viewer-open")!(event, source.sessionPath, mode)).rejects.toThrow(
+			/viewer/i,
+		);
+	}
 	expect([...ipc.subscribed]).toEqual([source.sessionId]);
 });
 it("清空默认会话只委托受保护的目录命令，不得绕过单条删除再递归扫目录", () => {

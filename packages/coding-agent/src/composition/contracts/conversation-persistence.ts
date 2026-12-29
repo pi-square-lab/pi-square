@@ -1,21 +1,14 @@
 import type { ConversationDocumentStore } from "@pi-square/runtime-core/conversation";
-import type { ConversationContinuationStore, ConversationRepository } from "@pi-square/runtime-core/kernel";
 
-export type CodingAgentConversationSessionPathAssessment = "valid" | "path-mismatch" | "missing" | "not-file";
-
-/** Composition 所需的完整 Conversation 持久化端口。 */
+/** Composition 所需的受管历史视图，写入只通过持锁的后端。 */
 export interface CodingAgentConversationPersistence {
-	readonly repository: ConversationRepository;
-	readonly documentStore: ConversationDocumentStore;
-	readonly continuationStore: ConversationContinuationStore;
-	/** 供内部资源关联使用；内存实现可以返回虚拟地址。 */
+	readonly documentStore: Pick<ConversationDocumentStore, "readDocument">;
+	/** 由本次受管绑定核验的会话关联路径。 */
 	resolveConversationPath(sessionId: string): string;
-	/** 持久化会话制品所在位置；内存实现必须返回 undefined。 */
+	/** 宿主允许产品观察的会话制品目录。 */
 	resolveSessionDirectory(sessionId: string): string | undefined;
-	/** 对外暴露的可恢复会话路径；内存实现必须返回 undefined。 */
+	/** 对外暴露的可恢复会话路径；没有授权时不提供。 */
 	resolveSessionPath(sessionId: string): string | undefined;
-	/** 在具体存储介质中校验恢复目标，不向产品层暴露文件系统 API。 */
-	assessSessionPath(sessionId: string, sessionPath: string): Promise<CodingAgentConversationSessionPathAssessment>;
 	dispose(): Promise<void>;
 }
 

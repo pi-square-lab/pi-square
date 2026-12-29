@@ -7,24 +7,11 @@ export type {
 	RuntimeSessionLifecyclePhase,
 	RuntimeSessionObservationEvent,
 } from "../session-observation.js";
-export { AgentCoreTurnEngine, type AgentCoreTurnEngineOptions } from "./agent-core-turn-engine.js";
-export {
-	AgentSession,
-	type CreateAgentSessionOptions,
-	createAgentSession,
-	resumeAgentSession,
-} from "./agent-session.js";
 export {
 	ConsecutiveFailureCircuitBreaker,
 	type ConsecutiveFailureCircuitBreakerOptions,
 	type ConsecutiveFailureCircuitBreakerSnapshot,
 } from "./consecutive-failure-circuit-breaker.js";
-export {
-	type ContextCompactionCommitInput,
-	type ContextCompactionCommitOutput,
-	ContextCompactionCommitter,
-	type ContextCompactionCommitterOptions,
-} from "./context-compaction-committer.js";
 export {
 	type ContextCompositionLifecycleOptions,
 	createContextCompositionLifecycle,
@@ -40,11 +27,8 @@ export type {
 	AgentRunPreparationContext,
 	AgentRunPreparationResult,
 	AgentRunPreparer,
-	AgentSessionState,
-	AppendResult,
 	CapabilityBinding,
 	Clock,
-	CompactionRecord,
 	CompiledRuntimeSnapshot,
 	ContextAppendedEvent,
 	ContextCompactionCommitResult,
@@ -62,26 +46,16 @@ export type {
 	ContinuationMessage,
 	ContinuationPolicy,
 	ContinuationPolicyContext,
-	ContinueConversationInput,
 	ConversationContextProjector,
 	ConversationContinuationDirective,
 	ConversationContinuationResult,
-	ConversationContinuationStore,
-	ConversationContinuedEvent,
 	ConversationMetadata,
-	ConversationRepository,
-	ConversationSnapshot,
-	CreateConversationInput,
-	EventSink,
 	FeatureContribution,
 	FeatureContributionContext,
 	FeaturePrepareContext,
-	HandledSessionInputResult,
 	IdGenerator,
 	InstructionBlock,
 	InstructionCacheability,
-	KernelEvent,
-	LegacyCompactionRecord,
 	ManualContextCompactionInput,
 	ManualContextCompactionRuntime,
 	ManualContextCompactionStrategy,
@@ -99,17 +73,12 @@ export type {
 	ModelCallSideRequest,
 	ModelCallSideRequestFactory,
 	ModelCallSideRequestStreamOptions,
-	ObserverFailedEvent,
 	PreparedContext,
-	QueuedSessionInput,
-	QueuedSessionInputResult,
-	QueueSessionInputIfRunningResult,
 	RuntimeCapabilityDefinition,
-	RuntimeExecutionObservationEnvelope,
 	RuntimeInputRequestPreparationContext,
 	RuntimeInputRequestPreparationResult,
 	RuntimeInputRequestPreparer,
-	RuntimeSessionObservationEnvelope,
+	RuntimeSessionContextAppender,
 	RuntimeSnapshot,
 	RuntimeSnapshotAcquireContext,
 	RuntimeSnapshotAcquireReason,
@@ -126,37 +95,17 @@ export type {
 	SessionInput,
 	SessionInputQueueMode,
 	SessionInputRequest,
-	SessionQueueOperation,
-	SessionSendOptions,
-	SessionSendResult,
-	SessionStreamingBehavior,
 	StoredConversation,
 	StoredSessionEvent,
 	ToolPolicy,
 	ToolPolicyRequest,
 	TurnCompletedEvent,
 	TurnContinuedEvent,
-	TurnEngineContextCheckpointHandler,
-	TurnEngineContextCheckpointRequest,
-	TurnEngineContextCheckpointResult,
-	TurnEngineEvent,
-	TurnEnginePort,
-	TurnEngineRequest,
 	TurnFailedEvent,
-	TurnInputQueue,
 	TurnObserver,
-	TurnPipelineStage,
-	TurnPipelineStageEvent,
-	TurnResult,
-	TurnSessionIdentity,
 	TurnStartedEvent,
 	TurnTransferredEvent,
 } from "./contracts.js";
-export {
-	type ConversationRecoveryPlan,
-	type ConversationRecoveryPolicy,
-	FailInterruptedTurnRecoveryPolicy,
-} from "./conversation-recovery.js";
 export {
 	createDefaultRuntimeCapabilityDefinition,
 	DEFAULT_RUNTIME_RESERVED_OUTPUT_TOKENS,
@@ -165,7 +114,6 @@ export {
 	DenyAllToolPolicy,
 } from "./default-capabilities.js";
 export {
-	NoopEventSink,
 	PassthroughContextStrategy,
 	RandomIdGenerator,
 	StaticRuntimeSnapshotProvider,
@@ -174,16 +122,12 @@ export {
 export {
 	featureConfigurationError,
 	featureConflictError,
-	isTurnPersistenceError,
 	KERNEL_ERROR_CODES,
 	KernelError,
 	type KernelErrorCode,
 	sessionBusyError,
 	sessionClosedError,
 	snapshotProviderClosedError,
-	TurnExecutionError,
-	TurnPersistenceError,
-	turnPersistenceError,
 	turnProtocolError,
 } from "./errors.js";
 export { FeatureCompiler, type FeatureCompilerOptions } from "./feature-compiler.js";
@@ -211,19 +155,6 @@ export {
 } from "./runtime-observations.js";
 export { AtomicRuntimeSnapshotProvider } from "./runtime-snapshot-provider.js";
 export {
-	BufferedRuntimeSessionContext,
-	type RuntimeSessionContextAppender,
-	type RuntimeSessionContextBuffer,
-} from "./session-context-buffer.js";
-export {
-	type ClearedSessionInputs,
-	SessionInputQueue,
-	type SessionInputQueueEntry,
-	type SessionInputQueueOptions,
-	type SessionInputQueueSnapshot,
-} from "./session-input-queue.js";
-export {
 	RuntimeToolExecutionError,
 	type RuntimeToolExecutionErrorDetails,
 } from "./tool-execution-error.js";
-export { TurnPipeline, type TurnPipelineOptions } from "./turn-pipeline.js";

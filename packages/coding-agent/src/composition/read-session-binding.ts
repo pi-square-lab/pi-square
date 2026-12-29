@@ -61,11 +61,7 @@ function assertReadSessionConfiguration(
 	}
 	for (const [key, value] of Object.entries(session)) {
 		if (value === undefined || READ_SESSION_FIELDS.has(key)) continue;
-		if (
-			value === false &&
-			["enableBackgroundTasks", "automaticRetry", "includeAgentSkills", "memoryMode"].includes(key)
-		)
-			continue;
+		if (value === false && ["enableBackgroundTasks", "includeAgentSkills", "memoryMode"].includes(key)) continue;
 		throw new Error(`Unsupported read-only Coding Agent Session field: ${key}`);
 	}
 }

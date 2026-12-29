@@ -3,8 +3,8 @@ import { RUNTIME_AGENT_ERROR_CODES, RuntimeAgentError } from "../agents/index.js
 import { createRuntimeId } from "../id-generator.js";
 import { RetryableCleanup, RetryableCloseController } from "../lifecycle/retryable-cleanup.js";
 import type { RuntimeObservationPublisher } from "../observation/index.js";
-import type { RuntimeResourceContext, RuntimeResources } from "./composed-runtime-factory.js";
 import { RuntimeAgentInstancePool } from "./runtime-agent-instance-pool.js";
+import type { RuntimeResourceContext, RuntimeResources } from "./runtime-resources.js";
 import type { RuntimeSessionCreateRequest } from "./session-backend.js";
 
 export interface RuntimeAgentSessionIdentity {
@@ -60,8 +60,8 @@ export interface RuntimeAgentPreparedInstance {
 
 type AcquiredResources = RuntimeResources & { dispose(): Promise<void> };
 
-/** 两个入口各自跟踪完整创建事务，避免在已准入操作的中途再次检查关闭门。 */
-export abstract class RuntimeAgentSessionResourceScope {
+/** 仅激活产品资源，调用者持有返回的租约；不创建执行会话或读写历史。 */
+export class RuntimeAgentSessionResources {
 	private readonly instancePool: RuntimeAgentInstancePool;
 	private readonly identity: RuntimeAgentSessionIdentityResolver;
 	private readonly pendingCreations = new Set<Promise<unknown>>();
@@ -108,7 +108,7 @@ export abstract class RuntimeAgentSessionResourceScope {
 		return this.closeController.run();
 	}
 
-	protected trackCreation<T>(create: () => Promise<T>): Promise<T> {
+	private trackCreation<T>(create: () => Promise<T>): Promise<T> {
 		if (this.closed) {
 			return Promise.reject(
 				new RuntimeAgentError(RUNTIME_AGENT_ERROR_CODES.CLOSED, "Runtime Agent Backend is closed"),
@@ -129,7 +129,7 @@ export abstract class RuntimeAgentSessionResourceScope {
 		);
 	}
 
-	protected async resolveInput(request: RuntimeSessionCreateRequest): Promise<RuntimeAgentAssemblyCreateInput> {
+	private async resolveInput(request: RuntimeSessionCreateRequest): Promise<RuntimeAgentAssemblyCreateInput> {
 		const { sessionId } = await this.identity.resolve(request);
 		if (!sessionId || sessionId.trim() !== sessionId) {
 			throw new RuntimeAgentError(
@@ -140,7 +140,7 @@ export abstract class RuntimeAgentSessionResourceScope {
 		return { request, sessionId };
 	}
 
-	protected async createResources(
+	private async createResources(
 		input: RuntimeAgentAssemblyCreateInput,
 		resourceContext: RuntimeResourceContext,
 	): Promise<AcquiredResources> {
@@ -211,10 +211,6 @@ export abstract class RuntimeAgentSessionResourceScope {
 			throw error;
 		}
 	}
-}
-
-/** 仅激活 Agent 资源。调用者持有每次返回的租约，不创建执行会话或读写历史。 */
-export class RuntimeAgentSessionResources extends RuntimeAgentSessionResourceScope {
 	acquire(request: RuntimeSessionCreateRequest, context: RuntimeResourceContext): Promise<AcquiredResources> {
 		return this.trackCreation(async () => this.createResources(await this.resolveInput(request), context));
 	}

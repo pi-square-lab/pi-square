@@ -20,10 +20,6 @@ export default defineConfig({
 				find: "@pi-square/runtime-core/observation",
 				replacement: resolve(import.meta.dirname, "../../packages/runtime-core/src/observation/index.ts"),
 			},
-			{
-				find: "@pi-square/runtime-node/conversation/legacy",
-				replacement: resolve(import.meta.dirname, "../../packages/runtime-node/src/conversation/legacy.ts"),
-			},
 			{ find: "@", replacement: resolve(import.meta.dirname, "./src") },
 			{ find: "@shared", replacement: resolve(import.meta.dirname, "./src/renderer/shared") },
 			{ find: "@domains", replacement: resolve(import.meta.dirname, "./src/renderer/domains") },
@@ -50,8 +46,8 @@ export default defineConfig({
 				replacement: resolve(import.meta.dirname, "../../packages/coding-agent/src/public-api/codemode.ts"),
 			},
 			{
-				find: "#test/coding-agent-comparison",
-				replacement: resolve(import.meta.dirname, "../../packages/coding-agent/test/fixtures/comparison-composition.ts"),
+				find: "#test/durable-composition",
+				replacement: resolve(import.meta.dirname, "../../packages/coding-agent/test/fixtures/conversation-persistence.ts"),
 			},
 			{
 				find: "@pi-square/coding-agent/composition",
@@ -89,10 +85,6 @@ export default defineConfig({
 			{
 				find: "@pi-square/coding-agent/hooks",
 				replacement: resolve(import.meta.dirname, "../../packages/coding-agent/src/public-api/hooks.ts"),
-			},
-			{
-				find: "@pi-square/coding-agent/historical-sessions",
-				replacement: resolve(import.meta.dirname, "../../packages/coding-agent/src/public-api/historical-sessions.ts"),
 			},
 			{
 				find: "@pi-square/coding-agent/profile",
@@ -165,10 +157,6 @@ export default defineConfig({
 			{
 				find: "@pi-square/runtime-storage/conversation",
 				replacement: resolve(import.meta.dirname, "../../packages/runtime-storage/src/conversation/index.ts"),
-			},
-			{
-				find: "@pi-square/runtime-node/conversation",
-				replacement: resolve(import.meta.dirname, "../../packages/runtime-node/src/conversation/index.ts"),
 			},
 			{
 				find: "@pi-square/runtime-node/host",

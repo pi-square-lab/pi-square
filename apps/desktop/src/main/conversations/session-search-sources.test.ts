@@ -1,8 +1,7 @@
 import type * as FsPromises from "node:fs/promises";
-import { resolve } from "node:path";
 import type { RuntimeHost } from "@pi-square/runtime-core";
-import { describe, expect, it, vi } from "vitest";
-import { listDesktopSessionSearchSources, narrowSessionSearchSources } from "./session-search-sources.js";
+import { expect, it, vi } from "vitest";
+import { listDesktopSessionSearchSources } from "./session-search-sources.js";
 
 const probes = vi.hoisted(() => ({ readFile: vi.fn(), getProject: vi.fn() }));
 vi.mock("../batch-tasks/batch-task-storage.js", () => ({ getProject: probes.getProject }));
@@ -49,38 +48,11 @@ it("展示来源不探测本机或 SSH 项目元数据，也不预读批量及�
 		["project", "ssh://host/srv/app"],
 		["project", "C:/knowledge"],
 	]);
-	expect(sources[0].sessionDir).toBe("C:/conversation/sessions");
+	expect(sources[0]).toEqual({ cwd: "C:/conversation", kind: "conversation" });
 	expect(sources[3]).toEqual({ cwd: "C:/batch", kind: "batch", name: "Batch" });
 	lease.abort();
 	const remaining = await listDesktopSessionSearchSources(runtime);
 	expect(
 		remaining.filter(({ kind, cwd }) => kind === "batch" || cwd === "C:/knowledge" || cwd === "C:/batch"),
 	).toEqual([]);
-});
-
-describe("narrowSessionSearchSources", () => {
-	const sources = [
-		{ cwd: "C:/conversation", kind: "conversation" as const },
-		{ cwd: "C:/im", kind: "claw" as const },
-		{ cwd: "C:/project", kind: "project" as const, name: "Project" },
-		{ cwd: "C:/other", kind: "project" as const, name: "Other" },
-		{ cwd: "C:/batch", kind: "batch" as const, name: "Batch", sessions: [] },
-	];
-
-	it("保留活动工作区和批量分桶", () => {
-		const narrowed = narrowSessionSearchSources(sources, ["C:/project", "C:/conversation/chat-1"]);
-		expect(narrowed.map((source) => source.cwd)).toEqual(["C:/conversation", "C:/project", "C:/batch"]);
-		expect(narrowSessionSearchSources(sources, ["C:/im"]).map((source) => source.cwd)).toEqual(["C:/im", "C:/batch"]);
-	});
-
-	it("未知工作区不收窄来源", () => {
-		expect(narrowSessionSearchSources(sources, ["C:/project", undefined])).toHaveLength(sources.length);
-	});
-
-	it("SSH 项目主键不能和同名的本地路径混淆", () => {
-		const cwd = "ssh://host/srv/App";
-		const remote = { cwd, kind: "project" as const };
-		const alias = { ...remote, cwd: resolve(cwd) };
-		expect(narrowSessionSearchSources([remote, alias], [`${cwd}/`])).toEqual([remote]);
-	});
 });

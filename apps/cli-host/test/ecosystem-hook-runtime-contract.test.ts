@@ -20,7 +20,8 @@ import {
 	type HookDispatchOutcome,
 } from "@pi-square/coding-agent/hooks";
 import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host-services";
-import type { RuntimeHostSession, RuntimeSessionCatalog } from "@pi-square/runtime-core";
+import type { RuntimeHostSession } from "@pi-square/runtime-core";
+import { durableFamilyPath } from "@pi-square/runtime-pi-durable";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	createCodingAgentRuntimeComposition,
@@ -99,24 +100,17 @@ describe("Session-local Ecosystem Hook Runtime contract", { timeout: INTEGRATION
 		expect(messageTexts(modelCalls[0])).toEqual(
 			expect.arrayContaining(["session context: startup", "prompt context: first prompt", "first prompt"]),
 		);
-		expect(messageTexts(modelCalls[1])).not.toContain("pre-tool context");
-		expect(messageTexts(modelCalls[1])).not.toContain("post-tool context");
+		expect(messageTexts(modelCalls[1])).toContain("pre-tool context");
+		expect(messageTexts(modelCalls[1])).toContain("post-tool context");
 
 		await session.prompt({ text: "second prompt" });
-		expect(messageTexts(modelCalls[2])).toEqual(
-			expect.arrayContaining(["pre-tool context", "post-tool context", "prompt context: second prompt"]),
-		);
+		expect(messageTexts(modelCalls[2])).toEqual(expect.arrayContaining(["prompt context: second prompt"]));
 		await session.dispose();
 
 		const resumed = await composition.resumeSession(createOptions);
 		await resumed.prompt({ text: "resumed prompt" });
 		expect(messageTexts(modelCalls[3])).toEqual(
-			expect.arrayContaining([
-				"pre-tool context",
-				"post-tool context",
-				"session context: resume",
-				"prompt context: resumed prompt",
-			]),
+			expect.arrayContaining(["session context: resume", "prompt context: resumed prompt"]),
 		);
 		await resumed.dispose();
 
@@ -175,8 +169,9 @@ describe("Session-local Ecosystem Hook Runtime contract", { timeout: INTEGRATION
 		if (!forkEntry || forkEntry.type !== "message" || !forkEntry.entryId) {
 			throw new Error("Missing user entry for lifecycle fork");
 		}
-		await host.fork(forkEntry.entryId);
-		await host.readSession().prompt({ text: "fork prompt" });
+		await expect(host.fork(forkEntry.entryId)).rejects.toThrow();
+		expect(host.readSession().sessionId).toBe("lifecycle-source");
+		await host.readSession().prompt({ text: "continue after rejected fork" });
 		await host.dispose();
 
 		expect(sessionLifecycleEvents(hookEvents)).toEqual([
@@ -186,12 +181,12 @@ describe("Session-local Ecosystem Hook Runtime contract", { timeout: INTEGRATION
 			{ eventName: "SessionEnd", sessionId: "lifecycle-new", detail: "switch_session" },
 			{ eventName: "SessionStart", sessionId: "lifecycle-source", detail: "resume" },
 			{ eventName: "SessionEnd", sessionId: "lifecycle-source", detail: "fork_session" },
-			{ eventName: "SessionStart", sessionId: expect.any(String), detail: "clear" },
-			{ eventName: "SessionEnd", sessionId: expect.any(String), detail: "dispose" },
+			{ eventName: "SessionStart", sessionId: "lifecycle-source", detail: "resume" },
+			{ eventName: "SessionEnd", sessionId: "lifecycle-source", detail: "dispose" },
 		]);
 	});
 
-	it("reactivates only the source hooks and removes the uncommitted target after rollback", async () => {
+	it("reactivates only the source hooks and preserves the committed family after rollback", async () => {
 		const conversationDir = await mkdtemp(join(tmpdir(), "runtime-hook-rollback-"));
 		temporaryDirectories.push(conversationDir);
 		const hookEvents: EcosystemHookEvent[] = [];
@@ -208,7 +203,7 @@ describe("Session-local Ecosystem Hook Runtime contract", { timeout: INTEGRATION
 
 		await host.readSession().prompt({ text: "before rollback" });
 		await expect(host.newSession()).rejects.toThrow("after transition failed");
-		await expect(access(targetPath)).rejects.toMatchObject({ code: "ENOENT" });
+		await expect(access(targetPath)).resolves.toBeUndefined();
 		await host.readSession().prompt({ text: "after rollback" });
 		await host.dispose();
 
@@ -253,6 +248,7 @@ function createActiveSessionHost(
 	createSessionId: () => string,
 	lifecycle: CodingAgentSessionTransitionLifecycle<RuntimeHostSession> | undefined = undefined,
 ): CodingAgentActiveSessionHost<RuntimeHostSession> {
+	const source = { path: initialSession.sessionPath, id: initialSession.sessionId };
 	return new CodingAgentActiveSessionHost({
 		runtime: {
 			sessions: {
@@ -266,38 +262,14 @@ function createActiveSessionHost(
 		},
 		initialSession,
 		sessionOptions: { cwd: conversationDir },
-		conversationDir,
-		defaultCwd: conversationDir,
-		sessionCatalog: sessionCatalog(),
 		createSessionId,
-		resolveSessionId: (path) => {
-			const encoded = path.match(/([^\\/]+)\.conversation\.jsonl$/u)?.[1];
-			return encoded ? Buffer.from(encoded, "base64url").toString("utf8") : undefined;
-		},
-		resolveSessionPath: (sessionId) => sessionPath(conversationDir, sessionId),
+		resolveSessionId: (path) => (path === source.path ? source.id : undefined),
 		lifecycle,
 	});
 }
 
-function sessionCatalog(): RuntimeSessionCatalog {
-	return {
-		ownsSession: async (path) => {
-			try {
-				await access(path);
-				return true;
-			} catch {
-				return false;
-			}
-		},
-		listProjects: async () => [],
-		listSessions: async () => [],
-		renameSession: async () => {},
-		deleteSessionArtifacts: async (path) => rm(path, { force: true }),
-	};
-}
-
 function sessionPath(root: string, sessionId: string): string {
-	return join(root, `${Buffer.from(sessionId, "utf8").toString("base64url")}.conversation.jsonl`);
+	return durableFamilyPath(join(root, "pi-sessions"), sessionId);
 }
 
 function sessionLifecycleEvents(

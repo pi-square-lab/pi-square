@@ -6,9 +6,8 @@ import {
 	type RuntimeModel,
 	type RuntimeObservationRecord,
 	type RuntimeResourceContext,
-	type RuntimeResources,
 } from "@pi-square/runtime-core";
-import type { ConversationContinuationResult } from "@pi-square/runtime-core/kernel";
+
 import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -36,9 +35,8 @@ import { CODING_AGENT_LIFECYCLE_ISSUE_OBSERVATION } from "../../src/runtime-cont
 import type { CodingAgentConversationContextOverlay } from "../../src/sessions/projection/conversation-context-overlay.js";
 
 describe("Coding Agent Session Resource Lifecycle", () => {
-	it("atomically rebinds session resources and retries only failed cleanup phases", async () => {
-		let activeSessionId = "source";
-		let releaseAttempts = 0;
+	it("keeps resources on the owning session and retries only failed cleanup phases", async () => {
+		const activeSessionId = "source";
 		let turnDisposals = 0;
 		let executionDisposals = 0;
 		let pluginDisposals = 0;
@@ -57,6 +55,7 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 		const pluginMcpRuntime = {
 			async dispose() {
 				pluginDisposals += 1;
+				if (pluginDisposals === 1) throw new Error("transient release failure");
 			},
 		} as unknown as CodingAgentPluginMcpRuntime;
 		const executionRuntime = {
@@ -72,6 +71,7 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 		} satisfies CodingAgentAskUserQuestionExtensionRuntime;
 		const memoryController = {} as CodingAgentMemoryController;
 		const memoryRuntime = {
+			observe: vi.fn(),
 			dispose: vi.fn(),
 		} as unknown as CodingAgentMemoryRolloverRuntime;
 		const contextRuntime = {
@@ -95,9 +95,6 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 			],
 		});
 		const turnCapabilityAssembly = {
-			rebindSession(sessionId: string) {
-				events.push(`turn:${sessionId}`);
-			},
 			async dispose() {
 				turnDisposals += 1;
 			},
@@ -130,22 +127,9 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 			session: {
 				initialSessionId: activeSessionId,
 				readSessionId: () => activeSessionId,
-				commitSessionId(sessionId) {
-					events.push(`commit:${sessionId}`);
-					activeSessionId = sessionId;
-				},
 				cwd: "C:\\workspace",
 			},
 			conversation: createConversationResources(),
-			ownership: {
-				async rebind(sessionId) {
-					events.push(`ownership:${sessionId}`);
-				},
-				async release() {
-					releaseAttempts += 1;
-					if (releaseAttempts === 1) throw new Error("transient release failure");
-				},
-			},
 			resourceContext,
 			indexes,
 			hookRuntime,
@@ -191,20 +175,9 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 		expect(indexes.extensionEventBridges.get("source")).toBe(extensionEvents);
 		expect(indexes.memoryControllers.get("source")).toBe(memoryController);
 
-		await resources.onConversationContinued?.(continuation("source", "target"));
-
-		expect(events.slice(0, 6)).toEqual([
-			"clear:source",
-			"clear:target",
-			"agent:target",
-			"ownership:target",
-			"commit:target",
-			"turn:target",
-		]);
-		expect(indexes.pluginMcpRuntimes.get("source")).toBeUndefined();
-		expect(indexes.pluginMcpRuntimes.get("target")).toBe(pluginMcpRuntime);
-		expect(indexes.executionRuntimes.get("target")).toBe(executionRuntime);
-		expect(indexes.extensionEventBridges.get("target")).toBe(extensionEvents);
+		expect(resources.sessionId).toBe("source");
+		expect(indexes.pluginMcpRuntimes.get("source")).toBe(pluginMcpRuntime);
+		expect(indexes.executionRuntimes.get("source")).toBe(executionRuntime);
 
 		await lifecycle.hookController.end("switch_session");
 		expect(observations).toHaveLength(1);
@@ -222,12 +195,13 @@ describe("Coding Agent Session Resource Lifecycle", () => {
 		expect([turnDisposals, executionDisposals, pluginDisposals, todoDisposals, contextDisposals]).toEqual([
 			1, 1, 1, 1, 1,
 		]);
-		expect(indexes.executionRuntimes.get("target")).toBeUndefined();
+		expect(indexes.executionRuntimes.get("source")).toBeUndefined();
 
 		await expect(prepared.dispose()).resolves.toBeUndefined();
-		expect(releaseAttempts).toBe(2);
+		expect(indexes.pluginMcpRuntimes.get("source")).toBeUndefined();
+		expect(indexes.extensionEventBridges.get("source")).toBeUndefined();
 		expect([turnDisposals, executionDisposals, pluginDisposals, todoDisposals, contextDisposals]).toEqual([
-			1, 1, 1, 1, 1,
+			1, 1, 2, 1, 1,
 		]);
 	});
 });
@@ -246,17 +220,9 @@ function createIndexes(): CodingAgentSessionResourceIndexes {
 }
 
 function createConversationResources() {
-	const storage = {} as RuntimeResources["repository"];
 	return {
-		repository: storage,
-		documentStore: storage as unknown as RuntimeResources["conversationDocumentStore"],
-		continuationStore: storage as unknown as NonNullable<RuntimeResources["conversationContinuationStore"]>,
-		resolveConversationPath: (sessionId: string) => `C:\\conversations\\${sessionId}.jsonl`,
+		resolveConversationPath: (sessionId: string) => `C:\\conversations\\${sessionId}.sqlite`,
 		resolveSessionDirectory: (_sessionId: string) => "C:\\conversations",
-		resolveSessionPath: (sessionId: string) => `C:\\conversations\\${sessionId}.jsonl`,
+		resolveSessionPath: (sessionId: string) => `C:\\conversations\\${sessionId}.sqlite`,
 	};
-}
-
-function continuation(sourceSessionId: string, sessionId: string): ConversationContinuationResult {
-	return { sourceSessionId, sessionId } as unknown as ConversationContinuationResult;
 }

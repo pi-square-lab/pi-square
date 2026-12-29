@@ -28,8 +28,6 @@ export type {
 	RuntimeActiveSessionTransitionKind,
 	RuntimeActiveSessionTransitionLifecycle,
 	RuntimeNewSessionOptions,
-	RuntimeSessionSeedInitializer,
-	RuntimeSessionSeedTarget,
 } from "./active-session-host-contracts.js";
 export {
 	RUNTIME_HOST_AGENT_BACKEND_ERROR_CODES,
@@ -45,29 +43,9 @@ export {
 	type RuntimeHostAgentBackendRevision,
 } from "./agent-backend-admission.js";
 export {
-	ComposedRuntimeFactory,
-	type ComposedRuntimeFactoryOptions,
-	type RuntimeAssemblyOperation,
-	type RuntimeResourceContext,
-	type RuntimeResources,
-	type RuntimeSessionPeripherals,
-} from "./composed-runtime-factory.js";
-export {
 	InitializationRollbackScope,
 	type InitializationRollbackTask,
 } from "./initialization-rollback-scope.js";
-export {
-	type KernelRuntimeAssembly,
-	type KernelRuntimeFactory,
-	KernelRuntimeSessionBackend,
-	type KernelRuntimeSessionBackendOptions,
-	type RuntimePromptAdapter,
-	type RuntimePromptResult,
-	RuntimeSession,
-	type RuntimeSessionCoreAssembly,
-	type RuntimeSessionStatus,
-} from "./kernel-runtime-session-backend.js";
-export { mapKernelEventToSessionEvents } from "./kernel-session-events.js";
 export {
 	RUNTIME_ACTIVE_SESSION_HOST_OBSERVATION,
 	RUNTIME_HOST_AGENT_BACKEND_OBSERVATION,
@@ -96,11 +74,6 @@ export {
 	type RuntimeAgentInstancePoolOptions,
 } from "./runtime-agent-instance-pool.js";
 export {
-	RuntimeAgentSessionAssemblyBackend,
-	type RuntimeAgentSessionAssemblyBackendOptions,
-	type RuntimeAgentSessionAssemblyDecoratorContext,
-} from "./runtime-agent-session-backend.js";
-export {
 	type RuntimeAgentAssemblyCreateInput,
 	type RuntimeAgentPreparedInstance,
 	type RuntimeAgentSessionConfigurationContext,
@@ -126,10 +99,12 @@ export {
 	type RuntimeModelOptions,
 	type RuntimeModelRuntime,
 } from "./runtime-model.js";
-export {
-	KernelRuntimeSessionContextController,
-	type RuntimeSessionContextControllerOptions,
-} from "./runtime-session-context-controller.js";
+export type {
+	RuntimeAssemblyOperation,
+	RuntimePromptAdapter,
+	RuntimeResourceContext,
+	RuntimeResources,
+} from "./runtime-resources.js";
 export {
 	type RuntimeDynamicState,
 	type RuntimeSessionIdentity,
@@ -137,20 +112,15 @@ export {
 	type RuntimeStateSource,
 } from "./runtime-session-projection.js";
 export type {
-	CatalogRoutedRuntimeHostSessionBackendOptions,
 	RuntimeHostSessionAssembly,
 	RuntimeHostSessionAssemblyAssessment,
 	RuntimeHostSessionAssemblyCandidate,
 	RuntimeHostSessionBackend,
-	RuntimeHostSessionBackendRoute,
-	RuntimeHostSessionBackendRouteDecision,
 	RuntimeHostSessionPortName,
-	RuntimeSessionBackend,
 	RuntimeSessionCreateRequest,
 } from "./session-backend.js";
 export {
 	assessRuntimeHostSessionAssembly,
-	CatalogRoutedRuntimeHostSessionBackend,
 	RUNTIME_HOST_SESSION_PORT_NAMES,
 } from "./session-backend.js";
 export { mapRuntimeSessionObservationEvent } from "./session-events.js";
@@ -206,27 +176,13 @@ export {
 	type RuntimeSessionMarkerIndex,
 	type RuntimeSessionValueIndex,
 } from "./session-resource-index.js";
-export {
-	DeferredRuntimeRetryEventStream,
-	type DeferredRuntimeRetryEventStreamOptions,
-	type RuntimeHostSessionRetryOptions,
-	withRuntimeHostSessionRetry,
-} from "./session-retry.js";
 export type {
 	RuntimeHostPathServices,
-	RuntimeQueueSidecarStore,
 	RuntimeSandboxGrantStore,
 	RuntimeSessionAccess,
 	RuntimeSessionAccessResolver,
-	RuntimeSessionAccessRoute,
 	RuntimeSessionCatalog,
-	RuntimeSessionFileHistoryReader,
 	RuntimeSharedModelController,
-} from "./session-services.js";
-export {
-	CatalogRoutedRuntimeSessionAccessResolver,
-	CompositeRuntimeSessionCatalog,
-	CompositeRuntimeSessionFileHistoryReader,
 } from "./session-services.js";
 export {
 	type RuntimeActiveSessionCleanupOptions,

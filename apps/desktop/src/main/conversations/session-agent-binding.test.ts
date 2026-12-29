@@ -44,9 +44,16 @@ function createDocument(agents: readonly AgentProfile[]): AgentTeamDocument {
 }
 
 describe("session agent binding store", () => {
+	it("不从旧文件名推导 Agent 归属，也不写入旧目录", async () => {
+		const root = await createTemporaryRoot();
+		const path = join(root, "old.JSONL");
+		await expect(recordSessionAgentBinding(path, "agent-1")).rejects.toThrow("Unverified session path");
+		await expect(readSessionAgentBinding(path)).rejects.toThrow("Unverified session path");
+	});
+
 	it("keeps the binding beside the session file and reads it back", async () => {
 		const root = await createTemporaryRoot();
-		const sessionPath = join(root, "session-a.jsonl");
+		const sessionPath = join(root, "session-a.sqlite");
 		await recordSessionAgentBinding(sessionPath, "agent-1");
 		expect(resolveAgentBindingStorePath(sessionPath)).toBe(join(root, "agent-bindings.json"));
 		expect(await readSessionAgentBinding(sessionPath)).toBe("agent-1");
@@ -54,7 +61,7 @@ describe("session agent binding store", () => {
 
 	it("never rewrites an existing binding", async () => {
 		const root = await createTemporaryRoot();
-		const sessionPath = join(root, "session-a.jsonl");
+		const sessionPath = join(root, "session-a.sqlite");
 		await recordSessionAgentBinding(sessionPath, "agent-1");
 		await recordSessionAgentBinding(sessionPath, "agent-2");
 		// 会话属于哪个 Agent 是会话身份，中途不可改；想换只能新建会话。
@@ -63,8 +70,8 @@ describe("session agent binding store", () => {
 
 	it("isolates sessions sharing one directory and reports unbound ones as undefined", async () => {
 		const root = await createTemporaryRoot();
-		await recordSessionAgentBinding(join(root, "session-a.jsonl"), "agent-1");
-		expect(await readSessionAgentBinding(join(root, "session-b.jsonl"))).toBeUndefined();
+		await recordSessionAgentBinding(join(root, "session-a.sqlite"), "agent-1");
+		expect(await readSessionAgentBinding(join(root, "session-b.sqlite"))).toBeUndefined();
 	});
 
 	it("keeps every binding when sessions in one directory are opened concurrently", async () => {
@@ -73,17 +80,17 @@ describe("session agent binding store", () => {
 
 		// 写入是「读整份 → 改一项 → 整份覆写」，并发时后写的会覆盖先写的。
 		await Promise.all(
-			sessions.map((name) => recordSessionAgentBinding(join(root, `session-${name}.jsonl`), `agent-${name}`)),
+			sessions.map((name) => recordSessionAgentBinding(join(root, `session-${name}.sqlite`), `agent-${name}`)),
 		);
 
 		for (const name of sessions) {
-			expect(await readSessionAgentBinding(join(root, `session-${name}.jsonl`))).toBe(`agent-${name}`);
+			expect(await readSessionAgentBinding(join(root, `session-${name}.sqlite`))).toBe(`agent-${name}`);
 		}
 	});
 
 	it("treats a missing store as no binding", async () => {
 		const root = await createTemporaryRoot();
-		expect(await readSessionAgentBinding(join(root, "session-a.jsonl"))).toBeUndefined();
+		expect(await readSessionAgentBinding(join(root, "session-a.sqlite"))).toBeUndefined();
 	});
 });
 

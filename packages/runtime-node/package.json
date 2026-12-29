@@ -10,14 +10,6 @@
 			"types": "./dist/index.d.ts",
 			"import": "./dist/index.js"
 		},
-		"./conversation": {
-			"types": "./dist/conversation/index.d.ts",
-			"import": "./dist/conversation/index.js"
-		},
-		"./conversation/legacy": {
-			"types": "./dist/conversation/legacy.d.ts",
-			"import": "./dist/conversation/legacy.js"
-		},
 		"./coding": {
 			"types": "./dist/coding/index.d.ts",
 			"import": "./dist/coding/index.js"

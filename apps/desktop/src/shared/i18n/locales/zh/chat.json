@@ -1309,6 +1309,7 @@
 		}
 	},
 	"sessionViewer": {
+		"loadOlder": "加载更早的消息",
 		"badge": {
 			"liveUpdate": "实时更新",
 			"readOnly": "只读视图"

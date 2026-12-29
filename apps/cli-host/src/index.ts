@@ -26,7 +26,6 @@ export {
 	type RpcRuntimeHostExtensionIncompatible,
 	type RpcRuntimeHostPreparation,
 	type RpcRuntimeHostReady,
-	type RpcRuntimeHostSessionIncompatible,
 	runImRuntimeHost,
 } from "./rpc/runtime-host/runtime-host.js";
 export { runCli } from "./run-cli.js";

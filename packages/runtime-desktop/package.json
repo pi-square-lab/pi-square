@@ -29,7 +29,6 @@
 		"@pi-square/runtime-core": "workspace:*",
 		"@pi-square/runtime-mcp": "workspace:*",
 		"@pi-square/runtime-node": "workspace:*",
-		"@pi-square/runtime-storage": "workspace:*",
 		"@pi-square/runtime-tools": "workspace:*"
 	},
 	"devDependencies": {

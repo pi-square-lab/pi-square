@@ -4,17 +4,7 @@ import { join } from "node:path";
 import { type Api, type AssistantMessage, type AssistantMessageEvent, EventStream, type Model } from "@pi-square/ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CodingAgentRuntimeModelSource } from "../src/adapters/runtime-core/model-runtime-adapter.js";
-import type { KnowledgeProcessingSessionFactoryOptions } from "../src/composition/knowledge-processing-session.js";
-import { createKnowledgeProcessingSessionFactory } from "../src/composition/knowledge-processing-session.js";
-import type { CodingAgentRuntimeCompositionOptions } from "../src/composition/runtime-composition.js";
-import { createComparisonComposition as createProductionComposition } from "../src/composition/runtime-composition.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../src/host/tool-environment/node/node-session-execution-environment.js";
-import { createCodingAgentNodeToolEnvironment } from "../src/host/tool-environment/node/node-tool-environment.js";
-import {
-	createCodingAgentRuntimeComposition,
-	createTestConversationPersistence,
-} from "./fixtures/conversation-persistence.js";
-import { createTestPromptRuntimeSources } from "./fixtures/prompt-runtime-sources.js";
+import { createCodingAgentRuntimeComposition } from "./fixtures/conversation-persistence.js";
 
 describe("Knowledge processing session", () => {
 	const directories: string[] = [];
@@ -34,7 +24,7 @@ describe("Knowledge processing session", () => {
 		const observedFrames: string[] = [];
 		const observedModels: Model<Api>[] = [];
 		const observedReasoning: unknown[] = [];
-		let observedWorkspaceFacts: string | undefined;
+
 		const responses = [
 			assistantMessage(
 				[
@@ -90,33 +80,25 @@ describe("Knowledge processing session", () => {
 			}),
 		];
 		let responseIndex = 0;
-		const disposeComposition = vi.fn(async () => {});
-		const factory = createKnowledgeProcessingSessionFactory({
-			getModelRegistry: () => registry,
-			createConversationPersistence: createTestConversationPersistence,
-			createToolEnvironment: createCodingAgentNodeToolEnvironment,
-			createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
-			createPromptRuntimeSources: createTestPromptRuntimeSources,
-			knowledgeRuntime: createTestKnowledgeRuntime(knowledgeDirectory),
-			resolveWorkspaceFacts: (root) => `# Workspace\n\n- ${root}`,
-			createSessionId: () => "knowledge-session",
-			createComposition: createRecordedComposition({
-				onCompositionOptions(options) {
-					observedWorkspaceFacts = options.workspaceFacts;
-				},
-				onFrame(model, context, streamOptions) {
-					observedModels.push(model);
-					observedFrames.push(JSON.stringify(context));
-					observedReasoning.push(streamOptions?.reasoning);
-				},
-				readResponse() {
-					const response = responses[responseIndex];
-					responseIndex += 1;
-					if (!response) throw new Error("Missing recorded response");
-					return response;
-				},
-				onDispose: disposeComposition,
-			}),
+		const knowledgeRuntime = createTestKnowledgeRuntime(knowledgeDirectory);
+		const composition = await createCodingAgentRuntimeComposition({
+			conversationDir,
+			cwd,
+			scenario: "kb-processing",
+			knowledgeRuntime,
+			modelRegistry: registry,
+			initialModel: INITIAL_MODEL,
+			initialThinkingLevel: "off",
+			workspaceFacts: `Workspace: ${cwd}`,
+			resolveSystemPromptOptions: () => ({ customPrompt: "Base prompt", scenario: "kb-processing" }),
+			streamFn(model, context, options) {
+				observedModels.push(model);
+				observedFrames.push(JSON.stringify(context));
+				observedReasoning.push(options?.reasoning);
+				const response = responses[responseIndex++];
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			},
 		});
 		const writer = {
 			write: vi.fn(async () => ({
@@ -125,105 +107,96 @@ describe("Knowledge processing session", () => {
 				path: "topic/page.md",
 			})),
 		};
-		const session = await factory.create({
+		const session = await composition.createSession({
 			cwd,
-			sessionDir: conversationDir,
-			modelKey: `${TARGET_MODEL.provider}/${TARGET_MODEL.id}`,
-			reasoningLevel: "high",
-			todoItems: ["first"],
-			writer,
-			appendSystemPrompt: "knowledge instructions",
-			env: { TMPDIR: join(cwd, "tmp") },
+			sessionId: "knowledge-session",
+			initialTodos: ["first"],
+			initialTodoLockSource: "scene",
+			knowledgePageWriter: { ...knowledgeRuntime.write, ...writer },
+			systemPromptAddon: "knowledge instructions",
+			enableBackgroundTasks: false,
 		});
 		const usages: unknown[] = [];
-		const unsubscribeUsage = session.subscribeUsage((usage) => usages.push(usage));
-
-		await session.run("process this batch");
-
-		const firstFind = registryEvents.indexOf(`find:${TARGET_MODEL.provider}/${TARGET_MODEL.id}`);
-		expect(registryEvents.indexOf("loadRemoteModels")).toBeGreaterThanOrEqual(0);
-		expect(firstFind).toBeGreaterThan(registryEvents.indexOf("loadRemoteModels"));
-		expect(observedModels).toEqual([TARGET_MODEL, TARGET_MODEL, TARGET_MODEL]);
-		expect(observedWorkspaceFacts).toBe(`# Workspace\n\n- ${cwd}`);
-		expect(observedReasoning).toEqual(["high", "high", "high"]);
-		expect(observedFrames[0]).toContain("Base prompt");
-		expect(observedFrames[0]).toContain("knowledge instructions");
-		expect(observedFrames[0]).toContain('"name":"kb_write_page"');
-		expect(observedFrames[1]).toContain("locked by scene");
-		expect(observedFrames[1]).toContain(
-			JSON.stringify(join(knowledgeDirectory, "wiki", "topic/page.md")).slice(1, -1),
-		);
-		expect(writer.write).toHaveBeenCalledOnce();
-		expect(usages).toEqual([
-			{
-				inputTokens: 10,
-				outputTokens: 20,
-				cacheReadTokens: 3,
-				cacheWriteTokens: 4,
-				costTotal: 0.25,
-			},
-			{
-				inputTokens: 1,
-				outputTokens: 1,
-				cacheReadTokens: 0,
-				cacheWriteTokens: 0,
-				costTotal: 0,
-			},
-			{
-				inputTokens: 5,
-				outputTokens: 6,
-				cacheReadTokens: 1,
-				cacheWriteTokens: 2,
-				costTotal: 0.1,
-			},
-		]);
-
-		unsubscribeUsage();
-		await session.dispose();
-		await session.dispose();
-		expect(disposeComposition).toHaveBeenCalledOnce();
+		const unsubscribeUsage = session.subscribe((event) => {
+			if (event.type === "usage.update")
+				usages.push({
+					inputTokens: event.input,
+					outputTokens: event.output,
+					cacheReadTokens: event.cacheRead,
+					cacheWriteTokens: event.cacheWrite,
+					costTotal: event.costTotal,
+				});
+		});
+		try {
+			const result = await session.prompt({
+				text: "process this batch",
+				modelKey: `${TARGET_MODEL.provider}/${TARGET_MODEL.id}`,
+				reasoning: "high",
+			});
+			expect(result.status).toBe("completed");
+			expect(registryEvents).not.toContain("loadRemoteModels");
+			expect(observedModels).toEqual([TARGET_MODEL, TARGET_MODEL, TARGET_MODEL]);
+			expect(observedReasoning).toEqual(["high", "high", "high"]);
+			expect(observedFrames[0]).toContain("Base prompt");
+			expect(observedFrames[0]).toContain("knowledge instructions");
+			expect(observedFrames[0]).toContain('"name":"kb_write_page"');
+			expect(observedFrames[1]).toContain("locked by scene");
+			expect(observedFrames[1]).toContain(
+				JSON.stringify(join(knowledgeDirectory, "wiki", "topic/page.md")).slice(1, -1),
+			);
+			expect(writer.write).toHaveBeenCalledOnce();
+			expect(usages).toEqual([
+				{
+					inputTokens: 10,
+					outputTokens: 20,
+					cacheReadTokens: 3,
+					cacheWriteTokens: 4,
+					costTotal: 0.25,
+				},
+				{
+					inputTokens: 1,
+					outputTokens: 1,
+					cacheReadTokens: 0,
+					cacheWriteTokens: 0,
+					costTotal: 0,
+				},
+				{
+					inputTokens: 5,
+					outputTokens: 6,
+					cacheReadTokens: 1,
+					cacheWriteTokens: 2,
+					costTotal: 0.1,
+				},
+			]);
+		} finally {
+			unsubscribeUsage();
+			await composition.dispose();
+		}
 	});
 
-	it("keeps the existing missing-model error and does not call the provider", async () => {
-		const cwd = await createTemporaryDirectory("greenfield-kb-missing-cwd-");
-		const conversationDir = await createTemporaryDirectory("greenfield-kb-missing-sessions-");
-		const registry = modelRegistry([]);
-		const stream = vi.fn();
-		const factory = createKnowledgeProcessingSessionFactory({
-			getModelRegistry: () => ({
-				...registry,
-				find: () => undefined,
-			}),
-			createConversationPersistence: createTestConversationPersistence,
-			createToolEnvironment: createCodingAgentNodeToolEnvironment,
-			createSessionExecutionEnvironment: createCodingAgentNodeSessionExecutionEnvironment,
-			createPromptRuntimeSources: createTestPromptRuntimeSources,
-			knowledgeRuntime: createTestKnowledgeRuntime(cwd),
-			createComposition: (options) =>
-				createCodingAgentRuntimeComposition({
-					...options,
-					resolveSystemPromptOptions: () => ({
-						customPrompt: "Base prompt",
-						scenario: "kb-processing",
-					}),
-					streamFn: stream,
-				}),
+	it("rejects unavailable models before contacting a provider", async () => {
+		const cwd = await createTemporaryDirectory("managed-kb-missing-");
+		const stream = vi.fn((): never => {
+			throw new Error("Unexpected provider request");
 		});
-		const session = await factory.create({
+		const composition = await createCodingAgentRuntimeComposition({
 			cwd,
-			sessionDir: conversationDir,
-			modelKey: "provider/missing",
-			todoItems: [],
-			writer: { write: vi.fn() },
-			appendSystemPrompt: "knowledge instructions",
-			env: {},
+			conversationDir: cwd,
+			scenario: "kb-processing",
+			knowledgeRuntime: createTestKnowledgeRuntime(cwd),
+			modelRegistry: modelRegistry([]),
+			initialModel: INITIAL_MODEL,
+			initialThinkingLevel: "off",
+			streamFn: stream,
 		});
-
-		await expect(session.run("process")).rejects.toThrow(
-			"知识库加工模型未找到：provider/missing（请在知识库设置里重新选择加工模型）",
-		);
-		expect(stream).not.toHaveBeenCalled();
-		await session.dispose();
+		try {
+			const session = await composition.createSession({ sessionId: "missing-model" });
+			await expect(session.prompt({ text: "process", modelKey: "provider/missing" })).rejects.toThrow();
+			expect(stream).not.toHaveBeenCalled();
+			expect(session.readMessages()).toEqual([]);
+		} finally {
+			await composition.dispose();
+		}
 	});
 
 	async function createTemporaryDirectory(prefix: string): Promise<string> {
@@ -245,40 +218,6 @@ function createTestKnowledgeRuntime(root: string) {
 		},
 	};
 }
-
-function createRecordedComposition(options: {
-	readonly onCompositionOptions?: (options: CodingAgentRuntimeCompositionOptions) => void;
-	readonly onFrame: (
-		model: Parameters<GreenfieldStreamFn>[0],
-		context: Parameters<GreenfieldStreamFn>[1],
-		options: Parameters<GreenfieldStreamFn>[2],
-	) => void;
-	readonly readResponse: () => AssistantMessage;
-	readonly onDispose: () => Promise<void>;
-}): NonNullable<KnowledgeProcessingSessionFactoryOptions["createComposition"]> {
-	return async (compositionOptions) => {
-		options.onCompositionOptions?.(compositionOptions);
-		const composition = await createProductionComposition({
-			...compositionOptions,
-			streamFn: (model, context, streamOptions) => {
-				options.onFrame(model, context, streamOptions);
-				return new RecordedAssistantStream(options.readResponse());
-			},
-		});
-		return {
-			...composition,
-			async dispose() {
-				try {
-					await composition.dispose();
-				} finally {
-					await options.onDispose();
-				}
-			},
-		};
-	};
-}
-
-type GreenfieldStreamFn = NonNullable<CodingAgentRuntimeCompositionOptions["streamFn"]>;
 
 class RecordedAssistantStream extends EventStream<AssistantMessageEvent, AssistantMessage> {
 	constructor(message: AssistantMessage) {

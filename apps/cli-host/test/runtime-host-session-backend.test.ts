@@ -7,10 +7,7 @@ import type { CodingAgentRuntimeModelSource } from "@pi-square/coding-agent/host
 import { CODING_AGENT_SESSION_PROFILE_STATE_READ } from "@pi-square/coding-agent/session-extensions";
 import { RuntimeHost, type SessionEvent } from "@pi-square/runtime-core";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-	createCodingAgentRuntimeComposition,
-	createUnsandboxedTestSessionExecutionEnvironment,
-} from "./fixtures/runtime-composition.js";
+import { createCodingAgentRuntimeComposition } from "./fixtures/runtime-composition.js";
 
 describe("Coding Agent RuntimeHost backend", () => {
 	const directories: string[] = [];
@@ -29,7 +26,6 @@ describe("Coding Agent RuntimeHost backend", () => {
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
 			cwd,
-			createSessionExecutionEnvironment: createUnsandboxedTestSessionExecutionEnvironment,
 			scenario: "batch",
 			enableSubagents: false,
 			modelRegistry: modelRegistry(),
@@ -47,21 +43,21 @@ describe("Coding Agent RuntimeHost backend", () => {
 			cwd,
 			model: SECOND_MODEL,
 			thinkingLevel: "medium" as const,
-			executionMode: "full-access" as const,
+			executionMode: "sandbox" as const,
 			enableBackgroundTasks: false,
 			includeAgentSkills: false,
 			systemPromptAddon: "runtime-host-addon",
 		};
 		const created = await runtime.createSession(
 			createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, sessionOptions, {
-				sessionDir: conversationDir,
+				sessionDir: join(conversationDir, "pi-sessions"),
 				scenario: "batch",
 			}),
 		);
 		expect(runtime.getState(created.sessionId)).toMatchObject({
 			model: SECOND_MODEL,
 			thinkingLevel: "medium",
-			executionMode: "full-access",
+			executionMode: "sandbox",
 		});
 		expect(
 			runtime.invokeSessionExtensionSync(created.sessionId, CODING_AGENT_SESSION_PROFILE_STATE_READ, undefined)
@@ -75,7 +71,7 @@ describe("Coding Agent RuntimeHost backend", () => {
 
 		const resumed = await runtime.createSession(
 			createCodingAgentRuntimeHostSessionConfig(composition.agentRuntime, sessionOptions, {
-				sessionDir: conversationDir,
+				sessionDir: join(conversationDir, "pi-sessions"),
 				sessionPath,
 				scenario: "batch",
 			}),
@@ -86,7 +82,7 @@ describe("Coding Agent RuntimeHost backend", () => {
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
 				{ ...sessionOptions, sessionId: "whitespace-path-session" },
-				{ sessionDir: conversationDir, sessionPath: "   ", scenario: "batch" },
+				{ sessionDir: join(conversationDir, "pi-sessions"), sessionPath: "   ", scenario: "batch" },
 			),
 		);
 		expect(whitespacePath.sessionId).not.toBe(created.sessionId);
@@ -98,7 +94,6 @@ describe("Coding Agent RuntimeHost backend", () => {
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
 			cwd,
-			createSessionExecutionEnvironment: createUnsandboxedTestSessionExecutionEnvironment,
 			scenario: "batch",
 			enableSubagents: false,
 			modelRegistry: modelRegistry(),
@@ -126,7 +121,7 @@ describe("Coding Agent RuntimeHost backend", () => {
 		).rejects.toThrow("sessionId must be a non-empty trimmed string");
 	});
 
-	it("retries transient model failures and suppresses recovered error events", async () => {
+	it("未确认的模型失败只结算一次，不由宿主重放", async () => {
 		const cwd = await temporaryDirectory("greenfield-host-retry-workspace-");
 		const conversationDir = await temporaryDirectory("greenfield-host-retry-conversations-");
 		const responses = [assistantMessage("error", "503 service unavailable"), assistantMessage("stop")];
@@ -134,17 +129,12 @@ describe("Coding Agent RuntimeHost backend", () => {
 		const composition = await createCodingAgentRuntimeComposition({
 			conversationDir,
 			cwd,
-			createSessionExecutionEnvironment: createUnsandboxedTestSessionExecutionEnvironment,
 			scenario: "batch",
 			enableSubagents: false,
 			modelRegistry: modelRegistry(),
 			initialModel: MODEL,
 			initialThinkingLevel: "off",
 			streamFn: () => new RecordedAssistantStream(responses[callCount++] ?? assistantMessage("stop")),
-			runtimeHostRetrySettings: {
-				getRetrySettings: () => ({ enabled: true, maxRetries: 1, baseDelayMs: 0, maxDelayMs: 0 }),
-				setRetryEnabled() {},
-			},
 		});
 		const runtime = new RuntimeHost({ sessionBackend: composition.runtimeHostBackend });
 		disposers.push(async () => {
@@ -155,21 +145,21 @@ describe("Coding Agent RuntimeHost backend", () => {
 			createCodingAgentRuntimeHostSessionConfig(
 				composition.agentRuntime,
 				{ sessionId: "retry-session", cwd },
-				{ sessionDir: conversationDir, scenario: "batch" },
+				{ sessionDir: join(conversationDir, "pi-sessions"), scenario: "batch" },
 			),
 		);
 		const events: SessionEvent[] = [];
 		const unsubscribe = runtime.subscribe(sessionId, (event) => events.push(event));
 
-		await runtime.prompt(sessionId, { text: "hello" });
-		unsubscribe();
-
+		const result = await runtime.prompt(sessionId, { text: "hello", messageId: "original" });
+		expect(result.status).toBe("failed");
+		expect(callCount).toBe(1);
+		expect(events.filter((event) => event.type === "conversation.turn.failed")).toHaveLength(1);
+		expect(events.some((event) => event.type === "retry.start")).toBe(false);
+		await runtime.continue(sessionId);
 		expect(callCount).toBe(2);
-		const eventTypes = events.map((event) => event.type);
-		expect(eventTypes).toContain("retry.start");
-		expect(eventTypes).toContain("retry.end");
-		expect(events.some((event) => event.channel === "assistant" && event.type === "error")).toBe(true);
-		expect(events.filter((event) => event.channel !== "assistant").map((event) => event.type)).not.toContain("error");
+		expect(events.filter((event) => event.type === "conversation.turn.completed")).toHaveLength(1);
+		unsubscribe();
 	});
 
 	async function temporaryDirectory(prefix: string): Promise<string> {

@@ -9,13 +9,13 @@ describe("IM session selection", () => {
 
 		await expect(
 			resolveImSessionPath({
-				explicitSessionPath: "C:/sessions/explicit.conversation.jsonl",
+				explicitSessionPath: "C:/sessions/explicit/session.sqlite",
 				continueSession: true,
 				cwd: "C:/workspace",
 				sessionDir: "C:/sessions",
 				sessionCatalog,
 			}),
-		).resolves.toBe("C:/sessions/explicit.conversation.jsonl");
+		).resolves.toBe("C:/sessions/explicit/session.sqlite");
 		await expect(
 			resolveImSessionPath({
 				continueSession: false,
@@ -27,11 +27,11 @@ describe("IM session selection", () => {
 		expect(listSessions).not.toHaveBeenCalled();
 	});
 
-	it("selects the most recently modified session across formats", async () => {
+	it("selects the most recently modified authorized session", async () => {
 		const sessions = [
-			session("legacy", "C:/sessions/legacy.jsonl", 2),
-			session("greenfield-old", "C:/sessions/old.conversation.jsonl", 1),
-			session("greenfield-new", "C:/sessions/new.conversation.jsonl", 3),
+			session("other", "C:/sessions/other/session.sqlite", 2),
+			session("managed-old", "C:/sessions/old/session.sqlite", 1),
+			session("managed-new", "C:/sessions/new/session.sqlite", 3),
 		];
 		const listSessions = vi.fn(async () => sessions);
 
@@ -42,7 +42,7 @@ describe("IM session selection", () => {
 				sessionDir: "C:/sessions",
 				sessionCatalog: createSessionCatalog(listSessions),
 			}),
-		).resolves.toBe("C:/sessions/new.conversation.jsonl");
+		).resolves.toBe("C:/sessions/new/session.sqlite");
 		expect(listSessions).toHaveBeenCalledWith("C:/workspace", "C:/sessions");
 	});
 

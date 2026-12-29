@@ -1,101 +1,61 @@
-import {
-	CODING_AGENT_BACKGROUND_TASKS_OBSERVATION,
-	CODING_AGENT_MCP_RELOAD_FINISHED,
-	CODING_AGENT_MCP_RELOAD_STARTED,
-	CODING_AGENT_SUBAGENTS_OBSERVATION,
-	CODING_AGENT_TODO_OBSERVATION,
-	type CodingAgentSubagentSnapshot,
-	type TodoItem,
-} from "@pi-square/coding-agent/session-extensions";
-import type { SessionEvent } from "@pi-square/runtime-core";
-import { sessionExtensionObservation } from "@pi-square/runtime-core/session-extensions";
-import { describe, expect, it } from "vitest";
-import { mapSupplementalSessionEvent } from "../src/print-session-adapter.js";
+import type { RuntimeHostSession, SessionEvent } from "@pi-square/runtime-core";
+import { expect, it } from "vitest";
+import { CliPrintSessionAdapter } from "../src/print-session-adapter.js";
 
-describe("CLI print session extension event adapter", () => {
-	it("preserves the public Todo print event while Runtime Core uses the generic envelope", () => {
-		const event = extensionEvent(CODING_AGENT_TODO_OBSERVATION, [
-			{ id: 1, content: "Print Todo", status: "pending" },
-		] satisfies readonly TodoItem[]);
-
-		expect(mapSupplementalSessionEvent(event)).toEqual({
-			type: "todo_update",
-			items: [{ id: 1, content: "Print Todo", status: "pending" }],
-		});
+function fixture() {
+	let listener: ((event: SessionEvent) => void) | undefined;
+	const accepted: string[] = [];
+	let closed = false;
+	const session = {
+		subscribe(handler: (event: SessionEvent) => void) {
+			listener = handler;
+			return () => {
+				listener = undefined;
+			};
+		},
+		readDocument() {
+			if (closed) throw new Error("Session closed");
+			return { identity: { sessionId: "bound", cwd: "workspace", createdAt: 0 } };
+		},
+		async prompt(text: string) {
+			accepted.push(text);
+			return { status: "failed", error: { message: "unavailable" } };
+		},
+	} as unknown as RuntimeHostSession;
+	const adapter = new CliPrintSessionAdapter({
+		session,
+		async dispose() {
+			closed = true;
+		},
 	});
+	return { adapter, accepted, emit: (event: SessionEvent) => listener?.(event) };
+}
 
-	it("ignores malformed Todo payloads", () => {
-		const event = extensionEvent(CODING_AGENT_TODO_OBSERVATION, []);
-		if (event.type !== "session.extension") throw new Error("Expected extension event");
-
-		expect(
-			mapSupplementalSessionEvent({
-				...event,
-				payload: [{ id: "wrong", content: "Invalid", status: "pending" }],
-			}),
-		).toBeUndefined();
-	});
-
-	it("maps the Coding Agent Subagent extension observation to the legacy print event", () => {
-		const agents: readonly CodingAgentSubagentSnapshot[] = [
-			{
-				id: "child-1",
-				taskName: "inspect_repo",
-				path: "/root/inspect_repo",
-				agentType: "workflow",
-				status: "running",
-				task: "Inspect repository",
-				parentSessionId: "parent",
-				startedAt: 1,
-				usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costTotal: 0 },
-				generation: 0,
-				todoProgress: { done: 1, total: 2 },
-			},
-		];
-
-		expect(mapSupplementalSessionEvent(extensionEvent(CODING_AGENT_SUBAGENTS_OBSERVATION, agents))).toEqual({
-			type: "subagents_update",
-			agents,
-		});
-	});
-
-	it("maps background task and MCP observations to the stable print events", () => {
-		const tasks = [
-			{
-				id: "task-1",
-				command: "echo done",
-				cwd: "/workspace",
-				status: "running" as const,
-				outputFile: "/tmp/task-1.log",
-				exitCode: undefined,
-				startedAt: 1,
-				tail: "",
-			},
-		];
-		expect(mapSupplementalSessionEvent(extensionEvent(CODING_AGENT_BACKGROUND_TASKS_OBSERVATION, tasks))).toEqual({
-			type: "background_tasks_update",
-			tasks,
-		});
-		expect(mapSupplementalSessionEvent(extensionEvent(CODING_AGENT_MCP_RELOAD_STARTED, {}))).toEqual({
-			type: "mcp_reload_start",
-		});
-		expect(mapSupplementalSessionEvent(extensionEvent(CODING_AGENT_MCP_RELOAD_FINISHED, { changed: true }))).toEqual({
-			type: "mcp_reload_end",
-			changed: true,
-		});
-	});
+it("JSON Print 发布受管会话身份和已提交消息，不转发未授权的扩展内容", async () => {
+	const { adapter, emit } = fixture();
+	const events: unknown[] = [];
+	const off = adapter.subscribe((frame) => events.push(frame));
+	expect(adapter.readHeader()).toMatchObject({ id: "bound", type: "session", version: 3, cwd: "workspace" });
+	const base = { schemaVersion: 1, sessionId: "bound", eventId: "1", timestamp: 1, source: "runtime-core" } as const;
+	const message = { role: "user", content: "hello", timestamp: 1 } as const;
+	emit({ ...base, type: "conversation.message.appended", message, messageId: "m", entryId: "e", turnId: "t" });
+	emit({ ...base, type: "session.extension", extensionId: "untrusted", event: "private", payload: "untrusted" });
+	off();
+	emit({ ...base, type: "session.lifecycle", phase: "agent_end" });
+	expect(events).toEqual([
+		{ type: "message_start", message },
+		{ type: "message_end", message },
+	]);
+	await adapter.dispose();
+	expect(() => adapter.readHeader()).toThrow("Session closed");
 });
 
-function extensionEvent<Payload>(
-	token: Parameters<typeof sessionExtensionObservation<Payload>>[0],
-	payload: Payload,
-): SessionEvent {
-	return {
-		...sessionExtensionObservation(token, payload),
-		schemaVersion: 1,
-		sessionId: "session",
-		eventId: "event",
-		timestamp: 1,
-		source: "tool",
-	};
-}
+it("图片在派发前拒绝，Worker 失败不能触发本地重试", async () => {
+	const { adapter, accepted } = fixture();
+	await expect(
+		adapter.prompt("image", { images: [{ type: "image", mimeType: "image/png", data: "AA==" }] }),
+	).rejects.toThrow(/text input/);
+	expect(accepted).toEqual([]);
+	await expect(adapter.prompt("text")).rejects.toThrow("unavailable");
+	expect(accepted).toEqual(["text"]);
+});

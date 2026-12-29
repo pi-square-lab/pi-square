@@ -3,13 +3,13 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { type ConversationDocument, createEmptyConversationDocument } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { FileConversationRepository } from "../src/conversation/index.js";
 import {
 	createDurableLoopback,
 	createDurablePeer,
 	createDurableSessionDirectory,
 	type DurableCatalogRow,
 	type DurableDirectoryOptions,
+	type DurableHistoryWindowRequest,
 	IncompleteSessionOwnershipError,
 } from "../src/durable.js";
 import { remotePorts } from "../src/durable-session/control.js";
@@ -18,25 +18,16 @@ async function setup() {
 	const directory = await mkdtemp(join(import.meta.dirname, ".directoryHost-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	const cwd = directory;
-	const repo = new FileConversationRepository({ rootDir: directory });
-	await repo.create({ cwd, sessionId: "native", createdAt: 10 });
-	await repo.append("native", 0, [
-		{ type: "turn.started", sessionId: "native", turnId: "incomplete", snapshotId: "r1", timestamp: 11 },
-		{
-			type: "message.appended",
-			sessionId: "native",
-			turnId: "incomplete",
-			timestamp: 12,
-			message: { role: "user", content: "pending", timestamp: 12 },
-		},
-	]);
-	const path = repo.resolveConversationPath("native");
-	await repo.close();
+	// 与受管族同 ID 的旧 V2 文件只能作为拒绝样本，不经过任何仓储装配。
+	const sessionId = "pi";
+	const path = join(directory, `${Buffer.from(sessionId).toString("base64url")}.conversation.jsonl`);
+	const header = { recordType: "conversation.header", schemaVersion: 2, sessionId, cwd, createdAt: 20 };
+	await writeFile(path, `${JSON.stringify(header)}\n`);
 	const calls: string[] = [];
 	const durablePath = join(directory, `${"a".repeat(64)}.pi`, "session.sqlite");
 	const row: DurableCatalogRow = {
-		id: "pi",
-		familyId: "pi",
+		id: sessionId,
+		familyId: sessionId,
 		familyPath: durablePath,
 		path: durablePath,
 		firstMessage: "prompt",
@@ -65,7 +56,7 @@ async function setup() {
 	};
 	const directoryHost = createDurableSessionDirectory(options);
 	const request = {
-		sessionId: "native",
+		sessionId,
 		cwd,
 		executionMode: "sandbox" as const,
 		sessionPath: path,
@@ -201,6 +192,7 @@ it("即使旧记录同名且更晚，列举、直读、续问、删除、改名�
 	);
 	const files = [old, path, `${old}.queue`];
 	await writeFile(files[2], "pending");
+	const before = await Promise.all(files.map((file) => readFile(file)));
 	const read = vi.spyOn(fs, "readFile");
 	const open = vi.spyOn(fs, "open");
 	const scan = vi.spyOn(fs, "readdir");
@@ -211,6 +203,7 @@ it("即使旧记录同名且更晚，列举、直读、续问、删除、改名�
 		for (const source of files) {
 			expect(await directoryHost.catalog.ownsSession(source)).toBe(false);
 			await expect(directoryHost.readHistory(source)).rejects.toThrow("Unowned");
+			await expect(directoryHost.readHistoryPage(source, { limit: 1 })).rejects.toThrow("Unowned");
 			await expect(directoryHost.backend.createAssembly({ ...request, sessionPath: source })).rejects.toThrow(
 				"Unowned",
 			);
@@ -225,13 +218,15 @@ it("即使旧记录同名且更晚，列举、直读、续问、删除、改名�
 		vi.restoreAllMocks();
 		syncBuiltinESMExports();
 	}
-	expect(await readFile(files[2], "utf8")).toBe("pending");
+	expect(await Promise.all(files.map((file) => readFile(file)))).toEqual(before);
 });
 
 it("单后端目录拒绝未知路径、同 ID、损坏、跨项目和不匹配身份；无后端被试写", async () => {
 	const { directoryHost, cwd, path, request, calls, rows, row } = await setup();
 	for (const sessionPath of ["", join(cwd, "unowned"), row.path])
-		await expect(directoryHost.backend.createAssembly({ ...request, sessionPath })).rejects.toThrow();
+		await expect(
+			directoryHost.backend.createAssembly({ ...request, sessionId: "other", sessionPath }),
+		).rejects.toThrow();
 	await expect(directoryHost.catalog.listSessions(cwd, join(cwd, ".."))).rejects.toThrow();
 	rows.push({ ...row, id: "native" });
 	await expect(directoryHost.catalog.deleteSessionArtifacts(path)).rejects.toThrow("Conflicting");
@@ -599,6 +594,7 @@ it("离线尾页在同组重开后迟到，不交付原快照", async () => {
 		gate.release();
 		await expect(read).rejects.toThrow("Incomplete session ownership");
 		expect(await other.readHistory(row.path, { tail: 40 })).toEqual([]);
+		expect(await other.readHistoryPage(row.path, { limit: 40 })).toEqual({ entries: [], total: 0, revision: 0 });
 	} finally {
 		await assembly.lifecycle.dispose();
 	}
@@ -646,6 +642,140 @@ it("离线读取中途撤权不得交付旧正文，拒绝新建不占用预留"
 	expect(calls).toEqual(["durable"]);
 });
 
+it("离线按原修订连续向前翻页，不能混用路径、目录或改写游标", async () => {
+	const { options, row, rows, directory } = await setup();
+	const branch = { ...row, id: "fork", path: join(directory, "fork.branch") };
+	rows.push(branch);
+	const entries = Array.from({ length: 269 }, (_, i) => ({
+		type: "error" as const,
+		message: `row-${i}`,
+		timestamp: new Date(i).toISOString(),
+	}));
+	const queries: DurableHistoryWindowRequest[] = [];
+	let revision = 17;
+	const binding = {
+		...options,
+		async readDurableWindow(_row: DurableCatalogRow, query: DurableHistoryWindowRequest) {
+			queries.push(query);
+			const offset = "tail" in query ? entries.length - query.limit : query.offset;
+			return { entries: entries.slice(offset, offset + query.limit), revision, total: entries.length, deferred: [] };
+		},
+	};
+	const { readHistoryPage } = createDurableSessionDirectory(binding);
+	for (const limit of [0, -1, 129, 1.5]) await expect(readHistoryPage(row.path, { limit })).rejects.toThrow();
+	const last = await readHistoryPage(row.path, { limit: 128 });
+	expect(last).toMatchObject({ total: 269, revision, before: expect.any(String) });
+	const next = { limit: 128, before: last.before };
+	await expect(readHistoryPage(branch.path, next)).rejects.toThrow();
+	await expect(createDurableSessionDirectory(binding).readHistoryPage(row.path, next)).rejects.toThrow();
+	await expect(readHistoryPage(row.path, { ...next, before: `${next.before}x` })).rejects.toThrow();
+	const middle = await readHistoryPage(row.path, next);
+	const first = await readHistoryPage(row.path, { limit: 40, before: middle.before });
+	expect(first.before).toBeUndefined();
+	expect([...first.entries, ...middle.entries, ...last.entries]).toEqual(entries);
+	expect(queries).toEqual([
+		{ tail: true, limit: 128 },
+		{ offset: 13, limit: 128, revision },
+		{ offset: 0, limit: 13, revision },
+	]);
+	revision++;
+	await expect(readHistoryPage(row.path, next)).rejects.toThrow();
+});
+
+it("分页不退回全量、跳过大行或交付被撤销的结果", async () => {
+	const { options, row } = await setup();
+	const page = { limit: 40 };
+	await expect(createDurableSessionDirectory(options).readHistoryPage(row.path, page)).rejects.toThrow(/unavailable/);
+	const entry = { type: "error" as const, message: "x".repeat(250_000), timestamp: new Date(0).toISOString() };
+	for (const invalid of [
+		{ total: 1, entries: [], deferred: [{ offset: 0, entryId: "x", bytes: 300_000 }] },
+		{ total: 1, entries: [{ ...entry, message: "文".repeat(100_000) }], deferred: [] },
+		{ total: 14, entries: Array.from({ length: 14 }, () => entry), deferred: [] },
+		{ total: 2, entries: [entry], deferred: [] },
+	]) {
+		const sessions = createDurableSessionDirectory({
+			...options,
+			readDurableWindow: async () => ({ ...invalid, revision: 1 }),
+		});
+		await expect(sessions.readHistoryPage(row.path, page)).rejects.toThrow();
+	}
+	const checks: string[] = [];
+	let allowed = true;
+	const sessions = createDurableSessionDirectory({
+		...options,
+		canAccessDurable: () => allowed,
+		async verifyDurableRead(path) {
+			checks.push(path);
+		},
+		async readDurableWindow() {
+			allowed = false;
+			return { revision: 1, total: 1, entries: [entry], deferred: [] };
+		},
+	});
+	await expect(sessions.readHistoryPage(row.path, page)).rejects.toThrow(/unavailable/);
+	expect(checks).toEqual([row.path]);
+});
+
+it("挂接换代后即使路径和修订未变也要重新取尾页，不向新写者转交原位置", async () => {
+	const { options, row } = await setup();
+	let lease = "first";
+	let reads = 0;
+	const sessions = createDurableSessionDirectory({
+		...options,
+		listDurable: async () => [],
+		activeFamilies: () => [
+			{
+				rows: [row],
+				historyLease: lease,
+				read: () => {
+					throw new Error("Unexpected full read");
+				},
+				async readWindow() {
+					reads++;
+					return {
+						revision: 3,
+						total: 2,
+						entries: [{ type: "error", message: lease, timestamp: "time" }],
+						deferred: [],
+					};
+				},
+			},
+		],
+	});
+	const last = await sessions.readHistoryPage(row.path, { limit: 1 });
+	lease = "second";
+	await expect(sessions.readHistoryPage(row.path, { limit: 1, before: last.before })).rejects.toThrow(/Stale/);
+	expect(reads).toBe(1);
+	expect((await sessions.readHistoryPage(row.path, { limit: 1 })).entries).toMatchObject([{ message: lease }]);
+});
+
+it("同组重开拦截迟到的离线页，原游标不能交给同名、同修订的新写者", async () => {
+	const entries = [onlineMessage(0), onlineMessage(1)];
+	const { group, row, reopen, firstView } = await setupWorker("root", { entries, activeLeafId: entries[1].id });
+	const gate = latch();
+	const sessions = createDurableSessionDirectory({
+		...group,
+		async readDurableWindow(_row, query) {
+			if ("offset" in query) await gate.wait();
+			return { revision: 0, total: 2, entries: [{ type: "error", message: "old", timestamp: "old" }], deferred: [] };
+		},
+	});
+	const last = await sessions.readHistoryPage(row.path, { limit: 1 });
+	const next = { limit: 1, before: last.before };
+	const pending = sessions.readHistoryPage(row.path, next);
+	await Promise.race([gate.entered, pending]);
+	firstView.release();
+	const session = await reopen();
+	try {
+		gate.release();
+		await expect(pending).rejects.toThrow(IncompleteSessionOwnershipError);
+		await expect(sessions.readHistoryPage(row.path, next)).rejects.toThrow();
+		expect((await sessions.readHistoryPage(row.path, { limit: 1 })).entries).toMatchObject([{ entryId: "entry-1" }]);
+	} finally {
+		await session.lifecycle.dispose();
+	}
+});
+
 function onlineMessage(n: number, parentId: string | null = n === 0 ? null : `entry-${n - 1}`) {
 	return {
 		type: "message" as const,
@@ -679,6 +809,17 @@ it("在线预览五千条单链只投影末页，完整读取与原写者一致"
 		});
 		for (const tail of [1, 40, 128])
 			expect(await directoryHost.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
+		expect(accessed).toBe(false);
+		const last = await directoryHost.readHistoryPage(row.path, { limit: 128 });
+		accessed = false;
+		const prev = await directoryHost.readHistoryPage(row.path, { limit: 64, before: last.before });
+		expect([...prev.entries, ...last.entries]).toEqual(full.slice(-192));
+		const displayed = last.entries.at(-1);
+		if (displayed?.type !== "message") throw new Error("Missing displayed message");
+		Object.assign(displayed.message, { content: "changed in viewer" });
+		expect((await directoryHost.readHistoryPage(row.path, { limit: 1 })).entries).toMatchObject([
+			{ message: { content: "row-4999" } },
+		]);
 		expect(accessed).toBe(false);
 		expect(await directoryHost.readHistory(row.path)).toHaveLength(5000);
 		expect(accessed).toBe(true);
@@ -763,6 +904,10 @@ it("在线尾读遇到分支、隐藏条目和多行错误仍按完整投影计�
 			{ message: { content: "rejected" } },
 			{ type: "error", message: "failed" },
 		]);
+		const last = await directoryHost.readHistoryPage(row.path, { limit: 1 });
+		const prev = await directoryHost.readHistoryPage(row.path, { limit: 3, before: last.before });
+		expect([...prev.entries, ...last.entries]).toEqual(full);
+		expect(prev.before).toBeUndefined();
 		for (const tail of [1, 2, 3, 40])
 			expect(await directoryHost.readHistory(row.path, { tail })).toEqual(full.slice(-tail));
 	} finally {

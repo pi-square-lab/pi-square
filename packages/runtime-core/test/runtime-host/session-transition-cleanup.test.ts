@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { RuntimeActiveSessionEventRelay } from "../../src/runtime-host/active-session-event-relay.js";
-import type { RuntimeSession } from "../../src/runtime-host/kernel-runtime-session-backend.js";
+import type { RuntimeActiveSession } from "../../src/runtime-host/active-session-host-contracts.js";
 import {
 	type RuntimePreparedSessionBinding,
 	RuntimeSessionTransitionCleanup,
@@ -64,6 +64,6 @@ function createDisposableSession() {
 		subscribeExecutionObservations() {
 			return releaseObservations;
 		},
-	} as unknown as RuntimeSession;
+	} as unknown as RuntimeActiveSession;
 	return { session, dispose, releaseEvents, releaseObservations };
 }

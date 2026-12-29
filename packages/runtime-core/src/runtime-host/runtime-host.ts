@@ -39,13 +39,13 @@ import {
 import { RuntimeHostAgentInstaller } from "./runtime-host-agent-installer.js";
 import { RuntimeHostCatalogFacade } from "./runtime-host-catalog-facade.js";
 import { RuntimeHostCloseCoordinator } from "./runtime-host-close-coordinator.js";
-import { RuntimeHostQueueSidecar } from "./runtime-host-queue-sidecar.js";
 import { RuntimeHostSession } from "./runtime-host-session.js";
 import { RuntimeHostSessionDirectory } from "./runtime-host-session-directory.js";
 import { RuntimeHostSessionEventRelay } from "./runtime-host-session-event-relay.js";
 import { RuntimeHostSessionLifecycle } from "./runtime-host-session-lifecycle.js";
 import { RuntimeHostSessionOperations } from "./runtime-host-session-operations.js";
 import { RuntimeHostSessionRequestFactory } from "./runtime-host-session-request-factory.js";
+import { baseSessionEvent } from "./session-events.js";
 import type {
 	CheckpointStopResult,
 	RuntimeContextCompactionRequest,
@@ -97,7 +97,6 @@ export class RuntimeHost implements SessionFacade {
 	private readonly closeCoordinator: RuntimeHostCloseCoordinator;
 	private readonly sharedModelController: RuntimeSharedModelController | undefined;
 	private readonly pathServices: RuntimeHostPathServices | undefined;
-	private readonly queueSidecar: RuntimeHostQueueSidecar;
 	private readonly sandboxGrantStore: RuntimeSandboxGrantStore | undefined;
 
 	constructor(options: RuntimeHostOptions = {}) {
@@ -118,14 +117,7 @@ export class RuntimeHost implements SessionFacade {
 		this.sharedModelController = options.sharedModelController;
 		this.pathServices = options.pathServices;
 		this.sessionDirectory = new RuntimeHostSessionDirectory((path) => this.normalizePath(path));
-		this.queueSidecar = new RuntimeHostQueueSidecar({
-			store: options.queueSidecarStore,
-			normalizePath: (path) => this.normalizePath(path),
-			reportFailure: (error, sessionId) =>
-				this.recordLifecycleFailure("session.persist", "queue-sidecar", error, sessionId),
-		});
 		this.sessionEvents = new RuntimeHostSessionEventRelay({
-			queueSidecar: this.queueSidecar,
 			synchronizeSessionIdentity: (sessionKey, handle) => this.synchronizeSessionIdentity(sessionKey, handle),
 			sessionErrorObserver: options.sessionErrorObserver,
 			sessionCompactionObserver: options.sessionCompactionObserver,
@@ -169,7 +161,6 @@ export class RuntimeHost implements SessionFacade {
 			normalizeSessionPath: (path) => this.normalizePath(path),
 			resolveSessionPath: options.resolveSessionPath,
 			events: this.sessionEvents,
-			queueSidecar: this.queueSidecar,
 			backend: this.agentBackends,
 			operations: this.sessionOperations,
 			getDefaultExecutionMode: options.getDefaultExecutionMode ?? (() => "sandbox"),
@@ -183,7 +174,6 @@ export class RuntimeHost implements SessionFacade {
 		});
 		this.catalogFacade = new RuntimeHostCatalogFacade({
 			catalog: options.sessionCatalog,
-			fileHistoryReader: options.sessionFileHistoryReader,
 			accessResolver: options.sessionAccessResolver,
 			normalizePath: (path) => this.normalizePath(path),
 			sessionLifecycle: this.sessionLifecycle,
@@ -339,29 +329,10 @@ export class RuntimeHost implements SessionFacade {
 		await this.sessionOperations.abort(sessionId, turnId);
 	}
 
-	// ---- 输入队列管理（ADR-0060）。backend 不具备 queueController 时静默降级为空队列。 ----
+	// 账本没有 Inbox，只允许读取空视图。
 
 	getQueueState(sessionId: string): RuntimeSessionQueueStateView {
 		return this.sessionOperations.getQueueState(sessionId);
-	}
-
-	queueSessionContextCompaction(
-		sessionId: string,
-		request?: RuntimeContextCompactionRequest,
-	): { readonly status: "queued"; readonly id?: string; readonly pendingCount: number } {
-		return this.sessionOperations.queueSessionContextCompaction(sessionId, request);
-	}
-
-	removeQueuedMessage(sessionId: string, itemId: string): boolean {
-		return this.sessionOperations.removeQueuedMessage(sessionId, itemId);
-	}
-
-	recallQueuedMessage(sessionId: string, itemId: string): RuntimeRecalledQueuedMessage | null {
-		return this.sessionOperations.recallQueuedMessage(sessionId, itemId);
-	}
-
-	reorderQueuedMessages(sessionId: string, itemIds: readonly string[]): void {
-		this.sessionOperations.reorderQueuedMessages(sessionId, itemIds);
 	}
 
 	queueSessionContextCompactionAsync(sessionId: string, request?: RuntimeContextCompactionRequest, revision?: number) {
@@ -394,10 +365,6 @@ export class RuntimeHost implements SessionFacade {
 
 	async resumeQueue(sessionId: string): Promise<void> {
 		await this.sessionOperations.resumeQueue(sessionId);
-	}
-
-	clearQueue(sessionId: string): void {
-		this.sessionOperations.clearQueue(sessionId);
 	}
 
 	/** 通过类型化 token 调用当前会话公开的产品扩展端点。 */
@@ -596,13 +563,6 @@ export class RuntimeHost implements SessionFacade {
 		return this.sessionOperations.readSessionQueuedMessages(sessionId);
 	}
 
-	clearSessionQueue(sessionId: string): {
-		readonly steering: readonly string[];
-		readonly followUp: readonly string[];
-	} {
-		return this.sessionOperations.clearSessionQueue(sessionId);
-	}
-
 	async appendSessionBranchSummary(
 		sessionId: string,
 		parentId: string | null,
@@ -644,16 +604,6 @@ export class RuntimeHost implements SessionFacade {
 
 	getFullHistory(sessionId: string): HistoryEntry[] {
 		return this.sessionOperations.getFullHistory(sessionId);
-	}
-
-	/**
-	 * Read a session .jsonl directly from disk and translate to HistoryEntry[].
-	 * Does NOT acquire the session-file lock — used by the desktop sidebar's
-	 * read-only viewer for sessions whose sidecar may be actively
-	 * writing to the same file.
-	 */
-	readSessionHistoryFromFile(path: string): { history: HistoryEntry[] } {
-		return this.catalogFacade.readSessionHistoryFromFile(path);
 	}
 
 	/** Resolve host capabilities for an existing session without opening or locking it. */
@@ -728,8 +678,8 @@ export class RuntimeHost implements SessionFacade {
 	}
 
 	async renameSessionById(sessionId: string, name: string): Promise<void> {
-		// We already hold the live AgentSession — rename through it directly so
-		// we never open a second SessionManager (and second lock) on the file.
+		// We already hold the active writer — rename through it directly so
+		// we never open a second writer for the same family.
 		await this.sessionOperations.renameSessionById(sessionId, name);
 	}
 
@@ -766,6 +716,13 @@ export class RuntimeHost implements SessionFacade {
 		if (!rebind) return;
 		// Continuation starts a new persisted conversation. Grants never cross that boundary implicitly.
 		this.sandboxGrantStore?.clear(rebind.previousSessionId);
+		this.sessionEvents.broadcastSyntheticEvent(sessionKey, {
+			...baseSessionEvent(rebind.nextSessionId, "runtime-core"),
+			type: "session.path_changed",
+			previousSessionId: rebind.previousSessionId,
+			path: handle.lifecycle.sessionPath,
+			reason: "session.rebind",
+		});
 		this.observations.record(
 			RUNTIME_HOST_LIFECYCLE_OBSERVATION,
 			{ operation: "session.rebind", phase: "completed", component: "sessions" },

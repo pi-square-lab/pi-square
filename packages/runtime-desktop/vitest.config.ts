@@ -13,10 +13,6 @@ export default defineConfig({
 				replacement: fileURLToPath(new URL("../runtime-core/src/observation/index.ts", import.meta.url)),
 			},
 			{
-				find: "@pi-square/runtime-node/conversation/legacy",
-				replacement: fileURLToPath(new URL("../runtime-node/src/conversation/legacy.ts", import.meta.url)),
-			},
-			{
 				find: "@pi-square/agent-core",
 				replacement: fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
 			},
@@ -33,22 +29,12 @@ export default defineConfig({
 				replacement: fileURLToPath(new URL("../coding-agent/src/public-api/bootstrap.ts", import.meta.url)),
 			},
 			{
-				find: "#test/coding-agent-comparison",
-				replacement: fileURLToPath(new URL("../coding-agent/test/fixtures/comparison-composition.ts", import.meta.url)),
-			},
-			{
 				find: "@pi-square/coding-agent/composition",
 				replacement: fileURLToPath(new URL("../coding-agent/src/composition/index.ts", import.meta.url)),
 			},
 			{
 				find: "@pi-square/coding-agent/model-context",
 				replacement: fileURLToPath(new URL("../coding-agent/src/public-api/model-context.ts", import.meta.url)),
-			},
-			{
-				find: "@pi-square/coding-agent/historical-sessions",
-				replacement: fileURLToPath(
-					new URL("../coding-agent/src/public-api/historical-sessions.ts", import.meta.url),
-				),
 			},
 			{
 				find: "@pi-square/coding-agent/hooks",
@@ -100,10 +86,6 @@ export default defineConfig({
 			{
 				find: "@pi-square/runtime-storage/conversation",
 				replacement: fileURLToPath(new URL("../runtime-storage/src/conversation/index.ts", import.meta.url)),
-			},
-			{
-				find: "@pi-square/runtime-node/conversation",
-				replacement: fileURLToPath(new URL("../runtime-node/src/conversation/index.ts", import.meta.url)),
 			},
 			{
 				find: "@pi-square/runtime-node/host",

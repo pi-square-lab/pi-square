@@ -301,7 +301,12 @@ async function fixture(
 					: undefined,
 			createApproval: createArtifact ? { title: "新建产物", message: "允许新建指定产物？" } : undefined,
 		});
-		const { listDurable, readDurable } = durable;
+		const { listDurable, readDurable, readDurableWindow } = durable;
+		if (readDurableWindow)
+			durable.readDurableWindow = (...args) => {
+				directoryReads.histories++;
+				return readDurableWindow(...args);
+			};
 		durable.listDurable = (...args) => {
 			directoryReads.scans++;
 			return listDurable(...args);
@@ -2839,9 +2844,9 @@ it("受管项目退出手机目录或转交 Team 后，旧键不能继续打开�
 	await expect.soft(request("session.open", row.id)).rejects.toMatchObject({ code: "not_found" });
 	await expect.soft(request("session.history", row.id)).rejects.toMatchObject({ code: "not_found" });
 	projects.push(project);
-	const read = runtime.readDesktopHistory.bind(runtime);
-	const inFlight = vi.spyOn(runtime, "readDesktopHistory").mockImplementationOnce(async (path) => {
-		const result = await read(path);
+	const read = runtime.readDesktopHistoryPage.bind(runtime);
+	const inFlight = vi.spyOn(runtime, "readDesktopHistoryPage").mockImplementationOnce(async (path, query) => {
+		const result = await read(path, query);
 		teamPaths.add(path);
 		return result;
 	});
@@ -3456,7 +3461,7 @@ it("手机在桌面推理中途接入和重连，旁观不授予交互权，中�
 	}
 }, 30000);
 
-it("手机从活动会话和离线目录连续回看三页，前三页不请求全读且保留相同游标", async () => {
+it("手机从活动会话和离线目录回看超过 128 行，四页均不全读且保留相同游标", async () => {
 	const { workspace: cwd, open, calls } = await fixture();
 	const directory = codingAgentSessionShardPath(cwd);
 	await mkdir(directory, { recursive: true });
@@ -3468,6 +3473,8 @@ it("手机从活动会话和离线目录连续回看三页，前三页不请求�
 		expect((await session.prompt(`question-${n}`)).status).toBe("completed");
 		expected.push(`question-${n}`, `result-${n}`);
 	}
+	const path = session.sessionPath!;
+	const originalIds = session.readHistory().map((row) => row.type === "message" && row.entryId);
 	async function readPages(runtime: ReturnType<typeof open>) {
 		const { mirror, request } = mirrorFor(runtime, cwd);
 		await mirror.start();
@@ -3475,11 +3482,26 @@ it("手机从活动会话和离线目录连续回看三页，前三页不请求�
 		const key = sessions[0].id;
 		await request("session.open", key);
 		const blocked = vi.spyOn(runtime, "readDesktopHistory").mockRejectedValue(new Error("Unexpected full history"));
+		const viewer = new DesktopSessionViewer(
+			runtime,
+			new conversationServices.DesktopConversationService(runtime),
+			(error) => {
+				throw error;
+			},
+		);
+		const tail = await viewer.open(path);
+		expect(tail.history).toHaveLength(128);
+		if (!("before" in tail) || !tail.before) throw new Error("Missing viewer cursor");
+		const head = await viewer.open(path, undefined, tail.before);
+		expect(head).not.toHaveProperty("before");
+		expect([...head.history, ...tail.history].map((row) => row.type === "message" && row.entryId)).toEqual(
+			originalIds,
+		);
+		viewer.reset();
 		let before: string | undefined;
 		const ids: string[] = [];
 		try {
 			for (const end of [140, 100, 60, 20]) {
-				if (end === 20) blocked.mockRestore();
 				const page = (await request("session.history", key, { limit: 40, before })) as {
 					entries: { id: string; text: string }[];
 					hasMore: boolean;

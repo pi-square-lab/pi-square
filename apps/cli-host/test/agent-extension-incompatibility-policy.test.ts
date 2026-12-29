@@ -27,10 +27,6 @@ vi.mock("../src/coding-agent-cli-control.js", () => ({
 	runCodingAgentCliControl: vi.fn<() => Promise<boolean>>(),
 }));
 
-vi.mock("../src/rpc/cli-session-format-compatibility.js", () => ({
-	createCliRuntimeSessionCatalog: () => ({}),
-}));
-
 vi.mock("../src/rpc/runtime-host/runtime-host.js", () => ({
 	prepareImRuntimeHost: runtimeMocks.prepareIm,
 	preparePrintRuntimeHost: runtimeMocks.preparePrint,

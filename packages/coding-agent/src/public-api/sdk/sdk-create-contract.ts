@@ -1,19 +1,8 @@
-import type { ThinkingLevel } from "@pi-square/agent-core";
-import type { Api, Model } from "@pi-square/ai";
-import type { EcosystemHookAdapterFactory } from "@pi-square/ecosystem-adapter";
 import type {
 	RuntimeObservationHubIssue,
 	RuntimeObservationPort,
 	RuntimeObservationRouteOptions,
 } from "@pi-square/runtime-core";
-import type { RuntimeTracer } from "@pi-square/runtime-telemetry";
-import type {
-	AgentPluginContinuationInvoker,
-	AgentPluginRuntimeConfig,
-	AgentPluginSystemPromptInvoker,
-	AgentPluginToolInvoker,
-	AgentPluginTurnHandlerLeaseProvider,
-} from "./sdk-plugin-contract.js";
 import type {
 	CodingAgentQuestionAnswer,
 	CodingAgentQuestionItem,
@@ -21,18 +10,11 @@ import type {
 	CodingAgentQuestionRequest,
 	CodingAgentQuestionResult,
 } from "./sdk-question-contract.js";
-import type {
-	CodingAgentExtensionSource,
-	CodingAgentSkillContribution,
-	CodingAgentSkillPolicy,
-	CodingAgentSkillSource,
-} from "./sdk-resource-source-contract.js";
-import type { ConversationScenario } from "./sdk-scenario-contract.js";
+import type { CodingAgentSkillContribution, CodingAgentSkillPolicy } from "./sdk-resource-source-contract.js";
+
 import type { CodingAgentSession } from "./sdk-session-contract.js";
-import type { CodingAgentSessionToolDefinition } from "./sdk-tool-contract.js";
 
 export type CodingAgentSessionStorageTarget =
-	| { readonly kind: "memory"; readonly sessionId?: string }
 	| {
 			readonly kind: "file-create";
 			readonly conversationDir: string;
@@ -99,58 +81,6 @@ export interface CodingAgentSessionObservationOptions {
 	readonly routes?: readonly CodingAgentSessionObservationRoute[];
 	readonly maxPendingRecords?: number;
 	readonly onIssue?: (issue: RuntimeObservationHubIssue) => void;
-}
-
-/**
- * 新公共 SDK 的值对象和窄能力参数。
- *
- * 具体认证、模型、设置、资源和存储管理器只属于产品 Composition Root，
- * 不进入该合同。
- */
-export interface CreateCodingAgentSessionOptions {
-	readonly cwd?: string;
-	/** Agent 配置根目录；未显式提供 `storage` 时也作为默认会话存储根目录。 */
-	readonly agentDir?: string;
-	readonly storage?: CodingAgentSessionStorageTarget;
-	readonly model?: Model<Api>;
-	readonly thinkingLevel?: ThinkingLevel;
-	readonly scopedModels?: readonly { readonly model: Model<Api>; readonly thinkingLevel: ThinkingLevel }[];
-	/** 显式激活的内置工具名；不传时由 scenario 解析。 */
-	readonly activeTools?: readonly string[];
-	readonly scenario?: ConversationScenario;
-	readonly agentMode?: string;
-	/**
-	 * 工作模式 id → mode 提示词正文的解析器（ADR-0071 修订）。模式注册表归宿主所有；
-	 * 不提供即等于 `agentMode` 不产生任何提示词影响。
-	 */
-	readonly resolveModePrompt?: (agentMode: string | undefined) => string;
-	readonly customTools?: readonly CodingAgentSessionToolDefinition[];
-	readonly additionalHookAdapterFactories?: readonly EcosystemHookAdapterFactory[];
-	readonly appendSystemPrompt?: string;
-	readonly resources?: CodingAgentResourceContributions;
-	readonly skillSources?: readonly CodingAgentSkillSource[];
-	readonly extensionSources?: readonly CodingAgentExtensionSource[];
-	readonly includeAgentSkills?: boolean;
-	readonly env?: Readonly<Record<string, string>>;
-	readonly memoryMode?: boolean;
-	readonly memoryFile?: string;
-	readonly memoryCharLimit?: number;
-	readonly askUserQuestion?: CodingAgentQuestionCapability;
-	readonly enableBackgroundTasks?: boolean;
-	readonly enableSubagents?: boolean;
-	readonly subagentMaxConcurrent?: number;
-	readonly enableMcp?: boolean;
-	readonly serverUrl?: string;
-	readonly tracer?: RuntimeTracer;
-	/** 把 Agent、RuntimeHost、Tool、MCP、Prompt 与活动 Session 生命周期事件汇入同一个模块化 Hub。 */
-	readonly observationHub?: CodingAgentSessionObservationOptions;
-	readonly tracingTraceName?: string;
-	readonly tracingMetadata?: Readonly<Record<string, unknown>>;
-	readonly agentPlugins?: AgentPluginRuntimeConfig;
-	readonly invokePluginTool?: AgentPluginToolInvoker;
-	readonly invokePluginContinuation?: AgentPluginContinuationInvoker;
-	readonly invokePluginSystemPrompt?: AgentPluginSystemPromptInvoker;
-	readonly pluginTurnHandlerLeaseProvider?: AgentPluginTurnHandlerLeaseProvider;
 }
 
 export interface CodingAgentSessionDiagnostic {

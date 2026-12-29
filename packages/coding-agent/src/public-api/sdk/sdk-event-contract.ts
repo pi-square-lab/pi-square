@@ -4,23 +4,6 @@ import type { RuntimeContextCompactionResult, RuntimeFailure } from "@pi-square/
 import type { BackgroundCommandSnapshot } from "@pi-square/runtime-tools";
 import type { CodingAgentSubagentSnapshot } from "./subagent-contract.js";
 
-export type CodingAgentRetryEvent =
-	| {
-			readonly type: "auto_retry_start";
-			readonly attempt: number;
-			readonly maxAttempts: number;
-			readonly delayMs: number;
-			readonly errorMessage: string;
-			readonly failure?: RuntimeFailure;
-	  }
-	| {
-			readonly type: "auto_retry_end";
-			readonly success: boolean;
-			readonly attempt: number;
-			readonly finalError?: string;
-			readonly failure?: RuntimeFailure;
-	  };
-
 export type CodingAgentSessionFeatureEvent =
 	| { readonly type: "auto_compaction_start"; readonly reason: "threshold" | "overflow" }
 	| {
@@ -31,7 +14,6 @@ export type CodingAgentSessionFeatureEvent =
 			readonly errorMessage?: string;
 			readonly failure?: RuntimeFailure;
 	  }
-	| CodingAgentRetryEvent
 	| { readonly type: "todo_update"; readonly items: ReadonlyArray<TodoItem> }
 	| { readonly type: "background_tasks_update"; readonly tasks: ReadonlyArray<BackgroundCommandSnapshot> }
 	| { readonly type: "subagents_update"; readonly agents: ReadonlyArray<CodingAgentSubagentSnapshot> }

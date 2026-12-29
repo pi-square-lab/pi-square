@@ -38,7 +38,6 @@
 		"@pi-square/runtime-mcp": "workspace:*",
 		"@pi-square/runtime-node": "workspace:*",
 		"@pi-square/runtime-pi-durable": "workspace:*",
-		"@pi-square/runtime-storage": "workspace:*",
 		"@pi-square/runtime-subagents": "workspace:*",
 		"chalk": "^5.5.0",
 		"zod": "^4.4.3"

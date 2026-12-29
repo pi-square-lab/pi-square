@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import { join } from "node:path";
+import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import { ENV_AGENT_DIR } from "@pi-square/coding-agent/config";
 import { afterEach, expect, it, vi } from "vitest";
 
@@ -48,7 +49,7 @@ it("分别列出全局和项目技能，并让通用技能独立于同名安装�
 	mkdirSync(join(home.directory, ".agents"), { recursive: true });
 	symlinkSync(linkedDir, genericDir, "junction");
 	writeSkill(join(launchDirectory, ".pi-square", "skills"), "shared-skill");
-	const settingsDir = join(fixtureRoot, "pi-square-data");
+	const settingsDir = getPiSquareHomePath({ env: { PI_SQUARE_HOME: join(fixtureRoot, "pi-square-data") } });
 	writeSkill(join(home.directory, ".pi-square", "skills"), "shared-skill");
 	writeSkill(join(fixtureRoot, ".agents", "skills"), "ancestor-skill");
 	writeSkill(join(settingsDir, "skills"), "shared-skill");

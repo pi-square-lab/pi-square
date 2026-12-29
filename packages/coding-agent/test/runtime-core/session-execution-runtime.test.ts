@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, unlink } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryRuntimeSessionValueIndex, type RuntimeSessionObservationEvent } from "@pi-square/runtime-core";
-import type { AgentSession, ModelCallContributionContext, SessionContextRecord } from "@pi-square/runtime-core/kernel";
+import type { ModelCallContributionContext, SessionContextRecord } from "@pi-square/runtime-core/kernel";
 import {
 	createNodeFileToolRegistrations,
 	createNodeHostSessionCommandEnvironment,
@@ -27,21 +27,17 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 	const usesPowerShell = isWindowsPowerShellShell(resolvedShell);
 
 	it("switches execution mode per session and reports the real busy state", async () => {
-		let state: AgentSession["state"] = "idle";
+		let busy = false;
 		const fixture = createRuntimeFixture("session-mode");
-		const controller = fixture.runtime.createExecutionController({
-			get state() {
-				return state;
-			},
-		} as unknown as AgentSession);
+		const controller = fixture.runtime.createExecutionController(() => busy);
 
 		expect(fixture.runtime.readRegistrations().map(({ tool }) => tool.name)).toEqual(
 			expect.arrayContaining([commandToolName, "read", "write", "edit", "task_output", "task_stop"]),
 		);
 		expect(controller.isBusy()).toBe(false);
-		state = "running";
+		busy = true;
 		expect(controller.isBusy()).toBe(true);
-		state = "idle";
+		busy = false;
 
 		await controller.reconfigure({
 			mode: "sandbox",
@@ -68,7 +64,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 		const fixture = createRuntimeFixture("session-sandbox-order", (toolName) =>
 			createSourceToolEntry(toolName, "active", "1", toolName === "read" ? 100 : undefined),
 		);
-		const controller = fixture.runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+		const controller = fixture.runtime.createExecutionController(() => false);
 
 		try {
 			await controller.reconfigure({
@@ -174,7 +170,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 			input: { path: join(home, ".ssh") },
 			signal: new AbortController().signal,
 		};
-		const controller = fixture.runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+		const controller = fixture.runtime.createExecutionController(() => false);
 
 		try {
 			await ls.execute(request);
@@ -243,7 +239,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 		try {
 			expect(tree.name).toBe(name);
 			expect((await execute(outside)).content[0]).toMatchObject({ text: expect.stringContaining("marker") });
-			const controller = runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+			const controller = runtime.createExecutionController(() => false);
 			await controller.reconfigure({ mode: "sandbox", sessionId });
 			await execute("src");
 			await expect(execute(outside)).rejects.toThrow("outside workspace root");
@@ -318,7 +314,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 				index,
 			);
 			try {
-				const controller = runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+				const controller = runtime.createExecutionController(() => false);
 				await controller.reconfigure({ mode: "sandbox", sessionId });
 				const request = { sessionId, turnId: "t", toolCallId: "c", input, signal: new AbortController().signal };
 				await expect(environment.registrations[0].tool.execute(request)).rejects.toThrow();
@@ -453,7 +449,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 					async reportObservation() {},
 				},
 			});
-			const controller = runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+			const controller = runtime.createExecutionController(() => false);
 			const signal = new AbortController().signal;
 			const prepared = await runtime.feature.prepare({ signal });
 			const contribution = await prepared.contribute({ signal });
@@ -545,7 +541,7 @@ describe("CodingAgentSessionExecutionRuntime", () => {
 				async reportObservation() {},
 			},
 		});
-		const controller = runtime.createExecutionController({ state: "idle" } as unknown as AgentSession);
+		const controller = runtime.createExecutionController(() => false);
 		const signal = new AbortController().signal;
 		const prepared = await runtime.feature.prepare({ signal });
 		const contribution = await prepared.contribute({ signal });

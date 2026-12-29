@@ -1,15 +1,12 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export interface NodeHtmlExportFileAdaptersOptions<TLegacyDocument> {
+export interface NodeHtmlExportFileAdaptersOptions {
 	readonly templateDirectory: string;
-	readonly readLegacySession: (path: string) => TLegacyDocument;
 }
 
 /** Node file adapters for the structurally typed Coding Agent HTML export ports. */
-export function createNodeHtmlExportFileAdapters<TLegacyDocument>(
-	options: NodeHtmlExportFileAdaptersOptions<TLegacyDocument>,
-) {
+export function createNodeHtmlExportFileAdapters(options: NodeHtmlExportFileAdaptersOptions) {
 	return {
 		assetsSource: {
 			load: () => ({
@@ -22,10 +19,6 @@ export function createNodeHtmlExportFileAdapters<TLegacyDocument>(
 		},
 		writer: {
 			write: (outputPath: string, html: string) => writeFileSync(outputPath, html, "utf8"),
-		},
-		legacySessions: {
-			exists: existsSync,
-			read: options.readLegacySession,
 		},
 	};
 }

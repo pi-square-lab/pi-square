@@ -5,17 +5,11 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			"@pi-square/agent-core": fileURLToPath(new URL("../agent/src/index.ts", import.meta.url)),
-			"@pi-square/runtime-node/conversation/legacy": fileURLToPath(
-				new URL("./src/conversation/legacy.ts", import.meta.url),
-			),
 			"@pi-square/runtime-node/host": fileURLToPath(new URL("./src/host/index.ts", import.meta.url)),
 			"@pi-square/runtime-node/image-generation": fileURLToPath(new URL("./src/image-generation/index.ts", import.meta.url)),
 			"@pi-square/runtime-node/sandbox": fileURLToPath(new URL("./src/sandbox/index.ts", import.meta.url)),
 			"@pi-square/runtime-node/coding": fileURLToPath(new URL("./src/coding/index.ts", import.meta.url)),
 			"@pi-square/runtime-node/mcp": fileURLToPath(new URL("./src/mcp/index.ts", import.meta.url)),
-			"@pi-square/runtime-node/conversation": fileURLToPath(
-				new URL("./src/conversation/index.ts", import.meta.url),
-			),
 			"@pi-square/runtime-node": fileURLToPath(new URL("./src/index.ts", import.meta.url)),
 			"@pi-square/runtime-mcp/auth": fileURLToPath(new URL("../runtime-mcp/src/auth/index.ts", import.meta.url)),
 			"@pi-square/runtime-mcp/client": fileURLToPath(

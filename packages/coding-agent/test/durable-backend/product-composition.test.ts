@@ -160,6 +160,59 @@ it("公开组合入口未提供受管后端时在初始化资源前拒绝", asyn
 	expect(touched).toBe(false);
 });
 
+it("受管后端工厂拒绝装配时释放已分配的历史视图和工具环境", async () => {
+	const released: string[] = [];
+	const directory = await mkdtemp(join(import.meta.dirname, ".product-rollback-"));
+	onTestFinished(() => rm(directory, { recursive: true, force: true }));
+	const product = createDurableProductRuntime({
+		directory,
+		revision: "test",
+		stream() {
+			throw new Error("Unexpected model request");
+		},
+	});
+	await expect(
+		createCodingAgentRuntimeComposition(
+			{
+				cwd: directory,
+				agentDir: directory,
+				conversationDir: directory,
+				createConversationPersistence(input) {
+					const view = product.createConversationPersistence(input);
+					return {
+						...view,
+						async dispose() {
+							await view.dispose();
+							released.push("view");
+						},
+					};
+				},
+				createToolEnvironment: () => ({
+					registrations: [],
+					dispose() {
+						released.push("tools");
+					},
+				}),
+				createSessionExecutionEnvironment: textEnvironment,
+				initialModel: model,
+				initialThinkingLevel: "off",
+				modelRegistry: {
+					refresh() {},
+					getAvailable: () => [model],
+					find: () => model,
+					getApiKey: async () => "offline",
+					setServerToken() {},
+					loadRemoteModels: async () => undefined,
+				},
+			},
+			() => {
+				throw new Error("Backend refused");
+			},
+		),
+	).rejects.toThrow("Backend refused");
+	expect(released).toEqual(["view", "tools"]);
+});
+
 it("产品重开绑定失败后释放实例和写者，原路径能再次申请", async () => {
 	let reject = false;
 	const { session, open, runtime, frames, actions } = await productSession(undefined, () => {

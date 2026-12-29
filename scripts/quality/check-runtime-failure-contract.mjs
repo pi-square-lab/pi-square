@@ -21,7 +21,9 @@ const BOUNDARY_FILES = [
 	"apps/desktop/src/main/runtime.ts",
 	"packages/runtime-core/src/errors.ts",
 	"packages/runtime-core/src/runtime-host/runtime-host.ts",
-	"packages/coding-agent/src/composition/runtime-host-retry.ts",
+	"packages/runtime-pi-durable/src/session.ts",
+	"packages/runtime-pi-durable/src/model.ts",
+	"packages/runtime-pi-durable/src/operation.ts",
 ];
 
 const FORBIDDEN_BOUNDARY_PATTERNS = [

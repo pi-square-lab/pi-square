@@ -22,7 +22,7 @@ export function SessionViewerPage(): JSX.Element {
 	const activeRuntimeIds = useActiveSessionRuntimeIds();
 	const surface = useThemeSurface("chat.sessionViewerPage");
 	const model = useSessionViewerPageModel();
-	const exporting = Boolean(model.exportRequest);
+	const exporting = model.exporting;
 	const isSubagent = origin === "subagent" || /(?:^|[\\/])\.subagents[\\/]/u.test(model.path);
 	const setHeaderRight = useSetAtom(pageHeaderRightSlotAtom);
 	const workspace = useMemo(() => {
@@ -49,6 +49,11 @@ export function SessionViewerPage(): JSX.Element {
 				>
 					{model.isIm ? t("sessionViewer.badge.liveUpdate") : t("sessionViewer.badge.readOnly")}
 				</span>
+				{model.loadOlder ? (
+					<Button size="sm" variant="ghost" onClick={model.loadOlder} disabled={model.paging || exporting}>
+						{t("sessionViewer.loadOlder")}
+					</Button>
+				) : null}
 				<Button
 					size="icon-xs"
 					variant="ghost"
@@ -84,6 +89,8 @@ export function SessionViewerPage(): JSX.Element {
 			exporting,
 			model.isIm,
 			model.messages.length,
+			model.loadOlder,
+			model.paging,
 			model.onStartExport,
 			model.onTogglePanel,
 			model.panelOpen,

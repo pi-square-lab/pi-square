@@ -5,7 +5,7 @@ import type {
 	RuntimeTurnModelBindingProvider,
 } from "../kernel/contracts.js";
 import type { RuntimeObservationPublisher } from "../observation/contracts.js";
-import type { RuntimeResources } from "../runtime-host/composed-runtime-factory.js";
+import type { RuntimeResources } from "../runtime-host/runtime-resources.js";
 import type { SessionExtensionDefinition } from "../session-extensions/contracts.js";
 
 /** 创建单个 Agent Instance 时由基座提供的稳定身份与宿主输入。 */

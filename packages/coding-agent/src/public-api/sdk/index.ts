@@ -13,21 +13,14 @@ export type {
 	CodingAgentSessionObservationOptions,
 	CodingAgentSessionObservationRoute,
 	CodingAgentSessionStorageTarget,
-	CreateCodingAgentSessionOptions,
 	CreateCodingAgentSessionResult,
 } from "./sdk-create-contract.js";
 export { CODING_AGENT_SESSION_CREATE_ERROR_CODES, CodingAgentSessionCreateError } from "./sdk-create-contract.js";
 export type {
-	CodingAgentRetryEvent,
 	CodingAgentSessionEvent,
 	CodingAgentSessionEventListener,
 	CodingAgentSessionFeatureEvent,
 } from "./sdk-event-contract.js";
-export type {
-	CodingAgentHost,
-	CodingAgentHostSessionDefaults,
-	CreateCodingAgentHostOptions,
-} from "./sdk-host-contract.js";
 export type { CodingAgentPromptInputSource, CodingAgentPromptOptions } from "./sdk-prompt-contract.js";
 export type {
 	CodingAgentExtensionSource,

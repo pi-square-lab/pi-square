@@ -214,7 +214,12 @@ export class Compaction implements RuntimeSessionContextController {
 			if (summary?.type !== "compaction") throw new Error("Missing Durable compaction projection");
 			if (this.manual)
 				await bridge.product?.lease.snapshot.manualCompactionStrategy?.onManualCompactionCommitted?.(
-					this.manual.record,
+					// Pi 会包装摘要正文；提交回调必须能按最终摘要与保留点定位同一条记录。
+					{
+						...this.manual.record,
+						summary: summary.summary,
+						summaryMessage: summary.summaryMessage ?? this.manual.record.summaryMessage,
+					},
 					this.manual.input,
 					signal,
 					session.projection.document,

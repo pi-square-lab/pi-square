@@ -10,7 +10,6 @@ import type {
 	RuntimeActiveSessionTransitionDecision,
 	RuntimeActiveSessionTransitionKind,
 	RuntimeNewSessionOptions,
-	RuntimeSessionSeedInitializer,
 } from "./active-session-host-contracts.js";
 import { RUNTIME_ACTIVE_SESSION_HOST_OBSERVATION } from "./observations.js";
 import type { RuntimeSessionExecutionObservation } from "./session-ports.js";
@@ -98,14 +97,12 @@ export class RuntimeActiveSessionHost<
 			return this.withEndedSourceHooks(previous, "new_session", async () => {
 				await this.options.runtime.quiesceSessionBackgroundCommands(previous.sessionId);
 				const sessionId = this.options.createSessionId();
-				const next = options?.seedInitializer
-					? await this.createInitializedSession(sessionId, options.parentSession, options.seedInitializer)
-					: await this.options.runtime.sessions.create(
-							this.createBackendOptions(sessionId, { parentSessionPath: options?.parentSession }),
-						);
+				const next = await this.options.runtime.sessions.create(
+					this.createBackendOptions(sessionId, { parentSessionPath: options?.parentSession }),
+				);
 				this.options.runtime.sessionHooks.start(next.sessionId, "clear");
 				const targetSessionPath = next.sessionPath;
-				await this.commitTransition({ ...transition, next, targetSessionPath }, { deleteTargetOnRollback: true });
+				await this.commitTransition({ ...transition, next, targetSessionPath });
 				return { cancelled: false };
 			});
 		});
@@ -145,7 +142,6 @@ export class RuntimeActiveSessionHost<
 				const fork = await previous.forkSession(entryId);
 				const sessionId = this.options.resolveSessionId(fork.path);
 				if (!sessionId) {
-					await this.deleteCreatedTarget(fork.path);
 					throw new Error(`Fork path is invalid: ${fork.path}`);
 				}
 				let next: TSession | undefined;
@@ -162,16 +158,11 @@ export class RuntimeActiveSessionHost<
 						await this.options.runtime.preserveSessionExecutionContext(previous.sessionId, sessionId);
 					}
 				} catch (error) {
-					if (next) this.options.runtime.sessionHooks.discard(next.sessionId);
-					await next?.dispose().catch(() => undefined);
-					await this.deleteCreatedTarget(fork.path);
+					if (next) await this.rollbackTarget(next, error);
 					throw error;
 				}
 				if (!next) throw new Error("Fork did not produce a target session");
-				await this.commitTransition(
-					{ ...transition, next, targetSessionPath: fork.path },
-					{ deleteTargetOnRollback: true },
-				);
+				await this.commitTransition({ ...transition, next, targetSessionPath: fork.path });
 				return { text: fork.text, cancelled: false };
 			});
 		});
@@ -211,7 +202,6 @@ export class RuntimeActiveSessionHost<
 
 	private async commitTransition(
 		transition: RuntimeActiveSessionTransition<TSession> & { readonly next: TSession },
-		options: { readonly deleteTargetOnRollback?: boolean } = {},
 	): Promise<void> {
 		const previous = transition.previous;
 		const next = transition.next;
@@ -225,13 +215,7 @@ export class RuntimeActiveSessionHost<
 			await this.options.lifecycle?.after?.(transition);
 		} catch (error) {
 			if (activeReplaced) this.replaceActiveSession(previous);
-			await prepared?.rollback();
-			this.options.runtime.sessionHooks.discard(next.sessionId);
-			await next.dispose().catch(() => undefined);
-			if (options.deleteTargetOnRollback && transition.targetSessionPath) {
-				await this.deleteCreatedTarget(transition.targetSessionPath);
-			}
-			throw error;
+			return this.rollbackTarget(next, error, prepared);
 		}
 
 		await this.cleanup.retire({
@@ -239,6 +223,29 @@ export class RuntimeActiveSessionHost<
 			prepared,
 			reportError: (error) => this.reportTransitionCleanupError(error, transition),
 		});
+	}
+
+	// 切换失败只退还租约；目录归属并不代表有权删除已发布的族及收据。
+	private async rollbackTarget(
+		next: TSession,
+		cause: unknown,
+		prepared?: RuntimePreparedSessionBinding,
+	): Promise<never> {
+		const failures: unknown[] = [];
+		try {
+			await prepared?.rollback();
+		} catch (error) {
+			failures.push(error);
+		}
+		try {
+			this.options.runtime.sessionHooks.discard(next.sessionId);
+		} catch (error) {
+			failures.push(error);
+		}
+		await this.cleanup.retire({ previous: next, reportError: (error) => failures.push(error) });
+		if (failures.length)
+			throw new AggregateError([cause, ...failures], "Session transition failed during rollback", { cause });
+		throw cause;
 	}
 
 	private reportTransitionCleanupError(
@@ -319,27 +326,6 @@ export class RuntimeActiveSessionHost<
 		}
 	}
 
-	private async createInitializedSession(
-		sessionId: string,
-		parentSession: string | undefined,
-		initializer: RuntimeSessionSeedInitializer,
-	): Promise<TSession> {
-		try {
-			await initializer.initializeSeed({
-				cwd: this.options.sessionOptions.cwd ?? this.options.defaultCwd,
-				parentSession,
-				targetRootDir: this.options.conversationDir,
-				targetSessionId: sessionId,
-			});
-			return await this.options.runtime.sessions.resume(
-				this.createBackendOptions(sessionId, { parentSessionPath: parentSession }),
-			);
-		} catch (error) {
-			await this.deleteCreatedTargetPathForSession(sessionId);
-			throw error;
-		}
-	}
-
 	private createBackendOptions(
 		sessionId: string,
 		identity: Pick<RuntimeActiveSessionCreateOptions, "parentSessionPath" | "parentEntryId"> = {},
@@ -349,16 +335,6 @@ export class RuntimeActiveSessionHost<
 			sessionId,
 			...identity,
 		} as TSessionOptions;
-	}
-
-	private async deleteCreatedTargetPathForSession(sessionId: string): Promise<void> {
-		await this.deleteCreatedTarget(this.options.resolveSessionPath(sessionId));
-	}
-
-	private async deleteCreatedTarget(sessionPath: string): Promise<void> {
-		if (await this.options.sessionCatalog.ownsSession(sessionPath)) {
-			await this.options.sessionCatalog.deleteSessionArtifacts(sessionPath);
-		}
 	}
 
 	private runExclusive<T>(operation: () => Promise<T>): Promise<T> {

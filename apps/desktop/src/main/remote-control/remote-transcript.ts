@@ -12,6 +12,7 @@ import type {
 } from "@pi-square/remote-control";
 import { REMOTE_MAX_TOOL_RESULT_CHARS, sha256Hex } from "@pi-square/remote-control";
 import type { HistoryEntry } from "@pi-square/runtime-core";
+import type { DurableHistoryPage } from "@pi-square/runtime-node/durable";
 import { RemoteOperationError } from "./remote-error-mapping.js";
 
 const PREVIEW_CHARS = 1_200;
@@ -41,12 +42,21 @@ export function keyForPath(path: string): string {
 }
 
 export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscriptEntry[] {
+	return projectTranscript(history).entries;
+}
+
+function projectTranscript(history: readonly HistoryEntry[], offset?: number) {
 	const entries: RemoteTranscriptEntry[] = [];
+	const positions: number[] = [];
 	let counter = 0;
-	const nextId = (prefix: string): string => `${prefix}-${++counter}`;
-	for (const entry of history) {
+	for (const [index, entry] of history.entries()) {
+		const nextId = (prefix: string): string => `${prefix}-${offset === undefined ? ++counter : offset + index + 1}`;
+		const push = (row: RemoteTranscriptEntry) => {
+			entries.push(row);
+			positions.push(index);
+		};
 		if (entry.type === "compaction") {
-			entries.push({ kind: "marker", id: nextId("m"), text: "context compacted", at: epochMs(entry.timestamp) });
+			push({ kind: "marker", id: nextId("m"), text: "context compacted", at: epochMs(entry.timestamp) });
 			continue;
 		}
 		if (entry.type === "error") {
@@ -56,7 +66,7 @@ export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscript
 			if (last?.kind === "assistant" && (!last.error || last.error === entry.message)) {
 				entries[entries.length - 1] = { ...last, error: entry.message };
 			} else {
-				entries.push({
+				push({
 					kind: "assistant",
 					id: entry.entryId ?? nextId("e"),
 					text: "",
@@ -70,7 +80,7 @@ export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscript
 		if (entry.type !== "message") continue;
 		const message = entry.message;
 		if (message.role === "user") {
-			entries.push({
+			push({
 				kind: "user",
 				id: entry.entryId ?? nextId("u"),
 				text: textOf(message.content),
@@ -88,7 +98,7 @@ export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscript
 				else if (part.type === "toolCall")
 					toolCalls.push({ toolCallId: part.id, toolName: part.name, args: preview(part.arguments) });
 			}
-			entries.push({
+			push({
 				kind: "assistant",
 				id: entry.entryId ?? nextId("a"),
 				text,
@@ -118,11 +128,11 @@ export function toTranscript(history: readonly HistoryEntry[]): RemoteTranscript
 			}
 		}
 	}
-	return entries;
+	return { entries, positions };
 }
 
 /**
- * Only explicit page sizes can use a bounded history read; older clients keep their larger budget.
+ * 未指定大小时仍使用原手机契约的展示上限；每次目录查询最多 128 行。
  */
 export function transcriptPageLimit(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isFinite(value)
@@ -130,26 +140,60 @@ export function transcriptPageLimit(value: unknown): number | undefined {
 		: undefined;
 }
 
-/** The extra visible row proves hasMore even after alignment or clipping. Generated IDs and
- * rows that fold into a preceding message need the original transcript prefix. */
-export function canPageTranscriptTail(history: readonly HistoryEntry[], limit: number, before?: string): boolean {
-	if (before === undefined && history.length !== limit + 1) return false;
-	// 受管 Entry 在原分支中唯一。不能把可能由窗口外的转录前缀生成的编号当成稳定游标。
-	if (before !== undefined && /^[uame]-\d+$/.test(before)) return false;
-	let cursor = -1;
-	for (const [index, entry] of history.entries()) {
-		if (
-			entry.type !== "message" ||
-			!entry.entryId ||
-			(entry.message.role !== "user" && entry.message.role !== "assistant")
-		)
-			return false;
-		if (entry.entryId === before) {
-			if (cursor !== -1) return false;
-			cursor = index;
+/** 手机只回传首条消息的 ID。每个句柄仅保存少量目录签发的位置，不缓存已读正文或权限。 */
+export class TranscriptPager {
+	private readonly anchors = new Map<string, { before: string; end: number; skip: number }>();
+
+	async page(
+		request: { limit?: unknown; before?: unknown },
+		read: (query: { limit: number; before?: string }) => Promise<DurableHistoryPage>,
+	): Promise<TranscriptPage> {
+		const limit = transcriptPageLimit(request.limit) ?? LEGACY_PAGE_ENTRIES;
+		const id = typeof request.before === "string" ? request.before : undefined;
+		const anchor = id === undefined ? undefined : this.anchors.get(id);
+		if (id !== undefined && !anchor) return { entries: [], hasMore: false };
+		let before = anchor?.before;
+		let skip = anchor?.skip ?? 0;
+		let offset = anchor?.end;
+		const history: HistoryEntry[] = [];
+		const chunks: { end?: string; start?: string; offset: number; size: number }[] = [];
+		// 首次只取一行，确保其余任意裁剪点都有经修订和附着代次签发的起始游标。
+		// 极端工具链不允许无限向前扫描，缺页或预算耗尽时不能改为全读。
+		for (let count = 0; count < 8; count++) {
+			const size = before ? Math.min(128, limit + 1 + skip) : 1;
+			const page = await read({ limit: size, before });
+			const end: number = offset ?? page.total;
+			offset = end - page.entries.length;
+			if (offset < 0 || skip > page.entries.length || (page.before && !page.entries.length))
+				throw new RemoteOperationError("not_found", "Stale history page");
+			chunks.push({ end: before, start: page.before, offset, size: page.entries.length });
+			history.unshift(...page.entries.slice(0, page.entries.length - skip));
+			skip = 0;
+			before = page.before;
+			const { entries, positions } = projectTranscript(history, offset);
+			// 工具结果、错误和隐藏行会折入前一条输出，多读一条可见消息再判定 hasMore。
+			if (before && entries.length <= limit) continue;
+			const result = pageTranscript(entries, { limit: request.limit });
+			if (!result.hasMore) return result;
+			const first = result.entries[0].id;
+			const position = offset + positions[entries.length - result.entries.length];
+			const chunk = chunks.find((part) => position >= part.offset);
+			if (!chunk) throw new RemoteOperationError("not_found", "Invalid history position");
+			const start = position === chunk.offset;
+			const cursor = start ? chunk.start : chunk.end;
+			if (!cursor) throw new RemoteOperationError("not_found", "Missing history cursor");
+			this.anchors.delete(first);
+			if (this.anchors.size >= 8) this.anchors.delete(this.anchors.keys().next().value!);
+			const endOffset = chunk.offset + chunk.size;
+			this.anchors.set(first, {
+				before: cursor,
+				end: start ? position : endOffset,
+				skip: start ? 0 : endOffset - position,
+			});
+			return result;
 		}
+		throw new RemoteOperationError("too_large", "History page exceeds scan budget");
 	}
-	return before === undefined || cursor > limit;
 }
 
 /**

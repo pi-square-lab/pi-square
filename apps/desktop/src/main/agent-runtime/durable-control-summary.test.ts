@@ -36,11 +36,6 @@ it("按本次启动聚合恢复和收据，不从通道转存明细或未知字�
 	expect(summary).toMatchObject({
 		created: 0,
 		resumed: 2,
-		kernelCreated: 1,
-		kernelResumed: 1,
-		legacyImported: 1,
-		legacyReused: 1,
-		legacyIncompatible: 1,
 		pausedResumes: 1,
 		maxQueuedOnResume: 3,
 		directoryBusy: 1,
@@ -60,24 +55,28 @@ it("按本次启动聚合恢复和收据，不从通道转存明细或未知字�
 	});
 	expect(JSON.stringify(summary)).not.toContain("private-marker");
 	expect(summary).not.toHaveProperty("inventory");
+	expect(Object.keys(summary).filter((key) => /^(kernel|legacy)/.test(key))).toEqual([]);
 });
 
 it("只保留最后一次列表的固定计数，目录不完整时清除旧数字", () => {
 	const audit = channel("pi-square.runtime-node.durable");
 	const finish = collectDurableControlSummary();
 	const counts = {
-		native: 2,
-		legacyV1: 0,
-		legacyV2: 0,
-		legacyV3: 1,
-		legacyOther: 0,
 		durableRoots: 1,
 		durableBranches: 3,
 	};
-	const first = { version: 1, event: "directory_inventory", complete: true, ...counts, path: "private-marker" };
-	audit.publish({ ...first, native: 9 });
+	const first = {
+		version: 1,
+		event: "directory_inventory",
+		complete: true,
+		...counts,
+		native: 7,
+		path: "private-marker",
+	};
+	audit.publish({ ...first, durableRoots: 9 });
 	audit.publish(first);
-	for (const native of [-1, 0.5, "private-marker", Number.MAX_SAFE_INTEGER + 1]) audit.publish({ ...first, native });
+	for (const durableRoots of [-1, 0.5, "private-marker", Number.MAX_SAFE_INTEGER + 1])
+		audit.publish({ ...first, durableRoots });
 	expect(finish().inventory).toEqual(counts);
 	const again = collectDurableControlSummary();
 	audit.publish(first);

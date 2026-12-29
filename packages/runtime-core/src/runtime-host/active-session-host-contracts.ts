@@ -3,7 +3,6 @@ import type { PromptRequest, SessionEvent } from "../contracts.js";
 import type { RuntimeObservationPublisher } from "../observation/index.js";
 import type { SessionExtensionEndpointToken } from "../session-extensions/contracts.js";
 import type { RuntimeSessionExecutionObservation, RuntimeSessionState } from "./session-ports.js";
-import type { RuntimeSessionCatalog } from "./session-services.js";
 import type { RuntimePreparedSessionBinding } from "./session-transition-cleanup.js";
 
 /** Active identity transaction 所需的最小 Session 面；不暴露 Kernel assembly。 */
@@ -39,20 +38,8 @@ export interface RuntimeActiveSessionCreateOptions {
 	readonly parentEntryId?: string;
 }
 
-export interface RuntimeSessionSeedTarget {
-	readonly cwd: string;
-	readonly parentSession?: string;
-	readonly targetRootDir: string;
-	readonly targetSessionId: string;
-}
-
-export interface RuntimeSessionSeedInitializer {
-	initializeSeed(target: RuntimeSessionSeedTarget): Promise<void>;
-}
-
 export interface RuntimeNewSessionOptions {
 	readonly parentSession?: string;
-	readonly seedInitializer?: RuntimeSessionSeedInitializer;
 }
 
 export type RuntimeActiveSessionTransitionKind = "new" | "resume" | "fork";
@@ -110,12 +97,8 @@ export interface RuntimeActiveSessionHostOptions<
 	readonly runtime: RuntimeActiveSessionRuntimePort<TSessionOptions, TSession>;
 	readonly initialSession: TSession;
 	readonly sessionOptions: Omit<TSessionOptions, "sessionId" | "parentSessionPath" | "parentEntryId">;
-	readonly conversationDir: string;
-	readonly defaultCwd: string;
-	readonly sessionCatalog: RuntimeSessionCatalog;
 	readonly createSessionId: () => string;
 	readonly resolveSessionId: (sessionPath: string) => string | undefined;
-	readonly resolveSessionPath: (sessionId: string) => string;
 	readonly lifecycle?: RuntimeActiveSessionTransitionLifecycle<TSession>;
 	/** 把监听器与已提交切换的清理失败汇入上层 Observation；Publisher 生命周期仍由调用方持有。 */
 	readonly observationPublisher?: RuntimeObservationPublisher;

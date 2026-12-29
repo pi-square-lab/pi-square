@@ -6,7 +6,6 @@ import type {
 } from "@pi-square/runtime-core";
 import type {
 	AgentFeatureDefinition,
-	AgentSession,
 	CapabilityBinding,
 	RuntimeToolDefinition,
 	RuntimeToolExecutionRequest,
@@ -149,10 +148,9 @@ export class CodingAgentSessionExecutionRuntime {
 		}
 	}
 
-	createExecutionController(session: AgentSession): RuntimeSessionExecutionController {
+	createExecutionController(isBusy: () => boolean): RuntimeSessionExecutionController {
 		return {
-			isBusy: () =>
-				session.state === "running" || session.state === "cancelling" || session.state === "recovery_required",
+			isBusy,
 			reconfigure: async (update) => {
 				const nextMode = this.buildMode(update.mode, this.fullAccessRegistrations, update);
 				const next = this.createModeRegistry(nextMode.registrations);

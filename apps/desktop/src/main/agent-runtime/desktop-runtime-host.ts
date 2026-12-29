@@ -12,7 +12,7 @@ import { resolveLinuxBubblewrapBinary } from "../sandbox/binary-resolver.js";
 import { getAvailableMacosSandboxExecPath } from "../sandbox/capability.js";
 import { resolveWindowsSandboxHostBinary } from "../sandbox/windows-binary-resolver.js";
 import type { MobileApprovalOffer } from "./durable-approvals.js";
-import { bindDesktopDurableProject, type DesktopDurableProject } from "./durable-project.js";
+import { type BindManagedSession, bindDesktopDurableProject, type DesktopDurableProject } from "./durable-project.js";
 
 /** 在 prompt 进入 RuntimeHost 前补充产品侧上下文；实现不得抛错，失败时原样返回。 */
 export type DesktopPromptRequestDecorator = (sessionId: string, request: PromptRequest) => Promise<PromptRequest>;
@@ -25,6 +25,7 @@ export type DesktopPromptRequestDecorator = (sessionId: string, request: PromptR
  */
 export interface DesktopRuntimeHostOptions extends RuntimeHostOptions {
 	readonly durable?: DesktopDurableProject;
+	readonly bindManagedSession?: BindManagedSession;
 	readonly decoratePromptRequest: DesktopPromptRequestDecorator;
 }
 
@@ -46,8 +47,8 @@ export class DesktopRuntimeHost extends RuntimeHost {
 	readonly knowledgeRecords?: DesktopDurableProject["knowledgeRecords"];
 	readonly batchRecords?: DesktopDurableProject["batchRecords"];
 	readonly managedAutomationOnly: boolean;
-	constructor({ decoratePromptRequest, durable, ...options }: DesktopRuntimeHostOptions) {
-		const project = durable && bindDesktopDurableProject(durable, options);
+	constructor({ decoratePromptRequest, durable, bindManagedSession, ...options }: DesktopRuntimeHostOptions) {
+		const project = durable && bindDesktopDurableProject(durable, options, bindManagedSession);
 		super(project?.options ?? options);
 		this.project = project;
 		this.knowledgeRecords = durable?.knowledgeRecords;
@@ -175,6 +176,11 @@ export class DesktopRuntimeHost extends RuntimeHost {
 		return this.project?.readHistory(path);
 	}
 
+	async readDesktopHistoryPage(path: string, request: { limit: number; before?: string }) {
+		if (!this.project) throw new Error("Unverified desktop session history");
+		return this.project.readHistoryPage(path, request);
+	}
+
 	async readDesktopHistoryTail(path: string, limit: number) {
 		return this.project?.readHistory(path, limit);
 	}
@@ -243,7 +249,7 @@ export class DesktopRuntimeHost extends RuntimeHost {
 					: original;
 			// 该授权不包含兄弟项目。不得在用户确认的文本之外追加其他工作区信息。
 			fixed.verify();
-			// 窗口以外的调用者不能凭 promptRef 领取本机材料。普通 Kernel 仍只看到原行内文本。
+			// 窗口以外的调用者不能凭 promptRef 领取本机材料。
 			if (input.promptRef !== undefined) throw new Error(mainT("runtime.managedSkillRejected"));
 			if (inlineSkillNames) {
 				const { streamingBehavior, ...prompt } = input;

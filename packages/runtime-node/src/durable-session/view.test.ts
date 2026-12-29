@@ -697,6 +697,76 @@ it("同族尾页按需分片，过大不交付残页，撤权后不返回迟到�
 	expect(family.canHandoff()).toBe(true);
 });
 
+it("同族翻页只向持锁 Worker 索取原修订，跨帧可连续回看，撤权及改树后原页失效", async () => {
+	let allowed = true;
+	let revision = 5;
+	let revoke = false;
+	const text = "文".repeat(50000);
+	const { ports, session } = await fixture(false, [message(0), message(1)], true, {
+		allowed: () => allowed,
+		async read(id) {
+			if (revoke) allowed = false;
+			return {
+				...empty,
+				revision,
+				identity: { sessionId: id, cwd: scope.cwd, agentId: scope.agentId, createdAt: 1 },
+				entries: [message(0, text), message(1), message(2)],
+				activeLeafId: "entry-2",
+			};
+		},
+	});
+	const family = ports.activeFamily()!;
+	const last = await family.readWindow("child", { tail: true, limit: 2 });
+	expect(last).toMatchObject({ total: 3, revision, entries: [{ entryId: "entry-1" }, { entryId: "entry-2" }] });
+	const previous = () => family.readWindow("child", { offset: 0, limit: 1, revision: last.revision });
+	expect((await previous()).entries).toMatchObject([{ entryId: "entry-0", message: { content: text } }]);
+	revision++;
+	await expect(previous()).rejects.toThrow();
+	revision--;
+	revoke = true;
+	await expect(previous()).rejects.toThrow("Inactive branch unavailable");
+	const active = await family.readWindow("s", { tail: true, limit: 1 });
+	await session.historyController.switchBranch("entry-0");
+	await expect(family.readWindow("s", { offset: 0, limit: 1, revision: active.revision })).rejects.toThrow(/Stale/);
+});
+
+it("原预览不能冒充分页，同族错位、错修订、缺行或越界页均不交付", async () => {
+	const { control } = await connect({
+		open: () => ({ sessionId: "s", position: 0 }),
+		observe: () => ({ mode: "snapshot", position: 0, snapshot: { sessionId: "s", edges: [] } }),
+		"session.view"() {
+			const data = JSON.stringify({
+				path: row.path,
+				document: empty,
+				state: { messageCount: 0 },
+				queue: { paused: false, entries: [] },
+				busy: false,
+			});
+			return { data, total: data.length, revision: 1 };
+		},
+		"session.preview": ({ sessionId }) => ({
+			sessionId,
+			entries: sessionId === "empty" ? [] : [{ type: "error", message: "error", timestamp: "now" }],
+			...(sessionId !== "missing" && {
+				page: {
+					offset: sessionId === "shift" ? 2 : 1,
+					total: sessionId === "overflow" ? 1 : 4,
+					revision: sessionId === "stale" ? 2 : 1,
+				},
+			}),
+		}),
+		"session.release": () => ({ accepted: true }),
+	});
+	for (const sessionId of ["empty", "missing", "shift", "stale", "overflow"]) {
+		await expect(
+			control.request("session.preview", { sessionId, tail: 1, page: { offset: 1, revision: 1 } }),
+		).rejects.toMatchObject({ code: "invalid", source: "worker" });
+	}
+	await expect(
+		control.request("session.preview", { sessionId: "child", tail: 1, page: { offset: -1, revision: 1 } }),
+	).rejects.toMatchObject({ code: "invalid", source: "control" });
+});
+
 it("同族交锁不能抢在命令回执、流式输出或待发消息之前", async () => {
 	const { ports, session, refresh, setQueued } = await fixture(false, [message(0)]);
 	const active = ports.activeFamily()!;

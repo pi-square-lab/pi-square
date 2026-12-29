@@ -9,9 +9,7 @@ pi-square Runtime 协议的共享 Node.js 实现层。
 
 主要入口：
 
-- `@pi-square/runtime-node/conversation`：文件/内存 Repository、租约、原子发布、会话服务与 Legacy 迁移。
-  分叉和压缩续接在数据根内共用便携父路径，文档和回执仍返回绝对路径。旧版只便携化头时，按当前数据根还原后与种子逐字匹配且切点一致才可读；不会改写源文件或猜测旧根。混合目录对 Legacy 的 `cwd` 展开后仍要求与受信项目一致。见[便携历史回归](../../docs/agent/durable-runtime/11-m4.md#m4-c-便携历史重开)。
-  `openIndexedHistory(path, cacheDir)` 为原生 v2 文件提供活动分支的只读记录定位；不支持的格式或操作返回 `undefined`，I/O 错误由调用方处理。`read(start, endExclusive)` 按记录序号取半开区间，默认拒绝源文件变化。展示端可指定 `deferToolText` 先跳过标记的工具大正文，之后不带该选项读取原记录；`allowAppendedSuffix` 只允许继续读取经校验的旧边界内数据，不包含新增记录。追加校验检查文件身份、头尾样本和实际读取记录的摘要，不证明所有未访问字节未变。`removeIndexedHistory(path, cacheDir)` 仅删除派生索引。缓存含用户问题摘要，须使用私有缓存目录，详见[索引与双向窗口 ADR](../../docs/adr/desktop-indexed-history.md)。
+- `@pi-square/runtime-node`：保留 `currentProcessStartedAtMs`、`isLocalProcessAlive`、`readLocalProcessStartedAtMs` 等通用进程能力。已移除 `@pi-square/runtime-node/conversation` 子路径，根入口也不再提供文件或内存会话仓储、旧格式导入、种子发布、会话文件锁和 JSONL 索引。会话只通过已授权的 Durable 目录访问，见[分离方案](../../docs/agent/durable-runtime/12-pi-square.md)。
 - `@pi-square/runtime-node/coding`：具体 Coding Tool、Schema、模型描述、文件/命令/PDF/OCR 实现与 Node Host 原语
 - `@pi-square/runtime-node/mcp`：文件配置与凭证、stdio/HTTP Client、MCP SDK/OAuth 和 Device Flow 实现
 - `@pi-square/runtime-node/host`：资源、Knowledge、结果制品、通用文本文件等 Node Host 适配器及模型网络。`createModelNetwork` 为每个宿主快照创建独立的 undici 连接池；传入 `runWithProviderTransport`，退出时 `await network.dispose()`。切换配置先发布新实例，再退役旧实例，不能等待在途流结束才发布。
@@ -67,15 +65,13 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 ### 本进程诊断
 
-混合目录在旧后端成功交付装配后报告 `kernel_assembled`（`mode: create | resume`），不是模型调用数、唯一会话数或窗口就绪数。只读访问、重复使用驻留实例、装配拒绝不计。`legacy_import` 独立报告 `created`（发布新 V2）、`reused`（复用已有 V2）或 `incompatible`（原分析器明确拒绝）。冲突、占用和未到达分析器的失败不算格式拒绝；只有执行导入的调用才计数，不扫描存量或记录路径。
-
-`catalog.listSessions` 对匹配项目报告一次 `directory_inventory`。归属完整时 `complete: true`，`native` 统计原生 JSONL，`legacyV1`（含缺省版本）、`legacyV2`、`legacyV3` 和 `legacyOther` 复用现有 Legacy 解析结果；`durableRoots` 与 `durableBranches` 区分根和逻辑分支。未授权但可确认归属的记录也计入。列表读取失败或归属不完整仅报 `complete: false`；查权和新建路径不报告。数字只代表这次混合目录扫描，非累计量或兼容性结论。
+`catalog.listSessions` 对匹配项目报告一次 `directory_inventory`。归属完整时 `complete: true`，`durableRoots` 与 `durableBranches` 分别统计本次列表中的根和逻辑分支，包括未授权但可确认归属的记录。目录不探测旧格式。列表读取失败或归属不完整仅报 `complete: false`；查权和新建路径不报告。
 
 可在受信进程内通过 `node:diagnostics_channel` 订阅 `pi-square.runtime-node.durable`，结束时取消订阅。只发送[固定 v1 字段](src/durable-diagnostics.ts)，不跨 IPC 汇集，不持久化明细。`ready` 是单个角色握手就绪；`lost` 是就绪后意外失联，不包括主动排空或受 Host 牵连的退休，不代表已退出。`restart` 按实际消耗的重启预算计数，`circuit_open` 为预算耗尽后的拒绝次数。
 
 `opened` / `open_blocked` 区分新建与按路径重开。记录挂接时的队列长度和暂停状态，同库占用为 `occupied`，组满为 `capacity`，`failed` 不推断底层失败原因。`receipt_pending` 是查到待核回执的次数，同一操作可能多次出现；`receipt_confirmed` 只说明已按原键确认。`stream_gap`、`event_dropped` 和 `reply_dropped` 分别表示控制端要求重取快照、忽略旧订阅或重复事件、忽略过期或不匹配的回执。不得用统计值替代实际写锁、退出证明或效果收据。
 
-### 受管进程组与混合目录
+### 受管进程组与会话目录
 
 `createDurableProcesses({ scope, host, worker, workerCount?, storageFamily?, hostInput?, workerInput?, resolveScope?, leaseSignal?, interactions? })` 复用上述监督器；父端 `await start()` 后把 `backend` 交给 RuntimeHost。同一组限定一个工作区和主体，所有 Worker 共享一个 Host 和全组 32 个绑定上限。默认只接纳固定族。多族时三端分别以可信 `resolveScope(sessionId)` 解析 `family`、`subject`、`cwd`、`agentId`、`revision`。`serveDurableHost` 的 `attach` 第四个参数和 `serveDurableWorker` 的 `createBackend` 第三个参数是核验后的当前绑定。装配者必须按绑定隔离模型、产品租约及资源，不得跨会话复用可变状态。
 
@@ -109,15 +105,17 @@ Worker 在持久挂起后可调用 `waitForDurablePageOperation(host, key, signa
 
 同步历史视图首次仍取全量，同代只传不可变前缀之后的增量。`session.view` 单页最多 16384 个 UTF-16 码元；大历史按条目分段，目标 512 Ki 码元，单段最多 16 Mi 码元，本次同步合计最多 64 Mi 码元、共用 30 秒请求预算。控制端核实同一修订与连续位置，收齐后才替换整份视图。小视图保持原信封，大视图须配套更新 Worker 和控制端；不支持把旧控制端和新 Worker 混用。不是稀疏首屏，也不扩大模型上下文、文件、事件或提示词预算。见[跨进程长历史测试](test/durable-lease.test.ts)和[真实三进程测试](../coding-agent/test/durable-backend/processes.test.ts)。
 
-`createMixedSessionDirectory` 只接受可信、已建好的单项目绝对目录。`newSessions` 可为固定后端或同步受信选择函数；仅在新建时使用，跨异步检查发生变化即拒绝。传入进程组的 `activeFamilies`，避免对已持锁族开启另一连接。显式提供 `onUnavailable` 时，无法核实全部归属可按精确路径只读展示其他已验证行；`isOwnershipComplete()`、`access` 和默认写级 `resolveDurable` 仍拒绝把未知当作不存在。`resolveDurable(path, { readOnly: true })` 仅供展示，不授权写入。归属不完整或快照已过期时，需要完整归属的操作抛出 `IncompleteSessionOwnershipError`，保留原消息，禁止据此切换后端或补发。`.session-admission-<摘要>` 保护新建和 Legacy 导入的每个 V2 目标。产品在持有源锁时将 `migrateLegacy` 作为导入宿主的 `migrate` 传入，源和目标都须属于本目录；同 ID 的原生目标仍由导入器核对种子。远端派发丢失回执时保留预留，不按过期时间接管。见 [S6](../../docs/agent/durable-runtime/07-session-migration.md)。
+`createDurableSessionDirectory` 只接受受信的单项目绝对目录和唯一的 `durable` 后端。受管行必须来自原写者或已核验物理归属的离线存储，不按路径猜测会话身份，不扫描旧文件或队列。新建时在 `.session-admission-<摘要>` 预留内复核 ID、存储族和 `requireCreation` 准入。派发未确认时保留预留，不按过期时间接管。按原路径重开不会调用新建选择器，需核对会话 ID、项目及所提供的 Agent 身份。
 
-同一进程组的混合目录应直接传入同一个 `activeFamilies` 函数。重开已发布会话时，从派发到取得首个可信视图之间，目录跳过该族的离线探测，只列出其他已核实行，`isOwnershipComplete()` 返回 `false`，未知路径拒绝判定，写入暂停。若提供 `onUnavailable`，该族报告 `busy`。重开失败后恢复原存储检查，不能从断连推定锁已释放。重开开始或结束都会使同组在途查询的旧归属结果失效，即使重开在同一次查询中完成也不例外。旧结果不能用于授权、读取 Durable 历史或证明未知路径不存在；新建在异步预留检查后、派发前再次复核。
+同一进程组的目录应直接传入同一个 `activeFamilies` 函数。从重开派发到取得首个可信视图之间，目录跳过该族的离线探测，若提供 `onUnavailable` 则报告 `busy`。允许按精确路径只读展示其他已验证行；`isOwnershipComplete()` 返回 `false`，需要完整归属的写操作及默认的 `resolveDurable` 抛出 `IncompleteSessionOwnershipError`。重开开始和结束都会使同组在途查询的旧归属失效。断连不是交锁证明。
 
-受信宿主可在混合目录传入 `canAccessDurable?(id: string): boolean`，在活动租约之外持续限制已交锁的离线会话。仅明确返回 `true` 时允许受管新建、读取或恢复；原生和旧格式不受此选项影响。离线 `DurableCatalogRow.bound` 可由存储端标为 `false`，表示未通过持久化绑定核验，即使宿主授权也不能取得正文或恢复权限；缺省沿用原装配判断。撤权后仍由原族参与 ID 排他，交锁前排除其物理根的离线探测。无权时只保留归属字段（`firstMessage` 为空串），`access` 不授权正文和恢复；`resolveDurable(path, { readOnly: true })` 仍可识别归属，不能当作写许可。见[目录合同](test/durable-catalog.test.ts)。
+宿主可用 `canAccessDurable(id)` 限制活动或已交锁的会话。若提供此函数，只有明确返回 `true` 才允许新建、读取或恢复。离线 `DurableCatalogRow.bound: false` 表示未通过持久化绑定核验，宿主授权不能覆盖。撤权后原族仍参与 ID 排他，但只保留脱敏归属；`resolveDurable(path, { readOnly: true })` 不能作为写许可。见[目录合同](test/durable-catalog.test.ts)。
 
-`inspectAccess(path)` 从同一次只读扫描返回 `access` 和受管路径的脱敏归属 `durable`，不产生可跨请求复用的授权。`originalWritable` 只表示归属完整，且该行是原生记录或已识别的 Legacy v1–v3（缺省为 v1）；它只能收窄原宿主已有的权限，不代表内容可导入，也不允许混合目录直接改写旧源。`access.resolve` 与 `readHistory` 在确认受管路径后调用宿主可选的 `verifyDurableRead(path)` 排除其他目录认领；抛错时拒绝查询。回调结束后复核扫描代次与当前租约，读取正文后仍需复核，写级检查独立执行。
+`inspectAccess(path)` 从同一次只读扫描返回 `access` 和脱敏归属 `durable`，不产生可跨请求复用的授权。目录不提供改名或删除权限。查权及历史读取在确认受管路径后调用宿主可选的 `verifyDurableRead(path)` 排除其他目录认领；回调结束和正文交付前均复核扫描代次和当前授权。
 
 `readHistory(path, { tail: n })` 仅供受管会话预览，`n` 为 1–128 的整数。活动成员复用原视图；同族其他成员只在共享同一授权与修订时由原写者经 `session.preview` 按需返回尾页。仅传成员 ID 与行数，不传路径，单行大于 256 KiB 或整页正文超过 3 MiB 时不交付残缺预览。旧写者没有该能力时不切换写者或回退到离线读取。新视图首次尾读检查完整父链与唯一 ID，后续同一视图复用结构判定；单链且末段消息或压缩摘要逐条可见时只转换末段，分支、隐藏行或复杂标记则从活动叶逆序读取可见行，取满即停；仍需建立结构索引并核对兄弟版本。首次附着没有改成稀疏同步；离线端收到 `readDurable(row, n)`，可以在交付前限制正文。未传 `tail` 时保留完整历史语义。离线读取期间发生同组重开或租约失效，即使最终路径相同，也拒绝交付旧结果。
+
+`readHistoryPage(path, { limit, before? })` 首次读取尾页，再用返回的 `before` 向前翻页，未返回游标即已到开头。每页 1–128 行，单行不超过 256 KiB，整页正文不超过 3 MiB。游标绑定目录实例、路径、族、重开代次、挂接标识、文档修订和总行数，不含授权。活动会话复用当前视图，同族分支由持锁 Worker 按需读取，离线端必须提供 `readDurableWindow`。缺少读窗能力、游标过期、缺行、超限或撤权均拒绝，不回退全量读取。首挂仍同步完整文档。
 
 ### 受限的产品控制
 
@@ -151,7 +149,7 @@ Windows 独立命令 Host 的 `isolatedWindowsCommand: true` 要求同传 `isola
 
 ### 无模型账本通道
 
-`createDurableProcesses` 与 `serveDurableWorker` 必须同时显式设置 `ledger: true`，`open` 双向核对。无模型、队列、历史树、扩展和活动轮次，只开放署名消息 `appendMessage` 和元数据 `appendEntry` 的追加写入。沿用 128 KiB 单帧限制。按原作用域及文档 revision 提交，Worker 与控制端分别核对新投影，丢失应答只刷新不补发。调用方须串行提交；未提供 `familyRows` 时不使用混合目录投影。见[回环与丢包验证](src/durable-session/view.test.ts)。
+`createDurableProcesses` 与 `serveDurableWorker` 必须同时显式设置 `ledger: true`，`open` 双向核对。无模型、队列、历史树、扩展和活动轮次，只开放署名消息 `appendMessage` 和元数据 `appendEntry` 的追加写入。沿用 128 KiB 单帧限制。按原作用域及文档 revision 提交，Worker 与控制端分别核对新投影，丢失应答只刷新不补发。调用方须串行提交；未提供 `familyRows` 时不使用目录投影。见[回环与丢包验证](src/durable-session/view.test.ts)。
 
 ### 受管会话命令
 

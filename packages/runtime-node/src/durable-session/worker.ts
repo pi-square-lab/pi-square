@@ -7,7 +7,8 @@ import type {
 	RuntimeSessionContextController,
 } from "@pi-square/runtime-core";
 import { KERNEL_ERROR_CODES, KernelError, sessionBusyError } from "@pi-square/runtime-core/kernel";
-import { projectHistoryTail } from "../durable-catalog/history-tail.js";
+import { fitsHistoryPage } from "../durable-catalog/history-page.js";
+import { projectHistoryTail, projectHistoryWindow } from "../durable-catalog/history-tail.js";
 import type { DurableContext, DurableHandlers } from "../durable-protocol/index.js";
 import { captureExtensions, checked, type DurableSessionExtensions, internalStarter } from "./extensions.js";
 import { appendLedger, ledgerPorts } from "./ledger.js";
@@ -288,7 +289,7 @@ export function workerPorts(
 				},
 			};
 		},
-		async "session.preview"({ sessionId, tail }, ctx) {
+		async "session.preview"({ sessionId, tail, page }, ctx) {
 			const session = current();
 			if (
 				sessionId === scope.family ||
@@ -310,16 +311,23 @@ export function workerPorts(
 					document.identity.agentId !== scope.agentId
 				)
 					throw new Error("Unverified preview document");
-				const entries = projectHistoryTail(document, tail);
-				// 与离线预览相同，遇到超大行不交付残缺窗口。为分片信封保留余量。
-				let bytes = 0;
-				for (const entry of entries) {
-					const size = Buffer.byteLength(JSON.stringify(entry));
-					bytes += size;
-					if (size > 256 * 1024 || bytes > 3 * 1024 * 1024) return { sessionId, entries: [] };
+				const window =
+					page &&
+					projectHistoryWindow(document, page === true ? { tail: true, limit: tail } : { ...page, limit: tail });
+				const entries = window?.entries ?? projectHistoryTail(document, tail);
+				if (!fitsHistoryPage(entries)) {
+					if (window) throw new Error("Durable history page too large");
+					return { sessionId, entries: [] };
 				}
 				return {
 					sessionId,
+					...(window && {
+						page: {
+							total: window.total,
+							revision: window.revision,
+							offset: page === true ? window.total - entries.length : page.offset,
+						},
+					}),
 					entries: entries.map((entry) => {
 						const value = dto(entry);
 						if (!value || typeof value !== "object" || Array.isArray(value))

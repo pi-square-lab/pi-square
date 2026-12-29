@@ -13,8 +13,6 @@ import { sessionExtensionObservation } from "@pi-square/runtime-core/session-ext
 import { isUnavailableModel } from "@pi-square/runtime-desktop";
 import type { HistoryPreview } from "./history-preview.js";
 import type { ResolvedDesktopSessionConfig } from "./resolve-session-config.js";
-import type { SessionHistoryViewer } from "./session-history-viewer.js";
-import { attachWindowIfCurrent } from "./window-attachment.js";
 
 export function readDesktopSessionState(
 	runtime: RuntimeHost,
@@ -47,13 +45,11 @@ export function createSessionSubscriptions({
 	forwardSessionEvents,
 	send,
 	preview,
-	viewer,
 }: {
 	runtime: RuntimeHost;
 	forwardSessionEvents(sessionId: string, subscriptionId: string): Forwarder;
 	send(subscriptionId: string, event: SessionEvent): void;
 	preview: HistoryPreview;
-	viewer?: Pick<SessionHistoryViewer, "windowVersion">;
 }) {
 	const subscriptionMap = new Map<string, () => void>();
 	// 注册表只在变化时才推送。分别判断可用端点；端点已注册但读取失败仍须让订阅失败。
@@ -135,16 +131,11 @@ export function createSessionSubscriptions({
 	// 先订阅再取快照，preload 等待 Renderer 应用快照后才交付已回放的轮次（ADR-0146）。
 	function attach(sessionId: string, previewId?: unknown) {
 		return open(sessionId, (listener) => {
-			const attachment =
-				(viewer ? attachWindowIfCurrent(runtime, viewer, sessionId, previewId, listener) : undefined) ??
-				runtime.attach(sessionId, listener);
+			const attachment = runtime.attach(sessionId, listener);
 			return {
 				unsubscribe: attachment.unsubscribe,
 				async result() {
-					const snapshot =
-						"confirmedWindow" in attachment
-							? { history: [], confirmedWindow: attachment.confirmedWindow }
-							: await preview.reconcile(previewId, attachment.history);
+					const snapshot = await preview.reconcile(previewId, attachment.history);
 					return {
 						snapshot: attachment.runningTurnId
 							? { ...snapshot, runningTurnId: attachment.runningTurnId }

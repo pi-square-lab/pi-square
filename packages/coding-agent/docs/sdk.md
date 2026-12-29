@@ -24,6 +24,10 @@ export async function submit(options: CreateCodingAgentSessionOptions, text: str
 
 单会话可直接调用 `createCodingAgentSession(options)`，返回 `{ session, diagnostics }`，使用完毕须关闭。`file-create` 需要 `conversationDir`；`file-resume` 还需原 `sessionPath`。只读目录不打开写者，权限变化后重新查询。见[示例](../examples/sdk/README.md)。
 
+## 待发消息
+
+在模型流中调用 `await session.steer(text)` 或 `await session.followUp(text)`。`clearQueue()` 已改为异步：使用 `const { steering, followUp } = await session.clearQueue()`，仅在 Pi Inbox 确认移除后才把草稿交还调用方。失败时重新读取当前会话状态，不使用本地副本补发。关闭并重开后不会恢复已清空的消息。
+
 ## 受信宿主绑定持久化产品会话
 
 以下为仓内宿主装配示意。Pi 包是宿主实现依赖，不是公开 SDK 调用方需要另行安装的包。
@@ -55,6 +59,8 @@ try {
 - 只启用 `sandbox`，不安装直接 Bash、JSONL `setup`、自动重试或通用子代理。新建时即使指定 `sessionId`，也必须可通过目录双向确认该身份。支持独立存储族之间的切换，不支持携带父会话的新建、活动 `fork()` 或 `exportForkToNewFile()`。权限、工具审批与模型调用仍由受信资源提供方负责。错根、错代、争写或恢复失败不会换执行器重试。
 - 若需 `sendCustomMessage()`，由宿主在独立的新族使用专属 `revision` 并向 `createDurableProductRuntime` 传入 `contextDelivery: { signal }`。空闲时默认只记录；`{ triggerTurn: true }` 会发起模型调用并等待终态。`display: false` 不等于禁止发送给模型。忙时、排队投递模式、撤权和未核账时拒绝。旧族不能添加此能力，新族须由匹配的宿主版本重开；不自动补发，不能像用户请求那样依赖同键重提。
 - 对同一会话，用相同 `messageId` 和原输入重提可找回 Durable 准入结果，不会再发起该轮；同键异文拒绝。完整示例见[隔离流程测试](../test/durable-backend/sdk-session.test.ts)。
+
+**S7 迁移**：产品会话配置拒绝旧字段 `automaticRetry`（包括 `false`），调用方应移除该字段。不再提供宿主回合执行工厂、`setAutoRetryEnabled`、`abortRetry`、重试状态或 `auto_retry_*` 事件。`prompt()` 直接等待受管回执；终态失败抛错，同一 `messageId` 重提只核对原提交。缺少回执不能推断成功，也不能改用新键自动补发。`/historical-sessions` 和按路径读取旧文件的 HTML 导出已移除。
 
 ## 公开子路径
 

@@ -1,134 +1,93 @@
-import { join } from "node:path";
 import type { AssistantMessage } from "@pi-square/ai";
-import type {
-	CodingAgentRuntimeComposition,
-	CodingAgentRuntimeToolRegistration,
-} from "@pi-square/coding-agent/composition";
 import type { RpcSessionInitialization, RpcSessionState } from "@pi-square/coding-agent/rpc";
-import type { RuntimeHostSession, SessionEvent } from "@pi-square/runtime-core";
-import { resolveSessionIdFromPath } from "@pi-square/runtime-node/conversation";
+import { type RuntimeHostSession, RuntimeObservationHub, type SessionEvent } from "@pi-square/runtime-core";
 import { describe, expect, test, vi } from "vitest";
-import { type CreateImRpcSessionAdapterOptions, createImRpcSessionAdapter } from "../src/rpc/rpc-session-adapter.js";
 import { RpcSessionEventAdapter } from "../src/rpc/rpc-session-event-adapter.js";
+import { createRpcRuntimeCapabilities } from "../src/rpc/runtime-host/rpc-runtime-capabilities.js";
 
-describe("IM RPC session adapter", () => {
-	test("projects current identity asynchronously and follows rollover for state and memory flush", async () => {
-		const fixture = createAdapterFixture();
-		const stateCapability = required(fixture.adapter.state);
-		const memoryCapability = required(fixture.adapter.memory);
-
-		await expect(stateCapability.readState()).resolves.toMatchObject({
+describe("受管 RPC 会话", () => {
+	test("IM 只暴露文本、状态和中止，拒绝宿主外的能力和目录读取", async () => {
+		const fixture = await createAdapterFixture();
+		expect(fixture.adapter.profile.commands).toEqual(["prompt", "abort", "get_state"]);
+		await expect(required(fixture.adapter.state).readState()).resolves.toMatchObject({
 			sessionId: "session-1",
-			sessionFile: "session-1.conversation.jsonl",
+			sessionFile: "family/session.sqlite",
 			steeringMode: "all",
 			followUpMode: "one-at-a-time",
 			isCompacting: true,
 			autoCompactionEnabled: true,
 			pendingMessageCount: 2,
 		} satisfies Partial<RpcSessionState>);
-
-		fixture.setIdentity("session-2", "session-2.conversation.jsonl");
-		await expect(stateCapability.readState()).resolves.toMatchObject({
-			sessionId: "session-2",
-			sessionFile: "session-2.conversation.jsonl",
-		});
-		await expect(memoryCapability.flushMemory()).resolves.toBe(4);
-		expect(fixture.flushMemory).toHaveBeenLastCalledWith("session-2");
-	});
-
-	test("registers the existing IM attachment tool and releases all owned resources once", async () => {
-		const fixture = createAdapterFixture();
-		await fixture.adapter.initialize(createInitialization());
-
-		expect(fixture.register).toHaveBeenCalledOnce();
-		expect(fixture.register.mock.calls[0]?.[0]).toMatchObject({
-			tool: { name: "im_send_attachment" },
-			scopeUse: ["im-claw"],
-			category: "im",
-		});
-
+		expect(() => required(fixture.adapter.state).readMessages()).toThrow("Unsupported controlled CLI");
+		expect(fixture.adapter.session).toBeUndefined();
+		expect(fixture.adapter.commands).toBeUndefined();
+		expect(fixture.adapter.model).toBeUndefined();
+		expect(fixture.adapter.memory).toBeUndefined();
+		expect(fixture.adapter.retry).toBeUndefined();
+		await expect(required(fixture.adapter.turn).steer("unexpected")).rejects.toThrow("Unsupported controlled CLI");
+		await expect(required(fixture.adapter.turn).followUp("unexpected")).rejects.toThrow("Unsupported controlled CLI");
+		expect(fixture.prompt).not.toHaveBeenCalled();
 		await fixture.adapter.dispose();
-		await fixture.adapter.dispose();
-		expect(fixture.unregister).toHaveBeenCalledOnce();
-		expect(fixture.unregister).toHaveBeenCalledWith("im_send_attachment");
-		expect(fixture.disposeSession).toHaveBeenCalledOnce();
-		expect(fixture.disposeRuntime).toHaveBeenCalledOnce();
 	});
 
-	test("keeps RPC admission closed and retries only failed owned resources", async () => {
-		const fixture = createAdapterFixture();
-		await fixture.adapter.initialize(createInitialization());
-		fixture.disposeSession.mockRejectedValueOnce(new Error("session cleanup failed"));
-
-		const first = fixture.adapter.dispose();
-		const concurrent = fixture.adapter.dispose();
-		await expect(first).rejects.toThrow("Failed to dispose IM RPC resources");
-		await expect(concurrent).rejects.toThrow("Failed to dispose IM RPC resources");
-		expect(fixture.unregister).toHaveBeenCalledOnce();
-		expect(fixture.disposeRuntime).toHaveBeenCalledOnce();
-
-		await expect(fixture.adapter.dispose()).resolves.toBeUndefined();
-		expect(fixture.disposeSession).toHaveBeenCalledTimes(2);
-		expect(fixture.unregister).toHaveBeenCalledOnce();
-		expect(fixture.disposeRuntime).toHaveBeenCalledOnce();
-	});
-
-	test("fails closed when the required host bridge is absent", async () => {
-		const fixture = createAdapterFixture();
-		const initialization = createInitialization();
-
-		await expect(fixture.adapter.initialize({ ...initialization, hostBridge: undefined })).rejects.toThrow(
+	test("缺少 IM 桥先拒绝；重试初始化成功后只能绑定一次，关闭只重试失败的资源", async () => {
+		const fixture = await createAdapterFixture();
+		const init = createInitialization();
+		await expect(fixture.adapter.initialize({ ...init, hostBridge: undefined })).rejects.toThrow(
 			"requires a host bridge",
 		);
-		expect(fixture.register).not.toHaveBeenCalled();
+		expect(fixture.attach).not.toHaveBeenCalled();
+		await fixture.adapter.initialize(init);
+		await expect(fixture.adapter.initialize(init)).rejects.toThrow("already initialized");
+		expect(fixture.attach).toHaveBeenCalledOnce();
+		const frames: unknown[] = [];
+		fixture.adapter.subscribe((frame) => frames.push(frame));
+		await fixture.adapter.shutdown();
+		const failure = new Error("session cleanup failed");
+		fixture.disposeSession.mockRejectedValueOnce(failure);
+		const expected = { name: "AggregateError", message: "Failed to dispose RPC Runtime host", errors: [failure] };
+		await Promise.all([
+			expect(fixture.adapter.dispose()).rejects.toMatchObject(expected),
+			expect(fixture.adapter.dispose()).rejects.toMatchObject(expected),
+		]);
+		await fixture.adapter.dispose();
+		await fixture.adapter.dispose();
+		fixture.emit(sessionEvent({ type: "session.lifecycle", phase: "agent_start" }));
+		expect(frames).toEqual([]);
+		expect(fixture.detach).toHaveBeenCalledOnce();
+		expect(fixture.disposeSession).toHaveBeenCalledTimes(2);
 	});
 
-	test("fails closed when the runtime tool activation scenario is not IM", () => {
-		expect(() => createAdapterFixture("cli")).toThrow("requires runtime scenario im-claw, received cli");
-	});
-
-	test("delegates session transitions through the active session host", async () => {
-		const fixture = createAdapterFixture();
-		const sessionCapability = required(fixture.adapter.session);
-
-		await expect(sessionCapability.newSession("parent.conversation.jsonl")).resolves.toBe(true);
-		await expect(sessionCapability.switchSession("next.conversation.jsonl")).resolves.toBe(true);
-		await expect(sessionCapability.fork("entry-1")).resolves.toEqual({ text: "fork prompt", cancelled: false });
-
-		expect(fixture.newSession).toHaveBeenCalledWith({ parentSession: "parent.conversation.jsonl" });
-		expect(fixture.switchSession).toHaveBeenCalledWith("next.conversation.jsonl");
-		expect(fixture.fork).toHaveBeenCalledWith("entry-1");
-	});
-
-	test("keeps RPC success, state and the next prompt on the committed target", async () => {
-		const fixture = createAdapterFixture();
-		fixture.switchSession.mockImplementationOnce(async () => {
-			fixture.setIdentity("session-2", "session-2.conversation.jsonl");
-			return { cancelled: false };
-		});
-
-		await expect(required(fixture.adapter.session).switchSession("session-2.conversation.jsonl")).resolves.toBe(true);
-		await expect(required(fixture.adapter.state).readState()).resolves.toMatchObject({
-			sessionId: "session-2",
-			sessionFile: "session-2.conversation.jsonl",
-		});
-		await expect(required(fixture.adapter.turn).prompt("after cleanup", { source: "rpc" })).resolves.toBeUndefined();
-		expect(fixture.prompt).toHaveBeenLastCalledWith("session-2", {
-			text: "after cleanup",
+	test("普通 RPC 没有 IM 桥、本地工具或可写历史入口，拒绝后仍向同一族发送", async () => {
+		const { adapter, prompt } = await createAdapterFixture("rpc");
+		const init = createInitialization();
+		await expect(adapter.initialize(init)).rejects.toThrow("does not support a host bridge");
+		await adapter.initialize({ ...init, hostBridge: undefined });
+		const management = required(adapter.session);
+		await expect(management.newSession()).rejects.toThrow("Unsupported controlled CLI");
+		await expect(management.switchSession("old.jsonl")).rejects.toThrow("Unsupported controlled CLI");
+		await expect(management.fork("entry")).rejects.toThrow("Unsupported controlled CLI");
+		await expect(management.exportHtml("old.jsonl")).rejects.toThrow("Unsupported controlled CLI");
+		expect(adapter.bash).toBeUndefined();
+		expect(adapter.commands).toBeUndefined();
+		await required(adapter.turn).prompt("/extension value", { source: "rpc" });
+		expect(prompt).toHaveBeenCalledWith("session-1", {
+			text: "/extension value",
 			images: undefined,
 			streamingBehavior: undefined,
 		});
+		await adapter.dispose();
 	});
 
 	test("delivers agent_end only after the active turn command has settled", async () => {
-		const fixture = createAdapterFixture();
+		const fixture = await createAdapterFixture();
 		const frames: unknown[] = [];
 		fixture.adapter.subscribe((frame) => frames.push(frame));
 		let finishPrompt: (() => void) | undefined;
 		fixture.prompt.mockImplementationOnce(
 			() =>
 				new Promise((resolve) => {
-					finishPrompt = () => resolve({ kind: "started" });
+					finishPrompt = () => resolve({ status: "completed" });
 					fixture.emit(sessionEvent({ type: "session.lifecycle", phase: "agent_end" }));
 				}),
 		);
@@ -143,7 +102,7 @@ describe("IM RPC session adapter", () => {
 	});
 
 	test("reports a failed turn result when no terminal event was emitted", async () => {
-		const fixture = createAdapterFixture();
+		const fixture = await createAdapterFixture();
 		fixture.prompt.mockResolvedValueOnce({ status: "failed", error: { message: "turn setup failed" } });
 
 		await expect(required(fixture.adapter.turn).prompt("hello", { source: "rpc" })).rejects.toThrow(
@@ -152,7 +111,7 @@ describe("IM RPC session adapter", () => {
 	});
 
 	test("uses agent_end as the sole outcome when a failed result already emitted the terminal event", async () => {
-		const fixture = createAdapterFixture();
+		const fixture = await createAdapterFixture();
 		const frames: unknown[] = [];
 		fixture.adapter.subscribe((frame) => frames.push(frame));
 		fixture.prompt.mockImplementationOnce(async () => {
@@ -165,7 +124,7 @@ describe("IM RPC session adapter", () => {
 	});
 
 	test("uses agent_end as the sole outcome when the turn command throws after the terminal event", async () => {
-		const fixture = createAdapterFixture();
+		const fixture = await createAdapterFixture();
 		const frames: unknown[] = [];
 		fixture.adapter.subscribe((frame) => frames.push(frame));
 		fixture.prompt.mockImplementationOnce(async () => {
@@ -175,52 +134,6 @@ describe("IM RPC session adapter", () => {
 
 		await expect(required(fixture.adapter.turn).prompt("hello", { source: "rpc" })).resolves.toBeUndefined();
 		expect(frames).toEqual([{ type: "agent_end" }]);
-	});
-
-	test("discovers prompt and skill commands without enabling Extension command cutover", () => {
-		const fixture = createAdapterFixture();
-
-		expect(required(fixture.adapter.commands).readCommands()).toEqual([
-			{
-				name: "review",
-				description: "Review changes",
-				source: "prompt",
-				location: "project",
-				path: "prompts/review.md",
-			},
-			{
-				name: "skill:deploy",
-				description: "Deploy safely",
-				source: "skill",
-				location: "user",
-				path: "skills/deploy/SKILL.md",
-			},
-		]);
-	});
-
-	test("uses an explicitly supplied Extension command host before entering the model turn", async () => {
-		const tryExecute = vi.fn(async (text: string) => text.startsWith("/extension"));
-		const throwIfExtensionCommand = vi.fn((text: string) => {
-			if (text.startsWith("/extension")) throw new Error("cannot queue extension command");
-		});
-		const fixture = createAdapterFixture("im-claw", {
-			tryExecute,
-			throwIfExtensionCommand,
-			readCommands: () => [{ name: "extension", source: "extension" }],
-		});
-		const turn = required(fixture.adapter.turn);
-
-		await expect(turn.prompt("/extension value", { source: "rpc" })).resolves.toBeUndefined();
-		expect(fixture.prompt).not.toHaveBeenCalled();
-		await expect(turn.prompt("normal", { source: "rpc" })).resolves.toBeUndefined();
-		expect(fixture.prompt).toHaveBeenCalledOnce();
-		await expect(turn.steer("/extension queued", undefined)).rejects.toThrow("cannot queue extension command");
-		await expect(turn.followUp("/extension queued", undefined)).rejects.toThrow("cannot queue extension command");
-		expect(throwIfExtensionCommand).toHaveBeenCalledTimes(2);
-		expect(required(fixture.adapter.commands).readCommands()[0]).toEqual({
-			name: "extension",
-			source: "extension",
-		});
 	});
 });
 
@@ -282,8 +195,8 @@ describe("RPC session event compatibility", () => {
 				sessionEvent({
 					type: "session.path_changed",
 					previousSessionId: "session-1",
-					previousPath: "one.conversation.jsonl",
-					path: "two.conversation.jsonl",
+					previousPath: "one/session.sqlite",
+					path: "two/session.sqlite",
 					reason: "rollover",
 				}),
 			),
@@ -313,8 +226,8 @@ describe("RPC session event compatibility", () => {
 			},
 			{
 				type: "session_path_changed",
-				from: "one.conversation.jsonl",
-				to: "two.conversation.jsonl",
+				from: "one/session.sqlite",
+				to: "two/session.sqlite",
 				reason: "rollover",
 			},
 			{ type: "turn_end", turnIndex: 0 },
@@ -323,37 +236,16 @@ describe("RPC session event compatibility", () => {
 	});
 });
 
-describe("Runtime conversation path identity", () => {
-	test("accepts only canonical Runtime files directly under the configured repository", () => {
-		const root = join("C:\\", "sessions");
-		const sessionId = "session/with unsafe path";
-		const encoded = Buffer.from(sessionId, "utf8").toString("base64url");
-
-		expect(resolveSessionIdFromPath(root, join(root, `${encoded}.conversation.jsonl`))).toBe(sessionId);
-		expect(resolveSessionIdFromPath(root, join(root, "legacy.jsonl"))).toBeUndefined();
-		expect(resolveSessionIdFromPath(root, join(root, "nested", `${encoded}.conversation.jsonl`))).toBeUndefined();
-		expect(resolveSessionIdFromPath(root, join(root, "..", `${encoded}.conversation.jsonl`))).toBeUndefined();
-	});
-});
-
-function createAdapterFixture(
-	scenario: CodingAgentRuntimeComposition["scenario"] = "im-claw",
-	extensionCommandHost?: CreateImRpcSessionAdapterOptions["extensionCommandHost"],
-) {
-	let sessionId = "session-1";
-	let sessionPath = "session-1.conversation.jsonl";
+async function createAdapterFixture(backend: "rpc" | "im" = "im") {
+	const sessionId = "session-1";
+	const sessionPath = "family/session.sqlite";
 	let listener: ((event: SessionEvent) => void) | undefined;
-	const flushMemory = vi.fn(async () => 4);
-	const register = vi.fn<(registration: CodingAgentRuntimeToolRegistration) => void>();
-	const unregister = vi.fn(() => true);
+	const detach = vi.fn();
+	const attach = vi.fn(() => detach);
 	const disposeSession = vi.fn(async () => {});
-	const disposeRuntime = vi.fn(async () => {});
 	const prompt = vi.fn<(activeSessionId: string, request: unknown) => Promise<unknown>>(async () => ({
-		kind: "started",
+		status: "completed",
 	}));
-	const newSession = vi.fn(async () => ({ cancelled: false }));
-	const switchSession = vi.fn(async () => ({ cancelled: false }));
-	const fork = vi.fn(async () => ({ text: "fork prompt", cancelled: false }));
 	const session = {
 		get sessionId() {
 			return sessionId;
@@ -389,77 +281,21 @@ function createAdapterFixture(
 		}),
 		dispose: disposeSession,
 	} as unknown as RuntimeHostSession;
-	const runtime = {
-		scenario,
-		tools: { registerTool: register, unregisterTool: unregister },
-		flushMemory,
-		dispose: disposeRuntime,
-	} as unknown as CodingAgentRuntimeComposition;
-	const sessionHost = {
-		readSession: () => session,
-		startActiveSessionOperation: <T>(operation: (active: RuntimeHostSession) => Promise<T>) => operation(session),
-		subscribe: (handler: (event: SessionEvent) => void) => session.subscribe(handler),
-		newSession,
-		switchSession,
-		fork,
-		dispose: disposeSession,
-	};
-	const hostToolRegistration = {
-		tool: { name: "im_send_attachment" },
-		scopeUse: ["im-claw"],
-		category: "im",
-	} as unknown as CodingAgentRuntimeToolRegistration;
-	const resourceLoader = {
-		getPrompts: () => ({
-			prompts: [
-				{
-					name: "review",
-					description: "Review changes",
-					content: "Review the changes",
-					source: "project",
-					filePath: "prompts/review.md",
-				},
-			],
-			diagnostics: [],
-		}),
-		getSkills: () => ({
-			skills: [
-				{
-					name: "deploy",
-					description: "Deploy safely",
-					source: "user",
-					filePath: "skills/deploy/SKILL.md",
-					baseDir: "skills/deploy",
-					disableModelInvocation: false,
-					content: "Deploy safely",
-				},
-			],
-			diagnostics: [],
-		}),
-	} as CreateImRpcSessionAdapterOptions["resourceLoader"];
+
+	const adapter = await createRpcRuntimeCapabilities({
+		backend,
+		textState: true,
+		assembly: { session, observations: new RuntimeObservationHub(), dispose: disposeSession },
+		captureImBridge: backend === "im" ? () => attach : undefined,
+	});
 	return {
-		adapter: createImRpcSessionAdapter({
-			sessionHost,
-			runtime,
-			resourceLoader,
-			extensionCommandHost,
-			createHostToolRegistration: () => hostToolRegistration,
-		}),
-		disposeRuntime,
+		adapter,
 		disposeSession,
-		flushMemory,
-		fork,
-		newSession,
 		prompt,
-		register,
-		unregister,
-		switchSession,
+		attach,
+		detach,
 		emit(event: SessionEvent) {
 			listener?.(event);
-		},
-		setIdentity(nextSessionId: string, nextSessionPath: string) {
-			sessionId = nextSessionId;
-			sessionPath = nextSessionPath;
 		},
 	};
 }

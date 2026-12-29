@@ -1,6 +1,5 @@
 import type { ErrorEvent, SessionEvent } from "../contracts.js";
 import type { SessionContextStateEvent } from "../session-context-state.js";
-import type { RuntimeHostQueueSidecar } from "./runtime-host-queue-sidecar.js";
 import { baseSessionEvent, lifecycleSessionEvent, mapRuntimeSessionObservationEvent } from "./session-events.js";
 import type { RuntimeSessionEventStream } from "./session-ports.js";
 import type { InFlightBuffer, RunningChangedReason, RuntimeHostSessionRecord } from "./types.js";
@@ -12,7 +11,6 @@ export type RuntimeHostSessionEventRelayFailureComponent =
 	| "session-compaction-observer";
 
 export interface RuntimeHostSessionEventRelayOptions {
-	readonly queueSidecar: RuntimeHostQueueSidecar;
 	readonly synchronizeSessionIdentity: (sessionKey: string, handle: RuntimeHostSessionRecord) => void;
 	readonly sessionErrorObserver?: (event: ErrorEvent) => void;
 	readonly sessionCompactionObserver?: (
@@ -58,14 +56,11 @@ export class RuntimeHostSessionEventRelay {
 		};
 		this.inFlightBuffers.set(sessionKey, buffer);
 		const unsubscribe = eventStream.subscribe((unsequencedEvent) => {
+			this.options.synchronizeSessionIdentity(sessionKey, handle);
 			const event = this.withSequence(sessionKey, unsequencedEvent);
 			if (event.type === "session.context.state") this.contextStateEvents.set(sessionKey, event);
-			this.options.synchronizeSessionIdentity(sessionKey, handle);
 			this.observeSessionError(event);
 			this.observeSessionCompaction(event);
-			if (event.type === "queue.changed" && handle.queueController?.queuePersistence !== "backend") {
-				this.options.queueSidecar.persist(handle.lifecycle.sessionPath, event);
-			}
 			recordTurnReplay(buffer, event);
 			if (event.type === "session.lifecycle" && event.phase === "agent_start") {
 				buffer.turnStartedAt = event.timestamp;

@@ -24,34 +24,3 @@ export class ConversationStorageError extends Error {
 		this.code = code;
 	}
 }
-
-export interface ConversationOwnershipHolder {
-	readonly token: string;
-	readonly pid: number;
-	readonly hostname: string;
-	readonly acquiredAt: string;
-	readonly processStartedAt?: string;
-}
-
-export class ConversationOwnershipConflictError extends ConversationStorageError {
-	readonly conversationPath: string;
-	readonly lockPath: string;
-	readonly holder: ConversationOwnershipHolder | undefined;
-
-	constructor(
-		conversationPath: string,
-		lockPath: string,
-		holder: ConversationOwnershipHolder | undefined,
-		options?: ErrorOptions,
-	) {
-		super(
-			CONVERSATION_STORAGE_ERROR_CODES.OWNERSHIP_CONFLICT,
-			`Conversation is already owned by another runtime: ${conversationPath}`,
-			options,
-		);
-		this.name = "ConversationOwnershipConflictError";
-		this.conversationPath = conversationPath;
-		this.lockPath = lockPath;
-		this.holder = holder;
-	}
-}

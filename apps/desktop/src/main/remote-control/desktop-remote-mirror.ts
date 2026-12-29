@@ -18,14 +18,13 @@ import type {
 } from "@pi-square/remote-control";
 import { REMOTE_MAX_UPLOAD_BYTES, readPromptSubmissionId, sha256Hex } from "@pi-square/remote-control";
 import type {
-	HistoryEntry,
 	PromptAttachmentRef,
 	PromptRequest,
 	SessionEvent,
 	SessionStateSnapshot,
 	SettingsPatch,
 } from "@pi-square/runtime-core";
-import { matchesDurableQuestionReply } from "@pi-square/runtime-node/durable";
+import { type DurableHistoryPage, matchesDurableQuestionReply } from "@pi-square/runtime-node/durable";
 import { prepareInputPrompt } from "../../renderer/shared/lib/input-tokens/prepare.js";
 import type { DesktopSessionHistoryInfo } from "../../shared/session-access.js";
 import type { MobileApprovalOffer } from "../agent-runtime/durable-approvals.js";
@@ -41,21 +40,18 @@ import { RemoteOperationError } from "./remote-error-mapping.js";
 import { type ApprovalLink, type ApprovalOrigin, RemoteFileApprovals } from "./remote-file-approval.js";
 import type { RemoteFiles } from "./remote-files.js";
 import {
-	canPageTranscriptTail,
 	describe,
 	findToolResult,
 	keyForPath,
 	lastUserTimestamp,
 	modelLabel,
-	pageTranscript,
 	preview,
 	previousUserTimestamp,
 	readQuestionResult,
 	safeErrorMessage,
+	TranscriptPager,
 	textOf,
 	toRemoteQuestion,
-	toTranscript,
-	transcriptPageLimit,
 } from "./remote-transcript.js";
 
 export interface RemoteMirrorRuntime {
@@ -72,8 +68,7 @@ export interface RemoteMirrorRuntime {
 	managedHistorySignal?(sessionId: string): AbortSignal | undefined;
 	activeManagedCwd?(path: string): string | undefined;
 	selectManagedDesktopSession?(cwd: string): (() => Promise<{ id: string }>) | undefined;
-	readDesktopHistory?(path: string): Promise<readonly HistoryEntry[]>;
-	readDesktopHistoryTail?(path: string, limit: number): Promise<readonly HistoryEntry[] | undefined>;
+	readDesktopHistoryPage?(path: string, request: { limit: number; before?: string }): Promise<DurableHistoryPage>;
 	getRunningSessionPaths(): string[];
 	onRunningChanged(handler: (sessionPath: string, running: boolean, sessionId?: string) => void): () => void;
 	getSessionPath(sessionId: string): string | undefined;
@@ -151,6 +146,7 @@ interface SessionHandle {
 	readonly projectCwd: string;
 	projectName: string;
 	readonly catalogId: string;
+	readonly pagers: Map<symbol | undefined, TranscriptPager>;
 	readonly release: () => void;
 	sessionId?: string;
 }
@@ -182,8 +178,6 @@ interface PendingUpload {
 
 const log = getAppLogger("remote-mirror");
 const MAX_LIST = 80;
-// 受管目录允许的最大尾窗，覆盖手机默认 40 条一页的最近三页。
-const MANAGED_HISTORY_TAIL = 128;
 /** An upload the phone never referenced in a prompt is forgotten after this long. */
 const UPLOAD_TTL_MS = 30 * 60 * 1000;
 const MAX_PENDING_UPLOADS = 32;
@@ -308,7 +302,7 @@ export class DesktopRemoteMirror {
 			case "session.history": {
 				const handle = this.requireHandle(request.sessionId);
 				const payload = asRecord(request.payload);
-				const page = pageTranscript(toTranscript(await this.historyFor(handle, payload)), payload);
+				const page = await this.transcriptFor(handle, payload, origin?.link.epoch, currentLink);
 				return { entries: page.entries, hasMore: page.hasMore, state: this.stateFor(handle, origin) };
 			}
 			case "session.prompt": {
@@ -437,7 +431,22 @@ export class DesktopRemoteMirror {
 				if (typeof toolCallId !== "string" || !toolCallId) {
 					throw new RemoteOperationError("invalid_frame", "toolCallId is required");
 				}
-				return findToolResult(await this.historyFor(handle), toolCallId);
+				const read = await this.historyReader(handle, currentLink);
+				let before: string | undefined;
+				for (;;) {
+					const page = await read({ before, limit: 128 });
+					before = page.before;
+					if (
+						!before ||
+						page.entries.some(
+							(row) =>
+								row.type === "message" &&
+								row.message.role === "toolResult" &&
+								row.message.toolCallId === toolCallId,
+						)
+					)
+						return findToolResult(page.entries, toolCallId);
+				}
 			}
 			case "action.run":
 				if (!this.options.actions) throw new RemoteOperationError("not_found", "Action is not offered to phones");
@@ -585,6 +594,7 @@ export class DesktopRemoteMirror {
 		const off = this.options.conversations.onTeamClaim(path, retire);
 		const handle: SessionHandle = {
 			key: keyForPath(path),
+			pagers: new Map(),
 			path,
 			cwd,
 			catalogId,
@@ -1393,25 +1403,34 @@ export class DesktopRemoteMirror {
 		}
 	}
 
-	private async historyFor(
+	private async transcriptFor(
 		handle: SessionHandle,
-		request?: Record<string, unknown>,
-	): Promise<readonly HistoryEntry[]> {
-		await this.verifyAccess(handle, "readHistory");
-		const { runtime } = this.options;
-		const limit = transcriptPageLimit(request?.limit);
-		const before = typeof request?.before === "string" ? request.before : undefined;
-		if (limit !== undefined && runtime.readDesktopHistoryTail) {
-			// 只有读取成功、但尾页不足时，才允许再取受管全量历史。
-			const size = before === undefined ? limit + 1 : MANAGED_HISTORY_TAIL;
-			const tail = await runtime.readDesktopHistoryTail(handle.path, size);
+		request: Record<string, unknown>,
+		epoch?: symbol,
+		currentLink?: () => boolean,
+	) {
+		const read = await this.historyReader(handle, currentLink);
+		const pager = handle.pagers.get(epoch) ?? new TranscriptPager();
+		handle.pagers.delete(epoch);
+		if (handle.pagers.size >= 8) handle.pagers.delete(handle.pagers.keys().next().value);
+		handle.pagers.set(epoch, pager);
+		return pager.page(request, read);
+	}
+
+	private async historyReader(handle: SessionHandle, currentLink?: () => boolean) {
+		const check = async () => {
 			await this.verifyAccess(handle, "readHistory");
-			if (tail && canPageTranscriptTail(tail, limit, before)) return tail;
-		}
-		if (!runtime.readDesktopHistory) throw new RemoteOperationError("not_found", "Desktop session unavailable");
-		const history = await runtime.readDesktopHistory(handle.path);
-		await this.verifyAccess(handle, "readHistory");
-		return history;
+			if (currentLink && !currentLink()) throw new RemoteOperationError("unauthorized", "Remote link retired");
+		};
+		await check();
+		const { runtime } = this.options;
+		return async (query: { limit: number; before?: string }) => {
+			if (!runtime.readDesktopHistoryPage)
+				throw new RemoteOperationError("not_found", "Desktop session unavailable");
+			const page = await runtime.readDesktopHistoryPage(handle.path, query);
+			await check();
+			return page;
+		};
 	}
 
 	private async emitMessage(key: string, payload: RemoteMessageEvent): Promise<void> {

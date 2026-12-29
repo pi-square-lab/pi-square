@@ -7,7 +7,6 @@ import {
 	projectInputs,
 	projectOutputs,
 } from "@pi-square/cli-host/durable/text-binding";
-import type { HistoryEntry } from "@pi-square/runtime-core";
 import { type DurableCatalogRow, operationDigest } from "@pi-square/runtime-node/durable";
 import { type BrowserWindow, dialog } from "electron";
 import { type BatchRuntime, batchSessionBinding } from "../batch-tasks/batch-task-executor.js";
@@ -214,6 +213,7 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 		if (
 			!original ||
 			!task ||
+			task.status === "running" ||
 			task.sessionId !== id ||
 			task.sessionPath !== path ||
 			!isDeepStrictEqual(identity(task), identity(original)) ||
@@ -247,15 +247,7 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 				row.cwd === bound().binding.cwd,
 		);
 	}
-	async function read(path: string, id: string, preview: boolean) {
-		const bound = await source(path);
-		const history = await reader.read<HistoryEntry[]>(
-			{ kind: "history", path, id, tail: preview ? 40 : undefined },
-			bound,
-		);
-		check();
-		return history;
-	}
+	const readPage = reader.recordPages(source);
 	async function list(): Promise<readonly DurableCatalogRow[]> {
 		const project = await currentProject();
 		const rows: DurableCatalogRow[] = [];
@@ -270,6 +262,6 @@ export async function chooseCoexistBatch(window: BrowserWindow, root: string, au
 			latest.tasks.some((task) => task.id === row.id && task.sessionPath === row.path && task.sessionId === row.id),
 		);
 	}
-	return { root, list, route, owns, lookup, read, signal, drain: reader.drain };
+	return { root, list, route, owns, lookup, readPage, signal, drain: reader.drain };
 }
 export type CoexistBatch = NonNullable<Awaited<ReturnType<typeof chooseCoexistBatch>>>;

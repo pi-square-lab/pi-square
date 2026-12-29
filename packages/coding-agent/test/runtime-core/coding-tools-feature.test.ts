@@ -5,11 +5,11 @@ import {
 	type AssistantMessage,
 	type AssistantMessageEvent,
 	EventStream,
-	type Message,
 	type Model,
+	type StreamFunction,
 } from "@pi-square/ai";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import {
-	AgentCoreTurnEngine,
 	FeatureCompiler,
 	type IdGenerator,
 	PassthroughContextStrategy,
@@ -17,7 +17,6 @@ import {
 	type RuntimeSnapshot,
 	resolveModelCallFrame,
 	StaticRuntimeSnapshotProvider,
-	type TurnEngineEvent,
 } from "@pi-square/runtime-core/kernel";
 import {
 	createFindToolRegistration,
@@ -26,6 +25,7 @@ import {
 	createLsToolRegistration,
 	createReadToolRegistration,
 } from "@pi-square/runtime-node/coding";
+import { createDurableSessionBackend } from "@pi-square/runtime-pi-durable";
 import {
 	type CodingToolCatalog,
 	type CodingToolRegistration,
@@ -207,27 +207,60 @@ function declareTestRegistration(registration: CodingToolRegistration): CodingAg
 	return declareCodingAgentPlatformTool(registration);
 }
 
-async function collectEngineEvents(
-	engine: AgentCoreTurnEngine,
-	runtimeSnapshot: Awaited<ReturnType<typeof compileSnapshot>>["snapshot"],
-): Promise<TurnEngineEvent[]> {
-	const events: TurnEngineEvent[] = [];
-	for await (const event of engine.execute({
-		sessionId: "session-1",
-		turnId: "turn-1",
-		snapshot: runtimeSnapshot,
-		messages: [
-			{
-				role: "user",
-				content: "What time is it?",
-				timestamp: 1,
+async function runProduct(snapshot: RuntimeSnapshot, stream: StreamFunction) {
+	const directory = mkdtempSync(join(import.meta.dirname, ".managed-tool-"));
+	const runtime = new RuntimeModel({
+		initialModel: model(),
+		initialThinkingLevel: "off",
+		catalog: { refresh() {}, listAvailable: () => [model()], find: () => model() },
+		credentials: { resolve: async () => "synthetic", refreshAuth: async () => undefined },
+	});
+	const host = new RuntimeHost({
+		sessionBackend: createDurableSessionBackend({
+			directory,
+			async bind() {
+				return {
+					sessionId: "session-1",
+					agentId: "tools",
+					cwd: directory,
+					revision: "test-tools-v1",
+					model: runtime,
+					stream,
+					product: {
+						async acquire(context) {
+							const frame = await resolveModelCallFrame(snapshot, {
+								sessionId: context.sessionId,
+								turnId: context.operationId,
+								signal: context.signal,
+							});
+							return {
+								snapshot,
+								catalog: [...frame.tools.values()],
+								modelBinding: await runtime.bind(context),
+								async release() {},
+							};
+						},
+					},
+					async dispose() {},
+				};
 			},
-		],
-		signal: new AbortController().signal,
-	})) {
-		events.push(event);
+		}),
+	});
+	try {
+		const session = await host.createConversation({
+			sessionId: "session-1",
+			cwd: directory,
+			executionMode: "sandbox",
+		});
+		const result = await session.prompt("What time is it?");
+		expect(result).toMatchObject({ status: "completed" });
+		const messages = session.readMessages();
+		expect(messages.at(-1)).toMatchObject({ role: "assistant", stopReason: "stop" });
+		return messages.find((m) => m.role === "toolResult");
+	} finally {
+		await host.close();
+		rmSync(directory, { recursive: true, force: true });
 	}
-	return events;
 }
 
 async function resolveTools(runtimeSnapshot: RuntimeSnapshot): Promise<readonly string[]> {
@@ -427,30 +460,20 @@ describe("greenfield coding tools feature", () => {
 		expect(result.content).toEqual([{ type: "text", text: "2026-07-26 14:30:45" }]);
 	});
 
-	it("runs the compiled feature through the real agent-core tool loop", async () => {
+	it("runs the compiled feature through the Pi Durable tool loop", async () => {
 		const compiled = await compileSnapshot(() => new Date(2026, 6, 26, 14, 30, 45));
 		const responses = [
 			assistantMessage([{ type: "toolCall", id: "tool-call-1", name: "current_time", arguments: {} }], "toolUse"),
 			assistantMessage([{ type: "text", text: "It is 14:30:45." }]),
 		];
 		let responseIndex = 0;
-		const engine = new AgentCoreTurnEngine({
-			model: model(),
-			streamFn: () => {
-				const response = responses[responseIndex];
-				responseIndex += 1;
-				if (!response) throw new Error("Missing recorded response");
-				return new RecordedAssistantStream(response);
-			},
-		});
-
-		const events = await collectEngineEvents(engine, compiled.snapshot);
-		const messages = events
-			.filter((event): event is Extract<TurnEngineEvent, { type: "message" }> => event.type === "message")
-			.map(({ message }) => message);
-		const toolResult = messages.find(
-			(message): message is Extract<Message, { role: "toolResult" }> => message.role === "toolResult",
-		);
+		const stream: StreamFunction = () => {
+			const response = responses[responseIndex];
+			responseIndex += 1;
+			if (!response) throw new Error("Missing recorded response");
+			return new RecordedAssistantStream(response);
+		};
+		const toolResult = await runProduct(compiled.snapshot, stream);
 
 		expect(await resolveTools(compiled.snapshot)).toEqual(["current_time", "read"]);
 		expect(toolResult).toMatchObject({
@@ -458,14 +481,10 @@ describe("greenfield coding tools feature", () => {
 			content: [{ type: "text", text: "2026-07-26 14:30:45" }],
 			details: { timestamp: "2026-07-26 14:30:45" },
 		});
-		expect(events.at(-1)).toEqual({
-			type: "completed",
-			stopReason: "stop",
-		});
 		await compiled.dispose();
 	});
 
-	it("runs read through the compiled feature and real agent-core tool loop", async () => {
+	it("runs read through the compiled feature and Pi Durable tool loop", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "runtime-tools-feature-read-"));
 		try {
 			writeFileSync(join(directory, "message.txt"), "hello from read");
@@ -485,24 +504,13 @@ describe("greenfield coding tools feature", () => {
 				assistantMessage([{ type: "text", text: "Read complete." }]),
 			];
 			let responseIndex = 0;
-			const engine = new AgentCoreTurnEngine({
-				model: model(),
-				streamFn: () => {
-					const response = responses[responseIndex];
-					responseIndex += 1;
-					if (!response) throw new Error("Missing recorded response");
-					return new RecordedAssistantStream(response);
-				},
-			});
-
-			const events = await collectEngineEvents(engine, compiled.snapshot);
-			const toolResult = events.find(
-				(
-					event,
-				): event is Extract<TurnEngineEvent, { type: "message" }> & {
-					readonly message: Extract<Message, { role: "toolResult" }>;
-				} => event.type === "message" && event.message.role === "toolResult",
-			)?.message;
+			const stream: StreamFunction = () => {
+				const response = responses[responseIndex];
+				responseIndex += 1;
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			};
+			const toolResult = await runProduct(compiled.snapshot, stream);
 
 			expect(toolResult).toMatchObject({
 				isError: false,
@@ -559,42 +567,31 @@ describe("greenfield coding tools feature", () => {
 			const compiled = await compileCatalogSnapshot(registry);
 			const advertisedTools: string[][] = [];
 			let responseIndex = 0;
-			const engine = new AgentCoreTurnEngine({
-				model: model(),
-				streamFn: (_model, context) => {
-					advertisedTools.push((context.tools ?? []).map(({ name }) => name));
-					if (responseIndex === 0) {
-						expect(registry.unregister("read")).toBe(true);
-					}
-					const response =
-						responseIndex === 0
-							? assistantMessage(
-									[
-										{
-											type: "toolCall",
-											id: "tool-call-read",
-											name: "read",
-											arguments: { path: "message.txt" },
-										},
-									],
-									"toolUse",
-								)
-							: assistantMessage([{ type: "text", text: "Read was removed." }]);
-					responseIndex += 1;
-					return new RecordedAssistantStream(response);
-				},
-			});
-
+			const stream: StreamFunction = (_model, context) => {
+				advertisedTools.push((context.tools ?? []).map(({ name }) => name));
+				if (responseIndex === 0) {
+					expect(registry.unregister("read")).toBe(true);
+				}
+				const response =
+					responseIndex === 0
+						? assistantMessage(
+								[
+									{
+										type: "toolCall",
+										id: "tool-call-read",
+										name: "read",
+										arguments: { path: "message.txt" },
+									},
+								],
+								"toolUse",
+							)
+						: assistantMessage([{ type: "text", text: "Read was removed." }]);
+				responseIndex += 1;
+				return new RecordedAssistantStream(response);
+			};
 			const turn = await acquireTurnSnapshot(compiled.snapshot, "turn-1");
-			const events = await collectEngineEvents(engine, turn.snapshot);
+			const toolResult = await runProduct(turn.snapshot, stream);
 			await turn.release();
-			const toolResult = events.find(
-				(
-					event,
-				): event is Extract<TurnEngineEvent, { type: "message" }> & {
-					readonly message: Extract<Message, { role: "toolResult" }>;
-				} => event.type === "message" && event.message.role === "toolResult",
-			)?.message;
 
 			expect(advertisedTools).toEqual([
 				["current_time", "read"],
@@ -610,7 +607,7 @@ describe("greenfield coding tools feature", () => {
 		}
 	});
 
-	it("runs an explicitly selected ls tool through the real agent-core tool loop", async () => {
+	it("runs an explicitly selected ls tool through the Pi Durable tool loop", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "runtime-tools-feature-ls-"));
 		try {
 			writeFileSync(join(directory, "alpha.txt"), "alpha");
@@ -636,24 +633,13 @@ describe("greenfield coding tools feature", () => {
 				assistantMessage([{ type: "text", text: "List complete." }]),
 			];
 			let responseIndex = 0;
-			const engine = new AgentCoreTurnEngine({
-				model: model(),
-				streamFn: () => {
-					const response = responses[responseIndex];
-					responseIndex += 1;
-					if (!response) throw new Error("Missing recorded response");
-					return new RecordedAssistantStream(response);
-				},
-			});
-
-			const events = await collectEngineEvents(engine, compiled.snapshot);
-			const toolResult = events.find(
-				(
-					event,
-				): event is Extract<TurnEngineEvent, { type: "message" }> & {
-					readonly message: Extract<Message, { role: "toolResult" }>;
-				} => event.type === "message" && event.message.role === "toolResult",
-			)?.message;
+			const stream: StreamFunction = () => {
+				const response = responses[responseIndex];
+				responseIndex += 1;
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			};
+			const toolResult = await runProduct(compiled.snapshot, stream);
 
 			expect(toolResult).toMatchObject({
 				isError: false,
@@ -666,7 +652,7 @@ describe("greenfield coding tools feature", () => {
 		}
 	});
 
-	it("runs the migrated grep tool through the real agent-core tool loop", async () => {
+	it("runs the migrated grep tool through the Pi Durable tool loop", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "runtime-tools-feature-grep-"));
 		try {
 			writeFileSync(join(directory, "message.txt"), "before\nneedle line\nafter");
@@ -687,24 +673,13 @@ describe("greenfield coding tools feature", () => {
 				assistantMessage([{ type: "text", text: "Search complete." }]),
 			];
 			let responseIndex = 0;
-			const engine = new AgentCoreTurnEngine({
-				model: model(),
-				streamFn: () => {
-					const response = responses[responseIndex];
-					responseIndex += 1;
-					if (!response) throw new Error("Missing recorded response");
-					return new RecordedAssistantStream(response);
-				},
-			});
-
-			const events = await collectEngineEvents(engine, compiled.snapshot);
-			const toolResult = events.find(
-				(
-					event,
-				): event is Extract<TurnEngineEvent, { type: "message" }> & {
-					readonly message: Extract<Message, { role: "toolResult" }>;
-				} => event.type === "message" && event.message.role === "toolResult",
-			)?.message;
+			const stream: StreamFunction = () => {
+				const response = responses[responseIndex];
+				responseIndex += 1;
+				if (!response) throw new Error("Missing recorded response");
+				return new RecordedAssistantStream(response);
+			};
+			const toolResult = await runProduct(compiled.snapshot, stream);
 
 			expect(await resolveTools(compiled.snapshot)).toEqual(["grep"]);
 			expect(toolResult).toMatchObject({
@@ -717,7 +692,7 @@ describe("greenfield coding tools feature", () => {
 		}
 	});
 
-	it("runs the migrated find tool through explicit activation and the real agent-core tool loop", async () => {
+	it("runs the migrated find tool through explicit activation and the Pi Durable tool loop", async () => {
 		const registry = new InMemoryCodingToolRegistry([
 			createFindToolRegistration("C:/workspace", {
 				operations: {
@@ -745,24 +720,13 @@ describe("greenfield coding tools feature", () => {
 			assistantMessage([{ type: "text", text: "Search complete." }]),
 		];
 		let responseIndex = 0;
-		const engine = new AgentCoreTurnEngine({
-			model: model(),
-			streamFn: () => {
-				const response = responses[responseIndex];
-				responseIndex += 1;
-				if (!response) throw new Error("Missing recorded response");
-				return new RecordedAssistantStream(response);
-			},
-		});
-
-		const events = await collectEngineEvents(engine, compiled.snapshot);
-		const toolResult = events.find(
-			(
-				event,
-			): event is Extract<TurnEngineEvent, { type: "message" }> & {
-				readonly message: Extract<Message, { role: "toolResult" }>;
-			} => event.type === "message" && event.message.role === "toolResult",
-		)?.message;
+		const stream: StreamFunction = () => {
+			const response = responses[responseIndex];
+			responseIndex += 1;
+			if (!response) throw new Error("Missing recorded response");
+			return new RecordedAssistantStream(response);
+		};
+		const toolResult = await runProduct(compiled.snapshot, stream);
 
 		expect(await resolveTools(compiled.snapshot)).toEqual(["find"]);
 		expect(toolResult).toMatchObject({
@@ -772,7 +736,7 @@ describe("greenfield coding tools feature", () => {
 		await compiled.dispose();
 	});
 
-	it("runs the migrated glob tool through explicit activation and the real agent-core tool loop", async () => {
+	it("runs the migrated glob tool through explicit activation and the Pi Durable tool loop", async () => {
 		const registry = new InMemoryCodingToolRegistry([
 			createGlobToolRegistration("C:/workspace", {
 				operations: {
@@ -805,24 +769,13 @@ describe("greenfield coding tools feature", () => {
 			assistantMessage([{ type: "text", text: "Search complete." }]),
 		];
 		let responseIndex = 0;
-		const engine = new AgentCoreTurnEngine({
-			model: model(),
-			streamFn: () => {
-				const response = responses[responseIndex];
-				responseIndex += 1;
-				if (!response) throw new Error("Missing recorded response");
-				return new RecordedAssistantStream(response);
-			},
-		});
-
-		const events = await collectEngineEvents(engine, compiled.snapshot);
-		const toolResult = events.find(
-			(
-				event,
-			): event is Extract<TurnEngineEvent, { type: "message" }> & {
-				readonly message: Extract<Message, { role: "toolResult" }>;
-			} => event.type === "message" && event.message.role === "toolResult",
-		)?.message;
+		const stream: StreamFunction = () => {
+			const response = responses[responseIndex];
+			responseIndex += 1;
+			if (!response) throw new Error("Missing recorded response");
+			return new RecordedAssistantStream(response);
+		};
+		const toolResult = await runProduct(compiled.snapshot, stream);
 
 		expect(await resolveTools(compiled.snapshot)).toEqual(["glob"]);
 		expect(toolResult).toMatchObject({
@@ -856,24 +809,13 @@ describe("greenfield coding tools feature", () => {
 			assistantMessage([{ type: "text", text: "It is 14:30:45." }]),
 		];
 		let responseIndex = 0;
-		const engine = new AgentCoreTurnEngine({
-			model: model(),
-			streamFn: () => {
-				const response = responses[responseIndex];
-				responseIndex += 1;
-				if (!response) throw new Error("Missing recorded response");
-				return new RecordedAssistantStream(response);
-			},
-		});
-
-		const events = await collectEngineEvents(engine, compiled.snapshot);
-		const toolResult = events.find(
-			(
-				event,
-			): event is Extract<TurnEngineEvent, { type: "message" }> & {
-				readonly message: Extract<Message, { role: "toolResult" }>;
-			} => event.type === "message" && event.message.role === "toolResult",
-		)?.message;
+		const stream: StreamFunction = () => {
+			const response = responses[responseIndex];
+			responseIndex += 1;
+			if (!response) throw new Error("Missing recorded response");
+			return new RecordedAssistantStream(response);
+		};
+		const toolResult = await runProduct(compiled.snapshot, stream);
 
 		expect(invocationCount).toBe(1);
 		expect(toolResult).toMatchObject({

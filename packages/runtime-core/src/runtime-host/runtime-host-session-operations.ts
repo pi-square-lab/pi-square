@@ -17,7 +17,6 @@ import type { ConversationDocument } from "../conversation/document.js";
 import type { ConversationMessageRecord } from "../conversation/message-contract.js";
 import { isSessionError, runtimeError } from "../errors.js";
 import type { RuntimeToolDefinition, SessionContextRecord } from "../kernel/contracts.js";
-import { isTurnPersistenceError } from "../kernel/errors.js";
 import type { SessionExtensionEndpointToken } from "../session-extensions/contracts.js";
 import type { RuntimeHostSessionDirectory } from "./runtime-host-session-directory.js";
 import type { RuntimeHostSessionEventRelay } from "./runtime-host-session-event-relay.js";
@@ -50,9 +49,8 @@ function historyWindowVersion(document: ConversationDocument): HistoryWindowVers
 }
 
 // 在首个 await 前读取同一后端的投影；此处的预检不能替代后端提交时的复核。
-function queueRevision(queue: RuntimeSessionQueueController | undefined, expected?: number): number | undefined {
-	if (!queue?.commands && expected === undefined) return;
-	const current = queue?.readQueueState().revision;
+function queueRevision(queue: RuntimeSessionQueueController, expected?: number): number | undefined {
+	const current = queue.readQueueState().revision;
 	if (expected !== undefined && expected !== current) throw new Error("Stale queue revision");
 	return current;
 }
@@ -99,66 +97,21 @@ export class RuntimeHostSessionOperations {
 	}
 
 	async prompt(sessionId: string, request: PromptRequest): Promise<RuntimeTurnPromptOutcome> {
-		const sessionKey = this.options.directory.resolveSessionKey(sessionId);
-		const handle = this.requireSession(sessionId);
-		await this.applyPendingExecutionMode(handle.lifecycle.sessionId, handle);
-
-		const sessionCwd = handle.workspaceView.readWorkingDirectory();
-		if (sessionCwd && this.options.pathServices) {
-			try {
-				await this.options.pathServices.ensureDirectory(sessionCwd);
-			} catch (error) {
-				this.options.reportWorkspacePreparationFailure(error, handle.lifecycle.sessionId);
-			}
-		}
-
-		try {
-			if (handle.stateReader.readState().isStreaming && !request.streamingBehavior) {
-				if (request.messageId && handle.turnControl.replayPrompt) {
-					const previous = await handle.turnControl.replayPrompt(request);
-					if (previous) return previous;
-				}
-				throw runtimeError("SESSION_BUSY", "Session is already processing another turn.", true, "runtime");
-			}
-			const outcome = await handle.turnControl.prompt({
-				text: request.text,
-				messageId: request.messageId,
-				context: request.context,
-				images: request.images,
-				streamingBehavior: request.streamingBehavior,
-				promptRef: request.promptRef,
-				attachments: request.attachments,
-				modelKey: request.modelKey,
-				reasoning: request.reasoning,
-				metadata: request.metadata,
-			});
-			return outcome ?? { status: "completed" };
-		} catch (error) {
-			const message = isSessionError(error) ? error.message : error instanceof Error ? error.message : String(error);
-			const failure = isTurnPersistenceError(error) ? error.failure : undefined;
-			if (failure && isTurnPersistenceError(error)) {
-				return {
-					status: "failed",
-					turnId: error.turnId,
-					error: { ...failure, retryable: false },
-				};
-			}
-			this.options.events.broadcastSyntheticEvent(sessionKey, {
-				...baseSessionEvent(handle.lifecycle.sessionId, "agent"),
-				type: "error",
-				...(isTurnPersistenceError(error) && error.turnId ? { turnId: error.turnId } : {}),
-				error:
-					failure ?? (isSessionError(error) ? error : runtimeError("INTERNAL_ERROR", message, false, "runtime")),
-			});
-			throw error;
-		} finally {
-			this.options.synchronizeSessionIdentity(sessionKey, handle);
-		}
+		return this.submitPrompt(sessionId, request, "prompt");
 	}
 
 	async promptWhenAvailable(
 		sessionId: string,
 		request: PromptRequest,
+		signal?: AbortSignal,
+	): Promise<RuntimeTurnPromptOutcome> {
+		return this.submitPrompt(sessionId, request, "wait", signal);
+	}
+
+	private async submitPrompt(
+		sessionId: string,
+		request: PromptRequest,
+		mode: "prompt" | "wait",
 		signal?: AbortSignal,
 	): Promise<RuntimeTurnPromptOutcome> {
 		const sessionKey = this.options.directory.resolveSessionKey(sessionId);
@@ -175,6 +128,13 @@ export class RuntimeHostSessionOperations {
 		}
 
 		try {
+			if (mode === "prompt" && handle.stateReader.readState().isStreaming && !request.streamingBehavior) {
+				if (request.messageId && handle.turnControl.replayPrompt) {
+					const previous = await handle.turnControl.replayPrompt(request);
+					if (previous) return previous;
+				}
+				throw runtimeError("SESSION_BUSY", "Session is already processing another turn.", true, "runtime");
+			}
 			const prompt = {
 				text: request.text,
 				messageId: request.messageId,
@@ -187,24 +147,22 @@ export class RuntimeHostSessionOperations {
 				reasoning: request.reasoning,
 				metadata: request.metadata,
 			};
-			const outcome = await handle.turnControl.promptWhenAvailable(prompt, signal);
-			return outcome ?? { status: "completed" };
-		} catch (error) {
-			const message = isSessionError(error) ? error.message : error instanceof Error ? error.message : String(error);
-			const failure = isTurnPersistenceError(error) ? error.failure : undefined;
-			if (failure && isTurnPersistenceError(error)) {
-				return {
-					status: "failed",
-					turnId: error.turnId,
-					error: { ...failure, retryable: false },
-				};
+			const outcome =
+				mode === "wait"
+					? await handle.turnControl.promptWhenAvailable(prompt, signal)
+					: await handle.turnControl.prompt(prompt);
+			// 只有忙时查重允许未命中；已提交的请求无回执时，不能推断成功或允许补发。
+			if (!outcome || !["completed", "queued", "handled", "failed", "cancelled"].includes(outcome.status)) {
+				throw runtimeError("INTERNAL_ERROR", "Unconfirmed prompt submission", false);
 			}
+			return outcome;
+		} catch (error) {
 			this.options.events.broadcastSyntheticEvent(sessionKey, {
 				...baseSessionEvent(handle.lifecycle.sessionId, "agent"),
 				type: "error",
-				...(isTurnPersistenceError(error) && error.turnId ? { turnId: error.turnId } : {}),
-				error:
-					failure ?? (isSessionError(error) ? error : runtimeError("INTERNAL_ERROR", message, false, "runtime")),
+				error: isSessionError(error)
+					? error
+					: runtimeError("INTERNAL_ERROR", error instanceof Error ? error.message : String(error), false),
 			});
 			throw error;
 		} finally {
@@ -215,9 +173,10 @@ export class RuntimeHostSessionOperations {
 	async queuePromptIfRunning(sessionId: string, request: PromptRequest): Promise<RuntimeQueuePromptIfRunningOutcome> {
 		const handle = this.requireSession(sessionId);
 		await this.applyPendingExecutionMode(handle.lifecycle.sessionId, handle);
-		return handle.turnControl.queuePromptIfRunning
-			? await handle.turnControl.queuePromptIfRunning(request)
-			: { status: "idle" };
+		if (!handle.queueController || !handle.turnControl.queuePromptIfRunning) {
+			throw new Error("Session queue capability is unavailable");
+		}
+		return handle.turnControl.queuePromptIfRunning(request);
 	}
 
 	async continue(sessionId: string): Promise<void> {
@@ -257,25 +216,6 @@ export class RuntimeHostSessionOperations {
 		return this.requireSession(sessionId).queueController?.readQueueState() ?? { paused: false, entries: [] };
 	}
 
-	queueSessionContextCompaction(
-		sessionId: string,
-		request?: RuntimeContextCompactionRequest,
-	): { readonly status: "queued"; readonly id?: string; readonly pendingCount: number } {
-		return this.requireQueueController(sessionId).enqueueContextCompaction(request);
-	}
-
-	removeQueuedMessage(sessionId: string, itemId: string): boolean {
-		return this.requireSession(sessionId).queueController?.removeQueued(itemId) ?? false;
-	}
-
-	recallQueuedMessage(sessionId: string, itemId: string): RuntimeRecalledQueuedMessage | null {
-		return this.requireSession(sessionId).queueController?.recallQueued?.(itemId) ?? null;
-	}
-
-	reorderQueuedMessages(sessionId: string, itemIds: readonly string[]): void {
-		this.requireSession(sessionId).queueController?.reorderQueuedFollowUps(itemIds);
-	}
-
 	async queueSessionContextCompactionAsync(
 		sessionId: string,
 		request?: RuntimeContextCompactionRequest,
@@ -283,15 +223,13 @@ export class RuntimeHostSessionOperations {
 	) {
 		const queue = this.requireQueueController(sessionId);
 		const current = queueRevision(queue, revision);
-		return queue.commands
-			? queue.commands.enqueueContextCompaction(request && { ...request }, current)
-			: queue.enqueueContextCompaction(request);
+		return queue.commands.enqueueContextCompaction(request && { ...request }, current);
 	}
 
 	async removeQueuedMessageAsync(sessionId: string, itemId: string, revision?: number): Promise<boolean> {
-		const queue = this.requireSession(sessionId).queueController;
+		const queue = this.requireQueueController(sessionId);
 		const current = queueRevision(queue, revision);
-		return queue?.commands ? queue.commands.removeQueued(itemId, current) : (queue?.removeQueued(itemId) ?? false);
+		return queue.commands.removeQueued(itemId, current);
 	}
 
 	async recallQueuedMessageAsync(
@@ -299,38 +237,30 @@ export class RuntimeHostSessionOperations {
 		itemId: string,
 		revision?: number,
 	): Promise<RuntimeRecalledQueuedMessage | null> {
-		const queue = this.requireSession(sessionId).queueController;
+		const queue = this.requireQueueController(sessionId);
 		const current = queueRevision(queue, revision);
-		return queue?.commands ? queue.commands.recallQueued(itemId, current) : (queue?.recallQueued?.(itemId) ?? null);
+		return queue.commands.recallQueued(itemId, current);
 	}
 
 	async reorderQueuedMessagesAsync(sessionId: string, itemIds: readonly string[], revision?: number): Promise<void> {
-		const queue = this.requireSession(sessionId).queueController;
+		const queue = this.requireQueueController(sessionId);
 		const current = queueRevision(queue, revision);
-		if (queue?.commands) return queue.commands.reorderQueuedFollowUps([...itemIds], current);
-		queue?.reorderQueuedFollowUps(itemIds);
+		return queue.commands.reorderQueuedFollowUps([...itemIds], current);
 	}
 
-	async clearQueueAsync(
-		sessionId: string,
-		revision?: number,
-	): Promise<ReturnType<RuntimeSessionQueueController["clear"]>> {
-		const queue = this.requireSession(sessionId).queueController;
+	async clearQueueAsync(sessionId: string, revision?: number) {
+		const queue = this.requireQueueController(sessionId);
 		const current = queueRevision(queue, revision);
-		return queue?.commands ? queue.commands.clear(current) : (queue?.clear() ?? { steering: [], followUp: [] });
+		return queue.commands.clear(current);
 	}
 
 	async sendQueuedMessageNow(sessionId: string, itemId: string): Promise<"promoted" | "started" | "missing"> {
-		const controller = this.requireSession(sessionId).queueController;
-		return controller ? controller.sendQueuedNow(itemId) : "missing";
+		const controller = this.requireQueueController(sessionId);
+		return controller.sendQueuedNow(itemId);
 	}
 
 	async resumeQueue(sessionId: string): Promise<void> {
-		await this.requireSession(sessionId).queueController?.resumeQueue();
-	}
-
-	clearQueue(sessionId: string): void {
-		this.requireSession(sessionId).queueController?.clear();
+		await this.requireQueueController(sessionId).resumeQueue();
 	}
 
 	async invokeSessionExtension<Input, Output>(
@@ -586,13 +516,6 @@ export class RuntimeHostSessionOperations {
 			steering: [...controller.readSteeringMessages()],
 			followUp: [...controller.readFollowUpMessages()],
 		};
-	}
-
-	clearSessionQueue(sessionId: string): {
-		readonly steering: readonly string[];
-		readonly followUp: readonly string[];
-	} {
-		return this.requireQueueController(sessionId).clear();
 	}
 
 	appendSessionBranchSummary(

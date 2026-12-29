@@ -28,7 +28,6 @@ import type {
 import { CODING_AGENT_LIFECYCLE_ISSUE_OBSERVATION } from "../../runtime-contracts/lifecycle-observability.js";
 import type { CodingAgentConversationContextOverlay } from "../../sessions/projection/conversation-context-overlay.js";
 import type { TurnFileChangesParticipant } from "../../sessions/turn-changes/turn-file-changes-participant.js";
-import type { CodingAgentSubagentRuntime } from "../subagent/runtime.js";
 import type { CodingToolsRuntimeComposition } from "../tool-surface/runtime-tools-composition.js";
 import type { CodingAgentTurnCapabilitySessionAssembly } from "../turn/capability-session-assembly.js";
 import {
@@ -58,16 +57,11 @@ export interface CodingAgentSessionResourceLifecycleOptions {
 	readonly session: {
 		readonly initialSessionId: string;
 		readonly readSessionId: () => string;
-		readonly commitSessionId: (sessionId: string) => void;
 		readonly cwd: string;
 		readonly parentSessionPath?: string;
 		readonly parentEntryId?: string;
 	};
 	readonly conversation: CodingAgentSessionConversationResources;
-	readonly ownership: {
-		rebind(sessionId: string): Promise<void>;
-		release(): Promise<void>;
-	};
 	readonly resourceContext: RuntimeResourceContext;
 	readonly indexes: CodingAgentSessionResourceIndexes;
 	readonly hookRuntime: EcosystemHookRuntime;
@@ -82,7 +76,6 @@ export interface CodingAgentSessionResourceLifecycleOptions {
 	readonly turnFileChangesParticipant?: TurnFileChangesParticipant;
 	readonly todoToolRegistration: CodingAgentRuntimeToolRegistration;
 	readonly todoEnabled: boolean;
-	readonly subagentRuntime?: CodingAgentSubagentRuntime;
 	readonly executionRuntime: CodingAgentSessionExecutionRuntime;
 	readonly configurationState: CodingAgentSessionConfigurationState;
 	readonly pluginConfigurationRuntime: CodingAgentPluginConfigurationRuntime;
@@ -113,7 +106,7 @@ export interface CodingAgentPreparedSessionResourceLifecycle {
 	dispose(): Promise<void>;
 }
 
-/** 组装 Session 资源适配、Hook 生命周期、正常清理与 Conversation continuation 重绑定。 */
+/** 组装 Session 资源适配、Hook 生命周期、正常清理。 */
 export function createCodingAgentSessionResourceLifecycle(
 	options: CodingAgentSessionResourceLifecycleOptions,
 ): CodingAgentSessionResourceLifecycle {
@@ -159,7 +152,7 @@ export function createCodingAgentSessionResourceLifecycle(
 				activate(binding) {
 					if (activated) throw new Error("Session Resource Lifecycle is already activated");
 					activated = true;
-					return createResources(options, assembly, binding, hookController);
+					return createResources(options, assembly, binding);
 				},
 				dispose: () => sessionCleanup.run("Failed to dispose session assembly resources"),
 			};
@@ -197,7 +190,6 @@ function createResources(
 	options: CodingAgentSessionResourceLifecycleOptions,
 	turnCapabilityAssembly: CodingAgentTurnCapabilitySessionAssembly,
 	capabilitySession: CodingAgentCapabilitySessionBinding,
-	hookController: CodingAgentSessionHookController,
 ): RuntimeResources {
 	return createCodingAgentSessionRuntimeResources({
 		session: options.session,
@@ -208,7 +200,6 @@ function createResources(
 		sessionExtensions: options.sessionExtensions,
 		turnFileChangesParticipant: options.turnFileChangesParticipant,
 		contextRuntime: options.contextRuntime,
-		subagentRuntime: options.subagentRuntime,
 		executionRuntime: options.executionRuntime,
 		configurationState: options.configurationState,
 		pluginConfigurationRuntime: options.pluginConfigurationRuntime,
@@ -223,18 +214,6 @@ function createResources(
 		knowledgeAvailable: options.knowledgeAvailable,
 		backgroundTasksAvailable: options.backgroundTasksAvailable,
 		askUserQuestionRuntime: options.askUserQuestionRuntime,
-		onConversationContinued: async (result) => {
-			const previousSessionId = options.session.readSessionId();
-			options.conversationContextOverlay.clear(previousSessionId);
-			options.conversationContextOverlay.clear(result.sessionId);
-			await rebindSessionIdentity(options, capabilitySession, previousSessionId, result.sessionId);
-			options.session.commitSessionId(result.sessionId);
-			retireResponsesConnections({ sessionId: previousSessionId });
-			options.indexes.mcpRefreshObservedSessions.rebind(previousSessionId, result.sessionId);
-			turnCapabilityAssembly.rebindSession(result.sessionId);
-			rebindSessionIndexes(options, hookController, previousSessionId, result.sessionId);
-			options.extensionToolRuntime?.rebindSession(previousSessionId, result.sessionId);
-		},
 	});
 }
 
@@ -317,27 +296,7 @@ function createSessionCleanup(
 		phase: 1,
 		cleanup: () => unbindSessionResources(options, hookController),
 	});
-	cleanup.add({ id: "conversation-ownership", phase: 2, cleanup: () => options.ownership.release() });
 	return cleanup;
-}
-
-async function rebindSessionIdentity(
-	options: CodingAgentSessionResourceLifecycleOptions,
-	capabilitySession: CodingAgentCapabilitySessionBinding,
-	previousSessionId: string,
-	nextSessionId: string,
-): Promise<void> {
-	await capabilitySession.rebindSession(nextSessionId);
-	try {
-		await options.ownership.rebind(nextSessionId);
-	} catch (error) {
-		try {
-			await capabilitySession.rebindSession(previousSessionId);
-		} catch (rollbackError) {
-			throw new AggregateError([error, rollbackError], "Session continuation identity rebind and rollback failed");
-		}
-		throw error;
-	}
 }
 
 function unbindSessionResources(
@@ -350,23 +309,4 @@ function unbindSessionResources(
 	options.indexes.resourceContexts.unbind(sessionId, options.resourceContext);
 	options.indexes.extensionEventBridges.unbind(sessionId, options.extensionEvents);
 	options.indexes.mcpRefreshObservedSessions.delete(sessionId);
-}
-
-function rebindSessionIndexes(
-	options: CodingAgentSessionResourceLifecycleOptions,
-	hookController: CodingAgentSessionHookController,
-	previousSessionId: string,
-	nextSessionId: string,
-): void {
-	if (options.memoryController) {
-		options.indexes.memoryControllers.rebind(previousSessionId, nextSessionId, options.memoryController);
-	}
-	if (options.pluginMcpRuntime) {
-		options.indexes.pluginMcpRuntimes.rebind(previousSessionId, nextSessionId, options.pluginMcpRuntime);
-	}
-	options.indexes.executionRuntimes.rebind(previousSessionId, nextSessionId, options.executionRuntime);
-	options.indexes.configurationStates.rebind(previousSessionId, nextSessionId, options.configurationState);
-	options.indexes.resourceContexts.rebind(previousSessionId, nextSessionId, options.resourceContext);
-	options.indexes.extensionEventBridges.rebind(previousSessionId, nextSessionId, options.extensionEvents);
-	options.indexes.hookSessionControllers.rebind(previousSessionId, nextSessionId, hookController);
 }

@@ -6,7 +6,7 @@ import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/p
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { type Api, createAssistantMessage, createAssistantMessageEventStream, type Model, Type } from "@pi-square/ai";
-import { RuntimeHost, RuntimeModel, type RuntimeQueueSidecarStore } from "@pi-square/runtime-core";
+import { RuntimeHost, RuntimeModel } from "@pi-square/runtime-core";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { owner } from "../src/admission.js";
 import { createDurableSessionBackend, readDurableHistory } from "../src/index.js";
@@ -35,7 +35,7 @@ function gate() {
 	return { promise, resolve };
 }
 
-async function fixture(queueSidecarStore?: RuntimeQueueSidecarStore, resolve = async () => "offline") {
+async function fixture(queueSidecarStore?: Record<string, () => Promise<unknown>>, resolve = async () => "offline") {
 	const directory = await mkdtemp(join(import.meta.dirname, ".m1-"));
 	onTestFinished(() => rm(directory, { recursive: true, force: true }));
 	const calls: string[] = [];
@@ -88,7 +88,7 @@ async function fixture(queueSidecarStore?: RuntimeQueueSidecarStore, resolve = a
 				};
 			},
 		});
-		const host = new RuntimeHost({ sessionBackend, queueSidecarStore });
+		const host = new RuntimeHost({ sessionBackend, ...{ queueSidecarStore } });
 		onTestFinished(() => host.close());
 		const session = await host.createConversation({
 			sessionId,

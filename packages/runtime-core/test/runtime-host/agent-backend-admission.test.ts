@@ -244,8 +244,8 @@ function assembly(sessionId: string): RuntimeHostSessionAssembly {
 		},
 		corePorts: {
 			turnControl: {
-				prompt: async () => undefined,
-				promptWhenAvailable: async () => undefined,
+				prompt: async () => ({ status: "completed" as const }),
+				promptWhenAvailable: async () => ({ status: "completed" as const }),
 				continue: async () => {},
 				retry: async () => {},
 				abort: async () => {},

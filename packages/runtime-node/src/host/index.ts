@@ -30,12 +30,6 @@ export {
 	type NodeKnowledgePage,
 	type NodeKnowledgeRuntime,
 } from "./knowledge-runtime.js";
-export {
-	createNodeLegacySessionHost,
-	type NodeLegacySessionFormatLeaseHolder,
-	type NodeLegacySessionFormatLeaseResult,
-	type NodeLegacySessionHostOptions,
-} from "./legacy-session-host.js";
 export { createLoopbackSessionAffinityStream } from "./loopback-session-affinity-stream.js";
 export { createModelNetwork, type ModelNetwork, type ModelNetworkOptions } from "./model-network.js";
 export {
@@ -73,7 +67,7 @@ export {
 	type NodeSessionArtifactStore,
 	resolveSessionArtifactDirectory,
 } from "./result-artifact-storage.js";
-export { nodeRuntimeHostPathServices, nodeRuntimeQueueSidecarStore } from "./runtime-host-services.js";
+export { nodeRuntimeHostPathServices } from "./runtime-host-services.js";
 export { NodeScopedTextStorage } from "./scoped-text-storage.js";
 export { nodeSyncTextFileSource } from "./sync-text-file-source.js";
 export { NodeTextFileStorage } from "./text-file-storage.js";

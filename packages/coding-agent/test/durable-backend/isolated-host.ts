@@ -12,7 +12,7 @@ import {
 import type { CodingAgentSessionExecutionEnvironmentFactory } from "../../src/composition/contracts/index.js";
 import { bindCodingAgentReadSession } from "../../src/composition/read-session-binding.js";
 import { createCodingAgentRuntimeHostSessionConfig } from "../../src/composition/runtime-host-session-config.js";
-import { createCodingAgentNodeSessionExecutionEnvironment } from "../../src/host/tool-environment/node/node-session-execution-environment.js";
+import { fileEnvironment } from "../fixtures/conversation-persistence.js";
 
 export const model: Model<Api> = {
 	id: "fixed",
@@ -88,8 +88,7 @@ export async function isolatedHost(stream: StreamFunction) {
 				async bind(request) {
 					const binding = await bindCodingAgentReadSession(request, {
 						cwd: workspace,
-						createSessionExecutionEnvironment:
-							options.createSessionExecutionEnvironment ?? createCodingAgentNodeSessionExecutionEnvironment,
+						createSessionExecutionEnvironment: options.createSessionExecutionEnvironment ?? fileEnvironment,
 						sessionExtensionFunctions: functions,
 					});
 					const runtime = recordedModel();

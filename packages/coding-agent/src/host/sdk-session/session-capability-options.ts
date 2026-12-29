@@ -1,6 +1,5 @@
 import type { Api, Model } from "@pi-square/ai";
 import type { RuntimeHostSession, RuntimeSessionInputQueueMode } from "@pi-square/runtime-core";
-import type { CodingAgentTurnRetryController, CodingAgentTurnRetrySettings } from "../../execution/turn/contracts.js";
 import type { AgentPluginRuntimeConfig } from "../../model-context/plugin-runtime.js";
 import type {
 	CodingAgentMemoryConfiguration,
@@ -15,9 +14,6 @@ export interface CodingAgentSdkSessionCapabilitySettings {
 	setDefaultThinkingLevel(level: string): void;
 	setSteeringMode(mode: RuntimeSessionInputQueueMode): void;
 	setFollowUpMode(mode: RuntimeSessionInputQueueMode): void;
-	getRetryEnabled(): boolean;
-	getRetrySettings(): CodingAgentTurnRetrySettings;
-	setRetryEnabled(enabled: boolean): void;
 }
 
 export interface CodingAgentSdkSessionCapabilityHostOptions {
@@ -26,7 +22,6 @@ export interface CodingAgentSdkSessionCapabilityHostOptions {
 	readonly scopedModels?: readonly CodingAgentScopedModel[];
 	readonly initialAgentMode?: string;
 	readonly settings?: CodingAgentSdkSessionCapabilitySettings;
-	readonly retryController?: CodingAgentTurnRetryController;
 	readonly reconfigureCustomTools?: (customTools: readonly CodingAgentSessionToolDefinition[] | undefined) => void;
 	readonly beforePrompt?: () => Promise<void> | void;
 	readonly readSystemPrompt?: () => string;

@@ -2,10 +2,12 @@ import type { Usage } from "@pi-square/ai/protocol";
 import type { TodoItem } from "@pi-square/coding-agent/session-extensions";
 import type { HistoryEntry, HistoryWindowVersion, TurnFileChangesRecord } from "@pi-square/runtime-core";
 
-/** 查看器每次推送完整快照，缺少 todoItems 表示本次没有可用待办，不能沿用上次数据。 */
+/** 查看器推送替换当前快照；缺少 todoItems 不能沿用上次数据。 */
 export interface SessionViewerSnapshot {
 	readonly history: HistoryEntry[];
 	readonly todoItems?: readonly TodoItem[];
+	/** 仅供当前窗口向前翻页，缺省表示已经读到开头。 */
+	readonly before?: string;
 	/** 旧授权失效或无法核实，清空已有内容，不能按空会话处理。 */
 	readonly unavailable?: true;
 }

@@ -1,4 +1,3 @@
-import type { AgentSession } from "@pi-square/runtime-core/kernel";
 import { SessionExtensionComposition } from "@pi-square/runtime-core/session-extensions";
 import type { BackgroundCommandService, BackgroundCommandSnapshot } from "@pi-square/runtime-node/coding";
 import { describe, expect, it, vi } from "vitest";
@@ -11,23 +10,12 @@ import {
 } from "../../src/host/session-configuration/session-profile-state-extension-contract.js";
 
 describe("Coding Agent session configuration and background work", () => {
-	it("publishes immutable agent configuration revisions while binding queue modes", () => {
-		const setSteeringMode = vi.fn();
-		const setFollowUpMode = vi.fn();
+	it("publishes immutable agent configuration revisions without owning a queue", () => {
 		const state = new CodingAgentSessionConfigurationState("work", () => ({
 			toolContributions: [],
 		}));
-		const controller = state.createController({
-			setSteeringMode,
-			setFollowUpMode,
-		} as unknown as AgentSession);
-
-		controller.setSteeringMode("all");
-		controller.setFollowUpMode("one-at-a-time");
 		state.setAgentMode("plan");
 
-		expect(setSteeringMode).toHaveBeenCalledWith("all");
-		expect(setFollowUpMode).toHaveBeenCalledWith("one-at-a-time");
 		expect(state.readAgentMode()).toBe("plan");
 		expect(state.readAgentPlugins()).toEqual({ toolContributions: [] });
 		expect(state.captureRevision().revision).toBe(1);

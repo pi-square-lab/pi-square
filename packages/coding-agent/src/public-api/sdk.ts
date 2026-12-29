@@ -33,7 +33,6 @@ export type {
 	CodingAgentResourceContributions,
 	CodingAgentResourceSourceInvalidationListener,
 	CodingAgentResourceSourceRevision,
-	CodingAgentRetryEvent,
 	CodingAgentScopedModel,
 	CodingAgentSession,
 	CodingAgentSessionBranchEntry,

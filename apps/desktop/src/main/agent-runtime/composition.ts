@@ -142,6 +142,7 @@ export function createDesktopRuntimeComposition(durable?: DesktopDurableProject)
 		throw new Error(mainT("runtime.managedProjectUnavailable"));
 	};
 	const runtime = createDesktopRuntimeHost({
+		bindManagedSession: observability.bindManagedSession,
 		durable,
 		pathServices: platformServices.pathServices,
 		sandboxGrantStore: platformServices.sandboxGrantStore,

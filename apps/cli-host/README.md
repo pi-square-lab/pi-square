@@ -24,6 +24,7 @@ pi-square agent --model provider/model --continue "继续讨论"
 
 - `PI_SQUARE_HOME` 选择本产品根。首次使用须先登记空根，再将配置写入根下固定的 `agent` 子目录，不能单独覆盖 Agent 或软件包路径。默认会话目录使用按工作区分片的新路径；显式 `--session-dir` 必须是规范绝对路径。仅新建可初始化空目录。`--continue` 只选已核实且匹配绑定的最近会话，`--session` 只接受其登记的 `session.sqlite` 路径。旧根、无标记目录和 JSONL 不导入、不续接。启动冲突返回 `session_locked`；不受支持的源路径返回 `session_incompatible`，不读取历史头。
 - 普通入口只提供文本，支持管道、JSON 事件以及普通 RPC 的 `get_state`、消息、统计、命名、发送和取消。不从外部加载扩展、工具、Skill 或项目 Hook；不接受任意命令、图片、`@file`、子代理委派和跨会话替换。改变会话需要以指定新路径重新启动。模型失败不由宿主重新派发；Print 失败以非零状态退出。
+- `--export` 与 RPC `export_html` 均拒绝，不读取旧历史或写入 HTML。宿主不能注入旧会话目录、文件所有权、导出器或插件运行时。
 - IM 只开放 `get_state`、`prompt`、`abort`。稳定的 `prompt.messageId` 不等于 RPC 请求 `id`；同一键须携带相同内容。已有收据仅返回 `agent_end`，附 `messageId`、`replayed: true` 和原状态 `completed`、`failed` 或 `cancelled`，不回放正文、审批和工具。内容冲突保留错误并以 `rejected: true, status: "failed"` 终止，不能当作发送成功。
 
 ## 本地打包与安装
@@ -164,7 +165,7 @@ Host 按原物理库首次开通标记存储操作状态，不保存输出。只
 
 `textBinding(options, instructions, skill?)` 的产品材料只供受信宿主装配，不是 RPC 输入选项。纯指令保留原字节格式；带静态 Skill 时，指令与 `{ name, injection }` 一起经匿名 `workerInput` 发送，合计不超过 64 KiB UTF-8。完整材料摘要参与修订，系统指令单独核对。Worker 只展开精确引用，不按模型提供的名称加载文档，也不执行 Skill Hook。无文本继续仅向专属 Batch 开放，不表示失败后可自动重试。
 
-`--entry durable-directory` 通过独立的 `@pi-square/runtime-pi-durable/offline` 与 `@pi-square/runtime-node/durable-ownership` 读取，不捆绑产品模型服务 SDK。私有 `history` 查询可带 `tail`（1–128）。只读已授权根，含延后大行时不交付残缺尾页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供 Durable 目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
+`--entry durable-directory` 通过独立的 `@pi-square/runtime-pi-durable/offline` 与 `@pi-square/runtime-node/durable-ownership` 读取，不捆绑产品模型服务 SDK。私有 `history` 查询可带 `tail`（1–128）。私有 `window` 请求只接受 `id`、精确 `path` 和 `window`（首读 `{tail: true, limit}`、前页 `{offset, limit, revision}`）。仅查询已授权根及已登记分支，页长 1–128；窗口与预览在发出前按每行 JSON 的 UTF-8 字节数检查，单行超过 256 KiB、累计超过 3 MiB 或有延后行则拒绝。窗口返回 `entries`、`total`、`revision` 和空 `deferred`；翻页游标由上层目录按主体租约、附着代次和修订核验，不得用完整历史补页。线程退出后释放名额，宿主再次校验授权；这不是新 CLI 命令。私有 `list` 默认仍返回行数组且严格失败。只有显式请求 `reportUnavailable: true` 时返回 `{ rows, problems }`，按物理族报告占锁、损坏或容量问题，供 Durable 目录决定只读权限。按需项目由目录线程在同一静止副本上核对根身份后决定是否预览，不再预先扫描整份目录。旧目录线程会拒绝新请求；须配套部署。`pending` 只接受原绑定可认领的按需项目根或其已登记分支，返回本支未提交操作的数量及最多 8 个短编号，不查询 Host 或输出正文。
 
 ## 内部工作区 `@pi-square/cli-host`
 

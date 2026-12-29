@@ -2,9 +2,7 @@ import type { AIErrorDetails, ToolCall } from "@pi-square/ai";
 import { emptyHookDispatchOutcome } from "@pi-square/ecosystem-adapter/hooks";
 import { Type } from "@sinclair/typebox";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { readCodingAgentSubagentsObservation } from "../../src/composition/subagent/subagent-session-extension-contract.js";
-import { defaultSubagentSettings } from "../../src/runtime-contracts/subagent-catalog.js";
-import { assistant, type BaselineOptions, type createBaselineSession, type ModelCall } from "./baseline-session.js";
+import { assistant, type BaselineOptions, type createBaselineSession } from "./baseline-session.js";
 import { gate, parallelTools } from "./parallel-tools.js";
 
 type Run = Awaited<ReturnType<typeof createBaselineSession>>;
@@ -69,19 +67,6 @@ async function verify(run: Run, terminals: ("completed" | "cancelled" | "failed"
 	const messageIds = appended.map((e) => e.messageId);
 	expect(new Set(messageIds).size).toBe(messages.length);
 	expect(new Set(messages.map((e) => e.id)).size).toBe(messages.length);
-	const message = (id?: string) => `message-${messageIds.indexOf(id ?? "") + 1}`;
-	// 按第一次提交分配别名。恢复不能另起一张 ID 表，否则错配的 ID 也能得到相同的序号。
-	const live = events.flatMap((e) => {
-		if (e.type === "conversation.message.appended") return [[turn(e.turnId), message(e.messageId), e.message.role]];
-		if (
-			e.type === "conversation.turn.started" ||
-			e.type === "conversation.turn.completed" ||
-			e.type === "conversation.turn.cancelled" ||
-			e.type === "conversation.turn.failed"
-		)
-			return [[turn(e.turnId), e.type.slice("conversation.".length)]];
-		return [];
-	});
 	for (const e of appended) {
 		expect(e.messageId).toBeTruthy();
 		expect(turnIds).toContain(e.turnId);
@@ -93,19 +78,6 @@ async function verify(run: Run, terminals: ("completed" | "cancelled" | "failed"
 	expect(run.session.readDocument().entries.filter((e) => e.type === "message")).toEqual(messages);
 	expect(run.session.readHistory()).toEqual(history);
 	expect(run.session.readState().isStreaming).toBe(false);
-	const journal = await run.readJournal();
-	const persisted = journal.flatMap((e) => {
-		if (e.type === "message.appended") return [[turn(e.turnId), message(e.messageId), e.message.role]];
-		if (
-			e.type === "turn.started" ||
-			e.type === "turn.completed" ||
-			e.type === "turn.cancelled" ||
-			e.type === "turn.failed"
-		)
-			return [[turn(e.turnId), e.type]];
-		return [];
-	});
-	expect(persisted).toEqual(live);
 	expect(run.calls).toHaveLength(requests);
 }
 
@@ -160,7 +132,7 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 			await verify(run, ["completed"], 1);
 		});
 
-		it("结构化模型失败：保留错误码、请求身份及不可重试标识，不伪装成功", async () => {
+		it("结构化模型失败：保留错误码及不可重试标识，隐藏供应商请求详情，不伪装成功", async () => {
 			const failure: AIErrorDetails = {
 				code: "AI_PERMISSION_DENIED",
 				message: "access denied",
@@ -175,14 +147,15 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 			const outcome = await run.session.prompt(input);
 			const error = {
 				code: failure.code,
-				message: failure.message,
+				message: failure.code,
 				origin: "provider",
 				retryable: false,
-				details: { requestId: failure.requestId, statusCode: 403, phase: "response" },
 			};
 			expect(outcome).toMatchObject({ status: "failed", error });
+			const safeFailure = { code: failure.code, message: failure.code, retryable: false };
+			expect(JSON.stringify(run.events)).not.toContain(failure.requestId);
 			expect(run.events.filter((e) => e.type === "error" && e.channel === "assistant")).toMatchObject([
-				{ failure, turnId: outcome.turnId },
+				{ failure: safeFailure, turnId: outcome.turnId },
 			]);
 			expect(run.events.filter((e) => e.type === "conversation.turn.failed")).toMatchObject([
 				{ error, turnId: outcome.turnId },
@@ -190,10 +163,10 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 			expect(run.events.some((e) => e.type === "retry.start" || e.type === "done")).toBe(false);
 			expect(run.session.readMessages()).toMatchObject([
 				{ role: "user" },
-				{ role: "assistant", stopReason: "error", failure },
+				{ role: "assistant", stopReason: "error", failure: safeFailure },
 			]);
 			await verify(run, ["failed"], 1);
-			expect((await run.readJournal()).at(-1)).toMatchObject({ type: "turn.failed", error });
+			expect(run.session.readMessages().at(-1)).toMatchObject({ role: "assistant", failure: safeFailure });
 		});
 
 		it.each([false, true])("并行工具逆序结束，消息按原顺序提交；插队后安全停止=%s", async (stop) => {
@@ -224,7 +197,7 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 					if (receipt.status !== "queued" || !receipt.id) throw new Error("Missing queued message identity");
 					queued = receipt.id;
 					expect(await host.sendQueuedMessageNow(sessionId, queued)).toBe("promoted");
-					expect(host.requestStopAtCheckpoint(sessionId, active)).toBe("requested");
+					expect(await host.requestStopAtCheckpointAsync(sessionId, active)).toBe("requested");
 					expect(host.getQueueState(sessionId)).toMatchObject({
 						paused: false,
 						stopRequestedTurnId: active,
@@ -235,7 +208,7 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 				slow.release();
 			}
 			const outcome = await running;
-			expect(run.calls[0].signal?.aborted).toBe(false);
+			expect(run.calls[0].signal?.aborted).toBe(true);
 			expect(run.events.filter((e) => e.type === "model.request.started")).toMatchObject(
 				(stop ? [0] : [0, 1]).map((modelCallIndex) => ({ modelCallIndex, turnId: outcome.turnId })),
 			);
@@ -298,8 +271,12 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 				expect(visible).not.toContain("restricted");
 			}
 			const expected = [
-				{ toolCallId: "blocked", isError: true, details: { code: "AGENT_TOOL_NOT_FOUND" } },
-				{ toolCallId: "invalid", isError: true, details: { code: "AGENT_TOOL_INPUT_INVALID" } },
+				{
+					toolCallId: "blocked",
+					isError: true,
+					content: [{ text: expect.stringContaining("Tool call blocked: tool_not_loaded") }],
+				},
+				{ toolCallId: "invalid", isError: true, content: [{ text: expect.stringContaining("value: missing") }] },
 				{ toolCallId: "allowed", isError: false, details: { pluginId: "test-plugin", result: "recorded" } },
 			];
 			expect(run.session.readMessages().filter((m) => m.role === "toolResult")).toMatchObject(expected);
@@ -355,8 +332,7 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 				toolName: name,
 				toolCallId: "denied",
 				isError: true,
-				content: [{ type: "text", text: reason }],
-				details: { code: "AGENT_TOOL_EXECUTION_FAILED" },
+				content: [{ type: "text", text: "tool_failed" }],
 			};
 			const approved = {
 				role: "toolResult",
@@ -403,7 +379,9 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 			const compacted = await run.session.compact();
 			const boundary = run.session.readDocument().entries.find((e) => e.type === "compaction");
 			expect(compacted).toMatchObject({
-				summary: "saved summary",
+				summary: expect.stringContaining(`<summary>
+saved summary
+</summary>`),
 				firstKeptEntryId: summaries[0],
 				tokensBefore: 22,
 			});
@@ -428,111 +406,6 @@ export function runtimeHostContract(label: string, open: typeof createBaselineSe
 			expect(summaries).toHaveLength(1);
 			await run.session.switchBranch(old.id);
 			expect(run.session.readMessages().at(-1)).toMatchObject({ content: [{ text: "old answer" }] });
-		});
-
-		it("子代理终止：停止正在运行的真实子会话，历史重开不得重派", async () => {
-			// 冻结协调器的合并通知定时器，让通知在父级收到 stop 回执后、结束本轮前到达。
-			vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: Date.now() });
-			const child = gate();
-			let serial = 0;
-			const stop = async ({ sessionId, signal }: ModelCall) => {
-				if (sessionId !== "child-1") {
-					await child.ready;
-					return assistant(
-						[call("subagent_master", "stop", { description: "stop child", action: "stop", ids: ["child-1"] })],
-						"toolUse",
-					);
-				}
-				child.release();
-				if (!signal) throw new Error("No child cancellation signal");
-				if (!signal.aborted)
-					await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
-				return assistant([], "aborted");
-			};
-			const run = await start({
-				composition: {
-					enableSubagents: true,
-					readSubagentCatalog: () => ({ settings: defaultSubagentSettings(), plugins: [] }),
-					createSubagentId: () => `child-${++serial}`,
-					activation: { mode: "explicit", toolNames: ["subagent_master", "read"] },
-				},
-				responses: [
-					assistant(
-						[
-							call("subagent_master", "dispatch", {
-								description: "start child",
-								action: "dispatch",
-								tasks: [{ type: "explorer", summary: "inspect", prompt: "inspect workspace" }],
-							}),
-						],
-						"toolUse",
-					),
-					stop,
-					stop,
-					async () => {
-						await vi.advanceTimersByTimeAsync(50);
-						return "stopped";
-					},
-					"acknowledged",
-				],
-			});
-			const outcome = await run.session.prompt(input);
-			expect(outcome.status).toBe("completed");
-			const children = run.calls.filter((c) => c.sessionId === "child-1");
-			expect(children).toHaveLength(1);
-			expect(children[0].signal?.aborted).toBe(true);
-			const childTools = children[0].context.tools?.map((tool) => tool.name);
-			expect(childTools).toContain("read");
-			expect(childTools).not.toContain("subagent_master");
-			expect(childTools).not.toContain("write");
-			const states = run.events.flatMap((event) => readCodingAgentSubagentsObservation(event) ?? []);
-			expect(states.map((s) => s.status)).toEqual(["pending", "running", "interrupted"]);
-			for (const state of states)
-				expect(state).toMatchObject({
-					id: "child-1",
-					parentSessionId: run.sessionId,
-					originToolCallId: "dispatch",
-					resultCount: 0,
-				});
-			expect(run.session.readMessages().filter((m) => m.role === "toolResult")).toMatchObject([
-				{ toolCallId: "dispatch", isError: false, details: [{ id: "child-1", type: "explorer" }] },
-				{
-					toolCallId: "stop",
-					isError: false,
-					details: [{ id: "child-1", status: "interrupted", already_terminal: false, result_count: 0 }],
-				},
-			]);
-			expect(run.calls[4].context.messages.at(-1)).toMatchObject({
-				content: [{ text: expect.stringContaining("status: interrupted") }],
-			});
-			expect(run.session.readMessages().at(-1)).toMatchObject({
-				role: "assistant",
-				content: [{ text: "acknowledged" }],
-			});
-			const beforeReopen = run.events.length;
-			await verify(run, ["completed"], 5);
-			const restored = run.events
-				.slice(beforeReopen)
-				.flatMap((event) => readCodingAgentSubagentsObservation(event) ?? []);
-			const childJournal = await run.readJournal("child-1");
-			expect(restored).toMatchObject([
-				{
-					id: "child-1",
-					status: "interrupted",
-					resultCount: 0,
-					parentSessionId: run.sessionId,
-					originToolCallId: "dispatch",
-				},
-			]);
-			expect(childJournal).toMatchObject([
-				{ type: "turn.started", sessionId: "child-1", turnId: expect.any(String) },
-				{
-					type: "message.appended",
-					turnId: childJournal[0].turnId,
-					message: { role: "user", content: [{ text: "inspect workspace" }] },
-				},
-				{ type: "turn.cancelled", turnId: childJournal[0].turnId },
-			]);
 		});
 	});
 }

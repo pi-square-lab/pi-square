@@ -33,11 +33,9 @@ import type {
 } from "./session-ports.js";
 import type {
 	RuntimeHostPathServices,
-	RuntimeQueueSidecarStore,
 	RuntimeSandboxGrantStore,
 	RuntimeSessionAccessResolver,
 	RuntimeSessionCatalog,
-	RuntimeSessionFileHistoryReader,
 	RuntimeSharedModelController,
 } from "./session-services.js";
 
@@ -62,7 +60,7 @@ export interface RuntimeHostSessionRecord {
 	turnControl: RuntimeSessionTurnControl;
 	eventStream: RuntimeSessionEventStream;
 	stateReader: RuntimeSessionStateReader;
-	/** 可选能力（ADR-0060）：backend 不提供时相应队列/落盘功能静默降级。 */
+	/** 无模型账本不提供输入队列。 */
 	queueController: RuntimeSessionQueueController | undefined;
 	metadataController: RuntimeSessionMetadataController | undefined;
 	executionMode: SessionExecutionMode;
@@ -163,8 +161,6 @@ export interface RuntimeHostOptions {
 	observationPublisher?: RuntimeObservationPublisher;
 	/** 离线会话列表、重命名和文件删除。 */
 	sessionCatalog?: RuntimeSessionCatalog;
-	/** 不获取写锁的同步会话文件读取器。 */
-	sessionFileHistoryReader?: RuntimeSessionFileHistoryReader;
 	/** 既有会话文件到宿主可用能力的显式映射。 */
 	sessionAccessResolver?: RuntimeSessionAccessResolver;
 	/**
@@ -177,8 +173,6 @@ export interface RuntimeHostOptions {
 	sharedModelController?: RuntimeSharedModelController;
 	/** Platform path and directory operations. Omit in non-filesystem hosts. */
 	pathServices?: RuntimeHostPathServices;
-	/** Platform-owned persistence for queued input snapshots. */
-	queueSidecarStore?: RuntimeQueueSidecarStore;
 	/** Platform-owned session sandbox grants. */
 	sandboxGrantStore?: RuntimeSandboxGrantStore;
 	/**

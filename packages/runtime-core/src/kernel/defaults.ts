@@ -2,7 +2,6 @@ import { createRuntimeId } from "../id-generator.js";
 import type {
 	Clock,
 	ContextStrategy,
-	EventSink,
 	IdGenerator,
 	PreparedContext,
 	RuntimeSnapshot,
@@ -23,10 +22,6 @@ export class RandomIdGenerator implements IdGenerator {
 	next(scope: "snapshot" | "turn"): string {
 		return `${scope}-${createRuntimeId()}`;
 	}
-}
-
-export class NoopEventSink implements EventSink {
-	async publish(): Promise<void> {}
 }
 
 export class PassthroughContextStrategy implements ContextStrategy {

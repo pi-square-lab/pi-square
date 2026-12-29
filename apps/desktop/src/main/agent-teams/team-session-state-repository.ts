@@ -1,8 +1,8 @@
-import type { TeamSessionDocument, TeamSessionStateRecord } from "@pi-square/agent-team";
-import type { RuntimeHost } from "@pi-square/runtime-core";
+import type { TeamConversationBindingRecord, TeamSessionDocument, TeamSessionStateRecord } from "@pi-square/agent-team";
+import type { ConversationDocument, RuntimeHost } from "@pi-square/runtime-core";
 import type { ConversationOwnershipCatalogPort } from "../conversations/conversation-ownership-catalog.js";
 import { TeamOperationQueue } from "./team-operation-queue.js";
-import { registerAgentTeamSessionOwnership } from "./team-ownership-backfill.js";
+import { registerAgentTeamSessionOwnership } from "./team-session-ownership.js";
 
 export interface TeamSessionStateRepositoryOptions {
 	readonly runtime: () => RuntimeHost;
@@ -47,16 +47,9 @@ export class TeamSessionStateRepository {
 		if (!coordination) throw new Error("Team coordination conversation is unavailable");
 		const record: TeamSessionStateRecord = { customType: "agent-team.session-state.v1", session };
 		const document = this.options.runtime().readSessionDocument(coordination.sessionId);
-		let latest: (typeof document.entries)[number] | undefined;
-		for (let index = document.entries.length - 1; index >= 0; index -= 1) {
-			const entry = document.entries[index];
-			if (entry?.type === "custom" && entry.customType === record.customType) {
-				latest = entry;
-				break;
-			}
-		}
+		const latest = latestMetadata(document, record.customType);
 		if (
-			latest?.type !== "custom" ||
+			!latest ||
 			!isTeamSessionStateRecord(latest.data) ||
 			JSON.stringify(latest.data.session) !== JSON.stringify(session)
 		) {
@@ -88,6 +81,13 @@ export class TeamSessionStateRepository {
 	}
 }
 
+function latestMetadata(document: ConversationDocument, customType: string) {
+	for (let index = document.entries.length - 1; index >= 0; index -= 1) {
+		const entry = document.entries[index];
+		if (entry?.type === "custom" && entry.customType === customType) return entry;
+	}
+}
+
 function isTeamSessionStateRecord(value: unknown): value is TeamSessionStateRecord {
 	return (
 		typeof value === "object" &&
@@ -96,4 +96,31 @@ function isTeamSessionStateRecord(value: unknown): value is TeamSessionStateReco
 		value.customType === "agent-team.session-state.v1" &&
 		"session" in value
 	);
+}
+
+/** 角色或成员变更时记录一次绑定，重开同一修订不能重复追加。 */
+export async function ensureTeamConversationBinding(
+	session: TeamSessionDocument,
+	runtime: Pick<RuntimeHost, "readSessionDocument" | "appendSessionMetadataEntry">,
+): Promise<void> {
+	const coordination = session.coordinationRuntime;
+	if (!coordination) throw new Error("Team coordination conversation is unavailable");
+	const binding: TeamConversationBindingRecord = {
+		customType: "agent-team.binding.v1",
+		teamId: session.teamId,
+		teamRevision: session.teamRevision ?? 0,
+		coordinationConversationId: coordination.sessionId,
+		participants: Object.entries(session.memberRuntime)
+			.map(([participantId, runtime]) => ({
+				participantId,
+				conversationId: runtime.sessionId,
+				role: participantId === session.leaderMemberId ? ("leader" as const) : ("member" as const),
+			}))
+			.sort((left, right) => left.participantId.localeCompare(right.participantId)),
+	};
+
+	const document = runtime.readSessionDocument(coordination.sessionId);
+	const latest = latestMetadata(document, binding.customType);
+	if (latest && JSON.stringify(latest.data) === JSON.stringify(binding)) return;
+	await runtime.appendSessionMetadataEntry(coordination.sessionId, binding.customType, binding);
 }

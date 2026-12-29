@@ -249,6 +249,18 @@ describe("pi-square CLI bundle for Electron's Node runtime", () => {
 		expect(await readdir(directory)).toEqual([]);
 		expect(await query({ kind: "prepare", create: true })).toBe(true);
 		expect(await query(list)).toEqual({ rows: [], problems: [] });
+		const target = { kind: "window", path: join(directory, "untrusted.sqlite"), id: "other" };
+		await expect(query({ ...target, window: { tail: true, limit: 40 } })).rejects.toThrow("Untrusted history");
+		await expect(query({ ...target, window: { offset: 0, limit: 40, revision: 1 } })).rejects.toThrow(
+			"Untrusted history",
+		);
+		for (const window of [
+			{ offset: 0, limit: 10 },
+			{ tail: true, limit: 129 },
+			{ tail: true, limit: 1, offset: 0 },
+		]) {
+			await expect(query({ ...target, window })).rejects.toThrow("Invalid directory request");
+		}
 		expect(await readdir(directory)).toEqual([".pi-square-root"]);
 	}, 60_000);
 

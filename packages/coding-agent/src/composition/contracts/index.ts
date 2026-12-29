@@ -2,7 +2,6 @@ export type {
 	CodingAgentConversationPersistence,
 	CodingAgentConversationPersistenceFactory,
 	CodingAgentConversationPersistenceFactoryContext,
-	CodingAgentConversationSessionPathAssessment,
 } from "./conversation-persistence.js";
 export type {
 	CodingAgentObservationHubOptions,
@@ -16,7 +15,6 @@ export type {
 	CodingAgentRuntimeConversationOptions,
 	CodingAgentRuntimeEnvironmentOptions,
 	CodingAgentRuntimeExtensionOptions,
-	CodingAgentRuntimeHostOptions,
 	CodingAgentRuntimeModelOptions,
 	CodingAgentRuntimeObservabilityOptions,
 	CodingAgentRuntimePluginOptions,
@@ -33,7 +31,6 @@ export type {
 	CodingAgentRuntimeSessionHookLifecycle,
 	CodingAgentRuntimeToolAccess,
 } from "./runtime-composition-result.js";
-export type { CodingAgentRuntimeHostRetrySettings } from "./runtime-host.js";
 export {
 	type CodingAgentInitialTodoLockSource,
 	type CodingAgentInitialToolActivations,
@@ -53,19 +50,13 @@ export type {
 	CodingAgentSessionExecutionEnvironmentFactory,
 } from "./session-execution-environment.js";
 export type {
-	CodingAgentSubagentChildFactory,
-	CodingAgentSubagentChildFactoryContext,
-	CodingAgentSubagentChildRequest,
 	CodingAgentSubagentContextPolicy,
 	CodingAgentSubagentMcpPolicy,
 	CodingAgentSubagentProfile,
 	CodingAgentSubagentSkillPolicy,
-	CodingAgentSubagentTodoItemsListener,
 	CodingAgentSubagentTodoPolicy,
 	CodingAgentSubagentToolPolicy,
-	CodingAgentSubagentWorkspaceLease,
 	CodingAgentSubagentWorkspacePolicy,
-	CodingAgentSubagentWorkspacePort,
 } from "./subagent.js";
 export type {
 	CodingAgentToolEnvironment,

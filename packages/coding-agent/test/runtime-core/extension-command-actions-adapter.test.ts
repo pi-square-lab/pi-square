@@ -1,23 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ExtensionSessionWriter } from "../../src/extensions/index.js";
-import type { CodingAgentSessionSeedInitializer } from "../../src/host/session-transition/contracts.js";
 import {
 	type CodingAgentRuntimeExtensionCommandActionPorts,
 	createCodingAgentRuntimeExtensionCommandActions,
 } from "../../src/public-api/runtime/extensions.js";
 
 describe("createCodingAgentRuntimeExtensionCommandActions", () => {
-	it("maps the complete Extension command action contract to neutral Greenfield ports", async () => {
-		const initializer: CodingAgentSessionSeedInitializer = {
-			initializeSeed: vi.fn(async () => {}),
-		};
-		const ports = createPorts(initializer);
+	it("rejects file setup before allocating a session or invoking the writer", async () => {
+		const ports = createPorts();
 		const actions = createCodingAgentRuntimeExtensionCommandActions(ports);
-		const setup = async (_session: ExtensionSessionWriter): Promise<void> => {};
+		await expect(
+			actions.newSession({
+				setup: async () => {
+					throw new Error("unexpected writer");
+				},
+			}),
+		).rejects.toThrow("session setup capability is unavailable");
+		expect(ports.newSession).not.toHaveBeenCalled();
+	});
+
+	it("maps the complete Extension command action contract to neutral Greenfield ports", async () => {
+		const ports = createPorts();
+		const actions = createCodingAgentRuntimeExtensionCommandActions(ports);
 
 		await expect(actions.waitForIdle()).resolves.toBeUndefined();
 		await expect(actions.newSession()).resolves.toEqual({ cancelled: false });
-		await expect(actions.newSession({ parentSession: "parent.jsonl", setup })).resolves.toEqual({
+		await expect(actions.newSession({ parentSession: "parent.pi" })).resolves.toEqual({
 			cancelled: false,
 		});
 		await expect(actions.fork("entry-1")).resolves.toEqual({ cancelled: true });
@@ -29,15 +36,13 @@ describe("createCodingAgentRuntimeExtensionCommandActions", () => {
 				label: "kept",
 			}),
 		).resolves.toEqual({ cancelled: false });
-		await expect(actions.switchSession("next.jsonl")).resolves.toEqual({ cancelled: false });
+		await expect(actions.switchSession("next.pi")).resolves.toEqual({ cancelled: false });
 		await expect(actions.reload()).resolves.toBeUndefined();
 
 		expect(ports.waitForIdle).toHaveBeenCalledOnce();
 		expect(ports.newSession).toHaveBeenNthCalledWith(1, undefined);
-		expect(ports.createSessionSetupInitializer).toHaveBeenCalledWith(setup);
 		expect(ports.newSession).toHaveBeenNthCalledWith(2, {
-			parentSession: "parent.jsonl",
-			seedInitializer: initializer,
+			parentSession: "parent.pi",
 		});
 		expect(ports.fork).toHaveBeenCalledWith("entry-1");
 		expect(ports.navigateTree).toHaveBeenCalledWith("entry-2", {
@@ -46,15 +51,14 @@ describe("createCodingAgentRuntimeExtensionCommandActions", () => {
 			replaceInstructions: true,
 			label: "kept",
 		});
-		expect(ports.switchSession).toHaveBeenCalledWith("next.jsonl");
+		expect(ports.switchSession).toHaveBeenCalledWith("next.pi");
 		expect(ports.reload).toHaveBeenCalledOnce();
 	});
 });
 
-function createPorts(initializer: CodingAgentSessionSeedInitializer): CodingAgentRuntimeExtensionCommandActionPorts & {
+function createPorts(): CodingAgentRuntimeExtensionCommandActionPorts & {
 	readonly waitForIdle: ReturnType<typeof vi.fn>;
 	readonly newSession: ReturnType<typeof vi.fn>;
-	readonly createSessionSetupInitializer: ReturnType<typeof vi.fn>;
 	readonly fork: ReturnType<typeof vi.fn>;
 	readonly navigateTree: ReturnType<typeof vi.fn>;
 	readonly switchSession: ReturnType<typeof vi.fn>;
@@ -63,7 +67,6 @@ function createPorts(initializer: CodingAgentSessionSeedInitializer): CodingAgen
 	return {
 		waitForIdle: vi.fn(async () => {}),
 		newSession: vi.fn(async () => ({ cancelled: false })),
-		createSessionSetupInitializer: vi.fn(() => initializer),
 		fork: vi.fn(async () => ({ text: "fork prompt", cancelled: true })),
 		navigateTree: vi.fn(async () => ({ cancelled: false })),
 		switchSession: vi.fn(async () => ({ cancelled: false })),

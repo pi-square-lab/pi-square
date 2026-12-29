@@ -1,88 +1,11 @@
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
 import { expect, it, onTestFinished } from "vitest";
 import { HistoryPreview } from "../conversations/history-preview.js";
 import { getDesktopSandboxAuthorizationBroker } from "../conversations/sandbox-authorization-broker.js";
-import { DesktopRuntimeHost } from "./desktop-runtime-host.js";
-import { entries, provider, type ToolCall } from "./managed-model.fixture.js";
-import { createManagedDesktopProject } from "./managed-project.js";
-
-async function fixture() {
-	const tools = new Map<number, ToolCall>();
-	const replies = new Map<number, string>();
-	const { calls, model } = await provider(tools, replies);
-	const root = await mkdtemp(join(import.meta.dirname, ".managed-"));
-	const cwd = join(root, "workspace");
-	await mkdir(cwd);
-	const directory = join(root, "sessions");
-	const runtimes: DesktopRuntimeHost[] = [];
-	onTestFinished(async () => {
-		for (const runtime of runtimes) await runtime.close();
-		await rm(root, { recursive: true, force: true, maxRetries: 3 });
-	});
-	await mkdir(directory);
-	await writeFile(join(cwd, "notes.txt"), "private-content");
-	const a = new AbortController(),
-		b = new AbortController();
-	let revokeDuringMerge = false;
-	function project(subject = "user", provision = false, output?: string) {
-		return createManagedDesktopProject({
-			executionMode: "sandbox",
-			entries,
-			directory,
-			scope: { cwd, family: "family", agentId: "coding-agent", subject, revision: "v1" },
-			model,
-			leases: new Map([
-				["family", a.signal],
-				["shared-1", b.signal],
-			]),
-			resolveCredential: async () => "isolated",
-			useProxy: false,
-			projectRead: { file: "notes.txt", provision },
-			projectCreate: output ? { file: output, provision } : undefined,
-			createApproval: { title: "新建产物", message: "允许新建指定文本文件？" },
-			readApproval: { title: "读取文件", message: "允许读取已绑定的项目文件？" },
-		});
-	}
-	function host(durable: ReturnType<typeof project>) {
-		const runtime = new DesktopRuntimeHost({
-			durable: {
-				...durable,
-				async listDurable(root, options) {
-					const rows = await durable.listDurable(root, options);
-					if (revokeDuringMerge) a.abort();
-					return rows;
-				},
-			},
-			sessionBackend: {
-				async createAssembly() {
-					throw new Error("Unexpected Kernel");
-				},
-			},
-			decoratePromptRequest: async (_, r) => r,
-		});
-		runtimes.push(runtime);
-		return runtime;
-	}
-	const config = { cwd, sessionDir: directory, executionMode: "sandbox" as const };
-	return {
-		cwd,
-		directory,
-		config,
-		open: (...args: Parameters<typeof project>) => host(project(...args)),
-		project,
-		host,
-		revoke: () => a.abort(),
-		calls,
-		tools,
-		replies,
-		revokeDuringMerge: () => {
-			revokeDuringMerge = true;
-		},
-	};
-}
+import { managedProjectFixture as fixture } from "./managed-project.fixture.js";
 
 const read = { name: "read_project_file", input: {} };
 it("Desktop 受信多轮会话经独立入口恢复，换主体、撤权不泄露离线历史或回退 Kernel", async () => {
@@ -205,6 +128,13 @@ it("Desktop 受管预览分页走原绑定，在线复用唯一写者，离线�
 	expect(online.history[0]).toMatchObject({ message: { role: "user", content: [{ text: "message-2" }] } });
 	expect(online.history.at(-1)).toMatchObject({ message: { role: "assistant", content: [{ text: "result-22" }] } });
 	expect(online.previewId).toBeUndefined();
+	const page = await runtime.readDesktopHistoryPage(path, { limit: 40 });
+	expect(page.entries).toEqual(online.history);
+	expect(page.total).toBe(44);
+	if (!page.before) throw new Error("Missing online cursor");
+	const previous = await runtime.readDesktopHistoryPage(path, { limit: 40, before: page.before });
+	expect(previous.entries).toEqual(session.readHistory().slice(0, 4));
+	expect(previous.before).toBeUndefined();
 	await runtime.close();
 	const other = open("other");
 	await expect(preview.openSession(other, path)).rejects.toThrow(/unverified|unavailable/i);
@@ -213,9 +143,41 @@ it("Desktop 受管预览分页走原绑定，在线复用唯一写者，离线�
 	const offline = await preview.openSession(restored, path);
 	expect(offline.history).toEqual(online.history);
 	expect(await restored.readDesktopHistory(path)).toHaveLength(44);
+	await expect(restored.readDesktopHistoryPage(path, { limit: 40, before: page.before })).rejects.toThrow(/cursor/);
+	const offlinePage = await restored.readDesktopHistoryPage(path, { limit: 40 });
+	if (!offlinePage.before) throw new Error("Missing offline cursor");
+	expect((await restored.readDesktopHistoryPage(path, { limit: 40, before: offlinePage.before })).entries).toEqual(
+		previous.entries,
+	);
+	const resumed = await restored.createConversation({ ...config, sessionPath: path });
+	await expect(restored.readDesktopHistoryPage(path, { limit: 40, before: offlinePage.before })).rejects.toThrow(
+		/cursor/,
+	);
+	const fresh = await restored.readDesktopHistoryPage(path, { limit: 40 });
+	expect((await resumed.prompt("changed")).status).toBe("completed");
+	await expect(restored.readDesktopHistoryPage(path, { limit: 40, before: fresh.before })).rejects.toThrow(
+		/stale|revision/i,
+	);
+	await resumed.dispose();
 	revokeDuringMerge();
 	await expect(preview.openSession(restored, path)).rejects.toThrow(/unverified|unavailable/i);
 }, 60000);
+
+it("超限消息在活动页和离线目录线程均拒绝，不能将缺块视为已到开头", async () => {
+	const { config, open, calls } = await fixture();
+	const first = open("user", true);
+	const session = await first.createConversation({ ...config, sessionId: "family" });
+	const path = session.sessionPath!;
+	expect((await session.prompt("大".repeat(90000))).status).toBe("completed");
+	await expect(first.readDesktopHistoryPage(path, { limit: 2 })).rejects.toThrow(/page/i);
+	await first.close();
+	const other = open();
+	await expect(other.readDesktopHistoryPage(path, { limit: 2 })).rejects.toThrow(/directory read failed/i);
+	expect((await other.readDesktopHistoryPage(path, { limit: 1 })).entries).toMatchObject([
+		{ message: { role: "assistant" } },
+	]);
+	expect(calls).toHaveLength(1);
+}, 30000);
 
 // 直接观察真实线程从创建到退出的重叠，不依赖复制耗时或碰巧出现 SQLITE_BUSY。
 function observeReaders() {

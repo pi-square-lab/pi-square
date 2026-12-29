@@ -24,13 +24,14 @@ import {
 	createCliSessionAssembly,
 } from "./cli-session-assembly.js";
 import { createRpcRuntimeCapabilities } from "./rpc-runtime-capabilities.js";
-import type {
-	CreateImRuntimeHostOptions,
-	PrepareRuntimeHostOptions,
-	PrintRuntimeHostPreparation,
-	PrintRuntimeHostReady,
-	RpcRuntimeHostPreparation,
-	RpcRuntimeHostReady,
+import {
+	assertNoRetiredHostOverrides,
+	type CreateImRuntimeHostOptions,
+	type PrepareRuntimeHostOptions,
+	type PrintRuntimeHostPreparation,
+	type PrintRuntimeHostReady,
+	type RpcRuntimeHostPreparation,
+	type RpcRuntimeHostReady,
 } from "./runtime-host-contract.js";
 
 export type {
@@ -41,7 +42,6 @@ export type {
 	RpcRuntimeHostExtensionIncompatible,
 	RpcRuntimeHostPreparation,
 	RpcRuntimeHostReady,
-	RpcRuntimeHostSessionIncompatible,
 } from "./runtime-host-contract.js";
 
 export const CLI_EXTENSION_EVENT_COMPATIBILITY_PROFILE = {
@@ -116,6 +116,7 @@ async function prepareRuntimeHost(
 	backend: "rpc" | "im",
 	intent: "rpc" | "print",
 ): Promise<RpcRuntimeHostPreparation | PrintRuntimeHostPreparation> {
+	assertNoRetiredHostOverrides(options);
 	const { bootstrap } = options;
 	const { parsed } = bootstrap;
 	assertRuntimeInvocation(bootstrap, backend, intent);
@@ -168,7 +169,7 @@ async function prepareRuntimeHost(
 	if (selected && !row) throw new Error("Managed agent requires a bound Worker session");
 	// 空输入不签发会话，也不启动默认进程组。
 	const printOptions =
-		(!durable || durable.workerOnly) && intent === "print" ? await readPrintOptions(bootstrap, true) : undefined;
+		(!durable || durable.workerOnly) && intent === "print" ? await readPrintOptions(bootstrap) : undefined;
 	if (!selected && printOptions) supplied?.requireCreation();
 	if (supplied?.matchesModel && !selected && !options.createSessionId)
 		throw new Error("A preauthorized CLI session ID is required");
@@ -208,11 +209,8 @@ async function prepareRuntimeHost(
 	}
 	if (intent === "print") return createPrintRuntimeHostReady(bootstrap, assembly, printOptions);
 	const capabilities = await createRpcRuntimeCapabilities({
-		bootstrap,
 		assembly,
 		backend,
-		htmlExporter: options.htmlExporter,
-
 		captureImBridge: supplied?.captureImBridge,
 		textState: !!owned,
 	});
@@ -220,7 +218,7 @@ async function prepareRuntimeHost(
 		kind: "rpc",
 		bootstrap,
 		get session() {
-			return assembly.sessionHost.readSession();
+			return assembly.session;
 		},
 		worker: true,
 		observations: assembly.observations,
@@ -259,7 +257,7 @@ function runNodeRpcMode(
 	});
 }
 
-async function readPrintOptions(bootstrap: CodingAgentBootstrap, worker: boolean) {
+async function readPrintOptions(bootstrap: CodingAgentBootstrap) {
 	const invocation = await prepareCodingAgentPrintInvocation({
 		parsed: bootstrap.parsed,
 		autoResizeImages: bootstrap.settingsManager.getImageAutoResize(),
@@ -269,14 +267,14 @@ async function readPrintOptions(bootstrap: CodingAgentBootstrap, worker: boolean
 	if (invocation.kind === "interactive-unsupported") {
 		throw new Error("交互式终端模式已移除。请使用 --print 进行单次执行，或使用 pi-square 桌面应用。");
 	}
-	if (worker && (!invocation.options.messages?.length || invocation.options.messages.some((text) => !text.trim())))
+	if (!invocation.options.messages?.length || invocation.options.messages.some((text) => !text.trim()))
 		throw new Error("Managed print requires a prompt");
 	return invocation.options;
 }
 
 export async function runPrintRuntimeHost(prepared: PrintRuntimeHostReady): Promise<void> {
 	try {
-		const options = prepared.printOptions ?? (await readPrintOptions(prepared.bootstrap, prepared.worker));
+		const options = prepared.printOptions ?? (await readPrintOptions(prepared.bootstrap));
 		await runPrintMode(prepared.printSession, options, nodePrintOutput);
 	} finally {
 		await prepared.printSession.dispose();
@@ -294,14 +292,14 @@ async function createPrintRuntimeHostReady(
 		rollback: () => assembly.dispose(),
 	});
 	try {
-		const printSession = new CliPrintSessionAdapter({ sessionHost: assembly.sessionHost });
+		const printSession = new CliPrintSessionAdapter(assembly);
 		dismissAssemblyRollback();
 		rollback.commit();
 		return {
 			kind: "print",
 			bootstrap,
 			get session() {
-				return assembly.sessionHost.readSession();
+				return assembly.session;
 			},
 			worker: true,
 			printSession,
@@ -331,7 +329,8 @@ function assertRuntimeInvocation(
 }
 
 // Worker 的策略、工具和模型由各自受信入口绑定；不忽略 CLI 限制，也不向子进程转发产品对象。
-function assertWorkerInvocation({ bootstrap, createPluginRuntime, durable }: PrepareRuntimeHostOptions) {
+function assertWorkerInvocation(options: PrepareRuntimeHostOptions) {
+	const { bootstrap, durable } = options;
 	const { parsed } = bootstrap;
 	if (
 		(durable &&
@@ -356,8 +355,7 @@ function assertWorkerInvocation({ bootstrap, createPluginRuntime, durable }: Pre
 		parsed.promptTemplates ||
 		parsed.themes ||
 		parsed.unknownFlags.size ||
-		bootstrap.extensionsResult.extensions.length ||
-		createPluginRuntime
+		bootstrap.extensionsResult.extensions.length
 	)
 		throw new Error("Unsupported CLI override for a bound Durable Worker");
 }

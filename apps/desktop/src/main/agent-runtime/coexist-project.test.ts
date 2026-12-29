@@ -22,7 +22,6 @@ import {
 	readCodingAgentTodoObservation,
 } from "@pi-square/coding-agent/session-extensions";
 import * as knowledge from "@pi-square/runtime-knowledge";
-import { FileConversationRepository } from "@pi-square/runtime-node/conversation";
 import type { DurableSupervisor } from "@pi-square/runtime-node/durable";
 import { SshConnection, type SshHost, type SshProcessRunner, WslConnection } from "@pi-square/ssh-transport";
 import type { Cron } from "croner";
@@ -404,6 +403,19 @@ afterAll(async () => {
 });
 
 type CompletionsApi = Parameters<typeof completionsProvider>[2];
+// 仅布置旧产品的合成拒绝样本，不装配读写该格式的仓储。
+async function foreignSession(directory: string, cwd: string, sessionId: string) {
+	const path = join(directory, `${Buffer.from(sessionId).toString("base64url")}.conversation.jsonl`);
+	await mkdir(directory, { recursive: true });
+	await writeFile(
+		path,
+		`${JSON.stringify({ recordType: "conversation.header", schemaVersion: 2, sessionId, createdAt: 1, cwd })}
+`,
+		{ flag: "wx" },
+	);
+	return path;
+}
+
 async function fixture(name: string, replies = new Map<number, string>(), api?: CompletionsApi) {
 	const cwd = join(state.home, name),
 		directory = codingAgentSessionShardPath(cwd);
@@ -699,10 +711,7 @@ it("同项目并发新建分配独立身份，旧记录和其他项目不进入�
 	const sessions = await Promise.all([create(), create()]);
 	expect(new Set(sessions.map((s) => s.sessionId)).size).toBe(2);
 	expect(new Set(sessions.map((s) => s.sessionPath)).size).toBe(2);
-	const native = new FileConversationRepository({ rootDir: directory });
-	await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
-	const sessionPath = native.resolveConversationPath("native");
-	await native.close();
+	const sessionPath = await foreignSession(directory, config.cwd, "native");
 	await expect(service.createSession({ ...config, sessionPath }, "conversation", "interactive")).rejects.toThrow();
 	const other = join(state.home, "未选择");
 	await expect(service.createSession({ ...config, cwd: other }, "conversation", "interactive")).rejects.toThrow();
@@ -1050,7 +1059,15 @@ it("共存版批量项目从原服务逐项审批来源和产物，专属会话�
 		expect(t.sessionPath).toMatch(/session\.sqlite$/);
 		const row = await binding.lookup(t.sessionPath!);
 		expect(row?.id).toBe(t.id);
-		expect(JSON.stringify(await binding.read(t.sessionPath!, t.id, false))).toContain(`result-${3 + i * 3}`);
+		const tail = await binding.readPage(t.sessionPath!, t.id, { limit: 2 });
+		expect(tail.entries).toHaveLength(2);
+		expect(JSON.stringify(tail.entries)).toContain(`result-${3 + i * 3}`);
+		expect(tail.before).toBeTruthy();
+		const head = await binding.readPage(t.sessionPath!, t.id, { limit: 40, before: tail.before });
+		expect(head.before).toBeUndefined();
+		expect(head.entries.length + tail.entries.length).toBe(tail.total);
+		expect(head.revision).toBe(tail.revision);
+		expect(head.entries[0]).toMatchObject({ message: { role: "user" } });
 	}
 	const cold = (await choose())!;
 	expect(cold.root).toBe(project.id);
@@ -1063,6 +1080,13 @@ it("共存版批量项目从原服务逐项审批来源和产物，专属会话�
 	const viewer = new DesktopSessionViewer(shared.runtime, shared.service, fail);
 	onTestFinished(() => viewer.reset());
 	const path = tasks[0].sessionPath!;
+	const { before } = await cold.readPage(path, tasks[0].id, { limit: 1 });
+	expect(before).toBeTruthy();
+	const earlier = { limit: 128, before };
+	await expect(cold.readPage(path, tasks[1].id, { limit: 1 })).rejects.toThrow();
+	await expect(cold.readPage(tasks[1].sessionPath!, tasks[1].id, earlier)).rejects.toThrow(/cursor/);
+	await expect(binding.readPage(path, tasks[0].id, earlier)).rejects.toThrow(/cursor/);
+	await expect(cold.readPage(path, tasks[0].id, { limit: 0 })).rejects.toThrow(/limit/);
 	expect(await shared.service.resolveSessionAccess(tasks[1].cwd, path)).toBeUndefined();
 	expect(await shared.service.resolveSessionAccess(tasks[0].cwd, path, tasks[1].id)).toBeUndefined();
 	await expect(shared.service.openSession(path, undefined, "interactive")).rejects.toMatchObject({
@@ -1087,10 +1111,12 @@ it("共存版批量项目从原服务逐项审批来源和产物，专属会话�
 	expect(() => cold.route(changed.tasks[0], changed)).toThrow("batchUnavailable");
 	await expect(cold.list()).rejects.toThrow("batchUnavailable");
 	await expect(cold.lookup(path)).rejects.toThrow("batchUnavailable");
+	await expect(cold.readPage(path, tasks[0].id, earlier)).rejects.toThrow("batchUnavailable");
 	expect(calls).toHaveLength(6);
 	lease.abort();
 	expect(updates).toContainEqual({ history: [], unavailable: true });
 	await expect(binding.lookup(tasks[0].sessionPath!)).rejects.toThrow();
+	await expect(cold.readPage(path, tasks[0].id, earlier)).rejects.toThrow();
 	await expect(binding.list()).rejects.toThrow();
 }, 30000);
 
@@ -1259,10 +1285,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		expect(approvals[0]).toContain("共享");
 		expect(calls[1]).toContain("verified:共享");
 		expect(remote.requests).toEqual([{ name: "lookup", input: { query: "共享" } }]);
-		const native = new FileConversationRepository({ rootDir: directory });
-		await native.create({ sessionId: "native", cwd: config.cwd, createdAt: 1 });
-		const nativePath = native.resolveConversationPath("native");
-		await native.close();
+		const nativePath = await foreignSession(directory, config.cwd, "native");
 		const rows = await service.listSessions(config.cwd);
 		expect(rows.map((row) => row.path)).toEqual([session.sessionPath]);
 		expect(await service.resolveSessionAccess(config.cwd, nativePath)).toBeUndefined();
@@ -1273,9 +1296,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 		await writeFile(raw, "knowledge sample");
 		tools.set(3, { name: "kb_read_source", input: { path: raw } });
 		await getKnowledgeService().scanNow();
-		const previous = new FileConversationRepository({ rootDir: KB_PROCESSING_SESSION_DIR });
-		await previous.create({ sessionId: "previous", cwd: KB_PROCESSING_CWD, createdAt: 1 });
-		await previous.close();
+		await foreignSession(KB_PROCESSING_SESSION_DIR, KB_PROCESSING_CWD, "previous");
 		const historyRows = await service.listSessions(KB_PROCESSING_CWD);
 		expect(historyRows.some((item) => item.id === "previous")).toBe(false);
 		const record = historyRows.find((item) => item.path.endsWith("session.sqlite"))!;
@@ -1332,7 +1353,7 @@ it("共存版原生选择经共享运行时真实创建窗口会话，配置变�
 			appVersion: "1.0.0",
 			version: 1,
 			created: expect.toSatisfy((n: number) => n >= 1),
-			inventory: expect.objectContaining({ native: 0, durableRoots: 1, durableBranches: 0 }),
+			inventory: expect.objectContaining({ durableRoots: 1, durableBranches: 0 }),
 			lost: 0,
 		}),
 	]);
@@ -3482,10 +3503,7 @@ it.each(["busy", "invalid"] as const)(
 		await expect(
 			project.listDurable(project.directory, { activeFamilyPaths: [], ownershipOnly: true }),
 		).rejects.toThrow("Desktop directory read failed");
-		const native = new FileConversationRepository({ rootDir: project.directory });
-		await native.create({ sessionId: "native", cwd, createdAt: 1 });
-		const nativePath = native.resolveConversationPath("native");
-		await native.close();
+		const nativePath = await foreignSession(project.directory, cwd, "native");
 		const original = await readFile(nativePath);
 		const rows = await service.listSessions(cwd);
 		expect(rows.map((row) => row.path)).toEqual([sessionPath]);
@@ -3526,7 +3544,6 @@ it.each(["busy", "invalid"] as const)(
 			expect.objectContaining({
 				event: "directory_inventory",
 				complete: true,
-				native: 0,
 				durableRoots: 2,
 				durableBranches: 0,
 			}),
@@ -3750,10 +3767,7 @@ it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉�
 		service.createSession({ ...config, sessionPath: path }, "conversation", "interactive", undefined, (id) =>
 			runtime.disposeSession(id),
 		);
-	const native = new FileConversationRepository({ rootDir: project.directory });
-	await native.create({ sessionId: "original-jsonl", cwd, createdAt: 1 });
-	const nativePath = native.resolveConversationPath("original-jsonl");
-	await native.close();
+	const nativePath = await foreignSession(project.directory, cwd, "original-jsonl");
 	const originalBytes = await readFile(nativePath);
 	const before = await readdir(project.directory);
 	await expect(enter()).rejects.toThrow("managedCreationPaused");
@@ -3780,7 +3794,6 @@ it("独立项目停发后只恢复原根与子支，拒绝换键新建和分叉�
 		expect.objectContaining({
 			event: "directory_inventory",
 			complete: true,
-			native: 0,
 			durableRoots: 1,
 			durableBranches: 1,
 		}),

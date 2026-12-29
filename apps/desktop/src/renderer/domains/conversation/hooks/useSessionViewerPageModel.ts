@@ -10,7 +10,7 @@ import {
 import type { TodoItem } from "@shared/store/todo-atoms";
 import { useParams } from "@tanstack/react-router";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fullHistoryToChat } from "../services/chat-service";
 import { useSessionExport } from "./useSessionExport";
@@ -39,6 +39,9 @@ export interface SessionViewerPageModel {
 	emptyPathLabel: string;
 	errorPrefix: string;
 	onStartExport: () => void;
+	exporting: boolean;
+	paging: boolean;
+	loadOlder?: () => void;
 	onTogglePanel: () => void;
 	onExportFinished: () => void;
 }
@@ -49,7 +52,8 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 	const encodedPath = params.path as string | undefined;
 	const path = encodedPath ? decodeURIComponent(encodedPath) : "";
 
-	const { snapshot, error } = useViewerSnapshot(path);
+	const { snapshot, generation, error, paging, loadOlder } = useViewerSnapshot(path, "paged");
+	const [preparing, setPreparing] = useState<symbol>();
 	const messages = useMemo(() => (snapshot ? fullHistoryToChat(snapshot.history) : []), [snapshot]);
 	const imCwd = useAtomValue(defaultImConversationCwdAtom);
 	const kbCwd = useAtomValue(knowledgeProcessingCwdAtom);
@@ -62,9 +66,24 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		const fileName = path.split(/[\\/]/).at(-1) ?? t("sessionViewer.export.defaultTitle");
 		return fileName.replace(/\.jsonl$/i, "");
 	}, [path, t]);
-	const { exportRequest, openExport, finishExport } = useSessionExport(
-		snapshot ? { path, title: exportTitle, messages, ready: true } : undefined,
+	const { exporting, exportRequest, openExport, finishExport } = useSessionExport(
+		snapshot ? { path, title: exportTitle, messages, ready: !snapshot.before } : undefined,
 	);
+	// 只补齐点击时那份快照。完成后再冻结导出内容；期间更新、换页或撤权都取消原请求。
+	const onStartExport = useCallback(() => {
+		if (snapshot?.before) setPreparing(generation);
+		else openExport();
+	}, [snapshot, generation, openExport]);
+	useEffect(() => {
+		if (!preparing) return;
+		if (generation !== preparing) setPreparing(undefined);
+		else if (snapshot?.before) {
+			if (!paging) loadOlder();
+		} else {
+			setPreparing(undefined);
+			openExport();
+		}
+	}, [generation, preparing, snapshot, paging, loadOlder, openExport]);
 	const isKnowledge = useMemo(() => isPathUnderDir(path, kbCwd), [path, kbCwd]);
 
 	const handleTogglePanel = useCallback(() => {
@@ -89,7 +108,10 @@ export function useSessionViewerPageModel(): SessionViewerPageModel {
 		panelOpen,
 		emptyPathLabel: t("sessionViewer.emptyState.noPath"),
 		errorPrefix: t("sessionViewer.error.loadPrefix"),
-		onStartExport: openExport,
+		onStartExport,
+		exporting: exporting || !!preparing,
+		paging,
+		loadOlder: snapshot?.before ? loadOlder : undefined,
 		onTogglePanel: handleTogglePanel,
 		onExportFinished: finishExport,
 	};

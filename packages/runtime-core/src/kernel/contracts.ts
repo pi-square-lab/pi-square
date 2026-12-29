@@ -20,16 +20,9 @@ import type {
 import type { ConversationDocument } from "../conversation/document.js";
 import type { RecordedRuntimeFailure, RuntimeFailure } from "../failure-contract.js";
 import type { RuntimeObservationPublisher } from "../observation/contracts.js";
-import type {
-	RuntimeExecutionObservationEvent,
-	RuntimeMessageEnvelope,
-	RuntimeMessageOrigin,
-} from "../runtime-execution-observation.js";
+import type { RuntimeMessageEnvelope, RuntimeMessageOrigin } from "../runtime-execution-observation.js";
 import type { ContextCompactionEligibility } from "../session-context-state.js";
 import type { RuntimeSessionObservationEvent } from "../session-observation.js";
-import type { ToolResultTiming } from "../tool-timing.js";
-
-export type AgentSessionState = "idle" | "running" | "cancelling" | "closing" | "recovery_required" | "closed";
 
 /** 由宿主适配器贡献的持久化上下文；Kernel 不解释业务类型。 */
 export interface SessionContextRecord {
@@ -39,6 +32,11 @@ export interface SessionContextRecord {
 	readonly display?: boolean;
 	readonly metadata?: unknown;
 	readonly timestamp?: number;
+}
+
+/** 产品适配器只可追加上下文，消费和提交由 Pi 绑定负责。 */
+export interface RuntimeSessionContextAppender {
+	append(records: readonly SessionContextRecord[]): void;
 }
 
 export interface SessionInput {
@@ -63,60 +61,7 @@ export interface SessionInputRequest {
 	};
 }
 
-export interface SessionQueueOperation {
-	readonly type: "context.compact";
-	readonly customInstructions?: string;
-}
-
-export interface QueuedSessionInput {
-	readonly message?: UserMessage;
-	readonly messageId?: string;
-	readonly context?: readonly SessionContextRecord[];
-	readonly request?: SessionInputRequest;
-	/** 宿主操作只借输入队列排序；绝不能投影为模型消息。 */
-	readonly operation?: SessionQueueOperation;
-}
-
 export type SessionInputQueueMode = "all" | "one-at-a-time";
-
-export type SessionStreamingBehavior = "steer" | "followUp";
-
-export interface SessionSendOptions {
-	readonly streamingBehavior?: SessionStreamingBehavior;
-}
-
-export interface QueuedSessionInputResult {
-	readonly status: "queued";
-	readonly behavior: SessionStreamingBehavior;
-	readonly pendingCount: number;
-	/** 队列条目 id；宿主/插件用它指认与管理这条排队消息（ADR-0060）。 */
-	readonly id?: string;
-}
-
-/** 只在已有 Turn 运行时排队；用于需要避免“检查后启动”竞态的宿主编排。 */
-export type QueueSessionInputIfRunningResult = QueuedSessionInputResult | { readonly status: "idle" };
-
-export interface TurnInputQueue {
-	/** 控制意图只对本次 Turn 生效，不进入模型历史或队列持久化。 */
-	readonly boundary?: {
-		begin(turnId: string): void;
-		claim(id: string): boolean;
-		readonly stopRequested: boolean;
-		readonly hasPriorityInput: boolean;
-		reserve(): readonly { readonly id: string; readonly input: QueuedSessionInput }[];
-		confirm(id: string): void;
-	};
-	takeSteering(): readonly UserMessage[];
-	takeFollowUps(): readonly UserMessage[];
-	takeSteeringInputs?(): readonly QueuedSessionInput[];
-	takeFollowUpInputs?(): readonly QueuedSessionInput[];
-	/**
-	 * 非打断式取出活动 Turn 期间到达的异步上下文（如后台任务 / 子代理通知）。
-	 * 仅在工具批次完成后或即将结束 Turn 前调用，不跳过同批剩余工具，也不进用户可见队列。
-	 */
-	takeAsyncContext?(): readonly SessionContextRecord[];
-	enqueueFollowUps(messages: readonly UserMessage[], options?: { readonly internal?: boolean }): void;
-}
 
 export type InstructionCacheability = "stable" | "volatile";
 
@@ -209,14 +154,6 @@ export interface ContextProvider {
 	provide(input: ContextProviderInput, signal: AbortSignal): Promise<readonly Message[]>;
 }
 
-/** 早期 V2 记录只包含计数；保留读取兼容，但不会改变 Conversation Document 投影。 */
-export interface LegacyCompactionRecord {
-	readonly id: string;
-	readonly sourceMessageCount: number;
-	readonly resultMessageCount: number;
-	readonly summary?: string;
-}
-
 /** 能够重建活动分支模型上下文的持久化压缩事实。 */
 export interface ContextCompactionRecord {
 	readonly summary: string;
@@ -227,8 +164,6 @@ export interface ContextCompactionRecord {
 	readonly fromHook?: boolean;
 	readonly reason: "manual" | "threshold" | "overflow";
 }
-
-export type CompactionRecord = LegacyCompactionRecord | ContextCompactionRecord;
 
 export interface ContextPreparationInput {
 	readonly sessionId: string;
@@ -717,35 +652,6 @@ export interface StoredConversation extends ConversationMetadata {
 	readonly events: readonly StoredSessionEvent[];
 }
 
-export interface CreateConversationInput {
-	readonly sessionId: string;
-	readonly createdAt: number;
-	/** 创建该 Conversation 的平级主 Agent；历史格式可缺省。 */
-	readonly agentId?: string;
-	readonly cwd?: string;
-}
-
-export interface AppendResult {
-	readonly version: number;
-}
-
-export interface ConversationRepository {
-	create(input: CreateConversationInput): Promise<ConversationMetadata>;
-	load(sessionId: string): Promise<StoredConversation>;
-	append(sessionId: string, expectedVersion: number, events: readonly StoredSessionEvent[]): Promise<AppendResult>;
-	saveSnapshot(sessionId: string, snapshot: ConversationSnapshot): Promise<void>;
-	close(): Promise<void>;
-}
-
-export interface ContinueConversationInput {
-	readonly sourceSessionId: string;
-	readonly expectedVersion: number;
-	readonly turnId: string;
-	readonly snapshotId: string;
-	readonly reason: string;
-	readonly timestamp: number;
-}
-
 export interface ConversationContinuationResult {
 	readonly sourceSessionId: string;
 	readonly sourceSessionPath?: string;
@@ -760,18 +666,6 @@ export interface ConversationContinuationResult {
 	readonly seedDocument: ConversationDocument;
 	readonly transferredEvent: TurnTransferredEvent;
 	readonly continuedEvent: TurnContinuedEvent;
-}
-
-/** 跨 Conversation 续接的持久化事务；具体文件、数据库或远端实现留在 Storage Adapter。 */
-export interface ConversationContinuationStore {
-	continueConversation(input: ContinueConversationInput): Promise<ConversationContinuationResult>;
-}
-
-export interface ConversationSnapshot {
-	readonly sessionId: string;
-	readonly version: number;
-	readonly messages: readonly Message[];
-	readonly createdAt: number;
 }
 
 export interface TurnStartedEvent {
@@ -817,7 +711,7 @@ export interface ContextCompactedEvent {
 	readonly sessionId: string;
 	/** 自动压缩属于活动 Turn；手动压缩是 Session 级事实，不携带 turnId。 */
 	readonly turnId?: string;
-	readonly record: CompactionRecord;
+	readonly record: ContextCompactionRecord;
 	readonly timestamp: number;
 }
 
@@ -878,185 +772,9 @@ export type StoredSessionEvent =
 	| TurnFailedEvent
 	| TurnTransferredEvent;
 
-export type TurnPipelineStage =
-	| "admission"
-	| "snapshot_binding"
-	| "conversation_loading"
-	| "context_assembly"
-	| "context_preparation"
-	| "execution"
-	| "finalization";
-
-export interface TurnPipelineStageEvent {
-	readonly type: "pipeline.stage";
-	readonly sessionId: string;
-	readonly turnId: string;
-	readonly stage: TurnPipelineStage;
-	readonly timestamp: number;
-}
-
-/** 瞬时执行失败；不写入 Conversation，避免 UI 错误依赖终态持久化成功。 */
-export interface TurnExecutionFailedEvent {
-	readonly type: "turn.execution_failed";
-	readonly sessionId: string;
-	readonly turnId: string;
-	readonly error: RuntimeFailure;
-	readonly timestamp: number;
-}
-
-export interface ObserverFailedEvent {
-	readonly type: "observer.failed";
-	readonly sessionId: string;
-	readonly turnId?: string;
-	readonly observerId: string;
-	readonly error: string;
-	readonly timestamp: number;
-}
-
-/** 瞬时会话观察事件；只发布给 EventSink，不进入 ConversationRepository。 */
-export interface RuntimeSessionObservationEnvelope {
-	readonly type: "session.observation";
-	readonly sessionId: string;
-	/** Session-level peripheral observations can occur between Turns. */
-	readonly turnId?: string;
-	readonly observation: RuntimeSessionObservationEvent;
-	readonly timestamp: number;
-}
-
-/** 完整执行观察事件；不持久化，也不直接映射为应用层 SessionEvent。 */
-export interface RuntimeExecutionObservationEnvelope {
-	readonly type: "execution.observation";
-	readonly sessionId: string;
-	readonly turnId: string;
-	readonly observation: RuntimeExecutionObservationEvent;
-	readonly timestamp: number;
-}
-
-/** 瞬时续接事件；目标 seed 已持久化，但该事件本身不写入 Conversation。 */
-export interface ConversationContinuedEvent {
-	readonly type: "conversation.continued";
-	readonly sourceSessionId: string;
-	readonly sourceSessionPath?: string;
-	readonly sessionId: string;
-	readonly sessionDirectory?: string;
-	readonly sessionPath?: string;
-	readonly turnId: string;
-	readonly reason: string;
-	readonly conversation: StoredConversation;
-	readonly document: ConversationDocument;
-	readonly timestamp: number;
-}
-
-/** 输入队列可观察变化（入队/消费/移除/重排/暂停/恢复）。ADR-0060。 */
-export interface QueueChangedKernelEvent {
-	readonly type: "queue.changed";
-	readonly sessionId: string;
-	readonly timestamp: number;
-	readonly snapshot: {
-		readonly stopRequestedTurnId?: string;
-		readonly paused: boolean;
-		readonly entries: readonly {
-			readonly id: string;
-			readonly behavior: SessionStreamingBehavior;
-			readonly input: QueuedSessionInput;
-			readonly pendingAtCheckpoint?: boolean;
-			/** 内部控制信号：借队列排序，但不属于用户输入，面向用户的投影须剔除。 */
-			readonly internal?: boolean;
-		}[];
-	};
-}
-
-export type KernelEvent =
-	| StoredSessionEvent
-	| TurnPipelineStageEvent
-	| TurnExecutionFailedEvent
-	| ObserverFailedEvent
-	| RuntimeSessionObservationEnvelope
-	| RuntimeExecutionObservationEnvelope
-	| ConversationContinuedEvent
-	| QueueChangedKernelEvent;
-
-export interface EventSink {
-	publish(event: KernelEvent): Promise<void>;
-}
-
 export interface TurnObserver {
 	readonly id: string;
 	observe(event: StoredSessionEvent, signal: AbortSignal): Promise<void>;
-}
-
-export interface TurnEngineRequest {
-	/** Publish request-boundary observations through the owning Pipeline's event sink. */
-	readonly reportObservation?: (observation: RuntimeSessionObservationEvent) => Promise<void>;
-	readonly sessionId: string;
-	readonly turnId: string;
-	readonly snapshot: RuntimeSnapshot;
-	readonly modelBinding?: RuntimeTurnModelBinding;
-	readonly messages: readonly Message[];
-	/** Agent Core 的产品无损 canonical context；模型输入仍由 messages 决定。 */
-	readonly contextMessages?: readonly RuntimeMessageEnvelope[];
-	/** 显式 Run 新增消息的身份视图；仅用于执行观察，不参与模型上下文。 */
-	readonly initialMessages?: readonly RuntimeMessageEnvelope[];
-	/** Run Preparation 已编译的首次模型调用 Frame；避免基础 Prompt 重复编译。 */
-	readonly initialModelCallFrame?: ModelCallFrame;
-	/** 本次 Agent Run 固定使用的 Prompt 覆盖；不影响动态工具集合。 */
-	readonly instructionOverride?: readonly InstructionBlock[];
-	readonly signal: AbortSignal;
-	readonly inputQueue?: TurnInputQueue;
-	readonly input?: SessionInput;
-	/** Engine 消费流式队列上下文时，必须先交回 Pipeline 持久化。 */
-	appendQueuedContext?(records: readonly SessionContextRecord[]): Promise<void>;
-	/** 模型调用边界的持久化/压缩请求，沿普通异步调用栈完成。 */
-	readonly checkpoint?: TurnEngineContextCheckpointHandler;
-}
-
-export interface TurnEngineContextCheckpointResult {
-	readonly messages: readonly Message[];
-	readonly contextMessages?: readonly Message[];
-	readonly contextMessageEnvelopes?: readonly RuntimeMessageEnvelope[];
-	readonly retry?: boolean;
-}
-
-export interface TurnEngineContextCheckpointRequest {
-	readonly reason: "model_call" | "assistant_result" | "assistant_error";
-	readonly messages: readonly Message[];
-	/** Agent Engine 内当前模型调用的零基序号；旧 TurnEngine 未提供时按首个调用处理。 */
-	readonly modelCallIndex?: number;
-	readonly assistantMessage?: AssistantMessage;
-	readonly recoveryAttempt: number;
-	readonly prepareSideRequest?: ModelCallSideRequestFactory;
-}
-
-export type TurnEngineContextCheckpointHandler = (
-	request: TurnEngineContextCheckpointRequest,
-	signal: AbortSignal,
-) => Promise<TurnEngineContextCheckpointResult | undefined>;
-
-export type TurnEngineEvent =
-	| {
-			readonly type: "observation";
-			readonly observation: RuntimeSessionObservationEvent;
-	  }
-	| {
-			readonly type: "execution_observation";
-			readonly observation: RuntimeExecutionObservationEvent;
-	  }
-	| {
-			readonly type: "message";
-			readonly message: Message;
-			/** 与工具结果一同提交的展示元数据，不属于模型消息。 */
-			readonly toolTiming?: ToolResultTiming;
-			readonly messageId?: string;
-			readonly failure?: RuntimeFailure;
-			readonly origin?: RuntimeMessageOrigin;
-	  }
-	| {
-			readonly type: "completed";
-			readonly stopReason: StopReason;
-	  };
-
-export interface TurnEnginePort {
-	execute(request: TurnEngineRequest): AsyncIterable<TurnEngineEvent>;
 }
 
 export interface Clock {
@@ -1066,41 +784,3 @@ export interface Clock {
 export interface IdGenerator {
 	next(scope: "snapshot" | "turn"): string;
 }
-
-/** AgentSession 与 TurnPipeline 共享的可变持久化身份；仅允许由续接事务更新。 */
-export interface TurnSessionIdentity {
-	readonly sessionId: string;
-	transition(sessionId: string): void;
-}
-
-export type TurnResult =
-	| {
-			readonly status: "completed";
-			readonly sessionId: string;
-			readonly turnId: string;
-			readonly stopReason: StopReason;
-			readonly messages: readonly Message[];
-	  }
-	| {
-			readonly status: "cancelled";
-			readonly sessionId: string;
-			readonly turnId: string;
-			/** False when cancelled before `turn.started` and the prompt were persisted. */
-			readonly started?: boolean;
-			readonly reason?: string;
-			readonly messages: readonly Message[];
-	  }
-	| {
-			readonly status: "failed";
-			readonly sessionId: string;
-			readonly turnId: string;
-			readonly error: RuntimeFailure;
-			readonly messages: readonly Message[];
-	  };
-
-export interface HandledSessionInputResult {
-	readonly status: "handled";
-	readonly sessionId: string;
-}
-
-export type SessionSendResult = TurnResult | QueuedSessionInputResult | HandledSessionInputResult;

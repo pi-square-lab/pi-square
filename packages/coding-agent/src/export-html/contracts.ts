@@ -58,19 +58,7 @@ export interface HtmlExportFileWriter {
 	write(outputPath: string, html: string): void;
 }
 
-export interface LegacySessionExportDocument {
-	readonly header: unknown;
-	readonly entries: readonly unknown[];
-	readonly activeLeafId: string | null;
-}
-
-export interface LegacySessionExportReader {
-	exists(inputPath: string): boolean;
-	read(inputPath: string): LegacySessionExportDocument;
-}
-
 export interface CodingAgentHtmlExportRuntime {
-	exportLegacySession(inputPath: string, options?: HtmlExportOptions | string): Promise<string>;
 	exportConversation(
 		document: ConversationDocument,
 		sessionFile: string,

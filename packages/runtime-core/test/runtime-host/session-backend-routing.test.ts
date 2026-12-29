@@ -1,140 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-	type ConversationDocumentEntry,
-	createSeededConversationDocument,
-	projectConversationDocumentHistory,
-} from "../../src/conversation/index.js";
-import {
-	CatalogRoutedRuntimeHostSessionBackend,
 	RuntimeHost,
 	type RuntimeHostSessionAssembly,
 	type RuntimeHostSessionBackend,
-	type RuntimeSessionCatalog,
 	type RuntimeSessionCreateRequest,
 	type SessionEvent,
 } from "../../src/index.js";
 import type { SessionContextRecord } from "../../src/kernel/index.js";
 
-describe("RuntimeHost 恢复持久化会话的上次模型", () => {
-	function reply(id: string, parentId: string | null, model: string | undefined): ConversationDocumentEntry {
-		return {
-			type: "message",
-			id,
-			parentId,
-			timestamp: new Date(0).toISOString(),
-			message: { role: "assistant", provider: "test", model },
-		};
+it("重开不扫描旧历史或覆盖后端已经恢复的默认模型", async () => {
+	const base = assembly("resume");
+	const readHistory = vi.fn(() => []);
+	const readDocument = vi.fn((): never => {
+		throw new Error("No history access");
+	});
+	const selectModel = vi.fn(async () => {});
+	const host = new RuntimeHost({
+		sessionBackend: {
+			createAssembly: async () => ({
+				...base,
+				conversationView: { readDocument },
+				historyReader: { readHistory },
+				modelController: { ...base.modelController, selectModel },
+			}),
+		},
+	});
+	try {
+		const { sessionId } = await host.createSession({ sessionPath: "sessions/resume.pi" });
+		expect(host.getState(sessionId).sessionId).toBe("resume");
+		expect(readDocument).not.toHaveBeenCalled();
+		expect(readHistory).not.toHaveBeenCalled();
+		expect(selectModel).not.toHaveBeenCalled();
+	} finally {
+		await host.close();
 	}
-
-	async function reopen(
-		entries: ConversationDocumentEntry[],
-		leaf: string | null,
-		source: "native" | "legacy" | "failed" = "native",
-	) {
-		const document = createSeededConversationDocument({ sessionId: "resume", createdAt: 0 }, entries, leaf);
-		let fullReads = 0;
-		let entryReads = 0;
-		const tracked = new Proxy(entries, {
-			get(target, key, receiver) {
-				if (typeof key === "string" && /^\d+$/.test(key)) entryReads++;
-				return Reflect.get(target, key, receiver);
-			},
-		});
-		const base = assembly("resume");
-		let selected = "default";
-		const host = new RuntimeHost({
-			sessionBackend: {
-				createAssembly: async () => ({
-					...base,
-					conversationView:
-						source === "legacy"
-							? undefined
-							: {
-									readDocument: () => {
-										if (source === "failed") throw new Error("Document view unavailable");
-										return { ...document, entries: tracked };
-									},
-								},
-					historyReader: {
-						readHistory: () => {
-							fullReads++;
-							return projectConversationDocumentHistory(document);
-						},
-					},
-					modelController: {
-						...base.modelController,
-						selectModel: async (key, strategy) => {
-							selected = `${key}:${strategy}`;
-						},
-					},
-				}),
-			},
-		});
-		try {
-			const { sessionId } = await host.createSession({ sessionPath: "sessions/resume.conversation.jsonl" });
-			expect(host.getState(sessionId).sessionId).toBe("resume");
-			return { selected, fullReads, entryReads };
-		} finally {
-			await host.close();
-		}
-	}
-
-	it("文档视图暂时不可用时沿用原有历史读取器", async () => {
-		expect(await reopen([reply("a", null, "fallback")], "a", "failed")).toMatchObject({
-			selected: "test/fallback:if-changed",
-			fullReads: 1,
-		});
-	});
-
-	it("连续长历史只读取尾部，忽略续接和末尾用户行", async () => {
-		const entries: ConversationDocumentEntry[] = Array.from({ length: 2000 }, (_, i) =>
-			reply(String(i), i ? String(i - 1) : null, `m-${i}`),
-		);
-		entries.push(
-			{
-				type: "message",
-				id: "hidden",
-				parentId: "1999",
-				timestamp: "t",
-				message: { role: "assistant", provider: "other", model: "hidden" },
-				origin: { kind: "continuation", source: "test" },
-			},
-			{
-				type: "message",
-				id: "pending",
-				parentId: "hidden",
-				timestamp: "t",
-				message: { role: "user", content: "next", timestamp: 1 },
-			},
-		);
-		const result = await reopen(entries, "pending");
-		expect(result.selected).toBe("test/m-1999:if-changed");
-		expect(result.fullReads).toBe(0);
-		expect(result.entryReads).toBeLessThan(10);
-	});
-
-	it("分支切换、倒序种子与缺少模型的末条回复和旧历史选择一致", async () => {
-		const entries: ConversationDocumentEntry[] = [
-			{ type: "custom", id: "meta", parentId: "selected", timestamp: "t", customType: "turn_failed", data: {} },
-			reply("root", null, "first"),
-			reply("selected", "root", "chosen"),
-			reply("incomplete", "selected", undefined),
-			reply("alternate", "root", "other"),
-		];
-		for (const [leaf, expected] of [
-			["meta", "test/chosen:if-changed"],
-			["incomplete", "default"],
-			["alternate", "test/other:if-changed"],
-			[null, "default"],
-		] as const) {
-			const legacy = await reopen(entries, leaf, "legacy");
-			expect(legacy).toMatchObject({ selected: expected, fullReads: 1 });
-			expect(await reopen(entries, leaf)).toMatchObject({ selected: legacy.selected, fullReads: 0 });
-		}
-	});
 });
 
-describe("CatalogRoutedRuntimeHostSessionBackend", () => {
+describe("RuntimeHost session admission", () => {
 	it("coalesces concurrent creation requests for the same persisted Session path", async () => {
 		const entered = deferred();
 		const proceed = deferred();
@@ -149,7 +51,7 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 		});
 		const sessionBackend: RuntimeHostSessionBackend = { createAssembly };
 		const runtime = new RuntimeHost({ sessionBackend });
-		const config = { sessionPath: "C:/sessions/shared.conversation.jsonl" };
+		const config = { sessionPath: "C:/sessions/shared.pi" };
 
 		const first = runtime.createSession(config);
 		await entered.promise;
@@ -166,27 +68,27 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 	});
 
 	describe("when a persisted path resolves to another open Session file", () => {
-		const legacyPath = "C:/sessions/2026-01-01_legacy.jsonl";
-		const importedPath = "C:/sessions/legacy-import-a.conversation.jsonl";
+		const logicalPath = "C:/sessions/alias.pi";
+		const canonicalPath = "C:/sessions/family-a.pi";
 
 		// 生产 Backend 对同一 Session id 只允许一个活动组合；第二次组合会直接失败。
 		// 假 Backend 记下当前打开的组合（Session id → 文件），关闭时移除。
 		function importingRuntime() {
 			const openAssemblies = new Map<string, string | undefined>();
 			const createAssembly = async (request: RuntimeSessionCreateRequest) => {
-				if (request.sessionPath !== importedPath) throw new Error(`unexpected path: ${request.sessionPath}`);
-				if (openAssemblies.has("legacy-import-a")) {
-					throw new Error("Coding Agent image configuration scope is already registered: legacy-import-a");
+				if (request.sessionPath !== canonicalPath) throw new Error(`unexpected path: ${request.sessionPath}`);
+				if (openAssemblies.has("family-a")) {
+					throw new Error("Coding Agent image configuration scope is already registered: family-a");
 				}
-				openAssemblies.set("legacy-import-a", request.sessionPath);
-				const created = assembly("legacy-import-a");
+				openAssemblies.set("family-a", request.sessionPath);
+				const created = assembly("family-a");
 				return {
 					...created,
 					lifecycle: {
 						...created.lifecycle,
-						sessionPath: importedPath,
+						sessionPath: canonicalPath,
 						dispose: async () => {
-							openAssemblies.delete("legacy-import-a");
+							openAssemblies.delete("family-a");
 						},
 					},
 				};
@@ -194,59 +96,55 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 			const resolvedPaths: string[] = [];
 			const resolveSessionPath = async ({ sessionPath }: { sessionPath: string }) => {
 				resolvedPaths.push(sessionPath);
-				return sessionPath === legacyPath ? importedPath : sessionPath;
+				return sessionPath === logicalPath ? canonicalPath : sessionPath;
 			};
 			const runtime = new RuntimeHost({ sessionBackend: { createAssembly }, resolveSessionPath });
 			return { runtime, openAssemblies, resolvedPaths };
 		}
 
-		it("reuses the Session already open from the imported file", async () => {
+		it("reuses the Session already open from the canonical file", async () => {
 			const { runtime, openAssemblies } = importingRuntime();
 
-			await expect(runtime.createSession({ sessionPath: importedPath })).resolves.toEqual({
-				sessionId: "legacy-import-a",
+			await expect(runtime.createSession({ sessionPath: canonicalPath })).resolves.toEqual({
+				sessionId: "family-a",
 			});
-			await expect(runtime.createSession({ sessionPath: legacyPath })).resolves.toEqual({
-				sessionId: "legacy-import-a",
+			await expect(runtime.createSession({ sessionPath: logicalPath })).resolves.toEqual({
+				sessionId: "family-a",
 			});
 
-			expect(openAssemblies).toEqual(new Map([["legacy-import-a", importedPath]]));
+			expect(openAssemblies).toEqual(new Map([["family-a", canonicalPath]]));
 			await runtime.close();
 			expect(openAssemblies.size).toBe(0);
 		});
 
-		it("reuses the Session when the same historical path is reopened", async () => {
+		it("reuses the Session when the same logical path is reopened", async () => {
 			const { runtime, openAssemblies } = importingRuntime();
 
-			await runtime.createSession({ sessionPath: legacyPath });
-			await expect(runtime.createSession({ sessionPath: legacyPath })).resolves.toEqual({
-				sessionId: "legacy-import-a",
+			await runtime.createSession({ sessionPath: logicalPath });
+			await expect(runtime.createSession({ sessionPath: logicalPath })).resolves.toEqual({
+				sessionId: "family-a",
 			});
 
 			// 唯一打开的组合落在导入后的文件上，而不是历史路径。
-			expect(openAssemblies).toEqual(new Map([["legacy-import-a", importedPath]]));
-			expect(runtime.getSessionView("legacy-import-a").sessionPath).toBe(importedPath);
+			expect(openAssemblies).toEqual(new Map([["family-a", canonicalPath]]));
+			expect(runtime.getSessionView("family-a").sessionPath).toBe(canonicalPath);
 			await runtime.close();
 			expect(openAssemblies.size).toBe(0);
 		});
 
-		it("coalesces concurrent opens of the historical and imported paths", async () => {
+		it("coalesces concurrent opens of the logical and canonical paths", async () => {
 			const { runtime, openAssemblies, resolvedPaths } = importingRuntime();
 
 			const results = await Promise.all([
-				runtime.createSession({ sessionPath: legacyPath }),
-				runtime.createSession({ sessionPath: importedPath }),
-				runtime.createSession({ sessionPath: legacyPath }),
+				runtime.createSession({ sessionPath: logicalPath }),
+				runtime.createSession({ sessionPath: canonicalPath }),
+				runtime.createSession({ sessionPath: logicalPath }),
 			]);
 
-			expect(results).toEqual([
-				{ sessionId: "legacy-import-a" },
-				{ sessionId: "legacy-import-a" },
-				{ sessionId: "legacy-import-a" },
-			]);
-			expect(openAssemblies).toEqual(new Map([["legacy-import-a", importedPath]]));
+			expect(results).toEqual([{ sessionId: "family-a" }, { sessionId: "family-a" }, { sessionId: "family-a" }]);
+			expect(openAssemblies).toEqual(new Map([["family-a", canonicalPath]]));
 			// 同一路径的并发请求只解析一次，迁移不会被并发触发。
-			expect(resolvedPaths.filter((path) => path === legacyPath)).toHaveLength(1);
+			expect(resolvedPaths.filter((path) => path === logicalPath)).toHaveLength(1);
 			await runtime.close();
 			expect(openAssemblies.size).toBe(0);
 		});
@@ -373,6 +271,31 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 		}
 	});
 
+	it.each(["prompt", "promptWhenAvailable"] as const)(
+		"%s 不把缺失的后端回执变成成功，也不自动补发",
+		async (method) => {
+			const target = assembly("missing-receipt");
+			const submitted: string[] = [];
+			// 模拟实际交付时缺失结果的宿主边界，不依赖编译期的端口保证。
+			Object.assign(target.corePorts.turnControl, {
+				[method]: async ({ text }: { text: string }) => {
+					submitted.push(text);
+				},
+			});
+			const host = new RuntimeHost({ sessionBackend: { createAssembly: async () => target } });
+			try {
+				const { sessionId } = await host.createSession();
+				await expect(host[method](sessionId, { text: "submit once" })).rejects.toMatchObject({
+					code: "INTERNAL_ERROR",
+					retryable: false,
+				});
+				expect(submitted).toEqual(["submit once"]);
+			} finally {
+				await host.close();
+			}
+		},
+	);
+
 	it("forwards waiting prompt admission with its context and cancellation owner", async () => {
 		const promptWhenAvailable = vi.fn(async () => ({ status: "completed" as const, turnId: "turn-1" }));
 		const base = assembly("session-waiting-prompt");
@@ -439,103 +362,7 @@ describe("CatalogRoutedRuntimeHostSessionBackend", () => {
 		expect(promptWhenAvailable).toHaveBeenCalledWith(expect.objectContaining({ messageId: "user-8" }), undefined);
 		await runtime.close();
 	});
-
-	it("uses the explicit default backend only for new sessions", async () => {
-		const defaultBackend = backend("default");
-		const legacyBackend = backend("legacy");
-		const greenfieldBackend = backend("greenfield");
-		const onRoute = vi.fn();
-		const routed = new CatalogRoutedRuntimeHostSessionBackend({
-			defaultBackend,
-			defaultRouteId: "greenfield",
-			routes: [
-				{ id: "legacy", catalog: catalog((path) => path.endsWith(".jsonl")), backend: legacyBackend },
-				{
-					id: "greenfield",
-					catalog: catalog((path) => path.endsWith(".conversation.jsonl")),
-					backend: greenfieldBackend,
-				},
-			],
-			onRoute,
-		});
-
-		await routed.createAssembly(request());
-
-		expect(defaultBackend.createAssembly).toHaveBeenCalledOnce();
-		expect(legacyBackend.createAssembly).not.toHaveBeenCalled();
-		expect(greenfieldBackend.createAssembly).not.toHaveBeenCalled();
-		expect(onRoute).toHaveBeenCalledWith({ routeId: "greenfield", source: "default" });
-	});
-
-	it("routes an existing path to the first catalog that owns its format", async () => {
-		const defaultBackend = backend("default");
-		const legacyBackend = backend("legacy");
-		const greenfieldBackend = backend("greenfield");
-		const onRoute = vi.fn();
-		const routed = new CatalogRoutedRuntimeHostSessionBackend({
-			defaultBackend,
-			routes: [
-				{ id: "legacy", catalog: catalog((path) => path.endsWith(".legacy.jsonl")), backend: legacyBackend },
-				{
-					id: "greenfield",
-					catalog: catalog((path) => path.endsWith(".conversation.jsonl")),
-					backend: greenfieldBackend,
-				},
-			],
-			onRoute,
-		});
-		const input = request("C:/sessions/example.conversation.jsonl");
-
-		await routed.createAssembly(input);
-
-		expect(greenfieldBackend.createAssembly).toHaveBeenCalledWith(input);
-		expect(defaultBackend.createAssembly).not.toHaveBeenCalled();
-		expect(legacyBackend.createAssembly).not.toHaveBeenCalled();
-		expect(onRoute).toHaveBeenCalledWith({ routeId: "greenfield", source: "catalog" });
-	});
-
-	it("rejects unknown persisted formats instead of falling back", async () => {
-		const defaultBackend = backend("default");
-		const onRoute = vi.fn();
-		const routed = new CatalogRoutedRuntimeHostSessionBackend({
-			defaultBackend,
-			routes: [{ catalog: catalog(() => false), backend: backend("known") }],
-			onRoute,
-		});
-
-		await expect(routed.createAssembly(request("C:/sessions/unknown.data"))).rejects.toThrow(
-			"No RuntimeHost session backend owns",
-		);
-		expect(defaultBackend.createAssembly).not.toHaveBeenCalled();
-		expect(onRoute).not.toHaveBeenCalled();
-	});
 });
-
-function backend(sessionId: string): RuntimeHostSessionBackend & {
-	readonly createAssembly: ReturnType<typeof vi.fn>;
-} {
-	return {
-		createAssembly: vi.fn(async () => assembly(sessionId)),
-	};
-}
-
-function catalog(owns: (path: string) => boolean): RuntimeSessionCatalog {
-	return {
-		ownsSession: async (path) => owns(path),
-		listProjects: async () => [],
-		listSessions: async () => [],
-		renameSession: async () => {},
-		deleteSessionArtifacts: async () => {},
-	};
-}
-
-function request(sessionPath?: string): RuntimeSessionCreateRequest {
-	return {
-		sessionPath,
-		executionMode: "full-access",
-		getSessionId: () => undefined,
-	};
-}
 
 function deferred() {
 	let resolve!: () => void;
@@ -577,8 +404,8 @@ function assembly(sessionId: string): RuntimeHostSessionAssembly {
 		},
 		corePorts: {
 			turnControl: {
-				prompt: async () => undefined,
-				promptWhenAvailable: async () => undefined,
+				prompt: async () => ({ status: "completed" as const }),
+				promptWhenAvailable: async () => ({ status: "completed" as const }),
 				continue: async () => {},
 				retry: async () => {},
 				abort: async () => {},
