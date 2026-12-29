@@ -68,7 +68,11 @@ export interface PreparedRound {
  * 一轮加工的工程侧前置处理。
  * @param now 本轮开始时间（ISO）。
  */
-export async function prepareRound(root: string, now: string): Promise<PreparedRound> {
+export async function prepareRound(
+	root: string,
+	now: string,
+	options: { readonly retryFailed?: boolean } = {},
+): Promise<PreparedRound> {
 	// diff 基线据当前 wiki frontmatter 现算（不读 manifest.json，避免缓存损坏导致误判）。
 	const { pages } = await scanWikiPages(root);
 	const refs: WikiPageRef[] = pages.map((p) => ({ frontmatter: p.frontmatter, path: p.path }));
@@ -76,6 +80,8 @@ export async function prepareRound(root: string, now: string): Promise<PreparedR
 
 	const raws = await scanRaws(root);
 	const diff = diffRaws(manifest.pages, raws);
+	// 手动重试只为本轮放行待加工项，不提前清除失败账，也不提交移动、删除或回收。
+	if (options.retryFailed) return { diff: { ...diff, moved: [], deleted: [] }, toReap: [] };
 	const plan = planOrphans(manifest, diff, now);
 
 	// 止损：剔除已隔离（连续失败达阈值）的 added/changed，不再自动重加工——

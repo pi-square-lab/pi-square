@@ -85,6 +85,9 @@ describe("ingest round lifecycle (integration)", () => {
 
 		// 第 N 轮：删除原始文件
 		rmSync(join(rawsDir(root), "g"), { recursive: true, force: true });
+		const retry = await prepareRound(root, "2026-06-22T00:30:00.000Z", { retryFailed: true });
+		expect(retry.diff.deleted).toEqual([]);
+		expect((await scanWikiPages(root)).pages[0].frontmatter.orphaned_at).toBeNull();
 		const round1 = await prepareRound(root, "2026-06-22T01:00:00.000Z");
 		expect(round1.diff.deleted).toHaveLength(1);
 		expect(round1.toReap).toHaveLength(0); // 本轮刚标记，不回收
@@ -174,6 +177,12 @@ describe("ingest round lifecycle (integration)", () => {
 		// 下一轮：已隔离 → 不再出现在 added（无限加工被止损）
 		const after = await prepareRound(root, "2026-06-22T09:00:00.000Z");
 		expect(after.diff.added).toHaveLength(0);
+		const retry = await prepareRound(root, "2026-06-22T10:00:00.000Z", { retryFailed: true });
+		expect(retry.diff.added).toHaveLength(1);
+		expect(retry.toReap).toEqual([]);
+		// 模拟派发前被撤权；下次普通轮仍须遵守原隔离。
+		expect(await readFailures(root)).toEqual(failures);
+		expect((await prepareRound(root, "2026-06-22T11:00:00.000Z")).diff.added).toEqual([]);
 	});
 
 	it("止损：隔离文件内容变化（hash 变）→ 视为新文件，自动重试", async () => {
