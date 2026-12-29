@@ -86,6 +86,32 @@ describe("preset catalog background refresh", () => {
 		});
 	});
 
+	it("不为已由外部管理的旧模板请求模型，换代时丢弃原请求结果", async () => {
+		const current = {
+			source: "template" as const,
+			templateId: "openai",
+			apiKey: "fixture",
+			baseUrl: "https://test.invalid/v1",
+		};
+		const retired = { ...current, templateId: "magpie" };
+		let stored: ModelsConfig = { providers: { old: retired, switching: current } };
+		const requests: string[] = [];
+		mocks.getConfig.mockImplementation(async () => structuredClone(stored));
+		mocks.replaceConfig.mockImplementation(async (config: ModelsConfig) => {
+			stored = config;
+		});
+		mocks.fetch.mockResolvedValue(Response.error());
+		mocks.providerFetch.mockImplementation(async (id: string) => {
+			requests.push(id);
+			stored.providers.switching = retired;
+			return Response.json({ data: [{ id: "gpt-test" }] });
+		});
+		const { syncAdoptedPresets } = await import("./sync.js");
+		await syncAdoptedPresets();
+		expect(requests).toEqual(["switching"]);
+		expect(stored.providers).toEqual({ old: retired, switching: retired });
+	});
+
 	it("在线刷新失败并继续使用随包快照时不广播伪更新", async () => {
 		mocks.fetch.mockRejectedValue(new Error("network unavailable"));
 		const { listPresetProviders } = await import("./sync.js");

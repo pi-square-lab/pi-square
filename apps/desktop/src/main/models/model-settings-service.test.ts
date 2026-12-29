@@ -344,7 +344,7 @@ describe("ModelSettingsService", () => {
 			providers: {
 				"cli-proxy-api.google": {
 					api: "google-generative-ai",
-					apiKey: "gateway-secret",
+					credentialRef: "gateway-ref",
 					headers: { Authorization: "Bearer gateway-secret" },
 					models: [{ id: "gemini-test" }],
 				},
@@ -356,7 +356,7 @@ describe("ModelSettingsService", () => {
 			readConfig: async () => config,
 			writeConfig: vi.fn(),
 			refreshRegistry: vi.fn(),
-			credentials: createCredentialStore(),
+			credentials: createCredentialStore({ "gateway-ref": "gateway-secret" }),
 		});
 
 		await expect(service.listOwnedProviders("cli-proxy-api")).resolves.toEqual({
@@ -421,7 +421,7 @@ describe("ModelSettingsService", () => {
 		expect(credentials.values.get("openai-credential")).toBe("secret");
 	});
 
-	it("moves a legacy literal key into the credential store before removing plaintext", async () => {
+	it("不读取或迁移旧明文服务，用户重新提供的密钥才进入凭据库", async () => {
 		let config: ModelsConfig = {
 			providers: { openai: { apiKey: "sk-legacy", models: [{ id: "gpt-5" }] } },
 		};
@@ -435,16 +435,14 @@ describe("ModelSettingsService", () => {
 			credentials,
 		});
 
-		const renderer = await service.getRendererConfig();
-		const credentialRef = config.providers.openai?.credentialRef;
-
-		expect(credentialRef).toBeTypeOf("string");
+		expect((await service.getRendererConfig()).providers).not.toHaveProperty("openai");
+		expect(await service.getProviderApiKey("openai")).toBeUndefined();
+		expect(config.providers.openai?.apiKey).toBe("sk-legacy");
+		expect(credentials.values.size).toBe(0);
+		await service.upsertProvider("openai", { api: "openai-responses", apiKey: "new-value" });
+		expect(await service.getProviderApiKey("openai")).toBe("new-value");
 		expect(config.providers.openai?.apiKey).toBeUndefined();
-		expect(credentials.values.get(credentialRef as string)).toBe("sk-legacy");
-		expect(renderer.providers.openai?.apiKey).toBe("***");
-		await expect(service.getConfig()).resolves.toMatchObject({
-			providers: { openai: { apiKey: "sk-legacy" } },
-		});
+		expect([...credentials.values.values()]).toEqual(["new-value"]);
 	});
 
 	it("clears the encrypted credential with a removed provider", async () => {
@@ -529,15 +527,16 @@ describe("Magpie 写入的服务商", () => {
 		models: [{ id: "codex/gpt-6.1-sol" }],
 	};
 
-	it("启动迁移不把 Magpie 的密钥挪进钥匙串,其它明文密钥照常迁移", async () => {
+	it("只使用当前外部网关的显式配置，不迁移其他明文服务商", async () => {
 		const { service, credentials, current } = setup({
 			providers: { magpie: { ...magpie }, kimi: { apiKey: "sk-kimi" } },
 		});
 		await service.getConfig();
 		expect(current().providers.magpie).toMatchObject({ apiKey: "mk-pi-square" });
 		expect(current().providers.magpie?.credentialRef).toBeUndefined();
-		expect(current().providers.kimi?.apiKey).toBeUndefined();
-		expect([...credentials.values.values()]).toEqual(["sk-kimi"]);
+		expect(current().providers.kimi?.apiKey).toBe("sk-kimi");
+		expect(await service.getProviderApiKey("kimi")).toBeUndefined();
+		expect(credentials.values.size).toBe(0);
 	});
 
 	it("pi-square 其它保存(如改默认模型、设置页整份写回)也保留 Magpie 的明文密钥", async () => {

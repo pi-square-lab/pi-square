@@ -1206,6 +1206,20 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 			],
 		},
 	],
+	...["automation-notifier.ts", "automation-notifier.test.ts"].map((file) => [
+		`apps/desktop/src/main/scheduler/${file}`,
+		desktopTests("src/main/scheduler/task-executor.test.ts"),
+	]),
+	// 退役旧源后，直接从当前宿主入口确认旧设置、目录和任务均不参与读取。
+	...[
+		"apps/desktop/src/main/plugins/plugin-legacy-settings-migration.ts",
+		"apps/desktop/src/main/plugins/plugin-legacy-settings-migration.test.ts",
+	].map((source) => [source, desktopTests("src/main/plugins/plugin-catalog-isolation.test.ts")]),
+	...[
+		"apps/desktop/src/main/scheduler/automation-migration.ts",
+		"apps/desktop/src/main/scheduler/automation-migration.test.ts",
+		"apps/desktop/src/main/scheduler/desktop-scheduler-wiring.ts",
+	].map((source) => [source, desktopTests("src/main/scheduler/task-storage.test.ts")]),
 	// 宿主向插件转发的导出清单是手写字符串：漏列会让插件在 load-definition 阶段整份失败
 	// （0.6.9 的 Git 面板即如此），由契约测试比对清单与真实导出的全集。
 	[
@@ -1331,10 +1345,29 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 		"packages/theme-ui/src/settings/index.ts",
 		desktopTests("src/renderer/domains/settings/components/ModelsFetchedModelsDrawer.test.tsx"),
 	],
-	// 原全局设置和测试已删除，历史偏好的读取与落盘由一次性迁移测试覆盖。
-	...["model-transport-settings.ts", "model-transport-settings.test.ts"].map((file) => [
-		`apps/desktop/src/main/agent-settings/${file}`,
-		desktopTests("src/main/models/legacy-model-transport.test.ts"),
+	...["magpie-handover", "magpie-legacy-preset"].flatMap((name) =>
+		[".ts", ".test.ts"].map((suffix) => [
+			`apps/desktop/src/main/models/${name}${suffix}`,
+			desktopTests("src/main/ipc/settings.test.ts"),
+		]),
+	),
+	[
+		"packages/theme-ui/src/overlays/MagpieHandoverDialogView.tsx",
+		desktopTests("src/renderer/shared/components/useMagpieHandoverDialogModel.test.tsx"),
+	],
+	// 原全局传输设置不能灌入当前端点；以模型设置服务的读写合同为准。
+	...[
+		"agent-settings/model-transport-settings.ts",
+		"agent-settings/model-transport-settings.test.ts",
+		"models/legacy-model-transport.ts",
+		"models/legacy-model-transport.test.ts",
+	].map((file) => [`apps/desktop/src/main/${file}`, desktopTests("src/main/models/model-settings-service.test.ts")]),
+	...["retired-host-presets.ts", "retired-host-presets.test.ts"].map((file) => [
+		`apps/desktop/src/main/agent-teams/${file}`,
+		desktopTests(
+			"src/main/agent-teams/agent-team-file-repository.test.ts",
+			"src/main/agent-teams/agent-team-storage-layout.test.ts",
+		),
 	]),
 	// 删除全局传输设置后，端点表单负责选择与保存，模型设置页保留全局网络选项。
 	...[
@@ -1394,10 +1427,12 @@ const EXPLICIT_SOURCE_TESTS = new Map([
 	...[
 		"apps/desktop/src/main/media-generation/custom-image-provider-manager.ts",
 		"apps/desktop/src/main/media-generation/custom-image-provider-manager.test.ts",
+		"apps/desktop/src/main/media-generation/migrate-custom-image-providers.ts",
+		"apps/desktop/src/main/media-generation/migrate-custom-image-providers.test.ts",
 	].map((source) => [
 		source,
 		desktopTests(
-			"src/main/media-generation/migrate-custom-image-providers.test.ts",
+			"src/main/capabilities/media-providers.test.ts",
 			"src/main/media-generation/model-config-image-provider-bridge.test.ts",
 			"src/renderer/domains/settings/components/useImageGenerationSettingsModel.test.tsx",
 		),

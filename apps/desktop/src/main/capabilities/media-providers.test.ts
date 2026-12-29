@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { CapabilityRegistry } from "@pi-square/capability-runtime";
 import { CAPABILITY_LAYERS } from "@pi-square-lab/capability-sdk";
 import { expect, it, vi } from "vitest";
@@ -8,9 +10,6 @@ import { getDesktopMediaRuntime, registerDesktopMediaProviders } from "./media-p
 vi.mock("electron", () => ({ app: {}, net: { fetch: async () => new Response(null, { status: 400 }) } }));
 vi.mock("../logger.js", () => ({
 	getAppLogger: () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }),
-}));
-vi.mock("../media-generation/migrate-custom-image-providers.js", () => ({
-	migrateLegacyCustomImageProviders: async () => ({ migratedCount: 0, providerIdMap: {} }),
 }));
 vi.mock("../models/model-credential-store.js", () => ({
 	getDesktopModelCredentialStore: () => ({ get: () => "test-key" }),
@@ -42,8 +41,13 @@ vi.mock("../proxy/proxy-host.js", () => ({
 it("内置生图使用原始模型服务商 ID 而非媒体注册 ID 路由，并保留鉴权失败语义", async () => {
 	const store = new ArtifactStore();
 	const registry = new CapabilityRegistry(CAPABILITY_LAYERS.DOMAIN);
+	const probes = vi.spyOn(fs, "existsSync");
+	syncBuiltinESMExports();
 	const registration = registerDesktopMediaProviders(registry, store, new JobManager());
 	try {
+		expect(
+			probes.mock.calls.map(([path]) => String(path)).filter((path) => path.endsWith("custom-image-providers.json")),
+		).toEqual([]);
 		const result = await getDesktopMediaRuntime().providers.submit(
 			{
 				ownerId: "test",
@@ -60,6 +64,8 @@ it("内置生图使用原始模型服务商 ID 而非媒体注册 ID 路由，�
 		expect(result).toMatchObject({ status: "failed", error: { code: "unauthenticated", retryable: false } });
 		expect(result.error?.message).toContain("Gateway credentials expired");
 	} finally {
+		probes.mockRestore();
+		syncBuiltinESMExports();
 		registration.dispose();
 		store.dispose();
 	}

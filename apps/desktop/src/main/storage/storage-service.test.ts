@@ -117,6 +117,12 @@ describe("存储扫描", () => {
 	it("不扫描旧用户目录、旧会话或通向外部存储的缓存链接，不能随父项目删除", async () => {
 		const legacy = join(home, "workspace/app/.tengen2");
 		await write("workspace/app/.tengen2/sessions/private.jsonl");
+		await write("plugin-images/image-gen/old.png");
+		await write("plugin-data/browser/profile/old");
+		await write("desktop-app/custom-image-providers.json");
+		await write("plugins/old/plugin.json");
+		await write("plugins-manifest.json");
+		await write("scheduled-tasks.json");
 		await write("conversation/.tengen/sessions/old.jsonl");
 		await write(".storage-cleanup/old-cache/artifact");
 		await write("desktop-app/last-migration-report.json");
@@ -141,6 +147,11 @@ describe("存储扫描", () => {
 			for (const protectedPath of [
 				legacy,
 				join(home, "conversation/.tengen"),
+				join(home, "plugin-images"),
+				join(home, "plugin-data/browser/profile"),
+				join(home, "desktop-app/custom-image-providers.json"),
+				join(home, "plugins"),
+				join(home, "scheduled-tasks.json"),
 				join(home, ".storage-cleanup"),
 				join(home, "desktop-app/last-migration-report.json"),
 			]) {

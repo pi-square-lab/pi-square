@@ -1,6 +1,11 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { afterAll, expect, it, vi } from "vitest";
-import { getModelsConfigPath, readModelsConfigSync, writeModelsConfig } from "./model-settings-service.js";
+import {
+	getModelsConfigPath,
+	readDesktopModelRegistryText,
+	readModelsConfigSync,
+	writeModelsConfig,
+} from "./model-settings-service.js";
 
 const dir = await vi.hoisted(async () => {
 	const { mkdtemp } = await import("node:fs/promises");
@@ -13,10 +18,21 @@ afterAll(() => rm(dir, { recursive: true, force: true }));
 
 it("isolates unreadable provider shapes without losing the original values on a sibling edit", async () => {
 	const path = getModelsConfigPath();
-	const malformed = { missing: null, broken: { models: "not a list" }, badModel: { models: [null] } };
+	const malformed = {
+		missing: null,
+		broken: { models: "not a list" },
+		badModel: { models: [null] },
+		retired: { apiKey: "old-literal" },
+		oldGateway: { source: "template", templateId: "magpie", credentialRef: "previous" },
+	};
 	const valid = { models: [{ id: "ok" }], api: "openai-completions" };
 	await writeFile(path, JSON.stringify({ providers: { ...malformed, working: valid } }));
 	const config = readModelsConfigSync();
+	const registry = JSON.parse(readDesktopModelRegistryText(path));
+	expect(registry.providers).not.toHaveProperty("retired");
+	expect(registry.providers).not.toHaveProperty("oldGateway");
+	expect(registry.providers.working).toEqual(valid);
+	expect(registry.providers.broken).toEqual(malformed.broken);
 	expect(config.providers).toEqual({ working: valid });
 	await writeModelsConfig({ ...config, defaultModel: "working/ok" });
 	expect(JSON.parse(await readFile(path, "utf8"))).toEqual({

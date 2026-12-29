@@ -1151,17 +1151,12 @@
 		"updateNow": "Update Now"
 	},
 	"magpieHandover": {
-		"eyebrow": "Connection updated",
-		"title": "Magpie's models now connect from Magpie",
-		"description": "The Magpie provider you enabled in pi-square's settings has been removed. Magpie manages it from now on: switch pi-square on in Magpie and its models appear here; switch it off and they're removed.",
 		"stepInstall": "Search for and install the official pi-square plugin on Magpie's Plugins page",
 		"stepConnect": "Switch pi-square on in Magpie's Agents page",
 		"stepUse": "Back in pi-square, pick a Magpie model in the model picker. No restart needed",
 		"pluginPublisher": "Published by pi-square-agent",
 		"copy": "Copy plugin name",
 		"copied": "Copied",
-		"defaultModelCleared": "Your default model was a Magpie model; pick it again after connecting.",
-		"noProvidersLeft": "Magpie was your only model source. Until you connect it, no model is available: you can still read past conversations but not send messages. You can also add another provider in Settings.",
 		"primary": "Got it",
 		"guide": "View plugin guide",
 		"close": "Close",

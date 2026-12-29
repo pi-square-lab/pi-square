@@ -17,9 +17,8 @@ import {
 	nodeSyncTextFileSource,
 } from "@pi-square/runtime-node/host";
 import { getAppLogger } from "../logger.js";
-import { migrateDesktopModelTransport } from "../models/legacy-model-transport.js";
 import { getDesktopModelCredentialStore, type ModelCredentialStore } from "../models/model-credential-store.js";
-import { readModelsConfigSync } from "../models/model-settings-service.js";
+import { readDesktopModelRegistryText, readModelsConfigSync } from "../models/model-settings-service.js";
 
 const modelsLog = getAppLogger("models");
 
@@ -29,7 +28,6 @@ let syncedCredentialProviderIds = new Set<string>();
 
 export function getOrCreateSharedModelRuntime(): CodingAgentModelRuntime {
 	if (sharedModelRuntime) return sharedModelRuntime;
-	migrateDesktopModelTransport();
 	const agentDir = getAgentDir();
 	const authStorage = AuthStorage.fromStorage(new NodeTransactionalTextStorage(join(agentDir, "auth.json")), {
 		configurationValueResolver: nodeConfigurationValueResolver,
@@ -38,7 +36,7 @@ export function getOrCreateSharedModelRuntime(): CodingAgentModelRuntime {
 	syncSharedModelRuntimeCredentials(getDesktopModelCredentialStore(), readModelsConfigSync().providers);
 	const runtime = createCodingAgentModelRuntime(authStorage, {
 		modelsJsonPath: join(agentDir, "models.json"),
-		configFileSource: nodeSyncTextFileSource,
+		configFileSource: { exists: nodeSyncTextFileSource.exists, read: readDesktopModelRegistryText },
 		configurationValueResolver: nodeConfigurationValueResolver,
 	});
 	sharedModelRuntime = runtime;

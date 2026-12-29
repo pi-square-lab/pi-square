@@ -864,6 +864,35 @@ describe("affected package selection", () => {
 			"desktop",
 			"src/main/agent-teams/managed-team-ledger.test.ts",
 		],
+		...[".ts", ".test.ts"].flatMap((suffix) => [
+			[
+				`apps/desktop/src/main/plugins/plugin-legacy-settings-migration${suffix}`,
+				"desktop",
+				"src/main/plugins/plugin-catalog-isolation.test.ts",
+			],
+			[
+				`apps/desktop/src/main/agent-teams/retired-host-presets${suffix}`,
+				"desktop",
+				"src/main/agent-teams/agent-team-storage-layout.test.ts",
+			],
+			[
+				`apps/desktop/src/main/media-generation/migrate-custom-image-providers${suffix}`,
+				"desktop",
+				"src/main/capabilities/media-providers.test.ts",
+			],
+			[`apps/desktop/src/main/models/magpie-handover${suffix}`, "desktop", "src/main/ipc/settings.test.ts"],
+			[`apps/desktop/src/main/models/magpie-legacy-preset${suffix}`, "desktop", "src/main/ipc/settings.test.ts"],
+			[
+				`apps/desktop/src/main/scheduler/automation-notifier${suffix}`,
+				"desktop",
+				"src/main/scheduler/task-executor.test.ts",
+			],
+			[
+				`apps/desktop/src/main/scheduler/automation-migration${suffix}`,
+				"desktop",
+				"src/main/scheduler/task-storage.test.ts",
+			],
+		]),
 		["apps/cli-host/src/startup-migrations.ts", "cli-host", "test/auth-migration.test.ts"],
 		["packages/coding-agent/test/fixtures/managed-sdk.ts", "coding-agent", "test/sdk/coding-agent-host.test.ts"],
 		["packages/runtime-core/src/kernel/agent-session.ts", "runtime-pi-durable", "test/product.test.ts"],
@@ -1004,6 +1033,8 @@ describe("affected package selection", () => {
 		const plan = createChangedTestPlan([
 			"apps/desktop/src/main/agent-settings/model-transport-settings.ts",
 			"apps/desktop/src/main/agent-settings/model-transport-settings.test.ts",
+			"apps/desktop/src/main/models/legacy-model-transport.ts",
+			"apps/desktop/src/main/models/legacy-model-transport.test.ts",
 			"apps/desktop/src/renderer/domains/settings/components/ModelTransportSettingsSection.tsx",
 			"apps/desktop/src/renderer/domains/settings/components/ModelTransportSettingsSection.test.tsx",
 			"apps/desktop/src/renderer/domains/settings/components/useModelTransportSettingsModel.ts",
@@ -1013,7 +1044,7 @@ describe("affected package selection", () => {
 			{
 				key: "desktop",
 				directTests: [
-					"src/main/models/legacy-model-transport.test.ts",
+					"src/main/models/model-settings-service.test.ts",
 					"src/renderer/domains/settings/components/ModelsAiServicesSection.test.tsx",
 					"src/renderer/domains/settings/components/ModelsProviderDialog.test.tsx",
 					"src/renderer/domains/settings/components/ModelsSettingsView.test.tsx",

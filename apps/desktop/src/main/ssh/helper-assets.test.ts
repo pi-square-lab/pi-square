@@ -58,6 +58,13 @@ describe("远端 helper 二进制的定位", () => {
 		linkSync(expected, join(repo, "alias"));
 		expect(resolveSshHelperBinary(target)).toBeUndefined();
 	});
+	it.each(["TengenData", ".tengen2-backup", ".TENGEN_debug"])("不从旧产品目录 %s 选择远端程序", (root) => {
+		const { repo } = fixture();
+		const apps = join(repo, root, "apps");
+		app.getAppPath.mockReturnValue(join(apps, "desktop", "dist", "main"));
+		binary(join(apps, "ssh-helper", "dist"));
+		expect(resolveSshHelperBinary(target)).toBeUndefined();
+	});
 	it("拒绝经目录链接选择其他位置的程序", () => {
 		const { dev, repo } = fixture();
 		const elsewhere = join(repo, "elsewhere");

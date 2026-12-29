@@ -23,6 +23,7 @@ import type {
 } from "@pi-square-lab/capability-sdk";
 import { isImageOnlyModelApi } from "../../shared/image-generation-models.js";
 import type { ModelCredentialStore } from "./model-credential-store.js";
+import { getPresetProvider } from "./presets/catalog.js";
 
 export interface ModelsConfig {
 	defaultModel?: string;
@@ -130,7 +131,7 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 // The settings UI must be able to enumerate and edit providers even when runtime validation fails.
-// Keep unreadable structures out of credential migration, but preserve them when saving other providers.
+// Keep unreadable structures out of the active provider list, but preserve them when saving other providers.
 function canEditProvider(value: unknown): value is ProviderConfig {
 	if (!record(value)) return false;
 	for (const key of ["apiKey", "credentialRef", "baseUrl", "api", "displayName", "icon"]) {
@@ -167,7 +168,7 @@ function readConfigParts(): { config: ModelsConfig; invalid: Record<string, unkn
 	const providers: Record<string, ProviderConfig> = Object.create(null);
 	const invalid: Record<string, unknown> = Object.create(null);
 	for (const [id, value] of Object.entries(parsed.providers)) {
-		if (canEditProvider(value)) providers[id] = value;
+		if (canEditProvider(value) && !isRetiredProvider(id, value)) providers[id] = value;
 		else invalid[id] = value;
 	}
 	return { config: stripLegacyPeripheralFields({ ...parsed, providers }), invalid };
@@ -328,6 +329,35 @@ function normalizeExternalApiKeySource(value: string): string | undefined {
 	return undefined;
 }
 
+// 当前网关由外部程序显式配置，不能从同名历史模板或旧明文值恢复身份。
+function isRetiredProvider(
+	id: string,
+	provider: { apiKey?: unknown; source?: unknown; templateId?: unknown },
+): boolean {
+	const template = typeof provider.templateId === "string" ? provider.templateId : id;
+	if (provider.source === "template" && getPresetProvider(template)?.managedBy) return true;
+	const key = provider.apiKey;
+	return (
+		typeof key === "string" && key.length > 0 && provider.source !== "magpie" && !normalizeExternalApiKeySource(key)
+	);
+}
+
+/** 注册表仍需自行诊断格式错误，只在它读取前去掉退役的明文服务商。 */
+export function readDesktopModelRegistryText(path: string): string {
+	const text = readFileSync(path, "utf8");
+	let raw: unknown;
+	try {
+		raw = JSON.parse(text);
+	} catch {
+		return text;
+	}
+	if (!record(raw) || !record(raw.providers)) return text;
+	for (const [id, provider] of Object.entries(raw.providers)) {
+		if (record(provider) && isRetiredProvider(id, provider)) delete raw.providers[id];
+	}
+	return JSON.stringify(raw);
+}
+
 function rendererConfig(config: ModelsConfig): ModelsConfig {
 	const next = cloneModelsConfig(config);
 	for (const provider of Object.values(next.providers)) {
@@ -342,20 +372,26 @@ type PersistInputMode = "renderer" | "resolved";
 
 export class ModelSettingsService {
 	private mutationQueue: Promise<void> = Promise.resolve();
-	private legacyMigration: Promise<void> | undefined;
 
 	constructor(private readonly options: ModelSettingsServiceOptions) {}
 
+	private async readCurrentConfig(): Promise<ModelsConfig> {
+		const config = await this.options.readConfig();
+		const providers: Record<string, ProviderConfig> = Object.create(null);
+		for (const [id, provider] of Object.entries(config.providers)) {
+			if (!isRetiredProvider(id, provider)) providers[id] = provider;
+		}
+		return { ...config, providers };
+	}
+
 	async getConfig(): Promise<ModelsConfig> {
 		await this.mutationQueue;
-		await this.ensureLegacyCredentialsMigrated();
-		return this.resolveCredentials(await this.options.readConfig());
+		return this.resolveCredentials(await this.readCurrentConfig());
 	}
 
 	async getRendererConfig(): Promise<ModelsConfig> {
 		await this.mutationQueue;
-		await this.ensureLegacyCredentialsMigrated();
-		return rendererConfig(await this.options.readConfig());
+		return rendererConfig(await this.readCurrentConfig());
 	}
 
 	/** Main-process only. IPC callers must not return this value to the renderer. */
@@ -365,8 +401,7 @@ export class ModelSettingsService {
 
 	async replaceConfig(config: ModelsConfig): Promise<void> {
 		await this.runMutation(async () => {
-			await this.ensureLegacyCredentialsMigrated();
-			await this.persist(config, await this.options.readConfig(), "renderer");
+			await this.persist(config, await this.readCurrentConfig(), "renderer");
 		});
 	}
 
@@ -440,8 +475,7 @@ export class ModelSettingsService {
 
 	async setDefault(modelKey: string): Promise<ModelDefaultResult> {
 		return this.runMutation(async () => {
-			await this.ensureLegacyCredentialsMigrated();
-			const config = await this.options.readConfig();
+			const config = await this.readCurrentConfig();
 			assertModelKeyExists(config, modelKey, "set-default");
 			await this.persist({ ...config, defaultModel: modelKey }, config, "resolved");
 			return { defaultModel: modelKey };
@@ -450,8 +484,7 @@ export class ModelSettingsService {
 
 	async upsertProvider(providerId: string, data: ModelProviderUpsertData): Promise<ModelProviderConfigSnapshot> {
 		return this.runMutation(async () => {
-			await this.ensureLegacyCredentialsMigrated();
-			const config = await this.options.readConfig();
+			const config = await this.readCurrentConfig();
 			const existing = config.providers[providerId] ?? {};
 			const next: ProviderConfig = { ...existing };
 			if (data.baseUrl !== undefined) next.baseUrl = data.baseUrl;
@@ -480,8 +513,7 @@ export class ModelSettingsService {
 
 	async removeProvider(providerId: string): Promise<void> {
 		await this.runMutation(async () => {
-			await this.ensureLegacyCredentialsMigrated();
-			const config = await this.options.readConfig();
+			const config = await this.readCurrentConfig();
 			if (!config.providers[providerId]) return;
 			const providers = { ...config.providers };
 			delete providers[providerId];
@@ -494,8 +526,7 @@ export class ModelSettingsService {
 	async replaceOwnedProviders(owner: string, providers: Record<string, ModelProviderUpsertData>): Promise<void> {
 		const prefix = `${owner}.`;
 		await this.runMutation(async () => {
-			await this.ensureLegacyCredentialsMigrated();
-			const config = await this.options.readConfig();
+			const config = await this.readCurrentConfig();
 			const nextProviders: Record<string, ProviderConfig> = {};
 			for (const [providerId, provider] of Object.entries(config.providers)) {
 				if (!providerId.startsWith(prefix)) nextProviders[providerId] = provider;
@@ -537,13 +568,15 @@ export class ModelSettingsService {
 	 */
 	async listOwnedProviders(owner: string): Promise<Record<string, ModelProviderConfigSnapshot>> {
 		await this.mutationQueue;
-		await this.ensureLegacyCredentialsMigrated();
 		const prefix = `${owner}.`;
-		const config = await this.options.readConfig();
+		const config = await this.readCurrentConfig();
 		return Object.fromEntries(
 			Object.entries(config.providers)
 				.filter(([providerId]) => providerId.startsWith(prefix))
-				.map(([providerId, provider]) => [providerId.slice(prefix.length), redactProvider(provider)]),
+				.map(([providerId, provider]) => [
+					providerId.slice(prefix.length),
+					redactProvider(provider.credentialRef ? { ...provider, apiKey: MASKED_MODEL_API_KEY } : provider),
+				]),
 		);
 	}
 
@@ -643,11 +676,6 @@ export class ModelSettingsService {
 			}
 			if (isManagedByMagpie(provider)) continue;
 
-			if (!this.options.credentials.isAvailable() && !currentRef && currentProvider?.apiKey === value) {
-				provider.apiKey = value;
-				continue;
-			}
-
 			const credentialRef = currentRef ?? randomUUID();
 			provider.credentialRef = credentialRef;
 			delete provider.apiKey;
@@ -705,49 +733,6 @@ export class ModelSettingsService {
 		return { ...provider, ...(apiKey === undefined ? {} : { apiKey }) };
 	}
 
-	private ensureLegacyCredentialsMigrated(): Promise<void> {
-		if (!this.options.credentials.isAvailable()) return Promise.resolve();
-		this.legacyMigration ??= this.migrateLegacyCredentials().catch((error) => {
-			this.legacyMigration = undefined;
-			throw error;
-		});
-		return this.legacyMigration;
-	}
-
-	private async migrateLegacyCredentials(): Promise<void> {
-		const config = await this.options.readConfig();
-		const migrated = cloneModelsConfig(config);
-		const snapshots = new Map<string, string | undefined>();
-		let changed = false;
-		const changedProviderIds: string[] = [];
-		try {
-			for (const [providerId, provider] of Object.entries(migrated.providers)) {
-				if (!provider.apiKey || isManagedByMagpie(provider)) continue;
-				const externalSource = normalizeExternalApiKeySource(provider.apiKey);
-				if (externalSource) {
-					if (provider.apiKey !== externalSource || provider.credentialRef !== undefined) changed = true;
-					provider.apiKey = externalSource;
-					delete provider.credentialRef;
-					continue;
-				}
-				const credentialRef = provider.credentialRef ?? randomUUID();
-				snapshots.set(credentialRef, this.options.credentials.get(credentialRef));
-				this.options.credentials.set(credentialRef, provider.apiKey);
-				provider.credentialRef = credentialRef;
-				delete provider.apiKey;
-				changed = true;
-				changedProviderIds.push(providerId);
-			}
-			if (!changed) return;
-			await this.options.writeConfig(migrated);
-		} catch (error) {
-			this.restoreCredentials(snapshots);
-			throw error;
-		}
-		await this.options.refreshRegistry();
-		this.notifyProviderAccessChanged(changedProviderIds);
-	}
-
 	private notifyProviderAccessChanged(providerIds: readonly string[]): void {
 		try {
 			this.options.onProviderAccessChanged?.(providerIds);
@@ -770,7 +755,7 @@ export class ModelSettingsService {
 				if (value === undefined) this.options.credentials.remove(credentialRef);
 				else this.options.credentials.set(credentialRef, value);
 			} catch {
-				// Preserve the original persistence error. A later migration can reconcile orphaned encrypted records.
+				// Preserve the original persistence error. Do not mask it with a rollback failure.
 			}
 		}
 	}

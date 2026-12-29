@@ -3,7 +3,6 @@ import { refreshSharedModelRuntime, syncSharedModelRuntimeCredentials } from "..
 import { agentTeamExternalConditionChanges } from "../agent-teams/team-external-condition-channel.js";
 import { getAppLogger } from "../logger.js";
 import { invalidateProxyProviderRouting } from "../proxy/proxy-host.js";
-import { migrateDesktopModelTransport } from "./legacy-model-transport.js";
 import { getDesktopModelCredentialStore } from "./model-credential-store.js";
 import {
 	getModelsConfigPath,
@@ -28,7 +27,6 @@ export function onDesktopModelSettingsChanged(listener: (providerIds: readonly s
 export function getDesktopModelSettingsService(): ModelSettingsService {
 	const credentials = getDesktopModelCredentialStore();
 	if (!desktopModelSettingsService) {
-		migrateDesktopModelTransport();
 		desktopModelSettingsService = new ModelSettingsService({
 			readConfig: readModelsConfig,
 			writeConfig: async (config) => {
@@ -51,9 +49,6 @@ export function getDesktopModelSettingsService(): ModelSettingsService {
 				invalidateProxyProviderRouting();
 				for (const listener of modelSettingsChangedListeners) listener(providerIds);
 			},
-		});
-		void desktopModelSettingsService.getConfig().catch((error) => {
-			modelSettingsLog.warn("迁移模型凭据失败:", error);
 		});
 	}
 	return desktopModelSettingsService;

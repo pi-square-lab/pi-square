@@ -52,8 +52,7 @@ const TOP_LEVEL_GROUPS: Record<string, StorageGroupId> = {
 	"agent-teams": "history",
 	"plugin-data": "plugins",
 	"plugin-services": "plugins",
-	"plugin-images": "plugins",
-	plugins: "plugins",
+	"marketplace-plugins": "plugins",
 	skills: "plugins",
 	runtimes: "runtimes",
 	"electron-user-data": "app",
@@ -100,7 +99,9 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 			for (const entry of entriesOf(abs(current))) {
 				if (
 					isSessionStorageEntry(entry.name) ||
-					(current === "desktop-app" && entry.name === "last-migration-report.json")
+					(current === "desktop-app" &&
+						["last-migration-report.json", "custom-image-providers.json"].includes(entry.name.toLowerCase())) ||
+					(current === "plugin-data/browser" && entry.name.toLowerCase() === "profile")
 				) {
 					onSessionStorage?.();
 					continue;
@@ -326,6 +327,14 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 		}
 	}
 
+	const retired = new Set([
+		"plugins",
+		"plugins-manifest.json",
+		"plugin-images",
+		"design-engine",
+		"scheduled-tasks.json",
+		"scheduled-tasks.json.v1.bak",
+	]);
 	let totalBytes = 0;
 	for (const entry of entriesOf(input.home)) {
 		// 上次清理中断留下的残余由清理流程回收，不计入用户看到的数字。
@@ -334,6 +343,7 @@ export function scanStorage(input: StorageScanInput): StorageScan {
 			entry.name === ".storage-cleanup" ||
 			entry.name === "home-pointer.json" ||
 			entry.name === "pending-migration.json" ||
+			retired.has(entry.name.toLowerCase()) ||
 			isSessionStorageEntry(entry.name)
 		)
 			continue;

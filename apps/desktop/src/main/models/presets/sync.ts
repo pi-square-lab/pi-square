@@ -189,14 +189,15 @@ export async function refreshPresetModels(
 ): Promise<PresetModelsResult> {
 	// 模板只决定上游协议，代理排除及已保存的配置始终属于实际服务商。
 	const preset = getPresetProvider(templateId);
-	if (!preset) return { models: [], error: { code: "unknown-provider", params: { provider: providerId } } };
+	if (!preset || preset.managedBy)
+		return { models: [], error: { code: "unknown-provider", params: { provider: providerId } } };
 
 	let key = apiKey?.trim();
 	let url = baseUrl?.trim();
 	if (!key || !url) {
 		const saved = (await getDesktopModelSettingsService().getConfig()).providers[providerId];
 		key = key || saved?.apiKey?.trim();
-		// 用户改过地址（如 Magpie 换端口）时以已保存的为准，否则回到内置默认。
+		// 使用当前端点保存的地址，缺省时才使用模板地址。
 		url = url || saved?.baseUrl?.trim();
 	}
 	const def = url ? { ...preset, baseUrl: url } : preset;
@@ -226,7 +227,8 @@ function adoptedPresetIds(config: ModelsConfig): string[] {
 			if (provider.source !== "template") return false;
 			if (provider.disabled) return false;
 			if (!provider.apiKey?.trim()) return false;
-			return Boolean(getPresetProvider(provider.templateId ?? id));
+			const template = getPresetProvider(provider.templateId ?? id);
+			return !!template && !template.managedBy;
 		})
 		.map(([id]) => id);
 }
@@ -262,7 +264,18 @@ export async function syncAdoptedPresets(): Promise<void> {
 	const syncedAt = new Date().toISOString();
 	for (const { id, result } of results) {
 		const provider = latest.providers[id];
-		if (!provider || provider.source !== "template") continue;
+		const original = config.providers[id];
+		if (
+			!provider ||
+			provider.source !== "template" ||
+			provider.disabled ||
+			!original ||
+			provider.templateId !== original.templateId ||
+			provider.baseUrl !== original.baseUrl ||
+			provider.apiKey !== original.apiKey ||
+			provider.credentialRef !== original.credentialRef
+		)
+			continue;
 		if (result.error || result.models.length === 0) {
 			presetLog.warn(
 				`同步预设服务商 ${id} 模型失败：${result.error?.code ?? "empty"} ${result.error?.detail ?? ""}`,

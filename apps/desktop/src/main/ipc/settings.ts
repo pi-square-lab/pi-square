@@ -1,6 +1,5 @@
 import { ipcMain } from "electron";
 import { readAgentSettingsDocument, updateAgentSettingsDocument } from "../agent-settings/settings-document-store.js";
-import { startLegacyMagpieMigration, takeMagpieHandoverNotice } from "../models/magpie-handover.js";
 import { startModelsConfigWatcher } from "../models/model-settings-host.js";
 import {
 	listPresetProviders,
@@ -72,16 +71,12 @@ export function registerSettingsIpc(): () => void {
 	const stopPresetAutoSync = startPresetModelsAutoSync();
 	// Magpie 这类外部程序会直接改 models.json，盯住它，免得要重启才看得到。
 	const stopModelsConfigWatcher = startModelsConfigWatcher();
-	// Magpie 改为在其 Agents 页接入:旧版在 pi-square 里启用的条目升级后删掉,界面加载好后领取提示弹一次。
-	startLegacyMagpieMigration();
-	ipcMain.handle("pi-square:models:take-magpie-handover-notice", () => takeMagpieHandoverNotice());
 
 	return () => {
 		stopPresetAutoSync();
 		stopModelsConfigWatcher();
 		ipcMain.removeHandler("pi-square:settings:get-server-url");
 		ipcMain.removeHandler("pi-square:models:list-presets");
-		ipcMain.removeHandler("pi-square:models:take-magpie-handover-notice");
 		ipcMain.removeHandler("pi-square:models:refresh-preset-catalog");
 		ipcMain.removeHandler("pi-square:models:refresh-preset-models");
 		ipcMain.removeHandler("pi-square:settings:get-chromium-http3");

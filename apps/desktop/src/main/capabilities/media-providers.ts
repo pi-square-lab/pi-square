@@ -5,10 +5,9 @@ import type { JobManager } from "../jobs/job-manager.js";
 import { getAppLogger } from "../logger.js";
 import { MediaArtifactStore } from "../media-generation/media-artifact-store.js";
 import { MediaProviderRegistry } from "../media-generation/media-provider-registry.js";
-import { migrateLegacyCustomImageProviders } from "../media-generation/migrate-custom-image-providers.js";
 import { ModelConfigImageProviderBridge } from "../media-generation/model-config-image-provider-bridge.js";
 import { getDesktopModelCredentialStore } from "../models/model-credential-store.js";
-import { getDesktopModelSettingsService, onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
+import { onDesktopModelSettingsChanged } from "../models/model-settings-host.js";
 import { desktopModelFetch } from "../proxy/proxy-host.js";
 
 const DOMAIN_MEDIA_PROVIDER_OWNER = "pi-square.domain.media";
@@ -40,13 +39,6 @@ export function registerDesktopMediaProviders(
 	modelConfigImageBridge.sync();
 	const unsubscribeModelSettings = onDesktopModelSettingsChanged(() => {
 		modelConfigImageBridge.sync();
-	});
-	void migrateLegacyCustomImageProviders({
-		modelsService: getDesktopModelSettingsService(),
-	}).catch((error) => {
-		log.warn("自动迁移存量自定义图片服务失败，将在下次启动重试", {
-			error: error instanceof Error ? error.message : String(error),
-		});
 	});
 	desktopMediaRuntime = { providers, artifacts };
 	const capabilityRegistration = registry.registerOwner(DOMAIN_MEDIA_PROVIDER_OWNER, [

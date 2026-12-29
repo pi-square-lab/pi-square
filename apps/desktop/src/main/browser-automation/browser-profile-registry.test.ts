@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { BrowserProfileRegistry } from "./browser-profile-registry.js";
 
 const directories: string[] = [];
@@ -10,19 +10,15 @@ afterEach(async () => {
 	for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
-describe("BrowserProfileRegistry legacy migration", () => {
-	it("copies the old Browser plugin login profile into the host-owned default profile", async () => {
+describe("BrowserProfileRegistry", () => {
+	it("创建默认档案不复制旧浏览器登录状态，关闭后仅保留本产品档案", async () => {
 		const root = await mkdtemp(join(tmpdir(), "pi-square-browser-profile-test-"));
 		directories.push(root);
 		const legacy = join(root, "legacy");
 		await mkdir(legacy, { recursive: true });
 		await writeFile(join(legacy, "cookie-state"), "signed-in", "utf8");
-		const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-		const registry = new BrowserProfileRegistry({
-			baseDirectory: join(root, "new"),
-			legacyBrowserPluginProfile: legacy,
-			logger,
-		});
+		const options = { baseDirectory: join(root, "new"), legacyBrowserPluginProfile: legacy };
+		const registry = new BrowserProfileRegistry(options);
 		const resources = await registry.prepareSession({
 			namespace: "browser",
 			sessionId: "session-1",
@@ -30,23 +26,15 @@ describe("BrowserProfileRegistry legacy migration", () => {
 			profile: { type: "persistent", id: "default" },
 			headed: true,
 		});
-		expect(await readFile(join(resources.profilePath!, "cookie-state"), "utf8")).toBe("signed-in");
-		expect(logger.info).toHaveBeenCalledWith(
-			"browser legacy profile migrated",
-			expect.objectContaining({ namespace: "browser" }),
-		);
+		await expect(readFile(join(resources.profilePath!, "cookie-state"))).rejects.toMatchObject({ code: "ENOENT" });
+		await registry.releaseSession(resources);
+		expect(await readFile(join(legacy, "cookie-state"), "utf8")).toBe("signed-in");
 	});
 
 	it("never overwrites an existing target profile", async () => {
 		const root = await mkdtemp(join(tmpdir(), "pi-square-browser-profile-test-"));
 		directories.push(root);
-		const legacy = join(root, "legacy");
-		await mkdir(legacy, { recursive: true });
-		await writeFile(join(legacy, "state"), "legacy", "utf8");
-		const registry = new BrowserProfileRegistry({
-			baseDirectory: join(root, "new"),
-			legacyBrowserPluginProfile: legacy,
-		});
+		const registry = new BrowserProfileRegistry({ baseDirectory: join(root, "new") });
 		const first = await registry.prepareSession({
 			namespace: "browser",
 			sessionId: "session-1",

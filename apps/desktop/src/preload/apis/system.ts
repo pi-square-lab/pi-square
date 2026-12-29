@@ -210,7 +210,6 @@ export function createSystemApi(
 			getDiagnostics: () => ipc.invoke("pi-square:models:get-diagnostics"),
 			copyApiKey: (providerId) => ipc.invoke("pi-square:models:copy-api-key", providerId),
 			listPresets: () => ipc.invoke("pi-square:models:list-presets"),
-			takeMagpieHandoverNotice: () => ipc.invoke("pi-square:models:take-magpie-handover-notice"),
 			refreshPresetModels: (providerId, apiKey, baseUrl) =>
 				ipc.invoke("pi-square:models:refresh-preset-models", providerId, apiKey, baseUrl),
 			refreshPresetCatalog: () => ipc.invoke("pi-square:models:refresh-preset-catalog"),

@@ -1,14 +1,10 @@
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
-import { access, cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { getPiSquareHomePath } from "@pi-square/action-rpc";
 import type { BrowserSessionProfile, BrowserSource } from "@pi-square-lab/capability-sdk";
-import type {
-	BrowserAutomationLogger,
-	BrowserSessionResources,
-	PersistedBrowserSessionResources,
-} from "./contracts.js";
+import type { BrowserSessionResources, PersistedBrowserSessionResources } from "./contracts.js";
 
 const HOST_SESSION_ID_PATTERN = /^pi-square-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -22,20 +18,13 @@ export function browserResourceRef(value: string): string {
 
 export interface BrowserProfileRegistryOptions {
 	baseDirectory?: string;
-	legacyBrowserPluginProfile?: string;
-	logger?: BrowserAutomationLogger;
 }
 
 export class BrowserProfileRegistry {
 	private readonly baseDirectory: string;
-	private readonly legacyBrowserPluginProfile?: string;
-	private readonly logger?: BrowserAutomationLogger;
-	private legacyMigration?: Promise<void>;
 
 	constructor(options: BrowserProfileRegistryOptions = {}) {
 		this.baseDirectory = options.baseDirectory ?? join(getPiSquareHomePath(), "browser-automation", "namespaces");
-		this.legacyBrowserPluginProfile = options.legacyBrowserPluginProfile;
-		this.logger = options.logger;
 	}
 
 	async prepareSession(input: {
@@ -58,12 +47,7 @@ export class BrowserProfileRegistry {
 		const actionPolicyPath = join(sessionDirectory, "action-policy.json");
 		const configPath = join(sessionDirectory, "config.json");
 		await mkdir(sessionDirectory, { recursive: true });
-		if (profilePath) {
-			if (input.namespace === "browser" && input.profile.type === "persistent" && input.profile.id === "default") {
-				await this.migrateLegacyBrowserProfile(profilePath);
-			}
-			await mkdir(profilePath, { recursive: true });
-		}
+		if (profilePath) await mkdir(profilePath, { recursive: true });
 		await writeFile(
 			actionPolicyPath,
 			JSON.stringify({ default: "allow", deny: ["eval", "upload", "download"] }, null, 2),
@@ -122,28 +106,6 @@ export class BrowserProfileRegistry {
 		}
 		return sessions;
 	}
-
-	private async migrateLegacyBrowserProfile(target: string): Promise<void> {
-		const source = this.legacyBrowserPluginProfile;
-		if (!source) return;
-		this.legacyMigration ??= (async () => {
-			if ((await pathExists(target)) || !(await pathExists(source))) return;
-			await mkdir(dirname(target), { recursive: true });
-			await cp(source, target, { recursive: true, errorOnExist: true, force: false });
-			this.logger?.info("browser legacy profile migrated", {
-				namespace: "browser",
-				profileRef: browserResourceRef("default"),
-			});
-		})().catch((error) => {
-			this.logger?.error("browser legacy profile migration failed", {
-				namespace: "browser",
-				errorKind: error instanceof Error ? error.name : "unknown",
-			});
-			this.legacyMigration = undefined;
-			throw error;
-		});
-		return this.legacyMigration;
-	}
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,14 +118,4 @@ function sameFilePath(left: string, right: string): boolean {
 	return process.platform === "win32"
 		? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
 		: normalizedLeft === normalizedRight;
-}
-
-async function pathExists(path: string): Promise<boolean> {
-	try {
-		await access(path);
-		return true;
-	} catch (error) {
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
-		throw error;
-	}
 }
