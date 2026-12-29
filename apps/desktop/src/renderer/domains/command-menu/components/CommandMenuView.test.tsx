@@ -150,7 +150,7 @@ describe("CommandMenuView", () => {
 		const groups = [
 			group({
 				items: [
-					item({ id: "p1", title: "pi-square-agent", titleHighlights: [{ start: 0, end: 6 }] }),
+					item({ id: "p1", title: "pi-square-agent", titleHighlights: [{ start: 0, end: "pi-square".length }] }),
 				],
 			}),
 		];

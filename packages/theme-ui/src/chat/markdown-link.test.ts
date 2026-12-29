@@ -127,7 +127,7 @@ describe("classifyMarkdownLink", () => {
 
 	test("rehype percent-encoded windows path", () => {
 		expect(
-			classifyMarkdownLink("C:%5CUsers%5Cflowerwine%5C.piSquare%5Cconversation%5Cafc54df9%5Cindex.html"),
+			classifyMarkdownLink("C:%5CUsers%5Cflowerwine%5C.pi-square%5Cconversation%5Cafc54df9%5Cindex.html"),
 		).toEqual({
 			type: "file",
 			path: "C:/Users/flowerwine/.pi-square/conversation/afc54df9/index.html",

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const audio = {
 	pause: vi.fn(),
@@ -18,9 +18,16 @@ beforeEach(() => {
 	audio.onended = null;
 	vi.stubGlobal(
 		"Audio",
-		vi.fn(() => audio),
+		vi.fn(function Audio() {
+			return audio;
+		}),
 	);
 	vi.stubGlobal("btoa", (value: string) => Buffer.from(value, "binary").toString("base64"));
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
 });
 
 describe("notification sound player", () => {

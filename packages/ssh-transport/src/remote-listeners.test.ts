@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import {
 	buildListListeningPortsCommand,
@@ -11,6 +12,27 @@ import {
 	parseRemoteListeners,
 	selectForwardablePorts,
 } from "./remote-listeners.js";
+import { resolveWindowsLoopbackShellPath } from "./testing.js";
+
+function loopbackShell() {
+	if (process.platform !== "win32") return "/bin/sh";
+	const git = spawnSync("where.exe", ["git.exe"], { encoding: "utf8" });
+	if (git.error) throw git.error;
+	const path = resolveWindowsLoopbackShellPath({ gitPaths: git.stdout.split(/\r?\n/).filter(Boolean) });
+	if (!path) throw new Error("Git for Windows sh.exe is required for loopback tests");
+	return path;
+}
+
+const shell = loopbackShell();
+function runScript(script: string) {
+	const result = spawnSync(shell, ["-c", script], {
+		encoding: "utf8",
+		env: { ...process.env, BASH_ENV: "", ENV: "" },
+	});
+	if (result.error) throw result.error;
+	if (result.status === null) throw new Error(`Shell exited without a status: ${result.signal}`);
+	return result;
+}
 
 describe("远端 LISTEN 端口的扫描命令", () => {
 	it("Linux 上按 ss → netstat → lsof 退让，并把选中的工具名打在第一行", () => {
@@ -196,8 +218,24 @@ describe("进程信息", () => {
 		expect(info.size).toBe(3);
 	});
 
-	it("命令在本机的 ps 上跑得通", () => {
-		const result = spawnSync("/bin/sh", ["-c", buildProcessInfoCommand([process.pid])], { encoding: "utf8" });
+	it("回环查询只提交合法 PID，并按远端 ps 的列顺序恢复命令与时间", () => {
+		const result = runScript(`
+			ps() {
+				[ "$LC_ALL" = C ] && [ "$*" = '-o pid= -o etime= -o args= -p 42,77' ] || return 1
+				printf '42 00:10 node app.js\\n77 01:20 python worker.py\\n'
+			}
+			${buildProcessInfoCommand([42, 0, -1, 1.5, Number.NaN, 77])}`);
+		expect(result.status).toBe(0);
+		expect([...parseProcessInfo(result.stdout, 100_000)]).toEqual([
+			[42, { command: "node app.js", startedAt: 90_000 }],
+			[77, { command: "python worker.py", startedAt: 20_000 }],
+		]);
+	});
+
+	// Git for Windows 的 ps 使用 MSYS 进程表，不支持按原生 Node PID 查 POSIX etime。
+	it.runIf(process.platform !== "win32")("命令在本机的 ps 上跑得通", () => {
+		const result = runScript(buildProcessInfoCommand([process.pid]));
+		expect(result.status).toBe(0);
 		const info = parseProcessInfo(result.stdout, Date.now());
 		expect(info.get(process.pid)?.command).toBeTruthy();
 		expect(info.get(process.pid)?.startedAt).toBeLessThanOrEqual(Date.now());
@@ -211,29 +249,59 @@ describe("终止进程", () => {
 		expect(() => buildTerminateProcessCommand(-5, true)).toThrow();
 	});
 
-	it("发完 SIGTERM 等到进程真的退出才返回 0", () => {
-		const child = spawn("sleep", ["30"], { stdio: "ignore" });
-		const pid = child.pid ?? 0;
-		const result = spawnSync("/bin/sh", ["-c", buildTerminateProcessCommand(pid, false)], { encoding: "utf8" });
-		expect(result.status).toBe(0);
-		expect(child.signalCode ?? "SIGTERM").toBe("SIGTERM");
+	// 只替换系统命令，不向本机进程发信号；真实脚本必须保留失败、轮询和僵尸退出的区别。
+	it.each([
+		{ signal: "TERM", sent: 1, probe: 0, state: "S", expected: 1, checks: 0 },
+		{ signal: "TERM", sent: 0, probe: 0, state: "S", expected: PROCESS_STILL_ALIVE_EXIT_CODE, checks: 20 },
+		{ signal: "TERM", sent: 0, probe: 0, state: "Z", expected: 0, checks: 1 },
+		{ signal: "KILL", sent: 0, probe: 1, state: "S", expected: 0, checks: 1 },
+	])("回环 $signal：发送=$sent，存活检查=$probe，状态=$state", ({ signal, sent, probe, state, expected, checks }) => {
+		const result = runScript(`
+			kill() {
+				case "$*" in
+					'-s ${signal} 4242') echo sent; return ${sent} ;;
+					'-0 4242') echo probe; return ${probe} ;;
+					*) exit 99 ;;
+				esac
+			}
+			ps() { echo ${state}; }
+			sleep() { :; }
+			${buildTerminateProcessCommand(4242, signal === "KILL")}`);
+		expect(result.status).toBe(expected);
+		const events = result.stdout.trim().split("\n");
+		expect(events[0]).toBe("sent");
+		expect(events.slice(1)).toEqual(Array(checks).fill("probe"));
 	});
+});
 
-	it("不理 SIGTERM 的进程报「还活着」，SIGKILL 才收得掉", () => {
-		const child = spawn("/bin/sh", ["-c", "trap '' TERM; while :; do sleep 0.05; done"], { stdio: "ignore" });
-		const pid = child.pid ?? 0;
+// 原生 Windows PID 和信号语义与 MSYS 不同，不能用 Git sh 模拟真实进程退出。
+describe.runIf(process.platform !== "win32")("POSIX 进程终止实测", () => {
+	it.each([false, true])("等待真实退出，忽略 SIGTERM：%s", async (ignoreTerm) => {
+		const child = spawn("/bin/sh", ["-c", `${ignoreTerm ? "trap '' TERM; " : ""}echo ready; exec sleep 30`]);
+		await once(child, "spawn");
+		const exited = once(child, "exit");
 		try {
-			const term = spawnSync("/bin/sh", ["-c", buildTerminateProcessCommand(pid, false)], { encoding: "utf8" });
-			expect(term.status).toBe(PROCESS_STILL_ALIVE_EXIT_CODE);
-			const kill = spawnSync("/bin/sh", ["-c", buildTerminateProcessCommand(pid, true)], { encoding: "utf8" });
-			expect(kill.status).toBe(0);
+			// 确认 trap 已安装，避免父进程先发信号使强停用例偶发失败。
+			await once(child.stdout, "data");
+			const pid = child.pid;
+			if (!pid) throw new Error("Missing child PID");
+			const term = runScript(buildTerminateProcessCommand(pid, false));
+			if (ignoreTerm) {
+				expect(term.status).toBe(PROCESS_STILL_ALIVE_EXIT_CODE);
+				expect(runScript(buildTerminateProcessCommand(pid, true)).status).toBe(0);
+			} else {
+				expect(term.status).toBe(0);
+			}
+			expect(await exited).toEqual([null, ignoreTerm ? "SIGKILL" : "SIGTERM"]);
 		} finally {
-			child.kill("SIGKILL");
+			if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+			await exited;
 		}
 	});
 
 	it("进程不存在时 kill 自己报错，退出码非零且不是「还活着」", () => {
-		const result = spawnSync("/bin/sh", ["-c", buildTerminateProcessCommand(999_999, false)], { encoding: "utf8" });
+		// 超过 Linux 与 macOS 的进程号上限，不能假定 999999 恰好无人使用。
+		const result = runScript(buildTerminateProcessCommand(2_147_483_647, false));
 		expect(result.status).not.toBe(0);
 		expect(result.status).not.toBe(PROCESS_STILL_ALIVE_EXIT_CODE);
 	});

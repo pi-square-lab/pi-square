@@ -1,5 +1,5 @@
 import type { ConversationDocument, RuntimeDocumentParticipantContext } from "@pi-square/runtime-core";
-import { selectConversationDocumentEntries } from "@pi-square/runtime-core";
+import { selectConversationDocumentEntries } from "@pi-square/runtime-core/conversation";
 import type { StoredSessionEvent } from "@pi-square/runtime-core/kernel";
 import type { CodingAgentPermissionMode, CodingAgentPlanModeState, CodingAgentPlanStatus } from "./contracts.js";
 import { PLAN_MODE_SNAPSHOT_TYPE, parsePlanModeSnapshot } from "./plan-mode-snapshot.js";

@@ -24,6 +24,9 @@ function createCodingAgentSessionResourceRuntime(options: CreateTestSessionResou
 		paths: {
 			...baseResourceAccess.paths,
 			homeDirectory: () => isolatedRoot,
+			// 临时目录可能位于仓库内；将夹具父目录视为文件系统根，避免载入宿主指令。
+			dirname: (path: string) =>
+				path === baseResourceAccess.paths.dirname(isolatedRoot) ? path : baseResourceAccess.paths.dirname(path),
 		},
 	};
 	return createTestSessionResourceRuntime({

@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getAgentDir } from "@pi-square/coding-agent/config";
 import * as coding from "@pi-square/runtime-node/coding";
 import { expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -106,10 +106,11 @@ it("Desktop 会话读取保留路径纠正和行号，取消、无沙箱准入�
 });
 
 it("命令只执行用户设置的前缀一次，不能由项目文件暗中插入指令", async () => {
-	const root = mkdtempSync(join(tmpdir(), "pi-square-command-settings-"));
-	const cwd = join(root, "workspace");
-	const agentDir = join(root, "agent");
+	const root = mkdtempSync(join(import.meta.dirname, ".desktop-command-"));
+	vi.stubEnv("PI_SQUARE_HOME", join(root, "home"));
 	try {
+		const cwd = join(root, "workspace");
+		const agentDir = getAgentDir();
 		mkdirSync(join(cwd, ".pi-square"), { recursive: true });
 		mkdirSync(agentDir);
 		writeFileSync(join(agentDir, "settings.json"), JSON.stringify({ shellCommandPrefix: "echo user-setting" }));
@@ -135,6 +136,7 @@ it("命令只执行用户设置的前缀一次，不能由项目文件暗中插�
 			environment.dispose();
 		}
 	} finally {
+		vi.unstubAllEnvs();
 		rmSync(root, { recursive: true, force: true });
 	}
 });
