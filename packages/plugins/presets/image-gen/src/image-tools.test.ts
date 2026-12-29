@@ -10,9 +10,10 @@ import type {
 	PluginMediaArtifact,
 	PluginMediaApi,
 	PluginMediaJob,
+	PluginStorageApi,
 } from "@pi-square-lab/plugin-sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ImageRepository } from "./image-repository";
+import { createImageRepository, type ImageRepository } from "./image-repository";
 import { registerImageTools, selectImageProvider } from "./image-tools";
 import plugin from "./index";
 
@@ -34,9 +35,9 @@ interface EditToolInput extends GenerateToolInput {
 	inputFidelity?: "low" | "high";
 }
 
-function toolContext<TInput>(input: TInput) {
+function toolContext<TInput>(input: TInput, sessionId = "session-1") {
 	return {
-		session: { id: "session-1", cwd: "/work/project" },
+		session: { id: sessionId, cwd: "/work/project" },
 		trigger: { input },
 	} as unknown as Parameters<PluginAgentToolRegistration<TInput>["handler"]>[0];
 }
@@ -114,6 +115,73 @@ describe("image generation media tools", () => {
 		if (!registration) throw new Error(`tool was not registered: ${id}`);
 		return registration as PluginAgentToolRegistration<TInput>;
 	}
+
+	it.each(["generate-image", "edit-image"])("%s 没有宿主会话时拒绝调用，不能由输入补齐身份", async (id) => {
+		listProviders.mockRejectedValue(new Error("Unauthorized media access"));
+		submit.mockRejectedValue(new Error("Unauthorized submission"));
+		const input = { prompt: "test", sourceImagePath: "a.png", sessionId: "forged" };
+		const output = await tool(id).handler(toolContext(input, " "));
+		expect(output).toMatchObject({ ok: false, retryable: false, error: "Missing host session identity." });
+		expect(activityPanels.size).toBe(0);
+	});
+
+	it("生图后仅原会话可改图，混入其他会话、无主或旧索引引用都在提交前拒绝", async () => {
+		const record = (id: string, sessionId?: string) =>
+			JSON.stringify({ id, rootId: "own", sessionId, createdAt: "2026-01-01", mimeType: "image/png" });
+		const files = new Map<string, string>([
+			["records/other.json", record("other", "session-2")],
+			["records/unbound.json", record("unbound")],
+			["records/alias.json", record("other", "session-1")],
+			["index.json", JSON.stringify({ legacy: { rootId: "legacy", sessionId: "session-1", ext: "png" } })],
+		]);
+		const issuedRefs = new Set<string>();
+		const storage = {
+			list: async (prefix: string) => [...files.keys()].filter((key) => key.startsWith(prefix)),
+			readFile: async (key: string) => files.get(key) ?? null,
+			writeFile: async (key: string, value: string) => files.set(key, value),
+			getBlobRef: async (id: string) => {
+				issuedRefs.add(id);
+				return { id, url: `local:${id}`, mimeType: "image/png" };
+			},
+		} as unknown as PluginStorageApi;
+		registerImageTools(ctx, createImageRepository(storage));
+		const job = succeededJob("job", imageArtifact("artifact", "image/png", 10));
+		const accepted: string[] = [];
+		submit.mockImplementation(async (request) => {
+			if (request.operation !== "generate") throw new Error("Unexpected media operation");
+			accepted.push(request.mode);
+			return job;
+		});
+		wait.mockResolvedValue(job);
+		for (const id of ["own", "edit"]) {
+			persistArtifact.mockResolvedValueOnce({
+				type: "plugin-blob", blobId: id, url: `local:${id}`, mimeType: "image/png", sizeBytes: 10,
+			});
+		}
+		const edit = tool<EditToolInput>("edit-image");
+		await tool<GenerateToolInput>("generate-image").handler(toolContext({ prompt: "test" }));
+		await expect(edit.handler(toolContext({ prompt: "test", sourceImageId: "own" }))).resolves.toMatchObject({
+			ok: true, images: [{ id: "edit", rootId: "own" }],
+		});
+		expect(JSON.parse(files.get("records/edit.json")!)).toMatchObject({ parent: "own", sessionId: "session-1" });
+		expect(issuedRefs).toEqual(new Set(["own"]));
+		issuedRefs.clear();
+		activityPanels.clear();
+		listProviders.mockRejectedValue(new Error("Unauthorized media access"));
+		for (const id of ["other", "unbound", "alias", "legacy", "missing", "../other"]) {
+			await expect(edit.handler(toolContext({ prompt: "test", sourceImageIds: ["own", id] }))).resolves.toMatchObject({
+				ok: false, retryable: false,
+			});
+		}
+		expect(issuedRefs).toEqual(new Set(["own"]));
+		issuedRefs.clear();
+		await expect(edit.handler(toolContext({ prompt: "test", sourceImageId: "own" }, "session-2"))).resolves.toMatchObject({
+			ok: false, retryable: false,
+		});
+		expect(issuedRefs.size).toBe(0);
+		expect(accepted).toEqual(["text-to-image", "image-to-image"]);
+		expect(activityPanels.size).toBe(0);
+	});
 
 	// 两个工具每次调用都产生外部计费且不可撤销，描述必须自带排除段。
 	it.each(["generate-image", "edit-image"])(
@@ -394,14 +462,6 @@ describe("image generation media tools", () => {
 			url: `pi-square-media://local/${id}`,
 			mimeType: "image/png",
 		}));
-		lineage.mockResolvedValue([
-			{
-				id: "img-1",
-				rootId: "root-img-1",
-				url: "pi-square-media://local/img-1",
-				mimeType: "image/png",
-			},
-		]);
 		persistArtifact.mockResolvedValue({
 			type: "plugin-blob",
 			blobId: "blob-multi",

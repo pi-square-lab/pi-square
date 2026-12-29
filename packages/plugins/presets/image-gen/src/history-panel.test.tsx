@@ -3,6 +3,7 @@
 import type {
 	ConversationState,
 	PluginActivityTabContribution,
+	PluginCardRendererContribution,
 	PluginContext,
 	PluginImageRef,
 	PluginStorageApi,
@@ -24,6 +25,7 @@ vi.mock("@pi-square-lab/plugin-sdk", async (importOriginal) => {
 	return {
 		...actual,
 		useActiveConversation: () => activeConversationState,
+		useActivityTab: () => ({ cwd: "/project", active: true }),
 		usePromptAttachment: () => null,
 		useTranslation: () => ({
 			t: (key: string, values?: Record<string, unknown>) => {
@@ -43,10 +45,16 @@ import imageGenPlugin from "./index";
 function createMemoryStorage(
 	files: Record<string, string>,
 	blobs: Record<string, { url: string; mimeType: string }>,
-): PluginStorageApi {
+) {
 	const store = new Map(Object.entries(files));
-	return {
-		list: async (prefix = "") => Array.from(store.keys()).filter((key) => key.startsWith(prefix)),
+	const visibleKeys = new Set<string>();
+	const issuedRefs = new Set<string>();
+	const storage = {
+		list: async (prefix = "") => {
+			const keys = Array.from(store.keys()).filter((key) => key.startsWith(prefix));
+			for (const key of keys) visibleKeys.add(key);
+			return keys;
+		},
 		readFile: async (path: string) => store.get(path) ?? null,
 		writeFile: async (path: string, content: string) => {
 			store.set(path, content);
@@ -61,21 +69,28 @@ function createMemoryStorage(
 		readBlob: async () => null,
 		getBlobRef: async (id: string) => {
 			const blob = blobs[id];
-			return blob ? { id, url: blob.url, mimeType: blob.mimeType } : null;
+			if (!blob) return null;
+			issuedRefs.add(id);
+			return { id, url: blob.url, mimeType: blob.mimeType };
 		},
 		deleteBlob: async () => undefined,
 	} as unknown as PluginStorageApi;
+	return { storage, visibleKeys, issuedRefs };
 }
 
 function mountHistoryTab(storage: PluginStorageApi) {
 	let historyTab: PluginActivityTabContribution | undefined;
+	let card: PluginCardRendererContribution | undefined;
 	let openedPreview: PluginImageRef | null = null;
 	const ctx = {
 		storage,
 		agent: { registerTool: vi.fn(() => ({ dispose() {} })) },
 		ui: {
 			registerInputAction: vi.fn(() => ({ dispose() {} })),
-			registerCardRenderer: vi.fn(() => ({ dispose() {} })),
+			registerCardRenderer: (contribution: PluginCardRendererContribution) => {
+				card = contribution;
+				return { dispose() {} };
+			},
 			registerActivityTab: vi.fn((contribution: PluginActivityTabContribution) => {
 				historyTab = contribution;
 				return { dispose() {} };
@@ -87,17 +102,31 @@ function mountHistoryTab(storage: PluginStorageApi) {
 	} as unknown as PluginContext;
 
 	imageGenPlugin.activate(ctx);
-	if (!historyTab) throw new Error("image-gen history tab was not registered");
+	if (!historyTab || !card) throw new Error("image-gen contributions were not registered");
 	return {
 		HistoryPanel: historyTab.component,
+		Card: card.component,
+		pendingFor: card.pendingFor,
 		getOpenedPreview: () => openedPreview,
 	};
 }
 
-async function flushMicrotasks(): Promise<void> {
-	for (let index = 0; index < 6; index += 1) {
-		await Promise.resolve();
-	}
+function sessionStorageFixture() {
+	const record = (id: string, sessionId?: string) =>
+		JSON.stringify({ id, rootId: "own", sessionId, createdAt: "2026-12-06T23:37:41.000Z", mimeType: "image/png" });
+	return createMemoryStorage(
+		{
+			"records/own.json": record("own", "family-A"),
+			"records/other.json": record("other", "family-B"),
+			"records/unbound.json": record("unbound"),
+			"records/alias.json": record("other", "family-A"),
+		},
+		{
+			own: { url: "data:image/png;base64,AAA", mimeType: "image/png" },
+			other: { url: "data:image/png;base64,BBB", mimeType: "image/png" },
+			unbound: { url: "data:image/png;base64,CCC", mimeType: "image/png" },
+		},
+	);
 }
 
 let container: HTMLDivElement | null = null;
@@ -106,7 +135,7 @@ let root: Root | null = null;
 beforeEach(() => {
 	(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 	activeConversationState.id = null;
-	activeConversationState.cwd = null;
+	activeConversationState.cwd = "/project";
 	activeConversationState.sessionPath = null;
 	activeConversationState.isStreaming = false;
 	if (typeof globalThis.ResizeObserver === "undefined") {
@@ -132,113 +161,80 @@ afterEach(async () => {
 	container = null;
 });
 
-describe("image-gen 侧边栏生图历史会话检测", () => {
-	it("新版 base64url 编码的 .conversation.jsonl 会话路径下，能正确检测当前会话并渲染生图历史", async () => {
-		const sessionId = "f90fb2c8-835c-45b0-8fd9-1234567890ab";
-		const encoded = Buffer.from(sessionId, "utf8").toString("base64url");
-		activeConversationState.id = sessionId;
-		activeConversationState.cwd = "E:\\Projects\\Chats";
-		activeConversationState.sessionPath = `C:\\Users\\xiao\\.pi-square\\sessions\\${encoded}.conversation.jsonl`;
-
-		const storage = createMemoryStorage(
-			{
-				"migration/image-service-v1.json": "true",
-				"records/img-1.json": JSON.stringify({
-					id: "img-1",
-					rootId: "img-1",
-					sessionId,
-					createdAt: "2026-12-06T23:37:41.000Z",
-					mimeType: "image/png",
-				}),
-			},
-			{
-				"img-1": { url: "data:image/png;base64,AAA", mimeType: "image/png" },
-			},
-		);
-
+describe("image-gen 宿主会话边界", () => {
+	it.each([
+		[null, `/sessions/${Buffer.from("family-A").toString("base64url")}.conversation.jsonl`],
+		["  ", "C:\\sessions\\2026-01-01_12345678-1234-4123-8123-1234567890ab.jsonl"],
+		[" family-A ", null],
+	])("没有有效宿主身份时不从路径授权：%s %s", async (id, path) => {
+		activeConversationState.id = id;
+		activeConversationState.sessionPath = path;
+		const { storage, visibleKeys } = sessionStorageFixture();
 		const { HistoryPanel } = mountHistoryTab(storage);
-		await act(async () => {
-			root?.render(<HistoryPanel />);
-			await flushMicrotasks();
-		});
-
-		expect(container?.textContent).toContain("第 1 组");
-		expect(container?.textContent).not.toContain("未检测到当前会话，先打开一个对话。");
-	});
-
-	it("仅有新版 .conversation.jsonl 路径且 runtime id 暂未就绪时，仍能解码 base64url 还原 sessionId", async () => {
-		const sessionId = "a1b2c3d4-1111-4222-8333-444455556666";
-		const encoded = Buffer.from(sessionId, "utf8").toString("base64url");
-		activeConversationState.id = null;
-		activeConversationState.sessionPath = `/home/user/.pi-square/sessions/${encoded}.conversation.jsonl`;
-
-		const storage = createMemoryStorage(
-			{
-				"migration/image-service-v1.json": "true",
-				"records/img-2.json": JSON.stringify({
-					id: "img-2",
-					rootId: "img-2",
-					sessionId,
-					createdAt: "2026-12-06T23:40:00.000Z",
-					mimeType: "image/png",
-				}),
-			},
-			{
-				"img-2": { url: "data:image/png;base64,BBB", mimeType: "image/png" },
-			},
-		);
-
-		const { HistoryPanel } = mountHistoryTab(storage);
-		await act(async () => {
-			root?.render(<HistoryPanel />);
-			await flushMicrotasks();
-		});
-
-		expect(container?.textContent).toContain("第 1 组");
-		expect(container?.textContent).not.toContain("未检测到当前会话，先打开一个对话。");
-	});
-
-	it("兼容旧版明文 UUID 路径，且在真正没有打开会话时保留未检测提示", async () => {
-		const legacyId = "12345678-1234-4123-8123-1234567890ab";
-		activeConversationState.id = null;
-		activeConversationState.sessionPath = `C:\\Users\\xiao\\.pi-square\\sessions\\2026-01-01_${legacyId}.jsonl`;
-
-		const storage = createMemoryStorage(
-			{
-				"migration/image-service-v1.json": "true",
-				"records/img-legacy.json": JSON.stringify({
-					id: "img-legacy",
-					rootId: "img-legacy",
-					sessionId: legacyId,
-					createdAt: "2026-12-06T23:41:00.000Z",
-					mimeType: "image/png",
-				}),
-			},
-			{
-				"img-legacy": { url: "data:image/png;base64,CCC", mimeType: "image/png" },
-			},
-		);
-
-		const { HistoryPanel, getOpenedPreview } = mountHistoryTab(storage);
-		await act(async () => {
-			root?.render(<HistoryPanel />);
-			await flushMicrotasks();
-		});
-		expect(container?.textContent).toContain("第 1 组");
-
-		const thumb = container?.querySelector("button[title='ui.action.preview']") as HTMLButtonElement | null;
-		expect(thumb).not.toBeNull();
-		await act(async () => {
-			thumb?.click();
-		});
-		expect(getOpenedPreview()).toMatchObject({ id: "img-legacy", url: "data:image/png;base64,CCC" });
-
-		activeConversationState.id = null;
-		activeConversationState.sessionPath = null;
-		await act(async () => {
-			root?.render(<HistoryPanel />);
-			await flushMicrotasks();
-		});
+		await act(async () => root?.render(<HistoryPanel />));
 		expect(container?.textContent).toContain("未检测到当前会话，先打开一个对话。");
+		expect(visibleKeys.size).toBe(0);
+	});
+
+	it("只展示同会话版本，预览后切换会话和项目不复用原图", async () => {
+		activeConversationState.id = "family-A";
+		activeConversationState.sessionPath = "managed:family-B";
+		const { storage, issuedRefs } = sessionStorageFixture();
+		const { HistoryPanel, getOpenedPreview } = mountHistoryTab(storage);
+		await act(async () => root?.render(<HistoryPanel />));
+		expect(container?.textContent).toContain("第 1 组");
+		expect(issuedRefs).toEqual(new Set(["own"]));
+		const thumb = container?.querySelector<HTMLButtonElement>("button[title='ui.action.preview']");
+		await act(async () => thumb?.click());
+		expect(getOpenedPreview()).toMatchObject({ id: "own", url: "data:image/png;base64,AAA" });
+		activeConversationState.id = "family-B";
+		await act(async () => root?.render(<HistoryPanel />));
+		expect(container?.querySelector("img")?.src).toBe("data:image/png;base64,BBB");
+		activeConversationState.cwd = "/elsewhere";
+		await act(async () => root?.render(<HistoryPanel />));
+		expect(container?.textContent).toContain("未检测到当前会话，先打开一个对话。");
+		expect(container?.querySelector("img")).toBeNull();
+	});
+
+	it("会话撤销后迟到的历史读取不能恢复预览", async () => {
+		activeConversationState.id = "family-A";
+		const { storage, issuedRefs } = sessionStorageFixture();
+		let finish!: (keys: string[]) => void;
+		storage.list = () => new Promise((resolve) => {
+			finish = resolve;
+		});
+		const { HistoryPanel } = mountHistoryTab(storage);
+		await act(async () => root?.render(<HistoryPanel />));
+		activeConversationState.id = null;
+		await act(async () => root?.render(<HistoryPanel />));
+		await act(async () => finish(["records/own.json"]));
+		expect(issuedRefs.size).toBe(0);
+		expect(container?.textContent).toContain("未检测到当前会话，先打开一个对话。");
+		expect(container?.querySelector("img")).toBeNull();
+	});
+
+	it("消息卡从会话记录解析预览，描述符 URL、缓存和改图骨架不能越权", async () => {
+		activeConversationState.id = "family-A";
+		const { Card, pendingFor } = mountHistoryTab(sessionStorageFixture().storage);
+		const descriptor = {
+			type: "image-gen:preview",
+			payload: { images: [{ id: "own", url: "data:image/png;base64,FORGED" }] },
+		};
+		const message = { id: "msg", role: "assistant" as const, text: "" };
+		const original = HTMLElement.prototype.scrollTo;
+		HTMLElement.prototype.scrollTo = vi.fn();
+		try {
+			await act(async () => root?.render(<Card descriptor={descriptor} message={message} pending={false} />));
+			expect(Array.from(container!.querySelectorAll("img"), (img) => img.src)).toEqual(["data:image/png;base64,AAA"]);
+			activeConversationState.id = "family-B";
+			await act(async () => root?.render(<Card descriptor={descriptor} message={message} pending={false} />));
+			expect(container?.querySelector("img")).toBeNull();
+			const pending = pendingFor?.({ toolName: "edit_image", args: { sourceImageId: "own" } });
+			if (!pending) throw new Error("missing pending card");
+			await act(async () => root?.render(<Card descriptor={pending} message={message} pending />));
+			expect(container?.querySelector("img")).toBeNull();
+		} finally {
+			HTMLElement.prototype.scrollTo = original;
+		}
 	});
 });

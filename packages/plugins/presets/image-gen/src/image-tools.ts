@@ -13,6 +13,7 @@ import type {
 } from "@pi-square-lab/plugin-sdk";
 import { PluginMediaError } from "@pi-square-lab/plugin-sdk";
 import type { ImageRepository } from "./image-repository";
+import { isHostSessionId } from "./session-id";
 import { EDIT_IMAGE_TOOL_DESCRIPTION, GENERATE_IMAGE_TOOL_DESCRIPTION } from "./tool-descriptions";
 
 interface GenerateImageInput {
@@ -109,7 +110,7 @@ const editParameters = {
 		sourceImageId: {
 			type: "string",
 			description:
-				`Generated image id from the latest ${IMAGE_REFS_OPEN} marker or the attached edit target.`,
+				`Generated image id from this session's latest ${IMAGE_REFS_OPEN} marker or attached edit target.`,
 		},
 		sourceImagePath: {
 			type: "string",
@@ -120,7 +121,7 @@ const editParameters = {
 			type: "array",
 			items: { type: "string" },
 			description:
-				"Multiple generated image ids for multi-image reference blending or consistency edits (up to 16 total).",
+				"Generated image ids from this session for multi-image reference blending or consistency edits (up to 16 total).",
 		},
 		sourceImagePaths: {
 			type: "array",
@@ -363,6 +364,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 		timeoutMs: 300_000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {
+			if (!isHostSessionId(session?.id)) return { ok: false, retryable: false, error: "Missing host session identity." };
 			let generated: { blob: PluginStoredBlobRef; providerId: string };
 			try {
 				generated = await generateThroughMedia(ctx, trigger.input);
@@ -388,6 +390,7 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 		timeoutMs: 300_000,
 		scope_use: SCOPE_USE,
 		handler: async ({ session, trigger }) => {
+			if (!isHostSessionId(session?.id)) return { ok: false, retryable: false, error: "Missing host session identity." };
 			const input = trigger.input;
 			const hasMultiArrays = Boolean(input.sourceImageIds?.length || input.sourceImagePaths?.length);
 			if (!hasMultiArrays && input.sourceImageId && input.sourceImagePath) {
@@ -423,9 +426,13 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 			}
 
 			const sources: PluginMediaInput[] = [];
+			let rootId: string | undefined;
 			for (const id of imageIds) {
-				const generatedSource = await repository.read(id);
-				if (!generatedSource) throw new Error(`Image source was not found: ${id}`);
+				const generatedSource = await repository.read(id, session.id);
+				if (!generatedSource) {
+					return { ok: false, retryable: false, error: "Image source unavailable in this session." };
+				}
+				if (sources.length === 0) rootId = generatedSource.rootId;
 				sources.push({
 					kind: "image",
 					mimeType: generatedSource.mimeType,
@@ -465,12 +472,9 @@ export function registerImageTools(ctx: PluginContext, repository: ImageReposito
 				if (error instanceof PluginMediaError) return mediaFailure(error);
 				throw error;
 			}
-			const primarySourceId = imageIds[0];
-			const sourceLineage = primarySourceId ? await repository.lineage(primarySourceId) : [];
-			const rootId = sourceLineage[0]?.rootId;
 			const image = await repository.persist(generated.blob, {
 				rootId,
-				parent: primarySourceId,
+				parent: imageIds[0],
 				providerId: generated.providerId,
 				sessionId: session.id,
 			});

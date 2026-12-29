@@ -6,6 +6,7 @@ import {
 	type PluginImageRef,
 	type PluginPendingToolCall,
 	useActiveConversation,
+	useActivityTab,
 	usePromptAttachment,
 	useTranslation,
 } from "@pi-square-lab/plugin-sdk";
@@ -14,7 +15,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import "./style.css";
 import { createImageRepository, type ImageRepository } from "./image-repository";
 import { registerImageTools } from "./image-tools";
-import { resolveActiveSessionId } from "./session-id";
+import { isHostSessionId } from "./session-id";
 
 /**
  * Card type this plugin renders. Both this renderer registration and the
@@ -44,42 +45,35 @@ let imageRepository: ImageRepository | null = null;
 // Module-level lineage cache. Critical for virtualization: the message list
 // unmounts an image card when it scrolls far off-screen and REMOUNTS it on the
 // way back. Without a cache the remounted hook starts at [] and re-fetches async,
-// so the card paints empty → refs → lineage — a visible flicker plus a height
+// so the card paints empty → lineage — a visible flicker plus a height
 // re-measure that jerks the scroll position right as the card re-enters the
 // viewport. Seeding state from the cache makes a remount paint the final content
 // synchronously in one frame (no flicker, stable height); the refetch only
 // reconciles changes (e.g. a new version appended by a later edit).
 const lineageCache = new Map<string, PluginImageRef[]>();
 
-function useLineage(imageId: string | undefined): PluginImageRef[] {
-	const [lineage, setLineage] = useState<PluginImageRef[]>(() =>
-		imageId ? (lineageCache.get(imageId) ?? []) : [],
-	);
-	// Re-fetch when a turn ends: a completed edit appends a new version to some
-	// lineage, and every card must re-evaluate (so a superseded turn self-hides).
+function useLineage(sessionId: string, imageId: string | undefined): PluginImageRef[] {
+	const key = JSON.stringify([sessionId, imageId]);
+	const [lineage, setLineage] = useState<PluginImageRef[]>(() => lineageCache.get(key) ?? []);
 	const { isStreaming } = useActiveConversation();
 	useEffect(() => {
-		if (!imageId || !imageRepository) {
-			setLineage([]);
-			return;
-		}
-		const cached = lineageCache.get(imageId);
-		if (cached) setLineage(cached); // paint cached synchronously; refetch reconciles
-		let cancelled = false;
+		if (!imageId || !imageRepository) return;
+		const controller = new AbortController();
+		const { signal } = controller;
 		void imageRepository
-			.lineage(imageId)
+			.lineage(imageId, sessionId, signal)
 			.then((refs) => {
-				const next = refs.length > 0 ? refs : [];
-				lineageCache.set(imageId, next);
-				if (!cancelled) setLineage(next);
+				if (signal.aborted) return;
+				lineageCache.set(key, refs);
+				setLineage(refs);
 			})
 			.catch(() => {
-				if (!cancelled && !cached) setLineage([]);
+				if (signal.aborted) return;
+				lineageCache.delete(key);
+				setLineage([]);
 			});
-		return () => {
-			cancelled = true;
-		};
-	}, [imageId, isStreaming]);
+		return () => controller.abort();
+	}, [sessionId, imageId, key, isStreaming]);
 	return lineage;
 }
 
@@ -469,25 +463,22 @@ function ArrowButton({ dir, visible, onClick }: { dir: "left" | "right"; visible
 
 // ─── Card renderer: per-message preview card ───
 //
-// Purely descriptor-driven: settled cards carry their refs in payload.images;
-// the host synthesizes a `pending` card (payload.editingImageId for edits) for
-// the in-flight skeleton. Cross-turn dedup (one lineage shows only under its
-// latest turn) is the HOST's job now (by descriptor key = rootId) — this
-// component no longer self-hides superseded turns.
+// 卡片只提供图像 ID。预览与改图引用由当前会话的本地记录解析，落定后由宿主按 rootId 去重。
 
 function ImagePreviewCard({ descriptor, pending }: PluginCardProps) {
-	const { t } = useTranslation();
+	const { id } = useActiveConversation();
+	if (!isHostSessionId(id)) return null;
+	// 描述符仅提供查找键，不能用其中的 URL 绕过记录的会话归属校验。
 	const payload = (descriptor.payload ?? {}) as ImageCardPayload;
-	const refs = payload.images;
-	const editingImageId = payload.editingImageId;
-	// While editing, the lineage anchors on the source image even before the new
-	// version lands; otherwise on this card's own image.
-	const baseId = editingImageId ?? refs?.[0]?.id;
-	const lineage = useLineage(baseId);
-	// Single source of truth for the highlight — the host edit-attachment atom.
-	const attachedId = usePromptAttachment()?.id ?? null;
+	const source = pending ? payload.editingImageId : payload.images?.[0]?.id;
+	const imageId = typeof source === "string" ? source : undefined;
+	return <SessionPreview key={JSON.stringify([id, imageId])} sessionId={id} imageId={imageId} pending={pending} />;
+}
 
-	const versions = lineage.length > 0 ? lineage : (refs ?? []);
+function SessionPreview({ sessionId, imageId, pending }: { sessionId: string; imageId?: string; pending: boolean }) {
+	const { t } = useTranslation();
+	const versions = useLineage(sessionId, imageId);
+	const attachedId = usePromptAttachment()?.id ?? null;
 
 	// Toggle: clicking 编辑 on the already-attached image clears it; otherwise attach.
 	const onEdit = (ref: PluginImageRef): void => {
@@ -509,7 +500,7 @@ function ImagePreviewCard({ descriptor, pending }: PluginCardProps) {
 
 	// In-flight edit: this turn is producing the next version — show the lineage
 	// (the source's versions) with a leading "generating" skeleton at the front.
-	if (pending && editingImageId) {
+	if (pending && imageId) {
 		return (
 			<div className="flex flex-col gap-2 py-1">
 				<ImageSwiper versions={versions} leadingSkeleton attachedId={attachedId} onEdit={onEdit} />
@@ -533,24 +524,12 @@ function ImagePreviewCard({ descriptor, pending }: PluginCardProps) {
 	);
 }
 
-/** Resolve a source image's lineage rootId from the module cache (sync, best-effort). */
-function cachedRootId(sourceImageId: string): string | undefined {
-	const lineage = lineageCache.get(sourceImageId);
-	return lineage?.[0]?.rootId ?? undefined;
-}
-
-/**
- * Host calls this for each in-flight tool_call to synthesize a skeleton card.
- * For edits we carry the source id (lineage anchor) and, when known, the
- * lineage rootId as the descriptor key so the prior settled card (same key)
- * hides while editing — exactly the old behaviour, now via host dedup.
- */
+/** pendingFor 没有宿主会话身份，不能从全局缓存查根图；完成后由已校验的 rootId 去重。 */
 function pendingPreviewCard(toolCall: PluginPendingToolCall): CardDescriptor | null {
 	if (toolCall.toolName !== "generate_image" && toolCall.toolName !== "edit_image") return null;
 	if (toolCall.toolName === "edit_image") {
 		const sourceId = typeof toolCall.args.sourceImageId === "string" ? toolCall.args.sourceImageId : undefined;
-		const key = sourceId ? cachedRootId(sourceId) : undefined;
-		return { type: PREVIEW_CARD_TYPE, ...(key ? { key } : {}), payload: { editingImageId: sourceId } };
+		return { type: PREVIEW_CARD_TYPE, ...(sourceId ? { key: sourceId } : {}), payload: { editingImageId: sourceId } };
 	}
 	// Fresh generation: a new lineage, no key yet — standalone skeleton.
 	return { type: PREVIEW_CARD_TYPE, payload: {} };
@@ -749,35 +728,34 @@ function StackedGroup({
 }
 
 function GenHistoryPanel() {
+	const { id, cwd, isStreaming } = useActiveConversation();
+	const panel = useActivityTab();
+	const sessionId = isHostSessionId(id) && panel.cwd === cwd ? id : undefined;
+	// 会话切换或撤销时同步卸载原列表，旧请求即使稍后完成也无法写入新面板。
+	return <SessionHistoryPanel key={sessionId ?? ""} sessionId={sessionId} isStreaming={isStreaming} />;
+}
+
+function SessionHistoryPanel({ sessionId, isStreaming }: { sessionId?: string; isStreaming: boolean }) {
 	const { t } = useTranslation();
-	const { id: activeConversationId, sessionPath, isStreaming } = useActiveConversation();
-	const sessionId = useMemo(
-		() => resolveActiveSessionId({ id: activeConversationId, sessionPath }),
-		[activeConversationId, sessionPath],
-	);
 	const attachedId = usePromptAttachment()?.id ?? null;
 	const [lineages, setLineages] = useState<PluginImageRef[][]>([]);
-	const reqId = useRef(0);
-
-	const refetch = useCallback(() => {
-		if (!sessionId || !imageRepository) {
-			setLineages([]);
-			return;
-		}
-		const my = ++reqId.current;
-		void imageRepository
-			.sessionLineages(sessionId)
-			.then((result) => {
-				if (my === reqId.current) setLineages(result);
-			})
-			.catch(() => {
-				if (my === reqId.current) setLineages([]);
-			});
-	}, [sessionId]);
+	const [revision, setRevision] = useState(0);
+	const refetch = useCallback(() => setRevision((value) => value + 1), []);
 
 	useEffect(() => {
-		refetch();
-	}, [refetch]);
+		if (!sessionId || !imageRepository) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		void imageRepository
+			.sessionLineages(sessionId, signal)
+			.then((result) => {
+				if (!signal.aborted) setLineages(result);
+			})
+			.catch(() => {
+				if (!signal.aborted) setLineages([]);
+			});
+		return () => controller.abort();
+	}, [sessionId, revision]);
 
 	// A turn just finished — a new image may have landed; refresh.
 	const wasStreaming = useRef(isStreaming);
@@ -828,6 +806,7 @@ export default definePlugin({
 		// StrictMode the host double-invokes load/dispose; a racing deactivate()
 		// could run after re-activate() and permanently null the ctx live components
 		// read, breaking 编辑/生成. The next activate() re-sets it.
+		lineageCache.clear();
 		pluginCtx = ctx;
 		imageRepository = createImageRepository(ctx.storage);
 		registerImageTools(ctx, imageRepository);
