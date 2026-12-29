@@ -1,5 +1,5 @@
 import { mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, toNamespacedPath } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
@@ -280,7 +280,7 @@ it("SQLite 物理关闭连续失败时只重试原句柄，确认关闭前不交
 	let handle: DatabaseSync | undefined;
 	let failures = 2;
 	const spy = vi.spyOn(DatabaseSync.prototype, "close").mockImplementation(function (this: DatabaseSync) {
-		if (this.location() === path && failures-- > 0) {
+		if (this.location() === toNamespacedPath(path) && failures-- > 0) {
 			handle ??= this;
 			throw new Error("driver busy");
 		}

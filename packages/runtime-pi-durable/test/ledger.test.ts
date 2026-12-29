@@ -39,10 +39,10 @@ const agent: ConversationAgentMessageRecord = {
 	},
 };
 
-async function fixture() {
+async function fixture(subdirectory = "ledger") {
 	const root = await mkdtemp(join(import.meta.dirname, ".ledger-"));
 	onTestFinished(() => rm(root, { recursive: true, force: true }));
-	const directory = join(root, "ledger");
+	const directory = join(root, subdirectory);
 	const grant = new AbortController();
 	const binding = { directory, sessionId, cwd: root, agentId: "host", revision: "v1", signal: grant.signal };
 	const path = durableFamilyPath(directory, sessionId);
@@ -61,8 +61,8 @@ async function fixture() {
 	return { root, directory, grant, binding, path, request, open };
 }
 
-it("用户消息、路由元数据、成员回复经 Pi 事务确认，冷开和重复提交不改动原标识或版本", async () => {
-	const { open, path, binding } = await fixture();
+it("深路径账本的用户消息、路由元数据、成员回复经 Pi 事务确认，冷开和重复提交不改动原标识或版本", async () => {
+	const { open, path, binding } = await fixture(join("team-".repeat(20), "ledger-".repeat(14)));
 	const first = await open();
 	expect(first.lifecycle.sessionPath).toBe(path);
 	expect(first.modelView.readCurrentModel()).toBeUndefined();

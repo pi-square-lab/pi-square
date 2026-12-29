@@ -1,3 +1,4 @@
+import { toNamespacedPath } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import type { Session } from "@earendil-works/pi-durable";
@@ -26,7 +27,7 @@ export class WriterStorage {
 	private writerStopped = false;
 
 	constructor(path: string) {
-		this.handle = new DatabaseSync(path, { timeout: 5000 });
+		this.handle = new DatabaseSync(toNamespacedPath(path), { timeout: 5000 });
 		this.database = new WriterDatabase(this.handle);
 	}
 

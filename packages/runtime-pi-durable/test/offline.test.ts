@@ -14,6 +14,7 @@ import {
 	listDurableSessions,
 	readBoundDurableHistory,
 	readBoundDurableHistoryWindow,
+	readBoundDurablePendingOperations,
 	readDurableHistory,
 	readDurableHistoryWindow,
 	verifyDurableFamilyBackup,
@@ -35,6 +36,44 @@ async function files(path: string) {
 	const names = (await readdir(dirname(path))).sort();
 	return Promise.all(names.map(async (name) => [name, await readFile(join(dirname(path), name))]));
 }
+
+it("超过 Windows 普通路径上限的会话沿用原路径持锁、离线备份和重开续问", async () => {
+	const root = await mkdtemp(join(import.meta.dirname, ".offline-test-"));
+	onTestFinished(() => rm(root, { recursive: true, force: true }));
+	const directory = join(root, "project-".repeat(12), "workspace-".repeat(10));
+	const path = join(directory, `${familyKey(sessionId)}.pi`, "session.sqlite");
+	expect(path.length).toBeGreaterThan(260);
+	const { host, session } = await openQueue(directory);
+	onTestFinished(() => host.close());
+	expect(session.sessionPath).toBe(path);
+	const input = { text: "first", messageId: "seed" };
+	const receipt = await session.prompt(input);
+	expect(receipt.status).toBe("completed");
+	const history = session.readHistory();
+	await expect(readDurableHistory(directory, sessionId, path)).rejects.toThrow(/writer/);
+	await host.close();
+	const before = await files(path);
+	expect(await readDurableHistory(directory, sessionId, path)).toEqual(history);
+	const binding = { cwd: directory, agentId: "queue", revision: "r1", subject: "local" };
+	expect(await readBoundDurablePendingOperations(directory, sessionId, path, binding)).toEqual({
+		count: 0,
+		references: [],
+	});
+	expect(await verifyDurableFamilyBackup(directory, sessionId, path)).toMatchObject([
+		{ id: sessionId, cwd: directory, path, familyPath: path, firstMessage: "first", lastMessagePreview: "done" },
+	]);
+	expect(await files(path)).toEqual(before);
+	const reopened = await openQueue(directory, {}, path);
+	onTestFinished(() => reopened.host.close());
+	expect(reopened.session.sessionPath).toBe(path);
+	expect(reopened.session.readHistory()).toEqual(history);
+	expect(await reopened.session.prompt(input)).toEqual(receipt);
+	expect(reopened.calls).toHaveLength(0);
+	expect((await reopened.session.prompt({ text: "follow", messageId: "second" })).status).toBe("completed");
+	expect(reopened.calls).toHaveLength(1);
+	await reopened.host.close();
+	expect(await readDurableHistory(directory, sessionId, path)).toHaveLength(4);
+});
 
 it("混合目录读取、搜索、还原均只读；有写者时由控制端另取在线快照", async () => {
 	const { directory, path, session, host, calls } = await fixture({

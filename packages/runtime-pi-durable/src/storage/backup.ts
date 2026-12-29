@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
+import { toNamespacedPath } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import { type CopyOptions, familyKey, familyPath, readFamily } from "./lease.js";
@@ -28,15 +29,15 @@ export async function verifyDurableFamilyBackup(
 	const { signal } = options;
 	return readFamily(directory, key, options, async (copy, restoreTarget, contextDelivery) => {
 		let restored: string;
-		const db = new DatabaseSync(copy, { readOnly: true });
+		const db = new DatabaseSync(toNamespacedPath(copy), { readOnly: true });
 		try {
 			checkIntegrity(db);
 			restored = await restoreTarget();
-			await backup(db, restored, { progress: () => signal?.throwIfAborted() });
+			await backup(db, toNamespacedPath(restored), { progress: () => signal?.throwIfAborted() });
 		} finally {
 			db.close();
 		}
-		const check = new DatabaseSync(restored, { readOnly: true });
+		const check = new DatabaseSync(toNamespacedPath(restored), { readOnly: true });
 		try {
 			checkIntegrity(check);
 		} finally {

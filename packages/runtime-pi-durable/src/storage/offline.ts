@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, toNamespacedPath } from "node:path";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
 import { createRegistry, Harness, ROOT_CONVERSATION_ID } from "@earendil-works/pi-durable";
@@ -227,7 +227,7 @@ export async function inspectSnapshot(
 		previewRoots?: PreviewFilter;
 	},
 ) {
-	const storage = await openNodeSqliteStorage(copy);
+	const storage = await openNodeSqliteStorage(toNamespacedPath(copy));
 	let harness: Harness | undefined;
 	try {
 		const verified = await verifyForks(storage);
@@ -443,7 +443,7 @@ export async function readBoundDurablePendingOperations(
 	if (!subject?.trim()) throw new Error("Missing Durable operation subject");
 	const { key, physicalPath, branch } = historyRoute(directory, sessionId, path, forks);
 	return readFamily(directory, key, options, async (copy, _, contextDelivery) => {
-		const storage = await openNodeSqliteStorage(copy);
+		const storage = await openNodeSqliteStorage(toNamespacedPath(copy));
 		try {
 			const verified = await verifyForks(storage, sessionId, branch ? path : undefined);
 			const source = await verifiedDirectory(verified, physicalPath);

@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { resolve, toNamespacedPath } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { BACKGROUND_CONTEXT as ctx } from "@earendil-works/chord/context";
 import { isJsonValue } from "@earendil-works/chord/json";
@@ -337,7 +337,7 @@ export async function openLedger(options: DurableLedgerOptions, sessionPath?: st
 		sessionId,
 		sessionPath,
 		async (copy) => {
-			const storage = await openNodeSqliteStorage(copy);
+			const storage = await openNodeSqliteStorage(toNamespacedPath(copy));
 			try {
 				restored = await restore(storage, options);
 			} finally {

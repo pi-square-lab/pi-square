@@ -13,7 +13,7 @@ import {
 	unlink,
 	writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, toNamespacedPath } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -282,7 +282,7 @@ async function isolated<T>(
 			if ((await fileInfo(copy + suffix)).size !== size) throw new Error("Durable source changed");
 		}
 		await unchanged();
-		const db = new DatabaseSync(copy, { readOnly: true });
+		const db = new DatabaseSync(toNamespacedPath(copy), { readOnly: true });
 		try {
 			// 1.10.0 的官方打开入口会自动迁移旧版，不能用于判定版本。
 			const schema = db.prepare("SELECT version FROM durable_schema WHERE singleton = 1").get();
@@ -600,7 +600,8 @@ async function acquire(
 	if (!fresh) await verify();
 
 	// 空控制文件不存会话数据，不删除、不靠超时抢占；进程强退时由操作系统释放 SQLite 锁。
-	const control = new DatabaseSync(lock, { timeout: 0 });
+	// Windows SQLite 不会像 node:fs 那样自动处理长路径。仅在驱动边界转换，归属与路由仍用原路径。
+	const control = new DatabaseSync(toNamespacedPath(lock), { timeout: 0 });
 	try {
 		// BEGIN IMMEDIATE 在零字节文件旁也会创建 journal；这里只需要文件锁，永不提交内容。
 		control.exec("PRAGMA journal_mode = MEMORY; BEGIN IMMEDIATE");
@@ -732,7 +733,7 @@ async function acquire(
 					offline ?? {},
 					verifyHeld,
 					async (db, target, restoreTarget) => {
-						await backup(db, target, { progress: () => offline?.signal?.throwIfAborted() });
+						await backup(db, toNamespacedPath(target), { progress: () => offline?.signal?.throwIfAborted() });
 						offline?.signal?.throwIfAborted();
 						return read(target, restoreTarget);
 					},
