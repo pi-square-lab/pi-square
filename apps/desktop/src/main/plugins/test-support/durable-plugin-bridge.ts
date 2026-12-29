@@ -11,6 +11,7 @@ import type {
 } from "../../../preload/api-types/plugins.js";
 import { createPluginAgentApi } from "../../../renderer/domains/plugins/runtime/plugin-agent-context.js";
 import { installPluginHostBridge } from "../../../renderer/domains/plugins/runtime/plugin-host-bridge.js";
+import { createPluginPermissionApi } from "../../../renderer/domains/plugins/runtime/plugin-permissions.js";
 import { PLUGIN_CONTRIBUTION_CHANNELS as channels } from "../../../shared/plugin-ipc.js";
 import * as catalog from "../plugin-catalog.js";
 import { bindPluginContributionPage } from "../plugin-contribution-page.js";
@@ -170,7 +171,12 @@ export async function activate(plugin: InstalledPlugin, definition: PluginDefini
 			fs: context.fs,
 			conversation: context.conversation,
 		});
-		cleanup = await definition.activate({ ...context, plugin, agent: api });
+		cleanup = await definition.activate({
+			...context,
+			plugin,
+			agent: api,
+			permissions: createPluginPermissionApi(plugin),
+		});
 		await Promise.all(pendingRuntimeRegistrations);
 		contributions.commitLoad(plugin.id, activationId);
 		refreshAgentPlugins();
